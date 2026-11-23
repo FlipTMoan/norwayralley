@@ -86,6 +86,7 @@ namespace Rally.Gameplay
         NvdbSource surfaceSource;            // NVDB Vegdekke (gravel / asphalt); null with the fake sources
         ISignSource signSource;              // NVDB Skiltplate + Fartsgrense (the same NvdbSource), FakeSources.Signs offline
         ILightSource lightSource;            // NVDB Belysningspunkt + Lysmast + Belysningsstrekning (the same NvdbSource), FakeSources.Lights offline
+        ISignalSource signalSource;          // NVDB Signalanlegg + Signalpunkt + Signalhode (the same NvdbSource), FakeSources.Signals offline
         IRouter router;
 
         // World
@@ -93,6 +94,11 @@ namespace Rally.Gameplay
         RoadGraph roads;
         SignLayer signs;
         LightLayer lights;
+        SignalLayer trafficSignals;
+        readonly RedLightWatch redLights = new RedLightWatch();
+        readonly List<TrafficPlant> nearPlants = new List<TrafficPlant>();
+        double2 lastCarUtm;
+        bool lastCarValid;
         VergeLayer verges;
         readonly Dictionary<TileKey, GameObject> ribbons = new Dictionary<TileKey, GameObject>();
         readonly Dictionary<TileKey, (GameObject go, Mesh draw, Mesh solid)> bridgeObjects = new Dictionary<TileKey, (GameObject, Mesh, Mesh)>();
@@ -207,6 +213,9 @@ namespace Rally.Gameplay
             signs = null;
             lights?.Dispose();
             lights = null;
+            DisposeSpeedCameras(final: true);   // GameController.SpeedCameras.cs
+            trafficSignals?.Dispose();
+            trafficSignals = null;
             verges?.Dispose();
             verges = null;
             world?.Dispose();
@@ -254,6 +263,7 @@ namespace Rally.Gameplay
                 surfaceSource = null;
                 signSource = new FakeSources.Signs { Road = osm };
                 lightSource = new FakeSources.Lights { Road = osm };
+                signalSource = new FakeSources.Signals { Road = osm };
                 CreateFetch(null);
                 return;
             }
@@ -270,6 +280,7 @@ namespace Rally.Gameplay
             surfaceSource = new NvdbSource(cache);
             signSource = surfaceSource;
             lightSource = surfaceSource;
+            signalSource = surfaceSource;
             CreateFetch(overpass.Mirrors.Breaker);
         }
 
@@ -284,7 +295,8 @@ namespace Rally.Gameplay
                 Surfaces = surfaceSource != null ? new Func<Bounds25833, CancellationToken, Task<List<RoadSurfaceLine>>>(surfaceSource.FetchSurfaces) : null,
                 Signs = signSource != null ? new Func<Bounds25833, CancellationToken, Task<SignSet>>(signSource.FetchSigns) : null,
                 Lights = lightSource != null ? new Func<Bounds25833, CancellationToken, Task<LightSet>>(lightSource.FetchLights) : null,
-                SurfaceBounds = RoadGraph.SurfaceQueryBounds, LightBounds = LightQueryBounds,
+                Signals = signalSource != null ? new Func<Bounds25833, CancellationToken, Task<SignalSet>>(signalSource.FetchSignals) : null,
+                SurfaceBounds = RoadGraph.SurfaceQueryBounds, LightBounds = LightQueryBounds, SignalBounds = SignalQueryBounds,
             };
         }
 
@@ -304,6 +316,9 @@ namespace Rally.Gameplay
             signs = new SignLayer(world.Root, world.PropColliders, p => world.HeightAt(FloatingOrigin.ToWorldXZ(p)));   // the ground the car drives on
             lights = new LightLayer(world.Root, world.PropColliders, p => world.HeightAt(FloatingOrigin.ToWorldXZ(p)), TunnelMaterial());
             world.Lights = lights;
+            CreateSpeedCameras();   // GameController.SpeedCameras.cs
+            trafficSignals = new SignalLayer(world.Root, world.PropColliders, p => world.HeightAt(FloatingOrigin.ToWorldXZ(p)), TunnelMaterial());
+            world.Signals = trafficSignals;
             verges = new VergeLayer(world.Root, new TileVergeWorld(world, signs, lights));
             world.Trees.TileAdded += key => verges?.Invalidate(key.Bounds);   // the plants keep clear of the new trunks
             world.Wake = new WaterWake();
@@ -406,7 +421,7 @@ namespace Rally.Gameplay
             overlays[key] = d;
             bool Live() => world != null && world.Tiles.ContainsKey(key) && overlays.TryGetValue(key, out var cur) && cur == d;
             var watch = System.Diagnostics.Stopwatch.StartNew();
-            RallyLog.Info($"overlay: {key} asking OSM roads (road regions {string.Join(" ", RoadRegions.Around(key))}) and map features, NIBIO SR16 forest and NVDB surfaces, signs and lights");
+            RallyLog.Info($"overlay: {key} asking OSM roads (road regions {string.Join(" ", RoadRegions.Around(key))}) and map features, NIBIO SR16 forest and NVDB surfaces, signs, lights and traffic signals");
             await fetch.Fetch(key, d, Live, what =>
             {
                 if ((what & OverlayData.Roads) != 0) RallyLog.Info($"overlay: {key} roads {d.Roads.Ways.Count} ways (its own and the 8 neighbours' road regions in) after {watch.ElapsedMilliseconds} ms");
@@ -418,6 +433,7 @@ namespace Rally.Gameplay
                 if ((what & OverlayData.Cover) != 0) RallyLog.Info($"overlay: {key} SR16 forest raster {d.Cover.Width}×{d.Cover.Height} cells (16 m) after {watch.ElapsedMilliseconds} ms");
                 if ((what & OverlayData.Signs) != 0) RallyLog.Info($"overlay: {key} NVDB signs: {d.Signs.Plates.Count} plates, {d.Signs.SpeedLimits.Count} speed limits after {watch.ElapsedMilliseconds} ms");
                 if ((what & OverlayData.Lights) != 0) RallyLog.Info($"overlay: {key} NVDB street lights: {d.Lights.Points.Count} points, {d.Lights.Stretches.Count} lit stretches after {watch.ElapsedMilliseconds} ms");
+                if ((what & OverlayData.Signals) != 0) RallyLog.Info($"overlay: {key} NVDB traffic signals: {d.Signals.Plants.Count} plants, {d.Signals.Points.Count} points after {watch.ElapsedMilliseconds} ms");
                 if ((what & OverlayData.Surfaces) != 0) RallyLog.Info($"overlay: {key} NVDB road surfaces: {d.Surfaces.Count} lines after {watch.ElapsedMilliseconds} ms");
                 QueueOverlay(key, d);
             }, ct);
@@ -473,6 +489,17 @@ namespace Rally.Gameplay
         }
 
         /// <summary>
+        /// The signals are asked for <see cref="SignalMargin"/> m beyond the tile: a plant whose centre is in the tile keeps its
+        /// poles across the edge.
+        /// </summary>
+        static Bounds25833 SignalQueryBounds(TileKey key)
+        {
+            var b = key.Bounds;
+            return new Bounds25833(b.MinE - SignalMargin, b.MinN - SignalMargin, b.MaxE + SignalMargin, b.MaxN + SignalMargin);
+        }
+        const double SignalMargin = 60;
+
+        /// <summary>
         /// A coarse tile's overlay in steps, so no frame does all of it (it was grading, re-carving up to nine tiles, ribbon,
         /// bridges and their collider, signs, splat, water, houses and their collider, all in one frame): the re-carves go to
         /// TileWorld's queue, everything else is one step per MoveNext. Applies what is pending, until nothing is: roads (again
@@ -526,7 +553,8 @@ namespace Rally.Gameplay
                     ShowRoads();
                     // Signs and lights stand against the roads: (again) now that these are in — after the other tiles' roads
                     // while those wait (AfterOtherRoads).
-                    var against = (d.Signs != null ? OverlayData.Signs : OverlayData.None) | (d.Lights != null ? OverlayData.Lights : OverlayData.None);
+                    var against = (d.Signs != null ? OverlayData.Signs : OverlayData.None) | (d.Lights != null ? OverlayData.Lights : OverlayData.None)
+                        | (d.Signals != null ? OverlayData.Signals : OverlayData.None);
                     if (roadsFirst || OtherRoadsWaiting(key))
                     {
                         var later = AfterOtherRoads(now, against);
@@ -554,6 +582,7 @@ namespace Rally.Gameplay
                             var db = dk.Bounds;
                             world.QueueRecarveWithin(new Bounds25833(db.MinE - RoadGraph.TilePad, db.MinN - RoadGraph.TilePad, db.MaxE + RoadGraph.TilePad, db.MaxN + RoadGraph.TilePad));
                             lights?.Invalidate(new Bounds25833(db.MinE - RoadGraph.TilePad, db.MinN - RoadGraph.TilePad, db.MaxE + RoadGraph.TilePad, db.MaxN + RoadGraph.TilePad));   // masts stand on the new grading
+                            trafficSignals?.Invalidate(new Bounds25833(db.MinE - RoadGraph.TilePad, db.MinN - RoadGraph.TilePad, db.MaxE + RoadGraph.TilePad, db.MaxN + RoadGraph.TilePad));
                             verges?.Invalidate(new Bounds25833(db.MinE - RoadGraph.TilePad, db.MinN - RoadGraph.TilePad, db.MaxE + RoadGraph.TilePad, db.MaxN + RoadGraph.TilePad));
                             RallyLog.Info($"overlay: {dk} roads set again (a way it shares with {key} was graded again)");
                         }
@@ -578,6 +607,14 @@ namespace Rally.Gameplay
                     yield return null;
                     if (!world.Tiles.ContainsKey(key)) yield break;
                 }
+                if ((now & OverlayData.Signals) != 0 && d.RoadsIn && d.Signals != null)
+                {
+                    long t0 = FrameProbe.Start();
+                    PlaceSignals(key, d.Signals);
+                    FrameProbe.Stop(".ov.signals", t0);
+                    yield return null;
+                    if (!world.Tiles.ContainsKey(key)) yield break;
+                }
                 if (roadsFirst) break;
                 // Land cover, water and houses: whichever of the forest and the map features is in (both again when the other lands).
                 if ((now & (OverlayData.Features | OverlayData.Cover)) != 0)
@@ -595,11 +632,11 @@ namespace Rally.Gameplay
 
         /// <summary>
         /// What of a tile's overlay waits, once its roads are drawn, while other tiles' roads are still to be drawn: its houses,
-        /// fields and forest, and its signs and lights (<paramref name="against"/>: those that have landed). None of it is needed
+        /// fields and forest, and its signs, lights and traffic signals (<paramref name="against"/>: those that have landed). None of it is needed
         /// to show the roads, and placing a town tile's signs took 0.1–0.7 s of the start area's critical path (2026-11-22).
         /// </summary>
         public static OverlayData AfterOtherRoads(OverlayData now, OverlayData against)
-            => (now & (OverlayData.Features | OverlayData.Cover | OverlayData.Signs | OverlayData.Lights)) | (against & (OverlayData.Signs | OverlayData.Lights));
+            => (now & (OverlayData.Features | OverlayData.Cover | OverlayData.Signs | OverlayData.Lights | OverlayData.Signals)) | (against & (OverlayData.Signs | OverlayData.Lights | OverlayData.Signals));
 
         /// <summary>How long a coarse tile's roads wait for the neighbours' ground (<see cref="NeighbourPending"/>) before they are graded anyway.</summary>
         const float NeighbourWait = 10f;
@@ -631,6 +668,14 @@ namespace Rally.Gameplay
             var posts = LightPlacement.Place(set, roads, key.Bounds, p => world.TunnelAt(FloatingOrigin.ToWorldXZ(p), out _), out var st);
             lights.SetTile(key, posts);
             RallyLog.Info($"overlay: {key} street lights: {st.Real} registered + {st.Filled} along lit stretches; skipped {st.NotOnMast} not on a mast, {st.OffRoad} away from the roads, {st.DeckOrTunnel} on a bridge or in a tunnel, {st.OnRoad} on a road");
+        }
+
+        /// <summary>The tile's NVDB traffic signals (plants whose centre is in the tile) beside its roads, never in a tunnel.</summary>
+        void PlaceSignals(TileKey key, SignalSet set)
+        {
+            var plants = SignalPlacement.Place(set, roads, key.Bounds, p => world.TunnelAt(FloatingOrigin.ToWorldXZ(p), out _), out var st);
+            trafficSignals.SetTile(key, plants);
+            RallyLog.Info($"overlay: {key} traffic signals: {st.Plants} plants ({st.Dark} dark), {st.Poles} poles ({st.Synthesized} made up for plants without points); skipped {st.LaneOnly} lane-signal points/plants, {st.NoRoad} away from the roads, {st.InTunnel} in a tunnel, {st.OnRoad} on a road, {st.Skipped} plants with nothing drawn");
         }
 
         /// <summary>
@@ -781,7 +826,7 @@ namespace Rally.Gameplay
         /// <summary>The road surface of a tile: RibbonMesh over the carved ground, materials tarmac / gravel (its bridges: <see cref="BuildBridges"/>).</summary>
         void BuildRibbon(TileKey key, List<RoadPolyline> lines)
         {
-            if (ribbons.TryGetValue(key, out var old)) { Destroy(old); ribbons.Remove(key); }
+            DropRibbon(key);
             var mesh = RibbonMesh.Build(lines, key.Origin, key.Bounds);
             if (mesh == null) return;
             var go = new GameObject("Ribbon " + key);
@@ -791,6 +836,16 @@ namespace Rally.Gameplay
             go.AddComponent<MeshRenderer>().sharedMaterials = new[] { TarmacMaterial, GravelMaterial };
             ribbons[key] = go;
             go.SetActive(roadsCarved.Contains(key));   // a regraded tile stays shown; a new one waits for ShowRoads
+        }
+
+        /// <summary>The tile's ribbon object and its mesh: a Mesh made in code outlives its GameObject until destroyed itself (no
+        /// UnloadUnusedAssets runs in the game), and every regrade and unloaded tile leaked a town tile's megabytes (WebGL OOM, 2026-11-23).</summary>
+        void DropRibbon(TileKey key)
+        {
+            if (!ribbons.TryGetValue(key, out var go)) return;
+            if (go != null && go.TryGetComponent<MeshFilter>(out var mf)) Destroy(mf.sharedMesh);
+            Destroy(go);
+            ribbons.Remove(key);
         }
 
         /// <summary>Deck, rails and piers of the tile's bridge spans: house material (vertex colours, shadows), rails and piers solid on layer Buildings. Its tunnels too (<see cref="BuildTunnels"/>).</summary>
@@ -877,11 +932,11 @@ namespace Rally.Gameplay
 
         void OnTileDisposing(TerrainTile tile)
         {
-            if (ribbons.TryGetValue(tile.Key, out var go)) { Destroy(go); ribbons.Remove(tile.Key); }
+            DropRibbon(tile.Key);
             DropBridges(tile.Key);
             if (tile.Key.Kind == TileKind.Coarse)
             {
-                roads.RemoveTile(tile.Key); signs?.RemoveTile(tile.Key); lights?.RemoveTile(tile.Key); overlays.Remove(tile.Key);
+                roads.RemoveTile(tile.Key); signs?.RemoveTile(tile.Key); lights?.RemoveTile(tile.Key); trafficSignals?.RemoveTile(tile.Key); overlays.Remove(tile.Key);
                 roadsShown.Remove(tile.Key); roadsInSince.Remove(tile.Key); roadsCarved.Remove(tile.Key);
                 ShowRoads();   // a tile that waited for this tile's roads need not any more
             }
@@ -1090,7 +1145,7 @@ namespace Rally.Gameplay
         void OnPhase(Phase p)
         {
             car.Frozen = p != Phase.Racing;
-            if (p == Phase.Finished) status = flow.Retired ? "RETIRED" : $"FINISHED {HudController.Clock(flow.TotalTime)}";
+            if (p == Phase.Finished) status = flow.Retired ? "RETIRED" : $"FINISHED {HudController.Clock(flow.TotalTime)}" + (flow.RedLights > 0 ? $" · {flow.RedLights} RED LIGHT{(flow.RedLights > 1 ? "S" : "")} RUN" : "");
         }
 
         void OnRebased(double2 delta)
@@ -1151,6 +1206,30 @@ namespace Rally.Gameplay
         }
 
         void Say(string text, float seconds) { transient = text; transientUntil = Time.time + seconds; }
+
+        /// <summary>
+        /// The red-light rule while racing (stage and free drive): the car's step since the last frame against the stop lines of
+        /// the plants within 80 m (<see cref="RedLightWatch"/>); a violation adds <see cref="GameFlow.RedLightPenaltySeconds"/>.
+        /// </summary>
+        void CheckRedLights(float2 carXZ, float speed)
+        {
+            var u = FloatingOrigin.ToUtm(carXZ);
+            var now = new double2(u.E, u.N);
+            if (flow.Phase == Phase.Racing && lastCarValid && trafficSignals != null)
+            {
+                nearPlants.Clear();
+                trafficSignals.PlantsNear(now, 80, nearPlants);
+                var plant = nearPlants.Count > 0 ? redLights.Check(nearPlants, lastCarUtm, now, speed, trafficSignals.Clock()) : null;
+                if (plant != null)
+                {
+                    flow.OnRedLight();
+                    Hud?.FlashRed();
+                    Say($"RAN A RED LIGHT  +{GameFlow.RedLightPenaltySeconds:0}s", 3f);
+                    RallyLog.Info($"signals: red light run at plant {plant.Id} ({plant.Use ?? "no use"}) at {speed * 3.6f:0} km/h, {flow.RedLights} this stage");
+                }
+            }
+            lastCarUtm = now; lastCarValid = true;
+        }
 
         /// <summary>
         /// Before the car is placed (loading, behind the start screen) the camera looks over the start pin from above its ground.
@@ -1215,7 +1294,9 @@ namespace Rally.Gameplay
             long tSigns = FrameProbe.Start();
             signs?.Update(FloatingOrigin.ToUtm(carPos), carPos);
             lights?.Update(FloatingOrigin.ToUtm(carPos), carPos);
+            trafficSignals?.Update(FloatingOrigin.ToUtm(carPos), carPos);
             FrameProbe.Stop("signs.update", tSigns);
+            UpdateSpeedCameras(carPos, dt);   // GameController.SpeedCameras.cs
             long tVerges = FrameProbe.Start();
             verges?.Update(FloatingOrigin.ToUtm(MainCamera != null ? (float3)MainCamera.transform.position : carPos));   // what the camera sees
             FrameProbe.Stop("verges.update", tVerges);
@@ -1229,6 +1310,7 @@ namespace Rally.Gameplay
             if (walk == null) PrefetchStage(carS);
 
             actors.Update(dt, carS, s.Pos.xz, s.Speed, CarSim.CarRadius);
+            CheckRedLights(s.Pos.xz, s.Speed);
             if (s.WaterDepth > 0.05f && s.Speed > 2f) world.Wake?.Add(s.Pos.xz, 0.3f);
             if (car.Wrecked) flow.Retire();
             if (stage != null && walk == null && flow.Phase == Phase.Racing && carS >= stage.Length - FinishBefore) flow.Finish();
@@ -1444,6 +1526,7 @@ namespace Rally.Gameplay
             // What it waits for, per data type (counted over every wanted tile, the start area while loading), the paused ones
             // with their time left; on a narrow screen the first two.
             var waiting = fetch.Outstanding(c.TerrainWanted - c.TerrainReady, OverlaysWanted(start));
+            if (!start) AddSpeedCameraWaiting(waiting);   // GameController.SpeedCameras.cs
             bool narrow = Screen.width < 900;
             string waits = OverlayFetch.WaitingText(waiting, narrow ? 2 : int.MaxValue);
             string text = $"{(start ? "START AREA" : "WORLD")} {Mathf.FloorToInt(f * 100f)}%"
@@ -1933,6 +2016,11 @@ namespace Rally.Gameplay
             int gen = ++loadGeneration;
             flow.Reload();
             Teardown();
+            // The old world's atlases, meshes and objects are destroyed at the end of this frame (Destroy): build the new one
+            // after that, or both worlds' texture arrays (~140 MB of CPU copies in WebGL) were alive at once and every stage
+            // load grew the wasm heap (WebGL OOM, 2026-11-23).
+            await Task.Yield();
+            if (gen != loadGeneration) { RallyLog.Info($"stage: {query} superseded by a newer stage"); return; }
             link = ShareLinks.Parse(query) ?? new ShareLinks.Link(ShareLinks.Kind.Free, DefaultStart, default, "driving", 0);
             anchor = Proj.ToUtm(link.A);
             FloatingOrigin.Set(anchor);            // the start pin is the scene origin until the car has driven 2 km
@@ -1993,8 +2081,7 @@ namespace Rally.Gameplay
             if (world == null) return;
             FloatingOrigin.Rebased -= OnRebased;
             flow.PhaseChanged -= OnPhase;
-            foreach (var go in ribbons.Values) Destroy(go);
-            ribbons.Clear();
+            foreach (var key in new List<TileKey>(ribbons.Keys)) DropRibbon(key);
             roadsShown.Clear(); roadsInSince.Clear(); roadsCarved.Clear();
             foreach (var key in new List<TileKey>(bridgeObjects.Keys)) DropBridges(key);
             foreach (var key in new List<TileKey>(tunnelObjects.Keys)) DropBridges(key);
@@ -2006,6 +2093,8 @@ namespace Rally.Gameplay
             car = null; audio = null;
             signs?.Dispose(); signs = null;
             lights?.Dispose(); lights = null;
+            DisposeSpeedCameras();   // GameController.SpeedCameras.cs
+            trafficSignals?.Dispose(); trafficSignals = null;
             verges?.Dispose(); verges = null;
             arrow?.Dispose(); arrow = null;
             gate?.Dispose(); gate = null; gateTimer = 0f;   // its root is under the world's: before the world goes

@@ -18,6 +18,8 @@ namespace Rally.Editor
     /// <b>floating</b> or <b>sunk</b>), and listed with its plates top to bottom (DIR/sign_posts.tsv, DIR/sign_survey.txt). Shots:
     /// the 10 posts with the most plates from 7 m in front of their busiest face (20_post_*) and the 6 worst floating feet
     /// (21_float_*). The posts are not rebuilt first: the survey sees them as the game drew them.
+    /// <c>-previewSignAt "LAT,LON;…"</c>: instead of those shots, the post nearest each point (within 40 m) from 7 m in front of
+    /// each of its faces and from the side (22_at*).
     /// </summary>
     public static partial class PreviewShots
     {
@@ -84,6 +86,36 @@ namespace Rally.Editor
             File.WriteAllText(Path.Combine(outDir, "sign_survey.txt"), sum.ToString());
             Debug.Log("PreviewShots signs:\n" + sum);
 
+            var argv = System.Environment.GetCommandLineArgs();
+            int ai = System.Array.IndexOf(argv, "-previewSignAt");
+            if (ai >= 0 && ai + 1 < argv.Length)
+            {
+                int k = 0;
+                foreach (var spot in argv[ai + 1].Split(';'))
+                {
+                    var ll = spot.Split(',');
+                    if (ll.Length != 2) continue;
+                    var utm = Proj.ToUtm(new LatLon(double.Parse(ll[0], inv), double.Parse(ll[1], inv)));
+                    SignPost best = null; double bd = 40;
+                    foreach (var (p, _, _) in posts) { double d = math.distance(new double2(p.Position.E, p.Position.N), new double2(utm.E, utm.N)); if (d < bd) { bd = d; best = p; } }
+                    if (best == null) { Debug.Log($"PreviewShots signs: no post within 40 m of {spot}"); continue; }
+                    var stack = new StringBuilder();
+                    foreach (var pp in best.Plates) stack.Append($" {pp.Plate.Code}[{pp.Plate.Size} o{pp.Plate.Order} face {pp.Face.x:0.00},{pp.Face.y:0.00} key {pp.Design.Key} {pp.Design.Shape} {pp.Design.WidthMm:0}x{pp.Design.HeightMm:0}]");
+                    Debug.Log($"PreviewShots signs: post {best.Id} at {best.Position} ({bd:0.0} m from {spot}):{stack}");
+                    float2 at = FloatingOrigin.ToWorldXZ(best.Position);
+                    var dirs = new List<double2>();
+                    foreach (var pp in best.Plates) if (!dirs.Exists(f => math.dot(f, pp.Face) > 0.7)) dirs.Add(pp.Face);
+                    int j = 0, kk = k++;
+                    foreach (var f in dirs)
+                    {
+                        var dir = (float2)math.normalizesafe(f);
+                        int jj = j++;
+                        shots.Enqueue(($"22_at{kk}_face{jj}", () => Look(at + dir * 7f, 1.6f, at, 2.0f)));
+                        shots.Enqueue(($"22_at{kk}_face{jj}_side", () => Look(at + dir * 4f + new float2(dir.y, -dir.x) * 4f, 1.6f, at, 1.9f)));
+                    }
+                }
+                return;
+            }
             posts.Sort((a, b) => b.post.Plates.Count.CompareTo(a.post.Plates.Count));
             var car = FloatingOrigin.ToUtm(((float3)UnityEngine.Object.FindAnyObjectByType<Rally.Vehicle.CarController>().transform.position).xz);
             for (int i = 0; i < math.min(10, posts.Count); i++)

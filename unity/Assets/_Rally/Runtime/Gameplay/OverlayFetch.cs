@@ -11,7 +11,7 @@ namespace Rally.Gameplay
 {
     /// <summary>The data a coarse tile's overlay is made of; each type is fetched, applied and retried on its own.</summary>
     [Flags]
-    public enum OverlayData { None = 0, Roads = 1, Features = 2, Cover = 4, Surfaces = 8, Signs = 16, Lights = 32 }
+    public enum OverlayData { None = 0, Roads = 1, Features = 2, Cover = 4, Surfaces = 8, Signs = 16, Lights = 32, Signals = 64 }
 
     /// <summary>What has landed for one coarse tile, and what the overlay has not applied yet.</summary>
     public sealed class TileOverlay
@@ -22,11 +22,12 @@ namespace Rally.Gameplay
         public List<RoadSurfaceLine> Surfaces;
         public SignSet Signs;
         public LightSet Lights;
+        public SignalSet Signals;
         /// <summary>Landed since the overlay last applied it.</summary>
         public OverlayData Pending;
         /// <summary>The first NVDB surface answer (or its failure) is in: the roads wait for that once, never for a retry.</summary>
         public bool SurfacesTried;
-        /// <summary>The roads are graded and drawn: signs and lights can be placed against them.</summary>
+        /// <summary>The roads are graded and drawn: signs, lights and traffic signals can be placed against them.</summary>
         public bool RoadsIn;
         /// <summary>An overlay for the tile is queued or stepping (new data joins it).</summary>
         public bool Queued;
@@ -61,7 +62,7 @@ namespace Rally.Gameplay
     /// <summary>
     /// The overlay data of a coarse tile, one lane per type: OSM roads (a road region's answer, RoadRegions) and OSM map
     /// features (the tile's own answer; both Overpass), SR16 forest, NVDB
-    /// surfaces, signs and lights. Each lane asks until it has an answer: no answer (or a failure) pauses that type's service
+    /// surfaces, signs, street lights and traffic signals. Each lane asks until it has an answer: no answer (or a failure) pauses that type's service
     /// (<see cref="ServiceBreakers"/>) and asks again after the pause or <see cref="RetryMs"/>, without delaying or asking
     /// the other types again. A landed answer is stored in the <see cref="TileOverlay"/> and reported at once.
     /// The fetch functions return null for "no answer".
@@ -74,6 +75,7 @@ namespace Rally.Gameplay
         public Func<Bounds25833, CancellationToken, Task<List<RoadSurfaceLine>>> Surfaces;   // optional
         public Func<Bounds25833, CancellationToken, Task<SignSet>> Signs;                     // optional
         public Func<Bounds25833, CancellationToken, Task<LightSet>> Lights;                   // optional
+        public Func<Bounds25833, CancellationToken, Task<SignalSet>> Signals;                 // optional
         public ServiceBreakers Breakers = new ServiceBreakers();
         /// <summary>The wait before asking again (a test steps it by hand).</summary>
         public Func<double, CancellationToken, Task> Delay = (ms, ct) => Task.Delay(TimeSpan.FromMilliseconds(ms), ct);
@@ -88,13 +90,13 @@ namespace Rally.Gameplay
         }
 
         /// <summary>
-        /// What the world waits for, in a fixed order (terrain, OSM roads, OSM features, NVDB surfaces / signs / lights, forest): the types with
+        /// What the world waits for, in a fixed order (terrain, OSM roads, OSM features, NVDB surfaces / signs / lights / signals, forest): the types with
         /// tiles outstanding — <paramref name="terrainTiles"/> without their DTM, and each type not landed in <paramref name="tiles"/>
         /// (types without a source are not waited for) — each with its service's pause.
         /// </summary>
         public List<Waiting> Outstanding(int terrainTiles, IEnumerable<TileOverlay> tiles)
         {
-            int roads = 0, features = 0, surfaces = 0, signs = 0, lights = 0, cover = 0;
+            int roads = 0, features = 0, surfaces = 0, signs = 0, lights = 0, signals = 0, cover = 0;
             foreach (var d in tiles)
             {
                 if (d.Roads == null) roads++;
@@ -102,6 +104,7 @@ namespace Rally.Gameplay
                 if (Surfaces != null && d.Surfaces == null) surfaces++;
                 if (Signs != null && d.Signs == null) signs++;
                 if (Lights != null && d.Lights == null) lights++;
+                if (Signals != null && d.Signals == null) signals++;
                 if (d.Cover == null) cover++;
             }
             var list = new List<Waiting>();
@@ -112,6 +115,7 @@ namespace Rally.Gameplay
             Add("NVDB surfaces", surfaces, Breakers.Nvdb);
             Add("NVDB signs", signs, Breakers.Nvdb);
             Add("NVDB lights", lights, Breakers.Nvdb);
+            Add("NVDB signals", signals, Breakers.Nvdb);
             Add("forest", cover, Breakers.Sr16);
             return list;
         }
@@ -126,8 +130,8 @@ namespace Rally.Gameplay
             return sb.ToString();
         }
 
-        /// <summary>The query boxes: NVDB surfaces and lights reach beyond the tile (GameController).</summary>
-        public Func<TileKey, Bounds25833> SurfaceBounds = k => k.Bounds, LightBounds = k => k.Bounds;
+        /// <summary>The query boxes: NVDB surfaces, lights and signals reach beyond the tile (GameController).</summary>
+        public Func<TileKey, Bounds25833> SurfaceBounds = k => k.Bounds, LightBounds = k => k.Bounds, SignalBounds = k => k.Bounds;
 
         /// <summary>
         /// Fetch every type for <paramref name="key"/> into <paramref name="d"/>; <paramref name="landed"/> is called (on the
@@ -148,6 +152,7 @@ namespace Rally.Gameplay
             else d.SurfacesTried = true;
             if (Signs != null) lanes.Add(Lane(key, "NVDB signs", Breakers.Nvdb, c => Signs(key.Bounds, c), live, v => { d.Signs = v; d.Pending |= OverlayData.Signs; landed(OverlayData.Signs); }, null, ct));
             if (Lights != null) lanes.Add(Lane(key, "NVDB street lights", Breakers.Nvdb, c => Lights(LightBounds(key), c), live, v => { d.Lights = v; d.Pending |= OverlayData.Lights; landed(OverlayData.Lights); }, null, ct));
+            if (Signals != null) lanes.Add(Lane(key, "NVDB traffic signals", Breakers.Nvdb, c => Signals(SignalBounds(key), c), live, v => { d.Signals = v; d.Pending |= OverlayData.Signals; landed(OverlayData.Signals); }, null, ct));
             return Task.WhenAll(lanes);
         }
 

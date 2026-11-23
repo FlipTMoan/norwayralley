@@ -36,7 +36,9 @@ namespace Rally.Geo
                 var value = await loader();
                 return value == null ? null : encode(value);
             }, kind, isText);
-            return bytes == null ? null : decode(bytes);
+            if (bytes == null) return null;
+            await ParseBudget.Take(bytes.Length);   // decoded and parsed (by the caller) in a frame with room for it
+            return decode(bytes);
         }
     }
 }

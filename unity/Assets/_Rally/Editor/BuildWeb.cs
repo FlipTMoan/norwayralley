@@ -86,9 +86,11 @@ namespace Rally.Editor
             PlayerSettings.WebGL.nameFilesAsHashes = true;
             PlayerSettings.WebGL.exceptionSupport = WebGLExceptionSupport.ExplicitlyThrownExceptionsOnly;
             PlayerSettings.WebGL.linkerTarget = WebGLLinkerTarget.Wasm;
-            // Heap: start at 256 MB, grow geometrically up to 2 GB (tiles, scatter and height copies are large).
+            // Heap: start at 256 MB, grow geometrically (tiles, scatter and height copies are large). The wasm heap never shrinks,
+            // so the limit is a ceiling on the peak: 4 GB (what wasm32 addresses in Chrome and Firefox) as a margin over the
+            // ~1 GB a stage peaks at, not as room for leaks (WebGL OOM at 2 GB, 2026-11-23: see MemoryTests, ParseBudget).
             PlayerSettings.WebGL.initialMemorySize = 256;
-            PlayerSettings.WebGL.maximumMemorySize = 2048;
+            PlayerSettings.WebGL.maximumMemorySize = 4096;
             PlayerSettings.WebGL.memoryGrowthMode = WebGLMemoryGrowthMode.Geometric;
             PlayerSettings.SetUseDefaultGraphicsAPIs(BuildTarget.WebGL, false);
             PlayerSettings.SetGraphicsAPIs(BuildTarget.WebGL, WebApis);

@@ -1,0 +1,77 @@
+{
+ "objekter": [
+  {
+   "id": 672460416,
+   "egenskaper": [
+    {
+     "id": 7570,
+     "navn": "Navn",
+     "verdi": "0602-204 Engene - Erik Børresens alle"
+    },
+    {
+     "id": 1273,
+     "navn": "Bruksområde",
+     "verdi": "Vegkryss"
+    }
+   ],
+   "geometri": {
+    "wkt": "LINESTRING Z (230917.878 6632565.732 7.564,230920.11 6632569.16 7.616,230924.271 6632574.219 8.628,230927.738 6632579.734 8.165,230929.677 6632582.768 8.745,230929.829 6632583.006 8.79)",
+    "srid": 5973
+   },
+   "relasjoner": {
+    "barn": [
+     {
+      "type": {
+       "id": 90,
+       "navn": "Signalpunkt"
+      },
+      "vegobjekter": [
+       672460310,
+       672460309,
+       672460308,
+       672460317,
+       672460316,
+       672460315,
+       672460314,
+       672460313,
+       672460312,
+       672460311
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": 1021220487,
+   "egenskaper": [
+    {
+     "id": 1273,
+     "navn": "Bruksområde",
+     "verdi": "Tunnel"
+    }
+   ],
+   "geometri": {
+    "wkt": "POINT Z (231923.837 6632402.55 0.124)",
+    "srid": 5973
+   },
+   "relasjoner": {
+    "foreldre": [],
+    "barn": [
+     {
+      "type": {
+       "id": 90,
+       "navn": "Signalpunkt"
+      },
+      "vegobjekter": [
+       1021220484,
+       1021220756
+      ]
+     }
+    ]
+   }
+  }
+ ],
+ "metadata": {
+  "returnert": 2
+ }
+}

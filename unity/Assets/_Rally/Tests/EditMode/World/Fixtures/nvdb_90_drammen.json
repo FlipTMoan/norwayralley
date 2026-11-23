@@ -1,0 +1,466 @@
+{
+ "objekter": [
+  {
+   "id": 672460308,
+   "egenskaper": [
+    {
+     "id": 1875,
+     "navn": "Oppsettingsutstyr",
+     "verdi": "Egen stolpe"
+    }
+   ],
+   "geometri": {
+    "wkt": "POINT Z (230934.31 6632564.26 8.418)",
+    "srid": 5973
+   },
+   "relasjoner": {
+    "foreldre": [
+     {
+      "type": {
+       "id": 89,
+       "navn": "Signalanlegg"
+      },
+      "vegobjekter": [
+       672460416
+      ]
+     }
+    ],
+    "barn": [
+     {
+      "type": {
+       "id": 91,
+       "navn": "Signalhode"
+      },
+      "vegobjekter": [
+       672460355
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": 672460309,
+   "egenskaper": [
+    {
+     "id": 1875,
+     "navn": "Oppsettingsutstyr",
+     "verdi": "Egen stolpe"
+    }
+   ],
+   "geometri": {
+    "wkt": "POINT Z (230938.73 6632571.13 8.558)",
+    "srid": 5973
+   },
+   "relasjoner": {
+    "foreldre": [
+     {
+      "type": {
+       "id": 89,
+       "navn": "Signalanlegg"
+      },
+      "vegobjekter": [
+       672460416
+      ]
+     }
+    ],
+    "barn": [
+     {
+      "type": {
+       "id": 91,
+       "navn": "Signalhode"
+      },
+      "vegobjekter": [
+       672460356,
+       672460418,
+       672460417
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": 672460310,
+   "egenskaper": [],
+   "geometri": {
+    "wkt": "POINT Z (230937.16 6632577.7 8.718)",
+    "srid": 5973
+   },
+   "relasjoner": {
+    "foreldre": [
+     {
+      "type": {
+       "id": 89,
+       "navn": "Signalanlegg"
+      },
+      "vegobjekter": [
+       672460416
+      ]
+     }
+    ],
+    "barn": [
+     {
+      "type": {
+       "id": 91,
+       "navn": "Signalhode"
+      },
+      "vegobjekter": [
+       672460357,
+       672460419
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": 672460311,
+   "egenskaper": [
+    {
+     "id": 1875,
+     "navn": "Oppsettingsutstyr",
+     "verdi": "Egen stolpe"
+    }
+   ],
+   "geometri": {
+    "wkt": "POINT Z (230925.51 6632584.07 8.858)",
+    "srid": 5973
+   },
+   "relasjoner": {
+    "foreldre": [
+     {
+      "type": {
+       "id": 89,
+       "navn": "Signalanlegg"
+      },
+      "vegobjekter": [
+       672460416
+      ]
+     }
+    ],
+    "barn": [
+     {
+      "type": {
+       "id": 91,
+       "navn": "Signalhode"
+      },
+      "vegobjekter": [
+       672460358
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": 672460312,
+   "egenskaper": [
+    {
+     "id": 1875,
+     "navn": "Oppsettingsutstyr",
+     "verdi": "Egen stolpe"
+    }
+   ],
+   "geometri": {
+    "wkt": "POINT Z (230918.55 6632587.18 8.548)",
+    "srid": 5973
+   },
+   "relasjoner": {
+    "foreldre": [
+     {
+      "type": {
+       "id": 89,
+       "navn": "Signalanlegg"
+      },
+      "vegobjekter": [
+       672460416
+      ]
+     }
+    ],
+    "barn": [
+     {
+      "type": {
+       "id": 91,
+       "navn": "Signalhode"
+      },
+      "vegobjekter": [
+       672460359,
+       672460420
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": 672460313,
+   "egenskaper": [
+    {
+     "id": 1875,
+     "navn": "Oppsettingsutstyr",
+     "verdi": "Egen stolpe"
+    }
+   ],
+   "geometri": {
+    "wkt": "POINT Z (230911.37 6632585.42 8.138)",
+    "srid": 5973
+   },
+   "relasjoner": {
+    "foreldre": [
+     {
+      "type": {
+       "id": 89,
+       "navn": "Signalanlegg"
+      },
+      "vegobjekter": [
+       672460416
+      ]
+     }
+    ],
+    "barn": [
+     {
+      "type": {
+       "id": 91,
+       "navn": "Signalhode"
+      },
+      "vegobjekter": [
+       672460360
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": 672460314,
+   "egenskaper": [
+    {
+     "id": 1875,
+     "navn": "Oppsettingsutstyr",
+     "verdi": "Egen stolpe"
+    }
+   ],
+   "geometri": {
+    "wkt": "POINT Z (230907.46 6632579.11 7.998)",
+    "srid": 5973
+   },
+   "relasjoner": {
+    "foreldre": [
+     {
+      "type": {
+       "id": 89,
+       "navn": "Signalanlegg"
+      },
+      "vegobjekter": [
+       672460416
+      ]
+     }
+    ],
+    "barn": [
+     {
+      "type": {
+       "id": 91,
+       "navn": "Signalhode"
+      },
+      "vegobjekter": [
+       672460361,
+       672460422,
+       672460421
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": 672460315,
+   "egenskaper": [
+    {
+     "id": 1875,
+     "navn": "Oppsettingsutstyr",
+     "verdi": "Egen stolpe"
+    }
+   ],
+   "geometri": {
+    "wkt": "POINT Z (230909.34 6632572.4 7.818)",
+    "srid": 5973
+   },
+   "relasjoner": {
+    "foreldre": [
+     {
+      "type": {
+       "id": 89,
+       "navn": "Signalanlegg"
+      },
+      "vegobjekter": [
+       672460416
+      ]
+     }
+    ],
+    "barn": [
+     {
+      "type": {
+       "id": 91,
+       "navn": "Signalhode"
+      },
+      "vegobjekter": [
+       672460362,
+       672460423
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": 672460316,
+   "egenskaper": [
+    {
+     "id": 1875,
+     "navn": "Oppsettingsutstyr",
+     "verdi": "Egen stolpe"
+    }
+   ],
+   "geometri": {
+    "wkt": "POINT Z (230919.94 6632565.93 7.968)",
+    "srid": 5973
+   },
+   "relasjoner": {
+    "foreldre": [
+     {
+      "type": {
+       "id": 89,
+       "navn": "Signalanlegg"
+      },
+      "vegobjekter": [
+       672460416
+      ]
+     }
+    ],
+    "barn": [
+     {
+      "type": {
+       "id": 91,
+       "navn": "Signalhode"
+      },
+      "vegobjekter": [
+       672460363,
+       672460424
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": 672460317,
+   "egenskaper": [
+    {
+     "id": 1875,
+     "navn": "Oppsettingsutstyr",
+     "verdi": "Egen stolpe"
+    }
+   ],
+   "geometri": {
+    "wkt": "POINT Z (230927.55 6632562.69 8.028)",
+    "srid": 5973
+   },
+   "relasjoner": {
+    "foreldre": [
+     {
+      "type": {
+       "id": 89,
+       "navn": "Signalanlegg"
+      },
+      "vegobjekter": [
+       672460416
+      ]
+     }
+    ],
+    "barn": [
+     {
+      "type": {
+       "id": 91,
+       "navn": "Signalhode"
+      },
+      "vegobjekter": [
+       672460364,
+       672460425
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": 1021220484,
+   "egenskaper": [
+    {
+     "id": 1875,
+     "navn": "Oppsettingsutstyr",
+     "verdi": "Egen stolpe"
+    }
+   ],
+   "geometri": {
+    "wkt": "POINT Z (231918.911 6632397.859 4.624)",
+    "srid": 5973
+   },
+   "relasjoner": {
+    "foreldre": [
+     {
+      "type": {
+       "id": 89,
+       "navn": "Signalanlegg"
+      },
+      "vegobjekter": [
+       1021220487
+      ]
+     }
+    ],
+    "barn": [
+     {
+      "type": {
+       "id": 91,
+       "navn": "Signalhode"
+      },
+      "vegobjekter": [
+       1021220758
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": 1021220756,
+   "egenskaper": [
+    {
+     "id": 1875,
+     "navn": "Oppsettingsutstyr",
+     "verdi": "Egen stolpe"
+    }
+   ],
+   "geometri": {
+    "wkt": "POINT Z (231928.63 6632406.885 4.624)",
+    "srid": 5973
+   },
+   "relasjoner": {
+    "foreldre": [
+     {
+      "type": {
+       "id": 89,
+       "navn": "Signalanlegg"
+      },
+      "vegobjekter": [
+       1021220487
+      ]
+     }
+    ],
+    "barn": [
+     {
+      "type": {
+       "id": 91,
+       "navn": "Signalhode"
+      },
+      "vegobjekter": [
+       1021220755
+      ]
+     }
+    ]
+   }
+  }
+ ],
+ "metadata": {
+  "returnert": 12
+ }
+}

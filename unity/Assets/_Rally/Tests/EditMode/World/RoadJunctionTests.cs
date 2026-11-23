@@ -302,5 +302,30 @@ namespace Rally.Tests.World
             var at = RoadJunctions.PointAt(main.Samples, main.Nodes[0].S);
             Assert.Less(math.distance(at, new double2(500, 500)), 0.02, "S of the node on the main road puts it on the node");
         }
+
+        /// <summary>Build keeps its vertex, index, station and grid buffers from one build to the next (2026-11-23, the ribbon build
+        /// time): a build after a bigger one, with other roads, must give exactly the mesh it gave first.</summary>
+        [Test]
+        public void Build_AfterABiggerBuild_GivesTheSameMesh()
+        {
+            Mesh Make(RoadGraphData d) => RibbonMesh.Build(new RoadGraph().SetTile(Key, d, Flat), Key.Origin);
+            var ways = new List<RoadWay> { Way(1, "secondary", 100, 500, 900, 500) };
+            for (int k = 0; k < 12; k++) ways.Add(Way(20 + k, "residential", 150 + 60 * k, 500, 150 + 60 * k, 700, 300 + 60 * k, 900));
+            var first = Make(Tee(true, 65)); var big = Make(Data(ways.ToArray())); var again = Make(Tee(true, 65));
+            try
+            {
+                Assert.Greater(big.vertexCount, 4 * first.vertexCount, "the second build is the bigger one");
+                CollectionAssert.AreEqual(first.vertices, again.vertices);
+                CollectionAssert.AreEqual(first.normals, again.normals);
+                for (int ch = 0; ch < 3; ch++)
+                {
+                    List<Vector2> a = new List<Vector2>(), b = new List<Vector2>();
+                    first.GetUVs(ch, a); again.GetUVs(ch, b);
+                    CollectionAssert.AreEqual(a, b, $"UV{ch}");
+                }
+                for (int sm = 0; sm < 2; sm++) CollectionAssert.AreEqual(first.GetIndices(sm), again.GetIndices(sm), $"sub-mesh {sm}");
+            }
+            finally { Object.DestroyImmediate(first); Object.DestroyImmediate(big); Object.DestroyImmediate(again); }
+        }
     }
 }

@@ -92,6 +92,11 @@ namespace Rally.Vehicle
         {
             impactBuffer?.Release();
             if (mask != null) mask.Release();
+            // This car's copies die with it (a stage load makes a new car; nothing else frees objects made in code).
+            if (mask != null) Destroy(mask);
+            if (deformed != null) Destroy(deformed);
+            if (body != null) Destroy(body);
+            if (stamp != null) Destroy(stamp);
         }
 
         /// <summary>The body box, from the controller's spec, so impact points land on the skin.</summary>

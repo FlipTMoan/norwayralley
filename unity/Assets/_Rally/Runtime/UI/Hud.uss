@@ -4,6 +4,7 @@
 .top { position: absolute; top: 12px; left: 16px; flex-direction: row; }
 .clock { font-size: 28px; }
 .penalty { font-size: 18px; color: rgb(255, 80, 60); margin-left: 12px; }
+.redFlash { position: absolute; left: 0; top: 0; right: 0; bottom: 0; background-color: rgba(255, 30, 20, 0.45); opacity: 0; }
 .dist { font-size: 14px; margin-left: 20px; margin-top: 10px; }
 .turnBox { position: absolute; top: 20px; right: 20px; flex-direction: row; align-items: center; padding: 10px 18px; background-color: rgba(0, 0, 0, 0.55); border-radius: 8px; }
 .noteDist { font-size: 36px; }

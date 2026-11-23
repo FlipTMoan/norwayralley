@@ -89,6 +89,35 @@ namespace Rally.World
         /// <summary>Text heights (cap height, mm) of the lettering on text plates.</summary>
         public const float DirectionCap = 100f, NameCap = 120f, PlateCap = 70f;
 
+        /// <summary>
+        /// One plate for each design the catalog draws (code, NVDB Tekst, label): the sign sheets (Editor/SignFacesSheet)
+        /// and the tests go through all of them, in every size.
+        /// </summary>
+        public static readonly (string code, string text, string label)[] Samples =
+        {
+            ("362.30", null, null), ("362.50", null, null), ("362.80", null, null), ("362.100", null, null), ("364.60", null, null),
+            ("366", "30", null), ("368", "30", null),
+            ("100.1", null, null), ("100.2", null, null), ("102.1", null, null), ("102.2", null, null), ("104", null, null), ("106.1", null, null),
+            ("108", null, null), ("109", null, null), ("110", null, null), ("112", null, null), ("122", null, null), ("124", null, null),
+            ("126", null, null), ("132", null, null), ("140", null, null), ("142", null, null), ("144", null, null), ("146.1", null, null),
+            ("146.2", null, null), ("150", null, null), ("152", null, null), ("156", null, null), ("210", null, null),
+            ("202", null, null), ("204", null, null), ("206", null, null), ("208", null, null),
+            ("302", null, null), ("306", null, null), ("306.1", null, null), ("306.5", null, null), ("306.8", null, null),
+            ("312", null, null), ("314", "3,8 m", null), ("316", null, null), ("318", null, null), ("320", "6t", null), ("334", null, null),
+            ("336", null, null), ("370", null, null), ("372", null, null), ("376", null, null), ("378", null, null),
+            ("402.1", null, null), ("402.4", null, null), ("404.1", null, null), ("404.2", null, null), ("406", null, null),
+            ("512", null, null), ("516", null, null), ("518", null, null), ("520", null, null), ("522", null, null), ("524", null, null),
+            ("526.1", null, null), ("526.2", null, null), ("527.1", null, null), ("527.3", null, null), ("552", null, null), ("556.1", null, null),
+            ("570.1H", null, null), ("570.1V", null, null), ("570.2H", "150m", null), ("570.2V", "250 m", null), ("605", null, null), ("606", null, null),
+            ("711.H90", "Knarrlagsund@31@", null), ("711.V90", "@723.15@$714$Fillan", null), ("711.R", "Sandstad", null),
+            ("713.H", "@723.15@$520$Sauda 3@31@", null), ("713.V", "@650.40@Fjord & Fjell@610.1@Bunker Oil@31@", null), ("713.H", "Åbødalen @31@", null),
+            ("723.15", "@723.15@$520$", "Vegnummer for nummerert fylkesveg"), ("723.11", "@E134@", "Vegnummer for europaveg"), ("723.15", "714", null),
+            ("727", "Hitra", null), ("727.1", "Knarrlagsund", null), ("729", "Saudavegen", null),
+            ("802", "150 m", null), ("804", "Hitra", null), ("806", "Gjelder ikke buss", null), ("807.3", null, null), ("807.6", null, null),
+            ("808.115", null, "Ferist"), ("828.1", null, null), ("828.2", null, null), ("828.3", null, null),
+            ("902V", null, null), ("902H", null, null), ("904V", null, null), ("904H", null, null), ("906V", null, null), ("906H", null, null), ("906VH", null, null),
+        };
+
         static float SizeFactor(SignSize s) => s == SignSize.Small ? 2f / 3f : s == SignSize.Large ? 4f / 3f : 1f;
 
         /// <summary>
@@ -161,6 +190,7 @@ namespace Rally.World
                     return new SignDesign { Key = "526.2", Shape = PlateShape.Rect, WidthMm = 800 * k, HeightMm = 500 * k, CornerMm = 20 * k, Paint = OneWayAcross };
                 case 527: return sub == "1" || sub == "3" ? Square($"527.{sub}", 600 * k, c => DeadEnd(c, sub == "3")) : null;
                 case 552: return Square("552", 600 * k, c => { BlueField(c); c.Text("P", c.WidthMm / 2, c.HeightMm / 2, c.WidthMm * 0.62f, White); });
+                case 556: return Square("556", 600 * k, SpeedCamera);
                 case 570:
                 {
                     // tunnel emergency exit: 570.1 a square at the exit, 570.2 a wide arrow plate with the distance
@@ -527,6 +557,18 @@ namespace Rally.World
             float s = c.WidthMm;
             c.Fill(White);
             c.Rect(s * 0.012f, s * 0.012f, s * 0.976f, c.HeightMm - s * 0.024f, s * 0.045f, Blue);
+        }
+
+        /// <summary>556 automatisk trafikkontroll: a white camera on a blue square (body, lens, viewfinder, lens hood to the right).</summary>
+        static void SpeedCamera(SignCanvas c)
+        {
+            float s = c.WidthMm;
+            BlueField(c);
+            c.Rect(s * 0.3f, s * 0.31f, s * 0.15f, s * 0.1f, s * 0.02f, White);
+            c.Rect(s * 0.17f, s * 0.38f, s * 0.52f, s * 0.3f, s * 0.04f, White);
+            c.Rect(s * 0.67f, s * 0.44f, s * 0.16f, s * 0.18f, s * 0.02f, White);
+            c.Circle(s * 0.43f, s * 0.53f, s * 0.1f, Blue);
+            c.Circle(s * 0.43f, s * 0.53f, s * 0.06f, White);
         }
 
         /// <summary>512: a wide blue plate with a white bus seen from the side (blue windows and wheel arches).</summary>

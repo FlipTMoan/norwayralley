@@ -64,6 +64,7 @@ namespace Rally.Geo
         {
             var bytes = await store.Fetch(key, () => Task.FromResult<byte[]>(null), "osm", isText: true);
             if (bytes == null) return null;
+            await ParseBudget.Take(bytes.Length);
             long t0 = FrameProbe.Start();
             var chunk = Parse(Json.Parse(System.Text.Encoding.UTF8.GetString(bytes)) as List<object>);
             FrameProbe.Stop("osm.parse", t0);

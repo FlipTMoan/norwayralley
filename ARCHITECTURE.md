@@ -1,6 +1,6 @@
 # Architecture
 
-_Updated 2026-11-23 (Unity junctions from shared OSM nodes: RoadPolyline.Nodes, RoadJunctions table, RibbonMesh.PlanJunctions cuts and main-road shoulder gaps, smooth crossings P1; Unity road joins 2: SmoothThrough pins, RibbonMesh.EndsOnOtherRoads / Curves; 2026-11-22: Unity road joins: RibbonMesh mitres and junction mouths (UV2 in Rally/Road), RoadGraph.SmoothPlan, dependents index, signs after the other tiles' roads, loading view; Unity road regions: RoadRegions, health-based OverpassMirrors with per-server slots, roads before houses, ShowRoads; Unity MY ROUTES: SavedRouteList, RouteTiles / RoutePrefetch / PinningCache, cache pins skipped by LRU, deflate works in WebGL; Unity continuous roads: link roads, survey `-previewContinuity`; Unity overlay data per type with one pause per service: OverlayFetch / ServiceBreakers; Unity road verges: Bioclimate grid, VergeRules / VergeBuilder / VergeMesh / VergeLayer, Rally/Verge; Unity street lights from NVDB: LightPlacement / LightMesh / LightLayer; 2026-11-20: Unity road arrow and finish gate, surface from the drawn road on stages; Unity road tunnels and avalanche galleries, overpass carve rule, ways meeting at one height; Unity solids: footprint push-out, placement check, swept spins; gravel max 120 km/h; Unity game renamed Grand Tour Norway, start screen / LOG bar / MENU; Unity tile seams and streaming frame budget; Unity route map place search; Unity bridges over water: Roads/Bridges + BridgeMesh, deck-aware TileWorld ground; Unity car chooser: eight cars from Art/Cars incl. two buggies, CarSpec per car; 2026-11-19: Unity road signs; JS road splines, junctions and bridges; 2026-11-16 evening: Unity rewrite layers added)._
+_Updated 2026-11-23 (Unity speed cameras from NVDB: NvdbSpeedCameras, SpeedCameraPlacement / SpeedCameraLayer, SpeedCameraSystem, SpeedFines (2026 rates), WebcamList + webcam.jslib, SpeedCameraHud; Unity traffic signals from NVDB: NvdbSource.FetchSignals, SignalPlacement / SignalCycle / SignalMesh / SignalLayer, RedLightWatch, GameFlow.OnRedLight; Unity junctions from shared OSM nodes: RoadPolyline.Nodes, RoadJunctions table, RibbonMesh.PlanJunctions cuts and main-road shoulder gaps, smooth crossings P1; Unity road joins 2: SmoothThrough pins, RibbonMesh.EndsOnOtherRoads / Curves; 2026-11-22: Unity road joins: RibbonMesh mitres and junction mouths (UV2 in Rally/Road), RoadGraph.SmoothPlan, dependents index, signs after the other tiles' roads, loading view; Unity road regions: RoadRegions, health-based OverpassMirrors with per-server slots, roads before houses, ShowRoads; Unity MY ROUTES: SavedRouteList, RouteTiles / RoutePrefetch / PinningCache, cache pins skipped by LRU, deflate works in WebGL; Unity continuous roads: link roads, survey `-previewContinuity`; Unity overlay data per type with one pause per service: OverlayFetch / ServiceBreakers; Unity road verges: Bioclimate grid, VergeRules / VergeBuilder / VergeMesh / VergeLayer, Rally/Verge; Unity street lights from NVDB: LightPlacement / LightMesh / LightLayer; 2026-11-20: Unity road arrow and finish gate, surface from the drawn road on stages; Unity road tunnels and avalanche galleries, overpass carve rule, ways meeting at one height; Unity solids: footprint push-out, placement check, swept spins; gravel max 120 km/h; Unity game renamed Grand Tour Norway, start screen / LOG bar / MENU; Unity tile seams and streaming frame budget; Unity route map place search; Unity bridges over water: Roads/Bridges + BridgeMesh, deck-aware TileWorld ground; Unity car chooser: eight cars from Art/Cars incl. two buggies, CarSpec per car; 2026-11-19: Unity road signs; JS road splines, junctions and bridges; 2026-11-16 evening: Unity rewrite layers added)._
 
 Retro Norway Rally is a static, browser-only Three.js game, kept in
 `legacy-js/` while the Unity/WebAssembly rewrite grows in `unity/`
@@ -199,17 +199,27 @@ flowchart TB
 |---|---|
 | Core | EPSG:25833 frame, floating origin (rebases every 2048 m), the `HeightGrid` ground truth, `IGround`, road profile constants, seeded RNG, log. |
 | Geo | Every geodata request with the JS URL formats, the IndexedDB cache **shared with the JS game** (same database), circuit breakers, fakes for tests. |
-| World | "Full GPU" ground: heightmaps in a texture array, geometry clipmap with vertex displacement, compute carve (Burst job fallback), landcover splats with tree line and snow line, GPU scatter of species-typed trees drawn with `RenderMeshIndirect`, water (lakes, rivers, sea, wake), extruded OSM buildings, real road signs (NVDB plates placed on the shoulders, Norwegian faces painted into a shared atlas, one mesh per near tile), street lights (NVDB light points, masts and lit stretches beside the drawn road, one mesh per near tile), road-verge grass, wildflowers and bushes by bioclimatic region (64 m cells near the camera, plants put on the drawn ground by the shader), physics colliders (buildings mesh, pooled tree capsules, sign posts and light masts as props, water triggers), procedural sky. |
+| World | "Full GPU" ground: heightmaps in a texture array, geometry clipmap with vertex displacement, compute carve (Burst job fallback), landcover splats with tree line and snow line, GPU scatter of species-typed trees drawn with `RenderMeshIndirect`, water (lakes, rivers, sea, wake), extruded OSM buildings, real road signs (NVDB plates placed on the shoulders, Norwegian faces painted into a shared atlas, one mesh per near tile), street lights (NVDB light points, masts and lit stretches beside the drawn road, one mesh per near tile), traffic signals (NVDB plants, poles and heads beside the drawn road on a simulated cycle; poles, arms and housings in one mesh per near tile, the lamps in a second whose colours change with the phase), road-verge grass, wildflowers and bushes by bioclimatic region (64 m cells near the camera, plants put on the drawn ground by the shader), physics colliders (buildings mesh, pooled tree capsules, sign posts and light masts as props, water triggers), procedural sky. |
 | Roads | OSM road graph with NVDB attributes, grading, carve segments, ribbon meshes, `Nearest` (all roads, on the ground, or bridge decks). Bridges: spans from `bridge=*` or a water crossing, deck profile (bank to bank, clearance, ramps), one deck/rail/pier mesh per tile with a rail/pier collider; spans carve nothing and the car's ground (`TileWorld`, an `ILayeredGround`) is the deck while the car is up on it. Tunnels: `tunnel=yes` ways are tubes graded straight between their portals (under the sea 40 m down), carve nothing (the mountain stays), drawn as tube + lamps + portals (Rally/Tunnel), solid walls; the car's ground is the floor while it is below the roof, the terrain shader cuts holes at portals; avalanche galleries are roofed roads. Ways that share an OSM node meet at one height (node registry). Joins: two ways of one road are smoothed together through their joint (`RoadGraph.SmoothPlan`), runs ending at one point share a mitred end cross-section, centre dashes are centred on every way end; junctions come from the OSM nodes the runs share (`RoadPolyline.Nodes` → `RoadJunctions`): at a Priority node the through pair stays unbroken and every other arm ends on its carriageway edge with a band station on its shoulder line and a kerb-radius flare beyond, the main road's shoulder left out exactly between the corners (`RibbonMesh.PlanJunctions`); other nodes fall back to mouths from `Covered` (`RibbonMesh.Mouths`, `EndsOnOtherRoads`, UV2 in Rally/Road); pinned nodes stay exactly on OSM (`ProfileGrader.SmoothThrough`); tight curves get stations on a Catmull-Rom curve between the 5 m samples (`RibbonMesh.Curves`). |
 | Track | Stage line (4 m samples, segment-nearest), pace notes (positive = left in Unity's frame), the seeded `RoadWalk` endless-stage generator. |
 | Vehicle | Faithful port of `car.js` as a pure `CarSim` + PhysX overlap collisions, water triggers, per-system damage (engine, steering, suspension corners, radiator, body, windscreen, lights) feeding back into the sim, GPU dents, particles, lights, audio. The garage: one `CarSpec` per car (mass, power, gears, driven wheels, grip, travel, turbo lag, body box measured off the model) and `Garage` (wire ids, names, credits, card stats). |
 | Actors | Seeded encounters by land cover (moose, deer, sheep, reindeer north of 65°, pedestrians, dogs, cyclists, tractors), crossing state machine, hits and near misses. |
-| Gameplay | Phases, clock, penalties, retirement, share links in the JS formats, the bootstrap `GameController`. The road marks it owns: `RoadArrow` (the direction arrow lying on the road 15–30 m ahead, following the stage line or, in free drive, the road under the car; heights from the layered ground every frame, Rally/RoadMark) and `FinishGate` (checkered banner on two solid posts over the finish line, a checkered line painted across the road; re-placed twice a second). |
+| Gameplay | Phases, clock, penalties (animals and people hit, red lights run: `RedLightWatch` against the stop lines each frame, +10 s), retirement, share links in the JS formats, the bootstrap `GameController`. The road marks it owns: `RoadArrow` (the direction arrow lying on the road 15–30 m ahead, following the stage line or, in free drive, the road under the car; heights from the layered ground every frame, Rally/RoadMark) and `FinishGate` (checkered banner on two solid posts over the finish line, a checkered line painted across the road; re-placed twice a second). |
 | Net | PeerJS rooms byte-compatible with the JS wire format, ghost cars, ICE config with a TURN slot. |
 | UI / Presentation | HUD, start screen hooks, three cameras, CRT presenter, sun by hour/month/latitude. |
 
 Car art: `unity/Assets/_Rally/Art/Cars/<name>/` with a `LICENSE.txt` each
 (CC BY 4.0 models only; list in `unity/docs/car-models.md`).
+
+### Unity memory in the browser (2026-11-23)
+
+The wasm heap (256 MB at start, at most 4 GB) grows and never shrinks, and WebGL collects managed garbage only between
+frames, so what counts is the peak. Three rules keep it down: every Mesh / Material / Texture made in code is destroyed
+by its owner with its GameObject (ribbons `DropRibbon`, tile water and houses `TileWorld.DestroyView`, the car's damage
+copies) — nothing calls `UnloadUnusedAssets`; a stage load yields one frame between `Teardown` and `CreateWorld`, so the
+old world's texture arrays are gone before the new ones are allocated; and a cached area's answers, which otherwise arrive
+together, are metered (`Geo/Http/ParseBudget`): at most 8 IndexedDB reads in flight (`IdbBackend.Get`) and 8 MB of JSON
+decoded and parsed per frame (`CachedSource.Get`, the old Overpass tiles). `PlayMode MemoryTests` guards the first two; `Editor/MemoryProbe` logs memory over repeated stage loads.
 
 ### Unity streaming: tile seams and the frame budget (2026-11-20)
 
@@ -223,9 +233,9 @@ web build has one C# thread, so pieces, not jobs):
 
 ```mermaid
 flowchart LR
-  F[fetch task<br/>DEM, then OverlayFetch lanes:<br/>Overpass · SR16 · NVDB surfaces / signs / lights<br/>each with its own pause] -->|decode, resample in 32-row bands;<br/>each type as it lands| Q[results queue]
+  F[fetch task<br/>DEM, then OverlayFetch lanes:<br/>Overpass · SR16 · NVDB surfaces / signs / lights / signals<br/>each with its own pause] -->|decode, resample in 32-row bands;<br/>each type as it lands| Q[results queue]
   Q -->|while budget lasts| D[OnTileData<br/>stitch · upload · carve]
-  Q -->|one step per call| O[overlay steps<br/>grade ways · ribbon · bridges · signs · lights · splat · water · houses · collider]
+  Q -->|one step per call| O[overlay steps<br/>grade ways · ribbon · bridges · signs · lights · signals · splat · water · houses · collider]
   O --> RQ[re-carve queue<br/>nearest tile first]
   RQ -->|TileWorld.Update, budget| C[carve]
   P[prefetch path<br/>endless: next sector · stage: 2.5 km ahead] --> S[TileScheduler]
@@ -257,6 +267,56 @@ flowchart LR
 
 `FrameProbe` (Core) times every frame and attributes slow ones; `PreviewShots -previewGlide -previewDrive`,
 `-previewSeams` and `-previewContinuity` (roads drawn without gaps, steps or open tunnel / deck ends) are the measuring tools.
+
+### Unity traffic signals (2026-11-23)
+
+NVDB registers signal plants (89 Signalanlegg: junction, pedestrian crossing, tunnel …), their poles (90 Signalpunkt) and
+heads (91 Signalhode: main 3-light, arrows, pedestrian, red stop-flash, amber flash, lane signals), but no timing and almost
+never a facing. `NvdbSource.FetchSignals` asks for the three types per tile (60 m margin; own overlay lane "NVDB traffic
+signals", NVDB pause, GeoCache) and joins heads → points → plants by their relations. `SignalPlacement` keeps a plant whose
+centre is in the tile: poles where NVDB has them, moved straight out when they land on a road's flat band; vehicle heads face
+the traffic approaching the plant's centre on the pole's nearest road (or keeping right past it at a crossing); conflict
+groups by approach axis; a plant without registered points (most Oslo municipal plants) gets a pole on the right of each road
+arm found round its centre. `SignalCycle` runs every plant from a deterministic offset (50 s: red+amber 1.5 s, green 18 s,
+amber 3 s, red; the other group half a cycle later); tunnel / level-crossing plants stay dark (red flash only when switched
+on). `GameController.CheckRedLights` feeds the car's frame step to `RedLightWatch`.
+
+```mermaid
+flowchart LR
+  N[NVDB 89 · 90 · 91<br/>per tile + 60 m] -->|BuildSignals| SS[SignalSet<br/>plants · points · heads]
+  SS --> P[SignalPlacement<br/>seat beside the road · facing · groups ·<br/>stop lines · poles made up without points]
+  R[IRoadQuery ground roads] --> P
+  P --> L[SignalLayer per tile<br/>body mesh + lamp mesh, colliders]
+  C[SignalCycle<br/>offset per plant, 2 groups] --> L
+  C --> W[RedLightWatch<br/>crossed a stop line on red ≥ 1 m/s,<br/>0.5 s grace, 8 s per plant]
+  L -->|PlantsNear 80 m| W
+  W -->|violation| F[GameFlow.OnRedLight +10 s<br/>HUD message + red flash]
+```
+
+### Unity speed cameras, fines and the webcam glimpse (2026-11-23)
+
+NVDB registers every speed camera box (162 ATK-punkt) with the direction it measures and the average-speed sections (823
+Streknings-ATK). `SpeedCameraSystem` (Gameplay) follows the live coarse tiles on its own lane (NVDB pause, GeoCache, never
+holding up the roads or the start), places each box once the tile's roads are drawn, and checks the car's frame step
+against the gates while racing. The fine is pure data (`SpeedFines`: FOR-1990-06-29-492 § 1 nr. 1 as in force from
+15.02.2026, the measuring deduction, prikker); there is no time penalty. GameController.cs only calls the hooks in
+`GameController.SpeedCameras.cs`; the HUD part is built in code on the HUD's root (`SpeedCameraHud`, no shared UXML).
+
+```mermaid
+flowchart LR
+  N[NVDB 162 · 823<br/>per coarse tile] --> NS[NvdbSpeedCameras<br/>parse · metering lookup<br/>vegnett/veg]
+  NS --> SET[SpeedCameraSet<br/>boxes · sections]
+  R[IRoadQuery drawn roads] --> P[SpeedCameraPlacement<br/>gate · direction · pole on the right]
+  SET --> P
+  P --> L[SpeedCameraLayer<br/>box + strobe, pole colliders]
+  P --> SYS[SpeedCameraSystem.Check<br/>gate crossed in its direction ·<br/>section average]
+  LIM[NVDB 105 limit<br/>tile signs data] --> SYS
+  SYS --> F[SpeedFines<br/>deduction · 2026 rates · prikker ·<br/>anmeldt beyond the table]
+  F --> T[ticket: flash · HUD · running total ·<br/>list at the finish]
+  T --> W[WebcamList DATEX WFS<br/>nearest webcam ≤ 50 km]
+  W -->|web build| IMG[HTML img overlay<br/>webcam.jslib]
+  W -->|editor| TEX[texture in SpeedCameraHud]
+```
 
 ### Unity road verges (2026-11-22)
 
@@ -332,6 +392,9 @@ flowchart LR
   MI --> B
   OM --> B
 ```
+Build is main-thread only (Mesh API): it reuses its vertex, index, station and segment-grid buffers from one build to the
+next (static scratch, 2026-11-23), and each side arm's radius-independent lines (`SideArm`) are kept across the kerb-radius
+retries of its node (`NodePlan`).
 
 ### Unity route map: place search (2026-11-20)
 

@@ -1,8 +1,106 @@
 # Changes
 
-_Updated 2026-11-23 (Unity: junctions from the map's shared nodes — side roads end on the main road's edge wherever they join it, the main road drawn through; Unity: road joins 2 — no gaps after joints next to a junction, side roads end on the main road even when graded before it, round roundabouts; Unity: roads and their lines joined — one surface across every join, junction mouths with kerb radii and a broken edge line, no strips in the sky while loading, the car's roads sooner in town; Unity: OSM roads per 6 km road region from several Overpass servers at once, shown as a joined network; Unity: MY ROUTES — routes made from place names are kept, renamed and deleted in a list, and their 3D world is downloaded and kept for driving offline; Unity: roads continue where the map joins them — link roads, no lost roads in town tiles, short connectors and tunnel mouths drawn; each map service paused on its own; Unity: grass, wildflowers and bushes on the road verges, matched to Norway's bioclimatic regions; street lights from NVDB along the roads; JS game: small corner HUD on phones; Unity: direction arrow on the road ahead, checkered finish gate, ASPHALT / GRAVEL from the drawn road on stages; road tunnels and avalanche galleries from the map, roads under overpasses carved, ways meeting end to end at one height; the car stays outside houses, trees, posts and rails; full speed on minor roads, gravel max 120 km/h; game renamed Grand Tour Norway; tidy start screen, LOG bar with progress, Esc / MENU; tile seams and streaming frame budget; route map place search; bridges over water in the Unity game)._
+_Updated 2026-11-23 (Unity: browser out-of-memory after loading stages fixed; Unity: traffic lights from NVDB on a simulated cycle, +10 s for running a red; Unity: speed cameras from NVDB flash and fine at the 2026 Norwegian rates, with a glimpse of the nearest road webcam; Unity: a town tile's road surface built in ~40 % less time, same mesh; Unity: junctions from the map's shared nodes — side roads end on the main road's edge wherever they join it, the main road drawn through; Unity: road joins 2 — no gaps after joints next to a junction, side roads end on the main road even when graded before it, round roundabouts; Unity: roads and their lines joined — one surface across every join, junction mouths with kerb radii and a broken edge line, no strips in the sky while loading, the car's roads sooner in town; Unity: OSM roads per 6 km road region from several Overpass servers at once, shown as a joined network; Unity: MY ROUTES — routes made from place names are kept, renamed and deleted in a list, and their 3D world is downloaded and kept for driving offline; Unity: roads continue where the map joins them — link roads, no lost roads in town tiles, short connectors and tunnel mouths drawn; each map service paused on its own; Unity: grass, wildflowers and bushes on the road verges, matched to Norway's bioclimatic regions; street lights from NVDB along the roads; JS game: small corner HUD on phones; Unity: direction arrow on the road ahead, checkered finish gate, ASPHALT / GRAVEL from the drawn road on stages; road tunnels and avalanche galleries from the map, roads under overpasses carved, ways meeting end to end at one height; the car stays outside houses, trees, posts and rails; full speed on minor roads, gravel max 120 km/h; game renamed Grand Tour Norway; tidy start screen, LOG bar with progress, Esc / MENU; tile seams and streaming frame budget; route map place search; bridges over water in the Unity game)._
 
 ## 2026-11-23
+
+### Unity: browser "abort(OOM)" after a few stage loads
+- **What happened.** The wasm heap (max 2 GB, it never shrinks) filled up within ~5 MY ROUTES drives or one big saved
+  route: 531 MB once the start area was in, then +100–600 MB per stage load (reproduced in Chrome: OOM at the 6th load).
+- **Causes** (found by logging the JS stack of every heap grow): (1) meshes and materials made in code outlived their
+  GameObjects — every regraded or unloaded tile's road ribbon, the lakes/rivers and houses of every world on a stage load, the
+  sea plane, the car's damage copies (PlayMode test: RoadRibbon 106 → 227, Buildings 87 → 182 over two loads); (2) a stage
+  load built the new world in the same frame the old one was destroyed (Destroy is deferred), so both worlds' texture arrays
+  (~140 MB) were alive at once; (3) the answers of a cached area arrive together and were all decoded and parsed in one frame
+  — WebGL collects garbage only between frames, so JSON strings and trees grew the heap by 400–600 MB in seconds.
+- **Fixes.** Owners destroy their meshes (`DropRibbon`, `TileWorld.DestroyView`, sea, `CarDamageVisual.OnDestroy`); a stage
+  load yields a frame between teardown and the new world; `Geo/Http/ParseBudget`: at most 8 IndexedDB reads in flight and
+  at most 8 MB of JSON decoded and parsed per frame; the WebGL heap limit is 4 GB (margin only).
+- **Tools.** `PlayMode MemoryTests` (stage reloads and tiles streaming out and in leave no undrawn meshes or materials),
+  `Editor/MemoryProbe` (memory over repeated stage loads, `-memLive -memQueries "q1|q2"`).
+- **Open.** The cache budget scan (`RallyIdbList`) reads every cached value (2.3 GB here) and stalls all cache reads for
+  1–4 minutes after the page opens.
+
+
+### Unity: traffic lights from NVDB, +10 s for running a red
+- **Data.** NVDB has the signals: 89 Signalanlegg (plants, 5 564 nationwide), 90 Signalpunkt (poles) and 91 Signalhode
+  (heads: main 3-light, arrows, pedestrian, tunnel red stop-flash, amber flash, lane signals) — but no timing, and almost
+  never a facing. Most municipal plants are registered without poles or heads (Oslo: 327 of ~390). New overlay lane "NVDB
+  traffic signals" (89 + 90 + 91 per tile + 60 m, GeoCache, NVDB pause, "waiting: NVDB signals").
+- **Drawn** where NVDB has them (`World/Signals`): grey poles beside the carriageway (moved out when NVDB's point lands on
+  the road), an arm over the road for gantry mounts, black heads with lit 200 mm lamps (arrows on arrow heads), facing the
+  traffic that approaches the junction; plants without poles get one on the right of every road arm. Lane signals are not
+  drawn. Poles are solid.
+- **Simulated cycle** per plant (fixed offset from its id): green 18 s → amber 3 s → red, red+amber 1.5 s before green; the
+  crossing road half a cycle later (2.5 s all-red); pedestrians with the parallel traffic. Tunnel / level-crossing plants
+  are dark (their red flash only when switched on; `PreviewShots -previewSignalFlash`).
+- **Rule.** Crossing a stop line on red or red+amber (0.5 s grace after the amber) at ≥ 1 m/s adds +10 s
+  (`GameFlow.RedLightPenaltySeconds`): HUD "RAN A RED LIGHT +10s" and a short red flash; the finish line shows the count;
+  one per plant per 8 s. Help text updated.
+- Cost (Drammen bench, A/B with the signals source switched off): 60 s drive 15.24 / 15.26 ms → 15.22 / 15.41 ms (≤ +1 %),
+  +12 draws, +2 SetPass. Drammen centre tile: 40 plants, 194 poles; Oslo Bjørvika: 129 plants, 723 poles (194 made up).
+- Tests: `TrafficSignalTests` (12: fixtures, kinds, cache, junction facing and groups, seating / orphans / tunnel / lane,
+  made-up poles, Drammen fixture, cycle, flash states, red-light rule with grace / creep / cooldown / flash, penalty, mesh
+  and layer lamps, fake source), OverlayFetch signals lane; PlayMode `TrafficSignalPlayTests` (3: through red +10 s, through
+  green nothing, offline scene draws the fake crossing).
+
+### Unity: road signs in Liten / Stor size drawn from their own face; speed limits back to back; sign 556
+- **What was wrong** (owner's shot on Knarrlaget – Fillan, Hitra: a priority diamond on a big round blank, under it a round
+  plate showing "50", half a "4" and a blue "Knarr…"). (1) `SignAtlas` kept one cell per design key, and the key has no size:
+  the first plate painted a code's face (often Liten, ⅔), every Middels / Stor plate of that code then mapped its larger
+  millimetres from that cell at 0.32 px/mm and showed the neighbouring faces (362.40, 727.1 Knarrlagsund …); a smaller plate
+  after a larger one showed a crop. Every scalable code was affected (speed, warning, yield / stop / priority, prohibition,
+  mandatory, information, chevrons, markers): 168 of 300 sample plates in the three sizes left their cell. (2) Without a
+  Plasseringskode on every plate, the fallback put 2xx on top, so a 206 was paired back to back with the other way's 362:
+  the round "blank" behind the diamond was that speed limit's aluminium back. NVDB's ordered posts have speed limits over
+  206 (291 of 298) and warnings over speed limits (166 of 170).
+- **Changes.** `SignAtlas.KeyOf` (design key + size) for the atlas cell and `SignLayer`'s face lookup; `SignPlacement.Rank`
+  in NVDB's order (729, 1xx, 202/204, 3xx, 206/208, 4xx … 9xx): the fallback now matches 1946 of 2007 ordered posts in
+  Lillehammer, Drammen and Hitra (was 1636). New design 556 Automatisk trafikkontroll (white camera on a blue square).
+  `SignCatalog.Samples` lists one plate per design; `SignFacesSheet.Plates` draws them all in three sizes through the atlas
+  and `SignMesh` (and lists each plate's UV rectangle against its cell); `PreviewShots -previewSigns -previewSignAt`.
+- **Tests.** `SignPlateShapeTests` (every sample, every size: plate shape = the sign's shape, square / equilateral
+  proportions, a one-colour band inside the edge of the painted face; every plate's face UVs inside its own atlas cell at
+  0.32 px/mm in both directions), `SignTests.WithoutPlasseringskodeSpeedLimitsGoOverPriorityRoadAndBackToBack`.
+
+### Unity: speed cameras with Norwegian fines and a road-webcam glimpse
+- **What.** The owner (2026-11-23): "Let cameras flash and briefly show an image from a camera from the web, automatically
+  fine user using the fine scale in use today." Every NVDB speed camera box (162 ATK-punkt) stands beside the road on the
+  right of the traffic it measures (grey box, lens, dark-red flash window, pole with a concrete foot; solid). Passing one in
+  its direction above the posted limit (NVDB 105) while racing: white screen flash, the box strobes, a ticket on the HUD.
+  Average-speed sections (823 Streknings-ATK) fine the average between their ends. No time penalty: a running total
+  (`SPEED FINES NOK … (n)`) and the list at the finish.
+- **Fines** (`SpeedFines`, data in one place): forenklet forelegg FOR-1990-06-29-492 § 1 nr. 1, last amended
+  FOR-2026-02-06-147 (in force 15.02.2026), after a 3 km/h deduction up to 100 km/h and 3 % above; prikker per the
+  Forskrift om prikkbelastning; beyond the table `ANMELDT – FØRERKORTBESLAG`.
+- **Direction** from Kontrollretning against the road's metering direction (one cached NVDB `vegnett/veg` lookup per box;
+  35 of 37 checked boxes stand on the right of the traffic it gives), else the box's side of the road.
+- **Webcam**: after a flash the nearest Statens vegvesen road webcam (open DATEX II WFS, cached per month) shows its live
+  still for 3 s in the lower right corner with its name and "Statens vegvesen"; an HTML `<img>` in the web build (the image
+  host has no CORS), a texture in the editor; nothing when offline.
+- Code: `Geo/Signs/NvdbSpeedCameras.cs`, `Geo/Webcams/WebcamList.cs`, `Plugins/WebGL/webcam.jslib`, `World/SpeedCameras/*`,
+  `Gameplay/SpeedFines.cs`, `SpeedCameraRules.cs`, `SpeedCameraSystem.cs`, `GameController.SpeedCameras.cs` (five hook
+  lines in GameController.cs), `UI/SpeedCameraHud.cs`. Tests: `SpeedCameraTests` (EditMode), `SpeedCameraPlayTests`.
+
+### Unity: road surface build time (after smooth crossings P1)
+- **What was wrong.** P1 made `RibbonMesh.Build` 25–40 % slower per town tile (editor, live loading: Lillehammer top-8 tiles
+  80–89 → 110–116 ms), over the plan's +10 ms budget. Profiling (section timers and managed-heap growth per section over a
+  corpus of 87 recorded builds) found the new junction planning only ~20 % of it; most of the time was the garbage collector:
+  every build allocated its vertices in a growing `List`, a station list per run and a grid of lists, hundreds of MB per
+  corpus pass, and the editor's GC pauses landed inside the build.
+- **Changed** (output bit-identical): vertices and indices written into arrays kept from build to build and copied to the
+  mesh in one block (`IndexBuffer`, `NativeArray.Copy`), station lists and the segment grid reused; per-run row constants
+  worked out once; binary searches on S instead of scans from the run's start (`RoadJunctions.First`: the arm table, `PointAt`,
+  `LerpY`, `Interp`, the side arm's walk); curve turns from each segment direction once, no `acos` on straight samples; a side
+  arm's radius-independent lines and crossings (`SideArm`, per `NodePlan`) kept across the kerb-radius retries. `Build` is
+  main-thread only (it was already: Mesh API).
+- **Numbers.** Recorded corpus (Lillehammer 39 + Drammen 48 builds, editor Mono, median of 5, two alternating runs): top-8
+  builds Lillehammer 4b83ffd 67 ms, P1 91–94 ms, now 52–56 ms; Drammen 64, 85–86, 48–52 ms; all builds 2.5 s, 3.1–3.2 s,
+  1.7–1.8 s. Every build's vertices, normals, UV0–2, indices and junction table hash the same as P1's (178 builds with Sauda
+  and Vinje); surveys unchanged (z-fight mouths Drammen 4856, Sauda 551, Vinje 248; Lillehammer 3874 vs 3873 run-to-run). Live loading
+  (`-previewLoading -previewFreshCache`, same session): Lillehammer top-8 tiles P1 119 ms → 64–88 ms, all tiles 1560 → 1076 ms;
+  Drammen 96 → 64–70 ms, 1748 → 1087 ms (P1's 4b83ffd runs: 80–89 / 79–86 ms); the highest frames now are GC pauses.
+- Tests: `RoadJunctionTests.Build_AfterABiggerBuild_GivesTheSameMesh` (reused buffers); EditMode 372 → 373 of the suite then (the shared tree now has 430: 428 pass, the 2 failures in other agents' new sign and traffic-signal tests), PlayMode 30 (now 37: 35 pass, 2 in the new TrafficSignalPlayTests).
 
 ### Unity: junctions from the map's shared nodes (smooth crossings P1)
 - **What was wrong.** A side road's mouth was found only where grading had marked its samples `Covered` by a road that

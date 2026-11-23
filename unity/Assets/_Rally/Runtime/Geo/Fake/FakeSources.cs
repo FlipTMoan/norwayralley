@@ -127,6 +127,36 @@ namespace Rally.Geo
             }
         }
 
+        /// <summary>
+        /// One signalled pedestrian crossing per chunk on the fake road, 1200 m from the chunk's west edge: a pole on each side,
+        /// each with a main head for the traffic keeping right past it and a pedestrian head.
+        /// </summary>
+        public sealed class Signals : ISignalSource
+        {
+            public Osm Road;
+            public const double CrossingFromWest = 1200;
+
+            public Task<SignalSet> FetchSignals(Bounds25833 b, CancellationToken ct)
+            {
+                var set = new SignalSet();
+                if (Road == null) return Task.FromResult(set);
+                double e0 = (b.MinE + b.MaxE) / 2 - 1024;   // the 2048 m chunk's west edge (the game pads the bounds evenly)
+                long id = 9000 + ((long)Math.Floor(e0 / 2048) & 0xffff) * 16;
+                double e = e0 + CrossingFromWest, n = Road.RoadN(b, e);
+                var plant = new SignalPlant { Id = id, Use = "Gangfelt", Name = "Testvegen gangfelt" };
+                for (int k = 0; k < 2; k++)
+                {
+                    var p = new SignalPoint { Id = id + 1 + k, PlantId = id, Position = new Utm33(e, n + (k == 0 ? 6 : -6)), Mount = "Egen stolpe" };
+                    p.Heads.Add(new SignalHead { Id = id + 3 + 2 * k, Kind = SignalHeadKind.Main, Lamps = 3 });
+                    p.Heads.Add(new SignalHead { Id = id + 4 + 2 * k, Kind = SignalHeadKind.Pedestrian, Lamps = 2 });
+                    plant.PointIds.Add(p.Id);
+                    set.Points.Add(p);
+                }
+                set.Plants.Add(plant);
+                return Task.FromResult(set);
+            }
+        }
+
         /// <summary>Straight line between the picks at 50 m steps; every point is "on a road".</summary>
         public sealed class Router : IRouter
         {

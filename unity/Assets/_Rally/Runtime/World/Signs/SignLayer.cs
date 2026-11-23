@@ -170,7 +170,7 @@ namespace Rally.World
             foreach (var f in t.Faces) faceByKey[f.Key] = f;
             t.Feet.Clear();
             int plates = 0;
-            var mesh = SignMesh.Build(t.Posts, t.Key.Origin, ground, d => faceByKey.TryGetValue(d.Key, out var f) && f.Painted ? f : null, pagesScratch, t.Feet);
+            var mesh = SignMesh.Build(t.Posts, t.Key.Origin, ground, d => faceByKey.TryGetValue(SignAtlas.KeyOf(d), out var f) && f.Painted ? f : null, pagesScratch, t.Feet);
             foreach (var post in t.Posts) plates += post.Plates.Count;
             t.Plates = plates;
             if (mesh == null) { t.Go = new GameObject("Signs " + t.Key + " (empty)"); t.Go.transform.SetParent(parent, false); return; }

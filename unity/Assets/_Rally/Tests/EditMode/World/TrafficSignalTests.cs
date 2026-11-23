@@ -1,0 +1,426 @@
+using System.Collections.Generic;
+using System.IO;
+using System.Text;
+using System.Threading.Tasks;
+using NUnit.Framework;
+using Rally.Core;
+using Rally.Gameplay;
+using Rally.Geo;
+using Rally.Roads;
+using Rally.Tests.Geo;
+using Rally.World;
+using Unity.Mathematics;
+using UnityEngine;
+using Object = UnityEngine.Object;
+
+namespace Rally.Tests.World
+{
+    /// <summary>
+    /// Traffic signals: NVDB parsing (trimmed live fixtures: Drammen's Engene x Erik Børresens alle junction and a tunnel
+    /// plant), the cache, placement and conflict groups, plants made up without points, the simulated cycle, the red-light
+    /// rule (grace, creeping, cooldown, red flash), the mesh's lamps, the layer and the penalty.
+    /// </summary>
+    public class TrafficSignalTests : NoSyncContext
+    {
+        static string Fixture(string name) => File.ReadAllText(Path.Combine(Application.dataPath, "_Rally/Tests/EditMode/World/Fixtures", name));
+
+        static List<Dictionary<string, object>> Objects(string json)
+        {
+            var list = new List<Dictionary<string, object>>();
+            foreach (var o in Json.ParseObject(json).Arr("objekter")) list.Add((Dictionary<string, object>)o);
+            return list;
+        }
+
+        static SignalSet Drammen() => NvdbSource.BuildSignals(Objects(Fixture("nvdb_89_drammen.json")), Objects(Fixture("nvdb_90_drammen.json")), Objects(Fixture("nvdb_91_drammen.json")));
+
+        // ---- parsing ----------------------------------------------------------------------------------------------
+
+        [Test]
+        public void FixturesResolvePlantsPointsAndHeads()
+        {
+            var set = Drammen();
+            Assert.AreEqual(2, set.Plants.Count);
+            Assert.AreEqual(12, set.Points.Count);
+            var engene = set.Plants.Find(p => p.Id == 672460416);
+            Assert.AreEqual("Vegkryss", engene.Use);
+            StringAssert.Contains("Engene", engene.Name);
+            Assert.AreEqual(10, engene.PointIds.Count);
+            var mine = set.Points.FindAll(p => p.PlantId == 672460416);
+            Assert.AreEqual(10, mine.Count, "every point knows its plant");
+            int main = 0, ped = 0;
+            foreach (var p in mine) foreach (var h in p.Heads) { if (h.Kind == SignalHeadKind.Main) { main++; Assert.That(h.Lamps, Is.InRange(2, 3), "Antall lamper as registered (one main head says 2)"); } else if (h.Kind == SignalHeadKind.Pedestrian) ped++; }
+            Assert.AreEqual((12, 7), (main, ped), "the heads joined their points through their parent relation");
+            var pole = set.Points.Find(p => p.Id == 672460308);
+            Assert.AreEqual(230934.31, pole.Position.E, 1e-6);
+            Assert.AreEqual("Egen stolpe", pole.Mount);
+            var tunnel = set.Plants.Find(p => p.Id == 1021220487);
+            Assert.AreEqual("Tunnel", tunnel.Use);
+            Assert.AreEqual(2, set.Points.FindAll(p => p.PlantId == tunnel.Id && p.Heads.Count == 0).Count, "the tunnel's points are registered without heads");
+        }
+
+        [Test]
+        public void HeadTypesAndPlantKinds()
+        {
+            Assert.AreEqual(SignalHeadKind.Main, NvdbSource.HeadKind("Hovedsignal, 3 lys (1080)"));
+            Assert.AreEqual(SignalHeadKind.ArrowLeft, NvdbSource.HeadKind("Pilsignal, 3 lys, venstre (1082.1)"));
+            Assert.AreEqual(SignalHeadKind.ArrowLeft, NvdbSource.HeadKind("Pilsignal, 1 lys, grønn venstre (1082.1)"));
+            Assert.AreEqual(SignalHeadKind.ArrowRight, NvdbSource.HeadKind("Pilsignal, 3 lys, høyre (1082.3)"));
+            Assert.AreEqual(SignalHeadKind.ArrowStraight, NvdbSource.HeadKind("Pilsignal, 2 lys, gul/grønn, rett fram(1082.2)"));
+            Assert.AreEqual(SignalHeadKind.Pedestrian, NvdbSource.HeadKind("Fotgjengersignal (1086)"));
+            Assert.AreEqual(SignalHeadKind.RedFlash, NvdbSource.HeadKind("Rødt stoppblinksignal (1094)"));
+            Assert.AreEqual(SignalHeadKind.AmberFlash, NvdbSource.HeadKind("Gult blinksignal (1098)"));
+            Assert.AreEqual(SignalHeadKind.Lane, NvdbSource.HeadKind("Kjørefeltsignal (1090)"));
+            Assert.AreEqual(SignalHeadKind.Main, NvdbSource.HeadKind("Utgår_Pilsignal, 3 lys"));
+            Assert.AreEqual(SignalHeadKind.Other, NvdbSource.HeadKind("Signal for kollektivtrafikk (1088)"));
+            Assert.AreEqual(SignalHeadKind.Main, NvdbSource.HeadKind(null));
+            Assert.AreEqual(2, NvdbSource.ParseSignalHead(Json.ParseObject("{\"id\":1,\"egenskaper\":[{\"id\":1147,\"verdi\":\"Rødt stoppblinksignal (1094)\"}]}")).Lamps, "the kind's lamps when Antall lamper is absent");
+
+            Assert.AreEqual(PlantKind.Dark, SignalPlacement.Classify("Tunnel", new[] { SignalHeadKind.Main }));
+            Assert.AreEqual(PlantKind.Dark, SignalPlacement.Classify(null, new[] { SignalHeadKind.RedFlash }));
+            Assert.AreEqual(PlantKind.Cycle, SignalPlacement.Classify("Vegkryss", new[] { SignalHeadKind.Main, SignalHeadKind.Lane }));
+            Assert.AreEqual(PlantKind.Cycle, SignalPlacement.Classify("Gangfelt", new SignalHeadKind[0]), "registered without heads: a cycling crossing");
+            Assert.AreEqual(PlantKind.AmberFlash, SignalPlacement.Classify("Gult blinksignal", new[] { SignalHeadKind.AmberFlash }));
+            Assert.IsNull(SignalPlacement.Classify("Kjørefeltsignal", new[] { SignalHeadKind.Lane }), "lane signals only: nothing drawn");
+        }
+
+        [Test]
+        public void SignalPagesComeFromTheGeoCache()
+        {
+            var b = new Bounds25833(0, 0, 10, 10);   // in the sea off Africa: only the cache can answer
+            var cache = new GeoCache(new MemoryBackend());
+            int loads = 0;
+            void Seed(int type, string file)
+            {
+                var text = Fixture(file);
+                cache.Fetch(NvdbSource.FirstPageUrl(type, b, NvdbSource.SignalInclude), () => { loads++; return Task.FromResult(Encoding.UTF8.GetBytes(text)); }, "nvdb", true).Sync();
+            }
+            Seed(NvdbSource.TypeSignalPlant, "nvdb_89_drammen.json");
+            Seed(NvdbSource.TypeSignalPoint, "nvdb_90_drammen.json");
+            Seed(NvdbSource.TypeSignalHead, "nvdb_91_drammen.json");
+            var set = new NvdbSource(cache).FetchSignals(b, default).Sync();
+            Assert.AreEqual(2, set.Plants.Count);
+            Assert.AreEqual(12, set.Points.Count);
+            Assert.AreEqual(3, loads);
+        }
+
+        // ---- placement --------------------------------------------------------------------------------------------
+
+        static readonly TileKey Key = new TileKey(TileKind.Coarse, 125, 3311);
+        static readonly Bounds25833 Tile = Key.Bounds;
+        static readonly double2 C = new double2(257000, 6781000);
+
+        /// <summary>An east–west tertiary along N = 6 781 000 crossed by a north–south residential road at E = 257 000.</summary>
+        static RoadGraph Crossing()
+        {
+            var g = new RoadGraph();
+            var data = new RoadGraphData();
+            var w = new RoadWay { Id = 7 };
+            w.Tags["highway"] = "tertiary";
+            for (double e = 256000; e <= 258000; e += 50) w.Nodes.Add(new Utm33(e, 6781000));
+            data.Ways.Add(w);
+            var c = new RoadWay { Id = 8 };
+            c.Tags["highway"] = "residential";
+            for (double n = 6780800; n <= 6781200; n += 50) c.Nodes.Add(new Utm33(257000, n));
+            data.Ways.Add(c);
+            g.SetTile(Key, data, _ => 100f);
+            return g;
+        }
+
+        static SignalPoint Point(long id, long plant, double e, double n, params SignalHeadKind[] heads)
+        {
+            var p = new SignalPoint { Id = id, PlantId = plant, Position = new Utm33(e, n), Mount = "Egen stolpe" };
+            foreach (var k in heads) p.Heads.Add(new SignalHead { Id = id * 10 + p.Heads.Count, Kind = k, Lamps = NvdbSource.DefaultLamps(k) });
+            return p;
+        }
+
+        /// <summary>A four-way junction as NVDB registers one: a pole before each approach, on the right of its traffic.</summary>
+        static SignalSet Junction()
+        {
+            var set = new SignalSet();
+            set.Plants.Add(new SignalPlant { Id = 100, Use = "Vegkryss", PointIds = { 1, 2, 3, 4 } });
+            set.Points.Add(Point(1, 100, 256988, 6780992, SignalHeadKind.Main, SignalHeadKind.Pedestrian));   // from the west, eastbound
+            set.Points.Add(Point(2, 100, 257012, 6781008, SignalHeadKind.Main));                              // from the east, westbound
+            set.Points.Add(Point(3, 100, 257006, 6780986, SignalHeadKind.Main, SignalHeadKind.ArrowLeft));    // from the south, northbound
+            set.Points.Add(Point(4, 100, 256994, 6781014, SignalHeadKind.Main));                              // from the north, southbound
+            return set;
+        }
+
+        [Test]
+        public void JunctionPolesFaceTheirApproachAndConflictingApproachesGetOppositeGroups()
+        {
+            var roads = Crossing();
+            var plants = SignalPlacement.Place(Junction(), roads, Tile, null, out var st);
+            Assert.AreEqual(1, plants.Count);
+            var p = plants[0];
+            Assert.AreEqual(PlantKind.Cycle, p.Kind);
+            Assert.AreEqual(4, p.Poles.Count); Assert.AreEqual(4, st.Poles); Assert.AreEqual(0, st.Synthesized);
+            Assert.AreEqual(C.x, p.Centre.x, 1e-6); Assert.AreEqual(C.y, p.Centre.y, 1e-6);
+            Assert.AreEqual(256988, p.Poles[0].Position.E, 1e-9, "a pole off the road stays where NVDB has it");
+            var expected = new[] { new double2(1, 0), new double2(-1, 0), new double2(0, 1), new double2(0, -1) };
+            for (int i = 0; i < 4; i++)
+            {
+                Assert.AreEqual(expected[i].x, p.Lines[i].Dir.x, 1e-6, $"line {i} direction"); Assert.AreEqual(expected[i].y, p.Lines[i].Dir.y, 1e-6);
+                Assert.AreEqual(i < 2 ? 0 : 1, p.Lines[i].Group, "east–west is one group, north–south the other");
+                foreach (var h in p.Poles[i].Heads)
+                {
+                    if (h.Kind == SignalHeadKind.Pedestrian) continue;
+                    Assert.AreEqual(-expected[i].x, h.Facing.x, 1e-6, "the head faces the approaching traffic"); Assert.AreEqual(-expected[i].y, h.Facing.y, 1e-6);
+                    Assert.AreEqual(p.Lines[i].Group, h.Group);
+                }
+            }
+            Assert.AreEqual(256988, p.Lines[0].Point.x, 1e-6, "the stop line crosses the road beside the pole");
+            Assert.AreEqual(6781000, p.Lines[0].Point.y, 1e-6);
+            var ped = p.Poles[0].Heads.Find(h => h.Kind == SignalHeadKind.Pedestrian);
+            Assert.AreEqual(1, ped.Facing.y, 1e-6, "the pedestrian head faces across the road it stands by");
+            Assert.AreEqual(1, ped.Group, "crossing the east–west road: it walks with the north–south group");
+        }
+
+        [Test]
+        public void PolesOffTheRoadOrphansTunnelsLaneSignalsAndOtherTiles()
+        {
+            var roads = Crossing();
+            var set = Junction();
+            set.Points.Add(Point(20, 0, 256950, 6781000, SignalHeadKind.Main));            // no plant, on the centre line
+            set.Points.Add(Point(21, 0, 256970, 6781009, SignalHeadKind.Main));            // no plant, 21 m from it: the same plant
+            set.Points.Add(Point(30, 300, 257600, 6780992, SignalHeadKind.RedFlash));      // a tunnel's (inTunnel below)
+            set.Points.Add(Point(31, 301, 256600, 6781060, SignalHeadKind.Main));          // 60 m from any road
+            set.Points.Add(Point(32, 302, 256700, 6780990, SignalHeadKind.Lane));          // lane signals only
+            set.Points.Add(Point(33, 303, 250000, 6780990, SignalHeadKind.Main));          // another tile's
+            var plants = SignalPlacement.Place(set, roads, Tile, u => u.E > 257500, out var st);
+            Assert.AreEqual(2, plants.Count, "the junction and the orphans' plant");
+            var orphan = plants.Find(q => q.Id == -20);
+            Assert.IsNotNull(orphan, "points without a plant within 40 m make one plant, named after the first");
+            Assert.AreEqual(2, orphan.Poles.Count);
+            var seated = orphan.Poles[0];
+            Assert.IsTrue(roads.Nearest(seated.Position, 30, out var hit));
+            Assert.AreEqual(RoadConstants.FlatHalf(hit.Half) + SignalPlacement.Clear, hit.Distance, 1e-3, "moved off the carriageway, just beyond its shoulder");
+            Assert.AreEqual(256950, seated.Position.E, 1e-6, "keeping its place along the road");
+            Assert.AreEqual(1, st.InTunnel); Assert.AreEqual(1, st.NoRoad); Assert.AreEqual(1, st.LaneOnly);
+            foreach (var plant in plants)
+                foreach (var pole in plant.Poles)
+                {
+                    Assert.IsTrue(roads.Nearest(pole.Position, 30, out var h));
+                    Assert.GreaterOrEqual(h.Distance, RoadConstants.FlatHalf(h.Half) + 0.5, "no pole on a carriageway or its shoulder");
+                }
+        }
+
+        [Test]
+        public void PlantWithoutPointsGetsAPoleOnTheRightOfEveryArm()
+        {
+            var roads = Crossing();
+            var set = new SignalSet();
+            set.Plants.Add(new SignalPlant { Id = 500, Use = "Vegkryss", Geometry = { new Utm33(C.x, C.y) } });
+            var plants = SignalPlacement.Place(set, roads, Tile, null, out var st);
+            Assert.AreEqual(1, plants.Count);
+            var p = plants[0];
+            Assert.AreEqual(4, p.Poles.Count, "four arms");
+            Assert.AreEqual(4, st.Synthesized);
+            int g0 = 0;
+            for (int i = 0; i < 4; i++)
+            {
+                var line = p.Lines[i];
+                var pole = P(p.Poles[i].Position);
+                Assert.Greater(math.dot(C - line.Point, line.Dir), 0, "the traffic it stops drives towards the centre");
+                Assert.Greater(math.dot(pole - line.Point, new double2(line.Dir.y, -line.Dir.x)), 0, "the pole on the right of that traffic");
+                Assert.AreEqual(SignalPlacement.JunctionStop, math.distance(line.Point, C), 1e-3);
+                Assert.IsTrue(p.Poles[i].Synthesized);
+                if (line.Group == 0) g0++;
+            }
+            Assert.AreEqual(2, g0, "two arms per group");
+            // A plant whose only use is lane signals, and a dark one without points: nothing is made up.
+            set = new SignalSet();
+            set.Plants.Add(new SignalPlant { Id = 501, Use = "Tunnel", Geometry = { new Utm33(C.x, C.y) } });
+            Assert.AreEqual(0, SignalPlacement.Place(set, roads, Tile, null, out _).Count);
+        }
+
+        [Test]
+        public void DrammenFixturePlacesOnePlantWithTwoGroups()
+        {
+            // Roads through the Engene junction's centre roughly as OSM has them (Engene E–W, Erik Børresens alle N–S).
+            var set = Drammen();
+            double2 c = double2.zero; int n = 0;
+            foreach (var p in set.Points) if (p.PlantId == 672460416) { c += new double2(p.Position.E, p.Position.N); n++; }
+            c /= n;
+            var key = TileKey.At(TileKind.Coarse, new Utm33(c.x, c.y));
+            var g = new RoadGraph();
+            var data = new RoadGraphData();
+            var w = new RoadWay { Id = 1 }; w.Tags["highway"] = "secondary";
+            for (double e = c.x - 300; e <= c.x + 300; e += 25) w.Nodes.Add(new Utm33(e, c.y));
+            var s = new RoadWay { Id = 2 }; s.Tags["highway"] = "residential";
+            for (double nn = c.y - 300; nn <= c.y + 300; nn += 25) s.Nodes.Add(new Utm33(c.x, nn));
+            data.Ways.Add(w); data.Ways.Add(s);
+            g.SetTile(key, data, _ => 10f);
+            var plants = SignalPlacement.Place(set, g, key.Bounds, null, out var st);
+            var engene = plants.Find(p => p.Id == 672460416);
+            Assert.IsNotNull(engene);
+            Assert.AreEqual(10, engene.Poles.Count);
+            bool[] groups = new bool[2];
+            foreach (var l in engene.Lines) groups[l.Group] = true;
+            Assert.IsTrue(groups[0] && groups[1], "both conflict groups have stop lines");
+        }
+
+        static double2 P(Utm33 u) => new double2(u.E, u.N);
+
+        // ---- the cycle ------------------------------------------------------------------------------------------
+
+        [Test]
+        public void CycleIsDeterministicNorwegianAndNeverGreenForBothGroups()
+        {
+            Assert.AreEqual(SignalCycle.Offset(672460416), SignalCycle.Offset(672460416));
+            Assert.AreNotEqual(SignalCycle.Offset(672460416), SignalCycle.Offset(672460417));
+            for (long id = 1; id < 200; id++) { float o = SignalCycle.Offset(id); Assert.GreaterOrEqual(o, 0f); Assert.Less(o, SignalCycle.Cycle); }
+            Assert.Greater(SignalCycle.AllRed, 1f, "an all-red pause between the groups");
+            // Group 0 from offset 0: red+amber, green, amber, red, in Norway's order and lengths.
+            Assert.AreEqual(SignalState.RedAmber, SignalCycle.Vehicle(0, 0, 0.5));
+            Assert.AreEqual(SignalState.Green, SignalCycle.Vehicle(0, 0, SignalCycle.RedAmber + 0.1));
+            Assert.AreEqual(SignalState.Green, SignalCycle.Vehicle(0, 0, SignalCycle.RedAmber + SignalCycle.Green - 0.1));
+            Assert.AreEqual(SignalState.Amber, SignalCycle.Vehicle(0, 0, SignalCycle.RedAmber + SignalCycle.Green + 0.1));
+            Assert.AreEqual(SignalState.Red, SignalCycle.Vehicle(0, 0, SignalCycle.RedAmber + SignalCycle.Green + SignalCycle.Amber + 0.1));
+            Assert.AreEqual(SignalState.Red, SignalCycle.Vehicle(0, 0, SignalCycle.Cycle - 0.1));
+            Assert.AreEqual(SignalState.RedAmber, SignalCycle.Vehicle(0, 0, SignalCycle.Cycle + 0.1), "and round again");
+            float off = SignalCycle.Offset(42);
+            for (double t = -100; t < 300; t += 0.05)
+            {
+                var a = SignalCycle.Vehicle(off, 0, t); var b = SignalCycle.Vehicle(off, 1, t);
+                Assert.IsTrue(a == SignalState.Red || b == SignalState.Red, $"at {t:0.00} s one group is red ({a}, {b})");
+                if (SignalCycle.Pedestrian(off, 1, t) == SignalState.Green) Assert.AreEqual(SignalState.Red, a, "pedestrians crossing group 0's road walk while it is red");
+                Assert.AreEqual(a, SignalCycle.Vehicle(off, 0, t + 3 * SignalCycle.Cycle), "periodic");
+            }
+        }
+
+        [Test]
+        public void HeadStatesForDarkFlashAndCyclePlants()
+        {
+            var cycle = new TrafficPlant { Id = 1, Kind = PlantKind.Cycle, Offset = 0 };
+            var main = new PlacedHead { Kind = SignalHeadKind.Main, Group = 0 };
+            Assert.AreEqual(SignalState.Green, SignalCycle.HeadState(cycle, main, 5));
+            var dark = new TrafficPlant { Id = 2, Kind = PlantKind.Dark };
+            var flash = new PlacedHead { Kind = SignalHeadKind.RedFlash };
+            Assert.AreEqual(SignalState.Dark, SignalCycle.HeadState(dark, flash, 5), "a tunnel's red flash is off normally");
+            dark.Flashing = true;
+            Assert.AreEqual(SignalState.FlashOn, SignalCycle.HeadState(dark, flash, 5.2));
+            Assert.AreEqual(SignalState.FlashOff, SignalCycle.HeadState(dark, flash, 5.7));
+            var amber = new PlacedHead { Kind = SignalHeadKind.AmberFlash };
+            Assert.AreEqual(SignalState.FlashOn, SignalCycle.HeadState(new TrafficPlant { Kind = PlantKind.AmberFlash }, amber, 0.2), "amber warning lights always flash");
+            var r0 = new LampRef { Head = flash, Colour = LampColour.Red, Index = 0 }; var r1 = new LampRef { Head = flash, Colour = LampColour.Red, Index = 1 };
+            Assert.IsTrue(SignalMesh.Lit(r0, SignalState.FlashOn) && !SignalMesh.Lit(r1, SignalState.FlashOn), "a two-lamp red flash alternates");
+            Assert.IsTrue(!SignalMesh.Lit(r0, SignalState.FlashOff) && SignalMesh.Lit(r1, SignalState.FlashOff));
+            Assert.AreEqual(SignalState.FlashOn, SignalCycle.HeadState(dark, main, 5.2), "a tunnel plant's 3-light head flashes too");
+            Assert.IsTrue(SignalMesh.Lit(new LampRef { Head = main, Colour = LampColour.Red, Index = 0 }, SignalState.FlashOn), "its red");
+            Assert.IsFalse(SignalMesh.Lit(new LampRef { Head = main, Colour = LampColour.Green, Index = 2 }, SignalState.FlashOn), "not its green");
+            Assert.IsTrue(SignalMesh.Lit(new LampRef { Colour = LampColour.Amber }, SignalState.RedAmber) && SignalMesh.Lit(r0, SignalState.RedAmber));
+            Assert.IsFalse(SignalMesh.Lit(new LampRef { Colour = LampColour.Green }, SignalState.Amber));
+        }
+
+        // ---- the red-light rule ---------------------------------------------------------------------------------
+
+        static TrafficPlant LinePlant(PlantKind kind = PlantKind.Cycle)
+        {
+            var p = new TrafficPlant { Id = 7, Kind = kind, Offset = 0, Centre = new double2(10, 0) };
+            p.Lines.Add(new StopLine { Point = double2.zero, Dir = new double2(1, 0), Half = 4, Group = 0 });
+            return p;
+        }
+
+        /// <summary>Group 0 with offset 0: red from 22.5 s (after the amber) to 50 s.</summary>
+        const double RedFrom = SignalCycle.RedAmber + SignalCycle.Green + SignalCycle.Amber;
+
+        [Test]
+        public void RunningARedCountsGreenAmberGraceCreepingAndBackwardsDoNot()
+        {
+            var from = new double2(-0.5, 1); var to = new double2(0.5, 1);
+            var list = new List<TrafficPlant> { LinePlant() };
+            Assert.IsNotNull(new RedLightWatch().Check(list, from, to, 12f, RedFrom + 5), "red: a violation");
+            Assert.IsNotNull(new RedLightWatch().Check(list, from, to, 12f, 0.5), "red+amber is still stop in Norway");
+            Assert.IsNull(new RedLightWatch().Check(list, from, to, 12f, 10), "green");
+            Assert.IsNull(new RedLightWatch().Check(list, from, to, 12f, RedFrom - 1), "amber");
+            Assert.IsNull(new RedLightWatch().Check(list, from, to, 12f, RedFrom + 0.3), "within the 0.5 s grace after the amber");
+            Assert.IsNotNull(new RedLightWatch().Check(list, from, to, 12f, RedFrom + 0.6), "just after the grace");
+            Assert.IsNull(new RedLightWatch().Check(list, from, to, 0.8f, RedFrom + 5), "creeping over the line under 1 m/s");
+            Assert.IsNull(new RedLightWatch().Check(list, to, from, 12f, RedFrom + 5), "the other way (the opposite approach has its own line)");
+            Assert.IsNull(new RedLightWatch().Check(list, new double2(-0.5, 5), new double2(0.5, 5), 12f, RedFrom + 5), "beside the road");
+            Assert.IsNull(new RedLightWatch().Check(list, new double2(-40, 1), new double2(0.5, 1), 12f, RedFrom + 5), "a jump (reset), not a drive");
+            var watch = new RedLightWatch();
+            Assert.IsNotNull(watch.Check(list, from, to, 12f, RedFrom + 1));
+            Assert.IsNull(watch.Check(list, from, to, 12f, RedFrom + 3), "one penalty per plant within the cooldown (the repeater head's line)");
+            Assert.IsNotNull(watch.Check(list, from, to, 12f, RedFrom + 1 + RedLightWatch.Cooldown + 0.1));
+            var dark = new List<TrafficPlant> { LinePlant(PlantKind.Dark) };
+            Assert.IsNull(new RedLightWatch().Check(dark, from, to, 12f, 10), "a dark tunnel signal");
+            dark[0].Flashing = true;
+            Assert.IsNotNull(new RedLightWatch().Check(dark, from, to, 12f, 10), "its red flash on: stop");
+        }
+
+        [Test]
+        public void PenaltyIsTenSecondsAndCounted()
+        {
+            var flow = new GameFlow();
+            flow.WorldReady(); flow.StartEngine(); flow.Update(5f);
+            Assert.AreEqual(Phase.Racing, flow.Phase);
+            flow.OnRedLight(); flow.OnRedLight();
+            Assert.AreEqual(20f, flow.PenaltyTime);
+            Assert.AreEqual(2, flow.RedLights);
+            Assert.AreEqual(10f, GameFlow.RedLightPenaltySeconds);
+            flow.Restart();
+            Assert.AreEqual(0, flow.RedLights);
+            flow.OnRedLight();
+            Assert.AreEqual(0f, flow.PenaltyTime, "not during the countdown");
+        }
+
+        // ---- mesh + layer ---------------------------------------------------------------------------------------
+
+        [Test]
+        public void MeshHasALampPerLightFacingTheTrafficAndTheLayerLightsThemByPhase()
+        {
+            var roads = Crossing();
+            var plants = SignalPlacement.Place(Junction(), roads, Tile, null, out _);
+            var lamps = new List<LampRef>();
+            var (body, glass) = SignalMesh.Build(plants, Key.Origin, _ => 100f, lamps);
+            try
+            {
+                Assert.AreEqual(4 * 3 + 2 + 3, lamps.Count, "four 3-light main heads, a pedestrian head, a left arrow");
+                var v = glass.vertices; var n = glass.normals; var t = glass.triangles;
+                for (int i = 0; i < t.Length; i += 3)
+                {
+                    var cr = Vector3.Cross(v[t[i + 1]] - v[t[i]], v[t[i + 2]] - v[t[i]]);
+                    Assert.Greater(Vector3.Dot(cr, n[t[i]]), 0f, "lamp triangles wind towards their normal (Unity front face)");
+                }
+                var west = lamps.Find(l => l.Head == plants[0].Poles[0].Heads[0]);
+                Assert.AreEqual(-1f, n[west.Start].x, 1e-4, "the westernmost pole's main head looks west, at the eastbound traffic");
+                float minY = float.MaxValue; foreach (var p in body.vertices) minY = math.min(minY, p.y);
+                Assert.AreEqual(100f - SignMesh.PostSink, minY, 1e-3, "the poles are sunk into the ground");
+            }
+            finally { Object.DestroyImmediate(body); Object.DestroyImmediate(glass); }
+
+            var root = new GameObject("signals test");
+            var layer = new SignalLayer(root.transform, null, _ => 100f);
+            try
+            {
+                double now = 0;
+                layer.Clock = () => now;
+                layer.SetTile(Key, plants);
+                float off = plants[0].Offset;
+                now = 5 - off;    // group 0 green, group 1 red
+                layer.BuildAll(new Utm33(C.x, C.y));
+                Assert.AreEqual(1, layer.BuiltTiles);
+                Assert.AreEqual(6, layer.LitLamps, "west and east green; south, its left arrow and north red; the pedestrian head red");
+                now = 0.5 - off;  // group 0 red+amber, group 1 red
+                layer.BuildAll(new Utm33(C.x, C.y));
+                Assert.AreEqual(2 * 2 + 2 + 1 + 1, layer.LitLamps, "red+amber west and east, red south and north, the arrow red, the pedestrians red");
+            }
+            finally { layer.Dispose(); Object.DestroyImmediate(root); }
+        }
+
+        [Test]
+        public void FakeSourcesSignalTheFakeRoad()
+        {
+            var osm = new FakeSources.Osm();
+            var g = new RoadGraph();
+            g.SetTile(Key, osm.FetchRoads(Key.Bounds, default).Sync(), _ => 100f);
+            var set = new FakeSources.Signals { Road = osm }.FetchSignals(Tile, default).Sync();
+            var plants = SignalPlacement.Place(set, g, Tile, null, out _);
+            Assert.AreEqual(1, plants.Count);
+            Assert.AreEqual(2, plants[0].Poles.Count);
+            Assert.AreEqual(2, plants[0].Lines.Count);
+            Assert.AreEqual(plants[0].Lines[0].Group, plants[0].Lines[1].Group, "both directions of one road: one group");
+        }
+    }
+}

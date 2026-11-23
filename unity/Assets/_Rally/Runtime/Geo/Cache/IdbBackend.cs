@@ -112,9 +112,15 @@ namespace Rally.Geo
         public async Task<CacheEntry> Get(string key)
         {
             if (!await Available()) return null;
+            await ParseBudget.EnterRead();   // a few reads at a time: a cached corridor came back in one burst (WebGL OOM, 2026-11-23)
             var tcs = new TaskCompletionSource<CacheEntry>();
-            RallyIdbGet(Register(tcs), key, OnGet);
-            var e = await tcs.Task;
+            CacheEntry e;
+            try
+            {
+                RallyIdbGet(Register(tcs), key, OnGet);
+                e = await tcs.Task;
+            }
+            finally { ParseBudget.LeaveRead(); }
             if (e != null) e.Key = key;
             return e;
         }

@@ -32,6 +32,7 @@ namespace Rally.Editor
     /// off road, on gravel, on asphalt and in shallow water near the start (side and chase frames 0.9 s and 2 m in, wheelspin and mud); <c>-previewRoadDebug</c> also logs the edge fit and water-on-road survey.
     /// <c>-previewTrees</c> adds the nearest birch and mountain birch from 30 m and 100 m, the densest birch stand near the car at eye
     /// height (15_birch_wood*) and a studio pair of both from 12 / 30 / 100 / 350 m at the LOD the renderer picks there (16_studio_birch_*).
+    /// <c>-previewSignalFlash</c> switches every dark traffic-signal plant's red flash on (tunnel shots; SignalCycle.FlashAllDark).
     /// </summary>
     public static partial class PreviewShots
     {
@@ -70,6 +71,7 @@ namespace Rally.Editor
             exhaust = Array.IndexOf(args, "-previewExhaust") >= 0;
             mud = Array.IndexOf(args, "-previewMud") >= 0;
             treeShots = Array.IndexOf(args, "-previewTrees") >= 0;
+            SignalCycle.FlashAllDark = Array.IndexOf(args, "-previewSignalFlash") >= 0;
             lookSpots = Arg(args, "-previewLook");
             poseSpec = Arg(args, "-previewPoses");
             carAtSpec = Arg(args, "-previewCarAt");

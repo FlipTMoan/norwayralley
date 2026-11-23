@@ -406,6 +406,33 @@ namespace Rally.Tests.World
         }
 
         [Test]
+        public void WithoutPlasseringskodeSpeedLimitsGoOverPriorityRoadAndBackToBack()
+        {
+            // Hitra, Knarrlagsund (NVDB 2026-11-23): 362.50 and 362.40 without an order, back to back, 206 with order 20.
+            // The old rank put the 206 on top, so its back was the 362.40's: a big round blank behind the diamond.
+            using var atlas = new SignAtlas(null);
+            var at = new Utm33(257000, 6780994);
+            var posts = SignPlacement.Place(new List<SignPlate>
+            {
+                new SignPlate { Id = 1, Code = "362.40", Number = "362.40", Position = at, Facing = SignFacing.Against, Side = RoadSide.Right },
+                new SignPlate { Id = 2, Code = "362.50", Number = "362.50", Position = at, Facing = SignFacing.With, Side = RoadSide.Right },
+                new SignPlate { Id = 3, Code = "206", Number = "206", Position = at, Facing = SignFacing.With, Side = RoadSide.Right, Order = 20 },
+            }, EastRoad(), p => SignCatalog.For(p), Tile, out _, out _);
+            Assert.AreEqual(1, posts.Count);
+            var faces = new Dictionary<string, SignAtlas.Face>();
+            foreach (var p in posts[0].Plates) faces[SignAtlas.KeyOf(p.Design)] = atlas.Acquire(p.Design);
+            atlas.PaintAll();
+            var info = new List<SignMesh.PlateInfo>();
+            var mesh = SignMesh.Build(posts, new Utm33(256000, 6780000), _ => 100f, d => faces[SignAtlas.KeyOf(d)], new List<int>(), null, info);
+            var s40 = info.Find(i => i.Key == "362.40"); var s50 = info.Find(i => i.Key == "362.50"); var pr = info.Find(i => i.Key == "206");
+            Assert.AreEqual(s50.Centre.y, s40.Centre.y, 1e-4, "the two speed limits back to back");
+            Assert.Less(pr.Centre.y, s50.Centre.y, "the priority road sign under the speed limit, as NVDB orders it");
+            Assert.Less(SignPlacement.Rank(new SignPlate { Code = "146.1" }), SignPlacement.Rank(new SignPlate { Code = "362.60" }), "warnings over speed limits");
+            Assert.Less(SignPlacement.Rank(new SignPlate { Code = "729" }), SignPlacement.Rank(new SignPlate { Code = "202" }), "street names over yield");
+            Object.DestroyImmediate(mesh);
+        }
+
+        [Test]
         public void NvdbTextMarkupIsReadNotPrinted()
         {
             var l = SignText.Parse("@723.15@285@@Hønefoss@31@");

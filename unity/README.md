@@ -1,6 +1,6 @@
 # Grand Tour Norway — Unity 6 web build
 
-_Updated 2026-11-23 (install and run on Linux, step by step; 2026-11-22: roads joined: one surface across every join, junction mouths with kerb radii and a broken edge line, centre dashes across joins, a view over the start while loading, the car's roads sooner in town; MY ROUTES: saved routes, downloaded and pinned for offline driving; 2026-11-20: direction arrow on the road ahead, checkered finish gate, ASPHALT / GRAVEL from the drawn road on stages; solid houses, trees, posts and rails at every placement and spin; gravel roads max 120 km/h, on the road while a wheel is on it; renamed to Grand Tour Norway; tidy start screen, log minimised with a progress bar, Esc / MENU back to the start screen; wheelspin and mud off road; car chooser: eight cars incl. two buggies, real top speeds, per-car off-road limit; 2026-11-19: real road signs; help screen, collision log lines, exhaust)._
+_Updated 2026-11-23 (traffic lights from NVDB on a simulated cycle, +10 s for running a red; install and run on Linux, step by step; 2026-11-22: roads joined: one surface across every join, junction mouths with kerb radii and a broken edge line, centre dashes across joins, a view over the start while loading, the car's roads sooner in town; MY ROUTES: saved routes, downloaded and pinned for offline driving; 2026-11-20: direction arrow on the road ahead, checkered finish gate, ASPHALT / GRAVEL from the drawn road on stages; solid houses, trees, posts and rails at every placement and spin; gravel roads max 120 km/h, on the road while a wheel is on it; renamed to Grand Tour Norway; tidy start screen, log minimised with a progress bar, Esc / MENU back to the start screen; wheelspin and mud off road; car chooser: eight cars incl. two buggies, real top speeds, per-car off-road limit; 2026-11-19: real road signs; help screen, collision log lines, exhaust)._
 
 The Unity rewrite of the browser game, named **Grand Tour Norway** since 2026-11-20 (the JS game keeps the name Retro
 Norway Rally). The rename touched only what the player sees (`productName`, page and start-screen title, the loader,
@@ -126,7 +126,7 @@ before building, so the editor and CI agree. If you want to set them by hand
 - **Resolution and Presentation → WebGL Template: Rally** (`Assets/WebGLTemplates/Rally`).
 - **Other Settings → Graphics APIs**: untick *Auto Graphics API*, order **WebGPU, OpenGLES3**
   (WebGL 2 is the fallback). Colour space Linear, IL2CPP, Release.
-- **Publishing Settings → Memory**: initial 256 MB, maximum 2048 MB, growth mode Geometric
+- **Publishing Settings → Memory**: initial 256 MB, maximum 4096 MB, growth mode Geometric (the heap never shrinks; see ARCHITECTURE "Unity memory in the browser")
   (step 0.2, cap 96 MB). Data caching on.
 
 ## Run the web build locally
@@ -233,7 +233,56 @@ names, chevrons and obstacle markers). The answers are cached with the other geo
 request. The car can hit the posts. Code: `Runtime/World/Signs` (catalog, painter, atlas, placement, mesh, layer),
 `Runtime/World/Resources/Signs` (shader, font), fetch in `Geo/Signs/NvdbSource.FetchSigns`; details in
 [README-world.md](README-world.md#road-signs-2026-11-19). Check the designs: menu **Rally → Sign faces sheet** (or
-`-executeMethod Rally.Editor.SignFacesSheet.Run -signSheet out.png`, works headless).
+`-executeMethod Rally.Editor.SignFacesSheet.Run -signSheet out.png`, works headless; `SignFacesSheet.Plates` draws every
+design in Liten, Middels and Stor through the atlas and the plate mesh, as the game does). A sign in another size is a
+face of its own (2026-11-23: a Middels plate drawn from a Liten plate's atlas cell showed its neighbours' faces).
+
+## Traffic lights
+
+The traffic signals in NVDB (Signalanlegg, Signalpunkt, Signalhode: types 89–91) stand where they stand in reality: grey
+poles beside the carriageway (or an arm over the road where NVDB says gantry / half gantry / hung), black heads with 200 mm
+lamps — main 3-light heads, arrows, pedestrian heads, the two-lamp red stop-flash of tunnels and level crossings, amber
+warning flashers. NVDB has no timing, so every plant runs a simulated cycle from its own fixed offset: **green 18 s →
+amber 3 s → red**, and **red+amber 1.5 s** before green, as in Norway; the crossing road's heads run half a cycle later
+(2.5 s all-red between), pedestrians walk with the parallel traffic. Tunnel, level-crossing and fire-station signals are
+dark (their red flash goes on only for an incident; `PreviewShots -previewSignalFlash` switches them all on).
+
+**Rule:** crossing a stop line (across the road at the signal's pole, in the direction of the traffic it faces) while its
+head shows red or red+amber — from 0.5 s after the amber turned red — at 1 m/s or more adds **+10 s**
+(`GameFlow.RedLightPenaltySeconds`, the one constant) to the clock: the HUD says `RAN A RED LIGHT +10s` with a short red
+flash, and the finish line shows how many were run. A flashing red counts the same; amber, creeping over the line under
+1 m/s and the other direction do not; one penalty per plant per 8 s (a main head and its repeater are one approach).
+Rules apply on stages and in free drive (racing phase). The poles are solid (prop capsules).
+
+Coverage: NVDB has ~5 600 plants nationwide; most state and county plants have their poles and heads, but most municipal
+plants (Oslo: ~330 of ~390) are registered without them — the game then puts a pole with a main head on the right of every
+road arm it finds round the plant's centre. Lane signals over motorway lanes and in tunnels (1090) are not drawn. Code:
+`Runtime/World/Signals` (placement, cycle, mesh, layer, red-light rule), fetch in `Geo/Signs/NvdbSignals.cs`; details in
+[README-world.md](README-world.md#traffic-signals-2026-11-23).
+
+## Speed cameras
+
+Every speed camera box in NVDB (ATK-punkt, type 162; 467 in Norway) stands where it stands: a light grey box with a lens
+and a round dark-red flash window on a grey pole with a concrete foot, beside the road on the right of the traffic it
+measures, facing it (boxes in tunnels measure but are not drawn yet). The poles are solid. Pass one **in its direction
+above the posted limit** (NVDB 105, the same data as the signs) while racing and it flashes: a white screen flash, the box's
+window strobes, and the HUD shows the ticket, e.g. `SPEED CAMERA · 80 km/h in a 60 zone` / `NOK 8 650 · 3 PRIKKER` /
+`Ringebu mot Dombås (P1) · fined at 77 km/h`. Average-speed sections (Streknings-ATK, 823) fine the average between their
+two ends. **No time penalty**: the fines add up (`SPEED FINES NOK … (n)` under the pace-note box) and the finish lists them.
+
+**Fines** are Norway's forenklet forelegg rates in force in 2026 (FOR-1990-06-29-492 § 1 nr. 1, last amended
+FOR-2026-02-06-147, in force 15.02.2026), data in one place: `Runtime/Gameplay/SpeedFines.cs`. The measured speed first
+loses the measuring deduction (3 km/h up to 100 km/h, 3 % above), decimals cut. Limit ≤ 60: 1–5 km/h over NOK 1 250,
+6–10 3 350, 11–15 5 950 (2 prikker), 16–20 8 650 (3), 21–25 13 450 (3). Limit ≥ 70: 1 250, 3 350, 5 350, 7 450 (2 from
+16 over), 10 100 (3 from 21), 13 450, 16 050 (31–35 over); 36–40 over a motorway limit of 90+ (the game: 100+) 16 700.
+Beyond the table: `ANMELDT – FØRERKORTBESLAG` (reported, licence seized) instead of an amount.
+
+**Webcam glimpse:** after a flash the nearest Statens vegvesen road webcam (open DATEX II WFS, `CctvSimple_v2`; within
+50 km) shows its live still for 3 s in a small panel in the lower right corner, captioned with its name, view, road and
+"Statens vegvesen". The image host sends no CORS header, so the web build shows it as an HTML `<img>` over the canvas
+(`Plugins/WebGL/webcam.jslib`); the editor loads it into a texture. Offline or a camera down: no panel. Code:
+`Geo/Signs/NvdbSpeedCameras.cs`, `Geo/Webcams/WebcamList.cs`, `Runtime/World/SpeedCameras`, `Gameplay/SpeedCamera*.cs`,
+`GameController.SpeedCameras.cs`, `UI/SpeedCameraHud.cs`; details in [README-world.md](README-world.md#speed-cameras-2026-11-23).
 
 ## Cars
 

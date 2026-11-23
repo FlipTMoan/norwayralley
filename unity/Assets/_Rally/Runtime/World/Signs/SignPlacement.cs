@@ -64,12 +64,19 @@ namespace Rally.World
             return facing == SignFacing.With ? -metering : metering;
         }
 
-        /// <summary>Sort rank on a post: priority signs on top, then prohibitions and warnings, mandatory, information, service, direction, markers.</summary>
-        static int Rank(SignPlate p)
+        /// <summary>
+        /// Sort rank on a post when NVDB gives no Plasseringskode, in the order NVDB's ordered posts have (Lillehammer, Drammen,
+        /// Hitra: 2007 posts): street name, warnings, yield / stop, prohibitions and speed limits, priority road (under the
+        /// speed limit: 291 of 298), mandatory, information, service, direction, markers. Plates back to back are paired by
+        /// this order, so a speed limit's back is behind the other way's speed limit, not behind a priority sign.
+        /// </summary>
+        public static int Rank(SignPlate p)
         {
             var c = p.Code ?? p.Number ?? "";
-            if (c.Length == 0 || !char.IsDigit(c[0])) return 9;
-            switch (c[0]) { case '2': return 0; case '3': case '1': return 1; case '4': return 2; case '5': return 3; case '6': return 4; case '7': return 5; case '9': return 7; default: return 6; }
+            if (c.Length == 0 || !char.IsDigit(c[0])) return 11;
+            if (c.StartsWith("729")) return 0;
+            if (c.StartsWith("202") || c.StartsWith("204")) return 2;
+            switch (c[0]) { case '1': return 1; case '3': return 3; case '2': return 4; case '4': return 5; case '5': return 6; case '6': return 7; case '7': return 8; case '9': return 10; default: return 9; }
         }
 
         /// <summary>

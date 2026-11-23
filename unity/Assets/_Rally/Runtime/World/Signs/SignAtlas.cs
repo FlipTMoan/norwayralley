@@ -8,7 +8,7 @@ namespace Rally.World
     /// <summary>
     /// The sign faces, painted once each by <see cref="SignCanvas"/> into shared texture pages (2048², sRGB, mip-mapped,
     /// 8× anisotropic) and kept: a face is painted the first time a plate needs it and every later plate with the same
-    /// design (the same sign number, text, speed) reuses its cell, whichever tile it is in. Cells are shelf-packed; a page
+    /// design (the same sign number, text, speed and size, <see cref="KeyOf"/>) reuses its cell, whichever tile it is in. Cells are shelf-packed; a page
     /// whose faces are all unused is freed when another page is needed. Painting is spread over frames
     /// (<see cref="Pump"/>); the touched pages are uploaded with their mip chains once the queue is empty.
     /// </summary>
@@ -52,14 +52,22 @@ namespace Rally.World
 
         public SignAtlas(Shader shader) { this.shader = shader; }
 
+        /// <summary>
+        /// The cell key of a design: its key and its size. The plate maps its millimetres onto the cell at
+        /// <see cref="PxPerMm"/>, so one sign in Liten, Middels and Stor needs three cells (sharing one drew a larger plate
+        /// across its neighbours' faces and a smaller one with a crop).
+        /// </summary>
+        public static string KeyOf(SignDesign d) => FormattableString.Invariant($"{d.Key}@{d.WidthMm:0.#}x{d.HeightMm:0.#}");
+
         /// <summary>The face for a design (cached by key), one reference more; null when every page is full of used faces.</summary>
         public Face Acquire(SignDesign design)
         {
-            if (!faces.TryGetValue(design.Key, out var f))
+            var key = KeyOf(design);
+            if (!faces.TryGetValue(key, out var f))
             {
-                f = new Face { Key = design.Key, Design = design };
+                f = new Face { Key = key, Design = design };
                 if (!Allocate(f)) return null;
-                faces[design.Key] = f;
+                faces[key] = f;
                 toPaint.Enqueue(f);
             }
             f.Refs++;

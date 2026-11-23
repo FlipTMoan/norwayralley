@@ -49,6 +49,8 @@ namespace Rally.World
         public PropColliderPool PropColliders;
         /// <summary>The street lights (owned by the game): <see cref="RefreshColliders"/> moves their mast colliders to a placement too.</summary>
         public LightLayer Lights;
+        /// <summary>The traffic signals (owned by the game): their pole colliders move to a placement too.</summary>
+        public SignalLayer Signals;
         public WaterWake Wake;
         public WorldStyleSO Style;
         /// <summary>The scheduler wants this tile fetched: the driver asks Rally.Geo and calls <see cref="OnTileData"/> (or <see cref="FetchFailed"/>).</summary>
@@ -162,6 +164,23 @@ namespace Rally.World
 
         // ---- streaming -------------------------------------------------------------------------------
 
+        /// <summary>A tile's objects and the meshes made for them: a Mesh made in code is not freed with its GameObject (the game
+        /// never calls UnloadUnusedAssets), so every unloaded tile leaked its lakes and rivers (WebGL OOM, 2026-11-23).</summary>
+        static void DestroyView(TileView view)
+        {
+            DestroyWater(view);
+            if (view.Buildings?.Mesh != null) RallyObjects.Destroy(view.Buildings.Mesh);
+            if (view.Root != null) RallyObjects.Destroy(view.Root);
+        }
+
+        static void DestroyWater(TileView view)
+        {
+            if (view.WaterObject == null) return;
+            foreach (var mf in view.WaterObject.GetComponentsInChildren<MeshFilter>(true)) RallyObjects.Destroy(mf.sharedMesh);
+            RallyObjects.Destroy(view.WaterObject);
+            view.WaterObject = null;
+        }
+
         void OnCreated(TileKey key)
         {
             var tile = new TerrainTile(key, key.Kind == TileKind.Coarse ? CoarseAtlas : FineAtlas);
@@ -173,9 +192,7 @@ namespace Rally.World
         {
             if (!Tiles.TryGetValue(key, out var tile)) return;
             TileDisposing?.Invoke(tile);
-            var view = (TileView)tile.UserData;
-            if (view.Root != null) RallyObjects.Destroy(view.Root);
-            if (view.Buildings?.Mesh != null) RallyObjects.Destroy(view.Buildings.Mesh);
+            DestroyView((TileView)tile.UserData);
             Vegetation?.ClearTile(tile);
             scatterQueue.Remove(tile);
             recarveQueue.Remove(tile);
@@ -512,12 +529,7 @@ namespace Rally.World
             yield return null;
             t0 = FrameProbe.Start();
             view.Water = Water.Build(features, key, p => tile.SampleBase(p));
-            if (view.WaterObject != null)   // built before (the forest and the map features land on their own)
-            {
-                foreach (var mf in view.WaterObject.GetComponentsInChildren<MeshFilter>()) RallyObjects.Destroy(mf.sharedMesh);
-                RallyObjects.Destroy(view.WaterObject);
-                view.WaterObject = null;
-            }
+            DestroyWater(view);   // built before (the forest and the map features land on their own)
             if (view.Water.Count > 0 && Style != null)
             {
                 Water.BuildMeshes(view.Water, p => tile.SampleBase(p), out var lakes, out var rivers);
@@ -823,7 +835,7 @@ namespace Rally.World
             return Water.WaterAt(t != null ? ((TileView)t.UserData).Water : null, p, CarvedHeightAt(p));
         }
 
-        public void RefreshColliders(float3 world) { TreeColliders?.Update(world); Lights?.RefreshColliders(world); Physics.SyncTransforms(); }
+        public void RefreshColliders(float3 world) { TreeColliders?.Update(world); Lights?.RefreshColliders(world); Signals?.RefreshColliders(world); Physics.SyncTransforms(); }
 
         readonly List<TerrainTile> footprintTiles = new List<TerrainTile>(4);
 
@@ -872,11 +884,12 @@ namespace Rally.World
         public void Dispose()
         {
             FloatingOrigin.Rebased -= OnRebased;
-            foreach (var t in Tiles.Values) { var v = (TileView)t.UserData; if (v.Root != null) RallyObjects.Destroy(v.Root); t.Dispose(); }
+            foreach (var t in Tiles.Values) { DestroyView((TileView)t.UserData); t.Dispose(); }
             Tiles.Clear();
             Vegetation?.Dispose(); TreeColliders?.Dispose(); PropColliders?.Dispose(); Wake?.Dispose(); Clipmap?.Dispose();
             Trees.Dispose(); Binding.Dispose(); carver.Dispose(); CoarseAtlas.Dispose(); FineAtlas.Dispose();
             segsNative.Dispose(); splatScratch.Dispose(); splat2Scratch.Dispose(); coverScratch.Dispose();
+            if (sea != null && sea.TryGetComponent<MeshFilter>(out var seaMesh)) RallyObjects.Destroy(seaMesh.sharedMesh);
             if (Root != null) RallyObjects.Destroy(Root.gameObject);
         }
     }

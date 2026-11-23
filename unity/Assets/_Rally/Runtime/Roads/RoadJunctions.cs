@@ -142,10 +142,11 @@ namespace Rally.Roads
                         {
                             var ws = lines[wi].Samples;   // S ascending
                             lo = math.min(lo, ws[0].S); hi = math.max(hi, ws[ws.Count - 1].S);
-                            foreach (var q in ws)
+                            for (int i = First(ws, from); i < ws.Count; i++)
                             {
+                                var q = ws[i];
                                 if (q.S > to) break;
-                                if (q.S >= from && (q.Bridge || q.Tunnel || q.Gallery || q.Portal)) { structure = true; break; }
+                                if (q.Bridge || q.Tunnel || q.Gallery || q.Portal) { structure = true; break; }
                             }
                         }
                         if (dir > 0 ? hi < math.min(far, l.WayLength - 0.05f) : lo > math.max(far, 0.05f)) j.Reason ??= "tile edge";
@@ -215,29 +216,35 @@ namespace Rally.Roads
             for (int k = 0; k < j.Arms.Count; k++) { var t = j.Arms[k]; t.Through = false; j.Arms[k] = t; }
         }
 
+        /// <summary>The first sample at or past <paramref name="at"/> (Count when none): a binary search, S never decreases along a run.</summary>
+        public static int First(List<RoadSample> s, float at)
+        {
+            int lo = 0, hi = s.Count;
+            while (lo < hi)
+            {
+                int mid = (lo + hi) >> 1;
+                if (s[mid].S < at) lo = mid + 1; else hi = mid;
+            }
+            return lo;
+        }
+
         /// <summary>The run's centre line at S (clamped to the run).</summary>
         public static double2 PointAt(List<RoadSample> s, float at)
         {
             if (at <= s[0].S) return s[0].P;
-            for (int i = 0; i + 1 < s.Count; i++)
-                if (at <= s[i + 1].S)
-                {
-                    float d = s[i + 1].S - s[i].S;
-                    return d > 1e-6f ? math.lerp(s[i].P, s[i + 1].P, (at - s[i].S) / d) : s[i + 1].P;
-                }
-            return s[s.Count - 1].P;
+            int i = First(s, at) - 1;   // at <= s[i + 1].S
+            if (i + 1 >= s.Count) return s[s.Count - 1].P;
+            float d = s[i + 1].S - s[i].S;
+            return d > 1e-6f ? math.lerp(s[i].P, s[i + 1].P, (at - s[i].S) / d) : s[i + 1].P;
         }
 
         static float YAt(List<RoadSample> s, float at)
         {
             if (at <= s[0].S) return s[0].RoadY;
-            for (int i = 0; i + 1 < s.Count; i++)
-                if (at <= s[i + 1].S)
-                {
-                    float d = s[i + 1].S - s[i].S;
-                    return d > 1e-6f ? math.lerp(s[i].RoadY, s[i + 1].RoadY, (at - s[i].S) / d) : s[i + 1].RoadY;
-                }
-            return s[s.Count - 1].RoadY;
+            int i = First(s, at) - 1;
+            if (i + 1 >= s.Count) return s[s.Count - 1].RoadY;
+            float d = s[i + 1].S - s[i].S;
+            return d > 1e-6f ? math.lerp(s[i].RoadY, s[i + 1].RoadY, (at - s[i].S) / d) : s[i + 1].RoadY;
         }
     }
 }

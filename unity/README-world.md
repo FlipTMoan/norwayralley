@@ -1,6 +1,6 @@
 # World / Roads layers — editor setup
 
-Updated 2026-11-23 (junctions from the map's shared nodes: the main road through, side roads cut on its edge, its shoulder left out exactly; road joins 2: pinned nodes stay on OSM, side road ends on the main road, round curves; 2026-11-22: roads joined: mitred joins, junction mouths, dashes across joins, loading view; OSM roads per road region, shown as a joined network; street lights from NVDB; 2026-11-20: road tunnels and avalanche galleries, overpass carve rule, ways meeting at a node; house footprint rings for the car, nearest-first sign colliders; tile seams and the streaming frame budget; fuller birch crowns; road signs; road edge fit, earthworks, road surface detail; WebGL 2 path 2026-11-16). Code: `Assets/_Rally/Runtime/World` (Rally.World) and `Assets/_Rally/Runtime/Roads` (Rally.Roads).
+Updated 2026-11-23 (speed cameras from NVDB with the 2026 fines and a road-webcam glimpse; traffic signals from NVDB: poles, heads and lamps on a simulated cycle; junctions from the map's shared nodes: the main road through, side roads cut on its edge, its shoulder left out exactly; road joins 2: pinned nodes stay on OSM, side road ends on the main road, round curves; 2026-11-22: roads joined: mitred joins, junction mouths, dashes across joins, loading view; OSM roads per road region, shown as a joined network; street lights from NVDB; 2026-11-20: road tunnels and avalanche galleries, overpass carve rule, ways meeting at a node; house footprint rings for the car, nearest-first sign colliders; tile seams and the streaming frame budget; fuller birch crowns; road signs; road edge fit, earthworks, road surface detail; WebGL 2 path 2026-11-16). Code: `Assets/_Rally/Runtime/World` (Rally.World) and `Assets/_Rally/Runtime/Roads` (Rally.Roads).
 Tests: `Assets/_Rally/Tests/EditMode/World` (Rally.Tests.Edit).
 
 ## What has to be assigned in the editor
@@ -418,14 +418,17 @@ log lists any shader that fails for GLES 3.0. Known cost of the fallback: `Textu
   point: a post is the plates at one point with one NVDB side; a second side at the same point stands across the road. Face direction: the metering direction is the OSM
   tangent when NVDB's side matches the plate's real side, else its reverse; "Trafikk i metreringsretning" faces against
   it, "mot" with it, "Parallelt mot/fra veg" across the road; unknown → right-hand rule. Stack order: NVDB's
-  Plasseringskode (lowest on top) when every plate of the post has one, else 2xx, 1xx/3xx, 4xx, 5xx, 6xx, 7xx, 9xx, each
-  8xx plate under the first main sign facing its way. Zone signs (366/368) show the number on the plate, else the lowest
+  Plasseringskode (lowest on top) when every plate of the post has one, else the order NVDB's ordered posts have
+  (`SignPlacement.Rank`: 729 street name, 1xx warnings, 202/204, 3xx prohibitions and speed limits, 206/208 priority road,
+  4xx, 5xx, 6xx, 7xx, 9xx; it matches 1946 of 2007 ordered posts in Lillehammer, Drammen and Hitra, the old 2xx-first rule
+  1636), each 8xx plate under the first main sign facing its way. Zone signs (366/368) show the number on the plate, else the lowest
   NVDB limit within 15 m (`ZoneKmhAt`). `SpeedChangePlates` adds a 362 for each direction
   where two speed-limit polylines meet with different limits and no real speed plate stands within 40 m.
 - **Faces (`SignCatalog`, `SignCanvas`, `SignFont`, `SignAtlas`):** designs in millimetres of the real "middels" plates
   (Liten ⅔, Stor 4⁄3); shapes as signed distances (exact anti-aliasing); text from `Resources/Signs/SignFont.ttf` (DejaVu
   Sans Condensed Bold, Bitstream Vera licence) via `FontAsset.CreateFontAsset` (dynamic SDF, CPU-readable, works in the
-  player). A face is painted once per design key into a 2048² RGBA32 page (0.32 px/mm, 6 px gutter in the plate's edge
+  player). A face is painted once per design key and size (`SignAtlas.KeyOf`: the plate maps its millimetres onto the cell
+  at 0.32 px/mm, so Liten, Middels and Stor are three cells) into a 2048² RGBA32 page (0.32 px/mm, 6 px gutter in the plate's edge
   colour, mips, 8× aniso) and shared; pages whose faces are all unused are recycled; at most 6 pages.
 - **Mesh (`SignMesh`) and layer (`SignLayer`):** one mesh per tile, built when the car is within 1 km of the tile and its
   faces are painted (≤ 4 ms of painting per frame, one mesh per frame), destroyed beyond 1.5 km. 8-sided posts (Ø 60 / 80 mm,
@@ -443,7 +446,10 @@ log lists any shader that fails for GLES 3.0. Known cost of the fallback: `Textu
   routes, U722 local signposting, 914 tunnel markers …); they are counted as "without a design" in the overlay log. 88 %
   of the 74 549 plates in the editor's cache have a design (was 76 %).
 - **Survey tools:** `-executeMethod Rally.Editor.SignFacesSheet.Survey -signSurvey DIR` (every cached plate through the
-  catalogue: plates.tsv and a face PNG per design); `PreviewShots -previewSigns` (posts vs the ground, the busiest posts shot).
+  catalogue: plates.tsv and a face PNG per design); `-executeMethod Rally.Editor.SignFacesSheet.Plates -signSheet out.png`
+  (every `SignCatalog.Samples` design in the three sizes through one atlas and `SignMesh`, as the game draws them, and
+  out.txt with each plate's UV rectangle against its cell); `PreviewShots -previewSigns` (posts vs the ground, the busiest
+  posts shot; `-previewSignAt "LAT,LON;…"` shoots the post nearest each point from each of its faces instead).
 
 ### Street lights (2026-11-22)
 - **Data:** `NvdbSource.FetchLights(tile bounds + 40 m)` — NVDB v4 type 87 Belysningspunkt (point; 1874 Plassering, 1883
@@ -463,6 +469,72 @@ log lists any shader that fails for GLES 3.0. Known cost of the fallback: `Textu
   beyond 1.5 km; Rally/Tunnel material (vertex colours: galvanised tapered mast Ø 180 → 100 mm sunk 0.5 m, arm rising 12 %,
   flat light grey LED head, warm emissive underside). Feet from `TileWorld.HeightAt`; a regrade of a tile's roads rebuilds
   the meshes over it (`Invalidate`). Capsules from `PropColliderPool` for masts within 35 m, also at once on a car placement.
+
+### Traffic signals (2026-11-23)
+- **Data:** `NvdbSource.FetchSignals(tile bounds + 60 m)` (`Geo/Signs/NvdbSignals.cs`) — NVDB v4 type 89 Signalanlegg
+  (1273 Bruksområde, 7570 Navn; point or short line), 90 Signalpunkt (point; 1875 Oppsettingsutstyr) and 91 Signalhode
+  (1147 Type, 1958 Antall lamper; its point's coordinates), `inkluder=geometri,egenskaper,relasjoner`, pages through the
+  GeoCache (`nvdb`); own overlay lane "NVDB traffic signals" (`OverlayData.Signals`, NVDB pause, "waiting: NVDB signals n").
+  Heads join their point by `relasjoner.foreldre`, points their plant by either side of the relation. Head kinds from the
+  code in the Type: 1080 main, 1082.1/.2/.3 arrows, 1084 bicycle, 1086 pedestrian, 1090 lane (not drawn), 1094 red
+  stop-flash, 1098 amber flash; retired "Utgår_Pilsignal" as main. "Retning" is set on almost no head (2 of 800 in
+  Drammen) and is not used. No timing exists in NVDB. OSM `highway=traffic_signals` is not used (the Overpass road query
+  asks for ways only, and changing it would refetch every cached road).
+- **Survey (2026-11-23):** Drammen 67 plants (31 junctions, 19 crossings, 12 tunnels …), 508 points, 800 heads; Oslo 511
+  plants (198 junctions, 114 crossings, 11 lane-signal plants …), 4 112 points (2 790 without a plant, mostly lane signals
+  on E-road gantries and in tunnels), 3 608 heads (1 301 lane signals, 589 main, 475 pedestrian, 169 red flash). Oslo's
+  municipal plants: 327 of ~390 have no points or heads.
+- **Placement (`Signals/SignalPlacement`):** a plant belongs to the tile its centre is in (the mean of its points, else of
+  its geometry); points without a plant within 40 m of each other form one. Kind: Tunnel / Jernbane / Utrykningsstasjon /
+  Bru / Ferjekai → dark; a main, arrow, bicycle or pedestrian head → cycling; only red flash → dark; amber flash →
+  flashing amber; lane signals only → not drawn. A pole stays where NVDB has it unless that is on a ground road's flat band
+  (carriageway + shoulder): then it moves straight out to 0.6 m beyond it (up to 3 times for corners); none beyond 25 m of a
+  road, none in a tunnel (`TileWorld.TunnelAt`). Gantry / half gantry / hung / wire mounts get an arm reaching over the
+  near lane. Vehicle heads face the traffic approaching the plant's centre along the pole's nearest road (pole more than
+  5 m from the centre along it), else (and at a pedestrian crossing) the traffic that keeps right past the pole; a
+  pedestrian head faces across the road. Stop line: across that road through the centre-line point beside the pole,
+  flat half width + 0.5 m to each side. Groups: within 45° of the first stop line's axis → 0, else 1; pedestrians walk with
+  the parallel group. A cycling plant without points gets one pole per road arm found every 10° at 16 m round its centre
+  (a road running towards the centre), 12 m out (6 m at a crossing), on the right of the approaching traffic, with a main
+  head (and a pedestrian head at a crossing). Points registered without heads get the plant kind's usual heads.
+- **Cycle (`Signals/SignalCycle`):** per plant offset from its id (hash, 0–50 s): red+amber 1.5 s, green 18 s, amber
+  3 s, red to 50 s; group 1 half a cycle later (2.5 s all-red). Flashing heads 0.5 s on / 0.5 s off (two-lamp red flash
+  alternates). Dark plants show nothing unless `TrafficPlant.Flashing` / `SignalCycle.FlashAllDark`.
+- **Mesh and layer (`SignalMesh`, `SignalLayer`):** per tile within 800 m of the car (one per frame; dropped beyond
+  1.2 km) a body mesh (pole Ø 110 mm 3.6 m, gantry pole 6.2 m with arm; black 0.32 × 0.22 m housings, heads at 2.4 m,
+  pedestrian heads at 1.75 m) and a lamp mesh (200 mm discs, arrow shapes on arrow heads), Rally/Tunnel material (lit
+  lamps vertex alpha 1 = emissive). Every 0.1 s the lamps are set to their head's state; the colours are uploaded only
+  when one changed. Pole capsules from `PropColliderPool` within 35 m (also on a car placement). Rebuilt over a regrade.
+- **Red-light rule (`Signals/RedLightWatch`, `GameController.CheckRedLights`):** the car's step between frames against the
+  stop lines of the plants within 80 m; see unity/README.md "Traffic lights" for the rule; +10 s via `GameFlow.OnRedLight`.
+- **Offline:** `FakeSources.Signals` puts a signalled pedestrian crossing on the fake road 1200 m into each chunk.
+
+### Speed cameras (2026-11-23)
+
+- **Data** (`Geo/Signs/NvdbSpeedCameras.cs`): per coarse tile NVDB 162 ATK-punkt and 823 Streknings-ATK
+  (`inkluder=geometri,egenskaper,lokasjon,relasjoner`, GeoCache kind "nvdb"); the system's own lane
+  (`SpeedCameraSystem.Ask`: NVDB pause shared with the other NVDB data, retry every 45 s, "NVDB speed cameras" in the
+  waiting line once the start area is in — the start never waits for them).
+- **Direction**: Kontrollretning (property 9527, "Med / Mot metreringsretning") relative to the object's own direction; the
+  metering direction comes from one `vegnett/api/v4/veg?veglenkesekvens=<rel+0.0005>@<id>` lookup (cached), flipped when the
+  stedfesting runs MOT its sequence. Checked on 37 boxes with their own geometry: 35 stand on the right of the traffic this
+  gives. Without a lookup the box's side decides (it stands on the right of its traffic), else it measures both ways.
+  Sections: the (MULTI)LINESTRING chained into one line, already in the object's direction (checked against the names of
+  the 18 sections placed MOT), reversed for "Mot".
+- **Placement** (`World/SpeedCameras/SpeedCameraPlacement.cs`, pure): the gate is the box's nearest point on a drawn road
+  within 25 m (else dropped), across the road ± (flat half + 4 m); the pole on the right of the measured traffic at the box's
+  own offset, at least 1.2 m beyond the flat band, at most 4 m more; not drawn in a tunnel or on a deck.
+- **Mesh / layer**: `SpeedCameraMesh` (Rally/Tunnel vertex colours, one shared mesh in the site's frame, a separate emissive
+  strobe disc), `SpeedCameraLayer` (a GameObject per box within 900 m, dropped beyond 1300 m, pole capsules within 35 m).
+- **Rule** (`Gameplay/SpeedCameraRules.cs`, `SpeedCameraSystem.Check`): the car's frame step crossing a gate in its direction
+  (a step over 40 m is a placement, not driving); the limit is NVDB 105 at the gate (`SignPlacement.KmhAt` on the tile's
+  signs data, 0 = unknown → no fine); one fine per box per 3 s; end boxes of a section only time the section: entry at the
+  line's first point, exit at its last, average = line length / time. Fines: `SpeedFines` (see unity/README.md).
+- **Webcams** (`Geo/Webcams/WebcamList.cs`): `ogckart-sn1.atlas.vegvesen.no/datex_3_1/ows` `CctvSimple_v2` (GeoJSON, CORS `*`,
+  ~920 cameras, 360 kB), cached per month (key + "#yyyy-MM"), asked first after a flash; the nearest camera with
+  `videoOrImagesAvailable` within 50 km. Images (`kamera.atlas.vegvesen.no/api/images/<id>`) have no CORS: WebGL shows an
+  `<img>` (`webcam.jslib`), the editor a texture (`SpeedCameraHud`).
+- **Not yet**: the 556 "Automatisk trafikkontroll" warning plates (no design in SignCatalog yet), boxes on tunnel walls.
 
 ### Road verges: grass, wildflowers and bushes (2026-11-22)
 - **Where (`Verges/VergeBuilder`):** a UTM-anchored lattice (herbs every 0.8 m, bushes every 3.2 m, jittered by a hash of

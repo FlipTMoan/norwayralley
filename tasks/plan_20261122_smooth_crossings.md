@@ -507,3 +507,43 @@ one fails before its fix). EditMode 359 → 372, PlayMode 30, all green.
 dual carriageways and clusters (P6), self-folding main roads in tight bends; the side road's end is a chord across a curved
 main edge (cm); acute corners need the P2 fillet; the 6 extra joint gaps in Lillehammer; ribbon build +25–40 % per town tile
 (split `Build` over frames with `WorkBudget`, §3.9, or profile `PlanJunctions`); benches to repeat on a quiet GPU.
+
+### P1 perf: ribbon build time (2026-11-23)
+**Cause.** Not mainly the junction code. Section timers over a recorded corpus (every `Build` input of a live loading run,
+Lillehammer 39 + Drammen 48 builds, replayed by a throwaway `-executeMethod` tool, editor Mono) put P1's pass at 3.5 s:
+vertex loop 1.30 s, `Stations` 0.76, `PlanJunctions` 0.55, upload 0.50, strips + grid 0.23, `RoadJunctions.Find` 0.14. The
+timings of untouched sections moved ±20 % between identical runs; measuring managed-heap growth per section showed why:
+~110 MB of garbage per pass in `Stations` alone (a new list per run, grown by the curve stations), the growing
+`List<Vertex>` per build, the segment grid's lists — the editor's GC pauses landed inside whatever section allocated.
+**Changed** (`RibbonMesh`, `RoadJunctions`; output identical): vertices/indices in arrays kept across builds, copied to the
+mesh with `NativeArray.Copy` (`IndexBuffer`); station lists and the grid (pooled cell lists) reused; per-run row constants;
+binary searches on S (`RoadJunctions.First`: the arm table's structure scan, `PointAt`/`YAt`, `LerpY`, `Interp`, the side
+arm's walk); `Curves` turns from each segment direction once, `acos` only past ~8°; `PlanJunctions` keeps a `NodePlan` per
+node and a `SideArm` per side arm (pieces with sides, edge/shoulder lines, crossings, full radius) so the kerb-radius retries
+only redo `PlanCut` (slide + corners). `Build` stays main-thread only (Mesh API); static scratch makes it non-reentrant.
+**Numbers.** Corpus, top-8 builds (median of 5 reps, A/B/A/B/A/B launches): Lillehammer 4b83ffd 67.6 / 67.3 ms, P1 94.4 / 90.6,
+now 52.0 / 55.8; Drammen 64.7 / 64.4, 86.3 / 84.6, 48.2 / 51.8; all 87 builds 2.50 / 2.48 s, 3.24 / 3.13 s, 1.69 / 1.77 s
+(−46 % vs P1, −30 % vs 4b83ffd). Per pass after: grid 0.17 s, Find 0.10, PlanJunctions 0.47 (SlideStation the largest part),
+Stations 0.25, vertex loop 0.47, upload 0.18. Live loading (`-previewLoading -previewFreshCache`, the P1 method, same session):
+Lillehammer top-8 tiles P1 118.9 ms → 88.3 / 64.0, all tiles 1560 → 1076 / 833 ms, median tile 26.8 → 15–16 ms; Drammen
+96.3 → 69.9 / 64.1, 1748 → 1087 / 1018 ms, median 33.6 → 16 ms (P1's own 4b83ffd runs: 80–89 / 79–86, totals 1166–1229 /
+1400–1447). Most frames in the live top 8 had a GC (`GC×n` in the frame); without a GC the ribbon frames top out at 20–40 ms.
+**Identical output.** Every corpus build's vertices, normals, UV0–2, indices of both sub-meshes and junction table (kind,
+key, reason, arms, through flags) hash the same as P1's: 178 of 178 builds (Lillehammer, Drammen, Sauda, Vinje). The rural
+corpus caught one bug the town corpus could not: `NativeArray.Copy` of zero indices to the end of the buffer throws, so every
+single-material tile lost its ribbon (fixed: copies skipped when empty; the first Vinje survey had 112 km of road "dropped").
+Survey (same spots), P1 rerun today / this change: Lillehammer 3873 / 3874 z-fight, Drammen 4856 / 4856, Sauda 551 / 551,
+Vinje 248 / 248 (P1 this morning 3875, 4856, 551, 248). Lillehammer's ±2 is run-to-run input noise (the P1 rerun also differs
+from this morning; continuity "steep" 4959 vs 4961, grading, not the ribbon).
+**Bench** (1920×1080 live, avg / p95 ms; final, P1, final): Lillehammer chase 7.01 / 7.81, 7.09 / 7.98, 7.21 / 8.51; drive 60 s
+8.18 / 9.68, 8.48 / 9.84, 8.25 / 9.95. Toten chase 6.78 / 7.60, 6.94 / 8.04, 6.88 / 7.84; drive 8.12 / 9.66, 8.11 / 9.66,
+8.13 / 9.72 (the two Toten final runs had the single-material bug: one tile without its ribbon; forest-edge pose 9.8 / 31 ms with
+verge builds and a recarve still streaming there). Toten reruns after the fix were not usable: the GPU sat at 100 % from outside
+Unity (chase 16 ms avg). Lillehammer runs were unaffected (no exception in their logs).
+Machine: `vocab_probe.py` (another user) held one core throughout; Chrome 10–25 %; another agent's Unity (speed cameras) ran
+part of the time.
+**Not done.** Splitting `Build` over frames with `WorkBudget`: the worst non-GC ribbon frame is now ~40 ms live and ~60 ms
+in the corpus, and a split build would need its own buffers (two tiles' builds interleaved would share the static scratch).
+`SlideStation` (two loops over the pieces' segments per row) is the largest remaining junction cost if P2 needs more.
+**Tests.** `RoadJunctionTests.Build_AfterABiggerBuild_GivesTheSameMesh` (scratch buffers grown by a bigger build, same mesh
+after); EditMode 372 → 373 of the suite then (the shared tree now has 430: 428 pass, the 2 failures in other agents' new sign and traffic-signal tests), PlayMode 30 (now 37: 35 pass, 2 in the new TrafficSignalPlayTests).

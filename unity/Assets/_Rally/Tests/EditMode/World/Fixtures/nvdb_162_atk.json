@@ -1,0 +1,767 @@
+{
+ "objekter": [
+  {
+   "id": 90958422,
+   "href": "https://nvdbapiles.atlas.vegvesen.no/vegobjekter/162/90958422",
+   "egenskaper": [
+    {
+     "id": 9524,
+     "navn": "Kamera, installeringsår",
+     "verdi": 2007,
+     "egenskapstype": "Heltall"
+    },
+    {
+     "id": 9526,
+     "navn": "Fartsmåler, installeringsår",
+     "verdi": 2015,
+     "egenskapstype": "Heltall"
+    },
+    {
+     "id": 9522,
+     "navn": "Navn",
+     "verdi": "Mageli mot Lillehammer (P2)",
+     "egenskapstype": "Tekst"
+    },
+    {
+     "id": 9527,
+     "navn": "Kontollretning",
+     "verdi": "Mot metreringsretning",
+     "enum_id": 13447,
+     "egenskapstype": "Tekstenum"
+    },
+    {
+     "id": 9523,
+     "navn": "Kamera, type",
+     "verdi": "PixelFly",
+     "egenskapstype": "Tekst"
+    },
+    {
+     "id": 9525,
+     "navn": "Fartsmåler, type",
+     "verdi": "Axspeed",
+     "enum_id": 13445,
+     "egenskapstype": "Tekstenum"
+    },
+    {
+     "id": 9521,
+     "navn": "Eier",
+     "verdi": "Stat, Statens vegvesen",
+     "enum_id": 13448,
+     "egenskapstype": "Tekstenum"
+    },
+    {
+     "id": 3594,
+     "navn": "Id nummer",
+     "verdi": "540003",
+     "egenskapstype": "Tekst"
+    }
+   ],
+   "geometri": {
+    "wkt": "POINT Z (248134.063 6811775.781 186.771)",
+    "srid": 5973,
+    "egengeometri": false
+   },
+   "lokasjon": {
+    "kommuner": [
+     3440
+    ],
+    "fylker": [
+     34
+    ],
+    "riksvegruter": [
+     {
+      "enumid": 20296,
+      "riksvegrute": "Rute 6a: E6 Oslo - Trondheim"
+     }
+    ],
+    "vegforvaltere": [
+     {
+      "enumid": 21771,
+      "vegforvalter": "Statens vegvesen"
+     }
+    ],
+    "adresser": [
+     {
+      "navn": "Kongsvegen",
+      "adressekode": 2050
+     }
+    ],
+    "vegsystemreferanser": [
+     {
+      "vegsystem": {
+       "vegkategori": "E",
+       "fase": "V",
+       "nummer": 6
+      },
+      "strekning": {
+       "strekning": 43,
+       "delstrekning": 1,
+       "arm": false,
+       "adskilte_løp": "Nei",
+       "trafikantgruppe": "K",
+       "retning": "MED",
+       "meter": 5397.533
+      },
+      "metrertLokasjon": {
+       "retning": "MED",
+       "sideposisjon": "V"
+      },
+      "kortform": "EV6 S43D1 m5398"
+     }
+    ],
+    "stedfestinger": [
+     {
+      "type": "Punkt",
+      "veglenkesekvensid": 1060618,
+      "relativPosisjon": 0.78919418,
+      "retning": "MED",
+      "kjørefelt": [],
+      "sideposisjon": "V",
+      "kortform": "0.78919418@1060618"
+     }
+    ],
+    "geometri": {
+     "wkt": "POINT Z (248134.063 6811775.781 186.771)",
+     "srid": 5973
+    }
+   },
+   "relasjoner": {
+    "foreldre": [
+     {
+      "listeid": 221619,
+      "id": 201619,
+      "type": {
+       "id": 775,
+       "navn": "ATK, influensstrekning"
+      },
+      "vegobjekter": [
+       375054643
+      ],
+      "relasjonstype": "vegobjektIder"
+     }
+    ],
+    "barn": [
+     {
+      "listeid": 220242,
+      "id": 200242,
+      "type": {
+       "id": 297,
+       "navn": "Kommentar"
+      },
+      "vegobjekter": [
+       90958421
+      ],
+      "relasjonstype": "vegobjektIder"
+     }
+    ]
+   }
+  },
+  {
+   "id": 90958426,
+   "href": "https://nvdbapiles.atlas.vegvesen.no/vegobjekter/162/90958426",
+   "egenskaper": [
+    {
+     "id": 9524,
+     "navn": "Kamera, installeringsår",
+     "verdi": 2013,
+     "egenskapstype": "Heltall"
+    },
+    {
+     "id": 9526,
+     "navn": "Fartsmåler, installeringsår",
+     "verdi": 2014,
+     "egenskapstype": "Heltall"
+    },
+    {
+     "id": 4828,
+     "navn": "Geometri, punkt",
+     "verdi": "POINT(242583.239 6830536.667)",
+     "kvalitet": {
+      "datafangstmetode": "ukj",
+      "nøyaktighet": 100,
+      "synbarhet": 99,
+      "maksimaltAvvik": -1
+     },
+     "egenskapstype": "Geometri"
+    },
+    {
+     "id": 9522,
+     "navn": "Navn",
+     "verdi": "Ringebu mot Dombås (P1)",
+     "egenskapstype": "Tekst"
+    },
+    {
+     "id": 9527,
+     "navn": "Kontollretning",
+     "verdi": "Med metreringsretning",
+     "enum_id": 13446,
+     "egenskapstype": "Tekstenum"
+    },
+    {
+     "id": 9523,
+     "navn": "Kamera, type",
+     "verdi": "Hamamatsu",
+     "egenskapstype": "Tekst"
+    },
+    {
+     "id": 9525,
+     "navn": "Fartsmåler, type",
+     "verdi": "Axspeed",
+     "enum_id": 13445,
+     "egenskapstype": "Tekstenum"
+    },
+    {
+     "id": 9521,
+     "navn": "Eier",
+     "verdi": "Stat, Statens vegvesen",
+     "enum_id": 13448,
+     "egenskapstype": "Tekstenum"
+    },
+    {
+     "id": 3594,
+     "navn": "Id nummer",
+     "verdi": "540112",
+     "egenskapstype": "Tekst"
+    }
+   ],
+   "geometri": {
+    "wkt": "POINT(242583.239 6830536.667)",
+    "srid": 5973,
+    "egengeometri": true
+   },
+   "lokasjon": {
+    "kommuner": [
+     3439
+    ],
+    "fylker": [
+     34
+    ],
+    "riksvegruter": [
+     {
+      "enumid": 20296,
+      "riksvegrute": "Rute 6a: E6 Oslo - Trondheim"
+     }
+    ],
+    "vegforvaltere": [
+     {
+      "enumid": 21771,
+      "vegforvalter": "Statens vegvesen"
+     }
+    ],
+    "adresser": [
+     {
+      "navn": "Gudbrandsdalsvegen",
+      "adressekode": 1061
+     }
+    ],
+    "vegsystemreferanser": [
+     {
+      "vegsystem": {
+       "vegkategori": "E",
+       "fase": "V",
+       "nummer": 6
+      },
+      "strekning": {
+       "strekning": 45,
+       "delstrekning": 1,
+       "arm": false,
+       "adskilte_løp": "Nei",
+       "trafikantgruppe": "K",
+       "retning": "MED",
+       "meter": 7846.921
+      },
+      "metrertLokasjon": {
+       "retning": "MED",
+       "sideposisjon": "H"
+      },
+      "kortform": "EV6 S45D1 m7847"
+     }
+    ],
+    "stedfestinger": [
+     {
+      "type": "Punkt",
+      "veglenkesekvensid": 1060619,
+      "relativPosisjon": 0.97283441,
+      "retning": "MED",
+      "kjørefelt": [],
+      "sideposisjon": "H",
+      "kortform": "0.97283441@1060619"
+     }
+    ],
+    "geometri": {
+     "wkt": "POINT Z (242579.076 6830533.863 186.573)",
+     "srid": 5973
+    }
+   },
+   "relasjoner": {
+    "foreldre": [
+     {
+      "listeid": 221619,
+      "id": 201619,
+      "type": {
+       "id": 775,
+       "navn": "ATK, influensstrekning"
+      },
+      "vegobjekter": [
+       375054645
+      ],
+      "relasjonstype": "vegobjektIder"
+     }
+    ],
+    "barn": [
+     {
+      "listeid": 220242,
+      "id": 200242,
+      "type": {
+       "id": 297,
+       "navn": "Kommentar"
+      },
+      "vegobjekter": [
+       90958425
+      ],
+      "relasjonstype": "vegobjektIder"
+     }
+    ]
+   }
+  },
+  {
+   "id": 91526225,
+   "href": "https://nvdbapiles.atlas.vegvesen.no/vegobjekter/162/91526225",
+   "egenskaper": [
+    {
+     "id": 9524,
+     "navn": "Kamera, installeringsår",
+     "verdi": 2013,
+     "egenskapstype": "Heltall"
+    },
+    {
+     "id": 9526,
+     "navn": "Fartsmåler, installeringsår",
+     "verdi": 2014,
+     "egenskapstype": "Heltall"
+    },
+    {
+     "id": 4828,
+     "navn": "Geometri, punkt",
+     "verdi": "POINT Z (653427.5 7729400.059 2.415)",
+     "kvalitet": {
+      "datafangstmetode": "ukj",
+      "nøyaktighet": 199,
+      "synbarhet": 99,
+      "datafangstmetodeHøyde": "ukj",
+      "maksimaltAvvik": -1
+     },
+     "høydereferanse": 99,
+     "egenskapstype": "Geometri"
+    },
+    {
+     "id": 9522,
+     "navn": "Navn",
+     "verdi": "Gammelgård mot Tromsø (P2)",
+     "egenskapstype": "Tekst"
+    },
+    {
+     "id": 9527,
+     "navn": "Kontollretning",
+     "verdi": "Mot metreringsretning",
+     "enum_id": 13447,
+     "egenskapstype": "Tekstenum"
+    },
+    {
+     "id": 9523,
+     "navn": "Kamera, type",
+     "verdi": "Kamerasett IR",
+     "egenskapstype": "Tekst"
+    },
+    {
+     "id": 9525,
+     "navn": "Fartsmåler, type",
+     "verdi": "Axspeed",
+     "enum_id": 13445,
+     "egenskapstype": "Tekstenum"
+    },
+    {
+     "id": 9521,
+     "navn": "Eier",
+     "verdi": "Stat, Statens vegvesen",
+     "enum_id": 13448,
+     "egenskapstype": "Tekstenum"
+    },
+    {
+     "id": 3594,
+     "navn": "Id nummer",
+     "verdi": "1940028",
+     "egenskapstype": "Tekst"
+    }
+   ],
+   "geometri": {
+    "wkt": "POINT Z (653427.5 7729400.059 2.415)",
+    "srid": 5973,
+    "egengeometri": true
+   },
+   "lokasjon": {
+    "kommuner": [
+     5501
+    ],
+    "fylker": [
+     55
+    ],
+    "riksvegruter": [
+     {
+      "enumid": 20302,
+      "riksvegrute": "Rute 8a: E6 Fauske - Nordkjosbotn"
+     }
+    ],
+    "vegforvaltere": [
+     {
+      "enumid": 21771,
+      "vegforvalter": "Statens vegvesen"
+     }
+    ],
+    "adresser": [
+     {
+      "navn": "Nordlysvegen",
+      "adressekode": 66006
+     }
+    ],
+    "vegsystemreferanser": [
+     {
+      "vegsystem": {
+       "vegkategori": "E",
+       "fase": "V",
+       "nummer": 8
+      },
+      "strekning": {
+       "strekning": 3,
+       "delstrekning": 1,
+       "arm": false,
+       "adskilte_løp": "Nei",
+       "trafikantgruppe": "K",
+       "retning": "MOT",
+       "meter": 1942.618
+      },
+      "metrertLokasjon": {
+       "retning": "MED",
+       "sideposisjon": "V",
+       "kjørefelt": [
+        "2"
+       ]
+      },
+      "kortform": "EV8 S3D1 m1943"
+     }
+    ],
+    "stedfestinger": [
+     {
+      "type": "Punkt",
+      "veglenkesekvensid": 1201967,
+      "relativPosisjon": 0.73106051,
+      "retning": "MOT",
+      "kjørefelt": [
+       "1"
+      ],
+      "sideposisjon": "H",
+      "kortform": "0.73106051@1201967"
+     }
+    ],
+    "geometri": {
+     "wkt": "POINT Z (653423.015 7729401.776 3.49)",
+     "srid": 5973
+    }
+   },
+   "relasjoner": {}
+  },
+  {
+   "id": 748142420,
+   "href": "https://nvdbapiles.atlas.vegvesen.no/vegobjekter/162/748142420",
+   "egenskaper": [
+    {
+     "id": 9524,
+     "navn": "Kamera, installeringsår",
+     "verdi": 2016,
+     "egenskapstype": "Heltall"
+    },
+    {
+     "id": 9526,
+     "navn": "Fartsmåler, installeringsår",
+     "verdi": 2016,
+     "egenskapstype": "Heltall"
+    },
+    {
+     "id": 4828,
+     "navn": "Geometri, punkt",
+     "verdi": "POINT(234869.984 6834057.852)",
+     "kvalitet": {
+      "datafangstmetode": "ukj",
+      "nøyaktighet": 100,
+      "synbarhet": 99,
+      "maksimaltAvvik": -1
+     },
+     "egenskapstype": "Geometri"
+    },
+    {
+     "id": 9522,
+     "navn": "Navn",
+     "verdi": "Hundorptunnelen mot Dombås (A1)",
+     "egenskapstype": "Tekst"
+    },
+    {
+     "id": 9527,
+     "navn": "Kontollretning",
+     "verdi": "Med metreringsretning",
+     "enum_id": 13446,
+     "egenskapstype": "Tekstenum"
+    },
+    {
+     "id": 9523,
+     "navn": "Kamera, type",
+     "verdi": "Basler",
+     "egenskapstype": "Tekst"
+    },
+    {
+     "id": 9525,
+     "navn": "Fartsmåler, type",
+     "verdi": "Axspeed",
+     "enum_id": 13445,
+     "egenskapstype": "Tekstenum"
+    },
+    {
+     "id": 9521,
+     "navn": "Eier",
+     "verdi": "Stat, Statens vegvesen",
+     "enum_id": 13448,
+     "egenskapstype": "Tekstenum"
+    },
+    {
+     "id": 3594,
+     "navn": "Id nummer",
+     "verdi": "0540056",
+     "egenskapstype": "Tekst"
+    }
+   ],
+   "geometri": {
+    "wkt": "POINT(234869.984 6834057.852)",
+    "srid": 5973,
+    "egengeometri": true
+   },
+   "lokasjon": {
+    "kommuner": [
+     3438
+    ],
+    "fylker": [
+     34
+    ],
+    "riksvegruter": [
+     {
+      "enumid": 20296,
+      "riksvegrute": "Rute 6a: E6 Oslo - Trondheim"
+     }
+    ],
+    "vegforvaltere": [
+     {
+      "enumid": 21771,
+      "vegforvalter": "Statens vegvesen"
+     }
+    ],
+    "vegsystemreferanser": [
+     {
+      "vegsystem": {
+       "vegkategori": "E",
+       "fase": "V",
+       "nummer": 6
+      },
+      "strekning": {
+       "strekning": 46,
+       "delstrekning": 1,
+       "arm": false,
+       "adskilte_løp": "Nei",
+       "trafikantgruppe": "K",
+       "retning": "MED",
+       "meter": 7749.028
+      },
+      "metrertLokasjon": {
+       "retning": "MED",
+       "sideposisjon": "H"
+      },
+      "kortform": "EV6 S46D1 m7749"
+     }
+    ],
+    "stedfestinger": [
+     {
+      "type": "Punkt",
+      "veglenkesekvensid": 2411241,
+      "relativPosisjon": 0.92800142,
+      "retning": "MED",
+      "kjørefelt": [],
+      "sideposisjon": "H",
+      "kortform": "0.92800142@2411241"
+     }
+    ],
+    "geometri": {
+     "wkt": "POINT Z (234868.19 6834051.82 195.325)",
+     "srid": 5973
+    }
+   },
+   "relasjoner": {
+    "foreldre": [
+     {
+      "listeid": 221969,
+      "id": 201969,
+      "type": {
+       "id": 823,
+       "navn": "Streknings-ATK"
+      },
+      "vegobjekter": [
+       1010892939
+      ],
+      "relasjonstype": "vegobjektIder"
+     }
+    ]
+   }
+  },
+  {
+   "id": 764721279,
+   "href": "https://nvdbapiles.atlas.vegvesen.no/vegobjekter/162/764721279",
+   "egenskaper": [
+    {
+     "id": 9524,
+     "navn": "Kamera, installeringsår",
+     "verdi": 2016,
+     "egenskapstype": "Heltall"
+    },
+    {
+     "id": 9526,
+     "navn": "Fartsmåler, installeringsår",
+     "verdi": 2016,
+     "egenskapstype": "Heltall"
+    },
+    {
+     "id": 9522,
+     "navn": "Navn",
+     "verdi": "Teigkamptunnelen mot Dombås (B1)",
+     "egenskapstype": "Tekst"
+    },
+    {
+     "id": 9527,
+     "navn": "Kontollretning",
+     "verdi": "Med metreringsretning",
+     "enum_id": 13446,
+     "egenskapstype": "Tekstenum"
+    },
+    {
+     "id": 9523,
+     "navn": "Kamera, type",
+     "verdi": "Hamamatsu",
+     "egenskapstype": "Tekst"
+    },
+    {
+     "id": 9525,
+     "navn": "Fartsmåler, type",
+     "verdi": "Axspeed",
+     "enum_id": 13445,
+     "egenskapstype": "Tekstenum"
+    },
+    {
+     "id": 9521,
+     "navn": "Eier",
+     "verdi": "Stat, Statens vegvesen",
+     "enum_id": 13448,
+     "egenskapstype": "Tekstenum"
+    },
+    {
+     "id": 11583,
+     "navn": "Tilleggsinformasjon",
+     "verdi": "I tunnel",
+     "egenskapstype": "Tekst"
+    },
+    {
+     "id": 3594,
+     "navn": "Id nummer",
+     "verdi": "0540061",
+     "egenskapstype": "Tekst"
+    }
+   ],
+   "geometri": {
+    "wkt": "POINT Z (218380.282 6847540.92 265.285)",
+    "srid": 5973,
+    "egengeometri": false
+   },
+   "lokasjon": {
+    "kommuner": [
+     3436
+    ],
+    "fylker": [
+     34
+    ],
+    "riksvegruter": [
+     {
+      "enumid": 20296,
+      "riksvegrute": "Rute 6a: E6 Oslo - Trondheim"
+     }
+    ],
+    "vegforvaltere": [
+     {
+      "enumid": 21771,
+      "vegforvalter": "Statens vegvesen"
+     }
+    ],
+    "vegsystemreferanser": [
+     {
+      "vegsystem": {
+       "vegkategori": "E",
+       "fase": "V",
+       "nummer": 6
+      },
+      "strekning": {
+       "strekning": 48,
+       "delstrekning": 1,
+       "arm": false,
+       "adskilte_løp": "Nei",
+       "trafikantgruppe": "K",
+       "retning": "MED",
+       "meter": 7273.999
+      },
+      "metrertLokasjon": {
+       "retning": "MED",
+       "sideposisjon": "H"
+      },
+      "kortform": "EV6 S48D1 m7274"
+     }
+    ],
+    "stedfestinger": [
+     {
+      "type": "Punkt",
+      "veglenkesekvensid": 2562048,
+      "relativPosisjon": 0.93894346,
+      "retning": "MED",
+      "kjørefelt": [],
+      "sideposisjon": "H",
+      "kortform": "0.93894346@2562048"
+     }
+    ],
+    "geometri": {
+     "wkt": "POINT Z (218380.282 6847540.92 265.285)",
+     "srid": 5973
+    }
+   },
+   "relasjoner": {
+    "foreldre": [
+     {
+      "listeid": 221969,
+      "id": 201969,
+      "type": {
+       "id": 823,
+       "navn": "Streknings-ATK"
+      },
+      "vegobjekter": [
+       1010892941
+      ],
+      "relasjonstype": "vegobjektIder"
+     }
+    ]
+   }
+  }
+ ],
+ "metadata": {
+  "returnert": 5
+ }
+}

@@ -399,3 +399,89 @@
   both: 135 false "two surfaces" on the edge line y = 5.25 and the mitre line x = 0); offset the grid by an odd fraction.
 - `for (...; attempt++, r *= f)` scaled the radius once more after the attempt that succeeded. Write retry loops with the
   result set and `break` inside the body.
+
+## 2026-11-23 — ribbon build time: the garbage collector, not the new junction code
+- P1 made `RibbonMesh.Build` 25–40 % slower per town tile; the obvious suspect was the new junction planning (O(n) scans per arm,
+  per-arm line arrays). A section timer showed `PlanJunctions` + `RoadJunctions.Find` at ~20 %, but the biggest sections were
+  the old vertex loop and upload, and their times moved ±20 % between identical runs. Timing each section *and* the managed
+  heap growth across it (`Profiler.GetMonoUsedSizeLong` deltas) showed why: hundreds of MB of garbage per corpus pass (a
+  growing `List<Vertex>` per build, a station list per run, a grid of lists per build) and the editor's non-generational GC
+  charging its pauses to whichever section crossed the threshold. Reusing those buffers took ~45 % off the build, more than
+  all algorithmic fixes together. Rule: in Mono, measure allocations next to time before optimising arithmetic.
+- A fast exact loop: dump every `Build`'s input (runs, nodes, flags; binary) from one live loading run, then an
+  `-executeMethod` tool rebuilds the corpus, times each build (median of 5) and hashes vertices, normals, UV0–2, indices
+  and the junction table per build — a 3-minute check that a change is faster *and* bit-identical, instead of live surveys.
+- Timer calls per station (a few Stopwatch reads × 650 k stations) added ~10 % and skewed the split; keep per-item timers
+  out, and attribute by toggles that skip one piece, run interleaved in one process (A/B/A) so machine noise hits all alike.
+
+## 2026-11-23 — traffic signals: type-checking without Unity, and a flash that lit the green
+- Another agent ran Unity on the same project the whole time, and a Unity run compiles whatever is in `Assets/` when it
+  starts: half-edited code in `Assets/` would have broken its runs. Work in a shadow copy of `Assets/_Rally` and type-check it
+  with Unity's own compiler and the editor's last response files (`Library/Bee/artifacts/2000b0aE.dag/Rally.*.rsp`: replace
+  the sources with the shadow's, the Rally `ref.dll`s with your own outputs, compile in dependency order; ~20 s for all 14
+  assemblies, `dotnet …/DotNetSdk/sdk/*/Roslyn/bincore/csc.dll`). Copy the files into `Assets/` only when everything
+  compiles, then run the tests in the next free Unity slot. Give the script absolute output paths (csc runs in `unity/`).
+- The first lamp rule lit every even-indexed lamp on a "flash on" phase: right for a two-lamp red flasher, wrong for a
+  tunnel plant's 3-light head (red *and green* blinking). A state → lamp mapping must say which head kinds it is for; test
+  it with each kind that can reach the state.
+
+## 2026-11-23 — speed cameras: a free Unity slot is taken in seconds, a PlayMode car without a route, NVDB directions
+- With three agents sharing one Unity slot, "check `pgrep` → start Unity" lost the race twice: another agent's queued run
+  started in the seconds between. Queue runs in a script that waits (`while pgrep "^Unity"; do sleep 2; done`) and starts
+  Unity on the very next line, in the background, and chain the runs you need (EditMode → PlayMode → shots) in one script.
+- A PlayMode car driven by `ScriptedDriver` on a road with no `IRoute` is off road for `CarSim` (`OnRoad` needs a route), so
+  the rough-ground limit held it at 50 km/h whatever the target: give it `SetRoute(StageRoute.Make(...))` along the road.
+- NVDB directions: a point's Kontrollretning is relative to the object's own direction (its stedfesting `retning` MOT flips the
+  sequence's metering direction), and a line object's geometry is already drawn in its own direction. The first guess
+  (flip lines placed MOT too) sent "Lærdalstunnelen mot Oslo" towards Bergen. Check such rules against data that says the
+  answer in words (the names "… mot Oslo") and against geometry (boxes stand on the right of their traffic: 35/37).
+- I ran `pkill -f "traffic-lights/tools/unity.sh"` from a shell whose command line held that text and killed my own shell
+  (exit 144) — the third time this pattern is in this file. Never `pkill -f`; list with `ps -eo pid,args | grep "[p]attern"`
+  and kill the pids.
+- Another agent ran Unity back to back with gaps of a few seconds, so a waiter that wants 15–25 s of quiet never got a
+  slot for 40 minutes. Recheck after ~5 s instead; the other side's own wait then sees the running editor.
+- The town corpus hashed identical, yet the rural survey lost most of Vinje's ribbons: `NativeArray<T>.Copy(src, 0, dst,
+  dstIndex, 0)` throws when `dstIndex == dst.Length`, i.e. for every tile without gravel (or the EditMode tees, all asphalt).
+  Every town tile had both materials, so the corpus could not see it; a Vinje + Sauda corpus did (and the survey's
+  "dropped 112 km"). Rules: a replay corpus must include rural tiles (one material, tunnels, bridges), and run the
+  EditMode suite after the first refactor, not only at the end; read the editor log for exceptions after every live run.
+
+## 2026-11-23 — WebGL OOM: measure where the wasm heap grows, and compile before you put files in a shared tree
+- "abort(OOM)" looked like a slow leak (meshes made in code are not freed with their GameObjects: ribbon meshes on every
+  regrade and tile unload, lake/river meshes, the car's damage copies — real, fixed), but the heap curve said otherwise: it
+  jumped 500 MB within 10–25 s after a stage load. Wrapping `WebAssembly.Memory.prototype.grow` in the page and keeping the JS
+  stack of every grow named the allocators at once (`Json Parser_*`, `UTF8Encoding.GetString`, `IdbBackend.OnGet`,
+  `Texture2DArray::InitTexture < CreateWorld`). Rule: for a WebGL memory problem, log the grow stacks before reading code;
+  the wasm heap never shrinks, so only the peak matters and a count of live objects cannot show a peak.
+- WebGL collects garbage only between frames: answers that land together (IndexedDB callbacks after a stall) were all parsed
+  in one frame. Bound per-frame transient work (ParseBudget), not only steady-state sizes — and bound it where the data
+  enters (reads in flight), not only where it is parsed: a parse gate alone kept the waiting answers' bytes alive longer.
+- My first read gate (poll a "room" flag with `Task.Yield`, count bytes in the IndexedDB callback, `GC.Collect` every 16 MB)
+  stopped every cache read in the browser after 3 s (no IndexedDB `get` issued any more; found by wrapping
+  `IDBObjectStore.prototype.get` in the page). Code that runs inside a JS → C# callback runs outside the player loop: keep it
+  free of Unity frame state and GC calls, and gate with a hand-off queue (a slot passed to the next waiter) instead of polling.
+- Teardown → CreateWorld in one frame: `Destroy` is deferred to the end of the frame, so the old world's ~140 MB of texture
+  arrays were still alive when the new world allocated its own. Yield a frame between destroying and re-creating big things.
+- The browser-side IndexedDB scan for the cache budget (`RallyIdbList` reads every value, 2.3 GB) stalled every cache read
+  for 1–4.5 minutes, then everything arrived at once — the burst above.
+- I put a PlayMode test and an editor tool into the shared `Assets/` that did not compile (`GetInstanceID` is an error in
+  Unity 6.6, `FormattableString.Invariant(string)`), which broke every other agent's runs. Type-check new files with the
+  editor's rsp files and Roslyn (`typecheck.sh`, see the traffic-signals lesson above) before they go into `Assets/`.
+- A "before" browser build must come from the committed code: the shared tree's WebDev was rebuilt by another agent with
+  half-done changes. Serve the committed build under the same origin (`Build/WebDev/base/`) so the saved routes and the
+  IndexedDB cache are the user's, and build the "after" from a clean `git archive HEAD` copy plus only your change.
+
+## 2026-11-23 — signs 2: a cache key without the size, a rule nobody checked against the data, and a check that saw nothing
+- `SignAtlas` cached a face per design key; the key held code, text and speed but not the size, while the mesh maps a
+  plate's millimetres onto the cell at a fixed px/mm. A Middels plate after a Liten one of the same code drew its
+  neighbours' faces. The 2026-11-22 sheet painted each face on its own canvas, so it never saw the atlas. Rule: a cache key
+  must hold every input the cached thing depends on (here the size), and a contact sheet must go through the same path
+  as the game (atlas + mesh UVs), in every variant (Liten / Middels / Stor).
+- The "big round blank behind the diamond" was not a wrong outline but a back-to-back pairing: the fallback order (2xx on
+  top) had never been compared with NVDB's own Plasseringskode. 2007 ordered posts said otherwise (speed limit over 206
+  in 291 of 298). Rule: a heuristic that stands in for data must be measured against the data where it exists.
+- My first "face fits the plate" check (one colour just inside the edge) passed a diamond face on a round plate: every
+  painter fills its whole box with the border colour. A check needs a self-test with a known misfit before it can be
+  trusted to freeze anything; the border-thickness check caught all three misfits.
+- A `timeout` around the wait-for-Unity script killed it while it was still queued: no log, exit 0 from the pipeline.
+  Don't wrap a queued Unity run in `timeout`; run it in the background and wait for its own exit line.

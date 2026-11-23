@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using Rally.Core;
 using Rally.World;
+using Unity.Collections;
 using Unity.Mathematics;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -167,16 +168,32 @@ namespace Rally.Roads
             Mouths(strips, grid);
             JunctionsBuilt?.Invoke(own, junctions, lines);
 
-            var verts = new List<Vertex>(4096);
-            var tarmac = new List<uint>(8192); var gravel = new List<uint>(8192);
-            var stations = new List<Station>(64);
+            var verts = scratchVerts; int nv = 0;
+            IndexBuffer tarmac = scratchTarmac, gravel = scratchGravel;
+            tarmac.N = gravel.N = 0;
+            List<Station> stations = scratchStations, extra = scratchExtra;
+            // Per run, by row: the offset from the centre, its sign, the skirt's extra reach and drop, the surface lift, u.
+            float[] rowOff = new float[Rows], rowSign = new float[Rows], rowOut = new float[Rows], rowDrop = new float[Rows], rowLift = new float[Rows], rowU = new float[Rows];
             foreach (var st in strips)
             {
                 var line = st.Line;
                 float half = line.Lanes.Half, shoulder = RoadConstants.RoadShoulder, along = AlongScale(line.WayLength);
                 var idx = line.Paved ? tarmac : gravel;
-                Stations(st, stations);
-                int baseV = verts.Count;
+                for (int k = 0; k < Rows; k++)
+                {
+                    float offset = k <= 2 ? -(k == 2 ? half : half + shoulder) : (k == 3 ? half : half + shoulder);
+                    bool skirt = k == 0 || k == 5;
+                    rowOff[k] = offset; rowSign[k] = math.sign(offset); rowOut[k] = skirt ? SkirtOut : 0; rowDrop[k] = skirt ? SkirtDrop : 0;
+                    rowLift[k] = RoadConstants.SurfaceLift(math.abs(offset), half);
+                    rowU[k] = k == 0 ? -1 : k == 1 ? -shoulder / (2 * half) : k == 2 ? 0 : k == 3 ? 1 : k == 4 ? 1 + shoulder / (2 * half) : 2;
+                }
+                Stations(st, stations, extra);
+                int baseV = nv;
+                if (nv + stations.Count * Rows > verts.Length)
+                {
+                    System.Array.Resize(ref verts, math.max(verts.Length * 2, nv + stations.Count * Rows));
+                    scratchVerts = verts;
+                }
                 for (int i = 0; i < stations.Count; i++)
                 {
                     var q = stations[i];
@@ -191,17 +208,17 @@ namespace Rally.Roads
                             if (side > 0 && math.abs(d) < bp) { bp = math.abs(d); mouthPos = d / h; }
                         }
                     }
+                    var uv1 = new float2(half, q.Inside); var uv2 = new float2(mouthNeg, mouthPos);
+                    float v = q.S * along / 4f;
                     for (int k = 0; k < Rows; k++)
                     {
-                        float offset = k <= 2 ? -(k == 2 ? half : half + shoulder) : (k == 3 ? half : half + shoulder);
-                        bool skirt = k == 0 || k == 5;
                         double2 p;
                         float y;
                         if (q.RowP != null) { p = q.RowP[k]; y = q.RowY[k]; }
                         else
                         {
-                            float flare = q.CapSide != 0 && math.sign(offset) == q.CapSide ? math.min(q.Flare, q.FlareCap) : q.Flare;
-                            float o = offset * q.Scale + math.sign(offset) * (flare + (skirt ? SkirtOut : 0));
+                            float flare = q.CapSide != 0 && rowSign[k] == q.CapSide ? math.min(q.Flare, q.FlareCap) : q.Flare;
+                            float o = rowOff[k] * q.Scale + rowSign[k] * (flare + rowOut[k]);
                             p = q.P + q.N * o;
                             if (q.Clip)
                             {
@@ -210,14 +227,11 @@ namespace Rally.Roads
                                 if (inside > 0 && toward > 0.2) p -= q.Into * (inside / toward);
                             }
                             // Skirts: from the shoulder edge out and down into the ground.
-                            y = q.Y + RoadConstants.RoadLift + RoadConstants.SurfaceLift(math.abs(offset), half) - (skirt ? SkirtDrop : 0);
+                            y = q.Y + RoadConstants.RoadLift + rowLift[k] - rowDrop[k];
                         }
-                        float u = k == 0 ? -1 : k == 1 ? -shoulder / (2 * half) : k == 2 ? 0 : k == 3 ? 1 : k == 4 ? 1 + shoulder / (2 * half) : 2;
-                        verts.Add(new Vertex
-                        {
-                            Pos = new float3((float)(p.x - origin.E), y, (float)(p.y - origin.N)),
-                            Normal = new float3(0, 1, 0), UV = new float2(u, q.S * along / 4f), UV1 = new float2(half, q.Inside), UV2 = new float2(mouthNeg, mouthPos),
-                        });
+                        ref var vx = ref verts[nv++];
+                        vx.Pos = new float3((float)(p.x - origin.E), y, (float)(p.y - origin.N));
+                        vx.Normal = new float3(0, 1, 0); vx.UV = new float2(rowU[k], v); vx.UV1 = uv1; vx.UV2 = uv2;
                     }
                     if (i < stations.Count - 1 && IsDrawn(st.Drawn, (q.S + stations[i + 1].S) * 0.5f) && Owns(own, (q.P + stations[i + 1].P) * 0.5))
                     {
@@ -226,36 +240,54 @@ namespace Rally.Roads
                         for (uint k = 0; k < Rows - 1; k++)
                         {
                             if ((gap & 1) != 0 && k <= 1 || (gap & 2) != 0 && k >= 3) continue;   // a side road's surface is there
-                            // Clockwise seen from above (Unity front face) — mirrored from the three.js winding.
-                            idx.Add(a + k); idx.Add(a + k + 1); idx.Add(b + k);
-                            idx.Add(a + k + 1); idx.Add(b + k + 1); idx.Add(b + k);
+                            idx.Quad(a + k, b + k);
                         }
                     }
                 }
             }
-            if (verts.Count == 0 || tarmac.Count + gravel.Count == 0) return null;
+            if (nv == 0 || tarmac.N + gravel.N == 0) return null;
             var data = Mesh.AllocateWritableMeshData(1);
             var md = data[0];
-            md.SetVertexBufferParams(verts.Count,
+            md.SetVertexBufferParams(nv,
                 new VertexAttributeDescriptor(VertexAttribute.Position, VertexAttributeFormat.Float32, 3),
                 new VertexAttributeDescriptor(VertexAttribute.Normal, VertexAttributeFormat.Float32, 3),
                 new VertexAttributeDescriptor(VertexAttribute.TexCoord0, VertexAttributeFormat.Float32, 2),
                 new VertexAttributeDescriptor(VertexAttribute.TexCoord1, VertexAttributeFormat.Float32, 2),
                 new VertexAttributeDescriptor(VertexAttribute.TexCoord2, VertexAttributeFormat.Float32, 2));
-            var vb = md.GetVertexData<Vertex>();
-            for (int i = 0; i < verts.Count; i++) vb[i] = verts[i];
-            md.SetIndexBufferParams(tarmac.Count + gravel.Count, IndexFormat.UInt32);
+            NativeArray<Vertex>.Copy(verts, 0, md.GetVertexData<Vertex>(), 0, nv);
+            md.SetIndexBufferParams(tarmac.N + gravel.N, IndexFormat.UInt32);
             var ib = md.GetIndexData<uint>();
-            for (int i = 0; i < tarmac.Count; i++) ib[i] = tarmac[i];
-            for (int i = 0; i < gravel.Count; i++) ib[tarmac.Count + i] = gravel[i];
+            // NativeArray.Copy rejects a destination index at the end even for no elements: a tile with only one material.
+            if (tarmac.N > 0) NativeArray<uint>.Copy(tarmac.A, 0, ib, 0, tarmac.N);
+            if (gravel.N > 0) NativeArray<uint>.Copy(gravel.A, 0, ib, tarmac.N, gravel.N);
             md.subMeshCount = 2;
-            md.SetSubMesh(0, new SubMeshDescriptor(0, tarmac.Count), MeshUpdateFlags.DontRecalculateBounds);
-            md.SetSubMesh(1, new SubMeshDescriptor(tarmac.Count, gravel.Count), MeshUpdateFlags.DontRecalculateBounds);
+            md.SetSubMesh(0, new SubMeshDescriptor(0, tarmac.N), MeshUpdateFlags.DontRecalculateBounds);
+            md.SetSubMesh(1, new SubMeshDescriptor(tarmac.N, gravel.N), MeshUpdateFlags.DontRecalculateBounds);
             var mesh = new Mesh { name = "RoadRibbon" };
             Mesh.ApplyAndDisposeWritableMeshData(data, mesh);
             mesh.RecalculateNormals();
             mesh.RecalculateBounds();
             return mesh;
+        }
+
+        /// <summary>Vertices, indices and stations of the mesh being built, kept from build to build (Build runs on the main thread, as the Mesh API):
+        /// a town tile's are megabytes, and new ones per build fed the editor's garbage collector (half the build time, 2026-11-23).</summary>
+        static Vertex[] scratchVerts = new Vertex[4096];
+        static readonly List<Station> scratchStations = new List<Station>(256), scratchExtra = new List<Station>(64);
+        static readonly IndexBuffer scratchTarmac = new IndexBuffer(), scratchGravel = new IndexBuffer();
+
+        /// <summary>A sub-mesh's triangle indices, two triangles per quad (Clockwise seen from above: Unity's front face, mirrored from the three.js winding).</summary>
+        sealed class IndexBuffer
+        {
+            public uint[] A = new uint[8192]; public int N;
+
+            /// <summary>The quad between rows a, a + 1 of one station and b, b + 1 of the next.</summary>
+            public void Quad(uint a, uint b)
+            {
+                if (N + 6 > A.Length) System.Array.Resize(ref A, A.Length * 2);
+                A[N++] = a; A[N++] = a + 1; A[N++] = b;
+                A[N++] = a + 1; A[N++] = b + 1; A[N++] = b;
+            }
         }
 
         static void AddDrawn(List<(float a, float b)> drawn, float a, float b)
@@ -364,11 +396,17 @@ namespace Rally.Roads
         const double GridCell = 16;
         static long GridKey(int x, int z) => ((long)x << 32) ^ (uint)z;
 
-        /// <summary>Segments of every run in <see cref="GridCell"/> cells.</summary>
+        static readonly Dictionary<long, List<(int strip, int seg)>> scratchGrid = new Dictionary<long, List<(int strip, int seg)>>();
+        static readonly Stack<List<(int strip, int seg)>> gridPool = new Stack<List<(int strip, int seg)>>();
+
+        /// <summary>Segments of every run in <see cref="GridCell"/> cells (the grid is reused by the next build: main thread only).</summary>
         static Dictionary<long, List<(int strip, int seg)>> Grid(List<Strip> strips)
         {
             const double cell = GridCell;
-            var grid = new Dictionary<long, List<(int strip, int seg)>>();
+            // The previous build's grid is reused (cleared, its cell lists pooled): a town tile's grid is a few MB of garbage per build.
+            var grid = scratchGrid;
+            foreach (var l in grid.Values) { l.Clear(); gridPool.Push(l); }
+            grid.Clear();
             for (int si = 0; si < strips.Count; si++)
             {
                 var s = strips[si].Smp;
@@ -379,7 +417,7 @@ namespace Rally.Roads
                         for (int z = (int)math.floor(lo.y / cell); z <= (int)math.floor(hi.y / cell); z++)
                         {
                             long k = GridKey(x, z);
-                            if (!grid.TryGetValue(k, out var l)) grid[k] = l = new List<(int, int)>(4);
+                            if (!grid.TryGetValue(k, out var l)) grid[k] = l = gridPool.Count > 0 ? gridPool.Pop() : new List<(int, int)>(4);
                             l.Add((si, i));
                         }
                 }
@@ -574,6 +612,26 @@ namespace Rally.Roads
         /// the node (J0..J1), and the side of it (along ∓N) a side road leaves on.</summary>
         struct Piece { public int Strip, J0, J1, Side; }
 
+        /// <summary>A Priority junction being planned: its main road's pieces, its side arms' lines (kept for the retries with smaller
+        /// kerb radii), and the cuts, or why it cannot be cut cleanly.</summary>
+        sealed class NodePlan
+        {
+            public RoadJunction J; public Piece[] Pieces; public float HalfM;
+            public readonly List<SideArm> Arms = new List<SideArm>(2);
+            public List<CutPlan> Cuts; public string Fail;
+        }
+
+        /// <summary>What a side arm's cut needs that does not depend on the kerb radius: the side of each main piece it leaves on, the main
+        /// road's carriageway edge and shoulder line on that side (per piece, index i − J0), and where the side road's centre line crosses
+        /// them (at <see cref="XE"/>, S <see cref="SE"/>, its own direction there <see cref="TSE"/>, the edge's <see cref="EdgeDir"/>; on the
+        /// shoulder line <see cref="XB"/> …), the full kerb radius for that angle; or why it cannot be cut (<see cref="Fail"/>).</summary>
+        sealed class SideArm
+        {
+            public JunctionArm Arm; public int Strip; public Piece[] Pieces; public double2[][] EdgeLine, FlatLine;
+            public double2 XE, TSE, EdgeDir, XB, TSB, BandDir; public float SE, SB, R;
+            public string Fail;
+        }
+
         /// <summary>One side arm's cut and what it does to the main road's pieces (corner stations, shoulder gaps).</summary>
         sealed class CutPlan
         {
@@ -632,43 +690,43 @@ namespace Rally.Roads
                 Add(ends, s[0].P, (i, true));
                 Add(ends, s[s.Count - 1].P, (i, false));
             }
-            var nodes = new List<(RoadJunction j, Piece[] pieces, float halfM, List<CutPlan> cuts, string fail)>();
+            var nodes = new List<NodePlan>();
             foreach (var j in junctions)
             {
                 if (j.Kind != JunctionKind.Priority) continue;
-                var pieces = Pieces(strips, stripOf, ends, j, out float halfM);
-                var cuts = PlanNode(strips, stripOf, j, pieces, halfM, 1f, out var fail);
-                nodes.Add((j, pieces, halfM, cuts, fail));
+                var node = new NodePlan { J = j };
+                node.Pieces = Pieces(strips, stripOf, ends, j, out node.HalfM);
+                PlanNode(strips, stripOf, node, 1f);
+                nodes.Add(node);
             }
             // Side roads a few metres apart on one side of a main road (driveways): their mouths would overlap. Smaller kerb radii there.
-            foreach (var rf in new[] { 0.5f, 0f })
+            foreach (var rf in RadiusRetries)
             {
                 var spans = new List<(int strip, int side, float lo, float hi, int node)>();
                 for (int n = 0; n < nodes.Count; n++)
-                    if (nodes[n].fail == null)
-                        foreach (var c in nodes[n].cuts) foreach (var (si, lo, hi, side) in c.Gaps) spans.Add((si, side, lo, hi, n));
+                    if (nodes[n].Fail == null)
+                        foreach (var c in nodes[n].Cuts) foreach (var (si, lo, hi, side) in c.Gaps) spans.Add((si, side, lo, hi, n));
                 spans.Sort((a, b) => a.strip != b.strip ? a.strip.CompareTo(b.strip) : a.side != b.side ? a.side.CompareTo(b.side) : a.lo.CompareTo(b.lo));
                 var again = new HashSet<int>();
                 for (int k = 0; k + 1 < spans.Count; k++)
                     for (int m = k + 1; m < spans.Count && spans[m].strip == spans[k].strip && spans[m].side == spans[k].side && spans[m].lo < spans[k].hi - 0.05f; m++)
                     { again.Add(spans[k].node); again.Add(spans[m].node); }
                 if (again.Count == 0) break;
-                foreach (var n in again)
-                {
-                    var (j, pieces, halfM, _, _) = nodes[n];
-                    var cuts = PlanNode(strips, stripOf, j, pieces, halfM, rf, out var fail);
-                    nodes[n] = (j, pieces, halfM, cuts, fail);
-                }
+                foreach (var n in again) PlanNode(strips, stripOf, nodes[n], rf);
             }
             var list = new List<(RoadJunction, List<CutPlan>)>();
-            foreach (var (j, _, _, cuts, fail) in nodes)
+            foreach (var node in nodes)
             {
-                if (fail != null) { RoadJunctions.Fall(j, fail); continue; }
-                ClearCovered(strips, stripOf, j, cuts);
-                list.Add((j, cuts));
+                if (node.Fail != null) { RoadJunctions.Fall(node.J, node.Fail); continue; }
+                ClearCovered(strips, stripOf, node.J, node.Cuts);
+                list.Add((node.J, node.Cuts));
             }
             return list;
         }
+
+        /// <summary>The kerb radius fractions tried after the full one: for mouths that overlap (<see cref="PlanJunctions"/>), and where a row
+        /// does not land on the main road's piece (<see cref="PlanCut"/>).</summary>
+        static readonly float[] RadiusRetries = { 0.5f, 0f }, RadiusTries = { 1f, 0.5f, 0f };
 
         /// <summary>The main road's pieces at a node: each through arm's strip (its samples within reach of the node), and where an arm's run
         /// ends within reach at a joint (one other run ends there, of the same width), the run that continues it.</summary>
@@ -706,25 +764,31 @@ namespace Rally.Roads
             return pieces.ToArray();
         }
 
-        /// <summary>The cuts of every side arm of a Priority node with kerb radii at most <paramref name="rf"/> of the full one; null and a
-        /// reason when one cannot be cut cleanly.</summary>
-        static List<CutPlan> PlanNode(List<Strip> strips, int[] stripOf, RoadJunction j, Piece[] pieces, float halfM, float rf, out string fail)
+        /// <summary>The cuts of every side arm of a Priority node with kerb radii at most <paramref name="rf"/> of the full one (<see cref="NodePlan.Cuts"/>);
+        /// null and a reason (<see cref="NodePlan.Fail"/>) when one cannot be cut cleanly. Each side arm's lines are worked out on the first call only.</summary>
+        static void PlanNode(List<Strip> strips, int[] stripOf, NodePlan node, float rf)
         {
-            fail = pieces.Length == 0 ? "no main road piece" : null;
+            string fail = node.Pieces.Length == 0 ? "no main road piece" : null;
             var cuts = new List<CutPlan>();
-            foreach (var a in j.Arms)
+            int k = 0;
+            foreach (var a in node.J.Arms)
             {
                 if (a.Through || fail != null) continue;
-                var c = PlanCut(strips, stripOf[a.Line], a, pieces, halfM, rf, out fail);
+                if (k == node.Arms.Count) node.Arms.Add(SideArmAt(strips, stripOf[a.Line], a, node.Pieces, node.HalfM));
+                var arm = node.Arms[k++];
+                fail = arm.Fail;
+                var c = fail == null ? PlanCut(strips, arm, node.HalfM, rf, out fail) : null;
                 if (c != null) cuts.Add(c);
             }
-            return fail != null ? null : cuts;
+            node.Fail = fail;
+            node.Cuts = fail != null ? null : cuts;
         }
 
-        static CutPlan PlanCut(List<Strip> strips, int si, JunctionArm a, Piece[] shared, float halfM, float rf, out string fail)
+        /// <summary>The radius-independent part of a side arm's cut (<see cref="SideArm"/>).</summary>
+        static SideArm SideArmAt(List<Strip> strips, int si, JunctionArm a, Piece[] shared, float halfM)
         {
-            fail = null;
             var st = strips[si]; var s = st.Smp;
+            var arm = new SideArm { Arm = a, Strip = si };
             // The side of each main piece the side road leaves on (3 m out along it).
             var q3 = a.At + a.Dir * 3;
             var pieces = new Piece[shared.Length];
@@ -750,10 +814,12 @@ namespace Rally.Roads
                 edgeLine[k] = new double2[n]; flatLine[k] = new double2[n];
                 for (int i = 0; i < n; i++) { edgeLine[k][i] = OnLine(strips, pieces[k], pieces[k].J0 + i, halfM); flatLine[k][i] = OnLine(strips, pieces[k], pieces[k].J0 + i, flat); }
             }
+            arm.Pieces = pieces; arm.EdgeLine = edgeLine; arm.FlatLine = flatLine;
             // The side road's centre from the node outwards.
-            var walk = new List<(double2 p, float s)> { (a.At, a.S) };
-            if (a.Forward) { for (int i = 0; i < s.Count; i++) if (s[i].S > a.S + 1e-3f) { walk.Add((s[i].P, s[i].S)); if (s[i].S - a.S > RoadJunctions.ArmReach) break; } }
-            else { for (int i = s.Count - 1; i >= 0; i--) if (s[i].S < a.S - 1e-3f) { walk.Add((s[i].P, s[i].S)); if (a.S - s[i].S > RoadJunctions.ArmReach) break; } }
+            var walk = scratchWalk;
+            walk.Clear(); walk.Add((a.At, a.S));
+            if (a.Forward) { for (int i = RoadJunctions.First(s, a.S + 1e-3f); i < s.Count; i++) if (s[i].S > a.S + 1e-3f) { walk.Add((s[i].P, s[i].S)); if (s[i].S - a.S > RoadJunctions.ArmReach) break; } }
+            else { for (int i = RoadJunctions.First(s, a.S - 1e-3f) - 1; i >= 0; i--) if (s[i].S < a.S - 1e-3f) { walk.Add((s[i].P, s[i].S)); if (a.S - s[i].S > RoadJunctions.ArmReach) break; } }
             // Where it first crosses the line `off` from the main road's centre on its side (the edge, then the shoulder line).
             bool Find(double2[][] line, float after, out double2 x, out float sx, out double2 ts, out double2 lineDir)
             {
@@ -780,18 +846,31 @@ namespace Rally.Roads
                 }
                 return false;
             }
-            if (!Find(edgeLine, 0, out var xe, out var se, out var tse, out var edgeDir)) { fail = "side arm does not reach the edge"; return null; }
-            if (!Find(flatLine, math.abs(se - a.S), out var xb, out var sb, out var tsb, out var bandDir)) { fail = "side arm does not reach the shoulder line"; return null; }
+            if (!Find(edgeLine, 0, out arm.XE, out arm.SE, out arm.TSE, out arm.EdgeDir)) { arm.Fail = "side arm does not reach the edge"; return arm; }
+            if (!Find(flatLine, math.abs(arm.SE - a.S), out arm.XB, out arm.SB, out arm.TSB, out arm.BandDir)) { arm.Fail = "side arm does not reach the shoulder line"; return arm; }
             // A road merging at a shallow angle runs along the edge for metres: left to the old mouths (and to P4's taper wedge).
-            double cosA = math.abs(math.dot(tse, edgeDir));
-            if (cosA > MergeCos) { fail = "merge under 32°"; return null; }
+            double cosA = math.abs(math.dot(arm.TSE, arm.EdgeDir));
+            if (cosA > MergeCos) { arm.Fail = "merge under 32°"; return arm; }
+            arm.R = MouthRadius(st.Line.Kind) * (float)math.saturate((math.sqrt(1 - cosA * cosA) - 0.5) / 0.4);
+            return arm;
+        }
+
+        static readonly List<(double2 p, float s)> scratchWalk = new List<(double2 p, float s)>(16);
+
+        /// <summary>A side arm's cut with a kerb radius at most <paramref name="rf"/> of the full one: null and a reason when it cannot be cut cleanly.</summary>
+        static CutPlan PlanCut(List<Strip> strips, SideArm arm, float halfM, float rf, out string fail)
+        {
+            fail = null;
+            int si = arm.Strip; var a = arm.Arm; var pieces = arm.Pieces; var edgeLine = arm.EdgeLine; var flatLine = arm.FlatLine;
+            var st = strips[si]; var s = st.Smp;
+            double2 xe = arm.XE, tse = arm.TSE, xb = arm.XB, tsb = arm.TSB, bandDir = arm.BandDir;
+            float se = arm.SE, sb = arm.SB, r = arm.R;
             float halfS = st.Line.Lanes.Half;
-            float r = MouthRadius(st.Line.Kind) * (float)math.saturate((math.sqrt(1 - cosA * cosA) - 0.5) / 0.4);
             // Where the main road's pieces end too soon for the full kerb radius (its way ends at the next node), a smaller one.
             Station end = default, band = default; (int piece, int seg, double mu)[] atEdge = null;
             bool ok = false;
             string why = null;
-            foreach (var f in new[] { 1f, 0.5f, 0f })
+            foreach (var f in RadiusTries)
             {
                 if (f > rf) continue;
                 ok = SlideStation(strips, pieces, edgeLine, xe, tse, se, LerpY(s, se), halfS, halfM, r * f, false, out end, out atEdge, ref why)
@@ -1023,14 +1102,22 @@ namespace Rally.Roads
             return t >= 0 && t <= 1 && v >= -1e-6 && v <= 1 + 1e-6;
         }
 
+        /// <summary>The first segment i with S(i) ≤ <paramref name="at"/> ≤ S(i + 1), or −1 (S never decreases along a run).</summary>
+        static int SegmentAt(List<RoadSample> s, float at)
+        {
+            int j = RoadJunctions.First(s, at);
+            if (j == 0) return s.Count > 1 && at == s[0].S ? 0 : -1;
+            return j < s.Count ? j - 1 : -1;
+        }
+
         static float LerpY(List<RoadSample> s, float at)
         {
-            for (int i = 0; i + 1 < s.Count; i++)
-                if (at >= math.min(s[i].S, s[i + 1].S) && at <= math.max(s[i].S, s[i + 1].S))
-                {
-                    float d = s[i + 1].S - s[i].S;
-                    return math.abs(d) < 1e-6f ? s[i].RoadY : math.lerp(s[i].RoadY, s[i + 1].RoadY, (at - s[i].S) / d);
-                }
+            int i = SegmentAt(s, at);
+            if (i >= 0)
+            {
+                float d = s[i + 1].S - s[i].S;
+                return math.abs(d) < 1e-6f ? s[i].RoadY : math.lerp(s[i].RoadY, s[i + 1].RoadY, (at - s[i].S) / d);
+            }
             return at <= s[0].S ? s[0].RoadY : s[s.Count - 1].RoadY;
         }
 
@@ -1055,12 +1142,11 @@ namespace Rally.Roads
         /// <summary>Flare stations before a mouth's end station, as fractions of the corner radius back from the main road's edge.</summary>
         static readonly float[] FlareAt = { 1f, 0.6f, 0.3f, 0.12f };
 
-        /// <summary>The run's stations: its samples, plus each mouth's end station and the flare stations before it.</summary>
-        static void Stations(Strip st, List<Station> output)
+        /// <summary>The run's stations: its samples, plus each mouth's end station and the flare stations before it (<paramref name="extra"/>: scratch).</summary>
+        static void Stations(Strip st, List<Station> output, List<Station> extra)
         {
-            output.Clear();
+            output.Clear(); extra.Clear();
             var s = st.Smp;
-            var extra = new List<Station>();
             if (st.Inserts != null) extra.AddRange(st.Inserts);
             if (st.Cuts != null)
                 foreach (var c in st.Cuts)
@@ -1135,16 +1221,16 @@ namespace Rally.Roads
         {
             var s = st.Smp; int n = s.Count;
             if (n < 3) return;
-            float Turn(int i)
-            {
-                if (i <= 0 || i >= n - 1) return 0;
-                double2 a = math.normalizesafe(s[i].P - s[i - 1].P), b = math.normalizesafe(s[i + 1].P - s[i].P);
-                return math.degrees((float)math.acos(math.clamp(math.dot(a, b), -1, 1)));
-            }
+            // The turn at each sample, from the directions of the segments either side (each worked out once).
+            double2 dirIn = math.normalizesafe(s[1].P - s[0].P), dirOut = math.normalizesafe(s[2].P - s[1].P);
+            float turnNext = Turn(dirIn, dirOut);
             // Not the end segments: their end stations may be mitred to another run's, and stations near them folded over it.
             for (int i = 1; i + 2 < n; i++)
             {
-                float turn = math.max(Turn(i), Turn(i + 1));
+                float turnHere = turnNext;
+                dirIn = dirOut; dirOut = math.normalizesafe(s[i + 2].P - s[i + 1].P);
+                turnNext = Turn(dirIn, dirOut);
+                float turn = math.max(turnHere, turnNext);
                 int split = math.min(CurveMaxSplit, (int)math.ceil(turn / CurveStepDeg));
                 if (turn < CurveMinDeg || split < 2 || math.distance(s[i].P, s[i + 1].P) < 1) continue;
                 if (st.Cuts != null)
@@ -1175,12 +1261,19 @@ namespace Rally.Roads
             }
         }
 
+        /// <summary>The turn (degrees) between two unit directions; 0 for any under ~8° (no acos: Curves only compares it with <see cref="CurveMinDeg"/>).</summary>
+        static float Turn(double2 a, double2 b)
+        {
+            double c = math.dot(a, b);
+            return c >= 0.99 ? 0 : math.degrees((float)math.acos(math.clamp(c, -1, 1)));
+        }
+
         static Station Interp(Strip st, float at)
         {
             var s = st.Smp;
-            for (int i = 0; i + 1 < s.Count; i++)
+            int i = SegmentAt(s, at);
+            if (i >= 0)
             {
-                if (at < s[i].S || at > s[i + 1].S) continue;
                 float d = s[i + 1].S - s[i].S, t = d > 1e-6f ? (at - s[i].S) / d : 0;
                 var dir = math.normalizesafe(s[i + 1].P - s[i].P, new double2(1, 0));
                 return new Station

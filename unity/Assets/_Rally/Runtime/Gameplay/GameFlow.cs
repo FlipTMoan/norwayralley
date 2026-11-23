@@ -23,16 +23,20 @@ namespace Rally.Gameplay
         public readonly List<float> Splits = new List<float>();
         public readonly List<ActorHit> Hits = new List<ActorHit>();
         public int NearMisses { get; private set; }
+        /// <summary>The one penalty for running a red light (World.RedLightWatch decides what counts).</summary>
+        public const float RedLightPenaltySeconds = 10f;
+        /// <summary>Red lights run this stage.</summary>
+        public int RedLights { get; private set; }
         /// <summary>Damage itself lives in the car (Rally.Vehicle.CarState.Damage); the flow only tracks the clock and penalties.</summary>
         public event Action<Phase> PhaseChanged;
 
         public void WorldReady() { if (Phase == Phase.Loading) Set(Phase.Intro); }
         /// <summary>A new stage arrives mid-room (host hand-over): back to Loading so the start screen returns until the world is ready.</summary>
-        public void Reload() { FreeDrive = false; StageTime = 0; PenaltyTime = 0; NearMisses = 0; Retired = false; Splits.Clear(); Hits.Clear(); Set(Phase.Loading); }
+        public void Reload() { FreeDrive = false; StageTime = 0; PenaltyTime = 0; NearMisses = 0; RedLights = 0; Retired = false; Splits.Clear(); Hits.Clear(); Set(Phase.Loading); }
         /// <summary>Esc (main.js returnToMenu): back to the start screen with a clean clock; START ENGINE counts down again.</summary>
-        public void ToMenu() { if (Phase == Phase.Loading) return; StageTime = 0; PenaltyTime = 0; NearMisses = 0; Retired = false; Splits.Clear(); Hits.Clear(); Set(Phase.Intro); }
+        public void ToMenu() { if (Phase == Phase.Loading) return; StageTime = 0; PenaltyTime = 0; NearMisses = 0; RedLights = 0; Retired = false; Splits.Clear(); Hits.Clear(); Set(Phase.Intro); }
         public void StartEngine() { if (Phase == Phase.Intro) { Countdown = CountdownSeconds; Set(Phase.Countdown); } }
-        public void Restart() { StageTime = 0; PenaltyTime = 0; NearMisses = 0; Splits.Clear(); Hits.Clear(); Countdown = CountdownSeconds; Set(Phase.Countdown); }
+        public void Restart() { StageTime = 0; PenaltyTime = 0; NearMisses = 0; RedLights = 0; Splits.Clear(); Hits.Clear(); Countdown = CountdownSeconds; Set(Phase.Countdown); }
 
         public void Update(float dt)
         {
@@ -56,6 +60,14 @@ namespace Rally.Gameplay
         {
             Hits.Add(hit);
             PenaltyTime += hit.PenaltySeconds;
+        }
+
+        /// <summary>The car ran a red light (racing only): <see cref="RedLightPenaltySeconds"/> onto the clock.</summary>
+        public void OnRedLight()
+        {
+            if (Phase != Phase.Racing) return;
+            RedLights++;
+            PenaltyTime += RedLightPenaltySeconds;
         }
 
         /// <summary>The car is wrecked (CarState.Damage.Wrecked): the stage ends as a retirement.</summary>

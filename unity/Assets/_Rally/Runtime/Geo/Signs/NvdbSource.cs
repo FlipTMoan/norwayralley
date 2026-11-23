@@ -13,8 +13,9 @@ namespace Rally.Geo
     /// <see cref="MaxPages"/>. The <c>X-Client</c> header names the app, as NVDB asks. Unreachable
     /// NVDB yields null, never an error: the caller asks again after NVDB's pause (Rally.Gameplay.OverlayFetch). Licence: <see cref="Attribution"/>.
     /// Street lights (<see cref="FetchLights"/>) come from the same API: 87 Belysningspunkt, 181 Lysmast, 86 Belysningsstrekning.
+    /// Traffic signals (<see cref="FetchSignals"/>, NvdbSignals.cs): 89 Signalanlegg, 90 Signalpunkt, 91 Signalhode.
     /// </summary>
-    public sealed class NvdbSource : ISignSource, ILightSource
+    public sealed partial class NvdbSource : ISignSource, ILightSource
     {
         public const string Attribution = "Inneholder data under norsk lisens for offentlige data (NLOD) tilgjengeliggjort av Statens vegvesen.";
         public const string Base = "https://nvdbapiles.atlas.vegvesen.no/vegobjekter/api/v4/vegobjekter";

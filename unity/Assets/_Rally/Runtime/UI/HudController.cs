@@ -12,7 +12,9 @@ namespace Rally.UI
     public sealed class HudController : MonoBehaviour
     {
         Label speed, gear, clock, penalty, noteKind, noteDist, surface, status, distLeft;
-        VisualElement rpmBar, damageBar, turnBox, startScreen, friends;
+        VisualElement rpmBar, damageBar, turnBox, startScreen, friends, redFlash;
+        float flashUntil;
+        const float FlashSeconds = 0.45f;
         Label startInfo, roomStatus;
         TextField roomCode;
 
@@ -38,7 +40,7 @@ namespace Rally.UI
             speed = root.Q<Label>("speed"); gear = root.Q<Label>("gear"); clock = root.Q<Label>("clock");
             penalty = root.Q<Label>("penalty"); noteKind = root.Q<Label>("noteKind"); noteDist = root.Q<Label>("noteDist");
             surface = root.Q<Label>("surface"); status = root.Q<Label>("status"); distLeft = root.Q<Label>("distLeft");
-            rpmBar = root.Q("rpmBar"); damageBar = root.Q("damageBar"); turnBox = root.Q("turnBox");
+            rpmBar = root.Q("rpmBar"); damageBar = root.Q("damageBar"); turnBox = root.Q("turnBox"); redFlash = root.Q("redFlash");
             if (!TryGetComponent<LogWindow>(out _)) gameObject.AddComponent<LogWindow>();   // the log window ships with the HUD, no scene edit needed
             startScreen = root.Q("startScreen"); friends = root.Q("friends");
             startInfo = root.Q<Label>("startInfo"); roomStatus = root.Q<Label>("roomStatus"); roomCode = root.Q<TextField>("roomCode");
@@ -238,12 +240,16 @@ namespace Rally.UI
             if (startControls != null) startControls.style.display = touch ? DisplayStyle.None : DisplayStyle.Flex;
             // Phones in portrait (the panel scales with the screen, see RallyPanel): buttons under the clock, cards 4 + 4.
             if (hud != null && !float.IsNaN(root.layout.width)) hud.EnableInClassList("narrow", root.layout.width < 900f);
+            if (redFlash != null) redFlash.style.opacity = Mathf.Clamp01((flashUntil - Time.unscaledTime) / FlashSeconds);
         }
 
         bool racingHud = true;
 
         /// <summary>The start screen also hides the touch buttons (they would sit on top of it).</summary>
         void SetRacingHud(bool value) { racingHud = value; if (!value) Rally.Core.TouchInput.Release(); }
+
+        /// <summary>A short red flash over the screen (a red light run).</summary>
+        public void FlashRed() => flashUntil = Time.unscaledTime + FlashSeconds;
 
         public void SetGearbox(bool automatic) { if (gearboxBtn != null) gearboxBtn.text = automatic ? "GEARBOX: AUTOMATIC" : "GEARBOX: MANUAL (Q/E)"; }
         public void SetSliding(int level, string name) { if (slideBtn != null) slideBtn.text = $"SLIDING: {level} {name.ToUpperInvariant()}"; }

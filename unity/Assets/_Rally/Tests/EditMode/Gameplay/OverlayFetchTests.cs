@@ -20,7 +20,7 @@ namespace Rally.Tests.Gameplay
 
         sealed class Fakes
         {
-            public int Roads, Features, Cover, Surfaces, Signs, Lights;
+            public int Roads, Features, Cover, Surfaces, Signs, Lights, Signals;
             public double Now;
             public readonly List<TaskCompletionSource<bool>> Waits = new List<TaskCompletionSource<bool>>();
             public readonly List<OverlayData> Landed = new List<OverlayData>();
@@ -36,6 +36,7 @@ namespace Rally.Tests.Gameplay
                     Surfaces = (b, ct) => { Surfaces++; return Task.FromResult(nvdbAnswers ? new List<RoadSurfaceLine>() : null); },
                     Signs = (b, ct) => { Signs++; return Task.FromResult(nvdbAnswers ? new SignSet() : null); },
                     Lights = (b, ct) => { Lights++; return Task.FromResult(nvdbAnswers ? new LightSet() : null); },
+                    Signals = (b, ct) => { Signals++; return Task.FromResult(nvdbAnswers ? new SignalSet() : null); },
                 };
                 f.Delay = (ms, ct) => { var t = new TaskCompletionSource<bool>(); Waits.Add(t); return t.Task; };
                 return f;
@@ -57,7 +58,7 @@ namespace Rally.Tests.Gameplay
             var f = fk.Make(() => Task.FromResult<RoadGraphData>(null));
             var d = new TileOverlay();
             var all = f.Fetch(Key, d, () => true, w => fk.Landed.Add(w), default);
-            Assert.IsNotNull(d.Signs, "signs landed"); Assert.IsNotNull(d.Lights, "lights landed"); Assert.IsNotNull(d.Cover, "forest landed");
+            Assert.IsNotNull(d.Signs, "signs landed"); Assert.IsNotNull(d.Lights, "lights landed"); Assert.IsNotNull(d.Signals, "traffic signals landed"); Assert.IsNotNull(d.Cover, "forest landed");
             Assert.IsTrue(d.SurfacesTried && d.Surfaces != null, "surfaces landed");
             Assert.IsNull(d.Roads);
             Assert.IsTrue(f.Breakers.Overpass.IsOpen, "Overpass paused");
@@ -68,7 +69,7 @@ namespace Rally.Tests.Gameplay
             fk.Elapse();
             Assert.AreEqual(2, fk.Roads, "Overpass asked again after its pause");
             Assert.AreEqual(0, fk.Features, "the map features wait out the same pause (the roads failing again tripped it again)");
-            Assert.AreEqual((1, 1, 1, 1), (fk.Cover, fk.Surfaces, fk.Signs, fk.Lights), "nothing else is asked again");
+            Assert.AreEqual((1, 1, 1, 1, 1), (fk.Cover, fk.Surfaces, fk.Signs, fk.Lights, fk.Signals), "nothing else is asked again");
             Assert.IsFalse(all.IsCompleted, "the roads lane keeps trying");
         }
 
@@ -80,8 +81,8 @@ namespace Rally.Tests.Gameplay
             var f = fk.Make(() => hang.Task);
             var d = new TileOverlay();
             f.Fetch(Key, d, () => true, w => fk.Landed.Add(w), default);
-            CollectionAssert.IsSubsetOf(new[] { OverlayData.Features, OverlayData.Cover, OverlayData.Surfaces, OverlayData.Signs, OverlayData.Lights }, fk.Landed);
-            Assert.AreEqual(OverlayData.Features | OverlayData.Cover | OverlayData.Surfaces | OverlayData.Signs | OverlayData.Lights, d.Pending);
+            CollectionAssert.IsSubsetOf(new[] { OverlayData.Features, OverlayData.Cover, OverlayData.Surfaces, OverlayData.Signs, OverlayData.Lights, OverlayData.Signals }, fk.Landed);
+            Assert.AreEqual(OverlayData.Features | OverlayData.Cover | OverlayData.Surfaces | OverlayData.Signs | OverlayData.Lights | OverlayData.Signals, d.Pending);
             var roads = new RoadGraphData();
             hang.SetResult(roads);
             Assert.AreSame(roads, d.Roads, "the roads land when Overpass answers");
@@ -99,7 +100,7 @@ namespace Rally.Tests.Gameplay
             Assert.IsTrue(d.SurfacesTried, "the roads need not wait for a surface retry");
             Assert.IsTrue(f.Breakers.Nvdb.IsOpen); Assert.IsFalse(f.Breakers.Overpass.IsOpen);
             StringAssert.Contains("NVDB paused", f.Breakers.Paused());
-            Assert.AreEqual((1, 0, 0), (fk.Surfaces, fk.Signs, fk.Lights), "a paused NVDB is not asked for the signs and lights of the same tile");
+            Assert.AreEqual((1, 0, 0, 0), (fk.Surfaces, fk.Signs, fk.Lights, fk.Signals), "a paused NVDB is not asked for the signs, lights and signals of the same tile");
             fk.Elapse();
             Assert.AreEqual(1, fk.Roads, "Overpass is not asked again");
             Assert.AreEqual(1, fk.Cover, "nor SR16");

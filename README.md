@@ -394,6 +394,8 @@ three open services for what is really there, and draws it low-poly:
 | Roads (free drive, side roads) | OpenStreetMap `highway=*` centre lines | Carved into the chunk heights and drawn as ribbons (asphalt or gravel by class / `surface=*`); indexed so the car, trees, houses and signs know where the nearest road is. `bridge=*` ways (and untagged water crossings, also on the OSRM stage road) become bridges |
 | Road signs | **Statens vegvesen NVDB API v4** (`Skiltplate`, type 96) plus `Fartsgrense` (type 105) | Real sign plates on posts beside the stage road, facing oncoming traffic; speed-limit signs are synthesised where the limit changes and no plate is registered |
 | Street lights (Unity game) | **NVDB API v4** `Belysningspunkt` (87), `Lysmast` (181), `Belysningsstrekning` (86) | Masts with their real height and arm beside the drawn road; posts every registered spacing along lit stretches without points; solid for the car |
+| Traffic lights (Unity game) | **NVDB API v4** `Signalanlegg` (89), `Signalpunkt` (90), `Signalhode` (91) | Poles and heads (main, arrows, pedestrian, tunnel red flash) beside the drawn road on a simulated Norwegian cycle; running a red costs +10 s; plants registered without poles get one per road arm |
+| Speed cameras (Unity game) | **NVDB API v4** `ATK-punkt` (162), `Streknings-ATK` (823); road webcams from Statens vegvesen's open **DATEX II** WFS (`CctvSimple_v2`) | Camera boxes beside the drawn road facing the traffic they measure; passing one above the limit flashes and fines you at the 2026 Norwegian rates (no time penalty); the nearest road webcam's live still shows for 3 s |
 
 Everything is fetched per chunk, cached with the chunk, and degrades
 gracefully. NIBIO and NVDB answer in a second or two; the public Overpass
@@ -413,8 +415,11 @@ and trunk junctions.
 - Forest species and crown cover: **Skogressurskart SR16 © NIBIO**, NLOD.
 - Bioclimatic zones and sections (verge plants in the Unity game): **Artsdatabanken / Miljødirektoratet**, "Bioklimatiske soner og seksjoner" (test version 2026), NLOD 2.0.
 - Land use, water, buildings: **© OpenStreetMap contributors**, ODbL (Overpass API).
-- Road signs, speed limits and street lights: *Inneholder data under norsk lisens for offentlige
+- Road signs, speed limits, street lights and traffic lights: *Inneholder data under norsk lisens for offentlige
   data (NLOD) tilgjengeliggjort av Statens vegvesen* (NVDB API Les v4).
+- Speed cameras (Unity game): **Statens vegvesen** NVDB API Les v4 (`ATK-punkt` 162, `Streknings-ATK` 823), NLOD; road
+  webcam images: **Statens vegvesen** (DATEX II CCTV via the open WFS, `kamera.atlas.vegvesen.no`), NLOD. Fine rates:
+  Forskrift om forenklet forelegg i vegtrafikksaker (FOR-1990-06-29-492, as amended 15.02.2026), lovdata.no.
 - Scene packaging: the bundled **3d_terrain** project.
 - Car models in the Unity build (Sketchfab, CC BY 4.0): Porsche 911 by WoTiger (Philipp Busse); Porsche 911 3.2 Carrera
   Coupe by cepela; Porsche 911 (930) Turbo 1975 by Lexyc16, improved by Wolf Hal (WolfGames36); Volvo 240 styled sedan by
