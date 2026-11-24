@@ -92,6 +92,8 @@ namespace Rally.Editor
         /// <summary>Listen to RibbonMesh.JunctionsBuilt when the build has it (a delegate taking the bounds and the list).</summary>
         static void HookJunctions()
         {
+            // Measuring the junction templates' two settings (plan_20261124_junction_templates §4): RALLY_ALL_PIECES=1.
+            if (Environment.GetEnvironmentVariable("RALLY_ALL_PIECES") == "1") RibbonMesh.AllPieces = true;
             var f = typeof(RibbonMesh).GetField("JunctionsBuilt", BindingFlags.Public | BindingFlags.Static);
             if (f == null) return;
             f.SetValue(null, Delegate.CreateDelegate(f.FieldType, typeof(PreviewShots).GetMethod(nameof(OnJunctions), BindingFlags.NonPublic | BindingFlags.Static)));

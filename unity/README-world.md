@@ -372,6 +372,19 @@ Port of `legacy-js/src/bridges.js` (`Roads/Bridges.cs`, `Roads/BridgeMesh.cs`).
   says why (`Merge (cluster)`, `Priority (no corner)` where some arms still have fillets). An under-drawn arm that meets the main road
   at 32° or more and should give way (or has an NVDB plate) gets a quad across it 0.85–1.75 m before the main road's edge line, written
   as a junction polygon so Rally/Road paints the give-way triangles or the stop line (`GiveWayQuad`).
+- **Junction templates** (2026-11-24, tasks/plan_20261124_junction_templates.md): a junction can be one **piece** (`JunctionKind.Piece`)
+  from the N-arm generator (`PlanCrossing`): every arm, the main road's too, is cut at its set-back (the furthest tangent point of its two
+  corners + 0.25 m, at least its half width + 1 m) and one polygon with a kerb arc of the per-corner norm radius between neighbouring arms
+  owns the junction (shoulder and skirt rings, ear-clipped inside, the car's ground and carved as before). On a priority piece the main
+  road's markings run on over it as an overlay (`PieceDecals`: its carriageway between the two through cuts with the ribbon's own UVs —
+  centre line, edge line dashed across the side arms — 3 cm over the piece, sampled every 2.5 m, one depth layer up) and each side arm
+  that gives way gets a quad 0.6 m inside its kerbs from 0.85 m before the main edge line to its cut (triangles or stop line, its centre
+  line up to them). `RibbonMesh.AllPieces` makes every priority node a piece (else only those whose mouths cannot be cut); a piece whose
+  cut stretch overlaps another junction's (nodes a few metres apart along one road) falls back to the mouth template
+  (`ResolvePieceOverlaps`). **Clusters** (a node with another junction within 12 m along an arm, and every node joined to it by a way of
+  at most 20 m) are one compound piece (`PlanClusters`, `PlanCompound`): the external arms by angle round the nodes' centroid, a fillet
+  between neighbours where their edges meet, else a straight kerb between their cuts (a dual road's median, arms leaving different nodes),
+  the joining ways not drawn. Compound pieces carry no markings inside yet.
 - **Fallback** (drawn as before: mouths from `Covered`): more than 6 arms, bridges/tunnels within 30 m, a height step over 0.3 m (a side
   road run under a lower main road would show through). The table lists nodes up to 45 m outside the tile so both tiles at a border
   see the same neighbours; every tile checks every polygon near it the same way and only the owner writes its mesh.

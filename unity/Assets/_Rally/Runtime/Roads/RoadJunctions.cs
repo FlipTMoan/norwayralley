@@ -20,6 +20,10 @@ namespace Rally.Roads
         /// main road is the higher layer, its shoulder left out where it lies on the side road's carriageway) and the main road's edge line is
         /// dashed (an access: solid) from the node to the nose, where the side road's carriageway leaves it (plan §3.5, as a layered taper).</summary>
         Merge,
+        /// <summary>A priority junction drawn as one piece (plan_20261124_junction_templates): every arm, the main road's too, ends at its
+        /// set-back and one polygon owns the junction; the main road's markings run on over it (an overlay), its side arms' give-way lines
+        /// on quads.</summary>
+        Piece,
     }
 
     /// <summary>One way leaving a junction node: a way through the node gives two arms, a way ending there one.</summary>

@@ -535,3 +535,9 @@
   inside them with its slope.
 - A survey metric jumping after a rendering change is not automatically the survey's fault: the joint gaps were real (whole shoulder
   quads clipped), only the offline mesh render without the shader's clip looked clean.
+- When offline renders and the live survey disagree, dump the live meshes and render those: the "unexplained" live overlap was three
+  neighbouring pieces stacked on each other, which the offline render had shown too (I had misread its magenta as harmless).
+- A new junction template needs the same neighbour checks as the one it replaces: the mouth template had "mouths overlap" retries; the
+  first full pieces had none and overlapped wherever junctions sit a few metres apart.
+- Decals sampled coarsely over an ear-clipped, non-planar piece disappear under its creases; sample them densely enough and lift them a
+  few centimetres.

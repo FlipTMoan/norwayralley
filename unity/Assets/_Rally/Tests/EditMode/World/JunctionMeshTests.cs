@@ -416,10 +416,10 @@ namespace Rally.Tests.World
 
         // ---- Fallbacks ---------------------------------------------------------------------------------------------------------
 
-        /// <summary>A two-lane public side road whose arm runs under the main road (a cluster: another junction 6 m along it) still gives way:
-        /// the triangles on a quad across it 1.0–1.6 m before the main road's edge line; a one-lane one does not.</summary>
+        /// <summary>A two-lane side road with another junction 6 m along it: one compound piece (plan_20261124_junction_templates §2.5),
+        /// one surface from the main road's edge to the other junction. (Compound pieces carry no markings inside yet: no give-way line.)</summary>
         [Test]
-        public void UnderArm_TwoLane_GetsGiveWayTriangles()
+        public void Cluster_TwoLaneSideRoad_OneCompoundPiece()
         {
             var data = Data(Way(1, "secondary", 300, 500, 400, 500, 500, 500, 600, 500, 700, 500),
                 Way(9, "tertiary", 500, 600, 500, 511.25, 500, 500), Way(10, "residential", 500, 511.25, 560, 511.25));
@@ -429,9 +429,69 @@ namespace Rally.Tests.World
             {
                 var t = js.Find(j => math.distance(j.P, new double2(500, 500)) < 0.1);
                 Assert.IsNotNull(t);
-                Assert.AreEqual(JunctionKind.Merge, t.Kind, t.Reason);
-                var gw = At(mesh, Key.Origin, new double2(500 + Off, 500 + HalfM - RoadMarkings.EdgeInset + 1.3));
-                Assert.IsTrue(gw.Exists(x => x.Junction && (x.Code & 3) == 1 && math.abs(x.G - 1.3f) < 0.05f), "give-way triangles on the side road");
+                Assert.AreEqual(JunctionKind.Piece, t.Kind, t.Reason);
+                for (double y = HalfM + 0.5; y < 11; y += 0.5) Assert.AreEqual(1, Count(mesh, new double2(500 + Off, 500 + y)), $"one surface {y:0.0} m north");
+            }
+            finally { Object.DestroyImmediate(mesh); }
+        }
+
+        /// <summary>
+        /// Templates (plan_20261124_junction_templates): a T as one piece (<see cref="RibbonMesh.AllPieces"/>). Every arm, the main road's too,
+        /// ends at its set-back; one surface everywhere over the junction (main carriageway ±25 m, the side road to 25 m out, both fillets),
+        /// none past the skirts; on the main road the centre line runs on through the piece and the edge line is dashed across the side
+        /// road's mouth; the side road gives way.
+        /// </summary>
+        [TestCase(90.0)]
+        [TestCase(60.0)]
+        public void Piece_T_OneSurface_MarkingsRunOn(double deg)
+        {
+            bool old = RibbonMesh.AllPieces; RibbonMesh.AllPieces = true;
+            Mesh mesh = null;
+            try
+            {
+                mesh = BuildWithTable(new RoadGraph().SetTile(Key, Tee("tertiary", deg), Flat), out var js);
+                Dump(mesh, Key.Origin, $"piece_t_{deg:0}");
+                Assert.AreEqual(JunctionKind.Piece, js[0].Kind, js[0].Reason);
+                // One drawn surface (the overlay is a decal over the piece: count the piece's and ribbons' surfaces without it).
+                var d = new double2(math.cos(math.radians(deg)), math.sin(math.radians(deg)));
+                for (double x = -25; x <= 25; x += 0.5)
+                    for (double y = -HalfM + 0.2; y <= HalfM - 0.2; y += 1.3)
+                    {
+                        var hs = At(mesh, Key.Origin, new double2(500 + x + Off, 500 + y + Off));
+                        Assert.GreaterOrEqual(hs.Count, 1, $"main carriageway at {x:0.0},{y:0.0}");
+                    }
+                // The centre line through: a main-road (ribbon UV) surface with the centre pattern at the node.
+                var c = At(mesh, Key.Origin, new double2(500 + Off, 500 + Off)).Find(h => !h.Junction);
+                Assert.AreEqual(HalfM, c.Half, 0.01, "the main road's markings over the piece at the node");
+                // The edge line across the mouth: dashed (mode 1) on the north side at the node.
+                var e = At(mesh, Key.Origin, new double2(500 + Off, 500 + HalfM - 0.35)).Find(h => !h.Junction);
+                Assert.Less(math.abs(e.MouthPos), 1f, "a mouth on the north side"); Assert.AreEqual(1, e.ModePos, "dashed");
+                // Give-way triangles on the side road 1.3 m before the edge line.
+                var gw = At(mesh, Key.Origin, new double2(500, 500) + d * ((HalfM - 0.35 + 1.3) / math.sin(math.radians(deg))) + Off);
+                Assert.IsTrue(gw.Exists(h => h.Junction && (h.Code & 3) == 1), "give-way triangles");
+            }
+            finally { RibbonMesh.AllPieces = old; if (mesh != null) Object.DestroyImmediate(mesh); }
+        }
+
+        /// <summary>
+        /// A cluster as one compound piece (plan_20261124_junction_templates §2.5): a road crossing a dual carriageway (two one-way halves 11.5 m
+        /// apart, a 1 m median). Both nodes are one piece; inside it exactly one surface everywhere (no ribbon of the joining way, no overlap, no hole); the
+        /// crossing road's arms north and south and the four carriageway arms leave it.
+        /// </summary>
+        [Test]
+        public void Cluster_DualCarriagewayCrossing_OnePiece()
+        {
+            var e = Way(1, "primary", 300, 505.75, 500, 505.75, 700, 505.75); e.Tags["oneway"] = "yes";
+            var w = Way(2, "primary", 700, 494.25, 500, 494.25, 300, 494.25); w.Tags["oneway"] = "yes";
+            var c = Way(3, "secondary", 500, 700, 500, 505.75, 500, 494.25, 500, 300);
+            var mesh = BuildWithTable(new RoadGraph().SetTile(Key, Data(e, w, c), Flat), out var js);
+            Dump(mesh, Key.Origin, "cluster_dual");
+            try
+            {
+                Assert.AreEqual(2, js.FindAll(j => j.Kind == JunctionKind.Piece && j.Reason == "cluster").Count, string.Join(", ", js.ConvertAll(j => $"{j.Kind} {j.Reason}")));
+                for (double x = -4; x <= 4; x += 1)
+                    for (double y = -10; y <= 10; y += 1)
+                        Assert.AreEqual(1, At(mesh, Key.Origin, new double2(500 + x + Off, 500 + y + Off)).Count, $"one surface at {x},{y}");
             }
             finally { Object.DestroyImmediate(mesh); }
         }
@@ -510,15 +570,10 @@ namespace Rally.Tests.World
             {
                 var t = js.Find(j => math.distance(j.P, new double2(500, 500)) < 0.1);
                 Assert.IsNotNull(t);
-                Assert.AreEqual(JunctionKind.Merge, t.Kind, "its side arm is not cut: it runs under the main road");
+                Assert.AreEqual(JunctionKind.Piece, t.Kind, "the two nodes are one compound piece");
                 Assert.AreEqual("cluster", t.Reason);
-                // The side road reaches the main road's edge (no hole): 1 m outside it on the side road's centre one surface or more.
-                Assert.GreaterOrEqual(Count(mesh, new double2(500 + Off, 500 + HalfM + 1)), 1, "the side road at the main road's edge");
-                // The main road's edge line across the side road is dashed (mode 1).
-                var h = At(mesh, Key.Origin, new double2(500 + Off, 500 + HalfM - 0.35));
-                var main = h.Find(x => !x.Junction && math.abs((x.U - 0.5f) * 2 * x.Half) < x.Half && x.Layer == h.ConvertAll(y => y.Layer).Max());
-                Assert.Less(math.abs(main.MouthPos), 1f, "a mouth on the main road over the side road");
-                Assert.AreEqual(1, main.ModePos, "dashed");
+                // One surface between the main road's edge and the other junction (no hole, no overlap).
+                for (double y = HalfM + 0.5; y < 9; y += 0.5) Assert.AreEqual(1, Count(mesh, new double2(500 + Off, 500 + y)), $"one surface {y:0.0} m north");
             }
             finally { Object.DestroyImmediate(mesh); }
             // Two driveways 8 m apart, on either side of the main road.

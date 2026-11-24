@@ -24,6 +24,10 @@ namespace Rally.Roads
         /// <see cref="JunctionControl.Auto"/> lets <see cref="RoadMarkings.Control"/> decide.</summary>
         public static System.Func<long, JunctionArm, JunctionControl> NodeControl;
 
+        /// <summary>Every priority junction as one piece (<see cref="JunctionKind.Piece"/>), not only those whose side arms' mouths cannot be
+        /// cut (plan_20261124_junction_templates §4: both settings measured).</summary>
+        public static bool AllPieces = false;
+
         /// <summary>Fillets below this radius are left as a sharp corner (their shoulder and skirt rings would fold round the centre).</summary>
         public const float MinFillet = 3f;
         /// <summary>A cut or tangent point further than this from its node is not cut here (Fallback).</summary>
@@ -47,6 +51,8 @@ namespace Rally.Roads
             public CrossPlan Cross;
             /// <summary>A Crossing that cannot be cut (a shallow fork, a cluster): every arm runs to the node, one under another by layer.</summary>
             public bool UnderAll;
+            /// <summary>A priority junction drawn as one piece (<see cref="JunctionKind.Piece"/>).</summary>
+            public bool Piece;
         }
 
         /// <summary>What a side arm's mouth needs that does not depend on the kerb radius: the side of each main piece it leaves on, the main
@@ -60,6 +66,8 @@ namespace Rally.Roads
             public Walk W; public string Fail;
             /// <summary>It merges (<see cref="JunctionKind.Merge"/>): no cut, no polygon.</summary>
             public bool Merge;
+            /// <summary>It runs under the main road because its mouth could not be cut (not a merge, not a cluster arm).</summary>
+            public bool Converted;
         }
 
         /// <summary>One side arm's mouth: its cut, the main road's corner stations and shoulder gaps, the edge line's mode across the mouth
@@ -81,11 +89,15 @@ namespace Rally.Roads
         {
             public readonly List<(int strip, bool forward, float sn, Cut cut)> Cuts = new List<(int, bool, float, Cut)>(4);
             public JPoly Poly; public readonly List<float> Radii = new List<float>(4);
+            /// <summary>A priority piece's markings over it: the main road's carriageway (ribbon UVs) and the side arms' give-way quads.</summary>
+            public readonly List<JPoly> Decals = new List<JPoly>(3);
+            /// <summary>A cluster's joining ways inside the piece: not drawn (strip, S range).</summary>
+            public readonly List<(int strip, float lo, float hi)> Hidden = new List<(int, float, float)>(2);
         }
 
         /// <summary>A junction polygon's vertices and triangles in the build's scratch (<see cref="jv"/>, <see cref="jt"/>), emitted by the tile
         /// that owns its node.</summary>
-        sealed class JPoly { public double2 At; public bool Paved; public int V0, VN, T0, TN; public double2[][] KerbP; public float[][] KerbY; }
+        sealed class JPoly { public double2 At; public bool Paved; public int V0, VN, T0, TN; public double2[][] KerbP; public float[][] KerbY; public bool Decal; }
 
         /// <summary>The junction polygons of the last <see cref="Build"/> / <see cref="BuildSteps"/> that its tile owns, as the car's ground and the
         /// carve need them (<see cref="RoadGraph.SetJunctionSurfaces"/>); taken by the caller.</summary>
@@ -163,10 +175,11 @@ namespace Rally.Roads
                 Add(ends, s[0].P, (i, true));
                 Add(ends, s[s.Count - 1].P, (i, false));
             }
+            var compound = PlanClusters(strips, stripOf, junctions, zone, out var members);
             var nodes = new List<NodePlan>();
             foreach (var j in junctions)
             {
-                if (j.Kind == JunctionKind.Fallback) continue;
+                if (j.Kind == JunctionKind.Fallback || members.Contains(j.Key)) continue;
                 var node = new NodePlan { J = j };
                 if (j.Kind == JunctionKind.Crossing)
                 {
@@ -180,9 +193,13 @@ namespace Rally.Roads
                 }
                 node.Pieces = Pieces(strips, stripOf, ends, j, out node.HalfM);
                 foreach (var a in j.Arms) if (a.Through) node.KmhM = math.max(node.KmhM, KmhOf(strips[stripOf[a.Line]].Line, zone));
+                if (AllPieces && TryPiece(strips, stripOf, node, zone)) { nodes.Add(node); continue; }
                 PlanNode(strips, stripOf, node, 1f, zone);
                 nodes.Add(node);
             }
+            // Pieces whose cuts overlap another junction's (nodes a few metres apart along one road): the mouth template instead, whose
+            // mouths share the main road's ribbon and are checked against each other below.
+            foreach (var node in ResolvePieceOverlaps(nodes, compound)) { node.Piece = false; node.Cross = null; node.Fail = null; PlanNode(strips, stripOf, node, 1f, zone); }
             // Side roads a few metres apart on one side of a main road (driveways): their mouths would overlap. Smaller kerb radii there,
             // and Fallback where they still do.
             for (int round = 0; round <= RadiusRetries.Length; round++)
@@ -203,19 +220,32 @@ namespace Rally.Roads
                     {
                         // Still overlapping with sharp corners: its side arms run under the main road instead.
                         nodes[n].J.Reason ??= "mouths overlap";
-                        foreach (var arm in nodes[n].Arms) if (arm.Strip >= 0) { arm.Merge = true; arm.Fail = null; }
+                        foreach (var arm in nodes[n].Arms) if (arm.Strip >= 0) { arm.Merge = true; arm.Converted = true; arm.Fail = null; }
                         PlanNode(strips, stripOf, nodes[n], 0f, zone);
                     }
                     else PlanNode(strips, stripOf, nodes[n], RadiusRetries[round], zone);
                 }
             }
-            var list = new List<NodePlan>();
+            // A priority node whose side arms could not all be cut (they would run under the main road) is one piece instead, where it builds.
+            foreach (var node in nodes)
+            {
+                if (node.Fail != null || node.Piece || node.Mouths == null || node.J.Kind != JunctionKind.Priority) continue;
+                bool converted = false;
+                foreach (var arm in node.Arms) converted |= arm.Converted;
+                if (!converted) continue;
+                var keep = node.Mouths;
+                if (!TryPiece(strips, stripOf, node, zone)) { node.Mouths = keep; node.Fail = null; node.Cross = null; continue; }
+                if (ResolvePieceOverlaps(nodes, compound).Contains(node)) { node.Piece = false; node.Cross = null; node.Mouths = keep; }
+            }
+            var list = new List<NodePlan>(compound);
+            foreach (var c in compound) if (c.Cross != null) ClearCuts(strips, c.Cross);
             foreach (var node in nodes)
             {
                 if (node.Fail != null) { RoadJunctions.Fall(node.J, node.Fail); continue; }
                 ClearCovered(strips, stripOf, node);
                 list.Add(node);
                 if (node.UnderAll) { node.J.Kind = JunctionKind.Merge; node.J.Radii = new List<float>(); continue; }
+                if (node.Piece) node.J.Kind = JunctionKind.Piece;
                 node.J.Radii = new List<float>(4);
                 if (node.Mouths != null)
                 {
@@ -292,7 +322,7 @@ namespace Rally.Roads
                 if (c == null && fail != null && arm.Strip >= 0 && node.Pieces.Length > 0)
                 {
                     node.J.Reason ??= fail;
-                    arm.Merge = true; arm.Fail = null; fail = null;
+                    arm.Merge = true; arm.Converted = true; arm.Fail = null; fail = null;
                     c = MergeMouth(strips, node, arm);
                 }
                 if (c != null) mouths.Add(c);
@@ -358,6 +388,334 @@ namespace Rally.Roads
             // the arms' directions at the node (the edge crossing of a merge can be on a bend of the plan line).
             if (math.abs(math.dot(arm.TSE, arm.EdgeDir)) > MergeCos) arm.Merge = true;
             return arm;
+        }
+
+        /// <summary>Junction nodes joined by a way at most this long, one of them in a cluster, are one compound piece.</summary>
+        public const float JoinR = 20f;
+
+        /// <summary>
+        /// Clusters (plan_20261124_junction_templates §2.5): nodes in a cluster (<see cref="RoadJunction.Reason"/> "cluster") and the junction
+        /// nodes joined to them by a way of at most <see cref="JoinR"/> are grouped; each group (2–6 nodes) becomes one piece whose arms are the
+        /// external ways (<see cref="PlanCompound"/>). Returns the groups' plans (one with the piece, owned by the node with the lowest key; the
+        /// others empty) and their nodes' keys; a group whose piece cannot be built is left to its nodes.
+        /// </summary>
+        static List<NodePlan> PlanClusters(List<Strip> strips, int[] stripOf, List<RoadJunction> junctions, System.Func<double2, int> zone, out HashSet<long> members)
+        {
+            members = new HashSet<long>();
+            var result = new List<NodePlan>();
+            var byKey = new Dictionary<long, RoadJunction>();
+            foreach (var j in junctions) if (j.Kind != JunctionKind.Fallback) byKey[j.Key] = j;
+            var parent = new Dictionary<long, long>();
+            long Root(long k) { while (parent[k] != k) k = parent[k] = parent[parent[k]]; return k; }
+            void Join(long a, long b) { if (!parent.ContainsKey(a)) parent[a] = a; if (!parent.ContainsKey(b)) parent[b] = b; long ra = Root(a), rb = Root(b); if (ra != rb) { if (ra < rb) parent[rb] = ra; else parent[ra] = rb; } }
+            foreach (var j in junctions)
+            {
+                if (j.Kind == JunctionKind.Fallback || j.Reason != "cluster") continue;
+                if (!parent.ContainsKey(j.Key)) parent[j.Key] = j.Key;
+                foreach (var a in j.Arms)
+                {
+                    if (stripOf[a.Line] < 0) continue;
+                    var l = strips[stripOf[a.Line]].Line;
+                    if (l.Nodes == null) continue;
+                    foreach (var (k, s) in l.Nodes)
+                    {
+                        if (k == j.Key || !byKey.ContainsKey(k)) continue;
+                        float d = a.Forward ? s - a.S : a.S - s;
+                        if (d > 0.01f && d <= JoinR) Join(j.Key, k);
+                    }
+                }
+            }
+            var groups = new SortedDictionary<long, List<RoadJunction>>();
+            foreach (var k in new List<long>(parent.Keys)) { long r = Root(k); if (!groups.TryGetValue(r, out var g)) groups[r] = g = new List<RoadJunction>(); g.Add(byKey[k]); }
+            foreach (var g in groups.Values)
+            {
+                if (g.Count < 2 || g.Count > 6) continue;
+                g.Sort((x, y) => x.Key.CompareTo(y.Key));
+                var plan = PlanCompound(strips, stripOf, g, zone);
+                if (plan == null) continue;
+                foreach (var m in g)
+                {
+                    members.Add(m.Key);
+                    m.Kind = JunctionKind.Piece; m.Reason = "cluster"; m.Radii = m == g[0] ? new List<float>(plan.Cross.Radii) : new List<float>();
+                    if (m != g[0]) result.Add(new NodePlan { J = m });
+                }
+                result.Add(plan);
+            }
+            return result;
+        }
+
+        /// <summary>
+        /// A cluster as one piece: its external arms (those not leading to another of its nodes within <see cref="JoinR"/>) by angle round the
+        /// nodes' centroid; between neighbours a fillet of the per-corner norm radius, or a straight kerb where two carriageways run side by side
+        /// (a dual road's median, paved at the junction); every external arm cut at its set-back; the joining ways not drawn. Null when the piece
+        /// cannot be built (a corner that does not fit, a cut past <see cref="MaxTrim"/>, a polygon that is not simple).
+        /// </summary>
+        static NodePlan PlanCompound(List<Strip> strips, int[] stripOf, List<RoadJunction> g, System.Func<double2, int> zone)
+        {
+            var keys = new HashSet<long>(); double2 centroid = 0;
+            foreach (var m in g) { keys.Add(m.Key); centroid += m.P; }
+            centroid /= g.Count;
+            var ext = new List<JunctionArm>(); var hidden = new List<(int, float, float)>();
+            foreach (var m in g)
+                foreach (var a in m.Arms)
+                {
+                    int si = stripOf[a.Line];
+                    if (si < 0) return null;
+                    var l = strips[si].Line; bool joins = false;
+                    if (l.Nodes != null)
+                        foreach (var (k, s) in l.Nodes)
+                        {
+                            if (k == m.Key || !keys.Contains(k)) continue;
+                            float d = a.Forward ? s - a.S : a.S - s;
+                            if (d > 0.01f && d <= JoinR) { joins = true; hidden.Add((si, math.min(a.S, s), math.max(a.S, s))); break; }
+                        }
+                    if (!joins) ext.Add(a);
+                }
+            int n = ext.Count;
+            if (n < 2 || n > 12) return null;
+            double Ang(JunctionArm a) { var p = a.At + a.Dir * 8 - centroid; return math.atan2(p.y, p.x); }
+            ext.Sort((x, y) => Ang(x).CompareTo(Ang(y)));
+            var walks = new Walk[n]; var kmh = new int[n];
+            for (int k = 0; k < n; k++)
+            {
+                walks[k] = WalkOut(strips, stripOf[ext[k].Line], ext[k]);
+                if (walks[k].N < 2) return null;
+                kmh[k] = KmhOf(strips[walks[k].Strip].Line, zone);
+            }
+            var corners = new Corner[n]; var straight = new bool[n];
+            for (int k = 0; k < n; k++)
+            {
+                int k1 = (k + 1) % n;
+                // Two carriageways side by side going the same way (a dual road's halves): a straight kerb across the median between their cuts.
+                if (math.dot(ext[k].Dir, ext[k1].Dir) > math.cos(math.radians(30))) { straight[k] = true; continue; }
+                var la = strips[walks[k].Strip].Line; var lb = strips[walks[k1].Strip].Line;
+                var minor = RoadJunctions.Outranks(la, lb) ? lb : la; var major = minor == la ? lb : la;
+                float rNorm = RoadMarkings.KerbRadius(minor.Kind, RoadGraph.ClassOf(minor.Kind), RoadGraph.ClassOf(major.Kind), math.min(kmh[k], kmh[k1]));
+                bool ok = false;
+                foreach (var f in RadiusTries)
+                {
+                    float r = rNorm * f; if (r < MinFillet) r = 0;
+                    if (ArmCorner(walks[k], walks[k1], r, out corners[k]) && corners[k].DistA + 0.25f <= MaxTrim && corners[k].DistB + 0.25f <= MaxTrim) { ok = true; break; }
+                }
+                // Edges that never meet within reach (two arms leaving different nodes of the cluster, a joining way between them): a straight
+                // kerb between their cuts (the polygon check below rejects one that crosses anything).
+                if (!ok) straight[k] = true;
+            }
+            var plan = new CrossPlan();
+            var cuts = new Station[n];
+            for (int k = 0; k < n; k++)
+            {
+                int km = (k + n - 1) % n;
+                var a = ext[k]; var st = strips[walks[k].Strip]; var s = st.Smp;
+                float dCut = a.Half + 1f;
+                if (!straight[k]) dCut = math.max(dCut, corners[k].DistA + 0.25f);
+                if (!straight[km]) dCut = math.max(dCut, corners[km].DistB + 0.25f);
+                float sCut = a.Forward ? a.S + dCut : a.S - dCut;
+                int seg = SegmentAt(s, sCut);
+                if (dCut > MaxTrim || seg < 0 || (a.Forward ? s[s.Count - 1].S < sCut + 0.5f : s[0].S > sCut - 0.5f)) return null;
+                float dS = s[seg + 1].S - s[seg].S;
+                cuts[k] = RowsAt(st, seg, dS > 1e-6f ? (sCut - s[seg].S) / dS : 0);
+                cuts[k].S = sCut;
+                plan.Cuts.Add((walks[k].Strip, a.Forward, a.S, new Cut { S = sCut, End = cuts[k], R = 0, CoveredAfter = !a.Forward }));
+            }
+            for (int k = 0; k < n; k++) if (!straight[k]) plan.Radii.Add(corners[k].R);
+            int top = 0;
+            for (int k = 1; k < n; k++) if (RoadJunctions.Outranks(strips[walks[k].Strip].Line, strips[walks[top].Strip].Line)) top = k;
+            var topLine = strips[walks[top].Strip].Line;
+            bool wide = false; foreach (var v in kmh) wide |= RoadMarkings.Wide(v);
+            plan.Poly = CrossPolygon(walks, corners, straight, cuts, g[0].P, topLine.Paved, topLine.Lanes.Half, RoadMarkings.JunctionCode(JunctionControl.None, wide, false), out _);
+            if (plan.Poly == null) return null;
+            plan.Hidden.AddRange(hidden);
+            return new NodePlan { J = g[0], Cross = plan, Piece = true };
+        }
+
+        /// <summary>
+        /// A priority node as one piece (<see cref="JunctionKind.Piece"/>): the N-arm generator (<see cref="PlanCrossing"/>) cuts every arm, the
+        /// main road's too, at its set-back. Not for nodes with a merging or a cluster arm (their templates come later). False (and the node
+        /// as it was) when the piece cannot be built.
+        /// </summary>
+        static bool TryPiece(List<Strip> strips, int[] stripOf, NodePlan node, System.Func<double2, int> zone)
+        {
+            foreach (var a in node.J.Arms) if (!a.Through && (a.Butt || Merges(node.J, a))) return false;
+            var mouths = node.Mouths; node.Mouths = null;
+            PlanCrossing(strips, stripOf, node, zone);
+            if (node.Fail != null || node.Cross == null) { node.Fail = null; node.Cross = null; node.Mouths = mouths; return false; }
+            node.Piece = true;
+            return true;
+        }
+
+        /// <summary>The height of a piece's surface at p (its triangles; the nearest vertex's outside them).</summary>
+        static int pieceYAt;   // the triangle the last lookup hit: decal vertices come in order, so the next one is usually in it or near
+
+        static float PieceY(JPoly poly, double2 p)
+        {
+            float near = 0; double best = double.MaxValue;
+            int nt = poly.TN / 3;
+            if (pieceYAt < 0 || pieceYAt >= nt) pieceYAt = 0;
+            for (int q = 0; q < nt; q++)
+            {
+                int ti = (pieceYAt + q) % nt, t = poly.T0 + 3 * ti;
+                ref var a = ref jv[jt[t]]; ref var b = ref jv[jt[t + 1]]; ref var c = ref jv[jt[t + 2]];
+                if (p.x < math.min(a.P.x, math.min(b.P.x, c.P.x)) - 1e-6 || p.x > math.max(a.P.x, math.max(b.P.x, c.P.x)) + 1e-6
+                    || p.y < math.min(a.P.y, math.min(b.P.y, c.P.y)) - 1e-6 || p.y > math.max(a.P.y, math.max(b.P.y, c.P.y)) + 1e-6) continue;
+                double2 v0 = b.P - a.P, v1 = c.P - a.P, v2 = p - a.P;
+                double den = v0.x * v1.y - v1.x * v0.y;
+                if (math.abs(den) < 1e-12) continue;
+                double w1 = (v2.x * v1.y - v1.x * v2.y) / den, w2 = (v0.x * v2.y - v2.x * v0.y) / den, w0 = 1 - w1 - w2;
+                if (w0 >= -1e-6 && w1 >= -1e-6 && w2 >= -1e-6) { pieceYAt = ti; return (float)(a.Y * w0 + b.Y * w1 + c.Y * w2); }
+            }
+            for (int i = poly.V0; i < poly.V0 + poly.VN; i++) { double d = math.distancesq(jv[i].P, p); if (d < best) { best = d; near = jv[i].Y; } }
+            return near;
+        }
+
+        /// <summary>A walk's row at S (between its samples), position and height.</summary>
+        static (double2 p, float y) WalkRowAt(Walk w, int row, float s)
+        {
+            float d = math.abs(s - w.S[0]);
+            int i = 0; while (i + 2 < w.N && math.abs(w.S[i + 1] - w.S[0]) < d) i++;
+            float ds = w.S[i + 1] - w.S[i], tt = math.abs(ds) > 1e-6f ? math.saturate((s - w.S[i]) / ds) : 0;
+            return (math.lerp(w.Row(i, row), w.Row(i + 1, row), tt), math.lerp(w.RowY(i, row), w.RowY(i + 1, row), tt));
+        }
+
+        /// <summary>A decal's lift over its piece: the piece's ear-clipped triangles are not one plane, and a decal sampled every
+        /// <see cref="DecalStep"/> must stay over their creases (markings 3 cm proud do not show).</summary>
+        const float DecalLift = 0.03f, DecalStep = 2.5f;
+
+        /// <summary>A decal polygon's vertex (on a piece, <see cref="DecalLift"/> over its surface).</summary>
+        static void DecalVertex(JPoly piece, double2 p, float2 uv, float2 uv1, float2 uv2)
+        {
+            if (jvN == jv.Length) System.Array.Resize(ref jv, jv.Length * 2);
+            jv[jvN++] = new JVert { P = p, Y = PieceY(piece, p) + DecalLift, Uv = uv, Uv1 = uv1, Uv2 = uv2 };
+        }
+
+        static void DecalTri(int a, int b, int c)   // counter-clockwise in (E, N), written clockwise (Unity's front face)
+        {
+            if (jtN + 3 > jt.Length) System.Array.Resize(ref jt, jt.Length * 2);
+            jt[jtN++] = a; jt[jtN++] = c; jt[jtN++] = b;
+        }
+
+        /// <summary>
+        /// A priority piece's markings (decals one depth layer over it): the main road's carriageway from one through arm's cut to the other's,
+        /// with the ribbon's own UVs (its centre line and edge lines run on; the edge line dashed — an access: solid — across the side arms on
+        /// either side: UV2 mouths over the stretch between the tangent points of the corners next to them), and a give-way quad per side arm that
+        /// gives way.
+        /// </summary>
+        static void PieceDecals(List<Strip> strips, NodePlan node, List<int> order, Walk[] walks, Corner[] corners, bool[] straight, Station[] cuts, int[] kmh, System.Func<double2, int> zone, CrossPlan plan)
+        {
+            var j = node.J; int n = walks.Length;
+            int kA = -1, kB = -1;
+            for (int k = 0; k < n; k++) if (j.Arms[order[k]].Through) { if (kA < 0) kA = k; else kB = k; }
+            if (kA < 0 || kB < 0) return;
+            var piece = plan.Poly;
+            // Side arms between A and B going counter-clockwise lie on A's left looking out (the overlay runs from A's cut in to the node and out
+            // along B: their side is its right); those between B and A on its left.
+            bool any(int from, int to) => (from + 1) % n != to;
+            bool access(int from, int to) { bool acc = true; for (int k = (from + 1) % n; k != to; k = (k + 1) % n) acc &= RoadMarkings.IsAccess(strips[walks[k].Strip].Line.Kind); return acc; }
+            // Mouth spans in the overlay's along coordinate t (metres from the node, negative on A).
+            bool rightM = any(kA, kB), leftM = any(kB, kA);
+            float rLo = rightM ? -(straight[kA] ? 0 : corners[kA].DistA) : 0, rHi = rightM ? (straight[(kB + n - 1) % n] ? 0 : corners[(kB + n - 1) % n].DistB) : 0;
+            float lLo = leftM ? -(straight[(kA + n - 1) % n] ? 0 : corners[(kA + n - 1) % n].DistB) : 0, lHi = leftM ? (straight[kB] ? 0 : corners[kB].DistA) : 0;
+            int rMode = access(kA, kB) ? 2 : 1, lMode = access(kB, kA) ? 2 : 1;
+            float Mouth(bool on, float lo, float hi, int mode, float t)
+            {
+                if (!on || hi - lo < 0.1f) return NoMouth;
+                float c = (lo + hi) * 0.5f, h = (hi - lo) * 0.5f, m = (t - c) / h;
+                if (math.abs(m) > 1.05f) m = 60f * math.sign(m);
+                return m + MouthModeStep * mode;
+            }
+            var poly = new JPoly { At = j.P, Paved = piece.Paved, V0 = jvN, T0 = jtN, Decal = true };
+            int prevL = -1; float prevS = 0, prevT = 0; Walk prevW = null;
+            void Row(Walk w, int sg, float s, float t, int code, float half)
+            {
+                // sg: +1 on B (left looking out = the overlay's left), −1 on A (its right looking out = the overlay's left). Three columns
+                // (left edge, centre, right edge).
+                var (pl, _) = WalkRowAt(w, w.EdgeRow(sg), s);
+                var (pr, _) = WalkRowAt(w, w.EdgeRow(-sg), s);
+                float v = WalkV(w, s);
+                var uv1 = new float2(half + 16 * code, 0);
+                var uv2 = new float2(Mouth(leftM, lLo, lHi, lMode, t), Mouth(rightM, rLo, rHi, rMode, t));
+                int l = jvN;
+                DecalVertex(piece, pl, new float2(0, v), uv1, uv2);
+                DecalVertex(piece, (pl + pr) * 0.5, new float2(0.5f, v), uv1, uv2);
+                DecalVertex(piece, pr, new float2(1, v), uv1, uv2);
+                if (prevL >= 0)
+                    for (int c = 0; c < 2; c++) { DecalTri(prevL + c, prevL + c + 1, l + c + 1); DecalTri(prevL + c, l + c + 1, l + c); }
+                prevL = l;
+            }
+            // A station, with rows every DecalStep back to the previous one on the same walk.
+            void Station(Walk w, int sg, float s, float t, int code, float half)
+            {
+                if (prevW == w && prevL >= 0)
+                {
+                    int steps = (int)math.ceil(math.abs(t - prevT) / DecalStep);
+                    for (int k = 1; k < steps; k++) { float f = (float)k / steps; Row(w, sg, math.lerp(prevS, s, f), math.lerp(prevT, t, f), code, half); }
+                }
+                Row(w, sg, s, t, code, half);
+                prevW = w; prevS = s; prevT = t;
+            }
+            int Code(Walk w, float s)
+            {
+                var st = strips[w.Strip]; var line = st.Line; int km = KmhOf(line, zone);
+                int seg = math.max(0, SegmentAt(st.Smp, s));
+                bool shortSight = st.Smp[seg].ShortSight || st.Smp[math.min(seg + 1, st.Smp.Count - 1)].ShortSight;
+                return RoadMarkings.RibbonCode(RoadMarkings.Centre(km, shortSight, line.Oneway != 0 || line.Roundabout), RoadMarkings.Wide(km));
+            }
+            var wa = walks[kA]; var wb = walks[kB];
+            float halfA = strips[wa.Strip].Line.Lanes.Half, halfB = strips[wb.Strip].Line.Lanes.Half;
+            int codeA = Code(wa, cuts[kA].S), codeB = Code(wb, cuts[kB].S);
+            // A: from its cut in to the node (its samples between), then B: from the node out to its cut.
+            float sCutA = cuts[kA].S, dA = math.abs(sCutA - wa.S[0]);
+            Station(wa, -1, sCutA, -dA, codeA, halfA);
+            for (int i = wa.N - 1; i >= 1; i--) { float d = math.abs(wa.S[i] - wa.S[0]); if (d < dA - 0.05f) Station(wa, -1, wa.S[i], -d, codeA, halfA); }
+            Station(wa, -1, wa.S[0], 0, codeA, halfA);
+            float sCutB = cuts[kB].S, dB = math.abs(sCutB - wb.S[0]);
+            for (int i = 1; i < wb.N; i++) { float d = math.abs(wb.S[i] - wb.S[0]); if (d < dB - 0.05f) Station(wb, 1, wb.S[i], d, codeB, halfB); }
+            Station(wb, 1, sCutB, dB, codeB, halfB);
+            poly.VN = jvN - poly.V0; poly.TN = jtN - poly.T0;
+            if (poly.TN > 0) plan.Decals.Add(poly);
+            // Give-way quads on the side arms.
+            double2 tdir = math.normalizesafe(j.Arms[order[kB]].Dir - j.Arms[order[kA]].Dir);
+            float halfM = math.max(halfA, halfB);
+            bool ring = strips[wa.Strip].Line.Roundabout;
+            for (int k = 0; k < n; k++)
+            {
+                if (k == kA || k == kB) continue;
+                var a = j.Arms[order[k]]; var line = strips[walks[k].Strip].Line; float halfS = line.Lanes.Half;
+                double2 o = a.Dir, nOut = new double2(-tdir.y, tdir.x);
+                if (math.dot(nOut, o) < 0) nOut = -nOut;
+                double sinT = math.dot(o, nOut);
+                if (sinT < math.sqrt(1 - MergeCos * MergeCos)) continue;
+                var ctl = NodeControl?.Invoke(j.Key, a) ?? JunctionControl.Auto;
+                if (ctl == JunctionControl.Auto) ctl = RoadMarkings.Control(line.Kind, line.Paved, halfS > RoadConstants.OneLaneHalf, ring);
+                int one = line.Oneway * (a.Forward ? 1 : -1);
+                if (one > 0 || ctl != JunctionControl.GiveWay && ctl != JunctionControl.Stop) continue;
+                bool fullWidth = one < 0 || halfS <= RoadConstants.OneLaneHalf + 0.1f;
+                int code = RoadMarkings.JunctionCode(ctl, RoadMarkings.Wide(kmh[k]), fullWidth);
+                double2 xe = j.P + o * (halfM / sinT);
+                double2 nL = new double2(-o.y, o.x), tx = math.dot(tdir, nL) > 0 ? tdir : -tdir;
+                var uv1 = new float2(halfS + 16 * code, -1);
+                var q = new JPoly { At = j.P, Paved = line.Paved, V0 = jvN, T0 = jtN, Decal = true };
+                // 0.6 m inside the kerbs (the piece's own edge lines along them stay visible: straight and round the fillets).
+                float xw = (float)((halfS - 0.6f) / sinT);
+                // From just before the triangles to the cut (the side road's centre line runs on up to 0.6 m behind them).
+                float gCut = math.max(1.75f, (float)(math.abs(cuts[k].S - a.S) * sinT - halfM + RoadMarkings.EdgeInset) - 0.05f);
+                foreach (var g in new[] { 0.85f, gCut })
+                    foreach (var x in new[] { -xw, 0f, xw })
+                        DecalVertex(piece, xe + o * ((g - RoadMarkings.EdgeInset) / sinT) + tx * x, new float2(halfS, 0), uv1, new float2(g, x));
+                QuadGrid(q.V0, (tx.x * o.y - tx.y * o.x) > 0);
+                q.VN = 6; q.TN = 12;
+                plan.Decals.Add(q);
+            }
+        }
+
+        /// <summary>Triangles of a 2 × 3 vertex grid (rows near / far, columns −x, 0, +x) written at v0; ccw: +x then +g turns left.</summary>
+        static void QuadGrid(int v0, bool ccw)
+        {
+            for (int c = 0; c < 2; c++)
+            {
+                int a = v0 + c, b = v0 + c + 1, d = v0 + 3 + c, e = v0 + 3 + c + 1;   // near a, b; far d, e
+                if (ccw) { DecalTri(a, b, e); DecalTri(a, e, d); } else { DecalTri(a, d, e); DecalTri(a, e, b); }
+            }
         }
 
         /// <summary>How far along a merging side road its nose is looked for (where its carriageway leaves the main road's).</summary>
@@ -458,9 +816,10 @@ namespace Rally.Roads
             float topLift = RoadConstants.RoadLift + RoadConstants.SurfaceLift(0, halfS);
             var uv1 = new float2(halfS + 16 * code, -1);
             var poly = new JPoly { At = node.J.P, Paved = line.Paved, V0 = jvN, T0 = jtN };
-            float xw = (float)(halfS / sinT);
+            // 0.6 m inside the kerbs: the side road's edge lines stay visible beside it.
+            float xw = (float)((halfS - 0.6f) / sinT);
             foreach (var g in new[] { 0.85f, 1.75f })
-                foreach (var x in new[] { -xw, xw })
+                foreach (var x in new[] { -xw, 0f, xw })
                 {
                     double along = (g - RoadMarkings.EdgeInset) / sinT;
                     var p = xe + o * along + tx * x;
@@ -468,16 +827,8 @@ namespace Rally.Roads
                     if (jvN == jv.Length) System.Array.Resize(ref jv, jv.Length * 2);
                     jv[jvN++] = new JVert { P = p, Y = y, Uv = new float2(halfS, 0), Uv1 = uv1, Uv2 = new float2(g, x) };
                 }
-            // Vertices: 0 (near, −x), 1 (near, +x), 2 (far, −x), 3 (far, +x); counter-clockwise in (E, N) written clockwise (Unity's front face).
-            int v0 = poly.V0;
-            bool ccw = (tx.x * o.y - tx.y * o.x) > 0;   // +x then +g turns left
-            int[] tri = ccw ? new[] { v0, v0 + 1, v0 + 3, v0, v0 + 3, v0 + 2 } : new[] { v0, v0 + 2, v0 + 3, v0, v0 + 3, v0 + 1 };
-            for (int k = 0; k < 6; k += 3)
-            {
-                if (jtN + 3 > jt.Length) System.Array.Resize(ref jt, jt.Length * 2);
-                jt[jtN++] = tri[k]; jt[jtN++] = tri[k + 2]; jt[jtN++] = tri[k + 1];
-            }
-            poly.VN = 4; poly.TN = 6;
+            QuadGrid(poly.V0, (tx.x * o.y - tx.y * o.x) > 0);
+            poly.VN = 6; poly.TN = 12;
             return poly;
         }
 
@@ -845,6 +1196,8 @@ namespace Rally.Roads
             }
             int top = 0;
             for (int k = 1; k < n; k++) if (RoadJunctions.Outranks(strips[walks[k].Strip].Line, strips[walks[top].Strip].Line)) top = k;
+            // Each corner's fit per radius try, worked out once (0 untried, 1 fits, −1 not).
+            var fits = new sbyte[n * RadiusTries.Length]; var found = new Corner[n * RadiusTries.Length];
             foreach (var f in RadiusTries)
             {
                 var corners = new Corner[n]; var straight = new bool[n];
@@ -856,13 +1209,25 @@ namespace Rally.Roads
                     if (gap <= 0) gap += 2 * math.PI;
                     if (gap < math.radians(32)) { fail = "merge under 32°"; break; }
                     if (gap > math.radians(170)) { straight[k] = true; continue; }
-                    // The corner's radius by the lower-ranked of the two roads.
+                    // The corner's radius by the lower-ranked of the two roads: the largest up to this try's that fits there (per corner).
                     var la = strips[walks[k].Strip].Line; var lb = strips[walks[k1].Strip].Line;
                     var minor = RoadJunctions.Outranks(la, lb) ? lb : la; var major = minor == la ? lb : la;
                     float rNorm = RoadMarkings.KerbRadius(minor.Kind, RoadGraph.ClassOf(minor.Kind), RoadGraph.ClassOf(major.Kind), math.min(kmh[k], kmh[k1]));
-                    float r = rNorm * f;
-                    if (r < MinFillet) r = 0;
-                    if (!ArmCorner(walks[k], walks[k1], r, out corners[k])) fail = "no corner";
+                    bool ok = false;
+                    for (int fi = 0; fi < RadiusTries.Length && !ok; fi++)
+                    {
+                        if (RadiusTries[fi] > f) continue;
+                        int key = k * RadiusTries.Length + fi;
+                        if (fits[key] == 0)
+                        {
+                            float r = rNorm * RadiusTries[fi];
+                            if (r < MinFillet) r = 0;
+                            bool fit = ArmCorner(walks[k], walks[k1], r, out found[key]) && found[key].DistA + 0.25f <= MaxTrim && found[key].DistB + 0.25f <= MaxTrim;
+                            fits[key] = (sbyte)(fit ? 1 : -1);
+                        }
+                        if (fits[key] > 0) { corners[k] = found[key]; ok = true; }
+                    }
+                    if (!ok) fail = "no corner";
                 }
                 if (fail != null) { node.Fail = fail; if (fail != "no corner") return; continue; }
                 // Each arm's cut past both of its corners (its left: corner k, its right: corner k - 1).
@@ -872,7 +1237,8 @@ namespace Rally.Roads
                 {
                     int km = (k + n - 1) % n;
                     var a = j.Arms[order[k]]; var st = strips[walks[k].Strip]; var s = st.Smp;
-                    float dCut = 2f;
+                    // The set-back: past both of its corners' tangent points, at least its half width + 1 m.
+                    float dCut = a.Half + 1f;
                     if (!straight[k]) dCut = math.max(dCut, corners[k].DistA + 0.25f);
                     if (!straight[km]) dCut = math.max(dCut, corners[km].DistB + 0.25f);
                     float sCut = a.Forward ? a.S + dCut : a.S - dCut;
@@ -890,6 +1256,7 @@ namespace Rally.Roads
                 if (plan.Poly == null) { node.Fail = why; continue; }
                 node.Fail = null;
                 node.Cross = plan;
+                if (j.Kind == JunctionKind.Priority && Owns(planOwn, j.P)) PieceDecals(strips, node, order, walks, corners, straight, cuts, kmh, zone, plan);
                 return;
             }
         }
@@ -1386,6 +1753,8 @@ namespace Rally.Roads
                     if (node.Mouths != null) foreach (var c in node.Mouths) if (c.Strip == stripOf[a.Line] && c.Forward == a.Forward && c.SN == a.S) lim = c.Merge ? (float)RoadJunctions.ArmReach : math.abs(c.Cut.S - a.S) + 1;
                     if (node.Cross != null) foreach (var c in node.Cross.Cuts) if (c.strip == stripOf[a.Line] && c.forward == a.Forward && c.sn == a.S) lim = math.abs(c.cut.S - a.S) + 1;
                 }
+                else if (node.Piece && node.Cross != null)
+                    foreach (var c in node.Cross.Cuts) if (c.strip == stripOf[a.Line] && c.forward == a.Forward && c.sn == a.S) lim = math.abs(c.cut.S - a.S) + 1;
                 int n = s.Count;
                 for (int k = 0; k < n; k++)
                 {
@@ -1400,6 +1769,52 @@ namespace Rally.Roads
             }
         }
 
+        /// <summary>
+        /// The pieces (<see cref="NodePlan.Piece"/>, not compound ones) whose cut stretch on a run (node to cut, per arm) overlaps another
+        /// junction's: a piece's, a compound's, or a mouth's (its side road's cut, its stretch of the main road between the tangent points).
+        /// Of two pieces both are listed.
+        /// </summary>
+        static HashSet<NodePlan> ResolvePieceOverlaps(List<NodePlan> nodes, List<NodePlan> fixedPlans)
+        {
+            var spans = new List<(int strip, float lo, float hi, NodePlan node)>();
+            void AddPlan(NodePlan node)
+            {
+                if (node.Cross != null) foreach (var (si, fw, sn, cut) in node.Cross.Cuts) spans.Add((si, math.min(sn, cut.S), math.max(sn, cut.S), node));
+                if (node.Mouths != null)
+                    foreach (var m in node.Mouths)
+                    {
+                        if (m.Cut != null) spans.Add((m.Strip, math.min(m.SN, m.Cut.S), math.max(m.SN, m.Cut.S), node));
+                        foreach (var (si, lo, hi, _) in m.Gaps) spans.Add((si, lo, hi, node));
+                    }
+            }
+            foreach (var n in nodes) if (n.Fail == null) AddPlan(n);
+            foreach (var n in fixedPlans) AddPlan(n);
+            spans.Sort((a, b) => a.strip != b.strip ? a.strip.CompareTo(b.strip) : a.lo.CompareTo(b.lo));
+            var bad = new HashSet<NodePlan>();
+            for (int k = 0; k + 1 < spans.Count; k++)
+                for (int m = k + 1; m < spans.Count && spans[m].strip == spans[k].strip && spans[m].lo < spans[k].hi - 0.05f; m++)
+                {
+                    var a = spans[k].node; var b = spans[m].node;
+                    if (a == b) continue;
+                    bool pa = a.Piece && !fixedPlans.Contains(a), pb = b.Piece && !fixedPlans.Contains(b);
+                    if (pa) bad.Add(a);
+                    if (pb) bad.Add(b);
+                }
+            return bad;
+        }
+
+        /// <summary>A compound piece's arms: their runs are drawn (not Covered) from the node out to the cut.</summary>
+        static void ClearCuts(List<Strip> strips, CrossPlan plan)
+        {
+            foreach (var (si, fw, sn, cut) in plan.Cuts)
+            {
+                var st = strips[si]; var s = st.Smp;
+                float lo = math.min(sn, cut.S) - 0.01f, hi = math.max(sn, cut.S) + 1f;
+                if (!fw) { lo = math.min(sn, cut.S) - 1f; hi = math.max(sn, cut.S) + 0.01f; }
+                for (int i = 0; i < s.Count; i++) if (s[i].S >= lo && s[i].S <= hi) st.Cov[i] = false;
+            }
+        }
+
         static void ApplyJunctions(List<Strip> strips, List<NodePlan> plans)
         {
             void CutArm(int si, bool forward, float sn, Cut cut)
@@ -1411,6 +1826,7 @@ namespace Rally.Roads
             foreach (var node in plans)
             {
                 if (node.Cross != null) foreach (var (si, fw, sn, cut) in node.Cross.Cuts) CutArm(si, fw, sn, cut);
+                if (node.Cross != null) foreach (var (si, lo, hi) in node.Cross.Hidden) Undraw(strips[si].Drawn, lo - 0.01f, hi + 0.01f);
                 if (node.Mouths == null) continue;
                 foreach (var c in node.Mouths)
                 {
@@ -1457,6 +1873,7 @@ namespace Rally.Roads
                 else if (node.Cross != null) foreach (var c in node.Cross.Cuts) layer = math.max(layer, strips[c.strip].Layer);
                 layer += 2;
                 if (node.Cross?.Poly != null) Emit(node.Cross.Poly, layer, own, origin, ref verts, ref nv, tarmac, gravel);
+                if (node.Cross != null) foreach (var d in node.Cross.Decals) Emit(d, layer + 1, own, origin, ref verts, ref nv, tarmac, gravel);
                 if (node.Mouths != null) foreach (var m in node.Mouths) if (m.Poly != null) Emit(m.Poly, layer, own, origin, ref verts, ref nv, tarmac, gravel);
             }
         }
@@ -1475,6 +1892,7 @@ namespace Rally.Roads
             }
             var idx = p.Paved ? tarmac : gravel;
             for (int t = 0; t < p.TN; t++) idx.Add((uint)(b + jt[p.T0 + t] - p.V0));
+            if (p.Decal) return;   // markings over a piece: the piece is the ground
             // The car's ground: the drawn triangles but the skirts (UV0.x = metres inside the kerb, the skirt ring at −2).
             var patch = new JunctionPatch { At = p.At, Paved = p.Paved, KerbP = p.KerbP, KerbY = p.KerbY };
             var tp = new List<double2>(p.TN); var ty = new List<float>(p.TN);
