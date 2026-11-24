@@ -70,6 +70,14 @@ namespace Rally.Tests.World
 
         static int Count(Mesh m, double2 p) => At(m, Key.Origin, p).Count;
 
+        /// <summary>The ground surfaces over a point: a piece's marking overlay (ribbon UVs over a junction surface, one depth layer up) is not one.</summary>
+        static int Ground(Mesh m, double2 p)
+        {
+            var hs = At(m, Key.Origin, p);
+            bool piece = hs.Exists(h => h.Junction);
+            return hs.FindAll(h => h.Junction || !piece || !hs.Exists(o => o.Junction && h.Layer > o.Layer && h.Y - o.Y < 0.06f && h.Y >= o.Y)).Count;
+        }
+
         /// <summary>Build, and the junction table the build planned with (kinds after planning: a node that cannot be cut is Fallback there).</summary>
         static Mesh BuildWithTable(List<RoadPolyline> lines, out List<RoadJunction> table)
         {
@@ -430,7 +438,7 @@ namespace Rally.Tests.World
                 var t = js.Find(j => math.distance(j.P, new double2(500, 500)) < 0.1);
                 Assert.IsNotNull(t);
                 Assert.AreEqual(JunctionKind.Piece, t.Kind, t.Reason);
-                for (double y = HalfM + 0.5; y < 11; y += 0.5) Assert.AreEqual(1, Count(mesh, new double2(500 + Off, 500 + y)), $"one surface {y:0.0} m north");
+                for (double y = HalfM + 0.5; y < 11; y += 0.5) Assert.AreEqual(1, Ground(mesh, new double2(500 + Off, 500 + y)), $"one surface {y:0.0} m north");
             }
             finally { Object.DestroyImmediate(mesh); }
         }
@@ -491,7 +499,7 @@ namespace Rally.Tests.World
                 Assert.AreEqual(2, js.FindAll(j => j.Kind == JunctionKind.Piece && j.Reason == "cluster").Count, string.Join(", ", js.ConvertAll(j => $"{j.Kind} {j.Reason}")));
                 for (double x = -4; x <= 4; x += 1)
                     for (double y = -10; y <= 10; y += 1)
-                        Assert.AreEqual(1, At(mesh, Key.Origin, new double2(500 + x + Off, 500 + y + Off)).Count, $"one surface at {x},{y}");
+                        Assert.AreEqual(1, Ground(mesh, new double2(500 + x + Off, 500 + y + Off)), $"one surface at {x},{y}");
             }
             finally { Object.DestroyImmediate(mesh); }
         }
@@ -570,10 +578,12 @@ namespace Rally.Tests.World
             {
                 var t = js.Find(j => math.distance(j.P, new double2(500, 500)) < 0.1);
                 Assert.IsNotNull(t);
-                Assert.AreEqual(JunctionKind.Piece, t.Kind, "the two nodes are one compound piece");
+                // 4 m apart: no piece fits between them (each node's corners need more than half of it), and no compound piece paves over
+                // them: the side road runs under the main road as before.
+                Assert.IsTrue(t.Kind == JunctionKind.Piece || t.Kind == JunctionKind.Merge, t.Kind.ToString());
                 Assert.AreEqual("cluster", t.Reason);
                 // One surface between the main road's edge and the other junction (no hole, no overlap).
-                for (double y = HalfM + 0.5; y < 9; y += 0.5) Assert.AreEqual(1, Count(mesh, new double2(500 + Off, 500 + y)), $"one surface {y:0.0} m north");
+                for (double y = HalfM + 0.5; y < 9; y += 0.5) Assert.AreEqual(1, Ground(mesh, new double2(500 + Off, 500 + y)), $"one surface {y:0.0} m north");
             }
             finally { Object.DestroyImmediate(mesh); }
             // Two driveways 8 m apart, on either side of the main road.
@@ -687,12 +697,16 @@ namespace Rally.Tests.World
             var whole = RibbonMesh.Build(lines, Key.Origin);
             Mesh stepped = null, other = null;
             var it = RibbonMesh.BuildSteps(lines, Key.Origin, null, null, m => stepped = m);
+            double step = RibbonMesh.StepMs; RibbonMesh.StepMs = 0;   // yield at every node and run
             try
             {
-                Assert.IsTrue(it.MoveNext(), "a frame between planning and the mesh");
+                Assert.IsTrue(it.MoveNext(), "a frame between steps");
                 Assert.IsNull(stepped);
-                other = RibbonMesh.Build(new RoadGraph().SetTile(Key, Tee("residential", 90), Flat), Key.Origin);
-                while (it.MoveNext()) { }
+                int steps = 1;
+                // Another build between every two steps (its own scratch).
+                do { if (other != null) Object.DestroyImmediate(other); other = RibbonMesh.Build(new RoadGraph().SetTile(Key, Tee("residential", 90), Flat), Key.Origin); steps++; }
+                while (it.MoveNext());
+                Assert.Greater(steps, 3, "several steps");
                 Assert.IsNotNull(stepped);
                 CollectionAssert.AreEqual(whole.vertices, stepped.vertices);
                 for (int ch = 0; ch < 3; ch++)
@@ -703,7 +717,7 @@ namespace Rally.Tests.World
                 }
                 for (int sm = 0; sm < 2; sm++) CollectionAssert.AreEqual(whole.GetIndices(sm), stepped.GetIndices(sm), $"sub-mesh {sm}");
             }
-            finally { Object.DestroyImmediate(whole); if (stepped != null) Object.DestroyImmediate(stepped); if (other != null) Object.DestroyImmediate(other); }
+            finally { RibbonMesh.StepMs = step; Object.DestroyImmediate(whole); if (stepped != null) Object.DestroyImmediate(stepped); if (other != null) Object.DestroyImmediate(other); }
         }
 
         [Test]

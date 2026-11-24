@@ -541,3 +541,7 @@
   first full pieces had none and overlapped wherever junctions sit a few metres apart.
 - Decals sampled coarsely over an ear-clipped, non-planar piece disappear under its creases; sample them densely enough and lift them a
   few centimetres.
+- A shared static scratch makes a multi-frame build fragile; swapping a per-build scratch object in and out around each step (array
+  references and counters only) turned a 2-step build into a time-budgeted iterator without touching the hundreds of uses.
+- "Merge everything into one polygon" is the wrong default for clusters: it erases the roads (an empty plaza). Pieces per node with a
+  shared seam keep each road's markings and the medians.

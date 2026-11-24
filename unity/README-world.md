@@ -381,10 +381,11 @@ Port of `legacy-js/src/bridges.js` (`Roads/Bridges.cs`, `Roads/BridgeMesh.cs`).
   that gives way gets a quad 0.6 m inside its kerbs from 0.85 m before the main edge line to its cut (triangles or stop line, its centre
   line up to them). `RibbonMesh.AllPieces` makes every priority node a piece (else only those whose mouths cannot be cut); a piece whose
   cut stretch overlaps another junction's (nodes a few metres apart along one road) falls back to the mouth template
-  (`ResolvePieceOverlaps`). **Clusters** (a node with another junction within 12 m along an arm, and every node joined to it by a way of
-  at most 20 m) are one compound piece (`PlanClusters`, `PlanCompound`): the external arms by angle round the nodes' centroid, a fillet
-  between neighbours where their edges meet, else a straight kerb between their cuts (a dual road's median, arms leaving different nodes),
-  the joining ways not drawn. Compound pieces carry no markings inside yet.
+  (`ResolvePieceOverlaps`). **Clusters** (a node with another junction within 12 m along an arm, and every node joined to it by a
+  way of at most 20 m): each node its own piece (`PlanMembers`), a joining way cut at the middle of its stretch (`NodePlan.CutAt`), the same
+  station for both neighbours, so their pieces share that seam and keep their own markings; corners next to a joining arm must fit in half
+  its stretch. Where they do not, one compound piece (`PlanCompound`: external arms by angle round the centroid, fillets between
+  neighbours, straight kerbs only across a median between parallel halves; no markings inside), else the arms run under the main road.
 - **Fallback** (drawn as before: mouths from `Covered`): more than 6 arms, bridges/tunnels within 30 m, a height step over 0.3 m (a side
   road run under a lower main road would show through). The table lists nodes up to 45 m outside the tile so both tiles at a border
   see the same neighbours; every tile checks every polygon near it the same way and only the owner writes its mesh.
@@ -419,8 +420,9 @@ Port of `legacy-js/src/bridges.js` (`Roads/Bridges.cs`, `Roads/BridgeMesh.cs`).
 - **Stop and give-way from NVDB** (`GameController.ArmControl`, the `NodeControl` hook): a plate 204 (Stopp) 2–40 m up a side arm
   and within 12 m of its line gives a stop line, 202 a give-way line, when the tile's signs are already in; a one-lane side road
   gets the line across its whole width.
-- **Build over two frames**: `RibbonMesh.BuildSteps` plans in one frame and makes the mesh in the next (re-planning if another
-  build ran in between: shared scratch buffers); `Build` is both in one call with the same output.
+- **Build in steps**: `RibbonMesh.BuildSteps` yields every `StepMs` (10 ms): planning node by node, then the mesh run by run, then the
+  junction polygons and the upload; each build has its own scratch (polygons, walks, grid, vertex and index buffers) swapped in for its
+  steps (`Scratch`), so builds interleave safely; `Build` runs the same iterators in one call (same mesh).
 - Known limits: overlapping roads are ordered, not merged into one outline (dual carriageways drawn 10.5 m wide each share their
   middle, the higher one's edge line on top); under-drawn arms have square corners; a merge's start leaves a small step where the
   side road's square end meets the main road's shoulder; OSM `highway=stop` nodes are not read (not in the cached answers); small

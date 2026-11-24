@@ -129,3 +129,18 @@ the cleanest T/X (the main road's markings run on, kerb lines curve into the sid
 are clean but plain: no centre line through, no give-way), and straight kerbs between far-apart arms can pave too much (Lillehammer w04);
 overlapping dual carriageways (halves closer than their drawn widths) fail the compound and stay "under"; the deletions of §2.7 not done;
 build time up ~15 ms over d60858b (clusters, converted pieces, decals) and the worst frame step over budget.
+
+## Review round 2 (2026-11-24, after 4aa8163)
+**Done.** Clusters: a piece per node with the joining ways cut at their middle (shared seam, `PlanMembers`, `NodePlan.CutAt`), markings
+kept (overlay, give-way; none on joining arms); the compound piece only where those do not fit, with straight kerbs only across a median
+between parallel halves. Build in time-budgeted steps (`BuildSteps` → `PlanIt` / `PlanJunctionsIt` / `MakeMeshIt`, `StepMs` 10 ms) with a
+per-build `Scratch` swapped in per step.
+
+**Measured.** Worst step (corpus top-8) Lillehammer 27.3 ms, Drammen 21.5 ms (d60858b: 58.6) — met. Total top-8: default 123.5 / 110.0 ms,
+all pieces 142.5 / 127.4 ms (d60858b 103) — **not met**; all pieces therefore not the default, and P5 not done. Survey (a14cf4e → now):
+z-fight mouths 3295 → 610 / 3564 → 650 / 325 → 40 / 159 → 15; fallback 0.5 / 0.7 / 0.1 / 1.3 %; joint gaps 67 → 60 / 139 → 164 /
+20 → 20 / 6 → 10.
+
+**Acceptance shots** (tasks: scratchpad r7/acceptance_*.png): x_four and Lillehammer w04 now read as junctions with their markings (no
+paved hull); Drammen w08 is still the compound plaza (its nodes' corners do not fit in half of the short joining ways), the grass wedges at
+w08 (left) and w16 are still there; P2 merges not done; Drammen joint gaps still +25.

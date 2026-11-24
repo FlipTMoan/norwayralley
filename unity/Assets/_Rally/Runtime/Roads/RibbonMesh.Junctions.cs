@@ -53,6 +53,9 @@ namespace Rally.Roads
             public bool UnderAll;
             /// <summary>A priority junction drawn as one piece (<see cref="JunctionKind.Piece"/>).</summary>
             public bool Piece;
+            /// <summary>Per arm (index in <see cref="RoadJunction.Arms"/>): its cut exactly this far out (a cluster's joining way, cut where it
+            /// meets the next node's piece), else 0.</summary>
+            public float[] CutAt;
         }
 
         /// <summary>What a side arm's mouth needs that does not depend on the kerb radius: the side of each main piece it leaves on, the main
@@ -164,7 +167,7 @@ namespace Rally.Roads
         /// the polygon is not simple, mouths on one side still overlap with the smallest radii) becomes Fallback, untouched. Grading's covered
         /// marks near a junction that is cut here are cleared.
         /// </summary>
-        static List<NodePlan> PlanJunctions(List<Strip> strips, int[] stripOf, List<RoadJunction> junctions, System.Func<double2, int> zone)
+        static IEnumerator<bool> PlanJunctionsIt(List<Strip> strips, int[] stripOf, List<RoadJunction> junctions, System.Func<double2, int> zone, Box<List<NodePlan>> result)
         {
             jvN = 0; jtN = 0; walkN = 0;
             // Run ends by position: a main road's piece goes on through a joint into the run that continues it.
@@ -175,10 +178,11 @@ namespace Rally.Roads
                 Add(ends, s[0].P, (i, true));
                 Add(ends, s[s.Count - 1].P, (i, false));
             }
-            var compound = PlanClusters(strips, stripOf, junctions, zone, out var members);
+            var compound = PlanClusters(strips, stripOf, ends, junctions, zone, out var members);
             var nodes = new List<NodePlan>();
             foreach (var j in junctions)
             {
+                if (Over()) yield return true;   // a frame apart (BuildSteps): node by node
                 if (j.Kind == JunctionKind.Fallback || members.Contains(j.Key)) continue;
                 var node = new NodePlan { J = j };
                 if (j.Kind == JunctionKind.Crossing)
@@ -255,7 +259,7 @@ namespace Rally.Roads
                 }
                 if (node.Cross != null) node.J.Radii.AddRange(node.Cross.Radii);
             }
-            return list;
+            result.Value = list;
         }
 
         /// <summary>The kerb radius fractions tried for mouths that overlap (<see cref="PlanJunctions"/>); each mouth also tries <see cref="RadiusTries"/>
@@ -399,7 +403,7 @@ namespace Rally.Roads
         /// external ways (<see cref="PlanCompound"/>). Returns the groups' plans (one with the piece, owned by the node with the lowest key; the
         /// others empty) and their nodes' keys; a group whose piece cannot be built is left to its nodes.
         /// </summary>
-        static List<NodePlan> PlanClusters(List<Strip> strips, int[] stripOf, List<RoadJunction> junctions, System.Func<double2, int> zone, out HashSet<long> members)
+        static List<NodePlan> PlanClusters(List<Strip> strips, int[] stripOf, Dictionary<long, List<(int, bool)>> ends, List<RoadJunction> junctions, System.Func<double2, int> zone, out HashSet<long> members)
         {
             members = new HashSet<long>();
             var result = new List<NodePlan>();
@@ -431,6 +435,14 @@ namespace Rally.Roads
             {
                 if (g.Count < 2 || g.Count > 6) continue;
                 g.Sort((x, y) => x.Key.CompareTo(y.Key));
+                // Each node its own piece, the joining ways cut where the pieces meet; else one compound piece.
+                var own = PlanMembers(strips, stripOf, ends, g, zone);
+                if (own != null)
+                {
+                    foreach (var m in own) { members.Add(m.J.Key); m.J.Kind = JunctionKind.Piece; m.J.Reason = "cluster"; m.J.Radii = new List<float>(m.Cross.Radii); }
+                    result.AddRange(own);
+                    continue;
+                }
                 var plan = PlanCompound(strips, stripOf, g, zone);
                 if (plan == null) continue;
                 foreach (var m in g)
@@ -440,6 +452,40 @@ namespace Rally.Roads
                     if (m != g[0]) result.Add(new NodePlan { J = m });
                 }
                 result.Add(plan);
+            }
+            return result;
+        }
+
+        /// <summary>
+        /// A cluster with each node as its own piece (the N-arm generator): a joining way is cut at the middle of its stretch between the two
+        /// nodes, the same station for both, so the two pieces share that seam exactly (no ribbon between); corners next to it must fit in
+        /// half the stretch. Each piece keeps its own markings (a priority node's overlay and give-way lines). Null when one cannot be built.
+        /// </summary>
+        static List<NodePlan> PlanMembers(List<Strip> strips, int[] stripOf, Dictionary<long, List<(int, bool)>> ends, List<RoadJunction> g, System.Func<double2, int> zone)
+        {
+            var keys = new HashSet<long>(); foreach (var m in g) keys.Add(m.Key);
+            var result = new List<NodePlan>(g.Count);
+            foreach (var m in g)
+            {
+                var node = new NodePlan { J = m, CutAt = new float[m.Arms.Count] };
+                for (int ai = 0; ai < m.Arms.Count; ai++)
+                {
+                    var a = m.Arms[ai]; int si = stripOf[a.Line];
+                    if (si < 0) return null;
+                    var l = strips[si].Line;
+                    if (l.Nodes == null) continue;
+                    foreach (var (k, s) in l.Nodes)
+                    {
+                        if (k == m.Key || !keys.Contains(k)) continue;
+                        float d = a.Forward ? s - a.S : a.S - s;
+                        if (d > 0.01f && d <= JoinR) { node.CutAt[ai] = d * 0.5f; break; }
+                    }
+                }
+                if (m.Kind == JunctionKind.Priority) node.Pieces = Pieces(strips, stripOf, ends, m, out node.HalfM);
+                PlanCrossing(strips, stripOf, node, zone);
+                if (node.Fail != null || node.Cross == null) return null;
+                node.Piece = true;
+                result.Add(node);
             }
             return result;
         }
@@ -497,9 +543,7 @@ namespace Rally.Roads
                     float r = rNorm * f; if (r < MinFillet) r = 0;
                     if (ArmCorner(walks[k], walks[k1], r, out corners[k]) && corners[k].DistA + 0.25f <= MaxTrim && corners[k].DistB + 0.25f <= MaxTrim) { ok = true; break; }
                 }
-                // Edges that never meet within reach (two arms leaving different nodes of the cluster, a joining way between them): a straight
-                // kerb between their cuts (the polygon check below rejects one that crosses anything).
-                if (!ok) straight[k] = true;
+                if (!ok) return null;   // no straight kerb across the cluster (it paved its hull): only a median between parallel halves
             }
             var plan = new CrossPlan();
             var cuts = new Station[n];
@@ -680,6 +724,7 @@ namespace Rally.Roads
             for (int k = 0; k < n; k++)
             {
                 if (k == kA || k == kB) continue;
+                if (node.CutAt != null && node.CutAt[order[k]] > 0) continue;   // a cluster's joining way: inside the cluster, no give-way line
                 var a = j.Arms[order[k]]; var line = strips[walks[k].Strip].Line; float halfS = line.Lanes.Half;
                 double2 o = a.Dir, nOut = new double2(-tdir.y, tdir.x);
                 if (math.dot(nOut, o) < 0) nOut = -nOut;
@@ -1093,7 +1138,7 @@ namespace Rally.Roads
             public int SkirtRow(int sg) => (sg > 0) == Forward ? 5 : 0;
         }
 
-        static readonly List<Walk> walkPool = new List<Walk>();
+        static List<Walk> walkPool = new List<Walk>();
         static int walkN;
 
         static Walk WalkOut(List<Strip> strips, int si, JunctionArm a)
@@ -1196,6 +1241,7 @@ namespace Rally.Roads
             }
             int top = 0;
             for (int k = 1; k < n; k++) if (RoadJunctions.Outranks(strips[walks[k].Strip].Line, strips[walks[top].Strip].Line)) top = k;
+            float Cap(int k) => node.CutAt != null ? node.CutAt[order[k]] : 0;
             // Each corner's fit per radius try, worked out once (0 untried, 1 fits, −1 not).
             var fits = new sbyte[n * RadiusTries.Length]; var found = new Corner[n * RadiusTries.Length];
             foreach (var f in RadiusTries)
@@ -1214,6 +1260,8 @@ namespace Rally.Roads
                     var minor = RoadJunctions.Outranks(la, lb) ? lb : la; var major = minor == la ? lb : la;
                     float rNorm = RoadMarkings.KerbRadius(minor.Kind, RoadGraph.ClassOf(minor.Kind), RoadGraph.ClassOf(major.Kind), math.min(kmh[k], kmh[k1]));
                     bool ok = false;
+                    // An arm cut at a fixed place (a cluster's joining way) bounds its corners' tangent points.
+                    float limA = Cap(k) > 0 ? Cap(k) : MaxTrim, limB = Cap(k1) > 0 ? Cap(k1) : MaxTrim;
                     for (int fi = 0; fi < RadiusTries.Length && !ok; fi++)
                     {
                         if (RadiusTries[fi] > f) continue;
@@ -1222,7 +1270,7 @@ namespace Rally.Roads
                         {
                             float r = rNorm * RadiusTries[fi];
                             if (r < MinFillet) r = 0;
-                            bool fit = ArmCorner(walks[k], walks[k1], r, out found[key]) && found[key].DistA + 0.25f <= MaxTrim && found[key].DistB + 0.25f <= MaxTrim;
+                            bool fit = ArmCorner(walks[k], walks[k1], r, out found[key]) && found[key].DistA + 0.25f <= limA && found[key].DistB + 0.25f <= limB;
                             fits[key] = (sbyte)(fit ? 1 : -1);
                         }
                         if (fits[key] > 0) { corners[k] = found[key]; ok = true; }
@@ -1237,10 +1285,12 @@ namespace Rally.Roads
                 {
                     int km = (k + n - 1) % n;
                     var a = j.Arms[order[k]]; var st = strips[walks[k].Strip]; var s = st.Smp;
-                    // The set-back: past both of its corners' tangent points, at least its half width + 1 m.
+                    // The set-back: past both of its corners' tangent points, at least its half width + 1 m; a cluster's joining way exactly
+                    // where the next node's piece takes over.
                     float dCut = a.Half + 1f;
                     if (!straight[k]) dCut = math.max(dCut, corners[k].DistA + 0.25f);
                     if (!straight[km]) dCut = math.max(dCut, corners[km].DistB + 0.25f);
+                    if (Cap(k) > 0) dCut = Cap(k);
                     float sCut = a.Forward ? a.S + dCut : a.S - dCut;
                     int seg = SegmentAt(s, sCut);
                     if (dCut > MaxTrim || seg < 0 || (a.Forward ? s[s.Count - 1].S < sCut + 0.5f : s[0].S > sCut - 0.5f)) { node.Fail = dCut > MaxTrim ? "trim too long" : "arm ends within its cut"; return; }

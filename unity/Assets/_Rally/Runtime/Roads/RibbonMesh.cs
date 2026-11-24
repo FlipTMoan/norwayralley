@@ -290,24 +290,93 @@ namespace Rally.Roads
             => MakeMesh(Plan(lines, own, zoneKmh), origin, own);
 
         /// <summary>
-        /// <see cref="Build"/> in two steps, a frame apart (the caller yields between MoveNext calls): planning (strips, the junction table,
-        /// fillets and polygons), then the mesh (stations, vertices, upload); <paramref name="done"/> gets the mesh (null when empty). The same
-        /// mesh as <see cref="Build"/>. A town tile's build was one 70 ms frame. The planning lives partly in static scratch (the polygons): when
-        /// another build planned in between (the overlay queue interleaves tiles), it is planned again, which gives the same plan.
+        /// <see cref="Build"/> in steps of about <see cref="StepMs"/>, a frame apart (the caller yields between MoveNext calls): planning (strips,
+        /// the junction table, node by node: fillets and polygons), then the mesh (run by run, then the junction polygons and the upload);
+        /// <paramref name="done"/> gets the mesh (null when empty). The same mesh as <see cref="Build"/>. Each build has its own scratch (polygons,
+        /// walks, grid, vertex buffers), swapped in for its steps, so builds may interleave (the overlay queue does). A town tile's build was
+        /// one 70 ms frame, then two of ~55 ms.
         /// </summary>
         public static System.Collections.IEnumerator BuildSteps(List<RoadPolyline> lines, Utm33 origin, Bounds25833? own, System.Func<double2, int> zoneKmh, System.Action<Mesh> done)
         {
-            var plan = Plan(lines, own, zoneKmh);
-            yield return null;
-            if (plan.Gen != planGen) plan = Plan(lines, own, zoneKmh);
-            done(MakeMesh(plan, origin, own));
+            // The build's own scratch (the polygons, the walks, the grid, the vertex buffers): another build may run between two steps.
+            var mine = scratchPool.Count > 0 ? scratchPool.Pop() : Scratch.Fresh();
+            var bp = new Box<BuildPlan>(); var bm = new Box<Mesh>();
+            var plan = PlanIt(lines, own, zoneKmh, bp);
+            var make = (IEnumerator<bool>)null;
+            for (;;)
+            {
+                var theirs = Scratch.Capture(); mine.Restore();
+                double budget = stepBudget; stepBudget = StepMs; stepWatch.Restart();
+                bool more;
+                try
+                {
+                    more = plan.MoveNext();
+                    if (!more)
+                    {
+                        make ??= MakeMeshIt(bp.Value, origin, own, bm);
+                        more = make.MoveNext();
+                    }
+                }
+                finally { stepBudget = budget; mine = Scratch.Capture(); theirs.Restore(); }
+                if (!more) break;
+                yield return null;
+            }
+            scratchPool.Push(mine);
+            LastJunctionSurfaces = mine.Surfaces;
+            done(bm.Value);
+        }
+
+        /// <summary>The longest a <see cref="BuildSteps"/> step runs before it yields (ms of planning nodes or writing runs; one node or run
+        /// over it finishes first).</summary>
+        public static double StepMs = 10;
+        static double stepBudget = double.PositiveInfinity;
+        static readonly System.Diagnostics.Stopwatch stepWatch = new System.Diagnostics.Stopwatch();
+        static bool Over() => stepWatch.Elapsed.TotalMilliseconds > stepBudget;
+
+        sealed class Box<T> { public T Value; }
+
+        /// <summary>A build's scratch: swapped in for each of its steps (<see cref="BuildSteps"/>), so builds may interleave frame by frame.</summary>
+        sealed class Scratch
+        {
+            public JVert[] Jv; public int JvN; public int[] Jt; public int JtN; public List<Walk> Walks; public int WalkN; public Bounds25833? Own;
+            public Dictionary<long, List<(int strip, int seg)>> Grid; public Stack<List<(int strip, int seg)>> GridPool;
+            public Vertex[] Verts; public IndexBuffer Tarmac, Gravel; public List<JunctionPatch> Surfaces; public List<Strip> WStrips;
+            public static Scratch Fresh() => new Scratch
+            {
+                Jv = new JVert[4096], Jt = new int[8192], Walks = new List<Walk>(), Grid = new Dictionary<long, List<(int, int)>>(),
+                GridPool = new Stack<List<(int, int)>>(), Verts = new Vertex[4096], Tarmac = new IndexBuffer(), Gravel = new IndexBuffer(), Surfaces = new List<JunctionPatch>(),
+            };
+            public static Scratch Capture() => new Scratch
+            {
+                Jv = jv, JvN = jvN, Jt = jt, JtN = jtN, Walks = walkPool, WalkN = walkN, Own = planOwn, Grid = scratchGrid, GridPool = gridPool,
+                Verts = scratchVerts, Tarmac = scratchTarmac, Gravel = scratchGravel, Surfaces = LastJunctionSurfaces, WStrips = wStrips,
+            };
+            public void Restore()
+            {
+                jv = Jv; jvN = JvN; jt = Jt; jtN = JtN; walkPool = Walks; walkN = WalkN; planOwn = Own; scratchGrid = Grid; gridPool = GridPool;
+                scratchVerts = Verts; scratchTarmac = Tarmac; scratchGravel = Gravel; LastJunctionSurfaces = Surfaces; wStrips = WStrips;
+            }
+        }
+        static readonly Stack<Scratch> scratchPool = new Stack<Scratch>();
+
+        static BuildPlan Plan(List<RoadPolyline> lines, Bounds25833? own, System.Func<double2, int> zoneKmh)
+        {
+            var b = new Box<BuildPlan>(); var it = PlanIt(lines, own, zoneKmh, b);
+            while (it.MoveNext()) { }
+            return b.Value;
+        }
+
+        static Mesh MakeMesh(BuildPlan bp, Utm33 origin, Bounds25833? own)
+        {
+            var b = new Box<Mesh>(); var it = MakeMeshIt(bp, origin, own, b);
+            while (it.MoveNext()) { }
+            return b.Value;
         }
 
         /// <summary>What the planning step hands the mesh step.</summary>
-        sealed class BuildPlan { public List<Strip> Strips; public List<NodePlan> Plans; public System.Func<double2, int> Zone; public int Gen; }
-        static int planGen;
+        sealed class BuildPlan { public List<Strip> Strips; public List<NodePlan> Plans; public System.Func<double2, int> Zone; }
 
-        static BuildPlan Plan(List<RoadPolyline> lines, Bounds25833? own, System.Func<double2, int> zoneKmh)
+        static IEnumerator<bool> PlanIt(List<RoadPolyline> lines, Bounds25833? own, System.Func<double2, int> zoneKmh, Box<BuildPlan> result)
         {
             var strips = new List<Strip>(lines.Count);
             var stripOf = new int[lines.Count];
@@ -334,7 +403,12 @@ namespace Rally.Roads
             var ends = JunctionEnds(strips, stripOf, junctions, out var pairs);
             Mitres(strips, pairs, ends);
             planOwn = own;
-            var plans = PlanJunctions(strips, stripOf, junctions, zoneKmh);
+            if (Over()) yield return true;
+            var pj = new Box<List<NodePlan>>();
+            var pjIt = PlanJunctionsIt(strips, stripOf, junctions, zoneKmh, pj);
+            while (pjIt.MoveNext()) yield return true;
+            var plans = pj.Value;
+            if (Over()) yield return true;
             ends.Clear();
             foreach (var node in plans) EndsAt(strips, stripOf, node.J, ends, null);
             EndsOnOtherRoads(strips, grid, ends);
@@ -347,10 +421,10 @@ namespace Rally.Roads
             foreach (var j in junctions) foreach (var a in j.Arms) if (!a.Through && stripOf[a.Line] >= 0) sideArms.Add(stripOf[a.Line]);
             AssignLayers(strips, grid, sideArms);
             JunctionsBuilt?.Invoke(own, junctions, lines);
-            return new BuildPlan { Strips = strips, Plans = plans, Zone = zoneKmh, Gen = ++planGen };
+            result.Value = new BuildPlan { Strips = strips, Plans = plans, Zone = zoneKmh };
         }
 
-        static Mesh MakeMesh(BuildPlan bp, Utm33 origin, Bounds25833? own)
+        static IEnumerator<bool> MakeMeshIt(BuildPlan bp, Utm33 origin, Bounds25833? own, Box<Mesh> result)
         {
             var strips = bp.Strips; var plans = bp.Plans; var zoneKmh = bp.Zone;
             wStrips = strips;
@@ -361,9 +435,11 @@ namespace Rally.Roads
             List<Station> stations = scratchStations, extra = scratchExtra;
             // Per run, by row: the offset from the centre, its sign, the skirt's extra reach and drop, the surface lift, u.
             float[] rowOff = new float[Rows], rowSign = new float[Rows], rowOut = new float[Rows], rowDrop = new float[Rows], rowLift = new float[Rows], rowU = new float[Rows];
-            for (wSi = 0; wSi < strips.Count; wSi++)
+            for (int si = 0; si < strips.Count; si++)
             {
-                var st = strips[wSi];
+                if (Over()) { scratchVerts = verts; yield return true; verts = scratchVerts; wStrips = strips; }   // a frame apart: run by run
+                wSi = si;
+                var st = strips[si];
                 var line = st.Line; var smp = st.Smp;
                 float half = line.Lanes.Half, shoulder = RoadConstants.RoadShoulder, along = AlongScale(line.WayLength);
                 var idx = line.Paved ? tarmac : gravel;
@@ -421,7 +497,8 @@ namespace Rally.Roads
             }
             wStrips = null;
             EmitJunctions(plans, strips, own, origin, ref verts, ref nv, tarmac, gravel);
-            if (nv == 0 || tarmac.N + gravel.N == 0) return null;
+            if (nv == 0 || tarmac.N + gravel.N == 0) { result.Value = null; yield break; }
+            if (Over()) { scratchVerts = verts; yield return true; verts = scratchVerts; }
             var data = Mesh.AllocateWritableMeshData(1);
             var md = data[0];
             md.SetVertexBufferParams(nv,
@@ -444,14 +521,14 @@ namespace Rally.Roads
             Mesh.ApplyAndDisposeWritableMeshData(data, mesh);
             mesh.RecalculateNormals();
             mesh.RecalculateBounds();
-            return mesh;
+            result.Value = mesh;
         }
 
         /// <summary>Vertices, indices and stations of the mesh being built, kept from build to build (Build runs on the main thread, as the Mesh API):
         /// a town tile's are megabytes, and new ones per build fed the editor's garbage collector (half the build time, 2026-11-23).</summary>
         static Vertex[] scratchVerts = new Vertex[4096];
         static readonly List<Station> scratchStations = new List<Station>(256), scratchExtra = new List<Station>(64);
-        static readonly IndexBuffer scratchTarmac = new IndexBuffer(), scratchGravel = new IndexBuffer();
+        static IndexBuffer scratchTarmac = new IndexBuffer(), scratchGravel = new IndexBuffer();
 
         /// <summary>A sub-mesh's triangle indices, two triangles per quad (Clockwise seen from above: Unity's front face, mirrored from the three.js winding).</summary>
         sealed class IndexBuffer
@@ -748,8 +825,8 @@ namespace Rally.Roads
         const double GridCell = 16;
         static long GridKey(int x, int z) => ((long)x << 32) ^ (uint)z;
 
-        static readonly Dictionary<long, List<(int strip, int seg)>> scratchGrid = new Dictionary<long, List<(int strip, int seg)>>();
-        static readonly Stack<List<(int strip, int seg)>> gridPool = new Stack<List<(int strip, int seg)>>();
+        static Dictionary<long, List<(int strip, int seg)>> scratchGrid = new Dictionary<long, List<(int strip, int seg)>>();
+        static Stack<List<(int strip, int seg)>> gridPool = new Stack<List<(int strip, int seg)>>();
 
         /// <summary>Segments of every run in <see cref="GridCell"/> cells (the grid is reused by the next build: main thread only).</summary>
         static Dictionary<long, List<(int strip, int seg)>> Grid(List<Strip> strips)
