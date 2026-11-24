@@ -111,7 +111,7 @@ namespace Rally.Roads
         /// The kerb radius of a corner (V121 §1.3, §3.4, §3.11, §3.13; N100 §D.1.4.1), by the side road and the setting: an access 4 m;
         /// in town (≤ 50 km/h) a residential or local street 5 m (4–6), a collector, bus or main road 9 m; in the country a residential road
         /// 9 m, every other junction the 2R-R-3R compound curve with R = 12 m as the single arc that comes as close to the corner
-        /// (<see cref="CompoundEquivalent"/>). Then clamped where it is drawn (<see cref="CarveMaxRadius"/>).
+        /// (<see cref="CompoundEquivalent"/>). The fillets are carved (<see cref="RoadGraph.SetJunctionSurfaces"/>), so the norm's radius is drawn as it is, unless it does not fit.
         /// </summary>
         public static float KerbRadius(string sideKind, byte sideClass, byte mainClass, int kmh)
         {
@@ -125,15 +125,8 @@ namespace Rally.Roads
         /// 12 m over 50°, 36 m over 22.5°: 6.7 m from the corner; computed).</summary>
         public const float CompoundEquivalent = 16f;
 
-        /// <summary>
-        /// The largest kerb radius whose fillet and its 1.5 m shoulder stay on the carved flat band of the two roads (shoulder + apron =
-        /// 3.5 m past each carriageway edge; the fillet's furthest point lies r (1 − sin(θ/2)) past both, θ the corner angle): 6.8 m at 90°,
-        /// 4 m at 60°, 21 m at 135°. Until the fillets are carved themselves (plan P3), a bigger one lets the terrain show through in a cutting.
-        /// </summary>
-        public static float CarveMaxRadius(double cornerAngle)
-        {
-            double k = 1 - math.sin(cornerAngle * 0.5);
-            return k < 1e-3 ? 1000f : (float)(Rally.Core.RoadConstants.CarveApron / k);
-        }
+        /// <summary>A roundabout entry's kerb radius (N100/V121 give no number, "check with swept paths"; common practice 10–20 m on big rings):
+        /// 8 m fits the small rings of Norwegian towns (outer Ø 30–40 m) without the fillet running round the ring.</summary>
+        public const float RingEntryRadius = 12f;
     }
 }

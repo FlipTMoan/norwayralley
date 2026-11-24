@@ -541,11 +541,16 @@ namespace Rally.Gameplay
                     FrameProbe.Stop(".ov.roads", t0);
                     yield return null;
                     if (!world.Tiles.ContainsKey(key)) yield break;
-                    t0 = FrameProbe.Start();
-                    BuildRibbon(key, lines);
-                    FrameProbe.Stop(".ov.ribbon", t0);
-                    yield return null;
-                    if (!world.Tiles.ContainsKey(key)) yield break;
+                    // The ribbon in two steps, a frame apart (planning, then the mesh): a town tile's was one 70 ms frame.
+                    for (var rb = BuildRibbon(key, lines); ;)
+                    {
+                        t0 = FrameProbe.Start();
+                        bool more = rb.MoveNext();
+                        FrameProbe.Stop(".ov.ribbon", t0);
+                        yield return null;
+                        if (!world.Tiles.ContainsKey(key)) yield break;
+                        if (!more) break;
+                    }
                     t0 = FrameProbe.Start();
                     BuildBridges(key, lines);
                     FrameProbe.Stop(".ov.bridges", t0);
@@ -576,7 +581,13 @@ namespace Rally.Gameplay
                         var again = roads.Rebuild(dk);
                         if (again != null)
                         {
-                            BuildRibbon(dk, again);
+                            for (var rb = BuildRibbon(dk, again); rb.MoveNext();)
+                            {
+                                FrameProbe.Stop(".ov.rebuild", t0);
+                                yield return null;
+                                t0 = FrameProbe.Start();
+                            }
+                            if (world == null || !world.Tiles.ContainsKey(dk)) continue;
                             BuildBridges(dk, again);
                             ShowRoads();
                             var db = dk.Bounds;
@@ -824,13 +835,33 @@ namespace Rally.Gameplay
         }
 
         /// <summary>The road surface of a tile: RibbonMesh over the carved ground, materials tarmac / gravel (its bridges: <see cref="BuildBridges"/>).</summary>
-        void BuildRibbon(TileKey key, List<RoadPolyline> lines)
+        /// <summary>In two steps (<see cref="RibbonMesh.BuildSteps"/>): the old ribbon stays until the new one is made.</summary>
+        System.Collections.IEnumerator BuildRibbon(TileKey key, List<RoadPolyline> lines)
         {
-            DropRibbon(key);
             // The markings follow the speed limit: OSM maxspeed on the run, else NVDB's zone where the tile's signs are in already.
             var limits = overlays.TryGetValue(key, out var od) ? od.Signs?.SpeedLimits : null;
-            var mesh = RibbonMesh.Build(lines, key.Origin, key.Bounds, limits != null ? p => SignPlacement.KmhAt(limits, new Utm33(p.x, p.y)) : (Func<double2, int>)null);
-            if (mesh == null) return;
+            Mesh mesh = null;
+            var steps = RibbonMesh.BuildSteps(lines, key.Origin, key.Bounds, limits != null ? p => SignPlacement.KmhAt(limits, new Utm33(p.x, p.y)) : (Func<double2, int>)null, m => mesh = m);
+            // Stop and give-way lines from NVDB's signs where they are in already (204 Stopp, 202 Vikeplikt up a side road).
+            var control = ArmControl(od?.Signs);
+            for (;;)
+            {
+                RibbonMesh.NodeControl = control;
+                bool more;
+                try { more = steps.MoveNext(); } finally { RibbonMesh.NodeControl = null; }
+                if (!more) break;
+                yield return null;
+            }
+            if (world == null || !world.Tiles.ContainsKey(key)) { if (mesh != null) Destroy(mesh); yield break; }
+            DropRibbon(key);
+            // Its junction polygons are the car's ground and are carved (their kerbs): again now if the tile's carve is out already.
+            roads.SetJunctionSurfaces(key, RibbonMesh.LastJunctionSurfaces);
+            if (RibbonMesh.LastJunctionSurfaces.Count > 0 && roadsShown.Contains(key))
+            {
+                var kb = key.Bounds;
+                world.QueueRecarveWithin(new Bounds25833(kb.MinE - 20, kb.MinN - 20, kb.MaxE + 20, kb.MaxN + 20));
+            }
+            if (mesh == null) yield break;
             var go = new GameObject("Ribbon " + key);
             go.transform.SetParent(world.Root, false);
             go.transform.position = FloatingOrigin.ToWorld(key.Origin, 0);
@@ -840,10 +871,35 @@ namespace Rally.Gameplay
             go.SetActive(roadsCarved.Contains(key));   // a regraded tile stays shown; a new one waits for ShowRoads
         }
 
+        /// <summary>A side arm's control from the stop (204) and give-way (202) plates standing up it (2–40 m from the node, within 12 m of its
+        /// line); null when no plate says.</summary>
+        static Func<long, JunctionArm, JunctionControl> ArmControl(SignSet signs)
+        {
+            if (signs == null) return null;
+            var plates = new List<(double2 p, bool stop)>();
+            foreach (var pl in signs.Plates)
+                if (pl.Number == "204" || pl.Number == "202") plates.Add((new double2(pl.Position.E, pl.Position.N), pl.Number == "204"));
+            if (plates.Count == 0) return null;
+            return (key, arm) =>
+            {
+                var ctl = JunctionControl.Auto;
+                foreach (var (p, stop) in plates)
+                {
+                    var v = p - arm.At;
+                    double along = math.dot(v, arm.Dir), side = math.abs(v.x * arm.Dir.y - v.y * arm.Dir.x);
+                    if (along < 2 || along > 40 || side > 12) continue;
+                    if (stop) return JunctionControl.Stop;
+                    ctl = JunctionControl.GiveWay;
+                }
+                return ctl;
+            };
+        }
+
         /// <summary>The tile's ribbon object and its mesh: a Mesh made in code outlives its GameObject until destroyed itself (no
         /// UnloadUnusedAssets runs in the game), and every regrade and unloaded tile leaked a town tile's megabytes (WebGL OOM, 2026-11-23).</summary>
         void DropRibbon(TileKey key)
         {
+            roads?.SetJunctionSurfaces(key, null);
             if (!ribbons.TryGetValue(key, out var go)) return;
             if (go != null && go.TryGetComponent<MeshFilter>(out var mf)) Destroy(mf.sharedMesh);
             Destroy(go);

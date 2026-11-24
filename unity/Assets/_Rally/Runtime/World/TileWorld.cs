@@ -797,6 +797,9 @@ namespace Rally.World
                 if (bd <= b.Half + RoadConstants.RoadShoulder) return b.RoadY + RoadConstants.RoadLift + RoadConstants.SurfaceLift(bd, b.Half);
                 return RoadConstants.DeckTop(b.RoadY) + math.max(0f, RoadConstants.SurfaceLift(bd, b.Half) - RoadConstants.CarveLift);
             }
+            // A junction's fillets and mouth: the drawn polygon (RibbonMesh), so the car drives on the drawn corner, not on the carve under it.
+            var js = Roads as IJunctionSurfaces;
+            if (js != null && js.JunctionSurfaceAt(p, out float jy, out _)) return jy;
             if (GroundRoad(p, 24, out var q) && q.Distance <= RoadConstants.CorridorReach(q.Half, q.Cut))
             {
                 float ground = BaseHeightAt(p);
@@ -806,6 +809,8 @@ namespace Rally.World
                 float roadY = q.RoadY + RoadConstants.RoadLift;
                 if (d <= q.Half + RoadConstants.RoadShoulder) return roadY + RoadConstants.SurfaceLift(d, q.Half);
                 float carved = RoadProfile.Height(roadY + RoadConstants.CarveLift, ground, d, RoadConstants.FlatHalf(q.Half) + RoadConstants.CarveApron, RoadProfile.ShoulderFor(q.Half, q.Cut));
+                // A junction kerb nearer than the road's line is what the carve flattened here (nearest wins, as in CarveJob).
+                if (js != null && js.NearestJunctionKerb(p, d, out double kd, out float ky)) carved = RoadProfile.Height(ky, ground, (float)kd, RoadProfile.FilletFlat, RoadProfile.FilletShoulder);
                 return carved + math.max(0f, RoadConstants.SurfaceLift(d, q.Half) - RoadConstants.CarveLift);
             }
             return CarvedHeightAt(p);
@@ -816,6 +821,7 @@ namespace Rally.World
             var p = FloatingOrigin.ToUtm(xz);
             if (InTunnel(p, out var tn)) return tn.Distance <= tn.Half + RoadConstants.Shoulder ? tn.Surface : Surface.Offroad;
             if (OnDeck(p, out var b)) return b.Surface;
+            if (Roads is IJunctionSurfaces js && js.JunctionSurfaceAt(p, out _, out var js0)) return js0;
             if (GroundRoad(p, 24, out var q) && q.Distance <= q.Half + RoadConstants.Shoulder) return q.Surface;
             return WaterAt(xz).Depth > 0.3f ? Surface.Water : Surface.Offroad;
         }

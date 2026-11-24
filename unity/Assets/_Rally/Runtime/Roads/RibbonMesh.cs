@@ -125,6 +125,27 @@ namespace Rally.Roads
         /// <see cref="RoadSample.Covered"/> for the rest.
         /// </summary>
         public static Mesh Build(List<RoadPolyline> lines, Utm33 origin, Bounds25833? own = null, System.Func<double2, int> zoneKmh = null)
+            => MakeMesh(Plan(lines, own, zoneKmh), origin, own);
+
+        /// <summary>
+        /// <see cref="Build"/> in two steps, a frame apart (the caller yields between MoveNext calls): planning (strips, the junction table,
+        /// fillets and polygons), then the mesh (stations, vertices, upload); <paramref name="done"/> gets the mesh (null when empty). The same
+        /// mesh as <see cref="Build"/>. A town tile's build was one 70 ms frame. The planning lives partly in static scratch (the polygons): when
+        /// another build planned in between (the overlay queue interleaves tiles), it is planned again, which gives the same plan.
+        /// </summary>
+        public static System.Collections.IEnumerator BuildSteps(List<RoadPolyline> lines, Utm33 origin, Bounds25833? own, System.Func<double2, int> zoneKmh, System.Action<Mesh> done)
+        {
+            var plan = Plan(lines, own, zoneKmh);
+            yield return null;
+            if (plan.Gen != planGen) plan = Plan(lines, own, zoneKmh);
+            done(MakeMesh(plan, origin, own));
+        }
+
+        /// <summary>What the planning step hands the mesh step.</summary>
+        sealed class BuildPlan { public List<Strip> Strips; public List<NodePlan> Plans; public System.Func<double2, int> Zone; public int Gen; }
+        static int planGen;
+
+        static BuildPlan Plan(List<RoadPolyline> lines, Bounds25833? own, System.Func<double2, int> zoneKmh)
         {
             var strips = new List<Strip>(lines.Count);
             var stripOf = new int[lines.Count];
@@ -160,7 +181,13 @@ namespace Rally.Roads
             ApplyJunctions(strips, plans);
             Mouths(strips, grid);
             JunctionsBuilt?.Invoke(own, junctions, lines);
+            return new BuildPlan { Strips = strips, Plans = plans, Zone = zoneKmh, Gen = ++planGen };
+        }
 
+        static Mesh MakeMesh(BuildPlan bp, Utm33 origin, Bounds25833? own)
+        {
+            var strips = bp.Strips; var plans = bp.Plans; var zoneKmh = bp.Zone;
+            LastJunctionSurfaces = new List<JunctionPatch>();
             var verts = scratchVerts; int nv = 0;
             IndexBuffer tarmac = scratchTarmac, gravel = scratchGravel;
             tarmac.N = gravel.N = 0;
@@ -191,6 +218,7 @@ namespace Rally.Roads
                     scratchVerts = verts;
                 }
                 int seg = 0, prevCode = -1, prevOut = -1;
+                lastSignNeg = lastSignPos = -1;   // before the first mouth d < 0
                 for (int i = 0; i < stations.Count; i++)
                 {
                     var q = stations[i];
@@ -320,10 +348,14 @@ namespace Rally.Roads
                 {
                     float d = q.S - c;
                     // The mode rides on UV2 in steps of MouthModeStep (Rally/Road: m − step × round(m / step)); |d / h| is kept under 60.
-                    if (side < 0 && math.abs(d) < bn) { bn = math.abs(d); mouthNeg = math.clamp(d / h, -60f, 60f) + MouthModeStep * mode; }
-                    if (side > 0 && math.abs(d) < bp) { bp = math.abs(d); mouthPos = math.clamp(d / h, -60f, 60f) + MouthModeStep * mode; }
+                    // Past a mouth (|d / h| > 1.05) a far value with the sign of the last one written on that side (stations come in S order).
+                    float m = d / h; if (math.abs(m) > 1.05f) m = 60f * (side < 0 ? lastSignNeg : lastSignPos);
+                    if (side < 0 && math.abs(d) < bn) { bn = math.abs(d); mouthNeg = m + MouthModeStep * mode; }
+                    if (side > 0 && math.abs(d) < bp) { bp = math.abs(d); mouthPos = m + MouthModeStep * mode; }
                 }
             }
+            if (mouthNeg != NoMouth) lastSignNeg = MouthOffset(mouthNeg) < 0 ? -1 : 1;
+            if (mouthPos != NoMouth) lastSignPos = MouthOffset(mouthPos) < 0 ? -1 : 1;
             var uv1 = new float2(half + 16 * code, q.Inside); var uv2 = new float2(mouthNeg, mouthPos);
             float v = q.S * along / 4f;
             bool clamp = q.RowP == null && !NearGap(st, q.S);
@@ -354,6 +386,10 @@ namespace Rally.Roads
 
         /// <summary>UV2 of a mouth = (S − its centre) / its half length + this × the edge line's mode (0 broken, 1 dashed, 2 solid).</summary>
         public const float MouthModeStep = 200f;
+        static float MouthOffset(float uv2) => uv2 - MouthModeStep * math.round(uv2 / MouthModeStep);
+        /// <summary>The sign of the last mouth value written on either side of the run being written (<see cref="WriteStation"/>): past a mouth
+        /// the far value keeps it, so the value interpolated along a quad does not pass through 0 between two mouths.</summary>
+        static float lastSignNeg = -1, lastSignPos = -1;
 
 
         static void AddDrawn(List<(float a, float b)> drawn, float a, float b)

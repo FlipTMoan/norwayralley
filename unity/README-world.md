@@ -331,9 +331,13 @@ Port of `legacy-js/src/bridges.js` (`Roads/Bridges.cs`, `Roads/BridgeMesh.cs`).
   (`MouthCorner`: the offset lines intersected segment by segment, nearest the node; a circle that cuts a neighbouring segment of
   either edge — a side road on the inside of a bend — is rejected). Radius by the norms (`RoadMarkings.KerbRadius`, V121/N100: an
   access 4 m; ≤ 50 km/h a residential street 5 m, a collector/bus/main road 9 m; rural residential 9 m, every other rural
-  junction the 2R-R-3R curve with R = 12 m as its single-arc equivalent, 16 m), clamped so the fillet and its shoulder stay on
-  the carved flat band (`CarveMaxRadius` = 2 / (1 − sin(θ/2)): 6.8 m at 90°, 4 m at 60°, 21 m at 135° — the fillets are not
-  carved themselves, plan P3), sharp (r = 0) below 3 m; smaller tries (×0.6, ×0.35, 0) when a corner does not fit.
+  junction the 2R-R-3R curve with R = 12 m as its single-arc equivalent, 16 m; a roundabout entry 12 m,
+  `RoadMarkings.RingEntryRadius`), sharp (r = 0) below 3 m; smaller tries (×0.6, ×0.35, 0) when a corner does not fit.
+- **The car drives on the fillets** (P3, 2026-11-24): each owned polygon's triangles and kerb line go to the road graph
+  (`RibbonMesh.LastJunctionSurfaces` → `RoadGraph.SetJunctionSurfaces`, a `JunctionPatch` per node in 48 m cells, World's
+  `IJunctionSurfaces`); `TileWorld.HeightAt`/`SurfaceAt` return the polygon's height and asphalt inside it, and its kerbs are
+  carve segments (`RoadProfile.FilletFlat` 3.5 m flat, `FilletShoulder`) so the terrain is cut under the whole fillet — no
+  radius clamp any more.
   The side road's ribbon ends at a **cut** square to it past both tangent points and past the give-way line (≤ 25 m); its
   cross-section (`RowsAt`) is shared with the polygon. The **mouth polygon** runs along the main road's edge between the two
   tangent points, round the right fillet, out the side road's right edge to the cut, across, back and round the left fillet:
@@ -369,11 +373,23 @@ Port of `legacy-js/src/bridges.js` (`Roads/Bridges.cs`, `Roads/BridgeMesh.cs`).
 - Survey: `-previewContinuity` writes `joins_junctions.csv` (per node: ways, arms, kind and reason, overlap and gap area
   within 12 m) and the mouths' first overlap distance; the hook `RibbonMesh.JunctionsBuilt` gives the editor each build's
   table and runs.
-- Known limits (P3–P6 of the plan): the fillets are not carved, so norm radii over the carve band (rural 2R-R-3R) are clamped;
-  the car's ground in a fillet is the carved band, a few cm under the drawn asphalt; shallow merges and roads running along
-  the main road stay Fallback (P4); roundabout rings are not fitted to circles (P5) and rings split into several ways without
-  `junction`/`oneway` tags in older cached answers keep a centre line; clusters of short ways and dual carriageways drawn
-  10.5 m wide each still overlap (P6); small shoulder slivers where an acute fillet meets the main road's shoulder.
+- **Roundabouts from their shape** (P5): ways chained end to start into a closed ring (≤ 8 ways, < 300 m) whose samples fit a
+  circle (Kåsa least squares, RMS ≤ 1.5 m, R 6–80 m) are a ring even without `junction=roundabout` (older cached answers):
+  no centre line, the ring is the through road, and its samples are projected onto the fitted circle (`RoadGraph.FindRings`,
+  `OntoCircle`). No cache version bump.
+- **Mouth values between two mouths**: past a mouth the main road's UV2 keeps the sign of the last value on that side, so the
+  value interpolated along a quad no longer crosses 0 between two close mouths (a ring between two entries had its edge line
+  broken and its shoulder cut).
+- **Before a junction** (N302 §7.3): at ≥ 70 km/h the priority road's centre line is a warning line (9/3) within the stopping
+  sight L_s (90/115/175/255 m at 70/80/90/100) of a node where public roads meet (`RoadGraph.PublicJunctions`, `BeforeJunctions`).
+- **Stop and give-way from NVDB** (`GameController.ArmControl`, the `NodeControl` hook): a plate 204 (Stopp) 2–40 m up a side arm
+  and within 12 m of its line gives a stop line, 202 a give-way line, when the tile's signs are already in; a one-lane side road
+  gets the line across its whole width.
+- **Build over two frames**: `RibbonMesh.BuildSteps` plans in one frame and makes the mesh in the next (re-planning if another
+  build ran in between: shared scratch buffers); `Build` is both in one call with the same output.
+- Known limits: shallow merges, gores and roads running along the main road stay Fallback (P4 not done); clusters of short ways
+  and dual carriageways drawn 10.5 m wide each still overlap (P6 consolidation not done); OSM `highway=stop` nodes are not read
+  (not in the cached answers); small shoulder slivers where an acute fillet meets the main road's shoulder.
 
 ## Deviations from the JS worth knowing
 

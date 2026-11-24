@@ -513,3 +513,10 @@
 - A cluster rule (a junction with another one within 20 m along any arm falls back) sent 62 % of Lillehammer's junctions to
   Fallback: through roads have driveways every few metres. Look at what a new exclusion rule catches (its count in the survey)
   before rerunning everything; scope it to what can actually interact (here: arms that are cut, within a cut's reach).
+- A per-vertex value that means "how far past a mouth" (UV2) was clamped to ±60 at both ends of a stretch between two mouths:
+  the GPU interpolates it along the quad from +60 to −60 and crosses 0 halfway, so the shader drew a mouth (edge line broken,
+  shoulder cut) where there was none. A "far" sentinel on an interpolated attribute must keep one sign across the gap.
+- `apply.sh unity/Assets/_Rally` with a relative path copied into the work folder (the script `cd`s first). Pass absolute paths
+  to scripts that change directory, and look at the "copied" list before trusting it.
+- An 8 m roundabout entry radius made every ring corner fail to sharp ones; read the build's own radius table (the test prints
+  it) before tuning a constant by pictures.

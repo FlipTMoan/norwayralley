@@ -44,6 +44,10 @@ namespace Rally.World
     /// </summary>
     public static class RoadProfile
     {
+        /// <summary>A junction kerb line is carved flat this far either side (the drawn shoulder + the apron, as a road's band past its edge).</summary>
+        public const float FilletFlat = RoadConstants.RoadShoulder + RoadConstants.CarveApron;
+        /// <summary>The blend from a junction kerb's flat band to the natural ground (a two-lane road's).</summary>
+        public static float FilletShoulder => ShoulderFor(RoadConstants.TwoLaneHalf, RoadConstants.TwoLaneCut);
         /// <summary>corridor.js LANES.two: normal two-lane road, 10.5 m + 1.5 m shoulders, 18 m cut-through.</summary>
         public static readonly LaneSpec Two = new LaneSpec(RoadConstants.TwoLaneHalf, RoadConstants.TwoLaneCut);
         /// <summary>corridor.js LANES.one: single lane, 4.5 m + 1.5 m shoulders = the whole 7.5 m cut-through.</summary>
@@ -118,6 +122,19 @@ namespace Rally.World
         public float Ya, Yb;     // graded road heights, no lift
         public float Half;       // carriageway half width
         public bool PortalA, PortalB;   // that end is a portal (a way end), not the middle of a tube
+    }
+
+    /// <summary>
+    /// Junction polygons (the fillets and mouths the ribbon draws between roads, plan_20261122_smooth_crossings P3), as the car's ground
+    /// and the carve need them: <see cref="TileWorld.HeightAt"/> answers their drawn surface inside them, and their kerb lines are carved
+    /// flat like a road's band (<see cref="RoadProfile.FilletFlat"/>), so the car drives on the drawn fillet and no terrain shows through.
+    /// </summary>
+    public interface IJunctionSurfaces
+    {
+        /// <summary>Inside a junction polygon (its carriageway or shoulder): its drawn height (lift included) and surface.</summary>
+        bool JunctionSurfaceAt(Utm33 p, out float y, out Surface surface);
+        /// <summary>The nearest junction kerb line nearer than <paramref name="limit"/>: its distance and its carve height (terrace, ROAD_LIFT and CarveLift included).</summary>
+        bool NearestJunctionKerb(Utm33 p, double limit, out double distance, out float terraceY);
     }
 
     /// <summary>The road graph as seen from below it: TileWorld (World) cannot reference Rally.Roads.</summary>

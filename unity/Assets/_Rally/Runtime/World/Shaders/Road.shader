@@ -202,13 +202,13 @@ Shader "Rally/Road"
                     albedo = lerp(albedo, float3(0.035, 0.035, 0.038), Band(pd, 0.05) * inPatch * 0.8 * near);   // sealed seam
                     albedo = lerp(albedo, albedo * 0.55, ravel);
                     macroH = -0.006 * ravel - 0.003 * track;
-                    if (i.halfW > 3)
+                    if (i.halfW > 3 || jn && fmod(i.mark.x, 4) > 0.5)   // markings on two-lane asphalt; a junction's give-way / stop line also on one lane
                     {
                         float wear = saturate(0.35 + 0.9 * VNoise(wxz * 4.1)) * lerp(1, 0.55, track);   // traffic wears the paint
                         float fade = (1 - saturate(dist / 250)) * wear;
                         float code = i.mark.x;
                         float w = fmod(code, 8) >= 3.5 ? 0.075 : 0.05;   // 0.15 m lines at >= 60 km/h, else 0.10 m (N302 §3.1)
-                        float edgeLine = Band(side - (i.halfW - 0.35), w);   // a junction polygon's follows its kerb (and the fillets)
+                        float edgeLine = Band(side - (i.halfW - 0.35), w) * (i.halfW > 3 ? 1 : 0);   // a junction polygon's follows its kerb (and the fillets)
                         float centre = 0, white = 0;
                         if (!jn)
                         {

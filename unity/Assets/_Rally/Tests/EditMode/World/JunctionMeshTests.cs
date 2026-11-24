@@ -82,26 +82,29 @@ namespace Rally.Tests.World
         // ---- Fillets -----------------------------------------------------------------------------------------------------------
 
         /// <summary>
-        /// A tertiary road meeting a secondary road at 90° and 60°: the corners are circles tangent to both carriageway edges with the norm's
-        /// radius clamped to the carved band (rural junction: the 2R-R-3R curve's single-arc equivalent, 16 m, clamped to 6.8 m at 90°).
-        /// On the arc's middle the kerb; 0.3 m in, the road; 0.3 m out, the shoulder; 2.3 m out (past the skirt), nothing.
+        /// A tertiary road meeting a secondary road at 60°, 90° and 120°: the corners are circles tangent to both carriageway edges with the
+        /// radius the build chose (rural junction: the 2R-R-3R curve's single-arc equivalent, 16 m, at 90° drawn as it is since the fillets are
+        /// carved; smaller where it does not fit). On the arc's middle the kerb; 0.3 m in, the road; 0.3 m out, the shoulder; past the skirt, nothing.
         /// </summary>
         [TestCase(90.0)]
         [TestCase(60.0)]
         [TestCase(120.0)]
         public void Tee_CornersAreFilletsOfTheNormRadius(double deg)
         {
-            var mesh = Build(Tee("tertiary", deg), $"tee_tertiary_{deg:0}");
+            var mesh = BuildWithTable(new RoadGraph().SetTile(Key, Tee("tertiary", deg), Flat), out var js);
+            Dump(mesh, Key.Origin, $"tee_tertiary_{deg:0}");
             try
             {
                 var d = new double2(math.cos(math.radians(deg)), math.sin(math.radians(deg)));
+                if (deg == 90) Assert.AreEqual(RoadMarkings.CompoundEquivalent, js[0].Radii[0], 1e-3, "the rural radius, not clamped");
                 foreach (int sg in new[] { 1, -1 })
                 {
                     // Side road's edge on this side (sg = +1: its left looking out, toward −x for a road going north) and the main road's edge.
                     var nL = new double2(-d.y, d.x) * sg;
                     var tC = new double2(math.sign(nL.x), 0);            // along the main road's edge toward this corner
                     double theta = math.acos(math.dot(d, tC));          // the corner's angle
-                    float r = math.min(RoadMarkings.KerbRadius("tertiary", 3, 2, 60), RoadMarkings.CarveMaxRadius(theta));
+                    float r = js[0].Radii[sg > 0 ? 0 : 1];
+                    Assert.Greater(r, RibbonMesh.MinFillet, $"{deg}° side {sg}: a fillet");
                     // The corner X of the two edges, the circle's centre on the bisector at r / sin(θ/2), the arc's middle r before it.
                     var xEdge = IntersectLines(new double2(500, 500) + nL * HalfM, d, new double2(500, 500 + HalfM), tC);
                     var bis = math.normalize(d + tC);
@@ -245,8 +248,6 @@ namespace Rally.Tests.World
             Assert.AreEqual(5f, RoadMarkings.KerbRadius("residential", 4, 3, 50));
             Assert.AreEqual(9f, RoadMarkings.KerbRadius("tertiary", 3, 2, 50));
             Assert.AreEqual(RoadMarkings.CompoundEquivalent, RoadMarkings.KerbRadius("tertiary", 3, 2, 80));
-            Assert.AreEqual(6.83f, RoadMarkings.CarveMaxRadius(math.PI / 2), 0.01f);
-            Assert.AreEqual(4f, RoadMarkings.CarveMaxRadius(math.PI / 3), 0.01f);
         }
 
         /// <summary>The centre line by the limit (N302 Table 5.2): 3/1 at 50, 9/3 at 60, 3/9 at 80 on a straight with long sight, 9/3 at 80 in a
@@ -289,6 +290,22 @@ namespace Rally.Tests.World
                 Assert.AreEqual((int)CentreLine.Warning, mid[0].Code & 3, "9/3 in the bend");
                 var straight = At(mesh, Key.Origin, new double2(300 + Off, 500 + Off));
                 Assert.AreEqual((int)CentreLine.Lane, straight[0].Code & 3, "3/9 400 m before it");
+            }
+            finally { Object.DestroyImmediate(mesh); }
+        }
+
+        /// <summary>N302 §7.3: an 80 km/h road's centre line is a warning line (9/3) within the stopping sight (115 m) before a public side road,
+        /// a lane line (3/9) further away on the straight.</summary>
+        [Test]
+        public void At80_WarningLineBeforeAJunction()
+        {
+            var main = Way(1, "secondary", 0, 500, 250, 500, 500, 500, 750, 500, 1000, 500);
+            main.Tags["maxspeed"] = "80";
+            var mesh = Build(Data(main, Way(9, "residential", 500, 700, 500, 600, 500, 500)));
+            try
+            {
+                Assert.AreEqual((int)CentreLine.Warning, At(mesh, Key.Origin, new double2(420 + Off, 500 + Off))[0].Code & 3, "80 m before it");
+                Assert.AreEqual((int)CentreLine.Lane, At(mesh, Key.Origin, new double2(200 + Off, 500 + Off))[0].Code & 3, "300 m before it");
             }
             finally { Object.DestroyImmediate(mesh); }
         }
@@ -440,6 +457,124 @@ namespace Rally.Tests.World
                 foreach (var j in js) Assert.AreEqual(JunctionKind.Priority, j.Kind, j.Reason);
             }
             finally { Object.DestroyImmediate(mesh); }
+        }
+
+        /// <summary>
+        /// P3: the car drives on the drawn fillet (the road graph answers the junction polygon's height there, the ribbon's own surface) and
+        /// the fillet's kerb is carved flat 3.5 m either side, so a big rural radius shows no terrain through it.
+        /// </summary>
+        [Test]
+        public void Fillet_IsTheCarsGround_AndIsCarved()
+        {
+            var roads = new RoadGraph();
+            var lines = roads.SetTile(Key, Tee("tertiary", 90), Flat);
+            var mesh = BuildWithTable(lines, out var js);
+            try
+            {
+                roads.SetJunctionSurfaces(Key, RibbonMesh.LastJunctionSurfaces);
+                Assert.Greater(RibbonMesh.LastJunctionSurfaces.Count, 0);
+                float r = js[0].Radii[0];
+                // The middle of the left fillet's arc and points 0.5 m inside and outside it.
+                var x = new double2(500 - HalfM, 500 + HalfM);
+                var bis = math.normalize(new double2(-1, 1));
+                var c = x + bis * (r / math.sin(math.PI / 4));
+                var mid = c - bis * r;
+                foreach (var off in new[] { -2.0, -0.5, 0.5 })
+                {
+                    var p = mid + bis * off;   // off < 0: inside the road
+                    var hits = At(mesh, Key.Origin, p);
+                    Assert.AreEqual(1, hits.Count, $"one surface at {off}");
+                    Assert.IsTrue(roads.JunctionSurfaceAt(new Utm33(p.x, p.y), out float y, out var surf), $"the junction is the ground at {off}");
+                    Assert.AreEqual(hits[0].Y, y, 0.005f, $"the car's ground is the drawn fillet at {off}");
+                    Assert.AreEqual(Rally.Core.Surface.Asphalt, surf);
+                }
+                // The carve: a kerb segment there, flat 3.5 m either side at the junction's terrace height.
+                var segs = new List<CarveSegment>();
+                roads.CollectCarveSegments(new Bounds25833(400, 400, 600, 600), Key.Origin, segs);
+                bool kerb = false;
+                foreach (var s in segs)
+                {
+                    if (s.HalfWidth != RoadProfile.FilletFlat) continue;
+                    var a = (double2)s.A + new double2(Key.Origin.E, Key.Origin.N); var b = (double2)s.B + new double2(Key.Origin.E, Key.Origin.N);
+                    double2 ab = b - a; double t = math.saturate(math.dot(mid - a, ab) / math.lengthsq(ab));
+                    if (math.distance(mid, a + ab * t) < 0.2) kerb = true;
+                }
+                Assert.IsTrue(kerb, "the fillet's kerb is carved");
+                roads.SetJunctionSurfaces(Key, null);
+                Assert.IsFalse(roads.JunctionSurfaceAt(new Utm33(mid.x, mid.y), out _, out _), "gone with the tile's ribbon");
+            }
+            finally { Object.DestroyImmediate(mesh); }
+        }
+
+        /// <summary>
+        /// P5: a roundabout of four untagged ways (as cached before <c>junction</c> was kept), radius 16 m, OSM nodes every 30°, four approaches:
+        /// found from its shape, drawn on its circle (within 5 cm), no centre line on the ring, the ring the through road at every entry.
+        /// </summary>
+        [Test]
+        public void Roundabout_FromItsShape_RoundNoCentreLine_RingIsTheThroughRoad()
+        {
+            var ways = new List<RoadWay>();
+            double2 P(double deg) => new double2(500 + 16 * math.cos(math.radians(deg)), 500 + 16 * math.sin(math.radians(deg)));
+            for (int q = 0; q < 4; q++)
+            {
+                var en = new List<double>();
+                for (int k = 0; k <= 3; k++) { var p = P(q * 90 + k * 30); en.Add(p.x); en.Add(p.y); }   // counter-clockwise, as drawn in Norway
+                ways.Add(Way(30 + q, "secondary", en.ToArray()));
+                var e = P(q * 90); var f = new double2(500, 500) + (e - new double2(500, 500)) * 7;
+                ways.Add(Way(40 + q, "tertiary", f.x, f.y, (f.x + e.x) / 2, (f.y + e.y) / 2, e.x, e.y));
+            }
+            var lines = new RoadGraph().SetTile(Key, Data(ways.ToArray()), Flat);
+            var mesh = BuildWithTable(lines, out var js);
+            Dump(mesh, Key.Origin, "roundabout");
+            try
+            {
+                foreach (var l in lines)
+                {
+                    if (l.Id < 30 || l.Id > 33) continue;
+                    Assert.IsTrue(l.Roundabout, $"way {l.Id} is a ring");
+                    foreach (var s in l.Samples) Assert.AreEqual(16.0, math.distance(s.P, new double2(500, 500)), 0.05, "on the circle");
+                }
+                var ring = At(mesh, Key.Origin, P(45) + Off);
+                Assert.AreEqual(1, ring.Count);
+                Assert.AreEqual(0, ring[0].Code & 3, "no centre line on the ring");
+                int entries = 0;
+                foreach (var j in js)
+                {
+                    Assert.AreEqual(JunctionKind.Priority, j.Kind, j.Reason);
+                    foreach (var a in j.Arms) if (a.Through) Assert.IsTrue(a.Way >= 30 && a.Way <= 33, "the ring goes through");
+                    entries++;
+                }
+                Assert.AreEqual(4, entries);
+            }
+            finally { Object.DestroyImmediate(mesh); }
+        }
+
+        /// <summary>The ribbon in two frame steps (<see cref="RibbonMesh.BuildSteps"/>) is the same mesh as in one, also when another tile's
+        /// build runs between the steps (it reuses the planning scratch: the first build plans again).</summary>
+        [Test]
+        public void BuildSteps_SameMeshAsBuild_AlsoWithAnotherBuildBetween()
+        {
+            var lines = new RoadGraph().SetTile(Key, Tee("tertiary", 65), Flat);
+            var whole = RibbonMesh.Build(lines, Key.Origin);
+            Mesh stepped = null, other = null;
+            var it = RibbonMesh.BuildSteps(lines, Key.Origin, null, null, m => stepped = m);
+            try
+            {
+                Assert.IsTrue(it.MoveNext(), "a frame between planning and the mesh");
+                Assert.IsNull(stepped);
+                other = RibbonMesh.Build(new RoadGraph().SetTile(Key, Tee("residential", 90), Flat), Key.Origin);
+                while (it.MoveNext()) { }
+                Assert.IsNotNull(stepped);
+                CollectionAssert.AreEqual(whole.vertices, stepped.vertices);
+                for (int ch = 0; ch < 3; ch++)
+                {
+                    List<Vector2> a = new List<Vector2>(), b = new List<Vector2>();
+                    whole.GetUVs(ch, a); stepped.GetUVs(ch, b);
+                    CollectionAssert.AreEqual(a, b, $"UV{ch}");
+                }
+                for (int sm = 0; sm < 2; sm++) CollectionAssert.AreEqual(whole.GetIndices(sm), stepped.GetIndices(sm), $"sub-mesh {sm}");
+            }
+            finally { Object.DestroyImmediate(whole); if (stepped != null) Object.DestroyImmediate(stepped); if (other != null) Object.DestroyImmediate(other); }
         }
 
         [Test]

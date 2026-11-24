@@ -409,13 +409,13 @@ per tile from `-previewLoading`.
   Polyline-offset fillet construction, rings, ear clip, shared
   cut stations, UV scheme and shader branch (edge line follows the kerb), Crossing kind, the plane fit, and the
   carve-band radius clamp.
-- [ ] **P3, carve the fillets (1 d).** Extra `CarveSegment`s along each kerb arc (`RoadCarveData.cs:23-36`, `HalfWidth`
+- [x] **P3, carve the fillets (1 d).** Done 2026-11-24: polygons are the car's ground (`IJunctionSurfaces`, `JunctionPatch`), kerbs carved, clamp removed. Extra `CarveSegment`s along each kerb arc (`RoadCarveData.cs:23-36`, `HalfWidth`
   = shoulder + apron, height from the junction), which lifts the radius clamp. Check the clipmap mask and `HeightAt`
   in the fillet area.
-- [ ] **P4, shallow merges and gores (1 d).** The taper wedge, `MaxMergeTrim`, and gore edge lines.
-- [ ] **P5, roundabouts (1.5 d).** Ring detection, circle fit in `SmoothPlan`, arm node projection, determinism across
+- [ ] **P4, shallow merges and gores (1 d).** Not done (2026-11-24). The taper wedge, `MaxMergeTrim`, and gore edge lines.
+- [x] **P5, roundabouts (1.5 d).** Done 2026-11-24 without a cache bump: rings from their shape (circle fit), projected onto the circle, 12 m entry radius. Ring detection, circle fit in `SmoothPlan`, arm node projection, determinism across
   tiles; optionally the `junction` tag in `RoadTags` with a cache version bump.
-- [ ] **P6, clusters (1.5 d, optional).** Consolidation of nodes joined by a short way. Give-way and stop lines.
+- [ ] **P6, clusters (1.5 d, optional).** Partial 2026-11-24: stop / give-way lines from NVDB 204 / 202 and the 9/3 before junctions done; consolidation of clusters not done. Consolidation of nodes joined by a short way. Give-way and stop lines.
 - [ ] Docs: `unity/README-world.md` (a junction section replaces "Mouths"), ARCHITECTURE (ribbon/junction diagram),
   CHANGES, Help text only if visible behaviour warrants it, and lessons.
 
@@ -612,4 +612,28 @@ carved band a few cm under the asphalt; roundabouts not fitted to circles (P5), 
 line until the cache is refetched with `junction`; small shoulder slivers where an acute fillet meets the main road's shoulder; a grass notch at Lillehammer's small roundabout
 (254 881, 6 784 222: a Priority mouth 3.6 m along the ring from a Fallback node — nodes along a through road are not a cluster);
 the 9/3 before priority junctions (N302 §7.3) not done (tile-dependent); stop lines need node tags or NVDB sign 204 (hook only).
+
+## Review P3–P6 (2026-11-24)
+**Done.** Perf by a two-frame build (`RibbonMesh.BuildSteps`, same mesh, re-plans if another build ran between). P3: junction
+polygons handed to `RoadGraph` (48 m cells), `TileWorld.HeightAt`/`SurfaceAt` read them, kerb carve segments, no radius clamp.
+P5: untagged rings from a circle fit, no centre line, through road, onto the circle; ring entries 12 m. Mouth UV2 keeps its sign
+past a mouth (edge line / shoulder no longer cut between two close mouths). N302 §7.3 9/3 within L_s before public junctions at
+≥ 70 km/h. NVDB 204/202 plates → stop / give-way via `NodeControl`; one-lane side roads get a full-width line.
+
+**Survey** (live, same spots, HEAD b4cb732 → now): z-fight mouths Lillehammer 3344 → 3295, Drammen 3536 → 3565, Sauda 336 → 325,
+Vinje 161 → 159; clean junctions 2751 → 2784, 4286 → 4284, 642 → 651, 249 → 248; fallback rate 22.7 → 23.1 %, 18.7 → 19.4,
+14.0 → 14.1, 20.9 → 21.1 (HEAD-P1: 16.1 / 12.7 / 10.1 / 17.1 — **goal not met**: merges 656, clusters 397, runs along 232 of
+1761 Lillehammer fallbacks are P4/P6 cases). Give-way lines 29/39 → 30/38, 77/88 → 72/84, 16/19 → 12/15, 4/6 → 4/6.
+Max fillet in the survey 16 → 12 m (no 16 m rural corner fits live any more — not understood yet).
+
+**Perf** (corpus, top 8): worst frame step Lillehammer 48.7 ms, Drammen 45.3 ms (pre-P2 52.2 / 47.9: within budget); total build
+work 80.2 / 74.1 ms (+28 / +26 ms over pre-P2, spread over two frames).
+
+**Tests.** EditMode 464/464, PlayMode 37/37 (shared tree). New: `BuildSteps_SameMeshAsBuild_AlsoWithAnotherBuildBetween`,
+`Fillet_IsTheCarsGround_AndIsCarved`, `Roundabout_FromItsShape_…`, `At80_WarningLineBeforeAJunction`.
+
+**Open.** P4 (merges, gores, gore edge lines); P6 cluster consolidation (dual carriageways, dog-legs); OSM `highway=stop` nodes
+(not in cached answers); the grass notch at Lillehammer's small roundabout (254 881, 6 784 222) is still there and the after shot
+shows a vertical face beside it; a grass speck through the road at the `t_junction_main` spot (Lillehammer); acute-corner
+shoulder slivers; no 16 m corners live.
 

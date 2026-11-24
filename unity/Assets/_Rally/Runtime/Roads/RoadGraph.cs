@@ -47,6 +47,16 @@ namespace Rally.Roads
         public bool Roundabout;
     }
 
+    /// <summary>A junction polygon as the car's ground and the carve need it (from <see cref="RibbonMesh.LastJunctionSurfaces"/>, the tile
+    /// that owns the node): its drawn triangles but the skirts (three points and heights each, lift included), its material, and its kerb
+    /// lines with their surface heights.</summary>
+    public sealed class JunctionPatch
+    {
+        public double2 At; public bool Paved;
+        public double2[] TriP; public float[] TriY;
+        public double2[][] KerbP; public float[][] KerbY;
+    }
+
     /// <summary>
     /// One stretch of a way between two junction nodes (or a way end), both directions stored, for the
     /// endless-stage generator (Rally.Track.RoadWalk reads it through Rally.Track.RoadGraphEdges).
@@ -95,7 +105,7 @@ namespace Rally.Roads
     /// route: <see cref="Nearest"/>, <see cref="RoadWidth"/>, <see cref="StartPose"/> and the HUD fields are what
     /// car.js / stage.js read from a StageRoute.
     /// </summary>
-    public sealed class RoadGraph : IRoadQuery
+    public sealed class RoadGraph : IRoadQuery, IJunctionSurfaces
     {
         public const double Cell = 48;          // roads.js RoadNetwork cell
         /// <summary>A segment is bucketed by its middle and is at most 1.25 sample steps long (ResampleEven): its points lie within this of it.</summary>
@@ -306,6 +316,11 @@ namespace Rally.Roads
                     l.Add((way, start));
                 }
             }
+            // Junctions with a public road (not a driveway): three or more such ways, or two where one goes on through. The priority road's
+            // centre line is a warning line within the stopping sight before them (N302 §7.3).
+            var publicJunctions = PublicJunctions(data.Ways);
+            // Roundabout rings found from their shape (also where the cached answer has no junction tag): drawn on their circle.
+            var rings = FindRings(data.Ways, wayEnds);
             // Portal nodes: the ends of the tubes in this answer. The DTM there runs up the rock face over the mouth.
             var portalNodes = new HashSet<long>();
             foreach (var way in data.Ways)
@@ -365,6 +380,7 @@ namespace Rally.Roads
                     var dependents = Dependents(way.Id);
                     FrameProbe.Stop(".grade.dependents", tg); tg = FrameProbe.Start();
                     var samples = ProfileGrader.ResampleEven(SmoothPlan(way, raw, wayEnds, nodeCount), ProfileGrader.SampleStep);
+                    if (rings.TryGetValue(way.Id, out var circle)) OntoCircle(samples, circle.c, circle.r);
                     FrameProbe.Stop(".grade.plan", tg); tg = FrameProbe.Start();
                     int n = samples.Count;
                     var tunnel = Tunnels.KindOf(way.Tags);
@@ -476,12 +492,16 @@ namespace Rally.Roads
                 for (int i = 1; i < g.Points.Count; i++) wayLength += (float)math.distance(g.Points[i], g.Points[i - 1]);
                 var shared = SharedNodes(way, g, nodeCount);
                 int kmh = way.Maxspeed;
-                bool ring = IsRoundabout(way);
+                bool ring = IsRoundabout(way) || rings.ContainsKey(way.Id);
                 int oneway = ring ? 1 : OnewayOf(way);
                 if (spec.Value.Half > RoadConstants.OneLaneHalf && oneway == 0)
                 {
                     int sk = kmh > 0 ? kmh : RoadMarkings.DefaultKmh(kind);
-                    if (sk >= 70 && (g.Sight == null || g.SightKmh != sk)) { g.Sight = SightFlags(g.Points, g.Heights, sk); g.SightKmh = sk; }
+                    if (sk >= 70 && (g.Sight == null || g.SightKmh != sk))
+                    {
+                        g.Sight = SightFlags(g.Points, g.Heights, sk); g.SightKmh = sk;
+                        if (g.Nodes != null) BeforeJunctions(g.Sight, g.Points, g.Nodes, publicJunctions, sk);
+                    }
                 }
                 var sight = g.Sight;
                 // Split into runs inside the padded tile and at material changes. A run of two samples is drawn too: ways under ~6 m
@@ -561,6 +581,116 @@ namespace Rally.Roads
             if (j == "roundabout" || j == "circular") return true;
             var n = way.Nodes;
             return n != null && n.Count >= 4 && n[0].E == n[n.Count - 1].E && n[0].N == n[n.Count - 1].N && RawLength(way) < 400;
+        }
+
+        /// <summary>Nodes where a public road meets another (not a joint of two ways end to end, not a driveway's mouth).</summary>
+        static HashSet<long> PublicJunctions(List<RoadWay> ways)
+        {
+            var count = new Dictionary<long, (int ways, bool through)>();
+            foreach (var w in ways)
+            {
+                if (w.Nodes == null || w.Nodes.Count < 2 || RoadMarkings.IsAccess(w.Kind) || ProfileGrader.LaneSpecFor(w.Tags) == null) continue;
+                for (int i = 0; i < w.Nodes.Count; i++)
+                {
+                    long k = NodeKey(w.Nodes[i]);
+                    count.TryGetValue(k, out var c);
+                    count[k] = (c.ways + 1, c.through || (i > 0 && i < w.Nodes.Count - 1));
+                }
+            }
+            var set = new HashSet<long>();
+            foreach (var kv in count) if (kv.Value.ways >= 3 || kv.Value.ways == 2 && kv.Value.through) set.Add(kv.Key);
+            return set;
+        }
+
+        /// <summary>The stopping sight L_s (N302 Table 4.1) by limit: the warning line before a junction runs at least this far.</summary>
+        public static float StoppingSight(int kmh) => kmh >= 100 ? 255 : kmh >= 90 ? 175 : kmh >= 80 ? 115 : kmh >= 70 ? 90 : kmh >= 60 ? 70 : 55;
+
+        /// <summary>N302 §7.3: before a junction (both ways), the priority road's centre line is a warning line over L_s.</summary>
+        static void BeforeJunctions(bool[] shortSight, List<double2> pts, List<(long node, int sample)> nodes, HashSet<long> junctions, int kmh)
+        {
+            float ls = StoppingSight(kmh);
+            var along = new double[pts.Count];
+            for (int i = 1; i < pts.Count; i++) along[i] = along[i - 1] + math.distance(pts[i], pts[i - 1]);
+            foreach (var (node, sample) in nodes)
+            {
+                if (!junctions.Contains(node) || sample < 0 || sample >= pts.Count) continue;
+                for (int i = 0; i < pts.Count; i++) if (math.abs(along[i] - along[sample]) <= ls) shortSight[i] = true;
+            }
+        }
+
+        /// <summary>The longest ring found from its shape (m) and the most ways in it.</summary>
+        public const double RingMaxLength = 300; const int RingMaxWays = 8;
+        /// <summary>A ring's nodes lie this close to its fitted circle (RMS, m), radius within these bounds.</summary>
+        public const double RingFitRms = 1.5, RingMinR = 6, RingMaxR = 80;
+
+        /// <summary>
+        /// Roundabout rings by their shape (plan_20261122_smooth_crossings P5): a closed way, or ways chained end to start (as a ring is drawn,
+        /// in the direction of traffic) back to where they began, under 300 m and 8 ways, whose nodes fit a circle (Kåsa least squares, RMS
+        /// ≤ 1.5 m, radius 6–80 m). Cached answers from before <c>junction</c> was kept have no tag on rings made of several ways; a ring is
+        /// usually one-way but not always tagged so. Per way: the circle (centre, radius).
+        /// </summary>
+        public static Dictionary<long, (double2 c, double r)> FindRings(List<RoadWay> ways, Dictionary<long, List<(RoadWay way, bool start)>> wayEnds)
+        {
+            var result = new Dictionary<long, (double2, double)>();
+            var path = new List<RoadWay>(RingMaxWays);
+            bool Fit(List<RoadWay> cycle, out double2 c, out double r)
+            {
+                c = default; r = 0;
+                var pts = new List<double2>();
+                foreach (var w in cycle) for (int i = 0; i + 1 < w.Nodes.Count; i++) pts.Add(new double2(w.Nodes[i].E, w.Nodes[i].N));
+                if (pts.Count < 5) return false;
+                double2 m = default; foreach (var p in pts) m += p; m /= pts.Count;
+                double suu = 0, svv = 0, suv = 0, suuu = 0, svvv = 0, suvv = 0, svuu = 0;
+                foreach (var p in pts)
+                {
+                    double u = p.x - m.x, v = p.y - m.y;
+                    suu += u * u; svv += v * v; suv += u * v; suuu += u * u * u; svvv += v * v * v; suvv += u * v * v; svuu += v * u * u;
+                }
+                double det = suu * svv - suv * suv;
+                if (math.abs(det) < 1e-9) return false;
+                double b1 = 0.5 * (suuu + suvv), b2 = 0.5 * (svvv + svuu);
+                double uc = (b1 * svv - b2 * suv) / det, vc = (b2 * suu - b1 * suv) / det;
+                c = m + new double2(uc, vc);
+                r = math.sqrt(uc * uc + vc * vc + (suu + svv) / pts.Count);
+                double rms = 0; foreach (var p in pts) { double e = math.distance(p, c) - r; rms += e * e; }
+                rms = math.sqrt(rms / pts.Count);
+                return rms <= RingFitRms && r >= RingMinR && r <= RingMaxR;
+            }
+            bool Walk(RoadWay first, long goal, double length)
+            {
+                var cur = path[path.Count - 1];
+                long end = NodeKey(cur.Nodes[cur.Nodes.Count - 1]);
+                if (end == goal) return Fit(path, out _, out _);
+                if (path.Count == RingMaxWays || !wayEnds.TryGetValue(end, out var l)) return false;
+                foreach (var (w, start) in l)
+                {
+                    if (!start || path.Contains(w) || w.Nodes.Count < 2) continue;
+                    double len = length + RawLength(w);
+                    if (len > RingMaxLength) continue;
+                    path.Add(w);
+                    if (Walk(first, goal, len)) return true;
+                    path.RemoveAt(path.Count - 1);
+                }
+                return false;
+            }
+            foreach (var w in ways)
+            {
+                if (result.ContainsKey(w.Id) || w.Nodes == null || w.Nodes.Count < 2 || ProfileGrader.LaneSpecFor(w.Tags) == null) continue;
+                double len = RawLength(w);
+                if (len > RingMaxLength) continue;
+                path.Clear(); path.Add(w);
+                if (!Walk(w, NodeKey(w.Nodes[0]), len)) continue;
+                if (!Fit(path, out var c, out var r)) continue;
+                foreach (var pw in path) result[pw.Id] = (c, r);
+            }
+            return result;
+        }
+
+        /// <summary>A ring way's plan line onto its circle (radially): the 12-gon of a small roundabout's OSM nodes becomes round, and the
+        /// ways of one ring meet exactly (the same node goes to the same point).</summary>
+        static void OntoCircle(List<double2> samples, double2 c, double r)
+        {
+            for (int i = 0; i < samples.Count; i++) samples[i] = c + math.normalizesafe(samples[i] - c, new double2(1, 0)) * r;
         }
 
         /// <summary>OSM <c>oneway</c>: +1 along the way, −1 against it, 0 two-way.</summary>
@@ -1374,6 +1504,26 @@ namespace Rally.Roads
         {
             int bx0 = (int)math.floor((bounds.MinE - 32) / Cell), bx1 = (int)math.floor((bounds.MaxE + 32) / Cell);
             int bz0 = (int)math.floor((bounds.MinN - 32) / Cell), bz1 = (int)math.floor((bounds.MaxN + 32) / Cell);
+            // Junction kerb lines (fillets): flat like a road's band either side, at the junction's height (P3: the fillets are carved, so
+            // the corner radius is not limited by the roads' own bands any more).
+            if (patchKerbs.Count > 0)
+                for (int bz = bz0; bz <= bz1; bz++)
+                    for (int bx = bx0; bx <= bx1; bx++)
+                    {
+                        if (!patchKerbs.TryGetValue(Key(bx, bz), out var kl)) continue;
+                        foreach (var (jp, c, k) in kl)
+                        {
+                            if (Shown != null && !Shown(TileKey.At(TileKind.Coarse, new Utm33(jp.At.x, jp.At.y)))) continue;
+                            double2 a = jp.KerbP[c][k], b = jp.KerbP[c][k + 1];
+                            if (math.distancesq(a, b) < 1e-6) continue;
+                            output.Add(new CarveSegment
+                            {
+                                A = (float2)(a - new double2(origin.E, origin.N)), B = (float2)(b - new double2(origin.E, origin.N)),
+                                Ha = KerbTerrace(jp.KerbY[c][k]), Hb = KerbTerrace(jp.KerbY[c][k + 1]),
+                                HalfWidth = RoadProfile.FilletFlat, Shoulder = RoadProfile.FilletShoulder,
+                            });
+                        }
+                    }
             for (int bz = bz0; bz <= bz1; bz++)
                 for (int bx = bx0; bx <= bx1; bx++)
                 {
@@ -1398,6 +1548,91 @@ namespace Rally.Roads
                         });
                     }
                 }
+        }
+
+        // ---- Junction polygons (IJunctionSurfaces) ---------------------------------------------------------------------------
+
+        readonly Dictionary<TileKey, List<JunctionPatch>> patchesByTile = new Dictionary<TileKey, List<JunctionPatch>>();
+        readonly Dictionary<long, List<(JunctionPatch p, int t)>> patchTris = new Dictionary<long, List<(JunctionPatch, int)>>();
+        readonly Dictionary<long, List<(JunctionPatch p, int c, int k)>> patchKerbs = new Dictionary<long, List<(JunctionPatch, int, int)>>();
+
+        /// <summary>A junction kerb's surface height → its carve height (the terrace a road's band is carved to: ROAD_LIFT + CarveLift).</summary>
+        static float KerbTerrace(float y) => y - RoadConstants.SurfaceLift(0, 1) + RoadConstants.CarveLift;
+
+        /// <summary>The junction polygons a tile's ribbon drew (null: none, the tile's ribbon is gone): replaces the tile's earlier ones.</summary>
+        public void SetJunctionSurfaces(TileKey key, List<JunctionPatch> list)
+        {
+            if (patchesByTile.TryGetValue(key, out var old))
+            {
+                var gone = new HashSet<JunctionPatch>(old);
+                foreach (var l in patchTris.Values) l.RemoveAll(e => gone.Contains(e.p));
+                foreach (var l in patchKerbs.Values) l.RemoveAll(e => gone.Contains(e.p));
+                patchesByTile.Remove(key);
+            }
+            if (list == null || list.Count == 0) return;
+            patchesByTile[key] = list;
+            foreach (var jp in list)
+            {
+                for (int t = 0; t + 2 < jp.TriP.Length; t += 3)
+                {
+                    double2 lo = math.min(jp.TriP[t], math.min(jp.TriP[t + 1], jp.TriP[t + 2])), hi = math.max(jp.TriP[t], math.max(jp.TriP[t + 1], jp.TriP[t + 2]));
+                    for (int bx = (int)math.floor(lo.x / Cell); bx <= (int)math.floor(hi.x / Cell); bx++)
+                        for (int bz = (int)math.floor(lo.y / Cell); bz <= (int)math.floor(hi.y / Cell); bz++)
+                        {
+                            if (!patchTris.TryGetValue(Key(bx, bz), out var l)) patchTris[Key(bx, bz)] = l = new List<(JunctionPatch, int)>();
+                            l.Add((jp, t));
+                        }
+                }
+                if (jp.KerbP == null) continue;
+                for (int c = 0; c < jp.KerbP.Length; c++)
+                    for (int k = 0; k + 1 < jp.KerbP[c].Length; k++)
+                    {
+                        long bk = BucketOf((jp.KerbP[c][k] + jp.KerbP[c][k + 1]) * 0.5);
+                        if (!patchKerbs.TryGetValue(bk, out var l)) patchKerbs[bk] = l = new List<(JunctionPatch, int, int)>();
+                        l.Add((jp, c, k));
+                    }
+            }
+        }
+
+        public bool JunctionSurfaceAt(Utm33 p, out float y, out Surface surface)
+        {
+            y = 0; surface = Surface.Offroad;
+            if (patchTris.Count == 0 || !patchTris.TryGetValue(BucketOf(new double2(p.E, p.N)), out var l)) return false;
+            var q = new double2(p.E, p.N);
+            foreach (var (jp, t) in l)
+            {
+                double2 a = jp.TriP[t], v0 = jp.TriP[t + 1] - a, v1 = jp.TriP[t + 2] - a, v2 = q - a;
+                double den = v0.x * v1.y - v1.x * v0.y;
+                if (math.abs(den) < 1e-12) continue;
+                double w1 = (v2.x * v1.y - v1.x * v2.y) / den, w2 = (v0.x * v2.y - v2.x * v0.y) / den, w0 = 1 - w1 - w2;
+                if (w0 < -1e-9 || w1 < -1e-9 || w2 < -1e-9) continue;
+                y = (float)(w0 * jp.TriY[t] + w1 * jp.TriY[t + 1] + w2 * jp.TriY[t + 2]);
+                surface = jp.Paved ? Surface.Asphalt : Surface.Gravel;
+                return true;
+            }
+            return false;
+        }
+
+        public bool NearestJunctionKerb(Utm33 p, double limit, out double distance, out float terraceY)
+        {
+            distance = limit; terraceY = 0;
+            if (patchKerbs.Count == 0) return false;
+            var q = new double2(p.E, p.N);
+            int bx = (int)math.floor(p.E / Cell), bz = (int)math.floor(p.N / Cell);
+            bool found = false;
+            for (int dz = -1; dz <= 1; dz++)
+                for (int dx = -1; dx <= 1; dx++)
+                {
+                    if (!patchKerbs.TryGetValue(Key(bx + dx, bz + dz), out var l)) continue;
+                    foreach (var (jp, c, k) in l)
+                    {
+                        double2 a = jp.KerbP[c][k], ab = jp.KerbP[c][k + 1] - a; double l2 = math.lengthsq(ab);
+                        double t = l2 > 1e-12 ? math.saturate(math.dot(q - a, ab) / l2) : 0, d = math.distance(q, a + ab * t);
+                        if (d >= distance) continue;
+                        distance = d; terraceY = KerbTerrace(math.lerp(jp.KerbY[c][k], jp.KerbY[c][k + 1], (float)t)); found = true;
+                    }
+                }
+            return found;
         }
 
         /// <summary>Every tunnel segment in the buckets within <paramref name="radius"/> of a point (TileWorld: the terrain's portal holes).</summary>
