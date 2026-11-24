@@ -116,10 +116,11 @@ namespace Rally.Roads
         /// higher one is drawn whole and nothing flickers (<see cref="AssignLayers"/>): 3 per level (the run; + 1 by its heading,
         /// <see cref="SawLayer"/>; its junction polygons + 2).
         /// </summary>
-        public const int MaxLevel = 15;
+        public const int MaxLevel = 7;
 
-        /// <summary>The depth bias of one layer in normalised device depth (Rally/Road): two steps of a 24-bit depth buffer. Few levels are
-        /// used (the bias of the top one is what a far road gains over what stands in front of it).</summary>
+        /// <summary>The depth bias of one layer in normalised device depth (Rally/Road): two steps of a 24-bit depth buffer. At most
+        /// <see cref="MaxLevel"/> levels (the top one's bias, 23 steps, is what a far road gains over what stands just in front of it: ~0.9 m at 300 m
+        /// with a 24-bit buffer).</summary>
         public const float LayerStep = 2.5e-7f;
 
         /// <summary>
@@ -157,7 +158,7 @@ namespace Rally.Roads
                         if (math.abs(ay - (B.Y[ib] + B.Y[ib + 1])) * 0.5f > 1f) continue;
                         double d2 = SegSegDist2(a0, a1, b0, b1);
                         if (d2 > reach * reach) continue;
-                        // Either segment may have a shoulder on the other's carriageway (OnOtherCarriageway looks only there).
+                        // Either segment may have a shoulder on the other's carriageway (CoverDepth looks only there).
                         double reachS = reach - RoadConstants.RoadShoulder;
                         if (d2 <= reachS * reachS && !EndToEnd(A, B))
                         {
@@ -203,8 +204,16 @@ namespace Rally.Roads
             var placed = new bool[strips.Count];
             foreach (var si in order)
             {
-                int lv = 0;
-                if (adj.TryGetValue(si, out var l)) foreach (var o in l) if (placed[o]) lv = math.max(lv, level[o] + 1);
+                // Over every touching run of a lower rank; among those of its own rank only a level none of them has (a colour, not a
+                // chain: streets of one class touching one after another would climb a level each).
+                int lv = 0, rank = Rank(si); long same = 0;
+                if (adj.TryGetValue(si, out var l))
+                    foreach (var o in l)
+                    {
+                        if (!placed[o]) continue;
+                        if (Rank(o) < rank) lv = math.max(lv, level[o] + 1); else same |= 1L << level[o];
+                    }
+                while ((same & (1L << lv)) != 0 && lv < MaxLevel) lv++;
                 level[si] = math.min(lv, MaxLevel); placed[si] = true;
                 strips[si].Layer = 3 * level[si];
             }
@@ -378,6 +387,7 @@ namespace Rally.Roads
                 }
                 int seg = 0, prevCode = -1, prevOut = -1;
                 wNear = 0;
+                SortMouths(st);
                 lastSignNeg = lastSignPos = -1;   // before the first mouth d < 0
                 for (int i = 0; i < stations.Count; i++)
                 {
@@ -506,16 +516,11 @@ namespace Rally.Roads
             float mouthNeg = NoMouth, mouthPos = NoMouth;
             if (st.Mouths != null)
             {
-                float bn = float.MaxValue, bp = float.MaxValue;
-                foreach (var (c, h, side, mode) in st.Mouths)
-                {
-                    float d = q.S - c;
-                    // The mode rides on UV2 in steps of MouthModeStep (Rally/Road: m − step × round(m / step)); |d / h| is kept under 60.
-                    // Past a mouth (|d / h| > 1.05) a far value with the sign of the last one written on that side (stations come in S order).
-                    float m = d / h; if (math.abs(m) > 1.05f) m = 60f * (side < 0 ? lastSignNeg : lastSignPos);
-                    if (side < 0 && math.abs(d) < bn) { bn = math.abs(d); mouthNeg = m + MouthModeStep * mode; }
-                    if (side > 0 && math.abs(d) < bp) { bp = math.abs(d); mouthPos = m + MouthModeStep * mode; }
-                }
+                // The nearest mouth on each side by centre (stations come in S order: the per-side lists, sorted by centre, are walked).
+                // The mode rides on UV2 in steps of MouthModeStep (Rally/Road: m − step × round(m / step)); |d / h| is kept under 60. Past a
+                // mouth (|d / h| > 1.05) a far value with the sign of the last one written on that side.
+                mouthNeg = NearestMouth(mouthsNeg, ref mNegAt, q.S, lastSignNeg);
+                mouthPos = NearestMouth(mouthsPos, ref mPosAt, q.S, lastSignPos);
             }
             if (mouthNeg != NoMouth) lastSignNeg = MouthOffset(mouthNeg) < 0 ? -1 : 1;
             if (mouthPos != NoMouth) lastSignPos = MouthOffset(mouthPos) < 0 ? -1 : 1;
@@ -524,7 +529,7 @@ namespace Rally.Roads
             bool clamp = q.RowP == null && !NearGap(st, q.S);
             float layer = st.Layer + SawLayer(q.N);
             // A shoulder (and its skirt) lying on another road's carriageway is not drawn (Rally/Road): that road's surface is there.
-            float coverNeg = 0, coverPos = 0;
+            float coverNeg = -CoverClamp, coverPos = -CoverClamp;
             if (st.Near != null)
             {
                 while (wNear < st.Near.Count && st.Near[wNear].seg < wSeg - 1) wNear++;
@@ -542,8 +547,8 @@ namespace Rally.Roads
                     double o = half * q.Scale + 0.1, o2 = half * q.Scale + RoadConstants.RoadShoulder - 0.1;
                     pn = q.P - q.N * o; pp = q.P + q.N * o; pn2 = q.P - q.N * o2; pp2 = q.P + q.N * o2;
                 }
-                coverNeg = OnOtherCarriageway(st, pn, q.Y) && OnOtherCarriageway(st, pn2, q.Y) ? 1 : 0;
-                coverPos = OnOtherCarriageway(st, pp, q.Y) && OnOtherCarriageway(st, pp2, q.Y) ? 1 : 0;
+                coverNeg = CoverDepth(st, pn, q.Y); if (coverNeg > -CoverClamp) coverNeg = math.min(coverNeg, CoverDepth(st, pn2, q.Y));
+                coverPos = CoverDepth(st, pp, q.Y); if (coverPos > -CoverClamp) coverPos = math.min(coverPos, CoverDepth(st, pp2, q.Y));
             }
             for (int k = 0; k < Rows; k++)
             {
@@ -567,35 +572,63 @@ namespace Rally.Roads
                 ref var vx = ref verts[nv++];
                 vx.Pos = new float3((float)(p.x - origin.E), y, (float)(p.y - origin.N));
                 vx.Normal = new float3(0, 1, 0); vx.UV = new float2(rowU[k], v); vx.UV1 = uv1; vx.UV2 = uv2;
-                vx.UV3 = new float2(layer, k <= 1 ? coverNeg : k >= 4 ? coverPos : 0);
+                // The edge row carries its side's value too, so it is uniform across the shoulder (the carriageway between rows 2 and 3 is
+                // never clipped): metres the shoulder lies inside another carriageway (negative: outside), so where Rally/Road's interpolated
+                // value passes 0 follows that road's edge between two stations.
+                vx.UV3 = new float2(layer, k <= 2 ? coverNeg : coverPos);
             }
         }
 
         /// <summary>The build's strips and segment grid while its stations are written (<see cref="MakeMesh"/>), and the strip being written.</summary>
         static List<Strip> wStrips; static int wSi, wSeg, wNear;
 
-        /// <summary>The point lies on the drawn carriageway of another run near the segment being written (<see cref="Strip.Near"/>), within
-        /// 0.6 m of <paramref name="y"/>.</summary>
-        static bool OnOtherCarriageway(Strip st, double2 p, float y)
+        /// <summary>UV3.y's range (m): how far a shoulder lies inside another carriageway, ± this.</summary>
+        public const float CoverClamp = 2f;
+
+        /// <summary>How far the point lies inside the drawn carriageway of another run near the segment being written (<see cref="Strip.Near"/>;
+        /// within 0.6 m of <paramref name="y"/>): its half width minus the distance from its centre line, the deepest of them, clamped to
+        /// ±<see cref="CoverClamp"/> (−CoverClamp: none near).</summary>
+        static float CoverDepth(Strip st, double2 p, float y)
         {
+            float best = -CoverClamp;
             for (int k = wNear; k < st.Near.Count && st.Near[k].seg <= wSeg + 1; k++)
             {
-                var (_, oi, os) = st.Near[k];
+                var (_, oi, oseg) = st.Near[k];
                 var o = wStrips[oi];
-                int oseg = os;
-                {
-                    double2 ap = o.P[oseg], ab = o.P[oseg + 1] - ap; double l2 = math.lengthsq(ab); if (l2 < 1e-9) continue;
-                    double tr = math.dot(p - ap, ab) / l2, t = math.saturate(tr);
-                    if (oseg == 0 && tr < 0 || oseg + 2 == o.P.Length && tr > 1) continue;   // past the run's end (a joint's other run starts there)
-                    float half = o.Line.Lanes.Half;
-                    if (math.distancesq(p, ap + ab * t) > half * half) continue;
-                    if (math.abs(math.lerp(o.Y[oseg], o.Y[oseg + 1], (float)t) - y) > 0.6f) continue;
-                    float so = math.lerp(o.Smp[oseg].S, o.Smp[oseg + 1].S, (float)t);
-                    if (!IsDrawn(o.Drawn, so)) continue;
-                    return true;
-                }
+                double2 ap = o.P[oseg], ab = o.P[oseg + 1] - ap; double l2 = math.lengthsq(ab); if (l2 < 1e-9) continue;
+                double tr = math.dot(p - ap, ab) / l2, t = math.saturate(tr);
+                if (oseg == 0 && tr < 0 || oseg + 2 == o.P.Length && tr > 1) continue;   // past the run's end
+                float inside = o.Line.Lanes.Half - (float)math.distance(p, ap + ab * t);
+                if (inside <= best) continue;
+                if (math.abs(math.lerp(o.Y[oseg], o.Y[oseg + 1], (float)t) - y) > 0.6f) continue;
+                if (!IsDrawn(o.Drawn, math.lerp(o.Smp[oseg].S, o.Smp[oseg + 1].S, (float)t))) continue;
+                best = inside;
             }
-            return false;
+            return math.clamp(best, -CoverClamp, CoverClamp);
+        }
+
+        /// <summary>The run being written's mouths per side, sorted by centre, and how far along each list the stations are.</summary>
+        static readonly List<(float c, float h, int mode)> mouthsNeg = new List<(float, float, int)>(), mouthsPos = new List<(float, float, int)>();
+        static int mNegAt, mPosAt;
+        static readonly System.Comparison<(float c, float h, int mode)> byCentre = (x, y) => x.c.CompareTo(y.c);
+
+        static void SortMouths(Strip st)
+        {
+            mouthsNeg.Clear(); mouthsPos.Clear(); mNegAt = mPosAt = 0;
+            if (st.Mouths == null) return;
+            foreach (var (c, h, side, mode) in st.Mouths) (side < 0 ? mouthsNeg : mouthsPos).Add((c, h, mode));
+            mouthsNeg.Sort(byCentre); mouthsPos.Sort(byCentre);
+        }
+
+        static float NearestMouth(List<(float c, float h, int mode)> l, ref int at, float s, float lastSign)
+        {
+            if (l.Count == 0) return NoMouth;
+            while (at + 1 < l.Count && l[at + 1].c <= s) at++;
+            int k = at;
+            if (k + 1 < l.Count && math.abs(l[k + 1].c - s) < math.abs(l[k].c - s)) k++;
+            var (c, h, mode) = l[k];
+            float m = (s - c) / h; if (math.abs(m) > 1.05f) m = 60f * lastSign;
+            return m + MouthModeStep * mode;
         }
 
         /// <summary>UV2 of a mouth = (S − its centre) / its half length + this × the edge line's mode (0 broken, 1 dashed, 2 solid).</summary>

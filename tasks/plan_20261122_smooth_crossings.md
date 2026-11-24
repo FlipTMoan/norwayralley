@@ -684,3 +684,29 @@ whose arms could not be cut), Crossing 38, Fallback 38 (height step 32, bridge/t
 - Build time: see the report (worst frame step vs total).
 - OSM `highway=stop` nodes not read; acute-corner shoulder slivers not specifically addressed.
 
+
+## Review close-out (2026-11-24, after 617b4fd)
+**Root causes and fixes.**
+- **Joint gaps** (+24 / +91 in the P4/P6 round): real, not the survey. The shoulder-cover flag was 0/1 per vertex and Rally/Road clipped
+  where its interpolated value was above 0.01, so a 5 m quad between a covered and an uncovered station lost its whole shoulder past
+  the other road's edge (the offline renders did not apply that clip, so they looked clean). Now UV3.y = metres inside the other
+  carriageway (±2 m, `CoverDepth`, the edge row carries it too), clipped above 0.
+- **Ground through the road next to fillets**: P3's kerb carve was flat only 3.5 m, and the carve's nearest segment wins; now 8.75 m
+  (a two-lane road's band; `HeightAt` uses the same).
+- **Depth levels** colour within a rank (no chains), at most 7 (top bias 23 steps: ≤ 0.9 m world at 300 m on a 24-bit buffer).
+- **Give-way lines on under-drawn arms** (`GiveWayQuad`): a junction-polygon quad across the approach lane.
+- **Station writing**: nearest mouth by walking per-side sorted lists.
+
+**Survey** (HEAD a14cf4e → now; the P4/P6 round in brackets where it changed):
+| | Lillehammer | Drammen | Sauda | Vinje |
+|---|---|---|---|---|
+| joint gaps | 67 → 61 (91) | 139 → 163 (230) | 20 → 20 (24) | 6 → 10 (11) |
+| joints not joined | 181 → 74 | 474 → 207 | 27 → 22 | 7 → 10 |
+| z-fight mouths | 3295 → 489 | 3564 → 545 | 325 → 37 | 159 → 14 |
+| fallback % | 23.1 → 0.5 | 19.4 → 0.7 | 14.1 → 0.1 | 21.1 → 1.3 |
+| give-way lines | 30/38 → 35/48 | 72/84 → 90/108 | 12/15 | 4/6 → 5/9 |
+
+**Open.** Drammen joint gaps still +24 over a14cf4e (all at a one-lane road's outer shoulder line); a dual-carriageway crossing in
+Drammen (w08) keeps gravel islands and a small hole in the median; same-layer z-fight at ~28 % of junctions in small amounts; build
+time not cut (total ~103 ms top-8 Lillehammer vs 77.6 at a14cf4e; worst frame step 58.6 ms); the t_junction_main "flap" is the island
+between two diverging one-way branches (driver's-eye shot), the small speck there was not found in the ribbon mesh.

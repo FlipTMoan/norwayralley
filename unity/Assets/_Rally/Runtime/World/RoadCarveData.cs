@@ -44,8 +44,10 @@ namespace Rally.World
     /// </summary>
     public static class RoadProfile
     {
-        /// <summary>A junction kerb line is carved flat this far either side (the drawn shoulder + the apron, as a road's band past its edge).</summary>
-        public const float FilletFlat = RoadConstants.RoadShoulder + RoadConstants.CarveApron;
+        /// <summary>A junction kerb line is carved flat this far either side, as wide as a two-lane road's band (carriageway, shoulder, apron):
+        /// the carve takes the nearest segment's profile, and a point on a road nearer to a kerb than to the road's centre line must still
+        /// be on the flat (with only the shoulder and apron the kerb's slope raised the ground through the road next to a fillet).</summary>
+        public const float FilletFlat = RoadConstants.TwoLaneHalf + RoadConstants.RoadShoulder + RoadConstants.CarveApron;
         /// <summary>The blend from a junction kerb's flat band to the natural ground (a two-lane road's).</summary>
         public static float FilletShoulder => ShoulderFor(RoadConstants.TwoLaneHalf, RoadConstants.TwoLaneCut);
         /// <summary>corridor.js LANES.two: normal two-lane road, 10.5 m + 1.5 m shoulders, 18 m cut-through.</summary>

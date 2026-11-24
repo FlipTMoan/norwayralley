@@ -380,12 +380,21 @@ namespace Rally.Roads
             int n = s.Count, i0 = SegmentAt(s, a.S);
             if (i0 < 0) i0 = a.Forward ? 0 : n - 2;
             double2 prev = a.At; double prevD = 0;
+            // Where its centre line crosses the main road's carriageway edge (for a give-way line).
+            bool edgeFound = false; double2 xe = default; float sxe = 0; double2 dir = default;
             for (int k = 0; k < n; k++)
             {
                 int i = a.Forward ? i0 + 1 + k : i0 - k;
                 if (i < 0 || i >= n || math.abs(s[i].S - a.S) > MaxMergeNose) break;
                 double d = double.MaxValue;
                 foreach (var pc in node.Pieces) d = math.min(d, DistToRun(strips[pc.Strip], pc, s[i].P));
+                if (!edgeFound && d >= node.HalfM)
+                {
+                    double te = d - prevD > 1e-6 ? (node.HalfM - prevD) / (d - prevD) : 1;
+                    xe = math.lerp(prev, s[i].P, math.saturate(te)); dir = math.normalizesafe(s[i].P - prev);
+                    float sPrev = k == 0 ? a.S : s[a.Forward ? i - 1 : i + 1].S;
+                    sxe = math.lerp(sPrev, s[i].S, (float)math.saturate(te)); edgeFound = true;
+                }
                 double2 p = s[i].P, nn = st.N[i] * halfS;
                 if (d >= apart)
                 {
@@ -411,7 +420,65 @@ namespace Rally.Roads
                 }
                 if (hi - lo > 0.5f) plan.EdgeOnly.Add((pc.Strip, lo, hi, side >= 0 ? 1 : -1));
             }
+            if (edgeFound && Owns(planOwn, node.J.P)) plan.Poly = GiveWayQuad(strips, node, arm, xe, sxe, dir);
             return plan;
+        }
+
+        /// <summary>
+        /// A side road running under the main road that meets it at 32° or more and should give way (N302 §7.3: public, paved, two-lane, not
+        /// an exit; or an NVDB plate): a quad across it 0.85–1.75 m before the main road's edge line, at its surface, written as a junction
+        /// polygon (UV2 = the give-way coordinates) so Rally/Road paints the triangles (or the stop line) on it. Null when none.
+        /// </summary>
+        static JPoly GiveWayQuad(List<Strip> strips, NodePlan node, SideArm arm, double2 xe, float sxe, double2 dir)
+        {
+            var a = arm.Arm; var st = strips[arm.Strip]; var line = st.Line;
+            float halfS = line.Lanes.Half;
+            // The main road's edge direction there, and its normal toward the side road.
+            double2 tdir = default; double best = double.MaxValue;
+            foreach (var pc in node.Pieces)
+            {
+                var m = strips[pc.Strip];
+                MergeWindow(m, pc, out int j0, out int j1);
+                for (int i = j0; i < j1; i++) { double d2 = SegDist2(xe, m.P[i], m.P[i + 1]); if (d2 < best) { best = d2; tdir = math.normalizesafe(m.P[i + 1] - m.P[i]); } }
+            }
+            double2 o = dir;   // the walk ran out from the node: the direction out along the side road
+            double2 nOut = new double2(-tdir.y, tdir.x);
+            if (math.dot(nOut, o) < 0) nOut = -nOut;
+            double sinT = math.dot(o, nOut);
+            if (sinT < math.sqrt(1 - MergeCos * MergeCos)) return null;   // a merge: no give-way line
+            bool ring = strips[node.Pieces[0].Strip].Line.Roundabout;
+            var ctl = NodeControl?.Invoke(node.J.Key, a) ?? JunctionControl.Auto;
+            if (ctl == JunctionControl.Auto) ctl = RoadMarkings.Control(line.Kind, line.Paved, halfS > RoadConstants.OneLaneHalf, ring);
+            int one = line.Oneway * (a.Forward ? 1 : -1);
+            if (one > 0 || ctl != JunctionControl.GiveWay && ctl != JunctionControl.Stop) return null;
+            bool fullWidth = one < 0 || halfS <= RoadConstants.OneLaneHalf + 0.1f;
+            int code = RoadMarkings.JunctionCode(ctl, RoadMarkings.Wide(KmhOf(line, null)), fullWidth);
+            double2 nL = new double2(-o.y, o.x);
+            double2 tx = math.dot(tdir, nL) > 0 ? tdir : -tdir;
+            float topLift = RoadConstants.RoadLift + RoadConstants.SurfaceLift(0, halfS);
+            var uv1 = new float2(halfS + 16 * code, -1);
+            var poly = new JPoly { At = node.J.P, Paved = line.Paved, V0 = jvN, T0 = jtN };
+            float xw = (float)(halfS / sinT);
+            foreach (var g in new[] { 0.85f, 1.75f })
+                foreach (var x in new[] { -xw, xw })
+                {
+                    double along = (g - RoadMarkings.EdgeInset) / sinT;
+                    var p = xe + o * along + tx * x;
+                    float y = LerpY(st.Smp, a.Forward ? sxe + (float)along : sxe - (float)along) + topLift;
+                    if (jvN == jv.Length) System.Array.Resize(ref jv, jv.Length * 2);
+                    jv[jvN++] = new JVert { P = p, Y = y, Uv = new float2(halfS, 0), Uv1 = uv1, Uv2 = new float2(g, x) };
+                }
+            // Vertices: 0 (near, −x), 1 (near, +x), 2 (far, −x), 3 (far, +x); counter-clockwise in (E, N) written clockwise (Unity's front face).
+            int v0 = poly.V0;
+            bool ccw = (tx.x * o.y - tx.y * o.x) > 0;   // +x then +g turns left
+            int[] tri = ccw ? new[] { v0, v0 + 1, v0 + 3, v0, v0 + 3, v0 + 2 } : new[] { v0, v0 + 2, v0 + 3, v0, v0 + 3, v0 + 1 };
+            for (int k = 0; k < 6; k += 3)
+            {
+                if (jtN + 3 > jt.Length) System.Array.Resize(ref jt, jt.Length * 2);
+                jt[jtN++] = tri[k]; jt[jtN++] = tri[k + 2]; jt[jtN++] = tri[k + 1];
+            }
+            poly.VN = 4; poly.TN = 6;
+            return poly;
         }
 
         /// <summary>The samples of a main piece's run a merging side road can lie along: the piece and <see cref="MaxMergeNose"/> on.</summary>

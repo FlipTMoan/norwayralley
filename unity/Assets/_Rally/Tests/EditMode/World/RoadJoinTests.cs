@@ -93,7 +93,7 @@ namespace Rally.Tests.World
                 s.ModeNeg = keepN ? mn - RibbonMesh.EdgeOnlyMode : mn; s.ModePos = keepP ? mp - RibbonMesh.EdgeOnlyMode : mp;
                 float e = math.abs((s.U - 0.5f) * 2 * half) - half;
                 if (!jn && (s.U < 0 || s.U > 1) && !(s.U < 0.5f ? keepN : keepP) && math.abs(s.U < 0.5f ? s.MouthNeg : s.MouthPos) < RibbonMesh.MouthKeep(e)) continue;
-                if (!jn && cover > 0.01f && e > 0.02f) continue;
+                if (!jn && cover > 0f && e > 0.02f) continue;
                 bool same = false;
                 foreach (var o in list) if (math.abs(o.Y - s.Y) < 1e-3f && math.abs(o.U - s.U) < 1e-3f && math.abs(o.V - s.V) < 1e-3f) same = true;
                 if (!same) list.Add(s);

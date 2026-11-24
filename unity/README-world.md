@@ -336,7 +336,8 @@ Port of `legacy-js/src/bridges.js` (`Roads/Bridges.cs`, `Roads/BridgeMesh.cs`).
 - **The car drives on the fillets** (P3, 2026-11-24): each owned polygon's triangles and kerb line go to the road graph
   (`RibbonMesh.LastJunctionSurfaces` → `RoadGraph.SetJunctionSurfaces`, a `JunctionPatch` per node in 48 m cells, World's
   `IJunctionSurfaces`); `TileWorld.HeightAt`/`SurfaceAt` return the polygon's height and asphalt inside it, and its kerbs are
-  carve segments (`RoadProfile.FilletFlat` 3.5 m flat, `FilletShoulder`) so the terrain is cut under the whole fillet — no
+  carve segments (`RoadProfile.FilletFlat` 8.75 m flat — a two-lane road's band, since the nearest segment's profile wins and a point on a
+  road nearer a kerb than its centre line must stay flat — `FilletShoulder`) so the terrain is cut under the whole fillet — no
   radius clamp any more.
   The side road's ribbon ends at a **cut** square to it past both tangent points and past the give-way line (≤ 25 m); its
   cross-section (`RowsAt`) is shared with the polygon. The **mouth polygon** runs along the main road's edge between the two
@@ -354,10 +355,11 @@ Port of `legacy-js/src/bridges.js` (`Roads/Bridges.cs`, `Roads/BridgeMesh.cs`).
   instead of flickering: UV3.x is a layer, Rally/Road biases the depth by `LayerStep` (2.5e-7, two steps of a 24-bit depth buffer)
   per step, positions unchanged so seams stay closed. Runs that touch where drawn (carriageway and shoulder within reach, at most 1 m
   apart in height) are ordered by class, then a side arm under a road that is not, then id; each goes one level over the highest it
-  touches (few levels, ≤ 15); +1 by heading (a way lying on itself out and back), junction polygons +2 over their main road.
-  **Shoulders on another carriageway** (UV3.y): a shoulder lying wholly on another road's drawn carriageway (just past the edge and
-  just inside its outer line) is not drawn, with its skirt — that road's surface is there (`OnOtherCarriageway`, from the pairs found
-  for the layers).
+  touches, but within one rank a colour (a level no touching run of that rank has), at most 7 levels; +1 by heading (a way lying on itself out and back), junction polygons +2 over their main road.
+  **Shoulders on another carriageway** (UV3.y): metres the shoulder lies inside another road's drawn carriageway (the lesser of just
+  past the edge and just inside its outer line, ±2 m, `CoverDepth`; the edge row carries it too, so it is uniform across the
+  shoulder); Rally/Road leaves the shoulder and skirt out where the value interpolated along the road is above 0, so the cut follows
+  that road's edge between two stations (a 0/1 flag clipped whole quads past it: the joint gaps of the first version).
 - **Merge** nodes (P4 as a layered taper, `JunctionKind.Merge`): a side arm within 32° of the main road (or running along it after the
   cut) is not cut and gets no polygon: it runs under the main road to the node, the main road's shoulder is left out where it lies on
   the side road's carriageway, and the main road's edge line on that side is dashed (an access: solid) over the side road's footprint
@@ -367,7 +369,9 @@ Port of `legacy-js/src/bridges.js` (`Roads/Bridges.cs`, `Roads/BridgeMesh.cs`).
   **cluster** arm with another junction node within 12 m along it (`JunctionArm.Butt`: its cut would cut into the other junction), no
   corner that fits, a side arm ending inside its cut, a polygon that stays non-simple, mouths that overlap even with sharp corners —
   and every arm of a Crossing that cannot be cut (a shallow fork, a crossing in a cluster: `RoadJunction.Under`). The node's reason
-  says why (`Merge (cluster)`, `Priority (no corner)` where some arms still have fillets).
+  says why (`Merge (cluster)`, `Priority (no corner)` where some arms still have fillets). An under-drawn arm that meets the main road
+  at 32° or more and should give way (or has an NVDB plate) gets a quad across it 0.85–1.75 m before the main road's edge line, written
+  as a junction polygon so Rally/Road paints the give-way triangles or the stop line (`GiveWayQuad`).
 - **Fallback** (drawn as before: mouths from `Covered`): more than 6 arms, bridges/tunnels within 30 m, a height step over 0.3 m (a side
   road run under a lower main road would show through). The table lists nodes up to 45 m outside the tile so both tiles at a border
   see the same neighbours; every tile checks every polygon near it the same way and only the owner writes its mesh.

@@ -416,6 +416,26 @@ namespace Rally.Tests.World
 
         // ---- Fallbacks ---------------------------------------------------------------------------------------------------------
 
+        /// <summary>A two-lane public side road whose arm runs under the main road (a cluster: another junction 6 m along it) still gives way:
+        /// the triangles on a quad across it 1.0–1.6 m before the main road's edge line; a one-lane one does not.</summary>
+        [Test]
+        public void UnderArm_TwoLane_GetsGiveWayTriangles()
+        {
+            var data = Data(Way(1, "secondary", 300, 500, 400, 500, 500, 500, 600, 500, 700, 500),
+                Way(9, "tertiary", 500, 600, 500, 511.25, 500, 500), Way(10, "residential", 500, 511.25, 560, 511.25));
+            var mesh = BuildWithTable(new RoadGraph().SetTile(Key, data, Flat), out var js);
+            Dump(mesh, Key.Origin, "under_giveway");
+            try
+            {
+                var t = js.Find(j => math.distance(j.P, new double2(500, 500)) < 0.1);
+                Assert.IsNotNull(t);
+                Assert.AreEqual(JunctionKind.Merge, t.Kind, t.Reason);
+                var gw = At(mesh, Key.Origin, new double2(500 + Off, 500 + HalfM - RoadMarkings.EdgeInset + 1.3));
+                Assert.IsTrue(gw.Exists(x => x.Junction && (x.Code & 3) == 1 && math.abs(x.G - 1.3f) < 0.05f), "give-way triangles on the side road");
+            }
+            finally { Object.DestroyImmediate(mesh); }
+        }
+
         /// <summary>
         /// A dual carriageway drawn 10.5 m wide each, 8 m apart: where the two overlap they are in two depth layers (Rally/Road draws one over
         /// the other, no flicker), and neither's inner shoulder is drawn on the other's carriageway; the outer shoulders are.

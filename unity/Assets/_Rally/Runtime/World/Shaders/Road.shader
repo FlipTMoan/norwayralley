@@ -55,7 +55,8 @@ Shader "Rally/Road"
         #else
         o.positionCS.z -= v.uv3.x * RALLY_LAYER_STEP * o.positionCS.w;
         #endif
-        o.cover = v.uv3.y;
+        o.cover = v.uv3.y;   // metres inside another carriageway (RibbonMesh.CoverDepth); junction polygons and old builds 0
+        if (v.uv1.y < 0) o.cover = -1;
         o.normalWS = TransformObjectToWorldNormal(v.normalOS);
         // UV1.x = half + 16 × code (each triangle has one code: RibbonMesh writes a station twice where it changes).
         float code = floor(v.uv1.x / 16 + 1e-4);
@@ -86,8 +87,8 @@ Shader "Rally/Road"
     {
         float across = abs(AcrossOf(i)), outer = i.halfW + RALLY_SHOULDER;
         if (across > i.halfW && InMouth(i, across - i.halfW) > 0.5) return -1;
-        // A shoulder lying on another road's carriageway (UV3.y, RibbonMesh.OnOtherCarriageway): that road's surface is there.
-        if (!Junction(i) && across > i.halfW + 0.02 && i.cover > 0.01) return -1;
+        // A shoulder lying on another road's carriageway (UV3.y = metres inside it, RibbonMesh.CoverDepth): that road's surface is there.
+        if (!Junction(i) && across > i.halfW + 0.02 && i.cover > 0) return -1;
         if (across > outer + 0.01) return 1;
         float ragged = VNoise(i.positionWS.xz * 2.3) * 0.65 + VNoise(i.positionWS.xz * 7.1) * 0.35;
         return ragged - saturate((across - (outer - 0.45)) / 0.45) + 0.02;

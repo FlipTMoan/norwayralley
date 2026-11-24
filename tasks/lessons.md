@@ -528,3 +528,10 @@
   shoulders) links a cut side road to its main road through the polygon between them. Check the level histogram, not just the result.
 - Clipping a shoulder because one point of it lies on another carriageway left holes beyond that road's edge; clip only what lies wholly
   on it, and accept the overlap (ordered by layer) for the rest.
+- A per-vertex flag that clips in the shader must clip where its interpolated value says, not "anywhere it is non-zero": a 0/1 flag
+  clipped whole 5 m quads past the other road's edge (the joint-gap regression). Carry a signed distance and clip at 0, so the cut
+  follows the real boundary between vertices.
+- "Nearest wins" carve: any extra segment kind (junction kerbs) must be flat at least as far as the roads it borders, or it wins
+  inside them with its slope.
+- A survey metric jumping after a rendering change is not automatically the survey's fault: the joint gaps were real (whole shoulder
+  quads clipped), only the offline mesh render without the shader's clip looked clean.

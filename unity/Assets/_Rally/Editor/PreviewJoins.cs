@@ -185,7 +185,7 @@ namespace Rally.Editor
                 // Rally/Road leaves out the shoulder and skirt in a junction mouth on that side: not drawn.
                 if (!jn && (h.U < 0 || h.U > 1) && !(h.U < 0.5f ? h.KeepL : h.KeepR) && math.abs(h.U < 0.5f ? h.ML : h.MR) < MouthKeepAt(math.abs(Across(h)) - h.Half)) continue;
                 // A shoulder lying on another road's carriageway (UV3.y): not drawn.
-                if (!jn && cov > 0.01f && math.abs(Across(h)) > h.Half + 0.02f) continue;
+                if (!jn && cov > 0f && math.abs(Across(h)) > h.Half + 0.02f) continue;
                 // A point on an edge two triangles of one strip share is one surface, not two.
                 bool same = false;
                 foreach (var o in into) if (math.abs(o.Y - h.Y) < 1e-3f && math.abs(o.U - h.U) < 1e-3f && math.abs(o.V - h.V) < 1e-3f) { same = true; break; }
