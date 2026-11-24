@@ -83,7 +83,7 @@ mouth search per station. Depth layers stay for the fallbacks only.
   cannot be cut, Crossings in a cluster): per-corner radii in the generator, set-back minimum, the piece for priority nodes with the
   marking overlay and give-way quads, survey kind `Piece`. Priority T/X that cut cleanly keep their mouth polygons (see §4).
   Interim note: Drammen t_junction_main, x_four, w08 before/after.
-- [ ] **P2 – merges as taper pieces** (gore, V lines), deleting `MergeMouth` / `EdgeOnlyMode`.
+- [x] **P2 – merges as taper pieces** (gore, V lines) (2026-11-24, round 3; `MergeMouth` / `EdgeOnlyMode` kept for fallbacks).
 - [x] **P3 – clusters as compound pieces** (Drammen w08) (2026-11-24; butt arms kept for groups whose piece fails).
 - [ ] **P4 – roundabout entries as pieces**, the ring a ribbon.
 - [ ] **P5 – deletions** (cover depth, old mouths for anything but fallbacks), perf (target ≤ pre-P2 52 / 48 ms top-8).
@@ -144,3 +144,24 @@ z-fight mouths 3295 → 610 / 3564 → 650 / 325 → 40 / 159 → 15; fallback 0
 **Acceptance shots** (tasks: scratchpad r7/acceptance_*.png): x_four and Lillehammer w04 now read as junctions with their markings (no
 paved hull); Drammen w08 is still the compound plaza (its nodes' corners do not fit in half of the short joining ways), the grass wedges at
 w08 (left) and w16 are still there; P2 merges not done; Drammen joint gaps still +25.
+
+## Review round 3 (2026-11-24, after d1b8eea)
+**Done.** Cluster corners that do not fit in half a short joining way (even sharp) get a straight kerb between the two cuts (a median's nose)
+and the joining ways' ribbons stay drawn under the pieces (one layer down): Drammen w08 reads as a dual-carriageway crossing (kerbed median
+islands, each carriageway's lines). The one-polygon compound piece is deleted. P2: taper pieces for merges (sharp corner at the nose, arms
+cut out to it, ≤ 60 m). One overlap pass for the tried pieces (it was per node: quadratic, a 60 ms block).
+
+**Measured.** Worst step (corpus top-8) 16.8 / 17.1 ms (Lillehammer / Drammen); total 116.1 / 105.1 ms (d60858b 103). All pieces: worst
+step 20.4 / 18.3 ms, total 140.0 / 127.3 ms; it looks equal or slightly better (t_junction_main: kerb lines into the side road) but is
+**not the default**: with it 28 World tests fail — most count the marking overlay as a second surface (to migrate), one is a real
+mismatch (RibbonGroundTests: the car's ground 20 cm over the drawn surface at a crossing). P5 not done (fallbacks still use the mouth
+template and the under mode).
+
+**Survey** (a14cf4e → now): z-fight mouths 3295 → 795 / 3564 → 869 / 325 → 60 / 159 → 32 (up from round 2's 610 / 650 / 40 / 15:
+the taper pieces and chamfers add overlap; not yet analysed); same-layer z-fight per junction 1.04 / 0.99 / 0.71 / 0.53 m² (round 2:
+0.77 / 0.74 / 0.45 / 0.28); fallback 0.5 / 0.7 / 0.1 / 1.3 %; joint gaps 67 → 60 / 139 → 161 / 20 → 20 / 6 → 10.
+
+**Open.** x_four's east side (an 8 m joining way to a split into one-way branches: corners there sharp, shoulders protruding — the
+"slab"); the grass wedges at w16 and w08 (left) and the grey-green ones at w04 not addressed; the z-fight increase of this round; Drammen
+joint gaps +22; all pieces as default and P5.
+

@@ -70,12 +70,16 @@ namespace Rally.Tests.World
 
         static int Count(Mesh m, double2 p) => At(m, Key.Origin, p).Count;
 
-        /// <summary>The ground surfaces over a point: a piece's marking overlay (ribbon UVs over a junction surface, one depth layer up) is not one.</summary>
+        /// <summary>What Rally/Road shows over a point: 0 nothing (a hole), 2 two surfaces it cannot order (one depth layer, within 2 cm:
+        /// z-fight), else 1 (one surface, or several drawn one over another: a piece's marking overlay, a cluster's joining road under it).</summary>
         static int Ground(Mesh m, double2 p)
         {
             var hs = At(m, Key.Origin, p);
-            bool piece = hs.Exists(h => h.Junction);
-            return hs.FindAll(h => h.Junction || !piece || !hs.Exists(o => o.Junction && h.Layer > o.Layer && h.Y - o.Y < 0.06f && h.Y >= o.Y)).Count;
+            if (hs.Count == 0) return 0;
+            for (int a = 0; a < hs.Count; a++)
+                for (int b = a + 1; b < hs.Count; b++)
+                    if (math.abs(hs[a].Y - hs[b].Y) < 0.02f && math.abs(hs[a].Layer - hs[b].Layer) < 0.5f) return 2;
+            return 1;
         }
 
         /// <summary>Build, and the junction table the build planned with (kinds after planning: a node that cannot be cut is Fallback there).</summary>
@@ -530,37 +534,38 @@ namespace Rally.Tests.World
         }
 
         /// <summary>
-        /// A side road merging at 20° (plan §3.5, P4 as a layered taper): a Merge node, no polygon. The side road runs to the node under the
-        /// main road (a lower depth layer), the main road's shoulder is left out where it lies on the side road's carriageway, and the main
-        /// road's edge line on that side is dashed from the node to the nose (the side carriageway leaves the main one ~31 m out), solid past it.
+        /// A side road merging at 20° (plan_20261124_junction_templates P2): a taper piece — every arm cut out to the nose (where the slip
+        /// road's edge leaves the main road's, ~31 m out), a sharp corner there (the gore's tip), one surface in the taper; the main road's edge
+        /// line dashed from the node to the nose (its overlay), its own past it.
         /// </summary>
         [Test]
-        public void Merge_SideRoadUnderTheMainRoad_EdgeLineDashedToTheNose()
+        public void Merge_TaperPiece_EdgeLineDashedToTheNose()
         {
             var lines = new RoadGraph().SetTile(Key, Tee("tertiary", 20), Flat);
             var mesh = BuildWithTable(lines, out var js);
             Dump(mesh, Key.Origin, "merge20");
             try
             {
-                Assert.AreEqual(JunctionKind.Merge, js[0].Kind, js[0].Reason);
+                Assert.AreEqual(JunctionKind.Piece, js[0].Kind, js[0].Reason);
                 var d = new double2(math.cos(math.radians(20)), math.sin(math.radians(20)));
-                // 8 m out the side road's centre: two surfaces, the main road's over the side road's.
-                var both = At(mesh, Key.Origin, new double2(500, 500) + d * 8 + Off);
-                Assert.AreEqual(2, both.Count, "main and side road 8 m out");
-                Assert.AreNotEqual(both[0].Layer, both[1].Layer, "ordered by depth layer");
-                var top = both[0].Layer > both[1].Layer ? both[0] : both[1];
-                Assert.AreEqual(HalfM, top.Half, 0.01, "the main road is the higher layer");
-                // The main road's edge line on the north side (+N): dashed (mode 1) within the mouth at 20 m, out of it at 60 m.
-                RoadJoinTests.Surface Main(double x) { foreach (var h in At(mesh, Key.Origin, new double2(x, 500 + HalfM - 0.35) + Off)) if (!h.Junction && h.Half == HalfM && math.abs((h.U - 0.5f) * 2 * h.Half) < h.Half) return h; Assert.Fail($"main road at {x}"); return default; }
-                var m20 = Main(520); var m60 = Main(560);
-                Assert.Less(math.abs(m20.MouthPos), 1f, "inside the merge 20 m out");
+                // 8 m out along the slip road: one ground surface (the piece), no road under another.
+                Assert.AreEqual(1, Ground(mesh, new double2(500, 500) + d * 8 + Off), "one surface in the taper");
+                // The main road's edge line on the north side: dashed (mode 1) within the taper at 20 m, its own past the nose at 60 m.
+                RoadJunctionsAt(mesh, 520, out var m20); RoadJunctionsAt(mesh, 560, out var m60);
+                Assert.Less(math.abs(m20.MouthPos), 1f, "inside the taper 20 m out");
                 Assert.AreEqual(1, m20.ModePos, "dashed");
                 Assert.Greater(math.abs(m60.MouthPos), 1f, "past the nose");
-                // The main road's north shoulder 15 m out lies on the side road's carriageway: not drawn.
-                foreach (var h in At(mesh, Key.Origin, new double2(515, 500 + HalfM + Sh * 0.5) + Off))
-                    Assert.IsFalse(h.Half == HalfM && math.abs((h.U - 0.5f) * 2 * h.Half) > h.Half, "no main shoulder on the side road");
             }
             finally { Object.DestroyImmediate(mesh); }
+        }
+
+        /// <summary>The main road's (ribbon-UV) surface on its north edge line at x: the overlay over a piece, else the ribbon.</summary>
+        static void RoadJunctionsAt(Mesh mesh, double x, out RoadJoinTests.Surface s)
+        {
+            s = default; bool any = false;
+            foreach (var h in At(mesh, Key.Origin, new double2(x, 500 + HalfM - 0.35) + Off))
+                if (!h.Junction && h.Half == HalfM && math.abs((h.U - 0.5f) * 2 * h.Half) < h.Half && (!any || h.Layer > s.Layer)) { s = h; any = true; }
+            Assert.IsTrue(any, $"main road at {x}");
         }
 
         /// <summary>Clusters (plan §3.8): a side road that runs into another junction 4 m from the main road is not cut (its cut would remove

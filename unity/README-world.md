@@ -384,8 +384,11 @@ Port of `legacy-js/src/bridges.js` (`Roads/Bridges.cs`, `Roads/BridgeMesh.cs`).
   (`ResolvePieceOverlaps`). **Clusters** (a node with another junction within 12 m along an arm, and every node joined to it by a
   way of at most 20 m): each node its own piece (`PlanMembers`), a joining way cut at the middle of its stretch (`NodePlan.CutAt`), the same
   station for both neighbours, so their pieces share that seam and keep their own markings; corners next to a joining arm must fit in half
-  its stretch. Where they do not, one compound piece (`PlanCompound`: external arms by angle round the centroid, fillets between
-  neighbours, straight kerbs only across a median between parallel halves; no markings inside), else the arms run under the main road.
+  its stretch, else a straight kerb between the two cuts there (a median's nose); the joining ways' ribbons stay drawn one depth layer under the
+  pieces, so the middle of a dual road's crossing that no piece reaches is paved. The one-polygon compound piece is gone (it paved the
+  cluster as an empty plaza). **Merges** (a side arm under 32° to the main road) are **taper pieces**: the same generator, the corner
+  between the slip road and the main road sharp at the nose (where their edges meet), every arm walked and cut out to it (up to
+  `MaxMergeTrim` 60 m); the kerb lines make the gore's V and the main road's overlay dashes its edge line to the nose.
 - **Fallback** (drawn as before: mouths from `Covered`): more than 6 arms, bridges/tunnels within 30 m, a height step over 0.3 m (a side
   road run under a lower main road would show through). The table lists nodes up to 45 m outside the tile so both tiles at a border
   see the same neighbours; every tile checks every polygon near it the same way and only the owner writes its mesh.

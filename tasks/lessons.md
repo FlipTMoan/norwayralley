@@ -545,3 +545,7 @@
   references and counters only) turned a 2-step build into a time-budgeted iterator without touching the hundreds of uses.
 - "Merge everything into one polygon" is the wrong default for clusters: it erases the roads (an empty plaza). Pieces per node with a
   shared seam keep each road's markings and the medians.
+- Check every loop added to a planner for "per item, scan all items": one overlap check per tried node was quadratic in a town tile's
+  ~800 merges and put a 60 ms block back into a 10 ms-step build.
+- Before flipping a default, run the whole suite with it: the all-pieces switch looked better in shots but broke 28 tests, one of them a
+  real ground-height mismatch.
