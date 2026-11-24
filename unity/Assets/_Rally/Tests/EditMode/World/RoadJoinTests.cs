@@ -40,7 +40,7 @@ namespace Rally.Tests.World
         /// <see cref="X"/> are the give-way coordinates; <see cref="Code"/> the marking code, <see cref="Half"/> the half width.</summary>
         internal struct Surface
         {
-            public float Y, U, V, MouthNeg, MouthPos, Half, Kerb, G, X; public int Code, ModeNeg, ModePos; public bool Junction;
+            public float Y, U, V, MouthNeg, MouthPos, Half, Kerb, G, X, Layer; public int Code, ModeNeg, ModePos; public bool Junction;
         }
 
         /// <summary>UV1.x = half + 16 × code (RibbonMesh, Rally/Road).</summary>
@@ -51,13 +51,15 @@ namespace Rally.Tests.World
 
         /// <summary>
         /// Every ribbon surface drawn over the point (a point on an edge two triangles share counts once). Rally/Road leaves out
-        /// a road's shoulder and skirt in a junction mouth on that side (|UV2| &lt; RibbonMesh.MouthKeep): not drawn.
+        /// a road's shoulder and skirt in a junction mouth on that side (|UV2| &lt; RibbonMesh.MouthKeep) and where it lies on another road's
+        /// carriageway (UV3.y): not drawn. <see cref="Surface.Layer"/>: the depth layer (UV3.x).
         /// </summary>
         internal static List<Surface> At(Mesh m, Utm33 origin, double2 p)
         {
             var v = m.vertices; var t = m.triangles; var uv = m.uv;
             var uv2 = new List<Vector2>(); m.GetUVs(2, uv2);
             var uv1 = new List<Vector2>(); m.GetUVs(1, uv1);
+            var uv3 = new List<Vector2>(); m.GetUVs(3, uv3);
             var list = new List<Surface>();
             for (int i = 0; i < t.Length; i += 3)
             {
@@ -81,12 +83,17 @@ namespace Rally.Tests.World
                     V = uv[t[i]].y * f0 + uv[t[i + 1]].y * f1 + uv[t[i + 2]].y * f2,
                     Half = half, Code = code, Junction = jn, Kerb = jn ? u : half - math.abs((u - 0.5f) * 2 * half),
                     G = jn ? m2x : 0, X = jn ? m2y : 0,
+                    Layer = uv3.Count > 0 ? uv3[t[i]].x * f0 + uv3[t[i + 1]].x * f1 + uv3[t[i + 2]].x * f2 : 0,
                 };
+                float cover = uv3.Count > 0 ? uv3[t[i]].y * f0 + uv3[t[i + 1]].y * f1 + uv3[t[i + 2]].y * f2 : 0;
                 int mn = 0, mp = 0;
                 s.MouthNeg = jn ? RibbonMesh.NoMouth : MouthOf(m2x, out mn); s.MouthPos = jn ? RibbonMesh.NoMouth : MouthOf(m2y, out mp);
-                s.ModeNeg = mn; s.ModePos = mp;
+                // Mode 3 and up (RibbonMesh.EdgeOnlyMode): only the edge line takes the mouth, the shoulder stays.
+                bool keepN = mn >= RibbonMesh.EdgeOnlyMode, keepP = mp >= RibbonMesh.EdgeOnlyMode;
+                s.ModeNeg = keepN ? mn - RibbonMesh.EdgeOnlyMode : mn; s.ModePos = keepP ? mp - RibbonMesh.EdgeOnlyMode : mp;
                 float e = math.abs((s.U - 0.5f) * 2 * half) - half;
-                if (!jn && (s.U < 0 || s.U > 1) && math.abs(s.U < 0.5f ? s.MouthNeg : s.MouthPos) < RibbonMesh.MouthKeep(e)) continue;
+                if (!jn && (s.U < 0 || s.U > 1) && !(s.U < 0.5f ? keepN : keepP) && math.abs(s.U < 0.5f ? s.MouthNeg : s.MouthPos) < RibbonMesh.MouthKeep(e)) continue;
+                if (!jn && cover > 0.01f && e > 0.02f) continue;
                 bool same = false;
                 foreach (var o in list) if (math.abs(o.Y - s.Y) < 1e-3f && math.abs(o.U - s.U) < 1e-3f && math.abs(o.V - s.V) < 1e-3f) same = true;
                 if (!same) list.Add(s);

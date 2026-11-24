@@ -43,8 +43,10 @@ namespace Rally.Editor
     {
         static string joinSpotsFile;
 
-        sealed class RMesh { public double2[] P; public float[] Y; public Vector2[] Uv, Uv1, Uv2; public int TarmacIdx; public int[] Tri; }
-        struct RHit { public float Y, U, V, Half, ML, MR, Kerb, G, X; public bool Tarmac, Skirt, Jn; public int M, T, Code, ModeL, ModeR; }
+        sealed class RMesh { public double2[] P; public float[] Y; public Vector2[] Uv, Uv1, Uv2, Uv3; public int TarmacIdx; public int[] Tri; }
+        struct RHit { public float Y, U, V, Half, ML, MR, Kerb, G, X, L; public bool Tarmac, Skirt, Jn, KeepL, KeepR; public int M, T, Code, ModeL, ModeR; }
+        /// <summary>The build has depth layers (UV3: RibbonMesh.AssignLayers) and clips shoulders lying on another carriageway.</summary>
+        static bool layered;
         /// <summary>The build's UV scheme has marking codes and mouth modes (P2), else 0 (the old: one pattern, mouths broken).</summary>
         static float modeStep;
         const double JCell = 4;
@@ -110,6 +112,8 @@ namespace Rally.Editor
                 var uv = new List<Vector2>(); mesh.GetUVs(0, uv); rm.Uv = uv.ToArray();
                 var uv1 = new List<Vector2>(); mesh.GetUVs(1, uv1); rm.Uv1 = uv1.ToArray();
                 var uv2 = new List<Vector2>(); mesh.GetUVs(2, uv2); rm.Uv2 = uv2.Count == v.Length ? uv2.ToArray() : null;
+                var uv3 = new List<Vector2>(); mesh.GetUVs(3, uv3); rm.Uv3 = uv3.Count == v.Length ? uv3.ToArray() : null;
+                if (rm.Uv3 != null) layered = true;
                 rm.TarmacIdx = (int)mesh.GetSubMesh(0).indexCount;
                 for (int i = 0; i < v.Length; i++) { rm.P[i] = new double2(kv.Key.Origin.E + v[i].x, kv.Key.Origin.N + v[i].z); rm.Y[i] = v[i].y; }
                 int mi = jMeshes.Count; jMeshes.Add(rm);
@@ -164,17 +168,24 @@ namespace Rally.Editor
                     Tarmac = t < rm.TarmacIdx, M = m, T = t,
                 };
                 h.U = jn ? 0.5f + (h.Half - u) / (2 * h.Half) : u;
+                float cov = 0;
+                if (rm.Uv3 != null) { h.L = rm.Uv3[i0].x * f0 + rm.Uv3[i1].x * f1 + rm.Uv3[i2].x * f2; cov = rm.Uv3[i0].y * f0 + rm.Uv3[i1].y * f1 + rm.Uv3[i2].y * f2; }
                 h.Kerb = jn ? u : h.Half - math.abs((u - 0.5f) * 2 * h.Half);
                 if (jn) { h.G = m2x; h.X = m2y; h.ML = h.MR = 99f; }
                 else
                 {
                     h.ModeL = modeStep > 0 ? (int)math.round(m2x / modeStep) : 0; h.ML = m2x - modeStep * h.ModeL;
                     h.ModeR = modeStep > 0 ? (int)math.round(m2y / modeStep) : 0; h.MR = m2y - modeStep * h.ModeR;
+                    // Mode 3 and up (RibbonMesh.EdgeOnlyMode): the edge line's mode only, the shoulder stays.
+                    if (h.ModeL >= 3) { h.ModeL -= 3; h.KeepL = true; }
+                    if (h.ModeR >= 3) { h.ModeR -= 3; h.KeepR = true; }
                 }
                 float s = RoadConstants.RoadShoulder / (2 * h.Half);
                 h.Skirt = h.U < -s - 1e-3f || h.U > 1 + s + 1e-3f;
                 // Rally/Road leaves out the shoulder and skirt in a junction mouth on that side: not drawn.
-                if (!jn && (h.U < 0 || h.U > 1) && math.abs(h.U < 0.5f ? h.ML : h.MR) < MouthKeepAt(math.abs(Across(h)) - h.Half)) continue;
+                if (!jn && (h.U < 0 || h.U > 1) && !(h.U < 0.5f ? h.KeepL : h.KeepR) && math.abs(h.U < 0.5f ? h.ML : h.MR) < MouthKeepAt(math.abs(Across(h)) - h.Half)) continue;
+                // A shoulder lying on another road's carriageway (UV3.y): not drawn.
+                if (!jn && cov > 0.01f && math.abs(Across(h)) > h.Half + 0.02f) continue;
                 // A point on an edge two triangles of one strip share is one surface, not two.
                 bool same = false;
                 foreach (var o in into) if (math.abs(o.Y - h.Y) < 1e-3f && math.abs(o.U - h.U) < 1e-3f && math.abs(o.V - h.V) < 1e-3f) { same = true; break; }
@@ -191,7 +202,18 @@ namespace Rally.Editor
             return any;
         }
 
-        /// <summary>Two non-skirt surfaces within 0.15 m of each other (coplanar ribbons: z-fight).</summary>
+        /// <summary>Z-fight: two non-skirt surfaces that Rally/Road cannot order — within 2 cm of each other in one depth layer (a build with
+        /// layers), else within 0.15 m (<see cref="Overlap"/>).</summary>
+        static bool ZFight(List<RHit> hits, float y)
+        {
+            if (!layered) return Overlap(hits, y);
+            for (int i = 0; i < hits.Count; i++)
+                for (int j = i + 1; j < hits.Count; j++)
+                    if (!hits[i].Skirt && !hits[j].Skirt && math.abs(hits[i].Y - y) < 1.5f && math.abs(hits[i].Y - hits[j].Y) < 0.02f && math.abs(hits[i].L - hits[j].L) < 0.5f) return true;
+            return false;
+        }
+
+        /// <summary>Two non-skirt surfaces within 0.15 m of each other (coplanar ribbons; with depth layers one is drawn over the other).</summary>
         static bool Overlap(List<RHit> hits, float y)
         {
             for (int i = 0; i < hits.Count; i++)
@@ -273,7 +295,7 @@ namespace Rally.Editor
                     {
                         HitsAt(Pt(x, off), hits);
                         if (!Top(hits, y, out _)) { g += 0.05f; gapRun = math.max(gapRun, g); if (g > 0.1f && j.GapWhy == null) { var w = new StringBuilder(FormattableString.Invariant($"x {x:0.00} off {off:0.00} y {y:0.00}:")); foreach (var h in hits) w.Append(FormattableString.Invariant($" [y{h.Y:0.000} u{h.U:0.000} v{h.V:0.00} half{h.Half:0.00}{(h.Skirt ? " skirt" : "")}]")); j.GapWhy = w.ToString(); } } else g = 0;
-                        if (Overlap(hits, y)) { o += 0.05f; overRun = math.max(overRun, o); if (j.Why == null) { var w = new StringBuilder(FormattableString.Invariant($"x {x:0.00} off {off:0.00}:")); foreach (var h in hits) w.Append(FormattableString.Invariant($" [m{h.M} t{h.T} y{h.Y:0.000} u{h.U:0.000} v{h.V:0.00} half{h.Half:0.00}{(h.Skirt ? " skirt" : "")}]")); j.Why = w.ToString(); } } else o = 0;
+                        if (ZFight(hits, y)) { o += 0.05f; overRun = math.max(overRun, o); if (j.Why == null) { var w = new StringBuilder(FormattableString.Invariant($"x {x:0.00} off {off:0.00}:")); foreach (var h in hits) w.Append(FormattableString.Invariant($" [m{h.M} t{h.T} y{h.Y:0.000} u{h.U:0.000} v{h.V:0.00} half{h.Half:0.00}{(h.Skirt ? " skirt" : "")}]")); j.Why = w.ToString(); } } else o = 0;
                     }
                     j.Gap = math.max(j.Gap, gapRun); j.Over = math.max(j.Over, overRun);
                 }
@@ -456,7 +478,7 @@ namespace Rally.Editor
                             if (lat > 30) break;
                             HitsAt(q, hits);
                             bool any = Top(hits, y, out var top);
-                            if (Overlap(hits, y))
+                            if (ZFight(hits, y))
                             {
                                 o += 0.05f; overRun = math.max(overRun, o);
                                 if (o > 0.3f && j.Why == null)
@@ -517,7 +539,7 @@ namespace Rally.Editor
                         at.Append(FormattableString.Invariant($" {Field(a, "Way")}{((bool)Field(a, "Forward") ? "+" : "-")}{((bool)Field(a, "Through") ? "T" : "")}@{(float)Field(a, "S"):0.0}/h{(float)Field(a, "Half"):0.00}"));
                     armText[(long)Field(o, "Key")] = at.ToString();
                 }
-            var jrows = new List<(long key, double2 p, int ways, string kind, string reason, int arms, float over, float gap, byte cls)>();
+            var jrows = new List<(long key, double2 p, int ways, string kind, string reason, int arms, float over, float gap, byte cls, float zf)>();
             // What overlaps at junctions: the two top surfaces' parts (carriageway / shoulder) and whether they are one road's width.
             var pairKinds = new SortedDictionary<string, float>(StringComparer.Ordinal);
             string Part(RHit h) => h.U >= 0 && h.U <= 1 ? "carriageway" : "shoulder";
@@ -546,13 +568,14 @@ namespace Rally.Editor
                     for (int i = 0; i + 1 < pts.Count; i++)
                         if (math.distance(pts[i], p) < JunctionProbeR + 8 || math.distance(pts[i + 1], p) < JunctionProbeR + 8) segs.Add((pts[i], pts[i + 1], h));
                 }
-                float over = 0, gap = 0;
+                float over = 0, gap = 0, zf = 0;
                 for (double dx = -JunctionProbeR; dx <= JunctionProbeR + 1e-9; dx += 0.5)
                     for (double dy = -JunctionProbeR; dy <= JunctionProbeR + 1e-9; dy += 0.5)
                     {
                         if (dx * dx + dy * dy > JunctionProbeR * JunctionProbeR) continue;
                         var q = p + new double2(dx, dy);
                         HitsAt(q, hits);
+                        if (ZFight(hits, y)) zf += 0.25f;
                         if (Overlap(hits, y))
                         {
                             over += 0.25f;
@@ -576,11 +599,11 @@ namespace Rally.Editor
                         if (inside && !Top(hits, y, out _)) gap += 0.25f;
                     }
                 var (kind, reason, armsN) = kinds.TryGetValue(kv.Key, out var kk) ? kk : ("n/a", null, 0);
-                jrows.Add((kv.Key, p, ids.Count, kind, reason, armsN, over, gap, Cls(top)));
+                jrows.Add((kv.Key, p, ids.Count, kind, reason, armsN, over, gap, Cls(top), zf));
             }
 
             // ---- P2: give-way lines, centre-line patterns, the edge line across mouths, kerb radii.
-            int gwWant = 0, gwHave = 0, gwWrongArm = 0;
+            int gwWant = 0, gwHave = 0, gwWrongArm = 0, gwStop = 0;
             var radii = new List<float>(); var radiiByKind = new Dictionary<string, List<float>>();
             var gwSpots = new List<(double2 p, double2 dir, float y)>();
             foreach (var (own, tl) in jTables.Values)
@@ -607,14 +630,19 @@ namespace Rally.Editor
                         gwWant++;
                         var dir = (double2)Field(a, "Dir"); var at = (double2)Field(a, "At");
                         var right = new double2(-dir.y, dir.x);   // the approach lane: the incoming driver's right is the arm's left looking out
-                        bool have = false, wrong = false;
+                        bool have = false, wrong = false, stop = false;
                         for (double tt = halfM; tt < halfM + 12 && !have; tt += 0.05)
                             foreach (var lat in new[] { 0.5, 1.5, 2.5 })
                             {
                                 HitsAt(at + dir * tt + right * lat, hits);
-                                foreach (var h in hits) if (h.Jn && (h.Code & 3) == 1 && h.G > 1.05f && h.G < 1.55f && math.abs(math.frac(h.X) - 0.5f) < 0.1f) { have = true; if (h.X < 0) wrong = true; }
+                                foreach (var h in hits)
+                                {
+                                    if (h.Jn && (h.Code & 3) == 1 && h.G > 1.05f && h.G < 1.55f && math.abs(math.frac(h.X) - 0.5f) < 0.1f) { have = true; if (h.X < 0) wrong = true; }
+                                    if (h.Jn && (h.Code & 3) == 2 && h.G > 1.05f && h.G < 1.45f) { have = stop = true; if (h.X < 0 && (h.Code & 8) == 0) wrong = true; }   // NVDB 204
+                                }
                             }
                         if (have) gwHave++;
+                        if (stop) gwStop++;
                         if (wrong) gwWrongArm++;
                         if (gwSpots.Count < 3 && have) gwSpots.Add((at + dir * (halfM + 3), -dir, (float)Field(a, "Y") + RoadConstants.RoadLift));
                     }
@@ -713,18 +741,24 @@ namespace Rally.Editor
             }
             {
                 // Junctions: clean = under 0.5 m² of two surfaces and under 0.5 m² of carriageway without a surface within 12 m.
-                var jcsv = new StringBuilder("key,E,N,lat,lon,ways,arms,kind,reason,overlap_area,gap_area,top_class\n");
+                var jcsv = new StringBuilder("key,E,N,lat,lon,ways,arms,kind,reason,overlap_area,gap_area,top_class,zfight_area\n");
                 foreach (var r in jrows)
                 {
                     var ll = Proj.ToLatLon(new Utm33(r.p.x, r.p.y));
-                    jcsv.Append(string.Format(inv, "{0},{1:0.0},{2:0.0},{3:0.000000},{4:0.000000},{5},{6},{7},{8},{9:0.00},{10:0.00},{11}\n", r.key, r.p.x, r.p.y, ll.Lat, ll.Lon, r.ways, r.arms, r.kind, r.reason?.Replace(',', ';') ?? "", r.over, r.gap, r.cls));
+                    jcsv.Append(string.Format(inv, "{0},{1:0.0},{2:0.0},{3:0.000000},{4:0.000000},{5},{6},{7},{8},{9:0.00},{10:0.00},{11},{12:0.00}\n", r.key, r.p.x, r.p.y, ll.Lat, ll.Lon, r.ways, r.arms, r.kind, r.reason?.Replace(',', ';') ?? "", r.over, r.gap, r.cls, r.zf));
                 }
                 File.WriteAllText(Path.Combine(outDir, "joins_junctions.csv"), jcsv.ToString());
-                bool Clean((long key, double2 p, int ways, string kind, string reason, int arms, float over, float gap, byte cls) r) => r.over < 0.5f && r.gap < 0.5f;
+                bool Clean((long key, double2 p, int ways, string kind, string reason, int arms, float over, float gap, byte cls, float zf) r) => r.over < 0.5f && r.gap < 0.5f;
                 int clean = jrows.FindAll(r => Clean(r)).Count;
                 float so = 0, sg = 0; foreach (var r in jrows) { so += r.over; sg += r.gap; }
                 rep.Append(FormattableString.Invariant($"junction tables: {verdicts.Count} nodes, tiles disagreeing on {disagree}\n"));
                 rep.Append(FormattableString.Invariant($"junctions: {jrows.Count}; clean (overlap and gap under 0.5 m² within {JunctionProbeR:0} m): {clean}; mean overlap area {(jrows.Count > 0 ? so / jrows.Count : 0):0.00} m², mean gap area {(jrows.Count > 0 ? sg / jrows.Count : 0):0.00} m²\n"));
+                {
+                    // With depth layers two surfaces lying on each other are drawn one over the other: what still flickers is the z-fight area.
+                    float sz = 0; foreach (var r in jrows) sz += r.zf;
+                    int zclean = jrows.FindAll(r => r.zf < 0.5f && r.gap < 0.5f).Count, zany = jrows.FindAll(r => r.zf >= 0.5f).Count;
+                    rep.Append(FormattableString.Invariant($"  z-fight (same depth layer, within 2 cm): junctions with ≥ 0.5 m² {zany}; clean by z-fight and gap {zclean}; mean z-fight area {(jrows.Count > 0 ? sz / jrows.Count : 0):0.00} m²\n"));
+                }
                 var byKind = new SortedDictionary<string, (int n, int clean, float over, float gap)>(StringComparer.Ordinal);
                 foreach (var r in jrows)
                 {
@@ -744,7 +778,7 @@ namespace Rally.Editor
                 }
             }
             {
-                rep.Append(FormattableString.Invariant($"give-way lines (N302 §7.3, two-lane paved side arms of Priority nodes, not exits): {gwHave} of {gwWant}; on the wrong lane {gwWrongArm}\n"));
+                rep.Append(FormattableString.Invariant($"give-way lines (N302 §7.3, two-lane paved side arms of Priority nodes, not exits): {gwHave} of {gwWant} (stop lines from NVDB 204 among them: {gwStop}); on the wrong lane {gwWrongArm}\n"));
                 foreach (var kv in patOk) rep.Append(FormattableString.Invariant($"centre line pattern (N302 Table 5.2) {kv.Key}: {kv.Value.ok} of {kv.Value.n} points right\n"));
                 string Stats(List<float> l)
                 {
@@ -783,7 +817,7 @@ namespace Rally.Editor
             // P2 (2026-11-23): a crossing without a through road (a Y), a merge, a hairpin, a 50 zone and an 80 road, a give-way line.
             {
                 Join Spot(double2 p, double2 dir, float y, string kind) => new Join { Kind = kind, P = p, Dir = dir, Y = y };
-                (long key, double2 p, int ways, string kind, string reason, int arms, float over, float gap, byte cls) yRow = default; bool yAny = false;
+                (long key, double2 p, int ways, string kind, string reason, int arms, float over, float gap, byte cls, float zf) yRow = default; bool yAny = false;
                 foreach (var r in jrows) if ((r.kind == "Crossing" || r.reason == "no through pair") && r.ways >= 3 && (!yAny || r.cls < yRow.cls)) { yRow = r; yAny = true; }
                 if (yAny) picks.Add(("y_crossing", Spot(yRow.p, new double2(0, 1), 0, "y")));
                 foreach (var r in jrows) if (r.reason != null && r.reason.StartsWith("merge") && r.cls <= 3) { picks.Add(("merge", Spot(r.p, new double2(0, 1), 0, "merge"))); break; }

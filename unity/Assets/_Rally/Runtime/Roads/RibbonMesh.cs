@@ -76,7 +76,7 @@ namespace Rally.Roads
         }
 
         [StructLayout(LayoutKind.Sequential)]
-        struct Vertex { public float3 Pos; public float3 Normal; public float2 UV; public float2 UV1; public float2 UV2; }
+        struct Vertex { public float3 Pos; public float3 Normal; public float2 UV; public float2 UV1; public float2 UV2; public float2 UV3; }
 
         /// <summary>A cross-section of a strip: its rows lie along <see cref="N"/> (× <see cref="Scale"/> at a mitre), or at <see cref="Rows"/> on a mouth.</summary>
         struct Station
@@ -103,7 +103,160 @@ namespace Rally.Roads
             /// the stretches (along S) where its shoulder and skirt on that side are left out (the side road's surface is there).</summary>
             public List<Station> Inserts;
             public List<(float a, float b, int side)> Gaps;
+            /// <summary>Its depth layer (<see cref="AssignLayers"/>), and per sample: another run's carriageway or shoulder comes within reach.</summary>
+            public float Layer;
+            public List<(int seg, int o, int oseg)> Near;
+            /// <summary>The samples' positions and graded heights (copies, for the hot loops).</summary>
+            public double2[] P; public float[] Y;
         }
+
+        /// <summary>
+        /// Where two roads' surfaces lie on each other (a dual carriageway drawn 10.5 m wide each, a slip road, a road beside another, an old
+        /// mouth), Rally/Road orders them by a layer (UV3.x: a depth bias of <see cref="LayerStep"/> per step, positions unchanged), so the
+        /// higher one is drawn whole and nothing flickers (<see cref="AssignLayers"/>): 3 per level (the run; + 1 by its heading,
+        /// <see cref="SawLayer"/>; its junction polygons + 2).
+        /// </summary>
+        public const int MaxLevel = 15;
+
+        /// <summary>The depth bias of one layer in normalised device depth (Rally/Road): two steps of a 24-bit depth buffer. Few levels are
+        /// used (the bias of the top one is what a far road gains over what stands in front of it).</summary>
+        public const float LayerStep = 2.5e-7f;
+
+        /// <summary>
+        /// Each run's layer (<see cref="Strip.Layer"/>). Two runs whose drawn carriageways and shoulders come within reach of each other (segments
+        /// in one grid cell, at most 1 m apart in height) are ordered: by class (the higher on top), then a road that is a side arm at a
+        /// junction under one that is not, then by id; each run goes one level over the highest of the runs below it that it touches (few
+        /// levels: a run that touches nothing stays at 0). Also lists per run the other runs' segments near enough that one of its shoulders
+        /// may lie on their carriageway (<see cref="Strip.Near"/>). After the junctions are planned (what is drawn is known).
+        /// </summary>
+        static void AssignLayers(List<Strip> strips, Dictionary<long, List<(int strip, int seg)>> grid, HashSet<int> sideArms)
+        {
+            var near = scratchNear; near.Clear();
+            if (clsOf.Length < strips.Count) clsOf = new int[strips.Count * 2];
+            for (int i = 0; i < strips.Count; i++) clsOf[i] = math.clamp((int)RoadGraph.ClassOf(strips[i].Line.Kind), 0, 5);
+            // A cell's entries come run by run (Grid adds them so): only pairs of two runs are tried.
+            foreach (var cell in grid.Values)
+            {
+                if (cell.Count < 2 || cell[0].strip == cell[cell.Count - 1].strip) continue;
+                for (int a = 0; a < cell.Count; a++)
+                {
+                    var (sa, ia) = cell[a]; var A = strips[sa];
+                    int b = a + 1;
+                    while (b < cell.Count && cell[b].strip == sa) b++;
+                    if (b == cell.Count) break;
+                    double2 a0 = A.P[ia], a1 = A.P[ia + 1], alo = math.min(a0, a1), ahi = math.max(a0, a1);
+                    float ay = A.Y[ia] + A.Y[ia + 1];
+                    bool aDrawn = SegDrawn(A, ia);
+                    for (; b < cell.Count; b++)
+                    {
+                        var (sb, ib) = cell[b];
+                        var B = strips[sb];
+                        double2 b0 = B.P[ib], b1 = B.P[ib + 1];
+                        double reach = A.Line.Lanes.Half + B.Line.Lanes.Half + 2 * RoadConstants.RoadShoulder;
+                        if (math.any(math.min(b0, b1) > ahi + reach) || math.any(math.max(b0, b1) < alo - reach)) continue;
+                        if (math.abs(ay - (B.Y[ib] + B.Y[ib + 1])) * 0.5f > 1f) continue;
+                        double d2 = SegSegDist2(a0, a1, b0, b1);
+                        if (d2 > reach * reach) continue;
+                        // Either segment may have a shoulder on the other's carriageway (OnOtherCarriageway looks only there).
+                        double reachS = reach - RoadConstants.RoadShoulder;
+                        if (d2 <= reachS * reachS && !EndToEnd(A, B))
+                        {
+                            (A.Near ??= new List<(int, int, int)>(8)).Add((ia, sb, ib));
+                            (B.Near ??= new List<(int, int, int)>(8)).Add((ib, sa, ia));
+                        }
+                        // Ordered when their carriageways and a shoulder's width overlap (a capsule test: a side road cut at a junction
+                        // polygon would touch its main road through its round end with both shoulders counted, and every such link adds a level).
+                        double reachL = A.Line.Lanes.Half + B.Line.Lanes.Half + RoadConstants.RoadShoulder + 0.5;
+                        if (d2 <= reachL * reachL && aDrawn && SegDrawn(B, ib))
+                            near.Add(sa < sb ? ((long)sa << 32) | (uint)sb : ((long)sb << 32) | (uint)sa);
+                    }
+                }
+            }
+            foreach (var st in strips)
+            {
+                if (st.Near == null) continue;
+                st.Near.Sort(nearOrder);
+                int w = 0;
+                for (int r = 0; r < st.Near.Count; r++) if (w == 0 || st.Near[r] != st.Near[w - 1]) st.Near[w++] = st.Near[r];   // a pair seen in several cells once
+                st.Near.RemoveRange(w, st.Near.Count - w);
+            }
+            var adj = scratchAdj; adj.Clear();
+            foreach (var key in near)
+            {
+                int x = (int)(key >> 32), y = (int)(key & 0xffffffff);
+                if (!adj.TryGetValue(x, out var lx)) adj[x] = lx = new List<int>(4);
+                if (!adj.TryGetValue(y, out var ly)) adj[y] = ly = new List<int>(4);
+                lx.Add(y); ly.Add(x);
+            }
+            // Lowest first: each run one level over the highest it touches among those already placed.
+            int Rank(int s) => (5 - clsOf[s]) * 2 + (sideArms.Contains(s) ? 0 : 1);
+            var order = new int[strips.Count];
+            for (int i = 0; i < order.Length; i++) order[i] = i;
+            System.Array.Sort(order, (x, y) =>
+            {
+                int c = Rank(x).CompareTo(Rank(y));
+                if (c != 0) return c;
+                c = strips[x].Line.Id.CompareTo(strips[y].Line.Id);
+                return c != 0 ? c : x.CompareTo(y);
+            });
+            var level = new int[strips.Count];
+            var placed = new bool[strips.Count];
+            foreach (var si in order)
+            {
+                int lv = 0;
+                if (adj.TryGetValue(si, out var l)) foreach (var o in l) if (placed[o]) lv = math.max(lv, level[o] + 1);
+                level[si] = math.min(lv, MaxLevel); placed[si] = true;
+                strips[si].Layer = 3 * level[si];
+            }
+        }
+
+        /// <summary>Two runs of one width joined end to end (a joint, mitred): neither's shoulder is left out on the other's carriageway (at a
+        /// bend the inner shoulder lies in the other's capsule but on its own side of the mitre).</summary>
+        static bool EndToEnd(Strip a, Strip b)
+        {
+            if (a.Line.Lanes.Half != b.Line.Lanes.Half) return false;
+            int na = a.P.Length - 1, nb = b.P.Length - 1;
+            for (int ea = 0; ea < 2; ea++)
+                for (int eb = 0; eb < 2; eb++)
+                {
+                    double2 pa = ea == 0 ? a.P[0] : a.P[na], pb = eb == 0 ? b.P[0] : b.P[nb];
+                    if (math.distancesq(pa, pb) > 1e-4) continue;
+                    double2 da = math.normalizesafe(ea == 0 ? a.P[1] - a.P[0] : a.P[na - 1] - a.P[na]);
+                    double2 db = math.normalizesafe(eb == 0 ? b.P[1] - b.P[0] : b.P[nb - 1] - b.P[nb]);
+                    if (math.dot(da, db) < -0.5) return true;   // they go on from each other within 60°
+                }
+            return false;
+        }
+
+        /// <summary>Some of the segment is drawn (a cut may lie inside it).</summary>
+        static bool SegDrawn(Strip st, int i)
+        {
+            float a = st.Smp[i].S, b = st.Smp[i + 1].S;
+            foreach (var (x, y) in st.Drawn) if (y > a + 0.01f && x < b - 0.01f) return true;
+            return false;
+        }
+
+        static readonly HashSet<long> scratchNear = new HashSet<long>();
+        static readonly System.Comparison<(int seg, int o, int oseg)> nearOrder = (x, y) => x.seg != y.seg ? x.seg.CompareTo(y.seg) : x.o != y.o ? x.o.CompareTo(y.o) : x.oseg.CompareTo(y.oseg);
+        static int[] clsOf = new int[256];
+        static readonly Dictionary<int, List<int>> scratchAdj = new Dictionary<int, List<int>>();
+
+        /// <summary>Squared distance between segments a0–a1 and b0–b1.</summary>
+        static double SegSegDist2(double2 a0, double2 a1, double2 b0, double2 b1)
+        {
+            if (Cross(a0, a1, b0, b1, out _)) return 0;
+            return math.min(math.min(PtSeg2(a0, b0, b1), PtSeg2(a1, b0, b1)), math.min(PtSeg2(b0, a0, a1), PtSeg2(b1, a0, a1)));
+        }
+
+        static double PtSeg2(double2 p, double2 a, double2 b)
+        {
+            double2 ab = b - a; double l2 = math.lengthsq(ab);
+            double t = l2 > 1e-12 ? math.saturate(math.dot(p - a, ab) / l2) : 0;
+            return math.distancesq(p, a + ab * t);
+        }
+        /// <summary>The along-the-road part of the layer: by the way's heading (one half-plane of directions + 1), so a way lying on itself
+        /// (out and back) differs by one where its two legs overlap.</summary>
+        static float SawLayer(double2 n) => math.dot(n, new double2(0.8, -0.6)) > 0 ? 1 : 0;
 
         /// <summary>Where a side road's ribbon ends: its end station (S) on the main road's carriageway edge, flared to the kerb radius
         /// (the old mouths of Fallback nodes), or square at a junction's cut (R = 0: the junction polygon goes on from there).</summary>
@@ -156,9 +309,10 @@ namespace Rally.Roads
                 stripOf[li] = -1;
                 if (s == null || s.Count < 2) continue;
                 stripOf[li] = strips.Count;
-                var st = new Strip { Line = line, Smp = s, N = new double2[s.Count], Scale = new float[s.Count], Cov = new bool[s.Count] };
+                var st = new Strip { Line = line, Smp = s, N = new double2[s.Count], Scale = new float[s.Count], Cov = new bool[s.Count], P = new double2[s.Count], Y = new float[s.Count] };
                 for (int i = 0; i < s.Count; i++)
                 {
+                    st.P[i] = s[i].P; st.Y[i] = s[i].RoadY;
                     double2 prev = s[math.max(0, i - 1)].P, next = s[math.min(s.Count - 1, i + 1)].P;
                     double2 t = math.normalizesafe(next - prev, new double2(1, 0));
                     st.N[i] = new double2(-t.y, t.x); st.Scale[i] = 1; st.Cov[i] = s[i].Covered;
@@ -180,6 +334,9 @@ namespace Rally.Roads
                     if (!(st.Cov[i] && st.Cov[i + 1])) AddDrawn(st.Drawn, st.Smp[i].S, st.Smp[i + 1].S);   // inside a junction the major road's ribbon is the surface
             ApplyJunctions(strips, plans);
             Mouths(strips, grid);
+            var sideArms = new HashSet<int>();
+            foreach (var j in junctions) foreach (var a in j.Arms) if (!a.Through && stripOf[a.Line] >= 0) sideArms.Add(stripOf[a.Line]);
+            AssignLayers(strips, grid, sideArms);
             JunctionsBuilt?.Invoke(own, junctions, lines);
             return new BuildPlan { Strips = strips, Plans = plans, Zone = zoneKmh, Gen = ++planGen };
         }
@@ -187,6 +344,7 @@ namespace Rally.Roads
         static Mesh MakeMesh(BuildPlan bp, Utm33 origin, Bounds25833? own)
         {
             var strips = bp.Strips; var plans = bp.Plans; var zoneKmh = bp.Zone;
+            wStrips = strips;
             LastJunctionSurfaces = new List<JunctionPatch>();
             var verts = scratchVerts; int nv = 0;
             IndexBuffer tarmac = scratchTarmac, gravel = scratchGravel;
@@ -194,8 +352,9 @@ namespace Rally.Roads
             List<Station> stations = scratchStations, extra = scratchExtra;
             // Per run, by row: the offset from the centre, its sign, the skirt's extra reach and drop, the surface lift, u.
             float[] rowOff = new float[Rows], rowSign = new float[Rows], rowOut = new float[Rows], rowDrop = new float[Rows], rowLift = new float[Rows], rowU = new float[Rows];
-            foreach (var st in strips)
+            for (wSi = 0; wSi < strips.Count; wSi++)
             {
+                var st = strips[wSi];
                 var line = st.Line; var smp = st.Smp;
                 float half = line.Lanes.Half, shoulder = RoadConstants.RoadShoulder, along = AlongScale(line.WayLength);
                 var idx = line.Paved ? tarmac : gravel;
@@ -218,11 +377,13 @@ namespace Rally.Roads
                     scratchVerts = verts;
                 }
                 int seg = 0, prevCode = -1, prevOut = -1;
+                wNear = 0;
                 lastSignNeg = lastSignPos = -1;   // before the first mouth d < 0
                 for (int i = 0; i < stations.Count; i++)
                 {
                     var q = stations[i];
                     while (seg + 2 < smp.Count && smp[seg + 1].S <= q.S + 1e-4f) seg++;
+                    wSeg = seg;
                     bool shortSight = smp[seg].ShortSight || smp[math.min(seg + 1, smp.Count - 1)].ShortSight;
                     int code = RoadMarkings.RibbonCode(RoadMarkings.Centre(kmh, shortSight, oneway), wide);
                     // Where the line changes the station is written twice, so each quad has one code (Rally/Road interpolates UV1).
@@ -248,7 +409,8 @@ namespace Rally.Roads
                     prevOut = outBase; prevCode = code;
                 }
             }
-            EmitJunctions(plans, own, origin, ref verts, ref nv, tarmac, gravel);
+            wStrips = null;
+            EmitJunctions(plans, strips, own, origin, ref verts, ref nv, tarmac, gravel);
             if (nv == 0 || tarmac.N + gravel.N == 0) return null;
             var data = Mesh.AllocateWritableMeshData(1);
             var md = data[0];
@@ -257,7 +419,8 @@ namespace Rally.Roads
                 new VertexAttributeDescriptor(VertexAttribute.Normal, VertexAttributeFormat.Float32, 3),
                 new VertexAttributeDescriptor(VertexAttribute.TexCoord0, VertexAttributeFormat.Float32, 2),
                 new VertexAttributeDescriptor(VertexAttribute.TexCoord1, VertexAttributeFormat.Float32, 2),
-                new VertexAttributeDescriptor(VertexAttribute.TexCoord2, VertexAttributeFormat.Float32, 2));
+                new VertexAttributeDescriptor(VertexAttribute.TexCoord2, VertexAttributeFormat.Float32, 2),
+                new VertexAttributeDescriptor(VertexAttribute.TexCoord3, VertexAttributeFormat.Float32, 2));
             NativeArray<Vertex>.Copy(verts, 0, md.GetVertexData<Vertex>(), 0, nv);
             md.SetIndexBufferParams(tarmac.N + gravel.N, IndexFormat.UInt32);
             var ib = md.GetIndexData<uint>();
@@ -359,6 +522,29 @@ namespace Rally.Roads
             var uv1 = new float2(half + 16 * code, q.Inside); var uv2 = new float2(mouthNeg, mouthPos);
             float v = q.S * along / 4f;
             bool clamp = q.RowP == null && !NearGap(st, q.S);
+            float layer = st.Layer + SawLayer(q.N);
+            // A shoulder (and its skirt) lying on another road's carriageway is not drawn (Rally/Road): that road's surface is there.
+            float coverNeg = 0, coverPos = 0;
+            if (st.Near != null)
+            {
+                while (wNear < st.Near.Count && st.Near[wNear].seg < wSeg - 1) wNear++;
+                // Only a shoulder lying wholly on other carriageways (just past the edge and just inside its outer line): one partly on
+                // another road is kept (drawn under or over it by layer) rather than leave a hole beyond that road's edge.
+                const double inner = 0.1 / RoadConstants.RoadShoulder, outer = 1 - inner;
+                double2 pn, pp, pn2, pp2;
+                if (q.RowP != null)
+                {
+                    pn = math.lerp(q.RowP[2], q.RowP[1], inner); pp = math.lerp(q.RowP[3], q.RowP[4], inner);
+                    pn2 = math.lerp(q.RowP[2], q.RowP[1], outer); pp2 = math.lerp(q.RowP[3], q.RowP[4], outer);
+                }
+                else
+                {
+                    double o = half * q.Scale + 0.1, o2 = half * q.Scale + RoadConstants.RoadShoulder - 0.1;
+                    pn = q.P - q.N * o; pp = q.P + q.N * o; pn2 = q.P - q.N * o2; pp2 = q.P + q.N * o2;
+                }
+                coverNeg = OnOtherCarriageway(st, pn, q.Y) && OnOtherCarriageway(st, pn2, q.Y) ? 1 : 0;
+                coverPos = OnOtherCarriageway(st, pp, q.Y) && OnOtherCarriageway(st, pp2, q.Y) ? 1 : 0;
+            }
             for (int k = 0; k < Rows; k++)
             {
                 double2 p;
@@ -381,11 +567,42 @@ namespace Rally.Roads
                 ref var vx = ref verts[nv++];
                 vx.Pos = new float3((float)(p.x - origin.E), y, (float)(p.y - origin.N));
                 vx.Normal = new float3(0, 1, 0); vx.UV = new float2(rowU[k], v); vx.UV1 = uv1; vx.UV2 = uv2;
+                vx.UV3 = new float2(layer, k <= 1 ? coverNeg : k >= 4 ? coverPos : 0);
             }
+        }
+
+        /// <summary>The build's strips and segment grid while its stations are written (<see cref="MakeMesh"/>), and the strip being written.</summary>
+        static List<Strip> wStrips; static int wSi, wSeg, wNear;
+
+        /// <summary>The point lies on the drawn carriageway of another run near the segment being written (<see cref="Strip.Near"/>), within
+        /// 0.6 m of <paramref name="y"/>.</summary>
+        static bool OnOtherCarriageway(Strip st, double2 p, float y)
+        {
+            for (int k = wNear; k < st.Near.Count && st.Near[k].seg <= wSeg + 1; k++)
+            {
+                var (_, oi, os) = st.Near[k];
+                var o = wStrips[oi];
+                int oseg = os;
+                {
+                    double2 ap = o.P[oseg], ab = o.P[oseg + 1] - ap; double l2 = math.lengthsq(ab); if (l2 < 1e-9) continue;
+                    double tr = math.dot(p - ap, ab) / l2, t = math.saturate(tr);
+                    if (oseg == 0 && tr < 0 || oseg + 2 == o.P.Length && tr > 1) continue;   // past the run's end (a joint's other run starts there)
+                    float half = o.Line.Lanes.Half;
+                    if (math.distancesq(p, ap + ab * t) > half * half) continue;
+                    if (math.abs(math.lerp(o.Y[oseg], o.Y[oseg + 1], (float)t) - y) > 0.6f) continue;
+                    float so = math.lerp(o.Smp[oseg].S, o.Smp[oseg + 1].S, (float)t);
+                    if (!IsDrawn(o.Drawn, so)) continue;
+                    return true;
+                }
+            }
+            return false;
         }
 
         /// <summary>UV2 of a mouth = (S − its centre) / its half length + this × the edge line's mode (0 broken, 1 dashed, 2 solid).</summary>
         public const float MouthModeStep = 200f;
+        /// <summary>Added to a mouth's mode where only the edge line takes it and the shoulder stays (a side road running under the main road:
+        /// a merge, a cluster arm; their shoulders are left out where they lie on its carriageway, UV3.y).</summary>
+        public const int EdgeOnlyMode = 3;
         static float MouthOffset(float uv2) => uv2 - MouthModeStep * math.round(uv2 / MouthModeStep);
         /// <summary>The sign of the last mouth value written on either side of the run being written (<see cref="WriteStation"/>): past a mouth
         /// the far value keeps it, so the value interpolated along a quad does not pass through 0 between two mouths.</summary>

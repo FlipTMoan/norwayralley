@@ -520,3 +520,11 @@
   to scripts that change directory, and look at the "copied" list before trusting it.
 - An 8 m roundabout entry radius made every ring corner fail to sharp ones; read the build's own radius table (the test prints
   it) before tuning a constant by pictures.
+- A still image does not show z-fighting: two coplanar surfaces render as a stable patchwork in one frame. Measure it (two surfaces
+  in one depth layer within 2 cm) instead of trusting before/after shots, and say which metric changed meaning (overlap vs z-fight).
+- Profile before optimising: three rounds of guessing (arrays, pair lists, dedupe) on the cover test moved the total by a few ms; a
+  per-stage stopwatch showed where the time actually was (polygon planning, station writing) within one run.
+- A depth bias per layer must be bounded: every link in the "touches" graph can add a level, and a capsule test (round ends, both
+  shoulders) links a cut side road to its main road through the polygon between them. Check the level histogram, not just the result.
+- Clipping a shoulder because one point of it lies on another carriageway left holes beyond that road's edge; clip only what lies wholly
+  on it, and accept the overlap (ordered by layer) for the rest.

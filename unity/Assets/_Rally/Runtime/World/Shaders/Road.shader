@@ -39,13 +39,23 @@ Shader "Rally/Road"
     float4 _Tint;
     float _Gravel;
     CBUFFER_END
-    struct Attributes { float4 positionOS : POSITION; float3 normalOS : NORMAL; float2 uv : TEXCOORD0; float2 uv1 : TEXCOORD1; float2 uv2 : TEXCOORD2; };
-    struct Varyings { float4 positionCS : SV_POSITION; float3 positionWS : TEXCOORD0; float3 normalWS : TEXCOORD1; float2 uv : TEXCOORD2; float halfW : TEXCOORD3; float inside : TEXCOORD4; float2 mouth : TEXCOORD5; float2 mark : TEXCOORD6; };
+    struct Attributes { float4 positionOS : POSITION; float3 normalOS : NORMAL; float2 uv : TEXCOORD0; float2 uv1 : TEXCOORD1; float2 uv2 : TEXCOORD2; float2 uv3 : TEXCOORD3; };
+    struct Varyings { float4 positionCS : SV_POSITION; float3 positionWS : TEXCOORD0; float3 normalWS : TEXCOORD1; float2 uv : TEXCOORD2; float halfW : TEXCOORD3; float inside : TEXCOORD4; float2 mouth : TEXCOORD5; float2 mark : TEXCOORD6; float cover : TEXCOORD7; };
+    // RibbonMesh.LayerStep: the depth bias of one layer (UV3.x), in normalised device depth.
+    #define RALLY_LAYER_STEP 2.5e-7
     Varyings Vert(Attributes v)
     {
         Varyings o;
         o.positionWS = TransformObjectToWorld(v.positionOS.xyz);
         o.positionCS = TransformWorldToHClip(o.positionWS);
+        // Two roads lying on each other (a dual carriageway, a slip road, an old mouth): the higher layer wins by a depth bias, positions
+        // unchanged (RibbonMesh.AssignLayers), so nothing flickers and the seams stay closed.
+        #if UNITY_REVERSED_Z
+        o.positionCS.z += v.uv3.x * RALLY_LAYER_STEP * o.positionCS.w;
+        #else
+        o.positionCS.z -= v.uv3.x * RALLY_LAYER_STEP * o.positionCS.w;
+        #endif
+        o.cover = v.uv3.y;
         o.normalWS = TransformObjectToWorldNormal(v.normalOS);
         // UV1.x = half + 16 × code (each triangle has one code: RibbonMesh writes a station twice where it changes).
         float code = floor(v.uv1.x / 16 + 1e-4);
@@ -68,13 +78,16 @@ Shader "Rally/Road"
     float MouthAt(Varyings i, out float mode) { float m = i.uv.x < 0.5 ? i.mouth.x : i.mouth.y; mode = round(m / 200); return m - 200 * mode; }
     // In a junction mouth on this side (another surface is there past the carriageway edge): 1, else 0. Past the edge (e metres) the
     // mouth narrows like the side road's kerb fillet (RibbonMesh.MouthKeep), so the shoulder left out is always under an old mouth's flare.
-    float InMouth(Varyings i, float e) { if (Junction(i)) return 0; float mode; return step(abs(MouthAt(i, mode)), 1 - 0.36 * sqrt(clamp(e, 0, 1.6))); }
+    // Mode 3 and up (RibbonMesh.EdgeOnlyMode): only the edge line takes the mouth, the shoulder stays.
+    float InMouth(Varyings i, float e) { if (Junction(i)) return 0; float mode; float m = MouthAt(i, mode); return mode > 2.5 ? 0 : step(abs(m), 1 - 0.36 * sqrt(clamp(e, 0, 1.6))); }
     // The ragged outer edge of the shoulder: 1 = keep. Skirts (|across| past the shoulder) are kept; in a mouth nothing past
     // the carriageway edge is.
     float EdgeKeep(Varyings i)
     {
         float across = abs(AcrossOf(i)), outer = i.halfW + RALLY_SHOULDER;
         if (across > i.halfW && InMouth(i, across - i.halfW) > 0.5) return -1;
+        // A shoulder lying on another road's carriageway (UV3.y, RibbonMesh.OnOtherCarriageway): that road's surface is there.
+        if (!Junction(i) && across > i.halfW + 0.02 && i.cover > 0.01) return -1;
         if (across > outer + 0.01) return 1;
         float ragged = VNoise(i.positionWS.xz * 2.3) * 0.65 + VNoise(i.positionWS.xz * 7.1) * 0.35;
         return ragged - saturate((across - (outer - 0.45)) / 0.45) + 0.02;
@@ -218,6 +231,7 @@ Shader "Rally/Road"
                             centre = Band(across, w) * dash;
                             // Across a mouth: broken, dashed 2 m / 2 m (a give-way junction) or solid (a private access).
                             float mode; float m = MouthAt(i, mode);
+                            if (mode > 2.5) mode -= 3;   // RibbonMesh.EdgeOnlyMode
                             if (abs(m) < 1) edgeLine *= mode < 0.5 ? 0 : mode < 1.5 ? step(frac(along / 4), 0.5) : 1;
                         }
                         else

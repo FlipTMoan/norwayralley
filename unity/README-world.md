@@ -349,13 +349,30 @@ Port of `legacy-js/src/bridges.js` (`Roads/Bridges.cs`, `Roads/BridgeMesh.cs`).
   fills the node. A roundabout ring is always the through pair (its entries give way).
 - **Main road**: a station at each tangent point (`RowsAt`, on the lines its quads are drawn along), its shoulder and skirt
   left out exactly between them (`Strip.Gaps`), UV2 the same stretch with the edge line's mode.
-- **Fallback** (drawn as before): more than 6 arms, bridges/tunnels within 30 m, a height step over 0.3 m, a merge under 32°
-  (by the crossing angle or the arms' directions), a side road that is still within 4 m of the main road's edge 8–15 m past the
-  cut ("runs along": its shoulder would lie on the main road's, plan P4), no corner (the edges never cross), mouths on one side
-  that overlap even with the smallest radii, a polygon that stays non-simple, a side arm ending inside its cut, and a **cluster**:
-  another junction node within 12 m along one of the arms it cuts (both drawn the old way; the table lists nodes up to 45 m outside the tile
-  so both tiles at a border see the same neighbours). Every tile checks every polygon near it the same way and keeps only those
-  of the nodes it owns.
+- **Depth layers** (2026-11-24, `RibbonMesh.AssignLayers`, Rally/Road): where two roads' surfaces lie on each other (a dual carriageway
+  drawn 10.5 m wide each, a slip road, a road beside another, a side road under its main road) they are drawn one over the other
+  instead of flickering: UV3.x is a layer, Rally/Road biases the depth by `LayerStep` (2.5e-7, two steps of a 24-bit depth buffer)
+  per step, positions unchanged so seams stay closed. Runs that touch where drawn (carriageway and shoulder within reach, at most 1 m
+  apart in height) are ordered by class, then a side arm under a road that is not, then id; each goes one level over the highest it
+  touches (few levels, ≤ 15); +1 by heading (a way lying on itself out and back), junction polygons +2 over their main road.
+  **Shoulders on another carriageway** (UV3.y): a shoulder lying wholly on another road's drawn carriageway (just past the edge and
+  just inside its outer line) is not drawn, with its skirt — that road's surface is there (`OnOtherCarriageway`, from the pairs found
+  for the layers).
+- **Merge** nodes (P4 as a layered taper, `JunctionKind.Merge`): a side arm within 32° of the main road (or running along it after the
+  cut) is not cut and gets no polygon: it runs under the main road to the node, the main road's shoulder is left out where it lies on
+  the side road's carriageway, and the main road's edge line on that side is dashed (an access: solid) over the side road's footprint
+  from the node to the nose, where its carriageway leaves the main one (`MergeMouth`, up to 120 m); the side road's own edge line forms
+  the gore's V from there. Such a mouth's mode carries `RibbonMesh.EdgeOnlyMode` (+3): only the edge line takes it, the main road's
+  shoulder stays (it is left out only where it lies on the side road's carriageway). The same "under" drawing (square corners, no fillet) takes the arms that cannot be cut cleanly — a
+  **cluster** arm with another junction node within 12 m along it (`JunctionArm.Butt`: its cut would cut into the other junction), no
+  corner that fits, a side arm ending inside its cut, a polygon that stays non-simple, mouths that overlap even with sharp corners —
+  and every arm of a Crossing that cannot be cut (a shallow fork, a crossing in a cluster: `RoadJunction.Under`). The node's reason
+  says why (`Merge (cluster)`, `Priority (no corner)` where some arms still have fillets).
+- **Fallback** (drawn as before: mouths from `Covered`): more than 6 arms, bridges/tunnels within 30 m, a height step over 0.3 m (a side
+  road run under a lower main road would show through). The table lists nodes up to 45 m outside the tile so both tiles at a border
+  see the same neighbours; every tile checks every polygon near it the same way and only the owner writes its mesh.
+- **Corner radii per corner**: each fillet takes the largest radius up to the try's that fits there (an oblique side road keeps the
+  norm's 16 m at its obtuse corner where the acute one cannot).
 - **Markings (N302, `RoadMarkings`)**: UV1.x = half width + 16 × code (each station has one code; where it changes the station
   is written twice). Centre line by the limit (OSM `maxspeed`, else NVDB's zone when the tile's signs are in, else the class
   default): 3 m / 1 m at ≤ 50 km/h, 9/3 at 60, at ≥ 70 3/9 where the sight is ≥ L_ko (230/280/330 m) and 9/3 where it is shorter
@@ -387,9 +404,11 @@ Port of `legacy-js/src/bridges.js` (`Roads/Bridges.cs`, `Roads/BridgeMesh.cs`).
   gets the line across its whole width.
 - **Build over two frames**: `RibbonMesh.BuildSteps` plans in one frame and makes the mesh in the next (re-planning if another
   build ran in between: shared scratch buffers); `Build` is both in one call with the same output.
-- Known limits: shallow merges, gores and roads running along the main road stay Fallback (P4 not done); clusters of short ways
-  and dual carriageways drawn 10.5 m wide each still overlap (P6 consolidation not done); OSM `highway=stop` nodes are not read
-  (not in the cached answers); small shoulder slivers where an acute fillet meets the main road's shoulder.
+- Known limits: overlapping roads are ordered, not merged into one outline (dual carriageways drawn 10.5 m wide each share their
+  middle, the higher one's edge line on top); under-drawn arms have square corners; a merge's start leaves a small step where the
+  side road's square end meets the main road's shoulder; OSM `highway=stop` nodes are not read (not in the cached answers); small
+  shoulder slivers where an acute fillet meets the main road's shoulder; the depth bias makes a far road (300 m) win over what stands
+  within ~0.5 m in front of it.
 
 ## Deviations from the JS worth knowing
 

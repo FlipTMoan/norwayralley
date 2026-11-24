@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using System.Globalization;
 using System.IO;
 using System.Text;
@@ -52,7 +53,7 @@ namespace Rally.Tests.World
             return mesh;
         }
 
-        /// <summary>With RALLY_MESH_DUMP set: the mesh as text (vertices with UV0–2, triangles by sub-mesh) for a look from outside Unity.</summary>
+        /// <summary>With RALLY_MESH_DUMP set: the mesh as text (vertices with UV0–3, triangles by sub-mesh) for a look from outside Unity.</summary>
         internal static void Dump(Mesh m, Utm33 origin, string name)
         {
             var dir = System.Environment.GetEnvironmentVariable("RALLY_MESH_DUMP");
@@ -60,9 +61,9 @@ namespace Rally.Tests.World
             Directory.CreateDirectory(dir);
             var sb = new StringBuilder();
             var v = m.vertices; var uv = new List<Vector2>(); var uv1 = new List<Vector2>(); var uv2 = new List<Vector2>();
-            m.GetUVs(0, uv); m.GetUVs(1, uv1); m.GetUVs(2, uv2);
+            m.GetUVs(0, uv); m.GetUVs(1, uv1); m.GetUVs(2, uv2); var uv3 = new List<Vector2>(); m.GetUVs(3, uv3);
             for (int i = 0; i < v.Length; i++)
-                sb.Append(string.Format(CultureInfo.InvariantCulture, "v {0:R} {1:R} {2:R} {3:R} {4:R} {5:R} {6:R} {7:R} {8:R}\n", origin.E + v[i].x, origin.N + v[i].z, v[i].y, uv[i].x, uv[i].y, uv1[i].x, uv1[i].y, uv2[i].x, uv2[i].y));
+                sb.Append(string.Format(CultureInfo.InvariantCulture, "v {0:R} {1:R} {2:R} {3:R} {4:R} {5:R} {6:R} {7:R} {8:R} {9:R} {10:R}\n", origin.E + v[i].x, origin.N + v[i].z, v[i].y, uv[i].x, uv[i].y, uv1[i].x, uv1[i].y, uv2[i].x, uv2[i].y, uv3.Count > 0 ? uv3[i].x : 0, uv3.Count > 0 ? uv3[i].y : 0));
             for (int sm = 0; sm < m.subMeshCount; sm++) { var t = m.GetTriangles(sm); for (int i = 0; i < t.Length; i += 3) sb.Append($"t {t[i]} {t[i + 1]} {t[i + 2]} {sm}\n"); }
             File.WriteAllText(Path.Combine(dir, name + ".txt"), sb.ToString());
         }
@@ -415,24 +416,70 @@ namespace Rally.Tests.World
 
         // ---- Fallbacks ---------------------------------------------------------------------------------------------------------
 
-        /// <summary>A slip road merging at 20° is left to the old mouths (P4), and that is reported.</summary>
+        /// <summary>
+        /// A dual carriageway drawn 10.5 m wide each, 8 m apart: where the two overlap they are in two depth layers (Rally/Road draws one over
+        /// the other, no flicker), and neither's inner shoulder is drawn on the other's carriageway; the outer shoulders are.
+        /// </summary>
         [Test]
-        public void Merge_IsFallback()
+        public void DualCarriageway_OverlapIsOrdered_InnerShouldersLeftOut()
         {
-            var lines = new RoadGraph().SetTile(Key, Tee("tertiary", 20), Flat);
-            var mesh = BuildWithTable(lines, out var js);
+            var a = Way(1, "primary", 300, 504, 500, 504, 700, 504); a.Tags["oneway"] = "yes";
+            var b = Way(2, "primary", 700, 496, 500, 496, 300, 496); b.Tags["oneway"] = "yes";
+            var mesh = Build(Data(a, b), "dual");
             try
             {
-                Assert.AreEqual(JunctionKind.Fallback, js[0].Kind);
-                StringAssert.Contains("merge", js[0].Reason);
+                var mid = At(mesh, Key.Origin, new double2(500 + Off, 500 + Off));
+                Assert.AreEqual(2, mid.Count, "both carriageways over the middle");
+                Assert.GreaterOrEqual(math.abs(mid[0].Layer - mid[1].Layer), 1f, "in two depth layers");
+                // A's inner shoulder (south of its carriageway, 504 − 5.25 − 0.75) lies on B's carriageway: only carriageways there.
+                foreach (var h in At(mesh, Key.Origin, new double2(500 + Off, 504 - HalfM - Sh * 0.5)))
+                    Assert.LessOrEqual(math.abs((h.U - 0.5f) * 2 * h.Half), h.Half + 0.01f, "no shoulder on the other carriageway");
+                // The outer shoulders are drawn.
+                Assert.AreEqual(1, Count(mesh, new double2(500 + Off, 504 + HalfM + Sh * 0.5)), "A's outer shoulder");
+                Assert.AreEqual(1, Count(mesh, new double2(500 + Off, 496 - HalfM - Sh * 0.5)), "B's outer shoulder");
             }
             finally { Object.DestroyImmediate(mesh); }
         }
 
-        /// <summary>Clusters (plan §3.8): a side road that runs into another junction 4 m from the main road is drawn the old way (its cut
-        /// would remove the other junction's road); driveways 8 m apart along a main road are not a cluster.</summary>
+        /// <summary>
+        /// A side road merging at 20° (plan §3.5, P4 as a layered taper): a Merge node, no polygon. The side road runs to the node under the
+        /// main road (a lower depth layer), the main road's shoulder is left out where it lies on the side road's carriageway, and the main
+        /// road's edge line on that side is dashed from the node to the nose (the side carriageway leaves the main one ~31 m out), solid past it.
+        /// </summary>
         [Test]
-        public void Cluster_SideRoadIntoAnotherJunction_Fallback_DrivewaysAlongAMainRoad_Not()
+        public void Merge_SideRoadUnderTheMainRoad_EdgeLineDashedToTheNose()
+        {
+            var lines = new RoadGraph().SetTile(Key, Tee("tertiary", 20), Flat);
+            var mesh = BuildWithTable(lines, out var js);
+            Dump(mesh, Key.Origin, "merge20");
+            try
+            {
+                Assert.AreEqual(JunctionKind.Merge, js[0].Kind, js[0].Reason);
+                var d = new double2(math.cos(math.radians(20)), math.sin(math.radians(20)));
+                // 8 m out the side road's centre: two surfaces, the main road's over the side road's.
+                var both = At(mesh, Key.Origin, new double2(500, 500) + d * 8 + Off);
+                Assert.AreEqual(2, both.Count, "main and side road 8 m out");
+                Assert.AreNotEqual(both[0].Layer, both[1].Layer, "ordered by depth layer");
+                var top = both[0].Layer > both[1].Layer ? both[0] : both[1];
+                Assert.AreEqual(HalfM, top.Half, 0.01, "the main road is the higher layer");
+                // The main road's edge line on the north side (+N): dashed (mode 1) within the mouth at 20 m, out of it at 60 m.
+                RoadJoinTests.Surface Main(double x) { foreach (var h in At(mesh, Key.Origin, new double2(x, 500 + HalfM - 0.35) + Off)) if (!h.Junction && h.Half == HalfM && math.abs((h.U - 0.5f) * 2 * h.Half) < h.Half) return h; Assert.Fail($"main road at {x}"); return default; }
+                var m20 = Main(520); var m60 = Main(560);
+                Assert.Less(math.abs(m20.MouthPos), 1f, "inside the merge 20 m out");
+                Assert.AreEqual(1, m20.ModePos, "dashed");
+                Assert.Greater(math.abs(m60.MouthPos), 1f, "past the nose");
+                // The main road's north shoulder 15 m out lies on the side road's carriageway: not drawn.
+                foreach (var h in At(mesh, Key.Origin, new double2(515, 500 + HalfM + Sh * 0.5) + Off))
+                    Assert.IsFalse(h.Half == HalfM && math.abs((h.U - 0.5f) * 2 * h.Half) > h.Half, "no main shoulder on the side road");
+            }
+            finally { Object.DestroyImmediate(mesh); }
+        }
+
+        /// <summary>Clusters (plan §3.8): a side road that runs into another junction 4 m from the main road is not cut (its cut would remove
+        /// the other junction's road): it runs under the main road to the node, whose edge line is dashed across it; driveways 8 m apart along a
+        /// main road are not a cluster.</summary>
+        [Test]
+        public void Cluster_SideRoadIntoAnotherJunction_RunsUnder_DrivewaysAlongAMainRoad_Not()
         {
             // A residential road from the north ending on the secondary road, with a short street leaving it 4 m out.
             var data = Data(Way(1, "secondary", 300, 500, 400, 500, 500, 500, 600, 500, 700, 500),
@@ -443,8 +490,15 @@ namespace Rally.Tests.World
             {
                 var t = js.Find(j => math.distance(j.P, new double2(500, 500)) < 0.1);
                 Assert.IsNotNull(t);
-                Assert.AreEqual(JunctionKind.Fallback, t.Kind);
+                Assert.AreEqual(JunctionKind.Merge, t.Kind, "its side arm is not cut: it runs under the main road");
                 Assert.AreEqual("cluster", t.Reason);
+                // The side road reaches the main road's edge (no hole): 1 m outside it on the side road's centre one surface or more.
+                Assert.GreaterOrEqual(Count(mesh, new double2(500 + Off, 500 + HalfM + 1)), 1, "the side road at the main road's edge");
+                // The main road's edge line across the side road is dashed (mode 1).
+                var h = At(mesh, Key.Origin, new double2(500 + Off, 500 + HalfM - 0.35));
+                var main = h.Find(x => !x.Junction && math.abs((x.U - 0.5f) * 2 * x.Half) < x.Half && x.Layer == h.ConvertAll(y => y.Layer).Max());
+                Assert.Less(math.abs(main.MouthPos), 1f, "a mouth on the main road over the side road");
+                Assert.AreEqual(1, main.ModePos, "dashed");
             }
             finally { Object.DestroyImmediate(mesh); }
             // Two driveways 8 m apart, on either side of the main road.

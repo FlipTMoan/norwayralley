@@ -15,6 +15,11 @@ namespace Rally.Roads
         /// <summary>No through road (a Y, a fork, a side arm outranking the straight pair): every arm ends at a cut past its fillets and one
         /// polygon fills the node; edge lines run round the fillets, no other line inside (N302 §7.1 rule 1, an uncontrolled junction).</summary>
         Crossing,
+        /// <summary>A Priority node whose side arms all merge (under 32° to the main road, or running along it after a cut: a slip road, a
+        /// fork that opens slowly): no polygon; the side road runs under the main road's surface to the node (RibbonMesh.AssignLayers: the
+        /// main road is the higher layer, its shoulder left out where it lies on the side road's carriageway) and the main road's edge line is
+        /// dashed (an access: solid) from the node to the nose, where the side road's carriageway leaves it (plan §3.5, as a layered taper).</summary>
+        Merge,
     }
 
     /// <summary>One way leaving a junction node: a way through the node gives two arms, a way ending there one.</summary>
@@ -34,6 +39,9 @@ namespace Rally.Roads
         public byte Class;
         /// <summary>One of the through pair of a <see cref="JunctionKind.Priority"/> node.</summary>
         public bool Through;
+        /// <summary>A side arm with another junction node within <see cref="RoadJunctions.ClusterR"/> along it (a dual carriageway's other half,
+        /// a dog-leg): not cut (its cut would cut into the other junction); it runs under the main road to the node (RibbonMesh).</summary>
+        public bool Butt;
     }
 
     /// <summary>A node of the tile's runs where three or more arms meet (a junction), with how the ribbon joins them.</summary>
@@ -42,11 +50,14 @@ namespace Rally.Roads
         public long Key;
         public double2 P;
         public JunctionKind Kind;
-        /// <summary>Why a node is <see cref="JunctionKind.Fallback"/> (null for Priority).</summary>
+        /// <summary>Why a node is <see cref="JunctionKind.Fallback"/> (null for Priority; "cluster" for a Merge node whose arms run under the main
+        /// road because another junction is near along them).</summary>
         public string Reason;
         public List<JunctionArm> Arms = new List<JunctionArm>(4);
         /// <summary>The kerb radii drawn at its corners (0: a sharp corner), set by the ribbon (diagnostics).</summary>
         public List<float> Radii;
+        /// <summary>A Crossing in a cluster: none of its arms is cut, they run to the node one under another (RibbonMesh: a Merge node).</summary>
+        public bool Under;
     }
 
     /// <summary>
@@ -65,8 +76,9 @@ namespace Rally.Roads
         /// checks them for a cluster (<see cref="ClusterR"/>), and both tiles at a border must see the same neighbours.</summary>
         public const double NeighbourReach = Reach + ClusterR;
         /// <summary>A junction node with another junction node this close along one of the arms it cuts (a dual carriageway's two halves, a
-        /// dog-leg, a split island) is in a cluster: its cut and polygon would cut into the other's, so it is drawn the old way (plan §3.8;
-        /// P6 merges them).</summary>
+        /// dog-leg, a split island) is in a cluster: that arm's cut and polygon would cut into the other junction, so the arm is not cut
+        /// (<see cref="JunctionArm.Butt"/>: it runs under the main road); a Crossing in a cluster has all its arms run to the node
+        /// (<see cref="RoadJunction.Under"/>; plan §3.8).</summary>
         public const double ClusterR = 12;
         /// <summary>Metres of each arm the table looks at (a tile's runs reach <see cref="RoadGraph.TilePad"/> beyond it: 60 ≥ 25 + 30).</summary>
         public const double ArmReach = 30;
@@ -184,14 +196,18 @@ namespace Rally.Roads
             foreach (var j in result)
             {
                 if (j.Kind == JunctionKind.Fallback) continue;
-                foreach (var a in j.Arms)
+                for (int ai = 0; ai < j.Arms.Count; ai++)
                 {
+                    var a = j.Arms[ai];
                     if (a.Through) continue;
                     var l = lines[a.Line];
                     if (l.Nodes == null) continue;
+                    bool near = false;
                     foreach (var (k, s) in l.Nodes)
-                        if (k != j.Key && keySet.Contains(k) && (a.Forward ? s > a.S + 0.01f && s - a.S < ClusterR : s < a.S - 0.01f && a.S - s < ClusterR)) { clustered.Add(j); break; }
-                    if (clustered.Count > 0 && clustered[clustered.Count - 1] == j) break;
+                        if (k != j.Key && keySet.Contains(k) && (a.Forward ? s > a.S + 0.01f && s - a.S < ClusterR : s < a.S - 0.01f && a.S - s < ClusterR)) { near = true; break; }
+                    if (!near) continue;
+                    if (j.Kind == JunctionKind.Crossing) { j.Under = true; j.Reason = "cluster"; break; }
+                    a.Butt = true; j.Arms[ai] = a; j.Reason = "cluster";
                 }
             }
             foreach (var j in clustered) Fall(j, "cluster");
@@ -264,6 +280,8 @@ namespace Rally.Roads
         /// <summary>Mark the node Fallback (keeping the first reason).</summary>
         public static void Fall(RoadJunction j, string reason)
         {
+            // A node whose arms were to run under the main road (a cluster) that falls back after all says why.
+            if (j.Kind != JunctionKind.Fallback && j.Reason == "cluster") j.Reason = reason;
             j.Kind = JunctionKind.Fallback;
             j.Reason ??= reason;
             for (int k = 0; k < j.Arms.Count; k++) { var t = j.Arms[k]; t.Through = false; j.Arms[k] = t; }

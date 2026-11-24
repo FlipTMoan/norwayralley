@@ -412,10 +412,10 @@ per tile from `-previewLoading`.
 - [x] **P3, carve the fillets (1 d).** Done 2026-11-24: polygons are the car's ground (`IJunctionSurfaces`, `JunctionPatch`), kerbs carved, clamp removed. Extra `CarveSegment`s along each kerb arc (`RoadCarveData.cs:23-36`, `HalfWidth`
   = shoulder + apron, height from the junction), which lifts the radius clamp. Check the clipmap mask and `HeightAt`
   in the fillet area.
-- [ ] **P4, shallow merges and gores (1 d).** Not done (2026-11-24). The taper wedge, `MaxMergeTrim`, and gore edge lines.
+- [x] **P4, shallow merges and gores (1 d).** Done 2026-11-24 as a layered taper (no wedge polygon): `JunctionKind.Merge`, see Review P4/P6. The taper wedge, `MaxMergeTrim`, and gore edge lines.
 - [x] **P5, roundabouts (1.5 d).** Done 2026-11-24 without a cache bump: rings from their shape (circle fit), projected onto the circle, 12 m entry radius. Ring detection, circle fit in `SmoothPlan`, arm node projection, determinism across
   tiles; optionally the `junction` tag in `RoadTags` with a cache version bump.
-- [ ] **P6, clusters (1.5 d, optional).** Partial 2026-11-24: stop / give-way lines from NVDB 204 / 202 and the 9/3 before junctions done; consolidation of clusters not done. Consolidation of nodes joined by a short way. Give-way and stop lines.
+- [x] **P6, clusters (1.5 d, optional).** 2026-11-24: stop / give-way lines from NVDB 204 / 202 and the 9/3 before junctions; cluster arms run under the main road (no consolidation into one polygon), see Review P4/P6. Consolidation of nodes joined by a short way. Give-way and stop lines.
 - [ ] Docs: `unity/README-world.md` (a junction section replaces "Mouths"), ARCHITECTURE (ribbon/junction diagram),
   CHANGES, Help text only if visible behaviour warrants it, and lessons.
 
@@ -636,4 +636,51 @@ work 80.2 / 74.1 ms (+28 / +26 ms over pre-P2, spread over two frames).
 (not in cached answers); the grass notch at Lillehammer's small roundabout (254 881, 6 784 222) is still there and the after shot
 shows a vertical face beside it; a grass speck through the road at the `t_junction_main` spot (Lillehammer); acute-corner
 shoulder slivers; no 16 m corners live.
+
+## Review P4/P6 and overlaps (2026-11-24, after a14cf4e)
+**Done.**
+- **Depth layers** for every pair of runs whose drawn carriageways overlap (`RibbonMesh.AssignLayers`, UV3.x, Rally/Road depth bias
+  2.5e-7 per step, positions unchanged): by class, a side arm under a through road, then id; one level over the highest touched
+  (levels 0–14 seen in Lillehammer town, mostly ≤ 4); +1 by heading; polygons +2. Shoulders lying wholly on another drawn carriageway
+  are left out (UV3.y).
+- **P4 as a layered taper** (deviation from §3.5: no wedge polygon): merging arms (< 32°, or running along after the cut) are not cut; they
+  run under the main road, whose edge line is dashed over their footprint from the node to the nose (`MergeMouth`, ≤ 120 m,
+  `EdgeOnlyMode`: shoulder kept); the side road's edge line makes the gore's V.
+- **P6 without consolidation**: cluster arms (another node within 12 m along them) run under the main road the same way, square
+  corners; Crossings in a cluster or with a shallow gap have every arm run to the node (`RoadJunction.Under`). Arms that cannot be cut
+  cleanly (no corner, ends within its cut, polygon not simple, mouths that overlap at r = 0) also run under. Only height steps > 0.3 m
+  and bridges/tunnels stay Fallback.
+- **Per-corner kerb radii** (the regression behind "no 16 m corners" and part of the give-way drop: P3 had both corners share one
+  radius factor, so the acute corner failing at 16 m pulled the obtuse one down or failed the node).
+- **Speck at t_junction_main / roundabout walls**: the roundabout at Lillehammer (254 881, 6 784 222) is a 10.6 m wide trunk ring with
+  split entries 3.6 m apart (a cluster) and ramp merges; the "walls" were overlapping old flared mouths (fallbacks) at different heights.
+  It is now drawn by Priority mouths, merges and under-drawn cluster arms (shots w19 before/after: clean). The speck at
+  t_junction_main is still visible (a 0.5 m blob on the main road next to a merge; not found in the ribbon mesh offline, so likely
+  terrain or verge, not investigated further).
+
+**Survey** (live, same spots + the 20 worst junctions of a14cf4e, HEAD a14cf4e → now):
+| | Lillehammer | Drammen | Sauda | Vinje |
+|---|---|---|---|---|
+| z-fight mouths | 3295 → 487 | 3564 → 522 | 325 → 37 | 159 → 14 |
+| fallback rate % (HEAD-P1: 16.1 / 12.7 / 10.1 / 17.1) | 23.1 → 0.5 | 19.4 → 0.7 | 14.1 → 0.1 | 21.1 → 1.3 |
+| clean junctions (geometry) | 2781 → 2822 | 4279 → 4321 | 651 → 654 | 248 → 251 |
+| junctions with ≥ 0.5 m² same-layer z-fight | 2185 | 2133 | 197 | 87 |
+| give-way lines | 30/38 → 34/48 | 72/84 → 82/108 | 12/15 → 12/15 | 4/6 → 5/9 |
+| max fillet | 12 → 16 m | 12 → 16 m | 12 → 12 m | 9.6 → 16 m |
+| joint ribbon gaps > 0.1 m | 67 → 91 | 139 → 230 | 20 → 24 | 6 → 11 |
+Sauda and Vinje from the run before the last three fixes (tighter layer reach, end-to-end joints, edge-only mouths), Lillehammer and
+Drammen after. Kinds now (Lillehammer, 7 613 nodes): Priority 5 916 (+ 89 with some arms under), Merge 1 531 (785 merges, 339 clusters, 407
+whose arms could not be cut), Crossing 38, Fallback 38 (height step 32, bridge/tunnel 6).
+
+**Open.**
+- Joint gaps up (+24 / +91): not explained; the offline mesh at a sampled new gap (Drammen 230 948, 6 631 789) is continuous, so probably
+  the shoulder-cover flag against a neighbour tile's run, or the survey's view of it. Needs a look.
+- Same-layer z-fight remains at ~28 % of junctions in small amounts (mean 0.6 m²): folds within one run (old flared ends), polygons over
+  each other, a run lying on itself.
+- Under-drawn arms have square corners and no give-way line; overlapping roads are ordered, not merged into one outline (a dual
+  carriageway's inner edge lines: the upper one's shows).
+- A merge's start leaves a small step where the side road's square end meets the main road's shoulder.
+- Terrain patches and gravel islands at a few complex spots (Lillehammer w00, w04, w16; Drammen w04): terrain carve between close roads.
+- Build time: see the report (worst frame step vs total).
+- OSM `highway=stop` nodes not read; acute-corner shoulder slivers not specifically addressed.
 
