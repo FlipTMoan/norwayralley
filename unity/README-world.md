@@ -1,6 +1,6 @@
 # World / Roads layers — editor setup
 
-Updated 2026-11-23 (speed cameras from NVDB with the 2026 fines and a road-webcam glimpse; traffic signals from NVDB: poles, heads and lamps on a simulated cycle; junctions from the map's shared nodes: the main road through, side roads cut on its edge, its shoulder left out exactly; road joins 2: pinned nodes stay on OSM, side road ends on the main road, round curves; 2026-11-22: roads joined: mitred joins, junction mouths, dashes across joins, loading view; OSM roads per road region, shown as a joined network; street lights from NVDB; 2026-11-20: road tunnels and avalanche galleries, overpass carve rule, ways meeting at a node; house footprint rings for the car, nearest-first sign colliders; tile seams and the streaming frame budget; fuller birch crowns; road signs; road edge fit, earthworks, road surface detail; WebGL 2 path 2026-11-16). Code: `Assets/_Rally/Runtime/World` (Rally.World) and `Assets/_Rally/Runtime/Roads` (Rally.Roads).
+Updated 2026-11-23 (junctions with true corner fillets and junction polygons, N302 markings: centre line by speed and sight, give-way lines, dashed edge line across mouths; speed cameras from NVDB with the 2026 fines and a road-webcam glimpse; traffic signals from NVDB: poles, heads and lamps on a simulated cycle; junctions from the map's shared nodes: the main road through, side roads cut on its edge, its shoulder left out exactly; road joins 2: pinned nodes stay on OSM, side road ends on the main road, round curves; 2026-11-22: roads joined: mitred joins, junction mouths, dashes across joins, loading view; OSM roads per road region, shown as a joined network; street lights from NVDB; 2026-11-20: road tunnels and avalanche galleries, overpass carve rule, ways meeting at a node; house footprint rings for the car, nearest-first sign colliders; tile seams and the streaming frame budget; fuller birch crowns; road signs; road edge fit, earthworks, road surface detail; WebGL 2 path 2026-11-16). Code: `Assets/_Rally/Runtime/World` (Rally.World) and `Assets/_Rally/Runtime/Roads` (Rally.Roads).
 Tests: `Assets/_Rally/Tests/EditMode/World` (Rally.Tests.Edit).
 
 ## What has to be assigned in the editor
@@ -311,7 +311,7 @@ Port of `legacy-js/src/bridges.js` (`Roads/Bridges.cs`, `Roads/BridgeMesh.cs`).
   tile) is smoothed without it (the mitre still joins the ribbons); two mouths on one side of a road within ~5 m share
   the per-vertex UV2 badly. Since the junction table (next section) the `Covered`-driven mouths above are the fallback.
 
-## Junctions from shared OSM nodes (2026-11-23, plan_20261122_smooth_crossings P1)
+## Junctions from shared OSM nodes (2026-11-23, plan_20261122_smooth_crossings P1, P2)
 - **Table** (`RoadJunctions.Find`): `RoadGraph` marks on every run the OSM nodes another way of the tile's data shares
   (`RoadPolyline.Nodes`: node key and S on the graded line, the node projected onto it). Every node with three or more
   arms (a way through it gives two, a way ending there one) within `Reach` (25 m) of the tile becomes a `RoadJunction`:
@@ -324,28 +324,56 @@ Port of `legacy-js/src/bridges.js` (`Roads/Bridges.cs`, `Roads/BridgeMesh.cs`).
   merge under 32°, a side arm too short or ending (joined to its next way) inside its cut, a row that cannot land on the main
   road's edge, the tile edge): drawn as before
   (mouths from `Covered`, `EndsOnOtherRoads`, the shader's `MouthKeep` taper), exactly (a test compares the meshes).
-- **Cuts** (`RibbonMesh.PlanJunctions`): every other arm walks out from the node to where its centre crosses the main
-  road's carriageway edge and then its shoulder line (on the main road's pieces: the through arms' runs, and a run that
-  continues one through a joint within reach). Two stations, both with their rows slid along the side road onto those
-  lines (`SlideStation`): the end station on the edge at the main road's height, the band station on the shoulder line
-  (its shoulder rows at the main road's shoulder height; no skirts in between). The kerb flare (`MouthRadius`, shrunk for
-  oblique entries) starts past the band station's furthest row (`Cut.Shift`: square flare stations used to cross the
-  slanted end station, the side road folding over itself), and its acute side is capped so its rows stay outside the
-  shoulder line (`Station.CapSide` / `FlareCap`). A radius that does not fit the main road's pieces is halved, then
-  dropped; two side roads whose mouths would overlap on one side of a main road (driveways a few metres apart) get
-  smaller radii too.
-- **Main road**: its stations at the side road's two corners (`Inserts`, rows interpolated on the lines its quads are
-  drawn along) take the side road's corner points as their edge and shoulder rows, and between them its shoulder and skirt
-  on that side are not drawn (`Strip.Gaps`). The two surfaces share that boundary exactly; UV2 is the same stretch, so the
-  edge line breaks exactly between the corners. The main road's grading `Covered` marks near the node are cleared (a main
-  piece that a longer side road outranked in grading had a hole), and so are the side arm's up to its flare.
+- **Fillets and mouth polygons** (P2, 2026-11-23, `RibbonMesh.Junctions.cs`): every side arm of a Priority node walks out from
+  the node (`Walk`: its stations with every row as the ribbon draws them) to where its centre crosses the main road's
+  carriageway edge (on the main road's pieces: the through arms' runs, and a run that continues one through a joint within
+  reach). Each of its two corners is a **circle tangent to the side road's and the main road's carriageway edges**
+  (`MouthCorner`: the offset lines intersected segment by segment, nearest the node; a circle that cuts a neighbouring segment of
+  either edge — a side road on the inside of a bend — is rejected). Radius by the norms (`RoadMarkings.KerbRadius`, V121/N100: an
+  access 4 m; ≤ 50 km/h a residential street 5 m, a collector/bus/main road 9 m; rural residential 9 m, every other rural
+  junction the 2R-R-3R curve with R = 12 m as its single-arc equivalent, 16 m), clamped so the fillet and its shoulder stay on
+  the carved flat band (`CarveMaxRadius` = 2 / (1 − sin(θ/2)): 6.8 m at 90°, 4 m at 60°, 21 m at 135° — the fillets are not
+  carved themselves, plan P3), sharp (r = 0) below 3 m; smaller tries (×0.6, ×0.35, 0) when a corner does not fit.
+  The side road's ribbon ends at a **cut** square to it past both tangent points and past the give-way line (≤ 25 m); its
+  cross-section (`RowsAt`) is shared with the polygon. The **mouth polygon** runs along the main road's edge between the two
+  tangent points, round the right fillet, out the side road's right edge to the cut, across, back and round the left fillet:
+  kerb points with the ribbons' own shoulder and skirt rows at the seams (arcs: concentric shoulder and skirt; a sharp corner:
+  fanned), an inner ring 1 m inside the kerb on marked (two-lane asphalt) roads, the inside ear-clipped; heights from the
+  ribbons at the seams, between them along the fillets. A polygon that is not simple fails the try.
+- **Crossing** nodes (no through pair: a Y, or a side arm outranking the straight pair) cut every arm past its two corners
+  (fillets between neighbouring arms by angle; a straight kerb between their cuts where they open past 170°) and one polygon
+  fills the node. A roundabout ring is always the through pair (its entries give way).
+- **Main road**: a station at each tangent point (`RowsAt`, on the lines its quads are drawn along), its shoulder and skirt
+  left out exactly between them (`Strip.Gaps`), UV2 the same stretch with the edge line's mode.
+- **Fallback** (drawn as before): more than 6 arms, bridges/tunnels within 30 m, a height step over 0.3 m, a merge under 32°
+  (by the crossing angle or the arms' directions), a side road that is still within 4 m of the main road's edge 8–15 m past the
+  cut ("runs along": its shoulder would lie on the main road's, plan P4), no corner (the edges never cross), mouths on one side
+  that overlap even with the smallest radii, a polygon that stays non-simple, a side arm ending inside its cut, and a **cluster**:
+  another junction node within 12 m along one of the arms it cuts (both drawn the old way; the table lists nodes up to 45 m outside the tile
+  so both tiles at a border see the same neighbours). Every tile checks every polygon near it the same way and keeps only those
+  of the nodes it owns.
+- **Markings (N302, `RoadMarkings`)**: UV1.x = half width + 16 × code (each station has one code; where it changes the station
+  is written twice). Centre line by the limit (OSM `maxspeed`, else NVDB's zone when the tile's signs are in, else the class
+  default): 3 m / 1 m at ≤ 50 km/h, 9/3 at 60, at ≥ 70 3/9 where the sight is ≥ L_ko (230/280/330 m) and 9/3 where it is shorter
+  (`RoadGraph.SightFlags`, per graded way: the line of sight leaves a 5 m band round the road — a bend — or dips under the road —
+  a crest, eye 1.1 m, target 0.6 m; lane-line stretches under 50 m dropped); none on one-way roads and roundabout rings
+  (`junction=roundabout|circular`, or a closed way under 400 m); every pattern centred on the way ends. Lines 0.10 m, 0.15 m from
+  60 km/h. The main road's edge line across a mouth (UV2 + 200 × mode): dashed 2 m / 2 m at a public side road, solid past a
+  private access (`service`, `track`), broken on a roundabout. Junction polygons (UV1.y < 0): UV0.x = metres inside the kerb, so
+  the edge line follows the fillets into the side road; UV2 = metres before the main road's edge line and along it from the side
+  road's centre line: a paved two-lane side road and every paved roundabout entry gets give-way triangles (0.5 m base, 0.5 m
+  apart, 0.6 m long, 1 m before the edge line, on the approach lane; the whole width on a one-way entry, none at an exit), the
+  centre line ending 0.6 m behind them; `RibbonMesh.NodeControl` can ask for a stop line (0.5 m) or nothing (signals).
+- **Curves**: rows that would cross the next station's (a hairpin tighter than the ribbon is wide) are held short of the bend's
+  centre (`Folds`: |ΔP|² / |Δ(N·scale)·ΔP|, one limit over three stations); no superelevation (the owner keeps the flat profile).
 - Survey: `-previewContinuity` writes `joins_junctions.csv` (per node: ways, arms, kind and reason, overlap and gap area
   within 12 m) and the mouths' first overlap distance; the hook `RibbonMesh.JunctionsBuilt` gives the editor each build's
   table and runs.
-- Known limits (P2–P6 of the plan): no junction polygon yet (the corner is today's flare, square-ish where the band meets
-  the fillet; no kerb line around it); Crossing nodes (no through pair) and shallow merges stay Fallback; the side road's
-  end is a straight chord across a curved main edge (a few cm in or out); clusters of short ways (dual carriageways,
-  junctions a few metres apart) still overlap; dual-carriageway trunk ways drawn 10.5 m wide each overlap each other.
+- Known limits (P3–P6 of the plan): the fillets are not carved, so norm radii over the carve band (rural 2R-R-3R) are clamped;
+  the car's ground in a fillet is the carved band, a few cm under the drawn asphalt; shallow merges and roads running along
+  the main road stay Fallback (P4); roundabout rings are not fitted to circles (P5) and rings split into several ways without
+  `junction`/`oneway` tags in older cached answers keep a centre line; clusters of short ways and dual carriageways drawn
+  10.5 m wide each still overlap (P6); small shoulder slivers where an acute fillet meets the main road's shoulder.
 
 ## Deviations from the JS worth knowing
 

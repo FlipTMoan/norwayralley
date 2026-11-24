@@ -18,6 +18,9 @@ namespace Rally.Roads
         public bool Bridge, Pier;
         /// <summary>In a road tunnel (<see cref="Tunnels"/>), under an avalanche gallery's roof; <see cref="Portal"/>: an end of either (a way end, not a tile cut).</summary>
         public bool Tunnel, Gallery, Portal;
+        /// <summary>The sight along the road from here is under N302's L_ko for its limit (a curve, a crest): the centre line is a
+        /// warning line (9/3), not a lane line (3/9). Only worked out for two-lane roads at ≥ 70 km/h (<see cref="RoadGraph.SightFlags"/>).</summary>
+        public bool ShortSight;
     }
 
     /// <summary>A prepared run of one OSM way inside a tile: what the carve, the ribbon and the index consume (roads.js finishRun).</summary>
@@ -35,6 +38,13 @@ namespace Rally.Roads
         /// <summary>The OSM nodes on the run that another way of the tile's data shares (or this one again): node key
         /// (<see cref="RoadGraph.NodeKey"/>) and S of the node on the graded line. The ribbon's junction table (<see cref="RoadJunctions"/>).</summary>
         public List<(long Key, float S)> Nodes;
+        /// <summary>The speed limit (OSM <c>maxspeed</c>, else 0: the ribbon then asks the NVDB zone, then the class default,
+        /// <see cref="RoadMarkings.DefaultKmh"/>).</summary>
+        public int Kmh;
+        /// <summary>One-way: +1 along S, −1 against it (OSM <c>oneway=-1</c>), 0 two-way. A roundabout ring is one-way along S.</summary>
+        public int Oneway;
+        /// <summary>A roundabout ring (<c>junction=roundabout|circular</c>, or a closed way under 400 m): no centre line, its entries give way.</summary>
+        public bool Roundabout;
     }
 
     /// <summary>
@@ -136,6 +146,8 @@ namespace Rally.Roads
             public bool Regrade;
             /// <summary>Its rank at a junction (<see cref="Outranks"/>): road class, then OSM length.</summary>
             public byte Class; public double RawLength;
+            /// <summary><see cref="RoadSample.ShortSight"/> per sample, for the limit <see cref="SightKmh"/> (worked out once per grading).</summary>
+            public bool[] Sight; public int SightKmh;
         }
         /// <summary>
         /// Every graded way's OSM nodes: node key → (way, nearest sample). A way graded later takes the height of an earlier one at
@@ -463,6 +475,15 @@ namespace Rally.Roads
                 float wayLength = 0;
                 for (int i = 1; i < g.Points.Count; i++) wayLength += (float)math.distance(g.Points[i], g.Points[i - 1]);
                 var shared = SharedNodes(way, g, nodeCount);
+                int kmh = way.Maxspeed;
+                bool ring = IsRoundabout(way);
+                int oneway = ring ? 1 : OnewayOf(way);
+                if (spec.Value.Half > RoadConstants.OneLaneHalf && oneway == 0)
+                {
+                    int sk = kmh > 0 ? kmh : RoadMarkings.DefaultKmh(kind);
+                    if (sk >= 70 && (g.Sight == null || g.SightKmh != sk)) { g.Sight = SightFlags(g.Points, g.Heights, sk); g.SightKmh = sk; }
+                }
+                var sight = g.Sight;
                 // Split into runs inside the padded tile and at material changes. A run of two samples is drawn too: ways under ~6 m
                 // (connectors at tunnel mouths and junctions) were dropped as "noise" and left holes where the map joins roads.
                 var run = new List<RoadSample>();
@@ -476,7 +497,7 @@ namespace Rally.Roads
                         if (shared != null)
                             foreach (var (nk, ns) in shared)
                                 if (ns >= run[0].S - 0.01f && ns <= run[run.Count - 1].S + 0.01f) (runNodes ??= new List<(long, float)>(2)).Add((nk, ns));
-                        var line = new RoadPolyline { Id = way.Id, Name = name, Kind = kind, Lanes = spec.Value, Paved = runPaved, Samples = run, Length = run[run.Count - 1].S - run[0].S, WayLength = wayLength, Nodes = runNodes };
+                        var line = new RoadPolyline { Id = way.Id, Name = name, Kind = kind, Lanes = spec.Value, Paved = runPaved, Samples = run, Length = run[run.Count - 1].S - run[0].S, WayLength = wayLength, Nodes = runNodes, Kmh = kmh, Oneway = oneway, Roundabout = ring };
                         lines.Add(line);
                         for (int k = 0; k + 1 < run.Count; k++)
                         {
@@ -521,6 +542,7 @@ namespace Rally.Roads
                     {
                         P = p, RoadY = (float)g.Heights[i], S = s, Covered = g.Covered[i], Bridge = g.Bridge[i], Pier = g.Pier[i],
                         Tunnel = g.Tunnel == TunnelKind.Tube, Gallery = g.Tunnel == TunnelKind.Gallery, Portal = g.Tunnel != TunnelKind.None && (i == 0 || i == g.Points.Count - 1),
+                        ShortSight = sight != null && sight[i],
                     });
                     runSource.Add(source[i]);
                 }
@@ -530,6 +552,75 @@ namespace Rally.Roads
                 if (!WorkBudget.Left) yield return null;
             }
             if (byTile.TryGetValue(key, out var mine) && mine == owned) complete.Add(key);
+        }
+
+        /// <summary>A roundabout ring: tagged so, or a closed way under 400 m (cached answers from before <c>junction</c> was kept have no tag).</summary>
+        public static bool IsRoundabout(RoadWay way)
+        {
+            var j = way.Tag("junction");
+            if (j == "roundabout" || j == "circular") return true;
+            var n = way.Nodes;
+            return n != null && n.Count >= 4 && n[0].E == n[n.Count - 1].E && n[0].N == n[n.Count - 1].N && RawLength(way) < 400;
+        }
+
+        /// <summary>OSM <c>oneway</c>: +1 along the way, −1 against it, 0 two-way.</summary>
+        public static int OnewayOf(RoadWay way)
+        {
+            switch (way.Tag("oneway"))
+            {
+                case "yes": case "true": case "1": return 1;
+                case "-1": case "reverse": return -1;
+                default: return 0;
+            }
+        }
+
+        /// <summary>
+        /// N302 §5.3 for a road at ≥ 70 km/h, along the whole graded way (so every tile that draws a piece of it agrees): a sample whose
+        /// sight forward or back is under L_ko (<see cref="RoadMarkings.Lko"/>) gets the warning line. The sight ends where the straight line
+        /// from the sample leaves a band of <see cref="RoadMarkings.SightBand"/> m around the road (a bend: L ≈ √(8 R B), so 9/3 below
+        /// R ≈ 1 300–2 700 m) or passes under the graded road (a crest: eye 1.1 m, target 0.6 m), tested at a quarter, half and three
+        /// quarters of the way. A way end counts as open sight (the next way goes on). Lane-line stretches under 50 m are dropped.
+        /// </summary>
+        public static bool[] SightFlags(List<double2> pts, double[] heights, int kmh)
+        {
+            int n = pts.Count;
+            var shortSight = new bool[n];
+            if (n < 3) return shortSight;
+            float need = RoadMarkings.Lko(kmh);
+            var along = new double[n];
+            for (int i = 1; i < n; i++) along[i] = along[i - 1] + math.distance(pts[i], pts[i - 1]);
+            bool Blocked(int eye, int target)
+            {
+                int i = math.min(eye, target), j = math.max(eye, target);
+                double2 a = pts[i], ab = pts[j] - a; double l2 = math.lengthsq(ab);
+                if (l2 < 1e-6) return false;
+                double ya = heights[i] + (i == eye ? 1.1 : 0.6), yb = heights[j] + (j == eye ? 1.1 : 0.6);
+                for (int q = 1; q <= 3; q++)
+                {
+                    int k = i + (j - i) * q / 4;
+                    if (k == i || k == j) continue;
+                    double t = math.dot(pts[k] - a, ab) / l2;
+                    if (math.distance(pts[k], a + ab * t) > RoadMarkings.SightBand) return true;
+                    if (heights[k] > ya + (yb - ya) * math.saturate(t)) return true;
+                }
+                return false;
+            }
+            for (int i = 0; i < n; i++)
+                for (int dir = -1; dir <= 1 && !shortSight[i]; dir += 2)
+                    for (int j = i + dir; j >= 0 && j < n; j += dir)
+                    {
+                        if (math.abs(along[j] - along[i]) >= need) break;
+                        if (math.abs(j - i) >= 2 && Blocked(i, j)) { shortSight[i] = true; break; }
+                    }
+            // Lane-line stretches shorter than MinLaneLine between warning lines (not at a way end) become warning line too.
+            for (int i = 0; i < n;)
+            {
+                if (shortSight[i]) { i++; continue; }
+                int j = i; while (j + 1 < n && !shortSight[j + 1]) j++;
+                if (i > 0 && j < n - 1 && along[j] - along[i] < RoadMarkings.MinLaneLine) for (int k = i; k <= j; k++) shortSight[k] = true;
+                i = j + 1;
+            }
+            return shortSight;
         }
 
         /// <summary>

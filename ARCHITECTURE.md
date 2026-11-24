@@ -1,6 +1,6 @@
 # Architecture
 
-_Updated 2026-11-23 (Unity speed cameras from NVDB: NvdbSpeedCameras, SpeedCameraPlacement / SpeedCameraLayer, SpeedCameraSystem, SpeedFines (2026 rates), WebcamList + webcam.jslib, SpeedCameraHud; Unity traffic signals from NVDB: NvdbSource.FetchSignals, SignalPlacement / SignalCycle / SignalMesh / SignalLayer, RedLightWatch, GameFlow.OnRedLight; Unity junctions from shared OSM nodes: RoadPolyline.Nodes, RoadJunctions table, RibbonMesh.PlanJunctions cuts and main-road shoulder gaps, smooth crossings P1; Unity road joins 2: SmoothThrough pins, RibbonMesh.EndsOnOtherRoads / Curves; 2026-11-22: Unity road joins: RibbonMesh mitres and junction mouths (UV2 in Rally/Road), RoadGraph.SmoothPlan, dependents index, signs after the other tiles' roads, loading view; Unity road regions: RoadRegions, health-based OverpassMirrors with per-server slots, roads before houses, ShowRoads; Unity MY ROUTES: SavedRouteList, RouteTiles / RoutePrefetch / PinningCache, cache pins skipped by LRU, deflate works in WebGL; Unity continuous roads: link roads, survey `-previewContinuity`; Unity overlay data per type with one pause per service: OverlayFetch / ServiceBreakers; Unity road verges: Bioclimate grid, VergeRules / VergeBuilder / VergeMesh / VergeLayer, Rally/Verge; Unity street lights from NVDB: LightPlacement / LightMesh / LightLayer; 2026-11-20: Unity road arrow and finish gate, surface from the drawn road on stages; Unity road tunnels and avalanche galleries, overpass carve rule, ways meeting at one height; Unity solids: footprint push-out, placement check, swept spins; gravel max 120 km/h; Unity game renamed Grand Tour Norway, start screen / LOG bar / MENU; Unity tile seams and streaming frame budget; Unity route map place search; Unity bridges over water: Roads/Bridges + BridgeMesh, deck-aware TileWorld ground; Unity car chooser: eight cars from Art/Cars incl. two buggies, CarSpec per car; 2026-11-19: Unity road signs; JS road splines, junctions and bridges; 2026-11-16 evening: Unity rewrite layers added)._
+_Updated 2026-11-23 (Unity smooth crossings P2: RibbonMesh.Junctions fillets and junction polygons, Crossing kind, RoadMarkings N302 markings in Rally/Road, fold clamp; Unity speed cameras from NVDB: NvdbSpeedCameras, SpeedCameraPlacement / SpeedCameraLayer, SpeedCameraSystem, SpeedFines (2026 rates), WebcamList + webcam.jslib, SpeedCameraHud; Unity traffic signals from NVDB: NvdbSource.FetchSignals, SignalPlacement / SignalCycle / SignalMesh / SignalLayer, RedLightWatch, GameFlow.OnRedLight; Unity junctions from shared OSM nodes: RoadPolyline.Nodes, RoadJunctions table, RibbonMesh.PlanJunctions cuts and main-road shoulder gaps, smooth crossings P1; Unity road joins 2: SmoothThrough pins, RibbonMesh.EndsOnOtherRoads / Curves; 2026-11-22: Unity road joins: RibbonMesh mitres and junction mouths (UV2 in Rally/Road), RoadGraph.SmoothPlan, dependents index, signs after the other tiles' roads, loading view; Unity road regions: RoadRegions, health-based OverpassMirrors with per-server slots, roads before houses, ShowRoads; Unity MY ROUTES: SavedRouteList, RouteTiles / RoutePrefetch / PinningCache, cache pins skipped by LRU, deflate works in WebGL; Unity continuous roads: link roads, survey `-previewContinuity`; Unity overlay data per type with one pause per service: OverlayFetch / ServiceBreakers; Unity road verges: Bioclimate grid, VergeRules / VergeBuilder / VergeMesh / VergeLayer, Rally/Verge; Unity street lights from NVDB: LightPlacement / LightMesh / LightLayer; 2026-11-20: Unity road arrow and finish gate, surface from the drawn road on stages; Unity road tunnels and avalanche galleries, overpass carve rule, ways meeting at one height; Unity solids: footprint push-out, placement check, swept spins; gravel max 120 km/h; Unity game renamed Grand Tour Norway, start screen / LOG bar / MENU; Unity tile seams and streaming frame budget; Unity route map place search; Unity bridges over water: Roads/Bridges + BridgeMesh, deck-aware TileWorld ground; Unity car chooser: eight cars from Art/Cars incl. two buggies, CarSpec per car; 2026-11-19: Unity road signs; JS road splines, junctions and bridges; 2026-11-16 evening: Unity rewrite layers added)._
 
 Retro Norway Rally is a static, browser-only Three.js game, kept in
 `legacy-js/` while the Unity/WebAssembly rewrite grows in `unity/`
@@ -200,7 +200,7 @@ flowchart TB
 | Core | EPSG:25833 frame, floating origin (rebases every 2048 m), the `HeightGrid` ground truth, `IGround`, road profile constants, seeded RNG, log. |
 | Geo | Every geodata request with the JS URL formats, the IndexedDB cache **shared with the JS game** (same database), circuit breakers, fakes for tests. |
 | World | "Full GPU" ground: heightmaps in a texture array, geometry clipmap with vertex displacement, compute carve (Burst job fallback), landcover splats with tree line and snow line, GPU scatter of species-typed trees drawn with `RenderMeshIndirect`, water (lakes, rivers, sea, wake), extruded OSM buildings, real road signs (NVDB plates placed on the shoulders, Norwegian faces painted into a shared atlas, one mesh per near tile), street lights (NVDB light points, masts and lit stretches beside the drawn road, one mesh per near tile), traffic signals (NVDB plants, poles and heads beside the drawn road on a simulated cycle; poles, arms and housings in one mesh per near tile, the lamps in a second whose colours change with the phase), road-verge grass, wildflowers and bushes by bioclimatic region (64 m cells near the camera, plants put on the drawn ground by the shader), physics colliders (buildings mesh, pooled tree capsules, sign posts and light masts as props, water triggers), procedural sky. |
-| Roads | OSM road graph with NVDB attributes, grading, carve segments, ribbon meshes, `Nearest` (all roads, on the ground, or bridge decks). Bridges: spans from `bridge=*` or a water crossing, deck profile (bank to bank, clearance, ramps), one deck/rail/pier mesh per tile with a rail/pier collider; spans carve nothing and the car's ground (`TileWorld`, an `ILayeredGround`) is the deck while the car is up on it. Tunnels: `tunnel=yes` ways are tubes graded straight between their portals (under the sea 40 m down), carve nothing (the mountain stays), drawn as tube + lamps + portals (Rally/Tunnel), solid walls; the car's ground is the floor while it is below the roof, the terrain shader cuts holes at portals; avalanche galleries are roofed roads. Ways that share an OSM node meet at one height (node registry). Joins: two ways of one road are smoothed together through their joint (`RoadGraph.SmoothPlan`), runs ending at one point share a mitred end cross-section, centre dashes are centred on every way end; junctions come from the OSM nodes the runs share (`RoadPolyline.Nodes` → `RoadJunctions`): at a Priority node the through pair stays unbroken and every other arm ends on its carriageway edge with a band station on its shoulder line and a kerb-radius flare beyond, the main road's shoulder left out exactly between the corners (`RibbonMesh.PlanJunctions`); other nodes fall back to mouths from `Covered` (`RibbonMesh.Mouths`, `EndsOnOtherRoads`, UV2 in Rally/Road); pinned nodes stay exactly on OSM (`ProfileGrader.SmoothThrough`); tight curves get stations on a Catmull-Rom curve between the 5 m samples (`RibbonMesh.Curves`). |
+| Roads | OSM road graph with NVDB attributes, grading, carve segments, ribbon meshes, `Nearest` (all roads, on the ground, or bridge decks). Bridges: spans from `bridge=*` or a water crossing, deck profile (bank to bank, clearance, ramps), one deck/rail/pier mesh per tile with a rail/pier collider; spans carve nothing and the car's ground (`TileWorld`, an `ILayeredGround`) is the deck while the car is up on it. Tunnels: `tunnel=yes` ways are tubes graded straight between their portals (under the sea 40 m down), carve nothing (the mountain stays), drawn as tube + lamps + portals (Rally/Tunnel), solid walls; the car's ground is the floor while it is below the roof, the terrain shader cuts holes at portals; avalanche galleries are roofed roads. Ways that share an OSM node meet at one height (node registry). Joins: two ways of one road are smoothed together through their joint (`RoadGraph.SmoothPlan`), runs ending at one point share a mitred end cross-section, centre dashes are centred on every way end; junctions come from the OSM nodes the runs share (`RoadPolyline.Nodes` → `RoadJunctions`): at a Priority node the through pair stays unbroken, every other arm ends at a cut past its corner fillets (circles tangent to both carriageway edges, norm radii clamped to the carve band) and a mouth polygon fills between the cut and the main road, whose shoulder is left out exactly between the tangent points; a Crossing node (no through road) gets one polygon (`RibbonMesh.Junctions.cs`); markings by N302 (`RoadMarkings`: centre line by limit and sight, give-way lines, dashed edge line across mouths); other nodes fall back to mouths from `Covered` (`RibbonMesh.Mouths`, `EndsOnOtherRoads`, UV2 in Rally/Road); pinned nodes stay exactly on OSM (`ProfileGrader.SmoothThrough`); tight curves get stations on a Catmull-Rom curve between the 5 m samples (`RibbonMesh.Curves`). |
 | Track | Stage line (4 m samples, segment-nearest), pace notes (positive = left in Unity's frame), the seeded `RoadWalk` endless-stage generator. |
 | Vehicle | Faithful port of `car.js` as a pure `CarSim` + PhysX overlap collisions, water triggers, per-system damage (engine, steering, suspension corners, radiator, body, windscreen, lights) feeding back into the sim, GPU dents, particles, lights, audio. The garage: one `CarSpec` per car (mass, power, gears, driven wheels, grip, travel, turbo lag, body box measured off the model) and `Garage` (wire ids, names, credits, card stats). |
 | Actors | Seeded encounters by land cover (moose, deer, sheep, reindeer north of 65°, pedestrians, dogs, cyclists, tractors), crossing state machine, hits and near misses. |
@@ -372,29 +372,37 @@ flowchart LR
   Q --> CAR[CarController · CameraRig.KeepInTunnel]
 ```
 
-### Unity junctions from shared OSM nodes (2026-11-23)
+### Unity junctions from shared OSM nodes (2026-11-23; fillets, junction polygons and N302 markings: P2)
 `RoadGraph` marks the shared nodes on each run; the ribbon builds a junction table from the runs alone (same in every
 tile that draws near the node) and cuts side roads from it instead of from grading's `Covered` marks and grading order.
 
 ```mermaid
 flowchart LR
-  RG[RoadGraph.SetTileSteps<br/>RoadPolyline.Nodes: key, S] --> RJ[RoadJunctions.Find<br/>arms within 30 m, sorted keys]
-  RJ --> K{through pair?<br/>same width, turn under 60°,<br/>no better side arm, step ≤ 0.3 m}
+  RG[RoadGraph.SetTileSteps<br/>RoadPolyline.Nodes, Kmh, Oneway,<br/>Roundabout, ShortSight] --> RJ[RoadJunctions.Find<br/>arms within 30 m, sorted keys]
+  RJ --> K{through pair?<br/>same width, turn under 60°,<br/>ring first, step ≤ 0.3 m}
   K -- yes --> P[Priority]
-  K -- no --> F[Fallback + reason]
-  P --> M[Mitres: through pair mitred,<br/>side ends left out]
-  M --> PJ[PlanJunctions: walk each side arm<br/>to the edge, then the shoulder line]
-  PJ --> SS[SlideStation ×2: end and band stations<br/>flare past the band, acute side capped]
-  PJ --> MI[main road: corner stations,<br/>shoulder gap, UV2 mouth]
-  PJ -- cannot cut --> F
+  K -- no --> C[Crossing]
+  K -- bridge, 7+ arms, step --> F[Fallback + reason]
+  P --> PM[PlanMouth per side arm:<br/>MouthCorner fillets, cut, give-way code]
+  C --> PC[PlanCrossing:<br/>ArmCorner fillets, cut per arm]
+  PM --> MP[MouthPolygon / CrossPolygon:<br/>kerb, shoulder, skirt rings,<br/>inner ring, ear clip]
+  PC --> MP
+  PM --> MI[main road: tangent stations,<br/>shoulder gap, UV2 mouth + mode]
+  PM -- cannot cut --> F
+  PC -- cannot cut --> F
   F --> OM[old path: EndsOnOtherRoads,<br/>Mouths from Covered, MouthKeep]
-  SS --> B[RibbonMesh.Build quads]
-  MI --> B
+  MI --> B[RibbonMesh.Build: strips with<br/>N302 codes in UV1, fold clamp]
   OM --> B
+  MP --> E[EmitJunctions: polygons of the<br/>nodes the tile owns]
+  B --> E
 ```
 Build is main-thread only (Mesh API): it reuses its vertex, index, station and segment-grid buffers from one build to the
 next (static scratch, 2026-11-23), and each side arm's radius-independent lines (`SideArm`) are kept across the kerb-radius
-retries of its node (`NodePlan`).
+retries of its node (`NodePlan`). Polygons are built into static scratch too (`jv`, `jt`); a tile checks every polygon near
+it (so the tiles at a border cut alike) and writes only those of the nodes it owns. Markings: `RoadMarkings` holds the N302 /
+V121 values; the ribbon packs a per-station code into UV1.x (half + 16 × code) and the mouth's edge-line mode into UV2, and
+`Rally/Road` decodes them; junction polygons are marked by UV1.y < 0 (UV0.x = metres inside the kerb, UV2 = give-way
+coordinates). `GameController.BuildRibbon` passes NVDB's speed zones when the tile's signs are in.
 
 ### Unity route map: place search (2026-11-20)
 

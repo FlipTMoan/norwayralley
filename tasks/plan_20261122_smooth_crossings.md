@@ -404,7 +404,9 @@ per tile from `-previewLoading`.
     roads that are not Covered and the split main roads.
   - Exact main shoulder and skirt omission between inserted tangent stations. `MouthKeep` remains for Fallback only.
   - Survey `junction` rows. Expected: most of the z-fight count gone.
-- [ ] **P2, true fillets and the junction mesh (2.5 d).** Polyline-offset fillet construction, rings, ear clip, shared
+- [x] **P2, true fillets and the junction mesh (2.5 d).** Done 2026-11-24 with the N302 markings (see Review). Deviations: heights from the
+  ribbons at the seams (no plane fit), inner ring only on marked roads, radius clamp kept (no P3), cluster rule from §3.8 (12 m along cut arms).
+  Polyline-offset fillet construction, rings, ear clip, shared
   cut stations, UV scheme and shader branch (edge line follows the kerb), Crossing kind, the plane fit, and the
   carve-band radius clamp.
 - [ ] **P3, carve the fillets (1 d).** Extra `CarveSegment`s along each kerb arc (`RoadCarveData.cs:23-36`, `HalfWidth`
@@ -547,3 +549,67 @@ in the corpus, and a split build would need its own buffers (two tiles' builds i
 `SlideStation` (two loops over the pieces' segments per row) is the largest remaining junction cost if P2 needs more.
 **Tests.** `RoadJunctionTests.Build_AfterABiggerBuild_GivesTheSameMesh` (scratch buffers grown by a bigger build, same mesh
 after); EditMode 372 → 373 of the suite then (the shared tree now has 430: 428 pass, the 2 failures in other agents' new sign and traffic-signal tests), PlayMode 30 (now 37: 35 pass, 2 in the new TrafficSignalPlayTests).
+
+### P2 (2026-11-24): fillets, junction polygons, N302 markings
+**Built.** `RibbonMesh.Junctions.cs` (the P1 junction code moved there and rewritten): per Priority side arm a `Walk` (its stations,
+rows as drawn), `MouthCorner` (circle tangent to the side road's and the main road's carriageway edges from the offset segments,
+nearest the node; rejected if it cuts any segment of either edge), cut past both tangent points and the give-way line, main road
+stations at the tangent points with the shoulder gap between, `MouthPolygon` (seam, fillets, side edges, cut; kerb/shoulder/skirt
+rings from the ribbons' rows at the seams; inner ring 1 m in on marked roads; ear clip). `Crossing` kind (no through pair, or a
+side arm outranking it): `PlanCrossing` / `CrossPolygon`, one polygon, all arms cut. Ring first as through pair. Fallback adds
+"runs along the main road" (side edge still within 4 m of the main edge 8–15 m past the cut), "no corner", "cluster" (another
+junction within 12 m along an arm it cuts; table extended to 45 m outside the tile so both tiles agree), "polygon not simple".
+Every tile checks every polygon near it and keeps only the owned ones. `RoadMarkings` (norm values), `RoadGraph`: `Kmh`,
+`Oneway`, `Roundabout`, `RoadSample.ShortSight` (`SightFlags`); `Rally/Road`: UV1.x = half + 16 × code, mouth modes on UV2,
+junction branch; `Folds` (hairpins). `GameController.BuildRibbon` passes NVDB's speed zones when the signs are in.
+
+**Norm values used.** Radii: access 4, urban street 5, urban collector/main 9, rural residential 9, rural other 16 (single-arc
+equivalent of 2R-R-3R, R = 12, computed: same 6.7 m from the corner at 90°), clamped to 2 / (1 − sin θ/2); under 3 m sharp. Lines
+0.10 / 0.15 m (≥ 60 km/h); centre 3/1 (≤ 50), 9/3 (60, ≥ 70 short sight), 3/9 (≥ 70, sight ≥ 230/280/330 m; band 5 m, eye 1.1 /
+target 0.6, lane-line pieces < 50 m dropped); no centre line one-way / ring; edge line across give-way mouths 2/2, solid at
+`service`/`track`, broken on rings; give-way triangles 0.5 / 0.5 / 0.6 m, base 1 m before the edge line, approach lane, 0.5 m
+clear of the kerb line; centre line ends 0.6 m behind them; stop line 0.5 m via the hook only (no node tags fetched).
+Defaults when OSM and NVDB give no limit: trunk/primary/secondary 80, tertiary and links 60, others 50.
+
+**How it went.** First test run 51/56; the dumped meshes rendered offline (numpy, emulating the shader) showed a stray kerb line
+along the main seam and zigzag rows in the hairpin. First live survey: fallback 16 → 20 % with 345 "polygon not simple": plots of
+the failing rings showed kerb points millimetres past the main edge (unclipped inner points) and fillets cutting a neighbouring
+segment of a bending edge — fixed (345 → 79). A "shoulder overlap doubled" survey count was mostly pre-existing (dual
+carriageways): diffing the old and new meshes of the same corpus tile found the real new cases, side roads running along the main
+road (now Fallback). A grass hole at a split-main T was a cluster; the first cluster rule (20 m along every arm) sent 62 % of
+Lillehammer's junctions to Fallback (driveways along through roads) — limited to cut arms and 12 m.
+
+**Survey** (same spots, HEAD f238cd1 → P2; `survey_before`, `survey_final2`):
+
+| area | z-fight mouths | ≤ 12 m | clean junctions | fallback | joint gaps | edge line dashed (public) / solid (access) | give-way | centre ≤ 50 / 60 / ≥ 70 / one-way right |
+|---|---|---|---|---|---|---|---|---|
+| Lillehammer | 3874 → 3344 | 3584 → 3116 | 1259 → 2751 | 16.1 → 22.7 % | 71 → 66 | 0 → 245 of 396 / 52 → 718 of 718 | 0 → 29 of 39 | 1406/1411, 1938/2110, 1427/1427, 164/164 |
+| Drammen | 4855 → 3536 | 4485 → 3246 | 1818 → 4286 | 12.7 → 18.7 % | 140 → 139 | 0 → 566 of 851 / 54 → 1290 of 1291 | 0 → 77 of 88 | 3792/3793, 1292/1369, 762/762, 2050/2052 |
+| Sauda | 551 → 336 | 509 → 303 | 244 → 642 | 10.1 → 14.0 % | 21 → 20 | 0 → 77 of 87 / 9 → 204 of 204 | 0 → 16 of 19 | 702/702, 0/254, 1365/1365, 8/8 |
+| Vinje | 248 → 161 | 236 → 150 | 77 → 249 | 17.1 → 20.9 % | 6 → 6 | 0 → 28 of 31 / 9 → 117 of 117 | 0 → 4 of 6 | 49/49, 384/818, 1711/1711, 2/2 |
+
+Before, every pattern was 3/9 (right only at ≥ 70). The "60 km/h" misses (Sauda, Vinje) are ways whose OSM has no limit, where
+the survey expects the class default but the game took NVDB's zone (signs in). Kerb radii drawn (Lillehammer): 12 662 corners,
+3 529 sharp, fillets median 4.0 m, p90 5.0, max 16 (most side roads are driveways and residential streets; the carve clamp keeps
+rural corners at ≤ 6.8 m at 90°). Mean overlap area within 12 m 11.4 → 10.6 m²; tiles disagreeing 2 → 1 node.
+
+**Perf.** Corpus (`ribbon-perf/corpus`, editor Mono, median of 5, top 8): Lillehammer 52 → 72 ms, Drammen 47 → 68 ms (+20 ms;
+budget +10: **not met**). Profile per corpus pass: planning 532 → ~1130 ms (polygons ~430, corner search ~180, side-arm walks ~140),
+strip vertices 845 → ~1050 ms (fold limits, marking codes). Cut so far: bbox prefilters, reflex-only ear tests, arc steps by
+sagitta (5 cm), the inner ring only on marked roads (−~25 % polygon triangles), non-allocating walk rows. Frames (1920×1080 live,
+median ms, old ×2 / new ×2): Lillehammer chase 7.06, 7.19 / 7.01, 7.06; drive 60 s 8.66, 9.09 / 8.22, 8.43; Toten chase 6.54, 6.78 /
+7.36, 6.77; drive 7.71, 7.96 / 8.56, 7.93 (the first new Toten run high, the second equal; GPU shared with other users).
+
+**Tests.** `JunctionMeshTests` (23): fillet radius and kerb/shoulder/skirt at 60/90/120°, one surface over T's (5 cases) with seam
+heights continuous, all triangles up, Y as Crossing, N302 tables, centre line by limit (4), bend 9/3 vs straight 3/9, edge-line mode
+(3), give-way coordinates at 90/65°, none on accesses / one-lane roads, the control hook (stop, signals), hairpin no fold, merge
+Fallback, sight flags (crest), clusters. `RoadJunctionTests` corner distance updated; `RoadJoinTests.At` decodes the new UVs.
+EditMode 459 → 460 green (the shared tree), PlayMode 37 green.
+
+**Open points.** Build time +20 ms over budget (split `Build` over frames, or measure in the IL2CPP player); fallback rate up (merges,
+roads running along, clusters: P4, P6); fillets not carved (P3) so rural corners are clamped and the car's ground in a fillet is the
+carved band a few cm under the asphalt; roundabouts not fitted to circles (P5), multi-way rings in older cached areas keep a centre
+line until the cache is refetched with `junction`; small shoulder slivers where an acute fillet meets the main road's shoulder; a grass notch at Lillehammer's small roundabout
+(254 881, 6 784 222: a Priority mouth 3.6 m along the ring from a Fallback node — nodes along a through road are not a cluster);
+the 9/3 before priority junctions (N302 §7.3) not done (tile-dependent); stop lines need node tags or NVDB sign 204 (hook only).
+

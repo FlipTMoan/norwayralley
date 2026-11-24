@@ -1,10 +1,17 @@
 // Road ribbon (Roads/RibbonMesh): asphalt or gravel, the same on WebGPU and WebGL 2 (target 3.5, one SubShader).
 // UV0: u = 0..1 across the carriageway (−1 / 2 at the skirts, the shoulders between), v = metres along / 4.
-// UV1.x: the carriageway half width in metres (markings only on two-lane asphalt). UV1.y: how far inside a road tunnel
-// (0 outside … 0.9 from 40 m past a portal, as Rally/Tunnel's vertex alpha): there the tunnel lamps light the road, not the sun.
-// UV2: a junction mouth on the u < 0.5 (x) and u > 0.5 (y) side, as (metres along − its centre) / its half length: where
-// |UV2| < 1 the edge line is broken, and past the carriageway edge the shoulder and skirt are left out where
-// |UV2| < RibbonMesh.MouthKeep (the side road's flared ribbon is the surface there, RibbonMesh.Mouths). The centre dash is centred on every 12 m of v·4 (RibbonMesh.DashShift).
+// UV1.x: the carriageway half width in metres + 16 × a marking code (markings only on two-lane asphalt; RoadMarkings.RibbonCode:
+// bits 0–1 the centre line by N302 — 0 none, 1 3 m/1 m (≤ 50 km/h), 2 9/3 (60, and short sight at ≥ 70), 3 3/9 — bit 2 the 0.15 m
+// lines, else 0.10 m). UV1.y: how far inside a road tunnel (0 outside … 0.9 from 40 m past a portal, as Rally/Tunnel's vertex alpha):
+// there the tunnel lamps light the road, not the sun. UV1.y < 0: a junction polygon (below).
+// UV2: a junction mouth on the u < 0.5 (x) and u > 0.5 (y) side, as (metres along − its centre) / its half length + 200 × the edge
+// line's mode there (0 broken, 1 dashed 2 m / 2 m, 2 solid: N302 §7.1): where the remainder is under 1 the edge line takes the mode,
+// and past the carriageway edge the shoulder and skirt are left out where it is under RibbonMesh.MouthKeep (an old mouth's flared
+// ribbon is the surface there). Every centre line pattern is centred on every 12 m of v·4 (RibbonMesh.DashShift: way ends).
+// Junction polygons (RibbonMesh.Junctions, UV1.y < 0): UV0.x = metres inside the kerb (0 on it, 1 deep inside, −1.5 the shoulder
+// edge), so the kerb line follows the fillets; UV1.x = half + 16 × RoadMarkings.JunctionCode (the line across a side arm: 1 give-way
+// triangles, 2 stop line; bit 2 wide lines; bit 3 across the whole width); UV2 = (metres before the main road's edge line, metres
+// along it from the side road's centre line toward its approach lane) for the give-way line, the stop line and the centre line up to them.
 // Detail: _Detail / _DetailNormals, a 2-slice Texture2DArray from Editor/RoadTextures (0 asphalt aggregate, 1 gravel),
 // alpha = height; sampled in world XZ (no stretch along bends or seams between runs), twice at two scales and angles
 // so the tile does not repeat, normal detail fading out with distance (no shimmer). Everything at road scale is
@@ -33,14 +40,18 @@ Shader "Rally/Road"
     float _Gravel;
     CBUFFER_END
     struct Attributes { float4 positionOS : POSITION; float3 normalOS : NORMAL; float2 uv : TEXCOORD0; float2 uv1 : TEXCOORD1; float2 uv2 : TEXCOORD2; };
-    struct Varyings { float4 positionCS : SV_POSITION; float3 positionWS : TEXCOORD0; float3 normalWS : TEXCOORD1; float2 uv : TEXCOORD2; float halfW : TEXCOORD3; float inside : TEXCOORD4; float2 mouth : TEXCOORD5; };
+    struct Varyings { float4 positionCS : SV_POSITION; float3 positionWS : TEXCOORD0; float3 normalWS : TEXCOORD1; float2 uv : TEXCOORD2; float halfW : TEXCOORD3; float inside : TEXCOORD4; float2 mouth : TEXCOORD5; float2 mark : TEXCOORD6; };
     Varyings Vert(Attributes v)
     {
         Varyings o;
         o.positionWS = TransformObjectToWorld(v.positionOS.xyz);
         o.positionCS = TransformWorldToHClip(o.positionWS);
         o.normalWS = TransformObjectToWorldNormal(v.normalOS);
-        o.uv = v.uv; o.halfW = max(v.uv1.x, 1); o.inside = saturate(v.uv1.y / 0.9); o.mouth = v.uv2;
+        // UV1.x = half + 16 × code (each triangle has one code: RibbonMesh writes a station twice where it changes).
+        float code = floor(v.uv1.x / 16 + 1e-4);
+        o.uv = v.uv; o.halfW = max(v.uv1.x - 16 * code, 1); o.mouth = v.uv2;
+        o.inside = v.uv1.y < 0 ? 0 : saturate(v.uv1.y / 0.9);
+        o.mark = float2(code, v.uv1.y < 0 ? 1 : 0);
         return o;
     }
     float Hash12(float2 p) { float3 p3 = frac(p.xyx * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return frac((p3.x + p3.y) * p3.z); }
@@ -50,15 +61,19 @@ Shader "Rally/Road"
         return lerp(lerp(Hash12(c), Hash12(c + float2(1, 0)), u.x), lerp(Hash12(c + float2(0, 1)), Hash12(c + 1), u.x), u.y);
     }
     #define RALLY_SHOULDER 1.5
-    // In a junction mouth on this side (the side road's ribbon is the surface past the carriageway edge): 1, else 0. Past the
-    // edge (e metres) the mouth narrows like the side road's kerb fillet (RibbonMesh.MouthKeep), so the shoulder left out
-    // is always under the side road's flare.
-    float InMouth(Varyings i, float e) { return step(abs(i.uv.x < 0.5 ? i.mouth.x : i.mouth.y), 1 - 0.36 * sqrt(clamp(e, 0, 1.6))); }
+    bool Junction(Varyings i) { return i.mark.y > 0.5; }
+    // Metres from the centre line (a junction polygon: half width − metres inside the kerb, so every road-scale rule follows its kerb).
+    float AcrossOf(Varyings i) { return Junction(i) ? i.halfW - i.uv.x : (i.uv.x - 0.5) * 2 * i.halfW; }
+    // The mouth on this side: (S − centre) / half length, and its edge line mode (UV2 = that + 200 × mode).
+    float MouthAt(Varyings i, out float mode) { float m = i.uv.x < 0.5 ? i.mouth.x : i.mouth.y; mode = round(m / 200); return m - 200 * mode; }
+    // In a junction mouth on this side (another surface is there past the carriageway edge): 1, else 0. Past the edge (e metres) the
+    // mouth narrows like the side road's kerb fillet (RibbonMesh.MouthKeep), so the shoulder left out is always under an old mouth's flare.
+    float InMouth(Varyings i, float e) { if (Junction(i)) return 0; float mode; return step(abs(MouthAt(i, mode)), 1 - 0.36 * sqrt(clamp(e, 0, 1.6))); }
     // The ragged outer edge of the shoulder: 1 = keep. Skirts (|across| past the shoulder) are kept; in a mouth nothing past
     // the carriageway edge is.
     float EdgeKeep(Varyings i)
     {
-        float across = abs((i.uv.x - 0.5) * 2 * i.halfW), outer = i.halfW + RALLY_SHOULDER;
+        float across = abs(AcrossOf(i)), outer = i.halfW + RALLY_SHOULDER;
         if (across > i.halfW && InMouth(i, across - i.halfW) > 0.5) return -1;
         if (across > outer + 0.01) return 1;
         float ragged = VNoise(i.positionWS.xz * 2.3) * 0.65 + VNoise(i.positionWS.xz * 7.1) * 0.35;
@@ -121,7 +136,8 @@ Shader "Rally/Road"
             {
                 clip(EdgeKeep(i));
                 float2 wxz = i.positionWS.xz;
-                float across = (i.uv.x - 0.5) * 2 * i.halfW;           // metres from the centre line
+                bool jn = Junction(i);
+                float across = AcrossOf(i);                            // metres from the centre line
                 float side = abs(across);
                 float along = i.uv.y * 4;                              // metres along
                 float dist = distance(i.positionWS, _WorldSpaceCameraPos);
@@ -129,7 +145,7 @@ Shader "Rally/Road"
                 bool gravel = _Gravel > 0.5;
                 float outer = i.halfW + RALLY_SHOULDER;
                 float lane = i.halfW > 3 ? i.halfW * 0.5 : 0;           // two lanes: tracks either side of the centre line
-                float trackX = abs(side - lane) - 0.85;                 // 0 on a wheel track of a lane
+                float trackX = jn ? 9 : abs(side - lane) - 0.85;        // 0 on a wheel track of a lane (none across a junction)
                 float drift = VNoise(wxz * 0.021 + 3.1) * 0.6 + VNoise(float2(along * 0.07, side > 0 ? 1 : 5)) * 0.4;   // along the road
                 float3 n = normalize(i.normalWS);
 
@@ -149,7 +165,7 @@ Shader "Rally/Road"
                     albedo = lerp(albedo, packedC, rut * 0.55);
                     albedo *= lerp(1, 1.12, ridge) * lerp(1, 1.08, edgeZone * (1 - rut));   // loose, dry, lighter crown and edges
                     float2 cell = float2(floor(along / 3.5), across > 0 ? 1 : 0);
-                    float hole = Hash12(cell + 7.3) > 0.82 ? 1 - saturate(distance(float2(frac(along / 3.5) * 3.5 - 1.75, trackX), 0) / (0.18 + 0.15 * Hash12(cell))) : 0;
+                    float hole = !jn && Hash12(cell + 7.3) > 0.82 ? 1 - saturate(distance(float2(frac(along / 3.5) * 3.5 - 1.75, trackX), 0) / (0.18 + 0.15 * Hash12(cell))) : 0;
                     albedo *= 1 - 0.35 * saturate(hole * 3);
                     macroH = -0.04 * rut - 0.06 * saturate(hole * 2) + 0.015 * ridge;
                     // Colour drift: grey crushed rock ↔ ochre local gravel, darker damp patches.
@@ -168,7 +184,7 @@ Shader "Rally/Road"
                     // Ravelling near the edge: aggregate lost in spots, darker binder holes.
                     float ravel = smoothstep(edgeA - 0.6, edgeA, side) * smoothstep(0.55, 0.75, VNoise(wxz * 3.3));
                     float track = Soft(trackX, 0.22, 0.25);
-                    float oil = Soft(side - lane, 0.3, 0.3) * (i.halfW > 3 ? 1 : 0.6);
+                    float oil = jn ? 0 : Soft(side - lane, 0.3, 0.3) * (i.halfW > 3 ? 1 : 0.6);
                     albedo *= lerp(1, 0.74, track) * lerp(1, 0.9, oil);       // rubber in the tracks, a drip line between
                     albedo *= lerp(float3(0.95, 0.97, 1.0), float3(1.06, 1.03, 0.98), drift) * (0.92 + 0.16 * VNoise(wxz * 0.5));
                     // Patches of newer, darker asphalt with a black sealed seam, every ~19 m with odds 0.4.
@@ -181,7 +197,7 @@ Shader "Rally/Road"
                     float pw = lerp(0.6, i.halfW, frac(ph * 5.9));
                     float lo = lane - pw * 0.5 - 0.6, hi = lane + pw * 0.5 + 0.6;
                     float pd = min(min(pa, plen - pa), min(pacross - lo, hi - pacross));   // metres inside the patch
-                    float inPatch = ph < 0.4 ? step(0, pd) : 0;
+                    float inPatch = ph < 0.4 && !jn ? step(0, pd) : 0;
                     albedo *= lerp(1, 0.8, inPatch);
                     albedo = lerp(albedo, float3(0.035, 0.035, 0.038), Band(pd, 0.05) * inPatch * 0.8 * near);   // sealed seam
                     albedo = lerp(albedo, albedo * 0.55, ravel);
@@ -190,11 +206,37 @@ Shader "Rally/Road"
                     {
                         float wear = saturate(0.35 + 0.9 * VNoise(wxz * 4.1)) * lerp(1, 0.55, track);   // traffic wears the paint
                         float fade = (1 - saturate(dist / 250)) * wear;
-                        float dash = step(frac((along + 1.5) / 12), 0.25);   // 3 m line centred on every 12 m (a way end), 9 m gap
-                        float centre = Band(across, 0.08) * dash;
-                        float edgeLine = Band(side - (i.halfW - 0.35), 0.08) * (1 - InMouth(i, 0));   // broken across a junction mouth
+                        float code = i.mark.x;
+                        float w = fmod(code, 8) >= 3.5 ? 0.075 : 0.05;   // 0.15 m lines at >= 60 km/h, else 0.10 m (N302 §3.1)
+                        float edgeLine = Band(side - (i.halfW - 0.35), w);   // a junction polygon's follows its kerb (and the fillets)
+                        float centre = 0, white = 0;
+                        if (!jn)
+                        {
+                            // N302 centre lines, each centred on every 12 m of the along coordinate (a way end): 3/1, 9/3, 3/9.
+                            float pat = fmod(code, 4);
+                            float dash = pat < 0.5 ? 0 : pat < 1.5 ? step(frac((along + 1.5) / 4), 0.75) : pat < 2.5 ? step(frac((along + 4.5) / 12), 0.75) : step(frac((along + 1.5) / 12), 0.25);
+                            centre = Band(across, w) * dash;
+                            // Across a mouth: broken, dashed 2 m / 2 m (a give-way junction) or solid (a private access).
+                            float mode; float m = MouthAt(i, mode);
+                            if (abs(m) < 1) edgeLine *= mode < 0.5 ? 0 : mode < 1.5 ? step(frac(along / 4), 0.5) : 1;
+                        }
+                        else
+                        {
+                            // The side arm's give-way line (white triangles 0.5 m wide, 0.5 m apart, 0.6 m long, their base 1 m before the
+                            // main road's edge line, tips toward the driver) or stop line (0.5 m), over the approach lane (the whole width on a
+                            // one-way entry) and 0.5 m clear of the kerb; the centre line from 0.6 m behind them to the cut.
+                            float g = i.mouth.x, x = i.mouth.y, kind = fmod(code, 4);
+                            bool full = code >= 7.5;
+                            float lateral = (full ? 1 : saturate((x - 0.1) / max(fwidth(x), 1e-4) + 0.5)) * saturate((i.uv.x - 0.5) / max(fwidth(i.uv.x), 1e-4) + 0.5);
+                            float gl = g - 1.0;
+                            float tri = Band(frac(x) - 0.5, 0.25 * saturate(1 - gl / 0.6)) * Band(gl - 0.3, 0.3);
+                            float stopL = Band(g - 1.25, 0.25);
+                            white = (kind > 0.5 && kind < 1.5 ? tri : kind > 1.5 && kind < 2.5 ? stopL : 0) * lateral;
+                            float from = kind < 1.5 ? 1.0 + 0.6 + 0.6 : 1.0 + 0.5 + 0.6;
+                            centre = kind > 0.5 && !full ? Band(x, w) * step(from, g) : 0;
+                        }
                         albedo = lerp(albedo, float3(0.80, 0.62, 0.12), centre * fade);
-                        albedo = lerp(albedo, float3(0.78, 0.78, 0.76), edgeLine * fade);
+                        albedo = lerp(albedo, float3(0.78, 0.78, 0.76), saturate(edgeLine + white) * fade);
                     }
                     // Gravel shoulder beyond the asphalt: the gravel slice, dusty, grass toward the verge.
                     float4 g; float2 gs;

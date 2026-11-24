@@ -1,6 +1,38 @@
 # Changes
 
-_Updated 2026-11-23 (Unity: browser out-of-memory after loading stages fixed; Unity: traffic lights from NVDB on a simulated cycle, +10 s for running a red; Unity: speed cameras from NVDB flash and fine at the 2026 Norwegian rates, with a glimpse of the nearest road webcam; Unity: a town tile's road surface built in ~40 % less time, same mesh; Unity: junctions from the map's shared nodes — side roads end on the main road's edge wherever they join it, the main road drawn through; Unity: road joins 2 — no gaps after joints next to a junction, side roads end on the main road even when graded before it, round roundabouts; Unity: roads and their lines joined — one surface across every join, junction mouths with kerb radii and a broken edge line, no strips in the sky while loading, the car's roads sooner in town; Unity: OSM roads per 6 km road region from several Overpass servers at once, shown as a joined network; Unity: MY ROUTES — routes made from place names are kept, renamed and deleted in a list, and their 3D world is downloaded and kept for driving offline; Unity: roads continue where the map joins them — link roads, no lost roads in town tiles, short connectors and tunnel mouths drawn; each map service paused on its own; Unity: grass, wildflowers and bushes on the road verges, matched to Norway's bioclimatic regions; street lights from NVDB along the roads; JS game: small corner HUD on phones; Unity: direction arrow on the road ahead, checkered finish gate, ASPHALT / GRAVEL from the drawn road on stages; road tunnels and avalanche galleries from the map, roads under overpasses carved, ways meeting end to end at one height; the car stays outside houses, trees, posts and rails; full speed on minor roads, gravel max 120 km/h; game renamed Grand Tour Norway; tidy start screen, LOG bar with progress, Esc / MENU; tile seams and streaming frame budget; route map place search; bridges over water in the Unity game)._
+_Updated 2026-11-24 (Unity: junctions with round kerbs and Norwegian road markings — centre line by speed, give-way lines, dashed edge line across side roads; 2026-11-23: Unity: browser out-of-memory after loading stages fixed; Unity: traffic lights from NVDB on a simulated cycle, +10 s for running a red; Unity: speed cameras from NVDB flash and fine at the 2026 Norwegian rates, with a glimpse of the nearest road webcam; Unity: a town tile's road surface built in ~40 % less time, same mesh; Unity: junctions from the map's shared nodes — side roads end on the main road's edge wherever they join it, the main road drawn through; Unity: road joins 2 — no gaps after joints next to a junction, side roads end on the main road even when graded before it, round roundabouts; Unity: roads and their lines joined — one surface across every join, junction mouths with kerb radii and a broken edge line, no strips in the sky while loading, the car's roads sooner in town; Unity: OSM roads per 6 km road region from several Overpass servers at once, shown as a joined network; Unity: MY ROUTES — routes made from place names are kept, renamed and deleted in a list, and their 3D world is downloaded and kept for driving offline; Unity: roads continue where the map joins them — link roads, no lost roads in town tiles, short connectors and tunnel mouths drawn; each map service paused on its own; Unity: grass, wildflowers and bushes on the road verges, matched to Norway's bioclimatic regions; street lights from NVDB along the roads; JS game: small corner HUD on phones; Unity: direction arrow on the road ahead, checkered finish gate, ASPHALT / GRAVEL from the drawn road on stages; road tunnels and avalanche galleries from the map, roads under overpasses carved, ways meeting end to end at one height; the car stays outside houses, trees, posts and rails; full speed on minor roads, gravel max 120 km/h; game renamed Grand Tour Norway; tidy start screen, LOG bar with progress, Esc / MENU; tile seams and streaming frame budget; route map place search; bridges over water in the Unity game)._
+
+## 2026-11-24
+
+### Unity: junctions with round kerbs and Norwegian road markings (smooth crossings P2)
+- **What was wrong.** Side roads met a main road with a flared end of their own ribbon: square-ish corners, a bare wedge on
+  the acute side of an oblique entry, no kerb line round the corner; a junction without a through road (a Y) was drawn the old
+  overlapping way; every two-lane road had one centre-line pattern (3 m / 9 m), the main road's edge line stopped at every
+  mouth, driveways included, and no side road had a give-way line. Tight hairpins folded the ribbon over itself.
+- **Corners** (Statens vegvesen V121 / N100, `RoadMarkings.KerbRadius`): circles tangent to both carriageway edges — a
+  private access 4 m; in town (≤ 50 km/h) a residential street 5 m, a collector or main road 9 m; in the country a residential
+  road 9 m, other junctions the 2R-R-3R curve (R = 12 m) as its single-arc equivalent (16 m) — clamped so the fillet stays on
+  the carved band (6.8 m at 90°, 4 m at 60°, 21 m at 135°), since the fillets are not carved themselves yet. A **junction
+  polygon** fills each side road's mouth (and the whole node of a junction without a through road): kerb, shoulder and skirt
+  rings like the road's, seams shared exactly with the ribbons (`RibbonMesh.Junctions.cs`).
+- **Markings** (N302, `RoadMarkings`, `Rally/Road`): centre line by the speed limit (OSM `maxspeed`, else NVDB's zone, else the
+  class) — 3 m / 1 m at ≤ 50 km/h, 9 / 3 at 60, at ≥ 70 3 / 9 where the sight ahead is long enough and 9 / 3 in bends and over
+  crests; none on one-way roads and roundabouts; 0.10 m lines, 0.15 m from 60 km/h. The main road's edge line is dashed
+  2 m / 2 m across a side road's mouth and runs on past private accesses; edge lines follow the round kerbs into the side road;
+  paved two-lane side roads and roundabout entries get **give-way triangles** (0.5 m wide, 0.5 m apart, 0.6 m long, 1 m before
+  the main road's edge line, on the approach lane) with their centre line ending behind them. A hook (`RibbonMesh.NodeControl`)
+  can ask for a stop line or none (traffic signals).
+- **Curves**: rows that would cross in a hairpin tighter than the road is wide are held short of the bend's centre (no fold);
+  no banking (the owner keeps the flat road).
+- **Numbers** (live survey, same spots, HEAD f238cd1 → now): mouths with two surfaces (z-fight) Lillehammer 3874 → 3344,
+  Drammen 4855 → 3536, Sauda 551 → 336, Vinje 248 → 161; clean junctions 1259 → 2751, 1818 → 4286, 244 → 642, 77 → 249;
+  main edge line across a public side road dashed 0 → 245 / 566 / 77 / 28 and past accesses solid 52 → 718 (Lillehammer);
+  centre line right for the limit at ≤ 50 km/h 0 → 99.7–100 %; give-way lines on 29 of 39, 77 of 88, 16 of 19, 4 of 6 eligible
+  side roads. Fallback junctions (drawn as before) 16 → 23 % in Lillehammer: merges, roads that run along the main road,
+  and clusters of junctions a few metres apart (plan P4–P6).
+- **Cost**: building a town tile's road surface takes ~20 ms more in the editor (top 8 of the recorded corpus: 52 → 72 ms,
+  Lillehammer); frame times unchanged within the noise.
+- `junction` is now kept of the road tags (no cache refetch: rings in older cached areas are found as closed ways).
 
 ## 2026-11-23
 

@@ -7,10 +7,14 @@ namespace Rally.Roads
     /// <summary>How <see cref="RibbonMesh"/> joins the arms of a junction (plan_20261122_smooth_crossings §3.2).</summary>
     public enum JunctionKind : byte
     {
-        /// <summary>A through pair (the main road) stays unbroken; every other arm ends on its carriageway edge.</summary>
+        /// <summary>A through pair (the main road) stays unbroken; every other arm ends at a cut past its corner fillets, and a mouth polygon
+        /// fills between the cut and the main road's edge (a give-way junction: plan_20261122_smooth_crossings P2).</summary>
         Priority,
         /// <summary>Drawn as before the junction table (<see cref="RoadJunction.Reason"/> says why): mouths found from <see cref="RoadSample.Covered"/>.</summary>
         Fallback,
+        /// <summary>No through road (a Y, a fork, a side arm outranking the straight pair): every arm ends at a cut past its fillets and one
+        /// polygon fills the node; edge lines run round the fillets, no other line inside (N302 §7.1 rule 1, an uncontrolled junction).</summary>
+        Crossing,
     }
 
     /// <summary>One way leaving a junction node: a way through the node gives two arms, a way ending there one.</summary>
@@ -41,6 +45,8 @@ namespace Rally.Roads
         /// <summary>Why a node is <see cref="JunctionKind.Fallback"/> (null for Priority).</summary>
         public string Reason;
         public List<JunctionArm> Arms = new List<JunctionArm>(4);
+        /// <summary>The kerb radii drawn at its corners (0: a sharp corner), set by the ribbon (diagnostics).</summary>
+        public List<float> Radii;
     }
 
     /// <summary>
@@ -55,6 +61,13 @@ namespace Rally.Roads
     {
         /// <summary>Nodes this far outside the tile's own bounds still get a junction: the cuts of a node just across a border reach in.</summary>
         public const double Reach = 25;
+        /// <summary>Nodes up to this far outside the tile are in the table too, as Fallback ("beyond reach"): a node within <see cref="Reach"/>
+        /// checks them for a cluster (<see cref="ClusterR"/>), and both tiles at a border must see the same neighbours.</summary>
+        public const double NeighbourReach = Reach + ClusterR;
+        /// <summary>A junction node with another junction node this close along one of the arms it cuts (a dual carriageway's two halves, a
+        /// dog-leg, a split island) is in a cluster: its cut and polygon would cut into the other's, so it is drawn the old way (plan §3.8;
+        /// P6 merges them).</summary>
+        public const double ClusterR = 12;
         /// <summary>Metres of each arm the table looks at (a tile's runs reach <see cref="RoadGraph.TilePad"/> beyond it: 60 ≥ 25 + 30).</summary>
         public const double ArmReach = 30;
         /// <summary>A through pair turns less than 60° (the rule of <see cref="RibbonMesh"/>'s mitres).</summary>
@@ -103,10 +116,15 @@ namespace Rally.Roads
                 if (own.HasValue)
                 {
                     var b = own.Value;
-                    if (p.x < b.MinE - Reach || p.x >= b.MaxE + Reach || p.y < b.MinN - Reach || p.y >= b.MaxN + Reach) continue;
+                    if (p.x < b.MinE - NeighbourReach || p.x >= b.MaxE + NeighbourReach || p.y < b.MinN - NeighbourReach || p.y >= b.MaxN + NeighbourReach) continue;
                 }
                 entries.Sort((x, y) => { var lx = lines[x.line]; var ly = lines[y.line]; return lx.Id != ly.Id ? lx.Id.CompareTo(ly.Id) : x.s != y.s ? x.s.CompareTo(y.s) : lx.Samples[0].S.CompareTo(ly.Samples[0].S); });
                 var j = new RoadJunction { Key = key, P = p };
+                if (own.HasValue)
+                {
+                    var b = own.Value;
+                    if (p.x < b.MinE - Reach || p.x >= b.MaxE + Reach || p.y < b.MinN - Reach || p.y >= b.MaxN + Reach) j.Reason = "beyond reach";
+                }
                 int ways = 0; long lastWay = long.MinValue; float lastS = float.NaN;
                 foreach (var (li, s) in entries)
                 {
@@ -158,6 +176,25 @@ namespace Rally.Roads
                 result.Add(j);
                 Classify(j, lines);
             }
+            // Clusters: a node with another junction node within ClusterR on an arm it cuts (a side arm; every arm of a Crossing). Nodes
+            // along a through road (driveways every few metres) are not: their mouths are checked against each other on the main road.
+            var keySet = new HashSet<long>();
+            foreach (var j in result) keySet.Add(j.Key);
+            var clustered = new List<RoadJunction>();
+            foreach (var j in result)
+            {
+                if (j.Kind == JunctionKind.Fallback) continue;
+                foreach (var a in j.Arms)
+                {
+                    if (a.Through) continue;
+                    var l = lines[a.Line];
+                    if (l.Nodes == null) continue;
+                    foreach (var (k, s) in l.Nodes)
+                        if (k != j.Key && keySet.Contains(k) && (a.Forward ? s > a.S + 0.01f && s - a.S < ClusterR : s < a.S - 0.01f && a.S - s < ClusterR)) { clustered.Add(j); break; }
+                    if (clustered.Count > 0 && clustered[clustered.Count - 1] == j) break;
+                }
+            }
+            foreach (var j in clustered) Fall(j, "cluster");
             return result;
         }
 
@@ -187,18 +224,34 @@ namespace Rally.Roads
                     }
                     pa = x; pb = y; bestStraight = straight;
                 }
-            if (pa < 0) { Fall(j, "no through pair"); return; }
+            // A roundabout ring is the through road wherever it is (its entries give way), whatever the classes.
+            for (int x = 0; x < a.Count; x++)
+                for (int y = x + 1; y < a.Count; y++)
+                    if (lines[a[x].Line].Roundabout && lines[a[y].Line].Roundabout && a[x].Half == a[y].Half && -math.dot(a[x].Dir, a[y].Dir) > -0.5
+                        && (a[x].Way == a[y].Way && a[x].S == a[y].S || Single(a[x]) && Single(a[y]))) { pa = x; pb = y; x = a.Count; break; }
+            if (pa < 0) { Cross(j); return; }
             byte worse = a[pa].Class > a[pb].Class ? a[pa].Class : a[pb].Class;
+            bool ring = lines[a[pa].Line].Roundabout && lines[a[pb].Line].Roundabout;
             float y0 = (a[pa].Y + a[pb].Y) * 0.5f;
             for (int k = 0; k < a.Count; k++)
             {
                 if (k == pa || k == pb) continue;
-                if (a[k].Class < worse) { Fall(j, "a side arm outranks the through road"); return; }
                 if (math.abs(a[k].Y - y0) > MaxStep) { Fall(j, "height step"); return; }
             }
+            for (int k = 0; k < a.Count; k++)
+                if (k != pa && k != pb && a[k].Class < worse && !ring) { Cross(j); return; }
             var t = a[pa]; t.Through = true; a[pa] = t;
             t = a[pb]; t.Through = true; a[pb] = t;
             j.Kind = JunctionKind.Priority;
+        }
+
+        /// <summary>A node without a through road: <see cref="JunctionKind.Crossing"/> when its arms meet at one height, else Fallback.</summary>
+        static void Cross(RoadJunction j)
+        {
+            float lo = float.MaxValue, hi = float.MinValue;
+            foreach (var m in j.Arms) { lo = math.min(lo, m.Y); hi = math.max(hi, m.Y); }
+            if (hi - lo > MaxStep) { Fall(j, "height step"); return; }
+            j.Kind = JunctionKind.Crossing;
         }
 
         static RoadPolyline Better(List<RoadPolyline> lines, JunctionArm x, JunctionArm y, out RoadPolyline worse)

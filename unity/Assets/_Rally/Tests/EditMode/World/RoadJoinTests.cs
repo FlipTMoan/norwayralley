@@ -34,7 +34,20 @@ namespace Rally.Tests.World
 
         static RoadGraphData Data(params RoadWay[] ways) { var d = new RoadGraphData(); d.Ways.AddRange(ways); return d; }
 
-        internal struct Surface { public float Y, U, V, MouthNeg, MouthPos; }
+        /// <summary>A surface over a point as Rally/Road reads it. <see cref="MouthNeg"/> / <see cref="MouthPos"/>: the mouth parameter per side
+        /// with the edge line's mode taken off (<see cref="ModeNeg"/> …); <see cref="Junction"/>: a junction polygon's (UV1.y &lt; 0), whose
+        /// <see cref="U"/> is given as the ribbon's would be (from <see cref="Kerb"/>, the metres inside its kerb) and <see cref="G"/>,
+        /// <see cref="X"/> are the give-way coordinates; <see cref="Code"/> the marking code, <see cref="Half"/> the half width.</summary>
+        internal struct Surface
+        {
+            public float Y, U, V, MouthNeg, MouthPos, Half, Kerb, G, X; public int Code, ModeNeg, ModePos; public bool Junction;
+        }
+
+        /// <summary>UV1.x = half + 16 × code (RibbonMesh, Rally/Road).</summary>
+        internal static int CodeOf(float uv1x) => (int)math.floor(uv1x / 16 + 1e-4f);
+
+        /// <summary>A mouth value: (S − centre) / half length + <see cref="RibbonMesh.MouthModeStep"/> × mode.</summary>
+        internal static float MouthOf(float m, out int mode) { mode = (int)math.round(m / RibbonMesh.MouthModeStep); return m - RibbonMesh.MouthModeStep * mode; }
 
         /// <summary>
         /// Every ribbon surface drawn over the point (a point on an edge two triangles share counts once). Rally/Road leaves out
@@ -55,16 +68,25 @@ namespace Rally.Tests.World
                 double w1 = (v2.x * v1.y - v1.x * v2.y) / den, w2 = (v0.x * v2.y - v2.x * v0.y) / den, w0 = 1 - w1 - w2;
                 if (w0 < -1e-7 || w1 < -1e-7 || w2 < -1e-7) continue;
                 float f0 = (float)w0, f1 = (float)w1, f2 = (float)w2;
+                float x1 = uv1[t[i]].x; int code = CodeOf(x1);
+                float half = x1 - 16 * code;
+                bool jn = uv1[t[i]].y < 0;
+                float u = uv[t[i]].x * f0 + uv[t[i + 1]].x * f1 + uv[t[i + 2]].x * f2;
+                float m2x = uv2.Count > 0 ? uv2[t[i]].x * f0 + uv2[t[i + 1]].x * f1 + uv2[t[i + 2]].x * f2 : RibbonMesh.NoMouth;
+                float m2y = uv2.Count > 0 ? uv2[t[i]].y * f0 + uv2[t[i + 1]].y * f1 + uv2[t[i + 2]].y * f2 : RibbonMesh.NoMouth;
                 var s = new Surface
                 {
                     Y = v[t[i]].y * f0 + v[t[i + 1]].y * f1 + v[t[i + 2]].y * f2,
-                    U = uv[t[i]].x * f0 + uv[t[i + 1]].x * f1 + uv[t[i + 2]].x * f2,
+                    U = jn ? 0.5f + (half - u) / (2 * half) : u,
                     V = uv[t[i]].y * f0 + uv[t[i + 1]].y * f1 + uv[t[i + 2]].y * f2,
-                    MouthNeg = uv2.Count > 0 ? uv2[t[i]].x * f0 + uv2[t[i + 1]].x * f1 + uv2[t[i + 2]].x * f2 : RibbonMesh.NoMouth,
-                    MouthPos = uv2.Count > 0 ? uv2[t[i]].y * f0 + uv2[t[i + 1]].y * f1 + uv2[t[i + 2]].y * f2 : RibbonMesh.NoMouth,
+                    Half = half, Code = code, Junction = jn, Kerb = jn ? u : half - math.abs((u - 0.5f) * 2 * half),
+                    G = jn ? m2x : 0, X = jn ? m2y : 0,
                 };
-                float half = uv1[t[i]].x, e = math.abs((s.U - 0.5f) * 2 * half) - half;
-                if ((s.U < 0 || s.U > 1) && math.abs(s.U < 0.5f ? s.MouthNeg : s.MouthPos) < RibbonMesh.MouthKeep(e)) continue;
+                int mn = 0, mp = 0;
+                s.MouthNeg = jn ? RibbonMesh.NoMouth : MouthOf(m2x, out mn); s.MouthPos = jn ? RibbonMesh.NoMouth : MouthOf(m2y, out mp);
+                s.ModeNeg = mn; s.ModePos = mp;
+                float e = math.abs((s.U - 0.5f) * 2 * half) - half;
+                if (!jn && (s.U < 0 || s.U > 1) && math.abs(s.U < 0.5f ? s.MouthNeg : s.MouthPos) < RibbonMesh.MouthKeep(e)) continue;
                 bool same = false;
                 foreach (var o in list) if (math.abs(o.Y - s.Y) < 1e-3f && math.abs(o.U - s.U) < 1e-3f && math.abs(o.V - s.V) < 1e-3f) same = true;
                 if (!same) list.Add(s);

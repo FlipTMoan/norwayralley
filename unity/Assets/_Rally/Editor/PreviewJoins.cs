@@ -32,6 +32,10 @@ namespace Rally.Editor
     /// <see cref="JunctionProbeR"/> of the node: <b>overlap area</b> (two surfaces within 0.15 m of each other) and <b>gap area</b>
     /// (no surface within the carriageway of a way at the node); its kind (Priority / Fallback and why) from the junction table the
     /// ribbon built (<c>RibbonMesh.JunctionsBuilt</c>, read by reflection, so an older build is surveyed too: kind "n/a").</item>
+    /// <item><b>P2 markings and fillets</b> (2026-11-23): give-way lines present on the side arms that should have one (N302 §7.3), the
+    /// centre line pattern of every two-lane way against its limit (N302 Table 5.2), the main road's edge line across each mouth (dashed /
+    /// solid / broken), and the kerb radii drawn (RoadJunction.Radii). Read through the UV scheme of the build: UV1.x = half + 16 × code
+    /// and mouth modes on UV2 (<c>RibbonMesh.MouthModeStep</c>) when it has them, else the old one (one 3/9 pattern, every mouth broken).</item>
     /// Writes DIR/joins.txt, DIR/joins.csv, DIR/joins_junctions.csv and DIR/joins_spots.txt (a town junction, a T-junction on a main road, a joint in
     /// a bend, a tile border: the worst of each, shot as join_*); <c>-previewJoinSpots FILE</c> shoots those places instead.
     /// </summary>
@@ -40,7 +44,9 @@ namespace Rally.Editor
         static string joinSpotsFile;
 
         sealed class RMesh { public double2[] P; public float[] Y; public Vector2[] Uv, Uv1, Uv2; public int TarmacIdx; public int[] Tri; }
-        struct RHit { public float Y, U, V, Half, ML, MR; public bool Tarmac, Skirt; public int M, T; }
+        struct RHit { public float Y, U, V, Half, ML, MR, Kerb, G, X; public bool Tarmac, Skirt, Jn; public int M, T, Code, ModeL, ModeR; }
+        /// <summary>The build's UV scheme has marking codes and mouth modes (P2), else 0 (the old: one pattern, mouths broken).</summary>
+        static float modeStep;
         const double JCell = 4;
         static List<RMesh> jMeshes;
         static Dictionary<long, List<(int m, int t)>> jGrid;
@@ -123,6 +129,8 @@ namespace Rally.Editor
             // Rally/Road's centre dash: a 3 m dash every 12 m of the along coordinate, shifted by RibbonMesh.DashShift when the build has it.
             var f = typeof(RibbonMesh).GetField("DashShift", BindingFlags.Public | BindingFlags.Static);
             dashShift = f != null ? Convert.ToSingle(f.GetValue(null)) : 0f;
+            var ms = typeof(RibbonMesh).GetField("MouthModeStep", BindingFlags.Public | BindingFlags.Static);
+            modeStep = ms != null ? Convert.ToSingle(ms.GetValue(null)) : 0f;
         }
 
         /// <summary>Every ribbon surface over the point (skirts flagged), with its attributes interpolated as the shader gets them.</summary>
@@ -141,20 +149,32 @@ namespace Rally.Editor
                 double w1 = (v2.x * v1.y - v1.x * v2.y) / den, w2 = (v0.x * v2.y - v2.x * v0.y) / den, w0 = 1 - w1 - w2;
                 if (w0 < -1e-6 || w1 < -1e-6 || w2 < -1e-6) continue;
                 float f0 = (float)w0, f1 = (float)w1, f2 = (float)w2;
+                // UV1.x = half + 16 × code (one code per triangle); UV1.y < 0 a junction polygon (UV0.x = metres inside its kerb, UV2 its give-way
+                // coordinates), as Rally/Road reads them.
+                float x1 = rm.Uv1[i0].x; int code = modeStep > 0 ? (int)math.floor(x1 / 16 + 1e-4f) : 0;
+                bool jn = modeStep > 0 && rm.Uv1[i0].y < 0;
+                float u = rm.Uv[i0].x * f0 + rm.Uv[i1].x * f1 + rm.Uv[i2].x * f2;
+                float m2x = rm.Uv2 != null ? rm.Uv2[i0].x * f0 + rm.Uv2[i1].x * f1 + rm.Uv2[i2].x * f2 : 99f;
+                float m2y = rm.Uv2 != null ? rm.Uv2[i0].y * f0 + rm.Uv2[i1].y * f1 + rm.Uv2[i2].y * f2 : 99f;
                 var h = new RHit
                 {
                     Y = rm.Y[i0] * f0 + rm.Y[i1] * f1 + rm.Y[i2] * f2,
-                    U = rm.Uv[i0].x * f0 + rm.Uv[i1].x * f1 + rm.Uv[i2].x * f2,
                     V = rm.Uv[i0].y * f0 + rm.Uv[i1].y * f1 + rm.Uv[i2].y * f2,
-                    Half = math.max(1f, rm.Uv1[i0].x * f0 + rm.Uv1[i1].x * f1 + rm.Uv1[i2].x * f2),
-                    ML = rm.Uv2 != null ? rm.Uv2[i0].x * f0 + rm.Uv2[i1].x * f1 + rm.Uv2[i2].x * f2 : 99f,
-                    MR = rm.Uv2 != null ? rm.Uv2[i0].y * f0 + rm.Uv2[i1].y * f1 + rm.Uv2[i2].y * f2 : 99f,
+                    Half = math.max(1f, x1 - 16 * code), Code = code, Jn = jn,
                     Tarmac = t < rm.TarmacIdx, M = m, T = t,
                 };
+                h.U = jn ? 0.5f + (h.Half - u) / (2 * h.Half) : u;
+                h.Kerb = jn ? u : h.Half - math.abs((u - 0.5f) * 2 * h.Half);
+                if (jn) { h.G = m2x; h.X = m2y; h.ML = h.MR = 99f; }
+                else
+                {
+                    h.ModeL = modeStep > 0 ? (int)math.round(m2x / modeStep) : 0; h.ML = m2x - modeStep * h.ModeL;
+                    h.ModeR = modeStep > 0 ? (int)math.round(m2y / modeStep) : 0; h.MR = m2y - modeStep * h.ModeR;
+                }
                 float s = RoadConstants.RoadShoulder / (2 * h.Half);
                 h.Skirt = h.U < -s - 1e-3f || h.U > 1 + s + 1e-3f;
                 // Rally/Road leaves out the shoulder and skirt in a junction mouth on that side: not drawn.
-                if ((h.U < 0 || h.U > 1) && math.abs(h.U < 0.5f ? h.ML : h.MR) < MouthKeepAt(math.abs(Across(h)) - h.Half)) continue;
+                if (!jn && (h.U < 0 || h.U > 1) && math.abs(h.U < 0.5f ? h.ML : h.MR) < MouthKeepAt(math.abs(Across(h)) - h.Half)) continue;
                 // A point on an edge two triangles of one strip share is one surface, not two.
                 bool same = false;
                 foreach (var o in into) if (math.abs(o.Y - h.Y) < 1e-3f && math.abs(o.U - h.U) < 1e-3f && math.abs(o.V - h.V) < 1e-3f) { same = true; break; }
@@ -188,9 +208,19 @@ namespace Rally.Editor
             return m != null ? (float)m.Invoke(null, new object[] { e }) : 1f;
         }
         static float Across(RHit h) => (h.U - 0.5f) * 2 * h.Half;
-        /// <summary>The edge line is painted here (not broken for a mouth on that side).</summary>
-        static bool EdgePainted(RHit h) => Marked(h) && math.abs(math.abs(Across(h)) - (h.Half - 0.35f)) < 0.08f && math.abs(h.U < 0.5f ? h.ML : h.MR) >= 1f;
+        /// <summary>The edge line is painted here (not broken for a mouth on that side; dashed 2/2 in a give-way mouth: painted on its dashes).</summary>
+        static bool EdgePainted(RHit h)
+        {
+            if (!Marked(h) || math.abs(math.abs(Across(h)) - (h.Half - 0.35f)) >= 0.08f) return false;
+            if (h.Jn || math.abs(h.U < 0.5f ? h.ML : h.MR) >= 1f) return true;
+            int mode = h.U < 0.5f ? h.ModeL : h.ModeR;
+            return mode == 2 || mode == 1 && math.frac(h.V * 4 / 4f) < 0.5f;
+        }
+        /// <summary>The edge line's mode where it crosses a mouth on that side (0 broken, 1 dashed, 2 solid; the old build: 0), −1 outside one.</summary>
+        static int EdgeMode(RHit h) => h.Jn || math.abs(h.U < 0.5f ? h.ML : h.MR) >= 1f ? -1 : (h.U < 0.5f ? h.ModeL : h.ModeR);
         static bool Dash(RHit h) => math.frac((h.V * 4 + dashShift) / 12f) < 0.25f;
+        /// <summary>The centre line pattern drawn (RoadMarkings.CentreLine: 0 none, 1 3/1, 2 9/3, 3 3/9); the old build drew 3/9 on every marked road.</summary>
+        static int Pattern(RHit h) => !Marked(h) || h.Jn ? 0 : modeStep > 0 ? (h.Code & 3) : 3;
 
         sealed class Join
         {
@@ -199,6 +229,7 @@ namespace Rally.Editor
             // mouths
             public float MouthGap, MouthOver, SideInside; public bool EdgeAcross, MainMarked; public byte MainClass; public int Arms; public float MainTurn, OverAt = -1;
             public float Score; public string Why, GapWhy;
+            public int EdgeMode = -2; public bool Access;
         }
 
         static string Tag(Rally.Geo.RoadWay w, string k) => w != null && w.Tags.TryGetValue(k, out var v) ? v : "";
@@ -452,6 +483,8 @@ namespace Rally.Editor
                                 foreach (var h in hits) if (!h.Skirt && math.abs(h.Y - y) < 1.5f && Marked(h) && math.abs(h.Half - halfM) < 0.01f) j.MainMarked = true;
                                 if (Top(hits, y, out var tp) && EdgePainted(tp)) j.EdgeAcross = true;
                                 else foreach (var h in hits) if (!h.Skirt && math.abs(h.Y - (tp.Y)) < 0.15f && EdgePainted(h)) j.EdgeAcross = true;
+                                foreach (var h in hits) if (!h.Skirt && !h.Jn && math.abs(h.Half - halfM) < 0.01f && math.abs(math.abs(Across(h)) - (halfM - 0.35f)) < 0.3f) j.EdgeMode = math.max(j.EdgeMode, EdgeMode(h));
+                                j.Access = Tag(raw[ws], "highway") == "service" || Tag(raw[ws], "highway") == "track";
                             }
                         }
                         j.MouthGap = math.max(j.MouthGap, gapRun); j.MouthOver = math.max(j.MouthOver, overRun);
@@ -546,6 +579,73 @@ namespace Rally.Editor
                 jrows.Add((kv.Key, p, ids.Count, kind, reason, armsN, over, gap, Cls(top)));
             }
 
+            // ---- P2: give-way lines, centre-line patterns, the edge line across mouths, kerb radii.
+            int gwWant = 0, gwHave = 0, gwWrongArm = 0;
+            var radii = new List<float>(); var radiiByKind = new Dictionary<string, List<float>>();
+            var gwSpots = new List<(double2 p, double2 dir, float y)>();
+            foreach (var (own, tl) in jTables.Values)
+                foreach (var o in tl)
+                {
+                    var jp = (double2)Field(o, "P");
+                    if (!RibbonMesh.Owns(own, jp) || !surveyed(jp)) continue;
+                    string kind = Field(o, "Kind").ToString();
+                    if (o.GetType().GetField("Radii")?.GetValue(o) is List<float> rl)
+                    {
+                        radii.AddRange(rl);
+                        if (!radiiByKind.TryGetValue(kind, out var lk)) radiiByKind[kind] = lk = new List<float>();
+                        lk.AddRange(rl);
+                    }
+                    if (kind != "Priority") continue;
+                    float halfM = 0; foreach (var a in (IEnumerable)Field(o, "Arms")) if ((bool)Field(a, "Through")) halfM = (float)Field(a, "Half");
+                    var tlines = jLines.TryGetValue(FormattableString.Invariant($"{own.Value.MinE:0},{own.Value.MinN:0}"), out var ll0) ? ll0 : null;
+                    foreach (var a in (IEnumerable)Field(o, "Arms"))
+                    {
+                        if ((bool)Field(a, "Through")) continue;
+                        var line = tlines != null ? tlines[(int)Field(a, "Line")] : null;
+                        if (line == null || !line.Paved || line.Lanes.Half <= RoadConstants.OneLaneHalf || line.Kind == "service" || line.Kind == "track") continue;
+                        if (line.GetType().GetField("Oneway")?.GetValue(line) is int ow && ow * ((bool)Field(a, "Forward") ? 1 : -1) > 0) continue;   // an exit
+                        gwWant++;
+                        var dir = (double2)Field(a, "Dir"); var at = (double2)Field(a, "At");
+                        var right = new double2(-dir.y, dir.x);   // the approach lane: the incoming driver's right is the arm's left looking out
+                        bool have = false, wrong = false;
+                        for (double tt = halfM; tt < halfM + 12 && !have; tt += 0.05)
+                            foreach (var lat in new[] { 0.5, 1.5, 2.5 })
+                            {
+                                HitsAt(at + dir * tt + right * lat, hits);
+                                foreach (var h in hits) if (h.Jn && (h.Code & 3) == 1 && h.G > 1.05f && h.G < 1.55f && math.abs(math.frac(h.X) - 0.5f) < 0.1f) { have = true; if (h.X < 0) wrong = true; }
+                            }
+                        if (have) gwHave++;
+                        if (wrong) gwWrongArm++;
+                        if (gwSpots.Count < 3 && have) gwSpots.Add((at + dir * (halfM + 3), -dir, (float)Field(a, "Y") + RoadConstants.RoadLift));
+                    }
+                }
+            // Centre lines: every two-lane paved way, on its graded line every 20 m away from its ends and from junctions (30 m).
+            var patOk = new SortedDictionary<string, (int ok, int n)>(StringComparer.Ordinal);
+            var nodeNear = new HashSet<long>();
+            foreach (var kv in nodeWays) if (kv.Value.Count >= 2) nodeNear.Add(kv.Key);
+            foreach (var id in raw.Keys)
+            {
+                if (!graded.Contains(id)) continue;
+                var w = raw[id];
+                var spec = ProfileGrader.LaneSpecFor(w.Tags);
+                if (spec == null || spec.Value.Half <= RoadConstants.OneLaneHalf || !ProfileGrader.IsPaved(w.Tags)) continue;
+                int kmh = w.Maxspeed > 0 ? w.Maxspeed : RoadMarkings.DefaultKmh(Tag(w, "highway"));
+                bool oneway = Tag(w, "oneway") == "yes" || Tag(w, "oneway") == "-1" || Tag(w, "junction") == "roundabout";
+                var pts = Pts(id); var hs = Hs(id);
+                double acc = 0;
+                for (int i = 1; i < pts.Count; i++)
+                {
+                    acc += math.distance(pts[i], pts[i - 1]);
+                    if (i % 4 != 0 || acc < 30 || i > pts.Count - 7 || !surveyed(pts[i])) continue;
+                    HitsAt(pts[i], hits);
+                    if (!Top(hits, (float)hs[i] + Lift(id), out var top) || top.Jn || math.abs(top.Half - spec.Value.Half) > 0.01f) continue;
+                    int want = (int)RoadMarkings.Centre(kmh, false, oneway), got = Pattern(top);
+                    bool ok = kmh >= 70 && !oneway ? got == 2 || got == 3 : got == want;
+                    string key = oneway ? "one-way" : kmh <= 50 ? "<= 50 km/h" : kmh < 70 ? "60 km/h" : ">= 70 km/h";
+                    patOk.TryGetValue(key, out var pv); patOk[key] = (pv.ok + (ok ? 1 : 0), pv.n + 1);
+                }
+            }
+
             // ---- Report.
             var inv = CultureInfo.InvariantCulture;
             var csv = new StringBuilder("kind,a,b,E,N,lat,lon,gap,overlap,edge_off,dash_err,step,type_change,map_change,turn,seam,mouth_gap,mouth_over,side_inside,edge_across,main_marked,main_class,arms,main_turn,over_at\n");
@@ -597,6 +697,10 @@ namespace Rally.Editor
                 int across = marked.FindAll(x => x.EdgeAcross).Count;
                 int bad = l.FindAll(x => x.MouthGap > 0.1f || x.MouthOver > 0.3f || x.SideInside > 0.3f || x.EdgeAcross).Count;
                 rep.Append(FormattableString.Invariant($"mouths: {l.Count} (on a marked main road {marked.Count}); not joined: {bad}; gap past the main edge > 0.1 m: {gap}; two surfaces (z-fight) > 0.3 m: {over}; side road's surface inside the main road's edge line > 0.3 m: {inside}; main edge line painted across the mouth: {across} of {marked.Count}\n"));
+                // N302 §7.1: the priority road's edge line across a public side road dashed 2/2, past a private access solid.
+                int pubN = marked.FindAll(x => !x.Access && x.EdgeMode >= -1).Count, pubDash = marked.FindAll(x => !x.Access && x.EdgeMode == 1).Count, pubBroken = marked.FindAll(x => !x.Access && x.EdgeMode == 0).Count;
+                int accN = marked.FindAll(x => x.Access && x.EdgeMode >= -1).Count, accSolid = marked.FindAll(x => x.Access && (x.EdgeMode == 2 || x.EdgeMode == -1)).Count;
+                rep.Append(FormattableString.Invariant($"  edge line across a mouth (N302 §7.1): public side roads {pubN}: dashed 2/2 {pubDash}, broken {pubBroken}; private accesses {accN}: solid {accSolid}\n"));
                 rep.Append(FormattableString.Invariant($"  mean overlap {Mean(l, x => x.MouthOver):0.00} m, mean side surface inside {Mean(l, x => x.SideInside):0.00} m\n"));
                 // The z-fight above counts two surfaces anywhere 20 m out along the side road (another junction, a dual carriageway); this
                 // only where it starts within the junction (12 m of the node).
@@ -628,6 +732,8 @@ namespace Rally.Editor
                     byKind.TryGetValue(k, out var v); byKind[k] = (v.n + 1, v.clean + (Clean(r) ? 1 : 0), v.over + r.over, v.gap + r.gap);
                 }
                 foreach (var kv in byKind) rep.Append(FormattableString.Invariant($"  {kv.Key}: {kv.Value.n}, clean {kv.Value.clean}, mean overlap {kv.Value.over / kv.Value.n:0.00} m², mean gap {kv.Value.gap / kv.Value.n:0.00} m²\n"));
+                int fb = jrows.FindAll(r => r.kind == "Fallback").Count;
+                rep.Append(FormattableString.Invariant($"  fallback rate {(jrows.Count > 0 ? 100.0 * fb / jrows.Count : 0):0.0} % ({fb} of {jrows.Count})\n"));
                 foreach (var kv in pairKinds) rep.Append(FormattableString.Invariant($"  overlap {kv.Key}: {kv.Value:0} m²\n"));
                 foreach (var (name, lo, hi) in new[] { ("2", 2, 2), ("3", 3, 3), ("4-5", 4, 5), ("6+", 6, 99) })
                 {
@@ -636,6 +742,21 @@ namespace Rally.Editor
                     float go = 0; foreach (var r in g) go += r.over;
                     rep.Append(FormattableString.Invariant($"  ways at the node {name}: {g.Count}, clean {g.FindAll(r => Clean(r)).Count}, Priority {g.FindAll(r => r.kind == "Priority").Count}, mean overlap {go / g.Count:0.00} m²\n"));
                 }
+            }
+            {
+                rep.Append(FormattableString.Invariant($"give-way lines (N302 §7.3, two-lane paved side arms of Priority nodes, not exits): {gwHave} of {gwWant}; on the wrong lane {gwWrongArm}\n"));
+                foreach (var kv in patOk) rep.Append(FormattableString.Invariant($"centre line pattern (N302 Table 5.2) {kv.Key}: {kv.Value.ok} of {kv.Value.n} points right\n"));
+                string Stats(List<float> l)
+                {
+                    if (l.Count == 0) return "none";
+                    var s = new List<float>(l); s.Sort();
+                    int sharp = s.FindAll(x => x <= 0).Count; var f = s.FindAll(x => x > 0);
+                    if (f.Count == 0) return FormattableString.Invariant($"{s.Count} corners, all sharp");
+                    float mean = 0; foreach (var x in f) mean += x; mean /= f.Count;
+                    return FormattableString.Invariant($"{s.Count} corners, sharp {sharp}; fillets: mean {mean:0.0} m, median {f[f.Count / 2]:0.0}, p10 {f[f.Count / 10]:0.0}, p90 {f[f.Count * 9 / 10]:0.0}, max {f[f.Count - 1]:0.0}");
+                }
+                rep.Append("kerb radii: " + Stats(radii) + "\n");
+                foreach (var kv in radiiByKind) rep.Append($"  {kv.Key}: {Stats(kv.Value)}\n");
             }
             // The four kinds for the before/after sheet: a town junction (most arms, residential), a T-junction on a main road
             // (class ≤ 3), a joint in a bend, a tile border — the worst of each.
@@ -659,6 +780,39 @@ namespace Rally.Editor
                 ("five_way", Worst(j => j.Kind == "mouth" && j.Arms >= 5, j => j.MouthOver + j.SideInside + j.MouthGap + (j.EdgeAcross ? 2 : 0))),
                 ("ring_entry", Worst(j => j.Kind == "mouth" && j.MainTurn > 25, j => j.MouthOver + j.SideInside + j.MouthGap + (j.EdgeAcross ? 2 : 0))),
             };
+            // P2 (2026-11-23): a crossing without a through road (a Y), a merge, a hairpin, a 50 zone and an 80 road, a give-way line.
+            {
+                Join Spot(double2 p, double2 dir, float y, string kind) => new Join { Kind = kind, P = p, Dir = dir, Y = y };
+                (long key, double2 p, int ways, string kind, string reason, int arms, float over, float gap, byte cls) yRow = default; bool yAny = false;
+                foreach (var r in jrows) if ((r.kind == "Crossing" || r.reason == "no through pair") && r.ways >= 3 && (!yAny || r.cls < yRow.cls)) { yRow = r; yAny = true; }
+                if (yAny) picks.Add(("y_crossing", Spot(yRow.p, new double2(0, 1), 0, "y")));
+                foreach (var r in jrows) if (r.reason != null && r.reason.StartsWith("merge") && r.cls <= 3) { picks.Add(("merge", Spot(r.p, new double2(0, 1), 0, "merge"))); break; }
+                // The tightest bend of a two-lane way (turn over 20 m), a 50 km/h and an 80 km/h two-lane way's middle.
+                double best = 0; (double2 p, double2 d, float y) hp = default, z50 = default, z80 = default; bool h50 = false, h80 = false;
+                foreach (var id in raw.Keys)
+                {
+                    if (!graded.Contains(id)) continue;
+                    var w = raw[id]; var spec = ProfileGrader.LaneSpecFor(w.Tags);
+                    if (spec == null || spec.Value.Half <= RoadConstants.OneLaneHalf) continue;
+                    var pts = Pts(id); var hs = Hs(id);
+                    for (int i = 4; i + 4 < pts.Count; i++)
+                    {
+                        if (!surveyed(pts[i])) continue;
+                        double turn = math.acos(math.clamp(math.dot(math.normalizesafe(pts[i] - pts[i - 4]), math.normalizesafe(pts[i + 4] - pts[i])), -1, 1));
+                        if (turn > best) { best = turn; hp = (pts[i], math.normalizesafe(pts[i + 1] - pts[i]), (float)hs[i] + Lift(id)); }
+                    }
+                    int mid = pts.Count / 2;
+                    if (pts.Count > 30 && surveyed(pts[mid]))
+                    {
+                        if (w.Maxspeed == 50 && !h50) { z50 = (pts[mid], math.normalizesafe(pts[mid + 1] - pts[mid]), (float)hs[mid] + Lift(id)); h50 = true; }
+                        if (w.Maxspeed == 80 && !h80) { z80 = (pts[mid], math.normalizesafe(pts[mid + 1] - pts[mid]), (float)hs[mid] + Lift(id)); h80 = true; }
+                    }
+                }
+                if (best > 0) picks.Add(("hairpin", Spot(hp.p, hp.d, hp.y, "hairpin")));
+                if (h50) picks.Add(("zone50", Spot(z50.p, z50.d, z50.y, "zone50")));
+                if (h80) picks.Add(("road80", Spot(z80.p, z80.d, z80.y, "road80")));
+                if (gwSpots.Count > 0) picks.Add(("give_way", Spot(gwSpots[0].p, gwSpots[0].dir, gwSpots[0].y, "give_way")));
+            }
             var spots = new StringBuilder();
             foreach (var (name, j) in picks)
                 if (j != null) spots.Append(string.Format(inv, "{0} {1:0.0} {2:0.0} {3:0.###} {4:0.###} {5:0.0} {6} {7}\n", name, j.P.x, j.P.y, j.Dir.x, j.Dir.y, j.Y, j.A, j.B));

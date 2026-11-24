@@ -485,3 +485,31 @@
   trusted to freeze anything; the border-thickness check caught all three misfits.
 - A `timeout` around the wait-for-Unity script killed it while it was still queued: no log, exit 0 from the pipeline.
   Don't wrap a queued Unity run in `timeout`; run it in the background and wait for its own exit line.
+
+## 2026-11-23 — smooth crossings P2: rsync filter order, a test that read its own table, and a private project clone
+- My type-check sync script mirrored the shared `Assets/_Rally` into my shadow copy with `--include='*.cs' … --exclude=<my files>`:
+  rsync takes the *first* matching rule, so `*.cs` matched my files first and `--delete` wiped the two new files and overwrote
+  my edits with the shared originals (an hour of edits; recovered from the conversation). Keep your own files in a separate work
+  directory and overlay them onto the mirror after the sync; never let a sync with `--delete` touch the directory you edit.
+- Two new tests read the junction kind from `RoadJunctions.Find(lines)` called by the test itself, then built the mesh: `Build`
+  makes its own table, and a node that fails planning is Fallback only there (the test's copy stayed "Priority", and its radii were
+  null). Read the table the build used (`RibbonMesh.JunctionsBuilt`).
+- With other agents running Unity on the shared tree, a copy of the project with `Library` (2.5 GB, seconds to copy) let me run
+  the before-survey on the old runtime and my tests on the new one without touching the shared tree; one Unity at a time still
+  applies, so queue the runs in one script.
+- A text dump of the test meshes and a 100-line numpy rasteriser that paints them as Rally/Road would (surface class, codes,
+  mouth modes, give-way triangles, overlaps in magenta) showed in one look what the asserts could not (a stray kerb line along
+  the main road's seam, zigzag rows in a hairpin); the shader-level checks belong in such a picture, not only in asserts.
+- The first live survey of P2 showed 345 "polygon not simple" fallbacks; plotting the failing rings showed one cause behind
+  most: a corner's kerb point a few millimetres *past* the main road's edge (the corner from the edge-line intersection, the edge
+  from the main road's interpolated station row), so the inward ray never met the seam and the inner point stayed 1 m inside the
+  main road. A clip against a polyline must treat "on or just past it" as hit (345 → 79). Second cause: a fillet tangent to one
+  segment of a bending edge cuts the next one — check the circle against every segment.
+- A "z-fight" survey count that went the wrong way (shoulder/shoulder overlap ×2) was mostly not mine: rendering the same tile
+  from the old and the new code side by side and diffing only the *new* overlap pixels found the real ones (side roads
+  running along the main road). Diff against the old mesh before chasing a survey total.
+- `ps | grep "[f]inal2.sh" | xargs kill` still killed my own shell: the bracket keeps grep from matching itself, but the same
+  command line went on to start `final2.sh` again, so the shell's own args matched. Kill by pids read in one command, act in the next.
+- A cluster rule (a junction with another one within 20 m along any arm falls back) sent 62 % of Lillehammer's junctions to
+  Fallback: through roads have driveways every few metres. Look at what a new exclusion rule catches (its count in the survey)
+  before rerunning everything; scope it to what can actually interact (here: arms that are cut, within a cut's reach).

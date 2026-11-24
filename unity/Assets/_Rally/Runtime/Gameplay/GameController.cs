@@ -827,7 +827,9 @@ namespace Rally.Gameplay
         void BuildRibbon(TileKey key, List<RoadPolyline> lines)
         {
             DropRibbon(key);
-            var mesh = RibbonMesh.Build(lines, key.Origin, key.Bounds);
+            // The markings follow the speed limit: OSM maxspeed on the run, else NVDB's zone where the tile's signs are in already.
+            var limits = overlays.TryGetValue(key, out var od) ? od.Signs?.SpeedLimits : null;
+            var mesh = RibbonMesh.Build(lines, key.Origin, key.Bounds, limits != null ? p => SignPlacement.KmhAt(limits, new Utm33(p.x, p.y)) : (Func<double2, int>)null);
             if (mesh == null) return;
             var go = new GameObject("Ribbon " + key);
             go.transform.SetParent(world.Root, false);

@@ -41,8 +41,11 @@ namespace Rally.Geo
         public static string BuildRoads(LatLonBounds b)
             => $"[out:json][timeout:45];way[\"highway\"~\"^({string.Join("|", RoadClasses)})$\"]({Bbox(b)});out tags geom;";
 
-        /// <summary>The road tags the game reads (lanes, surface, bridges, tunnels, barred, names, signs); the rest is dropped before caching.</summary>
-        public static readonly string[] RoadTags = { "highway", "name", "ref", "surface", "lanes", "bridge", "tunnel", "ford", "access", "motorroad", "oneway", "maxspeed", "layer" };
+        /// <summary>The road tags the game reads (lanes, surface, bridges, tunnels, barred, names, signs, limits and one-way for the markings,
+        /// roundabouts); the rest is dropped before caching. <c>junction</c> was added without bumping <see cref="RoadsVersion"/> (that would
+        /// fetch every cached region again): answers cached before it have no roundabout tags, and rings are then found as closed ways
+        /// (RoadGraph.IsRoundabout).</summary>
+        public static readonly string[] RoadTags = { "highway", "name", "ref", "surface", "lanes", "bridge", "tunnel", "ford", "access", "motorroad", "oneway", "maxspeed", "layer", "junction" };
 
         static string Bbox(LatLonBounds b) => $"{Http.Fixed(b.MinLat, 6)},{Http.Fixed(b.MinLon, 6)},{Http.Fixed(b.MaxLat, 6)},{Http.Fixed(b.MaxLon, 6)}";
 

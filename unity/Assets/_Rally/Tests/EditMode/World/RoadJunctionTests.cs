@@ -110,7 +110,9 @@ namespace Rally.Tests.World
             var mesh = RibbonMesh.Build(lines, Key.Origin);
             try
             {
-                float corner = HalfS + Sh + RibbonMesh.MouthRadius("residential");
+                // The mouth spans the main road's edge between the fillets' tangent points: the side road's half width plus the kerb radius
+                // (a residential street at 50 km/h: 5 m) either side.
+                float corner = HalfS + RoadMarkings.KerbRadius("residential", 4, 2, 50);
                 foreach (var dx in new[] { -corner - 0.5, -corner + 0.5, -1.0, 1.0, corner - 0.5, corner + 0.5 })
                 {
                     var at = At(mesh, Key.Origin, new double2(500 + dx, 500 + HalfM - 0.35));
