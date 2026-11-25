@@ -57,8 +57,8 @@ namespace Rally.Tests.Edit.Vehicle
         {
             // One-lane road: carriageway 2.25 m + 1.5 m shoulder = the drawn ribbon to 3.75 m. Centre 4.2 m out: the left
             // wheels (track/2 ≈ 0.7 m) still on the ribbon. It used to count as rough ground and was braked to 50 km/h.
-            float x = RoadConstants.OneLaneHalf + RoadConstants.RoadShoulder + 0.45f;
-            var car = new TestCar(Level(Surface.Asphalt, RoadConstants.OneLaneHalf), CarKind.Porsche);
+            float x = TestWidths.OneLaneHalf + RoadConstants.ShoulderOf(TestWidths.OneLaneHalf) + 0.45f;
+            var car = new TestCar(Level(Surface.Asphalt, TestWidths.OneLaneHalf), CarKind.Porsche);
             car.Reset(x, -5800f, 0f);
             bool always = true;
             for (int i = 0; i < 60 * 25; i++)
@@ -73,8 +73,8 @@ namespace Rally.Tests.Edit.Vehicle
             Assert.Greater(car.S.SpeedKmh, 150f, $"not held at OffroadMax: {car.S.SpeedKmh:F0} km/h");
 
             // Real off road (every wheel off the ribbon) keeps the car's rough-ground limit.
-            var off = new TestCar(Level(Surface.Asphalt, RoadConstants.OneLaneHalf), CarKind.Porsche);
-            off.Reset(RoadConstants.OneLaneHalf + RoadConstants.RoadShoulder + off.Spec.Track * 0.5f + 1.5f, -5800f, 0f);
+            var off = new TestCar(Level(Surface.Asphalt, TestWidths.OneLaneHalf), CarKind.Porsche);
+            off.Reset(TestWidths.OneLaneHalf + RoadConstants.ShoulderOf(TestWidths.OneLaneHalf) + off.Spec.Track * 0.5f + 1.5f, -5800f, 0f);
             float top = 0f;
             for (int i = 0; i < 60 * 25; i++) { off.Update(1f / 60f, TestCar.Input(1f)); top = math.max(top, off.S.SpeedKmh); }
             Assert.IsFalse(off.S.OnRoad);

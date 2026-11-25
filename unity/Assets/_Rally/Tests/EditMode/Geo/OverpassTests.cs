@@ -33,7 +33,7 @@ namespace Rally.Tests.Geo
         {
             Assert.AreEqual("[out:json][timeout:45];way[\"highway\"~\"^(motorway|trunk|primary|secondary|tertiary|unclassified|residential|living_street|service|track|motorway_link|trunk_link|primary_link|secondary_link|tertiary_link)$\"](59.000000,6.000000,59.020000,6.040000);out tags geom;",
                 OverpassQuery.BuildRoads(Bbox));
-            Assert.AreEqual("osmroads1:59.00000,6.00000,59.02000,6.04000", OverpassQuery.RoadsCacheKey(Bbox));
+            Assert.AreEqual("osmroads2:59.00000,6.00000,59.02000,6.04000", OverpassQuery.RoadsCacheKey(Bbox));
             Assert.AreNotEqual(OverpassQuery.CacheKey(Bbox), OverpassQuery.RoadsCacheKey(Bbox), "roads and features are cached apart");
         }
 
@@ -305,7 +305,7 @@ namespace Rally.Tests.Geo
                 foreach (var k in OverpassQuery.RoadTags) Assert.AreEqual(combined.Ways[i].Tag(k), roads.Ways[i].Tag(k), k);
             }
             Assert.AreEqual(50, roads.Ways[0].Maxspeed);
-            StringAssert.StartsWith("osmroads1:", OverpassQuery.RoadsCacheKey(Bbox));
+            StringAssert.StartsWith("osmroads2:", OverpassQuery.RoadsCacheKey(Bbox));
         }
     }
 }

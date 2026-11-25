@@ -165,7 +165,7 @@ namespace Rally.Roads
                         var arm = new JunctionArm
                         {
                             Line = run, Way = l.Id, Forward = dir > 0, S = s, At = at, Dir = math.normalizesafe(PointAt(rs, s + dir * 3) - at, new double2(1, 0)),
-                            Half = l.Lanes.Half, Y = YAt(rs, s), Class = RoadGraph.ClassOf(l.Kind),
+                            Half = r.Lanes.Half, Y = YAt(rs, s), Class = RoadGraph.ClassOf(l.Kind),
                         };
                         // Bridges, tunnels and galleries have their own ends; a way whose runs stop short of ArmReach (not at the way's end)
                         // is cut by the tile's pad: the other tile may see more of it.
@@ -223,7 +223,7 @@ namespace Rally.Roads
             if (j.Reason != null) { j.Kind = JunctionKind.Fallback; return; }
             var a = j.Arms;
             if (a.Count > MaxArms) { Fall(j, "more than 6 arms"); return; }
-            // The through pair: of the pairs of one width turning less than 60°, the one whose better way ranks highest, then its
+            // The through pair: of the pairs of about one width (RoadConstants.SameRoad: NVDB's widths may step at the node) turning less than 60°, the one whose better way ranks highest, then its
             // other way, then the straighter (two arms of one way through the node rank alike).
             // A pair is drawn unbroken: one way through the node (its two arms), or two ways that both end there (mitred).
             bool Single(JunctionArm m) { foreach (var o in a) if (o.Way == m.Way && o.S == m.S && o.Forward != m.Forward) return false; return true; }
@@ -231,7 +231,7 @@ namespace Rally.Roads
             for (int x = 0; x < a.Count; x++)
                 for (int y = x + 1; y < a.Count; y++)
                 {
-                    if (a[x].Half != a[y].Half) continue;
+                    if (!RoadConstants.SameRoad(a[x].Half, a[y].Half)) continue;
                     if (!(a[x].Way == a[y].Way && a[x].S == a[y].S || Single(a[x]) && Single(a[y]))) continue;
                     double straight = -math.dot(a[x].Dir, a[y].Dir);
                     if (straight <= ThroughCos) continue;
@@ -247,7 +247,7 @@ namespace Rally.Roads
             // A roundabout ring is the through road wherever it is (its entries give way), whatever the classes.
             for (int x = 0; x < a.Count; x++)
                 for (int y = x + 1; y < a.Count; y++)
-                    if (lines[a[x].Line].Roundabout && lines[a[y].Line].Roundabout && a[x].Half == a[y].Half && -math.dot(a[x].Dir, a[y].Dir) > -0.5
+                    if (lines[a[x].Line].Roundabout && lines[a[y].Line].Roundabout && RoadConstants.SameRoad(a[x].Half, a[y].Half) && -math.dot(a[x].Dir, a[y].Dir) > -0.5
                         && (a[x].Way == a[y].Way && a[x].S == a[y].S || Single(a[x]) && Single(a[y]))) { pa = x; pb = y; x = a.Count; break; }
             if (pa < 0) { Cross(j); return; }
             byte worse = a[pa].Class > a[pb].Class ? a[pa].Class : a[pb].Class;

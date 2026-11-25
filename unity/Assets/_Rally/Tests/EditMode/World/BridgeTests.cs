@@ -155,7 +155,7 @@ namespace Rally.Tests.World
             w.Tags["highway"] = "primary";
             if (bridge) { w.Tags["bridge"] = "yes"; w.Tags["layer"] = "1"; }
             for (double n = n0; n <= n1 + 1e-6; n += 10) w.Nodes.Add(new Utm33(RoadE, n));
-            return w;
+            return TestWidths.Legacy(w);
         }
 
         /// <summary>A coarse tile of <see cref="Natural"/> with the ways on it, graded and carved as GameController does (CPU path).</summary>
@@ -203,7 +203,7 @@ namespace Rally.Tests.World
 
                 float top = deck.RoadY + RoadConstants.RoadLift + RoadConstants.RoadRibbonLift + RoadConstants.RoadCrown;
                 Assert.AreEqual(top, world.HeightAt(At(SoundN)), 1e-3, "the car's ground on the deck is the ribbon");
-                Assert.AreEqual(RoadConstants.DeckTop(deck.RoadY), world.HeightAt(new float2((float)RoadE + deck.Half + RoadConstants.RoadShoulder + 0.5f, (float)SoundN)), 1e-3, "out to the rails the slab");
+                Assert.AreEqual(RoadConstants.DeckTop(deck.RoadY), world.HeightAt(new float2((float)RoadE + deck.Half + RoadConstants.ShoulderOf(deck.Half) + 0.5f, (float)SoundN)), 1e-3, "out to the rails the slab");
                 Assert.AreEqual(0, world.WaterAt(At(SoundN)).Depth, "dry on the deck");
                 Assert.AreEqual(Surface.Asphalt, world.SurfaceAt(At(SoundN)));
                 Assert.Greater(world.WaterAt(new float2((float)RoadE + 20, (float)SoundN)).Depth, 1f, "the sea beside the bridge");

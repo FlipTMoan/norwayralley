@@ -41,11 +41,11 @@ namespace Rally.Geo
         public static string BuildRoads(LatLonBounds b)
             => $"[out:json][timeout:45];way[\"highway\"~\"^({string.Join("|", RoadClasses)})$\"]({Bbox(b)});out tags geom;";
 
-        /// <summary>The road tags the game reads (lanes, surface, bridges, tunnels, barred, names, signs, limits and one-way for the markings,
-        /// roundabouts); the rest is dropped before caching. <c>junction</c> was added without bumping <see cref="RoadsVersion"/> (that would
+        /// <summary>The road tags the game reads (lanes and width, surface, bridges, tunnels, barred, names, signs, limits and one-way for the
+        /// markings, roundabouts); the rest is dropped before caching. <c>width</c> / <c>est_width</c> came with <see cref="RoadsVersion"/> 2. <c>junction</c> was added without bumping <see cref="RoadsVersion"/> (that would
         /// fetch every cached region again): answers cached before it have no roundabout tags, and rings are then found as closed ways
         /// (RoadGraph.IsRoundabout).</summary>
-        public static readonly string[] RoadTags = { "highway", "name", "ref", "surface", "lanes", "bridge", "tunnel", "ford", "access", "motorroad", "oneway", "maxspeed", "layer", "junction" };
+        public static readonly string[] RoadTags = { "highway", "name", "ref", "surface", "lanes", "bridge", "tunnel", "ford", "access", "motorroad", "oneway", "maxspeed", "layer", "junction", "width", "est_width" };
 
         static string Bbox(LatLonBounds b) => $"{Http.Fixed(b.MinLat, 6)},{Http.Fixed(b.MinLon, 6)},{Http.Fixed(b.MaxLat, 6)},{Http.Fixed(b.MaxLon, 6)}";
 
@@ -63,9 +63,9 @@ namespace Rally.Geo
             => $"overpass2:{Http.Fixed(b.MinLat, 5)},{Http.Fixed(b.MinLon, 5)},{Http.Fixed(b.MaxLat, 5)},{Http.Fixed(b.MaxLon, 5)}";
 
         /// <summary>Bumped whenever <see cref="BuildRoads"/> or <see cref="RoadTags"/> change.</summary>
-        public const int RoadsVersion = 1;
+        public const int RoadsVersion = 2;
 
-        /// <summary>The road region's cache key, <c>osmroads1:minLat,minLon,maxLat,maxLon</c> at 5 decimals.</summary>
+        /// <summary>The road region's cache key, <c>osmroads2:minLat,minLon,maxLat,maxLon</c> at 5 decimals.</summary>
         public static string RoadsCacheKey(LatLonBounds b)
             => $"osmroads{RoadsVersion}:{Http.Fixed(b.MinLat, 5)},{Http.Fixed(b.MinLon, 5)},{Http.Fixed(b.MaxLat, 5)},{Http.Fixed(b.MaxLon, 5)}";
 

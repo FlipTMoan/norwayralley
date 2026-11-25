@@ -22,19 +22,17 @@ namespace Rally.Roads
         /// <summary>The drivable OSM classes (Rally.Geo.OverpassQuery.RoadClasses). A <c>*_link</c> (ramp, slip road) is one lane unless its `lanes` tag says more.</summary>
         static readonly HashSet<string> RoadKinds = new HashSet<string> { "motorway", "trunk", "primary", "secondary", "tertiary", "unclassified", "residential", "living_street", "service", "track",
             "motorway_link", "trunk_link", "primary_link", "secondary_link", "tertiary_link" };
-        static readonly HashSet<string> TwoLaneKinds = new HashSet<string> { "motorway", "trunk", "primary", "secondary", "tertiary" };
         static readonly HashSet<string> Unpaved = new HashSet<string> { "gravel", "unpaved", "dirt", "ground", "compacted", "fine_gravel", "earth", "grass", "sand", "mud", "pebblestone" };
 
         /// <summary>
-        /// roads.js laneSpec: two-lane or single-lane from OSM `lanes` when tagged, else by class (the
-        /// numbered network is two-lane, everything smaller single-lane). Null for a kind the game ignores.
+        /// A way's own lane spec before NVDB (roads.js laneSpec had two fixed classes): its OSM <c>width</c> tag, else the norm width for
+        /// its class, lanes and one-way (<see cref="RoadWidths.OfTags"/>). RoadGraph overrides it per sample where NVDB registers a width.
+        /// Null for a kind the game ignores.
         /// </summary>
         public static LaneSpec? LaneSpecFor(Dictionary<string, string> tags)
         {
             if (tags == null || !tags.TryGetValue("highway", out var kind) || !RoadKinds.Contains(kind)) return null;
-            int lanes = tags.TryGetValue("lanes", out var ls) && int.TryParse(ls, out var l) ? l : 0;
-            bool two = lanes >= 2 || (lanes < 1 && TwoLaneKinds.Contains(kind));
-            return two ? RoadProfile.Two : RoadProfile.One;
+            return LaneSpec.OfWidth(RoadWidths.Quantize(RoadWidths.OfTags(tags, out _)));
         }
 
         /// <summary>roads.js isPaved: the `surface` tag decides; untagged tracks are gravel, everything else tarmac.</summary>

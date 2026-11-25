@@ -101,19 +101,19 @@ namespace Rally.Tests.World
             var w = new RoadWay { Id = 7 };
             w.Tags["highway"] = "tertiary";
             for (double e = 256000; e <= 258000; e += 50) w.Nodes.Add(new Utm33(e, 6781000));
-            data.Ways.Add(w);
+            data.Ways.Add(TestWidths.Legacy(w));
             if (crossing)
             {
                 var c = new RoadWay { Id = 8 };
                 c.Tags["highway"] = "residential";
                 for (double n = 6780800; n <= 6781200; n += 50) c.Nodes.Add(new Utm33(257000, n));
-                data.Ways.Add(c);
+                data.Ways.Add(TestWidths.Legacy(c));
             }
             g.SetTile(Key, data, _ => 100f);
             return g;
         }
 
-        static readonly double Edge = RoadConstants.FlatHalf(RoadConstants.TwoLaneHalf) + LightPlacement.DefaultFromEdge;
+        static readonly double Edge = RoadConstants.FlatHalf(TestWidths.TwoLaneHalf) + LightPlacement.DefaultFromEdge;
 
         static LightStretch Stretch(double e0, double e1, double spacing = 40)
         {

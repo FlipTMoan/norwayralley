@@ -34,9 +34,8 @@ namespace Rally.Roads
     /// </summary>
     public static class RoadMarkings
     {
-        /// <summary>Edge line centre inside the carriageway edge (Rally/Road), m.</summary>
-        public const float EdgeInset = 0.35f;
-        /// <summary>Line width 0.10 m; 0.15 m at ≥ 60 km/h with lanes ≥ 3.25 m and ≥ 7.5 m paved (N302 §3.1): every two-lane road of ours.</summary>
+        /// <summary>Line width 0.10 m; 0.15 m at ≥ 60 km/h with lanes ≥ 3.25 m and ≥ 7.5 m paved (N302 §3.1, <see cref="Wide"/>). The edge
+        /// line's inset by the paved width: RoadConstants.EdgeInset.</summary>
         public const float NarrowLine = 0.10f, WideLine = 0.15f;
         /// <summary>Give-way line (vikelinje): white triangles 0.50 m at the base, 0.50 m apart, 0.60 m long, tips toward the driver, the base
         /// <see cref="LineBefore"/> m before the priority road's edge line and parallel to it (N302 Table 3.2, §7.3).</summary>
@@ -80,8 +79,9 @@ namespace Rally.Roads
             return shortSight ? CentreLine.Warning : CentreLine.Lane;
         }
 
-        /// <summary>The 0.15 m lines (N302 §3.1): from 60 km/h on our two-lane roads (10.5 m paved, 5.25 m lanes).</summary>
-        public static bool Wide(int kmh) => kmh >= 60;
+        /// <summary>The 0.15 m lines (N302 §3.1): from 60 km/h on roads paved 7.5 m or wider (carriageway half width ≥ 3.75 m).</summary>
+        public static bool Wide(int kmh, float half) => kmh >= 60 && half >= WideMinHalf - 0.001f;
+        public const float WideMinHalf = 3.75f;
 
         /// <summary>The per-vertex marking code of a ribbon station (Rally/Road decodes it from UV1.x = half width + 16 × code): bits 0–1 the
         /// <see cref="CentreLine"/>, bit 2 the 0.15 m lines.</summary>

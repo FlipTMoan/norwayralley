@@ -147,11 +147,11 @@ namespace Rally.Tests.Edit.Gameplay
             var r = Line(g, new double2(0, 0), new double2(300, 600));
             float fs = r.Length - GameController.FinishBefore;
             var p = r.SampleAtDistance(fs);
-            const float half = RoadConstants.TwoLaneHalf;
+            const float half = TestWidths.TwoLaneHalf;
             var l = FinishGate.Place(p.XZ, p.Yaw, half, g);
             Assert.Less(math.distance(l.Centre, p.XZ), 0.01f, "centred on the route at the finish distance");
             Assert.AreEqual(g.HeightAt(p.XZ), l.RoadY, 1e-4f);
-            Assert.Greater(l.PostOffset, half + RoadConstants.RoadShoulder, "posts outside the carriageway and its shoulder");
+            Assert.Greater(l.PostOffset, half + RoadConstants.ShoulderOf(half), "posts outside the carriageway and its shoulder");
             Assert.Less(l.PostOffset, RoadConstants.FlatHalf(half) + RoadConstants.CarveApron, "on the flat apron, not in the ditch");
             Assert.AreEqual(0f, Vector2.Angle(l.Right, (Vector2)(float2)(l.RightPost - l.LeftPost)), 1e-3f);
             Assert.AreEqual(0f, math.dot(l.Right, (float2)new float2(math.sin(p.Yaw), math.cos(p.Yaw))), 1e-4f, "across the road");
@@ -164,7 +164,7 @@ namespace Rally.Tests.Edit.Gameplay
                 int solid = RallyLayers.SolidMask;
                 var road = new Vector3(p.XZ.x, l.RoadY + 1f, p.XZ.y);
                 var rot = Quaternion.Euler(0f, math.degrees(p.Yaw), 0f);
-                Assert.IsFalse(Physics.CheckBox(road, new Vector3(half + RoadConstants.RoadShoulder, 0.9f, 1.5f), rot, solid), "the carriageway and its shoulders are clear");
+                Assert.IsFalse(Physics.CheckBox(road, new Vector3(half + RoadConstants.ShoulderOf(half), 0.9f, 1.5f), rot, solid), "the carriageway and its shoulders are clear");
                 foreach (var post in new[] { l.LeftPost, l.RightPost })
                     Assert.IsTrue(Physics.CheckBox(new Vector3(post.x, g.HeightAt(post) + 1f, post.y), Vector3.one * 0.1f, rot, solid), "a post is solid for the car");
                 var colliders = gate.Root.GetComponentsInChildren<BoxCollider>();
@@ -200,7 +200,7 @@ namespace Rally.Tests.Edit.Gameplay
         [Test]
         public void InATunnelTheGateStaysUnderTheRoof()
         {
-            var l = FinishGate.Place(new float2(0f, 10f), 0f, RoadConstants.TwoLaneHalf, new Tube());
+            var l = FinishGate.Place(new float2(0f, 10f), 0f, TestWidths.TwoLaneHalf, new Tube());
             Assert.IsTrue(l.InTunnel);
             Assert.Less(l.PostOffset, 7f, "posts inside the walls");
             var tube = new Tube();

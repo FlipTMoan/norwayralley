@@ -182,7 +182,7 @@ namespace Rally.Editor
                     if (h.ModeL >= 3) { h.ModeL -= 3; h.KeepL = true; }
                     if (h.ModeR >= 3) { h.ModeR -= 3; h.KeepR = true; }
                 }
-                float s = RoadConstants.RoadShoulder / (2 * h.Half);
+                float s = RoadConstants.ShoulderOf(h.Half) / (2 * h.Half);
                 h.Skirt = h.U < -s - 1e-3f || h.U > 1 + s + 1e-3f;
                 // Rally/Road leaves out the shoulder and skirt in a junction mouth on that side: not drawn.
                 if (!jn && (h.U < 0 || h.U > 1) && !(h.U < 0.5f ? h.KeepL : h.KeepR) && math.abs(h.U < 0.5f ? h.ML : h.MR) < MouthKeepAt(math.abs(Across(h)) - h.Half)) continue;
@@ -269,6 +269,17 @@ namespace Rally.Editor
             double[] Hs(long id) => (double[])Field(graded[id], "Heights");
             float Lift(long id) => RoadConstants.RoadLift + RoadConstants.SurfaceLift(0, raw.TryGetValue(id, out var w) ? (ProfileGrader.LaneSpecFor(w.Tags)?.Half ?? 2.25f) : 2.25f);
             float HalfOf(long id) => raw.TryGetValue(id, out var w) ? (ProfileGrader.LaneSpecFor(w.Tags)?.Half ?? 2.25f) : 2.25f;
+            // The drawn half width of a way near a point: its run (of the tiles' lines) with a sample nearest the point (the width changes
+            // along a way where NVDB says so); the way's own (tag / norm) width when no run is near.
+            var wayRuns = new Dictionary<long, List<RoadPolyline>>();
+            foreach (var tl in jLines.Values) foreach (var l in tl) { if (!wayRuns.TryGetValue(l.Id, out var rl)) wayRuns[l.Id] = rl = new List<RoadPolyline>(); rl.Add(l); }
+            float HalfAt(long id, double2 q)
+            {
+                double best = 100; float h = HalfOf(id);
+                if (wayRuns.TryGetValue(id, out var rl))
+                    foreach (var l in rl) foreach (var smp in l.Samples) { double d = math.distancesq(smp.P, q); if (d < best) { best = d; h = l.Lanes.Half; } }
+                return h;
+            }
             // A point and direction along a polyline at distance d from one end (from the start when fromStart).
             double2 At(List<double2> pts, bool fromStart, double d, out double2 dir)
             {
@@ -287,7 +298,7 @@ namespace Rally.Editor
             void Measure(Join j, double2 p, double2 dirA, double2 dirB, float halfA, float halfB, float y)
             {
                 double2 nA = new double2(-dirA.y, dirA.x), nB = new double2(-dirB.y, dirB.x);
-                float half = math.min(halfA, halfB), outer = half + RoadConstants.RoadShoulder;
+                float half = math.min(halfA, halfB), outer = half + RoadConstants.ShoulderOf(half);
                 double2 Pt(double x, double off) => x < 0 ? p + dirA * x + nA * off : p + dirB * x + nB * off;
                 // Ribbon gap and overlap: the longest run of misses / double surfaces at five offsets, ±1.5 m along.
                 foreach (var off in new[] { -(outer - 0.15), -half, 0.0, half, outer - 0.15 })
@@ -369,7 +380,7 @@ namespace Rally.Editor
                 j.Turn = math.degrees((float)math.acos(math.clamp(math.dot(dirA, dirB), -1, 1)));
                 j.Bend = j.Turn > 10;
                 j.MapChange = Tag(ra, "highway") != Tag(rb, "highway") || Tag(ra, "lanes") != Tag(rb, "lanes") || Tag(ra, "surface") != Tag(rb, "surface") || Tag(ra, "bridge") != Tag(rb, "bridge") || Tag(ra, "tunnel") != Tag(rb, "tunnel");
-                Measure(j, p, dirA, dirB, HalfOf(wa), HalfOf(wb), y);
+                Measure(j, p, dirA, dirB, HalfAt(wa, p + dirA * -2.5), HalfAt(wb, p + dirB * 2.5), y);
                 list.Add(j);
             }
             // Tile borders: every graded way where it crosses a coarse tile border.
@@ -389,7 +400,7 @@ namespace Rally.Editor
                     var d = math.normalizesafe(b - a);
                     float y = (float)math.lerp(hs[i], hs[i + 1], t) + Lift(id);
                     var j = new Join { Kind = "border", A = id, B = id, P = p, Dir = d, Y = y, Seam = true };
-                    Measure(j, p, d, d, HalfOf(id), HalfOf(id), y);
+                    Measure(j, p, d, d, HalfAt(id, p), HalfAt(id, p), y);
                     list.Add(j);
                 }
             }
@@ -441,11 +452,11 @@ namespace Rally.Editor
                     }
                     var p = ss == 0 ? ps[0] : ps[ps.Count - 1];
                     if (!surveyed(p)) continue;
-                    float halfS = HalfOf(ws), halfM = HalfOf(main);
+                    float halfS = HalfAt(ws, p), halfM = HalfAt(main, p);
                     float y = (float)Hs(main)[math.clamp(smi, 0, Hs(main).Length - 1)] + Lift(main);
                     // Every main-road way at the node: lateral distance from the main road (the nearest of them).
                     var mains = new List<List<double2>>();
-                    foreach (var (wm, _) in arms) if (wm != ws && graded.Contains(wm) && Cls(wm) == mc && HalfOf(wm) == halfM) mains.Add(Pts(wm));
+                    foreach (var (wm, _) in arms) if (wm != ws && graded.Contains(wm) && Cls(wm) == mc && RoadConstants.SameRoad(HalfAt(wm, p), halfM)) mains.Add(Pts(wm));
                     double Lat(double2 q)
                     {
                         double best = double.MaxValue;
@@ -566,7 +577,7 @@ namespace Rally.Editor
                 segs.Clear();
                 foreach (var w in ids)
                 {
-                    var pts = Pts(w); float h = HalfOf(w);
+                    var pts = Pts(w); float h = HalfAt(w, p);
                     for (int i = 0; i + 1 < pts.Count; i++)
                         if (math.distance(pts[i], p) < JunctionProbeR + 8 || math.distance(pts[i + 1], p) < JunctionProbeR + 8) segs.Add((pts[i], pts[i + 1], h));
                 }
@@ -627,7 +638,7 @@ namespace Rally.Editor
                     {
                         if ((bool)Field(a, "Through")) continue;
                         var line = tlines != null ? tlines[(int)Field(a, "Line")] : null;
-                        if (line == null || !line.Paved || line.Lanes.Half <= RoadConstants.OneLaneHalf || line.Kind == "service" || line.Kind == "track") continue;
+                        if (line == null || !line.Paved || !RoadConstants.IsTwoLane(line.Lanes.Half) || line.Kind == "service" || line.Kind == "track") continue;
                         if (line.GetType().GetField("Oneway")?.GetValue(line) is int ow && ow * ((bool)Field(a, "Forward") ? 1 : -1) > 0) continue;   // an exit
                         gwWant++;
                         var dir = (double2)Field(a, "Dir"); var at = (double2)Field(a, "At");
@@ -658,7 +669,7 @@ namespace Rally.Editor
                 if (!graded.Contains(id)) continue;
                 var w = raw[id];
                 var spec = ProfileGrader.LaneSpecFor(w.Tags);
-                if (spec == null || spec.Value.Half <= RoadConstants.OneLaneHalf || !ProfileGrader.IsPaved(w.Tags)) continue;
+                if (spec == null || !ProfileGrader.IsPaved(w.Tags)) continue;
                 int kmh = w.Maxspeed > 0 ? w.Maxspeed : RoadMarkings.DefaultKmh(Tag(w, "highway"));
                 bool oneway = Tag(w, "oneway") == "yes" || Tag(w, "oneway") == "-1" || Tag(w, "junction") == "roundabout";
                 var pts = Pts(id); var hs = Hs(id);
@@ -667,8 +678,10 @@ namespace Rally.Editor
                 {
                     acc += math.distance(pts[i], pts[i - 1]);
                     if (i % 4 != 0 || acc < 30 || i > pts.Count - 7 || !surveyed(pts[i])) continue;
+                    float drawn = HalfAt(id, pts[i]);
+                    if (!RoadConstants.IsTwoLane(drawn)) continue;
                     HitsAt(pts[i], hits);
-                    if (!Top(hits, (float)hs[i] + Lift(id), out var top) || top.Jn || math.abs(top.Half - spec.Value.Half) > 0.01f) continue;
+                    if (!Top(hits, (float)hs[i] + Lift(id), out var top) || top.Jn || math.abs(top.Half - drawn) > 0.01f) continue;
                     int want = (int)RoadMarkings.Centre(kmh, false, oneway), got = Pattern(top);
                     bool ok = kmh >= 70 && !oneway ? got == 2 || got == 3 : got == want;
                     string key = oneway ? "one-way" : kmh <= 50 ? "<= 50 km/h" : kmh < 70 ? "60 km/h" : ">= 70 km/h";
@@ -829,7 +842,7 @@ namespace Rally.Editor
                 {
                     if (!graded.Contains(id)) continue;
                     var w = raw[id]; var spec = ProfileGrader.LaneSpecFor(w.Tags);
-                    if (spec == null || spec.Value.Half <= RoadConstants.OneLaneHalf) continue;
+                    if (spec == null || !RoadConstants.IsTwoLane(HalfAt(id, Pts(id)[Pts(id).Count / 2]))) continue;
                     var pts = Pts(id); var hs = Hs(id);
                     for (int i = 4; i + 4 < pts.Count; i++)
                     {
@@ -876,7 +889,17 @@ namespace Rally.Editor
                 if (y == 0) y = world.HeightAt(at);   // a hand-made spot without the road height
                 var side = new float2(dir.y, -dir.x);
                 void LookY(float2 from, float fy, float2 to, float ty) { ClearLineup(); var pf = new Vector3(from.x, fy, from.y); cam.transform.position = pf; cam.transform.rotation = Quaternion.LookRotation(new Vector3(to.x, ty, to.y) - pf, Vector3.up); }
-                shots.Enqueue(($"join_{v[0]}_along", () => LookY(at - dir * 14 + side * 1.5f, y + 2.2f, at + dir * 6, y)));
+                // The driver's eye on a carriageway: the point 14 m back, moved onto the nearest road's carriageway (its right half) when it
+                // lies off it (the spots' fixed direction, and roads drawn at their real width since 2026-11-25), at that road's height.
+                var eye = at - dir * 14 + side * 1.5f; float eyeY = y;
+                if (world.Roads != null && world.Roads.Nearest(FloatingOrigin.ToUtm(eye), 25, RoadLayer.Ground, out var eh))
+                {
+                    var c = FloatingOrigin.ToWorldXZ(new Utm33(eh.Point.x, eh.Point.y));
+                    var off = eye - c; float d = math.length(off), keep = math.max(0f, eh.Half * 0.5f);
+                    if (d > keep && d > 1e-3f) eye = c + off / d * keep;
+                    eyeY = eh.RoadY + RoadConstants.RoadLift;
+                }
+                shots.Enqueue(($"join_{v[0]}_along", () => LookY(eye, eyeY + 2.2f, at + dir * 6, y)));
                 shots.Enqueue(($"join_{v[0]}_above", () => LookY(at - dir * 9 + side * 4, y + 16f, at + dir * 1, y)));
             }
         }

@@ -55,10 +55,42 @@ when a tile's ways arrive, then `TileWorld.RecarveWithin(bounds)`; `RibbonMesh.B
   its flat band + `RoadGraph.JunctionFlat` and fades back over `JunctionRamp`; samples on the major carriageway are
   `Covered` and draw no ribbon. `RoadGraph.Nearest` ranks roads by distance past their flat band.
 - Material: NVDB Vegdekke (type 241) per sample within 12 m, OSM `surface` / class as the fallback (`NvdbSource.FetchSurfaces`,
-  `RoadGraph.SetTile(…, surfaces)`); `Rally/Road` draws asphalt (markings on two-lane roads) or gravel.
+  `RoadGraph.SetTile(…, surfaces)`); `Rally/Road` draws asphalt (markings on roads 6 m and wider) or gravel.
 - Known limits: a way graded in an earlier tile keeps its heights (a side road graded before its main road arrives does
   not conform); OSRM / demo stage lines (`StageRoute`) keep their own Chaikin; at a junction corner on a steep side road
   the side road's first ribbon quad can sit a few cm–15 cm off the main road's surface; bridges: see below.
+
+### Road widths: drawn as wide as they are (2026-11-25)
+
+- **Width per 5 m sample** (`Rally.Roads.RoadWidths`, `RoadGraph.SetTileSteps`), first that applies:
+  1. NVDB **838 Vegbredde, beregnet** — Dekkebredde (9537), else Kjørebanebredde (9800) + 0.5 m; else **583 Vegbredde, historisk**
+     (5555 / 5556 + 0.5; NVDB's datakatalog: 583 only where 838 has nothing). Fetched in the surfaces lane with Vegdekke 241
+     (`NvdbSource.FetchSurfaces`, same query box and GeoCache), indexed by `RoadWidthIndex`: the nearest width line within 12 m that
+     runs along the road (≤ 30°; at a junction the crossing road's line is nearer), 838 before 583; footway objects (trafikantgruppe G)
+     skipped. A **one-way** way beside a both-ways NVDB line (adskilte løp "Nei") is one of OSM's two halves: half the width when the
+     line is ≥ 2.5 m off the way or the width is ≥ 1.6 × the way's own.
+  2. OSM `width`, else `est_width` (kept since `RoadsVersion` 2: cached road regions `osmroads1:` are asked for again).
+  3. The norm for class, `lanes` and one-way (N100 §C.3): trunk 9.0, primary 8.5, secondary 7.5, tertiary 6.5, ramps one 3.5 m lane
+     (4.0), residential 4.5, unclassified / living street 4.0, service 3.5, track 3.25 m paved; lanes ≥ 2 → n × lane + shoulders;
+     a ring at least 6 m.
+  A running median over ±2 samples, rounded to 0.25 m; stretches shorter than 40 m take their neighbour's width. A run is cut where
+  the width changes (as at a material change); the two runs are mitred and **taper** to their mean over 10 m (`RibbonMesh.WidthTaper`).
+- The width is the ribbon's carriageway (`LaneSpec.Half` = paved / 2, 1.25–12 m); the asphalt's ragged edge lies about it. Following it:
+  the gravel shoulder `RoadConstants.ShoulderOf(half)` (0.75 m on a lane … 1.5 m from 10 m), the cut-through `CutOf(half)`, the
+  carve's flat band, bridge decks, tunnel tubes, the car's ground and on-road test, signs, lights, verges, the finish gate.
+- Markings (`Rally/Road` mirrors the C#): two-lane from 6 m paved (`IsTwoLane`, N302 §5.3: centre and solid edge lines, wheel tracks
+  per lane); the edge line 0.3–0.75 m inside the asphalt edge by the paved width (`EdgeInset`, N302 Table 5.3, capped under the 1 m
+  inner ring of junction polygons); 0.15 m lines from 60 km/h on roads 7.5 m and wider (`RoadMarkings.Wide`).
+- Junctions take two sides of one road of different widths (`RoadConstants.SameRoad`: within 1 m of half width, both one- or
+  both two-lane) as a through pair, a joint or a continuation; each main-road piece's edge is its own width.
+- **Narrow gaps paved** (`RibbonMesh.GapPaving`): two runs side by side (≤ 30°, ≤ 0.3 m height apart) whose carriageways are less than
+  `GapPave` (3 m) apart get the strip between them paved, one layer over both (no line; the car's ground too). Wider gaps stay
+  ground (medians, islands).
+- A car in a tunnel reads the floor up to 1 m past the wall's outside (`TileWorld.TunnelRockReach`): the narrower tubes' 0.6 m walls
+  were crossed in one 20 fps step at 100 km/h sideways and the car was put on the mountain.
+- Known limits: NVDB covers national and county roads (≈ 20 % of the road metres in Drammen and Lillehammer); municipal and private
+  roads keep the norm or the OSM tag. Split-carriageway clusters (Lillehammer Brufoss gate) are drawn as separate pieces, not one
+  junction.
 
 ### Road edges, earthworks and the road surface (2026-11-19, second pass)
 - **The terrain meets the ribbon edge.** The carve's flat band sits `RoadConstants.CarveLift` (ribbon lift − `EdgeTuck`)
@@ -351,7 +383,7 @@ Port of `legacy-js/src/bridges.js` (`Roads/Bridges.cs`, `Roads/BridgeMesh.cs`).
 - **Main road**: a station at each tangent point (`RowsAt`, on the lines its quads are drawn along), its shoulder and skirt
   left out exactly between them (`Strip.Gaps`), UV2 the same stretch with the edge line's mode.
 - **Depth layers** (2026-11-24, `RibbonMesh.AssignLayers`, Rally/Road): where two roads' surfaces lie on each other (a dual carriageway
-  drawn 10.5 m wide each, a slip road, a road beside another, a side road under its main road) they are drawn one over the other
+  whose halves touch, a slip road, a road beside another, a side road under its main road) they are drawn one over the other
   instead of flickering: UV3.x is a layer, Rally/Road biases the depth by `LayerStep` (2.5e-7, two steps of a 24-bit depth buffer)
   per step, positions unchanged so seams stay closed. Runs that touch where drawn (carriageway and shoulder within reach, at most 1 m
   apart in height) are ordered by class, then a side arm under a road that is not, then id; each goes one level over the highest it
@@ -426,7 +458,7 @@ Port of `legacy-js/src/bridges.js` (`Roads/Bridges.cs`, `Roads/BridgeMesh.cs`).
 - **Build in steps**: `RibbonMesh.BuildSteps` yields every `StepMs` (10 ms): planning node by node, then the mesh run by run, then the
   junction polygons and the upload; each build has its own scratch (polygons, walks, grid, vertex and index buffers) swapped in for its
   steps (`Scratch`), so builds interleave safely; `Build` runs the same iterators in one call (same mesh).
-- Known limits: overlapping roads are ordered, not merged into one outline (dual carriageways drawn 10.5 m wide each share their
+- Known limits: overlapping roads are ordered, not merged into one outline (dual carriageways whose halves touch share their
   middle, the higher one's edge line on top); under-drawn arms have square corners; a merge's start leaves a small step where the
   side road's square end meets the main road's shoulder; OSM `highway=stop` nodes are not read (not in the cached answers); small
   shoulder slivers where an acute fillet meets the main road's shoulder; the depth bias makes a far road (300 m) win over what stands

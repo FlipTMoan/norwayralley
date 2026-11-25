@@ -29,7 +29,7 @@ namespace Rally.Tests.World
             w.Tags["highway"] = kind;
             w.Tags["surface"] = "asphalt";
             for (int i = 0; i + 1 < en.Length; i += 2) w.Nodes.Add(new Utm33(en[i], en[i + 1]));
-            return w;
+            return TestWidths.Legacy(w);
         }
 
         static RoadGraphData Data(params RoadWay[] ways) { var d = new RoadGraphData(); d.Ways.AddRange(ways); return d; }
@@ -124,7 +124,7 @@ namespace Rally.Tests.World
             {
                 // Across the whole width (shoulders too), 2 m either side of the joint along the bisector: one surface everywhere.
                 var t = math.normalize(din + dout); var n = new double2(-t.y, t.x);
-                float outer = RoadConstants.TwoLaneHalf + RoadConstants.RoadShoulder - 0.3f;
+                float outer = TestWidths.TwoLaneHalf + RoadConstants.ShoulderOf(TestWidths.TwoLaneHalf) - 0.3f;
                 int miss = 0, twice = 0;
                 for (double x = -1; x <= 1; x += 0.1)
                     for (double o = -outer; o <= outer; o += 0.25)
@@ -180,7 +180,7 @@ namespace Rally.Tests.World
             try
             {
                 var t = math.normalize(din + dout); var n = new double2(-t.y, t.x);
-                float outer = RoadConstants.TwoLaneHalf + RoadConstants.RoadShoulder - 0.15f;
+                float outer = TestWidths.TwoLaneHalf + RoadConstants.ShoulderOf(TestWidths.TwoLaneHalf) - 0.15f;
                 int miss = 0;
                 for (double x = -1.5; x <= 1.5; x += 0.05)
                     for (double o = -outer; o <= outer; o += 0.25)
@@ -206,7 +206,7 @@ namespace Rally.Tests.World
                 double a = i * 5 / R;
                 samples.Add(new RoadSample { P = c + R * new double2(math.cos(a), math.sin(a)), RoadY = 100, S = i * 5f });
             }
-            float half = RoadConstants.OneLaneHalf;
+            float half = TestWidths.OneLaneHalf;
             var line = new RoadPolyline { Id = 1, Kind = "residential", Lanes = new LaneSpec(half, 6), Paved = true, Samples = samples, Length = n * 5f, WayLength = n * 5f };
             var mesh = RibbonMesh.Build(new List<RoadPolyline> { line }, Key.Origin);
             try
@@ -310,7 +310,7 @@ namespace Rally.Tests.World
             var mesh = RibbonMesh.Build(lines, Key.Origin);
             try
             {
-                float halfM = RoadConstants.TwoLaneHalf, halfS = RoadConstants.OneLaneHalf;
+                float halfM = TestWidths.TwoLaneHalf, halfS = TestWidths.OneLaneHalf;
                 // Inside the main road's carriageway, across the side road's width: only the main road's surface.
                 for (double y = 500 - halfM + 0.1; y <= 500 + halfM - 0.05; y += 0.1)
                     for (double x = 500 - halfS; x <= 500 + halfS; x += 0.25)
@@ -338,7 +338,7 @@ namespace Rally.Tests.World
             var mesh = RibbonMesh.Build(lines, Key.Origin);
             try
             {
-                float halfM = RoadConstants.TwoLaneHalf, halfS = RoadConstants.OneLaneHalf;
+                float halfM = TestWidths.TwoLaneHalf, halfS = TestWidths.OneLaneHalf;
                 for (double y = 500 - halfM + 0.1; y <= 500 + halfM - 0.05; y += 0.1)
                     for (double x = 500 - halfS; x <= 500 + halfS; x += 0.25)
                         Assert.AreEqual(1, At(mesh, Key.Origin, new double2(x, y)).Count, $"one surface at {x:0.00}, {y:0.00}");
@@ -366,7 +366,7 @@ namespace Rally.Tests.World
             var mesh = RibbonMesh.Build(lines, Key.Origin);
             try
             {
-                float h = RoadConstants.OneLaneHalf - 0.1f;
+                float h = TestWidths.OneLaneHalf - 0.1f;
                 int miss = 0;
                 for (double a = -10; a <= 10; a += 0.25)
                     for (double b = -h; b <= h; b += 0.25)
@@ -386,7 +386,7 @@ namespace Rally.Tests.World
             var mesh = RibbonMesh.Build(lines, Key.Origin);
             try
             {
-                float halfM = RoadConstants.TwoLaneHalf, halfS = RoadConstants.OneLaneHalf, r = RibbonMesh.MouthRadius("residential");
+                float halfM = TestWidths.TwoLaneHalf, halfS = TestWidths.OneLaneHalf, r = RibbonMesh.MouthRadius("residential");
                 // Just outside the main road's edge, the side road's carriageway is about r wider on each side (the kerb radius).
                 double y = 500 + halfM + 0.05;
                 Assert.AreEqual(1, At(mesh, Key.Origin, new double2(500 + halfS + r * 0.8, y)).Count, "the flare reaches out towards the radius");
@@ -413,7 +413,7 @@ namespace Rally.Tests.World
             var mesh = RibbonMesh.Build(lines, Key.Origin);
             try
             {
-                float halfM = RoadConstants.TwoLaneHalf;
+                float halfM = TestWidths.TwoLaneHalf;
                 for (double y = 500 - halfM + 0.1; y <= 500 + halfM - 0.1; y += 0.2)
                 {
                     var at = At(mesh, Key.Origin, new double2(500, y));

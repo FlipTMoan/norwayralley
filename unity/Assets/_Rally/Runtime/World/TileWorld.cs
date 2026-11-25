@@ -754,11 +754,17 @@ namespace Rally.World
         /// camera, a sign post — counts as inside), and not past a portal (where the road outside at the same height is nearer:
         /// the bisector, as for bridge decks). The mountain over a tunnel is the ground for an asker above the roof.
         /// </summary>
+        /// <summary>How far past a tube wall's outside a car still reads the tube's floor (<see cref="InTunnel"/>).</summary>
+        public const float TunnelRockReach = 1f;
+
         bool InTunnel(Utm33 p, out RoadHit t)
         {
             t = default;
             if (Roads == null || Roads.TunnelSegmentCount == 0) return false;
-            if (!Roads.Nearest(p, 16, RoadLayer.Tunnel, out t) || t.Distance > RoadConstants.TunnelHalf(t.Half) + RoadConstants.TunnelWallThick) return false;
+            // A car (ReferenceY set) is in it a metre further, into the rock: a wheel that crossed the 0.6 m wall in one step (100 km/h
+            // sideways at 20 fps moves 1.4 m) must still read the floor, or the car is lifted onto the mountain over the wall and the
+            // wall's sweep (at the car's height) misses it. Since the tubes follow the road's width (2026-11-25) the walls stand closer.
+            if (!Roads.Nearest(p, 16, RoadLayer.Tunnel, out t) || t.Distance > RoadConstants.TunnelHalf(t.Half) + RoadConstants.TunnelWallThick + (float.IsNaN(ReferenceY) ? 0 : TunnelRockReach)) return false;
             if (!float.IsNaN(ReferenceY) && ReferenceY > t.RoadY + RoadConstants.TunnelCrown(t.Half) + 1f) return false;
             return !(Roads.Nearest(p, t.Distance, RoadLayer.Ground, out var g) && g.Distance < t.Distance && math.abs(g.RoadY - t.RoadY) < RoadConstants.PassOver);
         }
@@ -794,7 +800,7 @@ namespace Rally.World
             if (OnDeck(p, out var b))
             {
                 float bd = (float)b.Distance;
-                if (bd <= b.Half + RoadConstants.RoadShoulder) return b.RoadY + RoadConstants.RoadLift + RoadConstants.SurfaceLift(bd, b.Half);
+                if (bd <= b.Half + RoadConstants.ShoulderOf(b.Half)) return b.RoadY + RoadConstants.RoadLift + RoadConstants.SurfaceLift(bd, b.Half);
                 return RoadConstants.DeckTop(b.RoadY) + math.max(0f, RoadConstants.SurfaceLift(bd, b.Half) - RoadConstants.CarveLift);
             }
             // A junction's fillets and mouth: the drawn polygon (RibbonMesh), so the car drives on the drawn corner, not on the carve under it.
@@ -807,7 +813,7 @@ namespace Rally.World
                 // On the ribbon: its surface. Past it: the carve (raised by CarveLift, so the terrain meets the ribbon edge) and
                 // the last EdgeTuck of the ribbon lift fading out (a 4 cm kerb, not a drop).
                 float roadY = q.RoadY + RoadConstants.RoadLift;
-                if (d <= q.Half + RoadConstants.RoadShoulder) return roadY + RoadConstants.SurfaceLift(d, q.Half);
+                if (d <= q.Half + RoadConstants.ShoulderOf(q.Half)) return roadY + RoadConstants.SurfaceLift(d, q.Half);
                 float carved = RoadProfile.Height(roadY + RoadConstants.CarveLift, ground, d, RoadConstants.FlatHalf(q.Half) + RoadConstants.CarveApron, RoadProfile.ShoulderFor(q.Half, q.Cut));
                 // A junction kerb nearer than the road's line is what the carve flattened here (nearest wins, as in CarveJob).
                 if (js != null && js.NearestJunctionKerb(p, d, out double kd, out float ky)) carved = RoadProfile.Height(ky, ground, (float)kd, RoadProfile.FilletFlat, RoadProfile.FilletShoulder);
@@ -819,10 +825,10 @@ namespace Rally.World
         public Surface SurfaceAt(float2 xz)
         {
             var p = FloatingOrigin.ToUtm(xz);
-            if (InTunnel(p, out var tn)) return tn.Distance <= tn.Half + RoadConstants.Shoulder ? tn.Surface : Surface.Offroad;
+            if (InTunnel(p, out var tn)) return tn.Distance <= tn.Half + RoadConstants.ShoulderOf(tn.Half) ? tn.Surface : Surface.Offroad;
             if (OnDeck(p, out var b)) return b.Surface;
             if (Roads is IJunctionSurfaces js && js.JunctionSurfaceAt(p, out _, out var js0)) return js0;
-            if (GroundRoad(p, 24, out var q) && q.Distance <= q.Half + RoadConstants.Shoulder) return q.Surface;
+            if (GroundRoad(p, 24, out var q) && q.Distance <= q.Half + RoadConstants.ShoulderOf(q.Half)) return q.Surface;
             return WaterAt(xz).Depth > 0.3f ? Surface.Water : Surface.Offroad;
         }
 
@@ -836,7 +842,7 @@ namespace Rally.World
             // for it: the "car suddenly brakes" of 2026-11-19.
             // On a bridge deck the car is dry; under it, in the river, it is not.
             if (OnDeck(p, out _) || InTunnel(p, out _)) return WaterSample.Dry;
-            if (GroundRoad(p, 12, out var q) && q.Distance <= q.Half + RoadConstants.Shoulder) return WaterSample.Dry;
+            if (GroundRoad(p, 12, out var q) && q.Distance <= q.Half + RoadConstants.ShoulderOf(q.Half)) return WaterSample.Dry;
             var t = TileFor(TileKind.Coarse, p);
             return Water.WaterAt(t != null ? ((TileView)t.UserData).Water : null, p, CarvedHeightAt(p));
         }

@@ -434,7 +434,7 @@ namespace Rally.Gameplay
                 if ((what & OverlayData.Signs) != 0) RallyLog.Info($"overlay: {key} NVDB signs: {d.Signs.Plates.Count} plates, {d.Signs.SpeedLimits.Count} speed limits after {watch.ElapsedMilliseconds} ms");
                 if ((what & OverlayData.Lights) != 0) RallyLog.Info($"overlay: {key} NVDB street lights: {d.Lights.Points.Count} points, {d.Lights.Stretches.Count} lit stretches after {watch.ElapsedMilliseconds} ms");
                 if ((what & OverlayData.Signals) != 0) RallyLog.Info($"overlay: {key} NVDB traffic signals: {d.Signals.Plants.Count} plants, {d.Signals.Points.Count} points after {watch.ElapsedMilliseconds} ms");
-                if ((what & OverlayData.Surfaces) != 0) RallyLog.Info($"overlay: {key} NVDB road surfaces: {d.Surfaces.Count} lines after {watch.ElapsedMilliseconds} ms");
+                if ((what & OverlayData.Surfaces) != 0) RallyLog.Info($"overlay: {key} NVDB road surfaces and widths: {d.Surfaces.Count} lines after {watch.ElapsedMilliseconds} ms");
                 QueueOverlay(key, d);
             }, ct);
         }
@@ -1062,7 +1062,7 @@ namespace Rally.Gameplay
         /// <summary>stage.js makeRoute + assignRoadY on the natural ground; pace notes from the line.</summary>
         void BuildStage(string name, string source)
         {
-            stage = StageRoute.Make(stagePoints, world, name: name, source: source, roadWidth: RoadConstants.OneLaneHalf, surface: Surface.Gravel);
+            stage = StageRoute.Make(stagePoints, world, name: name, source: source, roadWidth: StageRoute.DefaultHalf, surface: Surface.Gravel);
             stage.AssignRoadY(naturalGround);
             turns = PaceNotes.FindTurns(stage.Samples);
             route = stage;

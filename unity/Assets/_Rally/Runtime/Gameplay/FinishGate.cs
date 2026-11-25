@@ -52,7 +52,7 @@ namespace Rally.Gameplay
         {
             var l = new Layout { Centre = xz, Forward = new float2(math.sin(yaw), math.cos(yaw)), RoadHalf = roadHalf };
             l.RoadY = ground.HeightAt(xz);
-            l.PostOffset = roadHalf + RoadConstants.RoadShoulder + PostOut;
+            l.PostOffset = roadHalf + RoadConstants.ShoulderOf(roadHalf) + PostOut;
             l.BannerBottom = l.RoadY + Clearance;
             if (ground is ILayeredGround layered && layered.TunnelAt(xz, out var spot))
             {

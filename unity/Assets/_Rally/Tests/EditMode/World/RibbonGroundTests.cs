@@ -30,6 +30,7 @@ namespace Rally.Tests.World
             double ej = Bend(JunctionN);
             for (int k = -4; k <= 4; k++) side.Nodes.Add(new Utm33(ej + k * 40, JunctionN));
             var d = new RoadGraphData();
+            TestWidths.Legacy(side); TestWidths.Legacy(main);
             d.Ways.Add(side); d.Ways.Add(main);   // the track comes first in the data: the main road must still win
             return d;
         }
@@ -112,7 +113,7 @@ namespace Rally.Tests.World
                         float left = world.HeightAt((float2)(s[i].P - nrm * half)), right = world.HeightAt((float2)(s[i].P + nrm * half));
                         for (double f = -0.95; f <= 0.951; f += 0.2375)   // to just inside the shoulder edge (the mesh normal averages two segments)
                         {
-                            var p = s[i].P + nrm * (f * (half + RoadConstants.RoadShoulder));
+                            var p = s[i].P + nrm * (f * (half + RoadConstants.ShoulderOf(half)));
                             float car = world.HeightAt((float2)p), rib = RibbonY(verts, tris, p - o);
                             Assert.IsFalse(float.IsNaN(rib), $"no ribbon at {p}");
                             // Within 15 m of the crossing the side road's first ribbon quad off the main road climbs its 30 % grade
@@ -123,8 +124,8 @@ namespace Rally.Tests.World
                             float under = TerrainMeshY(world, p) - rib;
                             if (math.distance(p, new double2(Bend(JunctionN), JunctionN)) < 15) worstTerrainJunction = math.max(worstTerrainJunction, under);
                             else if (under > worstTerrain) { worstTerrain = under; terrainAt = $"{p} way {line.Id} f {f:0.00}"; }
-                            if (math.abs(f) <= half / (half + RoadConstants.RoadShoulder) && math.distance(s[i].P, new double2(Bend(JunctionN), JunctionN)) > 15)
-                                worstAcross = math.max(worstAcross, math.abs(car - math.lerp(left, right, (float)((f * (half + RoadConstants.RoadShoulder) / half + 1) / 2))));
+                            if (math.abs(f) <= half / (half + RoadConstants.ShoulderOf(half)) && math.distance(s[i].P, new double2(Bend(JunctionN), JunctionN)) > 15)
+                                worstAcross = math.max(worstAcross, math.abs(car - math.lerp(left, right, (float)((f * (half + RoadConstants.ShoulderOf(half)) / half + 1) / 2))));
                             checkedPts++;
                         }
                     }

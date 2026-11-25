@@ -34,7 +34,7 @@ namespace Rally.Tests.World
             Assert.IsTrue(g.Nearest(new Utm33(1003, 250), 24, out var right));
             Assert.AreEqual(3, right.Distance, 1e-6);
             Assert.AreEqual(-1, right.Side, "east of a northbound road is the right-hand side (left normal is (−tz, tx))");
-            Assert.AreEqual(RoadProfile.Two.Half, right.Half, "tertiary roads are two-lane");
+            Assert.AreEqual(3.25f, right.Half, 1e-6, "a tertiary road: the norm's 6.5 m (L1, 2 × 2.75 + 2 × 0.5)");
             Assert.AreEqual(Surface.Asphalt, right.Surface);
             Assert.AreEqual(100, right.RoadY, 1e-4, "graded on flat ground");
             Assert.AreEqual(1, right.Tangent.y, 1e-9);
@@ -52,13 +52,13 @@ namespace Rally.Tests.World
             var g = Graph(Way(1, "track", 1000, 0, 500), Way(2, "primary", 2000, 0, 500, "gravel"), Way(3, "service", 1500, 0, 500, "asphalt")); // all inside the 2048 m coarse tile: ways outside the padded tile are skipped, as in roads.js
             Assert.IsTrue(g.Nearest(new Utm33(1000, 100), 10, out var track));
             Assert.AreEqual(Surface.Gravel, track.Surface, "untagged tracks are gravel");
-            Assert.AreEqual(RoadProfile.One.Half, track.Half, "tracks are single-lane");
+            Assert.AreEqual(1.625f, track.Half, 1e-6, "a track: one lane, 3.25 m");
             Assert.IsTrue(g.Nearest(new Utm33(2000, 100), 10, out var primary));
             Assert.AreEqual(Surface.Gravel, primary.Surface, "surface tag wins over class");
-            Assert.AreEqual(RoadProfile.Two.Half, primary.Half);
+            Assert.AreEqual(4.25f, primary.Half, 1e-6, "a primary road: 8.5 m (2 × 3.25 + 2 × 1)");
             Assert.IsTrue(g.Nearest(new Utm33(1500, 100), 10, out var service));
             Assert.AreEqual(Surface.Asphalt, service.Surface);
-            Assert.AreEqual(RoadProfile.One.Half, service.Half);
+            Assert.AreEqual(1.75f, service.Half, 1e-6, "a service road: 3.5 m");
             var footway = new RoadWay { Id = 9 }; footway.Tags["highway"] = "footway";
             Assert.IsNull(ProfileGrader.LaneSpecFor(footway.Tags), "footways are not roads");
         }
@@ -88,7 +88,7 @@ namespace Rally.Tests.World
             g.CollectCarveSegments(new Bounds25833(0, 0, 2048, 2048), new Utm33(0, 0), segs);
             Assert.Greater(segs.Count, 50, "5 m samples over 500 m");
             Assert.AreEqual(100 + RoadConstants.RoadLift + RoadConstants.CarveLift, segs[0].Ha, 1e-5, "the carve meets the ribbon edge");
-            Assert.AreEqual(RoadConstants.FlatHalf(RoadProfile.One.Half) + RoadConstants.CarveApron, segs[0].HalfWidth, 1e-6, "flat band: carriageway, shoulder and the carve apron");
+            Assert.AreEqual(RoadConstants.FlatHalf(2.25f) + RoadConstants.CarveApron, segs[0].HalfWidth, 1e-6, "flat band: carriageway (a 4.5 m residential street), shoulder and the carve apron");
             Assert.AreEqual(RoadConstants.Feather, segs[0].Shoulder, 1e-6, "single lane: the feather is the blend");
             Assert.AreEqual(1000, segs[0].A.x, 1e-3);
             segs.Clear();

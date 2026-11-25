@@ -131,7 +131,7 @@ namespace Rally.World
             if (roads.Nearest(at, 30, RoadLayer.Ground, out var g) && g.Distance < RoadConstants.FlatHalf(g.Half) + 0.3) { stats.OnRoad++; return null; }
             if (roads.BridgeSegmentCount > 0 && roads.Nearest(at, 30, RoadLayer.Deck, out var d) && d.Distance < RoadConstants.DeckHalf(d.Half) + 0.3) { stats.DeckOrTunnel++; return null; }
             if (inTunnel != null && inTunnel(at)) { stats.DeckOrTunnel++; return null; }
-            return new LightPost { Position = at, ToRoad = -outward, Height = hit.Half >= RoadConstants.TwoLaneHalf - 0.01f ? MainRoadMast : TownMast };
+            return new LightPost { Position = at, ToRoad = -outward, Height = RoadConstants.IsTwoLane(hit.Half) ? MainRoadMast : TownMast };
         }
 
         static double2 P(Utm33 u) => new double2(u.E, u.N);

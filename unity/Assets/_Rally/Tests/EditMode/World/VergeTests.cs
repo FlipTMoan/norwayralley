@@ -55,7 +55,7 @@ namespace Rally.Tests.World
 
         static readonly Utm33 Origin = new Utm33(262016, 6649024);   // a multiple of 64, in Oslo
 
-        static FakeWorld EastWestRoad(float half = RoadConstants.TwoLaneHalf)
+        static FakeWorld EastWestRoad(float half = TestWidths.TwoLaneHalf)
         {
             var w = new FakeWorld();
             w.Roads.Add((new double2(Origin.E - 200, Origin.N + 32), new double2(Origin.E + 300, Origin.N + 32), half, 0u));
@@ -215,7 +215,7 @@ namespace Rally.Tests.World
         public void PlantsStayOffEveryRoadAndGrowOnBothSides()
         {
             var w = EastWestRoad();
-            w.Roads.Add((new double2(Origin.E + 20, Origin.N - 100), new double2(Origin.E + 20, Origin.N + 100), RoadConstants.OneLaneHalf, 0u));   // a crossing side road
+            w.Roads.Add((new double2(Origin.E + 20, Origin.N - 100), new double2(Origin.E + 20, Origin.N + 100), TestWidths.OneLaneHalf, 0u));   // a crossing side road
             var grid = Grid(BioZone.SB, BioSection.O1);
             var herbs = Build(w, false, grid);
             Assert.Greater(herbs.Count, 200);
@@ -234,18 +234,18 @@ namespace Rally.Tests.World
         {
             var w = EastWestRoad();
             var grid = Grid(BioZone.SB, BioSection.O1);
-            var post = new double2(Origin.E + 10, Origin.N + 32 + RoadConstants.FlatHalf(RoadConstants.TwoLaneHalf) + 1.5);
+            var post = new double2(Origin.E + 10, Origin.N + 32 + RoadConstants.FlatHalf(TestWidths.TwoLaneHalf) + 1.5);
             w.Posts.Add(new double3(post, 0.1));
             var house = new FootprintBox { Centre = new double2(Origin.E + 40, Origin.N + 32 - 12), Yaw = 0, HalfLength = 3, HalfWidth = 4 };
             w.Boxes.Add(house);
             // a bridge deck over the verge's east end
-            w.Roads.Add((new double2(Origin.E + 50, Origin.N + 32), new double2(Origin.E + 80, Origin.N + 32), RoadConstants.TwoLaneHalf, CarveSegment.DeckOnly));
+            w.Roads.Add((new double2(Origin.E + 50, Origin.N + 32), new double2(Origin.E + 80, Origin.N + 32), TestWidths.TwoLaneHalf, CarveSegment.DeckOnly));
             foreach (var p in Build(w, false, grid))
             {
                 var q = new double2(Origin.E + p.Pos.x, Origin.N + p.Pos.y);
                 Assert.GreaterOrEqual(math.distance(q, post), 1.0, "a metre clear of a post");
                 Assert.IsFalse(math.abs(q.x - house.Centre.x) < 4 && math.abs(q.y - house.Centre.y) < 3, $"in a house at {p.Pos}");
-                Assert.IsFalse(q.x > Origin.E + 50 && q.x < Origin.E + 80 && math.abs(q.y - Origin.N - 32) < RoadConstants.DeckHalf(RoadConstants.TwoLaneHalf), $"on the deck at {p.Pos}");
+                Assert.IsFalse(q.x > Origin.E + 50 && q.x < Origin.E + 80 && math.abs(q.y - Origin.N - 32) < RoadConstants.DeckHalf(TestWidths.TwoLaneHalf), $"on the deck at {p.Pos}");
             }
         }
 
@@ -253,7 +253,7 @@ namespace Rally.Tests.World
         public void SameAcrossCellBordersAndEveryVisit()
         {
             var w = EastWestRoad();
-            w.Roads.Add((new double2(Origin.E + 70, Origin.N - 100), new double2(Origin.E + 50, Origin.N + 200), RoadConstants.OneLaneHalf, 0u));
+            w.Roads.Add((new double2(Origin.E + 70, Origin.N - 100), new double2(Origin.E + 50, Origin.N + 200), TestWidths.OneLaneHalf, 0u));
             var grid = Grid(BioZone.BN, BioSection.OC);
             foreach (bool shrubs in new[] { false, true })
             {

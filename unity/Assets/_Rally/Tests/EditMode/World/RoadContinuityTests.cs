@@ -45,7 +45,7 @@ namespace Rally.Tests.World
                     if (t < -1e-6 || t > 1 + 1e-6) continue;
                     // On the square end of a run (a ray along that edge hits or misses by rounding): not drawn there.
                     if (strictEnds && (i == 0 && t < 1e-3 || i + 2 == l.Samples.Count && t > 1 - 1e-3)) continue;
-                    if (math.distance(p, a.P + ab * t) <= l.Lanes.Half + RoadConstants.RoadShoulder) return true;
+                    if (math.distance(p, a.P + ab * t) <= l.Lanes.Half + RoadConstants.ShoulderOf(l.Lanes.Half)) return true;
                 }
             return false;
         }
@@ -87,7 +87,7 @@ namespace Rally.Tests.World
         {
             var b = new LatLonBounds(59, 6, 59.02, 6.04);
             StringAssert.Contains("|motorway_link|trunk_link|primary_link|secondary_link|tertiary_link)$", OverpassQuery.BuildRoads(b));
-            StringAssert.StartsWith("osmroads1:", OverpassQuery.RoadsCacheKey(b), "answers cached without the links (overpass1/2) are not reused");
+            StringAssert.StartsWith("osmroads2:", OverpassQuery.RoadsCacheKey(b), "answers cached without the links (overpass1/2) or the width tags (osmroads1) are not reused");
         }
 
         // ---- link roads ------------------------------------------------------------------------------------------
@@ -104,9 +104,9 @@ namespace Rally.Tests.World
             Assert.AreEqual(barred, RoadGraph.IsBarred(tags), "stage routing keeps off motorways and their ramps only");
             var spec = ProfileGrader.LaneSpecFor(tags);
             Assert.IsTrue(spec.HasValue, "drivable");
-            Assert.AreEqual(RoadProfile.One.Half, spec.Value.Half, 1e-4, "a ramp is narrower than its road");
+            Assert.AreEqual(2f, spec.Value.Half, 1e-4, "a ramp is one 3.5 m lane, 4 m paved (N100 §D.1.3.1)");
             tags["lanes"] = "2";
-            Assert.AreEqual(RoadProfile.Two.Half, ProfileGrader.LaneSpecFor(tags).Value.Half, 1e-4, "unless tagged wider");
+            Assert.AreEqual(3.75f, ProfileGrader.LaneSpecFor(tags).Value.Half, 1e-4, "unless tagged wider: 2 × 3.5 + 2 × 0.25");
         }
 
         [Test]

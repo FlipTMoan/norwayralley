@@ -67,6 +67,8 @@ namespace Rally.Track
         public readonly RouteSample[] Samples;
         public string Name { get; set; }
         public string Source { get; set; }
+        /// <summary>A generated stage's road (stage.js, corridor.js LANES.one): a 4.5 m gravel lane, its cut-through 3.75 m each side.</summary>
+        public const float DefaultHalf = 2.25f, DefaultCut = 3.75f;
         public float RoadWidth { get; set; }
         public float CutHalf { get; set; }
         public Surface Surface { get; set; }
@@ -78,11 +80,11 @@ namespace Rally.Track
 
         /// <summary>stage.js:63. Samples the ground at every point for the sample heights.</summary>
         public StageRoute(IReadOnlyList<Utm33> points, IGround ground, string name = "Rally stage", string source = "generated",
-            float roadWidth = RoadConstants.OneLaneHalf, float cutHalf = -1f, Surface surface = Surface.Gravel)
+            float roadWidth = DefaultHalf, float cutHalf = -1f, Surface surface = Surface.Gravel)
         {
             Name = name; Source = source; RoadWidth = roadWidth; Surface = surface;
             // stage.js:68 — half width of the cut-through
-            CutHalf = cutHalf >= 0f ? cutHalf : math.max(RoadConstants.OneLaneCut, RoadConstants.FlatHalf(roadWidth));
+            CutHalf = cutHalf >= 0f ? cutHalf : math.max(DefaultCut, RoadConstants.FlatHalf(roadWidth));
             Samples = PrepareSamples(points, ground, surface);
             Length = Samples.Length > 0 ? Samples[Samples.Length - 1].S : 0f;
             BuildIndex();
@@ -371,7 +373,7 @@ namespace Rally.Track
         /// <summary>stage.js:301 makeRoute: Douglas–Peucker (ε 2.5 m), two Chaikin passes, 4 m resampling, then the route.</summary>
         public static StageRoute Make(IReadOnlyList<Utm33> points, IGround ground, float spacing = 4f, int smooth = 2, bool simplify = true,
             float simplifyEpsilon = 2.5f, string name = "Rally stage", string source = "generated",
-            float roadWidth = RoadConstants.OneLaneHalf, float cutHalf = -1f, Surface surface = Surface.Gravel)
+            float roadWidth = DefaultHalf, float cutHalf = -1f, Surface surface = Surface.Gravel)
         {
             var pts = new List<double2>(points.Count);
             for (int i = 0; i < points.Count; i++) pts.Add(new double2(points[i].E, points[i].N));

@@ -49,7 +49,7 @@ namespace Rally.Tests.World
         [Test]
         public void Profile_FlatShoulderToShoulder_SmoothBlend_UntouchedBeyond()
         {
-            var two = RoadProfile.Two;   // 10.5 m road, 1.5 m shoulders, 18 m cut-through
+            var two = TestWidths.Two;   // 10.5 m road, 1.5 m shoulders, 18 m cut-through
             float flat = RoadConstants.FlatHalf(two.Half), shoulder = RoadProfile.ShoulderFor(two.Half, two.Cut);
             Assert.AreEqual(6.75f, flat, 1e-6, "flat out to 6.75 m: 5.25 m half plus the 1.5 m shoulder");
             // A low fill (1 m) keeps the class's terrace blend; higher ones run out wider (RoadEdgeFitTests.EmbankmentsSlopeGentlyToTheGround).
@@ -58,9 +58,10 @@ namespace Rally.Tests.World
             Assert.AreEqual(99.5f, RoadProfile.Height(100, 99, (flat + two.Cut) / 2, flat, shoulder), 1e-5, "halfway across the terrace blend");
             Assert.AreEqual(99, RoadProfile.Height(100, 99, two.Cut, flat, shoulder), 1e-6, "natural ground at the cut-through edge");
             Assert.AreEqual(99, RoadProfile.Height(100, 99, RoadConstants.CorridorReach(two.Half, two.Cut) + 1, flat, shoulder), "untouched beyond");
-            var one = RoadProfile.One;
-            Assert.AreEqual(3.75f, RoadConstants.FlatHalf(one.Half), 1e-6, "single lane: 4.5 m + 1.5 m shoulders");
-            Assert.AreEqual(3.75f + 1.5f, RoadConstants.CorridorReach(one.Half, one.Cut), 1e-6, "7.5 m cut-through plus the feather");
+            var one = TestWidths.One;
+            Assert.AreEqual(2.25f + 0.8125f, RoadConstants.FlatHalf(one.Half), 1e-6, "single lane: 4.5 m and a shoulder of 0.81 m (it scales with the width)");
+            Assert.AreEqual(RoadConstants.FlatHalf(one.Half), one.Cut, 1e-6, "a lane's cut-through is its flat band");
+            Assert.AreEqual(RoadConstants.FlatHalf(one.Half) + 1.5f, RoadConstants.CorridorReach(one.Half, one.Cut), 1e-6, "the cut-through plus the feather");
         }
 
         [Test]
@@ -69,8 +70,8 @@ namespace Rally.Tests.World
             float half = 2.25f;
             Assert.AreEqual(RoadConstants.RoadRibbonLift + RoadConstants.RoadCrown, RoadConstants.SurfaceLift(0, half), 1e-6);
             Assert.AreEqual(RoadConstants.RoadRibbonLift + RoadConstants.RoadCrown, RoadConstants.SurfaceLift(half, half), 1e-6);
-            Assert.AreEqual(RoadConstants.RoadRibbonLift, RoadConstants.SurfaceLift(half + RoadConstants.Shoulder, half), 1e-6);
-            Assert.AreEqual(0, RoadConstants.SurfaceLift(half + RoadConstants.Shoulder + 0.6f, half), 1e-6);
+            Assert.AreEqual(RoadConstants.RoadRibbonLift, RoadConstants.SurfaceLift(half + RoadConstants.ShoulderOf(half), half), 1e-6);
+            Assert.AreEqual(0, RoadConstants.SurfaceLift(half + RoadConstants.ShoulderOf(half) + 0.6f, half), 1e-6);
             Assert.AreEqual(0, RoadConstants.SurfaceLift(50, half), 1e-6);
         }
 

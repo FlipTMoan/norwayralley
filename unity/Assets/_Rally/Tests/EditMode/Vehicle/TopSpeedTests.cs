@@ -52,7 +52,7 @@ namespace Rally.Tests.Edit.Vehicle
         [Test]
         public void OnADrawnTwoLaneRoadBesideTheStageLineTheCarIsOnTheRoad()
         {
-            var inner = Worlds.FlatRoad(Surface.Asphalt, RoadConstants.OneLaneHalf, 3200f);
+            var inner = Worlds.FlatRoad(Surface.Asphalt, TestWidths.OneLaneHalf, 3200f);
             var ground = new WideRoad { Inner = inner };
             var spec = CarSpec.Porsche;
             var s = CarState.Create(spec, 1);

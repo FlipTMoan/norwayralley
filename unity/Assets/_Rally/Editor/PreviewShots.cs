@@ -487,7 +487,7 @@ namespace Rally.Editor
                 int band = dist < 64 ? 0 : dist < 128 ? 1 : dist < 256 ? 2 : 3;
                 float cell = 2f * (1 << band);
                 var nrm = new float2(-(float)q.Tangent.y, (float)q.Tangent.x);
-                float edge = q.Half + RoadConstants.RoadShoulder;
+                float edge = q.Half + RoadConstants.ShoulderOf(q.Half);
                 for (int side = -1; side <= 1; side += 2)
                 {
                     var inside = c + nrm * side * (edge - 0.05f);
@@ -535,7 +535,7 @@ namespace Rally.Editor
                     if (turn > bestTurn) { bestTurn = turn; bend = (p, d); }
                 }
                 // Embankments and cuttings: the natural ground 4 m past the ribbon edge against the road, either side.
-                float edge = q.Half + RoadConstants.RoadShoulder;
+                float edge = q.Half + RoadConstants.ShoulderOf(q.Half);
                 var nrm = new float2(-d.y, d.x);
                 for (int side = -1; side <= 1; side += 2)
                 {

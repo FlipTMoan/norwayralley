@@ -10,10 +10,13 @@ namespace Rally.Core
     /// </summary>
     public static class RoadConstants
     {
-        /// <summary>Flat shoulder beyond the carriageway's half width (corridor.js:24 SHOULDER).</summary>
-        public const float Shoulder = 1.5f;
-        /// <summary>The ribbon covers the shoulder too (corridor.js:25 RIBBON_SHOULDER, stage.js:11 ROAD_SHOULDER).</summary>
-        public const float RoadShoulder = Shoulder;
+        /// <summary>
+        /// The flat gravel shoulder beyond the carriageway (corridor.js:24 SHOULDER was 1.5 m on every road); the ribbon covers it too
+        /// (corridor.js:25 RIBBON_SHOULDER). Since the roads are drawn as wide as they are (2026-11-25, NVDB Vegbredde) it scales with
+        /// the carriageway: 0.75 m on a 3 m track or lane, 1 m on a 6 m road, 1.5 m from 10 m up. Rally/Road computes the same
+        /// (RALLY_SHOULDER), so keep the two in step.
+        /// </summary>
+        public static float ShoulderOf(float half) => math.clamp(0.25f + 0.25f * half, 0.75f, 1.5f);
         /// <summary>Metres beyond the cut-through edge to meet the untouched ground (corridor.js:26 FEATHER).</summary>
         public const float Feather = 1.5f;
         /// <summary>Coarse heights sit this far under the fine terrace (corridor.js:27 CARVE_MARGIN).</summary>
@@ -25,9 +28,39 @@ namespace Rally.Core
         /// <summary>The ribbon's crown on the carriageway (stage.js:10 ROAD_CROWN).</summary>
         public const float RoadCrown = 0.06f;
 
-        /// <summary>Road classes: carriageway half width and cut-through half width (corridor.js:32 LANES).</summary>
-        public const float TwoLaneHalf = 5.25f, TwoLaneCut = 9f;      // 10.5 m + 1.5 m shoulders, 18 m cut-through
-        public const float OneLaneHalf = 2.25f, OneLaneCut = 3.75f;   // 4.5 m + 1.5 m shoulders = the whole 7.5 m cut-through
+        /// <summary>
+        /// Carriageway half widths (2026-11-25): every road way is drawn as wide as it is paved (NVDB Vegbredde, else the OSM
+        /// <c>width</c> tag, else the Statens vegvesen norm for its class and lanes: Rally.Roads.RoadWidths). The carriageway
+        /// (u 0..1 of the ribbon) is the paved width; it is clamped to <see cref="MinHalf"/>..<see cref="MaxHalf"/>. It replaces the
+        /// two fixed classes of corridor.js:32 LANES (10.5 m two-lane, 4.5 m one-lane).
+        /// </summary>
+        public const float MinHalf = 1.25f, MaxHalf = 12f;
+        /// <summary>
+        /// From this half width (paved width 6 m) a road is two-lane (N302 §5.3): a centre line and solid edge lines, wheel tracks
+        /// either side of the centre, give-way lines over the approach lane only. Narrower roads are one-lane (Rally/Road: halfW ≥ 3).
+        /// </summary>
+        public const float TwoLaneMin = 3f;
+        /// <summary>Two-lane by width (<see cref="TwoLaneMin"/>).</summary>
+        public static bool IsTwoLane(float half) => half >= TwoLaneMin - 0.001f;
+        /// <summary>
+        /// Two carriageways whose half widths differ by at most this, both one-lane or both two-lane (<see cref="IsTwoLane"/>), are one
+        /// road's two sides: a through pair at a junction, two runs mitred end to end (a joint), two ways of one road for the plan line.
+        /// NVDB's widths step along a road; the ribbon then steps at the joint. (With the two fixed classes this was "the same width".)
+        /// </summary>
+        public const float SameRoadStep = 1f;
+        public static bool SameRoad(float halfA, float halfB) => math.abs(halfA - halfB) <= SameRoadStep + 0.001f && IsTwoLane(halfA) == IsTwoLane(halfB);
+        /// <summary>
+        /// The cut-through half width for a carriageway half width: the flat band (carriageway and shoulder), then a terrace of up to
+        /// 2.25 m growing with the width (none at 4.5 m and under: a lane's cut-through is its flat band, as corridor.js LANES.one;
+        /// 2.25 m from 10.5 m, as LANES.two).
+        /// </summary>
+        public static float CutOf(float half) => FlatHalf(half) + math.clamp(0.75f * (half - 2.25f), 0f, 2.25f);
+        /// <summary>
+        /// Edge line centre inside the carriageway (asphalt) edge, by the paved width as N302 Table 5.3 lays out existing roads:
+        /// 0.3 m at 6–6.5 m paved, 0.5 at 7, 0.75 from 8 m (the table goes to 1 m; a junction polygon's inner ring lies 1 m inside its
+        /// kerb with UV0.x = 1 all over its inside, so a line at 1 m painted the whole inside). Rally/Road computes the same (EdgeInsetOf).
+        /// </summary>
+        public static float EdgeInset(float half) => math.clamp(0.5f * half - 1.25f, 0.3f, 0.75f);
 
         /// <summary>
         /// Flat carved ground beyond the ribbon's shoulder, at the carriageway height: the terrain mesh near the camera
@@ -61,7 +94,7 @@ namespace Rally.Core
         /// </summary>
         public const float BridgeRailOut = 0.6f, DeckThickness = 0.9f, DeckCatch = 1.0f;
         /// <summary>Half width of a bridge deck (carriageway + shoulder + rail) for a carriageway half width.</summary>
-        public static float DeckHalf(float half) => half + RoadShoulder + BridgeRailOut;
+        public static float DeckHalf(float half) => half + ShoulderOf(half) + BridgeRailOut;
         /// <summary>Deck top for a graded road height (no lift): the carved road's terrace height, EdgeTuck under the ribbon edge.</summary>
         public static float DeckTop(float roadY) => roadY + RoadLift + CarveLift;
 
@@ -73,7 +106,7 @@ namespace Rally.Core
         /// <summary>
         /// Road tunnels (<c>tunnel=yes</c>): the tube's inside reaches <see cref="TunnelSideRoom"/> beyond the shoulder, the
         /// wall stands <see cref="TunnelWall"/> m up from the road and the roof arches <see cref="TunnelArch"/> × the half width
-        /// above that; the walls are <see cref="TunnelWallThick"/> thick. Two-lane: 14.5 m wide inside, crown 7.5 m.
+        /// above that; the walls are <see cref="TunnelWallThick"/> thick. A 7 m road: 10 m wide inside, crown 6.5 m.
         /// </summary>
         public const float TunnelSideRoom = 0.5f, TunnelWall = 4.2f, TunnelArch = 0.45f, TunnelWallThick = 0.6f;
         /// <summary>Half width of a tunnel's inside (to the wall face) for a carriageway half width.</summary>
@@ -90,7 +123,7 @@ namespace Rally.Core
             return TunnelWall + TunnelArch * w * math.sqrt(math.max(0f, 1f - t * t));
         }
         /// <summary>Half width of the flat part: carriageway plus shoulder (corridor.js:38 flatHalf).</summary>
-        public static float FlatHalf(float half) => half + Shoulder;
+        public static float FlatHalf(float half) => half + ShoulderOf(half);
 
         /// <summary>How far from the centre line the profile can differ from the ground (corridor.js:43 corridorReach).</summary>
         public static float CorridorReach(float half, float cut) => math.max(cut, FlatHalf(half)) + Feather;
@@ -124,8 +157,9 @@ namespace Rally.Core
         {
             const float top = RoadRibbonLift + RoadCrown;
             if (distance <= half) return top;
-            if (distance <= half + RoadShoulder) return math.lerp(top, RoadRibbonLift, (distance - half) / RoadShoulder);
-            return math.lerp(RoadRibbonLift, 0f, math.clamp((distance - half - RoadShoulder) / 0.6f, 0f, 1f));
+            float sh = ShoulderOf(half);
+            if (distance <= half + sh) return math.lerp(top, RoadRibbonLift, (distance - half) / sh);
+            return math.lerp(RoadRibbonLift, 0f, math.clamp((distance - half - sh) / 0.6f, 0f, 1f));
         }
     }
 }

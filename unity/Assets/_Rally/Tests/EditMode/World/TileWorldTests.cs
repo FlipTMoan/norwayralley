@@ -16,7 +16,7 @@ namespace Rally.Tests.World
             public bool Nearest(Utm33 p, double limit, out RoadHit hit)
             {
                 double d = math.abs(p.E - 1000);
-                hit = new RoadHit { Distance = d, RoadY = 100, Half = RoadProfile.One.Half, Cut = RoadProfile.One.Cut, Surface = Surface.Gravel, Point = new double2(1000, p.N), Tangent = new double2(0, 1), Side = p.E < 1000 ? 1 : -1 };
+                hit = new RoadHit { Distance = d, RoadY = 100, Half = TestWidths.One.Half, Cut = TestWidths.One.Cut, Surface = Surface.Gravel, Point = new double2(1000, p.N), Tangent = new double2(0, 1), Side = p.E < 1000 ? 1 : -1 };
                 return d <= limit;
             }
             public bool Nearest(Utm33 p, double limit, RoadLayer layer, out RoadHit hit) { hit = default; return layer != RoadLayer.Deck && layer != RoadLayer.Tunnel && Nearest(p, limit, out hit); }
@@ -43,11 +43,11 @@ namespace Rally.Tests.World
                 world.OnTileData(key, dtm, null, null, 60.0);
                 dtm.Dispose();
                 Assert.IsTrue(world.IsLoaded(new float2(1000, 1000)));
-                float half = RoadProfile.One.Half;
+                float half = TestWidths.One.Half;
                 float top = RoadConstants.RoadRibbonLift + RoadConstants.RoadCrown;
                 Assert.AreEqual(100 + RoadConstants.RoadLift + top, world.HeightAt(new float2(1000, 1000)), 1e-4, "centre line: profile + lift + crown");
                 Assert.AreEqual(100 + RoadConstants.RoadLift + top, world.HeightAt(new float2(1000 + half, 1000)), 1e-4, "carriageway edge");
-                float onShoulder = 1000 + half + RoadConstants.Shoulder * 0.5f;
+                float onShoulder = 1000 + half + RoadConstants.ShoulderOf(half) * 0.5f;
                 Assert.AreEqual(100 + RoadConstants.RoadLift + math.lerp(top, RoadConstants.RoadRibbonLift, 0.5f), world.HeightAt(new float2(onShoulder, 1000)), 1e-4, "half way across the shoulder");
                 Assert.AreEqual(100, world.HeightAt(new float2(1000 + 30, 1000)), 1e-4, "30 m off the road: the carved ground, no lift");
                 Assert.AreEqual(Surface.Gravel, world.SurfaceAt(new float2(1001, 1000)));

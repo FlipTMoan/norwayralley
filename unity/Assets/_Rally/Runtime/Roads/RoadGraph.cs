@@ -84,8 +84,12 @@ namespace Rally.Roads
         public float AsphaltM, GravelM;
         public float NvdbM, OsmTagM, DefaultM;
         public int NvdbLines;                   // NVDB Vegdekke polylines passed to SetTile
+        /// <summary>Road metres by where the drawn width came from (RoadWidths), and the NVDB Vegbredde lines passed.</summary>
+        public float WidthNvdbM, WidthTagM, WidthNormM;
+        public int WidthLines;
         public override string ToString() => FormattableString.Invariant(
-            $"surface {AsphaltM / 1000:0.0} km asphalt, {GravelM / 1000:0.0} km gravel; from NVDB {NvdbM / 1000:0.0} km ({NvdbLines} lines), OSM tag {OsmTagM / 1000:0.0} km, default {DefaultM / 1000:0.0} km");
+            $"surface {AsphaltM / 1000:0.0} km asphalt, {GravelM / 1000:0.0} km gravel; from NVDB {NvdbM / 1000:0.0} km ({NvdbLines} lines), OSM tag {OsmTagM / 1000:0.0} km, default {DefaultM / 1000:0.0} km; ") + FormattableString.Invariant(
+            $"width from NVDB {WidthNvdbM / 1000:0.0} km ({WidthLines} lines), OSM tag {WidthTagM / 1000:0.0} km, norm {WidthNormM / 1000:0.0} km");
     }
 
     /// <summary>A pose for the car: position in EPSG:25833, yaw = atan2(tangent.E, tangent.N) like stage.js.</summary>
@@ -121,6 +125,8 @@ namespace Rally.Roads
         public const double JunctionFlat = 6, JunctionRamp = 25;
         public const double SurfaceMaxDist = RoadSurfaceIndex.DefaultMaxDist;   // roads.js assignSurfaces maxDist
         public const int MinSurfaceRun = 4;     // samples (20 m): shorter NVDB surface flips are absorbed by their neighbour
+        /// <summary>Samples (40 m): a stretch of another width shorter than this takes its neighbour's (no 20 m notch in the ribbon).</summary>
+        public const int MinWidthRun = 8;
         /// <summary>A bridge deck or tunnel this far above or below another road's grade passes over / under it: no junction easing between them.</summary>
         public const double PassOver = RoadConstants.PassOver;
         /// <summary>
@@ -218,6 +224,8 @@ namespace Rally.Roads
         public Utm33 Spawn;
         public float SpawnYaw;
         public int SegmentCount { get; private set; }
+        /// <summary>The widest carriageway half width registered so far (the reach of "is another road's surface here" searches).</summary>
+        float maxHalf = 5.25f;
         public int BridgeSegmentCount { get; private set; }
         public int TunnelSegmentCount { get; private set; }
 
@@ -294,7 +302,9 @@ namespace Rally.Roads
             dirty.Remove(key);
             if (data == null || data.Ways == null) { complete.Add(key); yield break; }
             var surfaceIndex = surfaces != null && surfaces.Count > 0 ? new RoadSurfaceIndex(surfaces) : null;
-            var stats = new SurfaceStats { NvdbLines = surfaces?.Count ?? 0 };
+            var widthIndex = surfaces != null && surfaces.Count > 0 ? new RoadWidthIndex(surfaces) : null;
+            if (widthIndex != null && widthIndex.Count == 0) widthIndex = null;
+            var stats = new SurfaceStats { NvdbLines = (surfaces?.Count ?? 0) - (widthIndex?.Count ?? 0), WidthLines = widthIndex?.Count ?? 0 };
             var b = key.Bounds;
             double minE = b.MinE - TilePad, maxE = b.MaxE + TilePad, minN = b.MinN - TilePad, maxN = b.MaxN + TilePad;
             bool Inside(double2 p) => p.x >= minE && p.x <= maxE && p.y >= minN && p.y <= maxN;
@@ -483,6 +493,13 @@ namespace Rally.Roads
                     source[i] = measured.HasValue ? SurfaceSource.Nvdb : fallback;
                 }
                 AbsorbShortRuns(paved, MinSurfaceRun);
+                // The drawn width per sample (RoadWidths): NVDB where it registers one, else the way's OSM tag or norm width.
+                float ownWidth = RoadWidths.Quantize(RoadWidths.OfTags(way.Tags, out var ownWidthSource));
+                var widthSource = new WidthSource[g.Points.Count];
+                var width = RoadWidths.PerSample(g.Points, widthIndex, ownWidth, ownWidthSource, RoadWidths.IsOneway(way.Tags), widthSource);
+                AbsorbShortRuns(width, MinWidthRun);
+                bool anyTwoLane = false;
+                foreach (var wv in width) anyTwoLane |= RoadConstants.IsTwoLane(LaneSpec.OfWidth(wv).Half);
                 FrameProbe.Stop(".grade.surface", tr); tr = FrameProbe.Start();
                 string name = way.Tags != null && way.Tags.TryGetValue("name", out var nm) ? nm : null;
                 string kind = way.Tags["highway"];
@@ -494,7 +511,7 @@ namespace Rally.Roads
                 int kmh = way.Maxspeed;
                 bool ring = IsRoundabout(way) || rings.ContainsKey(way.Id);
                 int oneway = ring ? 1 : OnewayOf(way);
-                if (spec.Value.Half > RoadConstants.OneLaneHalf && oneway == 0)
+                if (anyTwoLane && oneway == 0)
                 {
                     int sk = kmh > 0 ? kmh : RoadMarkings.DefaultKmh(kind);
                     if (sk >= 70 && (g.Sight == null || g.SightKmh != sk))
@@ -508,7 +525,9 @@ namespace Rally.Roads
                 // (connectors at tunnel mouths and junctions) were dropped as "noise" and left holes where the map joins roads.
                 var run = new List<RoadSample>();
                 var runSource = new List<SurfaceSource>();
+                var runWidthSource = new List<WidthSource>();
                 bool runPaved = false;
+                LaneSpec runLanes = spec.Value;
                 void Flush()
                 {
                     if (run.Count >= 2)
@@ -517,11 +536,11 @@ namespace Rally.Roads
                         if (shared != null)
                             foreach (var (nk, ns) in shared)
                                 if (ns >= run[0].S - 0.01f && ns <= run[run.Count - 1].S + 0.01f) (runNodes ??= new List<(long, float)>(2)).Add((nk, ns));
-                        var line = new RoadPolyline { Id = way.Id, Name = name, Kind = kind, Lanes = spec.Value, Paved = runPaved, Samples = run, Length = run[run.Count - 1].S - run[0].S, WayLength = wayLength, Nodes = runNodes, Kmh = kmh, Oneway = oneway, Roundabout = ring };
+                        var line = new RoadPolyline { Id = way.Id, Name = name, Kind = kind, Lanes = runLanes, Paved = runPaved, Samples = run, Length = run[run.Count - 1].S - run[0].S, WayLength = wayLength, Nodes = runNodes, Kmh = kmh, Oneway = oneway, Roundabout = ring };
                         lines.Add(line);
                         for (int k = 0; k + 1 < run.Count; k++)
                         {
-                            var seg = new Seg { Id = way.Id, A = run[k].P, B = run[k + 1].P, Ya = run[k].RoadY, Yb = run[k + 1].RoadY, Lanes = spec.Value, Paved = runPaved, Bridge = run[k].Bridge && run[k + 1].Bridge, Tunnel = run[k].Tunnel && run[k + 1].Tunnel, PortalA = run[k].Portal, PortalB = run[k + 1].Portal };
+                            var seg = new Seg { Id = way.Id, A = run[k].P, B = run[k + 1].P, Ya = run[k].RoadY, Yb = run[k + 1].RoadY, Lanes = runLanes, Paved = runPaved, Bridge = run[k].Bridge && run[k + 1].Bridge, Tunnel = run[k].Tunnel && run[k + 1].Tunnel, PortalA = run[k].Portal, PortalB = run[k + 1].Portal };
                             if (seg.Bridge) BridgeSegmentCount++;
                             if (seg.Tunnel) TunnelSegmentCount++;
                             long bk = BucketOf((seg.A + seg.B) / 2);
@@ -529,6 +548,7 @@ namespace Rally.Roads
                             list.Add(seg);
                             owned.Add((bk, seg));
                             SegmentCount++;
+                            maxHalf = math.max(maxHalf, runLanes.Half);
                             float m = run[k + 1].S - run[k].S;
                             if (runPaved) stats.AsphaltM += m; else stats.GravelM += m;
                             switch (runSource[k + 1])
@@ -537,10 +557,17 @@ namespace Rally.Roads
                                 case SurfaceSource.OsmTag: stats.OsmTagM += m; break;
                                 default: stats.DefaultM += m; break;
                             }
+                            switch (runWidthSource[k + 1])
+                            {
+                                case WidthSource.Nvdb: stats.WidthNvdbM += m; break;
+                                case WidthSource.OsmTag: stats.WidthTagM += m; break;
+                                default: stats.WidthNormM += m; break;
+                            }
                         }
                     }
                     run = new List<RoadSample>();
                     runSource.Clear();
+                    runWidthSource.Clear();
                 }
                 float s = 0;
                 for (int i = 0; i < g.Points.Count; i++)
@@ -549,14 +576,16 @@ namespace Rally.Roads
                     // S is the distance along the whole way, so the runs two tiles cut from it carry the same V (RibbonMesh).
                     if (i > 0) s += (float)math.distance(p, g.Points[i - 1]);
                     if (!Inside(p)) { Flush(); continue; }
-                    if (run.Count == 0) runPaved = paved[i];
-                    else if (paved[i] != runPaved)
+                    var lanesHere = LaneSpec.OfWidth(width[i]);
+                    if (run.Count == 0) { runPaved = paved[i]; runLanes = lanesHere; }
+                    else if (paved[i] != runPaved || lanesHere.Half != runLanes.Half)
                     {
-                        // Material change: close the run and start the next one at its last sample (S keeps counting, so the UVs run on).
-                        var last = run[run.Count - 1]; var lastSource = runSource[runSource.Count - 1];
+                        // Material or width change: close the run and start the next one at its last sample (S keeps counting, so the UVs
+                        // run on; the two runs are mitred end to end, RibbonMesh).
+                        var last = run[run.Count - 1]; var lastSource = runSource[runSource.Count - 1]; var lastWidthSource = runWidthSource[runWidthSource.Count - 1];
                         Flush();
-                        run.Add(last); runSource.Add(lastSource);
-                        runPaved = paved[i];
+                        run.Add(last); runSource.Add(lastSource); runWidthSource.Add(lastWidthSource);
+                        runPaved = paved[i]; runLanes = lanesHere;
                     }
                     run.Add(new RoadSample
                     {
@@ -565,6 +594,7 @@ namespace Rally.Roads
                         ShortSight = sight != null && sight[i],
                     });
                     runSource.Add(source[i]);
+                    runWidthSource.Add(widthSource[i]);
                 }
                 Flush();
                 FrameProbe.Stop(".grade.runs", tr);
@@ -852,11 +882,11 @@ namespace Rally.Roads
             return smooth.GetRange(i0, i1 - i0 + 1);
         }
 
-        /// <summary>Two ways of one road for <see cref="SmoothPlan"/>: the same road class and carriageway width.</summary>
+        /// <summary>Two ways of one road for <see cref="SmoothPlan"/>: the same road class and about the same width (their own, before NVDB).</summary>
         static bool OneRoad(RoadWay a, RoadWay b)
         {
             var la = ProfileGrader.LaneSpecFor(a.Tags); var lb = ProfileGrader.LaneSpecFor(b.Tags);
-            if (la == null || lb == null || la.Value.Half != lb.Value.Half) return false;
+            if (la == null || lb == null || !RoadConstants.SameRoad(la.Value.Half, lb.Value.Half)) return false;
             a.Tags.TryGetValue("highway", out var ha); b.Tags.TryGetValue("highway", out var hb);
             return ClassOf(ha) == ClassOf(hb) && (ha == "track") == (hb == "track");
         }
@@ -1143,6 +1173,22 @@ namespace Rally.Roads
         }
 
         /// <summary>Runs of one material shorter than <paramref name="min"/> samples take the material before them (or after, at the start).</summary>
+        static void AbsorbShortRuns(float[] v, int min)
+        {
+            for (int i = 0; i < v.Length;)
+            {
+                int j = i;
+                while (j < v.Length && v[j] == v[i]) j++;
+                if (j - i < min && (i > 0 || j < v.Length))
+                {
+                    // The nearer width of the two neighbours (a step back to where it was, not a notch).
+                    float fill = i > 0 && j < v.Length ? (math.abs(v[i - 1] - v[i]) <= math.abs(v[j] - v[i]) ? v[i - 1] : v[j]) : i > 0 ? v[i - 1] : v[j];
+                    for (int k = i; k < j; k++) v[k] = fill;
+                }
+                i = j;
+            }
+        }
+
         static void AbsorbShortRuns(bool[] v, int min)
         {
             for (int i = 0; i < v.Length;)
@@ -1368,7 +1414,7 @@ namespace Rally.Roads
         /// </summary>
         bool UnderAnother(double2 p, long wayId, double y, byte cls, double rawLength)
         {
-            double reach = RoadConstants.FlatHalf(RoadConstants.TwoLaneHalf) + SegReach;
+            double reach = RoadConstants.FlatHalf(maxHalf) + SegReach;
             int bx0 = (int)math.floor((p.x - reach) / Cell), bx1 = (int)math.floor((p.x + reach) / Cell);
             int bz0 = (int)math.floor((p.y - reach) / Cell), bz1 = (int)math.floor((p.y + reach) / Cell);
             for (int bz = bz0; bz <= bz1; bz++)

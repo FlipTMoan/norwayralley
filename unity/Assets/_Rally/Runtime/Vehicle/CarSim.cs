@@ -291,7 +291,7 @@ namespace Rally.Vehicle
                 // On the road while a wheel is still on the drawn ribbon (carriageway + shoulder): on a 4.5 m minor road the
                 // centre used to leave the ribbon (3.25–3.75 m out) with the inside wheels still on it, and the rough-ground
                 // limit braked the car to its OffroadMax at up to 8 m/s² — "the car slows down on minor roads".
-                float wheelReach = RoadConstants.RoadShoulder + spec.Track * 0.5f;
+                float wheelReach = RoadConstants.ShoulderOf(half) + spec.Track * 0.5f;
                 s.OnRoad = q.Distance <= half + wheelReach;
                 // A stage line is one lane wide (and the endless line follows one road): a car on any drawn road is on the road,
                 // or the right lane of a two-lane road or a parallel road counted as rough ground and held the car at 50 km/h.

@@ -27,7 +27,7 @@ namespace Rally.Tests.World
             var way = new RoadWay { Id = 1 }; way.Tags["highway"] = "tertiary";
             for (double n = N0; n <= N1 + 1e-6; n += 25) way.Nodes.Add(new Utm33(E0 + 30 * math.sin((n - N0) / 200), n));
             var d = new RoadGraphData();
-            d.Ways.Add(way);
+            d.Ways.Add(TestWidths.Legacy(way));
             return d;
         }
 
@@ -71,7 +71,7 @@ namespace Rally.Tests.World
                 foreach (var line in lines)
                 {
                     var s = line.Samples;
-                    float half = line.Lanes.Half, edge = half + RoadConstants.RoadShoulder;
+                    float half = line.Lanes.Half, edge = half + RoadConstants.ShoulderOf(half);
                     for (int i = 4; i + 4 < s.Count; i++)
                     {
                         var t = math.normalize(s[i + 1].P - s[i - 1].P);

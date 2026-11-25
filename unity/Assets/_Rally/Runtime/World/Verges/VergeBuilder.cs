@@ -69,7 +69,7 @@ namespace Rally.World
             var res = new Result { MinY = float.PositiveInfinity, MaxY = float.NegativeInfinity };
             float step = shrubs ? VergeRules.ShrubStep : VergeRules.HerbStep, reach = shrubs ? ShrubReach : HerbReach;
             int n = (int)math.round(size / step);
-            float margin = RoadConstants.FlatHalf(RoadConstants.TwoLaneHalf) + RoadConstants.CarveApron + reach + 2f;
+            float margin = RoadConstants.FlatHalf(RoadConstants.MaxHalf) + RoadConstants.CarveApron + reach + 2f;   // the widest road's band
             var cell = new Bounds25833(origin.E, origin.N, origin.E + size, origin.N + size);
             // Geometry in metres from the coarse tile's corner (not the cell's): every cell of a tile then rounds the same
             // segment and the same lattice point to the same floats, and a plant does not depend on which cell built it.
@@ -104,7 +104,7 @@ namespace Rally.World
                 int ja = math.max(0, (int)math.floor(lo.y / step)), jb = math.min(n - 1, (int)math.floor(hi.y / step));
                 float2 ab = g.B - g.A;
                 float len2 = math.max(1e-9f, math.lengthsq(ab));
-                bool main = !layer && g.HalfWidth - RoadConstants.CarveApron - RoadConstants.Shoulder >= RoadConstants.TwoLaneHalf - 0.01f;
+                bool main = !layer && g.HalfWidth - RoadConstants.CarveApron >= RoadConstants.FlatHalf(RoadConstants.TwoLaneMin) - 0.01f;   // a two-lane road
                 for (int j = ja; j <= jb; j++)
                     for (int i = ia; i <= ib; i++)
                     {

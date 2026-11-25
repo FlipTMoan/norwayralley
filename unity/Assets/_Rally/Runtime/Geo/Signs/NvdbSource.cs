@@ -22,6 +22,13 @@ namespace Rally.Geo
         public const int TypeSignPlate = 96, TypeSpeedLimit = 105;
         public const int PropSignNumber = 5530, PropFacing = 1894, PropText = 1910, PropKmh = 2021, PropSize = 1970, PropOrder = 5128;
         public const int TypeRoadSurface = 241, PropMassetype = 1216;   // roads.js: Vegdekke, Massetype
+        /// <summary>
+        /// Road widths (datakatalog, checked 2026-11-25): 838 Vegbredde, beregnet (computed from FKB; NVDB's recommended source) with
+        /// Dekkebredde (mean paved width) and Kjørebanebredde (between the edge lines' centres); 583 Vegbredde, historisk (older surveys,
+        /// "only where 838 has nothing") with Dekkebredde and Kjørebanebredde.
+        /// </summary>
+        public const int TypeWidthComputed = 838, PropWidthPaved838 = 9537, PropWidthCarriageway838 = 9800;
+        public const int TypeWidthHistoric = 583, PropWidthPaved583 = 5555, PropWidthCarriageway583 = 5556;
         /// <summary>Belysningspunkt: Plassering, Avstand fra vegkant, Bruksområde (datakatalog, checked 2026-11-22).</summary>
         public const int TypeLightPoint = 87, PropLightPlacement = 1874, PropLightFromEdge = 1883, PropLightUse = 1272;
         /// <summary>Lysmast: Mastelengde synlig, Utligger, Utliggerarmens lengde.</summary>
@@ -74,8 +81,10 @@ namespace Rally.Geo
 
         /// <summary>
         /// roads.js <c>fetchRoadSurfaces</c>: the registered road surfaces (241 Vegdekke) in the bounds; objects
-        /// without a Massetype are skipped (the register is patchy on municipal roads). Unreachable NVDB yields null
-        /// (asked again later); meanwhile the roads keep their OSM surface.
+        /// without a Massetype are skipped (the register is patchy on municipal roads). With them the registered widths
+        /// (838 Vegbredde beregnet, 583 Vegbredde historisk: <see cref="RoadSurfaceLine.Width"/>), which the roads are drawn
+        /// with (Rally.Roads.RoadGraph). Unreachable NVDB yields null (asked again later); meanwhile the roads keep their OSM
+        /// surface and their OSM / norm width.
         /// </summary>
         public async Task<List<RoadSurfaceLine>> FetchSurfaces(Bounds25833 bounds, CancellationToken ct)
         {
@@ -84,7 +93,12 @@ namespace Rally.Geo
             var lines = new List<RoadSurfaceLine>();
             try
             {
-                foreach (var o in await FetchObjects(TypeRoadSurface, bounds, cts.Token)) { var l = ParseRoadSurface(o); if (l != null) lines.Add(l); }
+                var surfaces = FetchObjects(TypeRoadSurface, bounds, cts.Token);
+                var computed = FetchObjects(TypeWidthComputed, bounds, cts.Token);
+                var historic = FetchObjects(TypeWidthHistoric, bounds, cts.Token);
+                foreach (var o in await surfaces) { var l = ParseRoadSurface(o); if (l != null) lines.Add(l); }
+                foreach (var o in await computed) { var l = ParseRoadWidth(o, TypeWidthComputed); if (l != null) lines.Add(l); }
+                foreach (var o in await historic) { var l = ParseRoadWidth(o, TypeWidthHistoric); if (l != null) lines.Add(l); }
             }
             catch (Exception e) when (!ct.IsCancellationRequested)
             {
@@ -248,6 +262,35 @@ namespace Rally.Geo
             var geometry = Wkt.Parse(obj.Obj("geometri")?.Str("wkt"));
             if (geometry == null || geometry.Type != "LINESTRING" || geometry.Points.Count < 2) return null;
             return new RoadSurfaceLine { Kind = kind.Value, Points = geometry.Points };
+        }
+
+        /// <summary>
+        /// One Vegbredde object (838 or 583) → its width polyline: Dekkebredde, else Kjørebanebredde + 0.5 m (the edge lines' outer
+        /// 0.25 m strips); null without either, without a LINESTRING, or on a footway / cycle way (trafikantgruppe G).
+        /// <see cref="RoadSurfaceLine.BothWays"/>: the object is placed on a road whose carriageways are not separate (adskilte løp "Nei"):
+        /// its width is both directions' even where OSM draws them as two one-way ways.
+        /// </summary>
+        public static RoadSurfaceLine ParseRoadWidth(Dictionary<string, object> obj, int type)
+        {
+            double paved = Number(Property(obj, type == TypeWidthComputed ? PropWidthPaved838 : PropWidthPaved583));
+            if (double.IsNaN(paved) || paved <= 0)
+            {
+                double cw = Number(Property(obj, type == TypeWidthComputed ? PropWidthCarriageway838 : PropWidthCarriageway583));
+                paved = double.IsNaN(cw) || cw <= 0 ? double.NaN : cw + 0.5;
+            }
+            if (double.IsNaN(paved) || paved < 2 || paved > 40) return null;
+            bool bothWays = true;
+            var refs = obj.Obj("lokasjon")?.Arr("vegsystemreferanser");
+            if (refs != null && refs.Count > 0 && refs[0] is Dictionary<string, object> r0)
+            {
+                var st = r0.Obj("strekning");
+                if (st?.Str("trafikantgruppe") == "G") return null;
+                var split = st?.Str("adskilte_løp");
+                bothWays = split == null || split == "Nei";
+            }
+            var geometry = Wkt.Parse(obj.Obj("geometri")?.Str("wkt"));
+            if (geometry == null || geometry.Type != "LINESTRING" || geometry.Points.Count < 2) return null;
+            return new RoadSurfaceLine { Width = (float)paved, WidthType = type, BothWays = bothWays, Points = geometry.Points };
         }
 
         public static SpeedLimitSegment ParseSpeedLimit(Dictionary<string, object> obj)

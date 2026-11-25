@@ -1,6 +1,6 @@
 // Road ribbon (Roads/RibbonMesh): asphalt or gravel, the same on WebGPU and WebGL 2 (target 3.5, one SubShader).
 // UV0: u = 0..1 across the carriageway (−1 / 2 at the skirts, the shoulders between), v = metres along / 4.
-// UV1.x: the carriageway half width in metres + 16 × a marking code (markings only on two-lane asphalt; RoadMarkings.RibbonCode:
+// UV1.x: the carriageway (paved) half width in metres + 16 × a marking code (markings only on two-lane asphalt, half width ≥ 3 m; RoadMarkings.RibbonCode:
 // bits 0–1 the centre line by N302 — 0 none, 1 3 m/1 m (≤ 50 km/h), 2 9/3 (60, and short sight at ≥ 70), 3 3/9 — bit 2 the 0.15 m
 // lines, else 0.10 m). UV1.y: how far inside a road tunnel (0 outside … 0.9 from 40 m past a portal, as Rally/Tunnel's vertex alpha):
 // there the tunnel lamps light the road, not the sun. UV1.y < 0: a junction polygon (below).
@@ -8,8 +8,8 @@
 // line's mode there (0 broken, 1 dashed 2 m / 2 m, 2 solid: N302 §7.1): where the remainder is under 1 the edge line takes the mode,
 // and past the carriageway edge the shoulder and skirt are left out where it is under RibbonMesh.MouthKeep (an old mouth's flared
 // ribbon is the surface there). Every centre line pattern is centred on every 12 m of v·4 (RibbonMesh.DashShift: way ends).
-// Junction polygons (RibbonMesh.Junctions, UV1.y < 0): UV0.x = metres inside the kerb (0 on it, 1 deep inside, −1.5 the shoulder
-// edge), so the kerb line follows the fillets; UV1.x = half + 16 × RoadMarkings.JunctionCode (the line across a side arm: 1 give-way
+// Junction polygons (RibbonMesh.Junctions, UV1.y < 0): UV0.x = metres inside the kerb (0 on it, 1 deep inside, −RALLY_SHOULDER_OF(half)
+// the shoulder edge), so the kerb line follows the fillets; UV1.x = half + 16 × RoadMarkings.JunctionCode (the line across a side arm: 1 give-way
 // triangles, 2 stop line; bit 2 wide lines; bit 3 across the whole width); UV2 = (metres before the main road's edge line, metres
 // along it from the side road's centre line toward its approach lane) for the give-way line, the stop line and the centre line up to them.
 // Detail: _Detail / _DetailNormals, a 2-slice Texture2DArray from Editor/RoadTextures (0 asphalt aggregate, 1 gravel),
@@ -71,7 +71,11 @@ Shader "Rally/Road"
         float2 c = floor(p), f = frac(p), u = f * f * (3 - 2 * f);
         return lerp(lerp(Hash12(c), Hash12(c + float2(1, 0)), u.x), lerp(Hash12(c + float2(0, 1)), Hash12(c + 1), u.x), u.y);
     }
-    #define RALLY_SHOULDER 1.5
+    // The gravel shoulder beyond the carriageway and the edge line's inset, by the carriageway half width (RoadConstants.ShoulderOf,
+    // RoadConstants.EdgeInset: keep them in step). A road is two-lane from a half width of 3 m (paved 6 m, RoadConstants.TwoLaneMin).
+    float RALLY_SHOULDER_OF(float halfW) { return clamp(0.25 + 0.25 * halfW, 0.75, 1.5); }
+    float EdgeInsetOf(float halfW) { return clamp(0.5 * halfW - 1.25, 0.3, 0.75); }
+    bool TwoLane(float halfW) { return halfW >= 2.999; }
     bool Junction(Varyings i) { return i.mark.y > 0.5; }
     // Metres from the centre line (a junction polygon: half width − metres inside the kerb, so every road-scale rule follows its kerb).
     float AcrossOf(Varyings i) { return Junction(i) ? i.halfW - i.uv.x : (i.uv.x - 0.5) * 2 * i.halfW; }
@@ -85,7 +89,7 @@ Shader "Rally/Road"
     // the carriageway edge is.
     float EdgeKeep(Varyings i)
     {
-        float across = abs(AcrossOf(i)), outer = i.halfW + RALLY_SHOULDER;
+        float across = abs(AcrossOf(i)), outer = i.halfW + RALLY_SHOULDER_OF(i.halfW);
         if (across > i.halfW && InMouth(i, across - i.halfW) > 0.5) return -1;
         // A shoulder lying on another road's carriageway (UV3.y = metres inside it, RibbonMesh.CoverDepth): that road's surface is there.
         if (!Junction(i) && across > i.halfW + 0.02 && i.cover > 0) return -1;
@@ -157,8 +161,8 @@ Shader "Rally/Road"
                 float dist = distance(i.positionWS, _WorldSpaceCameraPos);
                 float near = 1 - saturate((dist - 25) / 90);           // normal detail and small features fade out
                 bool gravel = _Gravel > 0.5;
-                float outer = i.halfW + RALLY_SHOULDER;
-                float lane = i.halfW > 3 ? i.halfW * 0.5 : 0;           // two lanes: tracks either side of the centre line
+                float outer = i.halfW + RALLY_SHOULDER_OF(i.halfW);
+                float lane = TwoLane(i.halfW) ? i.halfW * 0.5 : 0;           // two lanes: tracks either side of the centre line
                 float trackX = jn ? 9 : abs(side - lane) - 0.85;        // 0 on a wheel track of a lane (none across a junction)
                 float drift = VNoise(wxz * 0.021 + 3.1) * 0.6 + VNoise(float2(along * 0.07, side > 0 ? 1 : 5)) * 0.4;   // along the road
                 float3 n = normalize(i.normalWS);
@@ -192,13 +196,14 @@ Shader "Rally/Road"
                 }
                 else
                 {
-                    // Asphalt to a ragged edge 0.2–0.45 m past the carriageway, gravel shoulder beyond.
-                    float edgeA = i.halfW + 0.2 + 0.25 * VNoise(float2(along * 0.9, across > 0 ? 2 : 8));
+                    // Asphalt to a ragged edge ±0.12 m about the carriageway edge (the carriageway is the paved width: RoadWidths), gravel
+                    // shoulder beyond.
+                    float edgeA = i.halfW - 0.125 + 0.25 * VNoise(float2(along * 0.9, across > 0 ? 2 : 8));
                     float onAsphalt = 1 - smoothstep(edgeA - 0.03, edgeA + 0.03, side);
                     // Ravelling near the edge: aggregate lost in spots, darker binder holes.
                     float ravel = smoothstep(edgeA - 0.6, edgeA, side) * smoothstep(0.55, 0.75, VNoise(wxz * 3.3));
                     float track = Soft(trackX, 0.22, 0.25);
-                    float oil = jn ? 0 : Soft(side - lane, 0.3, 0.3) * (i.halfW > 3 ? 1 : 0.6);
+                    float oil = jn ? 0 : Soft(side - lane, 0.3, 0.3) * (TwoLane(i.halfW) ? 1 : 0.6);
                     albedo *= lerp(1, 0.74, track) * lerp(1, 0.9, oil);       // rubber in the tracks, a drip line between
                     albedo *= lerp(float3(0.95, 0.97, 1.0), float3(1.06, 1.03, 0.98), drift) * (0.92 + 0.16 * VNoise(wxz * 0.5));
                     // Patches of newer, darker asphalt with a black sealed seam, every ~19 m with odds 0.4.
@@ -216,13 +221,13 @@ Shader "Rally/Road"
                     albedo = lerp(albedo, float3(0.035, 0.035, 0.038), Band(pd, 0.05) * inPatch * 0.8 * near);   // sealed seam
                     albedo = lerp(albedo, albedo * 0.55, ravel);
                     macroH = -0.006 * ravel - 0.003 * track;
-                    if (i.halfW > 3 || jn && fmod(i.mark.x, 4) > 0.5)   // markings on two-lane asphalt; a junction's give-way / stop line also on one lane
+                    if (TwoLane(i.halfW) || jn && fmod(i.mark.x, 4) > 0.5)   // markings on two-lane asphalt; a junction's give-way / stop line also on one lane
                     {
                         float wear = saturate(0.35 + 0.9 * VNoise(wxz * 4.1)) * lerp(1, 0.55, track);   // traffic wears the paint
                         float fade = (1 - saturate(dist / 250)) * wear;
                         float code = i.mark.x;
                         float w = fmod(code, 8) >= 3.5 ? 0.075 : 0.05;   // 0.15 m lines at >= 60 km/h, else 0.10 m (N302 §3.1)
-                        float edgeLine = Band(side - (i.halfW - 0.35), w) * (i.halfW > 3 ? 1 : 0);   // a junction polygon's follows its kerb (and the fillets)
+                        float edgeLine = Band(side - (i.halfW - EdgeInsetOf(i.halfW)), w) * (TwoLane(i.halfW) ? 1 : 0);   // a junction polygon's follows its kerb (and the fillets)
                         float centre = 0, white = 0;
                         if (!jn)
                         {

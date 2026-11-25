@@ -44,16 +44,15 @@ namespace Rally.World
     /// </summary>
     public static class RoadProfile
     {
-        /// <summary>A junction kerb line is carved flat this far either side, as wide as a two-lane road's band (carriageway, shoulder, apron):
+        /// <summary>The carriageway half width a junction kerb line is carved for: a 10.5 m road, wider than nearly every road it borders
+        /// (the roads are drawn as wide as they are since 2026-11-25).</summary>
+        public const float FilletHalf = 5.25f;
+        /// <summary>A junction kerb line is carved flat this far either side, as wide as a 10.5 m road's band (carriageway, shoulder, apron):
         /// the carve takes the nearest segment's profile, and a point on a road nearer to a kerb than to the road's centre line must still
         /// be on the flat (with only the shoulder and apron the kerb's slope raised the ground through the road next to a fillet).</summary>
-        public const float FilletFlat = RoadConstants.TwoLaneHalf + RoadConstants.RoadShoulder + RoadConstants.CarveApron;
-        /// <summary>The blend from a junction kerb's flat band to the natural ground (a two-lane road's).</summary>
-        public static float FilletShoulder => ShoulderFor(RoadConstants.TwoLaneHalf, RoadConstants.TwoLaneCut);
-        /// <summary>corridor.js LANES.two: normal two-lane road, 10.5 m + 1.5 m shoulders, 18 m cut-through.</summary>
-        public static readonly LaneSpec Two = new LaneSpec(RoadConstants.TwoLaneHalf, RoadConstants.TwoLaneCut);
-        /// <summary>corridor.js LANES.one: single lane, 4.5 m + 1.5 m shoulders = the whole 7.5 m cut-through.</summary>
-        public static readonly LaneSpec One = new LaneSpec(RoadConstants.OneLaneHalf, RoadConstants.OneLaneCut);
+        public static float FilletFlat => RoadConstants.FlatHalf(FilletHalf) + RoadConstants.CarveApron;
+        /// <summary>The blend from a junction kerb's flat band to the natural ground (a 10.5 m road's).</summary>
+        public static float FilletShoulder => ShoulderFor(FilletHalf, RoadConstants.CutOf(FilletHalf));
 
         /// <summary>
         /// Blend width of a <see cref="CarveSegment"/> for a lane spec: the terrace from the flat band to the
@@ -89,11 +88,21 @@ namespace Rally.World
         }
     }
 
-    /// <summary>Carriageway half width and cut-through half width (metres) of a road class.</summary>
+    /// <summary>Carriageway half width and cut-through half width (metres) of a road way (or of a stretch of it: the width changes along a
+    /// way where NVDB measured it so, Rally.Roads.RoadGraph cuts its runs there).</summary>
     public readonly struct LaneSpec
     {
         public readonly float Half, Cut;
         public LaneSpec(float half, float cut) { Half = half; Cut = cut; }
+        /// <summary>The spec of a paved width in metres: half of it (clamped to RoadConstants.MinHalf..MaxHalf) and its cut-through
+        /// (<see cref="RoadConstants.CutOf"/>).</summary>
+        public static LaneSpec OfWidth(float paved)
+        {
+            float half = math.clamp(paved * 0.5f, RoadConstants.MinHalf, RoadConstants.MaxHalf);
+            return new LaneSpec(half, RoadConstants.CutOf(half));
+        }
+        /// <summary>The paved width (twice <see cref="Half"/>).</summary>
+        public float Width => 2f * Half;
     }
 
     /// <summary>What the ground needs to know about the nearest road (the RoadNetwork.nearest answer in roads.js).</summary>

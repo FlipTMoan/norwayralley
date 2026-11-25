@@ -549,3 +549,35 @@
   ~800 merges and put a 60 ms block back into a 10 ms-step build.
 - Before flipping a default, run the whole suite with it: the all-pieces switch looked better in shots but broke 28 tests, one of them a
   real ground-height mismatch.
+
+## 2026-11-25 — Bézier junction patches: profile allocation of work, not just code; debug output inside retry loops; one centre line
+- A grid patch per junction started at ~1.2 s per busy town tile (10× budget). The section timers showed the obvious cost (vertex
+  attributes), but three of the biggest wins were structural: writing each patch once after shared cuts settle (re-planned nodes had
+  written orphan vertices), caching walks and corner fits per node across re-plans, and dropping a Laplace smoothing pass that never
+  changed the fold count but ran ~200 k times. A later "write during planning to save the final pass" assumed few re-plans and wrote
+  60 % more vertices: measure the re-plan rate before trading a pass for writes.
+- I left a debug dump (string-formatting every chain point of a failed patch) in the fold path; when fold retries were added it ran
+  per retry and its cost hid inside "planning". Strip diagnostics before adding retries around the code they sit in.
+- A through road drawn as one cut-to-cut Bézier looked right on synthetic straight roads and was up to 2 m off the real centre line on
+  bending ones: the centre line, the dashed edge line and the wheel tracks all followed it. Coordinates that must continue a ribbon must
+  be measured from the ribbon's own centre line (its walks), smoothed only where it really kinks (a two-way road going on as a one-way
+  carriageway: an offset at the node).
+- The offline renderer mimicked the shader's line gate only in part (it ignored the give-way kind opening the gate on one-lane roads),
+  so it showed no lines where the game drew them. A mimic must copy the gate conditions, or it hides the bug it is meant to find.
+- "Patch folds" was one count hiding three causes: chords running along a cut (acute wedge), tangent Béziers hooking where the next
+  cut lies behind, and real self-intersections (dense clusters whose shared cuts cross). Classify where in the grid the fold sits and
+  plot the outlines before changing the algorithm; smoothing and alternative centres only help the first kind.
+
+## 2026-11-25 — roads at their real width: a constant that was a fixture, a line on an inner ring, a wall thinner than a step
+- Two fixed widths had become a hidden fixture: 40 EditMode tests built roads from OSM classes and probed at 5.25 m. Separate
+  "how wide is a road" (RoadWidthTests) from "how are roads joined" (TestWidths.Legacy tags the old widths) instead of rewriting
+  every probe.
+- A width-dependent edge-line inset reaching 1.0 m painted whole junction pieces white: their inner ring lies 1 m inside the kerb and
+  carries UV0.x = 1 over the whole inside, so a line at exactly that value covers the polygon. When a shader rule reads an
+  interpolated coordinate, check the values that coordinate is constant at before letting a parameter reach them.
+- An offline renderer that already painted pieces white in the baseline hid the in-game bug: compare the mimic with a game shot of the
+  same spot before trusting what it shows.
+- The tunnel test passed at 7.25 m only by luck of the 1.4 m step landing inside the 0.6 m wall; a narrower tube made the wheels
+  cross the wall in one step and read the mountain. Thin solids need a reach (or thickness) of at least one step.
+- A survey camera placed by fixed offsets from a spot stood on the shoulder once the roads narrowed: place cameras from the road
+  (nearest carriageway), not from the old geometry.

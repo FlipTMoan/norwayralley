@@ -98,7 +98,7 @@ namespace Rally.Editor
                     int seg = 0, n = 0, onRoad = 0, offCap = 0, dmgCap = 0, worldRoad = 0, ribbonOff = 0, wet = 0;
                     var surf = new int[4];
                     float vmax = 0, maxDist = 0; float t = 0;
-                    string firstOff = null, slow = null; float half = k.RoadClass <= 3 && k.RoadClass > 0 ? RoadConstants.TwoLaneHalf : RoadConstants.OneLaneHalf;
+                    string firstOff = null, slow = null; float half = roads.Nearest(FloatingOrigin.ToUtm(pts[pts.Count / 2]), 30, out var h0) ? h0.Half : 2.25f;   // the link's drawn width (RoadWidths)
                     while (t < 60f)
                     {
                         // Pure pursuit along the link's polyline, braking for the bends ahead (lateral 6 m/s²).
@@ -130,7 +130,7 @@ namespace Rally.Editor
                         n++;
                         if (s.OnRoad) onRoad++;
                         else if (firstOff == null) { var u = FloatingOrigin.ToUtm(s.Pos); roads.Nearest(u, 30, out var hh); firstOff = FormattableString.Invariant($"first off road at t {t:0.0} s E {u.E:0} N {u.N:0}: road {hh.Distance:0.0} m away half {hh.Half:0.00} id {hh.Id}"); }
-                        if (!s.OnRoad && best <= half + RoadConstants.RoadShoulder) ribbonOff++;
+                        if (!s.OnRoad && best <= half + RoadConstants.ShoulderOf(half)) ribbonOff++;
                         if (s.WaterDepth > 0f) wet++;
                         surf[(int)s.SurfaceKind]++;
                         var gs = world.SurfaceAt(s.Pos.xz);

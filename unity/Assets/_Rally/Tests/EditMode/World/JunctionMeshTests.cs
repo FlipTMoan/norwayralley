@@ -23,7 +23,7 @@ namespace Rally.Tests.World
     {
         static float Flat(Utm33 p) => 100f;
         static readonly TileKey Key = new TileKey(TileKind.Coarse, 0, 0);
-        const float HalfM = RoadConstants.TwoLaneHalf, Sh = RoadConstants.RoadShoulder;
+        const float HalfM = TestWidths.TwoLaneHalf, Sh = 1.5f;   // RoadConstants.ShoulderOf(HalfM)
         const double Off = 0.0371;
 
         static RoadWay Way(long id, string kind, params double[] en)
@@ -32,7 +32,7 @@ namespace Rally.Tests.World
             w.Tags["highway"] = kind;
             w.Tags["surface"] = "asphalt";
             for (int i = 0; i + 1 < en.Length; i += 2) w.Nodes.Add(new Utm33(en[i], en[i + 1]));
-            return w;
+            return TestWidths.Legacy(w);
         }
 
         static RoadGraphData Data(params RoadWay[] ways) { var d = new RoadGraphData(); d.Ways.AddRange(ways); return d; }
@@ -204,7 +204,7 @@ namespace Rally.Tests.World
         public void Wye_IsACrossing_OneSurfaceThreeFillets()
         {
             // A two-lane road and two one-lane ones: no pair of one width runs on within 60°.
-            var arms = new (double deg, string kind, float half)[] { (90, "tertiary", HalfM), (225, "residential", RoadConstants.OneLaneHalf), (315, "residential", RoadConstants.OneLaneHalf) };
+            var arms = new (double deg, string kind, float half)[] { (90, "tertiary", HalfM), (225, "residential", TestWidths.OneLaneHalf), (315, "residential", TestWidths.OneLaneHalf) };
             var ways = new List<RoadWay>();
             for (int k = 0; k < 3; k++)
             {
@@ -255,7 +255,7 @@ namespace Rally.Tests.World
             Assert.AreEqual(CentreLine.Lane, RoadMarkings.Centre(80, false, false));
             Assert.AreEqual(CentreLine.Warning, RoadMarkings.Centre(80, true, false));
             Assert.AreEqual(CentreLine.None, RoadMarkings.Centre(80, false, true));
-            Assert.IsFalse(RoadMarkings.Wide(50)); Assert.IsTrue(RoadMarkings.Wide(60));
+            Assert.IsFalse(RoadMarkings.Wide(50, HalfM)); Assert.IsTrue(RoadMarkings.Wide(60, HalfM)); Assert.IsFalse(RoadMarkings.Wide(60, 3.25f), "a 6.5 m road keeps 0.10 m lines");
             Assert.AreEqual(280f, RoadMarkings.Lko(80));
             Assert.AreEqual(4f, RoadMarkings.KerbRadius("service", 4, 2, 80));
             Assert.AreEqual(5f, RoadMarkings.KerbRadius("residential", 4, 3, 50));
@@ -356,7 +356,7 @@ namespace Rally.Tests.World
             {
                 var d = new double2(math.cos(math.radians(deg)), math.sin(math.radians(deg)));
                 // On the side road's centre line, where it is 1.3 m (along the main road's normal) past the main road's edge line.
-                double yLine = 500 + HalfM - RoadMarkings.EdgeInset;
+                double yLine = 500 + HalfM - RoadConstants.EdgeInset(HalfM);
                 var onCentre = new double2(500, 500) + d * ((yLine + 1.3 - 500) / d.y);
                 var s = At(mesh, Key.Origin, onCentre);
                 Assert.AreEqual(1, s.Count);

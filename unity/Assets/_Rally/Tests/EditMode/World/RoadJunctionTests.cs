@@ -22,7 +22,7 @@ namespace Rally.Tests.World
     {
         static float Flat(Utm33 p) => 100f;
         static readonly TileKey Key = new TileKey(TileKind.Coarse, 0, 0);
-        const float HalfM = RoadConstants.TwoLaneHalf, HalfS = RoadConstants.OneLaneHalf, Sh = RoadConstants.RoadShoulder;
+        const float HalfM = TestWidths.TwoLaneHalf, HalfS = TestWidths.OneLaneHalf, Sh = 1.5f;   // the main road's shoulder (RoadConstants.ShoulderOf(HalfM))
         /// <summary>Probe grids are offset by this, off the row lines two strips share.</summary>
         const double Off = 0.0371;
 
@@ -32,7 +32,7 @@ namespace Rally.Tests.World
             w.Tags["highway"] = kind;
             w.Tags["surface"] = "asphalt";
             for (int i = 0; i + 1 < en.Length; i += 2) w.Nodes.Add(new Utm33(en[i], en[i + 1]));
-            return w;
+            return TestWidths.Legacy(w);
         }
 
         static RoadGraphData Data(params RoadWay[] ways) { var d = new RoadGraphData(); d.Ways.AddRange(ways); return d; }

@@ -20,7 +20,7 @@ namespace Rally.Track
         public string Name => roads.Name;
         public float Length => 0f;
         public float RoadWidth => roads.RoadWidth;
-        public float CutHalf => RoadConstants.OneLaneCut;
+        public float CutHalf => RoadConstants.CutOf(roads.RoadWidth);
         public Surface Surface => Surface.Gravel;
         public bool Free => true;
 
