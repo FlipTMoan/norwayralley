@@ -253,36 +253,6 @@ namespace Rally.Tests.World
         // ---- Grading: the ways that took a way's height, from an index --------------------------------------------
 
         [Test]
-        public void AWayGradedAgain_ItsFollowersFollow_AlsoAfterTheirTileWasDroppedAndSetAgain()
-        {
-            // RoadGraph found the ways that took a way's height by scanning every graded way for every way graded (2.8 s of the
-            // 5 s of grading Lillehammer's 38 tiles); now an index kept as ways are graded, graded again and dropped.
-            static float Hill(Utm33 p) => (float)(400 + 250 * math.sin(p.N / 1000) + 10 * math.sin(p.E / 300));
-            static RoadWay Line(long id, double n0, double n1)
-            {
-                var w = new RoadWay { Id = id }; w.Tags["highway"] = "unclassified";
-                for (double n = n0; n <= n1 + 1e-6; n += 20) w.Nodes.Add(new Utm33(1000, n));
-                return w;
-            }
-            var w1 = Line(1, 100, 3000); var w2 = Line(2, 3000, 6000);
-            bool northIn = false;
-            bool Known(Utm33 p) => p.N < 2900 || northIn;
-            var g = new RoadGraph();
-            TileKey t0 = new TileKey(TileKind.Coarse, 0, 0), t1 = new TileKey(TileKind.Coarse, 0, 1), t2 = new TileKey(TileKind.Coarse, 0, 2);
-            g.SetTile(t0, Data(w1), Hill, null, null, Known);
-            g.SetTile(t2, Data(w2), Hill, null, null, Known);      // way 2 takes way 1's height at their node
-            g.RemoveTile(t2);                                       // dropped …
-            g.SetTile(t2, Data(w2), Hill, null, null, Known);      // … and graded again: taken from way 1 again
-            northIn = true;
-            g.SetTile(t1, Data(w1, w2), Hill, null, null, Known);  // way 1 graded again: way 2 must follow
-            foreach (var d in g.TakeDirtyTiles()) g.Rebuild(d);
-            foreach (var d in g.TakeDirtyTiles()) g.Rebuild(d);
-            Assert.IsTrue(g.Nearest(new Utm33(1000, 2998.5), 3, out var a));
-            Assert.IsTrue(g.Nearest(new Utm33(1000, 3001.5), 3, out var b));
-            Assert.AreEqual(a.RoadY, b.RoadY, 1.0, $"one height at the node after the regrade ({a.RoadY:0.0} / {b.RoadY:0.0})");
-        }
-
-        [Test]
         public void WhileOtherTilesRoadsWait_SignsAndLightsWaitToo()
         {
             // Placing a town tile's signs took 0.1–0.7 s, in the start area's critical path (the car's tile shows its roads once

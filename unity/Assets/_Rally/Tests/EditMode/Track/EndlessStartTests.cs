@@ -22,7 +22,7 @@ namespace Rally.Tests.Edit.Track
             var osm = new FakeSources.Osm { Wiggle = 40 };
             var g = new RoadGraph();
             foreach (var key in tiles)
-                g.SetTile(key, osm.FetchRoads(key.Bounds, CancellationToken.None).Result, _ => 50f);
+                g.SetTile(key, osm.FetchRegion(new Bounds25833(-6144, -6144, 12288, 12288), TileScheduler.CoarseSize, CancellationToken.None).Result, _ => 50f);   // the regions' answers
             return g;
         }
 

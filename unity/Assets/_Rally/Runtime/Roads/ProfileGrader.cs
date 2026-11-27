@@ -161,11 +161,14 @@ namespace Rally.Roads
             for (int i = 1; i < p.Count; i++) along[i] = along[i - 1] + math.distance(p[i], p[i - 1]);
             int from = 0;
             var pins = new List<(int k, int best)>();
+            // Chaikin keeps vertex k between output indices k·2^rounds and k·2^rounds + 1: look only near there. Searching the whole rest of
+            // the line found a way's own later pass (a loop back to one of its nodes) and pinned the node there (2026-11-27).
+            int span = 1 << rounds;
             for (int k = 1; k < points.Count - 1; k++)
             {
                 if (!pinned.Contains(k)) continue;
-                int best = from; double bestD = double.PositiveInfinity;
-                for (int i = from; i < p.Count; i++) { double d = math.distancesq(p[i], points[k]); if (d < bestD) { bestD = d; best = i; } }
+                int best = math.max(from, k * span - span); double bestD = double.PositiveInfinity;
+                for (int i = best, end = math.min(p.Count - 1, k * span + span); i <= end; i++) { double d = math.distancesq(p[i], points[k]); if (d < bestD) { bestD = d; best = i; } }
                 pins.Add((k, best));
                 if (at != null) at[k] = best;
                 from = best;

@@ -432,7 +432,16 @@ namespace Rally.Editor
             Physics.SyncTransforms();
             var car = UnityEngine.Object.FindAnyObjectByType<Rally.Vehicle.CarController>().transform.position;
             var pts = new List<Utm33>();
-            world.Roads.PointsNear(FloatingOrigin.ToUtm(car), 600, pts);
+            // RALLY_ROADCHECK_AT="E,N[,R]": the road points around that place instead of the car.
+            var at = Environment.GetEnvironmentVariable("RALLY_ROADCHECK_AT");
+            if (!string.IsNullOrEmpty(at))
+            {
+                var f = at.Split(',');
+                var u = new Utm33(double.Parse(f[0], System.Globalization.CultureInfo.InvariantCulture), double.Parse(f[1], System.Globalization.CultureInfo.InvariantCulture));
+                world.Roads.PointsNear(u, f.Length > 2 ? double.Parse(f[2], System.Globalization.CultureInfo.InvariantCulture) : 80, pts);
+                var w = FloatingOrigin.ToWorldXZ(u); car = new Vector3(w.x, car.y, w.y);
+            }
+            else world.Roads.PointsNear(FloatingOrigin.ToUtm(car), 600, pts);
             var sb = new System.Text.StringBuilder("# x z  car  ribbon  carved  ribbon-car  carved-ribbon  fine\n");
             int n = 0, miss = 0, off = 0, above = 0; double sum = 0, worst = 0, worstAbove = 0;
             foreach (var u in pts)
@@ -451,6 +460,45 @@ namespace Rally.Editor
                     bool fine = world.Tiles.ContainsKey(TileKey.At(TileKind.Fine, FloatingOrigin.ToUtm(q)));
                     sb.Append($"{q.x:0.0} {q.y:0.0}  {carY:0.00} {rib:0.00} {carved:0.00}  {d:+0.00;-0.00} {carved - rib:+0.00;-0.00}  {(fine ? 1 : 0)}\n");
                 }
+            }
+            if (!string.IsNullOrEmpty(at))
+            {
+                // The in-game ribbon triangles near the place (as TmpRibbonBench dumps them) and a 0.5 m grid of ribbon vs carved terrain.
+                var f = at.Split(',');
+                double ce = double.Parse(f[0], System.Globalization.CultureInfo.InvariantCulture), cn = double.Parse(f[1], System.Globalization.CultureInfo.InvariantCulture);
+                var md = new System.Text.StringBuilder(); int vbase = 0;
+                foreach (var mf in ribbons)
+                {
+                    var mesh = mf.sharedMesh; var v = mesh.vertices; var o = mf.transform.position;
+                    var uv = new List<Vector2>(); var uv1 = new List<Vector2>(); var uv2 = new List<Vector2>(); var uv3 = new List<Vector2>();
+                    mesh.GetUVs(0, uv); mesh.GetUVs(1, uv1); mesh.GetUVs(2, uv2); mesh.GetUVs(3, uv3);
+                    for (int i = 0; i < v.Length; i++)
+                    {
+                        var u = FloatingOrigin.ToUtm(new float2(v[i].x + o.x, v[i].z + o.z));
+                        md.Append(FormattableString.Invariant($"v {u.E:R} {u.N:R} {v[i].y + o.y:R} {uv[i].x:R} {uv[i].y:R} {uv1[i].x:R} {uv1[i].y:R} {(uv2.Count > i ? uv2[i].x : 0):R} {(uv2.Count > i ? uv2[i].y : 0):R} {(uv3.Count > i ? uv3[i].x : 0):R} {(uv3.Count > i ? uv3[i].y : 0):R}\n"));
+                    }
+                    for (int sm = 0; sm < mesh.subMeshCount; sm++)
+                    {
+                        var t = mesh.GetTriangles(sm);
+                        for (int i = 0; i < t.Length; i += 3)
+                        {
+                            var a0 = FloatingOrigin.ToUtm(new float2(v[t[i]].x + o.x, v[t[i]].z + o.z));
+                            if (math.abs(a0.E - ce) < 40 && math.abs(a0.N - cn) < 40) md.Append($"t {t[i] + vbase} {t[i + 1] + vbase} {t[i + 2] + vbase} {sm}\n");
+                        }
+                    }
+                    vbase += v.Length;
+                }
+                File.WriteAllText(Path.Combine(outDir, "road_mesh.txt"), md.ToString());
+                var gr = new System.Text.StringBuilder("# E N ribbon carved fine\n");
+                for (double e = ce - 25; e <= ce + 25; e += 0.5)
+                    for (double nn = cn - 25; nn <= cn + 25; nn += 0.5)
+                    {
+                        var xz = FloatingOrigin.ToWorldXZ(new Utm33(e, nn));
+                        float carved = world.CarvedHeightAt(new Utm33(e, nn));
+                        float rib = Physics.Raycast(new Vector3(xz.x, carved + 50, xz.y), Vector3.down, out var h2, 200, 1 << layer) ? h2.point.y : float.NaN;
+                        gr.Append(FormattableString.Invariant($"{e:0.0} {nn:0.0} {rib:0.000} {carved:0.000} {(world.Tiles.ContainsKey(TileKey.At(TileKind.Fine, new Utm33(e, nn))) ? 1 : 0)}\n"));
+                    }
+                File.WriteAllText(Path.Combine(outDir, "road_grid.txt"), gr.ToString());
             }
             string head = $"road points {pts.Count}, samples {n}, ribbon missed {miss}; |ribbon−car| mean {sum / math.max(1, n):0.000} m, max {worst:0.00} m, {off} over 5 cm; carved terrain above the ribbon at {above} ({worstAbove:0.00} m worst)";
             head += "\n# " + EdgeFit(car, pts, layer);

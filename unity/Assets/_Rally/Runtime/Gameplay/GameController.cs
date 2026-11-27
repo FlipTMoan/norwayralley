@@ -77,7 +77,7 @@ namespace Rally.Gameplay
         IGeoCache cache;
         IDemSource dem;
         IRoadSource roadSource;
-        /// <summary>Live: OSM roads per road region of 3 × 3 tiles, handed to a tile once its neighbours' are in too; null with the fake sources.</summary>
+        /// <summary>OSM roads per road region of 3 × 3 tiles, handed to a tile once its neighbours' are in too (the fake sources make region answers too).</summary>
         RoadRegions roadRegions;
         /// <summary>The Overpass mirrors and their measured health, one set for the session (driving and route downloads share their slots).</summary>
         OverpassMirrors overpassMirrors;
@@ -112,6 +112,8 @@ namespace Rally.Gameplay
         /// <summary>One pause per data service (Overpass, NVDB, SR16, DTM): a failing one holds back only its own data.</summary>
         ServiceBreakers breakers;
         FlatGround naturalGround;            // the uncarved DTM as an IGround, for StageRoute.AssignRoadY
+        /// <summary>The raw coarse DTM the region road networks are fitted on (RoadNetwork): not the world's tiles, so no load order shows.</summary>
+        RoadGround roadGround;
 
         // Track
         IRoute route;
@@ -220,6 +222,8 @@ namespace Rally.Gameplay
             verges = null;
             world?.Dispose();
             world = null;
+            roadGround?.Dispose();
+            roadGround = null;
         }
 
         /// <summary>main.js boot: the share link (or the editor query) becomes the first stage; see LoadFromQuery.</summary>
@@ -257,7 +261,8 @@ namespace Rally.Gameplay
                 var osm = new FakeSources.Osm();
                 dem = new FakeSources.Dem { BumpAt = anchor + new double2(300, 200) };
                 roadSource = osm; featureSource = osm;
-                roadRegions = null;
+                // Region answers as live (RoadNetwork builds each region's roads from its whole answer): every tile's fake road.
+                roadRegions = new RoadRegions((b, ct) => osm.FetchRegion(b, TileScheduler.CoarseSize, ct));
                 landcoverSource = new FakeSources.Landcover();
                 router = new FakeSources.Router();
                 surfaceSource = null;
@@ -288,6 +293,9 @@ namespace Rally.Gameplay
         void CreateFetch(CircuitBreaker overpassBreaker)
         {
             breakers = new ServiceBreakers(overpassBreaker);
+            roadGround?.Dispose();
+            var demFor = dem;
+            roadGround = new RoadGround((b, cell, ct) => demFor.Fetch(b, cell, ct)) { Paused = () => breakers.Dtm.IsOpen };
             fetch = new OverlayFetch
             {
                 Breakers = breakers,
@@ -460,13 +468,12 @@ namespace Rally.Gameplay
                 if (waitSince < 0f) waitSince = Time.realtimeSinceStartup;
                 if (steps == null)
                 {
-                    // The roads are graded on the ground they run over, also in the neighbours (the runs reach TilePad into them,
-                    // the ways further): wait for the neighbours' DTMs that are on their way, at most NeighbourWait seconds; and
-                    // once for NVDB's first surface answer (a later one grades them again).
+                    // The roads wait once for NVDB's first surface answer (a later one sets them again). Not for the neighbours'
+                    // DTMs any more: the region networks are fitted on their own ground (RoadGround).
                     if ((d.Pending & OverlayData.Roads) != 0 && d.Roads != null)
                     {
                         float waited = Time.realtimeSinceStartup - waitSince;
-                        if (waited < NeighbourWait && NeighbourPending(key) || waited < SurfaceWait && !d.SurfacesTried) return false;
+                        if (waited < SurfaceWait && !d.SurfacesTried) return false;
                     }
                     steps = OverlaySteps(key, d);
                     overlay.Stepping = true;
@@ -519,11 +526,54 @@ namespace Rally.Gameplay
                 if (roadsFirst) { d.Pending = now & (OverlayData.Features | OverlayData.Cover); now &= ~(OverlayData.Features | OverlayData.Cover); }
                 if ((now & (OverlayData.Roads | OverlayData.Surfaces)) != 0 && d.Roads != null)
                 {
-                    // Water for the bridge rule: this tile's OSM lakes and rivers, the sea in the DTM, the water other tiles built.
                     long t0 = FrameProbe.Start();
-                    var water = new WaterProbe(d.Features, p => world.BaseHeightAt(p), p => world.IsLoaded(FloatingOrigin.ToWorldXZ(p)), world.InMappedWater);
+                    // The networks of the regions the tile touches (RoadNetwork): built once per region from the region's whole answer,
+                    // fitted on the raw coarse DTM, water for the bridge rule from that DTM's sea (the same whichever tile asks first).
+                    foreach (var r in RoadGraph.RegionsFor(key))
+                    {
+                        if (roads.HasNetwork(r)) continue;
+                        RoadGraphData regionData = null;
+                        if (roadRegions != null)
+                        {
+                            var task = roadRegions.Region(new RoadRegions.Key(r.I, r.J), cts.Token);
+                            while (!task.IsCompleted)
+                            {
+                                FrameProbe.Stop(".ov.roads", t0);
+                                yield return null;
+                                if (!world.Tiles.ContainsKey(key)) yield break;
+                                t0 = FrameProbe.Start();
+                            }
+                            if (task.Status == System.Threading.Tasks.TaskStatus.RanToCompletion) regionData = task.Result;
+                        }
+                        // No region answer (the fake sources, an area cached before road regions): the tile's own ways.
+                        regionData ??= d.Roads;
+                        var groundTiles = RoadGraph.GroundTilesFor(r, regionData);
+                        var netWatch = System.Diagnostics.Stopwatch.StartNew();
+                        while (!roadGround.Ready(groundTiles, cts.Token))
+                        {
+                            FrameProbe.Stop(".ov.roads", t0);
+                            yield return null;
+                            if (!world.Tiles.ContainsKey(key)) yield break;
+                            t0 = FrameProbe.Start();
+                        }
+                        long groundMs = netWatch.ElapsedMilliseconds;
+                        var sea = new WaterProbe(null, roadGround.HeightAt);
+                        for (var build = roads.EnsureNetworkSteps(r, () => regionData, roadGround.HeightAt, sea.Wet); ;)
+                        {
+                            bool more = build.MoveNext();
+                            FrameProbe.Stop(".ov.network", t0);
+                            if (!more) break;
+                            yield return null;
+                            if (!world.Tiles.ContainsKey(key)) yield break;
+                            t0 = FrameProbe.Start();
+                        }
+                        var net = roads.NetworkOf(r);
+                        if (net != null)
+                            RallyLog.Info(FormattableString.Invariant($"roads: {r} network {net.Pieces.Count} pieces, {net.Samples} samples, {net.Separators} separators, fit {net.FitMs:0} ms ({net.Iterations} CG iterations, residual {net.Residual:0.0e0}), work {net.WorkMs:0} ms in {net.Steps} steps (largest {net.WorstStepMs:0.0} ms; without a GC in it p95 {net.StepP95Ms:0.0}, largest {net.WorstStepNoGcMs:0.0} ms; {net.GcSteps} with a GC), ground {groundTiles.Count} tiles in {groundMs} ms, {netWatch.ElapsedMilliseconds} ms after asking"));
+                        t0 = FrameProbe.Start();
+                    }
                     var lines = new List<RoadPolyline>();
-                    var grade = roads.SetTileSteps(lines, key, d.Roads, p => world.BaseHeightAt(p), d.Surfaces, water.Wet, p => world.IsLoaded(FloatingOrigin.ToWorldXZ(p)));
+                    var grade = roads.SetTileSteps(lines, key, d.Roads, roadGround.HeightAt, d.Surfaces);
                     for (;;)
                     {
                         bool more = grade.MoveNext();
@@ -569,38 +619,6 @@ namespace Rally.Gameplay
                     else now |= against;
                     yield return null;
                     if (!world.Tiles.ContainsKey(key)) yield break;
-                    // Neighbours cut from a grading this tile replaced (a way graded again now that its ground is in): set them
-                    // again, redraw their ribbon and bridges, carve again — or two gradings of one road meet at the border.
-                    // Setting one again can flag more (a way that took its height from a regraded one follows it): until settled.
-                    var dirtyTiles = new Queue<TileKey>(roads.TakeDirtyTiles());
-                    for (int guard = 0; dirtyTiles.Count > 0 && guard < 64; guard++)
-                    {
-                        var dk = dirtyTiles.Dequeue();
-                        if (world == null || !world.Tiles.ContainsKey(dk)) continue;
-                        t0 = FrameProbe.Start();
-                        var again = roads.Rebuild(dk);
-                        if (again != null)
-                        {
-                            for (var rb = BuildRibbon(dk, again); rb.MoveNext();)
-                            {
-                                FrameProbe.Stop(".ov.rebuild", t0);
-                                yield return null;
-                                t0 = FrameProbe.Start();
-                            }
-                            if (world == null || !world.Tiles.ContainsKey(dk)) continue;
-                            BuildBridges(dk, again);
-                            ShowRoads();
-                            var db = dk.Bounds;
-                            world.QueueRecarveWithin(new Bounds25833(db.MinE - RoadGraph.TilePad, db.MinN - RoadGraph.TilePad, db.MaxE + RoadGraph.TilePad, db.MaxN + RoadGraph.TilePad));
-                            lights?.Invalidate(new Bounds25833(db.MinE - RoadGraph.TilePad, db.MinN - RoadGraph.TilePad, db.MaxE + RoadGraph.TilePad, db.MaxN + RoadGraph.TilePad));   // masts stand on the new grading
-                            trafficSignals?.Invalidate(new Bounds25833(db.MinE - RoadGraph.TilePad, db.MinN - RoadGraph.TilePad, db.MaxE + RoadGraph.TilePad, db.MaxN + RoadGraph.TilePad));
-                            verges?.Invalidate(new Bounds25833(db.MinE - RoadGraph.TilePad, db.MinN - RoadGraph.TilePad, db.MaxE + RoadGraph.TilePad, db.MaxN + RoadGraph.TilePad));
-                            RallyLog.Info($"overlay: {dk} roads set again (a way it shares with {key} was graded again)");
-                        }
-                        foreach (var m in roads.TakeDirtyTiles()) if (!dirtyTiles.Contains(m)) dirtyTiles.Enqueue(m);
-                        FrameProbe.Stop(".ov.rebuild", t0);
-                        yield return null;
-                    }
                 }
                 if ((now & OverlayData.Signs) != 0 && d.RoadsIn && d.Signs != null)
                 {
@@ -648,18 +666,6 @@ namespace Rally.Gameplay
         /// </summary>
         public static OverlayData AfterOtherRoads(OverlayData now, OverlayData against)
             => (now & (OverlayData.Features | OverlayData.Cover | OverlayData.Signs | OverlayData.Lights | OverlayData.Signals)) | (against & (OverlayData.Signs | OverlayData.Lights | OverlayData.Signals));
-
-        /// <summary>How long a coarse tile's roads wait for the neighbours' ground (<see cref="NeighbourPending"/>) before they are graded anyway.</summary>
-        const float NeighbourWait = 10f;
-
-        /// <summary>A coarse neighbour of the tile is wanted by the scheduler but its DTM is not in yet.</summary>
-        bool NeighbourPending(TileKey key)
-        {
-            for (int dj = -1; dj <= 1; dj++)
-                for (int di = -1; di <= 1; di++)
-                    if ((di != 0 || dj != 0) && world.Scheduler.TryGetState(new TileKey(TileKind.Coarse, key.I + di, key.J + dj), out var st) && st != TileState.Ready) return true;
-            return false;
-        }
 
         /// <summary>The tile's NVDB plates (and made-up 362s where the limit changes without one) onto the shoulders of its roads.</summary>
         void PlaceSigns(TileKey key, SignSet set)

@@ -51,8 +51,8 @@ namespace Rally.Tests.World
             var w2 = Line(616529632, "service", 1000, 3000, 1000, 6000);
             var tiles = new Dictionary<char, (TileKey key, RoadGraphData data)>
             {
-                ['A'] = (new TileKey(TileKind.Coarse, 0, 0), Data(w1)),
-                ['B'] = (new TileKey(TileKind.Coarse, 0, 2), Data(w2)),
+                ['A'] = (new TileKey(TileKind.Coarse, 0, 0), Data(w1, w2)),   // a region's answer holds both (RoadNetwork)
+                ['B'] = (new TileKey(TileKind.Coarse, 0, 2), Data(w1, w2)),
                 ['J'] = (new TileKey(TileKind.Coarse, 0, 1), Data(w1, w2)),
             };
             var g = new RoadGraph();
@@ -70,8 +70,8 @@ namespace Rally.Tests.World
             var main = Line(517168907, "primary", -1500, 3000, 3500, 3000);
             var side = Line(238636705, "tertiary", 1000, 5500, 1000, 3000);
             var g = new RoadGraph();
-            g.SetTile(new TileKey(TileKind.Coarse, 0, 2), Data(side), Hill);          // the side road first, far from the junction
-            g.SetTile(new TileKey(TileKind.Coarse, -1, 1), Data(main), Hill);         // the main road, also away from it
+            g.SetTile(new TileKey(TileKind.Coarse, 0, 2), Data(main, side), Hill);    // the side road's tile first, far from the junction
+            g.SetTile(new TileKey(TileKind.Coarse, -1, 1), Data(main, side), Hill);   // the main road's, in the next region (it crosses E 0)
             g.SetTile(new TileKey(TileKind.Coarse, 0, 1), Data(main, side), Hill);    // the junction tile: both already graded
             Assert.IsTrue(g.Nearest(new Utm33(1000, 3000 + 1.0), 4, out var onSide));
             Assert.IsTrue(g.Nearest(new Utm33(1000 + 20, 3000), 2, out var onMain) && onMain.Id == main.Id);
@@ -80,25 +80,5 @@ namespace Rally.Tests.World
             Assert.AreEqual(mainAtNode, onSide.RoadY, 0.3, "the side road meets the main road's height");
         }
 
-        [Test]
-        public void AWayGradedAgain_TheWaysThatTookItsHeightFollow()
-        {
-            // Way 1 graded first while its north end's ground is unknown (held), way 2 takes its height at the node; then the
-            // ground comes in, way 1 is graded again: way 2 must follow, not keep the old height.
-            var w1 = Line(1, "unclassified", 1000, 100, 1000, 3000);
-            var w2 = Line(2, "unclassified", 1000, 3000, 1000, 6000);
-            bool northIn = false;
-            bool Known(Utm33 p) => p.N < 2900 || northIn;
-            var g = new RoadGraph();
-            g.SetTile(new TileKey(TileKind.Coarse, 0, 0), Data(w1), Hill, null, null, Known);
-            g.SetTile(new TileKey(TileKind.Coarse, 0, 2), Data(w2), Hill, null, null, Known);
-            northIn = true;
-            g.SetTile(new TileKey(TileKind.Coarse, 0, 1), Data(w1, w2), Hill, null, null, Known);   // way 1 graded again here
-            foreach (var d in g.TakeDirtyTiles()) g.Rebuild(d);
-            foreach (var d in g.TakeDirtyTiles()) g.Rebuild(d);
-            var (s, n) = Across(g, 1000, 3000);
-            Assert.AreEqual(s, n, 1.0, $"one height at the node after the regrade ({s:0.0} / {n:0.0})");
-            Assert.AreEqual(0, g.TakeDirtyTiles().Count, "and it settles");
-        }
     }
 }

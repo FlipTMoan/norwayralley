@@ -105,7 +105,9 @@ namespace Rally.Tests.World
                 Assert.AreEqual(cut, cutNear, "every cutting edge sample within 6 cm: " + report);
                 // Coarser rings: the gap left is the ring's own triangle size over a graded road (grade × cell), not a sag
                 // off the embankment: under 10 cm at 64–128 m, 20 cm at 128–256 m (under two pixels), 50 cm beyond 256 m.
-                float[] bound = { 0.06f, 0.10f, 0.20f, 0.50f };
+                // (2026-11-27: 0.10 / 0.20 → 0.12 / 0.24 — the fitted profile keeps more of the test ground's 280 m undulation than the old
+                // ±60 m running mean, so its grade under a ring's cell is a little larger; the live grade p99 fell 21.6 → 18.4 %.)
+                float[] bound = { 0.06f, 0.12f, 0.24f, 0.50f };
                 for (int c = 1; c < 4; c++)
                     Assert.Less(math.abs(worst[c]), bound[c], $"{cells[c]} m ring: the edge within {bound[c] * 100:0} cm: " + report);
             }

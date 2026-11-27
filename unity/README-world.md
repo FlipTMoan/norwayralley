@@ -92,6 +92,39 @@ when a tile's ways arrive, then `TileWorld.RecarveWithin(bounds)`; `RibbonMesh.B
   roads keep the norm or the OSM tag. Split-carriageway clusters (Lillehammer Brufoss gate) are drawn as separate pieces, not one
   junction.
 
+### Road network per region, fitted heights (2026-11-27)
+`Roads/RoadNetwork.cs`, `Roads/NetworkFit.cs`, `Gameplay/RoadGround.cs`; plan `tasks/plan_20261127_road_network_heights.md`.
+- **One network per OSM road region** (3 × 3 coarse tiles, the unit `RoadRegions` fetches), built once from the region's
+  whole answer: nothing depends on which tiles are loaded or in which order. Every way is cut where its raw line crosses a
+  region border; the region owns the pieces inside it, so every junction node is solved by one region with every way
+  through it. Tiles (`RoadGraph.SetTileSteps`) only cut runs, segments and links from the networks of the 1–4 regions
+  their padded box touches; a way's pieces that meet at a border are joined into one run. Networks are kept while a tile
+  uses them plus `KeepNetworks` more (a rebuilt network is identical).
+- **Plan and stations:** `SmoothPlan` per piece (pins and chain context from the region's topology); samples per section
+  between anchors (shared nodes, border points, ends), ≤ 5 m: every shared node is a sample, exactly on the node.
+  `RoadSample.S` is the raw OSM arc length (scaled within sections), the same whichever region computes it; `WayLength`
+  is the raw length. `SmoothThrough` looks for a pinned vertex only near index k·2^rounds (a way looping back to one of
+  its nodes was pinned at its later pass).
+- **Heights:** `NetworkFit` minimises Σ w (h − ground)² + Σ λ(class)·(h″)² over all pieces of the region together, with
+  one variable per shared OSM node (shared node heights are exact), λ from a cut-off wavelength per class
+  (`RoadNetwork.CutoffM`: motorway 400 m … minor 200 m, track 160 m). Fixed: decks of tagged bridges and tubes (the
+  existing deck / tube grading over the whole raw way, read at S), spans found from water (per-piece deck grading),
+  border points (the way alone fitted over ±300 m of raw line). Junction plateaus, one way like the old conform: a sample on an outranking
+  road's flat band, within 25 m of a node they share (or of its own way end), is pulled onto that road's height from a
+  first fit without plateaus — only where that fit already has the two within 1.5 m (a road on another level next to a
+  junction is not pulled) — and the network is fitted again; the outranking road never moves. Not beyond the flat band
+  (6 m beyond it, an 8 m stub and a one-way pair at Drammen x_four were dragged 0.9 m under the ground), and not as a
+  coupling both ways (a ring of couplings across Lillehammer's Jernbanetorget carried the E6 8 m under the ground). Solved exactly: chains between separators by banded Cholesky, the separator system by LDLᵀ in minimum-degree
+  order; in steps (8 ms + the frame's streaming budget).
+- **Ground:** `RoadGround` fetches the raw coarse DTM tiles (8 m, the world's own requests and cache entries) of the
+  region's 3 × 3 tiles, the ring round them and every tile a tube or tagged bridge of the region passes; never stitched,
+  a point read from the tile holding it. Water for the bridge rule: the DTM's sea only.
+- Gone: `EaseOntoNodes`, `EaseOntoJunctions`, `FollowAtNodes`, regrade / dirty tiles / `Rebuild`, `known` / held ground,
+  the roads' wait for the neighbours' DTMs. Tubes no longer follow the road: the road meets the tube at its portal height.
+- Known limits: untagged water crossings see only the sea; a tube or bridge split into several ways is chained only as far
+  as one region's answer shows it; a node exactly on a region border is pinned on one side; the fake sources make region
+  answers from every tile's fake road.
+
 ### Road edges, earthworks and the road surface (2026-11-19, second pass)
 - **The terrain meets the ribbon edge.** The carve's flat band sits `RoadConstants.CarveLift` (ribbon lift − `EdgeTuck`)
   above the road line, so the terrain is 4 cm under the shoulder edge instead of 16 cm (which, with a vertical skirt and
@@ -166,8 +199,8 @@ Port of `legacy-js/src/bridges.js` (`Roads/Bridges.cs`, `Roads/BridgeMesh.cs`).
   `RoadWalk.Score` × 0.15).
 - **Profile:** a tube is the straight line between its two portals, under the sea (DTM 0) at least 40 m down or as deep
   as an 8 % descent from both portals reaches (`Tunnels.Profile`). Ways are graded major first, longer first within a
-  class, tubes last, so a portal takes the height of the road outside it (graded on its own bed). A tube graded before
-  its road is graded again onto it (`FollowAtNodes`). The DTM at a portal node runs up the rock face: a tube's own portal
+  class, tubes last, so a portal takes the height of the road outside it (graded on its own bed). Since 2026-11-27 the
+  region's network fit keeps the tube's profile fixed and the road meets it at the portal (see "Road network per region"). The DTM at a portal node runs up the rock face: a tube's own portal
   height is read from the ground 10–30 m outside it (unless that falls away: a gorge, a fjord), a road's ends from the
   ground 10–30 m inside (`EndGround`), and a way under 60 m that ends at a portal takes its other end's ground.
 - **Carve:** tube segments are `CarveSegment.TunnelOnly` (out to the wall's outside, reach + 10 m): like a deck they win
@@ -204,11 +237,8 @@ Port of `legacy-js/src/bridges.js` (`Roads/Bridges.cs`, `Roads/BridgeMesh.cs`).
 - The grade's running mean no longer shrinks at a way's end (`ProfileGrader.SmoothRoadHeights` `pinEnds`: odd
   reflection about the end): an end stays at its (fitted) ground. The shrinking window had pulled ends 10 m above and
   below the ground on steep hillsides: a 20 m step where two ways met end to end at Sauda.
-- `RoadGraph.nodeWays` registers every graded way's OSM nodes; a way graded later takes an earlier way's height at every
-  node they share (`EaseOntoNodes`, offsets interpolated between nodes, faded over ≥ 60 m at ≤ 8 % added grade), whatever
-  tile either was graded in (the bucket easing only saw roads registered near the junction). A way graded again makes the
-  ways that followed it follow again where the joint height changed; `Rebuild` keeps a tile's gradings while it is set
-  again, so tiles setting each other again settle. Junction easing looks past the regraded way's own old segments.
+- Superseded 2026-11-27: ways meeting at a node share one height variable in the region's network fit (see "Road network
+  per region, fitted heights"); the per-tile easing (`EaseOntoNodes`, `FollowAtNodes`, `Rebuild`) is gone.
 
 ## How far ahead tiles and overlays are fetched (2026-11-18)
 
@@ -253,7 +283,7 @@ Port of `legacy-js/src/bridges.js` (`Roads/Bridges.cs`, `Roads/BridgeMesh.cs`).
   every outline no fine neighbour continues (heights, carve mask, verge tone; `TerrainGround.hlsl FineWeight`, CPU twin
   `TileWorld.FineWeight` for the car) and fades in over 0.5 s. A coarse tile collects road segments by the widened reach
   it carves them with, and carves house pads of its neighbours too; each stretch of ribbon is drawn by the tile that
-  holds its middle; roads over ground that is not loaded yet hold the nearest known ground and are graded again later.
+  holds its middle; roads are graded once per road region from the raw coarse DTM (`RoadGround`), not from loaded tiles.
 - The car waits only at the start (`IGround.IsLoaded` under the start pose). While a fine tile is loading the car drives
   on the 8 m ground; `GameController` still holds a fine tile whose edge is within 30 m of the car for up to 3 s
   (`FineTileHoldDistance`), and the fade-in makes the change gradual.
@@ -278,7 +308,7 @@ Port of `legacy-js/src/bridges.js` (`Roads/Bridges.cs`, `Roads/BridgeMesh.cs`).
   (`RoadGraph.UnderAnother`: a sample — and the middle of a segment — is left to another road only under one of that
   road's segments, within 0.3 m of its height, and only to a road that outranks it: class, then length, then id, so two
   ways graded in different orders cannot each leave the junction to the other). Also: a way that comes back to one of
-  its own nodes takes its first pass's height there (`EaseOntoNodes`; loops met up to 18 m apart); a way crossing a tile
+  its own nodes takes one height there (one variable per node in the network fit); a way crossing a tile
   without a node in it is graded and drawn there (`Crosses`; a 1.2 km tunnel segment left 204 m of tube undrawn); and
   only one tile overlay steps at a time (a second could step alongside and have its roads set again halfway).
 - **Overlay data per type** (`Gameplay/OverlayFetch.cs`): a coarse tile's OSM roads + features, SR16 forest and NVDB

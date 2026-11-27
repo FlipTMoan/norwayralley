@@ -51,6 +51,9 @@ namespace Rally.Editor
         static void ContinuityReport()
         {
             const int layer = 31;
+            // RALLY_RECARVE_ALL=1: carve every loaded tile again before the survey and the shots (a stale carve or a wrong one?).
+            if (Environment.GetEnvironmentVariable("RALLY_RECARVE_ALL") == "1") { world.RecarveWithin(new Bounds25833(-1e9, -1e9, 1e9, 1e9)); Debug.Log("PreviewShots continuity: every tile carved again"); }
+            if (!string.IsNullOrEmpty(Environment.GetEnvironmentVariable("RALLY_ROADCHECK_AT"))) RoadReport();   // the road check at that place, now that all is in
             var roads = (RoadGraph)typeof(GameController).GetField("roads", BindingFlags.NonPublic | BindingFlags.Instance).GetValue(game);
             var ribbonGos = (Dictionary<TileKey, GameObject>)typeof(GameController).GetField("ribbons", BindingFlags.NonPublic | BindingFlags.Instance).GetValue(game);
             foreach (var go in ribbonGos.Values)
@@ -248,6 +251,7 @@ namespace Rally.Editor
             var byClass = new SortedDictionary<string, (int n, float m)>();
             foreach (var f in found) if (f.Kind == "gap") { byClass.TryGetValue(f.Highway, out var v); byClass[f.Highway] = (v.n + 1, v.m + f.Metric); }
             foreach (var kv in byClass) sb.Append(FormattableString.Invariant($"  gaps on {kv.Key}: {kv.Value.n}, {kv.Value.m:0} m\n"));
+            sb.Append(ProfileStats(graded, raw, Surveyed));
             // The worst places: longest gaps, open portals and deck ends, biggest steps and joints.
             var spots = new List<Finding>();
             void Take(string kind, int n)
@@ -272,6 +276,59 @@ namespace Rally.Editor
             foreach (var go in ribbonGos.Values) { UnityEngine.Object.Destroy(go.GetComponent<MeshCollider>()); go.layer = 0; }
             JoinReport(roads, raw, Surveyed, Seam);
             ContinuityShots(contSpotsFile != null && File.Exists(contSpotsFile) ? File.ReadAllText(contSpotsFile) : spotText.ToString());
+        }
+
+        /// <summary>
+        /// Earthworks and grades of the graded profiles (every graded sample of the surveyed tiles on the ground: no deck, no tube):
+        /// the road height against the natural ground under it (TileWorld.BaseHeightAt: the fine DTM where loaded, else the coarse),
+        /// fill above and cut below it, and the steepest grade over 5 m and over 25 m; the five steepest places over 25 m are listed
+        /// (E N grade way class) to shoot.
+        /// </summary>
+        static string ProfileStats(IDictionary graded, Dictionary<long, Rally.Geo.RoadWay> raw, Func<double2, bool> surveyed)
+        {
+            var dev = new List<float>(); var fill = new List<float>(); var cut = new List<float>(); var g5 = new List<float>(); var g25 = new List<float>();
+            var steep = new List<(float g, double2 p, long way, string hw)>();
+            foreach (DictionaryEntry e in graded)
+            {
+                long id = (long)e.Key;
+                if (!raw.TryGetValue(id, out var w)) continue;
+                var pts = (List<double2>)Field(e.Value, "Points"); var hs = (double[])Field(e.Value, "Heights"); var br = (bool[])Field(e.Value, "Bridge");
+                if ((TunnelKind)Field(e.Value, "Tunnel") == TunnelKind.Tube) continue;
+                var along = new double[pts.Count];
+                for (int i = 1; i < pts.Count; i++) along[i] = along[i - 1] + math.distance(pts[i], pts[i - 1]);
+                for (int i = 0; i < pts.Count; i++)
+                {
+                    if (br[i] || !surveyed(pts[i])) continue;
+                    float d = (float)hs[i] - world.BaseHeightAt(new Utm33(pts[i].x, pts[i].y));
+                    dev.Add(math.abs(d)); if (d > 0) fill.Add(d); else cut.Add(-d);
+                    if (i > 0 && !br[i - 1] && along[i] - along[i - 1] > 1) g5.Add((float)(math.abs(hs[i] - hs[i - 1]) / (along[i] - along[i - 1])));
+                    int j = i; while (j > 0 && along[i] - along[j] < 25 && !br[j - 1]) j--;
+                    if (along[i] - along[j] >= 24)
+                    {
+                        float g = (float)(math.abs(hs[i] - hs[j]) / (along[i] - along[j]));
+                        g25.Add(g);
+                        steep.Add((g, pts[i], id, w.Kind));
+                    }
+                }
+            }
+            float P(List<float> l, double q) { if (l.Count == 0) return 0; l.Sort(); return l[math.min(l.Count - 1, (int)(q * l.Count))]; }
+            float Mean(List<float> l) { double s = 0; foreach (var v in l) s += v; return l.Count > 0 ? (float)(s / l.Count) : 0; }
+            int Over(List<float> l, float t) { int c = 0; foreach (var v in l) if (v > t) c++; return c; }
+            var sb = new StringBuilder();
+            sb.Append(FormattableString.Invariant($"profile: ground samples {dev.Count}; |road - natural ground| mean {Mean(dev):0.00} m, p95 {P(dev, 0.95):0.00}, p99 {P(dev, 0.99):0.00}, max {P(dev, 1):0.0}; over 2 m {Over(dev, 2)}, over 4 m {Over(dev, 4)}\n"));
+            sb.Append(FormattableString.Invariant($"  fill (road above) {fill.Count}: mean {Mean(fill):0.00}, p99 {P(fill, 0.99):0.00}, max {P(fill, 1):0.0}; cut (road below) {cut.Count}: mean {Mean(cut):0.00}, p99 {P(cut, 0.99):0.00}, max {P(cut, 1):0.0}\n"));
+            sb.Append(FormattableString.Invariant($"  grade over 5 m: p99 {P(g5, 0.99) * 100:0.0} %, max {P(g5, 1) * 100:0.0} %; over 25 m: p99 {P(g25, 0.99) * 100:0.0} %, max {P(g25, 1) * 100:0.0} %\n"));
+            steep.Sort((a, b) => b.g.CompareTo(a.g));
+            var taken = new List<double2>();
+            foreach (var s in steep)
+            {
+                if (taken.Count >= 5) break;
+                bool near = false; foreach (var t in taken) if (math.distance(t, s.p) < 300) near = true;
+                if (near) continue;
+                taken.Add(s.p);
+                sb.Append(FormattableString.Invariant($"  steep {s.p.x:0.0} {s.p.y:0.0} {s.g * 100:0.0} % way {s.way} {s.hw}\n"));
+            }
+            return sb.ToString();
         }
 
         static double LengthOf(List<double2> pts) { double s = 0; for (int i = 1; i < pts.Count; i++) s += math.distance(pts[i], pts[i - 1]); return s; }

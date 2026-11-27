@@ -101,11 +101,12 @@ namespace Rally.Roads
     }
 
     /// <summary>
-    /// The real roads of the streamed world (port of roads.js prepareChunkRoads + RoadNetwork). Every
-    /// tile's OSM ways become smoothed, 5 m-resampled, graded centre lines (grading on the coarse ground
-    /// only and once per way, so every tile that holds a piece of a road computes the same heights and
-    /// the copies agree where they overlap), then segments in 48 m buckets that the car, the trees, the
-    /// houses and the signs query for "how far is the nearest road". In free drive the network *is* the
+    /// The real roads of the streamed world (port of roads.js prepareChunkRoads + RoadNetwork). The centre lines, heights and
+    /// stations come from the road network of each OSM road region (<see cref="RoadNetwork"/>: built once per region from the
+    /// region's whole answer, heights fitted over the region's network together), so nothing depends on which tiles are
+    /// loaded or in which order; a tile only cuts its runs (surface and width from NVDB per tile) and segments from the
+    /// networks of the regions it touches. The segments go in 48 m buckets that the car, the trees, the houses and the signs
+    /// query for "how far is the nearest road". In free drive the network *is* the
     /// route: <see cref="Nearest"/>, <see cref="RoadWidth"/>, <see cref="StartPose"/> and the HUD fields are what
     /// car.js / stage.js read from a StageRoute.
     /// </summary>
@@ -115,25 +116,19 @@ namespace Rally.Roads
         /// <summary>A segment is bucketed by its middle and is at most 1.25 sample steps long (ResampleEven): its points lie within this of it.</summary>
         const double SegReach = ProfileGrader.SampleStep * 1.25 / 2 + 0.5;
         public const double TilePad = 60;       // roads.js prepareChunkRoads pad
-        const int FadeJ = 12;                   // junction easing: ±12 samples = ±60 m
         /// <summary>Chaikin rounds for the plan line (roads.js uses 2, and kept junction nodes as corners): each round halves the
         /// turn at every vertex, so four leave a 90° OSM corner as sixteen ~6° steps instead of four ~22° kinks the car and
         /// the ribbon felt (ProfileGrader.SmoothThrough).</summary>
         public const int SmoothRounds = 4;
-        /// <summary>Metres beyond another road's flat band over which a joining road keeps that road's height, then the
-        /// length of the smoothstep back to its own grade (EaseOntoJunctions).</summary>
-        public const double JunctionFlat = 6, JunctionRamp = 25;
+        /// <summary>Metres beyond another road's flat band within which a joining road's samples are checked for being covered by it
+        /// (RoadNetwork.Cover).</summary>
+        public const double JunctionFlat = 6;
         public const double SurfaceMaxDist = RoadSurfaceIndex.DefaultMaxDist;   // roads.js assignSurfaces maxDist
         public const int MinSurfaceRun = 4;     // samples (20 m): shorter NVDB surface flips are absorbed by their neighbour
         /// <summary>Samples (40 m): a stretch of another width shorter than this takes its neighbour's (no 20 m notch in the ribbon).</summary>
         public const int MinWidthRun = 8;
-        /// <summary>A bridge deck or tunnel this far above or below another road's grade passes over / under it: no junction easing between them.</summary>
+        /// <summary>A bridge deck or tunnel this far above or below another road's grade passes over / under it: it does not cover it.</summary>
         public const double PassOver = RoadConstants.PassOver;
-        /// <summary>
-        /// A way that meets an already graded way at a shared OSM node takes its height there exactly; the offset fades out over
-        /// at least FadeJ samples, longer when it is large, so the ease adds no more than this grade.
-        /// </summary>
-        public const double NodeEaseGrade = 0.08;
         /// <summary>
         /// No road is graded from ground under this (the sea plane + 0.5 m): quay and shore roads over the DTM's sea cells (height 0)
         /// used to be graded to ~0.3 m and drawn under the 0.45 m sea plane (183 of 4143 live road points at Sand); a road that
@@ -150,64 +145,155 @@ namespace Rally.Roads
             /// <summary>In a road tunnel; <see cref="PortalA"/> / <see cref="PortalB"/>: that end is a portal.</summary>
             public bool Tunnel, PortalA, PortalB;
         }
+        /// <summary>A way's graded line as the surveys read it (by reflection): its pieces of the networks held, end to end.</summary>
         sealed class GradedWay
         {
-            public List<double2> Points; public double[] Heights; public bool[] Covered, Bridge, Pier, Unknown; public int Refs;
+            public List<double2> Points; public double[] Heights; public bool[] Covered, Bridge, Pier;
             public TunnelKind Tunnel;
-            /// <summary>The OSM nodes of the way (node key, nearest sample) as registered in <see cref="nodeWays"/>.</summary>
+            /// <summary>The OSM nodes of the way (node key, sample) as registered in <see cref="nodeWays"/>.</summary>
             public List<(long node, int sample)> Nodes;
-            /// <summary>Ways this one took its height from at a shared node: when one of them is graded again, so must this be.</summary>
-            public HashSet<long> EasedOnto;
-            /// <summary>A way it eased onto was graded again: grade this one again when a tile next sets it.</summary>
-            public bool Regrade;
-            /// <summary>Its rank at a junction (<see cref="Outranks"/>): road class, then OSM length.</summary>
-            public byte Class; public double RawLength;
-            /// <summary><see cref="RoadSample.ShortSight"/> per sample, for the limit <see cref="SightKmh"/> (worked out once per grading).</summary>
-            public bool[] Sight; public int SightKmh;
         }
-        /// <summary>
-        /// Every graded way's OSM nodes: node key → (way, nearest sample). A way graded later takes the height of an earlier one at
-        /// every node they share (<see cref="EaseOntoNodes"/>), whatever tile either was graded in. The bucket easing only saw the
-        /// roads registered near the junction; a way graded in a tile that held none of the junction (its other end was there)
-        /// met the other way with a step (6 m and 20 m at Sauda, 2026-11-20).
-        /// </summary>
+        /// <summary>Every graded way's OSM nodes: node key → (way, sample of <see cref="graded"/>). A view for the surveys.</summary>
         readonly Dictionary<long, List<(long way, int sample)>> nodeWays = new Dictionary<long, List<(long, int)>>();
+        readonly Dictionary<long, GradedWay> graded = new Dictionary<long, GradedWay>();
 
         readonly Dictionary<long, List<Seg>> buckets = new Dictionary<long, List<Seg>>();
         readonly Dictionary<TileKey, List<(long bucket, Seg seg)>> byTile = new Dictionary<TileKey, List<(long, Seg)>>();
-        readonly Dictionary<TileKey, List<long>> waysByTile = new Dictionary<TileKey, List<long>>();
-        /// <summary>What each tile was set with, so a tile can be set again (<see cref="Rebuild"/>).</summary>
-        readonly Dictionary<TileKey, (RoadGraphData data, Func<Utm33, float> ground, IReadOnlyList<RoadSurfaceLine> surfaces, Func<double2, bool> wet, Func<Utm33, bool> known)> inputs
-            = new Dictionary<TileKey, (RoadGraphData, Func<Utm33, float>, IReadOnlyList<RoadSurfaceLine>, Func<double2, bool>, Func<Utm33, bool>)>();
-        readonly HashSet<TileKey> dirty = new HashSet<TileKey>();
+        /// <summary>What each tile was set with (the surveys read its data).</summary>
+        readonly Dictionary<TileKey, (RoadGraphData data, Func<Utm33, float> ground, IReadOnlyList<RoadSurfaceLine> surfaces, Func<double2, bool> wet)> inputs
+            = new Dictionary<TileKey, (RoadGraphData, Func<Utm33, float>, IReadOnlyList<RoadSurfaceLine>, Func<double2, bool>)>();
+
+        // Region networks: built once per region, used by the tiles that touch it, a few kept after the last one goes.
+        readonly Dictionary<RegionKey, RoadNetwork> networks = new Dictionary<RegionKey, RoadNetwork>();
+        readonly Dictionary<RegionKey, System.Collections.IEnumerator> pendingNetworks = new Dictionary<RegionKey, System.Collections.IEnumerator>();
+        readonly Dictionary<RegionKey, int> networkUse = new Dictionary<RegionKey, int>();
+        readonly List<RegionKey> idleNetworks = new List<RegionKey>();
+        readonly Dictionary<TileKey, List<RegionKey>> regionsByTile = new Dictionary<TileKey, List<RegionKey>>();
+        readonly Dictionary<long, List<NetPiece>> piecesByWay = new Dictionary<long, List<NetPiece>>();
+        /// <summary>Networks no tile uses that are kept (rebuilding one gives the same network: they are a cache).</summary>
+        public const int KeepNetworks = 6;
+
+        /// <summary>The regions whose networks a tile's runs come from: those its padded box touches (1, 2 or 4).</summary>
+        public static List<RegionKey> RegionsFor(TileKey key)
+        {
+            var b = key.Bounds;
+            return RegionKey.Touching(b.MinE - TilePad, b.MinN - TilePad, b.MaxE + TilePad, b.MaxN + TilePad);
+        }
+
+        public bool HasNetwork(RegionKey r) => networks.ContainsKey(r);
+        public RoadNetwork NetworkOf(RegionKey r) => networks.TryGetValue(r, out var n) ? n : null;
 
         /// <summary>
-        /// Tiles whose segments and runs were cut from a grading that a later tile has replaced (a way graded again once ground
-        /// that was missing came in): they must be set again (<see cref="Rebuild"/>) and their ribbon and carve redone, or
-        /// two gradings of one road meet at the border and the carve takes either (load-order seams up to 20 m, 2026-11-20).
+        /// The coarse tiles whose natural ground a region's network reads: the region's 3 × 3, the ring around it (border pins look
+        /// <see cref="RoadNetwork.PinWindow"/> m across, tube portals and decks a little further) and every tile a tube or a tagged
+        /// bridge of the region passes (their profiles are worked out over the whole way).
         /// </summary>
-        public List<TileKey> TakeDirtyTiles()
+        public static List<TileKey> GroundTilesFor(RegionKey r, RoadGraphData data)
         {
-            var list = new List<TileKey>(dirty);
-            dirty.Clear();
+            var set = new HashSet<TileKey>();
+            int t = RoadNetwork.RegionTiles;
+            for (int j = r.J * t - 1; j <= r.J * t + t; j++) for (int i = r.I * t - 1; i <= r.I * t + t; i++) set.Add(new TileKey(TileKind.Coarse, i, j));
+            if (data?.Ways != null)
+            {
+                var rb = r.Bounds;
+                foreach (var w in data.Ways)
+                {
+                    if (w.Nodes == null || w.Nodes.Count < 2 || ProfileGrader.LaneSpecFor(w.Tags) == null) continue;
+                    if (Tunnels.KindOf(w.Tags) != TunnelKind.Tube && !Bridges.IsBridgeTag(w.Tags)) continue;
+                    bool inside = false;
+                    for (int i = 0; !inside && i + 1 < w.Nodes.Count; i++)
+                        inside = Crosses(new double2(w.Nodes[i].E, w.Nodes[i].N), new double2(w.Nodes[i + 1].E, w.Nodes[i + 1].N), rb.MinE, rb.MinN, rb.MaxE, rb.MaxN);
+                    if (!inside) continue;
+                    for (int i = 0; i + 1 < w.Nodes.Count; i++)
+                    {
+                        var a = new double2(w.Nodes[i].E, w.Nodes[i].N); var b = new double2(w.Nodes[i + 1].E, w.Nodes[i + 1].N);
+                        int steps = (int)math.ceil(math.distance(a, b) / 250) + 1;
+                        for (int k = 0; k <= steps; k++)
+                        {
+                            var p = math.lerp(a, b, k / (double)steps);
+                            for (int dj = -1; dj <= 1; dj++) for (int di = -1; di <= 1; di++) set.Add(TileKey.At(TileKind.Coarse, new Utm33(p.x + di * 40, p.y + dj * 40)));
+                        }
+                    }
+                }
+            }
+            var list = new List<TileKey>(set);
+            list.Sort((a, b) => a.J != b.J ? a.J.CompareTo(b.J) : a.I.CompareTo(b.I));
             return list;
         }
 
         /// <summary>
-        /// Set a tile again from what it was set with (null when it is not registered). Its gradings are kept meanwhile: a way
-        /// only this tile holds would otherwise be dropped and graded afresh, and a fresh grading can make the ways at its nodes
-        /// follow it again (tiles setting each other again, 32 rounds at Svandalsflona before this).
+        /// Build the region's network (<see cref="RoadNetwork.BuildSteps"/>) unless it is there; steps until it is. Several callers
+        /// may step the same build (one per region); a build left half-way is picked up by the next caller.
+        /// <paramref name="data"/> is asked for only when the build starts: the region's whole answer.
         /// </summary>
-        public List<RoadPolyline> Rebuild(TileKey key)
+        public System.Collections.IEnumerator EnsureNetworkSteps(RegionKey r, Func<RoadGraphData> data, Func<Utm33, float> ground, Func<double2, bool> wet)
         {
-            if (!inputs.TryGetValue(key, out var a)) return null;
-            var keep = waysByTile.TryGetValue(key, out var held) ? new List<long>(held) : new List<long>();
-            foreach (var id in keep) if (graded.TryGetValue(id, out var g)) g.Refs++;
-            var lines = SetTile(key, a.data, a.ground, a.surfaces, a.wet, a.known);
-            foreach (var id in keep) if (graded.TryGetValue(id, out var g) && --g.Refs <= 0) { graded.Remove(id); UnregisterNodes(id, g); Unlink(id, g); }
-            return lines;
+            while (!networks.ContainsKey(r))
+            {
+                if (!pendingNetworks.TryGetValue(r, out var b)) pendingNetworks[r] = b = RoadNetwork.BuildSteps(r, data(), ground, wet, AddNetwork);
+                if (!b.MoveNext()) { pendingNetworks.Remove(r); yield break; }
+                if (!networks.ContainsKey(r)) yield return null;
+            }
         }
-        readonly Dictionary<long, GradedWay> graded = new Dictionary<long, GradedWay>();
+
+        void AddNetwork(RoadNetwork net)
+        {
+            pendingNetworks.Remove(net.Key);
+            networks[net.Key] = net;
+            if (!networkUse.ContainsKey(net.Key)) { networkUse[net.Key] = 0; idleNetworks.Add(net.Key); }
+            var ids = new HashSet<long>();
+            foreach (var pc in net.Pieces)
+            {
+                if (!piecesByWay.TryGetValue(pc.Way, out var l)) piecesByWay[pc.Way] = l = new List<NetPiece>(1);
+                l.Add(pc); ids.Add(pc.Way);
+            }
+            foreach (var id in ids) RefreshView(id);
+            TrimNetworks();
+        }
+
+        void RemoveNetwork(RegionKey r)
+        {
+            if (!networks.TryGetValue(r, out var net)) return;
+            networks.Remove(r); networkUse.Remove(r); idleNetworks.Remove(r);
+            var ids = new HashSet<long>();
+            foreach (var pc in net.Pieces)
+                if (piecesByWay.TryGetValue(pc.Way, out var l)) { l.Remove(pc); if (l.Count == 0) piecesByWay.Remove(pc.Way); ids.Add(pc.Way); }
+            foreach (var id in ids) RefreshView(id);
+        }
+
+        /// <summary>Forget the oldest networks no tile uses beyond <see cref="KeepNetworks"/>.</summary>
+        void TrimNetworks()
+        {
+            while (idleNetworks.Count > KeepNetworks) RemoveNetwork(idleNetworks[0]);
+        }
+
+        /// <summary>The way's <see cref="graded"/> view and <see cref="nodeWays"/> entries from its pieces in the networks held.</summary>
+        void RefreshView(long id)
+        {
+            if (graded.TryGetValue(id, out var old) && old.Nodes != null)
+                foreach (var (node, _) in old.Nodes)
+                    if (nodeWays.TryGetValue(node, out var nl)) { nl.RemoveAll(e => e.way == id); if (nl.Count == 0) nodeWays.Remove(node); }
+            graded.Remove(id);
+            if (!piecesByWay.TryGetValue(id, out var pieces) || pieces.Count == 0) return;
+            pieces.Sort((a, b) => a.Part.CompareTo(b.Part));
+            var g = new GradedWay { Points = new List<double2>(), Nodes = new List<(long, int)>(), Tunnel = pieces[0].Tunnel };
+            var h = new List<double>(); var cov = new List<bool>(); var br = new List<bool>(); var pr = new List<bool>();
+            foreach (var pc in pieces)
+            {
+                int skip = g.Points.Count > 0 && math.distancesq(g.Points[g.Points.Count - 1], pc.Points[0]) < 1e-6 ? 1 : 0;
+                int offset = g.Points.Count - skip;
+                for (int i = skip; i < pc.Points.Count; i++) { g.Points.Add(pc.Points[i]); h.Add(pc.Heights[i]); cov.Add(pc.Covered[i]); br.Add(pc.Bridge[i]); pr.Add(pc.Pier[i]); }
+                foreach (var (node, smp) in pc.Nodes) if (smp >= skip || offset + smp >= 0) g.Nodes.Add((node, offset + smp));
+            }
+            g.Heights = h.ToArray(); g.Covered = cov.ToArray(); g.Bridge = br.ToArray(); g.Pier = pr.ToArray();
+            graded[id] = g;
+            foreach (var (node, smp) in g.Nodes)
+            {
+                if (!nodeWays.TryGetValue(node, out var list)) nodeWays[node] = list = new List<(long, int)>(2);
+                list.Add((id, smp));
+            }
+        }
+
         // Junction graph (RoadLink): node key → outgoing links; links shared by overlapping tiles are ref-counted.
         readonly Dictionary<long, List<RoadLink>> links = new Dictionary<long, List<RoadLink>>();
         readonly Dictionary<long, Utm33> nodes = new Dictionary<long, Utm33>();
@@ -269,38 +355,48 @@ namespace Rally.Roads
         public SurfaceStats SurfaceStatsFor(TileKey key) => surfaceByTile.TryGetValue(key, out var st) ? st : default;
 
         /// <summary>
-        /// Prepare and register a tile's ways. <paramref name="coarseGround"/> samples the untouched 8 m DTM.
-        /// Returns the runs inside the padded tile (for the ribbon mesh); heights for a way already graded by
-        /// another tile are reused, so overlapping copies agree exactly. <paramref name="surfaces"/> (NVDB Vegdekke,
-        /// optional) sets the material per 5 m sample: the nearest polyline within <see cref="SurfaceMaxDist"/> wins,
-        /// else the OSM tag / road class (<see cref="ProfileGrader.IsPaved"/>). A run is cut where the material changes
-        /// (the pieces share the boundary sample), so each RoadPolyline, its segments and its links have one material.
-        /// Bridges (<see cref="Bridges"/>): a way tagged <c>bridge=*</c> is a span end to end, any other way is one wherever
-        /// it crosses <paramref name="wet"/> water (optional; no water rule without it).
-        /// <paramref name="known"/> (optional) tells where the ground is loaded: a way reaches far beyond the tile, and where no
-        /// tile is in yet the ground reads 0 (the sea) — a mountain road was graded down to sea level there and carved a trench
-        /// up to 340 m deep along it when that tile came in (seam survey 2026-11-20). Unknown samples take the nearest known
-        /// sample's ground instead, and a later tile whose padded area holds samples that were unknown grades the way again.
+        /// Register a tile's roads: its runs inside the padded tile (for the ribbon mesh) cut from the networks of the regions the
+        /// padded tile touches (<see cref="RegionsFor"/>), so overlapping copies agree exactly whatever the load order.
+        /// <paramref name="surfaces"/> (NVDB Vegdekke and Vegbredde, optional) sets the material and the width per 5 m sample: the
+        /// nearest polyline within <see cref="SurfaceMaxDist"/> wins, else the OSM tag / road class (<see cref="ProfileGrader.IsPaved"/>).
+        /// A run is cut where the material or the width changes (the pieces share the boundary sample), so each RoadPolyline, its
+        /// segments and its links have one material. A region without a network yet gets one built from <paramref name="data"/>,
+        /// <paramref name="ground"/> and <paramref name="wet"/> (tests, and the game when a region's answer is missing): the data must
+        /// then hold every way of that region, as a region answer does.
         /// </summary>
-        public List<RoadPolyline> SetTile(TileKey key, RoadGraphData data, Func<Utm33, float> coarseGround, IReadOnlyList<RoadSurfaceLine> surfaces = null, Func<double2, bool> wet = null, Func<Utm33, bool> known = null)
+        public List<RoadPolyline> SetTile(TileKey key, RoadGraphData data, Func<Utm33, float> ground, IReadOnlyList<RoadSurfaceLine> surfaces = null, Func<double2, bool> wet = null)
         {
             var lines = new List<RoadPolyline>();
-            var steps = SetTileSteps(lines, key, data, coarseGround, surfaces, wet, known);
+            var steps = SetTileSteps(lines, key, data, ground, surfaces, wet);
             while (steps.MoveNext()) { }
             return lines;
         }
 
         /// <summary>
-        /// <see cref="SetTile"/> in steps: it pauses between ways whenever the frame's streaming budget is spent
-        /// (<see cref="WorkBudget"/>; a dense tile graded for 330 ms in one frame). The tile is registered from the start, so
-        /// <see cref="RemoveTile"/> in between removes what is in; the caller then stops stepping. Runs go into <paramref name="lines"/>.
+        /// <see cref="SetTile"/> in steps: it pauses between pieces whenever the frame's streaming budget is spent
+        /// (<see cref="WorkBudget"/>). The tile is registered from the start, so <see cref="RemoveTile"/> in between removes what is
+        /// in; the caller then stops stepping. Runs go into <paramref name="lines"/>.
         /// </summary>
-        public System.Collections.IEnumerator SetTileSteps(List<RoadPolyline> lines, TileKey key, RoadGraphData data, Func<Utm33, float> coarseGround, IReadOnlyList<RoadSurfaceLine> surfaces = null, Func<double2, bool> wet = null, Func<Utm33, bool> known = null)
+        public System.Collections.IEnumerator SetTileSteps(List<RoadPolyline> lines, TileKey key, RoadGraphData data, Func<Utm33, float> ground, IReadOnlyList<RoadSurfaceLine> surfaces = null, Func<double2, bool> wet = null)
         {
             RemoveTile(key);
-            inputs[key] = (data, coarseGround, surfaces, wet, known);
-            dirty.Remove(key);
+            inputs[key] = (data, ground, surfaces, wet);
             if (data == null || data.Ways == null) { complete.Add(key); yield break; }
+            var regions = RegionsFor(key);
+            foreach (var r in regions)
+                for (var ens = EnsureNetworkSteps(r, () => data, ground, wet); ens.MoveNext();)
+                {
+                    yield return null;
+                    if (!inputs.ContainsKey(key)) yield break;   // removed meanwhile
+                }
+            if (!inputs.ContainsKey(key)) yield break;
+            regionsByTile[key] = regions;
+            foreach (var r in regions)
+            {
+                if (!networkUse.TryGetValue(r, out var u)) u = 0;
+                networkUse[r] = u + 1;
+                idleNetworks.Remove(r);
+            }
             var surfaceIndex = surfaces != null && surfaces.Count > 0 ? new RoadSurfaceIndex(surfaces) : null;
             var widthIndex = surfaces != null && surfaces.Count > 0 ? new RoadWidthIndex(surfaces) : null;
             if (widthIndex != null && widthIndex.Count == 0) widthIndex = null;
@@ -308,298 +404,156 @@ namespace Rally.Roads
             var b = key.Bounds;
             double minE = b.MinE - TilePad, maxE = b.MaxE + TilePad, minN = b.MinN - TilePad, maxN = b.MaxN + TilePad;
             bool Inside(double2 p) => p.x >= minE && p.x <= maxE && p.y >= minN && p.y <= maxN;
-            // Junction nodes: a coordinate that appears in more than one way (or more than once) stays put when smoothing.
-            var nodeCount = new Dictionary<long, int>();
-            foreach (var way in data.Ways)
-            {
-                if (ProfileGrader.LaneSpecFor(way.Tags) == null) continue;
-                foreach (var p in way.Nodes) { var k = NodeKey(p); nodeCount[k] = nodeCount.TryGetValue(k, out var c) ? c + 1 : 1; }
-            }
-            // Way ends: a node where exactly two ways end (and nothing else passes) joins them end to end (ChainContext).
-            var wayEnds = new Dictionary<long, List<(RoadWay way, bool start)>>();
-            foreach (var way in data.Ways)
-            {
-                if (ProfileGrader.LaneSpecFor(way.Tags) == null || way.Nodes == null || way.Nodes.Count < 2) continue;
-                foreach (var (k, start) in new[] { (NodeKey(way.Nodes[0]), true), (NodeKey(way.Nodes[way.Nodes.Count - 1]), false) })
-                {
-                    if (!wayEnds.TryGetValue(k, out var l)) wayEnds[k] = l = new List<(RoadWay, bool)>(2);
-                    l.Add((way, start));
-                }
-            }
-            // Junctions with a public road (not a driveway): three or more such ways, or two where one goes on through. The priority road's
-            // centre line is a warning line within the stopping sight before them (N302 §7.3).
-            var publicJunctions = PublicJunctions(data.Ways);
-            // Roundabout rings found from their shape (also where the cached answer has no junction tag): drawn on their circle.
-            var rings = FindRings(data.Ways, wayEnds);
-            // Portal nodes: the ends of the tubes in this answer. The DTM there runs up the rock face over the mouth.
-            var portalNodes = new HashSet<long>();
-            foreach (var way in data.Ways)
-                if (way.Nodes != null && way.Nodes.Count >= 2 && Tunnels.KindOf(way.Tags) == TunnelKind.Tube)
-                { portalNodes.Add(NodeKey(way.Nodes[0])); portalNodes.Add(NodeKey(way.Nodes[way.Nodes.Count - 1])); }
             var owned = new List<(long, Seg)>();
-            var ways = new List<long>();
             var tileLinks = new List<long>();
             byTile[key] = owned;
-            waysByTile[key] = ways;
             linksByTile[key] = tileLinks;
             surfaceByTile[key] = stats;
-            // Major roads first: a way is graded once and later ways ease onto the roads already graded
-            // (EaseOntoJunctions), so at a junction the main road keeps its profile and the side road ramps to it. Within a class
-            // the longer way first (a 9 m connector between a bridge and a portal takes its ends from them, not they from it),
-            // and tunnels last: a portal takes the height of the road outside it, graded on its own bed, since the DTM at a
-            // portal node runs up the rock face.
-            var order = System.Linq.Enumerable.ThenByDescending(System.Linq.Enumerable.ThenBy(System.Linq.Enumerable.OrderBy(data.Ways,
-                    w => Tunnels.KindOf(w.Tags) == TunnelKind.Tube ? 1 : 0),
-                    w => w.Tags != null && w.Tags.TryGetValue("highway", out var hk) ? ClassOf(hk) : 9),
-                    RawLength);
-            foreach (var way in order)
+            // The pieces in the padded tile; a way's pieces that meet at a region border are drawn as one line (one run, as before).
+            var byWay = new Dictionary<long, List<NetPiece>>();
+            var wayOrder = new List<long>();
+            foreach (var r in regions)
             {
-                var spec = ProfileGrader.LaneSpecFor(way.Tags);
-                if (spec == null || way.Nodes == null || way.Nodes.Count < 2) continue;
-                var raw = new List<double2>(way.Nodes.Count);
-                foreach (var p in way.Nodes) raw.Add(new double2(p.E, p.N));
-                // A node inside the padded tile, or a segment across it: a tunnel or bridge mapped with nodes kilometres apart
-                // crossed whole tiles without a node in them, and those tiles drew none of it (204 m of Strømsåstunnelen missing).
-                bool any = false;
-                foreach (var p in raw) if (Inside(p)) { any = true; break; }
-                for (int i = 0; !any && i + 1 < raw.Count; i++) any = Crosses(raw[i], raw[i + 1], minE, minN, maxE, maxN);
-                if (!any) continue;
-                bool Stale(GradedWay old)
+                if (!networks.TryGetValue(r, out var net)) continue;
+                foreach (var pc in net.Pieces)
                 {
-                    if (old.Regrade) return true;
-                    if (old.Unknown == null || known == null) return false;
-                    for (int i = 0; i < old.Points.Count; i++)
-                        if (old.Unknown[i] && Inside(old.Points[i]) && known(new Utm33(old.Points[i].x, old.Points[i].y))) return true;
-                    return false;
+                    if (pc.Max.x < minE || pc.Min.x > maxE || pc.Max.y < minN || pc.Min.y > maxN) continue;
+                    bool any = false;
+                    foreach (var p in pc.Points) if (Inside(p)) { any = true; break; }
+                    if (!any) continue;
+                    if (!byWay.TryGetValue(pc.Way, out var wl)) { byWay[pc.Way] = wl = new List<NetPiece>(1); wayOrder.Add(pc.Way); }
+                    wl.Add(pc);
                 }
-                long tw = FrameProbe.Start();
-                bool fresh = !graded.TryGetValue(way.Id, out var g) || Stale(g);
-                FrameProbe.Stop(".grade.stale", tw);
-                if (fresh)
+            }
+            var groups = new List<List<NetPiece>>();
+            foreach (var id in wayOrder)
+            {
+                var wl = byWay[id];
+                wl.Sort((a, c) => a.Part.CompareTo(c.Part));
+                for (int i = 0; i < wl.Count; i++)
                 {
-                    int refs = g?.Refs ?? 0;
-                    if (g != null)   // graded again: every other tile cut from the old grading must be set again
-                    {
-                        foreach (var kv in waysByTile)
-                            if (!kv.Key.Equals(key) && kv.Value.Contains(way.Id)) dirty.Add(kv.Key);
-                        UnregisterNodes(way.Id, g);
-                    }
-                    // Ways that took their height from this one at a shared node: not eased onto now; they follow it afterwards if
-                    // the height at the node changed (FollowAtNodes).
-                    long tg = FrameProbe.Start();
-                    var dependents = Dependents(way.Id);
-                    FrameProbe.Stop(".grade.dependents", tg); tg = FrameProbe.Start();
-                    var samples = ProfileGrader.ResampleEven(SmoothPlan(way, raw, wayEnds, nodeCount), ProfileGrader.SampleStep);
-                    if (rings.TryGetValue(way.Id, out var circle)) OntoCircle(samples, circle.c, circle.r);
-                    FrameProbe.Stop(".grade.plan", tg); tg = FrameProbe.Start();
-                    int n = samples.Count;
-                    var tunnel = Tunnels.KindOf(way.Tags);
-                    bool tube = tunnel == TunnelKind.Tube;
-                    var ground = new double[n];
-                    for (int i = 0; i < n; i++) ground[i] = math.max(MinGradeGround, coarseGround(new Utm33(samples[i].x, samples[i].y)));
-                    bool[] unknown = null;
-                    if (known != null)
-                    {
-                        if (tube)
-                        {
-                            // A tube is graded from its two portals (and the sea under it): an unknown portal takes the other one's ground
-                            // until it is in; any unknown sample grades the tube again when its ground comes (it may be the sea).
-                            for (int i = 0; i < n; i++) if (!known(new Utm33(samples[i].x, samples[i].y))) (unknown ??= new bool[n])[i] = true;
-                            bool k0 = unknown == null || !unknown[0], k1 = unknown == null || !unknown[n - 1];
-                            if (!k0 && k1) ground[0] = ground[n - 1];
-                            if (k0 && !k1) ground[n - 1] = ground[0];
-                        }
-                        else
-                        {
-                            for (int i = 0; i < n; i++) if (!known(new Utm33(samples[i].x, samples[i].y))) (unknown ??= new bool[n])[i] = true;
-                            if (unknown != null) HoldKnownGround(ground, unknown);
-                        }
-                    }
-                    FrameProbe.Stop(".grade.ground", tg); tg = FrameProbe.Start();
-                    var bridge = new bool[n]; var pier = new bool[n];
-                    double[] along;
-                    bool[] wetAt;
-                    List<BridgeSpan> spans;
-                    if (tube)
-                    {
-                        spans = new List<BridgeSpan>();
-                        along = new double[n]; wetAt = new bool[n];
-                        for (int i = 1; i < n; i++) along[i] = along[i - 1] + math.distance(samples[i], samples[i - 1]);
-                    }
-                    else spans = FindBridges(way, spec.Value, samples, coarseGround, wet, bridge, pier, out along, out wetAt);
-                    FrameProbe.Stop(".grade.bridges", tg); tg = FrameProbe.Start();
-                    double[] heights;
-                    if (tube)
-                    {
-                        var sea = new bool[n];
-                        for (int i = 1; i + 1 < n; i++)
-                        {
-                            var u = new Utm33(samples[i].x, samples[i].y);
-                            sea[i] = (known == null || known(u)) && coarseGround(u) < 0.1f;   // DTM sea cells are 0
-                        }
-                        // The DTM at a portal node runs up the rock face over the mouth (the 8 m grid smears it over a cell or two):
-                        // read the portal's height from the ground outside it, where the road comes in.
-                        // (Not when the ground outside falls away — a gorge, a fjord under the bridge that comes in: keep the portal's own.)
-                        double PortalY(double raw, double outside) => raw - outside > RoadConstants.TunnelWall * 2 ? raw : math.min(raw, outside);
-                        double y0 = PortalY(ground[0], OutsideGround(samples, true, coarseGround, known)), y1 = PortalY(ground[n - 1], OutsideGround(samples, false, coarseGround, known));
-                        heights = Tunnels.Profile(along, math.max(MinGradeGround, y0), math.max(MinGradeGround, y1), sea);
-                    }
-                    else if (spans.Count == 0)
-                    {
-                        EndGround(ground, along);
-                        PortalEnds(way, ground, along, portalNodes);
-                        heights = ProfileGrader.SmoothRoadHeights(ground, ProfileGrader.SampleStep, pinEnds: true);
-                    }
-                    else
-                    {
-                        if (!bridge[0] && !bridge[n - 1]) EndGround(ground, along);
-                        if (!bridge[0] && !bridge[n - 1]) PortalEnds(way, ground, along, portalNodes);
-                        Bridges.BridgeRaw(ground, along, spans);
-                        heights = ProfileGrader.SmoothRoadHeights(ground, ProfileGrader.SampleStep, pinEnds: true);
-                    }
-                    var covered = new bool[n];
-                    FrameProbe.Stop(".grade.smooth", tg); tg = FrameProbe.Start();
-                    var eased = EaseOntoNodes(way, samples, heights, bridge, spans, dependents, tube, out var tubesToFollow);
-                    FrameProbe.Stop(".grade.nodes", tg); tg = FrameProbe.Start();
-                    byte cls = way.Tags != null && way.Tags.TryGetValue("highway", out var hwk) ? ClassOf(hwk) : (byte)9;
-                    double rawLength = RawLength(way);
-                    EaseOntoJunctions(way.Id, samples, heights, covered, bridge, spans, tube, cls, rawLength);
-                    FrameProbe.Stop(".grade.ease", tg);
-                    if (spans.Count > 0) Bridges.ApplyProfile(samples, along, heights, spans, wetAt, p => coarseGround(new Utm33(p.x, p.y)));
-                    g = new GradedWay { Points = samples, Heights = heights, Covered = covered, Bridge = bridge, Pier = pier, Unknown = unknown, Refs = refs, Tunnel = tunnel, EasedOnto = eased, Class = cls, RawLength = rawLength };
-                    if (graded.TryGetValue(way.Id, out var prevG)) Unlink(way.Id, prevG);
-                    graded[way.Id] = g;
-                    if (eased != null)
-                        foreach (var e in eased) { if (!easedBy.TryGetValue(e, out var set)) easedBy[e] = set = new HashSet<long>(); set.Add(way.Id); }
-                    RegisterNodes(way, g);
-                    // Those, and a tube meeting this road at a portal graded before it (the tube follows the road, not the road the
-                    // tube, so the joint is the road's height in any load order), are graded again where the heights now differ.
-                    tg = FrameProbe.Start();
-                    FollowAtNodes(g, dependents, key, ways);
-                    FollowAtNodes(g, tubesToFollow, key, ways);
-                    FrameProbe.Stop(".grade.follow", tg);
+                    bool joins = i > 0 && wl[i].Part == wl[i - 1].Part + 1 && math.distancesq(wl[i - 1].Points[wl[i - 1].Points.Count - 1], wl[i].Points[0]) < 1e-6;
+                    if (joins) groups[groups.Count - 1].Add(wl[i]); else groups.Add(new List<NetPiece> { wl[i] });
                 }
-                long tr = FrameProbe.Start();
-                g.Refs++;
-                ways.Add(way.Id);
-                bool osmPaved = ProfileGrader.IsPaved(way.Tags);
-                var fallback = way.Tags != null && way.Tags.TryGetValue("surface", out var st) && !string.IsNullOrEmpty(st) ? SurfaceSource.OsmTag : SurfaceSource.Default;
-                var paved = new bool[g.Points.Count];
-                var source = new SurfaceSource[g.Points.Count];
-                for (int i = 0; i < paved.Length; i++)
+            }
+            {
+                foreach (var group in groups)
                 {
-                    var measured = surfaceIndex?.Nearest(g.Points[i], SurfaceMaxDist);
-                    paved[i] = measured.HasValue ? measured.Value == Surface.Asphalt : osmPaved;
-                    source[i] = measured.HasValue ? SurfaceSource.Nvdb : fallback;
-                }
-                AbsorbShortRuns(paved, MinSurfaceRun);
-                // The drawn width per sample (RoadWidths): NVDB where it registers one, else the way's OSM tag or norm width.
-                float ownWidth = RoadWidths.Quantize(RoadWidths.OfTags(way.Tags, out var ownWidthSource));
-                var widthSource = new WidthSource[g.Points.Count];
-                var width = RoadWidths.PerSample(g.Points, widthIndex, ownWidth, ownWidthSource, RoadWidths.IsOneway(way.Tags), widthSource);
-                AbsorbShortRuns(width, MinWidthRun);
-                bool anyTwoLane = false;
-                foreach (var wv in width) anyTwoLane |= RoadConstants.IsTwoLane(LaneSpec.OfWidth(wv).Half);
-                FrameProbe.Stop(".grade.surface", tr); tr = FrameProbe.Start();
-                string name = way.Tags != null && way.Tags.TryGetValue("name", out var nm) ? nm : null;
-                string kind = way.Tags["highway"];
-                AddLinks(way, g, nodeCount, paved, kind, tileLinks);
-                FrameProbe.Stop(".grade.links", tr); tr = FrameProbe.Start();
-                float wayLength = 0;
-                for (int i = 1; i < g.Points.Count; i++) wayLength += (float)math.distance(g.Points[i], g.Points[i - 1]);
-                var shared = SharedNodes(way, g, nodeCount);
-                int kmh = way.Maxspeed;
-                bool ring = IsRoundabout(way) || rings.ContainsKey(way.Id);
-                int oneway = ring ? 1 : OnewayOf(way);
-                if (anyTwoLane && oneway == 0)
-                {
-                    int sk = kmh > 0 ? kmh : RoadMarkings.DefaultKmh(kind);
-                    if (sk >= 70 && (g.Sight == null || g.SightKmh != sk))
+                    long tr = FrameProbe.Start();
+                    var pc = group.Count == 1 ? group[0] : Joined(group);
+                    var way = pc.Raw;
+                    var spec = pc.Spec;
+                    int n = pc.Points.Count;
+                    bool osmPaved = ProfileGrader.IsPaved(way.Tags);
+                    var fallback = way.Tags != null && way.Tags.TryGetValue("surface", out var st) && !string.IsNullOrEmpty(st) ? SurfaceSource.OsmTag : SurfaceSource.Default;
+                    var paved = new bool[n];
+                    var source = new SurfaceSource[n];
+                    for (int i = 0; i < n; i++)
                     {
-                        g.Sight = SightFlags(g.Points, g.Heights, sk); g.SightKmh = sk;
-                        if (g.Nodes != null) BeforeJunctions(g.Sight, g.Points, g.Nodes, publicJunctions, sk);
+                        var measured = surfaceIndex?.Nearest(pc.Points[i], SurfaceMaxDist);
+                        paved[i] = measured.HasValue ? measured.Value == Surface.Asphalt : osmPaved;
+                        source[i] = measured.HasValue ? SurfaceSource.Nvdb : fallback;
                     }
-                }
-                var sight = g.Sight;
-                // Split into runs inside the padded tile and at material changes. A run of two samples is drawn too: ways under ~6 m
-                // (connectors at tunnel mouths and junctions) were dropped as "noise" and left holes where the map joins roads.
-                var run = new List<RoadSample>();
-                var runSource = new List<SurfaceSource>();
-                var runWidthSource = new List<WidthSource>();
-                bool runPaved = false;
-                LaneSpec runLanes = spec.Value;
-                void Flush()
-                {
-                    if (run.Count >= 2)
+                    AbsorbShortRuns(paved, MinSurfaceRun);
+                    // The drawn width per sample (RoadWidths): NVDB where it registers one, else the way's OSM tag or norm width.
+                    float ownWidth = RoadWidths.Quantize(RoadWidths.OfTags(way.Tags, out var ownWidthSource));
+                    var widthSource = new WidthSource[n];
+                    var width = RoadWidths.PerSample(pc.Points, widthIndex, ownWidth, ownWidthSource, RoadWidths.IsOneway(way.Tags), widthSource);
+                    AbsorbShortRuns(width, MinWidthRun);
+                    bool anyTwoLane = false;
+                    foreach (var wv in width) anyTwoLane |= RoadConstants.IsTwoLane(LaneSpec.OfWidth(wv).Half);
+                    FrameProbe.Stop(".grade.surface", tr); tr = FrameProbe.Start();
+                    string name = way.Tags != null && way.Tags.TryGetValue("name", out var nm) ? nm : null;
+                    string kind = way.Tags["highway"];
+                    // Links per piece (the same links in every tile), the material from this tile's samples.
+                    for (int k = 0, off = 0; k < group.Count; off += group[k].Points.Count - 1, k++) AddLinks(group[k], paved, off, tileLinks);
+                    FrameProbe.Stop(".grade.links", tr); tr = FrameProbe.Start();
+                    float wayLength = pc.WayLength;
+                    List<(long, float)> shared = null;
+                    foreach (var (nk, smp) in pc.Shared) (shared ??= new List<(long, float)>()).Add((nk, pc.S[smp]));
+                    int kmh = way.Maxspeed;
+                    bool ring = pc.Ring;
+                    int oneway = ring ? 1 : OnewayOf(way);
+                    var sight = anyTwoLane ? pc.Sight : null;
+                    // Split into runs inside the padded tile and at material changes. A run of two samples is drawn too: ways under ~6 m
+                    // (connectors at tunnel mouths and junctions) were dropped as "noise" and left holes where the map joins roads.
+                    var run = new List<RoadSample>();
+                    var runSource = new List<SurfaceSource>();
+                    var runWidthSource = new List<WidthSource>();
+                    bool runPaved = false;
+                    LaneSpec runLanes = spec;
+                    void Flush()
                     {
-                        List<(long, float)> runNodes = null;
-                        if (shared != null)
-                            foreach (var (nk, ns) in shared)
-                                if (ns >= run[0].S - 0.01f && ns <= run[run.Count - 1].S + 0.01f) (runNodes ??= new List<(long, float)>(2)).Add((nk, ns));
-                        var line = new RoadPolyline { Id = way.Id, Name = name, Kind = kind, Lanes = runLanes, Paved = runPaved, Samples = run, Length = run[run.Count - 1].S - run[0].S, WayLength = wayLength, Nodes = runNodes, Kmh = kmh, Oneway = oneway, Roundabout = ring };
-                        lines.Add(line);
-                        for (int k = 0; k + 1 < run.Count; k++)
+                        if (run.Count >= 2)
                         {
-                            var seg = new Seg { Id = way.Id, A = run[k].P, B = run[k + 1].P, Ya = run[k].RoadY, Yb = run[k + 1].RoadY, Lanes = runLanes, Paved = runPaved, Bridge = run[k].Bridge && run[k + 1].Bridge, Tunnel = run[k].Tunnel && run[k + 1].Tunnel, PortalA = run[k].Portal, PortalB = run[k + 1].Portal };
-                            if (seg.Bridge) BridgeSegmentCount++;
-                            if (seg.Tunnel) TunnelSegmentCount++;
-                            long bk = BucketOf((seg.A + seg.B) / 2);
-                            if (!buckets.TryGetValue(bk, out var list)) buckets[bk] = list = new List<Seg>();
-                            list.Add(seg);
-                            owned.Add((bk, seg));
-                            SegmentCount++;
-                            maxHalf = math.max(maxHalf, runLanes.Half);
-                            float m = run[k + 1].S - run[k].S;
-                            if (runPaved) stats.AsphaltM += m; else stats.GravelM += m;
-                            switch (runSource[k + 1])
+                            List<(long, float)> runNodes = null;
+                            if (shared != null)
+                                foreach (var (nk, ns) in shared)
+                                    if (ns >= run[0].S - 0.01f && ns <= run[run.Count - 1].S + 0.01f) (runNodes ??= new List<(long, float)>(2)).Add((nk, ns));
+                            var line = new RoadPolyline { Id = way.Id, Name = name, Kind = kind, Lanes = runLanes, Paved = runPaved, Samples = run, Length = run[run.Count - 1].S - run[0].S, WayLength = wayLength, Nodes = runNodes, Kmh = kmh, Oneway = oneway, Roundabout = ring };
+                            lines.Add(line);
+                            for (int k = 0; k + 1 < run.Count; k++)
                             {
-                                case SurfaceSource.Nvdb: stats.NvdbM += m; break;
-                                case SurfaceSource.OsmTag: stats.OsmTagM += m; break;
-                                default: stats.DefaultM += m; break;
-                            }
-                            switch (runWidthSource[k + 1])
-                            {
-                                case WidthSource.Nvdb: stats.WidthNvdbM += m; break;
-                                case WidthSource.OsmTag: stats.WidthTagM += m; break;
-                                default: stats.WidthNormM += m; break;
+                                var seg = new Seg { Id = way.Id, A = run[k].P, B = run[k + 1].P, Ya = run[k].RoadY, Yb = run[k + 1].RoadY, Lanes = runLanes, Paved = runPaved, Bridge = run[k].Bridge && run[k + 1].Bridge, Tunnel = run[k].Tunnel && run[k + 1].Tunnel, PortalA = run[k].Portal, PortalB = run[k + 1].Portal };
+                                if (seg.Bridge) BridgeSegmentCount++;
+                                if (seg.Tunnel) TunnelSegmentCount++;
+                                long bk = BucketOf((seg.A + seg.B) / 2);
+                                if (!buckets.TryGetValue(bk, out var list)) buckets[bk] = list = new List<Seg>();
+                                list.Add(seg);
+                                owned.Add((bk, seg));
+                                SegmentCount++;
+                                maxHalf = math.max(maxHalf, runLanes.Half);
+                                float m = run[k + 1].S - run[k].S;
+                                if (runPaved) stats.AsphaltM += m; else stats.GravelM += m;
+                                switch (runSource[k + 1])
+                                {
+                                    case SurfaceSource.Nvdb: stats.NvdbM += m; break;
+                                    case SurfaceSource.OsmTag: stats.OsmTagM += m; break;
+                                    default: stats.DefaultM += m; break;
+                                }
+                                switch (runWidthSource[k + 1])
+                                {
+                                    case WidthSource.Nvdb: stats.WidthNvdbM += m; break;
+                                    case WidthSource.OsmTag: stats.WidthTagM += m; break;
+                                    default: stats.WidthNormM += m; break;
+                                }
                             }
                         }
+                        run = new List<RoadSample>();
+                        runSource.Clear();
+                        runWidthSource.Clear();
                     }
-                    run = new List<RoadSample>();
-                    runSource.Clear();
-                    runWidthSource.Clear();
-                }
-                float s = 0;
-                for (int i = 0; i < g.Points.Count; i++)
-                {
-                    var p = g.Points[i];
-                    // S is the distance along the whole way, so the runs two tiles cut from it carry the same V (RibbonMesh).
-                    if (i > 0) s += (float)math.distance(p, g.Points[i - 1]);
-                    if (!Inside(p)) { Flush(); continue; }
-                    var lanesHere = LaneSpec.OfWidth(width[i]);
-                    if (run.Count == 0) { runPaved = paved[i]; runLanes = lanesHere; }
-                    else if (paved[i] != runPaved || lanesHere.Half != runLanes.Half)
+                    for (int i = 0; i < n; i++)
                     {
-                        // Material or width change: close the run and start the next one at its last sample (S keeps counting, so the UVs
-                        // run on; the two runs are mitred end to end, RibbonMesh).
-                        var last = run[run.Count - 1]; var lastSource = runSource[runSource.Count - 1]; var lastWidthSource = runWidthSource[runWidthSource.Count - 1];
-                        Flush();
-                        run.Add(last); runSource.Add(lastSource); runWidthSource.Add(lastWidthSource);
-                        runPaved = paved[i]; runLanes = lanesHere;
+                        var p = pc.Points[i];
+                        if (!Inside(p)) { Flush(); continue; }
+                        var lanesHere = LaneSpec.OfWidth(width[i]);
+                        if (run.Count == 0) { runPaved = paved[i]; runLanes = lanesHere; }
+                        else if (paved[i] != runPaved || lanesHere.Half != runLanes.Half)
+                        {
+                            // Material or width change: close the run and start the next one at its last sample (S keeps counting, so the UVs
+                            // run on; the two runs are mitred end to end, RibbonMesh).
+                            var last = run[run.Count - 1]; var lastSource = runSource[runSource.Count - 1]; var lastWidthSource = runWidthSource[runWidthSource.Count - 1];
+                            Flush();
+                            run.Add(last); runSource.Add(lastSource); runWidthSource.Add(lastWidthSource);
+                            runPaved = paved[i]; runLanes = lanesHere;
+                        }
+                        run.Add(new RoadSample
+                        {
+                            // S is the station along the whole way (raw OSM arc length), so the runs two tiles cut from it carry the same V (RibbonMesh).
+                            P = p, RoadY = (float)pc.Heights[i], S = pc.S[i], Covered = pc.Covered[i], Bridge = pc.Bridge[i], Pier = pc.Pier[i],
+                            Tunnel = pc.Tunnel == TunnelKind.Tube, Gallery = pc.Tunnel == TunnelKind.Gallery,
+                            Portal = pc.Tunnel != TunnelKind.None && (i == 0 && pc.StartsWayEnd || i == n - 1 && pc.EndsWayEnd),
+                            ShortSight = sight != null && sight[i],
+                        });
+                        runSource.Add(source[i]);
+                        runWidthSource.Add(widthSource[i]);
                     }
-                    run.Add(new RoadSample
-                    {
-                        P = p, RoadY = (float)g.Heights[i], S = s, Covered = g.Covered[i], Bridge = g.Bridge[i], Pier = g.Pier[i],
-                        Tunnel = g.Tunnel == TunnelKind.Tube, Gallery = g.Tunnel == TunnelKind.Gallery, Portal = g.Tunnel != TunnelKind.None && (i == 0 || i == g.Points.Count - 1),
-                        ShortSight = sight != null && sight[i],
-                    });
-                    runSource.Add(source[i]);
-                    runWidthSource.Add(widthSource[i]);
+                    Flush();
+                    FrameProbe.Stop(".grade.runs", tr);
+                    if (byTile.TryGetValue(key, out var still) && still == owned) surfaceByTile[key] = stats;
+                    if (!WorkBudget.Left) { yield return null; if (!byTile.TryGetValue(key, out var now) || now != owned) yield break; }
                 }
-                Flush();
-                FrameProbe.Stop(".grade.runs", tr);
-                if (byTile.TryGetValue(key, out var still) && still == owned) surfaceByTile[key] = stats;
-                if (!WorkBudget.Left) yield return null;
             }
             if (byTile.TryGetValue(key, out var mine) && mine == owned) complete.Add(key);
         }
@@ -614,11 +568,13 @@ namespace Rally.Roads
         }
 
         /// <summary>Nodes where a public road meets another (not a joint of two ways end to end, not a driveway's mouth).</summary>
-        static HashSet<long> PublicJunctions(List<RoadWay> ways)
+        internal static System.Collections.IEnumerator PublicJunctionsSteps(List<RoadWay> ways, HashSet<long> set, Func<bool> over)
         {
             var count = new Dictionary<long, (int ways, bool through)>();
-            foreach (var w in ways)
+            for (int wi = 0; wi < ways.Count; wi++)
             {
+                var w = ways[wi];
+                if ((wi & 255) == 255 && over()) yield return null;
                 if (w.Nodes == null || w.Nodes.Count < 2 || RoadMarkings.IsAccess(w.Kind) || ProfileGrader.LaneSpecFor(w.Tags) == null) continue;
                 for (int i = 0; i < w.Nodes.Count; i++)
                 {
@@ -627,16 +583,14 @@ namespace Rally.Roads
                     count[k] = (c.ways + 1, c.through || (i > 0 && i < w.Nodes.Count - 1));
                 }
             }
-            var set = new HashSet<long>();
             foreach (var kv in count) if (kv.Value.ways >= 3 || kv.Value.ways == 2 && kv.Value.through) set.Add(kv.Key);
-            return set;
         }
 
         /// <summary>The stopping sight L_s (N302 Table 4.1) by limit: the warning line before a junction runs at least this far.</summary>
         public static float StoppingSight(int kmh) => kmh >= 100 ? 255 : kmh >= 90 ? 175 : kmh >= 80 ? 115 : kmh >= 70 ? 90 : kmh >= 60 ? 70 : 55;
 
         /// <summary>N302 §7.3: before a junction (both ways), the priority road's centre line is a warning line over L_s.</summary>
-        static void BeforeJunctions(bool[] shortSight, List<double2> pts, List<(long node, int sample)> nodes, HashSet<long> junctions, int kmh)
+        internal static void BeforeJunctions(bool[] shortSight, List<double2> pts, List<(long node, int sample)> nodes, HashSet<long> junctions, int kmh)
         {
             float ls = StoppingSight(kmh);
             var along = new double[pts.Count];
@@ -661,7 +615,14 @@ namespace Rally.Roads
         /// </summary>
         public static Dictionary<long, (double2 c, double r)> FindRings(List<RoadWay> ways, Dictionary<long, List<(RoadWay way, bool start)>> wayEnds)
         {
-            var result = new Dictionary<long, (double2, double)>();
+            var result = new Dictionary<long, (double2 c, double r)>();
+            for (var steps = FindRingsSteps(ways, wayEnds, result, null); steps.MoveNext();) { }
+            return result;
+        }
+
+        /// <summary><see cref="FindRings"/> in steps: pauses whenever <paramref name="over"/> says the step's time is spent (RoadNetwork).</summary>
+        internal static System.Collections.IEnumerator FindRingsSteps(List<RoadWay> ways, Dictionary<long, List<(RoadWay way, bool start)>> wayEnds, Dictionary<long, (double2 c, double r)> result, Func<bool> over)
+        {
             var path = new List<RoadWay>(RingMaxWays);
             bool Fit(List<RoadWay> cycle, out double2 c, out double r)
             {
@@ -703,8 +664,10 @@ namespace Rally.Roads
                 }
                 return false;
             }
-            foreach (var w in ways)
+            for (int wi = 0; wi < ways.Count; wi++)
             {
+                var w = ways[wi];
+                if (over != null && (wi & 127) == 127 && over()) yield return null;
                 if (result.ContainsKey(w.Id) || w.Nodes == null || w.Nodes.Count < 2 || ProfileGrader.LaneSpecFor(w.Tags) == null) continue;
                 double len = RawLength(w);
                 if (len > RingMaxLength) continue;
@@ -713,14 +676,14 @@ namespace Rally.Roads
                 if (!Fit(path, out var c, out var r)) continue;
                 foreach (var pw in path) result[pw.Id] = (c, r);
             }
-            return result;
         }
 
         /// <summary>A ring way's plan line onto its circle (radially): the 12-gon of a small roundabout's OSM nodes becomes round, and the
         /// ways of one ring meet exactly (the same node goes to the same point).</summary>
-        static void OntoCircle(List<double2> samples, double2 c, double r)
+        internal static void OntoCircle(List<double2> samples, double2 c, double r, bool keepFirst = false, bool keepLast = false)
         {
-            for (int i = 0; i < samples.Count; i++) samples[i] = c + math.normalizesafe(samples[i] - c, new double2(1, 0)) * r;
+            for (int i = 0; i < samples.Count; i++)
+                if (!(keepFirst && i == 0) && !(keepLast && i == samples.Count - 1)) samples[i] = c + math.normalizesafe(samples[i] - c, new double2(1, 0)) * r;
         }
 
         /// <summary>OSM <c>oneway</c>: +1 along the way, −1 against it, 0 two-way.</summary>
@@ -827,15 +790,16 @@ namespace Rally.Roads
         /// the joint and a long straight edge stays straight. Both ways see the same nodes around the joint, so both curves pass
         /// through it the same way whichever tile grades them.
         /// </summary>
-        static List<double2> SmoothPlan(RoadWay way, List<double2> raw, Dictionary<long, List<(RoadWay way, bool start)>> wayEnds, Dictionary<long, int> nodeCount)
+        internal static List<double2> SmoothPlan(RoadWay way, List<double2> raw, Dictionary<long, List<(RoadWay way, bool start)>> wayEnds, Dictionary<long, int> nodeCount, List<(int raw, int plan)> anchors = null)
         {
             int n = way.Nodes.Count;
             long k0 = NodeKey(way.Nodes[0]), k1 = NodeKey(way.Nodes[n - 1]);
             List<double2> Context(long k, bool atStart)
             {
-                if (k0 == k1 || nodeCount[k] != 2 || !wayEnds.TryGetValue(k, out var l) || l.Count != 2) return null;
-                var (other, start) = l[0].way == way ? l[1] : l[0];
-                if (other == way || other.Nodes.Count < 2 || !OneRoad(way, other)) return null;
+                // By id: a region network smooths a piece of the way (RoadNetwork), a stand-in RoadWay with the way's id.
+                if (k0 == k1 || !nodeCount.TryGetValue(k, out var kc) || kc != 2 || !wayEnds.TryGetValue(k, out var l) || l.Count != 2) return null;
+                var (other, start) = l[0].way.Id == way.Id ? l[1] : l[0];
+                if (other.Id == way.Id || other.Nodes.Count < 2 || !OneRoad(way, other)) return null;
                 var ctx = new List<double2>();
                 var joint = atStart ? raw[0] : raw[n - 1];
                 double len = 0; var prev = joint;
@@ -851,21 +815,36 @@ namespace Rally.Roads
                 double2 a = math.normalizesafe(joint - inner), b = math.normalizesafe(ctx[0] - joint);
                 return math.degrees(math.acos(math.clamp(math.dot(a, b), -1, 1))) < ChainMaxTurnDeg ? ctx : null;
             }
+            List<double2> Alone()
+            {
+                var pin = Pinned(way, nodeCount);
+                var atA = anchors != null ? new Dictionary<int, int>() : null;
+                var plain = ProfileGrader.SmoothThrough(raw, pin, SmoothRounds, 40, atA);
+                if (anchors != null)
+                {
+                    anchors.Clear();
+                    anchors.Add((0, 0));
+                    for (int i = 1; i < n - 1; i++) if (atA.TryGetValue(i, out var pi)) anchors.Add((i, pi));
+                    anchors.Add((n - 1, plain.Count - 1));
+                }
+                return plain;
+            }
             var before = Context(k0, true); var after = Context(k1, false);
-            if (before == null && after == null) return ProfileGrader.SmoothThrough(raw, Pinned(way, nodeCount), SmoothRounds);
+            if (before == null && after == null) return Alone();
             var pts = new List<double2>(raw.Count + 16);
             var keys = new List<long>(raw.Count + 16);
-            if (before != null) for (int i = before.Count - 1; i >= 0; i--) { pts.Add(before[i]); keys.Add(NodeKey(new Utm33(before[i].x, before[i].y))); }
+            var rawAt = new List<int>(raw.Count + 16);   // the raw index of each point (-1: context or inserted)
+            if (before != null) for (int i = before.Count - 1; i >= 0; i--) { pts.Add(before[i]); keys.Add(NodeKey(new Utm33(before[i].x, before[i].y))); rawAt.Add(-1); }
             int j0 = before != null ? pts.Count : -1;
-            for (int i = 0; i < n; i++) { pts.Add(raw[i]); keys.Add(NodeKey(way.Nodes[i])); }
+            for (int i = 0; i < n; i++) { pts.Add(raw[i]); keys.Add(NodeKey(way.Nodes[i])); rawAt.Add(i); }
             int j1 = after != null ? pts.Count - 1 : -1;
-            if (after != null) foreach (var p in after) { pts.Add(p); keys.Add(NodeKey(new Utm33(p.x, p.y))); }
+            if (after != null) foreach (var p in after) { pts.Add(p); keys.Add(NodeKey(new Utm33(p.x, p.y))); rawAt.Add(-1); }
             // Long edges at a joint: a node 20 m from it (inserted after the joint first, then before it, the later joint first).
             void Densify(ref int j, ref int jLater)
             {
                 if (j < 0) return;
-                if (j + 1 < pts.Count && math.distance(pts[j], pts[j + 1]) > 40) { pts.Insert(j + 1, pts[j] + math.normalize(pts[j + 1] - pts[j]) * 20); keys.Insert(j + 1, 0); if (jLater > j) jLater++; }
-                if (j > 0 && math.distance(pts[j], pts[j - 1]) > 40) { pts.Insert(j, pts[j] + math.normalize(pts[j - 1] - pts[j]) * 20); keys.Insert(j, 0); j++; if (jLater >= j - 1) jLater++; }
+                if (j + 1 < pts.Count && math.distance(pts[j], pts[j + 1]) > 40) { pts.Insert(j + 1, pts[j] + math.normalize(pts[j + 1] - pts[j]) * 20); keys.Insert(j + 1, 0); rawAt.Insert(j + 1, -1); if (jLater > j) jLater++; }
+                if (j > 0 && math.distance(pts[j], pts[j - 1]) > 40) { pts.Insert(j, pts[j] + math.normalize(pts[j - 1] - pts[j]) * 20); keys.Insert(j, 0); rawAt.Insert(j, -1); j++; if (jLater >= j - 1) jLater++; }
             }
             int none = -1;
             Densify(ref j1, ref none);
@@ -877,8 +856,15 @@ namespace Rally.Roads
             var smooth = ProfileGrader.SmoothThrough(pts, pinned, SmoothRounds, 40, at);
             int i0 = j0 >= 0 && at.TryGetValue(j0, out var a0) ? a0 : 0;
             int i1 = j1 >= 0 && at.TryGetValue(j1, out var a1) ? a1 : smooth.Count - 1;
-            if (j0 >= 0 && !at.ContainsKey(j0) || j1 >= 0 && !at.ContainsKey(j1) || i1 <= i0)
-                return ProfileGrader.SmoothThrough(raw, Pinned(way, nodeCount), SmoothRounds);
+            if (j0 >= 0 && !at.ContainsKey(j0) || j1 >= 0 && !at.ContainsKey(j1) || i1 <= i0) return Alone();
+            if (anchors != null)
+            {
+                anchors.Clear();
+                anchors.Add((0, 0));
+                for (int j = 0; j < pts.Count; j++)
+                    if (rawAt[j] > 0 && rawAt[j] < n - 1 && at.TryGetValue(j, out var pj) && pj > i0 && pj < i1) anchors.Add((rawAt[j], pj - i0));
+                anchors.Add((n - 1, i1 - i0));
+            }
             return smooth.GetRange(i0, i1 - i0 + 1);
         }
 
@@ -894,12 +880,12 @@ namespace Rally.Roads
         static HashSet<int> Pinned(RoadWay way, Dictionary<long, int> nodeCount)
         {
             var pinned = new HashSet<int>();
-            for (int i = 0; i < way.Nodes.Count; i++) if (nodeCount[NodeKey(way.Nodes[i])] > 1) pinned.Add(i);
+            for (int i = 0; i < way.Nodes.Count; i++) if (nodeCount.TryGetValue(NodeKey(way.Nodes[i]), out var c) && c > 1) pinned.Add(i);
             return pinned;
         }
 
         /// <summary>Does the segment a–b cross the box (Liang–Barsky clip)?</summary>
-        static bool Crosses(double2 a, double2 b, double minE, double minN, double maxE, double maxN)
+        internal static bool Crosses(double2 a, double2 b, double minE, double minN, double maxE, double maxN)
         {
             double t0 = 0, t1 = 1, dx = b.x - a.x, dy = b.y - a.y;
             bool Clip(double p, double q)
@@ -917,7 +903,7 @@ namespace Rally.Roads
         /// The graded sample nearest to each OSM node of the way, in order (a node's sample is at or after the previous one's).
         /// The scan from the previous node's sample stops once the line has moved 30 m further away than the best so far.
         /// </summary>
-        static List<(long node, int sample)> NodeSamples(RoadWay way, List<double2> samples)
+        internal static List<(long node, int sample)> NodeSamples(RoadWay way, List<double2> samples)
         {
             var list = new List<(long, int)>(way.Nodes.Count);
             int from = 0;
@@ -937,146 +923,7 @@ namespace Rally.Roads
             return list;
         }
 
-        void RegisterNodes(RoadWay way, GradedWay g)
-        {
-            g.Nodes = NodeSamples(way, g.Points);
-            foreach (var (node, sample) in g.Nodes)
-            {
-                if (!nodeWays.TryGetValue(node, out var list)) nodeWays[node] = list = new List<(long, int)>(2);
-                list.Add((way.Id, sample));
-            }
-        }
-
-        void UnregisterNodes(long wayId, GradedWay g)
-        {
-            if (g.Nodes == null) return;
-            foreach (var (node, _) in g.Nodes)
-            {
-                if (!nodeWays.TryGetValue(node, out var list)) continue;
-                list.RemoveAll(e => e.way == wayId);
-                if (list.Count == 0) nodeWays.Remove(node);
-            }
-            g.Nodes = null;
-        }
-
-        /// <summary>
-        /// Ways that took their height from <paramref name="wayId"/> at a shared node (not eased onto while it is graded again). From
-        /// <see cref="easedBy"/>: it scanned every graded way for every way graded, 2.8 s of the 5 s of grading the 38 tiles around
-        /// Lillehammer (FrameProbe, 2026-11-22).
-        /// </summary>
-        HashSet<long> Dependents(long wayId)
-        {
-            if (!easedBy.TryGetValue(wayId, out var set)) return null;
-            HashSet<long> found = null;
-            foreach (var id in set)
-                if (id != wayId && graded.TryGetValue(id, out var g) && !g.Regrade && g.EasedOnto != null && g.EasedOnto.Contains(wayId)) (found ??= new HashSet<long>()).Add(id);
-            return found;
-        }
-
-        /// <summary>Way → the graded ways that took their height from it (the reverse of <see cref="GradedWay.EasedOnto"/>).</summary>
-        readonly Dictionary<long, HashSet<long>> easedBy = new Dictionary<long, HashSet<long>>();
-
-        void Unlink(long id, GradedWay g)
-        {
-            if (g.EasedOnto == null) return;
-            foreach (var e in g.EasedOnto)
-                if (easedBy.TryGetValue(e, out var set)) { set.Remove(id); if (set.Count == 0) easedBy.Remove(e); }
-        }
-
-        /// <summary>
-        /// Each of <paramref name="followers"/> whose height at a node it shares with the newly graded <paramref name="g"/> differs
-        /// from <paramref name="g"/>'s by more than a centimetre is flagged to be graded again, and the tiles that hold it are set
-        /// again (<see cref="TakeDirtyTiles"/>; this tile only if it already set that way). A grading that did not change the
-        /// joint flags nothing, so tiles setting each other again always settle.
-        /// </summary>
-        void FollowAtNodes(GradedWay g, HashSet<long> followers, TileKey key, List<long> tileWays)
-        {
-            if (followers == null || g.Nodes == null) return;
-            var at = new Dictionary<long, int>(g.Nodes.Count);
-            foreach (var (node, sample) in g.Nodes) at[node] = sample;
-            foreach (var id in followers)
-            {
-                if (!graded.TryGetValue(id, out var f) || f.Regrade || f.Nodes == null) continue;
-                bool differs = false;
-                foreach (var (node, sample) in f.Nodes)
-                    if (at.TryGetValue(node, out var gs) && math.abs(f.Heights[sample] - g.Heights[gs]) > 0.01) { differs = true; break; }
-                if (!differs) continue;
-                f.Regrade = true;
-                foreach (var t in waysByTile)
-                    if (t.Value.Contains(id) && (!t.Key.Equals(key) || tileWays.Contains(id))) dirty.Add(t.Key);
-            }
-        }
-
-        static double EaseFade(double dist, double len) { if (dist >= len) return 0; double t = 1 - dist / len; return t * t * (3 - 2 * t); }
-
-        /// <summary>
-        /// At every OSM node this way shares with a way graded before it, take that way's height there exactly (whatever tile
-        /// either was graded in). The offsets are interpolated between neighbouring nodes and fade out beyond them over at least
-        /// <see cref="FadeJ"/> samples, longer for large offsets (no more than <see cref="NodeEaseGrade"/> of added grade). Not on a
-        /// bridge span between its abutments (the deck passes over), not onto ways about to be graded again (<paramref name="skip"/>).
-        /// A road does not take a tube's height: the tubes it meets are returned in <paramref name="tubesToFollow"/> to be graded
-        /// again onto it (portals take the road's height). Returns the ways it took heights from.
-        /// </summary>
-        HashSet<long> EaseOntoNodes(RoadWay way, List<double2> samples, double[] heights, bool[] bridge, List<BridgeSpan> spans, HashSet<long> skip, bool tube, out HashSet<long> tubesToFollow)
-        {
-            HashSet<long> eased = null;
-            tubesToFollow = null;
-            var anchors = new List<(int i, double delta)>();
-            // A way that comes back to one of its own nodes (a cul-de-sac loop, a ring) takes, where it comes back, the height it
-            // had there the first time: graded as one line, its two passes met up to 18 m apart (Drammen, 2026-11-22).
-            var firstAt = new Dictionary<long, (int i, double delta)>();
-            foreach (var (node, i) in NodeSamples(way, samples))
-            {
-                if (anchors.Count > 0 && anchors[anchors.Count - 1].i == i) continue;
-                bool onSpan = false;
-                if (bridge[i]) foreach (var sp in spans) if (i > sp.I0 && i < sp.I1) onSpan = true;
-                if (onSpan) continue;
-                bool anchored = false;
-                if (nodeWays.TryGetValue(node, out var list))
-                    foreach (var (other, sample) in list)
-                    {
-                        if (other == way.Id || (skip != null && skip.Contains(other)) || !graded.TryGetValue(other, out var og) || og.Regrade || sample >= og.Heights.Length) continue;
-                        if (!tube && og.Tunnel == TunnelKind.Tube) { (tubesToFollow ??= new HashSet<long>()).Add(other); continue; }
-                        anchors.Add((i, og.Heights[sample] - heights[i]));
-                        (eased ??= new HashSet<long>()).Add(other);
-                        anchored = true;
-                        break;
-                    }
-                if (!anchored && !tube && firstAt.TryGetValue(node, out var first) && i - first.i > 1)
-                {
-                    anchors.Add((i, heights[first.i] + first.delta - heights[i]));
-                    anchored = true;
-                }
-                if (!firstAt.ContainsKey(node)) firstAt[node] = (i, anchored ? anchors[anchors.Count - 1].delta : 0);
-            }
-            if (anchors.Count == 0) return eased;
-            int n = heights.Length;
-            double Len(double delta) => math.max(FadeJ, math.ceil(math.abs(delta) / (NodeEaseGrade * ProfileGrader.SampleStep)));
-            var corr = new double[n];
-            for (int i = 0; i < n; i++)
-            {
-                int b = 0;
-                while (b < anchors.Count && anchors[b].i < i) b++;
-                if (b < anchors.Count && anchors[b].i == i) { corr[i] = anchors[b].delta; continue; }
-                bool hasA = b > 0, hasB = b < anchors.Count;
-                if (hasA && hasB)
-                {
-                    var (ia, da) = anchors[b - 1]; var (ib, db) = anchors[b];
-                    if (ib - ia <= Len(da) + Len(db))
-                    {
-                        double t = (i - ia) / (double)(ib - ia); t = t * t * (3 - 2 * t);
-                        corr[i] = da + (db - da) * t;
-                    }
-                    else corr[i] = da * EaseFade(i - ia, Len(da)) + db * EaseFade(ib - i, Len(db));
-                }
-                else if (hasA) corr[i] = anchors[b - 1].delta * EaseFade(i - anchors[b - 1].i, Len(anchors[b - 1].delta));
-                else corr[i] = anchors[b].delta * EaseFade(anchors[b].i - i, Len(anchors[b].delta));
-            }
-            for (int i = 0; i < n; i++) heights[i] += corr[i];
-            return eased;
-        }
-
-        static double RawLength(RoadWay w)
+        internal static double RawLength(RoadWay w)
         {
             double l = 0;
             if (w.Nodes != null) for (int i = 1; i < w.Nodes.Count; i++) l += math.length(w.Nodes[i].Minus(w.Nodes[i - 1]));
@@ -1104,7 +951,7 @@ namespace Rally.Roads
         /// DTM sample runs up the rock face over the mouth, or on a bridge abutment's slope; the fitted ground keeps the trend.
         /// Ways shorter than 40 m keep their raw ends.
         /// </summary>
-        static void EndGround(double[] ground, double[] along)
+        internal static void EndGround(double[] ground, double[] along)
         {
             int n = ground.Length;
             if (n < 2 || along[n - 1] < 2 * EndFitTo) return;
@@ -1124,7 +971,7 @@ namespace Rally.Roads
         /// all along: the portal's DTM sample is on the rock face (a 9 m connector between a gorge bridge and a portal at Trolljuvet
         /// climbed 10 m, and the tunnel followed it).
         /// </summary>
-        static void PortalEnds(RoadWay way, double[] ground, double[] along, HashSet<long> portalNodes)
+        internal static void PortalEnds(RoadWay way, double[] ground, double[] along, HashSet<long> portalNodes)
         {
             int n = ground.Length;
             if (n < 2 || portalNodes.Count == 0 || along[n - 1] >= 2 * EndFitTo) return;
@@ -1136,9 +983,9 @@ namespace Rally.Roads
 
         /// <summary>
         /// The ground outside a tube's portal: a line through the ground 10–30 m out along the tube's end direction (where the road
-        /// comes in), read at the portal; +∞ when that ground is not loaded or the tube is too short to have a direction.
+        /// comes in), read at the portal; +∞ when the tube is too short to have a direction.
         /// </summary>
-        static double OutsideGround(List<double2> samples, bool start, Func<Utm33, float> ground, Func<Utm33, bool> known)
+        internal static double OutsideGround(List<double2> samples, bool start, Func<Utm33, float> ground)
         {
             int n = samples.Count;
             if (n < 2) return double.PositiveInfinity;
@@ -1149,27 +996,10 @@ namespace Rally.Roads
             {
                 var q = end + dir * d;
                 var u = new Utm33(q.x, q.y);
-                if (known != null && !known(u)) return double.PositiveInfinity;
                 xy.Add(new double2(d, ground(u)));
             }
             double v = FitAtZero(xy);
             return double.IsNaN(v) ? double.PositiveInfinity : v;
-        }
-
-        /// <summary>Samples over ground that is not loaded take the nearest loaded sample's ground (left alone if there is none).</summary>
-        static void HoldKnownGround(double[] ground, bool[] unknown)
-        {
-            int n = ground.Length;
-            var next = new int[n];
-            for (int i = n - 1, k = -1; i >= 0; i--) { if (!unknown[i]) k = i; next[i] = k; }
-            if (next[0] < 0) return;   // nothing known along the way
-            var src = (double[])ground.Clone();
-            for (int i = 0, last = -1; i < n; i++)
-            {
-                if (!unknown[i]) { last = i; continue; }
-                int a = last, b = next[i];
-                ground[i] = src[a < 0 ? b : b < 0 ? a : (i - a <= b - i ? a : b)];
-            }
         }
 
         /// <summary>Runs of one material shorter than <paramref name="min"/> samples take the material before them (or after, at the start).</summary>
@@ -1209,7 +1039,7 @@ namespace Rally.Roads
         /// crosses water (a ford never). Fills the per-sample flags; <paramref name="along"/> is the distance along the
         /// samples, <paramref name="wetAt"/> which samples are over water (for the deck clearance).
         /// </summary>
-        static List<BridgeSpan> FindBridges(RoadWay way, LaneSpec spec, List<double2> samples, Func<Utm33, float> ground, Func<double2, bool> wet,
+        internal static List<BridgeSpan> FindBridges(RoadWay way, LaneSpec spec, List<double2> samples, Func<Utm33, float> ground, Func<double2, bool> wet,
             bool[] bridge, bool[] pier, out double[] along, out bool[] wetAt)
         {
             int n = samples.Count;
@@ -1228,26 +1058,54 @@ namespace Rally.Roads
             return Bridges.MarkSpans(along, core, bridge, pier);
         }
 
-        /// <summary>
-        /// Split a graded way into junction-to-junction links (both directions). Junctions are the raw OSM
-        /// nodes shared with another way; their graded sample is the nearest point, because Chaikin keeps
-        /// pinned nodes in place but Resample's arithmetic is not bit-exact.
-        /// </summary>
-        void AddLinks(RoadWay way, GradedWay g, Dictionary<long, int> nodeCount, bool[] pavedAt, string kind, List<long> tileLinks)
+        /// <summary>A way's consecutive pieces (meeting where it crosses a region border) as one piece: one line through the border.</summary>
+        static NetPiece Joined(List<NetPiece> parts)
         {
-            var cuts = new List<(long node, int index)>();
-            int from = 0;
-            for (int i = 0; i < way.Nodes.Count; i++)
+            var first = parts[0]; var last = parts[parts.Count - 1];
+            var j = new NetPiece
             {
-                bool junction = i == 0 || i == way.Nodes.Count - 1 || nodeCount[NodeKey(way.Nodes[i])] > 1;
-                if (!junction) continue;
-                var p = new double2(way.Nodes[i].E, way.Nodes[i].N);
-                int best = from; double bestD = double.PositiveInfinity;
-                for (int k = from; k < g.Points.Count; k++) { double d = math.distancesq(g.Points[k], p); if (d < bestD) { bestD = d; best = k; } }
-                cuts.Add((NodeKey(way.Nodes[i]), best));
-                nodes[NodeKey(way.Nodes[i])] = way.Nodes[i];
-                from = best;
+                Way = first.Way, Raw = first.Raw, Part = first.Part, Tunnel = first.Tunnel, Class = first.Class, RawLength = first.RawLength, WayLength = first.WayLength,
+                Spec = first.Spec, Ring = first.Ring, StartsWayEnd = first.StartsWayEnd, EndsWayEnd = last.EndsWayEnd, SightKmh = first.SightKmh,
+                Points = new List<double2>(), Nodes = new List<(long, int)>(), Shared = new List<(long, int)>(), Min = first.Min, Max = first.Max,
+            };
+            var h = new List<double>(); var s = new List<float>(); var cov = new List<bool>(); var br = new List<bool>(); var pr = new List<bool>(); var sight = new List<bool>();
+            bool allSight = true;
+            foreach (var pc in parts)
+            {
+                int skip = j.Points.Count > 0 ? 1 : 0, off = j.Points.Count - skip;
+                for (int i = skip; i < pc.Points.Count; i++)
+                {
+                    j.Points.Add(pc.Points[i]); h.Add(pc.Heights[i]); s.Add(pc.S[i]); cov.Add(pc.Covered[i]); br.Add(pc.Bridge[i]); pr.Add(pc.Pier[i]);
+                    sight.Add(pc.Sight != null && pc.Sight[i]);
+                }
+                allSight &= pc.Sight != null;
+                foreach (var (node, smp) in pc.Nodes) if (smp >= skip) j.Nodes.Add((node, off + smp));
+                foreach (var (node, smp) in pc.Shared) if (smp >= skip) j.Shared.Add((node, off + smp));
+                j.Min = math.min(j.Min, pc.Min); j.Max = math.max(j.Max, pc.Max);
             }
+            j.Heights = h.ToArray(); j.S = s.ToArray(); j.Covered = cov.ToArray(); j.Bridge = br.ToArray(); j.Pier = pr.ToArray();
+            j.Sight = allSight ? sight.ToArray() : null;
+            return j;
+        }
+
+        /// <summary>
+        /// Split a network piece into junction-to-junction links (both directions). Junctions are the OSM nodes shared with another
+        /// way (exactly on their samples) and the piece's ends: the way's ends, or where it crosses into the next region (a node
+        /// of the link graph there too, so a walk goes on into the next region's piece).
+        /// </summary>
+        void AddLinks(NetPiece g, bool[] pavedAt, int pavedOffset, List<long> tileLinks)
+        {
+            var way = g.Raw;
+            string kind = way.Tags["highway"];
+            var cuts = new List<(long node, int index)>();
+            int last = g.Points.Count - 1;
+            void Cut(long key, int index, Utm33 at) { if (cuts.Count > 0 && cuts[cuts.Count - 1].index == index) return; cuts.Add((key, index)); nodes[key] = at; }
+            var p0 = new Utm33(g.Points[0].x, g.Points[0].y);
+            Cut(g.StartsWayEnd ? NodeKey(way.Nodes[0]) : NodeKey(p0), 0, g.StartsWayEnd ? way.Nodes[0] : p0);
+            foreach (var (node, smp) in g.Shared)
+                if (smp > 0 && smp < last) Cut(node, smp, new Utm33(g.Points[smp].x, g.Points[smp].y));
+            var pn = new Utm33(g.Points[last].x, g.Points[last].y);
+            Cut(g.EndsWayEnd ? NodeKey(way.Nodes[way.Nodes.Count - 1]) : NodeKey(pn), last, g.EndsWayEnd ? way.Nodes[way.Nodes.Count - 1] : pn);
             bool barred = IsBarred(way.Tags), tunnel = g.Tunnel == TunnelKind.Tube;
             byte cls = ClassOf(kind);
             for (int c = 0; c + 1 < cuts.Count; c++)
@@ -1271,7 +1129,7 @@ namespace Rally.Roads
                 }
                 if (length < 1f) continue;
                 int pavedCount = 0;
-                for (int i = ia; i <= ib; i++) if (pavedAt[i]) pavedCount++;
+                for (int i = ia; i <= ib; i++) if (pavedAt[pavedOffset + i]) pavedCount++;
                 bool paved = pavedCount * 2 >= ib - ia + 1;   // a link carries its majority material
                 var fwd = new RoadLink { Id = way.Id, From = a, To = b, Length = length, Curvature = turn / (length / 100f), Climb = math.abs(hs[hs.Length - 1] - hs[0]) / length, Paved = paved, Barred = barred, Tunnel = tunnel, RoadClass = cls, Points = pts, Heights = hs };
                 var backPts = new List<double2>(pts); backPts.Reverse();
@@ -1330,130 +1188,17 @@ namespace Rally.Roads
             return best;
         }
 
-        /// <summary>
-        /// roads.js junction easing: wherever this way meets a road already in the network (its ends,
-        /// T-junctions, crossings) its height is eased onto that road over ±FadeJ samples (60 m), so roads
-        /// meet without a step and the carve never has two heights for one spot.
-        /// </summary>
-        void EaseOntoJunctions(long wayId, List<double2> samples, double[] heights, bool[] covered, bool[] bridge, List<BridgeSpan> spans, bool tube, byte cls, double rawLength)
-        {
-            if (buckets.Count == 0) return;   // not SegmentCount: that is only summed when the tile is done, and ways of the same tile must ease onto each other too
-            // A deck between its abutments never takes another road's height (that road passes under it), and a deck more
-            // than PassOver above or below this way's grade is a road passing over or under it, not a junction.
-            // Likewise a tube between its portals: it passes under whatever is over it and meets roads only at its ends.
-            bool OnSpan(int i)
-            {
-                if (tube) return i > 0 && i < samples.Count - 1;
-                if (bridge == null || !bridge[i]) return false;
-                foreach (var sp in spans) if (i > sp.I0 && i < sp.I1) return true;
-                return false;
-            }
-            bool PassesOver(in RoadHit q, int i) => (q.Bridge || q.Tunnel) && math.abs(q.RoadY - heights[i]) > PassOver;
-            int lastHit = -FadeJ;
-            for (int i = 0; i < samples.Count; i++)
-            {
-                if (i - lastHit < 4 || OnSpan(i)) continue;   // one anchor per 20 m of shared road
-                if (!Nearest(new Utm33(samples[i].x, samples[i].y), 4, RoadLayer.Any, wayId, out var q) || q.Distance > 2.5 || PassesOver(q, i) || (q.Tunnel && !tube)) continue;
-                double delta = q.RoadY - heights[i];
-                lastHit = i;
-                if (math.abs(delta) < 0.02) continue;
-                for (int k = -FadeJ; k <= FadeJ; k++)
-                {
-                    int j = i + k;
-                    if (j < 0 || j >= samples.Count) continue;
-                    heights[j] += delta * (1 - math.abs(k) / (double)FadeJ);
-                }
-            }
-            // Near another road (its flat band plus JunctionFlat) this way takes that road's height exactly (it is flat
-            // across): the car's ground and the ribbon follow whichever centre line is nearest, so the two must agree
-            // where their surfaces overlap or a junction is a step. Beyond, the way ramps back to its own grade over
-            // JunctionRamp: the offset it took fades out with a smoothstep. Roads are graded major first, so it is the
-            // side road that conforms.
-            var ownBefore = (double[])heights.Clone();
-            var conformed = new bool[samples.Count];
-            var at = new double[samples.Count];
-            bool any = false;
-            for (int i = 0; i < samples.Count; i++)
-            {
-                if (i > 0) at[i] = at[i - 1] + math.distance(samples[i], samples[i - 1]);
-                if (!OnSpan(i) && Nearest(new Utm33(samples[i].x, samples[i].y), 30, RoadLayer.Any, wayId, out var q) && !PassesOver(q, i) && (tube || !q.Tunnel) && q.Distance <= RoadConstants.FlatHalf(q.Half) + RoadConstants.CarveApron + JunctionFlat)
-                {
-                    heights[i] = q.RoadY; conformed[i] = true; any = true;
-                    // A deck's / tunnel's ribbon does not reach back over the land: the road meeting it draws its own up to the
-                    // abutment / portal. Nor does a ribbon reach past its way's last sample (UnderAnother).
-                    covered[i] = q.Distance <= RoadConstants.FlatHalf(q.Half) && !q.Bridge && !q.Tunnel && UnderAnother(samples[i], wayId, q.RoadY, cls, rawLength);
-                }
-            }
-            // A segment is left to the other road only if its middle is under one too: two ends on two different roads (a
-            // short connector between them) or a way leaving a road's band between its samples left a hole (2026-11-22).
-            for (int i = 0; i + 1 < samples.Count; i++)
-                if (covered[i] && covered[i + 1] && !UnderAnother((samples[i] + samples[i + 1]) * 0.5, wayId, (heights[i] + heights[i + 1]) * 0.5, cls, rawLength))
-                    covered[i + 1] = false;
-            if (!any) return;
-            var own = (double[])heights.Clone();
-            for (int i = 0; i < samples.Count; i++)
-            {
-                if (conformed[i]) continue;
-                int nearest = -1; double gap = JunctionRamp;
-                for (int j = i - 1; j >= 0 && at[i] - at[j] < gap; j--) if (conformed[j]) { nearest = j; gap = at[i] - at[j]; break; }
-                for (int j = i + 1; j < samples.Count && at[j] - at[i] < gap; j++) if (conformed[j]) { nearest = j; gap = at[j] - at[i]; break; }
-                if (nearest < 0) continue;
-                // The offset the conformed sample took fades out (smoothstep), the way keeps its own grade under it.
-                double t = gap / JunctionRamp; t = t * t * (3 - 2 * t);
-                heights[i] = own[i] + (heights[nearest] - ownBefore[nearest]) * (1 - t);
-            }
-        }
-
-        /// <summary>
-        /// Another road's drawn surface lies over <paramref name="p"/>: within that road's flat band across one of its segments,
-        /// projected inside the segment (a ribbon ends square at its way's last sample), at this height, and that road outranks
-        /// this one (<see cref="Outranks"/>). The nearest-road distance alone also counted a point just past another way's end:
-        /// a way going on from where another ended (or a side road at a bend where the through road is split) was not drawn
-        /// over its first 5 m, and nothing else was. Without the rank, two ways graded in different orders (a tile set again)
-        /// could each leave a junction to the other (2026-11-22).
-        /// </summary>
-        bool UnderAnother(double2 p, long wayId, double y, byte cls, double rawLength)
-        {
-            double reach = RoadConstants.FlatHalf(maxHalf) + SegReach;
-            int bx0 = (int)math.floor((p.x - reach) / Cell), bx1 = (int)math.floor((p.x + reach) / Cell);
-            int bz0 = (int)math.floor((p.y - reach) / Cell), bz1 = (int)math.floor((p.y + reach) / Cell);
-            for (int bz = bz0; bz <= bz1; bz++)
-                for (int bx = bx0; bx <= bx1; bx++)
-                {
-                    if (!buckets.TryGetValue(Key(bx, bz), out var list)) continue;
-                    foreach (var seg in list)
-                    {
-                        if (seg.Id == wayId || seg.Bridge || seg.Tunnel) continue;
-                        if (!graded.TryGetValue(seg.Id, out var other) || !Outranks(other, seg.Id, cls, rawLength, wayId)) continue;
-                        double2 ab = seg.B - seg.A;
-                        double l2 = math.lengthsq(ab);
-                        if (l2 == 0) continue;
-                        double t = math.dot(p - seg.A, ab) / l2;
-                        if (t < 0 || t > 1) continue;
-                        // Not on the square end of that road's ribbon (its way's first or last sample): a road leaving a junction
-                        // where the other road ends runs along that edge, and was drawn by neither.
-                        double len = math.sqrt(l2);
-                        if (t * len < EndMargin && math.distancesq(seg.A, other.Points[0]) < 1e-6 || (1 - t) * len < EndMargin && math.distancesq(seg.B, other.Points[other.Points.Count - 1]) < 1e-6) continue;
-                        if (math.distance(p, seg.A + ab * t) <= RoadConstants.FlatHalf(seg.Lanes.Half) && math.abs(math.lerp(seg.Ya, seg.Yb, t) - y) < CoverStep) return true;
-                    }
-                }
-            return false;
-        }
-
-        /// <summary>A ribbon stands in for another way's only this close to that way's height (the car would feel a step).</summary>
-        const double CoverStep = 0.3;
-        /// <summary>A point this close to the square end of another way's ribbon (along it) is not under that ribbon.</summary>
-        const double EndMargin = 0.5;
-
-        /// <summary>The order roads are graded in (major class first, then the longer way, then the lower id), fixed whatever the load order.</summary>
-        static bool Outranks(GradedWay a, long aId, byte cls, double rawLength, long id)
-            => a.Class != cls ? a.Class < cls : a.RawLength != rawLength ? a.RawLength > rawLength : aId < id;
-
         public void RemoveTile(TileKey key)
         {
             complete.Remove(key);
             inputs.Remove(key);
-            dirty.Remove(key);
+            if (regionsByTile.TryGetValue(key, out var regions))
+            {
+                regionsByTile.Remove(key);
+                foreach (var r in regions)
+                    if (networkUse.TryGetValue(r, out var u)) { networkUse[r] = u - 1; if (u - 1 <= 0 && !idleNetworks.Contains(r)) idleNetworks.Add(r); }
+                TrimNetworks();
+            }
             if (!byTile.TryGetValue(key, out var owned)) return;
             foreach (var (bk, seg) in owned)
             {
@@ -1466,8 +1211,6 @@ namespace Rally.Roads
             SegmentCount -= owned.Count;
             byTile.Remove(key);
             surfaceByTile.Remove(key);
-            foreach (var id in waysByTile[key]) if (graded.TryGetValue(id, out var g) && --g.Refs <= 0) { graded.Remove(id); UnregisterNodes(id, g); Unlink(id, g); }
-            waysByTile.Remove(key);
             foreach (var lk in linksByTile[key])
             {
                 if (!linkRefs.TryGetValue(lk, out var r)) continue;
@@ -1486,9 +1229,8 @@ namespace Rally.Roads
         public bool Nearest(Utm33 p, double limit, RoadLayer layer, out RoadHit hit) => Nearest(p, limit, layer, 0, out hit);
 
         /// <summary>
-        /// <see cref="Nearest(Utm33, double, RoadLayer, out RoadHit)"/> ignoring way <paramref name="exclude"/> (0: none). A way graded
-        /// again still has its old segments in the buckets: its junction easing must look past them, or the old copy of itself
-        /// hid the road it meets and the regraded way came out differently from a first grading (load-order seams).
+        /// <see cref="Nearest(Utm33, double, RoadLayer, out RoadHit)"/> ignoring way <paramref name="exclude"/> (0: none): the roads near a
+        /// way's own samples (the continuity survey's notes on its gaps).
         /// </summary>
         bool Nearest(Utm33 p, double limit, RoadLayer layer, long exclude, out RoadHit hit)
         {

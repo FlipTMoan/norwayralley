@@ -1,0 +1,718 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Diagnostics;
+using Rally.Core;
+using Rally.Geo;
+using Rally.World;
+using Unity.Mathematics;
+
+namespace Rally.Roads
+{
+    /// <summary>An OSM road region on the fixed grid: coarse tiles [I·3, I·3+2] × [J·3, J·3+2] (≈ 6 × 6 km, Gameplay.RoadRegions).</summary>
+    public readonly struct RegionKey : IEquatable<RegionKey>, IComparable<RegionKey>
+    {
+        public readonly int I, J;
+        public RegionKey(int i, int j) { I = i; J = j; }
+        public static double Size => (double)TileScheduler.CoarseSize * RoadNetwork.RegionTiles;
+        public Bounds25833 Bounds => new Bounds25833(I * Size, J * Size, (I + 1) * Size, (J + 1) * Size);
+        public static RegionKey Of(double2 p) => new RegionKey((int)math.floor(p.x / Size), (int)math.floor(p.y / Size));
+        public bool Contains(double2 p) => Of(p).Equals(this);
+        public bool Equals(RegionKey o) => I == o.I && J == o.J;
+        public override bool Equals(object obj) => obj is RegionKey k && Equals(k);
+        public override int GetHashCode() => (I * 73856093) ^ (J * 19349663);
+        public int CompareTo(RegionKey o) => J != o.J ? J.CompareTo(o.J) : I.CompareTo(o.I);
+        public override string ToString() => $"Region({I},{J})";
+
+        /// <summary>The regions a box touches (1, 2 or 4 for a padded tile), in a fixed order.</summary>
+        public static List<RegionKey> Touching(double minE, double minN, double maxE, double maxN)
+        {
+            var list = new List<RegionKey>(4);
+            int i0 = (int)math.floor(minE / Size), i1 = (int)math.floor(maxE / Size), j0 = (int)math.floor(minN / Size), j1 = (int)math.floor(maxN / Size);
+            for (int j = j0; j <= j1; j++) for (int i = i0; i <= i1; i++) list.Add(new RegionKey(i, j));
+            return list;
+        }
+    }
+
+    /// <summary>
+    /// One way's stretch inside one region (the whole way when it does not cross a region border): the canonical centre line,
+    /// heights, stations and flags that every tile cuts its runs from (<see cref="RoadNetwork"/>).
+    /// </summary>
+    public sealed class NetPiece
+    {
+        public long Way; public RoadWay Raw;
+        /// <summary>Order along the way (0 for the piece holding the way's start).</summary>
+        public int Part;
+        public List<double2> Points; public double[] Heights;
+        /// <summary>Station: the raw OSM arc length along the whole way (one station system per way, whichever region computes it).</summary>
+        public float[] S;
+        public bool[] Bridge, Pier, Covered;
+        /// <summary><see cref="RoadSample.ShortSight"/> per sample for <see cref="SightKmh"/> (null: not a two-way road at 70 km/h or more).</summary>
+        public bool[] Sight; public int SightKmh;
+        public TunnelKind Tunnel;
+        /// <summary>The first / last sample is the OSM way's end (else the point where the way crosses into the next region).</summary>
+        public bool StartsWayEnd, EndsWayEnd;
+        /// <summary>Every OSM node of the piece (node key, nearest sample); shared nodes are exactly on their sample.</summary>
+        public List<(long node, int sample)> Nodes;
+        /// <summary>The nodes another way of the region shares (or this one again): the junction table's nodes and the link graph's.</summary>
+        public List<(long node, int sample)> Shared;
+        public double2 Min, Max;
+        public byte Class; public double RawLength; public float WayLength;
+        public LaneSpec Spec;
+        /// <summary>A roundabout ring (tagged, closed and short, or found from its shape).</summary>
+        public bool Ring;
+    }
+
+    /// <summary>
+    /// The road network of one region (plan_20261127_road_network_heights), built once from the region's whole Overpass answer
+    /// and a ground function, so nothing depends on which map tiles are loaded or in which order:
+    /// <list type="bullet">
+    /// <item>every way is cut where it crosses a region border; a region owns the pieces inside it, so each junction node is
+    /// solved by exactly one region, with every way through it (they all intersect the region);</item>
+    /// <item>plan line per piece (<see cref="RoadGraph.SmoothPlan"/>), resampled per section between its anchors (shared nodes,
+    /// border points, ends) so every shared node is a sample; stations from the raw OSM arc length;</item>
+    /// <item>decks of tagged bridges and tubes keep the existing deck / tube grading, worked out over the whole raw way and
+    /// read at the station; spans found from water keep the per-piece deck grading; both are fixed in the fit;</item>
+    /// <item>a border point is pinned to the 1-D fit of the way alone over ±<see cref="PinWindow"/> m of raw line (same in both
+    /// regions);</item>
+    /// <item>heights: <see cref="NetworkFit"/> over all pieces together — ground, curvature (<see cref="Lambda"/> by class),
+    /// one height per shared node, junction plateaus tied (<see cref="TieWeight"/>);</item>
+    /// <item>then the covered flags (rank rule), sight flags and node lists.</item>
+    /// </list>
+    /// </summary>
+    public sealed class RoadNetwork
+    {
+        public const int RegionTiles = 3;
+        /// <summary>Raw arc length either side of a border point over which its pin is fitted (m).</summary>
+        public const double PinWindow = 300;
+        /// <summary>Ground weight per metre of road (the unit the curvature weights are relative to).</summary>
+        public const double GroundWeight = 1;
+        /// <summary>Weight of a junction plateau tie (a sample on another road's flat band near a node they share).</summary>
+        public const double TieWeight = 2e5;
+        /// <summary>A tie only where the first fit (without ties) left the two roads within this of each other (m).</summary>
+        public const double TieMaxStep = 1.5;
+        /// <summary>A tie only within this far (m, along both roads) of a node they share, or of the tied road's own way end.</summary>
+        public const double TieAlong = 25;
+
+        /// <summary>The cut-off wavelength of the fit by road class (m): longer is smoother (λ = (L / 2π)⁴, ground weight 1/m).</summary>
+        public static double CutoffM(byte cls) { switch (cls) { case 0: return 400; case 1: return 340; case 2: return 300; case 3: return 260; case 5: return 160; default: return 200; } }
+        public static double Lambda(byte cls) { double l = CutoffM(cls) / (2 * math.PI); return l * l * l * l; }
+
+        public readonly RegionKey Key;
+        public readonly List<NetPiece> Pieces = new List<NetPiece>();
+        public Dictionary<long, int> NodeCount;
+        public HashSet<long> PublicJunctions;
+        /// <summary>Build statistics: total and fit milliseconds of work, the largest step, samples, separators, CG iterations, residual.</summary>
+        /// <summary>Steps in which no garbage collection ran: their 95th percentile and largest; steps a collection ran in.</summary>
+        public double StepP95Ms, WorstStepNoGcMs; public int GcSteps;
+        public double WorkMs, FitMs, WorstStepMs, Residual; public int Samples, Separators, Iterations, Steps, Ties, TieCount;
+
+        RoadNetwork(RegionKey key) { Key = key; }
+
+        /// <summary>Work per phase of the last build (ms): pieces, pins, variables, ties, fit, heights, cover.</summary>
+        public double[] PhaseMs = new double[7], PhaseMaxMs = new double[7], PhaseMaxNoGcMs = new double[7];
+        /// <summary>The fit's own split (NetworkFit.PartMs): assembly, chain elimination, CG, back-substitution.</summary>
+        public double[] FitPartMs, FitStepMax;
+
+        static RoadWay Stand(RoadWay w, List<Utm33> nodes) => new RoadWay { Id = w.Id, Tags = w.Tags, Nodes = nodes };
+
+        /// <summary>
+        /// Build the region's network in steps of at most <paramref name="stepMs"/> (and within the frame's streaming budget).
+        /// <paramref name="data"/>: the region's answer (every way that intersects it, whole); <paramref name="ground"/>: the natural
+        /// ground anywhere the region's pieces, their border windows and its tubes reach; <paramref name="wet"/> (optional): the
+        /// water for bridges found from the map.
+        /// </summary>
+        public static IEnumerator BuildSteps(RegionKey key, RoadGraphData data, Func<Utm33, float> ground, Func<double2, bool> wet, Action<RoadNetwork> done, double stepMs = 4)
+        {
+            var net = new RoadNetwork(key);
+            var sw = Stopwatch.StartNew();
+            double work = 0;
+            bool Over() => sw.Elapsed.TotalMilliseconds > stepMs || !WorkBudget.Left;
+            int cur = 0; double inStep = 0;
+            int gcAt = GC.CollectionCount(0);
+            var stepTimes = new List<double>(256);
+            void Mark()
+            {
+                double t = sw.Elapsed.TotalMilliseconds; work += t; net.WorstStepMs = math.max(net.WorstStepMs, t); net.Steps++; net.PhaseMs[cur] += t - inStep; net.PhaseMaxMs[cur] = math.max(net.PhaseMaxMs[cur], t); inStep = 0;
+                // A step the garbage collector ran in is counted apart: its pause is the whole heap's, not this step's work.
+                int gc = GC.CollectionCount(0);
+                if (gc != gcAt) { net.GcSteps++; gcAt = gc; } else { stepTimes.Add(t); net.PhaseMaxNoGcMs[cur] = math.max(net.PhaseMaxNoGcMs[cur], t); }
+            }
+            void Phase(int k) { double t = sw.Elapsed.TotalMilliseconds; net.PhaseMs[cur] += t - inStep; inStep = t; cur = k; }
+            var ways = data?.Ways ?? new List<RoadWay>();
+            // Topology from the whole answer: complete for every node inside the region.
+            var nodeCount = new Dictionary<long, int>();
+            var wayEnds = new Dictionary<long, List<(RoadWay way, bool start)>>();
+            var drivable = new List<RoadWay>();
+            foreach (var way in ways)
+            {
+                if (ProfileGrader.LaneSpecFor(way.Tags) == null || way.Nodes == null || way.Nodes.Count < 2) continue;
+                drivable.Add(way);
+                if ((drivable.Count & 511) == 0 && Over()) { Mark(); yield return null; sw.Restart(); }
+                foreach (var p in way.Nodes) { var k = RoadGraph.NodeKey(p); nodeCount[k] = nodeCount.TryGetValue(k, out var c) ? c + 1 : 1; }
+                foreach (var (k, start) in new[] { (RoadGraph.NodeKey(way.Nodes[0]), true), (RoadGraph.NodeKey(way.Nodes[way.Nodes.Count - 1]), false) })
+                {
+                    if (!wayEnds.TryGetValue(k, out var l)) wayEnds[k] = l = new List<(RoadWay, bool)>(2);
+                    l.Add((way, start));
+                }
+            }
+            net.NodeCount = nodeCount;
+            if (Over()) { Mark(); yield return null; sw.Restart(); }
+            net.PublicJunctions = new HashSet<long>();
+            for (var pj = RoadGraph.PublicJunctionsSteps(ways, net.PublicJunctions, Over); pj.MoveNext();) { Mark(); yield return null; sw.Restart(); }
+            if (Over()) { Mark(); yield return null; sw.Restart(); }
+            var rings = new Dictionary<long, (double2 c, double r)>();
+            for (var rs = RoadGraph.FindRingsSteps(ways, wayEnds, rings, Over); rs.MoveNext();) { Mark(); yield return null; sw.Restart(); }
+            if (Over()) { Mark(); yield return null; sw.Restart(); }
+            var portalNodes = new HashSet<long>();
+            foreach (var way in drivable)
+                if (Tunnels.KindOf(way.Tags) == TunnelKind.Tube) { portalNodes.Add(RoadGraph.NodeKey(way.Nodes[0])); portalNodes.Add(RoadGraph.NodeKey(way.Nodes[way.Nodes.Count - 1])); }
+            float G(double2 p) => ground(new Utm33(p.x, p.y));
+            double Gc(double2 p) => math.max(RoadGraph.MinGradeGround, G(p));
+            var rb = key.Bounds;
+            // ---- Pieces: plan, samples, stations, flags, fixed profiles.
+            var fixedH = new List<double[]>();     // per piece: fixed height per sample (NaN: fitted)
+            var layered = new List<bool[]>();      // per piece: inside a deck or a tube (not its ends): crosses other layers, joins nothing
+            var target = new List<double[]>();     // per piece: the ground the fit pulls towards
+            var along = new List<double[]>();      // per piece: plan arc length per sample
+            var rawProfiles = new Dictionary<long, (double[] st, double[] h)>();
+            var anchors = new List<(int raw, int plan)>();
+            foreach (var way in drivable)
+            {
+                var spec = ProfileGrader.LaneSpecFor(way.Tags).Value;
+                int nn = way.Nodes.Count;
+                var raw = new List<double2>(nn);
+                foreach (var p in way.Nodes) raw.Add(new double2(p.E, p.N));
+                bool any = false;
+                foreach (var p in raw) if (key.Contains(p)) { any = true; break; }
+                for (int i = 0; !any && i + 1 < nn; i++) any = RoadGraph.Crosses(raw[i], raw[i + 1], rb.MinE, rb.MinN, rb.MaxE, rb.MaxN);
+                if (!any) continue;
+                var rawSt = new double[nn];
+                for (int i = 1; i < nn; i++) rawSt[i] = rawSt[i - 1] + math.distance(raw[i], raw[i - 1]);
+                double rawLen = rawSt[nn - 1];
+                var tunnel = Tunnels.KindOf(way.Tags);
+                bool tube = tunnel == TunnelKind.Tube, tagged = !tube && Bridges.IsBridgeTag(way.Tags);
+                byte cls = way.Tags.TryGetValue("highway", out var hk) ? RoadGraph.ClassOf(hk) : (byte)9;
+                int part = 0;
+                foreach (var (region, pts, idx, st, startEnd, endEnd) in Cut(raw, rawSt))
+                {
+                    int me = part++;
+                    if (!region.Equals(key) || pts.Count < 2) continue;   // another region's piece
+                    var nodes = new List<Utm33>(pts.Count);
+                    foreach (var p in pts) nodes.Add(new Utm33(p.x, p.y));
+                    var stand = Stand(way, nodes);
+                    var plan = RoadGraph.SmoothPlan(stand, pts, wayEnds, nodeCount, anchors);
+                    var samples = ResampleSections(plan, anchors, out var anchorSample);
+                    if (rings.TryGetValue(way.Id, out var circle)) RoadGraph.OntoCircle(samples, circle.c, circle.r, !startEnd, !endEnd);
+                    int n = samples.Count;
+                    // Stations from the raw arc length at the anchors, plan arc scaled in between.
+                    var S = new float[n]; var arc = new double[n];
+                    for (int i = 1; i < n; i++) arc[i] = arc[i - 1] + math.distance(samples[i], samples[i - 1]);
+                    for (int a = 0; a + 1 < anchors.Count; a++)
+                    {
+                        int sa = anchorSample[a], sb = anchorSample[a + 1];
+                        double r0 = st[anchors[a].raw], r1 = st[anchors[a + 1].raw], pl = arc[sb] - arc[sa];
+                        for (int i = sa; i <= sb; i++) S[i] = (float)(pl > 1e-9 ? r0 + (arc[i] - arc[sa]) * (r1 - r0) / pl : r0);
+                    }
+                    var piece = new NetPiece
+                    {
+                        Way = way.Id, Raw = way, Part = me, Points = samples, S = S, Tunnel = tunnel, StartsWayEnd = startEnd, EndsWayEnd = endEnd,
+                        Class = cls, RawLength = rawLen, WayLength = (float)rawLen, Spec = spec, Bridge = new bool[n], Pier = new bool[n], Covered = new bool[n],
+                        Ring = RoadGraph.IsRoundabout(way) || rings.ContainsKey(way.Id),
+                    };
+                    // OSM nodes of the piece: shared ones exactly at their anchor sample, the others at the nearest sample.
+                    var rawNodes = new List<Utm33>(); var rawIdx = new List<int>();
+                    for (int i = 0; i < pts.Count; i++) if (idx[i] >= 0) { rawNodes.Add(nodes[i]); rawIdx.Add(i); }
+                    var ns = rawNodes.Count > 0 ? RoadGraph.NodeSamples(Stand(way, rawNodes), samples) : new List<(long, int)>();
+                    var exact = new Dictionary<int, int>();
+                    for (int a = 0; a < anchors.Count; a++) exact[anchors[a].raw] = anchorSample[a];
+                    for (int k = 0; k < ns.Count; k++) if (exact.TryGetValue(rawIdx[k], out var es)) ns[k] = (ns[k].Item1, es);
+                    piece.Nodes = ns;
+                    double2 lo = samples[0], hi = samples[0];
+                    foreach (var p in samples) { lo = math.min(lo, p); hi = math.max(hi, p); }
+                    piece.Min = lo; piece.Max = hi;
+                    // Ground and fixed heights.
+                    var g = new double[n]; var fx = new double[n]; var lay = new bool[n];
+                    for (int i = 0; i < n; i++) { g[i] = Gc(samples[i]); fx[i] = double.NaN; }
+                    if (tube || tagged)
+                    {
+                        if (!rawProfiles.TryGetValue(way.Id, out var prof)) rawProfiles[way.Id] = prof = tube ? TubeProfile(raw, ground) : DeckProfile(raw, ground, wet);
+                        for (int i = 0; i < n; i++) fx[i] = Interp(prof.st, prof.h, S[i]);
+                        if (tagged)
+                        {
+                            var core = new bool[n]; for (int i = 0; i < n; i++) core[i] = true;
+                            Bridges.MarkSpans(arc, core, piece.Bridge, piece.Pier);
+                            for (int i = 0; i < n; i++) piece.Bridge[i] = true;
+                        }
+                        for (int i = 0; i < n; i++) lay[i] = !(i == 0 && startEnd || i == n - 1 && endEnd);
+                    }
+                    else
+                    {
+                        var spans = RoadGraph.FindBridges(stand, spec, samples, ground, wet, piece.Bridge, piece.Pier, out _, out var wetAt);
+                        // Way ends: the fitted end ground (a portal's rock face, an abutment's slope); not at a region border.
+                        if (spans.Count == 0 || !piece.Bridge[0] && !piece.Bridge[n - 1])
+                        {
+                            var ends = (double[])g.Clone();
+                            RoadGraph.EndGround(ends, arc);
+                            if (startEnd && endEnd) { RoadGraph.PortalEnds(stand, ends, arc, portalNodes); g = ends; }   // the whole way: as graded before
+                            else { if (startEnd) g[0] = ends[0]; if (endEnd) g[n - 1] = ends[n - 1]; }
+                        }
+                        if (spans.Count > 0)
+                        {
+                            // The existing deck grading over the piece, fixed on its spans.
+                            var deck = (double[])g.Clone();
+                            Bridges.BridgeRaw(deck, arc, spans);
+                            var dh = ProfileGrader.SmoothRoadHeights(deck, ProfileGrader.SampleStep, pinEnds: true);
+                            Bridges.ApplyProfile(samples, arc, dh, spans, wetAt, p => G(p));
+                            foreach (var sp in spans) { for (int i = sp.I0; i <= sp.I1; i++) fx[i] = dh[i]; for (int i = sp.I0 + 1; i < sp.I1; i++) lay[i] = true; }
+                        }
+                    }
+                    net.Pieces.Add(piece); fixedH.Add(fx); target.Add(g); along.Add(arc); layered.Add(lay);
+                    if (Over()) { Mark(); yield return null; sw.Restart(); }
+                }
+            }
+            Phase(1);
+            // ---- Border pins: both regions fit the way alone over the same raw window.
+            for (int pi = 0; pi < net.Pieces.Count; pi++)
+            {
+                var pc = net.Pieces[pi];
+                for (int e = 0; e < 2; e++)
+                {
+                    if (e == 0 ? pc.StartsWayEnd : pc.EndsWayEnd) continue;
+                    int i = e == 0 ? 0 : pc.Points.Count - 1;
+                    if (!double.IsNaN(fixedH[pi][i])) continue;   // a deck or a tube: its own profile
+                    fixedH[pi][i] = BorderPin(pc.Raw, pc.S[i], pc.Class, ground);
+                }
+                if (Over()) { Mark(); yield return null; sw.Restart(); }
+            }
+            Phase(2);
+            // ---- The fit: variables (one per shared node), data, sequences, fixed values, ties.
+            var fit = new NetworkFit();
+            var dataTerms = new List<(int v, double g, double w)>(); var fixes = new List<(int v, double h)>(); var seqs = new List<(int[] v, double[] at, double l)>();
+            var nodeVar = new Dictionary<long, int>();
+            var vars = new List<int[]>();
+            for (int pi = 0; pi < net.Pieces.Count; pi++)
+            {
+                var pc = net.Pieces[pi]; int n = pc.Points.Count;
+                var v = new int[n];
+                for (int i = 0; i < n; i++) v[i] = -1;
+                pc.Shared = new List<(long, int)>();
+                foreach (var (node, smp) in pc.Nodes)
+                {
+                    if (!nodeCount.TryGetValue(node, out var c) || c < 2) continue;
+                    pc.Shared.Add((node, smp));
+                    // A deck or a tube passes over / under whatever shares a node with it between its ends (another layer, not a junction).
+                    if (layered[pi][smp]) continue;
+                    if (!nodeVar.TryGetValue(node, out var nv)) nodeVar[node] = nv = fit.AddVariable();
+                    if (v[smp] < 0) v[smp] = nv;
+                }
+                for (int i = 0; i < n; i++) if (v[i] < 0) v[i] = fit.AddVariable();
+                vars.Add(v);
+                var arc = along[pi]; var fx = fixedH[pi]; var g = target[pi];
+                for (int i = 0; i < n; i++)
+                {
+                    if (!double.IsNaN(fx[i])) { fixes.Add((v[i], fx[i])); continue; }
+                    double len = ((i > 0 ? arc[i] - arc[i - 1] : 0) + (i + 1 < n ? arc[i + 1] - arc[i] : 0)) / 2;
+                    dataTerms.Add((v[i], g[i], GroundWeight * math.max(len, 0.5)));
+                }
+                seqs.Add((v, arc, Lambda(pc.Class)));
+                if (Over()) { Mark(); yield return null; sw.Restart(); }
+            }
+            int varCount = fit.Count;
+            IEnumerator Fill(NetworkFit f)
+            {
+                for (int k = 0; k < varCount; k++) f.AddVariable();
+                for (int k = 0; k < dataTerms.Count; k++) { var d = dataTerms[k]; f.AddData(d.v, d.g, d.w); if ((k & 8191) == 8191 && Over()) yield return null; }
+                foreach (var x in fixes) f.Fix(x.v, x.h);
+                foreach (var q in seqs) f.AddSequence(q.v, q.at, q.l);
+            }
+            net.Samples = fit.Count;
+            if (Over()) { Mark(); yield return null; sw.Restart(); }
+            Phase(3);
+            var index = new SegIndex(net.Pieces);
+            for (int pi = 0; pi < net.Pieces.Count; pi++) { index.AddPiece(pi); if ((pi & 63) == 63 && Over()) { Mark(); yield return null; sw.Restart(); } }
+            var candidates = new List<(int s, int a, int b, double t)>();
+            for (var ties = TieCandidates(net, index, vars, along, fixedH, candidates, Over); ties.MoveNext();) { Mark(); yield return null; sw.Restart(); }
+            Phase(4);
+            // First without ties; then the junction plateaus: only samples already within TieMaxStep of the road they lie on (a road
+            // on another level next to a junction — a terrace, a retaining wall — is not pulled onto it), and fitted again.
+            fit = new NetworkFit();
+            for (var fill = Fill(fit); fill.MoveNext();) { Mark(); yield return null; sw.Restart(); }
+            if (Over()) { Mark(); yield return null; sw.Restart(); }
+            for (var solve = fit.SolveSteps(stepMs); solve.MoveNext();) { Mark(); yield return null; sw.Restart(); }
+            var x1 = fit.X;
+            int tied = 0;
+            NetworkFit fit2 = null;
+            foreach (var c in candidates)
+            {
+                if (math.abs(x1[c.s] - math.lerp(x1[c.a], x1[c.b], c.t)) >= TieMaxStep) continue;
+                if (fit2 == null) { fit2 = new NetworkFit(); for (var fill = Fill(fit2); fill.MoveNext();) { Mark(); yield return null; sw.Restart(); } }
+                // One way, as the old conform: the minor road is pulled onto the major road's first-fit height there; the major road does
+                // not move (coupling both ways let a ring of ties across a cluster carry the outranking roads 8 m under the ground:
+                // Lillehammer w00, the E6 at Jernbanetorget).
+                fit2.AddData(c.s, math.lerp(x1[c.a], x1[c.b], c.t), TieWeight);
+                tied++;
+            }
+            double fit1Ms = fit.Ms;
+            if (fit2 != null)
+            {
+                fit = fit2;
+                if (Over()) { Mark(); yield return null; sw.Restart(); }
+                for (var solve = fit.SolveSteps(stepMs); solve.MoveNext();) { Mark(); yield return null; sw.Restart(); }
+            }
+            net.Ties = tied; net.TieCount = candidates.Count;
+            Phase(5);
+            net.FitMs = fit.Ms + (fit2 != null ? fit1Ms : 0); net.FitPartMs = fit.PartMs; net.FitStepMax = fit.StepMax; net.Separators = fit.Separators; net.Iterations = fit.Iterations; net.Residual = fit.Residual;
+            for (int pi = 0; pi < net.Pieces.Count; pi++)
+            {
+                var pc = net.Pieces[pi]; var v = vars[pi]; int n = v.Length;
+                pc.Heights = new double[n];
+                for (int i = 0; i < n; i++) pc.Heights[i] = fit.IsFixed(v[i]) ? fit.X[v[i]] : math.max(RoadGraph.MinGradeGround, fit.X[v[i]]);
+            }
+            if (Over()) { Mark(); yield return null; sw.Restart(); }
+            Phase(6);
+            // ---- Covered flags (rank rule) and sight flags, from the region's own pieces.
+            var nearA = new List<(int, int)>(256); var nearB = new List<(int, int)>(256);
+            for (int pi = 0; pi < net.Pieces.Count; pi++)
+            {
+                for (var cv = Cover(net.Pieces[pi], index, nearA, nearB, Over); cv.MoveNext();) { Mark(); yield return null; sw.Restart(); }
+                Sight(net.Pieces[pi], net.PublicJunctions);
+                if (Over()) { Mark(); yield return null; sw.Restart(); }
+            }
+            Mark();
+            net.WorkMs = work;
+            stepTimes.Sort();
+            if (stepTimes.Count > 0) { net.StepP95Ms = stepTimes[(int)(0.95 * (stepTimes.Count - 1))]; net.WorstStepNoGcMs = stepTimes[stepTimes.Count - 1]; }
+            done(net);
+        }
+
+        static double Interp(double[] st, double[] h, double s)
+        {
+            int n = st.Length;
+            if (s <= st[0]) return h[0];
+            if (s >= st[n - 1]) return h[n - 1];
+            int lo = 0, hi = n - 1;
+            while (hi - lo > 1) { int mid = (lo + hi) >> 1; if (st[mid] <= s) lo = mid; else hi = mid; }
+            double t = (s - st[lo]) / math.max(1e-9, st[hi] - st[lo]);
+            return math.lerp(h[lo], h[hi], t);
+        }
+
+        /// <summary>
+        /// The way's raw polyline cut where it crosses a region border: each piece's region, points (the raw nodes inside plus the
+        /// crossing points at its ends), raw index per point (−1 for a crossing point), raw stations, and whether its ends are the
+        /// way's ends. Every stretch between crossings belongs to the region of its middle, so a node exactly on a border cuts too.
+        /// </summary>
+        static List<(RegionKey region, List<double2> pts, List<int> idx, List<double> st, bool startEnd, bool endEnd)> Cut(List<double2> raw, double[] rawSt)
+        {
+            double size = RegionKey.Size;
+            var result = new List<(RegionKey, List<double2>, List<int>, List<double>, bool, bool)>();
+            List<double2> pts = null; List<int> idx = null; List<double> st = null; RegionKey cur = default;
+            var ts = new List<double>(6);
+            int last = raw.Count - 1;
+            for (int i = 0; i < last; i++)
+            {
+                double2 a = raw[i], b = raw[i + 1];
+                if (math.distancesq(a, b) < 1e-12) continue;
+                ts.Clear(); ts.Add(0);
+                for (int k = (int)math.floor(math.min(a.x, b.x) / size) + 1; k <= (int)math.floor(math.max(a.x, b.x) / size); k++)
+                { double t = (k * size - a.x) / (b.x - a.x); if (t > 1e-9 && t < 1 - 1e-9) ts.Add(t); }
+                for (int k = (int)math.floor(math.min(a.y, b.y) / size) + 1; k <= (int)math.floor(math.max(a.y, b.y) / size); k++)
+                { double t = (k * size - a.y) / (b.y - a.y); if (t > 1e-9 && t < 1 - 1e-9) ts.Add(t); }
+                ts.Sort(); ts.Add(1);
+                double segLen = rawSt[i + 1] - rawSt[i];
+                for (int q = 0; q + 1 < ts.Count; q++)
+                {
+                    double t0 = ts[q], t1 = ts[q + 1];
+                    if (t1 - t0 < 1e-12) continue;
+                    var region = RegionKey.Of(a + (b - a) * ((t0 + t1) / 2));
+                    if (pts == null || !region.Equals(cur))
+                    {
+                        // A new piece starts here: at the way's start, at a raw node on a border, or at a crossing point.
+                        var p0 = a + (b - a) * t0; int i0 = t0 == 0 ? i : -1; double s0 = rawSt[i] + segLen * t0;
+                        if (pts != null)
+                        {
+                            if (t0 > 0) { pts.Add(p0); idx.Add(i0); st.Add(s0); }   // at a raw node the piece already ends there
+                            result.Add((cur, pts, idx, st, idx[0] == 0, false));
+                        }
+                        pts = new List<double2> { p0 }; idx = new List<int> { i0 }; st = new List<double> { s0 }; cur = region;
+                    }
+                    if (t1 < 1) continue;   // the crossing point after this stretch is added when the next piece starts
+                    pts.Add(b); idx.Add(i + 1); st.Add(rawSt[i + 1]);
+                }
+            }
+            if (pts != null && pts.Count >= 2) result.Add((cur, pts, idx, st, idx[0] == 0, idx[idx.Count - 1] == last));
+            return result;
+        }
+
+        /// <summary>
+        /// The plan line resampled per section between consecutive anchors (<see cref="ProfileGrader.ResampleEven"/>, 5 m): every
+        /// anchor (a shared node, a border point, an end) is a sample. Fills the sample index of each anchor.
+        /// </summary>
+        static List<double2> ResampleSections(List<double2> plan, List<(int raw, int plan)> anchors, out List<int> anchorSample)
+        {
+            anchorSample = new List<int>(anchors.Count);
+            var o = new List<double2>(plan.Count * 2);
+            // Anchors in plan order, one per plan index (the last one kept: the piece's end).
+            var kept = new List<(int raw, int plan)>(anchors.Count);
+            foreach (var an in anchors)
+            {
+                if (kept.Count > 0 && an.plan <= kept[kept.Count - 1].plan) { if (an.raw == anchors[anchors.Count - 1].raw && kept.Count > 1) kept[kept.Count - 1] = an; continue; }
+                kept.Add(an);
+            }
+            anchors.Clear(); anchors.AddRange(kept);
+            o.Add(plan[anchors[0].plan]);
+            anchorSample.Add(0);
+            var sub = new List<double2>();
+            for (int a = 0; a + 1 < anchors.Count; a++)
+            {
+                sub.Clear();
+                for (int i = anchors[a].plan; i <= anchors[a + 1].plan; i++) sub.Add(plan[i]);
+                var r = ProfileGrader.ResampleEven(sub, ProfileGrader.SampleStep);
+                for (int k = 1; k < r.Count; k++) o.Add(r[k]);
+                anchorSample.Add(o.Count - 1);
+            }
+            return o;
+        }
+
+        /// <summary>Raw polyline every 5 m of raw arc length (and its end), with those stations.</summary>
+        static (List<double2> pts, double[] st) RawResample(List<double2> raw)
+        {
+            var pts = ProfileGrader.ResampleEven(raw, ProfileGrader.SampleStep);
+            double len = 0; for (int i = 1; i < raw.Count; i++) len += math.distance(raw[i], raw[i - 1]);
+            var st = new double[pts.Count];
+            for (int i = 0; i < pts.Count; i++) st[i] = math.min(i * ProfileGrader.SampleStep, len);
+            st[pts.Count - 1] = len;
+            return (pts, st);
+        }
+
+        /// <summary>A tube's profile over its whole raw line: <see cref="Tunnels.Profile"/> between its portals' heights read from the
+        /// ground outside them (the DTM at a portal node runs up the rock face), lowered under the sea.</summary>
+        static (double[] st, double[] h) TubeProfile(List<double2> raw, Func<Utm33, float> ground)
+        {
+            var (pts, st) = RawResample(raw);
+            int n = pts.Count;
+            var sea = new bool[n];
+            for (int i = 1; i + 1 < n; i++) sea[i] = ground(new Utm33(pts[i].x, pts[i].y)) < 0.1f;
+            double PortalY(double r, double outside) => r - outside > RoadConstants.TunnelWall * 2 ? r : math.min(r, outside);
+            double g0 = ground(new Utm33(pts[0].x, pts[0].y)), g1 = ground(new Utm33(pts[n - 1].x, pts[n - 1].y));
+            double y0 = PortalY(g0, RoadGraph.OutsideGround(pts, true, ground)), y1 = PortalY(g1, RoadGraph.OutsideGround(pts, false, ground));
+            return (st, Tunnels.Profile(st, math.max(RoadGraph.MinGradeGround, y0), math.max(RoadGraph.MinGradeGround, y1), sea));
+        }
+
+        /// <summary>A tagged bridge's deck over its whole raw line: the existing deck grading (bank to bank, smoothed, arch, clearance).</summary>
+        static (double[] st, double[] h) DeckProfile(List<double2> raw, Func<Utm33, float> ground, Func<double2, bool> wet)
+        {
+            var (pts, st) = RawResample(raw);
+            int n = pts.Count;
+            var g = new double[n]; var wetAt = new bool[n];
+            for (int i = 0; i < n; i++) { g[i] = math.max(RoadGraph.MinGradeGround, ground(new Utm33(pts[i].x, pts[i].y))); wetAt[i] = wet != null && wet(pts[i]); }
+            var spans = new List<BridgeSpan> { new BridgeSpan(0, n - 1) };
+            Bridges.BridgeRaw(g, st, spans);
+            var h = ProfileGrader.SmoothRoadHeights(g, ProfileGrader.SampleStep, pinEnds: true);
+            Bridges.ApplyProfile(pts, st, h, spans, wetAt, p => ground(new Utm33(p.x, p.y)));
+            return (st, h);
+        }
+
+        /// <summary>The height where a way crosses a region border: the way alone fitted over ±PinWindow of its raw line, sampled every
+        /// 5 m from the crossing (the same samples, ground and weights whichever region asks).</summary>
+        static double BorderPin(RoadWay way, double sX, byte cls, Func<Utm33, float> ground)
+        {
+            var raw = new List<double2>(way.Nodes.Count);
+            foreach (var p in way.Nodes) raw.Add(new double2(p.E, p.N));
+            var rawSt = new double[raw.Count];
+            for (int i = 1; i < raw.Count; i++) rawSt[i] = rawSt[i - 1] + math.distance(raw[i], raw[i - 1]);
+            double len = rawSt[raw.Count - 1], step = ProfileGrader.SampleStep;
+            int kLo = -(int)math.floor(math.min(PinWindow, sX) / step), kHi = (int)math.floor(math.min(PinWindow, len - sX) / step);
+            var g = new List<double>(); var at = new List<double>();
+            int seg = 0, zero = -kLo;
+            for (int k = kLo; k <= kHi; k++)
+            {
+                double s = sX + k * step;
+                while (seg + 2 < raw.Count && rawSt[seg + 1] < s) seg++;
+                while (seg > 0 && rawSt[seg] > s) seg--;
+                double t = math.saturate((s - rawSt[seg]) / math.max(1e-9, rawSt[seg + 1] - rawSt[seg]));
+                var p = math.lerp(raw[seg], raw[seg + 1], t);
+                g.Add(math.max(RoadGraph.MinGradeGround, ground(new Utm33(p.x, p.y)))); at.Add(k * step);
+            }
+            if (g.Count < 3) return g[zero];
+            return NetworkFit.FitLine(g, at, Lambda(cls), GroundWeight)[zero];
+        }
+
+        // ---- Segments of the region's pieces (48 m cells by their middle) for the ties and the covered flags. ----------------
+
+        sealed class SegIndex
+        {
+            public const double Cell = 48;
+            public readonly List<NetPiece> Pieces;
+            public readonly Dictionary<long, List<(int piece, int k)>> Buckets = new Dictionary<long, List<(int, int)>>();
+            public float MaxFlat = RoadConstants.FlatHalf(5.25f);
+            public SegIndex(List<NetPiece> pieces) { Pieces = pieces; }
+            public void AddPiece(int pi)
+            {
+                var pc = Pieces[pi];
+                MaxFlat = math.max(MaxFlat, RoadConstants.FlatHalf(pc.Spec.Half));
+                for (int k = 0; k + 1 < pc.Points.Count; k++)
+                {
+                    long b = Key((pc.Points[k] + pc.Points[k + 1]) * 0.5);
+                    if (!Buckets.TryGetValue(b, out var l)) Buckets[b] = l = new List<(int, int)>(8);
+                    l.Add((pi, k));
+                }
+            }
+            public static long Key(double2 p) => ((long)math.floor(p.x / Cell) << 32) ^ (uint)(long)math.floor(p.y / Cell);
+            /// <summary>Every segment whose middle is within reach + half a segment of p, into <paramref name="output"/> (cleared).</summary>
+            public void Near(double2 p, double reach, List<(int piece, int k)> output)
+            {
+                output.Clear();
+                double r = reach + ProfileGrader.SampleStep;
+                int bx0 = (int)math.floor((p.x - r) / Cell), bx1 = (int)math.floor((p.x + r) / Cell);
+                int bz0 = (int)math.floor((p.y - r) / Cell), bz1 = (int)math.floor((p.y + r) / Cell);
+                for (int bz = bz0; bz <= bz1; bz++)
+                    for (int bx = bx0; bx <= bx1; bx++)
+                        if (Buckets.TryGetValue(((long)bx << 32) ^ (uint)bz, out var l)) output.AddRange(l);
+            }
+        }
+
+        static bool Layered(NetPiece pc, int k) => pc.Tunnel == TunnelKind.Tube || pc.Bridge[k] && pc.Bridge[k + 1];
+
+        /// <summary>
+        /// Junction plateaus: a sample on another road's flat band is tied to that
+        /// road's height there, when the two share a node within <see cref="TieAlong"/> along both, or the sample is that close to
+        /// its own way's end (a side road ending on a road without a shared node). Ground roads only (decks and tubes meet roads at
+        /// shared nodes, which are one variable).
+        /// </summary>
+        static IEnumerator TieCandidates(RoadNetwork net, SegIndex index, List<int[]> vars, List<double[]> along, List<double[]> fixedH, List<(int s, int a, int b, double t)> output, Func<bool> over)
+        {
+            var near = new List<(int piece, int k)>(256);
+            var shared = new List<Dictionary<int, double>>(net.Pieces.Count);
+            for (int pi = 0; pi < net.Pieces.Count; pi++)
+            {
+                var d = new Dictionary<int, double>();
+                var pc = net.Pieces[pi];
+                foreach (var (node, smp) in pc.Nodes)
+                    if (net.NodeCount.TryGetValue(node, out var c) && c > 1 && !d.ContainsKey(vars[pi][smp])) d[vars[pi][smp]] = along[pi][smp];
+                shared.Add(d);
+                if ((pi & 63) == 63 && over()) yield return null;
+            }
+            double reach = index.MaxFlat;
+            for (int pi = 0; pi < net.Pieces.Count; pi++)
+            {
+                var pc = net.Pieces[pi]; var arc = along[pi]; int n = pc.Points.Count;
+                if (pc.Tunnel == TunnelKind.Tube) continue;
+                for (int i = 0; i < n; i++)
+                {
+                    if (pc.Bridge[i] || !double.IsNaN(fixedH[pi][i])) continue;
+                    var p = pc.Points[i];
+                    int bestQ = -1, bestK = 0; double bestScore = double.PositiveInfinity, bestT = 0;
+                    index.Near(p, reach, near);
+                    foreach (var (qi, k) in near)
+                    {
+                        var q = net.Pieces[qi];
+                        // Only onto a road that outranks this one (as the old conform): ties both ways between two roads side by side
+                        // projected onto each other at offset places and held both flat (a pair of roads 10 m off the ground).
+                        if (q.Way == pc.Way || Layered(q, k) || !Outranks(q, pc)) continue;
+                        double2 a = q.Points[k], ab = q.Points[k + 1] - a;
+                        double l2 = math.lengthsq(ab); if (l2 < 1e-12) continue;
+                        double tRaw = math.dot(p - a, ab) / l2;
+                        // Not past the other road's square end (a way going on from where it ends is not on it).
+                        if (tRaw < 0 && k == 0 && q.StartsWayEnd || tRaw > 1 && k + 2 == q.Points.Count && q.EndsWayEnd) continue;
+                        double t = math.saturate(tRaw), dist = math.distance(p, a + ab * t);
+                        double flat = RoadConstants.FlatHalf(q.Spec.Half);
+                        // Only on its flat band: tied 6 m beyond it, short connectors ending on a road were pulled onto it whole (an 8 m
+                        // stub and a one-way pair at Drammen x_four sat 0.9 m under the ground and the terrain showed over them).
+                        if (dist > flat) continue;
+                        double score = dist - flat;
+                        if (score < bestScore) { bestScore = score; bestQ = qi; bestK = k; bestT = t; }
+                    }
+                    if (bestQ < 0) continue;
+                    var qv = vars[bestQ]; int va = qv[bestK], vb = qv[bestK + 1], vs = vars[pi][i];
+                    if (vs == va || vs == vb) continue;
+                    double qArc = along[bestQ][bestK] + bestT * (along[bestQ][bestK + 1] - along[bestQ][bestK]);
+                    bool close = pc.StartsWayEnd && arc[i] <= TieAlong || pc.EndsWayEnd && arc[n - 1] - arc[i] <= TieAlong;
+                    if (!close)
+                        foreach (var kv in shared[pi])
+                            if (math.abs(kv.Value - arc[i]) <= TieAlong && shared[bestQ].TryGetValue(kv.Key, out var qa) && math.abs(qa - qArc) <= TieAlong) { close = true; break; }
+                    if (close) output.Add((vs, va, vb, bestT));
+                    if ((i & 31) == 31 && over()) yield return null;
+                }
+                if (over()) yield return null;
+            }
+        }
+
+        /// <summary>A ribbon stands in for another way's only this close to that way's height (the car would feel a step).</summary>
+        const double CoverStep = 0.3;
+        /// <summary>A point this close to the square end of another way's ribbon (along it) is not under that ribbon.</summary>
+        const double EndMargin = 0.5;
+
+        static bool Outranks(NetPiece a, NetPiece b) => a.Class != b.Class ? a.Class < b.Class : a.RawLength != b.RawLength ? a.RawLength > b.RawLength : a.Way < b.Way;
+
+        /// <summary>
+        /// <see cref="NetPiece.Covered"/> (the rule RoadGraph's grading used, on the region's own pieces): a sample on the flat band of
+        /// another road that outranks it, at its height, is drawn by that road (the fallback mouths read it).
+        /// </summary>
+        static IEnumerator Cover(NetPiece pc, SegIndex index, List<(int piece, int k)> near, List<(int piece, int k)> near2, Func<bool> over)
+        {
+            int n = pc.Points.Count;
+            bool tube = pc.Tunnel == TunnelKind.Tube;
+            for (int i = 0; i < n; i++)
+            {
+                if (tube && i > 0 && i < n - 1 || pc.Bridge[i]) continue;
+                var p = pc.Points[i];
+                NetPiece best = null; int bestK = 0; double bestScore = double.PositiveInfinity, bestD = 0, bestT = 0;
+                index.Near(p, index.MaxFlat + RoadConstants.CarveApron + RoadGraph.JunctionFlat, near);
+                foreach (var (qi, k) in near)
+                {
+                    var q = index.Pieces[qi];
+                    if (q.Way == pc.Way) continue;
+                    double2 a = q.Points[k], ab = q.Points[k + 1] - a;
+                    double l2 = math.lengthsq(ab); if (l2 == 0) l2 = 1;
+                    double t = math.clamp(math.dot(p - a, ab) / l2, 0, 1), d = math.distance(p, a + ab * t);
+                    if (d > 30) continue;
+                    double score = d - RoadConstants.FlatHalf(q.Spec.Half);
+                    if (score < bestScore) { bestScore = score; best = q; bestK = k; bestD = d; bestT = t; }
+                }
+                if (best == null) continue;
+                bool qBridge = best.Bridge[bestK] && best.Bridge[bestK + 1], qTunnel = best.Tunnel == TunnelKind.Tube;
+                double qy = math.lerp(best.Heights[bestK], best.Heights[bestK + 1], bestT);
+                if ((qBridge || qTunnel) && math.abs(qy - pc.Heights[i]) > RoadGraph.PassOver || (!tube && qTunnel)) continue;
+                if (bestD > RoadConstants.FlatHalf(best.Spec.Half) + RoadConstants.CarveApron + RoadGraph.JunctionFlat) continue;
+                pc.Covered[i] = bestD <= RoadConstants.FlatHalf(best.Spec.Half) && !qBridge && !qTunnel && UnderAnother(p, pc, pc.Heights[i], index, near2);
+                if ((i & 31) == 31 && over()) yield return null;
+            }
+            // A segment is left to the other road only if its middle is under one too.
+            for (int i = 0; i + 1 < n; i++)
+                if (pc.Covered[i] && pc.Covered[i + 1] && !UnderAnother((pc.Points[i] + pc.Points[i + 1]) * 0.5, pc, (pc.Heights[i] + pc.Heights[i + 1]) * 0.5, index, near2))
+                    pc.Covered[i + 1] = false;
+        }
+
+        static bool UnderAnother(double2 p, NetPiece me, double y, SegIndex index, List<(int piece, int k)> near)
+        {
+            index.Near(p, index.MaxFlat, near);
+            foreach (var (qi, k) in near)
+            {
+                var q = index.Pieces[qi];
+                if (q.Way == me.Way || q.Bridge[k] && q.Bridge[k + 1] || q.Tunnel == TunnelKind.Tube || !Outranks(q, me)) continue;
+                double2 a = q.Points[k], b = q.Points[k + 1], ab = b - a;
+                double l2 = math.lengthsq(ab);
+                if (l2 == 0) continue;
+                double t = math.dot(p - a, ab) / l2;
+                if (t < 0 || t > 1) continue;
+                double len = math.sqrt(l2);
+                if (t * len < EndMargin && k == 0 && q.StartsWayEnd || (1 - t) * len < EndMargin && k + 2 == q.Points.Count && q.EndsWayEnd) continue;
+                if (math.distance(p, a + ab * t) <= RoadConstants.FlatHalf(q.Spec.Half) && math.abs(math.lerp(q.Heights[k], q.Heights[k + 1], t) - y) < CoverStep) return true;
+            }
+            return false;
+        }
+
+        /// <summary>N302 sight flags of a two-way road at ≥ 70 km/h (<see cref="RoadGraph.SightFlags"/>), warning lines before public junctions.</summary>
+        static void Sight(NetPiece pc, HashSet<long> publicJunctions)
+        {
+            var way = pc.Raw;
+            int oneway = pc.Ring ? 1 : RoadGraph.OnewayOf(way);
+            if (oneway != 0) return;
+            int sk = way.Maxspeed > 0 ? way.Maxspeed : RoadMarkings.DefaultKmh(way.Kind);
+            if (sk < 70) return;
+            pc.Sight = RoadGraph.SightFlags(pc.Points, pc.Heights, sk); pc.SightKmh = sk;
+            RoadGraph.BeforeJunctions(pc.Sight, pc.Points, pc.Nodes, publicJunctions, sk);
+        }
+    }
+}

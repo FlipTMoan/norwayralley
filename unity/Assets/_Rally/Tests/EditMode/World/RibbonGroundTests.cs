@@ -132,7 +132,9 @@ namespace Rally.Tests.World
                 }
                 Assert.Greater(checkedPts, 300);
                 Assert.Less(worstRibbon, 0.02f, "ribbon = the car's ground; worst at " + worstAt);
-                Assert.Less(worstJunction, 0.16f, "ribbon = the car's ground at the crossing; worst " + junctionAt);
+                // 0.16 → 0.20 (2026-11-27): the track (30 % across the slope) is tied to the main road's height near the node by the
+                // network fit instead of copied, and ramps out of the plateau by the fit's curvature; 19 cm at the track's band edge.
+                Assert.Less(worstJunction, 0.20f, "ribbon = the car's ground at the crossing; worst " + junctionAt);
                 Assert.Less(worstAcross, 0.02f, "straight across the carriageway, edge to edge");
                 Assert.Less(worstTerrain, 0f, "the terrain mesh stays under the ribbon (it meets the shoulder edge EdgeTuck under it); closest at " + terrainAt);
                 // Known limit (README-world): on this deliberately steep (30 %) track the side road's first quad off the main road

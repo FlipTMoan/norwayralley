@@ -55,6 +55,19 @@ namespace Rally.Geo
                 return Task.FromResult(new RoadGraphData { Ways = { way } });
             }
 
+            /// <summary>
+            /// A road region's answer as the live game gets it (Gameplay.RoadRegions): every <paramref name="chunk"/>-metre chunk's road in
+            /// the bounds (each as <see cref="FetchRoads"/> gives it; neighbouring chunks' roads share their end nodes).
+            /// </summary>
+            public Task<RoadGraphData> FetchRegion(Bounds25833 b, double chunk, CancellationToken ct)
+            {
+                var d = new RoadGraphData();
+                for (double n = b.MinN; n < b.MaxN - 1; n += chunk)
+                    for (double e = b.MinE; e < b.MaxE - 1; e += chunk)
+                        d.Ways.AddRange(FetchRoads(new Bounds25833(e, n, e + chunk, n + chunk), ct).Result.Ways);
+                return Task.FromResult(d);
+            }
+
             public Task<Features> FetchFeatures(Bounds25833 b, CancellationToken ct)
             {
                 double e0 = (b.MinE + b.MaxE) / 2, n0 = RoadN(b, e0) + 20;

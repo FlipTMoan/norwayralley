@@ -61,7 +61,7 @@ namespace Rally.Tests.World
             Load(world, key, ground);
             var data = new RoadGraphData(); data.Ways.AddRange(ways);
             var probe = new WaterProbe(null, p => world.BaseHeightAt(p), p => world.IsLoaded(FloatingOrigin.ToWorldXZ(p)), world.InMappedWater);
-            var lines = graph.SetTile(key, data, p => world.BaseHeightAt(p), null, probe.Wet, p => world.IsLoaded(FloatingOrigin.ToWorldXZ(p)));
+            var lines = graph.SetTile(key, data, p => ground(p.E, p.N), null, probe.Wet);   // the region's natural ground (RoadGround)
             world.RecarveWithin(key.Bounds);
             return (world, graph, lines, key);
         }
@@ -235,14 +235,10 @@ namespace Rally.Tests.World
                     {
                         int k = ev[1] - '0';
                         if (ev[0] == 'D') { Load(world, keys[k], ground); continue; }
-                        roads.SetTile(keys[k], Data(), p => world.BaseHeightAt(p), null, null, p => world.IsLoaded(FloatingOrigin.ToWorldXZ(p)));
+                        // The region network reads the region's own natural ground (RoadGround), not the tiles loaded so far.
+                        roads.SetTile(keys[k], Data(), p => ground(p.E, p.N));
                         world.RecarveWithin(new Bounds25833(-500, -500, 3000, 5000));
-                        for (int round = 0; round < 4; round++)   // as GameController: until no tile is left to set again
-                            foreach (var d in roads.TakeDirtyTiles()) { roads.Rebuild(d); world.RecarveWithin(new Bounds25833(-500, -500, 3000, 5000)); }
                     }
-                    Assert.AreEqual(0, roads.TakeDirtyTiles().Count, $"'{events}': tiles set again settle (no ping-pong between the tunnel and its roads)");
-                    foreach (var k in keys) roads.Rebuild(k);
-                    Assert.AreEqual(0, roads.TakeDirtyTiles().Count, $"'{events}': setting a tile again without news flags nothing");
                     var floor = new List<float>();
                     for (double n = 1300; n <= 2800; n += 25) floor.Add(world.HeightAt(At(n, e0)));
                     return (floor.ToArray(), new[] { world.Tiles[keys[0]].Grid.Heights.ToArray(), world.Tiles[keys[1]].Grid.Heights.ToArray() });

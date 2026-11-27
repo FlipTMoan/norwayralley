@@ -116,7 +116,7 @@ namespace Rally.Tests.World
 
             var stepped = new RoadGraph();
             var b = new List<RoadPolyline>();
-            WorkBudget.FrameMs = 0f;          // spent before it starts: a pause after every way
+            WorkBudget.FrameMs = 0f;          // spent before it starts: a pause after every piece (and every step of the region network)
             WorkBudget.BeginFrame();
             var steps = stepped.SetTileSteps(b, key, Ways(), ground);
             int pauses = 0;
@@ -132,7 +132,7 @@ namespace Rally.Tests.World
             // Dropped half way: what was in goes out with it.
             var dropped = new RoadGraph();
             steps = dropped.SetTileSteps(new List<RoadPolyline>(), key, Ways(), ground);
-            steps.MoveNext(); steps.MoveNext();
+            while (dropped.SegmentCount == 0 && steps.MoveNext()) { }   // the region's network first, then the tile's first runs
             Assert.Greater(dropped.SegmentCount, 0);
             Assert.IsFalse(dropped.HasTile(key), "half graded is not 'the tile's roads are in' (the free-drive start waited on it and picked another road)");
             Assert.IsTrue(stepped.HasTile(key), "graded to the end");

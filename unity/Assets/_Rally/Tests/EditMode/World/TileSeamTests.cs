@@ -260,25 +260,6 @@ namespace Rally.Tests.World
             finally { UnityEngine.Object.DestroyImmediate(mw); UnityEngine.Object.DestroyImmediate(me); }
         }
 
-        [Test]
-        public void Grading_DoesNotDiveToSeaLevel_WhereTheGroundIsNotLoaded_AndRegradesWhenItIs()
-        {
-            var west = new TileKey(TileKind.Coarse, 2, 3); var east = new TileKey(TileKind.Coarse, 3, 3);
-            double border = east.Origin.E, n = west.Origin.N + 1000;
-            var data = new RoadGraphData(); data.Ways.Add(Way(1, "tertiary", n, border - 600, border + 600));
-            bool eastLoaded = false;
-            Func<Utm33, bool> known = p => p.E < border || eastLoaded;
-            Func<Utm33, float> ground = p => known(p) ? 400f + (float)(p.E - border) * 0.05f : 0f;   // not loaded reads 0, as TileWorld does
-            var roads = new RoadGraph();
-            roads.SetTile(west, data, ground, null, null, known);
-            Assert.IsTrue(roads.Nearest(new Utm33(border + 40, n), 5, out var hit));
-            Assert.Greater(hit.RoadY, 395f, "over the not-yet-loaded tile the road holds the last known ground, not the sea");
-            eastLoaded = true;
-            roads.SetTile(east, data, ground, null, null, known);
-            Assert.IsTrue(roads.Nearest(new Utm33(border + 500, n), 5, out var far));
-            Assert.AreEqual(400f + 500 * 0.05f, far.RoadY, 0.5f, "graded again on the real ground once it is in");
-        }
-
         /// <summary>
         /// Three coarse tiles in a row on a 300 m mountain, a road over all three, a side road climbing across a border.
         /// Ground and roads arrive in many orders (a tile's roads before its neighbours' ground, the last tile very late);
@@ -320,16 +301,10 @@ namespace Rally.Tests.World
                         else
                         {
                             if (ev.EndsWith("x")) continue;   // a road answer that is dropped (never applied)
-                            roads.SetTile(keys[k], Data(), p => world.BaseHeightAt(p), null, null, p => world.IsLoaded(FloatingOrigin.ToWorldXZ(p)));
+                            // The region networks read the regions' natural ground (RoadGround), loaded tiles or not.
+                            roads.SetTile(keys[k], Data(), p => mountain(p.E, p.N));
                             var b = keys[k].Bounds;
                             world.QueueRecarveWithin(new Bounds25833(b.MinE - RoadGraph.TilePad, b.MinN - RoadGraph.TilePad, b.MaxE + RoadGraph.TilePad, b.MaxN + RoadGraph.TilePad));
-                            // As GameController does: tiles cut from a grading that was just replaced are set again and re-carved.
-                            foreach (var d in roads.TakeDirtyTiles())
-                            {
-                                roads.Rebuild(d);
-                                var db = d.Bounds;
-                                world.QueueRecarveWithin(new Bounds25833(db.MinE - RoadGraph.TilePad, db.MinN - RoadGraph.TilePad, db.MaxE + RoadGraph.TilePad, db.MaxN + RoadGraph.TilePad));
-                            }
                         }
                     }
                     for (int f = 0; f < 50 && world.RecarvePending > 0; f++) world.Update(FloatingOrigin.ToWorld(new Utm33(7168, 7168), 0), double2.zero, null, 0.02f);

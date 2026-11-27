@@ -581,3 +581,30 @@
   cross the wall in one step and read the mountain. Thin solids need a reach (or thickness) of at least one step.
 - A survey camera placed by fixed offsets from a spot stood on the shoulder once the roads narrowed: place cameras from the road
   (nearest carriageway), not from the old geometry.
+
+## 2026-11-27 — road network per region: a hash that made assembly quadratic, a solver that stopped early, ties that formed ladders
+- The first region build took 62 s of CPU for 98 k samples (2 s for 26 k: superlinear). An offline bench over the dumped live inputs
+  (ways + the 25 ground tiles per region, `TmpNetBench`) showed 55 s in *matrix assembly*: the separator pair key `(min << 32) | max`
+  hashes in .NET to `min ^ max`, so every diagonal entry hashed to 0. Rule: a `long` key built from two ints must not be `hi << 32 | lo`
+  in a `Dictionary`; use `min * count + max` (or a custom comparer), and bench before guessing.
+- Jacobi-preconditioned CG on the separator system stopped at its iteration cap with heights up to 0.47 m off the exact solution (a full
+  solve needed ~6 800 iterations); a minimum-degree LDLᵀ of the same (nearly planar) system is exact and faster. Measure a solver's
+  error against a solve to machine precision, not its residual.
+- Junction "plateau" ties both ways between two roads side by side projected each onto the other at offset places and forced both flat:
+  a service spur and its residential road 10 m under the ground. Ties go one way only (onto the road that outranks), and only where a
+  first fit without ties already has the two within 1.5 m. A soft constraint between two curves must not form cycles.
+- `SmoothThrough` looked for a pinned vertex anywhere ahead on the smoothed line; on a P-shaped way (its last node is also a middle one)
+  it found the loop's end. Harmless while only pins were pulled, but section stations and node samples built on it were compressed 3 × (a
+  grade p99 of 56 %). Chaikin keeps vertex k near index k·2^rounds: search only there.
+- x_four (the coordinator's blocker): with plateau ties reaching 6 m beyond another road's band and 25 m along, a 26–30 m one-way
+  pair that ends on a bigger road was tied to it almost entirely and the 8 m stub between two cluster nodes followed: the cluster sat
+  0.9 m under the natural ground and the terrain showed over the road. Mesh, UVs, material and the CPU carve all looked right offline
+  (a full recarve changed nothing); only comparing each road's heights with the DTM at the spot found it.
+- The band-only fix then showed terrain over the E6 at Lillehammer w00/w04, which the Drammen-only A/B had not covered: the ties were
+  soft *couplings*, and a ring of them across a cluster carried the outranking carriageways 8 m under their first fit (the two ended 3 m
+  apart side by side). A conform must be one way (the minor road onto the major road's settled height), not a coupling. Rule: run
+  every A/B on both towns, and look at the sheets of every variant before choosing.
+- A "beyond reach" verdict (a tile that does not build a node) counted as a disagreement in the survey: 185 of 191 "tables disagreeing".
+  Classify a metric's cases before reading its total.
+- A launcher that waits for another step's output file waits forever when that step fails; chain steps by exit, not by files.
+- awk in a decimal-comma locale read "50,000" for every number: `LC_ALL=C` in every measuring one-liner (again).

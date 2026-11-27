@@ -538,6 +538,8 @@ namespace Rally.Editor
                 {
                     long k = (long)Field(o, "Key");
                     if (!verdicts.TryGetValue(k, out var vs)) verdicts[k] = vs = new HashSet<string>();
+                    // A tile that only sees the node beyond its reach does not build it (another tile does): not a verdict.
+                    if ((string)Field(o, "Reason") == "beyond reach") continue;
                     vs.Add(Field(o, "Kind") + " " + (string)Field(o, "Reason"));
                 }
             int disagree = 0; foreach (var vs in verdicts.Values) if (vs.Count > 1) disagree++;
@@ -767,6 +769,16 @@ namespace Rally.Editor
                 int clean = jrows.FindAll(r => Clean(r)).Count;
                 float so = 0, sg = 0; foreach (var r in jrows) { so += r.over; sg += r.gap; }
                 rep.Append(FormattableString.Invariant($"junction tables: {verdicts.Count} nodes, tiles disagreeing on {disagree}\n"));
+                // Which verdicts disagree (a node one tile sees "beyond reach" or cut by its pad is not a fault of the other).
+                var combos = new Dictionary<string, int>();
+                foreach (var vs in verdicts.Values)
+                {
+                    if (vs.Count < 2) continue;
+                    var l = new List<string>(vs); l.Sort(StringComparer.Ordinal);
+                    string c = string.Join(" | ", l); combos[c] = combos.TryGetValue(c, out var cn) ? cn + 1 : 1;
+                }
+                var cl = new List<KeyValuePair<string, int>>(combos); cl.Sort((x, y) => y.Value.CompareTo(x.Value));
+                for (int ci = 0; ci < cl.Count && ci < 8; ci++) rep.Append(FormattableString.Invariant($"  disagreeing {cl[ci].Value}: {cl[ci].Key}\n"));
                 rep.Append(FormattableString.Invariant($"junctions: {jrows.Count}; clean (overlap and gap under 0.5 m² within {JunctionProbeR:0} m): {clean}; mean overlap area {(jrows.Count > 0 ? so / jrows.Count : 0):0.00} m², mean gap area {(jrows.Count > 0 ? sg / jrows.Count : 0):0.00} m²\n"));
                 {
                     // With depth layers two surfaces lying on each other are drawn one over the other: what still flickers is the z-fight area.

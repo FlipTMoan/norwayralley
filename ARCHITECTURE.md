@@ -353,7 +353,7 @@ flowchart LR
   CAR[CarController sets ReferenceY] --> TW
 ```
 
-### Unity tunnels and ways meeting at a node (2026-11-20)
+### Unity tunnels and ways meeting at a node (2026-11-20; heights per region since 2026-11-27)
 
 ```mermaid
 flowchart LR
@@ -361,9 +361,8 @@ flowchart LR
   O --> K{tunnel tag}
   K -->|yes| T[Tunnels.Profile<br/>straight portal to portal<br/>portal height from the ground outside<br/>subsea dip ≤ 8 %]
   K -->|no / gallery| R[ground → EndGround → SmoothRoadHeights pinEnds<br/>bridges: BridgeRaw … ApplyProfile]
-  T --> E[EaseOntoNodes: take the height of ways graded before<br/>at shared OSM nodes · nodeWays registry]
+  T --> E[NetworkFit per road region: one height per shared node<br/>tubes and decks fixed (2026-11-27)]
   R --> E
-  E --> F[FollowAtNodes: followers / tubes whose joint changed<br/>graded again → dirty tiles → Rebuild]
   E --> SEG[segments: Tunnel / Bridge flags]
   SEG --> C[CollectCarveSegments<br/>TunnelOnly · DeckOnly: layer claims<br/>beat ground roads only within PassOver]
   SEG --> TM[TunnelMesh: tube · lamps · portals · galleries<br/>+ wall MeshCollider]
@@ -476,6 +475,34 @@ flowchart LR
   LS --> SH[Rally/Road markings<br/>IsTwoLane, EdgeInset, Wide]
   LS --> MISC[decks, tubes, car ground,<br/>signs, lights, verges]
 ```
+
+### Unity road network per region, fitted heights (2026-11-27)
+Roads are built once per OSM road region (3 × 3 coarse tiles, ≈ 6 km), from the region's whole Overpass answer and the raw coarse
+DTM, so the result does not depend on which tiles are loaded or in which order. Tiles cut runs, segments and links from the networks
+of the regions their padded box touches.
+
+```mermaid
+flowchart LR
+  RR[RoadRegions<br/>region answer] --> NB[RoadNetwork.BuildSteps<br/>4 ms steps + frame budget]
+  RG[RoadGround<br/>raw coarse DTM tiles<br/>3×3 + ring + tube tiles] --> NB
+  NB --> CUT[pieces: ways cut at region borders]
+  CUT --> PL[SmoothPlan per piece<br/>samples per section between anchors<br/>S = raw OSM arc length]
+  PL --> FX[fixed: tagged decks · tubes (whole raw way)<br/>water spans (per piece) · border pins (1-D fit ±300 m)]
+  PL --> FIT[NetworkFit: Σ w(h−g)² + λ(class)(h″)²<br/>one variable per shared node]
+  FX --> FIT
+  FIT -->|first fit| TIE[plateaus, one way: a minor road on the outranking road's flat band<br/>pulled to its first-fit height near a shared node, where within 1.5 m]
+  TIE -->|second fit| SOL[chains: banded Cholesky<br/>separators: min-degree LDLᵀ]
+  SOL --> CV[Covered · sight flags]
+  CV --> NET[(network: NetPiece list)]
+  NET --> ST[RoadGraph.SetTileSteps<br/>pieces in the padded tile, joined across borders<br/>NVDB surface + width per sample]
+  ST --> RUNS[runs · segments · links] --> RIB[RibbonMesh] & CARVE[carve] & CAR[car's ground]
+```
+
+Removed with it: grading per tile (`EaseOntoNodes`, `EaseOntoJunctions`, `FollowAtNodes`, regrade / dirty tiles / `Rebuild`, held ground
+for unloaded tiles) and the roads' wait for the neighbours' DTMs. Measuring tools: `-previewContinuity` writes a `profile:` block
+(|road − natural ground|, fill, cut, grade), `-previewRoadDebug` with `RALLY_ROADCHECK_AT=E,N[,R]` checks a place instead of the car's
+surroundings, `RALLY_RECARVE_ALL=1` carves everything again before the survey; the junction survey no longer counts "beyond reach"
+as a disagreement and lists the disagreeing verdicts.
 
 ### Unity route map: place search (2026-11-20)
 
