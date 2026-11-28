@@ -1,6 +1,6 @@
 # Architecture
 
-_Updated 2026-11-24 (Unity taper pieces for merges, cluster corners chamfered with joining ribbons under the pieces, no compound polygon; Unity clusters as per-node pieces with shared seams (PlanMembers, NodePlan.CutAt), ribbon build as time-budgeted iterators with per-build Scratch; Unity junction templates: one piece per junction from the N-arm generator (JunctionKind.Piece, RibbonMesh.AllPieces, PieceDecals overlay + give-way quads), clusters as compound pieces (PlanClusters / PlanCompound), overlapping pieces back to mouths (ResolvePieceOverlaps); Unity road rendering close-out: signed shoulder cover depth (CoverDepth), GiveWayQuad, kerb carve band 8.75 m; Unity road rendering: depth layers for overlapping roads (RibbonMesh.AssignLayers, UV3, Rally/Road depth bias), shoulders on another carriageway left out, JunctionKind.Merge for merges / clusters / arms that cannot be cut, per-corner kerb radii; Unity smooth crossings P3/P5: fillets carved and the car's ground (IJunctionSurfaces, JunctionPatch), rings from their shape, 9/3 before junctions, NVDB stop/give-way, RibbonMesh.BuildSteps; Unity smooth crossings P2: RibbonMesh.Junctions fillets and junction polygons, Crossing kind, RoadMarkings N302 markings in Rally/Road, fold clamp; Unity speed cameras from NVDB: NvdbSpeedCameras, SpeedCameraPlacement / SpeedCameraLayer, SpeedCameraSystem, SpeedFines (2026 rates), WebcamList + webcam.jslib, SpeedCameraHud; Unity traffic signals from NVDB: NvdbSource.FetchSignals, SignalPlacement / SignalCycle / SignalMesh / SignalLayer, RedLightWatch, GameFlow.OnRedLight; Unity junctions from shared OSM nodes: RoadPolyline.Nodes, RoadJunctions table, RibbonMesh.PlanJunctions cuts and main-road shoulder gaps, smooth crossings P1; Unity road joins 2: SmoothThrough pins, RibbonMesh.EndsOnOtherRoads / Curves; 2026-11-22: Unity road joins: RibbonMesh mitres and junction mouths (UV2 in Rally/Road), RoadGraph.SmoothPlan, dependents index, signs after the other tiles' roads, loading view; Unity road regions: RoadRegions, health-based OverpassMirrors with per-server slots, roads before houses, ShowRoads; Unity MY ROUTES: SavedRouteList, RouteTiles / RoutePrefetch / PinningCache, cache pins skipped by LRU, deflate works in WebGL; Unity continuous roads: link roads, survey `-previewContinuity`; Unity overlay data per type with one pause per service: OverlayFetch / ServiceBreakers; Unity road verges: Bioclimate grid, VergeRules / VergeBuilder / VergeMesh / VergeLayer, Rally/Verge; Unity street lights from NVDB: LightPlacement / LightMesh / LightLayer; 2026-11-20: Unity road arrow and finish gate, surface from the drawn road on stages; Unity road tunnels and avalanche galleries, overpass carve rule, ways meeting at one height; Unity solids: footprint push-out, placement check, swept spins; gravel max 120 km/h; Unity game renamed Grand Tour Norway, start screen / LOG bar / MENU; Unity tile seams and streaming frame budget; Unity route map place search; Unity bridges over water: Roads/Bridges + BridgeMesh, deck-aware TileWorld ground; Unity car chooser: eight cars from Art/Cars incl. two buggies, CarSpec per car; 2026-11-19: Unity road signs; JS road splines, junctions and bridges; 2026-11-16 evening: Unity rewrite layers added)._
+_Updated 2026-11-28 (Unity junction clusters as one surface: RibbonMesh.Union (Clipper2 union, PolyTriangulator), medians kept as kerbed holes; Unity taper pieces for merges, cluster corners chamfered with joining ribbons under the pieces, no compound polygon; Unity clusters as per-node pieces with shared seams (PlanMembers, NodePlan.CutAt), ribbon build as time-budgeted iterators with per-build Scratch; Unity junction templates: one piece per junction from the N-arm generator (JunctionKind.Piece, RibbonMesh.AllPieces, PieceDecals overlay + give-way quads), clusters as compound pieces (PlanClusters / PlanCompound), overlapping pieces back to mouths (ResolvePieceOverlaps); Unity road rendering close-out: signed shoulder cover depth (CoverDepth), GiveWayQuad, kerb carve band 8.75 m; Unity road rendering: depth layers for overlapping roads (RibbonMesh.AssignLayers, UV3, Rally/Road depth bias), shoulders on another carriageway left out, JunctionKind.Merge for merges / clusters / arms that cannot be cut, per-corner kerb radii; Unity smooth crossings P3/P5: fillets carved and the car's ground (IJunctionSurfaces, JunctionPatch), rings from their shape, 9/3 before junctions, NVDB stop/give-way, RibbonMesh.BuildSteps; Unity smooth crossings P2: RibbonMesh.Junctions fillets and junction polygons, Crossing kind, RoadMarkings N302 markings in Rally/Road, fold clamp; Unity speed cameras from NVDB: NvdbSpeedCameras, SpeedCameraPlacement / SpeedCameraLayer, SpeedCameraSystem, SpeedFines (2026 rates), WebcamList + webcam.jslib, SpeedCameraHud; Unity traffic signals from NVDB: NvdbSource.FetchSignals, SignalPlacement / SignalCycle / SignalMesh / SignalLayer, RedLightWatch, GameFlow.OnRedLight; Unity junctions from shared OSM nodes: RoadPolyline.Nodes, RoadJunctions table, RibbonMesh.PlanJunctions cuts and main-road shoulder gaps, smooth crossings P1; Unity road joins 2: SmoothThrough pins, RibbonMesh.EndsOnOtherRoads / Curves; 2026-11-22: Unity road joins: RibbonMesh mitres and junction mouths (UV2 in Rally/Road), RoadGraph.SmoothPlan, dependents index, signs after the other tiles' roads, loading view; Unity road regions: RoadRegions, health-based OverpassMirrors with per-server slots, roads before houses, ShowRoads; Unity MY ROUTES: SavedRouteList, RouteTiles / RoutePrefetch / PinningCache, cache pins skipped by LRU, deflate works in WebGL; Unity continuous roads: link roads, survey `-previewContinuity`; Unity overlay data per type with one pause per service: OverlayFetch / ServiceBreakers; Unity road verges: Bioclimate grid, VergeRules / VergeBuilder / VergeMesh / VergeLayer, Rally/Verge; Unity street lights from NVDB: LightPlacement / LightMesh / LightLayer; 2026-11-20: Unity road arrow and finish gate, surface from the drawn road on stages; Unity road tunnels and avalanche galleries, overpass carve rule, ways meeting at one height; Unity solids: footprint push-out, placement check, swept spins; gravel max 120 km/h; Unity game renamed Grand Tour Norway, start screen / LOG bar / MENU; Unity tile seams and streaming frame budget; Unity route map place search; Unity bridges over water: Roads/Bridges + BridgeMesh, deck-aware TileWorld ground; Unity car chooser: eight cars from Art/Cars incl. two buggies, CarSpec per car; 2026-11-19: Unity road signs; JS road splines, junctions and bridges; 2026-11-16 evening: Unity rewrite layers added)._
 
 Retro Norway Rally is a static, browser-only Three.js game, kept in
 `legacy-js/` while the Unity/WebAssembly rewrite grows in `unity/`
@@ -503,6 +503,58 @@ for unloaded tiles) and the roads' wait for the neighbours' DTMs. Measuring tool
 (|road − natural ground|, fill, cut, grade), `-previewRoadDebug` with `RALLY_ROADCHECK_AT=E,N[,R]` checks a place instead of the car's
 surroundings, `RALLY_RECARVE_ALL=1` carves everything again before the survey; the junction survey no longer counts "beyond reach"
 as a disagreement and lists the disagreeing verdicts.
+
+### Unity junction clusters as one surface (2026-11-28)
+
+Junction clusters as one surface (2026-11-28, tasks/plan_20261128_junction_union.md, `RibbonMesh.Union.cs`): after the templates,
+layers and paved gaps are planned, `UnionIt` finds places near (≤ 40 m) a junction node where drawn carriageways of different runs overlap
+(> 0.2 m, oriented-rectangle test) or lie side by side within `GapPave`, plus nodes that draw arms under another road, piece clusters
+and their joining ways. Two kinds of pairs never start a cluster. The first is the two one-way halves of a dual road (their mapped median
+stays). The second is a short access (service or track under 60 m) beside or under a road; it stays a ribbon, and accesses beside each
+other may merge; a track counts as a driveway whatever its length. Each group then grows. Per run, a stretch reaches from its member nodes, cuts and conflicts out to the first
+cross-section that clears every other run of the cluster by 1.8 m. Runs side by side that never part are cut together on one line across
+them (a joint cut). A run that ends at a joint with a run outside the cluster is cut at its mitred end rows. The outline is the Clipper2
+union (vendored in `Assets/ThirdParty/Clipper2`, in mm integers) of these shapes:
+- the stretches' carriageways;
+- the member nodes' piece and mouth polygons (their norm fillets);
+- today's paved gaps between the runs, trimmed at the cuts;
+- quads that bridge two runs' ends at a joint.
+
+The union is closed by 0.5 m, so only slivers under about 1 m are filled. Each hole is opened by 0.5 m to give round island noses, holes
+under 2 m² are paved, and mapped medians stay holes with kerbs. Every cut is one outline edge set exactly to the ribbon's cross-section.
+A driveway's own cut, or a run-end cut that the outline covers, becomes kerb. `PolyTriangulator` (own code: ear clipping with bridged
+holes, Lawson flips, longest-edge refinement) triangulates two parts: a 1 m kerb band and the core. Where the band cannot be built,
+inside edges are kept to at most 2.5 m. The surface's shader inputs are set to match the ribbon's:
+- UV0.x is the true kerb distance, capped at the half width;
+- one marking code for the whole surface;
+- the along coordinate is blended like the heights;
+- normals point up.
+
+Heights come from the fitted runs (weighted by exp(depth inside each carriageway / 1.5 m)); a kept driveway's mouth adds its own
+heights, fading to nothing at the cluster's carriageways. On the cuts they are the ribbon's rows. The
+surface is one junction polygon, which gives the car's ground and the kerbs for the carve, with carve lines across the inside every 4 m.
+Overlays sit one layer up and 3 cm over the surface. They carry each through run's centre line with the ribbon's own UVs. Its edge line is
+drawn only where the surface ends past it: dashed across a road that meets it at an angle (solid past an access), dashed along a merging
+slip road (one line, the higher-ranked road's, between two marked carriageways where one merges into the other), and absent beside
+another carriageway. The overlays also carry the side arms' give-way and stop quads. Only clusters wholly
+inside one tile are merged, so that tile draws every segment involved. The replaced ribbons are cut, and the member nodes' polygons and
+the inner paved gaps are not written.
+
+```mermaid
+flowchart LR
+  PL[PlanJunctionsIt, ApplyJunctions,<br/>AssignLayers, GapPaving] --> FC[FindClusters: overlaps / side by side<br/>near a node, merges, piece clusters;<br/>not dual halves, not short accesses]
+  FC --> GR[Grow: stretches to clear cuts,<br/>joint cuts, run-end cuts]
+  GR -->|across a tile border, bridge,<br/>no clear cut| KEEP[templates + layers as before]
+  GR --> UN[Clipper2: union of carriageways,<br/>pieces, paved gaps, joint bridges;<br/>close 0.5 m; holes opened 0.5 m]
+  UN --> SN[cuts snapped to the ribbon's<br/>cross-sections; soft cuts may be kerb]
+  SN -->|a hard cut not on the outline| KEEP
+  SN --> TR[PolyTriangulator: kerb band + core,<br/>ear clip, Delaunay flips, refine]
+  TR --> HU[heights from the fitted runs;<br/>kerb distance, along, one code, normals up]
+  HU --> OV[overlays: through runs' markings,<br/>give-way / stop quads]
+  HU --> JS[JunctionPatch: the car's ground,<br/>kerb and inside carve lines]
+  OV --> EM[EmitUnion: surface layer max+2,<br/>overlays above by rank]
+  GR --> AP[Apply: ribbons cut at the cuts,<br/>member polygons and inner gaps dropped]
+```
 
 ### Unity route map: place search (2026-11-20)
 

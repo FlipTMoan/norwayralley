@@ -44,7 +44,7 @@ namespace Rally.Editor
         static string joinSpotsFile;
 
         sealed class RMesh { public double2[] P; public float[] Y; public Vector2[] Uv, Uv1, Uv2, Uv3; public int TarmacIdx; public int[] Tri; }
-        struct RHit { public float Y, U, V, Half, ML, MR, Kerb, G, X, L; public bool Tarmac, Skirt, Jn, KeepL, KeepR; public int M, T, Code, ModeL, ModeR; }
+        struct RHit { public float Y, U, V, Half, ML, MR, Kerb, G, X, L; public bool Tarmac, Skirt, Jn, KeepL, KeepR, Union; public int M, T, Code, ModeL, ModeR; }
         /// <summary>The build has depth layers (UV3: RibbonMesh.AssignLayers) and clips shoulders lying on another carriageway.</summary>
         static bool layered;
         /// <summary>The build's UV scheme has marking codes and mouth modes (P2), else 0 (the old: one pattern, mouths broken).</summary>
@@ -171,7 +171,7 @@ namespace Rally.Editor
                 };
                 h.U = jn ? 0.5f + (h.Half - u) / (2 * h.Half) : u;
                 float cov = 0;
-                if (rm.Uv3 != null) { h.L = rm.Uv3[i0].x * f0 + rm.Uv3[i1].x * f1 + rm.Uv3[i2].x * f2; cov = rm.Uv3[i0].y * f0 + rm.Uv3[i1].y * f1 + rm.Uv3[i2].y * f2; }
+                if (rm.Uv3 != null) { h.L = rm.Uv3[i0].x * f0 + rm.Uv3[i1].x * f1 + rm.Uv3[i2].x * f2; cov = rm.Uv3[i0].y * f0 + rm.Uv3[i1].y * f1 + rm.Uv3[i2].y * f2; h.Union = math.abs(rm.Uv3[i0].y - RibbonMesh.UnionTag) < 0.01f; }
                 h.Kerb = jn ? u : h.Half - math.abs((u - 0.5f) * 2 * h.Half);
                 if (jn) { h.G = m2x; h.X = m2y; h.ML = h.MR = 99f; }
                 else
@@ -250,6 +250,8 @@ namespace Rally.Editor
         {
             public string Kind; public long A, B; public double2 P, Dir; public float Y;
             public float Gap, Over, EdgeOff = -1, DashErr = -1, Step; public bool TypeChange, MapChange, Bend, Seam; public float Turn;
+            /// <summary>The joint lies on a merged junction surface (RibbonMesh.Union): no ribbon ends meet there.</summary>
+            public bool Merged;
             // mouths
             public float MouthGap, MouthOver, SideInside; public bool EdgeAcross, MainMarked; public byte MainClass; public int Arms; public float MainTurn, OverAt = -1;
             public float Score; public string Why, GapWhy;
@@ -300,6 +302,7 @@ namespace Rally.Editor
                 double2 nA = new double2(-dirA.y, dirA.x), nB = new double2(-dirB.y, dirB.x);
                 float half = math.min(halfA, halfB), outer = half + RoadConstants.ShoulderOf(half);
                 double2 Pt(double x, double off) => x < 0 ? p + dirA * x + nA * off : p + dirB * x + nB * off;
+                HitsAt(p, hits); foreach (var h in hits) if (h.Union) j.Merged = true;
                 // Ribbon gap and overlap: the longest run of misses / double surfaces at five offsets, ±1.5 m along.
                 foreach (var off in new[] { -(outer - 0.15), -half, 0.0, half, outer - 0.15 })
                 {
@@ -619,6 +622,7 @@ namespace Rally.Editor
 
             // ---- P2: give-way lines, centre-line patterns, the edge line across mouths, kerb radii.
             int gwWant = 0, gwHave = 0, gwWrongArm = 0, gwStop = 0;
+            var gwMissing = new StringBuilder();
             var radii = new List<float>(); var radiiByKind = new Dictionary<string, List<float>>();
             var gwSpots = new List<(double2 p, double2 dir, float y)>();
             foreach (var (own, tl) in jTables.Values)
@@ -657,6 +661,7 @@ namespace Rally.Editor
                                 }
                             }
                         if (have) gwHave++;
+                        else gwMissing.Append(FormattableString.Invariant($"GW-MISS {at.x:0.0} {at.y:0.0} way {line.Id} {line.Kind}\n"));
                         if (stop) gwStop++;
                         if (wrong) gwWrongArm++;
                         if (gwSpots.Count < 3 && have) gwSpots.Add((at + dir * (halfM + 3), -dir, (float)Field(a, "Y") + RoadConstants.RoadLift));
@@ -693,12 +698,12 @@ namespace Rally.Editor
 
             // ---- Report.
             var inv = CultureInfo.InvariantCulture;
-            var csv = new StringBuilder("kind,a,b,E,N,lat,lon,gap,overlap,edge_off,dash_err,step,type_change,map_change,turn,seam,mouth_gap,mouth_over,side_inside,edge_across,main_marked,main_class,arms,main_turn,over_at\n");
+            var csv = new StringBuilder("kind,a,b,E,N,lat,lon,gap,overlap,edge_off,dash_err,step,type_change,map_change,turn,seam,mouth_gap,mouth_over,side_inside,edge_across,main_marked,main_class,arms,main_turn,over_at,merged\n");
             foreach (var j in list)
             {
                 var ll = Proj.ToLatLon(new Utm33(j.P.x, j.P.y));
-                csv.Append(string.Format(inv, "{0},{1},{2},{3:0.0},{4:0.0},{5:0.000000},{6:0.000000},{7:0.00},{8:0.00},{9:0.00},{10:0.00},{11:0.00},{12},{13},{14:0},{15},{16:0.00},{17:0.00},{18:0.00},{19},{20},{21},{22},{23:0},{24:0.0}\n",
-                    j.Kind, j.A, j.B, j.P.x, j.P.y, ll.Lat, ll.Lon, j.Gap, j.Over, j.EdgeOff, j.DashErr, j.Step, j.TypeChange ? 1 : 0, j.MapChange ? 1 : 0, j.Turn, j.Seam ? 1 : 0, j.MouthGap, j.MouthOver, j.SideInside, j.EdgeAcross ? 1 : 0, j.MainMarked ? 1 : 0, j.MainClass, j.Arms, j.MainTurn, j.OverAt));
+                csv.Append(string.Format(inv, "{0},{1},{2},{3:0.0},{4:0.0},{5:0.000000},{6:0.000000},{7:0.00},{8:0.00},{9:0.00},{10:0.00},{11:0.00},{12},{13},{14:0},{15},{16:0.00},{17:0.00},{18:0.00},{19},{20},{21},{22},{23:0},{24:0.0},{25}\n",
+                    j.Kind, j.A, j.B, j.P.x, j.P.y, ll.Lat, ll.Lon, j.Gap, j.Over, j.EdgeOff, j.DashErr, j.Step, j.TypeChange ? 1 : 0, j.MapChange ? 1 : 0, j.Turn, j.Seam ? 1 : 0, j.MouthGap, j.MouthOver, j.SideInside, j.EdgeAcross ? 1 : 0, j.MainMarked ? 1 : 0, j.MainClass, j.Arms, j.MainTurn, j.OverAt, j.Merged ? 1 : 0));
             }
             File.WriteAllText(Path.Combine(outDir, "joins.csv"), csv.ToString());
             var why = new StringBuilder();
@@ -731,6 +736,8 @@ namespace Rally.Editor
                 int type = l.FindAll(x => x.TypeChange && !x.MapChange).Count, typeMap = l.FindAll(x => x.TypeChange && x.MapChange).Count, bend = l.FindAll(x => x.Bend).Count;
                 int bad = l.FindAll(x => x.Gap > 0.1f || x.Over > 0.1f || x.EdgeOff > 0.1f || x.DashErr > 0.3f || x.Step > 0.05f || x.TypeChange && !x.MapChange).Count;
                 rep.Append(FormattableString.Invariant($"{kind}s: {l.Count} (in a bend > 10°: {bend}); not joined: {bad}; ribbon gap > 0.1 m: {gap}; overlap > 0.1 m: {over}; edge lines offset > 0.1 m: {edgeOff} of {marked} marked; centre dashes broken: {dash} of {dashN}; height step > 5 cm: {step}; line type change without the map: {type} (with the map: {typeMap})\n"));
+                var ml = l.FindAll(x => x.Merged);
+                rep.Append(FormattableString.Invariant($"  on a merged surface: {ml.Count}; ribbon gap > 0.1 m off them: {l.FindAll(x => !x.Merged && x.Gap > 0.1f).Count} (on them {ml.FindAll(x => x.Gap > 0.1f).Count}); overlap > 0.1 m off them: {l.FindAll(x => !x.Merged && x.Over > 0.1f).Count}\n"));
                 var bendL = l.FindAll(x => x.Bend);
                 if (kind == "joint" && bendL.Count > 0)
                     rep.Append(FormattableString.Invariant($"  in a bend: gap > 0.1 m {bendL.FindAll(x => x.Gap > 0.1f).Count}, overlap {bendL.FindAll(x => x.Over > 0.1f).Count}, edge offset {bendL.FindAll(x => x.EdgeOff > 0.1f).Count}; mean gap {Mean(bendL, x => x.Gap):0.00} m, mean overlap {Mean(bendL, x => x.Over):0.00} m\n"));
@@ -805,6 +812,7 @@ namespace Rally.Editor
                 }
             }
             {
+                File.WriteAllText(Path.Combine(outDir, "joins_giveway_missing.txt"), gwMissing.ToString());
                 rep.Append(FormattableString.Invariant($"give-way lines (N302 §7.3, two-lane paved side arms of Priority nodes, not exits): {gwHave} of {gwWant} (stop lines from NVDB 204 among them: {gwStop}); on the wrong lane {gwWrongArm}\n"));
                 foreach (var kv in patOk) rep.Append(FormattableString.Invariant($"centre line pattern (N302 Table 5.2) {kv.Key}: {kv.Value.ok} of {kv.Value.n} points right\n"));
                 string Stats(List<float> l)

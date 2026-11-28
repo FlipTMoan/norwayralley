@@ -56,6 +56,8 @@ namespace Rally.Roads
             /// <summary>Per arm (index in <see cref="RoadJunction.Arms"/>): its cut exactly this far out (a cluster's joining way, cut where it
             /// meets the next node's piece), else 0.</summary>
             public float[] CutAt;
+            /// <summary>Part of a merged cluster (<see cref="UCluster"/>): its polygons and decals are not written, the cluster's surface is.</summary>
+            public bool InUnion;
         }
 
         /// <summary>What a side arm's mouth needs that does not depend on the kerb radius: the side of each main piece it leaves on, the main
@@ -1857,10 +1859,10 @@ namespace Rally.Roads
             return false;
         }
 
-        /// <summary>Append the junction polygons whose node the tile owns.</summary>
-        static void EmitJunctions(List<NodePlan> plans, List<Strip> strips, Bounds25833? own, Utm33 origin, ref Vertex[] verts, ref int nv, IndexBuffer tarmac, IndexBuffer gravel)
+        /// <summary>Append a node's junction polygons when the tile owns the node.</summary>
+        static void EmitJunction(NodePlan node, List<Strip> strips, Bounds25833? own, Utm33 origin, ref Vertex[] verts, ref int nv, IndexBuffer tarmac, IndexBuffer gravel)
         {
-            foreach (var node in plans)
+            if (node.InUnion) return;   // a merged cluster's surface is written instead (EmitUnion)
             {
                 // A polygon is just over its main road (a Crossing: its highest arm), whose surface it continues (RibbonMesh.AssignLayers).
                 // A piece over every arm it cuts (a cluster's joining ways run on under it).
@@ -1874,7 +1876,7 @@ namespace Rally.Roads
             }
         }
 
-        static void Emit(JPoly p, float layer, Bounds25833? own, Utm33 origin, ref Vertex[] verts, ref int nv, IndexBuffer tarmac, IndexBuffer gravel)
+        static void Emit(JPoly p, float layer, Bounds25833? own, Utm33 origin, ref Vertex[] verts, ref int nv, IndexBuffer tarmac, IndexBuffer gravel, float tag = 0)
         {
             if (!Owns(own, p.At)) return;
             if (nv + p.VN > verts.Length) { System.Array.Resize(ref verts, math.max(verts.Length * 2, nv + p.VN)); scratchVerts = verts; }
@@ -1884,7 +1886,7 @@ namespace Rally.Roads
                 ref var q = ref jv[p.V0 + i];
                 ref var vx = ref verts[nv++];
                 vx.Pos = new float3((float)(q.P.x - origin.E), q.Y, (float)(q.P.y - origin.N));
-                vx.Normal = new float3(0, 1, 0); vx.UV = q.Uv; vx.UV1 = q.Uv1; vx.UV2 = q.Uv2; vx.UV3 = new float2(layer, 0);
+                vx.Normal = new float3(0, 1, 0); vx.UV = q.Uv; vx.UV1 = q.Uv1; vx.UV2 = q.Uv2; vx.UV3 = new float2(layer, tag);
             }
             var idx = p.Paved ? tarmac : gravel;
             for (int t = 0; t < p.TN; t++) idx.Add((uint)(b + jt[p.T0 + t] - p.V0));

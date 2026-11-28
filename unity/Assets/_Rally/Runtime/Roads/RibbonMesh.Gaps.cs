@@ -94,12 +94,15 @@ namespace Rally.Roads
 
         /// <summary>The paved gaps (<see cref="GapPaving"/>) as junction polygons with no line (code 0, 1 m inside the kerb everywhere: no edge
         /// line, no shoulder) one layer over both runs; each is also the car's ground.</summary>
-        static void EmitGaps(List<GapQuad> gaps, Bounds25833? own, Utm33 origin, ref Vertex[] verts, ref int nv, IndexBuffer tarmac, IndexBuffer gravel)
+        static void EmitGaps(List<GapQuad> gaps, List<UCluster> unions, Bounds25833? own, Utm33 origin, ref Vertex[] verts, ref int nv, IndexBuffer tarmac, IndexBuffer gravel)
         {
             if (gaps == null) return;
-            foreach (var q in gaps)
+            HashSet<int> merged = null;
+            if (unions != null) foreach (var u in unions) if (u.Gaps != null) { merged ??= new HashSet<int>(); merged.UnionWith(u.Gaps); }
+            for (int gi = 0; gi < gaps.Count; gi++)
             {
-                if (!Owns(own, q.At)) continue;
+                var q = gaps[gi];
+                if (!Owns(own, q.At) || merged != null && merged.Contains(gi)) continue;   // a merged cluster's outline paves it
                 if (nv + 4 > verts.Length) { System.Array.Resize(ref verts, verts.Length * 2); scratchVerts = verts; }
                 int b = nv;
                 var vs = verts; int k = nv;

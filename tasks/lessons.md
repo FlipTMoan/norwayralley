@@ -608,3 +608,58 @@
   Classify a metric's cases before reading its total.
 - A launcher that waits for another step's output file waits forever when that step fails; chain steps by exit, not by files.
 - awk in a decimal-comma locale read "50,000" for every number: `LC_ALL=C` in every measuring one-liner (again).
+
+## 2026-11-28 — junction union: decisions two tiles must share, a hash that crossed a scratch, and an ear test that trusted rounding
+- The first live run had 40–58 m continuity gaps on tile borders: two tiles worked out the same cluster from different data (each sees
+  nodes 45 m and runs 60 m past its edge) and one cut its ribbons while the other kept the templates. Patching consistency (owner checks,
+  margins) only moved the failure. Rule: a decision that removes geometry must be made where all of it is drawn — merge only clusters that
+  lie wholly inside one tile (the owner draws every segment involved), and leave border clusters to the old path.
+- A static helper grid (`baseGrid`) was cleared by iterating `Values`; keys were never removed, so every cluster cleared every list ever
+  made (overlays 6.3 s per corpus pass). Clear the dictionary itself (pool the lists); and a static scratch must be put back after every
+  `yield` of a multi-frame build (another build runs between steps): keep per-build tables in locals and re-point the statics on resume.
+- Profile per phase before optimising: the 289 ms of "grow" was one innocent loop over all runs per stretch end (an end-point index fixed
+  it), not the clearance geometry I suspected; the first Clipper call's 34 ms was JIT warm-up in the bench's first pass (reset the timers
+  after warm-up, report the maximum per phase, and label the build steps to see which phase a slow step ends in).
+- Two of the slowest steps were pre-existing (`emit` and the layers step, 36–38 ms): measure the base with the new feature switched off in
+  the same session before blaming the feature, and split old steps too when the budget asks for it.
+- Clipper2's own triangulation drops collinear input points; a neighbour triangulated from the same ring then has T-junctions. My ear
+  clipper also lost collinear points twice: once by design ("flat point dropped"), once because the point-in-triangle test trusted the
+  sign of a 1e-15 cross product. Keep every ring point (split along a diagonal when no ear is left) and test "on the edge" with a tolerance.
+- Closing (dilate then erode) is extensive in exact arithmetic but not with arc approximations: convex corners moved by the arc tolerance
+  and every cut failed to snap. Add the exact union back after the closing.
+- A first cluster rule built mega-clusters from same-road joints: a centre-line distance test counted consecutive segments of two ways
+  meeting end to end as "overlapping". Use the carriageway rectangles' overlap (separating axes) and skip same-road joints.
+- "Junctions with z-fight" rose while the z-fight area fell: two through-run overlays lying on each other shared a layer. When a new
+  drawing layer can overlap itself, give each instance its own layer by rank, and read area and count together.
+- Offline renders of the merged meshes (geometry only) looked right; the first live sheets showed thick wavy white lines across merged
+  surfaces: where the 1 m kerb band could not be built, interior vertices carried "1 m inside the kerb" while being metres away, so the
+  shader's kerb line was smeared over whole triangles. A per-vertex value the shader thresholds must be the true quantity (here the
+  distance to the kerb, capped at the half width), not a clamp that is only right on a band — and look at the live sheets of every
+  must-fix row before trusting a mesh plot.
+- Ranking "the worst junctions" by the survey's overlap area picked merged clusters: overlap counts the marking overlays 3 cm over a
+  surface. Check what a metric counts before ranking by it.
+
+## 2026-11-28 — junction union, sheet review: a "fill the gaps" step that did not know what the gaps were
+- A 1.5 m morphological closing paved every narrow mapped median and separator: the closing cannot tell a sliver from a median. Fill only
+  what the map does not explain (slivers under ~1 m, and the gaps today's `GapPaving` already paves), and never let the two halves of a
+  dual road or a short driveway start a merge. Rule: before any geometric "clean-up", list which mapped features it can erase.
+- A merged surface used the junction-polygon shader inputs while the ribbon beside it used its own, so the seams showed as darker,
+  mottled texture: the shader's ravelled edge reads UV0.x, and on large triangles without a kerb band it was interpolated across the
+  whole width. Rule: when a new mesh joins an old one seamlessly, list every vertex input the shader reads (UVs, codes, normals) and match
+  them, then look at the live sheet, not a geometry plot.
+- Marking clutter came from drawing every through run's lines: links and second ways mapped on the same carriageway each added a set.
+  The real road has one set: a run lying inside a higher-ranked one draws none, and an edge line only where the surface ends.
+- A new merge seed (cut ends at joints) quietly pulled in clusters that had not merged before (Drammen x1/x4) and they showed the very
+  regressions just fixed. Rule: after widening a rule, diff the merged-cluster list before and after, and look at the new members.
+
+## 2026-11-28 — junction union, round 3: locate a regression before fixing it
+- "Joint gaps +48" was mostly the survey: 55 of 179 joints now lie on a merged surface, where no ribbon ends meet and the probes along
+  each way's own shoulder line land on the merged outline's kerbs and islands. Off merged surfaces the count fell (129 → 124). Rule: when
+  a metric moves after a structural change, classify every new finding against the new structure (here the merged outlines dumped from
+  the build) before touching the geometry, and report the metric both ways.
+- Every new surface step and continuity gap was on a service or track way at its edge into a merged surface: kept driveways were cut at
+  their mouth but were no height source, so the surface jumped from the driveway's cut row to the main road within a metre. A height
+  blend must include every edge it has to meet, not only the runs it replaces.
+- A marking rule added to fix one spot (skip a run lying inside a higher-ranked one) fixed nothing there and removed a carriageway's
+  overlay elsewhere (Drammen x3 slab). Check a targeted rule's effect on the target first, and diff the whole sheet before keeping it.
+- Mapped tracks beside a main road take its NVDB width and start merges like a parallel road; a track is a driveway whatever its length.

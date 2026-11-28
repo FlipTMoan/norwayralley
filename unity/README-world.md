@@ -1,6 +1,6 @@
 # World / Roads layers — editor setup
 
-Updated 2026-11-23 (junctions with true corner fillets and junction polygons, N302 markings: centre line by speed and sight, give-way lines, dashed edge line across mouths; speed cameras from NVDB with the 2026 fines and a road-webcam glimpse; traffic signals from NVDB: poles, heads and lamps on a simulated cycle; junctions from the map's shared nodes: the main road through, side roads cut on its edge, its shoulder left out exactly; road joins 2: pinned nodes stay on OSM, side road ends on the main road, round curves; 2026-11-22: roads joined: mitred joins, junction mouths, dashes across joins, loading view; OSM roads per road region, shown as a joined network; street lights from NVDB; 2026-11-20: road tunnels and avalanche galleries, overpass carve rule, ways meeting at a node; house footprint rings for the car, nearest-first sign colliders; tile seams and the streaming frame budget; fuller birch crowns; road signs; road edge fit, earthworks, road surface detail; WebGL 2 path 2026-11-16). Code: `Assets/_Rally/Runtime/World` (Rally.World) and `Assets/_Rally/Runtime/Roads` (Rally.Roads).
+Updated 2026-11-28 (junction clusters as one surface, medians kept; junctions with true corner fillets and junction polygons, N302 markings: centre line by speed and sight, give-way lines, dashed edge line across mouths; speed cameras from NVDB with the 2026 fines and a road-webcam glimpse; traffic signals from NVDB: poles, heads and lamps on a simulated cycle; junctions from the map's shared nodes: the main road through, side roads cut on its edge, its shoulder left out exactly; road joins 2: pinned nodes stay on OSM, side road ends on the main road, round curves; 2026-11-22: roads joined: mitred joins, junction mouths, dashes across joins, loading view; OSM roads per road region, shown as a joined network; street lights from NVDB; 2026-11-20: road tunnels and avalanche galleries, overpass carve rule, ways meeting at a node; house footprint rings for the car, nearest-first sign colliders; tile seams and the streaming frame budget; fuller birch crowns; road signs; road edge fit, earthworks, road surface detail; WebGL 2 path 2026-11-16). Code: `Assets/_Rally/Runtime/World` (Rally.World) and `Assets/_Rally/Runtime/Roads` (Rally.Roads).
 Tests: `Assets/_Rally/Tests/EditMode/World` (Rally.Tests.Edit).
 
 ## What has to be assigned in the editor
@@ -124,6 +124,44 @@ when a tile's ways arrive, then `TileWorld.RecarveWithin(bounds)`; `RibbonMesh.B
 - Known limits: untagged water crossings see only the sea; a tube or bridge split into several ways is chained only as far
   as one region's answer shows it; a node exactly on a region border is pinned on one side; the fake sources make region
   answers from every tile's fake road.
+
+### Junction clusters as one surface (2026-11-28)
+`Roads/RibbonMesh.Union.cs`, `Roads/PolyTriangulator.cs`, `Assets/ThirdParty/Clipper2` (Clipper2 2.0.1, Boost licence); plan
+`tasks/plan_20261128_junction_union.md`.
+- **Which junctions**: where two drawn carriageways of different runs overlap (> 0.2 m) or lie side by side closer than `GapPave` (3 m),
+  within 40 m of a junction node, and every node whose plan draws arms under another road (merges, clusters of pieces and their joining
+  ways, crossings that cannot be cut). Not: the two one-way halves of a dual road beside each other (their mapped median stays), and
+  driveways — service ways under 60 m and tracks of any length — beside or under a road: those stay ribbons (accesses side by side merge,
+  as at a ring's entries).
+  Nodes sharing a conflict's runs, a joining way, a node or a stretch are one cluster. Clean T/X junctions stay as they are.
+- **Stretches and cuts**: each run of a cluster is taken from its member nodes, cuts and conflicts out to the first cross-section (1 m
+  steps, ≤ 45 m) that — with the 3 m beyond — clears every other run of the cluster by 1.8 m; runs side by side that never part are cut
+  together on one line across them (joint cut; gaps under 3 m within it paved up to the line). A run that ends at a joint with a run outside
+  the cluster is cut at that joint's mitred cross-section. The ribbon ends exactly at a cut (`RowsAt` rows, a `Cut` with R = 0). A short
+  access with its own cut at a member node keeps its ribbon from that cut, which is a cut of the outline. Not merged: a cluster with a
+  bridge, tunnel or portal sample inside, a run end cut off by the tile's data, no clear cut, a cut that does not come out as one outline
+  edge, or any part within 6 m of its tile's edge (only that tile ever draws it; across a border the templates stay).
+- **Outline**: Clipper2 union of the stretches' carriageways, the member nodes' piece / mouth polygons (their norm fillets), the paved gaps
+  between the runs (`GapPaving`: today's rule) and quads bridging two runs' ends at a joint; closed by 0.5 m (slivers under 1 m), each hole
+  opened by 0.5 m (round island noses), holes under 2 m² paved; the exact union added back so the cut corners stay exact (< 1 mm).
+- **Surface**: a 1 m band inside every kerb (UV0.x 0 → 1, so the edge line follows every kerb, fillet and median) and the core,
+  triangulated (`PolyTriangulator`: ear clipping with hole bridging, Delaunay flips, inside edges ≤ 8 m; ≤ 2.5 m where the band cannot be
+  built); UV0.x elsewhere the distance to the kerb (at most the half width); one marking code for the whole surface; the along coordinate
+  weighted like the heights; normals up. Heights on the cuts the ribbon's rows, elsewhere the fitted runs' surface (each run weighted by
+  exp(depth inside its carriageway / 1.5 m)); a kept driveway's mouth (its run from its cut to the node) adds its own heights, fading to
+  nothing at the cluster's carriageways, so the surface ramps from the driveway's cut to the main road's edge as its mouth piece did. Shoulder and skirt rings along every kerb (into a hole at most 0.45 of its width; a ring
+  that would fold is pulled in), ending on the ribbon's own rows at the cuts. One junction polygon: the car's ground and the kerb carve as
+  before (`JunctionPatch`), plus carve lines across the inside every 4 m (the carve takes the nearest line's profile).
+- **Markings**: overlays 3 cm over the surface: each through run's carriageway with the ribbon's own UVs (centre line runs on, same dash
+  phase), stacked by rank. Its edge line only where the surface ends past it; across a road meeting it at an angle dashed (solid past an
+  access); along a merging slip road dashed to the nose; between two marked carriageways where one merges into the other one dashed line (the
+  higher-ranked road's); none beside another carriageway. Give-way / stop quads of the side arms (as
+  `PieceDecals`).
+- **Replaced inside a cluster**: the runs' ribbons, the member nodes' pieces, mouth polygons and decals, the paved gaps, and with them the
+  depth layers there. Layers and gap paving stay for everything else (over/under, bridges, dual roads, driveways, clusters not merged).
+- Survey: `PreviewJoins` flags joints whose centre lies on a merged surface (`merged` in joins.csv; "on a merged surface" in
+  joins.txt): no ribbon ends meet there, so their "ribbon gap" probes measure kerbs and islands, not a seam.
+- Build: in steps (finding, growing, Clipper, triangulation, heights, carve lines, overlays each yield at `StepMs`).
 
 ### Road edges, earthworks and the road surface (2026-11-19, second pass)
 - **The terrain meets the ribbon edge.** The carve's flat band sits `RoadConstants.CarveLift` (ribbon lift − `EdgeTuck`)

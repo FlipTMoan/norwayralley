@@ -382,7 +382,7 @@ namespace Rally.Roads
         }
 
         /// <summary>What the planning step hands the mesh step.</summary>
-        sealed class BuildPlan { public List<Strip> Strips; public List<NodePlan> Plans; public System.Func<double2, int> Zone; public List<GapQuad> Gaps; }
+        sealed class BuildPlan { public List<Strip> Strips; public List<NodePlan> Plans; public System.Func<double2, int> Zone; public List<GapQuad> Gaps; public List<UCluster> Unions; }
 
         static IEnumerator<bool> PlanIt(List<RoadPolyline> lines, Bounds25833? own, System.Func<double2, int> zoneKmh, Box<BuildPlan> result)
         {
@@ -425,13 +425,22 @@ namespace Rally.Roads
                     if (!(st.Cov[i] && st.Cov[i + 1])) AddDrawn(st.Drawn, st.Smp[i].S, st.Smp[i + 1].S);   // inside a junction the major road's ribbon is the surface
             ApplyJunctions(strips, plans);
             Mouths(strips, grid);
+            if (Over()) yield return true;   // the layers in a step of their own when the mouths filled this one
             var sideArms = new HashSet<int>();
             foreach (var j in junctions) foreach (var a in j.Arms) if (!a.Through && stripOf[a.Line] >= 0) sideArms.Add(stripOf[a.Line]);
             AssignLayers(strips, grid, sideArms);
             yield return true;   // the paved gaps in a step of their own (the layers and mouths before them fill one)
             var gaps = GapPaving(strips);
+            // Junction clusters merged into one surface (RibbonMesh.Union): what they replace is taken out of the runs, plans and gaps.
+            var unions = new Box<List<UCluster>>();
+            if (UnionJunctions)
+            {
+                if (Over()) yield return true;
+                var uit = UnionIt(strips, stripOf, plans, gaps, zoneKmh, unions);
+                while (uit.MoveNext()) yield return true;
+            }
             JunctionsBuilt?.Invoke(own, junctions, lines);
-            result.Value = new BuildPlan { Strips = strips, Plans = plans, Zone = zoneKmh, Gaps = gaps };
+            result.Value = new BuildPlan { Strips = strips, Plans = plans, Zone = zoneKmh, Gaps = gaps, Unions = unions.Value };
         }
 
         static IEnumerator<bool> MakeMeshIt(BuildPlan bp, Utm33 origin, Bounds25833? own, Box<Mesh> result)
@@ -506,8 +515,22 @@ namespace Rally.Roads
                 }
             }
             wStrips = null;
-            EmitGaps(bp.Gaps, own, origin, ref verts, ref nv, tarmac, gravel);
-            EmitJunctions(plans, strips, own, origin, ref verts, ref nv, tarmac, gravel);
+            EmitGaps(bp.Gaps, bp.Unions, own, origin, ref verts, ref nv, tarmac, gravel);
+            // The junction polygons and merged surfaces node by node, a frame apart when a step is full.
+            for (int k = 0; k < plans.Count; k++)
+            {
+                EmitJunction(plans[k], strips, own, origin, ref verts, ref nv, tarmac, gravel);
+                if (Over()) { scratchVerts = verts; yield return true; verts = scratchVerts; }
+            }
+            var flat = new List<(int a, int b)>();
+            if (bp.Unions != null)
+                foreach (var u in bp.Unions)
+                {
+                    int v0 = nv;
+                    EmitUnion(u, own, origin, ref verts, ref nv, tarmac, gravel);
+                    if (nv > v0) flat.Add((v0, nv));
+                    if (Over()) { scratchVerts = verts; yield return true; verts = scratchVerts; }
+                }
             if (nv == 0 || tarmac.N + gravel.N == 0) { result.Value = null; yield break; }
             if (Over()) { scratchVerts = verts; yield return true; verts = scratchVerts; }
             var data = Mesh.AllocateWritableMeshData(1);
@@ -531,6 +554,14 @@ namespace Rally.Roads
             var mesh = new Mesh { name = "RoadRibbon" };
             Mesh.ApplyAndDisposeWritableMeshData(data, mesh);
             mesh.RecalculateNormals();
+            if (flat.Count > 0)
+            {
+                // A merged surface's heights blend several roads: its recalculated normals would ripple (a mottled shading the ribbon next to
+                // it does not have). Up, as the ribbon's are on its gentle grades.
+                var normals = mesh.normals;
+                foreach (var (a, b) in flat) for (int i = a; i < b; i++) normals[i] = Vector3.up;
+                mesh.normals = normals;
+            }
             mesh.RecalculateBounds();
             result.Value = mesh;
         }

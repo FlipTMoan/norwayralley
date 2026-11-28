@@ -201,7 +201,8 @@ Shader "Rally/Road"
                     float edgeA = i.halfW - 0.125 + 0.25 * VNoise(float2(along * 0.9, across > 0 ? 2 : 8));
                     float onAsphalt = 1 - smoothstep(edgeA - 0.03, edgeA + 0.03, side);
                     // Ravelling near the edge: aggregate lost in spots, darker binder holes.
-                    float ravel = smoothstep(edgeA - 0.6, edgeA, side) * smoothstep(0.55, 0.75, VNoise(wxz * 3.3));
+                    // (none in a mouth: the surface goes on past the edge there)
+                    float ravel = smoothstep(edgeA - 0.6, edgeA, side) * smoothstep(0.55, 0.75, VNoise(wxz * 3.3)) * (1 - InMouth(i, 0));
                     float track = Soft(trackX, 0.22, 0.25);
                     float oil = jn ? 0 : Soft(side - lane, 0.3, 0.3) * (TwoLane(i.halfW) ? 1 : 0.6);
                     albedo *= lerp(1, 0.74, track) * lerp(1, 0.9, oil);       // rubber in the tracks, a drip line between
