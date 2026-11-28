@@ -663,3 +663,9 @@
 - A marking rule added to fix one spot (skip a run lying inside a higher-ranked one) fixed nothing there and removed a carriageway's
   overlay elsewhere (Drammen x3 slab). Check a targeted rule's effect on the target first, and diff the whole sheet before keeping it.
 - Mapped tracks beside a main road take its NVDB width and start merges like a parallel road; a track is a driveway whatever its length.
+
+## 2026-11-28 — roads cut off at region borders: a cache that counted use only after the build
+- Region networks were marked in use only once a tile was fully set, after it had built them; a start-up burst of builds trimmed
+  freshly built, not yet used networks, and the fallback rebuilt them from one tile's ways. Rule: take the hold on a shared cached
+  object when you start depending on it, not when you finish; and a fallback that builds a shared object from partial input must
+  not be cached as the whole.

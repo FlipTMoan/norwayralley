@@ -91,6 +91,41 @@ namespace Rally.Tests.World
             return Dump(lines, table ?? new List<RoadJunction>());
         }
 
+        /// <summary>
+        /// A region network held for a tile (built from the region's whole answer) is not trimmed by other regions' builds before
+        /// the tile is set: once dropped, the tile's own set-up rebuilt it from the tile's ways alone, and every road of the region
+        /// beyond the tile was missing, cut off at the region border.
+        /// </summary>
+        [Test]
+        public void HeldRegionNetwork_SurvivesOtherBuilds_AndKeepsTheWholeRegion()
+        {
+            var g = new RoadGraph();
+            var tile = new TileKey(TileKind.Coarse, 1, 1);                       // the middle of region (0,0): touches it alone
+            var region = new RegionKey(0, 0);
+            // The region's answer: a way through the held tile and one far from it in the same region.
+            var near = Straight(1, "secondary", 2200, 3000, 3900, 3100);
+            var far = Straight(2, "secondary", 300, 5800, 1700, 5900);
+            var regionData = Data(near, far);
+            g.HoldRegions(tile);
+            for (var e = g.EnsureNetworkSteps(region, () => regionData, Hill, null); e.MoveNext();) { }
+            Assert.IsTrue(g.HasNetwork(region));
+            // Other tiles in RoadGraph.KeepNetworks + 2 other regions are set and dropped meanwhile.
+            for (int k = 1; k <= RoadGraph.KeepNetworks + 2; k++)
+            {
+                var other = new TileKey(TileKind.Coarse, k * 3 * 2 + 1, 1);
+                double e0 = other.Bounds.MinE + 500, n0 = other.Bounds.MinN + 500;
+                g.SetTile(other, Data(Straight(100 + k, "residential", e0, n0, e0 + 600, n0)), Hill);
+                g.RemoveTile(other);
+            }
+            Assert.IsTrue(g.HasNetwork(region), "the held network stays while its tile is being set up");
+            // The tile is set with its own ways only (as the game passes them): the network keeps the region's far way.
+            g.SetTile(tile, Data(near), Hill);
+            bool hasFar = false;
+            foreach (var pc in g.NetworkOf(region).Pieces) hasFar |= pc.Way == 2;
+            Assert.IsTrue(hasFar, "the network is the region's, not one rebuilt from the tile's ways");
+            g.RemoveTile(tile);
+        }
+
         [Test]
         public void TilesInAnyOrder_SameRunsHeightsAndJunctionTables_AtAJunctionOnATileBorder()
         {

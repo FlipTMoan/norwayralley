@@ -181,6 +181,27 @@ namespace Rally.Roads
         }
 
         public bool HasNetwork(RegionKey r) => networks.ContainsKey(r);
+
+        /// <summary>
+        /// Hold the networks of the tile's regions (built or not) from now until <see cref="RemoveTile"/>: the caller is about to
+        /// build them from the regions' answers and set the tile. Unheld networks are a cache that the next build may trim.
+        /// </summary>
+        public void HoldRegions(TileKey key)
+        {
+            if (regionsByTile.ContainsKey(key)) return;
+            var regions = RegionsFor(key);
+            Hold(regions);
+            regionsByTile[key] = regions;
+        }
+
+        void Hold(List<RegionKey> regions)
+        {
+            foreach (var r in regions)
+            {
+                networkUse[r] = networkUse.TryGetValue(r, out var u) ? u + 1 : 1;
+                idleNetworks.Remove(r);
+            }
+        }
         public RoadNetwork NetworkOf(RegionKey r) => networks.TryGetValue(r, out var n) ? n : null;
 
         /// <summary>
@@ -379,10 +400,14 @@ namespace Rally.Roads
         /// </summary>
         public System.Collections.IEnumerator SetTileSteps(List<RoadPolyline> lines, TileKey key, RoadGraphData data, Func<Utm33, float> ground, IReadOnlyList<RoadSurfaceLine> surfaces = null, Func<double2, bool> wet = null)
         {
+            // Hold the tile's regions before letting go of its previous set-up: a network nobody holds may be trimmed by the next
+            // build, and a network rebuilt from one tile's ways misses the rest of its region (roads cut off at the border).
+            var regions = RegionsFor(key);
+            Hold(regions);
             RemoveTile(key);
+            regionsByTile[key] = regions;
             inputs[key] = (data, ground, surfaces, wet);
             if (data == null || data.Ways == null) { complete.Add(key); yield break; }
-            var regions = RegionsFor(key);
             foreach (var r in regions)
                 for (var ens = EnsureNetworkSteps(r, () => data, ground, wet); ens.MoveNext();)
                 {
@@ -390,13 +415,6 @@ namespace Rally.Roads
                     if (!inputs.ContainsKey(key)) yield break;   // removed meanwhile
                 }
             if (!inputs.ContainsKey(key)) yield break;
-            regionsByTile[key] = regions;
-            foreach (var r in regions)
-            {
-                if (!networkUse.TryGetValue(r, out var u)) u = 0;
-                networkUse[r] = u + 1;
-                idleNetworks.Remove(r);
-            }
             var surfaceIndex = surfaces != null && surfaces.Count > 0 ? new RoadSurfaceIndex(surfaces) : null;
             var widthIndex = surfaces != null && surfaces.Count > 0 ? new RoadWidthIndex(surfaces) : null;
             if (widthIndex != null && widthIndex.Count == 0) widthIndex = null;
@@ -1196,7 +1214,13 @@ namespace Rally.Roads
             {
                 regionsByTile.Remove(key);
                 foreach (var r in regions)
-                    if (networkUse.TryGetValue(r, out var u)) { networkUse[r] = u - 1; if (u - 1 <= 0 && !idleNetworks.Contains(r)) idleNetworks.Add(r); }
+                    if (networkUse.TryGetValue(r, out var u))
+                    {
+                        networkUse[r] = u - 1;
+                        if (u - 1 > 0) continue;
+                        if (!networks.ContainsKey(r)) networkUse.Remove(r);   // held but never built
+                        else if (!idleNetworks.Contains(r)) idleNetworks.Add(r);
+                    }
                 TrimNetworks();
             }
             if (!byTile.TryGetValue(key, out var owned)) return;
