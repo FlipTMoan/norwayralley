@@ -107,7 +107,9 @@ namespace Rally.World
         // Prefetch path (the next endless sector): coarse tiles under it load behind the ring and are not dropped by distance.
         readonly List<Utm33> prefetch = new List<Utm33>();
         readonly HashSet<TileKey> prefetchKeys = new HashSet<TileKey>();
-        const double PrefetchPenalty = 50000;   // sorts behind every ring tile (ring priorities are metres, < LoadRadius)
+        /// <summary>Metres along the prefetch path to where it first enters each coarse tile of its corridor (the tile and its 8 neighbours).</summary>
+        readonly Dictionary<TileKey, double> routeAlong = new Dictionary<TileKey, double>();
+        const double PrefetchPenalty = 50000;   // fine tiles of the path sort behind the car's own band (ring priorities are metres, < LoadRadius)
         static readonly Comparison<KeyValuePair<TileKey, double>> byDistance = (a, b) => a.Value.CompareTo(b.Value);
 
         /// <summary>A tile is wanted: allocate its resources (it is still Queued until dequeued and loaded).</summary>
@@ -122,15 +124,19 @@ namespace Rally.World
         public bool TryGetState(TileKey k, out TileState s) { if (tiles.TryGetValue(k, out var e)) { s = e.State; return true; } s = default; return false; }
 
         /// <summary>
-        /// Road points of the next stage sector (RoadWalk.LastSector): the coarse tiles under them and the fine
-        /// tiles along them are fetched after the ring around the car, so the road ahead never pops in. Pass
-        /// null or an empty list to stop prefetching.
+        /// The route ahead of the car, in order from the car (GameController.PrefetchStage): the coarse tiles under it and their
+        /// neighbours (a tile's roads show only with its neighbours', RoadRegions.Showable) are fetched by distance along the route,
+        /// ahead of ring tiles farther out than that, and are not dropped by distance; the fine tiles along it fill the spare
+        /// MAX_LIVE slots behind the car's own band. Pass null or an empty list to stop prefetching.
         /// </summary>
         public void SetPrefetchPath(IReadOnlyList<Utm33> points)
         {
             prefetch.Clear();
             if (points != null) prefetch.AddRange(points);
         }
+
+        /// <summary>Metres along the prefetch path to the coarse tile's corridor (see <see cref="SetPrefetchPath"/>), NaN when it is off the route.</summary>
+        public double RouteDistance(TileKey coarse) => routeAlong.TryGetValue(coarse, out var d) ? d : double.NaN;
 
         /// <summary>streamStats() of the JS: ready tiles per kind and how many are still queued or loading.</summary>
         public void CountTiles(out int coarseReady, out int fineReady, out int pending)
@@ -192,12 +198,23 @@ namespace Rally.World
                     if (d > ViewRadius) continue;
                     Create(key, LoadRadius + d);
                 }
-            prefetchKeys.Clear();
+            prefetchKeys.Clear(); routeAlong.Clear();
+            double along = 0;
             for (int n = 0; n < prefetch.Count; n++)
             {
-                var key = TileKey.At(TileKind.Coarse, prefetch[n]);
-                if (!prefetchKeys.Add(key) || tiles.ContainsKey(key)) continue;
-                Create(key, PrefetchPenalty + key.RectDistance(focus));
+                if (n > 0) along += math.distance(new double2(prefetch[n].E, prefetch[n].N), new double2(prefetch[n - 1].E, prefetch[n - 1].N));
+                var under = TileKey.At(TileKind.Coarse, prefetch[n]);
+                if (routeAlong.ContainsKey(under)) continue;
+                for (int dj = -1; dj <= 1; dj++)
+                    for (int di = -1; di <= 1; di++)
+                    {
+                        var key = new TileKey(TileKind.Coarse, under.I + di, under.J + dj);
+                        if (!prefetchKeys.Add(key)) continue;
+                        double p = along + (di == 0 && dj == 0 ? 0 : CoarseSize * 0.25);   // the tile under the route before its sides
+                        routeAlong[key] = p;
+                        if (tiles.TryGetValue(key, out var e)) { if (e.State == TileState.Queued && e.Priority > p) e.Priority = p; continue; }
+                        Create(key, p);
+                    }
             }
             scratch.Clear();
             foreach (var e in tiles.Values)

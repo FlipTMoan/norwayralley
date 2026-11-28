@@ -47,6 +47,16 @@ namespace Rally.World
         float nextColliderUpdate;
         readonly Queue<TileKey> seatQueue = new Queue<TileKey>();
         int seatIndex;
+        /// <summary>
+        /// The tile whose mesh is being built in steps (SignMesh.BuildSteps, while the frame's budget lasts): its old mesh stays drawn
+        /// until the new one is complete. One at a time; null when none.
+        /// </summary>
+        TileSigns building;
+        System.Collections.IEnumerator buildSteps;
+        Mesh builtMesh;
+        bool buildIsReseat;
+        readonly List<(float3 foot, float height, float radius)> buildFeet = new List<(float3, float, float)>();
+
         /// <summary>Tiles built again because the ground under a post moved (for the log and tests).</summary>
         public int Reseated { get; private set; }
 
@@ -88,6 +98,7 @@ namespace Rally.World
 
         void Drop(TileSigns t)
         {
+            if (building == t) { building = null; buildSteps = null; if (builtMesh != null) RallyObjects.Destroy(builtMesh); builtMesh = null; }
             foreach (var h in t.Handles) colliders?.Release(h);
             t.Handles.Clear();
             if (t.Go != null) RallyObjects.Destroy(t.Go);
@@ -115,12 +126,22 @@ namespace Rally.World
                     }
                 t.Acquired = true;
             }
+            long t0 = FrameProbe.Start();
             Atlas.Pump(PaintBudgetMs);
+            FrameProbe.Stop(".signs.paint", t0);
             bool built = false;
-            foreach (var t in tiles.Values)
-                if (t.Acquired && t.Go == null && t.Faces.TrueForAll(f => f.Painted) && Atlas.Pending == 0) { Build(t); built = true; break; }   // one mesh per frame
+            t0 = FrameProbe.Start();
+            if (building != null) { StepBuild(); built = true; }   // the mesh in steps goes on first
+            else
+                foreach (var t in tiles.Values)
+                    if (t.Acquired && t.Go == null && t.Faces.TrueForAll(f => f.Painted) && Atlas.Pending == 0) { StartBuild(t, false); StepBuild(); built = true; break; }   // one mesh at a time
+            FrameProbe.Stop(".signs.build", t0);
+            t0 = FrameProbe.Start();
             if (!built) Reseat();
+            FrameProbe.Stop(".signs.reseat", t0);
+            t0 = FrameProbe.Start();
             if (Time.realtimeSinceStartup >= nextColliderUpdate) { nextColliderUpdate = Time.realtimeSinceStartup + 0.2f; UpdateColliders(carWorld); }
+            FrameProbe.Stop(".signs.colliders", t0);
         }
 
         /// <summary>
@@ -143,12 +164,8 @@ namespace Rally.World
             {
                 var foot = tile.Feet[seatIndex].foot;
                 if (math.abs(ground(new Utm33(o.E + foot.x, o.N + foot.z)) - foot.y) <= ReseatTolerance) continue;
-                if (tile.Go != null) RallyObjects.Destroy(tile.Go);
-                if (tile.Mesh != null) RallyObjects.Destroy(tile.Mesh);
-                tile.Go = null; tile.Mesh = null;
-                Build(tile);
-                Reseated++;
-                nextColliderUpdate = 0;   // the capsules follow the new feet
+                StartBuild(tile, true);   // in steps; the old mesh stays until the new one is in (FinishBuild)
+                StepBuild();
                 seatIndex = tile.Feet.Count;
                 break;
             }
@@ -160,17 +177,39 @@ namespace Rally.World
         {
             Update(car, float3.zero);
             Atlas.PaintAll();
-            foreach (var t in tiles.Values) if (t.Acquired && t.Go == null) Build(t);
+            if (building != null) { while (!StepBuild(true)) { } }
+            foreach (var t in tiles.Values) if (t.Acquired && t.Go == null) { StartBuild(t, false); while (!StepBuild(true)) { } }
             nextColliderUpdate = 0;   // the next Update places the colliders
         }
 
-        void Build(TileSigns t)
+        void StartBuild(TileSigns t, bool reseat)
         {
             faceByKey.Clear();
             foreach (var f in t.Faces) faceByKey[f.Key] = f;
-            t.Feet.Clear();
+            buildFeet.Clear();
+            building = t; buildIsReseat = reseat; builtMesh = null;
+            buildSteps = SignMesh.BuildSteps(t.Posts, t.Key.Origin, ground, d => faceByKey.TryGetValue(SignAtlas.KeyOf(d), out var f) && f.Painted ? f : null, pagesScratch, m => builtMesh = m, buildFeet);
+        }
+
+        /// <summary>Steps of the mesh being built while the frame's budget lasts (at least one; all with <paramref name="all"/>); true when it is in.</summary>
+        bool StepBuild(bool all = false)
+        {
+            while (buildSteps.MoveNext())
+                if (!all && !WorkBudget.Left) return false;
+            FinishBuild(building);
+            return true;
+        }
+
+        void FinishBuild(TileSigns t)
+        {
+            var mesh = builtMesh;
+            building = null; buildSteps = null; builtMesh = null;
+            if (t.Go != null) RallyObjects.Destroy(t.Go);
+            if (t.Mesh != null) RallyObjects.Destroy(t.Mesh);
+            t.Go = null; t.Mesh = null;
+            t.Feet.Clear(); t.Feet.AddRange(buildFeet);
+            if (buildIsReseat) { Reseated++; nextColliderUpdate = 0; }   // the capsules follow the new feet
             int plates = 0;
-            var mesh = SignMesh.Build(t.Posts, t.Key.Origin, ground, d => faceByKey.TryGetValue(SignAtlas.KeyOf(d), out var f) && f.Painted ? f : null, pagesScratch, t.Feet);
             foreach (var post in t.Posts) plates += post.Plates.Count;
             t.Plates = plates;
             if (mesh == null) { t.Go = new GameObject("Signs " + t.Key + " (empty)"); t.Go.transform.SetParent(parent, false); return; }

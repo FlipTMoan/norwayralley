@@ -43,10 +43,27 @@ namespace Rally.World
         public static Mesh Build(IReadOnlyList<SignPost> posts, Utm33 origin, Func<Utm33, float> ground, Func<SignDesign, SignAtlas.Face> faceOf,
             List<int> pagesUsed, List<(float3 foot, float height, float radius)> postFeet = null, List<PlateInfo> plates = null)
         {
+            Mesh mesh = null;
+            var steps = BuildSteps(posts, origin, ground, faceOf, pagesUsed, m => mesh = m, postFeet, plates);
+            while (steps.MoveNext()) { }
+            return mesh;
+        }
+
+        /// <summary>Posts per step of <see cref="BuildSteps"/>: a town tile (~1 000 posts) was one 0.2–0.5 s step in the editor drives of 2026-11-28.</summary>
+        public const int PostsPerStep = 32;
+
+        /// <summary>
+        /// <see cref="Build"/> in steps of <see cref="PostsPerStep"/> posts per MoveNext (SignLayer runs them while the frame's budget
+        /// lasts); <paramref name="done"/> gets the mesh (null when nothing is drawn) after the last step.
+        /// </summary>
+        public static System.Collections.IEnumerator BuildSteps(IReadOnlyList<SignPost> posts, Utm33 origin, Func<Utm33, float> ground, Func<SignDesign, SignAtlas.Face> faceOf,
+            List<int> pagesUsed, Action<Mesh> done, List<(float3 foot, float height, float radius)> postFeet = null, List<PlateInfo> plates = null)
+        {
             var b = new Builder();
-            int postPage = -1;
+            int postPage = -1, built = 0;
             foreach (var post in posts)
             {
+                if (built++ > 0 && built % PostsPerStep == 0) yield return null;
                 // Plates grouped by the way they face; each group is stacked from the top down.
                 var groups = new List<(double2 face, List<(PostPlate p, SignAtlas.Face f)> items)>();
                 foreach (var pp in post.Plates)
@@ -136,7 +153,7 @@ namespace Rally.World
                     postFeet?.Add((basePos, postTop, radius));
                 }
             }
-            if (b.V.Count == 0) return null;
+            if (b.V.Count == 0) { done(null); yield break; }
             var mesh = new Mesh { name = "Signs", indexFormat = b.V.Count > 65000 ? IndexFormat.UInt32 : IndexFormat.UInt16 };
             mesh.SetVertices(b.V); mesh.SetNormals(b.N); mesh.SetColors(b.C); mesh.SetUVs(0, b.UV);
             var keys = new List<int>(b.Tris.Keys);
@@ -145,7 +162,7 @@ namespace Rally.World
             for (int i = 0; i < keys.Count; i++) mesh.SetTriangles(b.Tris[keys[i]], i, false);
             mesh.RecalculateBounds();
             pagesUsed.Clear(); pagesUsed.AddRange(keys);
-            return mesh;
+            done(mesh);
         }
 
         static void Plate(Builder b, SignAtlas.Face f, SignDesign d, float3 centre, float3 n, bool twoSided)

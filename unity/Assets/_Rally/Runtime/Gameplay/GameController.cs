@@ -275,7 +275,7 @@ namespace Rally.Gameplay
             var overpass = new OverpassSource(cache, overpassMirrors ??= new OverpassMirrors());
             dem = new KartverketDem(cache);
             roadSource = overpass; featureSource = overpass;
-            roadRegions = new RoadRegions(overpass.FetchRoads)
+            roadRegions = new RoadRegions(Timed<RoadGraphData>(StreamRates.Kind.Roads, overpass.FetchRoads))   // timed: GameController.Streaming.cs
             {
                 OldTile = async k => (await overpass.OldTile(k.Bounds))?.Roads,
                 HasOldTile = k => overpass.HasOldTile(k.Bounds),
@@ -299,11 +299,13 @@ namespace Rally.Gameplay
             fetch = new OverlayFetch
             {
                 Breakers = breakers,
-                Roads = roadRegions != null ? roadRegions.ForBounds : new Func<Bounds25833, CancellationToken, Task<RoadGraphData>>(roadSource.FetchRoads), Features = featureSource.FetchFeatures, Cover = landcoverSource.FetchCover,
-                Surfaces = surfaceSource != null ? new Func<Bounds25833, CancellationToken, Task<List<RoadSurfaceLine>>>(surfaceSource.FetchSurfaces) : null,
-                Signs = signSource != null ? new Func<Bounds25833, CancellationToken, Task<SignSet>>(signSource.FetchSigns) : null,
-                Lights = lightSource != null ? new Func<Bounds25833, CancellationToken, Task<LightSet>>(lightSource.FetchLights) : null,
-                Signals = signalSource != null ? new Func<Bounds25833, CancellationToken, Task<SignalSet>>(signalSource.FetchSignals) : null,
+                // Every lane timed into the session's streaming rates (GameController.Streaming.cs); the roads' region answers are timed in RoadRegions' fetch.
+                Roads = roadRegions != null ? roadRegions.ForBounds : Timed<RoadGraphData>(StreamRates.Kind.Roads, roadSource.FetchRoads),
+                Features = Timed<Features>(StreamRates.Kind.Overlay, featureSource.FetchFeatures), Cover = Timed<CoverRaster>(StreamRates.Kind.Overlay, landcoverSource.FetchCover),
+                Surfaces = surfaceSource != null ? Timed<List<RoadSurfaceLine>>(StreamRates.Kind.Overlay, surfaceSource.FetchSurfaces) : null,
+                Signs = signSource != null ? Timed<SignSet>(StreamRates.Kind.Overlay, signSource.FetchSigns) : null,
+                Lights = lightSource != null ? Timed<LightSet>(StreamRates.Kind.Overlay, lightSource.FetchLights) : null,
+                Signals = signalSource != null ? Timed<SignalSet>(StreamRates.Kind.Overlay, signalSource.FetchSignals) : null,
                 SurfaceBounds = RoadGraph.SurfaceQueryBounds, LightBounds = LightQueryBounds, SignalBounds = SignalQueryBounds,
             };
         }
@@ -369,12 +371,16 @@ namespace Rally.Gameplay
                 // The DTM's own pause: a failing elevation service is not asked for every tile the scheduler retries.
                 while (breakers.Dtm.IsOpen) await Task.Delay(TimeSpan.FromMilliseconds(Math.Max(1000, breakers.Dtm.RemainingMs)), ct);
                 HeightGrid grid;
+                var demKind = key.Kind == TileKind.Coarse ? StreamRates.Kind.Coarse : StreamRates.Kind.Fine;
+                double demAsked = Time.realtimeSinceStartupAsDouble;
+                rates.Asked(demKind, demAsked);
                 try { grid = await dem.Fetch(key.Bounds, key.CellM, ct); }
                 catch (Exception e) when (!(e is OperationCanceledException))
                 {
                     if (!breakers.Dtm.IsOpen) { breakers.Dtm.Trip(); RallyLog.Warn($"tile: DTM paused {CircuitBreaker.OpenMs / 1000:0} s ({e.Message}); other data keeps loading"); }
                     throw;
                 }
+                finally { double now = Time.realtimeSinceStartupAsDouble; rates.Answered(demKind, now, now - demAsked); }
                 if (grid == null || grid.N != TileScheduler.Samples)
                 {
                     grid?.Dispose();
@@ -605,6 +611,7 @@ namespace Rally.Gameplay
                     t0 = FrameProbe.Start();
                     BuildBridges(key, lines);
                     FrameProbe.Stop(".ov.bridges", t0);
+                    if (!d.RoadsIn) rates.TileDone();   // one more tile with its roads drawn: the work per tile (StreamRates, GameController.Streaming.cs)
                     d.RoadsIn = true;
                     ShowRoads();
                     // Signs and lights stand against the roads: (again) now that these are in — after the other tiles' roads
@@ -674,7 +681,9 @@ namespace Rally.Gameplay
             var plates = new List<SignPlate>(set.Plates);
             var made = SignPlacement.SpeedChangePlates(set.SpeedLimits, set.Plates, key.Bounds);
             plates.AddRange(made);
-            var posts = SignPlacement.Place(plates, roads, p => SignCatalog.For(p, SignPlacement.ZoneKmhAt(set.SpeedLimits, p.Position)), key.Bounds, out int skipped, out int offRoad);
+            // The zone speed only for the zone plates (366 / 368) that use it: asked for every plate it scanned every speed-limit point of the
+            // tile per plate, 0.4–0.7 s in one frame for a town tile (2026-11-28 stream survey).
+            var posts = SignPlacement.Place(plates, roads, p => SignCatalog.For(p, SignPlacement.IsZonePlate(p) ? SignPlacement.ZoneKmhAt(set.SpeedLimits, p.Position) : 0), key.Bounds, out int skipped, out int offRoad);
             int placed = 0; foreach (var post in posts) placed += post.Plates.Count;
             signs.SetTile(key, posts);
             RallyLog.Info($"overlay: {key} signs: {placed} plates on {posts.Count} posts ({made.Count} speed-limit changes without a plate), {skipped} without a design, {offRoad} away from the roads");
@@ -706,8 +715,11 @@ namespace Rally.Gameplay
             // step before, and the start tile's 389 ways took minutes to grade (half-carved terrain and no ribbon meanwhile).
             while (activeOverlay != null)
             {
-                long t0 = FrameProbe.Start();
+                long t0 = FrameProbe.Start(), tw = System.Diagnostics.Stopwatch.GetTimestamp();
+                bool road = activeOverlay.Data == null || !activeOverlay.Data.RoadsIn;
+                double carve0 = world.CarveMs;
                 bool done = activeOverlay.Apply();
+                if (road && world != null) rates.RoadWork(MsSince(tw) - (world.CarveMs - carve0));   // the carves are counted on their own
                 FrameProbe.Stop("apply.coarse", t0);
                 if (done) activeOverlay = null;
                 if (!WorkBudget.Left) return;
@@ -724,8 +736,8 @@ namespace Rally.Gameplay
         float nextShowRoads, nextCountsLog;
 
         /// <summary>
-        /// The overlays waiting to start, those with roads to draw first, then nearest the car (the start pin while loading)
-        /// first, behind the ground results: the
+        /// The overlays waiting to start, those with roads to draw first, then the car's tile and its neighbours, the route's corridor
+        /// by distance along the route, the rest nearest the car (the start pin while loading) first (<see cref="Urgency"/>), behind the ground results: the
         /// roads around the car are drawn first, so its part of the network is complete and shown first (<see cref="ShowRoads"/>).
         /// They used to go in the order their data landed, and the start tile was drawn among the last.
         /// </summary>
@@ -756,7 +768,7 @@ namespace Rally.Gameplay
         int ByDistance(TileResult a, TileResult b)
         {
             int ra = RoadsPending(a) ? 0 : 1, rb = RoadsPending(b) ? 0 : 1;
-            return ra != rb ? ra.CompareTo(rb) : a.Key.RectDistance(sortAt).CompareTo(b.Key.RectDistance(sortAt));
+            return ra != rb ? ra.CompareTo(rb) : Urgency(a.Key, sortAt).CompareTo(Urgency(b.Key, sortAt));   // around the car, the route, the rest
         }
 
         static bool RoadsPending(TileResult r) => r.Data != null && r.Data.Roads != null && (r.Data.Pending & (OverlayData.Roads | OverlayData.Surfaces)) != 0;
@@ -769,8 +781,11 @@ namespace Rally.Gameplay
             // active one, and its roads could be set again (Rebuild) by the other halfway through its own grading.
             if (r.Overlay && !r.Stepping && activeOverlay != null) { results.Enqueue(r); return; }
             if (r.Since == 0f) r.Since = Time.time;
-            long t0 = FrameProbe.Start();
+            long t0 = FrameProbe.Start(), tw = System.Diagnostics.Stopwatch.GetTimestamp();
+            bool road = !r.Overlay || r.Data == null || !r.Data.RoadsIn;   // ground, or an overlay before its roads are drawn
+            double carve0 = world.CarveMs;
             bool done = r.Apply();
+            if (road && world != null) rates.RoadWork(MsSince(tw) - (world.CarveMs - carve0));   // the carves are counted on their own
             FrameProbe.Stop(r.Key.Kind == TileKind.Fine ? "apply.fine" : "apply.coarse", t0);
             if (!done && r.Key.Kind == TileKind.Fine && Time.time - r.Since > 3f)
             {
@@ -1076,30 +1091,32 @@ namespace Rally.Gameplay
             if (car != null) car.Route = stage;   // never SetRoute here: that would put the car back on the start line
         }
 
-        /// <summary>A normal stage prefetches the line this far ahead of the car (endless stages prefetch the next sector).</summary>
+        /// <summary>The line is prefetched at least this far ahead of the car; further when the start buffer or the lead asks for more (up to <see cref="MaxBuffer"/>).</summary>
         const float StagePrefetch = 2500f;
         float prefetchAt = float.NegativeInfinity;
 
         /// <summary>
-        /// A normal (OSRM / demo) stage: the stage line from the car to <see cref="StagePrefetch"/> ahead into the scheduler's
-        /// prefetch path, renewed every 200 m — the coarse tiles under it and the 1 m tiles along it load behind the ring,
-        /// so a road that turns away from the straight-ahead lead point is ready too (it used to be prefetched in endless mode only).
+        /// Every stage line (OSRM, demo, endless): the line from the car to <see cref="StagePrefetch"/> ahead (more when the start
+        /// buffer or the minimum lead is longer) into the scheduler's prefetch path, renewed every 200 m — the coarse tiles under it
+        /// and their neighbours load by distance along the route, ahead of the ring farther out, so a road that turns away from the
+        /// straight-ahead lead point is ready too.
         /// </summary>
         void PrefetchStage(float carS)
         {
             if (stage == null || math.abs(carS - prefetchAt) < 200f) return;
             prefetchAt = carS;
             prefetchPath.Clear();
-            for (float s = carS; s <= math.min(stage.Length, carS + StagePrefetch); s += 40f) prefetchPath.Add(FloatingOrigin.ToUtm(stage.SampleAtDistance(s).XZ));
+            float ahead = estimated ? math.clamp((float)math.max(estimate.Buffer, estimate.MinLead) + LeadMargin, StagePrefetch, MaxBuffer) : StagePrefetch;
+            for (float s = carS; s <= math.min(stage.Length, carS + ahead); s += 40f) prefetchPath.Add(FloatingOrigin.ToUtm(stage.SampleAtDistance(s).XZ));
             world.Scheduler.SetPrefetchPath(prefetchPath);
         }
 
-        /// <summary>The walk's newest sector: its links' graded points onto the stage line, and the tiles under them into the prefetch path.</summary>
+        /// <summary>The walk's newest sector: its links' graded points onto the stage line (the prefetch path follows from the car: PrefetchStage).</summary>
         void AppendSector()
         {
             prefetchPath.Clear();
             edges.AppendPoints(walk.LastSector, stagePoints, firstSample, prefetchPath);   // every 40 m is plenty for 256 m tiles
-            world.Scheduler.SetPrefetchPath(prefetchPath);
+            prefetchAt = float.NegativeInfinity;   // the line is longer now: PrefetchStage renews the path on the next frame
         }
 
         /// <summary>Endless mode: one more sector on the line (the car keeps its place: the old samples are a prefix of the new ones).</summary>
@@ -1331,7 +1348,7 @@ namespace Rally.Gameplay
         {
             FrameProbe.EndFrame(Time.unscaledDeltaTime);
             WorkBudget.BeginFrame();
-            WorkBudget.Scale(flow.Phase == Phase.Loading || flow.Phase == Phase.Intro || flow.Phase == Phase.Countdown, frames.AvgMs, flow.Phase == Phase.Loading);
+            WorkBudget.Scale(flow.Phase == Phase.Loading || flow.Phase == Phase.Intro || flow.Phase == Phase.Countdown || holding, frames.AvgMs, flow.Phase == Phase.Loading, behind);
             if (Time.realtimeSinceStartup >= nextCountsLog)
             {
                 // Per data type: answers from the cache vs the network (a cached area should show 0 fetched).
@@ -1347,6 +1364,7 @@ namespace Rally.Gameplay
             fps = math.lerp(fps, 1f / math.max(1e-4f, Time.unscaledDeltaTime), 0.05f);
             if (world == null) return;
             float dt = Time.deltaTime;
+            long tStream = System.Diagnostics.Stopwatch.GetTimestamp();
             ApplyTileResults();
             // The scheduler is fed the car's position and velocity every frame: its led point (LEAD 2800 m) keeps
             // the loaded ring ahead of a fast car, exactly stream.js. Before the car exists the start is the focus.
@@ -1365,14 +1383,18 @@ namespace Rally.Gameplay
             long tVerges = FrameProbe.Start();
             verges?.Update(FloatingOrigin.ToUtm(MainCamera != null ? (float3)MainCamera.transform.position : carPos));   // what the camera sees
             FrameProbe.Stop("verges.update", tVerges);
-            if (car == null) { ParkCamera(); ShowHud(RouteQuery.None(float2.zero)); return; }
+            // This frame's streaming work for the rates (tile results, the world's queues, signs, verges): GameController.Streaming.cs.
+            rates.Frame(Time.unscaledDeltaTime * 1000.0, MsSince(tStream));
+            rates.RoadWork(world.CarveMs - carveMsSeen); carveMsSeen = world.CarveMs;
+            if (car == null) { UpdateStreamBeforeCar(); ParkCamera(); ShowHud(RouteQuery.None(float2.zero)); return; }
 
             if (flow.Phase == Phase.Intro && Keyboard.current != null && Keyboard.current.enterKey.wasPressedThisFrame && (Hud == null || !Hud.IsTyping)) StartEngine();
-            flow.Update(dt);
+            flow.Update(holding ? 0f : dt);   // a LOADING AHEAD hold stops the clock (GameController.Streaming.cs)
             ref var s = ref car.State;
             var q = route.Nearest(s.Pos.xz, 120f);
             float carS = q.S;
-            if (walk == null) PrefetchStage(carS);
+            PrefetchStage(carS);
+            UpdateStream(carS, FloatingOrigin.ToUtm(s.Pos), s.Yaw);
 
             actors.Update(dt, carS, s.Pos.xz, s.Speed, CarSim.CarRadius);
             CheckRedLights(s.Pos.xz, s.Speed);
@@ -1539,6 +1561,7 @@ namespace Rally.Gameplay
                 case Phase.Countdown: return Mathf.CeilToInt(flow.Countdown).ToString();
                 case Phase.Finished: return status;
             }
+            if (holding) return "LOADING AHEAD";   // GameController.Streaming.cs: the road ahead is not drawn yet
             if (car != null && car.State.WrongWay) return "WRONG WAY";
             if (Time.time < transientUntil) return transient;
             return statsText;
@@ -1586,7 +1609,7 @@ namespace Rally.Gameplay
             if (world == null || roads == null || fetch == null) { logWindow?.SetProgress(0f, status); return; }
             bool start = flow.Phase == Phase.Loading;
             var c = CountStreaming(world.Scheduler, roads.HasTile, anchor, start ? EndlessStartRadius : 0);
-            float f = StreamFraction(c);
+            float f = waitingForBuffer ? BufferFraction() : StreamFraction(c);
             int queued = results.Count + (activeOverlay != null ? 1 : 0);
             // What it waits for, per data type (counted over every wanted tile, the start area while loading), the paused ones
             // with their time left; on a narrow screen the first two.
@@ -1594,7 +1617,12 @@ namespace Rally.Gameplay
             if (!start) AddSpeedCameraWaiting(waiting);   // GameController.SpeedCameras.cs
             bool narrow = Screen.width < 900;
             string waits = OverlayFetch.WaitingText(waiting, narrow ? 2 : int.MaxValue);
-            string text = $"{(start ? "START AREA" : "WORLD")} {Mathf.FloorToInt(f * 100f)}%"
+            // Waiting for the start buffer: how far along the route it reaches and how much of it is ready (GameController.Streaming.cs);
+            // before the route exists the start area the route is chosen in; while driving the world and the ready road ahead.
+            string head = waitingForBuffer ? FormattableString.Invariant($"START {estimate.Buffer / 1000:0.0} km ahead · {Mathf.FloorToInt(f * 100f)}%")
+                : $"{(start ? "START AREA" : "WORLD")} {Mathf.FloorToInt(f * 100f)}%"
+                + (!start && estimated && flow.Phase == Phase.Racing ? (float.IsPositiveInfinity(readyAhead) ? " · line ready" : FormattableString.Invariant($" · {readyAhead / 1000:0.0} km ready")) + (holding ? " · LOADING AHEAD" : behind ? " · catching up" : "") : "");
+            string text = head
                 + (waits.Length > 0 ? " · " + waits : $" · terrain {c.TerrainReady}/{c.TerrainWanted} · roads {c.RoadsReady}/{c.RoadsWanted}")
                 + (!narrow && queued > 0 ? $" · {queued} queued" : "");
             logWindow?.SetProgress(f, text);
@@ -2074,10 +2102,12 @@ namespace Rally.Gameplay
         /// link → sources → world around the start → route → car → systems. Tears the previous stage down first.
         /// </summary>
         int loadGeneration;
+        float loadStarted;
 
         public async Task LoadFromQuery(string query)
         {
             RallyLog.Info($"stage: loading {query}");
+            loadStarted = Time.realtimeSinceStartup;
             int gen = ++loadGeneration;
             flow.Reload();
             Teardown();
@@ -2103,6 +2133,14 @@ namespace Rally.Gameplay
             if (gen != loadGeneration) { RallyLog.Info($"stage: {query} superseded by a newer stage"); return; }
             await CreateRoute();
             if (gen != loadGeneration) { RallyLog.Info($"stage: {query} superseded by a newer stage"); return; }
+            // The start buffer (GameController.Streaming.cs): the route's first metres the measured rates ask for, and the tiles
+            // around the start, ground and roads drawn; the stream builds the rest while driving. The car is placed after it.
+            waitingForBuffer = true;
+            status = "BUILDING THE ROAD AHEAD";
+            await WaitUntil(() => gen != loadGeneration || StartBufferMet(), StartBufferTimeout);
+            waitingForBuffer = false;
+            if (gen != loadGeneration) { RallyLog.Info($"stage: {query} superseded by a newer stage"); return; }
+            RallyLog.Info(StartBufferMet() ? $"stream: start buffer met after {Time.realtimeSinceStartup - loadStarted:0.0} s: {StreamReport()}" : $"stream: start buffer not met in {StartBufferTimeout:0} s, starting anyway: {StreamReport()}");
             SpawnCar();
             WireSystems();
             BrowserDom.LoaderHide();
@@ -2166,6 +2204,7 @@ namespace Rally.Gameplay
             world.Dispose();
             world = null; roads = null; stage = null; route = null; walk = null; edges = null; turns = null;
             stagePoints.Clear(); sectorEnds.Clear(); prefetchPath.Clear(); lastSector = 0; prefetchAt = float.NegativeInfinity;
+            estimated = behind = holding = waitingForBuffer = false; carveMsSeen = 0;   // the rates stay: the next stage starts from them
         }
 
         /// <summary>multiplayer.js spawnOffset: slot 0 on the line, pairs every 6 m back, so nobody spawns inside anybody.</summary>

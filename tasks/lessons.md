@@ -669,3 +669,20 @@
   freshly built, not yet used networks, and the fallback rebuilt them from one tile's ways. Rule: take the hold on a shared cached
   object when you start depending on it, not when you finish; and a fallback that builds a shared object from partial input must
   not be cached as the whole.
+
+## 2026-11-28 — adaptive streaming: measure the frame you ship, count the work that sets the pace
+
+- Editor timings of the carve used the compute path, which WebGL 2 does not have. Surveys of streaming smoothness must run
+  with `-previewNoCompute` (the CPU carve, as WebGL 2) and `-releaseCodeOptimization`. Say which numbers are editor numbers.
+- "Work between two tiles done" is not a tile's work: the world works on the whole ring at once, and the first tile done got
+  44 s of work. That blew the start buffer up to 5.7 km. Count only the work on the critical path of what is measured (here:
+  ground, overlay steps before the roads are drawn, carves), and average over a window of completions.
+- A fixed start wait with a timeout (start tile roads shown, ≤ 15 s) let Drammen start on undrawn roads: the car drove 840 m
+  before its tile's roads showed. A survey that measures the ready road ahead every frame found it. The baseline's "fast
+  start" was partly that timeout.
+- `route.Nearest(pos)` on an endless line that comes back on itself jumps to the other visit. A survey that follows a car
+  along a line must use the line position it drives (the glide's s), not a nearest query.
+- One atomic step of 0.2–0.6 s hides inside any "one step per call" pipeline when its input grows (a town tile's carve, its
+  sign mesh, its signs' zone speeds). After a change to what a step does, sort the 10 worst frames by section, not by phase.
+- Reseat rebuilt a town tile's whole sign mesh whenever one foot moved by 5 cm (7× in a 2-minute drive). Before a rebuild
+  trigger, check how often it fires on the live map.

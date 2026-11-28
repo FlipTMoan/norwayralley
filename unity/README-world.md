@@ -360,6 +360,12 @@ Port of `legacy-js/src/bridges.js` (`Roads/Bridges.cs`, `Roads/BridgeMesh.cs`).
   counts and pauses (`waiting: terrain 24 · OSM roads 13 (paused 40 s) · NVDB signs 3 · forest 2`, first two + "+n" on a
   narrow screen; `OverlayFetch.Outstanding`), the log writes `stream: waiting for X: n tiles` / `stream: X all in` when a
   type starts / stops being waited for, and the start loader says "Waiting for OSM roads (Overpass busy, retry in 40 s)…".
+
+- **Build while driving** (2026-11-28): the coarse tiles under the route ahead and their neighbours load by distance along
+  the route, ahead of the far ring. Overlays are applied for the car's tile and its neighbours first, then the route, then
+  the rest. Under the minimum lead the stream gets 12 ms a frame, and a LOADING AHEAD hold is the last resort. On the CPU
+  path a coarse tile's carve runs in bands of 16 rows, and a tile's sign mesh is built 32 posts per step. See ARCHITECTURE
+  "Unity adaptive streaming".
   Before, a tile awaited all six fetches in turn, and an Overpass answer that never came
   left the tile without roads for good.
 - **Road regions** (`Gameplay/RoadRegions.cs`, 2026-11-22): OSM roads are one roads-only query (`out tags geom`, only the

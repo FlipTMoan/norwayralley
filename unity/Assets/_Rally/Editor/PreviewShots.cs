@@ -97,6 +97,7 @@ namespace Rally.Editor
             seamSpotsFile = Arg(args, "-previewSeamSpots");
             driveSecs = float.TryParse(Arg(args, "-previewDrive"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var ds) ? ds : 0f;
             driveKmh = float.TryParse(Arg(args, "-previewDriveKmh"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var dk) ? dk : 70f;
+            StreamArgs(args);
             GpuCaps.ForceNoCompute = noCompute;   // the WebGL 2 path: CPU scatter, RenderMeshInstanced
             outDir = Arg(args, "-previewOut") ?? Path.GetFullPath("Logs/preview");
             query = Arg(args, "-previewQuery") ?? (live ? "?drive=59.65,6.35" : null);
@@ -133,6 +134,7 @@ namespace Rally.Editor
                 if (benchName != null && !benchArmed && now >= benchArmAt) BenchArm();
                 if (benchArmed) BenchSample();
                 if (loadingSurvey) { LoadingTick(now); return; }   // -previewLoading: snapshots while the world loads, nothing else
+                if (streamSurvey) { StreamTick(now); return; }   // -previewStream: the drive's streaming survey (PreviewStream.cs)
                 switch (step)
                 {
                     case 0:   // wait for play mode and the stage

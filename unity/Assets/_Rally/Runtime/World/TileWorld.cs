@@ -79,6 +79,7 @@ namespace Rally.World
         /// <summary>A tile overlapping the box waits for its carve (a road shown before its carve floated over the uncut ground).</summary>
         public bool RecarvePendingWithin(Bounds25833 box)
         {
+            // (a tile being carved in bands stays in the queue until its new heights are in: CarveBands)
             foreach (var t in recarveQueue)
             {
                 var b = t.Key.Bounds;
@@ -196,6 +197,7 @@ namespace Rally.World
             Vegetation?.ClearTile(tile);
             scatterQueue.Remove(tile);
             recarveQueue.Remove(tile);
+            if (banded == tile) banded = null;   // its carve in bands is dropped with it
             Tiles.Remove(key);
             tile.Dispose();
             tablesDirty = true;
@@ -470,7 +472,7 @@ namespace Rally.World
             view.Root.transform.SetParent(Root, false);
             view.Root.transform.position = worldOrigin;
             if (key.Kind == TileKind.Coarse && (cover != null || features != null)) BuildFeaturesNow(tile, view, cover, features);
-            else Carve(tile);
+            else CarveSoon(tile);
             Scheduler.MarkReady(key);
             tile.ReadyAt = Time.realtimeSinceStartup;
             if (key.Kind == TileKind.Coarse) tile.HoleMask = Scheduler.HoleMask(key.I, key.J);
@@ -516,6 +518,10 @@ namespace Rally.World
             view.Features = features; view.Cover = cover;
             long t0 = FrameProbe.Start();
             LandcoverSplat.Build(cover, features, tile.Grid, tile.Latitude, SplatRes, splatScratch, splat2Scratch, coverScratch);
+            FrameProbe.Stop(".ov.splat", t0);
+            yield return null;   // the splat and the tree budget in two steps (one 170–280 ms step in the 2026-11-28 surveys)
+            if (!Tiles.TryGetValue(key, out var still) || still != tile) yield break;
+            t0 = FrameProbe.Start();
             float budget = LandcoverSplat.Budget(coverScratch, SplatRes, (i, j) => Roads != null && Roads.Nearest(key.Origin + new double2((i + 0.5) * 64, (j + 0.5) * 64), 260, out _),
                 VegetationRenderer.Capacity, Vegetation != null ? Vegetation.Density : 1f);
             if (budget < 1f) RallyLog.Info($"overlay: {key} forest thinned to {budget:P0} of the land-cover density (tree budget {VegetationRenderer.Capacity} per tile)");
@@ -549,7 +555,7 @@ namespace Rally.World
             FrameProbe.Stop(".ov.collider", t0);
             yield return null;
             view.FeaturesIn = true;
-            Carve(tile);
+            CarveSoon(tile);
             // The new pads also reach the fine tiles inside this tile and, near its border, the neighbours: carve those again.
             if (view.Buildings != null && view.Buildings.Pads.Count > 0)
                 foreach (var t in Tiles.Values)
@@ -559,7 +565,7 @@ namespace Rally.World
                     foreach (var pad in view.Buildings.Pads)
                     {
                         var p = pad; p.A += off; p.B += off;
-                        if (PadReaches(p, t.Key.SizeM)) { if (!recarveQueue.Contains(t)) recarveQueue.Add(t); break; }
+                        if (PadReaches(p, t.Key.SizeM)) { Requeue(t); break; }
                     }
                 }
         }
@@ -569,10 +575,30 @@ namespace Rally.World
             => math.max(p.A.x, p.B.x) + p.Reach >= 0 && math.max(p.A.y, p.B.y) + p.Reach >= 0 && math.min(p.A.x, p.B.x) - p.Reach <= size && math.min(p.A.y, p.B.y) - p.Reach <= size;
 
         /// <summary>Carve roads and building pads into a tile (from its base), then refresh the CPU copy and the forest.</summary>
+        /// <summary>Milliseconds spent carving since the world was made (the stream's rates count it as road work).</summary>
+        public double CarveMs { get; private set; }
+
         public void Carve(TerrainTile tile)
         {
-            long t0 = FrameProbe.Start();
+            long t0 = FrameProbe.Start(), tc = System.Diagnostics.Stopwatch.GetTimestamp();
             recarveQueue.Remove(tile);   // carved now with everything there is
+            if (banded == tile) banded = null;
+            int count = CollectSegments(tile, ref segsNative);
+            tile.Carve(carver, segsNative, count);
+            if (!carver.CpuSynchronous) tile.SyncCpu();
+            FrameProbe.Stop(tile.Key.Kind == TileKind.Coarse ? ".carve.coarse" : ".carve.fine", t0);
+            CarveMs += (System.Diagnostics.Stopwatch.GetTimestamp() - tc) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
+            AfterCarve(tile);
+        }
+
+        void AfterCarve(TerrainTile tile)
+        {
+            if (Vegetation != null && tile.Key.Kind == TileKind.Coarse && ((TileView)tile.UserData).FeaturesIn && !scatterQueue.Contains(tile)) scatterQueue.Add(tile);
+        }
+
+        /// <summary>Every road segment and house pad that reaches the tile, layer segments last, into <paramref name="into"/> (grown as needed).</summary>
+        int CollectSegments(TerrainTile tile, ref NativeArray<CarveSegment> into)
+        {
             segs.Clear();
             // A coarse tile widens its road segments by CoarseWiden (below): collect them by the widened reach too, or a road
             // 15–27 m outside the tile carved its neighbour but not it — a step at the shared edge (seam survey 2026-11-20).
@@ -613,12 +639,77 @@ namespace Rally.World
             layerScratch.Clear();
             for (int i = 0; i < segs.Count; i++) if ((segs[i].Flags & CarveSegment.Layer) != 0) layerScratch.Add(segs[i]);
             if (layerScratch.Count > 0) { segs.RemoveAll(c => (c.Flags & CarveSegment.Layer) != 0); segs.AddRange(layerScratch); }
-            if (segs.Count > segsNative.Length) { segsNative.Dispose(); segsNative = new NativeArray<CarveSegment>(math.ceilpow2(segs.Count), Allocator.Persistent); }
-            for (int i = 0; i < segs.Count; i++) segsNative[i] = segs[i];
-            tile.Carve(carver, segsNative, segs.Count);
-            if (!carver.CpuSynchronous) tile.SyncCpu();
-            FrameProbe.Stop(tile.Key.Kind == TileKind.Coarse ? ".carve.coarse" : ".carve.fine", t0);
-            if (Vegetation != null && tile.Key.Kind == TileKind.Coarse && ((TileView)tile.UserData).FeaturesIn && !scatterQueue.Contains(tile)) scatterQueue.Add(tile);
+            if (!into.IsCreated || segs.Count > into.Length) { if (into.IsCreated) into.Dispose(); into = new NativeArray<CarveSegment>(math.ceilpow2(math.max(segs.Count, 1)), Allocator.Persistent); }
+            for (int i = 0; i < segs.Count; i++) into[i] = segs[i];
+            return segs.Count;
+        }
+
+        // ---- The CPU carve of a coarse tile in bands of rows (WebGL 2 has no compute): a town tile's carve was one 120–420 ms
+        // step in the 2026-11-28 drive surveys. The bands write a scratch copy, so the car and the drawn ground keep the old
+        // carve until the new one is complete; the tile stays in the re-carve queue meanwhile (its roads are not shown before).
+
+        TerrainTile banded;            // the coarse tile being carved in bands, null when none
+        int bandedRow, bandedCount;
+        bool bandedAgain;              // new roads or pads reached it meanwhile: carve it once more when done
+        NativeArray<CarveSegment> bandedSegs;
+        NativeArray<float> bandedHeights;
+        NativeArray<byte> bandedMask;
+
+        bool Banded(TerrainTile t) => carver is CpuCarver && t.Key.Kind == TileKind.Coarse;
+
+        /// <summary>Into the re-carve queue (or "once more" for the tile being carved in bands).</summary>
+        void Requeue(TerrainTile t)
+        {
+            if (t == banded) bandedAgain = true;
+            else if (!recarveQueue.Contains(t)) recarveQueue.Add(t);
+        }
+
+        /// <summary>
+        /// Carve now, or for a coarse tile on the CPU path in bands from now on while the frame's budget lasts (all at once
+        /// when nothing limits it: tests, tools). The fine tiles, the compute path and the explicit <see cref="RecarveWithin"/> carve at once.
+        /// </summary>
+        void CarveSoon(TerrainTile tile)
+        {
+            if (!Banded(tile)) { Carve(tile); return; }
+            Requeue(tile);
+            if (banded == null || banded == tile) { if (banded == null) StartBands(tile); while (banded == tile && CarveBand() && WorkBudget.Left) { } }
+        }
+
+        void StartBands(TerrainTile tile)
+        {
+            banded = tile; bandedRow = 0; bandedAgain = false;
+            bandedCount = CollectSegments(tile, ref bandedSegs);
+            int n = tile.Grid.N * tile.Grid.N;
+            if (!bandedHeights.IsCreated || bandedHeights.Length != n)
+            {
+                if (bandedHeights.IsCreated) { bandedHeights.Dispose(); bandedMask.Dispose(); }
+                bandedHeights = new NativeArray<float>(n, Allocator.Persistent); bandedMask = new NativeArray<byte>(n, Allocator.Persistent);
+            }
+        }
+
+        /// <summary>One band of the tile being carved; at the last one its heights and mask go in and up. False when it is done.</summary>
+        bool CarveBand()
+        {
+            var tile = banded;
+            long t0 = FrameProbe.Start(), tc = System.Diagnostics.Stopwatch.GetTimestamp();
+            int n = tile.Grid.N;
+            int rows = math.min(CpuCarver.BandRows, n - bandedRow);
+            CpuCarver.CarveRows(tile, bandedSegs, bandedCount, bandedRow, rows, bandedHeights, bandedMask);
+            bandedRow += rows;
+            bool done = bandedRow >= n;
+            if (done)
+            {
+                bandedHeights.CopyTo(tile.Grid.Heights); bandedMask.CopyTo(tile.Mask);
+                tile.Grid.Version++;
+                tile.UploadHeights();
+                tile.CpuInSync = true;
+                banded = null;
+                if (!bandedAgain) recarveQueue.Remove(tile);
+                AfterCarve(tile);
+            }
+            FrameProbe.Stop(".carve.coarse", t0);
+            CarveMs += (System.Diagnostics.Stopwatch.GetTimestamp() - tc) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
+            return !done;
         }
 
         /// <summary>Scatter the forest of the oldest queued tile (see <see cref="scatterQueue"/>).</summary>
@@ -635,22 +726,31 @@ namespace Rally.World
         {
             foreach (var t in Tiles.Values)
             {
-                if (!t.HasHeights || recarveQueue.Contains(t)) continue;
+                if (!t.HasHeights) continue;
                 var b = t.Key.Bounds;
                 if (b.MaxE < box.MinE || b.MinE > box.MaxE || b.MaxN < box.MinN || b.MinN > box.MaxN) continue;
-                recarveQueue.Add(t);
+                Requeue(t);
             }
         }
 
         /// <summary>Carve queued tiles, nearest to the car first: at least one per frame, more while the streaming budget lasts.</summary>
         void RecarveQueued(Utm33 focus)
         {
+            // The carves get at least a quarter of the frame's budget even when the tile results spent it all: with one band per
+            // frame a loading start area (40 tiles queued behind the overlays) took 17 s to carve, a whole carve per frame 4 s.
+            long since = System.Diagnostics.Stopwatch.GetTimestamp();
+            double floorMs = 0.25 * WorkBudget.FrameMs;
+            bool Spent() => !WorkBudget.Left && (System.Diagnostics.Stopwatch.GetTimestamp() - since) * 1000.0 / System.Diagnostics.Stopwatch.Frequency >= floorMs;
             while (recarveQueue.Count > 0)
             {
+                // A coarse tile carving in bands goes on first, to its end (a band per step, at least one per frame).
+                if (banded != null) { CarveBand(); if (Spent()) return; continue; }
                 int best = 0; double bestD = double.MaxValue;
                 for (int i = 0; i < recarveQueue.Count; i++) { double d = recarveQueue[i].Key.RectDistance(focus); if (d < bestD) { bestD = d; best = i; } }
-                Carve(recarveQueue[best]);
-                if (!WorkBudget.Left) return;
+                var t = recarveQueue[best];
+                if (Banded(t)) StartBands(t);
+                else Carve(t);
+                if (Spent()) return;
             }
         }
 
@@ -900,7 +1000,8 @@ namespace Rally.World
             Tiles.Clear();
             Vegetation?.Dispose(); TreeColliders?.Dispose(); PropColliders?.Dispose(); Wake?.Dispose(); Clipmap?.Dispose();
             Trees.Dispose(); Binding.Dispose(); carver.Dispose(); CoarseAtlas.Dispose(); FineAtlas.Dispose();
-            segsNative.Dispose(); splatScratch.Dispose(); splat2Scratch.Dispose(); coverScratch.Dispose();
+            segsNative.Dispose(); if (bandedSegs.IsCreated) bandedSegs.Dispose(); if (bandedHeights.IsCreated) { bandedHeights.Dispose(); bandedMask.Dispose(); }
+            splatScratch.Dispose(); splat2Scratch.Dispose(); coverScratch.Dispose();
             if (sea != null && sea.TryGetComponent<MeshFilter>(out var seaMesh)) RallyObjects.Destroy(seaMesh.sharedMesh);
             if (Root != null) RallyObjects.Destroy(Root.gameObject);
         }

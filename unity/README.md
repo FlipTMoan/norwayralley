@@ -375,11 +375,15 @@ metres, `end-N`, `bend`, `hairpin`, `tunnel`, `tunnelin`, `bridge`, `side-N` for
 ## Log window
 
 The log starts minimised to the **LOG bar** in the top row (next to MENU / MAP / ?; top-left on the start screen). Its
-progress bar shows how much of the world is in: while loading only the start area (the coarse tiles within 1 km of
-the start, ground and graded roads — what the game waits for, so it is full when the stage can start), afterwards
-every tile the stream wants around the car (`GameController.CountStreaming` / `StreamFraction`), with a short text
-(`WORLD 85% · terrain 37/41 · roads 30/37 · 2 fetching · 3 queued`) and the warnings written since the window was last
-open in red. Click the bar or press **F2** to open the scrolling log (X or F2 minimises it): tile requests and
+progress bar shows how much of the world is in. While loading it first shows the start area the route is chosen in
+(`START AREA 60%`). After that it shows the **start buffer**: how far along the route the ground and roads must be
+ready before START ENGINE (`START 1.8 km ahead · 64%`). The game works the buffer out from how fast this device and
+connection loaded the start area (`Gameplay/StartBuffer`, `StreamRates`), so a fast machine with a warm cache starts
+with a short buffer and a slow one waits longer. While driving it shows every tile the stream wants around the car and
+the road ready ahead (`WORLD 85% · 2.4 km ready · terrain 37/41 · roads 30/37 · 3 queued`; `catching up` while the
+stream gets more of the frame). If the car is about to reach road that is not drawn yet, the game stops it briefly
+with **LOADING AHEAD** on the status line and the stage clock paused. The log says why (`stream: LOADING AHEAD hold
+…`). The LOG bar also shows the warnings written since the window was last open in red. Click the bar or press **F2** to open the scrolling log (X or F2 minimises it): tile requests and
 readiness, OSM road/feature counts, SR16 forest rasters, trees placed and cache hits and misses, with filter chips,
 FOLLOW (stick to the newest line) and COPY (visible lines to the clipboard). The same lines go to the browser
 console with a `[rally]` prefix. Source: `Runtime/UI/LogWindow.cs`, `Runtime/Core/RallyLog.cs`.

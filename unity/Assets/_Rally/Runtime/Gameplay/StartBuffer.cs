@@ -1,0 +1,87 @@
+using System;
+using System.Collections.Generic;
+
+namespace Rally.Gameplay
+{
+    /// <summary>
+    /// How far ahead along the route the world must be ready (ground and roads drawn) before the start, so that the stream
+    /// never falls behind the car — a simple buffering model, pure arithmetic so it is unit-tested (StartBufferTests).
+    /// <para>
+    /// The stream readies the route at <c>R</c> m/s of wall clock (route metres per tile ÷ seconds per tile while driving);
+    /// the car drives the speed profile <c>V(s)</c>, so it reaches <c>s</c> at <c>t(s) = ∫₀ˢ dσ / V(σ)</c>. Starting with
+    /// <c>B</c> metres ready, the ready frontier is at <c>B + R·t</c>. The car must always have the minimum lead
+    /// <c>Lmin(s) = V(s)·(latency + build time of one tile) + margin</c> of ready road in front of it (the next tile has to be
+    /// fetched and built before the car gets there), except where the route ends:
+    /// </para>
+    /// <code>B + R·t(s) ≥ min(L, s + Lmin(s))  for every s in [0, L]   ⇒   B = max over s of [ min(L, s + Lmin(s)) − R·t(s) ]</code>
+    /// <para>
+    /// With <c>R ≥ V</c> everywhere the maximum is at the start: <c>B = Lmin(0)</c>. With <c>R &lt; V</c> the deficit
+    /// <c>(V − R)·t</c> grows along the route and B covers it up to the end of the route (or the horizon of an endless stage).
+    /// B is never more than the route (all of it ready) and never less than <c>Lmin(0)</c>.
+    /// </para>
+    /// </summary>
+    public static class StartBuffer
+    {
+        /// <summary>What the stream does per coarse tile while driving (measured by <see cref="StreamRates"/>).</summary>
+        public struct Rates
+        {
+            /// <summary>Wall seconds of main-thread building per tile at the driving budget.</summary>
+            public double BuildSeconds;
+            /// <summary>Wall seconds between tiles the downloads can deliver (parallel lanes: latency ÷ lanes, or more when throttled).</summary>
+            public double DownloadSeconds;
+            /// <summary>Seconds from asking for a tile's data to having it (the slowest data type a tile's roads need).</summary>
+            public double LatencySeconds;
+            /// <summary>Route metres readied per tile built (the route's length ÷ the tiles its corridor needs).</summary>
+            public double RouteMetresPerTile;
+
+            /// <summary>Seconds per tile: building and downloading overlap, the slower one sets the pace.</summary>
+            public double TileSeconds => Math.Max(BuildSeconds, DownloadSeconds);
+            /// <summary>R: route metres readied per wall second (infinite when a tile costs nothing).</summary>
+            public double MetresPerSecond => TileSeconds <= 0 ? double.PositiveInfinity : RouteMetresPerTile / TileSeconds;
+        }
+
+        public struct Result
+        {
+            /// <summary>Metres of route that must be ready before the start.</summary>
+            public double Buffer;
+            /// <summary>The minimum lead at the start speed: ready road the car must have ahead (at the speed it drives: <see cref="MinLead"/>).</summary>
+            public double MinLead;
+            /// <summary>R, m/s.</summary>
+            public double Rate;
+            /// <summary>The fastest speed of the profile, m/s.</summary>
+            public double TopSpeed;
+            /// <summary>The stream is slower than the car somewhere (R &lt; V): the buffer covers a deficit, not just the lead.</summary>
+            public bool Deficit;
+        }
+
+        /// <summary>The ready road the car needs in front of it at speed <paramref name="v"/> m/s.</summary>
+        public static double MinLead(double v, in Rates r, double margin) => v * (r.LatencySeconds + r.BuildSeconds) + margin;
+
+        /// <summary>
+        /// The start buffer for the speed profile <paramref name="speeds"/> (m/s, one value per <paramref name="step"/> metres from the
+        /// start; its length × step is the route, or the horizon of an endless stage) and the measured <paramref name="r"/>.
+        /// </summary>
+        public static Result Estimate(IReadOnlyList<float> speeds, double step, in Rates r, double margin)
+        {
+            var res = new Result { Rate = r.MetresPerSecond };
+            int n = speeds?.Count ?? 0;
+            if (n == 0 || step <= 0) return res;
+            double length = n * step, t = 0, best = 0, rate = res.Rate;
+            bool free = double.IsPositiveInfinity(rate);   // nothing to build or fetch: only the first lead must be there
+            for (int i = 0; i <= n; i++)
+            {
+                double v = Math.Max(1.0, speeds[Math.Min(i, n - 1)]);
+                double s = i * step;
+                double lead = MinLead(v, r, margin);
+                if (i == 0) res.MinLead = lead;
+                res.TopSpeed = Math.Max(res.TopSpeed, v);
+                if (v > rate) res.Deficit = true;
+                double need = free ? (i == 0 ? lead : 0) : Math.Min(length, s + lead) - rate * t;
+                best = Math.Max(best, need);
+                if (i < n) t += step / v;
+            }
+            res.Buffer = Math.Min(length, Math.Max(res.MinLead, best));
+            return res;
+        }
+    }
+}

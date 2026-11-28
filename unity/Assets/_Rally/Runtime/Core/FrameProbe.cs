@@ -15,7 +15,8 @@ namespace Rally.Core
     public static class FrameProbe
     {
         public static bool Enabled;
-        public const float SpikeMs = 33f;
+        /// <summary>A frame slower than this keeps its sections in <see cref="Spikes"/> (the stream survey lowers it to see the worst frames under 33 ms).</summary>
+        public static float SpikeMs = 33f;
         const int MaxSections = 40;
         static readonly string[] names = new string[MaxSections];
         static readonly double[] sectionMs = new double[MaxSections];

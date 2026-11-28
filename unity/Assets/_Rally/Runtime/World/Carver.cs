@@ -99,17 +99,29 @@ namespace Rally.World
         /// segments, ~100 ms in the editor drives of 2026-11-20); a band only takes the segments whose reach overlaps its rows.
         /// The segments keep their order, so "nearest wins" picks the same one and the result is identical.
         /// </summary>
-        const int BandRows = 16;
+        public const int BandRows = 16;
 
         public void Carve(TerrainTile tile, NativeArray<CarveSegment> segs, int count)
+        {
+            CarveRows(tile, segs, count, 0, tile.Grid.N, tile.Grid.Heights, tile.Mask);
+            tile.Grid.Version++;
+            tile.UploadHeights();
+            tile.CpuInSync = true;
+        }
+
+        /// <summary>
+        /// Rows <paramref name="first"/> to first + <paramref name="rowCount"/> − 1 of the tile carved into <paramref name="heights"/> / <paramref name="mask"/>
+        /// (the tile's own arrays, or a scratch copy for TileWorld's carve in bands), band by band.
+        /// </summary>
+        public static void CarveRows(TerrainTile tile, NativeArray<CarveSegment> segs, int count, int first, int rowCount, NativeArray<float> heights, NativeArray<byte> mask)
         {
             int n = tile.Grid.N;
             float cell = tile.Grid.CellM;
             var bands = new List<NativeArray<CarveSegment>>();
             JobHandle handle = default;
-            for (int r0 = 0; r0 < n; r0 += BandRows)
+            for (int r0 = first; r0 < Math.Min(n, first + rowCount); r0 += BandRows)
             {
-                int rows = Math.Min(BandRows, n - r0);
+                int rows = Math.Min(BandRows, Math.Min(n, first + rowCount) - r0);
                 float y0 = r0 * cell, y1 = (r0 + rows - 1) * cell;
                 var band = new NativeArray<CarveSegment>(Math.Max(1, count), Allocator.TempJob, NativeArrayOptions.UninitializedMemory);
                 int m = 0;
@@ -123,15 +135,12 @@ namespace Rally.World
                 var job = new CarveJob
                 {
                     N = n, CellM = cell, Base = tile.Base, Segments = band, SegmentCount = m, RowOffset = r0,
-                    Heights = tile.Grid.Heights, Mask = tile.Mask,
+                    Heights = heights, Mask = mask,
                 };
                 handle = job.Schedule(rows, 4, handle);   // bands one after another: they write the same arrays
             }
             handle.Complete();
             foreach (var band in bands) band.Dispose();
-            tile.Grid.Version++;
-            tile.UploadHeights();
-            tile.CpuInSync = true;
         }
 
         public void Dispose() { }

@@ -100,6 +100,26 @@ namespace Rally.Tests.World
         }
 
         [Test]
+        public void TheRouteAheadLoadsByDistanceAlongItBeforeTheFarRing()
+        {
+            // A route 6 km north from the car: its tiles and their side neighbours come by distance along it, the tile under
+            // it before its sides, and the far end before ring tiles that are nearer to the car but off the route.
+            var s = new TileScheduler();
+            var focus = new Utm33(1000, 1000);
+            var path = new List<Utm33>();
+            for (int i = 0; i <= 150; i++) path.Add(new Utm33(1000, 1000 + i * 40));
+            s.SetPrefetchPath(path);
+            s.Update(focus, double2.zero, null);
+            var far = new TileKey(TileKind.Coarse, 0, 2);       // under the route, ~4.1 km along it
+            Assert.AreEqual(4096 - 1000, s.RouteDistance(far), 40.0);
+            Assert.Greater(s.RouteDistance(new TileKey(TileKind.Coarse, 1, 2)), s.RouteDistance(far), "a side tile after the tile under the route");
+            Assert.IsTrue(double.IsNaN(s.RouteDistance(new TileKey(TileKind.Coarse, 3, 0))), "off the route");
+            var order = Drain(s, TileKind.Coarse);
+            Assert.Less(order.IndexOf(far), order.IndexOf(new TileKey(TileKind.Coarse, -2, -1)), "the route's far end before an off-route ring tile");
+            Assert.IsTrue(order.Contains(new TileKey(TileKind.Coarse, 0, 2)));
+        }
+
+        [Test]
         public void HoleMaskMarksReadyFineTilesInTheirCoarseTile()
         {
             var s = new TileScheduler();

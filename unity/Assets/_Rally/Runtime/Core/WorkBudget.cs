@@ -23,14 +23,21 @@ namespace Rally.Core
         /// around Lillehammer's start took ~15 s at 50 ms a frame).
         /// </summary>
         public const float LoadingMs = 150f;
+        /// <summary>
+        /// While racing with less ready road ahead than the minimum lead (GameController.Streaming.cs): the stream gets this much
+        /// first, so it catches up before the car reaches undrawn road (a 25–30 ms frame for a few seconds instead of a stall).
+        /// </summary>
+        public const float BehindMs = 12f;
 
         /// <summary>
-        /// This frame's budget: <see cref="WaitingMs"/> while the car waits, else <see cref="BaseMs"/> or a quarter of the
+        /// This frame's budget: <see cref="WaitingMs"/> while the car waits (a LOADING AHEAD hold too), <see cref="BehindMs"/> at least while the
+        /// stream is behind the car, else <see cref="BaseMs"/> or a quarter of the
         /// recent frame time if that is more — at 10 fps (a slow device, a throttled tab) 5 ms a frame would stretch the
         /// first road under the car over minutes; a fixed share of the frame keeps the wall-clock pace.
         /// </summary>
-        public static void Scale(bool waiting, float avgFrameMs, bool loading = false)
-            => FrameMs = loading ? System.Math.Max(BaseMs, LoadingMs) : waiting ? System.Math.Max(BaseMs, WaitingMs) : System.Math.Max(BaseMs, System.Math.Min(33f, 0.25f * avgFrameMs));
+        public static void Scale(bool waiting, float avgFrameMs, bool loading = false, bool behind = false)
+            => FrameMs = loading ? System.Math.Max(BaseMs, LoadingMs) : waiting ? System.Math.Max(BaseMs, WaitingMs)
+                : System.Math.Max(behind ? BehindMs : BaseMs, System.Math.Min(33f, 0.25f * avgFrameMs));
         static long start;
         static readonly double tickMs = 1000.0 / Stopwatch.Frequency;
 

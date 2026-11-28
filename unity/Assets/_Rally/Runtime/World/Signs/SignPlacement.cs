@@ -177,6 +177,13 @@ namespace Rally.World
             return kmh;
         }
 
+        /// <summary>A zone plate (366 start / 368 end of a speed zone): the only plates whose design needs <see cref="ZoneKmhAt"/>.</summary>
+        public static bool IsZonePlate(SignPlate p)
+        {
+            var c = p.Code ?? p.Number ?? "";
+            return c.StartsWith("366", StringComparison.Ordinal) || c.StartsWith("368", StringComparison.Ordinal);
+        }
+
         /// <summary>
         /// The speed of the zone a 366 / 368 plate starts or ends: the lowest NVDB limit within <paramref name="maxDist"/> m
         /// (the plate stands where the zone's limit meets the road's), 0 when none.

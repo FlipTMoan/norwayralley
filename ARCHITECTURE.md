@@ -1,6 +1,6 @@
 # Architecture
 
-_Updated 2026-11-28 (Unity junction clusters as one surface: RibbonMesh.Union (Clipper2 union, PolyTriangulator), medians kept as kerbed holes; Unity taper pieces for merges, cluster corners chamfered with joining ribbons under the pieces, no compound polygon; Unity clusters as per-node pieces with shared seams (PlanMembers, NodePlan.CutAt), ribbon build as time-budgeted iterators with per-build Scratch; Unity junction templates: one piece per junction from the N-arm generator (JunctionKind.Piece, RibbonMesh.AllPieces, PieceDecals overlay + give-way quads), clusters as compound pieces (PlanClusters / PlanCompound), overlapping pieces back to mouths (ResolvePieceOverlaps); Unity road rendering close-out: signed shoulder cover depth (CoverDepth), GiveWayQuad, kerb carve band 8.75 m; Unity road rendering: depth layers for overlapping roads (RibbonMesh.AssignLayers, UV3, Rally/Road depth bias), shoulders on another carriageway left out, JunctionKind.Merge for merges / clusters / arms that cannot be cut, per-corner kerb radii; Unity smooth crossings P3/P5: fillets carved and the car's ground (IJunctionSurfaces, JunctionPatch), rings from their shape, 9/3 before junctions, NVDB stop/give-way, RibbonMesh.BuildSteps; Unity smooth crossings P2: RibbonMesh.Junctions fillets and junction polygons, Crossing kind, RoadMarkings N302 markings in Rally/Road, fold clamp; Unity speed cameras from NVDB: NvdbSpeedCameras, SpeedCameraPlacement / SpeedCameraLayer, SpeedCameraSystem, SpeedFines (2026 rates), WebcamList + webcam.jslib, SpeedCameraHud; Unity traffic signals from NVDB: NvdbSource.FetchSignals, SignalPlacement / SignalCycle / SignalMesh / SignalLayer, RedLightWatch, GameFlow.OnRedLight; Unity junctions from shared OSM nodes: RoadPolyline.Nodes, RoadJunctions table, RibbonMesh.PlanJunctions cuts and main-road shoulder gaps, smooth crossings P1; Unity road joins 2: SmoothThrough pins, RibbonMesh.EndsOnOtherRoads / Curves; 2026-11-22: Unity road joins: RibbonMesh mitres and junction mouths (UV2 in Rally/Road), RoadGraph.SmoothPlan, dependents index, signs after the other tiles' roads, loading view; Unity road regions: RoadRegions, health-based OverpassMirrors with per-server slots, roads before houses, ShowRoads; Unity MY ROUTES: SavedRouteList, RouteTiles / RoutePrefetch / PinningCache, cache pins skipped by LRU, deflate works in WebGL; Unity continuous roads: link roads, survey `-previewContinuity`; Unity overlay data per type with one pause per service: OverlayFetch / ServiceBreakers; Unity road verges: Bioclimate grid, VergeRules / VergeBuilder / VergeMesh / VergeLayer, Rally/Verge; Unity street lights from NVDB: LightPlacement / LightMesh / LightLayer; 2026-11-20: Unity road arrow and finish gate, surface from the drawn road on stages; Unity road tunnels and avalanche galleries, overpass carve rule, ways meeting at one height; Unity solids: footprint push-out, placement check, swept spins; gravel max 120 km/h; Unity game renamed Grand Tour Norway, start screen / LOG bar / MENU; Unity tile seams and streaming frame budget; Unity route map place search; Unity bridges over water: Roads/Bridges + BridgeMesh, deck-aware TileWorld ground; Unity car chooser: eight cars from Art/Cars incl. two buggies, CarSpec per car; 2026-11-19: Unity road signs; JS road splines, junctions and bridges; 2026-11-16 evening: Unity rewrite layers added)._
+_Updated 2026-11-28 (Unity adaptive streaming: StreamRates / StartBuffer, start buffer instead of a fixed start area, route corridor first, behind budget and LOADING AHEAD hold, CPU carve in bands, zone speed only for zone plates; Unity junction clusters as one surface: RibbonMesh.Union (Clipper2 union, PolyTriangulator), medians kept as kerbed holes; Unity taper pieces for merges, cluster corners chamfered with joining ribbons under the pieces, no compound polygon; Unity clusters as per-node pieces with shared seams (PlanMembers, NodePlan.CutAt), ribbon build as time-budgeted iterators with per-build Scratch; Unity junction templates: one piece per junction from the N-arm generator (JunctionKind.Piece, RibbonMesh.AllPieces, PieceDecals overlay + give-way quads), clusters as compound pieces (PlanClusters / PlanCompound), overlapping pieces back to mouths (ResolvePieceOverlaps); Unity road rendering close-out: signed shoulder cover depth (CoverDepth), GiveWayQuad, kerb carve band 8.75 m; Unity road rendering: depth layers for overlapping roads (RibbonMesh.AssignLayers, UV3, Rally/Road depth bias), shoulders on another carriageway left out, JunctionKind.Merge for merges / clusters / arms that cannot be cut, per-corner kerb radii; Unity smooth crossings P3/P5: fillets carved and the car's ground (IJunctionSurfaces, JunctionPatch), rings from their shape, 9/3 before junctions, NVDB stop/give-way, RibbonMesh.BuildSteps; Unity smooth crossings P2: RibbonMesh.Junctions fillets and junction polygons, Crossing kind, RoadMarkings N302 markings in Rally/Road, fold clamp; Unity speed cameras from NVDB: NvdbSpeedCameras, SpeedCameraPlacement / SpeedCameraLayer, SpeedCameraSystem, SpeedFines (2026 rates), WebcamList + webcam.jslib, SpeedCameraHud; Unity traffic signals from NVDB: NvdbSource.FetchSignals, SignalPlacement / SignalCycle / SignalMesh / SignalLayer, RedLightWatch, GameFlow.OnRedLight; Unity junctions from shared OSM nodes: RoadPolyline.Nodes, RoadJunctions table, RibbonMesh.PlanJunctions cuts and main-road shoulder gaps, smooth crossings P1; Unity road joins 2: SmoothThrough pins, RibbonMesh.EndsOnOtherRoads / Curves; 2026-11-22: Unity road joins: RibbonMesh mitres and junction mouths (UV2 in Rally/Road), RoadGraph.SmoothPlan, dependents index, signs after the other tiles' roads, loading view; Unity road regions: RoadRegions, health-based OverpassMirrors with per-server slots, roads before houses, ShowRoads; Unity MY ROUTES: SavedRouteList, RouteTiles / RoutePrefetch / PinningCache, cache pins skipped by LRU, deflate works in WebGL; Unity continuous roads: link roads, survey `-previewContinuity`; Unity overlay data per type with one pause per service: OverlayFetch / ServiceBreakers; Unity road verges: Bioclimate grid, VergeRules / VergeBuilder / VergeMesh / VergeLayer, Rally/Verge; Unity street lights from NVDB: LightPlacement / LightMesh / LightLayer; 2026-11-20: Unity road arrow and finish gate, surface from the drawn road on stages; Unity road tunnels and avalanche galleries, overpass carve rule, ways meeting at one height; Unity solids: footprint push-out, placement check, swept spins; gravel max 120 km/h; Unity game renamed Grand Tour Norway, start screen / LOG bar / MENU; Unity tile seams and streaming frame budget; Unity route map place search; Unity bridges over water: Roads/Bridges + BridgeMesh, deck-aware TileWorld ground; Unity car chooser: eight cars from Art/Cars incl. two buggies, CarSpec per car; 2026-11-19: Unity road signs; JS road splines, junctions and bridges; 2026-11-16 evening: Unity rewrite layers added)._
 
 Retro Norway Rally is a static, browser-only Three.js game, kept in
 `legacy-js/` while the Unity/WebAssembly rewrite grows in `unity/`
@@ -267,6 +267,72 @@ flowchart LR
 
 `FrameProbe` (Core) times every frame and attributes slow ones; `PreviewShots -previewGlide -previewDrive`,
 `-previewSeams` and `-previewContinuity` (roads drawn without gaps, steps or open tunnel / deck ends) are the measuring tools.
+
+### Unity adaptive streaming: a measured start buffer, the route built while driving (2026-11-28)
+
+The world is no longer loaded to a fixed start area and then left to the ring. While loading, the game measures this
+session's streaming rates on the start area's own tiles (`Gameplay/StreamRates`): per data type the latency of each answer
+and the answers per second while any are outstanding (DTM 8 m, DTM 1 m, Overpass road regions, the other overlays). It also
+measures the main-thread work on the way to drawn roads (ground uploads, overlay steps until the roads are drawn, carves)
+per coarse tile, over the last 8 tiles, and the frame time without the streaming work. A warm cache answers in milliseconds,
+so the build work sets the pace there.
+
+`Gameplay/StartBuffer.Estimate` (pure, EditMode-tested) turns the rates and the speed profile of the route ahead into a start
+buffer. The profile is the car's top speed, capped on known gravel or narrow roads, over the stage or 10 km of the endless
+line (free drive: 3 km straight on).
+
+- Per tile while driving: `Tb = W × (render + b) / b` (W = road work per tile, b = the driving budget), `T = max(Tb, download interval)`.
+- `R = route metres per corridor tile / T`. The corridor is the route's tiles and their 8 neighbours, because a tile's roads
+  show only with its neighbours' (`RoadRegions.Showable`).
+- Minimum lead `Lmin(V) = V × (latency + Tb) + 300 m`.
+- Buffer `B = max over s of [ min(L, s + Lmin) − R × t(s) ]`, with `t(s) = ∫ ds / V`, clamped to [Lmin, min(L, 6 km)].
+  With `R ≥ V` this is just the lead; with `R < V` it also covers the deficit up to the end of the route or horizon.
+
+```mermaid
+flowchart TD
+  subgraph Loading
+    SA[start area tiles<br/>ground, roads, overlays] -->|timed: Timed / OnTileNeeded / RoadWork / CarveMs| SR[StreamRates<br/>latency + interval per type<br/>road work per tile · render ms]
+    RT[route: stage / endless line / free-drive heading] --> SP[speed profile V s<br/>top speed, gravel 120, narrow 140]
+    SR --> EST[StartBuffer.Estimate<br/>B, Lmin, R]
+    SP --> EST
+    EST --> GATE{route's first B m<br/>and the tiles around the start<br/>ground + roads shown?}
+    GATE -->|no| BAR[LOG bar: START 1.8 km ahead · 64%]
+    GATE -->|yes / 120 s timeout| CAR[place car · start screen · START ENGINE]
+  end
+  subgraph Racing
+    PF[PrefetchStage: line from the car,<br/>max 2.5 km, B + Lmin up to 6 km] --> SCH[TileScheduler:<br/>route corridor by distance along it]
+    SCH --> Q[overlay order Urgency:<br/>car's tile + neighbours → corridor by route distance → rest]
+    Q --> RA[ready road ahead, 4× a second]
+    RA -->|ahead < Lmin or around the car missing| BEH[WorkBudget.BehindMs 12 ms]
+    RA -->|car reaches undrawn road in 1.5 s + 40 m| HOLD[LOADING AHEAD: car stopped, clock paused<br/>until Lmin is ready]
+    SR -.->|re-estimated while driving| RA
+  end
+```
+
+While racing, the scheduler loads the coarse tiles under the line ahead and their neighbours by distance along the route.
+These come before ring tiles that are farther out (`TileScheduler.SetPrefetchPath`, `RouteDistance`). Before, they sorted
+behind every ring tile. Waiting overlays go in this order: the car's tile and its neighbours, then the corridor by route
+distance, then the rest by distance (`GameController.Urgency`). Four times a second the game measures the ready road ahead:
+the first sample along the line whose coarse tile lacks ground or shown roads.
+
+- Under the minimum lead at the car's speed, or with a tile within 300 m of the car not ready, the stream gets
+  `WorkBudget.BehindMs` (12 ms) a frame. It is logged once per episode (`stream: behind …` / `stream: caught up`).
+- When the car would reach undrawn road within 1.5 s + 40 m, a LOADING AHEAD hold stops the car and the stage clock until
+  the lead is ready. It is logged with the reason. The hold is the only time the game stalls on purpose, so the car never
+  drives onto missing ground or road.
+
+Smoothness fixes from the same surveys:
+
+- The CPU carve of a coarse tile (the WebGL 2 path) runs in bands of 16 rows into a scratch copy, a band per step while the
+  budget lasts (`TileWorld.CarveBand`). The tile keeps its old heights and stays in the re-carve queue, so its roads stay
+  hidden until the last band.
+- Placing a town tile's signs asked the zone speed of every plate (a scan of every speed-limit point); now only the 366 / 368
+  zone plates ask (`SignPlacement.IsZonePlate`).
+- The splat and the tree budget are two steps.
+
+Survey: `PreviewShots -previewStream [-previewDrive S] [-previewDriveKmh K]` (Editor/PreviewStream.cs) reports the time to
+the start screen, START ENGINE at once, a glide along the line at K km/h, the ready road ahead per frame, near-misses (under
+300 m), frames on undrawn road, and the frame percentiles with the 10 worst frames and their FrameProbe sections.
 
 ### Unity traffic signals (2026-11-23)
 

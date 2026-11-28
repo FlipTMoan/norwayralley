@@ -91,6 +91,10 @@ namespace Rally.Tests.World
             Assert.AreEqual(25f, WorkBudget.FrameMs, 1e-4, "10 fps: a quarter of the frame, so the first roads do not take minutes");
             WorkBudget.Scale(false, 1000f);
             Assert.AreEqual(33f, WorkBudget.FrameMs, 1e-4, "capped");
+            WorkBudget.Scale(false, 16f, behind: true);
+            Assert.AreEqual(WorkBudget.BehindMs, WorkBudget.FrameMs, 1e-4, "behind the car: the stream first");
+            WorkBudget.Scale(false, 200f, behind: true);
+            Assert.AreEqual(33f, WorkBudget.FrameMs, 1e-4, "a slow frame's quarter still wins when larger");
         }
 
         static RoadGraphData Ways()
@@ -170,9 +174,16 @@ namespace Rally.Tests.World
                 float before = centre.Grid[100, 104];   // on way 1, 1.6 m off its centre line
                 WorkBudget.FrameMs = 0f; WorkBudget.BeginFrame();
                 world.Update(FloatingOrigin.ToWorld(new Utm33(5100, 7100), 0), double2.zero, null, 0.02f);
-                Assert.AreEqual(8, world.RecarvePending, "one carve per frame when the budget is spent");
+                // The CPU path carves a coarse tile in bands of rows, one band per frame when the budget is spent, into a scratch
+                // copy: the tile keeps its old heights (and stays pending) until the last band is in.
+                Assert.AreEqual(9, world.RecarvePending, "still pending after its first frame");
+                Assert.AreEqual(before, centre.Grid[100, 104], "the old heights until the last band");
+                int frames = 1;
+                while (world.RecarvePending == 9 && frames < 40) { WorkBudget.BeginFrame(); world.Update(FloatingOrigin.ToWorld(new Utm33(5100, 7100), 0), double2.zero, null, 0.02f); frames++; }
+                Assert.AreEqual(8, world.RecarvePending, "one tile carved");
+                Assert.AreEqual(1 + (TileScheduler.Samples + CpuCarver.BandRows - 1) / CpuCarver.BandRows, frames, "a frame to collect its segments, then one band of rows per frame");
                 Assert.AreNotEqual(before, centre.Grid[100, 104], "the tile under the car first");
-                for (int f = 0; f < 10 && world.RecarvePending > 0; f++) { WorkBudget.BeginFrame(); world.Update(FloatingOrigin.ToWorld(new Utm33(5100, 7100), 0), double2.zero, null, 0.02f); }
+                for (int f = 0; f < 10 * frames && world.RecarvePending > 0; f++) { WorkBudget.BeginFrame(); world.Update(FloatingOrigin.ToWorld(new Utm33(5100, 7100), 0), double2.zero, null, 0.02f); }
                 Assert.AreEqual(0, world.RecarvePending);
                 var queued = new Dictionary<TileKey, float[]>();
                 foreach (var k in keys) queued[k] = world.Tiles[k].Grid.Heights.ToArray();

@@ -89,7 +89,7 @@ namespace Rally.UI
             if (warnCount != null) warnCount.text = newWarnings == 1 ? "1 WARNING" : newWarnings + " WARNINGS";
         }
 
-        /// <summary>The minimised bar: world loading <paramref name="fraction"/> 0..1 and a short text ("START AREA 60 % · terrain 3/5 …").</summary>
+        /// <summary>The minimised bar: world loading <paramref name="fraction"/> 0..1 and a short text ("START 1.8 km ahead · 64%", "WORLD 85% · 2.4 km ready · terrain 3/5 …").</summary>
         public void SetProgress(float fraction, string text)
         {
             Progress = Mathf.Clamp01(fraction);
