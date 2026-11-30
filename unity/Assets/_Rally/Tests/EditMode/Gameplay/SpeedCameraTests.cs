@@ -183,6 +183,9 @@ namespace Rally.Tests.Edit
             public void TunnelSegmentsNear(Utm33 p, double radius, List<TunnelPiece> output) { }
             public void CollectCarveSegments(Bounds25833 bounds, Utm33 origin, List<CarveSegment> output) { }
             public void PointsNear(Utm33 p, double radius, List<Utm33> output) { }
+            public double CellSize => 48;
+            public bool AnyNear(Utm33 p, double limit) => Nearest(p, limit, out _);
+            public int Version => 0;
         }
 
         [Test]

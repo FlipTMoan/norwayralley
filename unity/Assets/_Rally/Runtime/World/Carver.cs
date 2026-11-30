@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using Rally.Core;
 using Unity.Collections;
 using Unity.Jobs;
+using Unity.Mathematics;
 using UnityEngine;
 
 namespace Rally.World
@@ -100,6 +101,11 @@ namespace Rally.World
         /// The segments keep their order, so "nearest wins" picks the same one and the result is identical.
         /// </summary>
         public const int BandRows = 16;
+        /// <summary>
+        /// Columns per bin (CarveJob.BinStart): a band's cell tested every segment of the band's rows across the whole tile, still
+        /// 12–38 ms a band in a town in the editor drives of 2026-11-30; a bin of 16 columns (128 m) holds a few dozen of them.
+        /// </summary>
+        public const int BinCols = 16;
 
         public void Carve(TerrainTile tile, NativeArray<CarveSegment> segs, int count)
         {
@@ -118,6 +124,7 @@ namespace Rally.World
             int n = tile.Grid.N;
             float cell = tile.Grid.CellM;
             var bands = new List<NativeArray<CarveSegment>>();
+            var bins = new List<NativeArray<int>>();
             JobHandle handle = default;
             for (int r0 = first; r0 < Math.Min(n, first + rowCount); r0 += BandRows)
             {
@@ -132,15 +139,46 @@ namespace Rally.World
                     band[m++] = g;
                 }
                 bands.Add(band);
+                var (binStart, binItems) = Bin(band, m, n, cell);
+                bins.Add(binStart); bins.Add(binItems);
                 var job = new CarveJob
                 {
                     N = n, CellM = cell, Base = tile.Base, Segments = band, SegmentCount = m, RowOffset = r0,
-                    Heights = heights, Mask = mask,
+                    Heights = heights, Mask = mask, BinStart = binStart, BinItems = binItems, BinCols = BinCols,
                 };
                 handle = job.Schedule(rows, 4, handle);   // bands one after another: they write the same arrays
             }
             handle.Complete();
             foreach (var band in bands) band.Dispose();
+            foreach (var b in bins) b.Dispose();
+        }
+
+        /// <summary>
+        /// The column bins of a band's segments (see CarveJob.BinStart): each segment in every bin of the columns its box (± reach)
+        /// can reach, rounded outwards, in the segments' order.
+        /// </summary>
+        static (NativeArray<int> start, NativeArray<int> items) Bin(NativeArray<CarveSegment> segs, int count, int n, float cell)
+        {
+            int binCount = (n + BinCols - 1) / BinCols;
+            var start = new NativeArray<int>(binCount + 1, Allocator.TempJob);
+            for (int i = 0; i < count; i++)
+                if (Bins(segs[i], n, cell, out int b0, out int b1)) for (int b = b0; b <= b1; b++) start[b + 1]++;
+            for (int b = 0; b < binCount; b++) start[b + 1] += start[b];
+            var items = new NativeArray<int>(math.max(1, start[binCount]), Allocator.TempJob, NativeArrayOptions.UninitializedMemory);
+            var next = new NativeArray<int>(start.GetSubArray(0, binCount), Allocator.Temp);
+            for (int i = 0; i < count; i++)
+                if (Bins(segs[i], n, cell, out int b0, out int b1)) for (int b = b0; b <= b1; b++) items[next[b]++] = i;
+            next.Dispose();
+            return (start, items);
+        }
+
+        /// <summary>The bins of the columns a segment's box (± reach) can reach, rounded outwards; false when it reaches none.</summary>
+        static bool Bins(in CarveSegment g, int n, float cell, out int b0, out int b1)
+        {
+            float x0 = math.min(g.A.x, g.B.x) - g.Reach, x1 = math.max(g.A.x, g.B.x) + g.Reach;
+            int c0 = (int)math.floor(x0 / cell), c1 = (int)math.ceil(x1 / cell);
+            b0 = math.max(0, c0) / BinCols; b1 = math.min(n - 1, c1) / BinCols;
+            return c1 >= 0 && c0 <= n - 1;
         }
 
         public void Dispose() { }

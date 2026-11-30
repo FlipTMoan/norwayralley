@@ -38,6 +38,28 @@ namespace Rally.Tests.World
         }
 
         [Test]
+        public void FineTilesFromKeptRoadPointsAreTheSameAsWorkedOutEveryFrame()
+        {
+            // Road points along a winding line; the car drives along it while the points stay (one road-index cell of the led point).
+            var points = new List<Utm33>();
+            for (int i = 0; i < 2000; i++) points.Add(new Utm33(1000 + i * 0.6, 1000 + 120 * System.Math.Sin(i * 0.01)));
+            var every = new TileScheduler();
+            var kept = new TileScheduler();
+            var a = new List<TileKey>(); var b = new List<TileKey>();
+            every.Created += k => a.Add(k); every.Disposed += k => a.Remove(k);
+            kept.Created += k => b.Add(k); kept.Disposed += k => b.Remove(k);
+            for (int f = 0; f < 60; f++)
+            {
+                var focus = new Utm33(1000 + f * 15, 1000 + f * 3);
+                every.Update(focus, new double2(50, 10), points);         // −1: worked out
+                kept.Update(focus, new double2(50, 10), points, 7);       // the same stamp: kept
+                if (f % 7 == 0) { while (every.TryDequeue(out var k)) every.MarkReady(k); while (kept.TryDequeue(out var k)) kept.MarkReady(k); }
+                CollectionAssert.AreEqual(a, b, $"frame {f}");
+            }
+            Assert.Greater(a.FindAll(k => k.Kind == TileKind.Fine).Count, 5);
+        }
+
+        [Test]
         public void VelocityLeadsTheLoadPoint()
         {
             var led = TileScheduler.LedPoint(new Utm33(0, 0), new double2(40, 0));   // 40 m/s east → 140 m ahead (3.5 s)

@@ -621,8 +621,10 @@ log lists any shader that fails for GLES 3.0. Known cost of the fallback: `Textu
   player). A face is painted once per design key and size (`SignAtlas.KeyOf`: the plate maps its millimetres onto the cell
   at 0.32 px/mm, so Liten, Middels and Stor are three cells) into a 2048² RGBA32 page (0.32 px/mm, 6 px gutter in the plate's edge
   colour, mips, 8× aniso) and shared; pages whose faces are all unused are recycled; at most 6 pages.
-- **Mesh (`SignMesh`) and layer (`SignLayer`):** one mesh per tile, built when the car is within 1 km of the tile and its
-  faces are painted (≤ 4 ms of painting per frame, one mesh per frame), destroyed beyond 1.5 km. 8-sided posts (Ø 60 / 80 mm,
+- **Mesh (`SignMesh`) and layer (`SignLayer`):** meshes of up to 128 neighbouring posts per tile, built when the car is
+  within 1 km of the tile and its faces are painted (faces in 8-row bands, ≤ 4 ms of painting per frame, one mesh step per
+  frame), destroyed beyond 1.5 km; posts are reseated only where `TileWorld.GroundChanged` reports new ground, and only the
+  moved post's mesh is rebuilt. 8-sided posts (Ø 60 / 80 mm,
   sunk 0.5 m, dark cap), plates cut to their outline with face, aluminium back (or a second face when two-sided), rim and
   clamp brackets; lowest plate edge 1.5 m (0.6 m for marker-only posts), plates stacked from the top in levels (the
   Plasseringskode, or each face's order): plates back to back share a level, 6 cm apart, the post ends 2 cm over the top

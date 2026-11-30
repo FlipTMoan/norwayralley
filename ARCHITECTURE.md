@@ -1,6 +1,6 @@
 # Architecture
 
-_Updated 2026-11-28 (Unity adaptive streaming: StreamRates / StartBuffer, start buffer instead of a fixed start area, route corridor first, behind budget and LOADING AHEAD hold, CPU carve in bands, zone speed only for zone plates; Unity junction clusters as one surface: RibbonMesh.Union (Clipper2 union, PolyTriangulator), medians kept as kerbed holes; Unity taper pieces for merges, cluster corners chamfered with joining ribbons under the pieces, no compound polygon; Unity clusters as per-node pieces with shared seams (PlanMembers, NodePlan.CutAt), ribbon build as time-budgeted iterators with per-build Scratch; Unity junction templates: one piece per junction from the N-arm generator (JunctionKind.Piece, RibbonMesh.AllPieces, PieceDecals overlay + give-way quads), clusters as compound pieces (PlanClusters / PlanCompound), overlapping pieces back to mouths (ResolvePieceOverlaps); Unity road rendering close-out: signed shoulder cover depth (CoverDepth), GiveWayQuad, kerb carve band 8.75 m; Unity road rendering: depth layers for overlapping roads (RibbonMesh.AssignLayers, UV3, Rally/Road depth bias), shoulders on another carriageway left out, JunctionKind.Merge for merges / clusters / arms that cannot be cut, per-corner kerb radii; Unity smooth crossings P3/P5: fillets carved and the car's ground (IJunctionSurfaces, JunctionPatch), rings from their shape, 9/3 before junctions, NVDB stop/give-way, RibbonMesh.BuildSteps; Unity smooth crossings P2: RibbonMesh.Junctions fillets and junction polygons, Crossing kind, RoadMarkings N302 markings in Rally/Road, fold clamp; Unity speed cameras from NVDB: NvdbSpeedCameras, SpeedCameraPlacement / SpeedCameraLayer, SpeedCameraSystem, SpeedFines (2026 rates), WebcamList + webcam.jslib, SpeedCameraHud; Unity traffic signals from NVDB: NvdbSource.FetchSignals, SignalPlacement / SignalCycle / SignalMesh / SignalLayer, RedLightWatch, GameFlow.OnRedLight; Unity junctions from shared OSM nodes: RoadPolyline.Nodes, RoadJunctions table, RibbonMesh.PlanJunctions cuts and main-road shoulder gaps, smooth crossings P1; Unity road joins 2: SmoothThrough pins, RibbonMesh.EndsOnOtherRoads / Curves; 2026-11-22: Unity road joins: RibbonMesh mitres and junction mouths (UV2 in Rally/Road), RoadGraph.SmoothPlan, dependents index, signs after the other tiles' roads, loading view; Unity road regions: RoadRegions, health-based OverpassMirrors with per-server slots, roads before houses, ShowRoads; Unity MY ROUTES: SavedRouteList, RouteTiles / RoutePrefetch / PinningCache, cache pins skipped by LRU, deflate works in WebGL; Unity continuous roads: link roads, survey `-previewContinuity`; Unity overlay data per type with one pause per service: OverlayFetch / ServiceBreakers; Unity road verges: Bioclimate grid, VergeRules / VergeBuilder / VergeMesh / VergeLayer, Rally/Verge; Unity street lights from NVDB: LightPlacement / LightMesh / LightLayer; 2026-11-20: Unity road arrow and finish gate, surface from the drawn road on stages; Unity road tunnels and avalanche galleries, overpass carve rule, ways meeting at one height; Unity solids: footprint push-out, placement check, swept spins; gravel max 120 km/h; Unity game renamed Grand Tour Norway, start screen / LOG bar / MENU; Unity tile seams and streaming frame budget; Unity route map place search; Unity bridges over water: Roads/Bridges + BridgeMesh, deck-aware TileWorld ground; Unity car chooser: eight cars from Art/Cars incl. two buggies, CarSpec per car; 2026-11-19: Unity road signs; JS road splines, junctions and bridges; 2026-11-16 evening: Unity rewrite layers added)._
+_Updated 2026-11-30 (Unity frame time: per-frame work only when its input changed (water wake, road points, sign reseat via TileWorld.GroundChanged), sign faces in 8-row bands, sign meshes per 128 posts, indexed ground queries; Unity adaptive streaming: StreamRates / StartBuffer, start buffer instead of a fixed start area, route corridor first, behind budget and LOADING AHEAD hold, CPU carve in bands, zone speed only for zone plates; Unity junction clusters as one surface: RibbonMesh.Union (Clipper2 union, PolyTriangulator), medians kept as kerbed holes; Unity taper pieces for merges, cluster corners chamfered with joining ribbons under the pieces, no compound polygon; Unity clusters as per-node pieces with shared seams (PlanMembers, NodePlan.CutAt), ribbon build as time-budgeted iterators with per-build Scratch; Unity junction templates: one piece per junction from the N-arm generator (JunctionKind.Piece, RibbonMesh.AllPieces, PieceDecals overlay + give-way quads), clusters as compound pieces (PlanClusters / PlanCompound), overlapping pieces back to mouths (ResolvePieceOverlaps); Unity road rendering close-out: signed shoulder cover depth (CoverDepth), GiveWayQuad, kerb carve band 8.75 m; Unity road rendering: depth layers for overlapping roads (RibbonMesh.AssignLayers, UV3, Rally/Road depth bias), shoulders on another carriageway left out, JunctionKind.Merge for merges / clusters / arms that cannot be cut, per-corner kerb radii; Unity smooth crossings P3/P5: fillets carved and the car's ground (IJunctionSurfaces, JunctionPatch), rings from their shape, 9/3 before junctions, NVDB stop/give-way, RibbonMesh.BuildSteps; Unity smooth crossings P2: RibbonMesh.Junctions fillets and junction polygons, Crossing kind, RoadMarkings N302 markings in Rally/Road, fold clamp; Unity speed cameras from NVDB: NvdbSpeedCameras, SpeedCameraPlacement / SpeedCameraLayer, SpeedCameraSystem, SpeedFines (2026 rates), WebcamList + webcam.jslib, SpeedCameraHud; Unity traffic signals from NVDB: NvdbSource.FetchSignals, SignalPlacement / SignalCycle / SignalMesh / SignalLayer, RedLightWatch, GameFlow.OnRedLight; Unity junctions from shared OSM nodes: RoadPolyline.Nodes, RoadJunctions table, RibbonMesh.PlanJunctions cuts and main-road shoulder gaps, smooth crossings P1; Unity road joins 2: SmoothThrough pins, RibbonMesh.EndsOnOtherRoads / Curves; 2026-11-22: Unity road joins: RibbonMesh mitres and junction mouths (UV2 in Rally/Road), RoadGraph.SmoothPlan, dependents index, signs after the other tiles' roads, loading view; Unity road regions: RoadRegions, health-based OverpassMirrors with per-server slots, roads before houses, ShowRoads; Unity MY ROUTES: SavedRouteList, RouteTiles / RoutePrefetch / PinningCache, cache pins skipped by LRU, deflate works in WebGL; Unity continuous roads: link roads, survey `-previewContinuity`; Unity overlay data per type with one pause per service: OverlayFetch / ServiceBreakers; Unity road verges: Bioclimate grid, VergeRules / VergeBuilder / VergeMesh / VergeLayer, Rally/Verge; Unity street lights from NVDB: LightPlacement / LightMesh / LightLayer; 2026-11-20: Unity road arrow and finish gate, surface from the drawn road on stages; Unity road tunnels and avalanche galleries, overpass carve rule, ways meeting at one height; Unity solids: footprint push-out, placement check, swept spins; gravel max 120 km/h; Unity game renamed Grand Tour Norway, start screen / LOG bar / MENU; Unity tile seams and streaming frame budget; Unity route map place search; Unity bridges over water: Roads/Bridges + BridgeMesh, deck-aware TileWorld ground; Unity car chooser: eight cars from Art/Cars incl. two buggies, CarSpec per car; 2026-11-19: Unity road signs; JS road splines, junctions and bridges; 2026-11-16 evening: Unity rewrite layers added)._
 
 Retro Norway Rally is a static, browser-only Three.js game, kept in
 `legacy-js/` while the Unity/WebAssembly rewrite grows in `unity/`
@@ -333,6 +333,48 @@ Smoothness fixes from the same surveys:
 Survey: `PreviewShots -previewStream [-previewDrive S] [-previewDriveKmh K]` (Editor/PreviewStream.cs) reports the time to
 the start screen, START ENGINE at once, a glide along the line at K km/h, the ready road ahead per frame, near-misses (under
 300 m), frames on undrawn road, and the frame percentiles with the 10 worst frames and their FrameProbe sections.
+
+### Unity frame time: work only when its input changed, bounded steps (2026-11-30)
+
+Measured with the stream survey (`PreviewShots -previewStream`, editor, release code, CPU carve as WebGL 2). `FrameProbe`
+now also times every call in `TileWorld.Update` (`.w.points`, `.w.sched`, `.w.dequeue`, `.w.tables`, `.w.wake`, `.w.treecol`,
+`.w.fades`, `.w.tunnel`, `.w.clipmap`), the lights and signals under `signs.update` (`.lights`, `.tsignals`), the finish gate
+(`.m.gate`) and the sign atlas upload (`.signs.upload`); a frame keeps up to 64 sections.
+
+What runs per frame now does work only when its input changed:
+
+| Per frame | Depends on | Now |
+|---|---|---|
+| Water wake (`WaterWake.Update`) | foam on the water | idle (window moved only) once the foam has decayed below 1e-4 |
+| Road points for the fine tiles (`TileWorld.GatherRoadPoints`) | the led point's 48 m road-index cell, `IRoadQuery.Version` | gathered again only when one changes |
+| Fine tiles near those points (`TileScheduler.UpdateFine`) | the points (stamp) | kept; only their distance to the car each frame |
+| Sign post feet against the ground (`SignLayer.Reseat`) | the ground under them | checked only where `TileWorld.GroundChanged` says (carve done, heights set, fine tile faded in or dropped) |
+| A coarse overlay waiting for a road region or its ground | the answer | yields `WaitingForData`: not stepped again that frame |
+
+Queries are indexed by what they ask, keeping the old scan order inside the smaller set (the same first hit, nearest and
+tie-break), each with an EditMode test against the full scan:
+
+- `RoadGraph`: deck and tunnel segments also in their own buckets (every `HeightAt` asks both); junction triangles in 8 m
+  cells instead of 48 m buckets; `AnyNear` (the splat's tree budget) stops at the first segment.
+- `CpuCarver`: a band's segments in 16-column bins (`CarveJob.BinStart`), so a cell tests a few dozen, not all of its rows'.
+- `LandcoverSplat.Rasterize`: a polygon a row at a time (sorted edge crossings), not a point-in-ring test per cell.
+- `SignPlacement`: post points and speed-limit ends in small grids instead of comparing each with every earlier one.
+
+Steps that were "one item" are cut so a frame does at most a budget and one piece:
+
+```mermaid
+flowchart LR
+  A[SignAtlas.Pump] -->|8 pixel rows per band, painter clipped<br/>SignCanvas.ClipRows: same pixels| A2[face stored in its cell]
+  A2 -->|queue empty| U[one dirty page uploaded per frame]
+  M[SignLayer] -->|posts in 256 m cells, chunks of ≤128| C[one mesh per chunk<br/>32 posts a step]
+  G[TileWorld.GroundChanged box] --> R[Reseat: feet in the box,<br/>24 ground queries a frame] -->|a foot off by > 5 cm| C
+```
+
+- Sign faces are painted in bands of 8 rows (`SignAtlas.BandRows`); every shape walks and decides the same blocks, so a banded
+  face is pixel-identical to a one-pass one. Pages are uploaded one per frame (`SignAtlas.Settled` holds mesh builds until
+  every face is painted and uploaded), and a new page is filled in place.
+- A tile's sign posts are drawn in chunks of up to 128 neighbouring posts (`SignLayer.ChunkPosts`), each its own mesh; a
+  ground change rebuilds only the chunk whose foot moved.
 
 ### Unity traffic signals (2026-11-23)
 

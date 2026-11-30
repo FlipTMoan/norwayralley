@@ -25,6 +25,15 @@ namespace Rally.World
             Pixels = new Color[Width * Height];
         }
 
+        int clipY0, clipY1 = int.MaxValue;
+
+        /// <summary>
+        /// From now on only pixel rows [<paramref name="y0"/>, <paramref name="y1"/>) are written: a face is painted in bands of rows over
+        /// several frames by running its painter once per band (SignAtlas.Pump). Every shape still walks the same blocks and decides
+        /// them the same way, so each row comes out exactly as in one pass.
+        /// </summary>
+        public void ClipRows(int y0, int y1) { clipY0 = y0; clipY1 = y1; }
+
         /// <summary>Pixel centre (px, py) → plate millimetres.</summary>
         float2 Mm(int px, int py) => new float2((px + 0.5f - Gutter) / PxPerMm, (py + 0.5f - Gutter) / PxPerMm);
 
@@ -48,6 +57,7 @@ namespace Rally.World
 
         void ShapeBlock(int bx, int by, int ex, int ey, Color c, Sdf sdf)
         {
+            if (ey < clipY0 || by >= clipY1) return;   // no row of it in the band
             int size = Mathf.Max(ex - bx, ey - by) + 1;
             if (size > 2)
             {
@@ -63,14 +73,14 @@ namespace Rally.World
                     return;
                 }
             }
-            for (int py = by; py <= ey; py++)
+            for (int py = Mathf.Max(by, clipY0), last = Mathf.Min(ey, clipY1 - 1); py <= last; py++)
                 for (int px = bx; px <= ex; px++)
                     Blend(py * Width + px, math.saturate(0.5f - sdf(Mm(px, py)) * PxPerMm) * c.a, c);
         }
 
         void FillBlock(int bx, int by, int ex, int ey, Color c)
         {
-            for (int py = by; py <= ey; py++)
+            for (int py = Mathf.Max(by, clipY0), last = Mathf.Min(ey, clipY1 - 1); py <= last; py++)
                 for (int px = bx; px <= ex; px++)
                     Blend(py * Width + px, c.a, c);
         }
@@ -85,7 +95,11 @@ namespace Rally.World
         }
 
         /// <summary>The whole canvas, gutter included.</summary>
-        public void Fill(Color c) { for (int i = 0; i < Pixels.Length; i++) Pixels[i] = c; }
+        public void Fill(Color c)
+        {
+            int from = Mathf.Max(0, clipY0) * Width, to = Mathf.Min(clipY1, Height) * Width;
+            for (int i = from; i < to; i++) Pixels[i] = c;
+        }
 
         public void Circle(float cx, float cy, float r, Color c)
             => Shape(cx - r, cy - r, cx + r, cy + r, c, p => math.length(p - new float2(cx, cy)) - r);

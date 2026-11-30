@@ -318,7 +318,9 @@ namespace Rally.World
     /// <summary>
     /// The car's wake: a small RFloat texture over a window around the car (256 texels over 128 m) that the
     /// water shader adds foam from. <see cref="Add"/> queues a splat; <see cref="Update"/> decays the texture,
-    /// stamps the splats and re-uploads it (256 KB a frame, cheap). The window follows the car in whole texels.
+    /// stamps the splats and re-uploads it (256 KB). The window follows the car in whole texels. Once the foam has
+    /// decayed below <see cref="Quiet"/> the texture is cleared and left alone until the next splat: shifting, decaying and
+    /// uploading an empty window every frame was ~2.8 ms a frame in the editor drives (2026-11-30), the car almost never in water.
     /// </summary>
     public sealed class WaterWake : IDisposable
     {
@@ -328,6 +330,12 @@ namespace Rally.World
         NativeArray<float> cells = new NativeArray<float>(Res * Res, Allocator.Persistent);
         readonly List<(float2 xz, float strength)> splats = new List<(float2, float)>(32);
         float2 origin;
+        /// <summary>The texture may hold foam (false: all zero, nothing to shift, decay or upload).</summary>
+        bool live = true;
+        /// <summary>Foam weaker than this is cleared (Water.shader adds at most the wake's value to the foam: far below one 8-bit step).</summary>
+        public const float Quiet = 1e-4f;
+        /// <summary>True while the wake holds foam (tests).</summary>
+        public bool Live => live;
         static readonly int TexId = Shader.PropertyToID("_WakeTex"), WindowId = Shader.PropertyToID("_WakeWindow");
 
         public WaterWake()
@@ -343,6 +351,12 @@ namespace Rally.World
         {
             const float texel = SizeM / Res;
             float2 want = math.floor((carXZ - SizeM / 2) / texel) * texel;
+            if (!live && splats.Count == 0)
+            {
+                // Nothing on the water: an empty window stays empty wherever it is; only the shader's window moves.
+                if (math.any(want != origin)) { origin = want; Shader.SetGlobalVector(WindowId, new Vector4(origin.x, origin.y, SizeM, 0)); }
+                return;
+            }
             if (math.any(want != origin))
             {
                 // Shift the window in whole texels so existing foam stays where it is on the water.
@@ -357,8 +371,8 @@ namespace Rally.World
                 copy.Dispose();
                 origin = want;
             }
-            float decay = math.exp(-dt * 0.9f);
-            for (int i = 0; i < cells.Length; i++) cells[i] *= decay;
+            float decay = math.exp(-dt * 0.9f), peak = 0f;
+            for (int i = 0; i < cells.Length; i++) { float v = cells[i] * decay; cells[i] = v; peak = math.max(peak, v); }
             foreach (var (xz, strength) in splats)
             {
                 int2 c = (int2)((xz - origin) / texel);
@@ -369,9 +383,12 @@ namespace Rally.World
                         if (x < 0 || y < 0 || x >= Res || y >= Res) continue;
                         float w = strength * math.saturate(1 - math.sqrt(dx * dx + dy * dy) / 3.5f);
                         cells[y * Res + x] = math.min(1f, cells[y * Res + x] + w);
+                        peak = math.max(peak, cells[y * Res + x]);
                     }
             }
             splats.Clear();
+            live = peak >= Quiet;
+            if (!live) for (int i = 0; i < cells.Length; i++) cells[i] = 0f;   // uploaded once more as all zero, then left alone
             Texture.SetPixelData(cells, 0);
             Texture.Apply(false, false);
             Shader.SetGlobalVector(WindowId, new Vector4(origin.x, origin.y, SizeM, 0));

@@ -158,6 +158,12 @@ namespace Rally.Roads
         readonly Dictionary<long, GradedWay> graded = new Dictionary<long, GradedWay>();
 
         readonly Dictionary<long, List<Seg>> buckets = new Dictionary<long, List<Seg>>();
+        /// <summary>
+        /// The bridge and the tunnel segments again, in the same buckets: every ground height (TileWorld.HeightAt) asks for the deck
+        /// and the tunnel nearby, and those scans walked every road segment of the buckets for the few that are one (~3 of its 5
+        /// bucket scans; HeightAt was ~24 µs in a town in the editor, ~90 calls a frame).
+        /// </summary>
+        readonly Dictionary<long, List<Seg>> deckBuckets = new Dictionary<long, List<Seg>>(), tunnelBuckets = new Dictionary<long, List<Seg>>();
         readonly Dictionary<TileKey, List<(long bucket, Seg seg)>> byTile = new Dictionary<TileKey, List<(long, Seg)>>();
         /// <summary>What each tile was set with (the surveys read its data).</summary>
         readonly Dictionary<TileKey, (RoadGraphData data, Func<Utm33, float> ground, IReadOnlyList<RoadSurfaceLine> surfaces, Func<double2, bool> wet)> inputs
@@ -331,12 +337,28 @@ namespace Rally.Roads
         public Utm33 Spawn;
         public float SpawnYaw;
         public int SegmentCount { get; private set; }
+        /// <summary>Changes whenever segments are added or removed (<see cref="PointsNear"/>'s answer may have changed).</summary>
+        public int Version { get; private set; }
+        public double CellSize => Cell;
         /// <summary>The widest carriageway half width registered so far (the reach of "is another road's surface here" searches).</summary>
         float maxHalf = 5.25f;
         public int BridgeSegmentCount { get; private set; }
         public int TunnelSegmentCount { get; private set; }
 
         static long Key(int bx, int bz) => ((long)bx << 32) ^ (uint)bz;
+
+        static void AddTo(Dictionary<long, List<Seg>> index, long bk, Seg seg)
+        {
+            if (!index.TryGetValue(bk, out var list)) index[bk] = list = new List<Seg>();
+            list.Add(seg);
+        }
+
+        static void RemoveFrom(Dictionary<long, List<Seg>> index, long bk, Seg seg)
+        {
+            if (!index.TryGetValue(bk, out var list)) return;
+            list.Remove(seg);
+            if (list.Count == 0) index.Remove(bk);
+        }
         static long BucketOf(double2 p) => Key((int)math.floor(p.x / Cell), (int)math.floor(p.y / Cell));
         /// <summary>Node identity: the coordinate to the centimetre, so ways that share an OSM node share the key.</summary>
         public static long NodeKey(Utm33 p) => ((long)math.round(p.E * 100) << 32) ^ (uint)(long)math.round(p.N * 100);
@@ -518,6 +540,9 @@ namespace Rally.Roads
                                 long bk = BucketOf((seg.A + seg.B) / 2);
                                 if (!buckets.TryGetValue(bk, out var list)) buckets[bk] = list = new List<Seg>();
                                 list.Add(seg);
+                                if (seg.Bridge) AddTo(deckBuckets, bk, seg);
+                                if (seg.Tunnel) AddTo(tunnelBuckets, bk, seg);
+                                Version++;
                                 owned.Add((bk, seg));
                                 SegmentCount++;
                                 maxHalf = math.max(maxHalf, runLanes.Half);
@@ -1226,8 +1251,9 @@ namespace Rally.Roads
             if (!byTile.TryGetValue(key, out var owned)) return;
             foreach (var (bk, seg) in owned)
             {
-                if (seg.Bridge) BridgeSegmentCount--;
-                if (seg.Tunnel) TunnelSegmentCount--;
+                if (seg.Bridge) { BridgeSegmentCount--; RemoveFrom(deckBuckets, bk, seg); }
+                if (seg.Tunnel) { TunnelSegmentCount--; RemoveFrom(tunnelBuckets, bk, seg); }
+                Version++;
                 if (!buckets.TryGetValue(bk, out var list)) continue;
                 list.Remove(seg);
                 if (list.Count == 0) buckets.Remove(bk);
@@ -1249,6 +1275,31 @@ namespace Rally.Roads
         /// <summary>roads.js RoadNetwork.nearest: the closest segment in the buckets within `limit`; side from the left normal (−tz, tx).</summary>
         public bool Nearest(Utm33 p, double limit, out RoadHit hit) => Nearest(p, limit, RoadLayer.Any, out hit);
 
+        /// <summary>
+        /// Any segment within <paramref name="limit"/> (the buckets <see cref="Nearest(Utm33, double, out RoadHit)"/> scans, stopping at
+        /// the first): the splat's tree budget asks it for 1 024 squares a tile with a 260 m limit, ~12 × 12 buckets each.
+        /// </summary>
+        public bool AnyNear(Utm33 p, double limit)
+        {
+            var q = new double2(p.E, p.N);
+            int bx0 = (int)math.floor((q.x - limit - SegReach) / Cell), bx1 = (int)math.floor((q.x + limit + SegReach) / Cell);
+            int bz0 = (int)math.floor((q.y - limit - SegReach) / Cell), bz1 = (int)math.floor((q.y + limit + SegReach) / Cell);
+            for (int bz = bz0; bz <= bz1; bz++)
+                for (int bx = bx0; bx <= bx1; bx++)
+                {
+                    if (!buckets.TryGetValue(Key(bx, bz), out var list)) continue;
+                    for (int i = 0; i < list.Count; i++)
+                    {
+                        var seg = list[i];
+                        double2 ab = seg.B - seg.A;
+                        double l2 = math.lengthsq(ab); if (l2 == 0) l2 = 1;
+                        double t = math.clamp(math.dot(q - seg.A, ab) / l2, 0, 1);
+                        if (math.distance(q, seg.A + ab * t) <= limit) return true;
+                    }
+                }
+            return false;
+        }
+
         /// <summary><see cref="Nearest(Utm33, double, out RoadHit)"/> over the roads on the ground or the bridge decks only.</summary>
         public bool Nearest(Utm33 p, double limit, RoadLayer layer, out RoadHit hit) => Nearest(p, limit, layer, 0, out hit);
 
@@ -1267,10 +1318,11 @@ namespace Rally.Roads
             // junction) the point belongs to the road whose flat surface it is on, so a wide road's shoulder is not
             // handed to a narrow side road's falling verge. Away from junctions this is the nearest road as before.
             Seg best = null; double bestD = double.PositiveInfinity, bestT = 0, bestScore = double.PositiveInfinity;
+            var index = layer == RoadLayer.Deck ? deckBuckets : layer == RoadLayer.Tunnel ? tunnelBuckets : buckets;
             for (int bz = bz0; bz <= bz1; bz++)
                 for (int bx = bx0; bx <= bx1; bx++)
                 {
-                    if (!buckets.TryGetValue(Key(bx, bz), out var list)) continue;
+                    if (!index.TryGetValue(Key(bx, bz), out var list)) continue;
                     for (int i = 0; i < list.Count; i++)
                     {
                         var seg = list[i];
@@ -1365,7 +1417,12 @@ namespace Rally.Roads
         // ---- Junction polygons (IJunctionSurfaces) ---------------------------------------------------------------------------
 
         readonly Dictionary<TileKey, List<JunctionPatch>> patchesByTile = new Dictionary<TileKey, List<JunctionPatch>>();
+        /// <summary>
+        /// Junction triangles by the <see cref="TriCell"/> cells their boxes overlap. Every ground height asks it (HeightAt); in 48 m
+        /// buckets a merged junction surface put hundreds of triangles in one, ~10 µs a question in a town in the editor (2026-11-30).
+        /// </summary>
         readonly Dictionary<long, List<(JunctionPatch p, int t)>> patchTris = new Dictionary<long, List<(JunctionPatch, int)>>();
+        const double TriCell = 8;
         readonly Dictionary<long, List<(JunctionPatch p, int c, int k)>> patchKerbs = new Dictionary<long, List<(JunctionPatch, int, int)>>();
 
         /// <summary>A junction kerb's surface height → its carve height (the terrace a road's band is carved to: ROAD_LIFT + CarveLift).</summary>
@@ -1377,7 +1434,11 @@ namespace Rally.Roads
             if (patchesByTile.TryGetValue(key, out var old))
             {
                 var gone = new HashSet<JunctionPatch>(old);
-                foreach (var l in patchTris.Values) l.RemoveAll(e => gone.Contains(e.p));
+                var cells = new HashSet<long>();
+                foreach (var jp in old)
+                    for (int t = 0; t + 2 < jp.TriP.Length; t += 3) TriCells(jp, t, cells);
+                foreach (var c in cells)
+                    if (patchTris.TryGetValue(c, out var l) && l.RemoveAll(e => gone.Contains(e.p)) > 0 && l.Count == 0) patchTris.Remove(c);
                 foreach (var l in patchKerbs.Values) l.RemoveAll(e => gone.Contains(e.p));
                 patchesByTile.Remove(key);
             }
@@ -1387,13 +1448,13 @@ namespace Rally.Roads
             {
                 for (int t = 0; t + 2 < jp.TriP.Length; t += 3)
                 {
-                    double2 lo = math.min(jp.TriP[t], math.min(jp.TriP[t + 1], jp.TriP[t + 2])), hi = math.max(jp.TriP[t], math.max(jp.TriP[t + 1], jp.TriP[t + 2]));
-                    for (int bx = (int)math.floor(lo.x / Cell); bx <= (int)math.floor(hi.x / Cell); bx++)
-                        for (int bz = (int)math.floor(lo.y / Cell); bz <= (int)math.floor(hi.y / Cell); bz++)
-                        {
-                            if (!patchTris.TryGetValue(Key(bx, bz), out var l)) patchTris[Key(bx, bz)] = l = new List<(JunctionPatch, int)>();
-                            l.Add((jp, t));
-                        }
+                    triCells.Clear();
+                    TriCells(jp, t, triCells);
+                    foreach (var c in triCells)
+                    {
+                        if (!patchTris.TryGetValue(c, out var l)) patchTris[c] = l = new List<(JunctionPatch, int)>();
+                        l.Add((jp, t));
+                    }
                 }
                 if (jp.KerbP == null) continue;
                 for (int c = 0; c < jp.KerbP.Length; c++)
@@ -1406,10 +1467,21 @@ namespace Rally.Roads
             }
         }
 
+        readonly List<long> triCells = new List<long>();
+
+        /// <summary>The <see cref="TriCell"/> cells the box of triangle <paramref name="t"/> of a patch overlaps.</summary>
+        static void TriCells(JunctionPatch jp, int t, ICollection<long> cells)
+        {
+            double2 lo = math.min(jp.TriP[t], math.min(jp.TriP[t + 1], jp.TriP[t + 2])), hi = math.max(jp.TriP[t], math.max(jp.TriP[t + 1], jp.TriP[t + 2]));
+            for (int bx = (int)math.floor(lo.x / TriCell); bx <= (int)math.floor(hi.x / TriCell); bx++)
+                for (int bz = (int)math.floor(lo.y / TriCell); bz <= (int)math.floor(hi.y / TriCell); bz++)
+                    cells.Add(Key(bx, bz));
+        }
+
         public bool JunctionSurfaceAt(Utm33 p, out float y, out Surface surface)
         {
             y = 0; surface = Surface.Offroad;
-            if (patchTris.Count == 0 || !patchTris.TryGetValue(BucketOf(new double2(p.E, p.N)), out var l)) return false;
+            if (patchTris.Count == 0 || !patchTris.TryGetValue(Key((int)math.floor(p.E / TriCell), (int)math.floor(p.N / TriCell)), out var l)) return false;
             var q = new double2(p.E, p.N);
             foreach (var (jp, t) in l)
             {
@@ -1455,7 +1527,7 @@ namespace Rally.Roads
             for (int dj = -r; dj <= r; dj++)
                 for (int di = -r; di <= r; di++)
                 {
-                    if (!buckets.TryGetValue(Key(bx + di, bz + dj), out var list)) continue;
+                    if (!tunnelBuckets.TryGetValue(Key(bx + di, bz + dj), out var list)) continue;
                     foreach (var seg in list)
                         if (seg.Tunnel) output.Add(new TunnelPiece { A = seg.A, B = seg.B, Ya = seg.Ya, Yb = seg.Yb, Half = seg.Lanes.Half, PortalA = seg.PortalA, PortalB = seg.PortalB });
                 }

@@ -10,7 +10,9 @@ namespace Rally.World
     /// 8× anisotropic) and kept: a face is painted the first time a plate needs it and every later plate with the same
     /// design (the same sign number, text, speed and size, <see cref="KeyOf"/>) reuses its cell, whichever tile it is in. Cells are shelf-packed; a page
     /// whose faces are all unused is freed when another page is needed. Painting is spread over frames
-    /// (<see cref="Pump"/>); the touched pages are uploaded with their mip chains once the queue is empty.
+    /// (<see cref="Pump"/>) in bands of <see cref="BandRows"/> pixel rows, so no frame paints more than its budget and a band: a
+    /// direction sign's face was one 30–50 ms step in the editor drives of 2026-11-30. The touched pages are uploaded with their
+    /// mip chains once the queue is empty, one page per call (six at once were a 61 ms frame).
     /// </summary>
     public sealed class SignAtlas : IDisposable
     {
@@ -43,12 +45,20 @@ namespace Rally.World
         readonly Dictionary<string, Face> faces = new Dictionary<string, Face>();
         readonly List<Page> pages = new List<Page>();
         readonly Queue<Face> toPaint = new Queue<Face>();
+        /// <summary>Pixel rows painted per step: the face's painter runs once per band, clipped to it (SignCanvas.ClipRows).</summary>
+        public const int BandRows = 8;
+        /// <summary>The face being painted band by band, its canvas and the next row; null when none.</summary>
+        Face painting;
+        SignCanvas canvas;
+        int paintRow;
         readonly Shader shader;
         public int Painted { get; private set; }
         public double PaintMs { get; private set; }
         public int PageCount { get { int n = 0; foreach (var p in pages) if (p != null) n++; return n; } }
         public int FaceCount => faces.Count;
-        public int Pending => toPaint.Count;
+        public int Pending => toPaint.Count + (painting != null ? 1 : 0);
+        /// <summary>Every face painted and every page uploaded: the faces show right on a mesh built now.</summary>
+        public bool Settled { get { if (Pending > 0) return false; foreach (var p in pages) if (p != null && p.Dirty) return false; return true; } }
 
         public SignAtlas(Shader shader) { this.shader = shader; }
 
@@ -102,9 +112,11 @@ namespace Rally.World
             {
                 name = "SignAtlas", anisoLevel = 8, filterMode = FilterMode.Trilinear, wrapMode = TextureWrapMode.Clamp,
             };
-            var fill = new Color32[PageSize * PageSize];
-            for (int i = 0; i < fill.Length; i++) fill[i] = new Color32(200, 200, 200, 255);
-            tex.SetPixels32(fill);
+            // Grey where no face is: one row filled, then copied into the rest in doubling blocks, in place (a 16 MB managed array
+            // and SetPixels32 per page were ~50 ms each; a town's first tile made six pages in one 834 ms frame, 2026-11-30).
+            var px = tex.GetPixelData<Color32>(0);
+            for (int i = 0; i < PageSize; i++) px[i] = new Color32(200, 200, 200, 255);
+            for (int done = PageSize; done < px.Length; done *= 2) Unity.Collections.NativeArray<Color32>.Copy(px, 0, px, done, System.Math.Min(done, px.Length - done));
             var mat = shader != null ? new Material(shader) { name = "SignPlates" } : null;
             if (mat != null) mat.SetTexture("_BaseMap", tex);
             return new Page { Texture = tex, Material = mat, Dirty = true };
@@ -148,31 +160,50 @@ namespace Rally.World
             p.Faces.Add(f);
         }
 
-        /// <summary>Paints queued faces until <paramref name="budgetMs"/> is spent (at least one), then uploads the pages it touched.</summary>
+        /// <summary>Paints queued faces band by band until <paramref name="budgetMs"/> is spent (at least one band); with none left, uploads a page it touched.</summary>
         public void Pump(double budgetMs)
         {
-            if (toPaint.Count == 0) { Upload(); return; }
+            if (painting == null && toPaint.Count == 0) { UploadOne(); return; }
             var watch = System.Diagnostics.Stopwatch.StartNew();
-            while (toPaint.Count > 0)
+            while (painting != null || toPaint.Count > 0)
             {
-                var f = toPaint.Dequeue();
-                if (f.Page < 0 || f.Page >= pages.Count || pages[f.Page] == null || !faces.ContainsKey(f.Key)) continue;
-                Paint(f);
+                if (painting == null)
+                {
+                    var f = toPaint.Dequeue();
+                    if (!Live(f)) continue;
+                    painting = f; paintRow = 0;
+                    canvas = new SignCanvas(f.Design.WidthMm, f.Design.HeightMm, PxPerMm, Gutter);
+                }
+                if (!Live(painting)) { painting = null; canvas = null; continue; }   // its page was freed meanwhile
+                PaintBand();
                 if (watch.Elapsed.TotalMilliseconds > budgetMs) break;
             }
             PaintMs += watch.Elapsed.TotalMilliseconds;
-            if (toPaint.Count == 0) Upload();   // one upload (with its mip chain) per batch, not per face
         }
 
-        /// <summary>Paints every queued face now (tests, the preview tool).</summary>
-        public void PaintAll() { while (toPaint.Count > 0) Pump(1e9); }
+        bool Live(Face f) => f.Page >= 0 && f.Page < pages.Count && pages[f.Page] != null && faces.TryGetValue(f.Key, out var cur) && cur == f;
 
-        void Paint(Face f)
+        /// <summary>Paints every queued face now (tests, the preview tool).</summary>
+        public void PaintAll() { while (!Settled) Pump(1e9); }
+
+        /// <summary>The next <see cref="BandRows"/> rows of the face in hand; at its last row the face goes into its cell.</summary>
+        void PaintBand()
+        {
+            var f = painting;
+            var c = canvas;
+            c.ClipRows(paintRow, paintRow + BandRows);
+            paintRow += BandRows;
+            bool failed = false;
+            try { f.Design.Paint?.Invoke(c); }
+            catch (Exception e) { RallyLog.Warn($"signs: painting {f.Key} failed: {e.Message}"); failed = true; }
+            if (paintRow < c.Height && !failed) return;
+            painting = null; canvas = null;
+            Store(f, c);
+        }
+
+        void Store(Face f, SignCanvas c)
         {
             var page = pages[f.Page];
-            var c = new SignCanvas(f.Design.WidthMm, f.Design.HeightMm, PxPerMm, Gutter);
-            try { f.Design.Paint?.Invoke(c); }
-            catch (Exception e) { RallyLog.Warn($"signs: painting {f.Key} failed: {e.Message}"); }
             int w = Mathf.Min(c.Width, f.Cell.width), h = Mathf.Min(c.Height, f.Cell.height);
             var px = new Color32[f.Cell.width * f.Cell.height];
             for (int row = 0; row < h; row++)
@@ -190,10 +221,11 @@ namespace Rally.World
             Painted++;
         }
 
-        void Upload()
+        /// <summary>One page with new faces up with its mip chain (one upload per batch of faces, not per face).</summary>
+        void UploadOne()
         {
             foreach (var p in pages)
-                if (p != null && p.Dirty) { p.Texture.Apply(true, false); p.Dirty = false; }
+                if (p != null && p.Dirty) { long t0 = FrameProbe.Start(); p.Texture.Apply(true, false); p.Dirty = false; FrameProbe.Stop(".signs.upload", t0); return; }
         }
 
         /// <summary>The page texture (tests, the preview tool).</summary>
@@ -203,6 +235,7 @@ namespace Rally.World
         {
             for (int i = 0; i < pages.Count; i++) if (pages[i] != null) FreePage(i);
             pages.Clear(); faces.Clear(); toPaint.Clear();
+            painting = null; canvas = null;
         }
     }
 }

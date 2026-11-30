@@ -686,3 +686,27 @@
   sign mesh, its signs' zone speeds). After a change to what a step does, sort the 10 worst frames by section, not by phase.
 - Reseat rebuilt a town tile's whole sign mesh whenever one foot moved by 5 cm (7× in a 2-minute drive). Before a rebuild
   trigger, check how often it fires on the live map.
+
+## 2026-11-30 — frame time: probe the gap, then look for work that repeats although nothing changed
+
+- `world.update` was ~4.7 ms a frame with ~1 ms in its probes. Probing every call in `TileWorld.Update` found the cost in one
+  line nobody suspected: the water wake shifted, decayed and uploaded a 256 × 256 float texture every frame (2.8 ms in the
+  editor) while the car was on dry land. Rule: when a section's total is far above its nested probes, probe every call in it
+  before reading code; the largest cost is often a "cheap" per-frame helper.
+- The same pattern four times: work redone every frame or every query although its input had not changed — the wake on dry
+  land, 5 000+ road points and their fine tiles gathered again every frame, 24 ground queries a frame to find sign posts the
+  ground had not moved under, an overlay stepped hundreds of times a frame while it only waited for an answer. Rule: for each
+  per-frame job, write down what it depends on and recompute only when that changes (a version, a cell, an event).
+- Index by what the query asks: deck and tunnel questions scanned every road segment for the few that are one; a junction
+  triangle lookup scanned a 48 m bucket of merged surfaces; the carve tested every segment of its rows for every cell;
+  sign posts were grouped by comparing every plate with every earlier one. Each fix kept the scan order inside the smaller
+  set, so the answer (first hit, nearest wins, tie-breaks) is the same — and an EditMode test compares it with the full scan.
+- A step that is "one item" is not bounded: one sign face (30–50 ms), one town tile's sign mesh (800 000 vertices, 75–115 ms),
+  six atlas pages made or uploaded at once (60–300 ms). Cut the item (bands of rows, chunks of posts, one page per frame)
+  and check that the cut does not change the output (banded faces are compared pixel by pixel with one-pass ones).
+- Faster frames changed what the survey measures: with ~3 ms frames the 5 ms budget per frame streams 3× more per second,
+  the start buffer shrank (start screen Drammen 55 → 27 s) and overlay steps that used to run behind the loading screen ran
+  while racing. They then showed up as new worst frames (a town tile's sign placement, 0.5 s). Rule: compare spike counts
+  together with when the start came and how much streaming work fell into the racing window (apply.coarse calls, splats).
+- Pre-painting the standard sign faces was the suggested fix; the per-face log showed text faces were 59 % (Drammen) and
+  87 % (Lillehammer) of the paint time. Measure the split before building an asset pipeline for the smaller part.

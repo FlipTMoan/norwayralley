@@ -206,10 +206,15 @@ namespace Rally.World
             return false;
         }
 
-        static void Rasterize(List<Area> polys, Utm33 origin, float cell, int res, NativeArray<byte> cls, NativeArray<byte> pri, NativeArray<byte> leaf)
+        /// <summary>
+        /// The OSM cover polygons onto the res × res cells (cell centres inside a polygon's outer ring, even–odd): a cell takes the
+        /// class of the highest-priority polygon over it, the first one of that priority (public for the tests).
+        /// </summary>
+        public static void Rasterize(List<Area> polys, Utm33 origin, float cell, int res, NativeArray<byte> cls, NativeArray<byte> pri, NativeArray<byte> leaf)
         {
             if (polys == null) return;
             var ring = new List<float2>(64);
+            var xs = new List<float>(64);
             foreach (var poly in polys)
             {
                 if (poly.Rings == null || poly.Rings.Count == 0 || poly.Rings[0].Count < 3 || poly.Kind == null || !OsmCover.TryGetValue(poly.Kind, out var cp)) continue;
@@ -223,15 +228,32 @@ namespace Rally.World
                 }
                 int i0 = math.max(0, (int)(lo.x / cell)), i1 = math.min(res - 1, (int)(hi.x / cell));
                 int j0 = math.max(0, (int)(lo.y / cell)), j1 = math.min(res - 1, (int)(hi.y / cell));
+                // A row at a time: where the ring's edges cross the row's cell centres (the same expression as PointInRing), sorted; a
+                // cell is inside when an odd number of crossings lie right of it. A point-in-ring test per cell was a ring's every
+                // edge for every cell of its box: a big forest polygon over a tile, much of a 40–130 ms splat step (2026-11-30).
                 for (int j = j0; j <= j1; j++)
+                {
+                    float py = (j + 0.5f) * cell;
+                    xs.Clear();
+                    for (int a = 0, b = ring.Count - 1; a < ring.Count; b = a++)
+                    {
+                        float2 pa = ring[a], pb = ring[b];
+                        if ((pa.y > py) != (pb.y > py)) xs.Add((pb.x - pa.x) * (py - pa.y) / (pb.y - pa.y) + pa.x);
+                    }
+                    if (xs.Count == 0) continue;
+                    xs.Sort();
+                    int left = 0;   // crossings at or left of the cell centre
                     for (int i = i0; i <= i1; i++)
                     {
+                        float px = (i + 0.5f) * cell;
+                        while (left < xs.Count && xs[left] <= px) left++;
+                        if (((xs.Count - left) & 1) == 0) continue;
                         int k = j * res + i;
                         if (pri[k] >= cp.pri) continue;
-                        if (!Geometry2D.PointInRing(new float2((i + 0.5f) * cell, (j + 0.5f) * cell), ring)) continue;
                         cls[k] = cp.cls; pri[k] = cp.pri;
                         if (cp.cls == Forest) leaf[k] = hint;
                     }
+                }
             }
         }
 

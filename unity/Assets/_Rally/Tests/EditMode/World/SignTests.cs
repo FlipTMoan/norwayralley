@@ -141,6 +141,44 @@ namespace Rally.Tests.World
             Assert.AreEqual(2, atlas.Painted);
         }
 
+        [Test]
+        public void EveryFacePaintedInBandsOfRowsIsTheSameAsInOnePass()
+        {
+            int faces = 0;
+            foreach (var (code, text, label) in SignCatalog.Samples)
+                foreach (var size in new[] { SignSize.Small, SignSize.Medium, SignSize.Large })
+                {
+                    var p = Plate(code, text, size); p.Label = label;
+                    var d = SignCatalog.For(p);
+                    if (d == null) continue;
+                    Paint(d, out var whole);
+                    var banded = new SignCanvas(d.WidthMm, d.HeightMm, SignAtlas.PxPerMm, SignAtlas.Gutter);
+                    for (int y = 0; y < banded.Height; y += SignAtlas.BandRows) { banded.ClipRows(y, y + SignAtlas.BandRows); d.Paint(banded); }
+                    for (int i = 0; i < whole.Pixels.Length; i++)
+                        if (!whole.Pixels[i].Equals(banded.Pixels[i])) Assert.Fail($"{d.Key} {size}: pixel {i % whole.Width},{i / whole.Width} {banded.Pixels[i]} instead of {whole.Pixels[i]}");
+                    faces++;
+                }
+            Assert.Greater(faces, 200);
+        }
+
+        [Test]
+        public void TheAtlasPaintsAFaceABandAtATimeWithinItsBudget()
+        {
+            using var atlas = new SignAtlas(null);
+            using var once = new SignAtlas(null);
+            var design = SignCatalog.For(Plate("713.V", "@30@Drammens-@@badet@790.20@@"));
+            var f = atlas.Acquire(design);
+            var g = once.Acquire(design);
+            once.PaintAll();
+            int bands = (f.Cell.height + SignAtlas.BandRows - 1) / SignAtlas.BandRows, pumps = 0;
+            while (!f.Painted && pumps < 1000) { atlas.Pump(0); pumps++; }
+            Assert.AreEqual(bands, pumps, "one band per call when the budget is spent");
+            Assert.AreEqual(0, atlas.Pending);
+            var a = atlas.TextureOf(f.Page).GetPixels32();
+            var b = once.TextureOf(g.Page).GetPixels32();
+            CollectionAssert.AreEqual(b, a, "the same page as painted at once");
+        }
+
         // ---- placement -----------------------------------------------------------------------------------------
 
         /// <summary>An east–west tertiary road along N = 6 781 000.</summary>
@@ -203,6 +241,37 @@ namespace Rally.Tests.World
             Assert.AreEqual(6781000 + setback, b.Position.N, 1e-6, "a plate too close to the line is moved out to the shoulder");
             Assert.AreEqual(257300, b.Position.E, 1e-6, "keeping its place along the road");
             Assert.AreEqual(1, b.Plates[0].Face.x, 1e-6, "NVDB right of metering but left of the tangent: metering runs west, so 'i metreringsretning' faces east");
+        }
+
+        [Test]
+        public void PlatesWithinHalfAMetreShareAPostAcrossTheIndexCells_FarOnesDoNot()
+        {
+            // pairs 0.5 m apart, straddling a SamePost cell border (multiples of 0.6 m), one pair per 20 m along the road; a third plate
+            // 0.7 m from each first one: its own post
+            var plates = new List<SignPlate>();
+            for (int k = 0; k < 40; k++)
+            {
+                double e = System.Math.Round((256100 + k * 20) / SignPlacement.SamePost) * SignPlacement.SamePost - 0.25;
+                plates.Add(new SignPlate { Id = 3 * k + 1, Code = "362.50", Number = "362.50", Position = new Utm33(e, 6780994 + (k % 2) * 0.3), Side = RoadSide.Right });
+                plates.Add(new SignPlate { Id = 3 * k + 2, Code = "802", Number = "802", Text = "100 m", Position = new Utm33(e + 0.5, 6780994 + (k % 2) * 0.3), Side = RoadSide.Right });
+                plates.Add(new SignPlate { Id = 3 * k + 3, Code = "100.1", Number = "100.1", Position = new Utm33(e, 6780994.7 + (k % 2) * 0.3), Side = RoadSide.Right });
+            }
+            var posts = SignPlacement.Place(plates, EastRoad(), p => SignCatalog.For(p), Tile, out _, out _);
+            Assert.AreEqual(80, posts.Count);
+            foreach (var post in posts)
+                Assert.AreEqual(post.Plates[0].Plate.Code == "100.1" ? 1 : 2, post.Plates.Count, $"post {post.Id}");
+            // in steps (the overlay places a town tile's signs over frames): the same posts
+            var many = new List<SignPlate>();
+            for (int k = 0; k < 10; k++) foreach (var p in plates) many.Add(new SignPlate { Id = p.Id + 1000 * k, Code = p.Code, Number = p.Number, Text = p.Text, Side = p.Side, Position = new Utm33(p.Position.E + k * 7.1, p.Position.N) });
+            var placed = new SignPlacement.Placed();
+            var steps = SignPlacement.PlaceSteps(many, EastRoad(), p => SignCatalog.For(p), Tile, placed);
+            int frames = 0;
+            while (steps.MoveNext()) frames++;
+            Assert.AreEqual(many.Count / SignPlacement.PlatesPerStep, frames, "a step per PlatesPerStep plates");
+            var once = SignPlacement.Place(many, EastRoad(), p => SignCatalog.For(p), Tile, out _, out _);
+            Assert.AreEqual(800, once.Count);
+            Assert.AreEqual(once.Count, placed.Posts.Count);
+            for (int i = 0; i < once.Count; i++) { Assert.AreEqual(once[i].Id, placed.Posts[i].Id); Assert.AreEqual(once[i].Plates.Count, placed.Posts[i].Plates.Count); }
         }
 
         [Test]
@@ -497,12 +566,13 @@ namespace Rally.Tests.World
         }
 
         [Test]
-        public void PostsAreReseatedWhenTheGroundUnderThemChanges()
+        public void PostsAreReseatedWhereTheWorldSaysTheGroundChanged()
         {
             var root = new GameObject("signs reseat test");
             float groundY = 100f;
+            int asked = 0;
             var key = new TileKey(TileKind.Coarse, 125, 3311);
-            var layer = new SignLayer(root.transform, null, _ => groundY);
+            var layer = new SignLayer(root.transform, null, _ => { asked++; return groundY; });
             try
             {
                 var posts = SignPlacement.Place(new List<SignPlate>
@@ -512,24 +582,77 @@ namespace Rally.Tests.World
                 layer.SetTile(key, posts);
                 var car = new Utm33(257010, 6781000);
                 layer.BuildAll(car);
-                var feet = (List<(float3 foot, float height, float radius)>)FieldOf(layer, "tiles", key, "Feet");
+                var feet = new List<(float3 foot, float height, float radius)>();
+                Assert.IsTrue(layer.FeetOf(key, feet));
                 Assert.AreEqual(100f, feet[0].foot.y, 1e-4);
                 groundY = 101.5f;   // the road was graded again under the post
+                asked = 0;
                 for (int i = 0; i < 4; i++) layer.Update(car, float3.zero);
-                feet = (List<(float3 foot, float height, float radius)>)FieldOf(layer, "tiles", key, "Feet");
+                Assert.AreEqual(0, asked, "no ground queries while nothing says the ground changed");
+                Assert.AreEqual(0, layer.Reseated);
+                layer.GroundChanged(new Bounds25833(258000, 6780000, 258500, 6780500));   // elsewhere in the tile
+                for (int i = 0; i < 4; i++) layer.Update(car, float3.zero);
+                Assert.AreEqual(0, asked, "a foot outside the changed box is not checked");
+                Assert.AreEqual(0, layer.ReseatPending);
+                layer.GroundChanged(new Bounds25833(256900, 6780900, 257100, 6781100));   // the carve under the post is in
+                for (int i = 0; i < 4; i++) layer.Update(car, float3.zero);
+                feet.Clear(); layer.FeetOf(key, feet);
                 Assert.AreEqual(101.5f, feet[0].foot.y, 1e-4, "the post stands on the new ground");
                 Assert.AreEqual(1, layer.Reseated);
+                asked = 0;
                 for (int i = 0; i < 4; i++) layer.Update(car, float3.zero);
                 Assert.AreEqual(1, layer.Reseated, "built once, not every frame");
+                Assert.AreEqual(0, asked, "checked once, not every frame");
+                layer.GroundChanged(new Bounds25833(256900, 6780900, 257100, 6781100));   // carved again, same height
+                for (int i = 0; i < 4; i++) layer.Update(car, float3.zero);
+                Assert.AreEqual(1, layer.Reseated, "a foot still on the ground is not built again");
+                Assert.AreEqual(1, asked, "one foot, one query");
             }
             finally { layer.Dispose(); Object.DestroyImmediate(root); }
         }
 
-        static object FieldOf(object o, string dict, object key, string field)
+        [Test]
+        public void ATownTileIsDrawnInChunksBuiltOneStepAFrame_AndOnlyTheChunkWhoseGroundMovedIsBuiltAgain()
         {
-            var d = (System.Collections.IDictionary)o.GetType().GetField(dict, System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).GetValue(o);
-            var t = d[key];
-            return t.GetType().GetField(field).GetValue(t);
+            var root = new GameObject("signs chunk test");
+            float westY = 100f;
+            var key = new TileKey(TileKind.Coarse, 125, 3311);
+            var layer = new SignLayer(root.transform, null, p => p.E < 256100 ? westY : 100f);
+            float keepMs = WorkBudget.FrameMs;
+            try
+            {
+                var design = SignCatalog.For(Plate("362.50"));
+                var posts = new List<SignPost>();
+                for (int i = 0; i < 300; i++)
+                {
+                    var post = new SignPost { Id = i + 1, Position = new Utm33(256003 + i * 6, 6781008), RoadTangent = new double2(1, 0) };
+                    post.Plates.Add(new PostPlate { Plate = Plate("362.50"), Design = design, Face = new double2(-1, 0) });
+                    posts.Add(post);
+                }
+                layer.SetTile(key, posts);
+                var car = new Utm33(257000, 6781000);
+                WorkBudget.FrameMs = 0f;   // every step spends the frame
+                int frames = 0;
+                while (layer.BuiltTiles == 0 && frames < 200) { WorkBudget.BeginFrame(); layer.Update(car, float3.zero); frames++; }
+                Assert.AreEqual(1, layer.BuiltTiles);
+                Assert.AreEqual(3, root.transform.childCount, "300 posts in three meshes of up to 128");
+                Assert.GreaterOrEqual(frames, 300 / SignMesh.PostsPerStep, "a step of posts per frame");
+                var before = new List<GameObject>();
+                foreach (Transform c in root.transform) before.Add(c.gameObject);
+                westY = 100.5f;   // the ground moved under the westmost posts only
+                layer.GroundChanged(new Bounds25833(256000, 6780900, 256200, 6781100));
+                for (int i = 0; i < 20; i++) { WorkBudget.BeginFrame(); layer.Update(car, float3.zero); }
+                Assert.AreEqual(1, layer.Reseated, "one chunk built again");
+                Assert.AreEqual(3, root.transform.childCount);
+                int kept = 0;
+                foreach (Transform c in root.transform) if (before.Contains(c.gameObject)) kept++;
+                Assert.AreEqual(2, kept, "the other two meshes stay as they were");
+                var feet = new List<(float3 foot, float height, float radius)>();
+                layer.FeetOf(key, feet);
+                Assert.AreEqual(300, feet.Count);
+                foreach (var (foot, _, _) in feet) Assert.AreEqual(key.Origin.E + foot.x < 256100 ? 100.5f : 100f, foot.y, 1e-4);
+            }
+            finally { WorkBudget.FrameMs = keepMs; WorkBudget.Reset(); layer.Dispose(); Object.DestroyImmediate(root); }
         }
 
         static int CountPlates(List<SignPost> posts) { int n = 0; foreach (var p in posts) n += p.Plates.Count; return n; }

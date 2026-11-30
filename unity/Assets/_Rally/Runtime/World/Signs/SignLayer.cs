@@ -9,30 +9,49 @@ namespace Rally.World
 {
     /// <summary>
     /// The real road signs of the loaded coarse tiles (NVDB Skiltplate, placed by <see cref="SignPlacement"/>). Every
-    /// tile keeps its posts as data; only tiles within <see cref="BuildRadius"/> of the car get faces and a mesh (one
-    /// mesh per tile, built once its faces are painted), and lose them beyond <see cref="DropRadius"/>: a 0.9 m plate is
-    /// under two pixels at 600 m. Posts within <see cref="ColliderRadius"/> of the car get capsule colliders from the
-    /// <see cref="PropColliderPool"/>, so the car can hit them (layer Props: solid, damage). The ground under a built tile's
-    /// posts can change after its mesh is built (roads graded again or shown and carved, a finer DTM landing): every frame
-    /// <see cref="ReseatChecksPerFrame"/> post feet are compared with the ground in turn, and a tile with a foot more than
-    /// <see cref="ReseatTolerance"/> m off is built again on the ground as it is now.
+    /// tile keeps its posts as data; only tiles within <see cref="BuildRadius"/> of the car get faces and meshes (built once
+    /// its faces are painted), and lose them beyond <see cref="DropRadius"/>: a 0.9 m plate is under two pixels at 600 m.
+    /// A tile's posts are drawn in chunks of up to <see cref="ChunkPosts"/> neighbouring posts, a mesh each, built one at a time
+    /// in steps while the frame's budget lasts: a town tile (2 200 posts, 800 000 vertices) as one mesh was a 75–115 ms step in
+    /// the editor drives of 2026-11-30, built again whole whenever one foot moved. Posts within <see cref="ColliderRadius"/> of the
+    /// car get capsule colliders from the <see cref="PropColliderPool"/>, so the car can hit them (layer Props: solid, damage).
+    /// The ground under built posts can change (roads graded again or shown and carved, a finer DTM landing): the world says
+    /// where (<see cref="GroundChanged"/>), the feet in that box are compared with the ground, up to
+    /// <see cref="ReseatChecksPerFrame"/> a frame, and a chunk with a foot more than <see cref="ReseatTolerance"/> m off is built
+    /// again on the ground as it is now. (A sweep over every foot, 24 ground queries a frame, cost ~0.6 ms a frame in the editor.)
     /// </summary>
     public sealed class SignLayer : IDisposable
     {
         public const double BuildRadius = 1000, DropRadius = 1500;
         public const float ColliderRadius = 35f, PaintBudgetMs = 4f;
         public const int ReseatChecksPerFrame = 24;
+        /// <summary>Feet looked at per frame for <see cref="Reseat"/>, in the changed box or not (a town tile has ~2 000).</summary>
+        public const int ReseatScanPerFrame = 4096;
         public const float ReseatTolerance = 0.05f;
+        /// <summary>Posts per mesh (~45 000 vertices): one chunk's mesh is a few ms to assemble in the editor, well under one in the player.</summary>
+        public const int ChunkPosts = 128;
+        /// <summary>Posts are put in chunks in rows of cells this size (m), so a chunk is a compact patch of the tile (culled as one).</summary>
+        public const double ChunkCell = 256;
+
+        sealed class Chunk
+        {
+            public List<SignPost> Posts;
+            public GameObject Go;
+            public Mesh Mesh;
+            /// <summary>Built at least once (an empty one has no mesh).</summary>
+            public bool Built;
+            public readonly List<(float3 foot, float height, float radius)> Feet = new List<(float3, float, float)>();
+        }
 
         sealed class TileSigns
         {
             public TileKey Key;
             public List<SignPost> Posts;
+            public List<Chunk> Chunks;
             public readonly List<SignAtlas.Face> Faces = new List<SignAtlas.Face>();
-            public GameObject Go;
-            public Mesh Mesh;
             public bool Acquired;
-            public readonly List<(float3 foot, float height, float radius)> Feet = new List<(float3, float, float)>();
+            /// <summary>Every chunk built (the first time): the tile is drawn.</summary>
+            public bool Built;
             public readonly List<int> Handles = new List<int>();
             public int Plates;
         }
@@ -45,19 +64,22 @@ namespace Rally.World
         readonly List<int> pagesScratch = new List<int>();
         public readonly SignAtlas Atlas;
         float nextColliderUpdate;
-        readonly Queue<TileKey> seatQueue = new Queue<TileKey>();
-        int seatIndex;
+        /// <summary>Tiles with feet to check against the ground, and the box where it changed (<see cref="GroundChanged"/>), oldest first.</summary>
+        readonly List<(TileKey key, Bounds25833 box)> seatDirty = new List<(TileKey, Bounds25833)>();
+        int seatChunk, seatIndex;
         /// <summary>
-        /// The tile whose mesh is being built in steps (SignMesh.BuildSteps, while the frame's budget lasts): its old mesh stays drawn
-        /// until the new one is complete. One at a time; null when none.
+        /// The tile whose chunks are being built in steps (SignMesh.BuildSteps, while the frame's budget lasts), the chunks still to
+        /// build and the one in hand: a chunk's old mesh stays drawn until its new one is complete. One tile at a time; null when none.
         /// </summary>
         TileSigns building;
+        readonly Queue<Chunk> buildQueue = new Queue<Chunk>();
+        Chunk buildChunk;
         System.Collections.IEnumerator buildSteps;
         Mesh builtMesh;
         bool buildIsReseat;
         readonly List<(float3 foot, float height, float radius)> buildFeet = new List<(float3, float, float)>();
 
-        /// <summary>Tiles built again because the ground under a post moved (for the log and tests).</summary>
+        /// <summary>Chunks built again because the ground under a post moved (for the log and tests).</summary>
         public int Reseated { get; private set; }
 
         public SignLayer(Transform parent, PropColliderPool colliders, Func<Utm33, float> ground, Shader shader = null)
@@ -67,9 +89,17 @@ namespace Rally.World
         }
 
         public int TileCount => tiles.Count;
-        public int BuiltTiles { get { int n = 0; foreach (var t in tiles.Values) if (t.Go != null) n++; return n; } }
+        public int BuiltTiles { get { int n = 0; foreach (var t in tiles.Values) if (t.Built) n++; return n; } }
         public int PostCount { get { int n = 0; foreach (var t in tiles.Values) n += t.Posts.Count; return n; } }
-        public int DrawnPlates { get { int n = 0; foreach (var t in tiles.Values) if (t.Go != null) n += t.Plates; return n; } }
+        public int DrawnPlates { get { int n = 0; foreach (var t in tiles.Values) if (t.Built) n += t.Plates; return n; } }
+
+        /// <summary>Whether a tile's posts are drawn, and their feet (relative to the tile's origin) into <paramref name="feet"/> (tools, tests).</summary>
+        public bool FeetOf(TileKey key, List<(float3 foot, float height, float radius)> feet)
+        {
+            if (!tiles.TryGetValue(key, out var t)) return false;
+            foreach (var c in t.Chunks) feet.AddRange(c.Feet);
+            return t.Built;
+        }
 
         /// <summary>The feet (E, N) of the posts inside <paramref name="b"/> (the verge plants keep clear of them).</summary>
         public void PostsIn(Bounds25833 b, List<double2> output)
@@ -86,7 +116,29 @@ namespace Rally.World
         public void SetTile(TileKey key, List<SignPost> posts)
         {
             RemoveTile(key);
-            tiles[key] = new TileSigns { Key = key, Posts = posts ?? new List<SignPost>() };
+            posts ??= new List<SignPost>();
+            tiles[key] = new TileSigns { Key = key, Posts = posts, Chunks = ChunksOf(key, posts) };
+        }
+
+        /// <summary>The posts in <see cref="ChunkCell"/> cells, row by row (each cell's posts in their order), cut every <see cref="ChunkPosts"/>.</summary>
+        static List<Chunk> ChunksOf(TileKey key, List<SignPost> posts)
+        {
+            var o = key.Origin;
+            var order = new List<(long cell, int i)>(posts.Count);
+            for (int i = 0; i < posts.Count; i++)
+            {
+                long ci = (long)Math.Floor((posts[i].Position.E - o.E) / ChunkCell), cj = (long)Math.Floor((posts[i].Position.N - o.N) / ChunkCell);
+                order.Add((cj * 4096 + ci, i));
+            }
+            order.Sort((a, b) => a.cell != b.cell ? a.cell.CompareTo(b.cell) : a.i.CompareTo(b.i));
+            var chunks = new List<Chunk>();
+            for (int s = 0; s < order.Count; s += ChunkPosts)
+            {
+                var c = new Chunk { Posts = new List<SignPost>(Math.Min(ChunkPosts, order.Count - s)) };
+                for (int k = s; k < order.Count && k < s + ChunkPosts; k++) c.Posts.Add(posts[order[k].i]);
+                chunks.Add(c);
+            }
+            return chunks;
         }
 
         public void RemoveTile(TileKey key)
@@ -98,16 +150,20 @@ namespace Rally.World
 
         void Drop(TileSigns t)
         {
-            if (building == t) { building = null; buildSteps = null; if (builtMesh != null) RallyObjects.Destroy(builtMesh); builtMesh = null; }
+            if (building == t) { StopBuild(); }
             foreach (var h in t.Handles) colliders?.Release(h);
             t.Handles.Clear();
-            if (t.Go != null) RallyObjects.Destroy(t.Go);
-            if (t.Mesh != null) RallyObjects.Destroy(t.Mesh);
-            t.Go = null; t.Mesh = null;
+            foreach (var c in t.Chunks)
+            {
+                if (c.Go != null) RallyObjects.Destroy(c.Go);
+                if (c.Mesh != null) RallyObjects.Destroy(c.Mesh);
+                c.Go = null; c.Mesh = null; c.Built = false;
+                c.Feet.Clear();
+            }
             foreach (var f in t.Faces) Atlas.Release(f);
             t.Faces.Clear();
             t.Acquired = false;
-            t.Feet.Clear();
+            t.Built = false;
         }
 
         /// <summary>Once per frame: build near tiles, drop far ones, paint faces within the frame budget, move the colliders.</summary>
@@ -131,10 +187,10 @@ namespace Rally.World
             FrameProbe.Stop(".signs.paint", t0);
             bool built = false;
             t0 = FrameProbe.Start();
-            if (building != null) { StepBuild(); built = true; }   // the mesh in steps goes on first
+            if (building != null) { StepBuild(); built = true; }   // the meshes in steps go on first
             else
                 foreach (var t in tiles.Values)
-                    if (t.Acquired && t.Go == null && t.Faces.TrueForAll(f => f.Painted) && Atlas.Pending == 0) { StartBuild(t, false); StepBuild(); built = true; break; }   // one mesh at a time
+                    if (t.Acquired && !t.Built && t.Faces.TrueForAll(f => f.Painted) && Atlas.Settled) { StartBuild(t, t.Chunks, false); StepBuild(); built = true; break; }   // one tile at a time
             FrameProbe.Stop(".signs.build", t0);
             t0 = FrameProbe.Start();
             if (!built) Reseat();
@@ -145,31 +201,55 @@ namespace Rally.World
         }
 
         /// <summary>
-        /// Checks the next <see cref="ReseatChecksPerFrame"/> post feet (the built tiles in turn) against the ground now and
-        /// builds a tile again when one of its feet is more than <see cref="ReseatTolerance"/> m above or below it.
+        /// The ground changed inside <paramref name="box"/> (TileWorld.GroundChanged): the posts there of every built tile (and of
+        /// the one being built) are checked by <see cref="Reseat"/>. A tile not built yet reads the ground when it is.
+        /// </summary>
+        public void GroundChanged(Bounds25833 box)
+        {
+            foreach (var t in tiles.Values)
+            {
+                if (!t.Built && building != t) continue;
+                var tb = t.Key.Bounds;
+                if (tb.MinE > box.MaxE || tb.MaxE < box.MinE || tb.MinN > box.MaxN || tb.MaxN < box.MinN) continue;
+                if (!seatDirty.Contains((t.Key, box))) seatDirty.Add((t.Key, box));
+            }
+        }
+
+        /// <summary>Boxes still to check against the ground (tests).</summary>
+        public int ReseatPending => seatDirty.Count;
+
+        /// <summary>
+        /// Checks up to <see cref="ReseatChecksPerFrame"/> post feet inside the boxes where the ground changed against the ground
+        /// now and builds a chunk again when one of its feet is more than <see cref="ReseatTolerance"/> m above or below it.
         /// </summary>
         void Reseat()
         {
-            if (seatQueue.Count == 0)
+            int checks = 0, scanned = 0;
+            while (seatDirty.Count > 0 && checks < ReseatChecksPerFrame && scanned < ReseatScanPerFrame)
             {
-                foreach (var t in tiles.Values) if (t.Go != null && t.Feet.Count > 0) seatQueue.Enqueue(t.Key);
-                seatIndex = 0;
-                if (seatQueue.Count == 0) return;
+                var (key, box) = seatDirty[0];
+                if (!tiles.TryGetValue(key, out var tile) || !tile.Built || seatChunk >= tile.Chunks.Count) { seatDirty.RemoveAt(0); seatChunk = seatIndex = 0; continue; }
+                var chunk = tile.Chunks[seatChunk];
+                var o = tile.Key.Origin;
+                bool moved = false;
+                for (; seatIndex < chunk.Feet.Count && checks < ReseatChecksPerFrame && scanned < ReseatScanPerFrame; seatIndex++)
+                {
+                    scanned++;
+                    var foot = chunk.Feet[seatIndex].foot;
+                    var p = new Utm33(o.E + foot.x, o.N + foot.z);
+                    if (!box.Contains(p)) continue;
+                    checks++;
+                    if (math.abs(ground(p) - foot.y) > ReseatTolerance) { moved = true; break; }
+                }
+                if (!moved && seatIndex < chunk.Feet.Count) return;   // this frame's checks are spent
+                seatChunk++; seatIndex = 0;   // this chunk is done with (or built again now, reading every foot)
+                if (moved)
+                {
+                    StartBuild(tile, null, true, chunk);   // in steps; the old mesh stays until the new one is in (FinishChunk)
+                    StepBuild();
+                    return;
+                }
             }
-            var key = seatQueue.Peek();
-            if (!tiles.TryGetValue(key, out var tile) || tile.Go == null) { seatQueue.Dequeue(); seatIndex = 0; return; }
-            var o = tile.Key.Origin;
-            int end = math.min(tile.Feet.Count, seatIndex + ReseatChecksPerFrame);
-            for (; seatIndex < end; seatIndex++)
-            {
-                var foot = tile.Feet[seatIndex].foot;
-                if (math.abs(ground(new Utm33(o.E + foot.x, o.N + foot.z)) - foot.y) <= ReseatTolerance) continue;
-                StartBuild(tile, true);   // in steps; the old mesh stays until the new one is in (FinishBuild)
-                StepBuild();
-                seatIndex = tile.Feet.Count;
-                break;
-            }
-            if (seatIndex >= tile.Feet.Count) { seatQueue.Dequeue(); seatIndex = 0; }
         }
 
         /// <summary>Builds every tile in range now (tests, the preview tool).</summary>
@@ -178,52 +258,80 @@ namespace Rally.World
             Update(car, float3.zero);
             Atlas.PaintAll();
             if (building != null) { while (!StepBuild(true)) { } }
-            foreach (var t in tiles.Values) if (t.Acquired && t.Go == null) { StartBuild(t, false); while (!StepBuild(true)) { } }
+            foreach (var t in tiles.Values) if (t.Acquired && !t.Built) { StartBuild(t, t.Chunks, false); while (!StepBuild(true)) { } }
             nextColliderUpdate = 0;   // the next Update places the colliders
         }
 
-        void StartBuild(TileSigns t, bool reseat)
+        void StartBuild(TileSigns t, List<Chunk> chunks, bool reseat, Chunk one = null)
         {
             faceByKey.Clear();
             foreach (var f in t.Faces) faceByKey[f.Key] = f;
-            buildFeet.Clear();
-            building = t; buildIsReseat = reseat; builtMesh = null;
-            buildSteps = SignMesh.BuildSteps(t.Posts, t.Key.Origin, ground, d => faceByKey.TryGetValue(SignAtlas.KeyOf(d), out var f) && f.Painted ? f : null, pagesScratch, m => builtMesh = m, buildFeet);
+            building = t; buildIsReseat = reseat;
+            buildQueue.Clear();
+            if (chunks != null) foreach (var c in chunks) buildQueue.Enqueue(c);
+            if (one != null) buildQueue.Enqueue(one);
+            NextChunk();
         }
 
-        /// <summary>Steps of the mesh being built while the frame's budget lasts (at least one; all with <paramref name="all"/>); true when it is in.</summary>
+        void NextChunk()
+        {
+            buildChunk = buildQueue.Count > 0 ? buildQueue.Dequeue() : null;
+            buildFeet.Clear(); builtMesh = null; buildSteps = null;
+            if (buildChunk != null)
+                buildSteps = SignMesh.BuildSteps(buildChunk.Posts, building.Key.Origin, ground, d => faceByKey.TryGetValue(SignAtlas.KeyOf(d), out var f) && f.Painted ? f : null, pagesScratch, m => builtMesh = m, buildFeet);
+        }
+
+        void StopBuild()
+        {
+            if (builtMesh != null) RallyObjects.Destroy(builtMesh);
+            building = null; buildChunk = null; buildSteps = null; builtMesh = null; buildQueue.Clear();
+        }
+
+        /// <summary>Steps of the chunks being built while the frame's budget lasts (at least one; all with <paramref name="all"/>); true when the last is in.</summary>
         bool StepBuild(bool all = false)
         {
-            while (buildSteps.MoveNext())
-                if (!all && !WorkBudget.Left) return false;
+            while (buildChunk != null)
+            {
+                bool more = buildSteps.MoveNext();
+                if (!more) { FinishChunk(building, buildChunk); NextChunk(); }
+                if (!all && !WorkBudget.Left) break;
+            }
+            if (buildChunk != null) return false;
             FinishBuild(building);
             return true;
         }
 
-        void FinishBuild(TileSigns t)
+        void FinishChunk(TileSigns t, Chunk c)
         {
             var mesh = builtMesh;
-            building = null; buildSteps = null; builtMesh = null;
-            if (t.Go != null) RallyObjects.Destroy(t.Go);
-            if (t.Mesh != null) RallyObjects.Destroy(t.Mesh);
-            t.Go = null; t.Mesh = null;
-            t.Feet.Clear(); t.Feet.AddRange(buildFeet);
+            builtMesh = null;
+            if (c.Go != null) RallyObjects.Destroy(c.Go);
+            if (c.Mesh != null) RallyObjects.Destroy(c.Mesh);
+            c.Go = null; c.Mesh = null; c.Built = true;
+            c.Feet.Clear(); c.Feet.AddRange(buildFeet);
             if (buildIsReseat) { Reseated++; nextColliderUpdate = 0; }   // the capsules follow the new feet
+            if (mesh == null) return;
+            var mats = new Material[pagesScratch.Count];
+            for (int i = 0; i < mats.Length; i++) mats[i] = Atlas.MaterialOf(pagesScratch[i]);
+            c.Mesh = mesh;
+            c.Go = new GameObject("Signs " + t.Key);
+            c.Go.transform.SetParent(parent, false);
+            c.Go.transform.position = FloatingOrigin.ToWorld(t.Key.Origin, 0);
+            c.Go.AddComponent<MeshFilter>().sharedMesh = mesh;
+            var r = c.Go.AddComponent<MeshRenderer>();
+            r.sharedMaterials = mats;
+            r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
+        }
+
+        void FinishBuild(TileSigns t)
+        {
+            building = null; buildSteps = null;
+            if (t.Built) return;   // a chunk built again
+            t.Built = true;
             int plates = 0;
             foreach (var post in t.Posts) plates += post.Plates.Count;
             t.Plates = plates;
-            if (mesh == null) { t.Go = new GameObject("Signs " + t.Key + " (empty)"); t.Go.transform.SetParent(parent, false); return; }
-            var mats = new Material[pagesScratch.Count];
-            for (int i = 0; i < mats.Length; i++) mats[i] = Atlas.MaterialOf(pagesScratch[i]);
-            t.Mesh = mesh;
-            t.Go = new GameObject("Signs " + t.Key);
-            t.Go.transform.SetParent(parent, false);
-            t.Go.transform.position = FloatingOrigin.ToWorld(t.Key.Origin, 0);
-            t.Go.AddComponent<MeshFilter>().sharedMesh = mesh;
-            var r = t.Go.AddComponent<MeshRenderer>();
-            r.sharedMaterials = mats;
-            r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
-            RallyLog.Info($"signs: {t.Key} built {t.Posts.Count} posts, {plates} plates ({Atlas.FaceCount} faces in {Atlas.PageCount} atlas pages, {Atlas.Painted} painted in {Atlas.PaintMs:0} ms so far)");
+            RallyLog.Info($"signs: {t.Key} built {t.Posts.Count} posts in {t.Chunks.Count} meshes, {plates} plates ({Atlas.FaceCount} faces in {Atlas.PageCount} atlas pages, {Atlas.Painted} painted in {Atlas.PaintMs:0} ms so far)");
         }
 
         readonly List<(float d2, TileSigns tile, float3 w, float height, float radius)> nearPosts = new List<(float, TileSigns, float3, float, float)>();
@@ -241,14 +349,15 @@ namespace Rally.World
             {
                 foreach (var h in t.Handles) colliders.Release(h);
                 t.Handles.Clear();
-                if (t.Go == null || t.Feet.Count == 0) continue;
+                if (!t.Built) continue;
                 var origin = (float3)FloatingOrigin.ToWorld(t.Key.Origin, 0);
-                foreach (var (foot, height, radius) in t.Feet)
-                {
-                    var w = origin + foot;
-                    float d2 = math.distancesq(w.xz, carWorld.xz);
-                    if (d2 <= ColliderRadius * ColliderRadius) nearPosts.Add((d2, t, w, height, radius));
-                }
+                foreach (var c in t.Chunks)
+                    foreach (var (foot, height, radius) in c.Feet)
+                    {
+                        var w = origin + foot;
+                        float d2 = math.distancesq(w.xz, carWorld.xz);
+                        if (d2 <= ColliderRadius * ColliderRadius) nearPosts.Add((d2, t, w, height, radius));
+                    }
             }
             nearPosts.Sort((a, b) => a.d2.CompareTo(b.d2));
             for (int i = 0; i < nearPosts.Count; i++)

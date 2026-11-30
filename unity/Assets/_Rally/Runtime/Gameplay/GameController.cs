@@ -170,7 +170,15 @@ namespace Rally.Gameplay
             public bool Overlay;
             /// <summary>The overlay's tile data (what is pending decides its place: roads before houses).</summary>
             public TileOverlay Data;
+            /// <summary>The overlay's last step only waited for data (a road region's answer, its ground): nothing more to do this frame.</summary>
+            public bool Waiting;
         }
+
+        /// <summary>
+        /// Yielded by <see cref="OverlaySteps"/> while it waits for data, not work: the overlay is not stepped again in the same
+        /// frame. It was, while the budget lasted — up to hundreds of empty steps a frame in the Lillehammer survey (2026-11-30).
+        /// </summary>
+        static readonly object WaitingForData = new object();
 
         #endregion
 
@@ -324,6 +332,7 @@ namespace Rally.Gameplay
             world.TreeColliders = new TreeColliderPool(world.Trees);
             world.PropColliders = new PropColliderPool();
             signs = new SignLayer(world.Root, world.PropColliders, p => world.HeightAt(FloatingOrigin.ToWorldXZ(p)));   // the ground the car drives on
+            world.GroundChanged += signs.GroundChanged;   // the posts are checked where the ground changed
             lights = new LightLayer(world.Root, world.PropColliders, p => world.HeightAt(FloatingOrigin.ToWorldXZ(p)), TunnelMaterial());
             world.Lights = lights;
             CreateSpeedCameras();   // GameController.SpeedCameras.cs
@@ -486,7 +495,7 @@ namespace Rally.Gameplay
                 }
                 // One step per call (roads, ribbon, bridges, signs, splat, water, houses, their collider, carve): the queue
                 // runs more of them in the same frame while the streaming budget lasts, else next frame.
-                if (steps.MoveNext()) return false;
+                if (steps.MoveNext()) { overlay.Waiting = steps.Current == WaitingForData; return false; }
                 d.Queued = false;
                 QueueOverlay(key, d);   // the houses and fields it left for after the other tiles' roads
                 return true;
@@ -546,7 +555,7 @@ namespace Rally.Gameplay
                             while (!task.IsCompleted)
                             {
                                 FrameProbe.Stop(".ov.roads", t0);
-                                yield return null;
+                                yield return WaitingForData;
                                 if (!world.Tiles.ContainsKey(key)) yield break;
                                 t0 = FrameProbe.Start();
                             }
@@ -559,7 +568,7 @@ namespace Rally.Gameplay
                         while (!roadGround.Ready(groundTiles, cts.Token))
                         {
                             FrameProbe.Stop(".ov.roads", t0);
-                            yield return null;
+                            yield return WaitingForData;
                             if (!world.Tiles.ContainsKey(key)) yield break;
                             t0 = FrameProbe.Start();
                         }
@@ -630,11 +639,15 @@ namespace Rally.Gameplay
                 }
                 if ((now & OverlayData.Signs) != 0 && d.RoadsIn && d.Signs != null)
                 {
-                    long t0 = FrameProbe.Start();
-                    PlaceSigns(key, d.Signs);
-                    FrameProbe.Stop(".ov.signs", t0);
-                    yield return null;
-                    if (!world.Tiles.ContainsKey(key)) yield break;
+                    for (var placing = PlaceSigns(key, d.Signs); ;)
+                    {
+                        long t0 = FrameProbe.Start();
+                        bool more = placing.MoveNext();
+                        FrameProbe.Stop(".ov.signs", t0);
+                        yield return null;
+                        if (!world.Tiles.ContainsKey(key)) yield break;
+                        if (!more) break;
+                    }
                 }
                 if ((now & OverlayData.Lights) != 0 && d.RoadsIn && d.Lights != null)
                 {
@@ -675,18 +688,25 @@ namespace Rally.Gameplay
         public static OverlayData AfterOtherRoads(OverlayData now, OverlayData against)
             => (now & (OverlayData.Features | OverlayData.Cover | OverlayData.Signs | OverlayData.Lights | OverlayData.Signals)) | (against & (OverlayData.Signs | OverlayData.Lights | OverlayData.Signals));
 
-        /// <summary>The tile's NVDB plates (and made-up 362s where the limit changes without one) onto the shoulders of its roads.</summary>
-        void PlaceSigns(TileKey key, SignSet set)
+        /// <summary>
+        /// The tile's NVDB plates (and made-up 362s where the limit changes without one) onto the shoulders of its roads, in steps
+        /// (the made-up plates, then SignPlacement.PlatesPerStep plates a step).
+        /// </summary>
+        System.Collections.IEnumerator PlaceSigns(TileKey key, SignSet set)
         {
             var plates = new List<SignPlate>(set.Plates);
             var made = SignPlacement.SpeedChangePlates(set.SpeedLimits, set.Plates, key.Bounds);
             plates.AddRange(made);
+            yield return null;
             // The zone speed only for the zone plates (366 / 368) that use it: asked for every plate it scanned every speed-limit point of the
             // tile per plate, 0.4–0.7 s in one frame for a town tile (2026-11-28 stream survey).
-            var posts = SignPlacement.Place(plates, roads, p => SignCatalog.For(p, SignPlacement.IsZonePlate(p) ? SignPlacement.ZoneKmhAt(set.SpeedLimits, p.Position) : 0), key.Bounds, out int skipped, out int offRoad);
+            var result = new SignPlacement.Placed();
+            var steps = SignPlacement.PlaceSteps(plates, roads, p => SignCatalog.For(p, SignPlacement.IsZonePlate(p) ? SignPlacement.ZoneKmhAt(set.SpeedLimits, p.Position) : 0), key.Bounds, result);
+            while (steps.MoveNext()) yield return null;
+            var posts = result.Posts;
             int placed = 0; foreach (var post in posts) placed += post.Plates.Count;
             signs.SetTile(key, posts);
-            RallyLog.Info($"overlay: {key} signs: {placed} plates on {posts.Count} posts ({made.Count} speed-limit changes without a plate), {skipped} without a design, {offRoad} away from the roads");
+            RallyLog.Info($"overlay: {key} signs: {placed} plates on {posts.Count} posts ({made.Count} speed-limit changes without a plate), {result.Skipped} without a design, {result.OffRoad} away from the roads");
         }
 
         /// <summary>The tile's NVDB street lights (and posts along lit stretches without registered points) beside its roads, never in a tunnel.</summary>
@@ -722,6 +742,7 @@ namespace Rally.Gameplay
                 if (road && world != null) rates.RoadWork(MsSince(tw) - (world.CarveMs - carve0));   // the carves are counted on their own
                 FrameProbe.Stop("apply.coarse", t0);
                 if (done) activeOverlay = null;
+                else if (activeOverlay.Waiting) break;   // its data is not in yet: the ground results go on meanwhile
                 if (!WorkBudget.Left) return;
             }
             if (results.Count > 1) NearestOverlaysFirst();
@@ -1376,8 +1397,11 @@ namespace Rally.Gameplay
             FrameProbe.Stop("world.update", tWorld);
             long tSigns = FrameProbe.Start();
             signs?.Update(FloatingOrigin.ToUtm(carPos), carPos);
+            long tLights = FrameProbe.Start();
             lights?.Update(FloatingOrigin.ToUtm(carPos), carPos);
+            FrameProbe.Stop(".lights", tLights); tLights = FrameProbe.Start();
             trafficSignals?.Update(FloatingOrigin.ToUtm(carPos), carPos);
+            FrameProbe.Stop(".tsignals", tLights);
             FrameProbe.Stop("signs.update", tSigns);
             UpdateSpeedCameras(carPos, dt);   // GameController.SpeedCameras.cs
             long tVerges = FrameProbe.Start();
@@ -1422,8 +1446,10 @@ namespace Rally.Gameplay
             float seen = Rig != null && Rig.CurrentMode == CameraRig.Mode.Chase ? RoadArrow.SeenOver(CarHeight(), Rig.ChaseBack, Rig.ChaseUp) : 0f;
             if (flow.Phase == Phase.Countdown || flow.Phase == Phase.Racing) arrow.Update(route, world, s.Pos, s.Yaw, s.Speed, carS, end, dt, seen);
             else arrow.Hide();
+            long tGate = FrameProbe.Start();
             gateTimer -= dt;
             if (gateTimer <= 0f) { gateTimer = 0.5f; PlaceGate(carS); }
+            FrameProbe.Stop(".m.gate", tGate);
             FrameProbe.Stop("markers", t0);
             double ms = (System.Diagnostics.Stopwatch.GetTimestamp() - w0) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
             markersMs += ms; markersFrames++; markersMax = math.max(markersMax, (float)ms);

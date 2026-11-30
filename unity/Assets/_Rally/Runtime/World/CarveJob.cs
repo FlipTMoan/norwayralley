@@ -25,6 +25,13 @@ namespace Rally.World
         public int RowOffset;
         [NativeDisableParallelForRestriction] public NativeArray<float> Heights;
         [NativeDisableParallelForRestriction] public NativeArray<byte> Mask;
+        /// <summary>
+        /// Optional column bins (CpuCarver): bin b covers columns [b·BinCols, (b+1)·BinCols) and lists, in their order, the
+        /// segments whose box can reach one of them (BinItems[BinStart[b] .. BinStart[b + 1])). A cell then tests only those, not
+        /// every segment of its rows; the order is kept, so "nearest wins" picks the same one. Not created: every segment.
+        /// </summary>
+        [ReadOnly, Unity.Collections.LowLevel.Unsafe.NativeDisableContainerSafetyRestriction] public NativeArray<int> BinStart, BinItems;
+        public int BinCols;
 
         public void Execute(int row)
         {
@@ -40,9 +47,11 @@ namespace Rally.World
                 // takes the cell only when it is nearer than the nearest ground road that claims it and at about its height.
                 float layD = float.PositiveInfinity, layH = 0, layFlat = 0;
                 uint layFlags = 0;
-                for (int s = 0; s < SegmentCount; s++)
+                bool binned = BinStart.IsCreated;
+                int k0 = binned ? BinStart[col / BinCols] : 0, k1 = binned ? BinStart[col / BinCols + 1] : SegmentCount;
+                for (int k = k0; k < k1; k++)
                 {
-                    var seg = Segments[s];
+                    var seg = Segments[binned ? BinItems[k] : k];
                     float reach = seg.Reach;
                     // Cheap box reject before the projection: most segments are far from most cells.
                     if (p.x < math.min(seg.A.x, seg.B.x) - reach || p.x > math.max(seg.A.x, seg.B.x) + reach

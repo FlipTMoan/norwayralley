@@ -153,6 +153,8 @@ namespace Rally.World
     {
         /// <summary>Nearest segment within <paramref name="limit"/> metres; false when none is that close.</summary>
         bool Nearest(Utm33 p, double limit, out RoadHit hit);
+        /// <summary>Whether any segment lies within <paramref name="limit"/> metres (<see cref="Nearest(Utm33, double, out RoadHit)"/> finding one, without looking for the nearest).</summary>
+        bool AnyNear(Utm33 p, double limit);
         /// <summary>As <see cref="Nearest(Utm33, double, out RoadHit)"/>, restricted to the roads on the ground or to bridge decks.</summary>
         bool Nearest(Utm33 p, double limit, RoadLayer layer, out RoadHit hit);
         /// <summary>Bridge segments loaded (the deck queries are skipped while there are none).</summary>
@@ -163,7 +165,14 @@ namespace Rally.World
         void TunnelSegmentsNear(Utm33 p, double radius, System.Collections.Generic.List<TunnelPiece> output);
         /// <summary>Every segment that can reach into <paramref name="bounds"/>, as carve input local to <paramref name="origin"/>, ROAD_LIFT added.</summary>
         void CollectCarveSegments(Bounds25833 bounds, Utm33 origin, System.Collections.Generic.List<CarveSegment> output);
-        /// <summary>Road sample points within <paramref name="radius"/> (the scheduler's fine-tile band follows them).</summary>
+        /// <summary>
+        /// Road sample points within <paramref name="radius"/> (the scheduler's fine-tile band follows them). The answer is the
+        /// same for every point of one <see cref="CellSize"/> cell (floor(E / size), floor(N / size)) while <see cref="Version"/> is.
+        /// </summary>
         void PointsNear(Utm33 p, double radius, System.Collections.Generic.List<Utm33> output);
+        /// <summary>The spatial index's cell (m), see <see cref="PointsNear"/>.</summary>
+        double CellSize { get; }
+        /// <summary>Changes whenever segments are added or removed.</summary>
+        int Version { get; }
     }
 }

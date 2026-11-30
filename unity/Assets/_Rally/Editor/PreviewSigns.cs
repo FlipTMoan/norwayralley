@@ -39,11 +39,11 @@ namespace Rally.Editor
             {
                 var key = (TileKey)Field(t, "Key");
                 var list = (List<SignPost>)Field(t, "Posts");
-                var go = (GameObject)Field(t, "Go");
-                var tf = (List<(float3 foot, float height, float radius)>)Field(t, "Feet");
+                var tf = new List<(float3 foot, float height, float radius)>();
+                bool drawn = layer.FeetOf(key, tf);
                 postsTotal += list.Count;
                 foreach (var p in list) { platesTotal += p.Plates.Count; perPost.TryGetValue(p.Plates.Count, out var c); perPost[p.Plates.Count] = c + 1; }
-                if (go == null) continue;
+                if (!drawn) continue;
                 built++;
                 var origin = (float3)FloatingOrigin.ToWorld(key.Origin, 0);
                 foreach (var (foot, height, _) in tf)

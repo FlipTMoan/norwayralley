@@ -28,6 +28,81 @@ namespace Rally.Tests.World
         }
 
         [Test]
+        public void JunctionSurfaceAt_AnswersTheFirstTriangleHoldingThePoint_AsAScanOfAllOfThemDoes()
+        {
+            var rnd = new Unity.Mathematics.Random(11);
+            JunctionPatch Patch(int tris, double size)
+            {
+                var p = new JunctionPatch { At = new double2(1000, 1000), Paved = true, TriP = new double2[tris * 3], TriY = new float[tris * 3] };
+                for (int k = 0; k < tris * 3; k++) { p.TriP[k] = new double2(1000, 1000) + (double2)rnd.NextFloat2(0, (float)size); p.TriY[k] = rnd.NextFloat(10, 20); }
+                return p;
+            }
+            var a = new TileKey(TileKind.Coarse, 0, 0); var b = new TileKey(TileKind.Coarse, 1, 0);
+            var g = new RoadGraph();
+            var setA = new List<JunctionPatch> { Patch(40, 120), Patch(5, 30) };
+            var setB = new List<JunctionPatch> { Patch(30, 60) };
+            g.SetJunctionSurfaces(a, setA);
+            g.SetJunctionSurfaces(b, setB);
+            void Check(List<JunctionPatch> order)
+            {
+                for (double x = 995; x < 1125; x += 1.7)
+                    for (double z = 995; z < 1125; z += 2.3)
+                    {
+                        bool want = false; float wy = 0;
+                        foreach (var jp in order)
+                        {
+                            for (int t = 0; t + 2 < jp.TriP.Length && !want; t += 3)
+                            {
+                                double2 o = jp.TriP[t], v0 = jp.TriP[t + 1] - o, v1 = jp.TriP[t + 2] - o, v2 = new double2(x, z) - o;
+                                double den = v0.x * v1.y - v1.x * v0.y;
+                                if (math.abs(den) < 1e-12) continue;
+                                double w1 = (v2.x * v1.y - v1.x * v2.y) / den, w2 = (v0.x * v2.y - v2.x * v0.y) / den, w0 = 1 - w1 - w2;
+                                if (w0 < -1e-9 || w1 < -1e-9 || w2 < -1e-9) continue;
+                                want = true; wy = (float)(w0 * jp.TriY[t] + w1 * jp.TriY[t + 1] + w2 * jp.TriY[t + 2]);
+                            }
+                            if (want) break;
+                        }
+                        bool got = g.JunctionSurfaceAt(new Utm33(x, z), out float y, out _);
+                        Assert.AreEqual(want, got, $"({x}, {z})");
+                        if (want) Assert.AreEqual(wy, y, $"({x}, {z}): the first triangle holding it");
+                    }
+            }
+            Check(new List<JunctionPatch> { setA[0], setA[1], setB[0] });
+            var setA2 = new List<JunctionPatch> { Patch(20, 100) };
+            g.SetJunctionSurfaces(a, setA2);   // replaces the tile's patches, after the other tile's
+            Check(new List<JunctionPatch> { setB[0], setA2[0] });
+            g.SetJunctionSurfaces(b, null);
+            Check(new List<JunctionPatch> { setA2[0] });
+        }
+
+        [Test]
+        public void VersionChangesWhenSegmentsComeAndGo_PointsNearIsOneAnswerPerCell()
+        {
+            var g = new RoadGraph();
+            var key = new TileKey(TileKind.Coarse, 125, 3311);
+            var w = new RoadWay { Id = 7 };
+            w.Tags["highway"] = "tertiary";
+            for (double e = 256000; e <= 256500; e += 50) w.Nodes.Add(new Utm33(e, 6781000));
+            var data = new RoadGraphData(); data.Ways.Add(w);
+            int v0 = g.Version;
+            g.SetTile(key, data, _ => 100f);
+            Assert.AreNotEqual(v0, g.Version, "segments added");
+            int v1 = g.Version;
+            var a = new List<Utm33>(); var b = new List<Utm33>();
+            double cell = g.CellSize;
+            g.PointsNear(new Utm33(256200 - 256200 % cell + 1, 6781000 - 6781000 % cell + 1), 550, a);
+            g.PointsNear(new Utm33(256200 - 256200 % cell + cell - 1, 6781000 - 6781000 % cell + cell - 1), 550, b);
+            Assert.Greater(a.Count, 0);
+            CollectionAssert.AreEqual(a, b, "the same answer anywhere in one cell");
+            for (double x = 255500; x < 257000; x += 37)
+                for (double z = 6780600; z < 6781400; z += 29)
+                    foreach (var limit in new[] { 5.0, 24.0, 260.0 })
+                        Assert.AreEqual(g.Nearest(new Utm33(x, z), limit, out _), g.AnyNear(new Utm33(x, z), limit), $"({x}, {z}) within {limit} m");
+            g.RemoveTile(key);
+            Assert.AreNotEqual(v1, g.Version, "segments removed");
+        }
+
+        [Test]
         public void NearestGivesDistanceSideWidthSurfaceAndHeight()
         {
             var g = Graph(Way(1, "tertiary", 1000, 0, 500));

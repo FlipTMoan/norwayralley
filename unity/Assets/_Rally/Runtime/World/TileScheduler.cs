@@ -104,6 +104,10 @@ namespace Rally.World
         readonly List<KeyValuePair<TileKey, double>> wantedSorted = new List<KeyValuePair<TileKey, double>>();
         readonly HashSet<TileKey> keepFine = new HashSet<TileKey>();
         readonly List<Utm33> fallbackPoint = new List<Utm33>(1) { default };
+        // The fine tiles within FineBand of the road points, each once, in the order the points first reach them (see UpdateFine).
+        readonly List<TileKey> fineCandidates = new List<TileKey>();
+        readonly HashSet<TileKey> fineCandidateSet = new HashSet<TileKey>();
+        int fineCandidatesStamp = -1;
         // Prefetch path (the next endless sector): coarse tiles under it load behind the ring and are not dropped by distance.
         readonly List<Utm33> prefetch = new List<Utm33>();
         readonly HashSet<TileKey> prefetchKeys = new HashSet<TileKey>();
@@ -161,14 +165,16 @@ namespace Rally.World
 
         /// <summary>
         /// Per frame. <paramref name="roadPoints"/> are road samples near the led point (fine tiles follow
-        /// the roads, not the car); with none the led point itself is used, as fine.js does.
+        /// the roads, not the car); with none the led point itself is used, as fine.js does. <paramref name="pointsStamp"/> (≥ 0)
+        /// is the same as last frame when the points are: the fine tiles they reach are not worked out again (a town has 5 000+
+        /// points within 550 m, ~0.8 ms a frame in the editor). −1: work them out.
         /// </summary>
-        public void Update(Utm33 focus, double2 velocity, IReadOnlyList<Utm33> roadPoints)
+        public void Update(Utm33 focus, double2 velocity, IReadOnlyList<Utm33> roadPoints, int pointsStamp = -1)
         {
             var led = LedPoint(focus, velocity);
             UpdateCoarse(focus, led);
-            if (roadPoints == null || roadPoints.Count == 0) { fallbackPoint[0] = led; roadPoints = fallbackPoint; }
-            UpdateFine(focus, roadPoints);
+            if (roadPoints == null || roadPoints.Count == 0) { fallbackPoint[0] = led; roadPoints = fallbackPoint; pointsStamp = -1; }
+            UpdateFine(focus, roadPoints, pointsStamp);
         }
 
         void UpdateCoarse(Utm33 focus, Utm33 led)
@@ -227,22 +233,31 @@ namespace Rally.World
         }
 
         /// <summary>fine.js wanted/pick: tiles within FINE_BAND of a road point and within KEEP of the car, nearest first, MAX_LIVE held.</summary>
-        void UpdateFine(Utm33 focus, IReadOnlyList<Utm33> roadPoints)
+        void UpdateFine(Utm33 focus, IReadOnlyList<Utm33> roadPoints, int pointsStamp)
         {
-            wantedFine.Clear();
-            for (int n = 0; n < roadPoints.Count; n++)
+            if (pointsStamp < 0 || pointsStamp != fineCandidatesStamp)
             {
-                var p = roadPoints[n];
-                int i0 = (int)math.floor((p.E - FineBand) / FineSize), i1 = (int)math.floor((p.E + FineBand) / FineSize);
-                int j0 = (int)math.floor((p.N - FineBand) / FineSize), j1 = (int)math.floor((p.N + FineBand) / FineSize);
-                for (int tj = j0; tj <= j1; tj++)
-                    for (int ti = i0; ti <= i1; ti++)
-                    {
-                        var key = new TileKey(TileKind.Fine, ti, tj);
-                        if (wantedFine.ContainsKey(key)) continue;
-                        double d = key.RectDistance(focus);
-                        if (d <= FineKeep) wantedFine.Add(key, d);
-                    }
+                fineCandidates.Clear(); fineCandidateSet.Clear();
+                for (int n = 0; n < roadPoints.Count; n++)
+                {
+                    var p = roadPoints[n];
+                    int i0 = (int)math.floor((p.E - FineBand) / FineSize), i1 = (int)math.floor((p.E + FineBand) / FineSize);
+                    int j0 = (int)math.floor((p.N - FineBand) / FineSize), j1 = (int)math.floor((p.N + FineBand) / FineSize);
+                    for (int tj = j0; tj <= j1; tj++)
+                        for (int ti = i0; ti <= i1; ti++)
+                        {
+                            var key = new TileKey(TileKind.Fine, ti, tj);
+                            if (fineCandidateSet.Add(key)) fineCandidates.Add(key);
+                        }
+                }
+                fineCandidatesStamp = pointsStamp;
+            }
+            wantedFine.Clear();
+            for (int n = 0; n < fineCandidates.Count; n++)
+            {
+                var key = fineCandidates[n];
+                double d = key.RectDistance(focus);
+                if (d <= FineKeep) wantedFine.Add(key, d);
             }
             // The prefetch path: fine tiles along the next sector, behind the car's own band, filling the spare MAX_LIVE slots.
             for (int n = 0; n < prefetch.Count; n++)

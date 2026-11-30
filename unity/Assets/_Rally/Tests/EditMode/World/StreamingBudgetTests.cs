@@ -170,6 +170,8 @@ namespace Rally.Tests.World
                 var b = new TileKey(TileKind.Coarse, 2, 3).Bounds;
                 world.QueueRecarveWithin(new Bounds25833(b.MinE - 60, b.MinN - 60, b.MaxE + 60, b.MaxN + 60));
                 Assert.AreEqual(9, world.RecarvePending, "the tile and its eight neighbours");
+                var changed = new List<Bounds25833>();
+                world.GroundChanged += changed.Add;
                 var centre = world.Tiles[new TileKey(TileKind.Coarse, 2, 3)];
                 float before = centre.Grid[100, 104];   // on way 1, 1.6 m off its centre line
                 WorkBudget.FrameMs = 0f; WorkBudget.BeginFrame();
@@ -178,11 +180,14 @@ namespace Rally.Tests.World
                 // copy: the tile keeps its old heights (and stays pending) until the last band is in.
                 Assert.AreEqual(9, world.RecarvePending, "still pending after its first frame");
                 Assert.AreEqual(before, centre.Grid[100, 104], "the old heights until the last band");
+                Assert.AreEqual(0, changed.Count, "no ground change before the last band");
                 int frames = 1;
                 while (world.RecarvePending == 9 && frames < 40) { WorkBudget.BeginFrame(); world.Update(FloatingOrigin.ToWorld(new Utm33(5100, 7100), 0), double2.zero, null, 0.02f); frames++; }
                 Assert.AreEqual(8, world.RecarvePending, "one tile carved");
                 Assert.AreEqual(1 + (TileScheduler.Samples + CpuCarver.BandRows - 1) / CpuCarver.BandRows, frames, "a frame to collect its segments, then one band of rows per frame");
                 Assert.AreNotEqual(before, centre.Grid[100, 104], "the tile under the car first");
+                Assert.AreEqual(1, changed.Count, "the carved tile says its ground changed");
+                Assert.IsTrue(changed[0].Contains(new Utm33(b.MinE + 1, b.MinN + 1)) && changed[0].Contains(new Utm33(b.MaxE - 1, b.MaxN - 1)), "over the whole tile");
                 for (int f = 0; f < 10 * frames && world.RecarvePending > 0; f++) { WorkBudget.BeginFrame(); world.Update(FloatingOrigin.ToWorld(new Utm33(5100, 7100), 0), double2.zero, null, 0.02f); }
                 Assert.AreEqual(0, world.RecarvePending);
                 var queued = new Dictionary<TileKey, float[]>();

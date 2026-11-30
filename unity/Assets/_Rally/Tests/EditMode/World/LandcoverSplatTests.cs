@@ -24,6 +24,65 @@ namespace Rally.Tests.World
         // Strip index (x / 64 m) → what is there.
         const int SField = 0, SBog = 1, SPineSr16 = 2, SBirchOsm = 3, SResidential = 4, SRock = 5, SWater = 6, SShore = 7;
 
+        [Test]
+        public void CoverPolygonsRasterizedRowByRow_TheSameCellsAsAPointInRingTestPerCell()
+        {
+            const int res = 128; const float cell = 16f;
+            var origin = new Utm33(100000, 6600000);
+            var rnd = new Unity.Mathematics.Random(5);
+            var kinds = new[] { "forest", "farmland", "water", "heath", "residential", "forest" };
+            var polys = new List<Area>();
+            foreach (var kind in kinds)
+            {
+                // a star-shaped ring with many vertices (concave), partly outside the tile
+                var a = new Area { Kind = kind, Leaf = "needleleaved" };
+                var ring = new List<Utm33>();
+                float2 c = rnd.NextFloat2(-200, 2200);
+                int n = rnd.NextInt(40, 400);
+                for (int k = 0; k < n; k++)
+                {
+                    float ang = k * 2 * math.PI / n, r = rnd.NextFloat(150, 1100);
+                    ring.Add(new Utm33(origin.E + c.x + r * math.cos(ang), origin.N + c.y + r * math.sin(ang)));
+                }
+                a.Rings.Add(ring);
+                polys.Add(a);
+            }
+            var cls = new NativeArray<byte>(res * res, Allocator.Temp); var pri = new NativeArray<byte>(res * res, Allocator.Temp); var leaf = new NativeArray<byte>(res * res, Allocator.Temp);
+            var one = new NativeArray<byte>(res * res, Allocator.Temp); var onePri = new NativeArray<byte>(res * res, Allocator.Temp); var oneLeaf = new NativeArray<byte>(res * res, Allocator.Temp);
+            var wantCls = new byte[res * res]; var wantPri = new byte[res * res];
+            try
+            {
+                LandcoverSplat.Rasterize(polys, origin, cell, res, cls, pri, leaf);
+                foreach (var a in polys)
+                {
+                    // the polygon's class and priority: rasterized alone over a square covering the tile
+                    for (int k = 0; k < res * res; k++) { one[k] = 0; onePri[k] = 0; }
+                    var square = new Area { Kind = a.Kind };
+                    square.Rings.Add(new List<Utm33> { origin + new double2(-10, -10), origin + new double2(3000, -10), origin + new double2(3000, 3000), origin + new double2(-10, 3000) });
+                    LandcoverSplat.Rasterize(new List<Area> { square }, origin, cell, res, one, onePri, oneLeaf);
+                    byte c = one[0], p = onePri[0];
+                    var ring = new List<float2>();
+                    foreach (var q in a.Rings[0]) ring.Add(new float2((float)(q.E - origin.E), (float)(q.N - origin.N)));
+                    for (int j = 0; j < res; j++)
+                        for (int i = 0; i < res; i++)
+                        {
+                            int k = j * res + i;
+                            if (wantPri[k] >= p || !Geometry2D.PointInRing(new float2((i + 0.5f) * cell, (j + 0.5f) * cell), ring)) continue;
+                            wantCls[k] = c; wantPri[k] = p;
+                        }
+                }
+                int inside = 0;
+                for (int k = 0; k < res * res; k++)
+                {
+                    Assert.AreEqual(wantCls[k], cls[k], $"class of cell {k % res},{k / res}");
+                    Assert.AreEqual(wantPri[k], pri[k], $"priority of cell {k % res},{k / res}");
+                    if (pri[k] > 0) inside++;
+                }
+                Assert.Greater(inside, 2000);
+            }
+            finally { cls.Dispose(); pri.Dispose(); leaf.Dispose(); one.Dispose(); onePri.Dispose(); oneLeaf.Dispose(); }
+        }
+
         static Area Strip(int strip, string kind, string leaf = null)
         {
             double e0 = Origin.E + strip * 64, n0 = Origin.N, e1 = e0 + 64, n1 = n0 + 512;

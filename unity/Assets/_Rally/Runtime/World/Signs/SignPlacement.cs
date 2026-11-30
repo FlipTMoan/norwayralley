@@ -86,7 +86,23 @@ namespace Rally.World
         /// </summary>
         public static List<SignPost> Place(IReadOnlyList<SignPlate> plates, IRoadQuery roads, Func<SignPlate, SignDesign> design, Bounds25833 bounds, out int skipped, out int offRoad)
         {
-            skipped = 0; offRoad = 0;
+            var placed = new Placed();
+            var steps = PlaceSteps(plates, roads, design, bounds, placed);
+            while (steps.MoveNext()) { }
+            skipped = placed.Skipped; offRoad = placed.OffRoad;
+            return placed.Posts;
+        }
+
+        /// <summary>What <see cref="PlaceSteps"/> made: the posts, and the plates without a design or a road.</summary>
+        public sealed class Placed { public List<SignPost> Posts = new List<SignPost>(); public int Skipped, OffRoad; }
+
+        /// <summary>Plates per step of <see cref="PlaceSteps"/>: a town tile's 3 000 plates were one 0.3–0.5 s step in the editor drives of 2026-11-30.</summary>
+        public const int PlatesPerStep = 256;
+
+        /// <summary><see cref="Place"/> in steps of <see cref="PlatesPerStep"/> plates per MoveNext (the overlay runs one a frame).</summary>
+        public static System.Collections.IEnumerator PlaceSteps(IReadOnlyList<SignPlate> plates, IRoadQuery roads, Func<SignPlate, SignDesign> design, Bounds25833 bounds, Placed result)
+        {
+            int skipped = 0, offRoad = 0, done = 0;
             var sorted = new List<SignPlate>();
             foreach (var p in plates) if (p != null && bounds.Contains(p.Position)) sorted.Add(p);
             sorted.Sort((a, b) => a.Id.CompareTo(b.Id));
@@ -94,8 +110,15 @@ namespace Rally.World
             // NVDB gives every plate of a sign point the same point, the plates on both sides of the road included (a speed
             // hump signed on both sides): a post is the plates at one point on one NVDB side (sideposisjon).
             var byPoint = new List<(Utm33 at, RoadSide nvdb, double side, SignPost post)>();
+            // The points by SamePost cells: a post's plates were looked for among all the tile's points so far, every plate (a town
+            // tile's 3 000 plates: part of a 0.5 s step in the editor drives of 2026-11-30). The candidates of the 3 × 3 cells
+            // around a point are taken in the order they came, as before.
+            var grid = new Dictionary<(long, long), List<int>>();
+            var near = new List<int>();
+            (long, long) CellOf(Utm33 at) => ((long)math.floor(at.E / SamePost), (long)math.floor(at.N / SamePost));
             foreach (var p in sorted)
             {
+                if (++done % PlatesPerStep == 0) { result.Skipped = skipped; result.OffRoad = offRoad; yield return null; }
                 var d = design(p);
                 if (d == null) { skipped++; continue; }
                 if (!roads.Nearest(p.Position, SearchRadius, out var hit)) { offRoad++; continue; }
@@ -105,8 +128,15 @@ namespace Rally.World
                 double side = math.dot(off, left);
                 if (math.abs(side) < 0.05) side = p.Side == RoadSide.Left ? 1 : -1;   // on the centre line: trust NVDB's side (metering ≈ tangent)
                 SignPost post = null;
-                foreach (var (at, nvdb, s, existing) in byPoint)
+                near.Clear();
+                var (cx, cy) = CellOf(p.Position);
+                for (long dy = -1; dy <= 1; dy++)
+                    for (long dx = -1; dx <= 1; dx++)
+                        if (grid.TryGetValue((cx + dx, cy + dy), out var l)) near.AddRange(l);
+                near.Sort();
+                foreach (int n in near)
                 {
+                    var (at, nvdb, s, existing) = byPoint[n];
                     if (math.distance(new double2(at.E, at.N), q) >= SamePost) continue;
                     if (nvdb == p.Side) { post = existing; side = s; break; }
                     // the same point, the other side of the metering direction: the other side of the road
@@ -121,12 +151,15 @@ namespace Rally.World
                     var foot = hit.Point + t * math.dot(off, t);
                     post = new SignPost { Id = p.Id, Position = new Utm33(foot.x + outward.x * dist, foot.y + outward.y * dist), RoadTangent = t };
                     posts.Add(post);
+                    var c = CellOf(p.Position);
+                    if (!grid.TryGetValue(c, out var cl)) grid[c] = cl = new List<int>();
+                    cl.Add(byPoint.Count);
                     byPoint.Add((p.Position, p.Side, side, post));
                 }
                 post.Plates.Add(new PostPlate { Plate = p, Design = d, Face = face, TwoSided = p.Facing == SignFacing.Both });
             }
             foreach (var post in posts) SortPlates(post.Plates);
-            return posts;
+            result.Posts = posts; result.Skipped = skipped; result.OffRoad = offRoad;
         }
 
         /// <summary>
@@ -224,11 +257,27 @@ namespace Rally.World
                 ends.Add((b, math.normalizesafe(b1 - b), l.Kmh));
             }
             var done = new bool[ends.Count];
+            // The ends by 1 m cells: every end was compared with every later one (a town tile's thousands of limit segments).
+            var grid = new Dictionary<(long, long), List<int>>();
+            (long, long) CellOf(double2 q) => ((long)math.floor(q.x), (long)math.floor(q.y));
+            for (int i = 0; i < ends.Count; i++)
+            {
+                var c = CellOf(ends[i].p);
+                if (!grid.TryGetValue(c, out var l)) grid[c] = l = new List<int>();
+                l.Add(i);
+            }
+            var near = new List<int>();
             for (int i = 0; i < ends.Count; i++)
             {
                 if (done[i]) continue;
                 var meet = new List<int> { i };
-                for (int j = i + 1; j < ends.Count; j++) if (!done[j] && math.distance(ends[i].p, ends[j].p) < 1.0) meet.Add(j);
+                near.Clear();
+                var (cx, cy) = CellOf(ends[i].p);
+                for (long dy = -1; dy <= 1; dy++)
+                    for (long dx = -1; dx <= 1; dx++)
+                        if (grid.TryGetValue((cx + dx, cy + dy), out var l)) near.AddRange(l);
+                near.Sort();   // later ends in their order, as when they were all walked
+                foreach (int j in near) if (j > i && !done[j] && math.distance(ends[i].p, ends[j].p) < 1.0) meet.Add(j);
                 foreach (var m in meet) done[m] = true;
                 if (meet.Count != 2) continue;
                 var e0 = ends[meet[0]]; var e1 = ends[meet[1]];
@@ -247,7 +296,7 @@ namespace Rally.World
             foreach (var r in real)
             {
                 var c = r.Code ?? r.Number ?? "";
-                if ((c.StartsWith("362") || c.StartsWith("364") || c.StartsWith("366") || c.StartsWith("368")) && math.distance(P(r.Position), at) < SpeedSignSuppress) return;
+                if ((c.StartsWith("362", StringComparison.Ordinal) || c.StartsWith("364", StringComparison.Ordinal) || c.StartsWith("366", StringComparison.Ordinal) || c.StartsWith("368", StringComparison.Ordinal)) && math.distance(P(r.Position), at) < SpeedSignSuppress) return;
             }
             double2 right = new double2(travel.y, -travel.x);
             var p = at + travel * 5 + right * 4;

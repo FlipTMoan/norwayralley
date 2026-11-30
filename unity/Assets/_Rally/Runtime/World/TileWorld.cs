@@ -56,6 +56,19 @@ namespace Rally.World
         /// <summary>The scheduler wants this tile fetched: the driver asks Rally.Geo and calls <see cref="OnTileData"/> (or <see cref="FetchFailed"/>).</summary>
         public event Action<TileKey> TileNeeded;
         public event Action<TerrainTile> TileReady, TileDisposing;
+        /// <summary>
+        /// The ground <see cref="HeightAt"/> answers changed inside this box: a tile's heights set or carved (again), a fine tile
+        /// fully faded in or dropped. What stands on the ground (sign posts) checks itself only then, not every frame.
+        /// </summary>
+        public event Action<Bounds25833> GroundChanged;
+
+        /// <summary>The tile's ground changed (<see cref="GroundChanged"/>): its box, out by the fine blend that reaches across its edges.</summary>
+        void GroundSet(TerrainTile tile)
+        {
+            if (GroundChanged == null) return;
+            var b = tile.Key.Bounds;
+            GroundChanged(new Bounds25833(b.MinE - FineBlendM, b.MinN - FineBlendM, b.MaxE + FineBlendM, b.MaxN + FineBlendM));
+        }
 
         readonly ICarver carver;
         readonly List<CarveSegment> segs = new List<CarveSegment>(4096), layerScratch = new List<CarveSegment>(256);
@@ -92,6 +105,33 @@ namespace Rally.World
         bool fadesDirty = true;
         static readonly int FineFadeId = Shader.PropertyToID("_FineFade");
         readonly List<Utm33> roadPoints = new List<Utm33>(2048);
+        /// <summary>Bumped when <see cref="roadPoints"/> changes (the scheduler then works out its fine tiles again).</summary>
+        int roadPointsStamp;
+        long roadPointsCell = long.MinValue;
+        int roadPointsVersion = -1;
+        IRoadQuery roadPointsOf;
+        /// <summary>Radius of the road points the fine tiles follow (fine.js).</summary>
+        public const double RoadPointsRadius = 550;
+
+        /// <summary>
+        /// The road points within <see cref="RoadPointsRadius"/> of the led point, gathered again only when it enters another cell of
+        /// the road index or the roads change (the same answer otherwise, IRoadQuery.PointsNear): a town has 5 000+ of them.
+        /// </summary>
+        void GatherRoadPoints(Utm33 led)
+        {
+            if (Roads == null)
+            {
+                if (roadPoints.Count > 0 || roadPointsOf != null) { roadPoints.Clear(); roadPointsOf = null; roadPointsStamp++; }
+                return;
+            }
+            double size = Roads.CellSize;
+            long cell = ((long)(int)math.floor(led.E / size) << 32) ^ (uint)(int)math.floor(led.N / size);
+            if (Roads == roadPointsOf && cell == roadPointsCell && Roads.Version == roadPointsVersion) return;
+            roadPointsOf = Roads; roadPointsCell = cell; roadPointsVersion = Roads.Version;
+            roadPoints.Clear();
+            Roads.PointsNear(led, RoadPointsRadius, roadPoints);
+            roadPointsStamp++;
+        }
         GameObject sea;
         Utm33 lastTableFocus;
         TileKey carFine, carCoarse;
@@ -193,12 +233,14 @@ namespace Rally.World
         {
             if (!Tiles.TryGetValue(key, out var tile)) return;
             TileDisposing?.Invoke(tile);
+            bool hadGround = tile.HasHeights;
             DestroyView((TileView)tile.UserData);
             Vegetation?.ClearTile(tile);
             scatterQueue.Remove(tile);
             recarveQueue.Remove(tile);
             if (banded == tile) banded = null;   // its carve in bands is dropped with it
             Tiles.Remove(key);
+            if (hadGround && key.Kind == TileKind.Fine) GroundSet(tile);   // the coarse ground answers there again
             tile.Dispose();
             tablesDirty = true;
         }
@@ -210,10 +252,13 @@ namespace Rally.World
         public void Update(float3 carWorld, double2 velocity, Camera camera, float dt)
         {
             var focus = FloatingOrigin.ToUtm(carWorld);
-            roadPoints.Clear();
-            Roads?.PointsNear(TileScheduler.LedPoint(focus, velocity), 550, roadPoints);
-            Scheduler.Update(focus, velocity, roadPoints);
+            long tp = FrameProbe.Start();
+            GatherRoadPoints(TileScheduler.LedPoint(focus, velocity));
+            FrameProbe.Stop(".w.points", tp); tp = FrameProbe.Start();
+            Scheduler.Update(focus, velocity, roadPoints, roadPointsStamp);
+            FrameProbe.Stop(".w.sched", tp); tp = FrameProbe.Start();
             if (Scheduler.TryDequeue(out var key)) TileNeeded?.Invoke(key);
+            FrameProbe.Stop(".w.dequeue", tp); tp = FrameProbe.Start();
             CountLead(focus);
             var c = TileKey.At(TileKind.Coarse, focus);
             if (tablesDirty || !TileKey.At(TileKind.Fine, lastTableFocus).Equals(TileKey.At(TileKind.Fine, focus)) || !TileKey.At(TileKind.Coarse, lastTableFocus).Equals(c))
@@ -221,20 +266,28 @@ namespace Rally.World
                 Binding.RebuildTables(focus, Tiles);
                 lastTableFocus = focus; tablesDirty = false;
             }
+            FrameProbe.Stop(".w.tables", tp); tp = FrameProbe.Start();
             if (sea != null) sea.transform.position = new Vector3(carWorld.x, Water.SeaLevel, carWorld.z);
             Wake?.Update(carWorld.xz, dt);
+            FrameProbe.Stop(".w.wake", tp); tp = FrameProbe.Start();
             TreeColliders?.Update(carWorld);
+            FrameProbe.Stop(".w.treecol", tp);
             long t0 = FrameProbe.Start();
             RecarveQueued(focus);
             FrameProbe.Stop(".recarve", t0);
             t0 = FrameProbe.Start();
             ScatterNext();
             FrameProbe.Stop(".scatter", t0);
+            tp = FrameProbe.Start();
             AdvanceFades(dt);
+            FrameProbe.Stop(".w.fades", tp);
             if (camera != null)
             {
+                tp = FrameProbe.Start();
                 UpdateTunnelHoles((float3)camera.transform.position);
+                FrameProbe.Stop(".w.tunnel", tp); tp = FrameProbe.Start();
                 Clipmap?.Render((float3)camera.transform.position);
+                FrameProbe.Stop(".w.clipmap", tp);
                 t0 = FrameProbe.Start();
                 Vegetation?.Render(camera);
                 FrameProbe.Stop(".veg.render", t0);
@@ -401,6 +454,7 @@ namespace Rally.World
                 t.Fade = math.min(1f, t.Fade + dt / FineFadeSeconds);
                 fineFade[t.Slice] = t.Fade;
                 fadesDirty = true;
+                if (t.Fade >= 1f) GroundSet(t);
             }
             if (fadesDirty) { Shader.SetGlobalFloatArray(FineFadeId, fineFade); fadesDirty = false; }
         }
@@ -466,6 +520,7 @@ namespace Rally.World
             long t0 = FrameProbe.Start();
             tile.SetBase(dtm, b => Stitch(key, b));
             if (key.Kind == TileKind.Fine) { tile.Fade = Clipmap != null ? 0f : 1f; fineFade[tile.Slice] = tile.Fade; fadesDirty = true; }
+            GroundSet(tile);
             FrameProbe.Stop(".tile.upload", t0);
             var worldOrigin = FloatingOrigin.ToWorld(key.Origin, 0);
             view.Root = new GameObject(key.ToString());
@@ -522,7 +577,7 @@ namespace Rally.World
             yield return null;   // the splat and the tree budget in two steps (one 170–280 ms step in the 2026-11-28 surveys)
             if (!Tiles.TryGetValue(key, out var still) || still != tile) yield break;
             t0 = FrameProbe.Start();
-            float budget = LandcoverSplat.Budget(coverScratch, SplatRes, (i, j) => Roads != null && Roads.Nearest(key.Origin + new double2((i + 0.5) * 64, (j + 0.5) * 64), 260, out _),
+            float budget = LandcoverSplat.Budget(coverScratch, SplatRes, (i, j) => Roads != null && Roads.AnyNear(key.Origin + new double2((i + 0.5) * 64, (j + 0.5) * 64), 260),
                 VegetationRenderer.Capacity, Vegetation != null ? Vegetation.Density : 1f);
             if (budget < 1f) RallyLog.Info($"overlay: {key} forest thinned to {budget:P0} of the land-cover density (tree budget {VegetationRenderer.Capacity} per tile)");
             CoarseAtlas.UploadSlice(CoarseAtlas.Splat, splatScratch, tile.Slice);
@@ -585,7 +640,8 @@ namespace Rally.World
             if (banded == tile) banded = null;
             int count = CollectSegments(tile, ref segsNative);
             tile.Carve(carver, segsNative, count);
-            if (!carver.CpuSynchronous) tile.SyncCpu();
+            if (!carver.CpuSynchronous) tile.SyncCpu(GroundSet);   // the CPU heights follow the GPU carve when its readback lands
+            else GroundSet(tile);
             FrameProbe.Stop(tile.Key.Kind == TileKind.Coarse ? ".carve.coarse" : ".carve.fine", t0);
             CarveMs += (System.Diagnostics.Stopwatch.GetTimestamp() - tc) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
             AfterCarve(tile);
@@ -706,6 +762,7 @@ namespace Rally.World
                 banded = null;
                 if (!bandedAgain) recarveQueue.Remove(tile);
                 AfterCarve(tile);
+                GroundSet(tile);
             }
             FrameProbe.Stop(".carve.coarse", t0);
             CarveMs += (System.Diagnostics.Stopwatch.GetTimestamp() - tc) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
