@@ -435,7 +435,7 @@ Once the start screen is up, the game checks that everything wanted around you l
 shows the result as soon as all of it is in (for 8 s), or after 30 s if something is still missing (it then stays until
 CLOSE). There is one line per data type, with the tiles that have it: terrain, OSM roads, OSM houses and water, NVDB road
 surfaces, signs, street lights and traffic lights, forest. The last line is **Signs placed**: how many plates were drawn and
-how many found no drawn road within 25 m. A missing type names its service's pause. **RETRY** asks every service again at once,
+how many found no drawn road within 25 m. A line reads IN PROGRESS while its data is still on its way (being asked for, or the tile is waiting its turn to be built) and MISSING when it is stuck (the service is paused, named with its time left). **RETRY** asks every service again at once,
 lifting the pauses (`OverlayFetch.RetryNow`; each type already retries by itself every 45-60 s). It also places the dropped
 plates again on the roads drawn by now. **L** opens and closes the check at any time. The result is logged as
 `load check: …`.

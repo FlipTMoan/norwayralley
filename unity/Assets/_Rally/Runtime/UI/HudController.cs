@@ -290,7 +290,7 @@ namespace Rally.UI
         public bool LoadCheckVisible => loadCheck != null && loadCheck.style.display == DisplayStyle.Flex;
 
         /// <summary>
-        /// The load check panel: one line per row, <c>state</c> 0 complete (OK), 1 complete with a warning (CHECK), 2 missing (MISSING); RETRY
+        /// The load check panel: one line per row, <c>state</c> 0 complete (OK), 1 complete with a warning (CHECK), 2 missing (MISSING), 3 still on its way (IN PROGRESS); RETRY
         /// shown while <paramref name="canRetry"/>.
         /// </summary>
         public void ShowLoadCheck(string title, System.Collections.Generic.IReadOnlyList<(string text, int state)> rows, bool canRetry)
@@ -308,9 +308,9 @@ namespace Rally.UI
             list.Clear();
             foreach (var (text, state) in rows)
             {
-                var l = new Label((state == 2 ? "MISSING  " : state == 1 ? "CHECK  " : "OK  ") + text);   // words, not ✓ / ✗: the HUD font may lack them
+                var l = new Label((state == 2 ? "MISSING  " : state == 3 ? "IN PROGRESS  " : state == 1 ? "CHECK  " : "OK  ") + text);   // words, not ✓ / ✗: the HUD font may lack them
                 l.AddToClassList("loadCheckRow");
-                if (state == 2) l.AddToClassList("missing"); else if (state == 1) l.AddToClassList("warn");
+                if (state == 2) l.AddToClassList("missing"); else if (state == 1 || state == 3) l.AddToClassList("warn");
                 list.Add(l);
             }
             var retry = root.Q<Button>("loadCheckRetry");

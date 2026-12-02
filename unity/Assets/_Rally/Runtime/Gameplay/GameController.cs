@@ -1762,12 +1762,21 @@ namespace Rally.Gameplay
 
         void ShowLoadCheck(List<LoadCheck.Row> rows)
         {
+            // Not in yet is MISSING only when it is stuck: a data type whose service is paused, or signs not placed with nothing
+            // left in the build queue. Otherwise it is still on its way (IN PROGRESS): the lane is asking, or the tile waits its turn.
+            bool building = results.Count > 0 || activeOverlay != null;
             var lines = new List<(string, int)>(rows.Count);
+            bool stuck = false, loading = false;
             foreach (var r in rows)
-                lines.Add(($"{r.Name} {r.Done}/{r.Total}{(r.Note != null ? " - " + r.Note : "")}", !r.Complete ? 2 : r.Note != null && r.Name == "Signs placed" && r.Note.Contains("no drawn road") ? 1 : 0));
-            bool missing = LoadCheck.AnyMissing(rows);
+            {
+                bool placing = r.Name == "Signs placed";
+                int state = r.Complete ? (placing && r.Note.Contains("no drawn road") ? 1 : 0)
+                    : (placing ? (building ? 3 : 2) : (r.Note != null ? 2 : 3));
+                if (state == 2) stuck = true; else if (state == 3) loading = true;
+                lines.Add(($"{r.Name} {r.Done}/{r.Total}{(r.Note != null ? " - " + r.Note : "")}", state));
+            }
             bool dropped = false; foreach (var d in overlays.Values) if (d.SignsOffRoad > 0) { dropped = true; break; }
-            Hud.ShowLoadCheck(missing ? "LOAD CHECK - SOME DATA MISSING" : "LOAD CHECK - ALL LOADED", lines, missing || dropped);
+            Hud.ShowLoadCheck(stuck ? "LOAD CHECK - SOME DATA MISSING" : loading ? "LOAD CHECK - STILL LOADING" : "LOAD CHECK - ALL LOADED", lines, stuck || loading || dropped);
         }
 
         /// <summary>L: the load check on / off.</summary>

@@ -18,6 +18,7 @@ _Updated 2026-12-02 (Unity: no gaps or flicker in the far terrain, a stopped car
 - When the start area has loaded, a LOAD CHECK panel lists each data type with how many tiles have it (terrain, OSM roads,
   houses and water, NVDB surfaces / signs / lights / traffic lights, forest) and how many sign plates were drawn or dropped.
   RETRY asks every service again at once (`OverlayFetch.RetryNow`) and places dropped signs again. L opens it at any time.
+  A line reads IN PROGRESS while its data is on its way, MISSING only when stuck (service paused).
 - Root cause of missing signs: plates near a tile border were dropped when the neighbouring tile's roads were not drawn yet,
   and never placed again. A tile whose roads are drawn now makes its neighbours place dropped plates again.
 
