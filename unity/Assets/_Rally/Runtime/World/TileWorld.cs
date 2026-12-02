@@ -13,10 +13,11 @@ namespace Rally.World
     /// the clipmap, the forest, the water and the houses, and answers <see cref="IGround"/> for the car.
     /// Data arrives from outside (the Geo layer fetches; the driver calls <see cref="OnTileData"/>), roads
     /// come through <see cref="Roads"/> (Rally.Roads sets it; World cannot reference Roads).
+    /// A tile can also be restored from a baked record instead of built (TileWorld.Bake.cs).
     /// Height lookup order is stream.js: the 1 m tiles along the roads first, then the 8 m tiles, then the
     /// road profile and ribbon lift on top, exactly as car.js groundAt does it.
     /// </summary>
-    public sealed class TileWorld : IGround, ILayeredGround, ISolidGround, IDisposable
+    public sealed partial class TileWorld : IGround, ILayeredGround, ISolidGround, IDisposable
     {
         public const int CoarseSlices = 96, FineSlices = 32, SplatRes = 128;
         /// <summary>
@@ -159,6 +160,8 @@ namespace Rally.World
             public bool FeaturesIn;   // splat / water / houses built: the scatter may read the cover slice
             /// <summary>The water and house objects built from the features (built again when the forest or the map lands later).</summary>
             public GameObject WaterObject, BuildingsObject;
+            /// <summary>CPU copies of the splat layers for <see cref="CaptureTile"/>, kept only while <see cref="KeepBakeData"/> is on.</summary>
+            public Color32[] Splat, Splat2;
         }
 
         /// <summary>streamStats() of the JS for the HUD status line.</summary>
@@ -514,9 +517,7 @@ namespace Rally.World
         {
             if (!Tiles.TryGetValue(key, out var tile)) return;   // dropped while loading
             var view = (TileView)tile.UserData;
-            tile.Latitude = latitude;
-            tile.TreeLine = LandcoverSplat.TreeLine(latitude) + (Style != null ? Style.TreeLineOffset : 0);
-            tile.SnowLine = LandcoverSplat.SnowLine(latitude) + (Style != null ? Style.SnowLineOffset : 0);
+            SetClimate(tile, latitude);
             long t0 = FrameProbe.Start();
             tile.SetBase(dtm, b => Stitch(key, b));
             if (key.Kind == TileKind.Fine) { tile.Fade = Clipmap != null ? 0f : 1f; fineFade[tile.Slice] = tile.Fade; fadesDirty = true; }
@@ -528,6 +529,20 @@ namespace Rally.World
             view.Root.transform.position = worldOrigin;
             if (key.Kind == TileKind.Coarse && (cover != null || features != null)) BuildFeaturesNow(tile, view, cover, features);
             else CarveSoon(tile);
+            Shown(tile);
+        }
+
+        void SetClimate(TerrainTile tile, double latitude)
+        {
+            tile.Latitude = latitude;
+            tile.TreeLine = LandcoverSplat.TreeLine(latitude) + (Style != null ? Style.TreeLineOffset : 0);
+            tile.SnowLine = LandcoverSplat.SnowLine(latitude) + (Style != null ? Style.SnowLineOffset : 0);
+        }
+
+        /// <summary>The tile's ground is in (built or restored): ready for the scheduler, in the clipmap tables from this frame on.</summary>
+        void Shown(TerrainTile tile)
+        {
+            var key = tile.Key;
             Scheduler.MarkReady(key);
             tile.ReadyAt = Time.realtimeSinceStartup;
             if (key.Kind == TileKind.Coarse) tile.HoleMask = Scheduler.HoleMask(key.I, key.J);
@@ -573,19 +588,12 @@ namespace Rally.World
             view.Features = features; view.Cover = cover;
             long t0 = FrameProbe.Start();
             LandcoverSplat.Build(cover, features, tile.Grid, tile.Latitude, SplatRes, splatScratch, splat2Scratch, coverScratch);
+            if (KeepBakeData) { view.Splat = splatScratch.ToArray(); view.Splat2 = splat2Scratch.ToArray(); }
             FrameProbe.Stop(".ov.splat", t0);
             yield return null;   // the splat and the tree budget in two steps (one 170–280 ms step in the 2026-11-28 surveys)
             if (!Tiles.TryGetValue(key, out var still) || still != tile) yield break;
             t0 = FrameProbe.Start();
-            float budget = LandcoverSplat.Budget(coverScratch, SplatRes, (i, j) => Roads != null && Roads.AnyNear(key.Origin + new double2((i + 0.5) * 64, (j + 0.5) * 64), 260),
-                VegetationRenderer.Capacity, Vegetation != null ? Vegetation.Density : 1f);
-            if (budget < 1f) RallyLog.Info($"overlay: {key} forest thinned to {budget:P0} of the land-cover density (tree budget {VegetationRenderer.Capacity} per tile)");
-            CoarseAtlas.UploadSlice(CoarseAtlas.Splat, splatScratch, tile.Slice);
-            CoarseAtlas.UploadSlice(CoarseAtlas.Splat2, splat2Scratch, tile.Slice);
-            CoarseAtlas.UploadSlice(CoarseAtlas.Cover, coverScratch, tile.Slice);
-            // CPU copy of the cover: the CPU scatter (no compute) and the verge plants (both paths) read it.
-            if (tile.Cover.IsCreated) tile.Cover.Dispose();
-            tile.Cover = new NativeArray<Color32>(coverScratch, Allocator.Persistent);
+            UploadSplat(tile);
             FrameProbe.Stop(".ov.splat", t0);
             yield return null;
             t0 = FrameProbe.Start();
@@ -625,6 +633,24 @@ namespace Rally.World
                 }
         }
 
+        /// <summary>
+        /// The splat layers and the cover in the scratch buffers go up to the tile's slices: the tree budget first (it depends on
+        /// the roads loaded and the density setting, so a restored tile runs it again), then the CPU copy of the cover.
+        /// </summary>
+        void UploadSplat(TerrainTile tile)
+        {
+            var key = tile.Key;
+            float budget = LandcoverSplat.Budget(coverScratch, SplatRes, (i, j) => Roads != null && Roads.AnyNear(key.Origin + new double2((i + 0.5) * 64, (j + 0.5) * 64), 260),
+                VegetationRenderer.Capacity, Vegetation != null ? Vegetation.Density : 1f);
+            if (budget < 1f) RallyLog.Info($"overlay: {key} forest thinned to {budget:P0} of the land-cover density (tree budget {VegetationRenderer.Capacity} per tile)");
+            CoarseAtlas.UploadSlice(CoarseAtlas.Splat, splatScratch, tile.Slice);
+            CoarseAtlas.UploadSlice(CoarseAtlas.Splat2, splat2Scratch, tile.Slice);
+            CoarseAtlas.UploadSlice(CoarseAtlas.Cover, coverScratch, tile.Slice);
+            // CPU copy of the cover: the CPU scatter (no compute) and the verge plants (both paths) read it.
+            if (tile.Cover.IsCreated) tile.Cover.Dispose();
+            tile.Cover = new NativeArray<Color32>(coverScratch, Allocator.Persistent);
+        }
+
         /// <summary>A pad (segment in a tile's local metres) reaches into a tile of this size.</summary>
         static bool PadReaches(in CarveSegment p, float size)
             => math.max(p.A.x, p.B.x) + p.Reach >= 0 && math.max(p.A.y, p.B.y) + p.Reach >= 0 && math.min(p.A.x, p.B.x) - p.Reach <= size && math.min(p.A.y, p.B.y) - p.Reach <= size;
@@ -635,6 +661,7 @@ namespace Rally.World
 
         public void Carve(TerrainTile tile)
         {
+            if (tile.Frozen) return;   // restored from a bake: its carve came with it (TileWorld.Bake.cs)
             long t0 = FrameProbe.Start(), tc = System.Diagnostics.Stopwatch.GetTimestamp();
             recarveQueue.Remove(tile);   // carved now with everything there is
             if (banded == tile) banded = null;
@@ -716,6 +743,7 @@ namespace Rally.World
         /// <summary>Into the re-carve queue (or "once more" for the tile being carved in bands).</summary>
         void Requeue(TerrainTile t)
         {
+            if (t.Frozen) return;
             if (t == banded) bandedAgain = true;
             else if (!recarveQueue.Contains(t)) recarveQueue.Add(t);
         }
@@ -726,6 +754,7 @@ namespace Rally.World
         /// </summary>
         void CarveSoon(TerrainTile tile)
         {
+            if (tile.Frozen) return;
             if (!Banded(tile)) { Carve(tile); return; }
             Requeue(tile);
             if (banded == null || banded == tile) { if (banded == null) StartBands(tile); while (banded == tile && CarveBand() && WorkBudget.Left) { } }

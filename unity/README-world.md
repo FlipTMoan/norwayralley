@@ -1,6 +1,6 @@
 # World / Roads layers — editor setup
 
-Updated 2026-11-28 (junction clusters as one surface, medians kept; junctions with true corner fillets and junction polygons, N302 markings: centre line by speed and sight, give-way lines, dashed edge line across mouths; speed cameras from NVDB with the 2026 fines and a road-webcam glimpse; traffic signals from NVDB: poles, heads and lamps on a simulated cycle; junctions from the map's shared nodes: the main road through, side roads cut on its edge, its shoulder left out exactly; road joins 2: pinned nodes stay on OSM, side road ends on the main road, round curves; 2026-11-22: roads joined: mitred joins, junction mouths, dashes across joins, loading view; OSM roads per road region, shown as a joined network; street lights from NVDB; 2026-11-20: road tunnels and avalanche galleries, overpass carve rule, ways meeting at a node; house footprint rings for the car, nearest-first sign colliders; tile seams and the streaming frame budget; fuller birch crowns; road signs; road edge fit, earthworks, road surface detail; WebGL 2 path 2026-11-16). Code: `Assets/_Rally/Runtime/World` (Rally.World) and `Assets/_Rally/Runtime/Roads` (Rally.Roads).
+Updated 2026-12-02 (baked tracks phase 1: tiles captured into records and restored from them, frozen tiles; 2026-11-28: junction clusters as one surface, medians kept; junctions with true corner fillets and junction polygons, N302 markings: centre line by speed and sight, give-way lines, dashed edge line across mouths; speed cameras from NVDB with the 2026 fines and a road-webcam glimpse; traffic signals from NVDB: poles, heads and lamps on a simulated cycle; junctions from the map's shared nodes: the main road through, side roads cut on its edge, its shoulder left out exactly; road joins 2: pinned nodes stay on OSM, side road ends on the main road, round curves; 2026-11-22: roads joined: mitred joins, junction mouths, dashes across joins, loading view; OSM roads per road region, shown as a joined network; street lights from NVDB; 2026-11-20: road tunnels and avalanche galleries, overpass carve rule, ways meeting at a node; house footprint rings for the car, nearest-first sign colliders; tile seams and the streaming frame budget; fuller birch crowns; road signs; road edge fit, earthworks, road surface detail; WebGL 2 path 2026-11-16). Code: `Assets/_Rally/Runtime/World` (Rally.World) and `Assets/_Rally/Runtime/Roads` (Rally.Roads).
 Tests: `Assets/_Rally/Tests/EditMode/World` (Rally.Tests.Edit).
 
 ## What has to be assigned in the editor
@@ -43,6 +43,10 @@ builds the land-cover splat, lakes/rivers/houses, carves roads (`IRoadQuery.Coll
 reads the carve back into its `HeightGrid` (WebGPU) and queues its forest scatter (`TileWorld.ScatterNext`, one tile per
 frame, so the repeated recarves of a tile while its neighbours' roads arrive collapse into one scatter). Roads: `RoadGraph.SetTile(key, roadGraphData, coarseGround)`
 when a tile's ways arrive, then `TileWorld.RecarveWithin(bounds)`; `RibbonMesh.Build(lines, origin)` for the surface.
+
+A tile can also be restored from a baked record (`TileWorld.OnTileBaked`, `TileWorld.Bake.cs`; baked tracks phase 1,
+2026-12-02, not called by the game yet): heights, mask and splat come from the record, no stitch, no carve, no splat build,
+and the tile is `Frozen` (never carved again). `TileWorld.CaptureTile` makes those chunks from a live tile.
 
 ### Roads: one surface for the car, the ribbon and the terrain (2026-11-19)
 - The ribbon's heights are the run's graded profile + `ROAD_LIFT` + `SurfaceLift` — what `TileWorld.HeightAt` answers on

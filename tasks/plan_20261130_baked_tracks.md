@@ -1,6 +1,6 @@
 # Plan: baked tracks (2026-11-30)
 
-_Status: APPROVED (owner, 2026-12-02): go for phase 1. Phase 1 in progress._
+_Status: APPROVED (owner, 2026-12-02): go for phase 1. Phase 1 landed (see Review)._
 _Decisions (owner, 2026-11-30): tracks are baked inside the game, not in the Unity Editor; bake only, with no route editing._
 _Decision (owner, 2026-12-02): warn above 500 MB per route (BUILD TRACK asks first); no hard cap beyond the quota check._
 
@@ -202,4 +202,38 @@ the route keep the live path.
 13. Reseat runs every frame.
 
 ## Review
-_(to fill in as phases land)_
+### Phase 1 (2026-12-02): store, format, terrain — landed, no user-visible change
+- **Built:** `World/BakeFormat.cs` (`BakeChunk`, `BakeHeader`, `BakeFormat.Write`, `BakeRecord.Parse` / `Chunk`, `Crc32`),
+  `World/HeightCodec.cs`, `Gameplay/TrackBake.cs` (`Generator` only), `Geo/Cache/BakeStore.cs` (`IBakeStore`,
+  `MemoryBakeStore`, `FileBakeStore`, `IdbBakeStore`), `Plugins/WebGL/bake.jslib` (`rally-bakes` / `records`, out-of-line
+  keys, `getAllKeys` over a key range), `World/TileWorld.Bake.cs` (`CaptureTile`, `OnTileBaked`, `KeepBakeData`),
+  `TerrainTile.Frozen` / `SetBaked`, `TileAtlas.UploadComputeSlice`. `TileWorld` is partial; `UploadSplat`, `SetClimate`
+  and `Shown` were factored out of the live path so the restore shares them.
+- **Tests:** EditMode 550 / 550 (537 before + 13): `BakeFormatTests` (round trip, every header/TOC byte and body samples
+  flipped → refused, torn record, other format, zlib CRC vector, heights ≤ 0.5 mm + float step, carve delta exact to the mm),
+  `BakeStoreTests` (memory, file, Idb outside the browser), `TerrainBakeTests` (coarse + fine tile restored and compared on a
+  64×64 grid: base, carved, `HeightAt` ≤ 0.6 mm, mask and cover exact, re-capture byte-equal; capture refusals; frozen tiles
+  ignore `RecarveWithin` / `QueueRecarveWithin` / `Carve` while a live tile carves the new road; carve at the edge).
+  The WebGL player scripts compile (`PlayerBuildInterface.CompilePlayerScripts`, WebGL target).
+- **Deviations:**
+  - `BakeFormat` and `BakeChunk` live in Rally.World, not Gameplay: World (and in phase 2 Roads, which references World)
+    produce chunks, so the chunk type must sit at or below World. The record *assembly* (which chunks make a tile) stays for
+    Gameplay (phase 4). Only `TrackBake.Generator` is in Gameplay now.
+  - HGT1 is stored as mm(carved) − mm(base) (each side rounded), so the restored carve is exact to the millimetre over the
+    restored base rather than accumulating two roundings.
+  - Splat capture needs CPU copies the live path never kept: `TileWorld.KeepBakeData` (off by default, bake mode turns it on)
+    keeps splat/splat2 per coarse tile; the cover comes from the existing CPU copy (`tile.Cover`, after the tree budget, which
+    rewrites only alpha and is rerun on restore).
+  - **Compute path:** the carve mask lives only on the GPU there (the CPU `Mask` stays zero), so `CaptureTile` refuses live
+    tiles on the compute path for now; phase 4 must read the mask back (AsyncGPUReadback of the `Mask` slice) before capture.
+    The compute-path restore (staging RFloat + CopyTexture into the random-write arrays) is written but not exercised by tests
+    (EditMode runs with no compute).
+  - No pooled scratch buffers yet (one allocation per chunk); revisit with the phase 2 size/time logs.
+- **Open question answered (carve at the bake set's outer edge):** not complete on the tile's own. A tile's carve reads roads
+  via `IRoadQuery` over its box (+12 m coarse) — whatever the road graph holds — and the house pads of its 8 coarse
+  neighbours, which exist only once a neighbour's DTM *and features* are in `TileWorld`
+  (`TerrainBakeTests.CarveAtTheEdge_DependsOnTheNeighboursHousePads`: a house 5 m inside the east neighbour changes the
+  tile's last columns when that neighbour loads). So the capture predicate must require all 8 neighbours to have
+  `FeaturesIn` and their roads in, including the ring outside the bake set (it lies inside `RouteTiles.Coarse`: ring 2 is
+  ≤ 4096 m from the line, the load set reaches 4700 m). Fine tiles take pads from their parent's 3×3 coarse block, so the
+  same holds for them.

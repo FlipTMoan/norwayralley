@@ -25,6 +25,8 @@ namespace Rally.World
         public double Latitude;                  // for the tree line / snow line
         public float TreeLine, SnowLine;
         public bool HasHeights, CpuInSync = true;
+        /// <summary>Restored from a baked record (TileWorld.OnTileBaked): its carve came with it, so TileWorld never carves it again.</summary>
+        public bool Frozen;
         public uint GpuVersion;
         public ulong HoleMask;                   // coarse tiles: fine tiles that cover them (TileScheduler.HoleMask)
         public float ReadyAt;                    // Time.realtimeSinceStartup when its ground was shown (TileWorld lead statistics)
@@ -68,6 +70,26 @@ namespace Rally.World
             Atlas.UploadSlice((Texture2DArray)Atlas.Heights, Grid.Heights, Slice);
             Atlas.UploadSlice((Texture2DArray)Atlas.Mask, Mask, Slice);
             GpuVersion = Grid.Version;
+        }
+
+        /// <summary>
+        /// A baked tile's <see cref="Base"/>, <see cref="Grid"/> heights and <see cref="Mask"/> are filled in: upload all three
+        /// slices (no stitch, no carve). On the compute path the heights and mask are random-write arrays that only the carve
+        /// writes, so they go up through the RFloat staging texture and CopyTexture instead.
+        /// </summary>
+        public void SetBaked()
+        {
+            Atlas.UploadSlice(Atlas.Base, Base, Slice);
+            HasHeights = true;
+            Grid.Version++;
+            CpuInSync = true;
+            if (!Atlas.Compute) { UploadHeights(); return; }
+            Atlas.UploadComputeSlice(Atlas.Heights, Grid.Heights, Slice);
+            var mask = new NativeArray<float>(Mask.Length, Allocator.Temp, NativeArrayOptions.UninitializedMemory);
+            for (int i = 0; i < mask.Length; i++) mask[i] = Mask[i] / 255f;
+            Atlas.UploadComputeSlice(Atlas.Mask, mask, Slice);
+            mask.Dispose();
+            GpuVersion++;
         }
 
         public void Carve(ICarver carver, NativeArray<CarveSegment> segments, int count) => carver.Carve(this, segments, count);

@@ -83,6 +83,18 @@ namespace Rally.World
             }
         }
 
+        /// <summary>
+        /// One RFloat slice into a compute-path array (<see cref="Heights"/> / <see cref="Mask"/> are random-write RenderTextures
+        /// that only Carve.compute writes): through the RFloat staging texture and Graphics.CopyTexture (a baked tile's heights).
+        /// </summary>
+        public void UploadComputeSlice(Texture target, NativeArray<float> data, int slice)
+        {
+            if ((SystemInfo.copyTextureSupport & CopyTextureSupport.TextureToRT) == 0) { Rally.Core.RallyLog.Warn("CopyTexture to a RenderTexture unsupported: baked heights not uploaded"); return; }
+            stagingF.SetPixelData(data, 0);
+            stagingF.Apply(false, false);
+            Graphics.CopyTexture(stagingF, 0, 0, target, slice, 0);
+        }
+
         static RenderTexture NewArrayRT(int n, int slices, string name)
         {
             var desc = new RenderTextureDescriptor(n, n, RenderTextureFormat.RFloat, 0)
