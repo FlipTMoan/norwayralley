@@ -48,6 +48,8 @@ namespace Rally.Vehicle
         public const float FlatMaxSpeed1 = 90f / 3.6f, FlatMaxSpeed2 = 60f / 3.6f, FlatDrag = 0.6f, FlatGripLoss = 0.12f;
         /// <summary>Flat tyres: steering pull per flat front / rear tyre (steer units, towards the flat side); share of the radius a flat sinks.</summary>
         public const float FlatPullFront = 0.04f, FlatPullRear = 0.02f, FlatSink = 0.3f;
+        /// <summary>Below this speed (m/s, along and across) with no power the car stands: a slope its tyres hold does not move it.</summary>
+        public const float StandSpeed = 0.5f;
 
         /// <summary>The speed flat tyres allow (m/s), or float.MaxValue with none.</summary>
         public static float FlatSpeedCap(in CarDamage d) => d.FlatCount == 0 ? float.MaxValue : d.FlatCount == 1 ? FlatMaxSpeed1 : FlatMaxSpeed2;
@@ -530,9 +532,13 @@ namespace Rally.Vehicle
                     vF *= math.exp(-4.5f * h);
                 }
 
-                // Gravity down the hill: g·sin θ along and across the car.
-                vF += -SlopeG * sinF * h;
-                vR += -SlopeG * sinR * h * 0.8f;
+                // Gravity down the hill: g·sin θ along and across the car. A car standing with no power on a slope its tyres hold
+                // (along up to maxClimb, across up to the sideways grip) stays put, as on a parking brake: the crawl damping above
+                // and the slip-shaped grip below both fade out at rest, so gravity kept it creeping down the hill for ever
+                // (0.12 m/s on the 8 % road at the Lillehammer start, 2026-12-02: the ground seemed to slide under the car).
+                bool standing = drivetrain.Throttle == 0f && math.abs(vF) < StandSpeed && math.abs(vR) < StandSpeed;
+                if (!standing || climbF > limit) vF += -SlopeG * sinF * h;
+                if (!standing || climbR > limit) vR += -SlopeG * sinR * h * 0.8f;
 
                 // Slip-based lateral tyre force (car.js:1065). The peak grip happens at a small slip angle, then
                 // falls away: that is what lets the tail step out on gravel and on the handbrake without the car
@@ -551,6 +557,7 @@ namespace Rally.Vehicle
                 float maxLat = math.max(mu * 9.81f * surface.Peak * gm.Lateral * pl.Lateral * cosR * (1f - FlatGripLoss * s.Damage.FlatCount), holdR);
                 float latForce = -Sign(vR) * maxLat * math.clamp(shape, 0f, 1f) * math.clamp(math.abs(vR) / 0.35f, 0f, 1f);
                 vR += latForce * h;
+                if (standing && climbR <= limit) vR -= Sign(vR) * math.min(math.abs(vR), maxLat * h);   // standing: the tyres stick sideways
 
                 // Ruts and loose stones make the tail wander a little (car.js:1086).
                 if (loose > 0f && math.abs(vF) > 4f)

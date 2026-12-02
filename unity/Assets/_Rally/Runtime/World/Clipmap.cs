@@ -61,13 +61,17 @@ namespace Rally.World
     /// Level 0 is a full grid, levels ≥ 1 are rings with a hole for the level inside; every mesh has a
     /// skirt (TEXCOORD0.x = 1) dropped by the shader to hide T-junction cracks at ring seams. Ring
     /// origins snap to twice their cell so the finer level's vertices stay on the coarser level's grid.
+    /// The finer level then sits 0 or 1 coarse cell off the ring's centre on each axis, so each ring has its hole
+    /// where the finer level actually is (four ring meshes, one per offset): a centred hole left a one-cell strip
+    /// of nothing on one side and a strip drawn twice (z-fighting) on the other, up to 128 m wide in the far rings.
     /// No GameObjects: <see cref="Render"/> issues Graphics.RenderMesh per level each frame.
     /// </summary>
     public sealed class Clipmap : System.IDisposable
     {
         public readonly int Levels, Cells;
         public readonly float BaseCell;
-        readonly Mesh centre, ring;
+        readonly Mesh centre;
+        readonly Mesh[] rings = new Mesh[4];   // hole shifted by (k & 1, k >> 1) cells: where the finer level is
         readonly MaterialPropertyBlock[] props;
         readonly Material material;
         static readonly int LevelId = Shader.PropertyToID("_Level");
@@ -77,7 +81,7 @@ namespace Rally.World
         {
             material = terrainMaterial; Levels = levels; Cells = cells; BaseCell = baseCell;
             centre = BuildGrid(cells, 0, "ClipmapCentre");
-            ring = BuildGrid(cells, cells / 2, "ClipmapRing");
+            for (int k = 0; k < 4; k++) rings[k] = BuildGrid(cells, cells / 2, "ClipmapRing" + k, k & 1, k >> 1);
             props = new MaterialPropertyBlock[levels];
             for (int i = 0; i < levels; i++) props[i] = new MaterialPropertyBlock();
         }
@@ -95,21 +99,30 @@ namespace Rally.World
             for (int level = 0; level < Levels; level++)
             {
                 float cell = BaseCell * (1 << level);
-                float snap = cell * 2;
-                float ox = math.floor(cameraPos.x / snap) * snap, oz = math.floor(cameraPos.z / snap) * snap;
+                var o = LevelOrigin(cameraPos.xz, cell);
                 // _Level = (originX, originZ, cell, skirtDrop): skirt drop scales with the cell so coarse rings hide bigger steps.
-                props[level].SetVector(LevelId, new Vector4(ox, oz, cell, 3f + cell * 0.5f));
+                props[level].SetVector(LevelId, new Vector4(o.x, o.y, cell, 3f + cell * 0.5f));
                 rp.matProps = props[level];
-                Graphics.RenderMesh(rp, level == 0 ? centre : ring, 0, Matrix4x4.identity);
+                var shift = HoleShift(cameraPos.xz, cell);
+                Graphics.RenderMesh(rp, level == 0 ? centre : rings[shift.x + 2 * shift.y], 0, Matrix4x4.identity);
             }
         }
 
+        /// <summary>A level's origin (world XZ, the centre of its grid): the camera snapped to twice the level's cell.</summary>
+        public static float2 LevelOrigin(float2 camera, float cell) => math.floor(camera / (2f * cell)) * (2f * cell);
+
+        /// <summary>
+        /// Where the finer level (cell / 2, a multiple of this cell) sits in this level's ring: 0 or 1 cell past the ring's
+        /// centre on each axis. The ring's hole is shifted by that much (<see cref="BuildGrid"/>).
+        /// </summary>
+        public static int2 HoleShift(float2 camera, float cell) => (int2)math.round((LevelOrigin(camera, cell * 0.5f) - LevelOrigin(camera, cell)) / cell);
+
         /// <summary>
         /// A (cells+1)² vertex grid in cell units centred on 0, minus a square hole of `hole` cells in the
-        /// middle, plus a one-vertex skirt border. Vertex = (i, 0, j) with TEXCOORD0.x = 1 on skirt
+        /// middle (shifted by holeDx, holeDz cells), plus a one-vertex skirt border. Vertex = (i, 0, j) with TEXCOORD0.x = 1 on skirt
         /// vertices; the shader does world = _Level.xy + vertex.xz × _Level.z and samples the height there.
         /// </summary>
-        static Mesh BuildGrid(int cells, int hole, string name)
+        static Mesh BuildGrid(int cells, int hole, string name, int holeDx = 0, int holeDz = 0)
         {
             int n = cells + 1, half = cells / 2, h0 = half - hole / 2, h1 = half + hole / 2;
             var verts = new List<Vector3>(n * n + 4 * n);
@@ -120,7 +133,7 @@ namespace Rally.World
             for (int j = 0; j < cells; j++)
                 for (int i = 0; i < cells; i++)
                 {
-                    if (hole > 0 && i >= h0 && i < h1 && j >= h0 && j < h1) continue;
+                    if (hole > 0 && i >= h0 + holeDx && i < h1 + holeDx && j >= h0 + holeDz && j < h1 + holeDz) continue;
                     int a = j * n + i, b = a + 1, c = a + n, d = c + 1;
                     tris.Add(a); tris.Add(c); tris.Add(b); tris.Add(b); tris.Add(c); tris.Add(d);
                 }
@@ -149,7 +162,7 @@ namespace Rally.World
             return mesh;
         }
 
-        public void Dispose() { RallyObjects.Destroy(centre); RallyObjects.Destroy(ring); }
+        public void Dispose() { RallyObjects.Destroy(centre); foreach (var r in rings) RallyObjects.Destroy(r); }
 
         /// <summary>
         /// CPU twin of the vertex shader (TerrainClipmap DisplacedPosition) for one ring's cell size: the height the drawn

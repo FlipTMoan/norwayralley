@@ -339,6 +339,9 @@ A new model: unpack it into `Art/Cars/<name>/` with a LICENSE.txt, list its part
 direction, length, tailpipes, textures; every texture a car uses is imported at most 1024² and crunched, `CompressTextures`), a `CarKind`, a `CarSpec` and a `Garage`
 line, run `BuildSceneAndPictures`, copy the logged geometry into the spec and check the `-carShots` views.
 
+A car slower than 0.5 m/s with no throttle holds on any slope its tyres can climb, like a parking brake
+(`CarSim.StandSpeed`); steeper slopes still slide. Before, it crept slowly downhill, which looked like the ground sliding.
+
 ## Road arrow and finish gate
 
 The direction arrow lies on the road ahead of the car (`Runtime/Gameplay/RoadArrow.cs`; it replaced the small arrow in
