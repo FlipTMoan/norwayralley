@@ -248,6 +248,13 @@ namespace Rally.World
         /// The herb clump at a lattice point (<paramref name="lattice"/> = global index, <paramref name="q"/> = its noise
         /// coordinate), or false for bare ground: the mown strip, then the tall grass band with its flower drifts.
         /// </summary>
+        /// <summary>
+        /// Flowers at about their real size: 0.85 × the card height (× 0.8–1.2 per plant), so 0.7–1.0 of the kind's tall height.
+        /// It was 1.25 so that a drift read from the chase camera, which drew them up to 1.5× life size (2026-12-02: "flowers
+        /// are drawn a bit too large").
+        /// </summary>
+        public const float FlowerScale = 0.85f;
+
         public static bool Herb(in VergeSite s, int2 lattice, float2 q, out VergeKind kind, out float scale, out Color tint)
         {
             kind = VergeKind.Mown; scale = 1f; tint = Color.white;
@@ -276,7 +283,7 @@ namespace Rally.World
             {
                 kind = Pick(bog && s.Region < VergeRegion.LowAlpine ? BogFlowers : pal.Flowers, PatchPick(q), s);
                 if (kind == VergeKind.Lupin && Rand(lattice, 15) < 0.3f) kind = VergeKind.LupinPink;   // mixed stands
-                scale = size * 1.25f;   // flowers stand out of the grass, and a drift must read from the chase camera
+                scale = size * FlowerScale;
                 tint = new Color(shade, shade, shade);
                 return true;
             }
