@@ -31,6 +31,9 @@ namespace Rally.Gameplay
         public bool RoadsIn;
         /// <summary>An overlay for the tile is queued or stepping (new data joins it).</summary>
         public bool Queued;
+        /// <summary>The last sign placement (GameController.PlaceSigns): done, plates drawn, plates dropped away from every drawn road.</summary>
+        public bool SignsDone;
+        public int SignsPlaced, SignsOffRoad;
     }
 
     /// <summary>
@@ -80,6 +83,20 @@ namespace Rally.Gameplay
         /// <summary>The wait before asking again (a test steps it by hand).</summary>
         public Func<double, CancellationToken, Task> Delay = (ms, ct) => Task.Delay(TimeSpan.FromMilliseconds(ms), ct);
         public double RetryMs = CircuitBreaker.RetryMs;
+        CancellationTokenSource wake = new CancellationTokenSource();
+
+        /// <summary>
+        /// RETRY (the load check): every service's pause is lifted and every lane waiting to ask again asks now (the lanes'
+        /// waits end early; a lane with its answer is not asked again).
+        /// </summary>
+        public void RetryNow()
+        {
+            Breakers.Overpass.Reset(); Breakers.Nvdb.Reset(); Breakers.Sr16.Reset(); Breakers.Dtm.Reset();
+            var old = wake;
+            wake = new CancellationTokenSource();
+            old.Cancel();
+            old.Dispose();
+        }
 
         /// <summary>One data type still outstanding: how many tiles wait for it, and its service's pause (0 when not paused).</summary>
         public readonly struct Waiting
@@ -177,8 +194,12 @@ namespace Rally.Gameplay
                 if (value != null) { got(value); return; }
                 double ms = breaker.IsOpen ? Math.Max(1000, breaker.RemainingMs) : RetryMs;
                 RallyLog.Info($"overlay: {key} {what}: no answer, asking again in {ms / 1000:0} s");
-                try { await Delay(ms, ct); }
-                catch (OperationCanceledException) { return; }
+                using (var waitCts = CancellationTokenSource.CreateLinkedTokenSource(ct, wake.Token))
+                {
+                    try { await Delay(ms, waitCts.Token); }
+                    catch (OperationCanceledException) when (!ct.IsCancellationRequested) { RallyLog.Info($"overlay: {key} {what}: asking again now (RETRY)"); }
+                    catch (OperationCanceledException) { return; }
+                }
                 if (!live()) return;
             }
         }

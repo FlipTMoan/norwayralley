@@ -93,6 +93,14 @@
         <ui:Label name="logWarnCount" text="" class="logMiniWarn" />
       </ui:VisualElement>
     </ui:VisualElement>
+    <ui:VisualElement name="loadCheck" class="loadCheck">
+      <ui:Label name="loadCheckTitle" text="LOAD CHECK" class="loadCheckTitle" />
+      <ui:VisualElement name="loadCheckRows" class="loadCheckRows" />
+      <ui:VisualElement class="row loadCheckButtons">
+        <ui:Button name="loadCheckRetry" text="RETRY" class="smallButton" />
+        <ui:Button name="loadCheckClose" text="CLOSE" class="logButton" />
+      </ui:VisualElement>
+    </ui:VisualElement>
     <ui:VisualElement name="helpOverlay" class="helpOverlay">
       <ui:VisualElement class="helpPanel">
         <ui:VisualElement class="helpBar">
@@ -122,6 +130,8 @@
           <ui:VisualElement class="helpRow"><ui:Label text="N" class="helpCell helpKey helpCol0" /><ui:Label text="new endless stage from where you are" class="helpCell helpKey helpCol1" /></ui:VisualElement>
           <ui:VisualElement class="helpRow"><ui:Label text="G" class="helpCell helpKey helpCol0" /><ui:Label text="gearbox automatic / manual" class="helpCell helpKey helpCol1" /></ui:VisualElement>
           <ui:VisualElement class="helpRow"><ui:Label text="M" class="helpCell helpKey helpCol0" /><ui:Label text="sound on / off" class="helpCell helpKey helpCol1" /></ui:VisualElement>
+          <ui:VisualElement class="helpRow"><ui:Label text="K" class="helpCell helpKey helpCol0" /><ui:Label text="map of where you are (OpenStreetMap, follows the car; web build)" class="helpCell helpKey helpCol1" /></ui:VisualElement>
+          <ui:VisualElement class="helpRow"><ui:Label text="L" class="helpCell helpKey helpCol0" /><ui:Label text="load check: what did not load (terrain, roads, signs ...), RETRY asks again" class="helpCell helpKey helpCol1" /></ui:VisualElement>
           <ui:VisualElement class="helpRow"><ui:Label text="Esc or MENU" class="helpCell helpKey helpCol0" /><ui:Label text="back to the start screen from any point of a stage: change the car, gearbox, sliding, route or room, then START ENGINE restarts the stage (Esc closes the help or the map first)" class="helpCell helpKey helpCol1" /></ui:VisualElement>
           <ui:VisualElement class="helpRow"><ui:Label text="MAP button" class="helpCell helpKey helpCol0" /><ui:Label text="pick a route on the map (web build)" class="helpCell helpKey helpCol1" /></ui:VisualElement>
           <ui:VisualElement class="helpRow"><ui:Label text="F2 or LOG bar" class="helpCell helpKey helpCol0" /><ui:Label text="log window, minimised to the LOG bar at the top: its progress bar shows how much of the world is loaded and what it still waits for. While loading it shows the start buffer (START 1.8 km ahead · 64%): how far along the route the ground and roads must be ready before the start, worked out from how fast this device and connection loaded the start area; the rest is built while you drive, the road around the car and along the route first. Driving, it shows the road ready ahead; if the car is about to reach road that is not drawn yet, it waits briefly (LOADING AHEAD, clock stopped) (e.g. terrain 24 · OSM roads 13 (paused 40 s) · OSM features 9 · forest 2), the warning count is in red; click it or F2 to open, X to minimise. A map service that stops answering is paused on its own (the status line shows e.g. NVDB paused 42 s) while the rest keeps loading; the map roads come from several OpenStreetMap servers at once, about 6 km square at a time. Roads appear as a joined network: an area's roads show once those around it are ready, never ending at an invisible line. collision: lines say what stopped the car" class="helpCell helpKey helpCol1" /></ui:VisualElement>

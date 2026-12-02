@@ -283,6 +283,42 @@ namespace Rally.UI
 
         void OnDisable() { if (paused) { Time.timeScale = timeScaleBefore; AudioListener.pause = false; paused = false; } }
 
+        /// <summary>RETRY / CLOSE on the load check.</summary>
+        public event System.Action LoadCheckRetry, LoadCheckClosed;
+        VisualElement loadCheck;
+
+        public bool LoadCheckVisible => loadCheck != null && loadCheck.style.display == DisplayStyle.Flex;
+
+        /// <summary>
+        /// The load check panel: one line per row, <c>state</c> 0 complete (OK), 1 complete with a warning (CHECK), 2 missing (MISSING); RETRY
+        /// shown while <paramref name="canRetry"/>.
+        /// </summary>
+        public void ShowLoadCheck(string title, System.Collections.Generic.IReadOnlyList<(string text, int state)> rows, bool canRetry)
+        {
+            if (loadCheck == null)
+            {
+                loadCheck = root.Q("loadCheck");
+                if (loadCheck == null) return;
+                root.Q<Button>("loadCheckRetry")?.RegisterCallback<ClickEvent>(_ => LoadCheckRetry?.Invoke());
+                root.Q<Button>("loadCheckClose")?.RegisterCallback<ClickEvent>(_ => { HideLoadCheck(); LoadCheckClosed?.Invoke(); });
+            }
+            loadCheck.style.display = DisplayStyle.Flex;
+            var t = root.Q<Label>("loadCheckTitle"); if (t != null) t.text = title;
+            var list = root.Q("loadCheckRows");
+            list.Clear();
+            foreach (var (text, state) in rows)
+            {
+                var l = new Label((state == 2 ? "MISSING  " : state == 1 ? "CHECK  " : "OK  ") + text);   // words, not ✓ / ✗: the HUD font may lack them
+                l.AddToClassList("loadCheckRow");
+                if (state == 2) l.AddToClassList("missing"); else if (state == 1) l.AddToClassList("warn");
+                list.Add(l);
+            }
+            var retry = root.Q<Button>("loadCheckRetry");
+            if (retry != null) retry.style.display = canRetry ? DisplayStyle.Flex : DisplayStyle.None;
+        }
+
+        public void HideLoadCheck() { if (loadCheck != null) loadCheck.style.display = DisplayStyle.None; }
+
         /// <summary>The debug window (F10 / F3): shown or hidden; the text is refreshed by the game a few times a second.</summary>
         public bool DebugVisible
         {

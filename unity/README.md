@@ -426,6 +426,21 @@ Lines starting with `collision:` say why the car stopped: every hit (tree with i
 water under the car (and whether it was on the road), and any slow-down of more than 15 km/h in 0.2 s without brake or
 handbrake, with the surface, water, ground and contact at that moment (`Runtime/Vehicle/CarDiagnostics.cs`).
 
+### Load check
+
+Once the start screen is up, the game checks that everything wanted around you loaded (`Gameplay/LoadCheck`). It
+shows the result as soon as all of it is in (for 8 s), or after 30 s if something is still missing (it then stays until
+CLOSE). There is one line per data type, with the tiles that have it: terrain, OSM roads, OSM houses and water, NVDB road
+surfaces, signs, street lights and traffic lights, forest. The last line is **Signs placed**: how many plates were drawn and
+how many found no drawn road within 25 m. A missing type names its service's pause. **RETRY** asks every service again at once,
+lifting the pauses (`OverlayFetch.RetryNow`; each type already retries by itself every 45-60 s). It also places the dropped
+plates again on the roads drawn by now. **L** opens and closes the check at any time. The result is logged as
+`load check: …`.
+
+Signs near a tile border used to go missing for good: a tile's plates are placed against the roads drawn at that moment, so a
+plate by a road on a neighbouring tile that was not drawn yet was dropped. Now a tile whose roads are drawn makes its
+neighbours with dropped plates place their signs again (`GameController.PlaceDroppedSignsAgain`).
+
 ## Help screen
 
 `H`, `F1`, the **? HELP** button on the start screen or the **?** button next to MENU / MAP open an overlay
@@ -450,6 +465,8 @@ overlays. Keep it in step with the controls table below.
 | `N` | Scout a new endless stage from where the car is |
 | `1` / `2` / `3`, `C` | Camera: above / chase / driver's seat, `C` cycles |
 | `M` | Mute |
+| `L` | Load check: what of the world did not load, with RETRY (see "Load check" under Log window). |
+| `K` | Position map: a small OpenStreetMap window (bottom left) with an arrow for the car, the stage line, and the map following the car. Drag it to look around (FOLLOW CAR or 10 s brings it back), ✕ or K closes it. Web build only (`window.rallyMini` in the template). |
 | `H` / `F1` | Help screen (controls, HUD, stage types, data credits); pauses the game unless a friends room is open |
 | `F10` / `F3` | Debug window (phone: three quick taps on the speed) |
 | `F2` | Log window (open / minimise to the LOG bar) |

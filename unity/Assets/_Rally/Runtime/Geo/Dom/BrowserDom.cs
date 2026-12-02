@@ -23,6 +23,10 @@ namespace Rally.Geo
         [DllImport("__Internal")] static extern void RallyMapSetPin(int which, double lat, double lon);
         [DllImport("__Internal")] static extern void RallyMapSetRoute(string json);
         [DllImport("__Internal")] static extern void RallyMapSetRoutes(string json, string note);
+        [DllImport("__Internal")] static extern void RallyMiniOpen();
+        [DllImport("__Internal")] static extern void RallyMiniClose();
+        [DllImport("__Internal")] static extern void RallyMiniUpdate(double lat, double lon, double heading);
+        [DllImport("__Internal")] static extern void RallyMiniSetRoute(string json);
         [DllImport("__Internal")] static extern void RallyLoaderText(string text);
         [DllImport("__Internal")] static extern void RallyLoaderHide();
 
@@ -40,6 +44,12 @@ namespace Rally.Geo
         public static void MapSetRoute(string json) => RallyMapSetRoute(json ?? "[]");
         /// <summary>MY ROUTES in the map panel: [{ id, name, info }] JSON and a note line.</summary>
         public static void MapSetRoutes(string json, string note) => RallyMapSetRoutes(json ?? "[]", note ?? "");
+        /// <summary>The position map (K): a small OSM window following the car (template: window.rallyMini).</summary>
+        public static void MiniOpen() => RallyMiniOpen();
+        public static void MiniClose() => RallyMiniClose();
+        /// <summary>The car on the position map: WGS84 position and heading in degrees clockwise from north.</summary>
+        public static void MiniUpdate(double lat, double lon, double heading) => RallyMiniUpdate(lat, lon, heading);
+        public static void MiniSetRoute(string json) => RallyMiniSetRoute(json ?? "[]");
         public static void LoaderText(string text) => RallyLoaderText(text ?? "");
         public static void LoaderHide() => RallyLoaderHide();
 #else
@@ -56,6 +66,10 @@ namespace Rally.Geo
         public static void MapSetPin(int which, double lat, double lon) { }
         public static void MapSetRoute(string json) { }
         public static void MapSetRoutes(string json, string note) { }
+        public static void MiniOpen() { }
+        public static void MiniClose() { }
+        public static void MiniUpdate(double lat, double lon, double heading) { }
+        public static void MiniSetRoute(string json) { }
         public static void LoaderText(string text) { }
         public static void LoaderHide() { }
 #endif

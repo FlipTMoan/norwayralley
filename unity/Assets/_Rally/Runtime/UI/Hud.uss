@@ -137,3 +137,11 @@
 .helpCol0 { width: 34%; }
 .helpKey.helpCol0 { width: 22%; color: rgb(255, 196, 64); }
 .helpKey.helpCol1 { width: 78%; white-space: normal; }
+
+/* Load check (L, and once when the start area has loaded): what did not load, with RETRY. */
+.loadCheck { position: absolute; left: 14px; top: 46px; max-width: 470px; padding: 8px 12px; background-color: rgba(0, 0, 0, 0.78); border-width: 1px; border-color: rgb(255, 196, 64); border-radius: 6px; display: none; }
+.loadCheckTitle { font-size: 12px; letter-spacing: 3px; color: rgb(255, 196, 64); margin-bottom: 4px; -unity-font-style: bold; }
+.loadCheckRow { font-size: 12px; color: rgb(220, 230, 220); white-space: normal; margin: 1px 0; }
+.loadCheckRow.missing { color: rgb(255, 120, 100); }
+.loadCheckRow.warn { color: rgb(255, 196, 64); }
+.loadCheckButtons { margin-top: 6px; justify-content: flex-start; align-items: center; }

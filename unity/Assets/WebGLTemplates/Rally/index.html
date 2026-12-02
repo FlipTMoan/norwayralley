@@ -21,6 +21,15 @@
     #loading-track { width: min(60vw, 360px); height: 8px; background: #26302b; border-radius: 4px; overflow: hidden; }
     #loading-bar { width: 0; height: 100%; background: #f0ce58; transition: width .2s; }
     #loading-text { font-size: 13px; color: #a9b3ad; }
+    /* Position map (K): a small OSM window bottom-left that follows the car. */
+    #mini-map { position: fixed; left: 12px; bottom: 12px; width: min(34vw, 320px); height: min(30vh, 240px); display: none; flex-direction: column; z-index: 25; background: #111614; border: 1px solid #3a463f; border-radius: 6px; box-shadow: 0 6px 18px rgba(0, 0, 0, .5); overflow: hidden; }
+    #mini-map.open { display: flex; }
+    #mini-map-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 3px 4px 3px 8px; font-size: 11px; letter-spacing: .2em; color: #f0ce58; }
+    #mini-map-head button { background: #26302b; color: #e9e6dc; border: 1px solid #3a463f; border-radius: 4px; padding: 2px 7px; cursor: pointer; font-size: 11px; }
+    #mini-map-head button[hidden] { display: none; }
+    #mini-map-view { flex: 1; min-height: 0; }
+    #mini-map .leaflet-control-attribution { font-size: 9px; }
+    .mini-car svg { display: block; width: 22px; height: 22px; }
     #map-overlay { position: fixed; inset: 0; display: none; z-index: 30; background: rgba(8, 12, 10, .82); }
     #map-overlay.open { display: flex; flex-direction: column; }
     #map-head { display: flex; align-items: center; justify-content: space-between; padding: 10px 16px; font-size: 13px; letter-spacing: .2em; }
@@ -77,6 +86,10 @@
     <div id="loading-text">Waking the mountain…</div>
   </div>
 
+  <div id="mini-map" role="dialog" aria-label="Map of where you are">
+    <div id="mini-map-head"><span>MAP · K</span><span><button id="mini-map-follow" hidden>FOLLOW CAR</button> <button id="mini-map-close" aria-label="Close the map">✕</button></span></div>
+    <div id="mini-map-view"></div>
+  </div>
   <div id="map-overlay" role="dialog" aria-label="2D route map">
     <div id="map-head">
       <span>NORGE · 2D ROUTE PICKER — PICK TWO POINTS</span>
@@ -462,6 +475,50 @@
           if (!map) return;
           if (routeLine) { map.removeLayer(routeLine); routeLine = null; }
           if (pts && pts.length) routeLine = L.polyline(pts, { color: '#f0ce58', weight: 3 }).addTo(map);
+        },
+      };
+      return api;
+    })();
+
+    // ---- Position map (K), driven from C# through dom.jslib --------------------------------
+    // A small OSM window that follows the car (an arrow pointing the way it drives) with the stage line. Dragging it looks
+    // around: following stops until FOLLOW CAR (or 10 s later). Clicks hand the keyboard back to the game.
+    window.rallyMini = (function () {
+      var box = document.getElementById('mini-map'), followBtn = document.getElementById('mini-map-follow');
+      var map = null, car = null, line = null, last = null, follow = true, dragged = 0, pending = null;
+      function setFollow(on) { follow = on; followBtn.hidden = on; if (on && last && map) map.setView(last, map.getZoom(), { animate: false }); }
+      function ensure() {
+        if (map) return;
+        map = L.map('mini-map-view', { zoomAnimation: false, fadeAnimation: false, markerZoomAnimation: false }).setView(last || [64.5, 12], last ? 15 : 4);
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>', maxZoom: 19 }).addTo(map);
+        car = L.marker(last || [64.5, 12], { interactive: false, keyboard: false, zIndexOffset: 1000, icon: L.divIcon({ className: 'mini-car', iconSize: [22, 22], iconAnchor: [11, 11],
+          html: '<svg viewBox="0 0 22 22"><path d="M11 1 L19 20 L11 15.5 L3 20 Z" fill="#f0ce58" stroke="#111614" stroke-width="1.6" stroke-linejoin="round"/></svg>' }) }).addTo(map);
+        map.on('dragstart', function () { dragged = Date.now(); setFollow(false); });
+        if (pending) { api.setRoute(pending); pending = null; }
+      }
+      followBtn.onclick = function () { setFollow(true); };
+      document.getElementById('mini-map-close').onclick = function () { api.close(); if (unityInstance) unityInstance.SendMessage('Map', 'OnMapEvent', JSON.stringify({ ev: 'miniClose' })); };
+      box.addEventListener('mouseup', function () { var c = document.getElementById('unity-canvas'); if (c) c.focus(); });
+      var api = {
+        open: function () {
+          box.classList.add('open');
+          ensure();
+          setTimeout(function () { map.invalidateSize(); setFollow(true); if (last && map.getZoom() < 13) map.setView(last, 15, { animate: false }); }, 30);
+        },
+        close: function () { box.classList.remove('open'); },
+        update: function (lat, lon, heading) {
+          last = [lat, lon];
+          if (!map || !box.classList.contains('open')) return;
+          car.setLatLng(last);
+          var svg = car.getElement() && car.getElement().firstChild;
+          if (svg) svg.style.transform = 'rotate(' + heading.toFixed(1) + 'deg)';
+          if (!follow && Date.now() - dragged > 10000) setFollow(true);
+          if (follow) map.panTo(last, { animate: false });
+        },
+        setRoute: function (pts) {
+          if (!map) { pending = pts; return; }
+          if (line) { map.removeLayer(line); line = null; }
+          if (pts && pts.length) line = L.polyline(pts, { color: '#f0ce58', weight: 4, opacity: 0.8, interactive: false }).addTo(map);
         },
       };
       return api;

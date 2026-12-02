@@ -623,6 +623,7 @@ namespace Rally.Gameplay
                     if (!d.RoadsIn) rates.TileDone();   // one more tile with its roads drawn: the work per tile (StreamRates, GameController.Streaming.cs)
                     d.RoadsIn = true;
                     ShowRoads();
+                    PlaceDroppedSignsAgain(key);
                     // Signs and lights stand against the roads: (again) now that these are in — after the other tiles' roads
                     // while those wait (AfterOtherRoads).
                     var against = (d.Signs != null ? OverlayData.Signs : OverlayData.None) | (d.Lights != null ? OverlayData.Lights : OverlayData.None)
@@ -706,7 +707,25 @@ namespace Rally.Gameplay
             var posts = result.Posts;
             int placed = 0; foreach (var post in posts) placed += post.Plates.Count;
             signs.SetTile(key, posts);
+            if (overlays.TryGetValue(key, out var od)) { od.SignsDone = true; od.SignsPlaced = placed; od.SignsOffRoad = result.OffRoad; }
             RallyLog.Info($"overlay: {key} signs: {placed} plates on {posts.Count} posts ({made.Count} speed-limit changes without a plate), {result.Skipped} without a design, {result.OffRoad} away from the roads");
+        }
+
+        /// <summary>
+        /// A tile's roads are drawn: the neighbours that dropped plates for want of a road place their signs again, since a plate
+        /// within SignPlacement.SearchRadius of this tile's roads may stand by one of them (2026-12-02: before, those plates near a
+        /// tile border were lost for good when the neighbour's roads came later).
+        /// </summary>
+        void PlaceDroppedSignsAgain(TileKey key)
+        {
+            foreach (var kv in overlays)
+            {
+                var k = kv.Key; var n = kv.Value;
+                if (k.Equals(key) || k.Kind != key.Kind || Math.Abs(k.I - key.I) > 1 || Math.Abs(k.J - key.J) > 1) continue;
+                if (!n.SignsDone || n.SignsOffRoad == 0 || n.Signs == null || !n.RoadsIn) continue;
+                n.Pending |= OverlayData.Signs;
+                QueueOverlay(k, n);
+            }
         }
 
         /// <summary>The tile's NVDB street lights (and posts along lit stretches without registered points) beside its roads, never in a tunnel.</summary>
@@ -1379,6 +1398,7 @@ namespace Rally.Gameplay
                 if (counts != null) RallyLog.Info($"cache: {counts}");
             }
             HandleKeys();
+            UpdateMiniMap();
             frames.Record(Time.unscaledDeltaTime);
             if (bench) Bench();
             if (Time.unscaledTime >= nextProgress) { nextProgress = Time.unscaledTime + 0.25f; ShowProgress(); }
@@ -1686,6 +1706,7 @@ namespace Rally.Gameplay
                 + (!narrow && queued > 0 ? $" · {queued} queued" : "");
             logWindow?.SetProgress(f, text);
             LogWaiting(waiting);
+            UpdateLoadCheck(start);
             if (start && waiting.Count > 0)
             {
                 // The start loader names what it waits for: the roads of the start area once the ground is in.
@@ -1697,6 +1718,85 @@ namespace Rally.Gameplay
 
         string loaderLine;
         readonly HashSet<string> waitedFor = new HashSet<string>();
+
+        // Load check (L; shown once when the start area has loaded): what did not load, with RETRY (LoadCheck, 2026-12-02).
+        bool loadCheckAuto;          // the automatic showing is done for this stage
+        float loadCheckSince = -1f, loadCheckHideAt = -1f, nextLoadCheck;
+        bool loadCheckWired;
+        public const float LoadCheckSettleS = 30f;
+
+        List<LoadCheck.Row> LoadRows()
+        {
+            var c = CountStreaming(world.Scheduler, roads.HasTile, anchor, 0);
+            return LoadCheck.Rows(c.TerrainReady, c.TerrainWanted, OverlaysWanted(false), fetch);
+        }
+
+        /// <summary>
+        /// The load check, from ShowProgress: once the start screen is up, as soon as everything wanted is in (shown 8 s, then it
+        /// closes) or after <see cref="LoadCheckSettleS"/> s with something still missing (stays until CLOSE); refreshed while open.
+        /// </summary>
+        void UpdateLoadCheck(bool loading)
+        {
+            if (Hud == null) return;
+            if (!loadCheckWired) { loadCheckWired = true; Hud.LoadCheckRetry += RetryLoad; Hud.LoadCheckClosed += () => loadCheckHideAt = -1f; }
+            if (loading) { loadCheckSince = -1f; return; }
+            float now = Time.unscaledTime;
+            if (!loadCheckAuto)
+            {
+                if (loadCheckSince < 0f) loadCheckSince = now;
+                var rows = LoadRows();
+                bool missing = LoadCheck.AnyMissing(rows);
+                if (!missing || now - loadCheckSince >= LoadCheckSettleS)
+                {
+                    loadCheckAuto = true;
+                    RallyLog.Info("load check: " + LoadCheck.Text(rows));
+                    ShowLoadCheck(rows);
+                    loadCheckHideAt = missing ? -1f : now + 8f;
+                }
+                return;
+            }
+            if (!Hud.LoadCheckVisible) return;
+            if (loadCheckHideAt > 0f && now >= loadCheckHideAt) { Hud.HideLoadCheck(); loadCheckHideAt = -1f; return; }
+            if (now >= nextLoadCheck) { nextLoadCheck = now + 0.5f; ShowLoadCheck(LoadRows()); }
+        }
+
+        void ShowLoadCheck(List<LoadCheck.Row> rows)
+        {
+            var lines = new List<(string, int)>(rows.Count);
+            foreach (var r in rows)
+                lines.Add(($"{r.Name} {r.Done}/{r.Total}{(r.Note != null ? " - " + r.Note : "")}", !r.Complete ? 2 : r.Note != null && r.Name == "Signs placed" && r.Note.Contains("no drawn road") ? 1 : 0));
+            bool missing = LoadCheck.AnyMissing(rows);
+            bool dropped = false; foreach (var d in overlays.Values) if (d.SignsOffRoad > 0) { dropped = true; break; }
+            Hud.ShowLoadCheck(missing ? "LOAD CHECK - SOME DATA MISSING" : "LOAD CHECK - ALL LOADED", lines, missing || dropped);
+        }
+
+        /// <summary>L: the load check on / off.</summary>
+        void ToggleLoadCheck()
+        {
+            if (Hud == null || world == null || fetch == null) return;
+            if (Hud.LoadCheckVisible) { Hud.HideLoadCheck(); return; }
+            loadCheckHideAt = -1f;
+            ShowLoadCheck(LoadRows());
+        }
+
+        /// <summary>
+        /// RETRY: every service asked again now (OverlayFetch.RetryNow), and the tiles that dropped plates for want of a road place
+        /// their signs again on the roads drawn by now.
+        /// </summary>
+        void RetryLoad()
+        {
+            fetch?.RetryNow();
+            int again = 0;
+            foreach (var kv in overlays)
+            {
+                var d = kv.Value;
+                if (!d.SignsDone || d.SignsOffRoad == 0 || d.Signs == null || !d.RoadsIn) continue;
+                d.Pending |= OverlayData.Signs; QueueOverlay(kv.Key, d); again++;
+            }
+            RallyLog.Info($"load check: RETRY - every service asked again now, {again} tiles place their signs again");
+            Say("RETRYING WHAT IS MISSING", 2f);
+            nextLoadCheck = 0f;
+        }
 
         /// <summary>The tiles whose overlay data count: every live one, or while loading the start area's.</summary>
         IEnumerable<TileOverlay> OverlaysWanted(bool start)
@@ -1845,6 +1945,8 @@ namespace Rally.Gameplay
             }
             if (kb.gKey.wasPressedThisFrame) ToggleGearbox();
             if (kb.mKey.wasPressedThisFrame) ToggleMute();
+            if (kb.kKey.wasPressedThisFrame) ToggleMiniMap();
+            if (kb.lKey.wasPressedThisFrame) ToggleLoadCheck();
             if (kb.f10Key.wasPressedThisFrame || kb.f3Key.wasPressedThisFrame) { if (Hud != null) Hud.DebugVisible = !Hud.DebugVisible; }
             if (kb.escapeKey.wasPressedThisFrame) BackToMenu();
             if (car == null || flow.Phase == Phase.Loading) return;
@@ -1929,16 +2031,52 @@ namespace Rally.Gameplay
             if (link.Kind == ShareLinks.Kind.Osrm) o["finish"] = new Dictionary<string, object> { { "lat", link.B.Lat }, { "lon", link.B.Lon } };
             BrowserDom.MapOpen(Json.Stringify(o));
             ShowRoutes();
-            if (stage != null)
+            if (stage != null) BrowserDom.MapSetRoute(StageLineJson());
+        }
+
+        /// <summary>The stage line as [[lat, lon], …] JSON, every 8th sample, for the Leaflet maps.</summary>
+        string StageLineJson()
+        {
+            var pts = new List<object>();
+            for (int i = 0; i < stage.Samples.Length; i += 8)
             {
-                var pts = new List<object>();
-                for (int i = 0; i < stage.Samples.Length; i += 8)
-                {
-                    var ll = Proj.ToLatLon(new Utm33(stage.Samples[i].E, stage.Samples[i].N));
-                    pts.Add(new List<object> { Math.Round(ll.Lat, 5), Math.Round(ll.Lon, 5) });
-                }
-                BrowserDom.MapSetRoute(Json.Stringify(pts));
+                var ll = Proj.ToLatLon(new Utm33(stage.Samples[i].E, stage.Samples[i].N));
+                pts.Add(new List<object> { Math.Round(ll.Lat, 5), Math.Round(ll.Lon, 5) });
             }
+            return Json.Stringify(pts);
+        }
+
+        bool miniOpen;
+        float nextMini;
+        object miniStage;
+        int miniStageSamples;
+
+        /// <summary>K: the position map, a small OSM window (web template, Leaflet) that follows the car.</summary>
+        void ToggleMiniMap()
+        {
+            if (Application.platform != RuntimePlatform.WebGLPlayer) { Say("The map needs the web build", 3f); RallyLog.Info("map: the OSM position map only exists in the web build"); return; }
+            miniOpen = !miniOpen;
+            if (miniOpen) { miniStage = null; nextMini = 0f; UpdateMiniMap(); BrowserDom.MiniOpen(); }
+            else BrowserDom.MiniClose();
+        }
+
+        /// <summary>While the position map is open: the car's position and heading 5 times a second, the stage line when it changes.</summary>
+        void UpdateMiniMap()
+        {
+            if (!miniOpen || car == null || Time.unscaledTime < nextMini) return;
+            nextMini = Time.unscaledTime + 0.2f;
+            if (stage != null && (!ReferenceEquals(stage, miniStage) || stage.Samples.Length != miniStageSamples))
+            {
+                miniStage = stage; miniStageSamples = stage.Samples.Length;
+                BrowserDom.MiniSetRoute(StageLineJson());
+            }
+            ref var s = ref car.State;
+            var f = CarSim.Forward(s.Yaw);
+            var here = Proj.ToLatLon(FloatingOrigin.ToUtm(s.Pos));
+            var ahead = Proj.ToLatLon(FloatingOrigin.ToUtm(s.Pos + new float3(f.x, 0f, f.y) * 20f));
+            // Heading from two WGS84 points, so it is true north (not UTM grid north) on the OSM map.
+            double heading = Math.Atan2((ahead.Lon - here.Lon) * Math.Cos(here.Lat * Math.PI / 180.0), ahead.Lat - here.Lat) * 180.0 / Math.PI;
+            BrowserDom.MiniUpdate(here.Lat, here.Lon, heading);
         }
 
         void CloseMap() { mapOpen = false; BrowserDom.MapClose(); }
@@ -2007,6 +2145,7 @@ namespace Rally.Gameplay
                         break;
                     }
                     case "close": mapOpen = false; break;
+                    case "miniClose": miniOpen = false; break;
                 }
             }
             catch (OperationCanceledException) { }
@@ -2247,7 +2386,7 @@ namespace Rally.Gameplay
             roadsShown.Clear(); roadsInSince.Clear(); roadsCarved.Clear();
             foreach (var key in new List<TileKey>(bridgeObjects.Keys)) DropBridges(key);
             foreach (var key in new List<TileKey>(tunnelObjects.Keys)) DropBridges(key);
-            results.Clear(); activeOverlay = null; overlays.Clear(); waitedFor.Clear(); loaderLine = null;
+            results.Clear(); activeOverlay = null; overlays.Clear(); waitedFor.Clear(); loaderLine = null; loadCheckAuto = false; loadCheckSince = -1f; Hud?.HideLoadCheck();
             foreach (var v in actorViews.Values) Destroy(v.gameObject);
             actorViews.Clear();
             actors = null;

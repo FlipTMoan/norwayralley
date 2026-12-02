@@ -83,6 +83,16 @@ mergeInto(LibraryManager.library, {
     if (window.rallyMap) window.rallyMap.setRoute(pts);
   },
 
+  /** Position map (K, template: window.rallyMini): open / close, the car's position and heading (degrees from north), the stage line. */
+  RallyMiniOpen: function () { if (window.rallyMini) window.rallyMini.open(); },
+  RallyMiniClose: function () { if (window.rallyMini) window.rallyMini.close(); },
+  RallyMiniUpdate: function (lat, lon, heading) { if (window.rallyMini) window.rallyMini.update(lat, lon, heading); },
+  RallyMiniSetRoute: function (jsonPtr) {
+    var pts = [];
+    try { pts = JSON.parse(UTF8ToString(jsonPtr) || '[]'); } catch (e) { pts = []; }
+    if (window.rallyMini) window.rallyMini.setRoute(pts);
+  },
+
   /** MY ROUTES rows in the map panel: [{ id, name, info }] JSON and a note line (e.g. "may be cleared by the browser"). */
   RallyMapSetRoutes: function (jsonPtr, notePtr) {
     var rows = [];
