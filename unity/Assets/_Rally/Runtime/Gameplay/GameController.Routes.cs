@@ -204,12 +204,29 @@ namespace Rally.Gameplay
             routes.Save();
         }
 
-        /// <summary>A download left half done by a reload carries on once the first stage is up.</summary>
+        /// <summary>A download left half done by a reload carries on once the first stage is up, and a partial one asks for its missing tiles again.</summary>
         void ResumeDownloads()
         {
             if (downloadsResumed) return;
             downloadsResumed = true;
-            foreach (var r in routes.Routes.ToArray()) if (r.Status == "downloading") StartDownload(r);
+            nextRouteRetry = Time.unscaledTime + RouteRetryS;
+            foreach (var r in routes.Routes.ToArray()) if (r.Status == "downloading" || r.Status == "partial") StartDownload(r);
+        }
+
+        /// <summary>How often a partial route asks for its missing tiles again (s).</summary>
+        public const float RouteRetryS = 600f;
+        float nextRouteRetry = float.PositiveInfinity;
+
+        /// <summary>
+        /// Partial routes fetch their missing tiles again (only those: SavedRoute.Missing), every <see cref="RouteRetryS"/> s from
+        /// ShowProgress, or at once (<paramref name="now"/>, the load check's RETRY).
+        /// </summary>
+        void RetryPartialRoutes(bool now)
+        {
+            if (routes == null || (!now && Time.unscaledTime < nextRouteRetry)) return;
+            nextRouteRetry = Time.unscaledTime + RouteRetryS;
+            foreach (var r in routes.Routes.ToArray())
+                if (r.Status == "partial") { RallyLog.Info($"routes: \"{r.Name}\" asks for its {r.Missing.Count} missing tiles again"); StartDownload(r); }
         }
 
         /// <summary>The player emptied the cache (CLEAR): the downloads and their pins are gone; DRIVE downloads a route again.</summary>
@@ -243,6 +260,7 @@ namespace Rally.Gameplay
             var demSource = new KartverketDem(c);
             var sr16 = new Sr16Source(c);
             var nvdb = new NvdbSource(c);
+            var cameras = new NvdbSpeedCameras(c);
             return new PrefetchSources
             {
                 Dem = async (key, ct) =>
@@ -255,8 +273,9 @@ namespace Rally.Gameplay
                 RoadRegion = async (r, ct) => await overpass.FetchRoadsJson(LatLonBounds.Of(r.Bounds), ct) != null,
                 OldTile = (b, ct) => overpass.HasOldTile(b),
                 Roads = overpass.FetchRoads, Features = overpass.FetchFeatures, Cover = sr16.FetchCover,
-                Surfaces = nvdb.FetchSurfaces, Signs = nvdb.FetchSigns, Lights = nvdb.FetchLights,
-                SurfaceBounds = RoadGraph.SurfaceQueryBounds, LightBounds = LightQueryBounds,
+                Surfaces = nvdb.FetchSurfaces, Signs = nvdb.FetchSigns, Lights = nvdb.FetchLights, Signals = nvdb.FetchSignals,
+                SpeedCameras = async (b, ct) => await cameras.Fetch(b, ct) != null,
+                SurfaceBounds = RoadGraph.SurfaceQueryBounds, LightBounds = LightQueryBounds, SignalBounds = SignalQueryBounds,
             };
         }
     }

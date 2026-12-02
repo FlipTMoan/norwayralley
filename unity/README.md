@@ -493,6 +493,9 @@ GEARBOX and SLIDING (0–3) toggles, saved in the browser, and the local cache s
 screen and above the map): a route made from START and FINISH place names is kept when it is generated, a pin route with
 SAVE ROUTE; each row has DRIVE, RENAME (≤ 60 characters, in the row) and DELETE (YES / NO in the row) and shows how much of
 the route's 3D world is downloaded ("cached 100 %, 38 MB · fine 412/412 · coarse 38/38"). The list is localStorage
-`rally.routes`; the line and every tile along it are pinned in the cache, so a downloaded route drives offline. On phones and
+`rally.routes`; the line and every tile along it are pinned in the cache, so a downloaded route drives offline. A tile
+counts as downloaded when all its data is in: DTM, roads, houses and water, forest, NVDB surfaces, signs, street lights,
+traffic lights and speed cameras. The tiles still missing are saved with the route (`missing`). A partial route asks for
+only those again, at start, every 10 minutes and on the load check's RETRY, and only their uncached data goes to the network. On phones and
 narrow screens ◀ ▶ BRAKE GAS DRIFT buttons appear. Gamepad: triggers throttle/brake, left stick steers,
 B handbrake, A jump, shoulders gears. Off-road routing on the map is not in the Unity build yet.

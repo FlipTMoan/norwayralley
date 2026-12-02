@@ -118,7 +118,10 @@ namespace Rally.Gameplay
         public Func<Bounds25833, CancellationToken, Task<List<RoadSurfaceLine>>> Surfaces;
         public Func<Bounds25833, CancellationToken, Task<SignSet>> Signs;
         public Func<Bounds25833, CancellationToken, Task<LightSet>> Lights;
-        public Func<TileKey, Bounds25833> SurfaceBounds = k => k.Bounds, LightBounds = k => k.Bounds;
+        public Func<Bounds25833, CancellationToken, Task<SignalSet>> Signals;
+        /// <summary>The tile's speed cameras (NVDB ATK) into the cache, true when they came (SpeedCameraSystem asks the same query when driving).</summary>
+        public Func<Bounds25833, CancellationToken, Task<bool>> SpeedCameras;
+        public Func<TileKey, Bounds25833> SurfaceBounds = k => k.Bounds, LightBounds = k => k.Bounds, SignalBounds = k => k.Bounds;
     }
 
     /// <summary>
@@ -127,6 +130,9 @@ namespace Rally.Gameplay
     /// at most <see cref="MaxInFlight"/> requests at a time, each waits (up to <see cref="YieldMs"/>) while the driving
     /// world has tiles pending, and each data type waits out its service's pause (<see cref="ServiceBreakers"/>, shared with
     /// driving). A tile that keeps failing (<see cref="MaxFailures"/>) is left out; the route is then "partial".
+    /// The tiles not complete yet are kept in <see cref="SavedRoute.Missing"/> (all of them when a download starts, each removed
+    /// as it completes), so a retry or a download resumed after a reload walks only those, and in a tile only the data not
+    /// cached yet goes to the network (2026-12-02: "try fetching only the missing data").
     /// </summary>
     public sealed class RoutePrefetch
     {
@@ -175,8 +181,19 @@ namespace Rally.Gameplay
         public async Task Run(SavedRoute route, RouteTiles tiles, GeoCache cache, Action progress, CancellationToken ct)
         {
             var view = new PinningCache(cache, route.Id, ct);
+            // Only what is missing when this route was walked before over the same tiles (a partial download, or one a reload stopped).
+            bool again = route.Missing.Count > 0 && route.CoarseTotal == tiles.Coarse.Count && route.FineTotal == tiles.Fine.Count
+                && (route.Status == "partial" || route.Status == "downloading");
+            var missing = again ? new HashSet<string>(route.Missing) : null;
+            var walkCoarse = again ? tiles.Coarse.FindAll(k => missing.Contains(SavedRoute.TileName(k))) : tiles.Coarse;
+            var walkFine = again ? tiles.Fine.FindAll(k => missing.Contains(SavedRoute.TileName(k))) : tiles.Fine;
+            long bytesBefore = again ? route.Bytes : 0;
             route.CoarseTotal = tiles.Coarse.Count; route.FineTotal = tiles.Fine.Count;
-            route.CoarseDone = route.FineDone = 0;
+            route.CoarseDone = route.CoarseTotal - walkCoarse.Count; route.FineDone = route.FineTotal - walkFine.Count;
+            route.Missing.Clear();
+            foreach (var k in walkCoarse) route.Missing.Add(SavedRoute.TileName(k));
+            foreach (var k in walkFine) route.Missing.Add(SavedRoute.TileName(k));
+            if (again) RallyLog.Info($"routes: \"{route.Name}\" fetching only what is missing: coarse {walkCoarse.Count} · fine {walkFine.Count} tiles");
             route.Status = "downloading";
             progress?.Invoke();
             int failed = 0;
@@ -188,7 +205,7 @@ namespace Rally.Gameplay
             {
                 var regions = new Queue<RoadRegions.Key>();
                 var seenRegions = new HashSet<RoadRegions.Key>();
-                foreach (var k in tiles.Coarse)
+                foreach (var k in walkCoarse)
                 {
                     if (src.OldTile != null && await src.OldTile(k.Bounds, ct)) continue;   // cached already: nothing to ask
                     foreach (var r in RoadRegions.Around(k)) if (seenRegions.Add(r)) regions.Enqueue(r);
@@ -218,8 +235,8 @@ namespace Rally.Gameplay
             }
             // One worker per level (each helps the other once its own list is done): a coarse tile waiting for a paused
             // Overpass does not hold back the 1 m DTM tiles along the road.
-            var coarse = new Queue<TileKey>(tiles.Coarse);
-            var fine = new Queue<TileKey>(tiles.Fine);
+            var coarse = new Queue<TileKey>(walkCoarse);
+            var fine = new Queue<TileKey>(walkFine);
             async Task Worker(Queue<TileKey> mine, Queue<TileKey> other)
             {
                 while (mine.Count > 0 || other.Count > 0)
@@ -228,16 +245,19 @@ namespace Rally.Gameplay
                     var key = mine.Count > 0 ? mine.Dequeue() : other.Dequeue();
                     bool ok = await Tile(key, src, ct);
                     if (!ok) failed++;
-                    else if (key.Kind == TileKind.Coarse) route.CoarseDone++;
-                    else route.FineDone++;
-                    route.Bytes = view.Bytes;
+                    else
+                    {
+                        route.Missing.Remove(SavedRoute.TileName(key));
+                        if (key.Kind == TileKind.Coarse) route.CoarseDone++; else route.FineDone++;
+                    }
+                    route.Bytes = bytesBefore + view.Bytes;
                     progress?.Invoke();
                 }
             }
             await Task.WhenAll(Worker(coarse, fine), Worker(fine, coarse));
-            route.Bytes = view.Bytes;
+            route.Bytes = bytesBefore + view.Bytes;
             route.Status = failed == 0 ? "done" : "partial";
-            RallyLog.Info($"routes: \"{route.Name}\" downloaded: fine {route.FineDone}/{route.FineTotal} · coarse {route.CoarseDone}/{route.CoarseTotal}, {view.Bytes / 1048576.0:0.0} MB pinned");
+            RallyLog.Info($"routes: \"{route.Name}\" downloaded: fine {route.FineDone}/{route.FineTotal} · coarse {route.CoarseDone}/{route.CoarseTotal}, {route.Bytes / 1048576.0:0.0} MB pinned{(failed > 0 ? $", {failed} tiles missing (only those are asked for again)" : "")}");
             progress?.Invoke();
         }
 
@@ -278,8 +298,11 @@ namespace Rally.Gameplay
             var breakers = Breakers();
             int failures = 0;
             bool live() => !ct.IsCancellationRequested && failures < MaxFailures;
-            var dem = Dem(key, src, breakers, () => failures++, live, ct);
+            var dem = Until(key, "DTM", breakers.Dtm, c => src.Dem(key, c), () => failures++, live, ct);
             if (key.Kind == TileKind.Fine || src.Roads == null) return await dem;
+            int cameraFailures = 0;
+            var cameras = src.SpeedCameras == null ? Task.FromResult(true)
+                : Until(key, "speed cameras", breakers.Nvdb, c => src.SpeedCameras(key.Bounds, c), () => cameraFailures++, () => !ct.IsCancellationRequested && cameraFailures < MaxFailures, ct);
             Func<Bounds25833, CancellationToken, Task<T>> Wrap<T>(Func<Bounds25833, CancellationToken, Task<T>> f) where T : class
                 => f == null ? null : (b, c) => Gated(async () =>
                 {
@@ -292,29 +315,30 @@ namespace Rally.Gameplay
             {
                 Breakers = breakers, Delay = Delay,
                 Roads = Wrap(src.Roads), Features = Wrap(src.Features), Cover = Wrap(src.Cover),
-                Surfaces = Wrap(src.Surfaces), Signs = Wrap(src.Signs), Lights = Wrap(src.Lights),
-                SurfaceBounds = src.SurfaceBounds, LightBounds = src.LightBounds,
+                Surfaces = Wrap(src.Surfaces), Signs = Wrap(src.Signs), Lights = Wrap(src.Lights), Signals = Wrap(src.Signals),
+                SurfaceBounds = src.SurfaceBounds, LightBounds = src.LightBounds, SignalBounds = src.SignalBounds,
             };
             var d = new TileOverlay();
             await o.Fetch(key, d, live, _ => { }, ct);
-            bool overlay = d.Roads != null && d.Cover != null && (o.Surfaces == null || d.Surfaces != null)
-                && (o.Signs == null || d.Signs != null) && (o.Lights == null || d.Lights != null);
-            return await dem && overlay;
+            bool overlay = d.Roads != null && d.Features != null && d.Cover != null && (o.Surfaces == null || d.Surfaces != null)
+                && (o.Signs == null || d.Signs != null) && (o.Lights == null || d.Lights != null) && (o.Signals == null || d.Signals != null);
+            bool camerasIn = await cameras;
+            return await dem && overlay && camerasIn;
         }
 
-        /// <summary>The tile's DTM, asked again after the DTM's pause until it comes or the tile has failed too often.</summary>
-        async Task<bool> Dem(TileKey key, PrefetchSources src, ServiceBreakers breakers, Action failed, Func<bool> live, CancellationToken ct)
+        /// <summary>One piece of a tile (its DTM, its speed cameras), asked again after its service's pause until it comes or has failed too often.</summary>
+        async Task<bool> Until(TileKey key, string what, CircuitBreaker breaker, Func<CancellationToken, Task<bool>> ask, Action failed, Func<bool> live, CancellationToken ct)
         {
             while (live())
             {
-                if (breakers.Dtm.IsOpen) { await Delay(Math.Max(1000, breakers.Dtm.RemainingMs), ct); continue; }
+                if (breaker.IsOpen) { await Delay(Math.Max(1000, breaker.RemainingMs), ct); continue; }
                 bool ok = false;
-                try { ok = await Gated(() => src.Dem(key, ct), ct); }
+                try { ok = await Gated(() => ask(ct), ct); }
                 catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
-                catch (Exception e) { RallyLog.Info($"routes: {key} DTM failed: {e.Message}"); }
+                catch (Exception e) { RallyLog.Info($"routes: {key} {what} failed: {e.Message}"); }
                 if (ok) return true;
                 failed();
-                if (!breakers.Dtm.IsOpen) breakers.Dtm.Trip();
+                if (!breaker.IsOpen) breaker.Trip();
             }
             return false;
         }

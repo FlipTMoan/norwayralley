@@ -1707,6 +1707,7 @@ namespace Rally.Gameplay
             logWindow?.SetProgress(f, text);
             LogWaiting(waiting);
             UpdateLoadCheck(start);
+            RetryPartialRoutes(false);
             if (start && waiting.Count > 0)
             {
                 // The start loader names what it waits for: the roads of the start area once the ground is in.
@@ -1795,6 +1796,7 @@ namespace Rally.Gameplay
         void RetryLoad()
         {
             fetch?.RetryNow();
+            RetryPartialRoutes(true);
             int again = 0;
             foreach (var kv in overlays)
             {

@@ -20,6 +20,10 @@ namespace Rally.Gameplay
         public string Status = "";
         public int FineDone, FineTotal, CoarseDone, CoarseTotal;
         public long Bytes;
+        /// <summary>The tiles (<see cref="TileName"/>) not complete in the cache yet: a retry fetches only these (RoutePrefetch).</summary>
+        public List<string> Missing = new List<string>();
+
+        public static string TileName(Rally.World.TileKey k) => (k.Kind == Rally.World.TileKind.Coarse ? "C" : "F") + k.I.ToString(CultureInfo.InvariantCulture) + "_" + k.J.ToString(CultureInfo.InvariantCulture);
 
         public bool Downloaded => Status == "done";
         public int Percent => FineTotal + CoarseTotal == 0 ? 0 : (int)Math.Floor(100.0 * (FineDone + CoarseDone) / (FineTotal + CoarseTotal));
@@ -34,7 +38,7 @@ namespace Rally.Gameplay
             {
                 case "done": return $"{km} · cached 100 %, {mb} · {tiles}";
                 case "downloading": return $"{km} · downloading {Percent} %, {mb} · {tiles}";
-                case "partial": return $"{km} · cached {Percent} %, {mb} · {tiles} (some data did not answer; DRIVE tries again)";
+                case "partial": return $"{km} · cached {Percent} %, {mb} · {tiles} (some data did not answer; the missing tiles are asked for again every 10 min)";
                 case "cleared": return $"{km} · not downloaded (cache cleared; DRIVE downloads it again)";
                 default: return $"{km} · not downloaded yet";
             }
@@ -130,6 +134,7 @@ namespace Rally.Gameplay
                     { "km", Math.Round(r.LengthM / 1000, 3) }, { "status", r.Status ?? "" },
                     { "fine", new List<object> { (double)r.FineDone, (double)r.FineTotal } },
                     { "coarse", new List<object> { (double)r.CoarseDone, (double)r.CoarseTotal } }, { "bytes", (double)r.Bytes },
+                    { "missing", r.Missing.ConvertAll(m => (object)m) },
                 });
             set(StorageKey, Json.Stringify(list));
             Changed?.Invoke();
@@ -156,8 +161,16 @@ namespace Rally.Gameplay
                     A = new LatLon((double)a[0], (double)a[1]), B = new LatLon((double)b[0], (double)b[1]),
                     LengthM = d.Num("km", 0) * 1000, Status = d.Str("status") ?? "", Bytes = (long)d.Num("bytes", 0),
                     FineDone = Int(fine, 0), FineTotal = Int(fine, 1), CoarseDone = Int(coarse, 0), CoarseTotal = Int(coarse, 1),
+                    Missing = Names(d.Arr("missing")),
                 });
             }
+        }
+
+        static List<string> Names(List<object> l)
+        {
+            var names = new List<string>();
+            if (l != null) foreach (var o in l) if (o is string s) names.Add(s);
+            return names;
         }
 
         static int Int(List<object> l, int i) => l != null && i < l.Count && l[i] is double v ? (int)v : 0;

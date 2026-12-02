@@ -215,12 +215,14 @@ namespace Rally.Tests.Gameplay
         {
             public bool Offline;
             public int Asks;
+            /// <summary>Every key that went to the network, in order.</summary>
+            public readonly List<string> Asked = new List<string>();
             public readonly List<TaskCompletionSource<byte[]>> Held = new List<TaskCompletionSource<byte[]>>();
             public bool Hold;
 
-            Task<byte[]> Ask()
+            Task<byte[]> Ask(string key)
             {
-                Asks++;
+                Asks++; Asked.Add(key);
                 if (Offline) return Task.FromResult<byte[]>(null);
                 if (!Hold) return Task.FromResult(new byte[100]);
                 var t = new TaskCompletionSource<byte[]>();
@@ -231,7 +233,7 @@ namespace Rally.Tests.Gameplay
             static string B(Bounds25833 b) => FormattableString.Invariant($"{b.MinE:0},{b.MinN:0},{b.MaxE:0},{b.MaxN:0}");
 
             async Task<T> Get<T>(IGeoCache c, string key, Func<T> make) where T : class
-                => await c.Fetch(key, Ask, key.Substring(0, key.IndexOf(':'))) == null ? null : make();
+                => await c.Fetch(key, () => Ask(key), key.Substring(0, key.IndexOf(':'))) == null ? null : make();
 
             public PrefetchSources Make(IGeoCache c) => new PrefetchSources
             {
@@ -242,6 +244,8 @@ namespace Rally.Tests.Gameplay
                 Surfaces = (b, ct) => Get(c, "nvdb-s:" + B(b), () => new List<RoadSurfaceLine>()),
                 Signs = (b, ct) => Get(c, "nvdb-t:" + B(b), () => new SignSet()),
                 Lights = (b, ct) => Get(c, "nvdb-l:" + B(b), () => new LightSet()),
+                Signals = (b, ct) => Get(c, "nvdb-g:" + B(b), () => new SignalSet()),
+                SpeedCameras = async (b, ct) => await Get(c, "nvdb-c:" + B(b), () => new object()) != null,
             };
         }
 
@@ -252,6 +256,68 @@ namespace Rally.Tests.Gameplay
         }
 
         static RouteTiles ShortTiles() => RouteTiles.Along(Line().Take(41).ToList());   // 2 km
+
+        /// <summary>2026-12-02 "cache all fetched data for a route; when incomplete fetch only the missing data".</summary>
+        [Test]
+        public void APartialDownloadFetchesOnlyItsMissingDataAgainAndTheListRemembersWhatIsMissing()
+        {
+            var net = new FakeNet();
+            var tiles = ShortTiles();
+            var bad = tiles.Coarse[0].Bounds;
+            bool signsDown = true;
+            double clock = 0;
+            var p = Prefetch(net, new ServiceBreakers(null, () => clock));
+            p.Delay = (ms, ct) => { clock += ms; return Task.CompletedTask; };
+            p.Make = c =>
+            {
+                var s = net.Make(c);
+                var signs = s.Signs;
+                s.Signs = (b, ct) => signsDown && b.MinE == bad.MinE && b.MinN == bad.MinN ? Task.FromResult<SignSet>(null) : signs(b, ct);
+                return s;
+            };
+            var cache = new GeoCache(new MemoryBackend());
+            var r = new SavedRoute { Id = "r1", Name = "test" };
+            p.Run(r, tiles, cache, null, CancellationToken.None).Sync();
+            Assert.AreEqual("partial", r.Status);
+            CollectionAssert.AreEqual(new[] { SavedRoute.TileName(tiles.Coarse[0]) }, r.Missing, "only the tile whose signs failed is missing");
+            Assert.AreEqual(tiles.Coarse.Count - 1, r.CoarseDone); Assert.AreEqual(tiles.Fine.Count, r.FineDone);
+            var keys = cache.Stats().Sync().Entries;
+            Assert.Greater(keys, 0);
+
+            var store = new Storage(); var list = new SavedRouteList(store.Get, store.Set);
+            var saved = list.Add("test", new LatLon(60, 10), new LatLon(60.1, 10.1), "driving", 2000, DateTime.UtcNow);
+            saved.Missing.AddRange(r.Missing); saved.Status = "partial"; list.Save();
+            CollectionAssert.AreEqual(r.Missing, new SavedRouteList(store.Get, store.Set).Get(saved.Id).Missing, "the missing tiles survive a reload");
+
+            signsDown = false;
+            var cachedBefore = new HashSet<string>(net.Asked.Where(k => cache.Contains(k).Sync()));   // what the first run got into the cache
+            int askedBefore = net.Asked.Count;
+            p.Run(r, tiles, cache, null, CancellationToken.None).Sync();
+            Assert.AreEqual("done", r.Status);
+            Assert.IsEmpty(r.Missing);
+            Assert.AreEqual((tiles.Coarse.Count, tiles.Fine.Count), (r.CoarseDone, r.FineDone));
+            var again = net.Asked.Skip(askedBefore).ToList();
+            string badBox = FormattableString.Invariant($"{bad.MinE:0},{bad.MinN:0},{bad.MaxE:0},{bad.MaxN:0}");
+            CollectionAssert.Contains(again, "nvdb-t:" + badBox, "the failed signs were asked for again");
+            foreach (var k in again)
+            {
+                Assert.IsFalse(cachedBefore.Contains(k), $"{k} was cached already and went to the network again");
+                StringAssert.EndsWith(badBox, k, "only the missing tile's data is asked for");
+            }
+        }
+
+        [Test]
+        public void TheDownloadKeepsTrafficLightsAndSpeedCamerasToo()
+        {
+            var net = new FakeNet();
+            var c = new GeoCache(new MemoryBackend());
+            var r = new SavedRoute { Id = "r1" };
+            var tiles = ShortTiles();
+            Prefetch(net).Run(r, tiles, c, null, CancellationToken.None).Sync();
+            Assert.AreEqual("done", r.Status);
+            Assert.AreEqual(tiles.Coarse.Count, c.CountsOf("nvdb-g").fetched, "traffic lights of every coarse tile");
+            Assert.AreEqual(tiles.Coarse.Count, c.CountsOf("nvdb-c").fetched, "speed cameras of every coarse tile");
+        }
 
         [Test]
         public void TheDownloadPinsEveryTileAndCountsBothLevels()
