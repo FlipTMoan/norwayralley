@@ -372,7 +372,7 @@ before the first step.
 metres, `end-N`, `bend`, `hairpin`, `tunnel`, `tunnelin`, `bridge`, `side-N` for a view across the line at the finish, or
 `@LAT,LON,YAWDEG`; CAM 1 overhead, 2 chase, 3 seat) and logs the surface the car reads, the arrow and the gate.
 
-## Off road, car health and why the car is slow
+## Off road, car health, damage and why the car is slow
 
 Driving off the road costs **10 s per km** on a stage (counted per metre, onto the red penalty next to the clock;
 `GameFlow.OffroadSecondsPerKm`). The surface label reads `OFF ROAD +10 s/km` while it counts, and the finish line names the
@@ -388,6 +388,24 @@ When something holds the car back, an orange line above the speed says what (`Ca
 (a holed radiator keeps hurting the engine, so the car gets slower and slower), `GRAVEL - MAX 120 KM/H` (near it),
 `WATER - DRAG`, `LOADING AHEAD - CAR HELD`. Each change of limit is logged as a `limit:` line with the speed and the damage per
 system (F2).
+
+### Damage you can see and feel
+
+- **Engine:** past 5 % damage dark smoke rises from the bonnet, thicker the worse it is. From 25 % the engine **misfires**
+  under throttle (about 1.8 cuts a second at 60 %, each 0.18 s at 15 % power, `CarSim.MisfireFrom` and the constants after it).
+  Every misfire pops a dark puff and a flash from the exhaust, and the slow-reason line adds `- MISFIRING`.
+- **Radiator:** a leak vents white steam from the bonnet and keeps cooking the engine, as before. The health panel names
+  `RADIATOR LEAK` at any leak, since even a small one ends the engine over time.
+- **Flat tyres:** a side hit at about 45 km/h bursts the front tyre on that side and one at about 65 km/h the rear too
+  (`CarDamage.PunctureSideSeverity`). A frontal hit at about 55 km/h bursts the front tyre on the side that took it. Rocks off
+  the road puncture a tyre about once every 4 km at 50 km/h, more often at speed (`CarDamage.PuncturesPerKm`, drawn from the
+  car's seeded dice). A flat caps the car at **90 km/h** (two or more: 60 km/h) and drags. It costs 12 % sideways grip per flat
+  and **pulls** the car towards the flat side. The wheel runs on the rim: it sinks 30 % of its radius, leans out and wobbles once a
+  turn, the corner sits low, and on asphalt the rim throws sparks. The panel shows `FLAT TYRE` and the orange line
+  `FLAT TYRE - MAX 90 KM/H - PULLS`. The service park (a new stage) fits new tyres.
+
+The garage car prefabs have no smoke or spark emitters, so `CarDamageVisual` builds them at start with the exhaust's smoke
+material. `PreviewShots -previewDamage` renders a car with all three kinds of damage.
 
 ## Log window
 

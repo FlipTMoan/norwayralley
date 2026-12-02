@@ -32,6 +32,8 @@ namespace Rally.Editor
     /// off road, on gravel, on asphalt and in shallow water near the start (side and chase frames 0.9 s and 2 m in, wheelspin and mud); <c>-previewRoadDebug</c> also logs the edge fit and water-on-road survey.
     /// <c>-previewTrees</c> adds the nearest birch and mountain birch from 30 m and 100 m, the densest birch stand near the car at eye
     /// height (15_birch_wood*) and a studio pair of both from 12 / 30 / 100 / 350 m at the LOD the renderer picks there (16_studio_birch_*).
+    /// <c>-previewDamage</c> only shoots the car with a cooked engine, a leaking radiator and a flat front right tyre (bonnet
+    /// smoke and steam, the sunk and leaning wheel): 18_damage_front / _wheel / _chase.
     /// <c>-previewSignalFlash</c> switches every dark traffic-signal plant's red flash on (tunnel shots; SignalCycle.FlashAllDark).
     /// </summary>
     public static partial class PreviewShots
@@ -41,7 +43,7 @@ namespace Rally.Editor
         static bool live, noCompute, bench, roadDebug;
         static float driveSecs, driveKmh;
         static double nextTrace, exhaustT0;
-        static bool exhaust, mud, treeShots;
+        static bool exhaust, mud, treeShots, damageShots;
         static string lookSpots, poseSpec, carAtSpec;
         static string[] blockedMirrors;
         static double blockUntil;
@@ -69,6 +71,7 @@ namespace Rally.Editor
             bench = Array.IndexOf(args, "-previewBench") >= 0;
             roadDebug = Array.IndexOf(args, "-previewRoadDebug") >= 0;
             exhaust = Array.IndexOf(args, "-previewExhaust") >= 0;
+            damageShots = Array.IndexOf(args, "-previewDamage") >= 0;
             mud = Array.IndexOf(args, "-previewMud") >= 0;
             treeShots = Array.IndexOf(args, "-previewTrees") >= 0;
             SignalCycle.FlashAllDark = Array.IndexOf(args, "-previewSignalFlash") >= 0;
@@ -364,6 +367,7 @@ namespace Rally.Editor
             float2 fwd = math.normalizesafe(((float3)car.forward).xz);
             float2 hillDir = HillDir(c, fwd);
             if (stageSpec != null) { StageShots(rig); game.StartEngine(); return; }
+            if (damageShots) { DamageShots(); return; }
             if (lookSpots != null || poseSpec != null || carAtSpec != null) { if (lookSpots != null) LookShots(lookSpots); PoseShots(rig); return; }
             if (seams) { SeamReport(); return; }
             if (continuity) { ContinuityReport(); return; }
@@ -827,6 +831,21 @@ namespace Rally.Editor
                     shots.Enqueue(($"19_{part[0]}_settle", () => { if (rig != null) rig.enabled = true; car.ResetTo(at, yaw); }));
                     shots.Enqueue(($"19_{part[0]}", () => { }));
                 }
+        }
+
+        static void DamageShots()
+        {
+            var ctl = UnityEngine.Object.FindAnyObjectByType<Rally.Vehicle.CarController>();
+            ref var s = ref ctl.State;
+            s.Damage.Engine = 0.6f; s.Damage.Radiator = 0.5f; s.Damage.Puncture(1);
+            var ct = ctl.transform;
+            float3 cp = ct.position; float2 cf = math.normalizesafe(((float3)ct.forward).xz), cr = new float2(cf.y, -cf.x);
+            void Front() => Look(cp.xz + cf * 6f + cr * 4f, 1.6f, cp.xz + cf * 0.5f, 0.8f);
+            shots.Enqueue(("18_damage_warmup", Front));   // the smoke needs a second or two to build
+            shots.Enqueue(("18_damage_warmup2", Front));
+            shots.Enqueue(("18_damage_front", Front));
+            shots.Enqueue(("18_damage_wheel", () => Look(cp.xz + cf * 5.5f + cr * 1.4f, 0.45f, cp.xz + cf * 1.2f + cr * 0.6f, 0.35f)));   // head-on: the lean and the sag show from the front
+            shots.Enqueue(("18_damage_chase", () => Look(cp.xz - cf * 7f, 1.9f, cp.xz + cf * 2f, 0.6f)));
         }
 
         static void Look(float2 from, float up, float2 at, float atUp, float atGround = float.NaN)

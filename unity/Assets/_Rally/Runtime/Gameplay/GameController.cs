@@ -1544,7 +1544,8 @@ namespace Rally.Gameplay
             const float bad = 0.35f;
             var parts = new List<string>(4);
             if (d.Engine >= bad) parts.Add("ENGINE");
-            if (d.Radiator >= bad) parts.Add("RADIATOR");
+            if (d.Radiator >= 0.05f) parts.Add("RADIATOR LEAK"); // any leak slowly cooks the engine
+            if (d.Flats != 0) parts.Add(d.FlatCount == 1 ? "FLAT TYRE" : $"{d.FlatCount} FLAT TYRES");
             if (d.Steering >= bad) parts.Add("STEERING");
             if (d.SuspensionAverage >= bad) parts.Add("SUSPENSION");
             if (d.Body >= bad) parts.Add("BODY");
@@ -1573,7 +1574,7 @@ namespace Rally.Gameplay
                 string kind = why.Split(new[] { " - " }, StringSplitOptions.None)[0];
                 if (kind != slowKind)
                 {
-                    if (kind.Length > 0) RallyLog.Info(FormattableString.Invariant($"limit: {why} (at {s.SpeedKmh:0} km/h, damage {car.Damage * 100f:0}%: engine {s.Damage.Engine * 100f:0}%, radiator {s.Damage.Radiator * 100f:0}%, suspension {s.Damage.SuspensionAverage * 100f:0}%)"));
+                    if (kind.Length > 0) RallyLog.Info(FormattableString.Invariant($"limit: {why} (at {s.SpeedKmh:0} km/h, damage {car.Damage * 100f:0}%: engine {s.Damage.Engine * 100f:0}%, radiator {s.Damage.Radiator * 100f:0}%, suspension {s.Damage.SuspensionAverage * 100f:0}%, flats {s.Damage.FlatCount})"));
                     else RallyLog.Info("limit: none");
                     slowKind = kind;
                 }

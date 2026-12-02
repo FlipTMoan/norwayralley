@@ -56,6 +56,7 @@ namespace Rally.Vehicle
 
         CarController car;
         float runTime, lastThrottle, flashUntil;
+        bool lastMisfire;
         uint dice = 0x9E3779B9u;
 
         void Awake()
@@ -134,6 +135,14 @@ namespace Rally.Vehicle
                     if (Flash != null) { Flash.enabled = true; flashUntil = Time.time + 0.05f; }
                 }
             }
+            // A damaged engine misfiring (CarState.Misfire): a dark pop and a flash at the start of each cut.
+            bool misfire = s.Misfire > 0f;
+            if (misfire && !lastMisfire && seen && !underWater)
+            {
+                Puff(6, 0.12f, 0.75f, look.Size * 1.6f);
+                if (Flash != null) { Flash.enabled = true; flashUntil = Time.time + 0.06f; }
+            }
+            lastMisfire = misfire;
             if (Flash != null && Flash.enabled && Time.time > flashUntil) Flash.enabled = false;
             lastThrottle = throttle;
         }

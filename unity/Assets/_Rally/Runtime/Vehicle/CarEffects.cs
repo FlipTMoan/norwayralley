@@ -82,7 +82,7 @@ namespace Rally.Vehicle
             if (HeadlightL != null) HeadlightL.enabled = dark && s.Damage.LightsL < 0.6f;
             if (HeadlightR != null) HeadlightR.enabled = dark && s.Damage.LightsR < 0.6f;
 
-            if (DamageVisual != null) DamageVisual.Apply(s.Damage);
+            if (DamageVisual != null) { DamageVisual.Apply(s.Damage); DamageVisual.Rims(s, car.Spec, Time.deltaTime); }
         }
 
         void OnShifted(int from, int to)

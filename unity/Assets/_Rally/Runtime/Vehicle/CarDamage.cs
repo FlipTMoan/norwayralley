@@ -1,3 +1,4 @@
+using Rally.Core;
 using Unity.Mathematics;
 
 namespace Rally.Vehicle
@@ -24,6 +25,8 @@ namespace Rally.Vehicle
         public float Body;
         public float Windscreen;
         public float LightsL, LightsR;
+        /// <summary>Flat tyres, one bit per wheel (1 FL, 2 FR, 4 RL, 8 RR): the wheel runs on the rim (CarSim: pull, less grip, a speed cap).</summary>
+        public int Flats;
         /// <summary>Set once Engine reaches 1: the car stops and the game flow shows RETIRED.</summary>
         public bool Wrecked;
 
@@ -34,11 +37,14 @@ namespace Rally.Vehicle
             switch (wheel) { case 0: return SuspensionFL; case 1: return SuspensionFR; case 2: return SuspensionRL; default: return SuspensionRR; }
         }
         public float SuspensionAverage => 0.25f * (SuspensionFL + SuspensionFR + SuspensionRL + SuspensionRR);
+        public bool Flat(int wheel) => (Flats & (1 << wheel)) != 0;
+        public int FlatCount => math.countbits(Flats);
+        public void Puncture(int wheel) { Flats |= 1 << wheel; }
 
         /// <summary>0..1 for the HUD: weighted so the engine dominates (it is what retires the car).</summary>
         public float Total => math.clamp(
             0.35f * Engine + 0.15f * Steering + 0.15f * SuspensionAverage + 0.1f * Radiator + 0.15f * Body
-            + 0.05f * Windscreen + 0.05f * 0.5f * (LightsL + LightsR), 0f, 1f);
+            + 0.05f * Windscreen + 0.05f * 0.5f * (LightsL + LightsR) + 0.05f * FlatCount, 0f, 1f);
 
         /// <summary>
         /// A hit. <paramref name="normalLocal"/> is the push-out normal in car space (x right, z forward):
@@ -46,6 +52,11 @@ namespace Rally.Vehicle
         /// normal.x &gt; 0. <paramref name="speedInto"/> is the closing speed (m/s) and <paramref name="mass"/>
         /// the mass of what was hit (a wall: the car's own mass; an animal: its mass).
         /// </summary>
+        /// <summary>Hit severities (0..1) that burst a tyre: a side hit at ~45 km/h into a wall, a frontal one at ~55 km/h.</summary>
+        public const float PunctureSideSeverity = 0.3f, PunctureFrontSeverity = 0.45f;
+        /// <summary>Punctures per km of rough ground at <see cref="WearReferenceSpeed"/> (more at speed, like the wear).</summary>
+        public const float PuncturesPerKm = 0.25f;
+
         public void Apply(float3 normalLocal, float speedInto, float mass)
         {
             if (speedInto <= 0f) return;
@@ -62,6 +73,8 @@ namespace Rally.Vehicle
                 LightsR = math.min(1f, LightsR + 1.2f * sev * toRight);
                 Windscreen = math.min(1f, Windscreen + 0.5f * sev);
                 Body = math.min(1f, Body + 0.5f * sev);
+                // A hard frontal hit bursts the front tyre on the side that took it.
+                if (sev >= PunctureFrontSeverity) Puncture(nx > 0f ? 0 : 1);
             }
             else if (math.abs(nx) > 0.5f)
             {
@@ -71,6 +84,10 @@ namespace Rally.Vehicle
                 if (nx > 0f) { SuspensionFL = math.min(1f, SuspensionFL + sev); SuspensionRL = math.min(1f, SuspensionRL + sev); }
                 else { SuspensionFR = math.min(1f, SuspensionFR + sev); SuspensionRR = math.min(1f, SuspensionRR + sev); }
                 Body = math.min(1f, Body + 0.6f * sev);
+                // A hard side hit bursts the front tyre on that side, a harder one the rear too.
+                int side = nx > 0f ? 0 : 1;
+                if (sev >= PunctureSideSeverity) Puncture(side);
+                if (sev >= 2f * PunctureSideSeverity) Puncture(side + 2);
             }
             else
             {
@@ -90,8 +107,10 @@ namespace Rally.Vehicle
         /// Driving off the road (2026-12-02): <paramref name="metres"/> of rough ground at <paramref name="speed"/> m/s wear the
         /// suspension and the body, faster at speed (×0.3 crawling to ×2.5 flat out). Never the engine, so wear alone never
         /// retires the car; it shows on the health bar and softens the springs (CarSim reads the suspension).
+        /// Rocks also puncture a tyre now and then (<see cref="PuncturesPerKm"/>, 2026-12-02), drawn from the car's seeded
+        /// <paramref name="dice"/> so replays agree.
         /// </summary>
-        public void WearOffroad(float metres, float speed)
+        public void WearOffroad(float metres, float speed, ref RallyRandom dice)
         {
             if (metres <= 0f || Wrecked) return;
             float km = metres / 1000f * math.clamp(speed / WearReferenceSpeed, 0.3f, 2.5f);
@@ -101,6 +120,7 @@ namespace Rally.Vehicle
             SuspensionRL = math.min(1f, SuspensionRL + susp);
             SuspensionRR = math.min(1f, SuspensionRR + susp);
             Body = math.min(1f, Body + WearBodyPerKm * km);
+            if (dice.NextFloat() < PuncturesPerKm * km) Puncture(dice.Range(0, 4));
         }
 
         /// <summary>Service park: everything back to new.</summary>

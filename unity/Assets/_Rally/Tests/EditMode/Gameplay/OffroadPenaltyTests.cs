@@ -40,16 +40,17 @@ namespace Rally.Tests.Edit.Gameplay
         [Test]
         public void WearHitsSuspensionAndBodyMoreAtSpeedButNeverTheEngine()
         {
-            var slow = new CarDamage(); slow.WearOffroad(1000f, CarDamage.WearReferenceSpeed);
+            var dice = new RallyRandom(7);
+            var slow = new CarDamage(); slow.WearOffroad(1000f, CarDamage.WearReferenceSpeed, ref dice);
             Assert.AreEqual(CarDamage.WearSuspensionPerKm, slow.SuspensionAverage, 1e-5f);
             Assert.AreEqual(CarDamage.WearBodyPerKm, slow.Body, 1e-5f);
-            var fast = new CarDamage(); fast.WearOffroad(1000f, CarDamage.WearReferenceSpeed * 2f);
+            var fast = new CarDamage(); fast.WearOffroad(1000f, CarDamage.WearReferenceSpeed * 2f, ref dice);
             Assert.Greater(fast.SuspensionAverage, slow.SuspensionAverage);
             var long_ = new CarDamage();
-            for (int i = 0; i < 1000; i++) long_.WearOffroad(1000f, 40f);
+            for (int i = 0; i < 1000; i++) long_.WearOffroad(1000f, 40f, ref dice);
             Assert.AreEqual(0f, long_.Engine); Assert.IsFalse(long_.Wrecked);
             Assert.AreEqual(1f, long_.SuspensionAverage, 1e-5f);
-            Assert.LessOrEqual(long_.Total, 0.31f, "wear alone costs at most the suspension and body share of health");
+            Assert.LessOrEqual(long_.Total, 0.51f, "wear alone costs at most the suspension and body share of health, plus flat tyres");
         }
 
         [Test]

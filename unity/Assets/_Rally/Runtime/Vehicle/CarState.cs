@@ -67,6 +67,8 @@ namespace Rally.Vehicle
         /// <summary>Turbo boost 0..1 (cars with CarSpec.TurboLag &gt; 0): builds under throttle above mid revs, collapses off it.</summary>
         public float Boost;
         public bool Limiter;
+        /// <summary>Seconds left of an engine misfire (damaged engine, CarSim.MisfireFrom): power cut to CarSim.MisfirePower.</summary>
+        public float Misfire;
         public float AirborneAt, AirControl, RoadLift;
         public bool HandbrakeOn;
         public float Progress;

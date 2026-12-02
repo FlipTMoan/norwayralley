@@ -40,6 +40,23 @@ namespace Rally.Vehicle
         public const float DamageSpeedCapHealthy = 80f;
         /// <summary>Gravel roads (tracks included): no car drives faster than this (m/s); asphalt is limited only by the car itself.</summary>
         public const float GravelMaxSpeed = 120f / 3.6f;
+        /// <summary>Damage: engine damage from which the engine misfires (short power cuts, CarState.Misfire).</summary>
+        public const float MisfireFrom = 0.25f;
+        /// <summary>Misfires per second at engine damage 1 under throttle (× Engine), each <see cref="MisfireTime"/> long at <see cref="MisfirePower"/>.</summary>
+        public const float MisfirePerSecond = 3f, MisfireTime = 0.18f, MisfirePower = 0.15f;
+        /// <summary>Flat tyres: top speed on one flat / on two or more (m/s); rolling drag per flat (m/s²); sideways grip lost per flat.</summary>
+        public const float FlatMaxSpeed1 = 90f / 3.6f, FlatMaxSpeed2 = 60f / 3.6f, FlatDrag = 0.6f, FlatGripLoss = 0.12f;
+        /// <summary>Flat tyres: steering pull per flat front / rear tyre (steer units, towards the flat side); share of the radius a flat sinks.</summary>
+        public const float FlatPullFront = 0.04f, FlatPullRear = 0.02f, FlatSink = 0.3f;
+
+        /// <summary>The speed flat tyres allow (m/s), or float.MaxValue with none.</summary>
+        public static float FlatSpeedCap(in CarDamage d) => d.FlatCount == 0 ? float.MaxValue : d.FlatCount == 1 ? FlatMaxSpeed1 : FlatMaxSpeed2;
+        /// <summary>Steering pull from flat tyres: negative = towards −x (left), like CarDamage.SteeringPull.</summary>
+        public static float FlatPull(in CarDamage d)
+            => FlatPullFront * ((d.Flat(1) ? 1f : 0f) - (d.Flat(0) ? 1f : 0f)) + FlatPullRear * ((d.Flat(3) ? 1f : 0f) - (d.Flat(2) ? 1f : 0f));
+        /// <summary>The wheel's rolling radius: a flat tyre runs on the rim.</summary>
+        static float WheelRadiusNow(in CarSpec spec, in CarState s, int i) => s.Damage.Flat(i) ? spec.WheelRadius * (1f - FlatSink) : spec.WheelRadius;
+
         /// <summary>Wheelspin: m/s of slip per unit of drive demand over the surface's spin point (× Spin × SpinGain).</summary>
         public const float SlipPerGrip = 3f;
         /// <summary>Slip (m/s) at which a spinning wheel has lost the surface's full SpinLoss of traction (quadratic below it).</summary>
@@ -187,10 +204,14 @@ namespace Rally.Vehicle
             float kmh = s.Speed * 3.6f;
             if (s.WaterDepth > 0.3f) return "WATER - DRAG";
             if (!s.OnRoad) return FormattableString.Invariant($"OFF ROAD - MAX {spec.OffroadMax * 3.6f:0} KM/H");
+            int flats = s.Damage.FlatCount;
+            if (flats > 0 && FlatSpeedCap(s.Damage) < DamageSpeedCapHealthy * (1f - s.Damage.Engine))
+                return FormattableString.Invariant($"{(flats == 1 ? "FLAT TYRE" : $"{flats} FLAT TYRES")} - MAX {FlatSpeedCap(s.Damage) * 3.6f:0} KM/H - PULLS");
             if (s.Damage.Engine >= 0.1f)
             {
                 string hot = s.Damage.Radiator > 0f ? " - OVERHEATING" : "";
-                return FormattableString.Invariant($"ENGINE DAMAGED - POWER -{60f * s.Damage.Engine:0}% - MAX {DamageSpeedCapHealthy * (1f - s.Damage.Engine) * 3.6f:0} KM/H{hot}");
+                string misfire = s.Damage.Engine >= MisfireFrom ? " - MISFIRING" : "";
+                return FormattableString.Invariant($"ENGINE DAMAGED - POWER -{60f * s.Damage.Engine:0}% - MAX {DamageSpeedCapHealthy * (1f - s.Damage.Engine) * 3.6f:0} KM/H{misfire}{hot}");
             }
             if (s.Damage.Radiator > 0f) return "RADIATOR LEAKING - ENGINE OVERHEATS";
             if (s.SurfaceKind == Surface.Gravel && kmh >= GravelMaxSpeed * 3.6f - 5f) return FormattableString.Invariant($"GRAVEL - MAX {GravelMaxSpeed * 3.6f:0} KM/H");
@@ -251,8 +272,13 @@ namespace Rally.Vehicle
                 if (s.Damage.Engine >= 1f) s.Damage.Wrecked = true;
             }
             // Rough ground wears the suspension and the body per metre driven, more at speed (CarDamage.WearOffroad).
-            if (!s.OnRoad && s.Grounded && s.Speed > 0.5f) s.Damage.WearOffroad(s.Speed * dt, s.Speed);
+            if (!s.OnRoad && s.Grounded && s.Speed > 0.5f) s.Damage.WearOffroad(s.Speed * dt, s.Speed, ref s.Random);
             float health = s.Damage.Wrecked ? 0f : 1f - 0.6f * s.Damage.Engine;
+            // Damage: a sick engine misfires under throttle — short power cuts, more often the worse it is (CarExhaust pops on each).
+            if (s.Misfire > 0f) s.Misfire = math.max(0f, s.Misfire - dt);
+            else if (s.Damage.Engine >= MisfireFrom && !s.Damage.Wrecked && powerInput > 0.2f
+                     && s.Random.NextFloat() < dt * MisfirePerSecond * s.Damage.Engine) s.Misfire = MisfireTime;
+            if (s.Misfire > 0f) health *= MisfirePower;
 
             // Turbo: boost builds over TurboLag seconds under throttle once the revs are past ~40 %, and drops three times as fast.
             float boost = 1f;
@@ -273,7 +299,7 @@ namespace Rally.Vehicle
             float engineBrake = powerInput == 0f && math.abs(s.VF) > 1f
                 ? -(Sign(s.VF) * (28f + s.RoadRpm * 0.012f) * math.abs(ratio) * 0.16f)
                 : 0f;
-            s.EngineLoad = powerInput;
+            s.EngineLoad = s.Misfire > 0f ? powerInput * MisfirePower : powerInput;
 
             return new Drivetrain
             {
@@ -301,7 +327,8 @@ namespace Rally.Vehicle
         {
             s.SlideMode = input.GripMode;
             // Damage: a bent steering arm pulls and answers more slowly.
-            float steerTarget = math.clamp(input.Steer + s.Damage.SteeringPull, -1f, 1f);
+            // Flat tyres: the car pulls towards the flat side.
+            float steerTarget = math.clamp(input.Steer + s.Damage.SteeringPull + FlatPull(s.Damage), -1f, 1f);
             s.Steer = Damp(s.Steer, steerTarget, 12f * (1f - 0.5f * s.Damage.Steering), dt);
 
             RouteQuery q = default;
@@ -458,9 +485,12 @@ namespace Rally.Vehicle
                 // Damage: a sick engine runs out of breath early.
                 float damageCap = DamageSpeedCapHealthy * (1f - s.Damage.Engine);
                 if (math.abs(vF) >= damageCap && Sign(driveAccel) == Sign(vF)) driveAccel = 0f;
+                // Damage: flat tyres — a rim cannot be driven fast, and it drags.
+                if (math.abs(vF) >= FlatSpeedCap(s.Damage) && Sign(driveAccel) == Sign(vF)) driveAccel = 0f;
                 // Gravel road: no drive past 120 km/h (a slower car tops out below it by itself).
                 if (s.OnRoad && s.SurfaceKind == Surface.Gravel && math.abs(vF) >= GravelMaxSpeed && Sign(driveAccel) == Sign(vF)) driveAccel = 0f;
                 vF += driveAccel * h;
+                if (s.Damage.Flats != 0) vF -= Sign(vF) * math.min(math.abs(vF) / h, FlatDrag * s.Damage.FlatCount) * h;
                 if (drivetrain.Brake > 0f)
                 {
                     vF -= Sign(vF) * math.min(math.abs(vF) / h, 21f * drivetrain.Brake) * h;
@@ -518,7 +548,7 @@ namespace Rally.Vehicle
                 float shape = math.sin(curveC * math.atan(surface.SlipK * gm.SlipK * slip));
                 float handbrake = input.Handbrake ? 0.2f - loose * 0.06f : math.lerp(0.35f, 1f, s.SlideGrip);
                 float mu = surface.Mu * bonus * handbrake;
-                float maxLat = math.max(mu * 9.81f * surface.Peak * gm.Lateral * pl.Lateral * cosR, holdR);
+                float maxLat = math.max(mu * 9.81f * surface.Peak * gm.Lateral * pl.Lateral * cosR * (1f - FlatGripLoss * s.Damage.FlatCount), holdR);
                 float latForce = -Sign(vR) * maxLat * math.clamp(shape, 0f, 1f) * math.clamp(math.abs(vR) / 0.35f, 0f, 1f);
                 vR += latForce * h;
 
@@ -812,6 +842,15 @@ namespace Rally.Vehicle
             }
             // Damage: a crushed corner leans the body towards it.
             rollTarget += 0.06f * ((s.Damage.SuspensionFR + s.Damage.SuspensionRR) - (s.Damage.SuspensionFL + s.Damage.SuspensionRL)) * 0.5f;
+            // Flat tyres: the corner on the rim sits low (roll + = right side up, pitch + = nose down).
+            if (s.Damage.Flats != 0)
+            {
+                float drop = spec.WheelRadius * FlatSink;
+                float left = (s.Damage.Flat(0) ? 1f : 0f) + (s.Damage.Flat(2) ? 1f : 0f), right = (s.Damage.Flat(1) ? 1f : 0f) + (s.Damage.Flat(3) ? 1f : 0f);
+                float front = (s.Damage.Flat(0) ? 1f : 0f) + (s.Damage.Flat(1) ? 1f : 0f), rear = (s.Damage.Flat(2) ? 1f : 0f) + (s.Damage.Flat(3) ? 1f : 0f);
+                rollTarget += 0.5f * drop * (left - right) / spec.Track;
+                pitchTarget += 0.5f * drop * (front - rear) / spec.Wheelbase;
+            }
 
             s.Pitch = Damp(s.Pitch, pitchTarget, s.Grounded ? 10f : 2f, dt);
             s.Roll = Damp(s.Roll, rollTarget, s.Grounded ? 9f : 2f, dt);
@@ -841,15 +880,16 @@ namespace Rally.Vehicle
             {
                 float travelDown = spec.TravelDown * (1f - 0.4f * s.Damage.Suspension(i));
                 float travelUp = spec.TravelUp * (1f - 0.4f * s.Damage.Suspension(i));
-                float maxUp = R + travelDown;
+                float Rw = WheelRadiusNow(spec, s, i); // a flat sits lower: the drawn tyre sinks into the ground
+                float maxUp = Rw + travelDown;
                 var w = WheelOffset(spec, i);
                 var wxz = s.Pos.xz + f * w.y + r * w.x;
                 var world = new float3(wxz.x, ground.HeightAt(wxz), wxz.y);
                 var local = math.mul(inv, world - pos);
-                float want = local.y + R;
+                float want = local.y + Rw;
                 // Ground higher than the suspension can absorb: lift the whole body.
                 if (s.Grounded && want > maxUp) lift = math.max(lift, want - maxUp);
-                float rest = s.Grounded ? math.clamp(want, R - travelUp, maxUp) : R - travelUp * 0.6f;
+                float rest = s.Grounded ? math.clamp(want, Rw - travelUp, maxUp) : Rw - travelUp * 0.6f;
                 // Compression is instant (the ground pushes the wheel up); rebound is damped.
                 s.WheelY[i] = rest >= s.WheelY[i] ? rest : Damp(s.WheelY[i], rest, 22f, dt);
             }
@@ -861,7 +901,7 @@ namespace Rally.Vehicle
             {
                 var w = WheelOffset(spec, i);
                 var world = math.mul(rot, new float3(w.x, s.WheelY[i], w.y)) + pos;
-                float bottom = world.y - R;
+                float bottom = world.y - WheelRadiusNow(spec, s, i);
                 deficit = math.max(deficit, ground.HeightAt(world.xz) - bottom);
             }
             if (deficit > 0.005f) pos.y += deficit;

@@ -11,6 +11,8 @@ namespace Rally.Vehicle
     ///      rewrite (WebGPU); (b) on WebGL 2 (no compute buffers) the same dents are written into a copy of the
     ///      mesh with Mesh.SetVertices; (c) a cracked-windscreen decal faded in by Windscreen; (d) headlights
     ///      off per side; (e) smoke / steam from the bonnet by Engine and Radiator, sparks on scrapes;
+    ///      When the prefab has no Smoke / Sparks systems (the garage cars), both are built here with the exhaust's smoke
+    ///      material: smoke and steam rise from the bonnet front, and a flat tyre's rim throws sparks on asphalt (2026-12-02);
     ///  (f) bumper and bonnet wobble above Body 0.6 and fall off as rigidbody props above 0.9; (g) paint
     ///      scratches stamped into a damage mask render texture at the impact, which the body shader samples
     ///      by planar object-space xz (so no UV lookup is needed).
@@ -85,6 +87,7 @@ namespace Rally.Vehicle
                 var shader = StampShader != null ? StampShader : Shader.Find("Rally/DamageStamp");
                 if (shader != null) stamp = new Material(shader);
             }
+            BuildMissingEffects();
             if (Crumple != null && Crumple.sharedMesh != null) crumpleIndex = Crumple.sharedMesh.GetBlendShapeIndex("crumple");
         }
 
@@ -97,6 +100,105 @@ namespace Rally.Vehicle
             if (deformed != null) Destroy(deformed);
             if (body != null) Destroy(body);
             if (stamp != null) Destroy(stamp);
+        }
+
+        /// <summary>
+        /// Bonnet smoke and rim sparks for prefabs without them: small world-space particle systems with the exhaust's
+        /// Rally/Smoke material (nothing is built when there is no exhaust to borrow it from).
+        /// </summary>
+        void BuildMissingEffects()
+        {
+            if (Smoke != null && Sparks != null) return;
+            var pipes = TryGetComponent<CarExhaust>(out var ex) ? ex.Pipes : null;
+            var mat = pipes != null && pipes.Length > 0 && pipes[0] != null ? pipes[0].GetComponent<ParticleSystemRenderer>().sharedMaterial : null;
+            if (mat == null) return;
+            var b = BodyBoundsLocal();
+            if (Smoke == null)
+            {
+                // The bonnet's front third, a little above it: where a cracked radiator or a cooked engine vents.
+                Smoke = Particles("Bonnet smoke", mat, 120, new Vector3(0f, b.min.y + 0.62f * b.size.y, b.min.z + 0.82f * b.size.z));
+                var main = Smoke.main;
+                main.startLifetime = new ParticleSystem.MinMaxCurve(1.2f, 2.2f);
+                main.startSpeed = new ParticleSystem.MinMaxCurve(0.8f, 1.8f);
+                main.startSize = new ParticleSystem.MinMaxCurve(0.35f, 0.6f);
+                main.gravityModifier = -0.04f;
+                var shape = Smoke.shape; shape.shapeType = ParticleSystemShapeType.Box; shape.scale = new Vector3(0.6f * b.size.x, 0.4f, 0.05f); // rotated to emit up: local y runs along the bonnet
+                var size = Smoke.sizeOverLifetime; size.enabled = true; size.size = new ParticleSystem.MinMaxCurve(1f, AnimationCurve.Linear(0f, 0.6f, 1f, 2.8f));
+                var fade = Smoke.colorOverLifetime; fade.enabled = true;
+                var g = new Gradient(); g.SetKeys(new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) },
+                    new[] { new GradientAlphaKey(1f, 0f), new GradientAlphaKey(0f, 1f) });
+                fade.color = g;
+            }
+            if (Sparks == null)
+            {
+                Sparks = Particles("Rim sparks", mat, 80, Vector3.zero);
+                var main = Sparks.main;
+                main.startLifetime = new ParticleSystem.MinMaxCurve(0.15f, 0.35f);
+                main.startSpeed = new ParticleSystem.MinMaxCurve(2f, 5f);
+                main.startSize = new ParticleSystem.MinMaxCurve(0.03f, 0.07f);
+                main.startColor = new Color(1f, 0.75f, 0.3f, 1f);
+                main.gravityModifier = 1f;
+                var shape = Sparks.shape; shape.shapeType = ParticleSystemShapeType.Cone; shape.angle = 35f; shape.radius = 0.05f;
+                var em = Sparks.emission; em.rateOverTime = 0f;
+            }
+        }
+
+        /// <summary>The body renderer's box in this car's space (the model's own import scale and placement applied).</summary>
+        Bounds BodyBoundsLocal()
+        {
+            if (Body == null) return new Bounds(new Vector3(0f, 0.7f, 0f), (Vector3)bodySize);
+            var lb = Body.localBounds;
+            var m = transform.worldToLocalMatrix * Body.transform.localToWorldMatrix;
+            var box = new Bounds(m.MultiplyPoint3x4(lb.min), Vector3.zero);
+            for (int i = 1; i < 8; i++)
+                box.Encapsulate(m.MultiplyPoint3x4(new Vector3((i & 1) != 0 ? lb.max.x : lb.min.x, (i & 2) != 0 ? lb.max.y : lb.min.y, (i & 4) != 0 ? lb.max.z : lb.min.z)));
+            return box;
+        }
+
+        ParticleSystem Particles(string name, Material mat, int max, Vector3 local)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(transform, false);
+            go.transform.localPosition = local;
+            go.transform.localRotation = Quaternion.Euler(-90f, 0f, 0f); // the cone / box emits up
+            go.layer = gameObject.layer;
+            var p = go.AddComponent<ParticleSystem>();
+            p.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+            var main = p.main;
+            main.simulationSpace = ParticleSystemSimulationSpace.World;
+            main.maxParticles = max;
+            main.playOnAwake = true;
+            var em = p.emission; em.rateOverTime = 0f;
+            var shape = p.shape; shape.enabled = true;
+            var inherit = p.inheritVelocity; inherit.enabled = true; inherit.mode = ParticleSystemInheritVelocityMode.Initial; inherit.curve = 0.4f;
+            var r = go.GetComponent<ParticleSystemRenderer>();
+            r.sharedMaterial = mat;
+            r.renderMode = ParticleSystemRenderMode.Billboard;
+            r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            r.receiveShadows = false;
+            p.Play();
+            return p;
+        }
+
+        /// <summary>
+        /// A flat tyre on the rim: sparks from under that wheel on asphalt at speed (per frame, from CarEffects). Rate grows
+        /// with speed; nothing on gravel or open ground, in the air or under water.
+        /// </summary>
+        public void Rims(in CarState s, in CarSpec spec, float dt)
+        {
+            if (Sparks == null || s.Damage.Flats == 0 || !s.Grounded || s.WaterDepth > 0.2f || s.Speed < 6f) return;
+            if (!s.OnRoad || SurfaceModel.For(s.SurfaceKind).Dust) return;
+            float want = (s.Speed - 4f) * 2.5f * dt;
+            for (int i = 0; i < 4; i++)
+            {
+                if (!s.Damage.Flat(i)) continue;
+                int n = (int)want + (UnityEngine.Random.value < want - (int)want ? 1 : 0);
+                if (n == 0) continue;
+                var w = CarSim.WheelOffset(spec, i);
+                var pos = transform.TransformPoint(new Vector3(w.x, 0.05f, w.y - 0.25f));
+                var e = new ParticleSystem.EmitParams { position = pos, applyShapeToPosition = false, velocity = -transform.forward * 3f + Vector3.up * 1.5f + (Vector3)UnityEngine.Random.insideUnitSphere * 1.5f };
+                Sparks.Emit(e, n);
+            }
         }
 
         /// <summary>The body box, from the controller's spec, so impact points land on the skin.</summary>
@@ -189,9 +291,10 @@ namespace Rally.Vehicle
             if (Smoke != null)
             {
                 var em = Smoke.emission;
-                em.rateOverTime = 40f * d.Engine + 25f * d.Radiator;
+                // Little damage only wisps; a cooked engine pours (engine: dark smoke, radiator: white steam).
+                em.rateOverTime = d.Wrecked ? 50f : 40f * math.smoothstep(0.05f, 0.6f, d.Engine) + 25f * math.smoothstep(0f, 0.3f, d.Radiator) * (0.4f + 0.6f * d.Radiator);
                 var main = Smoke.main;
-                main.startColor = Color.Lerp(new Color(0.2f, 0.2f, 0.2f, 0.6f), new Color(0.9f, 0.9f, 0.9f, 0.5f), d.Radiator / math.max(0.01f, d.Engine + d.Radiator));
+                main.startColor = Color.Lerp(new Color(0.15f, 0.15f, 0.15f, 0.9f), new Color(0.95f, 0.95f, 0.95f, 0.8f), d.Radiator / math.max(0.01f, d.Engine + d.Radiator));
             }
             if (d.Body > 0.6f)
             {

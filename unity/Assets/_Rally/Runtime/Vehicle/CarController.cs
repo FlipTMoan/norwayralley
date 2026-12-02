@@ -460,14 +460,16 @@ namespace Rally.Vehicle
                 bool front = CarSim.WheelIsFront(i);
                 float spin = (front ? state.WheelSpin : state.RearSpin) * Mathf.Rad2Deg;
                 var spinT = i < WheelSpins.Length ? WheelSpins[i] : null;
+                // A flat tyre leans out and wobbles once a turn (CarSim already sank it by CarSim.FlatSink).
+                float camber = state.Damage.Flat(i) ? -Mathf.Sign(w.x) * (8f + 5f * Mathf.Sin(spin * Mathf.Deg2Rad)) : 0f;
                 if (spinT != null)
                 {
-                    pivot.localRotation = front ? Quaternion.Euler(0f, state.SteerVisual * Mathf.Rad2Deg, 0f) : Quaternion.identity;
+                    pivot.localRotation = Quaternion.Euler(0f, front ? state.SteerVisual * Mathf.Rad2Deg : 0f, camber);
                     spinT.localRotation = Quaternion.Euler(spin, 0f, 0f);
                 }
                 else
                 {
-                    pivot.localRotation = Quaternion.Euler(spin, front ? state.SteerVisual * Mathf.Rad2Deg : 0f, 0f);
+                    pivot.localRotation = Quaternion.Euler(0f, front ? state.SteerVisual * Mathf.Rad2Deg : 0f, camber) * Quaternion.Euler(spin, 0f, 0f);
                 }
             }
         }
