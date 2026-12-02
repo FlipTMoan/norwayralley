@@ -12,7 +12,9 @@ namespace Rally.UI
         public string NoteKind;          // "EASY LEFT", "HAIRPIN RIGHT", "CAUTION", "" (PaceNotes)
         public int NoteDistance;         // m in 50 m steps, 0 = now
         public string Surface;           // ASPHALT / GRAVEL / OFF ROAD / WATER
-        public float Damage;             // 0..1
+        public float Damage;             // 0..1 (the health panel shows 1 − Damage)
+        public string Parts;             // badly hurt systems: "ENGINE · SUSPENSION", "" when none
+        public string SlowReason;        // why the car is held back: "OFF ROAD - MAX 50 KM/H", "" when nothing limits it
         public string Status;            // loading / service messages
     }
 }

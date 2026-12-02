@@ -79,6 +79,30 @@ namespace Rally.Vehicle
             if (Engine >= 1f) Wrecked = true;
         }
 
+        /// <summary>Suspension wear per km of rough ground at <see cref="WearReferenceSpeed"/> (each wheel).</summary>
+        public const float WearSuspensionPerKm = 0.05f;
+        /// <summary>Body wear per km of rough ground at <see cref="WearReferenceSpeed"/>.</summary>
+        public const float WearBodyPerKm = 0.03f;
+        /// <summary>The speed the wear rates are given at: 50 km/h, the cars' rough-ground speed.</summary>
+        public const float WearReferenceSpeed = 50f / 3.6f;
+
+        /// <summary>
+        /// Driving off the road (2026-12-02): <paramref name="metres"/> of rough ground at <paramref name="speed"/> m/s wear the
+        /// suspension and the body, faster at speed (×0.3 crawling to ×2.5 flat out). Never the engine, so wear alone never
+        /// retires the car; it shows on the health bar and softens the springs (CarSim reads the suspension).
+        /// </summary>
+        public void WearOffroad(float metres, float speed)
+        {
+            if (metres <= 0f || Wrecked) return;
+            float km = metres / 1000f * math.clamp(speed / WearReferenceSpeed, 0.3f, 2.5f);
+            float susp = WearSuspensionPerKm * km;
+            SuspensionFL = math.min(1f, SuspensionFL + susp);
+            SuspensionFR = math.min(1f, SuspensionFR + susp);
+            SuspensionRL = math.min(1f, SuspensionRL + susp);
+            SuspensionRR = math.min(1f, SuspensionRR + susp);
+            Body = math.min(1f, Body + WearBodyPerKm * km);
+        }
+
         /// <summary>Service park: everything back to new.</summary>
         public void Repair() { this = default; }
     }

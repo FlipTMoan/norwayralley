@@ -1248,7 +1248,8 @@ namespace Rally.Gameplay
         void OnPhase(Phase p)
         {
             car.Frozen = p != Phase.Racing;
-            if (p == Phase.Finished) status = flow.Retired ? "RETIRED" : $"FINISHED {HudController.Clock(flow.TotalTime)}" + (flow.RedLights > 0 ? $" · {flow.RedLights} RED LIGHT{(flow.RedLights > 1 ? "S" : "")} RUN" : "");
+            if (p == Phase.Finished) status = flow.Retired ? "RETIRED" : $"FINISHED {HudController.Clock(flow.TotalTime)}" + (flow.RedLights > 0 ? $" · {flow.RedLights} RED LIGHT{(flow.RedLights > 1 ? "S" : "")} RUN" : "")
+                    + (flow.OffroadMetres >= 50f ? FormattableString.Invariant($" · {flow.OffroadMetres / 1000f:0.0} KM OFF ROAD +{flow.OffroadMetres * GameFlow.OffroadSecondsPerKm / 1000f:0} S") : "");
         }
 
         void OnRebased(double2 delta)
@@ -1419,6 +1420,7 @@ namespace Rally.Gameplay
             float carS = q.S;
             PrefetchStage(carS);
             UpdateStream(carS, FloatingOrigin.ToUtm(s.Pos), s.Yaw);
+            if (!s.OnRoad && !holding) flow.AddOffroad(s.Speed * dt);   // penalty seconds per km off the road (GameFlow)
 
             actors.Update(dt, carS, s.Pos.xz, s.Speed, CarSim.CarRadius);
             CheckRedLights(s.Pos.xz, s.Speed);
@@ -1533,6 +1535,22 @@ namespace Rally.Gameplay
             }
         }
 
+        /// <summary>The kind of the last limit logged (the text before " - "), so the log names each change once.</summary>
+        string slowKind = "";
+
+        /// <summary>The car's badly hurt systems for the health panel: "ENGINE · RADIATOR", "" when none is at 35 % or more.</summary>
+        static string DamagedParts(in CarDamage d)
+        {
+            const float bad = 0.35f;
+            var parts = new List<string>(4);
+            if (d.Engine >= bad) parts.Add("ENGINE");
+            if (d.Radiator >= bad) parts.Add("RADIATOR");
+            if (d.Steering >= bad) parts.Add("STEERING");
+            if (d.SuspensionAverage >= bad) parts.Add("SUSPENSION");
+            if (d.Body >= bad) parts.Add("BODY");
+            return string.Join(" · ", parts);
+        }
+
         void ShowHud(in RouteQuery q)
         {
             if (Hud == null) return;
@@ -1544,7 +1562,21 @@ namespace Rally.Gameplay
                 limiterTime = s.Limiter && !car.AutoShift && flow.Phase == Phase.Racing ? limiterTime + Time.deltaTime : 0f;
                 if (limiterTime > 1.5f) { limiterTime = -6f; Say("MANUAL GEARBOX ON THE LIMITER — E (RB) shifts up, G automatic", 4f); }
                 hud.Damage = car.Damage;
-                hud.Surface = s.OnRoad ? (s.SurfaceKind == Surface.Asphalt ? "ASPHALT" : "GRAVEL") : (s.WaterDepth > 0.3f ? "WATER" : "OFF ROAD");
+                hud.Parts = DamagedParts(s.Damage);
+                bool charged = flow.Phase == Phase.Racing && !flow.FreeDrive;
+                hud.Surface = s.OnRoad ? (s.SurfaceKind == Surface.Asphalt ? "ASPHALT" : "GRAVEL") : (s.WaterDepth > 0.3f ? "WATER" : "OFF ROAD")
+                    + (!s.OnRoad && charged ? FormattableString.Invariant($" +{GameFlow.OffroadSecondsPerKm:0} s/km") : "");
+                // Why the car is held back (rough ground, engine damage, overheating, gravel, water, a LOADING AHEAD hold): on the HUD, and
+                // a log line whenever the kind of limit changes ("sometimes the car goes very slowly", 2026-12-02).
+                string why = holding ? "LOADING AHEAD - CAR HELD" : CarSim.SlowReason(s, car.Spec);
+                hud.SlowReason = why;
+                string kind = why.Split(new[] { " - " }, StringSplitOptions.None)[0];
+                if (kind != slowKind)
+                {
+                    if (kind.Length > 0) RallyLog.Info(FormattableString.Invariant($"limit: {why} (at {s.SpeedKmh:0} km/h, damage {car.Damage * 100f:0}%: engine {s.Damage.Engine * 100f:0}%, radiator {s.Damage.Radiator * 100f:0}%, suspension {s.Damage.SuspensionAverage * 100f:0}%)"));
+                    else RallyLog.Info("limit: none");
+                    slowKind = kind;
+                }
                 hud.DistanceLeft = stage != null && walk == null ? math.max(0f, stage.Length - q.S) : 0f;
                 int next = turns != null ? PaceNotes.NextTurn(turns, q.S) : -1;
                 if (next >= 0)

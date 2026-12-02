@@ -12,6 +12,7 @@ namespace Rally.UI
     public sealed class HudController : MonoBehaviour
     {
         Label speed, gear, clock, penalty, noteKind, noteDist, surface, status, distLeft;
+        Label healthText, healthParts, slowReason;
         VisualElement rpmBar, damageBar, turnBox, startScreen, friends, redFlash;
         float flashUntil;
         const float FlashSeconds = 0.45f;
@@ -40,7 +41,7 @@ namespace Rally.UI
             speed = root.Q<Label>("speed"); gear = root.Q<Label>("gear"); clock = root.Q<Label>("clock");
             penalty = root.Q<Label>("penalty"); noteKind = root.Q<Label>("noteKind"); noteDist = root.Q<Label>("noteDist");
             surface = root.Q<Label>("surface"); status = root.Q<Label>("status"); distLeft = root.Q<Label>("distLeft");
-            rpmBar = root.Q("rpmBar"); damageBar = root.Q("damageBar"); turnBox = root.Q("turnBox"); redFlash = root.Q("redFlash");
+            rpmBar = root.Q("rpmBar"); damageBar = root.Q("damageBar"); healthText = root.Q<Label>("healthText"); healthParts = root.Q<Label>("healthParts"); slowReason = root.Q<Label>("slowReason"); turnBox = root.Q("turnBox"); redFlash = root.Q("redFlash");
             if (!TryGetComponent<LogWindow>(out _)) gameObject.AddComponent<LogWindow>();   // the log window ships with the HUD, no scene edit needed
             startScreen = root.Q("startScreen"); friends = root.Q("friends");
             startInfo = root.Q<Label>("startInfo"); roomStatus = root.Q<Label>("roomStatus"); roomCode = root.Q<TextField>("roomCode");
@@ -313,7 +314,13 @@ namespace Rally.UI
             }
             surface.text = f.Surface;
             distLeft.text = f.DistanceLeft > 0 ? $"{f.DistanceLeft / 1000f:0.00} km" : "";
-            damageBar.style.width = Length.Percent(f.Damage * 100f);
+            float health = 1f - Mathf.Clamp01(f.Damage);
+            damageBar.style.width = Length.Percent(health * 100f);
+            damageBar.EnableInClassList("worn", health < 0.7f && health >= 0.4f);
+            damageBar.EnableInClassList("bad", health < 0.4f);
+            if (healthText != null) healthText.text = $"CAR {Mathf.RoundToInt(health * 100f)}%";
+            if (healthParts != null) healthParts.text = f.Parts ?? "";
+            if (slowReason != null) slowReason.text = menu ? "" : f.SlowReason ?? "";
             if (menu) { if (startInfo != null) startInfo.text = f.Status ?? ""; }
             else status.text = f.Status ?? "";
         }

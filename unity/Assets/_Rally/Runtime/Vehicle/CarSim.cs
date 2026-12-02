@@ -176,6 +176,27 @@ namespace Rally.Vehicle
         }
 
         /// <summary>car.js:838 updateDrivetrain: revs, auto/manual box, limiter, torque at the wheels and engine braking. Once per frame.</summary>
+        /// <summary>
+        /// Why the car is held back right now, for the HUD and the log (2026-12-02: "sometimes the car goes very slowly"):
+        /// the same limits the substep applies — rough ground, engine damage, overheating, gravel, water — or "" when none.
+        /// The gravel limit is named only near it.
+        /// </summary>
+        public static string SlowReason(in CarState s, in CarSpec spec)
+        {
+            if (s.Damage.Wrecked) return "ENGINE DEAD";
+            float kmh = s.Speed * 3.6f;
+            if (s.WaterDepth > 0.3f) return "WATER - DRAG";
+            if (!s.OnRoad) return FormattableString.Invariant($"OFF ROAD - MAX {spec.OffroadMax * 3.6f:0} KM/H");
+            if (s.Damage.Engine >= 0.1f)
+            {
+                string hot = s.Damage.Radiator > 0f ? " - OVERHEATING" : "";
+                return FormattableString.Invariant($"ENGINE DAMAGED - POWER -{60f * s.Damage.Engine:0}% - MAX {DamageSpeedCapHealthy * (1f - s.Damage.Engine) * 3.6f:0} KM/H{hot}");
+            }
+            if (s.Damage.Radiator > 0f) return "RADIATOR LEAKING - ENGINE OVERHEATS";
+            if (s.SurfaceKind == Surface.Gravel && kmh >= GravelMaxSpeed * 3.6f - 5f) return FormattableString.Invariant($"GRAVEL - MAX {GravelMaxSpeed * 3.6f:0} KM/H");
+            return "";
+        }
+
         public static Drivetrain UpdateDrivetrain(ref CarState s, in CarSpec spec, in CarInput input, float dt)
         {
             float throttle = math.clamp(input.Throttle, 0f, 1f);
@@ -229,6 +250,8 @@ namespace Rally.Vehicle
                 s.Damage.Engine = math.min(1f, s.Damage.Engine + dt * s.Damage.Radiator * 0.02f * hot);
                 if (s.Damage.Engine >= 1f) s.Damage.Wrecked = true;
             }
+            // Rough ground wears the suspension and the body per metre driven, more at speed (CarDamage.WearOffroad).
+            if (!s.OnRoad && s.Grounded && s.Speed > 0.5f) s.Damage.WearOffroad(s.Speed * dt, s.Speed);
             float health = s.Damage.Wrecked ? 0f : 1f - 0.6f * s.Damage.Engine;
 
             // Turbo: boost builds over TurboLag seconds under throttle once the revs are past ~40 %, and drops three times as fast.

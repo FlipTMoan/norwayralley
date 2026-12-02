@@ -372,6 +372,23 @@ before the first step.
 metres, `end-N`, `bend`, `hairpin`, `tunnel`, `tunnelin`, `bridge`, `side-N` for a view across the line at the finish, or
 `@LAT,LON,YAWDEG`; CAM 1 overhead, 2 chase, 3 seat) and logs the surface the car reads, the arrow and the gate.
 
+## Off road, car health and why the car is slow
+
+Driving off the road costs **10 s per km** on a stage (counted per metre, onto the red penalty next to the clock;
+`GameFlow.OffroadSecondsPerKm`). The surface label reads `OFF ROAD +10 s/km` while it counts, and the finish line names the
+distance (`1.2 KM OFF ROAD +12 S`). Free drive is not charged. Rough ground also **wears the car**: 5 % suspension and 3 % body
+per km at 50 km/h, from ×0.3 crawling to ×2.5 flat out (`CarDamage.WearOffroad`). Worn springs are softer; wear never
+touches the engine, so it never retires the car on its own.
+
+The health panel at the bottom right shows `CAR 87%` over a bar of what is left: green, amber under 70 %, red under 40 %.
+Systems at 35 % damage or more are named under it (`ENGINE · RADIATOR · SUSPENSION`).
+
+When something holds the car back, an orange line above the speed says what (`CarSim.SlowReason`):
+`OFF ROAD - MAX 50 KM/H`, `ENGINE DAMAGED - POWER -30% - MAX 144 KM/H - OVERHEATING`, `RADIATOR LEAKING - ENGINE OVERHEATS`
+(a holed radiator keeps hurting the engine, so the car gets slower and slower), `GRAVEL - MAX 120 KM/H` (near it),
+`WATER - DRAG`, `LOADING AHEAD - CAR HELD`. Each change of limit is logged as a `limit:` line with the speed and the damage per
+system (F2).
+
 ## Log window
 
 The log starts minimised to the **LOG bar** in the top row (next to MENU / MAP / ?; top-left on the start screen). Its

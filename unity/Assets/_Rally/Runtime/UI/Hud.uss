@@ -18,8 +18,16 @@
 .rpmBar { height: 100%; width: 0%; background-color: rgb(255, 196, 64); }
 .rpmBar.redline { background-color: rgb(255, 60, 40); }
 .surface { font-size: 12px; margin-left: 24px; margin-bottom: 8px; }
-.damage { width: 120px; height: 8px; margin-left: auto; margin-bottom: 10px; background-color: rgba(0, 0, 0, 0.5); }
-.damageBar { height: 100%; width: 0%; background-color: rgb(255, 60, 40); }
+/* Car health (2026-12-02): "CAR 87%", a bar of what is left (green, amber under 70 %, red under 40 %), badly hurt parts under it. */
+.health { margin-left: auto; margin-bottom: 4px; align-items: flex-end; }
+.healthText { font-size: 12px; margin-bottom: 3px; color: rgb(255, 255, 255); }
+.damage { width: 120px; height: 8px; background-color: rgba(0, 0, 0, 0.5); }
+.damageBar { height: 100%; width: 100%; background-color: rgb(80, 210, 90); }
+.damageBar.worn { background-color: rgb(255, 170, 40); }
+.damageBar.bad { background-color: rgb(255, 60, 40); }
+.healthParts { font-size: 10px; margin-top: 3px; color: rgb(255, 90, 70); }
+/* Why the car is held back (OFF ROAD - MAX 50 KM/H, ENGINE DAMAGED ...): above the status line. */
+.slowReason { position: absolute; bottom: 82px; left: 0; right: 0; -unity-text-align: middle-center; font-size: 13px; color: rgb(255, 150, 40); }
 .status { position: absolute; bottom: 60px; left: 0; right: 0; -unity-text-align: middle-center; font-size: 14px; color: rgb(255, 255, 255); }
 
 /* Start screen (tidied 2026-11-20): one centred column in a ScrollView (HudController sets the column's min-height to the
