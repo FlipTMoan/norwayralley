@@ -14,6 +14,8 @@ Tests: `Assets/_Rally/Tests/EditMode/World` (Rally.Tests.Edit).
    (`Runtime/World/Resources/House/House.shader`, loaded by `TileWorld.HouseMaterial`; the style's vertex-colour material is the
    fallback): `Buildings.Build` writes metres along / up each face (UV0) and the face's code, trim, eaves, gable rise, storey
    height, window spacing, length and door (UV1, UV2), the shader draws the cladding, windows, door, plinth and roof covering.
+   Roofs: a near-rectangle is built as its box with a gable, an L/T outline keeps its walls under cross gables
+   (`Buildings.RoofParts`), only flat styles (modern blocks, offices) or irregular outlines are flat.
    Close-ups: `PreviewShots -previewHouses` (the nearest house of each kind, logged with its style).
    Houses also keep their footprint rings (`BuildingSet.Rings`, metres from each `FootprintBox` centre): `TileWorld`
    implements `ISolidGround.FootprintPush` over the coarse tiles within 50 m of the car (`Footprints`), which the car uses

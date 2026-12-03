@@ -819,7 +819,8 @@ flowchart LR
   M --> H[Rally/House shader<br/>boards · windows · door · plinth · roof covering]
 ```
 
-`Buildings.Build` builds a near-rectangular footprint (≥ 85 % of its oriented box) as that box with a gable, writes each face's
+`Buildings.Build` builds a near-rectangular footprint (≥ 85 % of its oriented box) as that box with a gable, an L/T outline
+under cross gables (`RoofParts`: ≤ 6 rectangles from slabs of the outline, wings run into the main roof), writes each face's
 metres (UV0) and its parameters (UV1: code, trim, eaves, gable rise; UV2: storey height, window spacing, length, door), and
 `Rally/House` (Resources/House) draws the facade from them with no textures, fading the patterns by pixel size.
 

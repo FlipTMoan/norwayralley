@@ -4,7 +4,8 @@
 //      on a flat roof (u, v) = metres in the plane.
 // UV1: x = code (below), y = trim colour as an sRGB 24-bit integer, z = eaves height above the ground level, w = the gable's rise
 //      (0 on a wall that is not a gable end): windows fit under the eaves, on a gable end under the roof line.
-// UV2: x = storey height, y = window spacing (0: no windows), z = the face's length, w = the door's u (−1: no door).
+// UV2: x = storey height, y = window spacing (0: no windows), z = the face's length, w = the door's u (−1: no door; −2: a gable of a
+//      roof part over an L/T footprint, whose wall below has no rise, so only windows wholly above the eaves).
 // Code = mode (0 wall, 1 pitched roof, 2 flat roof) + 4 × cladding (HouseStyles Cladding) + 32 × window style (WindowStyle)
 //      + 128 × roof covering (HouseStyles.Roofs index) + 1024 × dark window frames.
 // Detail fades into the flat colours with distance, so nothing shimmers far away.
@@ -236,7 +237,8 @@ Shader "Rally/House"
                         // The window's top must clear the ceiling at both its sides (gable ends: the roof line).
                         float lx = cx - ws.x * 0.5, rx = cx + ws.x * 0.5;
                         float ceilL = eaves + (rise > 0 ? rise * (1 - abs(2 * lx / len - 1)) : 0), ceilR = eaves + (rise > 0 ? rise * (1 - abs(2 * rx / len - 1)) : 0);
-                        bool fits = level >= 0 && cy + ws.y * 0.5 + 0.25 < min(ceilL, ceilR) && lx > 0.35 && rx < len - 0.35;
+                        bool fits = level >= 0 && cy + ws.y * 0.5 + 0.25 < min(ceilL, ceilR) && lx > 0.35 && rx < len - 0.35
+                                    && (door > -1.5 || cy - ws.y * 0.5 > eaves + 0.15);   // a roof part's gable (−2): only windows above the eaves
                         bool clearOfDoor = door < 0 || level > 0.5 || abs(cx - door) > ws.x * 0.5 + 0.9;
                         if (fits && clearOfDoor)
                         {

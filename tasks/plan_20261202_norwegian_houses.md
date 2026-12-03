@@ -134,12 +134,12 @@ shares, not from the photo mix._
 |---|---|---|
 | detached | gable 92, hipped 6, other 2 | by era: pre-1950 81 % 36–45°; 1950–80 62 % 26–35°; 1980–2000 26–45° even; 2000+ 30 % ≤ 25°, 41 % 26–35° |
 | terraced | gable 62, skillion 31, flat 7 | 25° median |
-| small apartments | gable 53, flat 39, hipped 8 | 30° |
-| large apartments | flat 97 | — |
+| small apartments | gable 53, flat 39, hipped 8 [P]; **used:** pre-1950 gable 70 / hipped 30, 1950–80 gable 60 / flat 30 / hipped 10, 1980+ gable 50 / flat 45 / hipped 5 (owner 2026-12-03: flat only on modern buildings and offices) | 30° |
+| large apartments | flat 97 [P]; **used:** pre-1950 hipped / gable, 1950–80 flat 85, 1980+ flat 97 | — |
 | farmhouse, barn | gable ~100 (barn gambrel 10 [E]) | 35° |
 | cabin | gable | 25° (plan rules 22–35° [S]) |
 | garage/shed | gable 60, skillion 30, flat 10 [E] | 25° |
-| commercial | flat 60, gable 40 [E] | 20° |
+| commercial | flat 60, gable 40 [E]; **used:** pre-1950 gable 80 / hipped 20, 1950–80 flat 50, 1980+ flat 65 | 20° |
 - Overhang: small (0.3–0.5 m) on 99 % of detached; none on 83 % of large apartments.
 
 ### 3.5 Roof covering and colour (homes) [P]
@@ -204,3 +204,9 @@ shares, not from the photo mix._
   ≥ 85 % of their oriented box are built as the box with a gable (most OSM houses have small notches, so they were all flat).
   Pattern anti-aliasing by pixel footprint (12 cm boards swirled at 30 m). Tests: `HouseMeshTests` (notched → pitched, L keeps
   its outline, UVs and door); EM 562 + 3 / PM 37 green. Shots: scratchpad houses3/. WebGL 2 dev build (Chrome): Rally/House compiles and draws (pitched white houses at a distance), no console errors; no close-up there yet (the drive spawned in a field, DTM paused).
+- **Owner, 2026-12-03: "Most roof should not be horizontal in norway, only modern buildings and officies etc have."** Two
+  causes: every footprint that was not a near-rectangle got a flat roof (most of a town centre), and the survey's flat shares
+  were applied to every era. Now `Buildings.RoofParts` splits near-orthogonal outlines into ≤ 6 rectangles with a gable each
+  (wings run into the main roof by half their span; their gable windows stay above the eaves, UV2.w = −2), and flat roofs are
+  era-gated (§3.4 "used"); `HouseStyles.Generator` 2. Tests: L/T split, round tower flat, no flat detached house, flat only on
+  modern blocks / offices / new terraces / sheds; EM 567 / PM 37 green. Shots: scratchpad roofs/.

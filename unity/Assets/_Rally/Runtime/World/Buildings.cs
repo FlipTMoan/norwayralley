@@ -138,7 +138,8 @@ namespace Rally.World
             var origin = key.Origin;
             var region = HouseStyles.RegionAt(Proj.ToLatLon(origin + new double2(key.SizeM / 2, key.SizeM / 2)));
             var b = new Builder();
-            var ring = new List<float2>(32); var face = new List<float3>(32); var fuv = new List<float2>(32); var scratch2 = new List<float2>(32); var scratchTris = new List<int>(64);
+            var ring = new List<float2>(32); var face = new List<float3>(32); var fuv = new List<float2>(32);
+            var parts = new List<RoofPart>(8); var scratchQ = new List<float2>(32); var scratchX = new List<float>(32); var scratchY = new List<float>(16); var scratch2 = new List<float2>(32); var scratchTris = new List<int>(64);
             foreach (var poly in features.Buildings)
             {
                 if (set.Count >= MaxPerTile) break;
@@ -170,19 +171,35 @@ namespace Rally.World
                 var style = HouseStyles.For(poly.Id, poly.Tags, HouseStyles.KindFor(poly.Tags, family, area, levels), region, length, area);
                 float eaves = TaggedEaves(poly.Tags, out var tagged) ? tagged : HouseStyles.EavesFor(style);
                 bool flat = style.Shape == RoofShape.Flat;
-                // A footprint that nearly fills its oriented box (OSM outlines of houses often carry small notches and bays: more
-                // than four corners, so no gable before) is built as that box with a pitched roof (plan §2.2: the simplest that looks
-                // right; L/T shapes keep their outline and a flat roof until phase 3).
-                if (!flat && ring.Count > 4 && umax - umin <= 90f && vmax - vmin <= 60f && area >= 0.85f * (umax - umin) * (vmax - vmin))
+                // The roof (owner 2026-12-03: "most roofs should not be horizontal in Norway, only modern buildings and offices"):
+                //  - a footprint that nearly fills its oriented box (OSM outlines carry small notches and bays) is built as that box
+                //    with a gable, its gable-end walls rising into the triangles;
+                //  - an L, T or other near-orthogonal outline keeps its walls and gets a gable over each rectangle of it
+                //    (RoofParts: cross gables, each wing's end running into the main roof);
+                //  - only a flat style (modern blocks, offices) or an outline that is neither gets a flat roof.
+                parts.Clear();
+                bool box = false;
+                if (!flat)
                 {
-                    ring.Clear();
-                    ring.Add(c + u * umin + v * vmin); ring.Add(c + u * umax + v * vmin); ring.Add(c + u * umax + v * vmax); ring.Add(c + u * umin + v * vmax);
-                    longest = umax - umin >= vmax - vmin ? 0 : 1;
+                    if (ring.Count == 4) box = true;
+                    else if (umax - umin <= 90f && vmax - vmin <= 60f && area >= 0.85f * (umax - umin) * (vmax - vmin))
+                    {
+                        ring.Clear();
+                        ring.Add(c + u * umin + v * vmin); ring.Add(c + u * umax + v * vmin); ring.Add(c + u * umax + v * vmax); ring.Add(c + u * umin + v * vmax);
+                        longest = umax - umin >= vmax - vmin ? 0 : 1;
+                        box = true;
+                    }
+                    else RoofParts(ring, c, u, v, area, parts, scratchQ, scratchX, scratchY);
+                    if (box)
+                    {
+                        int k = longest;
+                        parts.Add(new RoofPart { P0 = ring[k], P1 = ring[(k + 1) % 4], P2 = ring[(k + 2) % 4], P3 = ring[(k + 3) % 4] });
+                    }
                 }
-                float span = math.min(length, width);   // the gable's width
-                float rise = math.clamp(span * 0.5f * math.tan(math.radians(style.PitchDeg)), 0.3f, 8f);
+                bool pitched = parts.Count > 0;
+                float tanPitch = math.tan(math.radians(style.PitchDeg));
+                float RiseOf(in RoofPart q) => math.clamp(math.distance(q.P1, q.P2) * 0.5f * tanPitch, 0.3f, 8f);
                 float sink = 0.4f + s * math.max(length, width) * 0.5f;   // foundations reach the downhill ground
-                bool pitched = ring.Count == 4 && !flat;
                 var wall = Hex(HouseStyles.WallRgb(style));
                 var roof = Hex(pitched ? HouseStyles.RoofRgb(style) : HouseStyles.Roofs[HouseStyles.Membrane]);
                 float lip = pitched ? 0 : 0.3f;   // flat roofs: a low parapet lip so big buildings read as blocks, not slabs
@@ -195,7 +212,8 @@ namespace Rally.World
                 float spacing = HouseStyles.WindowSpacing(style);
                 int doorEdge = HouseStyles.HasDoor(style) ? longest : -1;
                 float doorAt = 0.2f + 0.6f * (float)((ulong)poly.Id * 0x9E3779B97F4A7C15UL >> 40) / (1 << 24);
-                int e1g = pitched ? (longest + 1) % 4 : -1, e3g = pitched ? (longest + 3) % 4 : -1;   // the gable ends
+                float boxRise = box ? RiseOf(parts[0]) : 0;
+                int e1g = box ? (longest + 1) % 4 : -1, e3g = box ? (longest + 3) % 4 : -1;   // the box's gable ends
                 // Walls: one quad per edge, normal outward (the ring is CCW so outward = (dy, -dx)); UV0 = metres along it and up
                 // from the ground level h.
                 for (int i = 0; i < ring.Count; i++)
@@ -203,7 +221,7 @@ namespace Rally.World
                     float2 a = ring[i], d = ring[(i + 1) % ring.Count];
                     float2 e = d - a; float2 outward = math.normalize(new float2(e.y, -e.x));
                     float len = math.length(e);
-                    float gableRise = i == e1g || i == e3g ? rise : 0;
+                    float gableRise = i == e1g || i == e3g ? boxRise : 0;
                     float doorU = i == doorEdge && len > 3f ? math.clamp(doorAt * len, 1.2f, len - 1.2f) : -1;
                     b.P1 = new float4(wallCode, trim, eaves + lip, gableRise);
                     b.P2 = new half4((half)2.7f, (half)spacing, (half)len, (half)doorU);
@@ -212,51 +230,54 @@ namespace Rally.World
                     fuv.Add(new float2(0, y0 - h)); fuv.Add(new float2(len, y0 - h)); fuv.Add(new float2(len, top - h)); fuv.Add(new float2(0, top - h));
                     b.Face(face, fuv, new float3(outward.x, 0, outward.y), wall, scratch2, scratchTris);
                 }
-                if (pitched)
+                float maxRise = 0;
+                foreach (var part in parts)
                 {
-                    // Gable: ridge from the midpoint of one short edge to the other, raised by `rise`.
-                    int e0 = longest, e1 = e1g, e2 = (longest + 2) % 4, e3 = e3g;
-                    float2 m1 = (ring[e1] + ring[e2]) / 2, m3 = (ring[e3] + ring[e0]) / 2;
+                    // Gable over P0..P3 (P0→P1 an eave, P1→P2 a gable end): ridge between the gable ends' midpoints, raised by its rise.
+                    float rise = RiseOf(part); maxRise = math.max(maxRise, rise);
+                    float span = math.distance(part.P1, part.P2);
+                    float2 m1 = (part.P1 + part.P2) / 2, m3 = (part.P3 + part.P0) / 2;
                     var r1 = new float3(m1.x, y1 + rise, m1.y); var r2 = new float3(m3.x, y1 + rise, m3.y);
-                    float3 P(int i) => new float3(ring[i].x, y1, ring[i].y);
+                    float3 P(float2 q) => new float3(q.x, y1, q.y);
                     // Roof slopes: UV0 = metres along the eaves and up the slope.
                     float slopeLen = math.sqrt(rise * rise + span * span * 0.25f);
                     b.P1 = new float4(1 + 128 * cover, trim, eaves, 0);
-                    void Slope(int from, int to, float3 ra, float3 rb)
+                    void Slope(float2 from, float2 to, float3 ra, float3 rb)
                     {
-                        float2 o = ring[from], dir = math.normalize(ring[to] - ring[from]);
+                        float2 dir = math.normalize(to - from);
                         face.Clear(); fuv.Clear();
                         face.Add(P(from)); face.Add(P(to)); face.Add(ra); face.Add(rb);
-                        fuv.Add(new float2(0, 0)); fuv.Add(new float2(math.dot(ring[to] - o, dir), 0));
-                        fuv.Add(new float2(math.dot(ra.xz - o, dir), slopeLen)); fuv.Add(new float2(math.dot(rb.xz - o, dir), slopeLen));
+                        fuv.Add(new float2(0, 0)); fuv.Add(new float2(math.dot(to - from, dir), 0));
+                        fuv.Add(new float2(math.dot(ra.xz - from, dir), slopeLen)); fuv.Add(new float2(math.dot(rb.xz - from, dir), slopeLen));
                         b.Face(face, fuv, new float3(0, 1, 0), roof, scratch2, scratchTris);
                     }
-                    Slope(e0, e1, r1, r2);
-                    Slope(e2, e3, r2, r1);
-                    // Gable triangles: the wall above the eaves, its windows under the roof line (UV1.w = rise).
-                    void Gable(int from, int to, float3 ridge)
+                    Slope(part.P0, part.P1, r1, r2);
+                    Slope(part.P2, part.P3, r2, r1);
+                    // Gable triangles: the wall above the eaves, its windows under the roof line (UV1.w = rise). On the box the walls
+                    // below carry the rise too, so a window may straddle the eaves; on a part (UV2.w = −2) the windows stay above them.
+                    void Gable(float2 from, float2 to, float3 ridge)
                     {
-                        float len = math.distance(ring[from], ring[to]);
-                        float2 g = math.normalize(new float2(ring[to].y - ring[from].y, -(ring[to].x - ring[from].x)));
+                        float len = math.distance(from, to);
+                        float2 g = math.normalize(new float2(to.y - from.y, -(to.x - from.x)));
                         b.P1 = new float4(wallCode, trim, eaves, rise);
-                        b.P2 = new half4((half)2.7f, (half)spacing, (half)len, (half)(-1f));
+                        b.P2 = new half4((half)2.7f, (half)spacing, (half)len, (half)(box ? -1f : -2f));
                         face.Clear(); fuv.Clear();
                         face.Add(P(from)); face.Add(P(to)); face.Add(ridge);
                         fuv.Add(new float2(0, eaves)); fuv.Add(new float2(len, eaves)); fuv.Add(new float2(len * 0.5f, eaves + rise));
                         b.Face(face, fuv, new float3(g.x, 0, g.y), wall, scratch2, scratchTris);
                     }
-                    Gable(e1, e2, r1);
-                    Gable(e3, e0, r2);
+                    Gable(part.P1, part.P2, r1);
+                    Gable(part.P3, part.P0, r2);
                 }
-                else
+                if (!pitched)
                 {
-                    // Flat roof (and three-corner footprints): UV0 = metres in the plane.
+                    // Flat roof: UV0 = metres in the plane.
                     b.P1 = new float4(2 + 128 * cover, trim, eaves, 0);
                     face.Clear(); fuv.Clear();
                     foreach (var p in ring) { face.Add(new float3(p.x, top, p.y)); fuv.Add(p - c); }
                     b.Face(face, fuv, new float3(0, 1, 0), roof, scratch2, scratchTris);
                 }
-                set.Boxes.Add(new FootprintBox { Centre = new double2(cUtm.E, cUtm.N), Yaw = math.atan2(u.x, u.y), HalfLength = length / 2, HalfWidth = width / 2, Height = eaves + (pitched ? rise : lip) });
+                set.Boxes.Add(new FootprintBox { Centre = new double2(cUtm.E, cUtm.N), Yaw = math.atan2(u.x, u.y), HalfLength = length / 2, HalfWidth = width / 2, Height = eaves + (pitched ? maxRise : lip) });
                 var rel = new float2[ring.Count];
                 for (int i = 0; i < ring.Count; i++) rel[i] = ring[i] - c;
                 set.Rings.Add(rel);
@@ -266,6 +287,100 @@ namespace Rally.World
             }
             if (b.Idx.Count > 0) set.Mesh = ToMesh(b);
             return set;
+        }
+
+        /// <summary>One gable of a roof: P0→P1 and P2→P3 are the eaves, P1→P2 and P3→P0 the gable ends (counter-clockwise).</summary>
+        public struct RoofPart { public float2 P0, P1, P2, P3; }
+
+        /// <summary>
+        /// Splits a near-orthogonal footprint into at most <see cref="MaxRoofParts"/> rectangles in its oriented frame (u, v), each
+        /// a gable along its longer side: slabs between the corners' (clustered) coordinates along one axis, the inside intervals
+        /// across each slab, equal neighbours merged; the axis giving fewer rectangles wins. A gable end that lies inside the
+        /// footprint (a wing meeting the main body) is run on into it by up to half its span, so the wing's roof ends under the main
+        /// roof instead of in a wall. Leaves <paramref name="parts"/> empty when the rectangles do not cover the footprint (±15 %).
+        /// </summary>
+        public static void RoofParts(List<float2> ring, float2 c, float2 u, float2 v, float area, List<RoofPart> parts, List<float2> q, List<float> xs, List<float> ys)
+        {
+            parts.Clear();
+            q.Clear();
+            foreach (var p in ring) q.Add(new float2(math.dot(p - c, u), math.dot(p - c, v)));
+            var best = new List<float4>(); var cur = new List<float4>();
+            for (int axis = 0; axis < 2; axis++)
+            {
+                cur.Clear();
+                if (!Slabs(q, axis, xs, ys, cur)) continue;
+                float sum = 0; foreach (var r in cur) sum += (r.y - r.x) * (r.w - r.z);
+                if (sum < 0.85f * area || sum > 1.15f * area) continue;
+                if (best.Count == 0 || cur.Count < best.Count) { best.Clear(); best.AddRange(cur); }
+            }
+            foreach (var r in best)   // (umin, umax, vmin, vmax)
+            {
+                float2 W(float pu, float pv) => c + u * pu + v * pv;
+                RoofPart part = r.y - r.x >= r.w - r.z
+                    ? new RoofPart { P0 = W(r.x, r.z), P1 = W(r.y, r.z), P2 = W(r.y, r.w), P3 = W(r.x, r.w) }
+                    : new RoofPart { P0 = W(r.y, r.z), P1 = W(r.y, r.w), P2 = W(r.x, r.w), P3 = W(r.x, r.z) };
+                float span = math.distance(part.P1, part.P2);
+                float2 along = math.normalize(part.P1 - part.P0);
+                float Run(float2 mid, float2 dir)
+                {
+                    if (!Geometry2D.PointInRing(mid + dir * 0.1f, ring)) return 0;
+                    for (float d = span * 0.5f; d > 0.2f; d *= 0.5f)
+                        if (Geometry2D.PointInRing(mid + dir * d, ring)) return d;
+                    return 0;
+                }
+                float e1 = Run((part.P1 + part.P2) / 2, along), e3 = Run((part.P3 + part.P0) / 2, -along);
+                part.P1 += along * e1; part.P2 += along * e1; part.P3 -= along * e3; part.P0 -= along * e3;
+                parts.Add(part);
+            }
+        }
+
+        public const int MaxRoofParts = 6;
+
+        /// <summary>Rectangles (umin, umax, vmin, vmax) of the footprint <paramref name="q"/> in slabs across <paramref name="axis"/>; false past <see cref="MaxRoofParts"/>.</summary>
+        static bool Slabs(List<float2> q, int axis, List<float> xs, List<float> ys, List<float4> rects)
+        {
+            xs.Clear();
+            foreach (var p in q) xs.Add(axis == 0 ? p.x : p.y);
+            xs.Sort();
+            // Cluster coordinates within 0.4 m (OSM corners are a few centimetres off), each cluster at its mean.
+            int w = 0;
+            for (int i = 0; i < xs.Count;)
+            {
+                int j = i; float sum = 0;
+                while (j < xs.Count && xs[j] - xs[i] < 0.4f) sum += xs[j++];
+                xs[w++] = sum / (j - i); i = j;
+            }
+            xs.RemoveRange(w, xs.Count - w);
+            for (int k = 0; k + 1 < xs.Count; k++)
+            {
+                float x0 = xs[k], x1 = xs[k + 1], mid = (x0 + x1) * 0.5f;
+                ys.Clear();
+                for (int i = 0; i < q.Count; i++)
+                {
+                    float2 a = q[i], b = q[(i + 1) % q.Count];
+                    float ax = axis == 0 ? a.x : a.y, bx = axis == 0 ? b.x : b.y, ay = axis == 0 ? a.y : a.x, by = axis == 0 ? b.y : b.x;
+                    if ((ax <= mid) == (bx <= mid)) continue;
+                    ys.Add(ay + (by - ay) * (mid - ax) / (bx - ax));
+                }
+                ys.Sort();
+                int start = rects.Count;
+                for (int i = 0; i + 1 < ys.Count; i += 2)
+                {
+                    float y0 = ys[i], y1 = ys[i + 1];
+                    if (y1 - y0 < 0.3f) continue;
+                    // The same interval as a rectangle ending where this slab starts: extend that one.
+                    bool merged = false;
+                    for (int r = 0; r < start; r++)
+                    {
+                        var o = rects[r];
+                        if (math.abs(o.y - x0) < 0.01f && math.abs(o.z - y0) < 0.3f && math.abs(o.w - y1) < 0.3f) { o.y = x1; rects[r] = o; merged = true; break; }
+                    }
+                    if (!merged) rects.Add(new float4(x0, x1, y0, y1));
+                }
+                if (rects.Count > MaxRoofParts) return false;
+            }
+            if (axis == 1) for (int r = 0; r < rects.Count; r++) { var o = rects[r]; rects[r] = new float4(o.z, o.w, o.x, o.y); }
+            return rects.Count > 0;
         }
 
         static Color32 Hex(uint rgb) => new Color32((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb, 255);

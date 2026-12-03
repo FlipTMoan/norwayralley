@@ -710,3 +710,10 @@
   together with when the start came and how much streaming work fell into the racing window (apply.coarse calls, splats).
 - Pre-painting the standard sign faces was the suggested fix; the per-face log showed text faces were 59 % (Drammen) and
   87 % (Lillehammer) of the paint time. Measure the split before building an asset pipeline for the smaller part.
+
+## 2026-12-03: survey shares need a look at the whole picture (flat roofs)
+- **Mistake:** house roofs were flat wherever the footprint was not a near-rectangle, and the photo survey's flat-roof shares
+  for blocks were applied to every era; the owner saw a mostly flat-roofed town ("most roofs should not be horizontal in
+  Norway, only modern buildings and offices").
+- **Rule:** after tuning a distribution, check the *rendered* share (an overview shot of a town and a suburb), not only the
+  table: geometry fallbacks can override the picked style. Gate attributes that are era-typical (flat roofs) by era.

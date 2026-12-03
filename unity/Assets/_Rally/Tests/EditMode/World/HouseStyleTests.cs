@@ -84,6 +84,24 @@ namespace Rally.Tests.World
         }
 
         [Test]
+        public void FlatRoofsOnlyOnModernBlocksOfficesAndShops()
+        {
+            // Owner 2026-12-03: "most roofs should not be horizontal in Norway, only modern buildings and offices".
+            foreach (HouseKind kind in System.Enum.GetValues(typeof(HouseKind)))
+                for (long id = 1; id <= 2000; id++)
+                {
+                    var s = HouseStyles.For(id, null, kind, HouseRegion.Ostlandet, 12f, 120f);
+                    if (s.Shape != RoofShape.Flat) continue;
+                    bool modernBlock = (kind == HouseKind.SmallApartments || kind == HouseKind.LargeApartments || kind == HouseKind.Commercial) && s.Era >= HouseEra.From1950;
+                    bool newTerrace = kind == HouseKind.Terraced && s.Era == HouseEra.From2000;
+                    Assert.IsTrue(modernBlock || newTerrace || kind == HouseKind.Shed, $"{kind} {s.Era} id {id} is flat");
+                }
+            int flatHouses = 0;
+            for (long id = 1; id <= 2000; id++) if (Detached(id).Shape == RoofShape.Flat) flatHouses++;
+            Assert.AreEqual(0, flatHouses, "detached houses are pitched");
+        }
+
+        [Test]
         public void TaggedLevelsBeatThePick()
         {
             var tags = new Dictionary<string, string> { { "building", "apartments" }, { "building:levels", "5" } };
@@ -150,6 +168,6 @@ namespace Rally.Tests.World
             var raw = HouseStyleCodec.EncodeRaw(FixtureTile());
             Assert.AreEqual(GoldenCrc, Crc32.Of(raw).ToString("x8"), "the styles changed: bump HouseStyles.Generator and update GoldenCrc");
         }
-        const string GoldenCrc = "7a06f0b6";
+        const string GoldenCrc = "7c2a6c68";
     }
 }

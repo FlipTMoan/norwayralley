@@ -36,7 +36,7 @@ namespace Rally.World
     public static class HouseStyles
     {
         /// <summary>Bump whenever a table or the pick changes: cached style records from an older generator are ignored.</summary>
-        public const uint Generator = 1;
+        public const uint Generator = 2;   // 2: flat roofs only on modern blocks, offices and shops (2026-12-03)
 
         // Wall families (sRGB, the survey's medians brought to rendered-material values).
         public const int White = 0, Cream = 1, Ochre = 2, Red = 3, LightGrey = 4, MidGrey = 5, Blue = 6, Brown = 7, Green = 8, Beige = 9, Wood = 10, Black = 11, BrickRed = 12;
@@ -146,16 +146,25 @@ namespace Rally.World
             s.Jitter = (sbyte)r.Range(-4, 5);
             s.Trim = (byte)TrimFor(ref r, s.Wall, s.Era, home);
 
-            // Roof shape (§3.4).
+            // Roof shape (§3.4). Flat roofs only on modern blocks, offices and shops (owner 2026-12-03: "most roofs should not be
+            // horizontal in Norway, only modern buildings and offices"); older blocks and every house kind are pitched.
+            bool modern = s.Era >= HouseEra.From1980, postwar = s.Era >= HouseEra.From1950;
             s.Shape = kind switch
             {
                 HouseKind.Detached => (RoofShape)PickOf(ref r, (RoofShape.Gable, 92), (RoofShape.Hipped, 6), (RoofShape.Skillion, 2)),
-                HouseKind.Terraced => (RoofShape)PickOf(ref r, (RoofShape.Gable, 62), (RoofShape.Skillion, 31), (RoofShape.Flat, 7)),
-                HouseKind.SmallApartments => (RoofShape)PickOf(ref r, (RoofShape.Gable, 53), (RoofShape.Flat, 39), (RoofShape.Hipped, 8)),
-                HouseKind.LargeApartments => (RoofShape)PickOf(ref r, (RoofShape.Flat, 97), (RoofShape.Gable, 3)),
+                HouseKind.Terraced => s.Era == HouseEra.From2000 ? (RoofShape)PickOf(ref r, (RoofShape.Gable, 50), (RoofShape.Skillion, 35), (RoofShape.Flat, 15))
+                                                                 : (RoofShape)PickOf(ref r, (RoofShape.Gable, 70), (RoofShape.Skillion, 30)),
+                HouseKind.SmallApartments => modern ? (RoofShape)PickOf(ref r, (RoofShape.Gable, 50), (RoofShape.Flat, 45), (RoofShape.Hipped, 5))
+                                           : postwar ? (RoofShape)PickOf(ref r, (RoofShape.Gable, 60), (RoofShape.Flat, 30), (RoofShape.Hipped, 10))
+                                           : (RoofShape)PickOf(ref r, (RoofShape.Gable, 70), (RoofShape.Hipped, 30)),
+                HouseKind.LargeApartments => modern ? (RoofShape)PickOf(ref r, (RoofShape.Flat, 97), (RoofShape.Gable, 3))
+                                           : postwar ? (RoofShape)PickOf(ref r, (RoofShape.Flat, 85), (RoofShape.Gable, 15))
+                                           : (RoofShape)PickOf(ref r, (RoofShape.Hipped, 50), (RoofShape.Gable, 50)),
                 HouseKind.Barn => (RoofShape)PickOf(ref r, (RoofShape.Gable, 90), (RoofShape.Gambrel, 10)),
-                HouseKind.Shed => (RoofShape)PickOf(ref r, (RoofShape.Gable, 60), (RoofShape.Skillion, 30), (RoofShape.Flat, 10)),
-                HouseKind.Commercial => (RoofShape)PickOf(ref r, (RoofShape.Flat, 60), (RoofShape.Gable, 40)),
+                HouseKind.Shed => (RoofShape)PickOf(ref r, (RoofShape.Gable, 65), (RoofShape.Skillion, 30), (RoofShape.Flat, 5)),
+                HouseKind.Commercial => modern ? (RoofShape)PickOf(ref r, (RoofShape.Flat, 65), (RoofShape.Gable, 35))
+                                      : postwar ? (RoofShape)PickOf(ref r, (RoofShape.Flat, 50), (RoofShape.Gable, 50))
+                                      : (RoofShape)PickOf(ref r, (RoofShape.Gable, 80), (RoofShape.Hipped, 20)),
                 _ => RoofShape.Gable,
             };
             byte[] band = kind switch
