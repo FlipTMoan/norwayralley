@@ -375,8 +375,8 @@ Port of `legacy-js/src/bridges.js` (`Roads/Bridges.cs`, `Roads/BridgeMesh.cs`).
 - **Road regions** (`Gameplay/RoadRegions.cs`, 2026-11-22): OSM roads are one roads-only query (`out tags geom`, only the
   tags the game reads kept, cache `osmroads1:`) per region of 3 × 3 coarse tiles on a fixed grid, asked for as soon as a tile
   is requested; the tile's roads are the ways of the regions around it that reach its padded box, handed over only when
-  the regions of the tile and all 8 neighbours are in. Map features stay one query per tile (`overpass3:`), after the
-  roads. Overpass servers (`OverpassMirrors`): probed, then the fastest free one per query with its own slots (dresel 4,
+  the regions of the tile and all 8 neighbours are in. Map features stay one query per tile (`overpass4:`), after the
+  roads; water multipolygons up to 50 km of outline are in it, their split outer ways joined into rings (2026-12-02). Overpass servers (`OverpassMirrors`): probed, then the fastest free one per query with its own slots (dresel 4,
   others 2), hedged after 3 × its usual time, paused on its own when failing or slower than 15 s.
 - **Shown as a network:** overlays draw roads nearest the car first and before houses; a tile's ribbon, carve, bridges
   and tunnels stay hidden until every neighbour the scheduler wants has its roads drawn (at most 45 s), then show and

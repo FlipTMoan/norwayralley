@@ -2,8 +2,10 @@ namespace Rally.Geo
 {
     /// <summary>
     /// The Overpass queries. <see cref="Build"/>: one per coarse tile (buildings.js <c>fetchOsmChunkNow</c>), buildings, land
-    /// use / natural polygons, waterways and power lines with full geometry; ways only for land cover and water (multipolygon
-    /// relations for forests and big lakes can span hundreds of km² and make Overpass time out). <see cref="BuildRoads"/>:
+    /// use / natural polygons, waterways and power lines with full geometry; ways only for land cover (multipolygon relations
+    /// for forests can span hundreds of km² and make Overpass time out). Water multipolygons come too, up to
+    /// <see cref="MaxLakeOutlineM"/> of outline: lakes mapped as relations (Kasfjordvatnet, r17085159) were never drawn
+    /// (2026-12-02). <see cref="BuildRoads"/>:
     /// the drivable roads alone, one per road region of 3 × 3 tiles (Rally.Gameplay.RoadRegions), so neighbouring tiles share
     /// one answer and roads never wait behind a tile's houses and fields (2026-11-22).
     /// </summary>
@@ -21,6 +23,13 @@ namespace Rally.Geo
             "motorway_link", "trunk_link", "primary_link", "secondary_link", "tertiary_link" };
         public static readonly string[] PowerLines = { "line", "minor_line" };
 
+        /// <summary>
+        /// The longest water multipolygon outline asked for, in metres (Overpass <c>length()</c>, the sum of its member ways).
+        /// Mjøsa (r5301, 32 700 nodes) made each Lillehammer tile's answer 1.9 MB instead of 0.18 MB; the lakes and river
+        /// pieces under this are a few hundred nodes each.
+        /// </summary>
+        public const int MaxLakeOutlineM = 50000;
+
         public static string Build(LatLonBounds b)
         {
             string bbox = Bbox(b);
@@ -29,6 +38,7 @@ namespace Rally.Geo
                 + $"relation[\"building\"][\"type\"=\"multipolygon\"]({bbox});"
                 + $"way[\"landuse\"~\"^({string.Join("|", AreaLanduse)})$\"]({bbox});"
                 + $"way[\"natural\"~\"^({string.Join("|", AreaNatural)})$\"]({bbox});"
+                + $"relation[\"natural\"=\"water\"][\"type\"=\"multipolygon\"]({bbox})(if:length()<{MaxLakeOutlineM});"
                 + $"way[\"waterway\"~\"^({string.Join("|", Waterways)})$\"]({bbox});"
                 + $"way[\"power\"~\"^({string.Join("|", PowerLines)})$\"]({bbox});"
                 + ");out geom;";
@@ -51,9 +61,9 @@ namespace Rally.Geo
 
         /// <summary>
         /// Bumped whenever <see cref="Build"/> changes: answers cached for an older query (no link roads in version 1, roads
-        /// inside in version 2) are not used for the new one.
+        /// inside in version 2, no water relations in version 3) are not used for the new one.
         /// </summary>
-        public const int Version = 3;
+        public const int Version = 4;
 
         /// <summary>
         /// The key of a tile's answer from the version 2 query (roads, houses, fields, water and power lines in one): read when
@@ -69,7 +79,7 @@ namespace Rally.Geo
         public static string RoadsCacheKey(LatLonBounds b)
             => $"osmroads{RoadsVersion}:{Http.Fixed(b.MinLat, 5)},{Http.Fixed(b.MinLon, 5)},{Http.Fixed(b.MaxLat, 5)},{Http.Fixed(b.MaxLon, 5)}";
 
-        /// <summary>buildings.js cache key <c>overpass:minLat,minLon,maxLat,maxLon</c> at 5 decimals, with the query <see cref="Version"/>: <c>overpass3:…</c>.</summary>
+        /// <summary>buildings.js cache key <c>overpass:minLat,minLon,maxLat,maxLon</c> at 5 decimals, with the query <see cref="Version"/>: <c>overpass4:…</c>.</summary>
         public static string CacheKey(LatLonBounds b)
             => $"overpass{Version}:{Http.Fixed(b.MinLat, 5)},{Http.Fixed(b.MinLon, 5)},{Http.Fixed(b.MaxLat, 5)},{Http.Fixed(b.MaxLon, 5)}";
 

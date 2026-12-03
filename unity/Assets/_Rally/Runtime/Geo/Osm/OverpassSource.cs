@@ -181,13 +181,14 @@ namespace Rally.Geo
                 }
                 string kind = Tag(tags, "landuse") ?? Tag(tags, "natural");
                 if (kind == null) continue;
-                var areaRings = RingsOf(el, type);
-                if (areaRings.Count == 0) continue;
-                chunk.Features.Areas.Add(new Area
-                {
-                    Kind = kind, Leaf = Tag(tags, "leaf_type"), Water = Tag(tags, "water"), Wetland = Tag(tags, "wetland"), Name = Tag(tags, "name"),
-                    Rings = areaRings,
-                });
+                // One area per outer ring: every reader takes Rings[0] as the outline, so a multipolygon lake in two parts
+                // (or a lake whose outline is split over many ways, Kasfjordvatnet r17085159) is drawn whole.
+                foreach (var ring in RingsOf(el, type))
+                    chunk.Features.Areas.Add(new Area
+                    {
+                        Kind = kind, Leaf = Tag(tags, "leaf_type"), Water = Tag(tags, "water"), Wetland = Tag(tags, "wetland"), Name = Tag(tags, "name"),
+                        Rings = new List<List<Utm33>> { ring },
+                    });
             }
             return chunk;
         }
@@ -215,7 +216,11 @@ namespace Rally.Geo
             return pts;
         }
 
-        /// <summary>buildings.js <c>ringsOf</c>: a way's geometry, or every outer member of a multipolygon relation.</summary>
+        /// <summary>
+        /// buildings.js <c>ringsOf</c>: a way's geometry, or the outer rings of a multipolygon relation. The outer members are
+        /// joined end to end into rings first: a big lake's outline is often split over many open ways (Kasfjordvatnet, 14),
+        /// each of which alone is a sliver, not the lake. A chain that does not close (a member missing) is kept as it is.
+        /// </summary>
         static List<List<Utm33>> RingsOf(Dictionary<string, object> el, string type)
         {
             var rings = new List<List<Utm33>>();
@@ -228,15 +233,43 @@ namespace Rally.Geo
             {
                 var members = el.Arr("members");
                 if (members == null) return rings;
+                var parts = new List<List<Utm33>>();
                 foreach (var mo in members)
                 {
                     if (!(mo is Dictionary<string, object> m)) continue;
                     var g = m.Arr("geometry");
-                    if (m.Str("type") == "way" && g != null && g.Count >= 3 && m.Str("role") != "inner") rings.Add(Points(g));
+                    if (m.Str("type") == "way" && g != null && g.Count >= 2 && m.Str("role") != "inner") parts.Add(Points(g));
                 }
+                foreach (var r in JoinRings(parts)) if (r.Count >= 3) rings.Add(r);
             }
             return rings;
         }
+
+        /// <summary>Open ways joined where their ends meet (either way round) until each chain closes or nothing more fits.</summary>
+        static List<List<Utm33>> JoinRings(List<List<Utm33>> parts)
+        {
+            var rings = new List<List<Utm33>>();
+            var left = new List<List<Utm33>>(parts);
+            while (left.Count > 0)
+            {
+                var ring = new List<Utm33>(left[0]);
+                left.RemoveAt(0);
+                while (!Same(ring[0], ring[ring.Count - 1]))
+                {
+                    var end = ring[ring.Count - 1];
+                    int k = left.FindIndex(w => Same(w[0], end) || Same(w[w.Count - 1], end));
+                    if (k < 0) break;
+                    var next = left[k];
+                    left.RemoveAt(k);
+                    if (!Same(next[0], end)) { next = new List<Utm33>(next); next.Reverse(); }
+                    for (int i = 1; i < next.Count; i++) ring.Add(next[i]);
+                }
+                rings.Add(ring);
+            }
+            return rings;
+        }
+
+        static bool Same(Utm33 a, Utm33 b) => a.E == b.E && a.N == b.N;
     }
 
     /// <summary>Everything one Overpass answer yields for a chunk.</summary>

@@ -21,10 +21,11 @@ namespace Rally.Tests.Geo
                 + "relation[\"building\"][\"type\"=\"multipolygon\"](59.000000,6.000000,59.020000,6.040000);"
                 + "way[\"landuse\"~\"^(farmland|meadow|orchard|farmyard|grass|forest|residential|industrial|commercial|retail|quarry|cemetery)$\"](59.000000,6.000000,59.020000,6.040000);"
                 + "way[\"natural\"~\"^(wood|water|wetland|scrub|grassland|heath|bare_rock|scree|sand)$\"](59.000000,6.000000,59.020000,6.040000);"
+                + "relation[\"natural\"=\"water\"][\"type\"=\"multipolygon\"](59.000000,6.000000,59.020000,6.040000)(if:length()<50000);"
                 + "way[\"waterway\"~\"^(river|stream|canal|drain|ditch)$\"](59.000000,6.000000,59.020000,6.040000);"
                 + "way[\"power\"~\"^(line|minor_line)$\"](59.000000,6.000000,59.020000,6.040000);"
                 + ");out geom;", q);
-            Assert.AreEqual("overpass3:59.00000,6.00000,59.02000,6.04000", OverpassQuery.CacheKey(Bbox), "version 3: the roads left the tile query");
+            Assert.AreEqual("overpass4:59.00000,6.00000,59.02000,6.04000", OverpassQuery.CacheKey(Bbox), "version 4: water relations joined the tile query");
             StringAssert.StartsWith("data=%5Bout%3Ajson%5D%5Btimeout%3A45%5D%3B(way%5B%22building%22%5D(59.000000%2C6.000000", OverpassQuery.Body(q));
         }
 
@@ -57,6 +58,35 @@ namespace Rally.Tests.Geo
             var expected = Proj.ToUtm(new LatLon(59.001, 6.001));
             Assert.AreEqual(expected.E, chunk.Features.Buildings[0].Polygon[0].E, 1e-6);
             Assert.AreEqual(expected.N, chunk.Features.Buildings[0].Polygon[0].N, 1e-6);
+        }
+
+        /// <summary>
+        /// A lake mapped as a multipolygon whose outline is split over open ways, one of them drawn the other way round, plus an
+        /// island (Kasfjordvatnet, r17085159: 14 outer ways). It is one water area whose ring runs all the way round, not
+        /// slivers; a second closed outer ring is an area of its own.
+        /// </summary>
+        [Test]
+        public void ASplitMultipolygonLakeIsJoinedIntoOneRing()
+        {
+            const string a = "{\"lat\":68.830,\"lon\":16.350}", b = "{\"lat\":68.830,\"lon\":16.380}", c = "{\"lat\":68.837,\"lon\":16.380}",
+                d = "{\"lat\":68.837,\"lon\":16.350}", m = "{\"lat\":68.8335,\"lon\":16.350}";
+            string W(string role, params string[] pts) => "{\"type\":\"way\",\"role\":\"" + role + "\",\"geometry\":[" + string.Join(",", pts) + "]}";
+            string json = "{\"elements\":[{\"type\":\"relation\",\"id\":17085159,\"tags\":{\"natural\":\"water\",\"type\":\"multipolygon\",\"name\":\"Kasfjordvatnet\"},\"members\":["
+                + W("outer", a, b) + "," + W("outer", m, d, c) + "," + W("outer", b, c) + "," + W("outer", m, a) + ","
+                + W("inner", "{\"lat\":68.833,\"lon\":16.36}", "{\"lat\":68.833,\"lon\":16.361}", "{\"lat\":68.834,\"lon\":16.361}", "{\"lat\":68.833,\"lon\":16.36}") + ","
+                + W("outer", "{\"lat\":68.84,\"lon\":16.40}", "{\"lat\":68.84,\"lon\":16.41}", "{\"lat\":68.841,\"lon\":16.41}", "{\"lat\":68.84,\"lon\":16.40}")
+                + "]}]}";
+            var areas = OverpassSource.Parse(Json.ParseObject(json).Arr("elements")).Features.Areas;
+            Assert.AreEqual(2, areas.Count, "the joined outline and the separate closed one; the island is not an area");
+            var ring = areas[0].Rings[0];
+            Assert.IsTrue(areas[0].IsWater);
+            Assert.AreEqual("Kasfjordvatnet", areas[0].Name);
+            Assert.AreEqual(1, areas[0].Rings.Count);
+            Assert.AreEqual(6, ring.Count, "a b c d m a: five corners and back, the reversed ways turned round");
+            Assert.AreEqual(ring[0], ring[ring.Count - 1], "closed");
+            var utm = new[] { new LatLon(68.830, 16.350), new LatLon(68.830, 16.380), new LatLon(68.837, 16.380), new LatLon(68.837, 16.350), new LatLon(68.8335, 16.350) };
+            for (int i = 0; i < 5; i++) Assert.AreEqual(Proj.ToUtm(utm[i]), ring[i], "corner " + i);
+            Assert.AreEqual(4, areas[1].Rings[0].Count);
         }
 
         const string De = "https://overpass-api.de/api/interpreter", Coffee = "https://overpass.private.coffee/api/interpreter",
