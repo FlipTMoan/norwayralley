@@ -43,7 +43,7 @@ namespace Rally.Editor
         static bool live, noCompute, bench, roadDebug;
         static float driveSecs, driveKmh;
         static double nextTrace, exhaustT0;
-        static bool exhaust, mud, treeShots, damageShots;
+        static bool exhaust, mud, treeShots, damageShots; static bool houseShots;
         static string lookSpots, poseSpec, carAtSpec;
         static string[] blockedMirrors;
         static double blockUntil;
@@ -74,6 +74,7 @@ namespace Rally.Editor
             damageShots = Array.IndexOf(args, "-previewDamage") >= 0;
             mud = Array.IndexOf(args, "-previewMud") >= 0;
             treeShots = Array.IndexOf(args, "-previewTrees") >= 0;
+            houseShots = Array.IndexOf(args, "-previewHouses") >= 0;
             SignalCycle.FlashAllDark = Array.IndexOf(args, "-previewSignalFlash") >= 0;
             lookSpots = Arg(args, "-previewLook");
             poseSpec = Arg(args, "-previewPoses");
@@ -372,6 +373,7 @@ namespace Rally.Editor
             if (seams) { SeamReport(); return; }
             if (continuity) { ContinuityReport(); return; }
             if (signSurvey) { SignReport(); return; }
+            if (houseShots) { HouseShots(c); return; }
             shots.Enqueue(("02_hillside", () => Look(c.xz - hillDir * 30, 4, c.xz + hillDir * 600, 0.45f)));
             shots.Enqueue(("03_overview", () => Look(c.xz - hillDir * 250, 120, c.xz + hillDir * 300, 0f)));
             shots.Enqueue(("04_forest_edge", () => Look(c.xz - fwd * 10, 2.5f, c.xz + fwd * 120, 0.15f)));
@@ -831,6 +833,48 @@ namespace Rally.Editor
                     shots.Enqueue(($"19_{part[0]}_settle", () => { if (rig != null) rig.enabled = true; car.ResetTo(at, yaw); }));
                     shots.Enqueue(($"19_{part[0]}", () => { }));
                 }
+        }
+
+        /// <summary>
+        /// <c>-previewHouses</c>: instead of the usual set, close-ups of the houses near the car (Rally/House): the nearest house of each
+        /// kind seen from 14 m (from 3 × its size for big ones) at eye height, three-quarter on, then two street views across
+        /// the nearest houses. Each shot's house is logged with its style.
+        /// </summary>
+        static void HouseShots(float3 car)
+        {
+            var set = world.BuildingsAt(FloatingOrigin.ToUtm(car.xz));
+            if (set == null || set.Count == 0) { Debug.Log("PreviewShots: no houses in the car's tile"); return; }
+            var utmCar = FloatingOrigin.ToUtm(car.xz);
+            var order = new List<int>();
+            for (int k = 0; k < set.Count; k++) order.Add(k);
+            float D(int k) => (float)math.distance(set.Boxes[k].Centre, new double2(utmCar.E, utmCar.N));
+            order.Sort((a, b) => D(a).CompareTo(D(b)));
+            var seen = new HashSet<HouseKind>();
+            int n = 0;
+            foreach (int k in order)
+            {
+                var st = set.Styles[k];
+                if (!seen.Add(st.Kind) && n >= 4) continue;
+                if (n >= 10) break;
+                var box = set.Boxes[k];
+                float2 at = FloatingOrigin.ToWorldXZ(new Utm33(box.Centre.x, box.Centre.y));
+                // The long side's outward normal (Yaw: the long axis's bearing), turned 35° for a three-quarter view.
+                float2 axis = new float2(math.sin(box.Yaw), math.cos(box.Yaw)), side = new float2(axis.y, -axis.x);
+                float2 view = math.normalize(side * math.cos(0.6f) + axis * math.sin(0.6f));
+                if (math.dot(view, car.xz - at) < 0) view = -view;   // from the street side (the car's)
+                float dist = math.max(14f, math.max(box.HalfLength, box.HalfWidth) * 3f);
+                int idx = n++;
+                Debug.Log($"PreviewShots: house {idx} {st.Kind} {st.Era} {st.Region} wall {st.Wall} trim {st.Trim} roof {st.Roof} {st.Shape} {st.PitchDeg}° clad {st.Cladding} win {st.Window} storeys {st.Storeys} at {box.Centre.x:F0},{box.Centre.y:F0}");
+                shots.Enqueue(($"20_house_{idx}_{st.Kind}", () => Look(at + view * dist, 1.7f, at, box.Height * 0.45f)));
+            }
+            if (order.Count > 0)
+            {
+                var b0 = set.Boxes[order[0]];
+                float2 a0 = FloatingOrigin.ToWorldXZ(new Utm33(b0.Centre.x, b0.Centre.y));
+                float2 dir = math.normalizesafe(a0 - car.xz, new float2(1, 0));
+                shots.Enqueue(("20_street_a", () => Look(car.xz - dir * 10f, 1.7f, a0 + dir * 30f, 2f)));
+                shots.Enqueue(("20_street_high", () => Look(car.xz - dir * 60f, 25f, a0, 0f)));
+            }
         }
 
         static void DamageShots()

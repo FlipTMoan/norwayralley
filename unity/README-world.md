@@ -10,7 +10,11 @@ Tests: `Assets/_Rally/Tests/EditMode/World` (Rally.Tests.Edit).
    Actors ↔ Buildings/Trees/Props/Actors collide; Water is trigger-only.
    Houses get their colours, storeys and roof pitch from `HouseStyles.For` (seeded by the OSM id; tables in
    plan_20261202_norwegian_houses §3), kept per house in `BuildingSet.Styles`; bump `HouseStyles.Generator` (and the golden
-   hash in `HouseStyleTests`) whenever a table or the pick changes.
+   hash in `HouseStyleTests`) whenever a table or the pick changes. They are drawn with `Rally/House`
+   (`Runtime/World/Resources/House/House.shader`, loaded by `TileWorld.HouseMaterial`; the style's vertex-colour material is the
+   fallback): `Buildings.Build` writes metres along / up each face (UV0) and the face's code, trim, eaves, gable rise, storey
+   height, window spacing, length and door (UV1, UV2), the shader draws the cladding, windows, door, plinth and roof covering.
+   Close-ups: `PreviewShots -previewHouses` (the nearest house of each kind, logged with its style).
    Houses also keep their footprint rings (`BuildingSet.Rings`, metres from each `FootprintBox` centre): `TileWorld`
    implements `ISolidGround.FootprintPush` over the coarse tiles within 50 m of the car (`Footprints`), which the car uses
    where the wall mesh cannot judge (inside a house, past half way through a wall). `RefreshColliders` moves the tree pool

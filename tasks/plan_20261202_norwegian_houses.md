@@ -198,3 +198,9 @@ shares, not from the photo mix._
   - **Deviation:** the per-tile `houses` GeoCache entry is **not wired yet**. Today the style is a pure function of the OSM id
     and costs microseconds, less than reading a cache entry; the entry starts paying when the DOM analysis (phase 4) is in it,
     so it lands with phase 4 (keyed by the OSM and DOM answers' hashes, pinned by saved routes). The codec and its tests are in.
+- **Phase 2 (2026-12-03):** `Rally/House` (Resources/House, loaded at run time like Rally/Tunnel, so WorldStyle.asset is
+  untouched; the vertex-colour material stays for bridges and tunnels), face UVs and parameters in `Buildings.Build` (vertex 60 B,
+  was 28), `HouseStyles.WindowSpacing` / `HasDoor`, `PreviewShots -previewHouses`. Pulled forward from phase 3: footprints
+  ≥ 85 % of their oriented box are built as the box with a gable (most OSM houses have small notches, so they were all flat).
+  Pattern anti-aliasing by pixel footprint (12 cm boards swirled at 30 m). Tests: `HouseMeshTests` (notched → pitched, L keeps
+  its outline, UVs and door); EM 562 + 3 / PM 37 green. Shots: scratchpad houses3/. Not yet checked: the WebGL build.

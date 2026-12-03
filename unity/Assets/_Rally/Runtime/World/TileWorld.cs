@@ -613,7 +613,7 @@ namespace Rally.World
             yield return null;
             t0 = FrameProbe.Start();
             RallyObjects.Destroy(view.BuildingsObject);
-            view.BuildingsObject = Style != null ? Buildings.CreateTileObject(view.Buildings, Style.BuildingMaterial, view.Root.transform, worldOrigin) : null;   // the MeshCollider bakes here
+            view.BuildingsObject = Style != null ? Buildings.CreateTileObject(view.Buildings, HouseMaterial, view.Root.transform, worldOrigin) : null;   // the MeshCollider bakes here
             FrameProbe.Stop(".ov.collider", t0);
             yield return null;
             view.FeaturesIn = true;
@@ -630,6 +630,22 @@ namespace Rally.World
                         if (PadReaches(p, t.Key.SizeM)) { Requeue(t); break; }
                     }
                 }
+        }
+
+        Material houseMaterial;
+        /// <summary>
+        /// Rally/House (Resources/House: facade detail drawn in the shader, plan_20261202_norwegian_houses §2.1), made once; the
+        /// style's vertex-colour material where the shader is missing or unsupported.
+        /// </summary>
+        Material HouseMaterial
+        {
+            get
+            {
+                if (houseMaterial != null) return houseMaterial;
+                var shader = Resources.Load<Shader>("House/House");
+                houseMaterial = shader != null && shader.isSupported ? new Material(shader) { name = "House" } : Style.BuildingMaterial;
+                return houseMaterial;
+            }
         }
 
         /// <summary>
@@ -1088,6 +1104,7 @@ namespace Rally.World
             segsNative.Dispose(); if (bandedSegs.IsCreated) bandedSegs.Dispose(); if (bandedHeights.IsCreated) { bandedHeights.Dispose(); bandedMask.Dispose(); }
             splatScratch.Dispose(); splat2Scratch.Dispose(); coverScratch.Dispose();
             if (sea != null && sea.TryGetComponent<MeshFilter>(out var seaMesh)) RallyObjects.Destroy(seaMesh.sharedMesh);
+            if (houseMaterial != null && (Style == null || houseMaterial != Style.BuildingMaterial)) RallyObjects.Destroy(houseMaterial);
             if (Root != null) RallyObjects.Destroy(Root.gameObject);
         }
     }

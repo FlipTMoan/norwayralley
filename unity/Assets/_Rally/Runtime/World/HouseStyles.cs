@@ -232,6 +232,18 @@ namespace Rally.World
             return s.Kind == HouseKind.Detached || s.Kind == HouseKind.Farmhouse ? System.Math.Min(e, 8f) : e;   // PBL: eaves ≤ 8 m for houses
         }
 
+        /// <summary>Metres between window centres along a wall (House.shader); 0 for barns, sheds and churches (no window rows).</summary>
+        public static float WindowSpacing(in HouseStyle s) => s.Kind switch
+        {
+            HouseKind.Barn or HouseKind.Shed or HouseKind.Church => 0f,
+            HouseKind.SmallApartments or HouseKind.LargeApartments => 2.6f,
+            HouseKind.Commercial => 3.0f,
+            _ => s.Era == HouseEra.From2000 ? 3.2f : 2.5f,
+        };
+
+        /// <summary>Homes and blocks get a front door on their longest wall.</summary>
+        public static bool HasDoor(in HouseStyle s) => s.Kind != HouseKind.Barn && s.Kind != HouseKind.Shed && s.Kind != HouseKind.Church;
+
         public static uint WallRgb(in HouseStyle s)
         {
             uint c = Walls[s.Wall];
