@@ -607,9 +607,8 @@ namespace Rally.World
             FrameProbe.Stop(".ov.water", t0);
             yield return null;
             t0 = FrameProbe.Start();
-            ulong seed = ((ulong)(uint)key.I << 32) ^ (uint)key.J ^ 0x9E3779B97F4A7C15UL;
             if (view.Buildings?.Mesh != null) RallyObjects.Destroy(view.Buildings.Mesh);
-            view.Buildings = Buildings.Build(features, key, p => tile.SampleBase(p), p => tile.Slope(p), Roads, seed);
+            view.Buildings = Buildings.Build(features, key, p => tile.SampleBase(p), p => tile.Slope(p), Roads);
             FrameProbe.Stop(".ov.buildings", t0);
             yield return null;
             t0 = FrameProbe.Start();

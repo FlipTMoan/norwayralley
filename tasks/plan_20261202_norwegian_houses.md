@@ -65,7 +65,10 @@ Source paths are under `unity/Assets/_Rally/`.
   building answer and DOM answer), so the DOM analysis and the style pick are not repeated on the next visit:
   - **struct-of-arrays layout:** all ids (sorted, delta + zigzag varint), then each field as its own column of bytes;
   - **deltas** on the quantized heights (neighbouring houses are similar), then deflate (BakeFormat's chunk codec);
-  - target ≤ 4 bytes per house after deflate, so about 1 KB for a town tile of 220 houses.
+  - target ≤ 4 bytes per house after deflate, so about 1 KB for a town tile of 220 houses. **Measured (phase 1): 6.2 B/house**
+    (1.4 KB per 220 houses, ~19 B raw): the rest is the real randomness of ~17 independent picks, and deflate cannot code a
+    byte column below ~1 bit a value. Kept: it is < 1 % of the tile's OSM answer; a bit packer would add code for ~400 B a tile.
+  - measured heights only: a flag column, then deltas from the last measured house (unmeasured houses cost nothing).
 - **The same columns are the baked-track BLDG chunk** (plan_20261130_baked_tracks §1), so a baked route carries its facades.
   The house mesh is rebuilt from them in the tile's existing `.ov.buildings` step; whether the mesh itself is cached is decided
   by measuring that step (phase 2).
@@ -171,8 +174,8 @@ shares, not from the photo mix._
 ## 4. Phases (each lands with tests green)
 1. **Style tables and per-house randomness:** `HouseStyles` + `HouseStyle.For`, colours from the tables seeded by the OSM id,
    today's geometry; the compact style record and its codec (columns, deltas, deflate) with the per-tile `houses` cache entry.
-   Tests: same id → same style; shares over 10 000 ids within ±2 % of the tables; correlations; codec round trip, ≤ 4 B/house on
-   a fixture tile; a stale generator is ignored.
+   Tests: same id → same style; shares over 10 000 ids within ±2 % of the tables; correlations; codec round trip, ≤ 7 B/house on
+   a fixture tile (6.2 measured); a stale generator is ignored.
 2. **Shader and UVs:** `Rally/House` with boards, windows, door, plinth, roof modes; Buildings.cs writes the UVs and params.
    Before/after screenshots (town, suburb, farm); WebGL check in Chrome; frame time.
 3. **Roof shapes and details:** hipped, half-hipped, skillion, flat+parapet, gambrel; overhangs, chimneys, dormers; OSM roof
@@ -187,4 +190,11 @@ shares, not from the photo mix._
 - Commons photos are biased (notable places, sunny days): the tables mix them with the published sources and say so.
 
 ## Review
-_(to fill in as phases land)_
+- **Phase 1 (2026-12-03):** `HouseStyles` (tables, `KindFor`, `RegionAt`, `For`, `EavesFor`), `HouseStyle` record,
+  `HouseStyleCodec` (columns, measured-height deltas, deflate; 6.2 B/house), wired into `Buildings.Build` (colours, storeys →
+  eaves, pitch, flat roofs; the old family palettes and the tile seed are gone). Tests: `HouseStyleTests` (9: same id, wall
+  and era shares ±2 % over 10 000 ids, correlations, tagged levels, regions of 10 towns, codec round trip and size, stale /
+  damaged entries, golden hash); EM 562 / PM 37 green.
+  - **Deviation:** the per-tile `houses` GeoCache entry is **not wired yet**. Today the style is a pure function of the OSM id
+    and costs microseconds, less than reading a cache entry; the entry starts paying when the DOM analysis (phase 4) is in it,
+    so it lands with phase 4 (keyed by the OSM and DOM answers' hashes, pinned by saved routes). The codec and its tests are in.

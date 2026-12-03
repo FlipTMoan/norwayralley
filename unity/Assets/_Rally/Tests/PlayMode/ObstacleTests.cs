@@ -58,7 +58,7 @@ namespace Rally.Tests.Play
             b.Tags["building"] = "house";
             foreach (var p in new[] { new double2(-6, 16), new double2(6, 16), new double2(6, 24), new double2(-6, 24) }) b.Polygon.Add(new Utm33(p.x, p.y));
             f.Buildings.Add(b);
-            var set = Buildings.Build(f, new TileKey(TileKind.Coarse, 0, 0), _ => 10f, _ => 0f, null, 7);
+            var set = Buildings.Build(f, new TileKey(TileKind.Coarse, 0, 0), _ => 10f, _ => 0f, null);
             Assert.AreEqual(1, set.Count, "the house was built");
             return set;
         }

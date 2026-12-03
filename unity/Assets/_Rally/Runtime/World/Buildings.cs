@@ -24,15 +24,17 @@ namespace Rally.World
         /// <summary>Each house's footprint ring (counter-clockwise, metres from its box centre), same order as <see cref="Boxes"/>.</summary>
         public readonly List<float2[]> Rings = new List<float2[]>();
         public readonly List<CarveSegment> Pads = new List<CarveSegment>();
+        /// <summary>Each house's style (<see cref="HouseStyles.For"/>), same order as <see cref="Boxes"/>.</summary>
+        public readonly List<HouseStyle> Styles = new List<HouseStyle>();
         public int Count;
     }
 
     /// <summary>
     /// Houses from OSM footprints (port of buildings.js, but extruding the real polygon instead of its
     /// oriented rectangle): walls up from a foundation sunk into the slope, a gabled roof whose ridge runs
-    /// along the longest edge for footprints with four corners or fewer, a flat roof otherwise; eaves from
-    /// `height` / `building:levels` else the family default; walls and roofs painted from a Norwegian
-    /// palette by family (white/ochre/red houses, red barns, dark cabins, tar roofs). Every house also
+    /// along the longest edge for four-corner footprints (unless the style is flat), a flat roof otherwise; eaves from
+    /// `height` / `building:levels` else the style's storeys; walls, roofs and pitch from <see cref="HouseStyles"/>
+    /// (present-day Norwegian distributions by kind, era and region). Every house also
     /// yields a pad (<see cref="CarveSegment"/> with A == B) that the carve flattens like terrain.js
     /// flattenPad, so houses stand on level ground, and a box for the car.
     /// </summary>
@@ -40,19 +42,6 @@ namespace Rally.World
     {
         public const int MaxPerTile = 220;   // buildings.js MAX_PER_CHUNK
 
-        sealed class Family { public float Eaves, Pitch; public uint[] Walls, Roofs; }
-        /// <summary>buildings.js FAMILIES: eaves height, roof pitch (rise / half-width), wall palette, roof palette.</summary>
-        static readonly Dictionary<string, Family> Families = new Dictionary<string, Family>
-        {
-            { "house", new Family { Eaves = 3.4f, Pitch = 0.75f, Walls = new uint[] { 0xe9e6dc, 0xf1efe6, 0xd9b35a, 0xa33a2c, 0x8d9398, 0xe5cf7a, 0x5c6b63 }, Roofs = new uint[] { 0x3a3d40, 0x25282a, 0x7a3b2e, 0x4a4e52 } } },
-            { "cabin", new Family { Eaves = 2.6f, Pitch = 0.8f, Walls = new uint[] { 0x6b4a33, 0x8a5a3c, 0xa33a2c, 0x4f3b2a }, Roofs = new uint[] { 0x2d3a2e, 0x3a3d40, 0x5a4a3a } } },
-            { "barn", new Family { Eaves = 4.6f, Pitch = 0.7f, Walls = new uint[] { 0x9a2f23, 0xa33a2c, 0x8a2a20, 0x6e6a60 }, Roofs = new uint[] { 0x3a3d40, 0x4a4e52, 0x25282a } } },
-            { "shed", new Family { Eaves = 2.5f, Pitch = 0.5f, Walls = new uint[] { 0x7d7467, 0x9a2f23, 0x5f6a5c, 0xcfc9b8 }, Roofs = new uint[] { 0x3a3d40, 0x2a2d30 } } },
-            { "boathouse", new Family { Eaves = 2.8f, Pitch = 0.8f, Walls = new uint[] { 0x9a2f23, 0x6b4a33, 0x8d9398 }, Roofs = new uint[] { 0x3a3d40, 0x2a2d30 } } },
-            { "church", new Family { Eaves = 6.5f, Pitch = 1.0f, Walls = new uint[] { 0xf1efe6, 0xe9e6dc, 0x9a2f23 }, Roofs = new uint[] { 0x2a2d30, 0x3a3d40 } } },
-            { "big", new Family { Eaves = 6.5f, Pitch = 0.22f, Walls = new uint[] { 0xb9b4a6, 0x9fa6a8, 0xd8d2c2, 0x6f7a7c, 0xc9b79a }, Roofs = new uint[] { 0x4a4e52, 0x3a3d40, 0x5a5e62 } } },
-            { "block", new Family { Eaves = 9.0f, Pitch = 0.18f, Walls = new uint[] { 0xd8d2c2, 0xc8c2b2, 0xb59a7a, 0x9fa6a8 }, Roofs = new uint[] { 0x3a3d40, 0x4a4e52 } } },
-        };
         static readonly HashSet<string> ChurchTags = new HashSet<string> { "church", "chapel", "cathedral" };
         static readonly HashSet<string> BarnTags = new HashSet<string> { "barn", "farm_auxiliary", "cowshed", "stable", "sty", "agricultural", "silo", "greenhouse" };
         static readonly HashSet<string> ShedTags = new HashSet<string> { "garage", "garages", "shed", "roof", "carport", "hut", "service", "outbuilding", "storage_tank", "transformer_tower" };
@@ -80,15 +69,14 @@ namespace Rally.World
             return "house";
         }
 
-        /// <summary>buildings.js heightFor: tagged height × 0.8 (OSM heights include the roof), levels × 2.9 m, else the family's eaves; 40 m cap.</summary>
-        public static float HeightFor(Dictionary<string, string> tags, string family)
+        /// <summary>buildings.js heightFor: the eaves from OSM `height` (× 0.8, OSM heights include the roof) or `building:levels` (× 2.9 m), 40 m cap; false when neither is tagged.</summary>
+        static bool TaggedEaves(Dictionary<string, string> tags, out float eaves)
         {
-            if (tags != null)
-            {
-                if (tags.TryGetValue("height", out var hs) && TryParse(hs, out var h) && h > 1.5f) return math.min(h * 0.8f, 40f);
-                if (tags.TryGetValue("building:levels", out var ls) && TryParse(ls, out var l) && l > 0) return math.min(l * 2.9f, 40f);
-            }
-            return Families[family].Eaves;
+            eaves = 0;
+            if (tags == null) return false;
+            if (tags.TryGetValue("height", out var hs) && TryParse(hs, out var h) && h > 1.5f) { eaves = math.min(h * 0.8f, 40f); return true; }
+            if (tags.TryGetValue("building:levels", out var ls) && TryParse(ls, out var l) && l > 0) { eaves = math.min(l * 2.9f, 40f); return true; }
+            return false;
         }
 
         static bool TryParse(string s, out float v)
@@ -135,13 +123,15 @@ namespace Rally.World
         /// <summary>
         /// Build a tile's houses in tile-local metres. <paramref name="ground"/> samples the natural ground,
         /// <paramref name="slope"/> its gradient; houses within 8 m of a road, in the fjord or on a cliff are skipped (buildings.js).
+        /// Each house's colours, storeys and roof pitch come from <see cref="HouseStyles.For"/>, seeded by its OSM id
+        /// (plan_20261202_norwegian_houses), so they no longer depend on the order tiles are built in.
         /// </summary>
-        public static BuildingSet Build(Features features, TileKey key, Func<Utm33, float> ground, Func<Utm33, float> slope, IRoadQuery roads, ulong seed)
+        public static BuildingSet Build(Features features, TileKey key, Func<Utm33, float> ground, Func<Utm33, float> slope, IRoadQuery roads)
         {
             var set = new BuildingSet();
             if (features == null || features.Buildings.Count == 0) return set;
             var origin = key.Origin;
-            var rng = new RallyRandom(seed);
+            var region = HouseStyles.RegionAt(Proj.ToLatLon(origin + new double2(key.SizeM / 2, key.SizeM / 2)));
             var b = new Builder();
             var ring = new List<float2>(32); var face = new List<float3>(32); var scratch2 = new List<float2>(32); var scratchTris = new List<int>(64);
             foreach (var poly in features.Buildings)
@@ -170,12 +160,15 @@ namespace Rally.World
                 float s = slope(cUtm);
                 if (s > 0.6f) continue;                                   // a cliff, not a plot
                 string family = FamilyFor(poly.Tags, length, width);
-                var fam = Families[family];
-                float eaves = HeightFor(poly.Tags, family);
-                float rise = math.clamp(width * 0.5f * fam.Pitch, 0.6f, 6.5f);
+                float area = math.abs(Geometry2D.SignedArea2(ring)) * 0.5f;
+                float levels = poly.Tags != null && poly.Tags.TryGetValue("building:levels", out var lv) && TryParse(lv, out var lvf) ? lvf : 0;
+                var style = HouseStyles.For(poly.Id, poly.Tags, HouseStyles.KindFor(poly.Tags, family, area, levels), region, length, area);
+                float eaves = TaggedEaves(poly.Tags, out var tagged) ? tagged : HouseStyles.EavesFor(style);
+                bool flat = style.Shape == RoofShape.Flat;
+                float rise = math.clamp(width * 0.5f * math.tan(math.radians(style.PitchDeg)), 0.3f, 8f);
                 float sink = 0.4f + s * math.max(length, width) * 0.5f;   // foundations reach the downhill ground
-                var wall = Hex(fam.Walls[rng.Range(0, fam.Walls.Length)]);
-                var roof = Hex(fam.Roofs[rng.Range(0, fam.Roofs.Length)]);
+                var wall = Hex(HouseStyles.WallRgb(style));
+                var roof = Hex(HouseStyles.RoofRgb(style));
                 float y0 = h - sink, y1 = h + eaves;
                 // Walls: one quad per edge, normal outward (the ring is CCW so outward = (dy, -dx)).
                 for (int i = 0; i < ring.Count; i++)
@@ -186,7 +179,7 @@ namespace Rally.World
                     face.Add(new float3(a.x, y0, a.y)); face.Add(new float3(d.x, y0, d.y)); face.Add(new float3(d.x, y1, d.y)); face.Add(new float3(a.x, y1, a.y));
                     b.Face(face, new float3(outward.x, 0, outward.y), wall, scratch2, scratchTris);
                 }
-                if (ring.Count == 4)
+                if (ring.Count == 4 && !flat)
                 {
                     // Gable: ridge from the midpoint of one short edge to the other, raised by `rise`.
                     int e0 = longest, e1 = (longest + 1) % 4, e2 = (longest + 2) % 4, e3 = (longest + 3) % 4;
@@ -215,10 +208,11 @@ namespace Rally.World
                     face.Clear(); foreach (var p in ring) face.Add(new float3(p.x, y1 + 0.3f, p.y));
                     b.Face(face, new float3(0, 1, 0), roof, scratch2, scratchTris);
                 }
-                set.Boxes.Add(new FootprintBox { Centre = new double2(cUtm.E, cUtm.N), Yaw = math.atan2(u.x, u.y), HalfLength = length / 2, HalfWidth = width / 2, Height = eaves + rise });
+                set.Boxes.Add(new FootprintBox { Centre = new double2(cUtm.E, cUtm.N), Yaw = math.atan2(u.x, u.y), HalfLength = length / 2, HalfWidth = width / 2, Height = eaves + (ring.Count == 4 && !flat ? rise : 0.3f) });
                 var rel = new float2[ring.Count];
                 for (int i = 0; i < ring.Count; i++) rel[i] = ring[i] - c;
                 set.Rings.Add(rel);
+                set.Styles.Add(style);
                 set.Pads.Add(new CarveSegment { A = c, B = c, Ha = h, Hb = h, HalfWidth = math.max(length, width) / 2 + 1f, Shoulder = 6f });
                 set.Count++;
             }

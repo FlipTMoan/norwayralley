@@ -8,6 +8,9 @@ Tests: `Assets/_Rally/Tests/EditMode/World` (Rally.Tests.Edit).
 1. **Layers** (Project Settings → Tags and Layers): `Buildings`, `Trees`, `Props`, `Water`, `Actors`.
    The terrain has no collider — ground height comes from `IGround.HeightAt` (HeightGrid). Collision matrix:
    Actors ↔ Buildings/Trees/Props/Actors collide; Water is trigger-only.
+   Houses get their colours, storeys and roof pitch from `HouseStyles.For` (seeded by the OSM id; tables in
+   plan_20261202_norwegian_houses §3), kept per house in `BuildingSet.Styles`; bump `HouseStyles.Generator` (and the golden
+   hash in `HouseStyleTests`) whenever a table or the pick changes.
    Houses also keep their footprint rings (`BuildingSet.Rings`, metres from each `FootprintBox` centre): `TileWorld`
    implements `ISolidGround.FootprintPush` over the coarse tiles within 50 m of the car (`Footprints`), which the car uses
    where the wall mesh cannot judge (inside a house, past half way through a wall). `RefreshColliders` moves the tree pool

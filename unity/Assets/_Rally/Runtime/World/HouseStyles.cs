@@ -1,0 +1,305 @@
+using System.Collections.Generic;
+using Rally.Core;
+
+namespace Rally.World
+{
+    public enum HouseKind : byte { Detached, Terraced, SmallApartments, LargeApartments, Farmhouse, Barn, Cabin, Shed, Commercial, Church }
+    public enum HouseEra : byte { Pre1950, From1950, From1980, From2000 }
+    public enum HouseRegion : byte { Ostlandet, Sorlandet, Vestlandet, Trondelag, NordNorge }
+    public enum Cladding : byte { Horizontal, Vertical, Render, Brick, Log, Panel, Concrete }
+    public enum RoofShape : byte { Gable, Hipped, Skillion, Flat, Gambrel }
+    public enum WindowStyle : byte { TwoPane, LargePane, Divided }
+
+    /// <summary>
+    /// One house's look as small integers (plan_20261202_norwegian_houses §2.4): palette indices into <see cref="HouseStyles"/>,
+    /// enums and quantized sizes. No RGB is stored, so the record is tiny and compresses well (<see cref="HouseStyleCodec"/>).
+    /// EavesCm / RidgeCm / RidgeDir are 0 until the surface model (phase 4) measures them.
+    /// </summary>
+    public struct HouseStyle
+    {
+        public HouseKind Kind; public HouseEra Era; public HouseRegion Region;
+        public byte Wall, Trim, Roof, Frame;   // indices into Walls, Trims, Roofs, Frames
+        public sbyte Jitter;                    // wall lightness, percent
+        public Cladding Cladding; public RoofShape Shape; public WindowStyle Window;
+        public byte PitchDeg, Storeys2, WindowsPerStorey, BoardCm, Flags;
+        public ushort EavesCm, RidgeCm; public byte RidgeDir;
+        public const byte Chimney = 1, Dormer = 2, Balcony = 4;
+        public bool Has(byte flag) => (Flags & flag) != 0;
+        public float Storeys => Storeys2 * 0.5f;
+    }
+
+    /// <summary>
+    /// The distributions of present-day Norwegian buildings (plan_20261202_norwegian_houses §3: a photo survey of 620 ordinary
+    /// buildings blended with NIBIO, SSB and PBL facts) and the pick: <see cref="For"/> draws every attribute from the weighted
+    /// tables, seeded by the OSM id, so the same house looks the same on every visit and in every tile order.
+    /// </summary>
+    public static class HouseStyles
+    {
+        /// <summary>Bump whenever a table or the pick changes: cached style records from an older generator are ignored.</summary>
+        public const uint Generator = 1;
+
+        // Wall families (sRGB, the survey's medians brought to rendered-material values).
+        public const int White = 0, Cream = 1, Ochre = 2, Red = 3, LightGrey = 4, MidGrey = 5, Blue = 6, Brown = 7, Green = 8, Beige = 9, Wood = 10, Black = 11, BrickRed = 12;
+        public static readonly uint[] Walls = { 0xf0efea, 0xf2ead4, 0xdcb05e, 0x9a443c, 0xc1beba, 0x75767f, 0x657fa2, 0x5e5245, 0x9fab84, 0xdccab3, 0xa08a6e, 0x2a2a2e, 0x996758 };
+        public const int TrimWhite = 0, TrimDark = 1, TrimSame = 2, TrimBlack = 3, TrimWood = 4;
+        public static readonly uint[] Trims = { 0xf2f2f0, 0x4a4b4e, 0, 0x222224, 0xa08a6e };
+        public const int DarkTile = 0, RedTile = 1, Slate = 2, BrownGlazed = 3, MetalGrey = 4, Membrane = 5, Eternit = 6, Turf = 7;
+        public static readonly uint[] Roofs = { 0x4a4b50, 0x8a5446, 0x6f6e66, 0x4e3a32, 0x8e9d9e, 0x333335, 0x8a8a84, 0x4d5a3a };
+        public static readonly uint[] Frames = { 0xf2f2f0, 0x2e2f31 };
+
+        // §3.1 homes' walls by era, in Walls order.
+        static readonly byte[][] HomeWallByEra =
+        {
+            new byte[] { 48, 5, 13, 12, 7, 3, 5, 1, 2, 2, 1, 1, 0 },
+            new byte[] { 43, 4, 12, 7, 8, 6, 5, 7, 3, 2, 0, 1, 0 },
+            new byte[] { 45, 10, 5, 8, 10, 6, 2, 4, 1, 6, 3, 0, 0 },
+            new byte[] { 20, 3, 0, 0, 27, 23, 7, 0, 0, 0, 17, 3, 0 },
+        };
+        // Region multipliers on the homes' walls (×10): Sørlandet is the white coast, Østlandet greyer and browner inland.
+        static readonly byte[][] WallRegionX10 =
+        {
+            new byte[] { 10, 10, 10, 10, 15, 10, 10, 15, 10, 10, 10, 10, 10 },
+            new byte[] { 40, 10, 5, 5, 5, 5, 5, 5, 5, 5, 10, 5, 10 },
+            new byte[] { 10, 10, 12, 13, 10, 10, 10, 10, 10, 10, 10, 10, 10 },
+            new byte[] { 10, 10, 12, 15, 5, 10, 10, 10, 10, 10, 10, 10, 10 },
+            new byte[] { 10, 10, 13, 10, 10, 13, 10, 10, 10, 10, 10, 10, 10 },
+        };
+        static readonly byte[] BarnWall = { 10, 0, 0, 77, 8, 0, 0, 5, 0, 0, 0, 0, 0 };
+        static readonly byte[] CabinWall = { 0, 0, 0, 20, 0, 0, 0, 40, 10, 0, 20, 10, 0 };
+        static readonly byte[] LargeAptWall = { 27, 0, 0, 0, 23, 10, 0, 0, 0, 30, 0, 0, 10 };
+        static readonly byte[] CommercialWall = { 35, 0, 0, 0, 30, 20, 0, 0, 0, 15, 0, 0, 0 };
+        static readonly byte[] ShedWall = { 25, 0, 0, 40, 15, 10, 0, 10, 0, 0, 0, 0, 0 };
+        static readonly byte[] ChurchWall = { 85, 0, 0, 15, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
+
+        /// <summary>The wall-family weights for a kind, era and region (§3.1), in <see cref="Walls"/> order.</summary>
+        public static int[] WallWeights(HouseKind kind, HouseEra era, HouseRegion region)
+        {
+            byte[] t = kind switch
+            {
+                HouseKind.Barn => BarnWall, HouseKind.Cabin => CabinWall, HouseKind.LargeApartments => LargeAptWall,
+                HouseKind.Commercial => CommercialWall, HouseKind.Shed => ShedWall, HouseKind.Church => ChurchWall,
+                HouseKind.SmallApartments => HomeWallByEra[(int)HouseEra.From1950],
+                _ => HomeWallByEra[(int)era],
+            };
+            var w = new int[t.Length];
+            bool home = kind == HouseKind.Detached || kind == HouseKind.Terraced || kind == HouseKind.Farmhouse || kind == HouseKind.SmallApartments;
+            for (int i = 0; i < w.Length; i++) w[i] = t[i] * (home ? WallRegionX10[(int)region][i] : 10);
+            if (kind == HouseKind.Farmhouse)
+            {
+                // NIBIO 3Q: about 60 % of farmhouses are white.
+                int rest = 0; for (int i = 0; i < w.Length; i++) if (i != White) rest += w[i];
+                w[White] = rest * 6 / 4;
+            }
+            return w;
+        }
+
+        /// <summary>§3.0 present-day stock by era: houses and blocks.</summary>
+        public static readonly byte[] HouseEraWeights = { 17, 38, 27, 18 }, BlockEraWeights = { 15, 45, 15, 25 };
+
+        /// <summary>§3.4 detached houses' pitch band by era: ≤25°, 26–35°, 36–45°, >45°.</summary>
+        static readonly byte[][] DetachedPitchByEra = { new byte[] { 0, 18, 81, 1 }, new byte[] { 18, 62, 20, 0 }, new byte[] { 8, 46, 46, 0 }, new byte[] { 30, 41, 29, 0 } };
+
+        /// <summary>Kind from OSM tags, the old family and the size (§3.0).</summary>
+        public static HouseKind KindFor(Dictionary<string, string> tags, string family, float areaM2, float levels)
+        {
+            string b = tags != null && tags.TryGetValue("building", out var bv) ? bv.ToLowerInvariant() : "yes";
+            switch (family)
+            {
+                case "church": return HouseKind.Church;
+                case "barn": return HouseKind.Barn;
+                case "shed": case "boathouse": return HouseKind.Shed;
+                case "cabin": return HouseKind.Cabin;
+                case "big": return HouseKind.Commercial;
+                case "block":
+                    if (b == "apartments" || b == "residential" || b == "house" || b == "detached" || b == "dormitory")
+                        return levels > 4 || (levels <= 0 && areaM2 > 900) ? HouseKind.LargeApartments : HouseKind.SmallApartments;
+                    return HouseKind.Commercial;
+            }
+            if (b == "terrace" || b == "semidetached_house") return HouseKind.Terraced;
+            if (b == "farm") return HouseKind.Farmhouse;
+            return HouseKind.Detached;
+        }
+
+        /// <summary>The region from position: simple lat/lon boxes, no lookup data.</summary>
+        public static HouseRegion RegionAt(LatLon p)
+        {
+            if (p.Lat >= 64.95) return HouseRegion.NordNorge;
+            if (p.Lat >= 62.45 && p.Lon >= 9.2) return HouseRegion.Trondelag;
+            if (p.Lat < 59.2 && p.Lon >= 6.4 && p.Lon < 9.6) return HouseRegion.Sorlandet;
+            if (p.Lon < 7.3 || (p.Lat >= 61.9 && p.Lat < 63.6 && p.Lon < 9.2)) return HouseRegion.Vestlandet;
+            return HouseRegion.Ostlandet;
+        }
+
+        /// <summary>
+        /// The house's style: a pure function of its OSM id, tags, kind, region and long-side length. OSM `start_date` beats the
+        /// era prior and `building:levels` the storeys pick.
+        /// </summary>
+        public static HouseStyle For(long osmId, Dictionary<string, string> tags, HouseKind kind, HouseRegion region, float lengthM, float areaM2)
+        {
+            var r = new RallyRandom((ulong)osmId * 0x9E3779B97F4A7C15UL ^ 0x5851F42D4C957F2DUL);
+            var s = new HouseStyle { Kind = kind, Region = region };
+            bool block = kind == HouseKind.SmallApartments || kind == HouseKind.LargeApartments || kind == HouseKind.Commercial;
+            bool home = kind == HouseKind.Detached || kind == HouseKind.Terraced || kind == HouseKind.Farmhouse;
+            s.Era = EraFromTags(tags, out var era) ? era : (HouseEra)Pick(ref r, block ? BlockEraWeights : HouseEraWeights);
+
+            s.Wall = (byte)Pick(ref r, WallWeights(kind, s.Era, region));
+            s.Jitter = (sbyte)r.Range(-4, 5);
+            s.Trim = (byte)TrimFor(ref r, s.Wall, s.Era, home);
+
+            // Roof shape (§3.4).
+            s.Shape = kind switch
+            {
+                HouseKind.Detached => (RoofShape)PickOf(ref r, (RoofShape.Gable, 92), (RoofShape.Hipped, 6), (RoofShape.Skillion, 2)),
+                HouseKind.Terraced => (RoofShape)PickOf(ref r, (RoofShape.Gable, 62), (RoofShape.Skillion, 31), (RoofShape.Flat, 7)),
+                HouseKind.SmallApartments => (RoofShape)PickOf(ref r, (RoofShape.Gable, 53), (RoofShape.Flat, 39), (RoofShape.Hipped, 8)),
+                HouseKind.LargeApartments => (RoofShape)PickOf(ref r, (RoofShape.Flat, 97), (RoofShape.Gable, 3)),
+                HouseKind.Barn => (RoofShape)PickOf(ref r, (RoofShape.Gable, 90), (RoofShape.Gambrel, 10)),
+                HouseKind.Shed => (RoofShape)PickOf(ref r, (RoofShape.Gable, 60), (RoofShape.Skillion, 30), (RoofShape.Flat, 10)),
+                HouseKind.Commercial => (RoofShape)PickOf(ref r, (RoofShape.Flat, 60), (RoofShape.Gable, 40)),
+                _ => RoofShape.Gable,
+            };
+            byte[] band = kind switch
+            {
+                HouseKind.Detached => DetachedPitchByEra[(int)s.Era],
+                HouseKind.Terraced or HouseKind.Cabin => new byte[] { 60, 40, 0, 0 },
+                HouseKind.SmallApartments => new byte[] { 30, 60, 10, 0 },
+                HouseKind.Farmhouse or HouseKind.Barn => new byte[] { 5, 60, 35, 0 },
+                HouseKind.Shed => new byte[] { 70, 30, 0, 0 },
+                HouseKind.Church => new byte[] { 0, 10, 40, 50 },
+                _ => new byte[] { 80, 20, 0, 0 },
+            };
+            int bandIx = Pick(ref r, band);
+            s.PitchDeg = s.Shape == RoofShape.Flat ? (byte)2 : s.Shape == RoofShape.Skillion ? (byte)(8 + 2 * r.Range(0, 4)) : (byte)(bandIx switch { 0 => 18, 1 => 26, 2 => 36, _ => 46 } + 5 * r.Range(0, 2));
+
+            s.Roof = (byte)RoofFor(ref r, kind, s.Era, region, s.Shape);
+            if (s.Roof == Slate && s.PitchDeg < 22) s.Roof = DarkTile;   // slate needs ≥ 22° [S Huseierne]
+
+            s.Frame = (byte)(r.NextFloat() < (s.Era == HouseEra.From2000 ? 0.39f : 0.98f) ? 0 : 1);
+            s.Window = (WindowStyle)Pick(ref r, s.Era switch
+            {
+                HouseEra.Pre1950 => new byte[] { 74, 1, 25 }, HouseEra.From1950 => new byte[] { 77, 21, 2 },
+                HouseEra.From1980 => new byte[] { 27, 41, 32 }, _ => new byte[] { 14, 78, 8 },
+            });
+            s.Cladding = kind switch
+            {
+                HouseKind.Barn => (Cladding)PickOf(ref r, (Cladding.Vertical, 88), (Cladding.Horizontal, 12)),
+                HouseKind.Cabin => (Cladding)PickOf(ref r, (Cladding.Horizontal, 50), (Cladding.Log, 30), (Cladding.Vertical, 20)),
+                HouseKind.SmallApartments => (Cladding)PickOf(ref r, (Cladding.Horizontal, 36), (Cladding.Render, 29), (Cladding.Brick, 14), (Cladding.Concrete, 14), (Cladding.Panel, 7)),
+                HouseKind.LargeApartments or HouseKind.Commercial => (Cladding)PickOf(ref r, (Cladding.Render, 35), (Cladding.Concrete, 25), (Cladding.Brick, 20), (Cladding.Panel, 20)),
+                HouseKind.Church or HouseKind.Shed => Cladding.Vertical,
+                _ => s.Era == HouseEra.From2000 ? (Cladding)PickOf(ref r, (Cladding.Horizontal, 80), (Cladding.Vertical, 20)) : (Cladding)PickOf(ref r, (Cladding.Horizontal, 95), (Cladding.Vertical, 5)),
+            };
+            if (s.Cladding == Cladding.Brick) s.Wall = BrickRed;
+            s.BoardCm = s.Cladding switch { Cladding.Horizontal => 12, Cladding.Vertical => 15, Cladding.Log => 20, _ => 0 };
+
+            // Storeys (§3.7), in half storeys.
+            if (tags != null && tags.TryGetValue("building:levels", out var lv) && float.TryParse(lv, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var levels) && levels > 0)
+                s.Storeys2 = (byte)System.Math.Clamp((int)(levels * 2 + 0.5f), 1, 80);
+            else s.Storeys2 = kind switch
+            {
+                HouseKind.Detached => areaM2 < 50 ? (byte)PickOf(ref r, (2, 60), (3, 40)) : (byte)PickOf(ref r, (2, 2), (3, 18), (4, 75), (5, 5)),
+                HouseKind.Terraced => (byte)PickOf(ref r, (2, 15), (3, 15), (4, 40), (6, 30)),
+                HouseKind.SmallApartments => (byte)PickOf(ref r, (4, 20), (6, 50), (8, 30)),
+                HouseKind.LargeApartments => (byte)PickOf(ref r, (10, 30), (12, 35), (14, 20), (16, 15)),
+                HouseKind.Farmhouse => (byte)PickOf(ref r, (3, 30), (4, 60), (5, 10)),
+                HouseKind.Cabin => (byte)PickOf(ref r, (2, 70), (3, 30)),
+                HouseKind.Commercial => (byte)PickOf(ref r, (2, 40), (4, 40), (6, 20)),
+                _ => 2,
+            };
+            s.WindowsPerStorey = (byte)System.Math.Clamp((int)(lengthM / (s.Era == HouseEra.From2000 ? 3.2f : 2.5f)), 1, 40);
+
+            if (kind == HouseKind.Detached || kind == HouseKind.Farmhouse)
+            {
+                if (s.Era != HouseEra.From2000 && r.NextFloat() < 0.36f) s.Flags |= HouseStyle.Chimney;
+                if (s.Shape == RoofShape.Gable && s.PitchDeg >= 35 && lengthM >= 8 && r.NextFloat() < 0.13f) s.Flags |= HouseStyle.Dormer;
+                if (r.NextFloat() < 0.19f) s.Flags |= HouseStyle.Balcony;
+            }
+            return s;
+        }
+
+        /// <summary>The eaves height above the ground for a style when neither OSM nor the surface model says (§3.7).</summary>
+        public static float EavesFor(in HouseStyle s)
+        {
+            switch (s.Kind)
+            {
+                case HouseKind.Barn: return 5.2f;
+                case HouseKind.Church: return 6.5f;
+                case HouseKind.Shed: return 2.5f;
+            }
+            int full = s.Storeys2 / 2; bool half = (s.Storeys2 & 1) != 0;
+            float ground = s.Kind == HouseKind.Commercial ? 3.2f : 2.7f;
+            float e = 0.4f + (full > 0 ? ground + (full - 1) * 2.7f : 0f) + (half ? 1.0f : 0f);
+            return s.Kind == HouseKind.Detached || s.Kind == HouseKind.Farmhouse ? System.Math.Min(e, 8f) : e;   // PBL: eaves ≤ 8 m for houses
+        }
+
+        public static uint WallRgb(in HouseStyle s)
+        {
+            uint c = Walls[s.Wall];
+            float k = 1f + s.Jitter * 0.01f;
+            uint Ch(int sh) => (uint)System.Math.Clamp((int)(((c >> sh) & 0xFF) * k + 0.5f), 0, 255) << sh;
+            return Ch(16) | Ch(8) | Ch(0);
+        }
+        public static uint RoofRgb(in HouseStyle s) => Roofs[s.Roof];
+        public static uint TrimRgb(in HouseStyle s) => s.Trim == TrimSame ? WallRgb(s) : Trims[s.Trim];
+
+        static int TrimFor(ref RallyRandom r, int wall, HouseEra era, bool home)
+        {
+            if (home && era == HouseEra.From2000 && r.NextFloat() < 0.5f) return TrimSame;
+            switch (wall)
+            {
+                case White: case Cream: return r.NextFloat() < 0.8f ? TrimWhite : TrimDark;
+                case Wood: return r.NextFloat() < 0.78f ? TrimDark : TrimWood;
+                case Black: return r.NextFloat() < 0.5f ? TrimBlack : TrimWood;
+                default: return r.NextFloat() < 0.9f ? TrimWhite : TrimSame;
+            }
+        }
+
+        static int RoofFor(ref RallyRandom r, HouseKind kind, HouseEra era, HouseRegion region, RoofShape shape)
+        {
+            if (shape == RoofShape.Flat) return Membrane;
+            switch (kind)
+            {
+                case HouseKind.Barn: return PickOf(ref r, (MetalGrey, 35), (DarkTile, 27), (RedTile, 20), (Eternit, 18));
+                case HouseKind.Cabin: return PickOf(ref r, (Turf, 30), (DarkTile, 40), (Slate, 15), (MetalGrey, 15));
+                case HouseKind.Commercial: case HouseKind.Shed: return PickOf(ref r, (MetalGrey, 50), (DarkTile, 50));
+                case HouseKind.Church: return PickOf(ref r, (DarkTile, 50), (Slate, 50));
+            }
+            // §3.5 homes: dark tile 61, red tile 16, slate 11, brown glazed 5, metal 5 (×10 to keep the region factors integer).
+            int dark = 610, red = 160, slate = 110, brown = 50, metal = 50;
+            switch (region)
+            {
+                case HouseRegion.Sorlandet: red *= 4; break;
+                case HouseRegion.Ostlandet: red = red * 14 / 10; break;
+                case HouseRegion.Vestlandet: slate *= 2; break;
+                case HouseRegion.NordNorge: slate = slate * 25 / 10; break;
+            }
+            if (era == HouseEra.From2000) metal *= 3;
+            return PickOf(ref r, (DarkTile, dark), (RedTile, red), (Slate, slate), (BrownGlazed, brown), (MetalGrey, metal));
+        }
+
+        static bool EraFromTags(Dictionary<string, string> tags, out HouseEra era)
+        {
+            era = default;
+            if (tags == null || !tags.TryGetValue("start_date", out var sd) || sd.Length < 4 || !int.TryParse(sd.Substring(0, 4), out var year)) return false;
+            era = year < 1950 ? HouseEra.Pre1950 : year < 1980 ? HouseEra.From1950 : year < 2000 ? HouseEra.From1980 : HouseEra.From2000;
+            return true;
+        }
+
+        public static int Pick(ref RallyRandom r, byte[] w) { var iw = new int[w.Length]; for (int i = 0; i < w.Length; i++) iw[i] = w[i]; return Pick(ref r, iw); }
+        public static int Pick(ref RallyRandom r, int[] w)
+        {
+            int total = 0; foreach (var x in w) total += x;
+            if (total <= 0) return 0;
+            int k = r.Range(0, total);
+            for (int i = 0; i < w.Length; i++) { k -= w[i]; if (k < 0) return i; }
+            return w.Length - 1;
+        }
+        static int PickOf<T>(ref RallyRandom r, params (T v, int w)[] opts) where T : System.IConvertible
+        {
+            int total = 0; foreach (var o in opts) total += o.w;
+            int k = r.Range(0, total);
+            foreach (var o in opts) { k -= o.w; if (k < 0) return o.v.ToInt32(null); }
+            return opts[opts.Length - 1].v.ToInt32(null);
+        }
+    }
+}

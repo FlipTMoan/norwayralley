@@ -25,7 +25,7 @@ namespace Rally.Tests.World
                 foreach (var p in ring) b.Polygon.Add(new Utm33(p.x, p.y));
                 f.Buildings.Add(b);
             }
-            var set = Buildings.Build(f, new TileKey(TileKind.Coarse, 0, 0), _ => 10f, _ => 0f, null, 7);
+            var set = Buildings.Build(f, new TileKey(TileKind.Coarse, 0, 0), _ => 10f, _ => 0f, null);
             Assert.IsNotNull(set.Mesh, "houses were built");
             return set.Mesh;
         }
