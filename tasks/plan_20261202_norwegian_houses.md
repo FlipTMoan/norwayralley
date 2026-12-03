@@ -203,4 +203,4 @@ shares, not from the photo mix._
   was 28), `HouseStyles.WindowSpacing` / `HasDoor`, `PreviewShots -previewHouses`. Pulled forward from phase 3: footprints
   ≥ 85 % of their oriented box are built as the box with a gable (most OSM houses have small notches, so they were all flat).
   Pattern anti-aliasing by pixel footprint (12 cm boards swirled at 30 m). Tests: `HouseMeshTests` (notched → pitched, L keeps
-  its outline, UVs and door); EM 562 + 3 / PM 37 green. Shots: scratchpad houses3/. Not yet checked: the WebGL build.
+  its outline, UVs and door); EM 562 + 3 / PM 37 green. Shots: scratchpad houses3/. WebGL 2 dev build (Chrome): Rally/House compiles and draws (pitched white houses at a distance), no console errors; no close-up there yet (the drive spawned in a field, DTM paused).
