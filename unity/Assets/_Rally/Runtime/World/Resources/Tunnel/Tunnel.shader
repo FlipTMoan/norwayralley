@@ -3,21 +3,33 @@
 // usual), up to 0.9 deep inside, where the sun and the sky never reach and the tunnel's own lamps light it (_TunnelLight;
 // faces 40 m and more from a portal), and 1 for the lamps themselves (emissive). Without this the inside beyond the 200 m
 // shadow distance was lit by the sun. A faint world-space noise breaks up the shotcrete. WebGL 2 / WebGPU, target 3.5.
+// _GroundClip (the tunnel tubes' material only; lights, signals and the gate share this shader without it): while the camera is
+// outside every tube (_TunnelCamInside, TileWorld.UpdateTunnelHoles) nothing of a tube above the natural ground (UV0.x, from the
+// DTM when TunnelMesh built it) is drawn, so a shallow tunnel or an underpass stays under the surface instead of standing on it
+// like a building (owner 2026-12-06).
 Shader "Rally/Tunnel"
 {
     Properties
     {
         _TunnelLight ("Lamp light inside", Color) = (1.0, 0.94, 0.82, 1)
         _LampGlow ("Lamp brightness", Range(1, 6)) = 3
+        _GroundClip ("Hidden above the ground (camera outside)", Float) = 0
     }
     HLSLINCLUDE
     #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
     CBUFFER_START(UnityPerMaterial)
     float4 _TunnelLight;
     float _LampGlow;
+    float _GroundClip;
     CBUFFER_END
-    struct Attributes { float4 positionOS : POSITION; float3 normalOS : NORMAL; float4 color : COLOR; };
-    struct Varyings { float4 positionCS : SV_POSITION; float3 positionWS : TEXCOORD0; float3 normalWS : TEXCOORD1; float4 color : TEXCOORD2; };
+    float _TunnelCamInside;
+    // A tube fragment over the natural ground, seen from outside: not drawn.
+    void ClipAboveGround(float3 positionWS, float groundY)
+    {
+        if (_GroundClip > 0.5 && _TunnelCamInside < 0.5 && positionWS.y > groundY) discard;
+    }
+    struct Attributes { float4 positionOS : POSITION; float3 normalOS : NORMAL; float4 color : COLOR; float2 uv : TEXCOORD0; };
+    struct Varyings { float4 positionCS : SV_POSITION; float3 positionWS : TEXCOORD0; float3 normalWS : TEXCOORD1; float4 color : TEXCOORD2; float groundY : TEXCOORD3; };
     Varyings Vert(Attributes v)
     {
         Varyings o;
@@ -25,6 +37,7 @@ Shader "Rally/Tunnel"
         o.positionCS = TransformWorldToHClip(o.positionWS);
         o.normalWS = TransformObjectToWorldNormal(v.normalOS);
         o.color = v.color;
+        o.groundY = v.uv.x;
         return o;
     }
     float Hash12(float2 p) { float3 p3 = frac(p.xyx * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return frac((p3.x + p3.y) * p3.z); }
@@ -53,6 +66,7 @@ Shader "Rally/Tunnel"
 
             half4 Frag(Varyings i) : SV_Target
             {
+                ClipAboveGround(i.positionWS, i.groundY);
                 float3 n = normalize(i.normalWS);
                 float inside = saturate(i.color.a / 0.9);
                 if (i.color.a > 0.95)
@@ -80,7 +94,7 @@ Shader "Rally/Tunnel"
             HLSLPROGRAM
             #pragma target 3.5
             #pragma vertex ShadowVert
-            #pragma fragment NullFrag
+            #pragma fragment ShadowFrag
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Shadows.hlsl"
             float3 _LightDirection;
             Varyings ShadowVert(Attributes v)
@@ -88,6 +102,7 @@ Shader "Rally/Tunnel"
                 Varyings o = (Varyings)0;
                 o.positionWS = TransformObjectToWorld(v.positionOS.xyz);
                 o.normalWS = TransformObjectToWorldNormal(v.normalOS);
+                o.groundY = v.uv.x;
                 o.positionCS = TransformWorldToHClip(ApplyShadowBias(o.positionWS, o.normalWS, _LightDirection));
                 #if UNITY_REVERSED_Z
                 o.positionCS.z = min(o.positionCS.z, UNITY_NEAR_CLIP_VALUE);
@@ -96,7 +111,7 @@ Shader "Rally/Tunnel"
                 #endif
                 return o;
             }
-            half4 NullFrag(Varyings i) : SV_Target { return 0; }
+            half4 ShadowFrag(Varyings i) : SV_Target { ClipAboveGround(i.positionWS, i.groundY); return 0; }
             ENDHLSL
         }
         Pass
@@ -108,7 +123,7 @@ Shader "Rally/Tunnel"
             #pragma target 3.5
             #pragma vertex Vert
             #pragma fragment NullFrag
-            half4 NullFrag(Varyings i) : SV_Target { return 0; }
+            half4 NullFrag(Varyings i) : SV_Target { ClipAboveGround(i.positionWS, i.groundY); return 0; }
             ENDHLSL
         }
     }

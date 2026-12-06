@@ -160,7 +160,22 @@ namespace Rally.Roads
             return draw.V.Count > 0 ? ToMesh(draw, "Bridges") : null;
         }
 
-        internal static Mesh ToMesh(Buf b, string name)
+        internal static Mesh ToMesh(Buf b, string name) => ToMesh(b, null, name);
+
+        /// <summary>One mesh, <paramref name="b"/> as submesh 0 and <paramref name="second"/> (when given) as submesh 1 (TunnelMesh: tubes, then galleries).</summary>
+        internal static Mesh ToMesh(Buf b, Buf second, string name)
+        {
+            if (second != null)
+            {
+                int baseV = b.V.Count, baseI = b.I.Count;
+                b.V.AddRange(second.V);
+                foreach (var k in second.I) b.I.Add(k + baseV);
+                return ToMeshSplit(b, baseI, name);
+            }
+            return ToMeshSplit(b, b.I.Count, name);
+        }
+
+        static Mesh ToMeshSplit(Buf b, int split, string name)
         {
             var data = Mesh.AllocateWritableMeshData(1);
             var md = data[0];
@@ -173,8 +188,9 @@ namespace Rally.Roads
             md.SetIndexBufferParams(b.I.Count, IndexFormat.UInt32);
             var ib = md.GetIndexData<uint>();
             for (int i = 0; i < b.I.Count; i++) ib[i] = (uint)b.I[i];
-            md.subMeshCount = 1;
-            md.SetSubMesh(0, new SubMeshDescriptor(0, b.I.Count), MeshUpdateFlags.DontRecalculateBounds);
+            md.subMeshCount = split < b.I.Count ? 2 : 1;
+            md.SetSubMesh(0, new SubMeshDescriptor(0, split), MeshUpdateFlags.DontRecalculateBounds);
+            if (split < b.I.Count) md.SetSubMesh(1, new SubMeshDescriptor(split, b.I.Count - split), MeshUpdateFlags.DontRecalculateBounds);
             var mesh = new Mesh { name = name };
             Mesh.ApplyAndDisposeWritableMeshData(data, mesh);
             mesh.RecalculateBounds();

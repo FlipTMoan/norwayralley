@@ -309,9 +309,19 @@ namespace Rally.World
         public const float TunnelHoleOverlap = 2.5f;
         /// <summary>How far out of a portal the terrain is cut over the road (inside width only, where the approach's carve is flat).</summary>
         public const float PortalHoleOut = 8f;
+        /// <summary>
+        /// While the camera is outside every tube, the terrain is cut only this far into a tube from each portal (the mouth): over a
+        /// shallow tube the ground stays whole and the tube under it is not drawn above it (Rally/Tunnel _GroundClip, 2026-12-06).
+        /// </summary>
+        public const float PortalHoleIn = 12f;
+        static readonly int TunnelCamInsideId = Shader.PropertyToID("_TunnelCamInside");
+        bool camInTube;
+        /// <summary>Is the camera inside a tube now (in its plan, between its floor and a metre over its crown)?</summary>
+        public bool CameraInTube => camInTube;
         static readonly int TunnelCountId = Shader.PropertyToID("_TunnelCount"), TunnelAId = Shader.PropertyToID("_TunnelA"), TunnelBId = Shader.PropertyToID("_TunnelB"), TunnelBoxId = Shader.PropertyToID("_TunnelBox");
         readonly Vector4[] tunnelA = new Vector4[MaxTunnelHoles], tunnelB = new Vector4[MaxTunnelHoles];
         readonly List<TunnelPiece> tunnelPieces = new List<TunnelPiece>(256);
+        readonly List<double2> tunnelPortals = new List<double2>(16);
         readonly List<(float d, Vector4 a, Vector4 b)> tunnelHoles = new List<(float, Vector4, Vector4)>(64);
         float3 tunnelHoleCam = new float3(float.MaxValue);
         float tunnelHoleTime = -1f;
@@ -330,6 +340,10 @@ namespace Rally.World
         {
             int segCount = Roads?.TunnelSegmentCount ?? 0;
             float now = Time.realtimeSinceStartup;
+            bool inTube = segCount > 0 && Roads.Nearest(FloatingOrigin.ToUtm(camera.xz), 16, RoadLayer.Tunnel, out var th)
+                && th.Distance <= RoadConstants.TunnelHalf(th.Half) + RoadConstants.TunnelWallThick
+                && camera.y > th.RoadY - 1f && camera.y < th.RoadY + RoadConstants.TunnelCrown(th.Half) + 1f;
+            if (inTube != camInTube) { camInTube = inTube; Shader.SetGlobalFloat(TunnelCamInsideId, inTube ? 1f : 0f); tunnelHoleSegs = -1; }
             if (segCount == tunnelHoleSegs && math.distancesq(camera, tunnelHoleCam) < 400f && now - tunnelHoleTime < 0.5f) return;
             tunnelHoleSegs = segCount; tunnelHoleCam = camera; tunnelHoleTime = now;
             tunnelHoles.Clear();
@@ -338,6 +352,9 @@ namespace Rally.World
                 tunnelPieces.Clear();
                 var cam = FloatingOrigin.ToUtm(camera);
                 Roads.TunnelSegmentsNear(cam, TunnelHoleRadius, tunnelPieces);
+                tunnelPortals.Clear();
+                foreach (var piece in tunnelPieces) { if (piece.PortalA) tunnelPortals.Add(piece.A); if (piece.PortalB) tunnelPortals.Add(piece.B); }
+                bool NearPortal(double2 q) { foreach (var p in tunnelPortals) if (math.distancesq(p, q) < PortalHoleIn * PortalHoleIn) return true; return false; }
                 foreach (var piece in tunnelPieces)
                 {
                     float crown = RoadConstants.TunnelCrown(piece.Half), half = RoadConstants.TunnelHalf(piece.Half) + RoadConstants.TunnelWallThick;
@@ -348,11 +365,16 @@ namespace Rally.World
                     // Deep under the rock nothing of the terrain is inside the tube. The drawn terrain is the carved one, bilinear over
                     // up to 8 m cells: near a portal it slopes from the road's carve up to the rock through the tube even where the
                     // natural ground at the piece is above the crown, so a piece is cut until the rock is a cell's height over it.
-                    if (low >= top + RoadConstants.TunnelWall * 2) continue;
                     var a = FloatingOrigin.ToWorldXZ(new Utm33(piece.A.x, piece.A.y));
                     var b = FloatingOrigin.ToWorldXZ(new Utm33(piece.B.x, piece.B.y));
                     float d = math.distance(camera.xz, (a + b) / 2);
-                    tunnelHoles.Add((d, new Vector4(a.x, a.y, b.x, b.y), new Vector4(piece.Ya + RoadConstants.RoadLift, piece.Yb + RoadConstants.RoadLift, half, crown + 1f)));
+                    if (low < top + RoadConstants.TunnelWall * 2)
+                    {
+                        if (camInTube)
+                            tunnelHoles.Add((d, new Vector4(a.x, a.y, b.x, b.y), new Vector4(piece.Ya + RoadConstants.RoadLift, piece.Yb + RoadConstants.RoadLift, half, crown + 1f)));
+                        else if (NearPortal(piece.A) || NearPortal(piece.B))   // outside: only the mouths
+                            tunnelHoles.Add((d, new Vector4(a.x, a.y, b.x, b.y), new Vector4(piece.Ya + RoadConstants.RoadLift, piece.Yb + RoadConstants.RoadLift, half, crown + 1f)));
+                    }
                     // Out of a portal the terrain's step from the approach's carve to the rock is up to an 8 m cell wide on the coarse
                     // grid: cut it over the road (the inside width, flat at the portal's floor) out to PortalHoleOut.
                     for (int end = 0; end < 2; end++)

@@ -1007,7 +1007,7 @@ namespace Rally.Gameplay
             go.transform.position = FloatingOrigin.ToWorld(key.Origin, 0);
             go.AddComponent<MeshFilter>().sharedMesh = draw;
             var mr = go.AddComponent<MeshRenderer>();
-            mr.sharedMaterial = TunnelMaterial();
+            mr.sharedMaterials = draw.subMeshCount > 1 ? new[] { TubeMaterial(), TunnelMaterial() } : new[] { TubeMaterial() };   // tubes, galleries
             mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On; mr.receiveShadows = true;
             if (solid != null) go.AddComponent<MeshCollider>().sharedMesh = solid;
             tunnelObjects[key] = (go, draw, solid);
@@ -1037,6 +1037,18 @@ namespace Rally.Gameplay
             }
             return tunnelMaterial;
         }
+
+        /// <summary>Rally/Tunnel for the tubes and portals: hidden above the natural ground while the camera is outside every tube (_GroundClip).</summary>
+        Material TubeMaterial()
+        {
+            if (tubeMaterial == null)
+            {
+                tubeMaterial = new Material(TunnelMaterial()) { name = "Tunnel tubes" };
+                tubeMaterial.SetFloat("_GroundClip", 1f);
+            }
+            return tubeMaterial;
+        }
+        Material tubeMaterial;
 
         void DropBridges(TileKey key)
         {

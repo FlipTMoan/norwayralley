@@ -19,11 +19,15 @@ namespace Rally.Roads
     /// </summary>
     public static class TunnelMesh
     {
+        /// <summary>UV0.x of the galleries: no ground is that high.</summary>
+        public const float NeverHidden = 1e6f;
         public const float LampSpacing = 24f, CollarLength = 2.5f, FaceWidth = 2.5f, FaceAbove = 1.5f, PillarSpacing = 6f;
         const int ArchSteps = 10;
         static readonly Color32 Shotcrete = new Color32(0x86, 0x84, 0x7e, 255), ArchColour = new Color32(0x6e, 0x6c, 0x68, 255),
-            FloorStrip = new Color32(0x5c, 0x5a, 0x56, 255), Concrete = new Color32(0x74, 0x72, 0x6d, 255), Lamp = new Color32(0xff, 0xec, 0xc4, 255),
-            Gallery = new Color32(0x62, 0x60, 0x5c, 255);
+            FloorStrip = new Color32(0x5c, 0x5a, 0x56, 255), Lamp = new Color32(0xff, 0xec, 0xc4, 255),
+            // Alpha 0: lit like the world outside. Rally/Tunnel draws alpha 1 as a glowing lamp, and until 2026-12-06 the shell's
+            // outside, the portal faces and the galleries were drawn that way (a flat, bright block over a shallow tunnel).
+            Concrete = new Color32(0x74, 0x72, 0x6d, 0), Gallery = new Color32(0x62, 0x60, 0x5c, 0);
 
         /// <summary>
         /// The tube's inside cross-section, from the centre of the floor over the right wall, the arch and the left wall back to
@@ -112,7 +116,7 @@ namespace Rally.Roads
         /// </summary>
         public static Mesh Build(List<RoadPolyline> lines, Utm33 origin, Func<Utm33, float> ground, out Mesh collider, Bounds25833? own = null)
         {
-            var draw = new BridgeMesh.Buf(); var solid = new BridgeMesh.Buf();
+            var draw = new BridgeMesh.Buf(); var solid = new BridgeMesh.Buf(); var open = new BridgeMesh.Buf();
             var o = new double2(origin.E, origin.N);
             float3 up = new float3(0, 1, 0);
             foreach (var line in lines)
@@ -152,18 +156,18 @@ namespace Rally.Roads
                         float3 m = (pa + pb) / 2, n = math.normalizesafe(na + nb);
                         float2 t2 = math.normalizesafe((pb - pa).xz, new float2(0, 1));
                         float len = math.length((pb - pa).xz);
-                        draw.Box(m + up * roof, t2, len / 2 + 0.02f, W + 0.6f, 0.3f, Gallery, Gallery);
+                        open.Box(m + up * roof, t2, len / 2 + 0.02f, W + 0.6f, 0.3f, Gallery, Gallery);
                         // The mountain side has the higher ground a few metres out: a wall there, pillars on the valley side.
                         Utm33 U(float3 q) => new Utm33(origin.E + q.x, origin.N + q.z);
                         float mside = ground(U(m + n * (W + 5))) >= ground(U(m - n * (W + 5))) ? 1f : -1f;
                         float y0 = m.y + RoadConstants.RoadLift - 0.8f, y1 = m.y + roof - 0.3f;
                         var wc = m + n * mside * (W + th / 2);
-                        draw.Box(new float3(wc.x, (y0 + y1) / 2, wc.z), t2, len / 2 + 0.02f, th / 2, (y1 - y0) / 2, Gallery, Gallery);
+                        open.Box(new float3(wc.x, (y0 + y1) / 2, wc.z), t2, len / 2 + 0.02f, th / 2, (y1 - y0) / 2, Gallery, Gallery);
                         solid.Box(new float3(wc.x, (y0 + y1) / 2, wc.z), t2, len / 2 + 0.3f, th / 2, (y1 - y0) / 2, Concrete, Concrete);
                         if (math.floor(s[i].S / PillarSpacing) != math.floor(s[i + 1].S / PillarSpacing))
                         {
                             var pc = m - n * mside * (W + 0.3f);
-                            draw.Box(new float3(pc.x, (y0 + y1) / 2, pc.z), t2, 0.3f, 0.3f, (y1 - y0) / 2, Gallery, Gallery);
+                            open.Box(new float3(pc.x, (y0 + y1) / 2, pc.z), t2, 0.3f, 0.3f, (y1 - y0) / 2, Gallery, Gallery);
                             solid.Box(new float3(pc.x, (y0 + y1) / 2, pc.z), t2, 0.3f, 0.3f, (y1 - y0) / 2, Concrete, Concrete);
                         }
                     }
@@ -211,7 +215,16 @@ namespace Rally.Roads
                 }
             }
             collider = solid.V.Count > 0 ? BridgeMesh.ToMesh(solid, "TunnelSolids") : null;
-            return draw.V.Count > 0 ? BridgeMesh.ToMesh(draw, "Tunnels") : null;
+            if (draw.V.Count + open.V.Count == 0) return null;
+            // UV0.x: the natural ground over each tube vertex (Rally/Tunnel hides what is above it while the camera is outside every
+            // tube: a shallow tunnel or an underpass stays under the surface). Galleries stand on the ground: never hidden.
+            int tubeVerts = draw.V.Count;
+            var groundY = new List<Vector2>(tubeVerts + open.V.Count);
+            foreach (var v in draw.V) groundY.Add(new Vector2(ground(new Utm33(origin.E + v.Pos.x, origin.N + v.Pos.z)), 0));
+            for (int i = 0; i < open.V.Count; i++) groundY.Add(new Vector2(NeverHidden, 0));
+            var mesh = BridgeMesh.ToMesh(draw, open, "Tunnels");
+            mesh.SetUVs(0, groundY);
+            return mesh;
         }
     }
 }

@@ -198,6 +198,12 @@ namespace Rally.Tests.World
                 foreach (var c in colours) { if (c.a == 255) lamps++; else if (c.a > 200) deep++; }
                 Assert.Greater(lamps, 24 * 15, "a lamp every 24 m (24 vertices each)");
                 Assert.Greater(deep, 0, "inside faces deep in the tube are lamp-lit, not sun-lit");
+                // 2026-12-06: each vertex carries the natural ground over it (Rally/Tunnel hides what is above it from outside).
+                var uv = new List<UnityEngine.Vector2>(); draw.GetUVs(0, uv);
+                var verts = draw.vertices;
+                Assert.AreEqual(verts.Length, uv.Count);
+                for (int i = 0; i < verts.Length; i += 97)
+                    Assert.AreEqual(world.BaseHeightAt(new Utm33(key.Origin.E + verts[i].x, key.Origin.N + verts[i].z)), uv[i].x, 1e-3f);
                 UnityEngine.Object.DestroyImmediate(draw); UnityEngine.Object.DestroyImmediate(solid);
 
                 // The terrain holes: only where the rock over the tube is thin (near the portals), none under the crest.
@@ -205,6 +211,12 @@ namespace Rally.Tests.World
                 int near = world.TunnelHoleCount;
                 Assert.Greater(near, 4, "pieces near the portals are cut");
                 Assert.Less(near, graph.TunnelSegmentCount / 2, "the deep middle is not");
+                Assert.IsFalse(world.CameraInTube);
+                // In the tube (on its floor under the ridge) every thin-rock piece is cut, not only the mouths.
+                var inside = FloatingOrigin.ToWorld(new Utm33(RoadE, RidgeN), tn.RoadY + 2f);
+                world.UpdateTunnelHoles(new float3(inside.x, inside.y, inside.z));
+                Assert.IsTrue(world.CameraInTube);
+                Assert.GreaterOrEqual(world.TunnelHoleCount, near);
             }
             finally { world.Dispose(); }
         }
