@@ -74,10 +74,17 @@ namespace Rally.Gameplay
         {
             lastUse[k] = ++uses;
             if (regions.TryGetValue(k, out var t) && !(t.IsCompleted && (t.Status != TaskStatus.RanToCompletion || t.Result == null))) return t;
-            t = fetchRegion(k.Bounds, ct);
+            t = Pruned(fetchRegion(k.Bounds, ct), k.Bounds);
             regions[k] = t;
             Trim();
             return t;
+        }
+
+        /// <summary>A region's answer without its short dead-end accesses (RoadStubs): the network, the tiles and the routes all see the same roads.</summary>
+        static async Task<RoadGraphData> Pruned(Task<RoadGraphData> answer, Bounds25833 region)
+        {
+            var d = await answer;
+            return d == null ? null : Rally.Roads.RoadStubs.Prune(d, region);
         }
 
         /// <summary>
@@ -116,7 +123,7 @@ namespace Rally.Gameplay
             if (OldTile != null)
             {
                 var old = await OldTile(t);
-                if (old != null) return old;
+                if (old != null) return Rally.Roads.RoadStubs.Prune(old, t.Bounds);
             }
             var keys = Around(t);
             var tasks = new List<Task<RoadGraphData>>(keys.Count);

@@ -274,6 +274,12 @@ Port of `legacy-js/src/bridges.js` (`Roads/Bridges.cs`, `Roads/BridgeMesh.cs`).
   sends up to 48 tube pieces near the camera (where the rock over them is less than a cell's height above the crown, plus
   8 m out of each portal over the road) as `_TunnelA/_TunnelB`; `TerrainClipmap.shader TunnelClip` discards terrain pixels
   inside a piece between 0.25 m over its floor and 1 m over its crown in every pass (so light gets in at the mouth too).
+  While the camera is outside every tube (`TileWorld.CameraInTube`, global `_TunnelCamInside`) only the mouths are cut (pieces
+  within `PortalHoleIn` = 12 m of a portal, plus the approach), and the tube material (`_GroundClip`) hides every part of a
+  tube above the natural ground, which `TunnelMesh` stores per vertex in UV0.x (galleries are a second submesh, never hidden).
+  A shallow town tunnel or an underpass so stays under the surface instead of lying on it like a building (2026-12-06,
+  Lillehammer: Mosoddentunnelen, Sorgendalstunnelen). The shell's outside, portal faces and galleries are lit as outside
+  faces (vertex alpha 0); before 2026-12-06 they had alpha 1, which Rally/Tunnel draws as a glowing lamp.
 - **Querying a tunnel** (the road arrow and the finish gate use it, as should anything drawn on the road): `world.TunnelAt(xz, out spot)` (or
   `(ground as ILayeredGround).TunnelAt`) with `ReferenceY` NaN (or the asker's height) gives `Floor` (the drivable surface),
   `Roof` (the arch's inside at that lateral offset), `Crown`, `Centre`/`Tangent` (world xz), `Lateral` and `Half` (wall face).
@@ -385,6 +391,9 @@ Port of `legacy-js/src/bridges.js` (`Roads/Bridges.cs`, `Roads/BridgeMesh.cs`).
   "Unity adaptive streaming".
   Before, a tile awaited all six fetches in turn, and an Overpass answer that never came
   left the tile without roads for good.
+- **Short dead ends left out** (`Roads/RoadStubs.cs`, 2026-12-06): a service road or track under 60 m with an end no other road
+  meets (driveways, parking aisles, field entrances) is dropped from a region's answer before anything uses it, so the
+  network, the tiles, routes and the car agree; only ways wholly inside the region are judged (their topology is complete).
 - **Road regions** (`Gameplay/RoadRegions.cs`, 2026-11-22): OSM roads are one roads-only query (`out tags geom`, only the
   tags the game reads kept, cache `osmroads1:`) per region of 3 × 3 coarse tiles on a fixed grid, asked for as soon as a tile
   is requested; the tile's roads are the ways of the regions around it that reach its padded box, handed over only when
