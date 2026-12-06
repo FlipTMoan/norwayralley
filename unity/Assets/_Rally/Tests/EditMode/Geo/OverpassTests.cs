@@ -304,6 +304,25 @@ namespace Rally.Tests.Geo
             Assert.AreEqual(regionsAsked + 1, net.Calls.FindAll(c => c.body != Probe).Count, "a tile further: its road regions and its features, nothing else");
         }
 
+        /// <summary>
+        /// The bump to query version 4 (water multipolygons, 2026-12-03) made every cached area ask Overpass again; a tile cached
+        /// under version 3 now loads its features from there (owner 2026-12-06: "cache all downloaded data so that reruns go fast").
+        /// </summary>
+        [Test]
+        public void ATileCachedUnderThePreviousQueryVersionLoadsWithoutARequest()
+        {
+            var cache = new GeoCache(new MemoryBackend());
+            var b = new Rally.World.TileKey(Rally.World.TileKind.Coarse, 3, 3260).Bounds;
+            var answer = Json.Stringify(Json.ParseObject(Answer).Arr("elements"));
+            cache.Fetch(OverpassQuery.PreviousCacheKey(LatLonBounds.Of(b)), () => Task.FromResult(System.Text.Encoding.UTF8.GetBytes(answer)), "osm", true).Sync();
+            var net = new FakeMirrors().Only(Fr);
+            var source = new OverpassSource(cache, net.Make());
+            var features = source.FetchFeatures(b, default).Sync();
+            Assert.AreEqual(0, net.Calls.Count, "no probe, no query");
+            Assert.AreEqual(1, features.Buildings.Count);
+            Assert.AreNotEqual(OverpassQuery.CacheKey(LatLonBounds.Of(b)), OverpassQuery.PreviousCacheKey(LatLonBounds.Of(b)));
+        }
+
         /// <summary>An empty but valid answer (no roads in the box) is stored: the next ask is a cache hit.</summary>
         [Test]
         public void AnEmptyRoadAnswerIsCached()

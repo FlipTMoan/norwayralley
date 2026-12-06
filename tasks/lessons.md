@@ -717,3 +717,13 @@
   Norway, only modern buildings and offices").
 - **Rule:** after tuning a distribution, check the *rendered* share (an overview shot of a town and a suburb), not only the
   table: geometry fallbacks can override the picked style. Gate attributes that are era-typical (flat roofs) by era.
+
+## 2026-12-06: jslib pointers are unsigned (4 GB WebGL heap)
+- **Mistake:** `idb.jslib` / `bake.jslib` used pointer arguments and `_malloc` results as plain JS numbers. With
+  `maximumMemorySize = 4096` a pointer above 2 GB arrives negative; `HEAPU8.slice(negative, …)` silently copies bytes from
+  the end of the heap, so cache entries were stored as zeros and their tiles never loaded again. I first blamed the new
+  Overpass lake clause (a correlation with today's Overpass outage) before reading the failing entry.
+- **Rule:** in every jslib function, `ptr >>>= 0` on pointer arguments and `_malloc(...) >>> 0` before touching `HEAPU8`
+  (Emscripten's own glue does this; ours must too). When a load keeps failing, read the exact error and the stored bytes
+  before theorising; a cache must never serve an entry it cannot decode (validate on hit, drop, fetch again).
+

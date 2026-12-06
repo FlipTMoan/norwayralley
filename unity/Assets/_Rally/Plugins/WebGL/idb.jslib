@@ -72,7 +72,7 @@ mergeInto(LibraryManager.library, {
       return RallyIdb.request(RallyIdb.store('readonly').get(key)).then(function (hit) {
         if (!hit) { miss(); return; }
         return RallyIdb.toBytes(hit.value).then(function (v) {
-          var ptr = _malloc(Math.max(1, v.bytes.length));
+          var ptr = _malloc(Math.max(1, v.bytes.length)) >>> 0;   // unsigned: the heap may be past 2 GB
           HEAPU8.set(v.bytes, ptr);
           var kind = RallyIdb.cstr(hit.kind || 'data');
           {{{ makeDynCall('viiiiiidd', 'cb') }}}(id, 1, ptr, v.bytes.length, v.isText, kind, hit.size || 0, hit.at || 0);
@@ -86,6 +86,7 @@ mergeInto(LibraryManager.library, {
   RallyIdbPut: function (id, keyPtr, kindPtr, valuePtr, length, isText, size, at, cb) {
     var key = UTF8ToString(keyPtr);
     var kind = UTF8ToString(kindPtr);
+    valuePtr >>>= 0;   // the heap may grow past 2 GB (4 GB build): a pointer above it arrives negative
     var bytes = HEAPU8.slice(valuePtr, valuePtr + length);
     var value;
     if (isText) {

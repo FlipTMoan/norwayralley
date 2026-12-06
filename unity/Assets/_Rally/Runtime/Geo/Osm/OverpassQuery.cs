@@ -72,6 +72,14 @@ namespace Rally.Geo
         public static string OldCacheKey(LatLonBounds b)
             => $"overpass2:{Http.Fixed(b.MinLat, 5)},{Http.Fixed(b.MinLon, 5)},{Http.Fixed(b.MaxLat, 5)},{Http.Fixed(b.MaxLon, 5)}";
 
+        /// <summary>
+        /// The key of a tile's answer from the version 3 query (no water multipolygons, 2026-12-03): used when cached, so the bump
+        /// to version 4 did not make every cached area ask Overpass again (owner 2026-12-06: "cache all downloaded data so that
+        /// reruns go fast"); such a tile lacks only the lakes mapped as relations.
+        /// </summary>
+        public static string PreviousCacheKey(LatLonBounds b)
+            => $"overpass3:{Http.Fixed(b.MinLat, 5)},{Http.Fixed(b.MinLon, 5)},{Http.Fixed(b.MaxLat, 5)},{Http.Fixed(b.MaxLon, 5)}";
+
         /// <summary>Bumped whenever <see cref="BuildRoads"/> or <see cref="RoadTags"/> change.</summary>
         public const int RoadsVersion = 2;
 

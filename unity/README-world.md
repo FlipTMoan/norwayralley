@@ -305,6 +305,10 @@ Port of `legacy-js/src/bridges.js` (`Roads/Bridges.cs`, `Roads/BridgeMesh.cs`).
   never fills the disk past 90 %: in the editor and on desktop the disk's free space is read exactly; a web page
   cannot see the disk, so there the browser's quota is used and 10 % of it stays unused. The room is measured at
   start, every 5 minutes and after every 256 MB written; when it shrank, the oldest entries are evicted.
+- A cached entry that cannot be what its type is (JSON not starting with `{`/`[`, a DTM tile without its TIFF header, an
+  SR16 tile without its PNG signature) is dropped and fetched again (`GeoCache.Intact`): before 2026-12-06 the browser
+  stored zeros or garbage for answers written while its heap was past 2 GB, and such a tile's NVDB lights, signs or road
+  surfaces then never loaded.
 
 ## Streaming while driving (stream.js behaviour, verified 2026-11-16; seams and frame budget 2026-11-20)
 
@@ -385,7 +389,8 @@ Port of `legacy-js/src/bridges.js` (`Roads/Bridges.cs`, `Roads/BridgeMesh.cs`).
   tags the game reads kept, cache `osmroads1:`) per region of 3 × 3 coarse tiles on a fixed grid, asked for as soon as a tile
   is requested; the tile's roads are the ways of the regions around it that reach its padded box, handed over only when
   the regions of the tile and all 8 neighbours are in. Map features stay one query per tile (`overpass4:`), after the
-  roads; water multipolygons up to 50 km of outline are in it, their split outer ways joined into rings (2026-12-02). Overpass servers (`OverpassMirrors`): probed, then the fastest free one per query with its own slots (dresel 4,
+  roads; water multipolygons up to 50 km of outline are in it, their split outer ways joined into rings (2026-12-02). A tile
+  cached under the version 3 query (`overpass3:`) is read from there with no Overpass request (only lakes mapped as relations are missing there). Overpass servers (`OverpassMirrors`): probed, then the fastest free one per query with its own slots (dresel 4,
   others 2), hedged after 3 × its usual time, paused on its own when failing or slower than 15 s.
 - **Shown as a network:** overlays draw roads nearest the car first and before houses; a tile's ribbon, carve, bridges
   and tunnels stay hidden until every neighbour the scheduler wants has its roads drawn (at most 45 s), then show and

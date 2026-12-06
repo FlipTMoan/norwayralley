@@ -94,8 +94,8 @@ namespace Rally.Tests.Gameplay
             var mem = new MemoryBackend();
             var c = new GeoCache(mem, budget: 3500, nowMs: () => t += 61000);
             bool Has(string key) => mem.ListByAge().Sync().Any(e => e.Key == key);   // looks without touching (a hit is an LRU use)
-            c.Fetch("shared", () => Task.FromResult(new byte[1000]), "dem").Sync();
-            c.Fetch("old", () => Task.FromResult(new byte[1000]), "dem").Sync();
+            c.Fetch("shared", () => Task.FromResult(new byte[1000]), "data").Sync();
+            c.Fetch("old", () => Task.FromResult(new byte[1000]), "data").Sync();
             Assert.IsTrue(c.Pin("shared", "r1").Sync());
             Assert.IsTrue(c.Pin("shared", "r2").Sync());
             Assert.IsFalse(c.Pin("missing", "r1").Sync(), "only stored entries are pinned");
@@ -103,8 +103,8 @@ namespace Rally.Tests.Gameplay
             Assert.AreEqual(2000, st.Bytes, "a tile two routes share is counted once");
             Assert.AreEqual(1000, st.PinnedBytes);
 
-            c.Fetch("a", () => Task.FromResult(new byte[1000]), "dem").Sync();
-            c.Fetch("b", () => Task.FromResult(new byte[1000]), "dem").Sync();   // 4000 > 3500: the oldest unpinned goes
+            c.Fetch("a", () => Task.FromResult(new byte[1000]), "data").Sync();
+            c.Fetch("b", () => Task.FromResult(new byte[1000]), "data").Sync();   // 4000 > 3500: the oldest unpinned goes
             Assert.IsTrue(Has("shared"), "the pinned entry, though used longest ago, stays");
             Assert.IsFalse(Has("old"), "the oldest unpinned entry goes first");
             Assert.IsTrue(Has("a") && Has("b"));
@@ -114,7 +114,7 @@ namespace Rally.Tests.Gameplay
             c.Unpin("r2").Sync();
             Assert.AreEqual(0, c.Stats().Sync().PinnedBytes);
             Assert.IsTrue(Has("shared"), "unpinning deletes nothing");
-            c.Fetch("c", () => Task.FromResult(new byte[1000]), "dem").Sync();
+            c.Fetch("c", () => Task.FromResult(new byte[1000]), "data").Sync();
             Assert.IsFalse(Has("shared"), "now a plain LRU entry: the oldest goes first");
         }
 
@@ -233,7 +233,7 @@ namespace Rally.Tests.Gameplay
             static string B(Bounds25833 b) => FormattableString.Invariant($"{b.MinE:0},{b.MinN:0},{b.MaxE:0},{b.MaxN:0}");
 
             async Task<T> Get<T>(IGeoCache c, string key, Func<T> make) where T : class
-                => await c.Fetch(key, () => Ask(key), key.Substring(0, key.IndexOf(':'))) == null ? null : make();
+                => await c.Fetch(key, () => Ask(key), "fake-" + key.Substring(0, key.IndexOf(':'))) == null ? null : make();   // placeholder bytes: not a real DTM or PNG (GeoCache.Intact)
 
             public PrefetchSources Make(IGeoCache c) => new PrefetchSources
             {
@@ -315,8 +315,8 @@ namespace Rally.Tests.Gameplay
             var tiles = ShortTiles();
             Prefetch(net).Run(r, tiles, c, null, CancellationToken.None).Sync();
             Assert.AreEqual("done", r.Status);
-            Assert.AreEqual(tiles.Coarse.Count, c.CountsOf("nvdb-g").fetched, "traffic lights of every coarse tile");
-            Assert.AreEqual(tiles.Coarse.Count, c.CountsOf("nvdb-c").fetched, "speed cameras of every coarse tile");
+            Assert.AreEqual(tiles.Coarse.Count, c.CountsOf("fake-nvdb-g").fetched, "traffic lights of every coarse tile");
+            Assert.AreEqual(tiles.Coarse.Count, c.CountsOf("fake-nvdb-c").fetched, "speed cameras of every coarse tile");
         }
 
         [Test]
@@ -475,7 +475,7 @@ namespace Rally.Tests.Gameplay
             // Later driving elsewhere fills the cache far beyond its budget: LRU evicts, the route's data stays.
             long kept = cache.Stats().Sync().Bytes;
             cache.SetBudget(kept + 5000).Sync();
-            for (int i = 0; i < 300; i++) cache.Fetch("elsewhere:" + i, () => Task.FromResult(new byte[100]), "dem").Sync();
+            for (int i = 0; i < 300; i++) cache.Fetch("elsewhere:" + i, () => Task.FromResult(new byte[100]), "data").Sync();
             Assert.LessOrEqual(cache.Stats().Sync().Bytes, kept + 5000);
 
             // The network goes off; the page reloads (list from localStorage) and the stage loads.

@@ -153,6 +153,15 @@ namespace Rally.Geo
                 RallyLog.Warn($"cache read failed ({e.Message}); caching disabled");
                 disabled = true;
             }
+            if (hit != null && !Intact(hit.Value, kind, isText))
+            {
+                // Written damaged (a browser heap past 2 GB gave idb.jslib a negative pointer before 2026-12-06): a hit that
+                // can never be read would stop its tile loading for good, so it is dropped and fetched again.
+                RallyLog.Warn($"cache: damaged {kind} entry ({hit.Value.Length / 1024} KB) dropped, fetching it again");
+                try { await backend.Delete(key); } catch { /* the fresh answer overwrites it anyway */ }
+                if (bytes >= 0) bytes -= hit.Size;
+                hit = null;
+            }
             if (hit != null)
             {
                 double t = now();
@@ -185,6 +194,27 @@ namespace Rally.Geo
                 RallyLog.Info($"cache write skipped for {kind}: {e.Message}");
             }
             return value;
+        }
+
+        /// <summary>
+        /// Can a stored value be what its type is (a cheap look at its first bytes): JSON text starts with <c>{</c> or <c>[</c>,
+        /// a DTM tile with the TIFF (or BigTIFF) header, an SR16 tile with the PNG signature. Other types are not checked.
+        /// </summary>
+        public static bool Intact(byte[] v, string kind, bool isText)
+        {
+            if (v == null || v.Length == 0) return false;
+            if (isText)
+            {
+                foreach (var c in v)
+                {
+                    if (c == ' ' || c == '\t' || c == '\r' || c == '\n') continue;
+                    return c == '{' || c == '[';
+                }
+                return false;
+            }
+            if (kind == "dem") return v.Length >= 4 && ((v[0] == 'I' && v[1] == 'I' && (v[2] == 42 || v[2] == 43) && v[3] == 0) || (v[0] == 'M' && v[1] == 'M' && v[2] == 0 && (v[3] == 42 || v[3] == 43)));
+            if (kind == "sr16") return v.Length >= 8 && v[0] == 0x89 && v[1] == 'P' && v[2] == 'N' && v[3] == 'G';
+            return true;
         }
 
         async Task Touch(CacheEntry hit)

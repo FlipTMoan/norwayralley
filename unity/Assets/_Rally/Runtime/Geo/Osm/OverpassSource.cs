@@ -71,15 +71,30 @@ namespace Rally.Geo
             return chunk;
         }
 
-        /// <summary>The <c>elements</c> array of the tile's feature answer as JSON text (what the JS client caches), or null.</summary>
-        public Task<string> FetchElementsJson(LatLonBounds b, CancellationToken ct)
-            => cache.Get(OverpassQuery.CacheKey(b), async () =>
+        /// <summary>
+        /// The <c>elements</c> array of the tile's feature answer as JSON text (what the JS client caches), or null. A tile cached
+        /// only under <see cref="OverpassQuery.PreviousCacheKey"/> is served from there without asking Overpass.
+        /// </summary>
+        public async Task<string> FetchElementsJson(LatLonBounds b, CancellationToken ct)
+        {
+            var key = OverpassQuery.CacheKey(b);
+            if (Contains != null && !await Contains(key))
+            {
+                var previous = OverpassQuery.PreviousCacheKey(b);
+                if (await Contains(previous))
+                {
+                    var bytes = await store.Fetch(previous, () => Task.FromResult<byte[]>(null), "osm", isText: true);
+                    if (bytes != null) return System.Text.Encoding.UTF8.GetString(bytes);
+                }
+            }
+            return await cache.Get(key, async () =>
             {
                 var text = await Mirrors.Query(OverpassQuery.Build(b), ct, OverpassMirrors.Priority.Features);
                 if (text == null) return null;
                 var elements = Json.ParseObject(text).Arr("elements");
                 return Json.Stringify(elements ?? new List<object>());
             });
+        }
 
         /// <summary>
         /// The road answer of a box as cached JSON text (the <c>elements</c>, each with only <see cref="OverpassQuery.RoadTags"/>
