@@ -328,6 +328,19 @@ namespace Rally.UI
         public void SetDebug(string text) { if (debugPanel != null) debugPanel.text = text; }
 
         /// <summary>True while a text field (the room code) has the keyboard, so letter keys do not restart the stage.</summary>
+        /// <summary>True when a mouse press at <paramref name="screen"/> (Input System pixels, origin bottom-left) lands on a control
+        /// (button, text field, scroll view, slider, toggle) or an open overlay (start screen, help, map) rather than the 3D view;
+        /// the full-screen containers over the view take clicks too, so only these count.</summary>
+        public bool IsOverUi(Vector2 screen)
+        {
+            var panel = root?.panel;
+            if (panel == null) return false;
+            for (var e = panel.Pick(RuntimePanelUtils.ScreenToPanel(panel, new Vector2(screen.x, Screen.height - screen.y))); e != null; e = e.parent)
+                if (e is Button || e is TextField || e is ScrollView || e is Slider || e is Toggle
+                    || e.ClassListContains("helpOverlay") || e == startScreen) return true;
+            return false;
+        }
+
         public bool IsTyping => root?.panel?.focusController?.focusedElement is TextField;
 
         /// <summary>Room code / join status shown in the friends panel (also mirrored in the HUD status line).</summary>

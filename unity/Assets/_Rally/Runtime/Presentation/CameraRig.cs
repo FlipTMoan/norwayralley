@@ -33,6 +33,11 @@ namespace Rally.Presentation
         public float ShakeDegrees = 0.35f;
         /// <summary>0–1+, set every frame by the game from the car (surface roughness × speed, landings); 0 = still.</summary>
         [System.NonSerialized] public float Shake;
+        [Header("Mouse look")]
+        [Tooltip("Degrees the view turns per pixel of mouse drag while the left button is held.")]
+        public float LookSensitivity = 0.25f;
+        [Tooltip("1/s: how fast the view eases back behind the car after the button is released.")]
+        public float LookReturn = 2.5f;
         [Header("Overhead")]
         public float OverheadHeight = 60f;
         public float OverheadBack = 25f;
@@ -45,6 +50,11 @@ namespace Rally.Presentation
         public System.Func<float2, float> GroundHeight;
         /// <summary>Set by the world (ILayeredGround.TunnelAt): in a road tunnel the chase camera stays inside the tube.</summary>
         public Rally.Core.TunnelQuery Tunnel;
+        /// <summary>Set by the game (HudController.IsOverUi): a press that starts on a button or menu does not turn the view.</summary>
+        public System.Func<Vector2, bool> OverUi;
+
+        float lookYaw, lookPitch;   // degrees, the mouse-look offset from the mode's own view
+        bool looking;
 
         void LateUpdate()
         {
@@ -58,8 +68,9 @@ namespace Rally.Presentation
                 if (kb.digit3Key.wasPressedThisFrame) CurrentMode = Mode.Seat;
             }
 
-            var t = Target;
             float dt = Mathf.Max(Time.deltaTime, 1e-4f);
+            MouseLook(dt);
+            var t = Target;
             // The car's velocity from its motion (the rig knows only a transform), smoothed over ~0.15 s; a teleport
             // (restart, rebase) is ignored instead of read as a burst of speed.
             var step = (t.position - lastTarget) / dt;
@@ -73,6 +84,7 @@ namespace Rally.Presentation
                 case Mode.Overhead:
                     transform.position = t.position + Vector3.up * OverheadHeight - fwd * OverheadBack;
                     transform.LookAt(t.position + fwd * 10f);
+                    Orbit(t.position, 0f);
                     break;
                 case Mode.Chase:
                 {
@@ -96,12 +108,13 @@ namespace Rally.Presentation
                     var ahead = Vector3.ClampMagnitude(v * LookAhead, 12f);
                     transform.position = chasePos;
                     transform.LookAt(t.position + Vector3.up * ChaseLookUp + ahead);
+                    Orbit(t.position + Vector3.up * ChaseLookUp, 0.6f);
                     ApplyShake(dt);
                     break;
                 }
                 case Mode.Seat:
                     transform.position = t.TransformPoint(SeatEye);
-                    transform.rotation = t.rotation;
+                    transform.rotation = t.rotation * Quaternion.Euler(-lookPitch, lookYaw, 0f);
                     ApplyShake(dt);
                     break;
             }
@@ -110,6 +123,53 @@ namespace Rally.Presentation
                 float want = baseFov + (CurrentMode == Mode.Overhead ? 0f : FovGain * Mathf.Clamp01(vel.magnitude / FovFullSpeed));
                 cam.fieldOfView = Mathf.Lerp(cam.fieldOfView, want, 1f - Mathf.Exp(-3f * dt));
             }
+        }
+
+        /// <summary>
+        /// Look around the landscape: hold the left mouse button and drag. Chase and overhead orbit the car, the seat turns the
+        /// driver's head. A press that starts on the HUD (a button, a menu) is the HUD's; after release the view eases back.
+        /// </summary>
+        void MouseLook(float dt)
+        {
+            var mouse = Mouse.current;
+            if (mouse != null && mouse.leftButton.wasPressedThisFrame)
+                looking = OverUi == null || !OverUi(mouse.position.ReadValue());
+            if (mouse == null || !mouse.leftButton.isPressed) looking = false;
+            if (looking)
+            {
+                var d = mouse.delta.ReadValue() * LookSensitivity;
+                lookYaw = Mathf.Repeat(lookYaw + d.x + 180f, 360f) - 180f;
+                // Drag up looks up in every mode: the seat tilts the head, chase and overhead lower the camera (Orbit keeps it above ground).
+                float max = CurrentMode == Mode.Seat ? 70f : 30f, min = CurrentMode == Mode.Seat ? -60f : -85f;
+                lookPitch = Mathf.Clamp(lookPitch + d.y, min, max);
+                if (CurrentMode == Mode.Seat) lookYaw = Mathf.Clamp(lookYaw, -160f, 160f);
+            }
+            else
+            {
+                float k = Mathf.Exp(-LookReturn * dt);
+                lookYaw *= k; lookPitch *= k;
+            }
+        }
+
+        /// <summary>Turns the camera about <paramref name="pivot"/> by the mouse-look offset, keeping it above the ground.</summary>
+        void Orbit(Vector3 pivot, float clearance)
+        {
+            if (Mathf.Abs(lookYaw) < 0.01f && Mathf.Abs(lookPitch) < 0.01f) return;
+            var off = transform.position - pivot;
+            float dist = off.magnitude;
+            if (dist < 1e-3f) return;
+            // Elevation above the pivot, kept between just under it and just short of straight down so it never flips over.
+            float elev = Mathf.Clamp(Mathf.Asin(Mathf.Clamp(off.y / dist, -1f, 1f)) * Mathf.Rad2Deg - lookPitch, -10f, 85f) * Mathf.Deg2Rad;
+            var flat = Quaternion.AngleAxis(lookYaw, Vector3.up) * new Vector3(off.x, 0f, off.z);
+            flat = flat.sqrMagnitude > 1e-6f ? flat.normalized : -transform.forward;
+            var pos = pivot + (flat * Mathf.Cos(elev) + Vector3.up * Mathf.Sin(elev)) * dist;
+            if (GroundHeight != null && clearance > 0f)
+            {
+                float g = GroundHeight(new float2(pos.x, pos.z)) + clearance;
+                if (pos.y < g) pos.y = g;
+            }
+            transform.position = pos;
+            transform.LookAt(pivot);
         }
 
         /// <summary>

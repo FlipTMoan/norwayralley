@@ -70,7 +70,7 @@
       </ui:ScrollView>
     </ui:VisualElement>
     <ui:Label name="debugPanel" text="" class="debugPanel" />
-    <ui:Label name="helpLine" text="H help · WASD drive · SPACE jump · SHIFT drift · Q/E gear · G auto/manual · R restart · N new stage · ESC menu · 1/2/3 C camera · F10 debug · F2 log · M mute" class="helpLine drivingHud" />
+    <ui:Label name="helpLine" text="H help · WASD drive · SPACE jump · SHIFT drift · Q/E gear · G auto/manual · R restart · N new stage · ESC menu · 1/2/3 C camera · drag look · F10 debug · F2 log · M mute" class="helpLine drivingHud" />
     <ui:VisualElement name="touchControls" class="touchControls">
       <ui:VisualElement class="touchSide">
         <ui:Button name="touchLeft" text="◀" class="touchButton" />
@@ -126,6 +126,7 @@
           <ui:Label text="GAME KEYS" class="helpHead" />
           <ui:VisualElement class="helpRow"><ui:Label text="H or F1" class="helpCell helpKey helpCol0" /><ui:Label text="this help (game paused)" class="helpCell helpKey helpCol1" /></ui:VisualElement>
           <ui:VisualElement class="helpRow"><ui:Label text="C" class="helpCell helpKey helpCol0" /><ui:Label text="next camera - 1 overhead, 2 chase, 3 seat" class="helpCell helpKey helpCol1" /></ui:VisualElement>
+          <ui:VisualElement class="helpRow"><ui:Label text="Mouse drag" class="helpCell helpKey helpCol0" /><ui:Label text="hold the left button and drag to look around; the view swings back behind the car when you let go" class="helpCell helpKey helpCol1" /></ui:VisualElement>
           <ui:VisualElement class="helpRow"><ui:Label text="R" class="helpCell helpKey helpCol0" /><ui:Label text="restart the stage" class="helpCell helpKey helpCol1" /></ui:VisualElement>
           <ui:VisualElement class="helpRow"><ui:Label text="N" class="helpCell helpKey helpCol0" /><ui:Label text="new endless stage from where you are" class="helpCell helpKey helpCol1" /></ui:VisualElement>
           <ui:VisualElement class="helpRow"><ui:Label text="G" class="helpCell helpKey helpCol0" /><ui:Label text="gearbox automatic / manual" class="helpCell helpKey helpCol1" /></ui:VisualElement>

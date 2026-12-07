@@ -198,6 +198,12 @@ before deploying Pages. Add these repository secrets (Settings → Secrets and v
 | `UNITY_EMAIL` | The Unity ID e-mail the licence belongs to. |
 | `UNITY_PASSWORD` | Its password. |
 
+Of these, only `UNITY_EMAIL` is set as of 2026-12-07, so every `unity.yml` run skips its jobs (and "succeeds" in seconds)
+and Pages serves the JS game alone. This PC's Unity Personal licence is the Hub's entitlement file
+`~/.config/unity3d/Unity/licenses/UnityEntitlementLicense.xml`; there is no `Unity_lic.ulf`
+(`~/.local/share/unity3d/Unity/`). Unity no longer allows manual (`.ulf`) activation of Personal licences, so whether
+game-ci accepts the entitlement XML as `UNITY_LICENSE` has to be tried.
+
 ## Folder layout
 
 ```
@@ -467,6 +473,7 @@ overlays. Keep it in step with the controls table below.
 | `R` | Restart the stage |
 | `N` | Scout a new endless stage from where the car is |
 | `1` / `2` / `3`, `C` | Camera: above / chase / driver's seat, `C` cycles |
+| Left mouse button, drag | Look around (the chase and overhead cameras swing around the car, the seat turns the head); eases back on release |
 | `M` | Mute |
 | `L` | Load check: what of the world did not load, with RETRY (see "Load check" under Log window). |
 | `K` | Position map: a small OpenStreetMap window (bottom left) with an arrow for the car, the stage line, and the map following the car. Drag it to look around (FOLLOW CAR or 10 s brings it back), ✕ or K closes it. Web build only (`window.rallyMini` in the template). |

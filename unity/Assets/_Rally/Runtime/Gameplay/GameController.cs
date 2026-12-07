@@ -1253,6 +1253,7 @@ namespace Rally.Gameplay
             Rig.Target = car.transform;
             Rig.GroundHeight = world.HeightAt;
             Rig.Tunnel = world.TunnelAt;
+            if (Hud != null) Rig.OverUi = Hud.IsOverUi;
             Rig.SeatEye = (Vector3)car.Spec.Eye;
             // Behind a tall car (the Ford Ranger, 2.06 m) the chase camera at 2.4 m looked along its roof and saw no road
             // for ~40 m: the camera rides at least 1 m over the car's roof, so the road arrow 15 m ahead shows.
