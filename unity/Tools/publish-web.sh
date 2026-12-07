@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# Publish the Unity web build made on this PC to GitHub Pages, without a Unity licence on GitHub.
+#   1. builds unity/Build/Web (Rally > Build Web: Brotli with decompression fallback, so Pages needs no special headers)
+#      unless --no-build is given,
+#   2. uploads it as unity-web.zip to the GitHub release "unity-web", replacing the previous one,
+#   3. starts .github/workflows/pages.yml, which serves it at /norwayralley/unity/.
+# Needs: Unity 6000.6.9f1 in ~/Unity/Hub, zip, and gh logged in with push rights.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+UNITY=~/Unity/Hub/Editor/6000.6.9f1/Editor/Unity
+if [ "${1:-}" != "--no-build" ]; then
+  "$UNITY" -batchmode -nographics -projectPath . -executeMethod Rally.Editor.BuildWeb.BuildFromMenu -quit -logFile Logs/publish-web.log
+  grep "Web build:" Logs/publish-web.log
+fi
+[ -f Build/Web/index.html ] || { echo "no Build/Web/index.html" >&2; exit 1; }
+tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
+(cd Build/Web && zip -qr "$tmp/unity-web.zip" .)
+commit=$(git rev-parse --short HEAD)
+notes="Unity web build of $commit, made locally $(date -u +%Y-%m-%dT%H:%MZ). Pages serves it at /norwayralley/unity/."
+if gh release view unity-web >/dev/null 2>&1; then
+  gh release upload unity-web "$tmp/unity-web.zip" --clobber
+  gh release edit unity-web --notes "$notes"
+else
+  gh release create unity-web "$tmp/unity-web.zip" --title "Unity web build (Pages)" --notes "$notes" --prerelease
+fi
+gh workflow run pages.yml --ref main
+echo "published $commit; Pages is deploying (gh run list --workflow pages.yml)"

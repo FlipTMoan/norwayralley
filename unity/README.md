@@ -10,9 +10,8 @@ settings (localStorage `rally.*`) and the tile cache (IndexedDB `rally-cache`) s
 `~/.config/unity3d/Filip Tobias Moan/Grand Tour Norway/rally-cache` (copy the old folder over to keep it).
 
 The JS original lives in `../legacy-js/` and is still what
-`npm run build` deploys to GitHub Pages. The Unity build is meant to be served next to it at
-`/norwayralley/unity/`, but that needs the `UNITY_LICENSE` secret (see CI below); until it is added the Unity game
-runs only from a local build (step 4 below).
+`npm run build` deploys to GitHub Pages. The Unity build is served next to it at
+`/norwayralley/unity/`, published from this PC with `Tools/publish-web.sh` (see CI below).
 
 ## Install Unity and run the game on Linux
 
@@ -198,11 +197,17 @@ before deploying Pages. Add these repository secrets (Settings → Secrets and v
 | `UNITY_EMAIL` | The Unity ID e-mail the licence belongs to. |
 | `UNITY_PASSWORD` | Its password. |
 
-Of these, only `UNITY_EMAIL` is set as of 2026-12-07, so every `unity.yml` run skips its jobs (and "succeeds" in seconds)
-and Pages serves the JS game alone. This PC's Unity Personal licence is the Hub's entitlement file
-`~/.config/unity3d/Unity/licenses/UnityEntitlementLicense.xml`; there is no `Unity_lic.ulf`
-(`~/.local/share/unity3d/Unity/`). Unity no longer allows manual (`.ulf`) activation of Personal licences, so whether
-game-ci accepts the entitlement XML as `UNITY_LICENSE` has to be tried.
+Of these, only `UNITY_EMAIL` is set as of 2026-12-07, so every `unity.yml` run skips its jobs (and "succeeds" in
+seconds). This PC's Unity Personal licence is the Hub's entitlement file
+`~/.config/unity3d/Unity/licenses/UnityEntitlementLicense.xml` (no `Unity_lic.ulf`; Unity no longer allows manual
+activation of Personal licences), and whether game-ci accepts it is untried.
+
+**Publishing without a licence on GitHub** (what Pages serves now): `unity/Tools/publish-web.sh` makes the release
+build here (`Build/Web`; `--no-build` uploads the one already there), uploads it as `unity-web.zip` to the GitHub release
+`unity-web` (replacing the previous zip) and starts `pages.yml`. `pages.yml` takes the Unity build from that release
+first, then from the newest `unity.yml` artifact, else deploys the JS game alone. Pages serves the Brotli files without a
+`Content-Encoding` header; the build's decompression fallback handles that in the browser. Pushing to `main` redeploys
+Pages with the last published zip, so the Unity game on Pages changes only when the script is run.
 
 ## Folder layout
 

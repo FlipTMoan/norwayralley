@@ -436,9 +436,9 @@ same build also runs from a PC at any path; code that fetches runtime files
 (terrain scenes) must build URLs from `import.meta.env.BASE_URL` rather than
 a leading `/`.
 
-The Unity game (WebAssembly) is served next to it at `/norwayralley/unity/`: `pages.yml` copies in the newest
-`unity-web` artifact from `.github/workflows/unity.yml`, which builds only once the Unity licence secrets are set
-(see [unity/README.md](unity/README.md#ci)). When it is there, the JS start screen shows a VERSION row, CLASSIC (JS) or
+The Unity game (WebAssembly) is served next to it at `/norwayralley/unity/`: build and publish it from a PC with
+`unity/Tools/publish-web.sh` (it uploads the build to the GitHub release `unity-web`, which `pages.yml` unpacks; no
+Unity licence is needed on GitHub, see [unity/README.md](unity/README.md#ci)). When it is there, the JS start screen shows a VERSION row, CLASSIC (JS) or
 GRAND TOUR NORWAY (UNITY · WEBASSEMBLY), the link to it.
 
 The Pages source in the repository settings must be **GitHub Actions**, not

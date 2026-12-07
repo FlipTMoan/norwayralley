@@ -6,8 +6,9 @@ _Updated 2026-12-07 (Pages: choose the JS or the Unity (WebAssembly) version on 
 
 ### Pages: choose the version
 - The JS start screen has a VERSION row when the Unity build is deployed next to it (`./unity/`): CLASSIC (JS) or
-  GRAND TOUR NORWAY (UNITY · WEBASSEMBLY). The Unity build reaches Pages only once the Unity licence secrets are set
-  (unity/README.md, CI).
+  GRAND TOUR NORWAY (UNITY · WEBASSEMBLY). The Unity build is made on a PC and published with
+  `unity/Tools/publish-web.sh` (GitHub release `unity-web`, which `pages.yml` unpacks), so no Unity licence is needed
+  on GitHub.
 
 ### Unity: look around with the mouse
 - Hold the left mouse button and drag to look around the landscape: the chase and overhead cameras swing around the car,

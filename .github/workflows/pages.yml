@@ -31,19 +31,26 @@ jobs:
         working-directory: legacy-js
       - run: npm run build
         working-directory: legacy-js
-      # Serve the Unity build at /norwayralley/unity/ from the newest successful run of
-      # unity.yml. Before the first Unity build exists this step simply finds nothing.
+      # Serve the Unity build at /norwayralley/unity/: the build made locally and uploaded by
+      # unity/Tools/publish-web.sh (release "unity-web", no Unity licence needed on GitHub), else
+      # the newest unity-web artifact of unity.yml (needs the licence secrets), else the JS game alone.
       - name: Add the Unity web build
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          mkdir -p legacy-js/dist/unity
+          if gh release download unity-web --repo "$GITHUB_REPOSITORY" --pattern unity-web.zip --dir "$RUNNER_TEMP"; then
+            unzip -q "$RUNNER_TEMP/unity-web.zip" -d legacy-js/dist/unity
+            echo "Unity build from the unity-web release."
+            exit 0
+          fi
           run_id=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow unity.yml --branch main --status success --limit 1 --json databaseId --jq '.[0].databaseId' || true)
-          if [ -z "$run_id" ] || [ "$run_id" = "null" ]; then
-            echo "No successful Unity build yet; deploying the JS game alone."
+          if [ -n "$run_id" ] && [ "$run_id" != "null" ] \
+             && gh run download "$run_id" --repo "$GITHUB_REPOSITORY" --name unity-web --dir legacy-js/dist/unity; then
+            echo "Unity build from unity.yml run $run_id."
           else
-            mkdir -p legacy-js/dist/unity
-            gh run download "$run_id" --repo "$GITHUB_REPOSITORY" --name unity-web --dir legacy-js/dist/unity \
-              || echo "unity-web artifact of run $run_id is gone (expired); deploying the JS game alone."
+            rm -rf legacy-js/dist/unity
+            echo "No Unity build; deploying the JS game alone."
           fi
       - uses: actions/upload-pages-artifact@v3
         with:
