@@ -511,6 +511,12 @@ button.active { background: var(--orange); border-color: var(--orange); color: #
   font-size: 12px;
   line-height: 1.65;
 }
+.version-pick { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 0 0 14px; font-size: 10px; letter-spacing: .1em; }
+.version-pick[hidden] { display: none; }
+.version-label { color: var(--muted); }
+.version-current { color: #111612; background: var(--acid); padding: 4px 8px; font-weight: bold; }
+.version-other { color: var(--acid); border: 1px solid var(--acid); padding: 3px 8px; text-decoration: none; font-weight: bold; }
+.version-other:hover { background: var(--acid); color: #111612; }
 #loadingWrap { margin: 15px 0 12px; }
 #loadingText { color: var(--muted); font-size: 10px; letter-spacing: .08em; margin-bottom: 6px; }
 #loadingTrack {

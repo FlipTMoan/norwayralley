@@ -1942,6 +1942,12 @@ $('cacheClear').addEventListener('click', async () => {
 
 $('gearboxBtn').addEventListener('click', () => setGearbox(!gearboxAuto));
 $('carBtn').addEventListener('click', () => setCarKind(carKind === 'porsche' ? 'buggy' : 'porsche'));
+// The Unity (WebAssembly) build is deployed next to this game at ./unity/ once CI has built it (pages.yml);
+// the choice shows only when it is there.
+fetch(`${import.meta.env.BASE_URL}unity/index.html`, { method: 'HEAD' })
+  .then((r) => { if (r.ok) $('versionPick').hidden = false; })
+  .catch(() => {});
+
 $('friendsBtn').addEventListener('click', () => {
   $('friendsName').value = myCallsign;
   $('friendsPanel').classList.remove('hidden');
