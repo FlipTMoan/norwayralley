@@ -1247,8 +1247,23 @@ namespace Rally.Gameplay
             car.OnWaterEnter += p => world.Wake?.Add(new float2(p.x, p.z), 1f);
         }
 
+        // One steering wheel for every car the player picks; what it learnt is kept in localStorage (shared with the JS game).
+        readonly WheelInput wheel = new WheelInput(BrowserDom.LocalGet, BrowserDom.LocalSet);
+        string wheelPrompt = "";
+        float wheelPromptAt;
+
+        /// <summary>The wheel's requests while it learns the pedals go to the status line, repeated while they stand.</summary>
+        void ShowWheelPrompt()
+        {
+            if (car == null) return;
+            string p = car.WheelPrompt;
+            if (p.Length > 0 && (p != wheelPrompt || Time.time - wheelPromptAt > 3f)) { Say(p, 3.5f); wheelPromptAt = Time.time; }
+            wheelPrompt = p;
+        }
+
         void WireCamera()
         {
+            if (car != null) car.Wheel = wheel;
             if (Rig == null) return;
             Rig.Target = car.transform;
             Rig.GroundHeight = world.HeightAt;
@@ -1401,6 +1416,7 @@ namespace Rally.Gameplay
         void Update()
         {
             FrameProbe.EndFrame(Time.unscaledDeltaTime);
+            ShowWheelPrompt();
             WorkBudget.BeginFrame();
             WorkBudget.Scale(flow.Phase == Phase.Loading || flow.Phase == Phase.Intro || flow.Phase == Phase.Countdown || holding, frames.AvgMs, flow.Phase == Phase.Loading, behind);
             if (Time.realtimeSinceStartup >= nextCountsLog)

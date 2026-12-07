@@ -61,7 +61,18 @@ always serve it over http. Everything the game needs at runtime is either in
 | `F10` (or `F3`) | Debug window: coordinates, altitude, heading, ground/road/water state, fps, draw calls, streaming and cache stats. On a phone: tap the speedometer three times quickly, or open the game with `?debug=1` in the address |
 | `Esc` | Close the route map, or back to the start screen (MENU) |
 
+| `P` | Learn the steering wheel's pedals again |
+
 Touch controls appear automatically on narrow screens.
+
+**Steering wheel and gamepad** (`legacy-js/src/wheel.js`, the same logic in the Unity game's `WheelInput`): a
+Logitech G923 (PlayStation/PC model), G29 or another wheel the browser does not map as a standard gamepad steers with
+the wheel (full lock at about 180° of a 900° wheel). The browsers number the pedal axes differently, so the first time
+the game asks on screen for the GAS pedal, then the BRAKE pedal, and remembers which axis moved and which way
+(localStorage `rally.wheel.<device id>`, shared by both versions on the same site); `P` learns them again. Paddles shift
+(right up, left down), cross / square handbrake, triangle jump. The Xbox/PC G923 and ordinary gamepads come mapped as a
+standard pad: left stick steers, right trigger gas, left trigger brake, B handbrake, A jump, shoulders shift. The
+browser shows a wheel to the page only after it has been touched once (turn it or press a pedal).
 
 ## Debugging a freeze or a slow machine
 

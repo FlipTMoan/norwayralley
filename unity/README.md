@@ -474,6 +474,7 @@ overlays. Keep it in step with the controls table below.
 | `Space` | Jump |
 | `Shift` | Handbrake (drift) |
 | `Q` / `E` | Gear down / up (switches the gearbox to manual) |
+| `P` | Learn the steering wheel's pedals again (GAS, then BRAKE, when the status line asks) |
 | `G` | Automatic / manual gearbox |
 | `R` | Restart the stage |
 | `N` | Scout a new endless stage from where the car is |
@@ -510,4 +511,8 @@ counts as downloaded when all its data is in: DTM, roads, houses and water, fore
 traffic lights and speed cameras. The tiles still missing are saved with the route (`missing`). A partial route asks for
 only those again, at start, every 10 minutes and on the load check's RETRY, and only their uncached data goes to the network. On phones and
 narrow screens ◀ ▶ BRAKE GAS DRIFT buttons appear. Gamepad: triggers throttle/brake, left stick steers,
-B handbrake, A jump, shoulders gears. Off-road routing on the map is not in the Unity build yet.
+B handbrake, A jump, shoulders gears. Steering wheel (Logitech G923 and alike, `Vehicle/WheelInput.cs`, read in the
+browser by `Plugins/WebGL/pad.jslib` / `BrowserPad` because the Input System does not map it as a Gamepad): the wheel
+steers, the pedals are learnt on first use (the status line asks for GAS, then BRAKE; `P` again), paddles shift, cross
+handbrake, triangle jump; what was learnt is shared with the JS game (localStorage `rally.wheel.<id>`). The Xbox G923
+is a standard pad and goes through the Gamepad path. In the editor only standard pads work. Off-road routing on the map is not in the Unity build yet.

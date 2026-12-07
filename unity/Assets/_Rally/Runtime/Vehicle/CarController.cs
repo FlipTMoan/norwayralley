@@ -97,6 +97,11 @@ namespace Rally.Vehicle
         /// <summary>A spin faster than this per frame (rad) is swept in steps, so a corner does not swing through a trunk or post.</summary>
         public const float YawStep = 15f * Mathf.Deg2Rad;
         bool jumpLatch;
+        /// <summary>Set by the game: a steering wheel the browser does not map as a standard pad (the PlayStation/PC G923).</summary>
+        [System.NonSerialized] public WheelInput Wheel;
+        /// <summary>What the wheel asks of the driver while learning its pedals ("WHEEL: press the GAS pedal fully"), "" otherwise.</summary>
+        public string WheelPrompt { get; private set; } = "";
+        readonly float[] padAxes = new float[BrowserPad.MaxAxes], padButtons = new float[BrowserPad.MaxButtons];
         readonly CarDiagnostics diag = new CarDiagnostics();
         /// <summary>Contact / sudden slow-down counters behind the "collision:" log lines.</summary>
         public CarDiagnostics Diagnostics => diag;
@@ -201,7 +206,7 @@ namespace Rally.Vehicle
             ApplyPose();
         }
 
-        /// <summary>Keyboard (WASD / arrows, Shift handbrake, Space jump, Q/E manual gears) and gamepad, main.js:1467.</summary>
+        /// <summary>Keyboard (WASD / arrows, Shift handbrake, Space jump, Q/E manual gears), gamepad and steering wheel (WheelInput, P relearns the pedals), main.js:1467.</summary>
         CarInput ReadInput()
         {
             var input = new CarInput();
@@ -229,6 +234,24 @@ namespace Rally.Vehicle
                 jumpHeld |= gp.buttonSouth.isPressed;
                 input.ShiftUp |= gp.rightShoulder.wasPressedThisFrame;
                 input.ShiftDown |= gp.leftShoulder.wasPressedThisFrame;
+            }
+            WheelPrompt = "";
+            if (Wheel != null)
+            {
+                if (kb != null && kb.pKey.wasPressedThisFrame) Wheel.Relearn();
+                // Standard-mapped pads are the Input System's Gamepad above; only an unmapped wheel is read here.
+                if (BrowserPad.Read(out var padId, out bool standard, padAxes, out int nAxes, padButtons, out int nButtons) && !standard)
+                {
+                    var w = Wheel.Update(padId, padAxes, nAxes, padButtons, nButtons);
+                    input.Throttle = math.max(input.Throttle, w.Throttle);
+                    input.Brake = math.max(input.Brake, w.Brake);
+                    input.Steer += w.Steer;
+                    input.Handbrake |= w.Handbrake;
+                    jumpHeld |= w.Jump;
+                    input.ShiftUp |= w.ShiftUp;
+                    input.ShiftDown |= w.ShiftDown;
+                    WheelPrompt = w.Prompt;
+                }
             }
             if (TouchInput.Throttle) input.Throttle = 1f;
             if (TouchInput.Brake) input.Brake = 1f;

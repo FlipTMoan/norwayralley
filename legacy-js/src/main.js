@@ -30,6 +30,7 @@ import { findTurns, nextTurn, roundedDistance } from './turns.js';
 import { createStreamingWorld } from './stream.js';
 import { generateTerrain, isInNorway } from './worldgen.js';
 import { logger, initErrorLogging, dumpLog, PerfMonitor } from './log.js';
+import { createWheel, firstPad } from './wheel.js';
 
 THREE.ColorManagement.enabled = false;
 
@@ -1494,20 +1495,9 @@ window.addEventListener('keydown', (event) => {
     audio.setMuted(!audio.muted);
     toast(audio.muted ? 'Sound off.' : 'Sound on.');
   }
-  if (event.code === 'KeyQ' && car && loaded) {
-    car.shift(car.gear > 1 ? car.gear - 1 : car.gear);
-    if (car.autoShift) {
-      setGearbox(false, { announce: false });
-      toast('Manual gearbox. Q/E shift, G returns to automatic.');
-    }
-  }
-  if (event.code === 'KeyE' && car && loaded) {
-    car.shift(car.gear + 1);
-    if (car.autoShift) {
-      setGearbox(false, { announce: false });
-      toast('Manual gearbox. Q/E shift, G returns to automatic.');
-    }
-  }
+  if (event.code === 'KeyQ') shiftBy(-1);
+  if (event.code === 'KeyE') shiftBy(1);
+  if (event.code === 'KeyP') { wheel.relearn(); toast('Wheel pedals: learning again.'); }
   if (event.code === 'KeyG' && car) {
     setGearbox(!car.autoShift);
   }
@@ -1558,6 +1548,33 @@ for (const button of document.querySelectorAll('[data-touch]')) {
   button.addEventListener('pointerleave', release);
 }
 
+/** Q/E, the wheel's paddles and the gamepad's shoulders: one gear down (-1) or up (+1); switches to manual. */
+function shiftBy(step) {
+  if (!car || !loaded) return;
+  car.shift(step < 0 ? (car.gear > 1 ? car.gear - 1 : car.gear) : car.gear + 1);
+  if (car.autoShift) {
+    setGearbox(false, { announce: false });
+    toast('Manual gearbox. Q/E shift, G returns to automatic.');
+  }
+}
+
+// Steering wheel (Logitech G923 …) or gamepad: src/wheel.js. Its prompts (learning the pedals) go to the toast.
+const wheel = createWheel({
+  getItem: (k) => { try { return localStorage.getItem(k); } catch { return null; } },
+  setItem: (k, v) => { try { localStorage.setItem(k, v); } catch { /* private mode: learnt for this visit only */ } },
+});
+let wheelPrompt = '', wheelPromptAt = 0;
+function readPad() {
+  const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+  const pad = wheel.update(firstPad(pads));
+  const now = performance.now();
+  if (pad.prompt && (pad.prompt !== wheelPrompt || now - wheelPromptAt > 3000)) { toast(pad.prompt); wheelPromptAt = now; }
+  wheelPrompt = pad.prompt;
+  if (pad.shiftUp) shiftBy(1);
+  if (pad.shiftDown) shiftBy(-1);
+  return pad;
+}
+
 function readInput() {
   let steer = 0;
   let throttle = 0;
@@ -1569,15 +1586,19 @@ function readInput() {
   steer += touch.steer;
   throttle = Math.max(throttle, touch.throttle);
   brake = Math.max(brake, touch.brake);
+  const pad = readPad();
+  steer += pad.steer;
+  throttle = Math.max(throttle, pad.throttle);
+  brake = Math.max(brake, pad.brake);
   // The chase camera looks along the car's +Z axis, so screen-right is the
   // car's world -X. Negate the steering here, otherwise A/D (and the touch
   // buttons) turn the car the opposite way from what the player sees.
   input.steer = clamp(-steer, -1, 1);
   input.throttle = clamp01(throttle);
   input.brake = clamp01(brake);
-  input.handbrake = keys.has('handbrake') || touch.handbrake;
+  input.handbrake = keys.has('handbrake') || touch.handbrake || pad.handbrake;
   const jumpHeld = keys.has('jump');
-  input.jump = jumpHeld && !jumpLatch;
+  input.jump = (jumpHeld && !jumpLatch) || pad.jump;
   jumpLatch = jumpHeld;
 }
 
