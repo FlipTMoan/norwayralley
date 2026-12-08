@@ -12,8 +12,10 @@ Plan and measurements: [tasks/plan_20261208_bundled_data.md](../tasks/plan_20261
 | NVDB, 33 types, politely (2 requests in flight, 1 s pause, back-off, stops on 403/429) | `python3 -I bake/download_nvdb.py` | `~/rally-bake/raw/nvdb/<type>/*.json.gz` |
 | OSM extract | `curl -L -C - -o ~/rally-bake/raw/osm/norway-latest.osm.pbf https://download.geofabrik.de/europe/norway/norway-latest.osm.pbf` | 1.4 GB |
 | OSM → GeoPackage (2 min) | `OSM_CONFIG_FILE=bake/osmconf.ini ogr2ogr -f GPKG ~/rally-bake/work/osm/norway.gpkg ~/rally-bake/raw/osm/norway-latest.osm.pbf lines multipolygons -gt 200000 -lco SPATIAL_INDEX=NO` | 7.6 GB |
+| Terrain DTM 10 (254 sheets, one at a time, 2 s pause) | `python3 -I bake/download_dtm10.py` | `~/rally-bake/raw/dtm10/zip/`, ~20 GB |
 | NVDB cells | `python3 -I bake/bake_nvdb.py` | `~/rally-bake/data/nvdb/` |
 | OSM cells | `python3 -I bake/bake_osm.py` | `~/rally-bake/data/osm/`, `roads/` |
+| Terrain cells (after the OSM/NVDB cells: uses the manifest's covered list) | `python3 -I bake/bake_terrain.py` | `~/rally-bake/data/dem/` |
 | Global file, manifest | `python3 -I bake/bake_global.py` | `~/rally-bake/data/global/`, `manifest.json` |
 | Publish | `bake/publish_data.sh` | GitHub release `data-bundle` → Pages `/data/` |
 
@@ -30,6 +32,8 @@ dict/<layer>.json       the layer's common property values for all of Norway: {k
 nvdb/<i>_<j>.gtnd       layers nvdb<type> (one per NVDB type present in the cell)
 osm/<i>_<j>.gtnd        layers osmb (buildings), osml (land cover), osmw (waterways, water relations), osmp (power lines)
 roads/<i>_<j>.gtnd      layer roads (OSM drivable roads)
+dem/<i>_<j>.gtdm        coarse terrain: 401 x 401 heights 20.48 m apart, 0.5 m steps (format in bake_terrain.py);
+                        no file for open sea (height 0); the Unity game's 1 m tiles along the route still come from the WCS
 global/global.gtnd      layers nvdb777 (tourist routes), nvdb770 (ferry connections), nvdb343 (place names), read whole;
                         777 and 770 are not in the cells (long lines would be copied into every cell they cross)
 ```

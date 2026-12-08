@@ -2,7 +2,8 @@
 """
 The bundle's manifest and its Norway-wide file (tasks/plan_20261208_bundled_data.md).
 
-  data/manifest.json        format, cell size, build time, sources, the cells present per group (scanned from data/)
+  data/manifest.json        format, cell size, build time, sources, the cells present per group (scanned from data/;
+                            group dem = bake_terrain.py's .gtdm cells)
   data/global/global.gtnd   layers that are small enough to load whole at start, from the NVDB pages:
                               nvdb777 National Tourist Routes (Turistveg), lines
                               nvdb770 ferry connections (Ferjesamband), lines
@@ -18,7 +19,7 @@ import gtnd
 import bake_nvdb
 
 GLOBAL_TYPES = (777, 770, 343)
-ATTRIBUTION = ("Road data: Statens vegvesen NVDB (NLOD). Map data © OpenStreetMap contributors (ODbL); the OSM cells are "
+ATTRIBUTION = ("Terrain: Kartverket DTM 10 (CC BY 4.0). Road data: Statens vegvesen NVDB (NLOD). Map data © OpenStreetMap contributors (ODbL); the OSM cells are "
                "a derived database under the ODbL. Geofabrik extract.")
 
 
@@ -100,9 +101,14 @@ def manifest(raw, out):
         for f in files[:50] + files[-50:]:
             layers.update(gtnd.read_cell(open(f, "rb").read()).keys())
         groups[group] = {"layers": sorted(layers), "cells": [os.path.basename(f)[:-5] for f in files]}
+    dem = sorted(glob.glob(os.path.join(out, "dem", "*.gtdm")))   # bake_terrain.py: coarse terrain, not GTND
+    if dem:
+        groups["dem"] = {"layers": ["dem"], "cells": [os.path.basename(f)[:-5] for f in dem]}
     sources = {}
     for d in glob.glob(os.path.join(raw, "nvdb", "*", "DONE")):
         sources[f"nvdb{os.path.basename(os.path.dirname(d))}"] = open(d).read().strip()
+    if os.path.exists(os.path.join(raw, "dtm10", "DONE")):
+        sources["dtm10"] = "Kartverket DTM 10 UTM33 2021, " + open(os.path.join(raw, "dtm10", "DONE")).read().strip()
     pbf = os.path.join(raw, "osm", "norway-latest.osm.pbf")
     if os.path.exists(pbf):
         sources["osm"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(os.path.getmtime(pbf)))
