@@ -52,7 +52,7 @@ namespace Rally.Editor
             var old = PlayerSettings.WebGL.debugSymbolMode;
             BuildReport report;
             try { PlayerSettings.WebGL.debugSymbolMode = WebGLDebugSymbolMode.Embedded; report = Build("Build/WebDev", WebApis, WebGLExceptionSupport.FullWithStacktrace); }
-            finally { PlayerSettings.WebGL.debugSymbolMode = old; AssetDatabase.SaveAssets(); }
+            finally { PlayerSettings.WebGL.debugSymbolMode = old; PlayerSettings.WebGL.exceptionSupport = WebGLExceptionSupport.ExplicitlyThrownExceptionsOnly; AssetDatabase.SaveAssets(); }
             if (report.summary.result != BuildResult.Succeeded) throw new Exception($"Web dev build failed: {report.summary.result}");
         }
 
