@@ -727,3 +727,10 @@
   (Emscripten's own glue does this; ours must too). When a load keeps failing, read the exact error and the stored bytes
   before theorising; a cache must never serve an entry it cannot decode (validate on hit, drop, fetch again).
 
+
+## 2026-12-08: `pkill -f <pattern>` killed its own shell (exit 144), twice
+- `pkill -f "bake/download_nvdb.py"` (and `-f "http.server 8096"`) matched the Bash tool's own command line, which
+  contains the pattern, so the shell running the command was killed (exit 144) and the rest of the command never ran.
+- Rule: find the pid without matching yourself, then kill it:
+  `pid=$(ps -eo pid,args | awk '/python3 -I bake\/download_nvdb.py/ && !/awk/ {print $1}'); [ -n "$pid" ] && kill $pid`,
+  or by port: `ss -ltnp | grep ':8095'`. Never `pkill -f` with a pattern that appears in the same command.

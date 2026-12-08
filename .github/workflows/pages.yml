@@ -52,6 +52,19 @@ jobs:
             rm -rf legacy-js/dist/unity
             echo "No Unity build; deploying the JS game alone."
           fi
+      # The baked map data (bake/README.md) at /norwayralley/data/ for both games, from the release
+      # "data-bundle" (bake/publish_data.sh). Without it the games use the live services as before.
+      - name: Add the map data bundle
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release download data-bundle --repo "$GITHUB_REPOSITORY" --pattern data-bundle.zip --dir "$RUNNER_TEMP"; then
+            mkdir -p legacy-js/dist/data
+            unzip -q "$RUNNER_TEMP/data-bundle.zip" -d legacy-js/dist/data
+            echo "Map data: $(du -sh legacy-js/dist/data | cut -f1), $(find legacy-js/dist/data -type f | wc -l) files."
+          else
+            echo "No data-bundle release; the games use the live services."
+          fi
       - uses: actions/upload-pages-artifact@v3
         with:
           path: legacy-js/dist
