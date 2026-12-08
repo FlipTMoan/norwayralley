@@ -32,7 +32,7 @@ Values below are the usual design values; where the code differs, write down why
 | Item | Norwegian practice (verify in N100) | Check in the game |
 |---|---|---|
 | Cross slope (tverrfall) on straights | about 3 % from the crown (two-lane) or one-sided | crown/side slope of the ribbon; today only a 6 cm crown |
-| Superelevation (overhøyde) in bends | rises with design speed and falls with radius, rural max about 8 %, built up over a transition | **not modelled yet**: bends are flat across; propose a plan before adding |
+| Superelevation (overhøyde) in bends | rises with design speed and falls with radius, rural max about 8 %, built up over a transition | **required** (owner, 2026-12-09): every bend banked towards its inside, see "Banked turns" |
 | Superelevation run-off | the cross slope rotates gradually (over the transition curve), never a step | no twist step between adjacent ribbon rows |
 | Vertical curves | crest/sag radii by design speed: long, smooth; no kinks | grade change per sample; crest radius vs speed (JumpTests crest) |
 | Lane / road width | lanes about 3.0-3.5 m, shoulders by road class; NVDB widths are real | `RoadWidths`, NVDB 838/583 |
@@ -41,6 +41,31 @@ Values below are the usual design values; where the code differs, write down why
 | Kerbs (kantstein) | town streets: a raised kerb (typically 10-16 cm) with a lowered kerb at crossings | kerb carve band, `PieceDecals` |
 | Roundabouts | round, central island, outward cross slope | `JunctionKind` ring from the shape |
 | Markings | N302: centre line by speed, edge lines, give-way/stop lines, crossings (174) | `RoadMarkings` |
+
+## Banked turns (owner, 2026-12-09: "add banking, so that roads are smooth ... sloping turns allowing higher speed")
+
+- **Geometry.** Each bend tilts towards its inside: superelevation e from the bend radius R (from the graded centre line,
+  or NVDB curvature 639/640/825 where present) and the road's design speed V (speed limit, NVDB 105). Norm-style
+  relation: e + f = V² / (127 R) (V in km/h, R in m, f the side friction the design allows); use the N100 table
+  where available, cap e at about 8 % rural (6 % in towns, 0 at junctions and on bridges unless real), never negative
+  (adverse) on the outside lane of a two-lane road in a bend. Straights keep the normal crown (two-sided cross slope).
+- **Run-off.** The cross slope rotates gradually over a transition length before and after the bend (first the
+  outer half from crown to flat, then the whole section about its centre line up to e): the rotation per metre is
+  bounded, so there is never a twist step (check 3). Ends of the run-off meet the crown of the straight.
+- **Junctions.** A banked road flattens through a junction (the side road meets it as on a straight); a roundabout
+  slopes outward.
+- **One formula everywhere.** The carve under the road, the ribbon mesh, the junction pieces, the markings and the car's
+  ground (`IGround.HeightAt`, `RoadConstants.ProfileHeight`) use the same cross section, so nothing pokes through and
+  the car drives on what is drawn.
+- **Higher speed through banked turns.** The car must feel the bank: on a road tilted by θ the lateral force balance
+  gains g·tan θ (the normal force leans into the turn), so the grip-limited cornering speed rises from √(μgR) to
+  √(gR (μ + tan θ) / (1 − μ tan θ)). In `CarSim` use the ground's cross slope at the wheels (the four contact points,
+  research report item 1) rather than only the height: the gravity component along the slope then pushes the car
+  into the turn instead of out of it. Test: on a banked test bend the same car holds a higher speed than on a flat
+  bend of the same radius before sliding, and on a flat bend nothing changes.
+- **Tests.** Superelevation follows R and V within the cap; run-off rotation per metre bounded; crown on straights;
+  flat through junctions; the car's maximum cornering speed rises on banked bends; drive a real hairpin road
+  (Trollstigen, Stalheimskleiva) and a fast main-road bend in the browser.
 
 ## Measurable "smooth" (write these as tests, run them on real places)
 
