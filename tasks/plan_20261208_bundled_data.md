@@ -99,8 +99,9 @@ They are now only in global.gtnd (`GLOBAL_ONLY_TYPES` in bake_nvdb.py).
 - [x] `bake/bake_osm.py`: pbf → GeoPackage with `ogr2ogr` (own `osmconf.ini` with the tags the games read) → cells
       (groups `osm`, `roads`); multipolygons as relations with outer/inner members like Overpass `out geom`.
 - [x] `bake/bake_global.py`: tourist routes (name, geometry 5 m), ferry connections, place names (name, kind, position).
-- [ ] `bake/publish_data.sh` (written; not run yet: waits for the owner's go to publish): zip `data/`, upload to the GitHub release `data-bundle`; `pages.yml` unpacks it to `/data/`
-      (like the Unity build). Never in git.
+- [x] `bake/publish_data.sh`: zip `data/`, upload to the GitHub release `data-bundle`; `pages.yml` unpacks it to `/data/`.
+      Published 2026-12-08 08:15Z on the owner's go (426 MB zip, 16 768 files); Unity on Pages reads it (checked: no
+      NVDB / Overpass requests, cells in 150–350 ms). Never in git. The JS game does not read it (owner: keep it light).
 
 ### 3. Games read the bundle (both)
 - [x] Unity: `Geo/Bundle/GtndCell` (decode) + `BundleSource` (cells for a bounds → API-shaped answers), asked before NVDB
@@ -125,6 +126,13 @@ They are now only in global.gtnd (`GLOBAL_ONLY_TYPES` in bake_nvdb.py).
       and bridge extents cross-checked with OSM.
 - [ ] Curvature and gradient (639/640/825): bends drawn as arcs with the surveyed radius instead of OSM's polyline
       corners, and road gradients from the surveyed profile; pace notes from the radius.
+
+### 4b. Terrain (owner 2026-12-08: coarse terrain bundled, 1 m only along the route, a few hundred metres each side)
+Measured on two DTM 10 sheets (planar predictor, deflate): 10 m/0.5 m ~740 MB for Norway, 20 m/0.5 m ~260 MB,
+30 m/0.5 m ~140 MB. Source: Geonorge DTM10-2021 UTM33, 254 zips (~20 GB) from the static file server.
+- [ ] Owner picks the grid (proposed 20 m / 0.5 m pyramid + generated detail), then download and bake.
+- [ ] Coarse tiles from the bundle; Kartverket WCS only for the 1 m corridor (±300 m along the route).
+- [ ] Generated detail: roughness-scaled noise, OSM water / river / coast constraints; forest from OSM when SR16 fails.
 
 ### 5. Later
 - [ ] Linear referencing: one road geometry per veglenkesekvens, line layers as intervals (−30 MB).
