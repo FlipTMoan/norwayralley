@@ -336,6 +336,7 @@ src/signs.js               NVDB road signs: fetch, sign-face textures, placement
 src/roads.js               OSM roads per chunk: carve, ribbons, RoadNetwork spatial index (free drive)
 src/bridges.js             bridge spans (OSM tag or water crossing), deck profile, deck/rail/pier mesh and rail colliders
 src/buildings.js           Overpass fetch per chunk (buildings, areas, waterways) and footprint-oriented houses
+src/bundle.js              reader of the pre-baked map data bundle (data/, GTND cells): NVDB and Overpass answers without the live services
 src/terrain.js             GeoTIFF loading, height field, road carving, minimap
 src/lod.js                 chunked terrain quadtree/LOD with edge skirts
 src/worldgen.js            Kartverket WCS DEM fetch + on-demand world generation
@@ -417,6 +418,13 @@ SR16 (a sparse default forest is used), no houses, or no signs. The Unity game p
 DTM; the status line shows e.g. "NVDB paused 42 s") and asks only that one again; the others keep
 loading. It also asks Overpass for the ramps and slip roads (`*_link`), so roads join at motorway
 and trunk junctions.
+
+**Map data bundle.** When the site carries the pre-baked bundle (`data/` next to the game, made by `bake/`, see
+[bake/README.md](bake/README.md)), `src/bundle.js` answers the NVDB sign, speed-limit and surface requests and the
+chunk's Overpass request from it, in the shape the live service would have given, and only areas the bundle does not
+cover go to NVDB and Overpass. A cell is downloaded once (8 km × 8 km, typically tens to hundreds of kB) and kept in the
+game's cache, so a place visited once works offline. Without a bundle (e.g. `npm run dev`) nothing changes. The log
+says `[bundle] nvdb96: 14 objects from the bundle (30_811)` when it answered.
 
 ## Credits
 

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { logger } from './log.js';
 import { cachedJson } from './cache.js';
 import { utmForward, utmInverse } from './geo.js';
+import { bundleNvdb } from './bundle.js';
 
 /**
  * Real Norwegian road signs from Statens vegvesen's NVDB (Nasjonal
@@ -70,8 +71,10 @@ export async function fetchRoadSigns({ minLat, minLon, maxLat, maxLon }) {
   }
 }
 
-/** All objects of one type in the kartutsnitt, following `metadata.neste`. */
+/** All objects of one type in the kartutsnitt, following `metadata.neste`; the map data bundle first. */
 async function fetchObjects(typeId, kartutsnitt, signal) {
+  const bundled = await bundleNvdb(typeId, kartutsnitt);
+  if (bundled) return bundled.objekter;
   let url = `${NVDB_BASE}/${typeId}?kartutsnitt=${kartutsnitt}&srid=5973&inkluder=geometri,egenskaper,lokasjon&antall=1000`;
   const objects = [];
   for (let page = 0; page < MAX_PAGES && url; page++) {
@@ -113,7 +116,7 @@ function facingFor(verdi) {
   return null;
 }
 
-function parseSignPlate(obj) {
+export function parseSignPlate(obj) {
   const verdi = property(obj, PROP_SIGN_NUMBER);
   const number = signNumberFromVerdi(verdi);
   const geometry = parseWkt(obj.geometri?.wkt);

@@ -18,6 +18,7 @@ import { logger } from './log.js';
  */
 
 import { cache } from './cache.js';
+import { bundleOverpass } from './bundle.js';
 import { isBridgeTag } from './bridges.js';
 
 const log = logger('buildings');
@@ -83,10 +84,13 @@ export const ROAD_CLASSES = ['motorway', 'trunk', 'primary', 'secondary', 'terti
 
 /**
  * Ask Overpass for every mapped feature the game renders inside a lat/lon
- * bbox. Returns `{ buildings, areas, waterways }` (all arrays, possibly empty
- * when the service is unreachable).
+ * bbox — the map data bundle (bundle.js) first, Overpass where it has
+ * nothing. Returns `{ buildings, areas, waterways, roads }` (all arrays), or
+ * null when the service is unreachable.
  */
-export function fetchOsmChunk(bbox) {
+export async function fetchOsmChunk(bbox) {
+  const bundled = await bundleOverpass(bbox, ROAD_CLASSES);
+  if (bundled) return parseElements(bundled);
   const key = `overpass:${[bbox.minLat, bbox.minLon, bbox.maxLat, bbox.maxLon].map((v) => v.toFixed(5)).join(',')}`;
   return cache.fetch(key, async () => {
     if (overpassBlocked()) return null;

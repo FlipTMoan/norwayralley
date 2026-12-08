@@ -1,0 +1,43 @@
+{
+ "format": 2,
+ "cell": 8192,
+ "built": "fixture",
+ "sources": {},
+ "groups": {
+  "nvdb": {
+   "layers": [
+    "nvdb105",
+    "nvdb823",
+    "nvdb96"
+   ],
+   "cells": [
+    "-2_838",
+    "11_841",
+    "12_841"
+   ]
+  },
+  "osm": {
+   "layers": [
+    "osmb",
+    "osml",
+    "osmp",
+    "osmw"
+   ],
+   "cells": [
+    "31_814",
+    "31_815",
+    "32_815"
+   ]
+  },
+  "roads": {
+   "layers": [
+    "roads"
+   ],
+   "cells": [
+    "31_815",
+    "32_815"
+   ]
+  }
+ },
+ "attribution": "test fixture"
+}
