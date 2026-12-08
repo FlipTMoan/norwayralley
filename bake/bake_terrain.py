@@ -2,10 +2,10 @@
 """
 The bundle's coarse terrain (tasks/plan_20261208_bundled_data.md, step 4b): Kartverket DTM 10 (download_dtm10.py)
 resampled per 8192 m cell to 401 x 401 heights 20.48 m apart (8192 / 400; the cell's edges are shared with its
-neighbours), area-averaged, 0.5 m steps. Nodata and sea are 0, as the game treats Kartverket's nodata. A cell that is
+neighbours), area-averaged, 1 m steps. Nodata and sea are 0, as the game treats Kartverket's nodata. A cell that is
 0 everywhere (open sea) is not written; the manifest's "covered" list makes the game answer it flat.
 
-  data/dem/<i>_<j>.gtdm   "GTDM", u16 version 1, u16 n (401), f32 spacing (20.48), f32 quantum (0.5),
+  data/dem/<i>_<j>.gtdm   "GTDM", u16 version 1, u16 n (401), f32 spacing (20.48), f32 quantum (1.0),
                           then one deflate-raw block of n*n int16 LE: each height (in quanta) minus the planar
                           prediction left + up - upleft (first row: left; first column: up; first sample: 0).
                           Rows run south to north, samples west to east; sample (r, c) is at
@@ -24,7 +24,7 @@ import numpy as np
 CELL = 8192
 N = 401
 SPACING = CELL / (N - 1)   # 20.48 m
-QUANTUM = 0.5
+QUANTUM = 1.0   # 0.5 m made 429 MB for Norway, 1 m 348 MB (owner chose 1 m, 2026-12-08): far terrain, the generated detail adds up to 1.2 m
 VERSION = 1
 
 

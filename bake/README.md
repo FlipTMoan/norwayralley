@@ -32,7 +32,7 @@ dict/<layer>.json       the layer's common property values for all of Norway: {k
 nvdb/<i>_<j>.gtnd       layers nvdb<type> (one per NVDB type present in the cell)
 osm/<i>_<j>.gtnd        layers osmb (buildings), osml (land cover), osmw (waterways, water relations), osmp (power lines)
 roads/<i>_<j>.gtnd      layer roads (OSM drivable roads)
-dem/<i>_<j>.gtdm        coarse terrain: 401 x 401 heights 20.48 m apart, 0.5 m steps (format in bake_terrain.py);
+dem/<i>_<j>.gtdm        coarse terrain: 401 x 401 heights 20.48 m apart, 1 m steps (format in bake_terrain.py);
                         no file for open sea (height 0); the Unity game's 1 m tiles along the route still come from the WCS
 global/global.gtnd      layers nvdb777 (tourist routes), nvdb770 (ferry connections), nvdb343 (place names), read whole;
                         777 and 770 are not in the cells (long lines would be copied into every cell they cross)

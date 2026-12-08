@@ -11,7 +11,7 @@ _Updated 2026-12-08 (Unity: coarse terrain from the bundle, 1 m terrain only alo
 
 ### Unity: terrain from the bundle
 - Coarse terrain (the 2 km tiles out to the horizon) comes from the bundle's terrain cells: Kartverket DTM 10 resampled
-  to 20.48 m, 0.5 m steps (`bake/download_dtm10.py`, `bake/bake_terrain.py`), with generated detail on slopes (noise up
+  to 20.48 m, 1 m steps (`bake/download_dtm10.py`, `bake/bake_terrain.py`), with generated detail on slopes (noise up
   to 1.2 m, seeded by position, the same on every visit). A tile takes 5–21 ms instead of 18–44 s from Kartverket's WCS.
 - The 1 m tiles still come from Kartverket, and on a stage only along the route, 300 m each side.
 

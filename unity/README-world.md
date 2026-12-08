@@ -356,7 +356,7 @@ Port of `legacy-js/src/bridges.js` (`Roads/Bridges.cs`, `Roads/BridgeMesh.cs`).
 
 - **Coarse tiles** (2048 m, 8 m samples) come from `Rally.Geo.BundleDem` (set up in `GameController.CreateSources` over the
   `KartverketDem`; saved-route downloads use the same over their pinning cache): the bundle's terrain cells (`dem/<i>_<j>.gtdm`,
-  `bake/bake_terrain.py`: DTM 10 averaged to 401 × 401 heights 20.48 m apart per 8 km cell, 0.5 m steps, a planar predictor
+  `bake/bake_terrain.py`: DTM 10 averaged to 401 × 401 heights 20.48 m apart per 8 km cell, 1 m steps, a planar predictor
   and deflate; `GtdmCell` decodes it, `BundleSource.DemCell` loads it through the GeoCache, the last 12 kept decoded). A
   tile is read bilinearly from the cell holding each sample (cells share their edges, so the surface is continuous). A
   covered cell without a file is open sea (0). A tile with a sample in a cell outside the bundle, no bundle, or a failed

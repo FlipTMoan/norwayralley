@@ -241,7 +241,7 @@ bundle through its pinning cache (`BundleSource.Over`), so the cells it used are
 tile or region the bundle answered (`bundle: signs 96×12 105×3 for …`, `bundle: roads roads 812 for …`).
 
 **Terrain** (same date): the bundle's `dem` group holds one GTDM cell per 8 km cell (`bake/bake_terrain.py`: 401 × 401
-heights 20.48 m apart, 0.5 m steps, planar predictor + deflate). `BundleSource.DemCell` gives a cell (`GtdmCell`), the sea
+heights 20.48 m apart, 1 m steps, planar predictor + deflate). `BundleSource.DemCell` gives a cell (`GtdmCell`), the sea
 (a covered cell without a file) or null; `Geo/Dem/BundleDem` reads coarse tiles from it bilinearly and adds a generated,
 slope-scaled noise detail in world coordinates, and hands 1 m tiles and whatever the bundle cannot answer to `KartverketDem`.
 
