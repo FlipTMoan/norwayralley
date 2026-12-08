@@ -75,6 +75,11 @@ def parse_wkt(wkt):
 
     if kind == "POINT":
         return gtnd.POINT, [(0, ring(body.strip("() ")))]
+    if kind == "MULTIPOINT":
+        # 19 490 of the 50 825 place names (343) are MULTIPOINT, a few metres apart; the games want one position per
+        # name, so the first point stands for it (the bundle check found them all missing, 2026-12-08).
+        first = re.findall(r"[-0-9.]+(?:\s+[-0-9.]+){1,2}", body)
+        return (gtnd.POINT, [(0, ring(first[0]))]) if first else None
     if kind == "LINESTRING":
         return gtnd.LINESTRING, [(0, ring(body.strip("() ")))]
     if kind == "MULTILINESTRING":

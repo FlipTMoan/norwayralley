@@ -66,6 +66,12 @@ namespace Rally.Vehicle
 
         /* ---------------- helpers (geo.js:122–139) ---------------- */
 
+        /// <summary>
+        /// Rate (1/s) of the ground-following vertical speed's average: one wheelbase of travel (speed / wheelbase), at most
+        /// 120 (the old 8 ms, which a parked or crawling car keeps).
+        /// </summary>
+        public static float GroundVyLambda(in CarSpec spec, float speed) => math.clamp(speed / math.max(1f, spec.Wheelbase), 4f, 120f);
+
         public static float Damp(float current, float target, float lambda, float dt) => math.lerp(current, target, 1f - math.exp(-lambda * dt));
 
         public static float WrapAngle(float a)
@@ -720,11 +726,15 @@ namespace Rally.Vehicle
                 }
                 // Surface-following vertical speed from the ground's motion under the car, capped at a 1:1
                 // slope: steeper is a bank or a step the car rides over, not a ramp (and a snap or respawn is
-                // not a launch either) (car.js:1246).
+                // not a launch either) (car.js:1246). Averaged over the time the car takes to cover its own
+                // wheelbase (GroundVyLambda): the body rides on two axles, so a kink or seam shorter than the car
+                // (a tile edge, a grading corner) hardly lifts it, while a crest or ramp longer than the car keeps
+                // its whole lift. With an 8 ms average every such kink at speed was a launch (owner, 2026-12-08:
+                // "the cars are jumping too much").
                 if (s.HasPrevGroundY && speed > 3f)
                 {
                     float cap = speed;
-                    s.GroundVy = Damp(s.GroundVy, math.clamp((groundY - s.PrevGroundY) / h, -cap, cap), 120f, h);
+                    s.GroundVy = Damp(s.GroundVy, math.clamp((groundY - s.PrevGroundY) / h, -cap, cap), GroundVyLambda(spec, speed), h);
                 }
                 else
                 {

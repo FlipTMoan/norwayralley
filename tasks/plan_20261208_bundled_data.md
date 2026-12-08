@@ -130,9 +130,12 @@ They are now only in global.gtnd (`GLOBAL_ONLY_TYPES` in bake_nvdb.py).
 ### 4b. Terrain (owner 2026-12-08: coarse terrain bundled, 1 m only along the route, a few hundred metres each side)
 Measured on two DTM 10 sheets (planar predictor, deflate): 10 m/0.5 m ~740 MB for Norway, 20 m/0.5 m ~260 MB,
 30 m/0.5 m ~140 MB. Source: Geonorge DTM10-2021 UTM33, 254 zips (~20 GB) from the static file server.
-- [ ] Owner picks the grid (proposed 20 m / 0.5 m pyramid + generated detail), then download and bake.
-- [ ] Coarse tiles from the bundle; Kartverket WCS only for the 1 m corridor (±300 m along the route).
-- [ ] Generated detail: roughness-scaled noise, OSM water / river / coast constraints; forest from OSM when SR16 fails.
+- [x] Owner picked 20 m + generated detail; 1 m height steps after the 0.5 m bake came to 429 MB: 329 MB, 6 471 land cells,
+      389 sea (2026-12-08). No pyramid: a cell is ~50 kB.
+- [x] Coarse tiles from the bundle; Kartverket WCS only for the 1 m corridor (±300 m along the route).
+- [x] Generated detail: slope-scaled noise (none at sea level).
+- [ ] OSM water / river / coast constraints on the terrain; forest from OSM when SR16 fails.
+- [x] `bake/verify_bundle.py`: the bundle against this spec; 157 checks pass (place names fixed).
 
 ### 5. Later
 - [ ] Linear referencing: one road geometry per veglenkesekvens, line layers as intervals (−30 MB).

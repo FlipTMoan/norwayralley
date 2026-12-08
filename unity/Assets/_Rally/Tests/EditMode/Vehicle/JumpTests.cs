@@ -11,10 +11,11 @@ namespace Rally.Tests.Edit.Vehicle
         struct Flight { public float Longest, Clearance; public int Takeoffs; public TestCar Car; }
 
         /// <summary>Hold `kmh` along the road from z0; report the longest flight, the highest clearance and the take-offs.</summary>
-        static Flight Fly(float kmh, float z0, float metres)
+        static Flight Fly(float kmh, float z0, float metres, System.Func<float2, float> bumps = null)
         {
             // A road straight over the crest and the jump: off the road the car is held to 50 km/h.
-            var ground = Worlds.Road(Worlds.Crest(), 1200f, new Utm33(0, -500), new Utm33(0, 500), 3.4f, Surface.Gravel);
+            var ground = Worlds.Road(bumps != null ? (_ => 100f) : Worlds.Crest(), 1200f, new Utm33(0, -500), new Utm33(0, 500), 3.4f, Surface.Gravel);
+            ground.Bumps = bumps;
             var car = new TestCar(ground);
             car.Reset(0f, z0, 0f);
             car.S.VF = kmh / 3.6f;
@@ -64,6 +65,26 @@ namespace Rally.Tests.Edit.Vehicle
             }
             var crest = Fly(100f, -60f, 120f);
             Assert.AreEqual(1, crest.Takeoffs, $"crest at 100 km/h: {crest.Takeoffs} take-offs");
+        }
+    
+        [Test]
+        public void KinksShorterThanTheCarDoNotThrowItIntoTheAir()
+        {
+            // Owner, 2026-12-08: "the tiniest bump and the car flies". A body on two axles rides over what is shorter than its
+            // wheelbase: a 10 cm rise over 0.5 m (a seam between tiles or mesh pieces) and a 15 cm hump 2 m long, on the road
+            // surface itself, at 100 and 130 km/h keep the car on the ground, while the crest above still launches it.
+            System.Func<float2, float> kinks = xz =>
+            {
+                float z = xz.y;
+                float step = z < 0f ? 0f : z < 0.5f ? 0.1f * z / 0.5f : 0.1f;
+                float hump = z > 100f && z < 102f ? 0.15f * math.sin((z - 100f) / 2f * math.PI) : 0f;
+                return step + hump;
+            };
+            foreach (var kmh in new[] { 100f, 130f })
+            {
+                var run = Fly(kmh, -60f, 220f, kinks);
+                Assert.Less(run.Longest, 0.1f, $"{kmh} km/h over a seam and a hump: {run.Longest:F2} s in the air, {run.Takeoffs} take-offs");
+            }
         }
     }
 }

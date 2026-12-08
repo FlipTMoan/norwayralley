@@ -17,7 +17,10 @@ namespace Rally.Vehicle
         public string LastContact = "", LastSuddenStop = "";
         readonly float[] times = new float[64], speeds = new float[64];
         int head, count;
-        float lastWater;
+        float lastWater, lastAir;
+        bool wasGrounded = true;
+        /// <summary>Take-offs since the car was made (the jump log, and a figure for tests and the console).</summary>
+        public int Takeoffs { get; private set; }
         float clock, lastContactAt = -99f, lastStopAt = -99f, lastLogAt = -99f;
         Collider lastLogged;
 
@@ -74,6 +77,16 @@ namespace Rally.Vehicle
             if (s.WaterDepth > 0f && lastWater <= 0f)
                 RallyLog.Info($"collision: water {s.WaterDepth:0.00} m deep under the car{(s.OnRoad ? " ON THE ROAD" : "")} at {kmh:0} km/h, {Where(s)}");
             lastWater = s.WaterDepth;
+            // Every take-off and its landing, to see where and why the car flies (owner, 2026-12-08: "the cars are jumping too much").
+            if (wasGrounded && !s.Grounded)
+            {
+                Takeoffs++;
+                RallyLog.Info($"jump: take-off at {kmh:0} km/h, lift {s.VerticalVel:0.0} m/s, {s.SurfaceKind}{(s.OnRoad ? " on road" : " off road")}, at {Where(s)}");
+            }
+            else if (!wasGrounded && s.Grounded)
+                RallyLog.Info($"jump: landed after {lastAir:0.00} s, impact {s.LandingImpact:0.00}");
+            lastAir = s.AirTime;
+            wasGrounded = s.Grounded;
             float dmg = s.Damage.Total - damageBefore;
             if (dmg > 0.01f) RallyLog.Info($"collision: damage +{dmg * 100:0} % (total {s.Damage.Total * 100:0} %), last contact {(clock - lastContactAt < 0.3f ? LastContact : "none")}, at {Where(s)}");
             // Speed 0.2 s ago from the ring of recent frames.

@@ -18,7 +18,12 @@ namespace Rally.Tests.Edit.Vehicle
         public StageRoute Route;
         public float Size = 1200f;
 
-        public float HeightAt(float2 xz)
+        /// <summary>Added to the finished surface, road included (small bumps the road grading would otherwise iron out).</summary>
+        public Func<float2, float> Bumps;
+
+        public float HeightAt(float2 xz) => SurfaceHeight(xz) + (Bumps?.Invoke(xz) ?? 0f);
+
+        float SurfaceHeight(float2 xz)
         {
             float ground = Base(xz);
             if (Route == null) return ground;

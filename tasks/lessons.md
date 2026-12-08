@@ -740,3 +740,13 @@
   catch, so `ex.map` re-raised it and every worker stopped (12 of 33 types done). The page answered fine minutes later.
 - Rule: in a multi-item batch job, a failure of one item ends that item only (logged, resumable), never the batch;
   only "the service says stop" (403 / repeated 429) is allowed to stop everything.
+
+## 2026-12-08: a regression test that passed on the broken code
+- The first "small kinks must not launch the car" test put the kinks into the base terrain; the test road is graded with a
+  ±60 m mean, which removed them, so the test passed with the old physics too and proved nothing.
+- Rule: run a new regression test once against the unfixed code and see it fail (here: 1.02 s in the air, 2 take-offs)
+  before trusting it; put the defect where the game has it (on the finished road surface).
+
+## 2026-12-08: estimates from two samples
+- Terrain size was estimated at ~170 MB from two 50 km sheets; the full bake was 429 MB (western mountains pack worse).
+- Rule: estimate from a random sample across the whole area, not from the first sheets at hand; say the uncertainty.
