@@ -493,6 +493,8 @@ overlays. Keep it in step with the controls table below.
 | `Shift` | Handbrake (drift) |
 | `Q` / `E` | Gear down / up (switches the gearbox to manual) |
 | `P` | Learn the steering wheel's pedals again (GAS, then BRAKE, when the status line asks) |
+
+NATIONAL TOURIST ROUTES on the start screen (NVDB 777): SEARCH narrows the 18 routes, DRIVE makes a stage from one end to the other (`GameController.LoadTouristRoutes`).
 | `G` | Automatic / manual gearbox |
 | `R` | Restart the stage |
 | `N` | Scout a new endless stage from where the car is |

@@ -152,6 +152,11 @@
         <button id="gearboxBtn" class="start-toggle" title="Automatic shifts for you; manual uses Q/E (G toggles any time)">GEARBOX: AUTOMATIC</button>
         <button id="slideBtn" class="start-toggle" title="Sliding level 0–3: 0 minimal (planted), 1 normal, 2 medium, 3 loose arcade drift. Click to cycle.">SLIDING: 0 MINIMAL</button>
       </div>
+      <div id="touristPick" class="tourist-pick" hidden>
+        <input id="touristInput" list="touristList" placeholder="NATIONAL TOURIST ROUTE: type or pick…" autocomplete="off" title="The 18 National Tourist Routes (Statens vegvesen): pick one and DRIVE for a stage from one end to the other">
+        <datalist id="touristList"></datalist>
+        <button id="touristDrive" class="start-toggle">DRIVE</button>
+      </div>
       <button id="friendsBtn" class="start-toggle" title="Host a room or join a friend's with a 4-letter code; you drive the same stage and see each other">PLAY WITH FRIENDS</button>
       <div class="start-controls">
         <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> / arrows</span>

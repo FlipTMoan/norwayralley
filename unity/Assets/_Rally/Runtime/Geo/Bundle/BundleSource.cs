@@ -43,6 +43,8 @@ namespace Rally.Geo
         sealed class Manifest
         {
             public string Built;
+            /// <summary>global/global.gtnd is there (bake_global.py: tourist routes 777, ferry connections 770, place names 343).</summary>
+            public bool Global;
             public readonly Dictionary<string, (HashSet<string> layers, HashSet<string> cells)> Groups = new Dictionary<string, (HashSet<string>, HashSet<string>)>();
             /// <summary>Cells in any group: covered by the bundle. A group without such a cell has nothing there (a mountain cell with
             /// lakes but no roads) and answers empty for it, instead of sending the whole ask to the live service.</summary>
@@ -134,7 +136,7 @@ namespace Rally.Geo
             var o = Json.ParseObject(text);
             if ((int)o.Num("format", -1) != Format) throw new InvalidDataException($"format {o.Get("format")}, expected {Format}");
             if ((int)o.Num("cell", -1) != CellSize) throw new InvalidDataException($"cell {o.Get("cell")}, expected {CellSize}");
-            var m = new Manifest { Built = o.Get("built")?.ToString() ?? "" };
+            var m = new Manifest { Built = o.Get("built")?.ToString() ?? "", Global = o.Get("global") is bool g0 && g0 };
             var groups = o.Obj("groups");
             if (groups != null)
                 foreach (var kv in groups)
@@ -274,6 +276,28 @@ namespace Rally.Geo
             var list = new List<Dictionary<string, object>>(found.Count);
             foreach (var f in found.Values) list.Add(NvdbObject(f.layer, f.k));
             return list;
+        }
+
+        /// <summary>
+        /// Every object of an NVDB layer of the bundle's Norway-wide file (global/global.gtnd: tourist routes 777, ferry connections
+        /// 770, place names 343) as the API gives it; null when the bundle, the file or the layer is not there.
+        /// </summary>
+        public async Task<List<Dictionary<string, object>>> GlobalNvdbObjects(int type)
+        {
+            var m = await GetManifest();
+            if (m == null || !m.Global) return null;
+            string name = "nvdb" + type.ToString(CultureInfo.InvariantCulture);
+            try
+            {
+                var cell = await Cell("global/global.gtnd", m.Built);
+                if (!cell.Has(name)) return null;
+                var dictName = cell.GdictOf(name);
+                var layer = cell.Decode(name, dictName != null ? await Dict(dictName, m.Built) : null);
+                var list = new List<Dictionary<string, object>>(layer.Count);
+                for (int k = 0; k < layer.Count; k++) list.Add(NvdbObject(layer, k));
+                return list;
+            }
+            catch (Exception e) { RallyLog.Info($"bundle: {name} of the global file unavailable ({e.Message})"); return null; }
         }
 
         /// <summary>The Overpass <c>elements</c> of <see cref="OverpassQuery.Build"/> for the box (layers osmb, osml, osmw, osmp), with a count per layer; null elements: ask Overpass.</summary>

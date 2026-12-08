@@ -162,6 +162,49 @@ namespace Rally.UI
             DrawRoutes();
         }
 
+        /// <summary>NATIONAL TOURIST ROUTES on the start screen: DRIVE builds a stage along the route (its id).</summary>
+        public event System.Action<string> TouristDriveClicked;
+        System.Collections.Generic.List<RouteRow> touristRows = new System.Collections.Generic.List<RouteRow>();
+
+        /// <summary>
+        /// Fill NATIONAL TOURIST ROUTES (hidden while empty): a row per route with its length and DRIVE; typing in SEARCH keeps the
+        /// routes whose name contains the text (owner 2026-12-08: pick one from a dropdown / search menu).
+        /// </summary>
+        public void SetTouristRoutes(System.Collections.Generic.IReadOnlyList<RouteRow> rows)
+        {
+            var panel = root?.Q("touristRoutes");
+            if (panel == null) return;
+            touristRows = new System.Collections.Generic.List<RouteRow>(rows);
+            panel.style.display = rows.Count > 0 ? DisplayStyle.Flex : DisplayStyle.None;
+            var search = root.Q<TextField>("touristSearch");
+            if (search != null && search.userData == null)
+            {
+                search.userData = true;   // registered once
+                search.RegisterValueChangedCallback(_ => DrawTouristRoutes());
+            }
+            DrawTouristRoutes();
+        }
+
+        void DrawTouristRoutes()
+        {
+            var list = root?.Q("touristList");
+            if (list == null) return;
+            list.Clear();
+            string filter = (root.Q<TextField>("touristSearch")?.value ?? "").Trim();
+            foreach (var r in touristRows)
+            {
+                if (filter.Length > 0 && r.Name.IndexOf(filter, System.StringComparison.CurrentCultureIgnoreCase) < 0) continue;
+                string id = r.Id;
+                var row = new VisualElement { name = "tourist-" + id }; row.AddToClassList("routeRow");
+                var text = new VisualElement(); text.AddToClassList("routeText");
+                var name = new Label(r.Name); name.AddToClassList("routeName"); text.Add(name);
+                var info = new Label(r.Info); info.AddToClassList("routeInfo"); text.Add(info);
+                row.Add(text);
+                row.Add(RouteButton("DRIVE", "touristDrive", () => TouristDriveClicked?.Invoke(id)));
+                list.Add(row);
+            }
+        }
+
         static Button RouteButton(string text, string name, System.Action click, bool danger = false)
         {
             var b = new Button(click) { text = text, name = name };

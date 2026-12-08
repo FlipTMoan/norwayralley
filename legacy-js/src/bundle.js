@@ -79,7 +79,7 @@ function manifest() {
         }
         const counts = Object.entries(groups).map(([name, g]) => `${name} ${g.cells.size}`).join(', ');
         log.info(`map data bundle ${m.built || ''}: ${counts} cells`);
-        return { built: m.built || '', cell: m.cell || CELL, groups, covered };
+        return { built: m.built || '', cell: m.cell || CELL, groups, covered, global: m.global === true };
       } catch (error) {
         log.debug(`no map data bundle (${error.message})`);
         return null;
@@ -396,6 +396,23 @@ function nvdbObject(o, header) {
  * NVDB objects of type `typeId` for a kartutsnitt (EPSG:25833 "minE,minN,maxE,maxN" or an array), shaped like
  * one complete API page `{ objekter, metadata }` (no `neste`), or null to ask the live API.
  */
+/**
+ * Every object of an NVDB layer of the bundle's Norway-wide file (global/global.gtnd: tourist routes 777, ferry
+ * connections 770, place names 343) as an API page `{ objekter }`; null when the bundle, the file or the layer is not there.
+ */
+export async function bundleGlobalNvdb(typeId) {
+  try {
+    const m = await manifest();
+    if (!m?.global) return null;
+    const { objs, header } = await cellLayer(m, 'global', 'global', `nvdb${typeId}`);
+    if (!header) return null;
+    return { objekter: objs.map((o) => nvdbObject(o, header)), metadata: { returnert: objs.length } };
+  } catch (error) {
+    log.debug(`bundle: nvdb${typeId} of the global file unavailable (${error.message})`);
+    return null;
+  }
+}
+
 export async function bundleNvdb(typeId, kartutsnitt) {
   try {
     const box = (Array.isArray(kartutsnitt) ? kartutsnitt : String(kartutsnitt).split(',')).map(Number);

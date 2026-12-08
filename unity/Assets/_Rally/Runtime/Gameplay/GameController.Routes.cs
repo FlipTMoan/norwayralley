@@ -35,6 +35,38 @@ namespace Rally.Gameplay
         /// <summary>The download of a saved route still running, or null (for tests and tools).</summary>
         public Task DownloadOf(string id) => downloads.TryGetValue(id, out var d) ? d.run : null;
 
+        List<NvdbSource.TouristRoute> touristRoutes;
+
+        /// <summary>
+        /// NATIONAL TOURIST ROUTES on the start screen (NVDB 777, the bundle's global file or one NVDB request): loaded once, as soon
+        /// as the first stage has its NVDB source; DRIVE makes a stage from one end of the route to the other (OSRM, like a route
+        /// from place names). Offline or with NVDB down the list stays hidden.
+        /// </summary>
+        async void LoadTouristRoutes()
+        {
+            for (int i = 0; i < 600 && surfaceSource == null; i++) await Task.Delay(100);
+            if (surfaceSource == null || Hud == null) return;
+            try
+            {
+                using var cts = new CancellationTokenSource(NvdbSource.TimeoutMs * 3);
+                touristRoutes = await surfaceSource.FetchTouristRoutes(cts.Token);
+                var rows = new List<HudController.RouteRow>();
+                foreach (var r in touristRoutes)
+                    rows.Add(new HudController.RouteRow { Id = r.Id.ToString(System.Globalization.CultureInfo.InvariantCulture), Name = r.Name, Info = FormattableString.Invariant($"{r.LengthKm:0} km of road") });
+                Hud.SetTouristRoutes(rows);
+                RallyLog.Info($"routes: {touristRoutes.Count} national tourist routes");
+            }
+            catch (Exception e) { RallyLog.Info($"routes: national tourist routes unavailable ({e.Message})"); }
+        }
+
+        async void DriveTouristRoute(string id)
+        {
+            var r = touristRoutes?.Find(t => t.Id.ToString(System.Globalization.CultureInfo.InvariantCulture) == id);
+            if (r == null) return;
+            RallyLog.Info($"routes: national tourist route \"{r.Name}\" ({r.LengthKm:0} km)");
+            await LoadStage(ShareLinks.Osrm(r.A, r.B, "driving"));
+        }
+
         void InitRoutes()
         {
             routes = new SavedRouteList(BrowserDom.LocalGet, BrowserDom.LocalSet);

@@ -204,11 +204,13 @@ namespace Rally.Gameplay
                 Hud.RouteDriveClicked += DriveSavedRoute;
                 Hud.RouteRenamed += RenameSavedRoute;
                 Hud.RouteDeleteClicked += DeleteSavedRoute;
+                Hud.TouristDriveClicked += DriveTouristRoute;
                 logWindow = Hud.GetComponent<Rally.UI.LogWindow>();
             }
             LoadSettings();
             ShowCarCards();
             InitRoutes();
+            LoadTouristRoutes();
             var mapGo = new GameObject("Map");                     // the name the template's SendMessage targets
             mapGo.AddComponent<MapEvents>().Handler = OnMapEvent;
             flow.PhaseChanged += p => Hud?.ShowStartScreen(p == Phase.Intro || p == Phase.Loading);

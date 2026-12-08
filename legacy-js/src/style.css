@@ -511,6 +511,9 @@ button.active { background: var(--orange); border-color: var(--orange); color: #
   font-size: 12px;
   line-height: 1.65;
 }
+.tourist-pick { display: flex; gap: 6px; margin: 8px 0 0; }
+.tourist-pick[hidden] { display: none; }
+#touristInput { flex: 1; min-width: 0; background: #101513; color: #e8e2c8; border: 1px solid #34423a; padding: 6px 8px; font: inherit; font-size: 11px; letter-spacing: .06em; }
 .version-pick { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 0 0 14px; font-size: 10px; letter-spacing: .1em; }
 .version-pick[hidden] { display: none; }
 .version-label { color: var(--muted); }

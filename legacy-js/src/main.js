@@ -31,6 +31,7 @@ import { createStreamingWorld } from './stream.js';
 import { generateTerrain, isInNorway } from './worldgen.js';
 import { logger, initErrorLogging, dumpLog, PerfMonitor } from './log.js';
 import { createWheel, firstPad } from './wheel.js';
+import { fetchTouristRoutes } from './tourist.js';
 
 THREE.ColorManagement.enabled = false;
 
@@ -1968,6 +1969,36 @@ $('carBtn').addEventListener('click', () => setCarKind(carKind === 'porsche' ? '
 fetch(`${import.meta.env.BASE_URL}unity/index.html`, { method: 'HEAD' })
   .then((r) => { if (r.ok) $('versionPick').hidden = false; })
   .catch(() => {});
+
+// NATIONAL TOURIST ROUTE on the start screen (src/tourist.js): type or pick a route, DRIVE builds the stage from one
+// end to the other through OSRM, like a route picked on the map. Hidden when the routes cannot be had.
+let touristRoutes = [];
+fetchTouristRoutes()
+  .then((routes) => {
+    touristRoutes = routes;
+    $('touristList').replaceChildren(...routes.map((r) => Object.assign(document.createElement('option'), { value: r.name, label: `${Math.round(r.km)} km` })));
+    $('touristPick').hidden = routes.length === 0;
+  })
+  .catch((error) => log.info(`national tourist routes unavailable: ${error.message}`));
+async function driveTouristRoute() {
+  const text = $('touristInput').value.trim().toLowerCase();
+  const r = touristRoutes.find((t) => t.name.toLowerCase() === text) || touristRoutes.find((t) => t.name.toLowerCase().includes(text));
+  if (!r || !text) { toast('Pick a National Tourist Route from the list.', 'error'); return; }
+  if (!loaded || !terrain) { toast('The mountain is still loading.', 'error'); return; }
+  try {
+    $('touristInput').value = r.name;
+    toast(`Routing ${r.name} (${Math.round(r.km)} km)…`);
+    lastOsrmProfile = 'driving';
+    const geometry = await fetchOsrmGeometrySegmented({ a: r.a, b: r.b, profile: 'driving' });
+    await applyRouteGeometry(geometry);
+    toast(`${r.name} loaded. Click START ENGINE or press Enter.`);
+  } catch (error) {
+    toast(`${r.name} could not be routed: ${error.message}`, 'error');
+  }
+}
+$('touristDrive').addEventListener('click', driveTouristRoute);
+// Keys typed in the box are the box's: without this R restarted, M muted and WASD drove while typing a name.
+$('touristInput').addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') driveTouristRoute(); });
 
 $('friendsBtn').addEventListener('click', () => {
   $('friendsName').value = myCallsign;

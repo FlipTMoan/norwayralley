@@ -145,3 +145,6 @@
 .loadCheckRow.missing { color: rgb(255, 120, 100); }
 .loadCheckRow.warn { color: rgb(255, 196, 64); }
 .loadCheckButtons { margin-top: 6px; justify-content: flex-start; align-items: center; }
+.touristSearch { flex-grow: 1; min-width: 90px; margin-left: 6px; }
+.touristList { max-height: 150px; overflow: hidden; }
+

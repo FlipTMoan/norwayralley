@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Threading;
 using System.Threading.Tasks;
 using Rally.Core;
@@ -231,6 +232,90 @@ namespace Rally.Geo
             var g = Wkt.Parse(obj.Obj("geometri")?.Str("wkt"));
             if (g == null || g.Points.Count < 2) return null;
             return new WildlifeStretch { Species = Property(obj, PropWildlifeSpecies), Points = g.Points };
+        }
+
+        /// <summary>NVDB 777 Turistveg: the 18 National Tourist Routes (Navn 8129, Status 8128 "Nasjonal turistveg" / "Framtidig turistveg").</summary>
+        public const int TypeTouristRoute = 777, PropTouristName = 8129, PropTouristStatus = 8128;
+
+        /// <summary>A National Tourist Route: its name, its two ends (the part ends farthest apart: a route with ferries has several parts) and length.</summary>
+        public sealed class TouristRoute { public long Id; public string Name; public LatLon A, B; public double LengthKm; }
+
+        /// <summary>
+        /// The National Tourist Routes for the start screen's list (owner 2026-12-08: pick one from a dropdown / search): the bundle's
+        /// Norway-wide file, else NVDB in one cached request (7.5 MB once). Sorted by name; future routes are left out.
+        /// </summary>
+        public async Task<List<TouristRoute>> FetchTouristRoutes(CancellationToken ct)
+        {
+            var objs = Bundle != null ? await Bundle.GlobalNvdbObjects(TypeTouristRoute) : null;
+            if (objs == null)
+            {
+                string url = $"{Base}/{TypeTouristRoute}?srid=5973&inkluder=geometri,egenskaper&antall=100";
+                var text = await cache.Get(url, () => Http.GetText(url, TimeoutMs * 3, ct, Headers));
+                objs = new List<Dictionary<string, object>>();
+                foreach (var o in Json.ParseObject(text).Arr("objekter") ?? new List<object>()) if (o is Dictionary<string, object> d) objs.Add(d);
+            }
+            var list = new List<TouristRoute>();
+            foreach (var o in objs)
+            {
+                var r = ParseTouristRoute(o);
+                if (r != null) list.Add(r);
+            }
+            list.Sort((a, b) => string.Compare(a.Name, b.Name, StringComparison.CurrentCultureIgnoreCase));
+            return list;
+        }
+
+        public static TouristRoute ParseTouristRoute(Dictionary<string, object> obj)
+        {
+            var status = Property(obj, PropTouristStatus);
+            if (status != null && status.IndexOf("Framtidig", StringComparison.OrdinalIgnoreCase) >= 0) return null;
+            var name = Property(obj, PropTouristName);
+            var parts = WktParts(obj.Obj("geometri")?.Str("wkt"));
+            if (string.IsNullOrEmpty(name) || parts.Count == 0) return null;
+            double length = 0;
+            var ends = new List<Utm33>();
+            foreach (var part in parts)
+            {
+                for (int i = 1; i < part.Count; i++) length += Dist(part[i - 1], part[i]);
+                ends.Add(part[0]); ends.Add(part[part.Count - 1]);
+            }
+            Utm33 a = ends[0], b = ends[ends.Count - 1];
+            double best = -1;
+            for (int i = 0; i < ends.Count; i++)
+                for (int j = i + 1; j < ends.Count; j++)
+                {
+                    double d = Dist(ends[i], ends[j]);
+                    if (d > best) { best = d; a = ends[i]; b = ends[j]; }
+                }
+            return new TouristRoute { Id = obj.Long("id"), Name = name, A = Proj.ToLatLon(a), B = Proj.ToLatLon(b), LengthKm = length / 1000 };
+        }
+
+        static double Dist(Utm33 p, Utm33 q) { double dx = p.E - q.E, dy = p.N - q.N; return Math.Sqrt(dx * dx + dy * dy); }
+
+        /// <summary>The parts of a (MULTI)LINESTRING (Z) as UTM point lists (Wkt.Parse reads single lines only).</summary>
+        public static List<List<Utm33>> WktParts(string wkt)
+        {
+            var parts = new List<List<Utm33>>();
+            if (string.IsNullOrEmpty(wkt)) return parts;
+            int pos = 0, lastClose = -1;
+            while (pos < wkt.Length)
+            {
+                int close = wkt.IndexOf(')', pos);
+                if (close < 0) break;
+                int open = wkt.LastIndexOf('(', close);   // the innermost "(" of this ")": a part's own list
+                pos = close + 1;
+                if (open <= lastClose) { lastClose = close; continue; }   // an outer ")" closing the list of parts
+                lastClose = close;
+                string body = wkt.Substring(open + 1, close - open - 1);
+                var pts = new List<Utm33>();
+                foreach (var tuple in body.Split(','))
+                {
+                    var v = tuple.Trim().Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+                    if (v.Length >= 2 && double.TryParse(v[0], NumberStyles.Float, CultureInfo.InvariantCulture, out var e)
+                        && double.TryParse(v[1], NumberStyles.Float, CultureInfo.InvariantCulture, out var n)) pts.Add(new Utm33(e, n));
+                }
+                if (pts.Count > 1) parts.Add(pts);
+            }
+            return parts;
         }
 
         static string Property(Dictionary<string, object> obj, int id)

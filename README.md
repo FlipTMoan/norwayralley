@@ -63,6 +63,8 @@ always serve it over http. Everything the game needs at runtime is either in
 
 | `P` | Learn the steering wheel's pedals again |
 
+On the start screen, NATIONAL TOURIST ROUTE: type or pick one of the 18 routes and DRIVE for a stage along it.
+
 Touch controls appear automatically on narrow screens.
 
 **Steering wheel and gamepad** (`legacy-js/src/wheel.js`, the same logic in the Unity game's `WheelInput`): a
