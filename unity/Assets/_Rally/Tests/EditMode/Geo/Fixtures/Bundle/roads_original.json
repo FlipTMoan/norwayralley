@@ -1,0 +1,62 @@
+{
+"elements": [
+{
+"type": "way",
+"id": 3001,
+"tags": {
+"highway": "primary",
+"ref": "Fv 255",
+"maxspeed": "60"
+},
+"geometry": [
+{
+"lat": 61.1983097,
+"lon": 10.5546798
+},
+{
+"lat": 61.1991834,
+"lon": 10.5676015
+}
+]
+},
+{
+"type": "way",
+"id": 3002,
+"tags": {
+"highway": "residential",
+"name": "Grensevegen"
+},
+"geometry": [
+{
+"lat": 61.1996917,
+"lon": 10.5693935
+},
+{
+"lat": 61.1999619,
+"lon": 10.5721509
+},
+{
+"lat": 61.2004429,
+"lon": 10.578606
+}
+]
+},
+{
+"type": "way",
+"id": 3003,
+"tags": {
+"highway": "track"
+},
+"geometry": [
+{
+"lat": 61.2745724,
+"lon": 10.549487
+},
+{
+"lat": 61.2755285,
+"lon": 10.5512196
+}
+]
+}
+]
+}

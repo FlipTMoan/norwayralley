@@ -1,6 +1,6 @@
 # Grand Tour Norway — Unity 6 web build
 
-_Updated 2026-11-23 (traffic lights from NVDB on a simulated cycle, +10 s for running a red; install and run on Linux, step by step; 2026-11-22: roads joined: one surface across every join, junction mouths with kerb radii and a broken edge line, centre dashes across joins, a view over the start while loading, the car's roads sooner in town; MY ROUTES: saved routes, downloaded and pinned for offline driving; 2026-11-20: direction arrow on the road ahead, checkered finish gate, ASPHALT / GRAVEL from the drawn road on stages; solid houses, trees, posts and rails at every placement and spin; gravel roads max 120 km/h, on the road while a wheel is on it; renamed to Grand Tour Norway; tidy start screen, log minimised with a progress bar, Esc / MENU back to the start screen; wheelspin and mud off road; car chooser: eight cars incl. two buggies, real top speeds, per-car off-road limit; 2026-11-19: real road signs; help screen, collision log lines, exhaust)._
+_Updated 2026-12-08 (map data bundle: NVDB and OSM answered from pre-baked cells next to the game, the live services only where it has nothing; 2026-11-23: traffic lights from NVDB on a simulated cycle, +10 s for running a red; install and run on Linux, step by step; 2026-11-22: roads joined: one surface across every join, junction mouths with kerb radii and a broken edge line, centre dashes across joins, a view over the start while loading, the car's roads sooner in town; MY ROUTES: saved routes, downloaded and pinned for offline driving; 2026-11-20: direction arrow on the road ahead, checkered finish gate, ASPHALT / GRAVEL from the drawn road on stages; solid houses, trees, posts and rails at every placement and spin; gravel roads max 120 km/h, on the road while a wheel is on it; renamed to Grand Tour Norway; tidy start screen, log minimised with a progress bar, Esc / MENU back to the start screen; wheelspin and mud off road; car chooser: eight cars incl. two buggies, real top speeds, per-car off-road limit; 2026-11-19: real road signs; help screen, collision log lines, exhaust)._
 
 The Unity rewrite of the browser game, named **Grand Tour Norway** since 2026-11-20 (the JS game keeps the name Retro
 Norway Rally). The rename touched only what the player sees (`productName`, page and start-screen title, the loader,
@@ -219,6 +219,7 @@ unity/
       Sources/                        the interfaces + plain data: IDemSource, IRoadSource, IFeatureSource, ILandcoverSource, ISignSource, IRouter, IGeoCache
       Http/                           Http (UnityWebRequest + await), CircuitBreaker (60 s open / 45 s retry), CachedSource<T>
       Cache/                          GeoCache (LRU up to 32 GB, pins for saved routes), IdbBackend (web, via idb.jslib), FileBackend (editor), MemoryBackend (tests)
+      Bundle/                         GtndCell (GTND cell decoder), BundleSource (map data bundle, asked before NVDB and Overpass)
       Dem/                            GeoTiff decoder, KartverketDem (WCS GetCoverage)
       Osm/                            OverpassQuery, OverpassMirrors (race + penalties), OverpassSource (roads + features)
       Landcover/                      Sr16Colours, Sr16Source (NIBIO WMS)
@@ -234,6 +235,23 @@ unity/
   ProjectSettings/TagManager.asset    layers 8 Buildings, 9 Trees, 10 Props, 11 Water, 12 Actors, 13 Car; tags Car, Actor
 ```
 
+
+## Map data bundle (2026-12-08)
+
+Signs, speed limits, street lights, traffic signals, speed cameras, road surfaces and widths (NVDB) and the OSM roads,
+houses, land cover, water and power lines (Overpass) are asked from the **map data bundle** first: Norway baked once
+into 8 km cells (`../bake/`, see [bake/README.md](../bake/README.md)) and served next to the game at
+`/norwayralley/data/`. Where every cell of a request is in the bundle and its layer is baked, the answer comes from there
+in the live service's shape and the request never leaves the site; elsewhere (outside Norway, a layer not baked yet, no
+bundle deployed, a failed cell) NVDB and Overpass are asked as before. Cells are cached like the other geodata. The log
+shows one line per tile or region it answered (`bundle: signs 96×12 105×3 for …`) and one line at the start
+(`bundle: … built …` or `bundle: off (…)`).
+
+In the editor the bundle is read from `~/rally-bake/data` when that directory exists; `RALLY_DATA` names another
+directory, an http(s) base URL, or `off` (then everything is asked live, as before 2026-12-08). Code:
+`Runtime/Geo/Bundle` (`GtndCell` decoder, `BundleSource`); details in
+[README-world.md](README-world.md#map-data-bundle-2026-12-08). Tests: `Tests/EditMode/Geo/BundleTests.cs` with fixture
+cells written by the bakers' own code (`Tests/EditMode/Geo/Fixtures/Bundle/make_fixtures.py`, run with `python3 -I`).
 
 ## Road signs
 

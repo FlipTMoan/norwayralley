@@ -30,7 +30,7 @@ namespace Rally.Gameplay
             speedCameras = new SpeedCameraSystem(roads, p => world.TunnelAt(FloatingOrigin.ToWorldXZ(p), out _), SpeedLimitAt, layer, flow);
             if (!fakeSources && cache != null)
             {
-                var source = new NvdbSpeedCameras(cache);
+                var source = new NvdbSpeedCameras(cache) { Bundle = bundle };
                 speedCameras.Source = source.Fetch;
                 speedCameras.Breaker = breakers?.Nvdb;
                 speedCameras.Webcams = webcams ??= new WebcamList(cache);

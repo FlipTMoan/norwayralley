@@ -70,17 +70,22 @@ namespace Rally.Geo
         readonly CachedSource<string> cache;
         public NvdbSpeedCameras(IGeoCache cache) { this.cache = CachedSource<string>.Text(cache, "nvdb"); }
 
+        /// <summary>The map-data bundle, asked before NVDB for 162 / 823 (null: NVDB only). The metering lookup stays live.</summary>
+        public BundleSource Bundle;
+
         public async Task<SpeedCameraSet> Fetch(Bounds25833 bounds, CancellationToken ct)
         {
             using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
             cts.CancelAfter(NvdbSource.TimeoutMs);
             try
             {
-                var points = Objects(TypePoint, bounds, cts.Token);
-                var sections = Objects(TypeSection, bounds, cts.Token);
+                var tally = new BundleSource.Tally();
+                var points = Objects(TypePoint, bounds, cts.Token, tally);
+                var sections = Objects(TypeSection, bounds, cts.Token, tally);
                 var set = new SpeedCameraSet();
                 foreach (var o in await points) { var p = ParsePoint(o); if (p != null) set.Points.Add(p); }
                 foreach (var o in await sections) { var s = ParseSection(o); if (s != null) set.Sections.Add(s); }
+                tally.Log("speed cameras", bounds);
                 var lookups = new List<Task>();
                 foreach (var p in set.Points) if (bounds.Contains(p.Position)) lookups.Add(Meter(p, cts.Token));
                 await Task.WhenAll(lookups);
@@ -93,8 +98,13 @@ namespace Rally.Geo
             }
         }
 
-        async Task<List<Dictionary<string, object>>> Objects(int type, Bounds25833 b, CancellationToken ct)
+        async Task<List<Dictionary<string, object>>> Objects(int type, Bounds25833 b, CancellationToken ct, BundleSource.Tally tally)
         {
+            if (Bundle != null)
+            {
+                var baked = await Bundle.NvdbObjects(type, b);
+                if (baked != null) { tally.Add(type, baked.Count); return baked; }
+            }
             string url = NvdbSource.FirstPageUrl(type, b, Include);
             var list = new List<Dictionary<string, object>>();
             for (int page = 0; page < NvdbSource.MaxPages && url != null; page++)

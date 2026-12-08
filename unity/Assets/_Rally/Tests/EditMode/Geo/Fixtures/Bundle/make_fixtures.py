@@ -1,0 +1,198 @@
+#!/usr/bin/env python3
+"""
+Fixtures for the bundle tests (BundleTests.cs): a tiny bundle under data/ written by the bakers' own code (bake/gtnd.py,
+bake/bake_nvdb.py convert), the original answers it was made from, and decoded.json (gtnd.decode_layer of every layer,
+what the C# decoder must give).
+
+  nvdb   real NVDB objects: 8 sign plates (96) from the first downloaded page, the 162 / 89 / 90 / 91 test fixtures of
+         World/Fixtures, and two synthetic speed limits (105), one crossing a cell border
+  osm    a synthetic Overpass answer (buildings, land cover, a lake relation with a hole, a stream, a power line)
+  roads  synthetic roads, one crossing the same border, one in a third cell
+
+Usage (downloaded data is untrusted: isolated mode):
+  python3 -I make_fixtures.py ~/rally-bake/raw/nvdb/96/000000.json.gz
+"""
+import gzip, json, os, shutil, sys
+from pyproj import Transformer
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+REPO = os.path.abspath(os.path.join(HERE, *[".."] * 8))
+sys.path.insert(0, os.path.join(REPO, "bake"))
+import gtnd, bake_nvdb, bake_osm   # noqa: E402
+
+WORLD = os.path.join(HERE, "..", "..", "..", "World", "Fixtures")
+OUT = os.path.join(HERE, "data")
+CELL = 8192
+to_ll = Transformer.from_crs("EPSG:25833", "EPSG:4326", always_xy=True)
+SLIM = ("href", "kontraktsområder", "riksvegruter", "vegforvaltere", "adresser", "kommuner", "fylker")
+
+
+def slim(o):
+    """Drop what no parser reads and the bundle does not keep (keeps the fixture small)."""
+    o = {k: v for k, v in o.items() if k != "href"}
+    if "lokasjon" in o:
+        o["lokasjon"] = {k: v for k, v in o["lokasjon"].items() if k not in SLIM}
+    return o
+
+
+def pick_signs(page):
+    objs = [o for o in json.load(gzip.open(page))["objekter"] if any(e["id"] == 5530 for e in o["egenskaper"])]
+    side = lambda o: ((o.get("lokasjon") or {}).get("stedfestinger") or [{}])[0].get("sideposisjon")
+    has = lambda o, p: any(e["id"] == p for e in o["egenskaper"])
+    wanted = [lambda o: has(o, 1910), lambda o: has(o, 1910), lambda o: has(o, 5128), lambda o: has(o, 1970),
+              lambda o: side(o) is None, lambda o: side(o) == "M", lambda o: side(o) == "V", lambda o: side(o) == "H"]
+    out = []
+    for w in wanted:
+        o = next((o for o in objs if w(o) and o not in out), None)
+        if o is not None:
+            out.append(o)
+    return [slim(o) for o in out]
+
+
+def speed_limits():
+    # E = 262144 is a cell border (i = 32); the first line crosses it, the second lies east of it.
+    def obj(i, pts, kmh):
+        wkt = "LINESTRING Z (" + ",".join(f"{x} {y} {z}" for x, y, z in pts) + ")"
+        return {"id": i, "egenskaper": [{"id": 2021, "verdi": kmh}], "geometri": {"wkt": wkt, "srid": 5973},
+                "lokasjon": {"vegsystemreferanser": [{"strekning": {"trafikantgruppe": "K", "adskilte_løp": "Nei"}}]}}
+    return [obj(900001, [(262000.25, 6793000.5, 200.1), (262300.5, 6793050.0, 201.7)], 60),
+            obj(900002, [(263000.0, 6793100.0, 205.3), (263400.0, 6793100.0, 206.0)], 80)]
+
+
+def ll(x, y):
+    lon, lat = to_ll.transform(x, y)
+    return round(lat, 7), round(lon, 7)
+
+
+def ring(cx, cy, r, n):
+    import math
+    pts = [ll(cx + r * math.cos(2 * math.pi * k / n), cy + r * math.sin(2 * math.pi * k / n)) for k in range(n)]
+    return pts + pts[:1]
+
+
+def geom(pts):
+    return [{"lat": a, "lon": b} for a, b in pts]
+
+
+def bounds(pts):
+    return {"minlat": min(p[0] for p in pts), "minlon": min(p[1] for p in pts), "maxlat": max(p[0] for p in pts), "maxlon": max(p[1] for p in pts)}
+
+
+def way(i, pts, tags):
+    return {"type": "way", "id": i, "bounds": bounds(pts), "geometry": geom(pts), "tags": tags}
+
+
+def overpass():
+    """Features west and east of the border E = 262144 near Lillehammer; roads likewise and one further north."""
+    feats = [
+        way(1001, ring(261800, 6793200, 8, 4), {"building": "house", "building:levels": "2"}),
+        way(1002, ring(262600, 6793300, 7, 4), {"building": "house"}),
+        way(1003, ring(261500, 6793500, 120, 7), {"landuse": "forest"}),
+        way(1004, ring(262500, 6792800, 90, 6), {"natural": "wood", "leaf_type": "needleleaved"}),
+        way(1005, [ll(261900, 6793400), ll(262000, 6793450), ll(262400, 6793500)], {"waterway": "stream", "name": "Testbekken"}),
+        way(1006, [ll(261000, 6792000), ll(263000, 6794000)], {"power": "line"}),
+    ]
+    outer, inner = ring(261700, 6792700, 150, 9), ring(261700, 6792700, 40, 5)
+    pts = outer + inner
+    feats.append({"type": "relation", "id": 2001, "bounds": bounds(outer), "tags": {"natural": "water", "name": "Testtjern", "type": "multipolygon"},
+                  "members": [{"type": "way", "ref": 0, "role": "outer", "geometry": geom(outer)},
+                              {"type": "way", "ref": 0, "role": "inner", "geometry": geom(inner)}]})
+    roads = [
+        {"type": "way", "id": 3001, "tags": {"highway": "primary", "ref": "Fv 255", "maxspeed": "60"}, "geometry": geom([ll(261200, 6793000), ll(261900, 6793050)])},
+        {"type": "way", "id": 3002, "tags": {"highway": "residential", "name": "Grensevegen"}, "geometry": geom([ll(262000, 6793100), ll(262150, 6793120), ll(262500, 6793150)])},
+        {"type": "way", "id": 3003, "tags": {"highway": "track"}, "geometry": geom([ll(261500, 6801500), ll(261600, 6801600)])},
+    ]
+    return feats, roads
+
+
+def osm_obj(el):
+    """bake_osm.py's object for an Overpass element (its rings come from the GeoPackage; here from the answer)."""
+    tags = dict(el["tags"])
+    if el["type"] == "relation":
+        parts = [(0 if m["role"] == "outer" else 1, [(g["lon"], g["lat"]) for g in m["geometry"]]) for m in el["members"]]
+        return gtnd.Obj(el["id"], gtnd.RELATION, parts, tags)
+    pts = [(g["lon"], g["lat"]) for g in el["geometry"]]
+    closed = pts[0] == pts[-1] and len(pts) > 3
+    return gtnd.Obj(el["id"], gtnd.POLYGON if closed else gtnd.LINESTRING, [(0, pts)], tags)
+
+
+def osm_layer(el):
+    t = el["tags"]
+    return "osmb" if "building" in t else "osmw" if "waterway" in t or el["type"] == "relation" else "osmp" if "power" in t else "roads" if "highway" in t else "osml"
+
+
+def main():
+    page = os.path.expanduser(sys.argv[1] if len(sys.argv) > 1 else "~/rally-bake/raw/nvdb/96/000000.json.gz")
+    shutil.rmtree(OUT, ignore_errors=True)
+    for d in ("dict", "nvdb", "osm", "roads"):
+        os.makedirs(os.path.join(OUT, d))
+    signs = pick_signs(page)
+    with open(os.path.join(HERE, "signs_original.json"), "w", encoding="utf-8") as f:
+        json.dump({"objekter": signs}, f, ensure_ascii=False, indent=0)
+    limits = speed_limits()
+    with open(os.path.join(HERE, "limits_original.json"), "w", encoding="utf-8") as f:
+        json.dump({"objekter": limits}, f, ensure_ascii=False, indent=0)
+    types = {96: signs, 105: limits}
+    for t, name in ((162, "nvdb_162_atk.json"), (89, "nvdb_89_drammen.json"), (90, "nvdb_90_drammen.json"), (91, "nvdb_91_drammen.json")):
+        types[t] = json.load(open(os.path.join(WORLD, name), encoding="utf-8"))["objekter"]
+    manifest = {"format": gtnd.VERSION, "cell": CELL, "built": "fixture", "sources": {}, "groups": {}, "attribution": "test fixture"}
+    cells = {}   # (group, cell) -> [(layer, raw)]
+    for t, originals in sorted(types.items()):
+        objs = [o for o in (bake_nvdb.convert(o, t, set()) for o in originals) if o]
+        gdict = gtnd.build_global_dict(objs, 2)
+        json.dump(gdict, open(os.path.join(OUT, "dict", f"nvdb{t}.json"), "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"))
+        by_cell = {}
+        for o in objs:
+            for c in bake_nvdb.cells_of(o):
+                by_cell.setdefault(c, []).append(o)
+        for (i, j), lst in by_cell.items():
+            lst.sort(key=lambda o: (int(o.parts[0][1][0][1] // 256), o.parts[0][1][0][0]))
+            raw = gtnd.encode_layer(lst, "25833", 0.5, 0.1, (i * CELL, j * CELL), {"type": t}, gdict, f"nvdb{t}")
+            cells.setdefault(("nvdb", f"{i}_{j}"), []).append((f"nvdb{t}", raw))
+    feats, roads = overpass()
+    json.dump({"elements": feats}, open(os.path.join(HERE, "overpass_original.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=0)
+    json.dump({"elements": roads}, open(os.path.join(HERE, "roads_original.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=0)
+    stores = {}
+    for el in feats + roads:
+        stores.setdefault(osm_layer(el), []).append(osm_obj(el))
+    for layer, objs in stores.items():
+        gdict = gtnd.build_global_dict(objs, 2)
+        json.dump(gdict, open(os.path.join(OUT, "dict", f"{layer}.json"), "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"))
+        by_cell = {}
+        for o in objs:
+            lons = [p[0] for _, pts in o.parts for p in pts]
+            lats = [p[1] for _, pts in o.parts for p in pts]
+            for c in bake_osm.cells_of(lons, lats):
+                by_cell.setdefault(c, []).append(o)
+        for (i, j), lst in by_cell.items():
+            lst.sort(key=lambda o: (round(o.parts[0][1][0][1] / 0.002), o.parts[0][1][0][0]))
+            lon0 = min(p[0] for o in lst for _, pts in o.parts for p in pts)
+            lat0 = min(p[1] for o in lst for _, pts in o.parts for p in pts)
+            origin = (round(lon0 / bake_osm.Q) * bake_osm.Q, round(lat0 / bake_osm.Q) * bake_osm.Q)
+            raw = gtnd.encode_layer(lst, "4326", bake_osm.Q, 0, origin, {"layer": layer}, gdict, layer)
+            cells.setdefault(("roads" if layer == "roads" else "osm", f"{i}_{j}"), []).append((layer, raw))
+    decoded = {}
+    gdicts = {os.path.basename(f)[:-5]: json.load(open(os.path.join(OUT, "dict", f), encoding="utf-8")) for f in os.listdir(os.path.join(OUT, "dict"))}
+    for (group, key), layers in sorted(cells.items()):
+        layers.sort(key=lambda lr: (len(lr[0]), lr[0]))   # nvdb89 < nvdb105 as bake_nvdb's numeric sort
+        path = os.path.join(OUT, group, key + ".gtnd")
+        gtnd.write_cell(path, layers)
+        g = manifest["groups"].setdefault(group, {"layers": [], "cells": []})
+        g["cells"].append(key)
+        for name, raw in gtnd.read_cell(open(path, "rb").read()).items():
+            if name not in g["layers"]:
+                g["layers"].append(name)
+            header, objs = gtnd.decode_layer(raw, gdicts)
+            decoded.setdefault(f"{group}/{key}", {})[name] = {"header": header, "objects": [
+                {"id": o.id, "gtype": o.gtype, "parts": [[r, [list(p) for p in pts]] for r, pts in o.parts], "attrs": o.attrs,
+                 "rels": [[s, t, ids] for s, t, ids in o.rels], "extra": o.extra} for o in objs]}
+    for g in manifest["groups"].values():
+        g["layers"].sort()
+        g["cells"].sort()
+    json.dump(manifest, open(os.path.join(OUT, "manifest.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+    json.dump(decoded, open(os.path.join(HERE, "decoded.json"), "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"))
+    print({k: v["cells"] for k, v in manifest["groups"].items()})
+
+
+if __name__ == "__main__":
+    main()

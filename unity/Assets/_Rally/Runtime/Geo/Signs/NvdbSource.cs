@@ -47,6 +47,9 @@ namespace Rally.Geo
         readonly CachedSource<string> cache;
         public NvdbSource(IGeoCache cache) { this.cache = CachedSource<string>.Text(cache, "nvdb"); }
 
+        /// <summary>The map-data bundle, asked before NVDB for every type it has baked (null: NVDB only).</summary>
+        public BundleSource Bundle;
+
         /// <summary>kartutsnitt=minE,minN,maxE,maxN at one decimal, srid 5973 (25833 + height).</summary>
         public static string FirstPageUrl(int typeId, Bounds25833 b, string include = "geometri,egenskaper,lokasjon")
             => $"{Base}/{typeId}?kartutsnitt={Http.Fixed(b.MinE, 1)},{Http.Fixed(b.MinN, 1)},{Http.Fixed(b.MaxE, 1)},{Http.Fixed(b.MaxN, 1)}"
@@ -65,11 +68,13 @@ namespace Rally.Geo
             cts.CancelAfter(TimeoutMs);
             try
             {
-                var plates = FetchObjects(TypeSignPlate, bounds, cts.Token);
-                var limits = FetchObjects(TypeSpeedLimit, bounds, cts.Token);
+                var tally = new BundleSource.Tally();
+                var plates = FetchObjects(TypeSignPlate, bounds, cts.Token, tally: tally);
+                var limits = FetchObjects(TypeSpeedLimit, bounds, cts.Token, tally: tally);
                 var set = new SignSet();
                 foreach (var o in await plates) { var p = ParseSignPlate(o); if (p != null) set.Plates.Add(p); }
                 foreach (var o in await limits) { var l = ParseSpeedLimit(o); if (l != null) set.SpeedLimits.Add(l); }
+                tally.Log("signs", bounds);
                 return set;
             }
             catch (Exception e) when (!ct.IsCancellationRequested)
@@ -93,12 +98,14 @@ namespace Rally.Geo
             var lines = new List<RoadSurfaceLine>();
             try
             {
-                var surfaces = FetchObjects(TypeRoadSurface, bounds, cts.Token);
-                var computed = FetchObjects(TypeWidthComputed, bounds, cts.Token);
-                var historic = FetchObjects(TypeWidthHistoric, bounds, cts.Token);
+                var tally = new BundleSource.Tally();
+                var surfaces = FetchObjects(TypeRoadSurface, bounds, cts.Token, tally: tally);
+                var computed = FetchObjects(TypeWidthComputed, bounds, cts.Token, tally: tally);
+                var historic = FetchObjects(TypeWidthHistoric, bounds, cts.Token, tally: tally);
                 foreach (var o in await surfaces) { var l = ParseRoadSurface(o); if (l != null) lines.Add(l); }
                 foreach (var o in await computed) { var l = ParseRoadWidth(o, TypeWidthComputed); if (l != null) lines.Add(l); }
                 foreach (var o in await historic) { var l = ParseRoadWidth(o, TypeWidthHistoric); if (l != null) lines.Add(l); }
+                tally.Log("surfaces", bounds);
             }
             catch (Exception e) when (!ct.IsCancellationRequested)
             {
@@ -119,13 +126,15 @@ namespace Rally.Geo
             cts.CancelAfter(TimeoutMs);
             try
             {
-                var points = FetchObjects(TypeLightPoint, bounds, cts.Token, LightInclude);
-                var masts = FetchObjects(TypeLightMast, bounds, cts.Token, LightInclude);
-                var stretches = FetchObjects(TypeLightStretch, bounds, cts.Token, LightInclude);
+                var tally = new BundleSource.Tally();
+                var points = FetchObjects(TypeLightPoint, bounds, cts.Token, LightInclude, tally);
+                var masts = FetchObjects(TypeLightMast, bounds, cts.Token, LightInclude, tally);
+                var stretches = FetchObjects(TypeLightStretch, bounds, cts.Token, LightInclude, tally);
                 var set = new LightSet();
                 foreach (var o in await points) { var p = ParseLightPoint(o); if (p != null) set.Points.Add(p); }
                 JoinMasts(set.Points, await masts);
                 foreach (var o in await stretches) { var l = ParseLightStretch(o); if (l != null) set.Stretches.Add(l); }
+                tally.Log("lights", bounds);
                 return set;
             }
             catch (Exception e) when (!ct.IsCancellationRequested)
@@ -135,8 +144,13 @@ namespace Rally.Geo
             }
         }
 
-        async Task<List<Dictionary<string, object>>> FetchObjects(int typeId, Bounds25833 b, CancellationToken ct, string include = null)
+        async Task<List<Dictionary<string, object>>> FetchObjects(int typeId, Bounds25833 b, CancellationToken ct, string include = null, BundleSource.Tally tally = null)
         {
+            if (Bundle != null)
+            {
+                var baked = await Bundle.NvdbObjects(typeId, b);
+                if (baked != null) { tally?.Add(typeId, baked.Count); return baked; }
+            }
             string url = include != null ? FirstPageUrl(typeId, b, include) : FirstPageUrl(typeId, b);
             var objects = new List<Dictionary<string, object>>();
             for (int page = 0; page < MaxPages && url != null; page++)

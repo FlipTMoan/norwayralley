@@ -256,11 +256,12 @@ namespace Rally.Gameplay
         /// <summary>The live sources again, over one download's pinning view of the cache, with driving's query boxes.</summary>
         PrefetchSources PrefetchSourcesOver(IGeoCache c)
         {
-            var overpass = new OverpassSource(c, overpassMirrors ??= new OverpassMirrors()) { Contains = cache is GeoCache gc ? gc.Contains : (Func<string, Task<bool>>)null };   // the same mirrors and slots as driving
+            var baked = bundle?.Over(c);   // the bundle's cells pinned for the route like the live answers
+            var overpass = new OverpassSource(c, overpassMirrors ??= new OverpassMirrors()) { Contains = cache is GeoCache gc ? gc.Contains : (Func<string, Task<bool>>)null, Bundle = baked };   // the same mirrors and slots as driving
             var demSource = new KartverketDem(c);
             var sr16 = new Sr16Source(c);
-            var nvdb = new NvdbSource(c);
-            var cameras = new NvdbSpeedCameras(c);
+            var nvdb = new NvdbSource(c) { Bundle = baked };
+            var cameras = new NvdbSpeedCameras(c) { Bundle = baked };
             return new PrefetchSources
             {
                 Dem = async (key, ct) =>

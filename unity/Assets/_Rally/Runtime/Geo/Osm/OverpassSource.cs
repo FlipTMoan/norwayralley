@@ -30,6 +30,18 @@ namespace Rally.Geo
             if (cache is GeoCache g) Contains = g.Contains;
         }
 
+        /// <summary>The map-data bundle, asked before the cache of live answers and Overpass (null: Overpass only).</summary>
+        public BundleSource Bundle;
+
+        /// <summary>The bundle's elements for the box (logged with a count per layer), or null: ask the cache / Overpass.</summary>
+        async Task<List<object>> Baked(LatLonBounds b, bool roads)
+        {
+            if (Bundle == null) return null;
+            var (elements, counts) = roads ? await Bundle.OverpassRoads(b) : await Bundle.OverpassFeatures(b);
+            if (elements != null) RallyLog.Info($"bundle: {(roads ? "roads" : "features")} {counts} for {BundleSource.Where(b.ToUtmEnvelope())}");
+            return elements;
+        }
+
         /// <summary>Is a key stored (no network)? Set for a cache view that is not the GeoCache itself (a route download's).</summary>
         public Func<string, Task<bool>> Contains;
 
@@ -77,6 +89,8 @@ namespace Rally.Geo
         /// </summary>
         public async Task<string> FetchElementsJson(LatLonBounds b, CancellationToken ct)
         {
+            var baked = await Baked(b, false);
+            if (baked != null) return Json.Stringify(baked);
             var key = OverpassQuery.CacheKey(b);
             if (Contains != null && !await Contains(key))
             {
@@ -100,7 +114,14 @@ namespace Rally.Geo
         /// The road answer of a box as cached JSON text (the <c>elements</c>, each with only <see cref="OverpassQuery.RoadTags"/>
         /// and its geometry), or null. Asked before any feature query (<see cref="OverpassMirrors.Priority.Roads"/>).
         /// </summary>
-        public Task<string> FetchRoadsJson(LatLonBounds b, CancellationToken ct)
+        public async Task<string> FetchRoadsJson(LatLonBounds b, CancellationToken ct)
+        {
+            var baked = await Baked(b, true);
+            if (baked != null) return Json.Stringify(baked);
+            return await LiveRoadsJson(b, ct);
+        }
+
+        Task<string> LiveRoadsJson(LatLonBounds b, CancellationToken ct)
             => roadsCache.Get(OverpassQuery.RoadsCacheKey(b), async () =>
             {
                 var text = await Mirrors.Query(OverpassQuery.BuildRoads(b), ct, OverpassMirrors.Priority.Roads);
@@ -127,10 +148,12 @@ namespace Rally.Geo
         /// <summary>The roads of the box (a road region); null when no mirror answered (the caller asks again).</summary>
         public async Task<RoadGraphData> FetchRoads(Bounds25833 bounds, CancellationToken ct)
         {
-            var json = await FetchRoadsJson(LatLonBounds.Of(bounds), ct);
-            if (json == null) return null;
+            var b = LatLonBounds.Of(bounds);
+            var baked = await Baked(b, true);
+            var json = baked == null ? await LiveRoadsJson(b, ct) : null;
+            if (baked == null && json == null) return null;
             long t0 = FrameProbe.Start();
-            var roads = Parse(Json.Parse(json) as List<object>).Roads;
+            var roads = Parse(baked ?? Json.Parse(json) as List<object>).Roads;
             FrameProbe.Stop("osm.parse.roads", t0);
             return roads;
         }
@@ -138,6 +161,14 @@ namespace Rally.Geo
         /// <summary>The tile's buildings, land cover, water and power lines; null when no mirror answered.</summary>
         public async Task<Features> FetchFeatures(Bounds25833 bounds, CancellationToken ct)
         {
+            var baked = await Baked(LatLonBounds.Of(bounds), false);
+            if (baked != null)
+            {
+                long tb = FrameProbe.Start();
+                var fromBundle = Parse(baked).Features;
+                FrameProbe.Stop("osm.parse", tb);
+                return fromBundle;
+            }
             var old = await OldTile(bounds);
             if (old != null) return old.Features;
             var json = await FetchElementsJson(LatLonBounds.Of(bounds), ct);

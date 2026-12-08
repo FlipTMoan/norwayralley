@@ -1,0 +1,697 @@
+{
+"objekter": [
+{
+"id": 78774626,
+"egenskaper": [
+{
+"id": 1921,
+"navn": "Folieklasse",
+"verdi": "Klasse 3",
+"enum_id": 2849,
+"egenskapstype": "Tekstenum"
+},
+{
+"id": 1294,
+"navn": "Farge",
+"verdi": "Brun",
+"enum_id": 2134,
+"egenskapstype": "Tekstenum"
+},
+{
+"id": 1879,
+"navn": "Belysning",
+"verdi": "Ingen",
+"enum_id": 3476,
+"egenskapstype": "Tekstenum"
+},
+{
+"id": 5530,
+"navn": "Skiltnummer",
+"verdi": "713.V - Vanlig vegviser, Venstre",
+"enum_id": 9199,
+"egenskapstype": "Tekstenum"
+},
+{
+"id": 1892,
+"navn": "Skiltform",
+"verdi": "Profil",
+"enum_id": 2856,
+"egenskapstype": "Tekstenum"
+},
+{
+"id": 1894,
+"navn": "Ansiktsside, rettet mot",
+"verdi": "Trafikk i metreringsretning",
+"enum_id": 2714,
+"egenskapstype": "Tekstenum"
+},
+{
+"id": 1970,
+"navn": "Størrelse",
+"verdi": "Middels størrelse",
+"enum_id": 2626,
+"egenskapstype": "Tekstenum"
+},
+{
+"id": 1910,
+"navn": "Tekst",
+"verdi": "Tusenårsstaden Gulating @640.10@",
+"egenskapstype": "Tekst"
+},
+{
+"id": 4795,
+"navn": "Geometri, punkt",
+"verdi": "POINT(-33283.976901834016 6799873.416419)",
+"kvalitet": {
+"datafangstmetode": "ukj",
+"nøyaktighet": 100,
+"synbarhet": 0,
+"maksimaltAvvik": -1
+},
+"egenskapstype": "Geometri"
+},
+{
+"id": 2108,
+"navn": "Oppsettingsdato",
+"verdi": "2005-08-26",
+"egenskapstype": "Dato"
+}
+],
+"geometri": {
+"wkt": "POINT(-33283.977 6799873.416)",
+"srid": 5973,
+"egengeometri": true
+},
+"lokasjon": {
+"vegsystemreferanser": [
+{
+"vegsystem": {
+"vegkategori": "F",
+"fase": "V",
+"nummer": 605
+},
+"strekning": {
+"strekning": 1,
+"delstrekning": 1,
+"arm": false,
+"adskilte_løp": "Nei",
+"trafikantgruppe": "K",
+"retning": "MED",
+"meter": 7065.79
+},
+"metrertLokasjon": {
+"retning": "MED",
+"sideposisjon": "H"
+},
+"kortform": "FV605 S1D1 m7066"
+}
+],
+"stedfestinger": [
+{
+"type": "Punkt",
+"veglenkesekvensid": 384209,
+"relativPosisjon": 0.71842531,
+"retning": "MED",
+"kjørefelt": [],
+"sideposisjon": "H",
+"kortform": "0.71842531@384209"
+}
+],
+"geometri": {
+"wkt": "POINT Z (-33284.257 6799868.633 15.608)",
+"srid": 5973
+}
+}
+},
+{
+"id": 78774632,
+"egenskaper": [
+{
+"id": 4795,
+"navn": "Geometri, punkt",
+"verdi": "POINT(-32800.03940775653 6799636.8577667335)",
+"kvalitet": {
+"datafangstmetode": "ukj",
+"nøyaktighet": 100,
+"synbarhet": 0,
+"maksimaltAvvik": -1
+},
+"egenskapstype": "Geometri"
+},
+{
+"id": 1921,
+"navn": "Folieklasse",
+"verdi": "Klasse 3",
+"enum_id": 2849,
+"egenskapstype": "Tekstenum"
+},
+{
+"id": 1294,
+"navn": "Farge",
+"verdi": "Hvit",
+"enum_id": 2124,
+"egenskapstype": "Tekstenum"
+},
+{
+"id": 1879,
+"navn": "Belysning",
+"verdi": "Ingen",
+"enum_id": 3476,
+"egenskapstype": "Tekstenum"
+},
+{
+"id": 5530,
+"navn": "Skiltnummer",
+"verdi": "701.1 - Tabellorienteringstavle for vanlig kryss",
+"enum_id": 7760,
+"egenskapstype": "Tekstenum"
+},
+{
+"id": 1892,
+"navn": "Skiltform",
+"verdi": "Profil",
+"enum_id": 2856,
+"egenskapstype": "Tekstenum"
+},
+{
+"id": 1894,
+"navn": "Ansiktsside, rettet mot",
+"verdi": "Trafikk i metreringsretning",
+"enum_id": 2714,
+"egenskapstype": "Tekstenum"
+},
+{
+"id": 1970,
+"navn": "Størrelse",
+"verdi": "Middels størrelse",
+"enum_id": 2626,
+"egenskapstype": "Tekstenum"
+},
+{
+"id": 1910,
+"navn": "Tekst",
+"verdi": "@35@ @767@ Tusenårsstaden Gulating",
+"egenskapstype": "Tekst"
+},
+{
+"id": 2108,
+"navn": "Oppsettingsdato",
+"verdi": "2005-08-26",
+"egenskapstype": "Dato"
+}
+],
+"geometri": {
+"wkt": "POINT(-32800.039 6799636.858)",
+"srid": 5973,
+"egengeometri": true
+},
+"lokasjon": {
+"vegsystemreferanser": [
+{
+"vegsystem": {
+"vegkategori": "F",
+"fase": "V",
+"nummer": 605
+},
+"strekning": {
+"strekning": 1,
+"delstrekning": 1,
+"arm": false,
+"adskilte_løp": "Nei",
+"trafikantgruppe": "K",
+"retning": "MED",
+"meter": 6510.717
+},
+"metrertLokasjon": {
+"retning": "MED",
+"sideposisjon": "H"
+},
+"kortform": "FV605 S1D1 m6511"
+}
+],
+"stedfestinger": [
+{
+"type": "Punkt",
+"veglenkesekvensid": 384209,
+"relativPosisjon": 0.66276733,
+"retning": "MED",
+"kjørefelt": [],
+"sideposisjon": "H",
+"kortform": "0.66276733@384209"
+}
+],
+"geometri": {
+"wkt": "POINT Z (-32800.803 6799632.133 19.057)",
+"srid": 5973
+}
+}
+},
+{
+"id": 78774473,
+"egenskaper": [
+{
+"id": 5128,
+"navn": "Plasseringskode",
+"verdi": 20,
+"egenskapstype": "Heltall"
+},
+{
+"id": 4795,
+"navn": "Geometri, punkt",
+"verdi": "POINT(-27090.030572429183 6843217.882137712)",
+"kvalitet": {
+"datafangstmetode": "ukj",
+"nøyaktighet": 100,
+"synbarhet": 0,
+"maksimaltAvvik": -1
+},
+"egenskapstype": "Geometri"
+},
+{
+"id": 1894,
+"navn": "Ansiktsside, rettet mot",
+"verdi": "Trafikk mot metreringsretning",
+"enum_id": 2717,
+"egenskapstype": "Tekstenum"
+},
+{
+"id": 1294,
+"navn": "Farge",
+"verdi": "Hvit",
+"enum_id": 2124,
+"egenskapstype": "Tekstenum"
+},
+{
+"id": 5530,
+"navn": "Skiltnummer",
+"verdi": "810.H90 - Svingepil, høyre",
+"enum_id": 9250,
+"egenskapstype": "Tekstenum"
+},
+{
+"id": 1879,
+"navn": "Belysning",
+"verdi": "Ingen",
+"enum_id": 3476,
+"egenskapstype": "Tekstenum"
+}
+],
+"geometri": {
+"wkt": "POINT(-27090.031 6843217.882)",
+"srid": 5973,
+"egengeometri": true
+},
+"lokasjon": {
+"vegsystemreferanser": [
+{
+"vegsystem": {
+"vegkategori": "F",
+"fase": "V",
+"nummer": 609
+},
+"strekning": {
+"strekning": 2,
+"delstrekning": 1,
+"arm": false,
+"adskilte_løp": "Nei",
+"trafikantgruppe": "K",
+"retning": "MED",
+"meter": 10126.909
+},
+"metrertLokasjon": {
+"retning": "MED",
+"sideposisjon": "V"
+},
+"kortform": "FV609 S2D1 m10127"
+}
+],
+"stedfestinger": [
+{
+"type": "Punkt",
+"veglenkesekvensid": 384537,
+"relativPosisjon": 0.03857149,
+"retning": "MED",
+"kjørefelt": [],
+"sideposisjon": "V",
+"kortform": "0.03857149@384537"
+}
+],
+"geometri": {
+"wkt": "POINT Z (-27086.916 6843220.972 30.679)",
+"srid": 5973
+}
+}
+},
+{
+"id": 78774638,
+"egenskaper": [
+{
+"id": 4795,
+"navn": "Geometri, punkt",
+"verdi": "POINT(-32364.037021715892 6799733.79974969)",
+"kvalitet": {
+"datafangstmetode": "ukj",
+"nøyaktighet": 100,
+"synbarhet": 0,
+"maksimaltAvvik": -1
+},
+"egenskapstype": "Geometri"
+},
+{
+"id": 1921,
+"navn": "Folieklasse",
+"verdi": "Klasse 1",
+"enum_id": 2848,
+"egenskapstype": "Tekstenum"
+},
+{
+"id": 1294,
+"navn": "Farge",
+"verdi": "Brun",
+"enum_id": 2134,
+"egenskapstype": "Tekstenum"
+},
+{
+"id": 1879,
+"navn": "Belysning",
+"verdi": "Ingen",
+"enum_id": 3476,
+"egenskapstype": "Tekstenum"
+},
+{
+"id": 5530,
+"navn": "Skiltnummer",
+"verdi": "640.10 - Severdighet",
+"enum_id": 9184,
+"egenskapstype": "Tekstenum"
+},
+{
+"id": 1892,
+"navn": "Skiltform",
+"verdi": "Profil",
+"enum_id": 2856,
+"egenskapstype": "Tekstenum"
+},
+{
+"id": 1894,
+"navn": "Ansiktsside, rettet mot",
+"verdi": "Trafikk i metreringsretning",
+"enum_id": 2714,
+"egenskapstype": "Tekstenum"
+},
+{
+"id": 1970,
+"navn": "Størrelse",
+"verdi": "Middels størrelse",
+"enum_id": 2626,
+"egenskapstype": "Tekstenum"
+},
+{
+"id": 1910,
+"navn": "Tekst",
+"verdi": "Tusenårsstaden Gulating 1 km",
+"egenskapstype": "Tekst"
+},
+{
+"id": 2108,
+"navn": "Oppsettingsdato",
+"verdi": "2005-08-26",
+"egenskapstype": "Dato"
+}
+],
+"geometri": {
+"wkt": "POINT(-32364.037 6799733.8)",
+"srid": 5973,
+"egengeometri": true
+},
+"lokasjon": {
+"vegsystemreferanser": [
+{
+"vegsystem": {
+"vegkategori": "F",
+"fase": "V",
+"nummer": 605
+},
+"strekning": {
+"strekning": 1,
+"delstrekning": 1,
+"arm": false,
+"adskilte_løp": "Nei",
+"trafikantgruppe": "K",
+"retning": "MED",
+"meter": 6054.72
+},
+"metrertLokasjon": {
+"retning": "MED",
+"sideposisjon": "H"
+},
+"kortform": "FV605 S1D1 m6055"
+}
+],
+"stedfestinger": [
+{
+"type": "Punkt",
+"veglenkesekvensid": 384209,
+"relativPosisjon": 0.61639387,
+"retning": "MED",
+"kjørefelt": [],
+"sideposisjon": "H",
+"kortform": "0.61639387@384209"
+}
+],
+"geometri": {
+"wkt": "POINT Z (-32362.412 6799730.03 16.971)",
+"srid": 5973
+}
+}
+},
+{
+"id": 78748717,
+"egenskaper": [
+{
+"id": 4795,
+"navn": "Geometri, punkt",
+"verdi": "POINT Z (98053.9489983674 6897335.65942658 -999999)",
+"kvalitet": {
+"datafangstmetode": "ukj",
+"nøyaktighet": 100,
+"synbarhet": 99,
+"maksimaltAvvik": -1
+},
+"egenskapstype": "Geometri"
+},
+{
+"id": 1894,
+"navn": "Ansiktsside, rettet mot",
+"verdi": "Trafikk mot metreringsretning",
+"enum_id": 2717,
+"egenskapstype": "Tekstenum"
+},
+{
+"id": 5530,
+"navn": "Skiltnummer",
+"verdi": "908 - Hindermarkering, høyde",
+"enum_id": 7845,
+"egenskapstype": "Tekstenum"
+}
+],
+"geometri": {
+"wkt": "POINT Z (98053.949 6897335.659 -999999)",
+"srid": 5973,
+"egengeometri": true
+},
+"lokasjon": {
+"vegsystemreferanser": [
+{
+"vegsystem": {
+"vegkategori": "R",
+"fase": "V",
+"nummer": 15
+},
+"strekning": {
+"strekning": 14,
+"delstrekning": 1,
+"arm": false,
+"adskilte_løp": "Nei",
+"trafikantgruppe": "K",
+"retning": "MED",
+"meter": 3400.423
+},
+"metrertLokasjon": {
+"retning": "MED",
+"sideposisjon": "M"
+},
+"kortform": "RV15 S14D1 m3400"
+}
+],
+"stedfestinger": [
+{
+"type": "Punkt",
+"veglenkesekvensid": 384076,
+"relativPosisjon": 0.27506653,
+"retning": "MED",
+"kjørefelt": [],
+"sideposisjon": "M",
+"kortform": "0.27506653@384076"
+}
+],
+"geometri": {
+"wkt": "POINT Z (98053.921 6897335.666 885.064)",
+"srid": 5973
+}
+}
+},
+{
+"id": 78749905,
+"egenskaper": [
+{
+"id": 4795,
+"navn": "Geometri, punkt",
+"verdi": "POINT Z (94586.0380701712 6891560.21958133 470.426)",
+"kvalitet": {
+"datafangstmetode": "ukj",
+"nøyaktighet": 100,
+"synbarhet": 99,
+"nøyaktighetHøyde": 0,
+"maksimaltAvvik": -1
+},
+"høydereferanse": 99,
+"egenskapstype": "Geometri"
+},
+{
+"id": 5530,
+"navn": "Skiltnummer",
+"verdi": "908 - Hindermarkering, høyde",
+"enum_id": 7845,
+"egenskapstype": "Tekstenum"
+}
+],
+"geometri": {
+"wkt": "POINT Z (94586.038 6891560.22 470.426)",
+"srid": 5973,
+"egengeometri": true
+},
+"lokasjon": {
+"vegsystemreferanser": [
+{
+"vegsystem": {
+"vegkategori": "R",
+"fase": "V",
+"nummer": 15
+},
+"strekning": {
+"strekning": 15,
+"delstrekning": 1,
+"arm": false,
+"adskilte_løp": "Nei",
+"trafikantgruppe": "K",
+"retning": "MED",
+"meter": 2423.32
+},
+"metrertLokasjon": {
+"retning": "MED",
+"sideposisjon": "V"
+},
+"kortform": "RV15 S15D1 m2423"
+}
+],
+"stedfestinger": [
+{
+"type": "Punkt",
+"veglenkesekvensid": 384504,
+"relativPosisjon": 5.57e-06,
+"retning": "MED",
+"kjørefelt": [],
+"sideposisjon": "V",
+"kortform": "0.00000557@384504"
+}
+],
+"geometri": {
+"wkt": "POINT Z (94586.546 6891560.365 472.62)",
+"srid": 5973
+}
+}
+},
+{
+"id": 78772542,
+"egenskaper": [
+{
+"id": 4795,
+"navn": "Geometri, punkt",
+"verdi": "POINT(11184.759231816744 6849083.701169291)",
+"kvalitet": {
+"datafangstmetode": "ukj",
+"nøyaktighet": 100,
+"synbarhet": 0,
+"maksimaltAvvik": -1
+},
+"egenskapstype": "Geometri"
+},
+{
+"id": 1894,
+"navn": "Ansiktsside, rettet mot",
+"verdi": "Trafikk i metreringsretning",
+"enum_id": 2714,
+"egenskapstype": "Tekstenum"
+},
+{
+"id": 5530,
+"navn": "Skiltnummer",
+"verdi": "364.60 - Slutt på særskilt fartsgrense 60 km/t",
+"enum_id": 9158,
+"egenskapstype": "Tekstenum"
+},
+{
+"id": 1879,
+"navn": "Belysning",
+"verdi": "Ingen",
+"enum_id": 3476,
+"egenskapstype": "Tekstenum"
+}
+],
+"geometri": {
+"wkt": "POINT(11184.759 6849083.701)",
+"srid": 5973,
+"egengeometri": true
+},
+"lokasjon": {
+"vegsystemreferanser": [
+{
+"vegsystem": {
+"vegkategori": "F",
+"fase": "V",
+"nummer": 609
+},
+"strekning": {
+"strekning": 8,
+"delstrekning": 1,
+"arm": false,
+"adskilte_løp": "Nei",
+"trafikantgruppe": "K",
+"retning": "MED",
+"meter": 2311.076
+},
+"metrertLokasjon": {
+"sideposisjon": "H"
+},
+"kortform": "FV609 S8D1 m2311"
+}
+],
+"stedfestinger": [
+{
+"type": "Punkt",
+"veglenkesekvensid": 384154,
+"relativPosisjon": 0.56560218,
+"kjørefelt": [],
+"sideposisjon": "H",
+"kortform": "0.56560218@384154"
+}
+],
+"geometri": {
+"wkt": "POINT Z (11188.151 6849087.129 22.657)",
+"srid": 5973
+}
+}
+}
+]
+}

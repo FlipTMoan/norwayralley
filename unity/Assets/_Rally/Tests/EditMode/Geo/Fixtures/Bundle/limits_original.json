@@ -1,0 +1,50 @@
+{
+"objekter": [
+{
+"id": 900001,
+"egenskaper": [
+{
+"id": 2021,
+"verdi": 60
+}
+],
+"geometri": {
+"wkt": "LINESTRING Z (262000.25 6793000.5 200.1,262300.5 6793050.0 201.7)",
+"srid": 5973
+},
+"lokasjon": {
+"vegsystemreferanser": [
+{
+"strekning": {
+"trafikantgruppe": "K",
+"adskilte_løp": "Nei"
+}
+}
+]
+}
+},
+{
+"id": 900002,
+"egenskaper": [
+{
+"id": 2021,
+"verdi": 80
+}
+],
+"geometri": {
+"wkt": "LINESTRING Z (263000.0 6793100.0 205.3,263400.0 6793100.0 206.0)",
+"srid": 5973
+},
+"lokasjon": {
+"vegsystemreferanser": [
+{
+"strekning": {
+"trafikantgruppe": "K",
+"adskilte_løp": "Nei"
+}
+}
+]
+}
+}
+]
+}

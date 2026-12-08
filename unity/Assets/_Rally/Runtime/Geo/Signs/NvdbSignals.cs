@@ -29,10 +29,13 @@ namespace Rally.Geo
             cts.CancelAfter(TimeoutMs);
             try
             {
-                var plants = FetchObjects(TypeSignalPlant, bounds, cts.Token, SignalInclude);
-                var points = FetchObjects(TypeSignalPoint, bounds, cts.Token, SignalInclude);
-                var heads = FetchObjects(TypeSignalHead, bounds, cts.Token, SignalInclude);
-                return BuildSignals(await plants, await points, await heads);
+                var tally = new BundleSource.Tally();
+                var plants = FetchObjects(TypeSignalPlant, bounds, cts.Token, SignalInclude, tally);
+                var points = FetchObjects(TypeSignalPoint, bounds, cts.Token, SignalInclude, tally);
+                var heads = FetchObjects(TypeSignalHead, bounds, cts.Token, SignalInclude, tally);
+                var set = BuildSignals(await plants, await points, await heads);
+                tally.Log("signals", bounds);
+                return set;
             }
             catch (Exception e) when (!ct.IsCancellationRequested)
             {

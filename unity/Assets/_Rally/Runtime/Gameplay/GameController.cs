@@ -81,6 +81,9 @@ namespace Rally.Gameplay
         RoadRegions roadRegions;
         /// <summary>The Overpass mirrors and their measured health, one set for the session (driving and route downloads share their slots).</summary>
         OverpassMirrors overpassMirrors;
+        /// <summary>The map-data bundle (Rally.Geo.BundleSource), made once for the session; null when there is none.</summary>
+        BundleSource bundle;
+        bool bundleMade;
         IFeatureSource featureSource;
         ILandcoverSource landcoverSource;
         NvdbSource surfaceSource;            // NVDB Vegdekke (gravel / asphalt); null with the fake sources
@@ -280,7 +283,8 @@ namespace Rally.Gameplay
                 CreateFetch(null);
                 return;
             }
-            var overpass = new OverpassSource(cache, overpassMirrors ??= new OverpassMirrors());
+            if (!bundleMade) { bundleMade = true; bundle = BundleSource.ForGame(cache); }
+            var overpass = new OverpassSource(cache, overpassMirrors ??= new OverpassMirrors()) { Bundle = bundle };
             dem = new KartverketDem(cache);
             roadSource = overpass; featureSource = overpass;
             roadRegions = new RoadRegions(Timed<RoadGraphData>(StreamRates.Kind.Roads, overpass.FetchRoads))   // timed: GameController.Streaming.cs
@@ -290,7 +294,7 @@ namespace Rally.Gameplay
             };
             landcoverSource = new Sr16Source(cache);
             router = new OsrmRouter(cache);
-            surfaceSource = new NvdbSource(cache);
+            surfaceSource = new NvdbSource(cache) { Bundle = bundle };
             signSource = surfaceSource;
             lightSource = surfaceSource;
             signalSource = surfaceSource;

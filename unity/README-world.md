@@ -1,6 +1,6 @@
 # World / Roads layers — editor setup
 
-Updated 2026-12-02 (baked tracks phase 1: tiles captured into records and restored from them, frozen tiles; 2026-11-28: junction clusters as one surface, medians kept; junctions with true corner fillets and junction polygons, N302 markings: centre line by speed and sight, give-way lines, dashed edge line across mouths; speed cameras from NVDB with the 2026 fines and a road-webcam glimpse; traffic signals from NVDB: poles, heads and lamps on a simulated cycle; junctions from the map's shared nodes: the main road through, side roads cut on its edge, its shoulder left out exactly; road joins 2: pinned nodes stay on OSM, side road ends on the main road, round curves; 2026-11-22: roads joined: mitred joins, junction mouths, dashes across joins, loading view; OSM roads per road region, shown as a joined network; street lights from NVDB; 2026-11-20: road tunnels and avalanche galleries, overpass carve rule, ways meeting at a node; house footprint rings for the car, nearest-first sign colliders; tile seams and the streaming frame budget; fuller birch crowns; road signs; road edge fit, earthworks, road surface detail; WebGL 2 path 2026-11-16). Code: `Assets/_Rally/Runtime/World` (Rally.World) and `Assets/_Rally/Runtime/Roads` (Rally.Roads).
+Updated 2026-12-08 (map data bundle asked before NVDB and Overpass; 2026-12-02: baked tracks phase 1: tiles captured into records and restored from them, frozen tiles; 2026-11-28: junction clusters as one surface, medians kept; junctions with true corner fillets and junction polygons, N302 markings: centre line by speed and sight, give-way lines, dashed edge line across mouths; speed cameras from NVDB with the 2026 fines and a road-webcam glimpse; traffic signals from NVDB: poles, heads and lamps on a simulated cycle; junctions from the map's shared nodes: the main road through, side roads cut on its edge, its shoulder left out exactly; road joins 2: pinned nodes stay on OSM, side road ends on the main road, round curves; 2026-11-22: roads joined: mitred joins, junction mouths, dashes across joins, loading view; OSM roads per road region, shown as a joined network; street lights from NVDB; 2026-11-20: road tunnels and avalanche galleries, overpass carve rule, ways meeting at a node; house footprint rings for the car, nearest-first sign colliders; tile seams and the streaming frame budget; fuller birch crowns; road signs; road edge fit, earthworks, road surface detail; WebGL 2 path 2026-11-16). Code: `Assets/_Rally/Runtime/World` (Rally.World) and `Assets/_Rally/Runtime/Roads` (Rally.Roads).
 Tests: `Assets/_Rally/Tests/EditMode/World` (Rally.Tests.Edit).
 
 ## What has to be assigned in the editor
@@ -350,6 +350,35 @@ Port of `legacy-js/src/bridges.js` (`Roads/Bridges.cs`, `Roads/BridgeMesh.cs`).
   (`FineTileHoldDistance`), and the fade-in makes the change gradual.
 - `TileWorld.GetStats()` = loaded coarse / fine counts, pending (queued + loading) and the CPU height bytes, shown in
   the HUD status line like `streamStats()` in the JS.
+
+## Map data bundle (2026-12-08)
+
+Every NVDB and Overpass fetch asks `Rally.Geo.BundleSource` first (`NvdbSource.FetchObjects`, `NvdbSpeedCameras.Objects`,
+`OverpassSource.FetchRoads` / `FetchFeatures` / `FetchRoadsJson` / `FetchElementsJson`; the sources' `Bundle` field, set
+by `GameController.CreateSources` / `CreateSpeedCameras` and, through the route's pinning cache, `PrefetchSourcesOver`).
+The answer is null — ask the cache of live answers and the service, exactly as before — unless every 8 km cell under the
+box is listed in `manifest.json` for the group (`nvdb`, `osm`, `roads`), the layer is baked (`nvdb<type>`; `osmb osml osmw
+osmp` for the tile query, `roads` for the road-region query) and every cell and its dictionary loaded. A listed cell
+without the layer has no such objects (an empty answer, no request). So the live service is never asked for a box the
+bundle answered, and the bundle is never mixed with a live answer in one box.
+
+- **Shape:** NVDB objects get `id`, `geometri.wkt` (POINT / LINESTRING / MULTILINESTRING / POLYGON / MULTIPOLYGON Z,
+  coordinates in shortest round-trip form), `egenskaper` (the baked property ids with their JSON-typed values),
+  `lokasjon` (the speed cameras' whole stored one, else `stedfestinger[0]` with `sideposisjon` / `retning` and
+  `vegsystemreferanser[0].strekning` with `trafikantgruppe` / `adskilte_løp` from the baked `_side` / `_dir` / `_tg` /
+  `_al`), `relasjoner` (foreldre / barn with type id and ids). Overpass elements: ways with `bounds`, `geometry` and
+  `tags`; multipolygon relations with `members` (role outer / inner, ref 0) — the road answer in the slim cached shape
+  (type, id, tags, geometry). Sorted ways before relations by id, as Overpass sorts (the 440-house cap keeps the same ones).
+- **Filter:** objects whose bounding box meets the box (EPSG:25833 for NVDB, lat/lon for OSM), each (type, id) once
+  across cells. Cells for a lat/lon box: its UTM envelope + 20 m (a parallel bulges ~2 m along a 6 km edge at 70° N).
+- **Precision:** NVDB 0.5 m in plan, 0.1 m in height; OSM 4e-6° (≤ 0.22 m). A 2D NVDB point (24 % of the sign plates,
+  2026-12-08) comes back with the previous object's height (gtnd.py stores no "missing"); nothing reads a plate's height.
+- **Cost:** a cell is inflated and decoded (flat arrays, no object per point) once, after `ParseBudget.Take` of 4× its
+  packed size; the last 24 stay decoded. The answer is built as `Json.Parse` would give it, so no JSON text is made
+  (`FetchRoadsJson` / `FetchElementsJson` still serialise it for their callers).
+- **Where:** WebGL `../data/` from `Application.absoluteURL`, through the GeoCache (kind `bundle`, key = URL + `?v=` build
+  stamp, so a re-bake is fetched anew); the manifest itself is asked each session (not cached). Editor and desktop:
+  `BundleSource.DataOverride`, `RALLY_DATA` (directory, http(s) URL or `off`) or `~/rally-bake/data`, read from disk.
 
 ## Continuous roads and one pause per data type (2026-11-22)
 
