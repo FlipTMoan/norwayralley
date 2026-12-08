@@ -25,6 +25,13 @@ namespace Rally.Geo
         public const int TimeoutMs = 20000, ManifestTimeoutMs = 10000;
         /// <summary>Decoded cells kept: a tile's neighbourhood (a road region is 6 km, a cell 8 km) touches at most 4–9.</summary>
         public const int MaxCells = 24;
+        /// <summary>
+        /// Decoded terrain cells kept (<see cref="DemCell"/>, 0.6 MB each): the coarse ring (up to 7 km around the car) and the road
+        /// ground's 5 × 5 tiles touch 3 × 3 cells, and a tile near a cell edge reads its neighbour for the slope.
+        /// </summary>
+        public const int MaxDemCells = 12;
+        /// <summary>The manifest group of the coarse terrain (bake/bake_terrain.py, data/dem/&lt;i&gt;_&lt;j&gt;.gtdm).</summary>
+        public const string DemGroup = "dem";
         /// <summary>Bounds wider than this many cells go to the live service (nothing in the game asks for such a box).</summary>
         public const int MaxCellsPerAsk = 36;
         /// <summary>
@@ -45,6 +52,9 @@ namespace Rally.Geo
             public string Built;
             /// <summary>global/global.gtnd is there (bake_global.py: tourist routes 777, ferry connections 770, place names 343).</summary>
             public bool Global;
+            /// <summary>The terrain group lists every covered cell with land (bake_terrain.py over the whole covered list,
+            /// manifest "dem": {"complete": true}): a covered cell without a terrain file is open sea, map data or not.</summary>
+            public bool DemComplete;
             public readonly Dictionary<string, (HashSet<string> layers, HashSet<string> cells)> Groups = new Dictionary<string, (HashSet<string>, HashSet<string>)>();
             /// <summary>Cells in any group: covered by the bundle. A group without such a cell has nothing there (a mountain cell with
             /// lakes but no roads) and answers empty for it, instead of sending the whole ask to the live service.</summary>
@@ -60,6 +70,8 @@ namespace Rally.Geo
             public readonly Dictionary<string, Task<Dictionary<string, object>>> Dicts = new Dictionary<string, Task<Dictionary<string, object>>>();
             public readonly Dictionary<string, Task<GtndCell>> Cells = new Dictionary<string, Task<GtndCell>>();
             public readonly LinkedList<string> Order = new LinkedList<string>();
+            public readonly Dictionary<string, Task<GtdmCell>> DemCells = new Dictionary<string, Task<GtdmCell>>();
+            public readonly LinkedList<string> DemOrder = new LinkedList<string>();
         }
 
         readonly State state;
@@ -148,6 +160,7 @@ namespace Rally.Geo
                     foreach (var l in g.Arr("layers") ?? new List<object>()) if (l is string s) layers.Add(s);
                     foreach (var c in g.Arr("cells") ?? new List<object>()) if (c is string s) cells.Add(s);
                     m.Groups[kv.Key] = (layers, cells);
+                    if (kv.Key == DemGroup && g.Get("complete") is bool done && done) m.DemComplete = true;
                     m.Covered.UnionWith(cells);
                 }
             return m;
@@ -178,22 +191,25 @@ namespace Rally.Geo
             return Json.ParseObject(Encoding.UTF8.GetString(bytes));
         }
 
-        Task<GtndCell> Cell(string path, string built)
+        Task<GtndCell> Cell(string path, string built) => Cached(state.Cells, state.Order, MaxCells, path, built, b => new GtndCell(b));
+
+        /// <summary>A decoded cell of <paramref name="cells"/>, loaded once and kept while among the last <paramref name="max"/> asked for.</summary>
+        Task<T> Cached<T>(Dictionary<string, Task<T>> cells, LinkedList<string> order, int max, string path, string built, Func<byte[], T> parse)
         {
-            if (state.Cells.TryGetValue(path, out var t))
+            if (cells.TryGetValue(path, out var t))
             {
-                state.Order.Remove(path);
-                state.Order.AddFirst(path);
+                order.Remove(path);
+                order.AddFirst(path);
                 if (pin && cache != null && state.Url != null && pinned.Add(path)) _ = PinQuietly(path, built);
                 return t;
             }
             if (pin) pinned.Add(path);   // loaded through this view: stored and pinned there
-            state.Cells[path] = t = LoadCell(path, built);
-            state.Order.AddFirst(path);
-            while (state.Order.Count > MaxCells)
+            cells[path] = t = LoadCell(path, built, parse);
+            order.AddFirst(path);
+            while (order.Count > max)
             {
-                state.Cells.Remove(state.Order.Last.Value);   // a load still in flight keeps going for whoever awaits it
-                state.Order.RemoveLast();
+                cells.Remove(order.Last.Value);   // a load still in flight keeps going for whoever awaits it
+                order.RemoveLast();
             }
             return t;
         }
@@ -203,11 +219,11 @@ namespace Rally.Geo
             try { await Load(path, built, false); } catch { /* pinning is best effort */ }
         }
 
-        async Task<GtndCell> LoadCell(string path, string built)
+        async Task<T> LoadCell<T>(string path, string built, Func<byte[], T> parse)
         {
             var bytes = await Load(path, built, false);
             await ParseBudget.Take(bytes.Length * 4L);   // inflated and decoded in a frame with room for it (~4× the packed size)
-            return new GtndCell(bytes);
+            return parse(bytes);
         }
 
         /// <summary>
@@ -256,6 +272,39 @@ namespace Rally.Geo
                 }
             }
             return result;
+        }
+
+        /// <summary>
+        /// The coarse terrain of cell (i, j) (<see cref="DemGroup"/>): its heights; <see cref="GtdmCell.Sea"/> for a covered cell
+        /// without a terrain file and without map data (open sea: bake_terrain.py writes no file for a cell that is 0 everywhere);
+        /// null when the bundle cannot answer: off, no terrain baked, the cell outside the bundle (abroad), a cell with map data
+        /// but no terrain file, or its file failed (logged once while it is kept). Null means "ask Kartverket".
+        /// A cell with roads, OSM features or NVDB objects is land, so a missing terrain file there means "not baked (yet)", not sea:
+        /// on 2026-12-08 a manifest with 4 terrain cells (a partial bake) turned every other covered cell into sea at 0 m, and the
+        /// world under the 1 m tiles rendered as a white sheet under the water and fog. Where such a cell really is all sea, the
+        /// WCS answers nodata, 0, as well.
+        /// </summary>
+        public async Task<GtdmCell> DemCell(long i, long j)
+        {
+            var m = await GetManifest();
+            if (m == null || !m.Groups.TryGetValue(DemGroup, out var g)) return null;
+            string key = CellKey(i, j);
+            if (!g.cells.Contains(key))
+            {
+                if (!m.Covered.Contains(key)) return null;
+                if (m.DemComplete) return GtdmCell.Sea;
+                foreach (var other in m.Groups)
+                    if (other.Key != DemGroup && other.Value.cells.Contains(key)) return null;
+                return GtdmCell.Sea;
+            }
+            string path = DemGroup + "/" + key + ".gtdm";
+            try { return await Cached(state.DemCells, state.DemOrder, MaxDemCells, path, m.Built, b => new GtdmCell(b)); }
+            catch (Exception e)
+            {
+                if (state.Failed.Add(path)) RallyLog.Info($"bundle: {path} unusable ({e.Message}); asking Kartverket there");
+                state.DemCells.Remove(path); state.DemOrder.Remove(path);   // asked again next time (a dropped connection)
+                return null;
+            }
         }
 
         public static string CellKey(long i, long j) => i.ToString(CultureInfo.InvariantCulture) + "_" + j.ToString(CultureInfo.InvariantCulture);

@@ -103,7 +103,9 @@ def manifest(raw, out):
         groups[group] = {"layers": sorted(layers), "cells": [os.path.basename(f)[:-5] for f in files]}
     dem = sorted(glob.glob(os.path.join(out, "dem", "*.gtdm")))   # bake_terrain.py: coarse terrain, not GTND
     if dem:
-        groups["dem"] = {"layers": ["dem"], "cells": [os.path.basename(f)[:-5] for f in dem]}
+        groups["dem"] = {"layers": ["dem"], "cells": [os.path.basename(f)[:-5] for f in dem],
+                         # every covered cell was baked (bake_terrain.py writes DONE): the readers take a missing cell as sea
+                         "complete": os.path.exists(os.path.join(out, "dem", "DONE"))}
     sources = {}
     for d in glob.glob(os.path.join(raw, "nvdb", "*", "DONE")):
         sources[f"nvdb{os.path.basename(os.path.dirname(d))}"] = open(d).read().strip()

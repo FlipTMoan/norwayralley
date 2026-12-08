@@ -287,7 +287,7 @@ namespace Rally.Gameplay
             }
             if (!bundleMade) { bundleMade = true; bundle = BundleSource.ForGame(cache); }
             var overpass = new OverpassSource(cache, overpassMirrors ??= new OverpassMirrors()) { Bundle = bundle };
-            dem = new KartverketDem(cache);
+            dem = new BundleDem(bundle, new KartverketDem(cache));   // coarse tiles from the bundle's terrain, the 1 m tiles (and abroad) from the WCS
             roadSource = overpass; featureSource = overpass;
             roadRegions = new RoadRegions(Timed<RoadGraphData>(StreamRates.Kind.Roads, overpass.FetchRoads))   // timed: GameController.Streaming.cs
             {

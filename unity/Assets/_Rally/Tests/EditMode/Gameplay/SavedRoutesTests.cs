@@ -151,7 +151,7 @@ namespace Rally.Tests.Gameplay
         }
 
         [Test]
-        public void TheTileListHasEveryFineTileWithin100mOfTheLineAndNoDuplicates()
+        public void TheTileListHasEveryFineTileWithin300mOfTheLineAndNoDuplicates()
         {
             var line = Line();
             var tiles = RouteTiles.Along(line);
@@ -159,7 +159,7 @@ namespace Rally.Tests.Gameplay
             Assert.AreEqual(tiles.Fine.Count, fine.Count, "fine keys once");
             Assert.AreEqual(tiles.Coarse.Count, tiles.Coarse.Distinct().Count(), "coarse keys once");
             Assert.IsTrue(tiles.Fine.All(k => k.Kind == TileKind.Fine) && tiles.Coarse.All(k => k.Kind == TileKind.Coarse));
-            // Every ground point within FineBand of the line, along the whole line, lies in a listed 1 m tile.
+            // Every ground point within RouteFineBand of the line, along the whole line, lies in a listed 1 m tile.
             int checkedPoints = 0;
             for (int i = 1; i < line.Count; i++)
                 for (double f = 0; f < 1; f += 0.1)
@@ -167,7 +167,7 @@ namespace Rally.Tests.Gameplay
                     var d = line[i].Minus(line[i - 1]);
                     var p = line[i - 1] + d * f;
                     var n = math.normalize(new double2(-d.y, d.x));
-                    for (double off = -TileScheduler.FineBand; off <= TileScheduler.FineBand; off += 10)
+                    for (double off = -TileScheduler.RouteFineBand; off <= TileScheduler.RouteFineBand; off += 10)
                     {
                         var q = p + n * off;
                         Assert.IsTrue(fine.Contains(TileKey.At(TileKind.Fine, q)), $"no fine tile at {q}, {off} m beside the line");
@@ -175,7 +175,7 @@ namespace Rally.Tests.Gameplay
                     }
                 }
             Assert.Greater(checkedPoints, 40000);
-            Assert.Less(tiles.Fine.Count, 12000 / 256 * 6, "a band along the line, not a box around start and finish");
+            Assert.Less(tiles.Fine.Count, 12000 / 256 * 9, "a band along the line, not a box around start and finish");
         }
 
         [Test]

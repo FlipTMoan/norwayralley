@@ -121,6 +121,8 @@ def main():
         for n, _ in enumerate(ex.map(one, cells)):
             if n % 500 == 0:
                 print(f"{n}/{len(cells)} cells, {stats['bytes'] / 1e6:.1f} MB, {time.time() - t0:.0f}s", flush=True)
+    if not a.cells:   # the whole covered list: a cell without a file is sea (manifest "dem": {"complete": true})
+        open(os.path.join(out, "DONE"), "w").write(time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()))
     print(f"dem: {stats['written']} cells, {stats['sea']} sea, {stats['bytes'] / 1e6:.1f} MB, {time.time() - t0:.0f}s")
 
 

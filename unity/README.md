@@ -1,6 +1,6 @@
 # Grand Tour Norway — Unity 6 web build
 
-_Updated 2026-12-08 (map data bundle: NVDB and OSM answered from pre-baked cells next to the game, the live services only where it has nothing; 2026-11-23: traffic lights from NVDB on a simulated cycle, +10 s for running a red; install and run on Linux, step by step; 2026-11-22: roads joined: one surface across every join, junction mouths with kerb radii and a broken edge line, centre dashes across joins, a view over the start while loading, the car's roads sooner in town; MY ROUTES: saved routes, downloaded and pinned for offline driving; 2026-11-20: direction arrow on the road ahead, checkered finish gate, ASPHALT / GRAVEL from the drawn road on stages; solid houses, trees, posts and rails at every placement and spin; gravel roads max 120 km/h, on the road while a wheel is on it; renamed to Grand Tour Norway; tidy start screen, log minimised with a progress bar, Esc / MENU back to the start screen; wheelspin and mud off road; car chooser: eight cars incl. two buggies, real top speeds, per-car off-road limit; 2026-11-19: real road signs; help screen, collision log lines, exhaust)._
+_Updated 2026-12-08 (coarse terrain from the bundle with generated detail, the 1 m terrain only along the route; map data bundle: NVDB and OSM answered from pre-baked cells next to the game, the live services only where it has nothing; 2026-11-23: traffic lights from NVDB on a simulated cycle, +10 s for running a red; install and run on Linux, step by step; 2026-11-22: roads joined: one surface across every join, junction mouths with kerb radii and a broken edge line, centre dashes across joins, a view over the start while loading, the car's roads sooner in town; MY ROUTES: saved routes, downloaded and pinned for offline driving; 2026-11-20: direction arrow on the road ahead, checkered finish gate, ASPHALT / GRAVEL from the drawn road on stages; solid houses, trees, posts and rails at every placement and spin; gravel roads max 120 km/h, on the road while a wheel is on it; renamed to Grand Tour Norway; tidy start screen, log minimised with a progress bar, Esc / MENU back to the start screen; wheelspin and mud off road; car chooser: eight cars incl. two buggies, real top speeds, per-car off-road limit; 2026-11-19: real road signs; help screen, collision log lines, exhaust)._
 
 The Unity rewrite of the browser game, named **Grand Tour Norway** since 2026-11-20 (the JS game keeps the name Retro
 Norway Rally). The rename touched only what the player sees (`productName`, page and start-screen title, the loader,
@@ -219,8 +219,8 @@ unity/
       Sources/                        the interfaces + plain data: IDemSource, IRoadSource, IFeatureSource, ILandcoverSource, ISignSource, IRouter, IGeoCache
       Http/                           Http (UnityWebRequest + await), CircuitBreaker (60 s open / 45 s retry), CachedSource<T>
       Cache/                          GeoCache (LRU up to 32 GB, pins for saved routes), IdbBackend (web, via idb.jslib), FileBackend (editor), MemoryBackend (tests)
-      Bundle/                         GtndCell (GTND cell decoder), BundleSource (map data bundle, asked before NVDB and Overpass)
-      Dem/                            GeoTiff decoder, KartverketDem (WCS GetCoverage)
+      Bundle/                         GtndCell (GTND cell decoder), GtdmCell (terrain cell decoder), BundleSource (map data bundle, asked before NVDB, Overpass and the WCS)
+      Dem/                            GeoTiff decoder, KartverketDem (WCS GetCoverage, the 1 m tiles), BundleDem (coarse tiles from the bundle's terrain + generated detail)
       Osm/                            OverpassQuery, OverpassMirrors (race + penalties), OverpassSource (roads + features)
       Landcover/                      Sr16Colours, Sr16Source (NIBIO WMS)
       Signs/                          Wkt, NvdbSource (NVDB v4 types 96 Skiltplate / 105 Fartsgrense / 241 Vegdekke), RoadSurfaces
@@ -252,6 +252,16 @@ directory, an http(s) base URL, or `off` (then everything is asked live, as befo
 `Runtime/Geo/Bundle` (`GtndCell` decoder, `BundleSource`); details in
 [README-world.md](README-world.md#map-data-bundle-2026-12-08). Tests: `Tests/EditMode/Geo/BundleTests.cs` with fixture
 cells written by the bakers' own code (`Tests/EditMode/Geo/Fixtures/Bundle/make_fixtures.py`, run with `python3 -I`).
+
+**Terrain.** The coarse ground (2 km tiles, 8 m samples) comes from the bundle's terrain cells (`data/dem/<i>_<j>.gtdm`,
+Kartverket DTM 10 averaged to 20.48 m, `bake/bake_terrain.py`) instead of Kartverket's WCS, which took 18–44 s per tile:
+a tile is now a few milliseconds. The 20 m surface gets a generated detail (gradient noise of 16–40 m, up to ~1.2 m on
+steep slopes, ridged on very steep ground, none on flat ground and at sea level): realistic, not real, the same on every
+visit. The real 1 m terrain (WCS) is loaded only along the route on a stage, 300 m each side of the line ahead; in free
+drive it follows the roads near the car as before. A cell the bundle covers without a terrain file and without map data is sea (0) (with map data: not baked yet, WCS); outside
+the bundle (abroad, no bundle) every tile asks the WCS as before. The log shows `tile: DEM 257×257 from the bundle's
+terrain (1 cells) in … ms`. Code: `Runtime/Geo/Dem/BundleDem.cs`, `Runtime/Geo/Bundle/GtdmCell.cs`; tests:
+`Tests/EditMode/Geo/BundleDemTests.cs` (fixtures from `Tests/EditMode/Geo/Fixtures/Dem/make_fixtures.py`).
 
 ## Road signs
 

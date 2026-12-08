@@ -12,8 +12,8 @@ namespace Rally.Gameplay
     /// <summary>
     /// The 3D world a stage line loads, at both detail levels, computed once from the route geometry: every coarse tile
     /// (2048 m, 8 m cells) within <see cref="TileScheduler.LoadRadius"/> + <see cref="LeadMargin"/> of the line (the ring
-    /// the scheduler loads around the point a little ahead of the car), and every fine tile (256 m, 1 m cells) within <see cref="TileScheduler.FineBand"/> of the line over the
-    /// whole route (the scheduler's own band rule), each once, in the order the line reaches them. The prefetch and the
+    /// the scheduler loads around the point a little ahead of the car), and every fine tile (256 m, 1 m cells) within <see cref="TileScheduler.RouteFineBand"/> of the line over the
+    /// whole route (the scheduler's own band rule on a stage), each once, in the order the line reaches them. The prefetch and the
     /// pins use this one list.
     /// </summary>
     public sealed class RouteTiles
@@ -21,7 +21,7 @@ namespace Rally.Gameplay
         public readonly List<TileKey> Coarse = new List<TileKey>(), Fine = new List<TileKey>();
         public int Count => Coarse.Count + Fine.Count;
 
-        /// <summary>Line points every this many metres at most for the fine band (well under the 100 m band).</summary>
+        /// <summary>Line points every this many metres at most for the fine band (well under the 300 m band).</summary>
         public const double FineStep = 20, CoarseStep = 200;
         /// <summary>The scheduler's ring is centred 3.5 s ahead of the car (<see cref="TileScheduler.LedPoint"/>): up to ~300 m off a bending line at 300 km/h.</summary>
         public const double LeadMargin = 300;
@@ -43,7 +43,7 @@ namespace Rally.Gameplay
                         if (k.RectDistance(p) <= CoarseRadius && seen.Add(k)) t.Coarse.Add(k);
                     }
             }
-            const double S = TileScheduler.FineSize, B = TileScheduler.FineBand;
+            const double S = TileScheduler.FineSize, B = TileScheduler.RouteFineBand;
             foreach (var p in Densify(line, FineStep))
             {
                 int i0 = (int)math.floor((p.E - B) / S), i1 = (int)math.floor((p.E + B) / S);
@@ -52,7 +52,7 @@ namespace Rally.Gameplay
                     for (int i = i0; i <= i1; i++)
                     {
                         var k = new TileKey(TileKind.Fine, i, j);
-                        if (seen.Add(k)) t.Fine.Add(k);
+                        if (k.RectDistance(p) <= B && seen.Add(k)) t.Fine.Add(k);
                     }
             }
             return t;

@@ -1,6 +1,6 @@
 # World / Roads layers — editor setup
 
-Updated 2026-12-08 (map data bundle asked before NVDB and Overpass; 2026-12-02: baked tracks phase 1: tiles captured into records and restored from them, frozen tiles; 2026-11-28: junction clusters as one surface, medians kept; junctions with true corner fillets and junction polygons, N302 markings: centre line by speed and sight, give-way lines, dashed edge line across mouths; speed cameras from NVDB with the 2026 fines and a road-webcam glimpse; traffic signals from NVDB: poles, heads and lamps on a simulated cycle; junctions from the map's shared nodes: the main road through, side roads cut on its edge, its shoulder left out exactly; road joins 2: pinned nodes stay on OSM, side road ends on the main road, round curves; 2026-11-22: roads joined: mitred joins, junction mouths, dashes across joins, loading view; OSM roads per road region, shown as a joined network; street lights from NVDB; 2026-11-20: road tunnels and avalanche galleries, overpass carve rule, ways meeting at a node; house footprint rings for the car, nearest-first sign colliders; tile seams and the streaming frame budget; fuller birch crowns; road signs; road edge fit, earthworks, road surface detail; WebGL 2 path 2026-11-16). Code: `Assets/_Rally/Runtime/World` (Rally.World) and `Assets/_Rally/Runtime/Roads` (Rally.Roads).
+Updated 2026-12-08 (coarse terrain from the bundle with generated detail, 1 m tiles along the route; map data bundle asked before NVDB and Overpass; 2026-12-02: baked tracks phase 1: tiles captured into records and restored from them, frozen tiles; 2026-11-28: junction clusters as one surface, medians kept; junctions with true corner fillets and junction polygons, N302 markings: centre line by speed and sight, give-way lines, dashed edge line across mouths; speed cameras from NVDB with the 2026 fines and a road-webcam glimpse; traffic signals from NVDB: poles, heads and lamps on a simulated cycle; junctions from the map's shared nodes: the main road through, side roads cut on its edge, its shoulder left out exactly; road joins 2: pinned nodes stay on OSM, side road ends on the main road, round curves; 2026-11-22: roads joined: mitred joins, junction mouths, dashes across joins, loading view; OSM roads per road region, shown as a joined network; street lights from NVDB; 2026-11-20: road tunnels and avalanche galleries, overpass carve rule, ways meeting at a node; house footprint rings for the car, nearest-first sign colliders; tile seams and the streaming frame budget; fuller birch crowns; road signs; road edge fit, earthworks, road surface detail; WebGL 2 path 2026-11-16). Code: `Assets/_Rally/Runtime/World` (Rally.World) and `Assets/_Rally/Runtime/Roads` (Rally.Roads).
 Tests: `Assets/_Rally/Tests/EditMode/World` (Rally.Tests.Edit).
 
 ## What has to be assigned in the editor
@@ -323,9 +323,10 @@ Port of `legacy-js/src/bridges.js` (`Roads/Bridges.cs`, `Roads/BridgeMesh.cs`).
   ahead of a fast car and tiles beyond 5300 m are dropped behind it.
 - Prefetch: `TileScheduler.SetPrefetchPath(points)` — in endless mode the next RoadWalk sector's centre line, on a
   normal (OSRM / demo) stage the stage line from the car to 2.5 km ahead, renewed every 200 m
-  (`GameController.PrefetchStage`). The coarse tiles under it and the fine (1 m) tiles along it are queued *behind* the
-  ring around the car (priority +50 000) and are exempt from the distance drop, so the road ahead is carved before the
-  car gets there.
+  (`GameController.PrefetchStage`). The coarse tiles under it are queued by distance along it, ahead of ring tiles farther
+  out, and are exempt from the distance drop, so the road ahead is carved before the car gets there. While a path is set
+  the fine (1 m) tiles are the ones within `RouteFineBand` (300 m) of it, by distance along it, `RouteFineMaxLive` (32)
+  held, and every other fine tile is dropped (see "Coarse terrain from the bundle" below).
 - Frame budget (`Core/WorkBudget`, 5 ms of streaming work per frame while driving, a quarter of the frame at low frame
   rates, 50 ms while the car waits on loading / start screen / countdown; the web build has no worker threads, so work is
   cut into pieces rather than moved to jobs): the DEM resample runs in 32-row bands (projection on a 16-sample lattice),
@@ -350,6 +351,34 @@ Port of `legacy-js/src/bridges.js` (`Roads/Bridges.cs`, `Roads/BridgeMesh.cs`).
   (`FineTileHoldDistance`), and the fade-in makes the change gradual.
 - `TileWorld.GetStats()` = loaded coarse / fine counts, pending (queued + loading) and the CPU height bytes, shown in
   the HUD status line like `streamStats()` in the JS.
+
+## Coarse terrain from the bundle, 1 m along the route (2026-12-08)
+
+- **Coarse tiles** (2048 m, 8 m samples) come from `Rally.Geo.BundleDem` (set up in `GameController.CreateSources` over the
+  `KartverketDem`; saved-route downloads use the same over their pinning cache): the bundle's terrain cells (`dem/<i>_<j>.gtdm`,
+  `bake/bake_terrain.py`: DTM 10 averaged to 401 × 401 heights 20.48 m apart per 8 km cell, 0.5 m steps, a planar predictor
+  and deflate; `GtdmCell` decodes it, `BundleSource.DemCell` loads it through the GeoCache, the last 12 kept decoded). A
+  tile is read bilinearly from the cell holding each sample (cells share their edges, so the surface is continuous). A
+  covered cell without a file is open sea (0). A tile with a sample in a cell outside the bundle, no bundle, or a failed
+  cell goes to the WCS as before; asks finer than 4 m (the 1 m tiles) always do. ~16 ms per tile in the editor (Mono),
+  in 32-row bands within the frame budget.
+- **Generated detail** (`BundleDem.Detail`, tunables as consts there): three octaves of integer-hashed gradient noise in
+  world coordinates (40, 24, 16 m; finer would alias on 8 m samples), amplitude from the slope of the 20.48 m surface
+  (central difference over ±16 m, read across cell edges): 0 below 3° (bog, lakes, fields), full 1.2 m from 35°, ridged
+  (1 − 2|n|, mean removed) from 31° to 50°, none at or below 0.5 m (the sea) and faded in over the next 2 m. Everything is a
+  function of the world position, so tile edges are identical (no stitch needed between bundle tiles) and `RoadGround`
+  grades the roads on exactly the ground the world shows. Baked tracks of the old ground are not reused
+  (`TrackBake.Generator` 2).
+- **1 m tiles** stay on the WCS. On a stage (`TileScheduler.SetPrefetchPath`, the line from the car 2.5 km+ ahead): every
+  fine tile within `RouteFineBand` 300 m (rectangle distance) of the line, by metres along it to where the band first
+  reaches the tile (ties by key, so the held set never flips), `RouteFineMaxLive` 32 held (every slice of the fine atlas,
+  already allocated: a 600 m band is 3–5 tiles across, so 24 reached only ~1 km ahead, 32 reach ~1.5–2 km), and every
+  other fine tile is dropped at once (behind the band, or a road off the route), so the slots go ahead. Free drive (no
+  path) keeps fine.js: 100 m around the road points near the car, 24 held. `RouteTiles` (saved routes) lists the same
+  300 m band.
+- **Sea or not baked?** A covered cell without a terrain file is sea (0) only when no other group lists it; a cell with roads,
+  OSM features or NVDB objects is land, so there a missing file means "not baked yet" and the tile asks the WCS. So a
+  partial terrain bake (the `dem` group lists only the cells written) never turns land into sea.
 
 ## Map data bundle (2026-12-08)
 

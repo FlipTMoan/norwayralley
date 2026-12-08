@@ -142,6 +142,61 @@ namespace Rally.Tests.World
         }
 
         [Test]
+        public void OnAStageTheFineTilesFollowTheRouteBandNotTheRoadsNearTheCar()
+        {
+            // A route 3 km north from the car, and a road 600 m east of it: the 1 m tiles are the ones within 300 m of the route,
+            // by distance along it, and none for the road off the route.
+            var s = new TileScheduler();
+            var focus = new Utm33(5000, 5000);
+            var path = new List<Utm33>();
+            for (int i = 0; i <= 75; i++) path.Add(new Utm33(5000, 5000 + i * 40));
+            var road = new List<Utm33>();
+            for (int i = 0; i < 100; i++) road.Add(new Utm33(5600, 4500 + i * 10));
+            s.SetPrefetchPath(path);
+            s.Update(focus, double2.zero, road);
+            // Rectangle distance from a tile to the route segment (E = 5000, N 5000 … 8000).
+            double ToRoute(TileKey k) => math.min(k.RectDistance(new Utm33(5000, math.clamp(k.J * 256.0 + 128, 5000, 8000))),
+                math.min(k.RectDistance(new Utm33(5000, 5000)), k.RectDistance(new Utm33(5000, 8000))));
+            var fine = new List<TileKey>();
+            foreach (var k in s.Keys) if (k.Kind == TileKind.Fine) fine.Add(k);
+            Assert.AreEqual(TileScheduler.RouteFineMaxLive, fine.Count, "the band holds more tiles than the cap: all slots used");
+            foreach (var k in fine) Assert.LessOrEqual(ToRoute(k), TileScheduler.RouteFineBand + 1e-6, k.ToString());
+            Assert.IsTrue(s.Contains(TileKey.At(TileKind.Fine, new Utm33(5280, 5100))), "280 m east of the route");
+            Assert.IsTrue(s.Contains(TileKey.At(TileKind.Fine, new Utm33(4720, 5100))), "280 m west of the route");
+            Assert.IsFalse(s.Contains(TileKey.At(TileKind.Fine, new Utm33(5600, 5000))), "the road 600 m off the route");
+            Assert.IsFalse(s.Contains(TileKey.At(TileKind.Fine, new Utm33(5450, 5500))), "450 m off the route");
+            int farthest = 0;
+            foreach (var k in fine) farthest = math.max(farthest, k.J * 256);
+            Assert.GreaterOrEqual(farthest - 5000, 1500, "the cap reaches ~1.5 km and more ahead along the route");
+            // Nearest along the route first: the tile under the car before the far ones.
+            Assert.IsTrue(s.TryDequeue(out var first));
+            Assert.AreEqual(TileKind.Fine, first.Kind);
+            Assert.LessOrEqual(first.RectDistance(focus), TileScheduler.RouteFineBand, first.ToString());
+
+            // 1 km on: the route renewed from the car; the tiles behind its band are dropped (ready or not) and the slots go ahead.
+            while (s.TryDequeue(out var k)) s.MarkReady(k);
+            var on = new Utm33(5000, 6000);
+            path.Clear();
+            for (int i = 0; i <= 75; i++) path.Add(new Utm33(5000, 6000 + i * 40));
+            s.SetPrefetchPath(path);
+            s.Update(on, double2.zero, road);
+            int count = 0;
+            foreach (var k in s.Keys)
+            {
+                if (k.Kind != TileKind.Fine) continue;
+                count++;
+                Assert.GreaterOrEqual(k.J * 256 + 256, 6000 - TileScheduler.RouteFineBand, "nothing behind the band: " + k);
+            }
+            Assert.AreEqual(TileScheduler.RouteFineMaxLive, count);
+
+            // The stage over (no path): back to the roads near the car.
+            s.SetPrefetchPath(null);
+            s.Update(on, double2.zero, road);
+            foreach (var k in s.Keys) if (k.Kind == TileKind.Fine && k.RectDistance(on) <= TileScheduler.FineKeep && s.TryGetState(k, out var st) && st == TileState.Queued)
+                Assert.LessOrEqual(math.abs(k.I * 256 + 128 - 5600), 128 + TileScheduler.FineBand, "free drive: queued tiles follow the road " + k);
+        }
+
+        [Test]
         public void HoleMaskMarksReadyFineTilesInTheirCoarseTile()
         {
             var s = new TileScheduler();

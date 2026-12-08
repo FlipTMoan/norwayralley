@@ -1,0 +1,32 @@
+{
+ "format": 2,
+ "cell": 8192,
+ "built": "fixture",
+ "sources": {},
+ "attribution": "test fixture",
+ "covered": [
+  "10_840",
+  "11_840",
+  "10_839",
+  "12_840"
+ ],
+ "groups": {
+  "dem": {
+   "layers": [
+    "dem"
+   ],
+   "cells": [
+    "10_840",
+    "11_840"
+   ]
+  },
+  "roads": {
+   "layers": [
+    "roads"
+   ],
+   "cells": [
+    "12_840"
+   ]
+  }
+ }
+}

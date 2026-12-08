@@ -49,7 +49,8 @@ namespace Rally.World
     /// Decides which tiles to fetch, in which order, and which to drop, as the car moves. Pure C#, no
     /// Unity objects, so the ring logic is unit-testable. Port of stream.js (coarse chunks: LOAD_RADIUS
     /// around a point led along the velocity, KEEP_RADIUS to dispose) and fine.js (1 m tiles in a
-    /// ±FINE_BAND band around the road points near the car, nearest first, a fixed number held).
+    /// ±FINE_BAND band around the road points near the car, nearest first, a fixed number held). On a stage (a prefetch
+    /// path is set) the 1 m tiles follow the route instead: ±<see cref="RouteFineBand"/> around the line ahead, by distance along it.
     /// The consumer calls <see cref="TryDequeue"/> once per frame (one fetch/carve per frame budget) and
     /// <see cref="MarkReady"/> when the tile is usable.
     /// </summary>
@@ -64,6 +65,19 @@ namespace Rally.World
         public const float FineBand = 100f;        // fine.js FINE_BAND: metres each side of a road
         public const float FineKeep = 900f;        // fine.js KEEP: dispose tiles farther than this from the car
         public const int FineMaxLive = 24;         // fine.js MAX_LIVE
+        /// <summary>
+        /// On a stage the 1 m tiles cover this many metres each side of the route line (owner, 2026-12-08: "the 1 m only along the
+        /// route, a few hundred metres on each side"), not every road near the car; the coarse ground (8 m, bundled) is the rest.
+        /// </summary>
+        public const float RouteFineBand = 300f;
+        /// <summary>
+        /// Fine tiles held on a stage: a 600 m band is 3–5 tiles across, so 24 tiles reached only ~1 km ahead of the car; 32 (every
+        /// slice of the fine atlas, TileWorld.FineSlices, already allocated: no more GPU memory, ~0.5 MB of CPU heights per tile)
+        /// reach ~1.5–2 km ahead. Tiles behind the start of the route band are dropped at once so the slots go ahead.
+        /// </summary>
+        public const int RouteFineMaxLive = 32;
+        /// <summary>The route line is walked in steps of at most this many metres for <see cref="RouteFineBand"/> (well under the band).</summary>
+        public const double RouteStep = 40;
         public const int FinePerCoarse = 8;        // 2048 / 256
         /// <summary>Metres past the visible horizon that are still fetched, so a tile is ready before it can be seen (user, 2026-11-18).</summary>
         public const float HorizonMargin = 300f;
@@ -108,13 +122,24 @@ namespace Rally.World
         readonly List<TileKey> fineCandidates = new List<TileKey>();
         readonly HashSet<TileKey> fineCandidateSet = new HashSet<TileKey>();
         int fineCandidatesStamp = -1;
-        // Prefetch path (the next endless sector): coarse tiles under it load behind the ring and are not dropped by distance.
+        // Prefetch path (the route ahead on a stage): coarse tiles under it load behind the ring and are not dropped by distance;
+        // the fine tiles within RouteFineBand of it, by metres along it (worked out again when the path changes).
         readonly List<Utm33> prefetch = new List<Utm33>();
+        readonly List<KeyValuePair<TileKey, double>> routeFine = new List<KeyValuePair<TileKey, double>>();
+        readonly Dictionary<TileKey, double> routeFineAlong = new Dictionary<TileKey, double>();
+        bool routeFineDirty;
         readonly HashSet<TileKey> prefetchKeys = new HashSet<TileKey>();
         /// <summary>Metres along the prefetch path to where it first enters each coarse tile of its corridor (the tile and its 8 neighbours).</summary>
         readonly Dictionary<TileKey, double> routeAlong = new Dictionary<TileKey, double>();
-        const double PrefetchPenalty = 50000;   // fine tiles of the path sort behind the car's own band (ring priorities are metres, < LoadRadius)
         static readonly Comparison<KeyValuePair<TileKey, double>> byDistance = (a, b) => a.Value.CompareTo(b.Value);
+        // Ties broken by the key: the held set must not flip between frames (a ready tile dropped and fetched again).
+        static readonly Comparison<KeyValuePair<TileKey, double>> byAlong = (a, b) =>
+        {
+            int c = a.Value.CompareTo(b.Value);
+            if (c != 0) return c;
+            c = a.Key.J.CompareTo(b.Key.J);
+            return c != 0 ? c : a.Key.I.CompareTo(b.Key.I);
+        };
 
         /// <summary>A tile is wanted: allocate its resources (it is still Queued until dequeued and loaded).</summary>
         public event Action<TileKey> Created;
@@ -130,13 +155,15 @@ namespace Rally.World
         /// <summary>
         /// The route ahead of the car, in order from the car (GameController.PrefetchStage): the coarse tiles under it and their
         /// neighbours (a tile's roads show only with its neighbours', RoadRegions.Showable) are fetched by distance along the route,
-        /// ahead of ring tiles farther out than that, and are not dropped by distance; the fine tiles along it fill the spare
-        /// MAX_LIVE slots behind the car's own band. Pass null or an empty list to stop prefetching.
+        /// ahead of ring tiles farther out than that, and are not dropped by distance; the fine tiles are then the ones within
+        /// <see cref="RouteFineBand"/> of it (<see cref="UpdateFine"/>) instead of those around the roads near the car. Pass null or
+        /// an empty list to stop prefetching.
         /// </summary>
         public void SetPrefetchPath(IReadOnlyList<Utm33> points)
         {
             prefetch.Clear();
             if (points != null) prefetch.AddRange(points);
+            routeFineDirty = true;
         }
 
         /// <summary>Metres along the prefetch path to the coarse tile's corridor (see <see cref="SetPrefetchPath"/>), NaN when it is off the route.</summary>
@@ -232,8 +259,77 @@ namespace Rally.World
             for (int i = 0; i < scratch.Count; i++) Drop(scratch[i]);
         }
 
-        /// <summary>fine.js wanted/pick: tiles within FINE_BAND of a road point and within KEEP of the car, nearest first, MAX_LIVE held.</summary>
+        /// <summary>
+        /// fine.js wanted/pick: tiles within FINE_BAND of a road point and within KEEP of the car, nearest first, MAX_LIVE held.
+        /// On a stage (a prefetch path): the tiles within <see cref="RouteFineBand"/> of the route ahead, by metres along it,
+        /// <see cref="RouteFineMaxLive"/> held, and any other fine tile dropped (behind the car, or a road off the route).
+        /// </summary>
         void UpdateFine(Utm33 focus, IReadOnlyList<Utm33> roadPoints, int pointsStamp)
+        {
+            bool route = prefetch.Count > 0;
+            int maxLive = route ? RouteFineMaxLive : FineMaxLive;
+            List<KeyValuePair<TileKey, double>> wanted = route ? RouteFine() : wantedSorted;
+            if (!route) WantedNearRoads(focus, roadPoints, pointsStamp);
+            keepFine.Clear();
+            for (int i = 0; i < wanted.Count && i < maxLive; i++) keepFine.Add(wanted[i].Key);
+
+            scratch.Clear();
+            int live = 0;
+            foreach (var e in tiles.Values)
+            {
+                if (e.Key.Kind != TileKind.Fine) continue;
+                if (!keepFine.Contains(e.Key) && (route || e.State == TileState.Queued || e.Key.RectDistance(focus) > FineKeep)) scratch.Add(e);
+                else live++;
+            }
+            for (int i = 0; i < scratch.Count; i++) Drop(scratch[i]);
+            for (int i = 0; i < wanted.Count && live < maxLive; i++)
+            {
+                var key = wanted[i].Key;
+                if (tiles.TryGetValue(key, out var e)) { if (e.State == TileState.Queued) e.Priority = wanted[i].Value; continue; }
+                Create(key, wanted[i].Value);
+                live++;
+            }
+        }
+
+        /// <summary>
+        /// The fine tiles within <see cref="RouteFineBand"/> of the prefetch path (rectangle distance to a point of the line walked in
+        /// <see cref="RouteStep"/> steps), each with the metres along the path to where the band first reaches it, in that order.
+        /// </summary>
+        List<KeyValuePair<TileKey, double>> RouteFine()
+        {
+            if (!routeFineDirty) return routeFine;
+            routeFineDirty = false;
+            routeFine.Clear(); routeFineAlong.Clear();
+            double along = 0;
+            for (int n = 0; n < prefetch.Count; n++)
+            {
+                var b = prefetch[n];
+                var a = n > 0 ? prefetch[n - 1] : b;
+                double len = math.distance(new double2(a.E, a.N), new double2(b.E, b.N));
+                int steps = n > 0 ? math.max(1, (int)math.ceil(len / RouteStep)) : 1;
+                for (int k = 1; k <= steps; k++)
+                {
+                    double t = n > 0 ? (double)k / steps : 1;
+                    var p = new Utm33(a.E + (b.E - a.E) * t, a.N + (b.N - a.N) * t);
+                    double at = along + len * t;
+                    int i0 = (int)math.floor((p.E - RouteFineBand) / FineSize), i1 = (int)math.floor((p.E + RouteFineBand) / FineSize);
+                    int j0 = (int)math.floor((p.N - RouteFineBand) / FineSize), j1 = (int)math.floor((p.N + RouteFineBand) / FineSize);
+                    for (int tj = j0; tj <= j1; tj++)
+                        for (int ti = i0; ti <= i1; ti++)
+                        {
+                            var key = new TileKey(TileKind.Fine, ti, tj);
+                            if (!routeFineAlong.ContainsKey(key) && key.RectDistance(p) <= RouteFineBand) routeFineAlong.Add(key, at);
+                        }
+                }
+                along += len;
+            }
+            foreach (var kv in routeFineAlong) routeFine.Add(kv);
+            routeFine.Sort(byAlong);
+            return routeFine;
+        }
+
+        /// <summary>fine.js wanted: the tiles within FINE_BAND of a road point and within KEEP of the car, nearest first, into <see cref="wantedSorted"/>.</summary>
+        void WantedNearRoads(Utm33 focus, IReadOnlyList<Utm33> roadPoints, int pointsStamp)
         {
             if (pointsStamp < 0 || pointsStamp != fineCandidatesStamp)
             {
@@ -259,34 +355,9 @@ namespace Rally.World
                 double d = key.RectDistance(focus);
                 if (d <= FineKeep) wantedFine.Add(key, d);
             }
-            // The prefetch path: fine tiles along the next sector, behind the car's own band, filling the spare MAX_LIVE slots.
-            for (int n = 0; n < prefetch.Count; n++)
-            {
-                var key = TileKey.At(TileKind.Fine, prefetch[n]);
-                if (!wantedFine.ContainsKey(key)) wantedFine.Add(key, PrefetchPenalty + key.RectDistance(focus));
-            }
             wantedSorted.Clear();
             foreach (var kv in wantedFine) wantedSorted.Add(kv);
             wantedSorted.Sort(byDistance);
-            keepFine.Clear();
-            for (int i = 0; i < wantedSorted.Count && i < FineMaxLive; i++) keepFine.Add(wantedSorted[i].Key);
-
-            scratch.Clear();
-            int live = 0;
-            foreach (var e in tiles.Values)
-            {
-                if (e.Key.Kind != TileKind.Fine) continue;
-                if (!keepFine.Contains(e.Key) && (e.State == TileState.Queued || e.Key.RectDistance(focus) > FineKeep)) scratch.Add(e);
-                else live++;
-            }
-            for (int i = 0; i < scratch.Count; i++) Drop(scratch[i]);
-            for (int i = 0; i < wantedSorted.Count && live < FineMaxLive; i++)
-            {
-                var key = wantedSorted[i].Key;
-                if (tiles.TryGetValue(key, out var e)) { if (e.State == TileState.Queued) e.Priority = wantedSorted[i].Value; continue; }
-                Create(key, wantedSorted[i].Value);
-                live++;
-            }
         }
 
         void Create(TileKey key, double priority)

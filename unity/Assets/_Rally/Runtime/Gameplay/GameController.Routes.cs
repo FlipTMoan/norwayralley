@@ -292,7 +292,7 @@ namespace Rally.Gameplay
         {
             var baked = bundle?.Over(c);   // the bundle's cells pinned for the route like the live answers
             var overpass = new OverpassSource(c, overpassMirrors ??= new OverpassMirrors()) { Contains = cache is GeoCache gc ? gc.Contains : (Func<string, Task<bool>>)null, Bundle = baked };   // the same mirrors and slots as driving
-            var demSource = new KartverketDem(c);
+            var demSource = new BundleDem(baked, new KartverketDem(c));   // coarse tiles from the bundle (its cells pinned), the 1 m band from the WCS
             var sr16 = new Sr16Source(c);
             var nvdb = new NvdbSource(c) { Bundle = baked };
             var cameras = new NvdbSpeedCameras(c) { Bundle = baked };
