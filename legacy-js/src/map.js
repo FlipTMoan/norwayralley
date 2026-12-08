@@ -10,12 +10,13 @@ import { listRoutes, saveRoute, deleteRoute, describeSaved } from './saved.js';
 import NORWAY_RINGS from './norway-outline.json';
 import { cache } from './cache.js';
 import { copyText } from './share.js';
+import { searchPlaces } from './places.js';
 
 /**
  * 2D route picker (Phase 2 of the V3 plan).
  *
- * A Leaflet map sits over the game, opened by clicking the minimap. Click once
- * for the start and once for the finish (or type "lat, lon"), then "Generate
+ * A Leaflet map sits over the game (CHOOSE ROUTE, opened from the start screen or the minimap). Search a place name in
+ * the START / FINISH boxes, or click once for the start and once for the finish (or type "lat, lon"), then "Generate
  * route" hands the two lat/lon pairs to `main.js`: OSRM for the road profiles,
  * the game's own A* for "off-road". One point plus FREE DRIVE streams the
  * world around that spot instead.
@@ -57,7 +58,7 @@ function markerIcon(label, color) {
   });
 }
 
-export function createMapPicker({ getTerrain, onRoute, onFreeDrive = null, onSave = null, onLoad = null, onShare = null, onSharePosition = null, onSnap = null }) {
+export function createMapPicker({ getTerrain, onRoute, onFreeDrive = null, onSave = null, onLoad = null, onTourist = null, onShare = null, onSharePosition = null, onSnap = null }) {
   const root = document.getElementById('mapPicker');
   const mapEl = document.getElementById('mapCanvas');
   const statusEl = document.getElementById('mapStatus');
@@ -74,6 +75,9 @@ export function createMapPicker({ getTerrain, onRoute, onFreeDrive = null, onSav
   const saveBtn = document.getElementById('mapSave');
   const shareBtn = document.getElementById('mapShareRoute');
   const sharePosBtn = document.getElementById('mapSharePosition');
+  const touristEl = document.getElementById('touristPick');
+  const touristInput = document.getElementById('touristInput');
+  const touristList = document.getElementById('touristList');
   if (!root || !mapEl) log.error('map picker DOM is missing');
   let map = null;
   let boundsRect = null;
@@ -87,6 +91,7 @@ export function createMapPicker({ getTerrain, onRoute, onFreeDrive = null, onSav
   let busy = false;
   let visible = false;
   let lastRoute = null;
+  let tourist = [];
 
   function setStatus(text, kind = '') {
     if (!statusEl) return;
@@ -125,6 +130,7 @@ export function createMapPicker({ getTerrain, onRoute, onFreeDrive = null, onSav
   }
 
   function clearMarkers() {
+    for (const box of boxes) box.input.value = '';
     for (const m of markers) m.remove();
     markers = [];
     pins = { a: null, b: null };
@@ -146,6 +152,7 @@ export function createMapPicker({ getTerrain, onRoute, onFreeDrive = null, onSav
       const ll = marker.getLatLng();
       raw[kind] = { lat: ll.lat, lon: ll.lng };
       points[kind] = raw[kind];
+      boxOf(kind).input.value = '';   // a place name stays only while its pin has not moved
       setStatus(`${kind.toUpperCase()} moved.`);
       snapPin(kind);
     });
@@ -254,9 +261,120 @@ export function createMapPicker({ getTerrain, onRoute, onFreeDrive = null, onSav
       place({ lat, lon }, 'a');
     } else {
       setStatus('Both points set. Press GENERATE ROUTE to build that world.');
+      boxOf('b').input.value = '';
       place({ lat, lon }, 'b');
     }
     updateButtons();
+  }
+
+  // ---- Place search (Kartverket stedsnavn, src/places.js): START / FINISH boxes above the map ----------------
+  // A chosen place becomes that pin (the other pin stays) and is snapped to the road like a click.
+  const boxes = ['a', 'b'].map((kind) => ({
+    kind,
+    input: document.getElementById(`place-${kind}`),
+    list: document.getElementById(`place-${kind}-list`),
+    items: [],
+    active: -1,
+    timer: 0,
+    ctrl: null,
+  })).filter((box) => box.input && box.list);
+  const boxOf = (kind) => boxes.find((box) => box.kind === kind) || { input: {} };
+
+  function showList(box) {
+    box.list.replaceChildren(...box.items.map((p, i) => {
+      const li = document.createElement('li');
+      li.id = `place-${box.kind}-opt${i}`;
+      li.setAttribute('role', 'option');
+      li.setAttribute('aria-selected', i === box.active ? 'true' : 'false');
+      li.append(p.name, Object.assign(document.createElement('span'), { textContent: ` — ${p.type}, ${p.kommune}` }));
+      li.addEventListener('mousedown', (e) => e.preventDefault());   // keep focus: no blur before the click
+      li.addEventListener('click', () => choosePlace(box, i));
+      return li;
+    }));
+    const open = box.items.length > 0 && document.activeElement === box.input;
+    box.list.hidden = !open;
+    box.input.setAttribute('aria-expanded', open ? 'true' : 'false');
+    if (open && box.active >= 0) {
+      box.input.setAttribute('aria-activedescendant', `place-${box.kind}-opt${box.active}`);
+      box.list.children[box.active].scrollIntoView({ block: 'nearest' });
+    } else box.input.removeAttribute('aria-activedescendant');
+  }
+  function hideList(box) {
+    box.list.hidden = true;
+    box.input.setAttribute('aria-expanded', 'false');
+  }
+  async function runSearch(box) {
+    const q = box.input.value.trim();
+    box.ctrl?.abort();
+    box.ctrl = null;
+    if (q.length < 2) { box.items = []; box.active = -1; showList(box); return; }
+    const ctrl = new AbortController();
+    let timedOut = false;
+    const timeout = setTimeout(() => { timedOut = true; ctrl.abort(); }, 8000);
+    box.ctrl = ctrl;
+    try {
+      box.items = await searchPlaces(q, { signal: ctrl.signal });
+      box.active = box.items.length ? 0 : -1;
+      showList(box);
+      if (!box.items.length) setStatus(`No place called “${q}” found. Try another spelling, or click the map.`, 'err');
+    } catch (error) {
+      if (ctrl.signal.aborted && !timedOut) return;   // a newer search replaced this one
+      box.items = [];
+      showList(box);
+      setStatus(`Place search failed (${timedOut ? 'no answer' : navigator.onLine === false ? 'offline' : error.message}). Click the map to set the pin instead.`, 'err');
+    } finally {
+      clearTimeout(timeout);
+      if (box.ctrl === ctrl) box.ctrl = null;
+    }
+  }
+  function choosePlace(box, i) {
+    const p = box.items[i];
+    if (!p || busy || !map) return;
+    box.input.value = p.name;
+    box.items = [];
+    box.active = -1;
+    hideList(box);
+    box.input.blur();   // phones: the keyboard goes away so the map shows
+    const kind = box.kind;
+    if (pins[kind]) {
+      pins[kind].remove();
+      markers = markers.filter((m) => m !== pins[kind]);
+      pins[kind] = null;
+    }
+    setStatus(`${kind === 'a' ? 'Start' : 'Finish'}: ${p.name} — finding the nearest road…`);
+    place({ lat: p.lat, lon: p.lon }, kind);
+    if (points.a && points.b) {
+      map.fitBounds(L.latLngBounds([[points.a.lat, points.a.lon], [points.b.lat, points.b.lon]]).pad(0.2), { maxZoom: 13 });
+    } else map.setView([p.lat, p.lon], 13);
+  }
+  for (const box of boxes) {
+    box.input.addEventListener('input', () => {
+      clearTimeout(box.timer);
+      box.timer = setTimeout(() => runSearch(box), 300);
+    });
+    box.input.addEventListener('focus', () => showList(box));
+    box.input.addEventListener('blur', () => hideList(box));
+    // Keys typed in a box are the box's (R, M, WASD ... are game keys); Esc closes the list, then the screen.
+    box.input.addEventListener('keydown', (e) => {
+      const n = box.items.length;
+      const open = !box.list.hidden;
+      if (e.key === 'Escape' && !open) return;
+      e.stopPropagation();
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        if (!n) return;
+        e.preventDefault();
+        box.active = open ? (box.active + (e.key === 'ArrowDown' ? 1 : n - 1)) % n : Math.max(box.active, 0);
+        showList(box);
+      } else if (e.key === 'Enter') {
+        e.preventDefault();
+        clearTimeout(box.timer);
+        if (open && n) choosePlace(box, Math.max(box.active, 0));
+        else runSearch(box);
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        hideList(box);
+      }
+    });
   }
 
   const norwayBounds = () => L.latLngBounds(
@@ -338,7 +456,7 @@ export function createMapPicker({ getTerrain, onRoute, onFreeDrive = null, onSav
     carMarker?.remove();
     stageLine = null;
     carMarker = null;
-    setStatus('Click anywhere in Norway to set the START point, then the FINISH — or FREE DRIVE from the start.');
+    setStatus('Search a place name above or click anywhere in Norway to set the START point, then the FINISH — or FREE DRIVE from the start.');
     root.classList.remove('hidden');
     visible = true;
     // Leaflet needs a size recalculation after the container is shown. Fit the
@@ -514,6 +632,66 @@ export function createMapPicker({ getTerrain, onRoute, onFreeDrive = null, onSav
       updateButtons();
     }
   });
+  // NATIONAL TOURIST ROUTES beside the map (under it on a phone): SEARCH narrows the list by name, DRIVE routes the stage
+  // from one end to the other (onTourist) and closes the screen like LOAD and GENERATE.
+  function drawTourist() {
+    if (!touristList) return;
+    const q = (touristInput?.value || '').trim().toLowerCase();
+    const shown = tourist.filter((r) => !q || r.name.toLowerCase().includes(q));
+    touristList.replaceChildren(...shown.map((r) => {
+      const li = document.createElement('li');
+      li.dataset.id = r.id;
+      const text = document.createElement('div');
+      text.className = 'tourist-text';
+      const name = Object.assign(document.createElement('div'), { className: 'tourist-name', textContent: r.name, title: r.name });
+      const info = Object.assign(document.createElement('div'), { className: 'tourist-info', textContent: `${Math.round(r.km)} km of road` });
+      text.append(name, info);
+      const drive = Object.assign(document.createElement('button'), { className: 'primary', textContent: 'DRIVE' });
+      drive.addEventListener('click', () => driveTourist(r));
+      li.append(text, drive);
+      return li;
+    }));
+    if (!shown.length) {
+      touristList.append(Object.assign(document.createElement('li'), { className: 'tourist-empty', textContent: `No tourist route matches “${touristInput.value.trim()}”.` }));
+    }
+  }
+  async function driveTourist(r) {
+    if (!onTourist || busy) return;
+    busy = true;
+    updateButtons();
+    setStatus(`Routing ${r.name} (${Math.round(r.km)} km)…`);
+    try {
+      const answer = await onTourist(r);
+      setStatus(answer.message, answer.ok ? 'ok' : 'err');
+      if (answer.ok) {
+        busy = false;
+        close();
+        return;
+      }
+    } catch (error) {
+      log.error('tourist route failed', error);
+      setStatus(error.message || `${r.name} could not be routed.`, 'err');
+    } finally {
+      busy = false;
+      updateButtons();
+    }
+  }
+  touristInput?.addEventListener('input', drawTourist);
+  // Keys typed in the box are the box's: without this R restarted, M muted and WASD drove while typing a name.
+  // Esc clears the search, and on an empty box closes the screen like anywhere else on it.
+  touristInput?.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && !touristInput.value) return;
+    event.stopPropagation();
+    if (event.key === 'Escape') { event.preventDefault(); touristInput.value = ''; drawTourist(); }
+  });
+  /** Fill the NATIONAL TOURIST ROUTES list ([{ id, name, a, b, km }], src/tourist.js); hidden while empty. */
+  function setTouristRoutes(routes) {
+    tourist = routes || [];
+    if (touristEl) touristEl.hidden = tourist.length === 0;
+    drawTourist();
+    map?.invalidateSize();
+  }
+
   closeBtn?.addEventListener('click', close);
   stageBtn?.addEventListener('click', useStage);
   window.addEventListener('keydown', (event) => {
@@ -524,6 +702,7 @@ export function createMapPicker({ getTerrain, onRoute, onFreeDrive = null, onSav
     open,
     close,
     isOpen: () => visible,
+    setTouristRoutes,
     invalidate: () => map?.invalidateSize(),
     getMap: () => map,
   };

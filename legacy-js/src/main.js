@@ -7,6 +7,8 @@ import {
   randomRallyRoute,
   fetchOsrmGeometry,
   fetchOsrmGeometrySegmented,
+  fetchOsrmVia,
+  MAX_STAGE_LENGTH,
   fetchOsrmNearest,
   snapToRoad,
   buildRouteIndex,
@@ -31,7 +33,7 @@ import { createStreamingWorld } from './stream.js';
 import { generateTerrain, isInNorway } from './worldgen.js';
 import { logger, initErrorLogging, dumpLog, PerfMonitor } from './log.js';
 import { createWheel, firstPad } from './wheel.js';
-import { fetchTouristRoutes } from './tourist.js';
+import { fetchTouristRoutes, touristStagePoints } from './tourist.js';
 
 THREE.ColorManagement.enabled = false;
 
@@ -1892,6 +1894,25 @@ const mapPicker = createMapPicker({
   getTerrain: () => terrain,
   onSave: () => describeRoute(),
   onLoad: (described) => applyDescribedRoute(described, { from: 'saved' }),
+  // A tourist route drives along its own road (OSRM through points on the NVDB line), at most its first 30 km: the
+  // streamed world plans a stage up front and stays smooth only that far (stage.js MAX_STAGE_LENGTH).
+  onTourist: async (r) => {
+    try {
+      const { points, trimmed } = touristStagePoints(r, MAX_STAGE_LENGTH);
+      const geometry = await fetchOsrmVia(points);
+      lastOsrmProfile = 'driving';
+      await applyRouteGeometry(geometry);
+      const km = (geometry.distance / 1000).toFixed(1);
+      const message = trimmed || geometry.trimmed
+        ? `${r.name}: the first ${km} km of its ${Math.round(r.km)} km (stages here go up to ${MAX_STAGE_LENGTH / 1000} km). Click START ENGINE or press Enter.`
+        : `${r.name} loaded, ${km} km. Click START ENGINE or press Enter.`;
+      toast(message);   // the screen closes on success: the toast carries the message
+      return { ok: true, message };
+    } catch (error) {
+      log.warn(`tourist route ${r.name} failed: ${error.message}`);
+      return { ok: false, message: `${r.name} could not be routed: ${error.message}` };
+    }
+  },
   onShare: () => currentShareUrl(),
   onSharePosition: () => currentPositionUrl(),
   onSnap: (point, profile) => snapToRoad(point, { profile }),
@@ -1970,35 +1991,11 @@ fetch(`${import.meta.env.BASE_URL}unity/index.html`, { method: 'HEAD' })
   .then((r) => { if (r.ok) $('versionPick').hidden = false; })
   .catch(() => {});
 
-// NATIONAL TOURIST ROUTE on the start screen (src/tourist.js): type or pick a route, DRIVE builds the stage from one
-// end to the other through OSRM, like a route picked on the map. Hidden when the routes cannot be had.
-let touristRoutes = [];
+// NATIONAL TOURIST ROUTES on the CHOOSE ROUTE screen (src/tourist.js, listed by src/map.js): DRIVE builds the stage from
+// one end to the other through OSRM, like a route picked on the map. The list stays hidden when the routes cannot be had.
 fetchTouristRoutes()
-  .then((routes) => {
-    touristRoutes = routes;
-    $('touristList').replaceChildren(...routes.map((r) => Object.assign(document.createElement('option'), { value: r.name, label: `${Math.round(r.km)} km` })));
-    $('touristPick').hidden = routes.length === 0;
-  })
+  .then((routes) => mapPicker.setTouristRoutes(routes))
   .catch((error) => log.info(`national tourist routes unavailable: ${error.message}`));
-async function driveTouristRoute() {
-  const text = $('touristInput').value.trim().toLowerCase();
-  const r = touristRoutes.find((t) => t.name.toLowerCase() === text) || touristRoutes.find((t) => t.name.toLowerCase().includes(text));
-  if (!r || !text) { toast('Pick a National Tourist Route from the list.', 'error'); return; }
-  if (!loaded || !terrain) { toast('The mountain is still loading.', 'error'); return; }
-  try {
-    $('touristInput').value = r.name;
-    toast(`Routing ${r.name} (${Math.round(r.km)} km)…`);
-    lastOsrmProfile = 'driving';
-    const geometry = await fetchOsrmGeometrySegmented({ a: r.a, b: r.b, profile: 'driving' });
-    await applyRouteGeometry(geometry);
-    toast(`${r.name} loaded. Click START ENGINE or press Enter.`);
-  } catch (error) {
-    toast(`${r.name} could not be routed: ${error.message}`, 'error');
-  }
-}
-$('touristDrive').addEventListener('click', driveTouristRoute);
-// Keys typed in the box are the box's: without this R restarted, M muted and WASD drove while typing a name.
-$('touristInput').addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') driveTouristRoute(); });
 
 $('friendsBtn').addEventListener('click', () => {
   $('friendsName').value = myCallsign;
@@ -2085,14 +2082,17 @@ function currentForMap() {
   return { stage, car: car_ };
 }
 
-// The minimap is the way into the route picker: click it to open the 2D map.
-mm.addEventListener('click', () => {
+// CHOOSE ROUTE: the start screen's button and, while driving, the minimap open the route screen (map, saved routes,
+// National Tourist Routes).
+function openRouteScreen() {
   if (!loaded || !terrain) {
     toast('The mountain is still loading.', 'error');
     return;
   }
   mapPicker.open(terrain, route, currentForMap());
-});
+}
+mm.addEventListener('click', openRouteScreen);
+$('routeBtn').addEventListener('click', openRouteScreen);
 mm.title = 'Click to open the map and pick a route';
 
 /* ------------------------------------------------------------------ */

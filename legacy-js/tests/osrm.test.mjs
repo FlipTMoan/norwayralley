@@ -25,3 +25,15 @@ test('nearestWithin takes the first waypoint inside the radius', () => {
   assert.equal(nearestWithin({ code: 'NoSegment' }), null);
   assert.equal(nearestWithin(null), null);
 });
+
+test('osrm: trimGeometry keeps the first maxM metres and scales the duration', async () => {
+  const { trimGeometry } = await import('../src/stage.js');
+  const coordinates = Array.from({ length: 11 }, (_, i) => ({ lat: 62 + i * 0.01, lon: 7 }));   // ~11.1 km north
+  const g = { coordinates, distance: 11119, duration: 600 };
+  const t = trimGeometry(g, 5000);
+  assert.equal(t.trimmed, true);
+  assert.ok(Math.abs(t.distance - 5000) < 1);
+  assert.ok(Math.abs(t.duration - 600 * 5000 / 11119) < 1);
+  assert.ok(t.coordinates.length === 6 || t.coordinates.length === 7);
+  assert.equal(trimGeometry(g, 20000).trimmed, false);
+});

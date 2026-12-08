@@ -1,8 +1,8 @@
 /**
  * The National Tourist Routes (NVDB 777 Turistveg) for the start screen's TOURIST ROUTE picker (owner 2026-12-08:
  * pick one from a dropdown / search). From NVDB in one cached request.
- * A route becomes a stage from one end to the other (OSRM), like a route picked on the map. The Unity game has the
- * same logic (NvdbSource.FetchTouristRoutes / ParseTouristRoute); keep the two alike.
+ * A route becomes a stage along its own road (touristStagePoints: OSRM through points on the NVDB line), at most the
+ * first 30 km of it. The Unity game parses the routes the same way (NvdbSource.FetchTouristRoutes / ParseTouristRoute).
  */
 import { cachedJson } from './cache.js';
 import { utmInverse } from './geo.js';
@@ -25,7 +25,11 @@ export function wktParts(wkt) {
 const prop = (obj, id) => obj.egenskaper?.find((e) => e.id === id)?.verdi;
 const dist = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]);
 
-/** { id, name, a: {lat, lon}, b: {lat, lon}, km } of one NVDB 777 object; null for a future route or no line. */
+/**
+ * { id, name, a: {lat, lon}, b: {lat, lon}, km, line } of one NVDB 777 object; null for a future route or no line.
+ * `line` is the first part of the route ([{lat, lon}], a point every LINE_STEP m and its last point): the road itself,
+ * in NVDB's order, up to the first ferry or gap of a route in several parts.
+ */
 export function parseTouristRoute(obj) {
   const status = prop(obj, PROP_STATUS);
   if (typeof status === 'string' && /framtidig/i.test(status)) return null;
@@ -47,7 +51,46 @@ export function parseTouristRoute(obj) {
     }
   }
   const ll = (p) => { const r = utmInverse(p[0], p[1]); return { lat: r.lat, lon: r.lon }; };
-  return { id: String(obj.id), name, a: ll(a), b: ll(b), km: length / 1000 };
+  const first = parts[0];
+  const line = [ll(first[0])];
+  let since = 0;
+  for (let i = 1; i < first.length; i++) {
+    since += dist(first[i - 1], first[i]);
+    if (since >= LINE_STEP || i === first.length - 1) { line.push(ll(first[i])); since = 0; }
+  }
+  return { id: String(obj.id), name, a: ll(a), b: ll(b), km: length / 1000, line };
+}
+
+const LINE_STEP = 100;   // metres between the kept points of a route's line
+
+/** Metres between two {lat, lon} (equirectangular; the points are close together). */
+function metres(p, q) {
+  const k = Math.cos(((p.lat + q.lat) / 2) * Math.PI / 180);
+  return Math.hypot((q.lat - p.lat) * 110950, (q.lon - p.lon) * 111320 * k);
+}
+
+/**
+ * Where a tourist-route stage goes: the start of the route's line, a via point every `spacing` m along it, and the point
+ * `maxM` m along (or the line's end). OSRM routed through these follows the tourist road itself, not the straight line
+ * between the two ends. Returns { points, km (along the line), trimmed (the line goes on past maxM) }.
+ */
+export function touristStagePoints(route, maxM, spacing = 3000) {
+  const line = route.line || [route.a, route.b];
+  const points = [line[0]];
+  let along = 0;
+  let nextVia = spacing;
+  for (let i = 1; i < line.length; i++) {
+    const step = metres(line[i - 1], line[i]);
+    if (along + step >= maxM) {
+      const t = (maxM - along) / step;
+      points.push({ lat: line[i - 1].lat + (line[i].lat - line[i - 1].lat) * t, lon: line[i - 1].lon + (line[i].lon - line[i - 1].lon) * t });
+      return { points, km: maxM / 1000, trimmed: true };
+    }
+    along += step;
+    if (i === line.length - 1) points.push(line[i]);
+    else if (along >= nextVia) { points.push(line[i]); nextVia = along + spacing; }
+  }
+  return { points, km: along / 1000, trimmed: false };
 }
 
 /** All National Tourist Routes, sorted by name. */

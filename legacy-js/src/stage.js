@@ -660,9 +660,9 @@ export async function fetchOsrmNearest({ lat, lon }, { profile = 'driving' } = {
  * one anywhere in Norway. `radiuses` limits how far each end may snap
  * (default: SNAP_RADIUS for both; null entries are unlimited).
  */
-export async function fetchOsrmGeometry({ a, b, profile = 'driving', radiuses = [SNAP_RADIUS, SNAP_RADIUS] }) {
+export async function fetchOsrmGeometry({ a, b, profile = 'driving', radiuses = [SNAP_RADIUS, SNAP_RADIUS], via = [] }) {
   const base = OSRM_ENDPOINTS[profile] || OSRM_ENDPOINTS.driving;
-  const url = osrmRouteUrl(base, [a, b], radiuses);
+  const url = osrmRouteUrl(base, [a, ...via, b], radiuses);
   const data = await cache.fetch(url, async () => {
     let response;
     const controller = new AbortController();
@@ -689,7 +689,7 @@ export async function fetchOsrmGeometry({ a, b, profile = 'driving', radiuses = 
 
   const routeData = data.routes[0];
   const snappedA = data.waypoints?.[0]?.distance ?? null;
-  const snappedB = data.waypoints?.[1]?.distance ?? null;
+  const snappedB = data.waypoints?.at(-1)?.distance ?? null;
   const snapText = snappedA != null && snappedB != null
     ? ` Snapped ${Math.round(snappedA)} m / ${Math.round(snappedB)} m from the picked points.`
     : '';
@@ -734,6 +734,9 @@ export async function fetchOsrmGeometry({ a, b, profile = 'driving', radiuses = 
  *  (the public OSRM servers time out or degrade long routes), and the  *
  *  merged track is what the streaming world generator consumes.        *
  * ------------------------------------------------------------------ */
+// The streamed world plans the whole stage up front: one corridor elevation fetch over the route's bounding box (at most
+// 720 cells a side, ~42 m cells at 30 km, coarser beyond) gives the road's height profile, and the world has no floating
+// origin (float32 positions lose precision far from the start). Longer stages would get a coarser, bumpier road.
 export const MAX_STAGE_LENGTH = 30000;   // metres of merged master track
 const SEGMENT_LENGTH = 4000;             // metres of straight line per request
 
@@ -800,6 +803,39 @@ export async function fetchOsrmGeometrySegmented({
     snapText: '',
     segmented: { hops, segmentLength },
   };
+}
+
+/**
+ * A National Tourist Route as a stage (src/tourist.js touristStagePoints gives the points): one OSRM request through
+ * points on the tourist road itself (each within the usual 1 km snap; they lie on the road), so the stage follows that road
+ * rather than the straight line between its ends. The answer is cut at MAX_STAGE_LENGTH (`trimmed` says so).
+ */
+export async function fetchOsrmVia(points, { profile = 'driving' } = {}) {
+  const a = points[0];
+  const b = points[points.length - 1];
+  const via = points.slice(1, -1);
+  const geometry = await fetchOsrmGeometry({ a, b, via, profile, radiuses: points.map(() => SNAP_RADIUS) });
+  return trimGeometry(geometry, MAX_STAGE_LENGTH);
+}
+
+/** The first `maxM` metres of an OSRM geometry (distance and duration scaled); unchanged when it is shorter. */
+export function trimGeometry(geometry, maxM) {
+  if (geometry.distance <= maxM) return { ...geometry, trimmed: false };
+  const c = geometry.coordinates;
+  const out = [c[0]];
+  let along = 0;
+  for (let i = 1; i < c.length; i++) {
+    const step = haversine(c[i - 1], c[i]);
+    if (along + step >= maxM) {
+      const t = step > 0 ? (maxM - along) / step : 0;
+      out.push({ lat: c[i - 1].lat + (c[i].lat - c[i - 1].lat) * t, lon: c[i - 1].lon + (c[i].lon - c[i - 1].lon) * t });
+      along = maxM;
+      break;
+    }
+    along += step;
+    out.push(c[i]);
+  }
+  return { ...geometry, coordinates: out, distance: along, duration: geometry.duration * (along / geometry.distance), trimmed: true };
 }
 
 /**

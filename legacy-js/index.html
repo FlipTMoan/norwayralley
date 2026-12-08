@@ -77,20 +77,35 @@
     </div>
 
     <div id="helpLine">
-      <span><b>WASD</b> drive</span><span><b>SPACE</b> jump</span><span><b>SHIFT</b> drift</span><span><b>Q/E</b> gear</span><span><b>G</b> auto/manual</span><span><b>R</b> restart</span><span><b>ESC</b> menu</span><span><b>1/2/3</b> camera</span><span><b>F10</b> debug (phone: tap speed ×3)</span><span><b>M</b> mute</span><span><b>P</b> wheel pedals</span><span><b>minimap</b> click to pick a route</span>
+      <span><b>WASD</b> drive</span><span><b>SPACE</b> jump</span><span><b>SHIFT</b> drift</span><span><b>Q/E</b> gear</span><span><b>G</b> auto/manual</span><span><b>R</b> restart</span><span><b>ESC</b> menu</span><span><b>1/2/3</b> camera</span><span><b>F10</b> debug (phone: tap speed ×3)</span><span><b>M</b> mute</span><span><b>P</b> wheel pedals</span><span><b>minimap</b> click to choose a route</span>
     </div>
   </div>
 
-  <div id="mapPicker" class="hidden" role="dialog" aria-label="2D route map">
+  <div id="mapPicker" class="hidden" role="dialog" aria-label="Choose route">
     <div class="map-card">
       <div class="map-head">
         <div>
-          <div class="map-kicker">NORGE · 2D ROUTE PICKER</div>
-          <h2>PICK TWO POINTS</h2>
+          <div class="map-kicker">NORGE · SEARCH OR PICK TWO POINTS, A SAVED ROUTE OR A NATIONAL TOURIST ROUTE</div>
+          <h2>CHOOSE ROUTE</h2>
         </div>
-        <button id="mapClose" class="map-close" title="Close the map">✕</button>
+        <button id="mapClose" class="map-close" title="Close (Esc)">✕</button>
       </div>
-      <div id="mapCanvas"></div>
+      <div class="map-search">
+        <div class="place" style="--pin:#8fe6a3"><label for="place-a">START</label>
+          <div class="place-field"><input id="place-a" type="search" placeholder="Search a town or place…" autocomplete="off" spellcheck="false" enterkeyhint="search" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="place-a-list"><ul id="place-a-list" role="listbox" hidden></ul></div>
+        </div>
+        <div class="place" style="--pin:#f0ce58"><label for="place-b">FINISH</label>
+          <div class="place-field"><input id="place-b" type="search" placeholder="Search a town or place…" autocomplete="off" spellcheck="false" enterkeyhint="search" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="place-b-list"><ul id="place-b-list" role="listbox" hidden></ul></div>
+        </div>
+      </div>
+      <div class="map-body">
+        <div id="mapCanvas"></div>
+        <div id="touristPick" class="map-side" hidden>
+          <div class="map-side-title">NATIONAL TOURIST ROUTES</div>
+          <input id="touristInput" type="search" placeholder="Search the tourist routes…" autocomplete="off" spellcheck="false" title="The 18 National Tourist Routes (Statens vegvesen): DRIVE makes a stage from one end to the other">
+          <ul id="touristList" class="tourist-list"></ul>
+        </div>
+      </div>
       <div class="map-foot">
         <div class="map-controls">
           <label class="profile">ROUTE BY
@@ -115,7 +130,7 @@
           <button id="mapShareRoute" title="Copy a link that opens this stage or free drive for a friend">SHARE ROUTE</button>
           <button id="mapSharePosition" title="Copy a link that starts a free drive exactly where your car is now">SHARE POSITION</button>
         </div>
-        <div id="mapStatus" class="map-status">Click the map to set the START point, then the FINISH — each pin snaps to the nearest road within 1 km — or FREE DRIVE from the start.</div>
+        <div id="mapStatus" class="map-status">Search a place name above or click the map to set the START point, then the FINISH — each pin snaps to the nearest road within 1 km — or FREE DRIVE from the start.</div>
         <div class="map-credit">Tiles © OpenStreetMap · routing by OSRM · outline: geoBoundaries (CC BY 4.0) · long routes are segmented and streamed</div>
       </div>
     </div>
@@ -136,7 +151,7 @@
       <div class="start-eyebrow">KARTVERKET 1 M DTM · EPSG:25833</div>
       <h1>RETRO<br><em>NORWAY</em><br>RALLY</h1>
       <div class="start-sub">PREIKESTOLEN · LYSEFJORDEN · OR ANYWHERE IN NORWAY</div>
-      <p class="start-copy">A low-poly arcade rally stage over real Norwegian terrain. Chase the clock, hang the tail out on the gravel, and try not to visit the fjord. Click the minimap to pick two points anywhere in Norway for a timed stage, or one point and FREE DRIVE: real roads, forests, fields, rivers, houses and road signs stream in around the car as you drive.</p>
+      <p class="start-copy">A low-poly arcade rally stage over real Norwegian terrain. Chase the clock, hang the tail out on the gravel, and try not to visit the fjord. CHOOSE ROUTE (or the minimap while driving) opens one screen with every way to pick a stage: two points anywhere in Norway (search a place name or click the map) for a timed stage, or one point and FREE DRIVE, your saved routes, and the National Tourist Routes. Real roads, forests, fields, rivers, houses and road signs stream in around the car as you drive.</p>
       <div id="versionPick" class="version-pick" hidden>
         <span class="version-label">VERSION</span>
         <span class="version-current">CLASSIC (JS)</span>
@@ -146,16 +161,12 @@
         <div id="loadingText">Waking the mountain…</div>
         <div id="loadingTrack"><div id="loadingBar"></div></div>
       </div>
+      <button id="routeBtn" class="start-toggle route-btn" title="One screen for every route: the map (search a place, click two points or type lat, lon), your saved routes and the National Tourist Routes">CHOOSE ROUTE</button>
       <button id="startBtn" disabled>START ENGINE</button>
       <div class="start-options">
         <button id="carBtn" class="start-toggle" title="Porsche 911 rally car, or the 1 200 hp Formula Offroad buggy on paddle tyres">CAR: PORSCHE 911</button>
         <button id="gearboxBtn" class="start-toggle" title="Automatic shifts for you; manual uses Q/E (G toggles any time)">GEARBOX: AUTOMATIC</button>
         <button id="slideBtn" class="start-toggle" title="Sliding level 0–3: 0 minimal (planted), 1 normal, 2 medium, 3 loose arcade drift. Click to cycle.">SLIDING: 0 MINIMAL</button>
-      </div>
-      <div id="touristPick" class="tourist-pick" hidden>
-        <input id="touristInput" list="touristList" placeholder="NATIONAL TOURIST ROUTE: type or pick…" autocomplete="off" title="The 18 National Tourist Routes (Statens vegvesen): pick one and DRIVE for a stage from one end to the other">
-        <datalist id="touristList"></datalist>
-        <button id="touristDrive" class="start-toggle">DRIVE</button>
       </div>
       <button id="friendsBtn" class="start-toggle" title="Host a room or join a friend's with a 4-letter code; you drive the same stage and see each other">PLAY WITH FRIENDS</button>
       <div class="start-controls">
