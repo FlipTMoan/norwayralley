@@ -23,6 +23,7 @@ Downloaded files are untrusted: the scripts are run with `python3 -I` and keep r
 ```
 manifest.json           {"format": 1, "cell": 8192, "built": "2026-12-08T…Z", "sources": {...},
                          "groups": {"nvdb": {"layers": ["nvdb96", …], "cells": ["30_811", …]}, "osm": {…}, "roads": {…}},
+                         "covered": ["30_811", …],   (every cell within 12 km of Norway's outline, land or sea)
                          "attribution": "…"}
 dict/<layer>.json       the layer's common property values for all of Norway: {key: [value, …]}
 nvdb/<i>_<j>.gtnd       layers nvdb<type> (one per NVDB type present in the cell)
@@ -33,7 +34,8 @@ global/…                tourist routes, ferry connections, place names (bake_g
 
 Cell (i, j) covers EPSG:25833 E ∈ [8192 i, 8192 (i+1)), N ∈ [8192 j, 8192 (j+1)). An object is in every cell its
 bounding box touches; a line or polygon is never cut, so readers drop duplicates by (layer, element type, id).
-A cell absent from the manifest has no data of that group (sea, or nothing there): the reader asks the live service.
+A cell in `covered` or in any group is covered: a group without it answers empty there (open sea, a mountain without
+roads). Only a cell outside all of them (abroad) sends the ask to the live service.
 
 ## Cell format
 

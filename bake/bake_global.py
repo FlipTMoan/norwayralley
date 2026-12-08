@@ -41,18 +41,53 @@ def bake_global(raw, work, out):
                     obj = bake_nvdb.convert(o, t, keep.get(t, set()))
                     if obj:
                         objs.append(obj)
+        zq = 0.1
+        if t != 343:   # routes and ferries: listed and used for their ends; 5 m and no heights is plenty
+            import shapely
+            zq = 0
+            for o in objs:
+                o.parts = [(role, [tuple(c) for c in shapely.LineString([(p[0], p[1]) for p in pts]).simplify(5.0, preserve_topology=False).coords])
+                           if len(pts) > 2 else (role, [(p[0], p[1]) for p in pts]) for role, pts in o.parts]
         objs.sort(key=lambda o: (int(o.parts[0][1][0][1] // 4096), o.parts[0][1][0][0]))
         name = f"nvdb{t}"
         gdict = gtnd.build_global_dict(objs, 2)
         os.makedirs(os.path.join(out, "dict"), exist_ok=True)
         with open(os.path.join(out, "dict", name + ".json"), "w", encoding="utf-8") as f:
             json.dump(gdict, f, ensure_ascii=False, separators=(",", ":"))
-        layers.append((name, gtnd.encode_layer(objs, "25833", 0.5, 0.1, (0.0, 0.0), {"type": t}, gdict, name)))
+        layers.append((name, gtnd.encode_layer(objs, "25833", 0.5, zq, (0.0, 0.0), {"type": t}, gdict, name)))
         print(f"type {t}: {len(objs)} objects")
     if layers:
         os.makedirs(os.path.join(out, "global"), exist_ok=True)
         size = gtnd.write_cell(os.path.join(out, "global", "global.gtnd"), layers)
         print(f"global.gtnd: {size / 1e6:.2f} MB")
+
+
+COVER_BUFFER_M = 12000   # the sea beside the coast and the fjords: covered, nothing there
+
+
+def covered_cells(repo_outline):
+    """
+    Every cell within COVER_BUFFER_M of Norway's outline (legacy-js/src/norway-outline.json, [lat, lon] rings), land or sea.
+    The readers answer such a cell empty when a group has nothing there; without the list a box touching one open-sea cell
+    went to Overpass, which every coastal road does (Atlanterhavsvegen, 2026-12-08).
+    """
+    import shapely
+    from pyproj import Transformer
+    t = Transformer.from_crs("EPSG:4326", "EPSG:25833", always_xy=True)
+    polys = []
+    for ring in json.load(open(repo_outline)):
+        xs, ys = t.transform([p[1] for p in ring], [p[0] for p in ring])
+        if len(xs) >= 3:
+            polys.append(shapely.Polygon(list(zip(xs, ys))).buffer(0))
+    area = shapely.unary_union(polys).buffer(COVER_BUFFER_M, quad_segs=4)
+    prep = shapely.prepared.prep(area)
+    x0, y0, x1, y1 = area.bounds
+    out = []
+    for i in range(int(x0 // 8192), int(x1 // 8192) + 1):
+        for j in range(int(y0 // 8192), int(y1 // 8192) + 1):
+            if prep.intersects(shapely.box(i * 8192, j * 8192, (i + 1) * 8192, (j + 1) * 8192)):
+                out.append(f"{i}_{j}")
+    return out
 
 
 def manifest(raw, out):
@@ -71,12 +106,15 @@ def manifest(raw, out):
     pbf = os.path.join(raw, "osm", "norway-latest.osm.pbf")
     if os.path.exists(pbf):
         sources["osm"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(os.path.getmtime(pbf)))
+    import shapely.prepared  # noqa: F401  (covered_cells)
+    outline = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "legacy-js", "src", "norway-outline.json")
+    covered = covered_cells(outline)
     m = {"format": gtnd.VERSION, "cell": 8192, "built": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
-         "sources": sources, "groups": groups, "global": os.path.exists(os.path.join(out, "global", "global.gtnd")),
+         "sources": sources, "groups": groups, "covered": covered, "global": os.path.exists(os.path.join(out, "global", "global.gtnd")),
          "attribution": ATTRIBUTION}
     with open(os.path.join(out, "manifest.json"), "w") as f:
         json.dump(m, f, separators=(",", ":"))
-    print("manifest:", {g: len(v["cells"]) for g, v in groups.items()}, "cells")
+    print("manifest:", {g: len(v["cells"]) for g, v in groups.items()}, "cells,", len(covered), "covered")
 
 
 def main():

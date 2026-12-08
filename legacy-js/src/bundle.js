@@ -72,7 +72,7 @@ function manifest() {
         const groups = {};
         // A cell in any group is covered by the bundle; a group without it has nothing there (no roads on a
         // mountain cell with lakes) and answers empty instead of sending the whole ask to the live service.
-        const covered = new Set();
+        const covered = new Set(m.covered || []);   // land and sea within 12 km of Norway (bake_global.py)
         for (const [name, g] of Object.entries(m.groups)) {
           groups[name] = { layers: new Set(g.layers || []), cells: new Set(g.cells || []) };
           for (const c of g.cells || []) covered.add(c);

@@ -193,7 +193,7 @@ namespace Rally.UI
             string filter = (root.Q<TextField>("touristSearch")?.value ?? "").Trim();
             foreach (var r in touristRows)
             {
-                if (filter.Length > 0 && r.Name.IndexOf(filter, System.StringComparison.CurrentCultureIgnoreCase) < 0) continue;
+                if (filter.Length > 0 && r.Name.IndexOf(filter, System.StringComparison.OrdinalIgnoreCase) < 0) continue;   // ordinal: the web build has no culture data (CurrentCulture found nothing, 2026-12-08)
                 string id = r.Id;
                 var row = new VisualElement { name = "tourist-" + id }; row.AddToClassList("routeRow");
                 var text = new VisualElement(); text.AddToClassList("routeText");

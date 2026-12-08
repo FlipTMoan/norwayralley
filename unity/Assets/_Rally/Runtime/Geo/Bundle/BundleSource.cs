@@ -137,6 +137,7 @@ namespace Rally.Geo
             if ((int)o.Num("format", -1) != Format) throw new InvalidDataException($"format {o.Get("format")}, expected {Format}");
             if ((int)o.Num("cell", -1) != CellSize) throw new InvalidDataException($"cell {o.Get("cell")}, expected {CellSize}");
             var m = new Manifest { Built = o.Get("built")?.ToString() ?? "", Global = o.Get("global") is bool g0 && g0 };
+            foreach (var c in o.Arr("covered") ?? new List<object>()) if (c is string cs) m.Covered.Add(cs);   // land and sea within 12 km of Norway (bake_global.py)
             var groups = o.Obj("groups");
             if (groups != null)
                 foreach (var kv in groups)

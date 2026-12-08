@@ -522,6 +522,9 @@ namespace Rally.Roads
             var rawSt = new double[raw.Count];
             for (int i = 1; i < raw.Count; i++) rawSt[i] = rawSt[i - 1] + math.distance(raw[i], raw[i - 1]);
             double len = rawSt[raw.Count - 1], step = ProfileGrader.SampleStep;
+            // A crossing a hair past the way's end (the map data bundle's 0.4 m coordinates, 2026-12-08) left no sample and
+            // threw (ArgumentOutOfRangeException at g[zero]): the crossing is kept on the way.
+            sX = math.clamp(sX, 0, len);
             int kLo = -(int)math.floor(math.min(PinWindow, sX) / step), kHi = (int)math.floor(math.min(PinWindow, len - sX) / step);
             var g = new List<double>(); var at = new List<double>();
             int seg = 0, zero = -kLo;

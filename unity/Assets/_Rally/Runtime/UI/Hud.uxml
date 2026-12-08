@@ -51,7 +51,7 @@
           </ui:VisualElement>
           <ui:VisualElement name="touristRoutes" class="friends myRoutes">
             <ui:VisualElement class="row"><ui:Label text="NATIONAL TOURIST ROUTES" class="friendsTitle" /><ui:Label text="SEARCH" class="routesNote" /><ui:TextField name="touristSearch" max-length="40" class="routeField touristSearch" /></ui:VisualElement>
-            <ui:VisualElement name="touristList" class="routesList touristList" />
+            <ui:ScrollView name="touristList" mode="Vertical" horizontal-scroller-visibility="Hidden" class="routesList touristList" />
           </ui:VisualElement>
           <ui:VisualElement name="friends" class="friends">
             <ui:Label text="DRIVE WITH FRIENDS" class="friendsTitle" />

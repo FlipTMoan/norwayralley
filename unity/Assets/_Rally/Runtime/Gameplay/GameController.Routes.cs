@@ -44,7 +44,9 @@ namespace Rally.Gameplay
         /// </summary>
         async void LoadTouristRoutes()
         {
-            for (int i = 0; i < 600 && surfaceSource == null; i++) await Task.Delay(100);
+            // Frames, not Task.Delay: that needs a timer thread, and the web build has none (the list never came, 2026-12-08).
+            float giveUp = Time.realtimeSinceStartup + 60f;
+            while (surfaceSource == null && Time.realtimeSinceStartup < giveUp) await Task.Yield();
             if (surfaceSource == null || Hud == null) return;
             try
             {

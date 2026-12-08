@@ -17,6 +17,10 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import gtnd
 
 CELL = 8192
+# Lines and areas: Douglas-Peucker at 1 m and no heights (neither game reads an NVDB line's heights; the JS game reads a
+# sign's). Measured on the speed limits 2026-12-08: the full surveyed lines with heights made 105 alone 101 MB;
+# 1 m + no heights is 31 % of that.
+LINE_SIMPLIFY_M = 1.0
 # Properties both games read (unity/Assets/_Rally/Runtime/Geo/Signs/*.cs, legacy-js/src/signs.js, roads.js).
 KEEP_PROPS = {9527, 1894, 1958, 1147, 11583, 2021, 1883, 1874, 1272, 1216, 3895, 10020, 1338, 9522, 5128, 7570, 1273,
               1875, 9519, 9520, 5530, 1970, 1714, 1271, 1910, 5556, 9800, 5555, 9537}
@@ -149,6 +153,22 @@ def bake_type(type_id, raw_dir, work, keep):
             n += 1
             for c in cells_of(obj):
                 by_cell[c].append(obj)
+    # Point layers keep heights; line / area layers are simplified and flat (decided by what most of the type's objects are).
+    everyone_list = list({o.id: o for objs in by_cell.values() for o in objs}.values())
+    points = sum(1 for o in everyone_list if o.gtype == gtnd.POINT)
+    zq = 0.1 if points * 2 >= len(everyone_list) else 0
+    if not zq:
+        import shapely
+        for o in everyone_list:
+            parts = []
+            for role, pts in o.parts:
+                if len(pts) > 2:
+                    g = shapely.LineString([(p[0], p[1]) for p in pts]).simplify(LINE_SIMPLIFY_M, preserve_topology=False)
+                    new = [tuple(c) for c in g.coords]
+                    if o.gtype not in gtnd.ROLED or len(new) >= 4:
+                        pts = new
+                parts.append((role, [(p[0], p[1]) for p in pts]))
+            o.parts = parts
     d = os.path.join(work, "pieces", str(type_id))
     os.makedirs(d, exist_ok=True)
     for f in glob.glob(os.path.join(d, "*.raw")):
@@ -163,7 +183,7 @@ def bake_type(type_id, raw_dir, work, keep):
     total = 0
     for (i, j), objs in by_cell.items():
         objs.sort(key=lambda o: (int(o.parts[0][1][0][1] // 256), o.parts[0][1][0][0]))
-        raw = gtnd.encode_layer(objs, "25833", 0.5, 0.1, (i * CELL, j * CELL), {"type": type_id}, gdict, f"nvdb{type_id}")
+        raw = gtnd.encode_layer(objs, "25833", 0.5, zq, (i * CELL, j * CELL), {"type": type_id}, gdict, f"nvdb{type_id}")
         with open(os.path.join(d, f"{i}_{j}.raw"), "wb") as f:
             f.write(raw)
         total += len(raw)

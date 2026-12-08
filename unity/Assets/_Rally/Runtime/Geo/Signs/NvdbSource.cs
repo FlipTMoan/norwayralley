@@ -260,7 +260,7 @@ namespace Rally.Geo
                 var r = ParseTouristRoute(o);
                 if (r != null) list.Add(r);
             }
-            list.Sort((a, b) => string.Compare(a.Name, b.Name, StringComparison.CurrentCultureIgnoreCase));
+            list.Sort((a, b) => string.Compare(a.Name, b.Name, StringComparison.OrdinalIgnoreCase));   // ordinal: Æ Ø Å after Z, as in Norwegian
             return list;
         }
 
