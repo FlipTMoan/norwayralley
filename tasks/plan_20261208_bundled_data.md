@@ -108,7 +108,8 @@ They are now only in global.gtnd (`GLOBAL_ONLY_TYPES` in bake_nvdb.py).
       absent; EditMode tests with a fixture cell written by `bake/gtnd.py`.
       Done 2026-12-08: 11 EditMode tests (fixtures by `Tests/EditMode/Geo/Fixtures/Bundle/make_fixtures.py`); checked on
       the real bundle: 62 layers decode as gtnd.py, 3170 real sign plates and 465 speed cameras parse identically.
-- [x] JS: `src/bundle.js`, same, in `signs.js`, `roads.js` (surfaces), `buildings.js`; node tests with fixture cells written by `bake/gtnd.py` (`legacy-js/tests/fixtures/make_bundle.py`) (2026-12-08).
+- [x] ~~JS: `src/bundle.js`~~ removed 2026-12-08 on the owner's word: the JS game stays lightweight and asks the live
+      services directly, like before.
 - [x] The manifest is read once; a missing cell is asked once per visit (404 is cached).
 
 ### 4. New data in the game

@@ -1,7 +1,8 @@
 # Bundled map data (GTND)
 
 _Updated 2026-12-08._ Norway's NVDB and OSM data, downloaded once, packed per 8 km cell and served next to the games
-on GitHub Pages, so the games need the slow public services only where the bundle has nothing.
+on GitHub Pages, so the Unity game needs the slow public services only where the bundle has nothing. The JS game stays lightweight
+and asks the live services directly.
 Plan and measurements: [tasks/plan_20261208_bundled_data.md](../tasks/plan_20261208_bundled_data.md).
 
 ## Making it
@@ -18,7 +19,7 @@ Plan and measurements: [tasks/plan_20261208_bundled_data.md](../tasks/plan_20261
 
 Downloaded files are untrusted: the scripts are run with `python3 -I` and keep raw data in `~/rally-bake/raw`.
 
-## Layout (under `data/` next to the games: JS `./data/`, Unity `../data/`)
+## Layout (Unity reads `../data/` next to its build; the raw downloads and the baked data stay on this machine in `~/rally-bake/`)
 
 ```
 manifest.json           {"format": 2, "cell": 8192, "built": "2026-12-08T…Z", "sources": {...},

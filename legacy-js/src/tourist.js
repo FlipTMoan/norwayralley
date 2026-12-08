@@ -1,12 +1,11 @@
 /**
  * The National Tourist Routes (NVDB 777 Turistveg) for the start screen's TOURIST ROUTE picker (owner 2026-12-08:
- * pick one from a dropdown / search). From the map data bundle's Norway-wide file, else NVDB in one cached request.
+ * pick one from a dropdown / search). From NVDB in one cached request.
  * A route becomes a stage from one end to the other (OSRM), like a route picked on the map. The Unity game has the
  * same logic (NvdbSource.FetchTouristRoutes / ParseTouristRoute); keep the two alike.
  */
 import { cachedJson } from './cache.js';
 import { utmInverse } from './geo.js';
-import { bundleGlobalNvdb } from './bundle.js';
 
 const NVDB_777 = 'https://nvdbapiles.atlas.vegvesen.no/vegobjekter/api/v4/vegobjekter/777?srid=5973&inkluder=geometri,egenskaper&antall=100';
 const NVDB_HEADERS = { 'X-Client': 'norwayralley', Accept: 'application/json' };
@@ -53,6 +52,6 @@ export function parseTouristRoute(obj) {
 
 /** All National Tourist Routes, sorted by name. */
 export async function fetchTouristRoutes({ signal } = {}) {
-  const data = (await bundleGlobalNvdb(777)) || await cachedJson(NVDB_777, { headers: NVDB_HEADERS }, { kind: 'nvdb', signal });
+  const data = await cachedJson(NVDB_777, { headers: NVDB_HEADERS }, { kind: 'nvdb', signal });
   return (data.objekter || []).map(parseTouristRoute).filter(Boolean).sort((p, q) => p.name.localeCompare(q.name, 'nb'));
 }

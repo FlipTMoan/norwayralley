@@ -5,7 +5,6 @@ import { carveProfile, smoothRoadHeights, assignEdgeHeights, LANES, SHOULDER } f
 import { wetCore, markBridgeSpans, bridgeRaw, applyBridgeProfile, buildBridgeMesh } from './bridges.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { cachedJson } from './cache.js';
-import { bundleNvdb } from './bundle.js';
 
 /**
  * Real roads from OpenStreetMap for the streamed world.
@@ -603,14 +602,11 @@ export async function fetchRoadSurfaces({ minLat, minLon, maxLat, maxLon }, { ti
   const timer = setTimeout(() => controller.abort(), timeout);
   const out = [];
   try {
-    const kartutsnitt = `${minE.toFixed(0)},${minN.toFixed(0)},${maxE.toFixed(0)},${maxN.toFixed(0)}`;
-    // The map data bundle answers like one complete page (no `neste`), so the loop ends after it.
-    const bundled = await bundleNvdb(241, kartutsnitt);
-    let url = `${NVDB_SURFACE_URL}?kartutsnitt=${kartutsnitt}&srid=5973&inkluder=geometri,egenskaper&antall=1000`;
+    let url = `${NVDB_SURFACE_URL}?kartutsnitt=${minE.toFixed(0)},${minN.toFixed(0)},${maxE.toFixed(0)},${maxN.toFixed(0)}&srid=5973&inkluder=geometri,egenskaper&antall=1000`;
     for (let page = 0; url && page < 10; page++) {
       let data;
       try {
-        data = bundled || await cachedJson(url, { headers: { 'X-Client': 'norwayralley', Accept: 'application/json' } }, { kind: 'nvdb', signal: controller.signal });
+        data = await cachedJson(url, { headers: { 'X-Client': 'norwayralley', Accept: 'application/json' } }, { kind: 'nvdb', signal: controller.signal });
       } catch {
         break;
       }
