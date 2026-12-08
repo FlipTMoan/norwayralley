@@ -4,6 +4,14 @@ _Updated 2026-12-08 (both versions: drive a National Tourist Route picked from a
 
 ## 2026-12-08
 
+### Map data bundle: all 32 NVDB types baked
+- Every requested NVDB type downloaded for the whole of Norway (lane/edge markings, sidewalks, bus shelters, lay-bys,
+  bridges, tunnels, ferry quays and connections, speed bumps, crossings, wildlife danger, curvature and gradient,
+  tourist routes, place names, plus the 13 the games already read), without a block. NVDB cells 131 MB, whole bundle
+  ~455 MB; sizes per layer in tasks/plan_20261208_bundled_data.md.
+- Tourist routes (777) and ferry connections (770) are only in global/global.gtnd: in the cells they cost 11.6 MB.
+- `download_nvdb.py`: a page that keeps failing ends only its own type (resumable); it stopped the whole download.
+
 ### Both versions: National Tourist Routes
 - The start screen lists the 18 National Tourist Routes (NVDB 777 Turistveg, from the bundle's global file or one NVDB
   request): Unity under MY ROUTES with a SEARCH field and DRIVE per route, the JS game as a type-or-pick field with

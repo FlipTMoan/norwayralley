@@ -42,6 +42,30 @@ referencing is phase 5 (it saves ~30 MB of ~250 but needs the geometry cutting i
 | OSM land use, natural, water, waterways, power | ~2.5 M | 60–100 MB |
 | **Total** | | **~230–300 MB** (GitHub Pages site limit 1 GB; Unity build 41 MB) |
 
+**Measured after the full bake (2026-12-08 05:40Z; 32 NVDB types, all downloaded without a block):** NVDB cells
+131 MB in 5042 cells, OSM 252 MB + roads 68 MB, global.gtnd 0.49 MB, dictionaries 2.4 MB: **~455 MB**. New layers:
+
+| Layer | Objects | Packed | Use in the game |
+|---|---|---|---|
+| 99 lane / edge markings (lines) | 196 k | 11.2 MB | centre / edge line type per stretch (solid, dashed, none) |
+| 519 marking points (arrows, text) | 146 k | 1.9 MB | painted arrows and words at junctions |
+| 48 sidewalks / paths | 58 k | 1.2 MB | kerbs and pavements beside town roads |
+| 25 bus shelters | 17 k | 0.6 MB | shelter props |
+| 47 lay-bys / bus stops | 78 k | 2.0 MB | widened shoulder; a place to stop in free roam |
+| 60 bridges | 29 k | 1.8 MB | bridge extents cross-checked with OSM |
+| 581 / 67 / 69 tunnels | 1.3 k + 6 k + 2 k | 1.6 MB | tunnel extents and tunnel lights |
+| 64 ferry quays | 0.7 k | 0.06 MB | a stage ends at the quay |
+| 770 ferry connections | 140 | global | ferries on the route map |
+| 103 speed bumps | 38 k | 0.5 MB | bumps in the road surface |
+| 174 pedestrian crossings | 30 k | 0.6 MB | zebra markings |
+| 291 wildlife danger | 1.2 k | 0.4 MB | **done**: moose / deer / reindeer there |
+| 639 / 640 / 825 curvature, gradient | 747 k + 773 k + 499 k | 27.8 MB | surveyed bend radius and gradient; pace notes |
+| 777 tourist routes | 18 | global | **done**: search + DRIVE |
+| 343 place names | 31 k | 1.0 MB + global | instant route search |
+
+The first bake also put 777 and 770 into the cells: 11.6 MB for 18 routes, each copied into every cell it crosses.
+They are now only in global.gtnd (`GLOBAL_ONLY_TYPES` in bake_nvdb.py).
+
 ## Format: GTND cells
 
 - Grid: EPSG:25833, cells of 8192 m (4 × 4 game tiles of 2048 m), cell (i, j) = E ∈ [8192 i, 8192 (i+1)), N likewise.
@@ -70,12 +94,12 @@ referencing is phase 5 (it saves ~30 MB of ~250 but needs the geometry cutting i
 - [x] NVDB catalogue (427 types) and Norway-wide counts of 62 candidates: `~/rally-bake/raw/catalog/`.
 
 ### 2. Bake
-- [ ] `bake/gtnd.py`: the cell writer and a reader (round-trip test), shared by the bakers.
-- [ ] `bake/bake_nvdb.py`: pages → cells (group `nvdb`), layers per type; measure real sizes.
-- [ ] `bake/bake_osm.py`: pbf → GeoPackage with `ogr2ogr` (own `osmconf.ini` with the tags the games read) → cells
+- [x] `bake/gtnd.py`: the cell writer and a reader (round-trip test), shared by the bakers.
+- [x] `bake/bake_nvdb.py`: pages → cells (group `nvdb`), layers per type; measure real sizes.
+- [x] `bake/bake_osm.py`: pbf → GeoPackage with `ogr2ogr` (own `osmconf.ini` with the tags the games read) → cells
       (groups `osm`, `roads`); multipolygons as relations with outer/inner members like Overpass `out geom`.
-- [ ] `bake/bake_global.py`: tourist routes (name, geometry 5 m), ferry connections, place names (name, kind, position).
-- [ ] `bake/publish_data.sh`: zip `data/`, upload to the GitHub release `data-bundle`; `pages.yml` unpacks it to `/data/`
+- [x] `bake/bake_global.py`: tourist routes (name, geometry 5 m), ferry connections, place names (name, kind, position).
+- [ ] `bake/publish_data.sh` (written; not run yet: waits for the owner's go to publish): zip `data/`, upload to the GitHub release `data-bundle`; `pages.yml` unpacks it to `/data/`
       (like the Unity build). Never in git.
 
 ### 3. Games read the bundle (both)
@@ -85,12 +109,12 @@ referencing is phase 5 (it saves ~30 MB of ~250 but needs the geometry cutting i
       Done 2026-12-08: 11 EditMode tests (fixtures by `Tests/EditMode/Geo/Fixtures/Bundle/make_fixtures.py`); checked on
       the real bundle: 62 layers decode as gtnd.py, 3170 real sign plates and 465 speed cameras parse identically.
 - [x] JS: `src/bundle.js`, same, in `signs.js`, `roads.js` (surfaces), `buildings.js`; node tests with fixture cells written by `bake/gtnd.py` (`legacy-js/tests/fixtures/make_bundle.py`) (2026-12-08).
-- [ ] The manifest is read once; a missing cell is asked once per visit (404 is cached).
+- [x] The manifest is read once; a missing cell is asked once per visit (404 is cached).
 
 ### 4. New data in the game
-- [ ] Wildlife danger stretches (291): moose (and deer where the stretch says hjort) appear near the road there,
+- [x] Wildlife danger stretches (291): moose (and deer where the stretch says hjort) appear near the road there,
       using the existing animal actors; warning sign already from NVDB signs.
-- [ ] National Tourist Routes (777): a searchable dropdown on the start screen (both games) builds the stage along
+- [x] National Tourist Routes (777): a searchable dropdown on the start screen (both games) builds the stage along
       the chosen route.
 - [ ] Place names (343 + Kartverket SSR fallback): instant route search from `global.gtnd`.
 - [ ] Ferry connections (770) and quays (64): shown on the route map; a stage ends at a quay instead of driving into the fjord.

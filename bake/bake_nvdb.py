@@ -26,6 +26,9 @@ KEEP_PROPS = {9527, 1894, 1958, 1147, 11583, 2021, 1883, 1874, 1272, 1216, 3895,
               1875, 9519, 9520, 5530, 1970, 1714, 1271, 1910, 5556, 9800, 5555, 9537}
 EXISTING_TYPES = {96, 105, 241, 838, 583, 87, 181, 86, 89, 90, 91, 162, 823}
 FULL_LOCATION_TYPES = {162, 823}
+# Long lines read whole from global/global.gtnd (bake_global.py), never per cell: the 18 tourist routes cost 11.6 MB
+# copied into each of the 1137 cells along them (2026-12-08); ferry connections likewise.
+GLOBAL_ONLY_TYPES = {777, 770}
 # The location values each type's parser reads (signs: the side of the road; road lines: road-user group and separated
 # carriageways); the new types keep side and direction for later use.
 LOC_KEYS = {96: ("_side",), 105: ("_tg", "_al"), 241: ("_tg", "_al"), 838: ("_tg", "_al"), 583: ("_tg", "_al"),
@@ -222,7 +225,7 @@ def main():
     keep = wanted_props(catalog)
     if not a.join_only:
         done = [int(os.path.basename(os.path.dirname(f))) for f in glob.glob(os.path.join(a.raw, "nvdb", "*", "DONE"))]
-        types = [int(t) for t in a.types.split(",")] if a.types else sorted(done)
+        types = [int(t) for t in a.types.split(",")] if a.types else sorted(set(done) - GLOBAL_ONLY_TYPES)
         for t in types:
             t0 = time.time()
             n, c = bake_type(t, a.raw, a.work, keep.get(t, set()))

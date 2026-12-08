@@ -734,3 +734,9 @@
 - Rule: find the pid without matching yourself, then kill it:
   `pid=$(ps -eo pid,args | awk '/python3 -I bake\/download_nvdb.py/ && !/awk/ {print $1}'); [ -n "$pid" ] && kill $pid`,
   or by port: `ss -ltnp | grep ':8095'`. Never `pkill -f` with a pattern that appears in the same command.
+
+## 2026-12-08: one stubborn page stopped the whole NVDB download
+- Type 99 hit connection resets on one page through all 8 retries; `get()` raised RuntimeError, which `run()` did not
+  catch, so `ex.map` re-raised it and every worker stopped (12 of 33 types done). The page answered fine minutes later.
+- Rule: in a multi-item batch job, a failure of one item ends that item only (logged, resumable), never the batch;
+  only "the service says stop" (403 / repeated 429) is allowed to stop everything.

@@ -139,6 +139,8 @@ def main():
             except Blocked as e:
                 open(os.path.join(a.out, "nvdb", "BLOCKED"), "a").write(f"{t}: {e}\n")
                 return f"{t}: STOPPED - {e}"
+            except RuntimeError as e:   # one page kept failing (connection resets): this type waits for the next run
+                return f"{t}: FAILED, resumable - {e}"
         for msg in ex.map(run, order):
             print(msg, flush=True)
 

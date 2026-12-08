@@ -21,7 +21,7 @@ Downloaded files are untrusted: the scripts are run with `python3 -I` and keep r
 ## Layout (under `data/` next to the games: JS `./data/`, Unity `../data/`)
 
 ```
-manifest.json           {"format": 1, "cell": 8192, "built": "2026-12-08T…Z", "sources": {...},
+manifest.json           {"format": 2, "cell": 8192, "built": "2026-12-08T…Z", "sources": {...},
                          "groups": {"nvdb": {"layers": ["nvdb96", …], "cells": ["30_811", …]}, "osm": {…}, "roads": {…}},
                          "covered": ["30_811", …],   (every cell within 12 km of Norway's outline, land or sea)
                          "attribution": "…"}
@@ -29,7 +29,8 @@ dict/<layer>.json       the layer's common property values for all of Norway: {k
 nvdb/<i>_<j>.gtnd       layers nvdb<type> (one per NVDB type present in the cell)
 osm/<i>_<j>.gtnd        layers osmb (buildings), osml (land cover), osmw (waterways, water relations), osmp (power lines)
 roads/<i>_<j>.gtnd      layer roads (OSM drivable roads)
-global/…                tourist routes, ferry connections, place names (bake_global.py)
+global/global.gtnd      layers nvdb777 (tourist routes), nvdb770 (ferry connections), nvdb343 (place names), read whole;
+                        777 and 770 are not in the cells (long lines would be copied into every cell they cross)
 ```
 
 Cell (i, j) covers EPSG:25833 E ∈ [8192 i, 8192 (i+1)), N ∈ [8192 j, 8192 (j+1)). An object is in every cell its
@@ -39,7 +40,7 @@ roads). Only a cell outside all of them (abroad) sends the ask to the live servi
 
 ## Cell format
 
-See the docstring of [gtnd.py](gtnd.py) (the reference writer and reader). Summary: `GTND`, u16 version 1, u16 layer
+See the docstring of [gtnd.py](gtnd.py) (the reference writer and reader). Summary: `GTND`, u16 version 2, u16 layer
 count, per layer name / raw length / packed length, then per layer one deflate-raw block. A layer is ten sections
 (uvarint length each): header JSON, ids, geometry types, parts, x, y, z, property columns, relations, extra JSON.
 Coordinates are delta zigzag varints of `(value − origin) / q`; rings come without their closing point.
