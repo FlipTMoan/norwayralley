@@ -2,8 +2,8 @@
 # Publish the baked map data (~/rally-bake/data, see bake/README.md) to GitHub Pages:
 #   1. zips it as data-bundle.zip (the cells are deflated already; zip stores them),
 #   2. uploads it to the GitHub release "data-bundle", replacing the previous zip,
-#   3. starts .github/workflows/pages.yml, which unpacks it to /norwayralley/data/ next to both games.
-# Needs: zip, gh logged in with push rights. Never in git: the bundle is ~250 MB.
+#   3. starts .github/workflows/pages.yml, which unpacks it to /norwayralley/data/ (read by the Unity version as ../data/).
+# Needs: zip, gh logged in with push rights. Never in git: the bundle is ~455 MB. Only the Unity version reads it; the JS game asks the live services.
 set -euo pipefail
 DATA="${1:-$HOME/rally-bake/data}"
 [ -f "$DATA/manifest.json" ] || { echo "no $DATA/manifest.json (run bake/bake_global.py)" >&2; exit 1; }
