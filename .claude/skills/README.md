@@ -20,6 +20,7 @@ owner's approval and a plan in `tasks/` first.
 
 | Skill | Use it when | Adapted from |
 |---|---|---|
+| check-road-surface-norms | road surface smooth and true to N100/N302 at crossings, junctions, turns; measurable checks | own (owner, 2026-12-09) |
 | `build-norwegian-driving-towns` | towns, villages, farms, churches, kerbs and road furniture look generic or un-Norwegian from the car | build-japanese-driving-towns (+ reference loop of build-retrofuturistic-3d-worlds) |
 | `texture-norwegian-landscapes` | ground surfaces, biome edges, tree line, snow line, shores, verges | texture-3d-game-landscapes |
 | `site-norwegian-structures` | houses on slopes, bridges, tunnels, avalanche galleries, quays: footprint, carve, ground and collider must agree | site-3d-game-structures |

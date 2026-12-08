@@ -1,0 +1,78 @@
+---
+name: check-road-surface-norms
+description: Make and keep the road surface of Grand Tour Norway smooth and true to Norwegian road norms (Statens vegvesen handbook N100 road and street design, N302 markings) - especially at street crossings, junction mouths, roundabouts, turns and bends, slip roads, bridges and tunnel mouths. Use whenever road meshes, grading, carving, junction pieces, kerbs, camber/banking or the terrain under roads change, and when the owner reports bumps, steps, gaps, terrain poking through, or odd-looking crossings and turns.
+---
+
+# Road surface: smooth, and built like a Norwegian road
+
+Owner, 2026-12-09: "we also need a way to make sure road cover is smooth and follows the road norms, especially at street
+crossings and turns". The road is what the player looks at most and what the car drives on: a 5 cm step makes the car
+jump (see JumpTests, `CarSim.GroundVyLambda`), terrain above the asphalt reads as a bug, and a crossing that no road
+engineer would build breaks the illusion. Smooth and norm-true are measured, not eyeballed.
+
+## Where the road is made (read these first)
+
+- Centre lines and grading: `Runtime/Roads/RoadNetwork.cs`, `RoadGraph.cs`, `ProfileGrader.cs` (Gaussian σ 60 m long
+  profile, embankments/cuttings), `NetworkFit.cs` (heights fitted over the network), `Bridges.cs`, `Tunnels.cs`.
+- Surface meshes: `RibbonMesh.cs` (ribbons, mitres, crown), `RibbonMesh.Junctions.cs` (junction pieces, kerb radii per
+  corner, fillets), `RibbonMesh.Union.cs` (Clipper2 union of clusters, medians), `RibbonMesh.Gaps.cs`, `RoadStubs.cs`,
+  `RoadMarkings.cs` (N302), `RoadWidths.cs` (NVDB 838/583 widths).
+- Constants: `Runtime/Core/RoadConstants.cs` (RoadLift, RoadRibbonLift, RoadCrown 0.06 m, CarveMargin, FillRun/CutRun,
+  EdgeTuck, CarveApron ...).
+- Terrain under the road: `World/TileWorld.cs` carve (CarveSegment, coarse tiles widen by CellM*1.5),
+  `World/TerrainTile.cs`, `Geo/Dem/BundleDem.cs` (coarse 20.48 m + generated noise), fine 1 m WCS tiles.
+- Ground the car reads: `IGround` / `ILayeredGround` (road ribbon lift, junction patches `IJunctionSurfaces`).
+- Tests: `Tests/EditMode/World/` RoadCover, RoadContinuity, RoadJoin, RoadJunction, JunctionMesh, JunctionUnion,
+  RibbonGround, RoadEdgeFit, ProfileGrader, RoadWidth tests.
+
+## The norms to hold (Statens vegvesen N100 / N302 - check the current edition before relying on a number)
+
+Values below are the usual design values; where the code differs, write down why (playability, data quality).
+
+| Item | Norwegian practice (verify in N100) | Check in the game |
+|---|---|---|
+| Cross slope (tverrfall) on straights | about 3 % from the crown (two-lane) or one-sided | crown/side slope of the ribbon; today only a 6 cm crown |
+| Superelevation (overhøyde) in bends | rises with design speed and falls with radius, rural max about 8 %, built up over a transition | **not modelled yet**: bends are flat across; propose a plan before adding |
+| Superelevation run-off | the cross slope rotates gradually (over the transition curve), never a step | no twist step between adjacent ribbon rows |
+| Vertical curves | crest/sag radii by design speed: long, smooth; no kinks | grade change per sample; crest radius vs speed (JumpTests crest) |
+| Lane / road width | lanes about 3.0-3.5 m, shoulders by road class; NVDB widths are real | `RoadWidths`, NVDB 838/583 |
+| Junction corner radius | by design vehicle and road class: small in towns, larger on main roads (lorry turning) | kerb/edge radius per corner in `RibbonMesh.Junctions` |
+| Minor road entering a major road | minor road's grade eased to the major road's cross slope over the last metres (a short flat "platform" before give-way) | the side road meets the main road's surface with no step or kink |
+| Kerbs (kantstein) | town streets: a raised kerb (typically 10-16 cm) with a lowered kerb at crossings | kerb carve band, `PieceDecals` |
+| Roundabouts | round, central island, outward cross slope | `JunctionKind` ring from the shape |
+| Markings | N302: centre line by speed, edge lines, give-way/stop lines, crossings (174) | `RoadMarkings` |
+
+## Measurable "smooth" (write these as tests, run them on real places)
+
+1. **No step**: along every drivable surface the height difference between neighbouring surface points is under
+   ~2 cm per 0.5 m (across seams between ribbon, junction piece, bridge deck, tunnel floor, fine/coarse terrain).
+2. **No kink**: slope change between consecutive 1 m samples along a lane under a bound set by design speed (a crest
+   that launches the car at the posted limit is a bug unless the real road does it).
+3. **No twist step**: cross slope changes gradually along the road (rotation per metre bounded).
+4. **Nothing above the asphalt**: terrain, verge, kerb apron or another road's skirt never above the road surface
+   inside the paved width (+ shoulder), on coarse and fine tiles, during and after streaming.
+5. **Crossings**: both roads' surfaces meet inside the junction piece within 1 cm; the minor road's last 10-20 m
+   flatten to the major road's cross slope; the corner kerb follows a circular arc of the chosen radius; no hole,
+   overlap flicker or double surface.
+6. **Turns**: the inside edge of a tight turn has no spike or fold (mitre clamp), the ribbon width stays the road's
+   width, markings follow the arc.
+
+Probe with the car itself too: drive the place at the speed limit with the `jump:` log (CarDiagnostics) and the
+LOG panel; any take-off on asphalt at or below the limit is a surface defect until proven otherwise.
+
+## Workflow
+
+1. Reproduce at a real spot (`?drive=LAT,LON` or a route) - junctions in a town grid, a hairpin (Trollstigen), a
+   motorway slip road, a bridge end, a tunnel mouth, a roundabout. Screenshot from the chase camera and from above.
+2. Measure with a test before changing code: sample the built surface (ribbon + pieces + terrain) on a grid along the
+   road and assert the checks above; make it fail on the defect.
+3. Fix the root cause (grading, piece geometry, carve band, seam heights) - not a bigger lift or margin, which only
+   hides the defect and makes the road float.
+4. Re-run all EditMode tests; re-check the same spots in the browser (dev build, localhost:8091) and drive them.
+5. Record the place and the fix in `unity/README-world.md` (roads section); norm deviations go in a table there.
+
+## Project rules
+
+Plans for non-trivial changes in `tasks/<name>_<yyyymmdd>.md`; lessons in `tasks/lessons.md`; docs (README.md,
+ARCHITECTURE.md, unity/README*.md, help text) updated with behaviour changes; tests before "done"; verify in the
+browser; never `git add -A`; push only when asked; one Unity batchmode process at a time (`flock ~/rally-bake/unity.lock`).
