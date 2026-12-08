@@ -90,6 +90,45 @@ namespace Rally.World
             return moved;
         }
 
+        /// <summary>
+        /// How far (0..1) the eye can go along <paramref name="from"/> → <paramref name="to"/> (UTM plan view, heights in metres)
+        /// before it enters a house of <paramref name="set"/>: a point counts as in a house when it is inside the footprint ring
+        /// and lower than the ground under it plus the house's height (<paramref name="groundAt"/>, by UTM). Sampled every
+        /// <paramref name="step"/> metres; 1 when the line is clear. The chase camera behind a car pressed against a house
+        /// otherwise sat inside the wall and saw only white boards (owner, 2026-12-08, Pages).
+        /// </summary>
+        public static float ClearFraction(BuildingSet set, double2 from, double2 to, float fromY, float toY, System.Func<double2, float> groundAt, float step = 0.25f)
+        {
+            if (set == null) return 1f;
+            var d = to - from;
+            float len = (float)math.length(d);
+            if (len < 1e-3f) return 1f;
+            int steps = math.max(1, (int)math.ceil(len / step));
+            float clear = 1f;
+            for (int b = 0; b < set.Boxes.Count && b < set.Rings.Count; b++)
+            {
+                var box = set.Boxes[b];
+                // Skip houses the whole segment passes far from (distance from the box centre to the segment).
+                var rel0 = (float2)(from - box.Centre);
+                float tc = math.clamp(-math.dot(rel0, (float2)d) / (len * len), 0f, 1f);
+                float r = box.HalfLength + box.HalfWidth;
+                if (math.lengthsq(rel0 + (float2)d * tc) > r * r) continue;
+                var ring = set.Rings[b];
+                for (int k = 1; k <= steps; k++)
+                {
+                    float t = (float)k / steps;
+                    if (t >= clear) break;
+                    var p = from + d * t;
+                    if (!Inside((float2)(p - box.Centre), ring)) continue;
+                    float y = math.lerp(fromY, toY, t);
+                    if (y > groundAt(p) + box.Height) continue;
+                    clear = (float)(k - 1) / steps;
+                    break;
+                }
+            }
+            return clear;
+        }
+
         /// <summary>Even-odd point in ring (Geometry2D.PointInRing for an array).</summary>
         public static bool Inside(float2 p, float2[] ring)
         {

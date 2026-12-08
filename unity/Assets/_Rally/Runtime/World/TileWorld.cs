@@ -1101,6 +1101,29 @@ namespace Rally.World
             return math.any(push != 0f);
         }
 
+        /// <summary>
+        /// The eye position on the line from <paramref name="pivot"/> (at the car) to <paramref name="eye"/> (world space) moved
+        /// in front of the first house in the way (<see cref="Footprints.ClearFraction"/>), so the chase camera never sits inside
+        /// a wall. <paramref name="eye"/> itself when the line is clear.
+        /// </summary>
+        Func<double2, float> groundAtUtm;
+        public Vector3 ClearView(Vector3 pivot, Vector3 eye)
+        {
+            var a = FloatingOrigin.ToUtm(new float2(pivot.x, pivot.z));
+            var b = FloatingOrigin.ToUtm(new float2(eye.x, eye.z));
+            footprintTiles.Clear();
+            for (int i = 0; i < 2; i++)
+            {
+                var p = i == 0 ? a : b;
+                if (Tiles.TryGetValue(TileKey.At(TileKind.Coarse, p), out var t) && !footprintTiles.Contains(t)) footprintTiles.Add(t);
+            }
+            float clear = 1f;
+            groundAtUtm ??= u => HeightAt(FloatingOrigin.ToWorldXZ(new Utm33(u.x, u.y)));   // made once: ClearView runs every frame
+            foreach (var t in footprintTiles)
+                clear = math.min(clear, Footprints.ClearFraction(((TileView)t.UserData).Buildings, new double2(a.E, a.N), new double2(b.E, b.N), pivot.y, eye.y, groundAtUtm));
+            return clear >= 1f ? eye : Vector3.Lerp(pivot, eye, clear);
+        }
+
         public bool IsLoaded(float2 xz) => TileFor(TileKind.Coarse, FloatingOrigin.ToUtm(xz)) != null;
 
         /// <summary>Trees within a radius of a world XZ, for the car's collision code (see also TreeColliderPool).</summary>

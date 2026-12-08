@@ -77,5 +77,31 @@ namespace Rally.Tests.World
             Assert.IsTrue(Footprints.PushOutOfSet(set, new double2(1001, 2001), North, HL, HW, 0.5f, ref push));
             Assert.AreEqual(0f, Footprints.Depth(new float2(1, 1) + push, North, HL, HW, Square));
         }
+    
+        static BuildingSet OneHouse()
+        {
+            var set = new BuildingSet();
+            set.Boxes.Add(new FootprintBox { Centre = new double2(1000, 2000), Yaw = math.PI / 2, HalfLength = 6, HalfWidth = 4, Height = 6 });
+            set.Rings.Add(Square);
+            return set;
+        }
+
+        [Test]
+        public void TheChaseEyeStopsInFrontOfAHouseBetweenItAndTheCar()
+        {
+            // Car 2 m south of the south wall (y = 1996), eye 10 m north of the car: the line enters the house at 2 m.
+            float f = Footprints.ClearFraction(OneHouse(), new double2(1000, 1994), new double2(1000, 2004), 1f, 3f, _ => 0f);
+            Assert.That(f * 10f, Is.InRange(1.6f, 2.0f), "the eye stays on the car's side of the wall");
+        }
+
+        [Test]
+        public void AClearLineOrAnEyeAboveTheRoofIsLeftAlone()
+        {
+            var set = OneHouse();
+            Assert.AreEqual(1f, Footprints.ClearFraction(set, new double2(1020, 1994), new double2(1020, 2004), 1f, 3f, _ => 0f), "beside the house");
+            Assert.AreEqual(1f, Footprints.ClearFraction(set, new double2(1000, 1990), new double2(1000, 1999), 8f, 9f, _ => 0f), "over the roof (6 m)");
+            Assert.AreEqual(1f, Footprints.ClearFraction(set, new double2(1000, 1994), new double2(1000, 2004), 1f, 3f, _ => -10f),
+                "the house stands on its own ground: 10 m lower ground puts the line above its roof");
+        }
     }
 }

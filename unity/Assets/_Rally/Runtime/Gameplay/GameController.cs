@@ -1340,6 +1340,7 @@ namespace Rally.Gameplay
             Rig.Target = car.transform;
             Rig.GroundHeight = world.HeightAt;
             Rig.Tunnel = world.TunnelAt;
+            Rig.ClearView = world.ClearView;
             if (Hud != null) Rig.OverUi = Hud.IsOverUi;
             Rig.SeatEye = (Vector3)car.Spec.Eye;
             // Behind a tall car (the Ford Ranger, 2.06 m) the chase camera at 2.4 m looked along its roof and saw no road

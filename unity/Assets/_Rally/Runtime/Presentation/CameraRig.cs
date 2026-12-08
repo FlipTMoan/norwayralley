@@ -50,6 +50,8 @@ namespace Rally.Presentation
         public System.Func<float2, float> GroundHeight;
         /// <summary>Set by the world (ILayeredGround.TunnelAt): in a road tunnel the chase camera stays inside the tube.</summary>
         public Rally.Core.TunnelQuery Tunnel;
+        /// <summary>Set by the world (TileWorld.ClearView): the chase eye moved in front of a house between it and the car.</summary>
+        public System.Func<Vector3, Vector3, Vector3> ClearView;
         /// <summary>Set by the game (HudController.IsOverUi): a press that starts on a button or menu does not turn the view.</summary>
         public System.Func<Vector2, bool> OverUi;
 
@@ -109,6 +111,12 @@ namespace Rally.Presentation
                     transform.position = chasePos;
                     transform.LookAt(t.position + Vector3.up * ChaseLookUp + ahead);
                     Orbit(t.position + Vector3.up * ChaseLookUp, 0.6f);
+                    if (ClearView != null)
+                    {
+                        var pivot = t.position + Vector3.up * ChaseLookUp;
+                        var eye = ClearView(pivot, transform.position);
+                        if (eye != transform.position) transform.position = eye;   // keeps the look direction
+                    }
                     ApplyShake(dt);
                     break;
                 }
