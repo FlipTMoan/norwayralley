@@ -820,3 +820,13 @@ log lists any shader that fails for GLES 3.0. Known cost of the fallback: `Textu
 - **Far away:** the terrain shader tints the verge terrace in the same drift noise with the three main flower colours of
   the palette at the camera (`_VergeFlowers`, `_VergeShare`, `_VergeOrigin`; `VergeRules.Drift` / `PatchPick` are the C#
   twins), from 90 m out. The flat band past the shoulder is painted half as gravel-grey as before.
+
+## Wildlife danger stretches (2026-12-08)
+
+NVDB 291 Viltfare is the road authority's list of stretches where wild animals often cross, with the species (Art 2221:
+Elg, Hjort, Rådyr, Rein). `GameController.AddSectorPlans` asks for the stretches along each new route sector
+(`NvdbSource.FetchWildlife`, the map data bundle first), marks the route every 25 m that lies within 40 m of one, and
+`SpawnRules.Plan` makes the encounters there that species (moose for Elg, deer for Hjort and Rådyr, reindeer for Rein)
+and `WildlifeBoost` (3) times as frequent, still 150 m apart and never in water or a settlement. Planning waits for the
+answer, which arrives long before the car does (actors appear 350 m ahead); without it the sector is planned as before.
+

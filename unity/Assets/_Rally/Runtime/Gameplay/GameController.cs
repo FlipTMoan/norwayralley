@@ -1189,7 +1189,73 @@ namespace Rally.Gameplay
         {
             if (actors == null) actors = new ActorManager(link.Seed ^ 0x5EEDUL, RoadAt);
             float latitude = (float)Proj.ToLatLon(anchor).Lat;
-            actors.AddPlans(SpawnRules.Plan(link.Seed, sector, s0, s1, CoverAt, PavedAt, latitude, ActorDensity));
+            if (surfaceSource == null) { actors.AddPlans(SpawnRules.Plan(link.Seed, sector, s0, s1, CoverAt, PavedAt, latitude, ActorDensity)); return; }
+            PlanWithWildlife(actors, sector, s0, s1, latitude);
+        }
+
+        /// <summary>Metres from the route within which a wildlife danger stretch (NVDB 291) counts as the road's own.</summary>
+        const float WildlifeReach = 40f;
+
+        /// <summary>
+        /// A sector's encounters with the wildlife danger stretches along it (NVDB 291 Viltfare, from the bundle or NVDB): moose
+        /// where it says Elg, three times as often (SpawnRules.WildlifeBoost). Planned when the stretches are in, which is well
+        /// before the car gets there (actors appear 350 m ahead); without them (offline, NVDB down) the sector is planned as before.
+        /// </summary>
+        async void PlanWithWildlife(ActorManager owner, int sector, float s0, float s1, float latitude)
+        {
+            Func<float, ActorKind?> wildlifeAt = null;
+            try
+            {
+                double minE = double.MaxValue, minN = double.MaxValue, maxE = double.MinValue, maxN = double.MinValue;
+                var samples = new List<(float s, Utm33 p)>();
+                for (float s = s0; s <= s1; s += SpawnRules.SampleStep)
+                {
+                    var p = FloatingOrigin.ToUtm(route.SampleAtDistance(s).XZ);
+                    samples.Add((s, p));
+                    minE = math.min(minE, p.E); maxE = math.max(maxE, p.E); minN = math.min(minN, p.N); maxN = math.max(maxN, p.N);
+                }
+                if (samples.Count > 0)
+                {
+                    var b = new Bounds25833(minE - WildlifeReach, minN - WildlifeReach, maxE + WildlifeReach, maxN + WildlifeReach);
+                    using var cts = new CancellationTokenSource(NvdbSource.TimeoutMs);
+                    var stretches = await surfaceSource.FetchWildlife(b, cts.Token);
+                    if (stretches.Count > 0) wildlifeAt = WildlifeAlong(samples, stretches);
+                }
+            }
+            catch (Exception e) { RallyLog.Info($"actors: wildlife stretches unavailable ({e.Message}); sector {sector} planned without them"); }
+            if (owner != actors) return;   // a new stage or a restart since: its own plans are in
+            owner.AddPlans(SpawnRules.Plan(link.Seed, sector, s0, s1, CoverAt, PavedAt, latitude, ActorDensity, wildlifeAt));
+        }
+
+        /// <summary>Route s → the species of the wildlife stretch within <see cref="WildlifeReach"/> of the route there (samples every 25 m).</summary>
+        static Func<float, ActorKind?> WildlifeAlong(List<(float s, Utm33 p)> samples, List<NvdbSource.WildlifeStretch> stretches)
+        {
+            var kinds = new ActorKind?[samples.Count];
+            int hits = 0;
+            for (int i = 0; i < samples.Count; i++)
+            {
+                var p = samples[i].p;
+                foreach (var w in stretches)
+                {
+                    var kind = SpawnRules.WildlifeKind(w.Species);
+                    if (kind == null) continue;
+                    for (int k = 0; k + 1 < w.Points.Count; k++)
+                        if (DistanceToSegment(p, w.Points[k], w.Points[k + 1]) < WildlifeReach) { kinds[i] = kind; break; }
+                    if (kinds[i] != null) { hits++; break; }
+                }
+            }
+            if (hits == 0) return null;
+            float s0 = samples[0].s;
+            RallyLog.Info($"actors: {hits * SpawnRules.SampleStep / 1000f:0.0} km of wildlife danger stretches along the sector");
+            return s => { int i = (int)math.round((s - s0) / SpawnRules.SampleStep); return i >= 0 && i < kinds.Length ? kinds[i] : null; };
+        }
+
+        static double DistanceToSegment(Utm33 p, Utm33 a, Utm33 b)
+        {
+            double dx = b.E - a.E, dy = b.N - a.N, len2 = dx * dx + dy * dy;
+            double t = len2 > 0 ? math.clamp(((p.E - a.E) * dx + (p.N - a.N) * dy) / len2, 0, 1) : 0;
+            double ex = a.E + t * dx - p.E, ey = a.N + t * dy - p.N;
+            return math.sqrt(ex * ex + ey * ey);
         }
 
         /// <summary>ActorManager's view of the route: a point s metres along it with the road's heading and half width.</summary>

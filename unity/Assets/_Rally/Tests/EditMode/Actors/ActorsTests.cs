@@ -37,6 +37,41 @@ namespace Rally.Tests.Edit.Actors
         }
 
         [Test]
+        public void WildlifeStretchesSendTheirSpeciesMoreOften()
+        {
+            // A moose stretch (NVDB 291, Art Elg) from 5 to 15 km of a 20 km pasture sector: the stretch gets moose, about
+            // WildlifeBoost times the usual density; outside it nothing changes (owner 2026-12-08: show moose there).
+            CoverKind pasture(float s, float side) => CoverKind.Pasture;
+            ActorKind? moose(float s) => s >= 5000 && s < 15000 ? ActorKind.Moose : (ActorKind?)null;
+            var plain = SpawnRules.Plan(11, 2, 0, 20000, pasture, _ => false, 61, 2);
+            var wild = SpawnRules.Plan(11, 2, 0, 20000, pasture, _ => false, 61, 2, moose);
+            int inPlain = plain.FindAll(p => p.S >= 5000 && p.S < 15000).Count;
+            var inWild = wild.FindAll(p => p.S >= 5000 && p.S < 15000);
+            Assert.IsTrue(inWild.TrueForAll(p => p.Kind == ActorKind.Moose), "all of the stretch's encounters are its species");
+            Assert.Greater(inWild.Count, inPlain * 2, "denser on the stretch");
+            Assert.IsFalse(plain.Exists(p => p.Kind == ActorKind.Moose && (p.S < 5000 || p.S >= 15000)), "pasture alone sends no moose");
+            var again = SpawnRules.Plan(11, 2, 0, 20000, pasture, _ => false, 61, 2, moose);
+            Assert.AreEqual(wild.Count, again.Count, "deterministic");
+            for (int i = 1; i < wild.Count; i++) Assert.GreaterOrEqual(wild[i].S - wild[i - 1].S, 149.9f, "the usual gap");
+            var empty = SpawnRules.Plan(11, 2, 0, 20000, pasture, _ => false, 61, 2, _ => null);
+            Assert.AreEqual(plain.Count, empty.Count, "no stretch: the plan of before");
+        }
+
+        [Test]
+        public void WildlifeSpeciesFromNvdb()
+        {
+            Assert.AreEqual(ActorKind.Moose, SpawnRules.WildlifeKind("Elg"));
+            Assert.AreEqual(ActorKind.Deer, SpawnRules.WildlifeKind("Hjort"));
+            Assert.AreEqual(ActorKind.Deer, SpawnRules.WildlifeKind("Rådyr"));
+            Assert.AreEqual(ActorKind.Reindeer, SpawnRules.WildlifeKind("Rein"));
+            Assert.IsNull(SpawnRules.WildlifeKind(null));
+            var w = Rally.Geo.NvdbSource.ParseWildlife(Rally.Geo.Json.ParseObject(
+                "{\"id\":1,\"geometri\":{\"wkt\":\"LINESTRING Z (262000 6649000 10, 262500 6649100 12)\"},\"egenskaper\":[{\"id\":2221,\"verdi\":\"Elg\"}]}"));
+            Assert.AreEqual("Elg", w.Species);
+            Assert.AreEqual(2, w.Points.Count);
+        }
+
+        [Test]
         public void EncountersKeepTheirGapAndStayInsideTheSector()
         {
             var plans = SpawnRules.Plan(1, 3, 1000, 6000, Forest, _ => false, 59, 4);

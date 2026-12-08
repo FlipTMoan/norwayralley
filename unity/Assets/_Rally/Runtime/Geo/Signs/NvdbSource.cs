@@ -205,6 +205,34 @@ namespace Rally.Geo
             return rest.Length > 0 ? rest : null;
         }
 
+        /// <summary>NVDB 291 Viltfare: a stretch of road where wild animals often cross, and which (Art 2221: Elg, Hjort, Rein, Rådyr).</summary>
+        public const int TypeWildlife = 291, PropWildlifeSpecies = 2221;
+
+        /// <summary>A wildlife danger stretch: its species as NVDB names it and its line (UTM 33).</summary>
+        public sealed class WildlifeStretch { public string Species; public List<Utm33> Points; }
+
+        /// <summary>
+        /// The wildlife danger stretches in the bounds (the bundle first, like every NVDB type). The game sends that species
+        /// across the road there more often (Rally.Actors.SpawnRules): moose where NVDB says Elg (owner 2026-12-08).
+        /// </summary>
+        public async Task<List<WildlifeStretch>> FetchWildlife(Bounds25833 bounds, CancellationToken ct)
+        {
+            var list = new List<WildlifeStretch>();
+            foreach (var o in await FetchObjects(TypeWildlife, bounds, ct, "geometri,egenskaper,lokasjon"))
+            {
+                var w = ParseWildlife(o);
+                if (w != null) list.Add(w);
+            }
+            return list;
+        }
+
+        public static WildlifeStretch ParseWildlife(Dictionary<string, object> obj)
+        {
+            var g = Wkt.Parse(obj.Obj("geometri")?.Str("wkt"));
+            if (g == null || g.Points.Count < 2) return null;
+            return new WildlifeStretch { Species = Property(obj, PropWildlifeSpecies), Points = g.Points };
+        }
+
         static string Property(Dictionary<string, object> obj, int id)
         {
             var props = obj.Arr("egenskaper");
