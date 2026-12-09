@@ -16,6 +16,7 @@ Plan and measurements: [tasks/plan_20261208_bundled_data.md](../tasks/plan_20261
 | NVDB cells | `python3 -I bake/bake_nvdb.py` | `~/rally-bake/data/nvdb/` |
 | OSM cells | `python3 -I bake/bake_osm.py` | `~/rally-bake/data/osm/`, `roads/` |
 | Terrain cells (after the OSM/NVDB cells: uses the manifest's covered list) | `python3 -I bake/bake_terrain.py` | `~/rally-bake/data/dem/` |
+| (experimental) terrain v2 cells (−31 %: fitted predictor + varint + deflate RLE; the games need the v2 reader first) / far-terrain tiles (64 km, 163.84 m, 9 MB) | `… bake_terrain.py --format 2` / `--far` | `dem/` / `far/`; see tasks/lab_20261209_landscape.md |
 | Lake levels from the terrain too (after the terrain cells; the first OSM bake has DTM 10 only) | `python3 -I bake/bake_osm.py --layers osml,osmw` | `~/rally-bake/data/osm/` |
 | Global file, manifest | `python3 -I bake/bake_global.py` | `~/rally-bake/data/global/`, `manifest.json` |
 | Publish | `bake/publish_data.sh` | GitHub release `data-bundle` → Pages `/data/` |

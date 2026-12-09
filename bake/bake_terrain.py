@@ -11,11 +11,22 @@ neighbours), area-averaged, 1 m steps. Nodata and sea are 0, as the game treats 
                           Rows run south to north, samples west to east; sample (r, c) is at
                           E = 8192 i + 20.48 c, N = 8192 j + 20.48 r.
 
+  Version 2 (--format 2, not the default yet; tasks/lab_20261209_landscape.md, ~31 % smaller): the same 16-byte header
+  with version 2 and any n / spacing, then u8 K, u8 S, K taps (i8 dr, i8 dc, i16 w), then one deflate-raw block of
+  n*n zigzag uvarints (as GTND: (r << 1) ^ (r >> 31), 7 bits per byte, low first): each height minus its prediction.
+  Prediction of sample (row, col): inside (row >= 2, 2 <= col <= n - 3) (sum of w * v[row + dr, col + dc] + 2^(S-1)) >> S
+  (arithmetic shift); elsewhere the planar rule of version 1. The taps lie in the two rows before or to the left
+  (-2 <= dr <= 0, |dc| <= 2, dc < 0 when dr = 0); the weights (least squares per cell, sum 2^S) are the cell's own.
+  The same format serves the far terrain (--far): one file per 64 km tile, far/<I>_<J>.gtdm, I = i // 8, n 401,
+  spacing 163.84 m (8 cell samples), area-averaged from the cells, sample (r, c) at E = 65536 I + 163.84 c.
+
 Measured on two sheets (2026-12-08): 20 m / 0.5 m ~ 1.5-2.4 MB per 50 x 50 km, ~260 MB for Norway.
 Needs gdalbuildvrt / gdalwarp (GDAL). The zips are read in place through /vsizip/.
 
 Usage:  python3 -I bake/bake_terrain.py [--raw ~/rally-bake/raw] [--work ~/rally-bake/work] [--out ~/rally-bake/data]
-                                        [--cells 102_865,103_865] [--jobs 4]
+                                        [--cells 102_865,103_865] [--jobs 4] [--format 2]
+        python3 -I bake/bake_terrain.py --far [--out ~/rally-bake/data]     (far/ from dem/, GTDM version 2)
+        python3 -I bake/bake_terrain.py --self-test
 """
 import argparse, glob, json, os, struct, subprocess, sys, time, zlib
 from concurrent.futures import ThreadPoolExecutor
@@ -41,10 +52,116 @@ def encode(h):
     return b"GTDM" + struct.pack("<HHff", VERSION, N, SPACING, QUANTUM) + body
 
 
+# ---- version 2: per-cell least-squares predictor, zigzag uvarint residuals (lab 2026-12-09) ----------------------------
+# left, below, below-left, below-right, 2 left, 2 below, then the rest of the 5 x 2 window before (row, col)
+V2_TAPS = ((0, -1), (-1, 0), (-1, -1), (-1, 1), (0, -2), (-2, 0), (-1, -2), (-1, 2), (-2, -1), (-2, 1))
+V2_SHIFT = 6
+
+
+def _planar(v):
+    p = np.zeros_like(v)
+    p[0, 1:] = v[0, :-1]
+    p[1:, 0] = v[:-1, 0]
+    p[1:, 1:] = v[1:, :-1] + v[:-1, 1:] - v[:-1, :-1]
+    return p
+
+
+def _shifted(v, dr, dc):
+    """v[row + dr, col + dc] for the inside samples (rows 2.., cols 2..n-3)."""
+    n = v.shape[0]
+    return v[2 + dr:n + dr, 2 + dc:n - 2 + dc]
+
+
+def _zigzag_uvarints(r):
+    u = np.where(r >= 0, 2 * r, -2 * r - 1).astype(np.int64).ravel()
+    nb = np.ones_like(u)
+    t = u >> 7
+    while (t > 0).any():
+        nb += t > 0
+        t >>= 7
+    cols = [((u >> (7 * k)) & 0x7F) | np.where(nb > k + 1, 0x80, 0) for k in range(int(nb.max()))]
+    m = np.stack(cols, 1).astype(np.uint8)
+    return m[np.arange(m.shape[1])[None, :] < nb[:, None]].tobytes()
+
+
+def encode2(h, spacing=SPACING):
+    """Heights (n x n float, metres, south row first) -> version 2 file bytes."""
+    v = np.round(np.clip(h, 0, None) / QUANTUM).astype(np.int64)
+    n = v.shape[0]
+    p = _planar(v)
+    w = np.zeros(len(V2_TAPS), np.int64)
+    w[0] = 1 << V2_SHIFT
+    if n >= 5:
+        X = np.stack([_shifted(v, dr, dc).ravel() for dr, dc in V2_TAPS], 1).astype(np.float64)
+        y = v[2:, 2:-2].ravel().astype(np.float64)
+        if X.any():
+            w = np.round(np.linalg.lstsq(X, y, rcond=None)[0] * (1 << V2_SHIFT)).astype(np.int64)
+            w[0] += (1 << V2_SHIFT) - w.sum()   # the weights sum to 1: flat ground and sea predict exactly
+            w = np.clip(w, -32768, 32767)   # (an i16 each; the decoder does not need the sum)
+        acc = sum(wk * _shifted(v, dr, dc) for wk, (dr, dc) in zip(w, V2_TAPS))
+        p[2:, 2:-2] = (acc + (1 << (V2_SHIFT - 1))) >> V2_SHIFT
+    head = b"GTDM" + struct.pack("<HHff", 2, n, spacing, QUANTUM) + struct.pack("<BB", len(V2_TAPS), V2_SHIFT)
+    head += b"".join(struct.pack("<bbh", dr, dc, int(wk)) for (dr, dc), wk in zip(V2_TAPS, w))
+    raw = _zigzag_uvarints(v - p)
+    bodies = []
+    for strategy in (zlib.Z_RLE, zlib.Z_DEFAULT_STRATEGY):   # run-length matches only is ~9 % smaller on real cells; keep the smaller
+        co = zlib.compressobj(9, zlib.DEFLATED, -15, 9, strategy)
+        bodies.append(co.compress(raw) + co.flush())
+    return head + min(bodies, key=len)
+
+
+def _decode2(data, n, q):
+    k, sh = data[16], data[17]
+    taps = [struct.unpack_from("<bbh", data, 18 + 4 * t) for t in range(k)]
+    raw = zlib.decompress(data[18 + 4 * k:], -15)
+    u = np.frombuffer(raw, np.uint8)
+    ends = np.flatnonzero(u < 0x80)   # the last byte of each uvarint
+    if ends.size != n * n:
+        raise ValueError(f"GTDM v2: {ends.size} values, expected {n * n}")
+    starts = np.concatenate(([0], ends[:-1] + 1))
+    val = np.zeros(n * n, np.int64)
+    for b in range(int((ends - starts).max()) + 1):   # byte b of every value that has one
+        idx = starts + b
+        has = idx <= ends
+        val[has] |= (u[idx[has]].astype(np.int64) & 0x7F) << (7 * b)
+    res = ((val >> 1) ^ -(val & 1)).reshape(n, n)
+    v = np.zeros((n, n), np.int64)
+    rows_taps = [(dr, dc, w) for dr, dc, w in taps if dr < 0]
+    left_taps = [(-dc, w) for dr, dc, w in taps if dr == 0]
+    half = 1 << (sh - 1) if sh else 0
+    for row in range(n):
+        if row < 2 or n < 5:   # planar: cumulative sum of (residual + up - upleft)
+            d = res[row].copy()
+            if row:
+                d[0] += v[row - 1, 0]
+                d[1:] += v[row - 1, 1:] - v[row - 1, :-1]
+            v[row] = np.cumsum(d)
+            continue
+        line = v[row]
+        line[0] = res[row, 0] + v[row - 1, 0]
+        line[1] = res[row, 1] + line[0] + v[row - 1, 1] - v[row - 1, 0]
+        base = sum(w * v[row + dr, 2 + dc:n - 2 + dc] for dr, dc, w in rows_taps) + half
+        rr = res[row]
+        b = base.tolist()
+        lv = line.tolist()
+        rl = rr.tolist()
+        for c in range(2, n - 2):   # sequential along the row: the left taps
+            s_ = b[c - 2]
+            for back, w in left_taps:
+                s_ += w * lv[c - back]
+            lv[c] = rl[c] + (s_ >> sh)
+        for c in range(n - 2, n):
+            lv[c] = rl[c] + lv[c - 1] + v[row - 1, c] - v[row - 1, c - 1]
+        v[row] = lv
+    return v
+
+
 def decode(data):
-    """File bytes -> heights (N x N float32 metres); the reference reader for the games' decoders and the tests."""
+    """File bytes (version 1 or 2) -> heights (n x n float32 metres); the reference reader for the games' decoders and the tests."""
     assert data[:4] == b"GTDM"
     version, n, spacing, q = struct.unpack("<HHff", data[4:16])
+    if version == 2:
+        return _decode2(data, n, q).astype(np.float32) * q
     assert version == VERSION
     r = np.frombuffer(zlib.decompress(data[16:], -15), dtype="<i2").astype(np.int32).reshape(n, n)
     v = np.zeros_like(r)
@@ -75,6 +192,50 @@ def warp_cell(vrt, i, j, tmp):
     return a
 
 
+FAR_CELLS = 8          # a far tile is 8 x 8 cells (65 536 m)
+FAR_STEP = 8           # every 8th cell sample: 163.84 m, 401 x 401 per tile
+
+
+def far_tile(dem, I, J, step=FAR_STEP):
+    """Heights (m) of far tile (I, J) from the cells in dem/: the 20.48 m surface area-averaged over a box one far
+    spacing wide (trapezoid taps), sampled every `step` cell samples. A cell without a file (sea, abroad) counts as 0."""
+    k = N - 1
+    m = np.zeros(((FAR_CELLS + 2) * k + 1,) * 2, np.float64)
+    for di in range(-1, FAR_CELLS + 1):
+        for dj in range(-1, FAR_CELLS + 1):
+            f = os.path.join(dem, f"{I * FAR_CELLS + di}_{J * FAR_CELLS + dj}.gtdm")
+            if os.path.exists(f):
+                r0, c0 = (dj + 1) * k, (di + 1) * k
+                m[r0:r0 + N, c0:c0 + N] = decode(open(f, "rb").read())
+    w = np.ones(step + 1)
+    w[0] = w[-1] = 0.5
+    w /= w.sum()
+    h = step // 2
+    x = m[k - h:k + FAR_CELLS * k + h + 1, k - h:k + FAR_CELLS * k + h + 1]
+    y = sum(w[t] * x[:, t:x.shape[1] - step + t] for t in range(step + 1))
+    y = sum(w[t] * y[t:y.shape[0] - step + t, :] for t in range(step + 1))
+    return y[::step, ::step]
+
+
+def main_far(out):
+    """far/<I>_<J>.gtdm (version 2) for every 64 km tile with a terrain cell."""
+    dem, far = os.path.join(out, "dem"), os.path.join(out, "far")
+    os.makedirs(far, exist_ok=True)
+    tiles = sorted({(int(c.split("_")[0]) // FAR_CELLS, int(c.split("_")[1][:-5]) // FAR_CELLS)
+                    for c in os.listdir(dem) if c.endswith(".gtdm")})
+    t0, total = time.time(), 0
+    for n, (I, J) in enumerate(tiles):
+        h = far_tile(dem, I, J)
+        path = os.path.join(far, f"{I}_{J}.gtdm")
+        data = encode2(h, CELL * FAR_CELLS / (h.shape[0] - 1))
+        open(path + ".tmp", "wb").write(data)
+        os.replace(path + ".tmp", path)
+        total += len(data)
+        if n % 20 == 0:
+            print(f"{n}/{len(tiles)} far tiles, {total / 1e6:.1f} MB, {time.time() - t0:.0f}s", flush=True)
+    print(f"far: {len(tiles)} tiles, {total / 1e6:.1f} MB, {time.time() - t0:.0f}s")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--raw", default=os.path.expanduser("~/rally-bake/raw"))
@@ -82,7 +243,11 @@ def main():
     ap.add_argument("--out", default=os.path.expanduser("~/rally-bake/data"))
     ap.add_argument("--cells", default="")
     ap.add_argument("--jobs", type=int, default=4)
+    ap.add_argument("--format", type=int, default=VERSION, choices=(1, 2), help="GTDM version to write (default 1)")
+    ap.add_argument("--far", action="store_true", help="only build far/ from the cells in dem/")
     a = ap.parse_args()
+    if a.far:
+        return main_far(a.out)
     zips = sorted(glob.glob(os.path.join(a.raw, "dtm10", "zip", "*.zip")))
     tifs = []
     for z in zips:
@@ -111,7 +276,7 @@ def main():
                 os.remove(path)
             stats["sea"] += 1
             return
-        data = encode(h)
+        data = encode2(h) if a.format == 2 else encode(h)
         open(path + ".tmp", "wb").write(data)
         os.replace(path + ".tmp", path)
         stats["written"] += 1
@@ -135,5 +300,19 @@ if __name__ == "__main__":
         err = np.abs(back - np.round(np.clip(h, 0, None) / QUANTUM) * QUANTUM).max()
         assert err < 1e-3, err
         print("gtdm round trip ok,", len(encode(h)), "bytes")
+        q = np.round(np.clip(h, 0, None) / QUANTUM) * QUANTUM
+        b2 = encode2(h)
+        assert b2[4] == 2 and np.array_equal(decode(b2), q), "v2 round trip"
+        for n in (2, 3, 4, 5, 6, 9):   # tiny grids: planar only up to 4, the predictor from 5
+            hs = rng.uniform(0, 3000, (n, n))
+            assert np.array_equal(decode(encode2(hs, 1.0)), np.round(hs)), n
+        assert np.array_equal(decode(encode2(np.zeros((N, N)))), np.zeros((N, N))), "sea"
+        steep = np.add.outer(np.arange(N) * 40.0, np.arange(N) * 7.0)   # 0..19 000 m: large residuals, multi-byte varints
+        steep[::7, ::5] += 300
+        assert np.array_equal(decode(encode2(steep)), steep), "steep"
+        print("gtdm v2 round trip ok,", len(b2), "bytes (v1", len(encode(h)), ")")
+        hf = far_tile("/nonexistent", 0, 0)
+        assert hf.shape == (N, N) and not hf.any(), "far tile of nothing is sea"
+        print("far tile ok")
     else:
         main()
