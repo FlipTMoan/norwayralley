@@ -2,7 +2,7 @@
 //
 // Every texel of the tile takes the profile of the NEAREST segment within reach (corridor.js
 // carveProfile: nearest wins so crossings do not fight), evaluated from the untouched base heights:
-//   d <= HalfWidth               -> road height lerped along the segment
+//   d <= HalfWidth               -> road height lerped along the segment, plus the bank across it (banked bends)
 //   HalfWidth < d < +W           -> smoothstep from the road height to the natural ground over the earthwork width
 //                                   W = clamp(fill * FILL_RUN or cut * CUT_RUN, Shoulder, max(Shoulder, MAX_EARTHWORK))
 //   beyond                       -> untouched (RoadProfile.EarthworkWidth / Height in C#)
@@ -23,13 +23,15 @@
 
 #define MAX_SEGMENTS 2048
 
-struct CarveSegment            // mirrors Rally.World.CarveSegment (36 bytes)
+struct CarveSegment            // mirrors Rally.World.CarveSegment (48 bytes)
 {
     float2 a, b;               // tile-local metres
     float ha, hb;              // road heights at a and b (lift included)
     float halfWidth;           // flat band
     float shoulder;            // blend width
     uint flags;                // 1 bridge span (deck only)
+    float bankA, bankB;        // cross slope at a and b (rise per metre to the left of a->b)
+    float crossHalf;           // the bank is held level beyond this offset (0: no bank)
 };
 
 Texture2DArray<float> _Base;              // untouched DTM, one slice per tile
@@ -95,6 +97,14 @@ void Carve(uint3 id : SV_DispatchThreadID)
             continue;
         }
         if (d >= bestD) continue;
+        // Banked bend (RoadProfile.BankedY / RoadConstants.BankHeight): the signed offset to the left of a->b, held at crossHalf.
+        float len = sqrt(len2);
+        if (seg.crossHalf > 0.0 && len > 1e-6)
+        {
+            float2 c = seg.a + ab * t;
+            float u = (ab.x * (p.y - c.y) - ab.y * (p.x - c.x)) / len;
+            roadY += lerp(seg.bankA, seg.bankB, t) * clamp(u, -seg.crossHalf, seg.crossHalf);
+        }
         float w = EarthworkWidth(roadY, ground, seg.shoulder);
         if (d > seg.halfWidth + w) continue;
         bestD = d;

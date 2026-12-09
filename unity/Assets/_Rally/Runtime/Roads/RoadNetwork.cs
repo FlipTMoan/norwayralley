@@ -49,6 +49,8 @@ namespace Rally.Roads
         public bool[] Bridge, Pier, Covered;
         /// <summary><see cref="RoadSample.ShortSight"/> per sample for <see cref="SightKmh"/> (null: not a two-way road at 70 km/h or more).</summary>
         public bool[] Sight; public int SightKmh;
+        /// <summary>Cross slope per sample, rise per metre to the left of the direction along the piece (<see cref="Banking"/>; null: flat).</summary>
+        public float[] Bank;
         public TunnelKind Tunnel;
         /// <summary>The first / last sample is the OSM way's end (else the point where the way crosses into the next region).</summary>
         public bool StartsWayEnd, EndsWayEnd;
@@ -377,6 +379,7 @@ namespace Rally.Roads
             {
                 for (var cv = Cover(net.Pieces[pi], index, nearA, nearB, Over); cv.MoveNext();) { Mark(); yield return null; sw.Restart(); }
                 Sight(net.Pieces[pi], net.PublicJunctions);
+                Banking.Compute(net.Pieces[pi], net.PublicJunctions);
                 if (Over()) { Mark(); yield return null; sw.Restart(); }
             }
             Mark();

@@ -1103,13 +1103,14 @@ namespace Rally.Roads
         static Station SampleRows(Strip m, int i)
         {
             var s = m.Smp; float half = m.Line.Lanes.Half;
-            var q = new Station { P = s[i].P, N = m.N[i], Scale = m.Scale[i], Y = s[i].RoadY, S = s[i].S, RowP = scratchRowP, RowY = scratchRowY };
+            var q = new Station { P = s[i].P, N = m.N[i], Scale = m.Scale[i], Y = s[i].RoadY, B = s[i].Bank, S = s[i].S, RowP = scratchRowP, RowY = scratchRowY };
             for (int k = 0; k < Rows; k++)
             {
                 float offset = k <= 2 ? -(k == 2 ? half : half + RoadConstants.ShoulderOf(half)) : (k == 3 ? half : half + RoadConstants.ShoulderOf(half));
                 bool skirt = k == 0 || k == 5;
                 q.RowP[k] = s[i].P + m.N[i] * (offset * m.Scale[i] + math.sign(offset) * (skirt ? SkirtOut : 0));
-                q.RowY[k] = s[i].RoadY + RoadConstants.RoadLift + RoadConstants.SurfaceLift(math.abs(offset), half) - (skirt ? SkirtDrop : 0);
+                q.RowY[k] = s[i].RoadY + RoadConstants.RoadLift + RoadConstants.SurfaceLift(math.abs(offset), half) - (skirt ? SkirtDrop : 0)
+                    + RoadConstants.BankHeight(s[i].Bank, offset * m.Scale[i], RoadConstants.FlatHalf(half) * m.Scale[i]);
             }
             return q;
         }
@@ -1133,7 +1134,7 @@ namespace Rally.Roads
             var q = new Station
             {
                 P = math.lerp(s[j].P, s[j + 1].P, mu), N = math.normalizesafe(math.lerp(m.N[j], m.N[j + 1], mu)), Scale = 1,
-                Y = math.lerp(s[j].RoadY, s[j + 1].RoadY, mu), S = math.lerp(s[j].S, s[j + 1].S, mu),
+                Y = math.lerp(s[j].RoadY, s[j + 1].RoadY, mu), B = math.lerp(s[j].Bank, s[j + 1].Bank, mu), S = math.lerp(s[j].S, s[j + 1].S, mu),
                 Inside = math.lerp(Tunnels.InsideWeight(s[j], m.Line.WayLength), Tunnels.InsideWeight(s[j + 1], m.Line.WayLength), mu),
                 RowP = scratch ? scratchRowP : new double2[Rows], RowY = scratch ? scratchRowY : new float[Rows],
             };
@@ -1143,7 +1144,8 @@ namespace Rally.Roads
                 bool skirt = k == 0 || k == 5;
                 float extra = math.sign(offset) * (skirt ? SkirtOut : 0);
                 q.RowP[k] = math.lerp(s[j].P + m.N[j] * (offset * m.Scale[j] + extra), s[j + 1].P + m.N[j + 1] * (offset * m.Scale[j + 1] + extra), mu);
-                q.RowY[k] = q.Y + RoadConstants.RoadLift + RoadConstants.SurfaceLift(math.abs(offset), half) - (skirt ? SkirtDrop : 0);
+                q.RowY[k] = q.Y + RoadConstants.RoadLift + RoadConstants.SurfaceLift(math.abs(offset), half) - (skirt ? SkirtDrop : 0)
+                    + RoadConstants.BankHeight(q.B, offset, RoadConstants.FlatHalf(half));
             }
             return q;
         }

@@ -102,7 +102,7 @@ namespace Rally.Tests.World
                     for (float u = -edge; u <= edge + 1e-3f; u += 0.5f)
                     {
                         var p = (float2)(s[i].P + nrm * u);
-                        float rib = s[i].RoadY + RoadConstants.RoadLift + RoadConstants.SurfaceLift(math.abs(u), half);
+                        float rib = s[i].RoadY + RoadConstants.RoadLift + RoadConstants.SurfaceLift(math.abs(u), half) + RoadConstants.BankHeight(s[i].Bank, u, edge);   // banked bends
                         points++;
                         for (int c = 0; c < cells.Length; c++)
                         {

@@ -102,6 +102,7 @@ namespace Rally.Editor
             driveSecs = float.TryParse(Arg(args, "-previewDrive"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var ds) ? ds : 0f;
             driveKmh = float.TryParse(Arg(args, "-previewDriveKmh"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var dk) ? dk : 70f;
             StreamArgs(args);
+            HairpinArgs(args);
             GpuCaps.ForceNoCompute = noCompute;   // the WebGL 2 path: CPU scatter, RenderMeshInstanced
             outDir = Arg(args, "-previewOut") ?? Path.GetFullPath("Logs/preview");
             query = Arg(args, "-previewQuery") ?? (live ? "?drive=59.65,6.35" : null);
@@ -155,6 +156,7 @@ namespace Rally.Editor
                         if (!settled && now - started < (live ? 200 : 40)) return;
                         Debug.Log($"PreviewShots: {world.Trees.Count} trees indexed, shooting");
                         if (roadDebug) RoadReport();
+                        if (hairpinProbe != null) { HairpinProbe(); Finish(0); return; }   // -previewHairpin: the take-off probe only
                         if (minorSurvey) { MinorRoadReport(); Finish(0); return; }   // -previewMinor: the speed survey only
                         if (driveSecs > 0) { cam = game.MainCamera != null ? game.MainCamera : Camera.main; BenchPlan(); benchPoses.Clear(); step = 10; return; }   // -previewDrive: no shots, just the drive
                         if (mud) { MudPlan(); step = 30; return; }   // -previewMud: launches on each surface, no other shots
@@ -279,6 +281,7 @@ namespace Rally.Editor
                         step = 12;
                         return;
                     case 12:
+                        if (jumpProbe) JumpProbeTick();
                         if (now >= nextTrace)
                         {
                             nextTrace = now + 1.0;

@@ -148,6 +148,42 @@ namespace Rally.Core
             return ground;
         }
 
+        // ---- Banked bends (owner 2026-12-09: "add banking, so that roads are smooth, sloping turns allowing higher speed") ----
+
+        /// <summary>Superelevation cap (rise per metre across): rural roads (over 50 km/h) and town streets (N100 style).</summary>
+        public const float BankMaxRural = 0.08f, BankMaxTown = 0.06f;
+        /// <summary>Share of the lateral demand V² / (127 R) the superelevation takes; side friction takes the rest (e + f = V² / 127 R).</summary>
+        public const float BankShare = 0.6f;
+        /// <summary>Below this a bend is left flat (very wide bends: the cross section would tilt by a few millimetres).</summary>
+        public const float BankMin = 0.01f;
+        /// <summary>Run-off: the cross slope changes by at most this per metre along the road (0 → 8 % over 32 m), so it never steps.</summary>
+        public const float BankRate = 0.0025f;
+        /// <summary>A banked road is flat this far (metres along it) either side of a public junction node, then runs off.</summary>
+        public const float BankJunctionFlat = 30f;
+        /// <summary>The same where only a track or a service road meets it (a driveway's mouth): a short flat, so the bend keeps its bank.</summary>
+        public const float BankAccessFlat = 12f;
+
+        /// <summary>
+        /// The superelevation (≥ 0) for a bend of <paramref name="radius"/> metres on a road with design speed <paramref name="kmh"/>:
+        /// <see cref="BankShare"/> of V² / (127 R), at most <see cref="BankMaxTown"/> at 50 km/h and under, else <see cref="BankMaxRural"/>,
+        /// 0 under <see cref="BankMin"/>.
+        /// </summary>
+        public static float Superelevation(float radius, int kmh)
+        {
+            if (!(radius > 0f) || kmh <= 0) return 0f;
+            float e = BankShare * kmh * kmh / (127f * radius);
+            if (e < BankMin) return 0f;
+            return math.min(e, kmh <= 50 ? BankMaxTown : BankMaxRural);
+        }
+
+        /// <summary>
+        /// The one banked cross section every layer uses (ribbon, carve, junction rows, the car's ground): the height the road gains at
+        /// lateral offset <paramref name="u"/> (metres, + to the left of the direction of travel along S) for a cross slope
+        /// <paramref name="bank"/> (rise per metre to the left: a left-hand bend has a negative bank, its inside lower), the offset held at
+        /// ±<paramref name="edge"/> beyond it (the shoulder edge; skirts and the carve's apron continue level from there).
+        /// </summary>
+        public static float BankHeight(float bank, float u, float edge) => bank * math.clamp(u, -edge, edge);
+
         /// <summary>
         /// The ribbon floats a few centimetres above the carved ground. On the road the car rides on the
         /// ribbon, and the lift fades out across the shoulder so leaving the road is a kerb, not a cliff

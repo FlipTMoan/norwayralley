@@ -5,7 +5,7 @@ using Unity.Mathematics;
 namespace Rally.World
 {
     /// <summary>
-    /// One carve input, shared by Carve.compute and <see cref="CarveJob"/> (32 bytes, StructuredBuffer-ready).
+    /// One carve input, shared by Carve.compute and <see cref="CarveJob"/> (48 bytes, StructuredBuffer-ready).
     /// A road segment pulls every height within <see cref="HalfWidth"/> of the line to the road height
     /// interpolated between <see cref="Ha"/> and <see cref="Hb"/>, then blends back to the natural ground
     /// over <see cref="Shoulder"/> (corridor.js profileHeight with the rim equal to the ground). A building
@@ -27,11 +27,16 @@ namespace Rally.World
         public float HalfWidth;   // flat band: carriageway half width + shoulder (corridor.js flatHalf)
         public float Shoulder;    // metres beyond the flat band to meet the untouched ground
         public uint Flags;        // DeckOnly, TunnelOnly
+        /// <summary>Cross slope at A and B (rise per metre towards the left normal of A→B, a banked bend: RoadConstants.BankHeight).</summary>
+        public float BankA, BankB;
+        /// <summary>The lateral offset the bank is held at beyond (the flat band's edge, shoulder + apron: the tilted plane runs on under the
+        /// ribbon's edge with no kink a terrain triangle could cut above it); the earthwork starts from there. 0 (pads, kerbs): no bank.</summary>
+        public float CrossHalf;
 
         public const uint DeckOnly = 1, TunnelOnly = 2, Layer = DeckOnly | TunnelOnly;
         /// <summary>A tunnel footprint is masked where the natural ground is less than this above its road (portals, thin cover).</summary>
         public const float TunnelMaskCover = 10f;
-        public const int Stride = 36;
+        public const int Stride = 48;
         /// <summary>How far from the line the segment can change the ground (flat band + the widest earthwork).</summary>
         public float Reach => HalfWidth + math.max(Shoulder, RoadConstants.MaxEarthwork);
     }
@@ -79,6 +84,20 @@ namespace Rally.World
         /// corridor.js profileHeight with edge == ground: flat to halfWidth, then a smoothstep down (embankment) or up
         /// (cutting) to the natural ground over <see cref="EarthworkWidth"/>, evaluated with the ground at the point.
         /// </summary>
+        /// <summary>
+        /// The banked road height a carve segment gives at <paramref name="p"/> (<paramref name="t"/> along it): the centre height plus
+        /// RoadConstants.BankHeight for the signed offset (+ left of A→B), held at the segment's CrossHalf. CarveJob and Carve.compute.
+        /// </summary>
+        public static float BankedY(in CarveSegment seg, float2 p, float t, float centreY)
+        {
+            if (seg.CrossHalf <= 0f) return centreY;
+            float2 ab = seg.B - seg.A, c = seg.A + ab * t;
+            float len = math.length(ab);
+            if (len < 1e-6f) return centreY;
+            float u = (ab.x * (p.y - c.y) - ab.y * (p.x - c.x)) / len;
+            return centreY + RoadConstants.BankHeight(math.lerp(seg.BankA, seg.BankB, t), u, seg.CrossHalf);
+        }
+
         public static float Height(float roadY, float ground, float d, float halfWidth, float shoulder)
         {
             if (d <= halfWidth) return roadY;
@@ -121,6 +140,8 @@ namespace Rally.World
         public bool Bridge;
         /// <summary>In a road tunnel: <see cref="RoadY"/> is the tunnel floor's road height and the mountain over it is not carved.</summary>
         public bool Tunnel;
+        /// <summary>Cross slope at the closest point: rise per metre towards the left normal (a banked bend; RoadConstants.BankHeight).</summary>
+        public float Bank;
     }
 
     /// <summary>Which roads a nearest-road query looks at: all, only those on the ground (not decks, not tunnels), only bridge decks, only tunnels.</summary>

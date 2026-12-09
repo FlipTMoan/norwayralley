@@ -82,6 +82,8 @@ namespace Rally.Roads
         struct Station
         {
             public double2 P, N; public float Y, S, Inside, Scale, Flare;
+            /// <summary>Cross slope (RoadSample.Bank): the rows gain RoadConstants.BankHeight for their offset along <see cref="N"/>.</summary>
+            public float B;
             public double2[] RowP; public float[] RowY;
             /// <summary>Near a mouth: no row past the main road's edge (the line through <see cref="EdgeP"/>, <see cref="EdgeIn"/> pointing into
             /// the main road); a row that would be is slid back along <see cref="Into"/> (the run's way into the main road) onto it.</summary>
@@ -686,8 +688,9 @@ namespace Rally.Roads
                         double inside = math.dot(p - q.EdgeP, q.EdgeIn), toward = math.dot(q.Into, q.EdgeIn);
                         if (inside > 0 && toward > 0.2) p -= q.Into * (inside / toward);
                     }
-                    // Skirts: from the shoulder edge out and down into the ground.
-                    y = q.Y + RoadConstants.RoadLift + rowLift[k] - rowDrop[k];
+                    // Skirts: from the shoulder edge out and down into the ground. A banked bend tilts the rows (held level past the edge).
+                    float edgeO = (half + RoadConstants.ShoulderOf(half) + taper) * q.Scale + q.Flare;
+                    y = q.Y + RoadConstants.RoadLift + rowLift[k] - rowDrop[k] + RoadConstants.BankHeight(q.B, o, edgeO);
                 }
                 ref var vx = ref verts[nv++];
                 vx.Pos = new float3((float)(p.x - origin.E), y, (float)(p.y - origin.N));
@@ -1165,7 +1168,14 @@ namespace Rally.Roads
                 double l2 = math.lengthsq(ab); if (l2 < 1e-9) continue;
                 double t = math.saturate(math.dot(p - a, ab) / l2);
                 double d = math.distancesq(p, a + ab * t);
-                if (d < best) { best = d; y = math.lerp(m.Smp[j].RoadY, m.Smp[j + 1].RoadY, (float)t); s = math.lerp(m.Smp[j].S, m.Smp[j + 1].S, (float)t); }
+                if (d < best)
+                {
+                    best = d; y = math.lerp(m.Smp[j].RoadY, m.Smp[j + 1].RoadY, (float)t); s = math.lerp(m.Smp[j].S, m.Smp[j + 1].S, (float)t);
+                    // On a banked main road the point's height across it (normally flat here: RoadConstants.BankJunctionFlat).
+                    var c = a + ab * t;
+                    float u = (float)((ab.x * (p.y - c.y) - ab.y * (p.x - c.x)) / math.sqrt(l2));
+                    y += RoadConstants.BankHeight(math.lerp(m.Smp[j].Bank, m.Smp[j + 1].Bank, (float)t), u, RoadConstants.FlatHalf(m.Line.Lanes.Half));
+                }
             }
             return y;
         }
@@ -1208,7 +1218,7 @@ namespace Rally.Roads
             {
                 if (ascending) while (e < extra.Count && extra[e].S < s[i].S - 1e-4f) output.Add(extra[e++]);
                 // A sample inside a flare (between a flare station and the end) keeps its place but takes the flare there.
-                var q = new Station { P = s[i].P, N = st.N[i], Scale = st.Scale[i], Y = s[i].RoadY, S = s[i].S, Inside = Tunnels.InsideWeight(s[i], st.Line.WayLength) };
+                var q = new Station { P = s[i].P, N = st.N[i], Scale = st.Scale[i], Y = s[i].RoadY, B = s[i].Bank, S = s[i].S, Inside = Tunnels.InsideWeight(s[i], st.Line.WayLength) };
                 if (st.Cuts != null)
                     foreach (var c in st.Cuts)
                     {
@@ -1271,7 +1281,7 @@ namespace Rally.Roads
                     var p = 0.5 * (2 * p1 + (p2 - p0) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t2 + (3 * p1 - p0 - 3 * p2 + p3) * t3);
                     var d = math.normalizesafe(0.5 * ((p2 - p0) + 2 * (2 * p0 - 5 * p1 + 4 * p2 - p3) * t + 3 * (3 * p1 - p0 - 3 * p2 + p3) * t2), math.normalizesafe(p2 - p1));
                     float ft = (float)t;
-                    extra.Add(new Station { P = p, N = new double2(-d.y, d.x), Scale = 1, Y = math.lerp(s[i].RoadY, s[i + 1].RoadY, ft), S = math.lerp(s[i].S, s[i + 1].S, ft), Inside = math.lerp(in1, in2, ft) });
+                    extra.Add(new Station { P = p, N = new double2(-d.y, d.x), Scale = 1, Y = math.lerp(s[i].RoadY, s[i + 1].RoadY, ft), B = math.lerp(s[i].Bank, s[i + 1].Bank, ft), S = math.lerp(s[i].S, s[i + 1].S, ft), Inside = math.lerp(in1, in2, ft) });
                 }
             }
         }
@@ -1293,12 +1303,12 @@ namespace Rally.Roads
                 var dir = math.normalizesafe(s[i + 1].P - s[i].P, new double2(1, 0));
                 return new Station
                 {
-                    P = math.lerp(s[i].P, s[i + 1].P, t), N = new double2(-dir.y, dir.x), Scale = 1, Y = math.lerp(s[i].RoadY, s[i + 1].RoadY, t), S = at,
+                    P = math.lerp(s[i].P, s[i + 1].P, t), N = new double2(-dir.y, dir.x), Scale = 1, Y = math.lerp(s[i].RoadY, s[i + 1].RoadY, t), B = math.lerp(s[i].Bank, s[i + 1].Bank, t), S = at,
                     Inside = math.lerp(Tunnels.InsideWeight(s[i], st.Line.WayLength), Tunnels.InsideWeight(s[i + 1], st.Line.WayLength), t),
                 };
             }
             var last = s[s.Count - 1];
-            return new Station { P = last.P, N = st.N[s.Count - 1], Scale = 1, Y = last.RoadY, S = at };
+            return new Station { P = last.P, N = st.N[s.Count - 1], Scale = 1, Y = last.RoadY, B = last.Bank, S = at };
         }
     }
 }

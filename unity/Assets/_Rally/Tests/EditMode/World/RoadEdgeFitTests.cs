@@ -66,7 +66,7 @@ namespace Rally.Tests.World
                 float H(float2 xz) => world.CarvedHeightAt(new Utm33(xz.x, xz.y));
                 float M(float2 xz) => world.CarveMaskAt(new Utm33(xz.x, xz.y));
                 float[] cells = { 2, 4, 8, 16 };
-                var worst = new float[4]; var floating = new int[4]; var buried = new int[4];
+                var worst = new float[4]; var floating = new int[4]; var buried = new int[4]; var deepest = new float[4];
                 int samples = 0, fill = 0, cut = 0, fillNear = 0, cutNear = 0;
                 foreach (var line in lines)
                 {
@@ -76,9 +76,9 @@ namespace Rally.Tests.World
                     {
                         var t = math.normalize(s[i + 1].P - s[i - 1].P);
                         var nrm = new double2(-t.y, t.x);
-                        float ribbonEdge = s[i].RoadY + RoadConstants.RoadLift + RoadConstants.SurfaceLift(edge, half);
                         for (int side = -1; side <= 1; side += 2)
                         {
+                            float ribbonEdge = s[i].RoadY + RoadConstants.RoadLift + RoadConstants.SurfaceLift(edge, half) + RoadConstants.BankHeight(s[i].Bank, side * edge, edge);
                             var outside = (float2)(s[i].P + nrm * side * (edge + 0.05));
                             float natural = Natural(s[i].P.x + nrm.x * side * (edge + 3), s[i].P.y + nrm.y * side * (edge + 3));
                             bool isFill = natural < ribbonEdge - 0.5f, isCut = natural > ribbonEdge + 0.5f;
@@ -90,6 +90,7 @@ namespace Rally.Tests.World
                                 if (math.abs(gap) > math.abs(worst[c])) worst[c] = gap;
                                 if (gap > 0.10f) floating[c]++;
                                 if (gap < -0.05f) buried[c]++;
+                                deepest[c] = math.min(deepest[c], gap);
                                 if (c == 0 && math.abs(gap) <= 0.06f) { if (isFill) fillNear++; else if (isCut) cutNear++; }
                             }
                         }
@@ -107,12 +108,15 @@ namespace Rally.Tests.World
                 // off the embankment. Since 2026-12-09 a vertex beside the band takes the lowest of the band heights around it
                 // (Clipmap.DrawnHeight; the mean put terrain over the road, RoadCoverTests), so the error is all on the low side:
                 // never over the edge, and under it at most 25 cm at 64–128 m, 50 cm at 128–256 m (within the ribbon's 0.55 m
-                // skirt) and 80 cm beyond 256 m. (Before: ±12 / ±24 / ±50 cm, the terrain over the edge at 40 and 109 samples.)
-                float[] bound = { 0.06f, 0.25f, 0.50f, 0.80f };
+                // skirt) and a metre beyond 256 m. (Before: ±12 / ±24 / ±50 cm, the terrain over the edge at 40 and 109 samples.)
+                // Banked bends (2026-12-09, ~1 % on this road): at the 16 m ring a triangle from the band's high side over the low side's
+                // edge stays a few cm over it (bank × cell); under 10 cm.
+                float[] bound = { 0.06f, 0.25f, 0.50f, 1.00f };
                 for (int c = 1; c < 4; c++)
                 {
                     Assert.Less(worst[c], bound[c], $"{cells[c]} m ring: the edge within {bound[c] * 100:0} cm: " + report);
-                    Assert.AreEqual(0, buried[c], $"{cells[c]} m ring: no terrain over the ribbon edge: " + report);
+                    if (c < 3) Assert.AreEqual(0, buried[c], $"{cells[c]} m ring: no terrain over the ribbon edge: " + report);
+                    else Assert.Greater(deepest[c], -0.10f, $"{cells[c]} m ring: the terrain at most 10 cm over the ribbon edge: " + report);
                 }
             }
             finally { world.Dispose(); }

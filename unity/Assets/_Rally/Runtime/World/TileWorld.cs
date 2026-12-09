@@ -1035,9 +1035,13 @@ namespace Rally.World
                 float d = (float)q.Distance;
                 // On the ribbon: its surface. Past it: the carve (raised by CarveLift, so the terrain meets the ribbon edge) and
                 // the last EdgeTuck of the ribbon lift fading out (a 4 cm kerb, not a drop).
+                // Banked bend: the cross section tilts by RoadConstants.BankHeight, as the ribbon and the carve; the ribbon's tilt ends at its
+                // edge, the carve's plane runs on through the apron (CarveSegment.CrossHalf).
+                float edge = RoadConstants.FlatHalf(q.Half), u = (float)d * q.Side;
                 float roadY = q.RoadY + RoadConstants.RoadLift;
-                if (d <= q.Half + RoadConstants.ShoulderOf(q.Half)) return roadY + RoadConstants.SurfaceLift(d, q.Half);
-                float carved = RoadProfile.Height(roadY + RoadConstants.CarveLift, ground, d, RoadConstants.FlatHalf(q.Half) + RoadConstants.CarveApron, RoadProfile.ShoulderFor(q.Half, q.Cut));
+                if (d <= edge) return roadY + RoadConstants.BankHeight(q.Bank, u, edge) + RoadConstants.SurfaceLift(d, q.Half);
+                float carved = RoadProfile.Height(roadY + RoadConstants.CarveLift + RoadConstants.BankHeight(q.Bank, u, edge + RoadConstants.CarveApron), ground, d,
+                    edge + RoadConstants.CarveApron, RoadProfile.ShoulderFor(q.Half, q.Cut));
                 // A junction kerb nearer than the road's line is what the carve flattened here (nearest wins, as in CarveJob).
                 if (js != null && js.NearestJunctionKerb(p, d, out double kd, out float ky)) carved = RoadProfile.Height(ky, ground, (float)kd, RoadProfile.FilletFlat, RoadProfile.FilletShoulder);
                 return carved + math.max(0f, RoadConstants.SurfaceLift(d, q.Half) - RoadConstants.CarveLift);

@@ -69,7 +69,7 @@ namespace Rally.World
                     if (d >= bestD) continue;
                     // Beyond the flat band a segment only claims cells its earthwork reaches (else the cell stays free
                     // for a farther segment whose profile does reach it, as before the earthworks widened the reach).
-                    float h = math.lerp(seg.Ha, seg.Hb, t);
+                    float h = RoadProfile.BankedY(seg, p, t, math.lerp(seg.Ha, seg.Hb, t));
                     if (d > seg.HalfWidth + RoadProfile.EarthworkWidth(h, ground, seg.Shoulder)) continue;
                     bestD = d;
                     bestH = h;

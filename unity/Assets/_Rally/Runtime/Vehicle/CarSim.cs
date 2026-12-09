@@ -561,7 +561,14 @@ namespace Rally.Vehicle
                 float handbrake = input.Handbrake ? 0.2f - loose * 0.06f : math.lerp(0.35f, 1f, s.SlideGrip);
                 float mu = surface.Mu * bonus * handbrake;
                 float maxLat = math.max(mu * 9.81f * surface.Peak * gm.Lateral * pl.Lateral * cosR * (1f - FlatGripLoss * s.Damage.FlatCount), holdR);
-                float latForce = -Sign(vR) * maxLat * math.clamp(shape, 0f, 1f) * math.clamp(math.abs(vR) / 0.35f, 0f, 1f);
+                // A banked bend (the road tilted towards the inside of the turn the car is making): the turn may take BankLateral more.
+                // Gravity across the slope already pushes the car inwards (below); the tyres take the rest, as the normal force grows.
+                float turnSign = vF > 2f && math.abs(s.YawVel) > 0.02f ? Sign(s.YawVel) : 0f;
+                float tanInside = -gR * turnSign;   // gR rises to the right; a right turn (turnSign +1) is helped by a right side lower
+                float bankLat = turnSign != 0f && FourWheels ? BankLateral(maxLat, tanInside) : 0f;
+                float gravityIn = SlopeG * 0.8f * sinR * -turnSign;
+                float tyreLat = maxLat + math.max(0f, bankLat - gravityIn);
+                float latForce = -Sign(vR) * tyreLat * math.clamp(shape, 0f, 1f) * math.clamp(math.abs(vR) / 0.35f, 0f, 1f);
                 vR += latForce * h;
                 if (standing && climbR <= limit) vR -= Sign(vR) * math.min(math.abs(vR), maxLat * h);   // standing: the tyres stick sideways
 
@@ -578,8 +585,8 @@ namespace Rally.Vehicle
                 float kinematic = (vF * math.tan(delta)) / spec.Wheelbase;
                 // Normal grip: the car may only ask for the yaw rate its tyres can deliver (lateral grip / speed);
                 // loose mode allows 1.1 g plus a bonus on loose ground.
-                float yawFromGrip = (maxLat / math.max(absV, 4f)) * gm.YawByGrip * pl.Yaw;
-                float yawArcade = ((surface.Mu * 9.81f * 1.1f) / math.max(absV, 4f)) * (1f + loose * 0.6f);
+                float yawFromGrip = (math.max(0.3f * maxLat, maxLat + bankLat) / math.max(absV, 4f)) * gm.YawByGrip * pl.Yaw;
+                float yawArcade = ((surface.Mu * 9.81f * 1.1f * (1f + loose * 0.6f) + bankLat) / math.max(absV, 4f));
                 float yawCap = (gm.YawByGrip != 0f ? math.min(yawFromGrip, yawArcade) : yawArcade) * (sliding ? 2.4f : 1f);
                 float targetYawVel = math.clamp(kinematic, -yawCap, yawCap) * math.clamp(absV / 1.5f, 0f, 1f);
                 float gripResponse = (input.Handbrake ? 2.6f : sliding ? 4.5f : 8.0f - loose * 3f) * pl.Response;
@@ -661,7 +668,10 @@ namespace Rally.Vehicle
                 vR = s.Vel.x * r2.x + s.Vel.y * r2.y;
             }
 
-            float groundY = ground.HeightAt(s.Pos.xz);
+            // On the ground the body rides on its four tyre envelopes (ChassisGround); in the air the flight is tested against the ground
+            // under the four wheel centres, the same ground the take-off test below cleared (its envelope maximum would sit above the
+            // free path just after a launch and end the flight at once).
+            float groundY = !FourWheels ? ground.HeightAt(s.Pos.xz) : s.Grounded ? ChassisGround(s, spec, ground) : WheelMeanAt(s, spec, ground, float2.zero, f2, r2);
             // Anti-tunneling recovery (car.js:1189): if a hiccup ever leaves the body well below the surface,
             // snap back up instead of driving inside the mountain.
             if (s.Pos.y < groundY - 0.9f)
@@ -699,12 +709,17 @@ namespace Rally.Vehicle
                     // the surface or a small bump lifts the car a few centimetres, which the suspension takes
                     // without the body ever flying.
                     bool clears = true;
+                    // From the ground under the four wheel centres, as the ground ahead (the chassis ground rides the tyre envelopes'
+                    // highest points, a few cm above it on a grade: a free path from there "cleared" the ramp before its lip).
+                    float baseY = FourWheels ? WheelMeanAt(s, spec, ground, float2.zero, f, r) : groundY;
                     for (int c = 0; c < 4 && clears; c++)
                     {
                         float t = c == 0 ? h : c == 1 ? TakeoffLook / 3f : c == 2 ? (2f * TakeoffLook) / 3f : TakeoffLook;
                         float margin = c == 3 ? TakeoffClearance : 0f;
-                        float ahead = ground.HeightAt(new float2(s.Pos.x + ovx * t, s.Pos.z + ovz * t));
-                        float free = groundY + s.GroundVy * t - 0.5f * Gravity * t * t;
+                        // Against the ground under the four wheel centres there (the body rides on its wheels, ChassisGround): at a lip the
+                        // car leaves as its front wheels run off the edge, before their drop pulls the chassis ground down.
+                        float ahead = FourWheels ? WheelMeanAt(s, spec, ground, new float2(ovx, ovz) * t, f, r) : ground.HeightAt(new float2(s.Pos.x + ovx * t, s.Pos.z + ovz * t));
+                        float free = baseY + s.GroundVy * t - 0.5f * Gravity * t * t;
                         if (free <= ahead + margin) clears = false;
                     }
                     // ...and no wheel may be pressed into a slope above the body (the front axle on a steep
@@ -811,6 +826,58 @@ namespace Rally.Vehicle
             s.VF = s.Vel.x * f.x + s.Vel.y * f.y;
             s.VR = s.Vel.x * r.x + s.Vel.y * r.y;
             s.Speed = Hypot(s.VF, s.VR);
+        }
+
+        /// <summary>
+        /// A/B switch for tests (BankedBendTests, HairpinTests): false rides on the ground under the car's centre as before 2026-12-09
+        /// (no four-wheel contacts, no bank grip). Always true in the game.
+        /// </summary>
+        public static bool FourWheels = true;
+
+        /// <summary>Half length of a tyre's contact envelope along the heading, × the wheel radius: a wheel rides the highest of three
+        /// samples over it (a round tyre rolls over a step that a single point drops into).</summary>
+        public const float PatchReach = 0.6f;
+
+        /// <summary>
+        /// The ground the body rides on (research_20261209_car_games item 1): the mean of the four wheels' contacts, each the highest of
+        /// three ground samples along its contact envelope (centre and ±<see cref="PatchReach"/> × radius along the heading). It used to be
+        /// the ground under the car's centre alone, so a 10 cm step under one wheel lifted the whole body 10 cm and every seam the centre
+        /// crossed was felt at full size; now one wheel's step moves the body a quarter as much, and a banked or crowned road is felt as
+        /// the plane under the four wheels.
+        /// </summary>
+        public static float ChassisGround(in CarState s, in CarSpec spec, IGround ground)
+        {
+            var f = Forward(s.Yaw); var r = Right(s.Yaw);
+            float reach = PatchReach * spec.WheelRadius, sum = 0f;
+            for (int i = 0; i < 4; i++)
+            {
+                var c = WheelWorld(s, spec, i, f, r);
+                float y = ground.HeightAt(c);
+                y = math.max(y, ground.HeightAt(c + f * reach));
+                y = math.max(y, ground.HeightAt(c - f * reach));
+                sum += y;
+            }
+            return sum * 0.25f;
+        }
+
+        /// <summary>The mean ground height under the four wheel centres with the car moved by <paramref name="shift"/>.</summary>
+        static float WheelMeanAt(in CarState s, in CarSpec spec, IGround ground, float2 shift, float2 f, float2 r)
+        {
+            float sum = 0f;
+            for (int i = 0; i < 4; i++) sum += ground.HeightAt(WheelWorld(s, spec, i, f, r) + shift);
+            return sum * 0.25f;
+        }
+
+        /// <summary>
+        /// Extra lateral acceleration a bank gives a car turning at the grip limit (m/s², negative on an adverse slope): with the road tilted
+        /// by θ towards the inside of the turn the grip-limited cornering speed rises from √(μgR) to √(gR (μ + tan θ) / (1 − μ tan θ)), so
+        /// the turn may take g · ((μ + t) / (1 − μ t) − μ) more (μ = <paramref name="maxLat"/> / g). An adverse slope gives back only gravity.
+        /// </summary>
+        public static float BankLateral(float maxLat, float tanInside)
+        {
+            if (tanInside <= 0f) return 9.81f * tanInside;
+            float mu = maxLat / 9.81f;
+            return 9.81f * ((mu + tanInside) / math.max(0.3f, 1f - mu * tanInside) - mu);
         }
 
         /// <summary>car.js:1296 sampleWheels: sample each wheel's patch and return how many are in contact.</summary>

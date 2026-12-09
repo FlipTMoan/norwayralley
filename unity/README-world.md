@@ -1,6 +1,6 @@
 # World / Roads layers — editor setup
 
-Updated 2026-12-09 (terrain never drawn over the road at the coarse clipmap rings: lowest band height around a vertex; lifelike moose, muskox on Dovrefjell; 2026-12-08: moose only, on the wildlife danger stretches, procedural; coarse terrain from the bundle with generated detail, 1 m tiles along the route; map data bundle asked before NVDB and Overpass; 2026-12-02: baked tracks phase 1: tiles captured into records and restored from them, frozen tiles; 2026-11-28: junction clusters as one surface, medians kept; junctions with true corner fillets and junction polygons, N302 markings: centre line by speed and sight, give-way lines, dashed edge line across mouths; speed cameras from NVDB with the 2026 fines and a road-webcam glimpse; traffic signals from NVDB: poles, heads and lamps on a simulated cycle; junctions from the map's shared nodes: the main road through, side roads cut on its edge, its shoulder left out exactly; road joins 2: pinned nodes stay on OSM, side road ends on the main road, round curves; 2026-11-22: roads joined: mitred joins, junction mouths, dashes across joins, loading view; OSM roads per road region, shown as a joined network; street lights from NVDB; 2026-11-20: road tunnels and avalanche galleries, overpass carve rule, ways meeting at a node; house footprint rings for the car, nearest-first sign colliders; tile seams and the streaming frame budget; fuller birch crowns; road signs; road edge fit, earthworks, road surface detail; WebGL 2 path 2026-11-16). Code: `Assets/_Rally/Runtime/World` (Rally.World) and `Assets/_Rally/Runtime/Roads` (Rally.Roads).
+Updated 2026-12-09 (banked bends: superelevation from radius and speed, one banked cross section for ribbon, carve and car, the car on its four wheel contacts; terrain never drawn over the road at the coarse clipmap rings: lowest band height around a vertex; lifelike moose, muskox on Dovrefjell; 2026-12-08: moose only, on the wildlife danger stretches, procedural; coarse terrain from the bundle with generated detail, 1 m tiles along the route; map data bundle asked before NVDB and Overpass; 2026-12-02: baked tracks phase 1: tiles captured into records and restored from them, frozen tiles; 2026-11-28: junction clusters as one surface, medians kept; junctions with true corner fillets and junction polygons, N302 markings: centre line by speed and sight, give-way lines, dashed edge line across mouths; speed cameras from NVDB with the 2026 fines and a road-webcam glimpse; traffic signals from NVDB: poles, heads and lamps on a simulated cycle; junctions from the map's shared nodes: the main road through, side roads cut on its edge, its shoulder left out exactly; road joins 2: pinned nodes stay on OSM, side road ends on the main road, round curves; 2026-11-22: roads joined: mitred joins, junction mouths, dashes across joins, loading view; OSM roads per road region, shown as a joined network; street lights from NVDB; 2026-11-20: road tunnels and avalanche galleries, overpass carve rule, ways meeting at a node; house footprint rings for the car, nearest-first sign colliders; tile seams and the streaming frame budget; fuller birch crowns; road signs; road edge fit, earthworks, road surface detail; WebGL 2 path 2026-11-16). Code: `Assets/_Rally/Runtime/World` (Rally.World) and `Assets/_Rally/Runtime/Roads` (Rally.Roads).
 Tests: `Assets/_Rally/Tests/EditMode/World` (Rally.Tests.Edit).
 
 ## What has to be assigned in the editor
@@ -72,6 +72,47 @@ and the tile is `Frozen` (never carved again). `TileWorld.CaptureTile` makes tho
 - Known limits: a way graded in an earlier tile keeps its heights (a side road graded before its main road arrives does
   not conform); OSRM / demo stage lines (`StageRoute`) keep their own Chaikin; at a junction corner on a steep side road
   the side road's first ribbon quad can sit a few cm–15 cm off the main road's surface; bridges: see below.
+
+### Banked bends (2026-12-09)
+
+Owner: "add banking, so that roads are smooth, also sloping turns allowing higher speed driving" (spec: the "Banked turns"
+section of `.claude/skills/check-road-surface-norms`).
+
+- **Cross slope per sample** (`Roads/Banking.cs`, run with the region network, `NetPiece.Bank` → `RoadSample.Bank`): the
+  superelevation `RoadConstants.Superelevation(R, V)` = 0.6 × V² / (127 R) (V the OSM maxspeed, else the class default; R from
+  the heading change over ±10 m of the centre line), 0 under 1 %, capped at 8 % (6 % at 50 km/h and under). Signed: rise per
+  metre to the left of the direction along S, so every bend tilts towards its inside.
+- **Run-off**: the bank reaches its target where the bend is and changes by at most `BankRate` 0.25 % per metre along the road
+  (0 → 8 % over 32 m; S-bends twice that through zero), no step anywhere.
+- **Flat** (0): at both ends of a network piece (a way end, a joint with the next way, a region border, so two pieces always
+  agree), 30 m either side of a public junction node (12 m where only a track or service road meets it), on another road's
+  carriageway, on bridges, in tunnels and galleries, and on roundabout rings.
+- **One cross section** (`RoadConstants.BankHeight(bank, u, edge)`, u the signed lateral offset): the ribbon rows
+  (`RibbonMesh.WriteStation`, the junction rows `SampleRows` / `RowsAt`, a mouth's rows on a main road `MainY`), the carve
+  (`CarveSegment.BankA/BankB/CrossHalf`, `CarveJob`, `Carve.compute`: the tilted plane runs on through the 2 m apron so the
+  terrain has no kink under the ribbon's edge; the earthwork starts from the banked band edge), and the car's ground
+  (`TileWorld.HeightAt` through `RoadHit.Bank`). Markings are painted on the ribbon and tilt with it.
+- **The car** (`CarSim`): the body rides on the mean of its four wheels' contacts, each the highest of three samples along the
+  tyre's envelope (`ChassisGround`; it rode on the ground under its centre, so a 10 cm step under one wheel lifted it 10 cm,
+  now 2.5 cm); the take-off test and the flight use the ground under the four wheel centres. In a turn towards the low side
+  of a bank the grip-limited cornering takes `BankLateral` more: g ((μ + tan θ) / (1 − μ tan θ) − μ) (gravity across the slope
+  already pushed the car inwards; the tyres take the rest); an adverse slope only gravity. `BankedBendTests`: R 60 m, flat
+  92 km/h, banked 8 % 108 km/h, tilted outwards 90 km/h.
+- **Not done (deviations from N100)**: no crown on straights (the carriageway is one flat quad between its edges; a crown
+  needs a centre row in the ribbon, which 30-odd places of the junction code index by row); roundabouts are flat, not sloped
+  outwards; a bend across a way joint or a region border loses its bank there (runs off to 0 and back). The legacy JS game is
+  unchanged.
+- **Take-offs checked** (2026-12-09): the live scripted free drive at Trollstigen logged `jump:` take-offs "on asphalt" at
+  53–60 km/h; `PreviewShots -previewDrive … -previewJumpProbe` showed the car's centre already 0.2–0.4 m past the ribbon edge,
+  moving outwards across the road at ~14.7 m/s (the free-drive driver circling, leaving the road over the drop beside it), not a
+  surface defect. `-previewHairpin E,N [-previewNoBank]` drives a pure CarSim along ~2.9 km of the real road there at 30/50/60 km/h
+  both ways, centre-ground car vs four-wheel car, banked vs flat road: 0 take-offs in every case; `HairpinTests` does the same on
+  synthetic switchbacks (R 20 m, 9 %, 60 % hillside). A/B switches for tests: `CarSim.FourWheels`, `Banking.Enabled`.
+- **Cost**: CarSim in the editor (Mono) 0.17–0.28 ms per frame with the four wheels against 0.09–0.16 ms with the centre ground
+  (8 substeps): ~0.1 ms more per frame.
+- Tests: `BankingTests` (superelevation vs R and V and the caps, a bend banked towards its inside with the run-off bounded,
+  flat on straights and through a junction, the car's ground and the carve on the banked cross section), `BankedBendTests`,
+  `RoadCoverTests` / `RoadEdgeFitTests` with the banked ribbon.
 
 ### Road widths: drawn as wide as they are (2026-11-25)
 
@@ -435,6 +476,12 @@ Lakes mapped as relations with 50 km of shore or more (Jonsvatnet 52 km, Mjøsa 
 to be left out (the live query's `(if:length()<50000)`, mirrored by the bake), so they were drawn as grass. The bundle now
 keeps them cut per 8 km cell and through their islands into hole-free pieces, each a relation with its own negative id
 (`-(relation · 65536 + k)`, so the reader's dedup by id keeps every piece). The live query (abroad) keeps the limit.
+Flowing water areas (`water=river|stream|canal|rapids`) that drop more than 2 m inside (10th to 90th percentile) have no
+flat level: drawn at one they were slabs in the air over the valley below (Istra on Trollstigen, 88–696 m, 2026-12-09). The
+bundle marks those wider than 2048 m `rally:sloped` (`Area.Sloped`), and `Water.Build` checks the smaller ones on a 6 × 6
+grid of the tile's ground (`RunsDownhill`); both are left to their waterway centre lines (ribbons up to 40 m wide). Lakes
+are never checked. `Water.LowerBeds` (the ground inside lake outlines 0.5 m under the water) is ready but not yet called
+from `TileWorld` (pending the banking work there).
 Known limits: islands of lakes under 50 km of shore are still water (the parser keeps outer rings only); the lake's
 trigger collider is the convex hull of the tile's parts (the car confirms with `WaterAt`).
 

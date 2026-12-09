@@ -21,6 +21,9 @@ namespace Rally.Roads
         /// <summary>The sight along the road from here is under N302's L_ko for its limit (a curve, a crest): the centre line is a
         /// warning line (9/3), not a lane line (3/9). Only worked out for two-lane roads at ≥ 70 km/h (<see cref="RoadGraph.SightFlags"/>).</summary>
         public bool ShortSight;
+        /// <summary>Cross slope: rise per metre to the left of the direction along S (a banked bend; <see cref="Banking"/>). The surface at a
+        /// lateral offset gains <see cref="RoadConstants.BankHeight"/>.</summary>
+        public float Bank;
     }
 
     /// <summary>A prepared run of one OSM way inside a tile: what the carve, the ribbon and the index consume (roads.js finishRun).</summary>
@@ -140,6 +143,8 @@ namespace Rally.Roads
         sealed class Seg
         {
             public long Id; public double2 A, B; public float Ya, Yb; public LaneSpec Lanes; public bool Paved;
+            /// <summary>Cross slope at A and B (<see cref="RoadSample.Bank"/>).</summary>
+            public float Ba, Bb;
             /// <summary>Both ends on a bridge span.</summary>
             public bool Bridge;
             /// <summary>In a road tunnel; <see cref="PortalA"/> / <see cref="PortalB"/>: that end is a portal.</summary>
@@ -534,7 +539,7 @@ namespace Rally.Roads
                             lines.Add(line);
                             for (int k = 0; k + 1 < run.Count; k++)
                             {
-                                var seg = new Seg { Id = way.Id, A = run[k].P, B = run[k + 1].P, Ya = run[k].RoadY, Yb = run[k + 1].RoadY, Lanes = runLanes, Paved = runPaved, Bridge = run[k].Bridge && run[k + 1].Bridge, Tunnel = run[k].Tunnel && run[k + 1].Tunnel, PortalA = run[k].Portal, PortalB = run[k + 1].Portal };
+                                var seg = new Seg { Id = way.Id, A = run[k].P, B = run[k + 1].P, Ya = run[k].RoadY, Yb = run[k + 1].RoadY, Ba = run[k].Bank, Bb = run[k + 1].Bank, Lanes = runLanes, Paved = runPaved, Bridge = run[k].Bridge && run[k + 1].Bridge, Tunnel = run[k].Tunnel && run[k + 1].Tunnel, PortalA = run[k].Portal, PortalB = run[k + 1].Portal };
                                 if (seg.Bridge) BridgeSegmentCount++;
                                 if (seg.Tunnel) TunnelSegmentCount++;
                                 long bk = BucketOf((seg.A + seg.B) / 2);
@@ -587,7 +592,7 @@ namespace Rally.Roads
                             P = p, RoadY = (float)pc.Heights[i], S = pc.S[i], Covered = pc.Covered[i], Bridge = pc.Bridge[i], Pier = pc.Pier[i],
                             Tunnel = pc.Tunnel == TunnelKind.Tube, Gallery = pc.Tunnel == TunnelKind.Gallery,
                             Portal = pc.Tunnel != TunnelKind.None && (i == 0 && pc.StartsWayEnd || i == n - 1 && pc.EndsWayEnd),
-                            ShortSight = sight != null && sight[i],
+                            ShortSight = sight != null && sight[i], Bank = pc.Bank != null ? pc.Bank[i] : 0f,
                         });
                         runSource.Add(source[i]);
                         runWidthSource.Add(widthSource[i]);
@@ -1111,7 +1116,7 @@ namespace Rally.Roads
                 Spec = first.Spec, Ring = first.Ring, StartsWayEnd = first.StartsWayEnd, EndsWayEnd = last.EndsWayEnd, SightKmh = first.SightKmh,
                 Points = new List<double2>(), Nodes = new List<(long, int)>(), Shared = new List<(long, int)>(), Min = first.Min, Max = first.Max,
             };
-            var h = new List<double>(); var s = new List<float>(); var cov = new List<bool>(); var br = new List<bool>(); var pr = new List<bool>(); var sight = new List<bool>();
+            var h = new List<double>(); var s = new List<float>(); var cov = new List<bool>(); var br = new List<bool>(); var pr = new List<bool>(); var sight = new List<bool>(); var bank = new List<float>();
             bool allSight = true;
             foreach (var pc in parts)
             {
@@ -1120,6 +1125,7 @@ namespace Rally.Roads
                 {
                     j.Points.Add(pc.Points[i]); h.Add(pc.Heights[i]); s.Add(pc.S[i]); cov.Add(pc.Covered[i]); br.Add(pc.Bridge[i]); pr.Add(pc.Pier[i]);
                     sight.Add(pc.Sight != null && pc.Sight[i]);
+                    bank.Add(pc.Bank != null ? pc.Bank[i] : 0f);
                 }
                 allSight &= pc.Sight != null;
                 foreach (var (node, smp) in pc.Nodes) if (smp >= skip) j.Nodes.Add((node, off + smp));
@@ -1128,6 +1134,7 @@ namespace Rally.Roads
             }
             j.Heights = h.ToArray(); j.S = s.ToArray(); j.Covered = cov.ToArray(); j.Bridge = br.ToArray(); j.Pier = pr.ToArray();
             j.Sight = allSight ? sight.ToArray() : null;
+            j.Bank = bank.ToArray();
             return j;
         }
 
@@ -1347,6 +1354,7 @@ namespace Rally.Roads
             {
                 Id = best.Id, Distance = bestD, Point = point, Tangent = dir, RoadY = (float)math.lerp(best.Ya, best.Yb, bestT),
                 Half = best.Lanes.Half, Cut = best.Lanes.Cut, Surface = best.Paved ? Surface.Asphalt : Surface.Gravel, Side = side >= 0 ? 1 : -1, Bridge = best.Bridge, Tunnel = best.Tunnel,
+                Bank = math.lerp(best.Ba, best.Bb, (float)bestT),
             };
             return true;
         }
@@ -1409,6 +1417,7 @@ namespace Rally.Roads
                             HalfWidth = seg.Bridge ? RoadConstants.DeckHalf(seg.Lanes.Half) : seg.Tunnel ? RoadConstants.TunnelHalf(seg.Lanes.Half) + RoadConstants.TunnelWallThick : flat,
                             Shoulder = seg.Bridge || seg.Tunnel ? RoadConstants.MaxEarthwork : shoulder,
                             Flags = seg.Bridge ? CarveSegment.DeckOnly : seg.Tunnel ? CarveSegment.TunnelOnly : 0u,
+                            BankA = seg.Ba, BankB = seg.Bb, CrossHalf = seg.Bridge || seg.Tunnel ? 0f : flat,
                         });
                     }
                 }
