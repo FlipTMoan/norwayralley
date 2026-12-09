@@ -194,6 +194,7 @@ namespace Rally.World
             // The colliders' houses by square: first vertex, end vertex, first index, end index.
             int cells = (int)math.ceil(key.SizeM / ColliderCellM);
             var solid = new List<int4>[cells * cells];
+            var tubes = new List<TunnelPiece>(64);
             foreach (var (poly, nearRoad) in InOrder(features.Buildings, key, roads))
             {
                 if (set.Count >= MaxPerTile && !nearRoad) break;
@@ -217,7 +218,14 @@ namespace Rally.World
                 var cUtm = origin + (double2)c;
                 RoadHit hit = default;
                 bool hasHit = roads != null && roads.Nearest(cUtm, 24, out hit);
-                if (hasHit && hit.Distance < 8) continue;   // keep the road clear
+                // Keep the road clear; over a tube only where it is near the surface or at a portal (InTunnel), not over one deep in the rock.
+                if (hasHit && hit.Distance < 8 && (!hit.Tunnel || roads.Nearest(cUtm, 8, RoadLayer.Ground, out _) || roads.Nearest(cUtm, 8, RoadLayer.Deck, out _))) continue;
+                if (roads != null && roads.TunnelSegmentCount > 0)
+                {
+                    tubes.Clear();
+                    roads.TunnelSegmentsNear(cUtm, math.max(length, width) + PortalMouthM + 10, tubes);
+                    if (InTunnel(ring, origin, ground, tubes)) continue;
+                }
                 float h = ground(cUtm);
                 if (h < 0.8f) continue;                                   // in the fjord
                 float s = slope(cUtm);
@@ -361,6 +369,61 @@ namespace Rally.World
                 }
             }
             done(set);
+        }
+
+        /// <summary>Out of a portal, a house is kept off the approach this far (the collar, the terrain cut over the road and the cutting).</summary>
+        public const float PortalMouthM = 15f;
+
+        /// <summary>
+        /// A house that would stand in a road tunnel (owner 2026-12-09, Hagaåstunnelen / Hagantunnelen: houses in the tunnel hole):
+        /// its footprint (<paramref name="ring"/>, tile-local, <paramref name="origin"/> the tile's) within a tube's walls (+1 m) where
+        /// the rock over the crown is thinner than <see cref="TileWorld.ThinRock"/> at the house's lowest corner (there the terrain is
+        /// cut open for the tube when the camera is in it, TileWorld.UpdateTunnelHoles), or in a portal's mouth: the portal face's
+        /// width out to <see cref="PortalMouthM"/> along the approach. A house over a tube deep in the rock stays.
+        /// </summary>
+        public static bool InTunnel(List<float2> ring, Utm33 origin, Func<Utm33, float> ground, List<TunnelPiece> pieces)
+        {
+            if (pieces.Count == 0) return false;
+            float low = float.MaxValue;
+            foreach (var p in ring) low = math.min(low, ground(origin + (double2)p));
+            var o = new double2(origin.E, origin.N);
+            foreach (var t in pieces)
+            {
+                float2 a = (float2)(t.A - o), b = (float2)(t.B - o);
+                float wall = RoadConstants.TunnelHalf(t.Half) + RoadConstants.TunnelWallThick + 1f;
+                float top = math.max(t.Ya, t.Yb) + RoadConstants.TunnelCrown(t.Half) + TileWorld.ThinRock;
+                if (low < top && RingSegmentDistance(ring, a, b) <= wall) return true;
+                for (int end = 0; end < 2; end++)
+                {
+                    if (!(end == 0 ? t.PortalA : t.PortalB)) continue;
+                    float2 p = end == 0 ? a : b, outward = math.normalizesafe(end == 0 ? a - b : b - a);
+                    if (RingSegmentDistance(ring, p, p + outward * PortalMouthM) <= wall + 2.5f) return true;   // the face: TunnelMesh.FaceWidth
+                }
+            }
+            return false;
+        }
+
+        /// <summary>Distance from a closed ring (its area included) to the segment a–b; 0 where they overlap.</summary>
+        public static float RingSegmentDistance(List<float2> ring, float2 a, float2 b)
+        {
+            if (Geometry2D.PointInRing(a, ring) || Geometry2D.PointInRing(b, ring)) return 0f;
+            float best = float.MaxValue;
+            for (int i = 0, n = ring.Count; i < n; i++)
+            {
+                float2 c = ring[i], d = ring[(i + 1) % n];
+                if (Cross(b - a, c - a) * Cross(b - a, d - a) < 0 && Cross(d - c, a - c) * Cross(d - c, b - c) < 0) return 0f;
+                best = math.min(best, math.min(math.min(PointSegment(c, a, b), PointSegment(d, a, b)), math.min(PointSegment(a, c, d), PointSegment(b, c, d))));
+            }
+            return best;
+        }
+
+        static float Cross(float2 u, float2 v) => u.x * v.y - u.y * v.x;
+
+        static float PointSegment(float2 p, float2 a, float2 b)
+        {
+            float2 ab = b - a;
+            float t = math.saturate(math.dot(p - a, ab) / math.max(1e-6f, math.lengthsq(ab)));
+            return math.distance(p, a + ab * t);
         }
 
         /// <summary>The longest a <see cref="BuildSteps"/> step runs before it yields (ms).</summary>

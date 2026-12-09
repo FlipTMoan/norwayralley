@@ -1,6 +1,6 @@
 # World / Roads layers — editor setup
 
-Updated 2026-12-09 (crossings at Buøy, Stavanger: a tube split into ways graded as one tube network, joints are no portals, tubes kept under the ground; bridge decks keep the N100 headroom over roads under them; `-previewCrossings` survey; winter roads from date and place, grip only; all houses of a tile: no 220/440 caps, houses built and their colliders added in steps; time of day: SkyAndTime the one owner of the light, real sun, headlights in the custom shaders; banked bends: superelevation from radius and speed, one banked cross section for ribbon, carve and car, the car on its four wheel contacts; terrain never drawn over the road at the coarse clipmap rings: lowest band height around a vertex; lifelike moose, muskox on Dovrefjell; 2026-12-08: moose only, on the wildlife danger stretches, procedural; coarse terrain from the bundle with generated detail, 1 m tiles along the route; map data bundle asked before NVDB and Overpass; 2026-12-02: baked tracks phase 1: tiles captured into records and restored from them, frozen tiles; 2026-11-28: junction clusters as one surface, medians kept; junctions with true corner fillets and junction polygons, N302 markings: centre line by speed and sight, give-way lines, dashed edge line across mouths; speed cameras from NVDB with the 2026 fines and a road-webcam glimpse; traffic signals from NVDB: poles, heads and lamps on a simulated cycle; junctions from the map's shared nodes: the main road through, side roads cut on its edge, its shoulder left out exactly; road joins 2: pinned nodes stay on OSM, side road ends on the main road, round curves; 2026-11-22: roads joined: mitred joins, junction mouths, dashes across joins, loading view; OSM roads per road region, shown as a joined network; street lights from NVDB; 2026-11-20: road tunnels and avalanche galleries, overpass carve rule, ways meeting at a node; house footprint rings for the car, nearest-first sign colliders; tile seams and the streaming frame budget; fuller birch crowns; road signs; road edge fit, earthworks, road surface detail; WebGL 2 path 2026-11-16). Code: `Assets/_Rally/Runtime/World` (Rally.World) and `Assets/_Rally/Runtime/Roads` (Rally.Roads).
+Updated 2026-12-09 (tunnels: daylight counted from the real portals, the car lit by the tunnel lamps inside, no houses in a portal or over a shallow tube; the real night sky: stars from the Yale Bright Star Catalogue turned by the sidereal time, the moon with its phase and moonlight; crossings at Buøy, Stavanger: a tube split into ways graded as one tube network, joints are no portals, tubes kept under the ground; bridge decks keep the N100 headroom over roads under them; `-previewCrossings` survey; winter roads from date and place, grip only; all houses of a tile: no 220/440 caps, houses built and their colliders added in steps; time of day: SkyAndTime the one owner of the light, real sun, headlights in the custom shaders; banked bends: superelevation from radius and speed, one banked cross section for ribbon, carve and car, the car on its four wheel contacts; terrain never drawn over the road at the coarse clipmap rings: lowest band height around a vertex; lifelike moose, muskox on Dovrefjell; 2026-12-08: moose only, on the wildlife danger stretches, procedural; coarse terrain from the bundle with generated detail, 1 m tiles along the route; map data bundle asked before NVDB and Overpass; 2026-12-02: baked tracks phase 1: tiles captured into records and restored from them, frozen tiles; 2026-11-28: junction clusters as one surface, medians kept; junctions with true corner fillets and junction polygons, N302 markings: centre line by speed and sight, give-way lines, dashed edge line across mouths; speed cameras from NVDB with the 2026 fines and a road-webcam glimpse; traffic signals from NVDB: poles, heads and lamps on a simulated cycle; junctions from the map's shared nodes: the main road through, side roads cut on its edge, its shoulder left out exactly; road joins 2: pinned nodes stay on OSM, side road ends on the main road, round curves; 2026-11-22: roads joined: mitred joins, junction mouths, dashes across joins, loading view; OSM roads per road region, shown as a joined network; street lights from NVDB; 2026-11-20: road tunnels and avalanche galleries, overpass carve rule, ways meeting at a node; house footprint rings for the car, nearest-first sign colliders; tile seams and the streaming frame budget; fuller birch crowns; road signs; road edge fit, earthworks, road surface detail; WebGL 2 path 2026-11-16). Code: `Assets/_Rally/Runtime/World` (Rally.World) and `Assets/_Rally/Runtime/Roads` (Rally.Roads).
 Tests: `Assets/_Rally/Tests/EditMode/World` (Rally.Tests.Edit).
 
 ## What has to be assigned in the editor
@@ -344,8 +344,7 @@ Port of `legacy-js/src/bridges.js` (`Roads/Bridges.cs`, `Roads/BridgeMesh.cs`).
   car where two pieces of the region networks cross in plan, as junction (a shared node: must meet within 1 cm), overpass (a
   deck or a tube: must keep the headroom), layer-only or no-node (a mapping gap), with both heights, the step and the car's ground
   on each, in `crossings.txt`.
-- Known limits: the tunnel's daylight fade (`Tunnels.InsideWeight`) still counts from the way's own ends, so a joint is lit as if
-  40 m from a portal. Near a real portal a tube cannot get deeper than 8 % from it: Hundvågtunnelen's ramps 192602763 / 903276579
+- Known limits: near a real portal a tube cannot get deeper than 8 % from it: Hundvågtunnelen's ramps 192602763 / 903276579
   pass 1.8–2.1 m under Bangarvågsgata (629950193) ~30 m from their portal, and a car on that street there is given the tube's
   floor. Two tubes crossing without a shared node keep no separation (the ramp 163128936, layer −2, crosses the main tubes
   759462448 / 788046731, layer −3, 1.4 m above them); OSM `layer` is not read.
@@ -365,6 +364,22 @@ Port of `legacy-js/src/bridges.js` (`Roads/Bridges.cs`, `Roads/BridgeMesh.cs`).
   face; galleries a roof on a mountain-side wall and valley-side pillars. `Rally/Tunnel` lights faces by how far inside
   they are (vertex alpha, `Tunnels.InsideWeight`: 0 at a portal, 0.9 from 40 m in) with the lamp light instead of the sun
   (which reached the inside beyond the 200 m shadow distance); the ribbon does the same through its UV1.y.
+- **Daylight inside** (2026-12-09, owner: "no sunlight inside them, only natural light"): the fade counts along the tube network
+  from the nearest real portal (`Tunnels.NetworkProfiles` → `depth`, a Dijkstra from the portals; `NetPiece.Depth`,
+  `RoadSample.Depth`, `RoadHit.Depth`), not from each OSM way's ends, which lit every joint like a portal (Hagantunnelen, Rv 4
+  Nittedal: four tube ways and a ramp, a sunlit ring with sky-blue walls at each joint 300 m in). One sun factor,
+  `RoadConstants.TunnelDaylight(depth)`: 1 at a portal and outside (NaN too), 0 from `TunnelDaylightReach` (40 m) in;
+  `Tunnels.InsideWeight` = 0.9 × (1 − it); `TunnelSpot.Daylight` gives it for any point (TileWorld.TunnelAt). The car (URP Lit
+  materials) gets it through `Gameplay/TunnelShade`: per car renderer the ambient probe is the lamps' warm light mixed with the
+  sky's by the daylight at the car (`LightProbeUsage.CustomProvided`) and the sky reflection is scaled by it; the sun on the car
+  is kept off by the tube's shadow. Outside nothing changes. Tests: `TunnelTests.InsideWeight_TubeSplitIntoWays_…`,
+  `TunnelDaylight_OneOutside_ZeroDeepInside_NaNSafe`.
+- **Houses** (2026-12-09, owner: "houses dont go into the tunnel hole", Hagaåstunnelen 60.3919, 5.7690: a house on the rock cut
+  over the portal): `Buildings.InTunnel` drops a house whose footprint comes within a tube's walls + 1 m where the rock over the
+  crown at its lowest corner is thinner than `TileWorld.ThinRock` (1 m + 2 × the wall height, the rule that opens the terrain
+  for the tube), or into a portal's mouth (the face's width, `Buildings.PortalMouthM` = 15 m out along the approach). The 8 m
+  road clearance no longer drops a house over a tube deep in the rock (only a ground road or a deck within 8 m does). Test:
+  `TunnelTests.Houses_NotOverAShallowTubeNorInAPortalMouth_KeptOverADeepTube`.
 - **Terrain holes:** the clipmap is one height per point, so it runs down across a portal. `TileWorld.UpdateTunnelHoles`
   sends up to 48 tube pieces near the camera (where the rock over them is less than a cell's height above the crown, plus
   8 m out of each portal over the road) as `_TunnelA/_TunnelB`; `TerrainClipmap.shader TunnelClip` discards terrain pixels
@@ -373,8 +388,15 @@ Port of `legacy-js/src/bridges.js` (`Roads/Bridges.cs`, `Roads/BridgeMesh.cs`).
   within `PortalHoleIn` = 12 m of a portal, plus the approach), and the tube material (`_GroundClip`) hides every part of a
   tube above the natural ground, which `TunnelMesh` stores per vertex in UV0.x (galleries are a second submesh, never hidden).
   A shallow town tunnel or an underpass so stays under the surface instead of lying on it like a building (2026-12-06,
-  Lillehammer: Mosoddentunnelen, Sorgendalstunnelen). The shell's outside, portal faces and galleries are lit as outside
-  faces (vertex alpha 0); before 2026-12-06 they had alpha 1, which Rally/Tunnel draws as a glowing lamp.
+  Lillehammer: Mosoddentunnelen, Sorgendalstunnelen). Portal faces and galleries are lit as outside
+  faces (vertex alpha 0); before 2026-12-06 they had alpha 1, which Rally/Tunnel draws as a glowing lamp. The shell's outside
+  takes the inside weight (2026-12-09): where a tube narrows (a width change starts a new run) the narrower tube's outside faces
+  the wider tube's inside. **Width steps** (2026-12-09): where a tube way's width changes the ribbon starts a new run with a
+  narrower tube, and the ring between the two cross-sections was open; from the wider tube one looked out through it at the
+  sky and the town, 100 m and 400 m into Hagantunnelen (the "sun in the tunnel" at noon, a dark-blue ring at dusk). A run end
+  inside a way (not a portal, not a way end) now gets a lamp-lit cap `TunnelMesh.CapWidth` (2.5 m) out from its inside, facing
+  the neighbouring run (hidden behind the neighbour's walls when that is as wide). Test:
+  `TunnelTests.TubeNarrowsInsideAWay_TheStepBetweenTheCrossSectionsIsClosed`.
 - **Querying a tunnel** (the road arrow and the finish gate use it, as should anything drawn on the road): `world.TunnelAt(xz, out spot)` (or
   `(ground as ILayeredGround).TunnelAt`) with `ReferenceY` NaN (or the asker's height) gives `Floor` (the drivable surface),
   `Roof` (the arch's inside at that lateral offset), `Crown`, `Centre`/`Tangent` (world xz), `Lateral` and `Half` (wall face).
@@ -1060,8 +1082,8 @@ rotations per animal; four meshes shared by all). Check pictures: `Rally/Render 
   the Kasten-Young air mass (white at noon, gold at 5°, orange-red on the horizon), intensity 2.2 fading to 0 as the disc
   sets (−0.833°), shadows fading out under 2°; trilight ambient from the day colours ×0.08…1 and bluer at dusk (never under
   8 %: a dark forest is never black); fog = the day fog colour, a warm band from −8° to +15°, deep blue at night (no feedback
-  on its own last value, which the old SkyBinder had); the sky shader's light keeps scattering through civil twilight and its
-  stars fade in from −14° (`_SkyDay`); an exposure value (noon 14, civil dusk ~5, night −1) drives a post exposure of up to
+  on its own last value, which the old SkyBinder had); the sky shader's light keeps scattering through civil twilight and the
+  stars fade in from −14° (`_SkyDay`, see "Night sky" below); an exposure value (noon 14, civil dusk ~5, night −1) drives a post exposure of up to
   +2.8 stops on SkyAndTime's own runtime Volume (`ColorAdjustments`, priority 10; the shared profile asset is not touched),
   the sky is taken down by half of it (`_SkyDim`) so the night sky stays dark; `_SceneDark` (1 − ambient share) fades the
   built-in day light of Rally/Water (its glow, the baked sky reflection, foam) and of the sign sheeting. Phases: day ≥ 6°, golden, civil (−0.833…−6°), nautical, astronomical, night.
@@ -1088,6 +1110,45 @@ rotations per animal; four meshes shared by all). Check pictures: `Rally/Render 
   overcast, reaching the horizon) and the cirrus as a stretched 3-octave FBM above it; both lit by `_SunColor` (dusk colours,
   dark at night over a faint night floor). NaN guard: SafeNormalize for the view and sun directions, the colour clamped to
   0…64 before the sky dimming (a NaN sky pixel would bloom into a white blob).
+
+- **Night sky** (2026-12-09): the stars and the moon are the real ones for the scene's moment and the start point.
+  - *Stars*: the Yale Bright Star Catalogue (BSC5, Hoffleit & Warren 1991, NASA HEASARC's copy, public) to V 6.5, 8404 stars,
+    baked by `bake/bake_stars.py` (positions J2000 moved to epoch 2026.0 by their proper motion, V, B−V; 6 bytes a star,
+    brightest first) into `World/Resources/Sky/bsc5.bytes` (50 kB), read by `Core/StarCatalog`. `SkyFrame` (Core) has the
+    mean sidereal time (IAU 1982), the precession J2000 → date (IAU 1976) and the rotation equator → world (+x east, +y up,
+    +z north) by latitude; SkyAndTime sets `_StarRotation` (J2000 → world) every frame. `StarField` (made by SkyBinder, not
+    saved with the scene) is one mesh of a quad per star (33.6k vertices, one draw call), drawn by `Rally/Stars` after the
+    skybox (queue Transparent−499, additive, at the far plane so terrain hides it by depth): the vertex shader rotates the
+    star, works out its air mass (extinction 0.25 mag per air mass, scintillation up to ±0.4 near the horizon), the limiting
+    magnitude (6.5 in a dark sky, −1.5 at `_SkyDay` 1, 2 magnitudes brighter under a full moon) and the weather's cloud cover
+    in its direction (`Shaders/SkyClouds.hlsl`, the same functions Rally/Sky draws the clouds with), and sizes the quad in
+    pixels (Gaussian σ 0.55–1.8 px: a star's light moves smoothly between pixels when the camera turns, no popping). Brightness
+    Pogson 10^(−0.4 (m − 1.5)) (capped at 4), colour from B−V (Ballesteros temperature, blackbody fit, halfway to white).
+    Why not a cubemap: pixel-sized stars need several MB of texture and still alias; the mesh is 33.6k vertices (~1.3 MB on the GPU), one draw call; by day every star quad is culled in the
+    vertex shader. Not measured with `?bench` yet.
+  - *Milky Way*: in Rally/Sky, a band along the galactic equator (the pixel's direction turned back to J2000 by the transpose
+    of `_StarRotation`), wider and brighter towards Sagittarius, mottled by a 3-octave FBM, with a hint of the Great Rift;
+    only where the night sky shows (`_SkyDay` < 1), under the clouds, dimmed by the moon.
+  - *Moon*: `MoonPosition.At(lat, lon, utc)` (Core) is Meeus ch. 47 cut to the 27 largest longitude / distance and 20 latitude
+    terms (example 47.a: 0.001° in longitude, 0.005° in latitude, 35 km), made topocentric by subtracting the observer from
+    the geocentric position in the horizontal frame (the ~1° parallax), with NOAA refraction; illuminated fraction, phase
+    angle and the bright limb's position angle from Meeus ch. 48. Against JPL Horizons (Lillehammer, airless): 24 Dec 2026
+    22:00 UTC az 132.61° el 47.29° k 98.76 %; 12 Dec 15:00 UTC az 193.69° el 4.95° k 11.0 %; all within 0.1°. Rally/Sky draws
+    it as a sphere of the real angular radius lit by `_SunDir` (so the phase and the side of the bright limb come from the
+    real sun), Lommel–Seeliger (the full moon a flat disc), eleven soft maria at their selenographic places turned to the
+    celestial north, earthshine on the dark part of a crescent, reddening and dimming with the air mass, pale by day, a
+    small aureole at night and a corona where thin cloud covers it (gone under a closed deck); `_Moon` = (direction, radius)
+    and `_MoonLight` (phase × height × air mass, 0..1) from SkyAndTime.
+  - *Moonlight*: `SceneLook.Evaluate(sun, moon, palette, weather)` adds `MoonLight` (Allen's phase law: a quarter moon is
+    ~1/11 of the full; rising over the horizon; air mass), the night ambient lift (+0.07 of the day's at full moon high in a
+    clear sky, × (1 − 0.7 cloud), only when the sun is under −6°…+6°; fog colour lifted too) and a key light: when
+    `MoonIntensity` (0.06 × MoonLight × the cloud's direct factor) is stronger than the sun's, SkyAndTime turns the one
+    directional light to the moon, cool (0.72, 0.82, 1.0), soft shadows fading in from 2° to 8° (`MoonLeads`). New moon: no
+    change. The exposure is left alone, so the moon lifts the night instead of being exposed away.
+  - Tests (`NightSkyTests`): Meeus 12.a/12.b sidereal time, rotation orthonormal, catalogue decode, Polaris / Vega / Arcturus
+    against astropy within 0.1°, Meeus 47.a / 48.a, the moon against Horizons, the December 2026 new (9 Dec 00:50 UTC) and full
+    moon (24 Dec 01:28 UTC), the bright limb towards the sun, NaN guards, moonlight in the look.
+  - Not modelled: nutation and aberration (~0.006°), the moon's libration, planets.
 
 - **Winter roads** (2026-12-09): the scene date also decides, with the car's latitude, height and bioclimatic section,
   whether the road is BARE, PACKED SNOW or ICE (`Core/WinterRoads.cs`); for now that changes only the grip with the

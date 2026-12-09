@@ -1135,7 +1135,7 @@ namespace Rally.Roads
             {
                 P = math.lerp(s[j].P, s[j + 1].P, mu), N = math.normalizesafe(math.lerp(m.N[j], m.N[j + 1], mu)), Scale = 1,
                 Y = math.lerp(s[j].RoadY, s[j + 1].RoadY, mu), B = math.lerp(s[j].Bank, s[j + 1].Bank, mu), S = math.lerp(s[j].S, s[j + 1].S, mu),
-                Inside = math.lerp(Tunnels.InsideWeight(s[j], m.Line.WayLength), Tunnels.InsideWeight(s[j + 1], m.Line.WayLength), mu),
+                Inside = math.lerp(Tunnels.InsideWeight(s[j]), Tunnels.InsideWeight(s[j + 1]), mu),
                 RowP = scratch ? scratchRowP : new double2[Rows], RowY = scratch ? scratchRowY : new float[Rows],
             };
             for (int k = 0; k < Rows; k++)

@@ -22,6 +22,8 @@ namespace Rally.Roads
         /// <summary>UV0.x of the galleries: no ground is that high.</summary>
         public const float NeverHidden = 1e6f;
         public const float LampSpacing = 24f, CollarLength = 2.5f, FaceWidth = 2.5f, FaceAbove = 1.5f, PillarSpacing = 6f;
+        /// <summary>How far out from the inside a cap closes a run's end inside a tube (a cross-section change).</summary>
+        public const float CapWidth = 2.5f;
         const int ArchSteps = 10;
         static readonly Color32 Shotcrete = new Color32(0x86, 0x84, 0x7e, 255), ArchColour = new Color32(0x6e, 0x6c, 0x68, 255),
             FloorStrip = new Color32(0x5c, 0x5a, 0x56, 255), Lamp = new Color32(0xff, 0xec, 0xc4, 255),
@@ -80,7 +82,10 @@ namespace Rally.Roads
                 float3 mid = (a + b + c + d) / 4;
                 Quad(draw, a, b, c, d, (axisA + axisB) / 2 - mid, WithAlpha(col, wa), WithAlpha(col, wb));
             }
-            // The shell's outside: walls from a metre and a half down and the arch, WallThick out.
+            // The shell's outside: walls from a metre and a half down and the arch, WallThick out. Lit by the same inside weight as the
+            // inside: where the tube narrows (a width change, a new run) the narrower tube's outside faces the wider tube's inside,
+            // and with alpha 0 it showed there as a sky-lit ring deep in the tunnel (Hagantunnelen 2026-12-09). Seen from outside
+            // only at the mouths (TileWorld.UpdateTunnelHoles, _GroundClip), where the weight is near 0.
             var outer = new List<float2> { new float2(W + th, RoadConstants.RoadLift - 1.5f) };
             for (int k = 0; k <= ArchSteps; k++)
             {
@@ -93,7 +98,7 @@ namespace Rally.Roads
                 float2 u = outer[j], v = outer[j + 1];
                 float3 a = pa + na * -u.x + up * u.y, b = pa + na * -v.x + up * v.y, c = pb + nb * -v.x + up * v.y, d = pb + nb * -u.x + up * u.y;
                 float3 mid = (a + b + c + d) / 4;
-                Quad(draw, a, b, c, d, mid - (axisA + axisB) / 2, Concrete, Concrete);
+                Quad(draw, a, b, c, d, mid - (axisA + axisB) / 2, WithAlpha(Concrete, wa), WithAlpha(Concrete, wb));
             }
             // Solid walls for the car: from half a metre under the floor to above a car's roof, the wall's thickness.
             float3 m = (pa + pb) / 2, dir = pb - pa;
@@ -141,7 +146,7 @@ namespace Rally.Roads
                     float3 pa = P(i), pb = P(i + 1), na = Left(i), nb = Left(i + 1);
                     if (s[i].Tunnel && s[i + 1].Tunnel)
                     {
-                        Tube(draw, solid, prof, half, pa, pb, na, nb, Tunnels.InsideWeight(s[i], line.WayLength), Tunnels.InsideWeight(s[i + 1], line.WayLength));
+                        Tube(draw, solid, prof, half, pa, pb, na, nb, Tunnels.InsideWeight(s[i]), Tunnels.InsideWeight(s[i + 1]));
                         // A lamp where the distance along the way passes a multiple of LampSpacing.
                         if (math.floor(s[i].S / LampSpacing) != math.floor(s[i + 1].S / LampSpacing))
                         {
@@ -170,6 +175,25 @@ namespace Rally.Roads
                             open.Box(new float3(pc.x, (y0 + y1) / 2, pc.z), t2, 0.3f, 0.3f, (y1 - y0) / 2, Gallery, Gallery);
                             solid.Box(new float3(pc.x, (y0 + y1) / 2, pc.z), t2, 0.3f, 0.3f, (y1 - y0) / 2, Concrete, Concrete);
                         }
+                    }
+                }
+                // Where a run ends inside a way (its width changes, or a tile cut) the next run's tube may be narrower: the ring between
+                // the two cross-sections was open, and from the wider tube one looked out through it at the sky and the town
+                // (Hagantunnelen 2026-12-09). Each such end gets a cap: CapWidth out from its inside, facing the neighbouring run
+                // (behind the neighbour's walls when it is as wide or wider).
+                for (int e = 0; e < 2; e++)
+                {
+                    int i = e == 0 ? 0 : s.Count - 1, j = e == 0 ? 1 : s.Count - 2;
+                    if (!s[i].Tunnel || !s[j].Tunnel || s[i].Portal || s[i].S <= 0.01f || s[i].S >= line.WayLength - 0.01f || !RibbonMesh.Owns(own, s[i].P)) continue;
+                    float3 pc = P(i), nc = Left(i), away = math.normalizesafe(pc - P(j));
+                    var col = WithAlpha(Shotcrete, Tunnels.InsideWeight(s[i]));
+                    for (int k = 1; k + 2 < prof.Count; k++)
+                    {
+                        float2 u = prof[k], v = prof[k + 1];
+                        float2 Out(float2 q) => q + (q.y <= RoadConstants.TunnelWall + 1e-3f ? new float2(math.sign(q.x), 0) : math.normalizesafe(q - new float2(0, RoadConstants.TunnelWall))) * CapWidth;
+                        float2 uo = Out(u), vo = Out(v);
+                        float3 X(float2 q) => pc + nc * -q.x + up * q.y;
+                        Quad(draw, X(u), X(v), X(vo), X(uo), away, col, col);
                     }
                 }
                 // Portals: a collar out of the rock and a face around the opening, facing away from the tube.

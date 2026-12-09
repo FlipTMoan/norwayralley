@@ -141,6 +141,7 @@ namespace Rally.Gameplay
 
         // Vehicle, flow, actors, net
         CarController car;
+        TunnelShade tunnelShade;   // the car's ambient and sky reflection in a road tunnel
         CarAudio audio;
         readonly GameFlow flow = new GameFlow();
         /// <summary>The stage phase (Loading → Intro → Countdown → Racing → Finished), for tests and tools.</summary>
@@ -1323,6 +1324,7 @@ namespace Rally.Gameplay
             car.GearboxChanged += auto => { autoShift = auto; Hud?.SetGearbox(auto); Say("GEARBOX: MANUAL — Q/E to shift, G for automatic", 3f); };
             car.SetRoute(route);
             car.OnWaterEnter += p => world.Wake?.Add(new float2(p.x, p.z), 1f);
+            tunnelShade = new TunnelShade(car.gameObject);
         }
 
         // One steering wheel for every car the player picks; what it learnt is kept in localStorage (shared with the JS game).
@@ -1519,6 +1521,7 @@ namespace Rally.Gameplay
             long tWorld = FrameProbe.Start();
             world.Update(carPos, velocity, MainCamera, dt);
             FrameProbe.Stop("world.update", tWorld);
+            if (car != null) tunnelShade?.Update(world, carPos);
             long tSigns = FrameProbe.Start();
             signs?.Update(FloatingOrigin.ToUtm(carPos), carPos);
             long tLights = FrameProbe.Start();
@@ -2600,7 +2603,7 @@ namespace Rally.Gameplay
             actorViews.Clear();
             actors = null;
             if (car != null) Destroy(car.gameObject);
-            car = null; audio = null;
+            car = null; audio = null; tunnelShade = null;
             signs?.Dispose(); signs = null;
             lights?.Dispose(); lights = null;
             DisposeSpeedCameras();   // GameController.SpeedCameras.cs

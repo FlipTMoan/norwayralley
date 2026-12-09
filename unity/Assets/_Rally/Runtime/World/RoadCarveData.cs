@@ -140,6 +140,8 @@ namespace Rally.World
         public bool Bridge;
         /// <summary>In a road tunnel: <see cref="RoadY"/> is the tunnel floor's road height and the mountain over it is not carved.</summary>
         public bool Tunnel;
+        /// <summary>In a road tunnel: metres along the tube to its nearest portal (<see cref="RoadConstants.TunnelDaylight"/>); 0 elsewhere.</summary>
+        public float Depth;
         /// <summary>Cross slope at the closest point: rise per metre towards the left normal (a banked bend; RoadConstants.BankHeight).</summary>
         public float Bank;
     }

@@ -52,6 +52,8 @@ namespace Rally.Roads
         /// <summary>Cross slope per sample, rise per metre to the left of the direction along the piece (<see cref="Banking"/>; null: flat).</summary>
         public float[] Bank;
         public TunnelKind Tunnel;
+        /// <summary>A tube: metres along the tube network to its nearest portal per sample (<see cref="RoadSample.Depth"/>); else null.</summary>
+        public float[] Depth;
         /// <summary>The first / last sample is the OSM way's end (else the point where the way crosses into the next region).</summary>
         public bool StartsWayEnd, EndsWayEnd;
         /// <summary>The way's first / last node is a joint inside a tube or gallery: only ways of the same kind meet there (no portal).</summary>
@@ -308,8 +310,14 @@ namespace Rally.Roads
                     for (int i = 0; i < n; i++) { g[i] = Gc(samples[i]); fx[i] = double.NaN; }
                     if (tube || tagged)
                     {
-                        if (!rawProfiles.TryGetValue(way.Id, out var prof)) rawProfiles[way.Id] = prof = tube ? tubeProfiles[way.Id] : DeckProfile(raw, ground, wet, UnderPasses(way, raw));
+                        if (!rawProfiles.TryGetValue(way.Id, out var prof)) rawProfiles[way.Id] = prof = tube ? (tubeProfiles[way.Id].st, tubeProfiles[way.Id].h) : DeckProfile(raw, ground, wet, UnderPasses(way, raw));
                         for (int i = 0; i < n; i++) fx[i] = Interp(prof.st, prof.h, S[i]);
+                        if (tube)
+                        {
+                            var tp = tubeProfiles[way.Id];
+                            piece.Depth = new float[n];
+                            for (int i = 0; i < n; i++) piece.Depth[i] = (float)Interp(tp.st, tp.depth, S[i]);
+                        }
                         if (tagged)
                         {
                             var core = new bool[n]; for (int i = 0; i < n; i++) core[i] = true;

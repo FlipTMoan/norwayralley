@@ -75,6 +75,10 @@ Prototype: `/tmp/claude-1000/-home-pc-git-norwayralley/25af83f8-95f3-4924-b2e5-d
   +15°), plus **stars** (hash in the sky shader, fade in below −8°) and an optional **aurora** band north of 65° N
   on clear winter nights (cheap: two scrolling noise curtains in the sky shader; owner's call, effort S).
 - **Moon** (optional, M): position from a short Meeus series; it lights snow strongly at night. Phase 3 at the earliest.
+  **Done 2026-12-09** (with the stars): real stars from the Yale Bright Star Catalogue turned by the sidereal time
+  (`SkyFrame`, `StarField`, Rally/Stars), the moon from Meeus ch. 47/48 with its phase, earthshine and maria in Rally/Sky,
+  moonlight in `SceneLook` (ambient lift, the moon as key light); see unity/README-world.md "Night sky". Snow is not drawn
+  yet, so "lights snow strongly" waits for phase 3.
 - **Ambient**: trilight sky/equator/ground ×`ambient_scale` (0.03 at night → 1 by day); night ambient clamped to a
   playable floor (0.05) so a dark forest is never pure black; **snow cover raises the ground ambient** ×(1 + 1.5·snow)
   — winter nights in Norway are bright.

@@ -314,6 +314,11 @@ namespace Rally.World
         /// shallow tube the ground stays whole and the tube under it is not drawn above it (Rally/Tunnel _GroundClip, 2026-12-06).
         /// </summary>
         public const float PortalHoleIn = 12f;
+        /// <summary>
+        /// Rock over a tube's crown thinner than this (m) is cut open for it while the camera is in the tube (the drawn terrain is
+        /// bilinear over up to 8 m cells, so it dips into the tube there); no house stands on it (World.Buildings.InTunnel).
+        /// </summary>
+        public const float ThinRock = 1f + RoadConstants.TunnelWall * 2;
         static readonly int TunnelCamInsideId = Shader.PropertyToID("_TunnelCamInside");
         bool camInTube;
         /// <summary>Is the camera inside a tube now (in its plan, between its floor and a metre over its crown)?</summary>
@@ -359,7 +364,7 @@ namespace Rally.World
                 {
                     float crown = RoadConstants.TunnelCrown(piece.Half), half = RoadConstants.TunnelHalf(piece.Half) + RoadConstants.TunnelWallThick;
                     double2 dir = math.normalizesafe(piece.B - piece.A), nrm = new double2(-dir.y, dir.x), mid = (piece.A + piece.B) / 2;
-                    float top = math.max(piece.Ya, piece.Yb) + crown + 1f;
+                    float top = math.max(piece.Ya, piece.Yb) + crown;
                     float G(double2 q) => BaseHeightAt(new Utm33(q.x, q.y));
                     float low = math.min(math.min(G(piece.A), G(mid)), math.min(G(piece.B), math.min(G(mid + nrm * half), G(mid - nrm * half))));
                     // Deep under the rock nothing of the terrain is inside the tube. The drawn terrain is the carved one, bilinear over
@@ -368,7 +373,7 @@ namespace Rally.World
                     var a = FloatingOrigin.ToWorldXZ(new Utm33(piece.A.x, piece.A.y));
                     var b = FloatingOrigin.ToWorldXZ(new Utm33(piece.B.x, piece.B.y));
                     float d = math.distance(camera.xz, (a + b) / 2);
-                    if (low < top + RoadConstants.TunnelWall * 2)
+                    if (low < top + ThinRock)
                     {
                         if (camInTube)
                             tunnelHoles.Add((d, new Vector4(a.x, a.y, b.x, b.y), new Vector4(piece.Ya + RoadConstants.RoadLift, piece.Yb + RoadConstants.RoadLift, half, crown + 1f)));
@@ -1034,7 +1039,7 @@ namespace Rally.World
         /// <summary>ILayeredGround.TunnelAt: see <see cref="InTunnel"/>; heights and the centre point in world space.</summary>
         public bool TunnelAt(float2 xz, out TunnelSpot spot)
         {
-            spot = default;
+            spot = default; spot.Daylight = 1f;
             if (!InTunnel(FloatingOrigin.ToUtm(xz), out var t)) return false;
             float d = (float)t.Distance;
             spot.Floor = TunnelFloor(t);
@@ -1044,6 +1049,7 @@ namespace Rally.World
             spot.Tangent = (float2)t.Tangent;
             spot.Lateral = d * t.Side;
             spot.Half = RoadConstants.TunnelHalf(t.Half);
+            spot.Daylight = RoadConstants.TunnelDaylight(t.Depth);
             return true;
         }
 

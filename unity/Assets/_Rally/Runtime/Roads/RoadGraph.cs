@@ -18,6 +18,8 @@ namespace Rally.Roads
         public bool Bridge, Pier;
         /// <summary>In a road tunnel (<see cref="Tunnels"/>), under an avalanche gallery's roof; <see cref="Portal"/>: an end of either (a way end, not a tile cut).</summary>
         public bool Tunnel, Gallery, Portal;
+        /// <summary>In a tube: metres along the tube network to its nearest portal (<see cref="Tunnels.InsideWeight"/>, the daylight fade).</summary>
+        public float Depth;
         /// <summary>The sight along the road from here is under N302's L_ko for its limit (a curve, a crest): the centre line is a
         /// warning line (9/3), not a lane line (3/9). Only worked out for two-lane roads at ≥ 70 km/h (<see cref="RoadGraph.SightFlags"/>).</summary>
         public bool ShortSight;
@@ -149,6 +151,8 @@ namespace Rally.Roads
             public bool Bridge;
             /// <summary>In a road tunnel; <see cref="PortalA"/> / <see cref="PortalB"/>: that end is a portal.</summary>
             public bool Tunnel, PortalA, PortalB;
+            /// <summary>In a tube: metres to its nearest portal at A and B (<see cref="RoadSample.Depth"/>).</summary>
+            public float Da, Db;
         }
         /// <summary>A way's graded line as the surveys read it (by reflection): its pieces of the networks held, end to end.</summary>
         sealed class GradedWay
@@ -541,7 +545,7 @@ namespace Rally.Roads
                             lines.Add(line);
                             for (int k = 0; k + 1 < run.Count; k++)
                             {
-                                var seg = new Seg { Id = way.Id, A = run[k].P, B = run[k + 1].P, Ya = run[k].RoadY, Yb = run[k + 1].RoadY, Ba = run[k].Bank, Bb = run[k + 1].Bank, Lanes = runLanes, Paved = runPaved, Bridge = run[k].Bridge && run[k + 1].Bridge, Tunnel = run[k].Tunnel && run[k + 1].Tunnel, PortalA = run[k].Portal, PortalB = run[k + 1].Portal };
+                                var seg = new Seg { Id = way.Id, A = run[k].P, B = run[k + 1].P, Ya = run[k].RoadY, Yb = run[k + 1].RoadY, Ba = run[k].Bank, Bb = run[k + 1].Bank, Lanes = runLanes, Paved = runPaved, Bridge = run[k].Bridge && run[k + 1].Bridge, Tunnel = run[k].Tunnel && run[k + 1].Tunnel, PortalA = run[k].Portal, PortalB = run[k + 1].Portal, Da = run[k].Depth, Db = run[k + 1].Depth };
                                 if (seg.Bridge) BridgeSegmentCount++;
                                 if (seg.Tunnel) TunnelSegmentCount++;
                                 long bk = BucketOf((seg.A + seg.B) / 2);
@@ -594,7 +598,7 @@ namespace Rally.Roads
                             P = p, RoadY = (float)pc.Heights[i], S = pc.S[i], Covered = pc.Covered[i], Bridge = pc.Bridge[i], Pier = pc.Pier[i],
                             Tunnel = pc.Tunnel == TunnelKind.Tube, Gallery = pc.Tunnel == TunnelKind.Gallery,
                             Portal = pc.Tunnel != TunnelKind.None && (i == 0 && pc.StartsWayEnd && !pc.JointStart || i == n - 1 && pc.EndsWayEnd && !pc.JointEnd),
-                            ShortSight = sight != null && sight[i], Bank = pc.Bank != null ? pc.Bank[i] : 0f,
+                            ShortSight = sight != null && sight[i], Bank = pc.Bank != null ? pc.Bank[i] : 0f, Depth = pc.Depth != null ? pc.Depth[i] : 0f,
                         });
                         runSource.Add(source[i]);
                         runWidthSource.Add(widthSource[i]);
@@ -1356,7 +1360,7 @@ namespace Rally.Roads
             {
                 Id = best.Id, Distance = bestD, Point = point, Tangent = dir, RoadY = (float)math.lerp(best.Ya, best.Yb, bestT),
                 Half = best.Lanes.Half, Cut = best.Lanes.Cut, Surface = best.Paved ? Surface.Asphalt : Surface.Gravel, Side = side >= 0 ? 1 : -1, Bridge = best.Bridge, Tunnel = best.Tunnel,
-                Bank = math.lerp(best.Ba, best.Bb, (float)bestT),
+                Bank = math.lerp(best.Ba, best.Bb, (float)bestT), Depth = best.Tunnel ? math.lerp(best.Da, best.Db, (float)bestT) : 0f,
             };
             return true;
         }

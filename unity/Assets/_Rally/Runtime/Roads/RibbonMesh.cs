@@ -1218,7 +1218,7 @@ namespace Rally.Roads
             {
                 if (ascending) while (e < extra.Count && extra[e].S < s[i].S - 1e-4f) output.Add(extra[e++]);
                 // A sample inside a flare (between a flare station and the end) keeps its place but takes the flare there.
-                var q = new Station { P = s[i].P, N = st.N[i], Scale = st.Scale[i], Y = s[i].RoadY, B = s[i].Bank, S = s[i].S, Inside = Tunnels.InsideWeight(s[i], st.Line.WayLength) };
+                var q = new Station { P = s[i].P, N = st.N[i], Scale = st.Scale[i], Y = s[i].RoadY, B = s[i].Bank, S = s[i].S, Inside = Tunnels.InsideWeight(s[i]) };
                 if (st.Cuts != null)
                     foreach (var c in st.Cuts)
                     {
@@ -1274,7 +1274,7 @@ namespace Rally.Roads
                 }
                 double2 p1 = s[i].P, p2 = s[i + 1].P;
                 double2 p0 = i > 0 ? s[i - 1].P : 2 * p1 - p2, p3 = i + 2 < n ? s[i + 2].P : 2 * p2 - p1;
-                float in1 = Tunnels.InsideWeight(s[i], st.Line.WayLength), in2 = Tunnels.InsideWeight(s[i + 1], st.Line.WayLength);
+                float in1 = Tunnels.InsideWeight(s[i]), in2 = Tunnels.InsideWeight(s[i + 1]);
                 for (int k = 1; k < split; k++)
                 {
                     double t = (double)k / split, t2 = t * t, t3 = t2 * t;
@@ -1304,7 +1304,7 @@ namespace Rally.Roads
                 return new Station
                 {
                     P = math.lerp(s[i].P, s[i + 1].P, t), N = new double2(-dir.y, dir.x), Scale = 1, Y = math.lerp(s[i].RoadY, s[i + 1].RoadY, t), B = math.lerp(s[i].Bank, s[i + 1].Bank, t), S = at,
-                    Inside = math.lerp(Tunnels.InsideWeight(s[i], st.Line.WayLength), Tunnels.InsideWeight(s[i + 1], st.Line.WayLength), t),
+                    Inside = math.lerp(Tunnels.InsideWeight(s[i]), Tunnels.InsideWeight(s[i + 1]), t),
                 };
             }
             var last = s[s.Count - 1];

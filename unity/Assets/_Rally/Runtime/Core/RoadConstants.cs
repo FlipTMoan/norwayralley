@@ -115,6 +115,13 @@ namespace Rally.Core
         /// above that; the walls are <see cref="TunnelWallThick"/> thick. A 7 m road: 10 m wide inside, crown 6.5 m.
         /// </summary>
         public const float TunnelSideRoom = 0.5f, TunnelWall = 4.2f, TunnelArch = 0.45f, TunnelWallThick = 0.6f;
+        /// <summary>Daylight reaches this far into a road tunnel from its nearest portal (m, along the tube); beyond, only its lamps light it.</summary>
+        public const float TunnelDaylightReach = 40f;
+        /// <summary>
+        /// How much of the sun and the sky reaches a point <paramref name="depth"/> m along a tube from its nearest portal: 1 at a
+        /// portal and outside (a negative or NaN depth: not in a tube), falling linearly to 0 at <see cref="TunnelDaylightReach"/>.
+        /// </summary>
+        public static float TunnelDaylight(float depth) => float.IsNaN(depth) ? 1f : 1f - math.saturate(depth / TunnelDaylightReach);
         /// <summary>Half width of a tunnel's inside (to the wall face) for a carriageway half width.</summary>
         public static float TunnelHalf(float half) => FlatHalf(half) + TunnelSideRoom;
         /// <summary>Height of the tunnel roof's crown above the graded road (no lift).</summary>

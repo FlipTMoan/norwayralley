@@ -56,6 +56,8 @@ namespace Rally.Core
         public float2 Centre, Tangent;
         /// <summary>Signed distance from the centre line (+ on the left of <see cref="Tangent"/>) and the half width to the wall face.</summary>
         public float Lateral, Half;
+        /// <summary>How much daylight reaches the point (<see cref="RoadConstants.TunnelDaylight"/> of its distance along the tube from the nearest portal).</summary>
+        public float Daylight;
     }
 
     /// <summary>

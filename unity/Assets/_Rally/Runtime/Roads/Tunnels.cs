@@ -36,15 +36,16 @@ namespace Rally.Roads
         /// <summary>Ground over a tube's crown under land (m), where the portals allow it at <see cref="SubseaGrade"/> (<see cref="NetworkProfiles"/>).</summary>
         public const double TubeCover = 5;
 
-        /// <summary>Daylight reaches this far into a tube; beyond, only its lamps light it (Rally/Tunnel, Rally/Road).</summary>
-        public const float DaylightReach = 40f;
+        /// <summary>Daylight reaches this far into a tube from its nearest portal; beyond, only its lamps light it (Rally/Tunnel, Rally/Road).</summary>
+        public const float DaylightReach = RoadConstants.TunnelDaylightReach;
 
         /// <summary>
         /// How far inside a tube a sample of a run is, for the shaders: 0 at a portal and outside, 0.9 from
-        /// <see cref="DaylightReach"/> on (vertex alpha 1 is kept for the lamps). <paramref name="wayLength"/>: the whole way's length.
+        /// <see cref="DaylightReach"/> on (vertex alpha 1 is kept for the lamps). Counted along the tube network from the nearest
+        /// portal (<see cref="RoadSample.Depth"/>, <see cref="NetworkProfiles"/>), so a joint between two tube ways is as dark as the
+        /// tube around it (before 2026-12-09 it counted from each way's own ends: daylight and sun at every joint).
         /// </summary>
-        public static float InsideWeight(in RoadSample s, float wayLength)
-            => s.Tunnel ? 0.9f * math.saturate(math.min(s.S, wayLength - s.S) / DaylightReach) : 0f;
+        public static float InsideWeight(in RoadSample s) => s.Tunnel ? 0.9f * (1f - RoadConstants.TunnelDaylight(s.Depth)) : 0f;
 
         public static TunnelKind KindOf(Dictionary<string, string> tags)
         {
@@ -75,11 +76,12 @@ namespace Rally.Roads
         /// reach_j = max over portals p of (y_p − grade × d(p, j)), d the distance along the tubes (multi-source Dijkstra); a
         /// portal never moves. A component with no portal (a closed loop of tubes) takes the ground at its vertices. Returns way
         /// id → (raw station every 5 m and at its vertices, floor height); <paramref name="joints"/> gets the joint nodes (no
-        /// portal is drawn there).
+        /// portal is drawn there). <c>depth</c>: per station the distance along the tubes to the nearest portal (the daylight fade,
+        /// <see cref="InsideWeight"/>).
         /// </summary>
-        public static Dictionary<long, (double[] st, double[] h)> NetworkProfiles(IEnumerable<RoadWay> ways, Func<long, bool> open, Func<Utm33, float> ground, double minY, HashSet<long> joints)
+        public static Dictionary<long, (double[] st, double[] h, double[] depth)> NetworkProfiles(IEnumerable<RoadWay> ways, Func<long, bool> open, Func<Utm33, float> ground, double minY, HashSet<long> joints)
         {
-            var result = new Dictionary<long, (double[], double[])>();
+            var result = new Dictionary<long, (double[], double[], double[])>();
             var tubes = new List<RoadWay>(); var seen = new HashSet<long>();
             var use = new Dictionary<long, int>();
             foreach (var w in ways)
@@ -203,11 +205,15 @@ namespace Rally.Roads
                 var e = Spread(adj, src, SubseaGrade);
                 for (int i = 0; i < total; i++) if (!isPortal[i]) h[i] = math.min(h[i], e[i]);
             }
+            // Distance along the tubes to the nearest portal (Dijkstra from every portal).
+            var zero = new double[total];
+            for (int i = 0; i < total; i++) zero[i] = isPortal[i] ? 0 : double.PositiveInfinity;
+            var depth = Spread(adj, zero, 1);
             foreach (var (way, idx, st) in wayParts)
             {
-                var hy = new double[idx.Count];
-                for (int i = 0; i < idx.Count; i++) hy[i] = h[idx[i]];
-                result[way.Id] = (st.ToArray(), hy);
+                var hy = new double[idx.Count]; var dy = new double[idx.Count];
+                for (int i = 0; i < idx.Count; i++) { hy[i] = h[idx[i]]; dy[i] = depth[idx[i]]; }
+                result[way.Id] = (st.ToArray(), hy, dy);
             }
             return result;
         }

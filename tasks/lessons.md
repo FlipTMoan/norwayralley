@@ -849,3 +849,28 @@
   so the first stage built `MetForecast` with a null cache (no "cache: … weather" log line at all was the sign). Rule: a
   new source that should go through the GeoCache is created after `CreateSources`; check the browser log for its
   `cache: miss` / `cache: hit` lines, not only for the request.
+
+## 2026-12-09 — night sky: Unity's world is left-handed
+- Two of my own new tests were wrong, not the code: the J2000 → world map (+x east, +y up, +z north) has determinant −1
+  (the equatorial frame is right-handed, Unity's world left-handed), and `Cross(pole, m)` in world components points sky
+  *west*, not east. Rule: when a test or shader builds a tangent frame with `Cross` in Unity world coordinates, check its
+  direction on one concrete case (the meridian) before trusting the right-hand rule.
+- Checking star positions in an editor render: project astropy alt/az of named stars with the camera's FOV onto the PNG
+  and draw circles (scratchpad `ref/proj.py`): one look shows whether every marker sits on a rendered star.
+- I edited a test file while my own preview batchmode run was going (a slip; it did not recompile mid-run). Rule kept:
+  batch all Assets edits before starting a run.
+
+## 2026-12-09 — tunnels: one cause hid behind the reported one; shared browser and ports
+- At Hagantunnelen the "sun inside" had two causes with the same look: the daylight fade counted from each OSM way's ends
+  (a lit joint), and a sky-lit ring where the tube narrows (the narrower tube's outer shell, vertex alpha 0, faces the wider
+  tube's inside). Fixing the first left the second in the after-shots; only a dusk shot (the ring went dark blue with the
+  sky) and a camera pose along the tube showed what it was.
+- Rules: anything drawn with "outside" lighting must be checked for whether it can face the inside of a closed structure
+  (shell outsides at a cross-section change, caps, collars). Take before/after shots at two times of day: a face lit by the
+  sky changes colour with it, a lamp-lit one does not.
+- Browser checks: a localhost port another app once used can carry its service worker (port 8127 served "BirdsWhere" from
+  the browser's cache, not my server). Check the page title after the first load and pick another port. Other agents can
+  close the shared tab group mid-check: re-read the tab context after any "Couldn't determine which page" error.
+- Every regression test was first run against the old behaviour with a temporary one-line revert (marked TEMP-RED, grep
+  before the next run) — cheaper than reasoning that it would have failed.
+

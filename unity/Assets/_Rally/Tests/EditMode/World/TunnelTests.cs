@@ -91,7 +91,7 @@ namespace Rally.Tests.World
             for (int i = 0; i <= 800; i++) w.Nodes.Add(new Utm33(0, i * 5));
             static float G(Utm33 p) => p.N <= 0 ? 20f : p.N >= 4000 ? 60f : p.N >= 500 && p.N <= 3500 ? 0f : 500f;
             var joints = new HashSet<long>();
-            var (st, h) = Tunnels.NetworkProfiles(new[] { w }, _ => false, G, RoadGraph.MinGradeGround, joints)[1];
+            var (st, h, _) = Tunnels.NetworkProfiles(new[] { w }, _ => false, G, RoadGraph.MinGradeGround, joints)[1];
             Assert.AreEqual(801, st.Length);
             Assert.AreEqual(0, joints.Count, "a lone tube has two portals and no joint");
             Assert.AreEqual(20, h[0], 1e-9, "portals stay");
@@ -473,6 +473,175 @@ namespace Rally.Tests.World
                 Assert.AreEqual(road.RoadY + RoadConstants.RoadLift + RoadConstants.CarveLift - RoadConstants.CarveMargin, world.CarvedHeightAt(new Utm33(RoadE - 2, crossN + 2)), 0.1, "the road's band under the deck");
             }
             finally { world.Dispose(); }
+        }
+
+
+        /// <summary>The inside weight (Tunnels.InsideWeight) of the nearest tube sample's segment to (e, n), interpolated as the ribbon does.</summary>
+        static float WeightAt(List<RoadPolyline> lines, double n, double e = RoadE, params long[] ids)
+        {
+            float best = float.NaN; double bestD = double.PositiveInfinity;
+            foreach (var l in lines)
+            {
+                if (Array.IndexOf(ids, l.Id) < 0) continue;
+                var s = l.Samples;
+                for (int i = 0; i + 1 < s.Count; i++)
+                {
+                    double2 a = s[i].P, b = s[i + 1].P, ab = b - a;
+                    double t = math.saturate(math.dot(new double2(e, n) - a, ab) / math.max(1e-9, math.lengthsq(ab)));
+                    double d = math.distance(a + ab * t, new double2(e, n));
+                    if (d < bestD) { bestD = d; best = math.lerp(Tunnels.InsideWeight(s[i]), Tunnels.InsideWeight(s[i + 1]), (float)t); }
+                }
+            }
+            return best;
+        }
+
+        /// <summary>
+        /// Hagantunnelen (Rv 4, Nittedal, 2026-12-09) is four tube ways and a ramp; the daylight fade counted from each way's own
+        /// ends, so every joint was lit like a portal (sun and sky on the walls, a bright ring deep in the tunnel). The inside weight
+        /// counts along the tube network from the nearest real portal: the split tube's weights are the unsplit tube's, 0 at a
+        /// portal, 0.9 (lamps only) from 40 m in and at the joint; the car's daylight (TunnelSpot.Daylight) likewise.
+        /// </summary>
+        [Test]
+        public void InsideWeight_TubeSplitIntoWays_NoDaylightAtTheJoint_LampsOnlyDeepInside()
+        {
+            var (w1, _, single, _) = RidgeWorld();
+            w1.Dispose();
+            var (world, _, lines, key) = MakeWorld(Ridge, Way(1, 400, 760), Way(2, 760, 1000, "yes"), Way(4, 1000, 1240, "yes"), Way(3, 1240, 1600));
+            try
+            {
+                // The drawn tube around the joint: every face (inside and the shell's outside, which faces the inside where the
+                // tube narrows) lamp-lit, none lit by the sun and the sky.
+                var draw = TunnelMesh.Build(lines, key.Origin, p => world.BaseHeightAt(p), out var solid);
+                var colours = new List<UnityEngine.Color32>(); draw.GetColors(colours);
+                var verts = draw.vertices;
+                int near = 0;
+                for (int i = 0; i < verts.Length; i++)
+                {
+                    double n = key.Origin.N + verts[i].z;
+                    if (n < 960 || n > 1040) continue;
+                    near++;
+                    Assert.GreaterOrEqual(colours[i].a, 229, $"vertex at N {n:0.0}, E {key.Origin.E + verts[i].x:0.0}: lamp-lit");
+                }
+                Assert.Greater(near, 100, "the tube around the joint is drawn");
+                UnityEngine.Object.DestroyImmediate(draw); UnityEngine.Object.DestroyImmediate(solid);
+                foreach (double n in new[] { 760.0, 770.0, 780.0, 790.0, 800.0, 900.0, 990.0, 1000.0, 1010.0, 1100.0, 1210.0, 1230.0, 1240.0 })
+                    Assert.AreEqual(WeightAt(single, n, RoadE, 2), WeightAt(lines, n, RoadE, 2, 4), 0.02f, $"the split tube's weight at N {n} is the unsplit tube's");
+                Assert.AreEqual(0f, WeightAt(lines, 760, RoadE, 2, 4), 0.01f, "a portal: daylight");
+                Assert.AreEqual(0.45f, WeightAt(lines, 780, RoadE, 2, 4), 0.03f, "20 m in: half way");
+                foreach (double n in new[] { 800.0, 900.0, 995.0, 1000.0, 1005.0, 1100.0, 1200.0 })
+                    Assert.AreEqual(0.9f, WeightAt(lines, n, RoadE, 2, 4), 1e-3f, $"lamps only at N {n} (the joint at N 1000 too)");
+                Assert.IsTrue(world.TunnelAt(FloatingOrigin.ToWorldXZ(new Utm33(RoadE, 1000)), out var joint));
+                Assert.AreEqual(0f, joint.Daylight, 1e-3f, "no daylight for the car at the joint");
+                Assert.IsTrue(world.TunnelAt(FloatingOrigin.ToWorldXZ(new Utm33(RoadE, 770)), out var mouth));
+                Assert.AreEqual(0.75f, mouth.Daylight, 0.03f, "10 m in: three quarters");
+                Assert.IsFalse(world.TunnelAt(FloatingOrigin.ToWorldXZ(new Utm33(RoadE, 600)), out var outside));
+                Assert.AreEqual(1f, outside.Daylight, "outside: full daylight");
+            }
+            finally { world.Dispose(); }
+        }
+
+        /// <summary>The sun factor in a tube: 1 at a portal and outside, 0 deep inside, NaN-safe; the car's ambient follows it.</summary>
+        [Test]
+        public void TunnelDaylight_OneOutside_ZeroDeepInside_NaNSafe()
+        {
+            Assert.AreEqual(1f, RoadConstants.TunnelDaylight(0f));
+            Assert.AreEqual(1f, RoadConstants.TunnelDaylight(-5f), "negative: not in a tube");
+            Assert.AreEqual(0.5f, RoadConstants.TunnelDaylight(RoadConstants.TunnelDaylightReach / 2), 1e-5f);
+            Assert.AreEqual(0f, RoadConstants.TunnelDaylight(RoadConstants.TunnelDaylightReach));
+            Assert.AreEqual(0f, RoadConstants.TunnelDaylight(5000f));
+            Assert.AreEqual(0f, RoadConstants.TunnelDaylight(float.PositiveInfinity));
+            Assert.AreEqual(1f, RoadConstants.TunnelDaylight(float.NaN));
+            var spot = new TunnelSpot { Floor = 10f, Crown = 17f, Daylight = 0f };
+            Assert.AreEqual(0f, Rally.Gameplay.TunnelShade.DaylightAt(true, spot, 11f), "a car deep in the tube");
+            Assert.AreEqual(1f, Rally.Gameplay.TunnelShade.DaylightAt(true, spot, 40f), "over the tube (on the mountain)");
+            Assert.AreEqual(1f, Rally.Gameplay.TunnelShade.DaylightAt(false, spot, 11f), "no tube");
+            Assert.AreEqual(1f, Rally.Gameplay.TunnelShade.DaylightAt(true, spot, float.NaN), "no height");
+            Assert.AreEqual(1f, Rally.Gameplay.TunnelShade.DaylightAt(true, new TunnelSpot { Floor = 10f, Crown = 17f, Daylight = float.NaN }, 11f));
+            var sky = new UnityEngine.Rendering.SphericalHarmonicsL2(); sky.AddAmbientLight(new UnityEngine.Color(0.4f, 0.6f, 1.0f));
+            var dark = Rally.Gameplay.TunnelShade.Ambient(sky, 0f); var day = Rally.Gameplay.TunnelShade.Ambient(sky, 1f);
+            Assert.AreEqual(sky[2, 0], day[2, 0], 1e-5f, "outside: the sky's probe");
+            Assert.Less(dark[2, 0], dark[0, 0], "deep inside: the warm lamp light, not the blue sky");
+        }
+
+        /// <summary>
+        /// Houses and tunnels (owner 2026-12-09, Hagaåstunnelen: a house in the rock cut over the portal, Hagantunnelen): no house
+        /// footprint over a tube where the rock over its crown is thinner than TileWorld.ThinRock, nor in a portal's mouth (its face's
+        /// width, 15 m out along the approach), even with its centre 9 m off the road; a house over the tube deep under the crest
+        /// (centre 3 m off it) and the houses beside the approach farther out stay.
+        /// </summary>
+        [Test]
+        public void Houses_NotOverAShallowTubeNorInAPortalMouth_KeptOverADeepTube()
+        {
+            var (world, graph, _, key) = RidgeWorld();
+            try
+            {
+                var f = new Features();
+                void House(long id, double e, double n, double halfE, double halfN)
+                {
+                    var b = new Building { Id = id };
+                    b.Tags["building"] = "house";
+                    foreach (var (de, dn) in new[] { (-1, -1), (1, -1), (1, 1), (-1, 1) }) b.Polygon.Add(new Utm33(e + de * halfE, n + dn * halfN));
+                    f.Buildings.Add(b);
+                }
+                House(1, RoadE + 2, 795, 6, 5);     // over the tube 35 m in: the tube runs out of the ground here
+                House(2, RoadE + 9, 752, 5, 4);     // beside the portal: centre 9 m off the road, footprint in the mouth
+                House(3, RoadE + 3, 1000, 5, 4);    // over the tube under the crest (~90 m of rock): stays
+                House(4, RoadE + 60, 795, 5, 4);    // off to the side: stays
+                House(5, RoadE + 14, 700, 4, 4);    // beside the approach 60 m out: stays
+                float Slope(Utm33 p) => (float)math.abs((Ridge(p.E, p.N + 1) - Ridge(p.E, p.N - 1)) / 2);
+                var set = Buildings.Build(f, key, p => Ridge(p.E, p.N), Slope, graph);
+                var kept = new HashSet<int>();
+                foreach (var box in set.Boxes)
+                    for (int k = 0; k < f.Buildings.Count; k++)
+                    {
+                        var poly = f.Buildings[k].Polygon;
+                        double ce = (poly[0].E + poly[2].E) / 2, cn = (poly[0].N + poly[2].N) / 2;
+                        if (math.distance(box.Centre, new double2(ce, cn)) < 1) kept.Add(k + 1);
+                    }
+                Assert.IsFalse(kept.Contains(1), "no house over the shallow tube");
+                Assert.IsFalse(kept.Contains(2), "no house in the portal's mouth");
+                Assert.IsTrue(kept.Contains(3), "the house over the deep tube stays");
+                Assert.IsTrue(kept.Contains(4), "the house off to the side stays");
+                Assert.IsTrue(kept.Contains(5), "the house beside the approach farther out stays");
+            }
+            finally { world.Dispose(); }
+        }
+
+        /// <summary>
+        /// Hagantunnelen (2026-12-09): where a tube way's width changes the ribbon starts a new run, and the narrower run's tube
+        /// left the ring between the two cross-sections open: from the wider tube one saw the sky and the town through it. A run
+        /// end inside a way gets a lamp-lit cap from the narrower tube's inside outwards, facing the wider tube.
+        /// </summary>
+        [Test]
+        public void TubeNarrowsInsideAWay_TheStepBetweenTheCrossSectionsIsClosed()
+        {
+            FloatingOrigin.Set(new Utm33(0, 0));
+            RoadPolyline Run(double n0, double n1, float paved)
+            {
+                var l = new RoadPolyline { Id = 7, Name = "t", Kind = "primary", Lanes = LaneSpec.OfWidth(paved), Paved = true, WayLength = 1000, Samples = new List<RoadSample>() };
+                for (double n = n0; n <= n1 + 1e-6; n += 5)
+                    l.Samples.Add(new RoadSample { P = new double2(RoadE, n), RoadY = 50, S = (float)(n - 400), Tunnel = true, Depth = 200 });
+                l.Length = (float)(n1 - n0);
+                return l;
+            }
+            var wide = Run(900, 1000, 9f); var narrow = Run(1000, 1100, 6f);
+            var origin = new Utm33(0, 0);
+            var draw = TunnelMesh.Build(new List<RoadPolyline> { wide, narrow }, origin, _ => 0f, out var solid);
+            try
+            {
+                float wn = RoadConstants.TunnelHalf(narrow.Lanes.Half), ww = RoadConstants.TunnelHalf(wide.Lanes.Half);
+                Assert.Greater(ww, wn + 0.5f, "the fixture narrows");
+                var verts = draw.vertices; var normals = draw.normals; var colours = new List<UnityEngine.Color32>(); draw.GetColors(colours);
+                int cap = 0;
+                for (int i = 0; i < verts.Length; i++)
+                {
+                    float lat = math.abs(verts[i].x - (float)RoadE);
+                    if (math.abs(verts[i].z - 1000f) > 0.01f || lat < wn - 0.01f || lat > wn + TunnelMesh.CapWidth + 0.01f || verts[i].y > 50 + RoadConstants.TunnelWall) continue;
+                    if (normals[i].z < -0.9f) { cap++; Assert.GreaterOrEqual(colours[i].a, 229, "the cap is lamp-lit"); }
+                }
+                Assert.Greater(cap, 0, "a face across the step, facing the wider tube, where its wall meets the narrower one");
+            }
+            finally { UnityEngine.Object.DestroyImmediate(draw); UnityEngine.Object.DestroyImmediate(solid); }
         }
     }
 }
