@@ -7,11 +7,15 @@ Checks the baked bundle (~/rally-bake/data) against its spec (bake/README.md, ta
   - NVDB: every type of download_nvdb.TYPES is DONE in raw/, and each object downloaded with a geometry is in the
     bundle: in the cells, or for 777 / 770 (GLOBAL_ONLY_TYPES) in global/global.gtnd; 343 in both.
   - OSM: layers osmb, osml, osmw, osmp in osm/, roads in roads/; a dictionary for every layer.
-  - Terrain: dem/DONE, manifest dem.complete, every covered cell either has a .gtdm or is all sea, every .gtdm decodes.
+  - Terrain: dem/DONE, manifest dem.complete, every covered cell either has a .gtdm or is all sea, every .gtdm decodes;
+    every cell is GTDM version bake_terrain.FORMAT (2) with n 401, spacing 20.48, quantum 1; a sample of cells
+    re-encoded in versions 1 and 2 decodes to the same heights.
 
 Prints one line per check and exits 1 if any fails.  Usage:  python3 -I bake/verify_bundle.py [--raw …] [--data …]
 """
-import argparse, collections, glob, gzip, json, os, sys
+import argparse, collections, glob, gzip, json, os, struct, sys
+from concurrent.futures import ProcessPoolExecutor
+import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import gtnd, download_nvdb, bake_nvdb, bake_terrain
 
@@ -36,6 +40,22 @@ def layer_ids(path, wanted=None):
         _, objs = gtnd.decode_layer(raw, GDICTS)
         out[name] = {o.id for o in objs}
     return out
+
+
+def dem_cell(f, round_trip):
+    """(version, ok, max height, round trip ok or None) of one terrain cell."""
+    data = open(f, "rb").read()
+    try:
+        version, n, spacing, q = struct.unpack("<HHff", data[4:16])
+        h = bake_terrain.decode(data)
+    except Exception:
+        return None, False, 0.0, None
+    ok = data[:4] == b"GTDM" and n == 401 and abs(spacing - 20.48) < 1e-4 and q == 1.0 and h.shape == (401, 401) and h.min() >= 0
+    trip = None
+    if round_trip:
+        trip = (np.array_equal(bake_terrain.decode(bake_terrain.encode2(h)), h)
+                and np.array_equal(bake_terrain.decode(bake_terrain.encode(h)), h))
+    return version, ok, float(h.max()), trip
 
 
 def main():
@@ -107,16 +127,20 @@ def main():
     dem = m["groups"].get("dem", {})
     check(os.path.exists(os.path.join(a.data, "dem", "DONE")) and dem.get("complete") is True, "dem: DONE and manifest complete")
     check("dtm10" in m.get("sources", {}), "dem: DTM 10 in manifest sources")
-    bad, high = 0, []
-    for f in glob.glob(os.path.join(a.data, "dem", "*.gtdm")):
-        try:
-            h = bake_terrain.decode(open(f, "rb").read())
-            bad += not (h.shape == (401, 401) and h.min() >= 0)
-            if h.max() > 2470:   # Galdhøpiggen 2469 m
-                high.append(f"{os.path.basename(f)[:-5]} {h.max():.0f} m")
-        except Exception:
-            bad += 1
-    check(bad == 0, f"dem: every cell decodes to 401 x 401 heights >= 0 ({bad} bad)")
+    bad, high, versions, trips = 0, [], collections.Counter(), []
+    files = sorted(glob.glob(os.path.join(a.data, "dem", "*.gtdm")))
+    print(f"decoding every terrain cell ({len(files)}) …", flush=True)
+    with ProcessPoolExecutor() as ex:
+        for f, (version, ok, top, trip) in zip(files, ex.map(dem_cell, files, [k % 50 == 0 for k in range(len(files))], chunksize=16)):
+            versions[version] += 1
+            bad += not ok
+            if trip is not None:
+                trips.append(trip)
+            if top > 2470:   # Galdhøpiggen 2469 m
+                high.append(f"{os.path.basename(f)[:-5]} {top:.0f} m")
+    check(bad == 0, f"dem: every cell decodes to 401 x 401 heights >= 0, spacing 20.48, quantum 1 ({bad} bad)")
+    check(set(versions) == {bake_terrain.FORMAT}, f"dem: every cell is GTDM version {bake_terrain.FORMAT} ({dict(versions)})")
+    check(len(trips) > 0 and all(trips), f"dem: {sum(trips)}/{len(trips)} sampled cells round trip exactly through versions 1 and 2")
     # Not a bake fault: DTM 10 2021 has a false peak of 2543 m near 61.55 N 8.42 E where Kartverket's current 1 m model
     # has 2335 m (checked 2026-12-08); listed so a newer source can be checked against it.
     print(f"WARN dem: above Galdhøpiggen (source error in DTM 10 2021): {', '.join(high) or 'none'}")

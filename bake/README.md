@@ -15,8 +15,8 @@ Plan and measurements: [tasks/plan_20261208_bundled_data.md](../tasks/plan_20261
 | Terrain DTM 10 (254 sheets, one at a time, 2 s pause) | `python3 -I bake/download_dtm10.py` | `~/rally-bake/raw/dtm10/zip/`, ~20 GB |
 | NVDB cells | `python3 -I bake/bake_nvdb.py` | `~/rally-bake/data/nvdb/` |
 | OSM cells | `python3 -I bake/bake_osm.py` | `~/rally-bake/data/osm/`, `roads/` |
-| Terrain cells (after the OSM/NVDB cells: uses the manifest's covered list) | `python3 -I bake/bake_terrain.py` | `~/rally-bake/data/dem/` |
-| (experimental) terrain v2 cells (−31 %: fitted predictor + varint + deflate RLE; the games need the v2 reader first) / far-terrain tiles (64 km, 163.84 m, 9 MB) | `… bake_terrain.py --format 2` / `--far` | `dem/` / `far/`; see tasks/lab_20261209_landscape.md |
+| Terrain cells (after the OSM/NVDB cells: uses the manifest's covered list; GTDM version 2, `--format 1` for the older, 31 % larger version 1) | `python3 -I bake/bake_terrain.py` | `~/rally-bake/data/dem/`, 226 MB |
+| (experimental, not in the bundle) far-terrain tiles (64 km, 163.84 m, 9 MB) | `… bake_terrain.py --far` | `far/`; see tasks/lab_20261209_landscape.md |
 | Lake levels from the terrain too (after the terrain cells; the first OSM bake has DTM 10 only) | `python3 -I bake/bake_osm.py --layers osml,osmw` | `~/rally-bake/data/osm/` |
 | Global file, manifest | `python3 -I bake/bake_global.py` | `~/rally-bake/data/global/`, `manifest.json` |
 | Publish | `bake/publish_data.sh` | GitHub release `data-bundle` → Pages `/data/` |
@@ -38,7 +38,9 @@ osm/<i>_<j>.gtnd        layers osmb (buildings), osml (land cover), osmw (waterw
                         water wider than 2048 m (osml ways, osmw relations) carries "rally:level" (its surface, metres);
                         a water relation with >= 50 km of shore is cut per cell and through its islands (see below)
 roads/<i>_<j>.gtnd      layer roads (OSM drivable roads)
-dem/<i>_<j>.gtdm        coarse terrain: 401 x 401 heights 20.48 m apart, 1 m steps (format in bake_terrain.py);
+dem/<i>_<j>.gtdm        coarse terrain: 401 x 401 heights 20.48 m apart, 1 m steps (format in bake_terrain.py): GTDM version 2
+                        (per-cell least-squares predictor, zig-zag varints, deflate) since 2026-12-09; the Unity game also
+                        reads version 1 (planar predictor, int16), so cells cached from an older bundle still decode;
                         no file for open sea (height 0); the Unity game's 1 m tiles along the route still come from the WCS
 global/global.gtnd      layers nvdb777 (tourist routes), nvdb770 (ferry connections), nvdb343 (place names), read whole;
                         777 and 770 are not in the cells (long lines would be copied into every cell they cross)

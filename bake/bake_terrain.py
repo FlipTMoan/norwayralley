@@ -5,13 +5,14 @@ resampled per 8192 m cell to 401 x 401 heights 20.48 m apart (8192 / 400; the ce
 neighbours), area-averaged, 1 m steps. Nodata and sea are 0, as the game treats Kartverket's nodata. A cell that is
 0 everywhere (open sea) is not written; the manifest's "covered" list makes the game answer it flat.
 
-  data/dem/<i>_<j>.gtdm   "GTDM", u16 version 1, u16 n (401), f32 spacing (20.48), f32 quantum (1.0),
-                          then one deflate-raw block of n*n int16 LE: each height (in quanta) minus the planar
-                          prediction left + up - upleft (first row: left; first column: up; first sample: 0).
-                          Rows run south to north, samples west to east; sample (r, c) is at
-                          E = 8192 i + 20.48 c, N = 8192 j + 20.48 r.
+  data/dem/<i>_<j>.gtdm   "GTDM", u16 version, u16 n (401), f32 spacing (20.48), f32 quantum (1.0), then the body of
+                          version 2 (the default since 2026-12-09) or version 1 (--format 1). Rows run south to north,
+                          samples west to east; sample (r, c) is at E = 8192 i + 20.48 c, N = 8192 j + 20.48 r.
 
-  Version 2 (--format 2, not the default yet; tasks/lab_20261209_landscape.md, ~31 % smaller): the same 16-byte header
+  Version 1 (--format 1): one deflate-raw block of n*n int16 LE: each height (in quanta) minus the planar prediction
+  left + up - upleft (first row: left; first column: up; first sample: 0).
+
+  Version 2 (default; tasks/lab_20261209_landscape.md, 329 -> 226 MB for Norway): the same 16-byte header
   with version 2 and any n / spacing, then u8 K, u8 S, K taps (i8 dr, i8 dc, i16 w), then one deflate-raw block of
   n*n zigzag uvarints (as GTND: (r << 1) ^ (r >> 31), 7 bits per byte, low first): each height minus its prediction.
   Prediction of sample (row, col): inside (row >= 2, 2 <= col <= n - 3) (sum of w * v[row + dr, col + dc] + 2^(S-1)) >> S
@@ -20,11 +21,12 @@ neighbours), area-averaged, 1 m steps. Nodata and sea are 0, as the game treats 
   The same format serves the far terrain (--far): one file per 64 km tile, far/<I>_<J>.gtdm, I = i // 8, n 401,
   spacing 163.84 m (8 cell samples), area-averaged from the cells, sample (r, c) at E = 65536 I + 163.84 c.
 
-Measured on two sheets (2026-12-08): 20 m / 0.5 m ~ 1.5-2.4 MB per 50 x 50 km, ~260 MB for Norway.
+Measured on two sheets (2026-12-08): 20 m / 0.5 m ~ 1.5-2.4 MB per 50 x 50 km, ~260 MB for Norway. The full bake at 1 m:
+329 MB in version 1, 226 MB in version 2 (6471 cells).
 Needs gdalbuildvrt / gdalwarp (GDAL). The zips are read in place through /vsizip/.
 
 Usage:  python3 -I bake/bake_terrain.py [--raw ~/rally-bake/raw] [--work ~/rally-bake/work] [--out ~/rally-bake/data]
-                                        [--cells 102_865,103_865] [--jobs 4] [--format 2]
+                                        [--cells 102_865,103_865] [--jobs 4] [--format 1]
         python3 -I bake/bake_terrain.py --far [--out ~/rally-bake/data]     (far/ from dem/, GTDM version 2)
         python3 -I bake/bake_terrain.py --self-test
 """
@@ -36,11 +38,12 @@ CELL = 8192
 N = 401
 SPACING = CELL / (N - 1)   # 20.48 m
 QUANTUM = 1.0   # 0.5 m made 429 MB for Norway, 1 m 348 MB (owner chose 1 m, 2026-12-08): far terrain, the generated detail adds up to 1.2 m
-VERSION = 1
+VERSION = 1   # of encode(); encode2() writes version 2
+FORMAT = 2    # what the bake writes by default (the games read both)
 
 
 def encode(h):
-    """Heights (N x N float, metres, south row first) -> file bytes."""
+    """Heights (n x n float, metres, south row first; n is N for a cell) -> version 1 file bytes."""
     v = np.round(np.clip(h, 0, None) / QUANTUM).astype(np.int32)
     p = np.zeros_like(v)
     p[0, 1:] = v[0, :-1]
@@ -49,7 +52,7 @@ def encode(h):
     r = (v - p).astype("<i2")
     co = zlib.compressobj(9, zlib.DEFLATED, -15)
     body = co.compress(r.tobytes()) + co.flush()
-    return b"GTDM" + struct.pack("<HHff", VERSION, N, SPACING, QUANTUM) + body
+    return b"GTDM" + struct.pack("<HHff", VERSION, v.shape[0], SPACING, QUANTUM) + body
 
 
 # ---- version 2: per-cell least-squares predictor, zigzag uvarint residuals (lab 2026-12-09) ----------------------------
@@ -243,7 +246,7 @@ def main():
     ap.add_argument("--out", default=os.path.expanduser("~/rally-bake/data"))
     ap.add_argument("--cells", default="")
     ap.add_argument("--jobs", type=int, default=4)
-    ap.add_argument("--format", type=int, default=VERSION, choices=(1, 2), help="GTDM version to write (default 1)")
+    ap.add_argument("--format", type=int, default=FORMAT, choices=(1, 2), help=f"GTDM version to write (default {FORMAT})")
     ap.add_argument("--far", action="store_true", help="only build far/ from the cells in dem/")
     a = ap.parse_args()
     if a.far:

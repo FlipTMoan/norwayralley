@@ -9,6 +9,16 @@ Fixtures for the bundled-terrain tests (BundleDemTests.cs): a tiny bundle under 
   12_840                   covered with map data (the "roads" group) but no terrain file: not baked yet, ask the WCS
   anything else            outside the bundle (abroad)
 
+The cells under data/ are GTDM version 1 (bake_terrain.encode: what an older bundle, or a cell cached from one, holds; the
+committed ones still have the 0.5 m steps of before 2026-12-08, a rerun writes 1 m steps).
+v2/ holds version 2 files (bake_terrain.encode2, what the bake writes since 2026-12-09) next to a version 1 file of the
+same heights, for the test that both decode to exactly the same heights:
+  v2/cell_v1.gtdm, cell_v2.gtdm     cell 10_840 above (401 x 401)
+  v2/steep_v1.gtdm, steep_v2.gtdm   65 x 65 real heights (DTM 10, Kartverket, CC BY 4.0: cell 20_849 rows 320-384, columns
+                                    256-320 of the bundle, 75-1643 m, the steepest crop found), negative weights and
+                                    multi-byte varints; copied from ~/rally-bake/data when it is there, otherwise kept
+  v2/tiny_v1.gtdm, tiny_v2.gtdm     4 x 4 random heights (too small for the predictor: planar only)
+
 Usage:  python3 -I make_fixtures.py
 """
 import json, os, sys
@@ -30,6 +40,15 @@ def surface(e, n):
     return np.where(sea, 0.0, h)
 
 
+def write_pair(folder, name, h):
+    """<name>_v1.gtdm and <name>_v2.gtdm of the same heights (any n)."""
+    v1 = bt.encode(h)
+    v2 = bt.encode2(h, bt.SPACING)
+    assert np.array_equal(bt.decode(v1), bt.decode(v2)), name
+    open(os.path.join(folder, f"{name}_v1.gtdm"), "wb").write(v1)
+    open(os.path.join(folder, f"{name}_v2.gtdm"), "wb").write(v2)
+
+
 def main():
     os.makedirs(os.path.join(OUT, "dem"), exist_ok=True)
     expected = {}
@@ -47,7 +66,18 @@ def main():
                            "roads": {"layers": ["roads"], "cells": ["12_840"]}}}
     json.dump(manifest, open(os.path.join(OUT, "manifest.json"), "w"), indent=1)
     json.dump(expected, open(os.path.join(HERE, "expected.json"), "w"), indent=1)
-    print("written", [f"{i}_{j}" for i, j in CELLS], [os.path.getsize(os.path.join(OUT, "dem", f"{i}_{j}.gtdm")) for i, j in CELLS])
+    v2 = os.path.join(HERE, "v2")
+    os.makedirs(v2, exist_ok=True)
+    c = np.arange(bt.N) * bt.SPACING
+    e, n = np.meshgrid(10 * bt.CELL + c, 840 * bt.CELL + c)
+    write_pair(v2, "cell", surface(e, n))
+    real = os.path.expanduser("~/rally-bake/data/dem/20_849.gtdm")
+    if os.path.exists(real):
+        steep = bt.decode(open(real, "rb").read())[320:385, 256:321]
+        write_pair(v2, "steep", steep)
+    write_pair(v2, "tiny", np.random.default_rng(4).uniform(0, 2500, (4, 4)))
+    print("written", [f"{i}_{j}" for i, j in CELLS], [os.path.getsize(os.path.join(OUT, "dem", f"{i}_{j}.gtdm")) for i, j in CELLS],
+          {f: os.path.getsize(os.path.join(v2, f)) for f in sorted(os.listdir(v2)) if f.endswith(".gtdm")})
 
 
 if __name__ == "__main__":

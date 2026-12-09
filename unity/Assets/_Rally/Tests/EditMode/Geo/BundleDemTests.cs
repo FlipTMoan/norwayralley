@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using NUnit.Framework;
@@ -78,6 +79,51 @@ namespace Rally.Tests.Geo
             var east = new GtdmCell(File.ReadAllBytes(Path.Combine(Data, "dem", "11_840.gtdm")));
             for (int r = 0; r < 401; r++) Assert.AreEqual(west.Heights[r * 401 + 400], east.Heights[r * 401], 0f, "the shared edge, row " + r);
             Assert.Throws<InvalidDataException>(() => new GtdmCell(new byte[] { (byte)'G', (byte)'T', (byte)'N', (byte)'D', 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }));
+        }
+
+        static string V2 => Path.Combine(Dir, "v2");
+
+        [Test]
+        public void Version2DecodesToExactlyTheHeightsOfVersion1()
+        {
+            // make_fixtures.py: the same heights in both versions; a 401² cell, 65² of real steep DTM 10 (negative weights,
+            // multi-byte varints) and 4² (planar only).
+            foreach (var (name, n) in new[] { ("cell", 401), ("steep", 65), ("tiny", 4) })
+            {
+                var v1 = new GtdmCell(File.ReadAllBytes(Path.Combine(V2, name + "_v1.gtdm")));
+                var v2 = new GtdmCell(File.ReadAllBytes(Path.Combine(V2, name + "_v2.gtdm")));
+                Assert.AreEqual(1, v1.Version, name);
+                Assert.AreEqual(2, v2.Version, name);
+                Assert.AreEqual(n, v2.N, name);
+                Assert.AreEqual(v1.Spacing, v2.Spacing, name);
+                int differ = 0;
+                for (int i = 0; i < v1.Heights.Length; i++) if (v1.Heights[i] != v2.Heights[i]) differ++;
+                Assert.AreEqual(0, differ, name + ": samples that differ");
+            }
+            var steep = new GtdmCell(File.ReadAllBytes(Path.Combine(V2, "steep_v2.gtdm")));
+            Assert.AreEqual(1643f, steep.Heights.Max(), "the real crop");
+            var bytes = File.ReadAllBytes(Path.Combine(V2, "cell_v2.gtdm"));
+            Assert.Throws<InvalidDataException>(() => new GtdmCell(bytes.Take(bytes.Length / 2).ToArray()), "truncated");
+            var v3 = (byte[])bytes.Clone();
+            v3[4] = 3;
+            Assert.Throws<InvalidDataException>(() => new GtdmCell(v3), "version 3");
+        }
+
+        [Test]
+        public void DecodeTimeOfVersion1AndVersion2()
+        {
+            double Ms(string path)
+            {
+                var b = File.ReadAllBytes(path);
+                new GtdmCell(b);   // JIT
+                var watch = System.Diagnostics.Stopwatch.StartNew();
+                for (int k = 0; k < 10; k++) new GtdmCell(b);
+                return watch.Elapsed.TotalMilliseconds / 10;
+            }
+            double t1 = Ms(Path.Combine(V2, "cell_v1.gtdm")), t2 = Ms(Path.Combine(V2, "cell_v2.gtdm"));
+            TestContext.WriteLine($"GTDM decode per 401² cell: v1 {t1:0.0} ms, v2 {t2:0.0} ms (editor, Mono)");
+            Debug.Log($"[rally] GTDM decode per 401² cell: v1 {t1:0.0} ms, v2 {t2:0.0} ms (editor, Mono)");
+            Assert.Less(t2, 100, "a v2 cell decodes in milliseconds");
         }
 
         [Test]
