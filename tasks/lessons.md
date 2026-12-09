@@ -774,6 +774,6 @@
 
 ## 2026-12-09: reached for `git add -A` to stage a big batch
 - With 100+ changed files from five agents I wrote `git add -A -- ':!excluded'`; the safety check refused it. The rule
-  is "never git add -A" because untracked files (a 300 MB crash dump `unity/mono_crash.mem.*.blob` was there) slip in.
+  is "never git add -A" because untracked files (a 10 MB crash dump `unity/mono_crash.mem.*.blob` was there) slip in.
 - Rule: list `git status --porcelain`, review it, drop what must stay out, and stage that list by name
   (`xargs -a list -d '\n' git add --`).
