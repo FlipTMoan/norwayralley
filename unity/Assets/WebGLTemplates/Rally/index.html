@@ -53,16 +53,25 @@
     /* The car behind the lamps (owner 2026-12-09): the game's red 911 Carrera 3.2 straight from the front (car-front.png,
        rendered by Rally > Render Loading Screen Car), scaled so its headlamps sit on the two lights; barely visible. */
     #headlights img { position: absolute; left: -54px; top: -54px; width: 228px; height: 128px; opacity: 0; filter: brightness(.85) saturate(1.7); }
-    #loading.lights #headlights img { animation: car-show 1.7s linear forwards; }
-    @keyframes car-show { 0%, 50% { opacity: 0; } 85%, 100% { opacity: .11; } }   /* barely there: a hint of the car, not a drawing */
-    #loading.lights #headlights { animation: lights-come 1.7s cubic-bezier(.75, 0, .95, .45) forwards; }
-    #loading.lights::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: #fffbe8; opacity: 0;
-      animation: lights-flash 1.7s ease-in forwards; }
+    /* Two beats (owner 2026-12-09), 2.4 s: first only the two lights rush in out of the dark, growing; then, close, they
+       slow and brighten a little and in that light the car's weak contour shows round them; the start screen comes just
+       before they hit. */
+    #loading.lights #headlights { animation: lights-come 2.4s linear forwards; }
+    #loading.lights #headlights i { animation: lamps-up 2.4s linear forwards; }
+    #loading.lights #headlights img { animation: car-show 2.4s linear forwards; }
+    #loading.lights::after { content: ""; position: absolute; inset: 0; pointer-events: none; opacity: 0;
+      background: radial-gradient(ellipse at 50% 55%, rgba(255, 246, 215, .55), rgba(255, 246, 215, .08) 60%, transparent 85%);
+      animation: lights-wash 2.4s linear forwards; }
     #loading.crash { transition: opacity .18s; }
-    #loading.lights #loading-track { transition: opacity .5s .6s; opacity: 0; }   /* the full bar gives way to the car */
-    @keyframes lights-come { 0% { opacity: 0; transform: translateY(-40px) scale(.12); } 15% { opacity: 1; }
-      100% { opacity: 1; transform: translateY(60px) scale(16); } }
-    @keyframes lights-flash { 0%, 80% { opacity: 0; } 100% { opacity: .85; } }
+    #loading.lights #loading-track { transition: opacity .5s .5s; opacity: 0; }   /* the full bar gives way to the lights */
+    @keyframes lights-come {
+      0% { opacity: 0; transform: translateY(-40px) scale(.12); animation-timing-function: cubic-bezier(.6, 0, .9, .4); }
+      8% { opacity: 1; }
+      62% { transform: translateY(20px) scale(3.8); animation-timing-function: cubic-bezier(.2, .6, .4, 1); }
+      100% { opacity: 1; transform: translateY(30px) scale(5.2); } }
+    @keyframes lamps-up { 0%, 62% { filter: brightness(1); } 85%, 100% { filter: brightness(1.6) drop-shadow(0 0 6px rgba(255, 246, 205, .9)); } }
+    @keyframes car-show { 0%, 64% { opacity: 0; } 86%, 100% { opacity: .12; } }   /* a weak contour in the lamps' light, not a drawing */
+    @keyframes lights-wash { 0%, 62% { opacity: 0; } 86% { opacity: .22; } 100% { opacity: .3; } }
     /* Position map (K): a small OSM window bottom-left that follows the car. */
     #mini-map { position: fixed; left: 12px; bottom: 12px; width: min(34vw, 320px); height: min(30vh, 240px); display: none; flex-direction: column; z-index: 25; background: #111614; border: 1px solid #3a463f; border-radius: 6px; box-shadow: 0 6px 18px rgba(0, 0, 0, .5); overflow: hidden; }
     #mini-map.open { display: flex; }
@@ -309,8 +318,8 @@
         var run = function () {
           if (calm) { loading.classList.add('hidden'); return; }
           loading.classList.add('lights');
-          engine(0, 0, 70, 260, 1.6, 0.3, true);
-          setTimeout(hide, 1550);   // just before they hit (the lights fill the screen at 1.7 s)
+          engine(0, 0, 70, 260, 2.2, 0.3, true);
+          setTimeout(hide, 2250);   // just before they hit (the timeline is 2.4 s)
         };
         if (gone) run(); else waiting = run;
       };
