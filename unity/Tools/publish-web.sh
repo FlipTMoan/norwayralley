@@ -13,6 +13,10 @@ if [ "${1:-}" != "--no-build" ]; then
   grep "Web build:" Logs/publish-web.log
 fi
 [ -f Build/Web/index.html ] || { echo "no Build/Web/index.html" >&2; exit 1; }
+# Every build file index.html names must be there: a build started elsewhere can empty Build/Web/Build and leave
+# index.html behind (2026-12-09: Pages got index.html alone and hung on its loading screen).
+missing=$(grep -o '[0-9a-f]\{32\}\.[a-z.]*' Build/Web/index.html | sort -u | while read -r f; do [ -f "Build/Web/Build/$f" ] || echo "$f"; done)
+[ -n "$(grep -o '[0-9a-f]\{32\}\.loader\.js' Build/Web/index.html)" ] && [ -z "$missing" ] || { echo "Build/Web is incomplete (missing: ${missing:-loader}); rebuild" >&2; exit 1; }
 tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
 (cd Build/Web && zip -qr "$tmp/unity-web.zip" .)
 commit=$(git rev-parse --short HEAD)

@@ -812,3 +812,7 @@
   gets a release-build browser check with `window.alert` stubbed and console errors counted before publishing (an `alert`
   from the page froze the first check's tab, and no tool can read or close it).
 
+
+## 2026-12-09 — Pages got index.html alone (stuck on "Waking the mountain…")
+- What happened: `publish-web.sh --no-build` zipped `unity/Build/Web` after another build on the machine had emptied `Build/Web/Build` (12:10); the script only checked that `index.html` existed, so Pages served a page whose loader.js was 404. My own HTTP 200 checks looked at `/unity/` (index.html) and passed.
+- Rules: publish-web.sh now refuses unless every build file named in index.html exists. After a publish, check the loader named in the live index.html returns 200 (and load the page once in Chrome to the start screen). Build releases for publishing from a clean worktree of HEAD when agents have uncommitted work in `unity/`; agents build into `Build/WebDev` only.
