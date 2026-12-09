@@ -874,3 +874,7 @@
 - Every regression test was first run against the old behaviour with a temporary one-line revert (marked TEMP-RED, grep
   before the next run) — cheaper than reasoning that it would have failed.
 
+
+## 2026-12-09 — The name on the loading screen went invisible and I did not notice
+- What happened: splitting the loading-screen lines into letter spans (for the drive-off) broke the name's `background-clip: text` gold gradient: split inline-block letters do not get the parent's clipped background, so FILIP TOBIAS MOAN was transparent. My checks after that change looked at the drive-off and the headlights, not at the still image, and the owner found it on Pages.
+- Rule: after any change to a screen's markup or text styling, look at every text element of that screen in its resting state (zoom the screenshot), not only the part that changed. Avoid `background-clip: text` on elements whose children are restyled or split.

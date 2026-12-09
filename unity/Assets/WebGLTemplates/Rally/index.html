@@ -32,6 +32,17 @@
       background: linear-gradient(105deg, rgb(255, 196, 64) 0%, rgb(255, 196, 64) 40%, #fff6d8 50%, rgb(255, 196, 64) 60%, rgb(255, 196, 64) 100%);
       background-size: 300% 100%; background-position: 100% 0; -webkit-background-clip: text; background-clip: text; color: transparent;
       filter: drop-shadow(0 0 12px rgba(255, 196, 64, .35)); animation: gold-sweep 3.2s ease-in-out infinite; }
+    #sound-hint { margin-top: 18px; background: transparent; color: #a9b3ad; border: 1px solid #3a463f; border-radius: 4px; padding: 6px 12px;
+      font: inherit; font-size: 11px; letter-spacing: .14em; cursor: pointer; animation: hint-pulse 1.6s ease-in-out infinite alternate; }
+    #sound-hint[hidden] { display: none; }
+    #loading.away #sound-hint { display: none; }
+    @keyframes hint-pulse { from { opacity: .55; } to { opacity: 1; } }
+    /* The name's letters are split for the drive-off, and a text-clipped background does not reach split letters, so each
+       letter is gold itself and a glint runs along them (the name was invisible on the loading screen, owner 2026-12-09). */
+    #made-by .name .ch { color: rgb(255, 196, 64); text-shadow: 0 0 12px rgba(255, 196, 64, .35);
+      animation: glint 3.2s ease-in-out infinite; animation-delay: calc(var(--i) * 0.06s); }
+    @keyframes glint { 0%, 60%, 100% { color: rgb(255, 196, 64); } 70% { color: #fff6d8; } }
+    @media (prefers-reduced-motion: reduce) { #made-by .name .ch { animation: none; } }
     #made-by .rule { width: 100%; height: 2px; margin-top: 6px; background: linear-gradient(90deg, transparent, rgb(255, 196, 64), transparent); }
     @keyframes gold-sweep { 0%, 35% { background-position: 100% 0; } 85%, 100% { background-position: 0% 0; } }
     @media (prefers-reduced-motion: reduce) { #made-by .name { animation: none; } }
@@ -183,6 +194,7 @@
       <span class="name">FILIP TOBIAS MOAN</span>
       <span class="rule" aria-hidden="true"></span>
     </div>
+    <button id="sound-hint" hidden>🔊 TAP OR PRESS A KEY FOR ENGINE SOUND</button>
   </div>
 
   <div id="mini-map" role="dialog" aria-label="Map of where you are">
@@ -260,6 +272,7 @@
           c.className = 'ch'; c.textContent = text[i]; c.setAttribute('aria-hidden', 'true');
           var lead = dir > 0 ? n - 1 - i : i;   // the letter at the front of the way it goes leaves first
           c.style.setProperty('--dir', dir);
+          c.style.setProperty('--i', i);
           c.style.transitionDelay = (lead * 0.035) + 's, ' + (lead * 0.035) + 's, ' + (0.7 + lead * 0.035) + 's';
           el.appendChild(c);
         }
@@ -300,14 +313,68 @@
         else a.resume().then(function () { if (a.state === 'running') play(); }, function () {});
       }
 
+      // A racing engine idling on the loading screen, blipping its throttle (owner 2026-12-09: "racing car sound on the
+      // splash screen"). Browsers start sound only after a click or key press on the page, so until then a small button
+      // asks for one; with the page already allowed (sound used here before) it starts straight away.
+      var idle = null, hint = document.getElementById('sound-hint');
+      function startIdle() {
+        var a = audio();
+        if (!a || idle || calm) return;
+        var t = a.currentTime;
+        var o = a.createOscillator(), o2 = a.createOscillator(), f = a.createBiquadFilter(), g = a.createGain();
+        var lfo = a.createOscillator(), lg = a.createGain();
+        o.type = 'sawtooth'; o2.type = 'square'; o.frequency.value = 42; o2.frequency.value = 21;
+        f.type = 'lowpass'; f.frequency.value = 380; f.Q.value = 3;
+        lfo.frequency.value = 10.5; lg.gain.value = 0.035;   // the firing burble of a flat-six at idle
+        g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.06, t + 0.4);
+        lfo.connect(lg); lg.connect(g.gain);
+        o.connect(f); o2.connect(f); f.connect(g); g.connect(a.destination);
+        o.start(t); o2.start(t); lfo.start(t);
+        idle = { o: o, o2: o2, f: f, g: g, lfo: lfo };
+        blip(0.3); blip(1.4); blip(2.3);
+      }
+      function blip(at) {   // a throttle blip: revs up and falls back
+        if (!idle) return;
+        var a = ac, t = a.currentTime + at;
+        [[idle.o, 42], [idle.o2, 21], [idle.f, 380], [idle.lfo, 10.5]].forEach(function (pv) {
+          var prm = pv[0].frequency, base = pv[1];
+          prm.setValueAtTime(base, t); prm.exponentialRampToValueAtTime(base * 3.4, t + 0.22); prm.exponentialRampToValueAtTime(base, t + 0.85);
+        });
+        idle.g.gain.setValueAtTime(0.06, t); idle.g.gain.exponentialRampToValueAtTime(0.13, t + 0.22); idle.g.gain.exponentialRampToValueAtTime(0.06, t + 0.85);
+      }
+      function stopIdle() {
+        if (!idle) return;
+        var t = ac.currentTime, i = idle; idle = null;
+        i.g.gain.cancelScheduledValues(t); i.g.gain.setValueAtTime(Math.max(0.0001, i.g.gain.value), t); i.g.gain.exponentialRampToValueAtTime(0.0001, t + 0.4);
+        [i.o, i.o2, i.lfo].forEach(function (x) { x.stop(t + 0.45); });
+      }
+      function unlock() {
+        var a = audio();
+        if (!a) return;
+        var go = function () { if (a.state === 'running') { hint.hidden = true; startIdle(); } };
+        if (a.state === 'running') go(); else a.resume().then(go, function () {});
+      }
+      if (!calm) {
+        var a0 = audio();
+        if (a0 && a0.state === 'running') startIdle();
+        else if (a0) {
+          hint.hidden = false;
+          a0.resume().then(function () { if (a0.state === 'running') { hint.hidden = true; startIdle(); } }, function () {});
+          ['pointerdown', 'keydown', 'touchstart'].forEach(function (ev) { window.addEventListener(ev, unlock, { once: true, capture: true }); });
+          hint.addEventListener('click', unlock);
+        }
+      }
+
       setTimeout(function () {
         if (loading.classList.contains('hidden')) return;
+        stopIdle();
         loading.classList.add('away');
         if (!calm) { engine(0.2, 0.9, 60, 340, 1.6, 0.15, false); engine(-0.2, -0.9, 52, 300, 1.6, 0.15, false); }
         setTimeout(function () { gone = true; if (waiting) { var w = waiting; waiting = null; w(); } }, calm ? 600 : 1500);
       }, 4000);
 
       function hide() {
+        stopIdle();
         loading.classList.add('crash', 'hidden');
         setTimeout(function () { if (ac) ac.close(); ac = null; }, 1500);
       }
