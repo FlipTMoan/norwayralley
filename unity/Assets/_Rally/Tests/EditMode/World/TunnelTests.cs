@@ -86,18 +86,21 @@ namespace Rally.Tests.World
         [Test]
         public void Profile_StraightBetweenThePortals_DipsUnderTheSeaAtEightPercent()
         {
-            var s = new double[801]; for (int i = 0; i < s.Length; i++) s[i] = i * 5;
-            var plain = Tunnels.Profile(s, 20, 60, null);
-            for (int i = 0; i < s.Length; i++) Assert.AreEqual(20 + 40 * s[i] / 4000, plain[i], 1e-9);
-            var sea = new bool[s.Length];
-            for (int i = 100; i <= 700; i++) sea[i] = true;   // a fjord from 500 m to 3500 m
-            var h = Tunnels.Profile(s, 20, 60, sea);
+            // One 4 km tube way from a portal at 20 m to one at 60 m, a fjord (DTM 0) from 500 m to 3500 m, high land elsewhere.
+            var w = new RoadWay { Id = 1 }; w.Tags["highway"] = "secondary"; w.Tags["tunnel"] = "yes";
+            for (int i = 0; i <= 800; i++) w.Nodes.Add(new Utm33(0, i * 5));
+            static float G(Utm33 p) => p.N <= 0 ? 20f : p.N >= 4000 ? 60f : p.N >= 500 && p.N <= 3500 ? 0f : 500f;
+            var joints = new HashSet<long>();
+            var (st, h) = Tunnels.NetworkProfiles(new[] { w }, _ => false, G, RoadGraph.MinGradeGround, joints)[1];
+            Assert.AreEqual(801, st.Length);
+            Assert.AreEqual(0, joints.Count, "a lone tube has two portals and no joint");
             Assert.AreEqual(20, h[0], 1e-9, "portals stay");
             Assert.AreEqual(60, h[800], 1e-9);
-            for (int i = 100; i <= 700; i++) Assert.LessOrEqual(h[i], math.max(-Tunnels.SubseaDepth, math.max(20 - 0.08 * s[i], 60 - 0.08 * (4000 - s[i]))) + 1e-9, $"under the fjord at {s[i]} m");
+            for (int i = 100; i <= 700; i++) Assert.LessOrEqual(h[i], math.max(-Tunnels.SubseaDepth, math.max(20 - 0.08 * st[i], 60 - 0.08 * (4000 - st[i]))) + 1e-9, $"under the fjord at {st[i]} m");
             Assert.AreEqual(-Tunnels.SubseaDepth, h[400], 1e-9, "the full depth in the middle");
             Assert.AreEqual(20 - 0.08 * 500, h[100], 1e-9, "as deep as 8 % from the portal gets at the shore");
-            for (int i = 1; i < s.Length; i++) Assert.LessOrEqual(math.abs(h[i] - h[i - 1]) / 5, 0.08 + 1e-9, "no steeper than 8 %");
+            for (int i = 1; i < st.Length; i++) Assert.LessOrEqual(math.abs(h[i] - h[i - 1]) / 5, 0.08 + 1e-9, "no steeper than 8 %");
+            Assert.AreEqual(20 + 40 * st[1] / 4000 - 0.45, h[1], 1e-9, "under the high land the 8 % descent to the shore, not the land's cover rule");
         }
 
         [Test]
@@ -326,6 +329,148 @@ namespace Rally.Tests.World
                 Assert.IsNotNull(draw);
                 Assert.Less(draw.bounds.min.y, 71f, "piers stand on the valley floor");
                 UnityEngine.Object.DestroyImmediate(draw); if (solid != null) UnityEngine.Object.DestroyImmediate(solid);
+            }
+            finally { world.Dispose(); }
+        }
+            /// <summary>The floor of the tube ways <paramref name="ids"/> at N <paramref name="n"/> (linear between their samples), and whether a portal sample lies within 1 m.</summary>
+        static (float y, bool portal) FloorAt(List<RoadPolyline> lines, double n, double e = RoadE, params long[] ids)
+        {
+            float best = float.NaN; double bestD = double.PositiveInfinity; bool portal = false;
+            foreach (var l in lines)
+            {
+                if (Array.IndexOf(ids, l.Id) < 0) continue;
+                var s = l.Samples;
+                for (int i = 0; i < s.Count; i++)
+                {
+                    if (math.distance(s[i].P, new double2(e, n)) < 1 && s[i].Portal) portal = true;
+                    if (i + 1 >= s.Count) continue;
+                    double2 a = s[i].P, b = s[i + 1].P, ab = b - a;
+                    double t = math.saturate(math.dot(new double2(e, n) - a, ab) / math.max(1e-9, math.lengthsq(ab)));
+                    double d = math.distance(a + ab * t, new double2(e, n));
+                    if (d < bestD) { bestD = d; best = math.lerp(s[i].RoadY, s[i + 1].RoadY, (float)t); }
+                }
+            }
+            return (best, portal);
+        }
+
+        /// <summary>
+        /// Stavanger, Buøy (seed 11f8d5f90a4b06d0, 2026-12-09): Hundvågtunnelen is mapped as a dozen tube ways that meet under
+        /// Buøy (OSM 1176299262 / 192602765 at a node 20 m from Buøy ring, the underground junction with 163128936 / 759462448 /
+        /// 1176299263). Each way was graded alone, its ends taken as portals on the ground, so the "tunnel" came up to the surface
+        /// at every joint and crossed Buøy ring and the streets over it at their level without a junction. A tube split into
+        /// ways is one tube: no portal where only tubes meet, the floor the straight line between the real portals (the same as
+        /// the unsplit way), and a street crossing over the joint keeps the mountain between it and the tube.
+        /// </summary>
+        [Test]
+        public void TunnelSplitIntoWays_IsOneTube_NoPortalAtTheJoint_StreetOverItKeepsItsLevel()
+        {
+            var (w1, _, single, _) = RidgeWorld();
+            w1.Dispose();
+            // The same tube in two ways meeting under the crest, and a street along the crest over the joint (no shared node).
+            var street = new RoadWay { Id = 9 }; street.Tags["highway"] = "residential";
+            for (double e = RoadE - 300; e <= RoadE + 300 + 1e-6; e += 10) street.Nodes.Add(new Utm33(e, RidgeN + 7));
+            var (world, graph, lines, _) = MakeWorld(Ridge, Way(1, 400, 760), Way(2, 760, 1000, "yes"), Way(4, 1000, 1240, "yes"), Way(3, 1240, 1600), street);
+            try
+            {
+                foreach (double n in new[] { 780.0, 900.0, 995.0, 1000.0, 1005.0, 1100.0, 1220.0 })
+                {
+                    float one = FloorAt(single, n, RoadE, 2).y, two = FloorAt(lines, n, RoadE, 2, 4).y;
+                    Assert.AreEqual(one, two, 0.01f, $"the split tube's floor at N {n} is the unsplit tube's");
+                }
+                var (joint, portal) = FloorAt(lines, RidgeN, RoadE, 2, 4);
+                Assert.IsFalse(portal, "no portal where two tube ways meet");
+                Assert.Less(joint, Ridge(RoadE, RidgeN) - 50, "the joint is deep under the crest, not on it");
+                Assert.IsTrue(graph.Nearest(new Utm33(RoadE, RidgeN + 7), 3, RoadLayer.Ground, out var over) && over.Id == 9, "the street over the joint");
+                Assert.Greater(over.RoadY - joint, RoadConstants.TunnelCrown(over.Half) + 4, "the street passes high over the tube");
+                Assert.AreEqual(Ridge(RoadE, RidgeN + 7), over.RoadY, 1.0, "and keeps the crest's level (not pulled to the tube)");
+                // The tube's carve claim stays natural all along, the joint too.
+                Assert.AreEqual(Ridge(RoadE, 900), world.CarvedHeightAt(new Utm33(RoadE, 900)), 0.05, "terrain over the tube");
+            }
+            finally { world.Dispose(); }
+        }
+
+        /// <summary>
+        /// An underground junction (Buøy's: three tube ways meeting at one node with no road above): one floor height at the
+        /// node, the weighted mean of the straight lines from the three real portals (a Laplace solve on the tube graph), no portal
+        /// there, and under the sea the joint goes down with the tube instead of coming back up to the straight line.
+        /// </summary>
+        [Test]
+        public void UndergroundJunction_ThreeTubes_OneFloorHeight_NoPortal_SubseaJointStaysDeep()
+        {
+            // A dome 100 m high on a plain at 50 m; the three tubes leave it south, north and east, 300 m from the junction.
+            static float Dome(double e, double n) { double r2 = ((e - RoadE) * (e - RoadE) + (n - RidgeN) * (n - RidgeN)) / (200.0 * 200.0); return (float)(50 + 100 * math.exp(-r2)); }
+            var east = new RoadWay { Id = 6 }; east.Tags["highway"] = "secondary"; east.Tags["tunnel"] = "yes"; east.Tags["layer"] = "-1";
+            for (double e = RoadE; e <= RoadE + 300 + 1e-6; e += 10) east.Nodes.Add(new Utm33(e, RidgeN));
+            var eastOut = new RoadWay { Id = 7 }; eastOut.Tags["highway"] = "secondary";
+            for (double e = RoadE + 300; e <= RoadE + 600 + 1e-6; e += 10) eastOut.Nodes.Add(new Utm33(e, RidgeN));
+            var (world, _, lines, _) = MakeWorld(Dome, Way(1, 400, 700), Way(2, 700, 1000, "yes"), Way(4, 1000, 1300, "yes"), Way(3, 1300, 1600), east, eastOut);
+            try
+            {
+                float ys = FloorAt(lines, 1000 - 0.01, RoadE, 2).y, yn = FloorAt(lines, 1000 + 0.01, RoadE, 4).y, ye = FloorAt(lines, RidgeN, RoadE + 0.01, 6).y;
+                Assert.AreEqual(ys, yn, 0.01f, "south and north tubes meet at one height");
+                Assert.AreEqual(ys, ye, 0.01f, "the east tube too");
+                Assert.IsFalse(FloorAt(lines, RidgeN, RoadE, 2, 4, 6).portal, "no portal at the underground junction");
+                float ps = FloorAt(lines, 700, RoadE, 2).y, pn = FloorAt(lines, 1300, RoadE, 4).y, pe = FloorAt(lines, RidgeN, RoadE + 300, 6).y;
+                Assert.AreEqual((ps + pn + pe) / 3, ys, 0.05f, "equal lengths: the mean of the three portals");
+                Assert.Less(ys, Dome(RoadE, RidgeN) - 80, "deep under the dome");
+            }
+            finally { world.Dispose(); }
+            // Under a fjord: land at 20 m north and south, sea (DTM 0) from N 800 to 1400, the tube split at N 1100 mid-fjord.
+            static float Fjord(double e, double n) => n > 800 && n < 1400 ? 0f : 20f;
+            var (w2, _, split, _) = MakeWorld(Fjord, Way(1, 400, 600), Way(2, 600, 1100, "yes"), Way(4, 1100, 1600, "yes"), Way(3, 1600, 1800));
+            var (w3, _, whole, _) = MakeWorld(Fjord, Way(1, 400, 600), Way(2, 600, 1600, "yes"), Way(3, 1600, 1800));
+            try
+            {
+                foreach (double n in new[] { 700.0, 900.0, 1050.0, 1100.0, 1150.0, 1300.0, 1500.0 })
+                    Assert.AreEqual(FloorAt(whole, n, RoadE, 2).y, FloorAt(split, n, RoadE, 2, 4).y, 0.01f, $"split under the fjord: the whole tube's floor at N {n}");
+                Assert.Less(FloorAt(split, 1100, RoadE, 2, 4).y, -15f, "the joint mid-fjord as deep as 8 % from both portals gets (not back up at the portals' line)");
+            }
+            finally { w2.Dispose(); w3.Dispose(); }
+        }
+            /// <summary>
+        /// Stavanger, Buøy (2026-12-09): Pyntesund bru (OSM 1176299404, bridge=yes layer=2) was graded from the DTM alone, 1.0–3.0 m
+        /// over Smaleveien, Engøyklubben and a service road passing under it (no shared node), so the car on the service road got
+        /// the deck as its ground. A tagged bridge over a road keeps the norm headroom (<see cref="RoadConstants.OverpassClearance"/>
+        /// under the slab, N100) over it: the deck is lifted there with ramps, and the approaches rise to it in the network fit;
+        /// the road under it keeps its own grade and its carve, and a car on it drives on it.
+        /// </summary>
+        [Test]
+        public void OverpassBridge_OnFlatGround_DeckKeepsTheHeadroomOverTheRoadUnderIt_RoadKeepsItsLevel()
+        {
+            const double crossN = 1000;
+            Func<double, double, float> flat = (e, n) => 100f;   // no embankments in the DTM: the deck alone would lie 1 m over the road
+            var under = new RoadWay { Id = 10 }; under.Tags["highway"] = "service";
+            for (double e = RoadE - 400; e <= RoadE + 400; e += 10) under.Nodes.Add(new Utm33(e, crossN));
+            var southApp = Way(11, 500, 960); var bridge = Way(12, 960, 1040); bridge.Tags["bridge"] = "yes"; bridge.Tags["layer"] = "2";
+            var northApp = Way(13, 1040, 1500);
+            var (world, graph, lines, _) = MakeWorld(flat, under, southApp, bridge, northApp);
+            try
+            {
+                var x = new Utm33(RoadE, crossN);
+                Assert.IsTrue(graph.Nearest(x, 3, RoadLayer.Deck, out var deck) && deck.Id == 12, "the bridge deck over the road");
+                Assert.IsTrue(graph.Nearest(new Utm33(RoadE + 8, crossN), 3, RoadLayer.Ground, out var road) && road.Id == 10, "the road under it");
+                Assert.GreaterOrEqual(deck.RoadY - road.RoadY, RoadConstants.OverpassClearance + RoadConstants.DeckThickness - 0.05f, "the norm headroom under the slab");
+                Assert.AreEqual(100, road.RoadY, 0.3, "the road under the bridge keeps its level (not lifted to the deck)");
+                // No step and no ramp steeper than 8 % from the approaches onto the deck.
+                foreach (var l in lines)
+                {
+                    if (l.Id < 11 || l.Id > 13) continue;
+                    for (int i = 1; i < l.Samples.Count; i++)
+                    {
+                        float ds = l.Samples[i].S - l.Samples[i - 1].S;
+                        if (ds > 0.5f) Assert.LessOrEqual(math.abs(l.Samples[i].RoadY - l.Samples[i - 1].RoadY) / ds, 0.08f, $"grade on way {l.Id} at S {l.Samples[i].S}: " + string.Join(" ", l.Samples.ConvertAll(q => $"{q.S:0}:{q.RoadY:0.00}")));
+                    }
+                }
+                float southEnd = lines.Find(l => l.Id == 11).Samples[^1].RoadY, deckStart = lines.Find(l => l.Id == 12).Samples[0].RoadY;
+                Assert.AreEqual(deckStart, southEnd, 0.01f, "the approach meets the deck end");
+                // The car on the road under the deck drives on the road; on the deck on the deck.
+                world.ReferenceY = road.RoadY + 0.5f;
+                Assert.AreEqual(road.RoadY + RoadConstants.RoadLift + RoadConstants.RoadRibbonLift + RoadConstants.RoadCrown, world.HeightAt(At(crossN, RoadE + 3)), 0.05, "under the deck: the road");
+                world.ReferenceY = deck.RoadY + 0.5f;
+                Assert.AreEqual(deck.RoadY + RoadConstants.RoadLift + RoadConstants.RoadRibbonLift + RoadConstants.RoadCrown, world.HeightAt(At(crossN)), 0.05, "on the deck: the deck");
+                world.ReferenceY = float.NaN;
+                // The road under it is carved to its own band under the deck (the deck is far above: no claim on it).
+                Assert.AreEqual(road.RoadY + RoadConstants.RoadLift + RoadConstants.CarveLift - RoadConstants.CarveMargin, world.CarvedHeightAt(new Utm33(RoadE - 2, crossN + 2)), 0.1, "the road's band under the deck");
             }
             finally { world.Dispose(); }
         }

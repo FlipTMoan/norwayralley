@@ -86,6 +86,8 @@ namespace Rally.Editor
             minorSurvey = Array.IndexOf(args, "-previewMinor") >= 0;
             continuity = Array.IndexOf(args, "-previewContinuity") >= 0;
             signSurvey = Array.IndexOf(args, "-previewSigns") >= 0;
+            Rally.Roads.Tunnels.NetworkTubes = Array.IndexOf(args, "-previewOldTubes") < 0;   // A/B: every tube way graded alone (before 2026-12-09)
+            crossingRadius = Array.IndexOf(args, "-previewCrossings") >= 0 ? (float.TryParse(Arg(args, "-previewCrossings"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var cr) ? cr : 1200f) : 0f;
             contSpotsFile = Arg(args, "-previewContSpots");
             joinSpotsFile = Arg(args, "-previewJoinSpots");
             if (continuity) HookJunctions();
@@ -159,6 +161,7 @@ namespace Rally.Editor
                         if (roadDebug) RoadReport();
                         if (hairpinProbe != null) { HairpinProbe(); Finish(0); return; }   // -previewHairpin: the take-off probe only
                         if (minorSurvey) { MinorRoadReport(); Finish(0); return; }   // -previewMinor: the speed survey only
+                        if (crossingRadius > 0) { CrossingReport(); if (lookSpots == null && poseSpec == null && carAtSpec == null) { Finish(0); return; } }   // -previewCrossings: the crossing survey (PreviewCrossings.cs)
                         if (driveSecs > 0) { cam = game.MainCamera != null ? game.MainCamera : Camera.main; BenchPlan(); benchPoses.Clear(); step = 10; return; }   // -previewDrive: no shots, just the drive
                         if (mud) { MudPlan(); step = 30; return; }   // -previewMud: launches on each surface, no other shots
                         if (continuity) { step = 50; return; }   // -previewContinuity: the road survey once the overlays are in

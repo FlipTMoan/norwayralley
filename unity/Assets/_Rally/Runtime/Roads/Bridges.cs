@@ -31,6 +31,8 @@ namespace Rally.Roads
         public const float WaterClearance = 2.5f;   // deck above the water (DTM, or the sea plane) under it
         public const float DryClearance = 0.8f;     // deck above dry ground under it
         public const double PierSpacing = 30;
+        /// <summary>Ramp length per metre of headroom lift (<see cref="KeepHeadroom"/>).</summary>
+        public const double HeadroomRun = 40;
 
         /// <summary>True when OSM tags make a way a bridge (<c>bridge=yes|viaduct|…</c>, not <c>no</c> / <c>culvert</c>, not a tunnel).</summary>
         public static bool IsBridgeTag(Dictionary<string, string> tags)
@@ -183,6 +185,71 @@ namespace Rally.Roads
                     roadY[i] += need * (off > 0 ? Smoothstep(1 - off / ramp) : 1) * EndWeight(i, endRamp);
                 }
             }
+        }
+
+        /// <summary>
+        /// Where roads pass under the tagged bridge way <paramref name="raw"/> (stations <paramref name="rawSt"/>): every segment of
+        /// <paramref name="candidates"/> (drivable ways near it, already without tubes, other decks and the bridge itself) crossing it
+        /// in plan, from a way that shares none of <paramref name="bridgeNodes"/> (the bridge's end nodes: a way meeting it there joins it). Per crossing:
+        /// the station along the bridge, the ground there and how far along the bridge the road under it reaches (its half width +
+        /// a 1.5 m shoulder, over the sine of the crossing angle).
+        /// </summary>
+        public static List<(double s, double ground, double reach)> UnderPasses(List<double2> raw, double[] rawSt, HashSet<long> bridgeNodes, IEnumerable<(RoadWay way, int seg)> candidates, Func<Utm33, float> ground)
+        {
+            var list = new List<(double, double, double)>();
+            var seen = new HashSet<(long, int)>();
+            foreach (var (way, seg) in candidates)
+            {
+                if (!seen.Add((way.Id, seg))) continue;
+                bool joins = false;
+                foreach (var p in way.Nodes) if (bridgeNodes.Contains(RoadGraph.NodeKey(p))) { joins = true; break; }
+                if (joins) continue;
+                double2 b0 = new double2(way.Nodes[seg].E, way.Nodes[seg].N), b1 = new double2(way.Nodes[seg + 1].E, way.Nodes[seg + 1].N), db = b1 - b0;
+                for (int i = 0; i + 1 < raw.Count; i++)
+                {
+                    double2 a0 = raw[i], da = raw[i + 1] - a0;
+                    double den = da.x * db.y - da.y * db.x;
+                    if (math.abs(den) < 1e-9) continue;
+                    double2 w = b0 - a0;
+                    double t = (w.x * db.y - w.y * db.x) / den, u = (w.x * da.y - w.y * da.x) / den;
+                    if (t < 0 || t > 1 || u < 0 || u > 1) continue;
+                    double2 at = a0 + da * t;
+                    double sin = math.abs(den) / math.max(1e-9, math.length(da) * math.length(db));
+                    float half = (ProfileGrader.LaneSpecFor(way.Tags) ?? new LaneSpec(3, 0)).Half;
+                    list.Add((rawSt[i] + t * (rawSt[i + 1] - rawSt[i]), math.max(RoadGraph.MinGradeGround, ground(new Utm33(at.x, at.y))), (half + 1.5) / math.max(0.3, sin)));
+                }
+            }
+            return list;
+        }
+
+        /// <summary>
+        /// Lift the deck <paramref name="h"/> (stations <paramref name="s"/>) so its top stays <see cref="RoadConstants.OverpassClearance"/>
+        /// + <see cref="RoadConstants.DeckThickness"/> over the ground of each road passing under it (<see cref="UnderPasses"/>): the deck
+        /// becomes at least a bump on its height at the crossing, level over the road's width and ramped out over
+        /// <see cref="HeadroomRun"/> m per metre of lift (20–150 m, a smoothstep: at most ≈ 4 %) either side (the highest bump wins).
+        /// Not tapered at the way's ends: the approaches rise to the lifted deck ends in the network fit (an embankment).
+        /// </summary>
+        public static void KeepHeadroom(double[] s, double[] h, List<(double s, double ground, double reach)> under)
+        {
+            int n = s.Length;
+            if (under == null || under.Count == 0 || n < 2) return;
+            var top = new double[n];
+            for (int i = 0; i < n; i++) top[i] = double.NegativeInfinity;
+            foreach (var (sc, g, reach) in under)
+            {
+                double at = h[n - 1];
+                for (int i = 0; i + 1 < n; i++) if (sc >= s[i] && sc <= s[i + 1]) { at = math.lerp(h[i], h[i + 1], (sc - s[i]) / math.max(1e-9, s[i + 1] - s[i])); break; }
+                double need = g + RoadConstants.OverpassClearance + RoadConstants.DeckThickness - at;
+                if (need <= 1e-3) continue;
+                double ramp = math.clamp(need * HeadroomRun, 20, 150);
+                for (int i = 0; i < n; i++)
+                {
+                    double off = math.abs(s[i] - sc) - reach;
+                    double wgt = off <= 0 ? 1 : off < ramp ? Smoothstep(1 - off / ramp) : 0;
+                    top[i] = math.max(top[i], at + need * wgt);
+                }
+            }
+            for (int i = 0; i < n; i++) h[i] = math.max(h[i], top[i]);
         }
     }
 

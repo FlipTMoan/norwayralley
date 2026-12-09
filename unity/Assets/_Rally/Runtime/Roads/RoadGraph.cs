@@ -220,19 +220,21 @@ namespace Rally.Roads
         /// <see cref="RoadNetwork.PinWindow"/> m across, tube portals and decks a little further) and every tile a tube or a tagged
         /// bridge of the region passes (their profiles are worked out over the whole way).
         /// </summary>
-        public static List<TileKey> GroundTilesFor(RegionKey r, RoadGraphData data)
+        public static List<TileKey> GroundTilesFor(RegionKey r, RoadGraphData data, IReadOnlyList<RoadWay> tubeContext = null)
         {
             var set = new HashSet<TileKey>();
             int t = RoadNetwork.RegionTiles;
             for (int j = r.J * t - 1; j <= r.J * t + t; j++) for (int i = r.I * t - 1; i <= r.I * t + t; i++) set.Add(new TileKey(TileKind.Coarse, i, j));
-            if (data?.Ways != null)
+            var ways = new List<(RoadWay w, bool context)>();
+            if (data?.Ways != null) foreach (var w in data.Ways) ways.Add((w, false));
+            if (tubeContext != null) foreach (var w in tubeContext) if (Tunnels.KindOf(w.Tags) == TunnelKind.Tube) ways.Add((w, true));   // tubes this region's tubes go on into
             {
                 var rb = r.Bounds;
-                foreach (var w in data.Ways)
+                foreach (var (w, context) in ways)
                 {
                     if (w.Nodes == null || w.Nodes.Count < 2 || ProfileGrader.LaneSpecFor(w.Tags) == null) continue;
                     if (Tunnels.KindOf(w.Tags) != TunnelKind.Tube && !Bridges.IsBridgeTag(w.Tags)) continue;
-                    bool inside = false;
+                    bool inside = context;
                     for (int i = 0; !inside && i + 1 < w.Nodes.Count; i++)
                         inside = Crosses(new double2(w.Nodes[i].E, w.Nodes[i].N), new double2(w.Nodes[i + 1].E, w.Nodes[i + 1].N), rb.MinE, rb.MinN, rb.MaxE, rb.MaxN);
                     if (!inside) continue;
@@ -258,11 +260,11 @@ namespace Rally.Roads
         /// may step the same build (one per region); a build left half-way is picked up by the next caller.
         /// <paramref name="data"/> is asked for only when the build starts: the region's whole answer.
         /// </summary>
-        public System.Collections.IEnumerator EnsureNetworkSteps(RegionKey r, Func<RoadGraphData> data, Func<Utm33, float> ground, Func<double2, bool> wet)
+        public System.Collections.IEnumerator EnsureNetworkSteps(RegionKey r, Func<RoadGraphData> data, Func<Utm33, float> ground, Func<double2, bool> wet, IReadOnlyList<RoadWay> tubeContext = null)
         {
             while (!networks.ContainsKey(r))
             {
-                if (!pendingNetworks.TryGetValue(r, out var b)) pendingNetworks[r] = b = RoadNetwork.BuildSteps(r, data(), ground, wet, AddNetwork);
+                if (!pendingNetworks.TryGetValue(r, out var b)) pendingNetworks[r] = b = RoadNetwork.BuildSteps(r, data(), ground, wet, AddNetwork, tubeContext: tubeContext);
                 if (!b.MoveNext()) { pendingNetworks.Remove(r); yield break; }
                 if (!networks.ContainsKey(r)) yield return null;
             }
@@ -591,7 +593,7 @@ namespace Rally.Roads
                             // S is the station along the whole way (raw OSM arc length), so the runs two tiles cut from it carry the same V (RibbonMesh).
                             P = p, RoadY = (float)pc.Heights[i], S = pc.S[i], Covered = pc.Covered[i], Bridge = pc.Bridge[i], Pier = pc.Pier[i],
                             Tunnel = pc.Tunnel == TunnelKind.Tube, Gallery = pc.Tunnel == TunnelKind.Gallery,
-                            Portal = pc.Tunnel != TunnelKind.None && (i == 0 && pc.StartsWayEnd || i == n - 1 && pc.EndsWayEnd),
+                            Portal = pc.Tunnel != TunnelKind.None && (i == 0 && pc.StartsWayEnd && !pc.JointStart || i == n - 1 && pc.EndsWayEnd && !pc.JointEnd),
                             ShortSight = sight != null && sight[i], Bank = pc.Bank != null ? pc.Bank[i] : 0f,
                         });
                         runSource.Add(source[i]);

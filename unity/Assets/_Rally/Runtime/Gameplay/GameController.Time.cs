@@ -45,6 +45,7 @@ namespace Rally.Gameplay
             if (Sky == null) return;
             Sky.Choose(t);
             BrowserDom.UrlReplace(t.Apply(BrowserDom.UrlParams()));
+            EnsureForecast();   // a time within the forecast's reach may need it now (GameController.Weather.cs)
             ShowTime();
             RallyLog.Info($"time: {Describe()}");
         }

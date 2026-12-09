@@ -104,6 +104,12 @@ namespace Rally.Core
         /// </summary>
         public const float PassOver = 2.5f;
         /// <summary>
+        /// Headroom (fri høyde) under a bridge over a road: N100 asks 4.9 m from the carriageway to the underside of the structure
+        /// on public roads (verify against the current edition). A tagged bridge crossing a road without a shared node keeps it
+        /// (<see cref="Rally.Roads.Bridges.UnderPasses"/>): its deck top at least this + <see cref="DeckThickness"/> over the road.
+        /// </summary>
+        public const float OverpassClearance = 4.9f;
+        /// <summary>
         /// Road tunnels (<c>tunnel=yes</c>): the tube's inside reaches <see cref="TunnelSideRoom"/> beyond the shoulder, the
         /// wall stands <see cref="TunnelWall"/> m up from the road and the roof arches <see cref="TunnelArch"/> × the half width
         /// above that; the walls are <see cref="TunnelWallThick"/> thick. A 7 m road: 10 m wide inside, crown 6.5 m.

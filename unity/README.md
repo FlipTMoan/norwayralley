@@ -1,6 +1,6 @@
 # Grand Tour Norway — Unity 6 web build
 
-_Updated 2026-12-09 (SETTINGS menu; winter roads from date and place, summer / winter / studded tyres; the real sun and time of day, TIME menu, night driving with headlights; lifelike moose, muskox on Dovrefjell; 2026-12-08: moose in the wildlife danger stretches instead of the placeholder capsules; CHOOSE ROUTE: map, place search, MY ROUTES and the national tourist routes on one screen; coarse terrain from the bundle with generated detail, the 1 m terrain only along the route; map data bundle: NVDB and OSM answered from pre-baked cells next to the game, the live services only where it has nothing; 2026-11-23: traffic lights from NVDB on a simulated cycle, +10 s for running a red; install and run on Linux, step by step; 2026-11-22: roads joined: one surface across every join, junction mouths with kerb radii and a broken edge line, centre dashes across joins, a view over the start while loading, the car's roads sooner in town; MY ROUTES: saved routes, downloaded and pinned for offline driving; 2026-11-20: direction arrow on the road ahead, checkered finish gate, ASPHALT / GRAVEL from the drawn road on stages; solid houses, trees, posts and rails at every placement and spin; gravel roads max 120 km/h, on the road while a wheel is on it; renamed to Grand Tour Norway; tidy start screen, log minimised with a progress bar, Esc / MENU back to the start screen; wheelspin and mud off road; car chooser: eight cars incl. two buggies, real top speeds, per-car off-road limit; 2026-11-19: real road signs; help screen, collision log lines, exhaust)._
+_Updated 2026-12-09 (clouds, light and fog from the MET Norway forecast, WEATHER setting and `&w=`; SETTINGS menu; winter roads from date and place, summer / winter / studded tyres; the real sun and time of day, TIME menu, night driving with headlights; lifelike moose, muskox on Dovrefjell; 2026-12-08: moose in the wildlife danger stretches instead of the placeholder capsules; CHOOSE ROUTE: map, place search, MY ROUTES and the national tourist routes on one screen; coarse terrain from the bundle with generated detail, the 1 m terrain only along the route; map data bundle: NVDB and OSM answered from pre-baked cells next to the game, the live services only where it has nothing; 2026-11-23: traffic lights from NVDB on a simulated cycle, +10 s for running a red; install and run on Linux, step by step; 2026-11-22: roads joined: one surface across every join, junction mouths with kerb radii and a broken edge line, centre dashes across joins, a view over the start while loading, the car's roads sooner in town; MY ROUTES: saved routes, downloaded and pinned for offline driving; 2026-11-20: direction arrow on the road ahead, checkered finish gate, ASPHALT / GRAVEL from the drawn road on stages; solid houses, trees, posts and rails at every placement and spin; gravel roads max 120 km/h, on the road while a wheel is on it; renamed to Grand Tour Norway; tidy start screen, log minimised with a progress bar, Esc / MENU back to the start screen; wheelspin and mud off road; car chooser: eight cars incl. two buggies, real top speeds, per-car off-road limit; 2026-11-19: real road signs; help screen, collision log lines, exhaust)._
 
 The Unity rewrite of the browser game, named **Grand Tour Norway** since 2026-11-20 (the JS game keeps the name Retro
 Norway Rally). The rename touched only what the player sees (`productName`, page and start-screen title, the loader,
@@ -519,22 +519,44 @@ neighbours with dropped plates place their signs again (`GameController.PlaceDro
 
 The light is the real sun at the start point (NOAA sun position, Norwegian time with summer time): by default the real
 time now, so an evening stage in December is driven in the dark and a June night in the north has the midnight sun. In
-**SETTINGS** (TIME & ROAD) **TIME** cycles NOW, DAWN, NOON, DUSK and NIGHT (today at the start point, found from the sun itself, so
+**SETTINGS** (TIME & WEATHER) **TIME** cycles NOW, DAWN, NOON, DUSK and NIGHT (today at the start point, found from the sun itself, so
 they also work in the polar night), and the field beside it takes a date and hour (`2026-12-24 15:00`, Enter). The choice
 always wins, goes into the stage link as `&t=dusk` / `&t=2026-12-24T15:00`, and the clock then runs in real time while you
 drive. The sun turns golden when low, the sky blue and then starry after sunset, a post exposure keeps the night dark but
-readable, and the dipped headlights (always on, as Norwegian law asks) light the road once it is dark. How it works:
+readable, and the dipped headlights (always on, as Norwegian law asks) light the road once it is dark. The street lights
+(NVDB) switch on at dusk (the sun under about half a degree, or earlier under a dark overcast sky), one after another over
+some 20 seconds like real photocells, glow warm white and throw pools of light on the road; by day their LED panels are
+dull grey. How it works:
 [README-world.md, "Time of day and the light"](README-world.md#time-of-day-and-the-light-2026-12-09-plan_20261209_seasons_daylight_weather-phase-1).
+
+## Weather
+
+The sky's clouds, the light and the fog follow the weather (plan_20261209_seasons_daylight_weather phase 2, clouds only):
+
+- **LIVE** (the default): MET Norway's forecast for the start point (Locationforecast 2.0 `complete`), interpolated to the
+  scene's time, when that time is from 2 hours ago to 10 days ahead; otherwise (a chosen date further away, offline, MET
+  failing) a typical dry sky for the season, greyer in winter. The settings row shows it: `LIVE · 7/8 CLOUD, -2 °C`.
+- **CLEAR, FEW CLOUDS, PARTLY CLOUDY, OVERCAST, FOG**: a fixed sky. The choice always wins, is saved (localStorage
+  `rally.weather`) and goes into the stage link as `&w=overcast` (LIVE adds nothing; a link's `w` wins over the saved choice).
+- What it changes: low cloud is drawn as cumulus heaps or, when the deck closes, a flat grey stratus sheet; high cloud as
+  cirrus wisps and a milky veil that dims the sun disc; under cloud the sun is weaker (overcast ×0.1), shadows softer
+  (×0.15), ambient and fog greyer, the exposure a little lower (overcast dusk turns the headlight beams on earlier); forecast
+  fog (and low cloud a little) thickens the fog up to ×3.25, and the tile horizon follows the fog. The clouds take the sun's
+  colour at dawn and dusk and go dark at night; they drift with the forecast wind. Rain and snow are read but not drawn yet.
+- The request: one plain GET per start area and hour (latitude and longitude rounded to 2 decimals, about 1 km; no headers
+  of ours, nothing about the player), kept in the GeoCache (kind `weather`); after a failure MET is left alone for a minute.
+  Credit: Weather: MET Norway (CC BY 4.0). Code: `Core/Weather.cs`, `CloudLook` in `Core/SceneLook.cs`,
+  `Geo/Weather/MetForecast.cs`, `Gameplay/GameController.Weather.cs`, `Presentation/SkyAndTime.cs`, `World/Shaders/Sky.shader`.
 
 ## Settings, winter roads and tyres
 
 **SETTINGS** (start screen, the help screen's SETTINGS button, `O`, gamepad Start) gathers the one-off settings in one
-menu, in sections: **CAR & TYRES** (car, tyres, gearbox, sliding 0–3), **TIME & ROAD** (TIME and the date field, and what
+menu, in sections: **CAR & TYRES** (car, tyres, gearbox, sliding 0–3), **TIME & WEATHER** (TIME and the date field, WEATHER, and what
 the road is like at that date and place), **DISPLAY** (camera, debug window), **SOUND**, **CONTROLS** (learn the steering
 wheel's pedals; a short keys list). Every row is a button: click it, or pick it with ↑ ↓ (W / S, d-pad) and change it
 with ← → / Enter / Space (d-pad, A); `O`, `Esc` or gamepad B close it. It pauses the game like the help. The keys that
 did these before (G, M, C, 1–3, P, F10, ← → for the car) still work, and the choices are saved where they always were
-(localStorage `rally.gearbox`, `rally.sliding`, `rally.muted`, `rally.car`, now also `rally.tyres`); the car and the tyres
+(localStorage `rally.gearbox`, `rally.sliding`, `rally.muted`, `rally.car`, now also `rally.tyres` and `rally.weather`); the car and the tyres
 change on the start screen only. The start screen keeps the car cards, CHOOSE ROUTE and START ENGINE, with SETTINGS,
 ? HELP and a one-line summary of the settings under them.
 

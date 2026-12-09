@@ -823,3 +823,29 @@
   a release build on the same machine had the browser at 4 fps (the sim runs at a fraction of real time there).
 - Rule: before the first dev build, decide how the browser check will measure (debug-window line or a `RallyLog`
   line readable with read_console_messages), with thresholds the test stretch can reach; pick the stretch first.
+
+## 2026-12-09 — clouds: `pgrep -f` matched its own wait loop again
+- Waiting for my test+build script with `while pgrep -f "scratchpad/test_and_build.sh"` would never end: the waiting
+  shell's own command line contains the pattern (the fourth time this pattern is in this file, see 2026-11-23).
+- Rule: start long runs with `run_in_background` and wait on their notification; if a run was started detached, wait on
+  its pid (`while kill -0 PID`), never on a pattern of its command line.
+- Browser checks of the sky: settings clicks in the hidden Chrome tab did not register after a key press opened the menu;
+  loading each look by link (`&t=…&w=…`) and forcing frames with small screenshots was reliable.
+
+## 2026-12-09 — crossings at Buøy: one structure mapped as many OSM ways was graded way by way
+- Hundvågtunnelen is a dozen `tunnel=yes` ways meeting under Buøy. `RoadNetwork.TubeProfile` graded each way alone with a
+  "portal" at both ends, so the tube surfaced at every joint and its ribbon lay on the town crossing the streets (0.04 m
+  off Buøy ring; elsewhere 20 m above them). The Lillehammer tunnel fix (2026-12-07) and every tunnel test used a tube that
+  was one way, so nothing measured it; the README even listed "a tube split into several ways is chained only as far as one
+  region's answer shows it" as a known limit of chaining that the code never did.
+- Measuring first paid: a `-previewCrossings` survey (every plan crossing of two network pieces: kind, both heights, the
+  car's ground on each) found the tube problem and a second, unreported one (Pyntesund bru 1.0 m over a service road, the car
+  on the road got the deck) in one live run, and the same survey after the fix gave the before/after numbers.
+- Rules: anything derived per OSM way (profiles, portal / abutment flags, lighting by distance from an end) must ask whether
+  the way's end is the structure's end — a way end shared only with ways of the same kind is a joint. Test fixtures for
+  structures (tunnels, bridges, ramps) include the split-into-ways case. A README "known limit" that describes behaviour
+  should be checked against the code once.
+- The first browser check showed a MET request on every reload in the same hour: `PlaceWeather` ran before `CreateSources`,
+  so the first stage built `MetForecast` with a null cache (no "cache: … weather" log line at all was the sign). Rule: a
+  new source that should go through the GeoCache is created after `CreateSources`; check the browser log for its
+  `cache: miss` / `cache: hit` lines, not only for the request.

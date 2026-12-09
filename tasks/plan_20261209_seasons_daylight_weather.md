@@ -259,16 +259,23 @@ README/unity README-world/Help/CHANGES/ARCHITECTURE updated, `tasks/lessons.md` 
    table tests of `Evaluate` (night/dusk/noon/overcast), fog never darker than its night floor and returns to day. M
 3. [x] TIME menu (Now / Dawn / Noon / Dusk / Night / date+hour), clock runs in real time; share link `&t=`. S
 4. [~] Headlights by EV (done: dipped spots on every car, lit on Road/Terrain/Verge/Sign shaders, sign retroreflection);
-   [ ] high-beam key + auto-dip, street-light `_NightGlow` + road light pools, lit windows. M
+   [x] (2026-12-09) street lights at night: `World/Lights/LampSwitch` photocells (sun < −0.5° or EV < 8), global
+       `_StreetLampGlow` over 20 s with per-mast hash stagger, LED heads grey by day / 4000 K at night (`_StreetLamp` on the
+       lights' own Rally/Tunnel copy), road light pools `Rally/LightPool` (one draw per tile, none by day);
+   [ ] high-beam key + auto-dip, lit windows. M
 Browser: screenshots of one stretch at noon, sunset, civil dusk, night, Tromsø midnight sun; fog colour back to day
 after a dusk→noon jump; frame time at night in a lit town (Lillehammer) vs day ≤ +0.5 ms.
 
 **Phase 2 — live weather (M+M)**
-5. `Geo/Weather/MetSource` + parser + `FakeWeather`, GeoCache expiry envelope, circuit breaker, 4-decimal truncation,
+5. [~] (2026-12-09: `Geo/Weather/MetForecast` + parser, GeoCache per area and UTC hour instead of an expiry envelope, breaker,
+   2-decimal rounding, fixture tests; still open: nowcast, stale ≤ 12 h fallback, 304 revalidation in the editor)
+   `Geo/Weather/MetSource` + parser + `FakeWeather`, GeoCache expiry envelope, circuit breaker, 4-decimal truncation,
    429/403 back-off. Tests: parser on the captured `complete`/`nowcast` fixtures (copied from the scratchpad into
    `Tests/Fixtures`), expiry honoured (no second request before `Expires`), stale fallback, climate fallback, key
    truncation, symbol/temperature → type table. M
-6. Clouds (sky coverage), fog/height fog, wind on trees/grass/clouds, the WEATHER menu (Live / Clear / Overcast /
+6. [~] (2026-12-09: clouds by layer, light and fog from cover, WEATHER menu LIVE / CLEAR / FEW / PARTLY / OVERCAST / FOG,
+   `&w=`, MET credit, cloud drift by wind; still open: height fog, wind on trees/grass, Rain / Snow choices)
+   Clouds (sky coverage), fog/height fog, wind on trees/grass/clouds, the WEATHER menu (Live / Clear / Overcast /
    Rain / Snow / Fog), MET credit in Help. S–M
 7. Precipitation: one camera-locked box of quads animated in the vertex shader (stateless, one draw call; rain
    streaks / snow flakes, slant by wind and speed) — not VFX Graph (no compute on the WebGL 2 path). M
@@ -328,6 +335,15 @@ seasons. Effort S.
   operation) before tuning.
 
 ## Review (to fill in after implementation)
+
+**Phase 2 clouds, 2026-12-09** (items 5 and 6 in part; owner: "based on weather data generate clouds, with user override like
+for time of day"; D2 as proposed): pure parts in `Core/Weather.cs` (`WeatherState`, `Forecast.At` linear between steps,
+`WeatherChoice` precedence chosen > forecast at the scene's time > `SeasonClimate`, link `w=`) and `CloudLook` in
+`SceneLook.cs`; the fetch in `Geo/Weather/MetForecast.cs` (plain GET, no headers, compacted answer cached per area and hour);
+`GameController.Weather.cs` asks once per start when LIVE and the time is −2 h … +10 days from now; `SkyAndTime` stays the one
+light owner and also writes the fog density (style × weather) and the sky's `_Clouds`/`_Clouds2`. Tests: `WeatherTests`,
+`MetForecastTests` (the captured Lillehammer `complete` answer as fixture). Rain and snow are stored, not drawn. Rooms do not
+send the host's weather yet (a chosen sky travels in the link).
 
 **Phase 1, 2026-12-09** (items 1–3 done, item 4 headlights only):
 - Pure parts in `Core/` (not `Presentation/`, so the EditMode tests reach them without a new asmdef reference):

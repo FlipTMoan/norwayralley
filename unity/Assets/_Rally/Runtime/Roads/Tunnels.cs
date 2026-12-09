@@ -1,4 +1,6 @@
+using System;
 using System.Collections.Generic;
+using Rally.Geo;
 using Rally.Core;
 using Rally.World;
 using Unity.Mathematics;
@@ -16,9 +18,10 @@ namespace Rally.Roads
     }
 
     /// <summary>
-    /// Road tunnels from the map. A way tagged <c>tunnel=yes</c> is a tube end to end: graded as a straight line between its
-    /// two portals (the ground at its end nodes, where the roads outside meet it) instead of following the mountain over it,
-    /// dipping at most <see cref="SubseaGrade"/> to stay <see cref="SubseaDepth"/> under the sea where it runs under the fjord.
+    /// Road tunnels from the map. A way tagged <c>tunnel=yes</c> is a tube end to end; tube ways that meet only each other are one
+    /// tube (<see cref="NetworkProfiles"/>): graded as straight lines between its portals (the ground where the roads outside meet
+    /// it) instead of following the mountain over it, dipping at most <see cref="SubseaGrade"/> to stay <see cref="SubseaDepth"/>
+    /// under the sea where it runs under the fjord and <see cref="TubeCover"/> under the ground elsewhere.
     /// The mountain is not carved (RoadGraph.CollectCarveSegments: CarveSegment.TunnelOnly), the tube, the portals and the
     /// lamps are drawn by <see cref="TunnelMesh"/>, and the car drives on the tunnel floor (TileWorld.TunnelAt). An avalanche
     /// gallery is an ordinary graded and carved road with a roof drawn over it.
@@ -29,6 +32,9 @@ namespace Rally.Roads
     {
         /// <summary>Under the sea (DTM 0 there, no depth) the tube's floor goes this far below sea level, reached at <see cref="SubseaGrade"/> from the portals.</summary>
         public const double SubseaDepth = 40, SubseaGrade = 0.08;
+
+        /// <summary>Ground over a tube's crown under land (m), where the portals allow it at <see cref="SubseaGrade"/> (<see cref="NetworkProfiles"/>).</summary>
+        public const double TubeCover = 5;
 
         /// <summary>Daylight reaches this far into a tube; beyond, only its lamps light it (Rally/Tunnel, Rally/Road).</summary>
         public const float DaylightReach = 40f;
@@ -51,37 +57,240 @@ namespace Rally.Roads
             }
         }
 
+        /// <summary>A/B switch for previews and tests: false grades every tube way alone, its two ends portals (before 2026-12-09).</summary>
+        public static bool NetworkTubes = true;
+
         /// <summary>
-        /// A tube's road heights: the straight line from <paramref name="y0"/> to <paramref name="y1"/> (the ground at the two
-        /// portals) over the distances <paramref name="s"/>, lowered under the sea where <paramref name="sea"/> says the ground is
-        /// the sea plane: there the floor must be <see cref="SubseaDepth"/> under it, or as deep as a <see cref="SubseaGrade"/>
-        /// descent from the nearer portal gets (reachable from both), and the dip keeps that grade on both sides. The portals never move.
+        /// The floor profiles of every tube in <paramref name="ways"/>, worked out over the tube network rather than way by way
+        /// (Stavanger 2026-12-09: Hundvågtunnelen is a dozen ways meeting under Buøy; graded alone, each way came up to the ground
+        /// at every joint and crossed the streets over it at their level). The tube graph's vertices are the tube ways' ends and
+        /// the nodes two tube ways share. A vertex is a <b>portal</b> where a road that is not a tube meets it (<paramref name="open"/>),
+        /// or at a tube's dead end; its height is the ground there, as before (the ground outside where the DTM runs up the rock
+        /// face). Every other vertex is a <b>joint</b> inside the mountain: its height is the length-weighted mean of its neighbours
+        /// (a Laplace solve, edge weights 1 / length), so a chain of ways is the one straight line between its two portals and an
+        /// underground junction the weighted mean of the lines towards its portals. Then the floor goes down where that line is too
+        /// high: under the sea to −<see cref="SubseaDepth"/>, under land to <see cref="TubeCover"/> of
+        /// ground over the crown (a street crossing over the tube is not cut into it), as deep as a <see cref="SubseaGrade"/>
+        /// descent from the portals reaches: h = min(line, min over samples j of (max(want_j, reach_j) + grade × d(j, x))),
+        /// reach_j = max over portals p of (y_p − grade × d(p, j)), d the distance along the tubes (multi-source Dijkstra); a
+        /// portal never moves. A component with no portal (a closed loop of tubes) takes the ground at its vertices. Returns way
+        /// id → (raw station every 5 m and at its vertices, floor height); <paramref name="joints"/> gets the joint nodes (no
+        /// portal is drawn there).
         /// </summary>
-        public static double[] Profile(double[] s, double y0, double y1, bool[] sea)
+        public static Dictionary<long, (double[] st, double[] h)> NetworkProfiles(IEnumerable<RoadWay> ways, Func<long, bool> open, Func<Utm33, float> ground, double minY, HashSet<long> joints)
         {
-            int n = s.Length;
-            var h = new double[n];
-            double L = math.max(1e-6, s[n - 1] - s[0]);
-            for (int i = 0; i < n; i++) h[i] = math.lerp(y0, y1, (s[i] - s[0]) / L);
-            if (sea == null) return h;
-            // The dip under the sea: e = min over sea samples j of (need_j + SubseaGrade × |s_i − s_j|), a forward and a backward
-            // pass. need_j is reachable from both portals at that grade (need_j ≥ y0 − g·s_j and ≥ y1 − g·(L − s_j)), so e never
-            // pulls a portal down.
-            var e = new double[n];
-            bool any = false;
-            for (int i = 0; i < n; i++)
+            var result = new Dictionary<long, (double[], double[])>();
+            var tubes = new List<RoadWay>(); var seen = new HashSet<long>();
+            var use = new Dictionary<long, int>();
+            foreach (var w in ways)
             {
-                e[i] = double.PositiveInfinity;
-                if (i == 0 || i == n - 1 || !sea[i]) continue;
-                double reach = math.max(y0 - SubseaGrade * (s[i] - s[0]), y1 - SubseaGrade * (s[n - 1] - s[i]));
-                e[i] = math.max(-SubseaDepth, reach);
-                any = true;
+                if (w?.Nodes == null || w.Nodes.Count < 2 || KindOf(w.Tags) != TunnelKind.Tube || ProfileGrader.LaneSpecFor(w.Tags) == null || !seen.Add(w.Id)) continue;
+                tubes.Add(w);
+                foreach (var p in w.Nodes) { long k = RoadGraph.NodeKey(p); use[k] = use.TryGetValue(k, out var c) ? c + 1 : 1; }
             }
-            if (!any) return h;
-            for (int i = 1; i < n; i++) e[i] = math.min(e[i], e[i - 1] + SubseaGrade * (s[i] - s[i - 1]));
-            for (int i = n - 2; i >= 0; i--) e[i] = math.min(e[i], e[i + 1] + SubseaGrade * (s[i + 1] - s[i]));
-            for (int i = 1; i + 1 < n; i++) h[i] = math.min(h[i], e[i]);
-            return h;
+            if (tubes.Count == 0) return result;
+            // Samples: vertices first (one per node key), then each segment's inner samples.
+            var vertexOf = new Dictionary<long, int>();
+            var pos = new List<double2>(); var isPortal = new List<bool>(); var isVertex = new List<bool>(); var portalY = new List<double>();
+            var adj = new List<List<(int to, double len)>>();
+            var crown = new List<double>();   // per sample: the tube's crown over its floor (the widest tube through a vertex)
+            int Vertex(long k, double2 p) { if (!vertexOf.TryGetValue(k, out var v)) { vertexOf[k] = v = pos.Count; pos.Add(p); isPortal.Add(false); isVertex.Add(true); portalY.Add(double.PositiveInfinity); adj.Add(new List<(int, double)>(2)); crown.Add(0); } return v; }
+            int Sample(double2 p) { pos.Add(p); isPortal.Add(false); isVertex.Add(false); portalY.Add(double.PositiveInfinity); adj.Add(new List<(int, double)>(2)); crown.Add(0); return pos.Count - 1; }
+            var segments = new List<(int a, int b, double len)>();
+            var wayParts = new List<(RoadWay way, List<int> idx, List<double> st)>();
+            foreach (var w in tubes)
+            {
+                int n = w.Nodes.Count;
+                var raw = new List<double2>(n); foreach (var p in w.Nodes) raw.Add(new double2(p.E, p.N));
+                var rawSt = new double[n];
+                for (int i = 1; i < n; i++) rawSt[i] = rawSt[i - 1] + math.distance(raw[i], raw[i - 1]);
+                var idx = new List<int>(); var st = new List<double>();
+                double tubeCrown = RoadConstants.TunnelCrown(ProfileGrader.LaneSpecFor(w.Tags).Value.Half);
+                int prev = 0;
+                for (int i = 1; i < n; i++)
+                {
+                    long k = RoadGraph.NodeKey(w.Nodes[i]);
+                    if (i < n - 1 && (use[k] < 2 || !NetworkTubes)) continue;
+                    // Segment prev..i, resampled every 5 m of its raw arc.
+                    var sub = raw.GetRange(prev, i - prev + 1);
+                    var pts = ProfileGrader.ResampleEven(sub, ProfileGrader.SampleStep);
+                    double len = rawSt[i] - rawSt[prev];
+                    int va = Vertex(RoadGraph.NodeKey(w.Nodes[prev]), raw[prev]), vb = Vertex(k, raw[i]);
+                    if (idx.Count == 0) { idx.Add(va); st.Add(rawSt[prev]); }
+                    int last = va;
+                    for (int j = 1; j < pts.Count; j++)
+                    {
+                        double s = j == pts.Count - 1 ? rawSt[i] : rawSt[prev] + math.min(j * ProfileGrader.SampleStep, len);
+                        int v = j == pts.Count - 1 ? vb : Sample(pts[j]);
+                        double d = s - st[st.Count - 1];
+                        adj[last].Add((v, d)); adj[v].Add((last, d));
+                        idx.Add(v); st.Add(s); last = v;
+                        crown[v] = math.max(crown[v], tubeCrown);
+                    }
+                    crown[va] = math.max(crown[va], tubeCrown);
+                    // Portal candidates: the ground outside, along this segment's end direction.
+                    foreach (var (vi, start) in new[] { (va, true), (vb, false) })
+                    {
+                        long vk = RoadGraph.NodeKey(start ? w.Nodes[prev] : w.Nodes[i]);
+                        bool wayEnd = start ? prev == 0 : i == n - 1;
+                        if (!(open(vk) || wayEnd && use[vk] == 1 || !NetworkTubes)) continue;
+                        isPortal[vi] = true;
+                        double g = ground(new Utm33(pos[vi].x, pos[vi].y)), outside = RoadGraph.OutsideGround(pts, start, ground);
+                        double y = g - outside > RoadConstants.TunnelWall * 2 ? g : math.min(g, outside);
+                        portalY[vi] = math.min(portalY[vi], math.max(minY, y));
+                    }
+                    segments.Add((va, vb, len));
+                    prev = i;
+                }
+                wayParts.Add((w, idx, st));
+            }
+            int total = pos.Count;
+            var verts = new List<int>(vertexOf.Values);
+            // Components (by segments) with no portal: every vertex is a portal at its ground.
+            var comp = new int[total]; for (int v = 0; v < total; v++) comp[v] = v;
+            int Find(int v) { while (comp[v] != v) v = comp[v] = comp[comp[v]]; return v; }
+            foreach (var (a, b, _) in segments) { int ra = Find(a), rb = Find(b); if (ra != rb) comp[ra] = rb; }
+            var hasPortal = new HashSet<int>();
+            foreach (int v in verts) if (isPortal[v]) hasPortal.Add(Find(v));
+            foreach (int v in verts)
+                if (!hasPortal.Contains(Find(v))) { isPortal[v] = true; portalY[v] = math.max(minY, ground(new Utm33(pos[v].x, pos[v].y))); }
+            // Joint heights: the harmonic (Laplace) solve over the segments, Gauss–Seidel with over-relaxation.
+            var hv = new double[total]; var vadj = new Dictionary<int, List<(int to, double w)>>();
+            foreach (int v in verts) vadj[v] = new List<(int, double)>(3);
+            foreach (var (a, b, len) in segments) { if (a == b) continue; double wgt = 1 / math.max(len, 0.5); vadj[a].Add((b, wgt)); vadj[b].Add((a, wgt)); }
+            double mean = 0; int np = 0;
+            foreach (int v in verts) if (isPortal[v]) { hv[v] = portalY[v]; mean += hv[v]; np++; }
+            mean /= math.max(1, np);
+            var free = new List<int>();
+            foreach (int v in verts) if (!isPortal[v]) { hv[v] = mean; if (vadj[v].Count > 0) free.Add(v); }
+            for (int sweep = 0; sweep < 20000 && free.Count > 0; sweep++)
+            {
+                double change = 0;
+                foreach (int v in free)
+                {
+                    double sw = 0, sh = 0;
+                    foreach (var (to, wgt) in vadj[v]) { sw += wgt; sh += wgt * hv[to]; }
+                    double next = hv[v] + 1.7 * (sh / sw - hv[v]);
+                    change = math.max(change, math.abs(next - hv[v])); hv[v] = next;
+                }
+                if (change < 1e-9) break;
+            }
+            foreach (var kv in vertexOf) if (!isPortal[kv.Value]) joints.Add(kv.Key);
+            // The straight lines between vertex heights, sample by sample.
+            var line = new double[total];
+            foreach (int v in verts) line[v] = hv[v];
+            foreach (var (way, idx, st) in wayParts)
+                for (int a = 0; a + 1 < idx.Count;)
+                {
+                    int b = a + 1; while (!isVertex[idx[b]]) b++;
+                    for (int i = a + 1; i < b; i++) line[idx[i]] = math.lerp(hv[idx[a]], hv[idx[b]], (st[i] - st[a]) / math.max(1e-9, st[b] - st[a]));
+                    a = b;
+                }
+            // Down where the line runs too high: under the sea to SubseaDepth, under land to TubeCover over the crown (a
+            // street over the tube keeps the ground over it), as deep as SubseaGrade from the portals reaches.
+            var h = (double[])line.Clone();
+            {
+                var src = new double[total];
+                for (int i = 0; i < total; i++) src[i] = isPortal[i] ? -portalY[i] : double.PositiveInfinity;
+                var c = Spread(adj, src, SubseaGrade);                     // −reach
+                for (int i = 0; i < total; i++)
+                {
+                    if (isPortal[i]) { src[i] = double.PositiveInfinity; continue; }
+                    double g = ground(new Utm33(pos[i].x, pos[i].y));
+                    double want = g < 0.1f ? -SubseaDepth : NetworkTubes ? g - crown[i] - TubeCover : double.PositiveInfinity;
+                    src[i] = math.max(want, -c[i]);
+                }
+                var e = Spread(adj, src, SubseaGrade);
+                for (int i = 0; i < total; i++) if (!isPortal[i]) h[i] = math.min(h[i], e[i]);
+            }
+            foreach (var (way, idx, st) in wayParts)
+            {
+                var hy = new double[idx.Count];
+                for (int i = 0; i < idx.Count; i++) hy[i] = h[idx[i]];
+                result[way.Id] = (st.ToArray(), hy);
+            }
+            return result;
+        }
+
+        /// <summary>min over sources j of (src_j + grade × d(j, x)) for every sample x, d the distance along the graph (Dijkstra).</summary>
+        static double[] Spread(List<List<(int to, double len)>> adj, double[] src, double grade)
+        {
+            int n = src.Length;
+            var d = (double[])src.Clone();
+            var heap = new List<(double k, int v)>();
+            void Push(double k, int v)
+            {
+                heap.Add((k, v)); int i = heap.Count - 1;
+                while (i > 0) { int p = (i - 1) >> 1; if (heap[p].k <= heap[i].k) break; (heap[p], heap[i]) = (heap[i], heap[p]); i = p; }
+            }
+            (double k, int v) Pop()
+            {
+                var top = heap[0]; heap[0] = heap[heap.Count - 1]; heap.RemoveAt(heap.Count - 1);
+                for (int i = 0; ;)
+                {
+                    int l = 2 * i + 1, r = l + 1, m = i;
+                    if (l < heap.Count && heap[l].k < heap[m].k) m = l;
+                    if (r < heap.Count && heap[r].k < heap[m].k) m = r;
+                    if (m == i) break;
+                    (heap[m], heap[i]) = (heap[i], heap[m]); i = m;
+                }
+                return top;
+            }
+            for (int i = 0; i < n; i++) if (!double.IsPositiveInfinity(d[i])) Push(d[i], i);
+            while (heap.Count > 0)
+            {
+                var (k, v) = Pop();
+                if (k > d[v]) continue;
+                foreach (var (to, len) in adj[v])
+                {
+                    double nk = k + grade * len;
+                    if (nk < d[to]) { d[to] = nk; Push(nk, to); }
+                }
+            }
+            return d;
+        }
+            /// <summary>At most this many other regions are read for the tubes a region's tubes go on into (<see cref="MissingTubeRegions"/>).</summary>
+        public const int ContextRegions = 8;
+
+        /// <summary>
+        /// The regions (other than those in <paramref name="have"/>) holding a node of a tube of <paramref name="data"/> (a region's
+        /// answer) or of <paramref name="context"/>: a tube that goes on into another region may meet more tubes there, and its floor
+        /// (<see cref="NetworkProfiles"/>) is the same whichever region works it out only when both see the whole tube network.
+        /// </summary>
+        public static List<RegionKey> MissingTubeRegions(RoadGraphData data, IReadOnlyList<RoadWay> context, HashSet<RegionKey> have)
+        {
+            var list = new List<RegionKey>();
+            void Scan(RoadWay w)
+            {
+                if (w?.Nodes == null || KindOf(w.Tags) != TunnelKind.Tube) return;
+                foreach (var p in w.Nodes) { var k = RegionKey.Of(new double2(p.E, p.N)); if (!have.Contains(k) && !list.Contains(k)) list.Add(k); }
+            }
+            if (data?.Ways != null) foreach (var w in data.Ways) Scan(w);
+            if (context != null) foreach (var w in context) Scan(w);
+            list.Sort();
+            return list;
+        }
+
+        /// <summary>
+        /// From another region's answer <paramref name="other"/>: the tube ways connected (through shared nodes) to the tubes of
+        /// <paramref name="data"/> and <paramref name="context"/>, and every road meeting one of their nodes (portals), into <paramref name="context"/>.
+        /// </summary>
+        public static void AddTubeContext(RoadGraphData other, RoadGraphData data, List<RoadWay> context)
+        {
+            if (other?.Ways == null) return;
+            var nodes = new HashSet<long>(); var have = new HashSet<long>();
+            void Take(RoadWay w) { have.Add(w.Id); if (KindOf(w.Tags) == TunnelKind.Tube) foreach (var p in w.Nodes) nodes.Add(RoadGraph.NodeKey(p)); }
+            if (data?.Ways != null) foreach (var w in data.Ways) if (w?.Nodes != null) Take(w);
+            foreach (var w in context) Take(w);
+            bool Touches(RoadWay w) { foreach (var p in w.Nodes) if (nodes.Contains(RoadGraph.NodeKey(p))) return true; return false; }
+            for (bool grew = true; grew;)
+            {
+                grew = false;
+                foreach (var w in other.Ways)
+                    if (w?.Nodes != null && w.Nodes.Count >= 2 && !have.Contains(w.Id) && KindOf(w.Tags) == TunnelKind.Tube && Touches(w)) { context.Add(w); Take(w); grew = true; }
+            }
+            foreach (var w in other.Ways)
+                if (w?.Nodes != null && w.Nodes.Count >= 2 && !have.Contains(w.Id) && Touches(w)) { context.Add(w); have.Add(w.Id); }
         }
     }
 }

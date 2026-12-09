@@ -1,6 +1,6 @@
 # World / Roads layers — editor setup
 
-Updated 2026-12-09 (winter roads from date and place, grip only; all houses of a tile: no 220/440 caps, houses built and their colliders added in steps; time of day: SkyAndTime the one owner of the light, real sun, headlights in the custom shaders; banked bends: superelevation from radius and speed, one banked cross section for ribbon, carve and car, the car on its four wheel contacts; terrain never drawn over the road at the coarse clipmap rings: lowest band height around a vertex; lifelike moose, muskox on Dovrefjell; 2026-12-08: moose only, on the wildlife danger stretches, procedural; coarse terrain from the bundle with generated detail, 1 m tiles along the route; map data bundle asked before NVDB and Overpass; 2026-12-02: baked tracks phase 1: tiles captured into records and restored from them, frozen tiles; 2026-11-28: junction clusters as one surface, medians kept; junctions with true corner fillets and junction polygons, N302 markings: centre line by speed and sight, give-way lines, dashed edge line across mouths; speed cameras from NVDB with the 2026 fines and a road-webcam glimpse; traffic signals from NVDB: poles, heads and lamps on a simulated cycle; junctions from the map's shared nodes: the main road through, side roads cut on its edge, its shoulder left out exactly; road joins 2: pinned nodes stay on OSM, side road ends on the main road, round curves; 2026-11-22: roads joined: mitred joins, junction mouths, dashes across joins, loading view; OSM roads per road region, shown as a joined network; street lights from NVDB; 2026-11-20: road tunnels and avalanche galleries, overpass carve rule, ways meeting at a node; house footprint rings for the car, nearest-first sign colliders; tile seams and the streaming frame budget; fuller birch crowns; road signs; road edge fit, earthworks, road surface detail; WebGL 2 path 2026-11-16). Code: `Assets/_Rally/Runtime/World` (Rally.World) and `Assets/_Rally/Runtime/Roads` (Rally.Roads).
+Updated 2026-12-09 (crossings at Buøy, Stavanger: a tube split into ways graded as one tube network, joints are no portals, tubes kept under the ground; bridge decks keep the N100 headroom over roads under them; `-previewCrossings` survey; winter roads from date and place, grip only; all houses of a tile: no 220/440 caps, houses built and their colliders added in steps; time of day: SkyAndTime the one owner of the light, real sun, headlights in the custom shaders; banked bends: superelevation from radius and speed, one banked cross section for ribbon, carve and car, the car on its four wheel contacts; terrain never drawn over the road at the coarse clipmap rings: lowest band height around a vertex; lifelike moose, muskox on Dovrefjell; 2026-12-08: moose only, on the wildlife danger stretches, procedural; coarse terrain from the bundle with generated detail, 1 m tiles along the route; map data bundle asked before NVDB and Overpass; 2026-12-02: baked tracks phase 1: tiles captured into records and restored from them, frozen tiles; 2026-11-28: junction clusters as one surface, medians kept; junctions with true corner fillets and junction polygons, N302 markings: centre line by speed and sight, give-way lines, dashed edge line across mouths; speed cameras from NVDB with the 2026 fines and a road-webcam glimpse; traffic signals from NVDB: poles, heads and lamps on a simulated cycle; junctions from the map's shared nodes: the main road through, side roads cut on its edge, its shoulder left out exactly; road joins 2: pinned nodes stay on OSM, side road ends on the main road, round curves; 2026-11-22: roads joined: mitred joins, junction mouths, dashes across joins, loading view; OSM roads per road region, shown as a joined network; street lights from NVDB; 2026-11-20: road tunnels and avalanche galleries, overpass carve rule, ways meeting at a node; house footprint rings for the car, nearest-first sign colliders; tile seams and the streaming frame budget; fuller birch crowns; road signs; road edge fit, earthworks, road surface detail; WebGL 2 path 2026-11-16). Code: `Assets/_Rally/Runtime/World` (Rally.World) and `Assets/_Rally/Runtime/Roads` (Rally.Roads).
 Tests: `Assets/_Rally/Tests/EditMode/World` (Rally.Tests.Edit).
 
 ## What has to be assigned in the editor
@@ -182,9 +182,13 @@ section of `.claude/skills/check-road-surface-norms`).
   a point read from the tile holding it. Water for the bridge rule: the DTM's sea only.
 - Gone: `EaseOntoNodes`, `EaseOntoJunctions`, `FollowAtNodes`, regrade / dirty tiles / `Rebuild`, `known` / held ground,
   the roads' wait for the neighbours' DTMs. Tubes no longer follow the road: the road meets the tube at its portal height.
-- Known limits: untagged water crossings see only the sea; a tube or bridge split into several ways is chained only as far
-  as one region's answer shows it; a node exactly on a region border is pinned on one side; the fake sources make region
-  answers from every tile's fake road.
+- **Tubes over regions** (2026-12-09): before a region's network is built, `GameController` reads the answers of the regions its
+  tubes reach into (`Tunnels.MissingTubeRegions` / `AddTubeContext`, at most `Tunnels.ContextRegions` = 8 more) and passes their
+  tubes and the roads at their nodes as `tubeContext`, so both regions of a tube that crosses a border solve the same tube network.
+- Known limits: untagged water crossings see only the sea; a tube network reaching more than 8 other regions, or a region whose
+  answer failed, is solved from what was read (its loose ends are portals, and two regions may then disagree at the border);
+  a tagged bridge sees only the roads under it that its region's answer holds; a node exactly on a region border is pinned on
+  one side; the fake sources make region answers from every tile's fake road.
 
 ### Junction clusters as one surface (2026-11-28)
 `Roads/RibbonMesh.Union.cs`, `Roads/PolyTriangulator.cs`, `Assets/ThirdParty/Clipper2` (Clipper2 2.0.1, Boost licence); plan
@@ -295,10 +299,18 @@ Port of `legacy-js/src/bridges.js` (`Roads/Bridges.cs`, `Roads/BridgeMesh.cs`).
 - **Quays:** no road is graded from ground under `RoadGraph.MinGradeGround` (sea plane + 0.5 m): shore and quay roads over
   the DTM's sea cells used to be drawn under the 0.45 m sea plane (183 of 4143 live road points at Sand).
 - `PreviewShots -previewLook "LAT,LON;…"` shoots each spot across the nearest road from both sides, low down and along it.
+- **Headroom over roads under a bridge** (2026-12-09, Stavanger: Pyntesund bru, OSM 1176299404, was graded 1.0–3.0 m over
+  Smaleveien, Engøyklubben and a service road under it, and a car on the service road got the deck as its ground):
+  `Bridges.UnderPasses` finds every drivable way crossing a tagged bridge in plan that does not meet it at one of its end nodes
+  (a road sharing a node between the deck's ends passes under it, as in the fit), and `Bridges.KeepHeadroom` makes the deck at
+  least a bump on its height there, `RoadConstants.OverpassClearance` (4.9 m, N100 fri høyde) + `DeckThickness` over the ground
+  of that road, level over its width and ramped out over `Bridges.HeadroomRun` (40) m per metre of lift (20–150 m). Not tapered
+  at the deck's ends: the approaches rise to it in the network fit. The road under it keeps its own grade; with the deck more
+  than `PassOver` above it, its carve and the car's ground are its own. Measured at Buøy (`-previewCrossings`): 3.0 / 2.4 /
+  1.0 m → 6.6 / 8.6 / 8.8 m. `TunnelTests.OverpassBridge_OnFlatGround_…`.
 - Known limits: a way is graded once, with the water known then (its own tile's OSM water and tiles already built);
   `HeightAt` without a reference height answers the deck (a camera or sign under a bridge sees the deck); a road under an
-  overpass is carved under the deck (layer rule, see Tunnels); no extra clearance over a road below is enforced (the DTM's
-  embankments give it); the deck is
+  overpass is carved under the deck (layer rule, see Tunnels); the deck is
   concrete whatever `bridge:structure` says; pace notes do not call bridges.
 
 ### Tunnels (2026-11-20)
@@ -308,11 +320,35 @@ Port of `legacy-js/src/bridges.js` (`Roads/Bridges.cs`, `Roads/BridgeMesh.cs`).
   house over it is already left out by the road clearance rule); tunnels are no longer `Barred` (stages may use them,
   `RoadWalk.Score` × 0.15).
 - **Profile:** a tube is the straight line between its two portals, under the sea (DTM 0) at least 40 m down or as deep
-  as an 8 % descent from both portals reaches (`Tunnels.Profile`). Ways are graded major first, longer first within a
+  as an 8 % descent from both portals reaches.
+- **One tube from several ways** (2026-12-09, `Tunnels.NetworkProfiles`): owner, at Buøy in Stavanger (seed 11f8d5f90a4b06d0):
+  "the roads crossing are not at the same level". Hundvågtunnelen is mapped as a dozen tube ways (OSM 1176299262, 192602765,
+  192602746, 1176299263, 163128936, 759462448, 788046731, 903276578 …) that meet each other under Buøy; each was graded alone,
+  its two ends taken as portals on the ground, so the tube came up at every joint and its ribbon lay on the town, crossing Buøy
+  ring (32728404 / 60147126, 0.04–0.4 m apart) and the streets over it without a shared node (a car on Buøy ring was given
+  the tunnel floor; further north the tube ran 14–21 m *over* the streets). Now the tube ways of a region (plus `tubeContext`)
+  are one graph: its vertices are the ways' ends and the nodes two tube ways share; a vertex is a **portal** where a way that is
+  no tube meets it (or a dead end), at the ground as before, every other vertex a **joint** (no portal face, collar or terrain hole:
+  `NetPiece.JointStart/JointEnd`, `RoadSample.Portal`). Joint heights: a Laplace solve (edge weights 1 / length),
+  so a chain of ways is the straight line between its real portals and an underground junction the weighted mean of its
+  lines. Then the floor goes down where that line is too high, as deep as an 8 % descent from the portals reaches
+  (multi-source Dijkstra over the tube graph): under the sea to −40 m as before, and under land to `Tunnels.TubeCover` (5 m) of
+  ground over the crown, so a street over a tube is never cut into it. Galleries: an end where only galleries meet is no
+  portal either. A/B: `Tunnels.NetworkTubes` (`PreviewShots -previewOldTubes`). Measured at Buøy: Buøy ring 11.0 m over a
+  tube at 11.0–11.4 m → tube at −31 m. Tests: `TunnelTests.TunnelSplitIntoWays_…`, `UndergroundJunction_…`, `Profile_…`. Ways are graded major first, longer first within a
   class, tubes last, so a portal takes the height of the road outside it (graded on its own bed). Since 2026-11-27 the
   region's network fit keeps the tube's profile fixed and the road meets it at the portal (see "Road network per region"). The DTM at a portal node runs up the rock face: a tube's own portal
   height is read from the ground 10–30 m outside it (unless that falls away: a gorge, a fjord), a road's ends from the
   ground 10–30 m inside (`EndGround`), and a way under 60 m that ends at a portal takes its other end's ground.
+- **Crossing survey** (`PreviewShots -previewCrossings [R]`, `Editor/PreviewCrossings.cs`): every place within R m (1200) of the
+  car where two pieces of the region networks cross in plan, as junction (a shared node: must meet within 1 cm), overpass (a
+  deck or a tube: must keep the headroom), layer-only or no-node (a mapping gap), with both heights, the step and the car's ground
+  on each, in `crossings.txt`.
+- Known limits: the tunnel's daylight fade (`Tunnels.InsideWeight`) still counts from the way's own ends, so a joint is lit as if
+  40 m from a portal. Near a real portal a tube cannot get deeper than 8 % from it: Hundvågtunnelen's ramps 192602763 / 903276579
+  pass 1.8–2.1 m under Bangarvågsgata (629950193) ~30 m from their portal, and a car on that street there is given the tube's
+  floor. Two tubes crossing without a shared node keep no separation (the ramp 163128936, layer −2, crosses the main tubes
+  759462448 / 788046731, layer −3, 1.4 m above them); OSM `layer` is not read.
 - **Carve:** tube segments are `CarveSegment.TunnelOnly` (out to the wall's outside, reach + 10 m): like a deck they win
   cells by "nearest wins" and leave them natural, so the mountain stays and the approach's cutting ends at the portal. A
   layer segment (deck or tunnel) only takes a cell from a ground road within `RoadConstants.PassOver` (2.5 m) of its height
@@ -839,6 +875,21 @@ log lists any shader that fails for GLES 3.0. Known cost of the fallback: `Textu
   beyond 1.5 km; Rally/Tunnel material (vertex colours: galvanised tapered mast Ø 180 → 100 mm sunk 0.5 m, arm rising 12 %,
   flat light grey LED head, warm emissive underside). Feet from `TileWorld.HeightAt`; a regrade of a tile's roads rebuilds
   the meshes over it (`Invalidate`). Capsules from `PropColliderPool` for masts within 35 m, also at once on a car placement.
+- **At night (2026-12-09, plan_20261209 §2.3):** `LampSwitch` (pure) is the photocell: dark when the apparent sun is under
+  −0.5° or `SceneState.Current.ExposureEv` < 8 (a clear sky about +0.7°; an overcast sky, whose exposure is lower, earlier;
+  Tromsø's polar-night noon on, its midnight sun off). `LightLayer.UpdateGlow` runs the global glow `_StreetLampGlow` 0 → 1
+  over 20 s of real time (and back at dawn), at once when the sun jumps more than 0.5° in a frame (TIME menu, a new stage);
+  each mast switches at its own point of that run (`LampSwitch.MastAt`, a hash of its foot, in UV0.y of the head and UV0.z of
+  its pool; a 1 s LED fade). The layer uses its own copy of the Rally/Tunnel material with `_StreetLamp` = 1: the LED panel is
+  lit like the world by day (dull grey-white) and glows 4000 K warm white (`_StreetLampColor` × `_LampGlow`) at night; the
+  tunnels', signals' and gate's lamps keep `_StreetLamp` = 0 and stay lit. **Light pools** (`LightMesh.BuildPools`,
+  `Resources/Lights/LightPool.shader`): no real lights (WebGL forward: each is per-pixel cost); per mast an ellipse 1.1 ×
+  mast height along the road and 0.65 × across, centred 1 m roadwards of the head, a 5 × 5 grid with every vertex 4 cm over
+  `TileWorld.HeightAt` (the drawn ribbon with its slope, bank and crown), drawn with `Offset -2,-2` over the road's `-1,-1`.
+  Additive (`Blend One One`): 0.05 (linear, before the night's post exposure) × (1 − r²)² × the mast's glow in 4000 K white,
+  faded with the fog; all its maths is bounded (no divide, pow or normalize: no NaN to bloom). A multiplying blend (surface ×
+  (1 + light)) left the pools invisible, the night road under them being nearly black. One extra mesh and draw per
+  tile, its GameObject inactive while the glow is 0 (no draw by day). Bloom makes the heads' halo.
 
 ### Traffic signals (2026-11-23)
 - **Data:** `NvdbSource.FetchSignals(tile bounds + 60 m)` (`Geo/Signs/NvdbSignals.cs`) — NVDB v4 type 89 Signalanlegg
@@ -1025,8 +1076,18 @@ rotations per animal; four meshes shared by all). Check pictures: `Rally/Render 
   dark (CarDamageVisual).
 - **Check pictures**: `PreviewShots -previewTimes "NAME=TIME;…"` shoots the chase view, a look ahead from the bonnet and a
   wide view at each time (TIME as the TIME field takes it), logging sun, phase, exposure and beams.
-- Not yet (phase 1 item 4 and later phases): high beam and auto-dip, street lights at night (`_NightGlow`, light pools), lit
-  windows, weather, seasons, rooms sharing the host's time.
+- **Street lights** switch on at dusk and throw light pools on the road (see "Street lights", "At night").
+- Not yet (phase 1 item 4 and later phases): high beam and auto-dip, lit windows, seasons, rooms sharing the host's time.
+- **Weather and clouds** (phase 2, clouds only; see README.md "Weather"): `WeatherChoice.Resolve(mode, forecast, utc, lat)` →
+  `WeatherState` (cloud total and low / medium / high, fog, precipitation, temperature, wind); SkyAndTime eases it over ~2 s
+  and passes it to `SceneLook.Evaluate(sun, palette, weather)`. `CloudLook.From` makes the sky's lower deck (low + 0.8 ×
+  medium), cirrus (high), overcast (deck 0.75 → 0.97), stratus, grey bases and veil, and the light factors: with the blocking
+  cover e = 1 − (1 − deck)(1 − 0.35 high): sun ×(1 − 0.9 e^1.5), shadows ×(1 − 0.85 e^1.5), ambient ×(1 − 0.3 e²) and greyed
+  by 0.7 e, fog greyed and ×0.85 darker, exposure −1.5 e^1.5 stops, fog density ×(1 + 2 fog + 0.25 low). Rally/Sky draws the
+  deck as one 5-octave FBM with a cover threshold (heaps with dark cores, softer and larger when stratus, filled flat when
+  overcast, reaching the horizon) and the cirrus as a stretched 3-octave FBM above it; both lit by `_SunColor` (dusk colours,
+  dark at night over a faint night floor). NaN guard: SafeNormalize for the view and sun directions, the colour clamped to
+  0…64 before the sky dimming (a NaN sky pixel would bloom into a white blob).
 
 - **Winter roads** (2026-12-09): the scene date also decides, with the car's latitude, height and bioclimatic section,
   whether the road is BARE, PACKED SNOW or ICE (`Core/WinterRoads.cs`); for now that changes only the grip with the

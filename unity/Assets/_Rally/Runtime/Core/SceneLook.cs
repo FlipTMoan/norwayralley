@@ -7,6 +7,8 @@ namespace Rally.Core
     /// Everything the light of a moment decides, worked out once (<see cref="SceneLook.Evaluate"/>) and written to the
     /// scene by one owner (Rally.Presentation.SkyAndTime): the sun light, the trilight ambient, fog, the sky shader's
     /// globals, the post exposure and whether the headlight beams show. <see cref="Current"/> is the last state applied.
+    /// The weather (<see cref="WeatherState"/>: the forecast, the season's climate or the player's sky) dims the sun and its
+    /// shadows, greys the ambient and the fog, thickens the fog and decides the sky's clouds (<see cref="Clouds"/>).
     /// </summary>
     public struct SceneState
     {
@@ -29,9 +31,57 @@ namespace Rally.Core
         public bool HeadlightBeams;
         /// <summary>Scale of the sky's reflections (water, car paint): they must not shine with a noon sky at night.</summary>
         public float Reflection;
+        /// <summary>The weather this state was worked out for, the sky's clouds from it, and the fog density relative to the style's.</summary>
+        public WeatherState Weather;
+        public CloudLook Clouds;
+        public float FogDensityScale;
 
         /// <summary>The state applied to the scene last (default: zeros, no beams).</summary>
         public static SceneState Current;
+    }
+
+    /// <summary>
+    /// The clouds of the Rally/Sky shader and their effect on the light, from the weather (<see cref="From"/>): a lower deck
+    /// (low cloud plus most of the middle layer: heaps of cumulus when broken, a flat stratus sheet when nearly closed) and
+    /// high cirrus wisps with a milky veil when the high layer closes. Fractions 0..1.
+    /// </summary>
+    public struct CloudLook
+    {
+        /// <summary>Cover of the lower deck, of the cirrus, and how far the deck is a closed flat grey sheet (overcast).</summary>
+        public float Deck, Cirrus, Overcast;
+        /// <summary>Stratus (flat, soft-edged) rather than cumulus heaps; dark cloud bases; the milky high sheet.</summary>
+        public float Stratus, Grey, Veil;
+        /// <summary>The cover that blocks the sun (thin high cloud counts a third).</summary>
+        public float Blocking;
+        /// <summary>Direct sun and shadow multipliers (overcast: 0.1 and 0.15), ambient scale, greying of ambient and fog, exposure change (stops).</summary>
+        public float Direct, Shadow, Ambient, Greying, ExposureShift;
+
+        public static CloudLook From(in WeatherState w)
+        {
+            float low = Mathf.Clamp01(w.Low), mid = Mathf.Clamp01(w.Mid), high = Mathf.Clamp01(w.High);
+            var c = new CloudLook();
+            c.Deck = 1f - (1f - low) * (1f - 0.8f * mid);
+            c.Cirrus = high;
+            c.Overcast = Smooth(0.75f, 0.97f, c.Deck);
+            c.Stratus = Smooth(0.55f, 0.92f, Mathf.Max(low, c.Deck * 0.9f));
+            c.Grey = 0.25f + 0.6f * Mathf.Pow(c.Deck, 1.5f);
+            c.Veil = Smooth(0.6f, 1f, high);
+            float e = 1f - (1f - c.Deck) * (1f - 0.35f * high);
+            c.Blocking = e;
+            float e15 = Mathf.Pow(e, 1.5f);
+            c.Direct = 1f - 0.9f * e15;
+            c.Shadow = 1f - 0.85f * e15;
+            c.Ambient = 1f - 0.3f * e * e;
+            c.Greying = 0.7f * e;
+            c.ExposureShift = -1.5f * e15;
+            return c;
+        }
+
+        static float Smooth(float a, float b, float x)
+        {
+            float t = Mathf.Clamp01((x - a) / (b - a));
+            return t * t * (3f - 2f * t);
+        }
     }
 
     /// <summary>The day colours the look scales: the realistic preset's ambient and fog.</summary>
@@ -48,8 +98,8 @@ namespace Rally.Core
     }
 
     /// <summary>
-    /// The clear-sky look of a sun position (the prototype's clear_light(), tasks/proto/scene_state.py): pure, no Unity objects
-    /// touched, so it is table-tested. Weather (phase 2) and seasons (phase 3) come in as further inputs later.
+    /// The look of a sun position under a weather (the prototype's clear_light() and scene(), tasks/proto/scene_state.py): pure,
+    /// no Unity objects touched, so it is table-tested. Seasons (phase 3) come in as a further input later.
     /// </summary>
     public static class SceneLook
     {
@@ -65,7 +115,15 @@ namespace Rally.Core
         static readonly Color TwilightWarm = new Color(0.95f, 0.58f, 0.36f);
         static readonly Color NightTint = new Color(0.45f, 0.58f, 1.0f);
 
-        public static SceneState Evaluate(in Sun sun, in DayPalette day)
+        /// <summary>Fog density at full fog (MET fog_area_fraction 100 %): this many times the style's (a 5.6 km horizon → 1.7 km).</summary>
+        public const float FogThickening = 2f;
+
+        static readonly Color OvercastGrey = new Color(0.96f, 0.98f, 1.0f);
+
+        /// <summary>The clear-sky look (no cloud).</summary>
+        public static SceneState Evaluate(in Sun sun, in DayPalette day) => Evaluate(sun, day, WeatherState.Layers(0f, 0f, 0f, 0f, WeatherSource.Chosen, 0f));
+
+        public static SceneState Evaluate(in Sun sun, in DayPalette day, in WeatherState weather)
         {
             float el = (float)sun.Apparent;
             var s = new SceneState { Sun = sun, Phase = SunPosition.PhaseOf(sun.Apparent) };
@@ -102,11 +160,34 @@ namespace Rally.Core
             s.SkyDay = Smooth(-14f, 2f, el);
 
             s.ExposureEv = Mathf.Lerp(-1f, 14f, Smooth(-14f, 12f, el));
+            s.Reflection = amb;
+
+            // Weather: cloud dims the sun and softens its shadows, the ambient goes flatter and greyer, the fog greyer and (with
+            // fog or low cloud) denser; the scene gets darker, which the exposure partly makes up. Clouds stay lit by the sun's
+            // colour at dawn and dusk (the sky shader takes SkyLight) and go dark at night.
+            var cl = CloudLook.From(weather);
+            s.Weather = weather;
+            s.Clouds = cl;
+            s.SunIntensity *= cl.Direct;
+            s.ShadowStrength *= cl.Shadow;
+            s.AmbientSky = Grey(s.AmbientSky, cl.Greying) * cl.Ambient;
+            s.AmbientEquator = Grey(s.AmbientEquator, cl.Greying) * cl.Ambient;
+            s.AmbientGround = Grey(s.AmbientGround, cl.Greying * 0.5f) * cl.Ambient;
+            s.FogColor = Grey(s.FogColor, cl.Greying) * Mathf.Lerp(1f, 0.85f, cl.Blocking);
+            s.FogDensityScale = 1f + FogThickening * Mathf.Clamp01(weather.Fog) + 0.25f * Mathf.Clamp01(weather.Low);
+            s.Reflection *= cl.Ambient;
+            s.ExposureEv += cl.ExposureShift;
             s.PostExposure = Mathf.Clamp((13f - s.ExposureEv) * 0.2f, 0f, MaxPostExposure);
             s.SkyDim = 0.5f * s.PostExposure;
             s.HeadlightBeams = s.ExposureEv < BeamsBelowEv;
-            s.Reflection = amb;
             return s;
+        }
+
+        /// <summary>A colour moved towards a neutral grey of the same brightness (overcast light has no blue sky in it).</summary>
+        static Color Grey(Color c, float amount)
+        {
+            float y = 0.2126f * c.r + 0.7152f * c.g + 0.0722f * c.b;
+            return Color.Lerp(c, OvercastGrey * y, Mathf.Clamp01(amount));
         }
 
         /// <summary>Relative air mass at an elevation (Kasten and Young 1989): 1 overhead, about 38 on the horizon.</summary>

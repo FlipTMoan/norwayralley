@@ -9,22 +9,31 @@ namespace Rally.World
 {
     /// <summary>
     /// The geometry of a tile's street lights, for the Rally/Tunnel shader (vertex colours; alpha 0 = lit like the world, 1 =
-    /// emissive): a tapered galvanised steel mast (sunk <see cref="SignMesh.PostSink"/> m so a finer DTM never shows its foot),
-    /// an arm (or a short bracket) rising slightly towards the road, and a flat LED head with a light grey housing and a faint
-    /// warm glowing underside. One mesh per tile, positions relative to the tile origin (x = E, z = N, y = height).
+    /// the lamp): a tapered galvanised steel mast (sunk <see cref="SignMesh.PostSink"/> m so a finer DTM never shows its foot),
+    /// an arm (or a short bracket) rising slightly towards the road, and a flat LED head with a light grey housing and an LED
+    /// panel underneath: dull grey-white by day, warm white at night (the street-lights material sets _StreetLamp; UV0.y is the
+    /// mast's switch point, <see cref="LampSwitch.MastAt"/>). One mesh per tile, positions relative to the tile origin (x = E,
+    /// z = N, y = height). <see cref="BuildPools"/>: the light the heads throw on the road, a second mesh (Rally/LightPool).
     /// </summary>
     public static class LightMesh
     {
         public const float FootRadius = 0.09f, TopRadius = 0.05f, ArmRadius = 0.035f, ArmRise = 0.12f;
         public const float HeadLength = 0.65f, HeadWidth = 0.28f, HeadThick = 0.09f;
         static readonly Color MastColour = new Color(0.62f, 0.64f, 0.64f, 0f), HousingColour = new Color(0.76f, 0.77f, 0.78f, 0f),
-            CapColour = new Color(0.35f, 0.36f, 0.37f, 0f), GlowColour = new Color(0.62f, 0.57f, 0.47f, 1f);
+            CapColour = new Color(0.35f, 0.36f, 0.37f, 0f), GlowColour = new Color(0.80f, 0.80f, 0.78f, 1f);
+        /// <summary>Light pool: half length along the road and half width across as shares of the mast height, its centre this far
+        /// from under the head towards the road (LED optics throw the light onto the carriageway), and its lift over the drawn ground.</summary>
+        public const float PoolAlong = 1.1f, PoolAcross = 0.65f, PoolToRoad = 1f, PoolLift = 0.04f;
+        /// <summary>Pool grid: samples along and across (the ground is sampled at each, so the pool follows slope, bank and crown).</summary>
+        public const int PoolAlongN = 5, PoolAcrossN = 5;
 
         sealed class Builder
         {
             public readonly List<Vector3> V = new List<Vector3>(); public readonly List<Vector3> N = new List<Vector3>();
             public readonly List<Color> C = new List<Color>(); public readonly List<int> T = new List<int>();
-            public int Add(float3 p, float3 n, Color c) { V.Add(p); N.Add(n); C.Add(c); return V.Count - 1; }
+            public readonly List<Vector2> U = new List<Vector2>();
+            public float MastAt;
+            public int Add(float3 p, float3 n, Color c) { V.Add(p); N.Add(n); C.Add(c); U.Add(new Vector2(0, MastAt)); return V.Count - 1; }
             /// <summary>The quad a→b→c→d (a loop), wound front-facing towards <paramref name="n"/> (Unity: cross(b − a, c − a) points at the viewer).</summary>
             public void Quad(int a, int b, int c, int d, float3 n)
             {
@@ -46,6 +55,7 @@ namespace Rally.World
                 var foot = new float3((float)(post.Position.E - origin.E), ground(post.Position), (float)(post.Position.N - origin.N));
                 var toRoad = math.normalizesafe(new float3((float)post.ToRoad.x, 0, (float)post.ToRoad.y), new float3(1, 0, 0));
                 float h = post.Height;
+                b.MastAt = LampSwitch.MastAt(post.Position.E, post.Position.N);
                 Tube(b, foot + new float3(0, -SignMesh.PostSink, 0), foot + new float3(0, h, 0), FootRadius, TopRadius, 8, MastColour);
                 Cap(b, foot + new float3(0, h, 0), TopRadius * 1.2f);
                 // the arm leaves the mast just under its top and rises towards the road
@@ -57,8 +67,61 @@ namespace Rally.World
                 heads?.Add(head);
             }
             var mesh = new Mesh { name = "Lights", indexFormat = b.V.Count > 65000 ? IndexFormat.UInt32 : IndexFormat.UInt16 };
-            mesh.SetVertices(b.V); mesh.SetNormals(b.N); mesh.SetColors(b.C);
+            mesh.SetVertices(b.V); mesh.SetNormals(b.N); mesh.SetColors(b.C); mesh.SetUVs(0, b.U);
             mesh.SetTriangles(b.T, 0, false);
+            mesh.RecalculateBounds();
+            return mesh;
+        }
+
+        /// <summary>
+        /// The light pools of <paramref name="posts"/> (relative to <paramref name="origin"/>): per mast an ellipse along the road
+        /// under its head, a <see cref="PoolAlongN"/> × <see cref="PoolAcrossN"/> grid whose every vertex sits <see cref="PoolLift"/>
+        /// over <paramref name="ground"/> (the drawn surface, as the car drives on it), so it follows slope, bank and crown. UV0 =
+        /// (along, across) in −1 … 1 of the ellipse and the mast's switch point. Null when there are none.
+        /// </summary>
+        public static Mesh BuildPools(IReadOnlyList<LightPost> posts, Utm33 origin, Func<Utm33, float> ground)
+        {
+            if (posts == null || posts.Count == 0) return null;
+            var v = new List<Vector3>(); var uv = new List<Vector3>(); var t = new List<int>();
+            foreach (var post in posts) AddPool(post, origin, ground, v, uv, t);
+            return PoolMesh(v, uv, t);
+        }
+
+        /// <summary>One mast's pool into the lists (LightLayer builds a tile's pools a few masts per frame: each costs 25 ground samples).</summary>
+        public static void AddPool(LightPost post, Utm33 origin, Func<Utm33, float> ground, List<Vector3> v, List<Vector3> uv, List<int> t)
+        {
+            var toRoad = math.normalizesafe(new double2(post.ToRoad.x, post.ToRoad.y), new double2(1, 0));
+            var along = new double2(-toRoad.y, toRoad.x);
+            // under the head (arm + half the head) and a little further towards the road
+            var centre = new double2(post.Position.E, post.Position.N) + toRoad * (post.Arm + HeadLength / 2 - 0.1f + PoolToRoad);
+            double ra = PoolAlong * post.Height, rc = PoolAcross * post.Height;
+            float at = LampSwitch.MastAt(post.Position.E, post.Position.N);
+            int k = v.Count;
+            for (int j = 0; j < PoolAcrossN; j++)
+            for (int i = 0; i < PoolAlongN; i++)
+            {
+                float u = -1f + 2f * i / (PoolAlongN - 1), w = -1f + 2f * j / (PoolAcrossN - 1);
+                var p = centre + along * (u * ra) + toRoad * (w * rc);
+                v.Add(new Vector3((float)(p.x - origin.E), ground(new Utm33(p.x, p.y)) + PoolLift, (float)(p.y - origin.N)));
+                uv.Add(new Vector3(u, w, at));
+            }
+            // wound to face up (Unity: cross(b − a, c − a) towards the viewer)
+            bool flip = along.x * toRoad.y - along.y * toRoad.x > 0;
+            for (int j = 0; j + 1 < PoolAcrossN; j++)
+            for (int i = 0; i + 1 < PoolAlongN; i++)
+            {
+                int a = k + j * PoolAlongN + i, b = a + 1, c = a + PoolAlongN + 1, d = a + PoolAlongN;
+                if (flip) { t.Add(a); t.Add(c); t.Add(b); t.Add(a); t.Add(d); t.Add(c); }
+                else { t.Add(a); t.Add(b); t.Add(c); t.Add(a); t.Add(c); t.Add(d); }
+            }
+        }
+
+        public static Mesh PoolMesh(List<Vector3> v, List<Vector3> uv, List<int> t)
+        {
+            if (v.Count == 0) return null;
+            var mesh = new Mesh { name = "Light pools", indexFormat = v.Count > 65000 ? IndexFormat.UInt32 : IndexFormat.UInt16 };
+            mesh.SetVertices(v); mesh.SetUVs(0, uv);
+            mesh.SetTriangles(t, 0, false);
             mesh.RecalculateBounds();
             return mesh;
         }

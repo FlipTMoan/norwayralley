@@ -54,6 +54,8 @@ namespace Rally.Roads
         public TunnelKind Tunnel;
         /// <summary>The first / last sample is the OSM way's end (else the point where the way crosses into the next region).</summary>
         public bool StartsWayEnd, EndsWayEnd;
+        /// <summary>The way's first / last node is a joint inside a tube or gallery: only ways of the same kind meet there (no portal).</summary>
+        public bool JointStart, JointEnd;
         /// <summary>Every OSM node of the piece (node key, nearest sample); shared nodes are exactly on their sample.</summary>
         public List<(long node, int sample)> Nodes;
         /// <summary>The nodes another way of the region shares (or this one again): the junction table's nodes and the link graph's.</summary>
@@ -87,6 +89,8 @@ namespace Rally.Roads
         public const int RegionTiles = 3;
         /// <summary>Raw arc length either side of a border point over which its pin is fitted (m).</summary>
         public const double PinWindow = 300;
+        /// <summary>Grid cell (m) of the index of road segments that may pass under a tagged bridge.</summary>
+        const double UnderCell = 50;
         /// <summary>Ground weight per metre of road (the unit the curvature weights are relative to).</summary>
         public const double GroundWeight = 1;
         /// <summary>Weight of a junction plateau tie (a sample on another road's flat band near a node they share).</summary>
@@ -124,7 +128,7 @@ namespace Rally.Roads
         /// ground anywhere the region's pieces, their border windows and its tubes reach; <paramref name="wet"/> (optional): the
         /// water for bridges found from the map.
         /// </summary>
-        public static IEnumerator BuildSteps(RegionKey key, RoadGraphData data, Func<Utm33, float> ground, Func<double2, bool> wet, Action<RoadNetwork> done, double stepMs = 4)
+        public static IEnumerator BuildSteps(RegionKey key, RoadGraphData data, Func<Utm33, float> ground, Func<double2, bool> wet, Action<RoadNetwork> done, double stepMs = 4, IReadOnlyList<RoadWay> tubeContext = null)
         {
             var net = new RoadNetwork(key);
             var sw = Stopwatch.StartNew();
@@ -169,6 +173,66 @@ namespace Rally.Roads
             var portalNodes = new HashSet<long>();
             foreach (var way in drivable)
                 if (Tunnels.KindOf(way.Tags) == TunnelKind.Tube) { portalNodes.Add(RoadGraph.NodeKey(way.Nodes[0])); portalNodes.Add(RoadGraph.NodeKey(way.Nodes[way.Nodes.Count - 1])); }
+            // Tube floors over the tube network (Tunnels.NetworkProfiles): a tube split into ways is one tube, with portals only where
+            // another kind of road meets it; tubeContext holds the tubes it goes on into in other regions (and the roads at their nodes).
+            var kindUse = new Dictionary<long, (int tube, int gallery)>();
+            var tubeWays = new List<RoadWay>();
+            void CountKinds(RoadWay w)
+            {
+                var kd = Tunnels.KindOf(w.Tags);
+                if (kd == TunnelKind.Tube) tubeWays.Add(w);
+                if (kd == TunnelKind.None) return;
+                foreach (var p in w.Nodes) { long k = RoadGraph.NodeKey(p); kindUse.TryGetValue(k, out var c); kindUse[k] = kd == TunnelKind.Tube ? (c.tube + 1, c.gallery) : (c.tube, c.gallery + 1); }
+            }
+            foreach (var way in drivable) CountKinds(way);
+            var ctxOther = new Dictionary<long, int>();   // context nodes: occurrences on ways that are no tube
+            if (tubeContext != null)
+                foreach (var w in tubeContext)
+                {
+                    if (w?.Nodes == null || w.Nodes.Count < 2 || ProfileGrader.LaneSpecFor(w.Tags) == null) continue;
+                    if (Tunnels.KindOf(w.Tags) == TunnelKind.Tube) { tubeWays.Add(w); continue; }
+                    foreach (var p in w.Nodes) { long k = RoadGraph.NodeKey(p); ctxOther[k] = ctxOther.TryGetValue(k, out var c) ? c + 1 : 1; }
+                }
+            // A node is open to the outside when a way that is no tube passes it (region ways: all ways there minus the tube ways).
+            bool Open(long k) => ctxOther.ContainsKey(k) || nodeCount.TryGetValue(k, out var all) && all > (kindUse.TryGetValue(k, out var c) ? c.tube : 0);
+            var tubeJoints = new HashSet<long>();
+            var tubeProfiles = Tunnels.NetworkProfiles(tubeWays, Open, ground, RoadGraph.MinGradeGround, tubeJoints);
+            // Galleries: an end where only galleries meet is no portal either.
+            bool GalleryJoint(long k) => kindUse.TryGetValue(k, out var c) && c.gallery >= 2 && nodeCount.TryGetValue(k, out var all) && all == c.gallery;
+            if (Over()) { Mark(); yield return null; sw.Restart(); }
+            // Roads under tagged bridges (Bridges.UnderPasses, the deck keeps its headroom over them): a grid of the segments of every
+            // drivable way that is neither a tube nor a tagged bridge, built when the region has a tagged bridge.
+            Dictionary<(int, int), List<(RoadWay, int)>> underGrid = null;
+            foreach (var way in drivable) if (Tunnels.KindOf(way.Tags) != TunnelKind.Tube && Bridges.IsBridgeTag(way.Tags)) { underGrid = new Dictionary<(int, int), List<(RoadWay, int)>>(); break; }
+            if (underGrid != null)
+                for (int wi = 0; wi < drivable.Count; wi++)
+                {
+                    var way = drivable[wi];
+                    if (Tunnels.KindOf(way.Tags) == TunnelKind.Tube || Bridges.IsBridgeTag(way.Tags)) continue;
+                    for (int i = 0; i + 1 < way.Nodes.Count; i++)
+                        for (int gx = (int)math.floor(math.min(way.Nodes[i].E, way.Nodes[i + 1].E) / UnderCell); gx <= (int)math.floor(math.max(way.Nodes[i].E, way.Nodes[i + 1].E) / UnderCell); gx++)
+                            for (int gy = (int)math.floor(math.min(way.Nodes[i].N, way.Nodes[i + 1].N) / UnderCell); gy <= (int)math.floor(math.max(way.Nodes[i].N, way.Nodes[i + 1].N) / UnderCell); gy++)
+                            {
+                                if (!underGrid.TryGetValue((gx, gy), out var l)) underGrid[(gx, gy)] = l = new List<(RoadWay, int)>(4);
+                                l.Add((way, i));
+                            }
+                    if ((wi & 255) == 255 && Over()) { Mark(); yield return null; sw.Restart(); }
+                }
+            List<(double s, double ground, double reach)> UnderPasses(RoadWay deck, List<double2> rawLine)
+            {
+                if (underGrid == null) return null;
+                var rawSt = new double[rawLine.Count];
+                for (int i = 1; i < rawLine.Count; i++) rawSt[i] = rawSt[i - 1] + math.distance(rawLine[i], rawLine[i - 1]);
+                var near = new List<(RoadWay, int)>();
+                for (int i = 0; i + 1 < rawLine.Count; i++)
+                    for (int gx = (int)math.floor(math.min(rawLine[i].x, rawLine[i + 1].x) / UnderCell); gx <= (int)math.floor(math.max(rawLine[i].x, rawLine[i + 1].x) / UnderCell); gx++)
+                        for (int gy = (int)math.floor(math.min(rawLine[i].y, rawLine[i + 1].y) / UnderCell); gy <= (int)math.floor(math.max(rawLine[i].y, rawLine[i + 1].y) / UnderCell); gy++)
+                            if (underGrid.TryGetValue((gx, gy), out var l)) near.AddRange(l);
+                // A road meeting the bridge at one of its ends joins it; one sharing a node between its ends passes under it (as in the fit).
+                var deckNodes = new HashSet<long> { RoadGraph.NodeKey(deck.Nodes[0]), RoadGraph.NodeKey(deck.Nodes[deck.Nodes.Count - 1]) };
+                return Bridges.UnderPasses(rawLine, rawSt, deckNodes, near, ground);
+            }
+            if (Over()) { Mark(); yield return null; sw.Restart(); }
             float G(double2 p) => ground(new Utm33(p.x, p.y));
             double Gc(double2 p) => math.max(RoadGraph.MinGradeGround, G(p));
             var rb = key.Bounds;
@@ -222,6 +286,12 @@ namespace Rally.Roads
                         Class = cls, RawLength = rawLen, WayLength = (float)rawLen, Spec = spec, Bridge = new bool[n], Pier = new bool[n], Covered = new bool[n],
                         Ring = RoadGraph.IsRoundabout(way) || rings.ContainsKey(way.Id),
                     };
+                    if (tunnel != TunnelKind.None)
+                    {
+                        long k0 = RoadGraph.NodeKey(way.Nodes[0]), k1 = RoadGraph.NodeKey(way.Nodes[nn - 1]);
+                        piece.JointStart = startEnd && (tube ? tubeJoints.Contains(k0) : GalleryJoint(k0));
+                        piece.JointEnd = endEnd && (tube ? tubeJoints.Contains(k1) : GalleryJoint(k1));
+                    }
                     // OSM nodes of the piece: shared ones exactly at their anchor sample, the others at the nearest sample.
                     var rawNodes = new List<Utm33>(); var rawIdx = new List<int>();
                     for (int i = 0; i < pts.Count; i++) if (idx[i] >= 0) { rawNodes.Add(nodes[i]); rawIdx.Add(i); }
@@ -238,7 +308,7 @@ namespace Rally.Roads
                     for (int i = 0; i < n; i++) { g[i] = Gc(samples[i]); fx[i] = double.NaN; }
                     if (tube || tagged)
                     {
-                        if (!rawProfiles.TryGetValue(way.Id, out var prof)) rawProfiles[way.Id] = prof = tube ? TubeProfile(raw, ground) : DeckProfile(raw, ground, wet);
+                        if (!rawProfiles.TryGetValue(way.Id, out var prof)) rawProfiles[way.Id] = prof = tube ? tubeProfiles[way.Id] : DeckProfile(raw, ground, wet, UnderPasses(way, raw));
                         for (int i = 0; i < n; i++) fx[i] = Interp(prof.st, prof.h, S[i]);
                         if (tagged)
                         {
@@ -488,22 +558,8 @@ namespace Rally.Roads
             return (pts, st);
         }
 
-        /// <summary>A tube's profile over its whole raw line: <see cref="Tunnels.Profile"/> between its portals' heights read from the
-        /// ground outside them (the DTM at a portal node runs up the rock face), lowered under the sea.</summary>
-        static (double[] st, double[] h) TubeProfile(List<double2> raw, Func<Utm33, float> ground)
-        {
-            var (pts, st) = RawResample(raw);
-            int n = pts.Count;
-            var sea = new bool[n];
-            for (int i = 1; i + 1 < n; i++) sea[i] = ground(new Utm33(pts[i].x, pts[i].y)) < 0.1f;
-            double PortalY(double r, double outside) => r - outside > RoadConstants.TunnelWall * 2 ? r : math.min(r, outside);
-            double g0 = ground(new Utm33(pts[0].x, pts[0].y)), g1 = ground(new Utm33(pts[n - 1].x, pts[n - 1].y));
-            double y0 = PortalY(g0, RoadGraph.OutsideGround(pts, true, ground)), y1 = PortalY(g1, RoadGraph.OutsideGround(pts, false, ground));
-            return (st, Tunnels.Profile(st, math.max(RoadGraph.MinGradeGround, y0), math.max(RoadGraph.MinGradeGround, y1), sea));
-        }
-
         /// <summary>A tagged bridge's deck over its whole raw line: the existing deck grading (bank to bank, smoothed, arch, clearance).</summary>
-        static (double[] st, double[] h) DeckProfile(List<double2> raw, Func<Utm33, float> ground, Func<double2, bool> wet)
+        static (double[] st, double[] h) DeckProfile(List<double2> raw, Func<Utm33, float> ground, Func<double2, bool> wet, List<(double s, double ground, double reach)> under)
         {
             var (pts, st) = RawResample(raw);
             int n = pts.Count;
@@ -513,6 +569,7 @@ namespace Rally.Roads
             Bridges.BridgeRaw(g, st, spans);
             var h = ProfileGrader.SmoothRoadHeights(g, ProfileGrader.SampleStep, pinEnds: true);
             Bridges.ApplyProfile(pts, st, h, spans, wetAt, p => ground(new Utm33(p.x, p.y)));
+            Bridges.KeepHeadroom(st, h, under);   // over the roads passing under it (2026-12-09)
             return (st, h);
         }
 

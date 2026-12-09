@@ -565,7 +565,30 @@ namespace Rally.Gameplay
                         }
                         // No region answer (the fake sources, an area cached before road regions): the tile's own ways.
                         regionData ??= d.Roads;
-                        var groundTiles = RoadGraph.GroundTilesFor(r, regionData);
+                        // Tubes that go on into other regions: those regions' tubes too (and the roads at their nodes), so a tube split
+                        // into ways is one tube with the same floor whichever region works it out (Tunnels.NetworkProfiles).
+                        List<RoadWay> tubeContext = null;
+                        if (roadRegions != null && regionData != null)
+                        {
+                            var haveRegions = new HashSet<RegionKey> { r };
+                            for (var missing = Tunnels.MissingTubeRegions(regionData, tubeContext, haveRegions); missing.Count > 0 && haveRegions.Count <= Tunnels.ContextRegions; missing = Tunnels.MissingTubeRegions(regionData, tubeContext, haveRegions))
+                                foreach (var m in missing)
+                                {
+                                    if (haveRegions.Count > Tunnels.ContextRegions) break;
+                                    haveRegions.Add(m);
+                                    var other = roadRegions.Region(new RoadRegions.Key(m.I, m.J), cts.Token);
+                                    while (!other.IsCompleted)
+                                    {
+                                        FrameProbe.Stop(".ov.roads", t0);
+                                        yield return WaitingForData;
+                                        if (!world.Tiles.ContainsKey(key)) yield break;
+                                        t0 = FrameProbe.Start();
+                                    }
+                                    if (other.Status == System.Threading.Tasks.TaskStatus.RanToCompletion && other.Result != null)
+                                        Tunnels.AddTubeContext(other.Result, regionData, tubeContext ??= new List<RoadWay>());
+                                }
+                        }
+                        var groundTiles = RoadGraph.GroundTilesFor(r, regionData, tubeContext);
                         var netWatch = System.Diagnostics.Stopwatch.StartNew();
                         while (!roadGround.Ready(groundTiles, cts.Token))
                         {
@@ -576,7 +599,7 @@ namespace Rally.Gameplay
                         }
                         long groundMs = netWatch.ElapsedMilliseconds;
                         var sea = new WaterProbe(null, roadGround.HeightAt);
-                        for (var build = roads.EnsureNetworkSteps(r, () => regionData, roadGround.HeightAt, sea.Wet); ;)
+                        for (var build = roads.EnsureNetworkSteps(r, () => regionData, roadGround.HeightAt, sea.Wet, tubeContext); ;)
                         {
                             bool more = build.MoveNext();
                             FrameProbe.Stop(".ov.network", t0);
@@ -1963,6 +1986,7 @@ namespace Rally.Gameplay
             sliding = math.clamp(sliding, 0, GripMode.SlideLevels.Length - 1);
             muted = BrowserDom.LocalGet("rally.muted") == "1";
             tyres = WinterRoads.ParseTyres(BrowserDom.LocalGet("rally.tyres")) ?? Tyres.Summer;
+            LoadWeatherSetting();
             carIndex = Math.Max(0, Array.IndexOf(ChooserKinds(), Garage.Parse(BrowserDom.LocalGet("rally.car"))));
             AudioListener.volume = muted ? 0f : 1f;
             Hud?.SetGearbox(autoShift);
@@ -2176,7 +2200,7 @@ namespace Rally.Gameplay
         /// <summary>Load a stage the player picked here (map, scout): address bar updated so the link can be shared, the room follows.</summary>
         async Task LoadStage(string query)
         {
-            BrowserDom.UrlReplace(WithTyres(WithTime(query)));
+            BrowserDom.UrlReplace(WithWeather(WithTyres(WithTime(query))));
             try
             {
                 await LoadFromQuery(query);
@@ -2493,6 +2517,7 @@ namespace Rally.Gameplay
             if (linkTyres != null) tyres = linkTyres.Value;
             nextWinter = 0f;                       // the winter road of the new start at once (GameController.Settings.cs)
             CreateSources();
+            PlaceWeather(query);                   // the WEATHER choice (a link's w= wins) and the forecast there, through the cache (GameController.Weather.cs)
             CreateWorld();
             BrowserDom.LoaderText("Fetching terrain…");
             status = "LOADING TERRAIN";

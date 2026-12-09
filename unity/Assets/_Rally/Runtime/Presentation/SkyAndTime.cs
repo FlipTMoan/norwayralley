@@ -12,6 +12,10 @@ namespace Rally.Presentation
     /// every frame to the sun light, the trilight ambient, the fog colour, the Rally/Sky globals, the reflections and a post
     /// exposure on its own Volume. Nothing else writes these (SkyBinder only scrolls the clouds). Before 2026-12-09 every
     /// stage was 15:00 in July from a month formula, and the sun stood on the wrong side (Euler azimuth, mirrored).
+    /// The weather (<see cref="WeatherMode"/>: LIVE takes <see cref="Forecast"/> at the scene's moment, else the season's
+    /// climate; a chosen sky wins) is resolved here too, eased over a few seconds when it changes, and goes into the look:
+    /// the sky's cloud globals (_Clouds, _Clouds2), the dimmer sun and softer shadows, greyer ambient and fog, and the fog
+    /// density (the style's × the weather's; TileScheduler.HorizonFor follows RenderSettings.fogDensity, so fog loads fewer tiles).
     /// </summary>
     [ExecuteAlways]
     public sealed class SkyAndTime : MonoBehaviour
@@ -26,6 +30,17 @@ namespace Rally.Presentation
         public Color AmbientEquator = new Color(0.42f, 0.45f, 0.44f);
         public Color AmbientGround = new Color(0.24f, 0.22f, 0.17f);
         [Tooltip("Daytime fog colour (GameController sets it from the world style)")] public Color DayFog = new Color(0.72f, 0.78f, 0.85f);
+        [Tooltip("Fog density of the style in clear weather (GameController sets it from the world style); 0 leaves the fog density alone")] public float DayFogDensity;
+        [Header("Weather")]
+        [Tooltip("The player's choice (WEATHER setting, link &w=); LIVE uses the forecast when one covers the scene's time")] public WeatherMode WeatherMode = WeatherMode.Live;
+        [Tooltip("Editor preview when not playing (LIVE previews the season's climate)")] public WeatherMode EditorWeather = WeatherMode.Partly;
+
+        /// <summary>The MET Norway forecast at the start point (GameController loads it); null: none, LIVE uses the season's climate.</summary>
+        public Forecast Forecast { get; set; }
+        /// <summary>The weather shown now (eased towards the resolved one).</summary>
+        public WeatherState Weather { get; private set; }
+        /// <summary>The weather the choice resolves to at the scene's moment (not eased).</summary>
+        public WeatherState WeatherTarget { get; private set; }
 
         /// <summary>The player's choice (TIME menu or share link); <see cref="Choose"/> sets it.</summary>
         public TimeChoice Choice { get; private set; } = TimeChoice.Now;
@@ -39,8 +54,10 @@ namespace Rally.Presentation
         VolumeProfile profile;
         ColorAdjustments exposure;
         Color lastAmbient = new Color(-1, 0, 0);
+        bool weatherShown;
 
-        static readonly int SunDirId = Shader.PropertyToID("_SunDir"), SunColorId = Shader.PropertyToID("_SunColor"), SkyDayId = Shader.PropertyToID("_SkyDay"), SkyDimId = Shader.PropertyToID("_SkyDim"), SceneDarkId = Shader.PropertyToID("_SceneDark");
+        static readonly int SunDirId = Shader.PropertyToID("_SunDir"), SunColorId = Shader.PropertyToID("_SunColor"), SkyDayId = Shader.PropertyToID("_SkyDay"), SkyDimId = Shader.PropertyToID("_SkyDim"), SceneDarkId = Shader.PropertyToID("_SceneDark"),
+            CloudsId = Shader.PropertyToID("_Clouds"), Clouds2Id = Shader.PropertyToID("_Clouds2");
 
         static double Clock() => Application.isPlaying ? Time.timeAsDouble : 0;
 
@@ -48,6 +65,7 @@ namespace Rally.Presentation
         public void Place(double lat, double lon)
         {
             LatitudeDeg = (float)lat; LongitudeDeg = (float)lon;
+            weatherShown = false;   // a new stage starts with its weather, not eased from the last one
             Choose(Choice);
         }
 
@@ -87,7 +105,14 @@ namespace Rally.Presentation
                 if (t != null) utc = t.Value.Resolve(LatitudeDeg, LongitudeDeg, DateTime.UtcNow);
             }
             var palette = new DayPalette { AmbientSky = AmbientSky, AmbientEquator = AmbientEquator, AmbientGround = AmbientGround, Fog = DayFog };
-            var s = SceneLook.Evaluate(SunPosition.At(LatitudeDeg, LongitudeDeg, utc), palette);
+            var target = WeatherChoice.Resolve(Application.isPlaying ? WeatherMode : EditorWeather, Forecast, utc, LatitudeDeg);
+            WeatherTarget = target;
+            // A new answer or choice eases in over ~2 s rather than jumping (the first state of a stage is taken at once).
+            var shown = weatherShown && Application.isPlaying ? WeatherState.Lerp(Weather, target, 1f - Mathf.Exp(-Time.unscaledDeltaTime / 0.7f)) : target;
+            shown.Source = target.Source;
+            Weather = shown;
+            weatherShown = true;
+            var s = SceneLook.Evaluate(SunPosition.At(LatitudeDeg, LongitudeDeg, utc), palette, shown);
             State = s;
             SceneState.Current = s;
             if (Sun != null)
@@ -109,6 +134,10 @@ namespace Rally.Presentation
                 RenderSettings.reflectionIntensity = s.Reflection;
             }
             RenderSettings.fogColor = s.FogColor;
+            if (DayFogDensity > 0f) RenderSettings.fogDensity = DayFogDensity * s.FogDensityScale;
+            var c = s.Clouds;
+            Shader.SetGlobalVector(CloudsId, new Vector4(c.Deck, c.Cirrus, c.Overcast, c.Stratus));
+            Shader.SetGlobalVector(Clouds2Id, new Vector4(c.Grey, c.Veil, 0f, 0f));
             Shader.SetGlobalVector(SunDirId, s.ToSun);
             Shader.SetGlobalVector(SunColorId, s.SkyLight);
             Shader.SetGlobalFloat(SkyDayId, s.SkyDay);

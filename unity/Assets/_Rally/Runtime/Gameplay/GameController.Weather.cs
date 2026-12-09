@@ -1,0 +1,92 @@
+using System;
+using System.Threading;
+using System.Threading.Tasks;
+using Rally.Core;
+using Rally.Geo;
+
+namespace Rally.Gameplay
+{
+    /// <summary>
+    /// Weather (plan_20261209_seasons_daylight_weather, phase 2, item 6 "clouds"): the WEATHER row of SETTINGS → TIME &amp; WEATHER
+    /// (LIVE, CLEAR, FEW CLOUDS, PARTLY CLOUDY, OVERCAST, FOG), the link's <c>&amp;w=</c> (wins over the saved choice in
+    /// localStorage <c>rally.weather</c>), and the MET Norway forecast at the start point (<see cref="MetForecast"/>), asked once per
+    /// start area when LIVE and the scene's time is within the forecast's reach. The weather itself is resolved and drawn by
+    /// <see cref="Rally.Presentation.SkyAndTime"/> (clouds, light, fog); rain and snow are not drawn yet.
+    /// </summary>
+    public sealed partial class GameController
+    {
+        WeatherMode weatherMode;
+        MetForecast metForecast;
+        ForecastStatus forecastStatus;
+        string forecastUrl;
+
+        /// <summary>LoadSettings: the saved choice (a link's <c>w</c> overrides it per stage, <see cref="PlaceWeather"/>).</summary>
+        void LoadWeatherSetting() => weatherMode = WeatherChoice.Parse(BrowserDom.LocalGet("rally.weather")) ?? WeatherMode.Live;
+
+        /// <summary>LoadFromQuery, after PlaceSun and CreateSources (the forecast goes through the session cache): a link's <c>w</c> wins over the current choice (not saved, like its tyres); the forecast of the new start.</summary>
+        void PlaceWeather(string query)
+        {
+            var w = WeatherChoice.FromQuery(query);
+            if (w != null) weatherMode = w.Value;
+            if (Sky == null) return;
+            Sky.WeatherMode = weatherMode;
+            if (Style != null) Sky.DayFogDensity = Style.FogDensity;
+            if (forecastUrl != MetForecast.Url(Sky.LatitudeDeg, Sky.LongitudeDeg)) Sky.Forecast = null;   // the last stage's place
+            EnsureForecast();
+            RallyLog.Info($"weather: {WeatherChoice.Name(weatherMode)}{(w != null ? " (from the link)" : "")}");
+        }
+
+        /// <summary>The player's choice: saved, in the address bar, drawn at once (eased over ~2 s).</summary>
+        void ChooseWeather(WeatherMode m)
+        {
+            weatherMode = m;
+            BrowserDom.LocalSet("rally.weather", WeatherChoice.ToQuery(m));
+            BrowserDom.UrlReplace(WeatherChoice.Apply(BrowserDom.UrlParams(), m));
+            if (Sky != null) Sky.WeatherMode = m;
+            EnsureForecast();
+            RallyLog.Info($"weather: {WeatherChoice.Name(m)} chosen");
+        }
+
+        /// <summary>The query a picked stage puts in the address bar, with the weather choice (LIVE adds nothing).</summary>
+        string WithWeather(string query) => WeatherChoice.Apply(query, weatherMode);
+
+        /// <summary>
+        /// Ask MET for the start point's forecast when LIVE needs it (the scene's time within its reach) and it is not loaded or
+        /// loading for this place yet; one request per start area (2-decimal coordinates), the GeoCache keeps it for the hour.
+        /// </summary>
+        void EnsureForecast()
+        {
+            if (Sky == null || fakeSources || !WeatherChoice.WantsForecast(weatherMode, Sky.Utc, DateTime.UtcNow)) return;
+            string url = MetForecast.Url(Sky.LatitudeDeg, Sky.LongitudeDeg);
+            if (url == forecastUrl && (forecastStatus == ForecastStatus.Loading || forecastStatus == ForecastStatus.Ready)) return;
+            forecastUrl = url;
+            forecastStatus = ForecastStatus.Loading;
+            Sky.Forecast = null;
+            _ = LoadForecast(url, Sky.LatitudeDeg, Sky.LongitudeDeg);
+        }
+
+        async Task LoadForecast(string url, double lat, double lon)
+        {
+            metForecast ??= new MetForecast(cache);
+            var f = await metForecast.Load(lat, lon, CancellationToken.None);
+            if (url != forecastUrl || Sky == null) return;   // a newer start asked meanwhile
+            if (f == null) { forecastStatus = ForecastStatus.Failed; return; }
+            Sky.Forecast = f;
+            forecastStatus = ForecastStatus.Ready;
+            var now = WeatherChoice.Resolve(weatherMode, f, Sky.Utc, lat);
+            RallyLog.Info(FormattableString.Invariant($"weather: MET Norway forecast at {lat:0.00},{lon:0.00}: {f.Steps.Count} steps {f.First:yyyy-MM-dd HH:mm} to {f.Last:yyyy-MM-dd HH:mm} UTC; at the scene's time {WeatherSummary(now)}"));
+        }
+
+        /// <summary>The log line: "LIVE · 7/8 CLOUD, -2 °C (cloud 87 %: low 49, mid 57, high 0; fog 0 %)".</summary>
+        string WeatherSummary(in WeatherState w) => WeatherChoice.Summary(weatherMode, forecastStatus, w)
+            + FormattableString.Invariant($" (cloud {w.Cloud * 100:0} %: low {w.Low * 100:0}, mid {w.Mid * 100:0}, high {w.High * 100:0}; fog {w.Fog * 100:0} %{(w.PrecipMmH > 0 ? $"; {w.PrecipMmH:0.0} mm/h not drawn" : "")})");
+
+        string WeatherNote()
+        {
+            if (weatherMode != WeatherMode.Live) return "a fixed sky; LIVE follows the MET Norway forecast at the start";
+            return Sky != null && Sky.WeatherTarget.Source == WeatherSource.Forecast
+                ? FormattableString.Invariant($"MET Norway forecast at the start: clouds, light and fog follow it{(Sky.WeatherTarget.PrecipMmH > 0.05f ? $" ({Sky.WeatherTarget.PrecipMmH:0.0} mm/h forecast; rain and snow are not drawn yet)" : "")}")
+                : "outside the forecast (a date more than 10 days away, or offline): a typical dry sky for the season";
+        }
+    }
+}

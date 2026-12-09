@@ -7,6 +7,9 @@
 // outside every tube (_TunnelCamInside, TileWorld.UpdateTunnelHoles) nothing of a tube above the natural ground (UV0.x, from the
 // DTM when TunnelMesh built it) is drawn, so a shallow tunnel or an underpass stays under the surface instead of standing on it
 // like a building (owner 2026-12-06).
+// _StreetLamp (the street lights' own material only, World/Lights/LightLayer): the lamp faces are the LED panels under the heads,
+// lit like the world by day (dull grey-white) and warm white (4000 K, _StreetLampColor) at night, each mast switching on at its
+// own point (UV0.y) of the global _StreetLampGlow run (World/Lights/LampSwitch). Tunnels, signals and the gate keep their lamps on.
 Shader "Rally/Tunnel"
 {
     Properties
@@ -14,6 +17,8 @@ Shader "Rally/Tunnel"
         _TunnelLight ("Lamp light inside", Color) = (1.0, 0.94, 0.82, 1)
         _LampGlow ("Lamp brightness", Range(1, 6)) = 3
         _GroundClip ("Hidden above the ground (camera outside)", Float) = 0
+        _StreetLamp ("Street lamp heads (on at night only)", Float) = 0
+        _StreetLampColor ("Street lamp LED (4000 K)", Color) = (1.0, 0.81, 0.65, 1)
     }
     HLSLINCLUDE
     #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
@@ -21,15 +26,18 @@ Shader "Rally/Tunnel"
     float4 _TunnelLight;
     float _LampGlow;
     float _GroundClip;
+    float _StreetLamp;
+    float4 _StreetLampColor;
     CBUFFER_END
     float _TunnelCamInside;
+    float _StreetLampGlow;
     // A tube fragment over the natural ground, seen from outside: not drawn.
     void ClipAboveGround(float3 positionWS, float groundY)
     {
         if (_GroundClip > 0.5 && _TunnelCamInside < 0.5 && positionWS.y > groundY) discard;
     }
     struct Attributes { float4 positionOS : POSITION; float3 normalOS : NORMAL; float4 color : COLOR; float2 uv : TEXCOORD0; };
-    struct Varyings { float4 positionCS : SV_POSITION; float3 positionWS : TEXCOORD0; float3 normalWS : TEXCOORD1; float4 color : TEXCOORD2; float groundY : TEXCOORD3; };
+    struct Varyings { float4 positionCS : SV_POSITION; float3 positionWS : TEXCOORD0; float3 normalWS : TEXCOORD1; float4 color : TEXCOORD2; float groundY : TEXCOORD3; float lampAt : TEXCOORD4; };
     Varyings Vert(Attributes v)
     {
         Varyings o;
@@ -38,6 +46,7 @@ Shader "Rally/Tunnel"
         o.normalWS = TransformObjectToWorldNormal(v.normalOS);
         o.color = v.color;
         o.groundY = v.uv.x;
+        o.lampAt = v.uv.y;
         return o;
     }
     float Hash12(float2 p) { float3 p3 = frac(p.xyx * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return frac((p3.x + p3.y) * p3.z); }
@@ -72,6 +81,13 @@ Shader "Rally/Tunnel"
                 if (i.color.a > 0.95)
                 {
                     float3 glow = SRGBToLinear(i.color.rgb) * _LampGlow;
+                    if (_StreetLamp > 0.5)
+                    {
+                        float on = saturate((_StreetLampGlow - i.lampAt) * 20.0);   // LampSwitch.Mast (Fade 0.05)
+                        Light sun = GetMainLight(TransformWorldToShadowCoord(i.positionWS));
+                        float3 panel = SRGBToLinear(i.color.rgb) * (sun.color * saturate(dot(n, sun.direction)) * sun.shadowAttenuation + SampleSH(n));
+                        glow = lerp(panel, _StreetLampColor.rgb * _LampGlow, on);
+                    }
                     return half4(MixFog(glow, ComputeFogFactor(i.positionCS.z)), 1);
                 }
                 float grain = VNoise(i.positionWS.xz * 1.7 + i.positionWS.y * 2.3) * 0.6 + VNoise(i.positionWS.zy * 6.1 + i.positionWS.x * 3.7) * 0.4;
