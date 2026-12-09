@@ -3,8 +3,8 @@ using System.Globalization;
 
 namespace Rally.Core
 {
-    /// <summary>The TIME menu: real time now, a moment of today at the start point, or a chosen date and hour.</summary>
-    public enum TimeMode : byte { Now, Dawn, Noon, Dusk, Night, Chosen }
+    /// <summary>The TIME menu: real time now, a moment of today at the start point, MIDDAY (bright summer sun at the start point) or a chosen date and hour.</summary>
+    public enum TimeMode : byte { Now, Dawn, Noon, Midday, Dusk, Night, Chosen }
 
     /// <summary>
     /// The player's time choice (TIME menu, share link <c>&amp;t=</c>) and the UTC moment it means at a place. "Now" is the
@@ -20,7 +20,7 @@ namespace Rally.Core
         public TimeChoice(TimeMode mode, DateTime chosenUtc = default) { Mode = mode; ChosenUtc = chosenUtc; }
         public static TimeChoice Now => new TimeChoice(TimeMode.Now);
 
-        /// <summary>The next choice on the TIME button: Now → Dawn → Noon → Dusk → Night → Now (a chosen time goes back to Now).</summary>
+        /// <summary>The next choice on the TIME button: Now → Dawn → Noon → Midday → Dusk → Night → Now (a chosen time goes back to Now).</summary>
         public TimeChoice Next() => new TimeChoice(Mode >= TimeMode.Night ? TimeMode.Now : Mode + 1);
 
         /// <summary>The UTC moment this choice means at (lat, lon), given the real time now.</summary>
@@ -34,7 +34,7 @@ namespace Rally.Core
             }
         }
 
-        /// <summary>The share-link value: dawn, noon, dusk, night, or the Oslo time 2026-12-24T15:00; null for Now (no parameter).</summary>
+        /// <summary>The share-link value: dawn, noon, midday, dusk, night, or the Oslo time 2026-12-24T15:00; null for Now (no parameter).</summary>
         public string ToQuery()
         {
             if (Mode == TimeMode.Now) return null;
@@ -86,6 +86,9 @@ namespace Rally.Core
         /// <summary>The UTC moment of a preset on an Oslo calendar day at (lat, lon), searched minute by minute.</summary>
         public static DateTime Preset(TimeMode mode, double lat, double lon, DateTime osloDate)
         {
+            // MIDDAY (owner 2026-12-09: "mid day, bright sunlight"): today's noon is dim half the year up here, so it is the
+            // sun's highest on midsummer day (21 June of this year) at the start point - a bright summer day, summer roads.
+            if (mode == TimeMode.Midday) return Preset(TimeMode.Noon, lat, lon, new DateTime(osloDate.Year, 6, 21));
             var start = OsloTime.ToUtc(osloDate.Date);
             const int N = 1440;
             var el = new double[N];

@@ -144,6 +144,20 @@ namespace Rally.Tests.Edit.Core
         }
 
         [Test]
+        public void MiddayIsBrightSummerSunEvenInDecember()
+        {
+            var now = new DateTime(2026, 12, 9, 13, 0, 0, DateTimeKind.Utc);
+            var midday = new TimeChoice(TimeMode.Midday).Resolve(Lil, LilLon, now);
+            Assert.AreEqual(6, midday.Month); Assert.AreEqual(21, midday.Day); Assert.AreEqual(2026, midday.Year);
+            Assert.Greater(SunPosition.At(Lil, LilLon, midday).Elevation, 50, "Lillehammer midsummer noon: about 52°");
+            Assert.Greater(SunPosition.At(Tro, TroLon, new TimeChoice(TimeMode.Midday).Resolve(Tro, TroLon, now)).Elevation, 43, "Tromsø: 90 - 69.65 + 23.44 = 43.8°");
+            Assert.AreEqual(TimeMode.Midday, new TimeChoice(TimeMode.Noon).Next().Mode);
+            Assert.AreEqual(TimeMode.Dusk, new TimeChoice(TimeMode.Midday).Next().Mode);
+            Assert.AreEqual("midday", new TimeChoice(TimeMode.Midday).ToQuery());
+            Assert.AreEqual(TimeMode.Midday, TimeChoice.Parse("midday")?.Mode);
+        }
+
+        [Test]
         public void PresetsWorkInThePolarNightAndUnderTheMidnightSun()
         {
             var winter = new DateTime(2026, 12, 9, 12, 0, 0, DateTimeKind.Utc);
@@ -162,8 +176,8 @@ namespace Rally.Tests.Edit.Core
         {
             var t = TimeChoice.Now;
             var seen = new System.Collections.Generic.List<TimeMode>();
-            for (int i = 0; i < 6; i++) { seen.Add(t.Mode); t = t.Next(); }
-            CollectionAssert.AreEqual(new[] { TimeMode.Now, TimeMode.Dawn, TimeMode.Noon, TimeMode.Dusk, TimeMode.Night, TimeMode.Now }, seen);
+            for (int i = 0; i < 7; i++) { seen.Add(t.Mode); t = t.Next(); }
+            CollectionAssert.AreEqual(new[] { TimeMode.Now, TimeMode.Dawn, TimeMode.Noon, TimeMode.Midday, TimeMode.Dusk, TimeMode.Night, TimeMode.Now }, seen);
             Assert.AreEqual(TimeMode.Dusk, TimeChoice.FromQuery("?drive=61.1,10.4&t=dusk").Value.Mode);
             var chosen = TimeChoice.FromQuery("?drive=61.1,10.4&t=2026-12-24T15:00").Value;
             Assert.AreEqual(new DateTime(2026, 12, 24, 14, 0, 0), chosen.ChosenUtc);
