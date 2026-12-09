@@ -14,7 +14,7 @@ namespace Rally.Actors
     public static class MuskoxMesh
     {
         static readonly Color32 Coat = new Color32(38, 30, 25, 0), Skirt = new Color32(58, 46, 37, 0), Saddle = new Color32(176, 158, 128, 0);
-        static readonly Color32 Pale = new Color32(196, 186, 165, 0), Hoof = new Color32(30, 26, 22, 0), Muzzle = new Color32(96, 86, 76, 0);
+        static readonly Color32 Pale = new Color32(146, 134, 112, 0), Hoof = new Color32(30, 26, 22, 0), Muzzle = new Color32(96, 86, 76, 0);
         static readonly Color32 HornBase = new Color32(112, 98, 80, 0), Horn = new Color32(206, 192, 166, 0), HornTip = new Color32(60, 52, 45, 0), Boss = new Color32(156, 140, 116, 0);
 
         static float3 P(float x, float y, float z) => new float3(x, y, z);

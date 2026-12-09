@@ -16,9 +16,9 @@ namespace Rally.Actors
     public static class MooseMesh
     {
         static readonly Color32 Mane = new Color32(26, 19, 15, 0), Back = new Color32(34, 26, 20, 0), Flank = new Color32(50, 38, 29, 0);
-        static readonly Color32 Belly = new Color32(84, 74, 62, 0), LegUp = new Color32(66, 54, 43, 0), Shank = new Color32(176, 163, 140, 0);
+        static readonly Color32 Belly = new Color32(84, 74, 62, 0), LegUp = new Color32(66, 54, 43, 0), Shank = new Color32(140, 126, 106, 0), Fetlock = new Color32(96, 84, 70, 0);
         static readonly Color32 Hoof = new Color32(30, 26, 22, 0), Head = new Color32(46, 35, 27, 0), Muzzle = new Color32(96, 82, 67, 0);
-        static readonly Color32 Antler = new Color32(186, 168, 136, 0), AntlerTip = new Color32(228, 216, 190, 0), Ear = new Color32(92, 76, 60, 0), Bell = new Color32(64, 50, 39, 0);
+        static readonly Color32 AntlerBase = new Color32(88, 72, 54, 0), Antler = new Color32(128, 108, 82, 0), AntlerTip = new Color32(176, 160, 132, 0), Ear = new Color32(92, 76, 60, 0), Bell = new Color32(64, 50, 39, 0);
 
         static float3 P(float x, float y, float z) => new float3(x, y, z);
 
@@ -101,15 +101,23 @@ namespace Rally.Actors
                 {
                     float s = e == 0 ? -1f : 1f;
                     b.Loft(new[] { new Ring(P(s * 0.08f, 1.77f, 1.43f), 0.045f, 0.045f, 0.045f), new Ring(P(s * 0.2f, 1.86f, 1.40f), 0.042f, 0.042f, 0.042f), new Ring(P(s * 0.31f, 1.92f, 1.38f), 0.04f, 0.04f, 0.04f) },
-                        6, 2, _ => One(1), (p, sa) => Vary(Antler, p, 0.05f), false, false);
+                        6, 2, _ => One(1), (p, sa) => Vary(AntlerBase, p, 0.05f), false, false);
                     float3 Q(float px, float py, float pz) => P(s * px, py, pz);
                     var basePt = Q(0.3f, 1.92f, 1.38f);
-                    b.Plate(One(1), p => Vary(Mix(Antler, AntlerTip, (math.distance(p, basePt) - 0.35f) / 0.35f), p, 0.04f), 0.035f, Q(0.6f, 2.04f, 1.33f), new[]
+                    // A thick cupped palm (its middle sits below the rim), angled outward and back, with five blunt (flat-topped) points.
+                    b.Plate(One(1), p =>
                     {
-                        Q(0.30f, 1.93f, 1.47f), Q(0.30f, 1.94f, 1.28f), Q(0.40f, 1.98f, 1.08f), Q(0.50f, 2.06f, 0.98f), Q(0.58f, 2.16f, 0.93f),
-                        Q(0.62f, 2.10f, 1.02f), Q(0.72f, 2.22f, 1.02f), Q(0.76f, 2.14f, 1.12f), Q(0.86f, 2.26f, 1.16f), Q(0.86f, 2.17f, 1.27f),
-                        Q(0.95f, 2.27f, 1.34f), Q(0.90f, 2.17f, 1.42f), Q(0.94f, 2.24f, 1.53f), Q(0.84f, 2.13f, 1.57f), Q(0.80f, 2.18f, 1.68f),
-                        Q(0.68f, 2.06f, 1.66f), Q(0.62f, 2.10f, 1.76f), Q(0.50f, 1.99f, 1.62f),
+                        float k = math.distance(p, basePt);
+                        var col = k < 0.3f ? Mix(AntlerBase, Antler, k / 0.3f) : Mix(Antler, AntlerTip, (k - 0.45f) / 0.25f);
+                        return Vary(col, p, 0.05f);
+                    }, 0.06f, Q(0.62f, 1.99f, 1.25f), new[]
+                    {
+                        Q(0.28f, 1.92f, 1.42f), Q(0.28f, 1.93f, 1.26f), Q(0.42f, 1.99f, 1.06f),
+                        Q(0.54f, 2.17f, 0.95f), Q(0.58f, 2.18f, 0.93f), Q(0.65f, 2.07f, 1.02f),
+                        Q(0.76f, 2.21f, 1.02f), Q(0.80f, 2.22f, 1.00f), Q(0.85f, 2.10f, 1.13f),
+                        Q(0.95f, 2.23f, 1.21f), Q(0.99f, 2.24f, 1.19f), Q(0.94f, 2.11f, 1.32f),
+                        Q(1.00f, 2.22f, 1.38f), Q(1.01f, 2.23f, 1.43f), Q(0.89f, 2.09f, 1.46f),
+                        Q(0.84f, 2.20f, 1.54f), Q(0.81f, 2.20f, 1.58f), Q(0.67f, 2.04f, 1.54f), Q(0.48f, 1.97f, 1.50f),
                     });
                 }
             return b.Finish(bull ? "Moose (bull)" : "Moose (cow)", rig);
@@ -132,6 +140,7 @@ namespace Rally.Actors
         {
             if (p.y < 0.095f) return Hoof;
             var col = p.y > kh + 0.18f ? Mix(Flank, LegUp, (hipY - p.y) / 0.3f) : Mix(LegUp, Shank, (kh + 0.18f - p.y) / 0.16f);
+            if (p.y < 0.3f) col = Mix(col, Fetlock, (0.3f - p.y) / 0.18f);   // buff stockings darkening to the hooves
             return Vary(col, p, 0.05f);
         }
     }
