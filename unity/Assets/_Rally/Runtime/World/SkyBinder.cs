@@ -7,7 +7,7 @@ namespace Rally.World
     /// Assigns the Rally/Sky skybox and scrolls its clouds with the weather's wind (SceneState.Current: direction and speed
     /// from the forecast, or the preset's light breeze). The sky's sun and cloud globals, the ambient and the fog colour
     /// belong to Rally.Presentation.SkyAndTime, the one owner of the light (until 2026-12-09 this also wrote ambient and a
-    /// fog colour fed back on itself, which stayed night-dark once the sun had set).
+    /// fog colour fed back on itself, which stayed night-dark once the sun had set). It also makes the star field (<see cref="StarField"/>).
     /// </summary>
     [ExecuteAlways]
     public sealed class SkyBinder : MonoBehaviour
@@ -16,9 +16,16 @@ namespace Rally.World
         [Tooltip("Cloud scroll speed in dome units per second (xy) when no weather is known")] public Vector2 Wind = new Vector2(0.004f, 0.0015f);
         [Tooltip("Dome units per second per m/s of wind")] public float WindScale = 0.0011f;
         Vector2 windOffset;
+        GameObject stars;
         static readonly int WindId = Shader.PropertyToID("_WindOffset");
 
-        void OnEnable() { if (SkyMaterial != null) RenderSettings.skybox = SkyMaterial; }
+        void OnEnable()
+        {
+            if (SkyMaterial != null) RenderSettings.skybox = SkyMaterial;
+            if (stars == null) stars = StarField.Create(transform, SkyMaterial);
+        }
+
+        void OnDisable() { StarField.Destroy(stars); stars = null; }
 
         void Update()
         {

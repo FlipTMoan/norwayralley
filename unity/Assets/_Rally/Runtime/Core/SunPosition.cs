@@ -26,16 +26,9 @@ namespace Rally.Core
         public static Sun At(double lat, double lon, DateTime utc)
         {
             if (utc.Kind == DateTimeKind.Local) utc = utc.ToUniversalTime();
-            double jd = (utc - new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc)).TotalDays + 2440587.5;
-            double t = (jd - 2451545.0) / 36525.0;
-            double l0 = Mod(280.46646 + t * (36000.76983 + 0.0003032 * t), 360);
-            double m = 357.52911 + t * (35999.05029 - 0.0001537 * t);
-            double e = 0.016708634 - t * (0.000042037 + 0.0000001267 * t);
+            double t = (SkyFrame.JulianDay(utc) - 2451545.0) / 36525.0;
+            double appLong = ApparentLongitude(t, out double l0, out double m, out double e, out double omega);
             double mr = m * Rad;
-            double c = Math.Sin(mr) * (1.914602 - t * (0.004817 + 0.000014 * t)) + Math.Sin(2 * mr) * (0.019993 - 0.000101 * t)
-                       + Math.Sin(3 * mr) * 0.000289;
-            double omega = 125.04 - 1934.136 * t;
-            double appLong = l0 + c - 0.00569 - 0.00478 * Math.Sin(omega * Rad);
             double eps0 = 23 + (26 + (21.448 - t * (46.815 + t * (0.00059 - t * 0.001813))) / 60) / 60;
             double eps = eps0 + 0.00256 * Math.Cos(omega * Rad);
             double decl = Math.Asin(Math.Sin(eps * Rad) * Math.Sin(appLong * Rad)) * Deg;
@@ -50,6 +43,20 @@ namespace Rally.Core
             double el = 90 - Math.Acos(Math.Max(-1, Math.Min(1, cosz))) * Deg;
             double az = Mod(Math.Atan2(Math.Sin(har), Math.Cos(har) * Math.Sin(latr) - Math.Tan(dr) * Math.Cos(latr)) * Deg + 180, 360);
             return new Sun(el, el + Refraction(el), az, decl);
+        }
+
+        /// <summary>The sun's apparent ecliptic longitude (degrees, of date) at <paramref name="t"/> Julian centuries from J2000,
+        /// with the mean longitude, mean anomaly, orbit eccentricity and the node the formulas above need (the moon's phase uses it too).</summary>
+        public static double ApparentLongitude(double t, out double l0, out double m, out double e, out double omega)
+        {
+            l0 = Mod(280.46646 + t * (36000.76983 + 0.0003032 * t), 360);
+            m = 357.52911 + t * (35999.05029 - 0.0001537 * t);
+            e = 0.016708634 - t * (0.000042037 + 0.0000001267 * t);
+            double mr = m * Rad;
+            double c = Math.Sin(mr) * (1.914602 - t * (0.004817 + 0.000014 * t)) + Math.Sin(2 * mr) * (0.019993 - 0.000101 * t)
+                       + Math.Sin(3 * mr) * 0.000289;
+            omega = 125.04 - 1934.136 * t;
+            return l0 + c - 0.00569 - 0.00478 * Math.Sin(omega * Rad);
         }
 
         /// <summary>NOAA's atmospheric refraction (degrees) at a geometric elevation: about 0.5° at the horizon.</summary>

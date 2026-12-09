@@ -36,7 +36,24 @@ namespace Rally.Editor
                 shots.Enqueue(($"20_{n}_chase", () => { }));
                 shots.Enqueue(($"20_{n}_ahead", () => { if (rig != null) rig.enabled = false; Look(c.xz + fwd * 3f, 1.1f, c.xz + fwd * 60f, 0.3f); }));
                 shots.Enqueue(($"20_{n}_wide", () => { if (rig != null) rig.enabled = false; Look(c.xz - fwd * 40f, 25f, c.xz + fwd * 400f, 0f); }));
+                // The night sky: north, 40° up (Polaris at the latitude's height, the Plough, Cassiopeia), and towards the moon.
+                shots.Enqueue(($"20_{n}_north", () => { if (rig != null) rig.enabled = false; LookSky(c.xz, SceneLook.Direction(40f, 0f)); }));
+                shots.Enqueue(($"20_{n}_moon", () =>
+                {
+                    if (rig != null) rig.enabled = false;
+                    var m = SceneState.Current;
+                    Debug.Log(System.FormattableString.Invariant($"PreviewShots times: {n} moon el {m.Moon.Apparent:0.0}° az {m.Moon.Azimuth:0.0}°, lit {m.Moon.Illuminated:0.000}, light {m.MoonLight:0.00}, leads {m.MoonLeads}"));
+                    LookSky(c.xz, m.Moon.Apparent > -2 ? m.ToMoon : SceneLook.Direction(25f, 180f));
+                }));
             }
+        }
+
+        /// <summary>The camera 2 m over the ground at <paramref name="at"/>, looking along a world direction (the sky).</summary>
+        static void LookSky(float2 at, Vector3 dir)
+        {
+            ClearLineup();
+            cam.transform.position = new Vector3(at.x, world.HeightAt(at) + 2f, at.y);
+            cam.transform.rotation = Quaternion.LookRotation(dir, Vector3.up);
         }
     }
 }

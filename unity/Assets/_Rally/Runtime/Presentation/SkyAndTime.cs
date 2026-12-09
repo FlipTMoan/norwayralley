@@ -16,6 +16,8 @@ namespace Rally.Presentation
     /// climate; a chosen sky wins) is resolved here too, eased over a few seconds when it changes, and goes into the look:
     /// the sky's cloud globals (_Clouds, _Clouds2), the dimmer sun and softer shadows, greyer ambient and fog, and the fog
     /// density (the style's × the weather's; TileScheduler.HorizonFor follows RenderSettings.fogDensity, so fog loads fewer tiles).
+    /// The night sky is real too: the stars turn with the sidereal time (_StarRotation, <see cref="SkyFrame"/>; StarField draws
+    /// them) and the moon (<see cref="MoonPosition"/>) stands where it is with its phase, lighting the night by its phase and height.
     /// </summary>
     [ExecuteAlways]
     public sealed class SkyAndTime : MonoBehaviour
@@ -57,7 +59,8 @@ namespace Rally.Presentation
         bool weatherShown;
 
         static readonly int SunDirId = Shader.PropertyToID("_SunDir"), SunColorId = Shader.PropertyToID("_SunColor"), SkyDayId = Shader.PropertyToID("_SkyDay"), SkyDimId = Shader.PropertyToID("_SkyDim"), SceneDarkId = Shader.PropertyToID("_SceneDark"),
-            CloudsId = Shader.PropertyToID("_Clouds"), Clouds2Id = Shader.PropertyToID("_Clouds2");
+            CloudsId = Shader.PropertyToID("_Clouds"), Clouds2Id = Shader.PropertyToID("_Clouds2"),
+            StarRotationId = Shader.PropertyToID("_StarRotation"), MoonId = Shader.PropertyToID("_Moon"), MoonLightId = Shader.PropertyToID("_MoonLight");
 
         static double Clock() => Application.isPlaying ? Time.timeAsDouble : 0;
 
@@ -112,16 +115,18 @@ namespace Rally.Presentation
             shown.Source = target.Source;
             Weather = shown;
             weatherShown = true;
-            var s = SceneLook.Evaluate(SunPosition.At(LatitudeDeg, LongitudeDeg, utc), palette, shown);
+            var s = SceneLook.Evaluate(SunPosition.At(LatitudeDeg, LongitudeDeg, utc), MoonPosition.At(LatitudeDeg, LongitudeDeg, utc), palette, shown);
             State = s;
             SceneState.Current = s;
             if (Sun != null)
             {
-                Sun.transform.rotation = Quaternion.LookRotation(-s.ToSun, Vector3.up);
-                Sun.color = s.SunColor;
-                Sun.intensity = s.SunIntensity;
-                Sun.shadowStrength = s.ShadowStrength;
-                Sun.enabled = s.SunIntensity > 0.001f;   // under the horizon: no light, no shadow pass
+                // One directional light: the sun's, taken over by the moon when the moon's light is the stronger (at night).
+                bool moon = s.MoonLeads;
+                Sun.transform.rotation = Quaternion.LookRotation(-(moon ? s.ToMoon : s.ToSun), Vector3.up);
+                Sun.color = moon ? SceneLook.MoonColor : s.SunColor;
+                Sun.intensity = moon ? s.MoonIntensity : s.SunIntensity;
+                Sun.shadowStrength = moon ? s.MoonShadow : s.ShadowStrength;
+                Sun.enabled = Sun.intensity > 0.001f;   // sun under the horizon and no moon: no light, no shadow pass
             }
             // The ambient probe is rebuilt when these change: only on a visible step.
             if (Mathf.Abs(s.AmbientSky.r - lastAmbient.r) + Mathf.Abs(s.AmbientSky.b - lastAmbient.b) > 0.002f)
@@ -141,6 +146,11 @@ namespace Rally.Presentation
             Shader.SetGlobalVector(SunDirId, s.ToSun);
             Shader.SetGlobalVector(SunColorId, s.SkyLight);
             Shader.SetGlobalFloat(SkyDayId, s.SkyDay);
+            // The real night sky: the stars' J2000 → world rotation (sidereal time, latitude, precession) and the moon (direction,
+            // angular radius in radians, its light before cloud); the sky shader draws the phase from the moon and sun directions.
+            Shader.SetGlobalMatrix(StarRotationId, SkyFrame.StarRotation(LatitudeDeg, LongitudeDeg, utc));
+            Shader.SetGlobalVector(MoonId, new Vector4(s.ToMoon.x, s.ToMoon.y, s.ToMoon.z, (float)s.Moon.Radius * Mathf.Deg2Rad));
+            Shader.SetGlobalFloat(MoonLightId, s.MoonLight);
             Shader.SetGlobalFloat(SkyDimId, s.SkyDim);
             Shader.SetGlobalFloat(SceneDarkId, 1f - s.Reflection);   // Rally/Water, Rally/Sign: their built-in day light fades
             if (exposure != null) exposure.postExposure.value = s.PostExposure;

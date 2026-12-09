@@ -35,6 +35,13 @@ namespace Rally.Core
         public WeatherState Weather;
         public CloudLook Clouds;
         public float FogDensityScale;
+        /// <summary>The moon (<see cref="MoonPosition"/>), the unit vector towards it (as <see cref="ToSun"/>), its light on the
+        /// night before cloud (0 new or down … 1 full and high: the sky's glow and the ambient lift) and as the key light: the
+        /// cool directional light the sun's Light takes over when <see cref="MoonLeads"/> (full moon high ≈ 0.06, shadows soft).</summary>
+        public Moon Moon;
+        public Vector3 ToMoon;
+        public float MoonLight, MoonIntensity, MoonShadow;
+        public bool MoonLeads => MoonIntensity > SunIntensity && MoonIntensity > 0.001f;
 
         /// <summary>The state applied to the scene last (default: zeros, no beams).</summary>
         public static SceneState Current;
@@ -120,15 +127,37 @@ namespace Rally.Core
 
         static readonly Color OvercastGrey = new Color(0.96f, 0.98f, 1.0f);
 
+        /// <summary>Moonlight: the full moon high in a clear sky lifts the night ambient by this share of the day's (the floor is
+        /// <see cref="AmbientFloor"/>), and its key light has this intensity (the noon sun: <see cref="NoonIntensity"/>).</summary>
+        public const float MoonAmbient = 0.07f, MoonKey = 0.06f;
+        /// <summary>The colour of moonlight as the eye sees it at night (cool).</summary>
+        public static readonly Color MoonColor = new Color(0.72f, 0.82f, 1.0f);
+
         /// <summary>The clear-sky look (no cloud).</summary>
         public static SceneState Evaluate(in Sun sun, in DayPalette day) => Evaluate(sun, day, WeatherState.Layers(0f, 0f, 0f, 0f, WeatherSource.Chosen, 0f));
 
-        public static SceneState Evaluate(in Sun sun, in DayPalette day, in WeatherState weather)
+        public static SceneState Evaluate(in Sun sun, in DayPalette day, in WeatherState weather) => Evaluate(sun, Moon.None, day, weather);
+
+        public static SceneState Evaluate(in Sun sun, in Moon moon, in DayPalette day, in WeatherState weather)
         {
             float el = (float)sun.Apparent;
             var s = new SceneState { Sun = sun, Phase = SunPosition.PhaseOf(sun.Apparent) };
-            float er = el * Mathf.Deg2Rad, ar = (float)sun.Azimuth * Mathf.Deg2Rad;
-            s.ToSun = new Vector3(Mathf.Cos(er) * Mathf.Sin(ar), Mathf.Sin(er), Mathf.Cos(er) * Mathf.Cos(ar));
+            s.ToSun = Direction(el, (float)sun.Azimuth);
+
+            // Moon: its brightness by phase, rising over the horizon and thinned by the air mass (like the sun's colour); the
+            // weather takes most of its direct light and some of its glow.
+            var cl = CloudLook.From(weather);
+            float mel = (float)moon.Apparent;
+            if (!(mel >= -90f)) mel = -90f;   // NaN from a broken input: no moon
+            s.Moon = moon;
+            s.ToMoon = Direction(mel, (float)moon.Azimuth);
+            if (!(s.ToMoon.sqrMagnitude > 0.5f)) s.ToMoon = Vector3.down;
+            float moonUp = Smooth(-1.1f, 2f, mel) * Mathf.Exp(-0.1f * (AirMass(Mathf.Max(mel, 0f)) - 1f));
+            s.MoonLight = Mathf.Clamp01((float)moon.PhaseBrightness * moonUp);
+            if (!(s.MoonLight >= 0f)) s.MoonLight = 0f;   // NaN from a broken input: no moon
+            float moonDiffuse = s.MoonLight * (1f - 0.7f * cl.Blocking);
+            s.MoonIntensity = MoonKey * s.MoonLight * cl.Direct;
+            s.MoonShadow = 0.7f * cl.Shadow * Smooth(2f, 8f, mel);
 
             // Sun colour: the blue and green are thinned along the air mass (Kasten-Young) relative to the zenith: white
             // at noon, gold at 5°, orange-red on the horizon. Intensity fades to 0 as the disc sets (−0.833°).
@@ -139,7 +168,7 @@ namespace Rally.Core
             s.ShadowStrength = Smooth(0f, 2f, el);   // long shadows under 2° alias with 4 cascades: fade them out
 
             // Ambient: the day's trilight scaled from the night floor to 1, bluer as the sun goes down.
-            float amb = Mathf.Lerp(AmbientFloor, 1f, Smooth(-12f, 12f, el));
+            float amb = Mathf.Lerp(AmbientFloor, 1f, Smooth(-12f, 12f, el)) + MoonAmbient * moonDiffuse * (1f - Smooth(-6f, 6f, el));
             var tint = Color.Lerp(NightTint, Color.white, Smooth(-8f, 5f, el));
             s.AmbientSky = day.AmbientSky * tint * amb;
             s.AmbientEquator = day.AmbientEquator * tint * amb;
@@ -149,7 +178,7 @@ namespace Rally.Core
             // on its own previous value, so it always comes back to the day colour).
             float d = Smooth(-12f, 8f, el);
             float band = Smooth(-8f, 0f, el) * (1f - Smooth(2f, 15f, el));
-            var fog = Color.Lerp(NightFog, day.Fog, d);
+            var fog = Color.Lerp(NightFog * (1f + 1.5f * moonDiffuse), day.Fog, d);
             s.FogColor = Color.Lerp(fog, TwilightWarm * Mathf.Max(fog.maxColorComponent, 0.05f), 0.45f * band);
 
             // Sky: the atmosphere keeps scattering light through civil twilight (the shader thins it itself), stars fade in.
@@ -165,7 +194,6 @@ namespace Rally.Core
             // Weather: cloud dims the sun and softens its shadows, the ambient goes flatter and greyer, the fog greyer and (with
             // fog or low cloud) denser; the scene gets darker, which the exposure partly makes up. Clouds stay lit by the sun's
             // colour at dawn and dusk (the sky shader takes SkyLight) and go dark at night.
-            var cl = CloudLook.From(weather);
             s.Weather = weather;
             s.Clouds = cl;
             s.SunIntensity *= cl.Direct;
@@ -181,6 +209,13 @@ namespace Rally.Core
             s.SkyDim = 0.5f * s.PostExposure;
             s.HeadlightBeams = s.ExposureEv < BeamsBelowEv;
             return s;
+        }
+
+        /// <summary>Unit vector (Unity world: +z north, +x east, +y up) of an elevation and an azimuth clockwise from north, degrees.</summary>
+        public static Vector3 Direction(float elevationDeg, float azimuthDeg)
+        {
+            float er = elevationDeg * Mathf.Deg2Rad, ar = azimuthDeg * Mathf.Deg2Rad;
+            return new Vector3(Mathf.Cos(er) * Mathf.Sin(ar), Mathf.Sin(er), Mathf.Cos(er) * Mathf.Cos(ar));
         }
 
         /// <summary>A colour moved towards a neutral grey of the same brightness (overcast light has no blue sky in it).</summary>
