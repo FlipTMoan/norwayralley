@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using Rally.Core;
 using Unity.Mathematics;
 
 namespace Rally.Actors
@@ -18,7 +17,7 @@ namespace Rally.Actors
     /// <summary>
     /// Owns the planned encounters of the loaded sectors and the live actors near the car. Spawns an actor
     /// when the car is <see cref="SpawnAhead"/> m before its crossing point (out of sight), updates it every
-    /// frame, retires it <see cref="DespawnBehind"/> m behind. Views (prefabs, animation) attach through
+    /// frame, retires it <see cref="DespawnBehind"/> m behind. Views (the moose mesh, its animation) attach through
     /// <see cref="Spawned"/>/<see cref="Retired"/>; the manager itself never touches Unity objects.
     /// </summary>
     public sealed class ActorManager
@@ -30,7 +29,6 @@ namespace Rally.Actors
         readonly List<SpawnPlan> pending = new List<SpawnPlan>();
         readonly List<CrossingActor> live = new List<CrossingActor>();
         readonly Func<float, RoadPoint> roadAt;
-        RallyRandom rng;
 
         public IReadOnlyList<CrossingActor> Live => live;
         public event Action<CrossingActor> Spawned;
@@ -38,11 +36,7 @@ namespace Rally.Actors
         public event Action<ActorHit> Hit;
         public event Action<CrossingActor> NearMiss;
 
-        public ActorManager(ulong seed, Func<float, RoadPoint> roadAt)
-        {
-            this.roadAt = roadAt;
-            rng = new RallyRandom(seed ^ 0xAC70UL);
-        }
+        public ActorManager(Func<float, RoadPoint> roadAt) { this.roadAt = roadAt; }
 
         public void AddPlans(IEnumerable<SpawnPlan> plans)
         {
@@ -60,14 +54,14 @@ namespace Rally.Actors
             {
                 var plan = pending[0]; pending.RemoveAt(0);
                 if (plan.S < carS - 10f) continue;              // already passed (teleport, restart)
-                var actor = new CrossingActor(ActorSpec.For(plan.Kind), plan, roadAt(plan.S), ref rng);
+                var actor = new CrossingActor(ActorSpec.For(plan.Kind), plan, roadAt(plan.S));
                 live.Add(actor);
                 Spawned?.Invoke(actor);
             }
             for (int i = live.Count - 1; i >= 0; i--)
             {
                 var a = live[i];
-                bool wasNear = a.State == ActorState.Cross || a.State == ActorState.Flee;
+                bool wasNear = a.State == ActorState.Cross || a.State == ActorState.Bound;
                 if (a.Update(dt, carXz, carSpeed, carRadius))
                     Hit?.Invoke(new ActorHit(a.Spec.Kind, a.HitSpeed, a.Spec.PenaltySeconds, a.Spec.Mass));
                 else if (wasNear && a.State == ActorState.Done && math.distance(carXz, a.Pos) < NearMissDistance + a.Spec.Radius + carRadius)

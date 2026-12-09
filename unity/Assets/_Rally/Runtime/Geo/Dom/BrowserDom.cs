@@ -4,7 +4,7 @@ namespace Rally.Geo
 {
     /// <summary>
     /// The C# side of <c>Plugins/WebGL/dom.jslib</c>: the page URL (share links), localStorage, the
-    /// clipboard, the loader overlay and the Leaflet route map the template provides as <c>window.rallyMap</c>.
+    /// clipboard, the loader overlay and the route screen (CHOOSE ROUTE: Leaflet map, place search, MY ROUTES, tourist routes) the template provides as <c>window.rallyMap</c>.
     /// Outside the web build every call is a harmless no-op (the URL is empty, storage is in memory), so the
     /// editor runs the same code path with a query string from the inspector.
     /// </summary>
@@ -23,6 +23,7 @@ namespace Rally.Geo
         [DllImport("__Internal")] static extern void RallyMapSetPin(int which, double lat, double lon);
         [DllImport("__Internal")] static extern void RallyMapSetRoute(string json);
         [DllImport("__Internal")] static extern void RallyMapSetRoutes(string json, string note);
+        [DllImport("__Internal")] static extern void RallyMapSetTourist(string json);
         [DllImport("__Internal")] static extern void RallyMiniOpen();
         [DllImport("__Internal")] static extern void RallyMiniClose();
         [DllImport("__Internal")] static extern void RallyMiniUpdate(double lat, double lon, double heading);
@@ -42,8 +43,10 @@ namespace Rally.Geo
         public static void MapStatus(string text) => RallyMapStatus(text ?? "");
         public static void MapSetPin(int which, double lat, double lon) => RallyMapSetPin(which, lat, lon);
         public static void MapSetRoute(string json) => RallyMapSetRoute(json ?? "[]");
-        /// <summary>MY ROUTES in the map panel: [{ id, name, info }] JSON and a note line.</summary>
+        /// <summary>MY ROUTES on the route screen: [{ id, name, info }] JSON and a note line.</summary>
         public static void MapSetRoutes(string json, string note) => RallyMapSetRoutes(json ?? "[]", note ?? "");
+        /// <summary>NATIONAL TOURIST ROUTES on the route screen: [{ id, name, info }] JSON.</summary>
+        public static void MapSetTourist(string json) => RallyMapSetTourist(json ?? "[]");
         /// <summary>The position map (K): a small OSM window following the car (template: window.rallyMini).</summary>
         public static void MiniOpen() => RallyMiniOpen();
         public static void MiniClose() => RallyMiniClose();
@@ -66,6 +69,7 @@ namespace Rally.Geo
         public static void MapSetPin(int which, double lat, double lon) { }
         public static void MapSetRoute(string json) { }
         public static void MapSetRoutes(string json, string note) { }
+        public static void MapSetTourist(string json) { }
         public static void MiniOpen() { }
         public static void MiniClose() { }
         public static void MiniUpdate(double lat, double lon, double heading) { }

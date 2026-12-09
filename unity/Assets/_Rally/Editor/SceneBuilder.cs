@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
-using Rally.Actors;
 using Rally.Gameplay;
 using Rally.Net;
 using Rally.Presentation;
@@ -44,7 +43,7 @@ namespace Rally.Editor
         [MenuItem("Rally/Build Bootstrap Scene")]
         public static void Build()
         {
-            foreach (var d in new[] { SettingsDir, SettingsDir + "/Trees", SettingsDir + "/Actors", SettingsDir + "/Terrain", SettingsDir + "/Car", PrefabsDir, PrefabsDir + "/Actors", ScenesDir })
+            foreach (var d in new[] { SettingsDir, SettingsDir + "/Trees", SettingsDir + "/Terrain", SettingsDir + "/Car", PrefabsDir, ScenesDir })
                 EnsureFolder(d);
 
             ApplyProjectSettings();
@@ -56,9 +55,8 @@ namespace Rally.Editor
             var profile = CreateVolumeProfile();
             var (tarmac, gravel) = RoadMaterials();
             var style = CreateWorldStyle(profile);
-            var actorSet = CreateActorSet();
             var panel = CreatePanelSettings();   // last: an asset reimport after loading it left a dead reference (scene saved with no PanelSettings)
-            BuildScene(profile, panel, style, actorSet, car, garage, tarmac, gravel);
+            BuildScene(profile, panel, style, car, garage, tarmac, gravel);
             AssetDatabase.SaveAssets();
             Debug.Log("SceneBuilder: done. Press Play (UseFakeSources is on) or run Rally → Build Web.");
         }
@@ -249,53 +247,6 @@ namespace Rally.Editor
             try { Build(); } finally { ForceArt = false; }
         }
 
-        // ---- actors ----------------------------------------------------------------------------------------
-
-        /// <summary>A colour-coded capsule per ActorKind (sized from ActorSpec.Radius) on layer Actors with a kinematic Rigidbody, plus a grey fallback.</summary>
-        static ActorSetSO CreateActorSet()
-        {
-            var set = GetOrCreate<ActorSetSO>(SettingsDir + "/ActorSet.asset");
-            var colours = new Dictionary<ActorKind, Color>
-            {
-                { ActorKind.Moose, new Color(0.35f, 0.25f, 0.15f) }, { ActorKind.Deer, new Color(0.7f, 0.5f, 0.3f) }, { ActorKind.Sheep, new Color(0.95f, 0.95f, 0.9f) },
-                { ActorKind.Reindeer, new Color(0.6f, 0.55f, 0.5f) }, { ActorKind.Pedestrian, new Color(0.9f, 0.2f, 0.2f) }, { ActorKind.Dog, new Color(0.2f, 0.2f, 0.2f) },
-                { ActorKind.Cyclist, new Color(0.2f, 0.4f, 0.9f) }, { ActorKind.Tractor, new Color(0.2f, 0.7f, 0.2f) },
-            };
-            var entries = new List<ActorSetSO.Entry>();
-            foreach (ActorKind kind in Enum.GetValues(typeof(ActorKind)))
-            {
-                var spec = ActorSpec.For(kind);
-                float height = kind == ActorKind.Tractor ? 2.6f : kind == ActorKind.Moose ? 2.0f : Mathf.Max(0.6f, spec.Radius * 2.2f);
-                entries.Add(new ActorSetSO.Entry { Kind = kind, Prefab = CapsulePrefab($"{PrefabsDir}/Actors/Actor_{kind}.prefab", spec.Radius, height, colours[kind]) });
-            }
-            set.Entries = entries.ToArray();
-            set.Fallback = CapsulePrefab($"{PrefabsDir}/Actors/Actor_Fallback.prefab", 0.5f, 1.2f, Color.grey);
-            EditorUtility.SetDirty(set);
-            return set;
-        }
-
-        static GameObject CapsulePrefab(string path, float radius, float height, Color colour)
-        {
-            var existing = AssetDatabase.LoadAssetAtPath<GameObject>(path);
-            if (existing != null) return existing;
-            var go = new GameObject(Path.GetFileNameWithoutExtension(path)) { layer = LayerMask.NameToLayer(RallyLayers.ActorsName) };
-            var body = GameObject.CreatePrimitive(PrimitiveType.Capsule);
-            body.name = "Body";
-            body.transform.SetParent(go.transform, false);
-            body.transform.localPosition = new Vector3(0f, height * 0.5f, 0f);          // feet at the origin: ActorView puts y on the ground
-            body.transform.localScale = new Vector3(radius * 2f, height * 0.5f, radius * 2f);
-            body.layer = go.layer;
-            UnityEngine.Object.DestroyImmediate(body.GetComponent<Collider>());
-            body.GetComponent<MeshRenderer>().sharedMaterial = LitMaterial(SettingsDir + "/Actors/" + go.name + ".mat", colour, 0.3f);
-            var cap = go.AddComponent<CapsuleCollider>();
-            cap.radius = radius; cap.height = height; cap.center = new Vector3(0f, height * 0.5f, 0f);
-            var rb = go.AddComponent<Rigidbody>();
-            rb.isKinematic = true; rb.useGravity = false;
-            var prefab = PrefabUtility.SaveAsPrefabAsset(go, path);
-            UnityEngine.Object.DestroyImmediate(go);
-            return prefab;
-        }
-
         // ---- car ---------------------------------------------------------------------------------------------
 
         /// <summary>
@@ -456,7 +407,7 @@ namespace Rally.Editor
 
         // ---- scene -------------------------------------------------------------------------------------------
 
-        static void BuildScene(VolumeProfile profile, PanelSettings panel, WorldStyleSO style, ActorSetSO actors, GameObject car, GameObject[] garage, Material tarmac, Material gravel)
+        static void BuildScene(VolumeProfile profile, PanelSettings panel, WorldStyleSO style, GameObject car, GameObject[] garage, Material tarmac, Material gravel)
         {
             var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
 
@@ -504,7 +455,6 @@ namespace Rally.Editor
             game.CarveShader = AssetDatabase.LoadAssetAtPath<ComputeShader>(CarveCompute);
             game.CarPrefab = car;
             game.CarPrefabs = garage;
-            game.ActorSet = actors;
             game.TarmacMaterial = tarmac; game.GravelMaterial = gravel;
             game.MainCamera = cam; game.Rig = rig; game.Sky = sky; game.Hud = hud; game.Ghosts = ghosts;
             game.UseFakeSources = true;                                  // first Play works offline; untick for live Kartverket / Overpass

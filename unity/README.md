@@ -1,6 +1,6 @@
 # Grand Tour Norway — Unity 6 web build
 
-_Updated 2026-12-08 (coarse terrain from the bundle with generated detail, the 1 m terrain only along the route; map data bundle: NVDB and OSM answered from pre-baked cells next to the game, the live services only where it has nothing; 2026-11-23: traffic lights from NVDB on a simulated cycle, +10 s for running a red; install and run on Linux, step by step; 2026-11-22: roads joined: one surface across every join, junction mouths with kerb radii and a broken edge line, centre dashes across joins, a view over the start while loading, the car's roads sooner in town; MY ROUTES: saved routes, downloaded and pinned for offline driving; 2026-11-20: direction arrow on the road ahead, checkered finish gate, ASPHALT / GRAVEL from the drawn road on stages; solid houses, trees, posts and rails at every placement and spin; gravel roads max 120 km/h, on the road while a wheel is on it; renamed to Grand Tour Norway; tidy start screen, log minimised with a progress bar, Esc / MENU back to the start screen; wheelspin and mud off road; car chooser: eight cars incl. two buggies, real top speeds, per-car off-road limit; 2026-11-19: real road signs; help screen, collision log lines, exhaust)._
+_Updated 2026-12-09 (lifelike moose, muskox on Dovrefjell; 2026-12-08: moose in the wildlife danger stretches instead of the placeholder capsules; CHOOSE ROUTE: map, place search, MY ROUTES and the national tourist routes on one screen; coarse terrain from the bundle with generated detail, the 1 m terrain only along the route; map data bundle: NVDB and OSM answered from pre-baked cells next to the game, the live services only where it has nothing; 2026-11-23: traffic lights from NVDB on a simulated cycle, +10 s for running a red; install and run on Linux, step by step; 2026-11-22: roads joined: one surface across every join, junction mouths with kerb radii and a broken edge line, centre dashes across joins, a view over the start while loading, the car's roads sooner in town; MY ROUTES: saved routes, downloaded and pinned for offline driving; 2026-11-20: direction arrow on the road ahead, checkered finish gate, ASPHALT / GRAVEL from the drawn road on stages; solid houses, trees, posts and rails at every placement and spin; gravel roads max 120 km/h, on the road while a wheel is on it; renamed to Grand Tour Norway; tidy start screen, log minimised with a progress bar, Esc / MENU back to the start screen; wheelspin and mud off road; car chooser: eight cars incl. two buggies, real top speeds, per-car off-road limit; 2026-11-19: real road signs; help screen, collision log lines, exhaust)._
 
 The Unity rewrite of the browser game, named **Grand Tour Norway** since 2026-11-20 (the JS game keeps the name Retro
 Norway Rally). The rename touched only what the player sees (`productName`, page and start-screen title, the loader,
@@ -231,7 +231,7 @@ unity/
   Assets/_Rally/Plugins/WebGL/        idb.jslib (IndexedDB), dom.jslib (URL, localStorage, clipboard, map overlay), peer.jslib (PeerJS rooms)
   Assets/_Rally/Editor/BuildWeb.cs    the web build + Player Settings
   Assets/_Rally/Tests/EditMode/       pure tests (Rally.Tests.Edit)
-  Assets/WebGLTemplates/Rally/        index.html: loader, canvas, Leaflet route map overlay (+ place search), PeerJS, attribution footer
+  Assets/WebGLTemplates/Rally/        index.html: loader, canvas, CHOOSE ROUTE overlay (Leaflet map, place search, MY ROUTES, tourist routes), PeerJS, attribution footer
   ProjectSettings/TagManager.asset    layers 8 Buildings, 9 Trees, 10 Props, 11 Water, 12 Actors, 13 Car; tags Car, Actor
 ```
 
@@ -414,6 +414,18 @@ before the first step.
 metres, `end-N`, `bend`, `hairpin`, `tunnel`, `tunnelin`, `bridge`, `side-N` for a view across the line at the finish, or
 `@LAT,LON,YAWDEG`; CAM 1 overhead, 2 chase, 3 seat) and logs the surface the car reads, the arrow and the gate.
 
+## Moose and muskox
+
+Nothing crosses the road but animals, and only where they really live. **Moose** come out only on the road authority's
+wildlife danger stretches (NVDB 291, from the map data bundle or NVDB): while you drive through one, a moose comes out
+of the trees at random (seeded per stage, so every player meets the same ones) and walks across, bounds across in leaps,
+leaps into the road or walks in and stands there for a while; without the stretch data no moose appear. **Muskox** live
+on Dovrefjell (E6 Hjerkinn–Kongsvoll and around): herds of 3-10 graze within sight of the road, bunch up and face the
+car, and now and then a herd crosses or a lone bull stands in the road. A hit costs **20 s** (moose) or **25 s** (muskox)
+and damages the car. Both animals are procedural skinned meshes with a fur shader, animated in code (`Runtime/Actors`,
+see README-world.md, "Wildlife danger stretches, moose and muskox"); `Rally/Render Moose Previews`
+(`Rally.Editor.PreviewMoose.Run -mooseOut DIR`) renders check pictures of both.
+
 ## Off road, car health, damage and why the car is slow
 
 Driving off the road costs **10 s per km** on a stage (counted per metre, onto the red penalty next to the clock;
@@ -446,6 +458,23 @@ system (F2).
   turn, the corner sits low, and on asphalt the rim throws sparks. The panel shows `FLAT TYRE` and the orange line
   `FLAT TYRE - MAX 90 KM/H - PULLS`. The service park (a new stage) fits new tyres.
 
+### Roadside repair
+
+Stopped on a stage (under 1 km/h, on the ground, not wrecked) with a flat tyre or a leaking radiator, a panel above the speed
+offers **CHANGE WHEEL (T)** and **PATCH RADIATOR (F)** (gamepad X / Y; click or tap the buttons). Each can be used **once
+per stage**; afterwards it shows greyed (`SPARE USED`, `RADIATOR PATCHED`). The panel goes away as soon as the car moves.
+
+- **Change wheel:** fits the spare on one flat, the first in the order front-left, front-right, rear-left, rear-right (a
+  front flat pulls the steering hardest). **+60 s** on the clock (`RoadsideRepair.WheelPenaltySeconds`).
+- **Patch radiator:** the leak goes to 0, so the steam and the overheating stop; engine damage already done stays.
+  **+90 s** (`RoadsideRepair.RadiatorPenaltySeconds`).
+
+While a repair is done the car is held for a few real seconds (3 s wheel, 4 s radiator: `WheelHoldSeconds`,
+`RadiatorHoldSeconds`) with a bar on screen; the roadside time itself goes on as a penalty, so nobody waits a minute. The
+stage clock keeps running during the hold. Free drive repairs without a penalty. A new stage, a restart (R) or the menu
+gives the spare and the patch back (`GameFlow` resets `RoadsideRepair`). Each repair is logged as `repair:` lines (F2).
+Keys 1 and 2 were not used: they pick the cameras.
+
 The garage car prefabs have no smoke or spark emitters, so `CarDamageVisual` builds them at start with the exhaust's smoke
 material. `PreviewShots -previewDamage` renders a car with all three kinds of damage.
 
@@ -471,12 +500,12 @@ handbrake, with the surface, water, ground and contact at that moment (`Runtime/
 ### Load check
 
 Once the start screen is up, the game checks that everything wanted around you loaded (`Gameplay/LoadCheck`). It
-shows the result as soon as all of it is in (for 8 s), or after 30 s if something is still missing (it then stays until
-CLOSE). There is one line per data type, with the tiles that have it: terrain, OSM roads, OSM houses and water, NVDB road
+shows nothing when all of it is in; after 30 s with something still missing it opens, and it closes by itself as soon as
+everything has arrived (no ALL LOADED window over the road while driving; owner, 2026-12-08). There is one line per data type, with the tiles that have it: terrain, OSM roads, OSM houses and water, NVDB road
 surfaces, signs, street lights and traffic lights, forest. The last line is **Signs placed**: how many plates were drawn and
 how many found no drawn road within 25 m. A line reads IN PROGRESS while its data is still on its way (being asked for, or the tile is waiting its turn to be built) and MISSING when it is stuck (the service is paused, named with its time left). **RETRY** asks every service again at once,
 lifting the pauses (`OverlayFetch.RetryNow`; each type already retries by itself every 45-60 s). It also places the dropped
-plates again on the roads drawn by now. **L** opens and closes the check at any time. The result is logged as
+plates again on the roads drawn by now. **L** opens and closes the check at any time (opened with L it stays until closed). The result is logged as
 `load check: …`.
 
 Signs near a tile border used to go missing for good: a tile's plates are placed against the roads drawn at that moment, so a
@@ -504,7 +533,7 @@ overlays. Keep it in step with the controls table below.
 | `Q` / `E` | Gear down / up (switches the gearbox to manual) |
 | `P` | Learn the steering wheel's pedals again (GAS, then BRAKE, when the status line asks) |
 
-NATIONAL TOURIST ROUTES on the start screen (NVDB 777): SEARCH narrows the 18 routes, DRIVE makes a stage from one end to the other (`GameController.LoadTouristRoutes`).
+NATIONAL TOURIST ROUTES on the CHOOSE ROUTE screen (NVDB 777): SEARCH narrows the 18 routes, DRIVE makes a stage from one end to the other (`GameController.LoadTouristRoutes` → `BrowserDom.MapSetTourist`).
 | `G` | Automatic / manual gearbox |
 | `R` | Restart the stage |
 | `N` | Scout a new endless stage from where the car is |
@@ -515,25 +544,29 @@ NATIONAL TOURIST ROUTES on the start screen (NVDB 777): SEARCH narrows the 18 ro
 | `K` | Position map: a small OpenStreetMap window (bottom left) with an arrow for the car, the stage line, and the map following the car. Drag it to look around (FOLLOW CAR or 10 s brings it back), ✕ or K closes it. Web build only (`window.rallyMini` in the template). |
 | `H` / `F1` | Help screen (controls, HUD, stage types, data credits); pauses the game unless a friends room is open |
 | `F10` / `F3` | Debug window (phone: three quick taps on the speed) |
+| `T` / `F` | Roadside repair when stopped: spare wheel / radiator patch, once each per stage (gamepad X / Y; see "Roadside repair") |
+| `F8` (debug window open) | Testing aid: bursts the front-left tyre and holes the radiator |
 | `F2` | Log window (open / minimise to the LOG bar) |
-| `Esc` | Close the help screen or the route map, or back to the start screen (also the **MENU** button) |
+| `Esc` | Close the help screen or CHOOSE ROUTE, or back to the start screen (also the **MENU** button) |
 | `Enter` | Start the engine |
 | `←` / `→` (start screen) | Choose the car (gamepad: d-pad) |
 
-The start screen is one centred column (title, car cards, START ENGINE with the status line under it, one row of
+The start screen is one centred column (title, car cards, CHOOSE ROUTE, START ENGINE with the status line under it, one row of
 options, a short keys line, DRIVE WITH FRIENDS, then the cache line and the credits); it scrolls when it does not fit,
 and the driving HUD is hidden under it. The UI panel scales with the screen matched half by width and half by height
 (`RallyPanel`, `match` 0.5), so a phone in portrait is not shrunk to a 1280-wide layout; below 900 panel units the HUD
 buttons move under the clock and the cards wrap 4 + 4 (`.narrow`). The page's own credits footer shows only while the
 page loads.
 
-Mouse and touch: **MENU** (top row) goes back to the start screen; the **MAP** button (and ROUTE MAP on the start screen) opens the Leaflet route
-map in the web build. Type a town or place name in the START or FINISH box (Kartverket's place-name register; towns
+Mouse and touch: **MENU** (top row) goes back to the start screen; **CHOOSE ROUTE** on the start screen (and the **MAP**
+button while driving) opens the route screen in the web build: one screen with the Leaflet map and its place search,
+and beside it (under it below 760 px) MY ROUTES and the NATIONAL TOURIST ROUTES; the start screen no longer lists routes
+itself. Outside the web build (the editor) the screen does not exist. Type a town or place name in the START or FINISH box (Kartverket's place-name register; towns
 and villages first, shown as "Hovden — tettsted, Bykle"; ↑ ↓ Enter Esc) or click the map (start, then finish);
 pins snap to the nearest road of the chosen profile within 1 km, GENERATE ROUTE and
 FREE DRIVE HERE load the stage and update the address bar so it can be shared. The start screen also has
-GEARBOX and SLIDING (0–3) toggles, saved in the browser, and the local cache size with CLEAR. **MY ROUTES** (on the start
-screen and above the map): a route made from START and FINISH place names is kept when it is generated, a pin route with
+GEARBOX and SLIDING (0–3) toggles, saved in the browser, and the local cache size with CLEAR. **MY ROUTES** (on the CHOOSE
+ROUTE screen, beside the map): a route made from START and FINISH place names is kept when it is generated, a pin route with
 SAVE ROUTE; each row has DRIVE, RENAME (≤ 60 characters, in the row) and DELETE (YES / NO in the row) and shows how much of
 the route's 3D world is downloaded ("cached 100 %, 38 MB · fine 412/412 · coarse 38/38"). The list is localStorage
 `rally.routes`; the line and every tile along it are pinned in the cache, so a downloaded route drives offline. A tile

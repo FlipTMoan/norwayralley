@@ -5,145 +5,179 @@ using Unity.Mathematics;
 
 namespace Rally.Actors
 {
-    /// <summary>One planned encounter: which actor waits where along the stage, on which side, and how hidden.</summary>
+    /// <summary>What a planned animal does when the car comes.</summary>
+    public enum ActorMove : byte
+    {
+        Walk,           // walks calmly across (flees when the car gets close)
+        Bound,          // a moose bounds across in leaps; a muskox gallops across
+        LeapAndStand,   // a moose trots to the edge, leaps into the road and stands there
+        WalkAndStand,   // walks into the road and stands there (a muskox bull: in the middle, facing the car)
+        Graze,          // a muskox herd grazing by the road: bunches up and faces the car
+    }
+
+    /// <summary>One planned animal: where along the stage it waits, on which side, how far off, and what it will do.</summary>
     public struct SpawnPlan
     {
         public ActorKind Kind;
-        public float S;            // route distance of the crossing point
-        public float Side;         // +1 = waits on the left verge, −1 right
-        public float Offset;       // m from the road edge where it stands (hidden in trees = larger)
-        public float SpeedFactor;  // 0.8..1.2 variation of the spec speeds
+        public float S;            // route distance of the encounter
+        public float Side;         // +1 = on the left of the road, −1 right
+        public float Offset;       // m from the road edge where it waits
+        public float Along;        // m along the road from S (herd members spread out)
+        public float Herd;         // m from the road edge to its herd's centre (grazing herds)
+        public int Member;         // index in its herd (0 for a lone animal)
+        public float SpeedFactor;  // 0.85..1.15 variation of the spec speeds
+        public ActorMove Move;
+        public float Trigger;      // m between the car and the animal when it sets off: the "random time" it comes out
+        public float Delay;        // s after the trigger before it moves (a herd crosses one after another)
+        public float StandTime;    // s it stands in the road (the stand moves) before it walks on, unless the car crawls up first
+        public float Facing;       // rad, its heading while it waits (grazing herds)
+        public bool Bull;
     }
 
     /// <summary>
-    /// Decides what crosses where. Reads the land cover beside the road ahead so moose appear in forest,
-    /// sheep by pasture and open fjell, reindeer on open ground in the north, people and dogs where houses
-    /// are dense, cyclists on paved roads. Deterministic from the stage seed and sector index so every
-    /// player in a room meets the same moose at the same place (CONVENTIONS: seeded RallyRandom).
+    /// Plans the animals of a stage sector. Moose: only on the road authority's wildlife danger stretches (NVDB 291
+    /// Viltfare, any species), at random gaps along each stretch, each with its own way onto the road. Muskox: only inside
+    /// the Dovrefjell range (<see cref="InMuskoxArea"/>), independent of the stretches: herds of 3-10 grazing on the fjell
+    /// within sight of the road, now and then a herd crossing it one by one or a lone bull standing in it. Deterministic
+    /// from the stage seed and sector index (and the stretches), so every player in a room and every replay meets the same
+    /// animals at the same place doing the same thing (CONVENTIONS: seeded RallyRandom).
     /// </summary>
     public static class SpawnRules
     {
-        public const float ReindeerLatitude = 65f;   // °N: open-ground encounters switch from sheep to reindeer
-        public const float SampleStep = 25f;          // m along the route between cover samples
+        public const float SampleStep = 25f;   // m along the route between samples
+        public const float MinGap = 150f;      // m between two moose
+        /// <summary>Moose per km of wildlife stretch per unit of density (GameController.ActorDensity 2: one every ~330 m on average).</summary>
+        public const float ZoneDensity = 1.5f;
+        /// <summary>Muskox herds per km inside the Dovrefjell range per unit of density (density 2: one every ~1.4 km on average).</summary>
+        public const float MuskoxDensity = 0.35f;
+        public const float MuskoxMinGap = 500f;
+
         /// <summary>
-        /// How much denser encounters are on a wildlife danger stretch (NVDB 291 Viltfare) than elsewhere: the road authority
-        /// marks them where that species crosses often (owner 2026-12-08: "show some wildlife here, eg moose").
+        /// The Dovrefjell muskox range (EPSG:25833): Dovrefjell–Sunndalsfjella national park and its surroundings, where the
+        /// herd introduced from Greenland in 1932-53 lives (~300 animals): Hjerkinn, Kongsvoll, Snøhetta, Grisungdalen,
+        /// Grimsdalen, the E6 over the fjell from Dombås side to Drivdalen and Rv29 east of Hjerkinn towards Folldal.
+        /// Corners (lat, lon): 62.17 9.25 · 62.17 9.75 · 62.25 9.95 · 62.40 9.95 · 62.50 9.75 · 62.50 9.30 · 62.35 9.15 · 62.22 9.15.
         /// </summary>
-        public const float WildlifeBoost = 3f;
+        public static readonly double2[] MuskoxArea =
+        {
+            new double2(200794, 6906412), new double2(226769, 6904200), new double2(237857, 6912264), new double2(239162, 6928938),
+            new double2(229754, 6940876), new double2(206632, 6942842), new double2(197414, 6926872), new double2(196104, 6912432),
+        };
+
+        /// <summary>True inside the Dovrefjell muskox range (UTM 33 easting / northing).</summary>
+        public static bool InMuskoxArea(double e, double n)
+        {
+            bool inside = false;
+            for (int i = 0, j = MuskoxArea.Length - 1; i < MuskoxArea.Length; j = i++)
+            {
+                double2 a = MuskoxArea[i], b = MuskoxArea[j];
+                if ((a.y > n) != (b.y > n) && e < (b.x - a.x) * (n - a.y) / (b.y - a.y) + a.x) inside = !inside;
+            }
+            return inside;
+        }
 
         /// <param name="sectorStart">route s where the sector starts</param>
         /// <param name="sectorEnd">route s where it ends</param>
-        /// <param name="coverAt">land cover a few metres off the road at (route s, side)</param>
-        /// <param name="paved">true where the road is asphalt (cyclists)</param>
-        /// <param name="latitudeDeg">latitude of the sector, for reindeer</param>
-        /// <param name="density">encounters per km at difficulty 1 (0 = none)</param>
-        /// <param name="wildlifeAt">the species of the wildlife danger stretch at route s, null outside one (optional)</param>
-        public static List<SpawnPlan> Plan(ulong seed, int sector, float sectorStart, float sectorEnd,
-            Func<float, float, CoverKind> coverAt, Func<float, bool> paved, float latitudeDeg, float density,
-            Func<float, ActorKind?> wildlifeAt = null)
+        /// <param name="inZone">true where route s lies on a wildlife danger stretch; null (no data) plans nothing</param>
+        /// <param name="density">encounter density at difficulty 1 (0 = none)</param>
+        public static List<SpawnPlan> Plan(ulong seed, int sector, float sectorStart, float sectorEnd, Func<float, bool> inZone, float density)
         {
             var plans = new List<SpawnPlan>();
-            if (density <= 0 || sectorEnd <= sectorStart) return plans;
+            if (inZone == null || density <= 0 || sectorEnd <= sectorStart) return plans;
             var rng = new RallyRandom(seed).Fork((ulong)(sector + 1));
-            float lengthKm = (sectorEnd - sectorStart) / 1000f;
-            int count = (int)math.round(lengthKm * density * rng.Range(0.7f, 1.3f));
-            const float minGap = 150f;
-            int attempts = 0;
-            while (plans.Count < count && attempts++ < count * 8)
+            float meanGap = math.max(MinGap * 1.2f, 1000f / (density * ZoneDensity));
+            foreach (var (runStart, runEnd) in Runs(sectorStart, sectorEnd, inZone))
             {
-                float s = rng.Range(sectorStart + 100f, sectorEnd - 50f);
-                bool crowded = false;
-                for (int i = 0; i < plans.Count && !crowded; i++) crowded = math.abs(plans[i].S - s) < minGap;
-                if (crowded) continue;
-                float side = rng.NextFloat() < 0.5f ? 1f : -1f;
-                var cover = coverAt(s, side);
-                var kind = Pick(cover, paved(s), latitudeDeg, ref rng);
-                var wild = wildlifeAt?.Invoke(s);
-                if (wild != null && cover != CoverKind.Settlement && cover != CoverKind.Water) kind = wild;   // the stretch's own species
-                if (kind == null) continue;
-                plans.Add(new SpawnPlan
+                // Random gaps along the run: the first moose somewhere in the first mean gap, then MinGap .. 2·mean − MinGap apart.
+                float prev = plans.Count > 0 ? plans[plans.Count - 1].S : float.NegativeInfinity;
+                for (float at = runStart + rng.Range(0f, meanGap); at <= runEnd; at += rng.Range(MinGap, 2f * meanGap - MinGap))
                 {
-                    Kind = kind.Value, S = s, Side = side,
-                    Offset = cover == CoverKind.Forest ? rng.Range(6f, 14f) : rng.Range(3f, 8f),
-                    SpeedFactor = rng.Range(0.8f, 1.2f),
-                });
+                    if (at - prev < MinGap) continue;
+                    plans.Add(Moose(at, ref rng));
+                    prev = at;
+                }
             }
-            if (wildlifeAt != null) AddWildlife(plans, rng.Fork(0x3171UL), sectorStart, sectorEnd, coverAt, density, wildlifeAt, minGap);
-            plans.Sort((a, b) => a.S.CompareTo(b.S));
             return plans;
         }
 
-        /// <summary>
-        /// The extra encounters of the wildlife danger stretches: each run of the sector inside one gets (WildlifeBoost − 1) times
-        /// the usual count again, all of the stretch's species, kept <paramref name="minGap"/> from every other encounter.
-        /// </summary>
-        static void AddWildlife(List<SpawnPlan> plans, RallyRandom rng, float sectorStart, float sectorEnd,
-            Func<float, float, CoverKind> coverAt, float density, Func<float, ActorKind?> wildlifeAt, float minGap)
+        /// <summary>The muskox herds of a sector: inside the Dovrefjell range only (<paramref name="inArea"/> per route s).</summary>
+        public static List<SpawnPlan> PlanMuskox(ulong seed, int sector, float sectorStart, float sectorEnd, Func<float, bool> inArea, float density)
         {
-            float runStart = float.NaN;
-            ActorKind runKind = ActorKind.Moose;
-            for (float s = sectorStart + 100f; s <= sectorEnd - 50f + SampleStep; s += SampleStep)
-            {
-                var k = s <= sectorEnd - 50f ? wildlifeAt(s) : null;
-                if (k != null && float.IsNaN(runStart)) { runStart = s; runKind = k.Value; }
-                if ((k == null || k.Value != runKind) && !float.IsNaN(runStart))
+            var plans = new List<SpawnPlan>();
+            if (inArea == null || density <= 0 || sectorEnd <= sectorStart) return plans;
+            var rng = new RallyRandom(seed ^ 0x6D75736B6F78UL).Fork((ulong)(sector + 1));
+            float meanGap = math.max(MuskoxMinGap * 1.2f, 1000f / (density * MuskoxDensity));
+            float prev = float.NegativeInfinity;
+            foreach (var (runStart, runEnd) in Runs(sectorStart, sectorEnd, inArea))
+                for (float at = runStart + rng.Range(0f, meanGap); at <= runEnd; at += rng.Range(MuskoxMinGap, 2f * meanGap - MuskoxMinGap))
                 {
-                    float runEnd = s - SampleStep;
-                    int extra = (int)math.round((runEnd - runStart) / 1000f * density * (WildlifeBoost - 1f) * rng.Range(0.7f, 1.3f));
-                    for (int tries = 0, added = 0; added < extra && tries < extra * 8 + 4; tries++)
-                    {
-                        float at = rng.Range(runStart, math.max(runStart + 1f, runEnd));
-                        bool crowded = false;
-                        for (int i = 0; i < plans.Count && !crowded; i++) crowded = math.abs(plans[i].S - at) < minGap;
-                        if (crowded) continue;
-                        float side = rng.NextFloat() < 0.5f ? 1f : -1f;
-                        var cover = coverAt(at, side);
-                        if (cover == CoverKind.Water || cover == CoverKind.Settlement) continue;
-                        plans.Add(new SpawnPlan
-                        {
-                            Kind = runKind, S = at, Side = side,
-                            Offset = cover == CoverKind.Forest ? rng.Range(6f, 14f) : rng.Range(3f, 8f),
-                            SpeedFactor = rng.Range(0.8f, 1.2f),
-                        });
-                        added++;
-                    }
-                    runStart = float.NaN;
-                    if (k != null) { runStart = s; runKind = k.Value; }
+                    if (at - prev < MuskoxMinGap) continue;
+                    AddHerd(plans, at, ref rng);
+                    prev = at;
                 }
-            }
+            return plans;
         }
 
-        /// <summary>The game's animal for NVDB Viltfare's species (Art): Elg moose, Hjort / Rådyr deer, Rein reindeer; null otherwise.</summary>
-        public static ActorKind? WildlifeKind(string species)
+        /// <summary>The runs of [start + 100, end − 50] where <paramref name="inside"/> holds, sampled every <see cref="SampleStep"/> m.</summary>
+        static IEnumerable<(float, float)> Runs(float sectorStart, float sectorEnd, Func<float, bool> inside)
         {
-            switch ((species ?? "").Trim().ToLowerInvariant())
+            float first = sectorStart + 100f, last = sectorEnd - 50f;
+            float runStart = float.NaN;
+            for (float s = first; s <= last + SampleStep; s += SampleStep)
             {
-                case "elg": return ActorKind.Moose;
-                case "hjort": case "rådyr": return ActorKind.Deer;
-                case "rein": return ActorKind.Reindeer;
-                default: return null;
+                bool zone = s <= last && inside(s);
+                if (zone && float.IsNaN(runStart)) runStart = s;
+                if (zone || float.IsNaN(runStart)) continue;
+                yield return (runStart, math.min(s - SampleStep, last));
+                runStart = float.NaN;
             }
         }
 
-        /// <summary>Weighted pick per cover class; null means nothing lives here (water, unknown).</summary>
-        public static ActorKind? Pick(CoverKind cover, bool paved, float latitudeDeg, ref RallyRandom rng)
+        static SpawnPlan Moose(float s, ref RallyRandom rng)
         {
             float r = rng.NextFloat();
-            switch (cover)
+            var move = r < 0.3f ? ActorMove.Walk : r < 0.6f ? ActorMove.Bound : r < 0.8f ? ActorMove.LeapAndStand : ActorMove.WalkAndStand;
+            return new SpawnPlan
             {
-                case CoverKind.Forest:
-                    return r < 0.45f ? ActorKind.Moose : r < 0.85f ? ActorKind.Deer : ActorKind.Sheep;
-                case CoverKind.Pasture:
-                    return r < 0.6f ? ActorKind.Sheep : r < 0.8f ? ActorKind.Tractor : r < 0.9f ? ActorKind.Dog : ActorKind.Deer;
-                case CoverKind.OpenFjell:
-                case CoverKind.Bog:
-                    if (latitudeDeg >= ReindeerLatitude) return r < 0.8f ? ActorKind.Reindeer : ActorKind.Sheep;
-                    return r < 0.7f ? ActorKind.Sheep : ActorKind.Moose;
-                case CoverKind.Settlement:
-                    if (paved && r < 0.25f) return ActorKind.Cyclist;
-                    return r < 0.65f ? ActorKind.Pedestrian : ActorKind.Dog;
-                default:
-                    return null;
+                Kind = ActorKind.Moose, S = s,
+                Side = rng.NextFloat() < 0.5f ? 1f : -1f,
+                Offset = rng.Range(5f, 12f),
+                SpeedFactor = rng.Range(0.85f, 1.15f),
+                Move = move,
+                Trigger = rng.Range(45f, 160f),
+                StandTime = rng.Range(3f, 9f),
+                Bull = rng.NextFloat() < 0.5f,
+            };
+        }
+
+        /// <summary>
+        /// One muskox encounter: 70 % a herd of 3-10 grazing 20-110 m from the road (alerted at 130-220 m: bunches up and
+        /// faces the car), 18 % a herd of 3-8 crossing the road one by one, 12 % a lone bull walking into the road and
+        /// standing there 8-20 s.
+        /// </summary>
+        static void AddHerd(List<SpawnPlan> plans, float s, ref RallyRandom rng)
+        {
+            float r = rng.NextFloat();
+            var move = r < 0.7f ? ActorMove.Graze : r < 0.88f ? ActorMove.Walk : ActorMove.WalkAndStand;
+            int n = move == ActorMove.Graze ? rng.Range(3, 11) : move == ActorMove.Walk ? rng.Range(3, 9) : 1;
+            float side = rng.NextFloat() < 0.5f ? 1f : -1f;
+            float herd = move == ActorMove.Graze ? rng.Range(20f, 110f) : move == ActorMove.Walk ? rng.Range(12f, 30f) : rng.Range(6f, 12f);
+            float trigger = move == ActorMove.Graze ? rng.Range(130f, 220f) : rng.Range(70f, 150f);
+            for (int m = 0; m < n; m++)
+            {
+                plans.Add(new SpawnPlan
+                {
+                    Kind = ActorKind.Muskox, S = s, Side = side, Herd = herd, Member = m,
+                    Offset = n == 1 ? herd : math.max(4f, herd + rng.Range(-8f, 8f)),
+                    Along = m == 0 ? 0f : rng.Range(-14f, 14f),
+                    SpeedFactor = rng.Range(0.85f, 1.15f),
+                    Move = move,
+                    Trigger = trigger,
+                    Delay = move == ActorMove.Walk ? m * rng.Range(0.6f, 1.4f) : 0f,
+                    StandTime = n == 1 ? rng.Range(8f, 20f) : rng.Range(3f, 9f),
+                    Facing = rng.Range(0f, 2f * math.PI),
+                    Bull = n == 1 || rng.NextFloat() < 0.35f,
+                });
             }
         }
     }

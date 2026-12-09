@@ -50,6 +50,9 @@ namespace Rally.Geo
         sealed class Manifest
         {
             public string Built;
+            /// <summary>Content hash per folder (manifest "stamps", bake_global.py): a file's cached copy is keyed with its folder's
+            /// stamp, so a re-bake of one part is fetched again and the rest stays cached. Empty for an older manifest (Built then).</summary>
+            public readonly Dictionary<string, string> Stamps = new Dictionary<string, string>();
             /// <summary>global/global.gtnd is there (bake_global.py: tourist routes 777, ferry connections 770, place names 343).</summary>
             public bool Global;
             /// <summary>The terrain group lists every covered cell with land (bake_terrain.py over the whole covered list,
@@ -149,6 +152,7 @@ namespace Rally.Geo
             if ((int)o.Num("format", -1) != Format) throw new InvalidDataException($"format {o.Get("format")}, expected {Format}");
             if ((int)o.Num("cell", -1) != CellSize) throw new InvalidDataException($"cell {o.Get("cell")}, expected {CellSize}");
             var m = new Manifest { Built = o.Get("built")?.ToString() ?? "", Global = o.Get("global") is bool g0 && g0 };
+            if (o.Obj("stamps") is Dictionary<string, object> st) foreach (var kv in st) if (kv.Value is string sv) m.Stamps[kv.Key] = sv;
             foreach (var c in o.Arr("covered") ?? new List<object>()) if (c is string cs) m.Covered.Add(cs);   // land and sea within 12 km of Norway (bake_global.py)
             var groups = o.Obj("groups");
             if (groups != null)
@@ -174,6 +178,10 @@ namespace Rally.Geo
                 try { return Task.FromResult(File.ReadAllBytes(Path.Combine(state.Dir, path))); }
                 catch (Exception e) { return Task.FromException<byte[]>(e); }
             }
+            var mt = state.ManifestTask;   // always loaded before any file is asked for
+            int slash = path.IndexOf('/');
+            if (mt != null && mt.IsCompleted && !mt.IsFaulted && mt.Result != null && slash > 0
+                && mt.Result.Stamps.TryGetValue(path.Substring(0, slash), out var stamp)) built = stamp;
             string url = state.Url + path + "?v=" + Uri.EscapeDataString(built);
             Func<Task<byte[]>> get = () => Http.GetBytes(url, TimeoutMs, CancellationToken.None);
             return cache != null ? cache.Fetch(url, get, "bundle", isText) : get();

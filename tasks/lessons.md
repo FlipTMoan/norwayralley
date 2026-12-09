@@ -750,3 +750,24 @@
 ## 2026-12-08: estimates from two samples
 - Terrain size was estimated at ~170 MB from two 50 km sheets; the full bake was 429 MB (western mountains pack worse).
 - Rule: estimate from a random sample across the whole area, not from the first sheets at hand; say the uncertainty.
+
+## 2026-12-08: a phone media query lost to a later rule of the same specificity
+- **Mistake:** the JS CHOOSE ROUTE phone layout set `#mapCanvas { flex: none; height: 55vh }` in a `@media` block placed
+  above the base `#mapCanvas { flex: 1 }` rule; same specificity, later rule wins, so the map was 160 px tall on a phone.
+- **Rule:** put a media block after the rules it overrides (or raise its specificity), and measure the element's box at
+  the target width (`getBoundingClientRect()` in a 400 px iframe when the window cannot be resized) rather than trusting the CSS.
+
+## 2026-12-09: a full-width UI Toolkit row swallowed clicks on a new HUD button
+- The repair buttons drew fine but clicks did nothing: the `touchControls` row (absolute, left/right 12 px, pickable by
+  default) lay over them and took the pointer. Keys worked, so only a real click in the browser showed it.
+- Rule: layout containers that span the screen over the 3D view get `picking-mode="Ignore"`; test every new HUD button
+  with a real click (not only its key) in the browser.
+
+## 2026-12-09: a graphical batch run rewrote ProjectSettings; steering by screenshots
+- A `DISPLAY=:0 Unity -batchmode` render (no `-nographics`, for the moose preview PNGs) saved GraphicsSettings.asset
+  (linear light intensity, colour temperature) and QualitySettings.asset (antiAliasing 0) on quit. Restored with git.
+- Rule: after any Unity run with graphics, `git status unity/ProjectSettings` and restore what the run changed.
+- Getting an in-game shot of an animal by pulsing keys and taking screenshots cost an hour: the game runs on while you
+  look, and curves throw the car off. Rule: check the look in an editor render (Editor/PreviewMoose), and for the browser
+  pick a dead-straight start (OSRM geometry) and compute where the seeded plan puts the animals (stage seed 0 on route
+  links) before driving.

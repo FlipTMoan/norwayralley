@@ -32,9 +32,17 @@
     .mini-car svg { display: block; width: 22px; height: 22px; }
     #map-overlay { position: fixed; inset: 0; display: none; z-index: 30; background: rgba(8, 12, 10, .82); }
     #map-overlay.open { display: flex; flex-direction: column; }
-    #map-head { display: flex; align-items: center; justify-content: space-between; padding: 10px 16px; font-size: 13px; letter-spacing: .2em; }
-    #map-head button { background: #26302b; color: #e9e6dc; border: 1px solid #3a463f; border-radius: 4px; padding: 6px 12px; cursor: pointer; }
-    #map-search { display: flex; flex-wrap: wrap; gap: 8px 16px; padding: 0 16px 8px; font-size: 13px; }
+    #map-head { display: flex; align-items: center; gap: 12px; padding: 10px 16px; font-size: 13px; letter-spacing: .2em; }
+    #map-head .title { color: #f0ce58; font-weight: bold; }
+    #map-head .sub { flex: 1; min-width: 0; letter-spacing: 0; font-size: 12px; color: #a9b3ad; }
+    #map-head button { margin-left: auto; background: #26302b; color: #e9e6dc; border: 1px solid #3a463f; border-radius: 4px; padding: 6px 12px; cursor: pointer; }
+    /* CHOOSE ROUTE (2026-12-08): the map with the place search and its buttons on the left, MY ROUTES and the national tourist
+       routes in a side column; under 760 px one scrolling column (search, map, buttons, lists). */
+    #map-body { flex: 1; min-height: 0; display: flex; gap: 14px; padding: 0 16px; }
+    #map-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+    #map-side[hidden] { display: none; }
+    #map-side { flex: none; width: 380px; display: flex; flex-direction: column; gap: 10px; min-height: 0; overflow-y: auto; padding-bottom: 10px; }
+    #map-search { display: flex; flex-wrap: wrap; gap: 8px 16px; padding: 0 0 8px; font-size: 13px; }
     .place { flex: 1 1 260px; display: flex; align-items: center; gap: 8px; min-width: 0; }
     .place label { min-width: 62px; letter-spacing: .2em; color: var(--pin); font-weight: bold; }
     .place-field { position: relative; flex: 1; min-width: 0; }
@@ -45,27 +53,45 @@
     .place li span { color: #a9b3ad; }
     .place li[aria-selected="true"], .place li:hover { background: #26302b; color: var(--pin); }
     @media (pointer: coarse) { .place input { font-size: 16px; } .place li { padding: 10px; } }
-    #map-routes { margin: 0 16px 8px; font-size: 12px; }
-    #map-routes[hidden] { display: none; }
-    #map-routes .head { display: flex; gap: 10px; align-items: baseline; letter-spacing: .2em; color: #f0ce58; font-size: 11px; margin-bottom: 4px; }
-    #map-routes .note { letter-spacing: 0; color: #d3a24a; }
-    #map-routes ul { list-style: none; margin: 0; padding: 0; max-height: min(26vh, 200px); overflow-y: auto; border: 1px solid #3a463f; border-radius: 4px; }
-    #map-routes li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding: 5px 8px; border-bottom: 1px solid #26302b; }
-    #map-routes li:last-child { border-bottom: 0; }
-    #map-routes .text { flex: 1 1 260px; min-width: 0; }
-    #map-routes .name { color: #e9e6dc; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    #map-routes .info { color: #a9b3ad; font-size: 11px; }
-    #map-routes input { box-sizing: border-box; width: 100%; background: #26302b; color: #e9e6dc; border: 1px solid #f0ce58; border-radius: 4px; padding: 3px 6px; font: inherit; }
-    #map-routes button { background: #26302b; color: #e9e6dc; border: 1px solid #3a463f; border-radius: 4px; padding: 4px 9px; cursor: pointer; font-size: 11px; }
-    #map-routes button.primary { background: #f0ce58; color: #111614; font-weight: bold; }
-    #map-routes button.danger { border-color: #d34a31; color: #f08a74; }
-    #map-routes .ask { color: #f08a74; }
-    #map { flex: 1; min-height: 0; margin: 0 16px; border: 1px solid #3a463f; }
-    #map-foot { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 10px 16px; font-size: 13px; }
+    .map-list { font-size: 12px; }
+    .map-list[hidden] { display: none; }
+    #map-routes ul { max-height: min(30vh, 240px); }
+    #map-tourist[hidden] { display: none; }
+    #map-tourist { flex: 1 1 auto; min-height: 200px; display: flex; flex-direction: column; }
+    #map-tourist ul { flex: 1; min-height: 0; }
+    #map-tourist-search { box-sizing: border-box; width: 100%; margin-bottom: 6px; background: #26302b; color: #e9e6dc; border: 1px solid #3a463f; border-radius: 4px; padding: 6px 10px; font: inherit; font-size: 13px; }
+    #map-tourist-search:focus { outline: none; border-color: #f0ce58; }
+    #map-tourist .empty { padding: 6px 8px; color: #a9b3ad; }
+    .map-list .head { display: flex; gap: 10px; align-items: baseline; letter-spacing: .2em; color: #f0ce58; font-size: 11px; margin-bottom: 4px; }
+    .map-list .note { letter-spacing: 0; color: #d3a24a; }
+    .map-list .head { flex-wrap: wrap; }
+    .map-list .head > span:first-child { flex: none; white-space: nowrap; }
+    .map-list ul { list-style: none; margin: 0; padding: 0; overflow-y: auto; border: 1px solid #3a463f; border-radius: 4px; }
+    .map-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding: 5px 8px; border-bottom: 1px solid #26302b; }
+    .map-list li:last-child { border-bottom: 0; }
+    .map-list .text { flex: 1 1 140px; min-width: 0; }
+    .map-list .name { color: #e9e6dc; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .map-list .info { color: #a9b3ad; font-size: 11px; }
+    .map-list li input { box-sizing: border-box; width: 100%; background: #26302b; color: #e9e6dc; border: 1px solid #f0ce58; border-radius: 4px; padding: 3px 6px; font: inherit; }
+    .map-list button { background: #26302b; color: #e9e6dc; border: 1px solid #3a463f; border-radius: 4px; padding: 4px 9px; cursor: pointer; font-size: 11px; }
+    .map-list button.primary { background: #f0ce58; color: #111614; font-weight: bold; }
+    .map-list button.danger { border-color: #d34a31; color: #f08a74; }
+    .map-list .ask { color: #f08a74; }
+    #map { flex: 1; min-height: 0; border: 1px solid #3a463f; }
+    #map-foot { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 10px 0; font-size: 13px; }
     #map-foot select, #map-foot button { background: #26302b; color: #e9e6dc; border: 1px solid #3a463f; border-radius: 4px; padding: 6px 10px; cursor: pointer; }
     #map-foot button.primary { background: #f0ce58; color: #111614; font-weight: bold; }
     #map-foot button:disabled { opacity: .45; cursor: default; }
     #map-status { flex-basis: 100%; color: #a9b3ad; }
+    @media (max-width: 760px) {
+      #map-overlay.open { overflow-y: auto; }
+      #map-head .sub { display: none; }
+      #map-body { flex: none; flex-direction: column; }
+      #map { flex: none; height: 55vh; }
+      #map-side { width: auto; overflow: visible; }
+      #map-tourist { min-height: 0; }
+      #map-tourist ul { flex: none; max-height: 50vh; }
+    }
     .route-pin span { display: inline-block; width: 26px; height: 26px; line-height: 26px; text-align: center; border-radius: 50% 50% 50% 0; transform: rotate(-45deg); background: var(--pin); color: #111614; font-weight: bold; }
     .route-pin span { transform: rotate(-45deg); }
     #footer { position: fixed; left: 0; right: 0; bottom: 0; z-index: 10; padding: 4px 16px; font-size: 10px; line-height: 1.4; color: #8e9a93; background: rgba(17, 22, 20, .6); pointer-events: none; }
@@ -90,11 +116,14 @@
     <div id="mini-map-head"><span>MAP · K</span><span><button id="mini-map-follow" hidden>FOLLOW CAR</button> <button id="mini-map-close" aria-label="Close the map">✕</button></span></div>
     <div id="mini-map-view"></div>
   </div>
-  <div id="map-overlay" role="dialog" aria-label="2D route map">
+  <div id="map-overlay" role="dialog" aria-label="Choose route">
     <div id="map-head">
-      <span>NORGE · 2D ROUTE PICKER — PICK TWO POINTS</span>
-      <button id="map-close" title="Close the map">✕</button>
+      <span class="title">CHOOSE ROUTE</span>
+      <span class="sub">Search START and FINISH or click them on the map, or DRIVE a saved or national tourist route</span>
+      <button id="map-close" title="Close (Esc)">✕</button>
     </div>
+    <div id="map-body">
+    <div id="map-main">
     <div id="map-search">
       <div class="place" style="--pin:#f0ce58"><label for="place-0">START</label>
         <div class="place-field"><input id="place-0" type="search" placeholder="Search a town or place…" autocomplete="off" spellcheck="false" enterkeyhint="search" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="place-0-list"><ul id="place-0-list" role="listbox" hidden></ul></div>
@@ -102,10 +131,6 @@
       <div class="place" style="--pin:#d34a31"><label for="place-1">FINISH</label>
         <div class="place-field"><input id="place-1" type="search" placeholder="Search a town or place…" autocomplete="off" spellcheck="false" enterkeyhint="search" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="place-1-list"><ul id="place-1-list" role="listbox" hidden></ul></div>
       </div>
-    </div>
-    <div id="map-routes" hidden>
-      <div class="head"><span>MY ROUTES</span><span id="map-routes-note" class="note"></span></div>
-      <ul id="map-routes-list"></ul>
     </div>
     <div id="map"></div>
     <div id="map-foot">
@@ -121,6 +146,19 @@
       <button id="map-save" disabled title="Route it and keep it in MY ROUTES (routes made from START / FINISH names are kept on their own); its 3D world is downloaded for driving offline">SAVE ROUTE</button>
       <button id="map-generate" class="primary" disabled>GENERATE ROUTE</button>
       <div id="map-status">Search a place name above or click the map to set the START point, then the FINISH — each pin snaps to the nearest road within 1 km — or FREE DRIVE from the start.</div>
+    </div>
+    </div>
+    <div id="map-side" hidden>
+    <div id="map-routes" class="map-list" hidden>
+      <div class="head"><span>MY ROUTES</span><span id="map-routes-note" class="note"></span></div>
+      <ul id="map-routes-list"></ul>
+    </div>
+    <div id="map-tourist" class="map-list" hidden>
+      <div class="head"><span>NATIONAL TOURIST ROUTES</span></div>
+      <input id="map-tourist-search" type="search" placeholder="Search the tourist routes…" autocomplete="off" spellcheck="false" enterkeyhint="search" aria-label="Search the national tourist routes">
+      <ul id="map-tourist-list"></ul>
+    </div>
+    </div>
     </div>
   </div>
 
@@ -190,6 +228,8 @@
     //   { ev: 'pick', which: 0|1, lat, lon } | { ev: 'generate', start, finish, profile }
     //   | { ev: 'free', start, profile } | { ev: 'close' } | { ev: 'save', start, finish, profile, names }
     //   | { ev: 'route', action: 'drive' | 'rename' | 'delete', id, name? }   (MY ROUTES rows)
+    //   | { ev: 'tourist', id }   (DRIVE on a national tourist route)
+    // One screen (CHOOSE ROUTE) holds the map, the place search, MY ROUTES and the national tourist routes.
     // 'generate' and 'save' carry names: [start, finish] — the place names picked in the boxes ('' for a clicked pin).
     window.rallyMap = (function () {
       var NORWAY = [[57.5, 3.5], [71.4, 31.5]];
@@ -382,9 +422,8 @@
       function drawRoutes() {
         routesList.textContent = '';
         renameInput = null;
-        var wasHidden = routesEl.hidden;
         routesEl.hidden = routes.length === 0;
-        if (map && wasHidden !== routesEl.hidden) map.invalidateSize();
+        updateSide();
         routes.forEach(function (r) {
           var li = document.createElement('li');
           li.dataset.id = r.id;
@@ -436,7 +475,53 @@
         }, true);
       });
 
+      // ---- NATIONAL TOURIST ROUTES (C# sends [{ id, name, info }] once NVDB answered): SEARCH narrows the list by name ------
+      var touristEl = document.getElementById('map-tourist'), touristList = document.getElementById('map-tourist-list');
+      var touristSearch = document.getElementById('map-tourist-search'), sideEl = document.getElementById('map-side');
+      var tourist = [];
+      function drawTourist() {
+        touristList.textContent = '';
+        var q = touristSearch.value.trim().toLowerCase();
+        var shown = tourist.filter(function (r) { return !q || r.name.toLowerCase().indexOf(q) >= 0; });
+        shown.forEach(function (r) {
+          var li = document.createElement('li');
+          li.dataset.id = r.id;
+          var text = document.createElement('div'); text.className = 'text';
+          var name = document.createElement('div'); name.className = 'name'; name.textContent = r.name; name.title = r.name;
+          var info = document.createElement('div'); info.className = 'info'; info.textContent = r.info;
+          text.appendChild(name); text.appendChild(info);
+          li.appendChild(text);
+          li.appendChild(routeButton('DRIVE', 'primary', function () { send({ ev: 'tourist', id: r.id }); }));
+          touristList.appendChild(li);
+        });
+        if (!shown.length) { var li = document.createElement('li'); li.className = 'empty'; li.textContent = 'No tourist route matches “' + touristSearch.value.trim() + '”.'; touristList.appendChild(li); }
+      }
+      // Both lists empty (offline, nothing saved yet): no side column, the map takes the width.
+      function updateSide() {
+        var was = sideEl.hidden;
+        sideEl.hidden = routesEl.hidden && touristEl.hidden;
+        if (map && was !== sideEl.hidden) map.invalidateSize();
+      }
+      touristSearch.addEventListener('input', drawTourist);
+      // The tourist search is typed into like the place boxes: its keys never reach the game (Esc clears it, then closes).
+      ['keydown', 'keypress', 'keyup'].forEach(function (type) {
+        window.addEventListener(type, function (e) {
+          if (e.target !== touristSearch) return;
+          e.stopImmediatePropagation();
+          if (type !== 'keydown' || e.key !== 'Escape') return;
+          e.preventDefault();
+          if (touristSearch.value) { touristSearch.value = ''; drawTourist(); }
+          else { touristSearch.blur(); api.close(); send({ ev: 'close' }); }
+        }, true);
+      });
+
       var api = {
+        setTourist: function (list) {
+          tourist = list || [];
+          touristEl.hidden = tourist.length === 0;
+          drawTourist();
+          updateSide();
+        },
         setRoutes: function (list, note) {
           list = list || [];
           routesNote.textContent = note || '';
@@ -466,6 +551,7 @@
           }
           next = pins[0] && !pins[1] ? 1 : 0;
           buttons();
+          updateSide();
           setTimeout(function () { map.invalidateSize(); if (pins[0] && !options.world) map.setView(pins[0].getLatLng(), Math.max(map.getZoom(), 11)); }, 50);
         },
         close: function () { overlay.classList.remove('open'); },

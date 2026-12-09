@@ -1,7 +1,7 @@
 {
   "name": "Rally.World",
   "rootNamespace": "Rally.World",
-  "references": [ "Rally.Core", "Rally.Geo", "Unity.Mathematics", "Unity.Collections", "Unity.Burst", "Unity.RenderPipelines.Universal.Runtime", "Unity.RenderPipelines.Core.Runtime" ],
+  "references": [ "Rally.Core", "Rally.Geo", "Unity.Mathematics", "Unity.Collections", "Unity.Burst", "Unity.RenderPipelines.Universal.Runtime", "Unity.RenderPipelines.Core.Runtime", "Clipper2Lib" ],
   "autoReferenced": true,
   "noEngineReferences": false
 }

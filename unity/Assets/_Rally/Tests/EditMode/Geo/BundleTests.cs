@@ -7,6 +7,7 @@ using System.Threading.Tasks;
 using NUnit.Framework;
 using Rally.Core;
 using Rally.Geo;
+using Rally.World;
 using UnityEngine;
 
 namespace Rally.Tests.Geo
@@ -301,6 +302,37 @@ namespace Rally.Tests.Geo
             AssertLine(want.PowerLines[0].Points, got.PowerLines[0].Points);
             var lake = elements.Cast<Dictionary<string, object>>().Single(e => e.Str("type") == "relation");
             CollectionAssert.AreEqual(new[] { "outer", "inner" }, lake.Arr("members").Select(m => ((Dictionary<string, object>)m).Str("role")).ToArray());
+        }
+
+        [Test]
+        public void ALakeCutIntoPiecesComesBackWithEveryPieceOfTheBox()
+        {
+            // data_lake (make_fixtures.py lake_bundle): a 5 x 3 km lake over four cells cut by bake_osm.huge_pieces, the piece of cell
+            // 32_829 cut again through its island. Each piece has its own id, so a box over the cell corner gets all five.
+            var bundle = BundleSource.InDirectory(Path.Combine(Dir, "data_lake"));
+            var box = new Bounds25833(261120, 6790144, 263168, 6792192);   // one coarse tile around the corner of the four cells
+            var (elements, counts) = bundle.OverpassFeatures(LatLonBounds.Of(box)).Sync();
+            Assert.AreEqual("osmb 0 osml 0 osmw 5 osmp 0", counts);
+            var areas = OverpassSource.Parse(elements).Features.Areas;
+            Assert.AreEqual(5, areas.Count);
+            Assert.AreEqual(5, areas.Select(a => a.Id).Distinct().Count(), "a negative id per piece");
+            Assert.IsTrue(areas.All(a => a.IsWater && a.Id < 0 && a.Level == 200f && a.Name == "Teststorvatnet"));
+            double area = 0;
+            foreach (var a in areas)
+            {
+                var ring = a.Rings[0];
+                double s2 = 0;
+                for (int k = 0; k < ring.Count; k++) { var p = ring[k]; var q = ring[(k + 1) % ring.Count]; s2 += p.E * q.N - q.E * p.N; }
+                area += Math.Abs(s2) / 2;
+            }
+            Assert.AreEqual(5000.0 * 3000 - 400 * 400, area, 15000, "the pieces add up to the lake without its island (0.1 % for the 4e-6° grid)");
+
+            // The tile (127, 3315), south-west of the cells' corner, does not hold the lake's centroid: its water is there, at the baked level.
+            var key = new TileKey(TileKind.Coarse, 127, 3315);
+            var bodies = Water.Build(OverpassSource.Parse(elements).Features, key, _ => 190f);
+            Assert.Greater(bodies.Lakes.Count, 0);
+            var inside = new Utm33(261000, 6790500);
+            Assert.AreEqual(200f + Water.LakeLift, Water.WaterAt(bodies, inside, 190f).SurfaceY, 1e-3f);
         }
 
         [Test]

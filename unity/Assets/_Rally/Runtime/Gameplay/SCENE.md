@@ -11,8 +11,8 @@ unity-editor -batchmode -nographics -projectPath unity -executeMethod Rally.Edit
 _It is idempotent: existing assets under `Assets/_Rally/Settings` and `Assets/_Rally/Prefabs` are kept (edit them freely),
 missing ones are created, the scene is regenerated and added to Build Settings as the only enabled scene. The first Play works
 offline (`UseFakeSources` is on and `EditorQuery` is `?drive=59.032,6.065`). Placeholders until real art arrives: cone
-trees in five species colours (three LODs + billboard), colour-coded capsules per actor kind, flat-colour terrain splat
-arrays. The Porsche prefab (`Prefabs/Car_Porsche911.prefab`) comes from the WoTiger FBX: the importer is scaled so the
+trees in five species colours (three LODs + billboard), flat-colour terrain splat
+arrays (the animals are built in code at spawn, `Actors/AnimalView`). The Porsche prefab (`Prefabs/Car_Porsche911.prefab`) comes from the WoTiger FBX: the importer is scaled so the
 wheelbase measures 2.45 m, the four FBX wheels hang under pivot/spin pairs at the CarSpec axles, textures are wired by
 hand into URP Lit copies under `Settings/Car`. Particle, light and trail slots stay empty (every component tolerates that).
 `Assets/_Rally/Tests/PlayMode/SceneSmokeTests.cs` boots the scene offline, starts the engine and asserts the car drives;
@@ -38,7 +38,6 @@ it needs a GPU (`-nographics` has no compute kernels), so run it with a display:
 | --- | --- |
 | **World Style** (`WorldStyle.asset`) | `TerrainMaterial` = material on `Rally/TerrainClipmap` with `_Albedo` / `_Normals` Texture2DArrays (5 slices: forest floor, bog, pasture, rock, snow). `Vegetation` = the Vegetation Set below. `ScatterShader` = `Runtime/World/Scatter.compute`. `LakeMaterial`, `RiverMaterial` (`_Flow` 1), `SeaMaterial` (`_SwellAmp` 0.25) on `Rally/Water` with a ripple normal map. `BuildingMaterial` = a vertex-colour lit material (Shader Graph: Vertex Color → Base Color). `SkyMaterial` on `Rally/Sky`. `PostProfile` = the Volume Profile of the global Volume. |
 | **Vegetation Set** (`VegetationSet.asset`) | 5 prototypes in order spruce, pine, birch, mountain birch, shrub: 3 LOD meshes, a billboard quad (x −0.5..0.5, y 0..1), a `Rally/Tree` material and a billboard copy with `_Billboard` 1. Unassigned prototypes are skipped. |
-| **Actor Set** (`ActorSet.asset`) | One prefab per `ActorKind` (moose, deer, sheep, reindeer, pedestrian, dog, cyclist, tractor) plus a `Fallback` (a capsule is fine). Prefabs may carry an Animator with `Speed` (float) and `State` (int); `ActorView` is added at spawn when missing. |
 | Road materials | `RoadTarmac` and `RoadGravel`: URP Lit (or your own) — the ribbon's sub-mesh 0 is tarmac, 1 gravel; UV u = −1..2 across (markings by u), v = metres / 4. |
 | **Car prefab** (`Car_Porsche911.prefab`) | Root: `Rigidbody` (kinematic is set by code), `BoxCollider`, `CarController` (Kind, GripMode, four `WheelPivots` + optional `WheelSpins`; the layer masks are set by GameController), `CarEffects` (Dust / Spray / Exhaust particle systems in world simulation space, two rear TrailRenderers, brake-light renderer with an emissive material, two headlight spot lights), `CarDamageVisual` (Body renderer on `Rally/CarBody`, WindscreenCrack quad, headlights, Smoke / Sparks particle systems, Bumper / Bonnet transforms), `CarAudio` (no slots). Models: `Assets/_Rally/Art/Cars` (see `docs/car-models.md`). Layer `Car`. |
 | **HUD** (`Hud.uxml` + `Hud.uss`, Panel Settings asset) | A UI Toolkit document with elements named exactly: Labels `speed`, `gear`, `clock`, `penalty`, `noteKind`, `noteDist`, `surface`, `status`, `distLeft`; VisualElements `rpmBar` (width is set in %, class `redline` toggled), `arrow` (rotated by the turn angle, + = anticlockwise), `damageBar` (width %), `turnBox` (hidden when there is no note). |
@@ -47,7 +46,7 @@ it needs a GPU (`-nographics` has no compute kernels), so run it with a display:
 
 | GameObject | Components | Notes |
 | --- | --- | --- |
-| **Game** | `GameController` | Slots: Style, CarveShader (`Runtime/World/Carve.compute`), CarPrefab, ActorSet, Tarmac/Gravel materials, MainCamera, Rig, Sky, Hud, Ghosts. Editor run: tick `UseFakeSources` for offline, set `EditorQuery` (`?drive=59.032,6.065`, `?route=osrm:59.032,6.065;59.018,6.04;driving`, `?seed=1f;59.032,6.065`). |
+| **Game** | `GameController` | Slots: Style, CarveShader (`Runtime/World/Carve.compute`), CarPrefab, Tarmac/Gravel materials, MainCamera, Rig, Sky, Hud, Ghosts. Editor run: tick `UseFakeSources` for offline, set `EditorQuery` (`?drive=59.032,6.065`, `?route=osrm:59.032,6.065;59.018,6.04;driving`, `?seed=1f;59.032,6.065`). |
 | **Main Camera** | `Camera` (URP Universal Additional Camera Data: post-processing on), `CameraRig`, `AudioListener` | Far clip 12 000 m, near 0.3. Keys 1/2/3 switch overhead / chase / seat. Tag MainCamera. |
 | **Sun** | `Light` (Directional, shadows soft), `SkyAndTime` with `Sun` = itself | Hour / Month / Latitude in the inspector; `GameController` sets `RenderSettings.sun` and the latitude. |
 | **Sky** | `SkyBinder` with the `Rally/Sky` material | Keeps the sky, ambient and fog in step with the sun. Lighting window: Skybox material = the same material, no baked GI. |

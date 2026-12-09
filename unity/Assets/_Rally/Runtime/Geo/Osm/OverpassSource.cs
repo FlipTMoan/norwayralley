@@ -229,10 +229,13 @@ namespace Rally.Geo
                 if (kind == null) continue;
                 // One area per outer ring: every reader takes Rings[0] as the outline, so a multipolygon lake in two parts
                 // (or a lake whose outline is split over many ways, Kasfjordvatnet r17085159) is drawn whole.
+                // rally:level: the bundle's lake surface for water wider than a coarse tile (bake_osm.py lake_levels).
+                float level = float.TryParse(Tag(tags, "rally:level"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var lv) ? lv : float.NaN;
                 foreach (var ring in RingsOf(el, type))
                     chunk.Features.Areas.Add(new Area
                     {
                         Kind = kind, Leaf = Tag(tags, "leaf_type"), Water = Tag(tags, "water"), Wetland = Tag(tags, "wetland"), Name = Tag(tags, "name"),
+                        Id = el.Long("id"), Level = level,
                         Rings = new List<List<Utm33>> { ring },
                     });
             }

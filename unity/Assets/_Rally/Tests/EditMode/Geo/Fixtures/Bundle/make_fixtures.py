@@ -8,9 +8,11 @@ what the C# decoder must give).
          World/Fixtures, and two synthetic speed limits (105), one crossing a cell border
   osm    a synthetic Overpass answer (buildings, land cover, a lake relation with a hole, a stream, a power line)
   roads  synthetic roads, one crossing the same border, one in a third cell
+data_lake/ (lake_bundle): a lake over four cells with an island, cut into pieces by bake_osm.huge_pieces with a baked level
 
 Usage (downloaded data is untrusted: isolated mode):
   python3 -I make_fixtures.py ~/rally-bake/raw/nvdb/96/000000.json.gz
+  python3 -I make_fixtures.py --lake-only   (data_lake/ alone)
 """
 import gzip, json, os, shutil, sys
 from pyproj import Transformer
@@ -121,7 +123,41 @@ def osm_layer(el):
     return "osmb" if "building" in t else "osmw" if "waterway" in t or el["type"] == "relation" else "osmp" if "power" in t else "roads" if "highway" in t else "osml"
 
 
+def lake_bundle():
+    """data_lake/: a 5 x 3 km lake over cells 31..32 x 828..829 (E = 262144, N = 6791168 are cell borders) with a 400 m island in cell 32_829,
+    cut by the baker's huge_pieces, tagged rally:level 200.00, osm group only."""
+    import shapely
+    out = os.path.join(HERE, "data_lake")
+    shutil.rmtree(out, ignore_errors=True)
+    for d in ("dict", "osm"):
+        os.makedirs(os.path.join(out, d))
+    utm = shapely.Polygon([(260000, 6790000), (265000, 6790000), (265000, 6793000), (260000, 6793000)],
+                          [[(263000, 6791500), (263400, 6791500), (263400, 6791900), (263000, 6791900)]])
+    lake = gtnd.Obj(77, gtnd.RELATION, [], {"natural": "water", "name": "Teststorvatnet", "type": "multipolygon", "rally:level": "200.00"})
+    pieces = bake_osm.huge_pieces(lake, utm)
+    gdict = gtnd.build_global_dict([o for _, o in pieces], 2)
+    json.dump(gdict, open(os.path.join(out, "dict", "osmw.json"), "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"))
+    by_cell = {}
+    for c, o in pieces:
+        by_cell.setdefault(c, []).append(o)
+    keys = []
+    for (i, j), lst in sorted(by_cell.items()):
+        lon0 = min(p[0] for o in lst for _, pts in o.parts for p in pts)
+        lat0 = min(p[1] for o in lst for _, pts in o.parts for p in pts)
+        origin = (round(lon0 / bake_osm.Q) * bake_osm.Q, round(lat0 / bake_osm.Q) * bake_osm.Q)
+        raw = gtnd.encode_layer(lst, "4326", bake_osm.Q, 0, origin, {"layer": "osmw"}, gdict, "osmw")
+        gtnd.write_cell(os.path.join(out, "osm", f"{i}_{j}.gtnd"), [("osmw", raw)])
+        keys.append(f"{i}_{j}")
+    manifest = {"format": gtnd.VERSION, "cell": CELL, "built": "fixture", "sources": {}, "attribution": "test fixture",
+                "groups": {"osm": {"layers": ["osmb", "osml", "osmp", "osmw"], "cells": keys}}}   # the cells hold osmw only
+    json.dump(manifest, open(os.path.join(out, "manifest.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+    print("lake:", len(pieces), "pieces in", keys)
+
+
 def main():
+    if "--lake-only" in sys.argv:
+        lake_bundle()
+        return
     page = os.path.expanduser(sys.argv[1] if len(sys.argv) > 1 else "~/rally-bake/raw/nvdb/96/000000.json.gz")
     shutil.rmtree(OUT, ignore_errors=True)
     for d in ("dict", "nvdb", "osm", "roads"):
@@ -192,6 +228,7 @@ def main():
     json.dump(manifest, open(os.path.join(OUT, "manifest.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1)
     json.dump(decoded, open(os.path.join(HERE, "decoded.json"), "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"))
     print({k: v["cells"] for k, v in manifest["groups"].items()})
+    lake_bundle()
 
 
 if __name__ == "__main__":

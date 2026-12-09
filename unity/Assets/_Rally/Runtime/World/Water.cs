@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Clipper2Lib;
 using Rally.Core;
 using Rally.Geo;
 using Unity.Collections;
@@ -41,7 +42,9 @@ namespace Rally.World
     /// <summary>
     /// Lakes, rivers and the sea (port of water.js). Lakes are flat polygons at a level taken from the
     /// 20th percentile of the ground around and inside their outline (the DTM shows the water surface, with
-    /// noise, so a low percentile plus a lift is the true level); rivers are ribbons draped on the ground
+    /// noise, so a low percentile plus a lift is the true level). A lake up to a tile wide is built whole by the tile that
+    /// holds its centroid; a wider one (or one with a baked level, <see cref="Area.Level"/>) is clipped into every tile it
+    /// covers, all at one level: the baked one, else the first tile's percentile kept by id (<c>levels</c>). Rivers are ribbons draped on the ground
     /// that may run uphill between stations; the sea is a plane at <see cref="SeaLevel"/>. Water meshes
     /// get trigger colliders on layer "Water" so Unity fires entry events; depth still comes from WaterAt.
     /// </summary>
@@ -64,7 +67,9 @@ namespace Rally.World
             switch (way.Kind) { case "canal": return 5f; case "stream": return 2.4f; case "drain": return 1.4f; case "ditch": return 1.0f; default: return 2.4f; }
         }
 
-        public static WaterBodies Build(Features features, TileKey key, Func<Utm33, float> ground)
+        /// <param name="levels">Levels of the wide lakes without a baked one, by <see cref="Area.Id"/>: the first tile to build such a lake
+        /// sets it, the others reuse it (null: each tile takes its own part's percentile).</param>
+        public static WaterBodies Build(Features features, TileKey key, Func<Utm33, float> ground, IDictionary<long, float> levels = null)
         {
             var bodies = new WaterBodies { Origin = key.Origin };
             if (features == null) return bodies;
@@ -91,6 +96,7 @@ namespace Rally.World
                 if (ring.Count < 3) continue;
                 float area2 = Geometry2D.SignedArea2(ring);
                 if (math.abs(area2) < MinLakeArea) continue;
+                if (IsWide(area, ring, size)) { AddClipped(bodies, area, ring, size, origin, ground, levels); continue; }
                 var c = Geometry2D.Centroid(ring);
                 if (c.x < 0 || c.x >= size || c.y < 0 || c.y >= size) continue;   // the tile that holds the centroid owns the lake
                 var lake = new WaterBodies.Lake { Ring = ring, Min = new float2(float.MaxValue), Max = new float2(float.MinValue) };
@@ -99,6 +105,60 @@ namespace Rally.World
                 bodies.Lakes.Add(lake);
             }
             return bodies;
+        }
+
+        /// <summary>Wider or taller than a tile, or with a baked level: clipped into each tile instead of built whole by the centroid's tile.</summary>
+        static bool IsWide(Area area, List<float2> ring, float size)
+        {
+            if (!float.IsNaN(area.Level)) return true;
+            float2 lo = new float2(float.MaxValue), hi = new float2(float.MinValue);
+            foreach (var p in ring) { lo = math.min(lo, p); hi = math.max(hi, p); }
+            return math.cmax(hi - lo) > size;
+        }
+
+        /// <summary>The parts of a wide lake inside the tile (exactly its square: the neighbours' parts meet them without overlapping), at the lake's one level.</summary>
+        static void AddClipped(WaterBodies bodies, Area area, List<float2> ring, float size, Utm33 origin, Func<Utm33, float> ground, IDictionary<long, float> levels)
+        {
+            var path = new PathD(ring.Count);
+            foreach (var p in ring) path.Add(new PointD(p.x, p.y));
+            var parts = Clipper.RectClip(new RectD(0, 0, size, size), path);
+            if (parts.Count == 0) return;
+            var pieces = new List<WaterBodies.Lake>(parts.Count);
+            foreach (var part in parts)
+            {
+                var piece = new List<float2>(part.Count);
+                foreach (var q in part) piece.Add(new float2((float)q.x, (float)q.y));
+                if (piece.Count < 3 || math.abs(Geometry2D.SignedArea2(piece)) < MinLakeArea) continue;
+                var lake = new WaterBodies.Lake { Ring = piece, Min = new float2(float.MaxValue), Max = new float2(float.MinValue) };
+                foreach (var q in piece) { lake.Min = math.min(lake.Min, q); lake.Max = math.max(lake.Max, q); }
+                pieces.Add(lake);
+            }
+            if (pieces.Count == 0) return;
+            float level;
+            if (!float.IsNaN(area.Level)) level = area.Level + LakeLift;
+            else if (levels == null || area.Id == 0 || !levels.TryGetValue(area.Id, out level))
+            {
+                level = TileLakeLevel(ring, pieces, size, origin, ground);
+                if (levels != null && area.Id != 0) levels[area.Id] = level;
+            }
+            foreach (var lake in pieces) { lake.Level = level; bodies.Lakes.Add(lake); }
+        }
+
+        /// <summary><see cref="LakeLevel"/> from the tile's own part of a wide lake: its outline points in the tile and a 6 × 6 grid over each piece.</summary>
+        static float TileLakeLevel(List<float2> ring, List<WaterBodies.Lake> pieces, float size, Utm33 origin, Func<Utm33, float> ground)
+        {
+            var hs = new List<float>();
+            foreach (var p in ring) if (p.x >= 0 && p.y >= 0 && p.x <= size && p.y <= size) hs.Add(ground(origin + (double2)p));
+            foreach (var lake in pieces)
+                for (int j = 0; j < LakeGrid; j++)
+                    for (int i = 0; i < LakeGrid; i++)
+                    {
+                        var q = new float2(lake.Min.x + ((i + 0.5f) / LakeGrid) * (lake.Max.x - lake.Min.x), lake.Min.y + ((j + 0.5f) / LakeGrid) * (lake.Max.y - lake.Min.y));
+                        if (Geometry2D.PointInRing(q, lake.Ring)) hs.Add(ground(origin + (double2)q));
+                    }
+            if (hs.Count == 0) hs.Add(ground(origin + (double2)pieces[0].Ring[0]));
+            hs.Sort();
+            return hs[(int)math.floor(hs.Count * 0.2f)] + LakeLift;
         }
 
         static float2 Local(Utm33 p, Utm33 o) => new float2((float)(p.E - o.E), (float)(p.N - o.N));
@@ -159,6 +219,13 @@ namespace Rally.World
         }
 
         /// <summary>Inside one of the bodies' lake outlines or river ribbons (no sea, no depth).</summary>
+        /// <summary><see cref="InLakeOrRiver(WaterBodies, Utm33)"/> in any of several tiles' bodies (a lake built by a neighbour reaches into this tile).</summary>
+        public static bool InLakeOrRiver(IReadOnlyList<WaterBodies> near, Utm33 p)
+        {
+            foreach (var bodies in near) if (InLakeOrRiver(bodies, p)) return true;
+            return false;
+        }
+
         public static bool InLakeOrRiver(WaterBodies bodies, Utm33 p)
         {
             if (bodies == null) return false;
@@ -175,6 +242,21 @@ namespace Rally.World
         {
             float depth = ground < 0.1f ? SeaDepth : math.max(0f, SeaLevel - ground);
             float surface = depth > 0 ? SeaLevel : ground;
+            Probe(bodies, p, ground, ref depth, ref surface);
+            return new WaterSample(depth, surface);
+        }
+
+        /// <summary><see cref="WaterAt(WaterBodies, Utm33, float)"/> over several tiles' bodies, the deepest water counting (a lake built by a neighbour reaches into this tile).</summary>
+        public static WaterSample WaterAt(IReadOnlyList<WaterBodies> near, Utm33 p, float ground)
+        {
+            float depth = ground < 0.1f ? SeaDepth : math.max(0f, SeaLevel - ground);
+            float surface = depth > 0 ? SeaLevel : ground;
+            foreach (var bodies in near) Probe(bodies, p, ground, ref depth, ref surface);
+            return new WaterSample(depth, surface);
+        }
+
+        static void Probe(WaterBodies bodies, Utm33 p, float ground, ref float depth, ref float surface)
+        {
             if (bodies != null)
             {
                 var q = Local(p, bodies.Origin);
@@ -186,7 +268,6 @@ namespace Rally.World
                 foreach (var river in bodies.Rivers)
                     if (river.InBox(q) && Geometry2D.PolylineDist2(q, river.Points) <= river.Half * river.Half && river.Depth > depth) { depth = river.Depth; surface = ground + river.Depth; }
             }
-            return new WaterSample(depth, surface);
         }
 
         [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]

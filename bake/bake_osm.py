@@ -7,8 +7,12 @@ What is kept mirrors the games' Overpass queries (unity/Assets/_Rally/Runtime/Ge
 buildings.js asks for a subset):
   group "osm":   layer osmb  buildings: closed ways, and multipolygon relations tagged building
                  layer osml  land cover: closed ways with landuse / natural of the queried classes (no relations)
-                 layer osmw  waterways (river, stream, canal, drain, ditch) and natural=water multipolygon relations
-                             whose outline is under 50 km (OverpassQuery.MaxLakeOutlineM)
+                 layer osmw  waterways (river, stream, canal, drain, ditch) and natural=water multipolygon relations;
+                             a relation whose outline is 50 km or more (the live query's OverpassQuery.MaxLakeOutlineM
+                             leaves those out) is cut at the cell edges and through its islands into hole-free pieces,
+                             each stored in its own cell as a relation with its own negative id (see huge_pieces)
+  Water areas wider than a coarse tile (2048 m; osml ways and osmw relations) get "rally:level": the lake's surface in metres
+  from the terrain (lake_levels), so the game draws every tile's part of the lake at one level.
                  layer osmp  power lines
   group "roads": layer roads the drivable classes with OverpassQuery.RoadTags
 Coordinates in degrees (EPSG:4326, as Overpass gives them), 4e-6° quantum (≤ 0.22 m north, ≤ 0.1 m east). Relations
@@ -17,13 +21,17 @@ are stored as their assembled rings (outer / inner); Overpass gives member ways,
 Prepare:  OSM_CONFIG_FILE=bake/osmconf.ini ogr2ogr -f GPKG ~/rally-bake/work/osm/norway.gpkg \\
               ~/rally-bake/raw/osm/norway-latest.osm.pbf lines multipolygons -gt 200000 -lco SPATIAL_INDEX=NO
 Usage:    python3 -I bake/bake_osm.py [--gpkg ~/rally-bake/work/osm/norway.gpkg] [--work ~/rally-bake/work] [--out ~/rally-bake/data]
+                                      [--layers osml,osmw] [--dem ~/rally-bake/data/dem] [--vrt ~/rally-bake/work/dem/dtm10.vrt]
+          --layers bakes only those layers again (the others' pieces in work/pieces-osm are joined as they are).
 """
-import argparse, collections, glob, json, os, sqlite3, struct, sys, time
+import argparse, collections, glob, json, os, sqlite3, struct, subprocess, sys, time
+import numpy as np
 import shapely
 import shapely.prepared
 from pyproj import Transformer
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import gtnd
+import bake_terrain
 
 CELL = 8192
 Q = 4e-6
@@ -34,7 +42,10 @@ WATERWAYS = {"river", "stream", "canal", "drain", "ditch"}
 ROAD_CLASSES = {"motorway", "trunk", "primary", "secondary", "tertiary", "unclassified", "residential", "living_street",
                 "service", "track", "motorway_link", "trunk_link", "primary_link", "secondary_link", "tertiary_link"}
 POWER = {"line", "minor_line"}
-MAX_LAKE_OUTLINE_M = 50000
+MAX_LAKE_OUTLINE_M = 50000   # relations with a longer outline are cut into pieces per cell (huge_pieces)
+LEVEL_EXTENT_M = 2048        # water areas wider or taller than a coarse tile get "rally:level" (lake_levels)
+LEVEL_INSET_M = 30           # the level is sampled this far inside the shore (the 20 m terrain blends shore and water)
+LEVEL_SAMPLES = 150          # about this many samples per lake
 ROAD_TAGS = ["highway", "name", "ref", "surface", "lanes", "bridge", "tunnel", "ford", "access", "motorroad", "oneway",
              "maxspeed", "layer", "junction", "width", "est_width"]
 LINE_TAGS = {"waterway": ["waterway", "name", "intermittent", "tunnel", "layer", "width"], "power": ["power"]}
@@ -179,9 +190,141 @@ def write_pieces(layer, store, work):
     return len(everyone), len(store)
 
 
-def bake(gpkg, work):
+def utm_extent(g):
+    """Width and height of a lat/lon geometry's UTM envelope, metres (from its four lat/lon box corners)."""
+    x0, y0, x1, y1 = g.bounds
+    xs, ys = to_utm.transform([x0, x1, x0, x1], [y0, y0, y1, y1])
+    return max(xs) - min(xs), max(ys) - min(ys)
+
+
+def level_points(utm):
+    """Sample points (E, N) inside a lake's UTM polygon, LEVEL_INSET_M from the shore where it is wide enough."""
+    inner = utm.buffer(-LEVEL_INSET_M)
+    if inner.is_empty or inner.area < 0.05 * utm.area:
+        inner = utm
+    step = max(20.0, (inner.area / LEVEL_SAMPLES) ** 0.5)
+    x0, y0, x1, y1 = inner.bounds
+    xs, ys = np.meshgrid(np.arange(x0 + step / 2, x1, step), np.arange(y0 + step / 2, y1, step))
+    xs, ys = xs.ravel(), ys.ravel()
+    keep = shapely.contains_xy(inner, xs, ys)
+    pts = list(zip(xs[keep], ys[keep]))
+    if len(pts) < 10:
+        pts += [tuple(shapely.get_coordinates(inner.representative_point())[0])]
+    return pts
+
+
+class GtdmHeights:
+    """Bilinear heights from the bundle's coarse terrain (data/dem/<i>_<j>.gtdm; no file: sea, 0), as the game's BundleDem."""
+    def __init__(self, folder):
+        self.folder, self.cells = folder, collections.OrderedDict()
+
+    def cell(self, i, j):
+        k = (i, j)
+        if k not in self.cells:
+            f = os.path.join(self.folder, f"{i}_{j}.gtdm")
+            self.cells[k] = bake_terrain.decode(open(f, "rb").read()) if os.path.exists(f) else None
+            if len(self.cells) > 64:
+                self.cells.popitem(last=False)
+        self.cells.move_to_end(k)
+        return self.cells[k]
+
+    def at(self, e, n):
+        i, j = int(e // CELL), int(n // CELL)
+        h = self.cell(i, j)
+        if h is None:
+            return 0.0
+        c, r = (e - CELL * i) / bake_terrain.SPACING, (n - CELL * j) / bake_terrain.SPACING
+        c0, r0 = min(int(c), bake_terrain.N - 2), min(int(r), bake_terrain.N - 2)
+        fc, fr = c - c0, r - r0
+        return float((h[r0, c0] * (1 - fc) + h[r0, c0 + 1] * fc) * (1 - fr) + (h[r0 + 1, c0] * (1 - fc) + h[r0 + 1, c0 + 1] * fc) * fr)
+
+
+def lake_levels(utms, dem, vrt):
+    """
+    Each lake's surface, metres: the 20th percentile of the terrain inside it (as the game's Water.LakeLevel, which then
+    adds its LakeLift), the higher of Kartverket's DTM 10 (gdallocationinfo on the VRT, nodata left out) and the bundle's
+    1 m-step coarse terrain the game draws (a surface rounded up there must not show through the water). Samples at 0 (sea,
+    outside Norway) are left out; a lake with no other sample gets None.
+    """
+    pts = [level_points(u) for u in utms]
+    flat = [p for ps in pts for p in ps]
+    dtm = None
+    if vrt and os.path.exists(vrt):
+        out = subprocess.run(["gdallocationinfo", "-valonly", "-geoloc", vrt], input="\n".join(f"{e:.1f} {n:.1f}" for e, n in flat),
+                             capture_output=True, text=True).stdout.split("\n")   # exit 1 when a point is off the VRT (an empty line)
+        dtm = [float(v) if v.strip() else -1e9 for v in out[:len(flat)]]
+        assert len(dtm) == len(flat), (len(dtm), len(flat))
+    gt = GtdmHeights(dem)
+    levels, k = [], 0
+    for ps in pts:
+        best = None
+        for src in ([dtm[k:k + len(ps)]] if dtm else []) + [[gt.at(e, n) for e, n in ps]]:
+            hs = [h for h in src if h > 0.05]
+            if not hs:
+                continue
+            hs.sort()
+            v = hs[int(len(hs) * 0.2)]
+            best = v if best is None else max(best, v)
+        levels.append(best)   # None: no terrain there (or none baked yet), no rally:level
+        k += len(ps)
+    return levels
+
+
+def split_holes(p):
+    """A polygon cut by vertical lines through its holes until none is left (the games draw outer rings only)."""
+    if not p.interiors:
+        return [p]
+    hx0, _, hx1, _ = shapely.Polygon(p.interiors[0]).bounds
+    x, (x0, y0, x1, y1) = (hx0 + hx1) / 2, p.bounds
+    out = []
+    for half in (shapely.box(x0 - 1, y0 - 1, x, y1 + 1), shapely.box(x, y0 - 1, x1 + 1, y1 + 1)):
+        for q in polygons(p.intersection(half)):
+            out += split_holes(q)
+    return out
+
+
+def polygons(g):
+    if g.is_empty:
+        return []
+    if g.geom_type == "Polygon":
+        return [g]
+    return [q for part in getattr(g, "geoms", []) for q in polygons(part)]   # lines and points of a touching cut: none
+
+
+def huge_pieces(obj, utm):
+    """
+    A lake too long to copy into every cell it touches (outline >= MAX_LAKE_OUTLINE_M: Mjøsa 390 km, Jonsvatnet 52 km), cut
+    at the cell edges (exactly: neighbouring pieces share their edge points, so they meet without a gap or an overlap) and
+    through its islands into hole-free pieces: [((i, j), Obj)], ids -(relation id * 65536 + k), tags as the relation's.
+    Simplified once before the cut (1 m, as the layer), so the cut edges are not moved afterwards; made valid (some OSM
+    lakes have touching or crossing rings, which GEOS cannot cut).
+    """
+    utm = shapely.MultiPolygon(polygons(shapely.make_valid(utm.simplify(SIMPLIFY_M["osmw"], preserve_topology=True))))
+    x0, y0, x1, y1 = utm.bounds
+    out = []
+    for i in range(int(x0 // CELL), int(x1 // CELL) + 1):
+        for j in range(int(y0 // CELL), int(y1 // CELL) + 1):
+            box = shapely.box(i * CELL, j * CELL, (i + 1) * CELL, (j + 1) * CELL)
+            for p in polygons(utm.intersection(box)):
+                for q in split_holes(p):
+                    if q.area < 1:
+                        continue
+                    xs, ys = q.exterior.xy
+                    lons, lats = to_utm_inv.transform(list(xs), list(ys))
+                    k = len(out)
+                    assert k < 65536
+                    out.append(((i, j), gtnd.Obj(-(obj.id * 65536 + k), gtnd.RELATION, [(0, list(zip(lons, lats)))], dict(obj.attrs))))
+    return out
+
+
+def to_utm_geom(g):
+    return shapely.transform(g, lambda c: np.column_stack(to_utm.transform(c[:, 0], c[:, 1])))
+
+
+def bake(gpkg, work, only=None, dem=None, vrt=None):
     c = sqlite3.connect(gpkg)
-    stores = {k: collections.defaultdict(list) for k in ("osmb", "osml", "osmw", "osmp", "roads")}
+    stores = {k: collections.defaultdict(list) for k in ("osmb", "osml", "osmw", "osmp", "roads") if not only or k in only}
+    big = []   # water areas wider than a coarse tile: (layer, obj, lat/lon geometry, outline >= MAX_LAKE_OUTLINE_M)
     t0 = time.time()
     line_cols = ["osm_id"] + ROAD_TAGS + ["waterway", "power", "intermittent"]
     sql = f"select geom, {', '.join(chr(34) + k + chr(34) for k in line_cols)} from lines where highway is not null or waterway is not null or power is not null"
@@ -196,6 +339,8 @@ def bake(gpkg, work):
         elif rec["power"] in POWER:
             layer, keys = "osmp", LINE_TAGS["power"]
         else:
+            continue
+        if layer not in stores:
             continue
         g = shapely.from_wkb(wkb_of(blob))
         if g.is_empty:
@@ -224,22 +369,39 @@ def bake(gpkg, work):
             layer = "osmw"
         else:
             continue
+        if layer not in stores:
+            continue
         g = shapely.from_wkb(wkb_of(blob))
         if g.is_empty:
             continue
         parts = rings(g)
-        if layer == "osmw" and outline_m(parts) >= MAX_LAKE_OUTLINE_M:
-            continue
         tags = tags_of([rec[k] for k in POLY_TAGS], POLY_TAGS)
         if way:
             obj = gtnd.Obj(int(rec["osm_way_id"]), gtnd.POLYGON, parts[:1], tags)
         else:
             tags["type"] = "multipolygon"
             obj = gtnd.Obj(int(rec["osm_id"]), gtnd.RELATION, parts, tags)
+        if tags.get("natural") == "water" and max(utm_extent(g)) > LEVEL_EXTENT_M:
+            big.append((layer, obj, g, not way and outline_m(parts) >= MAX_LAKE_OUTLINE_M))
+            continue
         add(stores[layer], obj, layer)
         n += 1
         if n % 500000 == 0:
             print(f"  polygons {n} {time.time() - t0:.0f}s", flush=True)
+    t1 = time.time()
+    utms = [to_utm_geom(g) for _, _, g, _ in big]
+    levels = lake_levels(utms, dem, vrt)
+    huge = 0
+    for (layer, obj, g, cut), utm, level in zip(big, utms, levels):
+        if level is not None:
+            obj.attrs["rally:level"] = f"{level:.2f}"
+        if cut:
+            for c, piece in huge_pieces(obj, utm):
+                stores[layer][c].append(piece)
+                huge += 1
+        else:
+            add(stores[layer], obj, layer)
+    print(f"  levels for {len(big)} water areas wider than {LEVEL_EXTENT_M} m, {sum(1 for b in big if b[3])} cut into {huge} pieces, {time.time() - t1:.0f}s", flush=True)
     for layer, store in stores.items():
         objs, cells = write_pieces(layer, store, work)
         print(f"{layer}: {objs} objects in {cells} cells", flush=True)
@@ -279,9 +441,12 @@ def main():
     ap.add_argument("--work", default=os.path.expanduser("~/rally-bake/work"))
     ap.add_argument("--out", default=os.path.expanduser("~/rally-bake/data"))
     ap.add_argument("--join-only", action="store_true")
+    ap.add_argument("--layers", help="comma-separated layers to bake again (default: all)")
+    ap.add_argument("--dem", default=os.path.expanduser("~/rally-bake/data/dem"))
+    ap.add_argument("--vrt", default=os.path.expanduser("~/rally-bake/work/dem/dtm10.vrt"))
     a = ap.parse_args()
     if not a.join_only:
-        bake(a.gpkg, a.work)
+        bake(a.gpkg, a.work, set(a.layers.split(",")) if a.layers else None, a.dem, a.vrt)
     join(a.work, a.out)
 
 

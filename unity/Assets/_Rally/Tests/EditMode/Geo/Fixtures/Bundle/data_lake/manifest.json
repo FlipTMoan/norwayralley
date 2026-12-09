@@ -1,0 +1,23 @@
+{
+ "format": 2,
+ "cell": 8192,
+ "built": "fixture",
+ "sources": {},
+ "attribution": "test fixture",
+ "groups": {
+  "osm": {
+   "layers": [
+    "osmb",
+    "osml",
+    "osmp",
+    "osmw"
+   ],
+   "cells": [
+    "31_828",
+    "31_829",
+    "32_828",
+    "32_829"
+   ]
+  }
+ }
+}

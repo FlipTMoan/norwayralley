@@ -39,7 +39,6 @@ namespace Rally.Gameplay
         public GameObject CarPrefab;
         [Tooltip("The cars on the start-screen chooser, in order (each prefab's CarController.Kind says which car it is). The choice is kept in localStorage rally.car.")]
         public GameObject[] CarPrefabs;
-        public ActorSetSO ActorSet;
         [Tooltip("Road ribbon materials: sub-mesh 0 tarmac, 1 gravel (RibbonMesh).")]
         public Material TarmacMaterial, GravelMaterial;
 
@@ -57,7 +56,7 @@ namespace Rally.Gameplay
         public string EditorQuery = "?drive=59.0320,6.0650";
 
         [Header("Stage")]
-        [Range(0, 6)] [Tooltip("Animal / people encounters per km of stage (0 = none).")]
+        [Range(0, 6)] [Tooltip("Animal density: moose on the wildlife danger stretches (× SpawnRules.ZoneDensity per km), muskox herds in Dovrefjell (× MuskoxDensity per km); 0 = none.")]
         public float ActorDensity = 2f;
         [Tooltip("Metres between the car and a fine tile's edge under which the tile waits (≤ 3 s) before replacing the coarse ground.")]
         public float FineTileHoldDistance = 30f;
@@ -151,7 +150,7 @@ namespace Rally.Gameplay
         public RoadArrow Arrow => arrow;
         public FinishGate Gate => gate;
         ActorManager actors;
-        readonly Dictionary<CrossingActor, ActorView> actorViews = new Dictionary<CrossingActor, ActorView>();
+        readonly Dictionary<CrossingActor, AnimalView> actorViews = new Dictionary<CrossingActor, AnimalView>();
         Session session;
         string kindName = "porsche";
 
@@ -201,10 +200,7 @@ namespace Rally.Gameplay
                 Hud.DebugTapped += () => Hud.DebugVisible = !Hud.DebugVisible;
                 Hud.CarClicked += ChooseCar;
                 Hud.MenuClicked += BackToMenu;
-                Hud.RouteDriveClicked += DriveSavedRoute;
-                Hud.RouteRenamed += RenameSavedRoute;
-                Hud.RouteDeleteClicked += DeleteSavedRoute;
-                Hud.TouristDriveClicked += DriveTouristRoute;
+                Hud.RepairClicked += k => TryRepair((RepairKind)k);
                 logWindow = Hud.GetComponent<Rally.UI.LogWindow>();
             }
             LoadSettings();
@@ -1189,23 +1185,31 @@ namespace Rally.Gameplay
 
         void AddSectorPlans(int sector, float s0, float s1)
         {
-            if (actors == null) actors = new ActorManager(link.Seed ^ 0x5EEDUL, RoadAt);
-            float latitude = (float)Proj.ToLatLon(anchor).Lat;
-            if (surfaceSource == null) { actors.AddPlans(SpawnRules.Plan(link.Seed, sector, s0, s1, CoverAt, PavedAt, latitude, ActorDensity)); return; }
-            PlanWithWildlife(actors, sector, s0, s1, latitude);
+            if (actors == null) actors = new ActorManager(RoadAt);
+            // Muskox: only in the Dovrefjell range, from the route alone (no data needed).
+            var herds = SpawnRules.PlanMuskox(link.Seed, sector, s0, s1, InMuskoxArea, ActorDensity);
+            if (herds.Count > 0) { actors.AddPlans(herds); RallyLog.Info($"actors: {herds.Count} muskox planned in sector {sector} (Dovrefjell)"); }
+            if (surfaceSource == null) return;   // no wildlife stretches without NVDB: no moose
+            PlanWithWildlife(actors, sector, s0, s1);
+        }
+
+        bool InMuskoxArea(float s)
+        {
+            var u = FloatingOrigin.ToUtm(route.SampleAtDistance(s).XZ);
+            return SpawnRules.InMuskoxArea(u.E, u.N);
         }
 
         /// <summary>Metres from the route within which a wildlife danger stretch (NVDB 291) counts as the road's own.</summary>
         const float WildlifeReach = 40f;
 
         /// <summary>
-        /// A sector's encounters with the wildlife danger stretches along it (NVDB 291 Viltfare, from the bundle or NVDB): moose
-        /// where it says Elg, three times as often (SpawnRules.WildlifeBoost). Planned when the stretches are in, which is well
-        /// before the car gets there (actors appear 350 m ahead); without them (offline, NVDB down) the sector is planned as before.
+        /// A sector's moose: only on the wildlife danger stretches along it (NVDB 291 Viltfare, from the bundle or NVDB, any
+        /// species), at random gaps (SpawnRules.Plan). Planned when the stretches are in, which is well before the car gets
+        /// there (moose appear 350 m ahead); without them (offline, NVDB down) or without a stretch the sector has none.
         /// </summary>
-        async void PlanWithWildlife(ActorManager owner, int sector, float s0, float s1, float latitude)
+        async void PlanWithWildlife(ActorManager owner, int sector, float s0, float s1)
         {
-            Func<float, ActorKind?> wildlifeAt = null;
+            Func<float, bool> inZone = null;
             try
             {
                 double minE = double.MaxValue, minN = double.MaxValue, maxE = double.MinValue, maxN = double.MinValue;
@@ -1221,35 +1225,35 @@ namespace Rally.Gameplay
                     var b = new Bounds25833(minE - WildlifeReach, minN - WildlifeReach, maxE + WildlifeReach, maxN + WildlifeReach);
                     using var cts = new CancellationTokenSource(NvdbSource.TimeoutMs);
                     var stretches = await surfaceSource.FetchWildlife(b, cts.Token);
-                    if (stretches.Count > 0) wildlifeAt = WildlifeAlong(samples, stretches);
+                    if (stretches.Count > 0) inZone = WildlifeAlong(samples, stretches);
                 }
             }
-            catch (Exception e) { RallyLog.Info($"actors: wildlife stretches unavailable ({e.Message}); sector {sector} planned without them"); }
-            if (owner != actors) return;   // a new stage or a restart since: its own plans are in
-            owner.AddPlans(SpawnRules.Plan(link.Seed, sector, s0, s1, CoverAt, PavedAt, latitude, ActorDensity, wildlifeAt));
+            catch (Exception e) { RallyLog.Info($"actors: wildlife stretches unavailable ({e.Message}); no moose in sector {sector}"); }
+            if (owner != actors || inZone == null) return;   // a new stage or a restart since (its own plans are in), or no stretch
+            var plans = SpawnRules.Plan(link.Seed, sector, s0, s1, inZone, ActorDensity);
+            RallyLog.Info($"actors: {plans.Count} moose planned in sector {sector}");
+            owner.AddPlans(plans);
         }
 
-        /// <summary>Route s → the species of the wildlife stretch within <see cref="WildlifeReach"/> of the route there (samples every 25 m).</summary>
-        static Func<float, ActorKind?> WildlifeAlong(List<(float s, Utm33 p)> samples, List<NvdbSource.WildlifeStretch> stretches)
+        /// <summary>Route s → true where a wildlife stretch (any species) lies within <see cref="WildlifeReach"/> of the route (samples every 25 m).</summary>
+        static Func<float, bool> WildlifeAlong(List<(float s, Utm33 p)> samples, List<NvdbSource.WildlifeStretch> stretches)
         {
-            var kinds = new ActorKind?[samples.Count];
+            var zone = new bool[samples.Count];
             int hits = 0;
             for (int i = 0; i < samples.Count; i++)
             {
                 var p = samples[i].p;
                 foreach (var w in stretches)
                 {
-                    var kind = SpawnRules.WildlifeKind(w.Species);
-                    if (kind == null) continue;
-                    for (int k = 0; k + 1 < w.Points.Count; k++)
-                        if (DistanceToSegment(p, w.Points[k], w.Points[k + 1]) < WildlifeReach) { kinds[i] = kind; break; }
-                    if (kinds[i] != null) { hits++; break; }
+                    for (int k = 0; k + 1 < w.Points.Count && !zone[i]; k++)
+                        zone[i] = DistanceToSegment(p, w.Points[k], w.Points[k + 1]) < WildlifeReach;
+                    if (zone[i]) { hits++; break; }
                 }
             }
             if (hits == 0) return null;
             float s0 = samples[0].s;
             RallyLog.Info($"actors: {hits * SpawnRules.SampleStep / 1000f:0.0} km of wildlife danger stretches along the sector");
-            return s => { int i = (int)math.round((s - s0) / SpawnRules.SampleStep); return i >= 0 && i < kinds.Length ? kinds[i] : null; };
+            return s => { int i = (int)math.round((s - s0) / SpawnRules.SampleStep); return i >= 0 && i < zone.Length && zone[i]; };
         }
 
         static double DistanceToSegment(Utm33 p, Utm33 a, Utm33 b)
@@ -1265,32 +1269,6 @@ namespace Rally.Gameplay
         {
             var p = route.SampleAtDistance(s);
             return new RoadPoint(p.XZ, p.Yaw, route.RoadWidth);
-        }
-
-        bool PavedAt(float s) => route.Nearest(route.SampleAtDistance(s).XZ, 40f).Surface == Surface.Asphalt;
-
-        /// <summary>
-        /// Actors.CoverKind from what the world knows beside the road: water first, then SR16 crown cover (forest),
-        /// OSM houses (settlement), height above the tree line (open fjell), else pasture. Unknown while the tile
-        /// is not in, which SpawnRules treats as "nothing lives here".
-        /// </summary>
-        CoverKind CoverAt(float s, float side)
-        {
-            var rp = RoadAt(s);
-            var xz = rp.Xz + rp.Left * side * (rp.HalfWidth + 8f);
-            var u = FloatingOrigin.ToUtm(xz);
-            if (!world.IsLoaded(xz)) return CoverKind.Unknown;
-            if (world.WaterAt(xz).Depth > 0.3f) return CoverKind.Water;
-            var cover = world.CoverAt(u);
-            if (cover != null && cover.DensityAt(u) > 0.25f) return CoverKind.Forest;
-            var houses = world.BuildingsAt(u);
-            if (houses != null)
-            {
-                int near = 0;
-                foreach (var b in houses.Boxes) if (math.distancesq(b.Centre, new double2(u.E, u.N)) < 80.0 * 80.0 && ++near >= 2) return CoverKind.Settlement;
-            }
-            if (world.CarvedHeightAt(u) > world.TreeLineAt(u)) return CoverKind.OpenFjell;
-            return CoverKind.Pasture;
         }
 
         #endregion
@@ -1355,7 +1333,7 @@ namespace Rally.Gameplay
             if (Sky != null && Sky.Sun != null) RenderSettings.sun = Sky.Sun;
             if (Sky != null) Sky.LatitudeDeg = (float)Proj.ToLatLon(anchor).Lat;
             if (Ghosts != null) Ghosts.ToWorld = WireToWorld;
-            if (actors == null) actors = new ActorManager(link.Seed ^ 0x5EEDUL, RoadAt);
+            if (actors == null) actors = new ActorManager(RoadAt);
             actors.Spawned += OnActorSpawned;
             actors.Retired += OnActorRetired;
             actors.Hit += OnActorHit;
@@ -1394,7 +1372,7 @@ namespace Rally.Gameplay
             flow.Restart();
         }
 
-        /// <summary>The car repaired on the start line and the stage's animals and people planned again (Restart, ToMenu).</summary>
+        /// <summary>The car repaired on the start line and the stage's animals planned again (Restart, ToMenu).</summary>
         void ResetToStart()
         {
             car.Repair();
@@ -1405,14 +1383,7 @@ namespace Rally.Gameplay
 
         void OnActorSpawned(CrossingActor a)
         {
-            var prefab = ActorSet != null ? ActorSet.PrefabFor(a.Spec.Kind) : null;
-            if (prefab == null) return;
-            var go = Instantiate(prefab, world.Root);
-            go.layer = RallyLayers.Actors;
-            if (!go.TryGetComponent<ActorView>(out var view)) view = go.AddComponent<ActorView>();
-            view.Actor = a;
-            view.GroundHeight = world.HeightAt;
-            actorViews[a] = view;
+            actorViews[a] = AnimalView.Create(a, world.Root, world.HeightAt, RallyLayers.Actors);
         }
 
         void OnActorRetired(CrossingActor a)
@@ -1542,6 +1513,7 @@ namespace Rally.Gameplay
             float carS = q.S;
             PrefetchStage(carS);
             UpdateStream(carS, FloatingOrigin.ToUtm(s.Pos), s.Yaw);
+            UpdateRepair(ref s, dt);
             if (!s.OnRoad && !holding) flow.AddOffroad(s.Speed * dt);   // penalty seconds per km off the road (GameFlow)
 
             actors.Update(dt, carS, s.Pos.xz, s.Speed, CarSim.CarRadius);
@@ -1826,6 +1798,7 @@ namespace Rally.Gameplay
         bool loadCheckAuto;          // the automatic showing is done for this stage
         float loadCheckSince = -1f, loadCheckHideAt = -1f, nextLoadCheck;
         bool loadCheckWired;
+        bool loadCheckByKey;         // opened with L: stays until closed; an automatic one closes itself once all is in
         public const float LoadCheckSettleS = 30f;
 
         List<LoadCheck.Row> LoadRows()
@@ -1835,8 +1808,9 @@ namespace Rally.Gameplay
         }
 
         /// <summary>
-        /// The load check, from ShowProgress: once the start screen is up, as soon as everything wanted is in (shown 8 s, then it
-        /// closes) or after <see cref="LoadCheckSettleS"/> s with something still missing (stays until CLOSE); refreshed while open.
+        /// The load check, from ShowProgress: after <see cref="LoadCheckSettleS"/> s with something still missing it opens and is
+        /// refreshed while open; it closes itself as soon as everything is in. When all loads in time it never shows: an ALL LOADED
+        /// window over the road while driving was only in the way (owner, 2026-12-08). L opens it at any time (stays until closed).
         /// </summary>
         void UpdateLoadCheck(bool loading)
         {
@@ -1853,17 +1827,22 @@ namespace Rally.Gameplay
                 {
                     loadCheckAuto = true;
                     RallyLog.Info("load check: " + LoadCheck.Text(rows));
-                    ShowLoadCheck(rows);
-                    loadCheckHideAt = missing ? -1f : now + 8f;
+                    if (missing) { loadCheckByKey = false; ShowLoadCheck(rows); }
+                    loadCheckHideAt = -1f;
                 }
                 return;
             }
             if (!Hud.LoadCheckVisible) return;
             if (loadCheckHideAt > 0f && now >= loadCheckHideAt) { Hud.HideLoadCheck(); loadCheckHideAt = -1f; return; }
-            if (now >= nextLoadCheck) { nextLoadCheck = now + 0.5f; ShowLoadCheck(LoadRows()); }
+            if (now >= nextLoadCheck)
+            {
+                nextLoadCheck = now + 0.5f;
+                if (ShowLoadCheck(LoadRows()) && !loadCheckByKey) Hud.HideLoadCheck();   // everything in now: out of the way
+            }
         }
 
-        void ShowLoadCheck(List<LoadCheck.Row> rows)
+        /// <summary>Shows (or refreshes) the load check; true when everything is loaded (ALL LOADED, nothing to retry).</summary>
+        bool ShowLoadCheck(List<LoadCheck.Row> rows)
         {
             // Not in yet is MISSING only when it is stuck: a data type whose service is paused, or signs not placed with nothing
             // left in the build queue. Otherwise it is still on its way (IN PROGRESS): the lane is asking, or the tile waits its turn.
@@ -1880,6 +1859,7 @@ namespace Rally.Gameplay
             }
             bool dropped = false; foreach (var d in overlays.Values) if (d.SignsOffRoad > 0) { dropped = true; break; }
             Hud.ShowLoadCheck(stuck ? "LOAD CHECK - SOME DATA MISSING" : loading ? "LOAD CHECK - STILL LOADING" : "LOAD CHECK - ALL LOADED", lines, stuck || loading || dropped);
+            return !(stuck || loading || dropped);
         }
 
         /// <summary>L: the load check on / off.</summary>
@@ -1888,6 +1868,7 @@ namespace Rally.Gameplay
             if (Hud == null || world == null || fetch == null) return;
             if (Hud.LoadCheckVisible) { Hud.HideLoadCheck(); return; }
             loadCheckHideAt = -1f;
+            loadCheckByKey = true;
             ShowLoadCheck(LoadRows());
         }
 
@@ -1933,7 +1914,7 @@ namespace Rally.Gameplay
 
         #endregion
 
-        #region Controls (main.js:1467 keys, start-screen options, route map, debug window)
+        #region Controls (main.js:1467 keys, start-screen options, route screen, debug window)
 
         // Saved per browser like the JS (localStorage): gearbox, sliding level, mute. Only G / the GEARBOX button saves the
         // gearbox: a Q/E press switches to manual for this visit only, so nobody comes back to a box stuck in 1st.
@@ -2043,6 +2024,11 @@ namespace Rally.Gameplay
                 if (gp.dpad.left.wasPressedThisFrame) ChooseCar(carIndex - 1);
                 if (gp.dpad.right.wasPressedThisFrame) ChooseCar(carIndex + 1);
             }
+            if (gp != null && car != null && (Hud == null || !Hud.HelpVisible))
+            {
+                if (gp.buttonWest.wasPressedThisFrame) TryRepair(RepairKind.Wheel);      // X: the spare wheel
+                if (gp.buttonNorth.wasPressedThisFrame) TryRepair(RepairKind.Radiator);  // Y: the radiator patch
+            }
             var kb = Keyboard.current;
             if (kb == null || (Hud != null && Hud.IsTyping)) return;
             if (Hud != null)
@@ -2063,8 +2049,53 @@ namespace Rally.Gameplay
             if (kb.f10Key.wasPressedThisFrame || kb.f3Key.wasPressedThisFrame) { if (Hud != null) Hud.DebugVisible = !Hud.DebugVisible; }
             if (kb.escapeKey.wasPressedThisFrame) BackToMenu();
             if (car == null || flow.Phase == Phase.Loading) return;
+            if (kb.tKey.wasPressedThisFrame) TryRepair(RepairKind.Wheel);       // roadside repair: T the spare wheel, F the radiator patch
+            if (kb.fKey.wasPressedThisFrame) TryRepair(RepairKind.Radiator);
+            // Testing aid, only while the debug window (F10) is open: F8 bursts the front-left tyre and holes the radiator, to try
+            // the roadside repair without a crash (it only ever hurts the car).
+            if (kb.f8Key.wasPressedThisFrame && Hud != null && Hud.DebugVisible) { car.State.Damage.Puncture(0); car.State.Damage.Radiator = math.max(car.State.Damage.Radiator, 0.3f); RallyLog.Info("dev: F8 flat tyre + radiator leak"); }
             if (kb.rKey.wasPressedThisFrame) { Restart(); Say("RESTART", 1.5f); }
             if (kb.nKey.wasPressedThisFrame && flow.Phase != Phase.Intro) ScoutNewStage();
+        }
+
+        /// <summary>T / F, gamepad X / Y, the HUD's repair buttons: start a roadside repair if it is offered (RoadsideRepair).</summary>
+        void TryRepair(RepairKind k)
+        {
+            if (car == null) return;
+            ref var s = ref car.State;
+            if (!flow.Repair.Begin(k, flow.Phase, s.Speed, s.Grounded, s.Damage)) return;
+            car.Frozen = true;
+            RallyLog.Info(FormattableString.Invariant($"repair: {(k == RepairKind.Wheel ? $"changing a wheel ({s.Damage.FlatCount} flat)" : $"patching the radiator (leak {s.Damage.Radiator * 100f:0}%)")}, car held {RoadsideRepair.HoldSeconds(k):0} s, +{RoadsideRepair.PenaltySeconds(k):0} s on the clock"));
+        }
+
+        static readonly string[] WheelNames = { "front-left", "front-right", "rear-left", "rear-right" };
+
+        /// <summary>
+        /// Every frame on a stage: the repair under way counts down and the car stays held while it lasts (with the LOADING AHEAD
+        /// hold, GameController.Streaming.cs); a finished one is logged and said. The HUD's repair panel is filled here too.
+        /// </summary>
+        void UpdateRepair(ref CarState s, float dt)
+        {
+            var r = flow.Repair;
+            int flatsBefore = s.Damage.Flats;
+            var done = r.Update(dt, ref s.Damage, flow);
+            if (flow.Phase == Phase.Racing) car.Frozen = holding || r.Holding;
+            if (done == RepairKind.Wheel)
+            {
+                int fixedWheel = math.tzcnt(flatsBefore & ~s.Damage.Flats);
+                RallyLog.Info(FormattableString.Invariant($"repair: spare wheel fitted ({WheelNames[math.clamp(fixedWheel, 0, 3)]}), flats left {s.Damage.FlatCount}, +{RoadsideRepair.WheelPenaltySeconds:0} s"));
+                Say(FormattableString.Invariant($"SPARE WHEEL FITTED +{RoadsideRepair.WheelPenaltySeconds:0} S"), 3f);
+            }
+            else if (done == RepairKind.Radiator)
+            {
+                RallyLog.Info(FormattableString.Invariant($"repair: radiator patched, engine damage stays at {s.Damage.Engine * 100f:0}%, +{RoadsideRepair.RadiatorPenaltySeconds:0} s"));
+                Say(FormattableString.Invariant($"RADIATOR PATCHED +{RoadsideRepair.RadiatorPenaltySeconds:0} S"), 3f);
+            }
+            hud.RepairWheel = (int)r.Option(RepairKind.Wheel, flow.Phase, s.Speed, s.Grounded, s.Damage);
+            hud.RepairRadiator = (int)r.Option(RepairKind.Radiator, flow.Phase, s.Speed, s.Grounded, s.Damage);
+            hud.RepairInfo = r.Active == RepairKind.Wheel ? FormattableString.Invariant($"CHANGING WHEEL ... +{RoadsideRepair.WheelPenaltySeconds:0} S")
+                : r.Active == RepairKind.Radiator ? FormattableString.Invariant($"PATCHING RADIATOR ... +{RoadsideRepair.RadiatorPenaltySeconds:0} S") : "";
+            hud.RepairProgress = r.Progress;
         }
 
         void ToggleGearbox()
@@ -2133,10 +2164,13 @@ namespace Rally.Gameplay
             catch (Exception e) { RallyLog.Error("stage load failed: " + e); Say("Could not load that stage: " + e.Message, 6f); }
         }
 
-        /// <summary>The route map (web template, Leaflet): opens on the current start/finish with the stage line drawn.</summary>
+        /// <summary>
+        /// CHOOSE ROUTE (web template): the Leaflet map with the place search, MY ROUTES and the national tourist routes on one
+        /// screen; opens on the current start/finish with the stage line drawn.
+        /// </summary>
         void OpenMap()
         {
-            if (Application.platform != RuntimePlatform.WebGLPlayer) { Say("The route map needs the web build", 3f); RallyLog.Info("map: the Leaflet route map only exists in the web build"); return; }
+            if (Application.platform != RuntimePlatform.WebGLPlayer) { Say("CHOOSE ROUTE needs the web build", 3f); RallyLog.Info("map: the route screen (Leaflet map, MY ROUTES, tourist routes) only exists in the web build"); return; }
             mapOpen = true;
             var o = new Dictionary<string, object>();
             var start = car != null ? Proj.ToLatLon(FloatingOrigin.ToUtm(car.State.Pos)) : link.A;
@@ -2257,6 +2291,7 @@ namespace Rally.Gameplay
                         }
                         break;
                     }
+                    case "tourist": CloseMap(); DriveTouristRoute(e.Str("id")); break;
                     case "close": mapOpen = false; break;
                     case "miniClose": miniOpen = false; break;
                 }

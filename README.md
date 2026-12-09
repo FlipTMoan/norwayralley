@@ -4,7 +4,7 @@ A browser arcade rally game on real 1 m Norwegian terrain: the bundled
 Preikestolen (Lysefjorden) DTM from Kartverket, plus on-demand worlds generated
 anywhere in Norway straight from the national height model. Low-poly
 PS1-style visuals, drift-heavy arcade physics, generated rally stages, and
-real-road routing through OSRM from a map you open by clicking the minimap.
+real-road routing through OSRM from the CHOOSE ROUTE screen (start screen button, or click the minimap).
 
 **Grand Tour Norway (Unity):** [install Unity and run the game on Linux](unity/README.md#install-unity-and-run-the-game-on-linux)
 
@@ -59,11 +59,13 @@ always serve it over http. Everything the game needs at runtime is either in
 | `1` / `2` / `3` | Camera: straight above / chase / driver's seat (`C` cycles) |
 | `M` | Mute sound |
 | `F10` (or `F3`) | Debug window: coordinates, altitude, heading, ground/road/water state, fps, draw calls, streaming and cache stats. On a phone: tap the speedometer three times quickly, or open the game with `?debug=1` in the address |
-| `Esc` | Close the route map, or back to the start screen (MENU) |
+| `Esc` | Close CHOOSE ROUTE, or back to the start screen (MENU) |
 
 | `P` | Learn the steering wheel's pedals again |
 
-On the start screen, NATIONAL TOURIST ROUTE: type or pick one of the 18 routes and DRIVE for a stage along it.
+CHOOSE ROUTE (start screen) is one screen for every way to pick a stage: the map with START / FINISH place search, your
+saved routes and the NATIONAL TOURIST ROUTES (beside the map, under it on a phone: SEARCH narrows the 18 routes, DRIVE
+makes a stage along the tourist road itself, at most its first 30 km; the status line says when it is cut short).
 
 Touch controls appear automatically on narrow screens.
 
@@ -97,8 +99,11 @@ shaders and shadows…" on the loading screen and is the slowest one-time step.
 
 ## Make your own route
 
-**Click the minimap** (bottom right) to open the route map, a Leaflet /
-OpenStreetMap picker covering the whole country. Click a start and a finish
+**CHOOSE ROUTE** on the start screen (or a click on the minimap, bottom right, while driving) opens the route screen: a
+Leaflet / OpenStreetMap picker covering the whole country, with the saved routes under it and the National Tourist
+Routes beside it (under it on a phone). Type a town or place name in the START or FINISH box (Kartverket's place-name
+register, towns and villages first, e.g. "Geiranger — tettsted, Stranda"; ↑ ↓ Enter Esc) and the pin goes there and
+snaps to the nearest road, like a click. Click a start and a finish
 **anywhere in Norway**, or type `lat, lon` in the field and press Enter to
 place the next pin. Choose how to route:
 
@@ -201,8 +206,8 @@ builder still works only inside the loaded world.
   `public/terrain/scenes/index.json` and each scene's `scene.json` /
   `index.json`, then loads its DTM and optional `basemap_kv_topo.jpg`. Open
   another scene with `?scene=<name>`.
-- **Route map**: click the minimap, pick two points anywhere in Norway (or
-  type them), and let OSRM or the off-road A* router build the stage.
+- **CHOOSE ROUTE**: one screen (start screen button or the minimap) with the map (pick two points anywhere in Norway,
+  or type them, and let OSRM or the off-road A* router build the stage), the saved routes and the National Tourist Routes.
 - **Two cars**: the Porsche 911 (rear drive) and the Formula Offroad buggy
   (1 200 hp, 4WD, paddle tyres). At sliding levels 0 and 1 the buggy is
   deliberately planted: more lateral grip, less throttle kick and wander,
@@ -342,7 +347,8 @@ src/terrain.js             GeoTIFF loading, height field, road carving, minimap
 src/lod.js                 chunked terrain quadtree/LOD with edge skirts
 src/worldgen.js            Kartverket WCS DEM fetch + on-demand world generation
 src/car.js                 car model, suspension, tyre model and gearbox
-src/map.js                 Leaflet 2D route picker
+src/map.js                 CHOOSE ROUTE screen: Leaflet map, place search, saved and tourist routes
+src/places.js              place-name search (Kartverket stedsnavn) for the START / FINISH boxes
 src/log.js                 logging, timing spans and the performance watchdog
 src/stage.js               A*, route sampling, OSRM, road/gate visuals
 src/retro.js               PS1-style post-processing

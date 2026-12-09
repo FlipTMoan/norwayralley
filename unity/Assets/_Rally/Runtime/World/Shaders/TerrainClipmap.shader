@@ -71,8 +71,8 @@ Shader "Rally/TerrainClipmap"
         // Rings coarser than 2 m cannot draw the road's flat band edge where it is (a 4–16 m triangle from a vertex on
         // the band to one down an embankment sagged under the ribbon edge: the road floated). So a vertex off the band
         // with a grid neighbour on it (±x, ±z and the two neighbours across the triangles' split diagonal) takes their
-        // height: the band grows by up to one cell and every triangle that holds the ribbon edge is flat at road height,
-        // embankment or cutting. Clipmap.DrawnHeight is the CPU twin (tests, PreviewShots).
+        // height (the lowest of them): the band grows by up to one cell and every triangle that holds the ribbon edge is at
+        // road height or under it, embankment or cutting. Clipmap.DrawnHeight is the CPU twin (tests, PreviewShots).
         float3 DisplacedPosition(Attributes v, out float3 normalWS, out float found)
         {
             float cell = _Level.z;
@@ -93,13 +93,32 @@ Shader "Rally/TerrainClipmap"
             normalWS = normalize(float3(hx0 - hx1, 2 * cell, hz0 - hz1));
             if (m < 0.75)
             {
+                // The lowest of the neighbours on the band, not their mean: the mean mixed in another road's band (a hillside
+                // road 60 m above, one cell away on the 32 m ring: the vertex 12 m over the road below) and, on a grade, a band
+                // point a cell further up the road (the 16 m ring 3 m over a 20 % track). The lowest errs under the road,
+                // which the ribbon's skirt covers, never over it (2026-12-09, RoadCoverTests).
                 float hd0 = GroundHeightMask(wxz + float2(cell, -cell), f, md0), hd1 = GroundHeightMask(wxz + float2(-cell, cell), f, md1);
-                float4 on = step(0.75, float4(mx0, mx1, mz0, mz1));
-                float2 onD = step(0.75, float2(md0, md1));
-                float n = dot(on, 1) + onD.x + onD.y;
-                if (n > 0)
+                const float none = 1e9;
+                float lo = min(min(min(mx0 >= 0.75 ? hx0 : none, mx1 >= 0.75 ? hx1 : none), min(mz0 >= 0.75 ? hz0 : none, mz1 >= 0.75 ? hz1 : none)),
+                               min(md0 >= 0.75 ? hd0 : none, md1 >= 0.75 ? hd1 : none));
+                // The band seen between the vertices too, at the half-way points of the six edges (quarter points from 64 m
+                // cells): a band narrower than the cell can lie between them (a track in a cutting at the 16 m ring), and on a
+                // grade the nearer band points are the truer height for this vertex.
+                float quarter = cell > 32.5 ? 1 : 0;
+                for (int s = 1; s <= 3; s++)
                 {
-                    h = (dot(on, float4(hx0, hx1, hz0, hz1)) + dot(onD, float2(hd0, hd1))) / n;
+                    if (quarter == 0 && s != 2) continue;
+                    float t = s * 0.25 * cell, hs, ms;
+                    hs = GroundHeightMask(wxz + float2(t, 0), f, ms);  if (ms >= 0.75) lo = min(lo, hs);
+                    hs = GroundHeightMask(wxz - float2(t, 0), f, ms);  if (ms >= 0.75) lo = min(lo, hs);
+                    hs = GroundHeightMask(wxz + float2(0, t), f, ms);  if (ms >= 0.75) lo = min(lo, hs);
+                    hs = GroundHeightMask(wxz - float2(0, t), f, ms);  if (ms >= 0.75) lo = min(lo, hs);
+                    hs = GroundHeightMask(wxz + float2(t, -t), f, ms); if (ms >= 0.75) lo = min(lo, hs);
+                    hs = GroundHeightMask(wxz + float2(-t, t), f, ms); if (ms >= 0.75) lo = min(lo, hs);
+                }
+                if (lo < none)
+                {
+                    h = lo;
                     normalWS = normalize(lerp(normalWS, float3(0, 1, 0), 0.5));
                 }
             }

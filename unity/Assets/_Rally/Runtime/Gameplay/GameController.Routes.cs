@@ -6,7 +6,6 @@ using System.Threading.Tasks;
 using Rally.Core;
 using Rally.Geo;
 using Rally.Roads;
-using Rally.UI;
 using Rally.World;
 using UnityEngine;
 
@@ -38,7 +37,7 @@ namespace Rally.Gameplay
         List<NvdbSource.TouristRoute> touristRoutes;
 
         /// <summary>
-        /// NATIONAL TOURIST ROUTES on the start screen (NVDB 777, the bundle's global file or one NVDB request): loaded once, as soon
+        /// NATIONAL TOURIST ROUTES on the route screen (CHOOSE ROUTE; NVDB 777, the bundle's global file or one NVDB request): loaded once, as soon
         /// as the first stage has its NVDB source; DRIVE makes a stage from one end of the route to the other (OSRM, like a route
         /// from place names). Offline or with NVDB down the list stays hidden.
         /// </summary>
@@ -47,15 +46,15 @@ namespace Rally.Gameplay
             // Frames, not Task.Delay: that needs a timer thread, and the web build has none (the list never came, 2026-12-08).
             float giveUp = Time.realtimeSinceStartup + 60f;
             while (surfaceSource == null && Time.realtimeSinceStartup < giveUp) await Task.Yield();
-            if (surfaceSource == null || Hud == null) return;
+            if (surfaceSource == null) return;
             try
             {
                 using var cts = new CancellationTokenSource(NvdbSource.TimeoutMs * 3);
                 touristRoutes = await surfaceSource.FetchTouristRoutes(cts.Token);
-                var rows = new List<HudController.RouteRow>();
+                var rows = new List<object>();
                 foreach (var r in touristRoutes)
-                    rows.Add(new HudController.RouteRow { Id = r.Id.ToString(System.Globalization.CultureInfo.InvariantCulture), Name = r.Name, Info = FormattableString.Invariant($"{r.LengthKm:0} km of road") });
-                Hud.SetTouristRoutes(rows);
+                    rows.Add(new Dictionary<string, object> { { "id", r.Id.ToString(System.Globalization.CultureInfo.InvariantCulture) }, { "name", r.Name }, { "info", FormattableString.Invariant($"{r.LengthKm:0} km of road") } });
+                BrowserDom.MapSetTourist(Json.Stringify(rows));
                 RallyLog.Info($"routes: {touristRoutes.Count} national tourist routes");
             }
             catch (Exception e) { RallyLog.Info($"routes: national tourist routes unavailable ({e.Message})"); }
@@ -275,15 +274,9 @@ namespace Rally.Gameplay
         {
             if (routes == null) return;
             string note = persisted == false ? "downloads may be cleared by the browser (storage not made persistent)" : "";
-            var rows = new List<HudController.RouteRow>();
             var json = new List<object>();
             foreach (var r in routes.Routes)
-            {
-                string info = r.Info();
-                rows.Add(new HudController.RouteRow { Id = r.Id, Name = r.Name, Info = info });
-                json.Add(new Dictionary<string, object> { { "id", r.Id }, { "name", r.Name }, { "info", info } });
-            }
-            Hud?.SetRoutes(rows, note);
+                json.Add(new Dictionary<string, object> { { "id", r.Id }, { "name", r.Name }, { "info", r.Info() } });
             BrowserDom.MapSetRoutes(Json.Stringify(json), note);
         }
 

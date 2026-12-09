@@ -16,5 +16,8 @@ namespace Rally.UI
         public string Parts;             // badly hurt systems: "ENGINE · SUSPENSION", "" when none
         public string SlowReason;        // why the car is held back: "OFF ROAD - MAX 50 KM/H", "" when nothing limits it
         public string Status;            // loading / service messages
+        public int RepairWheel, RepairRadiator;   // roadside repair options: 0 hidden, 1 offered, 2 used this stage
+        public string RepairInfo;        // the repair under way ("CHANGING WHEEL …"), "" when none
+        public float RepairProgress;     // 0..1 through it
     }
 }

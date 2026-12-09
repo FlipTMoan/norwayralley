@@ -207,7 +207,6 @@ MonoBehaviour:
   - {fileID: 3790517454407218251, guid: c4fa99ea742153e7085bc9ace2ba18c5, type: 3}
   - {fileID: 6991031635662600091, guid: 78c90dd7e28146a99bf8129a642c944b, type: 3}
   - {fileID: 2122518026193580394, guid: a479c9240d541eb42a3ddbd5aba6fe9a, type: 3}
-  ActorSet: {fileID: 11400000, guid: 62b4d4ac923a19aceabe3e6f27ceb3d0, type: 2}
   TarmacMaterial: {fileID: 2100000, guid: 071ef06444af8925988a21102d79902c, type: 2}
   GravelMaterial: {fileID: 2100000, guid: cd24da5164fa0460da8ed1ac150788ce, type: 2}
   MainCamera: {fileID: 1782157438}

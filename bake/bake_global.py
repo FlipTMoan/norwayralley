@@ -91,6 +91,27 @@ def covered_cells(repo_outline):
     return out
 
 
+def stamps(out):
+    """
+    A content hash per folder of the bundle (nvdb, osm, roads, dem, dict, global). The games key their cached copy of a file
+    with its folder's stamp, so a re-bake of one part (the lakes in osm/) makes players fetch only that part again; with the
+    one build time every re-bake fetched all 785 MB anew (owner, 2026-12-08: download once, keep it).
+    """
+    import hashlib
+    out_stamps = {}
+    for folder in ("nvdb", "osm", "roads", "dem", "dict", "global"):
+        files = sorted(glob.glob(os.path.join(out, folder, "*.*")))
+        if not files:
+            continue
+        h = hashlib.sha1()
+        for f in files:
+            h.update(os.path.basename(f).encode())
+            with open(f, "rb") as fh:
+                h.update(hashlib.sha1(fh.read()).digest())
+        out_stamps[folder] = h.hexdigest()[:12]
+    return out_stamps
+
+
 def manifest(raw, out):
     groups = {}
     for group in ("nvdb", "osm", "roads"):
@@ -118,7 +139,7 @@ def manifest(raw, out):
     outline = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "legacy-js", "src", "norway-outline.json")
     covered = covered_cells(outline)
     m = {"format": gtnd.VERSION, "cell": 8192, "built": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
-         "sources": sources, "groups": groups, "covered": covered, "global": os.path.exists(os.path.join(out, "global", "global.gtnd")),
+         "stamps": stamps(out), "sources": sources, "groups": groups, "covered": covered, "global": os.path.exists(os.path.join(out, "global", "global.gtnd")),
          "attribution": ATTRIBUTION}
     with open(os.path.join(out, "manifest.json"), "w") as f:
         json.dump(m, f, separators=(",", ":"))

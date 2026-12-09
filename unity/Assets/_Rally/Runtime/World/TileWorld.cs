@@ -619,7 +619,7 @@ namespace Rally.World
             FrameProbe.Stop(".ov.splat", t0);
             yield return null;
             t0 = FrameProbe.Start();
-            view.Water = Water.Build(features, key, p => tile.SampleBase(p));
+            view.Water = Water.Build(features, key, p => tile.SampleBase(p), lakeLevels);
             DestroyWater(view);   // built before (the forest and the map features land on their own)
             if (view.Water.Count > 0 && Style != null)
             {
@@ -1066,8 +1066,7 @@ namespace Rally.World
             // On a bridge deck the car is dry; under it, in the river, it is not.
             if (OnDeck(p, out _) || InTunnel(p, out _)) return WaterSample.Dry;
             if (GroundRoad(p, 12, out var q) && q.Distance <= q.Half + RoadConstants.ShoulderOf(q.Half)) return WaterSample.Dry;
-            var t = TileFor(TileKind.Coarse, p);
-            return Water.WaterAt(t != null ? ((TileView)t.UserData).Water : null, p, CarvedHeightAt(p));
+            return Water.WaterAt(WaterNear(p), p, CarvedHeightAt(p));
         }
 
         public void RefreshColliders(float3 world) { TreeColliders?.Update(world); Lights?.RefreshColliders(world); Signals?.RefreshColliders(world); Physics.SyncTransforms(); }
@@ -1131,7 +1130,25 @@ namespace Rally.World
 
         public WaterBodies WaterBodiesAt(Utm33 p) { var t = TileFor(TileKind.Coarse, p); return t != null ? ((TileView)t.UserData).Water : null; }
         /// <summary>Inside a lake or river another loaded tile has already built (the bridge detection's look past its own tile).</summary>
-        public bool InMappedWater(Utm33 p) => Water.InLakeOrRiver(WaterBodiesAt(p), p);
+        public bool InMappedWater(Utm33 p) => Water.InLakeOrRiver(WaterNear(p), p);
+
+        /// <summary>Levels of the lakes wider than a tile that have no baked level, by OSM id (<see cref="Water.Build"/>): one level for all their tiles.</summary>
+        readonly Dictionary<long, float> lakeLevels = new Dictionary<long, float>();
+        readonly List<WaterBodies> waterNear = new List<WaterBodies>(9);
+
+        /// <summary>
+        /// The water of the coarse tile under a point and of its 8 neighbours: a lake up to a tile wide is built whole by the tile
+        /// that holds its centroid, so it may reach into this one (wider lakes are clipped into every tile). Reused list.
+        /// </summary>
+        List<WaterBodies> WaterNear(Utm33 p)
+        {
+            waterNear.Clear();
+            var k = TileKey.At(TileKind.Coarse, p);
+            for (int dj = -1; dj <= 1; dj++)
+                for (int di = -1; di <= 1; di++)
+                    if (Tiles.TryGetValue(new TileKey(TileKind.Coarse, k.I + di, k.J + dj), out var t) && t.HasHeights && t.UserData is TileView v && v.Water != null) waterNear.Add(v.Water);
+            return waterNear;
+        }
         public BuildingSet BuildingsAt(Utm33 p) { var t = TileFor(TileKind.Coarse, p); return t != null ? ((TileView)t.UserData).Buildings : null; }
         /// <summary>The SR16 raster of the coarse tile under a point (null until loaded); the actors' spawn rules read the crown cover.</summary>
         public CoverRaster CoverAt(Utm33 p) { var t = TileFor(TileKind.Coarse, p); return t != null ? ((TileView)t.UserData).Cover : null; }

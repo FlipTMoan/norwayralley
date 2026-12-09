@@ -21,6 +21,10 @@ namespace Rally.Geo
     public sealed class Area
     {
         public string Kind, Leaf, Water, Wetland, Name;
+        /// <summary>The OSM way or relation id (a piece of a lake cut by the bundle has its own negative id); 0 when unknown.</summary>
+        public long Id;
+        /// <summary>The lake's surface, metres, baked into the bundle for water wider than a coarse tile (tag <c>rally:level</c>); NaN: none.</summary>
+        public float Level = float.NaN;
         public List<List<Utm33>> Rings = new List<List<Utm33>>();
         public bool IsWater => Kind == "water";
     }

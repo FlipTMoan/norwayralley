@@ -1,70 +1,68 @@
+using System.Collections.Generic;
+using System.Linq;
 using NUnit.Framework;
 using Rally.Actors;
-using Rally.Core;
 using Unity.Mathematics;
 
 namespace Rally.Tests.Edit.Actors
 {
     public class SpawnRulesTests
     {
-        static CoverKind Forest(float s, float side) => CoverKind.Forest;
+        // A wildlife danger stretch (NVDB 291) from 5 to 15 km of a 20 km sector.
+        static bool Zone(float s) => s >= 5000 && s < 15000;
+
+        [Test]
+        public void OnlyMooseAndOnlyOnTheWildlifeStretches()
+        {
+            // Owner 2026-12-08: no more placeholder animals or people; moose in the wildlife zones, nothing elsewhere.
+            var plans = SpawnRules.Plan(11, 2, 0, 20000, Zone, 2);
+            Assert.That(plans.Count, Is.InRange(15, 50), "about 3 a km over 10 km");
+            foreach (var p in plans)
+            {
+                Assert.AreEqual(ActorKind.Moose, p.Kind);
+                Assert.IsTrue(Zone(p.S), $"moose at {p.S} outside the stretch");
+                Assert.That(p.Trigger, Is.InRange(45f, 160f));
+            }
+            for (int i = 1; i < plans.Count; i++) Assert.GreaterOrEqual(plans[i].S - plans[i - 1].S, SpawnRules.MinGap, "the gap");
+            var moves = new HashSet<ActorMove>();
+            foreach (var p in SpawnRules.Plan(5, 0, 0, 60000, _ => true, 2)) moves.Add(p.Move);
+            Assert.AreEqual(4, moves.Count, "walks, bounds, leaps in and walks in all happen");
+        }
+
+        [Test]
+        public void NoStretchNoMoose()
+        {
+            Assert.AreEqual(0, SpawnRules.Plan(11, 2, 0, 20000, null, 2).Count, "no data (NVDB / bundle unavailable)");
+            Assert.AreEqual(0, SpawnRules.Plan(11, 2, 0, 20000, _ => false, 2).Count, "no stretch along the sector");
+            Assert.AreEqual(0, SpawnRules.Plan(11, 2, 0, 20000, Zone, 0).Count, "density 0");
+        }
 
         [Test]
         public void PlansAreDeterministicPerSeedAndSector()
         {
-            var a = SpawnRules.Plan(42, 1, 0, 5000, Forest, _ => false, 59, 2);
-            var b = SpawnRules.Plan(42, 1, 0, 5000, Forest, _ => false, 59, 2);
-            var c = SpawnRules.Plan(43, 1, 0, 5000, Forest, _ => false, 59, 2);
+            var a = SpawnRules.Plan(42, 1, 0, 20000, Zone, 2);
+            var b = SpawnRules.Plan(42, 1, 0, 20000, Zone, 2);
+            var c = SpawnRules.Plan(43, 1, 0, 20000, Zone, 2);
             Assert.AreEqual(a.Count, b.Count);
-            for (int i = 0; i < a.Count; i++) { Assert.AreEqual(a[i].S, b[i].S); Assert.AreEqual(a[i].Kind, b[i].Kind); }
-            Assert.IsTrue(a.Count > 0, "a 5 km forest sector has encounters");
+            for (int i = 0; i < a.Count; i++)
+            {
+                Assert.AreEqual(a[i].S, b[i].S); Assert.AreEqual(a[i].Move, b[i].Move); Assert.AreEqual(a[i].Side, b[i].Side);
+                Assert.AreEqual(a[i].Trigger, b[i].Trigger); Assert.AreEqual(a[i].Bull, b[i].Bull);
+            }
             Assert.IsFalse(a.Count == c.Count && a[0].S == c[0].S, "another seed gives another plan");
         }
 
         [Test]
-        public void CoverDecidesWhoCrosses()
+        public void EncountersStayInsideTheSector()
         {
-            var forest = SpawnRules.Plan(7, 0, 0, 20000, Forest, _ => false, 59, 3);
-            foreach (var p in forest) Assert.IsTrue(p.Kind == ActorKind.Moose || p.Kind == ActorKind.Deer || p.Kind == ActorKind.Sheep, p.Kind.ToString());
-            var north = SpawnRules.Plan(7, 0, 0, 20000, (s, side) => CoverKind.OpenFjell, _ => false, 69, 3);
-            Assert.IsTrue(north.Exists(p => p.Kind == ActorKind.Reindeer), "reindeer north of 65°");
-            var south = SpawnRules.Plan(7, 0, 0, 20000, (s, side) => CoverKind.OpenFjell, _ => false, 59, 3);
-            Assert.IsFalse(south.Exists(p => p.Kind == ActorKind.Reindeer), "no reindeer in the south");
-            var water = SpawnRules.Plan(7, 0, 0, 20000, (s, side) => CoverKind.Water, _ => false, 59, 3);
-            Assert.AreEqual(0, water.Count);
-            var town = SpawnRules.Plan(7, 0, 0, 20000, (s, side) => CoverKind.Settlement, _ => true, 59, 3);
-            Assert.IsTrue(town.Exists(p => p.Kind == ActorKind.Cyclist || p.Kind == ActorKind.Pedestrian));
+            var plans = SpawnRules.Plan(1, 3, 1000, 6000, _ => true, 4);
+            Assert.Greater(plans.Count, 5);
+            foreach (var p in plans) { Assert.GreaterOrEqual(p.S, 1100f); Assert.LessOrEqual(p.S, 5950f); }
         }
 
         [Test]
-        public void WildlifeStretchesSendTheirSpeciesMoreOften()
+        public void WildlifeStretchFromNvdb()
         {
-            // A moose stretch (NVDB 291, Art Elg) from 5 to 15 km of a 20 km pasture sector: the stretch gets moose, about
-            // WildlifeBoost times the usual density; outside it nothing changes (owner 2026-12-08: show moose there).
-            CoverKind pasture(float s, float side) => CoverKind.Pasture;
-            ActorKind? moose(float s) => s >= 5000 && s < 15000 ? ActorKind.Moose : (ActorKind?)null;
-            var plain = SpawnRules.Plan(11, 2, 0, 20000, pasture, _ => false, 61, 2);
-            var wild = SpawnRules.Plan(11, 2, 0, 20000, pasture, _ => false, 61, 2, moose);
-            int inPlain = plain.FindAll(p => p.S >= 5000 && p.S < 15000).Count;
-            var inWild = wild.FindAll(p => p.S >= 5000 && p.S < 15000);
-            Assert.IsTrue(inWild.TrueForAll(p => p.Kind == ActorKind.Moose), "all of the stretch's encounters are its species");
-            Assert.Greater(inWild.Count, inPlain * 2, "denser on the stretch");
-            Assert.IsFalse(plain.Exists(p => p.Kind == ActorKind.Moose && (p.S < 5000 || p.S >= 15000)), "pasture alone sends no moose");
-            var again = SpawnRules.Plan(11, 2, 0, 20000, pasture, _ => false, 61, 2, moose);
-            Assert.AreEqual(wild.Count, again.Count, "deterministic");
-            for (int i = 1; i < wild.Count; i++) Assert.GreaterOrEqual(wild[i].S - wild[i - 1].S, 149.9f, "the usual gap");
-            var empty = SpawnRules.Plan(11, 2, 0, 20000, pasture, _ => false, 61, 2, _ => null);
-            Assert.AreEqual(plain.Count, empty.Count, "no stretch: the plan of before");
-        }
-
-        [Test]
-        public void WildlifeSpeciesFromNvdb()
-        {
-            Assert.AreEqual(ActorKind.Moose, SpawnRules.WildlifeKind("Elg"));
-            Assert.AreEqual(ActorKind.Deer, SpawnRules.WildlifeKind("Hjort"));
-            Assert.AreEqual(ActorKind.Deer, SpawnRules.WildlifeKind("Rådyr"));
-            Assert.AreEqual(ActorKind.Reindeer, SpawnRules.WildlifeKind("Rein"));
-            Assert.IsNull(SpawnRules.WildlifeKind(null));
             var w = Rally.Geo.NvdbSource.ParseWildlife(Rally.Geo.Json.ParseObject(
                 "{\"id\":1,\"geometri\":{\"wkt\":\"LINESTRING Z (262000 6649000 10, 262500 6649100 12)\"},\"egenskaper\":[{\"id\":2221,\"verdi\":\"Elg\"}]}"));
             Assert.AreEqual("Elg", w.Species);
@@ -72,11 +70,42 @@ namespace Rally.Tests.Edit.Actors
         }
 
         [Test]
-        public void EncountersKeepTheirGapAndStayInsideTheSector()
+        public void TheMuskoxRangeIsDovrefjell()
         {
-            var plans = SpawnRules.Plan(1, 3, 1000, 6000, Forest, _ => false, 59, 4);
-            for (int i = 1; i < plans.Count; i++) Assert.GreaterOrEqual(plans[i].S - plans[i - 1].S, 150f);
-            foreach (var p in plans) { Assert.GreaterOrEqual(p.S, 1100f); Assert.LessOrEqual(p.S, 5950f); }
+            Assert.IsTrue(SpawnRules.InMuskoxArea(219440, 6910398), "E6 at Hjerkinn");
+            Assert.IsTrue(SpawnRules.InMuskoxArea(220701, 6919245), "Kongsvoll");
+            Assert.IsTrue(SpawnRules.InMuskoxArea(221960, 6928092), "E6 down towards Drivstua");
+            Assert.IsFalse(SpawnRules.InMuskoxArea(217397, 6885951), "Dombås, south of the fjell");
+            Assert.IsFalse(SpawnRules.InMuskoxArea(262000, 6649000), "Oslo");
+            Assert.IsFalse(SpawnRules.InMuskoxArea(-30000, 6700000), "Bergen side");
+        }
+
+        [Test]
+        public void MuskoxComeInHerdsOnlyInsideTheirRange()
+        {
+            // Owner 2026-12-09: muskox in the Dovre mountains; route s 2-12 km of 20 km inside the range.
+            bool area(float s) => s >= 2000 && s < 12000;
+            var plans = SpawnRules.PlanMuskox(7, 0, 0, 20000, area, 2);
+            Assert.Greater(plans.Count, 6);
+            foreach (var p in plans) { Assert.AreEqual(ActorKind.Muskox, p.Kind); Assert.IsTrue(area(p.S), $"muskox at {p.S} outside Dovrefjell"); }
+            var herds = plans.GroupBy(p => p.S).ToList();
+            Assert.That(herds.Count, Is.InRange(3, 15), "about one herd every 1.4 km");
+            foreach (var h in herds)
+            {
+                int n = h.Count();
+                Assert.IsTrue(n == 1 || (n >= 3 && n <= 10), $"herd of {n}");
+                Assert.AreEqual(1, h.Select(p => p.Side).Distinct().Count(), "a herd is on one side");
+                Assert.AreEqual(1, h.Select(p => p.Move).Distinct().Count(), "a herd does one thing");
+                Assert.IsTrue(h.Select(p => p.Member).OrderBy(m => m).SequenceEqual(Enumerable.Range(0, n)));
+            }
+            var moves = new HashSet<ActorMove>(SpawnRules.PlanMuskox(3, 0, 0, 200000, _ => true, 2).Select(p => p.Move));
+            Assert.IsTrue(moves.SetEquals(new[] { ActorMove.Graze, ActorMove.Walk, ActorMove.WalkAndStand }), "grazing, crossing, a bull in the road");
+            var again = SpawnRules.PlanMuskox(7, 0, 0, 20000, area, 2);
+            Assert.AreEqual(plans.Count, again.Count);
+            for (int i = 0; i < plans.Count; i++) { Assert.AreEqual(plans[i].S, again[i].S); Assert.AreEqual(plans[i].Offset, again[i].Offset); Assert.AreEqual(plans[i].Move, again[i].Move); }
+            Assert.AreEqual(0, SpawnRules.PlanMuskox(7, 0, 0, 20000, _ => false, 2).Count, "outside Dovrefjell: none");
+            Assert.AreEqual(0, SpawnRules.PlanMuskox(7, 0, 0, 20000, null, 2).Count);
+            Assert.IsFalse(SpawnRules.Plan(7, 0, 0, 20000, _ => true, 2).Exists(p => p.Kind == ActorKind.Muskox), "no muskox on moose stretches");
         }
     }
 
@@ -84,49 +113,276 @@ namespace Rally.Tests.Edit.Actors
     {
         static RoadPoint Road => new RoadPoint(new float2(0, 500), 0f, 3f); // heading north, 6 m wide
 
-        static CrossingActor Make(ActorSpec spec, float side = 1, ulong seed = 5)
+        static CrossingActor Make(ActorMove move, float side = 1)
         {
-            var rng = new RallyRandom(seed);
-            var plan = new SpawnPlan { Kind = spec.Kind, S = 500, Side = side, Offset = 6, SpeedFactor = 1 };
-            return new CrossingActor(spec, plan, Road, ref rng);
+            var plan = new SpawnPlan { Kind = ActorKind.Moose, S = 500, Side = side, Offset = 6, SpeedFactor = 1, Move = move, Trigger = 100, StandTime = 4 };
+            return new CrossingActor(ActorSpec.Moose, plan, Road);
+        }
+
+        /// <summary>Runs with a parked car 80 m back (inside the trigger) until Done; calls back every frame.</summary>
+        static void Run(CrossingActor a, System.Action each = null, int frames = 3000)
+        {
+            for (int i = 0; i < frames && a.State != ActorState.Done; i++) { a.Update(1f / 60, new float2(0, 420), 0f, 1f); each?.Invoke(); }
         }
 
         [Test]
-        public void WaitsOnTheVergeThenCrossesToTheOtherSide()
+        public void WaitsInTheTreesThenWalksAcross()
         {
-            var moose = Make(ActorSpec.Moose);
-            Assert.AreEqual(ActorState.Idle, moose.State);
+            var moose = Make(ActorMove.Walk);
             Assert.Less(moose.Pos.x, -3f, "starts on the left verge (left is −x when heading +z)");
-            // Car far away: nothing happens.
             moose.Update(1f, new float2(0, 0), 20f, 1f);
-            Assert.AreEqual(ActorState.Idle, moose.State);
-            // Car within 120 m: alert, then crossing.
-            for (int i = 0; i < 1200 && moose.State != ActorState.Done; i++)
-                moose.Update(1f / 60, new float2(0, 400), 0f, 1f);
+            Assert.AreEqual(ActorState.Idle, moose.State, "car 500 m away: still waiting");
+            float maxH = 0;
+            Run(moose, () => maxH = math.max(maxH, moose.Height));
             Assert.AreEqual(ActorState.Done, moose.State);
             Assert.Greater(moose.Pos.x, 3f, "ends on the right verge");
+            Assert.AreEqual(0f, maxH, "a walk stays on the ground");
         }
 
         [Test]
-        public void ACloseFastCarMakesItRun()
+        public void ALeapFollowsAnArcAndLandsInTheRoad()
         {
-            var deer = Make(ActorSpec.Deer, seed: 11);
-            deer.Update(1f / 60, new float2(0, 420), 30f, 1f);
-            for (int i = 0; i < 60; i++) deer.Update(1f / 60, new float2(0, 420), 30f, 1f);
-            Assert.IsTrue(deer.State == ActorState.Cross || deer.State == ActorState.Stop || deer.State == ActorState.Flee, deer.State.ToString());
-            deer.Update(1f / 60, new float2(0, 480), 30f, 1f);
-            if (deer.State == ActorState.Flee) Assert.AreEqual(ActorSpec.Deer.RunSpeed, deer.Speed, 1e-3f);
+            var moose = Make(ActorMove.LeapAndStand);
+            float maxH = 0, minH = 0, prevPhase = -1; bool rose = false, stood = false;
+            Run(moose, () =>
+            {
+                maxH = math.max(maxH, moose.Height); minH = math.min(minH, moose.Height);
+                float ph = moose.LeapPhase;
+                if (ph > 0 && ph < 0.5f && prevPhase >= 0 && ph > prevPhase) rose = true;
+                // The parabola: h = 4·apex·p·(1−p) through the leap.
+                if (ph >= 0) Assert.AreEqual(4f * CrossingActor.BigLeapApex * ph * (1 - ph), moose.Height, 1e-3f);
+                prevPhase = ph;
+                if (moose.State == ActorState.Stand && !stood)
+                {
+                    stood = true;
+                    Assert.AreEqual(0f, moose.Height, "landed");
+                    Assert.IsTrue(moose.OnRoad, "landed in the road");
+                }
+            });
+            Assert.IsTrue(rose);
+            Assert.AreEqual(CrossingActor.BigLeapApex, maxH, 0.02f, "the leap's apex");
+            Assert.AreEqual(0f, minH, "never below the ground");
+            Assert.IsTrue(stood, "stood in the road after the leap");
+            Assert.AreEqual(ActorState.Done, moose.State, "walked on when its stand time ran out");
+            Assert.Greater(moose.Pos.x, 3f);
         }
 
         [Test]
-        public void HitFiresOnceAndStopsTheActor()
+        public void BoundsAcrossInSeveralLeaps()
         {
-            var sheep = Make(ActorSpec.Sheep);
-            sheep.Pos = new float2(0, 500);
-            Assert.IsTrue(sheep.Update(1f / 60, new float2(0, 500.5f), 15f, 1f));
-            Assert.AreEqual(ActorState.Hit, sheep.State);
-            Assert.AreEqual(15f, sheep.HitSpeed);
-            Assert.IsFalse(sheep.Update(1f / 60, new float2(0, 500.5f), 15f, 1f), "no second hit");
+            var moose = Make(ActorMove.Bound, side: -1);
+            int landings = 0; bool air = false;
+            Run(moose, () =>
+            {
+                if (moose.Height > 0.05f) air = true;
+                else if (air && moose.Height == 0f) { landings++; air = false; }
+            });
+            Assert.GreaterOrEqual(landings, 2, "a bounding gallop, not a slide");
+            Assert.AreEqual(ActorState.Done, moose.State);
+            Assert.Less(moose.Pos.x, -3f, "from the right verge to the left");
+            Assert.AreEqual(0f, moose.Height);
+        }
+
+        [Test]
+        public void ACloseFastCarMakesAWalkingMooseBolt()
+        {
+            var moose = Make(ActorMove.Walk);
+            for (int i = 0; i < 300; i++) moose.Update(1f / 60, new float2(0, 420), 0f, 1f);
+            Assert.AreEqual(ActorState.Cross, moose.State);
+            moose.Update(1f / 60, new float2(0, 485), 30f, 1f);
+            Assert.AreEqual(ActorState.Bound, moose.State);
+            Assert.AreEqual(ActorSpec.Moose.RunSpeed, moose.Speed, 1.5f);
+        }
+
+        [Test]
+        public void HitFiresOnceAndTheMooseLeavesTheRoad()
+        {
+            var moose = Make(ActorMove.WalkAndStand);
+            moose.Pos = new float2(0, 500);
+            Assert.IsTrue(moose.Update(1f / 60, new float2(0, 500.5f), 15f, 1f));
+            Assert.AreEqual(ActorState.Hit, moose.State);
+            Assert.AreEqual(15f, moose.HitSpeed);
+            for (int i = 0; i < 600; i++) Assert.IsFalse(moose.Update(1f / 60, new float2(0, 500.5f), 0f, 1f), "no second hit");
+            Assert.AreEqual(ActorState.Done, moose.State);
+            Assert.IsFalse(moose.OnRoad);
+        }
+
+        static CrossingActor Muskox(ActorMove move, int member, float herd = 40f, float delay = 0f)
+        {
+            var plan = new SpawnPlan { Kind = ActorKind.Muskox, S = 500, Side = 1, Herd = herd, Offset = herd + (member % 2 == 0 ? 5f : -5f), Along = member * 3f - 6f, Member = member,
+                SpeedFactor = 1, Move = move, Trigger = 150, Delay = delay, StandTime = 10, Facing = 1f };
+            return new CrossingActor(ActorSpec.Muskox, plan, Road);
+        }
+
+        [Test]
+        public void AGrazingHerdBunchesUpFacesTheCarAndFleesAFastOne()
+        {
+            var herd = Enumerable.Range(0, 5).Select(m => Muskox(ActorMove.Graze, m)).ToList();
+            Assert.IsTrue(herd.TrueForAll(a => a.Grazing), "grazing until alerted");
+            var car = new float2(0, 400);
+            for (int i = 0; i < 1200; i++) foreach (var a in herd) a.Update(1f / 60, car, 0f, 1f);
+            var centre = new float2(-(3f + 40f), 500);
+            foreach (var a in herd)
+            {
+                Assert.AreEqual(ActorState.Graze, a.State);
+                Assert.Less(math.distance(a.Pos, centre), 4f, "bunched round the herd's centre");
+                float toCar = math.atan2(car.x - a.Pos.x, car.y - a.Pos.y);
+                Assert.Less(math.abs(math.atan2(math.sin(a.Heading - toCar), math.cos(a.Heading - toCar))), 0.05f, "faces the car");
+            }
+            float before = herd[0].Pos.x;
+            var fast = new float2(centre.x + 20f, 500);
+            for (int i = 0; i < 180; i++) herd[0].Update(1f / 60, fast, 20f, 1f);
+            Assert.Less(herd[0].Pos.x, before - 10f, "galloped away from the road");
+            Assert.AreEqual(0f, herd[0].Height, "a muskox does not leap");
+        }
+
+        [Test]
+        public void ACrossingHerdGoesOneAfterAnother()
+        {
+            var first = Muskox(ActorMove.Walk, 0, 15f, 0f);
+            var third = Muskox(ActorMove.Walk, 2, 15f, 2.5f);
+            for (int i = 0; i < 60; i++) { first.Update(1f / 60, new float2(0, 420), 0f, 1f); third.Update(1f / 60, new float2(0, 420), 0f, 1f); }
+            Assert.AreEqual(ActorState.Cross, first.State);
+            Assert.AreEqual(ActorState.Idle, third.State, "still waiting its turn");
+            for (int i = 0; i < 3000 && third.State != ActorState.Done; i++) third.Update(1f / 60, new float2(0, 420), 0f, 1f);
+            Assert.AreEqual(ActorState.Done, third.State);
+            Assert.Greater(third.Pos.x, 3f, "crossed to the far side");
+        }
+    }
+
+    public class AnimalGaitTests
+    {
+        static float Lowest(AnimalRig rig, in AnimalPose p, out int nearGround)
+        {
+            float low = float.MaxValue; nearGround = 0;
+            for (int leg = 0; leg < 4; leg++) { float y = rig.Foot(p, leg).y; low = math.min(low, y); if (y < 0.08f) nearGround++; }
+            return low;
+        }
+
+        [TestCase(ActorKind.Moose, 1.6f)]
+        [TestCase(ActorKind.Muskox, 1.1f)]
+        public void WalkingFeetStayNearTheGround(ActorKind kind, float speed)
+        {
+            var rig = AnimalRig.For(kind);
+            var gait = AnimalGait.For(kind);
+            var lifted = new bool[4];
+            for (int i = 0; i < 300; i++)
+            {
+                var p = gait.Step(1f / 60, speed, 0f, -1f);
+                float low = Lowest(rig, p, out int near);
+                Assert.AreEqual(0f, low, 1e-4f, "the lowest hoof is on the ground");
+                Assert.GreaterOrEqual(near, 2, "at least two hooves on or near the ground");
+                for (int leg = 0; leg < 4; leg++)
+                {
+                    float y = rig.Foot(p, leg).y;
+                    Assert.Less(y, 0.4f, "a step, not a kick");
+                    if (y > 0.04f) lifted[leg] = true;
+                }
+                Assert.That(p.Lift, Is.InRange(-0.15f, 0.02f), "the body bobs a little, never floats");
+            }
+            for (int leg = 0; leg < 4; leg++) Assert.IsTrue(lifted[leg], $"leg {leg} lifts its hoof");
+        }
+
+        [Test]
+        public void StandingOnAllFourAndWatchingTheCar()
+        {
+            var rig = AnimalRig.Moose;
+            var gait = AnimalGait.For(ActorKind.Moose);
+            AnimalPose p = default;
+            for (int i = 0; i < 240; i++) p = gait.Step(1f / 60, 0f, 0f, -1f, 0.8f);
+            for (int leg = 0; leg < 4; leg++) Assert.AreEqual(0f, rig.Foot(p, leg).y, 0.01f);
+            Assert.AreEqual(0.8f, p.NeckYaw, 0.05f, "the head turns to the car");
+        }
+
+        [Test]
+        public void AGrazingMuskoxHasItsMuzzleInTheGrass()
+        {
+            var rig = AnimalRig.Muskox;
+            var gait = AnimalGait.For(ActorKind.Muskox);
+            AnimalPose p = default;
+            for (int i = 0; i < 240; i++) p = gait.Step(1f / 60, 0f, 0f, -1f, 0f, true);
+            Assert.Less(rig.HeadPoint(p, new float3(0f, 0.46f, 1.32f)).y, 0.25f, "muzzle down at the grass");
+            for (int leg = 0; leg < 4; leg++) Assert.AreEqual(0f, rig.Foot(p, leg).y, 0.01f);
+        }
+
+        [Test]
+        public void InALeapTheHoovesClearTheGroundByTheLeapHeight()
+        {
+            var plan = new SpawnPlan { Kind = ActorKind.Moose, S = 500, Side = 1, Offset = 6, SpeedFactor = 1, Move = ActorMove.LeapAndStand, Trigger = 100, StandTime = 4 };
+            var moose = new CrossingActor(ActorSpec.Moose, plan, new RoadPoint(new float2(0, 500), 0f, 3f));
+            var rig = AnimalRig.Moose;
+            var gait = AnimalGait.For(ActorKind.Moose);
+            float peak = 0;
+            for (int i = 0; i < 600 && moose.State != ActorState.Stand; i++)
+            {
+                moose.Update(1f / 60, new float2(0, 420), 0f, 1f);
+                var p = gait.Step(1f / 60, moose.Speed, moose.Height, moose.LeapPhase);
+                float low = Lowest(rig, p, out _);
+                Assert.AreEqual(moose.Height, low, 1e-3f);
+                peak = math.max(peak, low);
+            }
+            Assert.Greater(peak, 1f, "clears the ditch");
+            Assert.AreEqual(ActorState.Stand, moose.State);
+            Assert.AreEqual(0f, Lowest(rig, gait.Step(1f / 60, moose.Speed, moose.Height, moose.LeapPhase), out _), 1e-3f, "landed");
+        }
+    }
+
+    public class AnimalMeshTests
+    {
+        static (float minY, float maxY, float withers, float rump, float head) Measure(UnityEngine.Mesh mesh)
+        {
+            var v = mesh.vertices; var w = mesh.boneWeights;
+            float minY = float.MaxValue, maxY = 0, withers = 0, rump = 0, head = 0;
+            for (int i = 0; i < v.Length; i++)
+            {
+                minY = math.min(minY, v[i].y); maxY = math.max(maxY, v[i].y);
+                bool body = w[i].boneIndex0 == 0 && w[i].weight0 > 0.999f;
+                if (body && v[i].z > 0.2f) withers = math.max(withers, v[i].y);
+                if (body && v[i].z < -0.6f) rump = math.max(rump, v[i].y);
+                if (w[i].boneIndex0 == 1 && w[i].weight0 > 0.999f && v[i].z > 1.45f && math.abs(v[i].x) < 0.2f) head = math.max(head, v[i].y);
+            }
+            return (minY, maxY, withers, rump, head);
+        }
+
+        [Test]
+        public void TheMooseHasAMooseSilhouette()
+        {
+            foreach (bool bull in new[] { false, true })
+            {
+                var mesh = MooseMesh.Build(bull);
+                int tris = mesh.triangles.Length / 3;
+                Assert.That(tris, Is.InRange(1500, 3500), "smooth but cheap");
+                Assert.AreEqual(mesh.vertexCount, mesh.boneWeights.Length);
+                Assert.AreEqual(AnimalRig.Bones, mesh.bindposes.Length);
+                var m = Measure(mesh);
+                Assert.AreEqual(0f, m.minY, 0.015f, "hooves on the ground");
+                Assert.AreEqual(2.0f, m.withers, 0.1f, "about 2 m at the withers");
+                Assert.Greater(m.withers - m.rump, 0.15f, "the hump clearly above the rump");
+                Assert.Less(m.head, m.withers - 0.1f, "the head carried below the withers");
+                if (bull) Assert.Greater(m.maxY, 2.2f, "antlers"); else Assert.Less(m.maxY, 2.1f, "no antlers");
+                UnityEngine.Object.DestroyImmediate(mesh);
+            }
+        }
+
+        [Test]
+        public void TheMuskoxIsLowAndShaggy()
+        {
+            foreach (bool bull in new[] { false, true })
+            {
+                var mesh = MuskoxMesh.Build(bull);
+                int tris = mesh.triangles.Length / 3;
+                Assert.That(tris, Is.InRange(1000, 3500));
+                Assert.AreEqual(mesh.vertexCount, mesh.boneWeights.Length);
+                var m = Measure(mesh);
+                Assert.AreEqual(0f, m.minY, 0.015f, "hooves on the ground");
+                Assert.AreEqual(1.45f, m.withers, 0.1f, "about 1.4 m at the shoulder (hair to 1.5)");
+                // The skirt: body vertices hang to ~0.3 m.
+                var v = mesh.vertices; var w = mesh.boneWeights;
+                float hem = float.MaxValue;
+                for (int i = 0; i < v.Length; i++) if (w[i].boneIndex0 == 0 && w[i].weight0 > 0.999f && math.abs(v[i].z) < 0.5f) hem = math.min(hem, v[i].y);
+                Assert.That(hem, Is.InRange(0.2f, 0.4f), "the hair skirt hangs to the lower legs");
+                UnityEngine.Object.DestroyImmediate(mesh);
+            }
         }
     }
 
@@ -135,12 +391,12 @@ namespace Rally.Tests.Edit.Actors
         [Test]
         public void SpawnsAheadRetiresBehindAndReportsHits()
         {
-            var mgr = new ActorManager(9, s => new RoadPoint(new float2(0, s), 0f, 3f));
+            var mgr = new ActorManager(s => new RoadPoint(new float2(0, s), 0f, 3f));
             int spawned = 0, retired = 0, hits = 0;
             mgr.Spawned += _ => spawned++;
             mgr.Retired += _ => retired++;
-            mgr.Hit += h => hits++;
-            mgr.AddPlans(new[] { new SpawnPlan { Kind = ActorKind.Sheep, S = 1000, Side = 1, Offset = 2, SpeedFactor = 1 } });
+            mgr.Hit += h => { hits++; Assert.AreEqual(ActorKind.Moose, h.Kind); Assert.AreEqual(500f, h.Mass); };
+            mgr.AddPlans(new[] { new SpawnPlan { Kind = ActorKind.Moose, S = 1000, Side = 1, Offset = 2, SpeedFactor = 1, Trigger = 100 } });
             mgr.Update(1f / 60, 0, new float2(0, 0), 20, 1);
             Assert.AreEqual(0, spawned, "1000 m ahead is beyond SpawnAhead");
             mgr.Update(1f / 60, 700, new float2(0, 700), 20, 1);

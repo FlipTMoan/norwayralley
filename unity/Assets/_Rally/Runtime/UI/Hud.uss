@@ -29,6 +29,14 @@
 /* Why the car is held back (OFF ROAD - MAX 50 KM/H, ENGINE DAMAGED ...): above the status line. */
 .slowReason { position: absolute; bottom: 82px; left: 0; right: 0; -unity-text-align: middle-center; font-size: 13px; color: rgb(255, 150, 40); }
 .status { position: absolute; bottom: 60px; left: 0; right: 0; -unity-text-align: middle-center; font-size: 14px; color: rgb(255, 255, 255); }
+/* Roadside repair (2026-12-08): stopped with a flat or a leaking radiator, CHANGE WHEEL / PATCH RADIATOR above the speed; a bar while it is done. */
+.repairPanel { position: absolute; bottom: 110px; left: 0; right: 0; align-items: center; display: none; }
+.narrow .repairPanel { bottom: 175px; }
+.repairButton { font-size: 14px; padding: 10px 16px; }
+.repairButton.used { background-color: rgba(0, 0, 0, 0.6); color: rgb(190, 190, 190); border-width: 1px; border-color: rgb(120, 120, 120); }
+.repairInfo { font-size: 13px; color: rgb(255, 255, 255); -unity-text-align: middle-center; }
+.repairTrack { width: 220px; height: 6px; margin-top: 4px; background-color: rgba(0, 0, 0, 0.5); border-radius: 3px; display: none; }
+.repairBar { height: 100%; width: 0; background-color: rgb(255, 196, 64); border-radius: 3px; }
 
 /* Start screen (tidied 2026-11-20): one centred column in a ScrollView (HudController sets the column's min-height to the
    viewport so it centres when it fits and scrolls when it does not). .menu on the root hides the driving HUD under it. */
@@ -39,18 +47,11 @@
 .title { font-size: 46px; color: rgb(255, 196, 64); -unity-font-style: bold; letter-spacing: 4px; margin: 0; padding: 0; }
 .titleSub { font-size: 15px; color: rgb(255, 255, 255); letter-spacing: 12px; margin: -2px 0 0 12px; padding: 0; }
 .startInfo { font-size: 12px; color: rgb(255, 255, 255); margin-top: 8px; min-height: 16px; white-space: normal; -unity-text-align: middle-center; max-width: 760px; }
+/* CHOOSE ROUTE (2026-12-08): the one way to the route screen (map, place search, MY ROUTES, national tourist routes). */
+.routeButton { font-size: 15px; padding: 9px 26px; margin: 0 0 10px 0; background-color: rgba(0, 0, 0, 0.55); color: rgb(255, 196, 64); border-width: 2px; border-color: rgb(255, 196, 64); border-radius: 6px; -unity-font-style: bold; }
+.routeButton:hover { background-color: rgba(60, 45, 10, 0.85); }
 .bigButton { font-size: 22px; padding: 12px 36px; margin: 0; background-color: rgb(255, 196, 64); color: rgb(20, 20, 20); border-width: 0; border-radius: 6px; }
 .friends { margin-top: 14px; padding: 8px 14px; background-color: rgba(0, 0, 0, 0.5); border-radius: 8px; align-items: center; }
-/* MY ROUTES (HudController.SetRoutes): one row per saved route, DRIVE / RENAME / DELETE, rename and the delete question in the row. */
-.myRoutes { align-items: stretch; width: 92%; max-width: 760px; display: none; }
-.routesNote { font-size: 9px; color: rgb(230, 170, 80); margin: 0 0 4px 10px; }
-.routeRow { flex-direction: row; align-items: center; flex-wrap: wrap; padding: 3px 0; border-bottom-width: 1px; border-color: rgba(255, 196, 64, 0.15); }
-.routeText { flex-grow: 1; flex-shrink: 1; flex-basis: 260px; min-width: 0; }
-.routeName { font-size: 12px; color: rgb(255, 255, 255); margin: 0; padding: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.routeInfo { font-size: 9px; color: rgb(200, 200, 200); margin: 0; padding: 0; white-space: normal; }
-.routeAsk { font-size: 11px; color: rgb(255, 140, 110); margin-right: 4px; }
-.routeField { font-size: 12px; margin: 0; }
-.routeDanger { border-color: rgb(255, 110, 80); color: rgb(255, 140, 110); }
 .friendsTitle { font-size: 11px; color: rgb(255, 196, 64); margin-bottom: 4px; }
 .friendsRow { flex-wrap: wrap; justify-content: center; }
 .friendsOr { font-size: 10px; color: rgb(200, 200, 200); margin: 0 4px; }
@@ -145,7 +146,3 @@
 .loadCheckRow.missing { color: rgb(255, 120, 100); }
 .loadCheckRow.warn { color: rgb(255, 196, 64); }
 .loadCheckButtons { margin-top: 6px; justify-content: flex-start; align-items: center; }
-.touristSearch { width: 200px; font-size: 12px; margin-left: 6px; }
-.touristList { max-height: 170px; }
-.touristList .routeRow { flex-shrink: 0; }
-

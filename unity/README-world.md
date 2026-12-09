@@ -1,6 +1,6 @@
 # World / Roads layers — editor setup
 
-Updated 2026-12-08 (coarse terrain from the bundle with generated detail, 1 m tiles along the route; map data bundle asked before NVDB and Overpass; 2026-12-02: baked tracks phase 1: tiles captured into records and restored from them, frozen tiles; 2026-11-28: junction clusters as one surface, medians kept; junctions with true corner fillets and junction polygons, N302 markings: centre line by speed and sight, give-way lines, dashed edge line across mouths; speed cameras from NVDB with the 2026 fines and a road-webcam glimpse; traffic signals from NVDB: poles, heads and lamps on a simulated cycle; junctions from the map's shared nodes: the main road through, side roads cut on its edge, its shoulder left out exactly; road joins 2: pinned nodes stay on OSM, side road ends on the main road, round curves; 2026-11-22: roads joined: mitred joins, junction mouths, dashes across joins, loading view; OSM roads per road region, shown as a joined network; street lights from NVDB; 2026-11-20: road tunnels and avalanche galleries, overpass carve rule, ways meeting at a node; house footprint rings for the car, nearest-first sign colliders; tile seams and the streaming frame budget; fuller birch crowns; road signs; road edge fit, earthworks, road surface detail; WebGL 2 path 2026-11-16). Code: `Assets/_Rally/Runtime/World` (Rally.World) and `Assets/_Rally/Runtime/Roads` (Rally.Roads).
+Updated 2026-12-09 (terrain never drawn over the road at the coarse clipmap rings: lowest band height around a vertex; lifelike moose, muskox on Dovrefjell; 2026-12-08: moose only, on the wildlife danger stretches, procedural; coarse terrain from the bundle with generated detail, 1 m tiles along the route; map data bundle asked before NVDB and Overpass; 2026-12-02: baked tracks phase 1: tiles captured into records and restored from them, frozen tiles; 2026-11-28: junction clusters as one surface, medians kept; junctions with true corner fillets and junction polygons, N302 markings: centre line by speed and sight, give-way lines, dashed edge line across mouths; speed cameras from NVDB with the 2026 fines and a road-webcam glimpse; traffic signals from NVDB: poles, heads and lamps on a simulated cycle; junctions from the map's shared nodes: the main road through, side roads cut on its edge, its shoulder left out exactly; road joins 2: pinned nodes stay on OSM, side road ends on the main road, round curves; 2026-11-22: roads joined: mitred joins, junction mouths, dashes across joins, loading view; OSM roads per road region, shown as a joined network; street lights from NVDB; 2026-11-20: road tunnels and avalanche galleries, overpass carve rule, ways meeting at a node; house footprint rings for the car, nearest-first sign colliders; tile seams and the streaming frame budget; fuller birch crowns; road signs; road edge fit, earthworks, road surface detail; WebGL 2 path 2026-11-16). Code: `Assets/_Rally/Runtime/World` (Rally.World) and `Assets/_Rally/Runtime/Roads` (Rally.Roads).
 Tests: `Assets/_Rally/Tests/EditMode/World` (Rally.Tests.Edit).
 
 ## What has to be assigned in the editor
@@ -192,6 +192,17 @@ and the tile is `Frozen` (never carved again). `TileWorld.CaptureTile` makes tho
   < 0.75) with a grid neighbour on it takes their height, so every triangle that holds the edge is flat at road height
   (`Clipmap.DrawnHeight` is the CPU twin used by the tests and `PreviewShots`). What remains is the ring's own
   resolution over a graded road: ≤ 8 cm at 64–128 m, ≤ 15 cm at 128–256 m, ≤ 30 cm beyond (test road with 10 % grades).
+- **Nothing above the asphalt at any ring (2026-12-09).** The neighbours' *mean* put terrain over the road (owner,
+  2026-12-08: "the terrain covers the roads some places"): it mixed in another road's band one cell away (a hillside road
+  60 m higher: the 32 m ring 12 m over the road below) and, on a grade, band points a cell further up the road (a track in
+  a cutting on a 1 m tile: 0.2 / 0.6 / 3.6 m over it at the 4 / 8 / 16 m rings, 64–512 m from the car). Roads graded on the
+  bundle's smoother coarse ground run in cuttings against the 1 m DTM more often than before, which made it show. A vertex
+  beside the band now takes the **lowest** band height among its six neighbours and the half-way points to them (quarter
+  points from 64 m cells, so a band narrower than the cell is not stepped over): the error is all on the low side, hidden by
+  the ribbon's 0.55 m skirt (≤ 25 / 50 / 80 cm under the edge at 64–128 / 128–256 / > 256 m on the test road). `RoadCoverTests`
+  (coarse tile from the bundle fixture, hillside roads to ~20 %: nothing over the ribbon within 512 m, < 0.5 m at
+  512–1024 m; 1 m tiles 3 m above the graded road: nothing over within 128 m). Left: from 64 m cells (beyond 1 km) two roads
+  at very different heights within one cell (stacked hairpins) still share a triangle.
 - Measured with `PreviewShots -previewRoadDebug` (live, 59.6501, 6.34968, `road.txt` + the `edge fit:` log line).
 - **A road is dry:** `TileWorld.WaterAt` returns no water on a carriageway or its shoulder. Measured against the carved
   road, roads graded near sea level sat under the 0.45 m sea plane and every OSM waterway crossing a road (culverts too)
@@ -408,6 +419,24 @@ bundle answered, and the bundle is never mixed with a live answer in one box.
 - **Where:** WebGL `../data/` from `Application.absoluteURL`, through the GeoCache (kind `bundle`, key = URL + `?v=` build
   stamp, so a re-bake is fetched anew); the manifest itself is asked each session (not cached). Editor and desktop:
   `BundleSource.DataOverride`, `RALLY_DATA` (directory, http(s) URL or `off`) or `~/rally-bake/data`, read from disk.
+
+## Lakes in every tile they cover (2026-12-08)
+
+A lake up to a coarse tile (2048 m) wide is built whole by the tile that holds its centroid, as in water.js: one flat polygon
+at the 20th percentile of the ground on its outline and a 6 × 6 grid inside, + 0.25 m (`Water.LakeLevel`). A wider lake, or
+one with a baked level, is clipped into every tile it covers (`Water.AddClipped`: Clipper2 `RectClip` to the tile's square,
+so neighbouring parts meet without overlapping) and drawn there at one level: the bundle's `rally:level` + 0.25 m
+(`Area.Level`, set by `bake_osm.py` for every water area wider than 2048 m from the DTM 10 and the bundle's terrain), else
+the first tile's percentile kept by OSM id (`TileWorld.lakeLevels`; abroad, live Overpass). `TileWorld.WaterAt` and
+`InMappedWater` ask the tile under the point and its 8 neighbours (`WaterNear`), so a small lake built by the neighbour is
+water where it reaches into this tile.
+
+Lakes mapped as relations with 50 km of shore or more (Jonsvatnet 52 km, Mjøsa 390 km, Femunden …; 255 in Norway) used
+to be left out (the live query's `(if:length()<50000)`, mirrored by the bake), so they were drawn as grass. The bundle now
+keeps them cut per 8 km cell and through their islands into hole-free pieces, each a relation with its own negative id
+(`-(relation · 65536 + k)`, so the reader's dedup by id keeps every piece). The live query (abroad) keeps the limit.
+Known limits: islands of lakes under 50 km of shore are still water (the parser keeps outer rings only); the lake's
+trigger collider is the convex hull of the tile's parts (the car confirms with `WaterAt`).
 
 ## Continuous roads and one pause per data type (2026-11-22)
 
@@ -850,12 +879,53 @@ log lists any shader that fails for GLES 3.0. Known cost of the fallback: `Textu
   the palette at the camera (`_VergeFlowers`, `_VergeShare`, `_VergeOrigin`; `VergeRules.Drift` / `PatchPick` are the C#
   twins), from 90 m out. The flat band past the shoulder is painted half as gravel-grey as before.
 
-## Wildlife danger stretches (2026-12-08)
+## Wildlife danger stretches, moose and muskox (2026-12-08, 2026-12-09)
 
-NVDB 291 Viltfare is the road authority's list of stretches where wild animals often cross, with the species (Art 2221:
-Elg, Hjort, Rådyr, Rein). `GameController.AddSectorPlans` asks for the stretches along each new route sector
-(`NvdbSource.FetchWildlife`, the map data bundle first), marks the route every 25 m that lies within 40 m of one, and
-`SpawnRules.Plan` makes the encounters there that species (moose for Elg, deer for Hjort and Rådyr, reindeer for Rein)
-and `WildlifeBoost` (3) times as frequent, still 150 m apart and never in water or a settlement. Planning waits for the
-answer, which arrives long before the car does (actors appear 350 m ahead); without it the sector is planned as before.
+NVDB 291 Viltfare is the road authority's list of stretches where wild animals often cross (Art 2221: Elg, Hjort, Rådyr,
+Rein). Since 2026-12-08 the only animals in the game are **moose there** and **muskox on Dovrefjell** (the owner: the
+brown, white and green capsules that slid across the roads are gone; deer, sheep, reindeer, people, dogs, cyclists and
+tractors with them; 2026-12-09: "In the Dovre mountains area there should be possibility to see, run into muskox").
+
+**Moose planning.** `GameController.AddSectorPlans` asks for the stretches along each new route sector
+(`NvdbSource.FetchWildlife`, the map data bundle first) and marks the route every 25 m that lies within 40 m of one (any
+species counts). `SpawnRules.Plan` walks each marked run and puts a moose at random gaps along it (the first within one
+mean gap, then 150 m to 2 × mean − 150 m apart; mean 1000 / (`ActorDensity` × `ZoneDensity` 1.5) m, ≈ 330 m at the default
+density 2). Each moose gets, all from the seeded RNG of the stage and sector (replays and the players of a room agree): its
+side, how deep in the trees it waits (5-12 m), when it comes out (the car 45-160 m away), a bull with antlers or a cow, and
+its move: **walks across** (30 %; bolts in leaps from a car closer than 25 m at more than 18 km/h), **bounds across** in
+ballistic leaps (30 %), **trots to the edge and leaps into the road** (20 %, a 1.1 m high leap) or **walks in** (20 %); the
+last two stand in the road 3-9 s, or until the car crawls up within 20 m under 11 km/h, then walk on (a fast car closer
+than 25 m makes them bolt). Without the stretches (NVDB and the bundle unavailable) or without one along the sector: no
+moose. A hit costs 20 s and hits the car like a 500 kg wall (damage, speed loss); the moose then leaps off the road.
+
+**Muskox planning.** Independent of NVDB: `SpawnRules.InMuskoxArea` is a polygon in UTM 33 round the Dovrefjell range
+(Dovrefjell–Sunndalsfjella national park and surroundings, where the herd brought from Greenland in 1932-53 lives, ~300
+animals: Hjerkinn, Kongsvoll, Snøhetta, Grisungdalen, Grimsdalen; the E6 over the fjell and Rv29 east of Hjerkinn;
+corners 62.17-62.50 N, 9.15-9.95 E). `SpawnRules.PlanMuskox` puts herds along the route inside it (one every ~1.4 km on
+average at density 2, at least 500 m apart), from its own seeded RNG: 70 % a herd of 3-10 **grazing** 20-110 m from the
+road (heads down; when the car comes within 130-220 m they bunch up round the herd's centre and turn to face it; a fast
+car within 25 m sends them galloping off, away from the road), 18 % a herd of 3-8 **crossing** the road one after
+another (0.6-1.4 s apart, a fast car makes them gallop), 12 % a **lone bull** that walks into the middle of the road and
+stands there facing the car for 8-20 s. A hit costs 25 s, a 380 kg knock.
+
+**The animals are code, not art.** `AnimalMesh` builds skinned meshes from smooth tubes (key cross-sections interpolated
+with Catmull-Rom, shared ring vertices for smooth normals, two-bone weights across the joints), solid plates (antler
+palms) and thin double-sided pieces (ears, dewlap). `MooseMesh` (~2.7-3k triangles, from the species' measurements):
+~2.0 m at the withers, the shoulder hump ~0.2 m above the rump with the back sloping to the hips, a short deep body on
+long legs (belly ~1.1 m up), narrow hips, a short thick neck carried level with the head below the withers, the long head
+with the broad overhanging muzzle (the nose droops over the chin), the dewlap, long ears, a stub tail, and on bulls
+palmate antlers spreading sideways (~1.6 m); coat blackish-brown on the back and mane, browner flanks, a greyer belly,
+pale grey-brown stockings from the knees and hocks down, a lighter muzzle. `MuskoxMesh` (~2.7k triangles): ~1.4 m at the
+shoulder (the hair to ~1.5 m), hunched with the head low, the dark-brown hair hanging as a skirt to ~0.3 m with a ragged
+hem, the light saddle on the back, pale lower legs under the skirt, horns sweeping down along the cheeks and up and out,
+on bulls joined by a heavy boss (cows: thinner horns, small boss), a pale muzzle. The shader `Rally/Fur`
+(`Actors/Resources/Animals`) draws the vertex colours with hair streaks (value noise stretched along the hair, in the rest
+position kept in UV0/UV1 so they stay on the coat; longer and stronger on the muskox), a soft wrap diffuse, the sun's
+shadows, sky light and a dull sheen at grazing angles; the animals cast shadows. Bones (`AnimalRig`): body, neck and head,
+upper and lower legs, two ears. `AnimalGait` poses them from the animal's speed and state: a lateral-sequence walk with
+the head nodding, a diagonal trot, a rotary gallop (muskox), the moose's leap pose, standing with the head turned to the
+car (or looking around), ear flicks, a muskox grazing with its muzzle in the grass; the body is lifted by forward
+kinematics so the lowest hoof is on the ground (plus the leap height). `AnimalView` stands each animal on the ground under
+its position, turns it towards its direction of travel and applies the pose (one `SkinnedMeshRenderer` and twelve bone
+rotations per animal; four meshes shared by all). Check pictures: `Rally/Render Moose Previews`.
 
