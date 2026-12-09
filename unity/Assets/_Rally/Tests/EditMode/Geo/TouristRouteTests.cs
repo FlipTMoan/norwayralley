@@ -24,6 +24,23 @@ namespace Rally.Tests.Geo
         }
 
         [Test]
+        public void TheRouteLineForTheMapIsThinnedAndKeepsItsEnds()
+        {
+            // A 3 km straight with a point every 10 m and a second 500 m part: the map line keeps both parts, both ends and
+            // about one point per 150 m.
+            var sb = new System.Text.StringBuilder("MULTILINESTRING Z ((");
+            for (int i = 0; i <= 300; i++) sb.Append(i > 0 ? ", " : "").Append(100000 + i * 10).Append(" 6800000 0");
+            sb.Append("), (104000 6800000 0, 104500 6800000 0))");
+            var r = NvdbSource.ParseTouristRoute(Route("Test", "Nasjonal turistveg", sb.ToString()));
+            Assert.AreEqual(2, r.Line.Count);
+            Assert.AreEqual(21, r.Line[0].Count, "0, 150, ..., 3000 m");
+            Assert.AreEqual(2, r.Line[1].Count);
+            Assert.AreEqual(100000, Proj.ToUtm(r.Line[0][0]).E, 0.5);
+            Assert.AreEqual(103000, Proj.ToUtm(r.Line[0][20]).E, 0.5);
+            Assert.AreEqual(104500, Proj.ToUtm(r.Line[1][1]).E, 0.5);
+        }
+
+        [Test]
         public void FutureRoutesAndBrokenGeometryAreLeftOut()
         {
             Assert.IsNull(NvdbSource.ParseTouristRoute(Route("Ny veg", "Framtidig turistveg", "LINESTRING Z (0 6600000 0, 1000 6600000 0)")));

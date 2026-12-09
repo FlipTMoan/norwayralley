@@ -591,7 +591,7 @@ overlays. Keep it in step with the controls table below.
 | `P` | Learn the steering wheel's pedals again (GAS, then BRAKE, when the status line asks) |
 | `O` | SETTINGS (gamepad Start): car and tyres, gearbox, sliding, time, camera, debug window, sound, pedals |
 
-NATIONAL TOURIST ROUTES on the CHOOSE ROUTE screen (NVDB 777): SEARCH narrows the 18 routes, DRIVE makes a stage from one end to the other (`GameController.LoadTouristRoutes` → `BrowserDom.MapSetTourist`).
+NATIONAL TOURIST ROUTES on the CHOOSE ROUTE screen (NVDB 777): SEARCH narrows the 18 routes, a click on a row lights it up and draws the route on the map, zoomed to fit (its line comes with the list, a point every 150 m), DRIVE makes a stage from one end to the other (`GameController.LoadTouristRoutes` → `BrowserDom.MapSetTourist`).
 | `G` | Automatic / manual gearbox |
 | `R` | Restart the stage |
 | `N` | Scout a new endless stage from where the car is |

@@ -62,6 +62,10 @@
     #map-tourist-search { box-sizing: border-box; width: 100%; margin-bottom: 6px; background: #26302b; color: #e9e6dc; border: 1px solid #3a463f; border-radius: 4px; padding: 6px 10px; font: inherit; font-size: 13px; }
     #map-tourist-search:focus { outline: none; border-color: #f0ce58; }
     #map-tourist .empty { padding: 6px 8px; color: #a9b3ad; }
+    #map-tourist li[data-id] { cursor: pointer; }
+    #map-tourist li[data-id]:hover { background: #222b26; }
+    #map-tourist li.selected { background: #3a3320; box-shadow: inset 3px 0 0 #f08a3c; }
+    #map-tourist li.selected .name { color: #f6b26b; }
     .map-list .head { display: flex; gap: 10px; align-items: baseline; letter-spacing: .2em; color: #f0ce58; font-size: 11px; margin-bottom: 4px; }
     .map-list .note { letter-spacing: 0; color: #d3a24a; }
     .map-list .head { flex-wrap: wrap; }
@@ -478,7 +482,20 @@
       // ---- NATIONAL TOURIST ROUTES (C# sends [{ id, name, info }] once NVDB answered): SEARCH narrows the list by name ------
       var touristEl = document.getElementById('map-tourist'), touristList = document.getElementById('map-tourist-list');
       var touristSearch = document.getElementById('map-tourist-search'), sideEl = document.getElementById('map-side');
-      var tourist = [];
+      var tourist = [], touristSel = null, touristLine = null;
+      // A click on a row (not DRIVE) lights it up and shows the route on the map, zoomed to fit (owner 2026-12-09).
+      function showTourist(r) {
+        touristSel = r.id;
+        Array.prototype.forEach.call(touristList.children, function (li) { li.classList.toggle('selected', li.dataset.id === r.id); });
+        if (!map) return;
+        if (touristLine) { map.removeLayer(touristLine); touristLine = null; }
+        if (!r.line || !r.line.length) return;
+        touristLine = L.featureGroup([
+          L.polyline(r.line, { color: '#2a1a08', weight: 9, opacity: 0.55, interactive: false }),
+          L.polyline(r.line, { color: '#f08a3c', weight: 5, interactive: false })
+        ]).addTo(map);
+        map.fitBounds(touristLine.getBounds(), { padding: [30, 30], maxZoom: 12 });
+      }
       function drawTourist() {
         touristList.textContent = '';
         var q = touristSearch.value.trim().toLowerCase();
@@ -491,7 +508,9 @@
           var info = document.createElement('div'); info.className = 'info'; info.textContent = r.info;
           text.appendChild(name); text.appendChild(info);
           li.appendChild(text);
-          li.appendChild(routeButton('DRIVE', 'primary', function () { send({ ev: 'tourist', id: r.id }); }));
+          li.appendChild(routeButton('DRIVE', 'primary', function (e) { if (e) e.stopPropagation(); send({ ev: 'tourist', id: r.id }); }));
+          if (r.id === touristSel) li.classList.add('selected');
+          li.addEventListener('click', function () { showTourist(r); });
           touristList.appendChild(li);
         });
         if (!shown.length) { var li = document.createElement('li'); li.className = 'empty'; li.textContent = 'No tourist route matches “' + touristSearch.value.trim() + '”.'; touristList.appendChild(li); }

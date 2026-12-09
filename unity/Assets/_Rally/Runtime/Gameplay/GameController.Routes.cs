@@ -53,11 +53,24 @@ namespace Rally.Gameplay
                 touristRoutes = await surfaceSource.FetchTouristRoutes(cts.Token);
                 var rows = new List<object>();
                 foreach (var r in touristRoutes)
-                    rows.Add(new Dictionary<string, object> { { "id", r.Id.ToString(System.Globalization.CultureInfo.InvariantCulture) }, { "name", r.Name }, { "info", FormattableString.Invariant($"{r.LengthKm:0} km of road") } });
+                    rows.Add(new Dictionary<string, object> { { "id", r.Id.ToString(System.Globalization.CultureInfo.InvariantCulture) }, { "name", r.Name }, { "info", FormattableString.Invariant($"{r.LengthKm:0} km of road") }, { "line", TouristLine(r) } });
                 BrowserDom.MapSetTourist(Json.Stringify(rows));
                 RallyLog.Info($"routes: {touristRoutes.Count} national tourist routes");
             }
             catch (Exception e) { RallyLog.Info($"routes: national tourist routes unavailable ({e.Message})"); }
+        }
+
+        /// <summary>A tourist route's parts as [[[lat, lon], …], …] (5 decimals, about 1 m) for the route screen: a click on its row shows it on the map.</summary>
+        static List<object> TouristLine(NvdbSource.TouristRoute r)
+        {
+            var parts = new List<object>();
+            foreach (var part in r.Line ?? new List<List<LatLon>>())
+            {
+                var pts = new List<object>(part.Count);
+                foreach (var p in part) pts.Add(new List<object> { Math.Round(p.Lat, 5), Math.Round(p.Lon, 5) });
+                parts.Add(pts);
+            }
+            return parts;
         }
 
         async void DriveTouristRoute(string id)

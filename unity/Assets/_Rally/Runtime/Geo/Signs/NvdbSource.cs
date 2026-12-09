@@ -238,7 +238,15 @@ namespace Rally.Geo
         public const int TypeTouristRoute = 777, PropTouristName = 8129, PropTouristStatus = 8128;
 
         /// <summary>A National Tourist Route: its name, its two ends (the part ends farthest apart: a route with ferries has several parts) and length.</summary>
-        public sealed class TouristRoute { public long Id; public string Name; public LatLon A, B; public double LengthKm; }
+        public sealed class TouristRoute
+        {
+            public long Id; public string Name; public LatLon A, B; public double LengthKm;
+            /// <summary>The route's parts for the route screen's map, thinned to a point every <see cref="TouristLineStepM"/> (ends kept).</summary>
+            public List<List<LatLon>> Line;
+        }
+
+        /// <summary>Spacing of <see cref="TouristRoute.Line"/>: all routes together stay a few hundred kB for the route screen.</summary>
+        public const double TouristLineStepM = 150;
 
         /// <summary>
         /// The National Tourist Routes for the start screen's list (owner 2026-12-08: pick one from a dropdown / search): the bundle's
@@ -273,10 +281,16 @@ namespace Rally.Geo
             if (string.IsNullOrEmpty(name) || parts.Count == 0) return null;
             double length = 0;
             var ends = new List<Utm33>();
+            var line = new List<List<LatLon>>();
             foreach (var part in parts)
             {
                 for (int i = 1; i < part.Count; i++) length += Dist(part[i - 1], part[i]);
                 ends.Add(part[0]); ends.Add(part[part.Count - 1]);
+                var thin = new List<LatLon> { Proj.ToLatLon(part[0]) };
+                var last = part[0];
+                for (int i = 1; i < part.Count; i++)
+                    if (i == part.Count - 1 || Dist(last, part[i]) >= TouristLineStepM) { thin.Add(Proj.ToLatLon(part[i])); last = part[i]; }
+                if (thin.Count >= 2) line.Add(thin);
             }
             Utm33 a = ends[0], b = ends[ends.Count - 1];
             double best = -1;
@@ -286,7 +300,7 @@ namespace Rally.Geo
                     double d = Dist(ends[i], ends[j]);
                     if (d > best) { best = d; a = ends[i]; b = ends[j]; }
                 }
-            return new TouristRoute { Id = obj.Long("id"), Name = name, A = Proj.ToLatLon(a), B = Proj.ToLatLon(b), LengthKm = length / 1000 };
+            return new TouristRoute { Id = obj.Long("id"), Name = name, A = Proj.ToLatLon(a), B = Proj.ToLatLon(b), LengthKm = length / 1000, Line = line };
         }
 
         static double Dist(Utm33 p, Utm33 q) { double dx = p.E - q.E, dy = p.N - q.N; return Math.Sqrt(dx * dx + dy * dy); }
