@@ -2189,10 +2189,11 @@ namespace Rally.Gameplay
         {
             if (Application.platform != RuntimePlatform.WebGLPlayer) { Say("CHOOSE ROUTE needs the web build", 3f); RallyLog.Info("map: the route screen (Leaflet map, MY ROUTES, tourist routes) only exists in the web build"); return; }
             mapOpen = true;
+            // No START / FINISH pins from the car or the stage (owner 2026-12-09): S is the player's choice, kept between visits,
+            // and FREE DRIVE asks for it when none is set. Only where the map should look.
             var o = new Dictionary<string, object>();
-            var start = car != null ? Proj.ToLatLon(FloatingOrigin.ToUtm(car.State.Pos)) : link.A;
-            o["start"] = new Dictionary<string, object> { { "lat", start.Lat }, { "lon", start.Lon } };
-            if (link.Kind == ShareLinks.Kind.Osrm) o["finish"] = new Dictionary<string, object> { { "lat", link.B.Lat }, { "lon", link.B.Lon } };
+            var here = car != null ? Proj.ToLatLon(FloatingOrigin.ToUtm(car.State.Pos)) : link.A;
+            o["center"] = new Dictionary<string, object> { { "lat", here.Lat }, { "lon", here.Lon } };
             BrowserDom.MapOpen(Json.Stringify(o));
             ShowRoutes();
             if (stage != null) BrowserDom.MapSetRoute(StageLineJson());
@@ -2276,7 +2277,7 @@ namespace Rally.Gameplay
                         var a = e.Obj("start"); var b = e.Obj("finish");
                         if (a == null || b == null) break;
                         if (profileName == "offroad") { BrowserDom.MapStatus("Off-road routing is not in the Unity build yet: pick driving, cycling or foot."); break; }
-                        saveAsName = NamedRoute(e.Arr("names"));     // made from START / FINISH names: kept in MY ROUTES once routed
+                        saveAsName = TypedName(e.Str("name")) ?? NamedRoute(e.Arr("names"));     // a typed name, or made from START / FINISH names: kept in MY ROUTES once routed
                         CloseMap();
                         await LoadStage(ShareLinks.Osrm(new LatLon(a.Num("lat"), a.Num("lon")), new LatLon(b.Num("lat"), b.Num("lon")), profileName));
                         break;
@@ -2294,7 +2295,7 @@ namespace Rally.Gameplay
                         var a = e.Obj("start"); var b = e.Obj("finish");
                         if (a == null || b == null) break;
                         if (profileName == "offroad") { BrowserDom.MapStatus("Off-road routes cannot be saved yet: pick driving, cycling or foot."); break; }
-                        await SaveRouteFromMap(new LatLon(a.Num("lat"), a.Num("lon")), new LatLon(b.Num("lat"), b.Num("lon")), profileName, e.Arr("names"));
+                        await SaveRouteFromMap(new LatLon(a.Num("lat"), a.Num("lon")), new LatLon(b.Num("lat"), b.Num("lon")), profileName, e.Arr("names"), TypedName(e.Str("name")));
                         break;
                     }
                     case "route":

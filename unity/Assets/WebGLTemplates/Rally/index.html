@@ -48,6 +48,8 @@
     .place-field { position: relative; flex: 1; min-width: 0; }
     .place input { box-sizing: border-box; width: 100%; background: #26302b; color: #e9e6dc; border: 1px solid #3a463f; border-radius: 4px; padding: 6px 10px; font: inherit; }
     .place input:focus { outline: none; border-color: var(--pin); }
+    .place input.ask { animation: ask-start 0.5s ease-in-out 3; }
+    @keyframes ask-start { 50% { border-color: var(--pin); box-shadow: 0 0 0 3px var(--pin); } }
     .place ul { position: absolute; left: 0; right: 0; top: 100%; z-index: 1100; margin: 2px 0 0; padding: 0; list-style: none; max-height: min(50vh, 320px); overflow-y: auto; background: #111614; border: 1px solid #3a463f; border-radius: 4px; box-shadow: 0 6px 18px rgba(0, 0, 0, .5); }
     .place li { padding: 7px 10px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .place li span { color: #a9b3ad; }
@@ -55,7 +57,14 @@
     @media (pointer: coarse) { .place input { font-size: 16px; } .place li { padding: 10px; } }
     .map-list { font-size: 12px; }
     .map-list[hidden] { display: none; }
-    #map-routes ul { max-height: min(30vh, 240px); }
+    /* MY ROUTES under the map (owner 2026-12-09): searchable, scrolls on its own. */
+    #map-routes { flex: none; padding-bottom: 10px; }
+    #map-routes ul { max-height: min(24vh, 220px); }
+    #map-routes-search, #map-name { box-sizing: border-box; background: #26302b; color: #e9e6dc; border: 1px solid #3a463f; border-radius: 4px; padding: 6px 10px; font: inherit; font-size: 13px; }
+    #map-routes-search { width: 100%; margin-bottom: 6px; }
+    #map-routes-search:focus, #map-name:focus { outline: none; border-color: #f0ce58; }
+    #map-routes .empty { padding: 6px 8px; color: #a9b3ad; }
+    #map-name { flex: 1 1 220px; min-width: 0; }
     #map-tourist[hidden] { display: none; }
     #map-tourist { flex: 1 1 auto; min-height: 200px; display: flex; flex-direction: column; }
     #map-tourist ul { flex: 1; min-height: 0; }
@@ -146,17 +155,19 @@
           <option value="offroad">off-road (A*)</option>
         </select>
       </label>
+      <input id="map-name" type="text" maxlength="60" placeholder="Name this route (optional)" autocomplete="off" spellcheck="false" aria-label="Route name" title="A name for the route: it is kept in MY ROUTES under this name (GENERATE or SAVE)">
       <button id="map-free" disabled title="Stream the world around the start point and drive anywhere on the real roads">FREE DRIVE HERE</button>
       <button id="map-save" disabled title="Route it and keep it in MY ROUTES (routes made from START / FINISH names are kept on their own); its 3D world is downloaded for driving offline">SAVE ROUTE</button>
       <button id="map-generate" class="primary" disabled>GENERATE ROUTE</button>
       <div id="map-status">Search a place name above or click the map to set the START point, then the FINISH — each pin snaps to the nearest road within 1 km — or FREE DRIVE from the start.</div>
     </div>
-    </div>
-    <div id="map-side" hidden>
     <div id="map-routes" class="map-list" hidden>
       <div class="head"><span>MY ROUTES</span><span id="map-routes-note" class="note"></span></div>
+      <input id="map-routes-search" type="search" placeholder="Search my routes…" autocomplete="off" spellcheck="false" enterkeyhint="search" aria-label="Search my routes">
       <ul id="map-routes-list"></ul>
     </div>
+    </div>
+    <div id="map-side" hidden>
     <div id="map-tourist" class="map-list" hidden>
       <div class="head"><span>NATIONAL TOURIST ROUTES</span></div>
       <input id="map-tourist-search" type="search" placeholder="Search the tourist routes…" autocomplete="off" spellcheck="false" enterkeyhint="search" aria-label="Search the national tourist routes">
@@ -235,6 +246,7 @@
     //   | { ev: 'tourist', id }   (DRIVE on a national tourist route)
     // One screen (CHOOSE ROUTE) holds the map, the place search, MY ROUTES and the national tourist routes.
     // 'generate' and 'save' carry names: [start, finish] — the place names picked in the boxes ('' for a clicked pin).
+    // and name: the route name typed under the map ('' = none; a name keeps the route in MY ROUTES under it).
     window.rallyMap = (function () {
       var NORWAY = [[57.5, 3.5], [71.4, 31.5]];
       var map = null, pins = [null, null], routeLine = null, worldRect = null, next = 0;
@@ -244,6 +256,7 @@
       var freeBtn = document.getElementById('map-free');
       var genBtn = document.getElementById('map-generate');
       var saveBtn = document.getElementById('map-save');
+      var nameEl = document.getElementById('map-name');
 
       function send(payload) { if (unityInstance) unityInstance.SendMessage('Map', 'OnMapEvent', JSON.stringify(payload)); }
       function latLon(ll) { return ll ? { lat: ll.lat, lon: ll.lng } : null; }
@@ -251,8 +264,11 @@
         return L.divIcon({ className: 'route-pin', html: '<span style="--pin:' + color + '">' + label + '</span>', iconSize: [26, 26], iconAnchor: [13, 26] });
       }
       function buttons() {
-        freeBtn.disabled = !pins[0];
+        freeBtn.disabled = false;   // without a START it asks for one (freeBtn.onclick)
         genBtn.disabled = saveBtn.disabled = !(pins[0] && pins[1]);
+        nameEl.disabled = !(pins[0] && pins[1]);
+        var a = boxes ? boxes[0].input.value.trim() : '', b = boxes ? boxes[1].input.value.trim() : '';
+        nameEl.placeholder = pins[0] && pins[1] ? (a && b ? a + ' → ' + b + ' (or type a name)' : 'Name this route (optional)') : 'Set START and FINISH to name the route';
       }
       function setPin(which, lat, lon) {
         if (!map) return;
@@ -275,13 +291,26 @@
         });
         document.getElementById('map-close').onclick = function () { api.close(); send({ ev: 'close' }); };
         function names() { return [boxes[0].input.value.trim(), boxes[1].input.value.trim()]; }
+        // A typed name keeps the route in MY ROUTES under that name (GENERATE saves it too); empty: the place names as before.
         genBtn.onclick = function () {
-          send({ ev: 'generate', start: latLon(pins[0].getLatLng()), finish: latLon(pins[1].getLatLng()), profile: profileEl.value, names: names() });
+          send({ ev: 'generate', start: latLon(pins[0].getLatLng()), finish: latLon(pins[1].getLatLng()), profile: profileEl.value, names: names(), name: nameEl.value.trim() });
+          nameEl.value = '';
         };
         saveBtn.onclick = function () {
-          send({ ev: 'save', start: latLon(pins[0].getLatLng()), finish: latLon(pins[1].getLatLng()), profile: profileEl.value, names: names() });
+          send({ ev: 'save', start: latLon(pins[0].getLatLng()), finish: latLon(pins[1].getLatLng()), profile: profileEl.value, names: names(), name: nameEl.value.trim() });
+          nameEl.value = '';
         };
-        freeBtn.onclick = function () { send({ ev: 'free', start: latLon(pins[0].getLatLng()), profile: profileEl.value }); };
+        // FREE DRIVE starts at the S pin; with none set it asks for one (owner 2026-12-09).
+        freeBtn.onclick = function () {
+          if (!pins[0]) {
+            statusEl.textContent = 'Choose a START first: search a place in the START box or click the map, then FREE DRIVE HERE.';
+            next = 0;
+            boxes[0].input.focus();
+            boxes[0].input.classList.remove('ask'); void boxes[0].input.offsetWidth; boxes[0].input.classList.add('ask');
+            return;
+          }
+          send({ ev: 'free', start: latLon(pins[0].getLatLng()), profile: profileEl.value });
+        };
       }
 
       // ---- Place search (Kartverket stedsnavn): START / FINISH boxes above the map --------
@@ -417,6 +446,7 @@
       var routesEl = document.getElementById('map-routes'), routesList = document.getElementById('map-routes-list');
       var routesNote = document.getElementById('map-routes-note');
       var routes = [], editing = null, asking = null, renameInput = null;
+      var routesSearch = document.getElementById('map-routes-search');
       function routeButton(text, cls, fn) {
         var b = document.createElement('button');
         b.textContent = text; if (cls) b.className = cls;
@@ -427,8 +457,10 @@
         routesList.textContent = '';
         renameInput = null;
         routesEl.hidden = routes.length === 0;
-        updateSide();
-        routes.forEach(function (r) {
+        var q = routesSearch.value.trim().toLowerCase();
+        var shown = routes.filter(function (r) { return !q || r.name.toLowerCase().indexOf(q) >= 0 || r.id === editing; });
+        if (routes.length && !shown.length) { var none = document.createElement('li'); none.className = 'empty'; none.textContent = 'No saved route matches “' + routesSearch.value.trim() + '”.'; routesList.appendChild(none); }
+        shown.forEach(function (r) {
           var li = document.createElement('li');
           li.dataset.id = r.id;
           var text = document.createElement('div'); text.className = 'text';
@@ -518,10 +550,26 @@
       // Both lists empty (offline, nothing saved yet): no side column, the map takes the width.
       function updateSide() {
         var was = sideEl.hidden;
-        sideEl.hidden = routesEl.hidden && touristEl.hidden;
+        sideEl.hidden = touristEl.hidden;
         if (map && was !== sideEl.hidden) map.invalidateSize();
       }
       touristSearch.addEventListener('input', drawTourist);
+      routesSearch.addEventListener('input', drawRoutes);
+      // The route-name box and the MY ROUTES search are typed into like the place boxes: their keys never reach the game.
+      // Enter in the name box saves the route; Esc clears a box, then closes the screen.
+      ['keydown', 'keypress', 'keyup'].forEach(function (type) {
+        window.addEventListener(type, function (e) {
+          if (e.target !== nameEl && e.target !== routesSearch) return;
+          e.stopImmediatePropagation();
+          if (type !== 'keydown') return;
+          if (e.key === 'Enter' && e.target === nameEl && !saveBtn.disabled) { e.preventDefault(); saveBtn.click(); }
+          else if (e.key === 'Escape') {
+            e.preventDefault();
+            if (e.target.value) { e.target.value = ''; if (e.target === routesSearch) drawRoutes(); }
+            else { e.target.blur(); api.close(); send({ ev: 'close' }); }
+          }
+        }, true);
+      });
       // The tourist search is typed into like the place boxes: its keys never reach the game (Esc clears it, then closes).
       ['keydown', 'keypress', 'keyup'].forEach(function (type) {
         window.addEventListener(type, function (e) {
@@ -548,15 +596,19 @@
           routes = list;
           if (editing && !list.some(function (r) { return r.id === editing; })) editing = null;
           if (asking && !list.some(function (r) { return r.id === asking; })) asking = null;
-          if (same && routesList.children.length === list.length) {
-            // progress only: keep the rows (and a rename being typed), rewrite the info lines
-            list.forEach(function (r, i) { var info = routesList.children[i].querySelector('.info'); if (info) info.textContent = r.info; });
+          if (same) {
+            // progress only: keep the rows (and a rename being typed), rewrite the info lines of the rows shown
+            list.forEach(function (r) {
+              var li = routesList.querySelector('li[data-id="' + CSS.escape(r.id) + '"]');
+              var info = li && li.querySelector('.info'); if (info) info.textContent = r.info;
+            });
           } else drawRoutes();
         },
         open: function (options) {
           overlay.classList.add('open');
           ensure();
           options = options || {};
+          if (options.center && !pins[0] && !pins[1] && !options.world) setTimeout(function () { map.setView([options.center.lat, options.center.lon], Math.max(map.getZoom(), 9)); }, 60);
           [options.start, options.finish].forEach(function (p, which) {
             if (!p) return;
             // A place name stays only while its pin has not moved (a new stage, the car's position as the start).

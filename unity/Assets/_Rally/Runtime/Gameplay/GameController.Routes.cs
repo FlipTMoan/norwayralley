@@ -99,6 +99,14 @@ namespace Rally.Gameplay
             while (Time.realtimeSinceStartup < until) { ct.ThrowIfCancellationRequested(); await Task.Yield(); }
         }
 
+        /// <summary>The route name typed under the map (trimmed, at most 60 characters), or null when none was typed.</summary>
+        public static string TypedName(string typed)
+        {
+            typed = typed?.Trim();
+            if (string.IsNullOrEmpty(typed)) return null;
+            return typed.Length > 60 ? typed.Substring(0, 60).TrimEnd() : typed;
+        }
+
         /// <summary>"Lillehammer → Geilo" when both place boxes hold a name, else null (a pin route).</summary>
         static string NamedRoute(List<object> names)
         {
@@ -171,12 +179,12 @@ namespace Rally.Gameplay
         void OnPersistence(bool granted) { persisted = granted; ShowRoutes(); }
 
         /// <summary>Map SAVE ROUTE: route the two pins and keep the route, without leaving the map.</summary>
-        async Task SaveRouteFromMap(LatLon a, LatLon b, string profile, List<object> names)
+        async Task SaveRouteFromMap(LatLon a, LatLon b, string profile, List<object> names, string typedName = null)
         {
             var l = ShareLinks.Parse(ShareLinks.Osrm(a, b, profile)).Value;   // the share link's rounding, so DRIVE finds it again
             BrowserDom.MapStatus("Routing the route to save it…");
             var result = await router.Route(l.A, l.B, Profile(profile), cts.Token);
-            string name = NamedRoute(names)
+            string name = typedName ?? NamedRoute(names)
                 ?? $"{pinRoads[0] ?? Pair(l.A)} → {pinRoads[1] ?? Pair(l.B)}";
             var r = await SaveRoute(name, l.A, l.B, profile, result.Coordinates, result.DistanceM);
             BrowserDom.MapStatus($"Saved “{r.Name}” in MY ROUTES. Its 3D world downloads in the background.");

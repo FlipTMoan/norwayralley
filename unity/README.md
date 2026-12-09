@@ -618,13 +618,14 @@ page loads.
 
 Mouse and touch: **MENU** (top row) goes back to the start screen; **CHOOSE ROUTE** on the start screen (and the **MAP**
 button while driving) opens the route screen in the web build: one screen with the Leaflet map and its place search,
-and beside it (under it below 760 px) MY ROUTES and the NATIONAL TOURIST ROUTES; the start screen no longer lists routes
+MY ROUTES under the map (searchable, scrolls on its own) and the NATIONAL TOURIST ROUTES beside it (under it below 760 px); the start screen no longer lists routes
 itself. Outside the web build (the editor) the screen does not exist. Type a town or place name in the START or FINISH box (Kartverket's place-name register; towns
 and villages first, shown as "Hovden — tettsted, Bykle"; ↑ ↓ Enter Esc) or click the map (start, then finish);
-pins snap to the nearest road of the chosen profile within 1 km, GENERATE ROUTE and
-FREE DRIVE HERE load the stage and update the address bar so it can be shared. The start screen also has
+pins snap to the nearest road of the chosen profile within 1 km (the map places no pins itself; yours stay between visits),
+with both set a "Name this route" field keeps the route in MY ROUTES under the typed name (SAVE ROUTE, Enter, or GENERATE ROUTE),
+GENERATE ROUTE and FREE DRIVE HERE (from the S pin; without one it asks for a START) load the stage and update the address bar so it can be shared. The start screen also has
 SETTINGS (gearbox, sliding 0–3, time, tyres …, saved in the browser) and the local cache size with CLEAR. **MY ROUTES** (on the CHOOSE
-ROUTE screen, beside the map): a route made from START and FINISH place names is kept when it is generated, a pin route with
+ROUTE screen, under the map, with SEARCH): a route made from START and FINISH place names is kept when it is generated, a pin route with
 SAVE ROUTE; each row has DRIVE, RENAME (≤ 60 characters, in the row) and DELETE (YES / NO in the row) and shows how much of
 the route's 3D world is downloaded ("cached 100 %, 38 MB · fine 412/412 · coarse 38/38"). The list is localStorage
 `rally.routes`; the line and every tile along it are pinned in the cache, so a downloaded route drives offline. A tile

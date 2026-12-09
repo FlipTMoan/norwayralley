@@ -502,5 +502,14 @@ namespace Rally.Tests.Gameplay
             Assert.AreEqual(asks, net.Asks, "nothing was asked of the network");
             Assert.Greater(fine, 100); Assert.Greater(coarse, 10);
         }
+
+        [Test]
+        public void ATypedRouteNameIsTrimmedAndCappedAndEmptyMeansNone()
+        {
+            Assert.IsNull(GameController.TypedName(null));
+            Assert.IsNull(GameController.TypedName("   "));
+            Assert.AreEqual("Kveldstur", GameController.TypedName("  Kveldstur "));
+            Assert.AreEqual(60, GameController.TypedName(new string('x', 80)).Length);
+        }
     }
 }
