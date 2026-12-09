@@ -1,0 +1,9 @@
+Loading-screen engine sounds (engine-start.mp3, engine-pass.mp3)
+
+Cut from "Porsche 911 GT2 - engine and exhaust sound (YouTube JyuTsneBJy8).opus"
+by timur_kiev_carspotter (YouTube), via Wikimedia Commons:
+https://commons.wikimedia.org/wiki/File:Porsche_911_GT2_-_engine_and_exhaust_sound_(YouTube_JyuTsneBJy8).opus
+Licence: Creative Commons Attribution 3.0 (CC BY 3.0), https://creativecommons.org/licenses/by/3.0/
+
+Changes: two excerpts (7.3-14.5 s and 38.6-46.2 s), mono, loudness-normalised, faded in/out,
+encoded as 64 kbit/s MP3 for the Grand Tour Norway loading screen (2026-12-09).

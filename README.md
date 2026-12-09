@@ -454,6 +454,8 @@ does not read the pre-baked map data bundle (the Unity version does; owner 2026-
   Coupe by cepela; Porsche 911 (930) Turbo 1975 by Lexyc16, improved by Wolf Hal (WolfGames36); Volvo 240 styled sedan by
   Libau Media; Placeholder MV6 '83 by Daniel Zhabotinsky; Ford Ranger Offroad by CursedCrown; Off Road 4X4 racer (Baja Bug)
   by duanesmind; Buggy type 736 by Andre_rmntc (scaled, re-rigged, recoloured).
+- Loading-screen engine sound (Unity build): excerpts of "Porsche 911 GT2 - engine and exhaust sound" by
+  **timur_kiev_carspotter**, Wikimedia Commons, CC BY 3.0 (cut, mono, normalised; `unity/Assets/WebGLTemplates/Rally/engine-sound-credits.txt`).
 - Built with **Three.js** and **Vite**.
 
 ## Deploying to GitHub Pages

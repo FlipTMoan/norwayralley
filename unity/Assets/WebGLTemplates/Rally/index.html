@@ -251,7 +251,7 @@
 
   <div id="footer">
     Terrain: Kartverket NHM DTM (CC BY 4.0) · Forest: SR16 © NIBIO (NLOD) · Map data © OpenStreetMap contributors (ODbL) ·
-    Road signs: data under NLOD from Statens vegvesen · Place names: Kartverket (CC BY 4.0) · Routing: OSRM · Outline: geoBoundaries (CC BY 4.0) · Made by Filip Tobias Moan © 2026
+    Road signs: data under NLOD from Statens vegvesen · Place names: Kartverket (CC BY 4.0) · Routing: OSRM · Outline: geoBoundaries (CC BY 4.0) · Engine sound: Porsche 911 GT2 by timur_kiev_carspotter (CC BY 3.0) · Made by Filip Tobias Moan © 2026
   </div>
 
   <script>
@@ -280,8 +280,7 @@
       loading.querySelectorAll('.kicker, .brand .gt, .brand .no').forEach(function (el) { split(el, 1); });
       loading.querySelectorAll('#made-by .by, #made-by .name').forEach(function (el) { split(el, -1); });
 
-      // Engine sounds (Web Audio, no files). Browsers allow sound only once the page has been clicked or a key pressed;
-      // before that it stays silent. Each voice: a sawtooth and a sub square through a low-pass, pitch and filter ramped.
+      // Web Audio for the recorded engine below; browsers allow sound only once the page has been clicked or a key pressed.
       var ac = null;
       function audio() {
         if (ac) return ac;
@@ -290,63 +289,40 @@
         try { ac = new AC(); } catch (e) { return null; }
         return ac;
       }
-      function engine(pan0, pan1, f0, f1, dur, peak, swell) {
+      // A real sports car on the loading screen (owner 2026-12-09: "the engine sound should be from a recording of a real
+      // sportscar"): two excerpts of a Porsche 911 GT2 recording (engine-start.mp3 while the title stands and drives off,
+      // engine-pass.mp3 under the approaching headlights; CC BY 3.0, see engine-sound-credits.txt). Browsers start sound
+      // only after a click or key press, so until then a small button asks for one; already allowed, it starts at once.
+      var idle = null, hint = document.getElementById('sound-hint'), clips = {}, decoded = {}, playing = [];
+      ['start', 'pass'].forEach(function (name) {
+        fetch('engine-' + name + '.mp3').then(function (r) { return r.ok ? r.arrayBuffer() : null; })
+          .then(function (b) { if (b) clips[name] = b; }, function () {});
+      });
+      function clip(name, gain, swell) {
         var a = audio();
-        if (!a) return;
-        var play = function () {
-          var t = a.currentTime;
-          var o = a.createOscillator(), o2 = a.createOscillator(), f = a.createBiquadFilter(), g = a.createGain();
-          var p = a.createStereoPanner ? a.createStereoPanner() : null;
-          o.type = 'sawtooth'; o2.type = 'square';
-          o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + dur * 0.8);
-          o2.frequency.setValueAtTime(f0 / 2, t); o2.frequency.exponentialRampToValueAtTime(f1 / 2, t + dur * 0.8);
-          f.type = 'lowpass'; f.frequency.setValueAtTime(450, t); f.frequency.exponentialRampToValueAtTime(2800, t + dur * 0.8); f.Q.value = 4;
-          g.gain.setValueAtTime(0.0001, t);
-          if (swell) { g.gain.exponentialRampToValueAtTime(peak, t + dur * 0.95); g.gain.exponentialRampToValueAtTime(0.0001, t + dur * 1.15); }
-          else { g.gain.exponentialRampToValueAtTime(peak, t + 0.12); g.gain.setValueAtTime(peak, t + dur * 0.6); g.gain.exponentialRampToValueAtTime(0.0001, t + dur); }
-          o.connect(f); o2.connect(f); f.connect(g);
-          if (p) { p.pan.setValueAtTime(pan0, t); p.pan.linearRampToValueAtTime(pan1, t + dur * 0.9); g.connect(p); p.connect(a.destination); }
-          else g.connect(a.destination);
-          o.start(t); o2.start(t); o.stop(t + dur * 1.2); o2.stop(t + dur * 1.2);
+        if (!a || a.state !== 'running' || calm) return null;
+        var go = function (buf) {
+          var src = a.createBufferSource(), g = a.createGain(), t = a.currentTime;
+          src.buffer = buf;
+          if (swell) { g.gain.setValueAtTime(gain * 0.25, t); g.gain.linearRampToValueAtTime(gain, t + Math.min(buf.duration, 2.2)); }
+          else g.gain.value = gain;
+          src.connect(g); g.connect(a.destination); src.start(t);
+          var entry = { src: src, g: g }; playing.push(entry);
+          src.onended = function () { var i = playing.indexOf(entry); if (i >= 0) playing.splice(i, 1); };
+          return entry;
         };
-        if (a.state === 'running') play();
-        else a.resume().then(function () { if (a.state === 'running') play(); }, function () {});
+        if (decoded[name]) return go(decoded[name]);
+        if (!clips[name]) return null;
+        var buf = clips[name]; delete clips[name];   // decodeAudioData takes the buffer over
+        a.decodeAudioData(buf, function (d) { decoded[name] = d; if (name === 'start' && idle === 'wanted') idle = go(d); else if (name === 'pass') go(d); }, function () {});
+        return name === 'start' ? 'wanted' : null;
       }
-
-      // A racing engine idling on the loading screen, blipping its throttle (owner 2026-12-09: "racing car sound on the
-      // splash screen"). Browsers start sound only after a click or key press on the page, so until then a small button
-      // asks for one; with the page already allowed (sound used here before) it starts straight away.
-      var idle = null, hint = document.getElementById('sound-hint');
-      function startIdle() {
-        var a = audio();
-        if (!a || idle || calm) return;
-        var t = a.currentTime;
-        var o = a.createOscillator(), o2 = a.createOscillator(), f = a.createBiquadFilter(), g = a.createGain();
-        var lfo = a.createOscillator(), lg = a.createGain();
-        o.type = 'sawtooth'; o2.type = 'square'; o.frequency.value = 42; o2.frequency.value = 21;
-        f.type = 'lowpass'; f.frequency.value = 380; f.Q.value = 3;
-        lfo.frequency.value = 10.5; lg.gain.value = 0.035;   // the firing burble of a flat-six at idle
-        g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.06, t + 0.4);
-        lfo.connect(lg); lg.connect(g.gain);
-        o.connect(f); o2.connect(f); f.connect(g); g.connect(a.destination);
-        o.start(t); o2.start(t); lfo.start(t);
-        idle = { o: o, o2: o2, f: f, g: g, lfo: lfo };
-        blip(0.3); blip(1.4); blip(2.3);
-      }
-      function blip(at) {   // a throttle blip: revs up and falls back
-        if (!idle) return;
-        var a = ac, t = a.currentTime + at;
-        [[idle.o, 42], [idle.o2, 21], [idle.f, 380], [idle.lfo, 10.5]].forEach(function (pv) {
-          var prm = pv[0].frequency, base = pv[1];
-          prm.setValueAtTime(base, t); prm.exponentialRampToValueAtTime(base * 3.4, t + 0.22); prm.exponentialRampToValueAtTime(base, t + 0.85);
-        });
-        idle.g.gain.setValueAtTime(0.06, t); idle.g.gain.exponentialRampToValueAtTime(0.13, t + 0.22); idle.g.gain.exponentialRampToValueAtTime(0.06, t + 0.85);
-      }
+      function startIdle() { if (!idle) idle = clip('start', 0.8, false); }
       function stopIdle() {
-        if (!idle) return;
-        var t = ac.currentTime, i = idle; idle = null;
-        i.g.gain.cancelScheduledValues(t); i.g.gain.setValueAtTime(Math.max(0.0001, i.g.gain.value), t); i.g.gain.exponentialRampToValueAtTime(0.0001, t + 0.4);
-        [i.o, i.o2, i.lfo].forEach(function (x) { x.stop(t + 0.45); });
+        if (!ac) return;
+        var t = ac.currentTime;
+        playing.forEach(function (e) { e.g.gain.cancelScheduledValues(t); e.g.gain.setValueAtTime(e.g.gain.value, t); e.g.gain.linearRampToValueAtTime(0, t + 0.3); e.src.stop(t + 0.35); });
+        playing = []; idle = null;
       }
       function unlock() {
         var a = audio();
@@ -367,9 +343,7 @@
 
       setTimeout(function () {
         if (loading.classList.contains('hidden')) return;
-        stopIdle();
-        loading.classList.add('away');
-        if (!calm) { engine(0.2, 0.9, 60, 340, 1.6, 0.15, false); engine(-0.2, -0.9, 52, 300, 1.6, 0.15, false); }
+        loading.classList.add('away');   // the recorded engine keeps running under the drive-off
         setTimeout(function () { gone = true; if (waiting) { var w = waiting; waiting = null; w(); } }, calm ? 600 : 1500);
       }, 4000);
 
@@ -385,7 +359,7 @@
         var run = function () {
           if (calm) { loading.classList.add('hidden'); return; }
           loading.classList.add('lights');
-          engine(0, 0, 70, 260, 2.2, 0.3, true);
+          clip('pass', 0.9, true);   // the recorded car coming closer under the headlights
           setTimeout(hide, 2250);   // just before they hit (the timeline is 2.4 s)
         };
         if (gone) run(); else waiting = run;
