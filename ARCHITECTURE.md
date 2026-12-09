@@ -262,7 +262,7 @@ than 2048 m), is clipped into every tile it covers (Clipper2 `RectClip`) at that
 percentile, kept by OSM id in `TileWorld`). `TileWorld.WaterAt` / `InMappedWater` read the tile under the point and its
 8 neighbours. Lakes with ≥ 50 km of shore (Mjøsa, Jonsvatnet; left out by the live query) are in the bundle cut per cell
 and through their islands into hole-free pieces with their own negative ids. Flowing water that drops more than 2 m inside
-(`rally:sloped`, or `Water.RunsDownhill` on the tile's ground for small ones) is not drawn as a flat lake.
+(`rally:sloped`, or `Water.RunsDownhill` on the tile's ground for small ones) is not drawn as a flat lake. The ground inside lake outlines is lowered 0.5 m under the water (`TileWorld.LowerLakeBeds` → `Water.LowerBeds` on the base heights, then carved again).
 
 ```mermaid
 flowchart LR

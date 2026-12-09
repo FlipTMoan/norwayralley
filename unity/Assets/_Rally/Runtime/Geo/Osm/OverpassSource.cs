@@ -235,7 +235,7 @@ namespace Rally.Geo
                     chunk.Features.Areas.Add(new Area
                     {
                         Kind = kind, Leaf = Tag(tags, "leaf_type"), Water = Tag(tags, "water"), Wetland = Tag(tags, "wetland"), Name = Tag(tags, "name"),
-                        Id = el.Long("id"), Level = level,
+                        Id = el.Long("id"), Level = level, Sloped = Tag(tags, "rally:sloped") == "yes",
                         Rings = new List<List<Utm33>> { ring },
                     });
             }

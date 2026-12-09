@@ -542,6 +542,7 @@ namespace Rally.World
             SetClimate(tile, latitude);
             long t0 = FrameProbe.Start();
             tile.SetBase(dtm, b => Stitch(key, b));
+            LowerLakeBedsIn(tile);   // lakes the tiles around already built; carved below or with the features
             if (key.Kind == TileKind.Fine) { tile.Fade = Clipmap != null ? 0f : 1f; fineFade[tile.Slice] = tile.Fade; fadesDirty = true; }
             GroundSet(tile);
             FrameProbe.Stop(".tile.upload", t0);
@@ -626,6 +627,7 @@ namespace Rally.World
                 Water.BuildMeshes(view.Water, p => tile.SampleBase(p), out var lakes, out var rivers);
                 view.WaterObject = Water.CreateTileObject(view.Water, lakes, rivers, Style.LakeMaterial, Style.RiverMaterial, view.Root.transform, worldOrigin);
             }
+            if (view.Water.Lakes.Count > 0) LowerLakeBeds(tile);   // this tile is carved at the end of its features
             FrameProbe.Stop(".ov.water", t0);
             yield return null;
             t0 = FrameProbe.Start();
@@ -1136,7 +1138,38 @@ namespace Rally.World
         /// <summary>Inside a lake or river another loaded tile has already built (the bridge detection's look past its own tile).</summary>
         public bool InMappedWater(Utm33 p) => Water.InLakeOrRiver(WaterNear(p), p);
 
-        /// <summary>Levels of the lakes wider than a tile that have no baked level, by OSM id (<see cref="Water.Build"/>): one level for all their tiles.</summary>
+        /// <summary>
+        /// A coarse tile's lakes are in: the ground under them (this tile, its 8 neighbours and the 1 m tiles in them) goes
+        /// <see cref="Water.BedDepth"/> under the water and is carved again, so no coarse ground (20 m cells, 1 m steps) shows
+        /// inside a lake outline (the lake-bed strip along Jonsvatnet, 2026-12-09).
+        /// </summary>
+        void LowerLakeBeds(TerrainTile built)
+        {
+            var coarse = built.Key;
+            var block = new Bounds25833((coarse.I - 1) * (double)coarse.SizeM, (coarse.J - 1) * (double)coarse.SizeM, (coarse.I + 2) * (double)coarse.SizeM, (coarse.J + 2) * (double)coarse.SizeM);
+            lakeBedTiles.Clear();
+            foreach (var t in Tiles.Values)
+            {
+                var b = t.Key.Bounds;
+                if (b.MinE < block.MaxE && b.MaxE > block.MinE && b.MinN < block.MaxN && b.MaxN > block.MinN) lakeBedTiles.Add(t);
+            }
+            foreach (var t in lakeBedTiles) if (LowerLakeBedsIn(t) && t != built) CarveSoon(t);
+        }
+
+        readonly List<TerrainTile> lakeBedTiles = new List<TerrainTile>();
+
+        /// <summary><see cref="Water.LowerBeds"/> on a tile's base heights with the lakes of the 3 × 3 coarse tiles around its middle; true (and the base slice uploaded again) when any sample went down. The caller carves.</summary>
+        bool LowerLakeBedsIn(TerrainTile t)
+        {
+            if (!t.HasHeights || t.Frozen) return false;
+            var key = t.Key;
+            var near = WaterNear(key.Origin + new double2(key.SizeM / 2, key.SizeM / 2));
+            if (near.Count == 0 || Water.LowerBeds(near, t.Base, t.Grid.N, t.Grid.CellM, key.Origin) == 0) return false;
+            t.Atlas.UploadSlice(t.Atlas.Base, t.Base, t.Slice);
+            return true;
+        }
+
+        /// <summary>Levels of the lakes without a baked level, by lake (<see cref="Water.Build"/>): one level for all the tiles of a wide lake, and a lake's level kept once the ground under it is lowered.</summary>
         readonly Dictionary<long, float> lakeLevels = new Dictionary<long, float>();
         readonly List<WaterBodies> waterNear = new List<WaterBodies>(9);
 

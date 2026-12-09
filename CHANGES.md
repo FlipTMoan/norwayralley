@@ -33,6 +33,10 @@ _Updated 2026-12-09 (Unity: banked bends, the car rides on its four wheels; Unit
   damages your own car for testing.
 
 ### Unity and bundle: big lakes are water
+- Follow-up: rivers mapped as areas that run downhill (2 002 of them, e.g. the Istra below Trollstigen) were drawn as
+  one flat sheet floating over the valley; flowing water that drops more than 2 m is now left to its river ribbon
+  (`rally:sloped`, `Water.RunsDownhill`). The ground inside a lake is lowered 0.5 m under its water, so no lake-bed
+  strip shows along the shore (Jonsvatnet), and each lake keeps one remembered level.
 - Lakes with 50 km of shore or more (304, Jonsvatnet, Mjøsa, Femunden, Randsfjorden ...) were missing from the bundle,
   and a lake was drawn only in the tile holding its centre. The baker now cuts them at the cell edges with one baked
   water level per lake (+3.4 MB); the game draws a lake in every tile it covers and finds water across tile edges.

@@ -52,7 +52,9 @@ through its islands into hole-free pieces (`bake_osm.huge_pieces`); each piece i
 lake's tags and id `-(relation id · 65536 + k)`, so neighbouring pieces meet edge to edge and none is dropped as a duplicate.
 `rally:level` is the 20th percentile of the terrain sampled ~150 times 30 m inside the shore, the higher of DTM 10
 (`gdallocationinfo` on `work/dem/dtm10.vrt`) and the bundle's 1 m-step terrain (`data/dem/`, so run after `bake_terrain.py`);
-the Unity game adds its 0.25 m lake lift and draws the lake in every tile at that level. `--layers osml,osmw` bakes only
+the Unity game adds its 0.25 m lake lift and draws the lake in every tile at that level. Flowing water (`water=river`,
+`stream`, `canal`, `rapids`) whose samples spread more than 2 m (10th to 90th percentile) gets `rally:sloped: yes` and no
+level: it runs downhill, and the game draws its centre line instead (2002 of the 4932 water areas wider than 2048 m in Norway, 2026-12-09). `--layers osml,osmw` bakes only
 those layers again (the other layers' pieces in `work/pieces-osm` are joined unchanged).
 A cell in `covered` or in any group is covered: a group without it answers empty there (open sea, a mountain without
 roads). Only a cell outside all of them (abroad) sends the ask to the live service.

@@ -12,7 +12,8 @@ buildings.js asks for a subset):
                              leaves those out) is cut at the cell edges and through its islands into hole-free pieces,
                              each stored in its own cell as a relation with its own negative id (see huge_pieces)
   Water areas wider than a coarse tile (2048 m; osml ways and osmw relations) get "rally:level": the lake's surface in metres
-  from the terrain (lake_levels), so the game draws every tile's part of the lake at one level.
+  from the terrain (lake_levels), so the game draws every tile's part of the lake at one level; flowing water (water=river,
+  stream, canal, rapids) whose inside spans more than 2 m gets "rally:sloped": "yes" instead (no flat level fits it).
                  layer osmp  power lines
   group "roads": layer roads the drivable classes with OverpassQuery.RoadTags
 Coordinates in degrees (EPSG:4326, as Overpass gives them), 4e-6° quantum (≤ 0.22 m north, ≤ 0.1 m east). Relations
@@ -46,6 +47,8 @@ MAX_LAKE_OUTLINE_M = 50000   # relations with a longer outline are cut into piec
 LEVEL_EXTENT_M = 2048        # water areas wider or taller than a coarse tile get "rally:level" (lake_levels)
 LEVEL_INSET_M = 30           # the level is sampled this far inside the shore (the 20 m terrain blends shore and water)
 LEVEL_SAMPLES = 150          # about this many samples per lake
+FLOWING = {"river", "stream", "canal", "rapids", "stream_pool"}   # water=* of areas that run downhill
+SLOPED_SPREAD_M = 2.0        # flowing water whose inside spans more (10th to 90th percentile) is not drawn as one flat level
 ROAD_TAGS = ["highway", "name", "ref", "surface", "lanes", "bridge", "tunnel", "ford", "access", "motorroad", "oneway",
              "maxspeed", "layer", "junction", "width", "est_width"]
 LINE_TAGS = {"waterway": ["waterway", "name", "intermittent", "tunnel", "layer", "width"], "power": ["power"]}
@@ -244,7 +247,8 @@ def lake_levels(utms, dem, vrt):
     Each lake's surface, metres: the 20th percentile of the terrain inside it (as the game's Water.LakeLevel, which then
     adds its LakeLift), the higher of Kartverket's DTM 10 (gdallocationinfo on the VRT, nodata left out) and the bundle's
     1 m-step coarse terrain the game draws (a surface rounded up there must not show through the water). Samples at 0 (sea,
-    outside Norway) are left out; a lake with no other sample gets None.
+    outside Norway) are left out; a lake with no other sample gets None. Also the spread of the inside (90th minus 10th
+    percentile, DTM 10 where it answers): [(level, spread)].
     """
     pts = [level_points(u) for u in utms]
     flat = [p for ps in pts for p in ps]
@@ -257,15 +261,17 @@ def lake_levels(utms, dem, vrt):
     gt = GtdmHeights(dem)
     levels, k = [], 0
     for ps in pts:
-        best = None
+        best, spread = None, 0.0
         for src in ([dtm[k:k + len(ps)]] if dtm else []) + [[gt.at(e, n) for e, n in ps]]:
             hs = [h for h in src if h > 0.05]
             if not hs:
                 continue
             hs.sort()
             v = hs[int(len(hs) * 0.2)]
+            if best is None:
+                spread = hs[int(len(hs) * 0.9)] - hs[int(len(hs) * 0.1)]
             best = v if best is None else max(best, v)
-        levels.append(best)   # None: no terrain there (or none baked yet), no rally:level
+        levels.append((best, spread))   # best None: no terrain there (or none baked yet), no rally:level
         k += len(ps)
     return levels
 
@@ -392,8 +398,14 @@ def bake(gpkg, work, only=None, dem=None, vrt=None):
     utms = [to_utm_geom(g) for _, _, g, _ in big]
     levels = lake_levels(utms, dem, vrt)
     huge = 0
-    for (layer, obj, g, cut), utm, level in zip(big, utms, levels):
-        if level is not None:
+    sloped = 0
+    for (layer, obj, g, cut), utm, (level, spread) in zip(big, utms, levels):
+        if obj.attrs.get("water") in FLOWING and spread > SLOPED_SPREAD_M:
+            # A river down a valley (Istra on Trollstigen, r14304499: 88-696 m) has no one level: drawn flat at its 20th
+            # percentile it was a slab in the air over the valley below (2026-12-09). The game draws its centre line instead.
+            obj.attrs["rally:sloped"] = "yes"
+            sloped += 1
+        elif level is not None:
             obj.attrs["rally:level"] = f"{level:.2f}"
         if cut:
             for c, piece in huge_pieces(obj, utm):
@@ -401,7 +413,7 @@ def bake(gpkg, work, only=None, dem=None, vrt=None):
                 huge += 1
         else:
             add(stores[layer], obj, layer)
-    print(f"  levels for {len(big)} water areas wider than {LEVEL_EXTENT_M} m, {sum(1 for b in big if b[3])} cut into {huge} pieces, {time.time() - t1:.0f}s", flush=True)
+    print(f"  levels for {len(big)} water areas wider than {LEVEL_EXTENT_M} m ({sloped} flowing and sloped: none), {sum(1 for b in big if b[3])} cut into {huge} pieces, {time.time() - t1:.0f}s", flush=True)
     for layer, store in stores.items():
         objs, cells = write_pieces(layer, store, work)
         print(f"{layer}: {objs} objects in {cells} cells", flush=True)

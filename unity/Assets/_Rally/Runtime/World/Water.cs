@@ -59,6 +59,9 @@ namespace Rally.World
         public const float SkirtDrop = 0.6f, SkirtOut = 0.3f;
         public const float MinLakeArea = 60f;     // m² (twice the signed area in water.js, kept as is)
         public const int LakeGrid = 6;
+        /// <summary>Flowing water (<see cref="Area.Water"/> river, stream …) whose ground spans more than this inside (10th to 90th
+        /// percentile of the 6 × 6 grid) runs downhill: no flat level fits it, so it is not drawn as a lake (its centre line is a river).</summary>
+        public const float SlopedSpreadM = 2f;
 
         /// <summary>water.js riverWidth: OSM width for rivers (4..40 m, default 9), fixed widths for the small kinds.</summary>
         public static float RiverWidth(Waterway way)
@@ -67,8 +70,9 @@ namespace Rally.World
             switch (way.Kind) { case "canal": return 5f; case "stream": return 2.4f; case "drain": return 1.4f; case "ditch": return 1.0f; default: return 2.4f; }
         }
 
-        /// <param name="levels">Levels of the wide lakes without a baked one, by <see cref="Area.Id"/>: the first tile to build such a lake
-        /// sets it, the others reuse it (null: each tile takes its own part's percentile).</param>
+        /// <param name="levels">Levels of the lakes without a baked one, by <see cref="LevelKey"/> (OSM id and first point): the first tile to
+        /// build a lake sets it, later builds reuse it, so a wide lake has one level in all its tiles and a lake keeps its level once
+        /// <see cref="LowerBeds"/> has lowered the ground under it (null: each build takes its own percentile).</param>
         public static WaterBodies Build(Features features, TileKey key, Func<Utm33, float> ground, IDictionary<long, float> levels = null)
         {
             var bodies = new WaterBodies { Origin = key.Origin };
@@ -88,7 +92,7 @@ namespace Rally.World
             }
             foreach (var area in features.Areas)
             {
-                if (!area.IsWater || area.Rings == null || area.Rings.Count == 0 || area.Rings[0].Count < 3) continue;
+                if (!area.IsWater || area.Sloped || area.Rings == null || area.Rings.Count == 0 || area.Rings[0].Count < 3) continue;
                 var outer = area.Rings[0];
                 var ring = new List<float2>(outer.Count);
                 foreach (var p in outer) ring.Add(Local(p, origin));
@@ -96,15 +100,49 @@ namespace Rally.World
                 if (ring.Count < 3) continue;
                 float area2 = Geometry2D.SignedArea2(ring);
                 if (math.abs(area2) < MinLakeArea) continue;
+                if (float.IsNaN(area.Level) && Flowing(area) && RunsDownhill(ring, origin, ground)) continue;
                 if (IsWide(area, ring, size)) { AddClipped(bodies, area, ring, size, origin, ground, levels); continue; }
                 var c = Geometry2D.Centroid(ring);
                 if (c.x < 0 || c.x >= size || c.y < 0 || c.y >= size) continue;   // the tile that holds the centroid owns the lake
                 var lake = new WaterBodies.Lake { Ring = ring, Min = new float2(float.MaxValue), Max = new float2(float.MinValue) };
                 foreach (var p in ring) { lake.Min = math.min(lake.Min, p); lake.Max = math.max(lake.Max, p); }
-                lake.Level = LakeLevel(lake, origin, ground);
+                // Kept by lake (levels): the second build of a tile reads ground that LowerBeds has put under the water.
+                long lk = LevelKey(area);
+                if (levels == null || lk == 0 || !levels.TryGetValue(lk, out lake.Level))
+                {
+                    lake.Level = LakeLevel(lake, origin, ground);
+                    if (levels != null && lk != 0) levels[lk] = lake.Level;
+                }
                 bodies.Lakes.Add(lake);
             }
             return bodies;
+        }
+
+        /// <summary>A lake ring's key in <c>levels</c>: its OSM id with its first point (a relation's outer rings are areas of their own); 0: no id.</summary>
+        static long LevelKey(Area area)
+        {
+            if (area.Id == 0) return 0;
+            var p = area.Rings[0][0];
+            return area.Id * 1000003L ^ (long)math.floor(p.E) * 7919L ^ (long)math.floor(p.N);
+        }
+
+        static bool Flowing(Area area) => area.Water == "river" || area.Water == "stream" || area.Water == "canal" || area.Water == "rapids" || area.Water == "stream_pool";
+
+        /// <summary>The ground on a 6 × 6 grid inside the outline spans more than <see cref="SlopedSpreadM"/> (10th to 90th percentile).</summary>
+        static bool RunsDownhill(List<float2> ring, Utm33 origin, Func<Utm33, float> ground)
+        {
+            float2 lo = new float2(float.MaxValue), hi = new float2(float.MinValue);
+            foreach (var p in ring) { lo = math.min(lo, p); hi = math.max(hi, p); }
+            var hs = new List<float>(LakeGrid * LakeGrid);
+            for (int j = 0; j < LakeGrid; j++)
+                for (int i = 0; i < LakeGrid; i++)
+                {
+                    var q = new float2(lo.x + ((i + 0.5f) / LakeGrid) * (hi.x - lo.x), lo.y + ((j + 0.5f) / LakeGrid) * (hi.y - lo.y));
+                    if (Geometry2D.PointInRing(q, ring)) hs.Add(ground(origin + (double2)q));
+                }
+            if (hs.Count < 2) return false;
+            hs.Sort();
+            return hs[(int)(hs.Count * 0.9f)] - hs[(int)(hs.Count * 0.1f)] > SlopedSpreadM;
         }
 
         /// <summary>Wider or taller than a tile, or with a baked level: clipped into each tile instead of built whole by the centroid's tile.</summary>
@@ -136,10 +174,10 @@ namespace Rally.World
             if (pieces.Count == 0) return;
             float level;
             if (!float.IsNaN(area.Level)) level = area.Level + LakeLift;
-            else if (levels == null || area.Id == 0 || !levels.TryGetValue(area.Id, out level))
+            else if (levels == null || LevelKey(area) == 0 || !levels.TryGetValue(LevelKey(area), out level))
             {
                 level = TileLakeLevel(ring, pieces, size, origin, ground);
-                if (levels != null && area.Id != 0) levels[area.Id] = level;
+                if (levels != null && LevelKey(area) != 0) levels[LevelKey(area)] = level;
             }
             foreach (var lake in pieces) { lake.Level = level; bodies.Lakes.Add(lake); }
         }
@@ -216,6 +254,61 @@ namespace Rally.World
                 for (int k = 1; k <= n; k++) o.Add(math.lerp(a, b, (float)k / n));
             }
             return o;
+        }
+
+        /// <summary>How far below the drawn lake surface <see cref="LowerBeds"/> puts the ground inside a lake outline.</summary>
+        public const float BedDepth = 0.5f;
+
+        /// <summary>
+        /// Lowers a height grid (row-major from <paramref name="origin"/>, <paramref name="n"/> × <paramref name="n"/> samples
+        /// <paramref name="cellM"/> apart) to <see cref="BedDepth"/> below the surface of every lake of <paramref name="near"/>
+        /// whose outline holds the sample, so no coarse ground (20 m cells, 1 m steps) shows above the water inside the outline
+        /// (the lake-bed strip along Jonsvatnet's shore, 2026-12-09). Samples already lower stay; outside the outlines nothing
+        /// changes. Give it the 3 × 3 tiles' bodies (a lake built by a neighbour reaches into this grid). Returns the samples lowered.
+        /// </summary>
+        public static int LowerBeds(IReadOnlyList<WaterBodies> near, NativeArray<float> heights, int n, float cellM, Utm33 origin, float depth = BedDepth)
+        {
+            int changed = 0;
+            var xs = new List<float>(16);
+            foreach (var bodies in near)
+            {
+                if (bodies == null) continue;
+                var off = new float2((float)(bodies.Origin.E - origin.E), (float)(bodies.Origin.N - origin.N));   // bodies' local → grid local
+                foreach (var lake in bodies.Lakes)
+                {
+                    float2 lo = lake.Min + off, hi = lake.Max + off;
+                    int c0 = math.max(0, (int)math.ceil(lo.x / cellM)), c1 = math.min(n - 1, (int)math.floor(hi.x / cellM));
+                    int r0 = math.max(0, (int)math.ceil(lo.y / cellM)), r1 = math.min(n - 1, (int)math.floor(hi.y / cellM));
+                    if (c0 > c1 || r0 > r1) continue;
+                    float bed = lake.Level - depth;
+                    var ring = lake.Ring;
+                    // Scanlines (a piece of Mjøsa has thousands of points): the outline's crossings of each grid row, filled
+                    // between pairs: the even-odd rule of Geometry2D.PointInRing.
+                    for (int r = r0; r <= r1; r++)
+                    {
+                        float y = r * cellM - off.y;
+                        xs.Clear();
+                        for (int i = 0, j = ring.Count - 1; i < ring.Count; j = i++)
+                        {
+                            float2 a = ring[i], b = ring[j];
+                            if ((a.y > y) != (b.y > y)) xs.Add((b.x - a.x) * (y - a.y) / (b.y - a.y) + a.x + off.x);
+                        }
+                        xs.Sort();
+                        for (int k = 0; k + 1 < xs.Count; k += 2)
+                        {
+                            int ca = math.max(c0, (int)math.floor(xs[k] / cellM) + 1), cb = math.min(c1, (int)math.ceil(xs[k + 1] / cellM) - 1);
+                            for (int c = ca; c <= cb; c++)
+                            {
+                                int idx = r * n + c;
+                                if (heights[idx] <= bed) continue;
+                                heights[idx] = bed;
+                                changed++;
+                            }
+                        }
+                    }
+                }
+            }
+            return changed;
         }
 
         /// <summary>Inside one of the bodies' lake outlines or river ribbons (no sea, no depth).</summary>

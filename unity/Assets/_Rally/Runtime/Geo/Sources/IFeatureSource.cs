@@ -25,6 +25,8 @@ namespace Rally.Geo
         public long Id;
         /// <summary>The lake's surface, metres, baked into the bundle for water wider than a coarse tile (tag <c>rally:level</c>); NaN: none.</summary>
         public float Level = float.NaN;
+        /// <summary>Flowing water that drops too much for one flat level (tag <c>rally:sloped</c>, bake_osm.py): not drawn as a lake.</summary>
+        public bool Sloped;
         public List<List<Utm33>> Rings = new List<List<Utm33>>();
         public bool IsWater => Kind == "water";
     }

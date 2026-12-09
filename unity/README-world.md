@@ -480,8 +480,15 @@ Flowing water areas (`water=river|stream|canal|rapids`) that drop more than 2 m 
 flat level: drawn at one they were slabs in the air over the valley below (Istra on Trollstigen, 88–696 m, 2026-12-09). The
 bundle marks those wider than 2048 m `rally:sloped` (`Area.Sloped`), and `Water.Build` checks the smaller ones on a 6 × 6
 grid of the tile's ground (`RunsDownhill`); both are left to their waterway centre lines (ribbons up to 40 m wide). Lakes
-are never checked. `Water.LowerBeds` (the ground inside lake outlines 0.5 m under the water) is ready but not yet called
-from `TileWorld` (pending the banking work there).
+are never checked.
+
+**Lake beds** (2026-12-09): the coarse ground (20 m cells, 1 m steps) rose above the water inside the outline along shores,
+a brown strip of lake bed (Jonsvatnet). When a coarse tile's lakes are built, `TileWorld.LowerLakeBeds` lowers the base
+heights of that tile, its 8 neighbours and the 1 m tiles in them to 0.5 m under the lake surface wherever a lake outline
+of the 3 × 3 tiles holds the sample (`Water.LowerBeds`, scanlines), uploads the base slice and carves them again; a tile
+arriving later is lowered with the lakes already built (`OnTileData`). The car then has 0.5 m of water there (roads stay
+dry). Lake levels are kept by lake in `TileWorld.lakeLevels`, so a tile built again does not take its level from the
+lowered ground.
 Known limits: islands of lakes under 50 km of shore are still water (the parser keeps outer rings only); the lake's
 trigger collider is the convex hull of the tile's parts (the car confirms with `WaterAt`).
 

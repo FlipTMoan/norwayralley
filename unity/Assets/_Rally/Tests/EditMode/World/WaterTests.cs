@@ -3,6 +3,7 @@ using NUnit.Framework;
 using Rally.Core;
 using Rally.Geo;
 using Rally.World;
+using Unity.Collections;
 using Unity.Mathematics;
 
 namespace Rally.Tests.World
@@ -110,6 +111,74 @@ namespace Rally.Tests.World
             Assert.AreEqual(0f, Water.WaterAt(b, p2, 49f).Depth);
             Assert.AreEqual(1.25f, Water.WaterAt(new List<WaterBodies> { b, a }, p2, 49f).Depth, 1e-4f);
             Assert.IsTrue(Water.InLakeOrRiver(new List<WaterBodies> { b, a }, p2));
+        }
+    
+        [Test]
+        public void AFlowingWaterAreaDownAValleyIsNotDrawnFlat()
+        {
+            // Istra on Trollstigen (r14304499, water=river, 88-696 m) was a slab in the air at its 20th percentile (2026-12-09).
+            var o = new double2(100 * S, 3000 * S);
+            Area River(string water) => new Area
+            {
+                Kind = "water", Water = water, Id = 5,
+                Rings = new List<List<Utm33>> { new List<Utm33> { new Utm33(o.x + 200, o.y + 900), new Utm33(o.x + 1700, o.y + 900), new Utm33(o.x + 1700, o.y + 1000), new Utm33(o.x + 200, o.y + 1000) } },
+            };
+            System.Func<Utm33, float> valley = p => 300f + (float)(p.E - o.x) * 0.2f;   // 300 m of drop over the 1.5 km
+            Assert.IsEmpty(Water.Build(With(River("river")), Tile(100, 3000), valley).Lakes, "a river down a valley: its centre line is the river");
+            Assert.AreEqual(1, Water.Build(With(River("river")), Tile(100, 3000), _ => 300f).Lakes.Count, "a flat river pool is drawn as before");
+            Assert.AreEqual(1, Water.Build(With(River(null)), Tile(100, 3000), valley).Lakes.Count, "a lake is always drawn as before");
+            var baked = BigLake(); baked.Sloped = true;
+            Assert.IsEmpty(Water.Build(With(baked), Tile(101, 3000), _ => 0f).Lakes, "rally:sloped from the bundle");
+
+            var el = new Dictionary<string, object>
+            {
+                { "type", "relation" }, { "id", 14304499.0 },
+                { "tags", new Dictionary<string, object> { { "natural", "water" }, { "water", "river" }, { "rally:sloped", "yes" } } },
+                { "members", new List<object> { new Dictionary<string, object> { { "type", "way" }, { "role", "outer" }, { "geometry", new List<object> {
+                    new Dictionary<string, object> { { "lat", 62.45 }, { "lon", 7.66 } }, new Dictionary<string, object> { { "lat", 62.46 }, { "lon", 7.66 } },
+                    new Dictionary<string, object> { { "lat", 62.46 }, { "lon", 7.67 } }, new Dictionary<string, object> { { "lat", 62.45 }, { "lon", 7.66 } } } } } } },
+            };
+            var area = OverpassSource.Parse(new List<object> { el }).Features.Areas[0];
+            Assert.IsTrue(area.Sloped);
+            Assert.IsTrue(float.IsNaN(area.Level));
+        }
+
+        [Test]
+        public void ALakeKeepsItsLevelWhenItsTileIsBuiltAgainOnLoweredGround()
+        {
+            var o = new double2(100 * S, 3000 * S);
+            var small = Lake(7, float.NaN, o + new double2(800, 1000), o + new double2(1200, 1000), o + new double2(1200, 1300), o + new double2(800, 1300));
+            var levels = new Dictionary<long, float>();
+            float first = Water.Build(With(small), Tile(100, 3000), _ => 50f, levels).Lakes[0].Level;
+            float again = Water.Build(With(small), Tile(100, 3000), _ => 50f + Water.LakeLift - Water.BedDepth, levels).Lakes[0].Level;
+            Assert.AreEqual(50f + Water.LakeLift, first, 1e-5f);
+            Assert.AreEqual(first, again, "LowerBeds put the ground under the water: the level stays");
+            Assert.AreEqual(49f + Water.LakeLift, Water.Build(With(small), Tile(100, 3000), _ => 49f).Lakes[0].Level, 1e-5f, "without levels: as before");
+        }
+
+        [Test]
+        public void LowerBedsPutsTheGroundInsideALakeUnderItsWater()
+        {
+            // A 9 × 9 grid 10 m apart at 101 m; a lake (level 100.25) built by the tile to the west reaches 40 m into it.
+            const int n = 9;
+            var origin = new Utm33(100 * S, 3000 * S);
+            var heights = new NativeArray<float>(n * n, Allocator.Temp);
+            for (int k = 0; k < heights.Length; k++) heights[k] = 101f;
+            heights[4 * n + 1] = 99f;   // already deeper: stays
+            var west = new WaterBodies { Origin = new Utm33(99 * S, 3000 * S) };
+            west.Lakes.Add(new WaterBodies.Lake
+            {
+                Ring = new List<float2> { new float2(S - 100, 15), new float2(S + 45, 15), new float2(S + 45, 65), new float2(S - 100, 65) },
+                Level = 100.25f, Min = new float2(S - 100, 15), Max = new float2(S + 45, 65),
+            });
+            int lowered = Water.LowerBeds(new List<WaterBodies> { new WaterBodies { Origin = origin }, west }, heights, n, 10f, origin);
+            Assert.AreEqual(5 * 5 - 1, lowered, "columns 0-4, rows 2-6, but the deeper sample");
+            Assert.AreEqual(100.25f - Water.BedDepth, heights[2 * n + 0], 1e-5f);
+            Assert.AreEqual(100.25f - Water.BedDepth, heights[6 * n + 4], 1e-5f);
+            Assert.AreEqual(99f, heights[4 * n + 1], "deeper ground stays");
+            Assert.AreEqual(101f, heights[1 * n + 0], "south of the outline: unchanged");
+            Assert.AreEqual(101f, heights[4 * n + 5], "east of the outline: unchanged");
+            heights.Dispose();
         }
     }
 }
