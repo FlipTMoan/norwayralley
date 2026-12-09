@@ -147,3 +147,21 @@
 .loadCheckRow.missing { color: rgb(255, 120, 100); }
 .loadCheckRow.warn { color: rgb(255, 196, 64); }
 .loadCheckButtons { margin-top: 6px; justify-content: flex-start; align-items: center; }
+
+/* SETTINGS (2026-12-09): the one-off settings in one menu (start screen, help, O, gamepad Start); a row is a value button
+   that steps on a click or LEFT / RIGHT / Enter, the selected row (keyboard, gamepad) outlined white, a note beside it. */
+.settingRow { flex-direction: row; align-items: center; margin: 1px 0; }
+.settingValue { min-width: 260px; -unity-text-align: middle-left; }
+.timeField.settingValue { min-width: 150px; }
+.settingValue.selected { border-color: rgb(255, 255, 255); background-color: rgba(60, 45, 10, 0.85); }
+.settingNote { font-size: 10px; color: rgb(190, 190, 190); white-space: normal; flex-shrink: 1; margin-left: 8px; }
+.settingInfo { margin: 4px 0 2px 0; }
+.narrow .settingRow { flex-direction: column; align-items: flex-start; }
+.narrow .settingNote { margin-left: 4px; }
+/* Winter start (2026-12-09): the tyre choice offered on the start screen when the road at the start is wintry. */
+.tyrePrompt { margin-top: 10px; padding: 6px 12px; background-color: rgba(20, 40, 70, 0.85); border-width: 1px; border-color: rgb(150, 200, 255); border-radius: 6px; align-items: center; display: none; }
+.tyrePromptText { font-size: 11px; color: rgb(200, 230, 255); white-space: normal; -unity-text-align: middle-center; max-width: 700px; }
+.tyreButton.warn { background-color: rgb(255, 196, 64); color: rgb(20, 20, 20); }
+.settingsSummary { font-size: 9px; color: rgb(200, 200, 200); margin-top: 2px; white-space: normal; -unity-text-align: middle-center; max-width: 760px; }
+/* Winter road under the car (PACKED SNOW · WINTER TYRES), next to the surface tag. */
+.roadHint { font-size: 12px; color: rgb(150, 210, 255); margin-left: 16px; margin-bottom: 8px; }

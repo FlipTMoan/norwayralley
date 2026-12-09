@@ -1,6 +1,6 @@
 # Grand Tour Norway — Unity 6 web build
 
-_Updated 2026-12-09 (the real sun and time of day, TIME menu, night driving with headlights; lifelike moose, muskox on Dovrefjell; 2026-12-08: moose in the wildlife danger stretches instead of the placeholder capsules; CHOOSE ROUTE: map, place search, MY ROUTES and the national tourist routes on one screen; coarse terrain from the bundle with generated detail, the 1 m terrain only along the route; map data bundle: NVDB and OSM answered from pre-baked cells next to the game, the live services only where it has nothing; 2026-11-23: traffic lights from NVDB on a simulated cycle, +10 s for running a red; install and run on Linux, step by step; 2026-11-22: roads joined: one surface across every join, junction mouths with kerb radii and a broken edge line, centre dashes across joins, a view over the start while loading, the car's roads sooner in town; MY ROUTES: saved routes, downloaded and pinned for offline driving; 2026-11-20: direction arrow on the road ahead, checkered finish gate, ASPHALT / GRAVEL from the drawn road on stages; solid houses, trees, posts and rails at every placement and spin; gravel roads max 120 km/h, on the road while a wheel is on it; renamed to Grand Tour Norway; tidy start screen, log minimised with a progress bar, Esc / MENU back to the start screen; wheelspin and mud off road; car chooser: eight cars incl. two buggies, real top speeds, per-car off-road limit; 2026-11-19: real road signs; help screen, collision log lines, exhaust)._
+_Updated 2026-12-09 (SETTINGS menu; winter roads from date and place, summer / winter / studded tyres; the real sun and time of day, TIME menu, night driving with headlights; lifelike moose, muskox on Dovrefjell; 2026-12-08: moose in the wildlife danger stretches instead of the placeholder capsules; CHOOSE ROUTE: map, place search, MY ROUTES and the national tourist routes on one screen; coarse terrain from the bundle with generated detail, the 1 m terrain only along the route; map data bundle: NVDB and OSM answered from pre-baked cells next to the game, the live services only where it has nothing; 2026-11-23: traffic lights from NVDB on a simulated cycle, +10 s for running a red; install and run on Linux, step by step; 2026-11-22: roads joined: one surface across every join, junction mouths with kerb radii and a broken edge line, centre dashes across joins, a view over the start while loading, the car's roads sooner in town; MY ROUTES: saved routes, downloaded and pinned for offline driving; 2026-11-20: direction arrow on the road ahead, checkered finish gate, ASPHALT / GRAVEL from the drawn road on stages; solid houses, trees, posts and rails at every placement and spin; gravel roads max 120 km/h, on the road while a wheel is on it; renamed to Grand Tour Norway; tidy start screen, log minimised with a progress bar, Esc / MENU back to the start screen; wheelspin and mud off road; car chooser: eight cars incl. two buggies, real top speeds, per-car off-road limit; 2026-11-19: real road signs; help screen, collision log lines, exhaust)._
 
 The Unity rewrite of the browser game, named **Grand Tour Norway** since 2026-11-20 (the JS game keeps the name Retro
 Norway Rally). The rename touched only what the player sees (`productName`, page and start-screen title, the loader,
@@ -516,13 +516,58 @@ neighbours with dropped plates place their signs again (`GameController.PlaceDro
 ## Time of day
 
 The light is the real sun at the start point (NOAA sun position, Norwegian time with summer time): by default the real
-time now, so an evening stage in December is driven in the dark and a June night in the north has the midnight sun. On
-the start screen **TIME** cycles NOW, DAWN, NOON, DUSK and NIGHT (today at the start point, found from the sun itself, so
+time now, so an evening stage in December is driven in the dark and a June night in the north has the midnight sun. In
+**SETTINGS** (TIME & ROAD) **TIME** cycles NOW, DAWN, NOON, DUSK and NIGHT (today at the start point, found from the sun itself, so
 they also work in the polar night), and the field beside it takes a date and hour (`2026-12-24 15:00`, Enter). The choice
 always wins, goes into the stage link as `&t=dusk` / `&t=2026-12-24T15:00`, and the clock then runs in real time while you
 drive. The sun turns golden when low, the sky blue and then starry after sunset, a post exposure keeps the night dark but
 readable, and the dipped headlights (always on, as Norwegian law asks) light the road once it is dark. How it works:
 [README-world.md, "Time of day and the light"](README-world.md#time-of-day-and-the-light-2026-12-09-plan_20261209_seasons_daylight_weather-phase-1).
+
+## Settings, winter roads and tyres
+
+**SETTINGS** (start screen, the help screen's SETTINGS button, `O`, gamepad Start) gathers the one-off settings in one
+menu, in sections: **CAR & TYRES** (car, tyres, gearbox, sliding 0–3), **TIME & ROAD** (TIME and the date field, and what
+the road is like at that date and place), **DISPLAY** (camera, debug window), **SOUND**, **CONTROLS** (learn the steering
+wheel's pedals; a short keys list). Every row is a button: click it, or pick it with ↑ ↓ (W / S, d-pad) and change it
+with ← → / Enter / Space (d-pad, A); `O`, `Esc` or gamepad B close it. It pauses the game like the help. The keys that
+did these before (G, M, C, 1–3, P, F10, ← → for the car) still work, and the choices are saved where they always were
+(localStorage `rally.gearbox`, `rally.sliding`, `rally.muted`, `rally.car`, now also `rally.tyres`); the car and the tyres
+change on the start screen only. The start screen keeps the car cards, CHOOSE ROUTE and START ENGINE, with SETTINGS,
+? HELP and a one-line summary of the settings under them.
+
+**Winter roads** (plan_20261209_seasons_daylight_weather §3.1, grip only, nothing is drawn yet: that is phase 3): from the
+scene date and where the car is (latitude, height, and the bioclimatic section: O2/O3 is the oceanic coast) the road is
+BARE, PACKED SNOW or ICE (`Core/WinterRoads.cs`, a climate guess, no weather yet): mid-January inland is packed snow,
+the oceanic coast and the season's ends are icy, summer is bare everywhere. It is worked out once a second from the
+car's position (a mountain pass can be white above a bare valley) and shown on the HUD next to the surface tag
+(`PACKED SNOW · WINTER TYRES`, `ICE · SUMMER TYRES - SLIPPERY`). When the start is wintry the start screen offers the
+tyres prominently (amber while they are summer tyres).
+
+**Tyres**: SUMMER (the default), WINTER (friction, piggfrie) or STUDDED (piggdekk); in the link as `&tyres=winter` /
+`&tyres=studded` (a link's tyres win over the saved choice, like `&t=`). On a winter road the tyres scale the asphalt
+grip (asphalt and gravel alike under snow), the brakes and the looseness (`Vehicle/TyreGrip.cs`):
+
+| Road | Tyres | Grip × | Brakes × | Looseness + | 80→0 km/h (Porsche 911) |
+|---|---|---|---|---|---|
+| bare | summer / winter | 1 | 1 | 0 | 11.3 m |
+| bare (dry asphalt) | studded | 0.97 | 0.92 | 0 | 12.3 m |
+| packed snow | studded | 0.66 | 0.40 | 0.15 | 24.4 m |
+| packed snow | winter | 0.62 | 0.36 | 0.15 | 26.5 m |
+| packed snow | summer | 0.36 | 0.15 | 0.45 | 53.6 m |
+| ice | studded | 0.52 | 0.30 | 0.25 | 34.3 m |
+| ice | winter | 0.42 | 0.21 | 0.30 | 46.2 m |
+| ice | summer | 0.24 | 0.06 | 0.55 | 111.2 m |
+
+Real stopping distances from 80 km/h (v²/2μg, braking only): dry ~31 m (μ 0.8), packed snow ~84 m on winter tyres (μ 0.3)
+and ~170 m on summer tyres (μ 0.15), ice ~140 m studded (μ 0.18), ~195 m friction (μ 0.13), ~360 m summer (μ 0.07). The
+game's brakes are arcade-strong on a dry road (21 m/s²), so its distances are shorter, but the ratios to dry are close
+(snow on winter tyres 2.3× dry, real 2.7×; summer tyres on snow 2.0× winter tyres, real ~2×; summer tyres on ice 9.8× dry, real ~12×); ice is a little kinder than real. The studs' season is
+shown as a note, never a block: 1 November to the first Sunday after Easter Monday, in Nordland, Troms and Finnmark
+(taken as north of 65° N) 16 October to 30 April (Statens vegvesen). Off the road nothing changes yet (deep snow: phase 3).
+The debug window (F10) shows the road, the tyres and the last full stop on the brakes from 30 km/h or more
+(`last stop 62-0 km/h in 41.0 m (PACKED SNOW, SUMMER tyres)`, also logged as `brakes: …`), to compare in the browser.
+Tests: `Tests/EditMode/Core/WinterRoadsTests.cs`, `Tests/EditMode/Vehicle/TyreTests.cs`.
 
 ## Help screen
 
@@ -544,6 +589,7 @@ overlays. Keep it in step with the controls table below.
 | `Shift` | Handbrake (drift) |
 | `Q` / `E` | Gear down / up (switches the gearbox to manual) |
 | `P` | Learn the steering wheel's pedals again (GAS, then BRAKE, when the status line asks) |
+| `O` | SETTINGS (gamepad Start): car and tyres, gearbox, sliding, time, camera, debug window, sound, pedals |
 
 NATIONAL TOURIST ROUTES on the CHOOSE ROUTE screen (NVDB 777): SEARCH narrows the 18 routes, DRIVE makes a stage from one end to the other (`GameController.LoadTouristRoutes` → `BrowserDom.MapSetTourist`).
 | `G` | Automatic / manual gearbox |
@@ -564,7 +610,7 @@ NATIONAL TOURIST ROUTES on the CHOOSE ROUTE screen (NVDB 777): SEARCH narrows th
 | `←` / `→` (start screen) | Choose the car (gamepad: d-pad) |
 
 The start screen is one centred column (title, car cards, CHOOSE ROUTE, START ENGINE with the status line under it, one row of
-options, a short keys line, DRIVE WITH FRIENDS, then the cache line and the credits); it scrolls when it does not fit,
+the winter tyre offer when the start is wintry, SETTINGS and ? HELP with a summary line, a short keys line, DRIVE WITH FRIENDS, then the cache line and the credits); it scrolls when it does not fit,
 and the driving HUD is hidden under it. The UI panel scales with the screen matched half by width and half by height
 (`RallyPanel`, `match` 0.5), so a phone in portrait is not shrunk to a 1280-wide layout; below 900 panel units the HUD
 buttons move under the clock and the cards wrap 4 + 4 (`.narrow`). The page's own credits footer shows only while the
@@ -577,7 +623,7 @@ itself. Outside the web build (the editor) the screen does not exist. Type a tow
 and villages first, shown as "Hovden — tettsted, Bykle"; ↑ ↓ Enter Esc) or click the map (start, then finish);
 pins snap to the nearest road of the chosen profile within 1 km, GENERATE ROUTE and
 FREE DRIVE HERE load the stage and update the address bar so it can be shared. The start screen also has
-GEARBOX and SLIDING (0–3) toggles, saved in the browser, and the local cache size with CLEAR. **MY ROUTES** (on the CHOOSE
+SETTINGS (gearbox, sliding 0–3, time, tyres …, saved in the browser) and the local cache size with CLEAR. **MY ROUTES** (on the CHOOSE
 ROUTE screen, beside the map): a route made from START and FINISH place names is kept when it is generated, a pin route with
 SAVE ROUTE; each row has DRIVE, RENAME (≤ 60 characters, in the row) and DELETE (YES / NO in the row) and shows how much of
 the route's 3D world is downloaded ("cached 100 %, 38 MB · fine 412/412 · coarse 38/38"). The list is localStorage

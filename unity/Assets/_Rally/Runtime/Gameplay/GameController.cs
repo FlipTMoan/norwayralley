@@ -193,8 +193,7 @@ namespace Rally.Gameplay
                 Hud.StartClicked += StartEngine;
                 Hud.HostClicked += HostRoom;
                 Hud.JoinClicked += JoinRoom;
-                Hud.GearboxClicked += ToggleGearbox;
-                Hud.SlideClicked += CycleSliding;
+                WireSettings();   // GameController.Settings.cs: the SETTINGS menu (gearbox, sliding, time, tyres ...)
                 Hud.MapClicked += OpenMap;
                 Hud.CacheClearClicked += ClearCache;
                 Hud.DebugTapped += () => Hud.DebugVisible = !Hud.DebugVisible;
@@ -1293,6 +1292,8 @@ namespace Rally.Gameplay
             car.Frozen = true;
             car.AutoShift = autoShift;
             car.GripMode = (SlideMode)sliding;
+            car.Tyres = tyres;
+            car.Winter = winter;
             car.GearboxChanged += auto => { autoShift = auto; Hud?.SetGearbox(auto); Say("GEARBOX: MANUAL — Q/E to shift, G for automatic", 3f); };
             car.SetRoute(route);
             car.OnWaterEnter += p => world.Wake?.Add(new float2(p.x, p.z), 1f);
@@ -1473,6 +1474,8 @@ namespace Rally.Gameplay
             HandleKeys();
             UpdateMiniMap();
             if (flow.Phase == Phase.Intro || flow.Phase == Phase.Loading) UpdateTimeMenu();
+            UpdateWinter();          // GameController.Settings.cs: the winter road at the car for the scene's date
+            UpdateSettingsMenu();
             frames.Record(Time.unscaledDeltaTime);
             if (bench) Bench();
             if (Time.unscaledTime >= nextProgress) { nextProgress = Time.unscaledTime + 0.25f; ShowProgress(); }
@@ -1507,7 +1510,7 @@ namespace Rally.Gameplay
             rates.RoadWork(world.CarveMs - carveMsSeen); carveMsSeen = world.CarveMs;
             if (car == null) { UpdateStreamBeforeCar(); ParkCamera(); ShowHud(RouteQuery.None(float2.zero)); return; }
 
-            if (flow.Phase == Phase.Intro && Keyboard.current != null && Keyboard.current.enterKey.wasPressedThisFrame && (Hud == null || !Hud.IsTyping)) StartEngine();
+            if (flow.Phase == Phase.Intro && Keyboard.current != null && Keyboard.current.enterKey.wasPressedThisFrame && (Hud == null || (!Hud.IsTyping && !Hud.SettingsVisible))) StartEngine();
             flow.Update(holding ? 0f : dt);   // a LOADING AHEAD hold stops the clock (GameController.Streaming.cs)
             ref var s = ref car.State;
             var q = route.Nearest(s.Pos.xz, 120f);
@@ -1666,6 +1669,8 @@ namespace Rally.Gameplay
                 // a log line whenever the kind of limit changes ("sometimes the car goes very slowly", 2026-12-02).
                 string why = holding ? "LOADING AHEAD - CAR HELD" : CarSim.SlowReason(s, car.Spec);
                 hud.SlowReason = why;
+                hud.Road = RoadHint();
+                TrackBraking(s, car.LastInput);
                 string kind = why.Split(new[] { " - " }, StringSplitOptions.None)[0];
                 if (kind != slowKind)
                 {
@@ -1953,6 +1958,7 @@ namespace Rally.Gameplay
             int.TryParse(BrowserDom.LocalGet("rally.sliding") ?? "0", out sliding);
             sliding = math.clamp(sliding, 0, GripMode.SlideLevels.Length - 1);
             muted = BrowserDom.LocalGet("rally.muted") == "1";
+            tyres = WinterRoads.ParseTyres(BrowserDom.LocalGet("rally.tyres")) ?? Tyres.Summer;
             carIndex = Math.Max(0, Array.IndexOf(ChooserKinds(), Garage.Parse(BrowserDom.LocalGet("rally.car"))));
             AudioListener.volume = muted ? 0f : 1f;
             Hud?.SetGearbox(autoShift);
@@ -2020,6 +2026,14 @@ namespace Rally.Gameplay
         void HandleKeys()
         {
             var gp = Gamepad.current;
+            if (gp != null && Hud != null && gp.startButton.wasPressedThisFrame) { Hud.HelpVisible = false; Hud.SettingsVisible = !Hud.SettingsVisible; }
+            if (Hud != null && Hud.SettingsVisible)
+            {
+                // The settings menu has the keys (HudController.NavigateSettings); O or Esc close it, unless the date field has them.
+                var k = Keyboard.current;
+                if (k != null && !Hud.IsTyping && (k.oKey.wasPressedThisFrame || k.escapeKey.wasPressedThisFrame)) Hud.SettingsVisible = false;
+                return;
+            }
             if (gp != null && (flow.Phase == Phase.Intro || flow.Phase == Phase.Loading) && (Hud == null || !Hud.HelpVisible))
             {
                 if (gp.dpad.left.wasPressedThisFrame) ChooseCar(carIndex - 1);
@@ -2043,6 +2057,7 @@ namespace Rally.Gameplay
                 if (kb.leftArrowKey.wasPressedThisFrame) ChooseCar(carIndex - 1);
                 if (kb.rightArrowKey.wasPressedThisFrame) ChooseCar(carIndex + 1);
             }
+            if (kb.oKey.wasPressedThisFrame && Hud != null) Hud.SettingsVisible = true;
             if (kb.gKey.wasPressedThisFrame) ToggleGearbox();
             if (kb.mKey.wasPressedThisFrame) ToggleMute();
             if (kb.kKey.wasPressedThisFrame) ToggleMiniMap();
@@ -2108,9 +2123,10 @@ namespace Rally.Gameplay
             Say(autoShift ? "GEARBOX: AUTOMATIC" : "GEARBOX: MANUAL — Q/E to shift", 2.5f);
         }
 
-        void CycleSliding()
+        void CycleSliding(int dir = 1)
         {
-            sliding = (sliding + 1) % GripMode.SlideLevels.Length;
+            int n = GripMode.SlideLevels.Length;
+            sliding = ((sliding + dir) % n + n) % n;
             if (car != null) car.GripMode = (SlideMode)sliding;
             SaveSettings();
             Hud?.SetSliding(sliding, GripMode.SlideLevels[sliding]);
@@ -2156,7 +2172,7 @@ namespace Rally.Gameplay
         /// <summary>Load a stage the player picked here (map, scout): address bar updated so the link can be shared, the room follows.</summary>
         async Task LoadStage(string query)
         {
-            BrowserDom.UrlReplace(WithTime(query));
+            BrowserDom.UrlReplace(WithTyres(WithTime(query)));
             try
             {
                 await LoadFromQuery(query);
@@ -2338,6 +2354,7 @@ namespace Rally.Gameplay
                 sb.Append($"speed {s.SpeedKmh:0} km/h   gear {s.Gear} ({(car.AutoShift ? "auto" : "manual")})   rpm {s.Rpm:0}\n");
                 sb.Append($"sliding {GripMode.SlideLevels[sliding]}   surface {(s.OnRoad ? (s.SurfaceKind == Surface.Asphalt ? "asphalt road" : "gravel road") : "off road")}\n");
                 sb.Append($"water {s.WaterDepth:0.00} m   airborne {(s.Grounded ? "no" : "yes")}   damage {car.Damage * 100f:0}%\n");
+                sb.Append(WinterDebug());
             }
             if (world != null)
             {
@@ -2467,6 +2484,9 @@ namespace Rally.Gameplay
             anchor = Proj.ToUtm(link.A);
             FloatingOrigin.Set(anchor);            // the start pin is the scene origin until the car has driven 2 km
             PlaceSun(query);                       // the real sun at the start point for the TIME choice (GameController.Time.cs)
+            var linkTyres = WinterRoads.FromQuery(query);   // a link's tyres win over the saved choice (like its time)
+            if (linkTyres != null) tyres = linkTyres.Value;
+            nextWinter = 0f;                       // the winter road of the new start at once (GameController.Settings.cs)
             CreateSources();
             CreateWorld();
             BrowserDom.LoaderText("Fetching terrain…");

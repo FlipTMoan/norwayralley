@@ -36,6 +36,9 @@ namespace Rally.Vehicle
         [Header("Garage")]
         public CarKind Kind = CarKind.Porsche;
         public SlideMode GripMode = SlideMode.Minimal;
+        /// <summary>The tyres (SETTINGS) and the winter road under the car (GameController.Settings.cs), handed to CarSim every frame.</summary>
+        public Tyres Tyres;
+        public WinterRoad Winter;
         public bool AutoShift = true;
         /// <summary>Raised when Q/E switched the box to manual (false) so the HUD can say so; G toggles via GameController.</summary>
         public event Action<bool> GearboxChanged;
@@ -173,6 +176,8 @@ namespace Rally.Vehicle
             state.AutoShift = AutoShift;
             var input = Driver != null ? Driver.Drive(state, Route) : ReadInput();
             input.GripMode = Driver != null ? Driver.GripMode : GripMode;
+            input.Tyres = Tyres;
+            input.Winter = Winter;
             input.Frozen = Frozen;
             lastInput = input;
             int gearBefore = state.Gear;

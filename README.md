@@ -8,7 +8,9 @@ real-road routing through OSRM from the CHOOSE ROUTE screen (start screen button
 
 **Grand Tour Norway (Unity):** [install Unity and run the game on Linux](unity/README.md#install-unity-and-run-the-game-on-linux)
 The Unity version drives under the real sun of the start point at the real time now (dusk and night with headlights);
-TIME on its start screen picks dawn, noon, dusk, night or a date and hour ([details](unity/README.md#time-of-day)).
+TIME in its SETTINGS menu picks dawn, noon, dusk, night or a date and hour ([details](unity/README.md#time-of-day)). In winter
+the roads there are packed snow or ice by date and place, and the tyres you pick in SETTINGS (summer, winter, studded;
+`&tyres=` in the link) decide how far you slide and stop ([details](unity/README.md#settings-winter-roads-and-tyres)).
 The JS version keeps its fixed afternoon light.
 
 ## Repository layout

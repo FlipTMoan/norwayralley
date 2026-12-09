@@ -19,5 +19,8 @@ namespace Rally.Vehicle
         /// <summary>main.js:2147 frozen: countdown / finished — the car sits still on the ground.</summary>
         public bool Frozen;
         public SlideMode GripMode;
+        /// <summary>The tyres and the winter road under them (TyreGrip); the defaults, summer tyres on a bare road, are the summer physics.</summary>
+        public Rally.Core.Tyres Tyres;
+        public Rally.Core.WinterRoad Winter;
     }
 }

@@ -334,6 +334,8 @@ namespace Rally.Vehicle
         public static void Step(ref CarState s, in CarSpec spec, in CarInput input, IGround ground, IRoute route, ReadOnlySpan<WallBox> walls, float dt)
         {
             s.SlideMode = input.GripMode;
+            s.Winter = input.Winter;
+            s.Tyres = input.Tyres;
             // Damage: a bent steering arm pulls and answers more slowly.
             // Flat tyres: the car pulls towards the flat side.
             float steerTarget = math.clamp(input.Steer + s.Damage.SteeringPull + FlatPull(s.Damage), -1f, 1f);
@@ -392,7 +394,7 @@ namespace Rally.Vehicle
             s.Crash = 0f;
             int steps = math.clamp((int)math.ceil(dt / SubstepDt), 1, MaxSubsteps);
             float h = dt / steps;
-            var surface = SurfaceModel.For(s.SurfaceKind);
+            var surface = TyreGrip.Apply(SurfaceModel.For(s.SurfaceKind), s.SurfaceKind, input.Winter, input.Tyres);   // winter road and tyres
             var drivetrain = UpdateDrivetrain(ref s, spec, input, dt);
             s.Throttle = drivetrain.Throttle;
             bool jumpRequested = false;
@@ -501,7 +503,7 @@ namespace Rally.Vehicle
                 if (s.Damage.Flats != 0) vF -= Sign(vF) * math.min(math.abs(vF) / h, FlatDrag * s.Damage.FlatCount) * h;
                 if (drivetrain.Brake > 0f)
                 {
-                    vF -= Sign(vF) * math.min(math.abs(vF) / h, 21f * drivetrain.Brake) * h;
+                    vF -= Sign(vF) * math.min(math.abs(vF) / h, 21f * surface.Brake * drivetrain.Brake) * h;
                 }
                 if (input.Handbrake)
                 {
@@ -1001,7 +1003,7 @@ namespace Rally.Vehicle
         /// </summary>
         public static bool WantDust(in CarState s)
         {
-            var surface = SurfaceModel.For(s.SurfaceKind);
+            var surface = TyreGrip.Apply(SurfaceModel.For(s.SurfaceKind), s.SurfaceKind, s.Winter, s.Tyres);   // no dust off snow or ice
             bool sliding = s.Drifting || s.HandbrakeOn;
             return s.Grounded && s.Speed > 5f
                 && ((surface.Dust && (!s.OnRoad || sliding || s.Throttle > 0.9f || s.Speed > 12f)) || (!surface.Dust && sliding));

@@ -816,3 +816,10 @@
 ## 2026-12-09 — Pages got index.html alone (stuck on "Waking the mountain…")
 - What happened: `publish-web.sh --no-build` zipped `unity/Build/Web` after another build on the machine had emptied `Build/Web/Build` (12:10); the script only checked that `index.html` existed, so Pages served a page whose loader.js was 404. My own HTTP 200 checks looked at `/unity/` (index.html) and passed.
 - Rules: publish-web.sh now refuses unless every build file named in index.html exists. After a publish, check the loader named in the live index.html returns 200 (and load the page once in Chrome to the start screen). Build releases for publishing from a clean worktree of HEAD when agents have uncommitted work in `unity/`; agents build into `Build/WebDev` only.
+
+## 2026-12-09 — tyres: a browser measurement needs its readout in the first build
+- The braking comparison in Chrome needed a number the game did not show; adding a "last stop" readout (and then
+  lowering its 50 km/h threshold because the town starts had no 300 m straight) cost two extra dev builds, and by then
+  a release build on the same machine had the browser at 4 fps (the sim runs at a fraction of real time there).
+- Rule: before the first dev build, decide how the browser check will measure (debug-window line or a `RallyLog`
+  line readable with read_console_messages), with thresholds the test stretch can reach; pick the stretch first.

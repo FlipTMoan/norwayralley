@@ -13,7 +13,7 @@ Prototype: `/tmp/claude-1000/-home-pc-git-norwayralley/25af83f8-95f3-4924-b2e5-d
 | D1 | Default time | real time at the place now / fixed afternoon / chosen | **Real time at the start point now**, with a TIME menu (Now, Dawn, Noon, Dusk, Night, chosen date + hour) |
 | D2 | Default weather | live forecast / clear / chosen | **Live** when the time is "now" (± 2 days uses the forecast); a chosen date outside the forecast uses **season climate** (no rain) unless the player picks Rain/Snow/Fog |
 | D3 | Clock speed while driving | real time / ×10 / frozen | **Real time** (a 30 km stage is 20–30 min, the light moves a little, which is the point at dusk) |
-| D4 | Winter grip | realistic (packed snow μ≈0.25) / **game-scaled** (×0.62 of asphalt) | **Game-scaled**, winter tyres assumed (Norway: winter tyres compulsory in conditions); a later "summer tyres in winter" option |
+| D4 | Winter grip | realistic (packed snow μ≈0.25) / **game-scaled** (×0.62 of asphalt) | **Game-scaled**, winter tyres assumed (Norway: winter tyres compulsory in conditions); a later "summer tyres in winter" option. **Owner 2026-12-09: tyre choice SUMMER (default) / WINTER / STUDDED in SETTINGS; done early (item 13a).** |
 | D5 | Real snow depth | none (climate model) / nightly baked national grid via a GitHub Action | **Climate model + forecast temperature first**; the nightly grid only if the owner wants it (see 3.6) |
 | D6 | Dipped headlights | always on (Norwegian law: kjørelys always) | **Always on**; the beams only *show* when the scene is dark enough |
 | D7 | JS version | nothing / sun position only / full | **Sun position + time presets only** (no weather, no seasons) — it stays light |
@@ -286,6 +286,11 @@ headers; offline (DevTools) → climate weather, no error; a forced rain frame t
 Browser: the same stretch in Jan/Apr/Jun/Oct; Dovrefjell in June (snow above the line, not on the road).
 
 **Phase 4 — grip and polish (M)**
+13a. [x] (2026-12-09, ahead of phases 2–3) Stage-wide winter road from date + place (`Core/WinterRoads`: Bare / PackedSnow /
+    Ice from §3.1's window ×0.8 for roads, coast → ice, season ends → ice), tyres Summer / Winter / Studded
+    (`Vehicle/TyreGrip`: grip, brakes, looseness; studs ×0.97/×0.92 on dry asphalt), HUD hint, SETTINGS menu, `&tyres=`.
+    Tests: WinterRoadsTests, TyreTests (failed first on the unchanged sim). Still open from 13: per road class (bar veg),
+    patches, slush/wet/black ice, weather input, determinism test.
 13. `RoadCondition` in CarSim (multipliers above, seeded patches, HUD hint); EditMode: braking distance 80→0 km/h
     and max cornering speed on the repeatable test stretch per condition within bands (ice ≥ 2× dry stopping
     distance); determinism test (same seed + state → identical trace). Run the new test once against the unchanged
@@ -339,3 +344,12 @@ seasons. Effort S.
   presets incl. polar night/midnight sun, links, look table, fog back to day).
 - Open: high beam / auto-dip, street-light glow + pools, lit windows; trees, houses and water ignore the headlights;
   the chase view at night sees only the near beam pool; rooms do not send the host's time; the JS version (D7) not done.
+
+**Winter roads and tyres, 2026-12-09** (item 13a): see unity/README.md "Settings, winter roads and tyres" for the grip table
+and the measured stopping distances. Decisions: one road state per place and date (no road class yet, so E6 in January is
+packed snow too); asphalt and gravel take the same winter grip (snow covers both); the brakes, which are not grip-limited
+on a summer road (21 m/s²), get their own factor so the stopping distance follows the tyres; off-road unchanged.
+The plan's window was too early and too long for roads (Finse white all year, Lillehammer white on 9 Dec): capped at
+115 days and ×0.8. Stud season (Statens vegvesen): 1 Nov – first Sunday after Easter Monday (not "first Monday after
+Easter", as older sources say); Nordland, Troms, Finnmark 16 Oct – 30 Apr, approximated as north of 65° N.
+

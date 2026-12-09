@@ -15,11 +15,10 @@ namespace Rally.Gameplay
     {
         float nextTimeLabel;
 
-        /// <summary>Start: the TIME button and field.</summary>
+        /// <summary>Start: the TIME field (the TIME button is a settings row, GameController.Settings.cs).</summary>
         void WireTimeMenu()
         {
             if (Hud == null) return;
-            Hud.TimeClicked += () => ChooseTime(Sky != null ? Sky.Choice.Next() : TimeChoice.Now);
             Hud.TimeTyped += text =>
             {
                 var t = TimeChoice.Parse(text);
@@ -59,6 +58,7 @@ namespace Rally.Gameplay
             if (Time.unscaledTime < nextTimeLabel) return;
             nextTimeLabel = Time.unscaledTime + 1f;
             ShowTime();
+            ShowStartSettings();   // the tyre offer and the settings summary (GameController.Settings.cs)
         }
 
         void ShowTime()

@@ -52,6 +52,9 @@ namespace Rally.Vehicle
         /// <summary>0 right after a handbrake slide, recovers to 1.</summary>
         public float SlideGrip;
         public SlideMode SlideMode;
+        /// <summary>The winter road and the tyres of the last step (CarInput): WantDust reads them.</summary>
+        public WinterRoad Winter;
+        public Tyres Tyres;
         public float4 WheelCompression;
         /// <summary>Wheelspin: the driven wheels' surface speed minus the ground speed (m/s, signed like the drive). CarSim.SlipTarget.</summary>
         public float WheelSlip;

@@ -19,16 +19,17 @@ namespace Rally.Vehicle
     /// Wheelspin (CarSim.SlipTarget): the driven wheels start to spin once the drive asks for more than `SpinAt` × the
     /// traction limit (loose ground shears before the tyre's peak), `SpinGain` scales how fast they then run ahead of the
     /// ground, and a fully spinning wheel loses `SpinLoss` of its traction. Asphalt spins only past the limit and loses nothing.
+    /// `Brake` scales the brakes' full 21 m/s² (1 on every surface; a winter road with its tyres lowers it, TyreGrip).
     /// </summary>
     public struct SurfaceModel
     {
-        public float Mu, Rolling, Drag, Peak, Loose, SlipK;
+        public float Mu, Rolling, Drag, Peak, Loose, SlipK, Brake;
         public float SpinAt, SpinGain, SpinLoss;
         public bool Dust;
 
-        public static readonly SurfaceModel Asphalt = new SurfaceModel { Mu = 1.08f, Rolling = 0.4f, Drag = 0.0011f, Peak = 1.2f, Loose = 0f, SlipK = 9.0f, Dust = false, SpinAt = 1f, SpinGain = 0.25f, SpinLoss = 0f };  // car.js:93
-        public static readonly SurfaceModel Gravel = new SurfaceModel { Mu = 0.86f, Rolling = 0.9f, Drag = 0.0013f, Peak = 0.95f, Loose = 0.35f, SlipK = 6.0f, Dust = true, SpinAt = 0.8f, SpinGain = 0.6f, SpinLoss = 0.03f }; // car.js:94
-        public static readonly SurfaceModel Offroad = new SurfaceModel { Mu = 0.7f, Rolling = 2.0f, Drag = 0.003f, Peak = 0.85f, Loose = 0.55f, SlipK = 5.0f, Dust = true, SpinAt = 0.6f, SpinGain = 1f, SpinLoss = 0.05f };  // car.js:95
+        public static readonly SurfaceModel Asphalt = new SurfaceModel { Brake = 1f, Mu = 1.08f, Rolling = 0.4f, Drag = 0.0011f, Peak = 1.2f, Loose = 0f, SlipK = 9.0f, Dust = false, SpinAt = 1f, SpinGain = 0.25f, SpinLoss = 0f };  // car.js:93
+        public static readonly SurfaceModel Gravel = new SurfaceModel { Brake = 1f, Mu = 0.86f, Rolling = 0.9f, Drag = 0.0013f, Peak = 0.95f, Loose = 0.35f, SlipK = 6.0f, Dust = true, SpinAt = 0.8f, SpinGain = 0.6f, SpinLoss = 0.03f }; // car.js:94
+        public static readonly SurfaceModel Offroad = new SurfaceModel { Brake = 1f, Mu = 0.7f, Rolling = 2.0f, Drag = 0.003f, Peak = 0.85f, Loose = 0.55f, SlipK = 5.0f, Dust = true, SpinAt = 0.6f, SpinGain = 1f, SpinLoss = 0.05f };  // car.js:95
 
         /// <summary>car.js:945 `SURFACES[kind] || SURFACES.gravel`.</summary>
         public static SurfaceModel For(Surface kind)

@@ -12,7 +12,7 @@ namespace Rally.UI
     public sealed class HudController : MonoBehaviour
     {
         Label speed, gear, clock, penalty, noteKind, noteDist, surface, status, distLeft;
-        Label healthText, healthParts, slowReason;
+        Label healthText, healthParts, slowReason, roadHint;
         VisualElement rpmBar, damageBar, turnBox, startScreen, friends, redFlash;
         float flashUntil;
         const float FlashSeconds = 0.45f;
@@ -21,8 +21,8 @@ namespace Rally.UI
 
         /// <summary>Start-screen buttons (index.html: START ENGINE, HOST A ROOM, JOIN). GameController subscribes.</summary>
         public event System.Action StartClicked, HostClicked;
-        /// <summary>GEARBOX, SLIDING, CHOOSE ROUTE (start screen and the HUD's MAP button: the route screen), cache CLEAR, and three quick taps on the speed (debug on phones).</summary>
-        public event System.Action GearboxClicked, SlideClicked, MapClicked, CacheClearClicked, DebugTapped;
+        /// <summary>CHOOSE ROUTE (start screen and the HUD's MAP button: the route screen), cache CLEAR, and three quick taps on the speed (debug on phones).</summary>
+        public event System.Action MapClicked, CacheClearClicked, DebugTapped;
         /// <summary>The HUD's MENU button (Esc on a keyboard): back to the start screen.</summary>
         public event System.Action MenuClicked;
         /// <summary>A roadside repair button: 1 CHANGE WHEEL, 2 PATCH RADIATOR (T / F on a keyboard).</summary>
@@ -33,8 +33,7 @@ namespace Rally.UI
         Button gearboxBtn, slideBtn, timeBtn;
         TextField timeField;
         string timeShown;
-        /// <summary>TIME button (next of NOW, DAWN, NOON, DUSK, NIGHT) and a date and hour typed in its field (Enter or leaving it).</summary>
-        public event System.Action TimeClicked;
+        /// <summary>A date and hour typed in the TIME field of the settings (Enter or leaving it); the TIME button is a <see cref="SettingStep"/>.</summary>
         public event System.Action<string> TimeTyped;
         Label cacheInfo, debugPanel, helpLine;
         VisualElement touchControls, hud, startControls;
@@ -51,7 +50,7 @@ namespace Rally.UI
             speed = root.Q<Label>("speed"); gear = root.Q<Label>("gear"); clock = root.Q<Label>("clock");
             penalty = root.Q<Label>("penalty"); noteKind = root.Q<Label>("noteKind"); noteDist = root.Q<Label>("noteDist");
             surface = root.Q<Label>("surface"); status = root.Q<Label>("status"); distLeft = root.Q<Label>("distLeft");
-            rpmBar = root.Q("rpmBar"); damageBar = root.Q("damageBar"); healthText = root.Q<Label>("healthText"); healthParts = root.Q<Label>("healthParts"); slowReason = root.Q<Label>("slowReason"); turnBox = root.Q("turnBox"); redFlash = root.Q("redFlash");
+            rpmBar = root.Q("rpmBar"); damageBar = root.Q("damageBar"); healthText = root.Q<Label>("healthText"); healthParts = root.Q<Label>("healthParts"); slowReason = root.Q<Label>("slowReason"); roadHint = root.Q<Label>("roadHint"); turnBox = root.Q("turnBox"); redFlash = root.Q("redFlash");
             if (!TryGetComponent<LogWindow>(out _)) gameObject.AddComponent<LogWindow>();   // the log window ships with the HUD, no scene edit needed
             startScreen = root.Q("startScreen"); friends = root.Q("friends");
             startInfo = root.Q<Label>("startInfo"); roomStatus = root.Q<Label>("roomStatus"); roomCode = root.Q<TextField>("roomCode");
@@ -59,11 +58,12 @@ namespace Rally.UI
             root.Q<Button>("hostButton")?.RegisterCallback<ClickEvent>(_ => HostClicked?.Invoke());
             root.Q<Button>("joinButton")?.RegisterCallback<ClickEvent>(_ => JoinClicked?.Invoke(roomCode != null ? roomCode.value : ""));
             gearboxBtn = root.Q<Button>("gearboxBtn"); slideBtn = root.Q<Button>("slideBtn");
-            gearboxBtn?.RegisterCallback<ClickEvent>(_ => GearboxClicked?.Invoke());
-            slideBtn?.RegisterCallback<ClickEvent>(_ => SlideClicked?.Invoke());
             timeBtn = root.Q<Button>("timeBtn"); timeField = root.Q<TextField>("timeField");
-            timeBtn?.RegisterCallback<ClickEvent>(_ => TimeClicked?.Invoke());
-            timeField?.RegisterCallback<KeyDownEvent>(e => { if (e.keyCode == KeyCode.Return || e.keyCode == KeyCode.KeypadEnter) SubmitTime(); }, TrickleDown.TrickleDown);
+            timeField?.RegisterCallback<KeyDownEvent>(e =>
+            {
+                if (e.keyCode == KeyCode.Return || e.keyCode == KeyCode.KeypadEnter) { SubmitTime(); timeField.Blur(); }
+                else if (e.keyCode == KeyCode.Escape) timeField.Blur();
+            }, TrickleDown.TrickleDown);
             timeField?.RegisterCallback<FocusOutEvent>(_ => SubmitTime());
             root.Q<Button>("mapBtn")?.RegisterCallback<ClickEvent>(_ => MapClicked?.Invoke());
             root.Q<Button>("mapButton")?.RegisterCallback<ClickEvent>(_ => MapClicked?.Invoke());
@@ -81,6 +81,7 @@ namespace Rally.UI
             root.Q<Button>("helpButton")?.RegisterCallback<ClickEvent>(_ => HelpVisible = !HelpVisible);
             root.Q<Button>("helpBtn")?.RegisterCallback<ClickEvent>(_ => HelpVisible = true);
             root.Q<Button>("helpClose")?.RegisterCallback<ClickEvent>(_ => HelpVisible = false);
+            WireSettings();
             cacheInfo = root.Q<Label>("cacheInfo"); debugPanel = root.Q<Label>("debugPanel"); helpLine = root.Q<Label>("helpLine");
             touchControls = root.Q("touchControls");
             Touch("touchLeft", v => Rally.Core.TouchInput.Left = v);
@@ -170,6 +171,7 @@ namespace Rally.UI
             // Phones in portrait (the panel scales with the screen, see RallyPanel): buttons under the clock, cards 4 + 4.
             if (hud != null && !float.IsNaN(root.layout.width)) hud.EnableInClassList("narrow", root.layout.width < 900f);
             if (redFlash != null) redFlash.style.opacity = Mathf.Clamp01((flashUntil - Time.unscaledTime) / FlashSeconds);
+            NavigateSettings();
         }
 
         bool racingHud = true;
@@ -216,11 +218,116 @@ namespace Rally.UI
                 if (helpOverlay == null) return;
                 helpOverlay.style.display = value ? DisplayStyle.Flex : DisplayStyle.None;
                 if (value) Rally.Core.TouchInput.Release();
-                bool pause = value && !KeepRunningUnderHelp;
-                if (pause && !paused) { timeScaleBefore = Time.timeScale; Time.timeScale = 0f; AudioListener.pause = true; paused = true; }
-                else if (!pause && paused) { Time.timeScale = timeScaleBefore; AudioListener.pause = false; paused = false; }
+                UpdatePause();
             }
         }
+
+        /// <summary>The help or the settings open: the game is paused (unless a room is open), closing both hands it back.</summary>
+        void UpdatePause()
+        {
+            bool pause = (HelpVisible || SettingsVisible) && !KeepRunningUnderHelp;
+            if (pause && !paused) { timeScaleBefore = Time.timeScale; Time.timeScale = 0f; AudioListener.pause = true; paused = true; }
+            else if (!pause && paused) { Time.timeScale = timeScaleBefore; AudioListener.pause = false; paused = false; }
+        }
+
+        // ---- SETTINGS (Hud.uxml settingsOverlay; GameController.Settings.cs fills the rows) ----
+
+        /// <summary>A settings row stepped: its button's name and the direction (+1 a click, Enter, RIGHT, gamepad A; −1 LEFT). Also the start screen's tyre button.</summary>
+        public event System.Action<string, int> SettingStep;
+        /// <summary>The settings menu was opened: the game fills its rows.</summary>
+        public event System.Action SettingsOpened;
+        VisualElement settingsOverlay, tyrePrompt;
+        readonly System.Collections.Generic.List<VisualElement> settingRows = new System.Collections.Generic.List<VisualElement>();
+        int settingIndex;
+
+        void WireSettings()
+        {
+            settingsOverlay = root.Q("settingsOverlay"); tyrePrompt = root.Q("tyrePrompt");
+            root.Q<Button>("settingsBtn")?.RegisterCallback<ClickEvent>(_ => SettingsVisible = true);
+            root.Q<Button>("helpSettings")?.RegisterCallback<ClickEvent>(_ => { HelpVisible = false; SettingsVisible = true; });
+            root.Q<Button>("settingsClose")?.RegisterCallback<ClickEvent>(_ => SettingsVisible = false);
+            root.Q<Button>("tyrePromptBtn")?.RegisterCallback<ClickEvent>(_ => SettingStep?.Invoke("tyrePromptBtn", 1));
+            settingRows.Clear();
+            settingsOverlay?.Query(className: "settingValue").ForEach(e =>
+            {
+                settingRows.Add(e);
+                if (e is Button b) b.RegisterCallback<ClickEvent>(_ => { settingIndex = settingRows.IndexOf(b); MarkSetting(); SettingStep?.Invoke(b.name, 1); });
+            });
+        }
+
+        /// <summary>The settings menu (start screen SETTINGS, the help's SETTINGS, O, gamepad Start): over everything, pauses like the help.</summary>
+        public bool SettingsVisible
+        {
+            get => settingsOverlay != null && settingsOverlay.style.display == DisplayStyle.Flex;
+            set
+            {
+                if (settingsOverlay == null) return;
+                bool was = SettingsVisible;
+                settingsOverlay.style.display = value ? DisplayStyle.Flex : DisplayStyle.None;
+                if (value) { Rally.Core.TouchInput.Release(); MarkSetting(); if (!was) SettingsOpened?.Invoke(); }
+                else if (root.panel?.focusController?.focusedElement is TextField tf) tf.Blur();
+                UpdatePause();
+            }
+        }
+
+        void MarkSetting()
+        {
+            for (int i = 0; i < settingRows.Count; i++) settingRows[i].EnableInClassList("selected", i == settingIndex);
+            if (settingIndex < settingRows.Count) root.Q<ScrollView>("settingsScroll")?.ScrollTo(settingRows[settingIndex]);
+        }
+
+        /// <summary>Keyboard and gamepad in the settings: UP / DOWN (W / S, d-pad) pick a row, LEFT / RIGHT (A / D, d-pad), Enter, Space or
+        /// gamepad A change it (on the date field Enter starts typing), gamepad B closes; Esc and O close in GameController.HandleKeys.</summary>
+        void NavigateSettings()
+        {
+            if (!SettingsVisible || settingRows.Count == 0 || IsTyping) return;
+            var kb = UnityEngine.InputSystem.Keyboard.current;
+            var gp = UnityEngine.InputSystem.Gamepad.current;
+            int move = 0, step = 0;
+            if (kb != null)
+            {
+                if (kb.upArrowKey.wasPressedThisFrame || kb.wKey.wasPressedThisFrame) move = -1;
+                if (kb.downArrowKey.wasPressedThisFrame || kb.sKey.wasPressedThisFrame) move = 1;
+                if (kb.leftArrowKey.wasPressedThisFrame || kb.aKey.wasPressedThisFrame) step = -1;
+                if (kb.rightArrowKey.wasPressedThisFrame || kb.dKey.wasPressedThisFrame || kb.enterKey.wasPressedThisFrame
+                    || kb.numpadEnterKey.wasPressedThisFrame || kb.spaceKey.wasPressedThisFrame) step = 1;
+            }
+            if (gp != null)
+            {
+                if (gp.buttonEast.wasPressedThisFrame) { SettingsVisible = false; return; }
+                if (gp.dpad.up.wasPressedThisFrame) move = -1;
+                if (gp.dpad.down.wasPressedThisFrame) move = 1;
+                if (gp.dpad.left.wasPressedThisFrame) step = -1;
+                if (gp.dpad.right.wasPressedThisFrame || gp.buttonSouth.wasPressedThisFrame) step = 1;
+            }
+            int n = settingRows.Count;
+            if (move != 0) { settingIndex = (settingIndex + move + n) % n; MarkSetting(); }
+            if (step == 0) return;
+            var row = settingRows[settingIndex];
+            if (row is TextField tf) tf.schedule.Execute(() => tf.Focus()).ExecuteLater(50);   // after this Enter has been handled
+            else SettingStep?.Invoke(row.name, step);
+        }
+
+        /// <summary>A settings row's value (its button's text, null keeps it) and the note beside it (label <c>name + "Note"</c>, null keeps it).</summary>
+        public void SetSetting(string name, string value, string note = null)
+        {
+            if (root == null) return;
+            if (value != null && root.Q<Button>(name) is Button b) b.text = value;
+            if (note != null && root.Q<Label>(name + "Note") is Label l) l.text = note;
+        }
+
+        /// <summary>Start screen: the winter tyre offer (null hides it), its button's text, amber while the tyres are summer tyres.</summary>
+        public void SetTyrePrompt(string text, string button, bool warn)
+        {
+            if (tyrePrompt == null) return;
+            tyrePrompt.style.display = text == null ? DisplayStyle.None : DisplayStyle.Flex;
+            if (text == null) return;
+            var l = root.Q<Label>("tyrePromptText"); if (l != null) l.text = text;
+            var b = root.Q<Button>("tyrePromptBtn"); if (b != null) { b.text = button; b.EnableInClassList("warn", warn); }
+        }
+
+        /// <summary>Start screen: the one-line summary of the settings under the SETTINGS button.</summary>
+        public void SetSettingsSummary(string text) { var l = root?.Q<Label>("settingsSummary"); if (l != null) l.text = text; }
 
         /// <summary>Set by the game while a multiplayer room is open: the help screen then overlays without pausing.</summary>
         public bool KeepRunningUnderHelp;
@@ -306,6 +413,7 @@ namespace Rally.UI
                 noteDist.text = f.NoteDistance > 0 ? f.NoteDistance.ToString() : "NOW";
             }
             surface.text = f.Surface;
+            if (roadHint != null) roadHint.text = f.Road ?? "";
             distLeft.text = f.DistanceLeft > 0 ? $"{f.DistanceLeft / 1000f:0.00} km" : "";
             float health = 1f - Mathf.Clamp01(f.Damage);
             damageBar.style.width = Length.Percent(health * 100f);
