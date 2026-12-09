@@ -4,7 +4,7 @@ _Updated 2026-12-09 (Unity: winter roads and summer / winter / studded tyres, on
 
 ## 2026-12-09 — Unity: made-by plate on the loading screen
 - The loading screen's title and MADE BY FILIP TOBIAS MOAN in the start screen's GRAND TOUR / N O R W A Y style (gold bold, white wide-spaced line); a light sweeps over the gold name every few seconds (still with reduced motion).
-- Opening: after 4 s every line of the loading screen splits at its middle and its letters accelerate away, left half to the left, right half to the right, outer letters first, to two engines revving in the left and right speaker (Web Audio; browsers allow the sound only once the page has been clicked or a key pressed, else it is silent); only the progress bar stays. With reduced motion the letters just fade.
+- Opening: after 4 s the letters above the progress bar accelerate away to the right and those below it to the left (leading letters first), to engines revving in the right and left speaker (Web Audio; browsers allow sound only once the page has been clicked or a key pressed, else it is silent); only the progress bar stays. When the game is ready the bar fills, two headlights come at the player out of the dark with an approaching engine, and the start screen appears just before they hit. With reduced motion the letters fade and the start screen comes without the headlights.
 
 ## 2026-12-09 — Unity: name routes, MY ROUTES under the map, free drive from S
 - CHOOSE ROUTE: with START and FINISH set (clicked or searched) a "Name this route" field: a typed name keeps the route in MY ROUTES under it (SAVE ROUTE, Enter, or GENERATE ROUTE, which then saves it too).

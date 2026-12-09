@@ -35,8 +35,9 @@
     #made-by .rule { width: 100%; height: 2px; margin-top: 6px; background: linear-gradient(90deg, transparent, rgb(255, 196, 64), transparent); }
     @keyframes gold-sweep { 0%, 35% { background-position: 100% 0; } 85%, 100% { background-position: 0% 0; } }
     @media (prefers-reduced-motion: reduce) { #made-by .name { animation: none; } }
-    /* Opening (owner 2026-12-09): 4 s still, then every line splits at its middle and its letters accelerate away, the left
-       half to the left and the right half to the right, outer letters first, to engine sounds; only the progress bar stays. */
+    /* Opening (owner 2026-12-09): 4 s still, then the letters above the progress bar accelerate away to the right and those
+       below it to the left (leading letters first), to engine sounds; only the bar stays. When the game is ready, two
+       headlights come at the player out of the dark, and just before they hit, the start screen appears. */
     #loading .ch { display: inline-block; white-space: pre; will-change: transform; }
     #loading.away .ch { transition: transform .95s cubic-bezier(.6, 0, .95, .35), filter .95s ease-in, opacity .3s .7s;
       transform: translateX(calc(var(--dir) * 125vw)) skewX(calc(var(--dir) * -18deg)); filter: blur(3px); opacity: 0; }
@@ -44,6 +45,18 @@
     #loading.away #made-by .name { animation: none; filter: none; }
     #loading.away #loading-text { transition: opacity .4s; opacity: 0; }   /* progress words go too; an error brings them back */
     @media (prefers-reduced-motion: reduce) { #loading.away .ch { transition: opacity .5s; transform: none; filter: none; } }
+    #headlights { position: absolute; left: 50%; top: 50%; width: 120px; height: 30px; margin: -15px 0 0 -60px; opacity: 0; pointer-events: none; }
+    #headlights i { position: absolute; top: 5px; width: 26px; height: 18px; border-radius: 50%;
+      background: radial-gradient(ellipse at center, #fff 0 32%, rgba(255, 246, 207, .9) 48%, rgba(255, 238, 170, .35) 62%, rgba(255, 238, 170, 0) 72%);
+      filter: drop-shadow(0 0 10px rgba(255, 246, 205, .9)) drop-shadow(0 0 28px rgba(255, 236, 160, .45)); }
+    #headlights i:first-child { left: 0; } #headlights i:last-child { right: 0; }
+    #loading.lights #headlights { animation: lights-come 1.7s cubic-bezier(.75, 0, .95, .45) forwards; }
+    #loading.lights::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: #fffbe8; opacity: 0;
+      animation: lights-flash 1.7s ease-in forwards; }
+    #loading.crash { transition: opacity .18s; }
+    @keyframes lights-come { 0% { opacity: 0; transform: translateY(-40px) scale(.12); } 15% { opacity: 1; }
+      100% { opacity: 1; transform: translateY(60px) scale(16); } }
+    @keyframes lights-flash { 0%, 80% { opacity: 0; } 100% { opacity: .85; } }
     /* Position map (K): a small OSM window bottom-left that follows the car. */
     #mini-map { position: fixed; left: 12px; bottom: 12px; width: min(34vw, 320px); height: min(30vh, 240px); display: none; flex-direction: column; z-index: 25; background: #111614; border: 1px solid #3a463f; border-radius: 6px; box-shadow: 0 6px 18px rgba(0, 0, 0, .5); overflow: hidden; }
     #mini-map.open { display: flex; }
@@ -145,6 +158,7 @@
     <div class="kicker">KARTVERKET 1 M DTM · EPSG:25833</div>
     <h1 class="brand"><span class="gt">GRAND TOUR</span><span class="no">NORWAY</span></h1>
     <div id="loading-track"><div id="loading-bar"></div></div>
+    <div id="headlights" aria-hidden="true"><i></i><i></i></div>
     <div id="loading-text">Waking the mountain…</div>
     <div id="made-by">
       <span class="by">MADE BY</span>
@@ -211,57 +225,86 @@
   </div>
 
   <script>
-    // ---- Opening: the loading screen's letters drive off after 4 s (owner 2026-12-09); its own script, so nothing else can stop it
+    // ---- Opening (owner 2026-12-09): its own script, so nothing else can stop it -------------------------------------
+    // 4 s still; then the letters above the progress bar accelerate away to the right and those below it to the left, to
+    // engines panned the same way; only the bar stays. window.rallyOpeningEnd() (the game is ready): two headlights come
+    // at the player and the start screen appears just before they hit.
     (function () {
       var loading = document.getElementById('loading');
-      var lines = loading.querySelectorAll('.kicker, .brand .gt, .brand .no, #made-by .by, #made-by .name');
-      function split(el) {
-        var text = el.textContent, n = text.length, mid = (n - 1) / 2;
+      var calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+      var gone = false, waiting = null;
+      function split(el, dir) {
+        var text = el.textContent, n = text.length;
         el.textContent = '';
         el.setAttribute('aria-label', text);
         for (var i = 0; i < n; i++) {
           var c = document.createElement('span');
           c.className = 'ch'; c.textContent = text[i]; c.setAttribute('aria-hidden', 'true');
-          var dir = i < mid ? -1 : 1, fromEdge = i < mid ? i : n - 1 - i;
+          var lead = dir > 0 ? n - 1 - i : i;   // the letter at the front of the way it goes leaves first
           c.style.setProperty('--dir', dir);
-          c.style.transitionDelay = (fromEdge * 0.035) + 's, ' + (fromEdge * 0.035) + 's, ' + (0.7 + fromEdge * 0.035) + 's';
+          c.style.transitionDelay = (lead * 0.035) + 's, ' + (lead * 0.035) + 's, ' + (0.7 + lead * 0.035) + 's';
           el.appendChild(c);
         }
       }
-      // Two engines, one panned to each side, revving up as the letters go (Web Audio, no files). Browsers only allow
-      // sound after the player has touched the page: without that the letters drive off silently.
-      function engines() {
+      loading.querySelectorAll('.kicker, .brand .gt, .brand .no').forEach(function (el) { split(el, 1); });
+      loading.querySelectorAll('#made-by .by, #made-by .name').forEach(function (el) { split(el, -1); });
+
+      // Engine sounds (Web Audio, no files). Browsers allow sound only once the page has been clicked or a key pressed;
+      // before that it stays silent. Each voice: a sawtooth and a sub square through a low-pass, pitch and filter ramped.
+      var ac = null;
+      function audio() {
+        if (ac) return ac;
         var AC = window.AudioContext || window.webkitAudioContext;
-        if (!AC) return;
-        var ac;
-        try { ac = new AC(); } catch (e) { return; }
-        var go = function () {
-          var t = ac.currentTime;
-          [-0.85, 0.85].forEach(function (pan, k) {
-            var o = ac.createOscillator(), o2 = ac.createOscillator(), f = ac.createBiquadFilter(), g = ac.createGain();
-            var p = ac.createStereoPanner ? ac.createStereoPanner() : null;
-            o.type = 'sawtooth'; o2.type = 'square';
-            o.frequency.setValueAtTime(55 + k * 4, t); o.frequency.exponentialRampToValueAtTime(330 + k * 25, t + 1.3);
-            o2.frequency.setValueAtTime(27.5 + k * 2, t); o2.frequency.exponentialRampToValueAtTime(165 + k * 12, t + 1.3);
-            f.type = 'lowpass'; f.frequency.setValueAtTime(500, t); f.frequency.exponentialRampToValueAtTime(2600, t + 1.3); f.Q.value = 4;
-            g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.16, t + 0.12);
-            g.gain.setValueAtTime(0.16, t + 0.9); g.gain.exponentialRampToValueAtTime(0.0001, t + 1.6);
-            o.connect(f); o2.connect(f); f.connect(g);
-            if (p) { p.pan.setValueAtTime(pan * 0.3, t); p.pan.linearRampToValueAtTime(pan, t + 1.2); g.connect(p); p.connect(ac.destination); }
-            else g.connect(ac.destination);
-            o.start(t); o2.start(t); o.stop(t + 1.7); o2.stop(t + 1.7);
-          });
-          setTimeout(function () { ac.close(); }, 2000);
-        };
-        if (ac.state === 'running') go();
-        else ac.resume().then(function () { if (ac.state === 'running') go(); else ac.close(); }, function () { ac.close(); });
+        if (!AC) return null;
+        try { ac = new AC(); } catch (e) { return null; }
+        return ac;
       }
-      lines.forEach(split);
+      function engine(pan0, pan1, f0, f1, dur, peak, swell) {
+        var a = audio();
+        if (!a) return;
+        var play = function () {
+          var t = a.currentTime;
+          var o = a.createOscillator(), o2 = a.createOscillator(), f = a.createBiquadFilter(), g = a.createGain();
+          var p = a.createStereoPanner ? a.createStereoPanner() : null;
+          o.type = 'sawtooth'; o2.type = 'square';
+          o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + dur * 0.8);
+          o2.frequency.setValueAtTime(f0 / 2, t); o2.frequency.exponentialRampToValueAtTime(f1 / 2, t + dur * 0.8);
+          f.type = 'lowpass'; f.frequency.setValueAtTime(450, t); f.frequency.exponentialRampToValueAtTime(2800, t + dur * 0.8); f.Q.value = 4;
+          g.gain.setValueAtTime(0.0001, t);
+          if (swell) { g.gain.exponentialRampToValueAtTime(peak, t + dur * 0.95); g.gain.exponentialRampToValueAtTime(0.0001, t + dur * 1.15); }
+          else { g.gain.exponentialRampToValueAtTime(peak, t + 0.12); g.gain.setValueAtTime(peak, t + dur * 0.6); g.gain.exponentialRampToValueAtTime(0.0001, t + dur); }
+          o.connect(f); o2.connect(f); f.connect(g);
+          if (p) { p.pan.setValueAtTime(pan0, t); p.pan.linearRampToValueAtTime(pan1, t + dur * 0.9); g.connect(p); p.connect(a.destination); }
+          else g.connect(a.destination);
+          o.start(t); o2.start(t); o.stop(t + dur * 1.2); o2.stop(t + dur * 1.2);
+        };
+        if (a.state === 'running') play();
+        else a.resume().then(function () { if (a.state === 'running') play(); }, function () {});
+      }
+
       setTimeout(function () {
         if (loading.classList.contains('hidden')) return;
         loading.classList.add('away');
-        if (!matchMedia('(prefers-reduced-motion: reduce)').matches) engines();
+        if (!calm) { engine(0.2, 0.9, 60, 340, 1.6, 0.15, false); engine(-0.2, -0.9, 52, 300, 1.6, 0.15, false); }
+        setTimeout(function () { gone = true; if (waiting) { var w = waiting; waiting = null; w(); } }, calm ? 600 : 1500);
       }, 4000);
+
+      function hide() {
+        loading.classList.add('crash', 'hidden');
+        setTimeout(function () { if (ac) ac.close(); ac = null; }, 1500);
+      }
+      // Called once the game is ready: the full bar, the headlights, then the start screen.
+      window.rallyOpeningEnd = function () {
+        var bar = document.getElementById('loading-bar');
+        if (bar) bar.style.width = '100%';
+        var run = function () {
+          if (calm) { loading.classList.add('hidden'); return; }
+          loading.classList.add('lights');
+          engine(0, 0, 70, 260, 1.6, 0.3, true);
+          setTimeout(hide, 1550);   // just before they hit (the lights fill the screen at 1.7 s)
+        };
+        if (gone) run(); else waiting = run;
+      };
     })();
   </script>
   <script>
@@ -314,7 +357,7 @@
         document.getElementById('loading-text').textContent = progress < 1 ? 'Loading ' + Math.round(progress * 100) + '%' : 'Starting…';
       }).then(function (instance) {
         unityInstance = instance;
-        document.getElementById('loading').classList.add('hidden');
+        if (window.rallyOpeningEnd) window.rallyOpeningEnd(); else document.getElementById('loading').classList.add('hidden');
       }).catch(function (message) {
         document.getElementById('loading').classList.remove('away');
         document.getElementById('loading-text').textContent = String(message);
