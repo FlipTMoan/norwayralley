@@ -1210,7 +1210,7 @@ namespace Rally.World
         }
 
         /// <summary>Levels of the lakes without a baked level, by lake (<see cref="Water.Build"/>): one level for all the tiles of a wide lake, and a lake's level kept once the ground under it is lowered.</summary>
-        readonly Dictionary<long, float> lakeLevels = new Dictionary<long, float>();
+        readonly Dictionary<long, float> lakeLevels = new Dictionary<long, float>(LongKeys.Comparer);
         readonly List<WaterBodies> waterNear = new List<WaterBodies>(9);
 
         /// <summary>

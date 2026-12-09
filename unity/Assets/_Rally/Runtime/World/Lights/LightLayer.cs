@@ -36,6 +36,10 @@ namespace Rally.World
             /// <summary>Pools being built (a few masts per frame): the next post and the vertices so far.</summary>
             public int PoolNext;
             public List<Vector3> PV, PUV; public List<int> PT;
+            /// <summary>The masts being built (a few per frame, a town tile's mesh was 20–40 ms in one frame): the next post and the mesh so far.</summary>
+            public int MastNext;
+            public LightMesh.Builder MB;
+            public double BuildMs;
             public readonly List<int> Handles = new List<int>();
         }
 
@@ -100,7 +104,7 @@ namespace Rally.World
             foreach (var t in tiles.Values)
             {
                 var b = t.Key.Bounds;
-                if (t.Go != null && b.MinE < bounds.MaxE && b.MaxE > bounds.MinE && b.MinN < bounds.MaxN && b.MaxN > bounds.MinN) Drop(t);
+                if ((t.Go != null || t.MB != null) && b.MinE < bounds.MaxE && b.MaxE > bounds.MinE && b.MinN < bounds.MaxN && b.MaxN > bounds.MinN) Drop(t);
             }
         }
 
@@ -111,6 +115,7 @@ namespace Rally.World
             if (t.PoolMesh != null) RallyObjects.Destroy(t.PoolMesh);
             t.Go = null; t.Mesh = null; t.Pools = null; t.PoolMesh = null;
             t.PoolNext = 0; t.PV = null; t.PUV = null; t.PT = null;
+            t.MastNext = 0; t.MB = null; t.BuildMs = 0;
         }
 
         void ReleaseColliders(TileLights t)
@@ -130,7 +135,7 @@ namespace Rally.World
                 if (d > DropRadius) { if (t.Go != null) Drop(t); continue; }
                 if (d <= BuildRadius && t.Go == null && d < nearest) { nearest = d; next = t; }
             }
-            if (next != null) Build(next);
+            if (next != null) Build(next, false);
             else PoolsUpdate(car, false);
             if (Time.realtimeSinceStartup >= nextColliderUpdate) RefreshColliders(carWorld);
         }
@@ -156,7 +161,7 @@ namespace Rally.World
         /// <summary>Builds every tile in range now (tests, the preview tool).</summary>
         public void BuildAll(Utm33 car)
         {
-            foreach (var t in tiles.Values) if (t.Go == null && t.Key.RectDistance(car) <= BuildRadius) Build(t);
+            foreach (var t in tiles.Values) if (t.Go == null && t.Key.RectDistance(car) <= BuildRadius) Build(t, true);
             foreach (var t in tiles.Values) if (t.Go != null) while (t.Pools == null && t.PoolNext < t.Posts.Count) PoolsUpdate(car, true);
         }
 
@@ -193,10 +198,21 @@ namespace Rally.World
             RallyLog.Info($"lights: {t.Key} light pools for {t.Posts.Count} masts, {t.PoolMesh.vertexCount} vertices");
         }
 
-        void Build(TileLights t)
+        /// <summary>
+        /// Continues the masts of <paramref name="t"/>: at least <see cref="PoolMastsPerFrame"/> and more while the frame's
+        /// <see cref="WorkBudget"/> lasts (<paramref name="all"/>: the whole tile), then its object (the tile counts as built from then on).
+        /// </summary>
+        void Build(TileLights t, bool all)
         {
             var watch = System.Diagnostics.Stopwatch.StartNew();
-            var mesh = LightMesh.Build(t.Posts, t.Key.Origin, ground);
+            t.MB ??= new LightMesh.Builder();
+            for (int n = 0; t.MastNext < t.Posts.Count && (all || n < PoolMastsPerFrame || WorkBudget.Left); n++)
+                LightMesh.AddMast(t.MB, t.Posts[t.MastNext++], t.Key.Origin, ground);
+            t.BuildMs += watch.Elapsed.TotalMilliseconds;
+            if (t.MastNext < t.Posts.Count) return;
+            var mesh = LightMesh.Finish(t.MB);
+            t.MB = null; t.MastNext = 0;
+            double ms = t.BuildMs; t.BuildMs = 0;
             t.Go = new GameObject("Lights " + t.Key + (mesh == null ? " (empty)" : ""));
             t.Go.transform.SetParent(parent, false);
             if (mesh == null) return;
@@ -207,7 +223,7 @@ namespace Rally.World
             r.sharedMaterial = material;
             r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
             int filled = 0; foreach (var p in t.Posts) if (p.Filled) filled++;
-            RallyLog.Info($"lights: {t.Key} built {t.Posts.Count} masts ({filled} along lit stretches without points), {mesh.vertexCount} vertices, {watch.Elapsed.TotalMilliseconds:0.0} ms");
+            RallyLog.Info($"lights: {t.Key} built {t.Posts.Count} masts ({filled} along lit stretches without points), {mesh.vertexCount} vertices, {ms:0.0} ms");
         }
 
         readonly List<(float d2, TileLights tile, float3 w, float height)> near = new List<(float, TileLights, float3, float)>();

@@ -139,7 +139,13 @@ cd unity/Build/Web && python3 -m http.server 8000
 
 Frame-rate check: add `bench` to the query (`?seed=beef;59.6501,6.34968&bench`): the car drives the stage for 60 s
 with the ScriptedDriver and the console gets a `bench:` line every 10 s (frame time average / p95, trees drawn). The
-debug window (F10 / F3) shows the same frame-time numbers while you play.
+debug window (F10 / F3) shows the same frame-time numbers while you play. Add `probe` too (`&bench&probe`) and every frame
+over 33 ms is logged (`probe:`) with its sections (FrameProbe) and Unity's player-loop phases (`.loop.Update`,
+`.loop.PostLateUpdate` = rendering …; "other" is time outside them: waiting for the GPU or the browser); at the end of the
+bench a `bench: 60 s` line gives average, p95, p99 and the worst frame and `bench: section totals` where the time went.
+For a measurement that the agents' shared Chrome cannot distort, `Rally.Editor.BuildWeb.BuildDevReleaseLike` builds the
+release settings with function names into `Build/WebDev` (for a CPU profile in an own `--headless=new --enable-gpu
+--use-angle=gl` Chrome).
 
 The Leaflet map tiles, PeerJS and the geodata services (Kartverket WCS, NIBIO SR16, Overpass,
 NVDB, OSRM) are fetched live (the map's place search asks Kartverket's stedsnavn API directly, uncached) and cached in IndexedDB (`rally-cache`, the same database the JS game

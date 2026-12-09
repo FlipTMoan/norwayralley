@@ -163,16 +163,16 @@ namespace Rally.Roads
             public List<(long node, int sample)> Nodes;
         }
         /// <summary>Every graded way's OSM nodes: node key → (way, sample of <see cref="graded"/>). A view for the surveys.</summary>
-        readonly Dictionary<long, List<(long way, int sample)>> nodeWays = new Dictionary<long, List<(long, int)>>();
-        readonly Dictionary<long, GradedWay> graded = new Dictionary<long, GradedWay>();
+        readonly Dictionary<long, List<(long way, int sample)>> nodeWays = new Dictionary<long, List<(long, int)>>(LongKeys.Comparer);
+        readonly Dictionary<long, GradedWay> graded = new Dictionary<long, GradedWay>(LongKeys.Comparer);
 
-        readonly Dictionary<long, List<Seg>> buckets = new Dictionary<long, List<Seg>>();
+        readonly Dictionary<long, List<Seg>> buckets = new Dictionary<long, List<Seg>>(LongKeys.Comparer);
         /// <summary>
         /// The bridge and the tunnel segments again, in the same buckets: every ground height (TileWorld.HeightAt) asks for the deck
         /// and the tunnel nearby, and those scans walked every road segment of the buckets for the few that are one (~3 of its 5
         /// bucket scans; HeightAt was ~24 µs in a town in the editor, ~90 calls a frame).
         /// </summary>
-        readonly Dictionary<long, List<Seg>> deckBuckets = new Dictionary<long, List<Seg>>(), tunnelBuckets = new Dictionary<long, List<Seg>>();
+        readonly Dictionary<long, List<Seg>> deckBuckets = new Dictionary<long, List<Seg>>(LongKeys.Comparer), tunnelBuckets = new Dictionary<long, List<Seg>>(LongKeys.Comparer);
         readonly Dictionary<TileKey, List<(long bucket, Seg seg)>> byTile = new Dictionary<TileKey, List<(long, Seg)>>();
         /// <summary>What each tile was set with (the surveys read its data).</summary>
         readonly Dictionary<TileKey, (RoadGraphData data, Func<Utm33, float> ground, IReadOnlyList<RoadSurfaceLine> surfaces, Func<double2, bool> wet)> inputs
@@ -184,7 +184,7 @@ namespace Rally.Roads
         readonly Dictionary<RegionKey, int> networkUse = new Dictionary<RegionKey, int>();
         readonly List<RegionKey> idleNetworks = new List<RegionKey>();
         readonly Dictionary<TileKey, List<RegionKey>> regionsByTile = new Dictionary<TileKey, List<RegionKey>>();
-        readonly Dictionary<long, List<NetPiece>> piecesByWay = new Dictionary<long, List<NetPiece>>();
+        readonly Dictionary<long, List<NetPiece>> piecesByWay = new Dictionary<long, List<NetPiece>>(LongKeys.Comparer);
         /// <summary>Networks no tile uses that are kept (rebuilding one gives the same network: they are a cache).</summary>
         public const int KeepNetworks = 6;
 
@@ -279,7 +279,7 @@ namespace Rally.Roads
             pendingNetworks.Remove(net.Key);
             networks[net.Key] = net;
             if (!networkUse.ContainsKey(net.Key)) { networkUse[net.Key] = 0; idleNetworks.Add(net.Key); }
-            var ids = new HashSet<long>();
+            var ids = new HashSet<long>(LongKeys.Comparer);
             foreach (var pc in net.Pieces)
             {
                 if (!piecesByWay.TryGetValue(pc.Way, out var l)) piecesByWay[pc.Way] = l = new List<NetPiece>(1);
@@ -293,7 +293,7 @@ namespace Rally.Roads
         {
             if (!networks.TryGetValue(r, out var net)) return;
             networks.Remove(r); networkUse.Remove(r); idleNetworks.Remove(r);
-            var ids = new HashSet<long>();
+            var ids = new HashSet<long>(LongKeys.Comparer);
             foreach (var pc in net.Pieces)
                 if (piecesByWay.TryGetValue(pc.Way, out var l)) { l.Remove(pc); if (l.Count == 0) piecesByWay.Remove(pc.Way); ids.Add(pc.Way); }
             foreach (var id in ids) RefreshView(id);
@@ -333,9 +333,9 @@ namespace Rally.Roads
         }
 
         // Junction graph (RoadLink): node key → outgoing links; links shared by overlapping tiles are ref-counted.
-        readonly Dictionary<long, List<RoadLink>> links = new Dictionary<long, List<RoadLink>>();
-        readonly Dictionary<long, Utm33> nodes = new Dictionary<long, Utm33>();
-        readonly Dictionary<long, (RoadLink fwd, RoadLink back, int refs)> linkRefs = new Dictionary<long, (RoadLink, RoadLink, int)>();
+        readonly Dictionary<long, List<RoadLink>> links = new Dictionary<long, List<RoadLink>>(LongKeys.Comparer);
+        readonly Dictionary<long, Utm33> nodes = new Dictionary<long, Utm33>(LongKeys.Comparer);
+        readonly Dictionary<long, (RoadLink fwd, RoadLink back, int refs)> linkRefs = new Dictionary<long, (RoadLink, RoadLink, int)>(LongKeys.Comparer);
         readonly Dictionary<TileKey, List<long>> linksByTile = new Dictionary<TileKey, List<long>>();
         readonly Dictionary<TileKey, SurfaceStats> surfaceByTile = new Dictionary<TileKey, SurfaceStats>();
 
@@ -461,7 +461,7 @@ namespace Rally.Roads
             linksByTile[key] = tileLinks;
             surfaceByTile[key] = stats;
             // The pieces in the padded tile; a way's pieces that meet at a region border are drawn as one line (one run, as before).
-            var byWay = new Dictionary<long, List<NetPiece>>();
+            var byWay = new Dictionary<long, List<NetPiece>>(LongKeys.Comparer);
             var wayOrder = new List<long>();
             foreach (var r in regions)
             {
@@ -624,7 +624,7 @@ namespace Rally.Roads
         /// <summary>Nodes where a public road meets another (not a joint of two ways end to end, not a driveway's mouth).</summary>
         internal static System.Collections.IEnumerator PublicJunctionsSteps(List<RoadWay> ways, HashSet<long> set, Func<bool> over)
         {
-            var count = new Dictionary<long, (int ways, bool through)>();
+            var count = new Dictionary<long, (int ways, bool through)>(LongKeys.Comparer);
             for (int wi = 0; wi < ways.Count; wi++)
             {
                 var w = ways[wi];
@@ -669,7 +669,7 @@ namespace Rally.Roads
         /// </summary>
         public static Dictionary<long, (double2 c, double r)> FindRings(List<RoadWay> ways, Dictionary<long, List<(RoadWay way, bool start)>> wayEnds)
         {
-            var result = new Dictionary<long, (double2 c, double r)>();
+            var result = new Dictionary<long, (double2 c, double r)>(LongKeys.Comparer);
             for (var steps = FindRingsSteps(ways, wayEnds, result, null); steps.MoveNext();) { }
             return result;
         }
@@ -1436,9 +1436,9 @@ namespace Rally.Roads
         /// Junction triangles by the <see cref="TriCell"/> cells their boxes overlap. Every ground height asks it (HeightAt); in 48 m
         /// buckets a merged junction surface put hundreds of triangles in one, ~10 µs a question in a town in the editor (2026-11-30).
         /// </summary>
-        readonly Dictionary<long, List<(JunctionPatch p, int t)>> patchTris = new Dictionary<long, List<(JunctionPatch, int)>>();
+        readonly Dictionary<long, List<(JunctionPatch p, int t)>> patchTris = new Dictionary<long, List<(JunctionPatch, int)>>(LongKeys.Comparer);
         const double TriCell = 8;
-        readonly Dictionary<long, List<(JunctionPatch p, int c, int k)>> patchKerbs = new Dictionary<long, List<(JunctionPatch, int, int)>>();
+        readonly Dictionary<long, List<(JunctionPatch p, int c, int k)>> patchKerbs = new Dictionary<long, List<(JunctionPatch, int, int)>>(LongKeys.Comparer);
 
         /// <summary>A junction kerb's surface height → its carve height (the terrace a road's band is carved to: ROAD_LIFT + CarveLift).</summary>
         static float KerbTerrace(float y) => y - RoadConstants.SurfaceLift(0, 1) + RoadConstants.CarveLift;
@@ -1449,7 +1449,7 @@ namespace Rally.Roads
             if (patchesByTile.TryGetValue(key, out var old))
             {
                 var gone = new HashSet<JunctionPatch>(old);
-                var cells = new HashSet<long>();
+                var cells = new HashSet<long>(LongKeys.Comparer);
                 foreach (var jp in old)
                     for (int t = 0; t + 2 < jp.TriP.Length; t += 3) TriCells(jp, t, cells);
                 foreach (var c in cells)

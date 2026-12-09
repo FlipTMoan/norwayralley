@@ -243,8 +243,12 @@ namespace Rally.Gameplay
         async Task Boot()
         {
             string query = BrowserDom.UrlParams();
-            if (string.IsNullOrEmpty(query)) query = EditorQuery;
+            query ??= "";
+#if UNITY_EDITOR
+            if (query.Length == 0) query = EditorQuery;   // editor/batch runs only; a link-less web visit starts at DefaultStart (Karl Johans gate)
+#endif
             bench = query.Contains("bench");
+            if (query.Contains("probe")) { FrameProbe.Begin(); ProbeLoop.Install(); }   // ?probe: every frame over 33 ms with its sections, in the log ("probe:")
             await LoadFromQuery(query);
         }
 
@@ -327,7 +331,9 @@ namespace Rally.Gameplay
         /// <summary>TileWorld + RoadGraph + clipmap + forest + colliders, styled by the WorldStyle asset.</summary>
         void CreateWorld()
         {
+            long tc = FrameProbe.Start();
             world = new TileWorld(CarveShader, Style);
+            FrameProbe.Stop(".cw.tileworld", tc); tc = FrameProbe.Start();
             roads = new RoadGraph { Shown = k => roadsShown.Contains(k) };
             world.Roads = roads;
             if (Style != null)
@@ -335,6 +341,7 @@ namespace Rally.Gameplay
                 if (Style.TerrainMaterial != null) world.Clipmap = new Clipmap(Style.TerrainMaterial, Style.ClipmapLevels);
                 if (Style.Vegetation != null) world.Vegetation = new VegetationRenderer(Style.Vegetation, Style.ScatterShader, world.CoarseAtlas, world.Trees);
             }
+            FrameProbe.Stop(".cw.clipveg", tc); tc = FrameProbe.Start();
             world.TreeColliders = new TreeColliderPool(world.Trees);
             world.PropColliders = new PropColliderPool();
             signs = new SignLayer(world.Root, world.PropColliders, p => world.HeightAt(FloatingOrigin.ToWorldXZ(p)));   // the ground the car drives on
@@ -346,8 +353,10 @@ namespace Rally.Gameplay
             world.Signals = trafficSignals;
             verges = new VergeLayer(world.Root, new TileVergeWorld(world, signs, lights));
             world.Trees.TileAdded += key => verges?.Invalidate(key.Bounds);   // the plants keep clear of the new trunks
+            FrameProbe.Stop(".cw.layers", tc); tc = FrameProbe.Start();
             world.Wake = new WaterWake();
             Style?.Apply(world);
+            FrameProbe.Stop(".cw.style", tc);
             naturalGround = new FlatGround { Height = xz => world.BaseHeightAt(FloatingOrigin.ToUtm(xz)) };
             world.TileNeeded += OnTileNeeded;
             world.TileDisposing += OnTileDisposing;
@@ -1489,6 +1498,8 @@ namespace Rally.Gameplay
         void Update()
         {
             FrameProbe.EndFrame(Time.unscaledDeltaTime);
+            if (FrameProbe.Enabled) { for (; probeLogged < FrameProbe.Spikes.Count; probeLogged++) RallyLog.Info("probe: " + FrameProbe.Spikes[probeLogged]); }
+            long tUi = FrameProbe.Start();
             ShowWheelPrompt();
             WorkBudget.BeginFrame();
             WorkBudget.Scale(flow.Phase == Phase.Loading || flow.Phase == Phase.Intro || flow.Phase == Phase.Countdown || holding, frames.AvgMs, flow.Phase == Phase.Loading, behind);
@@ -1509,6 +1520,7 @@ namespace Rally.Gameplay
             if (Time.unscaledTime >= nextProgress) { nextProgress = Time.unscaledTime + 0.25f; ShowProgress(); }
             if (Hud != null && Hud.DebugVisible && Time.unscaledTime >= nextDebug) { nextDebug = Time.unscaledTime + 0.25f; Hud.SetDebug(DebugText()); }
             fps = math.lerp(fps, 1f / math.max(1e-4f, Time.unscaledDeltaTime), 0.05f);
+            FrameProbe.Stop("ui", tUi);
             if (world == null) return;
             float dt = Time.deltaTime;
             long tStream = System.Diagnostics.Stopwatch.GetTimestamp();
@@ -1537,7 +1549,7 @@ namespace Rally.Gameplay
             // This frame's streaming work for the rates (tile results, the world's queues, signs, verges): GameController.Streaming.cs.
             rates.Frame(Time.unscaledDeltaTime * 1000.0, MsSince(tStream));
             rates.RoadWork(world.CarveMs - carveMsSeen); carveMsSeen = world.CarveMs;
-            if (car == null) { UpdateStreamBeforeCar(); ParkCamera(); ShowHud(RouteQuery.None(float2.zero)); return; }
+            if (car == null) { long tPre = FrameProbe.Start(); UpdateStreamBeforeCar(); ParkCamera(); ShowHud(RouteQuery.None(float2.zero)); FrameProbe.Stop("precar", tPre); return; }
 
             if (flow.Phase == Phase.Intro && Keyboard.current != null && Keyboard.current.enterKey.wasPressedThisFrame && (Hud == null || (!Hud.IsTyping && !Hud.SettingsVisible))) StartEngine();
             flow.Update(holding ? 0f : dt);   // a LOADING AHEAD hold stops the clock (GameController.Streaming.cs)
@@ -1965,6 +1977,7 @@ namespace Rally.Gameplay
 
         // ?bench: start the engine, let the ScriptedDriver drive 60 s and log the frame times every 10 s (frame-rate checks in the browser).
         bool bench;
+        int probeLogged, benchProbeFrom;
         float benchNext, benchEnd;
         readonly FrameStats benchFrames = new FrameStats();
 
@@ -1974,7 +1987,7 @@ namespace Rally.Gameplay
             if (flow.Phase == Phase.Intro) { car.Driver = new ScriptedDriver { TargetKmh = 70f }; StartEngine(); return; }
             if (flow.Phase != Phase.Racing) return;
             float now = Time.unscaledTime;
-            if (benchEnd == 0f) { benchEnd = now + 60f; benchNext = now + 10f; benchFrames.Clear(); RallyLog.Info("bench: driving 60 s"); }
+            if (benchEnd == 0f) { benchEnd = now + 60f; benchNext = now + 10f; benchFrames.Clear(); benchProbeFrom = FrameProbe.Frames.Count; FrameProbe.Totals.Clear(); RallyLog.Info("bench: driving 60 s"); }
             benchFrames.Record(Time.unscaledDeltaTime);
             if (now < benchNext) return;
             benchNext = now + 10f;
@@ -1982,7 +1995,21 @@ namespace Rally.Gameplay
             RallyLog.Info($"bench: avg {benchFrames.AvgMs:0.0} ms  p95 {benchFrames.PercentileMs(0.95f):0.0} ms  fps {1000f / math.max(0.01f, benchFrames.AvgMs):0}  "
                 + $"trees {world.Vegetation?.Drawn ?? 0}  tiles {st.CoarseLoaded}+{st.FineLoaded}  {car.State.SpeedKmh:0} km/h");
             benchFrames.Clear();
-            if (now >= benchEnd) { bench = false; car.Driver = null; RallyLog.Info("bench: done"); }
+            if (now >= benchEnd)
+            {
+                bench = false; car.Driver = null;
+                // With ?probe: the whole 60 s (avg, p95, p99, worst) and where the time went (FrameProbe.Totals over the drive).
+                if (FrameProbe.Enabled)
+                {
+                    RallyLog.Info("bench: 60 s " + FrameProbe.Summary(FrameProbe.Frames.GetRange(benchProbeFrom, FrameProbe.Frames.Count - benchProbeFrom)));
+                    var tot = new List<KeyValuePair<string, (double ms, int calls)>>(FrameProbe.Totals);
+                    tot.Sort((a, b) => b.Value.ms.CompareTo(a.Value.ms));
+                    var sb = new System.Text.StringBuilder("bench: section totals over the drive (ms):");
+                    for (int i = 0; i < Math.Min(30, tot.Count); i++) sb.Append($" {tot[i].Key} {tot[i].Value.ms:0}");
+                    RallyLog.Info(sb.ToString());
+                }
+                RallyLog.Info("bench: done");
+            }
         }
 
         void LoadSettings()
@@ -2528,9 +2555,13 @@ namespace Rally.Gameplay
             var linkTyres = WinterRoads.FromQuery(query);   // a link's tyres win over the saved choice (like its time)
             if (linkTyres != null) tyres = linkTyres.Value;
             nextWinter = 0f;                       // the winter road of the new start at once (GameController.Settings.cs)
+            long tLoad = FrameProbe.Start();
             CreateSources();
+            FrameProbe.Stop("load.sources", tLoad); tLoad = FrameProbe.Start();
             PlaceWeather(query);                   // the WEATHER choice (a link's w= wins) and the forecast there, through the cache (GameController.Weather.cs)
+            FrameProbe.Stop("load.weather", tLoad); tLoad = FrameProbe.Start();
             CreateWorld();
+            FrameProbe.Stop("load.world", tLoad);
             BrowserDom.LoaderText("Fetching terrain…");
             status = "LOADING TERRAIN";
             // A newer load (a route picked on the map, a room stage) may start while this one waits: only the newest goes

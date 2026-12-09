@@ -106,8 +106,8 @@ namespace Rally.Roads
 
         public static List<RoadJunction> Find(List<RoadPolyline> lines, Bounds25833? own)
         {
-            var byKey = new Dictionary<long, List<(int line, float s)>>();
-            var byWay = new Dictionary<long, List<int>>();
+            var byKey = new Dictionary<long, List<(int line, float s)>>(LongKeys.Comparer);
+            var byWay = new Dictionary<long, List<int>>(LongKeys.Comparer);
             for (int li = 0; li < lines.Count; li++)
             {
                 var l = lines[li];
@@ -194,7 +194,7 @@ namespace Rally.Roads
             }
             // Clusters: a node with another junction node within ClusterR on an arm it cuts (a side arm; every arm of a Crossing). Nodes
             // along a through road (driveways every few metres) are not: their mouths are checked against each other on the main road.
-            var keySet = new HashSet<long>();
+            var keySet = new HashSet<long>(LongKeys.Comparer);
             foreach (var j in result) keySet.Add(j.Key);
             var clustered = new List<RoadJunction>();
             foreach (var j in result)

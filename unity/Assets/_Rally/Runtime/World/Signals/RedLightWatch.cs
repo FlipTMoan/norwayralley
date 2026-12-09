@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using Unity.Mathematics;
+using Rally.Core;
 
 namespace Rally.World
 {
@@ -15,7 +16,7 @@ namespace Rally.World
         /// <summary>A step longer than this is a placement (reset, teleport), not driving: nothing is crossed.</summary>
         public const double MaxStep = 30;
 
-        readonly Dictionary<long, double> last = new Dictionary<long, double>();
+        readonly Dictionary<long, double> last = new Dictionary<long, double>(LongKeys.Comparer);
 
         /// <summary>The plant whose red the car ran moving <paramref name="from"/> → <paramref name="to"/> (E, N) at time <paramref name="t"/>; null when none.</summary>
         public TrafficPlant Check(List<TrafficPlant> plants, double2 from, double2 to, float speed, double t)

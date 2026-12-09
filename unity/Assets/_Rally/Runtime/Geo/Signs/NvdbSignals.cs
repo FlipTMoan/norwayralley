@@ -48,7 +48,7 @@ namespace Rally.Geo
         public static SignalSet BuildSignals(List<Dictionary<string, object>> plants, List<Dictionary<string, object>> points, List<Dictionary<string, object>> heads)
         {
             var set = new SignalSet();
-            var byId = new Dictionary<long, SignalPoint>();
+            var byId = new Dictionary<long, SignalPoint>(LongKeys.Comparer);
             foreach (var o in points) { var p = ParseSignalPoint(o); if (p != null && !byId.ContainsKey(p.Id)) { byId[p.Id] = p; set.Points.Add(p); } }
             foreach (var o in heads)
             {

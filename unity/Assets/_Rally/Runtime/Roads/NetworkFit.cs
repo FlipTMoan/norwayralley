@@ -3,6 +3,7 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Diagnostics;
 using Unity.Mathematics;
+using Rally.Core;
 
 namespace Rally.Roads
 {
@@ -116,7 +117,7 @@ namespace Rally.Roads
                 cCouple[c] = new List<(int, int, double)>(4);
             }
             if (Over()) { cpu += sw.Elapsed.TotalMilliseconds; StepMax[part] = math.max(StepMax[part], sw.Elapsed.TotalMilliseconds); yield return null; sw.Restart(); }
-            aSS = new Dictionary<long, double>(m * 6);
+            aSS = new Dictionary<long, double>(m * 6, LongKeys.Comparer);
             bS = new double[m];
             // Assemble: data terms, second differences.
             for (int v = 0; v < n; v++)

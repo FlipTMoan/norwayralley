@@ -823,7 +823,7 @@ Chrome without WebGPU runs the build on WebGL 2 = GLES 3.0: no compute shaders, 
 | | WebGPU / desktop (`GpuCaps.Compute`) | WebGL 2 fallback |
 | --- | --- | --- |
 | Tile tables `_CoarseSlices` / `_FineSlices` | dim × dim RFloat `Texture2D`, `LOAD_TEXTURE2D_LOD` in the vertex shader (both paths; `TileTable`) | same |
-| Height / mask atlas | random-write RenderTexture arrays, `Carve.compute`, `AsyncGPUReadback` into the `HeightGrid` | plain `Texture2DArray`s; `CpuCarver` runs the Burst `CarveJob` on the grid and `TerrainTile.UploadHeights` re-uploads the slice |
+| Height / mask atlas | random-write RenderTexture arrays, `Carve.compute`, `AsyncGPUReadback` into the `HeightGrid` | RenderTexture arrays (`TileAtlas.BlitSlices`, also base, splat and cover); `CpuCarver` runs the Burst `CarveJob` on the grid and `TerrainTile.UploadHeights` blits the slice from its staging texture |
 | Trees | `Scatter.compute` → instance buffer, GPU cull, `RenderMeshIndirect` (`_RALLY_INDIRECT`) | `ScatterJob` (Burst) → `RenderMeshInstanced` per (species, LOD) bucket from CPU-culled matrices; tint = position hash, snow from `_TreeSnowLine` |
 | Car dents | `_Impacts` StructuredBuffer in `Rally/CarBody` | `CarDamageVisual` rewrites the mesh vertices |
 | Shaders | `Rally/Tree`, `Rally/CarBody`: first SubShader, target 4.5 (`exclude_renderers gles3`) | second SubShader, target 3.5; `Rally/TerrainClipmap`, `Rally/Water` are target 3.5; `Rally/CRT` (default target) now derives its Bayer threshold arithmetically instead of indexing a const array, which some WebGL GLSL compilers reject with the same "not supported" message |
@@ -831,8 +831,12 @@ Chrome without WebGPU runs the build on WebGL 2 = GLES 3.0: no compute shaders, 
 Checks: `SceneSmokeTests.DrivesOnTheNoComputeFallbackPath` sets `GpuCaps.ForceNoCompute` and drives the scene through the
 fallback C# (the editor GPU still compiles the high-target shaders); `Rally → Build Web (WebGL 2 only, diagnostic)`
 (`-executeMethod Rally.Editor.BuildWeb.BuildWebGL2Only`, output `Build/WebGL2`) builds with OpenGLES3 as the only API so the
-log lists any shader that fails for GLES 3.0. Known cost of the fallback: `Texture2DArray.Apply` re-sends the whole array when
-`SystemInfo.copyTextureSupport` is `None`; the carve and scatter run on the main thread (Burst, one tile per frame).
+log lists any shader that fails for GLES 3.0. Where `SystemInfo.copyTextureSupport` is `None` (WebGL 2) a slice goes up as a
+`Graphics.Blit` of its staging texture into the render-texture array's slice with `Hidden/Rally/SliceCopy`
+(`World/Resources/Atlas`: a full-precision texel fetch of the fragment's own pixel; Unity's default blit material moved the
+terrain and its splat visibly — snow fields drawn as rock and lake water showing through on Sognefjellet): `Texture2DArray.Apply` re-sent
+every slice (25 MB per coarse heights upload, ~100 MB per tile with its re-carves; 2026-12-09). Known cost of the fallback:
+the carve and scatter run on the main thread (Burst, one tile per frame).
 
 ### Road signs (2026-11-19, fixed 2026-11-22)
 - **Data:** `NvdbSource.FetchSigns(tile bounds)` — NVDB v4 type 96 Skiltplate (code e.g. `362.50`, `906V`, `713.H`, text,

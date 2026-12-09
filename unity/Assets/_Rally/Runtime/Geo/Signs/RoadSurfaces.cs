@@ -34,7 +34,7 @@ namespace Rally.Geo
         static readonly double MinCos = math.cos(math.radians(MaxTurnDeg));
 
         struct Seg { public double2 A, B; public RoadSurfaceLine Line; }
-        readonly Dictionary<long, List<Seg>> buckets = new Dictionary<long, List<Seg>>();
+        readonly Dictionary<long, List<Seg>> buckets = new Dictionary<long, List<Seg>>(LongKeys.Comparer);
         public int Count { get; private set; }
 
         static long Key(int bx, int bz) => ((long)bx << 32) ^ (uint)bz;
@@ -99,7 +99,7 @@ namespace Rally.Geo
         public const double DefaultMaxDist = 12;
 
         struct Seg { public double2 A, B; public Surface Kind; }
-        readonly Dictionary<long, List<Seg>> buckets = new Dictionary<long, List<Seg>>();
+        readonly Dictionary<long, List<Seg>> buckets = new Dictionary<long, List<Seg>>(LongKeys.Comparer);
 
         static long Key(int bx, int bz) => ((long)bx << 32) ^ (uint)bz;
 

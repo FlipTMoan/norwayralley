@@ -25,7 +25,7 @@ namespace Rally.World
         readonly Func<Utm33, float> ground;
         readonly Material material, strobeMaterial;
         readonly Mesh mesh, strobeMesh;
-        readonly Dictionary<long, Drawn> sites = new Dictionary<long, Drawn>();
+        readonly Dictionary<long, Drawn> sites = new Dictionary<long, Drawn>(LongKeys.Comparer);
         float nextColliderUpdate;
 
         public SpeedCameraLayer(Transform parent, PropColliderPool colliders, Func<Utm33, float> ground)

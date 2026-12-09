@@ -81,9 +81,9 @@ namespace Rally.Roads
         /// </summary>
         public static Dictionary<long, (double[] st, double[] h, double[] depth)> NetworkProfiles(IEnumerable<RoadWay> ways, Func<long, bool> open, Func<Utm33, float> ground, double minY, HashSet<long> joints)
         {
-            var result = new Dictionary<long, (double[], double[], double[])>();
-            var tubes = new List<RoadWay>(); var seen = new HashSet<long>();
-            var use = new Dictionary<long, int>();
+            var result = new Dictionary<long, (double[], double[], double[])>(LongKeys.Comparer);
+            var tubes = new List<RoadWay>(); var seen = new HashSet<long>(LongKeys.Comparer);
+            var use = new Dictionary<long, int>(LongKeys.Comparer);
             foreach (var w in ways)
             {
                 if (w?.Nodes == null || w.Nodes.Count < 2 || KindOf(w.Tags) != TunnelKind.Tube || ProfileGrader.LaneSpecFor(w.Tags) == null || !seen.Add(w.Id)) continue;
@@ -92,7 +92,7 @@ namespace Rally.Roads
             }
             if (tubes.Count == 0) return result;
             // Samples: vertices first (one per node key), then each segment's inner samples.
-            var vertexOf = new Dictionary<long, int>();
+            var vertexOf = new Dictionary<long, int>(LongKeys.Comparer);
             var pos = new List<double2>(); var isPortal = new List<bool>(); var isVertex = new List<bool>(); var portalY = new List<double>();
             var adj = new List<List<(int to, double len)>>();
             var crown = new List<double>();   // per sample: the tube's crown over its floor (the widest tube through a vertex)
@@ -284,7 +284,7 @@ namespace Rally.Roads
         public static void AddTubeContext(RoadGraphData other, RoadGraphData data, List<RoadWay> context)
         {
             if (other?.Ways == null) return;
-            var nodes = new HashSet<long>(); var have = new HashSet<long>();
+            var nodes = new HashSet<long>(LongKeys.Comparer); var have = new HashSet<long>(LongKeys.Comparer);
             void Take(RoadWay w) { have.Add(w.Id); if (KindOf(w.Tags) == TunnelKind.Tube) foreach (var p in w.Nodes) nodes.Add(RoadGraph.NodeKey(p)); }
             if (data?.Ways != null) foreach (var w in data.Ways) if (w?.Nodes != null) Take(w);
             foreach (var w in context) Take(w);

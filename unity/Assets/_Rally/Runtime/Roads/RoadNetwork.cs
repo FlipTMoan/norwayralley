@@ -149,8 +149,8 @@ namespace Rally.Roads
             void Phase(int k) { double t = sw.Elapsed.TotalMilliseconds; net.PhaseMs[cur] += t - inStep; inStep = t; cur = k; }
             var ways = data?.Ways ?? new List<RoadWay>();
             // Topology from the whole answer: complete for every node inside the region.
-            var nodeCount = new Dictionary<long, int>();
-            var wayEnds = new Dictionary<long, List<(RoadWay way, bool start)>>();
+            var nodeCount = new Dictionary<long, int>(LongKeys.Comparer);
+            var wayEnds = new Dictionary<long, List<(RoadWay way, bool start)>>(LongKeys.Comparer);
             var drivable = new List<RoadWay>();
             foreach (var way in ways)
             {
@@ -166,18 +166,18 @@ namespace Rally.Roads
             }
             net.NodeCount = nodeCount;
             if (Over()) { Mark(); yield return null; sw.Restart(); }
-            net.PublicJunctions = new HashSet<long>();
+            net.PublicJunctions = new HashSet<long>(LongKeys.Comparer);
             for (var pj = RoadGraph.PublicJunctionsSteps(ways, net.PublicJunctions, Over); pj.MoveNext();) { Mark(); yield return null; sw.Restart(); }
             if (Over()) { Mark(); yield return null; sw.Restart(); }
-            var rings = new Dictionary<long, (double2 c, double r)>();
+            var rings = new Dictionary<long, (double2 c, double r)>(LongKeys.Comparer);
             for (var rs = RoadGraph.FindRingsSteps(ways, wayEnds, rings, Over); rs.MoveNext();) { Mark(); yield return null; sw.Restart(); }
             if (Over()) { Mark(); yield return null; sw.Restart(); }
-            var portalNodes = new HashSet<long>();
+            var portalNodes = new HashSet<long>(LongKeys.Comparer);
             foreach (var way in drivable)
                 if (Tunnels.KindOf(way.Tags) == TunnelKind.Tube) { portalNodes.Add(RoadGraph.NodeKey(way.Nodes[0])); portalNodes.Add(RoadGraph.NodeKey(way.Nodes[way.Nodes.Count - 1])); }
             // Tube floors over the tube network (Tunnels.NetworkProfiles): a tube split into ways is one tube, with portals only where
             // another kind of road meets it; tubeContext holds the tubes it goes on into in other regions (and the roads at their nodes).
-            var kindUse = new Dictionary<long, (int tube, int gallery)>();
+            var kindUse = new Dictionary<long, (int tube, int gallery)>(LongKeys.Comparer);
             var tubeWays = new List<RoadWay>();
             void CountKinds(RoadWay w)
             {
@@ -187,7 +187,7 @@ namespace Rally.Roads
                 foreach (var p in w.Nodes) { long k = RoadGraph.NodeKey(p); kindUse.TryGetValue(k, out var c); kindUse[k] = kd == TunnelKind.Tube ? (c.tube + 1, c.gallery) : (c.tube, c.gallery + 1); }
             }
             foreach (var way in drivable) CountKinds(way);
-            var ctxOther = new Dictionary<long, int>();   // context nodes: occurrences on ways that are no tube
+            var ctxOther = new Dictionary<long, int>(LongKeys.Comparer);   // context nodes: occurrences on ways that are no tube
             if (tubeContext != null)
                 foreach (var w in tubeContext)
                 {
@@ -197,7 +197,7 @@ namespace Rally.Roads
                 }
             // A node is open to the outside when a way that is no tube passes it (region ways: all ways there minus the tube ways).
             bool Open(long k) => ctxOther.ContainsKey(k) || nodeCount.TryGetValue(k, out var all) && all > (kindUse.TryGetValue(k, out var c) ? c.tube : 0);
-            var tubeJoints = new HashSet<long>();
+            var tubeJoints = new HashSet<long>(LongKeys.Comparer);
             var tubeProfiles = Tunnels.NetworkProfiles(tubeWays, Open, ground, RoadGraph.MinGradeGround, tubeJoints);
             // Galleries: an end where only galleries meet is no portal either.
             bool GalleryJoint(long k) => kindUse.TryGetValue(k, out var c) && c.gallery >= 2 && nodeCount.TryGetValue(k, out var all) && all == c.gallery;
@@ -243,7 +243,7 @@ namespace Rally.Roads
             var layered = new List<bool[]>();      // per piece: inside a deck or a tube (not its ends): crosses other layers, joins nothing
             var target = new List<double[]>();     // per piece: the ground the fit pulls towards
             var along = new List<double[]>();      // per piece: plan arc length per sample
-            var rawProfiles = new Dictionary<long, (double[] st, double[] h)>();
+            var rawProfiles = new Dictionary<long, (double[] st, double[] h)>(LongKeys.Comparer);
             var anchors = new List<(int raw, int plan)>();
             foreach (var way in drivable)
             {
@@ -369,7 +369,7 @@ namespace Rally.Roads
             // ---- The fit: variables (one per shared node), data, sequences, fixed values, ties.
             var fit = new NetworkFit();
             var dataTerms = new List<(int v, double g, double w)>(); var fixes = new List<(int v, double h)>(); var seqs = new List<(int[] v, double[] at, double l)>();
-            var nodeVar = new Dictionary<long, int>();
+            var nodeVar = new Dictionary<long, int>(LongKeys.Comparer);
             var vars = new List<int[]>();
             for (int pi = 0; pi < net.Pieces.Count; pi++)
             {
@@ -615,7 +615,7 @@ namespace Rally.Roads
         {
             public const double Cell = 48;
             public readonly List<NetPiece> Pieces;
-            public readonly Dictionary<long, List<(int piece, int k)>> Buckets = new Dictionary<long, List<(int, int)>>();
+            public readonly Dictionary<long, List<(int piece, int k)>> Buckets = new Dictionary<long, List<(int, int)>>(LongKeys.Comparer);
             public float MaxFlat = RoadConstants.FlatHalf(5.25f);
             public SegIndex(List<NetPiece> pieces) { Pieces = pieces; }
             public void AddPiece(int pi)

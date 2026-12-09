@@ -75,7 +75,7 @@ namespace Rally.Track
         public float Length { get; private set; }
         public bool Free => false;
 
-        readonly Dictionary<long, int2> buckets = new Dictionary<long, int2>(); // key → (start, count) into bucketSegments
+        readonly Dictionary<long, int2> buckets = new Dictionary<long, int2>(LongKeys.Comparer); // key → (start, count) into bucketSegments
         int[] bucketSegments = Array.Empty<int>();
 
         /// <summary>stage.js:63. Samples the ground at every point for the sample heights.</summary>

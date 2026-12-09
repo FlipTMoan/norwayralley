@@ -65,10 +65,10 @@ namespace Rally.Gameplay
         readonly SpeedCameraLayer layer;
         readonly GameFlow flow;
         readonly Dictionary<TileKey, TileCams> tiles = new Dictionary<TileKey, TileCams>();
-        readonly Dictionary<long, CameraSite> sites = new Dictionary<long, CameraSite>();
-        readonly Dictionary<long, AtkSection> sections = new Dictionary<long, AtkSection>();
-        readonly Dictionary<long, double> entered = new Dictionary<long, double>();
-        readonly Dictionary<long, double> lastFired = new Dictionary<long, double>();
+        readonly Dictionary<long, CameraSite> sites = new Dictionary<long, CameraSite>(LongKeys.Comparer);
+        readonly Dictionary<long, AtkSection> sections = new Dictionary<long, AtkSection>(LongKeys.Comparer);
+        readonly Dictionary<long, double> entered = new Dictionary<long, double>(LongKeys.Comparer);
+        readonly Dictionary<long, double> lastFired = new Dictionary<long, double>(LongKeys.Comparer);
         readonly CancellationTokenSource cts = new CancellationTokenSource();
         readonly List<TileKey> gone = new List<TileKey>();
         double clock;

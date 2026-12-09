@@ -39,7 +39,7 @@ namespace Rally.Track
         public const int ServiceEvery = 3;
 
         readonly IRoadEdges graph;
-        readonly HashSet<long> usedEdges = new HashSet<long>();   // (from<<32 ^ to) both directions
+        readonly HashSet<long> usedEdges = new HashSet<long>(LongKeys.Comparer);   // (from<<32 ^ to) both directions
         readonly List<RoadEdge> edges = new List<RoadEdge>();
         RallyRandom rng;
         long node;

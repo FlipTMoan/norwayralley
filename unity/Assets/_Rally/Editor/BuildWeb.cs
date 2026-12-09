@@ -56,6 +56,20 @@ namespace Rally.Editor
             if (report.summary.result != BuildResult.Succeeded) throw new Exception($"Web dev build failed: {report.summary.result}");
         }
 
+        /// <summary>
+        /// The release build's settings (exceptions only where thrown, no stack-trace bookkeeping on every call) into
+        /// <c>Build/WebDev</c>, with the function names embedded for the browser profiler: frame-time and load-time measurements
+        /// of what Pages ships (the dev build's full exception support costs ~10 % of the CPU, 2026-12-09).
+        /// </summary>
+        public static void BuildDevReleaseLike()
+        {
+            var old = PlayerSettings.WebGL.debugSymbolMode;
+            BuildReport report;
+            try { PlayerSettings.WebGL.debugSymbolMode = WebGLDebugSymbolMode.Embedded; report = Build("Build/WebDev", WebApis); }
+            finally { PlayerSettings.WebGL.debugSymbolMode = old; AssetDatabase.SaveAssets(); }
+            if (report.summary.result != BuildResult.Succeeded) throw new Exception($"Web release-like build failed: {report.summary.result}");
+        }
+
         static BuildReport Build(string outputDir, GraphicsDeviceType[] apis, WebGLExceptionSupport exceptions = WebGLExceptionSupport.ExplicitlyThrownExceptionsOnly)
         {
             ApplyPlayerSettings();

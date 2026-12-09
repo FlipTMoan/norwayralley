@@ -255,7 +255,7 @@ namespace Rally.Roads
             return false;
         }
 
-        static readonly HashSet<long> scratchNear = new HashSet<long>();
+        static readonly HashSet<long> scratchNear = new HashSet<long>(LongKeys.Comparer);
         static readonly System.Comparison<(int seg, int o, int oseg)> nearOrder = (x, y) => x.seg != y.seg ? x.seg.CompareTo(y.seg) : x.o != y.o ? x.o.CompareTo(y.o) : x.oseg.CompareTo(y.oseg);
         static int[] clsOf = new int[256];
         static readonly Dictionary<int, List<int>> scratchAdj = new Dictionary<int, List<int>>();
@@ -353,7 +353,7 @@ namespace Rally.Roads
             public Vertex[] Verts; public IndexBuffer Tarmac, Gravel; public List<JunctionPatch> Surfaces; public List<Strip> WStrips;
             public static Scratch Fresh() => new Scratch
             {
-                Jv = new JVert[4096], Jt = new int[8192], Walks = new List<Walk>(), Grid = new Dictionary<long, List<(int, int)>>(),
+                Jv = new JVert[4096], Jt = new int[8192], Walks = new List<Walk>(), Grid = new Dictionary<long, List<(int, int)>>(LongKeys.Comparer),
                 GridPool = new Stack<List<(int, int)>>(), Verts = new Vertex[4096], Tarmac = new IndexBuffer(), Gravel = new IndexBuffer(), Surfaces = new List<JunctionPatch>(),
             };
             public static Scratch Capture() => new Scratch
@@ -798,7 +798,7 @@ namespace Rally.Roads
         static void Mitres(List<Strip> strips, List<(int a, bool sa, int b, bool sb)> pairs, HashSet<(int, bool)> skip)
         {
             foreach (var (a, sa, b, sb) in pairs) Mitre(strips, a, sa, b, sb);
-            var ends = new Dictionary<long, List<(int strip, bool start)>>();
+            var ends = new Dictionary<long, List<(int strip, bool start)>>(LongKeys.Comparer);
             for (int i = 0; i < strips.Count; i++)
             {
                 var s = strips[i].Smp;
@@ -878,7 +878,7 @@ namespace Rally.Roads
         const double GridCell = 16;
         static long GridKey(int x, int z) => ((long)x << 32) ^ (uint)z;
 
-        static Dictionary<long, List<(int strip, int seg)>> scratchGrid = new Dictionary<long, List<(int strip, int seg)>>();
+        static Dictionary<long, List<(int strip, int seg)>> scratchGrid = new Dictionary<long, List<(int strip, int seg)>>(LongKeys.Comparer);
         static Stack<List<(int strip, int seg)>> gridPool = new Stack<List<(int strip, int seg)>>();
 
         /// <summary>Segments of every run in <see cref="GridCell"/> cells (the grid is reused by the next build: main thread only).</summary>

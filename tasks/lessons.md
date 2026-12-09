@@ -878,3 +878,25 @@
 ## 2026-12-09 — The name on the loading screen went invisible and I did not notice
 - What happened: splitting the loading-screen lines into letter spans (for the drive-off) broke the name's `background-clip: text` gold gradient: split inline-block letters do not get the parent's clipped background, so FILIP TOBIAS MOAN was transparent. My checks after that change looked at the drive-off and the headlights, not at the still image, and the owner found it on Pages.
 - Rule: after any change to a screen's markup or text styling, look at every text element of that screen in its resting state (zoom the screenshot), not only the part that changed. Avoid `background-clip: text` on elements whose children are restyled or split.
+
+## 2026-12-09 — "1.5–2 min frozen start" was the shared Chrome's GPU process, not one long frame of game code
+- What happened: the Unity page froze for 1.5–2 minutes after the loader in the agents' shared Chrome. A CPU profile in an
+  isolated headless Chrome (`--headless=new --enable-gpu --use-angle=gl`, own profile dir, CDP Profiler) showed the same build
+  starting in ~15 s. In the shared Chrome every *synchronous* WebGL call (getShaderParameter, getProgramParameter,
+  getExtension, getParameter, a full command buffer in bufferData) took ~1000 ms, quantised to the second; a 15-line page that
+  compiles one shader per 50 ms measured 950 ms per compile there and 1 ms in a fresh Chrome. Unity's start makes ~250 such
+  calls (shader compiles and their status queries), so the first frames were one 146 s long task with no CPU in use.
+  The baseline build of the morning froze just as long in the same Chrome: the environment, not today's code.
+- It hid a real amplifier: on WebGL 2 (`copyTextureSupport == None`) every terrain slice upload was Texture2DArray.Apply,
+  which re-sends every slice (25 MB per coarse heights array, ~100 MB per tile with its re-carves).
+- Rules: before bisecting a "slow start", time one synchronous GL call in the browser at hand (the glprobe page) and compare
+  with an isolated headless Chrome; measure with the CDP profiler there, not in the shared tab. In the shared tab,
+  `longtask` entries plus a wrapped `WebGL2RenderingContext.prototype` (calls, ms, max) say where a frozen task waits.
+- I edited LightMesh/LightLayer while my own release-like build was in its C++ stage (scripts were compiled already, so the
+  build was unaffected, but it broke the rule). Rule kept: no Assets edits until the build's "copied" line.
+- The first slice-upload fix (Graphics.Blit with Unity's default material into the render-texture array) measured fine and
+  passed every test, and drew wrong terrain: snow fields as rock and lake water through the ground (Sognefjellet), lit brown
+  ground at night in Lillehammer. Only a screenshot at the same link and time against the published build showed it; a
+  `?noblit` switch in the same build isolated it in one run. Fixed with an own texel-fetch copy shader (Hidden/Rally/SliceCopy).
+  Rule: any change to how terrain data reaches the GPU gets a before/after screenshot pair at a mountain spot (snow, a lake)
+  and a town, in the browser, before any numbers are reported.

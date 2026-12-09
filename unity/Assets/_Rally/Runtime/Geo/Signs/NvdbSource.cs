@@ -469,7 +469,7 @@ namespace Rally.Geo
         /// </summary>
         public static void JoinMasts(List<LightPoint> points, List<Dictionary<string, object>> masts)
         {
-            var byId = new Dictionary<long, LightPoint>();
+            var byId = new Dictionary<long, LightPoint>(LongKeys.Comparer);
             foreach (var p in points) byId[p.Id] = p;
             foreach (var m in masts)
             {

@@ -174,7 +174,7 @@ namespace Rally.Roads
         {
             jvN = 0; jtN = 0; walkN = 0;
             // Run ends by position: a main road's piece goes on through a joint into the run that continues it.
-            var ends = new Dictionary<long, List<(int, bool)>>();
+            var ends = new Dictionary<long, List<(int, bool)>>(LongKeys.Comparer);
             for (int i = 0; i < strips.Count; i++)
             {
                 var s = strips[i].Smp;
@@ -422,11 +422,11 @@ namespace Rally.Roads
         /// </summary>
         static List<NodePlan> PlanClusters(List<Strip> strips, int[] stripOf, Dictionary<long, List<(int, bool)>> ends, List<RoadJunction> junctions, System.Func<double2, int> zone, out HashSet<long> members)
         {
-            members = new HashSet<long>();
+            members = new HashSet<long>(LongKeys.Comparer);
             var result = new List<NodePlan>();
-            var byKey = new Dictionary<long, RoadJunction>();
+            var byKey = new Dictionary<long, RoadJunction>(LongKeys.Comparer);
             foreach (var j in junctions) if (j.Kind != JunctionKind.Fallback) byKey[j.Key] = j;
-            var parent = new Dictionary<long, long>();
+            var parent = new Dictionary<long, long>(LongKeys.Comparer);
             long Root(long k) { while (parent[k] != k) k = parent[k] = parent[parent[k]]; return k; }
             void Join(long a, long b) { if (!parent.ContainsKey(a)) parent[a] = a; if (!parent.ContainsKey(b)) parent[b] = b; long ra = Root(a), rb = Root(b); if (ra != rb) { if (ra < rb) parent[rb] = ra; else parent[ra] = rb; } }
             foreach (var j in junctions)
@@ -471,7 +471,7 @@ namespace Rally.Roads
         /// </summary>
         static List<NodePlan> PlanMembers(List<Strip> strips, int[] stripOf, Dictionary<long, List<(int, bool)>> ends, List<RoadJunction> g, System.Func<double2, int> zone)
         {
-            var keys = new HashSet<long>(); foreach (var m in g) keys.Add(m.Key);
+            var keys = new HashSet<long>(LongKeys.Comparer); foreach (var m in g) keys.Add(m.Key);
             var result = new List<NodePlan>(g.Count);
             foreach (var m in g)
             {

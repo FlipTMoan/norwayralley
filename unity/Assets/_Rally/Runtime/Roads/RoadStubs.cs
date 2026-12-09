@@ -19,8 +19,8 @@ namespace Rally.Roads
         public static RoadGraphData Prune(RoadGraphData data, Bounds25833 complete)
         {
             if (data?.Ways == null) return data;
-            var count = new Dictionary<long, int>();
-            var mine = new HashSet<long>();
+            var count = new Dictionary<long, int>(LongKeys.Comparer);
+            var mine = new HashSet<long>(LongKeys.Comparer);
             foreach (var w in data.Ways)
             {
                 if (w.Nodes == null) continue;

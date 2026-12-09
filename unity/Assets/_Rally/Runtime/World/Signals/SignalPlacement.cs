@@ -118,7 +118,7 @@ namespace Rally.World
             stats = default;
             var output = new List<TrafficPlant>();
             if (set == null || roads == null) return output;
-            var plants = new Dictionary<long, SignalPlant>();
+            var plants = new Dictionary<long, SignalPlant>(LongKeys.Comparer);
             foreach (var p in set.Plants) plants[p.Id] = p;
             // points by plant; points without one cluster into plants of their own
             var groups = new SortedDictionary<long, List<SignalPoint>>();

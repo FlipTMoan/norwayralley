@@ -23,6 +23,10 @@ namespace Rally.Gameplay
         readonly Renderer[] renderers;
         readonly MaterialPropertyBlock block = new MaterialPropertyBlock();
         readonly SphericalHarmonicsL2[] probe = new SphericalHarmonicsL2[1];
+        bool applied;
+        float lastDaylight;
+        Vector4 lastGlossy;
+        SphericalHarmonicsL2 lastSky;
 
         /// <summary>The daylight at the car last <see cref="Update"/> (1 outside every tube).</summary>
         public float Daylight { get; private set; } = 1f;
@@ -55,14 +59,21 @@ namespace Rally.Gameplay
             return sky * daylight + lamp * (1f - daylight);
         }
 
-        /// <summary>Every frame with the car's position (world) and the ground: the probe and the reflection of every car renderer.</summary>
+        /// <summary>
+        /// Every frame with the car's position (world) and the ground: the probe and the reflection of every car renderer, set
+        /// again only when the daylight, the sky's ambient probe or the sky reflection changed (outside a tube that is a few times
+        /// an hour: a property block on every car renderer every frame cost ~0.5 ms, 2026-12-09).
+        /// </summary>
         public void Update(ILayeredGround ground, float3 car)
         {
             TunnelSpot spot = default;
             bool inTube = ground != null && ground.TunnelAt(car.xz, out spot);
             Daylight = DaylightAt(inTube, spot, car.y);
-            probe[0] = Ambient(RenderSettings.ambientProbe, Daylight);
+            var sky = RenderSettings.ambientProbe;
             Vector4 glossy = Shader.GetGlobalVector(GlossyHdrId);
+            if (applied && Daylight == lastDaylight && glossy == lastGlossy && sky == lastSky) return;
+            applied = true; lastDaylight = Daylight; lastGlossy = glossy; lastSky = sky;
+            probe[0] = Ambient(sky, Daylight);
             foreach (var r in renderers)
             {
                 if (r == null) continue;

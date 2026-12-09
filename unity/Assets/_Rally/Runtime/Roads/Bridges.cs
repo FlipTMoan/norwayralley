@@ -262,7 +262,7 @@ namespace Rally.Roads
     {
         const double Cell = 32;
         readonly List<(List<double2> ring, double2 min, double2 max)> lakes = new List<(List<double2>, double2, double2)>();
-        readonly Dictionary<long, List<(double2 a, double2 b, double half)>> buckets = new Dictionary<long, List<(double2, double2, double)>>();
+        readonly Dictionary<long, List<(double2 a, double2 b, double half)>> buckets = new Dictionary<long, List<(double2, double2, double)>>(LongKeys.Comparer);
         readonly Func<Utm33, float> ground;
         readonly Func<Utm33, bool> loaded, more;
 

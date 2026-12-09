@@ -20,7 +20,7 @@ namespace Rally.Roads
 
         struct GapQuad { public double2 A0, A1, B0, B1; public float YA0, YA1, YB0, YB1, V0, V1, Half, Layer; public bool Paved; public double2 At; }
 
-        static readonly HashSet<long> scratchBeside = new HashSet<long>();
+        static readonly HashSet<long> scratchBeside = new HashSet<long>(LongKeys.Comparer);
 
         /// <summary>
         /// For every pair of runs found side by side (<see cref="AssignLayers"/>: <see cref="GapPave"/>), per sample of the lower-index run and

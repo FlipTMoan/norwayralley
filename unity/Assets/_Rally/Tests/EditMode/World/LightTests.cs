@@ -249,6 +249,31 @@ namespace Rally.Tests.World
         }
 
         [Test]
+        public void LayerBuildsATownTilesMastsOverSeveralFramesWhenTheBudgetIsSpent()
+        {
+            // A town tile's masts were one 20–40 ms mesh build in one frame (2026-12-09): with the frame's budget spent, each
+            // update adds PoolMastsPerFrame masts and the tile counts as built (one mesh, every mast) only after the last.
+            var root = new GameObject("lights test");
+            var layer = new LightLayer(root.transform, null, _ => 100f);
+            try
+            {
+                var posts = new List<LightPost>();
+                for (int i = 0; i < 20; i++) posts.Add(new LightPost { Id = i, Position = new Utm33(257000 + i * 40, 6780994), ToRoad = new double2(0, 1), Height = 8, Arm = 1.5f });
+                layer.SetTile(Key, posts);
+                var car = new Utm33(257010, 6781000);
+                WorkBudget.FrameMs = 0f;
+                int updates = 0;
+                while (layer.BuiltTiles == 0 && updates < 20) { WorkBudget.BeginFrame(); layer.Update(car, FloatingOrigin.ToWorld(car, 100f)); updates++; }
+                Assert.AreEqual((20 + LightLayer.PoolMastsPerFrame - 1) / LightLayer.PoolMastsPerFrame, updates, "a few masts per spent frame");
+                var mesh = root.GetComponentInChildren<MeshFilter>().sharedMesh;
+                var once = LightMesh.Build(posts, Key.Origin, _ => 100f);
+                Assert.AreEqual(once.vertexCount, mesh.vertexCount, "the same mesh as built at once");
+                Object.DestroyImmediate(once);
+            }
+            finally { WorkBudget.Reset(); WorkBudget.FrameMs = WorkBudget.BaseMs; layer.Dispose(); Object.DestroyImmediate(root); }
+        }
+
+        [Test]
         public void FakeSourcesLightTheFakeRoad()
         {
             var osm = new FakeSources.Osm();

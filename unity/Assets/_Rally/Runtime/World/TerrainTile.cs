@@ -67,8 +67,8 @@ namespace Rally.World
                 // (ComputeCarver resets the slice on its first dispatch); TileWorld calls Carve right after SetBase.
                 return;
             }
-            Atlas.UploadSlice((Texture2DArray)Atlas.Heights, Grid.Heights, Slice);
-            Atlas.UploadSlice((Texture2DArray)Atlas.Mask, Mask, Slice);
+            Atlas.UploadSlice(Atlas.Heights, Grid.Heights, Slice);
+            Atlas.UploadSlice(Atlas.Mask, Mask, Slice);
             GpuVersion = Grid.Version;
         }
 

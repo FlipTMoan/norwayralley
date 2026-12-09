@@ -92,7 +92,7 @@ namespace Rally.Roads
         public static readonly List<(double2[] ring, bool hole)> LastUnionRings = new List<(double2[], bool)>();
         public static readonly List<(double2 l, double2 r, float yl, float yr)> LastUnionCuts = new List<(double2, double2, float, float)>();
         /// <summary>Diagnostics: why each node of the last build was seeded (node key → reason).</summary>
-        public static readonly Dictionary<long, string> LastUnionWhy = new Dictionary<long, string>();
+        public static readonly Dictionary<long, string> LastUnionWhy = new Dictionary<long, string>(LongKeys.Comparer);
 
         /// <summary>
         /// The clusters of a build (after the junction plans, the mouths, the layers and the paved gaps): conflicts found and grouped, each
@@ -106,7 +106,7 @@ namespace Rally.Roads
             LastUnions.Clear(); LastUnionWhy.Clear(); LastUnionRings.Clear(); LastUnionCuts.Clear();
             if (plans.Count == 0) yield break;
             // This build's tables (another build may run between two steps: they are put back after every yield).
-            var myArms = new Dictionary<int, List<int>>(); var myEnds = new Dictionary<long, List<(int, bool)>>();
+            var myArms = new Dictionary<int, List<int>>(); var myEnds = new Dictionary<long, List<(int, bool)>>(LongKeys.Comparer);
             void Resume() { armNodes = myArms; runEnds = myEnds; mergeStrips = stripOf; }
             Resume();
             IndexArms(plans, stripOf);
@@ -116,7 +116,7 @@ namespace Rally.Roads
             var fit = FindClusters(strips, stripOf, plans, found);
             while (fit.MoveNext()) { yield return true; Resume(); }
             var groups = found.Value.groups; var conflicts = found.Value.segs;
-            var nodeByKey = new Dictionary<long, NodePlan>();
+            var nodeByKey = new Dictionary<long, NodePlan>(LongKeys.Comparer);
             foreach (var n in plans) nodeByKey[n.J.Key] = n;
             if (Over()) { yield return true; Resume(); }
             // Grow every group; groups that come to share a node or a stretch of a run are one cluster (grown again).
@@ -135,7 +135,7 @@ namespace Rally.Roads
                 for (int i = 0; i < parent.Length; i++) parent[i] = i;
                 int Root(int k) { while (parent[k] != k) k = parent[k] = parent[parent[k]]; return k; }
                 bool any = false;
-                var byNode = new Dictionary<long, int>(); var byStrip = new Dictionary<int, List<int>>();
+                var byNode = new Dictionary<long, int>(LongKeys.Comparer); var byStrip = new Dictionary<int, List<int>>();
                 for (int ci = 0; ci < grown.Count; ci++)
                 {
                     foreach (var n in grown[ci].Nodes)
@@ -209,7 +209,7 @@ namespace Rally.Roads
             var seed = new bool[plans.Count];
             // Node positions in 32 m cells.
             const double nc = 32;
-            var nodeGrid = new Dictionary<long, List<int>>();
+            var nodeGrid = new Dictionary<long, List<int>>(LongKeys.Comparer);
             for (int i = 0; i < plans.Count; i++)
             {
                 var p = plans[i].J.P;
@@ -727,7 +727,7 @@ namespace Rally.Roads
         }
 
         /// <summary>Run ends by position (<see cref="EndKey"/>), for the build's clusters.</summary>
-        static Dictionary<long, List<(int, bool)>> runEnds = new Dictionary<long, List<(int, bool)>>();
+        static Dictionary<long, List<(int, bool)>> runEnds = new Dictionary<long, List<(int, bool)>>(LongKeys.Comparer);
 
         /// <summary>A stretch end grown outward (dir −1 toward smaller S) from <paramref name="from"/> to the first S, in 1 m steps, whose
         /// cross-section and the 3 m beyond clear every other stretch's carriageway by <see cref="UnionClear"/>; the run's end when reached;
@@ -1487,7 +1487,7 @@ namespace Rally.Roads
         static readonly Dictionary<int, (double d, float y, float s)> surfBest = new Dictionary<int, (double, float, float)>();
         /// <summary>The build grid's cells with only the cluster's segments (within its stretches ± 10 m), filled as they are asked for
         /// (cleared by <see cref="IndexCluster"/>).</summary>
-        static readonly Dictionary<long, List<(int, int)>> surfCells = new Dictionary<long, List<(int, int)>>();
+        static readonly Dictionary<long, List<(int, int)>> surfCells = new Dictionary<long, List<(int, int)>>(LongKeys.Comparer);
         static readonly List<(int, int)> noCell = new List<(int, int)>();
 
         static List<(int, int)> SurfCell(List<Strip> strips, int x, int z)
@@ -1555,7 +1555,7 @@ namespace Rally.Roads
             // Every vertex's distance to the nearest kerb (outline edges that are not cuts), through 4 m cells of the kerb segments.
             var kerbDist = new float[n];
             {
-                var cells = new Dictionary<long, List<(double2, double2)>>();
+                var cells = new Dictionary<long, List<(double2, double2)>>(LongKeys.Comparer);
                 for (int r = 0; r < ringIdx.Count; r++)
                 {
                     var ri = ringIdx[r]; var ec = ringCut[r];
@@ -1812,7 +1812,7 @@ namespace Rally.Roads
         // ---- Overlays ---------------------------------------------------------------------------------------------------------------
 
         /// <summary>The cluster surface's carriageway triangles (not its shoulders) by 2 m cell, for the overlays' lookups.</summary>
-        static readonly Dictionary<long, List<int>> baseGrid = new Dictionary<long, List<int>>();
+        static readonly Dictionary<long, List<int>> baseGrid = new Dictionary<long, List<int>>(LongKeys.Comparer);
         static readonly Stack<List<int>> basePool = new Stack<List<int>>();
         const double BaseCell = 2;
 

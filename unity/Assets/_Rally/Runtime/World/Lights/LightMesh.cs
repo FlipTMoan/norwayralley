@@ -27,7 +27,8 @@ namespace Rally.World
         /// <summary>Pool grid: samples along and across (the ground is sampled at each, so the pool follows slope, bank and crown).</summary>
         public const int PoolAlongN = 5, PoolAcrossN = 5;
 
-        sealed class Builder
+        /// <summary>A mast mesh being built (<see cref="AddMast"/> post by post, then <see cref="Finish"/>): LightLayer spreads a town tile over frames.</summary>
+        public sealed class Builder
         {
             public readonly List<Vector3> V = new List<Vector3>(); public readonly List<Vector3> N = new List<Vector3>();
             public readonly List<Color> C = new List<Color>(); public readonly List<int> T = new List<int>();
@@ -50,22 +51,32 @@ namespace Rally.World
         {
             if (posts == null || posts.Count == 0) return null;
             var b = new Builder();
-            foreach (var post in posts)
-            {
-                var foot = new float3((float)(post.Position.E - origin.E), ground(post.Position), (float)(post.Position.N - origin.N));
-                var toRoad = math.normalizesafe(new float3((float)post.ToRoad.x, 0, (float)post.ToRoad.y), new float3(1, 0, 0));
-                float h = post.Height;
-                b.MastAt = LampSwitch.MastAt(post.Position.E, post.Position.N);
-                Tube(b, foot + new float3(0, -SignMesh.PostSink, 0), foot + new float3(0, h, 0), FootRadius, TopRadius, 8, MastColour);
-                Cap(b, foot + new float3(0, h, 0), TopRadius * 1.2f);
-                // the arm leaves the mast just under its top and rises towards the road
-                var armStart = foot + new float3(0, h - 0.15f, 0);
-                var armEnd = foot + toRoad * post.Arm + new float3(0, h - 0.15f + post.Arm * ArmRise, 0);
-                Tube(b, armStart, armEnd, ArmRadius, ArmRadius * 0.9f, 6, MastColour);
-                var head = armEnd + toRoad * (HeadLength / 2 - 0.1f);
-                Head(b, head, toRoad);
-                heads?.Add(head);
-            }
+            foreach (var post in posts) AddMast(b, post, origin, ground, heads);
+            return Finish(b);
+        }
+
+        /// <summary>One post's mast, arm and head into <paramref name="b"/> (see <see cref="Build"/>).</summary>
+        public static void AddMast(Builder b, LightPost post, Utm33 origin, Func<Utm33, float> ground, List<float3> heads = null)
+        {
+            var foot = new float3((float)(post.Position.E - origin.E), ground(post.Position), (float)(post.Position.N - origin.N));
+            var toRoad = math.normalizesafe(new float3((float)post.ToRoad.x, 0, (float)post.ToRoad.y), new float3(1, 0, 0));
+            float h = post.Height;
+            b.MastAt = LampSwitch.MastAt(post.Position.E, post.Position.N);
+            Tube(b, foot + new float3(0, -SignMesh.PostSink, 0), foot + new float3(0, h, 0), FootRadius, TopRadius, 8, MastColour);
+            Cap(b, foot + new float3(0, h, 0), TopRadius * 1.2f);
+            // the arm leaves the mast just under its top and rises towards the road
+            var armStart = foot + new float3(0, h - 0.15f, 0);
+            var armEnd = foot + toRoad * post.Arm + new float3(0, h - 0.15f + post.Arm * ArmRise, 0);
+            Tube(b, armStart, armEnd, ArmRadius, ArmRadius * 0.9f, 6, MastColour);
+            var head = armEnd + toRoad * (HeadLength / 2 - 0.1f);
+            Head(b, head, toRoad);
+            heads?.Add(head);
+        }
+
+        /// <summary>The mesh of what <paramref name="b"/> holds; null when it holds nothing.</summary>
+        public static Mesh Finish(Builder b)
+        {
+            if (b.V.Count == 0) return null;
             var mesh = new Mesh { name = "Lights", indexFormat = b.V.Count > 65000 ? IndexFormat.UInt32 : IndexFormat.UInt16 };
             mesh.SetVertices(b.V); mesh.SetNormals(b.N); mesh.SetColors(b.C); mesh.SetUVs(0, b.U);
             mesh.SetTriangles(b.T, 0, false);
