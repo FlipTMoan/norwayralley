@@ -31,6 +31,14 @@ jobs:
         working-directory: legacy-js
       - run: npm run build
         working-directory: legacy-js
+      # The Unity version is the default: the site root forwards to /unity/ (pages/index.html, links keep their
+      # parameters) and the JS game is served at /norwayralley/js/.
+      - name: JS game at /js/, the root opens the Unity version
+        run: |
+          mv legacy-js/dist "$RUNNER_TEMP/js"
+          mkdir -p legacy-js/dist
+          mv "$RUNNER_TEMP/js" legacy-js/dist/js
+          cp pages/index.html legacy-js/dist/index.html
       # Serve the Unity build at /norwayralley/unity/: the build made locally and uploaded by
       # unity/Tools/publish-web.sh (release "unity-web", no Unity licence needed on GitHub), else
       # the newest unity-web artifact of unity.yml (needs the licence secrets), else the JS game alone.

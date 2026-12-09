@@ -455,13 +455,15 @@ does not read the pre-baked map data bundle (the Unity version does; owner 2026-
 ## Deploying to GitHub Pages
 
 The site is published at <https://fliptmoan.github.io/norwayralley/> by
-`.github/workflows/pages.yml`: every push to `main` runs `npm ci && npm test &&
-npm run build` inside `legacy-js/` and deploys `legacy-js/dist/`. `base` in `vite.config.js` is relative (`./`), so the
+`.github/workflows/pages.yml`. **The Unity version is the default:** the site root (`pages/index.html`) forwards to
+`/norwayralley/unity/`, keeping a link's `?drive=` / `?route=` (both games read the same parameters), and the JS game
+is at `/norwayralley/js/` (since 2026-12-09). Every push to `main` runs `npm ci && npm test &&
+npm run build` inside `legacy-js/` and deploys `legacy-js/dist/` as `js/`. `base` in `vite.config.js` is relative (`./`), so the
 same build also runs from a PC at any path; code that fetches runtime files
 (terrain scenes) must build URLs from `import.meta.env.BASE_URL` rather than
 a leading `/`.
 
-The Unity game (WebAssembly) is served next to it at `/norwayralley/unity/`: build and publish it from a PC with
+The Unity game (WebAssembly) is served at `/norwayralley/unity/`: build and publish it from a PC with
 `unity/Tools/publish-web.sh` (it uploads the build to the GitHub release `unity-web`, which `pages.yml` unpacks; no
 Unity licence is needed on GitHub, see [unity/README.md](unity/README.md#ci)). When it is there, the JS start screen shows a VERSION row, CLASSIC (JS) or
 GRAND TOUR NORWAY (UNITY · WEBASSEMBLY), the link to it.
