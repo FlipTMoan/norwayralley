@@ -6,6 +6,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using UnityEngine;
 using UnityEngine.Networking;
+using Rally.Core;
 
 namespace Rally.Geo
 {
@@ -26,6 +27,26 @@ namespace Rally.Geo
     public static class Http
     {
         public const string AppName = "norwayralley";
+
+        /// <summary>
+        /// Where a download comes from, for the log's GITHUB / SOURCES filters (owner 2026-12-09): "github" when it is the game's
+        /// own site (same host as the page: GitHub Pages, i.e. the data bundle next to the build), else "source" (NVDB,
+        /// Overpass, Kartverket, MET, OSRM …). Answers from the local cache never get here (GeoCache logs them as "cache: hit").
+        /// </summary>
+        public static string Origin(string url, string pageUrl)
+        {
+            if (!Uri.TryCreate(url, UriKind.Absolute, out var u)) return "github";   // relative: the page's own server
+            return Uri.TryCreate(pageUrl ?? "", UriKind.Absolute, out var p) && string.Equals(u.Host, p.Host, StringComparison.OrdinalIgnoreCase)
+                ? "github" : "source";
+        }
+
+        /// <summary>The log's short form of a URL: host and path, no query (it can be long), at most 80 characters.</summary>
+        public static string Short(string url)
+        {
+            if (!Uri.TryCreate(url, UriKind.Absolute, out var u)) { int q = url.IndexOf('?'); url = q >= 0 ? url.Substring(0, q) : url; return url.Length > 80 ? url.Substring(0, 80) + "…" : url; }
+            string s = u.Host + u.AbsolutePath;
+            return s.Length > 80 ? s.Substring(0, 80) + "…" : s;
+        }
 
         public static Task<byte[]> GetBytes(string url, int timeoutMs, CancellationToken ct,
             IReadOnlyDictionary<string, string> headers = null, Action<float> progress = null)
@@ -57,6 +78,7 @@ namespace Rally.Geo
 #if !UNITY_WEBGL || UNITY_EDITOR
                 req.SetRequestHeader("User-Agent", AppName);
 #endif
+                long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
                 var op = req.SendWebRequest();
                 using (ct.Register(() => { if (!req.isDone) req.Abort(); }))
                 {
@@ -72,7 +94,15 @@ namespace Rally.Geo
                     }
                 }
                 ct.ThrowIfCancellationRequested();
-                if (req.result == UnityWebRequest.Result.Success) return req.downloadHandler.data;
+                long ms = (System.Diagnostics.Stopwatch.GetTimestamp() - t0) * 1000 / System.Diagnostics.Stopwatch.Frequency;
+                string origin = Origin(req.url, Application.absoluteURL);
+                if (req.result == UnityWebRequest.Result.Success)
+                {
+                    var data = req.downloadHandler.data;
+                    RallyLog.Info($"net: {origin} {Short(req.url)} {(data?.Length ?? 0) / 1024} KB in {ms} ms");
+                    return data;
+                }
+                RallyLog.Info($"net: {origin} {Short(req.url)} failed ({(req.responseCode >= 400 ? "HTTP " + req.responseCode : req.error)}) after {ms} ms");
                 bool timedOut = req.result == UnityWebRequest.Result.ConnectionError && req.error != null && req.error.IndexOf("timeout", StringComparison.OrdinalIgnoreCase) >= 0;
                 if (req.responseCode >= 400) throw new HttpException($"HTTP {req.responseCode}", req.responseCode);
                 throw new HttpException(req.error ?? "request failed", req.responseCode, timedOut);

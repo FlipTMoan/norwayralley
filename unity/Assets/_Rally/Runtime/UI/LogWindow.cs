@@ -18,7 +18,7 @@ namespace Rally.UI
     [RequireComponent(typeof(UIDocument))]
     public sealed class LogWindow : MonoBehaviour
     {
-        enum Filter { All, Tiles, Overlays, Cache, Warnings }
+        enum Filter { All, Tiles, Overlays, Cache, GitHub, Sources, Warnings }
 
         const int LevelEnd = 18;            // "HH:mm:ss.fff LEVEL " is 18 characters (see RallyLog.Write)
         const float RefreshSeconds = 0.2f;
@@ -84,7 +84,7 @@ namespace Rally.UI
                 scroller.valueChanged += v => { if (!settingScroll) SetFollow(v >= scroller.highValue - FollowSlack); };
 
             Chip("logAll", Filter.All); Chip("logTiles", Filter.Tiles); Chip("logOverlays", Filter.Overlays);
-            Chip("logCache", Filter.Cache); Chip("logWarn", Filter.Warnings);
+            Chip("logCache", Filter.Cache); Chip("logGithub", Filter.GitHub); Chip("logSources", Filter.Sources); Chip("logWarn", Filter.Warnings);
             followButton?.RegisterCallback<ClickEvent>(_ => { SetFollow(!follow); if (follow) ScrollToEnd(); });
             root.Q<Button>("logCopy")?.RegisterCallback<ClickEvent>(_ => Copy());
             root.Q<Button>("logClose")?.RegisterCallback<ClickEvent>(_ => Toggle());
@@ -190,6 +190,8 @@ namespace Rally.UI
                 case Filter.Tiles: return HasPrefix(line, "tile:");
                 case Filter.Overlays: return HasPrefix(line, "overlay:");
                 case Filter.Cache: return HasPrefix(line, "cache:");
+                case Filter.GitHub: return HasPrefix(line, "net: github");
+                case Filter.Sources: return HasPrefix(line, "net: source");
             }
             return true;
         }

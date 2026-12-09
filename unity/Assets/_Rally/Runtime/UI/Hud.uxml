@@ -208,7 +208,9 @@
         <ui:Button name="logAll" text="ALL" class="logChip on" />
         <ui:Button name="logTiles" text="TILES" class="logChip" />
         <ui:Button name="logOverlays" text="OVERLAYS" class="logChip" />
-        <ui:Button name="logCache" text="CACHE" class="logChip" />
+        <ui:Button name="logCache" text="CACHE" tooltip="Answers from the local browser cache (cache: hit / miss)" class="logChip" />
+        <ui:Button name="logGithub" text="GITHUB" tooltip="Downloads from the game's own site on GitHub Pages: the map data bundle next to the build" class="logChip" />
+        <ui:Button name="logSources" text="SOURCES" tooltip="Downloads from the original services: NVDB, Overpass, Kartverket, MET Norway, OSRM …" class="logChip" />
         <ui:Button name="logWarn" text="WARN" class="logChip" />
         <ui:VisualElement class="logSpacer" />
         <ui:Button name="logFollow" text="FOLLOW" class="logChip on" />

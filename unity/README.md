@@ -493,7 +493,9 @@ the road ready ahead (`WORLD 85% · 2.4 km ready · terrain 37/41 · roads 30/37
 stream gets more of the frame). If the car is about to reach road that is not drawn yet, the game stops it briefly
 with **LOADING AHEAD** on the status line and the stage clock paused. The log says why (`stream: LOADING AHEAD hold
 …`). The LOG bar also shows the warnings written since the window was last open in red. Click the bar or press **F2** to open the scrolling log (X or F2 minimises it): tile requests and
-readiness, OSM road/feature counts, SR16 forest rasters, trees placed and cache hits and misses, with filter chips,
+readiness, OSM road/feature counts, SR16 forest rasters, trees placed and cache hits and misses, every download with where it
+came from (`net: github …` from the game's own site on GitHub Pages, i.e. the data bundle; `net: source …` from NVDB, Overpass,
+Kartverket, MET, OSRM …), with filter chips (ALL, TILES, OVERLAYS, CACHE = local cache, GITHUB, SOURCES, WARN),
 FOLLOW (stick to the newest line) and COPY (visible lines to the clipboard). The same lines go to the browser
 console with a `[rally]` prefix. Source: `Runtime/UI/LogWindow.cs`, `Runtime/Core/RallyLog.cs`.
 Lines starting with `collision:` say why the car stopped: every hit (tree with its trunk size, building), damage steps,
