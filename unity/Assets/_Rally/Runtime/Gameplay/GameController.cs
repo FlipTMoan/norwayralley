@@ -65,8 +65,11 @@ namespace Rally.Gameplay
 
         #region State
 
-        /// <summary>Where free drive starts without a link (Sauda, as the JS default pins).</summary>
-        static readonly LatLon DefaultStart = new LatLon(59.6500, 6.3500);
+        /// <summary>
+        /// Where free drive starts without a link (owner 2026-12-09): the middle of Karl Johans gate in Oslo, by Stortinget and
+        /// Eidsvolls plass (the car is put on the nearest drivable road within 400 m: the gågate part of the street is pedestrian).
+        /// </summary>
+        static readonly LatLon DefaultStart = new LatLon(59.91410, 10.73780);
 
         ShareLinks.Link link;
         Utm33 anchor;                        // the room's shared frame origin (stage start), see WireToWorld
