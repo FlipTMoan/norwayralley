@@ -799,3 +799,16 @@
 - Also measured: the collider subset "houses within 60 m of a road" keeps 99 % of a town's houses (suburbs are dense
   with roads) — measure a filter on real tiles before relying on it to cut a cost; splitting the work in time (512 m
   collider squares over frames) was what removed the 50–80 ms spike.
+
+## 2026-12-09 — pre-publish browser check: two bugs the editor could not show
+- White blobs over roads (WebGL 2 only): Rally/Road called `clip()` first and used `fwidth`/`ddx` afterwards. Derivatives
+  next to a discarded pixel are undefined in GLSL ES; the headlight variant (`_CLUSTER_LIGHT_LOOP`) changed the compiled
+  code and the edge pixels became Inf/NaN, which bloom spread into blobs. Found by A/B builds (Road.shader reverted:
+  clean) and by patching the GLSL in the page (`shaderSource` hook marking isinf/isnan pixels magenta).
+- House colliders: `AddComponent<MeshCollider>()` next to a MeshFilter first cooks the filter's mesh; after
+  `UploadMeshData(true)` a player logs an error per collider. The editor keeps meshes readable, so tests were green.
+- Rules: in a fragment shader, compute everything that uses derivatives before any `clip`/`discard` (or clip at the
+  end); put MeshColliders on objects without a MeshFilter when the drawn mesh is non-readable; every web-facing change
+  gets a release-build browser check with `window.alert` stubbed and console errors counted before publishing (an `alert`
+  from the page froze the first check's tab, and no tool can read or close it).
+

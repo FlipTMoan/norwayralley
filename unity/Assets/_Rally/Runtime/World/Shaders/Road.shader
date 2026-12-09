@@ -150,12 +150,17 @@ Shader "Rally/Road"
                 float3 r1 = cross(dpdy, n), r2 = cross(n, dpdx);
                 float det = dot(dpdx, r1);
                 float3 grad = sign(det) * (ddx(h) * r1 + ddy(h) * r2);
-                return normalize(abs(det) * n - grad);
+                float3 b = abs(det) * n - grad;
+                float l2 = dot(b, b);
+                return l2 > 1e-20 ? b * rsqrt(l2) : n;                 // degenerate or NaN derivatives (D3D/ANGLE): keep the plain normal
             }
 
             half4 Frag(Varyings i) : SV_Target
             {
-                clip(EdgeKeep(i));
+                // The ragged edge is clipped at the end: the derivatives below (fwidth, BumpFromHeight) need every pixel of the 2×2
+                // quad alive. Clipped first, WebGL 2 (GLSL ES) left them undefined at the edge: Inf / NaN pixels that bloom spread
+                // into white blobs over the road once the light-loop variant changed the compiled code (browser check 2026-12-09).
+                float keep = EdgeKeep(i);
                 float2 wxz = i.positionWS.xz;
                 bool jn = Junction(i);
                 float across = AcrossOf(i);                            // metres from the centre line
@@ -290,6 +295,7 @@ Shader "Rally/Road"
                 float3 color = albedo * (light.color * ndl * light.shadowAttenuation + SampleSH(n) * ao + RallyAdditionalLights(i.positionWS, n, i.positionCS));
                 color = lerp(color, albedo * float3(0.70, 0.66, 0.58) * ao, i.inside);   // Rally/Tunnel _TunnelLight
                 color = MixFog(color, ComputeFogFactor(i.positionCS.z));
+                clip(keep);
                 return half4(color, 1);
             }
             ENDHLSL

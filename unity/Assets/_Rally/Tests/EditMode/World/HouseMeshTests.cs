@@ -154,6 +154,31 @@ namespace Rally.Tests.World
         static int Solid(BuildingSet set) { int n = 0; foreach (var m in set.ColliderMeshes) n += m.vertexCount; return n; }
 
         [Test]
+        public void CollidersSitOnAChildWithoutTheDrawnMesh()
+        {
+            // A MeshCollider added next to a MeshFilter first takes that mesh; in a player the drawn mesh is no longer readable
+            // ("CollisionMeshData couldn't be created ... Mesh name "Buildings"", once per collider square: browser check 2026-12-09).
+            FloatingOrigin.Set(new Utm33(0, 0));
+            var set = Buildings.Build(Town(400, 34f), new TileKey(TileKind.Coarse, 0, 0), _ => 10f, _ => 0f, null);
+            var parent = new GameObject("tile");
+            try
+            {
+                var go = Buildings.CreateTileObject(set, null, parent.transform, float3.zero);
+                Assert.Greater(set.ColliderMeshes.Count, 0);
+                Assert.IsEmpty(go.GetComponents<MeshCollider>(), "no collider next to the drawn mesh's MeshFilter");
+                var colliders = go.GetComponentsInChildren<MeshCollider>();
+                Assert.AreEqual(set.ColliderMeshes.Count, colliders.Length);
+                foreach (var c in colliders)
+                {
+                    Assert.IsNull(c.GetComponent<MeshFilter>());
+                    Assert.AreNotSame(set.Mesh, c.sharedMesh);
+                    Assert.AreEqual(RallyLayers.Buildings, c.gameObject.layer);
+                }
+            }
+            finally { Object.DestroyImmediate(parent); set.DestroyMeshes(); }
+        }
+
+        [Test]
         public void ATownTileKeepsEveryHouse()
         {
             // plan_20261209_houses_trees H1: 220 a tile (by OSM id) showed 7–12 % of a town's houses.

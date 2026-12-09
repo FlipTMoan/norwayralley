@@ -551,15 +551,25 @@ namespace Rally.World
             return go;
         }
 
-        /// <summary>The set's MeshColliders onto <paramref name="go"/> (each bakes as it is added), yielding after <paramref name="stepMs"/>.</summary>
+        /// <summary>
+        /// The set's MeshColliders (each bakes as it is added), yielding after <paramref name="stepMs"/>, on a child "BuildingsSolid"
+        /// of <paramref name="go"/>: a child without a MeshFilter, since a MeshCollider added next to one first takes its mesh, here the
+        /// drawn mesh, which in a player is no longer readable ("CollisionMeshData couldn't be created", once per collider).
+        /// </summary>
         public static System.Collections.IEnumerator AddColliderSteps(BuildingSet set, GameObject go, double stepMs = StepMs)
         {
             var watch = System.Diagnostics.Stopwatch.StartNew();
+            GameObject solid = null;
             foreach (var m in set.ColliderMeshes)
             {
                 if (watch.Elapsed.TotalMilliseconds > stepMs) { yield return null; watch.Restart(); }
                 if (go == null) yield break;   // the tile went away
-                go.AddComponent<MeshCollider>().sharedMesh = m;
+                if (solid == null)
+                {
+                    solid = new GameObject("BuildingsSolid") { layer = go.layer, isStatic = true };
+                    solid.transform.SetParent(go.transform, false);
+                }
+                solid.AddComponent<MeshCollider>().sharedMesh = m;
             }
         }
     }
