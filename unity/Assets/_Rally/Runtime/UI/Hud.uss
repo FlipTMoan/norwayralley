@@ -76,8 +76,9 @@
 .narrow .logWindow { top: 82px; right: 12px; width: auto; }
 .menu .logWindow { top: 44px; }
 /* Minimised log (LogWindow.cs): LOG, a world-loading progress bar with a short text, the warning count. Click or F2 opens. */
-.logMini { flex-direction: row; align-items: center; flex-shrink: 1; min-width: 0; overflow: hidden; height: 22px; padding: 0 8px; background-color: rgba(0, 0, 0, 0.55); border-width: 1px; border-color: rgba(255, 196, 64, 0.6); border-radius: 4px; }
+.logMini { position: absolute; left: 16px; bottom: 80px; max-width: 70%; flex-direction: row; align-items: center; flex-shrink: 1; min-width: 0; overflow: hidden; height: 22px; padding: 0 8px; background-color: rgba(0, 0, 0, 0.55); border-width: 1px; border-color: rgba(255, 196, 64, 0.6); border-radius: 4px; }
 .logMini:hover { border-color: rgb(255, 196, 64); }
+.narrow .logMini { bottom: 205px; left: 12px; max-width: 90%; }   /* above the touch controls */
 .logMini.on { background-color: rgba(60, 45, 10, 0.85); border-color: rgb(255, 196, 64); }
 .logMiniTitle { font-size: 10px; color: rgb(255, 196, 64); margin: 0 6px 0 0; padding: 0; -unity-text-align: middle-left; }
 .logTrack { flex-shrink: 0; width: 90px; height: 6px; background-color: rgba(255, 255, 255, 0.15); border-radius: 3px; overflow: hidden; }

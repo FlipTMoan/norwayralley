@@ -1729,6 +1729,7 @@ namespace Rally.Gameplay
         // ---- the LOG bar's world-loading progress (LogWindow.SetProgress) ----
 
         Rally.UI.LogWindow logWindow;
+        float lastProgressAt;
         float nextProgress;
 
         /// <summary>What the stream has done: terrain tiles (coarse + fine) ready of wanted, coarse tiles with their roads graded, fetches in flight.</summary>
@@ -1785,6 +1786,9 @@ namespace Rally.Gameplay
                 + (waits.Length > 0 ? " · " + waits : $" · terrain {c.TerrainReady}/{c.TerrainWanted} · roads {c.RoadsReady}/{c.RoadsWanted}")
                 + (!narrow && queued > 0 ? $" · {queued} queued" : "");
             logWindow?.SetProgress(f, text);
+            float now = Time.unscaledTime, dt = lastProgressAt > 0f ? now - lastProgressAt : 0f;
+            lastProgressAt = now;
+            logWindow?.SetDriving(flow.Phase == Phase.Racing, LogBarRule.Lagging(f, behind, holding), dt);
             LogWaiting(waiting);
             UpdateLoadCheck(start);
             RetryPartialRoutes(false);

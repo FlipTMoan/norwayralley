@@ -481,7 +481,9 @@ material. `PreviewShots -previewDamage` renders a car with all three kinds of da
 
 ## Log window
 
-The log starts minimised to the **LOG bar** in the top row (next to MENU / MAP / ?; top-left on the start screen). Its
+The log starts minimised to the **LOG bar** at the bottom left (above the speed; higher on a phone). While driving it is hidden
+as long as loading keeps up and comes back when loading falls behind for a second (road ahead not ready, car held, world
+under 90 %), going again 3 s after it has caught up (`LogBarRule`); on the start screen and while loading it always shows. Its
 progress bar shows how much of the world is in. While loading it first shows the start area the route is chosen in
 (`START AREA 60%`). After that it shows the **start buffer**: how far along the route the ground and roads must be
 ready before START ENGINE (`START 1.8 km ahead · 64%`). The game works the buffer out from how fast this device and

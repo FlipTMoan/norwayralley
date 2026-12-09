@@ -36,6 +36,22 @@ namespace Rally.UI
         bool follow = true, open;
         int newWarnings;
 
+        bool barShown = true;
+        float lagFor, okFor;
+
+        /// <summary>
+        /// While driving the minimised bar (bottom left) shows only when loading falls behind (<see cref="LogBarRule"/>);
+        /// on the start screen and while loading it always shows. Call once a frame or so with the time since the last call.
+        /// </summary>
+        public void SetDriving(bool driving, bool lagging, float dt)
+        {
+            if (lagging) { lagFor += dt; okFor = 0f; } else { okFor += dt; lagFor = 0f; }
+            bool show = LogBarRule.Shown(barShown, driving, lagging, lagFor, okFor);
+            if (show == barShown) return;
+            barShown = show;
+            if (mini != null) mini.style.display = show ? DisplayStyle.Flex : DisplayStyle.None;
+        }
+
         /// <summary>The world-loading fraction 0..1 last shown on the minimised bar (for tests and tools).</summary>
         public float Progress { get; private set; }
         /// <summary>True while the full window is open (it starts minimised).</summary>

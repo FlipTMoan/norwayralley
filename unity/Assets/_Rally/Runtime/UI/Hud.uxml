@@ -95,12 +95,13 @@
       <ui:Button name="menuButton" text="MENU" class="logButton drivingHud" />
       <ui:Button name="mapButton" text="MAP" class="logButton drivingHud" />
       <ui:Button name="helpButton" text="?" class="logButton helpButton drivingHud" />
-      <ui:VisualElement name="logMini" class="logMini">
-        <ui:Label text="LOG" class="logMiniTitle" />
-        <ui:VisualElement class="logTrack"><ui:VisualElement name="logProgress" class="logProgress" /></ui:VisualElement>
-        <ui:Label name="logProgressText" text="" class="logMiniText" />
-        <ui:Label name="logWarnCount" text="" class="logMiniWarn" />
-      </ui:VisualElement>
+    </ui:VisualElement>
+    <!-- The LOG bar, bottom left above the speed (owner 2026-12-09); while driving only when loading falls behind (LogBarRule). -->
+    <ui:VisualElement name="logMini" class="logMini">
+      <ui:Label text="LOG" class="logMiniTitle" />
+      <ui:VisualElement class="logTrack"><ui:VisualElement name="logProgress" class="logProgress" /></ui:VisualElement>
+      <ui:Label name="logProgressText" text="" class="logMiniText" />
+      <ui:Label name="logWarnCount" text="" class="logMiniWarn" />
     </ui:VisualElement>
     <ui:VisualElement name="loadCheck" class="loadCheck">
       <ui:Label name="loadCheckTitle" text="LOAD CHECK" class="loadCheckTitle" />
