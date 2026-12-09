@@ -202,6 +202,7 @@ namespace Rally.Gameplay
                 Hud.MenuClicked += BackToMenu;
                 Hud.RepairClicked += k => TryRepair((RepairKind)k);
                 logWindow = Hud.GetComponent<Rally.UI.LogWindow>();
+                WireTimeMenu();   // GameController.Time.cs
             }
             LoadSettings();
             ShowCarCards();
@@ -1331,7 +1332,6 @@ namespace Rally.Gameplay
         {
             WireCamera();
             if (Sky != null && Sky.Sun != null) RenderSettings.sun = Sky.Sun;
-            if (Sky != null) Sky.LatitudeDeg = (float)Proj.ToLatLon(anchor).Lat;
             if (Ghosts != null) Ghosts.ToWorld = WireToWorld;
             if (actors == null) actors = new ActorManager(RoadAt);
             actors.Spawned += OnActorSpawned;
@@ -1472,6 +1472,7 @@ namespace Rally.Gameplay
             }
             HandleKeys();
             UpdateMiniMap();
+            if (flow.Phase == Phase.Intro || flow.Phase == Phase.Loading) UpdateTimeMenu();
             frames.Record(Time.unscaledDeltaTime);
             if (bench) Bench();
             if (Time.unscaledTime >= nextProgress) { nextProgress = Time.unscaledTime + 0.25f; ShowProgress(); }
@@ -2155,7 +2156,7 @@ namespace Rally.Gameplay
         /// <summary>Load a stage the player picked here (map, scout): address bar updated so the link can be shared, the room follows.</summary>
         async Task LoadStage(string query)
         {
-            BrowserDom.UrlReplace(query);
+            BrowserDom.UrlReplace(WithTime(query));
             try
             {
                 await LoadFromQuery(query);
@@ -2465,6 +2466,7 @@ namespace Rally.Gameplay
             link = ShareLinks.Parse(query) ?? new ShareLinks.Link(ShareLinks.Kind.Free, DefaultStart, default, "driving", 0);
             anchor = Proj.ToUtm(link.A);
             FloatingOrigin.Set(anchor);            // the start pin is the scene origin until the car has driven 2 km
+            PlaceSun(query);                       // the real sun at the start point for the TIME choice (GameController.Time.cs)
             CreateSources();
             CreateWorld();
             BrowserDom.LoaderText("Fetching terrain…");

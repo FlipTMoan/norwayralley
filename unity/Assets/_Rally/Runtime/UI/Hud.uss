@@ -59,6 +59,7 @@
 .tinyButton { font-size: 9px; padding: 2px 8px; margin: 0; background-color: rgba(0, 0, 0, 0); color: rgb(255, 196, 64); border-width: 1px; border-color: rgba(255, 196, 64, 0.6); border-radius: 3px; }
 .row { flex-direction: row; align-items: center; }
 .roomCode { width: 110px; font-size: 16px; }
+.timeField { width: 150px; font-size: 13px; }
 .roomStatus { font-size: 11px; color: rgb(255, 255, 255); margin-top: 2px; }
 .startFooter { margin-top: 14px; align-items: center; max-width: 900px; }
 .credits { font-size: 8px; color: rgb(170, 170, 170); white-space: normal; -unity-text-align: middle-center; margin-top: 4px; }

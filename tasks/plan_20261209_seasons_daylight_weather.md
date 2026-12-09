@@ -250,15 +250,16 @@ Effort: S ≤ ½ day, M 1–2 days, L 3–5 days. Every phase: EditMode tests fi
 README/unity README-world/Help/CHANGES/ARCHITECTURE updated, `tasks/lessons.md` read.
 
 **Phase 1 — real sun and one owner of the light (M+S)**
-1. `Core/SunPosition.cs` (NOAA) + `Core/OsloTime.cs` (DST rule). Tests: the MET table in 2.1 within 0.15° (geometric),
+1. [x] `Core/SunPosition.cs` (NOAA) + `Core/OsloTime.cs` (DST rule). Tests: the MET table in 2.1 within 0.15° (geometric),
    midnight sun (Tromsø 21.06. never below 0°), polar night (Tromsø 09.12. max < 0°), DST switch dates 2026/2027. S
-2. `Presentation/SceneState.cs` (plain struct) + `SceneLook.Evaluate(sun, weather, season) → SceneState` (pure, the
+2. [x] `Presentation/SceneState.cs` (plain struct) + `SceneLook.Evaluate(sun, weather, season) → SceneState` (pure, the
    prototype's mapping) + `SceneApplier` MonoBehaviour: the **only** writer of sun rotation/colour/intensity,
    ambient, fog colour/density, sky globals, post exposure. SkyAndTime becomes a thin wrapper or is removed;
    SkyBinder keeps only sky globals + cloud scroll (fixes the fog-colour drift and the ambient fight). Tests:
    table tests of `Evaluate` (night/dusk/noon/overcast), fog never darker than its night floor and returns to day. M
-3. TIME menu (Now / Dawn / Noon / Dusk / Night / date+hour), clock runs in real time; share link `&t=`. S
-4. Headlights by EV, high-beam key + auto-dip, street-light `_NightGlow` + road light pools, lit windows. M
+3. [x] TIME menu (Now / Dawn / Noon / Dusk / Night / date+hour), clock runs in real time; share link `&t=`. S
+4. [~] Headlights by EV (done: dipped spots on every car, lit on Road/Terrain/Verge/Sign shaders, sign retroreflection);
+   [ ] high-beam key + auto-dip, street-light `_NightGlow` + road light pools, lit windows. M
 Browser: screenshots of one stretch at noon, sunset, civil dusk, night, Tromsø midnight sun; fog colour back to day
 after a dusk→noon jump; frame time at night in a lit town (Lillehammer) vs day ≤ +0.5 ms.
 
@@ -322,3 +323,19 @@ seasons. Effort S.
   operation) before tuning.
 
 ## Review (to fill in after implementation)
+
+**Phase 1, 2026-12-09** (items 1–3 done, item 4 headlights only):
+- Pure parts in `Core/` (not `Presentation/`, so the EditMode tests reach them without a new asmdef reference):
+  `SunPosition`, `OsloTime`, `SceneTime` (`TimeChoice`, presets from a minute scan of the day), `SceneLook` → `SceneState`.
+  `Presentation/SkyAndTime` was rewritten as the applier (kept its name so the scene and `GameController.Sky` stay wired);
+  `SkyBinder` only scrolls the clouds. TIME glue in `Gameplay/GameController.Time.cs`.
+- Found on the way: the old light's azimuth was mirrored (Euler(el, az) points the light *towards* az), so the sun stood
+  in the NE in the afternoon. The car prefabs had no headlights at all (slots empty), and the custom shaders ignored
+  additional lights: `Shaders/AdditionalLights.hlsl` added to Road, TerrainClipmap, Verge, Sign (retroreflection).
+- Tuned from shots at Lillehammer (15 Sep noon / 19:00 golden / 19:55 civil / 23:30 night): ambient floor 0.08, post
+  exposure (13 − EV)·0.2 ≤ 2.8 stops, sky taken down by half of it, `_SceneDark` for the water's own glow, its baked
+  sky reflection and the sign sheeting (they glowed cyan/white at night).
+- Tests: `Tests/EditMode/Core/SunAndSceneTests.cs` (MET values, midnight sun, polar night, phases, DST 2026/2027,
+  presets incl. polar night/midnight sun, links, look table, fog back to day).
+- Open: high beam / auto-dip, street-light glow + pools, lit windows; trees, houses and water ignore the headlights;
+  the chase view at night sees only the near beam pool; rooms do not send the host's time; the JS version (D7) not done.

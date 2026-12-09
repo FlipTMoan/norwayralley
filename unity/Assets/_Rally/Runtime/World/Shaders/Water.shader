@@ -50,6 +50,7 @@ Shader "Rally/Water"
             TEXTURE2D(_PlanarTex); SAMPLER(sampler_PlanarTex);
             TEXTURE2D(_WakeTex); SAMPLER(sampler_WakeTex);
             float4 _WakeWindow;    // (originX, originZ, size, 0) set by WaterWake
+            float _SceneDark;      // 0 day … ~0.9 night (SkyAndTime): the baked sky reflection and the water's own glow fade with the light
             CBUFFER_START(UnityPerMaterial)
             float4 _ShallowColor, _DeepColor, _Ripple1, _Ripple2, _FoamColor, _NormalMap_ST;
             float _DepthFade, _RippleStrength, _Fresnel, _Reflectivity, _FoamDepth, _Flow, _FlowSpeed, _SwellAmp, _SwellLength, _Planar;
@@ -107,14 +108,15 @@ Shader "Rally/Water"
                 Light light = GetMainLight(TransformWorldToShadowCoord(i.positionWS));
                 float3 halfDir = normalize(light.direction + view);
                 float spec = pow(saturate(dot(n, halfDir)), 180) * light.shadowAttenuation;
-                float3 color = water.rgb * (0.35 + 0.65 * light.color * saturate(dot(n, light.direction) * 0.5 + 0.5)) + sky * fresnel + light.color * spec;
+                float lit = 1 - _SceneDark;
+                float3 color = water.rgb * (0.35 * lit + 0.65 * light.color * saturate(dot(n, light.direction) * 0.5 + 0.5)) + sky * fresnel * lit + light.color * spec;
                 // Foam: shore line, wake, and a little noise in both.
                 float noise = Hash21(floor(i.positionWS.xz * 3 + _Time.y * 2));
                 float shore = saturate(1 - depth / _FoamDepth) * (0.5 + 0.5 * noise);
                 float2 wakeUV = (i.positionWS.xz - _WakeWindow.xy) / _WakeWindow.z;
                 float wake = all(wakeUV > 0) && all(wakeUV < 1) ? SAMPLE_TEXTURE2D(_WakeTex, sampler_WakeTex, wakeUV).r : 0;
                 float foam = saturate(shore + wake * (0.7 + 0.3 * noise));
-                color = lerp(color, _FoamColor.rgb, foam);
+                color = lerp(color, _FoamColor.rgb * lit, foam);
                 float alpha = saturate(lerp(water.a, 1, max(fresnel, foam)) * saturate(depth / 0.15));   // vanish at the water line
                 color = MixFog(color, ComputeFogFactor(i.positionCS.z));
                 return half4(color, alpha);

@@ -17,6 +17,7 @@ Shader "Rally/Sign"
     float4 _BaseMap_ST;
     float _Retro, _SelfLight;
     CBUFFER_END
+    float _SceneDark;   // global from SkyAndTime: 0 day … ~0.9 night; the sheeting's self-light is daylight it catches
     TEXTURE2D(_BaseMap); SAMPLER(sampler_BaseMap);
     struct Attributes { float4 positionOS : POSITION; float3 normalOS : NORMAL; float4 color : COLOR; float2 uv : TEXCOORD0; };
     struct Varyings { float4 positionCS : SV_POSITION; float3 positionWS : TEXCOORD0; float3 normalWS : TEXCOORD1; float2 uv : TEXCOORD2; float4 color : TEXCOORD3; };
@@ -51,7 +52,10 @@ Shader "Rally/Sign"
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
             #pragma multi_compile _ _SHADOWS_SOFT
             #pragma multi_compile_fog
+            #pragma multi_compile_fragment _ _ADDITIONAL_LIGHTS
+            #pragma multi_compile_fragment _ _CLUSTER_LIGHT_LOOP
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
+            #include "../../Shaders/AdditionalLights.hlsl"
 
             half4 Frag(Varyings i) : SV_Target
             {
@@ -66,12 +70,15 @@ Shader "Rally/Sign"
                 float3 V = normalize(_WorldSpaceCameraPos - i.positionWS);
                 float ndl = saturate(dot(n, light.direction));
                 float shadow = light.shadowAttenuation;
-                float3 color = albedo * (light.color * ndl * shadow + SampleSH(n));
+                float3 lampRetro;
+                float3 lamps = RallyAdditionalLights(i.positionWS, n, i.positionCS, V, lampRetro);
+                float3 color = albedo * (light.color * ndl * shadow + SampleSH(n) + lamps);
                 if (face)
                 {
+                    color += albedo * lampRetro * _Retro * saturate(dot(n, V) * 2);   // the headlights come back from the sign face
                     // retroreflection: light returns towards its source, so it is seen when the viewer is near the light's direction
                     float retro = pow(saturate(dot(V, light.direction)), 6) * saturate(dot(n, V) * 2);
-                    color += albedo * (light.color * retro * _Retro * shadow + _SelfLight);
+                    color += albedo * (light.color * retro * _Retro * shadow + _SelfLight * (1 - _SceneDark));
                 }
                 else
                 {

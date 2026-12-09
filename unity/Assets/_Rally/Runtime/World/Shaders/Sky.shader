@@ -1,8 +1,8 @@
 // Procedural sky for URP (skybox material): single-scattering atmosphere (Rayleigh + Mie, the
 // analytic-optical-depth approximation popularised by Nishita/O'Neil, 8 view samples × 4 light samples)
 // with a sun disc, horizon haze, a star field that fades in as the sun sets, and a wind-scrolled 2-D FBM
-// cloud layer on the dome. _SunDir/_SunColor come from SkyBinder (RenderSettings.sun), so the time of day
-// in Rally.Presentation.SkyAndTime drives this sky without any coupling.
+// cloud layer on the dome. _SunDir/_SunColor/_SkyDay are globals written by Rally.Presentation.SkyAndTime from
+// SceneLook (the real sun of the chosen time; _SunColor keeps lighting the atmosphere through civil twilight).
 Shader "Rally/Sky"
 {
     Properties
@@ -33,8 +33,10 @@ Shader "Rally/Sky"
             #pragma fragment Frag
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
 
-            float3 _SunDir;       // set by SkyBinder: direction TO the sun (world)
-            float3 _SunColor;
+            float3 _SunDir;       // direction TO the sun (world), SkyAndTime
+            float3 _SunColor;     // the light the atmosphere scatters (colour × intensity)
+            float _SkyDay;        // 0 night (stars) … 1 day, from the sun's elevation (SceneLook)
+            float _SkyDim;        // stops taken off the sky against the post exposure at night (0 when unset)
             float4 _WindOffset;   // accumulated cloud scroll (xy)
             CBUFFER_START(UnityPerMaterial)
             float _SunSize, _Rayleigh, _Mie, _MieG, _Exposure, _Haze, _Stars, _CloudCover, _CloudScale;
@@ -126,7 +128,7 @@ Shader "Rally/Sky"
                 float sunDot = dot(dir, sun);
                 col += _SunColor * smoothstep(1 - _SunSize * 2, 1 - _SunSize * 0.5, sunDot) * 8 * saturate(sun.y * 4 + 0.2);
                 // Night: the atmosphere goes dark; stars fade in below the horizon, twinkling slightly.
-                float day = saturate(sun.y * 6 + 0.3);
+                float day = _SkyDay;
                 float3 stars = 0;
                 if (dir.y > 0)
                 {
@@ -145,11 +147,11 @@ Shader "Rally/Sky"
                     float2 cp = dir.xz / (dir.y + 0.15) * _CloudScale + _WindOffset.xy;
                     float d = Fbm(cp) - (1 - _CloudCover);
                     float cloud = saturate(d * 4) * saturate(dir.y * 6);         // thin out at the horizon
-                    float lit = saturate(dot(sun, float3(0, 1, 0)) * 0.6 + 0.4) * day + 0.05;
+                    float lit = saturate(dot(sun, float3(0, 1, 0)) * 0.6 + 0.4) * day * (0.15 + 0.85 * smoothstep(-0.12, 0.06, sun.y)) + 0.05;
                     float3 cloudCol = lerp(_CloudShadow.rgb, _CloudColor.rgb, saturate(0.5 + 0.5 * sunDot)) * lit * _SunColor;
                     col = lerp(col, cloudCol, cloud);
                 }
-                return half4(col, 1);
+                return half4(col * exp2(-_SkyDim), 1);
             }
             ENDHLSL
         }

@@ -1,52 +1,120 @@
+using System;
+using Rally.Core;
 using UnityEngine;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
 
 namespace Rally.Presentation
 {
     /// <summary>
-    /// Time of day for the directional sun: Norwegian latitude means a low sun and long shadows even at noon
-    /// (an elevation of 55° at 59° N in June, 8° in December). The sky itself is URP's physically based
-    /// skybox material driven by the same sun. The JS game had a fixed afternoon light (main.js lights).
+    /// The one owner of the light: the clock of the scene (the TIME menu's choice resolved at the start point, then running
+    /// in real time), the real sun for that moment (<see cref="SunPosition"/>) and its look (<see cref="SceneLook"/>), written
+    /// every frame to the sun light, the trilight ambient, the fog colour, the Rally/Sky globals, the reflections and a post
+    /// exposure on its own Volume. Nothing else writes these (SkyBinder only scrolls the clouds). Before 2026-12-09 every
+    /// stage was 15:00 in July from a month formula, and the sun stood on the wrong side (Euler azimuth, mirrored).
     /// </summary>
+    [ExecuteAlways]
     public sealed class SkyAndTime : MonoBehaviour
     {
         public Light Sun;
-        [Range(0, 24)] public float Hour = 15f;
-        [Range(1, 12)] public int Month = 7;
-        [Range(57, 71)] public float LatitudeDeg = 59f;
-        public float SunIntensityNoon = 2.2f;
-        public Color Horizon = new Color(1f, 0.72f, 0.45f);
-        public Color Zenith = new Color(1f, 0.97f, 0.9f);
-        [Header("Ambient (trilight, scaled by daylight)")]
+        [Header("Place (the start point) and time")]
+        [Range(57, 72)] public float LatitudeDeg = 61.12f;
+        [Range(4, 32)] public float LongitudeDeg = 10.47f;
+        [Tooltip("Editor preview when not playing: Oslo local time")] public string EditorTime = "2026-07-15T15:00";
+        [Header("Day colours (the look scales them by the light)")]
         public Color AmbientSky = new Color(0.50f, 0.60f, 0.78f);
         public Color AmbientEquator = new Color(0.42f, 0.45f, 0.44f);
         public Color AmbientGround = new Color(0.24f, 0.22f, 0.17f);
-        float lastDaylight = -1f;
+        [Tooltip("Daytime fog colour (GameController sets it from the world style)")] public Color DayFog = new Color(0.72f, 0.78f, 0.85f);
+
+        /// <summary>The player's choice (TIME menu or share link); <see cref="Choose"/> sets it.</summary>
+        public TimeChoice Choice { get; private set; } = TimeChoice.Now;
+        /// <summary>The scene's moment now (UTC): the resolved choice plus the real time since.</summary>
+        public DateTime Utc => baseUtc.AddSeconds(Clock() - baseAt);
+        public SceneState State { get; private set; }
+
+        DateTime baseUtc = DateTime.UtcNow;
+        double baseAt;
+        Volume volume;
+        VolumeProfile profile;
+        ColorAdjustments exposure;
+        Color lastAmbient = new Color(-1, 0, 0);
+
+        static readonly int SunDirId = Shader.PropertyToID("_SunDir"), SunColorId = Shader.PropertyToID("_SunColor"), SkyDayId = Shader.PropertyToID("_SkyDay"), SkyDimId = Shader.PropertyToID("_SkyDim"), SceneDarkId = Shader.PropertyToID("_SceneDark");
+
+        static double Clock() => Application.isPlaying ? Time.timeAsDouble : 0;
+
+        /// <summary>The start point: presets (dawn, noon …) are moments of today there; the clock restarts from the choice.</summary>
+        public void Place(double lat, double lon)
+        {
+            LatitudeDeg = (float)lat; LongitudeDeg = (float)lon;
+            Choose(Choice);
+        }
+
+        /// <summary>The player's choice always wins; it is resolved now at the place and the clock runs on from it in real time.</summary>
+        public void Choose(TimeChoice choice)
+        {
+            Choice = choice;
+            baseUtc = choice.Resolve(LatitudeDeg, LongitudeDeg, DateTime.UtcNow);
+            baseAt = Clock();
+            Update();
+        }
+
+        void OnEnable()
+        {
+            if (!Application.isPlaying) return;
+            // A runtime Volume of its own (not the shared profile asset, which play mode would change on disk).
+            profile = ScriptableObject.CreateInstance<VolumeProfile>();
+            exposure = profile.Add<ColorAdjustments>(true);
+            exposure.postExposure.overrideState = true;
+            volume = gameObject.AddComponent<Volume>();
+            volume.isGlobal = true; volume.priority = 10; volume.sharedProfile = profile;
+        }
+
+        void OnDisable()
+        {
+            if (volume != null) Destroy(volume);
+            if (profile != null) Destroy(profile);
+            volume = null; profile = null; exposure = null;
+        }
 
         void Update()
         {
-            if (Sun == null) return;
-            float decl = 23.44f * Mathf.Sin((Month - 3.2f) / 12f * Mathf.PI * 2f) * Mathf.Deg2Rad;
-            float lat = LatitudeDeg * Mathf.Deg2Rad;
-            float ha = (Hour - 12f) / 24f * Mathf.PI * 2f;
-            float sinEl = Mathf.Sin(lat) * Mathf.Sin(decl) + Mathf.Cos(lat) * Mathf.Cos(decl) * Mathf.Cos(ha);
-            float el = Mathf.Asin(Mathf.Clamp(sinEl, -1f, 1f));
-            float az = Mathf.Atan2(Mathf.Sin(ha), Mathf.Cos(ha) * Mathf.Sin(lat) - Mathf.Tan(decl) * Mathf.Cos(lat)) + Mathf.PI;
-            Sun.transform.rotation = Quaternion.Euler(el * Mathf.Rad2Deg, az * Mathf.Rad2Deg, 0f);
-            float t = Mathf.Clamp01(Mathf.Sin(el) * 3f);
-            Sun.intensity = SunIntensityNoon * t;
-            Sun.color = Color.Lerp(Horizon, Zenith, Mathf.Clamp01(Mathf.Sin(el) * 2f));
-            RenderSettings.ambientIntensity = Mathf.Lerp(0.15f, 1f, t);
-            // Sky from above, the valley around, the ground below: a shadowed slope or the far side of a spruce gets
-            // the blue sky light instead of the old flat 0.2 grey, which left everything out of the sun near black.
-            float day = Mathf.Lerp(0.12f, 1f, t);
-            if (Mathf.Abs(day - lastDaylight) > 0.002f)
+            DateTime utc = Utc;
+            if (!Application.isPlaying)
             {
-                lastDaylight = day;
-                RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Trilight;
-                RenderSettings.ambientSkyColor = AmbientSky * day;
-                RenderSettings.ambientEquatorColor = AmbientEquator * day;
-                RenderSettings.ambientGroundColor = AmbientGround * day;
+                var t = TimeChoice.Parse(EditorTime);
+                if (t != null) utc = t.Value.Resolve(LatitudeDeg, LongitudeDeg, DateTime.UtcNow);
             }
+            var palette = new DayPalette { AmbientSky = AmbientSky, AmbientEquator = AmbientEquator, AmbientGround = AmbientGround, Fog = DayFog };
+            var s = SceneLook.Evaluate(SunPosition.At(LatitudeDeg, LongitudeDeg, utc), palette);
+            State = s;
+            SceneState.Current = s;
+            if (Sun != null)
+            {
+                Sun.transform.rotation = Quaternion.LookRotation(-s.ToSun, Vector3.up);
+                Sun.color = s.SunColor;
+                Sun.intensity = s.SunIntensity;
+                Sun.shadowStrength = s.ShadowStrength;
+                Sun.enabled = s.SunIntensity > 0.001f;   // under the horizon: no light, no shadow pass
+            }
+            // The ambient probe is rebuilt when these change: only on a visible step.
+            if (Mathf.Abs(s.AmbientSky.r - lastAmbient.r) + Mathf.Abs(s.AmbientSky.b - lastAmbient.b) > 0.002f)
+            {
+                lastAmbient = s.AmbientSky;
+                RenderSettings.ambientMode = AmbientMode.Trilight;
+                RenderSettings.ambientSkyColor = s.AmbientSky;
+                RenderSettings.ambientEquatorColor = s.AmbientEquator;
+                RenderSettings.ambientGroundColor = s.AmbientGround;
+                RenderSettings.reflectionIntensity = s.Reflection;
+            }
+            RenderSettings.fogColor = s.FogColor;
+            Shader.SetGlobalVector(SunDirId, s.ToSun);
+            Shader.SetGlobalVector(SunColorId, s.SkyLight);
+            Shader.SetGlobalFloat(SkyDayId, s.SkyDay);
+            Shader.SetGlobalFloat(SkyDimId, s.SkyDim);
+            Shader.SetGlobalFloat(SceneDarkId, 1f - s.Reflection);   // Rally/Water, Rally/Sign: their built-in day light fades
+            if (exposure != null) exposure.postExposure.value = s.PostExposure;
         }
     }
 }

@@ -1,6 +1,6 @@
 # Grand Tour Norway — Unity 6 web build
 
-_Updated 2026-12-09 (lifelike moose, muskox on Dovrefjell; 2026-12-08: moose in the wildlife danger stretches instead of the placeholder capsules; CHOOSE ROUTE: map, place search, MY ROUTES and the national tourist routes on one screen; coarse terrain from the bundle with generated detail, the 1 m terrain only along the route; map data bundle: NVDB and OSM answered from pre-baked cells next to the game, the live services only where it has nothing; 2026-11-23: traffic lights from NVDB on a simulated cycle, +10 s for running a red; install and run on Linux, step by step; 2026-11-22: roads joined: one surface across every join, junction mouths with kerb radii and a broken edge line, centre dashes across joins, a view over the start while loading, the car's roads sooner in town; MY ROUTES: saved routes, downloaded and pinned for offline driving; 2026-11-20: direction arrow on the road ahead, checkered finish gate, ASPHALT / GRAVEL from the drawn road on stages; solid houses, trees, posts and rails at every placement and spin; gravel roads max 120 km/h, on the road while a wheel is on it; renamed to Grand Tour Norway; tidy start screen, log minimised with a progress bar, Esc / MENU back to the start screen; wheelspin and mud off road; car chooser: eight cars incl. two buggies, real top speeds, per-car off-road limit; 2026-11-19: real road signs; help screen, collision log lines, exhaust)._
+_Updated 2026-12-09 (the real sun and time of day, TIME menu, night driving with headlights; lifelike moose, muskox on Dovrefjell; 2026-12-08: moose in the wildlife danger stretches instead of the placeholder capsules; CHOOSE ROUTE: map, place search, MY ROUTES and the national tourist routes on one screen; coarse terrain from the bundle with generated detail, the 1 m terrain only along the route; map data bundle: NVDB and OSM answered from pre-baked cells next to the game, the live services only where it has nothing; 2026-11-23: traffic lights from NVDB on a simulated cycle, +10 s for running a red; install and run on Linux, step by step; 2026-11-22: roads joined: one surface across every join, junction mouths with kerb radii and a broken edge line, centre dashes across joins, a view over the start while loading, the car's roads sooner in town; MY ROUTES: saved routes, downloaded and pinned for offline driving; 2026-11-20: direction arrow on the road ahead, checkered finish gate, ASPHALT / GRAVEL from the drawn road on stages; solid houses, trees, posts and rails at every placement and spin; gravel roads max 120 km/h, on the road while a wheel is on it; renamed to Grand Tour Norway; tidy start screen, log minimised with a progress bar, Esc / MENU back to the start screen; wheelspin and mud off road; car chooser: eight cars incl. two buggies, real top speeds, per-car off-road limit; 2026-11-19: real road signs; help screen, collision log lines, exhaust)._
 
 The Unity rewrite of the browser game, named **Grand Tour Norway** since 2026-11-20 (the JS game keeps the name Retro
 Norway Rally). The rename touched only what the player sees (`productName`, page and start-screen title, the loader,
@@ -214,7 +214,8 @@ Pages with the last published zip, so the Unity game on Pages changes only when 
 ```
 unity/
   Assets/_Rally/Runtime/<Layer>/      one asmdef per layer, Core ← Geo ← World ← Roads ← Track ← Vehicle/Actors/Net/UI/Presentation ← Gameplay (GameController, see Gameplay/SCENE.md)
-    Core/                             Utm33, LatLon, Proj, Bounds25833, FloatingOrigin, HeightGrid, IGround, RallyRandom, RallyLog
+    Core/                             Utm33, LatLon, Proj, Bounds25833, FloatingOrigin, HeightGrid, IGround, RallyRandom, RallyLog;
+                                      SunPosition, OsloTime, SceneTime (TIME choices), SceneLook (sun → SceneState)
     Geo/                              every geodata client (ports of worldgen.js, buildings.js, landcover.js, signs.js, stage.js, cache.js)
       Sources/                        the interfaces + plain data: IDemSource, IRoadSource, IFeatureSource, ILandcoverSource, ISignSource, IRouter, IGeoCache
       Http/                           Http (UnityWebRequest + await), CircuitBreaker (60 s open / 45 s retry), CachedSource<T>
@@ -511,6 +512,17 @@ plates again on the roads drawn by now. **L** opens and closes the check at any 
 Signs near a tile border used to go missing for good: a tile's plates are placed against the roads drawn at that moment, so a
 plate by a road on a neighbouring tile that was not drawn yet was dropped. Now a tile whose roads are drawn makes its
 neighbours with dropped plates place their signs again (`GameController.PlaceDroppedSignsAgain`).
+
+## Time of day
+
+The light is the real sun at the start point (NOAA sun position, Norwegian time with summer time): by default the real
+time now, so an evening stage in December is driven in the dark and a June night in the north has the midnight sun. On
+the start screen **TIME** cycles NOW, DAWN, NOON, DUSK and NIGHT (today at the start point, found from the sun itself, so
+they also work in the polar night), and the field beside it takes a date and hour (`2026-12-24 15:00`, Enter). The choice
+always wins, goes into the stage link as `&t=dusk` / `&t=2026-12-24T15:00`, and the clock then runs in real time while you
+drive. The sun turns golden when low, the sky blue and then starry after sunset, a post exposure keeps the night dark but
+readable, and the dipped headlights (always on, as Norwegian law asks) light the road once it is dark. How it works:
+[README-world.md, "Time of day and the light"](README-world.md#time-of-day-and-the-light-2026-12-09-plan_20261209_seasons_daylight_weather-phase-1).
 
 ## Help screen
 

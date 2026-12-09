@@ -139,7 +139,10 @@ Shader "Rally/TerrainClipmap"
             #pragma multi_compile _ _SHADOWS_SOFT
             #pragma multi_compile_fog
             #pragma multi_compile _ _SCREEN_SPACE_OCCLUSION
+            #pragma multi_compile_fragment _ _ADDITIONAL_LIGHTS
+            #pragma multi_compile_fragment _ _CLUSTER_LIGHT_LOOP
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
+            #include "AdditionalLights.hlsl"
 
             TEXTURE2D_ARRAY(_Albedo);  SAMPLER(sampler_Albedo);
             TEXTURE2D_ARRAY(_Normals); SAMPLER(sampler_Normals);
@@ -304,12 +307,12 @@ Shader "Rally/TerrainClipmap"
                 #if defined(_SCREEN_SPACE_OCCLUSION)
                 ao = SampleAmbientOcclusion(GetNormalizedScreenSpaceUV(i.positionCS));
                 #endif
-                float3 color = albedo * (light.color * ndl * light.shadowAttenuation + ambient * ao);
+                float3 color = albedo * (light.color * ndl * light.shadowAttenuation + ambient * ao + RallyAdditionalLights(i.positionWS, n, i.positionCS));
                 // Fog: URP distance fog, then a height fog that pools in the valleys.
                 float fogFactor = ComputeFogFactor(i.positionCS.z);
                 color = MixFog(color, fogFactor);
                 float heightFog = 1 - exp(-_HeightFog.a * dist * saturate(1 - (i.positionWS.y - _HeightFogBase) / 250));
-                color = lerp(color, _HeightFog.rgb, saturate(heightFog));
+                color = lerp(color, unity_FogColor.rgb, saturate(heightFog));   // the scene's fog colour (night-dark at night), not a fixed day grey
                 return half4(color, 1);
             }
             ENDHLSL

@@ -116,7 +116,10 @@ Shader "Rally/Road"
             #pragma multi_compile _ _SHADOWS_SOFT
             #pragma multi_compile_fog
             #pragma multi_compile _ _SCREEN_SPACE_OCCLUSION
+            #pragma multi_compile_fragment _ _ADDITIONAL_LIGHTS
+            #pragma multi_compile_fragment _ _CLUSTER_LIGHT_LOOP
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
+            #include "AdditionalLights.hlsl"
 
             TEXTURE2D_ARRAY(_Detail); SAMPLER(sampler_Detail);
             TEXTURE2D_ARRAY(_DetailNormals); SAMPLER(sampler_DetailNormals);
@@ -284,7 +287,7 @@ Shader "Rally/Road"
                 ao = SampleAmbientOcclusion(GetNormalizedScreenSpaceUV(i.positionCS));
                 #endif
                 ao *= lerp(0.75, 1, saturate(tex.a * 1.6));               // crevices between the stones
-                float3 color = albedo * (light.color * ndl * light.shadowAttenuation + SampleSH(n) * ao);
+                float3 color = albedo * (light.color * ndl * light.shadowAttenuation + SampleSH(n) * ao + RallyAdditionalLights(i.positionWS, n, i.positionCS));
                 color = lerp(color, albedo * float3(0.70, 0.66, 0.58) * ao, i.inside);   // Rally/Tunnel _TunnelLight
                 color = MixFog(color, ComputeFogFactor(i.positionCS.z));
                 return half4(color, 1);

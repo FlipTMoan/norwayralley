@@ -30,7 +30,12 @@ namespace Rally.UI
         VisualElement repairPanel, repairTrack, repairBar;
         Button repairWheel, repairRadiator;
         Label repairInfo;
-        Button gearboxBtn, slideBtn;
+        Button gearboxBtn, slideBtn, timeBtn;
+        TextField timeField;
+        string timeShown;
+        /// <summary>TIME button (next of NOW, DAWN, NOON, DUSK, NIGHT) and a date and hour typed in its field (Enter or leaving it).</summary>
+        public event System.Action TimeClicked;
+        public event System.Action<string> TimeTyped;
         Label cacheInfo, debugPanel, helpLine;
         VisualElement touchControls, hud, startControls;
         bool menu;
@@ -56,6 +61,10 @@ namespace Rally.UI
             gearboxBtn = root.Q<Button>("gearboxBtn"); slideBtn = root.Q<Button>("slideBtn");
             gearboxBtn?.RegisterCallback<ClickEvent>(_ => GearboxClicked?.Invoke());
             slideBtn?.RegisterCallback<ClickEvent>(_ => SlideClicked?.Invoke());
+            timeBtn = root.Q<Button>("timeBtn"); timeField = root.Q<TextField>("timeField");
+            timeBtn?.RegisterCallback<ClickEvent>(_ => TimeClicked?.Invoke());
+            timeField?.RegisterCallback<KeyDownEvent>(e => { if (e.keyCode == KeyCode.Return || e.keyCode == KeyCode.KeypadEnter) SubmitTime(); }, TrickleDown.TrickleDown);
+            timeField?.RegisterCallback<FocusOutEvent>(_ => SubmitTime());
             root.Q<Button>("mapBtn")?.RegisterCallback<ClickEvent>(_ => MapClicked?.Invoke());
             root.Q<Button>("mapButton")?.RegisterCallback<ClickEvent>(_ => MapClicked?.Invoke());
             root.Q<Button>("menuButton")?.RegisterCallback<ClickEvent>(_ => MenuClicked?.Invoke());
@@ -174,6 +183,22 @@ namespace Rally.UI
         public void SetGearbox(bool automatic) { if (gearboxBtn != null) gearboxBtn.text = automatic ? "GEARBOX: AUTOMATIC" : "GEARBOX: MANUAL (Q/E)"; }
         public void SetSliding(int level, string name) { if (slideBtn != null) slideBtn.text = $"SLIDING: {level} {name.ToUpperInvariant()}"; }
         public void SetCacheInfo(string text) { if (cacheInfo != null) cacheInfo.text = text; }
+
+        /// <summary>The TIME button's text and the date and hour in its field (left alone while the player types in it).</summary>
+        public void SetTime(string button, string field)
+        {
+            if (timeBtn != null) timeBtn.text = button;
+            if (timeField == null || root?.panel?.focusController?.focusedElement == timeField) return;
+            timeShown = field;
+            timeField.SetValueWithoutNotify(field);
+        }
+
+        void SubmitTime()
+        {
+            if (timeField == null || timeField.value == timeShown) return;
+            timeShown = timeField.value;
+            TimeTyped?.Invoke(timeField.value);
+        }
 
         VisualElement helpOverlay;
         bool paused;

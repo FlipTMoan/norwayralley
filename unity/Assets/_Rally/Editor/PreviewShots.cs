@@ -78,6 +78,7 @@ namespace Rally.Editor
             SignalCycle.FlashAllDark = Array.IndexOf(args, "-previewSignalFlash") >= 0;
             lookSpots = Arg(args, "-previewLook");
             poseSpec = Arg(args, "-previewPoses");
+            timesSpec = Arg(args, "-previewTimes");   // PreviewTime.cs
             carAtSpec = Arg(args, "-previewCarAt");
             stageSpec = Arg(args, "-previewStage");
             seams = Array.IndexOf(args, "-previewSeams") >= 0;
@@ -371,6 +372,7 @@ namespace Rally.Editor
             float2 fwd = math.normalizesafe(((float3)car.forward).xz);
             float2 hillDir = HillDir(c, fwd);
             if (stageSpec != null) { StageShots(rig); game.StartEngine(); return; }
+            if (timesSpec != null) { TimeShots(rig, c, fwd); return; }
             if (damageShots) { DamageShots(); return; }
             if (lookSpots != null || poseSpec != null || carAtSpec != null) { if (lookSpots != null) LookShots(lookSpots); PoseShots(rig); return; }
             if (seams) { SeamReport(); return; }

@@ -23,6 +23,7 @@ Shader "Rally/Verge"
     #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
     #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
     #include "../../Shaders/TerrainGround.hlsl"
+    #include "../../Shaders/AdditionalLights.hlsl"
 
     TEXTURE2D(_BaseMap); SAMPLER(sampler_BaseMap);
     float _VergeSnowLine;
@@ -94,7 +95,7 @@ Shader "Rally/Verge"
         float back = pow(saturate(dot(V, -light.direction)), 3) * _Translucency * i.uv.z;
         float shadow = lerp(0.35, 1, light.shadowAttenuation);
         float3 ambient = SampleSH(float3(0, 1, 0));
-        float3 color = albedo * (light.color * diffuse * shadow * ao + ambient * ao)
+        float3 color = albedo * (light.color * diffuse * shadow * ao + ambient * ao + RallyAdditionalLights(i.positionWS, n, i.positionCS) * ao)
                      + albedo * light.color * back * float3(0.9, 1.0, 0.6) * light.shadowAttenuation * (1 - snow);
         color = MixFog(color, ComputeFogFactor(i.positionCS.z));
         return half4(color, 1);
@@ -131,6 +132,8 @@ Shader "Rally/Verge"
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
             #pragma multi_compile _ _SHADOWS_SOFT
             #pragma multi_compile_fog
+            #pragma multi_compile_fragment _ _ADDITIONAL_LIGHTS
+            #pragma multi_compile_fragment _ _CLUSTER_LIGHT_LOOP
             ENDHLSL
         }
         Pass

@@ -7,6 +7,9 @@ PS1-style visuals, drift-heavy arcade physics, generated rally stages, and
 real-road routing through OSRM from the CHOOSE ROUTE screen (start screen button, or click the minimap).
 
 **Grand Tour Norway (Unity):** [install Unity and run the game on Linux](unity/README.md#install-unity-and-run-the-game-on-linux)
+The Unity version drives under the real sun of the start point at the real time now (dusk and night with headlights);
+TIME on its start screen picks dawn, noon, dusk, night or a date and hour ([details](unity/README.md#time-of-day)).
+The JS version keeps its fixed afternoon light.
 
 ## Repository layout
 

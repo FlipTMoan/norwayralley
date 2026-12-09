@@ -1,3 +1,4 @@
+using Rally.Core;
 using UnityEngine;
 
 namespace Rally.Vehicle
@@ -7,7 +8,8 @@ namespace Rally.Vehicle
     /// updateDust / emitSplash / emitSpray on URP particle systems): dust or tyre smoke, water spray and the
     /// entry splash, an exhaust pop on upshifts, skid marks, brake lights and headlights after dark.
     /// Prefab slots: Dust / Spray / Exhaust particle systems (world-space simulation), two rear TrailRenderers
-    /// for skid marks, the brake-light renderer (emissive material), two headlight spot lights.
+    /// for skid marks, the brake-light renderer (emissive material), two headlight spot lights (made here when the prefab
+    /// has none: dipped beams, always on by Norwegian law, whose light only shows when <see cref="SceneState"/> says it is dark).
     /// </summary>
     [RequireComponent(typeof(CarController))]
     public sealed class CarEffects : MonoBehaviour
@@ -22,8 +24,8 @@ namespace Rally.Vehicle
         public Color DustGravel = new Color(0.81f, 0.76f, 0.63f), DustSmoke = new Color(0.85f, 0.85f, 0.84f);
         [Tooltip("Lateral slip (m/s) above which the rear tyres draw marks.")]
         public float SkidSlip = 2.0f;
-        [Tooltip("Sun intensity below which the headlights come on (SkyAndTime drives RenderSettings.sun).")]
-        public float DarkBelow = 0.3f;
+        [Tooltip("Dipped beam: spot intensity and reach (m); the light shows when SceneState.Current.HeadlightBeams.")]
+        public float BeamIntensity = 60f, BeamRange = 90f;
 
         static readonly int EmissionId = Shader.PropertyToID("_EmissionColor");
         CarController car;
@@ -38,6 +40,30 @@ namespace Rally.Vehicle
             car.Collided += OnCollided;
             if (DamageVisual == null) DamageVisual = GetComponent<CarDamageVisual>();
             exhaust = GetComponent<CarExhaust>();
+        }
+
+        void Start()
+        {
+            if (HeadlightL == null) HeadlightL = Lamp("HeadlightL", -1);
+            if (HeadlightR == null) HeadlightR = Lamp("HeadlightR", 1);
+            if (DamageVisual != null) { if (DamageVisual.HeadlightL == null) DamageVisual.HeadlightL = HeadlightL; if (DamageVisual.HeadlightR == null) DamageVisual.HeadlightR = HeadlightR; }
+        }
+
+        /// <summary>A dipped-beam spot at a front corner of the body box: aimed a little down and out, no shadows (WebGL budget).</summary>
+        Light Lamp(string name, int side)
+        {
+            var b = car.Spec.Body;
+            var go = new GameObject(name);
+            go.transform.SetParent(transform, false);
+            go.transform.localPosition = new Vector3(side * b.x * 0.33f, 0.1f + b.y * 0.42f, car.Spec.BodyZ + b.z * 0.5f - 0.05f);
+            go.transform.localRotation = Quaternion.Euler(2.5f, side * 4f, 0f);
+            var l = go.AddComponent<Light>();
+            l.type = LightType.Spot; l.spotAngle = 80f; l.innerSpotAngle = 30f;
+            l.range = BeamRange; l.intensity = BeamIntensity;
+            l.color = new Color(1f, 0.95f, 0.86f);
+            l.shadows = LightShadows.None;
+            l.enabled = false;
+            return l;
         }
 
         void OnDestroy()
@@ -78,7 +104,7 @@ namespace Rally.Vehicle
                 BrakeLights.SetPropertyBlock(block);
             }
 
-            bool dark = RenderSettings.sun == null || RenderSettings.sun.intensity < DarkBelow;
+            bool dark = SceneState.Current.HeadlightBeams;
             if (HeadlightL != null) HeadlightL.enabled = dark && s.Damage.LightsL < 0.6f;
             if (HeadlightR != null) HeadlightR.enabled = dark && s.Damage.LightsR < 0.6f;
 
