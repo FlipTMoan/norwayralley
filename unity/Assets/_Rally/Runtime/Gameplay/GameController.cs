@@ -2090,6 +2090,12 @@ namespace Rally.Gameplay
             if (kb.mKey.wasPressedThisFrame) ToggleMute();
             if (kb.kKey.wasPressedThisFrame) ToggleMiniMap();
             if (kb.lKey.wasPressedThisFrame) ToggleLoadCheck();
+            if (kb.bKey.wasPressedThisFrame)   // B: the automatic high beam (langlys) on / off
+            {
+                Rally.Vehicle.CarEffects.HighBeamAllowed = !Rally.Vehicle.CarEffects.HighBeamAllowed;
+                Say(Rally.Vehicle.CarEffects.HighBeamAllowed ? "HIGH BEAM AUTO" : "HIGH BEAM OFF", 1.5f);
+                RallyLog.Info($"lights: high beam {(Rally.Vehicle.CarEffects.HighBeamAllowed ? "auto" : "off")}");
+            }
             if (kb.f10Key.wasPressedThisFrame || kb.f3Key.wasPressedThisFrame) { if (Hud != null) Hud.DebugVisible = !Hud.DebugVisible; }
             if (kb.escapeKey.wasPressedThisFrame) BackToMenu();
             if (car == null || flow.Phase == Phase.Loading) return;

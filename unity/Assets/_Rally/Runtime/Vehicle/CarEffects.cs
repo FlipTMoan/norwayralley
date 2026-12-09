@@ -26,6 +26,11 @@ namespace Rally.Vehicle
         public float SkidSlip = 2.0f;
         [Tooltip("Dipped beam: spot intensity and reach (m); the light shows when SceneState.Current.HeadlightBeams.")]
         public float BeamIntensity = 60f, BeamRange = 90f;
+        [Tooltip("High beam (langlys) when it is properly dark (HeadlightRule): brighter, further, narrower, aimed level.")]
+        public float HighIntensity = 170f, HighRange = 200f;
+        /// <summary>The player's B key: false turns the automatic high beam off (dipped only), for every car.</summary>
+        public static bool HighBeamAllowed = true;
+        HeadlightRule.Beam beam = HeadlightRule.Beam.Off;
 
         static readonly int EmissionId = Shader.PropertyToID("_EmissionColor");
         CarController car;
@@ -66,6 +71,17 @@ namespace Rally.Vehicle
             return l;
         }
 
+        /// <summary>Dipped: wide and aimed a little down; high: brighter, about twice the reach, narrower and level.</summary>
+        void SetBeam(Light l, HeadlightRule.Beam b, int side)
+        {
+            if (l == null) return;
+            bool high = b == HeadlightRule.Beam.High;
+            l.intensity = high ? HighIntensity : BeamIntensity;
+            l.range = high ? HighRange : BeamRange;
+            l.spotAngle = high ? 62f : 80f; l.innerSpotAngle = high ? 22f : 30f;
+            l.transform.localRotation = Quaternion.Euler(high ? 0.6f : 2.5f, side * (high ? 2f : 4f), 0f);
+        }
+
         void OnDestroy()
         {
             if (car == null) return;
@@ -104,7 +120,10 @@ namespace Rally.Vehicle
                 BrakeLights.SetPropertyBlock(block);
             }
 
-            bool dark = SceneState.Current.HeadlightBeams;
+            var want = HeadlightRule.For(SceneState.Current.ExposureEv, HighBeamAllowed);
+            if (!SceneState.Current.HeadlightBeams) want = HeadlightRule.Beam.Off;
+            if (want != beam) { beam = want; SetBeam(HeadlightL, beam, -1); SetBeam(HeadlightR, beam, 1); }
+            bool dark = beam != HeadlightRule.Beam.Off;
             if (HeadlightL != null) HeadlightL.enabled = dark && s.Damage.LightsL < 0.6f;
             if (HeadlightR != null) HeadlightR.enabled = dark && s.Damage.LightsR < 0.6f;
 
