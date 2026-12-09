@@ -1,6 +1,6 @@
 # World / Roads layers — editor setup
 
-Updated 2026-12-09 (banked bends: superelevation from radius and speed, one banked cross section for ribbon, carve and car, the car on its four wheel contacts; terrain never drawn over the road at the coarse clipmap rings: lowest band height around a vertex; lifelike moose, muskox on Dovrefjell; 2026-12-08: moose only, on the wildlife danger stretches, procedural; coarse terrain from the bundle with generated detail, 1 m tiles along the route; map data bundle asked before NVDB and Overpass; 2026-12-02: baked tracks phase 1: tiles captured into records and restored from them, frozen tiles; 2026-11-28: junction clusters as one surface, medians kept; junctions with true corner fillets and junction polygons, N302 markings: centre line by speed and sight, give-way lines, dashed edge line across mouths; speed cameras from NVDB with the 2026 fines and a road-webcam glimpse; traffic signals from NVDB: poles, heads and lamps on a simulated cycle; junctions from the map's shared nodes: the main road through, side roads cut on its edge, its shoulder left out exactly; road joins 2: pinned nodes stay on OSM, side road ends on the main road, round curves; 2026-11-22: roads joined: mitred joins, junction mouths, dashes across joins, loading view; OSM roads per road region, shown as a joined network; street lights from NVDB; 2026-11-20: road tunnels and avalanche galleries, overpass carve rule, ways meeting at a node; house footprint rings for the car, nearest-first sign colliders; tile seams and the streaming frame budget; fuller birch crowns; road signs; road edge fit, earthworks, road surface detail; WebGL 2 path 2026-11-16). Code: `Assets/_Rally/Runtime/World` (Rally.World) and `Assets/_Rally/Runtime/Roads` (Rally.Roads).
+Updated 2026-12-09 (all houses of a tile: no 220/440 caps, houses built and their colliders added in steps; time of day: SkyAndTime the one owner of the light, real sun, headlights in the custom shaders; banked bends: superelevation from radius and speed, one banked cross section for ribbon, carve and car, the car on its four wheel contacts; terrain never drawn over the road at the coarse clipmap rings: lowest band height around a vertex; lifelike moose, muskox on Dovrefjell; 2026-12-08: moose only, on the wildlife danger stretches, procedural; coarse terrain from the bundle with generated detail, 1 m tiles along the route; map data bundle asked before NVDB and Overpass; 2026-12-02: baked tracks phase 1: tiles captured into records and restored from them, frozen tiles; 2026-11-28: junction clusters as one surface, medians kept; junctions with true corner fillets and junction polygons, N302 markings: centre line by speed and sight, give-way lines, dashed edge line across mouths; speed cameras from NVDB with the 2026 fines and a road-webcam glimpse; traffic signals from NVDB: poles, heads and lamps on a simulated cycle; junctions from the map's shared nodes: the main road through, side roads cut on its edge, its shoulder left out exactly; road joins 2: pinned nodes stay on OSM, side road ends on the main road, round curves; 2026-11-22: roads joined: mitred joins, junction mouths, dashes across joins, loading view; OSM roads per road region, shown as a joined network; street lights from NVDB; 2026-11-20: road tunnels and avalanche galleries, overpass carve rule, ways meeting at a node; house footprint rings for the car, nearest-first sign colliders; tile seams and the streaming frame budget; fuller birch crowns; road signs; road edge fit, earthworks, road surface detail; WebGL 2 path 2026-11-16). Code: `Assets/_Rally/Runtime/World` (Rally.World) and `Assets/_Rally/Runtime/Roads` (Rally.Roads).
 Tests: `Assets/_Rally/Tests/EditMode/World` (Rally.Tests.Edit).
 
 ## What has to be assigned in the editor
@@ -17,6 +17,12 @@ Tests: `Assets/_Rally/Tests/EditMode/World` (Rally.Tests.Edit).
    Roofs: a near-rectangle is built as its box with a gable, an L/T outline keeps its walls under cross gables
    (`Buildings.RoofParts`), only flat styles (modern blocks, offices) or irregular outlines are flat.
    Close-ups: `PreviewShots -previewHouses` (the nearest house of each kind, logged with its style).
+   Every house of a tile is built (plan_20261209_houses_trees H1): `OverpassSource.MaxBuildings` (6 000 footprints a tile, also
+   for the bundle) and `Buildings.MaxPerTile` (3 500; past it only houses within `KeepNearRoadM` = 150 m of a road) are safety
+   caps only. `Buildings.BuildSteps` builds in ~8 ms steps (`TileWorld` yields a frame between them); the MeshColliders are
+   one per 512 m square (`BuildingSet.ColliderMeshes`, positions only, houses within `ColliderNearRoadM` = 60 m of a road)
+   added by `Buildings.AddColliderSteps`; the drawn mesh (48 B vertices) drops its CPU copy. Each tile logs
+   `overlay: <tile> houses N of M footprints, … vertices, build … ms in … steps, colliders … ms`.
    Houses also keep their footprint rings (`BuildingSet.Rings`, metres from each `FootprintBox` centre): `TileWorld`
    implements `ISolidGround.FootprintPush` over the coarse tiles within 50 m of the car (`Footprints`), which the car uses
    where the wall mesh cannot judge (inside a house, past half way through a wall). `RefreshColliders` moves the tree pool
@@ -34,8 +40,9 @@ Tests: `Assets/_Rally/Tests/EditMode/World` (Rally.Tests.Edit).
    - `LakeMaterial`, `RiverMaterial` (`_Flow = 1`), `SeaMaterial` (`_SwellAmp ≈ 0.25`): `Rally/Water` with a ripple normal map.
      The URP renderer needs **Depth Texture** on (depth fade) and, for `_Planar = 1`, a presentation camera rendering into `_PlanarTex`.
    - `BuildingMaterial`: a lit material that uses vertex colours (URP Lit does not; use a Shader Graph with Vertex Color → Base Color, or URP "Particles/Lit").
-   - `SkyMaterial`: `Rally/Sky`; add a `SkyBinder` component to any scene object and assign the same material.
-     `RenderSettings.sun` must be the directional light rotated by `Rally.Presentation.SkyAndTime`.
+   - `SkyMaterial`: `Rally/Sky`; add a `SkyBinder` component to any scene object and assign the same material (it only
+     assigns the skybox and scrolls the clouds). `RenderSettings.sun` must be the directional light of
+     `Rally.Presentation.SkyAndTime`, the one writer of the light (see "Time of day and the light" below).
    - `PostProfile`: the Volume profile of the scene's global Volume. `WorldStyleSO.Apply()` writes Bloom, ACES
      tonemapping, Vignette and Motion Blur into it. **SSAO** is a Renderer Feature: add "Screen Space Ambient Occlusion" to
      the URP renderer asset. Shadows: `Apply()` sets 4 cascades / 200 m on the active URP asset.
@@ -408,8 +415,10 @@ Port of `legacy-js/src/bridges.js` (`Roads/Bridges.cs`, `Roads/BridgeMesh.cs`).
 
 - **Coarse tiles** (2048 m, 8 m samples) come from `Rally.Geo.BundleDem` (set up in `GameController.CreateSources` over the
   `KartverketDem`; saved-route downloads use the same over their pinning cache): the bundle's terrain cells (`dem/<i>_<j>.gtdm`,
-  `bake/bake_terrain.py`: DTM 10 averaged to 401 × 401 heights 20.48 m apart per 8 km cell, 1 m steps, a planar predictor
-  and deflate; `GtdmCell` decodes it, `BundleSource.DemCell` loads it through the GeoCache, the last 12 kept decoded). A
+  `bake/bake_terrain.py`: DTM 10 averaged to 401 × 401 heights 20.48 m apart per 8 km cell, 1 m steps; since 2026-12-09
+  GTDM version 2, a per-cell least-squares predictor of 10 taps, zig-zag varints and deflate, 226 MB for Norway instead of
+  329 MB; `GtdmCell` decodes version 2 and still version 1, planar predictor + int16, for cells cached from an older
+  bundle; `BundleSource.DemCell` loads it through the GeoCache, the last 12 kept decoded). A
   tile is read bilinearly from the cell holding each sample (cells share their edges, so the surface is continuous). A
   covered cell without a file is open sea (0). A tile with a sample in a cell outside the bundle, no bundle, or a failed
   cell goes to the WCS as before; asks finer than 4 m (the 1 m tiles) always do. ~16 ms per tile in the editor (Mono),
@@ -449,7 +458,7 @@ bundle answered, and the bundle is never mixed with a live answer in one box.
   `vegsystemreferanser[0].strekning` with `trafikantgruppe` / `adskilte_løp` from the baked `_side` / `_dir` / `_tg` /
   `_al`), `relasjoner` (foreldre / barn with type id and ids). Overpass elements: ways with `bounds`, `geometry` and
   `tags`; multipolygon relations with `members` (role outer / inner, ref 0) — the road answer in the slim cached shape
-  (type, id, tags, geometry). Sorted ways before relations by id, as Overpass sorts (the 440-house cap keeps the same ones).
+  (type, id, tags, geometry). Sorted ways before relations by id, as Overpass sorts (the 6 000-footprint safety cap keeps the same ones).
 - **Filter:** objects whose bounding box meets the box (EPSG:25833 for NVDB, lat/lon for OSM), each (type, id) once
   across cells. Cells for a lat/lon box: its UTM envelope + 20 m (a parallel bulges ~2 m along a 6 km edge at 70° N).
 - **Precision:** NVDB 0.5 m in plan, 0.1 m in height; OSM 4e-6° (≤ 0.22 m). A 2D NVDB point (24 % of the sign plates,
@@ -982,4 +991,40 @@ car (or looking around), ear flicks, a muskox grazing with its muzzle in the gra
 kinematics so the lowest hoof is on the ground (plus the leap height). `AnimalView` stands each animal on the ground under
 its position, turns it towards its direction of travel and applies the pose (one `SkinnedMeshRenderer` and twelve bone
 rotations per animal; four meshes shared by all). Check pictures: `Rally/Render Moose Previews`.
+
+## Time of day and the light (2026-12-09, plan_20261209_seasons_daylight_weather phase 1)
+
+- **Clock**: `TimeChoice` (Core/SceneTime.cs) is NOW (the real time), DAWN / NOON / DUSK / NIGHT of today (Oslo date) at the
+  start point, or a chosen Oslo date and hour. The presets come from the sun itself (minute scan of the day): NOON its highest,
+  NIGHT its lowest, DAWN / DUSK the morning and evening passage through −3° (half a degree inside the day's range where the
+  sun never gets there: Tromsø's polar-night noon, the midnight sun). `SkyAndTime.Choose` resolves the choice at the start
+  point and the clock then runs in real time (`Time.timeAsDouble`: it stops while the help pauses the game). Share link
+  `&t=dusk` or `&t=2026-12-24T15:00` (Oslo time); without `t` the current choice is kept, a fresh link means NOW.
+- **Sun**: `SunPosition.At(lat, lon, utc)` is the NOAA calculator (Meeus) with NOAA refraction; `OsloTime` is the EU summer
+  time rule (last Sunday of March / October, 01:00 UTC; no `TimeZoneInfo`, unreliable in WebGL). Tests check it against
+  MET Norway's sunrise API: Lillehammer 9 Dec noon 6.04°, sunrise azimuth 141°, Tromsø midnight sun 3.08°, polar night.
+  Before this every stage was 15:00 in July from a month formula, with the light's azimuth mirrored (the sun stood in the
+  north-east in the afternoon).
+- **Look**: `SceneLook.Evaluate(sun, palette) → SceneState` (pure, Core/SceneLook.cs): sun colour thinned in green/blue along
+  the Kasten-Young air mass (white at noon, gold at 5°, orange-red on the horizon), intensity 2.2 fading to 0 as the disc
+  sets (−0.833°), shadows fading out under 2°; trilight ambient from the day colours ×0.08…1 and bluer at dusk (never under
+  8 %: a dark forest is never black); fog = the day fog colour, a warm band from −8° to +15°, deep blue at night (no feedback
+  on its own last value, which the old SkyBinder had); the sky shader's light keeps scattering through civil twilight and its
+  stars fade in from −14° (`_SkyDay`); an exposure value (noon 14, civil dusk ~5, night −1) drives a post exposure of up to
+  +2.8 stops on SkyAndTime's own runtime Volume (`ColorAdjustments`, priority 10; the shared profile asset is not touched),
+  the sky is taken down by half of it (`_SkyDim`) so the night sky stays dark; `_SceneDark` (1 − ambient share) fades the
+  built-in day light of Rally/Water (its glow, the baked sky reflection, foam) and of the sign sheeting. Phases: day ≥ 6°, golden, civil (−0.833…−6°), nautical, astronomical, night.
+- **One owner**: `SkyAndTime` writes the sun light (rotation, colour, intensity, shadow strength; off under the horizon),
+  ambient, `RenderSettings.fogColor`, `_SunDir`/`_SunColor`/`_SkyDay` and the exposure every frame, and publishes
+  `SceneState.Current`. The terrain's valley fog uses the scene fog colour (`unity_FogColor`) instead of its fixed day grey.
+- **Headlights**: `CarEffects` gives each car two dipped-beam spots (80°, 90 m, intensity 60, 2.5° down, no shadows) at
+  the front corners of its body box when the prefab has none; the custom shaders Rally/Road, Rally/TerrainClipmap,
+  Rally/Verge and Rally/Sign add the point and spot lights (`Shaders/AdditionalLights.hlsl`, Forward+ cluster loop; sign
+  faces send the lamps' light back to the driver); Rally/Tree, Rally/House and Rally/Water do not yet; they are always "on" (Norwegian law) and their light shows while
+  `SceneState.Current.HeadlightBeams` (exposure value under 9: the sun under about 2° on a clear day). A broken lamp stays
+  dark (CarDamageVisual).
+- **Check pictures**: `PreviewShots -previewTimes "NAME=TIME;…"` shoots the chase view, a look ahead from the bonnet and a
+  wide view at each time (TIME as the TIME field takes it), logging sun, phase, exposure and beams.
+- Not yet (phase 1 item 4 and later phases): high beam and auto-dip, street lights at night (`_NightGlow`, light pools), lit
+  windows, weather, seasons, rooms sharing the host's time.
 

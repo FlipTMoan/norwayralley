@@ -369,7 +369,7 @@ namespace Rally.Geo
             var env = b.ToUtmEnvelope();
             var layers = await Layers(group, layerNames, "4326", env.MinE - LatLonMarginM, env.MinN - LatLonMarginM, env.MaxE + LatLonMarginM, env.MaxN + LatLonMarginM);
             if (layers == null) return (null, null);
-            // Overpass lists ways before relations, each by id (MaxBuildings keeps the first 440 houses of that order).
+            // Overpass lists ways before relations, each by id (OverpassSource.MaxBuildings keeps the first 6 000 houses of that order).
             var found = new SortedDictionary<(bool relation, long id), (GtndLayer layer, int k)>();
             var counts = new Dictionary<string, int>();
             foreach (var l in layers)

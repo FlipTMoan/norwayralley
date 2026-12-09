@@ -102,5 +102,114 @@ namespace Rally.Tests.World
             }
             Assert.Greater(doors, 0, "a house has a door");
         }
+
+        /// <summary>One straight road along N = <see cref="RoadN"/> across the tile (what <see cref="Buildings.Build"/> asks of the roads).</summary>
+        sealed class LineRoad : IRoadQuery
+        {
+            public const double RoadN = 1024;
+            public int Version => 0;
+            public bool Nearest(Utm33 p, double limit, out RoadHit hit)
+            {
+                double d = math.abs(p.N - RoadN);
+                hit = new RoadHit { Distance = d, Point = new double2(p.E, RoadN), Tangent = new double2(1, 0) };
+                return d <= limit;
+            }
+            public bool Nearest(Utm33 p, double limit, RoadLayer layer, out RoadHit hit) => Nearest(p, limit, out hit);
+            public bool AnyNear(Utm33 p, double limit) => math.abs(p.N - RoadN) <= limit;
+            public int BridgeSegmentCount => 0;
+            public int TunnelSegmentCount => 0;
+            public void TunnelSegmentsNear(Utm33 p, double radius, List<TunnelPiece> output) { }
+            public void CollectCarveSegments(Bounds25833 b, Utm33 origin, List<CarveSegment> output) { }
+            public void PointsNear(Utm33 p, double radius, List<Utm33> output) { }
+            public double CellSize => 48;
+        }
+
+        /// <summary>
+        /// A town tile: <paramref name="count"/> houses of 10 × 8 m (ids from 1, OSM order) on a square grid <paramref name="pitch"/> m
+        /// apart over coarse tile (0, 0), none within 8 m of <see cref="LineRoad"/>. Fana holds 3 128 buildings a tile, Lillehammer 2 584.
+        /// </summary>
+        static Features Town(int count, float pitch)
+        {
+            var f = new Features();
+            int perRow = (int)(TileScheduler.CoarseSize / pitch);
+            for (int k = 0; k < count; k++)
+            {
+                double e = pitch * (k % perRow + 0.5), n = pitch * (k / perRow + 0.5);
+                if (math.abs(n - LineRoad.RoadN) < 9) n += 9 * math.sign(n - LineRoad.RoadN + 0.1);
+                var b = new Building { Id = k + 1 };
+                foreach (var d in new[] { new double2(-5, -4), new double2(5, -4), new double2(5, 4), new double2(-5, 4) }) b.Polygon.Add(new Utm33(e + d.x, n + d.y));
+                f.Buildings.Add(b);
+            }
+            return f;
+        }
+
+        /// <summary>A MeshCollider on the mesh, as <see cref="Buildings.CreateTileObject"/> adds it (the bake happens here).</summary>
+        static void Bake(Mesh m)
+        {
+            var go = new GameObject("bake");
+            go.AddComponent<MeshCollider>().sharedMesh = m;
+            Object.DestroyImmediate(go);
+        }
+
+        static int Solid(BuildingSet set) { int n = 0; foreach (var m in set.ColliderMeshes) n += m.vertexCount; return n; }
+
+        [Test]
+        public void ATownTileKeepsEveryHouse()
+        {
+            // plan_20261209_houses_trees H1: 220 a tile (by OSM id) showed 7–12 % of a town's houses.
+            FloatingOrigin.Set(new Utm33(0, 0));
+            var town = Town(3200, 34f);
+            var key = new TileKey(TileKind.Coarse, 0, 0);
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            var set = Buildings.Build(town, key, _ => 10f, _ => 0f, new LineRoad());
+            double buildMs = sw.Elapsed.TotalMilliseconds;
+            Assert.AreEqual(3200, set.Count, "every house in the tile");
+            double colliderMs = 0, worstBakeMs = 0;
+            foreach (var m in set.ColliderMeshes) { sw.Restart(); Bake(m); colliderMs += sw.Elapsed.TotalMilliseconds; worstBakeMs = math.max(worstBakeMs, sw.Elapsed.TotalMilliseconds); }
+            var all = Buildings.Build(town, key, _ => 10f, _ => 0f, null);   // every house in the colliders (no roads given)
+            double allMs = 0, worstAllMs = 0;
+            foreach (var m in all.ColliderMeshes) { sw.Restart(); Bake(m); allMs += sw.Elapsed.TotalMilliseconds; worstAllMs = math.max(worstAllMs, sw.Elapsed.TotalMilliseconds); }
+            long vertexBytes = (long)set.Mesh.vertexCount * set.Mesh.GetVertexBufferStride(0);
+            Debug.Log($"HouseMeshTests: 3 200 houses: build {buildMs:F0} ms, {set.Mesh.vertexCount} vertices ({vertexBytes / 1e6:F1} MB, {set.Mesh.GetVertexBufferStride(0)} B each), {set.Mesh.triangles.Length / 3} triangles; " +
+                      $"colliders {Solid(set)} vertices in {set.ColliderMeshes.Count}, bake {colliderMs:F0} ms (all houses: {all.ColliderMeshes.Count} colliders, bake {allMs:F0} ms, the longest {worstAllMs:F1} ms)");
+            Assert.Less(vertexBytes, 8_000_000, "house vertex data of a town tile under 8 MB (plan §1.4)");
+            Assert.AreEqual(all.Mesh.vertexCount, Solid(all), "without roads every house is solid");
+            Assert.LessOrEqual(all.ColliderMeshes.Count, 16, "one collider per 512 m square");
+            // The colliders hold just the houses within 60 m of the road: 2 rows of 34 m either side, 4 of 54.
+            float share = (float)Solid(set) / set.Mesh.vertexCount;
+            Assert.That(share, Is.InRange(0.04f, 0.15f), "collider share of the vertices");
+            foreach (var m in set.ColliderMeshes)
+                foreach (var v in m.vertices) Assert.Less(math.abs(v.z - LineRoad.RoadN), Buildings.ColliderNearRoadM + 6f, "collider houses lie near the road");
+            // In steps (TileWorld yields a frame between them): the same houses, no step much over its budget.
+            BuildingSet stepped = null;
+            var steps = Buildings.BuildSteps(town, key, _ => 10f, _ => 0f, new LineRoad(), x => stepped = x, 4);
+            int n = 0; double worst = 0;
+            for (bool more = true; more; n++)
+            {
+                sw.Restart();
+                more = steps.MoveNext();
+                worst = math.max(worst, sw.Elapsed.TotalMilliseconds);
+            }
+            Debug.Log($"HouseMeshTests: 3 200 houses in {n} steps of ≤ 4 ms, the longest {worst:F1} ms (the last makes the mesh)");
+            Assert.Greater(n, 3, "built over several frames");
+            Assert.AreEqual(set.Count, stepped.Count);
+            Assert.AreEqual(set.Mesh.vertexCount, stepped.Mesh.vertexCount);
+            all.DestroyMeshes(); set.DestroyMeshes(); stepped.DestroyMeshes();
+        }
+
+        [Test]
+        public void PastTheCapTheHousesNearTheRoadStay()
+        {
+            FloatingOrigin.Set(new Utm33(0, 0));
+            var town = Town(5300, 28f);
+            var set = Buildings.Build(town, new TileKey(TileKind.Coarse, 0, 0), _ => 10f, _ => 0f, new LineRoad());
+            int nearTown = 0;
+            foreach (var b in town.Buildings) if (math.abs(b.Polygon[0].N + 4 - LineRoad.RoadN) <= Buildings.KeepNearRoadM) nearTown++;
+            int nearKept = 0;
+            foreach (var box in set.Boxes) if (math.abs(box.Centre.y - LineRoad.RoadN) <= Buildings.KeepNearRoadM) nearKept++;
+            Assert.AreEqual(Buildings.MaxPerTile, set.Count, "capped");
+            Assert.AreEqual(nearTown, nearKept, "every house within 150 m of the road kept");
+            set.DestroyMeshes();
+        }
     }
 }

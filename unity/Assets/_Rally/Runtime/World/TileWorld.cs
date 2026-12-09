@@ -213,7 +213,7 @@ namespace Rally.World
         static void DestroyView(TileView view)
         {
             DestroyWater(view);
-            if (view.Buildings?.Mesh != null) RallyObjects.Destroy(view.Buildings.Mesh);
+            view.Buildings?.DestroyMeshes();
             if (view.Root != null) RallyObjects.Destroy(view.Root);
         }
 
@@ -631,14 +631,48 @@ namespace Rally.World
             FrameProbe.Stop(".ov.water", t0);
             yield return null;
             t0 = FrameProbe.Start();
-            if (view.Buildings?.Mesh != null) RallyObjects.Destroy(view.Buildings.Mesh);
-            view.Buildings = Buildings.Build(features, key, p => tile.SampleBase(p), p => tile.Slope(p), Roads);
-            FrameProbe.Stop(".ov.buildings", t0);
+            // In steps (Buildings.BuildSteps): a town tile's 3 000 houses took ~100 ms in one frame. The old set stays until the new one is made.
+            BuildingSet built = null;
+            var houseSteps = Buildings.BuildSteps(features, key, p => tile.SampleBase(p), p => tile.Slope(p), Roads, s => built = s);
+            double buildMs = 0; int buildSteps = 0;
+            for (;;)
+            {
+                long th0 = System.Diagnostics.Stopwatch.GetTimestamp();
+                bool more = houseSteps.MoveNext();
+                buildMs += (System.Diagnostics.Stopwatch.GetTimestamp() - th0) * 1000.0 / System.Diagnostics.Stopwatch.Frequency; buildSteps++;
+                FrameProbe.Stop(".ov.buildings", t0);
+                if (!more) break;
+                yield return null;
+                t0 = FrameProbe.Start();
+            }
+            view.Buildings?.DestroyMeshes();
+            view.Buildings = built;
             yield return null;
             t0 = FrameProbe.Start();
+            long th = System.Diagnostics.Stopwatch.GetTimestamp();
             RallyObjects.Destroy(view.BuildingsObject);
-            view.BuildingsObject = Style != null ? Buildings.CreateTileObject(view.Buildings, HouseMaterial, view.Root.transform, worldOrigin) : null;   // the MeshCollider bakes here
+            view.BuildingsObject = Style != null ? Buildings.CreateTileObject(view.Buildings, HouseMaterial, view.Root.transform, worldOrigin, colliders: false) : null;
             FrameProbe.Stop(".ov.collider", t0);
+            // The MeshColliders bake as they are added, a few squares a frame (one town tile's collider was 50–80 ms in one frame).
+            double colliderMs = (System.Diagnostics.Stopwatch.GetTimestamp() - th) * 1000.0 / System.Diagnostics.Stopwatch.Frequency, worstMs = colliderMs;
+            int colliderSteps = 1;
+            if (view.BuildingsObject != null)
+                for (var cs = Buildings.AddColliderSteps(view.Buildings, view.BuildingsObject); ; colliderSteps++)
+                {
+                    yield return null;
+                    t0 = FrameProbe.Start(); th = System.Diagnostics.Stopwatch.GetTimestamp();
+                    bool more = cs.MoveNext();
+                    double ms = (System.Diagnostics.Stopwatch.GetTimestamp() - th) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
+                    colliderMs += ms; worstMs = Math.Max(worstMs, ms);
+                    FrameProbe.Stop(".ov.collider", t0);
+                    if (!more) break;
+                }
+            var hs = view.Buildings;
+            if (hs.Count > 0)
+            {
+                int solidVerts = 0; foreach (var m in hs.ColliderMeshes) solidVerts += m.vertexCount;
+                RallyLog.Info(FormattableString.Invariant($"overlay: {key} houses {hs.Count} of {features?.Buildings.Count ?? 0} footprints, {hs.Mesh?.vertexCount ?? 0} vertices ({solidVerts} in {hs.ColliderMeshes.Count} colliders), build {buildMs:F1} ms in {buildSteps} steps, colliders {colliderMs:F1} ms in {colliderSteps} steps (longest {worstMs:F1} ms)"));
+            }
             yield return null;
             view.FeaturesIn = true;
             CarveSoon(tile);

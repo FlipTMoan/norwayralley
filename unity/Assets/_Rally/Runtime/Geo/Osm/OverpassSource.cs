@@ -14,8 +14,11 @@ namespace Rally.Geo
     /// </summary>
     public sealed class OverpassSource : IRoadSource, IFeatureSource
     {
-        /// <summary>buildings.js MAX_PER_CHUNK × 2: stop parsing footprints in a dense town.</summary>
-        public const int MaxBuildings = 440;
+        /// <summary>
+        /// A safety cap on the footprints parsed per tile. It was 440 (buildings.js MAX_PER_CHUNK × 2), which kept the first houses by OSM
+        /// id: a town tile holds 1 300–4 100 (Bergen Fana 4 077 in its box), so most were never drawn (plan_20261209_houses_trees H1).
+        /// </summary>
+        public const int MaxBuildings = 6000;
 
         readonly CachedSource<string> cache, roadsCache;
         readonly IGeoCache store;

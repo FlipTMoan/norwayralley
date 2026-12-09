@@ -320,16 +320,27 @@ farm valley); **Stjørdal farm land** 63.47,11.05 (trønderlån and barns); **Be
 **Honningsvåg** 70.98,25.97 (gjenreisning); **Dovrefjell** E6 (tree line); a Gudbrandsdalen clearcut.
 
 **Phase 1: houses, show them all, with overhangs (H1, H2, H3c; S–M).**
-- [ ] `OverpassSource`/`BundleSource`: no 440 cap (6 000 safety); `Buildings.Build`: order by road distance, near/far
-      meshes, collider subset, vertex 44 B.
+- [x] `OverpassSource`/`BundleSource`: no 440 cap (6 000 safety); `Buildings.Build`: order by road distance, near/far
+      meshes, collider subset, vertex 44 B. _(2026-12-09: done except near/far meshes. `MaxPerTile` 3 500, past it the
+      houses within 150 m of a road first (a two-class order: `AnyNear` is cheaper than a nearest search); collider subset
+      within 60 m of a road, as 512 m squares added over frames; vertex 48 B (P1 stays float4); the drawn mesh drops its
+      CPU copy.)_
 - [ ] Overhang slab, fascia, soffit (`HouseStyle.OverhangCm`); `roof:shape`, `roof:colour`, `building:colour` override.
-- [ ] Tests: `HouseMeshTests`: a Fana fixture tile (from the bundle, ~3 000 buildings) keeps every building within
+      _(Not done 2026-12-09: with every house shown a town tile is already ~180 000 vertices; overhang + fascia + soffit
+      would add ~60 % more. Do it together with a far LOD.)_
+- [x] Tests: `HouseMeshTests`: a Fana fixture tile (from the bundle, ~3 000 buildings) keeps every building within
       150 m of a road; near mesh ≤ 8 MB, far mesh drops < 25 m²; overhang: the roof's eaves line lies `over_e` outside
       the wall and `over_e·tanθ` below the eaves; faces out (winding test as in `HouseFaceTests`); `roof:shape=hipped`
-      gives a hipped roof.
-- [ ] Measure `.ov.buildings` and the collider bake on Fana in the editor and in WebGL 2. If > 1 frame slice, cut
-      `Build` into an iterator (`BuildSteps` pattern).
-- [ ] Shots: `-previewHouses` + an overview of Fana and Lillehammer from 60 m height. Count rendered houses vs OSM.
+      gives a hipped roof. _(2026-12-09: the H1 part: a synthetic town tile of 3 200 houses keeps every one (4.6 MB at
+      48 B), 5 300 houses keep the cap and every house within 150 m of the road, collider squares hold only the houses
+      near the road, `BuildSteps` gives the same set in steps of ≤ 8 ms. Overhang/roof:shape tests wait for H2/H3c.)_
+- [x] Measure `.ov.buildings` and the collider bake on Fana in the editor and in WebGL 2. If > 1 frame slice, cut
+      `Build` into an iterator (`BuildSteps` pattern). _(2026-12-09, editor only: a Fana tile is 120–210 ms of building
+      and 50–80 ms of collider bake; now `Buildings.BuildSteps` (~8 ms steps) and `AddColliderSteps`. WebGL 2 not
+      measured yet.)_
+- [x] Shots: `-previewHouses` + an overview of Fana and Lillehammer from 60 m height. Count rendered houses vs OSM.
+      _(2026-12-09: Fana tile (-16,3284) 2 622 of 3 128 OSM buildings drawn (was ≤ 220), Lillehammer (124,3312) 2 216 of
+      2 584. `-previewHouses` close-ups not rerun.)_
 
 **Phase 2: roof shapes and chimneys (H3a, H3b; M).**
 - [ ] Hipped, half-hipped, pyramidal, skillion, gambrel on box footprints; chimneys; dormers.
@@ -391,6 +402,20 @@ farm valley); **Stjørdal farm land** 63.47,11.05 (trønderlån and barns); **Be
 
 ## 6. Review
 _(to fill in per phase)_
+
+**Phase 1, H1 (2026-12-09).** Every house of a tile is drawn. Measured in the editor (GTX 1060, live bundle):
+- Fana tile (-16,3284): 2 622 houses drawn of 3 128 OSM buildings (was ≤ 220); Lillehammer (124,3312): 2 216 of 2 584.
+  The rest are within 8 m of a road, in the sea, on slopes > 0.6 or under 2 × 1.5 m (unchanged rules).
+- The densest tile (Fana -16,3283): 3 296 houses, 180 755 vertices (8.7 MB at 48 B), built in 24 steps (202 ms in
+  all), colliders 16 squares in 5 frames (76 ms in all, longest step 42 ms, which still needs a look: the renderer
+  creation with the CPU-copy drop, or one dense square).
+- "Within 60 m of a road" keeps 99 % of a town's houses in the colliders: suburbs are dense with roads. The time split,
+  not the filter, removed the spike.
+- Bench at Fana (`-previewBench`, before = HEAD house code in the same tree): triangles 5.5 M → 6.6–7.1 M a frame
+  (+20–26 %, with shadows), draws unchanged, average frame 14.5 → 14.6 ms at the chase pose, 13.9 → 15.1 ms over the 60 s
+  drive. WebGL 2 not measured.
+- Not done: near/far meshes (a far LOD for distant town tiles would cut the triangles and the house vertices:
+  41 tiles around Fana hold 48 686 houses, 2.56 M vertices ≈ 123 MB of GPU vertex data), H2 overhangs, H3c tag overrides.
 
 ---
 

@@ -20,6 +20,13 @@ namespace Rally.World
     public sealed class BuildingSet
     {
         public Mesh Mesh;
+        /// <summary>
+        /// The MeshColliders' meshes, one per <see cref="Buildings.ColliderCellM"/> square of the tile: positions and triangles of the
+        /// houses within <see cref="Buildings.ColliderNearRoadM"/> of a road (every house when no roads were given). The others stay solid
+        /// through <see cref="Footprints.PushOutOfSet"/>. A town tile's collider as one mesh took 50–80 ms to bake in one frame
+        /// (plan_20261209_houses_trees H1), so it is added a few squares a frame (<see cref="Buildings.AddColliderSteps"/>).
+        /// </summary>
+        public readonly List<Mesh> ColliderMeshes = new List<Mesh>();
         public readonly List<FootprintBox> Boxes = new List<FootprintBox>();
         /// <summary>Each house's footprint ring (counter-clockwise, metres from its box centre), same order as <see cref="Boxes"/>.</summary>
         public readonly List<float2[]> Rings = new List<float2[]>();
@@ -27,6 +34,15 @@ namespace Rally.World
         /// <summary>Each house's style (<see cref="HouseStyles.For"/>), same order as <see cref="Boxes"/>.</summary>
         public readonly List<HouseStyle> Styles = new List<HouseStyle>();
         public int Count;
+
+        /// <summary>The meshes made in code (not freed with their GameObject).</summary>
+        public void DestroyMeshes()
+        {
+            foreach (var m in ColliderMeshes) RallyObjects.Destroy(m);
+            ColliderMeshes.Clear();
+            if (Mesh != null) RallyObjects.Destroy(Mesh);
+            Mesh = null;
+        }
     }
 
     /// <summary>
@@ -40,7 +56,18 @@ namespace Rally.World
     /// </summary>
     public static class Buildings
     {
-        public const int MaxPerTile = 220;   // buildings.js MAX_PER_CHUNK
+        /// <summary>
+        /// Houses per coarse tile past which only those within <see cref="KeepNearRoadM"/> of a road are added. It was 220
+        /// (buildings.js MAX_PER_CHUNK), kept by OSM id: towns showed 7–12 % of their houses, scattered at random. The densest
+        /// tiles measured hold 3 128 (Bergen Fana) and 2 584 (Lillehammer) buildings (plan_20261209_houses_trees H1).
+        /// </summary>
+        public const int MaxPerTile = 3500;
+        /// <summary>Past <see cref="MaxPerTile"/> the houses this near a road are still added (they are what the driver sees).</summary>
+        public const float KeepNearRoadM = 150f;
+        /// <summary>Houses this near a road go into the tile's MeshColliders (<see cref="BuildingSet.ColliderMeshes"/>).</summary>
+        public const float ColliderNearRoadM = 60f;
+        /// <summary>The side of a collider square (<see cref="BuildingSet.ColliderMeshes"/>): 16 a tile, a few ms each in a town.</summary>
+        public const float ColliderCellM = 512f;
 
         static readonly HashSet<string> ChurchTags = new HashSet<string> { "church", "chapel", "cathedral" };
         static readonly HashSet<string> BarnTags = new HashSet<string> { "barn", "farm_auxiliary", "cowshed", "stable", "sty", "agricultural", "silo", "greenhouse" };
@@ -87,8 +114,18 @@ namespace Rally.World
             return float.TryParse(s.Substring(0, end), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out v);
         }
 
+        /// <summary>
+        /// The mesh's vertex, 48 B instead of 60: the normal as SNorm8 × 4 and UV0 (metres on the face, ≤ 90 m: 6 cm steps at worst)
+        /// as half2. A town tile holds up to ~180 000 house vertices (plan_20261209_houses_trees H1).
+        /// </summary>
         [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
-        struct Vertex { public float3 Pos; public float3 Normal; public Color32 Color; public float2 Uv; public float4 P1; public half4 P2; }
+        struct Vertex { public float3 Pos; public uint Normal; public Color32 Color; public half2 Uv; public float4 P1; public half4 P2; }
+
+        static uint Snorm8(float3 n)
+        {
+            uint C(float v) => (uint)((int)math.round(math.clamp(v, -1f, 1f) * 127f) & 0xff);
+            return C(n.x) | C(n.y) << 8 | C(n.z) << 16;
+        }
 
         sealed class Builder
         {
@@ -112,7 +149,8 @@ namespace Rally.World
                 foreach (var p in ring) scratch2.Add(drop == 1 ? p.xz : drop == 0 ? p.yz : p.xy);
                 Geometry2D.EarClip(scratch2, scratchTris);
                 int b = Verts.Count;
-                for (int k = 0; k < ring.Count; k++) Verts.Add(new Vertex { Pos = ring[k], Normal = n, Color = color, Uv = uv[k], P1 = P1, P2 = P2 });
+                uint pn = Snorm8(n);
+                for (int k = 0; k < ring.Count; k++) Verts.Add(new Vertex { Pos = ring[k], Normal = pn, Color = color, Uv = new half2(uv[k]), P1 = P1, P2 = P2 });
                 for (int t = 0; t < scratchTris.Count; t += 3)
                 {
                     int i0 = b + scratchTris[t], i1 = b + scratchTris[t + 1], i2 = b + scratchTris[t + 2];
@@ -133,16 +171,33 @@ namespace Rally.World
         /// </summary>
         public static BuildingSet Build(Features features, TileKey key, Func<Utm33, float> ground, Func<Utm33, float> slope, IRoadQuery roads)
         {
+            BuildingSet set = null;
+            var steps = BuildSteps(features, key, ground, slope, roads, s => set = s, double.PositiveInfinity);
+            while (steps.MoveNext()) { }
+            return set;
+        }
+
+        /// <summary>
+        /// <see cref="Build"/> in steps of about <paramref name="stepMs"/> (the caller yields a frame between MoveNext calls; a house over it
+        /// finishes first); <paramref name="done"/> gets the set at the end. A town tile's 3 000 houses took ~100 ms in the editor, one frame.
+        /// </summary>
+        public static System.Collections.IEnumerator BuildSteps(Features features, TileKey key, Func<Utm33, float> ground, Func<Utm33, float> slope, IRoadQuery roads, Action<BuildingSet> done, double stepMs = StepMs)
+        {
             var set = new BuildingSet();
-            if (features == null || features.Buildings.Count == 0) return set;
+            if (features == null || features.Buildings.Count == 0) { done(set); yield break; }
+            var watch = System.Diagnostics.Stopwatch.StartNew();
             var origin = key.Origin;
             var region = HouseStyles.RegionAt(Proj.ToLatLon(origin + new double2(key.SizeM / 2, key.SizeM / 2)));
             var b = new Builder();
             var ring = new List<float2>(32); var face = new List<float3>(32); var fuv = new List<float2>(32);
             var parts = new List<RoofPart>(8); var scratchQ = new List<float2>(32); var scratchX = new List<float>(32); var scratchY = new List<float>(16); var scratch2 = new List<float2>(32); var scratchTris = new List<int>(64);
-            foreach (var poly in features.Buildings)
+            // The colliders' houses by square: first vertex, end vertex, first index, end index.
+            int cells = (int)math.ceil(key.SizeM / ColliderCellM);
+            var solid = new List<int4>[cells * cells];
+            foreach (var (poly, nearRoad) in InOrder(features.Buildings, key, roads))
             {
-                if (set.Count >= MaxPerTile) break;
+                if (set.Count >= MaxPerTile && !nearRoad) break;
+                if (watch.Elapsed.TotalMilliseconds > stepMs) { yield return null; watch.Restart(); }
                 if (poly.Polygon == null || poly.Polygon.Count < 3) continue;
                 ring.Clear();
                 foreach (var p in poly.Polygon) ring.Add(new float2((float)(p.E - origin.E), (float)(p.N - origin.N)));
@@ -160,7 +215,9 @@ namespace Rally.World
                 float length = math.min(umax - umin, 90f), width = math.min(vmax - vmin, 60f);
                 if (length < 2f || width < 1.5f) continue;
                 var cUtm = origin + (double2)c;
-                if (roads != null && roads.Nearest(cUtm, 24, out var hit) && hit.Distance < 8) continue;   // keep the road clear
+                RoadHit hit = default;
+                bool hasHit = roads != null && roads.Nearest(cUtm, 24, out hit);
+                if (hasHit && hit.Distance < 8) continue;   // keep the road clear
                 float h = ground(cUtm);
                 if (h < 0.8f) continue;                                   // in the fjord
                 float s = slope(cUtm);
@@ -197,6 +254,7 @@ namespace Rally.World
                     }
                 }
                 bool pitched = parts.Count > 0;
+                int v0 = b.Verts.Count, i0 = b.Idx.Count;
                 float tanPitch = math.tan(math.radians(style.PitchDeg));
                 float RiseOf(in RoofPart q) => math.clamp(math.distance(q.P1, q.P2) * 0.5f * tanPitch, 0.3f, 8f);
                 float sink = 0.4f + s * math.max(length, width) * 0.5f;   // foundations reach the downhill ground
@@ -277,6 +335,11 @@ namespace Rally.World
                     foreach (var p in ring) { face.Add(new float3(p.x, top, p.y)); fuv.Add(p - c); }
                     b.Face(face, fuv, new float3(0, 1, 0), roof, scratch2, scratchTris);
                 }
+                if (roads == null || hasHit || roads.AnyNear(cUtm, ColliderNearRoadM))
+                {
+                    int cell = math.min((int)(c.y / ColliderCellM), cells - 1) * cells + math.min((int)(c.x / ColliderCellM), cells - 1);
+                    (solid[cell] ??= new List<int4>()).Add(new int4(v0, b.Verts.Count, i0, b.Idx.Count));
+                }
                 set.Boxes.Add(new FootprintBox { Centre = new double2(cUtm.E, cUtm.N), Yaw = math.atan2(u.x, u.y), HalfLength = length / 2, HalfWidth = width / 2, Height = eaves + (pitched ? maxRise : lip) });
                 var rel = new float2[ring.Count];
                 for (int i = 0; i < ring.Count; i++) rel[i] = ring[i] - c;
@@ -285,8 +348,50 @@ namespace Rally.World
                 set.Pads.Add(new CarveSegment { A = c, B = c, Ha = h, Hb = h, HalfWidth = math.max(length, width) / 2 + 1f, Shoulder = 6f });
                 set.Count++;
             }
-            if (b.Idx.Count > 0) set.Mesh = ToMesh(b);
-            return set;
+            if (b.Idx.Count > 0)
+            {
+                // The mesh and the collider squares in steps of their own (a town tile's mesh is ~180 000 vertices).
+                if (watch.Elapsed.TotalMilliseconds > stepMs * 0.5) { yield return null; watch.Restart(); }
+                set.Mesh = ToMesh(b);
+                foreach (var houses in solid)
+                {
+                    if (houses == null) continue;
+                    if (watch.Elapsed.TotalMilliseconds > stepMs) { yield return null; watch.Restart(); }
+                    set.ColliderMeshes.Add(ColliderOf(b, houses));
+                }
+            }
+            done(set);
+        }
+
+        /// <summary>The longest a <see cref="BuildSteps"/> step runs before it yields (ms).</summary>
+        public const double StepMs = 8;
+
+        /// <summary>
+        /// The tile's buildings in the order <see cref="Build"/> adds them, each with whether it lies within <see cref="KeepNearRoadM"/>
+        /// of a road: as given (OSM id order) while there are no more than <see cref="MaxPerTile"/>; past that, the ones near a road
+        /// first, each group in the given order.
+        /// </summary>
+        static IEnumerable<(Building poly, bool nearRoad)> InOrder(List<Building> buildings, TileKey key, IRoadQuery roads)
+        {
+            if (buildings.Count <= MaxPerTile || roads == null)
+            {
+                foreach (var poly in buildings) yield return (poly, false);
+                yield break;
+            }
+            var near = new bool[buildings.Count];
+            var origin = key.Origin;
+            for (int k = 0; k < buildings.Count; k++)
+            {
+                var ring = buildings[k].Polygon;
+                if (ring == null || ring.Count < 3) continue;
+                double e = 0, n = 0;
+                foreach (var p in ring) { e += p.E; n += p.N; }
+                var c = new Utm33(e / ring.Count, n / ring.Count);
+                if (c.E < origin.E - 50 || c.E > origin.E + key.SizeM + 50 || c.N < origin.N - 50 || c.N > origin.N + key.SizeM + 50) continue;   // another tile's
+                near[k] = roads.AnyNear(c, KeepNearRoadM);
+            }
+            for (int k = 0; k < buildings.Count; k++) if (near[k]) yield return (buildings[k], true);
+            for (int k = 0; k < buildings.Count; k++) if (!near[k]) yield return (buildings[k], false);
         }
 
         /// <summary>One gable of a roof: P0→P1 and P2→P3 are the eaves, P1→P2 and P3→P0 the gable ends (counter-clockwise).</summary>
@@ -391,9 +496,9 @@ namespace Rally.World
             var md = data[0];
             md.SetVertexBufferParams(b.Verts.Count,
                 new VertexAttributeDescriptor(VertexAttribute.Position, VertexAttributeFormat.Float32, 3),
-                new VertexAttributeDescriptor(VertexAttribute.Normal, VertexAttributeFormat.Float32, 3),
+                new VertexAttributeDescriptor(VertexAttribute.Normal, VertexAttributeFormat.SNorm8, 4),
                 new VertexAttributeDescriptor(VertexAttribute.Color, VertexAttributeFormat.UNorm8, 4),
-                new VertexAttributeDescriptor(VertexAttribute.TexCoord0, VertexAttributeFormat.Float32, 2),
+                new VertexAttributeDescriptor(VertexAttribute.TexCoord0, VertexAttributeFormat.Float16, 2),
                 new VertexAttributeDescriptor(VertexAttribute.TexCoord1, VertexAttributeFormat.Float32, 4),
                 new VertexAttributeDescriptor(VertexAttribute.TexCoord2, VertexAttributeFormat.Float16, 4));
             var vb = md.GetVertexData<Vertex>();
@@ -409,8 +514,30 @@ namespace Rally.World
             return mesh;
         }
 
-        /// <summary>Renderer + static MeshCollider on layer "Buildings" under the tile root (placed at the tile origin).</summary>
-        public static GameObject CreateTileObject(BuildingSet set, Material material, Transform parent, float3 worldOrigin)
+        /// <summary>The houses' vertex and index ranges of <paramref name="b"/> as a positions-only mesh (the MeshCollider's).</summary>
+        static Mesh ColliderOf(Builder b, List<int4> houses)
+        {
+            int nv = 0, ni = 0;
+            foreach (var h in houses) { nv += h.y - h.x; ni += h.w - h.z; }
+            var pos = new Vector3[nv]; var idx = new int[ni];
+            int pv = 0, pi = 0;
+            foreach (var h in houses)
+            {
+                for (int i = h.z; i < h.w; i++) idx[pi++] = b.Idx[i] - h.x + pv;
+                for (int v = h.x; v < h.y; v++) pos[pv++] = b.Verts[v].Pos;
+            }
+            var mesh = new Mesh { name = "BuildingsCollider", indexFormat = nv > 65535 ? IndexFormat.UInt32 : IndexFormat.UInt16 };
+            mesh.SetVertices(pos);
+            mesh.SetTriangles(idx, 0);
+            return mesh;
+        }
+
+        /// <summary>
+        /// Renderer + static MeshColliders (<see cref="BuildingSet.ColliderMeshes"/>, unless <paramref name="colliders"/> is false: then
+        /// <see cref="AddColliderSteps"/> adds them) on layer "Buildings" under the tile root (placed at the tile origin). The drawn mesh
+        /// drops its CPU copy (the colliders have their own).
+        /// </summary>
+        public static GameObject CreateTileObject(BuildingSet set, Material material, Transform parent, float3 worldOrigin, bool colliders = true)
         {
             if (set.Mesh == null) return null;
             var go = new GameObject("Buildings") { layer = RallyLayers.Buildings, isStatic = true };
@@ -419,8 +546,21 @@ namespace Rally.World
             go.AddComponent<MeshFilter>().sharedMesh = set.Mesh;
             var mr = go.AddComponent<MeshRenderer>();
             mr.sharedMaterial = material; mr.shadowCastingMode = ShadowCastingMode.On; mr.receiveShadows = true;
-            go.AddComponent<MeshCollider>().sharedMesh = set.Mesh;
+            set.Mesh.UploadMeshData(true);
+            if (colliders) { var steps = AddColliderSteps(set, go, double.PositiveInfinity); while (steps.MoveNext()) { } }
             return go;
+        }
+
+        /// <summary>The set's MeshColliders onto <paramref name="go"/> (each bakes as it is added), yielding after <paramref name="stepMs"/>.</summary>
+        public static System.Collections.IEnumerator AddColliderSteps(BuildingSet set, GameObject go, double stepMs = StepMs)
+        {
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            foreach (var m in set.ColliderMeshes)
+            {
+                if (watch.Elapsed.TotalMilliseconds > stepMs) { yield return null; watch.Restart(); }
+                if (go == null) yield break;   // the tile went away
+                go.AddComponent<MeshCollider>().sharedMesh = m;
+            }
         }
     }
 }

@@ -789,3 +789,13 @@
   game was always 15:00 in July.
 - Rule: when a feature depends on a light or a global, check end to end in a render (the object exists, is enabled, and
   the shaders on the surfaces it should touch actually sample it) before tuning numbers.
+
+## 2026-12-09 — houses H1: editing Assets while my own preview run played
+- I edited `Buildings.cs` (and once a test file) while my own background `PreviewShots` / another agent's run was
+  playing, the known hang cause (2026-11-16 lesson). Caught it and restarted the run, but the time was lost.
+- Rule: while any Unity batchmode run of mine is queued or running, park edits in the scratchpad copy and apply them
+  only after the run's notification; queue verification runs as one script and edit nothing under `Assets/` until it
+  exits.
+- Also measured: the collider subset "houses within 60 m of a road" keeps 99 % of a town's houses (suburbs are dense
+  with roads) — measure a filter on real tiles before relying on it to cut a cost; splitting the work in time (512 m
+  collider squares over frames) was what removed the 50–80 ms spike.
