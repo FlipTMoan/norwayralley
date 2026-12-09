@@ -777,3 +777,7 @@
   is "never git add -A" because untracked files (a 10 MB crash dump `unity/mono_crash.mem.*.blob` was there) slip in.
 - Rule: list `git status --porcelain`, review it, drop what must stay out, and stage that list by name
   (`xargs -a list -d '\n' git add --`).
+
+## 2026-12-09 — Pages deploy "success" but /data/ was 404
+- What happened: publish-web.sh and publish_data.sh each start pages.yml. The first run started while the data zip was being replaced (`--clobber` deletes the old asset first), so it deployed with no data. The second run (with the data) reported success, yet the site still served the version without data until one more `gh workflow run pages.yml`.
+- Rule: after any publish, check `https://fliptmoan.github.io/norwayralley/data/manifest.json` and `/unity/` both return 200 (and the manifest's `built` is the new one); if not, run pages.yml once more and check again. Don't report "live" before that check.
