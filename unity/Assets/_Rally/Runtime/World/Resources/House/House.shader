@@ -186,6 +186,8 @@ Shader "Rally/House"
                 return normalize(abs(det) * n - grad);
             }
 
+            float _WindowLights;   // global (SkyAndTime): the share of windows lit, 0 by day
+
             half4 Frag(Varyings i) : SV_Target
             {
                 float code = round(i.p1.x);
@@ -196,6 +198,7 @@ Shader "Rally/House"
                 float near = 1 - saturate((dist - 60) / 160);
                 float3 n = normalize(i.normalWS);
                 float3 albedo = baseC; float h = 0, gloss = 0;
+                float3 lamp = 0;   // lit window (walls only)
 
                 if (mode > 0.5)
                 {
@@ -259,6 +262,17 @@ Shader "Rally/House"
                             float3 r = reflect(-v, n);
                             float fres = pow(1 - saturate(dot(v, n)), 3);
                             glass = lerp(float3(0.035, 0.04, 0.045) * (0.7 + 0.6 * Hash12(float2(col, level) + floor(i.positionWS.xz))), SampleSH(r) * 0.9, 0.25 + 0.6 * fres);
+                            // Lit after dark (Core/WindowLights, global _WindowLights = the share lit): each window has its own fixed
+                            // hash (column, storey, the face's length, the house's trim and wall colour), on when it is under the share,
+                            // so windows switch on one by one at dusk and off through the night. Mostly warm bulbs, some cooler LED, a
+                            // few blue TV glows; a little brighter towards the ceiling.
+                            // Inputs rounded to whole steps first: the interpolated per-vertex values differ in their last bits from
+                            // pixel to pixel, and the hash would turn that into static inside one window.
+                            float faceId = round(len * 8.0) * 0.0137 + round(i.color.g * 255.0) * 0.0071 + round(i.p1.y / 65536.0) * 0.131;
+                            float seed = Hash12(float2(col * 1.71 + level * 13.13, frac(faceId) * 397.0));
+                            float tone = Hash12(float2(seed * 91.7, level + 5.0));
+                            float3 lc = tone < 0.7 ? float3(1.0, 0.60, 0.28) : tone < 0.94 ? float3(1.0, 0.80, 0.58) : float3(0.45, 0.6, 1.0);
+                            lamp = lc * step(seed, _WindowLights) * inner * (1 - bars) * (0.75 + 0.25 * saturate(p.y / ws.y + 0.5));
                         }
                     }
                     // The door: 1.0 × 2.1 m on the ground floor, a darker painted or stained leaf in a trim surround.
@@ -292,6 +306,7 @@ Shader "Rally/House"
                 float3 v = normalize(_WorldSpaceCameraPos - i.positionWS);
                 float spec = pow(saturate(dot(n, normalize(light.direction + v))), 48) * gloss;
                 float3 color = albedo * (light.color * ndl * light.shadowAttenuation + SampleSH(n) * ao + RallyAdditionalLights(i.positionWS, n, i.positionCS) * ao) + light.color * spec * light.shadowAttenuation;
+                color += lamp * 0.12;   // the room light (emissive; the night's post exposure brings it up, fog dims it far away)
                 color = MixFog(color, ComputeFogFactor(i.positionCS.z));
                 return half4(color, 1);
             }

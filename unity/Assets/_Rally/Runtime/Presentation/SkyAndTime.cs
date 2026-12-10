@@ -65,6 +65,7 @@ namespace Rally.Presentation
         float auroraClock;
         bool weatherShown;
 
+        static readonly int WindowLightsId = Shader.PropertyToID("_WindowLights");   // Rally/House: share of windows lit (Core/WindowLights)
         static readonly int SunDirId = Shader.PropertyToID("_SunDir"), SunColorId = Shader.PropertyToID("_SunColor"), SkyDayId = Shader.PropertyToID("_SkyDay"), SkyDimId = Shader.PropertyToID("_SkyDim"), SceneDarkId = Shader.PropertyToID("_SceneDark"),
             CloudsId = Shader.PropertyToID("_Clouds"), Clouds2Id = Shader.PropertyToID("_Clouds2"),
             StarRotationId = Shader.PropertyToID("_StarRotation"), MoonId = Shader.PropertyToID("_Moon"), MoonLightId = Shader.PropertyToID("_MoonLight"),
@@ -170,6 +171,7 @@ namespace Rally.Presentation
             Shader.SetGlobalVector(Aurora2Id, new Vector4(auroraClock, 0f, 0f, 0f));
             Shader.SetGlobalFloat(SkyDimId, s.SkyDim);
             Shader.SetGlobalFloat(SceneDarkId, 1f - s.Reflection);   // Rally/Water, Rally/Sign: their built-in day light fades
+            Shader.SetGlobalFloat(WindowLightsId, Rally.Core.WindowLights.Share(OsloTime.ToLocal(utc), s.ExposureEv));   // lit windows after dark
             if (exposure != null) exposure.postExposure.value = s.PostExposure;
         }
     }

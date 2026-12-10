@@ -895,6 +895,9 @@ Fixed on the way: the tree draws used a default-initialised `RenderParams` (rend
 into the shadow map; `Rally/Tree` takes its ambient from `_TreeAmbientUp/Down` (the ambient probe) instead of `SampleSH`,
 which reads per-instance SH arrays under instancing.
 
+### Lit windows (2026-12-10)
+After dark `Rally/House` lights a share of the windows: `Core/WindowLights.Share(local time, exposure EV)` (0 above EV 10.5, full below EV 8; by hour 0.22 at midnight, 0.06 at 03:00, 0.35 at 06:30, 0.60 at 20:00), set by `SkyAndTime` as the global `_WindowLights`. Each window is on when its own hash (column, storey, the face's length, wall colour and trim, rounded to whole steps so interpolation noise cannot make static inside a window) is under the share; colour warm bulb / cool LED / blue TV; emissive 0.12 before fog, brought up by the night's post exposure.
+
 ### Landscape look (2026-12-10, `tasks/landscape_look_20261210.md`)
 
 Shader-only changes (no new pass, no new texture; gameplay ground unchanged):
