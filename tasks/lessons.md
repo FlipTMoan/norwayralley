@@ -926,3 +926,12 @@
   distant look it was standing in for (trees past their draw distance, flowers past the verge radius) and keep that look.
 - The shared agents' scratchpad already had files with my names (edit1.xml, shots/): put a task's files in its own subfolder.
 - `cd dir && python3 -m http.server &` then `$!` is the subshell, not the server: killing it left my first server running. Rule: start it with `python3 -m http.server -d DIR PORT &` and kill the pid `ss -ltnp` shows.
+
+## 2026-12-10 — northern lights: a frame-time A/B confounded by the moon
+- Comparing two nights at Tromsø (aurora night 25 Jan vs quiet night 20 Jan, same hour, same view) gave 29 ms vs 17 ms; the
+  difference was the moon (up on the 25th: `MoonLeads` turns the one directional light on with its shadow cascades), not the
+  aurora. Same night with and without `&aurora=1` measured 17.3 ms both (60 fps cap, GTX 1060, 1600×900, sky-filling view).
+- Rule: an A/B for a sky or light feature keeps the date and time identical and toggles only the feature (a debug switch in
+  the link); anything that changes with the date (moon, snow, season) can move the frame time more than the feature.
+- Also: `pgrep -f "shots.py"` inside a `bash -c '… shots.py …'` waiter matches the waiter itself and never ends; wait on a
+  file the job writes last instead.

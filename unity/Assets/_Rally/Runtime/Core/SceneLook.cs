@@ -42,6 +42,8 @@ namespace Rally.Core
         public Vector3 ToMoon;
         public float MoonLight, MoonIntensity, MoonShadow;
         public bool MoonLeads => MoonIntensity > SunIntensity && MoonIntensity > 0.001f;
+        /// <summary>The northern lights as seen, 0..1 (<see cref="Aurora"/>): the sky shader draws them, the ambient gets a little green.</summary>
+        public float Aurora;
 
         /// <summary>The state applied to the scene last (default: zeros, no beams).</summary>
         public static SceneState Current;
@@ -132,13 +134,17 @@ namespace Rally.Core
         public const float MoonAmbient = 0.07f, MoonKey = 0.06f;
         /// <summary>The colour of moonlight as the eye sees it at night (cool).</summary>
         public static readonly Color MoonColor = new Color(0.72f, 0.82f, 1.0f);
+        /// <summary>The ambient light of the strongest northern lights (green 557.7 nm), added to the sky ambient (half to the
+        /// horizon, a fifth from the ground) by the strength squared: nothing to see at normal activity, a faint green tint on
+        /// snow in a strong burst (about the green of a half moon's ambient).</summary>
+        public static readonly Color AuroraAmbient = new Color(0.004f, 0.018f, 0.009f);
 
         /// <summary>The clear-sky look (no cloud).</summary>
         public static SceneState Evaluate(in Sun sun, in DayPalette day) => Evaluate(sun, day, WeatherState.Layers(0f, 0f, 0f, 0f, WeatherSource.Chosen, 0f));
 
         public static SceneState Evaluate(in Sun sun, in DayPalette day, in WeatherState weather) => Evaluate(sun, Moon.None, day, weather);
 
-        public static SceneState Evaluate(in Sun sun, in Moon moon, in DayPalette day, in WeatherState weather)
+        public static SceneState Evaluate(in Sun sun, in Moon moon, in DayPalette day, in WeatherState weather, float aurora = 0f)
         {
             float el = (float)sun.Apparent;
             var s = new SceneState { Sun = sun, Phase = SunPosition.PhaseOf(sun.Apparent) };
@@ -208,6 +214,12 @@ namespace Rally.Core
             s.PostExposure = Mathf.Clamp((13f - s.ExposureEv) * 0.2f, 0f, MaxPostExposure);
             s.SkyDim = 0.5f * s.PostExposure;
             s.HeadlightBeams = s.ExposureEv < BeamsBelowEv;
+            // Northern lights (Aurora.For: already faded by darkness and cloud): a little green light from the sky.
+            s.Aurora = aurora >= 0f ? Mathf.Min(aurora, 1f) : 0f;   // NaN → 0
+            float a2 = s.Aurora * s.Aurora;
+            s.AmbientSky += AuroraAmbient * a2;
+            s.AmbientEquator += AuroraAmbient * (0.5f * a2);
+            s.AmbientGround += AuroraAmbient * (0.2f * a2);
             return s;
         }
 

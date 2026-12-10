@@ -30,10 +30,13 @@ namespace Rally.Gameplay
             if (w != null) weatherMode = w.Value;
             if (Sky == null) return;
             Sky.WeatherMode = weatherMode;
+            Sky.ForceAurora = Aurora.ForcedByQuery(query);   // debug: &aurora=1 makes tonight an active aurora night
             if (Style != null) Sky.DayFogDensity = Style.FogDensity;
             if (forecastUrl != MetForecast.Url(Sky.LatitudeDeg, Sky.LongitudeDeg)) Sky.Forecast = null;   // the last stage's place
             EnsureForecast();
             RallyLog.Info($"weather: {WeatherChoice.Name(weatherMode)}{(w != null ? " (from the link)" : "")}");
+            var au = Aurora.For(Sky.Utc, Sky.LatitudeDeg, Sky.LongitudeDeg, -90f, 0f, 0, Sky.ForceAurora);
+            RallyLog.Info($"aurora: chance {au.Chance:0.00} tonight, {(au.NightActive ? "active" : "quiet")}{(Sky.ForceAurora ? " (forced by the link)" : "")}");
         }
 
         /// <summary>The player's choice: saved, in the address bar, drawn at once (eased over ~2 s).</summary>

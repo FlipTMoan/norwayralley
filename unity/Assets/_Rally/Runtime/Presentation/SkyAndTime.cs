@@ -18,6 +18,8 @@ namespace Rally.Presentation
     /// density (the style's × the weather's; TileScheduler.HorizonFor follows RenderSettings.fogDensity, so fog loads fewer tiles).
     /// The night sky is real too: the stars turn with the sidereal time (_StarRotation, <see cref="SkyFrame"/>; StarField draws
     /// them) and the moon (<see cref="MoonPosition"/>) stands where it is with its phase, lighting the night by its phase and height.
+    /// North of Trondheim, on dark clear winter nights, the northern lights may show (<see cref="Rally.Core.Aurora"/>: _Aurora for
+    /// Rally/Sky, a little green in the ambient).
     /// </summary>
     [ExecuteAlways]
     public sealed class SkyAndTime : MonoBehaviour
@@ -36,6 +38,10 @@ namespace Rally.Presentation
         [Header("Weather")]
         [Tooltip("The player's choice (WEATHER setting, link &w=); LIVE uses the forecast when one covers the scene's time")] public WeatherMode WeatherMode = WeatherMode.Live;
         [Tooltip("Editor preview when not playing (LIVE previews the season's climate)")] public WeatherMode EditorWeather = WeatherMode.Partly;
+        [Tooltip("Debug (link &aurora=1): an active aurora night wherever it is dark and clear")] public bool ForceAurora;
+
+        /// <summary>The northern lights now (<see cref="Rally.Core.Aurora"/>).</summary>
+        public AuroraState Aurora { get; private set; }
 
         /// <summary>The MET Norway forecast at the start point (GameController loads it); null: none, LIVE uses the season's climate.</summary>
         public Forecast Forecast { get; set; }
@@ -56,11 +62,13 @@ namespace Rally.Presentation
         VolumeProfile profile;
         ColorAdjustments exposure;
         Color lastAmbient = new Color(-1, 0, 0);
+        float auroraClock;
         bool weatherShown;
 
         static readonly int SunDirId = Shader.PropertyToID("_SunDir"), SunColorId = Shader.PropertyToID("_SunColor"), SkyDayId = Shader.PropertyToID("_SkyDay"), SkyDimId = Shader.PropertyToID("_SkyDim"), SceneDarkId = Shader.PropertyToID("_SceneDark"),
             CloudsId = Shader.PropertyToID("_Clouds"), Clouds2Id = Shader.PropertyToID("_Clouds2"),
-            StarRotationId = Shader.PropertyToID("_StarRotation"), MoonId = Shader.PropertyToID("_Moon"), MoonLightId = Shader.PropertyToID("_MoonLight");
+            StarRotationId = Shader.PropertyToID("_StarRotation"), MoonId = Shader.PropertyToID("_Moon"), MoonLightId = Shader.PropertyToID("_MoonLight"),
+            AuroraId = Shader.PropertyToID("_Aurora"), Aurora2Id = Shader.PropertyToID("_Aurora2");
 
         static double Clock() => Application.isPlaying ? Time.timeAsDouble : 0;
 
@@ -115,7 +123,11 @@ namespace Rally.Presentation
             shown.Source = target.Source;
             Weather = shown;
             weatherShown = true;
-            var s = SceneLook.Evaluate(SunPosition.At(LatitudeDeg, LongitudeDeg, utc), MoonPosition.At(LatitudeDeg, LongitudeDeg, utc), palette, shown);
+            var sun = SunPosition.At(LatitudeDeg, LongitudeDeg, utc);
+            // The northern lights: the night's activity at the place, faded by darkness and the cloud that blocks the sky.
+            var aurora = Rally.Core.Aurora.For(utc, LatitudeDeg, LongitudeDeg, (float)sun.Apparent, CloudLook.From(shown).Blocking, 0, ForceAurora);
+            Aurora = aurora;
+            var s = SceneLook.Evaluate(sun, MoonPosition.At(LatitudeDeg, LongitudeDeg, utc), palette, shown, aurora.Strength);
             State = s;
             SceneState.Current = s;
             if (Sun != null)
@@ -129,7 +141,7 @@ namespace Rally.Presentation
                 Sun.enabled = Sun.intensity > 0.001f;   // sun under the horizon and no moon: no light, no shadow pass
             }
             // The ambient probe is rebuilt when these change: only on a visible step.
-            if (Mathf.Abs(s.AmbientSky.r - lastAmbient.r) + Mathf.Abs(s.AmbientSky.b - lastAmbient.b) > 0.002f)
+            if (Mathf.Abs(s.AmbientSky.r - lastAmbient.r) + Mathf.Abs(s.AmbientSky.g - lastAmbient.g) + Mathf.Abs(s.AmbientSky.b - lastAmbient.b) > 0.002f)
             {
                 lastAmbient = s.AmbientSky;
                 RenderSettings.ambientMode = AmbientMode.Trilight;
@@ -151,6 +163,11 @@ namespace Rally.Presentation
             Shader.SetGlobalMatrix(StarRotationId, SkyFrame.StarRotation(LatitudeDeg, LongitudeDeg, utc));
             Shader.SetGlobalVector(MoonId, new Vector4(s.ToMoon.x, s.ToMoon.y, s.ToMoon.z, (float)s.Moon.Radius * Mathf.Deg2Rad));
             Shader.SetGlobalFloat(MoonLightId, s.MoonLight);
+            // Northern lights: strength, the curtain's distance towards magnetic north (km), magnetic north's azimuth (rad), night phase.
+            Shader.SetGlobalVector(AuroraId, new Vector4(s.Aurora, aurora.NorthKm, aurora.PoleAzimuthDeg * Mathf.Deg2Rad, aurora.Phase));
+            // Its own clock: slow folds at quiet times, about three times faster in a burst (a clock, so a change of speed never jumps).
+            auroraClock = Mathf.Repeat(auroraClock + (Application.isPlaying ? Time.deltaTime : 0f) * (0.5f + 1.5f * s.Aurora * s.Aurora), 3600f);
+            Shader.SetGlobalVector(Aurora2Id, new Vector4(auroraClock, 0f, 0f, 0f));
             Shader.SetGlobalFloat(SkyDimId, s.SkyDim);
             Shader.SetGlobalFloat(SceneDarkId, 1f - s.Reflection);   // Rally/Water, Rally/Sign: their built-in day light fades
             if (exposure != null) exposure.postExposure.value = s.PostExposure;

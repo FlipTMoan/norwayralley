@@ -542,7 +542,10 @@ they also work in the polar night), and the field beside it takes a date and hou
 always wins, goes into the stage link as `&t=dusk` / `&t=2026-12-24T15:00`, and the clock then runs in real time while you
 drive. The sun turns golden when low, the sky blue and then starry after sunset (the real stars of the Yale Bright Star Catalogue
 where they stand at that hour and place, turning through the night, and the moon with its real phase, which lights the night
-when it is bright), a post exposure keeps the night dark but
+when it is bright; north of Trondheim, on dark, clear nights from September to March, there is a chance of the northern lights:
+most nights around Tromsø and in Finnmark, about two in five at Bodø, rarely in northern Trøndelag, never at Trondheim or further
+south — green curtains with the odd red top, low in the north or overhead in the far north, slowly folding, brighter in bursts
+around 23:00, hidden by cloud; `&aurora=1` in a link forces an active night for testing), a post exposure keeps the night dark but
 readable, and the dipped headlights (always on, as Norwegian law asks) light the road about 90 m ahead once it is dark; when it
 is properly dark the high beam (langlys) comes on by itself and lights the road about 200 m ahead, fading out beyond (B turns it
 off and back to automatic). Houses, trees, animals, signs and tunnel walls catch the light too. The street lights

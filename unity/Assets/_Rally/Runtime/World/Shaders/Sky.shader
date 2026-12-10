@@ -11,6 +11,16 @@
 // from the real sun (Lommel–Seeliger: the full moon is a flat disc), with a few soft maria in selenographic coordinates turned
 // to the celestial north, earthshine on the dark part, reddening and dimming in the air mass and a glow through thin cloud.
 // The cloud cover functions are in SkyClouds.hlsl (shared with Rally/Stars, whose stars they hide).
+// Northern lights (_Aurora from SkyAndTime / Rally.Core.Aurora: strength, the curtain's distance towards magnetic north, its
+// azimuth, the night's phase): curtains as vertical sheets 95–300 km up along the magnetic latitude circle, found by one analytic
+// crossing of the view ray per curtain (no ray march). Held to aurora photography: oxygen green 557.7 nm (sRGB ~#5cff8a, not
+// teal), a thin magenta N2 fringe on the lower edge of strong curtains (~100 km), weak 630 nm red only high up, blue-violet only
+// on tops still in sunlight in twilight (above the earth's shadow height); a sharp lower edge and a fading top; rays along the
+// field (inclined ~12° from the vertical, so they converge on the magnetic zenith, south of the zenith); folds that drift over
+// minutes at quiet times and faster in bursts (_Aurora2.x: a clock SkyAndTime runs faster the stronger it is). Faint at normal
+// activity (about the Milky Way, brightness ∝ strength^1.5), capped below the bloom threshold, dithered against banding. Drawn
+// before the haze and the clouds (which hide it); the stars (Rally/Stars, additive) shine through it. Six value-noise lookups,
+// only while _Aurora.x > 0.
 // NaN guard: the bloom spreads a single NaN pixel into a white blob (2026-12-09), so directions are SafeNormalize'd
 // (a zero _SunDir before the first frame gives 0, not NaN) and the result is clamped to a finite range.
 Shader "Rally/Sky"
@@ -50,6 +60,8 @@ Shader "Rally/Sky"
             float4x4 _StarRotation; // J2000 equatorial → world (SkyAndTime); zero before the first frame
             float4 _Moon;         // xyz direction to the moon (world), w angular radius (radians)
             float _MoonLight;     // the moon's light by phase and height before cloud, 0..1
+            float4 _Aurora;       // x northern lights 0..1, y curtain distance towards magnetic north (km), z magnetic north azimuth (rad), w night phase
+            float4 _Aurora2;      // x the aurora's clock (s, faster in bursts)
             #include "SkyClouds.hlsl"
             CBUFFER_START(UnityPerMaterial)
             float _SunSize, _Rayleigh, _Mie, _MieG, _Exposure, _Haze, _MilkyWay, _MoonBright, _CloudScale;
@@ -192,6 +204,71 @@ Shader "Rally/Sky"
                 return band * (0.35 + 0.65 * centre) * (0.45 + 0.9 * n) * rift;
             }
 
+            // --- northern lights ------------------------------------------------------------------------
+            #define AURORA_GAIN 0.12
+            // The fold of a curtain (km towards magnetic north) at a distance e (km) along it: two drifting waves and a noise.
+            float AuroraFold(float e, float t, float ph)
+            {
+                return 45 * sin(e * 0.0055 + t * 0.021 + ph * 6.283) + 16 * sin(e * 0.019 - t * 0.067 + ph * 17.0)
+                     + 60 * (Noise(float2(e * 0.012 + t * 0.006, ph * 31.0)) - 0.5);
+            }
+
+            // The light of the aurora in a direction (before the strength). Each curtain is a vertical sheet at a distance N towards
+            // magnetic north (m, horizontal; u east of it): the view ray reaches it at the horizontal distance rH = N·cosE/hn, at the
+            // height h = N·tanE·cosE/hn + rH²/2R (the earth curving away), at e = N·he/hn along it. The fold is looked up once at the
+            // unfolded crossing; the path through the sheet (1/|hn|, an edge-on curtain is brighter) is capped. px: the pixel's angle
+            // (radians, taken outside the branch), for the size of e on screen without derivatives in flow control.
+            float3 AuroraLight(float3 dir, float t, float px)
+            {
+                // Linear colours: oxygen green 557.7 nm (sRGB ~#5cff8a), oxygen red 630 nm, the N2 magenta fringe, N2+ blue-violet 427.8 nm.
+                const float3 GREEN = float3(0.10, 1.0, 0.25), RED = float3(0.9, 0.06, 0.08), MAGENTA = float3(0.9, 0.12, 0.45), VIOLET = float3(0.35, 0.25, 1.0);
+                float a = saturate(_Aurora.x), N0 = clamp(_Aurora.y, -1500, 1500), az = _Aurora.z, ph = _Aurora.w;
+                float3 m = float3(sin(az), 0, cos(az)), u = float3(cos(az), 0, -sin(az));
+                float hn0 = dot(dir, m), he = dot(dir, u);
+                float sE = dir.y, ce = sqrt(max(1 - sE * sE, 1e-6));
+                // The sheet leans with the field (inclination ~78°: 0.21 km south per km up, from 110 km): N(h) = N − 0.21 (h − 110),
+                // which is the vertical sheet's crossing with hn + 0.21 sinE in place of hn and N + 23 km.
+                float hn = hn0 + 0.21 * sE;
+                float hs = hn >= 0 ? max(hn, 1e-3) : min(hn, -1e-3);
+                // Height of the earth's shadow above the viewer (the sun's depression d: R (1/cos d − 1)): tops above it are sunlit.
+                float dep = max(-SafeNormalize(_SunDir).y, 0);
+                float shadowH = 6371 * (1 / max(sqrt(1 - dep * dep), 0.5) - 1);
+                float twilight = 1 - smoothstep(0.26, 0.33, dep);   // sun deeper than ~17°: no sunlit tops
+                float3 col = 0;
+                [unroll] for (int k = 0; k < 2; k++)
+                {
+                    float Nk = N0 + 23 + k * (70 + 30 * sin(ph * 9.0));           // a second, fainter curtain further north
+                    float Nf = Nk + AuroraFold(clamp(Nk * he / hs, -4000, 4000), t, ph + k * 0.37) * (1 - 0.3 * k);
+                    float valid = step(0, Nf * hs);                               // in front of the viewer, not behind
+                    float e1 = clamp(Nf * he / hs, -4000, 4000);
+                    float rH = min(Nf * ce / hs, 4000);
+                    float h = min(Nf * sE / hs, 4000) + rH * rH / (2 * 6371);
+                    float green = smoothstep(100, 114, h) * exp(-max(h - 114, 0) / 50);
+                    float red = smoothstep(210, 270, h) * exp(-max(h - 280, 0) / 70);
+                    float lower = smoothstep(90, 95, h) * (1 - smoothstep(98, 105, h));   // under the green, so it reads pink, not tan
+                    float sunlit = smoothstep(shadowH, shadowH + 30, h) * smoothstep(130, 180, h) * twilight;
+                    float path = rsqrt(hs * hs + 0.06);                           // ≤ ~4: an edge-on curtain is brighter, softly capped
+                    float r = Noise(float2(e1 * 0.45 + t * 0.35 + k * 13, t * 0.12 + ph * 50));
+                    float de = min((abs(Nf) + 30) * px * (1 + abs(he) / abs(hs)) / abs(hs), 100);   // km of the sheet in one pixel
+                    float contrast = saturate(1 - de * 0.4);                      // rays finer than a pixel blend to their mean
+                    float rays = lerp(0.6, 0.15 + 1.4 * r * r, contrast);
+                    // Each ray ends at its own height (150–280 km), so the tops are ragged, not one line.
+                    float top = 150 + 130 * frac(r * 7.31 + k * 0.5);
+                    rays *= lerp(1, 1 - smoothstep(top - 40, top + 40, h), contrast * 0.7);
+                    float along = 0.35 + 0.65 * Noise(float2(e1 * 0.004 + ph * 7 + k * 3, t * 0.01));
+                    col += valid * path * rays * along * (1 - 0.45 * k)
+                         * (green * lerp(GREEN, VIOLET, sunlit * 0.8) + (red * (0.04 + 0.08 * a) + sunlit * 0.25) * lerp(RED, VIOLET, sunlit)
+                            + lower * MAGENTA * 0.5 * smoothstep(0.6, 1, a));
+                }
+                // A soft glow where the curtains stand (the diffuse aurora), 115 km up.
+                float tE = sE / max(ce, 1e-3);
+                float rG = 230 / (tE + sqrt(tE * tE + 230.0 / 6371));
+                float nG = rG * hn0 / max(ce, 1e-3);
+                float g = (nG - N0) / 200;
+                col += GREEN * 0.05 * exp(-g * g);
+                return col * saturate(dir.y * 30 + 0.6);
+            }
+
             half4 Frag(Varyings i) : SV_Target
             {
                 float3 dir = SafeNormalize(i.dir);
@@ -214,6 +291,17 @@ Shader "Rally/Sky"
                 float mdot = dot(dir, SafeNormalize(_Moon.xyz));
                 float aureole = exp(min(mdot - 1, 0) * 2500) * moonSky * (1 - day);
                 col += float3(0.6, 0.66, 0.75) * 0.05 * aureole;
+                // Northern lights (a uniform branch: off for every pixel unless SkyAndTime says so).
+                float px = length(fwidth(dir));
+                if (_Aurora.x > 0.001)
+                {
+                    // Faint at normal activity (∝ strength^1.5: a burst ~5× a quiet arc), capped under the bloom; dithered
+                    // (interleaved gradient noise) against banding.
+                    float aS = saturate(_Aurora.x);
+                    float3 aur = min(AuroraLight(dir, _Aurora2.x, px) * (AURORA_GAIN * aS * sqrt(aS)) * saturate(1 - day * 2), 0.15);
+                    float ign = frac(52.9829189 * frac(dot(i.positionCS.xy, float2(0.06711056, 0.00583715))));
+                    col += aur * (1 + (ign - 0.5) * 0.08);
+                }
                 // Horizon haze, greyer under a closed deck.
                 float horizon = pow(1 - saturate(abs(dir.y)), 6);
                 float3 haze = lerp(_HazeColor.rgb, dot(_HazeColor.rgb, 0.333) * 0.8, overcast * 0.8);

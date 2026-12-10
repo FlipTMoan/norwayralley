@@ -1162,6 +1162,41 @@ rotations per animal; four meshes shared by all). Check pictures: `Rally/Render 
     against astropy within 0.1°, Meeus 47.a / 48.a, the moon against Horizons, the December 2026 new (9 Dec 00:50 UTC) and full
     moon (24 Dec 01:28 UTC), the bright limb towards the sun, NaN guards, moonlight in the look.
   - Not modelled: nutation and aberration (~0.006°), the moon's libration, planets.
+  - *Northern lights* (2026-12-10, owner: "north of Trondheim, during winter months and clear skies, a chance of northern
+    lights"; `tasks/aurora_20261210.md`). The rule is `Core/Aurora.cs` (pure, `AuroraTests`):
+    `Aurora.For(utc, lat, lon, sunElevationDeg, cloudCover, seed, force)` → `AuroraState` (Strength, Activity, Chance,
+    NightActive, NorthKm, PoleAzimuthDeg, Phase, Night).
+    - *The night*: days since 2000-01-01 of the local evening (local solar time, switching at local noon) plus the seed; an
+      integer hash gives one activity draw u per night, shared by every place (geomagnetic activity is global), so a reload and
+      a friends room see the same night. A night is active where u < chance; the margin (chance − u)/0.12 sets how bright.
+    - *Chance per night* = 0.75 × smoothstep(63.4°, 69.5°, lat) × season × (0.85 + 0.15 cos 4π(day − 80)/365.25)
+      (the equinox peak, 0.7 at the solstices); season 1 within 100 days of 21 Dec (12 Sep – 31 Mar), 0 beyond 125 days.
+      Over Oct–mid-Mar of three winters: Tromsø 65 % of nights, Bodø 43 %, Mosjøen ~22 %, Namsos 4 %, Trondheim and south 0.
+    - *Through the night*: activity = margin × (0.3 + 0.35·swell + 0.75·burst), the swell a Gaussian (σ 3 h) on magnetic
+      midnight (22:45 local solar time in Norway), three substorm bursts per night within ±3.5 h of it (rise ~10 min, decay
+      e-fold 36 min, amplitude 0.4–1).
+    - *Where*: the oval's latitude 72° − 5.5(1 − u)² − 0.7·burst (north of Tromsø on quiet nights, overhead there on middling
+      ones, over Helgeland on the biggest); `NorthKm` = (oval − lat) × 111.2 km, towards magnetic north = the great-circle
+      bearing to the geomagnetic pole (80.8° N 72.7° W, IGRF 2025; ≈ −25° from Tromsø).
+    - *Seen*: × darkness (0 with the sun above −8°, nautical twilight being too bright; 1 below −14°, where the sky shader's
+      night is complete, `_SkyDay` 0) × clear sky (1 − smoothstep(0.2, 0.85, CloudLook.Blocking): partly cloudy ~0.9,
+      overcast 0). `&aurora=1` (GameController.Weather → `SkyAndTime.ForceAurora`) forces an active night with the biggest
+      oval (darkness and cloud still apply); the stage log says `aurora: chance 0.56 tonight, active`.
+    - *Light*: `SceneLook.Evaluate(…, aurora)` adds (0.004, 0.018, 0.009) × strength² to the sky ambient (half to the horizon,
+      a fifth from the ground): nothing at normal activity, a faint green on snow in a strong burst. SkyAndTime also rebuilds
+      the ambient probe on a green change now, and runs the aurora's clock (`_Aurora2.x`, 0.5–2× real time by strength²).
+    - *Drawn* in Rally/Sky (same pass, `_Aurora` = strength, NorthKm, magnetic north azimuth, phase; skipped by a uniform
+      branch when 0): two curtains, each a sheet along the magnetic latitude circle leaning with the field (inclination ~78°:
+      0.21 km south per km up, so the rays converge on the magnetic zenith south of the zenith), the second fainter and
+      70–100 km further north. One analytic crossing of the view ray per curtain gives the height (with the earth curving away)
+      and the place along it: no ray march. Folds (two drifting waves and a noise, ±~70 km), rays (noise along the sheet, blended
+      to their mean where a ray is finer than a pixel), brightness along the arc; profile: a sharp lower edge at 100–114 km, green
+      fading over 50 km, rays of ragged length (each ends at its own 150–280 km), weak 630 nm red only above ~230 km, a thin magenta N2 fringe at 90–105 km (under the green, so it reads pink, not tan) only when strong, blue-violet
+      on tops above the earth's shadow height in twilight; a soft green glow at the base. Linear green (0.10, 1, 0.25) ≈ sRGB
+      #5cff8a. Brightness = 0.12 × strength^1.5 (a quiet arc about the Milky Way, a burst ~5× brighter), capped at 0.15 before
+      `_SkyDim` (far under the bloom threshold 0.9: no halo), dithered (interleaved gradient noise) against banding; NaN-safe (divides clamped, final clamp).
+      Before the haze and the clouds (which hide it); the stars (Rally/Stars, additive, later) shine through it. Cost: six
+      value-noise lookups and ~60 ALU per sky pixel, only on aurora nights.
 
 - **Winter roads** (2026-12-09): the scene date also decides, with the car's latitude, height and bioclimatic section,
   whether the road is BARE, PACKED SNOW or ICE (`Core/WinterRoads.cs`); for now that changes only the grip with the
