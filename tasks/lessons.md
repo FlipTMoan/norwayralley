@@ -907,3 +907,22 @@
 - Rule: while agents are running, stage shared files (CHANGES.md, README*, ARCHITECTURE.md, Hud.uxml, shared shaders) only
   as HEAD + my own edit (`git show HEAD:f`, apply my edit, `git hash-object -w`, `git update-index --cacheinfo`), or check
   `git diff f` shows nothing but my lines before `git add f`.
+
+## 2026-12-10 — "START ENGINE reloads the terrain" was a dropped press, not a reload
+- What happened: the owner saw START ENGINE "restart the reload of terrain". Three runs in an isolated headless Chrome
+  (link-less, `?route=osrm:`, `?drive=`; START before and after the world was ready) showed one `stage: loading` line per
+  visit and none after START. The start screen is up (button live) while the stage loads; a press then was dropped, the
+  loader went on (LOADING TERRAIN → BUILDING THE ROAD AHEAD) and the LOG bar fell from START AREA ~100 % to START x km ahead
+  ~0 %: that read as a reload.
+- Rule: before fixing a "reload" report, count `stage: loading` lines around the action in the browser log; if there is
+  only one, look at what the screen *shows* (status line, bars that restart) at that moment.
+- My own slip: I let Enter count while loading by widening its phase check, but `Update` returns early while `car == null`
+  (the whole loading phase), so the key never got there; only the browser run caught it. Rule: when widening a phase gate
+  in `Update`/`HandleKeys`, read every early return above it.
+
+## 2026-12-10 — winter look: what the far view was made of
+- Covering the ground with snow turned far forested hills into open snowfields: trees are only drawn to 900 m, and the "forest"
+  seen beyond that had been the terrain's forest-floor tone all along. Rule: before recolouring a ground layer, check which
+  distant look it was standing in for (trees past their draw distance, flowers past the verge radius) and keep that look.
+- The shared agents' scratchpad already had files with my names (edit1.xml, shots/): put a task's files in its own subfolder.
+- `cd dir && python3 -m http.server &` then `$!` is the subshell, not the server: killing it left my first server running. Rule: start it with `python3 -m http.server -d DIR PORT &` and kill the pid `ss -ltnp` shows.

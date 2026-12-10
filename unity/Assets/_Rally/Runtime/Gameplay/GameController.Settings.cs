@@ -71,6 +71,7 @@ namespace Rally.Gameplay
         /// <summary>Once a second: the winter road at the car (before it exists, at the start point) for the scene's date.</summary>
         void UpdateWinter()
         {
+            EaseSnowSeason();        // GameController.Snow.cs
             if (Time.unscaledTime < nextWinter) return;
             nextWinter = Time.unscaledTime + 1f;
             float3 p = float3.zero;
@@ -83,6 +84,7 @@ namespace Rally.Gameplay
             winterDate = OsloTime.ToLocal(Sky != null ? Sky.Utc : DateTime.UtcNow).Date;
             winterLat = ll.Lat;
             var w = WinterRoads.At(winterDate, ll.Lat, p.y, coast);
+            SetSnowSeason(winterDate, ll.Lat, coast);
             if (w != winter)
                 RallyLog.Info(FormattableString.Invariant($"winter road: {WinterRoads.Name(w)} ({winterDate:yyyy-MM-dd} at {ll.Lat:0.00},{ll.Lon:0.00}, {p.y:0} m, {(coast ? "oceanic coast" : "inland")}, cover {WinterRoads.SnowCover(winterDate, ll.Lat, p.y, coast):0.00}), {WinterRoads.Name(tyres)} tyres"));
             winter = w;
@@ -145,7 +147,7 @@ namespace Rally.Gameplay
             Hud.SetSliding(sliding, GripMode.SlideLevels[sliding]);
             ShowTime();
             Hud.SetSetting("weatherBtn", "WEATHER: " + (Sky != null ? WeatherChoice.Summary(weatherMode, forecastStatus, Sky.WeatherTarget) : WeatherChoice.Name(weatherMode)), WeatherNote());
-            Hud.SetSetting("roadInfo", null, FormattableString.Invariant($"Road: {(winter == WinterRoad.Bare ? "BARE" : "WINTER ROAD, " + WinterRoads.Name(winter))} on {winterDate:yyyy-MM-dd} at {winterLat:0.0}° N (from the date, latitude, height and coast; no snow is drawn yet)"));
+            Hud.SetSetting("roadInfo", null, FormattableString.Invariant($"Road: {(winter == WinterRoad.Bare ? "BARE" : "WINTER ROAD, " + WinterRoads.Name(winter))} on {winterDate:yyyy-MM-dd} at {winterLat:0.0}° N (from the date, latitude, height and coast; the ground's snow and bare birches follow the same model)"));
             Hud.SetSetting("cameraBtn", $"CAMERA: {(Rig != null ? Rig.CurrentMode.ToString().ToUpperInvariant() : "CHASE")}", "C cycles, 1 overhead, 2 chase, 3 seat");
             Hud.SetSetting("debugBtn", $"DEBUG WINDOW: {(Hud.DebugVisible ? "ON" : "OFF")}", "F10 or F3");
             Hud.SetSetting("soundBtn", $"SOUND: {(muted ? "OFF" : "ON")}", "M");

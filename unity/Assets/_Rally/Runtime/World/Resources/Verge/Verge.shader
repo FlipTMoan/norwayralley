@@ -23,6 +23,7 @@ Shader "Rally/Verge"
     #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
     #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
     #include "../../Shaders/TerrainGround.hlsl"
+    #include "../../Shaders/SnowSeason.hlsl"
     #include "../../Shaders/AdditionalLights.hlsl"
 
     TEXTURE2D(_BaseMap); SAMPLER(sampler_BaseMap);
@@ -62,6 +63,10 @@ Shader "Rally/Verge"
         float dist = distance(rootWS.xz, _WorldSpaceCameraPos.xz);
         float density = saturate((fade.y - dist) / max(fade.y - fade.x, 1));
         float keep = saturate((density - v.uv.w) * 6) * found * (herb ? herbScale : 1);       // thinned by rank, shrinking before it goes
+        // Season (SnowSeason.hlsl): under snow cover the plants are gone (per plant, so patchy at the season's edges);
+        // while dormant (late autumn, early spring) every second one is.
+        float gone = max(RallySnowCover(ground) * 1.15, RallyLeafless(ground) * 0.5);
+        keep *= saturate((Hash21(rootWS.xz * 0.37) - gone) * 20);
         float bend = v.uv.z * v.uv.z;
         float phase = _Time.y * _WindSpeed + rootWS.x * 0.21 + rootWS.z * 0.17;
         float2 sway = float2(sin(phase), cos(phase * 0.8)) * 0.6 + float2(0.5, 0.2);
@@ -86,6 +91,7 @@ Shader "Rally/Verge"
         clip(tex.a - _Cutoff);
         float3 n = normalize(i.normalWS);
         float3 albedo = tex.rgb * i.color.rgb;
+        albedo = lerp(albedo, dot(albedo, float3(0.3, 0.55, 0.15)) * float3(1.3, 1.0, 0.62), RallyLeafless(i.positionWS.y));   // dormant: straw
         float snow = i.color.a * saturate(n.y * 1.6 - 0.2);
         albedo = lerp(albedo, _SnowColor.rgb, snow);
         float ao = lerp(0.55, 1, saturate(i.uv.z * 1.4));            // the base of a clump sits in its own shade

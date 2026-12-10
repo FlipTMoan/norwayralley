@@ -26,6 +26,7 @@ Shader "Rally/TerrainClipmap"
         HLSLINCLUDE
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
         #include "TerrainGround.hlsl"
+        #include "SnowSeason.hlsl"
 
         float4 _Level;        // (originX, originZ, cell, skirtDrop) per clipmap level
 
@@ -226,6 +227,13 @@ Shader "Rally/TerrainClipmap"
                 w[4] = saturate(s0.a + saturate((slope - 0.3) * 3.5));   // rock on steep faces
                 w[5] = s1.r; w[6] = s1.g; w[8] = s1.a;
                 w[7] = saturate(s1.b + saturate((i.positionWS.y - _SnowLine) / 60) * saturate(1.2 - slope * 2));
+                // Season snow (SnowSeason.hlsl, Core/SnowCover): patchy at the season's edges in UTM-anchored noise, not on faces
+                // steeper than ~45° (rock stays dark); it covers the other layers. Dormant (brown) grass while the birches are bare.
+                float2 sq = wxz + _VergeOrigin.xy;
+                sq -= floor(sq / VERGE_PERIOD) * VERGE_PERIOD;
+                float seasonSnow = saturate((RallySnowCover(i.positionWS.y) * 1.3 - (0.65 * VergeNoise(sq, 23) + 0.35 * VergeNoise(sq, 5))) * 5) * saturate((0.45 - slope) * 6);
+                float dormant = RallyLeafless(i.positionWS.y) * (1 - seasonSnow);
+                [unroll] for (int Ls = 1; Ls < 9; Ls++) w[Ls] = Ls == 7 ? max(w[7], seasonSnow) : w[Ls] * (1 - seasonSnow);
                 float others = w[1] + w[2] + w[3] + w[4] + w[5] + w[6] + w[7] + w[8];
                 w[0] = saturate(1 - others);
 
@@ -272,6 +280,7 @@ Shader "Rally/TerrainClipmap"
                 float3 crop = lerp(float3(1.02, 1.0, 0.86), float3(0.86, 1.04, 0.88), Hash12(plot + 2.3));
                 float fieldW = b[3] > 0 ? max(b[3] - bMax + 0.25, 0) / max(bSum, 1e-4) : 0;
                 albedo *= lerp(1, crop * furrow, fieldW);
+                albedo = lerp(albedo, albedo * float3(1.08, 0.92, 0.66), dormant * saturate(w[0] + w[3] + w[5]) * 0.6);   // season: straw-brown grass
                 // Macro variation: a hillside is never one colour (moisture, exposure, stand age).
                 float m1 = VNoise(wxz / 230), m2 = VNoise(wxz / 61 + 13.0);
                 float macro = (m1 * 0.65 + m2 * 0.35) - 0.5;
@@ -281,12 +290,17 @@ Shader "Rally/TerrainClipmap"
                 // where the needle litter texture has averaged out to green.
                 float forest = saturate(w[1] + w[2] * 0.6);
                 albedo *= lerp(1, float3(0.80, 0.80, 0.70), forest * (0.35 + 0.65 * far));
+                // Season: past the trees' 900 m draw distance a snowy forest still reads dark (crowns over the snow: spruce and
+                // pine dark green, birch grey-purple twigs), not as an open snowfield; the land-cover weights before the snow.
+                float farForest = seasonSnow * saturate((dist - 500) / 400);
+                albedo = lerp(albedo, float3(0.13, 0.16, 0.12) * (0.85 + 0.3 * m2), farForest * saturate(s0.r) * 0.65);
+                albedo = lerp(albedo, float3(0.40, 0.36, 0.35) * (0.85 + 0.3 * m2), farForest * saturate(s0.g) * 0.5);
                 // The carved terrace beside a road is worn verge (corridor.js EARTH): grass with earth showing through,
                 // the flat band around the ribbon a gravel shoulder. Kept close in tone to the ground and broken by
                 // noise, because the mask has 8 m texels and a hard, contrasting band showed them as steps.
                 float verge = saturate(mask + (VNoise(wxz / 3.1) - 0.5) * 0.45);
-                albedo = lerp(albedo, albedo * float3(0.82, 0.76, 0.62) + float3(0.05, 0.045, 0.03), smoothstep(0.1, 0.6, verge) * 0.35);
-                albedo = lerp(albedo, float3(0.40, 0.38, 0.33) * (0.9 + 0.2 * nTile), smoothstep(0.65, 1.0, verge) * 0.3);   // 0.6 before the verge plants: a gravel band 2 m wider than the shoulder
+                albedo = lerp(albedo, albedo * float3(0.82, 0.76, 0.62) + float3(0.05, 0.045, 0.03), smoothstep(0.1, 0.6, verge) * 0.35 * (1 - 0.75 * seasonSnow));
+                albedo = lerp(albedo, float3(0.40, 0.38, 0.33) * (0.9 + 0.2 * nTile), smoothstep(0.65, 1.0, verge) * 0.3 * (1 - 0.75 * seasonSnow));   // (season: snow on the verge) 0.6 before the verge plants: a gravel band 2 m wider than the shoulder
                 // Far verge drifts (VergeLayer): past the 3D plants the verge terrace takes the region's flower colours in the
                 // same drift noise (VergeRules.Drift / PatchPick, UTM-anchored), so lupin or cow-parsley drifts still read.
                 float2 vq = wxz + _VergeOrigin.xy;
@@ -294,7 +308,7 @@ Shader "Rally/TerrainClipmap"
                 float vBand = smoothstep(0.12, 0.3, verge) * (1 - smoothstep(0.7, 0.95, verge));
                 float vPick = VergePatch(vq);
                 float3 vFlower = vPick < 0.45 ? _VergeFlowers[0].rgb : vPick < 0.8 ? _VergeFlowers[1].rgb : _VergeFlowers[2].rgb;
-                float vAmount = vBand * smoothstep(1 - _VergeShare, 1.12 - _VergeShare, VergeDrift(vq)) * saturate((dist - 90) / 60) * saturate(w[0] + w[3]);
+                float vAmount = vBand * smoothstep(1 - _VergeShare, 1.12 - _VergeShare, VergeDrift(vq)) * saturate((dist - 90) / 60) * saturate(w[0] + w[3]) * (1 - RallyLeafless(i.positionWS.y));
                 albedo = lerp(albedo, vFlower * 0.8, vAmount * 0.55);
                 // Tangent-space normals blended like the albedo, applied in world space (terrain is mostly up-facing).
                 n = normalize(n + float3(tn.x, 0, tn.y) * 0.8 * (1 - _RetroFlat) * (1 - far * 0.7));

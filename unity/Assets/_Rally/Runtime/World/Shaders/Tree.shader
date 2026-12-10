@@ -38,10 +38,13 @@ Shader "Rally/Tree"
         _Flutter ("Branch flutter (m)", Float) = 0.08
         _SnowColor ("Snow", Color) = (0.92, 0.94, 0.97, 1)
         _Billboard ("Billboard 0/1", Float) = 0
+        _Deciduous ("Bare in winter 0/1 (VegetationRenderer: birch, mountain birch, shrub)", Float) = 0
     }
     HLSLINCLUDE
     #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
     #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
+    #include "AdditionalLights.hlsl"
+    #include "SnowSeason.hlsl"
 
     #if defined(_RALLY_INDIRECT) && SHADER_TARGET >= 45
     #define RALLY_TREE_BUFFER 1
@@ -62,7 +65,7 @@ Shader "Rally/Tree"
     TEXTURE2D(_ImpostorNormal); SAMPLER(sampler_ImpostorNormal);
     CBUFFER_START(UnityPerMaterial)
     float4 _BaseMap_ST, _Color, _BarkColor, _SnowColor, _TranslucencyColor, _ImpostorFrames;
-    float _Cutoff, _TintVariation, _Translucency, _TreeHeight, _Wind, _WindSpeed, _Flutter, _Billboard;
+    float _Cutoff, _TintVariation, _Translucency, _TreeHeight, _Wind, _WindSpeed, _Flutter, _Billboard, _Deciduous;
     CBUFFER_END
 
     struct Attributes
@@ -87,6 +90,26 @@ Shader "Rally/Tree"
 
     float Hash21(float2 p) { p = frac(p * float2(123.34, 456.21)); p += dot(p, p + 45.32); return frac(p.x * p.y); }
     float3 RotY(float3 v, float s, float c) { return float3(v.x * c + v.z * s, v.y, -v.x * s + v.z * c); }
+
+    // Season (SnowSeason.hlsl): a deciduous tree's foliage (its cards; the impostor's green texels) is bare while leafless,
+    // thinned to a twig haze by a fixed per-texel pattern. Called by the colour and the shadow / depth passes alike, so
+    // the depth pass cuts exactly what the colour pass cuts. Returns how bare the texel is.
+    float BareLeaf(Varyings i)
+    {
+        float bare = 0;
+        UNITY_BRANCH if (_Deciduous > 0.5)
+        {
+            float part = i.color.b > 0.5 ? 1 : 0;
+            if (_Billboard > 0.5)
+            {
+                float3 c = SAMPLE_TEXTURE2D(_ImpostorMap, sampler_ImpostorMap, i.uv).rgb;
+                part = saturate((c.g - max(c.r, c.b)) * 12);
+            }
+            bare = part * RallyLeafless(i.positionWS.y);
+            clip(Hash21(floor(i.uv * 96)) - bare * 0.7);
+        }
+        return bare;
+    }
 
     // Object → world for either path. Sway: the trunk bends with (height / tree height)², branch tips flutter by the flex weight.
     void TreeToWorld(Attributes v, uint instanceID, out float3 positionWS, out float3 normalWS, out float4 tangentWS, out float2 uv, out float2 tintSnow)
@@ -209,11 +232,15 @@ Shader "Rally/Tree"
         float3 n; float leaf;
         float4 tex = Surface(i, front, n, leaf);
         clip(tex.a - _Cutoff);
+        float bare = BareLeaf(i);
         // Per-instance variation: hue (yellower ↔ bluer green) and brightness, mostly on the foliage.
         float t = i.tintSnow.x - 0.5;
         float3 hue = 1 + float3(0.10, 0.02, -0.12) * t * 2 * leaf + t * 2 * _TintVariation * (0.4 + 0.6 * leaf);
         float3 albedo = tex.rgb * hue;
-        float snow = i.tintSnow.y * saturate(n.y * 1.6 - 0.2);               // upper faces only
+        albedo = lerp(albedo, float3(0.34, 0.25, 0.23) * (0.85 + 0.3 * i.tintSnow.x), bare);   // season: bare twigs (purple-brown)
+        tex.rgb *= 1 - bare;                                                   // (no light through bare twigs)
+        float snow = max(i.tintSnow.y * saturate(n.y * 1.6 - 0.2),          // upper faces only; season snow: thinner, on the
+                         RallySnowCover(i.positionWS.y) * 0.45 * (1 - bare) * saturate(n.y * 2.5 - 1));   // flattest faces, not on bare twigs
         albedo = lerp(albedo, _SnowColor.rgb, snow);
         float ao = i.color.r;
         Light light = GetMainLight(TransformWorldToShadowCoord(i.positionWS));
@@ -228,7 +255,7 @@ Shader "Rally/Tree"
         // of the sun in its own shadow, and the light seen through a backlit crown is only half blocked by it.
         float leafShadow = leaf > 0.5 ? lerp(0.3, 1, shadow) : shadow;
         float3 ambient = lerp(_TreeAmbientDown.rgb, _TreeAmbientUp.rgb, n.y * 0.5 + 0.5) * (1 + 0.6 * leaf);
-        float3 color = albedo * (light.color * diffuse * leafShadow * (0.55 + 0.45 * ao) + ambient * ao)
+        float3 color = albedo * (light.color * diffuse * leafShadow * (0.55 + 0.45 * ao) + ambient * ao + RallyAdditionalLights(i.positionWS, n, i.positionCS) * ao)
                      + _TranslucencyColor.rgb * tex.rgb * light.color * back * lerp(0.5, 1, shadow) * (1 - snow);
         color = MixFog(color, ComputeFogFactor(TransformWorldToHClip(i.positionWS).z));
         return half4(color, 1);
@@ -248,6 +275,7 @@ Shader "Rally/Tree"
         float a = _Billboard > 0.5 ? SAMPLE_TEXTURE2D(_ImpostorMap, sampler_ImpostorMap, i.uv).a
                 : i.color.b > 0.5 ? SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, i.uv).a : 1;
         clip(a - _Cutoff);
+        BareLeaf(i);
         return 0;
     }
     ENDHLSL
@@ -271,6 +299,8 @@ Shader "Rally/Tree"
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
             #pragma multi_compile _ _SHADOWS_SOFT
             #pragma multi_compile_fog
+            #pragma multi_compile_fragment _ _ADDITIONAL_LIGHTS
+            #pragma multi_compile_fragment _ _CLUSTER_LIGHT_LOOP
             ENDHLSL
         }
         Pass
@@ -320,6 +350,8 @@ Shader "Rally/Tree"
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
             #pragma multi_compile _ _SHADOWS_SOFT
             #pragma multi_compile_fog
+            #pragma multi_compile_fragment _ _ADDITIONAL_LIGHTS
+            #pragma multi_compile_fragment _ _CLUSTER_LIGHT_LOOP
             ENDHLSL
         }
         Pass

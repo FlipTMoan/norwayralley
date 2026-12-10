@@ -1,6 +1,6 @@
 # World / Roads layers — editor setup
 
-Updated 2026-12-09 (tunnels: daylight counted from the real portals, the car lit by the tunnel lamps inside, no houses in a portal or over a shallow tube; the real night sky: stars from the Yale Bright Star Catalogue turned by the sidereal time, the moon with its phase and moonlight; crossings at Buøy, Stavanger: a tube split into ways graded as one tube network, joints are no portals, tubes kept under the ground; bridge decks keep the N100 headroom over roads under them; `-previewCrossings` survey; winter roads from date and place, grip only; all houses of a tile: no 220/440 caps, houses built and their colliders added in steps; time of day: SkyAndTime the one owner of the light, real sun, headlights in the custom shaders; banked bends: superelevation from radius and speed, one banked cross section for ribbon, carve and car, the car on its four wheel contacts; terrain never drawn over the road at the coarse clipmap rings: lowest band height around a vertex; lifelike moose, muskox on Dovrefjell; 2026-12-08: moose only, on the wildlife danger stretches, procedural; coarse terrain from the bundle with generated detail, 1 m tiles along the route; map data bundle asked before NVDB and Overpass; 2026-12-02: baked tracks phase 1: tiles captured into records and restored from them, frozen tiles; 2026-11-28: junction clusters as one surface, medians kept; junctions with true corner fillets and junction polygons, N302 markings: centre line by speed and sight, give-way lines, dashed edge line across mouths; speed cameras from NVDB with the 2026 fines and a road-webcam glimpse; traffic signals from NVDB: poles, heads and lamps on a simulated cycle; junctions from the map's shared nodes: the main road through, side roads cut on its edge, its shoulder left out exactly; road joins 2: pinned nodes stay on OSM, side road ends on the main road, round curves; 2026-11-22: roads joined: mitred joins, junction mouths, dashes across joins, loading view; OSM roads per road region, shown as a joined network; street lights from NVDB; 2026-11-20: road tunnels and avalanche galleries, overpass carve rule, ways meeting at a node; house footprint rings for the car, nearest-first sign colliders; tile seams and the streaming frame budget; fuller birch crowns; road signs; road edge fit, earthworks, road surface detail; WebGL 2 path 2026-11-16). Code: `Assets/_Rally/Runtime/World` (Rally.World) and `Assets/_Rally/Runtime/Roads` (Rally.Roads).
+Updated 2026-12-10 (headlights: the road lit to about 90 m on dipped beam and 200 m on high beam, houses, trees, animals and tunnels lit by them too; 2026-12-09: tunnels: daylight counted from the real portals, the car lit by the tunnel lamps inside, no houses in a portal or over a shallow tube; the real night sky: stars from the Yale Bright Star Catalogue turned by the sidereal time, the moon with its phase and moonlight; crossings at Buøy, Stavanger: a tube split into ways graded as one tube network, joints are no portals, tubes kept under the ground; bridge decks keep the N100 headroom over roads under them; `-previewCrossings` survey; winter roads from date and place, grip only; all houses of a tile: no 220/440 caps, houses built and their colliders added in steps; time of day: SkyAndTime the one owner of the light, real sun, headlights in the custom shaders; banked bends: superelevation from radius and speed, one banked cross section for ribbon, carve and car, the car on its four wheel contacts; terrain never drawn over the road at the coarse clipmap rings: lowest band height around a vertex; lifelike moose, muskox on Dovrefjell; 2026-12-08: moose only, on the wildlife danger stretches, procedural; coarse terrain from the bundle with generated detail, 1 m tiles along the route; map data bundle asked before NVDB and Overpass; 2026-12-02: baked tracks phase 1: tiles captured into records and restored from them, frozen tiles; 2026-11-28: junction clusters as one surface, medians kept; junctions with true corner fillets and junction polygons, N302 markings: centre line by speed and sight, give-way lines, dashed edge line across mouths; speed cameras from NVDB with the 2026 fines and a road-webcam glimpse; traffic signals from NVDB: poles, heads and lamps on a simulated cycle; junctions from the map's shared nodes: the main road through, side roads cut on its edge, its shoulder left out exactly; road joins 2: pinned nodes stay on OSM, side road ends on the main road, round curves; 2026-11-22: roads joined: mitred joins, junction mouths, dashes across joins, loading view; OSM roads per road region, shown as a joined network; street lights from NVDB; 2026-11-20: road tunnels and avalanche galleries, overpass carve rule, ways meeting at a node; house footprint rings for the car, nearest-first sign colliders; tile seams and the streaming frame budget; fuller birch crowns; road signs; road edge fit, earthworks, road surface detail; WebGL 2 path 2026-11-16). Code: `Assets/_Rally/Runtime/World` (Rally.World) and `Assets/_Rally/Runtime/Roads` (Rally.Roads).
 Tests: `Assets/_Rally/Tests/EditMode/World` (Rally.Tests.Edit).
 
 ## What has to be assigned in the editor
@@ -404,7 +404,7 @@ Port of `legacy-js/src/bridges.js` (`Roads/Bridges.cs`, `Roads/BridgeMesh.cs`).
   `RoadHit.Tunnel` / `RoadLink.Tunnel` and `RoadLayer.Tunnel` mark tunnel roads. Keep markers under `Roof` − their height.
 - `PreviewShots -previewPoses "NAME|LAT,LON,UP|LAT,LON,UP;…"` (camera poses over the game's ground; logs the ground along
   the sight line, T = in a tunnel) and `-previewCarAt "NAME|LAT,LON,YAWDEG"` (car reset there, chase shot).
-- Known limits: the profile is straight (real tunnels have a crest); no headlights; the sea depth is assumed (the DTM has no
+- Known limits: the profile is straight (real tunnels have a crest); the sea depth is assumed (the DTM has no
   bathymetry); signs and animals may stand in tunnels; a lake over a tunnel is not checked.
 
 ### Ways meeting at a node (2026-11-20)
@@ -794,7 +794,7 @@ forest to ~10 %). One log line per tile: `overlay: <tile> N trees placed (spruce
 
 **Ground**: two RGBA splat atlases (`_SplatAtlas` conifer floor / birch floor / field / rock, `_SplatAtlas2` heath / bog /
 snow / sand), grass = remainder; the shader height-blends the layers by albedo alpha, anti-tiles with a rotated 0.29× second
-sample (more of it with distance), adds slope rock (triplanar) and height snow, a low-frequency macro colour variation and
+sample (more of it with distance), adds slope rock (triplanar), height snow and the season's snow (`_SnowSeason`, "Winter look"), a low-frequency macro colour variation and
 per-plot field furrows, and skips layers under 1 % (explicit-gradient samples, fine on GLES 3.0).
 
 **Trees** (`Editor/TreeBuilder.cs`, everything procedural): Norway spruce 22 m (dense cone of drooping frond + hanging-curtain
@@ -993,7 +993,7 @@ the carve and scatter run on the main thread (Burst, one tile per frame).
 - **What (`Verges/VergeRules`):** bands from the shoulder edge — mown grass 0–1.5 m, tall grass with flower drifts (55–60 % of the band, flowers 1.25× the grass, so drifts read from the chase camera) to the
   palette's band (6 m; forest 3 m; built-up land: lawn to 6 m, nothing else), bushes 3–12 m in thickets (patch noise; dense
   at a forest edge, few beside fields, none on rock or built-up land). Bog: cotton grass, meadowsweet, dwarf birch. Within
-  150 m under the snow line: no flowers. Lupins weighted ×2 on two-lane roads, ×0.5 on minor roads (none on northern minor
+  150 m under the snow line: no flowers (in winter the shader removes all plants under snow cover, see "Winter look"). Lupins weighted ×2 on two-lane roads, ×0.5 on minor roads (none on northern minor
   roads), none above 800 m.
 - **Region (`Geo/Bioclimate`, `VergeRules.RegionFor`):** Artsdatabanken's "Bioklimatiske soner og seksjoner" (test version
   2026, Miljødirektoratet, NLOD 2.0) baked by `unity/Tools/bake_bioclimate.py` into `Geo/Resources/bioclimate.bytes`
@@ -1094,12 +1094,21 @@ rotations per animal; four meshes shared by all). Check pictures: `Rally/Render 
 - **One owner**: `SkyAndTime` writes the sun light (rotation, colour, intensity, shadow strength; off under the horizon),
   ambient, `RenderSettings.fogColor`, `_SunDir`/`_SunColor`/`_SkyDay` and the exposure every frame, and publishes
   `SceneState.Current`. The terrain's valley fog uses the scene fog colour (`unity_FogColor`) instead of its fixed day grey.
-- **Headlights**: `CarEffects` gives each car two dipped-beam spots (80°, 90 m, intensity 60, 2.5° down, no shadows) at
-  the front corners of its body box when the prefab has none; the custom shaders Rally/Road, Rally/TerrainClipmap,
-  Rally/Verge and Rally/Sign add the point and spot lights (`Shaders/AdditionalLights.hlsl`, Forward+ cluster loop; sign
-  faces send the lamps' light back to the driver); Rally/Tree, Rally/House and Rally/Water do not yet; they are always "on" (Norwegian law) and their light shows while
-  `SceneState.Current.HeadlightBeams` (exposure value under 9: the sun under about 2° on a clear day). A broken lamp stays
-  dark (CarDamageVisual).
+- **Headlights** (2026-12-10: "light up the road a couple of hundred meters"): `CarEffects` gives each car two spots at
+  the front corners of its body box when the prefab has none (no shadows), set from `Core/HeadlightBeam` (every number in
+  one place): dipped 80°, 130 m range, aimed 2.5° down; high beam (`HeadlightRule`: below exposure value 5, B turns it off)
+  62°, 300 m, 0.6° down. Every world shader (Rally/Road, TerrainClipmap, Verge, Sign, House, Tree, Fur, Tunnel) adds them
+  through `Shaders/AdditionalLights.hlsl` (Forward+ cluster loop or per-object lights), which shapes every *spot* light
+  as a headlight instead of URP's 1/d² and Lambert: on the road the lamp sits 0.7 m up, the light comes in grazing
+  (cos ≈ 0.7/d) and fell as 1/d³, gone by ~25 m. Now: half brightness at a third of the range, a softened grazing term
+  (wrap 0.35), a smooth end from 70 % of the range, a cut above the beam axis (3°: the dipped beam stops at about the
+  horizon), never brighter than at the car. The road is visible to about 90 m on dipped beam and 200 m on high beam,
+  fading out by 300 m; sign faces send the light back from 200 m. `HeadlightBeam.Lit` is the C# twin of the shader
+  (EditMode `HeadlightBeamTests`); `Publish` hands the shaping to the shaders as `_RallyHeadlight` / `_RallyHeadlightCut`.
+  Point lights (exhaust flashes) keep the physical falloff. Car paint (URP Lit) keeps Unity's 1/d², equal to the world at
+  `RefDistance` 20 m (brighter nearer, darker further). Rally/Water does not take them. The lamps are always "on"
+  (Norwegian law) and their light shows while `SceneState.Current.HeadlightBeams` (exposure value under 9: the sun under
+  about 2° on a clear day). A broken lamp stays dark (CarDamageVisual).
 - **Check pictures**: `PreviewShots -previewTimes "NAME=TIME;…"` shoots the chase view, a look ahead from the bonnet and a
   wide view at each time (TIME as the TIME field takes it), logging sun, phase, exposure and beams.
 - **Street lights** switch on at dusk and throw light pools on the road (see "Street lights", "At night").
@@ -1156,5 +1165,12 @@ rotations per animal; four meshes shared by all). Check pictures: `Rally/Render 
 
 - **Winter roads** (2026-12-09): the scene date also decides, with the car's latitude, height and bioclimatic section,
   whether the road is BARE, PACKED SNOW or ICE (`Core/WinterRoads.cs`); for now that changes only the grip with the
-  player's tyres (`Vehicle/TyreGrip.cs`, see README.md "Settings, winter roads and tyres"). Nothing is drawn white yet:
-  the road snow, snow banks and poles are phase 3 of the plan.
+  player's tyres (`Vehicle/TyreGrip.cs`, see README.md "Settings, winter roads and tyres").
+- **Winter look** (2026-12-10, `Core/SnowCover.cs`): the same window (ground cap 145 days) as the shader global
+  `_SnowSeason` (`World/Shaders/SnowSeason.hlsl`, set and eased by `Gameplay/GameController.Snow.cs`; t = min(x + y·h, z),
+  cover = smoothstep(t), leafless = smoothstep(t + w)). TerrainClipmap puts season snow into the snow layer and scales the
+  others by (1 − snow), patchy by UTM-anchored noise, none on slopes past ~45°, and darkens forest land past the trees' 900 m
+  draw distance (crowns over the snow); Verge.shader collapses plants under snow
+  (per-plant hash) and browns / halves them while dormant; Tree.shader thins the foliage of `_Deciduous` materials (birch,
+  mountain birch, shrub; VegetationRenderer sets it on its copies) to a twig haze in every pass and adds season snow on all
+  trees. Roads, roofs, lakes unchanged.

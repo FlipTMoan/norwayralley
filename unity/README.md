@@ -625,7 +625,8 @@ plants are brown and half gone over the same time. Examples: Lillehammer (200 m)
 birches bare ~22 Oct - 16 May; Bergen in mid-January patchy (cover 0.56); Sognefjellet (1400 m) white in mid-May, patchy in
 mid-June, bare in July (the permanent snow fields above the snow line stay). The shaders get the window as one global
 (`_SnowSeason`, `World/Shaders/SnowSeason.hlsl`) and work it out per pixel from the height: terrain (snow layer over the others,
-not on faces steeper than ~45°, verge earth and far flower drifts fade; straw-brown grass while dormant), verge plants
+not on faces steeper than ~45°, verge earth and far flower drifts fade; straw-brown grass while dormant; past the trees' 900 m draw
+distance forest land keeps a dark crown tone so far forested hills do not read as open snowfields), verge plants
 (collapsed under snow, per plant), trees (deciduous foliage thinned to a purple-brown twig haze; season snow on the upper faces
 of every tree). Roads stay asphalt. It follows TIME in SETTINGS without a reload (eased over ~3 s). Not drawn yet: snow on
 roofs, snow banks, frozen lakes, falling snow. Tests: `Tests/EditMode/Core/SnowCoverTests.cs`.

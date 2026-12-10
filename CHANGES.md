@@ -27,6 +27,11 @@ _Updated 2026-12-10 (Unity: the headlights light the road about 200 m ahead on h
 - A press while loading is now kept: the status line says `ENGINE STARTS WHEN READY` and the countdown starts by itself once the stage (the link's, else Karl Johans gate) is ready, on the world already loaded. A new stage picked meanwhile forgets it.
 - The LOG bar is one bar while loading that never falls back: the start area is the first half, the road ahead the second (`LOADING 82% · road 1.8 km ahead`).
 
+## 2026-12-10 — Unity: START ENGINE while loading no longer looks like a reload
+- START ENGINE never loaded the stage again: the start screen is up from the first frame while the stage loads, but a press before the stage was ready was silently dropped while the loader went on (LOADING TERRAIN, then BUILDING THE ROAD AHEAD) and the LOG bar jumped from `START AREA 100%` back to `START 1.8 km ahead · 0%` — which read as START restarting the terrain load.
+- A press (button or Enter) while loading is now kept: the status line says `ENGINE STARTS WHEN READY` and the countdown starts by itself once the stage (the link's, else Karl Johans gate) is ready, on the world already loaded. A new stage picked meanwhile forgets it.
+- The LOG bar is one bar while loading that never falls back: the start area is the first half, the road ahead the second (`LOADING 82% · road 1.8 km ahead`).
+
 ## 2026-12-10 — Unity: old Macs start on WebGL 2, help when the start is stuck
 - A 2015 MacBook Pro hung on the loading screen in Chrome. Macs with an Intel or AMD GPU now start on WebGL 2 instead of WebGPU (Apple-silicon Macs and other computers unchanged). `?gl=webgl2` / `?gl=webgpu` / `?gl=auto` choose by hand, remembered in the browser.
 - If loading does not move for 60 s, the loading screen shows its status again with a STUCK? TRY SIMPLER GRAPHICS (WebGL 2) button.
