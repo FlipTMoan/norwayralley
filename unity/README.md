@@ -1,6 +1,6 @@
 # Grand Tour Norway — Unity 6 web build
 
-_Updated 2026-12-09 (the real night sky: stars and the moon; clouds, light and fog from the MET Norway forecast, WEATHER setting and `&w=`; SETTINGS menu; winter roads from date and place, summer / winter / studded tyres; the real sun and time of day, TIME menu, night driving with headlights; lifelike moose, muskox on Dovrefjell; 2026-12-08: moose in the wildlife danger stretches instead of the placeholder capsules; CHOOSE ROUTE: map, place search, MY ROUTES and the national tourist routes on one screen; coarse terrain from the bundle with generated detail, the 1 m terrain only along the route; map data bundle: NVDB and OSM answered from pre-baked cells next to the game, the live services only where it has nothing; 2026-11-23: traffic lights from NVDB on a simulated cycle, +10 s for running a red; install and run on Linux, step by step; 2026-11-22: roads joined: one surface across every join, junction mouths with kerb radii and a broken edge line, centre dashes across joins, a view over the start while loading, the car's roads sooner in town; MY ROUTES: saved routes, downloaded and pinned for offline driving; 2026-11-20: direction arrow on the road ahead, checkered finish gate, ASPHALT / GRAVEL from the drawn road on stages; solid houses, trees, posts and rails at every placement and spin; gravel roads max 120 km/h, on the road while a wheel is on it; renamed to Grand Tour Norway; tidy start screen, log minimised with a progress bar, Esc / MENU back to the start screen; wheelspin and mud off road; car chooser: eight cars incl. two buggies, real top speeds, per-car off-road limit; 2026-11-19: real road signs; help screen, collision log lines, exhaust)._
+_Updated 2026-12-10 (headlights light the road about 90 m ahead on dipped beam and 200 m on high beam; START ENGINE while loading starts the countdown once the stage is ready, one loading bar that never falls back; 2026-12-09: the real night sky: stars and the moon; clouds, light and fog from the MET Norway forecast, WEATHER setting and `&w=`; SETTINGS menu; winter roads from date and place, summer / winter / studded tyres; the real sun and time of day, TIME menu, night driving with headlights; lifelike moose, muskox on Dovrefjell; 2026-12-08: moose in the wildlife danger stretches instead of the placeholder capsules; CHOOSE ROUTE: map, place search, MY ROUTES and the national tourist routes on one screen; coarse terrain from the bundle with generated detail, the 1 m terrain only along the route; map data bundle: NVDB and OSM answered from pre-baked cells next to the game, the live services only where it has nothing; 2026-11-23: traffic lights from NVDB on a simulated cycle, +10 s for running a red; install and run on Linux, step by step; 2026-11-22: roads joined: one surface across every join, junction mouths with kerb radii and a broken edge line, centre dashes across joins, a view over the start while loading, the car's roads sooner in town; MY ROUTES: saved routes, downloaded and pinned for offline driving; 2026-11-20: direction arrow on the road ahead, checkered finish gate, ASPHALT / GRAVEL from the drawn road on stages; solid houses, trees, posts and rails at every placement and spin; gravel roads max 120 km/h, on the road while a wheel is on it; renamed to Grand Tour Norway; tidy start screen, log minimised with a progress bar, Esc / MENU back to the start screen; wheelspin and mud off road; car chooser: eight cars incl. two buggies, real top speeds, per-car off-road limit; 2026-11-19: real road signs; help screen, collision log lines, exhaust)._
 
 The Unity rewrite of the browser game, named **Grand Tour Norway** since 2026-11-20 (the JS game keeps the name Retro
 Norway Rally). The rename touched only what the player sees (`productName`, page and start-screen title, the loader,
@@ -136,6 +136,12 @@ The template loads the Unity files with the decompression fallback, so any stati
 cd unity/Build/Web && python3 -m http.server 8000
 # open http://localhost:8000/
 ```
+
+Graphics API: the loader takes WebGPU where the browser offers it, except on Macs with an Intel or AMD GPU (before 2020;
+Chrome's WebGPU is where a 2015 MacBook Pro hung on the loading screen), which get WebGL 2. `?gl=webgl2` forces WebGL 2,
+`?gl=webgpu` WebGPU, `?gl=auto` goes back to the automatic choice; the choice is remembered (localStorage `rally.gl`). If the
+start does not move for 60 s, the loading screen shows its status again with STUCK? TRY SIMPLER GRAPHICS (WebGL 2). The
+console says which one was used (`[Rally] graphics: …`).
 
 Frame-rate check: add `bench` to the query (`?seed=beef;59.6501,6.34968&bench`): the car drives the stage for 60 s
 with the ScriptedDriver and the console gets a `bench:` line every 10 s (frame time average / p95, trees drawn). The
@@ -337,6 +343,10 @@ The start screen shows a card per car (picture, power, weight, driven wheels, ge
 sent to the room, so friends see the right car. It can only change on the start screen: `Esc` or the HUD's **MENU**
 button goes there from any point of a stage (countdown, racing, finished; route, endless or free drive), where the car,
 gearbox, sliding, route and room can be changed; START ENGINE then restarts the same stage with the chosen car.
+The start screen is up while the stage loads (the link's stage, else the default start at Karl Johans gate). START ENGINE
+(or Enter) pressed then is kept: the status line says `ENGINE STARTS WHEN READY` and the countdown starts by itself once
+the stage is ready, on the world already loading. START ENGINE never loads the stage again; only a new stage (CHOOSE
+ROUTE, a saved or tourist route, a room's stage) does, and the car, tyres, time and weather change without a reload.
 
 | Car | Game hp | kg | Drive | Gears | Character | Model (CC BY 4.0) |
 |---|---|---|---|---|---|---|
@@ -490,9 +500,9 @@ material. `PreviewShots -previewDamage` renders a car with all three kinds of da
 The log starts minimised to the **LOG bar** at the bottom left (above the speed; higher on a phone). While driving it is hidden
 as long as loading keeps up and comes back when loading falls behind for a second (road ahead not ready, car held, world
 under 90 %), going again 3 s after it has caught up (`LogBarRule`); on the start screen and while loading it always shows. Its
-progress bar shows how much of the world is in. While loading it first shows the start area the route is chosen in
-(`START AREA 60%`). After that it shows the **start buffer**: how far along the route the ground and roads must be
-ready before START ENGINE (`START 1.8 km ahead · 64%`). The game works the buffer out from how fast this device and
+progress bar shows how much of the world is in. While loading it is one bar that never falls back: the first half is the
+start area the route is chosen in (`LOADING 30% · start area`), the second half the **start buffer**: how far along the
+route the ground and roads must be ready before START ENGINE (`LOADING 82% · road 1.8 km ahead`). The game works the buffer out from how fast this device and
 connection loaded the start area (`Gameplay/StartBuffer`, `StreamRates`), so a fast machine with a warm cache starts
 with a short buffer and a slow one waits longer. While driving it shows every tile the stream wants around the car and
 the road ready ahead (`WORLD 85% · 2.4 km ready · terrain 37/41 · roads 30/37 · 3 queued`; `catching up` while the
@@ -533,7 +543,9 @@ always wins, goes into the stage link as `&t=dusk` / `&t=2026-12-24T15:00`, and 
 drive. The sun turns golden when low, the sky blue and then starry after sunset (the real stars of the Yale Bright Star Catalogue
 where they stand at that hour and place, turning through the night, and the moon with its real phase, which lights the night
 when it is bright), a post exposure keeps the night dark but
-readable, and the dipped headlights (always on, as Norwegian law asks) light the road once it is dark. The street lights
+readable, and the dipped headlights (always on, as Norwegian law asks) light the road about 90 m ahead once it is dark; when it
+is properly dark the high beam (langlys) comes on by itself and lights the road about 200 m ahead, fading out beyond (B turns it
+off and back to automatic). Houses, trees, animals, signs and tunnel walls catch the light too. The street lights
 (NVDB) switch on at dusk (the sun under about half a degree, or earlier under a dark overcast sky), one after another over
 some 20 seconds like real photocells, glow warm white and throw pools of light on the road; by day their LED panels are
 dull grey. Stars: Yale Bright Star Catalogue, 5th ed. (Hoffleit & Warren 1991, NASA HEASARC; public, credited); the moon
@@ -571,7 +583,7 @@ did these before (G, M, C, 1–3, P, F10, ← → for the car) still work, and t
 change on the start screen only. The start screen keeps the car cards, CHOOSE ROUTE and START ENGINE, with SETTINGS,
 ? HELP and a one-line summary of the settings under them.
 
-**Winter roads** (plan_20261209_seasons_daylight_weather §3.1, grip only, nothing is drawn yet: that is phase 3): from the
+**Winter roads** (plan_20261209_seasons_daylight_weather §3.1; the road's grip, and since 2026-12-10 the winter look below): from the
 scene date and where the car is (latitude, height, and the bioclimatic section: O2/O3 is the oceanic coast) the road is
 BARE, PACKED SNOW or ICE (`Core/WinterRoads.cs`, a climate guess, no weather yet): mid-January inland is packed snow,
 the oceanic coast and the season's ends are icy, summer is bare everywhere. It is worked out once a second from the
@@ -603,6 +615,20 @@ shown as a note, never a block: 1 November to the first Sunday after Easter Mond
 The debug window (F10) shows the road, the tyres and the last full stop on the brakes from 30 km/h or more
 (`last stop 62-0 km/h in 41.0 m (PACKED SNOW, SUMMER tyres)`, also logged as `brakes: …`), to compare in the browser.
 Tests: `Tests/EditMode/Core/WinterRoadsTests.cs`, `Tests/EditMode/Vehicle/TyreTests.cs`.
+
+**Winter look** (2026-12-10, `Core/SnowCover.cs`, tasks/winter_look_20261210.md): the same climate window covers the ground
+with snow, takes the plants off the verges and the leaves off the birches. Ground cover uses the road's window with a higher
+cap (145 instead of 115 days, so high ground stays white longer than its road; the ground is never less white than the road);
+the cover rises from 0 to 1 over the ±15-day edge, so the season's ends are patchy. Birches (birch, mountain birch, the
+shrubs above the tree line) are bare from 40 days before the snow in autumn to 15 days after it in spring, and the verge
+plants are brown and half gone over the same time. Examples: Lillehammer (200 m) white from late November to late April,
+birches bare ~22 Oct - 16 May; Bergen in mid-January patchy (cover 0.56); Sognefjellet (1400 m) white in mid-May, patchy in
+mid-June, bare in July (the permanent snow fields above the snow line stay). The shaders get the window as one global
+(`_SnowSeason`, `World/Shaders/SnowSeason.hlsl`) and work it out per pixel from the height: terrain (snow layer over the others,
+not on faces steeper than ~45°, verge earth and far flower drifts fade; straw-brown grass while dormant), verge plants
+(collapsed under snow, per plant), trees (deciduous foliage thinned to a purple-brown twig haze; season snow on the upper faces
+of every tree). Roads stay asphalt. It follows TIME in SETTINGS without a reload (eased over ~3 s). Not drawn yet: snow on
+roofs, snow banks, frozen lakes, falling snow. Tests: `Tests/EditMode/Core/SnowCoverTests.cs`.
 
 ## Help screen
 
