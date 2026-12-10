@@ -10,6 +10,8 @@ namespace Rally.Vehicle
     /// Prefab slots: Dust / Spray / Exhaust particle systems (world-space simulation), two rear TrailRenderers
     /// for skid marks, the brake-light renderer (emissive material), two headlight spot lights (made here when the prefab
     /// has none: dipped beams, always on by Norwegian law, whose light only shows when <see cref="SceneState"/> says it is dark).
+    /// The Dust and Spray slots are empty in the car prefabs: the wheels' snow powder and gravel dust come from
+    /// <see cref="CarPowder"/> (added here at runtime), mud, stones, tyre smoke and water from <see cref="CarMud"/>.
     /// </summary>
     [RequireComponent(typeof(CarController))]
     public sealed class CarEffects : MonoBehaviour
@@ -41,6 +43,7 @@ namespace Rally.Vehicle
             car.Collided += OnCollided;
             if (DamageVisual == null) DamageVisual = GetComponent<CarDamageVisual>();
             exhaust = GetComponent<CarExhaust>();
+            if (!TryGetComponent<CarPowder>(out _)) gameObject.AddComponent<CarPowder>();   // snow powder and gravel dust from the rear wheels
         }
 
         void Start()

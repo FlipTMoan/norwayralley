@@ -943,3 +943,22 @@
 - localStorage is per origin: serving a new build on another port shows first-visit UI (the welcome card) again in the
   same Chrome profile, and its "any key closes" ate my next scripted key. Close first-run cards explicitly in scripts.
 - A "stuck" hint with a 4 s timer needs the car to *stop* first: a shot 6 s after releasing reverse came too early.
+
+## 2026-12-10 — landscape look: a shared CDP port and a reflection that "did nothing"
+- My isolated headless Chrome used CDP port 9471, which another agent's harness also names: its script attached to my Chrome
+  and drove it to its own Tromsø link mid-run, so two of my "baseline" shots were of the wrong place (and its own run was
+  disturbed). Rule: pick a CDP port no script in the shared scratchpad names (`grep -r 94.. scratchpad/*/*.py`), and check
+  the `stage: loading …` log line of every shot is the link that was asked for.
+- The water reflection's heightmap march looked like it never hit; a one-build debug tint (hits red, near misses green, sky
+  blue, marked TEMP-DEBUG) showed it hit fine and the mirrored land was simply fogged to the sky's colour. Rule: when a
+  shader effect "does not show", tint its branches in one debug build before rewriting the logic.
+- Shots taken a fixed few seconds after START differ in whether overlays (trees, verge plants, houses) have arrived;
+  compare only pairs whose LOG line shows the same load state, or wait 20–25 s.
+
+## 2026-12-10 — snow powder: a fresh browser profile now pauses on the welcome card
+- `&bench` runs in a fresh user-data dir hung with no frames after loading: the new first-drive welcome card pauses the game
+  until a key. The bench harness must press a key (Enter) once the start buffer is met / the card is logged.
+- White jets behind the car in July looked like my dust; `&nopowder` showed they were the exhaust's cold-start smoke. Rule:
+  give every new effect an off switch in the link and compare the same shot with it off before tuning its look.
+- Rally/Smoke has no shadows: anything lit by it in a shaded street takes the low sun's colour. Pale effects (snow, dust)
+  need mostly sky light.

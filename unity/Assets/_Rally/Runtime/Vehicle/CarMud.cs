@@ -73,11 +73,15 @@ namespace Rally.Vehicle
         Kind shown = (Kind)255;
         uint dice = 0x2545F491u;
 
+        CarPowder powder;
+
         void Awake()
         {
             car = GetComponent<CarController>();
             foreach (var p in Wheels) if (p != null) Configure(p);
         }
+
+        void Start() { powder = GetComponent<CarPowder>(); }
 
         static void Configure(ParticleSystem p)
         {
@@ -146,6 +150,7 @@ namespace Rally.Vehicle
             var look = seen && s.Grounded && !car.Frozen
                 ? Look(s.SurfaceKind, s.WheelSlip, wheelSpeed, s.WaterDepth, s.Spraying, s.Speed)
                 : default;
+            if (powder != null && powder.OnSnow && look.Kind != Kind.Water) look = default;   // on snow: CarPowder's powder, no mud or stones
             if (look.Kind != shown) Show(look.Kind);
             // Throw back relative to the direction the wheel turns: up and back going forwards, up and forwards in reverse.
             float dir = wheelSpeed < 0f ? -1f : 1f;

@@ -1,6 +1,6 @@
 # Grand Tour Norway — Unity 6 web build
 
-_Updated 2026-12-10 (headlights light the road about 90 m ahead on dipped beam and 200 m on high beam; START ENGINE while loading starts the countdown once the stage is ready, one loading bar that never falls back; 2026-12-09: the real night sky: stars and the moon; clouds, light and fog from the MET Norway forecast, WEATHER setting and `&w=`; SETTINGS menu; winter roads from date and place, summer / winter / studded tyres; the real sun and time of day, TIME menu, night driving with headlights; lifelike moose, muskox on Dovrefjell; 2026-12-08: moose in the wildlife danger stretches instead of the placeholder capsules; CHOOSE ROUTE: map, place search, MY ROUTES and the national tourist routes on one screen; coarse terrain from the bundle with generated detail, the 1 m terrain only along the route; map data bundle: NVDB and OSM answered from pre-baked cells next to the game, the live services only where it has nothing; 2026-11-23: traffic lights from NVDB on a simulated cycle, +10 s for running a red; install and run on Linux, step by step; 2026-11-22: roads joined: one surface across every join, junction mouths with kerb radii and a broken edge line, centre dashes across joins, a view over the start while loading, the car's roads sooner in town; MY ROUTES: saved routes, downloaded and pinned for offline driving; 2026-11-20: direction arrow on the road ahead, checkered finish gate, ASPHALT / GRAVEL from the drawn road on stages; solid houses, trees, posts and rails at every placement and spin; gravel roads max 120 km/h, on the road while a wheel is on it; renamed to Grand Tour Norway; tidy start screen, log minimised with a progress bar, Esc / MENU back to the start screen; wheelspin and mud off road; car chooser: eight cars incl. two buggies, real top speeds, per-car off-road limit; 2026-11-19: real road signs; help screen, collision log lines, exhaust)._
+_Updated 2026-12-10 (snow powder and gravel dust from the rear wheels; headlights light the road about 90 m ahead on dipped beam and 200 m on high beam; START ENGINE while loading starts the countdown once the stage is ready, one loading bar that never falls back; 2026-12-09: the real night sky: stars and the moon; clouds, light and fog from the MET Norway forecast, WEATHER setting and `&w=`; SETTINGS menu; winter roads from date and place, summer / winter / studded tyres; the real sun and time of day, TIME menu, night driving with headlights; lifelike moose, muskox on Dovrefjell; 2026-12-08: moose in the wildlife danger stretches instead of the placeholder capsules; CHOOSE ROUTE: map, place search, MY ROUTES and the national tourist routes on one screen; coarse terrain from the bundle with generated detail, the 1 m terrain only along the route; map data bundle: NVDB and OSM answered from pre-baked cells next to the game, the live services only where it has nothing; 2026-11-23: traffic lights from NVDB on a simulated cycle, +10 s for running a red; install and run on Linux, step by step; 2026-11-22: roads joined: one surface across every join, junction mouths with kerb radii and a broken edge line, centre dashes across joins, a view over the start while loading, the car's roads sooner in town; MY ROUTES: saved routes, downloaded and pinned for offline driving; 2026-11-20: direction arrow on the road ahead, checkered finish gate, ASPHALT / GRAVEL from the drawn road on stages; solid houses, trees, posts and rails at every placement and spin; gravel roads max 120 km/h, on the road while a wheel is on it; renamed to Grand Tour Norway; tidy start screen, log minimised with a progress bar, Esc / MENU back to the start screen; wheelspin and mud off road; car chooser: eight cars incl. two buggies, real top speeds, per-car off-road limit; 2026-11-19: real road signs; help screen, collision log lines, exhaust)._
 
 The Unity rewrite of the browser game, named **Grand Tour Norway** since 2026-11-20 (the JS game keeps the name Retro
 Norway Rally). The rename touched only what the player sees (`productName`, page and start-screen title, the loader,
@@ -384,6 +384,30 @@ flare, the wheels turn faster than the car moves, a hard-spinning wheel pushes a
 clods (off road), stones and dust (gravel), water (wading) or a little tyre smoke (asphalt, only when really spinning)
 from the driven wheels. How readily each car spins is `CarSpec.Spin` (911s 1.0, Volvo 1.1, MV6 0.8, 736 0.65, Baja Bug
 and Ranger 0.55). The mud systems are put on the prefabs by `Editor/CarMudSetup` (`RunAll`, also called by the builder).
+
+**Snow powder and gravel dust** (2026-12-10, `Vehicle/CarPowder.cs`, tasks/snow_spray_20261210.md): the rear wheels throw
+fine white powder on snow and a tan dust trail on dry gravel. `CarEffects` adds `CarPowder` at start; it builds two
+world-space particle systems at the rear contact patches with one shared copy of the exhaust's soft `Rally/Smoke` material
+(lit mostly by the sky: `_Bright` 1.5, `_SunWeight` 0.4, since the shader has no shadows and a low sun would light powder brown in a shaded street; fogged like the scene; no prefab or asset changes). `Rally/Smoke`
+now fades every puff (exhaust and mud too) within ~4.5 m of the camera, so a cloud the chase camera drives through stays
+see-through. The pure rule `CarPowder.Look` picks what and how much:
+- **Snow** where the wheels roll on it: a PACKED SNOW road (depth 0.45), an ICE road (0.15, thin wisps), off road the
+  ground's cover at the car (`SnowCover.CoverFromParams` on the shaders' `_SnowSeason` at the car's height: none below
+  0.25, deep from 0.9, depth 1). Rate = 70 × depth × (speed term 0..1 from 1.5 to ~30 m/s + 0.8 × kick), kick = wheelspin,
+  lateral slip, drift, handbrake and braking (0..2). Start size 0.3-1.4 m growing ×3, life 1-3 s, opacity 0.18-0.45, a
+  little gravity so it settles. A packed road at 70 km/h ~20/s per wheel, a drift there ~50/s, deep snow off road ~60/s with
+  the biggest puffs. CarMud throws no mud or stones while the wheels are on snow.
+- **Dust** on dry gravel (and less, ×0.6, on dry ground off road), never on snow, ice or asphalt: rate = 70 × dryness ×
+  (speed term from 3 to 28 m/s + 0.7 × kick), start size 0.8-1.9 m spreading ×4, life 2-5 s (hangs longer than snow),
+  rising a little; a dry gravel road at 70 km/h ~45/s per wheel. Dryness: the scene weather's precipitation (`SceneState.Current.Weather.PrecipMmH`, the MET Norway forecast on
+  LIVE; the WEATHER presets and the season climate are dry) wets the ground in about a minute of rain (≥ 0.1 mm/h) and it
+  dries over ~15 min; frozen bare ground (forecast below 0 °C) dusts at 35 %. Rain that fell before the visit started is not
+  known (the forecast starts now).
+- Budget: 180 particles per wheel (≤ 360 per car), at most 60/s per wheel, no collisions, no sorting, nothing emitted beyond
+  120 m from the camera, particles at most 14 % of the screen (a puff passing the chase camera stays see-through), cleared
+  on a floating-origin rebase. Not lit by the headlights (the shader takes the sun/moon and the sky only), so at night the
+  powder is dim. `&nopowder` in a link turns it off (frame-time A/B); the browser log says `powder: Snow rate … (cover …)`
+  when it changes. Tests: `Tests/EditMode/Vehicle/CarPowderTests.cs`.
 
 Engines are the real car's power × 1.58, the arcade factor the original 911 already had. The prefabs come from
 `Editor/CarGarageBuilder.cs` (**Rally → Build Car Prefabs**, or `-executeMethod Rally.Editor.CarGarageBuilder.Build`;
