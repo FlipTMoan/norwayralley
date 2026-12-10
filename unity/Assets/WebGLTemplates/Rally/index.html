@@ -259,51 +259,53 @@
         return ac;
       }
       // A real sports car on the loading screen (owner 2026-12-09: "the engine sound should be from a recording of a real
-      // sportscar"): an excerpt of a Porsche 911 GT2 recording (engine-start.mp3 while the title stands and drives off;
-      // CC BY 3.0, see engine-sound-credits.txt). Browsers start sound
-      // only after a click or key press, so until then a small button asks for one; already allowed, it starts at once.
-      var idle = null, hint = document.getElementById('sound-hint'), clips = {}, decoded = {}, playing = [];
-      ['start'].forEach(function (name) {
+      // sportscar"; 2026-12-10: the car starting while the letters stand still, then revving as they accelerate away): two
+      // excerpts of a Porsche 911 GT2 recording, engine-start.mp3 (starter, the engine catches, idle; 4.2 s) and
+      // engine-rev.mp3 (a rising rev; 5.3 s); CC BY 3.0, see engine-sound-credits.txt. Browsers start sound only after a
+      // click or key press, so until then a small button asks for one; a late tap plays the part that fits the moment.
+      var hint = document.getElementById('sound-hint'), clips = {}, decoded = {}, playing = [], stage = 'still', want = null;
+      ['start', 'rev'].forEach(function (name) {
         fetch('engine-' + name + '.mp3').then(function (r) { return r.ok ? r.arrayBuffer() : null; })
           .then(function (b) { if (b) clips[name] = b; }, function () {});
       });
-      function clip(name, gain) {
-        var a = audio();
-        if (!a || a.state !== 'running' || calm) return null;
-        var go = function (buf) {
-          var src = a.createBufferSource(), g = a.createGain(), t = a.currentTime;
-          src.buffer = buf;
-          g.gain.value = gain;
-          src.connect(g); g.connect(a.destination); src.start(t);
-          var entry = { src: src, g: g }; playing.push(entry);
-          src.onended = function () { var i = playing.indexOf(entry); if (i >= 0) playing.splice(i, 1); };
-          return entry;
-        };
-        if (decoded[name]) return go(decoded[name]);
-        if (!clips[name]) return null;
-        var buf = clips[name]; delete clips[name];   // decodeAudioData takes the buffer over
-        a.decodeAudioData(buf, function (d) { decoded[name] = d; if (idle === 'wanted') idle = go(d); }, function () {});
-        return name === 'start' ? 'wanted' : null;
-      }
-      function startIdle() { if (!idle) idle = clip('start', 0.8); }
-      function stopIdle() {
+      function fadeAll(sec) {
         if (!ac) return;
         var t = ac.currentTime;
-        playing.forEach(function (e) { e.g.gain.cancelScheduledValues(t); e.g.gain.setValueAtTime(e.g.gain.value, t); e.g.gain.linearRampToValueAtTime(0, t + 0.3); e.src.stop(t + 0.35); });
-        playing = []; idle = null;
+        playing.forEach(function (e) { e.g.gain.cancelScheduledValues(t); e.g.gain.setValueAtTime(e.g.gain.value, t); e.g.gain.linearRampToValueAtTime(0, t + sec); e.src.stop(t + sec + 0.05); });
+        playing = [];
       }
+      // Play the clip for the current stage once (decoded on first use); a clip still decoding plays when it is ready.
+      function play(name) {
+        var a = audio();
+        if (!a || a.state !== 'running' || calm) return;
+        want = name;
+        var go = function (buf) {
+          if (want !== name) return;
+          want = null;
+          var src = a.createBufferSource(), g = a.createGain();
+          src.buffer = buf; g.gain.value = 0.8;
+          src.connect(g); g.connect(a.destination); src.start(a.currentTime);
+          var entry = { src: src, g: g }; playing.push(entry);
+          src.onended = function () { var i = playing.indexOf(entry); if (i >= 0) playing.splice(i, 1); };
+        };
+        if (decoded[name]) return go(decoded[name]);
+        if (!clips[name]) return;
+        var buf = clips[name]; delete clips[name];   // decodeAudioData takes the buffer over
+        a.decodeAudioData(buf, function (d) { decoded[name] = d; go(d); }, function () {});
+      }
+      function playStage() { if (stage === 'still') play('start'); else if (stage === 'away') play('rev'); }
       function unlock() {
         var a = audio();
         if (!a) return;
-        var go = function () { if (a.state === 'running') { hint.hidden = true; startIdle(); } };
+        var go = function () { if (a.state === 'running') { hint.hidden = true; if (!playing.length && !want) playStage(); } };
         if (a.state === 'running') go(); else a.resume().then(go, function () {});
       }
       if (!calm) {
         var a0 = audio();
-        if (a0 && a0.state === 'running') startIdle();
+        if (a0 && a0.state === 'running') playStage();
         else if (a0) {
           hint.hidden = false;
-          a0.resume().then(function () { if (a0.state === 'running') { hint.hidden = true; startIdle(); } }, function () {});
+          a0.resume().then(function () { if (a0.state === 'running') { hint.hidden = true; playStage(); } }, function () {});
           ['pointerdown', 'keydown', 'touchstart'].forEach(function (ev) { window.addEventListener(ev, unlock, { once: true, capture: true }); });
           hint.addEventListener('click', unlock);
         }
@@ -311,12 +313,15 @@
 
       setTimeout(function () {
         if (loading.classList.contains('hidden')) return;
-        loading.classList.add('away');   // the recorded engine keeps running under the drive-off
+        loading.classList.add('away');
+        stage = 'away';
+        if (ac && ac.state === 'running') { fadeAll(0.25); play('rev'); }   // the idle gives way to the rev as the letters go
         setTimeout(function () { gone = true; if (waiting) { var w = waiting; waiting = null; w(); } }, calm ? 600 : (lastLead * 0.07 + 2.4) * 1000);   // the last letter is off screen
       }, 4000);
 
       function hide() {
-        stopIdle();
+        stage = 'done'; want = null;
+        fadeAll(0.3);
         loading.classList.add('hidden');   // fades out (#loading transition)
         setTimeout(function () { if (ac) ac.close(); ac = null; }, 1500);
       }
