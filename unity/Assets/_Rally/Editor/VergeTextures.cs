@@ -277,8 +277,16 @@ namespace Rally.Editor
                     for (int s = 0; s < 6; s++)
                     {
                         float pick = p.R(0, 1);
-                        Color baseC = pink ? (pick < 0.6f ? new Color(0.9f, 0.55f, 0.72f) : new Color(0.96f, 0.94f, 0.92f)) : (pick < 0.75f ? new Color(0.36f, 0.3f, 0.76f) : new Color(0.55f, 0.42f, 0.82f));
+                        // Hagelupin: mostly blue-violet, at the real (not neon) chroma; the pink cell is pink and white (2026-12-10).
+                        Color baseC = pink ? (pick < 0.6f ? new Color(0.86f, 0.52f, 0.68f) : new Color(0.94f, 0.92f, 0.9f)) : (pick < 0.75f ? new Color(0.34f, 0.31f, 0.70f) : new Color(0.5f, 0.42f, 0.76f));
                         Spikes(p, 1, 0.6f, 0.98f, 0.42f, 0.022f, t => p.Vary(Color.Lerp(baseC, t > 0.8f ? new Color(0.4f, 0.5f, 0.3f) : baseC, (t - 0.8f) * 4), 0.08f));
+                    }
+                    // Palmate leaves on the stems under the spikes, so a stand reads green below its flowers.
+                    for (int l = 0; l < 9; l++)
+                    {
+                        var c = new Vector2(p.R(0.22f, 0.78f) * W, p.R(0.22f, 0.55f) * H);
+                        var col = p.Vary(Leaf, 0.12f);
+                        for (int f = 0; f < 7; f++) { float a = 0.25f + f * 0.45f; p.Ellipse(c.x + Mathf.Cos(a) * 0.028f, c.y + Mathf.Sin(a) * 0.012f, 0.03f, 0.007f, a, col); }
                     }
                     break;
                 case VergeKind.Fireweed:
@@ -287,7 +295,7 @@ namespace Rally.Editor
                         float x = p.R(0.3f, 0.7f) * W, h = p.R(0.7f, 1f) * H;
                         for (int l = 0; l < 10; l++) { float y = p.R(0.1f, 0.65f) * h, side = l % 2 == 0 ? 1 : -1; p.Ellipse(x + side * 0.04f, y, 0.045f, 0.008f, side * 0.5f, p.Vary(Leaf, 0.12f)); }
                     }
-                    Spikes(p, 5, 0.7f, 1f, 0.34f, 0.026f, t => p.Vary(t > 0.85f ? new Color(0.55f, 0.25f, 0.4f) : new Color(0.86f, 0.32f, 0.62f), 0.1f));
+                    Spikes(p, 5, 0.7f, 1f, 0.34f, 0.026f, t => p.Vary(t > 0.85f ? new Color(0.55f, 0.25f, 0.4f) : new Color(0.78f, 0.33f, 0.58f), 0.1f));
                     break;
                 case VergeKind.CowParsley:
                     for (int i = 0; i < 40; i++) p.Ellipse(p.R(0.1f, 0.9f) * W, p.R(0.05f, 0.4f) * H, 0.02f, 0.008f, p.R(0, 3.14f), p.Vary(Leaf, 0.15f));

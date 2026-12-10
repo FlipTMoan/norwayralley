@@ -15,6 +15,11 @@
 // _Billboard = 1: the far LOD, a quad (x −0.5..0.5, y 0..1) turned toward the camera around the y axis, showing
 // the impostor frame (TreeBuilder renders LOD 0 from _ImpostorFrames.z directions into a cols × rows atlas) that
 // matches the view direction, lit with the baked frame-space normals so it shades like the 3D LODs.
+// Phase 1 of tasks/trees_verge_realism_20261210.md: the impostor blends the two nearest of its 16 frames (dithered pick
+// per pixel); a tree in the band before a LOD switch is drawn by both buckets, each keeping its dithered share of the
+// pixels (_LodFade, TreeLod in TreeCullJob.cs; the far LOD fades out before the draw distance), in every pass; foliage
+// alpha grows a little with the mip level (Foliage.hlsl); colour: a stand shade fixed in UTM (512 / 256 m noise), the
+// crown's core darker and bluer, the birch's autumn yellow / spring green and leaf fall (LeafSeason.hlsl).
 Shader "Rally/Tree"
 {
     Properties
@@ -25,7 +30,7 @@ Shader "Rally/Tree"
         _BarkNormal ("Bark normal (same layout)", 2D) = "bump" {}
         _ImpostorMap ("Impostor albedo atlas (A = cutout)", 2D) = "white" {}
         _ImpostorNormal ("Impostor frame-space normals atlas", 2D) = "bump" {}
-        _ImpostorFrames ("Impostor columns, rows, frames", Vector) = (4, 2, 8, 0)
+        _ImpostorFrames ("Impostor columns, rows, frames", Vector) = (4, 4, 16, 0)
         _Color ("Foliage tint", Color) = (1, 1, 1, 1)
         _BarkColor ("Bark tint", Color) = (1, 1, 1, 1)
         _Cutoff ("Alpha cutoff", Range(0, 1)) = 0.4
@@ -39,12 +44,15 @@ Shader "Rally/Tree"
         _SnowColor ("Snow", Color) = (0.92, 0.94, 0.97, 1)
         _Billboard ("Billboard 0/1", Float) = 0
         _Deciduous ("Bare in winter 0/1 (VegetationRenderer: birch, mountain birch, shrub)", Float) = 0
+        _AutumnColor ("Autumn leaf colour (VegetationRenderer)", Color) = (0.78, 0.6, 0.16, 1)
     }
     HLSLINCLUDE
     #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
     #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
     #include "AdditionalLights.hlsl"
     #include "SnowSeason.hlsl"
+    #include "LeafSeason.hlsl"
+    #include "Foliage.hlsl"
 
     #if defined(_RALLY_INDIRECT) && SHADER_TARGET >= 45
     #define RALLY_TREE_BUFFER 1
@@ -53,6 +61,7 @@ Shader "Rally/Tree"
     #endif
     int _InstanceOffset;
     float _TreeSnowLine;
+    float4 _LodFade;   // per bucket (VegetationRenderer.SetLodFade): x the LOD switch into this bucket (−1 none), y the one out of it
     // Ambient from VegetationRenderer (RenderSettings.ambientProbe seen from above and below), not SampleSH: with
     // instancing URP reads per-instance SH arrays indexed by an instance id the fragment stage of these draws never
     // has (indirect and RenderMeshInstanced alike), and the trees came out invisible while their shadows were there.
@@ -64,7 +73,7 @@ Shader "Rally/Tree"
     TEXTURE2D(_ImpostorMap); SAMPLER(sampler_ImpostorMap);
     TEXTURE2D(_ImpostorNormal); SAMPLER(sampler_ImpostorNormal);
     CBUFFER_START(UnityPerMaterial)
-    float4 _BaseMap_ST, _Color, _BarkColor, _SnowColor, _TranslucencyColor, _ImpostorFrames;
+    float4 _BaseMap_ST, _Color, _BarkColor, _SnowColor, _TranslucencyColor, _ImpostorFrames, _AutumnColor, _BaseMap_TexelSize, _ImpostorMap_TexelSize;
     float _Cutoff, _TintVariation, _Translucency, _TreeHeight, _Wind, _WindSpeed, _Flutter, _Billboard, _Deciduous;
     CBUFFER_END
 
@@ -83,47 +92,64 @@ Shader "Rally/Tree"
         float3 positionWS : TEXCOORD0;
         float3 normalWS : TEXCOORD1;
         float2 uv : TEXCOORD2;
-        float2 tintSnow : TEXCOORD3;
+        float4 tintSnow : TEXCOORD3;   // per-instance tint, snow, stand hue and stand value (Foliage.hlsl RallyStandNoise)
         float4 color : TEXCOORD4;
         float4 tangentWS : TEXCOORD5;
+        float4 fade : TEXCOORD6;       // xy the dither range this bucket keeps (TreeLod.KeepRange), z the impostor's second-frame weight
+        float2 uvB : TEXCOORD7;        // the impostor's second frame
     };
 
     float Hash21(float2 p) { p = frac(p * float2(123.34, 456.21)); p += dot(p, p + 45.32); return frac(p.x * p.y); }
     float3 RotY(float3 v, float s, float c) { return float3(v.x * c + v.z * s, v.y, -v.x * s + v.z * c); }
 
-    // Season (SnowSeason.hlsl): a deciduous tree's foliage (its cards; the impostor's green texels) is bare while leafless,
-    // thinned to a twig haze by a fixed per-texel pattern. Called by the colour and the shadow / depth passes alike, so
-    // the depth pass cuts exactly what the colour pass cuts. Returns how bare the texel is.
-    float BareLeaf(Varyings i)
+    // The impostor's frame for this pixel: the nearer of its two frames, or the other one for a dithered share of the
+    // pixels by the second frame's weight (a different dither from the LOD fade's). Card and bark uv otherwise.
+    float2 PickUV(Varyings i)
+    {
+        return _Billboard > 0.5 && RallyDither(i.positionCS.yx + 5.5) < i.fade.z ? i.uvB : i.uv;
+    }
+
+    // The share of a texel that is leaf: the cards' foliage, the impostor's green texels (not its bark).
+    float LeafPart(Varyings i, float3 impostorRgb)
+    {
+        return _Billboard > 0.5 ? saturate((impostorRgb.g - max(impostorRgb.r, impostorRgb.b)) * 12) : (i.color.b > 0.5 ? 1 : 0);
+    }
+
+    // Season (SnowSeason.hlsl, LeafSeason.hlsl): a deciduous tree's foliage is bare while leafless (winter) or between leaf
+    // fall and leaf-out, thinned to a twig haze by a fixed per-texel pattern. Called by the colour and the shadow / depth
+    // passes alike, so the depth pass cuts exactly what the colour pass cuts. Returns how bare the texel is.
+    float BareLeaf(Varyings i, float2 uv, float3 impostorRgb)
     {
         float bare = 0;
         UNITY_BRANCH if (_Deciduous > 0.5)
         {
-            float part = i.color.b > 0.5 ? 1 : 0;
-            if (_Billboard > 0.5)
-            {
-                float3 c = SAMPLE_TEXTURE2D(_ImpostorMap, sampler_ImpostorMap, i.uv).rgb;
-                part = saturate((c.g - max(c.r, c.b)) * 12);
-            }
-            bare = part * RallyLeafless(i.positionWS.y);
-            clip(Hash21(floor(i.uv * 96)) - bare * 0.7);
+            float shift = (i.tintSnow.x - 0.5) * 0.3;   // a few days earlier or later per tree
+            bare = LeafPart(i, impostorRgb) * max(RallyLeafless(i.positionWS.y), RallyLeafBare(i.positionWS.y, shift));
+            clip(Hash21(floor(uv * 96)) - bare * 0.7);
         }
         return bare;
     }
 
     // Object → world for either path. Sway: the trunk bends with (height / tree height)², branch tips flutter by the flex weight.
-    void TreeToWorld(Attributes v, uint instanceID, out float3 positionWS, out float3 normalWS, out float4 tangentWS, out float2 uv, out float2 tintSnow)
+    void TreeToWorld(Attributes v, uint instanceID, out float3 positionWS, out float3 normalWS, out float4 tangentWS, out float2 uv, out float4 tintSnow,
+                     out float4 fade, out float2 uvB)
     {
         float3 pos; float scale; float yaw;
         #if defined(RALLY_TREE_BUFFER)
         TreeInstance t = _TreeVisible[_InstanceOffset + instanceID];
-        pos = t.pos; scale = t.scale; yaw = t.yaw; tintSnow = float2(t.tint, t.snow);
+        pos = t.pos; scale = t.scale; yaw = t.yaw; tintSnow = float4(t.tint, t.snow, 0, 0);
         #else
         UNITY_SETUP_INSTANCE_ID(v);
         float4x4 m = GetObjectToWorldMatrix();
         pos = m._m03_m13_m23; scale = length(m._m00_m10_m20); yaw = atan2(m._m02, m._m22);
-        tintSnow = float2(Hash21(pos.xz), saturate((pos.y - _TreeSnowLine + 150) / 150));   // same rule as ScatterJob
+        tintSnow = float4(Hash21(pos.xz), saturate((pos.y - _TreeSnowLine + 150) / 150), 0, 0);   // same rule as ScatterJob
         #endif
+        tintSnow.zw = RallyStandNoise(pos.xz) * 2 - 1;
+        // TreeLod.KeepRange: the share of the dither this bucket keeps at the tree's distance (the cull's distance, same position).
+        float d = distance(pos, _WorldSpaceCameraPos);
+        float bandLo = max(8.0, 0.1 * _LodFade.x), bandHi = max(8.0, 0.1 * _LodFade.y);
+        fade = float4(_LodFade.x < 0 ? 0 : saturate((_LodFade.x - d) / bandLo), saturate((_LodFade.y - d) / bandHi), 0, 0);
+        uvB = v.uv;
         float s, c; sincos(yaw, s, c);
         float3 local = v.positionOS * scale;
         float3 n = v.normalOS;
@@ -137,13 +163,19 @@ Shader "Rally/Tree"
             local = right * local.x + float3(0, local.y, 0);
             n = toCam;
             tg = right;
-            // Impostor frame: the view direction in the tree's own frame (frame k was rendered from azimuth k / frames · 2π).
+            // Impostor frames: the view direction in the tree's own frame (frame k was rendered from azimuth k / frames · 2π);
+            // the two frames either side of it and the weight of the second (the pixel shader picks one per pixel, dithered).
             float3 viewLocal = RotY(toCam, -s, c);   // inverse yaw
             float az = atan2(viewLocal.x, viewLocal.z);
             float frames = _ImpostorFrames.z;
-            float k = fmod(round(az / 6.2831853 * frames) + frames, frames);
+            float f = az / 6.2831853 * frames;
+            float k0 = floor(f);
+            fade.z = f - k0;
+            float k = fmod(k0 + frames, frames), k1 = fmod(k0 + 1 + frames, frames);
             float col = fmod(k, _ImpostorFrames.x), row = floor(k / _ImpostorFrames.x);
             uv = float2((col + v.uv.x) / _ImpostorFrames.x, 1 - (row + 1 - v.uv.y) / _ImpostorFrames.y);
+            col = fmod(k1, _ImpostorFrames.x); row = floor(k1 / _ImpostorFrames.x);
+            uvB = float2((col + v.uv.x) / _ImpostorFrames.x, 1 - (row + 1 - v.uv.y) / _ImpostorFrames.y);
         }
         else
         {
@@ -166,7 +198,7 @@ Shader "Rally/Tree"
     Varyings Vert(Attributes v, uint instanceID : SV_InstanceID)
     {
         Varyings o;
-        TreeToWorld(v, instanceID, o.positionWS, o.normalWS, o.tangentWS, o.uv, o.tintSnow);
+        TreeToWorld(v, instanceID, o.positionWS, o.normalWS, o.tangentWS, o.uv, o.tintSnow, o.fade, o.uvB);
         o.positionCS = TransformWorldToHClip(o.positionWS);
         o.color = _Billboard > 0.5 ? float4(1, 0, 1, 1) : v.color;
         return o;
@@ -186,17 +218,19 @@ Shader "Rally/Tree"
     }
 
     // Albedo + alpha and the shading normal for any of the three surfaces (foliage, bark, impostor).
-    float4 Surface(Varyings i, bool front, out float3 n, out float leaf)
+    float4 Surface(Varyings i, float2 uv, bool front, out float3 n, out float leaf)
     {
         float4 tex;
-        float2 dx = ddx(i.uv), dy = ddy(i.uv);   // before the branches: gradients need uniform control flow
+        float2 dx = ddx(i.uv), dy = ddy(i.uv);   // before the branches: gradients need uniform control flow (the second impostor
+                                                 // frame has the same footprint, so the first frame's gradients serve both)
         float3 nw = normalize(i.normalWS);
         float3 tw = normalize(i.tangentWS.xyz);
         float3 bw = cross(nw, tw) * (i.tangentWS.w < 0 ? -1 : 1);
         if (_Billboard > 0.5)
         {
-            tex = SAMPLE_TEXTURE2D_GRAD(_ImpostorMap, sampler_ImpostorMap, i.uv, dx, dy);
-            float3 fn = SAMPLE_TEXTURE2D_GRAD(_ImpostorNormal, sampler_ImpostorNormal, i.uv, dx, dy).xyz * 2 - 1;   // x right, y up, z toward the camera
+            tex = SAMPLE_TEXTURE2D_GRAD(_ImpostorMap, sampler_ImpostorMap, uv, dx, dy);
+            tex.a = RallyMipAlpha(tex.a, dx, dy, _ImpostorMap_TexelSize.zw);
+            float3 fn = SAMPLE_TEXTURE2D_GRAD(_ImpostorNormal, sampler_ImpostorNormal, uv, dx, dy).xyz * 2 - 1;   // x right, y up, z toward the camera
             n = normalize(tw * fn.x + float3(0, fn.y, 0) + nw * fn.z);
             leaf = 1;   // the impostor is mostly crown
             // Its baked bark is orange on pines; mute warm, non-green texels so a distant stand does not read orange.
@@ -207,6 +241,7 @@ Shader "Rally/Tree"
         else if (i.color.b > 0.5)
         {
             tex = SAMPLE_TEXTURE2D_GRAD(_BaseMap, sampler_BaseMap, i.uv, dx, dy);
+            tex.a = RallyMipAlpha(tex.a, dx, dy, _BaseMap_TexelSize.zw);
             tex.rgb *= _Color.rgb;
             float3 tn = UnpackNormal(SAMPLE_TEXTURE2D_GRAD(_LeafNormal, sampler_LeafNormal, i.uv, dx, dy));
             // Crown normal (baked, pointing out of the crown) bent a little by the needle / leaf detail; not flipped
@@ -230,15 +265,32 @@ Shader "Rally/Tree"
     half4 Frag(Varyings i, bool front : SV_IsFrontFace) : SV_Target
     {
         float3 n; float leaf;
-        float4 tex = Surface(i, front, n, leaf);
+        float2 uv = PickUV(i);
+        float4 tex = Surface(i, uv, front, n, leaf);
+        RallyLodClip(i.positionCS.xy, i.fade.xy);
         clip(tex.a - _Cutoff);
-        float bare = BareLeaf(i);
-        // Per-instance variation: hue (yellower ↔ bluer green) and brightness, mostly on the foliage.
+        float part = LeafPart(i, tex.rgb);
+        float bare = BareLeaf(i, uv, tex.rgb);
+        // Per-instance variation: hue (yellower ↔ bluer green) and brightness, mostly on the foliage; a stand shade on top
+        // (the same over a few hundred metres: a slope of older, darker spruce, a paler birch stand), then the crown's core
+        // darker and a little bluer (vertex AO).
         float t = i.tintSnow.x - 0.5;
         float3 hue = 1 + float3(0.10, 0.02, -0.12) * t * 2 * leaf + t * 2 * _TintVariation * (0.4 + 0.6 * leaf);
+        hue *= 1 + (float3(0.07, 0.03, -0.06) * i.tintSnow.z + 0.09 * i.tintSnow.w) * leaf;
         float3 albedo = tex.rgb * hue;
+        albedo *= lerp(float3(0.86, 0.89, 0.93), 1, saturate(i.color.r * 1.6 - 0.4) * leaf + (1 - leaf));
+        // Leaf season (LeafSeason.hlsl), deciduous foliage only: autumn yellow per tree a few days apart, spring's fresh green.
+        float season = 0;
+        UNITY_BRANCH if (_Deciduous > 0.5 && _LeafSeason.w > 0)
+        {
+            season = RallyLeafColour(i.positionWS.y, t * 0.3) * part;
+            float lum = dot(albedo, float3(0.3, 0.55, 0.15));
+            float3 autumn = _AutumnColor.rgb * clamp(lum * 6, 0.3, 0.75) * (0.8 + 0.4 * i.tintSnow.x);   // _AutumnColor is linear (SetColor); leaf detail kept, never washed out
+            float3 spring = albedo * float3(1.12, 1.18, 0.78) + float3(0.015, 0.02, 0);
+            albedo = lerp(albedo, _LeafSeason.z > 0.5 ? autumn : spring, season);
+        }
         albedo = lerp(albedo, float3(0.34, 0.25, 0.23) * (0.85 + 0.3 * i.tintSnow.x), bare);   // season: bare twigs (purple-brown)
-        tex.rgb *= 1 - bare;                                                   // (no light through bare twigs)
+        float3 through = lerp(_TranslucencyColor.rgb * tex.rgb, albedo * float3(1.1, 1.0, 0.6), season) * (1 - bare);   // light through the leaves (none through bare twigs)
         float snow = max(i.tintSnow.y * saturate(n.y * 1.6 - 0.2),          // upper faces only; season snow: thinner, on the
                          RallySnowCover(i.positionWS.y) * 0.45 * (1 - bare) * saturate(n.y * 2.5 - 1));   // flattest faces, not on bare twigs
         albedo = lerp(albedo, _SnowColor.rgb, snow);
@@ -256,7 +308,7 @@ Shader "Rally/Tree"
         float leafShadow = leaf > 0.5 ? lerp(0.3, 1, shadow) : shadow;
         float3 ambient = lerp(_TreeAmbientDown.rgb, _TreeAmbientUp.rgb, n.y * 0.5 + 0.5) * (1 + 0.6 * leaf);
         float3 color = albedo * (light.color * diffuse * leafShadow * (0.55 + 0.45 * ao) + ambient * ao + RallyAdditionalLights(i.positionWS, n, i.positionCS) * ao)
-                     + _TranslucencyColor.rgb * tex.rgb * light.color * back * lerp(0.5, 1, shadow) * (1 - snow);
+                     + through * light.color * back * lerp(0.5, 1, shadow) * (1 - snow);
         color = MixFog(color, ComputeFogFactor(TransformWorldToHClip(i.positionWS).z));
         return half4(color, 1);
     }
@@ -265,17 +317,22 @@ Shader "Rally/Tree"
     Varyings ShadowVert(Attributes v, uint instanceID : SV_InstanceID)
     {
         Varyings o;
-        TreeToWorld(v, instanceID, o.positionWS, o.normalWS, o.tangentWS, o.uv, o.tintSnow);
+        TreeToWorld(v, instanceID, o.positionWS, o.normalWS, o.tangentWS, o.uv, o.tintSnow, o.fade, o.uvB);
         o.positionCS = TransformWorldToHClip(ApplyShadowBias(o.positionWS, o.normalWS, _LightDirection));
         o.color = _Billboard > 0.5 ? float4(1, 0, 1, 1) : v.color;
         return o;
     }
+    // Depth and shadow: the colour pass's cuts (LOD dither, the same impostor frame, alpha with the mip scale, bare leaves).
     half4 ClipFrag(Varyings i) : SV_Target
     {
-        float a = _Billboard > 0.5 ? SAMPLE_TEXTURE2D(_ImpostorMap, sampler_ImpostorMap, i.uv).a
-                : i.color.b > 0.5 ? SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, i.uv).a : 1;
+        float2 dx = ddx(i.uv), dy = ddy(i.uv);
+        float2 uv = PickUV(i);
+        float4 imp = SAMPLE_TEXTURE2D_GRAD(_ImpostorMap, sampler_ImpostorMap, uv, dx, dy);
+        float a = _Billboard > 0.5 ? RallyMipAlpha(imp.a, dx, dy, _ImpostorMap_TexelSize.zw)
+                : i.color.b > 0.5 ? RallyMipAlpha(SAMPLE_TEXTURE2D_GRAD(_BaseMap, sampler_BaseMap, i.uv, dx, dy).a, dx, dy, _BaseMap_TexelSize.zw) : 1;
+        RallyLodClip(i.positionCS.xy, i.fade.xy);
         clip(a - _Cutoff);
-        BareLeaf(i);
+        BareLeaf(i, uv, imp.rgb);
         return 0;
     }
     ENDHLSL

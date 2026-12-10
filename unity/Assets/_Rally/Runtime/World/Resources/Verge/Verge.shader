@@ -6,7 +6,7 @@
 // before they go (no popping). The shadow pass collapses the herbs (only bushes cast). Wind bends the tops; herbs are
 // lit with up-leaning normals and a wrapped diffuse, bushes like a volume; light through the leaves when backlit; snow on
 // top above the snow line (_VergeSnowLine, set by VergeLayer; the trees' rule). Target 3.5 (texture arrays, no SSBOs): the one SubShader runs on
-// GLES 3.0 / WebGL 2.
+// GLES 3.0 / WebGL 2. The cut-out alpha grows a little with the mip level (Foliage.hlsl), the same in every pass.
 Shader "Rally/Verge"
 {
     Properties
@@ -25,11 +25,12 @@ Shader "Rally/Verge"
     #include "../../Shaders/TerrainGround.hlsl"
     #include "../../Shaders/SnowSeason.hlsl"
     #include "../../Shaders/AdditionalLights.hlsl"
+    #include "../../Shaders/Foliage.hlsl"
 
     TEXTURE2D(_BaseMap); SAMPLER(sampler_BaseMap);
     float _VergeSnowLine;
     CBUFFER_START(UnityPerMaterial)
-    float4 _BaseMap_ST, _Fade, _SnowColor;
+    float4 _BaseMap_ST, _Fade, _SnowColor, _BaseMap_TexelSize;
     float _Cutoff, _Wind, _WindSpeed, _Translucency;
     CBUFFER_END
 
@@ -87,8 +88,9 @@ Shader "Rally/Verge"
 
     half4 Frag(Varyings i) : SV_Target
     {
-        float4 tex = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, i.uv.xy);
-        clip(tex.a - _Cutoff);
+        float2 dx = ddx(i.uv.xy), dy = ddy(i.uv.xy);   // before the clip (derivatives next to discarded pixels are undefined)
+        float4 tex = SAMPLE_TEXTURE2D_GRAD(_BaseMap, sampler_BaseMap, i.uv.xy, dx, dy);
+        clip(RallyMipAlpha(tex.a, dx, dy, _BaseMap_TexelSize.zw) - _Cutoff);
         float3 n = normalize(i.normalWS);
         float3 albedo = tex.rgb * i.color.rgb;
         albedo = lerp(albedo, dot(albedo, float3(0.3, 0.55, 0.15)) * float3(1.3, 1.0, 0.62), RallyLeafless(i.positionWS.y));   // dormant: straw
@@ -118,7 +120,8 @@ Shader "Rally/Verge"
     }
     half4 ClipFrag(Varyings i) : SV_Target
     {
-        clip(SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, i.uv.xy).a - _Cutoff);
+        float2 dx = ddx(i.uv.xy), dy = ddy(i.uv.xy);
+        clip(RallyMipAlpha(SAMPLE_TEXTURE2D_GRAD(_BaseMap, sampler_BaseMap, i.uv.xy, dx, dy).a, dx, dy, _BaseMap_TexelSize.zw) - _Cutoff);
         return 0;
     }
     ENDHLSL

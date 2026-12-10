@@ -699,7 +699,7 @@ flowchart LR
   NB --> CUT[pieces: ways cut at region borders]
   CUT --> PL[SmoothPlan per piece<br/>samples per section between anchors<br/>S = raw OSM arc length]
   PL --> FX[fixed: tagged decks · tubes (whole raw way)<br/>water spans (per piece) · border pins (1-D fit ±300 m)]
-  PL --> FIT[NetworkFit: Σ w(h−g)² + λ(class)(h″)²<br/>one variable per shared node]
+  PL --> FIT[NetworkFit: Σ w(h−g)² + λ(class)(h″)²<br/>one variable per shared node<br/>h″ also across way joints (2026-12-10)]
   FX --> FIT
   FIT -->|first fit| TIE[plateaus, one way: a minor road on the outranking road's flat band<br/>pulled to its first-fit height near a shared node, where within 1.5 m]
   TIE -->|second fit| SOL[chains: banded Cholesky<br/>separators: min-degree LDLᵀ]

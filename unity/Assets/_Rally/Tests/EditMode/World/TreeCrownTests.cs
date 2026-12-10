@@ -65,17 +65,18 @@ namespace Rally.Tests.World
             Object.DestroyImmediate(t);
         }
 
-        /// <summary>Per frame of the 4 × 2 atlas: alpha cover of the upper 60 % of the tree's bounding box (the crown).</summary>
+        /// <summary>Per frame of the 4 × 4 atlas (TreeBuilder.Frames 16): alpha cover of the upper 60 % of the tree's bounding box (the crown).</summary>
         [TestCase("birch_impostor.png", 0.45f)]            // was 0.28, now ~0.57
         [TestCase("mountain_birch_impostor.png", 0.32f)]   // was 0.10, now ~0.43
         public void ImpostorCrownIsCovered(string file, float minCover)
         {
             var t = Png(file);
-            int W = t.width, fw = W / 4, fh = t.height / 2;
+            const int cols = 4, rows = 4;
+            int W = t.width, fw = W / cols, fh = t.height / rows;
             var px = t.GetPixels32();
-            for (int k = 0; k < 8; k++)
+            for (int k = 0; k < cols * rows; k++)
             {
-                int x0 = (k % 4) * fw, y0 = (1 - k / 4) * fh;
+                int x0 = (k % cols) * fw, y0 = (rows - 1 - k / cols) * fh;
                 int xmin = int.MaxValue, xmax = -1, ymin = int.MaxValue, ymax = -1;
                 for (int y = 0; y < fh; y++)
                     for (int x = 0; x < fw; x++)

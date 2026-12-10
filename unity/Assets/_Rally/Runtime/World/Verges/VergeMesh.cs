@@ -40,7 +40,7 @@ namespace Rally.World
             foreach (var p in plants)
             {
                 var info = VergeRules.Kinds[(int)p.Kind];
-                float h = info.Height * p.Scale, w = info.Width * p.Scale;
+                float h = info.Height * p.Scale * (p.Stretch > 0 ? p.Stretch : 1f), w = info.Width * p.Scale;
                 tallest = math.max(tallest, h);
                 var rect = CellRect(p.Kind);
                 var c = (Color32)p.Tint;

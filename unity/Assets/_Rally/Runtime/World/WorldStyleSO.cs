@@ -52,6 +52,9 @@ namespace Rally.World
         public bool Vignette = true; [Range(0, 1)] public float VignetteIntensity = 0.25f;
         public bool MotionBlur = true; [Range(0, 1)] public float MotionBlurIntensity = 0.3f;
         [Tooltip("SSAO is a URP Renderer Feature, enabled on the renderer asset in the editor; this only documents the intent")] public bool Ssao = true;
+        [Tooltip("Post anti-aliasing on the game camera, realistic preset only (the retro look keeps its hard pixels): SMAA smooths the cut-out edges of leaves, needles and verge plants (tasks/trees_verge_realism_20261210.md)")]
+        public AntialiasingMode Antialiasing = AntialiasingMode.SubpixelMorphologicalAntiAliasing;
+        public AntialiasingQuality AntialiasingQuality = AntialiasingQuality.Medium;
 
         [Header("Shadows (URP asset)")]
         public int ShadowCascades = 4;
@@ -83,6 +86,16 @@ namespace Rally.World
             }
             ApplyPostProcessing();
             ApplyShadows();
+            ApplyAntialiasing(Camera.main);
+        }
+
+        /// <summary>The camera's post anti-aliasing: <see cref="Antialiasing"/> on the realistic preset, none on the retro one.</summary>
+        public void ApplyAntialiasing(Camera cam)
+        {
+            if (cam == null) return;
+            var data = cam.GetUniversalAdditionalCameraData();
+            data.antialiasing = Mode == Preset.Realistic ? Antialiasing : AntialiasingMode.None;
+            data.antialiasingQuality = AntialiasingQuality;
         }
 
         /// <summary>Writes the stack into the Volume profile (bloom, ACES, vignette, motion blur). SSAO lives on the renderer asset.</summary>

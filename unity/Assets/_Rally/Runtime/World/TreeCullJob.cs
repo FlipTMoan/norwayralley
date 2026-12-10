@@ -7,8 +7,43 @@ using UnityEngine;
 namespace Rally.World
 {
     /// <summary>
+    /// A tree's LOD by its distance and the cross-fade before each switch (tasks/trees_verge_realism_20261210.md, phase 1): in the
+    /// last <see cref="Band"/> metres before a switch (10 % of its distance, at least 8 m) the tree is drawn by both LODs and
+    /// Rally/Tree keeps complementary dithered shares of the pixels (<see cref="Coverage"/>), so a switch is a short dissolve, not a
+    /// pop; the far LOD fades out the same way before the draw distance. Scatter.compute's Cull and Tree.shader are the twins.
+    /// </summary>
+    public static class TreeLod
+    {
+        public const float BandShare = 0.1f, MinBand = 8f;
+
+        public static float Band(float edge) => math.max(MinBand, BandShare * edge);
+
+        /// <summary>0 near … 3 the impostor, from the switch distances (xyz) of <see cref="VegetationSetSO.LodFor"/>.</summary>
+        public static int Lod(float d, float4 ld) => d < ld.x ? 0 : d < ld.y ? 1 : d < ld.z ? 2 : 3;
+
+        /// <summary>The tree is in the band before its LOD's switch, so the next LOD draws it too.</summary>
+        public static bool InFadeBand(float d, float4 ld, int lod)
+        {
+            if (lod >= 3) return false;
+            float e = ld[lod];
+            return d >= e - Band(e);
+        }
+
+        /// <summary>The share of the dither values below which the outgoing LOD keeps a pixel: 1 before the band, 0 at the switch.</summary>
+        public static float FadeT(float edge, float d) => math.saturate((edge - d) / Band(edge));
+
+        /// <summary>The dither range [x, y) a LOD's bucket keeps (Tree.shader _LodFade): from the switch below it to the one above (the draw distance for the impostor).</summary>
+        public static float2 KeepRange(int lod, float d, float4 ld)
+            => new float2(lod > 0 ? FadeT(ld[lod - 1], d) : 0f, FadeT(lod < 3 ? ld[lod] : ld.w, d));
+
+        /// <summary>The share of a tree's pixels that LOD draws at distance d.</summary>
+        public static float Coverage(int lod, float d, float4 ld) { var r = KeepRange(lod, d, ld); return math.max(0f, r.y - r.x); }
+    }
+
+    /// <summary>
     /// CPU twin of Scatter.compute's Cull kernel for the WebGL 2 path: for every tree of the visible tiles, range +
-    /// LOD by distance, a frustum test of its box, and the instance matrix written into its (species, LOD) bucket.
+    /// LOD by distance, a frustum test of its box, and the instance matrix written into its (species, LOD) bucket (and
+    /// the next LOD's too in the cross-fade band, <see cref="TreeLod"/>).
     /// Pure math (no engine calls per tree), so it is Burst-compiled where Burst runs and plain IL2CPP on the web;
     /// VegetationRenderer used to do this loop with GeometryUtility.TestPlanesAABB and Matrix4x4.TRS per tree.
     /// </summary>
@@ -41,11 +76,15 @@ namespace Rally.World
                     float d2 = math.distancesq(world, CamPos);
                     var ld = ProtoLod[(int)t.Species];
                     if (d2 > ld.w * ld.w) continue;
-                    int lod = d2 < ld.x * ld.x ? 0 : d2 < ld.y * ld.y ? 1 : d2 < ld.z * ld.z ? 2 : 3;
+                    float d = math.sqrt(d2);
+                    int lod = TreeLod.Lod(d, ld);
                     int b = (int)t.Species * Lods + lod;
-                    if (BucketCounts[b] >= MaxVisible) continue;
+                    bool fade = TreeLod.InFadeBand(d, ld, lod);   // also drawn by the next LOD, dithered (Tree.shader _LodFade)
+                    if (BucketCounts[b] >= MaxVisible && (!fade || BucketCounts[b + 1] >= MaxVisible)) continue;
                     if (!InFrustum(world + new float3(0, 11 * t.Scale, 0), new float3(8, 12, 8) * t.Scale)) continue;
-                    Matrices[b * MaxVisible + BucketCounts[b]++] = float4x4.TRS(world, quaternion.RotateY(t.Yaw), new float3(t.Scale));
+                    var m = float4x4.TRS(world, quaternion.RotateY(t.Yaw), new float3(t.Scale));
+                    if (BucketCounts[b] < MaxVisible) Matrices[b * MaxVisible + BucketCounts[b]++] = m;
+                    if (fade && BucketCounts[b + 1] < MaxVisible) Matrices[(b + 1) * MaxVisible + BucketCounts[b + 1]++] = m;
                 }
             }
         }

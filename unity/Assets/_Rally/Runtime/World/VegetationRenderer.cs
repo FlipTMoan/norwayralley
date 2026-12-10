@@ -8,7 +8,8 @@ using UnityEngine.Rendering;
 namespace Rally.World
 {
     /// <summary>
-    /// Draws every live tile's trees with RenderMeshIndirect, one draw per (species, LOD) bucket:
+    /// Draws every live tile's trees with RenderMeshIndirect, one draw per (species, LOD) bucket (a tree near a LOD switch is in
+    /// both buckets and dissolves from one into the other: <see cref="TreeLod"/>):
     /// instances live in a GPU store (one slot per atlas slice, TREE_BUDGET each), Scatter.compute fills a
     /// slot when a tile's land cover and carve are in, and per frame its Cull kernel frustum-tests,
     /// LOD-sorts and writes the visible list plus the indirect args. The CPU never touches instances
@@ -53,7 +54,10 @@ namespace Rally.World
         NativeArray<int> bucketCounts, cullTiles;
         NativeArray<float4> cullPlanes, cullLod;
         static readonly int OffsetId = Shader.PropertyToID("_InstanceOffset"), BillboardId = Shader.PropertyToID("_Billboard"), SnowLineId = Shader.PropertyToID("_TreeSnowLine"),
-            DeciduousId = Shader.PropertyToID("_Deciduous");
+            DeciduousId = Shader.PropertyToID("_Deciduous"), LodFadeId = Shader.PropertyToID("_LodFade"), AutumnId = Shader.PropertyToID("_AutumnColor");
+        /// <summary>Autumn colours (Rally/Tree _AutumnColor, LeafSeason): birch and mountain birch golden yellow, the heath shrubs
+        /// (dwarf birch, bilberry) red-orange.</summary>
+        static readonly Color BirchAutumn = new Color(0.85f, 0.70f, 0.12f), ShrubAutumn = new Color(0.66f, 0.27f, 0.12f);
 
         public VegetationRenderer(VegetationSetSO set, ComputeShader scatterShader, TileAtlas coarseAtlas, TreeIndex treeIndex)
         {
@@ -76,6 +80,7 @@ namespace Rally.World
                 materials[b].SetFloat(BillboardId, billboard ? 1 : 0);
                 int species = b / VegetationSetSO.Lods;   // bare in winter (Core/SnowCover, SnowSeason.hlsl); spruce and pine keep their needles
                 materials[b].SetFloat(DeciduousId, species == VegetationSetSO.Birch || species == VegetationSetSO.MountainBirch || species == VegetationSetSO.Shrub ? 1 : 0);
+                materials[b].SetColor(AutumnId, species == VegetationSetSO.Shrub ? ShrubAutumn : BirchAutumn);
                 materials[b].enableInstancing = true;   // the fallback draws with RenderMeshInstanced
                 if (gpu) materials[b].EnableKeyword("_RALLY_INDIRECT"); else materials[b].DisableKeyword("_RALLY_INDIRECT");
             }
@@ -222,6 +227,7 @@ namespace Rally.World
                 cs.SetVector("_CameraPos", cam.transform.position);
                 for (int sp = 0; sp < VegetationSetSO.SpeciesCount; sp++) protoLod[sp] = set.LodFor(sp, DrawDistance);
                 cs.SetVectorArray("_ProtoLod", protoLod);
+                SetLodFade();
                 cs.SetInt("_Capacity", Capacity); cs.SetInt("_Slots", slots); cs.SetInt("_MaxVisible", MaxVisible);
                 cs.SetBuffer(kClear, "_DrawCounts", drawCounts);
                 cs.Dispatch(kClear, 1, 1, 1);
@@ -250,6 +256,7 @@ namespace Rally.World
                 // snow come from the shader (position hash, _TreeSnowLine).
                 var camPos = (float3)cam.transform.position;
                 for (int sp = 0; sp < VegetationSetSO.SpeciesCount; sp++) { protoLod[sp] = set.LodFor(sp, DrawDistance); cullLod[sp] = protoLod[sp]; }
+                SetLodFade();
                 for (int p = 0; p < 6; p++) cullPlanes[p] = new float4((float3)planes[p].normal, planes[p].distance);
                 float snowLine = 0, nearest = float.MaxValue;
                 int tileCount = 0;
@@ -285,6 +292,18 @@ namespace Rally.World
                     rp.shadowCastingMode = b % VegetationSetSO.Lods <= 1 || set.FarShadows ? ShadowCastingMode.On : ShadowCastingMode.Off;
                     Graphics.RenderMeshInstanced(rp, mesh, 0, matrices.GetSubArray(b * MaxVisible, n), n);
                 }
+            }
+        }
+
+        /// <summary>Each bucket's LOD switch below and above it (Tree.shader _LodFade: x the switch into this LOD or −1, y the one out
+        /// of it, the draw distance for the impostor), for the dithered cross-fade (TreeLod).</summary>
+        void SetLodFade()
+        {
+            for (int b = 0; b < Buckets; b++)
+            {
+                var ld = protoLod[b / VegetationSetSO.Lods];
+                int lod = b % VegetationSetSO.Lods;
+                props[b].SetVector(LodFadeId, new Vector4(lod > 0 ? ld[lod - 1] : -1f, lod < 3 ? ld[lod] : ld.w, 0, 0));
             }
         }
 

@@ -185,4 +185,61 @@ Photo references for colour targets: Wikimedia Commons (CC BY-SA, reference only
 
 ## Review
 
-(to be filled after each phase)
+Owner decisions (2026-12-10, via the lead agent): SMAA (FXAA if SMAA fails on WebGL) on the realistic look only, no
+alpha-to-coverage / MSAA now; phase 2's forest wall accepted at ~1–2 ms behind one VEGETATION quality setting.
+
+### Phase 1 (2026-12-10) — done, not committed
+
+- [x] **A. AA**: `Shaders/Foliage.hlsl` `RallyMipAlpha` (+12 % alpha per mip, capped at 6; the importer already preserves
+  coverage, so kept small) in every pass of `Rally/Tree` (cards, impostor) and `Rally/Verge`, derivatives taken before any
+  `clip`. `WorldStyleSO.Antialiasing` = SMAA medium on the game camera (`ApplyAntialiasing(Camera.main)` from `Apply`),
+  `None` on the retro preset. SMAA works on WebGL 2: on the car's outline the hard steps (>60 levels) fell 459 → 350 and
+  the soft ones rose 991 → 1294 in the same shot. MSAA / alpha-to-mask not done (owner).
+- [x] **B. LOD cross-fade**: `TreeLod` (TreeCullJob.cs): band = max(8 m, 10 % of the switch); in the band the tree goes
+  into its bucket and the next; `Scatter.compute` Cull is the GPU twin. `Rally/Tree` gets `_LodFade` per bucket
+  (`VegetationRenderer.SetLodFade`) and keeps the interleaved-gradient-noise pixels in [low, high) in colour, depth and
+  shadow passes; the impostor also fades out over the last 10 % before the draw distance. Tests: an instance in a band is
+  in both buckets, outside in one; coverages of all LODs sum to 1 at every distance. Seen: a tree standing in a band shows a
+  fine stipple in a still frame (the price of dithering without TAA).
+- [x] **C. Impostors**: `TreeBuilder.Frames` 16 (4 × 4, atlas 512 × 1024, importer max size raised so it is not halved);
+  the shader computes the two frames either side of the view and picks one per pixel by a second dither (gradients from
+  the first frame). `TreeCrownTests` reads the 4 × 4 layout (birch crown cover min 0.52, mountain birch 0.41).
+- [x] **E. Colours**: spruce atlas lifted to blue-green, birch olive (`TreeTextures`); stand shade from UTM value noise
+  (512 / 256 m via `_VergeOrigin`, rebase-proof); crown core darker / bluer from vertex AO (×0.86–1). **Leaf season**:
+  `Core/LeafSeason` (own phenology: autumn turn 288 − 3·(lat−58) − 4/100 m (+7 d coast), leaf-out 125 + 3.5·(lat−58) +
+  4/100 m (−5 d coast); colour ramp 30 d, leaf fall 20 d after the turn, fresh green 25 d after leaf-out), `_LeafSeason`
+  eased with `_SnowSeason` in `GameController.Snow`; `LeafSeason.hlsl` twin; bare = max(winter leafless, this). Birch
+  `_AutumnColor` golden, shrub red-orange. The winter model's leafless still starts in early October at Lillehammer
+  ~400 m, so autumn shots there show half-bare birches; the far canopy (terrain shader) stays green in autumn.
+- [x] **G (part). Birch**: downy form default (short sprays out and up, steeper branches, rising side shoots, narrower
+  crown, 18 core sprays); `pendula: true` keeps the old streamers. Triangles unchanged in budget (LOD0 2648, LOD1 898,
+  LOD2 244). `TreeBuilder.RebuildTrees` (menu Rally → Rebuild Tree Art Only) rebuilds trees without the scene / ground art.
+- [x] **F7 (cheap part). Verges**: lupin pink weight 1 → 0.3 (BN), 1.5 → 0.45 (SB/MB), mixed stands 30 % → 12 % pink;
+  lupin / fireweed / far colours at real chroma; palmate leaves under the lupin spikes; `VergeRules.HeightJitter`
+  (±25 % per plant on tall grass, flowers, tufts) through `VergePlant.Stretch`.
+- [x] Tests: EditMode 804 / 804 (new: `LeafSeasonTests` ×3, `TreeCullJobTests` fade band ×2; `TreeCrownTests` updated to 4 × 4).
+- Shots (isolated headless Chrome, dev build, 1600 × 900, WebGL 2): `scratchpad/trees1/shots/{before,after}_*` (first
+  after build) and `scratchpad/trees1/final/before_*`, `final3/after_*` (final build); places: Lillehammer forest road
+  61.155,10.52 (summer, 24 Sep, 2 Jun, 24 Dec, night 23:45), Vinje 59.62,7.99, Sotra 60.345,5.107, Geiranger golden hour.
+  Browser shots wait for the car tile's `trees placed` + 20 s (lessons 2026-12-10). Final set: `final/before_*` vs
+  `final4/after_*` (build 2) and `final5/after_*` (build 3, autumn colour); drive strips `strip/{before,after}_drive_d0..7`.
+- What the shots show: birches olive and upright (no weeping-willow streamers) in summer at Lillehammer, Vinje and
+  Geiranger; spruce a little lighter and bluer; verges with mixed heights and fewer, less neon pink spikes (inland the pink
+  ones are mostly fireweed, which is pink); winter (24 Dec) and night with headlights unchanged in kind (bare birches,
+  needles kept, verge plants gone under snow, plants lit in the beams); car and window outlines visibly smoother (SMAA).
+  A tree in a cross-fade band shows a fine stipple in a still frame.
+- **Not met / open**: (1) autumn yellow hardly shows at the Lillehammer forest road on 24 Sep / 1 Oct: the winter model's
+  `SnowCover.Leafless` (snow window + 40 days) already thins the birches there in September, so they read as pinkish twigs
+  with beige leaves; suggestion: let `LeafSeason` own deciduous autumn bareness (and the verge dormancy start) and keep
+  `SnowCover` for snow, after agreeing it with the winter-look owner. (2) Frame time: see below; the absolute budget could
+  not be checked. (3) WebGPU not tested (headless Chrome here runs ANGLE GL = WebGL 2 only). (4) Sotra had no trees /
+  verges in any run (its live map features did not arrive). (5) The 2-s drive strips cannot prove "no pops" frame by frame;
+  the cross-fade is proven by the tests (coverage sums to 1, both buckets in the band) and stills.
+- **Frame time** (60 s `&bench&probe`, 1600 × 900, WebGL 2, ABBA with warm caches; the GPU was shared with another
+  Chrome rendering continuously, so frames were ~75–85 ms instead of ~8 ms and only the relative change means anything):
+  forest road 61.155,10.52 (Jul 13:00): avg 81.5 / 78.0 → 84.6 / 85.3 ms (+6.5 %), p95 145 / 147 → 163 / 163 ms (+12 %),
+  trees drawn ~2030 → ~2100 (+3.5 %, the band duplicates); Geiranger village, golden hour: avg 73.9 / 71.9 → 74.8 / 72.5
+  (+1 %), p95 135 / 138 → 138 / 139 (+1.5 %). CPU `.veg.render` 145 ms over the drive. The forest-road rise is GPU
+  (SMAA's three full-screen passes and the double-drawn band trees on a contended GPU); re-bench on a quiet GPU before
+  deciding, and if it holds, the cheapest lever is SMAA quality Low or FXAA on the VEGETATION LOW tier (phase 2).
+- Kartverket's elevation WCS answered HTTP 500 / 404 from ~16:10 UTC, so later loads used profiles with the area cached.

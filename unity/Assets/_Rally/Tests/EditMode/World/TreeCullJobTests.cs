@@ -45,5 +45,68 @@ namespace Rally.Tests.World
             for (int i = 0; i < 16; i++) Assert.AreEqual(expected[i], m[i], 1e-4f);
             inst.Dispose(); counts.Dispose(); origins.Dispose(); tiles.Dispose(); planes.Dispose(); lod.Dispose(); bucketCounts.Dispose(); matrices.Dispose();
         }
+
+        /// <summary>Runs the job over trees at the given distances along +z (one species, LOD switches 40 / 100 / 300, draw distance 900).</summary>
+        static int[] Bin(params float[] z)
+        {
+            const int lods = 4, maxVisible = 8;
+            var inst = new NativeArray<TreeInstance>(z.Length, Allocator.TempJob);
+            var counts = new NativeArray<int>(1, Allocator.TempJob);
+            var origins = new NativeArray<float4>(1, Allocator.TempJob);
+            var tiles = new NativeArray<int>(1, Allocator.TempJob);
+            var planes = new NativeArray<float4>(6, Allocator.TempJob);
+            var lod = new NativeArray<float4>(1, Allocator.TempJob);
+            var bucketCounts = new NativeArray<int>(lods, Allocator.TempJob);
+            var matrices = new NativeArray<Matrix4x4>(lods * maxVisible, Allocator.TempJob);
+            for (int i = 0; i < z.Length; i++) inst[i] = new TreeInstance { Pos = new float3(0, 0, z[i]), Scale = 1 };
+            counts[0] = z.Length;
+            lod[0] = new float4(40, 100, 300, 900);
+            planes[0] = new float4(0, 0, 1, 0);
+            for (int p = 1; p < 6; p++) planes[p] = new float4(0, 1, 0, 1e5f);
+            new TreeCullJob
+            {
+                Capacity = z.Length, MaxVisible = maxVisible, Lods = lods, TileCount = 1, CamPos = float3.zero,
+                Instances = inst, Counts = counts, Origins = origins, Tiles = tiles, Planes = planes, ProtoLod = lod,
+                BucketCounts = bucketCounts, Matrices = matrices,
+            }.Run();
+            var result = bucketCounts.ToArray();
+            inst.Dispose(); counts.Dispose(); origins.Dispose(); tiles.Dispose(); planes.Dispose(); lod.Dispose(); bucketCounts.Dispose(); matrices.Dispose();
+            return result;
+        }
+
+        [Test]
+        public void ATreeInTheBandBeforeASwitchIsDrawnByBothLods_OutsideByOne()
+        {
+            // Bands: 32–40 (8 m minimum), 90–100 (10 %), 270–300; the impostor fades out over 810–900 but has no next LOD.
+            CollectionAssert.AreEqual(new[] { 1, 0, 0, 0 }, Bin(20), "LOD 0 only");
+            CollectionAssert.AreEqual(new[] { 1, 1, 0, 0 }, Bin(36), "0 → 1 band");
+            CollectionAssert.AreEqual(new[] { 0, 1, 0, 0 }, Bin(60), "LOD 1 only");
+            CollectionAssert.AreEqual(new[] { 0, 1, 1, 0 }, Bin(95), "1 → 2 band");
+            CollectionAssert.AreEqual(new[] { 0, 0, 1, 1 }, Bin(280), "2 → impostor band");
+            CollectionAssert.AreEqual(new[] { 0, 0, 0, 1 }, Bin(850), "impostor fading out");
+            CollectionAssert.AreEqual(new[] { 0, 0, 0, 0 }, Bin(901), "beyond the draw distance");
+        }
+
+        [Test]
+        public void TheTwoLodsOfABandShareThePixelsWithoutGapOrOverlap()
+        {
+            var ld = new float4(40, 100, 300, 900);
+            for (float d = 0; d < 800; d += 0.5f)
+            {
+                float sum = 0;
+                for (int l = 0; l < 4; l++)
+                {
+                    float c = TreeLod.Coverage(l, d, ld);
+                    if (c > 0) Assert.IsTrue(l == TreeLod.Lod(d, ld) || (l == TreeLod.Lod(d, ld) + 1 && TreeLod.InFadeBand(d, ld, l - 1)),
+                                             $"LOD {l} draws at {d} m but the cull does not put the tree in its bucket");
+                    sum += c;
+                }
+                Assert.AreEqual(1f, sum, 1e-5f, $"coverage at {d} m");
+            }
+            Assert.AreEqual(1f, TreeLod.Coverage(0, 31.9f, ld), 1e-6f, "before the band: all LOD 0");
+            Assert.AreEqual(0.5f, TreeLod.Coverage(0, 36f, ld), 1e-5f, "half way through the 8 m band");
+            Assert.AreEqual(0.5f, TreeLod.Coverage(3, 855f, ld), 1e-5f, "the impostor half gone 45 m before the draw distance");
+            Assert.AreEqual(0f, TreeLod.Coverage(3, 900f, ld), 1e-6f);
+        }
     }
 }

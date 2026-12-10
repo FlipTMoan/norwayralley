@@ -7,7 +7,8 @@
 //   bare rock, above the shrub band). Species from SR16 (1 spruce → 0, 2 pine → 1, 3 deciduous → 2 birch),
 //   bog pines and heath shrubs by class, mountain birch (3) toward the tree line and shrubs (4) above it.
 // Cull: per frame, every stored instance → frustum + distance → LOD bucket (species × 4 LODs), written
-//   with its world position (tile origin added) for RenderMeshIndirect.
+//   with its world position (tile origin added) for RenderMeshIndirect; in the cross-fade band before a switch
+//   also into the next LOD's bucket (TreeCullJob.cs TreeLod, the CPU twin).
 #pragma kernel ScatterTile
 #pragma kernel ClearCounts
 #pragma kernel Cull
@@ -133,11 +134,17 @@ void Cull(uint3 id : SV_DispatchThreadID)
         if (dot(_FrustumPlanes[p].xyz, world + float3(0, 10 * t.scale, 0)) + _FrustumPlanes[p].w < -radius) return;
     uint lod = d < ld.x ? 0 : d < ld.y ? 1 : d < ld.z ? 2 : 3;
     uint bucket = t.species * 4 + lod;
+    t.pos = world;
     uint idx;
     InterlockedAdd(_DrawCounts[bucket], 1, idx);
-    if (idx >= (uint)_MaxVisible) return;
-    t.pos = world;
-    _Visible[bucket * _MaxVisible + idx] = t;
+    if (idx < (uint)_MaxVisible) _Visible[bucket * _MaxVisible + idx] = t;
+    // TreeLod.InFadeBand: in the last 10 % (>= 8 m) before the switch the next LOD draws the tree too; Tree.shader dithers the two.
+    float edge = lod == 0 ? ld.x : lod == 1 ? ld.y : ld.z;
+    if (lod < 3 && d >= edge - max(8.0, 0.1 * edge))
+    {
+        InterlockedAdd(_DrawCounts[bucket + 1], 1, idx);
+        if (idx < (uint)_MaxVisible) _Visible[(bucket + 1) * _MaxVisible + idx] = t;
+    }
 }
 
 [numthreads(32, 1, 1)]

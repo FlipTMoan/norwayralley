@@ -571,6 +571,8 @@ system (F2).
 Stopped on a stage (under 1 km/h, on the ground, not wrecked) with a flat tyre or a leaking radiator, a panel above the speed
 offers **CHANGE WHEEL (T)** and **PATCH RADIATOR (F)** (gamepad X / Y; click or tap the buttons). Each can be used **once
 per stage**; afterwards it shows greyed (`SPARE USED`, `RADIATOR PATCHED`). The panel goes away as soon as the car moves.
+Each button carries a tools icon (a wrench crossed with a screwdriver, `UI/ToolsIcon.cs`, drawn as vectors with Painter2D in
+the button's text colour, so it stays sharp on a phone; 2026-12-10, owner).
 
 - **Change wheel:** fits the spare on one flat, the first in the order front-left, front-right, rear-left, rear-right (a
   front flat pulls the steering hardest). **+60 s** on the clock (`RoadsideRepair.WheelPenaltySeconds`).
@@ -587,30 +589,6 @@ Keys 1 and 2 were not used: they pick the cameras.
 The garage car prefabs have no smoke or spark emitters, so `CarDamageVisual` builds them at start with the exhaust's smoke
 material. `PreviewShots -previewDamage` renders a car with all three kinds of damage.
 
-## Log window
-
-The log starts minimised to the **LOG bar** at the bottom left (above the speed; higher on a phone). While driving it is hidden
-as long as loading keeps up and comes back when loading falls behind for a second (road ahead not ready, car held, world
-under 90 %), going again 3 s after it has caught up (`LogBarRule`); on the start screen and while loading it always shows. Its
-progress bar shows how much of the world is in. While loading it is one bar that never falls back: the first half is the
-start area the route is chosen in (`LOADING 30% · start area`), the second half the **start buffer**: how far along the
-Each button carries a tools icon (a wrench crossed with a screwdriver, `UI/ToolsIcon.cs`, drawn as vectors with Painter2D in
-the button's text colour, so it stays sharp on a phone; 2026-12-10, owner).
-route the ground and roads must be ready before START ENGINE (`LOADING 82% · road 1.8 km ahead`). The game works the buffer out from how fast this device and
-connection loaded the start area (`Gameplay/StartBuffer`, `StreamRates`), so a fast machine with a warm cache starts
-with a short buffer and a slow one waits longer. While driving it shows every tile the stream wants around the car and
-the road ready ahead (`WORLD 85% · 2.4 km ready · terrain 37/41 · roads 30/37 · 3 queued`; `catching up` while the
-stream gets more of the frame). If the car is about to reach road that is not drawn yet, the game stops it briefly
-with **LOADING AHEAD** on the status line and the stage clock paused. The log says why (`stream: LOADING AHEAD hold
-…`). The LOG bar also shows the warnings written since the window was last open in red. Click the bar or press **F2** to open the scrolling log (X or F2 minimises it): tile requests and
-readiness, OSM road/feature counts, SR16 forest rasters, trees placed and cache hits and misses, every download with where it
-came from (`net: github …` from the game's own site on GitHub Pages, i.e. the data bundle; `net: source …` from NVDB, Overpass,
-Kartverket, MET, OSRM …), with filter chips (ALL, TILES, OVERLAYS, CACHE = local cache, GITHUB, SOURCES, WARN),
-FOLLOW (stick to the newest line) and COPY (visible lines to the clipboard). The same lines go to the browser
-console with a `[rally]` prefix. Source: `Runtime/UI/LogWindow.cs`, `Runtime/Core/RallyLog.cs`.
-Lines starting with `collision:` say why the car stopped: every hit (tree with its trunk size, building), damage steps,
-water under the car (and whether it was on the road), and any slow-down of more than 15 km/h in 0.2 s without brake or
-handbrake, with the surface, water, ground and contact at that moment (`Runtime/Vehicle/CarDiagnostics.cs`).
 ## Speed-limit sign, RECOVER and the welcome card
 
 Three helpers after coastlinedrive.com (2026-12-10, plan `tasks/hud_coastline_20261210.md`; `GameController.Assist.cs`):
@@ -638,6 +616,28 @@ Three helpers after coastlinedrive.com (2026-12-10, plan `tasks/hud_coastline_20
   ignored for its first 0.4 s, so the Enter that started the countdown does not close it). **WELCOME** in the help bar
   shows it again.
 
+## Log window
+
+The log starts minimised to the **LOG bar** at the bottom left (above the speed; higher on a phone). While driving it is hidden
+as long as loading keeps up and comes back when loading falls behind for a second (road ahead not ready, car held, world
+under 90 %), going again 3 s after it has caught up (`LogBarRule`); on the start screen and while loading it always shows. Its
+progress bar shows how much of the world is in. While loading it is one bar that never falls back: the first half is the
+start area the route is chosen in (`LOADING 30% · start area`), the second half the **start buffer**: how far along the
+route the ground and roads must be ready before START ENGINE (`LOADING 82% · road 1.8 km ahead`). The game works the buffer out from how fast this device and
+connection loaded the start area (`Gameplay/StartBuffer`, `StreamRates`), so a fast machine with a warm cache starts
+with a short buffer and a slow one waits longer. While driving it shows every tile the stream wants around the car and
+the road ready ahead (`WORLD 85% · 2.4 km ready · terrain 37/41 · roads 30/37 · 3 queued`; `catching up` while the
+stream gets more of the frame). If the car is about to reach road that is not drawn yet, the game stops it briefly
+with **LOADING AHEAD** on the status line and the stage clock paused. The log says why (`stream: LOADING AHEAD hold
+…`). The LOG bar also shows the warnings written since the window was last open in red. Click the bar or press **F2** to open the scrolling log (X or F2 minimises it): tile requests and
+readiness, OSM road/feature counts, SR16 forest rasters, trees placed and cache hits and misses, every download with where it
+came from (`net: github …` from the game's own site on GitHub Pages, i.e. the data bundle; `net: source …` from NVDB, Overpass,
+Kartverket, MET, OSRM …), with filter chips (ALL, TILES, OVERLAYS, CACHE = local cache, GITHUB, SOURCES, WARN),
+FOLLOW (stick to the newest line) and COPY (visible lines to the clipboard). The same lines go to the browser
+console with a `[rally]` prefix. Source: `Runtime/UI/LogWindow.cs`, `Runtime/Core/RallyLog.cs`.
+Lines starting with `collision:` say why the car stopped: every hit (tree with its trunk size, building), damage steps,
+water under the car (and whether it was on the road), and any slow-down of more than 15 km/h in 0.2 s without brake or
+handbrake, with the surface, water, ground and contact at that moment (`Runtime/Vehicle/CarDiagnostics.cs`).
 
 ### Load check
 
@@ -790,6 +790,7 @@ NATIONAL TOURIST ROUTES on the CHOOSE ROUTE screen (NVDB 777): SEARCH narrows th
 | `H` / `F1` | Help screen (controls, HUD, stage types, data credits); pauses the game unless a friends room is open |
 | `F10` / `F3` | Debug window (phone: three quick taps on the speed) |
 | `T` / `F` | Roadside repair when stopped: spare wheel / radiator patch, once each per stage (gamepad X / Y; see "Roadside repair") |
+| `Backspace` | RECOVER: back onto the nearest road, standing in the right-hand lane facing the way to go; +5 s on a stage (gamepad View / Back, the **RECOVER** button; see "Speed-limit sign, RECOVER and the welcome card") |
 | `F8` (debug window open) | Testing aid: bursts the front-left tyre and holes the radiator |
 | `F2` | Log window (open / minimise to the LOG bar) |
 | `Esc` | Close the help screen or CHOOSE ROUTE, or back to the start screen (also the **MENU** button); while driving it pauses there and START ENGINE carries on |
@@ -812,7 +813,6 @@ itself. Outside the web build (the editor) the screen does not exist. Type a tow
 and villages first, shown as "Hovden — tettsted, Bykle"; ↑ ↓ Enter Esc) or click the map (start, then finish);
 pins snap to the nearest road of the chosen profile within 1 km (the map places no pins itself; yours stay between visits),
 with both set a "Name this route" field keeps the route in MY ROUTES under the typed name (SAVE ROUTE, Enter, or GENERATE ROUTE),
-| `Backspace` | RECOVER: back onto the nearest road, standing in the right-hand lane facing the way to go; +5 s on a stage (gamepad View / Back, the **RECOVER** button; see "Speed-limit sign, RECOVER and the welcome card") |
 GENERATE ROUTE and FREE DRIVE HERE (from the S pin; without one it asks for a START) load the stage and update the address bar so it can be shared. The start screen also has
 SETTINGS (gearbox, sliding 0–3, time, tyres …, saved in the browser) and the local cache size with CLEAR. **MY ROUTES** (on the CHOOSE
 ROUTE screen, under the map, with SEARCH): a route made from START and FINISH place names is kept when it is generated, a pin route with

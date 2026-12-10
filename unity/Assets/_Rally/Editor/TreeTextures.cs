@@ -79,7 +79,8 @@ namespace Rally.Editor
         /// </summary>
         public static void Spruce(Canvas c, Random r)
         {
-            var dark = new Color(0.11f, 0.21f, 0.10f); var mid = new Color(0.19f, 0.31f, 0.13f); var tipC = new Color(0.34f, 0.47f, 0.18f);
+            // Dark blue-green, not black (2026-12-10, trees_verge_realism phase 1: was 0.11/0.21/0.10 … 0.34/0.47/0.18).
+            var dark = new Color(0.14f, 0.24f, 0.17f); var mid = new Color(0.20f, 0.32f, 0.21f); var tipC = new Color(0.31f, 0.43f, 0.23f);
             var twigC = new Color(0.30f, 0.20f, 0.12f);
             for (int cell = 0; cell < 2; cell++)
             {
@@ -191,7 +192,8 @@ namespace Rally.Editor
         /// </summary>
         public static void Birch(Canvas c, Random r)
         {
-            var l0 = new Color(0.30f, 0.46f, 0.14f); var l1 = new Color(0.50f, 0.64f, 0.22f); var l2 = new Color(0.58f, 0.66f, 0.30f);
+            // Summer birch is olive green, not lime (2026-12-10, trees_verge_realism phase 1: was 0.30/0.46/0.14 … 0.58/0.66/0.30).
+            var l0 = new Color(0.26f, 0.38f, 0.13f); var l1 = new Color(0.42f, 0.53f, 0.19f); var l2 = new Color(0.50f, 0.57f, 0.26f);
             var twigC = new Color(0.22f, 0.16f, 0.14f);
             for (int cell = 0; cell < 2; cell++)
             {

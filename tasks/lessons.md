@@ -963,6 +963,17 @@
 - Rally/Smoke has no shadows: anything lit by it in a shaded street takes the low sun's colour. Pale effects (snow, dust)
   need mostly sky light.
 
+## 2026-12-10 — tree/verge phase 1: browser shots taken before the world was there
+- The first after-shots showed no trees or verges at Vinje / Sotra / Lillehammer and looked like a regression; the logs
+  showed the car tile's `trees placed` line came 30–80 s after `start buffer met` (live map features), and verge cells
+  build after that. A slower load in one build looked like "verges gone after the second load".
+- An A/B of the same three loads with a 20 s settle showed verges in both builds: timing, not code. Rule: before taking a
+  look-shot, wait for the car tile's `overlay: Coarse(...) N trees placed` line and then ~20 s for the verge cells; check
+  the shot's own log for that line before comparing builds.
+- Two other agents' headless Chromes (benches) had the GPU at 100 %: my loads stalled and my shots would have spoiled
+  their benches. Rule: check `ps … remote-debugging-port` and `nvidia-smi` before a shot or bench run; benches go ABBA
+  (before, after, after, before) when the GPU cannot be had alone, and say so with the numbers.
+
 ## 2026-12-10 — steering and sliding: a fast sim harness, and a balance that drifted on a cross-fall
 - Tuning the car sim through Unity EditMode runs costs ~5 min a run. The pure sim (`CarSim`, `CarSpec`, `CarState`, `CarDamage`,
   `TyreGrip`, `WallBox`, `CarInput`, `Garage`, `ScriptedDriver`) compiles outside Unity with the editor's own Roslyn

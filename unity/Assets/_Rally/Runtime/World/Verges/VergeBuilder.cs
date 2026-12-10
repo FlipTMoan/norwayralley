@@ -171,7 +171,8 @@ namespace Rally.World
                 var q = VergeRules.NoiseCoord(e, nn);
                 bool ok = shrubs ? VergeRules.Shrub(site, g, q, out kind, out scale, out tint) : VergeRules.Herb(site, g, q, out kind, out scale, out tint);
                 if (!ok || Obstructed(s, e, nn, clear)) continue;
-                output.Add(new VergePlant { Pos = p, Kind = kind, Scale = scale, Yaw = VergeRules.Rand(g, 3) * 6.2831853f, Rank = VergeRules.Rand(g, 4), Tint = tint });
+                output.Add(new VergePlant { Pos = p, Kind = kind, Scale = scale, Yaw = VergeRules.Rand(g, 3) * 6.2831853f, Rank = VergeRules.Rand(g, 4), Tint = tint,
+                                            Stretch = VergeRules.HeightJitter(kind, g) });
                 res.Plants++;
             }
             return res;

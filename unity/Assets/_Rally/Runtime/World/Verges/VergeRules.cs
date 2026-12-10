@@ -31,6 +31,8 @@ namespace Rally.World
         /// <summary>Thinning order for the distance fade: the plant goes when the fade's density falls under it.</summary>
         public float Rank;
         public Color32 Tint;
+        /// <summary>Height × this on top of <see cref="Scale"/> (<see cref="VergeRules.HeightJitter"/>; 0 counts as 1).</summary>
+        public float Stretch;
     }
 
     /// <summary>The ground at one verge point, as the rules need it.</summary>
@@ -83,8 +85,8 @@ namespace Rally.World
             var k = new KindInfo[FirstShrub + 10];
             k[(int)VergeKind.Mown] = K(0.22f, 0.9f); k[(int)VergeKind.TallGrass] = K(0.7f, 0.85f); k[(int)VergeKind.DryGrass] = K(0.45f, 0.75f, 0.6f, 0.58f, 0.35f);
             k[(int)VergeKind.AlpineTuft] = K(0.18f, 0.5f, 0.45f, 0.45f, 0.3f);
-            k[(int)VergeKind.Lupin] = K(0.95f, 0.6f, 0.42f, 0.36f, 0.78f); k[(int)VergeKind.LupinPink] = K(0.95f, 0.6f, 0.88f, 0.6f, 0.78f);
-            k[(int)VergeKind.Fireweed] = K(1.25f, 0.6f, 0.86f, 0.38f, 0.62f); k[(int)VergeKind.CowParsley] = K(1.0f, 0.9f, 0.95f, 0.95f, 0.9f);
+            k[(int)VergeKind.Lupin] = K(0.95f, 0.6f, 0.40f, 0.38f, 0.70f); k[(int)VergeKind.LupinPink] = K(0.95f, 0.6f, 0.84f, 0.58f, 0.74f);
+            k[(int)VergeKind.Fireweed] = K(1.25f, 0.6f, 0.78f, 0.40f, 0.60f); k[(int)VergeKind.CowParsley] = K(1.0f, 0.9f, 0.95f, 0.95f, 0.9f);
             k[(int)VergeKind.Buttercup] = K(0.6f, 0.6f, 0.95f, 0.85f, 0.2f); k[(int)VergeKind.RedCampion] = K(0.6f, 0.5f, 0.88f, 0.32f, 0.48f);
             k[(int)VergeKind.Yarrow] = K(0.5f, 0.5f, 0.92f, 0.9f, 0.85f); k[(int)VergeKind.OxeyeDaisy] = K(0.5f, 0.55f, 0.95f, 0.95f, 0.85f);
             k[(int)VergeKind.Harebell] = K(0.38f, 0.42f, 0.48f, 0.52f, 0.88f); k[(int)VergeKind.Cranesbill] = K(0.6f, 0.6f, 0.58f, 0.48f, 0.88f);
@@ -124,11 +126,11 @@ namespace Rally.World
         public static readonly Palette[] Palettes =
         {
             new Palette { Name = "lowland south and east (BN)", FlowerShare = 0.6f, ShrubDensity = 0.3f,
-                Flowers = new[] { (VergeKind.CowParsley, 3f), (VergeKind.Lupin, 2f), (VergeKind.LupinPink, 1f), (VergeKind.Cranesbill, 1.5f), (VergeKind.Vetch, 1.5f),
+                Flowers = new[] { (VergeKind.CowParsley, 3f), (VergeKind.Lupin, 2f), (VergeKind.LupinPink, 0.3f), (VergeKind.Cranesbill, 1.5f), (VergeKind.Vetch, 1.5f),
                     (VergeKind.RedClover, 1.5f), (VergeKind.Yarrow, 1.5f), (VergeKind.OxeyeDaisy, 1.5f), (VergeKind.Buttercup, 1f), (VergeKind.Fireweed, 0.7f), (VergeKind.Meadowsweet, 0.5f) },
                 Shrubs = new[] { (VergeKind.DogRose, 2f), (VergeKind.Raspberry, 2f), (VergeKind.Hazel, 2f), (VergeKind.Rowan, 1f), (VergeKind.GreyAlder, 1.5f), (VergeKind.BirchSapling, 1f) } },
             new Palette { Name = "inland valleys and Trøndelag (SB, MB)", FlowerShare = 0.6f, ShrubDensity = 0.32f,
-                Flowers = new[] { (VergeKind.Lupin, 3f), (VergeKind.LupinPink, 1.5f), (VergeKind.Fireweed, 2.5f), (VergeKind.CowParsley, 1.5f), (VergeKind.Buttercup, 2f),
+                Flowers = new[] { (VergeKind.Lupin, 3f), (VergeKind.LupinPink, 0.45f), (VergeKind.Fireweed, 2.5f), (VergeKind.CowParsley, 1.5f), (VergeKind.Buttercup, 2f),
                     (VergeKind.RedClover, 1f), (VergeKind.Harebell, 1f), (VergeKind.Yarrow, 1.5f), (VergeKind.RedCampion, 1f) },
                 Shrubs = new[] { (VergeKind.GreyAlder, 2f), (VergeKind.Willow, 2f), (VergeKind.BirchSapling, 2f), (VergeKind.Rowan, 1f), (VergeKind.Juniper, 1.5f), (VergeKind.Raspberry, 1.5f) } },
             new Palette { Name = "north boreal and the north (NB, north of 65.5° N)", FlowerShare = 0.55f, ShrubDensity = 0.35f, GrassTint = new Color(0.95f, 1.02f, 0.95f),
@@ -255,6 +257,13 @@ namespace Rally.World
         /// </summary>
         public const float FlowerScale = 0.85f;
 
+        /// <summary>
+        /// Height × this per plant (2026-12-10): ±25 % on the tall grass, flowers and alpine tufts so a drift is not one height;
+        /// the mown strip and the bushes (which have their own scale) stay 1.
+        /// </summary>
+        public static float HeightJitter(VergeKind kind, int2 lattice)
+            => IsShrub(kind) || kind == VergeKind.Mown ? 1f : 0.75f + 0.5f * Rand(lattice, 17);
+
         public static bool Herb(in VergeSite s, int2 lattice, float2 q, out VergeKind kind, out float scale, out Color tint)
         {
             kind = VergeKind.Mown; scale = 1f; tint = Color.white;
@@ -282,7 +291,7 @@ namespace Rally.World
             if (share > 0 && Drift(q) > 1f - share && Rand(lattice, 14) < 0.95f)
             {
                 kind = Pick(bog && s.Region < VergeRegion.LowAlpine ? BogFlowers : pal.Flowers, PatchPick(q), s);
-                if (kind == VergeKind.Lupin && Rand(lattice, 15) < 0.3f) kind = VergeKind.LupinPink;   // mixed stands
+                if (kind == VergeKind.Lupin && Rand(lattice, 15) < 0.12f) kind = VergeKind.LupinPink;   // mixed stands: mostly blue-violet (hagelupin)
                 scale = size * FlowerScale;
                 tint = new Color(shade, shade, shade);
                 return true;

@@ -18,13 +18,14 @@ namespace Rally.Editor
     /// colour: r ambient occlusion, g branch flex, b 1 = foliage, a lower → upper bark), so a (species, LOD) bucket is
     /// still one indirect or instanced draw. Foliage normals point out of the crown so a crown shades as a volume.
     /// Budgets (triangles): LOD 0 ≤ ~3000, LOD 1 ~800, LOD 2 ~200, then the impostor quad (2).
-    /// The impostor renders LOD 0 from <see cref="Frames"/> azimuths into a 4 × 2 atlas (albedo × AO and frame-space
+    /// The impostor renders LOD 0 from <see cref="Frames"/> azimuths into a 4 × 4 atlas (albedo × AO and frame-space
     /// normals); without a graphics device (batch mode with -nographics) it falls back to two crossed quads of LOD 2's
     /// foliage, which the renderer draws like any mesh LOD.
     /// </summary>
     public static class TreeBuilder
     {
-        public const int Frames = 8, FrameCols = 4, FrameRows = 2, FrameW = 128, FrameH = 256, Tex = 512;
+        /// <summary>Impostor frames: 16 azimuths in a 4 × 4 atlas (was 8 in 4 × 2), the shader blends the two nearest (dithered).</summary>
+        public const int Frames = 16, FrameCols = 4, FrameRows = 4, FrameW = 128, FrameH = 256, Tex = 512;
 
         /// <summary>Species description: mesh height at scale 1, trunk radius, LOD switch distances.</summary>
         sealed class Spec
@@ -35,6 +36,20 @@ namespace Rally.Editor
             public Color Foliage = Color.white, Bark = Color.white, Translucency;
             public Func<int, MeshBuilder> Build;
             public string Textures;              // whose textures (mountain birch reuses birch; the shrub has its own leaves on birch bark)
+        }
+
+        /// <summary>
+        /// Rebuild only the trees (meshes, impostors, materials, bark and foliage textures) into the vegetation set, without
+        /// SceneBuilder's scene, ground art and other materials: <c>-executeMethod Rally.Editor.TreeBuilder.RebuildTrees</c> with a
+        /// display (the impostor bake needs a graphics device).
+        /// </summary>
+        [MenuItem("Rally/Rebuild Tree Art Only")]
+        public static void RebuildTrees()
+        {
+            var set = AssetDatabase.LoadAssetAtPath<VegetationSetSO>("Assets/_Rally/Settings/VegetationSet.asset");
+            if (set == null) throw new Exception("VegetationSet.asset missing");
+            Build(set, "Assets/_Rally/Settings/Trees", true);
+            AssetDatabase.SaveAssets();
         }
 
         public static void Build(VegetationSetSO set, string dir, bool force)
@@ -229,9 +244,10 @@ namespace Rally.Editor
             ProcTex.Dilate(albedo, W, H, 6);
             ProcTex.Dilate(normals, W, H, 6);
             for (int i = 0; i < normals.Length; i++) normals[i].a = 1;
-            var alb = ProcTex.SavePng($"{dir}/{sp.File}_impostor.png", albedo, W, H, imp => ProcTex.Colour(imp, 512, cutout: true, clamp: true));
+            int size = Mathf.Max(W, H);   // 512 × 1024 for 4 × 4 frames: the importer must not halve it
+            var alb = ProcTex.SavePng($"{dir}/{sp.File}_impostor.png", albedo, W, H, imp => ProcTex.Colour(imp, size, cutout: true, clamp: true));
             // Frame-space normals are data, not a tangent-space normal map: linear, uncompressed-ish, no NormalMap packing.
-            var nrm = ProcTex.SavePng($"{dir}/{sp.File}_impostor_n.png", normals, W, H, imp => { ProcTex.Colour(imp, 512, clamp: true); imp.sRGBTexture = false; });
+            var nrm = ProcTex.SavePng($"{dir}/{sp.File}_impostor_n.png", normals, W, H, imp => { ProcTex.Colour(imp, size, clamp: true); imp.sRGBTexture = false; });
             return (alb, nrm, halfW * 2);
         }
 
@@ -455,11 +471,13 @@ namespace Rally.Editor
         }
 
         /// <summary>
-        /// Birch (bjørk): slender white trunk with a black base, leaning a little, an oval crown of ascending branches
-        /// that arch over, each with side branches, all hung with drooping twig sprays (Betula pendula / pubescens) that
-        /// overlap into a full crown; a few sprays in the crown's core so it does not read as sparse arms. 15 m at scale 1.
+        /// Birch (bjørk): slender white trunk with a black base, leaning a little, an oval crown of ascending branches,
+        /// each with side branches, set with twig sprays that overlap into a full crown, and more sprays in the crown's core
+        /// so it is a dense oval, not sparse arms. The default is the downy birch (Betula pubescens, Norway's commonest:
+        /// short upright twiggy sprays, steeper branches, a narrower crown); <paramref name="pendula"/> gives the silver birch's
+        /// long hanging streamers (the only form before 2026-12-10; it read as a weeping willow at a distance). 15 m at scale 1.
         /// </summary>
-        static MeshBuilder Birch(int lod, int seed)
+        static MeshBuilder Birch(int lod, int seed, bool pendula = false)
         {
             var r = new Random(seed);
             var mb = new MeshBuilder();
@@ -481,13 +499,15 @@ namespace Rally.Editor
             int twigs = lod == 0 ? 8 : lod == 1 ? 6 : 4;
             float size = lod == 0 ? 1.25f : lod == 1 ? 1.8f : 2.8f;
             float az0 = R(r, 0, 6.28f);
-            // A drooping twig spray hanging from `at`, outward along `h`; LOD 0 and 1 add a second card across it.
+            // A twig spray from `at`, outward along `h`: downy birch out and a little up, short and broad; silver birch hanging
+            // streamers, long and narrow. LOD 0 and 1 add a second card across it.
             void Spray(Vector3 at, Vector3 h, float t, float k)
             {
-                var hangDir = (h * R(r, 0.2f, 0.55f) + Vector3.down * 1f + RandomDir(r) * 0.25f).normalized;   // streamers: hang more steeply, long and narrow
+                var hangDir = pendula ? (h * R(r, 0.2f, 0.55f) + Vector3.down * 1f + RandomDir(r) * 0.25f).normalized
+                                      : (h * R(r, 0.6f, 1f) + Vector3.up * R(r, 0.05f, 0.6f) + RandomDir(r) * 0.25f).normalized;
                 var side = Vector3.Cross(hangDir, h).normalized;
                 if (side.sqrMagnitude < 0.01f) side = Perp(hangDir);
-                float len = R(r, 1.5f, 2.4f) * size * k, wid = R(r, 0.65f, 0.9f) * size * k;
+                float len = (pendula ? R(r, 1.5f, 2.4f) : R(r, 1.05f, 1.6f)) * size * k, wid = (pendula ? R(r, 0.65f, 0.9f) : R(r, 0.8f, 1.05f)) * size * k;
                 int cell = r.Next(2);
                 mb.Card(at, hangDir, side, len, wid, lod == 2 ? 0 : 1, 0.15f, CellBirch(cell), nrm, 0.7f + 0.3f * t, 1f);
                 mb.Card(at, hangDir, (Quaternion.AngleAxis(R(r, 70, 100), hangDir) * side).normalized, len * 0.9f, wid * 0.85f, lod == 2 ? 0 : 1, 0.15f, CellBirch(1 - cell), nrm, 0.65f + 0.3f * t, 1f);
@@ -498,11 +518,12 @@ namespace Rally.Editor
                 az0 += Golden + R(r, -0.3f, 0.3f);
                 var h = Horizontal(az0);
                 float L = (2.2f + 2.8f * Mathf.Sin(Mathf.PI * (0.25f + 0.6f * (1 - t)))) * R(r, 0.8f, 1.15f) * (1 - 0.4f * t);
-                float elev = Mathf.Lerp(45f, 70f, t) + R(r, -8, 8);
+                if (!pendula) L *= 0.85f;                                              // downy: a narrower oval crown
+                float elev = (pendula ? Mathf.Lerp(45f, 70f, t) : Mathf.Lerp(52f, 76f, t)) + R(r, -8, 8);
                 var dir = (h * Mathf.Cos(elev * Mathf.Deg2Rad) + Vector3.up * Mathf.Sin(elev * Mathf.Deg2Rad)).normalized;
                 var s = Axis(y);
                 var p1 = s + dir * L * 0.55f;
-                var p2 = p1 + (h * 1f + Vector3.down * 0.15f).normalized * L * 0.5f;   // arching over
+                var p2 = p1 + (h * 1f + Vector3.down * (pendula ? 0.15f : -0.2f)).normalized * L * 0.5f;   // silver: arching over; downy: still rising
                 float bk = lod == 0 ? 1f : 0.7f;
                 mb.Tube(new List<Vector3> { s, p1, p2 }, new List<float> { (0.045f + 0.01f * L) * bk, 0.025f * bk, 0.01f }, lod == 0 ? 4 : 3, _ => 1f, _ => 0.6f, _ => 0.5f);
                 Vector3 On(float u) => u < 0.55f ? Vector3.Lerp(s, p1, u / 0.55f) : Vector3.Lerp(p1, p2, Mathf.Clamp01((u - 0.55f) / 0.45f));
@@ -518,14 +539,14 @@ namespace Rally.Editor
                     var at = On(R(r, 0.35f, 0.75f));
                     var sh = Quaternion.AngleAxis((k == 0 ? 1 : -1) * R(r, 30, 60), Vector3.up) * h;
                     float sl = L * R(r, 0.35f, 0.5f);
-                    var end = at + (sh + Vector3.down * R(r, 0.1f, 0.4f)).normalized * sl;
+                    var end = at + (sh + Vector3.down * (pendula ? R(r, 0.1f, 0.4f) : R(r, -0.3f, 0.05f))).normalized * sl;   // downy: side shoots rise
                     if (lod == 0) mb.Tube(new List<Vector3> { at, end }, new List<float> { 0.018f, 0.007f }, 3, _ => 1f, _ => 0.65f, _ => 0.6f);
                     int n = lod == 0 ? 3 : 2;
                     for (int q = 0; q < n; q++) Spray(Vector3.Lerp(at, end, (q + 1f) / n), sh, t, 0.85f);
                 }
             }
             // The crown's core: sprays on short shoots near the stem, so the crown is full from inside, not a few arms.
-            int core = lod == 0 ? 10 : lod == 1 ? 5 : 3;
+            int core = pendula ? (lod == 0 ? 10 : lod == 1 ? 5 : 3) : (lod == 0 ? 18 : lod == 1 ? 9 : 5);
             for (int k = 0; k < core; k++)
             {
                 float t = (k + 0.5f) / core, y = Mathf.Lerp(H * 0.42f, H * 0.85f, t);

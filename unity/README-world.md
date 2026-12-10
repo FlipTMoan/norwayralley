@@ -830,16 +830,40 @@ below), and skips layers under 1 % (explicit-gradient samples, fine on GLES 3.0)
 
 **Trees** (`Editor/TreeBuilder.cs`, everything procedural): Norway spruce 22 m (dense cone of drooping frond + hanging-curtain
 cards to near the ground), Scots pine 19 m (bare lower 62 %, grey plated → orange flaky bark, flat umbrella of needle tufts),
-birch 15 m (white bark, black lenticels, dark base, leaning; arching branches with side branches and a few core shoots, all
-hung with crossed pairs of drooping twig-spray cards whose atlas is a two-layer leaf mass, ~36 % alpha cover), mountain birch
+birch 15 m (white bark, black lenticels, dark base, leaning; since 2026-12-10 the downy birch: steep branches with rising side shoots and
+many core shoots, set with crossed pairs of short upright twig-spray cards whose atlas is a two-layer leaf mass, ~36 % alpha cover), mountain birch
 6 m (3–4 twisted stems with short side branches, the same sprays: a full, wide bush), shrub 1.4 m (its own leaf atlas, the
 pre-2026-11-20 birch sprays). LOD0 ≤ ~3.1k triangles (birch 2.6k), LOD1 ~300–900, LOD2 ~60–240, then an impostor: LOD0 rendered from 8
-azimuths into a 4 × 2 atlas of albedo × AO and frame-space normals (`Editor/TreeBake.shader`; crossed quads when there is no
+azimuths (16 since 2026-12-10) into a 4 × 4 atlas of albedo × AO and frame-space normals (`Editor/TreeBake.shader`; crossed quads when there is no
 graphics device). Bark and foliage share one submesh, told apart by the vertex colour, so each (species, LOD) is still one draw
 on both paths. `Rally → Rebuild Tree and Ground Art` regenerates the textures too. `Editor/PreviewShots.cs` saves look-dev
 screenshots (`-executeMethod Rally.Editor.PreviewShots.Run [-previewLive] [-previewNoCompute] -previewOut DIR`, with a display;
 `-previewTrees` adds the nearest birch / mountain birch from 30 m and 100 m, the densest birch stand at eye height and a studio
 pair from 12 / 30 / 100 / 350 m at the LOD the renderer would pick). `TreeCrownTests` hold the birch crowns full.
+
+**Drawing quality (2026-12-10, `tasks/trees_verge_realism_20261210.md` phase 1):**
+- **No LOD pops**: in the last 10 % (at least 8 m) before each LOD switch a tree is put in both buckets (`TreeLod` in
+  `TreeCullJob.cs`, the CPU twin of `Scatter.compute`'s Cull) and `Rally/Tree` keeps complementary dithered shares of its
+  pixels (interleaved gradient noise per screen pixel, `_LodFade` per bucket from `VegetationRenderer.SetLodFade`), in the
+  colour, depth and shadow passes alike; the impostor fades out the same way before the draw distance. Cost: the trees in
+  the bands are drawn twice (a few % more instances).
+- **Impostors**: 16 azimuths in a 4 × 4 atlas (512 × 1024; was 8 in 4 × 2), and the two frames either side of the view
+  direction are blended by a dithered pick per pixel, so a passing stand no longer snaps between views.
+- **Edges**: the cut-out alpha of foliage, impostors and verge plants grows a little with the mip level (`Foliage.hlsl`
+  `RallyMipAlpha`, +12 % per mip; the importer already preserves coverage), and the game camera has **SMAA** (medium) on the
+  realistic preset (`WorldStyleSO.Antialiasing`, `ApplyAntialiasing`; none on the retro preset).
+- **Colour**: spruce lifted to a dark blue-green (it was near black), summer birch olive instead of lime (`TreeTextures`);
+  a stand shade fixed in UTM (value noise of 512 and 256 m cells through `_VergeOrigin`, so it does not move on a rebase:
+  ±hue, ±brightness per stand), the crown's core darker and bluer (vertex AO).
+- **Leaf season** (`Core/LeafSeason`, `Shaders/LeafSeason.hlsl`, global `_LeafSeason` eased with `_SnowSeason` in
+  `GameController.Snow`): the birch's autumn turn (mid-October on the south coast, late September at Lillehammer,
+  mid-September in Troms; earlier with height), yellow over 30 days around it (`_AutumnColor`: birch golden, heath shrubs
+  red-orange; trees a few days apart), leaves falling 20 days after it; leaf-out (mid-May south-east, late May Lillehammer,
+  mid-June Troms) and a fresh light green for 25 days after. Deciduous trees are bare where this or the winter window
+  (`SnowCover.Leafless`) says so. The far canopy past 900 m (terrain shader) stays green in autumn for now.
+- **Birch shape**: the downy birch (*B. pubescens*) is the default form: shorter sprays pointing out and up, steeper
+  branches, a narrower crown, more sprays in the core; the old hanging-streamer form is `Birch(lod, seed, pendula: true)`.
+  `Rally → Rebuild Tree Art Only` (`TreeBuilder.RebuildTrees`, with a display) rebuilds the trees without the scene and ground art.
 
 Fixed on the way: the tree draws used a default-initialised `RenderParams` (renderingLayerMask 0), so URP drew the trees only
 into the shadow map; `Rally/Tree` takes its ambient from `_TreeAmbientUp/Down` (the ambient probe) instead of `SampleSH`,
@@ -1076,6 +1100,10 @@ the carve and scatter run on the main thread (Burst, one tile per frame).
 - **Far away:** the terrain shader tints the verge terrace in the same drift noise with the three main flower colours of
   the palette at the camera (`_VergeFlowers`, `_VergeShare`, `_VergeOrigin`; `VergeRules.Drift` / `PatchPick` are the C#
   twins), from 90 m out. The flat band past the shoulder is painted half as gravel-grey as before.
+- **Colour pass (2026-12-10, trees_verge_realism phase 1):** lupins mostly blue-violet as hagelupin is (pink cell weight
+  0.3–0.45, 12 % pink in a blue stand; it was about half pink), fireweed and lupin colours at real chroma, palmate leaves under
+  the lupin spikes; tall grass, flowers and alpine tufts ±25 % in height per plant (`VergeRules.HeightJitter`,
+  `VergePlant.Stretch`), so a drift is not one height.
 
 ## Wildlife danger stretches, moose and muskox (2026-12-08, 2026-12-09)
 
