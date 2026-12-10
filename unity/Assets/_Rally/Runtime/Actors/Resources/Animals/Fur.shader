@@ -50,7 +50,10 @@ Shader "Rally/Fur"
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
             #pragma multi_compile _ _SHADOWS_SOFT
             #pragma multi_compile_fog
+            #pragma multi_compile_fragment _ _ADDITIONAL_LIGHTS
+            #pragma multi_compile_fragment _ _CLUSTER_LIGHT_LOOP
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
+            #include "../../../World/Shaders/AdditionalLights.hlsl"
 
             half4 Frag(Varyings i) : SV_Target
             {
@@ -70,7 +73,7 @@ Shader "Rally/Fur"
                 float ndl = dot(n, light.direction);
                 float wrap = saturate((ndl + 0.45) / 1.45);                     // hair scatters light past the terminator
                 float shadow = light.shadowAttenuation;
-                float3 color = albedo * (light.color * wrap * shadow + SampleSH(n) * 1.1);
+                float3 color = albedo * (light.color * wrap * shadow + SampleSH(n) * 1.1 + RallyAdditionalLights(i.positionWS, n, i.positionCS));
                 float rim = pow(1 - saturate(dot(n, V)), 3);
                 color += (albedo * 0.6 + 0.04) * light.color * rim * (_Sheen * (0.6 + 0.8 * shag)) * saturate(ndl + 0.6) * shadow;
                 color = MixFog(color, ComputeFogFactor(i.positionCS.z));

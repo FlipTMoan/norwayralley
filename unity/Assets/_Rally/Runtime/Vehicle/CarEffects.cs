@@ -24,10 +24,6 @@ namespace Rally.Vehicle
         public Color DustGravel = new Color(0.81f, 0.76f, 0.63f), DustSmoke = new Color(0.85f, 0.85f, 0.84f);
         [Tooltip("Lateral slip (m/s) above which the rear tyres draw marks.")]
         public float SkidSlip = 2.0f;
-        [Tooltip("Dipped beam: spot intensity and reach (m); the light shows when SceneState.Current.HeadlightBeams.")]
-        public float BeamIntensity = 60f, BeamRange = 90f;
-        [Tooltip("High beam (langlys) when it is properly dark (HeadlightRule): brighter, further, narrower, aimed level.")]
-        public float HighIntensity = 170f, HighRange = 200f;
         /// <summary>The player's B key: false turns the automatic high beam off (dipped only), for every car.</summary>
         public static bool HighBeamAllowed = true;
         HeadlightRule.Beam beam = HeadlightRule.Beam.Off;
@@ -49,6 +45,7 @@ namespace Rally.Vehicle
 
         void Start()
         {
+            HeadlightBeam.Publish();
             if (HeadlightL == null) HeadlightL = Lamp("HeadlightL", -1);
             if (HeadlightR == null) HeadlightR = Lamp("HeadlightR", 1);
             if (DamageVisual != null) { if (DamageVisual.HeadlightL == null) DamageVisual.HeadlightL = HeadlightL; if (DamageVisual.HeadlightR == null) DamageVisual.HeadlightR = HeadlightR; }
@@ -61,25 +58,23 @@ namespace Rally.Vehicle
             var go = new GameObject(name);
             go.transform.SetParent(transform, false);
             go.transform.localPosition = new Vector3(side * b.x * 0.33f, 0.1f + b.y * 0.42f, car.Spec.BodyZ + b.z * 0.5f - 0.05f);
-            go.transform.localRotation = Quaternion.Euler(2.5f, side * 4f, 0f);
             var l = go.AddComponent<Light>();
-            l.type = LightType.Spot; l.spotAngle = 80f; l.innerSpotAngle = 30f;
-            l.range = BeamRange; l.intensity = BeamIntensity;
+            l.type = LightType.Spot;
+            SetBeam(l, HeadlightRule.Beam.Dipped, side);
             l.color = new Color(1f, 0.95f, 0.86f);
             l.shadows = LightShadows.None;
             l.enabled = false;
             return l;
         }
 
-        /// <summary>Dipped: wide and aimed a little down; high: brighter, about twice the reach, narrower and level.</summary>
-        void SetBeam(Light l, HeadlightRule.Beam b, int side)
+        /// <summary>Dipped: wide and aimed a little down; high: further, narrower and level (numbers in <see cref="HeadlightBeam"/>).</summary>
+        static void SetBeam(Light l, HeadlightRule.Beam b, int side)
         {
             if (l == null) return;
-            bool high = b == HeadlightRule.Beam.High;
-            l.intensity = high ? HighIntensity : BeamIntensity;
-            l.range = high ? HighRange : BeamRange;
-            l.spotAngle = high ? 62f : 80f; l.innerSpotAngle = high ? 22f : 30f;
-            l.transform.localRotation = Quaternion.Euler(high ? 0.6f : 2.5f, side * (high ? 2f : 4f), 0f);
+            var s = b == HeadlightRule.Beam.High ? HeadlightBeam.High : HeadlightBeam.Dipped;
+            l.intensity = s.Intensity; l.range = s.Range;
+            l.spotAngle = s.SpotAngle; l.innerSpotAngle = s.InnerAngle;
+            l.transform.localRotation = Quaternion.Euler(s.Pitch, side * s.Toe, 0f);
         }
 
         void OnDestroy()

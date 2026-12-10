@@ -71,7 +71,10 @@ Shader "Rally/Tunnel"
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
             #pragma multi_compile _ _SHADOWS_SOFT
             #pragma multi_compile_fog
+            #pragma multi_compile_fragment _ _ADDITIONAL_LIGHTS
+            #pragma multi_compile_fragment _ _CLUSTER_LIGHT_LOOP
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
+            #include "../../Shaders/AdditionalLights.hlsl"
 
             half4 Frag(Varyings i) : SV_Target
             {
@@ -96,7 +99,7 @@ Shader "Rally/Tunnel"
                 float3 outside = albedo * (light.color * saturate(dot(n, light.direction)) * light.shadowAttenuation + SampleSH(n));
                 // Inside: the lamp light, a little stronger on the walls facing the road and on the floor strip.
                 float3 lamp = albedo * _TunnelLight.rgb * (0.7 + 0.3 * saturate(n.y * 0.5 + 0.5));
-                float3 color = lerp(outside, lamp, inside);
+                float3 color = lerp(outside, lamp, inside) + albedo * RallyAdditionalLights(i.positionWS, n, i.positionCS);   // headlights, inside too
                 color = MixFog(color, ComputeFogFactor(i.positionCS.z));
                 return half4(color, 1);
             }

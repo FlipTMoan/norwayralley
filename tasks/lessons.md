@@ -900,3 +900,10 @@
   `?noblit` switch in the same build isolated it in one run. Fixed with an own texel-fetch copy shader (Hidden/Rally/SliceCopy).
   Rule: any change to how terrain data reaches the GPU gets a before/after screenshot pair at a mountain spot (snow, a lake)
   and a town, in the browser, before any numbers are reported.
+
+## 2026-12-10 — Committing a shared doc swept in an agent's unfinished edits
+- I staged CHANGES.md and unity/README.md whole for the old-Mac commit (3128f38) while the headlight agent had uncommitted
+  entries in them; they went out under the wrong message before the headlight code was committed.
+- Rule: while agents are running, stage shared files (CHANGES.md, README*, ARCHITECTURE.md, Hud.uxml, shared shaders) only
+  as HEAD + my own edit (`git show HEAD:f`, apply my edit, `git hash-object -w`, `git update-index --cacheinfo`), or check
+  `git diff f` shows nothing but my lines before `git add f`.

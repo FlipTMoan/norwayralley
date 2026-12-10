@@ -56,6 +56,9 @@ Shader "Rally/House"
             #pragma multi_compile _ _SHADOWS_SOFT
             #pragma multi_compile_fog
             #pragma multi_compile _ _SCREEN_SPACE_OCCLUSION
+            #pragma multi_compile_fragment _ _ADDITIONAL_LIGHTS
+            #pragma multi_compile_fragment _ _CLUSTER_LIGHT_LOOP
+            #include "../../Shaders/AdditionalLights.hlsl"
 
             float Hash12(float2 p) { float3 p3 = frac(p.xyx * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return frac((p3.x + p3.y) * p3.z); }
             float VNoise(float2 p)
@@ -288,7 +291,7 @@ Shader "Rally/House"
                 #endif
                 float3 v = normalize(_WorldSpaceCameraPos - i.positionWS);
                 float spec = pow(saturate(dot(n, normalize(light.direction + v))), 48) * gloss;
-                float3 color = albedo * (light.color * ndl * light.shadowAttenuation + SampleSH(n) * ao) + light.color * spec * light.shadowAttenuation;
+                float3 color = albedo * (light.color * ndl * light.shadowAttenuation + SampleSH(n) * ao + RallyAdditionalLights(i.positionWS, n, i.positionCS) * ao) + light.color * spec * light.shadowAttenuation;
                 color = MixFog(color, ComputeFogFactor(i.positionCS.z));
                 return half4(color, 1);
             }
