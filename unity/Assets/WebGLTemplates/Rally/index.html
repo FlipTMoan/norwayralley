@@ -260,7 +260,7 @@
       }
       // A real sports car on the loading screen (owner 2026-12-09: "the engine sound should be from a recording of a real
       // sportscar"; 2026-12-10: the car starting while the letters stand still, then revving as they accelerate away): two
-      // excerpts of a Porsche 911 GT2 recording, engine-start.mp3 (starter, the engine catches, idle; 4.2 s) and
+      // excerpts of a Porsche 911 GT2 recording, engine-start.mp3 (starter, the engine catches, idle; 6.2 s, a long soft fade) and
       // engine-rev.mp3 (a rising rev; 5.3 s); CC BY 3.0, see engine-sound-credits.txt. Browsers start sound only after a
       // click or key press, so until then a small button asks for one; a late tap plays the part that fits the moment.
       var hint = document.getElementById('sound-hint'), clips = {}, decoded = {}, playing = [], stage = 'still', want = null;
@@ -268,10 +268,12 @@
         fetch('engine-' + name + '.mp3').then(function (r) { return r.ok ? r.arrayBuffer() : null; })
           .then(function (b) { if (b) clips[name] = b; }, function () {});
       });
+      // A soft taper (owner 2026-12-10: "taper out more carefully"): the gain falls on an exponential curve, about 95 %
+      // gone after sec, then stops.
       function fadeAll(sec) {
         if (!ac) return;
         var t = ac.currentTime;
-        playing.forEach(function (e) { e.g.gain.cancelScheduledValues(t); e.g.gain.setValueAtTime(e.g.gain.value, t); e.g.gain.linearRampToValueAtTime(0, t + sec); e.src.stop(t + sec + 0.05); });
+        playing.forEach(function (e) { e.g.gain.cancelScheduledValues(t); e.g.gain.setValueAtTime(e.g.gain.value, t); e.g.gain.setTargetAtTime(0, t, sec / 3); e.src.stop(t + sec + 0.1); });
         playing = [];
       }
       // Play the clip for the current stage once (decoded on first use); a clip still decoding plays when it is ready.
@@ -283,7 +285,9 @@
           if (want !== name) return;
           want = null;
           var src = a.createBufferSource(), g = a.createGain();
-          src.buffer = buf; g.gain.value = 0.8;
+          src.buffer = buf;
+          if (name === 'rev') { g.gain.setValueAtTime(0.0001, a.currentTime); g.gain.linearRampToValueAtTime(0.8, a.currentTime + 0.8); }   // comes up under the tapering start
+          else g.gain.value = 0.8;
           src.connect(g); g.connect(a.destination); src.start(a.currentTime);
           var entry = { src: src, g: g }; playing.push(entry);
           src.onended = function () { var i = playing.indexOf(entry); if (i >= 0) playing.splice(i, 1); };
@@ -315,7 +319,7 @@
         if (loading.classList.contains('hidden')) return;
         loading.classList.add('away');
         stage = 'away';
-        if (ac && ac.state === 'running') { fadeAll(0.25); play('rev'); }   // the idle gives way to the rev as the letters go
+        if (ac && ac.state === 'running') { fadeAll(2); play('rev'); }   // the idle tapers out over ~2 s under the rising rev
         setTimeout(function () { gone = true; if (waiting) { var w = waiting; waiting = null; w(); } }, calm ? 600 : (lastLead * 0.07 + 2.4) * 1000);   // the last letter is off screen
       }, 4000);
 

@@ -37,6 +37,7 @@ _Updated 2026-12-10 (Unity: the headlights light the road about 200 m ahead on h
 - If loading does not move for 60 s, the loading screen shows its status again with a STUCK? TRY SIMPLER GRAPHICS (WebGL 2) button.
 
 ## 2026-12-10 — Unity: the loading screen's car starts, then revs
+- The start sound lasts 2 s longer (6.2 s) and tapers out softly: it fades over about 2 s under the rev as the letters leave, instead of being cut off.
 - While the title stands still you hear the 911 GT2 start (starter, the engine catches and idles); as the letters accelerate away it revs up (a second excerpt of the same CC BY 3.0 recording, `engine-rev.mp3`). A late tap plays the part that fits the moment.
 
 ## 2026-12-09 — Unity: SETTINGS closes with a red X

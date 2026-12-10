@@ -5,5 +5,5 @@ by timur_kiev_carspotter (YouTube), via Wikimedia Commons:
 https://commons.wikimedia.org/wiki/File:Porsche_911_GT2_-_engine_and_exhaust_sound_(YouTube_JyuTsneBJy8).opus
 Licence: Creative Commons Attribution 3.0 (CC BY 3.0), https://creativecommons.org/licenses/by/3.0/
 
-Changes: two excerpts (6.3-10.5 s: the starter, the engine catching and idling; 40.2-45.5 s: a rising rev), mono,
+Changes: two excerpts (6.3-12.5 s: the starter, the engine catching and idling, a 2.5 s fade; 40.2-45.5 s: a rising rev), mono,
 loudness-normalised, faded in/out, encoded as 64 kbit/s MP3 for the Grand Tour Norway loading screen (2026-12-10).
