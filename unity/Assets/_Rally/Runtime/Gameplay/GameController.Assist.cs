@@ -116,7 +116,7 @@ namespace Rally.Gameplay
         {
             if (p == Phase.Countdown) { bestStageS = 0f; limitRule.Reset(); recoverHint.Clear(); }
             if (p == Phase.Intro || p == Phase.Loading) Hud?.SetSpeedLimit(0, false);
-            if (Hud != null && WelcomeCard.ShouldShow(BrowserDom.LocalGet(WelcomeCard.StorageKey), p)) ShowWelcome(false);
+            if (Hud != null && !bench && WelcomeCard.ShouldShow(BrowserDom.LocalGet(WelcomeCard.StorageKey), p)) ShowWelcome(false);
         }
 
         /// <summary>The welcome card for the player's input (<paramref name="fromHelp"/>: HELP's WELCOME button).</summary>
