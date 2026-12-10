@@ -96,7 +96,9 @@ namespace Rally.Tests.World
             Assert.AreEqual(0, joints.Count, "a lone tube has two portals and no joint");
             Assert.AreEqual(20, h[0], 1e-9, "portals stay");
             Assert.AreEqual(60, h[800], 1e-9);
-            for (int i = 100; i <= 700; i++) Assert.LessOrEqual(h[i], math.max(-Tunnels.SubseaDepth, math.max(20 - 0.08 * st[i], 60 - 0.08 * (4000 - st[i]))) + 1e-9, $"under the fjord at {st[i]} m");
+            // The vertical curves (Tunnels.VerticalCurves, 2026-12-10) round the sags where the 8 % descents meet the −40 m floor: up
+            // to 8 % × σ / √(2π) ≈ 0.8 m over the corner (σ ≈ 25 m), nothing away from it.
+            for (int i = 100; i <= 700; i++) Assert.LessOrEqual(h[i], math.max(-Tunnels.SubseaDepth, math.max(20 - 0.08 * st[i], 60 - 0.08 * (4000 - st[i]))) + 0.85, $"under the fjord at {st[i]} m");
             Assert.AreEqual(-Tunnels.SubseaDepth, h[400], 1e-9, "the full depth in the middle");
             Assert.AreEqual(20 - 0.08 * 500, h[100], 1e-9, "as deep as 8 % from the portal gets at the shore");
             for (int i = 1; i < st.Length; i++) Assert.LessOrEqual(math.abs(h[i] - h[i - 1]) / 5, 0.08 + 1e-9, "no steeper than 8 %");

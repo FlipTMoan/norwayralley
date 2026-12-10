@@ -1,0 +1,32 @@
+{
+ "format": 2,
+ "cell": 8192,
+ "built": "fixture",
+ "sources": {},
+ "attribution": "test fixture: Kartverket DTM 10 (CC BY 4.0) via bake_terrain.py, cells 5_822 and 6_822 (Granvin / Vallavik, Hardanger)",
+ "covered": [
+  "4_821",
+  "4_822",
+  "4_823",
+  "5_821",
+  "5_822",
+  "5_823",
+  "6_821",
+  "6_822",
+  "6_823",
+  "7_821",
+  "7_822",
+  "7_823"
+ ],
+ "groups": {
+  "dem": {
+   "layers": [
+    "dem"
+   ],
+   "cells": [
+    "5_822",
+    "6_822"
+   ]
+  }
+ }
+}

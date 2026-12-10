@@ -962,3 +962,32 @@
   give every new effect an off switch in the link and compare the same shot with it off before tuning its look.
 - Rally/Smoke has no shadows: anything lit by it in a shaded street takes the low sun's colour. Pale effects (snow, dust)
   need mostly sky light.
+
+## 2026-12-10 — steering and sliding: a fast sim harness, and a balance that drifted on a cross-fall
+- Tuning the car sim through Unity EditMode runs costs ~5 min a run. The pure sim (`CarSim`, `CarSpec`, `CarState`, `CarDamage`,
+  `TyreGrip`, `WallBox`, `CarInput`, `Garage`, `ScriptedDriver`) compiles outside Unity with the editor's own Roslyn
+  (`Editor/Data/DotNetSdk/dotnet …/csc.dll`, `-nostdlib`, NetStandard 2.1 + netfx `mscorlib` shim, `Library/ScriptAssemblies`
+  Rally.Core/Rally.Track, `Managed/UnityEngine/UnityEngine.MathematicsModule.dll`) and runs on the editor's MonoBleedingEdge
+  `mono` in ~1 s; `FixedList32Bytes` needs a 10-line shim (the real one calls native code). Rule: sweep sim numbers in such a
+  harness, then confirm once in Unity. A harness without a route runs the car on *Offroad* (`OnRoad` needs a route): pass one.
+- My first two-axle model passed all my new tests, but the full suite caught a bridge and a narrow-road test drifting off line
+  with the wheel straight: giving the rear more grip on the low sliding levels also made it stiffer at small slip, so a
+  cross-fall turned the nose downhill (5 m in 400 m on 2.5 %). Rule: a change to the tyre/yaw model gets a no-steer drive on a
+  tilted plane next to the cornering tests; keep cornering stiffness per unit load equal front and rear, shape only the limit.
+- An existing test fed an instant full lock where the game now ramps keys; I changed the test to steer through the same
+  `RampKeySteer` the game uses rather than loosen its thresholds, and said so in the test.
+- A browser check at a `?drive=` town spot drove straight into a house; for a high-speed check take an OSRM route whose start
+  is a measured straight (fetch the geometry, find a stretch with < 4° heading change), as the 2026-12-09 lesson says.
+- Telling my change from another agent's: three tunnel tests failed only in my second run; running just those tests with the
+  HEAD sim swapped in (inside the Unity lock, restored by a trap before the lock is released) gave the same result, so they
+  were the tunnel work in progress, not the car.
+
+## 2026-12-10 — Tunnel mouth jump (Vallaviktunnelen): where the fitted profile was free to kink
+- The network fit tied heights at shared nodes but not grades: each way was its own curvature sequence, so a 20 m way between
+  a tube's fixed portal and the ground fell 39 %. Rule: when a profile is assembled from pieces, check continuity of the
+  *grade* across every joint, not only the height; survey a few real places (a probe over ~/rally-bake) before generalising.
+- My own slips: `Task.Run(...).Result` around BundleSource/BundleDem in an EditMode test fails ("get_isPlaying can only be
+  called from the main thread"): pump the task on the main thread (`while (!t.IsCompleted) yield return null` in a UnityTest)
+  or `.Sync()` with the directory source. A `-testFilter` by namespace also runs `[Explicit]` tests in it (my probe ran inside
+  the World suite). In the browser harness, Escape opens the pause menu (the drive stood still on "PAUSED"); close the
+  first-drive card with an unbound key.

@@ -18,6 +18,8 @@ namespace Rally.Roads
         public bool Bridge, Pier;
         /// <summary>In a road tunnel (<see cref="Tunnels"/>), under an avalanche gallery's roof; <see cref="Portal"/>: an end of either (a way end, not a tile cut).</summary>
         public bool Tunnel, Gallery, Portal;
+        /// <summary>A way's first or last node (not a tile cut, not a closed way's joint): past it the road goes on as another way, or not at all.</summary>
+        public bool WayEnd;
         /// <summary>In a tube: metres along the tube network to its nearest portal (<see cref="Tunnels.InsideWeight"/>, the daylight fade).</summary>
         public float Depth;
         /// <summary>The sight along the road from here is under N302's L_ko for its limit (a curve, a crest): the centre line is a
@@ -151,6 +153,8 @@ namespace Rally.Roads
             public bool Bridge;
             /// <summary>In a road tunnel; <see cref="PortalA"/> / <see cref="PortalB"/>: that end is a portal.</summary>
             public bool Tunnel, PortalA, PortalB;
+            /// <summary>A / B is a way's end (<see cref="RoadSample.WayEnd"/>): a point past it is not on this road's surface (<see cref="Nearest(Utm33, double, RoadLayer, long, out RoadHit)"/>).</summary>
+            public bool EndA, EndB;
             /// <summary>In a tube: metres to its nearest portal at A and B (<see cref="RoadSample.Depth"/>).</summary>
             public float Da, Db;
         }
@@ -495,6 +499,7 @@ namespace Rally.Roads
                     var way = pc.Raw;
                     var spec = pc.Spec;
                     int n = pc.Points.Count;
+                    bool closed = NodeKey(way.Nodes[0]) == NodeKey(way.Nodes[way.Nodes.Count - 1]);
                     bool osmPaved = ProfileGrader.IsPaved(way.Tags);
                     var fallback = way.Tags != null && way.Tags.TryGetValue("surface", out var st) && !string.IsNullOrEmpty(st) ? SurfaceSource.OsmTag : SurfaceSource.Default;
                     var paved = new bool[n];
@@ -545,7 +550,7 @@ namespace Rally.Roads
                             lines.Add(line);
                             for (int k = 0; k + 1 < run.Count; k++)
                             {
-                                var seg = new Seg { Id = way.Id, A = run[k].P, B = run[k + 1].P, Ya = run[k].RoadY, Yb = run[k + 1].RoadY, Ba = run[k].Bank, Bb = run[k + 1].Bank, Lanes = runLanes, Paved = runPaved, Bridge = run[k].Bridge && run[k + 1].Bridge, Tunnel = run[k].Tunnel && run[k + 1].Tunnel, PortalA = run[k].Portal, PortalB = run[k + 1].Portal, Da = run[k].Depth, Db = run[k + 1].Depth };
+                                var seg = new Seg { Id = way.Id, A = run[k].P, B = run[k + 1].P, Ya = run[k].RoadY, Yb = run[k + 1].RoadY, Ba = run[k].Bank, Bb = run[k + 1].Bank, Lanes = runLanes, Paved = runPaved, Bridge = run[k].Bridge && run[k + 1].Bridge, Tunnel = run[k].Tunnel && run[k + 1].Tunnel, PortalA = run[k].Portal, PortalB = run[k + 1].Portal, EndA = run[k].WayEnd, EndB = run[k + 1].WayEnd, Da = run[k].Depth, Db = run[k + 1].Depth };
                                 if (seg.Bridge) BridgeSegmentCount++;
                                 if (seg.Tunnel) TunnelSegmentCount++;
                                 long bk = BucketOf((seg.A + seg.B) / 2);
@@ -598,6 +603,7 @@ namespace Rally.Roads
                             P = p, RoadY = (float)pc.Heights[i], S = pc.S[i], Covered = pc.Covered[i], Bridge = pc.Bridge[i], Pier = pc.Pier[i],
                             Tunnel = pc.Tunnel == TunnelKind.Tube, Gallery = pc.Tunnel == TunnelKind.Gallery,
                             Portal = pc.Tunnel != TunnelKind.None && (i == 0 && pc.StartsWayEnd && !pc.JointStart || i == n - 1 && pc.EndsWayEnd && !pc.JointEnd),
+                            WayEnd = !closed && (i == 0 && pc.StartsWayEnd || i == n - 1 && pc.EndsWayEnd),
                             ShortSight = sight != null && sight[i], Bank = pc.Bank != null ? pc.Bank[i] : 0f, Depth = pc.Depth != null ? pc.Depth[i] : 0f,
                         });
                         runSource.Add(source[i]);
@@ -1346,7 +1352,10 @@ namespace Rally.Roads
                         double t = math.clamp(math.dot(q - seg.A, ab) / l2, 0, 1);
                         double d = math.distance(q, seg.A + ab * t);
                         if (d > limit) continue;
-                        double score = d - RoadConstants.FlatHalf(seg.Lanes.Half);
+                        // Past a way's end the road is not under the point (the next way's is, or none): no flat-band head start. A wide
+                        // road's end cap won 2 m along a narrower way going on from it, at its end's height (Vallaviktunnelen, Granvin:
+                        // the car 17 cm over the drawn carriageway, 2026-12-10).
+                        double score = t <= 0 && seg.EndA || t >= 1 && seg.EndB ? d : d - RoadConstants.FlatHalf(seg.Lanes.Half);
                         if (score < bestScore) { bestScore = score; bestD = d; best = seg; bestT = t; }
                     }
                 }

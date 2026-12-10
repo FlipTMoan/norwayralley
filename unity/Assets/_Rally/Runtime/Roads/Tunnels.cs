@@ -205,6 +205,7 @@ namespace Rally.Roads
                 var e = Spread(adj, src, SubseaGrade);
                 for (int i = 0; i < total; i++) if (!isPortal[i]) h[i] = math.min(h[i], e[i]);
             }
+            h = VerticalCurves(adj, isPortal, h);
             // Distance along the tubes to the nearest portal (Dijkstra from every portal).
             var zero = new double[total];
             for (int i = 0; i < total; i++) zero[i] = isPortal[i] ? 0 : double.PositiveInfinity;
@@ -216,6 +217,35 @@ namespace Rally.Roads
                 result[way.Id] = (st.ToArray(), hy, dy);
             }
             return result;
+        }
+
+        /// <summary>Lazy Jacobi sweeps of <see cref="VerticalCurves"/>: a kink is rounded over about ±5 m × √(sweeps / 2) ≈ ±25 m (a Gaussian σ), a corner of 8 % to an R ≈ 800 m vertical curve.</summary>
+        public const int CurveSweeps = 50;
+
+        /// <summary>
+        /// Round the floor's kinks into vertical curves (2026-12-10, a portal survey: every portal had a V just inside it, Lærdalstunnelen
+        /// 8 % down for 25 m and 8 % up again, Vallaviktunnelen 1 m deep 12 m in: the cover rule above wants <see cref="TubeCover"/> of rock
+        /// over the crown, which a portal's thin rock never has, and the 8 % cones meet in kinks that throw a car at the speed limit).
+        /// Weighted-mean sweeps along the tube graph (weights 1 / length) with the portals held: a straight line between vertices and the
+        /// harmonic joints are left as they are, only the kinks of the dives are rounded, so the floor leaves a portal on the line the
+        /// road arrives on and dips under a fjord or a street in curves.
+        /// </summary>
+        static double[] VerticalCurves(List<List<(int to, double len)>> adj, List<bool> isPortal, double[] h)
+        {
+            int n = h.Length;
+            var cur = (double[])h.Clone(); var next = new double[n];
+            for (int sweep = 0; sweep < CurveSweeps; sweep++)
+            {
+                for (int i = 0; i < n; i++)
+                {
+                    if (isPortal[i] || adj[i].Count == 0) { next[i] = cur[i]; continue; }
+                    double sw = 0, sh = 0;
+                    foreach (var (to, len) in adj[i]) { double w = 1 / math.max(len, 0.5); sw += w; sh += w * cur[to]; }
+                    next[i] = 0.5 * cur[i] + 0.5 * sh / sw;
+                }
+                (cur, next) = (next, cur);
+            }
+            return cur;
         }
 
         /// <summary>min over sources j of (src_j + grade × d(j, x)) for every sample x, d the distance along the graph (Dijkstra).</summary>

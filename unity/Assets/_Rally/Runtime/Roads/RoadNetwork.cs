@@ -398,6 +398,7 @@ namespace Rally.Roads
                 seqs.Add((v, arc, Lambda(pc.Class)));
                 if (Over()) { Mark(); yield return null; sw.Restart(); }
             }
+            ThroughJoints(net, vars, along, seqs);
             int varCount = fit.Count;
             IEnumerator Fill(NetworkFit f)
             {
@@ -465,6 +466,47 @@ namespace Rally.Roads
             stepTimes.Sort();
             if (stepTimes.Count > 0) { net.StepP95Ms = stepTimes[(int)(0.95 * (stepTimes.Count - 1))]; net.WorstStepNoGcMs = stepTimes[stepTimes.Count - 1]; }
             done(net);
+        }
+
+        /// <summary>
+        /// The curvature term across way joints (2026-12-10, owner at Vallaviktunnelen, Granvin: "a huge jump in the road"): each piece
+        /// is its own sequence in the fit, so where one way ends and the next begins (a tunnel portal, a bridge end, a road split
+        /// where its speed limit changes) nothing tied their grades: the 20 m way out of the portal fell 7.8 m (39 %) from the tube's
+        /// fixed floor to the ground. Where two pieces end at one OSM node on one height variable and run on through it (outward
+        /// directions within <see cref="RoadGraph.ChainMaxTurnDeg"/> of opposite), one more second difference joins them over the
+        /// node, with the gentler class's λ; a side road ending at a junction (turning off) stays as it was.
+        /// </summary>
+        static void ThroughJoints(RoadNetwork net, List<int[]> vars, List<double[]> along, List<(int[] v, double[] at, double l)> seqs)
+        {
+            var ends = new Dictionary<long, List<(int pi, bool start)>>(LongKeys.Comparer);
+            void Add(long k, int pi, bool start) { if (!ends.TryGetValue(k, out var l)) ends[k] = l = new List<(int, bool)>(2); l.Add((pi, start)); }
+            for (int pi = 0; pi < net.Pieces.Count; pi++)
+            {
+                var pc = net.Pieces[pi];
+                if (pc.Points.Count < 2) continue;
+                if (pc.StartsWayEnd) Add(RoadGraph.NodeKey(pc.Raw.Nodes[0]), pi, true);
+                if (pc.EndsWayEnd) Add(RoadGraph.NodeKey(pc.Raw.Nodes[pc.Raw.Nodes.Count - 1]), pi, false);
+            }
+            double through = -math.cos(math.radians(RoadGraph.ChainMaxTurnDeg));
+            // The end sample and the first sample at least a metre in from it.
+            (int end, int next, double len, double2 dir) End(int pi, bool start)
+            {
+                var arc = along[pi]; int n = arc.Length, e = start ? 0 : n - 1, step = start ? 1 : -1, k = e + step;
+                while (k + step >= 0 && k + step < n && math.abs(arc[k] - arc[e]) < 1) k += step;
+                var p = net.Pieces[pi].Points;
+                return (e, k, math.abs(arc[k] - arc[e]), math.normalizesafe(p[k] - p[e]));
+            }
+            foreach (var list in ends.Values)
+                for (int a = 0; a < list.Count; a++)
+                    for (int b = a + 1; b < list.Count; b++)
+                    {
+                        var (pa, sa) = list[a]; var (pb, sb) = list[b];
+                        if (pa == pb && sa == sb) continue;
+                        var ea = End(pa, sa); var eb = End(pb, sb);
+                        if (vars[pa][ea.end] != vars[pb][eb.end] || ea.len < 1e-3 || eb.len < 1e-3 || math.dot(ea.dir, eb.dir) > through) continue;
+                        seqs.Add((new[] { vars[pa][ea.next], vars[pa][ea.end], vars[pb][eb.next] }, new[] { 0, ea.len, ea.len + eb.len },
+                            math.min(Lambda(net.Pieces[pa].Class), Lambda(net.Pieces[pb].Class))));
+                    }
         }
 
         static double Interp(double[] st, double[] h, double s)
