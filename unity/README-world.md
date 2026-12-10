@@ -795,7 +795,8 @@ forest to ~10 %). One log line per tile: `overlay: <tile> N trees placed (spruce
 **Ground**: two RGBA splat atlases (`_SplatAtlas` conifer floor / birch floor / field / rock, `_SplatAtlas2` heath / bog /
 snow / sand), grass = remainder; the shader height-blends the layers by albedo alpha, anti-tiles with a rotated 0.29× second
 sample (more of it with distance), adds slope rock (triplanar), height snow and the season's snow (`_SnowSeason`, "Winter look"), a low-frequency macro colour variation and
-per-plot field furrows, and skips layers under 1 % (explicit-gradient samples, fine on GLES 3.0).
+per-plot field furrows, water streaks on rock faces, the far forest canopy and a heightmap sky visibility ("Landscape look"
+below), and skips layers under 1 % (explicit-gradient samples, fine on GLES 3.0).
 
 **Trees** (`Editor/TreeBuilder.cs`, everything procedural): Norway spruce 22 m (dense cone of drooping frond + hanging-curtain
 cards to near the ground), Scots pine 19 m (bare lower 62 %, grey plated → orange flaky bark, flat umbrella of needle tufts),
@@ -813,6 +814,33 @@ pair from 12 / 30 / 100 / 350 m at the LOD the renderer would pick). `TreeCrownT
 Fixed on the way: the tree draws used a default-initialised `RenderParams` (renderingLayerMask 0), so URP drew the trees only
 into the shadow map; `Rally/Tree` takes its ambient from `_TreeAmbientUp/Down` (the ambient probe) instead of `SampleSH`,
 which reads per-instance SH arrays under instancing.
+
+### Landscape look (2026-12-10, `tasks/landscape_look_20261210.md`)
+
+Shader-only changes (no new pass, no new texture; gameplay ground unchanged):
+
+- **Water** (`Rally/Water`, `Settings/Lake|Sea|River.mat`): Norwegian colours (lakes dark green-brown, the sea and fjords
+  deep green-blue; was turquoise), the body lit by the sun and the ambient probe (it used a fixed 0.35 and stayed bright
+  at dusk), Schlick Fresnel (`_Fresnel` 5), thinner shore foam (`_FoamDepth` 0.2 on lakes and the sea). The reflection is
+  the live scene instead of the baked noon cubemap: the sky from the scene fog colour at the horizon to a deeper zenith
+  (`unity_FogColor`, so dusk, night and overcast follow `SkyAndTime`), and the **land around the water** found by
+  marching the reflected ray over the coarse heightmap (`TerrainGround.hlsl` tables; 15 steps ×1.62 from 4 m to ~3.4 km,
+  only where the Fresnel term is over 4 %, dithered per pixel, secant-refined, a near miss counted in part so ridges
+  mirror with a soft edge): a dark shore green turning to grey rock with height, the season's snow, lit like the terrain
+  and fogged over half the reflected path (the full scene fog made the mirrored mountains the colour of the sky).
+  Cost: water pixels only, ≤ 30 texture fetches each (the march stops where no tile is loaded); A/B `&bench` on a
+  water-filled view (Oslofjord) +11 ms on a GPU saturated by other work, town and fjord within noise (task file).
+- **Terrain sky visibility** (`Rally/TerrainClipmap` vertex): in 8 directions the highest rise above the point's tangent
+  plane at 24, 96 and 384 m → the occluded share of a cosine-weighted sky (sin² of the horizon angle); it scales the
+  ambient. Valley floors, gullies, the foot of a cliff and fjord shores get less sky light; even slopes and ridges keep it.
+  24 height fetches per vertex (~25k vertices), nothing per pixel; the same world point gets the same value on every ring.
+- **Far forest canopy** (fragment): fading in from 450 m to the trees' 900 m draw distance and on beyond, the ground under
+  forest takes a canopy tone (spruce / pine dark blue-green, birch lighter, mottled by stands) by the crown cover the scatter places trees from
+  (`GroundCrown` = the cover texture's G, `LandcoverSplat.Decode`, ×2: from afar half-closed crowns hide the ground). Far forested hills read as forest and the tree mass
+  does not end at a line. Off under season snow (the winter far-forest tone takes over).
+- **Rock faces**: dark water streaks down steep rock (value noise stretched along the height, projected on the two
+  vertical world planes and blended by the normal); a fjord wall is no longer one even grey.
+- **Heath**: the heather layer two thirds of the way to an olive of the same brightness (it read as burnt moorland).
 
 ## WebGL 2 (no compute) path
 

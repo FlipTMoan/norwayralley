@@ -3,6 +3,10 @@
 // planar reflection texture when _Planar = 1 and a presentation camera fills _PlanarTex), foam where the
 // water is shallower than _FoamDepth and under the car's wake (_WakeTex from WaterWake), flow along the
 // ribbon for rivers (_Flow = 1 scrolls along UV.v), a long swell for the sea (_SwellAmp > 0).
+// 2026-12-10: the reflection is the live scene instead of the baked noon cubemap: the sky from the scene's fog colour
+// (horizon) to a deeper zenith, and the land around the water found by marching the reflected ray over the coarse
+// heightmap (TerrainGround.hlsl), so a fjord or lake mirrors its dark shores and mountains; lit by the sun and the
+// ambient probe (it stayed bright cyan at dusk), Schlick Fresnel.
 // Target 3.5: nothing here needs more, and 4.5 would mean GLES 3.1, which WebGL 2 does not have.
 Shader "Rally/Water"
 {
@@ -45,6 +49,8 @@ Shader "Rally/Water"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareDepthTexture.hlsl"
+            #include "TerrainGround.hlsl"
+            #include "SnowSeason.hlsl"
 
             TEXTURE2D(_NormalMap); SAMPLER(sampler_NormalMap);
             TEXTURE2D(_PlanarTex); SAMPLER(sampler_PlanarTex);
@@ -84,6 +90,56 @@ Shader "Rally/Water"
 
             float Hash21(float2 p) { p = frac(p * float2(123.34, 456.21)); p += dot(p, p + 45.32); return frac(p.x * p.y); }
 
+            // Coarse ground height under a world point (8 m tiles only: two fetches), or -1e5 where no tile is loaded.
+            float CoarseGround(float2 wxz)
+            {
+                float2 local;
+                int s = CoarseTile(wxz, local);
+                if (s < 0) return -1e5;   // (Mirror stops there: nothing further out is loaded either)
+                return SAMPLE_TEXTURE2D_ARRAY_LOD(_HeightsCoarse, sampler_HeightsCoarse, TileUV(local, _AtlasParams.y), s, 0).r;
+            }
+
+            // The land a reflected ray meets at distance th, climbing to height hit: a dark shore green turning to grey
+            // rock and the season's snow with height, lit like the terrain, fogged over half the reflected path (the full
+            // scene fog made the mirrored mountains the colour of the sky; the camera-to-water part is fogged by MixFog).
+            float3 MirrorLand(float th, float hit, float base, Light light, float3 ambient)
+            {
+                float3 land = lerp(float3(0.040, 0.058, 0.030), float3(0.085, 0.085, 0.080), saturate((hit - base) / 450));
+                land = lerp(land, float3(0.70, 0.73, 0.78), RallySnowCover(hit) * 0.85);
+                float3 lit = land * (light.color * saturate(light.direction.y) * 0.6 + ambient);
+                return lerp(unity_FogColor.rgb, lit, ComputeFogIntensity(ComputeFogFactorZ0ToFar(th * 0.5)));
+            }
+
+            // What the water mirrors along r from p: the land where the ray passes under the heightmap, else the sky.
+            // 15 steps growing ×1.62 from 4 m to ~3.4 km (stopping where no tile is loaded), started at a per-pixel
+            // dither; a hit is refined by the secant between the last two samples. A near miss counts in part (a cone of
+            // ~0.6°: the highest ground over the ray relative to its distance), so a ridge mirrors with a soft edge
+            // instead of stair steps between the samples.
+            float3 Mirror(float3 p, float3 r, float3 skyH, float3 skyZ, Light light, float3 ambient, float dither)
+            {
+                float3 sky = lerp(skyH, skyZ, sqrt(saturate(r.y)));
+                const float cone = 0.011;
+                float t = 4 * (0.7 + 0.6 * dither), tPrev = 0, dPrev = -1;
+                float best = -1, bestT = 0, bestH = 0;   // the nearest miss: (ground − ray) / distance, where, how high
+                [loop] for (int k = 0; k < 15; k++)
+                {
+                    float3 q = p + r * t;
+                    float g = CoarseGround(q.xz);
+                    if (g < -1e4) break;
+                    float d = g - q.y;   // > 0: the ray is under the ground
+                    if (d > 0)
+                    {
+                        float th = k > 0 ? lerp(tPrev, t, saturate(-dPrev / max(d - dPrev, 1e-3))) : t;
+                        return MirrorLand(th, p.y + r.y * th, p.y, light, ambient);
+                    }
+                    if (d / t > best) { best = d / t; bestT = t; bestH = g; }
+                    tPrev = t; dPrev = d;
+                    t *= 1.62;
+                }
+                float near = smoothstep(-cone, 0, best);
+                return near > 0 ? lerp(sky, MirrorLand(bestT, bestH, p.y, light, ambient), near) : sky;
+            }
+
             half4 Frag(Varyings i) : SV_Target
             {
                 float2 screenUV = i.screenPos.xy / i.screenPos.w;
@@ -99,17 +155,28 @@ Shader "Rally/Water"
                 float3 n2 = UnpackNormal(SAMPLE_TEXTURE2D(_NormalMap, sampler_NormalMap, uv2));
                 float3 n = normalize(float3((n1.xy + n2.xy) * _RippleStrength, 1)).xzy;   // tangent z → world y
                 float3 view = normalize(_WorldSpaceCameraPos - i.positionWS);
-                float fresnel = _Reflectivity * pow(1 - saturate(dot(n, view)), _Fresnel);
+                float fresnel = _Reflectivity * (0.02 + 0.98 * pow(1 - saturate(dot(n, view)), _Fresnel));   // Schlick (_Fresnel 5)
                 float3 reflDir = reflect(-view, n);
-                float3 sky = GlossyEnvironmentReflection(reflDir, 0.05, 1.0);
+                reflDir.y = abs(reflDir.y);
+                Light light = GetMainLight(TransformWorldToShadowCoord(i.positionWS));
+                float3 ambient = SampleSH(float3(0, 1, 0));
+                float lit = 1 - _SceneDark;
+                // The sky in the water follows the live scene: the fog colour at the horizon (time of day, weather), deeper
+                // overhead; the land is marched with a calmer normal so the shores mirror as shapes, not noise.
+                float3 skyH = unity_FogColor.rgb, skyZ = unity_FogColor.rgb * float3(0.55, 0.72, 1.0);
+                float3 calm = normalize(float3(n.x * 0.35, 1, n.z * 0.35));
+                float3 rCalm = reflect(-view, calm); rCalm.y = abs(rCalm.y);
+                float dither = frac(52.9829189 * frac(dot(i.positionCS.xy, float2(0.06711056, 0.00583715))));
+                // The march only where the reflection shows (Fresnel over ~4 %: a few hundred metres out and further from a car).
+                float3 skyOnly = lerp(skyH, skyZ, sqrt(reflDir.y));
+                float3 sky = fresnel > 0.04 ? lerp(Mirror(i.positionWS, rCalm, skyH, skyZ, light, ambient, dither), skyOnly, 0.25) : skyOnly;
                 if (_Planar > 0.5) sky = SAMPLE_TEXTURE2D(_PlanarTex, sampler_PlanarTex, float2(1 - screenUV.x, screenUV.y) + n.xz * 0.03).rgb;
                 float fade = 1 - exp(-depth / _DepthFade);
                 float4 water = lerp(_ShallowColor, _DeepColor, fade);
-                Light light = GetMainLight(TransformWorldToShadowCoord(i.positionWS));
                 float3 halfDir = normalize(light.direction + view);
                 float spec = pow(saturate(dot(n, halfDir)), 180) * light.shadowAttenuation;
-                float lit = 1 - _SceneDark;
-                float3 color = water.rgb * (0.35 * lit + 0.65 * light.color * saturate(dot(n, light.direction) * 0.5 + 0.5)) + sky * fresnel * lit + light.color * spec;
+                // The body: light into the water from the sun and the sky (the ambient probe: dark at dusk and night).
+                float3 color = water.rgb * (ambient + light.color * saturate(light.direction.y) * light.shadowAttenuation * 0.5) + sky * fresnel + light.color * spec;
                 // Foam: shore line, wake, and a little noise in both.
                 float noise = Hash21(floor(i.positionWS.xz * 3 + _Time.y * 2));
                 float shore = saturate(1 - depth / _FoamDepth) * (0.5 + 0.5 * noise);

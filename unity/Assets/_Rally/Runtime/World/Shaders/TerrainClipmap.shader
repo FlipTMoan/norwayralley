@@ -66,6 +66,7 @@ Shader "Rally/TerrainClipmap"
             float3 normalWS   : TEXCOORD1;
             float  found      : TEXCOORD2;
             float  skirt      : TEXCOORD3;
+            float  sky        : TEXCOORD4;   // sky visibility from the heightmap (forward pass; 1 elsewhere)
         };
 
         // The one vertex function all passes share: world XZ from the level origin and cell, height from the tiles.
@@ -148,12 +149,39 @@ Shader "Rally/TerrainClipmap"
             TEXTURE2D_ARRAY(_Albedo);  SAMPLER(sampler_Albedo);
             TEXTURE2D_ARRAY(_Normals); SAMPLER(sampler_Normals);
 
+            // How much of the sky a point sees past the ground around it (2026-12-10): in 8 directions the highest rise
+            // above the point's own tangent plane at 24, 96 and 384 m (the plane, so an even slope is not counted twice:
+            // the ambient's ground half already darkens it), as the occluded share of a cosine-weighted sky, sin² of the
+            // horizon angle. Valley floors, gullies, the foot of a cliff and fjord shores get less ambient light; ridges
+            // and even slopes keep it all. Heightmap fetches in the vertex shader only (~25k vertices), nothing per pixel,
+            // and the same world point gets the same value on every clipmap ring (no ring seams).
+            float SkyVisibility(float2 wxz, float h0, float3 nrm)
+            {
+                float2 grad = -nrm.xz / max(nrm.y, 0.25);   // height change per metre along x / z on the tangent plane
+                float occ = 0, f;
+                [loop] for (int k = 0; k < 8; k++)
+                {
+                    float a = k * 0.7853982 + 0.3927;
+                    float2 d = float2(cos(a), sin(a));
+                    float t = 0;   // tan of the highest horizon angle in this direction
+                    [unroll] for (int r = 0; r < 3; r++)
+                    {
+                        float R = 24 * exp2(2 * r);
+                        float dh = GroundHeight(wxz + d * R, f) - (h0 + dot(grad, d) * R);
+                        t = f > 0.5 ? max(t, dh / R) : t;
+                    }
+                    occ += t * t / (1 + t * t);
+                }
+                return 1 - occ / 8;
+            }
+
             Varyings Vert(Attributes v)
             {
                 Varyings o;
                 o.positionWS = DisplacedPosition(v, o.normalWS, o.found);
                 o.positionCS = TransformWorldToHClip(o.positionWS);
                 o.skirt = v.uv.x;
+                o.sky = _RetroFlat > 0.5 ? 1 : SkyVisibility(o.positionWS.xz, o.positionWS.y + v.uv.x * _Level.w, normalize(o.normalWS));
                 return o;
             }
 
@@ -253,6 +281,9 @@ Shader "Rally/TerrainClipmap"
                         float tiling = _Tiling * LayerScale[L];
                         float2 uv = wxz / tiling;
                         col[L] = L == 4 && slope > 0.25 ? TriplanarRock(i.positionWS, n, tiling, dpx, dpy) : AntiTiled(L, uv, dpx.xz / tiling, dpy.xz / tiling, far, nTile);
+                        // Heath (2026-12-10): the texture's purple-brown heather read as burnt moorland from the car; Norwegian
+                        // mountain heath in summer is olive and straw with pale lichen. Two thirds of the way to an olive of the same brightness.
+                        if (L == 5) col[L].rgb = lerp(col[L].rgb, dot(col[L].rgb, float3(0.3, 0.59, 0.11)) * float3(1.02, 1.10, 0.66), 0.65);
                         b[L] = w[L] * (0.35 + col[L].a);
                         bMax = max(bMax, b[L]);
                     }
@@ -290,6 +321,33 @@ Shader "Rally/TerrainClipmap"
                 // where the needle litter texture has averaged out to green.
                 float forest = saturate(w[1] + w[2] * 0.6);
                 albedo *= lerp(1, float3(0.80, 0.80, 0.70), forest * (0.35 + 0.65 * far));
+                // Rock faces (2026-12-10): dark water streaks running down the face, on the scale of metres to tens of
+                // metres (a fjord wall was one even grey): value noise stretched ~10× along the height, projected on the two
+                // vertical world planes and blended by the normal like the triplanar rock (a projection along the contour
+                // bent the streaks into wood grain), in world coordinates so it does not swim or tile.
+                float rockW = b[4] > 0 ? max(b[4] - bMax + 0.25, 0) / max(bSum, 1e-4) : 0;
+                if (rockW > 0.01)
+                {
+                    float y = i.positionWS.y, wx = n.x * n.x / max(n.x * n.x + n.z * n.z, 1e-4);
+                    float sx = VNoise(float2(wxz.y / 6, y / 60)) * 0.6 + VNoise(float2(wxz.y / 2, y / 22) + 5.1) * 0.4;   // face looking along x: across = z
+                    float sz = VNoise(float2(wxz.x / 6, y / 60) + 2.3) * 0.6 + VNoise(float2(wxz.x / 2, y / 22) + 9.7) * 0.4;
+                    float streak = lerp(sz, sx, wx);
+                    float3 face = lerp(float3(0.74, 0.74, 0.76), float3(1.06, 1.05, 1.02), smoothstep(0.25, 0.65, streak));
+                    albedo *= lerp(1, face, rockW * saturate((slope - 0.2) * 4));
+                }
+                // Forest past the trees (2026-12-10): from 450 m, where the trees are impostors, to their 900 m draw distance
+                // the ground under them takes the canopy's colour by the crown cover the scatter places them from (the cover
+                // texture's G): spruce / pine dark blue-green, birch lighter, mottled by stands. Far forested hillsides read
+                // as forest instead of bare meadow, and the trees do not end at a line (summer; the winter twin is below).
+                // Crown cover × 2: seen at a slant from afar, half-closed crowns already hide the ground between them.
+                float crownFar = saturate(GroundCrown(wxz + jitter * 0.5) * 2) * saturate((s0.r + s0.g) * 1.6) * smoothstep(450, 900, dist) * (1 - seasonSnow);
+                if (crownFar > 0.01)
+                {
+                    float conifer = s0.r / max(s0.r + s0.g, 1e-3);
+                    float stand = VNoise(wxz / 23 + 3.1) * 0.6 + VNoise(wxz / 7.3) * 0.4;
+                    float3 canopy = lerp(float3(0.085, 0.115, 0.045), float3(0.035, 0.060, 0.030), conifer) * (0.75 + 0.5 * stand) * (0.9 + 0.2 * m1);
+                    albedo = lerp(albedo, canopy, crownFar * 0.9);
+                }
                 // Season: past the trees' 900 m draw distance a snowy forest still reads dark (crowns over the snow: spruce and
                 // pine dark green, birch grey-purple twigs), not as an open snowfield; the land-cover weights before the snow.
                 float farForest = seasonSnow * saturate((dist - 500) / 400);
@@ -321,7 +379,7 @@ Shader "Rally/TerrainClipmap"
                 #if defined(_SCREEN_SPACE_OCCLUSION)
                 ao = SampleAmbientOcclusion(GetNormalizedScreenSpaceUV(i.positionCS));
                 #endif
-                float3 color = albedo * (light.color * ndl * light.shadowAttenuation + ambient * ao + RallyAdditionalLights(i.positionWS, n, i.positionCS));
+                float3 color = albedo * (light.color * ndl * light.shadowAttenuation + ambient * ao * i.sky + RallyAdditionalLights(i.positionWS, n, i.positionCS));
                 // Fog: URP distance fog, then a height fog that pools in the valleys.
                 float fogFactor = ComputeFogFactor(i.positionCS.z);
                 color = MixFog(color, fogFactor);
@@ -348,7 +406,7 @@ Shader "Rally/TerrainClipmap"
                 Varyings o;
                 o.positionWS = DisplacedPosition(v, o.normalWS, o.found);
                 o.positionCS = TransformWorldToHClip(ApplyShadowBias(o.positionWS, o.normalWS, _LightDirection));
-                o.skirt = v.uv.x;
+                o.skirt = v.uv.x; o.sky = 1;
                 return o;
             }
             half4 ShadowFrag(Varyings i) : SV_Target { clip(i.found - 0.5); TunnelClip(i.positionWS); return 0; }
@@ -369,7 +427,7 @@ Shader "Rally/TerrainClipmap"
                 Varyings o;
                 o.positionWS = DisplacedPosition(v, o.normalWS, o.found);
                 o.positionCS = TransformWorldToHClip(o.positionWS);
-                o.skirt = v.uv.x;
+                o.skirt = v.uv.x; o.sky = 1;
                 return o;
             }
             half4 DepthFrag(Varyings i) : SV_Target { clip(i.found - 0.5); TunnelClip(i.positionWS); return 0; }
@@ -390,7 +448,7 @@ Shader "Rally/TerrainClipmap"
                 Varyings o;
                 o.positionWS = DisplacedPosition(v, o.normalWS, o.found);
                 o.positionCS = TransformWorldToHClip(o.positionWS);
-                o.skirt = v.uv.x;
+                o.skirt = v.uv.x; o.sky = 1;
                 return o;
             }
             half4 DepthNormalsFrag(Varyings i) : SV_Target { clip(i.found - 0.5); TunnelClip(i.positionWS); return half4(normalize(i.normalWS), 0); }

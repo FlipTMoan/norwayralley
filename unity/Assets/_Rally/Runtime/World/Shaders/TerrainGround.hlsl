@@ -134,4 +134,14 @@ void GroundCover(float2 wxz, float2 splatOffset, out float4 s0, out float4 s1, o
     s0 = SAMPLE_TEXTURE2D_ARRAY_LOD(_SplatAtlas, sampler_SplatAtlas, uv, js, 0);
     s1 = SAMPLE_TEXTURE2D_ARRAY_LOD(_SplatAtlas2, sampler_SplatAtlas, uv, js, 0);
 }
+
+// Crown cover 0..1 of the coarse tile under a point (the cover texture's G, LandcoverSplat.Decode: what the tree scatter
+// reads), bilinear over its 16 m texels; 0 where nothing is loaded. The clipmap uses it for the forest's far canopy tone.
+float GroundCrown(float2 wxz)
+{
+    float2 local;
+    int slice = CoarseTile(wxz, local);
+    if (slice < 0) return 0;
+    return SAMPLE_TEXTURE2D_ARRAY_LOD(_CoverAtlas, sampler_CoverAtlas, local / _CoarseWindow.z, slice, 0).g;
+}
 #endif
