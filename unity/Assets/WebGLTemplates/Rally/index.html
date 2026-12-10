@@ -484,6 +484,16 @@
         var bounds = L.latLngBounds(NORWAY);
         map = L.map('map', { minZoom: 4, maxZoom: 18, zoomAnimation: false, fadeAnimation: false, markerZoomAnimation: false, maxBounds: bounds.pad(0.02), maxBoundsViscosity: 1.0 }).setView([64.5, 12], 4);
         L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors', maxZoom: 19, bounds: bounds }).addTo(map);
+        // Only Norway (owner 2026-12-10): Sweden, Finland, Russia and the sea beyond are greyed out by a mask with Norway's outline
+        // as holes (norway-outline.json, [lat, lon] rings, ~1 km coarse, the same as the JS game's map). Close in (zoom > 11)
+        // the coarse outline would shade real shoreline, so the mask shows only at country and regional zooms.
+        fetch('norway-outline.json').then(function (r) { return r.ok ? r.json() : null; }).then(function (rings) {
+          if (!rings || !map) return;
+          var mask = L.polygon([[[-89, -180], [89, -180], [89, 180], [-89, 180]]].concat(rings),
+            { stroke: false, fillColor: '#5a5f5c', fillOpacity: 0.72, interactive: false, fillRule: 'evenodd' }).addTo(map);
+          var toggle = function () { if (map.getZoom() > 11) map.removeLayer(mask); else if (!map.hasLayer(mask)) mask.addTo(map); };
+          map.on('zoomend', toggle); toggle();
+        }, function () {});
         map.on('click', function (e) {
           var which = next;
           next = which === 0 ? 1 : 0;

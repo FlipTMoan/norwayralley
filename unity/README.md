@@ -244,7 +244,7 @@ unity/
   Assets/_Rally/Plugins/WebGL/        idb.jslib (IndexedDB), dom.jslib (URL, localStorage, clipboard, map overlay), peer.jslib (PeerJS rooms)
   Assets/_Rally/Editor/BuildWeb.cs    the web build + Player Settings
   Assets/_Rally/Tests/EditMode/       pure tests (Rally.Tests.Edit)
-  Assets/WebGLTemplates/Rally/        index.html: loader, canvas, CHOOSE ROUTE overlay (Leaflet map, place search, MY ROUTES, tourist routes), PeerJS, attribution footer
+  Assets/WebGLTemplates/Rally/        index.html: loader, canvas, CHOOSE ROUTE overlay (Leaflet map greyed outside Norway with norway-outline.json, place search, MY ROUTES, tourist routes), PeerJS, attribution footer
   ProjectSettings/TagManager.asset    layers 8 Buildings, 9 Trees, 10 Props, 11 Water, 12 Actors, 13 Car; tags Car, Actor
 ```
 
