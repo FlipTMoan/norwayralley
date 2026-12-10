@@ -44,6 +44,37 @@ float2 RallyStandNoise(float2 worldXZ)
     return float2(RallyPeriodicNoise(q, 512), RallyPeriodicNoise(q + 1733, 256));
 }
 
+// The gust field (World/WindField.cs twin): _RallyWind = (toward x, z, speed m/s, strength 0..1; 0 = unset, the old fixed
+// sway). Gusts are value noise fixed in UTM (64 m and 16 m) drifting downwind, so a gust crosses verge and trees alike.
+float4 _RallyWind;
+float RallyGust(float2 worldXZ)
+{
+    float2 q = worldXZ + _VergeOrigin.xy - _RallyWind.xy * (_RallyWind.z * _Time.y);
+    q -= floor(q / 8192) * 8192;
+    return saturate(0.7 * RallyPeriodicNoise(q, 64) + 0.3 * RallyPeriodicNoise(q, 16));
+}
+// Sway amplitude (×) and direction at a place: unset → 1 and the old fixed lean.
+float RallyWindAmp(float2 worldXZ) { return _RallyWind.w > 0 ? _RallyWind.w * (0.4 + 1.2 * RallyGust(worldXZ)) * 1.6 : 1; }
+float2 RallyWindDir() { return _RallyWind.w > 0 ? _RallyWind.xy : float2(0.948, 0.316); }
+
+// The car (GameController.Vegetation): a capsule from _RallyCar[0].xyz to _RallyCar[1].xyz, radius _RallyCar[0].w (0 = none),
+// that verge plants bend away from and are pressed down under.
+float4 _RallyCar[2];
+// Push (0..1) and the horizontal direction away from the car for a plant rooted at rootWS.
+float RallyCarPush(float3 rootWS, out float2 away)
+{
+    away = 0;
+    float r = _RallyCar[0].w;
+    if (r <= 0) return 0;
+    float2 a = _RallyCar[0].xz, b = _RallyCar[1].xz, ab = b - a;
+    float t = saturate(dot(rootWS.xz - a, ab) / max(dot(ab, ab), 1e-4));
+    float3 c = lerp(_RallyCar[0].xyz, _RallyCar[1].xyz, t);
+    float2 d = rootWS.xz - c.xz;
+    float len = length(d);
+    away = d / max(len, 1e-3);
+    return saturate(1 - len / r) * step(abs(rootWS.y - c.y), 2.5);
+}
+
 // The terrain's height fog (TerrainClipmap: density × distance, thinning out 250 m above the base) for trees and verge plants,
 // so coastal and valley haze does not stop at the tree line. _RallyHeightFog = (density, base height), WorldStyleSO.
 float4 _RallyHeightFog;

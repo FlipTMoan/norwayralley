@@ -365,7 +365,8 @@ Shader "Rally/TerrainClipmap"
                 // the flat band around the ribbon a gravel shoulder. Kept close in tone to the ground and broken by
                 // noise, because the mask has 8 m texels and a hard, contrasting band showed them as steps.
                 float verge = saturate(mask + (VNoise(wxz / 3.1) - 0.5) * 0.45);
-                albedo = lerp(albedo, albedo * float3(0.82, 0.76, 0.62) + float3(0.05, 0.045, 0.03), smoothstep(0.1, 0.6, verge) * 0.35 * (1 - 0.75 * seasonSnow));
+                // (2026-12-10, trees_verge_realism phase 3: grass-green, not soil, under the verge's grass field; was × 0.82/0.76/0.62 + earth)
+                albedo = lerp(albedo, albedo * float3(0.88, 0.94, 0.7) + float3(0.02, 0.03, 0.005), smoothstep(0.1, 0.6, verge) * 0.35 * (1 - 0.75 * seasonSnow));
                 albedo = lerp(albedo, float3(0.40, 0.38, 0.33) * (0.9 + 0.2 * nTile), smoothstep(0.65, 1.0, verge) * 0.3 * (1 - 0.75 * seasonSnow));   // (season: snow on the verge) 0.6 before the verge plants: a gravel band 2 m wider than the shoulder
                 // Far verge drifts (VergeLayer): past the 3D plants the verge terrace takes the region's flower colours in the
                 // same drift noise (VergeRules.Drift / PatchPick, UTM-anchored), so lupin or cow-parsley drifts still read.

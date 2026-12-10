@@ -428,11 +428,15 @@ namespace Rally.Editor
                 az0 += Golden + R(r, -0.4f, 0.4f);
                 var h = Horizontal(az0);
                 float L = (1.6f + 3.4f * Mathf.Pow(1 - t, 0.7f)) * R(r, 0.75f, 1.2f);
-                float elev = Mathf.Lerp(18f, 50f, t) + R(r, -8, 8);
+                // Old pine (2026-12-10, phase 3): a flatter, wider top (the upper branches spread rather than climb) and branches
+                // in clumps with sky between them (two in five carry their needles only at the tip).
+                if (t > 0.6f) L *= 1.15f;
+                float elev = Mathf.Lerp(16f, 38f, t) + R(r, -8, 8);
                 var dir = (h * Mathf.Cos(elev * Mathf.Deg2Rad) + Vector3.up * Mathf.Sin(elev * Mathf.Deg2Rad)).normalized;
                 var s = Axis(y);
                 var p1 = s + dir * L * 0.55f;
-                var p2 = p1 + (h + Vector3.up * 0.35f).normalized * L * 0.45f;   // the tip turns up: the umbrella
+                var p2 = p1 + (h + Vector3.up * 0.25f).normalized * L * 0.45f;   // the tip turns up: the umbrella
+                bool sparse = lod < 2 && b % 5 >= 3;
                 var path = new List<Vector3> { s, p1, p2 };
                 float bk = lod == 0 ? 1f : 0.6f;   // thinner branches far away: bark must not outweigh the needles in a few pixels
                 mb.Tube(path, new List<float> { (0.07f + 0.02f * L) * bk, 0.045f * bk, 0.02f * bk }, lod == 0 ? 5 : lod == 1 ? 4 : 3, _ => 0.5f, _ => 0.55f, _ => 0.4f);
@@ -440,7 +444,8 @@ namespace Rally.Editor
                 int clumps = lod == 0 ? 7 : lod == 1 ? 4 : 2;
                 for (int c = 0; c < clumps; c++)
                 {
-                    float u = Mathf.Lerp(0.45f, 1f, c / (float)Mathf.Max(1, clumps - 1));
+                    float u = Mathf.Lerp(sparse ? 0.8f : 0.45f, 1f, c / (float)Mathf.Max(1, clumps - 1));
+                    if (sparse && c % 2 == 1) continue;
                     var at = u < 0.55f ? Vector3.Lerp(s, p1, u / 0.55f) : Vector3.Lerp(p1, p2, (u - 0.55f) / 0.45f);
                     tips.Add((at, (dir + Vector3.up * 0.4f + RandomDir(r) * 0.4f).normalized));
                 }

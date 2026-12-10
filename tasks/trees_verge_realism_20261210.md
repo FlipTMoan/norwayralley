@@ -301,3 +301,36 @@ olive verge bushes; the terrain shader was free for the ground items.
 - Not done: T1 (SR16 stand height and stems), spruce forms / pine sky holes, spruce interior form (T7); "green / seed"
   atlas cells (green grass stands in for flowers out of season). Verge plants' spring dormancy (straw in early June on
   higher ground) still follows the winter window's `Leafless` — left to the winter-look owner.
+
+### Phase 3 (2026-12-10) — done, not committed
+
+- [x] **Grass field near the car (I)**, HIGH only: cells within 40 m of the camera get a second herb lattice half a step
+  off the first (`VergeBuilder.Build(fill: true)`, `VergeRules.FillGrass`: grass only), fade ranks 0.75–0.83 so it is whole
+  to ~60 m and gone by ~76 m; dropped again past 90 m. The terrain's verge band under it is grass-green instead of earth.
+  First build used ranks 0.9–1, which the shader's rank fade (keep = (density − rank) × 6) never let grow to full size:
+  fixed and pinned by a test.
+- [x] **Gust wind field (H)**: `World/WindField` + `Foliage.hlsl RallyGust` (UTM-fixed value noise 64 / 16 m drifting
+  downwind), `_RallyWind` from the weather's wind each frame (`GameController.Vegetation`); trees: main bend downwind with a
+  swing plus the detail flutter, both × the gust; verges: the same field. Analytic noise instead of the plan's 256² texture
+  (no texture fetch, no upload; the C# twin is exact).
+- [x] **Car interaction (K)**, HIGH only: `_RallyCar` capsule (axle to axle, 1.6 m), verge plants lean away and are pressed
+  down; stateless, so they stand up as soon as the car has passed (no slow spring-back).
+- [ ] **Hemi-octahedral impostors (D)**: not done, by choice. Overhead (camera 1) and wide shots at Lillehammer and
+  Geiranger (`trees3/art/overhead_p2.png`): within the overhead view the trees are the 3D LODs (to 360 m) and read as
+  crowns; the billboards only show far out at low angles, where the 16 blended views hold. ~10–15 MB and a new baker
+  for views few players see.
+- [ ] **More species (T3: grey alder, aspen, rowan)**: not done — not cheap (a species is a new prototype: scatter mapping
+  on both paths, 4 more buckets, builder, textures, impostor). They exist as verge saplings already.
+- [x] **Leftovers**: pine crowns with sky gaps and a flatter top (two branches in five tufted only at the tip); fireweed a
+  week earlier (176–238). Spruce forms (kamgran / børstegran / plategran) and T7 not done.
+- [x] Tests: `WindAndGrassTests` (3: strength / direction, gusts fixed in the land and drifting downwind, fill = grass only
+  with the right ranks); `VergeTests.LayerBuildsNearCellsWaitsForTheTileAndRebuildsOnInvalidate` counts the fill pass on
+  HIGH. EditMode 832 / 832.
+- Shots (`trees3/final/`, `trees3/art/`): `b2_low_high_crop.png` (the mown strip: sparse tufts on LOW, a denser sward on
+  HIGH), `p2_vs_p3_chase.png` (fireweed back on 15 Jul), `drive_strip.png` (steering into the verge at ~45 km/h; motion
+  blur makes the bending hard to judge in stills), `pine_cmp.png` (old / new pine impostor), plus Sep, night and Geiranger
+  in `final/high_*`. Kartverket's WCS was still failing; cached Lillehammer / Geiranger only.
+- Frame time (60 s `&bench&probe`, Lillehammer forest road, WebGL 2, 1600 × 900, ABBA phase 2 HIGH / phase 3 HIGH / LOW;
+  the GPU carried a steady load from another Chrome, ~40 ms frames): phase 2 HIGH avg 39.1 / 39.0, p95 52 / 52 → phase 3
+  HIGH 40.4 / 40.4 (+1.4 ms), p95 56 / 53; last 30 s 42.6 → 44.2. Phase 3 LOW 35.2 / 35.1, p95 50 / 47 (3.9 ms under phase-2
+  HIGH). CPU: `.verge.build` 335 → 465 ms over the drive (the fill pass), `.veg.render` unchanged.

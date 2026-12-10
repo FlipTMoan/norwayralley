@@ -186,13 +186,18 @@ Shader "Rally/Tree"
             n = RotY(n, s, c);
             tg = RotY(tg, s, c);
         }
+        // Wind (Crysis-style): the main bend leans the whole tree downwind by (height / tree height)², swinging around the lean;
+        // the detail bend flutters the branch tips by their flex weight; both scale with the gust field (Foliage.hlsl), so a
+        // gust passes through a stand instead of every tree swaying in step.
         float phase = _Time.y * _WindSpeed + pos.x * 0.11 + pos.z * 0.13;
         float bend = saturate(v.positionOS.y / max(_TreeHeight, 1));
-        float2 sway = float2(sin(phase), cos(phase * 0.7)) * 0.5 + float2(0.6, 0.2);   // leans downwind, oscillates around it
+        float amp = RallyWindAmp(pos.xz);
+        float2 wdir = RallyWindDir(), wside = float2(-wdir.y, wdir.x);
+        float2 sway = (wdir * (0.63 + 0.5 * sin(phase)) + wside * 0.35 * cos(phase * 0.7)) * amp;
         local.xz += sway * _Wind * bend * bend * scale;
         float flex = _Billboard > 0.5 ? 0 : v.color.g;
         float fl = _Time.y * _WindSpeed * 3.1 + dot(v.positionOS, float3(1.7, 0.9, 1.3)) + pos.x * 0.37;
-        local += float3(sin(fl), sin(fl * 1.3) * 0.5, cos(fl * 0.9)) * _Flutter * flex * scale;
+        local += float3(sin(fl), sin(fl * 1.3) * 0.5, cos(fl * 0.9)) * _Flutter * flex * scale * (0.5 + 0.5 * amp);
         positionWS = pos + local;
         normalWS = n;
         tangentWS = float4(tg, v.tangentOS.w);

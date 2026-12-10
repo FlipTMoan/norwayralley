@@ -22,6 +22,8 @@ namespace Rally.World
     public sealed class VergeLayer : IDisposable
     {
         public const float CellM = 64f, HerbRadius = 130f, ShrubRadius = 260f, Hysteresis = 40f;
+        /// <summary>Cells this near the camera get the grass field (VergeBuilder fill, VEGETATION HIGH); it is dropped again past <see cref="FillDrop"/>.</summary>
+        public const float FillRadius = 40f, FillDrop = 90f;
         public const int MaxBuildsPerFrame = 3;
         /// <summary>Bushes cast shadows only in cells this near (each casting renderer is a draw per shadow cascade).</summary>
         public const float ShadowRadius = 80f;
@@ -34,7 +36,7 @@ namespace Rally.World
             public Mesh Mesh;
             /// <summary>The built plants (null: not built); the one mesh is made from both lists.</summary>
             public List<VergePlant> Herbs, Shrubs;
-            public bool HerbsDirty, ShrubsDirty;
+            public bool HerbsDirty, ShrubsDirty, HasFill;
             public float MinY = float.PositiveInfinity, MaxY = float.NegativeInfinity;
         }
 
@@ -117,7 +119,8 @@ namespace Rally.World
             {
                 double d = Distance(c.Key, focus);
                 if (d > ShrubRadius + Hysteresis) drop.Add(c.Key);
-                else if (d > HerbRadius + Hysteresis && c.Herbs != null) { c.Herbs = null; c.HerbsDirty = false; Attach(c); }
+                else if (d > HerbRadius + Hysteresis && c.Herbs != null) { c.Herbs = null; c.HerbsDirty = false; c.HasFill = false; Attach(c); }
+                else if (c.HasFill && d > FillDrop) c.HerbsDirty = true;   // the grass field's vertices go once it has faded out
                 if (c.Renderer != null) c.Renderer.shadowCastingMode = d < ShadowRadius ? ShadowCastingMode.On : ShadowCastingMode.Off;
             }
             foreach (var k in drop) { Destroy(cells[k]); cells.Remove(k); }
@@ -141,7 +144,8 @@ namespace Rally.World
                     double d = Distance(k, focus);
                     if (d > ShrubRadius || d >= bestD) continue;
                     cells.TryGetValue(k, out var c);
-                    bool needHerbs = d <= HerbRadius && (c == null || c.Herbs == null || c.HerbsDirty);
+                    bool wantFill = d <= FillRadius && VegetationQuality.Current == VegetationLevel.High;
+                    bool needHerbs = d <= HerbRadius && (c == null || c.Herbs == null || c.HerbsDirty || wantFill && !c.HasFill);
                     bool needShrubs = c == null || c.Shrubs == null || c.ShrubsDirty;
                     if (!needHerbs && !needShrubs) continue;
                     if (!source.Ready(new Utm33(Origin(k).E + CellM / 2, Origin(k).N + CellM / 2))) continue;
@@ -153,7 +157,9 @@ namespace Rally.World
             var list = new List<VergePlant>();
             var res = VergeBuilder.Build(source, Origin(best), CellM, !herbs, list, scratch, null, VegetationQuality.FloorReach(VegetationQuality.Current), day);
             cell.MinY = math.min(cell.MinY, res.MinY); cell.MaxY = math.max(cell.MaxY, res.MaxY);
-            if (herbs) { cell.Herbs = list; cell.HerbsDirty = false; } else { cell.Shrubs = list; cell.ShrubsDirty = false; }
+            bool fill = herbs && bestD <= FillRadius && VegetationQuality.Current == VegetationLevel.High;
+            if (fill) VergeBuilder.Build(source, Origin(best), CellM, false, list, scratch, null, 0f, day, true);
+            if (herbs) { cell.Herbs = list; cell.HerbsDirty = false; cell.HasFill = fill; } else { cell.Shrubs = list; cell.ShrubsDirty = false; }
             Attach(cell);
             FrameProbe.Stop(".verge.build", t0);
             return true;

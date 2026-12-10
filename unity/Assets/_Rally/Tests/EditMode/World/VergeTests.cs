@@ -317,7 +317,9 @@ namespace Rally.Tests.World
                 Assert.AreEqual(calls, w.SegmentCalls, "built cells are not built again");
                 layer.Invalidate(new Bounds25833(Origin.E, Origin.N, Origin.E + 64, Origin.N + 64));
                 layer.BuildAll(Origin);
-                Assert.AreEqual(calls + 2, w.SegmentCalls, "herbs and bushes of the invalidated cells rebuilt");
+                // + the grass field's second herb pass in the cell at the focus on VEGETATION HIGH (phase 3)
+                int fill = VegetationQuality.Current == VegetationLevel.High ? 1 : 0;
+                Assert.AreEqual(calls + 2 + fill, w.SegmentCalls, "herbs and bushes of the invalidated cells rebuilt");
                 WorkBudget.Reset();
                 layer.Update(new Utm33(Origin.E + 5000, Origin.N));
                 Assert.AreEqual(0, layer.HerbCount + layer.ShrubCount, "far cells dropped (the empty ones out there do not count)");

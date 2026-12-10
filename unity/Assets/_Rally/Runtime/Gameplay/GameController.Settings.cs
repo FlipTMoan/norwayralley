@@ -74,6 +74,7 @@ namespace Rally.Gameplay
         void UpdateWinter()
         {
             EaseSnowSeason();        // GameController.Snow.cs
+            UpdateVegetationFrame(); // GameController.Vegetation.cs: the wind's gusts, the car's capsule for the verge plants
             if (Time.unscaledTime < nextWinter) return;
             nextWinter = Time.unscaledTime + 1f;
             float3 p = float3.zero;

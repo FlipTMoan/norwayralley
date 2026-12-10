@@ -71,8 +71,15 @@ Shader "Rally/Verge"
         keep *= saturate((Hash21(rootWS.xz * 0.37) - gone) * 20);
         float bend = v.uv.z * v.uv.z;
         float phase = _Time.y * _WindSpeed + rootWS.x * 0.21 + rootWS.z * 0.17;
-        float2 sway = float2(sin(phase), cos(phase * 0.8)) * 0.6 + float2(0.5, 0.2);
+        float amp = RallyWindAmp(rootWS.xz);
+        float2 wdir = RallyWindDir(), wside = float2(-wdir.y, wdir.x);
+        float2 sway = (wdir * (0.54 + 0.6 * sin(phase)) + wside * 0.6 * cos(phase * 0.8)) * amp;   // the same gusts as the trees
         off.xz += sway * _Wind * (herb ? 1 : 0.6) * bend * (0.5 + off.y);
+        // The car: plants within its capsule lean away from it and are pressed down (herbs fully, bushes a little).
+        float2 away;
+        float push = RallyCarPush(float3(rootWS.x, ground, rootWS.z), away) * (herb ? 1 : 0.35);
+        off.xz += away * push * (0.25 + off.y) * 0.9 * v.uv.z;
+        off.y *= 1 - 0.65 * push * v.uv.z;
         positionWS = float3(rootWS.x, ground, rootWS.z) + off * keep;
         normalWS = TransformObjectToWorldNormal(v.normalOS);
     }

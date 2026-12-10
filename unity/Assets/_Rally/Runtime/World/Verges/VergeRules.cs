@@ -126,7 +126,7 @@ namespace Rally.World
             {
                 case VergeKind.CowParsley: return (140, 178);
                 case VergeKind.Lupin: case VergeKind.LupinPink: return (158, 205);
-                case VergeKind.Fireweed: return (183, 240);
+                case VergeKind.Fireweed: return (176, 238);   // a week earlier than the first guess (owner's review)
                 case VergeKind.Buttercup: return (148, 215);
                 case VergeKind.RedCampion: return (145, 200);
                 case VergeKind.Yarrow: return (180, 252);
@@ -360,6 +360,26 @@ namespace Rally.World
             if (bog && s.Region < VergeRegion.LowAlpine && Rand(lattice, 16) < 0.25f) kind = VergeKind.CottonGrass;
             return true;
         }
+
+        /// <summary>
+        /// The grass field near the car (2026-12-10, phase 3): a second lattice between the herb points, grass only — the
+        /// mown strip's short grass, the tall band's grass (flowers there become the band's grass) — so the strips read as a
+        /// continuous sward close up instead of tufts on soil. Same density rules as <see cref="Herb"/> (its own hash keys).
+        /// </summary>
+        public static bool FillGrass(in VergeSite s, int2 lattice, float2 q, out VergeKind kind, out float scale, out Color tint)
+        {
+            var g = lattice + new int2(0x2000000, 0x2000000);   // another point of the hash: independent of the herb at this index
+            if (!Herb(s, g, q, out kind, out scale, out tint)) return false;
+            var pal = Palettes[(int)s.Region];
+            if (kind != pal.Mown && kind != pal.Tall && kind != VergeKind.CottonGrass) { kind = pal.Tall; scale = 0.8f + 0.3f * Rand(g, 12); tint = pal.GrassTint * (0.9f + 0.2f * Rand(g, 13)); }
+            return true;
+        }
+
+        /// <summary>
+        /// The fill grass's fade rank, 0.75–0.83: whole out to ~58–64 m, gone by ~70–76 m (Verge.shader: keep = (density − rank) × 6,
+        /// density 1 under 58.5 m falling to 0 at 130 m), so the field is a near-car thing and the regular herbs stay beyond it.
+        /// </summary>
+        public static float FillRank(int2 lattice) => 0.75f + 0.08f * Rand(lattice, 44);
 
         /// <summary>The forest floor beyond the bushes: from <see cref="ShrubTo"/> m out (VegetationQuality.FloorReach).</summary>
         public const float FloorFrom = ShrubTo;

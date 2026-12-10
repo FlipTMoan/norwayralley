@@ -891,6 +891,21 @@ pair from 12 / 30 / 100 / 350 m at the LOD the renderer would pick). `TreeCrownT
 - **Height fog** on trees and verge plants (`Foliage.hlsl RallyHeightFog`, `_RallyHeightFog` from `WorldStyleSO`), the
   terrain's valley / coastal haze (landscape item 8).
 
+**Life and close-up (2026-12-10, `tasks/trees_verge_realism_20261210.md` phase 3):**
+- **Gust wind** (`World/WindField`, `Foliage.hlsl RallyGust`, global `_RallyWind` set every frame by `GameController.Vegetation`
+  from the weather's wind — MET Norway on LIVE, the season's climate otherwise): direction and strength (calm under 1 m/s,
+  full at 12 m/s) and gusts as UTM-fixed value noise (64 m and 16 m) drifting downwind at the wind speed. Trees lean
+  downwind and swing around the lean (main bend) with the branch tips fluttering (detail bend), both scaled by the gust at
+  the tree; verge plants use the same field, so a gust rolls across the verge and into the stand. Without the global (editor
+  previews) the old fixed sway.
+- **Plants bend away from the car** (HIGH): `_RallyCar` is a capsule axle to axle, 1.6 m round; verge plants inside it lean
+  away and are pressed down (herbs fully, bushes a third), and stand up again as the car leaves (no state: the bend follows
+  the capsule).
+- **Pine crowns** (`TreeBuilder.Pine`): flatter upper branches and two branches in five with needles only at the tip, so the
+  crown has sky between its clumps.
+- **Impostors**: the 16-view billboards stay. Overhead and from hills, the trees within 360 m are the 3D LODs and read as
+  crowns; hemi-octahedral impostors (8 × 8 views with depth) would cost ~10–15 MB and a new baker for views few players see.
+
 Fixed on the way: the tree draws used a default-initialised `RenderParams` (renderingLayerMask 0), so URP drew the trees only
 into the shadow map; `Rally/Tree` takes its ambient from `_TreeAmbientUp/Down` (the ambient probe) instead of `SampleSH`,
 which reads per-instance SH arrays under instancing.
@@ -1141,6 +1156,11 @@ the carve and scatter run on the main thread (Burst, one tile per frame).
   June–July, fireweed July–August, heather August…, +2.5 days a degree north and +2 days per 100 m up; `Flowering`) and are
   tall green grass outside it; the scene's day comes from GameController once a second (`VergeLayer.SetDay`, a jump of
   three days or more rebuilds the herbs). Bush leaves olive instead of lime.
+- **Grass field near the car (2026-12-10, phase 3, HIGH):** cells within 40 m of the camera get a second herb lattice
+  half a step off the first, grass only (`VergeRules.FillGrass`; flowers there become the band's grass), ranked 0.75–0.83 so it is whole near the car and the
+  shader thins it out between ~60 and ~76 m; a cell drops it again past 90 m (`VergeLayer.FillRadius / FillDrop`). The
+  mown strip and tall band read as a sward instead of tufts on soil; the terrain's verge band under it is grass-green
+  instead of earth. Fireweed flowers a week earlier (day 176–238 at 59° N).
 
 ## Wildlife danger stretches, moose and muskox (2026-12-08, 2026-12-09)
 

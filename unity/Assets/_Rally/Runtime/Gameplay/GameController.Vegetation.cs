@@ -1,6 +1,8 @@
 using Rally.Core;
 using Rally.Geo;
+using Rally.Vehicle;
 using Rally.World;
+using Unity.Mathematics;
 using UnityEngine;
 
 namespace Rally.Gameplay
@@ -27,6 +29,30 @@ namespace Rally.Gameplay
             world?.RefreshForest();
             verges?.InvalidateAll();
             Style?.ApplyAntialiasing(MainCamera);
+        }
+
+        static readonly int WindId = Shader.PropertyToID("_RallyWind"), CarId = Shader.PropertyToID("_RallyCar");
+        readonly Vector4[] carCapsule = new Vector4[2];
+
+        /// <summary>
+        /// Every frame (UpdateWinter): the wind of the weather for the gust field (World/WindField, Foliage.hlsl) and, at
+        /// VEGETATION HIGH, the car's capsule the verge plants bend away from (axle to axle, 1.6 m round; none on LOW).
+        /// </summary>
+        void UpdateVegetationFrame()
+        {
+            var w = Sky != null ? Sky.Weather : default;
+            var to = WindField.Toward(w.WindFromDeg);
+            float ms = float.IsNaN(w.WindMs) ? 3f : w.WindMs;
+            Shader.SetGlobalVector(WindId, new Vector4(to.x, to.y, math.clamp(ms, 1f, 15f), WindField.Strength(ms)));
+            if (car != null && VegetationQuality.Current == VegetationLevel.High)
+            {
+                var p = car.State.Pos;
+                var f = CarSim.Forward(car.State.Yaw) * 1.3f;
+                carCapsule[0] = new Vector4(p.x + f.x, p.y, p.z + f.y, 1.6f);
+                carCapsule[1] = new Vector4(p.x - f.x, p.y, p.z - f.y, 1.6f);
+            }
+            else carCapsule[0] = carCapsule[1] = Vector4.zero;
+            Shader.SetGlobalVectorArray(CarId, carCapsule);
         }
 
         string VegetationNote() => VegetationQuality.Current == VegetationLevel.High

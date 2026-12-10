@@ -65,9 +65,12 @@ namespace Rally.World
         /// </summary>
         /// <param name="floorReach">The bush pass also builds the forest floor and scrub mantle this far out (VegetationQuality.FloorReach; 0 = none).</param>
         /// <param name="day">Day of the year for the flowering windows (0 = unknown: all in flower).</param>
+        /// <param name="fill">The grass field near the car (phase 3): a second herb lattice offset by half a step, grass only
+        /// (<see cref="VergeRules.FillGrass"/>), ranked to fade out by ~65 m. Herbs only.</param>
         public static Result Build(IVergeWorld w, Utm33 origin, float size, bool shrubs, List<VergePlant> output, Scratch s = null, byte[] bioGrid = null,
-                                   float floorReach = 0f, int day = 0)
+                                   float floorReach = 0f, int day = 0, bool fill = false)
         {
+            fill &= !shrubs;
             s ??= new Scratch();
             var res = new Result { MinY = float.PositiveInfinity, MaxY = float.NegativeInfinity };
             bool floor = shrubs && floorReach > VergeRules.FloorFrom;
@@ -93,7 +96,8 @@ namespace Rally.World
                 {
                     int k = j * n + i;
                     var g = i0 + new int2(i, j);
-                    var at = (new double2(g.x, g.y) + 0.5 + (new double2(VergeRules.Rand(g, 1), VergeRules.Rand(g, 2)) - 0.5) * 0.8) * step;
+                    var at = fill ? (new double2(g.x, g.y) + 1.0 + (new double2(VergeRules.Rand(g, 41), VergeRules.Rand(g, 42)) - 0.5) * 0.8) * step
+                                  : (new double2(g.x, g.y) + 0.5 + (new double2(VergeRules.Rand(g, 1), VergeRules.Rand(g, 2)) - 0.5) * 0.8) * step;
                     s.Pos[k] = (float2)(at - new double2(anchor.E, anchor.N));
                     s.Edge[k] = float.PositiveInfinity; s.Main[k] = false; s.Blocked[k] = false;
                 }
@@ -174,11 +178,13 @@ namespace Rally.World
                 };
                 VergeKind kind; float scale; Color tint;
                 var q = VergeRules.NoiseCoord(e, nn);
-                bool ok = !shrubs ? VergeRules.Herb(site, g, q, out kind, out scale, out tint)
+                bool ok = fill ? VergeRules.FillGrass(site, g, q, out kind, out scale, out tint)
+                        : !shrubs ? VergeRules.Herb(site, g, q, out kind, out scale, out tint)
                         : site.Edge <= VergeRules.ShrubTo ? VergeRules.Shrub(site, g, q, out kind, out scale, out tint)
                         : VergeRules.Floor(site, g, q, floorReach, out kind, out scale, out tint);
                 if (!ok || Obstructed(s, e, nn, clear)) continue;
-                output.Add(new VergePlant { Pos = p, Kind = kind, Scale = scale, Yaw = VergeRules.Rand(g, 3) * 6.2831853f, Rank = VergeRules.Rand(g, 4), Tint = tint,
+                output.Add(new VergePlant { Pos = p, Kind = kind, Scale = scale, Yaw = VergeRules.Rand(g, fill ? 43u : 3u) * 6.2831853f,
+                                            Rank = fill ? VergeRules.FillRank(g) : VergeRules.Rand(g, 4), Tint = tint,
                                             Stretch = VergeRules.HeightJitter(kind, g) });
                 res.Plants++;
             }
