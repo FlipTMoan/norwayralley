@@ -36,12 +36,29 @@ namespace Rally.Gameplay
         /// <summary>Damage itself lives in the car (Rally.Vehicle.CarState.Damage); the flow only tracks the clock and penalties.</summary>
         public event Action<Phase> PhaseChanged;
 
-        public void WorldReady() { if (Phase == Phase.Loading) Set(Phase.Intro); }
+        /// <summary>
+        /// START ENGINE pressed while the stage still loads (the start screen is up and its button live from the first frame):
+        /// remembered, and the countdown starts as soon as the world is ready, on the world already loading. Before 2026-12-10
+        /// the press was dropped, the loader went on (LOADING TERRAIN, BUILDING THE ROAD AHEAD) and START looked like a reload.
+        /// A new stage (<see cref="Reload"/>) forgets it.
+        /// </summary>
+        public bool StartWanted { get; private set; }
+        public void WorldReady()
+        {
+            if (Phase != Phase.Loading) return;
+            Set(Phase.Intro);
+            if (StartWanted) { StartWanted = false; StartEngine(); }
+        }
         /// <summary>A new stage arrives mid-room (host hand-over): back to Loading so the start screen returns until the world is ready.</summary>
-        public void Reload() { FreeDrive = false; StageTime = 0; PenaltyTime = 0; NearMisses = 0; RedLights = 0; OffroadMetres = 0; Repair.Reset(); Retired = false; Splits.Clear(); Hits.Clear(); Set(Phase.Loading); }
+        public void Reload() { StartWanted = false; FreeDrive = false; StageTime = 0; PenaltyTime = 0; NearMisses = 0; RedLights = 0; OffroadMetres = 0; Repair.Reset(); Retired = false; Splits.Clear(); Hits.Clear(); Set(Phase.Loading); }
         /// <summary>Esc (main.js returnToMenu): back to the start screen with a clean clock; START ENGINE counts down again.</summary>
         public void ToMenu() { if (Phase == Phase.Loading) return; StageTime = 0; PenaltyTime = 0; NearMisses = 0; RedLights = 0; OffroadMetres = 0; Repair.Reset(); Retired = false; Splits.Clear(); Hits.Clear(); Set(Phase.Intro); }
-        public void StartEngine() { if (Phase == Phase.Intro) { Countdown = CountdownSeconds; Set(Phase.Countdown); } }
+        /// <summary>START ENGINE / Enter: the countdown on the start screen; while loading it waits for the world (<see cref="StartWanted"/>).</summary>
+        public void StartEngine()
+        {
+            if (Phase == Phase.Loading) StartWanted = true;
+            else if (Phase == Phase.Intro) { Countdown = CountdownSeconds; Set(Phase.Countdown); }
+        }
         public void Restart() { StageTime = 0; PenaltyTime = 0; NearMisses = 0; RedLights = 0; OffroadMetres = 0; Repair.Reset(); Splits.Clear(); Hits.Clear(); Countdown = CountdownSeconds; Set(Phase.Countdown); }
 
         public void Update(float dt)

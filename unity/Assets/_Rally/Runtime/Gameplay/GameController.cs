@@ -1399,6 +1399,7 @@ namespace Rally.Gameplay
         public void StartEngine()
         {
             if (audio != null) audio.Started = true;
+            if (flow.Phase == Phase.Loading && !flow.StartWanted) RallyLog.Info("start: START ENGINE while loading, the countdown starts once this stage is ready (no reload)");
             flow.StartEngine();
         }
 
@@ -1756,7 +1757,7 @@ namespace Rally.Gameplay
             }
             switch (flow.Phase)
             {
-                case Phase.Loading: return status;                          // the tile numbers are on the LOG bar
+                case Phase.Loading: return flow.StartWanted ? (status.Length > 0 ? "ENGINE STARTS WHEN READY · " + status : "ENGINE STARTS WHEN READY") : status;   // the tile numbers are on the LOG bar
                 case Phase.Intro: return Time.time < transientUntil ? transient : "ENTER or START ENGINE to drive";
                 case Phase.Countdown: return Mathf.CeilToInt(flow.Countdown).ToString();
                 case Phase.Finished: return status;
@@ -1805,12 +1806,20 @@ namespace Rally.Gameplay
             return wanted == 0 ? 1f : (float)(c.TerrainReady + c.RoadsReady) / wanted;
         }
 
+        /// <summary>
+        /// The LOG bar while a stage loads, one bar from 0 to 1 that never falls back: the start area (ground and roads around the
+        /// start pin) fills the first half, the start buffer along the route the second. Two bars one after the other (START AREA
+        /// 100 %, then START 1.8 km ahead · 0 %) looked like the terrain loading again (owner 2026-12-10).
+        /// </summary>
+        public static float LoadingFraction(float startArea, bool buffering, float buffer)
+            => buffering ? 0.5f + 0.5f * Mathf.Clamp01(buffer) : 0.5f * Mathf.Clamp01(startArea);
+
         void ShowProgress()
         {
             if (world == null || roads == null || fetch == null) { logWindow?.SetProgress(0f, status); return; }
             bool start = flow.Phase == Phase.Loading;
             var c = CountStreaming(world.Scheduler, roads.HasTile, anchor, start ? EndlessStartRadius : 0);
-            float f = waitingForBuffer ? BufferFraction() : StreamFraction(c);
+            float f = start ? LoadingFraction(StreamFraction(c), waitingForBuffer, BufferFraction()) : StreamFraction(c);
             int queued = results.Count + (activeOverlay != null ? 1 : 0);
             // What it waits for, per data type (counted over every wanted tile, the start area while loading), the paused ones
             // with their time left; on a narrow screen the first two.
@@ -1820,8 +1829,8 @@ namespace Rally.Gameplay
             string waits = OverlayFetch.WaitingText(waiting, narrow ? 2 : int.MaxValue);
             // Waiting for the start buffer: how far along the route it reaches and how much of it is ready (GameController.Streaming.cs);
             // before the route exists the start area the route is chosen in; while driving the world and the ready road ahead.
-            string head = waitingForBuffer ? FormattableString.Invariant($"START {estimate.Buffer / 1000:0.0} km ahead · {Mathf.FloorToInt(f * 100f)}%")
-                : $"{(start ? "START AREA" : "WORLD")} {Mathf.FloorToInt(f * 100f)}%"
+            string head = (start ? FormattableString.Invariant($"LOADING {Mathf.FloorToInt(f * 100f)}% · ") + (waitingForBuffer ? FormattableString.Invariant($"road {estimate.Buffer / 1000:0.0} km ahead") : "start area")
+                    : $"WORLD {Mathf.FloorToInt(f * 100f)}%")
                 + (!start && estimated && flow.Phase == Phase.Racing ? (float.IsPositiveInfinity(readyAhead) ? " · line ready" : FormattableString.Invariant($" · {readyAhead / 1000:0.0} km ready")) + (holding ? " · LOADING AHEAD" : behind ? " · catching up" : "") : "");
             string text = head
                 + (waits.Length > 0 ? " · " + waits : $" · terrain {c.TerrainReady}/{c.TerrainWanted} · roads {c.RoadsReady}/{c.RoadsWanted}")
@@ -2131,6 +2140,8 @@ namespace Rally.Gameplay
             }
             if (kb.f10Key.wasPressedThisFrame || kb.f3Key.wasPressedThisFrame) { if (Hud != null) Hud.DebugVisible = !Hud.DebugVisible; }
             if (kb.escapeKey.wasPressedThisFrame) BackToMenu();
+            // Enter while the stage loads (Update returns before its own Enter check until the car exists): kept, GameFlow.StartWanted.
+            if (kb.enterKey.wasPressedThisFrame && flow.Phase == Phase.Loading) StartEngine();
             if (car == null || flow.Phase == Phase.Loading) return;
             if (kb.tKey.wasPressedThisFrame) TryRepair(RepairKind.Wheel);       // roadside repair: T the spare wheel, F the radiator patch
             if (kb.fKey.wasPressedThisFrame) TryRepair(RepairKind.Radiator);
@@ -2586,6 +2597,7 @@ namespace Rally.Gameplay
             WireSystems();
             BrowserDom.LoaderHide();
             status = "";
+            if (flow.StartWanted) { if (audio != null) audio.Started = true; RallyLog.Info("start: the engine starts (START ENGINE was pressed while loading)"); }
             flow.WorldReady();
             _ = RefreshCacheInfo();
             ResumeDownloads();

@@ -167,7 +167,7 @@ namespace Rally.Gameplay
         /// <summary>The start may go: the route's first <see cref="StartBuffer.Result.Buffer"/> metres and the tiles around the car are ready.</summary>
         bool StartBufferMet() => estimated && aroundReady && readyAhead >= estimate.Buffer;
 
-        /// <summary>The LOG bar while waiting for the buffer: "START 1.8 km ahead · 64%".</summary>
+        /// <summary>How much of the start buffer is ready, 0..1: the second half of the loading bar ("LOADING 82% · road 1.8 km ahead", LoadingFraction).</summary>
         float BufferFraction() => !estimated ? 0f : math.saturate((float.IsPositiveInfinity(readyAhead) ? (float)estimate.Buffer : readyAhead) / math.max(1f, (float)estimate.Buffer)) * (aroundReady ? 1f : 0.95f);
 
         /// <summary>

@@ -25,6 +25,45 @@ namespace Rally.Tests.Edit.Gameplay
         }
 
         [Test]
+        public void StartEnginePressedWhileLoadingStartsTheCountdownWhenTheWorldIsReady()
+        {
+            var g = new GameFlow();
+            int intros = 0;
+            g.PhaseChanged += p => { if (p == Phase.Intro) intros++; };
+            g.StartEngine();
+            Assert.AreEqual(Phase.Loading, g.Phase, "the stage keeps loading: no countdown on a world that is not there");
+            Assert.IsTrue(g.StartWanted, "the press is kept, not dropped");
+            g.WorldReady();
+            Assert.AreEqual(Phase.Countdown, g.Phase, "the countdown starts on the world that was loading, without a second press");
+            Assert.AreEqual(GameFlow.CountdownSeconds, g.Countdown);
+            Assert.IsFalse(g.StartWanted);
+            Assert.AreEqual(1, intros, "the start screen's Intro phase still passes (rooms and the HUD see it)");
+        }
+
+        [Test]
+        public void ANewStageForgetsAStartPressedWhileLoading()
+        {
+            var g = new GameFlow();
+            g.StartEngine();
+            g.Reload();   // a route picked on the map, a room's stage: the player chooses again
+            Assert.IsFalse(g.StartWanted);
+            g.WorldReady();
+            Assert.AreEqual(Phase.Intro, g.Phase);
+        }
+
+        [Test]
+        public void TheLoadingBarFillsOnceStartAreaThenStartBufferNeverFallingBack()
+        {
+            Assert.AreEqual(0f, GameController.LoadingFraction(0f, false, 0f));
+            Assert.AreEqual(0.5f, GameController.LoadingFraction(1f, false, 0f), 1e-6f, "the start area is the first half");
+            Assert.AreEqual(0.5f, GameController.LoadingFraction(1f, true, 0f), 1e-6f, "the buffer starts where the area ended (it used to start again at 0 %)");
+            Assert.AreEqual(1f, GameController.LoadingFraction(1f, true, 1f), 1e-6f);
+            float last = 0f;
+            for (int i = 0; i <= 10; i++) { float f = GameController.LoadingFraction(i / 10f, false, 0f); Assert.GreaterOrEqual(f, last); last = f; }
+            for (int i = 0; i <= 10; i++) { float f = GameController.LoadingFraction(1f, true, i / 10f); Assert.GreaterOrEqual(f, last); last = f; }
+        }
+
+        [Test]
         public void HitsAddPenaltyNearMissesTakeASecondBackAndAWreckRetires()
         {
             var g = new GameFlow();
