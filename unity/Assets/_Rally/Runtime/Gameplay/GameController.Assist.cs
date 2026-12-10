@@ -98,6 +98,7 @@ namespace Rally.Gameplay
             if (!world.IsLoaded(xz)) { Say("ROAD NOT LOADED YET", 1.5f); return; }
             var from = s.Pos;
             car.ResetTo(xz, Recovery.Yaw(dir));
+            InterruptQuality();   // GameController.Quality.cs
             car.Shield = Recovery.ShieldSeconds;
             lastRecoverAt = Time.time;
             flow.OnRecover();

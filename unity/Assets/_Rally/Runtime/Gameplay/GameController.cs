@@ -223,6 +223,7 @@ namespace Rally.Gameplay
         void OnDestroy()
         {
             cts.Cancel();
+            RestoreQuality();   // GameController.Quality.cs
             FloatingOrigin.Rebased -= OnRebased;
             session?.Close();
             signs?.Dispose();
@@ -249,6 +250,8 @@ namespace Rally.Gameplay
             if (query.Length == 0) query = EditorQuery;   // editor/batch runs only; a link-less web visit starts at DefaultStart (Karl Johans gate)
 #endif
             bench = query.Contains("bench");
+            qsweep = query.Contains("qsweep");   // GameController.Quality.cs: the frame time of every QUALITY step, standing at the start
+            QualityFromLink(query);              // GameController.Quality.cs: &quality=auto|high|medium|low for this visit; &bench pins HIGH
             if (query.Contains("probe")) { FrameProbe.Begin(); ProbeLoop.Install(); }   // ?probe: every frame over 33 ms with its sections, in the log ("probe:")
             await LoadFromQuery(query);
         }
@@ -1386,6 +1389,7 @@ namespace Rally.Gameplay
         {
             car.Frozen = p != Phase.Racing;
             OnPhaseAssist(p);
+            if (p == Phase.Countdown) autoQuality.NewStage();   // GameController.Quality.cs
             if (p == Phase.Finished) status = flow.Retired ? "RETIRED" : $"FINISHED {HudController.Clock(flow.TotalTime)}" + (flow.RedLights > 0 ? $" · {flow.RedLights} RED LIGHT{(flow.RedLights > 1 ? "S" : "")} RUN" : "")
                     + (flow.OffroadMetres >= 50f ? FormattableString.Invariant($" · {flow.OffroadMetres / 1000f:0.0} KM OFF ROAD +{flow.OffroadMetres * GameFlow.OffroadSecondsPerKm / 1000f:0} S") : "");
         }
@@ -1520,6 +1524,7 @@ namespace Rally.Gameplay
             UpdateSettingsMenu();
             frames.Record(Time.unscaledDeltaTime);
             if (bench) Bench();
+            UpdateQuality();         // GameController.Quality.cs: QUALITY AUTO
             if (Time.unscaledTime >= nextProgress) { nextProgress = Time.unscaledTime + 0.25f; ShowProgress(); }
             if (Hud != null && Hud.DebugVisible && Time.unscaledTime >= nextDebug) { nextDebug = Time.unscaledTime + 0.25f; Hud.SetDebug(DebugText()); }
             fps = math.lerp(fps, 1f / math.max(1e-4f, Time.unscaledDeltaTime), 0.05f);
@@ -2032,7 +2037,7 @@ namespace Rally.Gameplay
             muted = BrowserDom.LocalGet("rally.muted") == "1";
             tyres = WinterRoads.ParseTyres(BrowserDom.LocalGet("rally.tyres")) ?? Tyres.Summer;
             LoadWeatherSetting();
-            LoadVegetationSetting();   // GameController.Vegetation.cs
+            LoadQualitySetting();   // GameController.Quality.cs
             carIndex = Math.Max(0, Array.IndexOf(ChooserKinds(), Garage.Parse(BrowserDom.LocalGet("rally.car"))));
             AudioListener.volume = muted ? 0f : 1f;
             Hud?.SetGearbox(autoShift);
@@ -2453,6 +2458,7 @@ namespace Rally.Gameplay
                 var st = world.GetStats();
                 sb.Append($"tiles {st.CoarseLoaded} coarse + {st.FineLoaded} fine, {st.Pending} pending, {st.Bytes / 1048576} MB heights\n");
             }
+            sb.Append(QualityDebug());   // GameController.Quality.cs
             sb.Append($"sound {(muted ? "off" : "on")}   stage {link.Kind}");
             return sb.ToString();
         }
@@ -2684,6 +2690,7 @@ namespace Rally.Gameplay
             var p = route.StartPose();
             var xz = p.XZ - CarSim.Forward(p.Yaw) * back + CarSim.Right(p.Yaw) * side;
             car.ResetTo(xz, p.Yaw);
+            InterruptQuality();
         }
 
         /// <summary>

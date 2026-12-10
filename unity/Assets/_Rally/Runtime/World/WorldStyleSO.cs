@@ -52,7 +52,7 @@ namespace Rally.World
         public bool Vignette = true; [Range(0, 1)] public float VignetteIntensity = 0.25f;
         public bool MotionBlur = true; [Range(0, 1)] public float MotionBlurIntensity = 0.3f;
         [Tooltip("SSAO is a URP Renderer Feature, enabled on the renderer asset in the editor; this only documents the intent")] public bool Ssao = true;
-        [Tooltip("SMAA quality on the realistic preset at VEGETATION HIGH (LOW uses FXAA, VegetationQuality.Antialiasing; the retro look keeps its hard pixels)")]
+        [Tooltip("SMAA quality on the realistic preset (QUALITY falls back to FXAA, Core/QualityLadder; the retro look keeps its hard pixels)")]
         public AntialiasingQuality AntialiasingQuality = AntialiasingQuality.Medium;
 
         [Header("Shadows (URP asset)")]
@@ -91,12 +91,18 @@ namespace Rally.World
             ApplyAntialiasing(Camera.main);
         }
 
-        /// <summary>The camera's post anti-aliasing on the realistic preset: SMAA at VEGETATION HIGH, FXAA at LOW; none on the retro one.</summary>
+        /// <summary>
+        /// The camera's post anti-aliasing on the realistic preset: SMAA, or FXAA once QUALITY turns SMAA off (Core/QualityLadder);
+        /// none on the retro one. Also the camera's shadows, the last thing QUALITY turns off.
+        /// </summary>
         public void ApplyAntialiasing(Camera cam)
         {
             if (cam == null) return;
             var data = cam.GetUniversalAdditionalCameraData();
-            data.antialiasing = Mode == Preset.Realistic ? VegetationQuality.Antialiasing(VegetationQuality.Current) : AntialiasingMode.None;
+            data.renderShadows = Rally.Core.QualityLadder.IsOn(Rally.Core.QualityFeature.Shadows);
+            data.antialiasing = Mode == Preset.Realistic
+                ? Rally.Core.QualityLadder.IsOn(Rally.Core.QualityFeature.Smaa) ? AntialiasingMode.SubpixelMorphologicalAntiAliasing : AntialiasingMode.FastApproximateAntialiasing
+                : AntialiasingMode.None;
             data.antialiasingQuality = AntialiasingQuality;
         }
 
@@ -116,12 +122,36 @@ namespace Rally.World
 
         static T GetOrAdd<T>(VolumeProfile profile) where T : VolumeComponent => profile.TryGet<T>(out var c) ? c : profile.Add<T>(true);
 
+        static readonly int NoMirrorId = Shader.PropertyToID("_RallyNoMirror");
+        [System.NonSerialized] ScriptableRendererFeature ssao;
+        [System.NonSerialized] bool ssaoLooked;
+
+        /// <summary>
+        /// QUALITY (Core/QualityLadder, GameController.Quality.cs) at its current step: the water reflection's land march
+        /// (Water.shader <c>_RallyNoMirror</c>), SSAO (the renderer feature), SMAA / FXAA and the camera's shadows, the shadow
+        /// distance and cascades and the URP render scale.
+        /// </summary>
+        public void ApplyQuality(Camera cam)
+        {
+            Shader.SetGlobalFloat(NoMirrorId, Rally.Core.QualityLadder.IsOn(Rally.Core.QualityFeature.WaterMirror) ? 0f : 1f);
+            if (!ssaoLooked)
+            {
+                ssaoLooked = true;
+                foreach (var f in Resources.FindObjectsOfTypeAll<ScreenSpaceAmbientOcclusion>()) ssao = f;
+            }
+            if (ssao != null) ssao.SetActive(Rally.Core.QualityLadder.IsOn(Rally.Core.QualityFeature.Ssao));
+            ApplyAntialiasing(cam);
+            ApplyShadows();
+            var asset = UniversalRenderPipeline.asset;
+            if (asset != null) asset.renderScale = Rally.Core.QualityLadder.RenderScale(Rally.Core.QualityLadder.Current);
+        }
+
         public void ApplyShadows()
         {
             var asset = UniversalRenderPipeline.asset;
             if (asset == null) return;
-            asset.shadowCascadeCount = ShadowCascades;
-            asset.shadowDistance = ShadowDistance;
+            asset.shadowCascadeCount = Rally.Core.QualityLadder.ShadowCascades(ShadowCascades);   // shorter once QUALITY turns far shadows off
+            asset.shadowDistance = Rally.Core.QualityLadder.ShadowDistance(ShadowDistance);
         }
     }
 }

@@ -1025,3 +1025,13 @@
   asset against HEAD when the change should show in it.
 - A broken test file I applied (missing `using Unity.Jobs`) would have failed every other agent's compile until fixed: apply
   staged code only after it compiled once, or fix in place at once.
+
+## 2026-12-10 — QUALITY AUTO: three things the first runs caught
+- A new public enum `QualityLevel` in Rally.Core clashed with `UnityEngine.QualityLevel` in every file with both usings: the
+  shared tree failed to compile for a few minutes. Rule: grep the UnityEngine API for a type name before adding a public type
+  (QualityLevel, Random, Debug, Light, Terrain …), and compile pure files with the editor's `mcs` first.
+- Headless Chrome with `--disable-gpu-vsync --disable-frame-rate-limit` on a GPU-bound view gave bimodal frame times (median
+  5 ms, p90 350 ms): medians meant nothing. With vsync on, the same sweep repeated within ~1 ms. Rule: measure GPU costs with
+  vsync on and a resolution that makes the GPU the limit.
+- The first controller cleared its window on every frame over 0.5 s; a loaded run with 1–2 s stalls never filled a window and
+  never stepped. Rule: leave outliers out of a window, never let them reset it; test a "slow with stalls" case.

@@ -12,14 +12,8 @@ namespace Rally.Tests.World
     public class ForestEdgeTests
     {
         [Test]
-        public void TouchDevicesStartLowDesktopsHighAndTheChoiceRoundTrips()
+        public void LowKeepsThePhase1ForestAndHighFitsTheStore()
         {
-            Assert.AreEqual(VegetationLevel.Low, VegetationQuality.Default(true));
-            Assert.AreEqual(VegetationLevel.High, VegetationQuality.Default(false));
-            foreach (var l in new[] { VegetationLevel.Low, VegetationLevel.High })
-                Assert.AreEqual(l, VegetationQuality.Parse(VegetationQuality.ToStored(l)));
-            Assert.IsNull(VegetationQuality.Parse(null));
-            Assert.IsNull(VegetationQuality.Parse("ultra"));
             Assert.AreEqual(0, VegetationQuality.WallBudget(VegetationLevel.Low, true), "LOW keeps the phase-1 forest");
             foreach (bool gpu in new[] { true, false })
                 Assert.LessOrEqual(VegetationQuality.ForestBudget + VegetationQuality.WallBudget(VegetationLevel.High, gpu), VegetationRenderer.CapacityFor(gpu));

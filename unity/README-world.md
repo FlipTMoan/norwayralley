@@ -866,10 +866,11 @@ pair from 12 / 30 / 100 / 350 m at the LOD the renderer would pick). `TreeCrownT
   `Rally → Rebuild Tree Art Only` (`TreeBuilder.RebuildTrees`, with a display) rebuilds the trees without the scene and ground art.
 
 **Forest (2026-12-10, `tasks/trees_verge_realism_20261210.md` phase 2):**
-- **VEGETATION** (SETTINGS, DISPLAY; `World/VegetationQuality`, `GameController.Vegetation`, localStorage `rally.vegetation`;
-  default HIGH on desktops, LOW on touch screens via `BrowserDom.TouchUi`). HIGH: the forest wall, the forest floor and SMAA;
-  LOW: the phase-1 forest (12 000-tree budget, no wall), verges to 12 m, FXAA. A change applies at once
-  (`TileWorld.RefreshForest`: budget and scatter again per loaded tile; `VergeLayer.InvalidateAll`; the camera's AA).
+- **Vegetation level** (`World/VegetationQuality`; since 2026-12-10 the "dense vegetation" step of QUALITY in SETTINGS,
+  `GameController.Quality`, `Core/QualityLadder`, which replaced the VEGETATION row and its touch-screen default).
+  HIGH: the forest wall, the forest floor, the grass sward and the plants bending from the car; LOW: the phase-1 forest
+  (12 000-tree budget, no wall), verges to 12 m. A change applies at once (`TileWorld.RefreshForest`: budget and scatter
+  again per loaded tile; `VergeLayer.InvalidateAll`). SMAA / FXAA is its own QUALITY step now.
 - **Forest wall along the roads** (T2): the scatter finds each 16 m cell's distance to the nearest road or pad band (CPU
   path: a 3-4 chamfer distance over the tile's 8 m mask grid, `ScatterJob.EdgeField`; GPU: rings every 8 m in 12
   directions out to 64 m in `Scatter.compute`, the same to within a cell) and multiplies the cell's trees by

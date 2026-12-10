@@ -57,6 +57,7 @@ Shader "Rally/Water"
             TEXTURE2D(_WakeTex); SAMPLER(sampler_WakeTex);
             float4 _WakeWindow;    // (originX, originZ, size, 0) set by WaterWake
             float _SceneDark;      // 0 day … ~0.9 night (SkyAndTime): the baked sky reflection and the water's own glow fade with the light
+            float _RallyNoMirror;  // 1 once QUALITY turns the water reflection off (GameController.Quality): sky only, no land march
             CBUFFER_START(UnityPerMaterial)
             float4 _ShallowColor, _DeepColor, _Ripple1, _Ripple2, _FoamColor, _NormalMap_ST;
             float _DepthFade, _RippleStrength, _Fresnel, _Reflectivity, _FoamDepth, _Flow, _FlowSpeed, _SwellAmp, _SwellLength, _Planar;
@@ -169,7 +170,9 @@ Shader "Rally/Water"
                 float dither = frac(52.9829189 * frac(dot(i.positionCS.xy, float2(0.06711056, 0.00583715))));
                 // The march only where the reflection shows (Fresnel over ~4 %: a few hundred metres out and further from a car).
                 float3 skyOnly = lerp(skyH, skyZ, sqrt(reflDir.y));
-                float3 sky = fresnel > 0.04 ? lerp(Mirror(i.positionWS, rCalm, skyH, skyZ, light, ambient, dither), skyOnly, 0.25) : skyOnly;
+                // A real branch (a ?: on vectors may evaluate both sides); _RallyNoMirror is uniform, so it is coherent.
+                float3 sky = skyOnly;
+                [branch] if (fresnel > 0.04 && _RallyNoMirror < 0.5) sky = lerp(Mirror(i.positionWS, rCalm, skyH, skyZ, light, ambient, dither), skyOnly, 0.25);
                 if (_Planar > 0.5) sky = SAMPLE_TEXTURE2D(_PlanarTex, sampler_PlanarTex, float2(1 - screenUV.x, screenUV.y) + n.xz * 0.03).rgb;
                 float fade = 1 - exp(-depth / _DepthFade);
                 float4 water = lerp(_ShallowColor, _DeepColor, fade);

@@ -1,6 +1,6 @@
 # Grand Tour Norway — Unity 6 web build
 
-_Updated 2026-12-10 (snow powder and gravel dust from the rear wheels; headlights light the road about 90 m ahead on dipped beam and 200 m on high beam; START ENGINE while loading starts the countdown once the stage is ready, one loading bar that never falls back; 2026-12-09: the real night sky: stars and the moon; clouds, light and fog from the MET Norway forecast, WEATHER setting and `&w=`; SETTINGS menu; winter roads from date and place, summer / winter / studded tyres; the real sun and time of day, TIME menu, night driving with headlights; lifelike moose, muskox on Dovrefjell; 2026-12-08: moose in the wildlife danger stretches instead of the placeholder capsules; CHOOSE ROUTE: map, place search, MY ROUTES and the national tourist routes on one screen; coarse terrain from the bundle with generated detail, the 1 m terrain only along the route; map data bundle: NVDB and OSM answered from pre-baked cells next to the game, the live services only where it has nothing; 2026-11-23: traffic lights from NVDB on a simulated cycle, +10 s for running a red; install and run on Linux, step by step; 2026-11-22: roads joined: one surface across every join, junction mouths with kerb radii and a broken edge line, centre dashes across joins, a view over the start while loading, the car's roads sooner in town; MY ROUTES: saved routes, downloaded and pinned for offline driving; 2026-11-20: direction arrow on the road ahead, checkered finish gate, ASPHALT / GRAVEL from the drawn road on stages; solid houses, trees, posts and rails at every placement and spin; gravel roads max 120 km/h, on the road while a wheel is on it; renamed to Grand Tour Norway; tidy start screen, log minimised with a progress bar, Esc / MENU back to the start screen; wheelspin and mud off road; car chooser: eight cars incl. two buggies, real top speeds, per-car off-road limit; 2026-11-19: real road signs; help screen, collision log lines, exhaust)._
+_Updated 2026-12-10 (QUALITY in SETTINGS: AUTO turns one graphics feature off at a time when the game is slow; snow powder and gravel dust from the rear wheels; headlights light the road about 90 m ahead on dipped beam and 200 m on high beam; START ENGINE while loading starts the countdown once the stage is ready, one loading bar that never falls back; 2026-12-09: the real night sky: stars and the moon; clouds, light and fog from the MET Norway forecast, WEATHER setting and `&w=`; SETTINGS menu; winter roads from date and place, summer / winter / studded tyres; the real sun and time of day, TIME menu, night driving with headlights; lifelike moose, muskox on Dovrefjell; 2026-12-08: moose in the wildlife danger stretches instead of the placeholder capsules; CHOOSE ROUTE: map, place search, MY ROUTES and the national tourist routes on one screen; coarse terrain from the bundle with generated detail, the 1 m terrain only along the route; map data bundle: NVDB and OSM answered from pre-baked cells next to the game, the live services only where it has nothing; 2026-11-23: traffic lights from NVDB on a simulated cycle, +10 s for running a red; install and run on Linux, step by step; 2026-11-22: roads joined: one surface across every join, junction mouths with kerb radii and a broken edge line, centre dashes across joins, a view over the start while loading, the car's roads sooner in town; MY ROUTES: saved routes, downloaded and pinned for offline driving; 2026-11-20: direction arrow on the road ahead, checkered finish gate, ASPHALT / GRAVEL from the drawn road on stages; solid houses, trees, posts and rails at every placement and spin; gravel roads max 120 km/h, on the road while a wheel is on it; renamed to Grand Tour Norway; tidy start screen, log minimised with a progress bar, Esc / MENU back to the start screen; wheelspin and mud off road; car chooser: eight cars incl. two buggies, real top speeds, per-car off-road limit; 2026-11-19: real road signs; help screen, collision log lines, exhaust)._
 
 The Unity rewrite of the browser game, named **Grand Tour Norway** since 2026-11-20 (the JS game keeps the name Retro
 Norway Rally). The rename touched only what the player sees (`productName`, page and start-screen title, the loader,
@@ -149,6 +149,8 @@ debug window (F10 / F3) shows the same frame-time numbers while you play. Add `p
 over 33 ms is logged (`probe:`) with its sections (FrameProbe) and Unity's player-loop phases (`.loop.Update`,
 `.loop.PostLateUpdate` = rendering …; "other" is time outside them: waiting for the GPU or the browser); at the end of the
 bench a `bench: 60 s` line gives average, p95, p99 and the worst frame and `bench: section totals` where the time went.
+`&bench` pins QUALITY at HIGH (add `&quality=auto` to bench the automatic quality); `&qsweep` measures every QUALITY step
+standing at the start (Settings below).
 For a measurement that the agents' shared Chrome cannot distort, `Rally.Editor.BuildWeb.BuildDevReleaseLike` builds the
 release settings with function names into `Build/WebDev` (for a CPU profile in an own `--headless=new --enable-gpu
 --use-angle=gl` Chrome).
@@ -699,13 +701,32 @@ The sky's clouds, the light and the fog follow the weather (plan_20261209_season
 
 **SETTINGS** (start screen, the help screen's SETTINGS button, `O`, gamepad Start) gathers the one-off settings in one
 menu, in sections: **CAR & TYRES** (car, tyres, gearbox, sliding 0–3), **TIME & WEATHER** (TIME and the date field, WEATHER, and what
-the road is like at that date and place), **DISPLAY** (camera, debug window), **SOUND**, **CONTROLS** (learn the steering
+the road is like at that date and place), **DISPLAY** (camera, debug window, QUALITY below), **SOUND**, **CONTROLS** (learn the steering
 wheel's pedals; a short keys list). Every row is a button: click it, or pick it with ↑ ↓ (W / S, d-pad) and change it
 with ← → / Enter / Space (d-pad, A); `O`, `Esc`, gamepad B or the red X in the upper right corner close it. It pauses the game like the help. The keys that
 did these before (G, M, C, 1–3, P, F10, ← → for the car) still work, and the choices are saved where they always were
 (localStorage `rally.gearbox`, `rally.sliding`, `rally.muted`, `rally.car`, now also `rally.tyres` and `rally.weather`); the car and the tyres
 change on the start screen only. The start screen keeps the car cards, CHOOSE ROUTE and START ENGINE, with SETTINGS,
 ? HELP and a one-line summary of the settings under them.
+
+**QUALITY** (DISPLAY, 2026-12-10, `tasks/adaptive_quality_20261210.md`; localStorage `rally.quality`): **AUTO** (the default on
+every device, phones too) starts with every feature on and, while you drive, turns one off at a time when the game is slow;
+**HIGH** (all on), **MEDIUM** (the first four off) and **LOW** (all off) are fixed. The order, the least visible for the most
+frame time first, measured with `&qsweep` (at 2560×1440 on a GTX 1060, `tasks/adaptive_quality_20261210.md`): ambient
+occlusion (SSAO, 12–29 ms) → far shadows (80 m and 2 cascades instead of 200 m and 4, 6–12 ms by day) → water reflection
+(the shores mirrored in the water: nothing on a road view, ~11 ms on a water-filled one) → SMAA (FXAA instead, 1–2 ms) →
+dense vegetation (forest wall, forest floor, grass sward, plants bending from the car, 1–2 ms) → resolution 85 % → 70 % (6–8
+ms each) → shadows (6–12 ms by day). Slow means the median frame of 6 s of driving
+over 36 ms (under ~28 fps; a vsync-locked 30 fps is fine); only driving counts (not loading, the start screen, the countdown,
+pauses, LOADING AHEAD, the first 15 s of a stage while its world finishes loading, the 3 s after a RECOVER, a teleport
+or a step, or a hidden tab), and the median ignores streaming
+hitches. After a step it waits 3 s and measures 6 s again before the next. It turns one feature back on only after a minute
+of driving with 90 % of frames under 22 ms, once per stage, and never again in that session if the game got slow within 2
+minutes of it. Each step is logged (`quality: ambient occlusion off (median 41 ms, avg 43 ms, p90 52 ms over 6 s; AUTO step
+1/8)`) and shown on the status line; the debug window (F10) shows the level and what is off. AUTO starts all on at every
+visit (nothing is remembered); in the editor it never steps. `&quality=auto|high|medium|low` sets it for one visit; `&bench`
+pins HIGH unless the link says otherwise; `&qsweep` stands at the start for 60 s and then logs the frame time of
+every step (`quality sweep: step N median … ms`), 10 s each, twice.
 
 **Winter roads** (plan_20261209_seasons_daylight_weather §3.1; the road's grip, and since 2026-12-10 the winter look below): from the
 scene date and where the car is (latitude, height, and the bioclimatic section: O2/O3 is the oceanic coast) the road is
@@ -775,7 +796,7 @@ overlays. **WELCOME** in its top bar shows the first-drive welcome card again. K
 | `Shift` | Handbrake (drift) |
 | `Q` / `E` | Gear down / up (switches the gearbox to manual) |
 | `P` | Learn the steering wheel's pedals again (GAS, then BRAKE, when the status line asks) |
-| `O` | SETTINGS (gamepad Start): car and tyres, gearbox, sliding, time, camera, debug window, vegetation (HIGH: dense forest wall along the roads, forest floor, SMAA; LOW: lighter, FXAA, the default on touch screens), sound, pedals |
+| `O` | SETTINGS (gamepad Start): car and tyres, gearbox, sliding, time, camera, debug window, quality (AUTO: all on, one feature off at a time while driving is slow; HIGH, MEDIUM, LOW fixed), sound, pedals |
 
 NATIONAL TOURIST ROUTES on the CHOOSE ROUTE screen (NVDB 777): SEARCH narrows the 18 routes, a click on a row lights it up and draws the route on the map, zoomed to fit (its line comes with the list, a point every 150 m), DRIVE makes a stage from one end to the other (`GameController.LoadTouristRoutes` → `BrowserDom.MapSetTourist`).
 | `G` | Automatic / manual gearbox |
