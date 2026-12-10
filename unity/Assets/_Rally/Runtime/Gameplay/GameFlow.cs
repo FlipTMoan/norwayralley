@@ -50,16 +50,29 @@ namespace Rally.Gameplay
             if (StartWanted) { StartWanted = false; StartEngine(); }
         }
         /// <summary>A new stage arrives mid-room (host hand-over): back to Loading so the start screen returns until the world is ready.</summary>
-        public void Reload() { StartWanted = false; FreeDrive = false; StageTime = 0; PenaltyTime = 0; NearMisses = 0; RedLights = 0; OffroadMetres = 0; Recoveries = 0; Repair.Reset(); Retired = false; Splits.Clear(); Hits.Clear(); Set(Phase.Loading); }
-        /// <summary>Esc (main.js returnToMenu): back to the start screen with a clean clock; START ENGINE counts down again.</summary>
-        public void ToMenu() { if (Phase == Phase.Loading) return; StageTime = 0; PenaltyTime = 0; NearMisses = 0; RedLights = 0; OffroadMetres = 0; Recoveries = 0; Repair.Reset(); Retired = false; Splits.Clear(); Hits.Clear(); Set(Phase.Intro); }
+        public void Reload() { Paused = false; StartWanted = false; FreeDrive = false; StageTime = 0; PenaltyTime = 0; NearMisses = 0; RedLights = 0; OffroadMetres = 0; Recoveries = 0; Repair.Reset(); Retired = false; Splits.Clear(); Hits.Clear(); Set(Phase.Loading); }
+        /// <summary>
+        /// Paused on the start screen (owner 2026-12-10: "going to menu and settings resets the drive to the start, just continue
+        /// from where the car was"): MENU / Esc while driving keeps the car where it stands and the clock where it was; START ENGINE
+        /// carries on (<see cref="StartEngine"/>). R (restart), a new stage and a finished stage still start from the line.
+        /// </summary>
+        public bool Paused { get; private set; }
+        /// <summary>Esc / MENU: while driving, a pause (the clock and the stage's record kept); otherwise back to the start screen with a clean clock.</summary>
+        public void ToMenu()
+        {
+            if (Phase == Phase.Loading) return;
+            if (Phase == Phase.Racing || (Phase == Phase.Intro && Paused)) { Paused = true; Set(Phase.Intro); return; }
+            ResetToLine();
+        }
+        void ResetToLine() { Paused = false; StageTime = 0; PenaltyTime = 0; NearMisses = 0; RedLights = 0; OffroadMetres = 0; Recoveries = 0; Repair.Reset(); Retired = false; Splits.Clear(); Hits.Clear(); Set(Phase.Intro); }
         /// <summary>START ENGINE / Enter: the countdown on the start screen; while loading it waits for the world (<see cref="StartWanted"/>).</summary>
         public void StartEngine()
         {
+            if (Phase == Phase.Intro && Paused) { Paused = false; Set(Phase.Racing); return; }   // carry on where the car stands
             if (Phase == Phase.Loading) StartWanted = true;
             else if (Phase == Phase.Intro) { Countdown = CountdownSeconds; Set(Phase.Countdown); }
         }
-        public void Restart() { StageTime = 0; PenaltyTime = 0; NearMisses = 0; RedLights = 0; OffroadMetres = 0; Recoveries = 0; Repair.Reset(); Splits.Clear(); Hits.Clear(); Countdown = CountdownSeconds; Set(Phase.Countdown); }
+        public void Restart() { Paused = false; StageTime = 0; PenaltyTime = 0; NearMisses = 0; RedLights = 0; OffroadMetres = 0; Recoveries = 0; Repair.Reset(); Splits.Clear(); Hits.Clear(); Countdown = CountdownSeconds; Set(Phase.Countdown); }
 
         public void Update(float dt)
         {

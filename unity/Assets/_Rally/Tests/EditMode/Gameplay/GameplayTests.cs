@@ -41,6 +41,43 @@ namespace Rally.Tests.Edit.Gameplay
         }
 
         [Test]
+        public void MenuWhileDrivingPausesAndStartEngineCarriesOn()
+        {
+            var g = new GameFlow();
+            g.WorldReady(); g.StartEngine(); g.Update(3.5f); g.Update(42f);
+            g.Sector();
+            g.ToMenu();
+            Assert.AreEqual(Phase.Intro, g.Phase, "the start screen (settings, car) is up");
+            Assert.IsTrue(g.Paused);
+            Assert.AreEqual(42f, g.StageTime, 1e-4f, "the clock is kept");
+            Assert.AreEqual(1, g.Splits.Count, "the stage's record is kept");
+            g.Update(5f);
+            Assert.AreEqual(42f, g.StageTime, 1e-4f, "the clock stands while paused");
+            g.ToMenu();
+            Assert.IsTrue(g.Paused, "MENU again on the start screen keeps the pause");
+            g.StartEngine();
+            Assert.AreEqual(Phase.Racing, g.Phase, "no countdown: the drive carries on");
+            Assert.IsFalse(g.Paused);
+            g.Update(1f);
+            Assert.AreEqual(43f, g.StageTime, 1e-4f);
+        }
+
+        [Test]
+        public void RestartAndANewStageEndThePauseAndAFinishedStageGoesBackToTheLine()
+        {
+            var g = new GameFlow();
+            g.WorldReady(); g.StartEngine(); g.Update(3.5f); g.Update(10f);
+            g.ToMenu(); g.Restart();
+            Assert.IsFalse(g.Paused); Assert.AreEqual(Phase.Countdown, g.Phase); Assert.AreEqual(0f, g.StageTime);
+            g.Update(3.5f); g.ToMenu(); g.Reload();
+            Assert.IsFalse(g.Paused); Assert.AreEqual(Phase.Loading, g.Phase);
+            g.WorldReady(); g.StartEngine(); g.Update(3.5f); g.Update(5f); g.Finish();
+            g.ToMenu();
+            Assert.IsFalse(g.Paused, "after the finish MENU goes back to the line as before");
+            Assert.AreEqual(0f, g.StageTime);
+        }
+
+        [Test]
         public void ANewStageForgetsAStartPressedWhileLoading()
         {
             var g = new GameFlow();

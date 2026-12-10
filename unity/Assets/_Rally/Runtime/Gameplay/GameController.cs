@@ -1761,7 +1761,7 @@ namespace Rally.Gameplay
             switch (flow.Phase)
             {
                 case Phase.Loading: return flow.StartWanted ? (status.Length > 0 ? "ENGINE STARTS WHEN READY · " + status : "ENGINE STARTS WHEN READY") : status;   // the tile numbers are on the LOG bar
-                case Phase.Intro: return Time.time < transientUntil ? transient : "ENTER or START ENGINE to drive";
+                case Phase.Intro: return Time.time < transientUntil ? transient : flow.Paused ? "PAUSED · ENTER or START ENGINE carries on where you were · R restarts the stage" : "ENTER or START ENGINE to drive";
                 case Phase.Countdown: return Mathf.CeilToInt(flow.Countdown).ToString();
                 case Phase.Finished: return status;
             }
@@ -2083,9 +2083,11 @@ namespace Rally.Gameplay
             if (car != null && world != null)
             {
                 var old = car;
+                float2 keepXz = old.State.Pos.xz; float keepYaw = old.State.Yaw;
                 old.gameObject.SetActive(false);
                 Destroy(old.gameObject);
                 SpawnCar();
+                if (flow.Paused) car.ResetTo(keepXz, keepYaw);   // paused mid-drive: the new car takes the old one's place
                 WireCamera();
                 if (session != null) { session.Kind = kindName; if (mySlot >= 0) OnSlot(mySlot); }
             }
@@ -2223,10 +2225,15 @@ namespace Rally.Gameplay
             Say(muted ? "SOUND OFF (M)" : "SOUND ON", 1.5f);
         }
 
-        /// <summary>main.js returnToMenu: the car back on the start line, the start screen up, the clock reset.</summary>
+        /// <summary>
+        /// Esc / MENU: while driving, a pause on the start screen (the car stays where it stands, the clock where it was; START
+        /// ENGINE carries on, GameFlow.Paused); after the finish or before the start, main.js returnToMenu: the car back on the
+        /// start line, the clock reset.
+        /// </summary>
         public void ToMenu()
         {
             if (car == null) return;
+            if (flow.Phase == Phase.Racing) { flow.ToMenu(); RallyLog.Info("menu: paused where the car is; START ENGINE carries on, R restarts the stage"); return; }
             ResetToStart();
             flow.ToMenu();
         }

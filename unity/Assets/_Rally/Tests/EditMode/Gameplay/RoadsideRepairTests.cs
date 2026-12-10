@@ -93,9 +93,9 @@ namespace Rally.Tests.Edit.Gameplay
         }
 
         [Test]
-        public void ANewStageRestartOrMenuGivesTheSpareAndThePatchBack()
+        public void ANewStageOrRestartGivesTheSpareAndThePatchBack()
         {
-            foreach (var reset in new System.Action<GameFlow>[] { f => f.Restart(), f => f.Reload(), f => f.ToMenu() })
+            foreach (var reset in new System.Action<GameFlow>[] { f => f.Restart(), f => f.Reload() })
             {
                 var g = Racing(); var d = Hurt();
                 Run(g, RepairKind.Wheel, ref d);
@@ -109,6 +109,21 @@ namespace Rally.Tests.Edit.Gameplay
             Assert.IsTrue(h.Repair.Begin(RepairKind.Wheel, h.Phase, 0f, true, e));
             h.Restart();
             Assert.IsFalse(h.Repair.Holding, "a restart drops a repair under way");
+        }
+
+        [Test]
+        public void MenuWhileDrivingIsAPauseThatKeepsTheRepairsUsed()
+        {
+            var g = Racing(); var d = Hurt();
+            Run(g, RepairKind.Wheel, ref d);
+            float penalty = g.PenaltyTime;
+            g.ToMenu();
+            Assert.IsTrue(g.Paused);
+            Assert.IsTrue(g.Repair.SpareUsed, "the same drive carries on: the spare stays used (owner 2026-12-10)");
+            Assert.AreEqual(penalty, g.PenaltyTime);
+            g.StartEngine();
+            Assert.AreEqual(Phase.Racing, g.Phase);
+            Assert.IsTrue(g.Repair.SpareUsed);
         }
 
         [Test]

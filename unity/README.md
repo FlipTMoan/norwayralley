@@ -342,7 +342,9 @@ The start screen shows a card per car (picture, power, weight, driven wheels, ge
 `←` / `→` (gamepad d-pad). The choice is kept in localStorage `rally.car` (the JS game's key; `porsche` is shared) and
 sent to the room, so friends see the right car. It can only change on the start screen: `Esc` or the HUD's **MENU**
 button goes there from any point of a stage (countdown, racing, finished; route, endless or free drive), where the car,
-gearbox, sliding, route and room can be changed; START ENGINE then restarts the same stage with the chosen car.
+gearbox, sliding, route and room can be changed. While driving this is a pause (`GameFlow.Paused`, owner 2026-12-10): the car
+stays where it stood (a new car takes its place) and the clock where it was, and START ENGINE carries on without a countdown;
+`R` restarts the stage from the line, and after the finish START ENGINE starts it again.
 The start screen is up while the stage loads (the link's stage, else the default start at Karl Johans gate). START ENGINE
 (or Enter) pressed then is kept: the status line says `ENGINE STARTS WHEN READY` and the countdown starts by itself once
 the stage is ready, on the world already loading. START ENGINE never loads the stage again; only a new stage (CHOOSE
@@ -701,7 +703,7 @@ NATIONAL TOURIST ROUTES on the CHOOSE ROUTE screen (NVDB 777): SEARCH narrows th
 | `T` / `F` | Roadside repair when stopped: spare wheel / radiator patch, once each per stage (gamepad X / Y; see "Roadside repair") |
 | `F8` (debug window open) | Testing aid: bursts the front-left tyre and holes the radiator |
 | `F2` | Log window (open / minimise to the LOG bar) |
-| `Esc` | Close the help screen or CHOOSE ROUTE, or back to the start screen (also the **MENU** button) |
+| `Esc` | Close the help screen or CHOOSE ROUTE, or back to the start screen (also the **MENU** button); while driving it pauses there and START ENGINE carries on |
 | `Enter` | Start the engine |
 | `←` / `→` (start screen) | Choose the car (gamepad: d-pad) |
 
