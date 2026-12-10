@@ -1002,3 +1002,13 @@
   or `.Sync()` with the directory source. A `-testFilter` by namespace also runs `[Explicit]` tests in it (my probe ran inside
   the World suite). In the browser harness, Escape opens the pause menu (the drive stood still on "PAUSED"); close the
   first-drive card with an unbound key.
+
+## 2026-12-10 — A settings commit from the editor stalled the web build's loading
+- b3fd664 (FlipTMoan, from the Unity editor: linear light intensity, URP runtime settings list cleared, MSAA off) reached
+  `main` while agents were working; every agent had tested its build without it. The merged release build stopped making
+  progress ~20 s into loading (no log lines, terrain waiting forever); the same code without b3fd664 met its start buffer
+  at 57 s. Published the build of 822f233 instead and asked the owner about the settings.
+- Rule: before publishing, boot the exact release build in an isolated headless Chrome served in the Pages layout (build
+  as `unity/`, the bundle as `data/`) and wait for `start buffer met`; compare against the live build under the same
+  conditions (Kartverket's WCS was down, HTTP 500, and the old build still loaded in ~70 s). A commit to ProjectSettings
+  or the URP assets is a runtime change: build and boot it before anything else goes out with it.
