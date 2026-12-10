@@ -16,7 +16,7 @@ namespace Rally.World
     /// </summary>
     public sealed class SignAtlas : IDisposable
     {
-        public const int PageSize = 2048, Gutter = 6, MaxPages = 6;
+        public const int PageSize = 2048, Gutter = 6, MaxPages = 12;   // 12 (owner 2026-12-10: towns filled 6): ~22 MB GPU + ~22 MB CPU copy per page, made only when needed
         /// <summary>Face resolution: 0.32 px per mm (a 900 mm warning triangle is 288 px wide).</summary>
         public const float PxPerMm = 0.32f;
 
