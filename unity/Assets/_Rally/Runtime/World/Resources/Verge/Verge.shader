@@ -26,6 +26,7 @@ Shader "Rally/Verge"
     #include "../../Shaders/SnowSeason.hlsl"
     #include "../../Shaders/AdditionalLights.hlsl"
     #include "../../Shaders/Foliage.hlsl"
+    #include "../../Shaders/LeafSeason.hlsl"
 
     TEXTURE2D(_BaseMap); SAMPLER(sampler_BaseMap);
     float _VergeSnowLine;
@@ -47,7 +48,7 @@ Shader "Rally/Verge"
         float4 positionCS : SV_POSITION;
         float3 positionWS : TEXCOORD0;
         float3 normalWS : TEXCOORD1;
-        float3 uv : TEXCOORD2;      // atlas uv, height fraction
+        float4 uv : TEXCOORD2;      // atlas uv, height fraction, 1 herb / 0 bush
         float4 color : TEXCOORD3;   // tint, snow
     };
 
@@ -81,7 +82,7 @@ Shader "Rally/Verge"
         Varyings o;
         VergeToWorld(v, o.positionWS, o.normalWS);
         o.positionCS = TransformWorldToHClip(o.positionWS);
-        o.uv = v.uv.xyz;
+        o.uv = float4(v.uv.xyz, v.color.a);
         o.color = float4(v.color.rgb, saturate((o.positionWS.y - _VergeSnowLine + 150) / 150));
         return o;
     }
@@ -93,6 +94,9 @@ Shader "Rally/Verge"
         clip(RallyMipAlpha(tex.a, dx, dy, _BaseMap_TexelSize.zw) - _Cutoff);
         float3 n = normalize(i.normalWS);
         float3 albedo = tex.rgb * i.color.rgb;
+        // Bushes turn with the birches' leaf season: autumn yellow-orange, a few days apart per bush (LeafSeason.hlsl).
+        float turn = (1 - i.uv.w) * _LeafSeason.z * RallyLeafColour(i.positionWS.y, (Hash21(floor(i.positionWS.xz / 3.2)) - 0.5) * 0.3);
+        albedo = lerp(albedo, float3(0.55, 0.34, 0.05) * saturate(dot(albedo, float3(0.3, 0.55, 0.15)) * 7), turn * 0.85);
         albedo = lerp(albedo, dot(albedo, float3(0.3, 0.55, 0.15)) * float3(1.3, 1.0, 0.62), RallyLeafless(i.positionWS.y));   // dormant: straw
         float snow = i.color.a * saturate(n.y * 1.6 - 0.2);
         albedo = lerp(albedo, _SnowColor.rgb, snow);
@@ -106,6 +110,7 @@ Shader "Rally/Verge"
         float3 color = albedo * (light.color * diffuse * shadow * ao + ambient * ao + RallyAdditionalLights(i.positionWS, n, i.positionCS) * ao)
                      + albedo * light.color * back * float3(0.9, 1.0, 0.6) * light.shadowAttenuation * (1 - snow);
         color = MixFog(color, ComputeFogFactor(i.positionCS.z));
+        color = RallyHeightFog(color, i.positionWS);
         return half4(color, 1);
     }
 
@@ -115,7 +120,7 @@ Shader "Rally/Verge"
         Varyings o;
         VergeToWorld(v, o.positionWS, o.normalWS, 0);   // herbs: collapsed, no shadow
         o.positionCS = TransformWorldToHClip(ApplyShadowBias(o.positionWS, o.normalWS, _LightDirection));
-        o.uv = v.uv.xyz; o.color = 0;
+        o.uv = float4(v.uv.xyz, v.color.a); o.color = 0;
         return o;
     }
     half4 ClipFrag(Varyings i) : SV_Target

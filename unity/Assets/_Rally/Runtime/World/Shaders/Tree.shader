@@ -124,7 +124,10 @@ Shader "Rally/Tree"
         UNITY_BRANCH if (_Deciduous > 0.5)
         {
             float shift = (i.tintSnow.x - 0.5) * 0.3;   // a few days earlier or later per tree
-            bare = LeafPart(i, impostorRgb) * max(RallyLeafless(i.positionWS.y), RallyLeafBare(i.positionWS.y, shift));
+            // The leaf season owns leaf fall and leaf-out; the winter window only adds bareness under snow cover (without a
+            // leaf season, e.g. in editor previews, the winter window's leafless as before).
+            float winterBare = _LeafSeason.w > 0 ? RallySnowCover(i.positionWS.y) : RallyLeafless(i.positionWS.y);
+            bare = LeafPart(i, impostorRgb) * max(winterBare, RallyLeafBare(i.positionWS.y, shift));
             clip(Hash21(floor(uv * 96)) - bare * 0.7);
         }
         return bare;
@@ -310,6 +313,7 @@ Shader "Rally/Tree"
         float3 color = albedo * (light.color * diffuse * leafShadow * (0.55 + 0.45 * ao) + ambient * ao + RallyAdditionalLights(i.positionWS, n, i.positionCS) * ao)
                      + through * light.color * back * lerp(0.5, 1, shadow) * (1 - snow);
         color = MixFog(color, ComputeFogFactor(TransformWorldToHClip(i.positionWS).z));
+        color = RallyHeightFog(color, i.positionWS);
         return half4(color, 1);
     }
 

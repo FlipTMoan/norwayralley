@@ -63,11 +63,15 @@ namespace Rally.World
         /// The herbs (<paramref name="shrubs"/> = false) or bushes of the cell at <paramref name="origin"/> (its south-west corner,
         /// a multiple of the lattice step) into <paramref name="output"/>, positions local to <paramref name="origin"/>.
         /// </summary>
-        public static Result Build(IVergeWorld w, Utm33 origin, float size, bool shrubs, List<VergePlant> output, Scratch s = null, byte[] bioGrid = null)
+        /// <param name="floorReach">The bush pass also builds the forest floor and scrub mantle this far out (VegetationQuality.FloorReach; 0 = none).</param>
+        /// <param name="day">Day of the year for the flowering windows (0 = unknown: all in flower).</param>
+        public static Result Build(IVergeWorld w, Utm33 origin, float size, bool shrubs, List<VergePlant> output, Scratch s = null, byte[] bioGrid = null,
+                                   float floorReach = 0f, int day = 0)
         {
             s ??= new Scratch();
             var res = new Result { MinY = float.PositiveInfinity, MaxY = float.NegativeInfinity };
-            float step = shrubs ? VergeRules.ShrubStep : VergeRules.HerbStep, reach = shrubs ? ShrubReach : HerbReach;
+            bool floor = shrubs && floorReach > VergeRules.FloorFrom;
+            float step = shrubs ? VergeRules.ShrubStep : VergeRules.HerbStep, reach = shrubs ? (floor ? floorReach + 0.5f : ShrubReach) : HerbReach;
             int n = (int)math.round(size / step);
             float margin = RoadConstants.FlatHalf(RoadConstants.MaxHalf) + RoadConstants.CarveApron + reach + 2f;   // the widest road's band
             var cell = new Bounds25833(origin.E, origin.N, origin.E + size, origin.N + size);
@@ -143,7 +147,7 @@ namespace Rally.World
             var centre = new Utm33(origin.E + size / 2, origin.N + size / 2);
             float treeLine = w.TreeLine(centre), snowLine = w.SnowLine(centre);
             var grid = bioGrid ?? Bioclimate.Data;
-            float band = shrubs ? VergeRules.ShrubTo : HerbReach - 0.5f;
+            float band = shrubs ? (floor ? floorReach : VergeRules.ShrubTo) : HerbReach - 0.5f;
             float clear = shrubs ? 2f : 1f;
 
             for (int k = 0; k < count; k++)
@@ -166,10 +170,13 @@ namespace Rally.World
                 {
                     Edge = s.Edge[k], Cls = (byte)cls, Crown = crown, Species = species, Height = h, Slope = math.length(new float2(gx, gy)),
                     MainRoad = s.Main[k], Snow = h > snowLine - 150f, Region = VergeRules.RegionFor(zone, section, h, treeLine, nn),
+                    Day = day, Northing = nn,
                 };
                 VergeKind kind; float scale; Color tint;
                 var q = VergeRules.NoiseCoord(e, nn);
-                bool ok = shrubs ? VergeRules.Shrub(site, g, q, out kind, out scale, out tint) : VergeRules.Herb(site, g, q, out kind, out scale, out tint);
+                bool ok = !shrubs ? VergeRules.Herb(site, g, q, out kind, out scale, out tint)
+                        : site.Edge <= VergeRules.ShrubTo ? VergeRules.Shrub(site, g, q, out kind, out scale, out tint)
+                        : VergeRules.Floor(site, g, q, floorReach, out kind, out scale, out tint);
                 if (!ok || Obstructed(s, e, nn, clear)) continue;
                 output.Add(new VergePlant { Pos = p, Kind = kind, Scale = scale, Yaw = VergeRules.Rand(g, 3) * 6.2831853f, Rank = VergeRules.Rand(g, 4), Tint = tint,
                                             Stretch = VergeRules.HeightJitter(kind, g) });

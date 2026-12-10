@@ -2032,6 +2032,7 @@ namespace Rally.Gameplay
             muted = BrowserDom.LocalGet("rally.muted") == "1";
             tyres = WinterRoads.ParseTyres(BrowserDom.LocalGet("rally.tyres")) ?? Tyres.Summer;
             LoadWeatherSetting();
+            LoadVegetationSetting();   // GameController.Vegetation.cs
             carIndex = Math.Max(0, Array.IndexOf(ChooserKinds(), Garage.Parse(BrowserDom.LocalGet("rally.car"))));
             AudioListener.volume = muted ? 0f : 1f;
             Hud?.SetGearbox(autoShift);

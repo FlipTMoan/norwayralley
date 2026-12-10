@@ -27,6 +27,7 @@ Shader "Rally/TerrainClipmap"
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
         #include "TerrainGround.hlsl"
         #include "SnowSeason.hlsl"
+        #include "LeafSeason.hlsl"
 
         float4 _Level;        // (originX, originZ, cell, skirtDrop) per clipmap level
 
@@ -340,12 +341,19 @@ Shader "Rally/TerrainClipmap"
                 // texture's G): spruce / pine dark blue-green, birch lighter, mottled by stands. Far forested hillsides read
                 // as forest instead of bare meadow, and the trees do not end at a line (summer; the winter twin is below).
                 // Crown cover × 2: seen at a slant from afar, half-closed crowns already hide the ground between them.
-                float crownFar = saturate(GroundCrown(wxz + jitter * 0.5) * 2) * saturate((s0.r + s0.g) * 1.6) * smoothstep(450, 900, dist) * (1 - seasonSnow);
+                float crownCover = GroundCrown(wxz + jitter * 0.5);
+                // Under the trees (2026-12-10, trees_verge_realism phase 2): the denser the crowns, the darker the ground they
+                // shade, out to where the canopy tone takes over; a closed spruce stand's floor is dim, a birch grove's light.
+                albedo *= 1 - 0.24 * saturate(crownCover * 1.4) * saturate(w[1] + w[2]) * (1 - smoothstep(450, 900, dist)) * (1 - seasonSnow);
+                float crownFar = saturate(crownCover * 2) * saturate((s0.r + s0.g) * 1.6) * smoothstep(450, 900, dist) * (1 - seasonSnow);
                 if (crownFar > 0.01)
                 {
                     float conifer = s0.r / max(s0.r + s0.g, 1e-3);
                     float stand = VNoise(wxz / 23 + 3.1) * 0.6 + VNoise(wxz / 7.3) * 0.4;
-                    float3 canopy = lerp(float3(0.085, 0.115, 0.045), float3(0.035, 0.060, 0.030), conifer) * (0.75 + 0.5 * stand) * (0.9 + 0.2 * m1);
+                    // Birch canopy through the leaf season (LeafSeason.hlsl, as the trees): autumn gold, then bare grey-brown twigs.
+                    float3 birch = lerp(float3(0.085, 0.115, 0.045), float3(0.20, 0.13, 0.02), _LeafSeason.z * RallyLeafColour(i.positionWS.y, (stand - 0.5) * 0.4));
+                    birch = lerp(birch, float3(0.09, 0.075, 0.07), RallyLeafBare(i.positionWS.y, (stand - 0.5) * 0.4));
+                    float3 canopy = lerp(birch, float3(0.035, 0.060, 0.030), conifer) * (0.75 + 0.5 * stand) * (0.9 + 0.2 * m1);
                     albedo = lerp(albedo, canopy, crownFar * 0.9);
                 }
                 // Season: past the trees' 900 m draw distance a snowy forest still reads dark (crowns over the snow: spruce and

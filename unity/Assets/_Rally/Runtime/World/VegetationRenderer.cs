@@ -22,9 +22,17 @@ namespace Rally.World
         /// <summary>
         /// Instances per 2 km tile. stream.js had TREE_BUDGET 2600, which thins a closed Norwegian forest to ~10 % and
         /// reads as parkland; 12000 with the same budget rule (LandcoverSplat.Budget: road corridor first) keeps the
-        /// hillsides wooded. The CPU path culls whole tiles first, so only the few tiles in view are looped per frame.
+        /// hillsides wooded. Since the forest wall along the roads (2026-12-10, VEGETATION HIGH) the store holds 20 000 a
+        /// tile on compute GPUs and 16 000 on WebGL 2 (the CPU cull loops them): the forest's own 12 000
+        /// (<see cref="VegetationQuality.ForestBudget"/>) and the wall's <see cref="VegetationQuality.WallBudget"/>. The CPU path
+        /// culls whole tiles first, so only the few tiles in view are looped per frame.
         /// </summary>
-        public const int Capacity = 12000;
+        public const int CapacityGpu = 20000, CapacityCpu = 16000;
+        public static int CapacityFor(bool gpu) => gpu ? CapacityGpu : CapacityCpu;
+        public readonly int Capacity;
+        /// <summary>Extra trees per tile for the forest wall at the current VEGETATION level (TileWorld → LandcoverSplat.Budget).</summary>
+        public int WallBudget => VegetationQuality.WallBudget(VegetationQuality.Current, gpu);
+        public bool Gpu => gpu;
         public const int MaxVisible = 8192;      // per (species, LOD) bucket per frame
         public const int Buckets = VegetationSetSO.SpeciesCount * VegetationSetSO.Lods;
         public float Density = 1f, Scale = 1f, DrawDistance = 900f;
@@ -65,6 +73,7 @@ namespace Rally.World
             slots = atlas.Slices;
             bySlot = new TerrainTile[slots];
             gpu = GpuCaps.Compute && cs != null;
+            Capacity = CapacityFor(gpu);
             originsCpu = new NativeArray<float4>(slots, Allocator.Persistent);
             zero = new NativeArray<uint>(1, Allocator.Persistent);
             for (int b = 0; b < Buckets; b++)
@@ -147,6 +156,7 @@ namespace Rally.World
                 cs.SetFloat("_CellM", tile.Key.CellM); cs.SetFloat("_CoverCell", tile.Key.SizeM / res);
                 cs.SetFloat("_Density", Density); cs.SetFloat("_Scale", Scale);
                 cs.SetFloat("_TreeLine", tile.TreeLine); cs.SetFloat("_SnowLine", tile.SnowLine);
+                cs.SetFloat("_EdgeBoost", tile.WallBoost);
                 cs.SetInt("_Seed", unchecked((int)seed));
                 cs.Dispatch(kScatter, (res + 7) / 8, (res + 7) / 8, 1);
                 // CPU copy for collisions: count first, then exactly that many instances.
@@ -171,6 +181,7 @@ namespace Rally.World
                 {
                     Res = res, N = atlas.N, Capacity = Capacity, CellM = tile.Key.CellM, CoverCell = tile.Key.SizeM / res,
                     Density = Density, TreeLine = tile.TreeLine, SnowLine = tile.SnowLine, Scale = Scale, Seed = seed,
+                    EdgeBoost = tile.WallBoost,
                     Cover = tile.Cover, Heights = tile.Grid.Heights, Mask = tile.Mask,
                     Out = cpuInstances.GetSubArray(slot * Capacity, Capacity), Count = jobCount,
                 };

@@ -15,7 +15,12 @@
 #pragma kernel WriteArgs
 
 #define TREES_PER_CELL 4.5
-#define MAX_PER_CELL 8
+#define MAX_PER_CELL 24      // ScatterJob.MaxPerCell (the forest wall along the roads)
+#define EDGE_RINGS 8
+#define EDGE_DIRS 12
+#define EDGE_STEP 8.0
+#define EDGE_FULL 32.0      // VegetationQuality.EdgeFull / EdgeEnd
+#define EDGE_END 64.0
 #define LOD_BUCKETS 20      // 5 species x 4 LODs
 #define CLASS_STEP 25.0     // LandcoverSplat.ClassStep: cover class x 25 in the B channel
 
@@ -43,7 +48,7 @@ float4 _FrustumPlanes[6];
 float3 _CameraPos;
 float4 _ProtoLod[5];         // per prototype: x,y,z LOD switch distances, w draw distance (VegetationSetSO.LodFor)
 int _Slot, _Capacity, _Slots, _MaxVisible, _Res, _N;
-float _CellM, _CoverCell, _Density, _TreeLine, _SnowLine, _Scale;
+float _CellM, _CoverCell, _Density, _TreeLine, _SnowLine, _Scale, _EdgeBoost;
 uint _Seed;
 
 // pcg3d-style integer hash, identical in ScatterJob.cs: the same cell gives the same trees on every client.
@@ -58,6 +63,24 @@ uint Hash3(uint3 v)
 float Rand(uint i, uint j, uint k) { return Hash3(uint3(i, j, k ^ _Seed)) * (1.0 / 4294967296.0); }
 
 float HeightAt(float2 local) { return _HeightsCoarse.SampleLevel(sampler_linear_clamp, float3((local / _CellM + 0.5) / _N, _Slot), 0); }
+
+float MaskAt(float2 local) { return _MaskCoarse.SampleLevel(sampler_linear_clamp, float3((local / _CellM + 0.5) / _N, _Slot), 0); }
+
+// Metres to the nearest road / pad band on rings every 8 m, 12 directions (odd rings turned half a step): the GPU twin of
+// ScatterJob.EdgeField (a chamfer distance over the mask grid on the CPU path; the same to within a cell).
+float EdgeDistance(float2 local)
+{
+    for (int r = 1; r <= EDGE_RINGS; r++)
+        for (int d = 0; d < EDGE_DIRS; d++)
+        {
+            float a = (d + 0.5 * (r & 1)) * (6.2831853 / EDGE_DIRS);
+            if (MaskAt(local + float2(cos(a), sin(a)) * (r * EDGE_STEP)) > 0.25) return (r - 0.5) * EDGE_STEP;
+        }
+    return EDGE_END + 1;
+}
+
+// VegetationQuality.EdgeMultiplier
+float EdgeMultiplier(float distance, float boost) { return boost <= 1 ? 1 : lerp(boost, 1, saturate((distance - EDGE_FULL) / (EDGE_END - EDGE_FULL))); }
 
 // ScatterJob.Prototype, line for line: −1 = no tree here. One exit (and the bog-pine scale computed by the caller):
 // early returns and an out parameter both drew "potentially uninitialized" warnings from the GLSL path.
@@ -86,6 +109,9 @@ void ScatterTile(uint3 id : SV_DispatchThreadID)
     uint cls = (uint)round(cover.b * 255.0 / CLASS_STEP);
     if (crown <= 0) return;
     float expected = crown * TREES_PER_CELL * _Density * cover.a;   // cover.a: LandcoverSplat.Budget (tile budget, road corridor)
+    float edge = EDGE_END + 1;
+    if (_EdgeBoost > 1 && (cls == 1 || cls == 0)) edge = EdgeDistance((float2(id.xy) + 0.5) * _CoverCell);   // forest / open land
+    expected *= EdgeMultiplier(edge, _EdgeBoost);
     uint n = min((uint)floor(expected + Rand(id.x, id.y, 0)), (uint)MAX_PER_CELL);
     for (uint k = 0; k < n; k++)
     {
@@ -95,12 +121,12 @@ void ScatterTile(uint3 id : SV_DispatchThreadID)
         float hx = HeightAt(local + float2(2, 0)) - HeightAt(local - float2(2, 0));
         float hz = HeightAt(local + float2(0, 2)) - HeightAt(local - float2(0, 2));
         if (length(float2(hx, hz)) / 4.0 > 0.62) continue;        // too steep
-        float mask = _MaskCoarse.SampleLevel(sampler_linear_clamp, float3((local / _CellM + 0.5) / _N, _Slot), 0);
-        if (mask > 0.25) continue;                                // road band, terrace or building pad
+        if (MaskAt(local) > 0.25) continue;                       // road band, terrace or building pad
         float r = Rand(id.x, id.y, 3 + k * 4);
         int proto = Prototype(species, cls, h, r);
         float scaleMul = cls == 5 ? 0.55 : 1;                                     // stunted bog pines
         if (proto < 0) continue;
+        if (edge < 16 && proto <= 1 && Rand(id.x, id.y, 0x8000u + k) < 0.3) proto = 2;   // a birch fringe on the road edge
         float scale = (0.75 + Rand(id.x, id.y, 4 + k * 4) * 0.45) * (0.85 + crown * 0.25) * scaleMul * _Scale;
         uint idx;
         InterlockedAdd(_Counts[_Slot], 1, idx);

@@ -13,6 +13,7 @@ namespace Rally.World
         Mown, TallGrass, DryGrass, AlpineTuft, Lupin, LupinPink, Fireweed, CowParsley, Buttercup, RedCampion, Yarrow, OxeyeDaisy,
         Harebell, Cranesbill, Wolfsbane, GlobeFlower, Foxglove, Bracken, Meadowsweet, RedClover, Vetch, Heather, Crowberry,
         CottonGrass, LadysMantle, Bistort,
+        Bilberry, Fern, Lichen,   // the forest floor (2026-12-10): blueberry scrub, lady / oak fern, reindeer-lichen tufts on pine heath
         Willow = 32, Juniper, BirchSapling, GreyAlder, Raspberry, DogRose, DwarfBirch, Rowan, Hazel, BogMyrtle,
     }
 
@@ -47,6 +48,10 @@ namespace Rally.World
         public bool MainRoad;     // the nearest road is a two-lane road
         public bool Snow;         // within 150 m under the snow line: no flowers
         public VergeRegion Region;
+        /// <summary>Day of the year (Norwegian calendar) for the flowering windows; 0 = unknown (everything in flower).</summary>
+        public int Day;
+        /// <summary>UTM northing (EPSG:25833) of the point: the flowering windows move later to the north.</summary>
+        public double Northing;
     }
 
     /// <summary>
@@ -96,6 +101,8 @@ namespace Rally.World
             k[(int)VergeKind.Vetch] = K(0.6f, 0.6f, 0.52f, 0.46f, 0.86f); k[(int)VergeKind.Heather] = K(0.3f, 0.65f, 0.6f, 0.4f, 0.55f);
             k[(int)VergeKind.Crowberry] = K(0.14f, 0.6f, 0.22f, 0.3f, 0.16f); k[(int)VergeKind.CottonGrass] = K(0.42f, 0.45f, 0.96f, 0.96f, 0.94f);
             k[(int)VergeKind.LadysMantle] = K(0.3f, 0.5f, 0.62f, 0.72f, 0.3f); k[(int)VergeKind.Bistort] = K(0.25f, 0.3f, 0.95f, 0.86f, 0.86f);
+            k[(int)VergeKind.Bilberry] = K(0.32f, 1.1f, 0.2f, 0.32f, 0.14f); k[(int)VergeKind.Fern] = K(0.6f, 1.0f, 0.26f, 0.42f, 0.14f);
+            k[(int)VergeKind.Lichen] = K(0.1f, 0.9f, 0.78f, 0.8f, 0.68f);
             k[(int)VergeKind.Willow] = K(2.2f, 2.2f); k[(int)VergeKind.Juniper] = K(2.2f, 1.0f); k[(int)VergeKind.BirchSapling] = K(3.6f, 1.9f);
             k[(int)VergeKind.GreyAlder] = K(3.5f, 2.6f); k[(int)VergeKind.Raspberry] = K(1.3f, 1.6f); k[(int)VergeKind.DogRose] = K(1.6f, 1.8f);
             k[(int)VergeKind.DwarfBirch] = K(0.6f, 1.2f); k[(int)VergeKind.Rowan] = K(3.0f, 1.8f); k[(int)VergeKind.Hazel] = K(3.0f, 2.8f);
@@ -104,6 +111,53 @@ namespace Rally.World
         }
 
         public static bool IsShrub(VergeKind k) => (int)k >= FirstShrub;
+
+        // ---- flowering (2026-12-10, phenology) -------------------------------------------------------------------------
+
+        /// <summary>
+        /// Flowering window (first, last day of the year) of a kind in the south-eastern lowland (59° N, sea level): cow parsley
+        /// late May–June, lupins June–July, fireweed July–August, meadowsweet July, heather August… Later by
+        /// <see cref="FloweringDaysPerDegree"/> a degree of latitude further north and <see cref="FloweringDaysPer100M"/> per 100 m
+        /// up. (0, 0) = not a flower (grass, ferns, bushes): always as it is.
+        /// </summary>
+        public static (int first, int last) FloweringWindow(VergeKind k)
+        {
+            switch (k)
+            {
+                case VergeKind.CowParsley: return (140, 178);
+                case VergeKind.Lupin: case VergeKind.LupinPink: return (158, 205);
+                case VergeKind.Fireweed: return (183, 240);
+                case VergeKind.Buttercup: return (148, 215);
+                case VergeKind.RedCampion: return (145, 200);
+                case VergeKind.Yarrow: return (180, 252);
+                case VergeKind.OxeyeDaisy: return (158, 215);
+                case VergeKind.Harebell: return (183, 245);
+                case VergeKind.Cranesbill: return (158, 210);
+                case VergeKind.Wolfsbane: return (185, 230);
+                case VergeKind.GlobeFlower: return (148, 190);
+                case VergeKind.Foxglove: return (172, 222);
+                case VergeKind.Meadowsweet: return (185, 228);
+                case VergeKind.RedClover: return (163, 232);
+                case VergeKind.Vetch: return (170, 225);
+                case VergeKind.Heather: return (212, 262);
+                case VergeKind.CottonGrass: return (158, 205);
+                case VergeKind.Bistort: return (163, 205);
+                default: return (0, 0);
+            }
+        }
+
+        public const float FloweringDaysPerDegree = 2.5f, FloweringDaysPer100M = 2f;
+        /// <summary>Northing of 59° N (EPSG:25833 near 10° E), the windows' reference.</summary>
+        public const double FloweringNorth0 = 6545000;
+
+        /// <summary>A flower kind is in flower on <paramref name="day"/> at this northing and height (day 0 = unknown: yes).</summary>
+        public static bool Flowering(VergeKind k, int day, double northing, float height)
+        {
+            var (first, last) = FloweringWindow(k);
+            if (day <= 0 || first == 0) return true;
+            float shift = FloweringDaysPerDegree * (float)((northing - FloweringNorth0) / 111000.0) + FloweringDaysPer100M * math.max(0f, height) / 100f;
+            return day >= first + shift && day <= last + shift;
+        }
 
         /// <summary>One region's plants: the grass of the strips, the flowers of the drifts and the bushes, with weights.</summary>
         public sealed class Palette
@@ -292,12 +346,59 @@ namespace Rally.World
             {
                 kind = Pick(bog && s.Region < VergeRegion.LowAlpine ? BogFlowers : pal.Flowers, PatchPick(q), s);
                 if (kind == VergeKind.Lupin && Rand(lattice, 15) < 0.12f) kind = VergeKind.LupinPink;   // mixed stands: mostly blue-violet (hagelupin)
-                scale = size * FlowerScale;
-                tint = new Color(shade, shade, shade);
+                if (Flowering(kind, s.Day, s.Northing, s.Height))
+                {
+                    scale = size * FlowerScale;
+                    tint = new Color(shade, shade, shade);
+                    return true;
+                }
+                // Out of flower: the drift is green leaves and stems among the grass (the tall grass, a little greener).
+                kind = pal.Tall; scale = size * (0.7f + 0.3f * fade); tint = pal.GrassTint * shade * new Color(0.92f, 1.02f, 0.9f);
                 return true;
             }
             kind = pal.Tall; scale = size * (0.7f + 0.3f * fade);
             if (bog && s.Region < VergeRegion.LowAlpine && Rand(lattice, 16) < 0.25f) kind = VergeKind.CottonGrass;
+            return true;
+        }
+
+        /// <summary>The forest floor beyond the bushes: from <see cref="ShrubTo"/> m out (VegetationQuality.FloorReach).</summary>
+        public const float FloorFrom = ShrubTo;
+
+        /// <summary>
+        /// The forest floor and scrub mantle at a bush lattice point between <see cref="FloorFrom"/> and <paramref name="reach"/> m
+        /// past the shoulder (2026-12-10, phase 2): only in forest; a mantle of saplings (birch, grey alder, willow, rowan) to
+        /// 20 m, then the floor by the stand: spruce — bilberry and ferns, pine — reindeer lichen, heather, crowberry, some
+        /// bilberry; birch — ferns, bilberry, tall grass. Thinner with distance from the road, nothing on rock, bog or above
+        /// the tree line's shrub belt (the alpine palettes have their own heath), none under the snow line band.
+        /// </summary>
+        public static bool Floor(in VergeSite s, int2 lattice, float2 q, float reach, out VergeKind kind, out float scale, out Color tint)
+        {
+            kind = VergeKind.Bilberry; scale = 1f; tint = Color.white;
+            if (Bare(s) || s.Edge < FloorFrom || s.Edge > reach || !Forest(s) || s.Region >= VergeRegion.LowAlpine
+                || s.Cls == LandcoverSplat.Rock || s.Cls == LandcoverSplat.Wetland || Built(s)) return false;
+            float shade = 0.85f + 0.3f * Rand(lattice, 34);
+            tint = new Color(shade, shade, shade);
+            if (s.Edge < 20f)
+            {
+                // The cleared strip's regrowth: saplings in patches.
+                float patch = math.saturate((VNoise(q + 517.3f, 18f) - 0.35f) * 3f);
+                if (Rand(lattice, 31) > 0.55f * patch) return false;
+                float r = Rand(lattice, 32);
+                kind = r < 0.45f ? VergeKind.BirchSapling : r < 0.65f ? VergeKind.GreyAlder : r < 0.85f ? VergeKind.Willow : VergeKind.Rowan;
+                if (s.Region == VergeRegion.North && kind == VergeKind.GreyAlder) kind = VergeKind.BirchSapling;
+                scale = 0.7f + 0.5f * Rand(lattice, 33);
+                return true;
+            }
+            float density = 0.75f * (1f - 0.4f * math.saturate((s.Edge - 20f) / math.max(reach - 20f, 1f)));
+            if (Rand(lattice, 35) > density * math.saturate(s.Crown * 1.6f)) return false;
+            float pick = Rand(lattice, 36), moist = VNoise(q + 77.7f, 30f);
+            if (s.Species == LandcoverSplat.SpeciesPine)
+                kind = pick < 0.35f ? VergeKind.Lichen : pick < 0.6f ? VergeKind.Heather : pick < 0.8f ? VergeKind.Crowberry : VergeKind.Bilberry;
+            else if (s.Species == LandcoverSplat.SpeciesDeciduous)
+                kind = pick < 0.45f * (0.5f + moist) ? VergeKind.Fern : pick < 0.75f ? VergeKind.Bilberry : VergeKind.TallGrass;
+            else
+                kind = pick < 0.7f - 0.4f * moist ? VergeKind.Bilberry : VergeKind.Fern;   // spruce: bilberry, ferns where moist
+            scale = 0.75f + 0.5f * Rand(lattice, 37);
             return true;
         }
 

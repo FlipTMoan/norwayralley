@@ -96,19 +96,35 @@ namespace Rally.World
         /// multiplies in, so a dense forest thins out evenly instead of the instance store filling up row by row.
         /// <paramref name="nearRoad"/> answers for the 32 × 32 grid of 64 m squares (stream.js COARSE).
         /// </summary>
-        public static float Budget(NativeArray<Color32> cover, int res, System.Func<int, int, bool> nearRoad, int capacity, float density)
+        /// With a forest wall (<paramref name="edgeBoost"/> > 1, VEGETATION HIGH) the squares that <paramref name="edgeRoad"/> says
+        /// have a road within reach estimate the wall's extra trees (about half the square in the 32–64 m band) after the
+        /// forest's scale; <paramref name="wallScale"/> (0..1) shrinks the wall to fit <paramref name="wallCapacity"/>, so the
+        /// wall never thins the forest behind it.
+        public static float Budget(NativeArray<Color32> cover, int res, System.Func<int, int, bool> nearRoad, int capacity, float density,
+                                   System.Func<int, int, bool> edgeRoad, float edgeBoost, int wallCapacity, out float wallScale)
         {
             const int Coarse = 32;
             var near = new bool[Coarse * Coarse];
-            for (int j = 0; j < Coarse; j++) for (int i = 0; i < Coarse; i++) near[j * Coarse + i] = nearRoad(i, j);
-            float total = 0;
+            var edge = new bool[Coarse * Coarse];
+            for (int j = 0; j < Coarse; j++)
+                for (int i = 0; i < Coarse; i++)
+                {
+                    near[j * Coarse + i] = nearRoad(i, j);
+                    edge[j * Coarse + i] = edgeBoost > 1f && edgeRoad != null && edgeRoad(i, j);
+                }
+            float total = 0, wallTotal = 0;
             for (int k = 0; k < res * res; k++)
             {
                 var (_, crown, cls) = Decode(cover[k]);
                 if (crown <= 0 || cls == Field || cls == Pasture || cls == Water || cls == Built || cls == Rock) continue;
-                total += crown * ScatterTreesPerCell * density * (near[CoarseIndex(k, res, Coarse)] ? 1f : 0.4f);
+                int sq = CoarseIndex(k, res, Coarse);
+                float t = crown * ScatterTreesPerCell * density * (near[sq] ? 1f : 0.4f);
+                total += t;
+                if (edge[sq] && (cls == Forest || cls == Open)) wallTotal += t * (edgeBoost - 1f) * 0.5f;
             }
             float scale = total > capacity * 0.92f ? capacity * 0.92f / total : 1f;
+            wallTotal *= scale;
+            wallScale = wallTotal > wallCapacity * 0.92f ? wallCapacity * 0.92f / wallTotal : 1f;
             for (int k = 0; k < res * res; k++)
             {
                 var c = cover[k];
@@ -117,6 +133,10 @@ namespace Rally.World
             }
             return scale;
         }
+
+        /// <summary>The budget without a forest wall.</summary>
+        public static float Budget(NativeArray<Color32> cover, int res, System.Func<int, int, bool> nearRoad, int capacity, float density)
+            => Budget(cover, res, nearRoad, capacity, density, null, 0f, 0, out _);
 
         /// <summary>stream.js TREES_PER_CELL (ScatterJob.TreesPerCell; World cannot see the job's constant from here without a cycle).</summary>
         const float ScatterTreesPerCell = 4.5f;

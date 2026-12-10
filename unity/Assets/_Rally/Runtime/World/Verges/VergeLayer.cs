@@ -46,6 +46,7 @@ namespace Rally.World
         readonly VergeBuilder.Scratch scratch = new VergeBuilder.Scratch();
         readonly List<int2> drop = new List<int2>();
         float nextTint;
+        int day;
 
         public VergeLayer(Transform parent, IVergeWorld source)
         {
@@ -91,6 +92,23 @@ namespace Rally.World
             }
         }
 
+        /// <summary>Rebuild every cell (VEGETATION changed: the forest floor in or out).</summary>
+        public void InvalidateAll()
+        {
+            foreach (var c in cells.Values) { c.HerbsDirty |= c.Herbs != null; c.ShrubsDirty |= c.Shrubs != null; }
+        }
+
+        /// <summary>
+        /// The scene's day of the year (GameController, once a second) for the flowering windows (VergeRules.Flowering): a jump of
+        /// three days or more (a TIME change, a new stage) rebuilds the herbs, a slow clock passing midnight does not.
+        /// </summary>
+        public void SetDay(int dayOfYear)
+        {
+            if (day != 0 && math.abs(dayOfYear - day) < 3) return;
+            day = dayOfYear;
+            foreach (var c in cells.Values) c.HerbsDirty |= c.Herbs != null;
+        }
+
         /// <summary>Once per frame: drop far cells, build the nearest missing / stale ones while the streaming budget lasts.</summary>
         public void Update(Utm33 focus)
         {
@@ -133,7 +151,7 @@ namespace Rally.World
             if (!cells.TryGetValue(best, out var cell)) cells[best] = cell = new Cell { Key = best };
             long t0 = FrameProbe.Start();
             var list = new List<VergePlant>();
-            var res = VergeBuilder.Build(source, Origin(best), CellM, !herbs, list, scratch);
+            var res = VergeBuilder.Build(source, Origin(best), CellM, !herbs, list, scratch, null, VegetationQuality.FloorReach(VegetationQuality.Current), day);
             cell.MinY = math.min(cell.MinY, res.MinY); cell.MaxY = math.max(cell.MaxY, res.MaxY);
             if (herbs) { cell.Herbs = list; cell.HerbsDirty = false; } else { cell.Shrubs = list; cell.ShrubsDirty = false; }
             Attach(cell);

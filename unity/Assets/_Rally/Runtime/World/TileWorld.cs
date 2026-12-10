@@ -718,15 +718,47 @@ namespace Rally.World
         void UploadSplat(TerrainTile tile)
         {
             var key = tile.Key;
-            float budget = LandcoverSplat.Budget(coverScratch, SplatRes, (i, j) => Roads != null && Roads.AnyNear(key.Origin + new double2((i + 0.5) * 64, (j + 0.5) * 64), 260),
-                VegetationRenderer.Capacity, Vegetation != null ? Vegetation.Density : 1f);
-            if (budget < 1f) RallyLog.Info($"overlay: {key} forest thinned to {budget:P0} of the land-cover density (tree budget {VegetationRenderer.Capacity} per tile)");
+            float budget = TreeBudget(tile, coverScratch);
+            if (budget < 1f) RallyLog.Info($"overlay: {key} forest thinned to {budget:P0} of the land-cover density (tree budget {VegetationQuality.ForestBudget} per tile)");
             CoarseAtlas.UploadSlice(CoarseAtlas.Splat, splatScratch, tile.Slice);
             CoarseAtlas.UploadSlice(CoarseAtlas.Splat2, splat2Scratch, tile.Slice);
             CoarseAtlas.UploadSlice(CoarseAtlas.Cover, coverScratch, tile.Slice);
             // CPU copy of the cover: the CPU scatter (no compute) and the verge plants (both paths) read it.
             if (tile.Cover.IsCreated) tile.Cover.Dispose();
             tile.Cover = new NativeArray<Color32>(coverScratch, Allocator.Persistent);
+        }
+
+        /// <summary>
+        /// The tree budget into the cover's alpha (LandcoverSplat.Budget): the road corridor (260 m) first; at VEGETATION HIGH
+        /// the forest wall's extra trees, estimated in the 64 m squares with a road within 48 m of their centre, get their own
+        /// budget: the tile's <see cref="TerrainTile.WallBoost"/> is the wall multiplier shrunk to fit it.
+        /// </summary>
+        float TreeBudget(TerrainTile tile, NativeArray<Color32> cover)
+        {
+            var key = tile.Key;
+            float boost = VegetationQuality.EdgeBoost(VegetationQuality.Current);
+            float scale = LandcoverSplat.Budget(cover, SplatRes, (i, j) => Roads != null && Roads.AnyNear(key.Origin + new double2((i + 0.5) * 64, (j + 0.5) * 64), 260),
+                VegetationQuality.ForestBudget, Vegetation != null ? Vegetation.Density : 1f,
+                (i, j) => Roads != null && Roads.AnyNear(key.Origin + new double2((i + 0.5) * 64, (j + 0.5) * 64), 48), boost,
+                Vegetation?.WallBudget ?? 0, out float wallScale);
+            tile.WallBoost = boost > 1f ? 1f + (boost - 1f) * wallScale : 0f;
+            if (boost > 1f) RallyLog.Info($"overlay: {key} forest wall ×{tile.WallBoost:0.00} within {VegetationQuality.EdgeFull:0} m of the roads");
+            return scale;
+        }
+
+        /// <summary>
+        /// VEGETATION changed: every loaded coarse tile gets its tree budget again (the wall, the budget target) and its trees
+        /// scattered again (the scatter queue, a few a frame like a new tile's).
+        /// </summary>
+        public void RefreshForest()
+        {
+            foreach (var t in Tiles.Values)
+            {
+                if (t.Key.Kind != TileKind.Coarse || !t.Cover.IsCreated || !t.HasHeights || t.UserData == null) continue;
+                TreeBudget(t, t.Cover);
+                CoarseAtlas.UploadSlice(CoarseAtlas.Cover, t.Cover, t.Slice);
+                if (Vegetation != null && ((TileView)t.UserData).FeaturesIn && !scatterQueue.Contains(t)) scatterQueue.Add(t);
+            }
         }
 
         /// <summary>A pad (segment in a tile's local metres) reaches into a tile of this size.</summary>

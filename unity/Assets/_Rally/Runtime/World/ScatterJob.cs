@@ -31,10 +31,13 @@ namespace Rally.World
     public struct ScatterJob : IJob
     {
         public const float TreesPerCell = 4.5f;   // stream.js TREES_PER_CELL (also LandcoverSplat.Budget)
-        public const int MaxPerCell = 8;
+        /// <summary>Trees per 16 m cell at most: 24 for the forest wall along the roads (it was 8 before the wall, 2026-12-10).</summary>
+        public const int MaxPerCell = 24;
 
         public int Res, N, Capacity;
         public float CellM, CoverCell, Density, TreeLine, SnowLine, Scale;
+        /// <summary>The forest wall along roads (VegetationQuality.EdgeBoost; 0 = none).</summary>
+        public float EdgeBoost;
         public uint Seed;
         [ReadOnly] public NativeArray<Color32> Cover;
         [ReadOnly] public NativeArray<float> Heights;
@@ -88,9 +91,48 @@ namespace Rally.World
             return proto;
         }
 
+        /// <summary>
+        /// Distance from every height-grid point to the nearest road or pad band (carve mask over 0.25), in metres: a two-pass
+        /// 3-4 chamfer over the N × N mask grid (8 m cells), capped at <see cref="VegetationQuality.EdgeEnd"/> + 1. Cheap on the
+        /// web's IL2CPP path (two sweeps; a ring search per cell cost ~2 s of a 60 s drive). Scatter.compute's EdgeDistance
+        /// rings are the GPU twin (the same distances to within a cell).
+        /// </summary>
+        public static NativeArray<float> EdgeField(NativeArray<byte> mask, int n, float cellM, Allocator allocator)
+        {
+            var d = new NativeArray<float>(n * n, allocator);
+            const float Far = 1e6f, A = 3f, B = 4f;   // chamfer weights for 1 and √2 cells (× cellM / 3)
+            for (int k = 0; k < n * n; k++) d[k] = mask[k] > 63 ? 0f : Far;
+            for (int j = 0; j < n; j++)
+                for (int i = 0; i < n; i++)
+                {
+                    int k = j * n + i; float v = d[k];
+                    if (i > 0) v = math.min(v, d[k - 1] + A);
+                    if (j > 0) { v = math.min(v, d[k - n] + A); if (i > 0) v = math.min(v, d[k - n - 1] + B); if (i < n - 1) v = math.min(v, d[k - n + 1] + B); }
+                    d[k] = v;
+                }
+            for (int j = n - 1; j >= 0; j--)
+                for (int i = n - 1; i >= 0; i--)
+                {
+                    int k = j * n + i; float v = d[k];
+                    if (i < n - 1) v = math.min(v, d[k + 1] + A);
+                    if (j < n - 1) { v = math.min(v, d[k + n] + A); if (i < n - 1) v = math.min(v, d[k + n + 1] + B); if (i > 0) v = math.min(v, d[k + n - 1] + B); }
+                    d[k] = v;
+                }
+            for (int k = 0; k < n * n; k++) d[k] = math.min(d[k] * cellM / A, VegetationQuality.EdgeEnd + 1f);
+            return d;
+        }
+
+        /// <summary>The edge field (<see cref="EdgeField"/>) at a tile-local point (the nearest grid point, like the mask).</summary>
+        public static float EdgeAt(NativeArray<float> field, int n, float cellM, float2 local)
+        {
+            int c = math.clamp((int)(local.x / cellM + 0.5f), 0, n - 1), r = math.clamp((int)(local.y / cellM + 0.5f), 0, n - 1);
+            return field[r * n + c];
+        }
+
         public void Execute()
         {
             int count = 0;
+            var edgeField = EdgeBoost > 1f ? EdgeField(Mask, N, CellM, Allocator.Temp) : default;
             for (int j = 0; j < Res && count < Capacity; j++)
                 for (int i = 0; i < Res && count < Capacity; i++)
                 {
@@ -100,6 +142,10 @@ namespace Rally.World
                     uint cls = (uint)math.round(cover.b / (float)LandcoverSplat.ClassStep);
                     if (crown <= 0) continue;
                     float expected = crown * TreesPerCell * Density * (cover.a / 255f);   // LandcoverSplat.Budget
+                    // The forest wall: denser within 32 m of a road (fading out by 64 m), only where the land is forest.
+                    float edge = VegetationQuality.EdgeEnd + 1f;
+                    if (EdgeBoost > 1f && (cls == LandcoverSplat.Forest || cls == LandcoverSplat.Open)) edge = EdgeAt(edgeField, N, CellM, (new float2(i, j) + 0.5f) * CoverCell);
+                    expected *= VegetationQuality.EdgeMultiplier(edge, EdgeBoost);
                     uint n = math.min((uint)math.floor(expected + Rand((uint)i, (uint)j, 0)), (uint)MaxPerCell);
                     for (uint k = 0; k < n && count < Capacity; k++)
                     {
@@ -113,6 +159,7 @@ namespace Rally.World
                         float r = Rand((uint)i, (uint)j, 3 + k * 4);
                         int proto = Prototype(species, cls, h, r, TreeLine, out float scaleMul);
                         if (proto < 0) continue;
+                        if (edge < 16f && proto <= 1 && Rand((uint)i, (uint)j, 0x8000u + k) < 0.3f) proto = 2;   // a birch fringe on the road edge
                         float scale = (0.75f + Rand((uint)i, (uint)j, 4 + k * 4) * 0.45f) * (0.85f + crown * 0.25f) * scaleMul * Scale;
                         Out[count++] = new TreeInstance
                         {
@@ -122,6 +169,7 @@ namespace Rally.World
                     }
                 }
             Count[0] = count;
+            if (edgeField.IsCreated) edgeField.Dispose();
         }
     }
 }

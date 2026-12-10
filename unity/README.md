@@ -775,7 +775,7 @@ overlays. **WELCOME** in its top bar shows the first-drive welcome card again. K
 | `Shift` | Handbrake (drift) |
 | `Q` / `E` | Gear down / up (switches the gearbox to manual) |
 | `P` | Learn the steering wheel's pedals again (GAS, then BRAKE, when the status line asks) |
-| `O` | SETTINGS (gamepad Start): car and tyres, gearbox, sliding, time, camera, debug window, sound, pedals |
+| `O` | SETTINGS (gamepad Start): car and tyres, gearbox, sliding, time, camera, debug window, vegetation (HIGH: dense forest wall along the roads, forest floor, SMAA; LOW: lighter, FXAA, the default on touch screens), sound, pedals |
 
 NATIONAL TOURIST ROUTES on the CHOOSE ROUTE screen (NVDB 777): SEARCH narrows the 18 routes, a click on a row lights it up and draws the route on the map, zoomed to fit (its line comes with the list, a point every 150 m), DRIVE makes a stage from one end to the other (`GameController.LoadTouristRoutes` → `BrowserDom.MapSetTourist`).
 | `G` | Automatic / manual gearbox |

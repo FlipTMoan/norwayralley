@@ -52,8 +52,7 @@ namespace Rally.World
         public bool Vignette = true; [Range(0, 1)] public float VignetteIntensity = 0.25f;
         public bool MotionBlur = true; [Range(0, 1)] public float MotionBlurIntensity = 0.3f;
         [Tooltip("SSAO is a URP Renderer Feature, enabled on the renderer asset in the editor; this only documents the intent")] public bool Ssao = true;
-        [Tooltip("Post anti-aliasing on the game camera, realistic preset only (the retro look keeps its hard pixels): SMAA smooths the cut-out edges of leaves, needles and verge plants (tasks/trees_verge_realism_20261210.md)")]
-        public AntialiasingMode Antialiasing = AntialiasingMode.SubpixelMorphologicalAntiAliasing;
+        [Tooltip("SMAA quality on the realistic preset at VEGETATION HIGH (LOW uses FXAA, VegetationQuality.Antialiasing; the retro look keeps its hard pixels)")]
         public AntialiasingQuality AntialiasingQuality = AntialiasingQuality.Medium;
 
         [Header("Shadows (URP asset)")]
@@ -61,7 +60,8 @@ namespace Rally.World
         public float ShadowDistance = 200f;
 
         static readonly int TilingId = Shader.PropertyToID("_Tiling"), RetroId = Shader.PropertyToID("_RetroFlat"), SnowId = Shader.PropertyToID("_SnowLine"),
-            HeightFogId = Shader.PropertyToID("_HeightFog"), HeightFogBaseId = Shader.PropertyToID("_HeightFogBase");
+            HeightFogId = Shader.PropertyToID("_HeightFog"), HeightFogBaseId = Shader.PropertyToID("_HeightFogBase"),
+            GlobalHeightFogId = Shader.PropertyToID("_RallyHeightFog");
 
         public void Apply(TileWorld world)
         {
@@ -73,6 +73,8 @@ namespace Rally.World
                 TerrainMaterial.SetColor(HeightFogId, new Color(HeightFogColor.r, HeightFogColor.g, HeightFogColor.b, HeightFogDensity));
                 TerrainMaterial.SetFloat(HeightFogBaseId, HeightFogBase);
             }
+            // The same height fog for the trees and verge plants (Foliage.hlsl RallyHeightFog): density, base height.
+            Shader.SetGlobalVector(GlobalHeightFogId, new Vector4(HeightFogDensity, HeightFogBase, 0, 0));
             RenderSettings.fog = FogDensity > 0;
             RenderSettings.fogMode = FogMode.ExponentialSquared;
             RenderSettings.fogDensity = FogDensity;
@@ -89,12 +91,12 @@ namespace Rally.World
             ApplyAntialiasing(Camera.main);
         }
 
-        /// <summary>The camera's post anti-aliasing: <see cref="Antialiasing"/> on the realistic preset, none on the retro one.</summary>
+        /// <summary>The camera's post anti-aliasing on the realistic preset: SMAA at VEGETATION HIGH, FXAA at LOW; none on the retro one.</summary>
         public void ApplyAntialiasing(Camera cam)
         {
             if (cam == null) return;
             var data = cam.GetUniversalAdditionalCameraData();
-            data.antialiasing = Mode == Preset.Realistic ? Antialiasing : AntialiasingMode.None;
+            data.antialiasing = Mode == Preset.Realistic ? VegetationQuality.Antialiasing(VegetationQuality.Current) : AntialiasingMode.None;
             data.antialiasingQuality = AntialiasingQuality;
         }
 

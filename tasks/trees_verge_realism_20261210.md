@@ -243,3 +243,61 @@ alpha-to-coverage / MSAA now; phase 2's forest wall accepted at ~1–2 ms behind
   (SMAA's three full-screen passes and the double-drawn band trees on a contended GPU); re-bench on a quiet GPU before
   deciding, and if it holds, the cheapest lever is SMAA quality Low or FXAA on the VEGETATION LOW tier (phase 2).
 - Kartverket's elevation WCS answered HTTP 500 / 404 from ~16:10 UTC, so later loads used profiles with the area cached.
+
+### Phase 2 (2026-12-10) — done, not committed
+
+Owner additions (via the lead): the VEGETATION setting, LeafSeason owning autumn, the far canopy following the leaf season,
+olive verge bushes; the terrain shader was free for the ground items.
+
+- [x] **VEGETATION** setting: `World/VegetationQuality` (pure: default LOW on touch / HIGH on desktop, parse / store, wall
+  boost, wall budget, floor reach, AA mode), `GameController.Vegetation` (localStorage `rally.vegetation`, applies at once:
+  `TileWorld.RefreshForest`, `VergeLayer.InvalidateAll`, `WorldStyleSO.ApplyAntialiasing`), SETTINGS row `vegetationBtn`
+  (DISPLAY) + help text, start-screen summary. HIGH: wall, forest floor, SMAA; LOW: phase-1 forest, verges only, FXAA.
+- [x] **T2 forest wall**: ×3 trees per cell within 32 m of a road / pad band, fading to ×1 at 64 m, forest / open land
+  only, 24 a cell at most (was 8), a 30 % birch fringe within 16 m. Distance: chamfer field on the CPU path
+  (`ScatterJob.EdgeField`), ring search in `Scatter.compute`. The forest keeps its 12 000-tree budget; the wall has its own
+  (8 000 GPU / 4 000 WebGL 2, store 20 000 / 16 000) and is shrunk per tile to fit (`TerrainTile.WallBoost`). First version
+  counted the wall in one budget and thinned the forest behind it to half (29 % vs 57 % at Lillehammer): split.
+- [ ] **T1 stand height / stems from SR16**: not done — needs two more SR16 WMS layers per tile (`SRRHOYDEO`,
+  `SRRTREANTALL`) and a cover-texture channel; Kartverket/NIBIO live services were failing all afternoon, so it could not be
+  verified. Deferred to its own step.
+- [x] **Forest floor and mantle** (`VergeRules.Floor`, bush pass to 40 m on HIGH): saplings 12–20 m, then bilberry / fern
+  (spruce), lichen / heather / crowberry / bilberry (pine), fern / bilberry / grass (birch); new atlas cells Bilberry,
+  Fern, Lichen.
+- [x] **Crown AO** (`MeshBuilder.CrownAo`, 12 height slices, radius over hull): in the vertex AO and the impostors (the
+  impostor bake now draws a fresh mesh: baking the saved asset after `CopySerialized` gave byte-identical impostors).
+- [x] **Ground darker under crowns** (TerrainClipmap, up to −24 % by crown cover, out to the far canopy).
+- [ ] **Spruce forms / pine sky holes (G)**: not done (time); the birch got its form in phase 1.
+- [x] **Phenology** (`VergeRules.FloweringWindow` / `Flowering`, `VergeSite.Day/Northing`, `VergeLayer.SetDay`): out of
+  season a flower drift is tall green grass. No new atlas cells (the plan's "green / seed" cells): green grass stands in.
+- [x] **Height fog on trees and verges** (landscape #8): `Foliage.hlsl RallyHeightFog`, `_RallyHeightFog` from WorldStyleSO.
+- [x] **Leaf season owns the trees' leaves** (autumn fall and spring leaf-out; snow cover keeps them bare); far birch canopy
+  gold → grey-brown; verge bushes yellow-orange in autumn. `SnowCover.Leafless` now only drives verge dormancy and the
+  terrain's straw grass.
+- [x] **Olive verge bushes** (birch sapling, raspberry, rowan, hazel, dog rose in `VergeTextures`).
+- [x] Tests: `ForestEdgeTests` (6: quality defaults / budgets, wall multiplier, scatter wall on HIGH only with the forest
+  behind unchanged, wall budget never thins the forest, forest-floor rules, flowering windows). Full EditMode suite below.
+- **Tests**: EditMode 829 / 829 (the build-1 run had one unrelated Burst-service gRPC error in `BuggyTests`, green on re-run).
+- **Shots** (isolated headless Chrome, WebGL 2, 1600 × 900, dev builds; Kartverket's elevation WCS answered HTTP 500 all
+  evening, so only Lillehammer forest road and Geiranger, cached in two browser profiles, could load): scratchpad
+  `trees2/final/{high,low}_*`, `trees2/final4/high_*` (last build), `trees2/shots/a1h_*` (Sep 22 / Oct 12), contact sheets
+  `trees2/art/final_sheet_a.png`, `final_sheet_b.png`, `a1_autumn.png`, `a4_june_july.png`; pre-phase-1 and phase-1
+  references in `trees1/final/before_*`, `trees1/final4/after_*`. Seen: 22 Sep golden birches and yellow-orange verge
+  bushes, 12 Oct bare birches (both were bare-pink in September before); more trees beside the road at Lillehammer on HIGH
+  (14 513 trees in the car's tile vs 11 075, `forest wall ×3.00`); verge bushes olive; flowers follow the date (no fireweed
+  yet on 15 Jul at ~650 m, white cow parsley / yarrow in Geiranger in August); night with headlights and 24 Dec unchanged
+  in kind. The two cached places are mostly fields and open land, so the wall and the forest floor show less than they
+  will on a real forest road (Elverum / Trysil could not load).
+- **Frame time** (60 s `&bench&probe`, Lillehammer forest road, 15 Jul 13:00, WebGL 2, 1600 × 900, warm caches):
+  - quiet GPU (after 20:00), order pre / HIGH / LOW / pre: 60 s avg 21.9 / 21.5 ms (pre-phase-1) → LOW 22.3 → HIGH 22.9;
+    p95 51 / 49 → 53 → 55; once the trees are in (last 40 s) 19.3 → 19.8 (+0.5 ms) → 20.4 (+1.1 ms), p95 ~43.5 → 46 → 48;
+    median 17 ms everywhere (the 60 fps cap). Trees drawn 2 030 → 2 095 (LOW, band duplicates) → 3 495 (HIGH, the wall).
+  - loaded GPU (another Chrome at 100 %, ABBA, 2 runs each): forest road loaded-window avg 87.8 → LOW 94.8 (+8 %) → HIGH
+    105.1 (+20 %); Geiranger village 73.9 → 76.1 (+3 %) → 79.3 (+7 %), p95 unchanged there.
+  - CPU (`&probe` totals over the drive): `.scatter` 210 ms → 2 300 ms with the first wall (a ring search per cell on
+    IL2CPP) → 395–450 ms with the chamfer field; `.veg.render` (WebGL 2 cull) ~600 → 670–1 070 ms on HIGH (more instances).
+  - Verdict: HIGH costs ~1 ms in the frame on this desktop and ~20 % on a GPU that is already saturated; LOW stays within
+    ~0.5 ms of the pre-phase-1 build. Touch devices default to LOW.
+- Not done: T1 (SR16 stand height and stems), spruce forms / pine sky holes, spruce interior form (T7); "green / seed"
+  atlas cells (green grass stands in for flowers out of season). Verge plants' spring dormancy (straw in early June on
+  higher ground) still follows the winter window's `Leafless` — left to the winter-look owner.

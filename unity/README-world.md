@@ -859,11 +859,37 @@ pair from 12 / 30 / 100 / 350 m at the LOD the renderer would pick). `TreeCrownT
   `GameController.Snow`): the birch's autumn turn (mid-October on the south coast, late September at Lillehammer,
   mid-September in Troms; earlier with height), yellow over 30 days around it (`_AutumnColor`: birch golden, heath shrubs
   red-orange; trees a few days apart), leaves falling 20 days after it; leaf-out (mid-May south-east, late May Lillehammer,
-  mid-June Troms) and a fresh light green for 25 days after. Deciduous trees are bare where this or the winter window
-  (`SnowCover.Leafless`) says so. The far canopy past 900 m (terrain shader) stays green in autumn for now.
+  mid-June Troms) and a fresh light green for 25 days after. Deciduous trees are bare by this model or under snow cover
+  (phase 2, below).
 - **Birch shape**: the downy birch (*B. pubescens*) is the default form: shorter sprays pointing out and up, steeper
   branches, a narrower crown, more sprays in the core; the old hanging-streamer form is `Birch(lod, seed, pendula: true)`.
   `Rally → Rebuild Tree Art Only` (`TreeBuilder.RebuildTrees`, with a display) rebuilds the trees without the scene and ground art.
+
+**Forest (2026-12-10, `tasks/trees_verge_realism_20261210.md` phase 2):**
+- **VEGETATION** (SETTINGS, DISPLAY; `World/VegetationQuality`, `GameController.Vegetation`, localStorage `rally.vegetation`;
+  default HIGH on desktops, LOW on touch screens via `BrowserDom.TouchUi`). HIGH: the forest wall, the forest floor and SMAA;
+  LOW: the phase-1 forest (12 000-tree budget, no wall), verges to 12 m, FXAA. A change applies at once
+  (`TileWorld.RefreshForest`: budget and scatter again per loaded tile; `VergeLayer.InvalidateAll`; the camera's AA).
+- **Forest wall along the roads** (T2): the scatter finds each 16 m cell's distance to the nearest road or pad band (CPU
+  path: a 3-4 chamfer distance over the tile's 8 m mask grid, `ScatterJob.EdgeField`; GPU: rings every 8 m in 12
+  directions out to 64 m in `Scatter.compute`, the same to within a cell) and multiplies the cell's trees by
+  3 within 32 m, fading to ×1 at 64 m (`VegetationQuality.EdgeMultiplier`), on forest and open land only; up to 24 trees a
+  cell (was 8); within 16 m 30 % of the conifers become birch (a fringe). The forest keeps its own 12 000-tree budget on
+  both levels; the wall has a second budget of 8 000 trees a tile on compute GPUs and 4 000 on WebGL 2
+  (`VegetationQuality.WallBudget`; the store holds 20 000 / 16 000, `VegetationRenderer.CapacityFor`): `LandcoverSplat.Budget`
+  estimates the wall in the 64 m squares with a road within 48 m and shrinks the tile's multiplier to fit
+  (`TerrainTile.WallBoost`, logged as `overlay: … forest wall ×n`), so the wall never thins the forest behind it.
+- **Crown occlusion** (F): `TreeBuilder.MeshBuilder.CrownAo` darkens foliage deep inside the crown (radius over the slice's
+  hull, 12 height slices) and a little toward its bottom, in the vertex AO the shader and the impostor bake use.
+- **Ground under the trees**: the terrain is darker by up to 24 % under closed crowns (the cover texture's crown, already
+  fetched for the far canopy) out to 450–900 m where the canopy tone takes over.
+- **Leaf season owns the trees' leaves**: deciduous trees drop their leaves by `LeafSeason` (20 days after the colour
+  turn) and leaf out by it in spring, and are bare whenever snow lies (`SnowCover.Ground`); the winter window's widened
+  `Leafless` (which stripped them in September and kept them bare into June on higher ground) now only drives the verge
+  plants' dormancy and the terrain's straw grass. The far canopy's birch tone (`TerrainClipmap`, past 450 m) turns gold and
+  then grey-brown with the same season; verge bushes turn yellow-orange.
+- **Height fog** on trees and verge plants (`Foliage.hlsl RallyHeightFog`, `_RallyHeightFog` from `WorldStyleSO`), the
+  terrain's valley / coastal haze (landscape item 8).
 
 Fixed on the way: the tree draws used a default-initialised `RenderParams` (renderingLayerMask 0), so URP drew the trees only
 into the shadow map; `Rally/Tree` takes its ambient from `_TreeAmbientUp/Down` (the ambient probe) instead of `SampleSH`,
@@ -1104,6 +1130,14 @@ the carve and scatter run on the main thread (Burst, one tile per frame).
   0.3–0.45, 12 % pink in a blue stand; it was about half pink), fireweed and lupin colours at real chroma, palmate leaves under
   the lupin spikes; tall grass, flowers and alpine tufts ±25 % in height per plant (`VergeRules.HeightJitter`,
   `VergePlant.Stretch`), so a drift is not one height.
+- **Forest floor and flowering (2026-12-10, phase 2):** at VEGETATION HIGH the bush pass reaches 40 m past the shoulder in
+  forest (`VergeRules.Floor`, `VegetationQuality.FloorReach`): a mantle of saplings (birch, grey alder, willow, rowan) to
+  20 m, then by the stand: spruce — bilberry and ferns where it is moist, pine — reindeer lichen, heather, crowberry,
+  birch — ferns, bilberry, grass; thinner further in, none on rock, bog, built land or above the tree line (new atlas cells
+  Bilberry, Fern, Lichen). Flowers bloom in their window (`VergeRules.FloweringWindow`: cow parsley late May–June, lupins
+  June–July, fireweed July–August, heather August…, +2.5 days a degree north and +2 days per 100 m up; `Flowering`) and are
+  tall green grass outside it; the scene's day comes from GameController once a second (`VergeLayer.SetDay`, a jump of
+  three days or more rebuilds the herbs). Bush leaves olive instead of lime.
 
 ## Wildlife danger stretches, moose and muskox (2026-12-08, 2026-12-09)
 

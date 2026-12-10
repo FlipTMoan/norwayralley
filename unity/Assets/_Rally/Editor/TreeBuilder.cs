@@ -83,15 +83,19 @@ namespace Rally.Editor
                 p.Material = TreeMaterial($"{dir}/{sp.File}.mat", sp, tx, false, null, null);
                 p.Lods = new Mesh[3];
                 var info = new List<string>();
+                Mesh bakeMesh = null;
                 for (int l = 0; l < 3; l++)
                 {
                     var mb = sp.Build(l);
+                    mb.CrownAo(0.4f);
+                    if (l == 0) bakeMesh = mb.ToMesh(sp.File + "_bake");   // a fresh mesh for the bake: the saved asset is updated by
+                                                                            // CopySerialized, which the GPU copy did not pick up (2026-12-10)
                     p.Lods[l] = SaveMesh($"{dir}/{sp.File}_lod{l}.asset", mb.ToMesh(sp.File + "_lod" + l));
                     info.Add($"LOD{l} {mb.Triangles} tris");
                 }
                 if (canBake)
                 {
-                    var (alb, nrm, w) = BakeImpostor(p.Lods[0], p.Material, sp, dir);
+                    var (alb, nrm, w) = BakeImpostor(bakeMesh, p.Material, sp, dir);
                     p.Billboard = SaveMesh($"{dir}/{sp.File}_impostor.asset", Quad(w, w * FrameH / FrameW, sp.File + "_impostor"));
                     p.BillboardMaterial = TreeMaterial($"{dir}/{sp.File}_billboard.mat", sp, tx, true, alb, nrm);
                     info.Add("impostor baked");
@@ -102,6 +106,7 @@ namespace Rally.Editor
                     p.BillboardMaterial = p.Material;
                     info.Add("impostor: crossed quads (no graphics device to bake)");
                 }
+                UnityEngine.Object.DestroyImmediate(bakeMesh);
                 Debug.Log($"TreeBuilder: {sp.Name}: {string.Join(", ", info)}");
             }
             EditorUtility.SetDirty(set);
@@ -740,6 +745,36 @@ namespace Rally.Editor
                     int a = baseIdx + i * 2;
                     tri.Add(a); tri.Add(a + 2); tri.Add(a + 1);
                     tri.Add(a + 1); tri.Add(a + 2); tri.Add(a + 3);
+                }
+            }
+
+            /// <summary>
+            /// Crown occlusion (2026-12-10, phase 2): foliage deep inside the crown is darker than at its skin. In 12 height
+            /// slices the foliage's centre and its outermost radius (the hull, smoothed over neighbouring slices) are found; each
+            /// foliage vertex's AO (colour r) is scaled by lerp(1 − <paramref name="strength"/>, 1, √(radius / hull)), and a
+            /// little more toward the bottom of the crown. The impostor bake (TreeBake: albedo × AO) inherits it.
+            /// </summary>
+            public void CrownAo(float strength)
+            {
+                const int Slices = 12;
+                float y0 = float.MaxValue, y1 = float.MinValue;
+                for (int i = 0; i < v.Count; i++) if (col[i].b > 0.5f) { y0 = Mathf.Min(y0, v[i].y); y1 = Mathf.Max(y1, v[i].y); }
+                if (y1 <= y0) return;
+                var cx = new float[Slices]; var cz = new float[Slices]; var cn = new int[Slices]; var hull = new float[Slices];
+                int Slice(float y) => Mathf.Clamp((int)((y - y0) / (y1 - y0) * Slices), 0, Slices - 1);
+                for (int i = 0; i < v.Count; i++) if (col[i].b > 0.5f) { int s = Slice(v[i].y); cx[s] += v[i].x; cz[s] += v[i].z; cn[s]++; }
+                for (int s = 0; s < Slices; s++) if (cn[s] > 0) { cx[s] /= cn[s]; cz[s] /= cn[s]; }
+                for (int i = 0; i < v.Count; i++)
+                    if (col[i].b > 0.5f) { int s = Slice(v[i].y); hull[s] = Mathf.Max(hull[s], new Vector2(v[i].x - cx[s], v[i].z - cz[s]).magnitude); }
+                var smooth = new float[Slices];
+                for (int s = 0; s < Slices; s++) smooth[s] = Mathf.Max(hull[s], 0.8f * Mathf.Max(s > 0 ? hull[s - 1] : 0, s < Slices - 1 ? hull[s + 1] : 0), 0.2f);
+                for (int i = 0; i < v.Count; i++)
+                {
+                    if (col[i].b <= 0.5f) continue;
+                    int s = Slice(v[i].y);
+                    float depth = Mathf.Clamp01(new Vector2(v[i].x - cx[s], v[i].z - cz[s]).magnitude / smooth[s]);
+                    float low = Mathf.Lerp(0.9f, 1f, (v[i].y - y0) / (y1 - y0));
+                    var c = col[i]; c.r *= Mathf.Lerp(1 - strength, 1, Mathf.Sqrt(depth)) * low; col[i] = c;
                 }
             }
 

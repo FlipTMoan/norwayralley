@@ -1012,3 +1012,16 @@
   as `unity/`, the bundle as `data/`) and wait for `start buffer met`; compare against the live build under the same
   conditions (Kartverket's WCS was down, HTTP 500, and the old build still loaded in ~70 s). A commit to ProjectSettings
   or the URP assets is a runtime change: build and boot it before anything else goes out with it.
+
+## 2026-12-10 — tree/verge phase 2: three things the logs caught before the pictures did
+- The first forest wall shared the tile's tree budget: the log said `forest thinned to 29 %` on HIGH vs 57 % on LOW, so the
+  forest behind the wall got half as dense. Rule: when a feature adds instances to a budgeted store, give it its own budget
+  and log both scales; compare the `thinned` line between quality levels.
+- A ring search per 16 m cell (up to 96 mask reads) was cheap on the GPU and cost ~2 s of a 60 s drive on WebGL 2 (`.scatter`
+  210 → 2 300 ms in `&probe` totals). A two-sweep chamfer field per tile brought it to ~420 ms. Rule: read the `&probe`
+  section totals of every new per-tile CPU step on the IL2CPP path, not only the frame average.
+- Rebaking the impostors from the saved mesh asset after `EditorUtility.CopySerialized` gave byte-identical PNGs although the
+  mesh's vertex colours had changed (the GPU copy was stale). Rule: bake from a freshly built Mesh, and `cmp` a regenerated
+  asset against HEAD when the change should show in it.
+- A broken test file I applied (missing `using Unity.Jobs`) would have failed every other agent's compile until fixed: apply
+  staged code only after it compiled once, or fix in place at once.

@@ -43,4 +43,14 @@ float2 RallyStandNoise(float2 worldXZ)
     q -= floor(q / 8192) * 8192;
     return float2(RallyPeriodicNoise(q, 512), RallyPeriodicNoise(q + 1733, 256));
 }
+
+// The terrain's height fog (TerrainClipmap: density × distance, thinning out 250 m above the base) for trees and verge plants,
+// so coastal and valley haze does not stop at the tree line. _RallyHeightFog = (density, base height), WorldStyleSO.
+float4 _RallyHeightFog;
+float3 RallyHeightFog(float3 color, float3 positionWS)
+{
+    float dist = distance(positionWS, _WorldSpaceCameraPos);
+    float f = 1 - exp(-_RallyHeightFog.x * dist * saturate(1 - (positionWS.y - _RallyHeightFog.y) / 250));
+    return lerp(color, unity_FogColor.rgb, saturate(f));
+}
 #endif

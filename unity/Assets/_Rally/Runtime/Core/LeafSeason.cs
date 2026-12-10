@@ -10,7 +10,10 @@ namespace Rally.Core
     /// earlier in spring on the oceanic coast. From that: the yellow of autumn (ramping over 30 days around the turn, mid-October on
     /// the south coast, late September at Lillehammer, mid-September at Tromsø), the leaves falling 20 days after the turn, and the
     /// fresh light green of spring for 25 days after leaf-out (mid-May in the south-east, late May at Lillehammer, mid-June in
-    /// Troms). Deciduous trees are bare where either this or <see cref="SnowCover.Leafless"/> says so. Linear in height for one
+    /// Troms). Deciduous trees (Rally/Tree, since 2026-12-10 phase 2): this model alone drops the leaves in autumn and brings
+    /// them out in spring; snow cover (<see cref="SnowCover.Ground"/>) keeps them bare whenever it lies. <see cref="SnowCover.Leafless"/>
+    /// (the snow window widened by 40 / 15 days) is left to the verge plants' dormancy and the terrain's straw grass; on the
+    /// trees it had them bare in September and into June on higher inland ground. Linear in height for one
     /// date, so the GPU gets it as one float4 (<see cref="ShaderParams"/>, global <c>_LeafSeason</c>, World/Shaders/LeafSeason.hlsl).
     /// </summary>
     public static class LeafSeason

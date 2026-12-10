@@ -24,6 +24,8 @@ namespace Rally.World
         public NativeArray<Color32> Cover;       // coarse tiles: CPU copy of the cover texture (species/crown/class): CPU scatter, verge plants
         public double Latitude;                  // for the tree line / snow line
         public float TreeLine, SnowLine;
+        /// <summary>The forest wall's multiplier for this tile's scatter (VegetationQuality.EdgeBoost scaled into the tile's wall budget; 0 = none).</summary>
+        public float WallBoost;
         public bool HasHeights, CpuInSync = true;
         /// <summary>Restored from a baked record (TileWorld.OnTileBaked): its carve came with it, so TileWorld never carves it again.</summary>
         public bool Frozen;

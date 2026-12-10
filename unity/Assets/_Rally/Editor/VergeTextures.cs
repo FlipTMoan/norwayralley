@@ -241,7 +241,8 @@ namespace Rally.Editor
 
         /// <summary>Herbs that are drawn standing in a tuft of grass (not the grasses themselves, the mats and the big leaves).</summary>
         static bool GrassBase(VergeKind k) => !VergeRules.IsShrub(k) && k != VergeKind.Mown && k != VergeKind.TallGrass && k != VergeKind.DryGrass
-            && k != VergeKind.AlpineTuft && k != VergeKind.Heather && k != VergeKind.Crowberry && k != VergeKind.LadysMantle && k != VergeKind.Bracken;
+            && k != VergeKind.AlpineTuft && k != VergeKind.Heather && k != VergeKind.Crowberry && k != VergeKind.LadysMantle && k != VergeKind.Bracken
+            && k != VergeKind.Bilberry && k != VergeKind.Fern && k != VergeKind.Lichen;
 
         static bool Oval(float u, float v, float cy, float ry, float rx = 0.48f) { float du = (u - 0.5f) / rx, dv = (v - cy) / ry; return du * du + dv * dv < 1; }
 
@@ -410,6 +411,44 @@ namespace Rally.Editor
                     Spikes(p, 3, 0.7f, 1f, 0.3f, 0.01f, t => p.Vary(t < 0.5f ? new Color(0.62f, 0.32f, 0.3f) : new Color(0.97f, 0.88f, 0.88f), 0.06f), 1.5f);
                     break;
 
+                // ---- the forest floor (2026-12-10) ----
+                case VergeKind.Bilberry:
+                    // Blåbærlyng: a low mat of upright green twigs with small oval leaves, a few dark berries.
+                    for (int i = 0; i < 55; i++) p.Blade(p.R(0.05f, 0.95f) * W, p.R(0.45f, 1f) * H, p.R(-0.05f, 0.05f), 0.006f, p.Vary(new Color(0.24f, 0.36f, 0.14f), 0.12f));
+                    for (int i = 0; i < 420; i++) { float y = p.R(0.2f, 1f) * H; p.Ellipse(p.R(0.04f, 0.96f) * W, y, 0.011f, 0.007f, p.R(0, 3.14f), p.Vary(Color.Lerp(new Color(0.16f, 0.28f, 0.1f), new Color(0.3f, 0.42f, 0.16f), y / H), 0.12f)); }
+                    for (int i = 0; i < 14; i++) p.Disc(p.R(0.1f, 0.9f) * W, p.R(0.3f, 0.8f) * H, 0.006f, new Color(0.12f, 0.12f, 0.24f));
+                    break;
+                case VergeKind.Fern:
+                    // Skogburkne / fugletelg: a shuttlecock of pinnate fronds, lighter and finer than bracken.
+                    for (int f = 0; f < 7; f++)
+                    {
+                        float x0 = p.R(0.42f, 0.58f) * W, ang = Mathf.Lerp(0.35f, 2.8f, (f + p.R(0, 1)) / 7f), len = p.R(0.7f, 1f) * H;
+                        Vector2 a = new Vector2(x0, 0), dir = new Vector2(Mathf.Cos(ang), Mathf.Sin(ang));
+                        int seg = 14;
+                        for (int s = 0; s < seg; s++)
+                        {
+                            float t = s / (float)seg;
+                            var bnd = new Vector2(dir.x, dir.y - t * 1.1f).normalized;
+                            var b = a + bnd * (len / seg);
+                            p.Line(a.x, a.y, b.x, b.y, 0.006f, 0.005f, new Color(0.32f, 0.42f, 0.16f));
+                            if (t > 0.15f)
+                            {
+                                var nrm = new Vector2(-bnd.y, bnd.x);
+                                float pl = 0.09f * Mathf.Sin(Mathf.PI * Mathf.Min(1f, (t - 0.1f) / 0.9f)) + 0.012f;
+                                var c = p.Vary(new Color(0.3f, 0.5f, 0.16f), 0.1f);
+                                p.Ellipse(b.x + nrm.x * pl * 0.5f, b.y + nrm.y * pl * 0.5f, pl * 0.5f, 0.008f, Mathf.Atan2(nrm.y, nrm.x), c);
+                                p.Ellipse(b.x - nrm.x * pl * 0.5f, b.y - nrm.y * pl * 0.5f, pl * 0.5f, 0.008f, Mathf.Atan2(nrm.y, nrm.x), c);
+                            }
+                            a = b;
+                        }
+                    }
+                    break;
+                case VergeKind.Lichen:
+                    // Reindeer lichen (kvitkrull): pale grey-green cushions on dry pine heath.
+                    for (int i = 0; i < 90; i++) { float y = p.R(0f, 0.8f) * H; p.Disc(p.R(0.05f, 0.95f) * W, y, p.R(0.012f, 0.03f), p.Vary(new Color(0.78f, 0.8f, 0.7f), 0.07f)); }
+                    for (int i = 0; i < 30; i++) p.Disc(p.R(0.05f, 0.95f) * W, p.R(0f, 0.5f) * H, p.R(0.01f, 0.02f), p.Vary(new Color(0.6f, 0.62f, 0.5f), 0.08f));
+                    break;
+
                 // ---- bushes ----
                 case VergeKind.Willow:
                     Bush(p, (u, v) => Oval(u, v, 0.55f, 0.45f), 9, new Color(0.4f, 0.32f, 0.24f), 900, 0.06f, 0.012f, new Color(0.5f, 0.6f, 0.42f), new Color(0.25f, 0.33f, 0.2f));
@@ -418,27 +457,27 @@ namespace Rally.Editor
                     Bush(p, (u, v) => Mathf.Abs(u - 0.5f) < 0.42f * (1 - Mathf.Pow(v, 1.6f)) + 0.04f, 3, Wood, 2600, 0.025f, 0.006f, new Color(0.24f, 0.36f, 0.26f), new Color(0.1f, 0.18f, 0.12f));
                     break;
                 case VergeKind.BirchSapling:
-                    Bush(p, (u, v) => Oval(u, v, 0.62f, 0.38f, 0.45f), 2, new Color(0.85f, 0.83f, 0.78f), 1100, 0.04f, 0.028f, new Color(0.45f, 0.62f, 0.22f), new Color(0.22f, 0.36f, 0.1f), 0.6f);
+                    Bush(p, (u, v) => Oval(u, v, 0.62f, 0.38f, 0.45f), 2, new Color(0.85f, 0.83f, 0.78f), 1100, 0.04f, 0.028f, new Color(0.38f, 0.49f, 0.18f), new Color(0.18f, 0.28f, 0.09f), 0.6f);   // olive, not lime (2026-12-10)
                     break;
                 case VergeKind.GreyAlder:
                     Bush(p, (u, v) => Oval(u, v, 0.58f, 0.42f), 5, new Color(0.45f, 0.45f, 0.42f), 1100, 0.05f, 0.045f, new Color(0.26f, 0.44f, 0.16f), new Color(0.12f, 0.24f, 0.08f));
                     break;
                 case VergeKind.Raspberry:
-                    Bush(p, (u, v) => Oval(u, v, 0.45f, 0.45f), 10, new Color(0.45f, 0.32f, 0.3f), 500, 0.07f, 0.05f, new Color(0.44f, 0.6f, 0.26f), new Color(0.22f, 0.34f, 0.12f));
+                    Bush(p, (u, v) => Oval(u, v, 0.45f, 0.45f), 10, new Color(0.45f, 0.32f, 0.3f), 500, 0.07f, 0.05f, new Color(0.37f, 0.49f, 0.22f), new Color(0.18f, 0.28f, 0.1f));
                     break;
                 case VergeKind.DogRose:
-                    Bush(p, (u, v) => Oval(u, v, 0.5f, 0.48f), 9, new Color(0.35f, 0.38f, 0.2f), 1100, 0.035f, 0.022f, new Color(0.32f, 0.48f, 0.18f), new Color(0.15f, 0.28f, 0.08f));
+                    Bush(p, (u, v) => Oval(u, v, 0.5f, 0.48f), 9, new Color(0.35f, 0.38f, 0.2f), 1100, 0.035f, 0.022f, new Color(0.29f, 0.42f, 0.16f), new Color(0.14f, 0.25f, 0.08f));
                     for (int i = 0; i < 26; i++) { float u, v; do { u = p.R(0, 1); v = p.R(0, 1); } while (!Oval(u, v, 0.55f, 0.4f)); p.Disc(u * W, v * H, 0.035f, p.Vary(new Color(0.96f, 0.62f, 0.72f), 0.08f)); p.Disc(u * W, v * H, 0.01f, Yellow); }
                     break;
                 case VergeKind.DwarfBirch:
                     Bush(p, (u, v) => Oval(u, v, 0.3f, 0.7f), 14, Wood, 900, 0.018f, 0.016f, new Color(0.42f, 0.5f, 0.2f), new Color(0.45f, 0.25f, 0.12f));
                     break;
                 case VergeKind.Rowan:
-                    Bush(p, (u, v) => Oval(u, v, 0.62f, 0.36f, 0.46f), 2, new Color(0.45f, 0.42f, 0.36f), 1300, 0.045f, 0.016f, new Color(0.38f, 0.56f, 0.2f), new Color(0.18f, 0.32f, 0.1f), 0.55f);
+                    Bush(p, (u, v) => Oval(u, v, 0.62f, 0.36f, 0.46f), 2, new Color(0.45f, 0.42f, 0.36f), 1300, 0.045f, 0.016f, new Color(0.32f, 0.46f, 0.17f), new Color(0.15f, 0.27f, 0.09f), 0.55f);
                     for (int i = 0; i < 5; i++) { float u, v; do { u = p.R(0, 1); v = p.R(0, 1); } while (!Oval(u, v, 0.7f, 0.25f)); Cluster(p, new Vector2(u * W, v * H), 0.06f, 0.04f, 10, 0.014f, new Color(0.92f, 0.42f, 0.12f)); }
                     break;
                 case VergeKind.Hazel:
-                    Bush(p, (u, v) => Oval(u, v, 0.55f, 0.45f), 8, new Color(0.42f, 0.36f, 0.3f), 900, 0.07f, 0.055f, new Color(0.34f, 0.52f, 0.18f), new Color(0.16f, 0.3f, 0.09f));
+                    Bush(p, (u, v) => Oval(u, v, 0.55f, 0.45f), 8, new Color(0.42f, 0.36f, 0.3f), 900, 0.07f, 0.055f, new Color(0.3f, 0.44f, 0.16f), new Color(0.14f, 0.26f, 0.08f));
                     break;
                 case VergeKind.BogMyrtle:
                     Bush(p, (u, v) => Oval(u, v, 0.5f, 0.5f, 0.45f), 12, new Color(0.4f, 0.28f, 0.2f), 700, 0.025f, 0.01f, new Color(0.4f, 0.5f, 0.24f), new Color(0.22f, 0.3f, 0.12f));

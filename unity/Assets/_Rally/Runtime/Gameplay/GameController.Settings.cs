@@ -3,6 +3,7 @@ using Rally.Core;
 using Rally.Geo;
 using Rally.Presentation;
 using Rally.Vehicle;
+using Rally.World;
 using Unity.Mathematics;
 using UnityEngine;
 
@@ -45,6 +46,7 @@ namespace Rally.Gameplay
                 case "weatherBtn": ChooseWeather(WeatherChoice.Next(weatherMode, dir)); break;
                 case "cameraBtn": if (Rig != null) Rig.CurrentMode = (CameraRig.Mode)((((int)Rig.CurrentMode - 1 + dir) % 3 + 3) % 3 + 1); break;
                 case "debugBtn": Hud.DebugVisible = !Hud.DebugVisible; break;
+                case "vegetationBtn": StepVegetation(); break;   // GameController.Vegetation.cs
                 case "soundBtn": ToggleMute(); break;
                 case "wheelBtn": wheel.Relearn(); RallyLog.Info("wheel: learn the pedals again (settings)"); break;
             }
@@ -85,6 +87,7 @@ namespace Rally.Gameplay
             winterLat = ll.Lat;
             var w = WinterRoads.At(winterDate, ll.Lat, p.y, coast);
             SetSnowSeason(winterDate, ll.Lat, coast);
+            verges?.SetDay(winterDate.DayOfYear);   // the flowering windows (VergeRules.Flowering)
             if (w != winter)
                 RallyLog.Info(FormattableString.Invariant($"winter road: {WinterRoads.Name(w)} ({winterDate:yyyy-MM-dd} at {ll.Lat:0.00},{ll.Lon:0.00}, {p.y:0} m, {(coast ? "oceanic coast" : "inland")}, cover {WinterRoads.SnowCover(winterDate, ll.Lat, p.y, coast):0.00}), {WinterRoads.Name(tyres)} tyres"));
             winter = w;
@@ -127,7 +130,7 @@ namespace Rally.Gameplay
             Hud.SetTyrePrompt(winter == WinterRoad.Bare ? null : $"WINTER ROAD AT THE START: {WinterRoads.Name(winter)} - CHOOSE YOUR TYRES{(note.Length > 0 ? " · " + note : "")}",
                 $"TYRES: {WinterRoads.Name(tyres)}", tyres == Tyres.Summer);
             string time = Sky != null ? $"{(Sky.Choice.Mode == TimeMode.Chosen ? "CHOSEN" : Sky.Choice.Mode.ToString().ToUpperInvariant())} {OsloTime.ToLocal(Sky.Utc):yyyy-MM-dd HH:mm}" : "NOW";
-            Hud.SetSettingsSummary($"{Garage.Info(ChosenCar).Name} · {WinterRoads.Name(tyres)} TYRES · {(autoShift ? "AUTOMATIC" : "MANUAL")} · SLIDING {sliding} · TIME {time} · WEATHER {WeatherChoice.Name(weatherMode)} · SOUND {(muted ? "OFF" : "ON")}");
+            Hud.SetSettingsSummary($"{Garage.Info(ChosenCar).Name} · {WinterRoads.Name(tyres)} TYRES · {(autoShift ? "AUTOMATIC" : "MANUAL")} · SLIDING {sliding} · TIME {time} · WEATHER {WeatherChoice.Name(weatherMode)} · VEGETATION {VegetationQuality.Name(VegetationQuality.Current)} · SOUND {(muted ? "OFF" : "ON")}");
         }
 
         /// <summary>Every row of the settings menu from the game's state (opened, changed, and once a second while open).</summary>
@@ -150,6 +153,7 @@ namespace Rally.Gameplay
             Hud.SetSetting("roadInfo", null, FormattableString.Invariant($"Road: {(winter == WinterRoad.Bare ? "BARE" : "WINTER ROAD, " + WinterRoads.Name(winter))} on {winterDate:yyyy-MM-dd} at {winterLat:0.0}° N (from the date, latitude, height and coast; the ground's snow and bare birches follow the same model)"));
             Hud.SetSetting("cameraBtn", $"CAMERA: {(Rig != null ? Rig.CurrentMode.ToString().ToUpperInvariant() : "CHASE")}", "C cycles, 1 overhead, 2 chase, 3 seat");
             Hud.SetSetting("debugBtn", $"DEBUG WINDOW: {(Hud.DebugVisible ? "ON" : "OFF")}", "F10 or F3");
+            Hud.SetSetting("vegetationBtn", $"VEGETATION: {VegetationQuality.Name(VegetationQuality.Current)}", VegetationNote());
             Hud.SetSetting("soundBtn", $"SOUND: {(muted ? "OFF" : "ON")}", "M");
             Hud.SetSetting("wheelBtn", "STEERING WHEEL: LEARN PEDALS", wheel.Learnt != null ? "pedals learnt; press to learn them again (P)" : "press GAS, then BRAKE when the status line asks (P)");
             ShowStartSettings();
