@@ -86,6 +86,17 @@ mergeInto(LibraryManager.library, {
   /** Position map (K, template: window.rallyMini): open / close, the car's position and heading (degrees from north), the stage line. */
   RallyMiniOpen: function () { if (window.rallyMini) window.rallyMini.open(); },
   RallyMiniClose: function () { if (window.rallyMini) window.rallyMini.close(); },
+  // Touch controls only for touch screens (owner 2026-12-10: no BRAKE / GAS / DRIFT circles on desktops): a phone or tablet
+  // (primary pointer coarse), or any device once a finger has touched the page. Unity's own Touchscreen device exists in
+  // desktop Chrome too, so it cannot tell.
+  RallyTouchUi: function () {
+    var t = window.__rallyTouch;
+    if (!t) {
+      t = window.__rallyTouch = { on: !!(window.matchMedia && matchMedia('(pointer: coarse)').matches) };
+      window.addEventListener('touchstart', function () { t.on = true; }, { capture: true, passive: true });
+    }
+    return t.on ? 1 : 0;
+  },
   RallyMiniUpdate: function (lat, lon, heading) { if (window.rallyMini) window.rallyMini.update(lat, lon, heading); },
   RallyMiniSetRoute: function (jsonPtr) {
     var pts = [];

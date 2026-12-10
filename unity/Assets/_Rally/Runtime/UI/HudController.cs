@@ -163,8 +163,9 @@ namespace Rally.UI
 
         void Update()
         {
-            // index.html: touch controls appear on phones and narrow screens; the help line is for keyboards.
-            bool touch = UnityEngine.InputSystem.Touchscreen.current != null || Screen.width < 900;
+            // Touch controls (BRAKE / GAS / DRIFT, steering circles) only on touch screens, never on desktops (owner 2026-12-10;
+            // a narrow desktop window keeps its keyboard); the help line is for keyboards.
+            bool touch = Rally.Geo.BrowserDom.TouchUi();
             if (touchControls != null) touchControls.style.display = touch && racingHud ? DisplayStyle.Flex : DisplayStyle.None;
             if (helpLine != null) helpLine.style.display = touch || menu ? DisplayStyle.None : DisplayStyle.Flex;
             if (startControls != null) startControls.style.display = touch ? DisplayStyle.None : DisplayStyle.Flex;

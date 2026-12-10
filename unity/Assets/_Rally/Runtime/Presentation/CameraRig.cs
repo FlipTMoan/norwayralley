@@ -38,6 +38,10 @@ namespace Rally.Presentation
         public float LookSensitivity = 0.25f;
         [Tooltip("1/s: how fast the view eases back behind the car after the button is released.")]
         public float LookReturn = 2.5f;
+        [Header("Mouse wheel zoom")]
+        [Tooltip("Each wheel notch moves the chase / overhead camera this factor closer (wheel up) or further (down).")]
+        public float ZoomStep = 1.15f;
+        public float ZoomMin = 0.55f, ZoomMax = 4f;
         [Header("Overhead")]
         public float OverheadHeight = 60f;
         public float OverheadBack = 25f;
@@ -57,6 +61,8 @@ namespace Rally.Presentation
 
         float lookYaw, lookPitch;   // degrees, the mouse-look offset from the mode's own view
         bool looking;
+        /// <summary>Mouse-wheel zoom (owner 2026-12-10): the chase and overhead distances times this; eased towards zoomWant.</summary>
+        float zoom = 1f, zoomWant = 1f, nextZoomStep;
 
         void LateUpdate()
         {
@@ -72,6 +78,7 @@ namespace Rally.Presentation
 
             float dt = Mathf.Max(Time.deltaTime, 1e-4f);
             MouseLook(dt);
+            WheelZoom(dt);
             var t = Target;
             // The car's velocity from its motion (the rig knows only a transform), smoothed over ~0.15 s; a teleport
             // (restart, rebase) is ignored instead of read as a burst of speed.
@@ -84,7 +91,7 @@ namespace Rally.Presentation
             switch (CurrentMode)
             {
                 case Mode.Overhead:
-                    transform.position = t.position + Vector3.up * OverheadHeight - fwd * OverheadBack;
+                    transform.position = t.position + (Vector3.up * OverheadHeight - fwd * OverheadBack) * zoom;
                     transform.LookAt(t.position + fwd * 10f);
                     Orbit(t.position, 0f);
                     break;
@@ -94,7 +101,7 @@ namespace Rally.Presentation
                     float k = 1f - Mathf.Exp(-ChaseDamp * Time.deltaTime);
                     chaseYaw += Mathf.DeltaAngle(chaseYaw * Mathf.Rad2Deg, yaw * Mathf.Rad2Deg) * Mathf.Deg2Rad * k;
                     var back = new Vector3(Mathf.Sin(chaseYaw), 0, Mathf.Cos(chaseYaw));
-                    var want = t.position - back * ChaseBack + Vector3.up * ChaseUp;
+                    var want = t.position - back * (ChaseBack * zoom) + Vector3.up * (ChaseUp * zoom);
                     chasePos = Vector3.Lerp(chasePos, want, k);
                     KeepInTunnel(t.position);
                     if (GroundHeight != null)
@@ -157,6 +164,25 @@ namespace Rally.Presentation
                 float k = Mathf.Exp(-LookReturn * dt);
                 lookYaw *= k; lookPitch *= k;
             }
+        }
+
+        /// <summary>
+        /// The mouse wheel zooms the chase and overhead views in (wheel up) and out, a notch at a time (the browsers' wheel units
+        /// differ, so only the direction counts), eased over ~0.2 s; a wheel over a menu or button scrolls that instead.
+        /// </summary>
+        void WheelZoom(float dt)
+        {
+            var mouse = Mouse.current;
+            if (mouse != null)
+            {
+                float y = mouse.scroll.ReadValue().y;
+                if (y != 0f && Time.unscaledTime >= nextZoomStep && (OverUi == null || !OverUi(mouse.position.ReadValue())))
+                {
+                    nextZoomStep = Time.unscaledTime + 0.06f;   // a trackpad sends many small events: at most one step per 60 ms
+                    zoomWant = Mathf.Clamp(zoomWant * (y > 0f ? 1f / ZoomStep : ZoomStep), ZoomMin, ZoomMax);
+                }
+            }
+            zoom = Mathf.Lerp(zoom, zoomWant, 1f - Mathf.Exp(-12f * dt));
         }
 
         /// <summary>Turns the camera about <paramref name="pivot"/> by the mouse-look offset, keeping it above the ground.</summary>

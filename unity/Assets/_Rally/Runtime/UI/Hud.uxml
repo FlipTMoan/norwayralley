@@ -79,7 +79,7 @@
       </ui:ScrollView>
     </ui:VisualElement>
     <ui:Label name="debugPanel" text="" class="debugPanel" />
-    <ui:Label name="helpLine" text="H help · WASD drive · SPACE jump · SHIFT drift · Q/E gear · G auto/manual · R restart · N new stage · ESC menu · 1/2/3 C camera · drag look · P wheel pedals · F10 debug · F2 log · M mute" class="helpLine drivingHud" />
+    <ui:Label name="helpLine" text="H help · WASD drive · SPACE jump · SHIFT drift · Q/E gear · G auto/manual · R restart · N new stage · ESC menu · 1/2/3 C camera · drag look · wheel zoom · P wheel pedals · F10 debug · F2 log · M mute" class="helpLine drivingHud" />
     <ui:VisualElement name="touchControls" class="touchControls" picking-mode="Ignore">
       <ui:VisualElement class="touchSide" picking-mode="Ignore">
         <ui:Button name="touchLeft" text="◀" class="touchButton" />
@@ -140,6 +140,7 @@
           <ui:VisualElement class="helpRow"><ui:Label text="C" class="helpCell helpKey helpCol0" /><ui:Label text="next camera - 1 overhead, 2 chase, 3 seat" class="helpCell helpKey helpCol1" /></ui:VisualElement>
           <ui:VisualElement class="helpRow"><ui:Label text="P" class="helpCell helpKey helpCol0" /><ui:Label text="steering wheel (Logitech G923 and alike): the first time, press GAS and then BRAKE when the status line asks; P learns the pedals again. Paddles shift, cross is the handbrake, triangle jumps. An Xbox-type wheel or pad works as a gamepad straight away" class="helpCell helpKey helpCol1" /></ui:VisualElement>
           <ui:VisualElement class="helpRow"><ui:Label text="Mouse drag" class="helpCell helpKey helpCol0" /><ui:Label text="hold the left button and drag to look around; the view swings back behind the car when you let go" class="helpCell helpKey helpCol1" /></ui:VisualElement>
+          <ui:VisualElement class="helpRow"><ui:Label text="Mouse wheel" class="helpCell helpKey helpCol0" /><ui:Label text="zoom the chase and overhead cameras in (wheel up) and out. The touch buttons (BRAKE, GAS, DRIFT, steering circles) show only on touch screens" class="helpCell helpKey helpCol1" /></ui:VisualElement>
           <ui:VisualElement class="helpRow"><ui:Label text="T / F" class="helpCell helpKey helpCol0" /><ui:Label text="roadside repair, once each per stage, when stopped with a flat tyre or a leaking radiator: T (gamepad X, or the CHANGE WHEEL button) fits the spare, fixing one flat, +60 s; F (gamepad Y, or PATCH RADIATOR) stops the leak and the overheating, +90 s (engine damage already done stays). The car is held for a few seconds while it is done" class="helpCell helpKey helpCol1" /></ui:VisualElement>
           <ui:VisualElement class="helpRow"><ui:Label text="R" class="helpCell helpKey helpCol0" /><ui:Label text="restart the stage" class="helpCell helpKey helpCol1" /></ui:VisualElement>
           <ui:VisualElement class="helpRow"><ui:Label text="N" class="helpCell helpKey helpCol0" /><ui:Label text="new endless stage from where you are" class="helpCell helpKey helpCol1" /></ui:VisualElement>

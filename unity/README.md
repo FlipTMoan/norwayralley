@@ -659,6 +659,7 @@ NATIONAL TOURIST ROUTES on the CHOOSE ROUTE screen (NVDB 777): SEARCH narrows th
 | `N` | Scout a new endless stage from where the car is |
 | `1` / `2` / `3`, `C` | Camera: above / chase / driver's seat, `C` cycles |
 | Left mouse button, drag | Look around (the chase and overhead cameras swing around the car, the seat turns the head); eases back on release |
+| Mouse wheel | Zoom the chase and overhead cameras in (up) and out (0.55×–4× the distance, one step per notch, eased); a wheel over a menu scrolls it |
 | `M` | Mute |
 | `L` | Load check: what of the world did not load, with RETRY (see "Load check" under Log window). |
 | `K` | Position map: a small OpenStreetMap window (bottom left) with an arrow for the car, the stage line, and the map following the car. Drag it to look around (FOLLOW CAR or 10 s brings it back), ✕ or K closes it. Web build only (`window.rallyMini` in the template). |
@@ -677,6 +678,8 @@ and the driving HUD is hidden under it. The UI panel scales with the screen matc
 (`RallyPanel`, `match` 0.5), so a phone in portrait is not shrunk to a 1280-wide layout; below 900 panel units the HUD
 buttons move under the clock and the cards wrap 4 + 4 (`.narrow`). The page's own credits footer shows only while the
 page loads.
+
+The touch controls (BRAKE, GAS, DRIFT and the steering circles) show only on touch screens: a phone or tablet, or any device once a finger touches the page (`BrowserDom.TouchUi`, `(pointer: coarse)`); desktops never get them, a narrow window included.
 
 Mouse and touch: **MENU** (top row) goes back to the start screen; **CHOOSE ROUTE** on the start screen (and the **MAP**
 button while driving) opens the route screen in the web build: one screen with the Leaflet map and its place search,
