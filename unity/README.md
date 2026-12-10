@@ -424,6 +424,34 @@ line, run `BuildSceneAndPictures`, copy the logged geometry into the spec and ch
 A car slower than 0.5 m/s with no throttle holds on any slope its tyres can climb, like a parking brake
 (`CarSim.StandSpeed`); steeper slopes still slide. Before, it crept slowly downhill, which looked like the ground sliding.
 
+### Engine sound (2026-12-10)
+
+Each car has its own synthesized engine (no recordings): `Vehicle/EngineVoice.cs` holds the recipe per car as data,
+`Vehicle/EngineSynth.cs` bakes it, `Vehicle/CarAudio.cs` plays it. A four-stroke fires each cylinder once every two
+turns, so the note is rpm × cylinders / 120 Hz; the firing angles and pulse strengths over the 720° cycle give each
+layout its character, and fixed formants per car (exhaust body and rasp, intake, valve clatter, diesel knock) its timbre.
+
+| Car | Engine as heard | Idle–redline (rpm) | Firing Hz idle / 4 000 rpm | Extras |
+|---|---|---|---|---|
+| Porsche 911 | early flat-six on carburettors, loud intake howl, banks alternating | 950–7 200 (the game's 12 000 mapped) | 48 / 200 | |
+| 911 Carrera 3.2 | injected flat-six, smoother, deeper | 900–6 800 | 45 / 200 | |
+| 911 Turbo (930) | flat-six muffled by the turbine | 900–6 800 | 45 / 200 | turbo whine with the boost, wastegate flutter on lift-off |
+| Volvo 240 Turbo | even inline-four, buzzy | 800–6 000 | 27 / 133 | turbo whistle, blow-off "pssh" |
+| MV6 '83 Group B | 90° V6 firing 90°/150°: raspy, open trumpets | 1 100–9 000 | 55 / 200 | backfire pops on lift-off high in the revs |
+| Ford Ranger Offroad | 3.2 l inline-five turbo-diesel: low warble, knock | 750–4 500 | 31 / 167 | soft turbo whistle (throttle × revs) |
+| Baja Bug | VW air-cooled flat-four on short pipes: uneven "putt", valve clatter, fan whine | 850–6 000 | 28 / 133 | |
+| Buggy Type 736 | Skoda 1000 MB rear inline-four, 1 litre: thin and busy | 850–5 500 | 28 / 133 | |
+| Formula Offroad (JS buggy) | cross-plane V8 burble | 800–7 000 | 53 / 267 | a few pops |
+
+How it plays in the web player (no runtime filters there): when a car is spawned, 4 rpm points (idle to 0.9 × redline)
+× 3 loops (on load outside, on load in the cabin with the exhaust muffled, off load with weak uneven overrun pulses) are
+baked one point per frame (~5 ms each in Mono; the browser log says `audio: <car> engine … baked in N ms over 5 frames`)
+and freed with the car. Every loop holds whole engine cycles and starts on a firing, so all layers play in step; each is
+pitched to the rpm and cross-faded by rpm (linear in log rpm), throttle (the load) and the view (camera at the driver's
+eye = cabin; the wind is also quieter there). The limiter chops the note, a misfire cuts it, engine damage makes it
+stutter. About 0.5 MB of clips per car. Mute (`M`), pause and the start screen work as before.
+Tests: `Tests/EditMode/Vehicle/EngineVoiceTests.cs`.
+
 ## Road arrow and finish gate
 
 The direction arrow lies on the road ahead of the car (`Runtime/Gameplay/RoadArrow.cs`; it replaced the small arrow in

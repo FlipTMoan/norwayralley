@@ -1,32 +1,55 @@
+using System.Collections;
+using System.Collections.Generic;
+using System.Diagnostics;
 using Rally.Core;
 using UnityEngine;
 
 namespace Rally.Vehicle
 {
     /// <summary>
-    /// Port of legacy-js/src/audio.js: a tiny synthesized soundtrack — engine (two detuned oscillators),
-    /// wind, gravel rumble, tyre squeal, wading — plus the thud and splash one-shots. No audio files.
+    /// Port of legacy-js/src/audio.js: a tiny synthesized soundtrack — engine, wind, gravel rumble, tyre squeal,
+    /// wading — plus the thud and splash one-shots. No audio files.
     /// Unity's web player has no OnAudioFilterRead, no PCM streaming and no runtime audio filters, so every
-    /// voice is baked once at start-up into a looping AudioClip (with the JS biquad applied offline) and then
-    /// only pitched and faded, which is what audio.js did with setTargetAtTime. The engine note is pitched by
-    /// the real rpm instead of the JS fake gearbox. Web audio starts only after a user gesture: Unity resumes
-    /// the context on the first click/key itself; <see cref="Started"/> gates the voices until then.
+    /// voice is baked into looping AudioClips (with the JS biquads applied offline) and then only pitched and
+    /// faded, which is what audio.js did with setTargetAtTime. Web audio starts only after a user gesture: Unity
+    /// resumes the context on the first click/key itself; <see cref="Started"/> gates the voices until then.
+    ///
+    /// Engine (2026-12-10): each car has its own <see cref="EngineVoice"/> recipe, baked by <see cref="EngineSynth"/>
+    /// into 4 rpm layers × (on load outside, on load in the cabin, off load), one layer per frame after the car is
+    /// spawned (no hitch on a car change), and freed with the car. The layers play in step (whole engine cycles per
+    /// loop, every loop starts on a firing), each pitched to the real rpm (mapped to the voice's sounding range) and
+    /// cross-faded by rpm, throttle and the view (camera at the driver's eye = cabin). Turbo cars add a whine with
+    /// the boost and a blow-off / wastegate flutter when the throttle is lifted on boost; the rally car pops on
+    /// lift-off high in the revs. The rev limiter chops, a misfire cuts the note.
     /// </summary>
     [RequireComponent(typeof(CarController))]
     public sealed class CarAudio : MonoBehaviour
     {
         const int Rate = 22050;
         const float Master = 0.55f;           // audio.js:22
-        const float EngineBaseHz = 100f;      // the baked engine clip's fundamental; pitch = wanted / base
 
         public bool Muted;
         /// <summary>Set true on the first user gesture (the UI does this); until then nothing plays.</summary>
         public bool Started;
 
         CarController car;
-        AudioSource engine, wind, gravel, skid, wade, oneShot;
+        AudioSource wind, gravel, skid, wade, oneShot;
         AudioClip thudClip, splashClip;
         float[] noise; // the shared 2 s noise bed (audio.js:48)
+        readonly List<AudioClip> clips = new List<AudioClip>();   // everything this car made: destroyed with it
+
+        // Engine voice: per rpm layer an on-load (outside / cabin) and an off-load loop, all playing in step.
+        EngineVoice voice;
+        float[] layerRpm;
+        float[] layerW;
+        AudioSource[] onExt, onCab, offLoad;
+        AudioSource turbo, popSource;
+        AudioClip turboRelease;
+        AudioClip[] pops;
+        bool engineReady, enginePlaying;
+        float soundRpm, throttleS, engineLevel, cabinW, dieselBoost, lastThrottle, lastBoost, popTimer;
+        int popsLeft;
+        RallyRandom dice;
 
         void Awake()
         {
@@ -40,7 +63,6 @@ namespace Rally.Vehicle
                 last = last * 0.72f + white * 0.28f;
                 noise[i] = last;
             }
-            engine = Voice("engine", EngineClip(), true);
             wind = Voice("wind", NoiseClip(Biquad.Bandpass(900f, 0.6f)), true);     // audio.js:74
             gravel = Voice("gravel", NoiseClip(Biquad.Lowpass(340f, 1.2f)), true);  // audio.js:75
             skid = Voice("skid", NoiseClip(Biquad.Bandpass(1500f, 3.5f)), true);    // audio.js:76
@@ -49,9 +71,59 @@ namespace Rally.Vehicle
             thudClip = ThudClip();
             splashClip = SplashClip();
             car.Collided += OnCollided;
+            voice = EngineVoice.For(car.Kind);
+            dice = new RallyRandom(voice.Seed * 31UL + 5UL);
+            StartCoroutine(BakeEngine());
         }
 
-        void OnDestroy() { if (car != null) car.Collided -= OnCollided; }
+        void OnDestroy()
+        {
+            if (car != null) car.Collided -= OnCollided;
+            foreach (var c in clips) if (c != null) Destroy(c);
+            clips.Clear();
+        }
+
+        /// <summary>Bake the car's engine voice one rpm layer per frame (each a few ms), then the turbo and pop one-shots.</summary>
+        IEnumerator BakeEngine()
+        {
+            var watch = new Stopwatch();
+            double total = 0, longest = 0;
+            int n = EngineSynth.Points, samples = 0;
+            var rpms = EngineSynth.LayerRpms(voice);
+            layerRpm = new float[n]; layerW = new float[n];
+            onExt = new AudioSource[n]; onCab = new AudioSource[n]; offLoad = new AudioSource[n];
+            for (int i = 0; i <= n; i++)
+            {
+                watch.Restart();
+                if (i < n)
+                {
+                    var layer = EngineSynth.BakeLayer(voice, rpms[i], i);
+                    layerRpm[i] = layer.Rpm;
+                    onExt[i] = Voice("engine" + i, Make("engine" + i, layer.OnExt), true);
+                    onCab[i] = Voice("cabin" + i, Make("cabin" + i, layer.OnCab), true);
+                    offLoad[i] = Voice("overrun" + i, Make("overrun" + i, layer.Off), true);
+                    samples += 3 * layer.OnExt.Length;
+                }
+                else
+                {
+                    var whine = EngineSynth.TurboWhine(voice);
+                    if (whine != null) { turbo = Voice("turbo", Make("turbo", whine), true); samples += whine.Length; }
+                    var release = EngineSynth.TurboRelease(voice);
+                    if (release != null) { turboRelease = Make("turbo-release", release); samples += release.Length; }
+                    if (voice.Pops > 0f)
+                    {
+                        pops = new AudioClip[3];
+                        for (int v = 0; v < 3; v++) { var p = EngineSynth.Pop(voice, v); pops[v] = Make("pop" + v, p); samples += p.Length; }
+                        popSource = Voice("pops", null, false);
+                    }
+                }
+                double ms = watch.Elapsed.TotalMilliseconds;
+                total += ms; if (ms > longest) longest = ms;
+                yield return null;
+            }
+            engineReady = true;
+            RallyLog.Info($"audio: {Garage.Info(car.Kind).Name} engine ({voice.Layout}, {voice.IdleRpm:0}-{voice.RedlineRpm:0} rpm) baked in {total:0.0} ms over {n + 1} frames (longest {longest:0.0} ms), {samples * 4 / 1024} KB");
+        }
 
         AudioSource Voice(string name, AudioClip clip, bool loop)
         {
@@ -64,23 +136,6 @@ namespace Rally.Vehicle
             src.spatialBlend = 0f;
             src.volume = 0f;
             return src;
-        }
-
-        /// <summary>Engine: saw + 0.35 · square an octave down (audio.js:34–43), through the 900 Hz / Q 1.4 low-pass (audio.js:30).</summary>
-        AudioClip EngineClip()
-        {
-            int n = Rate; // one second: an integer number of cycles at 100 Hz, so the loop is seamless
-            var data = new float[n];
-            for (int i = 0; i < n; i++)
-            {
-                float t = (float)i / Rate;
-                float phase = (t * EngineBaseHz) % 1f;
-                float saw = 2f * phase - 1f;
-                float sq = ((t * EngineBaseHz * 0.5f) % 1f) < 0.5f ? 1f : -1f;
-                data[i] = (saw + 0.35f * sq) * 0.5f;
-            }
-            Biquad.Lowpass(900f, 1.4f).Apply(data);
-            return Make("engine", data);
         }
 
         AudioClip NoiseClip(Biquad filter)
@@ -123,10 +178,11 @@ namespace Rally.Vehicle
             return Make("splash", data);
         }
 
-        static AudioClip Make(string name, float[] data)
+        AudioClip Make(string name, float[] data)
         {
             var clip = AudioClip.Create(name, data.Length, 1, Rate, false);
             clip.SetData(data, 0);
+            clips.Add(clip);
             return clip;
         }
 
@@ -135,7 +191,7 @@ namespace Rally.Vehicle
         void Update()
         {
             if (!Started) return;
-            if (!engine.isPlaying) { engine.Play(); wind.Play(); gravel.Play(); skid.Play(); wade.Play(); }
+            if (!wind.isPlaying) { wind.Play(); gravel.Play(); skid.Play(); wade.Play(); }
             ref var s = ref car.State;
             float dt = Time.deltaTime;
             float master = Muted ? 0f : Master;
@@ -143,15 +199,9 @@ namespace Rally.Vehicle
             float throttle = s.Throttle;
             bool running = !car.Frozen && !s.Damage.Wrecked;
 
-            // audio.js:105–114, with the real rpm: idle sits at the JS 42 Hz floor, the redline near its 170 Hz top.
-            float revs = Mathf.InverseLerp(car.Spec.Idle, car.Spec.Redline, s.Rpm);
-            float freq = 42f + revs * 128f;
-            // Damage: a sick engine misfires — the note stutters.
-            if (s.Damage.Engine > 0.2f && Mathf.PerlinNoise(Time.time * 9f, 0f) < s.Damage.Engine * 0.5f) freq *= 0.85f;
-            engine.pitch = Fade(engine.pitch, freq / EngineBaseHz, 0.035f, dt);
-            engine.volume = Fade(engine.volume, (running ? 0.10f + throttle * 0.12f + speed * 0.0015f : 0f) * master, 0.08f, dt);
+            UpdateEngine(ref s, dt, master, running);
 
-            wind.volume = Fade(wind.volume, Mathf.Min(0.14f, speed * 0.0028f) * master, 0.12f, dt);
+            wind.volume = Fade(wind.volume, Mathf.Min(0.14f, speed * 0.0028f) * master * (1f - 0.35f * cabinW), 0.12f, dt);
             wind.pitch = Fade(wind.pitch, (700f + speed * 22f) / 900f, 0.15f, dt);
             // Surface rumble: open ground as in the JS, half of it on a gravel road, none on asphalt.
             float rumble = !running ? 0f : !s.OnRoad ? 1f : s.SurfaceKind == Surface.Gravel ? 0.5f : 0f;
@@ -161,6 +211,76 @@ namespace Rally.Vehicle
             wade.volume = Fade(wade.volume, depth > 0f ? Mathf.Min(0.16f, speed * 0.006f * Mathf.Min(1f, depth / 0.4f)) * master : 0f, 0.08f, dt);
 
             if (s.Splash > 0f) oneShot.PlayOneShot(splashClip, (0.22f + 0.45f * s.Splash) * master);
+        }
+
+        void UpdateEngine(ref CarState s, float dt, float master, bool running)
+        {
+            if (!engineReady) return;
+            if (!enginePlaying)
+            {
+                // Started together, so every layer stays on the same firing (whole cycles per loop, pitched alike).
+                for (int i = 0; i < layerRpm.Length; i++) { onExt[i].Play(); onCab[i].Play(); offLoad[i].Play(); }
+                if (turbo != null) turbo.Play();
+                enginePlaying = true;
+                soundRpm = voice.IdleRpm;
+            }
+            var spec = car.Spec;
+            float revs = Mathf.InverseLerp(spec.Idle, spec.Redline, s.Rpm);
+            float throttle = running ? s.Throttle : 0f;
+            float rpm = voice.SoundRpm(s.Rpm, spec.Idle, spec.Redline);
+            // Damage: a sick engine stutters.
+            if (s.Damage.Engine > 0.2f && Mathf.PerlinNoise(Time.time * 9f, 0f) < s.Damage.Engine * 0.5f) rpm *= 0.85f;
+            soundRpm = Fade(soundRpm, rpm, 0.035f, dt);
+            throttleS = Fade(throttleS, throttle, 0.05f, dt);
+
+            float level = running ? EngineMix.Level(throttleS, revs) * master : 0f;
+            if (s.Misfire > 0f) level *= 0.3f;                                                       // a misfire cuts the note
+            if (s.Limiter && throttle > 0.5f && Mathf.Repeat(Time.time * 14f, 1f) < 0.45f) level *= 0.35f;   // the rev limiter chops
+            engineLevel = Fade(engineLevel, level, 0.025f, dt);
+
+            // Cabin view: the camera at the driver's eye.
+            var cam = Camera.main;
+            bool cabin = cam != null && (cam.transform.position - transform.TransformPoint((Vector3)spec.Eye)).sqrMagnitude < 0.36f;
+            cabinW = Fade(cabinW, cabin ? 1f : 0f, 0.12f, dt);
+
+            float load = EngineMix.Load(throttleS, revs);
+            float on = Mathf.Sqrt(load) * engineLevel, off = Mathf.Sqrt(1f - load) * EngineMix.OffLevel * engineLevel;
+            EngineMix.RpmWeights(layerRpm, soundRpm, layerW);
+            for (int i = 0; i < layerRpm.Length; i++)
+            {
+                float pitch = soundRpm / layerRpm[i], w = layerW[i];
+                onExt[i].pitch = pitch; onCab[i].pitch = pitch; offLoad[i].pitch = pitch;
+                onExt[i].volume = w * on * (1f - cabinW);
+                onCab[i].volume = w * on * cabinW;
+                offLoad[i].volume = w * off * (1f - 0.25f * cabinW);
+            }
+
+            // Turbo: the whine follows the boost (the diesel's has no boost in the sim: throttle × revs, slowly).
+            dieselBoost = Fade(dieselBoost, throttle * revs, 0.6f, dt);
+            float boost = spec.TurboLag > 0f ? s.Boost : voice.Turbo == TurboSound.Diesel ? dieselBoost : 0f;
+            if (turbo != null)
+            {
+                turbo.pitch = (0.45f + 0.75f * boost) * (0.8f + 0.3f * revs);
+                turbo.volume = running ? voice.TurboGain * boost * Mathf.Sqrt(boost) * (0.35f + 0.65f * throttleS) * 0.2f * master * (1f + 0.3f * cabinW) : 0f;
+            }
+
+            // Lift-off: blow-off / wastegate on boost, a few pops high in the revs.
+            bool lift = running && lastThrottle > 0.55f && throttle < 0.15f;
+            if (lift && turboRelease != null && lastBoost > 0.4f) oneShot.PlayOneShot(turboRelease, voice.TurboGain * lastBoost * 0.6f * master);
+            if (pops != null && running)
+            {
+                if (lift && revs > 0.5f && dice.NextFloat() < voice.Pops) { popsLeft = dice.Range(2, 6); popTimer = dice.Range(0.03f, 0.1f); }
+                else if (popsLeft == 0 && throttle < 0.1f && revs > 0.6f && dice.NextFloat() < voice.Pops * 0.8f * dt) { popsLeft = 1; popTimer = 0f; }
+                popTimer -= dt;
+                if (popsLeft > 0 && popTimer <= 0f)
+                {
+                    popSource.pitch = dice.Range(0.85f, 1.15f);
+                    popSource.PlayOneShot(pops[dice.Range(0, pops.Length)], dice.Range(0.25f, 0.45f) * master * (1f - 0.4f * cabinW));
+                    popsLeft--; popTimer = dice.Range(0.04f, 0.16f);
+                }
+            }
+            else popsLeft = 0;
+            lastThrottle = throttle; lastBoost = boost;
         }
 
         void OnCollided(CollisionEvent ev)
