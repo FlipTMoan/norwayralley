@@ -1,0 +1,147 @@
+using System;
+using Rally.Core;
+using Rally.Geo;
+using Rally.Vehicle;
+using Rally.World;
+using Unity.Mathematics;
+using UnityEngine;
+using UnityEngine.InputSystem;
+
+namespace Rally.Gameplay
+{
+    /// <summary>
+    /// Driving helpers after coastlinedrive.com (owner 2026-12-10, plan tasks/hud_coastline_20261210.md): the posted speed limit
+    /// on the HUD (<see cref="SpeedLimitRule"/>), RECOVER back onto the road (<see cref="Recovery"/>, Backspace, gamepad View,
+    /// the HUD button; suggested by <see cref="RecoverHint"/>) and the first-drive welcome card (<see cref="WelcomeCard"/>).
+    /// GameController.cs only calls the hooks below.
+    /// </summary>
+    public sealed partial class GameController
+    {
+        readonly SpeedLimitRule limitRule = new SpeedLimitRule();
+        readonly RecoverHint recoverHint = new RecoverHint();
+        float limitTimer, lastRecoverAt = -99f, welcomeOpenedAt;
+        float bestStageS;          // furthest point reached on the stage road this run (Recovery.StageS)
+        double2 roadHeading;       // the car's heading the last time it drove on a road (free-drive recovery)
+        bool hintSaid;
+
+        /// <summary>Start: the HUD's RECOVER button and the welcome card's buttons.</summary>
+        void WireAssist()
+        {
+            Hud.RecoverClicked += TryRecover;
+            Hud.WelcomeHelpClicked += () => ShowWelcome(true);
+        }
+
+        /// <summary>Every frame with a car: the speed sign (5× a second), the stage progress and road heading RECOVER uses, the stuck hint.</summary>
+        void UpdateAssist(ref CarState s, in Rally.Track.RouteQuery q, float dt)
+        {
+            if (Hud == null) return;
+            bool racing = flow.Phase == Phase.Racing;
+            if (s.OnRoad && s.Speed > 2f) roadHeading = (double2)CarSim.Forward(s.Yaw);
+            if (stage != null && racing && q.Distance <= q.HalfWidth + 4f) bestStageS = math.max(bestStageS, q.S);
+            limitTimer -= Time.unscaledDeltaTime;
+            if (limitTimer <= 0f)
+            {
+                float step = 0.2f - limitTimer; limitTimer = 0.2f;
+                int raw = s.OnRoad ? SpeedLimitHere(FloatingOrigin.ToUtm(s.Pos), (double2)CarSim.Forward(s.Yaw)) : 0;
+                int before = limitRule.Shown;
+                limitRule.Update(raw, s.OnRoad, math.min(step, 1f));
+                if (limitRule.Shown != before) RallyLog.Info(limitRule.Shown > 0 ? $"speed sign: {limitRule.Shown} km/h" : "speed sign: hidden");
+            }
+            Hud.SetSpeedLimit(flow.Phase == Phase.Countdown || racing || flow.Phase == Phase.Finished ? limitRule.Shown : 0, SpeedLimitRule.Over(math.abs(s.SpeedKmh), limitRule.Shown));
+            bool stuck = recoverHint.Update(dt, racing, s.OnRoad, s.WaterDepth, s.Speed);
+            Hud.RecoverSuggested = stuck;
+            if (stuck && !hintSaid) Say($"STUCK? RECOVER ({WelcomeCard.RecoverKey(CurrentInput())})", 5f);
+            hintSaid = stuck;
+        }
+
+        /// <summary>The NVDB limit at a point and heading: the coarse tile's Fartsgrense polylines (0 when its signs data is not in).</summary>
+        int SpeedLimitHere(Utm33 p, double2 heading)
+        {
+            if (!overlays.TryGetValue(TileKey.At(TileKind.Coarse, p), out var d) || d.Signs == null) return 0;
+            return SpeedLimitRule.KmhAt(d.Signs.SpeedLimits, p, heading);
+        }
+
+        /// <summary>
+        /// RECOVER (Backspace, gamepad View, the HUD button): the car onto the nearest road's right-hand lane, facing along it, standing
+        /// still, with <see cref="Recovery.ShieldSeconds"/> without damage; +<see cref="Recovery.PenaltySeconds"/> s on a stage. On a
+        /// stage the place is the stage line's nearest point (never past where the car left it, <see cref="Recovery.StageS"/>), facing
+        /// the stage's way; in free drive the nearest road, facing the car's last heading on a road.
+        /// </summary>
+        void TryRecover()
+        {
+            if (car == null) return;
+            string no = Recovery.Refusal(flow.Phase, flow.Repair.Holding, holding, Time.time - lastRecoverAt);
+            if (no != null) { if (no.Length > 0) Say(no, 1.5f); return; }
+            ref var s = ref car.State;
+            double2 anchor, guide;
+            double2 fallbackPos = default, fallbackDir = default; bool fallback = false;
+            if (stage != null)
+            {
+                var q = stage.Nearest(s.Pos.xz, 200f);
+                var p = stage.SampleAtDistance(Recovery.StageS(q.S, bestStageS));
+                var u = FloatingOrigin.ToUtm(p.XZ); anchor = new double2(u.E, u.N);
+                guide = (double2)CarSim.Forward(p.Yaw);
+                fallbackPos = anchor; fallbackDir = guide; fallback = true;
+            }
+            else
+            {
+                var u = FloatingOrigin.ToUtm(s.Pos.xz); anchor = new double2(u.E, u.N);
+                guide = math.lengthsq(roadHeading) > 0 ? roadHeading : (double2)CarSim.Forward(s.Yaw);
+            }
+            double2 pos, dir;
+            if (roads != null && roads.Nearest(new Utm33(anchor.x, anchor.y), stage != null ? 15 : Recovery.SearchRadius, out var hit))
+                (pos, dir) = Recovery.Pose(hit.Point, hit.Tangent, hit.Half, guide);
+            else if (fallback)
+                (pos, dir) = Recovery.Pose(fallbackPos, fallbackDir, route.RoadWidth, guide);
+            else { Say("NO ROAD NEAR - R RESTARTS", 2.5f); return; }
+            var xz = FloatingOrigin.ToWorldXZ(new Utm33(pos.x, pos.y));
+            if (!world.IsLoaded(xz)) { Say("ROAD NOT LOADED YET", 1.5f); return; }
+            var from = s.Pos;
+            car.ResetTo(xz, Recovery.Yaw(dir));
+            car.Shield = Recovery.ShieldSeconds;
+            lastRecoverAt = Time.time;
+            flow.OnRecover();
+            limitRule.Reset(); limitTimer = 0f;
+            recoverHint.Clear();
+            bool charged = !flow.FreeDrive;
+            Say(charged ? FormattableString.Invariant($"RECOVERED +{Recovery.PenaltySeconds:0} S") : "RECOVERED", 2f);
+            RallyLog.Info(FormattableString.Invariant($"recover: #{flow.Recoveries} from ({from.x:0.0},{from.y:0.0},{from.z:0.0}) {(s.OnRoad ? "on" : "off")} road to ({car.State.Pos.x:0.0},{car.State.Pos.z:0.0}) yaw {math.degrees(car.State.Yaw):0}°{(charged ? $", +{Recovery.PenaltySeconds:0} s" : "")}"));
+        }
+
+        /// <summary>The player's input for the welcome card and the RECOVER hint.</summary>
+        InputKind CurrentInput() => WelcomeCard.Pick(BrowserDom.TouchUi(), Gamepad.current != null, car != null && car.WheelSeen);
+
+        /// <summary>A phase change: a new run forgets its stage progress; the first countdown of a browser shows the welcome card.</summary>
+        void OnPhaseAssist(Phase p)
+        {
+            if (p == Phase.Countdown) { bestStageS = 0f; limitRule.Reset(); recoverHint.Clear(); }
+            if (p == Phase.Intro || p == Phase.Loading) Hud?.SetSpeedLimit(0, false);
+            if (Hud != null && WelcomeCard.ShouldShow(BrowserDom.LocalGet(WelcomeCard.StorageKey), p)) ShowWelcome(false);
+        }
+
+        /// <summary>The welcome card for the player's input (<paramref name="fromHelp"/>: HELP's WELCOME button).</summary>
+        void ShowWelcome(bool fromHelp)
+        {
+            var k = CurrentInput();
+            if (fromHelp) Hud.HelpVisible = false;
+            Hud.ShowWelcome(WelcomeCard.Title(k), WelcomeCard.Goal, WelcomeCard.Controls(k), WelcomeCard.CloseHint(k));
+            welcomeOpenedAt = Time.unscaledTime;
+            BrowserDom.LocalSet(WelcomeCard.StorageKey, "1");
+            RallyLog.Info($"welcome: card shown for {k}{(fromHelp ? " (from help)" : "")}");
+        }
+
+        /// <summary>HandleKeys while the welcome card is up: any key or pad button closes it (not in its first 0.4 s, so the Enter or
+        /// button that started the countdown does not close it at once). True while it is up: the keys stay with it.</summary>
+        bool WelcomeKeys()
+        {
+            if (Hud == null || !Hud.WelcomeVisible) return false;
+            if (Time.unscaledTime - welcomeOpenedAt < 0.4f) return true;
+            var kb = Keyboard.current; var gp = Gamepad.current;
+            bool key = kb != null && kb.anyKey.wasPressedThisFrame;
+            bool pad = gp != null && (gp.buttonSouth.wasPressedThisFrame || gp.buttonEast.wasPressedThisFrame || gp.buttonWest.wasPressedThisFrame
+                || gp.buttonNorth.wasPressedThisFrame || gp.startButton.wasPressedThisFrame || gp.selectButton.wasPressedThisFrame);
+            if (key || pad) Hud.WelcomeVisible = false;
+            return true;
+        }
+    }
+}

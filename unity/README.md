@@ -487,7 +487,8 @@ per stage**; afterwards it shows greyed (`SPARE USED`, `RADIATOR PATCHED`). The 
   **+90 s** (`RoadsideRepair.RadiatorPenaltySeconds`).
 
 While a repair is done the car is held for a few real seconds (3 s wheel, 4 s radiator: `WheelHoldSeconds`,
-`RadiatorHoldSeconds`) with a bar on screen; the roadside time itself goes on as a penalty, so nobody waits a minute. The
+`RadiatorHoldSeconds`) in an amber-edged box: the tools icon, what is fixed and its cost (`TYRE - FITTING THE SPARE WHEEL +60 S`,
+`RADIATOR - PATCHING THE LEAK +90 S`, `RoadsideRepair.WorkText`) and a progress bar; the roadside time itself goes on as a penalty, so nobody waits a minute. The
 stage clock keeps running during the hold. Free drive repairs without a penalty. A new stage, a restart (R) or the menu
 gives the spare and the patch back (`GameFlow` resets `RoadsideRepair`). Each repair is logged as `repair:` lines (F2).
 Keys 1 and 2 were not used: they pick the cameras.
@@ -502,6 +503,8 @@ as long as loading keeps up and comes back when loading falls behind for a secon
 under 90 %), going again 3 s after it has caught up (`LogBarRule`); on the start screen and while loading it always shows. Its
 progress bar shows how much of the world is in. While loading it is one bar that never falls back: the first half is the
 start area the route is chosen in (`LOADING 30% · start area`), the second half the **start buffer**: how far along the
+Each button carries a tools icon (a wrench crossed with a screwdriver, `UI/ToolsIcon.cs`, drawn as vectors with Painter2D in
+the button's text colour, so it stays sharp on a phone; 2026-12-10, owner).
 route the ground and roads must be ready before START ENGINE (`LOADING 82% · road 1.8 km ahead`). The game works the buffer out from how fast this device and
 connection loaded the start area (`Gameplay/StartBuffer`, `StreamRates`), so a fast machine with a warm cache starts
 with a short buffer and a slow one waits longer. While driving it shows every tile the stream wants around the car and
@@ -517,6 +520,33 @@ console with a `[rally]` prefix. Source: `Runtime/UI/LogWindow.cs`, `Runtime/Cor
 Lines starting with `collision:` say why the car stopped: every hit (tree with its trunk size, building), damage steps,
 water under the car (and whether it was on the road), and any slow-down of more than 15 km/h in 0.2 s without brake or
 handbrake, with the surface, water, ground and contact at that moment (`Runtime/Vehicle/CarDiagnostics.cs`).
+## Speed-limit sign, RECOVER and the welcome card
+
+Three helpers after coastlinedrive.com (2026-12-10, plan `tasks/hud_coastline_20261210.md`; `GameController.Assist.cs`):
+
+- **Speed-limit sign.** Bottom left, beside the speed: the posted limit where the car is, drawn as the Norwegian 362
+  Fartsgrense disc (thin white rim, red ring, black number). It comes from the NVDB Fartsgrense (type 105) polylines of the
+  coarse tile under the car, the data the speed cameras and the road markings already use (`SpeedLimitRule`): the polyline
+  nearest the car within 12 m, the one running along the car's heading winning at a junction; asked 5× a second; a change
+  shows after 0.5 s of the same answer; hidden after 1.5 s off the road or without an answer (private roads, data not in yet).
+  More than 5 km/h over, the sign pulses gently (scale 1.12, every 0.6 s).
+- **RECOVER** (`Backspace`, gamepad View / Back, the **RECOVER** button in the top row next to MENU / MAP / ?, on touch
+  screens too): the car goes back onto the nearest road, standing still in the middle of the right-hand lane (a one-lane road:
+  its centre), with 2 s in which nothing damages it (`CarController.Shield`). On a stage the place is the stage line's nearest
+  point, but never more than 30 m past the furthest point reached on the stage road (`Recovery.StageS`: cutting a hairpin
+  and recovering is no shortcut), facing the stage's way; in free drive the nearest road within 150 m, facing the way the car
+  last drove on a road. Racing only, not during a roadside repair or a LOADING AHEAD hold, at most every 2 s. On a stage it
+  costs **+5 s** on the clock (`Recovery.PenaltySeconds`, `GameFlow.OnRecover`); free drive is free. Off the road or in
+  water and under 1.5 m/s for 4 s, the status line says `STUCK? RECOVER (BACKSPACE)` (VIEW on a gamepad, TAP RECOVER on
+  touch) and the button lights up (`RecoverHint`). Logged as `recover:` lines. (The car sim keeps the car on its wheels, so
+  there is no roof case.) The older automatic rescue stays: 2.5 s with the roof under water fishes the car out onto the
+  last dry ground.
+- **Welcome card.** At the first countdown in a browser (localStorage `rally.welcomed` unset) a card shows the goal and the
+  controls for the player's input (`WelcomeCard.Pick`: a steering wheel, else a gamepad, else a touch screen, else the
+  keyboard); the game is paused under it like under the help. DRIVE, any key or any gamepad button closes it (keys are
+  ignored for its first 0.4 s, so the Enter that started the countdown does not close it). **WELCOME** in the help bar
+  shows it again.
+
 
 ### Load check
 
@@ -640,7 +670,7 @@ roofs, snow banks, frozen lakes, falling snow. Tests: `Tests/EditMode/Core/SnowC
 (`Hud.uxml` `helpOverlay`, `HudController.HelpVisible`) with the goal, the keyboard / gamepad / touch controls,
 the game keys, what the HUD shows, the stage types and the data credits. It pauses the game (time scale 0, sound
 paused) and gives everything back when closed with `H`, `F1`, `Esc` or CLOSE; with a friends room open it only
-overlays. Keep it in step with the controls table below.
+overlays. **WELCOME** in its top bar shows the first-drive welcome card again. Keep it in step with the controls table below.
 
 
 ## Controls (same as the JS game)
@@ -691,6 +721,7 @@ itself. Outside the web build (the editor) the screen does not exist. Type a tow
 and villages first, shown as "Hovden — tettsted, Bykle"; ↑ ↓ Enter Esc) or click the map (start, then finish);
 pins snap to the nearest road of the chosen profile within 1 km (the map places no pins itself; yours stay between visits),
 with both set a "Name this route" field keeps the route in MY ROUTES under the typed name (SAVE ROUTE, Enter, or GENERATE ROUTE),
+| `Backspace` | RECOVER: back onto the nearest road, standing in the right-hand lane facing the way to go; +5 s on a stage (gamepad View / Back, the **RECOVER** button; see "Speed-limit sign, RECOVER and the welcome card") |
 GENERATE ROUTE and FREE DRIVE HERE (from the S pin; without one it asks for a START) load the stage and update the address bar so it can be shared. The start screen also has
 SETTINGS (gearbox, sliding 0–3, time, tyres …, saved in the browser) and the local cache size with CLEAR. **MY ROUTES** (on the CHOOSE
 ROUTE screen, under the map, with SEARCH): a route made from START and FINISH place names is kept when it is generated, a pin route with

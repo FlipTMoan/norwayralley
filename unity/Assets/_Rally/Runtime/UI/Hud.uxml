@@ -12,6 +12,7 @@
       <ui:Label name="noteKind" text="EASY LEFT" class="noteKind" />
     </ui:VisualElement>
     <ui:VisualElement class="bottom drivingHud" picking-mode="Ignore">
+      <ui:VisualElement name="speedSign" class="speedSign" picking-mode="Ignore"><ui:VisualElement class="speedSignRing" picking-mode="Ignore"><ui:Label name="speedSignText" text="80" class="speedSignText" picking-mode="Ignore" /></ui:VisualElement></ui:VisualElement>
       <ui:VisualElement class="dial">
         <ui:Label name="speed" text="0" class="speed" />
         <ui:Label text="km/h" class="unit" />
@@ -33,8 +34,13 @@
         <ui:Button name="repairWheel" text="CHANGE WHEEL (T)" class="smallButton repairButton" />
         <ui:Button name="repairRadiator" text="PATCH RADIATOR (F)" class="smallButton repairButton" />
       </ui:VisualElement>
-      <ui:Label name="repairInfo" text="" class="repairInfo" />
-      <ui:VisualElement name="repairTrack" class="repairTrack"><ui:VisualElement name="repairBar" class="repairBar" /></ui:VisualElement>
+      <ui:VisualElement name="repairWork" class="row repairWork">
+        <ui:VisualElement name="repairIcon" class="repairIcon" />
+        <ui:VisualElement>
+          <ui:Label name="repairInfo" text="" class="repairInfo" />
+          <ui:VisualElement name="repairTrack" class="repairTrack"><ui:VisualElement name="repairBar" class="repairBar" /></ui:VisualElement>
+        </ui:VisualElement>
+      </ui:VisualElement>
     </ui:VisualElement>
     <ui:VisualElement name="startScreen" class="startScreen">
       <ui:ScrollView name="startScroll" mode="Vertical" horizontal-scroller-visibility="Hidden" class="startScroll">
@@ -79,7 +85,7 @@
       </ui:ScrollView>
     </ui:VisualElement>
     <ui:Label name="debugPanel" text="" class="debugPanel" />
-    <ui:Label name="helpLine" text="H help · WASD drive · SPACE jump · SHIFT drift · Q/E gear · G auto/manual · R restart · N new stage · ESC menu · 1/2/3 C camera · drag look · wheel zoom · P wheel pedals · F10 debug · F2 log · M mute" class="helpLine drivingHud" />
+    <ui:Label name="helpLine" text="H help · WASD drive · SPACE jump · SHIFT drift · Q/E gear · G auto/manual · R restart · BACKSPACE recover · N new stage · ESC menu · 1/2/3 C camera · drag look · wheel zoom · P wheel pedals · F10 debug · F2 log · M mute" class="helpLine drivingHud" />
     <ui:VisualElement name="touchControls" class="touchControls" picking-mode="Ignore">
       <ui:VisualElement class="touchSide" picking-mode="Ignore">
         <ui:Button name="touchLeft" text="◀" class="touchButton" />
@@ -95,6 +101,7 @@
       <ui:Button name="menuButton" text="MENU" class="logButton drivingHud" />
       <ui:Button name="mapButton" text="MAP" class="logButton drivingHud" />
       <ui:Button name="helpButton" text="?" class="logButton helpButton drivingHud" />
+      <ui:Button name="recoverButton" text="RECOVER" tooltip="Back onto the road, standing in the right-hand lane (Backspace, gamepad View); +5 s on a stage" class="logButton drivingHud" />
     </ui:VisualElement>
     <!-- The LOG bar, bottom left above the speed (owner 2026-12-09); while driving only when loading falls behind (LogBarRule). -->
     <ui:VisualElement name="logMini" class="logMini">
@@ -117,6 +124,7 @@
           <ui:Label text="HELP" class="helpTitle" />
           <ui:Label text="game paused · H, F1 or Esc closes" class="helpHint" />
           <ui:VisualElement class="logSpacer" />
+          <ui:Button name="helpWelcome" text="WELCOME" tooltip="The first-drive card again: the goal and the controls for your keyboard, gamepad, wheel or touch screen" class="smallButton" />
           <ui:Button name="helpSettings" text="SETTINGS" class="smallButton" />
           <ui:Button name="helpClose" text="CLOSE" class="smallButton" />
         </ui:VisualElement>
@@ -142,6 +150,7 @@
           <ui:VisualElement class="helpRow"><ui:Label text="Mouse drag" class="helpCell helpKey helpCol0" /><ui:Label text="hold the left button and drag to look around; the view swings back behind the car when you let go" class="helpCell helpKey helpCol1" /></ui:VisualElement>
           <ui:VisualElement class="helpRow"><ui:Label text="Mouse wheel" class="helpCell helpKey helpCol0" /><ui:Label text="zoom the chase and overhead cameras in (wheel up) and out. The touch buttons (BRAKE, GAS, DRIFT, steering circles) show only on touch screens" class="helpCell helpKey helpCol1" /></ui:VisualElement>
           <ui:VisualElement class="helpRow"><ui:Label text="T / F" class="helpCell helpKey helpCol0" /><ui:Label text="roadside repair, once each per stage, when stopped with a flat tyre or a leaking radiator: T (gamepad X, or the CHANGE WHEEL button) fits the spare, fixing one flat, +60 s; F (gamepad Y, or PATCH RADIATOR) stops the leak and the overheating, +90 s (engine damage already done stays). The car is held for a few seconds while it is done" class="helpCell helpKey helpCol1" /></ui:VisualElement>
+          <ui:VisualElement class="helpRow"><ui:Label text="Backspace" class="helpCell helpKey helpCol0" /><ui:Label text="RECOVER (also gamepad View / Back, or the RECOVER button in the top row): puts the car back on the nearest road - on a stage the stage road, never further on than where you left it - standing still in the right-hand lane and facing the way to go (in free drive the way you were heading on the road), with 2 s in which nothing damages it. +5 s on the stage clock; free in free drive. Stuck off the road or in water for 4 s, the game suggests it (STUCK? RECOVER) and the button lights up" class="helpCell helpKey helpCol1" /></ui:VisualElement>
           <ui:VisualElement class="helpRow"><ui:Label text="R" class="helpCell helpKey helpCol0" /><ui:Label text="restart the stage" class="helpCell helpKey helpCol1" /></ui:VisualElement>
           <ui:VisualElement class="helpRow"><ui:Label text="N" class="helpCell helpKey helpCol0" /><ui:Label text="new endless stage from where you are" class="helpCell helpKey helpCol1" /></ui:VisualElement>
           <ui:VisualElement class="helpRow"><ui:Label text="G" class="helpCell helpKey helpCol0" /><ui:Label text="gearbox automatic / manual" class="helpCell helpKey helpCol1" /></ui:VisualElement>
@@ -155,6 +164,7 @@
           <ui:VisualElement class="helpRow"><ui:Label text="F10 or F3" class="helpCell helpKey helpCol0" /><ui:Label text="debug window (phones: tap the speed three times)" class="helpCell helpKey helpCol1" /></ui:VisualElement>
           <ui:Label text="ON SCREEN" class="helpHead" />
           <ui:Label text="Top left: stage time, penalty and distance to the finish. Top right: the pace note for the next turn - metres to it and its kind (EASY LEFT, HAIRPIN RIGHT ...). The yellow arrow on the road 15-30 m ahead shows the way: it follows the route round the next bend (in free drive the road you are on). The finish is a checkered banner over the road with a checkered line under it. Bottom: speed in km/h, gear (R = reverse), rev bar (red near the limiter), the surface under the car (ASPHALT, GRAVEL, OFF ROAD with its +10 s/km, WATER), on a winter road in blue what it is and your tyres (PACKED SNOW · WINTER TYRES, ICE · SUMMER TYRES - SLIPPERY), and the car's health (CAR 100%, green to red, with the badly hurt parts under it). When something holds the car back, the orange line above the speed says what: OFF ROAD - MAX 50 KM/H, FLAT TYRE, ENGINE DAMAGED, MISFIRING, OVERHEATING, GRAVEL - MAX 120 KM/H, WATER, LOADING AHEAD. Off road, and less on gravel, the wheels spin under full power: the revs jump, mud or stones fly and the car pulls a little less - ease the throttle for grip." class="helpText" />
+          <ui:Label text="Bottom left, beside the speed: the speed limit where you are, as the round Norwegian sign (362 Fartsgrense: red ring, black number), from the road authority's register (NVDB); it changes where the limit changes and goes away off the road or where the limit is not known (private roads, data still loading). Clearly over the limit (more than 5 km/h) the sign pulses gently - mind the speed cameras." class="helpText" />
           <ui:Label text="STAGES" class="helpHead" />
           <ui:Label text="CHOOSE ROUTE (start screen, or the MAP button while driving) is one screen for every way to pick a stage: the map with the place search, MY ROUTES and the NATIONAL TOURIST ROUTES (beside the map; under it on a phone). Route stage: search a town or place name in the START and FINISH boxes (or click the map, start then finish); each pin snaps to the nearest road and the stage follows real roads to a finish time. Endless (N, or a ?seed= link): the road ahead keeps being picked as you drive, no finish. Free drive (a ?drive= link): any road, no clock. DRIVE WITH FRIENDS: HOST A ROOM and share the 4-letter code, the others JOIN; you race each other's ghosts (rooms go through the internet; phones cannot link over Bluetooth from a web page). Every stage is a link in the address bar you can share." class="helpText" />
           <ui:Label text="NATIONAL TOURIST ROUTES (CHOOSE ROUTE): the 18 routes of Statens vegvesen (Lofoten, Geiranger - Trollstigen, Atlanterhavsvegen …); type in SEARCH to narrow the list, click a route to see it on the map, DRIVE makes a stage from one end of the route to the other." class="helpText" />
@@ -172,6 +182,18 @@
           <ui:Label text="CAR MODELS (CC BY 4.0, Sketchfab)" class="helpHead" />
           <ui:Label text="Porsche 911 by WoTiger (Philipp Busse) · Porsche 911 3.2 Carrera Coupe by cepela · Porsche 911 (930) Turbo 1975 by Lexyc16, improved by Wolf Hal (WolfGames36) · Volvo 240 styled sedan by Libau Media · Placeholder MV6 '83 by Daniel Zhabotinsky · Ford Ranger Offroad by CursedCrown · Off Road 4X4 racer (Baja Bug) by duanesmind · Buggy type 736 by Andre_rmntc. Scaled, re-rigged and recoloured for the game." class="helpText" />
         </ui:ScrollView>
+      </ui:VisualElement>
+    </ui:VisualElement>
+    <ui:VisualElement name="welcomeOverlay" class="helpOverlay">
+      <ui:VisualElement class="helpPanel welcomePanel">
+        <ui:Label text="WELCOME TO GRAND TOUR NORWAY" class="helpTitle welcomeTitle" />
+        <ui:Label name="welcomeGoal" text="" class="helpText welcomeGoal" />
+        <ui:Label name="welcomeTitle" text="CONTROLS" class="helpHead" />
+        <ui:VisualElement name="welcomeRows" class="welcomeRows" />
+        <ui:VisualElement class="row welcomeBar">
+          <ui:Button name="welcomeDrive" text="DRIVE" class="bigButton" />
+          <ui:Label name="welcomeHint" text="" class="helpHint welcomeHint" />
+        </ui:VisualElement>
       </ui:VisualElement>
     </ui:VisualElement>
     <ui:VisualElement name="settingsOverlay" class="helpOverlay">
@@ -199,7 +221,7 @@
           <ui:VisualElement class="settingRow"><ui:Button name="soundBtn" text="SOUND: ON" class="toggleButton settingValue" /><ui:Label name="soundBtnNote" text="M" class="settingNote" /></ui:VisualElement>
           <ui:Label text="CONTROLS" class="helpHead" />
           <ui:VisualElement class="settingRow"><ui:Button name="wheelBtn" text="STEERING WHEEL: LEARN PEDALS" class="toggleButton settingValue" /><ui:Label name="wheelBtnNote" text="" class="settingNote" /></ui:VisualElement>
-          <ui:Label text="Keys: WASD / arrows drive · SPACE jump · SHIFT handbrake · Q/E gears · G gearbox · C camera · M sound · O settings · H help · Esc start screen. Gamepad: triggers, left stick, A jump, B handbrake, RB/LB gears, Start settings. The full list is in the help (H)." class="settingNote settingInfo" />
+          <ui:Label text="Keys: WASD / arrows drive · SPACE jump · SHIFT handbrake · Q/E gears · G gearbox · C camera · M sound · O settings · H help · Backspace recover · Esc start screen. Gamepad: triggers, left stick, A jump, B handbrake, RB/LB gears, View recover, Start settings. The full list is in the help (H)." class="settingNote settingInfo" />
         </ui:ScrollView>
       </ui:VisualElement>
     </ui:VisualElement>

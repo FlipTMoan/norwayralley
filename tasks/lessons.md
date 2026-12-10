@@ -935,3 +935,11 @@
   the link); anything that changes with the date (moon, snow, season) can move the frame time more than the feature.
 - Also: `pgrep -f "shots.py"` inside a `bash -c '… shots.py …'` waiter matches the waiter itself and never ends; wait on a
   file the job writes last instead.
+
+## 2026-12-10 — HUD helpers (speed sign, RECOVER, welcome card): browser-test details
+- My CDP "ready" waited for any line containing `start buffer`, which also matches the early `stream: start buffer 1.7 km
+  ahead` line: Enter went in while loading (fine, StartWanted) but the shots were taken earlier than planned. Wait for
+  `start buffer met` / `not met` only.
+- localStorage is per origin: serving a new build on another port shows first-visit UI (the welcome card) again in the
+  same Chrome profile, and its "any key closes" ate my next scripted key. Close first-run cards explicitly in scripts.
+- A "stuck" hint with a 4 s timer needs the car to *stop* first: a shot 6 s after releasing reverse came too early.

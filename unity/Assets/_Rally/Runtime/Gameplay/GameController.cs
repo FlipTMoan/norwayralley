@@ -204,6 +204,7 @@ namespace Rally.Gameplay
                 Hud.CarClicked += ChooseCar;
                 Hud.MenuClicked += BackToMenu;
                 Hud.RepairClicked += k => TryRepair((RepairKind)k);
+                WireAssist();     // GameController.Assist.cs: RECOVER, the welcome card
                 logWindow = Hud.GetComponent<Rally.UI.LogWindow>();
                 WireTimeMenu();   // GameController.Time.cs
             }
@@ -1384,6 +1385,7 @@ namespace Rally.Gameplay
         void OnPhase(Phase p)
         {
             car.Frozen = p != Phase.Racing;
+            OnPhaseAssist(p);
             if (p == Phase.Finished) status = flow.Retired ? "RETIRED" : $"FINISHED {HudController.Clock(flow.TotalTime)}" + (flow.RedLights > 0 ? $" · {flow.RedLights} RED LIGHT{(flow.RedLights > 1 ? "S" : "")} RUN" : "")
                     + (flow.OffroadMetres >= 50f ? FormattableString.Invariant($" · {flow.OffroadMetres / 1000f:0.0} KM OFF ROAD +{flow.OffroadMetres * GameFlow.OffroadSecondsPerKm / 1000f:0} S") : "");
         }
@@ -1571,6 +1573,7 @@ namespace Rally.Gameplay
             if (session != null && !session.Closed) session.SendState(Packet(ref s));
             if (Rig != null) Rig.Shake = CameraShake(s.Grounded, s.OnRoad, s.SurfaceKind, s.Speed);
             ShowHud(q);
+            UpdateAssist(ref s, q, dt);   // GameController.Assist.cs: speed sign, stuck hint
             UpdateMarkers(carS, dt);
         }
 
@@ -2095,6 +2098,7 @@ namespace Rally.Gameplay
         /// </summary>
         void HandleKeys()
         {
+            if (WelcomeKeys()) return;   // the welcome card has the keys while it is up (GameController.Assist.cs)
             var gp = Gamepad.current;
             if (gp != null && Hud != null && gp.startButton.wasPressedThisFrame) { Hud.HelpVisible = false; Hud.SettingsVisible = !Hud.SettingsVisible; }
             if (Hud != null && Hud.SettingsVisible)
@@ -2113,6 +2117,7 @@ namespace Rally.Gameplay
             {
                 if (gp.buttonWest.wasPressedThisFrame) TryRepair(RepairKind.Wheel);      // X: the spare wheel
                 if (gp.buttonNorth.wasPressedThisFrame) TryRepair(RepairKind.Radiator);  // Y: the radiator patch
+                if (gp.selectButton.wasPressedThisFrame) TryRecover();                   // View / Back: RECOVER
             }
             var kb = Keyboard.current;
             if (kb == null || (Hud != null && Hud.IsTyping)) return;
@@ -2143,6 +2148,7 @@ namespace Rally.Gameplay
             // Enter while the stage loads (Update returns before its own Enter check until the car exists): kept, GameFlow.StartWanted.
             if (kb.enterKey.wasPressedThisFrame && flow.Phase == Phase.Loading) StartEngine();
             if (car == null || flow.Phase == Phase.Loading) return;
+            if (kb.backspaceKey.wasPressedThisFrame) TryRecover();   // RECOVER: back onto the road (GameController.Assist.cs)
             if (kb.tKey.wasPressedThisFrame) TryRepair(RepairKind.Wheel);       // roadside repair: T the spare wheel, F the radiator patch
             if (kb.fKey.wasPressedThisFrame) TryRepair(RepairKind.Radiator);
             // Testing aid, only while the debug window (F10) is open: F8 bursts the front-left tyre and holes the radiator, to try
@@ -2187,8 +2193,7 @@ namespace Rally.Gameplay
             }
             hud.RepairWheel = (int)r.Option(RepairKind.Wheel, flow.Phase, s.Speed, s.Grounded, s.Damage);
             hud.RepairRadiator = (int)r.Option(RepairKind.Radiator, flow.Phase, s.Speed, s.Grounded, s.Damage);
-            hud.RepairInfo = r.Active == RepairKind.Wheel ? FormattableString.Invariant($"CHANGING WHEEL ... +{RoadsideRepair.WheelPenaltySeconds:0} S")
-                : r.Active == RepairKind.Radiator ? FormattableString.Invariant($"PATCHING RADIATOR ... +{RoadsideRepair.RadiatorPenaltySeconds:0} S") : "";
+            hud.RepairInfo = RoadsideRepair.WorkText(r.Active);
             hud.RepairProgress = r.Progress;
         }
 

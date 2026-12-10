@@ -25,9 +25,15 @@ namespace Rally.UI
         public event System.Action MapClicked, CacheClearClicked, DebugTapped;
         /// <summary>The HUD's MENU button (Esc on a keyboard): back to the start screen.</summary>
         public event System.Action MenuClicked;
+        /// <summary>The HUD's RECOVER button (Backspace / gamepad View): back onto the road. HELP's WELCOME button: the welcome card again.</summary>
+        public event System.Action RecoverClicked, WelcomeHelpClicked;
+        VisualElement speedSign, welcomeOverlay, welcomeRows;
+        Label speedSignText, welcomeTitle, welcomeGoal, welcomeHint;
+        Button recoverButton;
+        int signShown = -1;
         /// <summary>A roadside repair button: 1 CHANGE WHEEL, 2 PATCH RADIATOR (T / F on a keyboard).</summary>
         public event System.Action<int> RepairClicked;
-        VisualElement repairPanel, repairTrack, repairBar;
+        VisualElement repairPanel, repairTrack, repairBar, repairWork;
         Button repairWheel, repairRadiator;
         Label repairInfo;
         Button gearboxBtn, slideBtn, timeBtn;
@@ -68,8 +74,18 @@ namespace Rally.UI
             root.Q<Button>("mapBtn")?.RegisterCallback<ClickEvent>(_ => MapClicked?.Invoke());
             root.Q<Button>("mapButton")?.RegisterCallback<ClickEvent>(_ => MapClicked?.Invoke());
             root.Q<Button>("menuButton")?.RegisterCallback<ClickEvent>(_ => MenuClicked?.Invoke());
+            recoverButton = root.Q<Button>("recoverButton");
+            recoverButton?.RegisterCallback<ClickEvent>(_ => RecoverClicked?.Invoke());
+            speedSign = root.Q("speedSign"); speedSignText = root.Q<Label>("speedSignText");
+            welcomeOverlay = root.Q("welcomeOverlay"); welcomeRows = root.Q("welcomeRows");
+            welcomeTitle = root.Q<Label>("welcomeTitle"); welcomeGoal = root.Q<Label>("welcomeGoal"); welcomeHint = root.Q<Label>("welcomeHint");
+            root.Q<Button>("welcomeDrive")?.RegisterCallback<ClickEvent>(_ => WelcomeVisible = false);
+            root.Q<Button>("helpWelcome")?.RegisterCallback<ClickEvent>(_ => WelcomeHelpClicked?.Invoke());
             repairPanel = root.Q("repairPanel"); repairTrack = root.Q("repairTrack"); repairBar = root.Q("repairBar"); repairInfo = root.Q<Label>("repairInfo");
             repairWheel = root.Q<Button>("repairWheel"); repairRadiator = root.Q<Button>("repairRadiator");
+            repairWork = root.Q("repairWork");
+            root.Q("repairIcon")?.Add(new ToolsIcon());
+            ToolButton(repairWheel); ToolButton(repairRadiator);
             repairWheel?.RegisterCallback<ClickEvent>(_ => RepairClicked?.Invoke(1));
             repairRadiator?.RegisterCallback<ClickEvent>(_ => RepairClicked?.Invoke(2));
             hud = root.Q("hud"); startControls = root.Q("startControls");
@@ -226,10 +242,60 @@ namespace Rally.UI
         /// <summary>The help or the settings open: the game is paused (unless a room is open), closing both hands it back.</summary>
         void UpdatePause()
         {
-            bool pause = (HelpVisible || SettingsVisible) && !KeepRunningUnderHelp;
+            bool pause = (HelpVisible || SettingsVisible || WelcomeVisible) && !KeepRunningUnderHelp;
             if (pause && !paused) { timeScaleBefore = Time.timeScale; Time.timeScale = 0f; AudioListener.pause = true; paused = true; }
             else if (!pause && paused) { Time.timeScale = timeScaleBefore; AudioListener.pause = false; paused = false; }
         }
+
+        /// <summary>The first-drive welcome card (Gameplay.WelcomeCard): over everything, pauses like the help; DRIVE, a key or a pad button closes it.</summary>
+        public bool WelcomeVisible
+        {
+            get => welcomeOverlay != null && welcomeOverlay.style.display == DisplayStyle.Flex;
+            set
+            {
+                if (welcomeOverlay == null) return;
+                welcomeOverlay.style.display = value ? DisplayStyle.Flex : DisplayStyle.None;
+                if (value) Rally.Core.TouchInput.Release();
+                UpdatePause();
+            }
+        }
+
+        /// <summary>Fill and open the welcome card: a title naming the input, the goal, one row per control (what, how), the closing hint.</summary>
+        public void ShowWelcome(string title, string goal, System.Collections.Generic.IReadOnlyList<(string What, string How)> rows, string hint)
+        {
+            if (welcomeOverlay == null) return;
+            if (welcomeTitle != null) welcomeTitle.text = title;
+            if (welcomeGoal != null) welcomeGoal.text = goal;
+            if (welcomeHint != null) welcomeHint.text = hint;
+            welcomeRows?.Clear();
+            foreach (var (what, how) in rows)
+            {
+                var row = new VisualElement(); row.AddToClassList("welcomeRow");
+                var a = new Label(what); a.AddToClassList("welcomeWhat"); row.Add(a);
+                var b = new Label(how); b.AddToClassList("welcomeHow"); row.Add(b);
+                welcomeRows?.Add(row);
+            }
+            WelcomeVisible = true;
+        }
+
+        /// <summary>
+        /// The round speed-limit sign (362 Fartsgrense) beside the speed: <paramref name="kmh"/> 0 hides it; <paramref name="over"/>
+        /// (clearly over the limit) makes the ring pulse slowly.
+        /// </summary>
+        public void SetSpeedLimit(int kmh, bool over)
+        {
+            if (speedSign == null) return;
+            if (kmh != signShown)
+            {
+                signShown = kmh;
+                speedSign.style.display = kmh > 0 ? DisplayStyle.Flex : DisplayStyle.None;
+                if (kmh > 0) { speedSignText.text = kmh.ToString(); speedSign.EnableInClassList("three", kmh >= 100); }
+            }
+            speedSign.EnableInClassList("pulse", over && kmh > 0 && ((int)(Time.unscaledTime / 0.6f) & 1) == 0);
+        }
+
+        /// <summary>RECOVER suggested (stuck off the road): the button lit amber.</summary>
+        public bool RecoverSuggested { set { recoverButton?.EnableInClassList("on", value); } }
 
         // ---- SETTINGS (Hud.uxml settingsOverlay; GameController.Settings.cs fills the rows) ----
 
@@ -439,16 +505,28 @@ namespace Rally.UI
             RepairButton(repairWheel, working ? 0 : f.RepairWheel, "CHANGE WHEEL (T)", "SPARE USED");
             RepairButton(repairRadiator, working ? 0 : f.RepairRadiator, "PATCH RADIATOR (F)", "RADIATOR PATCHED");
             repairInfo.text = working ? f.RepairInfo : "";
-            repairInfo.style.display = working ? DisplayStyle.Flex : DisplayStyle.None;
-            repairTrack.style.display = working ? DisplayStyle.Flex : DisplayStyle.None;
+            if (repairWork != null) repairWork.style.display = working ? DisplayStyle.Flex : DisplayStyle.None;
             repairBar.style.width = Length.Percent(Mathf.Clamp01(f.RepairProgress) * 100f);
+        }
+
+        /// <summary>A repair button as the tools icon and a label (the button's own text left empty).</summary>
+        static void ToolButton(Button b)
+        {
+            if (b == null) return;
+            b.text = "";
+            b.AddToClassList("toolButton");
+            b.Add(new ToolsIcon());
+            var l = new Label { name = b.name + "Text", pickingMode = PickingMode.Ignore }; l.AddToClassList("toolButtonText");
+            b.Add(l);
         }
 
         static void RepairButton(Button b, int option, string ready, string used)
         {
             if (b == null) return;
             b.style.display = option == 0 ? DisplayStyle.None : DisplayStyle.Flex;
-            b.text = option == 2 ? used : ready;
+            var label = b.Q<Label>(b.name + "Text");
+            if (label != null) label.text = option == 2 ? used : ready; else b.text = option == 2 ? used : ready;
+            if (b.ClassListContains("used") != (option == 2)) b.Q<ToolsIcon>()?.MarkDirtyRepaint();   // the icon takes the new text colour
             b.EnableInClassList("used", option == 2);   // a used one stays readable; the game ignores its click (RoadsideRepair.Begin)
         }
 

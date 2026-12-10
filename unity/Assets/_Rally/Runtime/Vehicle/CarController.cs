@@ -102,6 +102,10 @@ namespace Rally.Vehicle
         bool jumpLatch;
         /// <summary>Set by the game: a steering wheel the browser does not map as a standard pad (the PlayStation/PC G923).</summary>
         [System.NonSerialized] public WheelInput Wheel;
+        /// <summary>A steering wheel (a pad the browser does not map as standard) has been read this session: the welcome card explains the wheel.</summary>
+        public bool WheelSeen { get; private set; }
+        /// <summary>Seconds left in which nothing damages the car (set after RECOVER, Gameplay.Recovery.ShieldSeconds).</summary>
+        [System.NonSerialized] public float Shield;
         /// <summary>What the wheel asks of the driver while learning its pedals ("WHEEL: press the GAS pedal fully"), "" otherwise.</summary>
         public string WheelPrompt { get; private set; } = "";
         readonly float[] padAxes = new float[BrowserPad.MaxAxes], padButtons = new float[BrowserPad.MaxButtons];
@@ -165,7 +169,7 @@ namespace Rally.Vehicle
         public void ApplyExternalHit(float3 normalWorld, float speedInto, float mass)
         {
             var local = math.mul(math.inverse(state.VisualRotation), normalWorld);
-            state.Damage.Apply(local, speedInto, mass);
+            if (Shield <= 0f) state.Damage.Apply(local, speedInto, mass);
             state.Crash = math.max(state.Crash, speedInto);
         }
 
@@ -173,6 +177,7 @@ namespace Rally.Vehicle
         {
             if (Ground == null || Time.timeScale == 0f) return;   // paused (the help screen)
             float dt = math.min(0.05f, math.max(0.0001f, Time.deltaTime)); // main.js:2137
+            if (Shield > 0f) Shield -= dt;
             state.AutoShift = AutoShift;
             var input = Driver != null ? Driver.Drive(state, Route) : ReadInput();
             input.GripMode = Driver != null ? Driver.GripMode : GripMode;
@@ -247,6 +252,7 @@ namespace Rally.Vehicle
                 // Standard-mapped pads are the Input System's Gamepad above; only an unmapped wheel is read here.
                 if (BrowserPad.Read(out var padId, out bool standard, padAxes, out int nAxes, padButtons, out int nButtons) && !standard)
                 {
+                    WheelSeen = true;
                     var w = Wheel.Update(padId, padAxes, nAxes, padButtons, nButtons);
                     input.Throttle = math.max(input.Throttle, w.Throttle);
                     input.Brake = math.max(input.Brake, w.Brake);
@@ -459,7 +465,7 @@ namespace Rally.Vehicle
                 pos = (Vector3)state.VisualPos;
                 ev.SpeedInto = into;
                 ev.NormalLocal = math.mul(math.inverse(state.VisualRotation), ev.Normal);
-                if (into > 0.5f) state.Damage.Apply(ev.NormalLocal, into, Spec.Mass);
+                if (into > 0.5f && Shield <= 0f) state.Damage.Apply(ev.NormalLocal, into, Spec.Mass);
                 diag.Contact(state, other, into, dist, false);
                 Collided?.Invoke(ev);
             }

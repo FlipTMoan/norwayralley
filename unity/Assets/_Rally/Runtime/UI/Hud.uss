@@ -35,8 +35,18 @@
 .repairButton { font-size: 14px; padding: 10px 16px; }
 .repairButton.used { background-color: rgba(0, 0, 0, 0.6); color: rgb(190, 190, 190); border-width: 1px; border-color: rgb(120, 120, 120); }
 .repairInfo { font-size: 13px; color: rgb(255, 255, 255); -unity-text-align: middle-center; }
-.repairTrack { width: 220px; height: 6px; margin-top: 4px; background-color: rgba(0, 0, 0, 0.5); border-radius: 3px; display: none; }
+.repairTrack { width: 220px; height: 6px; margin-top: 4px; background-color: rgba(0, 0, 0, 0.5); border-radius: 3px; }
 .repairBar { height: 100%; width: 0; background-color: rgb(255, 196, 64); border-radius: 3px; }
+/* Tools icon (2026-12-10, owner: "an icon with tools, not just a button"): ToolsIcon, a wrench crossed with a screwdriver drawn
+   with Painter2D in the text colour; on each repair button and, larger, beside the repair under way (amber panel, bar under the text). */
+.toolButton { flex-direction: row; align-items: center; }
+.toolButton .toolsIcon { width: 22px; height: 22px; margin-right: 8px; }
+.toolButtonText { font-size: 14px; margin: 0; padding: 0; color: rgb(20, 20, 20); }
+.repairButton.used .toolButtonText { color: rgb(190, 190, 190); }
+.repairWork { display: none; padding: 6px 12px; background-color: rgba(0, 0, 0, 0.6); border-width: 1px; border-color: rgb(255, 196, 64); border-radius: 6px; }
+.repairIcon { width: 40px; height: 40px; margin-right: 10px; color: rgb(255, 196, 64); }
+.repairIcon .toolsIcon { width: 40px; height: 40px; }
+.narrow .toolButton .toolsIcon { width: 26px; height: 26px; }
 
 /* Start screen (tidied 2026-11-20): one centred column in a ScrollView (HudController sets the column's min-height to the
    viewport so it centres when it fits and scrolls when it does not). .menu on the root hides the driving HUD under it. */
@@ -170,3 +180,24 @@
 .settingsSummary { font-size: 9px; color: rgb(200, 200, 200); margin-top: 2px; white-space: normal; -unity-text-align: middle-center; max-width: 760px; }
 /* Winter road under the car (PACKED SNOW · WINTER TYRES), next to the surface tag. */
 .roadHint { font-size: 12px; color: rgb(150, 210, 255); margin-left: 16px; margin-bottom: 8px; }
+/* Speed-limit sign (2026-12-10, after coastlinedrive.com): the posted NVDB limit as a 362 Fartsgrense disc beside the speed - a thin
+   white rim, red ring, black number on white; pulses gently when clearly over the limit. Hidden off the road or when unknown. */
+.speedSign { width: 52px; height: 52px; margin: 0 14px 2px 0; padding: 2px; border-radius: 26px; background-color: rgb(255, 255, 255); display: none;
+  transition-property: scale; transition-duration: 0.5s; }
+.speedSignRing { flex-grow: 1; border-radius: 24px; border-width: 6px; border-color: rgb(206, 17, 38); background-color: rgb(255, 255, 255); align-items: center; justify-content: center; }
+.speedSignText { font-size: 20px; color: rgb(10, 10, 10); -unity-font-style: bold; -unity-text-align: middle-center; margin: 0; padding: 0; }
+.speedSign.three .speedSignText { font-size: 15px; }
+.speedSign.pulse { scale: 1.12 1.12; }
+.narrow .speedSign { width: 44px; height: 44px; border-radius: 22px; margin-right: 10px; }
+.narrow .speedSignRing { border-radius: 20px; border-width: 5px; }
+.narrow .speedSignText { font-size: 17px; }
+.narrow .speedSign.three .speedSignText { font-size: 13px; }
+/* Welcome card (2026-12-10): the first drive's goal and controls for the player's input; pauses like the help. */
+.welcomePanel { max-width: 600px; padding: 16px 20px; }
+.welcomeTitle { margin-bottom: 6px; }
+.welcomeGoal { font-size: 12px; margin-bottom: 4px; }
+.welcomeRow { flex-direction: row; padding: 0; }
+.welcomeWhat { padding: 1px 0; margin: 0; width: 40%; font-size: 12px; color: rgb(255, 196, 64); white-space: normal; }
+.welcomeHow { padding: 1px 0; margin: 0; width: 60%; font-size: 12px; color: rgb(235, 235, 235); white-space: normal; }
+.welcomeBar { margin-top: 14px; justify-content: center; }
+.welcomeHint { margin-left: 14px; }

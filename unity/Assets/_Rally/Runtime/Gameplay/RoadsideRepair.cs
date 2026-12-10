@@ -46,6 +46,10 @@ namespace Rally.Gameplay
         public static float HoldSeconds(RepairKind k) => k == RepairKind.Wheel ? WheelHoldSeconds : k == RepairKind.Radiator ? RadiatorHoldSeconds : 0f;
         public static float PenaltySeconds(RepairKind k) => k == RepairKind.Wheel ? WheelPenaltySeconds : k == RepairKind.Radiator ? RadiatorPenaltySeconds : 0f;
 
+        /// <summary>The line beside the tools icon while a repair is under way: what is fixed (TYRE / RADIATOR), how, and its time; "" for none.</summary>
+        public static string WorkText(RepairKind k) => k == RepairKind.Wheel ? $"TYRE - FITTING THE SPARE WHEEL  +{WheelPenaltySeconds:0} S"
+            : k == RepairKind.Radiator ? $"RADIATOR - PATCHING THE LEAK  +{RadiatorPenaltySeconds:0} S" : "";
+
         /// <summary>A new stage, a restart or the menu: the spare and the patch are back.</summary>
         public void Reset() { SpareUsed = PatchUsed = false; Active = RepairKind.None; HoldLeft = 0f; }
 
