@@ -32,6 +32,9 @@ _Updated 2026-12-10 (Unity: mouse-wheel zoom, touch buttons only on touch screen
 - A press (button or Enter) while loading is now kept: the status line says `ENGINE STARTS WHEN READY` and the countdown starts by itself once the stage (the link's, else Karl Johans gate) is ready, on the world already loaded. A new stage picked meanwhile forgets it.
 - The LOG bar is one bar while loading that never falls back: the start area is the first half, the road ahead the second (`LOADING 82% · road 1.8 km ahead`).
 
+## 2026-12-10 — Unity: the position map (K) in the upper right
+- The small OpenStreetMap window opens in the upper right corner, under the pace-note box, instead of the lower left.
+
 ## 2026-12-10 — Unity: mouse-wheel zoom, no touch buttons on desktops
 - The mouse wheel zooms the chase and overhead cameras in and out (0.55× to 4× the distance), one step per notch, eased.
 - The BRAKE / GAS / DRIFT buttons and the steering circles show only on touch screens (phone, tablet, or after a finger touches the page), no longer on desktop computers or narrow desktop windows.

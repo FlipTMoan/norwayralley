@@ -662,7 +662,7 @@ NATIONAL TOURIST ROUTES on the CHOOSE ROUTE screen (NVDB 777): SEARCH narrows th
 | Mouse wheel | Zoom the chase and overhead cameras in (up) and out (0.55×–4× the distance, one step per notch, eased); a wheel over a menu scrolls it |
 | `M` | Mute |
 | `L` | Load check: what of the world did not load, with RETRY (see "Load check" under Log window). |
-| `K` | Position map: a small OpenStreetMap window (bottom left) with an arrow for the car, the stage line, and the map following the car. Drag it to look around (FOLLOW CAR or 10 s brings it back), ✕ or K closes it. Web build only (`window.rallyMini` in the template). |
+| `K` | Position map: a small OpenStreetMap window (upper right, under the pace-note box) with an arrow for the car, the stage line, and the map following the car. Drag it to look around (FOLLOW CAR or 10 s brings it back), ✕ or K closes it. Web build only (`window.rallyMini` in the template). |
 | `H` / `F1` | Help screen (controls, HUD, stage types, data credits); pauses the game unless a friends room is open |
 | `F10` / `F3` | Debug window (phone: three quick taps on the speed) |
 | `T` / `F` | Roadside repair when stopped: spare wheel / radiator patch, once each per stage (gamepad X / Y; see "Roadside repair") |

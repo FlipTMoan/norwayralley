@@ -57,7 +57,8 @@
     #loading.away #loading-text { transition: opacity .4s; opacity: 0; }   /* progress words go too; an error brings them back */
     @media (prefers-reduced-motion: reduce) { #loading.away .ch { transition: opacity .5s; transform: none; filter: none; } }
     /* Position map (K): a small OSM window bottom-left that follows the car. */
-    #mini-map { position: fixed; left: 12px; bottom: 12px; width: min(34vw, 320px); height: min(30vh, 240px); display: none; flex-direction: column; z-index: 25; background: #111614; border: 1px solid #3a463f; border-radius: 6px; box-shadow: 0 6px 18px rgba(0, 0, 0, .5); overflow: hidden; }
+    /* Upper right (owner 2026-12-10), under the pace-note box (Hud.uss .turnBox, top 20 px) so the next turn stays readable. */
+    #mini-map { position: fixed; right: 12px; top: 84px; width: min(34vw, 320px); height: min(30vh, 240px); display: none; flex-direction: column; z-index: 25; background: #111614; border: 1px solid #3a463f; border-radius: 6px; box-shadow: 0 6px 18px rgba(0, 0, 0, .5); overflow: hidden; }
     #mini-map.open { display: flex; }
     #mini-map-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 3px 4px 3px 8px; font-size: 11px; letter-spacing: .2em; color: #f0ce58; }
     #mini-map-head button { background: #26302b; color: #e9e6dc; border: 1px solid #3a463f; border-radius: 4px; padding: 2px 7px; cursor: pointer; font-size: 11px; }
