@@ -100,6 +100,8 @@ namespace Rally.Vehicle
         /// <summary>A spin faster than this per frame (rad) is swept in steps, so a corner does not swing through a trunk or post.</summary>
         public const float YawStep = 15f * Mathf.Deg2Rad;
         bool jumpLatch;
+        /// <summary>The keys' and touch buttons' steering, ramped (<see cref="RampKeySteer"/>).</summary>
+        float keySteer;
         /// <summary>Set by the game: a steering wheel the browser does not map as a standard pad (the PlayStation/PC G923).</summary>
         [System.NonSerialized] public WheelInput Wheel;
         /// <summary>A steering wheel (a pad the browser does not map as standard) has been read this session: the welcome card explains the wheel.</summary>
@@ -179,7 +181,7 @@ namespace Rally.Vehicle
             float dt = math.min(0.05f, math.max(0.0001f, Time.deltaTime)); // main.js:2137
             if (Shield > 0f) Shield -= dt;
             state.AutoShift = AutoShift;
-            var input = Driver != null ? Driver.Drive(state, Route) : ReadInput();
+            var input = Driver != null ? Driver.Drive(state, Route) : ReadInput(dt);
             input.GripMode = Driver != null ? Driver.GripMode : GripMode;
             input.Tyres = Tyres;
             input.Winter = Winter;
@@ -216,18 +218,36 @@ namespace Rally.Vehicle
             ApplyPose();
         }
 
+        /// <summary>Seconds a held steering key takes to full lock: at walking pace, and from <see cref="KeySteerSpeed"/> (m/s) up.</summary>
+        public const float KeySteerSlow = 0.1f, KeySteerFast = 0.4f, KeySteerSpeed = 25f;
+
+        /// <summary>
+        /// A key or touch button is on or off, which at speed is a sudden full lock, and that now unsettles the rear (CarSim's two-axle
+        /// model, owner 2026-12-10). So a held key winds the lock on over <see cref="KeySteerSlow"/>–<see cref="KeySteerFast"/> s
+        /// (longer the faster the car), and lets it off or swaps sides three times as fast, so a slide can be caught. A tap gives a
+        /// part lock; a pad, a wheel or a scripted driver steer as they are.
+        /// </summary>
+        public static float RampKeySteer(float current, float target, float speed, float dt)
+        {
+            float rate = 1f / math.lerp(KeySteerSlow, KeySteerFast, math.saturate(speed / KeySteerSpeed));
+            bool winding = math.abs(target) > math.abs(current) && target * current >= 0f;
+            float step = (winding ? rate : 3f * rate) * dt;
+            return current + math.clamp(target - current, -step, step);
+        }
+
         /// <summary>Keyboard (WASD / arrows, Shift handbrake, Space jump, Q/E manual gears), gamepad and steering wheel (WheelInput, P relearns the pedals), main.js:1467.</summary>
-        CarInput ReadInput()
+        CarInput ReadInput(float dt)
         {
             var input = new CarInput();
             bool jumpHeld = false;
+            float keys = 0f;   // keyboard and touch buttons: on or off, ramped below
             var kb = Keyboard.current;
             if (kb != null)
             {
                 if (kb.wKey.isPressed || kb.upArrowKey.isPressed) input.Throttle = 1f;
                 if (kb.sKey.isPressed || kb.downArrowKey.isPressed) input.Brake = 1f;
-                if (kb.aKey.isPressed || kb.leftArrowKey.isPressed) input.Steer -= 1f;
-                if (kb.dKey.isPressed || kb.rightArrowKey.isPressed) input.Steer += 1f;
+                if (kb.aKey.isPressed || kb.leftArrowKey.isPressed) keys -= 1f;
+                if (kb.dKey.isPressed || kb.rightArrowKey.isPressed) keys += 1f;
                 input.Handbrake = kb.leftShiftKey.isPressed || kb.rightShiftKey.isPressed;
                 jumpHeld = kb.spaceKey.isPressed;
                 input.ShiftUp = kb.eKey.wasPressedThisFrame;
@@ -266,8 +286,10 @@ namespace Rally.Vehicle
             }
             if (TouchInput.Throttle) input.Throttle = 1f;
             if (TouchInput.Brake) input.Brake = 1f;
-            if (TouchInput.Left) input.Steer -= 1f;
-            if (TouchInput.Right) input.Steer += 1f;
+            if (TouchInput.Left) keys -= 1f;
+            if (TouchInput.Right) keys += 1f;
+            keySteer = RampKeySteer(keySteer, math.clamp(keys, -1f, 1f), state.Speed, dt);
+            input.Steer += keySteer;
             input.Handbrake |= TouchInput.Handbrake;
             // main.js:1497/1504: a gear key switches an automatic box to manual, so Q/E always does what it says.
             if ((input.ShiftUp || input.ShiftDown) && AutoShift) { AutoShift = false; state.AutoShift = false; GearboxChanged?.Invoke(false); }

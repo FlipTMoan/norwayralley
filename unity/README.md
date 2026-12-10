@@ -424,6 +424,43 @@ line, run `BuildSceneAndPictures`, copy the logged geometry into the spec and ch
 A car slower than 0.5 m/s with no throttle holds on any slope its tyres can climb, like a parking brake
 (`CarSim.StandSpeed`); steeper slopes still slide. Before, it crept slowly downhill, which looked like the ground sliding.
 
+### Steering, turning circle and sliding (2026-12-10)
+
+Owner: "the turn radius of the cars should be improved, but when turning too abruptly sideways sliding occurs". Before, a
+hard cap held every car on every surface to the same 1.1·μ·g of yaw and the lock shrank with speed alone (0.6 rad at walking
+pace to 0.08 rad at 180 km/h), so a sudden full lock at speed turned exactly like a gradual one and nothing slid on asphalt.
+Now (`Vehicle/CarSim.cs`, `SimulateStep`):
+
+- **Walking pace to ~30 km/h**: the body-slip model and the kinematic yaw (v·tan δ / wheelbase) as before, blended over
+  3–8 m/s (`DynFrom`, `DynFull`) into
+- **a two-axle model at speed**: each axle's tyres push sideways from their own slip angle (peak, then less past it), the
+  front's push turns the body about its centre of mass against its yaw inertia, the rear resists; the steered tyres' push
+  also scrubs speed. The full-lock angle at speed is what asks the front for 1.25 × its grip (`SteerAngle`,
+  `SteerOverGrip`), so the lock is limited by grip, not by a fixed share.
+- **Sudden input**: the body's roll follows the cornering as a damped spring (`CarState.RollLoad`, 1.4 Hz, ζ 0.3); while it
+  swings fast (more than 1.5 g/s, counted against the surface's grip, so a yank on gravel or snow counts for more) the load
+  jumps between the tyres and the rear loses up to `GripMode.Unsettle` of its grip. A gradual input keeps the roll slow and the
+  line; a yank lets the tail step out. Both axles are equally stiff per unit of load at small slip (only the limit differs), so a
+  cross-fall does not turn a car driven straight.
+- **Loose ground** (the surface's `Loose` × the level's): takes rear grip (`LooseRear`) and lets full lock ask further past the
+  grip (`LooseSteer`, the old loose mode's extra yaw), so gravel and snow slide more and level 3 drifts there.
+- **SLIDING 0–3** (`GripMode`): rear grip share of the front (`Rear` 1.16 / 1.10 / 1.04 / 1.00), how much it lets go past
+  its peak (`RearCurve`), `Unsettle`, and how firmly a slide is caught once the rear is past its peak (`Assist`, none on the
+  handbrake). Level 0 still slides when thrown but recovers by itself; level 1–2 recover when the wheel is let go or with a
+  short counter-steer; level 3 comes round readily.
+- **Per car**: `CarSpec.SteerLock` (front-wheel angle at full lock); 0.6 rad unless the real car needs another: the Volvo 240
+  0.625 rad for its 9.9 m kerb-to-kerb. The 911s turn in 9.1–9.9 m (real 10.95 m), the Ranger in 12.8 m (real 12.7 m).
+- **Keys and touch buttons** are on or off, so `CarController.RampKeySteer` winds a held key on over 0.1 s at walking pace
+  to 0.4 s from 90 km/h and lets it off three times as fast; pad, wheel and scripted drivers steer as they are. The front
+  wheels are drawn at the angle the sim steers (`CarState.SteerAngle`). Each slide at speed logs one `slide:` line at its start
+  and end (peak body slip angle; `CarDiagnostics`).
+
+Measured (Carrera, level 0, cruise control; before → after): path radius at full lock 3.8 → 3.1 m at 20 km/h, 6.0 → 6.3 m at
+30, 10.7 → 10.3 m at 40; cornering limit 1.19 g → ~1.24 g on dry asphalt; full lock at 90 km/h thrown in within 0.05 s vs wound
+on over 1 s: peak body slip 1.3° vs 1.3° before (every level alike), now 7° vs 3° (level 1: 9° vs 5°, level 2: 15° vs 7°,
+level 3: a spin vs 12°); a held key (0.4 s ramp) lands in between. Same at 30, 60 and 144 frames a second. Tests:
+`Tests/EditMode/Vehicle/SteeringTests.cs`; `HandlingTests` now steer through the key ramp as the game does.
+
 ### Engine sound (2026-12-10)
 
 Each car has its own synthesized engine (no recordings): `Vehicle/EngineVoice.cs` holds the recipe per car as data,

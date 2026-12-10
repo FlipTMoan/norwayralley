@@ -34,8 +34,42 @@ namespace Rally.Vehicle
         public const float ShiftTime = 0.24f;          // car.js:51
         /// <summary>Share of torque and power a turbo engine makes with no boost (CarSpec.TurboLag &gt; 0).</summary>
         public const float OffBoost = 0.55f;
-        public const float MaxSteerLow = 0.6f;         // car.js:110 — rad of front-wheel angle at walking pace
-        public const float MaxSteerHigh = 0.08f;       // car.js:111 — rad at 50 m/s
+        public const float MaxSteerLow = 0.6f;         // car.js:110 — rad of front-wheel angle at walking pace (CarSpec.SteerLock when unset)
+        /* Handling at speed (owner 2026-12-10: "the turn radius of the cars should be improved, but when turning too abruptly
+           sideways sliding occurs"): a two-axle model with the roll's load swing; tests HandlingTests, SteeringTests. */
+        /// <summary>Speeds (m/s) over which the handling blends from the walking-pace model (body slip, kinematic yaw) to the two-axle model.</summary>
+        public const float DynFrom = 3f, DynFull = 8f;
+        /// <summary>Two-axle model: an axle's peak sideways grip × the surface's Mu (≈ 1.25 g on dry asphalt; the cars held 1.19 g before).</summary>
+        public const float AxleGrip = 1.155f;
+        /// <summary>Two-axle model: tyre stiffness × the surface's and level's SlipK; the front tyres' curve keeps ~90 % of the peak past it.</summary>
+        public const float AxleSlipK = 0.8f, FrontCurve = 1.3f;
+        /// <summary>Yaw inertia as a share of m·a·b (a, b: centre of mass to the axles; ≈ 1 for a car).</summary>
+        public const float YawInertia = 1f;
+        /// <summary>Full steering input at speed asks the front tyres for this share of their grip: a little past the limit.</summary>
+        public const float SteerOverGrip = 1.25f;
+        /// <summary>Body roll (as sideways load, g): natural frequency (rad/s) and damping ratio of its lag and overshoot.</summary>
+        public const float RollW = 2f * math.PI * 1.4f, RollZeta = 0.3f;
+        /// <summary>Roll rate (g/s) up to which the rear keeps all its grip, and from which it has lost GripMode.Unsettle of it.</summary>
+        public const float RollRateFree = 1.5f, RollRateFull = 5f;
+        /// <summary>
+        /// Loose ground (surface Loose × the level's): the share of rear grip it takes per unit, so the tail comes round there, and how much
+        /// further full lock asks past the grip per unit (the old loose mode's 1 + 0.6·loose of yaw beyond the grip).
+        /// </summary>
+        public const float LooseRear = 0.6f, LooseSteer = 1.5f;
+
+        /// <summary>
+        /// Front-wheel angle (rad) at full steering input: the car's lock at walking pace (<see cref="CarSpec.SteerLock"/>), and at
+        /// speed the angle that asks the front tyres for <see cref="SteerOverGrip"/> × their grip (<paramref name="grip"/>, in g):
+        /// wheelbase / R for the radius v² / (grip·g), plus a little for the tyres' own slip. It used to shrink with speed alone
+        /// (0.6 rad at walking pace to 0.08 rad at 180 km/h) whatever the road, behind a hard cap on the yaw rate.
+        /// </summary>
+        public static float SteerAngle(in CarSpec spec, float speed, float grip)
+        {
+            float lockAngle = spec.SteerLock > 0f ? spec.SteerLock : MaxSteerLow;
+            float need = math.atan(spec.Wheelbase * SteerOverGrip * math.max(grip, 0.05f) * 9.81f / math.max(speed * speed, 1f)) + 0.03f;
+            return math.min(lockAngle, need);
+        }
+
         /// <summary>Damage: the speed an engine at damage 1 could still reach is nil; healthy it is above any gear (m/s).</summary>
         public const float DamageSpeedCapHealthy = 80f;
         /// <summary>Gravel roads (tracks included): no car drives faster than this (m/s); asphalt is limited only by the car itself.</summary>
@@ -152,7 +186,10 @@ namespace Rally.Vehicle
             s.BounceVel = 0f;
             s.Grounded = true;
             s.Steer = 0f;
+            s.SteerAngle = 0f;
             s.SteerVisual = 0f;
+            s.RollLoad = 0f;
+            s.RollLoadVel = 0f;
             s.Speed = 0f;
             s.VF = 0f;
             s.VR = 0f;
@@ -384,6 +421,7 @@ namespace Rally.Vehicle
                 s.Pos.y = ground.HeightAt(s.Pos.xz);
                 s.Throttle = 0f;
                 s.WheelSlip = 0f;
+                s.RollLoad = 0f; s.RollLoadVel = 0f;
                 s.Drifting = false;
                 s.Crash = 0f;
                 UpdateVisual(ref s, spec, ground, dt);
@@ -562,7 +600,8 @@ namespace Rally.Vehicle
                 float shape = math.sin(curveC * math.atan(surface.SlipK * gm.SlipK * slip));
                 float handbrake = input.Handbrake ? 0.2f - loose * 0.06f : math.lerp(0.35f, 1f, s.SlideGrip);
                 float mu = surface.Mu * bonus * handbrake;
-                float maxLat = math.max(mu * 9.81f * surface.Peak * gm.Lateral * pl.Lateral * cosR * (1f - FlatGripLoss * s.Damage.FlatCount), holdR);
+                float flatGrip = 1f - FlatGripLoss * s.Damage.FlatCount;
+                float maxLat = math.max(mu * 9.81f * surface.Peak * gm.Lateral * pl.Lateral * cosR * flatGrip, holdR);
                 // A banked bend (the road tilted towards the inside of the turn the car is making): the turn may take BankLateral more.
                 // Gravity across the slope already pushes the car inwards (below); the tyres take the rest, as the normal force grows.
                 float turnSign = vF > 2f && math.abs(s.YawVel) > 0.02f ? Sign(s.YawVel) : 0f;
@@ -570,20 +609,17 @@ namespace Rally.Vehicle
                 float bankLat = turnSign != 0f && FourWheels ? BankLateral(maxLat, tanInside) : 0f;
                 float gravityIn = SlopeG * 0.8f * sinR * -turnSign;
                 float tyreLat = maxLat + math.max(0f, bankLat - gravityIn);
-                float latForce = -Sign(vR) * tyreLat * math.clamp(shape, 0f, 1f) * math.clamp(math.abs(vR) / 0.35f, 0f, 1f);
-                vR += latForce * h;
-                if (standing && climbR <= limit) vR -= Sign(vR) * math.min(math.abs(vR), maxLat * h);   // standing: the tyres stick sideways
-
-                // Ruts and loose stones make the tail wander a little (car.js:1086).
-                if (loose > 0f && math.abs(vF) > 4f)
-                {
-                    vR += (s.Random.NextFloat() - 0.5f) * (1.2f + loose * 3f) * pl.Wander * h;
-                }
-
-                // Steering: a bicycle model (yaw rate = v·tan δ / wheelbase) whose front-wheel angle shrinks
-                // with speed, capped by what the tyres can hold (car.js:1090).
                 float absV = math.abs(vF);
-                float delta = s.Steer * math.lerp(MaxSteerLow, MaxSteerHigh, math.clamp(absV / 50f, 0f, 1f));
+                // The front-wheel angle: the car's lock at walking pace, at speed what the front tyres can use (SteerAngle).
+                float delta = s.Steer * SteerAngle(spec, absV, surface.Mu * bonus * AxleGrip * cosR * (1f + LooseSteer * loose));
+                s.SteerAngle = delta;
+
+                // Walking pace, hairpins and reversing: the body's slip angle makes the sideways force (car.js:1065) and the yaw rate
+                // follows the bicycle model's kinematic rate (v·tan δ / wheelbase), capped by what the tyres can hold (car.js:1090).
+                // The peak grip happens at a small slip angle, then falls away: that is what lets the tail step out on gravel and on the
+                // handbrake. Handbrake: the locked rear axle has almost no sideways grip; after release the grip comes back over a short
+                // moment instead of snapping the car straight.
+                float latLow = -Sign(vR) * tyreLat * math.clamp(shape, 0f, 1f) * math.clamp(math.abs(vR) / 0.35f, 0f, 1f);
                 float kinematic = (vF * math.tan(delta)) / spec.Wheelbase;
                 // Normal grip: the car may only ask for the yaw rate its tyres can deliver (lateral grip / speed);
                 // loose mode allows 1.1 g plus a bonus on loose ground.
@@ -592,7 +628,58 @@ namespace Rally.Vehicle
                 float yawCap = (gm.YawByGrip != 0f ? math.min(yawFromGrip, yawArcade) : yawArcade) * (sliding ? 2.4f : 1f);
                 float targetYawVel = math.clamp(kinematic, -yawCap, yawCap) * math.clamp(absV / 1.5f, 0f, 1f);
                 float gripResponse = (input.Handbrake ? 2.6f : sliding ? 4.5f : 8.0f - loose * 3f) * pl.Response;
-                s.YawVel = Damp(s.YawVel, targetYawVel, gripResponse, h);
+                float yawLow = (targetYawVel - s.YawVel) * (1f - math.exp(-gripResponse * h)) / h;
+
+                // At speed, two axles (a dynamic bicycle model, owner 2026-12-10): each axle's tyres push sideways from their own slip
+                // angle, up to a peak and less past it; the front's push swings the body about its centre of mass against its inertia,
+                // the rear's resists. Wound on gradually, the rear builds its grip with the turn and the car holds the line (at full lock
+                // the fronts run past their peak and the car runs a little wide). Thrown in, the body rolls fast (RollLoad), the load
+                // jumps between the tyres and the rear lets go: the higher the sliding level, the more (GripMode.Unsettle, Rear,
+                // RearCurve). The handbrake and a slide still recovering take the rear only.
+                float wDyn = vF > 0f ? math.smoothstep(DynFrom, DynFull, vF) : 0f;
+                float latDyn = 0f, yawDyn = 0f;
+                if (wDyn > 0f)
+                {
+                    float a = spec.FrontAxle, b = spec.Wheelbase - spec.FrontAxle;
+                    float bank = maxLat > 0.01f ? tyreLat / maxLat : 1f;
+                    float axleMu = surface.Mu * bonus * AxleGrip * cosR * flatGrip * bank;
+                    // The roll rate counts against what the ground can carry: a yank on gravel or snow unsettles more than on asphalt.
+                    float rollRate = math.abs(s.RollLoadVel) / math.max(0.2f, surface.Mu * bonus);
+                    float unsettle = math.saturate((rollRate - RollRateFree) / (RollRateFull - RollRateFree));
+                    float capF = axleMu * 9.81f * b / spec.Wheelbase;
+                    float capR = axleMu * gm.Rear * pl.Lateral * handbrake * (1f - gm.Unsettle * unsettle) * (1f - LooseRear * loose) * 9.81f * a / spec.Wheelbase;
+                    float stiff = surface.SlipK * gm.SlipK * AxleSlipK;
+                    float rearC = gm.RearCurve + loose * 0.3f;
+                    // Both axles equally stiff per unit of load at small slip (the level's Rear and RearCurve shape only the limit), so
+                    // a sideways push at the centre of mass (a cross-fall) does not turn the car.
+                    float stiffR = stiff * FrontCurve / (gm.Rear * pl.Lateral * (1f - LooseRear * loose) * rearC);
+                    float alphaF = math.atan2(vR + a * s.YawVel, vF) - delta;
+                    float alphaR = math.atan2(vR - b * s.YawVel, vF);
+                    float fF = -Sign(alphaF) * capF * math.sin(FrontCurve * math.atan(stiff * math.abs(alphaF)));
+                    float fR = -Sign(alphaR) * capR * math.sin(rearC * math.atan(stiffR * math.abs(alphaR)));
+                    latDyn = fF * math.cos(delta) + fR;
+                    vF -= wDyn * fF * math.sin(delta) * h;   // the steered tyres' push leans back: a car turning hard scrubs speed
+                    yawDyn = (a * fF * math.cos(delta) - b * fR) / (YawInertia * a * b);
+                    // Catching the slide (levels 0–2, not on the handbrake): once the rear is past its peak the yaw is eased towards the
+                    // rate the path is turning at, as a driver would with a quick counter-steer.
+                    float peak = math.tan(math.PI / (2f * rearC)) / stiffR;
+                    float over = sliding ? 0f : math.saturate((math.abs(alphaR) - peak) / peak);
+                    yawDyn -= gm.Assist * pl.Response * over * (s.YawVel - latDyn / vF);
+                }
+                // The body's roll follows the cornering like a damped spring (≈ 1.4 Hz): it lags a sudden turn, then overshoots.
+                float ay = math.lerp(latLow, latDyn, wDyn);
+                s.RollLoadVel += (RollW * RollW * (ay / 9.81f - s.RollLoad) - 2f * RollZeta * RollW * s.RollLoadVel) * h;
+                s.RollLoad += s.RollLoadVel * h;
+                vR += ay * h;
+                if (standing && climbR <= limit) vR -= Sign(vR) * math.min(math.abs(vR), maxLat * h);   // standing: the tyres stick sideways
+
+                // Ruts and loose stones make the tail wander a little (car.js:1086).
+                if (loose > 0f && math.abs(vF) > 4f)
+                {
+                    vR += (s.Random.NextFloat() - 0.5f) * (1.2f + loose * 3f) * pl.Wander * h;
+                }
+
+                s.YawVel += math.lerp(yawLow, yawDyn, wDyn) * h;
                 if (input.Handbrake && absV > 5f)
                 {
                     // Initiation: yank the tail round in the steered direction.
@@ -628,6 +715,7 @@ namespace Rally.Vehicle
                 // Airborne: keep the engine spinning, allow a little yaw authority (car.js:1133).
                 s.Drifting = false;
                 s.WheelSlip = Damp(s.WheelSlip, 0f, 3f, h);
+                s.RollLoad = Damp(s.RollLoad, 0f, 3f, h); s.RollLoadVel = 0f;   // unloaded wheels: the body settles
                 s.YawVel = Damp(s.YawVel, s.YawVel * 0.985f, 0.3f, h);
                 vF -= vF * 0.035f * h;
                 s.AirControl = Damp(s.AirControl, s.Steer * 0.55f, 2.0f, h);
@@ -955,7 +1043,7 @@ namespace Rally.Vehicle
             var rot = math.mul(quaternion.RotateY(s.Yaw), math.mul(quaternion.RotateX(s.Pitch + s.BodyPitch), quaternion.RotateZ(s.Roll + s.BodyRoll)));
             var inv = math.inverse(rot);
 
-            s.SteerVisual = Damp(s.SteerVisual, s.Steer * 0.48f, 12f, dt);
+            s.SteerVisual = Damp(s.SteerVisual, s.SteerAngle, 12f, dt);   // the front wheels at the angle the sim steers them
             // Driven wheels turn at wheel speed (ground speed plus the wheelspin): the rears always, the fronts on a 4WD.
             s.WheelSpin += ((s.VF + (spec.Drive == DriveType.All ? s.WheelSlip : 0f)) / spec.WheelRadius) * dt;
             if (!s.HandbrakeOn) s.RearSpin += ((s.VF + s.WheelSlip) / spec.WheelRadius) * dt; // locked rears stand still

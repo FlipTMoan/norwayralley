@@ -23,6 +23,10 @@ namespace Rally.Vehicle
         public int Takeoffs { get; private set; }
         float clock, lastContactAt = -99f, lastStopAt = -99f, lastLogAt = -99f;
         Collider lastLogged;
+        /// <summary>A slide at speed (body slip angle, degrees) starts above SlideFrom and is over below SlideTo: one log line each.</summary>
+        public const float SlideFrom = 6f, SlideTo = 3f;
+        bool slideOn;
+        float slidePeak, slideKmh, slideTime;
 
         static string Where(in CarState s) { var u = FloatingOrigin.ToUtm(s.Pos); return $"E {u.E:0} N {u.N:0}"; }
 
@@ -87,6 +91,23 @@ namespace Rally.Vehicle
                 RallyLog.Info($"jump: landed after {lastAir:0.00} s, impact {s.LandingImpact:0.00}");
             lastAir = s.AirTime;
             wasGrounded = s.Grounded;
+            // Slides at speed (the two-axle model, owner 2026-12-10: "when turning too abruptly sideways sliding occurs"): where they start
+            // and how far the car came round, for checking the handling in the browser.
+            float slip = math.degrees(math.atan2(math.abs(s.VR), math.max(0.1f, math.abs(s.VF))));
+            if (!slideOn && s.Grounded && kmh > 30f && slip > SlideFrom && !input.Handbrake)
+            {
+                slideOn = true; slidePeak = slip; slideKmh = kmh; slideTime = 0f;
+                RallyLog.Info($"slide: start at {kmh:0} km/h, steer {input.Steer:0.00}, sliding {(int)s.SlideMode}, {s.SurfaceKind}, at {Where(s)}");
+            }
+            else if (slideOn)
+            {
+                slideTime += dt; slidePeak = math.max(slidePeak, slip);
+                if (slip < SlideTo || kmh < 10f)
+                {
+                    slideOn = false;
+                    RallyLog.Info($"slide: over after {slideTime:0.0} s, peak {slidePeak:0}° body slip, in at {slideKmh:0} km/h, out at {kmh:0} km/h");
+                }
+            }
             float dmg = s.Damage.Total - damageBefore;
             if (dmg > 0.01f) RallyLog.Info($"collision: damage +{dmg * 100:0} % (total {s.Damage.Total * 100:0} %), last contact {(clock - lastContactAt < 0.3f ? LastContact : "none")}, at {Where(s)}");
             // Speed 0.2 s ago from the ring of recent frames.

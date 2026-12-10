@@ -51,11 +51,17 @@ namespace Rally.Vehicle
     public struct GripMode
     {
         public float Lateral, SlipK, Loose, YawByGrip, Recover, Kick;
+        /// <summary>
+        /// The two-axle model at speed (CarSim, owner 2026-12-10): the rear axle's grip as a share of the front's (above 1 the car runs
+        /// wide at the limit; below, the tail comes round), its curve past the peak (higher lets go more), the share of rear grip a
+        /// sudden turn of the wheel costs (Unsettle, CarSim.RollRateFull) and how firmly a slide is caught (Assist, 1/s).
+        /// </summary>
+        public float Rear, RearCurve, Unsettle, Assist;
 
-        public static readonly GripMode Minimal = new GripMode { Lateral = 1.5f, SlipK = 2.2f, Loose = 0.2f, YawByGrip = 0.9f, Recover = 0.35f, Kick = 0.3f };  // car.js:103 planted, slides only when thrown
-        public static readonly GripMode Normal = new GripMode { Lateral = 1.3f, SlipK = 1.6f, Loose = 0.4f, YawByGrip = 0.95f, Recover = 0.45f, Kick = 0.6f };  // car.js:104 natural grip
-        public static readonly GripMode Medium = new GripMode { Lateral = 1.15f, SlipK = 1.3f, Loose = 0.7f, YawByGrip = 1.15f, Recover = 0.55f, Kick = 0.8f }; // car.js:105 lively tail
-        public static readonly GripMode LooseMode = new GripMode { Lateral = 1.0f, SlipK = 1.0f, Loose = 1.0f, YawByGrip = 0f, Recover = 0.7f, Kick = 1.0f };  // car.js:106 arcade drift
+        public static readonly GripMode Minimal = new GripMode { Lateral = 1.5f, SlipK = 2.2f, Loose = 0.2f, YawByGrip = 0.9f, Recover = 0.35f, Kick = 0.3f, Rear = 1.16f, RearCurve = 1.4f, Unsettle = 0.4f, Assist = 6f };  // car.js:103 planted, slides only when thrown
+        public static readonly GripMode Normal = new GripMode { Lateral = 1.3f, SlipK = 1.6f, Loose = 0.4f, YawByGrip = 0.95f, Recover = 0.45f, Kick = 0.6f, Rear = 1.1f, RearCurve = 1.45f, Unsettle = 0.45f, Assist = 4f };  // car.js:104 natural grip
+        public static readonly GripMode Medium = new GripMode { Lateral = 1.15f, SlipK = 1.3f, Loose = 0.7f, YawByGrip = 1.15f, Recover = 0.55f, Kick = 0.8f, Rear = 1.04f, RearCurve = 1.6f, Unsettle = 0.55f, Assist = 3f }; // car.js:105 lively tail
+        public static readonly GripMode LooseMode = new GripMode { Lateral = 1.0f, SlipK = 1.0f, Loose = 1.0f, YawByGrip = 0f, Recover = 0.7f, Kick = 1.0f, Rear = 1.0f, RearCurve = 1.7f, Unsettle = 0.6f, Assist = 0.6f };  // car.js:106 arcade drift
 
         public static GripMode For(SlideMode mode)
         {
@@ -95,6 +101,12 @@ namespace Rally.Vehicle
     {
         public CarKind Key;
         public float Mass, Wheelbase, Track, WheelRadius, FrontAxle;
+        /// <summary>
+        /// Front-wheel angle at full lock (rad, the bicycle model's one front wheel), from the real car's kerb-to-kerb turning circle;
+        /// 0 = CarSim.MaxSteerLow (0.6 rad), which already turns the 911s tighter than the real 10.95 m (9.1–9.9 m in the game) and the
+        /// Ranger in its real 12.7 m (SteeringTests).
+        /// </summary>
+        public float SteerLock;
         public float TravelDown, TravelUp;
         public float SpringK, SpringD, Jump;
         /// <summary>Gear ratios, index 0 = reverse, 1.. = forward.</summary>
@@ -240,6 +252,7 @@ namespace Rally.Vehicle
         public static readonly CarSpec Volvo240 = WithAero(new CarSpec
         {
             Key = CarKind.Volvo240, Mass = 1300f, Wheelbase = 2.656f, Track = 1.363f, WheelRadius = 0.319f, FrontAxle = 1.25f,
+            SteerLock = 0.625f,   // the 240's famous 9.9 m kerb-to-kerb turning circle (10.3 m at the default 0.6 rad)
             TravelDown = 0.18f, TravelUp = 0.22f, SpringK = 160f, SpringD = 13f, Jump = 3.8f,
             Gears = GearList(-3.4f, 3.36f, 1.94f, 1.37f, 1.09f, 0.92f), FinalDrive = 3.91f, Idle = 800f, Redline = 6000f,
             Torque = 620f, Power = 183000f, Upshift = 5600f, Downshift = 3000f, DriveLoad = 0.5f,

@@ -51,6 +51,10 @@ namespace Rally.Vehicle
         public float RearSpin;
         /// <summary>0 right after a handbrake slide, recovers to 1.</summary>
         public float SlideGrip;
+        /// <summary>The sideways load the body's roll puts on the outer tyres (g) and its rate (g/s): it lags a sudden turn and overshoots, and while it swings fast the rear grips less (CarSim two-axle model).</summary>
+        public float RollLoad, RollLoadVel;
+        /// <summary>The front wheels' steering angle the sim used last (rad, + right): CarSim.SteerAngle × the steering input.</summary>
+        public float SteerAngle;
         public SlideMode SlideMode;
         /// <summary>The winter road and the tyres of the last step (CarInput): WantDust reads them.</summary>
         public WinterRoad Winter;
