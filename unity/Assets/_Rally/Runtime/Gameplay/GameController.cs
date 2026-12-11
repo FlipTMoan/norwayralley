@@ -2399,13 +2399,14 @@ namespace Rally.Gameplay
                         string id = e.Str("id");
                         switch (e.Str("action"))
                         {
-                            case "drive": CloseMap(); DriveSavedRoute(id); break;
+                            case "drive": CloseMap(); DriveSavedRoute(id, e.Get("reverse") is true); break;
                             case "rename": RenameSavedRoute(id, e.Str("name")); break;
                             case "delete": DeleteSavedRoute(id); break;
                         }
                         break;
                     }
-                    case "tourist": CloseMap(); DriveTouristRoute(e.Str("id")); break;
+                    case "tourist": CloseMap(); DriveTouristRoute(e.Str("id"), e.Get("reverse") is true); break;
+                    case "swap": (pinRoads[0], pinRoads[1]) = (pinRoads[1], pinRoads[0]); break;   // ⇄ swapped START and FINISH
                     case "close": mapOpen = false; break;
                     case "miniClose": miniOpen = false; break;
                 }

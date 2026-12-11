@@ -504,6 +504,26 @@ namespace Rally.Tests.Gameplay
         }
 
         [Test]
+        public void ASavedRouteIsFoundTheOtherWayForAReversedDrive()
+        {
+            var store = new Storage();
+            var list = new SavedRouteList(store.Get, store.Set);
+            var r = list.Add("Lillehammer → Geilo", A, B, "driving", 12345, new DateTime(2026, 12, 11, 9, 0, 0, DateTimeKind.Utc));
+
+            Assert.AreSame(r, list.FindEitherWay(A, B, "driving", out bool reversed)); Assert.IsFalse(reversed, "saved this way");
+            // ⇄ on the row: the link's ends are swapped, so the stage asks for B → A and drives the saved line backwards.
+            var l = ShareLinks.Parse(ShareLinks.Osrm(r.A, r.B, r.Profile, reverse: true)).Value;
+            Assert.AreSame(r, list.FindEitherWay(l.A, l.B, l.Profile, out reversed)); Assert.IsTrue(reversed, "found the other way");
+            Assert.IsNull(list.Find(l.A, l.B, l.Profile), "a plain Find stays one-way (SAVE of the reversed pins makes its own route)");
+            Assert.IsNull(list.FindEitherWay(B, A, "cycling", out reversed), "the profile must match");
+            Assert.IsFalse(reversed);
+
+            // Saved both ways: each direction drives its own route.
+            var back = list.Add("Geilo → Lillehammer", B, A, "driving", 12000, new DateTime(2026, 12, 11, 9, 5, 0, DateTimeKind.Utc));
+            Assert.AreSame(back, list.FindEitherWay(B, A, "driving", out reversed)); Assert.IsFalse(reversed);
+        }
+
+        [Test]
         public void ATypedRouteNameIsTrimmedAndCappedAndEmptyMeansNone()
         {
             Assert.IsNull(GameController.TypedName(null));

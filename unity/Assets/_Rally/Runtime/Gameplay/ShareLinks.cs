@@ -30,6 +30,11 @@ namespace Rally.Gameplay
         static string Pair(LatLon p) => $"{Num(p.Lat)},{Num(p.Lon)}";
 
         public static string Osrm(LatLon a, LatLon b, string profile) => $"?route=osrm:{Pair(a)};{Pair(b)};{profile}";
+        /// <summary>
+        /// A route driven the other way (⇄ on the route screen) is the same link with its ends swapped: no new field, so old links
+        /// and JS clients read it unchanged, and a room rebuilds the reversed stage from the query alone.
+        /// </summary>
+        public static string Osrm(LatLon a, LatLon b, string profile, bool reverse) => reverse ? Osrm(b, a, profile) : Osrm(a, b, profile);
         public static string Demo(LatLon a, LatLon b) => $"?route=demo:{Pair(a)};{Pair(b)}";
         public static string Drive(LatLon p) => $"?drive={Pair(p)}";
         public static string Endless(ulong seed, LatLon start) => $"?seed={seed:x};{Pair(start)}";

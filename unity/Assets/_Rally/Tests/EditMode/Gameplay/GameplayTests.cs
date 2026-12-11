@@ -137,5 +137,19 @@ namespace Rally.Tests.Edit.Gameplay
             Assert.IsNull(ShareLinks.Parse("?route=osrm:a,b;c,d"));
             Assert.IsNull(ShareLinks.Parse("?drive=95,6"), "latitude out of range");
         }
+
+        [Test]
+        public void AReversedRouteIsTheSameLinkWithItsEndsSwapped()
+        {
+            var a = new LatLon(61.20770, 6.53320); var b = new LatLon(61.41340, 6.73700);
+            Assert.AreEqual(ShareLinks.Osrm(a, b, "driving"), ShareLinks.Osrm(a, b, "driving", reverse: false));
+            var q = ShareLinks.Osrm(a, b, "cycling", reverse: true);
+            Assert.AreEqual("?route=osrm:61.4134,6.737;61.2077,6.5332;cycling", q, "the JS format, no new field: old clients read it");
+            var l = ShareLinks.Parse(q).Value;
+            Assert.AreEqual(ShareLinks.Kind.Osrm, l.Kind); Assert.AreEqual("cycling", l.Profile);
+            Assert.AreEqual(b.Lat, l.A.Lat, 1e-9); Assert.AreEqual(b.Lon, l.A.Lon, 1e-9);   // starts at the old finish
+            Assert.AreEqual(a.Lat, l.B.Lat, 1e-9); Assert.AreEqual(a.Lon, l.B.Lon, 1e-9);   // finishes at the old start
+            Assert.AreEqual(ShareLinks.Osrm(a, b, "cycling"), ShareLinks.Osrm(l.A, l.B, l.Profile, reverse: true), "reversing twice is the original");
+        }
     }
 }

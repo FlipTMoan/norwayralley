@@ -87,6 +87,17 @@ namespace Rally.Gameplay
             r.Profile == (profile ?? "driving") && Math.Abs(r.A.Lat - a.Lat) < Same && Math.Abs(r.A.Lon - a.Lon) < Same
             && Math.Abs(r.B.Lat - b.Lat) < Same && Math.Abs(r.B.Lon - b.Lon) < Same);
 
+        /// <summary>
+        /// The saved route a stage from <paramref name="a"/> to <paramref name="b"/> drives: one saved that way, else one saved
+        /// from b to a, driven the other way (<paramref name="reversed"/>: its stored line is read backwards; ⇄ on the route screen).
+        /// </summary>
+        public SavedRoute FindEitherWay(LatLon a, LatLon b, string profile, out bool reversed)
+        {
+            var r = Find(a, b, profile);
+            reversed = r == null && (r = Find(b, a, profile)) != null;
+            return r;
+        }
+
         /// <summary>Save a route (newest first); the same picks and profile again return the route already saved.</summary>
         public SavedRoute Add(string name, LatLon a, LatLon b, string profile, double lengthM, DateTime now)
         {

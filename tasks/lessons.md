@@ -1035,3 +1035,9 @@
   vsync on and a resolution that makes the GPU the limit.
 - The first controller cleared its window on every frame over 0.5 s; a loaded run with 1–2 s stalls never filled a window and
   never stepped. Rule: leave outliers out of a window, never let them reset it; test a "slow with stalls" case.
+
+## 2026-12-11 — Previewing the WebGL template outside Unity
+- Stripping `{{{ … }}}` to a bare word left `companyName: X` in the config, a ReferenceError that stopped the whole inline
+  script before `window.rallyMap` existed ("rallyMap is not defined"). Rule: replace `{{{ JSON.stringify(…) }}}` with a
+  string literal and drop only `#if`/`#endif` lines; check each extracted script with `node --check` and that
+  `window.rallyMap` exists before driving the page.

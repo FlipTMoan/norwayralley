@@ -143,6 +143,12 @@
     }
     .route-pin span { display: inline-block; width: 26px; height: 26px; line-height: 26px; text-align: center; border-radius: 50% 50% 50% 0; transform: rotate(-45deg); background: var(--pin); color: #111614; font-weight: bold; }
     .route-pin span { transform: rotate(-45deg); }
+    /* Direction arrows along a drawn route (2026-12-11): small rotated SVG heads, spaced in screen pixels, re-placed on zoom/pan. */
+    .route-arrow svg { display: block; width: 22px; height: 22px; overflow: visible; }
+    .route-arrow path { fill: #111614; stroke: var(--arrow); stroke-width: 2; stroke-linejoin: round; }
+    #map-swap { flex: none; align-self: center; background: #26302b; color: #e9e6dc; border: 1px solid #3a463f; border-radius: 4px; padding: 5px 10px; cursor: pointer; font: inherit; font-size: 15px; line-height: 1; }
+    #map-swap:hover { border-color: #f0ce58; color: #f0ce58; }
+    .map-list button.rev.on { border-color: #f0ce58; color: #f0ce58; }
     #footer { position: fixed; left: 0; right: 0; bottom: 0; z-index: 10; padding: 4px 16px; font-size: 10px; line-height: 1.4; color: #8e9a93; background: rgba(17, 22, 20, .6); pointer-events: none; }
     #footer a { color: #b7c1bb; pointer-events: auto; }
     /* Credits show here while the page loads; the game's start screen carries them after that (one footer at a time). */
@@ -183,6 +189,7 @@
       <div class="place" style="--pin:#f0ce58"><label for="place-0">START</label>
         <div class="place-field"><input id="place-0" type="search" placeholder="Search a town or place…" autocomplete="off" spellcheck="false" enterkeyhint="search" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="place-0-list"><ul id="place-0-list" role="listbox" hidden></ul></div>
       </div>
+      <button id="map-swap" type="button" title="Swap START and FINISH: drive the route the other way" aria-label="Swap start and finish">⇄</button>
       <div class="place" style="--pin:#d34a31"><label for="place-1">FINISH</label>
         <div class="place-field"><input id="place-1" type="search" placeholder="Search a town or place…" autocomplete="off" spellcheck="false" enterkeyhint="search" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="place-1-list"><ul id="place-1-list" role="listbox" hidden></ul></div>
       </div>
@@ -444,14 +451,18 @@
     // Events to Unity: SendMessage('Map', 'OnMapEvent', JSON) with
     //   { ev: 'pick', which: 0|1, lat, lon } | { ev: 'generate', start, finish, profile }
     //   | { ev: 'free', start, profile } | { ev: 'close' } | { ev: 'save', start, finish, profile, names }
-    //   | { ev: 'route', action: 'drive' | 'rename' | 'delete', id, name? }   (MY ROUTES rows)
-    //   | { ev: 'tourist', id }   (DRIVE on a national tourist route)
+    //   | { ev: 'route', action: 'drive' | 'rename' | 'delete', id, name?, reverse? }   (MY ROUTES rows)
+    //   | { ev: 'tourist', id, reverse? }   (DRIVE on a national tourist route)
+    //   | { ev: 'swap' }   (⇄ swapped the START and FINISH pins and boxes; C# swaps the roads they snapped to)
+    // reverse: true (⇄ on a row) drives the route from its finish to its start; missing = as saved. Unity turns it into the
+    // same ?route=osrm: link with the ends swapped, so share links and rooms need no new field.
+    // Arrows along the drawn route and the selected tourist route point the way it will be driven.
     // One screen (CHOOSE ROUTE) holds the map, the place search, MY ROUTES and the national tourist routes.
     // 'generate' and 'save' carry names: [start, finish] — the place names picked in the boxes ('' for a clicked pin).
     // and name: the route name typed under the map ('' = none; a name keeps the route in MY ROUTES under it).
     window.rallyMap = (function () {
       var NORWAY = [[57.5, 3.5], [71.4, 31.5]];
-      var map = null, pins = [null, null], routeLine = null, worldRect = null, next = 0;
+      var map = null, pins = [null, null], routeLine = null, routePts = null, worldRect = null, next = 0;
       var overlay = document.getElementById('map-overlay');
       var statusEl = document.getElementById('map-status');
       var profileEl = document.getElementById('map-profile');
@@ -464,6 +475,42 @@
       function latLon(ll) { return ll ? { lat: ll.lat, lon: ll.lng } : null; }
       function icon(label, color) {
         return L.divIcon({ className: 'route-pin', html: '<span style="--pin:' + color + '">' + label + '</span>', iconSize: [26, 26], iconAnchor: [13, 26] });
+      }
+      // ---- Direction arrows: a head every ARROW_GAP screen pixels along each part, only in view, re-placed on zoom and pan.
+      var ARROW_GAP = 90, arrowed = [];
+      function arrowIcon(deg, color) {
+        return L.divIcon({ className: 'route-arrow', iconSize: [22, 22], iconAnchor: [11, 11],
+          html: '<svg viewBox="0 0 18 18" style="--arrow:' + color + ';transform:rotate(' + deg.toFixed(1) + 'deg)"><path d="M3 3 L16 9 L3 15 L7 9 Z"/></svg>' });
+      }
+      function placeArrows(set) {
+        set.arrows.clearLayers();
+        var view = map.getBounds().pad(0.1), n = 0;
+        set.parts.forEach(function (part) {
+          var carry = ARROW_GAP / 2;
+          for (var i = 1; i < part.length && n < 400; i++) {
+            var p = map.latLngToLayerPoint(part[i - 1]), q = map.latLngToLayerPoint(part[i]);
+            var d = p.distanceTo(q);
+            for (; carry <= d && n < 400; carry += ARROW_GAP) {
+              var ll = map.layerPointToLatLng(p.add(q.subtract(p).multiplyBy(carry / d)));
+              if (!view.contains(ll)) continue;
+              set.arrows.addLayer(L.marker(ll, { icon: arrowIcon(Math.atan2(q.y - p.y, q.x - p.x) * 180 / Math.PI, set.color), interactive: false, keyboard: false, zIndexOffset: -1000 }));
+              n++;
+            }
+            carry -= d;
+          }
+        });
+      }
+      // Polylines (the last one is the line itself) plus arrows along parts ([[lat, lon], …] lists in driving order).
+      function arrowLine(parts, lines, color) {
+        var set = { parts: parts, color: color, arrows: L.layerGroup(), line: lines[lines.length - 1] };
+        set.group = L.featureGroup(lines.concat([set.arrows])).addTo(map);
+        arrowed.push(set);
+        placeArrows(set);
+        return set;
+      }
+      function dropLine(set) {
+        if (set) { map.removeLayer(set.group); arrowed = arrowed.filter(function (s) { return s !== set; }); }
+        return null;
       }
       function buttons() {
         freeBtn.disabled = false;   // without a START it asks for one (freeBtn.onclick)
@@ -494,6 +541,8 @@
           var toggle = function () { if (map.getZoom() > 11) map.removeLayer(mask); else if (!map.hasLayer(mask)) mask.addTo(map); };
           map.on('zoomend', toggle); toggle();
         }, function () {});
+        map.on('moveend', function () { arrowed.forEach(placeArrows); });   // after every zoom too
+        document.getElementById('map-swap').onclick = swapPins;
         map.on('click', function (e) {
           var which = next;
           next = which === 0 ? 1 : 0;
@@ -523,6 +572,26 @@
           }
           send({ ev: 'free', start: latLon(pins[0].getLatLng()), profile: profileEl.value });
         };
+      }
+
+      // ⇄ between the boxes: START and FINISH change places (pins and place names); a drawn route that runs between them
+      // turns round with its arrows, so the map shows the way GENERATE will drive.
+      function swapPins() {
+        if (!map) return;
+        var p = [pins[0] && pins[0].getLatLng(), pins[1] && pins[1].getLatLng()];
+        if (!p[0] && !p[1]) { statusEl.textContent = 'Set a START and a FINISH first, then ⇄ swaps them to drive the route the other way.'; return; }
+        var n0 = boxes[0].input.value; boxes[0].input.value = boxes[1].input.value; boxes[1].input.value = n0;
+        [p[1], p[0]].forEach(function (q, which) {
+          if (q) setPin(which, q.lat, q.lng);
+          else if (pins[which]) { map.removeLayer(pins[which]); pins[which] = null; }
+        });
+        var near = function (ll, q) { return q && L.latLng(ll).distanceTo(q) < 500; };
+        if (routePts && routePts.length > 1 && near(routePts[0], p[0]) && near(routePts[routePts.length - 1], p[1])) api.setRoute(routePts.slice().reverse());
+        next = pins[0] && !pins[1] ? 1 : 0;
+        buttons();
+        send({ ev: 'swap' });
+        var a = boxes[0].input.value.trim() || 'the S pin', b = boxes[1].input.value.trim() || 'the F pin';
+        statusEl.textContent = pins[0] && pins[1] ? 'Swapped: ' + a + ' → ' + b + '. GENERATE ROUTE drives it this way.' : 'Swapped START and FINISH.';
       }
 
       // ---- Place search (Kartverket stedsnavn): START / FINISH boxes above the map --------
@@ -657,7 +726,12 @@
       // question happen in the row itself (no browser dialogs); a progress update only rewrites the info lines.
       var routesEl = document.getElementById('map-routes'), routesList = document.getElementById('map-routes-list');
       var routesNote = document.getElementById('map-routes-note');
-      var routes = [], editing = null, asking = null, renameInput = null;
+      var routes = [], editing = null, asking = null, renameInput = null, routeRev = {};
+      // A row turned round (⇄) shows its name the other way: "A → B" becomes "B → A", any other name gets "(other way)".
+      function flipName(name) {
+        var p = name.split(' → ');
+        return p.length === 2 ? p[1] + ' → ' + p[0] : name + ' (other way)';
+      }
       var routesSearch = document.getElementById('map-routes-search');
       function routeButton(text, cls, fn) {
         var b = document.createElement('button');
@@ -681,7 +755,8 @@
             renameInput.maxLength = 60; renameInput.value = r.name; renameInput.setAttribute('aria-label', 'Route name');
             text.appendChild(renameInput);
           } else {
-            var name = document.createElement('div'); name.className = 'name'; name.textContent = r.name; name.title = r.name;
+            var shownName = routeRev[r.id] ? flipName(r.name) : r.name;
+            var name = document.createElement('div'); name.className = 'name'; name.textContent = shownName; name.title = shownName;
             text.appendChild(name);
           }
           var info = document.createElement('div'); info.className = 'info'; info.textContent = r.info;
@@ -696,7 +771,14 @@
             li.appendChild(routeButton('YES, DELETE', 'danger', function () { asking = null; send({ ev: 'route', action: 'delete', id: r.id }); }));
             li.appendChild(routeButton('NO', '', function () { asking = null; drawRoutes(); }));
           } else {
-            li.appendChild(routeButton('DRIVE', 'primary', function () { send({ ev: 'route', action: 'drive', id: r.id }); }));
+            li.appendChild(routeButton('DRIVE', 'primary', function () { send({ ev: 'route', action: 'drive', id: r.id, reverse: !!routeRev[r.id] }); }));
+            var rev = routeButton('⇄', 'rev' + (routeRev[r.id] ? ' on' : ''), function () {
+              routeRev[r.id] = !routeRev[r.id];
+              drawRoutes();
+              statusEl.textContent = '“' + (routeRev[r.id] ? flipName(r.name) : r.name) + '”: DRIVE starts at the route\'s ' + (routeRev[r.id] ? 'finish (the other way).' : 'start (as saved).');
+            });
+            rev.title = 'Drive this route the other way'; rev.setAttribute('aria-pressed', routeRev[r.id] ? 'true' : 'false');
+            li.appendChild(rev);
             li.appendChild(routeButton('RENAME', '', function () { editing = r.id; asking = null; drawRoutes(); if (renameInput) { renameInput.focus(); renameInput.select(); } }));
             li.appendChild(routeButton('DELETE', 'danger', function () { asking = r.id; editing = null; drawRoutes(); }));
           }
@@ -726,19 +808,90 @@
       // ---- NATIONAL TOURIST ROUTES (C# sends [{ id, name, info }] once NVDB answered): SEARCH narrows the list by name ------
       var touristEl = document.getElementById('map-tourist'), touristList = document.getElementById('map-tourist-list');
       var touristSearch = document.getElementById('map-tourist-search'), sideEl = document.getElementById('map-side');
-      var tourist = [], touristSel = null, touristLine = null;
-      // A click on a row (not DRIVE) lights it up and shows the route on the map, zoomed to fit (owner 2026-12-09).
-      function showTourist(r) {
+      var tourist = [], touristSel = null, touristLine = null, touristRev = {};
+      // Each route is driven between its ends a and b (C#); ⇄ on a row drives it b → a. The row says which way, with the
+      // nearest town or village to each end (Kartverket stedsnavn, asked once per end while the screen is open), else a compass end.
+      var endNames = {}, endQueue = null;
+      function endKey(p) { return p[0] + ',' + p[1]; }
+      function compassEnd(p, other) {
+        var deg = Math.atan2((p[1] - other[1]) * Math.cos(p[0] * Math.PI / 180), p[0] - other[0]) * 180 / Math.PI;
+        return ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'][Math.round((deg + 360) / 45) % 8] + ' end';
+      }
+      function ends(r) { return r.a && r.b ? (touristRev[r.id] ? [r.b, r.a] : [r.a, r.b]) : null; }
+      function endName(p, other) { return endNames[endKey(p)] || compassEnd(p, other); }
+      function touristDir(r) { var e = ends(r); return e ? endName(e[0], e[1]) + ' → ' + endName(e[1], e[0]) : ''; }
+      function touristInfo(r) { var d = touristDir(r); return (d ? d + ' · ' : '') + r.info; }
+      function touristStatus(r) {
+        var e = ends(r);
+        if (e) statusEl.textContent = r.name + ': ' + touristDir(r) + '. DRIVE starts at ' + endName(e[0], e[1]) + '; ⇄ drives it the other way.';
+      }
+      function nearestSettlement(p) {
+        var u = new URLSearchParams({ nord: p[0], ost: p[1], koordsys: 4258, radius: 5000, treffPerSide: 500, filtrer: 'navn.navneobjekttype,navn.meterFraPunkt,navn.stedsnavn.skrivemåte' });
+        var ctrl = new AbortController(), timer = setTimeout(function () { ctrl.abort(); }, 8000);
+        return fetch(PLACES.replace(/navn$/, 'punkt') + '?' + u, { signal: ctrl.signal }).then(function (r) { return r.ok ? r.json() : { navn: [] }; }).then(function (d) {
+          var best = null;
+          (d.navn || []).forEach(function (n) {
+            var tier = TIER[(n.navneobjekttype || '').trim()], name = n.stedsnavn && n.stedsnavn[0] && n.stedsnavn[0]['skrivemåte'];
+            if (tier === undefined || tier > 1 || !name) return;
+            if (!best || tier < best.tier || (tier === best.tier && n.meterFraPunkt < best.m)) best = { tier: tier, m: n.meterFraPunkt, name: name };
+          });
+          return best ? best.name : '';
+        }, function () { return ''; }).then(function (name) { clearTimeout(timer); return name; });
+      }
+      function resolveEnds() {
+        if (endQueue || !overlay.classList.contains('open')) return;
+        endQueue = [];
+        tourist.forEach(function (r) { [r.a, r.b].forEach(function (p) { if (p && !(endKey(p) in endNames)) endQueue.push(p); }); });
+        (function step() {
+          var p = endQueue.shift();
+          if (!p) { endQueue = null; return; }
+          nearestSettlement(p).then(function (name) {
+            endNames[endKey(p)] = name;
+            refreshTouristText(endKey(p));
+            step();
+          });
+        })();
+      }
+      function refreshTouristText(key) {
+        tourist.forEach(function (r) {
+          if (!r.a || !r.b || (endKey(r.a) !== key && endKey(r.b) !== key)) return;
+          var li = touristList.querySelector('li[data-id="' + CSS.escape(r.id) + '"]');
+          var info = li && li.querySelector('.info'); if (info) info.textContent = touristInfo(r);
+          if (r.id === touristSel) touristStatus(r);
+        });
+      }
+      // The parts in driving order, each oriented, chained from the start end (NVDB keeps its own part order and direction).
+      function drivenParts(parts, start) {
+        var left = parts.filter(function (p) { return p.length > 1; }).slice(), out = [], at = L.latLng(start);
+        while (left.length) {
+          var bi = 0, flip = false, bd = Infinity;
+          left.forEach(function (p, i) {
+            var d0 = at.distanceTo(p[0]), d1 = at.distanceTo(p[p.length - 1]);
+            if (d0 < bd) { bd = d0; bi = i; flip = false; }
+            if (d1 < bd) { bd = d1; bi = i; flip = true; }
+          });
+          var part = left.splice(bi, 1)[0];
+          if (flip) part = part.slice().reverse();
+          out.push(part);
+          at = L.latLng(part[part.length - 1]);
+        }
+        return out;
+      }
+      // A click on a row (not DRIVE) lights it up and shows the route on the map, zoomed to fit (owner 2026-12-09), with
+      // arrows the way DRIVE goes. keepView: ⇄ turns the arrows round without moving the map.
+      function showTourist(r, keepView) {
         touristSel = r.id;
         Array.prototype.forEach.call(touristList.children, function (li) { li.classList.toggle('selected', li.dataset.id === r.id); });
+        touristStatus(r);
         if (!map) return;
-        if (touristLine) { map.removeLayer(touristLine); touristLine = null; }
+        touristLine = dropLine(touristLine);
         if (!r.line || !r.line.length) return;
-        touristLine = L.featureGroup([
+        var e = ends(r);
+        touristLine = arrowLine(e ? drivenParts(r.line, e[0]) : r.line, [
           L.polyline(r.line, { color: '#2a1a08', weight: 9, opacity: 0.55, interactive: false }),
           L.polyline(r.line, { color: '#f08a3c', weight: 5, interactive: false })
-        ]).addTo(map);
-        map.fitBounds(touristLine.getBounds(), { padding: [30, 30], maxZoom: 12 });
+        ], '#f08a3c');
+        if (!keepView) map.fitBounds(touristLine.line.getBounds(), { padding: [30, 30], maxZoom: 12 });
       }
       function drawTourist() {
         touristList.textContent = '';
@@ -749,10 +902,21 @@
           li.dataset.id = r.id;
           var text = document.createElement('div'); text.className = 'text';
           var name = document.createElement('div'); name.className = 'name'; name.textContent = r.name; name.title = r.name;
-          var info = document.createElement('div'); info.className = 'info'; info.textContent = r.info;
+          var info = document.createElement('div'); info.className = 'info'; info.textContent = touristInfo(r);
           text.appendChild(name); text.appendChild(info);
           li.appendChild(text);
-          li.appendChild(routeButton('DRIVE', 'primary', function (e) { if (e) e.stopPropagation(); send({ ev: 'tourist', id: r.id }); }));
+          if (r.a && r.b) {
+            var rev = routeButton('⇄', 'rev' + (touristRev[r.id] ? ' on' : ''), function (e) {
+              if (e) e.stopPropagation();
+              touristRev[r.id] = !touristRev[r.id];
+              rev.classList.toggle('on', !!touristRev[r.id]); rev.setAttribute('aria-pressed', touristRev[r.id] ? 'true' : 'false');
+              info.textContent = touristInfo(r);
+              showTourist(r, r.id === touristSel);
+            });
+            rev.title = 'Drive this route the other way'; rev.setAttribute('aria-pressed', touristRev[r.id] ? 'true' : 'false');
+            li.appendChild(rev);
+          }
+          li.appendChild(routeButton('DRIVE', 'primary', function (e) { if (e) e.stopPropagation(); send({ ev: 'tourist', id: r.id, reverse: !!touristRev[r.id] }); }));
           if (r.id === touristSel) li.classList.add('selected');
           li.addEventListener('click', function () { showTourist(r); });
           touristList.appendChild(li);
@@ -800,6 +964,7 @@
           touristEl.hidden = tourist.length === 0;
           drawTourist();
           updateSide();
+          resolveEnds();
         },
         setRoutes: function (list, note) {
           list = list || [];
@@ -835,6 +1000,7 @@
           next = pins[0] && !pins[1] ? 1 : 0;
           buttons();
           updateSide();
+          resolveEnds();
           setTimeout(function () { map.invalidateSize(); if (pins[0] && !options.world) map.setView(pins[0].getLatLng(), Math.max(map.getZoom(), 11)); }, 50);
         },
         close: function () { overlay.classList.remove('open'); },
@@ -842,8 +1008,9 @@
         setPin: setPin,
         setRoute: function (pts) {
           if (!map) return;
-          if (routeLine) { map.removeLayer(routeLine); routeLine = null; }
-          if (pts && pts.length) routeLine = L.polyline(pts, { color: '#f0ce58', weight: 3 }).addTo(map);
+          routeLine = dropLine(routeLine);
+          routePts = pts && pts.length > 1 ? pts : null;
+          if (routePts) routeLine = arrowLine([pts], [L.polyline(pts, { color: '#f0ce58', weight: 3 })], '#f0ce58');
         },
       };
       return api;

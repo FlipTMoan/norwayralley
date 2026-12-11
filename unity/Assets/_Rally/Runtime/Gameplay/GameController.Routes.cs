@@ -53,12 +53,15 @@ namespace Rally.Gameplay
                 touristRoutes = await surfaceSource.FetchTouristRoutes(cts.Token);
                 var rows = new List<object>();
                 foreach (var r in touristRoutes)
-                    rows.Add(new Dictionary<string, object> { { "id", r.Id.ToString(System.Globalization.CultureInfo.InvariantCulture) }, { "name", r.Name }, { "info", FormattableString.Invariant($"{r.LengthKm:0} km of road") }, { "line", TouristLine(r) } });
+                    rows.Add(new Dictionary<string, object> { { "id", r.Id.ToString(System.Globalization.CultureInfo.InvariantCulture) }, { "name", r.Name }, { "info", FormattableString.Invariant($"{r.LengthKm:0} km of road") }, { "line", TouristLine(r) },
+                        { "a", Point(r.A) }, { "b", Point(r.B) } });   // the stage's ends: DRIVE goes a → b, ⇄ b → a
                 BrowserDom.MapSetTourist(Json.Stringify(rows));
                 RallyLog.Info($"routes: {touristRoutes.Count} national tourist routes");
             }
             catch (Exception e) { RallyLog.Info($"routes: national tourist routes unavailable ({e.Message})"); }
         }
+
+        static List<object> Point(LatLon p) => new List<object> { Math.Round(p.Lat, 5), Math.Round(p.Lon, 5) };
 
         /// <summary>A tourist route's parts as [[[lat, lon], …], …] (5 decimals, about 1 m) for the route screen: a click on its row shows it on the map.</summary>
         static List<object> TouristLine(NvdbSource.TouristRoute r)
@@ -73,12 +76,13 @@ namespace Rally.Gameplay
             return parts;
         }
 
-        async void DriveTouristRoute(string id)
+        /// <summary>DRIVE on a tourist route: from its end a to b, or from b to a when <paramref name="reverse"/> (⇄ on the route screen).</summary>
+        async void DriveTouristRoute(string id, bool reverse)
         {
             var r = touristRoutes?.Find(t => t.Id.ToString(System.Globalization.CultureInfo.InvariantCulture) == id);
             if (r == null) return;
-            RallyLog.Info($"routes: national tourist route \"{r.Name}\" ({r.LengthKm:0} km)");
-            await LoadStage(ShareLinks.Osrm(r.A, r.B, "driving"));
+            RallyLog.Info($"routes: national tourist route \"{r.Name}\" ({r.LengthKm:0} km){(reverse ? " driven the other way" : "")}");
+            await LoadStage(ShareLinks.Osrm(r.A, r.B, "driving", reverse));
         }
 
         void InitRoutes()
@@ -123,11 +127,13 @@ namespace Rally.Gameplay
         {
             string name = saveAsName;
             saveAsName = null;
-            var saved = link.Kind == ShareLinks.Kind.Osrm ? routes?.Find(link.A, link.B, link.Profile) : null;
+            bool reversed = false;
+            var saved = link.Kind == ShareLinks.Kind.Osrm ? routes?.FindEitherWay(link.A, link.B, link.Profile, out reversed) : null;
             if (saved != null)
             {
                 var line = await SavedLine(saved);
-                if (line != null && line.Count >= 2) { RallyLog.Info($"routes: \"{saved.Name}\" drives its saved line ({line.Count} points, no router)"); return line; }
+                if (reversed) line?.Reverse();   // ⇄: the same road from the other end
+                if (line != null && line.Count >= 2) { RallyLog.Info($"routes: \"{saved.Name}\" drives its saved line{(reversed ? " the other way" : "")} ({line.Count} points, no router)"); return line; }
             }
             var result = await router.Route(link.A, link.B, Profile(link.Profile), cts.Token);
             if (name != null && link.Kind == ShareLinks.Kind.Osrm) await SaveRoute(name, link.A, link.B, link.Profile, result.Coordinates, result.DistanceM);
@@ -192,12 +198,13 @@ namespace Rally.Gameplay
 
         static string Pair(LatLon p) => FormattableString.Invariant($"{p.Lat:0.000},{p.Lon:0.000}");
 
-        async void DriveSavedRoute(string id)
+        /// <summary>DRIVE on a MY ROUTES row; <paramref name="reverse"/> (⇄) drives it from its finish to its start, on its saved line read backwards.</summary>
+        async void DriveSavedRoute(string id, bool reverse)
         {
             var r = routes.Get(id);
             if (r == null) return;
-            RallyLog.Info($"routes: drive \"{r.Name}\"");
-            await LoadStage(ShareLinks.Osrm(r.A, r.B, r.Profile));
+            RallyLog.Info($"routes: drive \"{r.Name}\"{(reverse ? " the other way" : "")}");
+            await LoadStage(ShareLinks.Osrm(r.A, r.B, r.Profile, reverse));
             if (!r.Downloaded) StartDownload(r);
         }
 
