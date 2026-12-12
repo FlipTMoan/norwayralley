@@ -11,7 +11,7 @@ tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
 (cd "$DATA" && zip -qr -0 "$tmp/data-bundle.zip" manifest.json dict nvdb osm roads global dem far farice wildlife 2>/dev/null || (cd "$DATA" && zip -qr -0 "$tmp/data-bundle.zip" .))
 size=$(du -h "$tmp/data-bundle.zip" | cut -f1)
 built=$(python3 -I -c "import json,sys; print(json.load(open(sys.argv[1]))['built'])" "$DATA/manifest.json")
-notes="Map data bundle built $built ($size). Pages serves it at /norwayralley/data/. NVDB (NLOD), OSM © OpenStreetMap contributors (ODbL), wildlife areas Landbruksdirektoratet / Miljødirektoratet (NLOD)."
+notes="Map data bundle built $built ($size). Pages serves it at /norwayralley/data/. NVDB (NLOD), OSM © OpenStreetMap contributors (ODbL), wildlife areas Landbruksdirektoratet / Miljødirektoratet (NLOD), glaciers NVE (NLOD)."
 cd "$(dirname "$0")/.."
 if gh release view data-bundle >/dev/null 2>&1; then
   gh release upload data-bundle "$tmp/data-bundle.zip" --clobber

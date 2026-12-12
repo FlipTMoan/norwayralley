@@ -94,14 +94,41 @@ namespace Rally.Roads
         public const int SettsBit = 32;
         static readonly System.Collections.Generic.HashSet<string> SettSurfaces = new System.Collections.Generic.HashSet<string> { "sett", "paving_stones", "cobblestone", "unhewn_cobblestone", "bricks", "cobblestone:flattened" };
 
+        /// <summary>Marking-code bit: no centre or edge lines, the asphalt as it is (wheel tracks, patches); a give-way or stop line from the signs stays.
+        /// Residential streets, living streets and service roads (tasks/plan_20261212_roadlook.md: N302 leaves municipal streets to their
+        /// owner, and Norway's OSM has 4 856 residential ways tagged <c>lane_markings=no</c> against 22 <c>yes</c>).</summary>
+        public const int UnmarkedBit = 64;
+
+        /// <summary>Marking-code bits for the winter maintenance class (Core/WinterRoads.ClassFor, R610 §9.3) Rally/Road draws in winter: 128 alone a
+        /// DkA road (motorway, trunk: salted bare), 256 alone DkB (primary: bare wheel tracks), both DkC (secondary: by the weather); none DkD
+        /// (every smaller and every gravel road: packed snow). Up north and in the mountains the shader takes DkA and DkB as DkC, as ClassFor does.</summary>
+        public const int WinterBitA = 128, WinterBitB = 256;
+
+        /// <summary>The winter bits of a paved way's class (none on gravel: DkD).</summary>
+        public static int WinterBits(string kind, bool paved)
+        {
+            if (!paved) return 0;
+            switch (kind)
+            {
+                case "motorway": case "motorway_link": case "trunk": case "trunk_link": return WinterBitA;
+                case "primary": case "primary_link": return WinterBitB;
+                case "secondary": case "secondary_link": return WinterBitA | WinterBitB;
+                default: return 0;
+            }
+        }
+
+        /// <summary>A street class that is not painted whatever its width (<see cref="UnmarkedBit"/>).</summary>
+        public static bool IsUnmarked(string kind) => kind == "residential" || kind == "living_street" || kind == "service";
+
         /// <summary>A pedestrian street is drawn plain (no lines, no wheel tracks).</summary>
         public static bool IsPlain(string kind) => kind == "pedestrian";
 
-        /// <summary>The style bits of a way's surface (<see cref="PlainBit"/>, <see cref="SettsBit"/> where it is paved with setts or stones).</summary>
+        /// <summary>The style bits of a way's surface (<see cref="PlainBit"/>, <see cref="UnmarkedBit"/>, <see cref="SettsBit"/> where it is paved with setts or stones).</summary>
         public static int StyleOf(System.Collections.Generic.Dictionary<string, string> tags, bool paved)
         {
             if (tags == null) return 0;
-            int s = tags.TryGetValue("highway", out var k) && IsPlain(k) ? PlainBit : 0;
+            int s = tags.TryGetValue("highway", out var k) && IsPlain(k) ? PlainBit : IsUnmarked(k) ? UnmarkedBit : 0;
+            s |= WinterBits(k, paved);
             if (paved && tags.TryGetValue("surface", out var surf) && surf != null && SettSurfaces.Contains(surf)) s |= SettsBit;
             return s;
         }

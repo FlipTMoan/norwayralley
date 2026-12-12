@@ -184,6 +184,31 @@ Research agent is checking which services are CORS-callable from a static site.
 
 ## Queued after the 2026-12-11 batch is published (owner 2026-12-11)
 See `tasks/research_terrain_webgpu_20261211.md`.
-- [ ] Realistic sky and aerial perspective: Hillaire LUT atmosphere (sebh/UnrealEngineSkyAtmosphere, MIT) owned by SkyAndTime; Sky.shader reads the sky-view LUT; TerrainFar (and near terrain beyond ~1 km) use the aerial-perspective volume instead of exp² clear-air fog; weather fog on top. WebGPU + WebGL 2 via fragment blits.
+- [x] Realistic sky and aerial perspective: Hillaire LUT atmosphere (sebh/UnrealEngineSkyAtmosphere, MIT) owned by SkyAndTime; Sky.shader reads the sky-view LUT; TerrainFar (and near terrain beyond ~1 km) use the aerial-perspective volume instead of exp² clear-air fog; weather fog on top. WebGPU + WebGL 2 via fragment blits.
 - [ ] Better snow: snow lighting from Noniv/snowflow_demo (MIT) in SnowSeason.hlsl (wrap, subsurface glow, sparkle, triplanar on steep faces); lower snow line on north faces; summer patches in hollows from the sky-visibility term; mind the 16-texture WebGPU cap.
 - [ ] On hold (owner): aerial/satellite photos for the landscape palette — licence research first, no downloads without asking.
+
+## 2026-12-12 round (owner: "keep the 2200m snowline, but implement the rest")
+Snow line stays 2200 m. One agent per area (files kept apart where possible); plans in tasks/plan_20261212_*.md.
+- [x] Sky: Hillaire atmosphere + aerial perspective, MET-driven cloud layer with cloud shadows, slope mist, colour grade (scenery Phase A).
+- [ ] Snow: better snow lighting, even full-winter cover incl. verges (patchy only in melt/first snow, terrain-driven), faster May melt, heavier snow load on spruces (Phase F snow cover).
+- [ ] Roads: brøytestikker Oct–May, brøytekanter, wear/patches/cracks, gravel shoulder stones, gravel roads in winter with tyre tracks, wet asphalt in thaw (Phase D + F).
+- [ ] Houses: vertical cladding, trim, mullioned windows, eaves/overhang, roof materials, chimneys, weathering (Phase C).
+- [ ] Shores and fields: shore blend, boulders (snow caps), reeds, reflections, field fences, power lines (Phase B + F extras).
+- [ ] Trees and ground: per-species forest variants, meadow tussocks/patches, wolf colour darker (Phase E).
+- [ ] HUD: analogue speedometer dial.
+- [ ] Glaciers: NVE glacier atlas (official) into the bundle in place of / beside OSM glaciers.
+
+## Road traffic: AI cars, vans, buses, trucks (planned 2026-12-12)
+Plan: `tasks/plan_20261212_traffic.md` (roster, IDM lane-following AI, Norwegian right-of-way, spawning ring, budgets).
+- [x] Owner answered 2026-12-12: TRAFFIC OFF by default on stages, damage + lost time only; add NVDB 540 ÅDT to the bake; local per-client traffic in rooms is fine.
+- [ ] P0 RoadLink fields (oneway, limit, lanes, access) + TrafficNet + procedural vehicle meshes, atlas, review sheet.
+- [ ] P1 cars and vans on the road: IDM following, speed limits/curves, spawn ring, collisions, TRAFFIC OFF/LOW/NORMAL, `&traffic=`.
+- [ ] P2 rules: signals (after signal-sync lands), give-way/stop/priority signs, høyreregel, roundabouts, animals, winter.
+- [ ] P3 buses (NVDB bus stops) and trucks (semi, timber, tanker, plough); ÅDT density.
+- [ ] P4 multi-lane passing, overtaking where marked, parked cars, ferry queues.
+
+## Roads on a raised road body (planned 2026-12-12)
+Plan: `tasks/plan_20261212_embankment.md` (N200/N100 cross section, one shared RoadBody function, phases 0–3).
+- [x] Owner decisions: mound 0.5/0.4/0.3/0 m, shallow rural ditches, 3 % cross slope, auto guardrails on high fills.
+- [ ] Start after the 2026-12-12 round is published.

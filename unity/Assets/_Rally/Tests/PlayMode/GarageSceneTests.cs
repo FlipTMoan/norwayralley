@@ -41,7 +41,7 @@ namespace Rally.Tests.Play
             Assert.GreaterOrEqual(game.CarPrefabs.Length, 8, "the scene lists the garage (run SceneBuilder)");
             var doc = Object.FindAnyObjectByType<UIDocument>();
             Assert.IsNotNull(doc.panelSettings, "the HUD has its panel settings (a scene saved without them shows no HUD)");
-            Assert.AreEqual(game.CarPrefabs.Length, doc.rootVisualElement.Q("carCards").childCount, "a card per car");
+            Assert.IsNotNull(doc.rootVisualElement.Q("carShown"), "the start screen shows the chosen car (chosen in SETTINGS)");
             for (int i = 0; i < game.CarPrefabs.Length; i++)
             {
                 var want = game.CarPrefabs[i].GetComponent<CarController>().Kind;
@@ -53,6 +53,7 @@ namespace Rally.Tests.Play
                 Assert.AreEqual(want, car.Kind);
                 Assert.AreEqual(want, game.ChosenCar);
                 Assert.AreEqual(Garage.Info(want).Id, BrowserDom.LocalGet("rally.car"), "choice remembered");
+                Assert.AreEqual(Garage.Info(want).Name, doc.rootVisualElement.Q<Label>("carShownName").text, "the start screen shows it");
 
                 car.Driver = new ScriptedDriver { TargetKmh = 120f };
                 var start = car.transform.position; var forward = car.transform.forward;

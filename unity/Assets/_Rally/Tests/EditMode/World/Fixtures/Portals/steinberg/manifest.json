@@ -1,0 +1,32 @@
+{
+ "format": 2,
+ "cell": 8192,
+ "built": "fixture",
+ "sources": {},
+ "attribution": "test fixture: Kartverket DTM 10 (CC BY 4.0) via bake_terrain.py, cells 32_859 and 33_859 (Ila / Steinberget, Trondheim)",
+ "covered": [
+  "31_858",
+  "31_859",
+  "31_860",
+  "32_858",
+  "32_859",
+  "32_860",
+  "33_858",
+  "33_859",
+  "33_860",
+  "34_858",
+  "34_859",
+  "34_860"
+ ],
+ "groups": {
+  "dem": {
+   "layers": [
+    "dem"
+   ],
+   "cells": [
+    "32_859",
+    "33_859"
+   ]
+  }
+ }
+}

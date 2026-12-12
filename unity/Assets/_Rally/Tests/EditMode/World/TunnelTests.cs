@@ -207,8 +207,18 @@ namespace Rally.Tests.World
                 var uv = new List<UnityEngine.Vector2>(); draw.GetUVs(0, uv);
                 var verts = draw.vertices;
                 Assert.AreEqual(verts.Length, uv.Count);
-                for (int i = 0; i < verts.Length; i += 97)
-                    Assert.AreEqual(world.BaseHeightAt(new Utm33(key.Origin.E + verts[i].x, key.Origin.N + verts[i].z)), uv[i].x, 1e-3f);
+                // 2026-12-12: the mouths (collars, faces, tube pieces within TunnelMesh.MouthOpen of a portal) are never hidden: the
+                // terrain is cut open over them (TileWorld.PortalHoleIn).
+                int mouthVerts = 0, groundVerts = 0;
+                for (int i = 0; i < verts.Length; i++)
+                {
+                    if (uv[i].x == TunnelMesh.NeverHidden) { mouthVerts++; continue; }
+                    if (groundVerts++ % 97 == 0) Assert.AreEqual(world.BaseHeightAt(new Utm33(key.Origin.E + verts[i].x, key.Origin.N + verts[i].z)), uv[i].x, 1e-3f);
+                }
+                Assert.Greater(mouthVerts, 0, "the mouths are never hidden");
+                Assert.Greater(groundVerts, mouthVerts, "the rest of the tube carries the ground over it");
+                Assert.AreEqual(TileWorld.PortalHoleIn, TunnelMesh.MouthOpen, "the tube is drawn whole exactly where the terrain is cut open at a mouth");
+                Assert.AreEqual(TileWorld.PortalHoleOut, TunnelMesh.MouthOut, "a portal's room reaches as far out as the terrain is cut over its approach");
                 UnityEngine.Object.DestroyImmediate(draw); UnityEngine.Object.DestroyImmediate(solid);
 
                 // The terrain holes: only where the rock over the tube is thin (near the portals), none under the crest.

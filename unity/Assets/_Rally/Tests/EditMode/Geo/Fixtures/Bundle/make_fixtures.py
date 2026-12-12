@@ -9,10 +9,13 @@ what the C# decoder must give).
   osm    a synthetic Overpass answer (buildings, land cover, a lake relation with a hole, a stream, a power line)
   roads  synthetic roads, one crossing the same border, one in a third cell
 data_lake/ (lake_bundle): a lake over four cells with an island, cut into pieces by bake_osm.huge_pieces with a baked level
+data_nigard/ (nigard_bundle): the real Nigardsbrevatnet (relation 5845303, outer ring and islands) from the bundle's osm cell
+         10_837 and that cell's real terrain (dem/10_837.gtdm, Kartverket DTM 10, NLOD) from a built bundle (WorldLakeTests)
 
 Usage (downloaded data is untrusted: isolated mode):
   python3 -I make_fixtures.py ~/rally-bake/raw/nvdb/96/000000.json.gz
   python3 -I make_fixtures.py --lake-only   (data_lake/ alone)
+  python3 -I make_fixtures.py --nigard-only [~/rally-bake/data]   (data_nigard/ alone, from a built bundle)
 """
 import gzip, json, os, shutil, sys
 from pyproj import Transformer
@@ -154,9 +157,40 @@ def lake_bundle():
     print("lake:", len(pieces), "pieces in", keys)
 
 
+def nigard_bundle(root):
+    """data_nigard/: Nigardsbrevatnet (r5845303) re-encoded alone (local values, no dictionary) in osm/10_837 and the built
+    bundle's terrain cell 10_837 copied as it is; the 8 cells around covered and empty (sea in the slope margin)."""
+    out = os.path.join(HERE, "data_nigard")
+    shutil.rmtree(out, ignore_errors=True)
+    for d in ("osm", "dem"):
+        os.makedirs(os.path.join(out, d))
+    dicts = {}
+    for f in os.listdir(os.path.join(root, "dict")):
+        dicts[f[:-5]] = json.load(open(os.path.join(root, "dict", f), encoding="utf-8"))
+    cell = gtnd.read_cell(open(os.path.join(root, "osm", "10_837.gtnd"), "rb").read())
+    lake = [o for o in gtnd.decode_layer(cell["osmw"], dicts)[1] if o.id == 5845303][0]
+    lon0 = min(p[0] for _, pts in lake.parts for p in pts)
+    lat0 = min(p[1] for _, pts in lake.parts for p in pts)
+    origin = (round(lon0 / bake_osm.Q) * bake_osm.Q, round(lat0 / bake_osm.Q) * bake_osm.Q)
+    raw = gtnd.encode_layer([lake], "4326", bake_osm.Q, 0, origin, {"layer": "osmw"})
+    gtnd.write_cell(os.path.join(out, "osm", "10_837.gtnd"), [("osmw", raw)])
+    shutil.copyfile(os.path.join(root, "dem", "10_837.gtdm"), os.path.join(out, "dem", "10_837.gtdm"))
+    # The 8 cells around are covered (a tile box with its margin reaches into them) and hold nothing: no features, sea terrain.
+    covered = [f"{10 + di}_{837 + dj}" for di in (-1, 0, 1) for dj in (-1, 0, 1)]
+    manifest = {"format": gtnd.VERSION, "cell": CELL, "built": "fixture", "sources": {}, "attribution": "test fixture; terrain Kartverket DTM 10 (NLOD), OSM (ODbL)",
+                "covered": covered,
+                "groups": {"osm": {"layers": ["osmb", "osml", "osmp", "osmw"], "cells": ["10_837"]}, "dem": {"layers": ["dem"], "cells": ["10_837"]}}}
+    json.dump(manifest, open(os.path.join(out, "manifest.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+    print("nigard:", lake.attrs, len(lake.parts), "rings")
+
+
 def main():
     if "--lake-only" in sys.argv:
         lake_bundle()
+        return
+    if "--nigard-only" in sys.argv:
+        args = [a for a in sys.argv[1:] if not a.startswith("--")]
+        nigard_bundle(os.path.expanduser(args[0] if args else "~/rally-bake/data"))
         return
     page = os.path.expanduser(sys.argv[1] if len(sys.argv) > 1 else "~/rally-bake/raw/nvdb/96/000000.json.gz")
     shutil.rmtree(OUT, ignore_errors=True)

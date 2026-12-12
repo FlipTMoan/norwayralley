@@ -1,6 +1,6 @@
 # Architecture
 
-_Updated 2026-12-11 (2026-12-11: official wildlife areas — bake_wildlife.py → bundle group wildlife (areas.gtwa), Actors/WildlifeMap, WildlifeAreas.Data, BundleSource.WildlifeAreas, GameController.LoadWildlifeAreas; 2026-12-11: animals in free drive — Gameplay/FreeDriveSectors (road-link sectors ahead of the car, seeded by the road), GameController.FreeDrive, GameController.PlanSector shared by stages and free drive, ActorManager.AddPlaced / ForgetSector / Accept(plan, road); 2026-12-11: ground fog — Core/GroundFog, World/GroundFogField, Presentation/GroundFogRender (injected full-screen pass), GameController.GroundFog, WeatherState.Humidity; 2026-12-11: road types — OverpassQuery v3 / bundle layer roadx, RibbonMesh.BudgetAreas (dense-tile car-park budget), RoadGraphData.Rails / Areas / Paths, RibbonMesh.Areas (AreaPoly, LinePoly: car parks, squares, paths, railway beds as JunctionPatches), RailMesh, RoadMarkings PlainBit / SettsBit in Rally/Road; reindeer, bears and wolves — Actors WildlifeAreas / WildlifeRules (areas, seasons, light, rates, planner, Rudolph), ReindeerMesh / BearMesh / WolfMesh, Rally/AnimalGlow, ActorManager.Accept (not in a tunnel; no road factor), GameController.PlanWildlife; 2026-12-11: TIME picker — Core/TimePicker (seasons, compose, quick picks, SunDay), UI/TimePickerView (season band, day slider, 24 h strip, Painter2D icons), HudController.ShowTimePicker, GameController.Time fills it; 2026-12-11: local cache kept — no eviction, write limit stops writing, version sweep, persist() timing, CLEAR in SETTINGS (see "Unity local cache"); 2026-12-11: far terrain — Geo BundleSource.FarHeights (bundle far/), World/FarTerrain + Rally/TerrainFar, Core/FarView clear-air fog; share links — ShareLinks.State / ParseState / Compose / Address, GameController.Share (link state for the visit, `&at=` start area and pose, address bar once a second, SHARE → BrowserDom.ClipboardWrite); struck animals — CrossingActor Dead state, AnimalPose.Roll, Actors/AnimalBlood, GameController.Wildlife, CarAudio.Impact, CarController.Bump; CHOOSE ROUTE one route list — `#map-list` right of the map with own and tourist rows, `{ev:'route', action:'line'}` → `GameController.ShowSavedLine` → `BrowserDom.MapRouteLine` → `rallyMap.setRouteLine`, `GameController.RouteRow` (ends a, b) / `LinePoints`; CHOOSE ROUTE driving direction — reverse flag on map events, ShareLinks.Osrm(…, reverse), SavedRouteList.FindEitherWay, map arrows; 2026-12-10: QUALITY AUTO: Core AdaptiveQuality / QualityLadder, GameController.Quality, WorldStyleSO.ApplyQuality; smooth tunnel mouths: RoadNetwork.ThroughJoints (grade tie across way joints in NetworkFit), Tunnels.VerticalCurves (tube floor kinks rounded), RoadGraph.Nearest gives no flat-band head start past a way's end (RoadSample.WayEnd); Gameplay SpeedLimitRule (HUD 362 sign from NVDB 105), Recovery / RecoverHint (RECOVER, +5 s, CarController.Shield), WelcomeCard (first-drive card, localStorage rally.welcomed) in GameController.Assist; Core HeadlightBeam + headlight shaping of spot lights in AdditionalLights.hlsl (House, Tree, Fur, Tunnel take the lights too); GameFlow.StartWanted (START ENGINE while loading starts the countdown at WorldReady), GameController.LoadingFraction (one loading bar: start area then start buffer); 2026-12-09: Unity start and frame time: TileAtlas.BlitSlices on WebGL 2, LongKeys comparer, ?probe with ProbeLoop, stepped street-light masts; 2026-12-09: Unity crossings: tube networks (Tunnels.NetworkProfiles, tubeContext across regions), bridge headroom (Bridges.UnderPasses / KeepHeadroom), PreviewCrossings survey; Unity weather and clouds: Core Weather (WeatherState, Forecast, WeatherChoice, SeasonClimate), CloudLook in SceneLook, Geo MetForecast (MET Norway Locationforecast, GeoCache kind "weather" per area and hour), GameController.Weather, SkyAndTime resolves and eases the weather, Rally/Sky two cloud layers, link `&w=`; Unity winter roads and tyres: Core WinterRoads (date, latitude, height, coast → Bare / PackedSnow / Ice), Vehicle TyreGrip (Summer / Winter / Studded on the CarSim surface and brakes), SETTINGS menu (Hud settingsOverlay, HudController.SettingStep, GameController.Settings), link `&tyres=`; Unity houses: every house of a tile (safety caps 6 000 / 3 500), Buildings.BuildSteps and AddColliderSteps, collider squares of 512 m; Unity time of day: Core SunPosition / OsloTime / SceneTime / SceneLook → SceneState, Presentation SkyAndTime the one writer of sun, ambient, fog, sky globals and post exposure (SkyBinder only scrolls clouds), TIME menu and `&t=`, headlight spots by exposure; bundle terrain cells in GTDM version 2, GtdmCell reads versions 1 and 2; Unity banked bends (Roads/Banking, RoadConstants.BankHeight shared by ribbon, carve and IGround; CarSim rides on four wheel contacts and corners faster on a bank); Unity clipmap rings never draw the terrain over a road (lowest band height around a vertex, RoadCoverTests); Unity animals: lifelike moose, muskox herds on Dovrefjell, Rally/Fur (Actors); 2026-12-08: Unity lakes in every tile they cover: wide lakes clipped per tile at the bundle's baked level, lakes with ≥ 50 km of shore in the bundle as pieces; Unity moose in the wildlife zones: the capsule placeholders removed, procedural moose (Actors); CHOOSE ROUTE: map, place search, saved routes and the national tourist routes on one screen in both games; Unity coarse terrain from the bundle: Geo/Bundle GtdmCell, Geo/Dem BundleDem with generated detail, the WCS only for 1 m tiles, which follow the route on a stage (TileScheduler.RouteFineBand 300 m); the JS game reads the live services only, its bundle reader removed; Unity map data bundle reader: Geo/Bundle GtndCell + BundleSource asked first by NvdbSource, NvdbSpeedCameras and OverpassSource; 2026-12-03: Unity Norwegian houses phase 2: Rally/House shader, face UVs and parameters, box gables for notched footprints; phase 1: HouseStyles / HouseStyle / HouseStyleCodec, styles seeded by the OSM id; Overpass water multipolygons with joined rings; 2026-12-02: Unity baked tracks phase 1: BakeFormat "GTNB" records, HeightCodec, IBakeStore + bake.jslib (`rally-bakes`), TileWorld.CaptureTile / OnTileBaked, frozen tiles; 2026-11-30: Unity frame time: per-frame work only when its input changed (water wake, road points, sign reseat via TileWorld.GroundChanged), sign faces in 8-row bands, sign meshes per 128 posts, indexed ground queries; Unity adaptive streaming: StreamRates / StartBuffer, start buffer instead of a fixed start area, route corridor first, behind budget and LOADING AHEAD hold, CPU carve in bands, zone speed only for zone plates; Unity junction clusters as one surface: RibbonMesh.Union (Clipper2 union, PolyTriangulator), medians kept as kerbed holes; Unity taper pieces for merges, cluster corners chamfered with joining ribbons under the pieces, no compound polygon; Unity clusters as per-node pieces with shared seams (PlanMembers, NodePlan.CutAt), ribbon build as time-budgeted iterators with per-build Scratch; Unity junction templates: one piece per junction from the N-arm generator (JunctionKind.Piece, RibbonMesh.AllPieces, PieceDecals overlay + give-way quads), clusters as compound pieces (PlanClusters / PlanCompound), overlapping pieces back to mouths (ResolvePieceOverlaps); Unity road rendering close-out: signed shoulder cover depth (CoverDepth), GiveWayQuad, kerb carve band 8.75 m; Unity road rendering: depth layers for overlapping roads (RibbonMesh.AssignLayers, UV3, Rally/Road depth bias), shoulders on another carriageway left out, JunctionKind.Merge for merges / clusters / arms that cannot be cut, per-corner kerb radii; Unity smooth crossings P3/P5: fillets carved and the car's ground (IJunctionSurfaces, JunctionPatch), rings from their shape, 9/3 before junctions, NVDB stop/give-way, RibbonMesh.BuildSteps; Unity smooth crossings P2: RibbonMesh.Junctions fillets and junction polygons, Crossing kind, RoadMarkings N302 markings in Rally/Road, fold clamp; Unity speed cameras from NVDB: NvdbSpeedCameras, SpeedCameraPlacement / SpeedCameraLayer, SpeedCameraSystem, SpeedFines (2026 rates), WebcamList + webcam.jslib, SpeedCameraHud; Unity traffic signals from NVDB: NvdbSource.FetchSignals, SignalPlacement / SignalCycle / SignalMesh / SignalLayer, RedLightWatch, GameFlow.OnRedLight; Unity junctions from shared OSM nodes: RoadPolyline.Nodes, RoadJunctions table, RibbonMesh.PlanJunctions cuts and main-road shoulder gaps, smooth crossings P1; Unity road joins 2: SmoothThrough pins, RibbonMesh.EndsOnOtherRoads / Curves; 2026-11-22: Unity road joins: RibbonMesh mitres and junction mouths (UV2 in Rally/Road), RoadGraph.SmoothPlan, dependents index, signs after the other tiles' roads, loading view; Unity road regions: RoadRegions, health-based OverpassMirrors with per-server slots, roads before houses, ShowRoads; Unity MY ROUTES: SavedRouteList, RouteTiles / RoutePrefetch / PinningCache, cache pins skipped by LRU, deflate works in WebGL; Unity continuous roads: link roads, survey `-previewContinuity`; Unity overlay data per type with one pause per service: OverlayFetch / ServiceBreakers; Unity road verges: Bioclimate grid, VergeRules / VergeBuilder / VergeMesh / VergeLayer, Rally/Verge; Unity street lights from NVDB: LightPlacement / LightMesh / LightLayer; 2026-11-20: Unity road arrow and finish gate, surface from the drawn road on stages; Unity road tunnels and avalanche galleries, overpass carve rule, ways meeting at one height; Unity solids: footprint push-out, placement check, swept spins; gravel max 120 km/h; Unity game renamed Grand Tour Norway, start screen / LOG bar / MENU; Unity tile seams and streaming frame budget; Unity route map place search; Unity bridges over water: Roads/Bridges + BridgeMesh, deck-aware TileWorld ground; Unity car chooser: eight cars from Art/Cars incl. two buggies, CarSpec per car; 2026-11-19: Unity road signs; JS road splines, junctions and bridges; 2026-11-16 evening: Unity rewrite layers added)._
+_Updated 2026-12-12 (2026-12-12: tunnel split mouths — TunnelMesh.TubeRooms (a tube's faces and solids inside another tube's room left out, portal mouths 8 m out), MouthOpen (mouth never hidden by _GroundClip), joint step rings, SignPlacement.OnOtherRoad; 2026-12-12: tyres on the drawn road — TileWorld.HeightAt takes the top drawn surface: markings decals as JunctionPatches, JunctionPatch.Area (car parks / paths under a carriageway), TopSurface / TopOverPieces A/B, survey PreviewShots -previewTyres (Editor/PreviewTyres.cs); 2026-12-12: houses Phase C — roof overhang from the slope corners, soffit by reversed winding, chimney, collider body ranges (Builder.SolidPos), Rally/House trim/windows/weathering; 2026-12-12: traffic-light controllers — SignalPlacement Adopt / Join / GroupAxes; 2026-12-12: bridge decks never have terrain above them — RoadProfile.UnderDeck in the carve (Eidfjordelv bru); flagpoles and flag days — Core/FlagDays (flag days, Easter, flag hours to sunset), World/Flagpoles (10 % of homes, yard placement, mesh, Props collider, `_FlagUp`), Rally/Flagpole (cloth in the gust field); 2026-12-12: sky, air and grade — Hillaire LUTs, AtmospherePass, AirLook; 2026-12-12: start screen shows the chosen car only, the car is chosen in SETTINGS, StartScreenTests; 2026-12-12: bundle glaciers from NVE — bake_osm.py --glaciers, bake_farice.py --nve; 2026-12-12: snow — SnowSeason.hlsl RallySnowPatch / RallySnowLight (twins SnowCover.Patch, PatchThreshold, PatchFavour), WinterRoads.SpringDays; 2026-12-12: road look — Roads/RoadsideWinter + RoadsideWinterLayer (snow poles, snowbanks), Rally/Roadside, GameController.RoadsideWinter (_RoadWinter, _RoadWeather), Rally/Road winter / wet / cracks / stones, RoadMarkings.UnmarkedBit; 2026-12-12: near scenery — World/Scenery SceneryLayer / SceneryBuilder / SceneryRules / SceneryMesh / PowerLines, Rally/Shore, Rally/Props, Rally/Wire, TileWorld.Scenery, GameController.Scenery, Features.Fences; Water.shader near-bank march and low-sun sky; 2026-12-12: tree variety — World/TreeVariety, broadleaf prototype, meadow ground, grey wolf coat; 2026-12-12: HUD speedometer dial — Core/SpeedDial, UI/SpeedDialView, SETTINGS SPEEDOMETER; 2026-12-11: official wildlife areas — bake_wildlife.py → bundle group wildlife (areas.gtwa), Actors/WildlifeMap, WildlifeAreas.Data, BundleSource.WildlifeAreas, GameController.LoadWildlifeAreas; 2026-12-11: animals in free drive — Gameplay/FreeDriveSectors (road-link sectors ahead of the car, seeded by the road), GameController.FreeDrive, GameController.PlanSector shared by stages and free drive, ActorManager.AddPlaced / ForgetSector / Accept(plan, road); 2026-12-11: ground fog — Core/GroundFog, World/GroundFogField, Presentation/GroundFogRender (injected full-screen pass), GameController.GroundFog, WeatherState.Humidity; 2026-12-11: road types — OverpassQuery v3 / bundle layer roadx, RibbonMesh.BudgetAreas (dense-tile car-park budget), RoadGraphData.Rails / Areas / Paths, RibbonMesh.Areas (AreaPoly, LinePoly: car parks, squares, paths, railway beds as JunctionPatches), RailMesh, RoadMarkings PlainBit / SettsBit in Rally/Road; reindeer, bears and wolves — Actors WildlifeAreas / WildlifeRules (areas, seasons, light, rates, planner, Rudolph), ReindeerMesh / BearMesh / WolfMesh, Rally/AnimalGlow, ActorManager.Accept (not in a tunnel; no road factor), GameController.PlanWildlife; 2026-12-11: TIME picker — Core/TimePicker (seasons, compose, quick picks, SunDay), UI/TimePickerView (season band, day slider, 24 h strip, Painter2D icons), HudController.ShowTimePicker, GameController.Time fills it; 2026-12-11: local cache kept — no eviction, write limit stops writing, version sweep, persist() timing, CLEAR in SETTINGS (see "Unity local cache"); 2026-12-11: far terrain — Geo BundleSource.FarHeights (bundle far/), World/FarTerrain + Rally/TerrainFar, Core/FarView clear-air fog; share links — ShareLinks.State / ParseState / Compose / Address, GameController.Share (link state for the visit, `&at=` start area and pose, address bar once a second, SHARE → BrowserDom.ClipboardWrite); struck animals — CrossingActor Dead state, AnimalPose.Roll, Actors/AnimalBlood, GameController.Wildlife, CarAudio.Impact, CarController.Bump; CHOOSE ROUTE one route list — `#map-list` right of the map with own and tourist rows, `{ev:'route', action:'line'}` → `GameController.ShowSavedLine` → `BrowserDom.MapRouteLine` → `rallyMap.setRouteLine`, `GameController.RouteRow` (ends a, b) / `LinePoints`; CHOOSE ROUTE driving direction — reverse flag on map events, ShareLinks.Osrm(…, reverse), SavedRouteList.FindEitherWay, map arrows; 2026-12-10: QUALITY AUTO: Core AdaptiveQuality / QualityLadder, GameController.Quality, WorldStyleSO.ApplyQuality; smooth tunnel mouths: RoadNetwork.ThroughJoints (grade tie across way joints in NetworkFit), Tunnels.VerticalCurves (tube floor kinks rounded), RoadGraph.Nearest gives no flat-band head start past a way's end (RoadSample.WayEnd); Gameplay SpeedLimitRule (HUD 362 sign from NVDB 105), Recovery / RecoverHint (RECOVER, +5 s, CarController.Shield), WelcomeCard (first-drive card, localStorage rally.welcomed) in GameController.Assist; Core HeadlightBeam + headlight shaping of spot lights in AdditionalLights.hlsl (House, Tree, Fur, Tunnel take the lights too); GameFlow.StartWanted (START ENGINE while loading starts the countdown at WorldReady), GameController.LoadingFraction (one loading bar: start area then start buffer); 2026-12-09: Unity start and frame time: TileAtlas.BlitSlices on WebGL 2, LongKeys comparer, ?probe with ProbeLoop, stepped street-light masts; 2026-12-09: Unity crossings: tube networks (Tunnels.NetworkProfiles, tubeContext across regions), bridge headroom (Bridges.UnderPasses / KeepHeadroom), PreviewCrossings survey; Unity weather and clouds: Core Weather (WeatherState, Forecast, WeatherChoice, SeasonClimate), CloudLook in SceneLook, Geo MetForecast (MET Norway Locationforecast, GeoCache kind "weather" per area and hour), GameController.Weather, SkyAndTime resolves and eases the weather, Rally/Sky two cloud layers, link `&w=`; Unity winter roads and tyres: Core WinterRoads (date, latitude, height, coast → Bare / PackedSnow / Ice), Vehicle TyreGrip (Summer / Winter / Studded on the CarSim surface and brakes), SETTINGS menu (Hud settingsOverlay, HudController.SettingStep, GameController.Settings), link `&tyres=`; Unity houses: every house of a tile (safety caps 6 000 / 3 500), Buildings.BuildSteps and AddColliderSteps, collider squares of 512 m; Unity time of day: Core SunPosition / OsloTime / SceneTime / SceneLook → SceneState, Presentation SkyAndTime the one writer of sun, ambient, fog, sky globals and post exposure (SkyBinder only scrolls clouds), TIME menu and `&t=`, headlight spots by exposure; bundle terrain cells in GTDM version 2, GtdmCell reads versions 1 and 2; Unity banked bends (Roads/Banking, RoadConstants.BankHeight shared by ribbon, carve and IGround; CarSim rides on four wheel contacts and corners faster on a bank); Unity clipmap rings never draw the terrain over a road (lowest band height around a vertex, RoadCoverTests); Unity animals: lifelike moose, muskox herds on Dovrefjell, Rally/Fur (Actors); 2026-12-08: Unity lakes in every tile they cover: wide lakes clipped per tile at the bundle's baked level, lakes with ≥ 50 km of shore in the bundle as pieces; Unity moose in the wildlife zones: the capsule placeholders removed, procedural moose (Actors); CHOOSE ROUTE: map, place search, saved routes and the national tourist routes on one screen in both games; Unity coarse terrain from the bundle: Geo/Bundle GtdmCell, Geo/Dem BundleDem with generated detail, the WCS only for 1 m tiles, which follow the route on a stage (TileScheduler.RouteFineBand 300 m); the JS game reads the live services only, its bundle reader removed; Unity map data bundle reader: Geo/Bundle GtndCell + BundleSource asked first by NvdbSource, NvdbSpeedCameras and OverpassSource; 2026-12-03: Unity Norwegian houses phase 2: Rally/House shader, face UVs and parameters, box gables for notched footprints; phase 1: HouseStyles / HouseStyle / HouseStyleCodec, styles seeded by the OSM id; Overpass water multipolygons with joined rings; 2026-12-02: Unity baked tracks phase 1: BakeFormat "GTNB" records, HeightCodec, IBakeStore + bake.jslib (`rally-bakes`), TileWorld.CaptureTile / OnTileBaked, frozen tiles; 2026-11-30: Unity frame time: per-frame work only when its input changed (water wake, road points, sign reseat via TileWorld.GroundChanged), sign faces in 8-row bands, sign meshes per 128 posts, indexed ground queries; Unity adaptive streaming: StreamRates / StartBuffer, start buffer instead of a fixed start area, route corridor first, behind budget and LOADING AHEAD hold, CPU carve in bands, zone speed only for zone plates; Unity junction clusters as one surface: RibbonMesh.Union (Clipper2 union, PolyTriangulator), medians kept as kerbed holes; Unity taper pieces for merges, cluster corners chamfered with joining ribbons under the pieces, no compound polygon; Unity clusters as per-node pieces with shared seams (PlanMembers, NodePlan.CutAt), ribbon build as time-budgeted iterators with per-build Scratch; Unity junction templates: one piece per junction from the N-arm generator (JunctionKind.Piece, RibbonMesh.AllPieces, PieceDecals overlay + give-way quads), clusters as compound pieces (PlanClusters / PlanCompound), overlapping pieces back to mouths (ResolvePieceOverlaps); Unity road rendering close-out: signed shoulder cover depth (CoverDepth), GiveWayQuad, kerb carve band 8.75 m; Unity road rendering: depth layers for overlapping roads (RibbonMesh.AssignLayers, UV3, Rally/Road depth bias), shoulders on another carriageway left out, JunctionKind.Merge for merges / clusters / arms that cannot be cut, per-corner kerb radii; Unity smooth crossings P3/P5: fillets carved and the car's ground (IJunctionSurfaces, JunctionPatch), rings from their shape, 9/3 before junctions, NVDB stop/give-way, RibbonMesh.BuildSteps; Unity smooth crossings P2: RibbonMesh.Junctions fillets and junction polygons, Crossing kind, RoadMarkings N302 markings in Rally/Road, fold clamp; Unity speed cameras from NVDB: NvdbSpeedCameras, SpeedCameraPlacement / SpeedCameraLayer, SpeedCameraSystem, SpeedFines (2026 rates), WebcamList + webcam.jslib, SpeedCameraHud; Unity traffic signals from NVDB: NvdbSource.FetchSignals, SignalPlacement / SignalCycle / SignalMesh / SignalLayer, RedLightWatch, GameFlow.OnRedLight; Unity junctions from shared OSM nodes: RoadPolyline.Nodes, RoadJunctions table, RibbonMesh.PlanJunctions cuts and main-road shoulder gaps, smooth crossings P1; Unity road joins 2: SmoothThrough pins, RibbonMesh.EndsOnOtherRoads / Curves; 2026-11-22: Unity road joins: RibbonMesh mitres and junction mouths (UV2 in Rally/Road), RoadGraph.SmoothPlan, dependents index, signs after the other tiles' roads, loading view; Unity road regions: RoadRegions, health-based OverpassMirrors with per-server slots, roads before houses, ShowRoads; Unity MY ROUTES: SavedRouteList, RouteTiles / RoutePrefetch / PinningCache, cache pins skipped by LRU, deflate works in WebGL; Unity continuous roads: link roads, survey `-previewContinuity`; Unity overlay data per type with one pause per service: OverlayFetch / ServiceBreakers; Unity road verges: Bioclimate grid, VergeRules / VergeBuilder / VergeMesh / VergeLayer, Rally/Verge; Unity street lights from NVDB: LightPlacement / LightMesh / LightLayer; 2026-11-20: Unity road arrow and finish gate, surface from the drawn road on stages; Unity road tunnels and avalanche galleries, overpass carve rule, ways meeting at one height; Unity solids: footprint push-out, placement check, swept spins; gravel max 120 km/h; Unity game renamed Grand Tour Norway, start screen / LOG bar / MENU; Unity tile seams and streaming frame budget; Unity route map place search; Unity bridges over water: Roads/Bridges + BridgeMesh, deck-aware TileWorld ground; Unity car chooser: eight cars from Art/Cars incl. two buggies, CarSpec per car; 2026-11-19: Unity road signs; JS road splines, junctions and bridges; 2026-11-16 evening: Unity rewrite layers added)._
 
 Retro Norway Rally is a static, browser-only Three.js game, kept in
 `legacy-js/` while the Unity/WebAssembly rewrite grows in `unity/`
@@ -202,7 +202,7 @@ flowchart TB
 |---|---|
 | Core | EPSG:25833 frame, floating origin (rebases every 2048 m), the `HeightGrid` ground truth, `IGround`, road profile constants, seeded RNG, log. |
 | Geo | Every geodata request with the JS URL formats, the map data bundle asked before NVDB and Overpass (`BundleSource`, GTND cells), the coarse terrain from the bundle's GTDM cells with generated detail (`BundleDem` over `KartverketDem`, which keeps the 1 m tiles and anything outside the bundle), the IndexedDB cache **shared with the JS game** (same database; a hit that fails its type's signature check is dropped and fetched again; the jslib bridges read pointers unsigned, `>>> 0`, as the heap may grow to 4 GB), circuit breakers, fakes for tests. |
-| World | Tile streaming (`TileScheduler`: coarse rings, 1 m tiles around the roads near the car or, on a stage, 300 m each side of the route ahead), "Full GPU" ground: heightmaps in a texture array, geometry clipmap with vertex displacement (rings coarser than 2 m give a vertex beside a road's carved band the lowest band height around it, so terrain is never drawn over the road), compute carve (Burst job fallback), landcover splats with tree line and snow line, GPU scatter of species-typed trees drawn with `RenderMeshIndirect`, water (lakes, rivers, sea, wake), extruded OSM buildings, road tunnels kept under the natural ground when seen from outside (Rally/Tunnel `_GroundClip`), short dead-end accesses left out of the road regions (`RoadStubs`), real road signs (NVDB plates placed on the shoulders, Norwegian faces painted into a shared atlas, one mesh per near tile), street lights (NVDB light points, masts and lit stretches beside the drawn road, one mesh per near tile), traffic signals (NVDB plants, poles and heads beside the drawn road on a simulated cycle; poles, arms and housings in one mesh per near tile, the lamps in a second whose colours change with the phase), road-verge grass, wildflowers and bushes by bioclimatic region (64 m cells near the camera, plants put on the drawn ground by the shader), physics colliders (buildings: one MeshCollider per 512 m square, added over frames; pooled tree capsules, sign posts and light masts as props, water triggers), procedural sky. |
+| World | Tile streaming (`TileScheduler`: coarse rings, 1 m tiles around the roads near the car or, on a stage, 300 m each side of the route ahead), "Full GPU" ground: heightmaps in a texture array, geometry clipmap with vertex displacement (rings coarser than 2 m give a vertex beside a road's carved band the lowest band height around it, so terrain is never drawn over the road), compute carve (Burst job fallback), landcover splats with tree line and snow line, GPU scatter of species-typed trees drawn with `RenderMeshIndirect` (six prototypes incl. broadleaf by bioclimatic zone; every tree its own shape in the vertex shader from a UTM hash, `TreeVariety`: no extra meshes or draws), water (lakes, rivers, sea, wake), extruded OSM buildings, road tunnels kept under the natural ground when seen from outside (Rally/Tunnel `_GroundClip`), short dead-end accesses left out of the road regions (`RoadStubs`), real road signs (NVDB plates placed on the shoulders, Norwegian faces painted into a shared atlas, one mesh per near tile), street lights (NVDB light points, masts and lit stretches beside the drawn road, one mesh per near tile), traffic signals (NVDB plants, poles and heads beside the drawn road on a simulated cycle; poles, arms and housings in one mesh per near tile, the lamps in a second whose colours change with the phase), road-verge grass, wildflowers and bushes by bioclimatic region (64 m cells near the camera, plants put on the drawn ground by the shader), physics colliders (buildings: one MeshCollider per 512 m square, added over frames; pooled tree capsules, sign posts and light masts as props, water triggers), procedural sky. |
 | Roads | OSM road graph with NVDB attributes (surface, width per sample: `RoadWidths`), grading, banked bends (`Banking`: superelevation from radius and speed, run-off ≤ 0.25 %/m, flat at junctions; one cross section `RoadConstants.BankHeight` for ribbon, carve and the car's ground), carve segments, ribbon meshes, `Nearest` (all roads, on the ground, or bridge decks). Bridges: spans from `bridge=*` or a water crossing, deck profile (bank to bank, clearance, ramps, N100 headroom over roads passing under it: `Bridges.KeepHeadroom`), one deck/rail/pier mesh per tile with a rail/pier collider; spans carve nothing and the car's ground (`TileWorld`, an `ILayeredGround`) is the deck while the car is up on it. Tunnels: `tunnel=yes` ways are tubes; tube ways that meet only each other are one tube network (`Tunnels.NetworkProfiles`: portals where another road meets it, joints solved in between, tubes of neighbouring regions read in), graded straight between its portals (under the sea 40 m down, under land with 5 m of ground over the roof; kinks rounded into vertical curves, `Tunnels.VerticalCurves`), carve nothing (the mountain stays), drawn as tube + lamps + portals (Rally/Tunnel), solid walls; the car's ground is the floor while it is below the roof, the terrain shader cuts holes at portals; avalanche galleries are roofed roads. Ways that share an OSM node meet at one height (node registry). Joins: two ways of one road are smoothed together through their joint (`RoadGraph.SmoothPlan`), runs ending at one point share a mitred end cross-section, centre dashes are centred on every way end; junctions come from the OSM nodes the runs share (`RoadPolyline.Nodes` → `RoadJunctions`): at a Priority node the through pair stays unbroken, every other arm ends at a cut past its corner fillets (circles tangent to both carriageway edges, norm radii; the polygons are the car's ground and are carved, `IJunctionSurfaces`) and a mouth polygon fills between the cut and the main road, whose shoulder is left out exactly between the tangent points; a Crossing node (no through road) gets one polygon (`RibbonMesh.Junctions.cs`); markings by N302 (`RoadMarkings`: centre line by limit and sight, 9/3 within L_s before junctions, give-way lines, stop/give-way from NVDB plates 204/202, dashed edge line across mouths); roundabout rings also found from their shape (circle fit, `RoadGraph.FindRings`); the ribbon is built over two frames (`RibbonMesh.BuildSteps`); other nodes fall back to mouths from `Covered` (`RibbonMesh.Mouths`, `EndsOnOtherRoads`, UV2 in Rally/Road); pinned nodes stay exactly on OSM (`ProfileGrader.SmoothThrough`); tight curves get stations on a Catmull-Rom curve between the 5 m samples (`RibbonMesh.Curves`). |
 | Track | Stage line (4 m samples, segment-nearest), pace notes (positive = left in Unity's frame), the seeded `RoadWalk` endless-stage generator. |
 | Vehicle | Faithful port of `car.js` as a pure `CarSim` (the body on the mean of four tyre-envelope contacts, banked bends add lateral grip: `ChassisGround`, `BankLateral`) + PhysX overlap collisions, water triggers, per-system damage (engine, steering, suspension corners, radiator, body, windscreen, lights) feeding back into the sim, GPU dents, particles, lights, audio. The garage: one `CarSpec` per car (mass, power, gears, driven wheels, grip, travel, turbo lag, body box measured off the model) and `Garage` (wire ids, names, credits, card stats). |
@@ -225,7 +225,9 @@ stamp, the last 24 cells kept decoded). It rebuilds the live answer for the aske
 `lokasjon` from the baked side / direction / road-user group or the whole stored `lokasjon` of speed cameras,
 `relasjoner`) and Overpass `elements` (ways with geometry and tags, multipolygon relations with outer / inner member
 ways; the road answer in the slim cached shape), every object whose bounding box meets the box, each id once, ways
-before relations by id. The parsers are unchanged.
+before relations by id. The parsers are unchanged. (2026-12-12) The land-cover layer's `natural=glacier` areas and the far
+glacier cover (`farice/`) are baked from NVE's official 2018–19 glacier inventory (`bake_osm.py --glaciers`,
+`bake_farice.py --nve`; NLOD), not from OSM, with the same tags, so no reader changed.
 
 ```mermaid
 flowchart LR
@@ -290,6 +292,29 @@ flowchart LR
   N[near Clipmap square + tile tables] -->|discard where near draws| S
   F -->|FarView.Active| K[SkyAndTime fog density<br/>clear air 2.5e-5]
 ```
+
+### Unity sky, air and grade (2026-12-12)
+
+The Hillaire atmosphere (`tasks/plan_20261212_sky.md`). `SkyAndTime` owns the tables and drives the air pass; everything is
+fragment blits and one full-screen pass, so WebGPU and WebGL 2 share the path.
+
+```mermaid
+flowchart LR
+  W[WeatherState<br/>MET / climate / preset] --> AL[Core/AirLook<br/>haze · cloud shadow · slope mist · grade]
+  SAT[SkyAndTime.UpdateAir] --> L[AtmosphereLuts<br/>transmittance 256×64 · multi-scatter 32×32<br/>sky view 192×108 · aerial atlas 1024×32]
+  AL --> SAT
+  L -->|_AtmoSkyView| SKY[Rally/Sky<br/>sun · moon · aurora · clouds on top]
+  L -->|_AtmoAerial| AP[AtmospherePass<br/>full screen, before ground fog<br/>aerial perspective · cloud shadows · mist]
+  SAT -->|FarView.FogDensity aerial| FOG[URP exp² fog = weather haze only]
+  FOG --> AP
+  AP --> GF[GroundFogPass] --> PP[post: split toning · bloom · ACES]
+  SAT -->|AirLook.Grade| PP
+```
+
+- The aerial atlas is camera-centred (distance × azimuth from the sun × elevation), not frustum froxels: any surface with
+  a world position finds its air without the screen.
+- Cost: the per-frame tables are ~50 k texels (sky view 30 steps, atlas 12 steps); the pass is one depth read, two atlas
+  taps, two noise taps, and one more (plus an erf) only in mist weather. `&atmo=0` is the A/B switch.
 
 ### Unity memory in the browser (2026-11-23)
 
@@ -503,8 +528,10 @@ never a facing. `NvdbSource.FetchSignals` asks for the three types per tile (60 
 signals", NVDB pause, GeoCache) and joins heads → points → plants by their relations. `SignalPlacement` keeps a plant whose
 centre is in the tile: poles where NVDB has them, moved straight out when they land on a road's flat band; vehicle heads face
 the traffic approaching the plant's centre on the pole's nearest road (or keeping right past it at a crossing); conflict
-groups by approach axis; a plant without registered points (most Oslo municipal plants) gets a pole on the right of each road
-arm found round its centre. `SignalCycle` runs every plant from a deterministic offset (50 s: red+amber 1.5 s, green 18 s,
+groups by approach axis (two widest gaps between the axes); the pieces NVDB splits one junction into (plants without points,
+points without a plant, one plant per pole) within 30 m run as one controller (2026-12-12); a controller without any
+registered points gets a pole on the right of each road arm found round its centre. `SignalCycle` runs every controller from
+a deterministic offset (50 s: red+amber 1.5 s, green 18 s,
 amber 3 s, red; the other group half a cycle later); tunnel / level-crossing plants stay dark (red flash only when switched
 on). `GameController.CheckRedLights` feeds the car's frame step to `RedLightWatch`.
 
@@ -563,6 +590,46 @@ flowchart LR
 The vertex shader looks up the drawn ground at each plant's root (`TerrainGround.hlsl`), so the meshes hold no heights and
 survive re-carves; WebGL 2 needs nothing beyond what the clipmap already uses.
 
+### Unity near scenery: shores, boulders, reeds, fences, power lines (2026-12-12)
+
+```mermaid
+flowchart LR
+  VW[TileVergeWorld<br/>roads · carved ground · cover ·<br/>trunks · posts · houses] --> SW[TileSceneryWorld]
+  WA[TileWorld.WaterAround<br/>lake outlines + levels] --> SW
+  FA[TileWorld.FeaturesAt<br/>fields · fences · power lines] --> SW
+  SW --> B[SceneryBuilder<br/>one 128 m cell]
+  R[SceneryRules<br/>shore weights · boulder chance ·<br/>reeds · fence share · sag] --> B
+  B --> M[SceneryMesh<br/>shore patch · props · wires]
+  B --> VM[VergeMesh<br/>reed cards]
+  FA --> PL[PowerLines<br/>per coarse tile ≤ 2.6 km]
+  PL --> M
+  M --> L[SceneryLayer<br/>cells ≤ 300 m, WorkBudget, Invalidate]
+  VM --> L
+  L --> SH[Rally/Shore · Rally/Props · Rally/Wire · Rally/Verge<br/>ground lookup at each root, rank fade, season snow]
+```
+
+Like the verges, the meshes hold no ground heights: each vertex carries its root and the shaders read the drawn ground
+(`TerrainGround.hlsl`). The shore patch blends over the terrain before the water (Transparent−60), so the terrain shader is
+unchanged. Fences come from field borders near roads and, after a re-bake, from `barrier=fence` in bundle layer `osmp`.
+
+### Unity road look: snow poles, snowbanks, winter and wet asphalt (2026-12-12)
+
+```mermaid
+flowchart LR
+  BR[GameController.BuildRibbon<br/>tile's RoadPolylines] --> RW[Roads/RoadsideWinter<br/>Poles: 25 m lattice on the way's S · Banks: stations]
+  RW --> L[Roads/RoadsideWinterLayer<br/>per tile: pole feet + bank stations]
+  L -->|near the car, in season, WorkBudget| M[pole / bank meshes<br/>children of the ribbon · Rally/Roadside]
+  UW[GameController.RoadsideWinter<br/>date, place, weather once a second] -->|SetSeason| L
+  UW -->|_RoadWinter · _RoadWeather| RS[Rally/Road<br/>packed snow, ice, wet, slush]
+  UW --> RSD[Rally/Roadside<br/>bank height = cover × fresh snow]
+  SS[_SnowSeason] --> RS
+  SS --> RSD
+```
+
+Pole feet and bank stations are derived from the ribbon's runs (seeded by the OSM way and its S, owned by the tile the foot
+lies in); the meshes are made only near the car and dropped out of range or season. Nothing is solid: the car's ground and the
+carve do not change. `RoadMarkings.UnmarkedBit` (64) leaves residential and service streets without centre and edge lines.
+
 ### Unity bridges (2026-11-20)
 
 ```mermaid
@@ -573,7 +640,7 @@ flowchart LR
   G -->|bridge=* or wet core ≥ 6 m| S[spans + piers<br/>Bridges.WetCore / MarkSpans]
   S --> PR[BridgeRaw → grade → junctions → ApplyProfile<br/>bank to bank, arch, clearance lift]
   PR --> SEG[segments: Bridge flag]
-  SEG --> C[CollectCarveSegments<br/>DeckOnly: wins cells, carves nothing]
+  SEG --> C[CollectCarveSegments<br/>DeckOnly: wins cells, only cuts what stands above the deck]
   SEG --> N[Nearest Any / Ground / Deck]
   PR --> M[BridgeMesh: slab · kerbs · rails · piers<br/>+ rail/pier MeshCollider]
   N --> TW[TileWorld HeightAt / WaterAt / SurfaceAt<br/>deck if ReferenceY ≥ deck − 1 m]
@@ -608,8 +675,8 @@ flowchart LR
   T --> E[NetworkFit per road region: one height per shared node<br/>tubes and decks fixed (2026-11-27)]
   R --> E
   E --> SEG[segments: Tunnel / Bridge flags]
-  SEG --> C[CollectCarveSegments<br/>TunnelOnly · DeckOnly: layer claims<br/>beat ground roads only within PassOver]
-  SEG --> TM[TunnelMesh: tube · lamps · portals · galleries<br/>+ wall MeshCollider]
+  SEG --> C[CollectCarveSegments<br/>TunnelOnly · DeckOnly: layer claims<br/>beat ground roads only within PassOver,<br/>a deck never has ground above it]
+  SEG --> TM[TunnelMesh: tube · lamps · portals · galleries<br/>+ wall MeshCollider<br/>TubeRooms: overlapping tubes one room,<br/>mouth 12 m never ground-clipped (2026-12-12)]
   SEG --> H[TileWorld.UpdateTunnelHoles → _TunnelA/_TunnelB<br/>TerrainClipmap TunnelClip discards]
   SEG --> Q[TileWorld.TunnelAt / HeightAt<br/>floor while ReferenceY below the roof]
   Q --> CAR[CarController · CameraRig.KeepInTunnel]
@@ -1004,8 +1071,9 @@ flowchart LR
     PF --> SB[SceneBuilder]
     SB -->|CarPrefabs in chooser order| GC[GameController]
     SB -->|wire id → prefab| GV[GhostCarView]
-    PNG --> HUD[HudController car cards]
-    HUD -->|CarClicked / ← →| GC
+    PNG --> HUD[HudController.SetCarShown:<br/>start-screen car panel + SETTINGS CAR thumbnail]
+    SETR[SETTINGS → CAR row<br/>click / ← → / Enter] -->|SettingStep carBtn| GC
+    HUD -->|panel click: OpenSettingsAt carBtn| SETR
     GC -->|ChooseCar: localStorage rally.car,<br/>respawn on the line, Session.Kind| NET[Session state packets k=id]
     NET --> GV
     SPEC[CarSpec.For kind + Garage] --> GC
@@ -1050,13 +1118,38 @@ flowchart LR
   F --> S[HouseStyle<br/>~19 B of indices]
   S --> M[Buildings.Build: colours, storeys → eaves, pitch, flat or gable]
   S --> C[HouseStyleCodec<br/>columns · deltas · deflate]
-  M --> H[Rally/House shader<br/>boards · windows · door · plinth · roof covering]
+  M --> H[Rally/House shader<br/>boards · trim · mullioned windows · sills · door · plinth · roof covering · soffit · weathering]
+  M --> D[overhang: slope corners moved out<br/>underside = same corners wound back<br/>chimney 20 vertices<br/>collider = body only]
 ```
 
 `Buildings.Build` builds a near-rectangular footprint (≥ 85 % of its oriented box) as that box with a gable, an L/T outline
 under cross gables (`RoofParts`: ≤ 6 rectangles from slabs of the outline, wings run into the main roof), writes each face's
 metres (UV0) and its parameters (UV1: code, trim, eaves, gable rise; UV2: storey height, window spacing, length, door), and
 `Rally/House` (Resources/House) draws the facade from them with no textures, fading the patterns by pixel size.
+
+Phase C of the scenery plan (2026-12-12, plan_20261212_houses): the roof overhangs its walls (`HouseStyles.OverhangM`, houses
+0.4–0.65 m) with **no new vertices** — each slope's four corners move out along the wall normal and down the roof plane, the
+soffit is the same corners indexed again with the opposite winding (Rally/House flips the normal where it sees a roof from
+below) — and older houses with `HouseStyle.Chimney` get a 20-vertex chimney on the main ridge. Each house is laid out as
+[body][decoration] in vertices and indices; the MeshCollider takes the body ranges only and puts the moved corners back on the
+wall line (`Builder.SolidPos`), so the car's solid is the footprint as before. The face code adds weathering (+16384 × 0–3,
+`HouseStyles.Weathering`) and the pane layout (+65536 × 0–3, `PaneVariant`); the Christmas variant is read as
+`(code / 2048) mod 8`.
+
+Flagpoles (2026-12-12, plan_20261212_flagpoles) ride on the same build: `Buildings.Build` collects the houses that want one
+(`Flagpoles.WantsPole`, 10 % of detached houses, farmhouses and cabins by the OSM id) and `Flagpoles.Place` puts each in the
+yard clear of every `FootprintBox`, road shoulder and garden spruce; the tile's pole mesh and a Props-layer prism collider
+hang under the houses object. Whether the flag flies is one global, set from the game clock each frame:
+
+```mermaid
+flowchart LR
+  SKY[SkyAndTime.Utc + start lat/lon] --> FD[FlagDays.FlagUp<br/>flag day? 08/09 → sunset, ≤ 21:00<br/>north Nov–Feb 10–15]
+  FD --> SY[Flagpoles.Sync → _FlagUp]
+  B[Buildings.Build] --> P[Flagpoles.Place → Pole list] --> M[mesh per tile + Props collider]
+  SY --> SH[Rally/Flagpole: cloth laid out<br/>in the gust field, or collapsed]
+  M --> SH
+  W[_RallyWind / RallyGust] --> SH
+```
 
 ### Unity start screen, LOG bar and MENU (2026-11-20)
 
@@ -1068,7 +1161,7 @@ flowchart LR
     BTM -->|map open: close it; help open: close it| BTM
     BTM -->|Countdown / Racing / Finished| TM[ToMenu: ResetToStart + flow.ToMenu → Intro]
     TM --> SS
-    SS -->|cards, CHOOSE ROUTE, GEARBOX, SLIDING, rooms| GC[GameController]
+    SS -->|CHOOSE ROUTE, SETTINGS, SHARE, HELP, rooms| GC[GameController]
     GC -->|START ENGINE| CD[Countdown on the same stage]
     SCH[TileScheduler tiles + RoadGraph.HasTile] -->|CountStreaming every 0.25 s:<br/>start area while Loading, every wanted tile after| PB[LogWindow.SetProgress → LOG bar]
     LOG[RallyLog.Written WARN/ERR] -->|count while minimised| PB
@@ -1076,8 +1169,26 @@ flowchart LR
 
 The start screen is one column inside a ScrollView (min-height = viewport, so it centres when it fits and scrolls when
 it does not). The panel scales with width and height alike (`RallyPanel.match` 0.5); `.narrow` (panel narrower than 900
-units, phones in portrait) moves the HUD buttons under the clock and wraps the car cards 4 + 4. The log window starts
-minimised; F2 or a click on the LOG bar opens it.
+units, phones in portrait) moves the HUD buttons under the clock and shrinks the car panel. The log window starts
+minimised; F2 or a click on the LOG bar opens it. Since 2026-12-12 (`tasks/plan_20261212_startscreen.md`) each function has
+one place: the start screen shows the chosen car (`carShown`, a click → `HudController.OpenSettingsAt("carBtn")`) and a
+winter tyre notice (→ `tyresBtn`); car, tyres, TIME and the cache are SETTINGS rows only (`StartScreenTests` checks the UXML).
+
+Speedometer (2026-12-12, `tasks/plan_20261212_speedo.md`): `HudController` inserts a `SpeedDialView` (Rally.UI) next to the
+digital row inside `speedo` (with the 362 sign); the class `dialMode` on the HUD root picks the dial or the digital row,
+`touch` (from `BrowserDom.TouchUi`) moves the dial between the thumb buttons (Hud.uss). The scale, sweep, easing and the
+setting are pure (`Core/SpeedDial`, EditMode tests).
+
+```mermaid
+flowchart LR
+  CAR[CarState speed / rpm<br/>CarSpec TopSpeed, Redline] --> HF[HudFrame]
+  HF --> HC[HudController.Show]
+  HC -->|dialMode| SD[SpeedDialView.Set<br/>SpeedDial.Ease needle]
+  SD --> FACE[face: Painter2D ticks, rpm track, gear box<br/>repainted on resize / scale]
+  SD --> NEEDLE[needle layer: rpm arc, needle, hub<br/>repainted when it moves]
+  SD --> LBL[Labels: numbers, km/h, gear]
+  SET[SETTINGS SPEEDOMETER<br/>localStorage rally.speedo] --> HC
+```
 
 ### Time of day and the light (Unity, 2026-12-09)
 
@@ -1160,14 +1271,15 @@ flowchart LR
   POS[car position<br/>latitude · height] --> WR
   BIO[Bioclimate section O2/O3<br/>= oceanic coast] --> WR
   WR -->|Bare / PackedSnow / Ice<br/>once a second| GC[GameController.Settings]
-  SET[SETTINGS menu · tyre offer on the start screen<br/>localStorage rally.tyres · link &tyres=] -->|Summer / Winter / Studded| GC
+  SET[SETTINGS menu · start-screen notice opens it on TYRES<br/>localStorage rally.tyres · link &tyres=] -->|Summer / Winter / Studded| GC
   GC -->|CarController.Winter, .Tyres → CarInput| SIM[CarSim.Step]
   SIM --> TG[TyreGrip.Apply<br/>Mu × · Brake × · Loose +]
   GC --> HUD[HUD road hint<br/>PACKED SNOW · WINTER TYRES]
 ```
 
 `WinterRoads.At(date, lat, height, coastal)` is a climate guess (plan §3.1: a snow season window centred on 15 February,
-longer north and high, shorter on the oceanic coast, ×0.8 for roads); there is no weather or road-class input yet and
+longer north and high, shorter on the oceanic coast, ×0.8 for roads; from mid-February `SpringDays(lat)` shorter in the
+south, 2026-12-12, the same for the ground's `SnowCover`); there is no weather or road-class input yet and
 no snow is drawn (phase 3). `TyreGrip` is the only place the tyres touch the physics: on a wintry road asphalt and
 gravel alike take the asphalt grip × `Mu`, the brakes (21 m/s², not grip-limited on a summer road) × `Brake`, and the
 surface's looseness + `Loose`; a bare road is the old physics bit for bit (studs: ×0.97 grip, ×0.92 brakes on dry

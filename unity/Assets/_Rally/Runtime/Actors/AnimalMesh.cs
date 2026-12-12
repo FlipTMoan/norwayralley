@@ -45,12 +45,12 @@ namespace Rally.Actors
         {
             float h = math.frac(math.sin(math.dot(p, new float3(12.9898f, 78.233f, 37.719f))) * 43758.5453f) * 2f - 1f;
             float k = 1f + amount * h;
-            return new Color32((byte)math.clamp(col.r * k, 0, 255), (byte)math.clamp(col.g * k, 0, 255), (byte)math.clamp(col.b * k, 0, 255), 0);
+            return new Color32((byte)math.clamp(col.r * k, 0, 255), (byte)math.clamp(col.g * k, 0, 255), (byte)math.clamp(col.b * k, 0, 255), col.a);
         }
 
         public int Vert(float3 p, BoneWeight bw, Color32 col)
         {
-            v.Add(p); c.Add(new Color32(col.r, col.g, col.b, 0)); w.Add(bw);
+            v.Add(p); c.Add(col); w.Add(bw);   // alpha: Rally/Fur's grizzle (banded guard hairs, the wolf's back; 0 = plain coat)
             uv0.Add(new Vector2(p.x, p.y)); uv1.Add(new Vector2(p.z, Shag));
             return v.Count - 1;
         }

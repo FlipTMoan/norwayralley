@@ -11,9 +11,10 @@ namespace Rally.World
     /// over <see cref="Shoulder"/> (corridor.js profileHeight with the rim equal to the ground). A building
     /// pad (terrain.js flattenPad) is the same thing with A == B, HalfWidth = radius and Shoulder = blend.
     /// <see cref="Flags"/> <see cref="DeckOnly"/>: a bridge span. It takes part in "nearest wins" like a road (out to its
-    /// <see cref="Reach"/>), but a cell it wins keeps the natural ground: nothing under a bridge is carved, and an approach
-    /// road's carve ends where the deck is nearer (the abutment), instead of filling the river with its end cap. The deck's
-    /// footprint (<see cref="HalfWidth"/>) is marked 128 on the mask so no tree grows through it.
+    /// <see cref="Reach"/>), but a cell it wins keeps the natural ground (<see cref="RoadProfile.UnderDeck"/>: only cut where
+    /// it would stand above the deck, never filled): nothing under a bridge is carved up, and an approach road's carve ends
+    /// where the deck is nearer (the abutment), instead of filling the river with its end cap. The deck's footprint
+    /// (<see cref="HalfWidth"/>) is marked 128 on the mask so no tree grows through it.
     /// <see cref="TunnelOnly"/>: a road tunnel, the same claim (the mountain over a tunnel stays as it is and the approach's
     /// cutting ends at the portal); its footprint is masked only where the rock over it is thin (no trees on a portal).
     /// A layer segment (either flag) only takes a cell from a road on the ground whose height there is within
@@ -105,6 +106,16 @@ namespace Rally.World
             if (d < halfWidth + w) return math.lerp(roadY, ground, Smoothstep((d - halfWidth) / w));
             return ground;
         }
+
+        /// <summary>
+        /// The ground a bridge deck leaves in a cell it wins (CarveJob, Carve.compute): the natural ground, but never above the deck —
+        /// on the slab (<paramref name="d"/> within <paramref name="halfWidth"/>) at most its underside, beyond it a cutting (<see cref="Height"/>)
+        /// from the deck top back up to the natural ground, as an abutment set into a bank. Never filled: the river or the valley under
+        /// a span stays as it is. The networks are fitted on the 20 m DTM while the fine tiles draw the 1 m one, so a bank can stand
+        /// higher than the deck was graded (Eidfjordelv bru, 2026-12-12: 1.3 m over the deck at its abutment).
+        /// </summary>
+        public static float UnderDeck(float deckTop, float ground, float d, float halfWidth)
+            => math.min(ground, d <= halfWidth ? deckTop - RoadConstants.DeckThickness : Height(deckTop, ground, d, halfWidth, RoadConstants.Feather));
     }
 
     /// <summary>Carriageway half width and cut-through half width (metres) of a road way (or of a stretch of it: the width changes along a
@@ -167,6 +178,8 @@ namespace Rally.World
     {
         /// <summary>Inside a junction polygon (its carriageway or shoulder): its drawn height (lift included) and surface.</summary>
         bool JunctionSurfaceAt(Utm33 p, out float y, out Surface surface);
+        /// <summary>As above; <paramref name="area"/>: the polygon is a car park, square, path or railway bed, not a junction piece.</summary>
+        bool JunctionSurfaceAt(Utm33 p, out float y, out Surface surface, out bool area);
         /// <summary>The nearest junction kerb line nearer than <paramref name="limit"/>: its distance and its carve height (terrace, ROAD_LIFT and CarveLift included).</summary>
         bool NearestJunctionKerb(Utm33 p, double limit, out double distance, out float terraceY);
     }

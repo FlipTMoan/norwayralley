@@ -5,7 +5,8 @@ namespace Rally.World
     /// <summary>
     /// The tree prototypes the scatter draws, one per species, assigned in the editor (fields only).
     /// Index order is fixed because the scatter writes it into every instance:
-    ///   0 spruce, 1 pine, 2 birch, 3 mountain birch (fjellbjørk, near the tree line), 4 shrub (above it).
+    ///   0 spruce, 1 pine, 2 birch, 3 mountain birch (fjellbjørk, near the tree line), 4 shrub (above it), 5 broadleaf (aspen,
+    ///   grey alder, rowan and garden trees, 2026-12-12: TreeVariety.Broadleaf).
     /// Each prototype has three LOD meshes and a billboard impostor for LOD 3 (Editor/TreeBuilder generates all of
     /// them, with their own LOD distances); the materials use Rally/Tree (wind, per-instance tint and snow) — see
     /// unity/README-world.md.
@@ -28,8 +29,8 @@ namespace Rally.World
             public Vector4 LodDistances;
         }
 
-        public const int SpeciesCount = 5;
-        public const int Spruce = 0, Pine = 1, Birch = 2, MountainBirch = 3, Shrub = 4;
+        public const int SpeciesCount = 6;
+        public const int Spruce = 0, Pine = 1, Birch = 2, MountainBirch = 3, Shrub = 4, Broadleaf = 5;
         public const int Lods = 4;   // 3 meshes + billboard
 
         public Prototype[] Prototypes = new Prototype[SpeciesCount];

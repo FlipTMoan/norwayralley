@@ -320,6 +320,33 @@ namespace Rally.World
         public static float HeightJitter(VergeKind kind, int2 lattice)
             => IsShrub(kind) || kind == VergeKind.Mown ? 1f : 0.75f + 0.5f * Rand(lattice, 17);
 
+        /// <summary>
+        /// The sward's tussocks (2026-12-12, scenery plan Phase E): grass height × 0.72–1.28 by a 2 m noise fixed in UTM, so the
+        /// grass grows in taller clumps and lower hollows instead of one even height (on top of <see cref="HeightJitter"/>).
+        /// </summary>
+        public static float Tussock(float2 q) => 0.72f + 0.56f * VNoise(q + 53.1f, 2f);
+
+        /// <summary>
+        /// Grass blade colour × this (2026-12-12): yellow-green ↔ blue-green in 8 m patches, ±15 % per plant, about one plant in eight a
+        /// straw stem (last year's grass, seed heads) and one in twelve a darker green, so the sward is not one green.
+        /// </summary>
+        public static Color BladeTint(int2 lattice, float2 q)
+        {
+            float patch = VNoise(q + 17.3f, 8f), r = Rand(lattice, 18);
+            // Channels at most 1 (the tint is stored as Color32): the hue moves by taking from the other channels.
+            var c = Color.Lerp(new Color(1.0f, 0.95f, 0.66f), new Color(0.78f, 0.92f, 0.94f), math.smoothstep(0.25f, 0.75f, patch));
+            c *= 0.85f + 0.15f * Rand(lattice, 19);
+            return r < 0.12f ? new Color(1.0f, 0.86f, 0.52f) : r < 0.2f ? new Color(0.72f, 0.84f, 0.62f) : c;   // straw stems, a darker green
+        }
+
+        /// <summary>
+        /// Flower clusters (2026-12-12): 0..1 over 1–2 m clumps. Inside a drift flowers stand where this is over
+        /// <see cref="ClusterIn"/>, with grass between the clumps; just outside a drift a few small clumps where it is over
+        /// <see cref="ClusterOut"/> — groups, not an even spread.
+        /// </summary>
+        public static float Cluster(float2 q) => 0.7f * VNoise(q + 71.9f, 2f) + 0.3f * VNoise(q + 3.3f, 1f);
+        public const float ClusterIn = 0.4f, ClusterOut = 0.68f, ClusterReach = 1.7f;
+
         public static bool Herb(in VergeSite s, int2 lattice, float2 q, out VergeKind kind, out float scale, out Color tint)
         {
             kind = VergeKind.Mown; scale = 1f; tint = Color.white;
@@ -332,11 +359,11 @@ namespace Rally.World
             float r = Rand(lattice, 11);
             float size = 0.8f + 0.4f * Rand(lattice, 12);
             float shade = 0.9f + 0.2f * Rand(lattice, 13);
-            tint = pal.GrassTint * shade;
+            tint = pal.GrassTint * shade * BladeTint(lattice, q);
             if (s.Edge < mown)
             {
                 if (r > density) return false;
-                kind = pal.Mown; scale = size;
+                kind = pal.Mown; scale = size * (0.85f + 0.15f * Tussock(q));   // mown: shorter tussocks
                 return true;
             }
             if (s.Edge >= tall + 2f) return false;
@@ -344,7 +371,8 @@ namespace Rally.World
             if (r > density * fade) return false;
             float share = s.Snow || rock ? 0f : pal.FlowerShare * (Forest(s) ? 0.6f : 1f);
             bool bog = s.Cls == LandcoverSplat.Wetland;
-            if (share > 0 && Drift(q) > 1f - share && Rand(lattice, 14) < 0.95f)
+            float drift = Drift(q), cluster = Cluster(q);
+            if (share > 0 && (drift > 1f - share ? cluster > ClusterIn : drift > 1f - share * ClusterReach && cluster > ClusterOut) && Rand(lattice, 14) < 0.95f)
             {
                 kind = Pick(bog && s.Region < VergeRegion.LowAlpine ? BogFlowers : pal.Flowers, PatchPick(q), s);
                 if (kind == VergeKind.Lupin && Rand(lattice, 15) < 0.12f) kind = VergeKind.LupinPink;   // mixed stands: mostly blue-violet (hagelupin)
@@ -355,10 +383,10 @@ namespace Rally.World
                     return true;
                 }
                 // Out of flower: the drift is green leaves and stems among the grass (the tall grass, a little greener).
-                kind = pal.Tall; scale = size * (0.7f + 0.3f * fade); tint = pal.GrassTint * shade * new Color(0.92f, 1.02f, 0.9f);
+                kind = pal.Tall; scale = size * (0.7f + 0.3f * fade) * Tussock(q); tint = pal.GrassTint * shade * new Color(0.92f, 1.02f, 0.9f);
                 return true;
             }
-            kind = pal.Tall; scale = size * (0.7f + 0.3f * fade);
+            kind = pal.Tall; scale = size * (0.7f + 0.3f * fade) * Tussock(q);
             if (bog && s.Region < VergeRegion.LowAlpine && Rand(lattice, 16) < 0.25f) kind = VergeKind.CottonGrass;
             return true;
         }
@@ -373,7 +401,7 @@ namespace Rally.World
             var g = lattice + new int2(0x2000000, 0x2000000);   // another point of the hash: independent of the herb at this index
             if (!Herb(s, g, q, out kind, out scale, out tint)) return false;
             var pal = Palettes[(int)s.Region];
-            if (kind != pal.Mown && kind != pal.Tall && kind != VergeKind.CottonGrass) { kind = pal.Tall; scale = 0.8f + 0.3f * Rand(g, 12); tint = pal.GrassTint * (0.9f + 0.2f * Rand(g, 13)); }
+            if (kind != pal.Mown && kind != pal.Tall && kind != VergeKind.CottonGrass) { kind = pal.Tall; scale = (0.8f + 0.3f * Rand(g, 12)) * Tussock(q); tint = pal.GrassTint * (0.9f + 0.2f * Rand(g, 13)) * BladeTint(g, q); }
             return true;
         }
 

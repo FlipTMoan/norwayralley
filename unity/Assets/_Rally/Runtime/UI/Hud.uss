@@ -52,7 +52,7 @@
    viewport so it centres when it fits and scrolls when it does not). .menu on the root hides the driving HUD under it. */
 .startScreen { position: absolute; left: 0; top: 0; right: 0; bottom: 0; background-color: rgba(0, 0, 0, 0.62); }
 .startScroll { flex-grow: 1; }
-.startColumn { align-items: center; justify-content: center; padding: 44px 16px 8px 16px; }
+.startColumn { align-items: center; justify-content: center; padding: 44px 16px 34px 16px; }   /* bottom: room for the LOG bar */
 .logo { align-items: center; margin-bottom: 14px; }
 .title { font-size: 46px; color: rgb(255, 196, 64); -unity-font-style: bold; letter-spacing: 4px; margin: 0; padding: 0; }
 .titleSub { font-size: 15px; color: rgb(255, 255, 255); letter-spacing: 12px; margin: -2px 0 0 12px; padding: 0; }
@@ -66,7 +66,6 @@
 .friendsRow { flex-wrap: wrap; justify-content: center; }
 .friendsOr { font-size: 10px; color: rgb(200, 200, 200); margin: 0 4px; }
 .smallButton { font-size: 12px; padding: 7px 14px; background-color: rgb(255, 196, 64); color: rgb(20, 20, 20); border-width: 0; border-radius: 4px; margin: 4px; }
-.tinyButton { font-size: 9px; padding: 2px 8px; margin: 0; background-color: rgba(0, 0, 0, 0); color: rgb(255, 196, 64); border-width: 1px; border-color: rgba(255, 196, 64, 0.6); border-radius: 3px; }
 .row { flex-direction: row; align-items: center; }
 .roomCode { width: 110px; font-size: 16px; }
 .timeField { width: 150px; font-size: 13px; }
@@ -86,9 +85,10 @@
 .narrow .logWindow { top: 82px; right: 12px; width: auto; }
 .menu .logWindow { top: 44px; }
 /* Minimised log (LogWindow.cs): LOG, a world-loading progress bar with a short text, the warning count. Click or F2 opens. */
-.logMini { position: absolute; left: 16px; bottom: 80px; max-width: 70%; flex-direction: row; align-items: center; flex-shrink: 1; min-width: 0; overflow: hidden; height: 22px; padding: 0 8px; background-color: rgba(0, 0, 0, 0.55); border-width: 1px; border-color: rgba(255, 196, 64, 0.6); border-radius: 4px; }
+.logMini { position: absolute; left: 50%; translate: -50% 0; bottom: 4px; max-width: 70%;   /* bottom centre (owner 2026-12-12) */ flex-direction: row; align-items: center; flex-shrink: 1; min-width: 0; overflow: hidden; height: 22px; padding: 0 8px; background-color: rgba(0, 0, 0, 0.55); border-width: 1px; border-color: rgba(255, 196, 64, 0.6); border-radius: 4px; }
 .logMini:hover { border-color: rgb(255, 196, 64); }
-.narrow .logMini { bottom: 205px; left: 12px; max-width: 90%; }   /* above the touch controls */
+.narrow .logMini { max-width: 90%; }
+.touch.narrow .logMini { bottom: 172px; }   /* phone portrait: above the full-width thumb buttons, clear of the surface line */
 .logMini.on { background-color: rgba(60, 45, 10, 0.85); border-color: rgb(255, 196, 64); }
 .logMiniTitle { font-size: 10px; color: rgb(255, 196, 64); margin: 0 6px 0 0; padding: 0; -unity-text-align: middle-left; }
 .logTrack { flex-shrink: 0; width: 90px; height: 6px; background-color: rgba(255, 255, 255, 0.15); border-radius: 3px; overflow: hidden; }
@@ -109,23 +109,22 @@
 .logLine.warn { color: rgb(255, 196, 64); }
 .logLine.err { color: rgb(255, 90, 70); }
 
-/* Start-screen options, controls list, cache line (index.html .start-options / .start-controls / .start-cache). */
+/* Start-screen options (SETTINGS · SHARE · ? HELP). */
 .startOptions { margin-top: 8px; flex-wrap: wrap; justify-content: center; }
-/* Car chooser on the start screen (HudController.SetCars): one card per car, the chosen one outlined. */
-.carCards { flex-direction: row; flex-wrap: wrap; justify-content: center; max-width: 1000px; }
-.narrow .carCards { max-width: 440px; }
-.narrow .carCard { width: 104px; }
-.narrow .carPicture { width: 96px; height: 53px; }
-.carCard { width: 112px; margin: 2px; padding: 3px; background-color: rgba(0, 0, 0, 0.55); border-width: 2px; border-color: rgba(255, 196, 64, 0.25); border-radius: 6px; align-items: center; }
-.carCard:hover { border-color: rgba(255, 196, 64, 0.6); }
-.carCard.selected { border-color: rgb(255, 196, 64); background-color: rgba(60, 45, 10, 0.75); }
-.carPicture { width: 104px; height: 58px; -unity-background-scale-mode: scale-to-fit; border-radius: 3px; }
-.carName { font-size: 10px; color: rgb(255, 196, 64); margin-top: 3px; -unity-text-align: middle-center; white-space: normal; }
-.carStats { font-size: 8px; color: rgb(220, 220, 220); -unity-text-align: middle-center; white-space: normal; }
-.carHint { font-size: 10px; color: rgb(200, 200, 200); margin: 4px 0 12px 0; }
+/* The chosen car on the start screen (HudController.SetCarShown, 2026-12-12): picture, name, stats; a click opens SETTINGS on CAR.
+   The SETTINGS CAR row shows the same picture small. */
+.carShown { flex-direction: row; align-items: center; margin-bottom: 10px; padding: 6px 14px 6px 6px; background-color: rgba(0, 0, 0, 0.55); border-width: 2px; border-color: rgba(255, 196, 64, 0.6); border-radius: 8px; max-width: 520px; }
+.carShown:hover { border-color: rgb(255, 196, 64); background-color: rgba(60, 45, 10, 0.75); }
+.carShownPicture { width: 176px; height: 97px; -unity-background-scale-mode: scale-to-fit; border-radius: 4px; flex-shrink: 0; }
+.carShownText { margin-left: 12px; flex-shrink: 1; }
+.carShownKicker { font-size: 9px; color: rgb(200, 200, 200); letter-spacing: 2px; margin: 0; padding: 0; }
+.carShownName { font-size: 17px; color: rgb(255, 196, 64); -unity-font-style: bold; white-space: normal; margin: 1px 0 0 0; padding: 0; }
+.carShownStats { font-size: 10px; color: rgb(220, 220, 220); white-space: normal; margin: 2px 0 0 0; padding: 0; }
+.carShownHint { font-size: 9px; color: rgb(255, 196, 64); margin: 5px 0 0 0; padding: 0; }
+.narrow .carShownPicture { width: 128px; height: 70px; }
+.narrow .carShownName { font-size: 14px; }
+.carBtnPicture { width: 64px; height: 35px; -unity-background-scale-mode: scale-to-fit; margin-left: 6px; flex-shrink: 0; }
 .toggleButton { font-size: 11px; padding: 7px 12px; margin: 3px; background-color: rgba(0, 0, 0, 0.55); color: rgb(255, 196, 64); border-width: 1px; border-color: rgb(255, 196, 64); border-radius: 4px; }
-.startControls { font-size: 10px; color: rgb(220, 220, 220); margin-top: 8px; white-space: normal; -unity-text-align: middle-center; max-width: 760px; }
-.cacheInfo { font-size: 9px; color: rgb(200, 200, 200); margin-right: 6px; }
 /* Debug panel (F10 / F3, or three quick taps on the speed): main.js debug window. */
 .debugPanel { position: absolute; right: 12px; top: 120px; width: 340px; padding: 6px 10px 8px 10px; background-color: rgba(8, 10, 14, 0.85); border-width: 1px; border-color: rgba(210, 230, 210, 0.25); border-radius: 6px; display: none; }
 .debugHead { flex-direction: row; align-items: center; justify-content: space-between; margin-bottom: 4px; }
@@ -174,10 +173,10 @@
 .settingInfo { margin: 4px 0 2px 0; }
 .narrow .settingRow { flex-direction: column; align-items: flex-start; }
 .narrow .settingNote { margin-left: 4px; }
-/* Winter start (2026-12-09): the tyre choice offered on the start screen when the road at the start is wintry. */
-.tyrePrompt { margin-top: 10px; padding: 6px 12px; background-color: rgba(20, 40, 70, 0.85); border-width: 1px; border-color: rgb(150, 200, 255); border-radius: 6px; align-items: center; display: none; }
-.tyrePromptText { font-size: 11px; color: rgb(200, 230, 255); white-space: normal; -unity-text-align: middle-center; max-width: 700px; }
-.tyreButton.warn { background-color: rgb(255, 196, 64); color: rgb(20, 20, 20); }
+/* Winter start (2026-12-09): the tyre notice on the start screen when the road at the start is wintry; a click opens SETTINGS on TYRES (2026-12-12). */
+.tyrePrompt { margin: -2px 0 10px 0; padding: 5px 12px; background-color: rgba(20, 40, 70, 0.85); border-width: 1px; border-color: rgb(150, 200, 255); border-radius: 6px; font-size: 11px; color: rgb(200, 230, 255); white-space: normal; -unity-text-align: middle-center; max-width: 720px; display: none; }
+.tyrePrompt:hover { border-color: rgb(255, 255, 255); }
+.tyrePrompt.warn { border-color: rgb(255, 196, 64); color: rgb(255, 220, 140); }
 /* The red X in the upper right corner of SETTINGS (owner 2026-12-09). */
 .closeX { width: 30px; height: 30px; margin: 0 0 0 8px; padding: 0; font-size: 16px; -unity-font-style: bold; -unity-text-align: middle-center;
   background-color: rgb(200, 40, 40); color: rgb(255, 255, 255); border-width: 0; border-radius: 4px; align-self: flex-start; }
@@ -262,3 +261,33 @@
 .narrow .timeStep { width: 48px; height: 44px; }
 .narrow .timeStrip { height: 110px; }
 .narrow .timeHint { display: none; }
+
+/* The analogue speedometer (UI/SpeedDialView, owner 2026-12-12; SETTINGS > SPEEDOMETER, class dialMode on .hud). The speedo
+   holds the 362 sign and the digital row; with the dial: the dial in the corner, the sign to its right. Touch screens: the
+   dial centred at the bottom (between the thumb clusters in landscape, just above them in portrait), with the status lines
+   raised above it. The numbers and readouts are sized by the view from the dial's size. */
+.speedo { flex-direction: row; align-items: flex-end; }
+.speedDial { width: 176px; height: 176px; display: none; flex-shrink: 0; }
+.speedDialLayer { position: absolute; left: 0; top: 0; right: 0; bottom: 0; }
+.speedDial Label { position: absolute; margin: 0; padding: 0; -unity-text-align: middle-center; white-space: nowrap; }
+.speedDialNumber { color: rgb(236, 236, 236); }
+.speedDialDigits { color: rgb(255, 255, 255); -unity-font-style: bold; }
+.speedDialUnit { color: rgb(170, 175, 185); }
+.speedDialGear { color: rgb(255, 196, 64); -unity-font-style: bold; }
+.dialMode .digitalSpeedo { display: none; }
+.dialMode .speedDial { display: flex; }
+.dialMode .speedo { flex-direction: row-reverse; }
+.dialMode .speedSign { margin: 0 0 4px 10px; }
+.dialMode.touch .speedo { position: absolute; left: 0; right: 0; bottom: -8px; justify-content: center; }
+.dialMode.touch .speedDial { width: 120px; height: 120px; }
+.dialMode.touch .status { bottom: 168px; }
+.dialMode.touch .slowReason { bottom: 190px; }
+.dialMode.touch .repairPanel { bottom: 214px; }
+.dialMode.touch .logMini { bottom: 130px; }   /* above the centred dial */
+/* Phone portrait: the thumb buttons fill the width, so the dial stands centred just above them. */
+.dialMode.touch.narrow .speedo { bottom: 162px; }
+.dialMode.touch.narrow .status { bottom: 306px; }
+.dialMode.touch.narrow .slowReason { bottom: 328px; }
+.dialMode.touch.narrow .repairPanel { bottom: 352px; }
+.dialMode.touch.narrow .logMini { bottom: 380px; }
+/* end speedometer */

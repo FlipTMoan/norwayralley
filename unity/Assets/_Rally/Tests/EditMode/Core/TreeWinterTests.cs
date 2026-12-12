@@ -37,7 +37,9 @@ namespace Rally.Tests.Edit.Core
                     var p = TreeWinter.LeafOffFromParams(SnowCover.ShaderParams(date, Lil, false), LeafSeason.ShaderParams(date, Lil, false), h);
                     Assert.AreEqual(off, p, 2e-3f, $"shader twin {date:d} {h} m");
                 }
-            Assert.IsTrue(snowFirst, "somewhere snow comes before the calendar's leaf fall (or stays after its leaf-out)");
+            // (2026-12-12: since the earlier spring melt the snow goes before the calendar's leaf-out at every height here, as
+            // birches leaf out a few weeks after the melt; the max() still holds wherever snow lies, checked above.)
+            Assert.IsFalse(snowFirst, "the spring melt comes before the birches' leaf-out at Lillehammer, valley to mountain");
         }
 
         [Test]
@@ -53,6 +55,7 @@ namespace Rally.Tests.Edit.Core
             Assert.Less(TreeWinter.SnowLoad(jan, 2f, 3f), TreeWinter.SnowLoad(jan, 0f, 3f), "rain on the snow: less again");
             Assert.Less(TreeWinter.SnowLoad(apr, 0f, float.NaN), 0.6f * dry, "April sun clears the crowns");
             Assert.AreEqual(dry, TreeWinter.SnowLoad(D(2026, 12, 11), 0f, float.NaN), 1e-4f, "early winter: full dry load");
+            Assert.GreaterOrEqual(dry, 0.85f, "proper winter: a heavy load on the crowns (owner 2026-12-12)");
         }
     }
 }

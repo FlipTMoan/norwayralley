@@ -21,8 +21,8 @@ namespace Rally.UI
 
         /// <summary>Start-screen buttons (index.html: START ENGINE, HOST A ROOM, JOIN). GameController subscribes.</summary>
         public event System.Action StartClicked, HostClicked;
-        /// <summary>CHOOSE ROUTE (start screen and the HUD's MAP button: the route screen), cache CLEAR, and three quick taps on the speed (debug on phones).</summary>
-        public event System.Action MapClicked, CacheClearClicked, DebugTapped;
+        /// <summary>CHOOSE ROUTE (start screen and the HUD's MAP button: the route screen) and three quick taps on the speed (debug on phones).</summary>
+        public event System.Action MapClicked, DebugTapped;
         /// <summary>COPY in the debug window: the game puts the whole debug snapshot on the clipboard (also F9).</summary>
         public event System.Action DebugCopyClicked;
         /// <summary>SHARE on the start screen: the game copies the full share link (stage, settings, where the car stands).</summary>
@@ -40,7 +40,7 @@ namespace Rally.UI
         VisualElement repairPanel, repairTrack, repairBar, repairWork;
         Button repairWheel, repairRadiator;
         Label repairInfo;
-        Button gearboxBtn, slideBtn, timeBtn, timePickBtn;
+        Button gearboxBtn, slideBtn, timeBtn;
         TimePickerView timeView;
         /// <summary>The graphical TIME picker (date and time popup); GameController.Time.cs fills it and takes its picks.</summary>
         public TimePickerView TimeView => timeView;
@@ -48,13 +48,21 @@ namespace Rally.UI
         string timeShown;
         /// <summary>A date and hour typed in the TIME field of the settings (Enter or leaving it); the TIME button is a <see cref="SettingStep"/>.</summary>
         public event System.Action<string> TimeTyped;
-        Label cacheInfo, debugText, helpLine;
+        Label debugText, helpLine;
         VisualElement debugPanel;
-        VisualElement touchControls, hud, startControls;
+        VisualElement touchControls, hud;
         bool menu;
         readonly float[] speedTaps = new float[3];
         int tapIndex;
         public event System.Action<string> JoinClicked;
+        SpeedDialView speedDial;
+
+        /// <summary>SETTINGS > SPEEDOMETER: the analogue dial (true, the default) or the digital row with the rpm bar.</summary>
+        public bool SpeedoDial
+        {
+            get => hud != null && hud.ClassListContains("dialMode");
+            set => hud?.EnableInClassList("dialMode", value && speedDial != null);
+        }
         public bool Visible { set => root.style.display = value ? DisplayStyle.Flex : DisplayStyle.None; }
         VisualElement root;
 
@@ -75,8 +83,6 @@ namespace Rally.UI
             timeBtn = root.Q<Button>("timeBtn"); timeField = root.Q<TextField>("timeField");
             timeView = new TimePickerView(root);
             timeView.Closed += backToSettings => { if (backToSettings) SettingsVisible = true; UpdatePause(); };
-            timePickBtn = root.Q<Button>("timePickBtn");
-            timePickBtn?.RegisterCallback<ClickEvent>(_ => ShowTimePicker());
             timeField?.RegisterCallback<KeyDownEvent>(e =>
             {
                 if (e.keyCode == KeyCode.Return || e.keyCode == KeyCode.KeypadEnter) { SubmitTime(); timeField.Blur(); }
@@ -100,18 +106,17 @@ namespace Rally.UI
             ToolButton(repairWheel); ToolButton(repairRadiator);
             repairWheel?.RegisterCallback<ClickEvent>(_ => RepairClicked?.Invoke(1));
             repairRadiator?.RegisterCallback<ClickEvent>(_ => RepairClicked?.Invoke(2));
-            hud = root.Q("hud"); startControls = root.Q("startControls");
+            hud = root.Q("hud");
             // The start column is at least as tall as the view: centred when it fits, scrolls when it does not (phones).
             var scroll = root.Q<ScrollView>("startScroll"); var column = root.Q("startColumn");
             scroll?.contentViewport.RegisterCallback<GeometryChangedEvent>(e => column.style.minHeight = e.newRect.height);
-            root.Q<Button>("cacheClear")?.RegisterCallback<ClickEvent>(_ => CacheClearClicked?.Invoke());
             helpOverlay = root.Q("helpOverlay");
             root.Q<Button>("helpButton")?.RegisterCallback<ClickEvent>(_ => HelpVisible = !HelpVisible);
             root.Q<Button>("helpBtn")?.RegisterCallback<ClickEvent>(_ => HelpVisible = true);
             root.Q<Button>("shareBtn")?.RegisterCallback<ClickEvent>(_ => ShareClicked?.Invoke());
             root.Q<Button>("helpClose")?.RegisterCallback<ClickEvent>(_ => HelpVisible = false);
             WireSettings();
-            cacheInfo = root.Q<Label>("cacheInfo"); helpLine = root.Q<Label>("helpLine");
+            helpLine = root.Q<Label>("helpLine");
             debugPanel = root.Q("debugPanel"); debugText = root.Q<Label>("debugText");
             if (debugText != null) debugText.selection.isSelectable = true;   // drag to select; the refresh waits while a selection is up
             root.Q<Button>("debugCopy")?.RegisterCallback<ClickEvent>(_ => DebugCopyClicked?.Invoke());
@@ -121,47 +126,35 @@ namespace Rally.UI
             Touch("touchBrake", v => Rally.Core.TouchInput.Brake = v);
             Touch("touchThrottle", v => Rally.Core.TouchInput.Throttle = v);
             Touch("touchDrift", v => Rally.Core.TouchInput.Handbrake = v);
-            // main.js:2072 phones have no F10: three quick taps on the speedometer open the debug window.
-            speed?.RegisterCallback<PointerDownEvent>(_ =>
+            // The analogue dial (SpeedDialView, owner 2026-12-12) beside the digital row; SpeedoDial picks which one shows.
+            var digital = root.Q("digitalSpeedo");
+            if (digital != null) { speedDial = new SpeedDialView(); digital.parent.Insert(digital.parent.IndexOf(digital) + 1, speedDial); }
+            SpeedoDial = true;
+            // main.js:2072 phones have no F10: three quick taps on the speedometer (the digits or the dial) open the debug window.
+            EventCallback<PointerDownEvent> tap = _ =>
             {
                 speedTaps[tapIndex] = Time.unscaledTime; tapIndex = (tapIndex + 1) % 3;
                 if (Time.unscaledTime - speedTaps[tapIndex] < 0.9f) { DebugTapped?.Invoke(); System.Array.Clear(speedTaps, 0, 3); }
-            });
+            };
+            speed?.RegisterCallback(tap);
+            speedDial?.RegisterCallback(tap);
             if (speed != null) speed.pickingMode = PickingMode.Position;
             ShowStartScreen(true);   // the UXML opens on the start screen; the game's first phase (Loading) keeps it
         }
 
-        /// <summary>One car on the start-screen chooser.</summary>
-        public struct CarCard { public string Name, Stats; public Texture2D Picture; }
-
-        /// <summary>A car card was clicked or tapped (index into the list given to <see cref="SetCars"/>).</summary>
-        public event System.Action<int> CarClicked;
-        readonly System.Collections.Generic.List<VisualElement> carCards = new System.Collections.Generic.List<VisualElement>();
-
-        /// <summary>Fill the car chooser: a card per car (picture, name, stats), <paramref name="selected"/> outlined.</summary>
-        public void SetCars(System.Collections.Generic.IReadOnlyList<CarCard> cards, int selected)
+        /// <summary>
+        /// The chosen car (owner 2026-12-12: chosen in SETTINGS, only shown on the start screen): the start screen's car panel
+        /// (picture, name, stats) and the picture beside SETTINGS > CAR.
+        /// </summary>
+        public void SetCarShown(string name, string stats, Texture2D picture)
         {
-            var row = root?.Q("carCards");
-            if (row == null) return;
-            row.Clear(); carCards.Clear();
-            for (int i = 0; i < cards.Count; i++)
-            {
-                int index = i;
-                var card = new VisualElement { name = "car" + i };
-                card.AddToClassList("carCard");
-                var pic = new VisualElement();
-                pic.AddToClassList("carPicture");
-                if (cards[i].Picture != null) pic.style.backgroundImage = new StyleBackground(cards[i].Picture);
-                card.Add(pic);
-                var name = new Label(cards[i].Name); name.AddToClassList("carName"); card.Add(name);
-                var stats = new Label(cards[i].Stats); stats.AddToClassList("carStats"); card.Add(stats);
-                card.RegisterCallback<ClickEvent>(_ => CarClicked?.Invoke(index));
-                row.Add(card); carCards.Add(card);
-            }
-            SelectCar(selected);
+            if (root == null) return;
+            var bg = picture != null ? new StyleBackground(picture) : new StyleBackground(StyleKeyword.None);
+            if (root.Q("carShownPicture") is VisualElement p) p.style.backgroundImage = bg;
+            if (root.Q("carBtnPicture") is VisualElement q) q.style.backgroundImage = bg;
+            if (root.Q<Label>("carShownName") is Label n) n.text = name;
+            if (root.Q<Label>("carShownStats") is Label st) st.text = stats;
         }
-
-        public void SelectCar(int index) { for (int i = 0; i < carCards.Count; i++) carCards[i].EnableInClassList("selected", i == index); }
 
         /// <summary>
         /// Show or hide the start screen. While it is up the driving HUD (clock, pace note, speed, status line, MENU / MAP / ?)
@@ -200,9 +193,9 @@ namespace Rally.UI
             bool touch = Rally.Geo.BrowserDom.TouchUi();
             if (touchControls != null) touchControls.style.display = touch && racingHud ? DisplayStyle.Flex : DisplayStyle.None;
             if (helpLine != null) helpLine.style.display = touch || menu ? DisplayStyle.None : DisplayStyle.Flex;
-            if (startControls != null) startControls.style.display = touch ? DisplayStyle.None : DisplayStyle.Flex;
-            // Phones in portrait (the panel scales with the screen, see RallyPanel): buttons under the clock, cards 4 + 4.
+            // Phones in portrait (the panel scales with the screen, see RallyPanel): buttons under the clock, a smaller car panel.
             if (hud != null && !float.IsNaN(root.layout.width)) hud.EnableInClassList("narrow", root.layout.width < 900f);
+            hud?.EnableInClassList("touch", touch);   // the dial moves between the thumb clusters (Hud.uss, .dialMode.touch)
             if (redFlash != null) redFlash.style.opacity = Mathf.Clamp01((flashUntil - Time.unscaledTime) / FlashSeconds);
             NavigateSettings();
             timeView?.Navigate();
@@ -218,13 +211,11 @@ namespace Rally.UI
 
         public void SetGearbox(bool automatic) { if (gearboxBtn != null) gearboxBtn.text = automatic ? "GEARBOX: AUTOMATIC" : "GEARBOX: MANUAL (Q/E)"; }
         public void SetSliding(int level, string name) { if (slideBtn != null) slideBtn.text = $"SLIDING: {level} {name.ToUpperInvariant()}"; }
-        public void SetCacheInfo(string text) { if (cacheInfo != null) cacheInfo.text = text; }
 
         /// <summary>The TIME button's text and the date and hour in its field (left alone while the player types in it).</summary>
         public void SetTime(string button, string field)
         {
             if (timeBtn != null) timeBtn.text = button;
-            if (timePickBtn != null) timePickBtn.text = button;
             if (timeField == null || root?.panel?.focusController?.focusedElement == timeField) return;
             timeShown = field;
             timeField.SetValueWithoutNotify(field);
@@ -317,7 +308,7 @@ namespace Rally.UI
 
         // ---- SETTINGS (Hud.uxml settingsOverlay; GameController.Settings.cs fills the rows) ----
 
-        /// <summary>A settings row stepped: its button's name and the direction (+1 a click, Enter, RIGHT, gamepad A; −1 LEFT). Also the start screen's tyre button.</summary>
+        /// <summary>A settings row stepped: its button's name and the direction (+1 a click, Enter, RIGHT, gamepad A; −1 LEFT).</summary>
         public event System.Action<string, int> SettingStep;
         /// <summary>The settings menu was opened: the game fills its rows.</summary>
         public event System.Action SettingsOpened;
@@ -331,7 +322,8 @@ namespace Rally.UI
             root.Q<Button>("settingsBtn")?.RegisterCallback<ClickEvent>(_ => SettingsVisible = true);
             root.Q<Button>("helpSettings")?.RegisterCallback<ClickEvent>(_ => { HelpVisible = false; SettingsVisible = true; });
             root.Q<Button>("settingsClose")?.RegisterCallback<ClickEvent>(_ => SettingsVisible = false);
-            root.Q<Button>("tyrePromptBtn")?.RegisterCallback<ClickEvent>(_ => SettingStep?.Invoke("tyrePromptBtn", 1));
+            root.Q("carShown")?.RegisterCallback<ClickEvent>(_ => OpenSettingsAt("carBtn"));
+            tyrePrompt?.RegisterCallback<ClickEvent>(_ => OpenSettingsAt("tyresBtn"));
             settingRows.Clear();
             settingsOverlay?.Query(className: "settingValue").ForEach(e =>
             {
@@ -343,7 +335,7 @@ namespace Rally.UI
         /// <summary>The TIME picker is open (it pauses like the settings).</summary>
         public bool TimeVisible => timeView != null && timeView.Visible;
 
-        /// <summary>Open the TIME picker (the TIME row in SETTINGS, the start screen's TIME button); opened from SETTINGS it hides them and they come back on close.</summary>
+        /// <summary>Open the TIME picker (the TIME row in SETTINGS); opened from SETTINGS it hides them and they come back on close.</summary>
         public void ShowTimePicker()
         {
             if (timeView == null) return;
@@ -354,7 +346,7 @@ namespace Rally.UI
             UpdatePause();
         }
 
-        /// <summary>The settings menu (start screen SETTINGS, the help's SETTINGS, O, gamepad Start): over everything, pauses like the help.</summary>
+        /// <summary>The settings menu (start screen SETTINGS or its car panel, the help's SETTINGS, O, gamepad Start): over everything, pauses like the help.</summary>
         public bool SettingsVisible
         {
             get => settingsOverlay != null && settingsOverlay.style.display == DisplayStyle.Flex;
@@ -367,6 +359,16 @@ namespace Rally.UI
                 else if (root.panel?.focusController?.focusedElement is TextField tf) tf.Blur();
                 UpdatePause();
             }
+        }
+
+        /// <summary>Open SETTINGS with row <paramref name="row"/> (a settingValue button's name) picked: the start screen's car panel
+        /// opens it on CAR, the winter tyre notice on TYRES.</summary>
+        public void OpenSettingsAt(string row)
+        {
+            int i = settingRows.FindIndex(e => e.name == row);
+            if (i >= 0) settingIndex = i;
+            SettingsVisible = true;
+            MarkSetting();
         }
 
         void MarkSetting()
@@ -415,14 +417,14 @@ namespace Rally.UI
             if (note != null && root.Q<Label>(name + "Note") is Label l) l.text = note;
         }
 
-        /// <summary>Start screen: the winter tyre offer (null hides it), its button's text, amber while the tyres are summer tyres.</summary>
-        public void SetTyrePrompt(string text, string button, bool warn)
+        /// <summary>Start screen: the winter tyre notice (null hides it; a click opens SETTINGS on TYRES), amber while the tyres are summer tyres.</summary>
+        public void SetTyrePrompt(string text, bool warn)
         {
             if (tyrePrompt == null) return;
             tyrePrompt.style.display = text == null ? DisplayStyle.None : DisplayStyle.Flex;
             if (text == null) return;
-            var l = root.Q<Label>("tyrePromptText"); if (l != null) l.text = text;
-            var b = root.Q<Button>("tyrePromptBtn"); if (b != null) { b.text = button; b.EnableInClassList("warn", warn); }
+            if (tyrePrompt is Label l) l.text = text;
+            tyrePrompt.EnableInClassList("warn", warn);
         }
 
         /// <summary>Start screen: the one-line summary of the settings under the SETTINGS button.</summary>
@@ -513,6 +515,7 @@ namespace Rally.UI
             gear.text = (f.Gear == 0 ? "R" : f.Gear.ToString()) + (f.Manual ? " M" : "");
             rpmBar.style.width = Length.Percent(Mathf.Clamp01(f.Rpm / f.Redline) * 100f);
             rpmBar.EnableInClassList("redline", f.Rpm > f.Redline * 0.92f);
+            if (SpeedoDial) speedDial.Set(f.SpeedKmh, f.Redline > 0f ? f.Rpm / f.Redline : 0f, gear.text, f.TopSpeed);
             clock.text = Clock(f.StageTime + f.PenaltyTime);
             penalty.text = f.PenaltyTime > 0 ? $"+{f.PenaltyTime:0}s" : "";
             bool note = !string.IsNullOrEmpty(f.NoteKind) && !menu;

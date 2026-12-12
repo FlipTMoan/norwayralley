@@ -40,6 +40,7 @@ namespace Rally.Tests.World
 
         [TestCase(2, 1500, 600, 120)]    // birch: was 876 / 166 / 40 foliage triangles
         [TestCase(3, 480, 200, 32)]      // mountain birch: was 168 / 84 / 16
+        [TestCase(5, 1000, 400, 80)]     // broadleaf (2026-12-12): a full round crown
         public void NearMeshesCarryEnoughTwigSprays(int species, int lod0, int lod1, int lod2)
         {
             var p = Set().Prototypes[species];
@@ -68,6 +69,7 @@ namespace Rally.Tests.World
         /// <summary>Per frame of the 4 × 4 atlas (TreeBuilder.Frames 16): alpha cover of the upper 60 % of the tree's bounding box (the crown).</summary>
         [TestCase("birch_impostor.png", 0.45f)]            // was 0.28, now ~0.57
         [TestCase("mountain_birch_impostor.png", 0.32f)]   // was 0.10, now ~0.43
+        [TestCase("broadleaf_impostor.png", 0.33f)]        // 2026-12-12: 0.37–0.47 per frame, a round crown with gaps
         public void ImpostorCrownIsCovered(string file, float minCover)
         {
             var t = Png(file);

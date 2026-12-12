@@ -62,10 +62,13 @@ namespace Rally.World
         NativeArray<int> bucketCounts, cullTiles;
         NativeArray<float4> cullPlanes, cullLod;
         static readonly int OffsetId = Shader.PropertyToID("_InstanceOffset"), BillboardId = Shader.PropertyToID("_Billboard"), SnowLineId = Shader.PropertyToID("_TreeSnowLine"),
-            DeciduousId = Shader.PropertyToID("_Deciduous"), LodFadeId = Shader.PropertyToID("_LodFade"), AutumnId = Shader.PropertyToID("_AutumnColor");
+            DeciduousId = Shader.PropertyToID("_Deciduous"), LodFadeId = Shader.PropertyToID("_LodFade"), AutumnId = Shader.PropertyToID("_AutumnColor"),
+            ShapeAId = Shader.PropertyToID("_TreeShape"), ShapeBId = Shader.PropertyToID("_TreeShape2"), ShapeCId = Shader.PropertyToID("_TreeShape3");
         /// <summary>Autumn colours (Rally/Tree _AutumnColor, LeafSeason): birch and mountain birch golden yellow, the heath shrubs
         /// (dwarf birch, bilberry) red-orange.</summary>
         static readonly Color BirchAutumn = new Color(0.85f, 0.70f, 0.12f), ShrubAutumn = new Color(0.66f, 0.27f, 0.12f);
+        /// <summary>Broadleaf autumn: aspen gold-orange (Rally/Tree turns a per-tree share of it red: aspen and rowan, TreeVariety AutumnRed).</summary>
+        static readonly Color BroadleafAutumn = new Color(0.88f, 0.52f, 0.08f);
 
         public VegetationRenderer(VegetationSetSO set, ComputeShader scatterShader, TileAtlas coarseAtlas, TreeIndex treeIndex)
         {
@@ -79,7 +82,7 @@ namespace Rally.World
             for (int b = 0; b < Buckets; b++)
             {
                 props[b] = new MaterialPropertyBlock();
-                var proto = set.Prototypes[b / VegetationSetSO.Lods];
+                var proto = b / VegetationSetSO.Lods < set.Prototypes.Length ? set.Prototypes[b / VegetationSetSO.Lods] : null;   // a set from before the broadleaf (5 prototypes)
                 if (proto == null) continue;
                 bool billboard = b % VegetationSetSO.Lods == 3;
                 var src = billboard ? proto.BillboardMaterial : proto.Material;
@@ -88,8 +91,10 @@ namespace Rally.World
                 if (firstMaterial == null) firstMaterial = materials[b];
                 materials[b].SetFloat(BillboardId, billboard ? 1 : 0);
                 int species = b / VegetationSetSO.Lods;   // bare in winter (Core/SnowCover, SnowSeason.hlsl); spruce and pine keep their needles
-                materials[b].SetFloat(DeciduousId, species == VegetationSetSO.Birch || species == VegetationSetSO.MountainBirch || species == VegetationSetSO.Shrub ? 1 : 0);
-                materials[b].SetColor(AutumnId, species == VegetationSetSO.Shrub ? ShrubAutumn : BirchAutumn);
+                materials[b].SetFloat(DeciduousId, species == VegetationSetSO.Birch || species == VegetationSetSO.MountainBirch || species == VegetationSetSO.Shrub || species == VegetationSetSO.Broadleaf ? 1 : 0);
+                materials[b].SetColor(AutumnId, species == VegetationSetSO.Shrub ? ShrubAutumn : species == VegetationSetSO.Broadleaf ? BroadleafAutumn : BirchAutumn);
+                var shape = TreeVariety.Shapes[species];   // every tree its own shape (TreeVariety, Tree.shader TreeShape)
+                materials[b].SetVector(ShapeAId, shape.A); materials[b].SetVector(ShapeBId, shape.B); materials[b].SetVector(ShapeCId, shape.C);
                 materials[b].enableInstancing = true;   // the fallback draws with RenderMeshInstanced
                 if (gpu) materials[b].EnableKeyword("_RALLY_INDIRECT"); else materials[b].DisableKeyword("_RALLY_INDIRECT");
             }
@@ -130,7 +135,7 @@ namespace Rally.World
 
         Mesh MeshFor(int bucket)
         {
-            var proto = set.Prototypes[bucket / VegetationSetSO.Lods];
+            var proto = bucket / VegetationSetSO.Lods < set.Prototypes.Length ? set.Prototypes[bucket / VegetationSetSO.Lods] : null;
             int lod = bucket % VegetationSetSO.Lods;
             if (proto == null) return null;
             return lod == 3 ? proto.Billboard : (proto.Lods != null && lod < proto.Lods.Length ? proto.Lods[lod] : null);
@@ -157,6 +162,7 @@ namespace Rally.World
                 cs.SetFloat("_Density", Density); cs.SetFloat("_Scale", Scale);
                 cs.SetFloat("_TreeLine", tile.TreeLine); cs.SetFloat("_SnowLine", tile.SnowLine);
                 cs.SetFloat("_EdgeBoost", tile.WallBoost);
+                cs.SetFloat("_Broadleaf", tile.Broadleaf);
                 cs.SetInt("_Seed", unchecked((int)seed));
                 cs.Dispatch(kScatter, (res + 7) / 8, (res + 7) / 8, 1);
                 // CPU copy for collisions: count first, then exactly that many instances.
@@ -181,7 +187,7 @@ namespace Rally.World
                 {
                     Res = res, N = atlas.N, Capacity = Capacity, CellM = tile.Key.CellM, CoverCell = tile.Key.SizeM / res,
                     Density = Density, TreeLine = tile.TreeLine, SnowLine = tile.SnowLine, Scale = Scale, Seed = seed,
-                    EdgeBoost = tile.WallBoost,
+                    EdgeBoost = tile.WallBoost, Broadleaf = tile.Broadleaf,
                     Cover = tile.Cover, Heights = tile.Grid.Heights, Mask = tile.Mask,
                     Out = cpuInstances.GetSubArray(slot * Capacity, Capacity), Count = jobCount,
                 };
@@ -192,10 +198,10 @@ namespace Rally.World
             }
         }
 
-        static readonly string[] SpeciesNames = { "spruce", "pine", "birch", "mountain birch", "shrub" };
+        static readonly string[] SpeciesNames = { "spruce", "pine", "birch", "mountain birch", "shrub", "broadleaf" };
         static readonly int[] speciesCount = new int[VegetationSetSO.SpeciesCount];
 
-        /// <summary>"spruce n, pine n, birch n, mountain birch n, shrub n" for the per-tile overlay log line.</summary>
+        /// <summary>"spruce n, pine n, birch n, mountain birch n, shrub n, broadleaf n" for the per-tile overlay log line.</summary>
         public static string SpeciesCounts(NativeArray<TreeInstance> trees, int n)
         {
             System.Array.Clear(speciesCount, 0, speciesCount.Length);

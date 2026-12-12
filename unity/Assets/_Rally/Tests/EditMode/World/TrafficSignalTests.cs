@@ -17,7 +17,8 @@ namespace Rally.Tests.World
 {
     /// <summary>
     /// Traffic signals: NVDB parsing (trimmed live fixtures: Drammen's Engene x Erik Børresens alle junction and a tunnel
-    /// plant), the cache, placement and conflict groups, plants made up without points, the simulated cycle, the red-light
+    /// plant), the cache, placement and conflict groups, plants made up without points, one controller per real junction
+    /// (Trondheim, Førde: NVDB's pieces joined, heads of one approach in step), the simulated cycle, the red-light
     /// rule (grace, creeping, cooldown, red flash), the mesh's lamps, the layer and the penalty.
     /// </summary>
     public class TrafficSignalTests : NoSyncContext
@@ -260,6 +261,155 @@ namespace Rally.Tests.World
         }
 
         static double2 P(Utm33 u) => new double2(u.E, u.N);
+
+        // ---- real junctions: one controller each -----------------------------------------------------------------
+
+        /// <summary>
+        /// A fixture place: NVDB's signal pages (raw 2026-12-07 download, trimmed to the properties the game reads) and the OSM
+        /// roads the game asks for (Geofabrik 2026-12-07), in a box around it. "trondheim": Olav Tryggvasons gate from Munkegata
+        /// to Kjøpmannsgata, six junctions in 500 m whose plants NVDB keeps apart from their poles (plants without points, the
+        /// poles without a plant, or both halves), across a coarse tile edge (E 270 336). "forde": the Hafstadvegen junction in
+        /// Førde, 23 plants of one head each.
+        /// </summary>
+        static (SignalSet set, RoadGraph roads, Bounds25833 all) RealPlace(string name)
+        {
+            var set = NvdbSource.BuildSignals(Objects(Fixture($"nvdb_89_{name}.json")), Objects(Fixture($"nvdb_90_{name}.json")), Objects(Fixture($"nvdb_91_{name}.json")));
+            var data = new RoadGraphData();
+            double2 lo = new double2(double.MaxValue), hi = new double2(double.MinValue);
+            foreach (var w in Json.ParseObject(Fixture($"osm_roads_{name}.json")).Arr("ways"))
+            {
+                var o = (Dictionary<string, object>)w;
+                var way = new RoadWay { Id = o.Long("id") };
+                foreach (var kv in o.Obj("tags")) way.Tags[kv.Key] = (string)kv.Value;
+                foreach (var p in o.Arr("utm"))
+                {
+                    var l = (List<object>)p;
+                    var u = new Utm33((double)l[0], (double)l[1]);
+                    way.Nodes.Add(u);
+                    lo = math.min(lo, P(u)); hi = math.max(hi, P(u));
+                }
+                data.Ways.Add(way);
+            }
+            var roads = new RoadGraph();
+            roads.SetTile(TileKey.At(TileKind.Coarse, new Utm33((lo.x + hi.x) / 2, (lo.y + hi.y) / 2)), data, _ => 10f);
+            return (set, roads, new Bounds25833(lo.x, lo.y, hi.x, hi.y));
+        }
+
+        static bool Drives(SignalHeadKind k) => k == SignalHeadKind.Main || k == SignalHeadKind.Bicycle || k >= SignalHeadKind.ArrowLeft && k <= SignalHeadKind.ArrowRight;
+
+        [TestCase("trondheim")]
+        [TestCase("forde")]
+        public void RealJunctionsRunAsOneControllerAndHeadsOfOneApproachAgree(string name)
+        {
+            var (set, roads, all) = RealPlace(name);
+            var plants = SignalPlacement.Place(set, roads, all, null, out var st);
+            Assert.AreEqual(0, st.Synthesized, "every junction has its NVDB poles: none made up beside them");
+            if (name == "trondheim")
+            {
+                Assert.AreEqual(7, plants.Count, "one controller per junction (13 before: plants and their poles apart, poles made up beside real ones)");
+                var kjopmann = plants.Find(p => p.Id == 763688822);
+                Assert.AreEqual(8, kjopmann.Poles.Count, "Olav Tryggvasons gate x Kjøpmannsgata: a plant without points takes the 8 poles without a plant");
+                Assert.IsTrue(plants.Find(p => p.Id == 763688824).Poles.Exists(q => q.Id == 137548526), "x Søndre gate: likewise");
+                Assert.AreEqual(8, plants.Find(p => p.Id == 763688753).Poles.Count, "x Nordre gate: its 4 registered poles and 4 without a plant");
+            }
+            else
+            {
+                Assert.AreEqual(1, plants.Count, "23 NVDB plants of one head each: one junction");
+                Assert.AreEqual(1008897128, plants[0].Id, "named after the lowest plant id");
+                Assert.AreEqual(20, plants[0].Poles.Count);
+            }
+            var heads = new List<(TrafficPlant plant, SignalPole pole, PlacedHead head)>();
+            foreach (var p in plants) foreach (var pole in p.Poles) foreach (var h in pole.Heads) if (Drives(h.Kind)) heads.Add((p, pole, h));
+            int same = 0, crossing = 0;
+            for (int i = 0; i < heads.Count; i++)
+                for (int j = i + 1; j < heads.Count; j++)
+                {
+                    var a = heads[i]; var b = heads[j];
+                    if (math.distance(P(a.pole.Position), P(b.pole.Position)) > 35) continue;
+                    double dot = math.dot(math.normalize(a.head.Facing), math.normalize(b.head.Facing));
+                    if (dot > 0.94) same++;
+                    else if (math.abs(dot) < 0.34 && a.plant == b.plant) crossing++;
+                    else continue;
+                    for (double t = 0; t < 2 * SignalCycle.Cycle; t += 0.25)
+                    {
+                        var sa = SignalCycle.HeadState(a.plant, a.head, t); var sb = SignalCycle.HeadState(b.plant, b.head, t);
+                        if (dot > 0.94) Assert.AreEqual(sa, sb, $"poles {a.pole.Id} and {b.pole.Id} face the same approach at {t} s");
+                        else Assert.IsFalse(sa == SignalState.Green && sb == SignalState.Green, $"poles {a.pole.Id} and {b.pole.Id} face crossing approaches: both green at {t} s");
+                    }
+                }
+            Assert.Greater(same, 20); Assert.Greater(crossing, 20);
+            foreach (var p in plants)
+            {
+                foreach (var pole in p.Poles)
+                {
+                    var main = pole.Heads.Find(h => h.Kind == SignalHeadKind.Main);
+                    var walk = pole.Heads.Find(h => h.Kind == SignalHeadKind.Pedestrian);
+                    if (main != null && walk != null) Assert.AreNotEqual(main.Group, walk.Group, $"pole {pole.Id}: pedestrians cross the road its main head stops");
+                }
+                // The red-light rule judges a line by the heads its driver sees: every head facing a line's traffic shares its group.
+                foreach (var line in p.Lines)
+                    foreach (var pole in p.Poles)
+                        foreach (var h in pole.Heads)
+                            if (Drives(h.Kind) && math.dot(-math.normalize(h.Facing), line.Dir) > 0.94 && math.distance(P(pole.Position), line.Point) < 15)
+                                Assert.AreEqual(line.Group, h.Group, $"plant {p.Id} pole {pole.Id}");
+            }
+        }
+
+        [Test]
+        public void ControllersAreTheSameFromEveryTilesFetch()
+        {
+            var (set, roads, all) = RealPlace("trondheim");
+            var full = SignalPlacement.Place(set, roads, all, null, out _);
+            var again = SignalPlacement.Place(set, roads, all, null, out _);
+            var seen = new HashSet<long>();
+            var keys = new HashSet<TileKey>();
+            foreach (var p in full) keys.Add(TileKey.At(TileKind.Coarse, new Utm33(p.Centre.x, p.Centre.y)));
+            Assert.AreEqual(2, keys.Count, "the street crosses a tile edge");
+            foreach (var key in keys)
+            {
+                // What the game asks NVDB for this tile (GameController.SignalQueryBounds: 60 m beyond it).
+                var b = key.Bounds;
+                var q = new Bounds25833(b.MinE - 60, b.MinN - 60, b.MaxE + 60, b.MaxN + 60);
+                var sub = new SignalSet();
+                foreach (var pt in set.Points) if (q.Contains(pt.Position)) sub.Points.Add(pt);
+                foreach (var pl in set.Plants) if (pl.Geometry.Exists(g => q.Contains(g)) || sub.Points.Exists(pt => pt.PlantId == pl.Id)) sub.Plants.Add(pl);
+                foreach (var p in SignalPlacement.Place(sub, roads, b, null, out _))
+                {
+                    var f = full.Find(x => x.Id == p.Id);
+                    Assert.IsNotNull(f, $"controller {p.Id} of {key} is a junction of the whole street's placement");
+                    Assert.IsTrue(seen.Add(p.Id), $"controller {p.Id} in one tile only");
+                    Assert.AreEqual(f.Offset, p.Offset);
+                    Assert.AreEqual(f.Poles.Count, p.Poles.Count);
+                    for (int i = 0; i < f.Poles.Count; i++)
+                    {
+                        Assert.AreEqual(f.Poles[i].Id, p.Poles[i].Id);
+                        for (int k = 0; k < f.Poles[i].Heads.Count; k++) Assert.AreEqual(f.Poles[i].Heads[k].Group, p.Poles[i].Heads[k].Group);
+                    }
+                }
+            }
+            Assert.AreEqual(full.Count, seen.Count, "every controller in its tile");
+            for (int i = 0; i < full.Count; i++) Assert.AreEqual((full[i].Id, full[i].Offset, full[i].Poles.Count), (again[i].Id, again[i].Offset, again[i].Poles.Count), "deterministic");
+        }
+
+        [Test]
+        public void GroupsSplitABentRoadFromTheRoadCrossingIt()
+        {
+            double2 Dir(double deg) => new double2(math.cos(math.radians(deg)), math.sin(math.radians(deg)));
+            // A road bending 50° through the junction (approaches heading 25° and 155°) crossed by one at 90°/100°:
+            // 45° bins from the first approach put the bent road's two approaches in different groups.
+            var dirs = new[] { Dir(25), Dir(155), Dir(90), Dir(280) };
+            var doubled = new List<double>();
+            foreach (var d in dirs) doubled.Add(SignalPlacement.Doubled(d));
+            var axes = SignalPlacement.GroupAxes(doubled);
+            Assert.AreEqual(2, axes.Length);
+            int G(double2 d) => SignalPlacement.NearestAxis(axes, SignalPlacement.Doubled(d));
+            Assert.AreEqual(0, G(dirs[0]), "the first approach's group is 0");
+            Assert.AreEqual(G(dirs[0]), G(dirs[1]), "both approaches of the bent road");
+            Assert.AreEqual(G(dirs[2]), G(dirs[3]), "both of the crossing road");
+            Assert.AreNotEqual(G(dirs[0]), G(dirs[2]));
+            Assert.AreEqual(G(Dir(25)), G(Dir(205)), "a direction and its opposite are one axis");
+            Assert.AreEqual(1, SignalPlacement.GroupAxes(new List<double> { SignalPlacement.Doubled(Dir(0)), SignalPlacement.Doubled(Dir(170)) }).Length, "one road: one group");
+        }
 
         // ---- the cycle ------------------------------------------------------------------------------------------
 

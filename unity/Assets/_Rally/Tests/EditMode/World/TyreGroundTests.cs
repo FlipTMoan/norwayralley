@@ -1,0 +1,91 @@
+using System.Collections.Generic;
+using NUnit.Framework;
+using Rally.Core;
+using Rally.Geo;
+using Rally.Roads;
+using Rally.World;
+using Unity.Collections;
+using Unity.Mathematics;
+using UnityEngine;
+
+namespace Rally.Tests.World
+{
+    /// <summary>
+    /// Owner 2026-12-12: "some places the tyres seem to go through the asphalt". Where two drawn road surfaces lie on each other the one seen
+    /// is the higher, and the car must stand on it (<see cref="TileWorld.TopSurface"/>): a car-park polygon whose shoulder ring lies lower over a
+    /// road's carriageway (the polygon used to win everywhere inside it). The markings overlays are covered by
+    /// JunctionUnionTests.CarGround_IsTheDrawnSurface; the real places by PreviewShots -previewTyres.
+    /// </summary>
+    public class TyreGroundTests
+    {
+        const double E0 = 1000, N0 = 600, N1 = 1400, Mid = 1000;
+        static float Natural(double e, double n) => (float)(100 + 0.05 * (e - E0) + 0.01 * n);
+
+        static RoadGraphData Data()
+        {
+            var main = new RoadWay { Id = 1 }; main.Tags["highway"] = "tertiary";
+            for (double n = N0; n <= N1 + 1e-6; n += 50) main.Nodes.Add(new Utm33(E0, n));
+            var d = new RoadGraphData();
+            TestWidths.Legacy(main);   // half 5.25
+            d.Ways.Add(main);
+            return d;
+        }
+
+        static void Load(TileWorld world, TileKey key)
+        {
+            var dtm = new NativeArray<float>(TileScheduler.Samples * TileScheduler.Samples, Allocator.Temp);
+            for (int row = 0; row < TileScheduler.Samples; row++)
+                for (int col = 0; col < TileScheduler.Samples; col++)
+                    dtm[row * TileScheduler.Samples + col] = Natural(key.Origin.E + col * key.CellM, key.Origin.N + row * key.CellM);
+            world.OnTileData(key, dtm, null, null, 60.0);
+            dtm.Dispose();
+        }
+
+        static TileWorld Build(out RoadGraph roads, out TileKey coarse, out Mesh mesh)
+        {
+            FloatingOrigin.Set(new Utm33(0, 0));
+            var world = new TileWorld(null, null);
+            roads = new RoadGraph();
+            coarse = TileKey.At(TileKind.Coarse, new Utm33(E0, Mid));
+            var lines = roads.SetTile(coarse, Data(), p => Natural(p.E, p.N));
+            world.Roads = roads;
+            var pts = new List<Utm33>();
+            foreach (var l in lines) foreach (var s in l.Samples) pts.Add(new Utm33(s.P.x, s.P.y));
+            world.Scheduler.Update(new Utm33(E0, Mid), double2.zero, pts);
+            Load(world, coarse);
+            mesh = RibbonMesh.Build(lines, coarse.Origin);
+            roads.SetJunctionSurfaces(coarse, RibbonMesh.LastJunctionSurfaces);
+            return world;
+        }
+
+        [Test]
+        public void APolygonsShoulderRingUnderACarriagewayDoesNotSinkTheTyres()
+        {
+            var world = Build(out var roads, out var coarse, out var mesh);
+            try
+            {
+                // A car park's polygon (Area: rule (a) is for car parks, squares and paths, TileWorld.TopOverPieces) (its shoulder ring dropping 0.3 m) reaching 2 m over the main road's carriageway, west side.
+                double w0 = E0 - 5.25 - 6, w1 = E0 - 3.25, s0 = Mid - 10, s1 = Mid + 10;
+                float Y(double e, double n) => Natural(e, n) + RoadConstants.RoadLift + RoadConstants.RoadRibbonLift - 0.3f;
+                var patch = new JunctionPatch
+                {
+                    At = new double2(w0, Mid), Paved = true, Area = true,
+                    TriP = new[] { new double2(w0, s0), new double2(w1, s0), new double2(w1, s1), new double2(w0, s1) },
+                    TriY = new[] { Y(w0, s0), Y(w1, s0), Y(w1, s1), Y(w0, s1) },
+                    Tri = new[] { 0, 1, 2, 0, 2, 3 },
+                };
+                roads.SetJunctionSurfaces(coarse, new List<JunctionPatch>(RibbonMesh.LastJunctionSurfaces) { patch });
+                var onRoad = new float2((float)(E0 - 4.5), (float)Mid);
+                var offRoad = new float2((float)(E0 - 8), (float)Mid);
+                var hit = roads.Nearest(new Utm33(onRoad.x, onRoad.y), 10, out var q);
+                float carriageway = q.RoadY + RoadConstants.RoadLift + RoadConstants.SurfaceLift((float)q.Distance, q.Half);
+                TileWorld.TopSurface = false;
+                Assert.Less(world.HeightAt(onRoad), carriageway - 0.2f, "fixture: under the old rule the polygon won on the carriageway");
+                TileWorld.TopSurface = true;
+                Assert.AreEqual(carriageway, world.HeightAt(onRoad), 0.01f, "on the carriageway: the drawn carriageway, not the polygon under it");
+                Assert.AreEqual((float)(Y(E0 - 8, Mid)), world.HeightAt(offRoad), 0.01f, "off the carriageway: the polygon");
+            }
+            finally { TileWorld.TopSurface = true; world.Dispose(); Object.DestroyImmediate(mesh); }
+        }
+    }
+}

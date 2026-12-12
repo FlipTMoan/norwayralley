@@ -199,11 +199,9 @@ namespace Rally.Gameplay
                 Hud.JoinClicked += JoinRoom;
                 WireSettings();   // GameController.Settings.cs: the SETTINGS menu (gearbox, sliding, time, tyres ...)
                 Hud.MapClicked += OpenMap;
-                Hud.CacheClearClicked += () => CacheClearPressed("cacheClear");   // GameController.Cache.cs: press twice (confirm)
                 Hud.DebugTapped += () => Hud.DebugVisible = !Hud.DebugVisible;
                 Hud.DebugCopyClicked += CopyDebug;
                 Hud.ShareClicked += Share;   // GameController.Share.cs
-                Hud.CarClicked += ChooseCar;
                 Hud.MenuClicked += BackToMenu;
                 Hud.RepairClicked += k => TryRepair((RepairKind)k);
                 WireAssist();     // GameController.Assist.cs: RECOVER, the welcome card
@@ -211,7 +209,7 @@ namespace Rally.Gameplay
                 WireTimeMenu();   // GameController.Time.cs
             }
             LoadSettings();
-            ShowCarCards();
+            ShowCar();
             InitRoutes();
             LoadTouristRoutes();
             var mapGo = new GameObject("Map");                     // the name the template's SendMessage targets
@@ -237,6 +235,9 @@ namespace Rally.Gameplay
             trafficSignals = null;
             verges?.Dispose();
             verges = null;
+            DisposeScenery();   // GameController.Scenery.cs
+            roadside?.Dispose();
+            roadside = null;
             world?.Dispose();
             world = null;
             roadGround?.Dispose();
@@ -255,6 +256,7 @@ namespace Rally.Gameplay
             // &noareas / &nopaths: car parks and squares, paths and railway beds left out (A/B of their cost, tasks/road_types_20261211.md).
             noAreas = query.Contains("noareas"); noPaths = query.Contains("nopaths");
             qsweep = query.Contains("qsweep");   // GameController.Quality.cs: the frame time of every QUALITY step, standing at the start
+            FlagDays.Override = FlagDays.FromQuery(query); Flagpoles.Off = query.Contains("poles=0");   // Core/FlagDays: &flag=1 flags up whatever the date and hour, &flag=0 bare poles; &poles=0 none (A/B)
             ChristmasSeason.Override = ChristmasSeason.FromQuery(query);   // Core/ChristmasSeason: &xmas=1 window candles and lit garden spruces whatever the date, &xmas=0 none
             QualityFromLink(query);              // GameController.Quality.cs: &quality=auto|high|medium|low for this visit; &bench pins HIGH
             WildlifeFromLink(query);             // GameController.Wildlife.cs: &moose / &muskox / &reindeer / &bear / &wolf put animals standing in the road near the start, &rudolph red noses
@@ -365,6 +367,7 @@ namespace Rally.Gameplay
             world.Signals = trafficSignals;
             verges = new VergeLayer(world.Root, new TileVergeWorld(world, signs, lights));
             world.Trees.TileAdded += key => verges?.Invalidate(key.Bounds);   // the plants keep clear of the new trunks
+            CreateScenery();   // GameController.Scenery.cs
             FrameProbe.Stop(".cw.layers", tc); tc = FrameProbe.Start();
             world.Wake = new WaterWake();
             Style?.Apply(world);
@@ -735,6 +738,7 @@ namespace Rally.Gameplay
                 // land cover, houses, signs and lights.
                 var vb = key.Bounds;
                 verges?.Invalidate(new Bounds25833(vb.MinE - RoadGraph.TilePad, vb.MinN - RoadGraph.TilePad, vb.MaxE + RoadGraph.TilePad, vb.MaxN + RoadGraph.TilePad));
+                scenery?.Invalidate(new Bounds25833(vb.MinE - RoadGraph.TilePad, vb.MinN - RoadGraph.TilePad, vb.MaxE + RoadGraph.TilePad, vb.MaxN + RoadGraph.TilePad));
                 RallyLog.Info($"overlay: {key} applied {now}: roads {(d.RoadsIn ? "carved + ribbon" : "not in yet")}, forest {(d.Cover != null ? "tinted + trees" : "not in yet")}, houses and water {(d.Features != null ? "built" : "not in yet")}, after {overlayWatch.ElapsedMilliseconds} ms");
             }
         }
@@ -799,6 +803,7 @@ namespace Rally.Gameplay
         {
             var posts = LightPlacement.Place(set, roads, key.Bounds, p => world.TunnelAt(FloatingOrigin.ToWorldXZ(p), out _), out var st);
             lights.SetTile(key, posts);
+            roadside?.LightsChanged(key);   // no snow poles in lit streets
             RallyLog.Info($"overlay: {key} street lights: {st.Real} registered + {st.Filled} along lit stretches; skipped {st.NotOnMast} not on a mast, {st.OffRoad} away from the roads, {st.DeckOrTunnel} on a bridge or in a tunnel, {st.OnRoad} on a road");
         }
 
@@ -940,6 +945,7 @@ namespace Rally.Gameplay
                 var b = k.Bounds;
                 world.QueueRecarveWithin(new Bounds25833(b.MinE - RoadGraph.TilePad, b.MinN - RoadGraph.TilePad, b.MaxE + RoadGraph.TilePad, b.MaxN + RoadGraph.TilePad));
                 verges?.Invalidate(new Bounds25833(b.MinE - RoadGraph.TilePad, b.MinN - RoadGraph.TilePad, b.MaxE + RoadGraph.TilePad, b.MaxN + RoadGraph.TilePad));
+                scenery?.Invalidate(new Bounds25833(b.MinE - RoadGraph.TilePad, b.MinN - RoadGraph.TilePad, b.MaxE + RoadGraph.TilePad, b.MaxN + RoadGraph.TilePad));
             }
             // The surface appears once its carve is done (the carve of a newly shown tile runs from the queue over the next
             // frames; drawn before it, the ribbon floated over the uncut ground on every embankment).
@@ -1020,6 +1026,7 @@ namespace Rally.Gameplay
             go.AddComponent<MeshRenderer>().sharedMaterials = new[] { TarmacMaterial, GravelMaterial };
             ribbons[key] = go;
             BuildRails(key, go, od?.Roads?.Rails);
+            SetRoadside(key, go, lines, limits != null ? p => SignPlacement.KmhAt(limits, new Utm33(p.x, p.y)) : (Func<double2, int>)null);   // GameController.RoadsideWinter.cs: snow poles and banks
             go.SetActive(roadsCarved.Contains(key));   // a regraded tile stays shown; a new one waits for ShowRoads
         }
 
@@ -1066,6 +1073,7 @@ namespace Rally.Gameplay
         /// UnloadUnusedAssets runs in the game), and every regrade and unloaded tile leaked a town tile's megabytes (WebGL OOM, 2026-11-23).</summary>
         void DropRibbon(TileKey key)
         {
+            roadside?.RemoveTile(key);   // its poles and banks are children of the ribbon
             roads?.SetJunctionSurfaces(key, null);
             if (!ribbons.TryGetValue(key, out var go)) return;
             if (go != null) foreach (var mf in go.GetComponentsInChildren<MeshFilter>(true)) Destroy(mf.sharedMesh);   // the ribbon and its tram rails
@@ -1633,6 +1641,8 @@ namespace Rally.Gameplay
             long tLights = FrameProbe.Start();
             lights?.Update(FloatingOrigin.ToUtm(carPos), carPos);
             ChristmasDecor.Sync(Sky != null && ChristmasSeason.Amount(OsloTime.ToLocal(Sky.Utc)) > 0f);   // the garden spruces stand in the Christmas season
+            Flagpoles.Sync(Sky != null && FlagDays.FlagUp(OsloTime.ToLocal(Sky.Utc), Sky.LatitudeDeg, Sky.LongitudeDeg));   // World/Flagpoles: the flag on flag days, in flag hours
+            UpdateRoadside(carPos);   // GameController.RoadsideWinter.cs: snow poles, banks, the road's winter and wet globals
             FrameProbe.Stop(".lights", tLights); tLights = FrameProbe.Start();
             trafficSignals?.Update(FloatingOrigin.ToUtm(carPos), carPos);
             FrameProbe.Stop(".tsignals", tLights);
@@ -1641,6 +1651,9 @@ namespace Rally.Gameplay
             long tVerges = FrameProbe.Start();
             verges?.Update(FloatingOrigin.ToUtm(MainCamera != null ? (float3)MainCamera.transform.position : carPos));   // what the camera sees
             FrameProbe.Stop("verges.update", tVerges);
+            tVerges = FrameProbe.Start();
+            scenery?.Update(FloatingOrigin.ToUtm(MainCamera != null ? (float3)MainCamera.transform.position : carPos));   // GameController.Scenery.cs
+            FrameProbe.Stop("scenery.update", tVerges);
             // This frame's streaming work for the rates (tile results, the world's queues, signs, verges): GameController.Streaming.cs.
             rates.Frame(Time.unscaledDeltaTime * 1000.0, MsSince(tStream));
             rates.RoadWork(world.CarveMs - carveMsSeen); carveMsSeen = world.CarveMs;
@@ -1794,7 +1807,7 @@ namespace Rally.Gameplay
             if (car != null)
             {
                 ref var s = ref car.State;
-                hud.SpeedKmh = s.SpeedKmh; hud.Rpm = s.Rpm; hud.Redline = car.Spec.Redline; hud.Gear = s.Gear; hud.Manual = !car.AutoShift;
+                hud.SpeedKmh = s.SpeedKmh; hud.Rpm = s.Rpm; hud.Redline = car.Spec.Redline; hud.TopSpeed = car.Spec.TopSpeed; hud.Gear = s.Gear; hud.Manual = !car.AutoShift;
                 // On the limiter in manual for a while: say how to get out of it (Q/E had switched the box to manual unnoticed).
                 limiterTime = s.Limiter && !car.AutoShift && flow.Phase == Phase.Racing ? limiterTime + Time.deltaTime : 0f;
                 if (limiterTime > 1.5f) { limiterTime = -6f; Say("MANUAL GEARBOX ON THE LIMITER — E (RB) shifts up, G automatic", 4f); }
@@ -2132,7 +2145,7 @@ namespace Rally.Gameplay
             Hud?.SetSliding(sliding, GripMode.SlideLevels[sliding]);
         }
 
-        // ---- car chooser (start screen) ----
+        // ---- the car (chosen in SETTINGS > CAR, shown on the start screen) ----
 
         int carIndex;
 
@@ -2144,18 +2157,15 @@ namespace Rally.Gameplay
         /// <summary>The car the player has chosen (for tests and tools).</summary>
         public CarKind ChosenCar => ChooserKinds()[math.clamp(carIndex, 0, Chooser.Length - 1)];
 
-        void ShowCarCards()
+        /// <summary>The chosen car on the start screen's panel and beside SETTINGS > CAR: picture, name, stats.</summary>
+        void ShowCar()
         {
-            if (Hud == null) return;
-            var kinds = ChooserKinds();
-            var cards = new List<HudController.CarCard>();
-            foreach (var k in kinds)
-                cards.Add(new HudController.CarCard { Name = Garage.Info(k).Name, Stats = Garage.Stats(CarSpec.For(k)), Picture = Resources.Load<Texture2D>("UI/Cars/" + k) });
-            Hud.SetCars(cards, carIndex);
+            var k = ChosenCar;
+            Hud?.SetCarShown(Garage.Info(k).Name, Garage.Stats(CarSpec.For(k)), Resources.Load<Texture2D>("UI/Cars/" + k));
         }
 
         /// <summary>
-        /// Start screen: pick car <paramref name="index"/> of the chooser (wraps). Remembered in localStorage rally.car; on the
+        /// SETTINGS > CAR (LEFT / RIGHT, a click) or a link: pick car <paramref name="index"/> of the chooser (wraps). Remembered in localStorage rally.car; on the
         /// start screen the car on the line is replaced at once and the room hears the new kind. Ignored once the stage runs.
         /// </summary>
         public void ChooseCar(int index)
@@ -2165,7 +2175,7 @@ namespace Rally.Gameplay
             carIndex = ((index % n) + n) % n;
             var kind = ChosenCar;
             BrowserDom.LocalSet("rally.car", Garage.Info(kind).Id);
-            Hud?.SelectCar(carIndex);
+            ShowCar();
             if (car != null && car.Kind == kind) return;
             if (car != null && world != null)
             {
@@ -2204,11 +2214,6 @@ namespace Rally.Gameplay
                 if (k != null && !Hud.IsTyping && (k.oKey.wasPressedThisFrame || k.escapeKey.wasPressedThisFrame)) Hud.SettingsVisible = false;
                 return;
             }
-            if (gp != null && (flow.Phase == Phase.Intro || flow.Phase == Phase.Loading) && (Hud == null || !Hud.HelpVisible))
-            {
-                if (gp.dpad.left.wasPressedThisFrame) ChooseCar(carIndex - 1);
-                if (gp.dpad.right.wasPressedThisFrame) ChooseCar(carIndex + 1);
-            }
             if (gp != null && car != null && (Hud == null || !Hud.HelpVisible))
             {
                 if (gp.buttonWest.wasPressedThisFrame) TryRepair(RepairKind.Wheel);      // X: the spare wheel
@@ -2222,11 +2227,6 @@ namespace Rally.Gameplay
                 Hud.KeepRunningUnderHelp = session != null && !session.Closed;
                 if (kb.hKey.wasPressedThisFrame || kb.f1Key.wasPressedThisFrame) Hud.HelpVisible = !Hud.HelpVisible;
                 if (Hud.HelpVisible) { if (kb.escapeKey.wasPressedThisFrame) Hud.HelpVisible = false; return; }   // keys stay with the help screen
-            }
-            if (flow.Phase == Phase.Intro || flow.Phase == Phase.Loading)
-            {
-                if (kb.leftArrowKey.wasPressedThisFrame) ChooseCar(carIndex - 1);
-                if (kb.rightArrowKey.wasPressedThisFrame) ChooseCar(carIndex + 1);
             }
             if (kb.oKey.wasPressedThisFrame && Hud != null) Hud.SettingsVisible = true;
             if (kb.gKey.wasPressedThisFrame) ToggleGearbox();
@@ -2525,7 +2525,7 @@ namespace Rally.Gameplay
                 lastCacheStats = await cache.Stats();
                 ShowCacheLine();   // GameController.Cache.cs
             }
-            catch (Exception e) { Hud.SetCacheInfo("Local cache: " + e.Message); }
+            catch (Exception e) { cacheLine = e.Message; ShowCacheButtons(); }   // GameController.Cache.cs: the SETTINGS > LOCAL CACHE note
         }
 
         /// <summary>main.js debug window: where the car is, what it stands on, frame rate and streaming.</summary>
@@ -2743,6 +2743,8 @@ namespace Rally.Gameplay
             DisposeSpeedCameras();   // GameController.SpeedCameras.cs
             trafficSignals?.Dispose(); trafficSignals = null;
             verges?.Dispose(); verges = null;
+            DisposeScenery();
+            roadside?.Dispose(); roadside = null;
             arrow?.Dispose(); arrow = null;
             gate?.Dispose(); gate = null; gateTimer = 0f;   // its root is under the world's: before the world goes
             world.Dispose();

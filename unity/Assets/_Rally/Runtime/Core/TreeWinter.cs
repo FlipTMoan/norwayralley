@@ -18,7 +18,7 @@ namespace Rally.Core
         /// <summary>The ground cover from which the deciduous trees are fully bare.</summary>
         public const float BareAtCover = 1f / 3f;
         /// <summary>The load on an ordinary dry winter day (no forecast, or not snowing and not thawing).</summary>
-        public const float DryLoad = 0.7f;
+        public const float DryLoad = 0.85f;   // (2026-12-12: 0.7 → 0.85, owner: heavier snow on spruce and pine in proper winter)
 
         /// <summary>How bare the deciduous trees and bushes are, 0..1 (1 = no leaf left).</summary>
         public static float LeafOff(DateTime date, double lat, float height, bool coastal)

@@ -1,6 +1,6 @@
 # Bundled map data (GTND)
 
-_Updated 2026-12-11._ Norway's NVDB and OSM data, downloaded once, packed per 8 km cell and served next to the games
+_Updated 2026-12-12 (glaciers from NVE)._ Norway's NVDB and OSM data, downloaded once, packed per 8 km cell and served next to the games
 on GitHub Pages, so the Unity game needs the slow public services only where the bundle has nothing. The JS game stays lightweight
 and asks the live services directly.
 Plan and measurements: [tasks/plan_20261208_bundled_data.md](../tasks/plan_20261208_bundled_data.md).
@@ -14,11 +14,12 @@ Plan and measurements: [tasks/plan_20261208_bundled_data.md](../tasks/plan_20261
 | OSM → GeoPackage (2 min) | `OSM_CONFIG_FILE=bake/osmconf.ini ogr2ogr -f GPKG ~/rally-bake/work/osm/norway.gpkg ~/rally-bake/raw/osm/norway-latest.osm.pbf lines multipolygons -gt 200000 -lco SPATIAL_INDEX=NO` | 7.6 GB |
 | Terrain DTM 10 (254 sheets, one at a time, 2 s pause) | `python3 -I bake/download_dtm10.py` | `~/rally-bake/raw/dtm10/zip/`, ~20 GB |
 | NVDB cells | `python3 -I bake/bake_nvdb.py` | `~/rally-bake/data/nvdb/` |
-| OSM cells | `python3 -I bake/bake_osm.py` | `~/rally-bake/data/osm/`, `roads/` |
+| NVE glacier outlines (once; see "Glacier outlines" below), then Esri JSON → GeoPackage | `ogr2ogr -f GPKG [-append] -nln bre -a_srs EPSG:25833 -nlt MULTIPOLYGON ~/rally-bake/work/nve-glacier/bre_2018_2019/bre.gpkg ESRIJSON:<page>` per page | `bre.gpkg`, 18 MB, 6 217 glaciers |
+| OSM cells (osml's glaciers from NVE) | `python3 -I bake/bake_osm.py --glaciers ~/rally-bake/work/nve-glacier/bre_2018_2019/bre.gpkg` | `~/rally-bake/data/osm/`, `roads/` |
 | Terrain cells (after the OSM/NVDB cells: uses the manifest's covered list; GTDM version 2, `--format 1` for the older, 31 % larger version 1) | `python3 -I bake/bake_terrain.py` | `~/rally-bake/data/dem/`, 226 MB |
 | (experimental, not in the bundle) far-terrain tiles (64 km, 163.84 m, 9 MB) | `… bake_terrain.py --far` | `far/`; see tasks/lab_20261209_landscape.md |
-| Lake levels from the terrain too (after the terrain cells; the first OSM bake has DTM 10 only) | `python3 -I bake/bake_osm.py --layers osml,osmw` | `~/rally-bake/data/osm/` |
-| Glaciers on the far-terrain grid (82 tiles, 406 kB; needs the OSM GeoPackage) | `python3 -I bake/bake_farice.py` | `farice/` (manifest group `farice`) |
+| Lake levels from the terrain too (after the terrain cells; the first OSM bake has DTM 10 only) | `python3 -I bake/bake_osm.py --layers osml,osmw --glaciers …/bre.gpkg` | `~/rally-bake/data/osm/` |
+| Glaciers on the far-terrain grid (80 tiles, 420 kB; NVE's outlines, OSM's on Svalbard / Jan Mayen; without `--nve` OSM's everywhere, 82 tiles) | `python3 -I bake/bake_farice.py --nve ~/rally-bake/work/nve-glacier/bre_2018_2019/bre.gpkg` | `farice/` (manifest group `farice`) |
 | Reindeer, bear and wolf areas (the downloads below, unpacked into fresh folders `~/rally-bake/work/wildlife/<name>/`; 80 s) | `python3 -I bake/bake_wildlife.py` | `wildlife/areas.gtwa`, 299 kB (manifest group `wildlife`) |
 | Global file, manifest | `python3 -I bake/bake_global.py` | `~/rally-bake/data/global/`, `manifest.json` |
 | (not in the bundle) CHOOSE ROUTE map mask: mainland land, fjords and sea out to the economic zone, from the OSM extract's counties and `border_type=eez` ways (2.5 min) | `python3 -I bake/make_norway_mask.py` | `unity/Assets/WebGLTemplates/Rally/norway-outline.json`, 13 KB (needs a Unity build to ship) |
@@ -37,7 +38,8 @@ manifest.json           {"format": 2, "cell": 8192, "built": "2026-12-08T…Z", 
                          "attribution": "…"}
 dict/<layer>.json       the layer's common property values for all of Norway: {key: [value, …]}
 nvdb/<i>_<j>.gtnd       layers nvdb<type> (one per NVDB type present in the cell)
-osm/<i>_<j>.gtnd        layers osmb (buildings), osml (land cover), osmw (waterways, water relations), osmp (power lines)
+osm/<i>_<j>.gtnd        layers osmb (buildings), osml (land cover), osmw (waterways, water relations), osmp (power lines; barrier=fence ways since 2026-12-12)
+                        osml's natural=glacier: NVE's 2018-19 outlines (bake_osm.py --glaciers; "Glacier outlines" below)
                         water wider than 2048 m (osml ways, osmw relations) carries "rally:level" (its surface, metres);
                         a water relation with >= 50 km of shore is cut per cell and through its islands (see below)
 roads/<i>_<j>.gtnd      layer roads (OSM drivable roads); layer roadx (2026-12-11, tasks/road_types_20261211.md): pedestrian
@@ -72,6 +74,31 @@ level: it runs downhill, and the game draws its centre line instead (2002 of the
 those layers again (the other layers' pieces in `work/pieces-osm` are joined unchanged).
 A cell in `covered` or in any group is covered: a group without it answers empty there (open sea, a mountain without
 roads). Only a cell outside all of them (abroad) sends the ask to the live service.
+
+## Glacier outlines (NVE, 2026-12-12)
+
+Owner 2026-12-12: use NVE's official glacier data. `bake_osm.py --glaciers` puts NVE's outlines into layer osml as
+`natural=glacier` relations (tags `natural`, `type=multipolygon`, `name` from `brenavn` / `hovedbrenavn`; id
+`1 000 000 000 + objectid`, cut per cell and through the nunataks into pieces with ids `-(id · 65536 + k)` as
+`huge_pieces` does), and leaves out OSM's `natural=glacier` except on Svalbard and Jan Mayen (north of 71.5° N or west
+of 4° E; NVE maps the mainland only). Same layer, same tags as before, so every game build reads them unchanged
+(no new layer, no manifest group); `bake_farice.py --nve` fills `farice/` from the same outlines.
+Why: the OSM glaciers are mostly the older N50 outlines — 2 598 km² on the mainland against NVE's 2 329 km² mapped
+2018–19 (OSM-only 382 km², mostly retreated tongues and margins; NVE-only 113 km²; 3 002 of NVE's 6 217 glaciers, 69 km², meet no OSM glacier at all).
+Per area (OSM / NVE / both, km²): Jostedalsbreen 609 / 575 / 566, Folgefonna 160 / 159 / 156, Svartisen 297 / 274 / 273,
+Hardangerjøkulen 69 / 62 / 62, Jotunheimen 175 / 159 / 154, Lyngen 77 / 74 / 69 (tasks/plan_20261212_nveglacier.md).
+
+| | |
+|---|---|
+| Dataset | "Breer i Norge" (NVE), Geonorge uuid ef3e36ad-6914-432e-a0e0-4ff8e091a423; the 2018–19 Sentinel-2 inventory (Andreassen et al. 2022, J. Glaciol., doi 10.1017/jog.2022.20), `produktid` 2018_2019 |
+| Licence | **NLOD** (Norsk lisens for offentlige data, data.norge.no/nlod/no/1.0), as the Geonorge record states; NVE asks for "kilde: NVE" |
+| Attribution | "Glaciers: NVE (Norges vassdrags- og energidirektorat), glacier inventory 2018–19, NLOD." (manifest `attribution`, `publish_data.sh` notes) |
+| Taken from | NVE's map service named in the Geonorge record, layer 15 "Bre" (glaciers joined across ice divides; layer 9 "Breflate" has the 6 743 units): `https://kart.nve.no/enterprise/rest/services/Bre2/MapServer/15/query?where=1%3D1&outFields=*&returnGeometry=true&outSR=25833&orderByFields=objectid&resultOffset=N&resultRecordCount=2000&f=json`, N = 0, 2000, 4000, 6000 (2026-12-12 ~10:31 UTC, generic User-Agent, no account) |
+| Files | `~/rally-bake/raw/nve-glacier/bre2_15_{0,2000,4000,6000}.esrijson`, 36 064 554 bytes together, 6 217 glaciers, 2 328.6 km²; sha256 (first 16) bccf2e7dfa824ee6, 048a8200cd963a79, 9de7a7963c2d55ca, 03c127b2bc4df184 (full in `SHA256SUMS`) |
+
+Not used: the zip in Nasjonalt Vitenarkiv (doi 10.58059/vh1m-h762, `GlacierAreaOutline_NO_2018_2019_N.zip`, 8.1 MB) is
+licensed **CC BY-NC-SA 4.0**, not an open licence for the bundle; NVE's own download service (nedlasting.nve.no/gis, NLOD)
+sends its files to an e-mail address.
 
 ## Wildlife area downloads (2026-12-11)
 
@@ -141,3 +168,21 @@ query → osmb, osml, the waterways of osmw (no relations) and the roads of its 
 ```
 
 gtype 5 (relation) gives `relation`, every other gtype a `way`. Coordinates in degrees, quantum 4e-6.
+
+Fences (2026-12-12, `tasks/plan_20261212_shores.md`): `bake_osm.py` puts `barrier=fence` lines (from `other_tags`; 36 812 ways
+in the 2026-12 extract, many of them garden fences) into layer `osmp` with the one tag `barrier`. The live Overpass query does
+not ask for them (no cache version bump), so only the bundle has them; game builds before 2026-12-12 skip them (no `power`,
+no `landuse`). **Not baked yet**: re-bake with `python3 -I bake/bake_osm.py --layers osmp` (joins the other layers' pieces as
+they are) and publish the data to reach the game.
+
+## Test fixture: 1 m DTM at Eidfjordelv bru (2026-12-12)
+
+For `BridgeAbutmentTests` (terrain over a bridge deck, tasks/plan_20261212_bridge_abutment.md): one small crop of Kartverket's
+national 1 m terrain model (the service the game's fine tiles ask, `KartverketDem.WcsUrl`), fetched with curl on 2026-12-12
+~15:08 UTC into `~/rally-bake/raw/eidfjord_bru/`; no bake, no bundle change.
+
+| | |
+|---|---|
+| URL | `https://wcs.geonorge.no/skwms1/wcs.hoyde-dtm-nhm-25833?service=WCS&version=1.0.0&request=GetCoverage&Coverage=nhm_dtm_topo_25833&CRS=EPSG%3A25833&BBOX=64639.5,6729727.5,64896.5,6729840.5&WIDTH=257&HEIGHT=113&FORMAT=GeoTIFF` (257 × 113 samples 1 m apart, centres at E 64640–64896, N 6729728–6729840, EPSG:25833) |
+| Files | `crop_raw.tif` 197 767 bytes, sha256 8346a4fb2144779436be5117d1c266d93ab1778bdcf495e2ae5be0e06b95b3c2; deflated with `gdal_translate -co COMPRESS=DEFLATE -co TILED=NO` to `unity/Assets/_Rally/Tests/EditMode/World/Fixtures/EidfjordBridge/eidfjord_bru_dtm1.geotiff`, 104 925 bytes, sha256 3ab7df9c4914a7e96eba26bd93e307cead8eaa90cdb33fb104c376b5d8fb3385 (also two larger look-around crops, `dtm1m.tif` and `fine_253_26288.tif`, not used by the test) |
+| Licence | Kartverket høydedata, **CC BY 4.0** ("© Kartverket") |

@@ -1,0 +1,24 @@
+{
+ "format": 2,
+ "cell": 8192,
+ "built": "fixture",
+ "sources": {},
+ "attribution": "test fixture: Kartverket DTM 10 (CC BY 4.0) via bake_terrain.py, cells 7_821 and 8_821 (Eidfjord, Hardanger) of the data bundle of 2026-12-12; 7_822 and 8_822 (north of the region's roads) answer flat",
+ "covered": [
+  "7_821",
+  "7_822",
+  "8_821",
+  "8_822"
+ ],
+ "groups": {
+  "dem": {
+   "layers": [
+    "dem"
+   ],
+   "cells": [
+    "7_821",
+    "8_821"
+   ]
+  }
+ }
+}

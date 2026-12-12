@@ -34,10 +34,15 @@ namespace Rally.Core
         /// exp² media do (√ of the sum of squares): full fog (scale 3) is the old density exactly, overcast low cloud (1.25)
         /// fogs 34 km out, a few low clouds (1.075) barely change clear air.
         /// </summary>
-        public static float FogDensity(float style, float weatherScale, bool farTerrain)
+        /// <remarks>
+        /// With <paramref name="aerial"/> (the Hillaire aerial perspective draws, Presentation/AtmospherePass, tasks/plan_20261212_sky.md)
+        /// the clear air is the atmosphere's: the URP fog keeps only the weather's haze (0 on a clear day).
+        /// </remarks>
+        public static float FogDensity(float style, float weatherScale, bool farTerrain, bool aerial = false)
         {
             if (!farTerrain) return style * weatherScale;
             float haze = style * weatherScale * Math.Min(1f, Math.Max(0f, (weatherScale - 1f) * 0.5f));
+            if (aerial) return haze;
             return (float)Math.Sqrt(ClearAirDensity * ClearAirDensity + haze * haze);
         }
 

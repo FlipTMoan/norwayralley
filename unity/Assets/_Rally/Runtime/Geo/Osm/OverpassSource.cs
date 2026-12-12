@@ -287,6 +287,11 @@ namespace Rally.Geo
                     chunk.Features.PowerLines.Add(new PowerLine { Id = el.Long("id"), Kind = tags["power"], Points = Points(geometry) });
                     continue;
                 }
+                if (Tag(tags, "barrier") == "fence" && type == "way" && geometry != null && geometry.Count >= 2)
+                {
+                    chunk.Features.Fences.Add(new Fence { Id = el.Long("id"), Points = Points(geometry) });   // bundle layer osmp (World/Scenery)
+                    continue;
+                }
                 string kind = Tag(tags, "landuse") ?? Tag(tags, "natural");
                 if (kind == null) continue;
                 // One area per outer ring: every reader takes Rings[0] as the outline, so a multipolygon lake in two parts

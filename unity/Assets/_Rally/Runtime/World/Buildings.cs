@@ -36,6 +36,10 @@ namespace Rally.World
         /// <summary>The lit garden spruces of the Christmas season (<see cref="ChristmasDecor.PlaceSpruces"/>) and their mesh.</summary>
         public readonly List<ChristmasDecor.Spruce> Spruces = new List<ChristmasDecor.Spruce>();
         public Mesh SpruceMesh;
+        /// <summary>The flagpoles (<see cref="Flagpoles.Place"/>), their mesh and collider, and how many houses wanted one.</summary>
+        public readonly List<Flagpoles.Pole> Poles = new List<Flagpoles.Pole>();
+        public Mesh PoleMesh, PoleCollider;
+        public int PolesWanted;
         public int Count;
 
         /// <summary>The meshes made in code (not freed with their GameObject).</summary>
@@ -47,6 +51,9 @@ namespace Rally.World
             Mesh = null;
             if (SpruceMesh != null) RallyObjects.Destroy(SpruceMesh);
             SpruceMesh = null;
+            if (PoleMesh != null) RallyObjects.Destroy(PoleMesh);
+            if (PoleCollider != null) RallyObjects.Destroy(PoleCollider);
+            PoleMesh = PoleCollider = null;
         }
     }
 
@@ -139,6 +146,11 @@ namespace Rally.World
             /// <summary>Rally/House's per-face parameters (UV1, UV2; see House.shader) for the next faces.</summary>
             public float4 P1; public half4 P2;
             /// <summary>
+            /// Vertices drawn somewhere else than the collider has them: the roof corners moved out to the overhang keep their wall-line
+            /// position in <see cref="ColliderOf"/> (the car's solid stays the footprint). Vertex index and collider position.
+            /// </summary>
+            public readonly List<(int v, float3 p)> SolidPos = new List<(int, float3)>(1024);
+            /// <summary>
             /// A flat face from a ring (ear-clipped), winding fixed so the normal points along `wantNormal`; <paramref name="uv"/>
             /// holds each corner's metres on the face (House.shader UV0).
             /// </summary>
@@ -196,11 +208,14 @@ namespace Rally.World
             var b = new Builder();
             var ring = new List<float2>(32); var face = new List<float3>(32); var fuv = new List<float2>(32);
             var parts = new List<RoofPart>(8); var scratchQ = new List<float2>(32); var scratchX = new List<float>(32); var scratchY = new List<float>(16); var scratch2 = new List<float2>(32); var scratchTris = new List<int>(64);
-            // The colliders' houses by square: first vertex, end vertex, first index, end index.
+            // The colliders' houses by square: first vertex, end vertex, first index, end index of the body (the overhang's underside
+            // and the chimney follow it), and the range of its SolidPos entries.
             int cells = (int)math.ceil(key.SizeM / ColliderCellM);
-            var solid = new List<int4>[cells * cells];
+            var solid = new List<(int4 r, int2 o)>[cells * cells];
+            var undersides = new List<int2>(8);
             var tubes = new List<TunnelPiece>(64);
             var spruceHouses = new List<(int, long)>();
+            var poleHouses = new List<(int, long, HouseKind)>();
             foreach (var (poly, nearRoad) in InOrder(features.Buildings, key, roads))
             {
                 if (set.Count >= MaxPerTile && !nearRoad) break;
@@ -268,7 +283,8 @@ namespace Rally.World
                     }
                 }
                 bool pitched = parts.Count > 0;
-                int v0 = b.Verts.Count, i0 = b.Idx.Count;
+                int v0 = b.Verts.Count, i0 = b.Idx.Count, o0 = b.SolidPos.Count;
+                float over = pitched ? HouseStyles.OverhangM(style, poly.Id) : 0f;
                 float tanPitch = math.tan(math.radians(style.PitchDeg));
                 float RiseOf(in RoofPart q) => math.clamp(math.distance(q.P1, q.P2) * 0.5f * tanPitch, 0.3f, 8f);
                 float sink = 0.4f + s * math.max(length, width) * 0.5f;   // foundations reach the downhill ground
@@ -280,7 +296,10 @@ namespace Rally.World
                 // the window spacing and the door. Gable ends add their rise per face below.
                 int cover = pitched ? style.Roof : HouseStyles.Membrane;
                 // + 2048 × the Christmas variant: candles and stars in some windows of homes in the season (ChristmasDecor).
-                float wallCode = 4 * (int)style.Cladding + 32 * (int)style.Window + 1024 * style.Frame + 2048 * ChristmasDecor.WindowVariant(poly.Id, style.Kind);
+                // + 16384 × weathering (0–3) and + 65536 × the windows' pane layout (scenery plan Phase C).
+                int wear = HouseStyles.Weathering(style, poly.Id);
+                float wallCode = 4 * (int)style.Cladding + 32 * (int)style.Window + 1024 * style.Frame + 2048 * ChristmasDecor.WindowVariant(poly.Id, style.Kind)
+                                 + 16384 * wear + 65536 * HouseStyles.PaneVariant(poly.Id);
                 float trim = HouseStyles.TrimRgb(style);
                 float spacing = HouseStyles.WindowSpacing(style);
                 int doorEdge = HouseStyles.HasDoor(style) ? longest : -1;
@@ -304,28 +323,53 @@ namespace Rally.World
                     b.Face(face, fuv, new float3(outward.x, 0, outward.y), wall, scratch2, scratchTris);
                 }
                 float maxRise = 0;
-                foreach (var part in parts)
+                undersides.Clear();
+                int chimneyPart = -1; float chimneyArea = 0;
+                for (int pi = 0; pi < parts.Count; pi++)
                 {
+                    var part = parts[pi];
                     // Gable over P0..P3 (P0→P1 an eave, P1→P2 a gable end): ridge between the gable ends' midpoints, raised by its rise.
                     float rise = RiseOf(part); maxRise = math.max(maxRise, rise);
                     float span = math.distance(part.P1, part.P2);
                     float2 m1 = (part.P1 + part.P2) / 2, m3 = (part.P3 + part.P0) / 2;
                     var r1 = new float3(m1.x, y1 + rise, m1.y); var r2 = new float3(m3.x, y1 + rise, m3.y);
                     float3 P(float2 q) => new float3(q.x, y1, q.y);
-                    // Roof slopes: UV0 = metres along the eaves and up the slope.
-                    float slopeLen = math.sqrt(rise * rise + span * span * 0.25f);
-                    b.P1 = new float4(1 + 128 * cover, trim, eaves, 0);
-                    void Slope(float2 from, float2 to, float3 ra, float3 rb)
+                    float partArea = span * math.distance(part.P0, part.P1);
+                    if (partArea > chimneyArea) { chimneyArea = partArea; chimneyPart = pi; }
+                    // The overhang (scenery plan Phase C): the eaves move out by `over` and down by over × the roof's slope, staying in
+                    // its plane; a gable end that is a real wall (not a wing's end inside the main body) gets a verge overhang as well.
+                    // The roof keeps its four corners per slope; the collider keeps them on the wall line (SolidPos).
+                    float k = rise / math.max(span * 0.5f, 0.1f);
+                    float2 along = math.normalizesafe(part.P1 - part.P0);
+                    float og1 = over > 0 && !Geometry2D.PointInRing(m1 + along * 0.3f, ring) ? over : 0;   // the P1–P2 end
+                    float og3 = over > 0 && !Geometry2D.PointInRing(m3 - along * 0.3f, ring) ? over : 0;   // the P3–P0 end
+                    float slopeLen = math.sqrt(rise * rise + span * span * 0.25f) * (1 + over / math.max(span * 0.5f, 0.1f));
+                    b.P1 = new float4(1 + 128 * cover + 16384 * wear, trim, eaves, 0);
+                    // Roof slopes: UV0 = metres along the eaves from the outer verge and up the slope from the eaves' edge;
+                    // UV2 = (verge overhang at u = 0, verge overhang at the far end, the eaves' length, the eaves' overhang).
+                    void Slope(float2 from, float2 to, float3 ra, float3 rb, float ogFrom, float ogTo)
                     {
-                        float2 dir = math.normalize(to - from);
+                        float2 dir = math.normalize(to - from), outward = new float2(dir.y, -dir.x);
+                        float3 Out(float2 q, float g) { float2 e = q + dir * g + outward * over; return new float3(e.x, y1 - over * k, e.y); }
+                        float3 ea = Out(from, -ogFrom), eb = Out(to, ogTo);
+                        float3 ra2 = ra + new float3(dir.x, 0, dir.y) * ogTo, rb2 = rb - new float3(dir.x, 0, dir.y) * ogFrom;
+                        float uLen = math.distance(from, to) + ogFrom + ogTo;
+                        b.P2 = new half4((half)ogFrom, (half)ogTo, (half)uLen, (half)over);
+                        int vs = b.Verts.Count, ist = b.Idx.Count;
                         face.Clear(); fuv.Clear();
-                        face.Add(P(from)); face.Add(P(to)); face.Add(ra); face.Add(rb);
-                        fuv.Add(new float2(0, 0)); fuv.Add(new float2(math.dot(to - from, dir), 0));
-                        fuv.Add(new float2(math.dot(ra.xz - from, dir), slopeLen)); fuv.Add(new float2(math.dot(rb.xz - from, dir), slopeLen));
+                        face.Add(ea); face.Add(eb); face.Add(ra2); face.Add(rb2);
+                        fuv.Add(new float2(0, 0)); fuv.Add(new float2(uLen, 0));
+                        fuv.Add(new float2(math.dot(ra2.xz - ea.xz, dir), slopeLen)); fuv.Add(new float2(math.dot(rb2.xz - ea.xz, dir), slopeLen));
                         b.Face(face, fuv, new float3(0, 1, 0), roof, scratch2, scratchTris);
+                        if (b.Verts.Count != vs + 4) return;
+                        if (over > 0)
+                        {
+                            b.SolidPos.Add((vs, P(from))); b.SolidPos.Add((vs + 1, P(to))); b.SolidPos.Add((vs + 2, ra)); b.SolidPos.Add((vs + 3, rb));
+                            undersides.Add(new int2(ist, b.Idx.Count));
+                        }
                     }
-                    Slope(part.P0, part.P1, r1, r2);
-                    Slope(part.P2, part.P3, r2, r1);
+                    Slope(part.P0, part.P1, r1, r2, og3, og1);
+                    Slope(part.P2, part.P3, r2, r1, og1, og3);
                     // Gable triangles: the wall above the eaves, its windows under the roof line (UV1.w = rise). On the box the walls
                     // below carry the rise too, so a window may straddle the eaves; on a part (UV2.w = −2) the windows stay above them.
                     void Gable(float2 from, float2 to, float3 ridge)
@@ -346,14 +390,22 @@ namespace Rally.World
                 {
                     // Flat roof: UV0 = metres in the plane.
                     b.P1 = new float4(2 + 128 * cover, trim, eaves, 0);
+                    b.P2 = default;
                     face.Clear(); fuv.Clear();
                     foreach (var p in ring) { face.Add(new float3(p.x, top, p.y)); fuv.Add(p - c); }
                     b.Face(face, fuv, new float3(0, 1, 0), roof, scratch2, scratchTris);
                 }
+                // The body ends here: the collider takes these ranges. Then what only the eye sees: the overhang's underside (the slope's
+                // corners again, wound the other way: Rally/House draws a soffit where it sees a roof from below) and the chimney.
+                var body = new int4(v0, b.Verts.Count, i0, b.Idx.Count);
+                foreach (var us in undersides)
+                    for (int t = us.x; t < us.y; t += 3) { int a0 = b.Idx[t], a1 = b.Idx[t + 1], a2 = b.Idx[t + 2]; b.Idx.Add(a0); b.Idx.Add(a2); b.Idx.Add(a1); }
+                if (chimneyPart >= 0 && style.Has(HouseStyle.Chimney))
+                    Chimney(b, parts[chimneyPart], RiseOf(parts[chimneyPart]), y1, h, poly.Id, face, fuv, scratch2, scratchTris);
                 if (roads == null || hasHit || roads.AnyNear(cUtm, ColliderNearRoadM))
                 {
                     int cell = math.min((int)(c.y / ColliderCellM), cells - 1) * cells + math.min((int)(c.x / ColliderCellM), cells - 1);
-                    (solid[cell] ??= new List<int4>()).Add(new int4(v0, b.Verts.Count, i0, b.Idx.Count));
+                    (solid[cell] ??= new List<(int4, int2)>()).Add((body, new int2(o0, b.SolidPos.Count)));
                 }
                 set.Boxes.Add(new FootprintBox { Centre = new double2(cUtm.E, cUtm.N), Yaw = math.atan2(u.x, u.y), HalfLength = length / 2, HalfWidth = width / 2, Height = eaves + (pitched ? maxRise : lip) });
                 var rel = new float2[ring.Count];
@@ -361,11 +413,14 @@ namespace Rally.World
                 set.Rings.Add(rel);
                 set.Styles.Add(style);
                 if (ChristmasDecor.WantsSpruce(poly.Id, style.Kind)) spruceHouses.Add((set.Count, poly.Id));
+                if (Flagpoles.WantsPole(poly.Id, style.Kind)) poleHouses.Add((set.Count, poly.Id, style.Kind));
                 set.Pads.Add(new CarveSegment { A = c, B = c, Ha = h, Hb = h, HalfWidth = math.max(length, width) / 2 + 1f, Shoulder = 6f });
                 set.Count++;
             }
             ChristmasDecor.PlaceSpruces(spruceHouses, set.Boxes, key, roads, ground, slope, set.Spruces);
             set.SpruceMesh = ChristmasDecor.BuildMesh(set.Spruces);
+            Flagpoles.Place(poleHouses, set.Boxes, key, roads, ground, slope, set.Spruces, set.Poles);   // the flag on flag days
+            set.PolesWanted = poleHouses.Count; set.PoleMesh = Flagpoles.BuildMesh(set.Poles); set.PoleCollider = Flagpoles.BuildCollider(set.Poles);
             if (b.Idx.Count > 0)
             {
                 // The mesh and the collider squares in steps of their own (a town tile's mesh is ~180 000 vertices).
@@ -587,22 +642,66 @@ namespace Rally.World
             return mesh;
         }
 
-        /// <summary>The houses' vertex and index ranges of <paramref name="b"/> as a positions-only mesh (the MeshCollider's).</summary>
-        static Mesh ColliderOf(Builder b, List<int4> houses)
+        /// <summary>
+        /// The houses' body ranges of <paramref name="b"/> as a positions-only mesh (the MeshCollider's): the walls and the roof with its
+        /// corners on the wall line (<see cref="Builder.SolidPos"/>), without the overhang's underside and the chimney.
+        /// </summary>
+        static Mesh ColliderOf(Builder b, List<(int4 r, int2 o)> houses)
         {
             int nv = 0, ni = 0;
-            foreach (var h in houses) { nv += h.y - h.x; ni += h.w - h.z; }
+            foreach (var (h, _) in houses) { nv += h.y - h.x; ni += h.w - h.z; }
             var pos = new Vector3[nv]; var idx = new int[ni];
             int pv = 0, pi = 0;
-            foreach (var h in houses)
+            foreach (var (h, o) in houses)
             {
                 for (int i = h.z; i < h.w; i++) idx[pi++] = b.Idx[i] - h.x + pv;
-                for (int v = h.x; v < h.y; v++) pos[pv++] = b.Verts[v].Pos;
+                for (int v = h.x; v < h.y; v++) pos[pv + v - h.x] = b.Verts[v].Pos;
+                for (int k = o.x; k < o.y; k++) pos[pv + b.SolidPos[k].v - h.x] = b.SolidPos[k].p;
+                pv += h.y - h.x;
             }
             var mesh = new Mesh { name = "BuildingsCollider", indexFormat = nv > 65535 ? IndexFormat.UInt32 : IndexFormat.UInt16 };
             mesh.SetVertices(pos);
             mesh.SetTriangles(idx, 0);
             return mesh;
+        }
+
+        /// <summary>
+        /// A chimney (HouseStyle.Chimney: older detached houses and farmhouses) on the ridge of <paramref name="part"/>: 0.5 × 0.6 m,
+        /// somewhere in the middle half of the ridge, a little to one side, 0.6–0.9 m over the ridge, its foot under the roof; black
+        /// plate, grey render or brick by the OSM id; a dark cap. 20 vertices (four sides and the top), drawn only (no collider).
+        /// </summary>
+        static void Chimney(Builder b, in RoofPart part, float rise, float y1, float ground, long id, List<float3> face, List<float2> fuv, List<float2> scratch2, List<int> scratchTris)
+        {
+            float span = math.distance(part.P1, part.P2);
+            if (span < 3f || math.distance(part.P0, part.P1) < 4f) return;
+            float2 along = math.normalize(part.P1 - part.P0), across = new float2(-along.y, along.x);
+            float t = 0.25f + 0.5f * HouseStyles.Unit(id, 0xC41AUL), side = (HouseStyles.Unit(id, 0xC41BUL) - 0.5f) * 0.3f * span;
+            float2 m3 = (part.P3 + part.P0) / 2, m1 = (part.P1 + part.P2) / 2;
+            float2 c = math.lerp(m3, m1, t) + across * side;
+            const float ha = 0.3f, hc = 0.25f;   // half sizes along and across the ridge
+            float k = rise / math.max(span * 0.5f, 0.1f);
+            float foot = y1 + rise - (math.abs(side) + hc) * k - 0.15f, top = y1 + rise + 0.6f + 0.3f * HouseStyles.Unit(id, 0xC41CUL);
+            float pick = HouseStyles.Unit(id, 0xC41DUL);
+            int clad = pick < 0.2f ? (int)Cladding.Brick : (int)Cladding.Render;
+            var col = Hex(pick < 0.2f ? HouseStyles.Walls[HouseStyles.BrickRed] : pick < 0.7f ? 0x2b2b2dU : 0x8c8b87U);
+            b.P1 = new float4(4 * clad, 0, top - ground + 1f, 0);   // a wall without boards, windows, door or plinth
+            var q = new[] { c - along * ha - across * hc, c + along * ha - across * hc, c + along * ha + across * hc, c - along * ha + across * hc };
+            for (int i = 0; i < 4; i++)
+            {
+                float2 a = q[i], d = q[(i + 1) % 4], e = d - a;
+                float len = math.length(e);
+                b.P2 = new half4((half)2.7f, (half)0f, (half)len, (half)(-1f));
+                face.Clear(); fuv.Clear();
+                face.Add(new float3(a.x, foot, a.y)); face.Add(new float3(d.x, foot, d.y)); face.Add(new float3(d.x, top, d.y)); face.Add(new float3(a.x, top, a.y));
+                fuv.Add(new float2(0, foot - ground)); fuv.Add(new float2(len, foot - ground)); fuv.Add(new float2(len, top - ground)); fuv.Add(new float2(0, top - ground));
+                var n = math.normalize(new float2(e.y, -e.x));
+                b.Face(face, fuv, new float3(n.x, 0, n.y), col, scratch2, scratchTris);
+            }
+            b.P1 = new float4(2 + 128 * HouseStyles.Membrane, 0, 0, 0);
+            b.P2 = default;
+            face.Clear(); fuv.Clear();
+            foreach (var p in q) { face.Add(new float3(p.x, top, p.y)); fuv.Add(p - c); }
+            b.Face(face, fuv, new float3(0, 1, 0), new Color32(30, 30, 31, 255), scratch2, scratchTris);
         }
 
         /// <summary>
@@ -621,6 +720,7 @@ namespace Rally.World
             mr.sharedMaterial = material; mr.shadowCastingMode = ShadowCastingMode.On; mr.receiveShadows = true;
             set.Mesh.UploadMeshData(true);
             ChristmasDecor.CreateObject(set.SpruceMesh, go.transform);   // shown in the Christmas season only
+            Flagpoles.CreateObject(set.PoleMesh, set.PoleCollider, go.transform);   // bare poles, the flag on flag days
             if (colliders) { var steps = AddColliderSteps(set, go, double.PositiveInfinity); while (steps.MoveNext()) { } }
             return go;
         }

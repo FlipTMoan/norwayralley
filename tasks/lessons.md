@@ -1293,3 +1293,190 @@
 - Rules: in a WebGL heap question, split managed (Boehm, grows ~0.1 GB at a time, ~1.3× the live peak) from native first;
   compare the live set after GC, not the grow stacks; count what the long-lived structures hold before cutting content; a
   retained structure that is unindexed or `double` per corner is the first suspect.
+
+## 2026-12-12 — NVE glaciers: one dataset, two licences; a lake that comes and goes
+- NVE's 2018–19 glacier outlines exist as a zip in Nasjonalt Vitenarkiv (doi 10.58059/vh1m-h762) under **CC BY-NC-SA 4.0**, while
+  the Geonorge record of the same data ("Breer i Norge") says **NLOD** and names NVE's map service as a distribution. The DOI
+  link on NVE's own page leads to the NC-SA copy. Rule: read the licence on the exact file you download (NVA's
+  `associatedArtifacts[].license`), not on the catalogue page; when two channels differ, take the one whose licence the owner
+  allowed and record both in bake/README.md.
+- A Folgefonna shot (Bondhusvatnet) showed the lake as bare ground in the "after" run, and the repeat showed the same in the
+  "before" run on the unchanged bundle; at Nigardsbrevatnet two more runs of each bundle (A B A B, overhead) all drew the lake bed
+  without water. The lake drawing is not deterministic there (open issue, not this data change; no glacier in Bondhusvatnet's
+  cell in either bundle). Rule:
+  before blaming a data change for a missing feature in one shot, repeat both runs (A and B) once; the decoded cell objects
+  (gtnd.decode_layer on both roots) settle whether the data differ at all.
+
+## 2026-12-12 — speedo: a HEAD clone with whole shared files copied in does not compile
+- My clone was `git archive HEAD` plus my files, but the shared files I had edited (GameController.cs, HudController.cs,
+  Hud.uxml …) were copied whole from the tree, and by the time the lock came other agents had edited the same files with
+  calls into their own new files (scenery, roadside, start screen). The run died on `error CS0103` in code that was not mine
+  and cost a lock slot. Rule: in a HEAD clone, apply only your own edits to the HEAD copies of shared files (a script of
+  exact old → new replacements that asserts each match once), copy only your own new files, and re-run it at lock time.
+
+## 2026-12-12 — snow: a test that pinned the old melt, and a "thaw" that was mostly green
+- `TreeWinterTests.SnowOnTheGroundBaresTheTreesBeforeTheCalendarDoes` asserted that *somewhere* snow outlasts the leaf
+  calendar; the earlier spring melt (owner's order) made that false at every height, which is the realistic order (birch
+  leaf-out weeks after the melt). A five-line `dotnet` harness on the csc-built `Rally.Core.dll` (copy
+  `UnityEngine.MathematicsModule.dll` beside it, reference `netstandard.dll`) printed the grid in seconds and settled it before
+  another lock slot. Rule: when tuning a model, grep the tests for assertions that pin a side effect of the old numbers
+  ("somewhere", "still white on …") and check them with the harness first.
+- The first thaw shot (late April, cover 0.30) showed ~10 % snow on bright green grass: the patch mapping started at cover
+  0.1 and open fields (sky ~0.97) counted as "ridges"; and the dormant tint (×1.08/0.92/0.66) left grass green. Judge a
+  threshold model by the share it gives at the reference spot's real cover (logged by `powder:` / `winter road:`), not at a
+  round 0.5.
+- I copied a test file into my clone while its dev build was running (player builds skip test assemblies, so no harm this
+  time); the 2026-12-10 rule stands: no file changes in a project while a batchmode run uses it.
+
+## 2026-12-12 — road look (snow poles, banks): a test that knew the rule better than the code, and a winter spot on a closed road
+- `RoadsideWinterTests` expected a residential street to get the lower bank, but the code called every two-lane road "main" — a
+  6 m residential street is two-lane by width. The test was right (streets are plowed lower); the rule now goes by class first
+  (trunk/primary/secondary, or a two-lane tertiary). Rule: when a rule mixes class and width, write the test case where they
+  disagree (a wide street, a narrow main road) before the first run.
+- The brief's Valdresflye point snapped to Bygdinvegen, which OSM tags `snowplowing=no` and `motor_vehicle:conditional=no @ Dec-Apr`
+  (closed in winter): a poor place to judge winter road furniture. Rule: for a winter reference shot, read the way's winter tags in
+  the GeoPackage (`snowplowing`, `motor_vehicle:conditional`, `winter_road`) before choosing it; the bundle does not carry them yet.
+- The Unity lock queue held my job ~70 min behind 20+ jobs of other agents; the baseline shots (an earlier clean dev build of HEAD
+  from another agent's clone, copied) and the docs filled the wait. Taking "before" shots from a copied clean build costs no lock slot.
+
+## 2026-12-12 — shores / scenery: a "missing verges" scare that was load timing, and a pale shore
+- The first after-shots (25 s after the start buffer) at Rondane and Mjøsa had no verges, no boulders and no power poles, and I
+  suspected my new layer of starving the work budget. `&probe` showed the layer at ~0 ms a frame; the real difference was when
+  the overlays were applied (12–34 s after "asking", run to run, with and without `&scenery=0`: B 23/24/34/23 s, A 24/28/12/19 s).
+  Rule: before blaming a layer for missing content in a shot, compare the overlay "applied" time against the shot time in the
+  same log, and settle 60–70 s after the start buffer for scenery shots; A/B at least two of each.
+- The first shore rim used albedos 0.36–0.50 and covered every flat field under 3.2 m by the sea: in the sun it read as a pale
+  concrete apron. Rule: ground-cover albedos stay at 0.2–0.3 (wet ~0.08), and a band defined by height needs a distance cap
+  (height over slope) where there is no edge geometry to measure from.
+- A warm evening fog colour made the mirrored sky (Water.shader uses `unity_FogColor` as the horizon) brown at Mjøsa at 19:30;
+  check water at a low sun, not only at noon.
+
+## 2026-12-12 — trees: two script slips while queueing Unity jobs behind the lock
+- I edited `pipeline.sh` while a run of it was waiting on `unity.lock`; bash reads a script as it goes, so the running copy hit
+  "unexpected EOF" after its last step (the build had finished, so nothing was lost). Rule: never edit a shell script that a
+  queued job is still running; write the next job's steps to a new file.
+- A chained "wait for job A, then sync and run job B" script waited for `grep -q copied`, but the sync step itself prints
+  `copied <file>` lines into the same log, so job B synced the clone at once, in the middle of job A's tests and build. Rule:
+  wait for an exact, unique end marker (`grep -qx copied` or `build exit`), never a word other steps also print.
+- `pkill -f "remote-debugging-port=9471"` in a chained command killed its own shell (lessons 2026-12-08 again): find the pid
+  with `pgrep -f` and exclude `$$`, or keep the Chrome pid from the script.
+
+## 2026-12-12 — traffic lights out of sync: count the data's pieces first, and test on a place the fix was not tuned on
+- The owner gave no place. Emulating the game's plant grouping in Python over the whole raw NVDB register (89/90/91 pages)
+  answered it in minutes: 44 % of the poles have no plant relation and 809 pairs of the game's cycling plants lay < 15 m
+  apart, i.e. one junction in pieces, each with its own hashed offset. Rule: for a "some places" report, survey the whole
+  dataset for the suspected pattern before picking examples; the examples then come from the survey.
+- My first fix (join plants whose centres are within 30 m) was clean on the two places I wrote it against (Trondheim,
+  Førde) but a third place (Oslo Kvadraturen) still had 29 out-of-step pairs: a 40 m orphan-pole cluster spanning two
+  junctions put its centre > 30 m from each junction's plant. Adopting orphan poles into the nearest plant registered
+  without poles (30 m, the knee of the measured distance histogram) fixed it. Rule: validate a clustering fix on at least one
+  place it was not developed on, with a harness (csc-built Rally.World + Roads, mono, fixture JSON) that counts the property
+  (same-approach heads in step, crossing approaches never green together) for old and new code side by side.
+- The harness first flagged heads of kind Other (drawn dark) as "out of step": compare only head kinds that cycle.
+
+## 2026-12-12 — "lakes in front of glaciers have no water": a renderer setting, not the lakes
+- The brief (and the NVE-glacier lesson above) pointed at the lake data: multipolygons with islands, levels by tile order, the
+  glacier polygons, the far terrain. The bundle data, the triangulation (a Python port of `EarClip`) and the levels were all
+  fine; the decisive check was putting the car *in* the lake (`&at=` at the centroid) and opening F10: `water 0.50 m`, surface
+  WATER, altitude on the lowered bed. The lake existed for the game, only its surface did not draw. Rule: for a "missing"
+  feature, first ask the game's own state at the spot (F10 / HUD surface / `WaterAt`) to split data from rendering, before
+  reading the builders.
+- "Sometimes" was QUALITY AUTO: the dry shots all came after `quality: ambient occlusion off` in the log, the one good run of
+  the glacier agent never stepped. `&quality=high` vs `&quality=medium` at the same link settled it in one pair, and Mjøsa at
+  MEDIUM was dry too (the brief's "Mjøsa is fine" had only been seen with SSAO on). The renderer copied depth after the
+  transparents (URP's default when the asset was made), so the transparent water read no depth unless SSAO's prepass ran.
+  Rule: when a picture differs between runs of the same build and link, diff the logs' QUALITY steps and shoot fixed
+  `&quality=` levels before suspecting load order; any transparent shader that samples `_CameraDepthTexture` needs
+  `m_CopyDepthMode: 0` (AfterOpaques) or a prepass, and must be checked at MEDIUM / LOW.
+
+## 2026-12-12 — flagpoles: a new child under the houses object broke a test that counted every collider
+- `HouseMeshTests.CollidersSitOnAChildWithoutTheDrawnMesh` counted `GetComponentsInChildren<MeshCollider>()` under the houses
+  object; the flagpoles' Props collider hangs there too (Expected 4, was 5). The out-of-Unity compile was clean, so only the lock
+  slot's test run showed it. Rule: before hanging a new component under a shared object, grep the tests for
+  `GetComponentsInChildren` / `childCount` on that object and adjust them in the same change.
+- The brief's flag-day list had 21 Aug for the Crown Princess; the regulation (regjeringen.no) says 19 Aug, and a hearing of
+  Oct 2026 proposes dropping 21 Feb. Rule: check a list of dates from a brief against the source, and record pending changes.
+- A limp flag (slack cloth folding along the pole) read as no flag at all at street distance; the shot, not the rule, showed it.
+
+## 2026-12-12 — terrain on a bridge deck: the deck was graded on one DTM and drawn over another
+- Eidfjordelv bru: the carve left the cells a deck wins natural, which is right only if the deck is graded on the ground that is
+  drawn. The networks are fitted on the 20 m bundle DTM (it averages a 5 m river bank into the river), the fine tiles draw the
+  1 m DTM, so the bank stood 1.3 m on the deck. Profiling both DTMs along the bridge line (a 1 m WCS crop, 30 lines of Python)
+  found it before any Unity run. Rule: when terrain shows over a structure, compare the ground it was graded on with the ground
+  drawn there before suspecting the carve's geometry; any "leave natural" rule needs a "but never above the structure" clamp.
+- The same defect was at Veig bru and Seltabrui: check two or three other instances in the before shots, it tells a class from
+  a one-off and gives the after shots their reference.
+- My first lock session synced the shared tree while another agent was half way through an interface change (new members, fakes
+  not updated yet): compile errors, a lost slot. Then `pkill -f "bridge7/proj -runTests"` killed my own queued flock script
+  (its command line held the same text), lessons 2026-12-08 again. Rules: for a clone, take the other agents' half-done files
+  from HEAD (and leave out their new untracked files) when they do not compile; stop a run by the Unity pid from `pgrep -f`
+  of the Unity binary path, never `pkill -f` with a pattern my own scripts contain.
+- Poles near the car were missing in the first builds although the per-tile log counted every lattice pole: the meshes are built
+  ~20–30 s into the load, and the foot's `HeightAt` there came from a 1 m tile that was not ready (far off the road), so the near
+  poles stood buried; far poles on coarse ground were fine. A log line with the nearest pole's distance and foot height, and a
+  fallback to the road's graded height when the ground is > 1.5 m off, settled it. Rule: anything placed on the ground near the car
+  during the load needs a sanity bound against a height it already knows (the road's), or a rebuild on `GroundChanged`.
+- I left `LakeWaterDrawnTests.cs` in the shared tree without compiling it (the `.Sync()` extension lives in `Rally.Tests.Geo`,
+  not imported from `Rally.Tests.World`) and broke the shared test assembly for every agent until my lock job came round.
+  Rule: before leaving a .cs file in the shared tree, run `scratchpad/tyresink/typecheck.sh Rally.Core … Rally.Tests.Edit`
+  from unity/ (~20 s per assembly, no lock; it wants the full `Rally.*` assembly names — short names check nothing).
+
+## 2026-12-12 — sky: a failed build served as "after", pkill again, and soft shadows that read as none
+- My job script ran `tc.sh; sync.sh; job.sh` with `;`: the out-of-Unity compile showed another agent's half-done
+  `IRoadQuery` change, the clone synced it anyway, the dev build aborted ("Scripts have compiler errors") and my shot script
+  copied the *previous* `Build/WebDev` as the new build. Rule: chain `tc.sh && sync.sh && job.sh`, and check the job file
+  says `build 0` before copying a build to serve.
+- I stopped a headless Chrome with `pkill -f "remote-debugging-port=9433"` from a shell whose command line held the
+  pattern: exit 144, my own shell killed (the fifth time in this file). Rule stands: kill by pid (`ss -ltnp`), never `pkill -f`.
+- Cloud shadows "did not show": the cover came from a 0.7/0.3 mix of two equalised noise taps (no longer uniform, so
+  few texels passed the threshold by much) times a sharpness of 6: mostly 10–20 % darkening, invisible in a shot. Rule:
+  when a threshold must cover a share, threshold one uniform value and keep other taps to small edge detail.
+- Slope mist sampled at 6 segment midpoints drew blocky grey slabs in the sky: a thin band (±120 m) over 1.3 km segments
+  aliases from pixel to pixel. Integrate a thin layer analytically (erf) and read its noise once.
+
+## 2026-12-12 — tyres in the asphalt: measure the drawn surface, and flock is not a queue
+- "Tyres through the asphalt" looked like a car-model or wheel-pose bug; both were fine (every prefab's tyres within ±1.5 cm,
+  `UpdateVisual` already keeps them on `HeightAt`). A survey that raycasts the *drawn* ribbon over the car's ground at every metre
+  of every way (`-previewTyres`), classed by which surface was hit (UV3.y tags: piece 0, union 7, overlay 8, area 9, ribbon cover),
+  found the real causes in one run: opaque markings decals 3 cm over pieces (not the car's ground), polygons winning under
+  carriageways, nearest-centre-line winning over a higher road. Rule: for "X goes through Y", measure Y as drawn (mesh + shader
+  clipping), not as computed, and tag every surface so the survey can tell what it hit.
+- A "take the max of everything that covers the point" rule floated the car over junction pieces (Oslo 0.7 M points), made a step
+  at a crossing (RibbonGroundTests) and at a tunnel mouth (TunnelPortalTests): an analytic carriageway covers places where its
+  ribbon is not drawn (cut on the main road's edge, inside its piece, cut for a cluster). Only rules backed by what the builder
+  really drew (the decals, the polygons) stayed. Rule: run old and new rules side by side in the same survey and count new floats as well as
+  removed sinks before choosing.
+- Adding a member to a shared interface (`IRoadQuery`) broke six test fakes in other agents' runs; my implementer grep missed
+  them. Rule: grep `: IFoo` across Tests before changing an interface, or add a separate small interface.
+- `flock` does not serve waiters in order: my lock request waited about 2 h while later ones went first. Bundle copy, tests,
+  surveys and the build into one lock job, type-check with Unity's csc outside the lock first (`typecheck.sh`, 20 s), set `&t=`
+  daytime for every survey shot (the first ones came out black at night) and keep shot spots within ~700 m of the start
+  (farther ones show only the far terrain).
+
+## 2026-12-12 — an agent downloaded a test fixture without the owner's permission
+- The bridge agent fetched a 1 m DTM crop (Kartverket WCS, ~250 KB, CC BY 4.0) for a test fixture without anyone asking the owner first; the standing rule is to ask before any download (filename, source, size).
+- Rule: every agent brief repeats "ask before downloading any file, via the main session"; a fixture that needs new raw data is a question to the owner, not a step.
+- "Noisy grey grid" on the asphalt at Mjøsa (the coordinator's report): I first suspected aliasing of the new stones and crazing and
+  spent two builds on fades. Debug modes in the shader (`&roaddbg=N`: switch a feature off, or show one input as a colour) found it in
+  one look: the plain / setts flags were noise. The new winter bit made a trunk road's code exactly 128; interpolated it arrives as
+  127.99998 and `fmod(code, 64) > 31.5` flips per pixel. Rule: round an integer passed through an interpolator before decoding bits,
+  and add the debug view of the decoded inputs in the first build of a shader change, not the fourth.
+- I also misjudged "missing" poles from screenshots twice: thin geometry (3 cm) under a pixel wide simply drops out. Estimate the
+  distance from the pole's pixel height before calling it missing; the poles now keep a minimum screen width.
+
+## 2026-12-12 — Steinbergtunnelen mouth: per-way structures standing in each other, and two rules that cancelled out
+- A split inside a tunnel is common in towns (two one-way tubes from a two-way one, portals closer than a tube is wide; a survey
+  of Trondheim and Oslo found ten). `TunnelMesh` drew each way's tube whole, so each tube's inner wall, arch and portal face stood
+  in the other's lane, drawn and solid. Rule (extends 2026-12-09): anything built per OSM way (walls, faces, posts) must ask
+  whether it stands inside another way's structure; tunnel fixtures include a split into one-way ways near the portal.
+- The "badly rendered" half was two correct-looking rules meeting: the terrain is cut open over a mouth, and the tube is hidden
+  above the natural ground. On gentle ground (the DTM at road level at the portal) the two together left nothing. When two rules
+  each remove something near the same place, check the case where both apply; keep their reach in one constant pair and test
+  that they are equal (`MouthOpen` = `PortalHoleIn`, `MouthOut` = `PortalHoleOut`).
+- A placement rule ("set the post beyond the nearest road's flat band") put a median sign on the other carriageway. When an
+  offset moves an object, check where it lands against every road, not only the one it was offset from.
+- An A/B switch in the code (`TunnelMesh.SplitRooms`) let the same test prove that the fixture reproduces the bug (40 blocked
+  steps with the switch off) and that the fix removes it (0). That is cheaper than a second lock slot to run the old code.
+- The lock queue held 10+ jobs for about 2 h. I compiled the Rally assemblies with Unity's csc outside the lock (scratchpad
+  compile.py) before queueing; that caught two compile errors that would have cost a slot each. When another agent's change
+  breaks the shared tree, copy only your own files into the clone instead of syncing everything.

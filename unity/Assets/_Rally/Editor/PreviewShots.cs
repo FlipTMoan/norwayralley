@@ -85,6 +85,7 @@ namespace Rally.Editor
             glide = Array.IndexOf(args, "-previewGlide") >= 0;
             minorSurvey = Array.IndexOf(args, "-previewMinor") >= 0;
             continuity = Array.IndexOf(args, "-previewContinuity") >= 0;
+            tyreSurvey = Array.IndexOf(args, "-previewTyres") >= 0;   // PreviewTyres.cs
             signSurvey = Array.IndexOf(args, "-previewSigns") >= 0;
             Rally.Roads.Tunnels.NetworkTubes = Array.IndexOf(args, "-previewOldTubes") < 0;   // A/B: every tube way graded alone (before 2026-12-09)
             crossingRadius = Array.IndexOf(args, "-previewCrossings") >= 0 ? (float.TryParse(Arg(args, "-previewCrossings"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var cr) ? cr : 1200f) : 0f;
@@ -166,6 +167,7 @@ namespace Rally.Editor
                         if (mud) { MudPlan(); step = 30; return; }   // -previewMud: launches on each surface, no other shots
                         if (continuity) { step = 50; return; }   // -previewContinuity: the road survey once the overlays are in
                         if (signSurvey) { step = 50; return; }   // -previewSigns: the sign post survey once the overlays are in
+                        if (tyreSurvey) { step = 50; return; }   // -previewTyres: the tyre / drawn road survey once the overlays are in
                         Plan();
                         step = stageSpec != null ? 40 : 2;
                         return;
@@ -197,6 +199,7 @@ namespace Rally.Editor
                         step = 10;
                         return;
                     case 50:   // -previewContinuity: wait for the overlay queue, then the survey and its shots
+                        if (tyreSurvey && tyreCalls0 < 0) { tyreCalls0 = TileWorld.HeightCalls; tyreFrame0 = Time.frameCount; }
                         if (!ContinuityReady(now)) return;
                         Plan();
                         step = 2;
@@ -286,6 +289,7 @@ namespace Rally.Editor
                         return;
                     case 12:
                         if (jumpProbe) JumpProbeTick();
+                        if (tyreSurvey) TyreDriveTick();
                         if (now >= nextTrace)
                         {
                             nextTrace = now + 1.0;
@@ -297,6 +301,7 @@ namespace Rally.Editor
                         if (now < waitUntil) return;
                         BenchReport(benchName);
                         benchName = null;
+                        if (tyreSurvey) TyreDriveReport();
                         {
                             var dc = UnityEngine.Object.FindAnyObjectByType<Rally.Vehicle.CarController>();
                             Debug.Log($"PreviewShots drive: {dc.Kind}, {dc.State.Distance:0} m driven, {dc.Diagnostics.Contacts} contacts, {dc.Diagnostics.SuddenStops} sudden slow-downs, damage {dc.Damage * 100:0} %, solids {dc.Diagnostics.SolidsMs / System.Math.Max(1, dc.Diagnostics.SolidsFrames):0.000} ms/frame avg, {dc.Diagnostics.SolidsMaxMs:0.00} ms max over {dc.Diagnostics.SolidsFrames} frames, {dc.Diagnostics.HousePushes} house pushes, {dc.Diagnostics.Placements} placements; {game.DebugMarkers()}");
@@ -380,6 +385,7 @@ namespace Rally.Editor
             if (lookSpots != null || poseSpec != null || carAtSpec != null) { if (lookSpots != null) LookShots(lookSpots); PoseShots(rig); return; }
             if (seams) { SeamReport(); return; }
             if (continuity) { ContinuityReport(); return; }
+            if (tyreSurvey) { TyreReport(); return; }
             if (signSurvey) { SignReport(); return; }
             if (houseShots) { HouseShots(c); return; }
             shots.Enqueue(("02_hillside", () => Look(c.xz - hillDir * 30, 4, c.xz + hillDir * 600, 0.45f)));

@@ -121,18 +121,19 @@ namespace Rally.World
 
         static T GetOrAdd<T>(VolumeProfile profile) where T : VolumeComponent => profile.TryGet<T>(out var c) ? c : profile.Add<T>(true);
 
-        static readonly int NoMirrorId = Shader.PropertyToID("_RallyNoMirror");
+        static readonly int NoMirrorId = Shader.PropertyToID("_RallyNoMirror"), SnowLiteId = Shader.PropertyToID("_RallySnowLite");
         [System.NonSerialized] ScriptableRendererFeature ssao;
         [System.NonSerialized] bool ssaoLooked;
 
         /// <summary>
         /// QUALITY (Core/QualityLadder, GameController.Quality.cs) at its current step: the water reflection's land march
-        /// (Water.shader <c>_RallyNoMirror</c>), SSAO (the renderer feature), SMAA / FXAA and the camera's shadows, the shadow
+        /// (Water.shader <c>_RallyNoMirror</c>), the snow detail (SnowSeason.hlsl <c>_RallySnowLite</c>), SSAO (the renderer feature), SMAA / FXAA and the camera's shadows, the shadow
         /// distance and cascades and the URP render scale.
         /// </summary>
         public void ApplyQuality(Camera cam)
         {
             Shader.SetGlobalFloat(NoMirrorId, Rally.Core.QualityLadder.IsOn(Rally.Core.QualityFeature.WaterMirror) ? 0f : 1f);
+            Shader.SetGlobalFloat(SnowLiteId, Rally.Core.QualityLadder.SnowLite(Rally.Core.QualityLadder.Current));
             if (!ssaoLooked)
             {
                 ssaoLooked = true;

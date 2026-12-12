@@ -21,6 +21,8 @@
 // activity (about the Milky Way, brightness ∝ strength^1.5), capped below the bloom threshold, dithered against banding. Drawn
 // before the haze and the clouds (which hide it); the stars (Rally/Stars, additive) shine through it. Six value-noise lookups,
 // only while _Aurora.x > 0.
+// Since 2026-12-12 the atmosphere comes from the Hillaire sky-view LUT (AtmosphereCommon.hlsl, Presentation/AtmosphereLuts,
+// tasks/plan_20261212_sky.md) once SkyAndTime has written it; the per-pixel march below is the fallback.
 // NaN guard: the bloom spreads a single NaN pixel into a white blob (2026-12-09), so directions are SafeNormalize'd
 // (a zero _SunDir before the first frame gives 0, not NaN) and the result is clamped to a finite range.
 Shader "Rally/Sky"
@@ -63,6 +65,7 @@ Shader "Rally/Sky"
             float4 _Aurora;       // x northern lights 0..1, y curtain distance towards magnetic north (km), z magnetic north azimuth (rad), w night phase
             float4 _Aurora2;      // x the aurora's clock (s, faster in bursts)
             #include "SkyClouds.hlsl"
+            #include "AtmosphereCommon.hlsl"   // the Hillaire sky-view LUT (SkyAndTime / AtmosphereLuts), when _AtmoParams.w is 1
             CBUFFER_START(UnityPerMaterial)
             float _SunSize, _Rayleigh, _Mie, _MieG, _Exposure, _Haze, _MilkyWay, _MoonBright, _CloudScale;
             float4 _HazeColor, _NightColor, _CloudColor, _CloudShadow, _WindSpeed;
@@ -274,7 +277,12 @@ Shader "Rally/Sky"
                 float3 dir = SafeNormalize(i.dir);
                 float3 sun = SafeNormalize(_SunDir);
                 float overcast = saturate(_Clouds.z), grey = saturate(_Clouds2.x), veil = saturate(_Clouds2.y);
-                float3 col = Atmosphere(dir, sun) * _SunColor * _Exposure;
+                // The sky's light: the Hillaire sky-view LUT (Presentation/AtmosphereLuts: multiple scattering, ozone, the earth's
+                // shadow in twilight, the haze of the day), or the old per-pixel march before the tables exist (editor, first frame).
+                bool lut = _AtmoParams.w > 0.5;
+                float3 col;
+                [branch] if (lut) col = AtmoSkyView(dir, sun) * _AtmoParams.z * _Exposure;
+                else col = Atmosphere(dir, sun) * _SunColor * _Exposure;
                 // Sun disc, dimmed by the atmosphere along the view.
                 float sunDot = dot(dir, sun);
                 col += _SunColor * smoothstep(1 - _SunSize * 2, 1 - _SunSize * 0.5, sunDot) * 8 * saturate(sun.y * 4 + 0.2) * (1 - 0.6 * veil);
@@ -305,7 +313,8 @@ Shader "Rally/Sky"
                 // Horizon haze, greyer under a closed deck.
                 float horizon = pow(1 - saturate(abs(dir.y)), 6);
                 float3 haze = lerp(_HazeColor.rgb, dot(_HazeColor.rgb, 0.333) * 0.8, overcast * 0.8);
-                col = lerp(col, haze * (0.2 + 0.8 * day), horizon * _Haze);
+                // The LUT's horizon is hazy already (and the aerial perspective fades far land into it): its own haze only under cloud.
+                col = lerp(col, haze * (0.2 + 0.8 * day), horizon * _Haze * (lut ? lerp(0.15, 1.0, overcast) : 1.0));
                 // How the clouds are lit: the sun's colour (SkyLight), weaker as the sun sinks, gone at night; high cloud keeps the
                 // light a little longer after sunset. A faint floor of the night sky keeps an overcast night from going pure black;
                 // the moon lights the clouds a little at night.

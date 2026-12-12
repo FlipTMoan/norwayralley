@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using NUnit.Framework;
 using Rally.Core;
 using Rally.Geo;
@@ -30,16 +31,24 @@ namespace Rally.Tests.World
             return set.Mesh;
         }
 
+        /// <summary>
+        /// Every triangle faces along its normal, except the roof overhang's underside: the roof's own triangles wound the other way
+        /// (Rally/House draws them from below as a soffit, plan_20261212_houses), so each such triangle must have its twin.
+        /// </summary>
         static void AssertFrontFacesOut(Mesh mesh)
         {
             var v = mesh.vertices; var n = mesh.normals; var t = mesh.triangles;
-            int wrong = 0;
+            static (int, int, int) Key(int a, int b, int c) => a < b && a < c ? (a, b, c) : b < c ? (b, c, a) : (c, a, b);
+            var tris = new HashSet<(int, int, int)>();
+            for (int i = 0; i < t.Length; i += 3) tris.Add(Key(t[i], t[i + 1], t[i + 2]));
+            int wrong = 0, soffit = 0;
             for (int i = 0; i < t.Length; i += 3)
             {
                 var cross = Vector3.Cross(v[t[i + 1]] - v[t[i]], v[t[i + 2]] - v[t[i]]);
-                if (Vector3.Dot(cross, n[t[i]]) <= 0f) wrong++;
+                if (Vector3.Dot(cross, n[t[i]]) > 0f) continue;
+                if (n[t[i]].y > 0.1f && tris.Contains(Key(t[i], t[i + 2], t[i + 1]))) soffit++; else wrong++;
             }
-            Assert.AreEqual(0, wrong, $"{wrong} of {t.Length / 3} triangles face away from their normal (culled from outside)");
+            Assert.AreEqual(0, wrong, $"{wrong} of {t.Length / 3} triangles face away from their normal (culled from outside; {soffit} soffit twins)");
         }
 
         [Test]

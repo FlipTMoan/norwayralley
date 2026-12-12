@@ -105,6 +105,10 @@ namespace Rally.Editor
                 data.postProcessData = m?.Invoke(null, null) as PostProcessData;
             }
             ResourceReloader.ReloadAllNullIn(data, UniversalRenderPipelineAsset.packagePath);
+            // The water shader (transparent) reads the scene depth: the copy must come after the opaques. With the default
+            // AfterTransparents only SSAO's depth prepass filled it, so with SSAO off (QUALITY AUTO step 1, MEDIUM, LOW) every
+            // lake, river and the sea drew nothing (Nigardsbrevatnet, Bondhusvatnet, Mjøsa; 2026-12-12).
+            data.copyDepthMode = CopyDepthMode.AfterOpaques;
             AddRendererFeature<ScreenSpaceAmbientOcclusion>(data, "SSAO", null);
             foreach (var ssao in data.rendererFeatures.OfType<ScreenSpaceAmbientOcclusion>())
             {

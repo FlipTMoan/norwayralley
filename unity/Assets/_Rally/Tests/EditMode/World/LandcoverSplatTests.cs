@@ -222,7 +222,44 @@ namespace Rally.Tests.World
             for (int s = 4; s < 8; s++) Assert.Greater(strips[s].total, 20, $"strip {s}: thinned evenly, not cut off");
         }
 
-        static int[] Scatter(Tile t, float treeLine, out (int total, int[] perSpecies)[] byStrip, int capacity = 4096)
+        [Test]
+        public void BroadleafJoinsTheBirchesWithTheTilesShareAndBirchesStandInGroups()
+        {
+            using var t = Build(100f);
+            var plain = new List<TreeInstance>();
+            Scatter(t, LandcoverSplat.TreeLine(59.65), out var none, all: plain);
+            Assert.AreEqual(0, none[SBirchOsm].perSpecies[VegetationSetSO.Broadleaf] + none[SPineSr16].perSpecies[VegetationSetSO.Broadleaf], "no share: birch only, as before");
+            var trees = new List<TreeInstance>();
+            Scatter(t, LandcoverSplat.TreeLine(59.65), out var bn, broadleaf: TreeVariety.BroadleafShare(BioZone.BN, 59.6), all: trees);
+            var birchStrip = bn[SBirchOsm];
+            float share = birchStrip.perSpecies[VegetationSetSO.Broadleaf] / (float)birchStrip.total;
+            TestContext.WriteLine($"birch strip: {birchStrip.total} trees, broadleaf {share:P0}; residential broadleaf {bn[SResidential].perSpecies[VegetationSetSO.Broadleaf]} of {bn[SResidential].total}");
+            Assert.That(share, Is.InRange(0.3f, 0.55f), "boreonemoral: ~45 % of a deciduous stand is aspen / alder / rowan");
+            Assert.Less(bn[SPineSr16].perSpecies[VegetationSetSO.Broadleaf], bn[SPineSr16].total * 0.16f, "under the pines only the mixed-in birches' share and a rowan here and there (~5 % + 45 % of the 12 % birches)");
+            Assert.Greater(bn[SResidential].perSpecies[VegetationSetSO.Broadleaf], 0, "garden trees");
+            Assert.AreEqual(bn[SBog].total, bn[SBog].perSpecies[VegetationSetSO.Pine], "bogs: still pine only");
+
+            // Birches in groups (the birch-only run): the nearest other birch is closer than the nearest other pine in the (unclumped) pine forest.
+            float MedianNearest(int species, int strip)
+            {
+                var pts = new List<float2>();
+                foreach (var tr in plain) if (tr.Species == species && math.clamp((int)(tr.Pos.x / 64f), 0, 7) == strip) pts.Add(tr.Pos.xz);
+                var d = new List<float>();
+                for (int i = 0; i < pts.Count; i++)
+                {
+                    float best = float.MaxValue;
+                    for (int j = 0; j < pts.Count; j++) if (i != j) best = math.min(best, math.distance(pts[i], pts[j]));
+                    d.Add(best);
+                }
+                d.Sort();
+                return d.Count > 0 ? d[d.Count / 2] : 0;
+            }
+            float birch = MedianNearest(VegetationSetSO.Birch, SBirchOsm), pine = MedianNearest(VegetationSetSO.Pine, SPineSr16);
+            TestContext.WriteLine($"median nearest neighbour: birch {birch:0.0} m, pine {pine:0.0} m");
+            Assert.Less(birch, pine * 0.8f, "birches stand in groups");
+        }
+
+        static int[] Scatter(Tile t, float treeLine, out (int total, int[] perSpecies)[] byStrip, int capacity = 4096, float broadleaf = 0f, List<TreeInstance> all = null)
         {
             var mask = new NativeArray<byte>(N * N, Allocator.TempJob);
             var output = new NativeArray<TreeInstance>(capacity, Allocator.TempJob);
@@ -231,6 +268,7 @@ namespace Rally.Tests.World
             {
                 Res = Res, N = N, Capacity = output.Length, CellM = Cell, CoverCell = CoverCell, Density = 1f, Scale = 1f,
                 TreeLine = treeLine, SnowLine = treeLine + 300, Seed = 42, Cover = t.Cover, Heights = t.Grid.Heights, Mask = mask, Out = output, Count = count,
+                Broadleaf = broadleaf,
             }.Run();
             var totals = new int[VegetationSetSO.SpeciesCount];
             byStrip = new (int, int[])[8];
@@ -238,6 +276,7 @@ namespace Rally.Tests.World
             for (int i = 0; i < count[0]; i++)
             {
                 var tree = output[i];
+                all?.Add(tree);
                 int strip = math.clamp((int)(tree.Pos.x / 64f), 0, 7);
                 totals[tree.Species]++;
                 byStrip[strip].perSpecies[tree.Species]++;

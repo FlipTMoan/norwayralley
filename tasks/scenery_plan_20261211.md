@@ -27,9 +27,9 @@ Reference: owner's in-game screenshot vs a painted/AI target of the same view (a
 ## New work, in phases (after the current batch ships)
 
 ### Phase A: light, sky and grade (largest effect, all screen-wide)
-- [ ] Hillaire atmosphere and aerial perspective (queued; see research report).
-- [ ] Clouds: a cheap 2D cloud layer driven by the MET forecast cloud cover, with cloud shadows sweeping the ground (one noise texture, no volumetrics). Low mist bands on mountain slopes in humid weather (ties into ground fog).
-- [ ] Colour grade: URP ACES/Neutral tonemap check, a small warm-highlight / cool-shadow split, mild bloom on sun-lit water and snow; per time of day from SkyAndTime. Verify against the black-shadow fix so shade stays readable.
+- [x] Hillaire atmosphere and aerial perspective (queued; see research report).
+- [x] Clouds: a cheap 2D cloud layer driven by the MET forecast cloud cover, with cloud shadows sweeping the ground (one noise texture, no volumetrics). Low mist bands on mountain slopes in humid weather (ties into ground fog).
+- [x] Colour grade: URP ACES/Neutral tonemap check, a small warm-highlight / cool-shadow split, mild bloom on sun-lit water and snow; per time of day from SkyAndTime. Verify against the black-shadow fix so shade stays readable.
 
 ### Phase B: water and shores
 - [ ] Shore blend: wet dark band and gravel/rock rim where water meets land (distance to water edge in the terrain shader; the water polygons already exist), so lakes stop ending in a hard line on brown ground.
@@ -38,10 +38,11 @@ Reference: owner's in-game screenshot vs a painted/AI target of the same view (a
 - [ ] Water reflection: check the land-march reflection reaches near shores and houses; brighten the Fresnel sky at low sun.
 
 ### Phase C: houses that read as Norwegian wood
-- [ ] House.shader: vertical board cladding (stående panel) with shadowed seams, white corner boards and trim, framed windows with mullions (2–6 panes) and sills; door frames.
-- [ ] Geometry: roof overhang (eaves 0.4–0.6 m) and gable trim on pitched roofs; slate, corrugated metal and tile roof materials by style; a chimney on older houses.
-- [ ] Weathering: a little dirt at the base and streaks under windows, by age/style hash.
+- [x] House.shader: vertical board cladding (stående panel) with shadowed seams, white corner boards and trim, framed windows with mullions (2–6 panes) and sills; door frames.
+- [x] Geometry: roof overhang (eaves 0.4–0.6 m) and gable trim on pitched roofs; slate, corrugated metal and tile roof materials by style; a chimney on older houses.
+- [x] Weathering: a little dirt at the base and streaks under windows, by age/style hash.
 - Keep it in the shader where possible (one material, no extra textures beyond the WebGPU 16-texture cap).
+- _Done 2026-12-12 (plan_20261212_houses): overhang without new vertices, soffit by reversed winding, chimney 20 vertices, collider unchanged; roof coverings per style already existed and are unchanged._
 
 ### Phase D: road character
 - [ ] Road.shader: wear in the wheel tracks, patch repairs and crack lines (procedural, seeded per segment), damp darker patches after rain (wetness exists for grip).
@@ -97,3 +98,4 @@ Extra items from the target:
 
 ## Review
 (to be filled in as phases complete)
+- 2026-12-12 Phase A done: tasks/plan_20261212_sky.md (Hillaire sky + aerial perspective pass, cloud shadows, slope mist, split toning/bloom).

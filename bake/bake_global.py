@@ -23,7 +23,8 @@ import bake_nvdb
 GLOBAL_TYPES = (777, 770, 343)
 ATTRIBUTION = ("Terrain: Kartverket DTM 10 (CC BY 4.0). Road data: Statens vegvesen NVDB (NLOD). Map data © OpenStreetMap contributors (ODbL); the OSM cells are "
                "a derived database under the ODbL. Geofabrik extract. Wildlife areas: Landbruksdirektoratet (reindeer herding), "
-               "Miljødirektoratet (wild reindeer, carnivore management areas), NLOD.")
+               "Miljødirektoratet (wild reindeer, carnivore management areas), NLOD. Glaciers: NVE (Norges vassdrags- og energidirektorat), "
+               "glacier inventory 2018–19, NLOD.")
 
 
 def bake_global(raw, work, out):
@@ -143,6 +144,8 @@ def manifest(raw, out):
         sources[f"nvdb{os.path.basename(os.path.dirname(d))}"] = open(d).read().strip()
     if os.path.exists(os.path.join(raw, "dtm10", "DONE")):
         sources["dtm10"] = "Kartverket DTM 10 UTM33 2021, " + open(os.path.join(raw, "dtm10", "DONE")).read().strip()
+    if os.path.exists(os.path.join(raw, "nve-glacier", "DONE")):   # bake_osm.py --glaciers / bake_farice.py --nve
+        sources["nveglacier"] = "NVE glacier outlines 2018-19 (Bre2 layer 15), " + open(os.path.join(raw, "nve-glacier", "DONE")).read().strip()
     pbf = os.path.join(raw, "osm", "norway-latest.osm.pbf")
     if os.path.exists(pbf):
         sources["osm"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(os.path.getmtime(pbf)))

@@ -6,8 +6,9 @@ namespace Rally.World
     public enum SignalState : byte { Dark, Red, RedAmber, Green, Amber, FlashOn, FlashOff }
 
     /// <summary>
-    /// The simulated signal timing (NVDB has none). Every plant runs one fixed cycle of <see cref="Cycle"/> s from its own
-    /// deterministic offset (<see cref="Offset"/>, from its id): per group red+amber <see cref="RedAmber"/> s, green
+    /// The simulated signal timing (NVDB has none). Every controller (a junction's plants joined by
+    /// <see cref="SignalPlacement"/>) runs one fixed cycle of <see cref="Cycle"/> s from its own deterministic offset
+    /// (<see cref="Offset"/>, from its id), so all its heads switch together: per group red+amber <see cref="RedAmber"/> s, green
     /// <see cref="Green"/> s, amber <see cref="Amber"/> s, then red. The two conflicting groups of a crossing run half a cycle
     /// apart, so one is red for the other's whole red+amber, green and amber, with <see cref="AllRed"/> s of all-red between.
     /// Pedestrian heads are green while the vehicle group they walk beside is green, red otherwise. Pure (tests).

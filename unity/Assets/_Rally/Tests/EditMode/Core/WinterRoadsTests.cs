@@ -47,9 +47,9 @@ namespace Rally.Tests.Edit.Core
             Assert.AreEqual(WinterRoad.PackedSnow, WinterRoads.At(D(2026, 12, 9), Fin, 1220f, false));
             Assert.AreEqual(WinterRoad.Bare, WinterRoads.At(D(2026, 12, 9), Krs, 20f, false));
             Assert.AreEqual(WinterRoad.Bare, WinterRoads.At(D(2026, 12, 9), Osl, 20f, false));
-            // 1 May: Tromsø still white, Lillehammer's thaw is icy, Oslo bare.
+            // 1 May: Tromsø still white, Lillehammer's valley road bare (2026-12-12: the southern melt moved earlier), Oslo bare.
             Assert.AreEqual(WinterRoad.PackedSnow, WinterRoads.At(D(2027, 5, 1), Tro, 20f, false));
-            Assert.AreEqual(WinterRoad.Ice, WinterRoads.At(D(2027, 5, 1), Lil, 200f, false));
+            Assert.AreEqual(WinterRoad.Bare, WinterRoads.At(D(2027, 5, 1), Lil, 200f, false));
             Assert.AreEqual(WinterRoad.Bare, WinterRoads.At(D(2027, 5, 1), Osl, 20f, false));
             // Higher is whiter: the same day and latitude, valley vs mountain.
             Assert.Greater(WinterRoads.SnowCover(D(2026, 11, 20), Lil, 1000f, false), WinterRoads.SnowCover(D(2026, 11, 20), Lil, 200f, false));
@@ -58,9 +58,9 @@ namespace Rally.Tests.Edit.Core
         [Test]
         public void TheSeasonEdgesAreIcy()
         {
-            // Lillehammer: ice as the winter comes in (early December) and as it goes (May).
+            // Lillehammer: ice as the winter comes in (early December) and as it goes (mid-April; was 1 May before 2026-12-12).
             Assert.AreEqual(WinterRoad.Ice, WinterRoads.At(D(2026, 12, 9), Lil, 200f, false));
-            Assert.AreEqual(WinterRoad.Ice, WinterRoads.At(D(2027, 5, 1), Lil, 200f, false));
+            Assert.AreEqual(WinterRoad.Ice, WinterRoads.At(D(2027, 4, 18), Lil, 200f, false));
             Assert.AreEqual(-68, WinterRoads.DaysFromCentre(D(2026, 12, 9)));
             Assert.AreEqual(-31, WinterRoads.DaysFromCentre(D(2027, 1, 15)));
             Assert.AreEqual(0, WinterRoads.DaysFromCentre(D(2027, 2, 15)));

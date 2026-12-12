@@ -7,10 +7,11 @@ namespace Rally.Core
     /// The graphics features QUALITY turns off, in the order they go: the least visible for the most frame time first
     /// (tasks/adaptive_quality_20261210.md has the <c>&amp;qsweep</c> measurements: SSAO 12–29 ms, far shadows 6–12 ms by day,
     /// the water's land march 0 ms on a road view and ~11 ms on a water-filled one, SMAA 1–2 ms, dense vegetation 1–2 ms,
-    /// each resolution step 6–8 ms, shadows 6–12 ms by day, at 2560×1440 on a GTX 1060). A step <c>n</c> means the first
+    /// each resolution step 6–8 ms, shadows 6–12 ms by day, at 2560×1440 on a GTX 1060; snow detail — glints, the soft blue
+    /// snow light, meltwater puddles — 1.5–2.2 ms in a headless Chrome on a snowy view, 2026-12-12). A step <c>n</c> means the first
     /// <c>n</c> are off.
     /// </summary>
-    public enum QualityFeature : byte { Ssao, LongShadows, WaterMirror, Smaa, Vegetation, FullResolution, Resolution85, Shadows }
+    public enum QualityFeature : byte { Ssao, LongShadows, WaterMirror, SnowDetail, Smaa, Vegetation, FullResolution, Resolution85, Shadows }
 
     /// <summary>QUALITY in SETTINGS: AUTO (the default: all on, then <see cref="AdaptiveQuality"/> lowers it) or a fixed level.</summary>
     public enum QualityChoice : byte { Auto, High, Medium, Low }
@@ -21,7 +22,7 @@ namespace Rally.Core
     /// </summary>
     public static class QualityLadder
     {
-        public const int Steps = 8;
+        public const int Steps = 9;
         /// <summary>Features off, 0 = all on (<see cref="Steps"/> = all off).</summary>
         public static int Current;
 
@@ -31,9 +32,12 @@ namespace Rally.Core
         public static float RenderScale(int step) => !IsOn(QualityFeature.Resolution85, step) ? 0.7f : !IsOn(QualityFeature.FullResolution, step) ? 0.85f : 1f;
         public static float ShadowDistance(float full) => IsOn(QualityFeature.LongShadows) ? full : Math.Min(full, 80f);
         public static int ShadowCascades(int full) => IsOn(QualityFeature.LongShadows) ? full : Math.Min(full, 2);
+        /// <summary>The shader global <c>_RallySnowLite</c> (World/Shaders/SnowSeason.hlsl) at a step: 1 = no glints, plain snow light,
+        /// no meltwater puddles; the patch cover (where the ground is white) is the same on every step.</summary>
+        public static float SnowLite(int step) => IsOn(QualityFeature.SnowDetail, step) ? 0f : 1f;
 
-        /// <summary>The steps a fixed level stands for: HIGH all on, MEDIUM the four that barely show off (SSAO, far shadows, water reflection, SMAA), LOW all off.</summary>
-        public static int StepOf(QualityChoice l) => l == QualityChoice.Medium ? 4 : l == QualityChoice.Low ? Steps : 0;
+        /// <summary>The steps a fixed level stands for: HIGH all on, MEDIUM the five that barely show off (SSAO, far shadows, water reflection, snow detail, SMAA), LOW all off.</summary>
+        public static int StepOf(QualityChoice l) => l == QualityChoice.Medium ? (int)QualityFeature.Smaa + 1 : l == QualityChoice.Low ? Steps : 0;
 
         public static QualityChoice? Parse(string s) => s == "auto" ? QualityChoice.Auto : s == "high" ? QualityChoice.High : s == "medium" ? QualityChoice.Medium : s == "low" ? QualityChoice.Low : (QualityChoice?)null;
         public static string ToStored(QualityChoice l) => l.ToString().ToLowerInvariant();
@@ -44,6 +48,7 @@ namespace Rally.Core
             switch (f)
             {
                 case QualityFeature.WaterMirror: return "water reflection";
+                case QualityFeature.SnowDetail: return "snow detail (glints, soft light, puddles)";
                 case QualityFeature.Ssao: return "ambient occlusion";
                 case QualityFeature.Smaa: return "SMAA (FXAA instead)";
                 case QualityFeature.LongShadows: return "far shadows (80 m, 2 cascades)";

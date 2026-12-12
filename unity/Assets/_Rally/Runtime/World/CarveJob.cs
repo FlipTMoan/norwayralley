@@ -77,10 +77,10 @@ namespace Rally.World
                     bestShoulder = seg.Shoulder;
                 }
                 int idx = rowBase + col;
-                // A bridge span or a tunnel wins its cells like a road, and leaves them as they are.
+                // A bridge span or a tunnel wins its cells like a road, and leaves them as they are (a deck: never above it).
                 if (layD < bestD && (bestD == float.PositiveInfinity || math.abs(layH - bestH) < RoadConstants.PassOver))
                 {
-                    Heights[idx] = ground;
+                    Heights[idx] = (layFlags & CarveSegment.DeckOnly) != 0 ? RoadProfile.UnderDeck(layH, ground, layD, layFlat) : ground;
                     bool footprint = layD <= layFlat && ((layFlags & CarveSegment.DeckOnly) != 0 || ground - layH < CarveSegment.TunnelMaskCover);
                     Mask[idx] = footprint ? (byte)128 : (byte)0;
                     continue;

@@ -139,7 +139,8 @@ Shader "Rally/TerrainFar"
                 float ice = smoothstep(0.15, 0.6, FarIce(wxz) + (n2 - 0.5) * 0.2) * saturate((0.6 - slope) * 4);
                 albedo = lerp(albedo, float3(0.72, 0.80, 0.87) * (0.94 + 0.12 * n2), ice);
                 float snowRule = RallyLineSnow(y, 0.6 * n2 + 0.4 * n1, slope);
-                float seasonSnow = saturate((RallySnowCover(y) * 1.3 - (0.65 * n2 + 0.35 * n1)) * 5) * saturate((0.45 - slope) * 6);
+                float farWet;   // (2026-12-12) the near terrain's patch rule at its far limit: a smooth share by aspect, no blobs
+                float seasonSnow = RallySnowPatch(RallySnowCover(y), wxz, n, 0.9, 1e5, farWet) * saturate((0.45 - slope) * 6);
                 float snow = max(snowRule, seasonSnow);
                 float3 snowColour = lerp(float3(0.80, 0.82, 0.86), float3(0.13, 0.16, 0.12) * (0.85 + 0.3 * n2), (1 - open) * (1 - ice) * 0.65);
                 albedo = lerp(albedo, snowColour, snow);

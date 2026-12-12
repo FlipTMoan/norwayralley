@@ -188,7 +188,7 @@ namespace Rally.Tests.World
             Assert.AreEqual(RoadMarkings.PlainBit | RoadMarkings.SettsBit, RoadMarkings.StyleOf(ped.Tags, true));
             Assert.AreEqual(0, RoadMarkings.StyleOf(bus.Tags, true), "a busway keeps its markings");
             var res = Way(3, "residential", 0, 0, 0, 100, 0); res.Tags["surface"] = "sett";
-            Assert.AreEqual(RoadMarkings.SettsBit, RoadMarkings.StyleOf(res.Tags, true), "a cobbled street keeps its lines, on setts");
+            Assert.AreEqual(RoadMarkings.SettsBit | RoadMarkings.UnmarkedBit, RoadMarkings.StyleOf(res.Tags, true), "a cobbled residential street: setts, and unmarked as every residential street (plan_20261212_roadlook)");
             Assert.AreEqual(JunctionControl.None, RoadMarkings.Control("pedestrian", true, true, false), "no give-way line across a pedestrian street");
             Assert.AreEqual(5, RoadGraph.ClassOf("pedestrian"), "under every street in junction rank");
         }

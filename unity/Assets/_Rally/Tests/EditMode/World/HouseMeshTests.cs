@@ -166,7 +166,8 @@ namespace Rally.Tests.World
                 var go = Buildings.CreateTileObject(set, null, parent.transform, float3.zero);
                 Assert.Greater(set.ColliderMeshes.Count, 0);
                 Assert.IsEmpty(go.GetComponents<MeshCollider>(), "no collider next to the drawn mesh's MeshFilter");
-                var colliders = go.GetComponentsInChildren<MeshCollider>();
+                // (the flagpoles' thin prisms hang under the houses too, on layer Props: World/Flagpoles)
+                var colliders = System.Array.FindAll(go.GetComponentsInChildren<MeshCollider>(), c => c.sharedMesh != set.PoleCollider);
                 Assert.AreEqual(set.ColliderMeshes.Count, colliders.Length);
                 foreach (var c in colliders)
                 {
@@ -198,7 +199,8 @@ namespace Rally.Tests.World
             Debug.Log($"HouseMeshTests: 3 200 houses: build {buildMs:F0} ms, {set.Mesh.vertexCount} vertices ({vertexBytes / 1e6:F1} MB, {set.Mesh.GetVertexBufferStride(0)} B each), {set.Mesh.triangles.Length / 3} triangles; " +
                       $"colliders {Solid(set)} vertices in {set.ColliderMeshes.Count}, bake {colliderMs:F0} ms (all houses: {all.ColliderMeshes.Count} colliders, bake {allMs:F0} ms, the longest {worstAllMs:F1} ms)");
             Assert.Less(vertexBytes, 8_000_000, "house vertex data of a town tile under 8 MB (plan §1.4)");
-            Assert.AreEqual(all.Mesh.vertexCount, Solid(all), "without roads every house is solid");
+            int chimneys = 0; foreach (var st in all.Styles) if (st.Has(HouseStyle.Chimney)) chimneys++;
+            Assert.AreEqual(all.Mesh.vertexCount - 20 * chimneys, Solid(all), "without roads every house's body is solid (chimneys are drawn only)");
             Assert.LessOrEqual(all.ColliderMeshes.Count, 16, "one collider per 512 m square");
             // The colliders hold just the houses within 60 m of the road: 2 rows of 34 m either side, 4 of 54.
             float share = (float)Solid(set) / set.Mesh.vertexCount;

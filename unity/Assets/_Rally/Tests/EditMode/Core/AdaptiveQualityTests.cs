@@ -103,6 +103,24 @@ namespace Rally.Tests.Edit.Core
             Assert.IsNull(QualityLadder.Parse("ultra"));
         }
 
+        // 2026-12-12: snow detail (glints, soft blue snow light, meltwater puddles; 1.5–2.2 ms) as an early AUTO step, off below HIGH.
+        [Test]
+        public void SnowDetailIsAnEarlyStepOffBelowHigh()
+        {
+            Assert.AreEqual((int)QualityFeature.WaterMirror + 1, (int)QualityFeature.SnowDetail, "next to SSAO and the water reflection");
+            Assert.Less((int)QualityFeature.SnowDetail, (int)QualityFeature.Smaa);
+            Assert.AreEqual(9, QualityLadder.Steps);
+            Assert.AreEqual(0f, QualityLadder.SnowLite(QualityLadder.StepOf(QualityChoice.High)), "HIGH: the full snow");
+            Assert.AreEqual(1f, QualityLadder.SnowLite(QualityLadder.StepOf(QualityChoice.Medium)), "MEDIUM: snow detail off");
+            Assert.AreEqual(1f, QualityLadder.SnowLite(QualityLadder.StepOf(QualityChoice.Low)));
+            Assert.IsFalse(QualityLadder.IsOn(QualityFeature.Smaa, QualityLadder.StepOf(QualityChoice.Medium)), "MEDIUM still FXAA");
+            Assert.IsTrue(QualityLadder.IsOn(QualityFeature.Vegetation, QualityLadder.StepOf(QualityChoice.Medium)), "MEDIUM keeps the vegetation");
+            // The global toggles exactly at its step: on before it, off from it on.
+            for (int step = 0; step <= QualityLadder.Steps; step++)
+                Assert.AreEqual(step > (int)QualityFeature.SnowDetail ? 1f : 0f, QualityLadder.SnowLite(step), $"step {step}");
+            StringAssert.Contains("snow detail", QualityLadder.OffList((int)QualityFeature.SnowDetail + 1));
+        }
+
         [Test]
         public void BackUpOnlyAfterALongFastSpellOncePerStageAndNeverAfterARelapse()
         {

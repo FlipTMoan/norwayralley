@@ -43,7 +43,11 @@ namespace Rally.World
         public int Group;
     }
 
-    /// <summary>One signal plant as the game runs it: poles, stop lines and its cycle.</summary>
+    /// <summary>
+    /// One signal controller as the game runs it: poles, stop lines and its cycle. NVDB often splits one junction into several
+    /// plants (one per pole, a plant without points beside its points without a plant); <see cref="SignalPlacement"/> joins them
+    /// into one controller, so <see cref="Id"/> is the lowest registered plant id among them (or the orphan points' cluster id).
+    /// </summary>
     public sealed class TrafficPlant
     {
         public long Id;
@@ -63,10 +67,13 @@ namespace Rally.World
     /// <see cref="Clear"/> m beyond it (between roads drawn close together, onto a shoulder just outside the carriageway). NVDB has no usable facing (Retning is set on a handful of heads), so a vehicle head faces
     /// the traffic that approaches the plant's centre along the pole's nearest road; near the centre (and at a pedestrian
     /// crossing) the traffic that keeps right past the pole. A pedestrian head faces across that road. The vehicle heads fall
-    /// into two conflict groups by their approach's axis (within 45° of the plant's first pole's axis: group 0); pedestrians
-    /// walk with the group parallel to them. A plant without registered points (most municipal plants in Oslo) gets one pole
-    /// per road arm found around its centre, on the right of the approaching traffic. Lane signals (1090) are not drawn; points
-    /// in a tunnel are skipped. A plant belongs to the tile its centre is in. Pure (tests).
+    /// into two conflict groups by their approach's axis (<see cref="GroupAxes"/>); pedestrians walk while the road they
+    /// cross is red. A plant without registered points gets one pole per road arm found around its centre, on the right of the
+    /// approaching traffic. Cycling plants and point clusters whose centres lie within <see cref="JoinRadius"/> m of each other
+    /// (single linkage) are one junction in NVDB's pieces (plants without points beside their points without a plant, one
+    /// plant per pole) and run as one controller: one offset, one pair of groups, made-up poles only when none of them has
+    /// registered points. Lane signals (1090) are not drawn; points in a tunnel are skipped. A controller belongs to the tile
+    /// its centre is in. Pure (tests).
     /// </summary>
     public static class SignalPlacement
     {
@@ -76,6 +83,10 @@ namespace Rally.World
         public const double ShoulderClear = 0.4;
         /// <summary>Points without a plant within this distance of each other form one plant.</summary>
         public const double OrphanJoin = 40;
+        /// <summary>Points without a plant this close to a cycling plant registered without points are its poles (2026-12-12: 90 % of such points lie within 30 m).</summary>
+        public const double AdoptReach = 30;
+        /// <summary>Cycling plants (and orphan clusters) whose centres are within this distance (single linkage) run as one controller.</summary>
+        public const double JoinRadius = 30;
         /// <summary>A pole further than this from every drawn road is not drawn (the signal is for a road the game does not have).</summary>
         public const double SearchRadius = 25;
         /// <summary>Farther than this along the road from the centre, a junction pole's heads face the traffic approaching the centre.</summary>
@@ -120,7 +131,8 @@ namespace Rally.World
             if (set == null || roads == null) return output;
             var plants = new Dictionary<long, SignalPlant>(LongKeys.Comparer);
             foreach (var p in set.Plants) plants[p.Id] = p;
-            // points by plant; points without one cluster into plants of their own
+            // points by plant; points without one go to the plant registered without points beside them (NVDB often keeps
+            // the junction's plant and its poles unrelated), else cluster into plants of their own
             var groups = new SortedDictionary<long, List<SignalPoint>>();
             var orphans = new List<SignalPoint>();
             foreach (var pt in set.Points)
@@ -129,8 +141,10 @@ namespace Rally.World
                 if (!groups.TryGetValue(pt.PlantId, out var l)) groups[pt.PlantId] = l = new List<SignalPoint>();
                 l.Add(pt);
             }
+            orphans = Adopt(orphans, set.Plants, groups);
             foreach (var cluster in Cluster(orphans)) groups[-cluster[0].Id] = cluster;
             foreach (var p in set.Plants) if (!groups.ContainsKey(p.Id)) groups[p.Id] = new List<SignalPoint>();
+            var units = new List<Unit>();
             foreach (var kv in groups)
             {
                 plants.TryGetValue(kv.Key, out var info);
@@ -140,21 +154,102 @@ namespace Rally.World
                 if (pts.Count > 0) { centre = double2.zero; foreach (var pt in pts) centre += P(pt.Position); centre /= pts.Count; }
                 else if (info != null && info.Geometry.Count > 0) { centre = double2.zero; foreach (var g in info.Geometry) centre += P(g); centre /= info.Geometry.Count; }
                 else continue;
-                if (!bounds.Contains(new Utm33(centre.x, centre.y))) continue;
                 var headKinds = new List<SignalHeadKind>();
                 foreach (var pt in pts) foreach (var h in pt.Heads) headKinds.Add(h.Kind);
                 var kind = Classify(info?.Use, headKinds);
-                if (kind == null) { stats.LaneOnly++; continue; }
-                var plant = new TrafficPlant { Id = kv.Key, Kind = kind.Value, Use = info?.Use, Centre = centre, Offset = SignalCycle.Offset(kv.Key) };
-                if (pts.Count > 0) PlacePoints(plant, pts, roads, inTunnel, ref stats);
+                if (kind == null) { if (bounds.Contains(new Utm33(centre.x, centre.y))) stats.LaneOnly++; continue; }
+                units.Add(new Unit { Id = kv.Key, Use = info?.Use, Points = pts, Centre = centre, Kind = kind.Value });
+            }
+            foreach (var members in Join(units))
+            {
+                var lead = members[0];
+                int real = 0;
+                double2 centre = double2.zero;
+                foreach (var m in members) foreach (var pt in m.Points) { centre += P(pt.Position); real++; }
+                if (real > 0) centre /= real;
+                else { foreach (var m in members) centre += m.Centre; centre /= members.Count; }
+                if (!bounds.Contains(new Utm33(centre.x, centre.y))) continue;
+                long id = lead.Id;
+                string use = null;
+                foreach (var m in members)
+                {
+                    if (m.Id > 0 && (id < 0 || m.Id < id)) id = m.Id;   // the lowest registered plant id, else the orphan cluster's
+                    if (m.Use != null && (use == null || m.Use == "Vegkryss")) use = m.Use;
+                }
+                var plant = new TrafficPlant { Id = id, Kind = lead.Kind, Use = use, Centre = centre, Offset = SignalCycle.Offset(id) };
+                if (real > 0)
+                {
+                    // A plant of one pole faces its traffic towards the junction's centre; a plant of several poles towards its own.
+                    foreach (var m in members) if (m.Points.Count > 0) PlacePoints(plant, m.Points, m.Use, m.Points.Count > 1 ? m.Centre : centre, roads, inTunnel, ref stats);
+                }
                 else if (plant.Kind == PlantKind.Cycle) Synthesize(plant, roads, inTunnel, ref stats);
                 if (plant.Poles.Count == 0) { stats.Skipped++; continue; }
-                AssignGroups(plant, roads);
+                AssignGroups(plant);
                 output.Add(plant);
                 stats.Plants++;
                 if (plant.Kind == PlantKind.Dark) stats.Dark++;
             }
             return output;
+        }
+
+        /// <summary>A registered plant with its points, a cluster of points without a plant, or a plant without points.</summary>
+        sealed class Unit
+        {
+            public long Id;
+            public string Use;
+            public List<SignalPoint> Points;
+            public double2 Centre;
+            public PlantKind Kind;
+        }
+
+        /// <summary>
+        /// The controllers: cycling units whose centres are within <see cref="JoinRadius"/> m of each other (single linkage)
+        /// together, every other unit alone; each in the units' order (by id), ordered by its first unit.
+        /// </summary>
+        static List<List<Unit>> Join(List<Unit> units)
+        {
+            var parent = new int[units.Count];
+            for (int i = 0; i < parent.Length; i++) parent[i] = i;
+            int Find(int i) { while (parent[i] != i) i = parent[i] = parent[parent[i]]; return i; }
+            for (int i = 0; i < units.Count; i++)
+            {
+                if (units[i].Kind != PlantKind.Cycle) continue;
+                for (int j = i + 1; j < units.Count; j++)
+                    if (units[j].Kind == PlantKind.Cycle && math.distance(units[i].Centre, units[j].Centre) <= JoinRadius)
+                    { int a = Find(i), b = Find(j); if (a != b) parent[math.max(a, b)] = math.min(a, b); }
+            }
+            var byRoot = new SortedDictionary<int, List<Unit>>();
+            for (int i = 0; i < units.Count; i++) { int r = Find(i); if (!byRoot.TryGetValue(r, out var l)) byRoot[r] = l = new List<Unit>(); l.Add(units[i]); }
+            return new List<List<Unit>>(byRoot.Values);
+        }
+
+        /// <summary>
+        /// Each orphan point within <see cref="AdoptReach"/> m of a cycling plant registered without points (at its geometry's
+        /// mean) goes to the nearest such plant in <paramref name="groups"/>; the points left are returned.
+        /// </summary>
+        static List<SignalPoint> Adopt(List<SignalPoint> orphans, List<SignalPlant> plants, SortedDictionary<long, List<SignalPoint>> groups)
+        {
+            var seeds = new List<(long id, double2 at)>();
+            foreach (var p in plants)
+            {
+                if (groups.ContainsKey(p.Id) || p.Geometry.Count == 0 || Classify(p.Use, Array.Empty<SignalHeadKind>()) != PlantKind.Cycle) continue;
+                double2 c = double2.zero; foreach (var g in p.Geometry) c += P(g);
+                seeds.Add((p.Id, c / p.Geometry.Count));
+            }
+            if (seeds.Count == 0) return orphans;
+            seeds.Sort((a, b) => a.id.CompareTo(b.id));
+            var left = new List<SignalPoint>();
+            var adopted = new Dictionary<long, List<SignalPoint>>(LongKeys.Comparer);
+            foreach (var pt in orphans)
+            {
+                long best = 0; double bestD = AdoptReach;
+                foreach (var (id, at) in seeds) { double d = math.distance(at, P(pt.Position)); if (d <= bestD && (best == 0 || d < bestD)) { best = id; bestD = d; } }
+                if (best == 0) { left.Add(pt); continue; }
+                if (!adopted.TryGetValue(best, out var l)) adopted[best] = l = new List<SignalPoint>();
+                l.Add(pt);
+            }
+            foreach (var kv in adopted) groups[kv.Key] = kv.Value;
+            return left;
         }
 
         /// <summary>Single-linkage clusters of points within <see cref="OrphanJoin"/> m, each sorted by id, ordered by their first id.</summary>
@@ -172,7 +267,12 @@ namespace Rally.World
             return new List<List<SignalPoint>>(byRoot.Values);
         }
 
-        static void PlacePoints(TrafficPlant plant, List<SignalPoint> pts, IRoadQuery roads, Func<Utm33, bool> inTunnel, ref Stats stats)
+        /// <summary>
+        /// One unit's registered points as poles of <paramref name="plant"/>: <paramref name="use"/> is the unit's own
+        /// Bruksområde (heads made up for a point without any, the crossing rule), <paramref name="centre"/> the point its
+        /// junction poles face the traffic towards.
+        /// </summary>
+        static void PlacePoints(TrafficPlant plant, List<SignalPoint> pts, string use, double2 centre, IRoadQuery roads, Func<Utm33, bool> inTunnel, ref Stats stats)
         {
             foreach (var pt in pts)
             {
@@ -186,7 +286,7 @@ namespace Rally.World
                     else
                     {
                         heads.Add(new SignalHead { Kind = SignalHeadKind.Main, Lamps = 3 });
-                        if (plant.Use == "Gangfelt") heads.Add(new SignalHead { Kind = SignalHeadKind.Pedestrian, Lamps = 2 });
+                        if (use == "Gangfelt") heads.Add(new SignalHead { Kind = SignalHeadKind.Pedestrian, Lamps = 2 });
                     }
                 }
                 var q = P(pt.Position);
@@ -195,7 +295,7 @@ namespace Rally.World
                 if (hit.Distance < 0) { stats.OnRoad++; continue; }
                 var pole = MakePole(plant, pt.Id, q, hit, pt.Mount != null && Overhead.Contains(pt.Mount));
                 foreach (var h in heads) pole.Heads.Add(new PlacedHead { Kind = h.Kind, Lamps = h.Lamps });
-                AddLine(plant, pole, hit);
+                AddLine(plant, pole, hit, centre, use == "Gangfelt");
                 plant.Poles.Add(pole);
                 stats.Poles++;
             }
@@ -256,10 +356,10 @@ namespace Rally.World
             return right >= 0 ? t : -t;
         }
 
-        static void AddLine(TrafficPlant plant, SignalPole pole, RoadHit hit)
+        static void AddLine(TrafficPlant plant, SignalPole pole, RoadHit hit, double2 centre, bool crossing)
         {
             var q = P(pole.Position);
-            var d = Approach(q, hit, plant.Centre, plant.Use == "Gangfelt");
+            var d = Approach(q, hit, centre, crossing);
             bool stops = false;
             foreach (var h in pole.Heads)
             {
@@ -314,20 +414,80 @@ namespace Rally.World
         }
 
         /// <summary>
-        /// Conflict groups: a vehicle head or stop line whose direction lies within 45° of the reference axis (the first stop
-        /// line's) is group 0, else 1; a pedestrian head walks with the group parallel to it (it crosses the other).
+        /// Conflict groups: the axes of the stop lines (or, without any, of the vehicle heads) split into at most two groups
+        /// (<see cref="GroupAxes"/>); every stop line and vehicle head takes the group whose axis is nearest its own, so heads
+        /// that face one approach, and the opposite approach on the same road, always agree. A pedestrian head walks while the
+        /// road it crosses is red: the group other than its pole's vehicle heads (without any, other than the road beside it).
         /// </summary>
-        static void AssignGroups(TrafficPlant plant, IRoadQuery roads)
+        static void AssignGroups(TrafficPlant plant)
         {
-            if (plant.Lines.Count == 0 && plant.Poles.Count == 0) return;
-            double2 axis = plant.Lines.Count > 0 ? plant.Lines[0].Dir : new double2(-plant.Poles[0].ToRoad.y, plant.Poles[0].ToRoad.x);
-            for (int i = 0; i < plant.Lines.Count; i++) { var l = plant.Lines[i]; l.Group = AxisGroup(l.Dir, axis); plant.Lines[i] = l; }
+            var angles = new List<double>();
+            foreach (var l in plant.Lines) angles.Add(Doubled(l.Dir));
+            if (angles.Count == 0)
+                foreach (var pole in plant.Poles) foreach (var h in pole.Heads) if (h.Kind != SignalHeadKind.Pedestrian) angles.Add(Doubled(h.Facing));
+            if (angles.Count == 0) foreach (var pole in plant.Poles) angles.Add(Doubled(new double2(-pole.ToRoad.y, pole.ToRoad.x)));
+            var axes = GroupAxes(angles);
+            for (int i = 0; i < plant.Lines.Count; i++) { var l = plant.Lines[i]; l.Group = NearestAxis(axes, Doubled(l.Dir)); plant.Lines[i] = l; }
             foreach (var pole in plant.Poles)
-                foreach (var h in pole.Heads)
-                    h.Group = h.Kind == SignalHeadKind.Pedestrian ? 1 - AxisGroup(new double2(-h.Facing.y, h.Facing.x), axis) : AxisGroup(h.Facing, axis);
+            {
+                int road = -1;   // the group of the pole's vehicle heads: the traffic on the road the pedestrians cross
+                foreach (var h in pole.Heads) if (h.Kind != SignalHeadKind.Pedestrian) { h.Group = NearestAxis(axes, Doubled(h.Facing)); if (road < 0) road = h.Group; }
+                if (road < 0) road = NearestAxis(axes, Doubled(new double2(-pole.ToRoad.y, pole.ToRoad.x)));
+                foreach (var h in pole.Heads) if (h.Kind == SignalHeadKind.Pedestrian) h.Group = 1 - road;
+            }
         }
 
-        public static int AxisGroup(double2 dir, double2 axis) => math.abs(math.dot(math.normalizesafe(dir), math.normalizesafe(axis))) >= 0.7071 ? 0 : 1;
+        /// <summary>
+        /// The group axes (as doubled angles, so a direction and its opposite are one axis) of a controller's approach axes
+        /// <paramref name="doubled"/>: one axis when they all lie within 45° of each other, else two, cut at the two widest gaps
+        /// between them (a skewed or bent crossing splits by its roads, not by a fixed 45° from the first one). Axis 0 is the
+        /// one of the first approach.
+        /// </summary>
+        public static double[] GroupAxes(List<double> doubled)
+        {
+            int n = doubled.Count;
+            if (n == 0) return new[] { 0.0 };
+            var s = new List<double>(doubled);
+            s.Sort();
+            const double Turn = 2 * math.PI_DBL;
+            double Gap(int i) => i == n - 1 ? s[0] + Turn - s[n - 1] : s[i + 1] - s[i];
+            int a = 0;
+            for (int i = 1; i < n; i++) if (Gap(i) > Gap(a)) a = i;
+            double[] axes;
+            if (Turn - Gap(a) <= math.PI_DBL / 2) axes = new[] { Mid(s[(a + 1) % n], s[a]) };
+            else
+            {
+                int b = a == 0 ? 1 : 0;
+                for (int i = 0; i < n; i++) if (i != a && Gap(i) > Gap(b)) b = i;
+                axes = new[] { Mid(s[(a + 1) % n], s[b]), Mid(s[(b + 1) % n], s[a]) };
+                if (NearestAxis(axes, doubled[0]) == 1) axes = new[] { axes[1], axes[0] };
+            }
+            return axes;
+
+            // the middle of the arc going up from `from` to `to` (doubled angles)
+            double Mid(double from, double to) { double len = to - from; if (len < 0) len += Turn; return (from + len / 2) % Turn; }
+        }
+
+        /// <summary>The index of the axis nearest <paramref name="doubled"/> (ties: the lower).</summary>
+        public static int NearestAxis(double[] axes, double doubled)
+        {
+            int best = 0; double bestD = double.MaxValue;
+            for (int i = 0; i < axes.Length; i++)
+            {
+                double d = math.abs(doubled - axes[i]) % (2 * math.PI_DBL);
+                d = math.min(d, 2 * math.PI_DBL - d);
+                if (d < bestD - 1e-9) { bestD = d; best = i; }
+            }
+            return best;
+        }
+
+        /// <summary>The direction's angle doubled into [0, 2π): a direction and its opposite give the same value.</summary>
+        public static double Doubled(double2 dir)
+        {
+            double a = 2 * math.atan2(dir.y, dir.x);
+            a %= 2 * math.PI_DBL;
+            return a < 0 ? a + 2 * math.PI_DBL : a;
+        }
 
         static double2 P(Utm33 u) => new double2(u.E, u.N);
     }

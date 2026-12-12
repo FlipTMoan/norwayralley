@@ -21,6 +21,20 @@ namespace Rally.Roads
     {
         /// <summary>UV0.x of the galleries: no ground is that high.</summary>
         public const float NeverHidden = 1e6f;
+        /// <summary>
+        /// The mouth: tube pieces with an end this close to a portal (along the tubes, <see cref="RoadSample.Depth"/>), the collars and
+        /// the portal faces are never hidden above the ground (UV0.x = <see cref="NeverHidden"/>). TileWorld cuts the terrain open over
+        /// the same pieces (PortalHoleIn, also 12 m; a test holds them equal), so where a portal opens on gentle ground (the DTM at road
+        /// level, the crown 6.5 m over it: Steinbergtunnelen's Ila mouth 2026-12-12) the clip left neither terrain nor tube — an open
+        /// trench with two slabs of portal face below the ground line. Now the concrete collar and face stand there, as a
+        /// cut-and-cover portal does. Deeper in, a tube over the ground stays hidden (a shallow tunnel under a street, 2026-12-06).
+        /// </summary>
+        public const float MouthOpen = 12f;
+        /// <summary>
+        /// A portal's room reaches this far out over its approach road (<see cref="Rooms"/>; TileWorld.PortalHoleOut, also 8 m, cuts the
+        /// terrain there): at Steinbergtunnelen the out-tube runs 5 m past the in-tube's portal, and its wall stood on the in-road.
+        /// </summary>
+        public const float MouthOut = 8f;
         public const float LampSpacing = 24f, CollarLength = 2.5f, FaceWidth = 2.5f, FaceAbove = 1.5f, PillarSpacing = 6f;
         /// <summary>How far out from the inside a cap closes a run's end inside a tube (a cross-section change).</summary>
         public const float CapWidth = 2.5f;
@@ -69,8 +83,9 @@ namespace Rally.Roads
         /// left normals <paramref name="na"/>/<paramref name="nb"/>): inside faces with alpha <paramref name="wa"/>/<paramref name="wb"/>,
         /// the shell's outside, and two wall boxes in <paramref name="solid"/>.
         /// </summary>
-        static void Tube(BridgeMesh.Buf draw, BridgeMesh.Buf solid, List<float2> prof, float half, float3 pa, float3 pb, float3 na, float3 nb, float wa, float wb)
+        static void Tube(BridgeMesh.Buf draw, BridgeMesh.Buf solid, List<float2> prof, float half, float3 pa, float3 pb, float3 na, float3 nb, float wa, float wb, Func<float3, bool> hide = null)
         {
+            bool Hidden(float3 a, float3 b, float3 c, float3 d) => hide != null && hide(a) && hide(b) && hide(c) && hide(d);
             float W = RoadConstants.TunnelHalf(half), th = RoadConstants.TunnelWallThick;
             float3 up = new float3(0, 1, 0);
             float3 axisA = pa + up * RoadConstants.TunnelWall, axisB = pb + up * RoadConstants.TunnelWall;
@@ -79,6 +94,8 @@ namespace Rally.Roads
                 float2 u = prof[j], v = prof[j + 1];
                 float3 a = pa + na * -u.x + up * u.y, b = pa + na * -v.x + up * v.y, c = pb + nb * -v.x + up * v.y, d = pb + nb * -u.x + up * u.y;
                 var col = j == 0 || j == prof.Count - 2 ? FloorStrip : j == 1 || j == prof.Count - 3 ? Shotcrete : ArchColour;
+                bool floor = j == 0 || j == prof.Count - 2;
+                if (!floor && Hidden(a, b, c, d)) continue;   // inside another tube: their union is one open room
                 float3 mid = (a + b + c + d) / 4;
                 Quad(draw, a, b, c, d, (axisA + axisB) / 2 - mid, WithAlpha(col, wa), WithAlpha(col, wb));
             }
@@ -97,6 +114,7 @@ namespace Rally.Roads
             {
                 float2 u = outer[j], v = outer[j + 1];
                 float3 a = pa + na * -u.x + up * u.y, b = pa + na * -v.x + up * v.y, c = pb + nb * -v.x + up * v.y, d = pb + nb * -u.x + up * u.y;
+                if (Hidden(a, b, c, d)) continue;
                 float3 mid = (a + b + c + d) / 4;
                 Quad(draw, a, b, c, d, mid - (axisA + axisB) / 2, WithAlpha(Concrete, wa), WithAlpha(Concrete, wb));
             }
@@ -109,9 +127,106 @@ namespace Rally.Roads
             float y0 = m.y + RoadConstants.RoadLift - 0.5f, y1 = m.y + RoadConstants.TunnelWall;
             for (int side = -1; side <= 1; side += 2)
             {
-                var c = m + n * side * (W + th / 2);
-                solid.Box(new float3(c.x, (y0 + y1) / 2, c.z), t2, len / 2 + 0.3f, th / 2, (y1 - y0) / 2, Concrete, Concrete);
+                // A wall standing inside another tube (two tubes diverging at a split, Steinbergtunnelen 2026-12-12) is not there;
+                // one that leaves the other tube along the piece is built from where it leaves (the crossing found by bisection).
+                float3 lift = up * (RoadConstants.RoadLift + 1f);
+                bool In(float f) => hide != null && hide(math.lerp(pa + na * side * W, pb + nb * side * W, f) + lift);
+                bool inA = In(0f), inB = In(1f);
+                if (inA && inB) continue;
+                float f0 = 0f, f1 = 1f;
+                if (inA != inB)
+                {
+                    float lo = 0f, hi = 1f;   // lo on the side of A's state, hi on B's
+                    for (int k = 0; k < 10; k++) { float mid = (lo + hi) / 2; if (In(mid) == inA) lo = mid; else hi = mid; }
+                    if (inA) f0 = hi; else f1 = lo;
+                }
+                float ea = f0 > 0f ? 0f : 0.3f, eb = f1 < 1f ? 0f : 0.3f;   // the overlap with the next piece only at an uncut end
+                float s0 = f0 * len - ea, s1 = f1 * len + eb;
+                var c = m + n * side * (W + th / 2) + new float3(t2.x, 0, t2.y) * ((s0 + s1) / 2 - len / 2);
+                solid.Box(new float3(c.x, (y0 + y1) / 2, c.z), t2, (s1 - s0) / 2, th / 2, (y1 - y0) / 2, Concrete, Concrete);
             }
+        }
+
+        /// <summary>
+        /// The tube pieces of a tile's runs (and each portal's collar), to ask whether a point is inside another run's tube
+        /// (<see cref="Inside"/>). Where two tubes overlap — a carriageway splitting in two inside the mountain, the two one-way
+        /// tubes diverging to their portals (Steinbergtunnelen, Trondheim 2026-12-12: 7 m apart at the portals, 9 m wide each) —
+        /// each tube's wall, arch and portal face inside the other were drawn across the other's lane and stood in it as solid
+        /// walls: the mouth was blocked. Their union is one room: a face of one tube with every corner inside the other is left out.
+        /// </summary>
+        public sealed class TubeRooms
+        {
+            const float Cell = 16f;
+            /// <summary>A point this close to another tube's inside surface counts as on it, not in it (the same tube's runs meet end to end).</summary>
+            public const float Margin = 0.1f;
+            /// <summary>How far under another tube's floor a point still counts as in it (the shell's outside reaches 1.5 m down).</summary>
+            public const float Below = 2.5f;
+            readonly List<(float3 a, float3 b, float half, int line)> segs = new List<(float3, float3, float, int)>();
+            readonly Dictionary<long, List<int>> cells = new Dictionary<long, List<int>>();
+            static long CellKey(int x, int z) => ((long)x << 32) ^ (uint)z;
+
+            public int Count => segs.Count;
+
+            public void Add(float3 a, float3 b, float half, int line)
+            {
+                int k = segs.Count; segs.Add((a, b, half, line));
+                float r = RoadConstants.TunnelHalf(half) + 1f;
+                int x0 = (int)math.floor((math.min(a.x, b.x) - r) / Cell), x1 = (int)math.floor((math.max(a.x, b.x) + r) / Cell);
+                int z0 = (int)math.floor((math.min(a.z, b.z) - r) / Cell), z1 = (int)math.floor((math.max(a.z, b.z) + r) / Cell);
+                for (int x = x0; x <= x1; x++)
+                    for (int z = z0; z <= z1; z++)
+                    {
+                        long key = CellKey(x, z);
+                        if (!cells.TryGetValue(key, out var l)) cells[key] = l = new List<int>(4);
+                        l.Add(k);
+                    }
+            }
+
+            /// <summary>Is <paramref name="q"/> inside the open room of a tube piece of another run than <paramref name="line"/>: in its plan (beside its floor, within its walls) and under its roof?</summary>
+            public bool Inside(float3 q, int line)
+            {
+                if (!cells.TryGetValue(CellKey((int)math.floor(q.x / Cell), (int)math.floor(q.z / Cell)), out var l)) return false;
+                foreach (int k in l)
+                {
+                    var (a, b, half, ln) = segs[k];
+                    if (ln == line) continue;
+                    float2 ab = (b - a).xz; float len2 = math.lengthsq(ab);
+                    if (len2 < 1e-6f) continue;
+                    float t = math.dot((q - a).xz, ab) / len2;
+                    if (t < 0f || t > 1f) continue;
+                    float lat = math.distance(q.xz, a.xz + ab * t);
+                    if (lat >= RoadConstants.TunnelHalf(half) - Margin) continue;
+                    float y = math.lerp(a.y, b.y, t);
+                    if (q.y > y - Below && q.y < y + RoadConstants.TunnelRoofAt(lat, half) - Margin) return true;
+                }
+                return false;
+            }
+        }
+
+        /// <summary>A/B switch for previews and tests: false draws every run's tube whole, inside other tubes too (before 2026-12-12).</summary>
+        public static bool SplitRooms = true;
+
+        /// <summary>The tube pieces of <paramref name="lines"/> (tile-relative, <paramref name="o"/> the tile origin) and the mouth out of every portal (<see cref="MouthOut"/>: the collar and the approach).</summary>
+        public static TubeRooms Rooms(List<RoadPolyline> lines, double2 o)
+        {
+            var rooms = new TubeRooms();
+            for (int li = 0; li < lines.Count; li++)
+            {
+                var s = lines[li].Samples;
+                if (s == null || s.Count < 2) continue;
+                float half = lines[li].Lanes.Half;
+                float3 P(int i) => new float3((float)(s[i].P.x - o.x), s[i].RoadY, (float)(s[i].P.y - o.y));
+                for (int i = 0; i + 1 < s.Count; i++)
+                    if (s[i].Tunnel && s[i + 1].Tunnel) rooms.Add(P(i), P(i + 1), half, li);
+                for (int e = 0; e < 2; e++)
+                {
+                    int i = e == 0 ? 0 : s.Count - 1, j = e == 0 ? 1 : s.Count - 2;
+                    if (!s[i].Portal || !s[i].Tunnel || !s[j].Tunnel) continue;
+                    float3 pa = P(i), t = pa - P(j); t.y = 0;
+                    rooms.Add(pa, pa + math.normalizesafe(t) * MouthOut, half, li);
+                }
+            }
+            return rooms;
         }
 
         /// <summary>
@@ -124,13 +239,18 @@ namespace Rally.Roads
             var draw = new BridgeMesh.Buf(); var solid = new BridgeMesh.Buf(); var open = new BridgeMesh.Buf();
             var o = new double2(origin.E, origin.N);
             float3 up = new float3(0, 1, 0);
-            foreach (var line in lines)
+            var rooms = SplitRooms ? Rooms(lines, o) : null;
+            var mouth = new List<(int from, int to)>();   // draw vertex ranges never hidden above the ground (MouthOpen)
+            for (int li = 0; li < lines.Count; li++)
             {
+                var line = lines[li];
                 var s = line.Samples;
                 if (s == null || s.Count < 2) continue;
                 bool any = false;
                 foreach (var q in s) if (q.Tunnel || q.Gallery) { any = true; break; }
                 if (!any) continue;
+                int self = li;
+                Func<float3, bool> hide = q => rooms != null && rooms.Inside(q, self);
                 float half = line.Lanes.Half, W = RoadConstants.TunnelHalf(half), th = RoadConstants.TunnelWallThick;
                 var prof = Profile(half);
                 float3 P(int i) => new float3((float)(s[i].P.x - o.x), s[i].RoadY, (float)(s[i].P.y - o.y));
@@ -146,7 +266,8 @@ namespace Rally.Roads
                     float3 pa = P(i), pb = P(i + 1), na = Left(i), nb = Left(i + 1);
                     if (s[i].Tunnel && s[i + 1].Tunnel)
                     {
-                        Tube(draw, solid, prof, half, pa, pb, na, nb, Tunnels.InsideWeight(s[i]), Tunnels.InsideWeight(s[i + 1]));
+                        int v0 = draw.V.Count;
+                        Tube(draw, solid, prof, half, pa, pb, na, nb, Tunnels.InsideWeight(s[i]), Tunnels.InsideWeight(s[i + 1]), hide);
                         // A lamp where the distance along the way passes a multiple of LampSpacing.
                         if (math.floor(s[i].S / LampSpacing) != math.floor(s[i + 1].S / LampSpacing))
                         {
@@ -154,6 +275,7 @@ namespace Rally.Roads
                             float2 t2 = math.normalizesafe((pb - pa).xz, new float2(0, 1));
                             draw.Box(c, t2, 0.6f, 0.18f, 0.06f, Lamp, Lamp);
                         }
+                        if (math.min(s[i].Depth, s[i + 1].Depth) <= MouthOpen) mouth.Add((v0, draw.V.Count));
                     }
                     else if (s[i].Gallery && s[i + 1].Gallery)
                     {
@@ -184,16 +306,30 @@ namespace Rally.Roads
                 for (int e = 0; e < 2; e++)
                 {
                     int i = e == 0 ? 0 : s.Count - 1, j = e == 0 ? 1 : s.Count - 2;
-                    if (!s[i].Tunnel || !s[j].Tunnel || s[i].Portal || s[i].S <= 0.01f || s[i].S >= line.WayLength - 0.01f || !RibbonMesh.Owns(own, s[i].P)) continue;
+                    if (!s[i].Tunnel || !s[j].Tunnel || s[i].Portal || !RibbonMesh.Owns(own, s[i].P)) continue;
+                    bool wayEnd = s[i].S <= 0.01f || s[i].S >= line.WayLength - 0.01f;
+                    if (wayEnd && rooms == null) continue;
                     float3 pc = P(i), nc = Left(i), away = math.normalizesafe(pc - P(j));
                     var col = WithAlpha(Shotcrete, Tunnels.InsideWeight(s[i]));
+                    float3 X(float2 q) => pc + nc * -q.x + up * q.y;
+                    float2 OutDir(float2 q) => q.y <= RoadConstants.TunnelWall + 1e-3f ? new float2(math.sign(q.x), 0) : math.normalizesafe(q - new float2(0, RoadConstants.TunnelWall));
                     for (int k = 1; k + 2 < prof.Count; k++)
                     {
                         float2 u = prof[k], v = prof[k + 1];
-                        float2 Out(float2 q) => q + (q.y <= RoadConstants.TunnelWall + 1e-3f ? new float2(math.sign(q.x), 0) : math.normalizesafe(q - new float2(0, RoadConstants.TunnelWall))) * CapWidth;
-                        float2 uo = Out(u), vo = Out(v);
-                        float3 X(float2 q) => pc + nc * -q.x + up * q.y;
-                        Quad(draw, X(u), X(v), X(vo), X(uo), away, col, col);
+                        if (!wayEnd)
+                        {
+                            Quad(draw, X(u), X(v), X(v + OutDir(v) * CapWidth), X(u + OutDir(u) * CapWidth), away, col, col);
+                            continue;
+                        }
+                        // A way's end at a joint (2026-12-12, Steinbergtunnelen: the two-way tube ends where two narrower one-way tubes
+                        // begin, and the step between the cross-sections was open to the sky at the crown): a ring CapWidth in from
+                        // this tube's inside, except where the tubes going on cover it (probed just past the joint, a little in from
+                        // the wall, so a tube going on as wide hides all of it).
+                        float2 ui = u - OutDir(u) * CapWidth, vi = v - OutDir(v) * CapWidth;
+                        bool Covered(float2 q) => rooms.Inside(X(q - OutDir(q) * 0.15f) + away * 0.3f, self);
+                        if (Covered(u) && Covered(v) && Covered(ui) && Covered(vi)) continue;
+                        Quad(draw, X(u), X(v), X(vi), X(ui), away, col, col);
+                        Quad(draw, X(u), X(v), X(vi), X(ui), -away, col, col);
                     }
                 }
                 // Portals: a collar out of the rock and a face around the opening, facing away from the tube.
@@ -201,9 +337,10 @@ namespace Rally.Roads
                 {
                     if (!s[i].Portal || !s[i].Tunnel || !RibbonMesh.Owns(own, s[i].P)) continue;
                     bool inward = i + 1 < s.Count && s[i + 1].Tunnel;
+                    int f0 = draw.V.Count;
                     float3 n = Left(i), t = new float3(n.z, 0, -n.x) * (inward ? -1 : 1);   // t: out of the tube
                     float3 pa = P(i), pb = pa + t * CollarLength;
-                    Tube(draw, solid, prof, half, pa, pb, n, n, 0f, 0f);
+                    Tube(draw, solid, prof, half, pa, pb, n, n, 0f, 0f, hide);
                     float crown = RoadConstants.TunnelCrown(half), fl = RoadConstants.RoadLift + RoadConstants.CarveLift;
                     var axis = new float2(0, RoadConstants.TunnelWall);
                     float R = W + FaceWidth, top = crown + FaceAbove, bottom = fl - 1f;
@@ -224,6 +361,7 @@ namespace Rally.Roads
                         {
                             float2 u = prof[j], v = prof[j + 1], uo = OuterOf(u), vo = OuterOf(v);
                             float3 A(float2 q) => c + n * -q.x + up * q.y;
+                            if (hide(A(u)) && hide(A(v)) && hide(A(vo)) && hide(A(uo))) continue;   // inside the next tube's room
                             Quad(draw, A(u), A(v), A(vo), A(uo), outward, Concrete, Concrete);
                         }
                     }
@@ -232,10 +370,18 @@ namespace Rally.Roads
                     Quad(draw, F(R, top, 0), F(-R, top, 0), F(-R, top, 1), F(R, top, 1), up, Concrete, Concrete);
                     for (int side = -1; side <= 1; side += 2)
                     {
-                        Quad(draw, F(side * R, bottom, 0), F(side * R, top, 0), F(side * R, top, 1), F(side * R, bottom, 1), -n * side, Concrete, Concrete);
+                        // A face's side standing in another tube's room (or its collar) would close that tube's lane: left out.
                         var bc = pb - t * 0.5f + n * -side * (W + FaceWidth / 2) + up * ((bottom + top) / 2);
+                        // Any corner of the side's footprint in another room: it would stand at the edge of that tube's lane.
+                        bool inRoom = hide(bc);
+                        for (int cz = 0; cz < 2 && !inRoom; cz++)
+                            for (int cx = 0; cx < 2 && !inRoom; cx++)
+                                inRoom = hide(pb - t * cz + n * -side * (W + FaceWidth * cx) + up * (RoadConstants.RoadLift + 1f));
+                        if (inRoom) continue;
+                        Quad(draw, F(side * R, bottom, 0), F(side * R, top, 0), F(side * R, top, 1), F(side * R, bottom, 1), -n * side, Concrete, Concrete);
                         solid.Box(bc, t.xz, 0.5f, FaceWidth / 2, (top - bottom) / 2, Concrete, Concrete);
                     }
+                    mouth.Add((f0, draw.V.Count));
                 }
             }
             collider = solid.V.Count > 0 ? BridgeMesh.ToMesh(solid, "TunnelSolids") : null;
@@ -245,6 +391,7 @@ namespace Rally.Roads
             int tubeVerts = draw.V.Count;
             var groundY = new List<Vector2>(tubeVerts + open.V.Count);
             foreach (var v in draw.V) groundY.Add(new Vector2(ground(new Utm33(origin.E + v.Pos.x, origin.N + v.Pos.z)), 0));
+            foreach (var (from, to) in mouth) for (int i = from; i < to; i++) groundY[i] = new Vector2(NeverHidden, 0);
             for (int i = 0; i < open.V.Count; i++) groundY.Add(new Vector2(NeverHidden, 0));
             var mesh = BridgeMesh.ToMesh(draw, open, "Tunnels");
             mesh.SetUVs(0, groundY);

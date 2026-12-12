@@ -38,6 +38,8 @@ namespace Rally.World
         public float CellM, CoverCell, Density, TreeLine, SnowLine, Scale;
         /// <summary>The forest wall along roads (VegetationQuality.EdgeBoost; 0 = none).</summary>
         public float EdgeBoost;
+        /// <summary>The tile's broadleaf share (TreeVariety.BroadleafShare, from its bioclimatic zone; 0 = birch only, as before 2026-12-12).</summary>
+        public float Broadleaf;
         public uint Seed;
         [ReadOnly] public NativeArray<Color32> Cover;
         [ReadOnly] public NativeArray<float> Heights;
@@ -160,6 +162,15 @@ namespace Rally.World
                         int proto = Prototype(species, cls, h, r, TreeLine, out float scaleMul);
                         if (proto < 0) continue;
                         if (edge < 16f && proto <= 1 && Rand((uint)i, (uint)j, 0x8000u + k) < 0.3f) proto = 2;   // a birch fringe on the road edge
+                        proto = TreeVariety.Broadleaf(proto, cls, Broadleaf, Rand((uint)i, (uint)j, 0x9000u + k));   // aspen, alder, rowan; garden trees
+                        if (proto == VegetationSetSO.Birch)
+                        {
+                            // Birches in groups: drawn toward a clump centre in the cell (unless that lands on a road or a slope).
+                            var centre = (new float2(i, j) + 0.2f + 0.6f * new float2(Rand((uint)i, (uint)j, 0xA000u), Rand((uint)i, (uint)j, 0xA001u))) * CoverCell;
+                            var g = math.lerp(local, centre, TreeVariety.BirchClump);
+                            float hg = HeightAt(g);
+                            if (MaskAt(g) <= 0.25f && hg >= 1.5f && math.abs(hg - h) < 3f) { local = g; h = hg; }
+                        }
                         float scale = (0.75f + Rand((uint)i, (uint)j, 4 + k * 4) * 0.45f) * (0.85f + crown * 0.25f) * scaleMul * Scale;
                         Out[count++] = new TreeInstance
                         {

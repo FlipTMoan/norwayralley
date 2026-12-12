@@ -244,6 +244,7 @@ namespace Rally.Tests.World
                 {
                     var tris = Tris(b.Mesh);
                     var baseTris = tris.FindAll(t => IsBase(t) && t.U >= -1e-3f);
+                    var overTris = tris.FindAll(IsOverlay);
                     float2 lo = float.MaxValue, hi = float.MinValue;
                     foreach (var t in baseTris) foreach (var p in new[] { t.A, t.B, t.C }) { lo = math.min(lo, new float2(p.x, p.z)); hi = math.max(hi, new float2(p.x, p.z)); }
                     int n = 0;
@@ -254,7 +255,10 @@ namespace Rally.Tests.World
                             if (hits.Count == 0) continue;
                             n++;
                             Assert.IsTrue(b.Roads.JunctionSurfaceAt(new Utm33(Key.Origin.E + x, Key.Origin.N + z), out float y, out _), $"case {d.Ways[0].Id}: the car's ground is the surface at ({x:0.0}, {z:0.0})");
-                            Assert.AreEqual(hits[0].y, y, 0.01, $"case {d.Ways[0].Id}: the car's ground at ({x:0.0}, {z:0.0})");
+                            // The markings overlays (DecalLift over the surface, opaque) are the ground where they lie (tyres, 2026-12-12).
+                            float top = hits[0].y;
+                            foreach (var h in Over(overTris, new double2(x, z))) top = math.max(top, h.y);
+                            Assert.AreEqual(top, y, 0.01, $"case {d.Ways[0].Id}: the car's ground at ({x:0.0}, {z:0.0})");
                         }
                     Assert.Greater(n, 50, $"case {d.Ways[0].Id}: merged ({Why()})");
                 }

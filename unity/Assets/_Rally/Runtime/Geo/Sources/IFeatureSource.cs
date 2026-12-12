@@ -61,12 +61,20 @@ namespace Rally.Geo
         public List<Utm33> Points = new List<Utm33>();
     }
 
+    /// <summary>A mapped <c>barrier=fence</c> way (bundle layer osmp only, bake_osm.py since 2026-12-12; the Overpass query does not ask for it).</summary>
+    public sealed class Fence
+    {
+        public long Id;
+        public List<Utm33> Points = new List<Utm33>();
+    }
+
     public sealed class Features
     {
         public List<Building> Buildings = new List<Building>();
         public List<Area> Areas = new List<Area>();
         public List<Waterway> Waterways = new List<Waterway>();
         public List<PowerLine> PowerLines = new List<PowerLine>();
+        public List<Fence> Fences = new List<Fence>();
     }
 
     public interface IFeatureSource

@@ -5,6 +5,7 @@ namespace Rally.UI
     {
         public float SpeedKmh;
         public float Rpm, Redline;
+        public float TopSpeed;           // km/h, the car's (CarSpec.TopSpeed): the analogue dial's scale
         public int Gear;                 // 0 = R, 1..n
         public bool Manual;              // manual gearbox: the gear reads "3 M" so a box left in manual is never a mystery
         public float StageTime, PenaltyTime;

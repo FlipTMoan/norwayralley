@@ -24,6 +24,16 @@
 //   _Gravel 1  gravel: two packed, darker ruts (a few centimetres deep, shaded through a derivative bump) with the odd
 //              pothole, a lighter, stonier crown between them and at the edges, loose grit fading into the verge,
 //              colour drifting between grey and ochre along the road.
+// Wear (tasks/plan_20261212_roadlook.md): each 40 m of a way has its own age (a hash of the stretch): old asphalt is greyer, with
+//   crack lines (by the wheel tracks, along the centre joint, across), some sealed with black bitumen, crazing in old tracks.
+// Stones: the gravel shoulder and gravel roads show single stones near the camera (Voronoi cells, ~7 cm, each its own rock colour).
+// Winter and weather (globals from GameController.RoadsideWinter): _RoadWinter = the road's snow window by height (RallyRoadCover,
+//   the grip's WinterRoads model) and w = 1 on the oceanic coast; _RoadWeather = (rain wetness, fresh snow, thaw). Packed snow on
+//   the carriageway (darker, polished wheel tracks; on gravel two darker tyre tracks), ice (a glaze, frost in patches) where the road
+//   is icy, a snow fringe at the edges, white shoulders and skirts as the ground beside them (slush in a thaw), markings under the
+//   snow; wet asphalt (rain, meltwater, ice) darker with a Fresnel sky reflection and a sun glint, drying in patches (tracks first).
+//   Style bit 64 (RoadMarkings.UnmarkedBit: residential and service streets): no centre or edge lines. Bits 128 / 256: the winter
+//   maintenance class (R610 §9.3): main roads salted bare (DkA) or with bare wheel tracks (DkB), smaller and gravel roads packed (DkD).
 // The outer 0.45 m of the shoulder is clipped by noise, so the road edge breaks up into the terrain verge under it
 // (the carve meets the ribbon edge, RoadConstants.CarveLift). Skirts (beyond the shoulder) take an earth colour.
 Shader "Rally/Road"
@@ -122,6 +132,42 @@ Shader "Rally/Road"
             #pragma multi_compile_fragment _ _CLUSTER_LIGHT_LOOP
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
             #include "AdditionalLights.hlsl"
+            #include "SnowSeason.hlsl"
+
+            float4 _RoadWinter;    // RoadsideWinter.RoadShaderParams: the road's snow window (x + y·h capped at z), w = 1 on the oceanic coast
+            float _RoadDebug;      // the link's &roaddbg=N (GameController.RoadsideWinter): 1 no stones, 2 no wear / cracks, 3 no winter / wet, 4 show onCarriage (R), junction (G), wheel track (B), 5 show the code / 512 (R), half width / 8 (G), frac(along / 40) (B), 6 ignore the winter bits, 7 show frac(u·4), frac(half·4), lane / 4, 8 albedo only, 9 no stones and no crazing, 10 _Gravel / plain / setts, 11 the detail texture, 12 frac(world xz / 2)
+            float4 _RoadWeather;   // x rain wetness, y fresh snow, z thaw, w 1 south of 65° N (DkA / DkB roads salted) (GameController.RoadsideWinter)
+            float RallyRoadCover(float h) { return smoothstep(0, 1, min(_RoadWinter.x + _RoadWinter.y * max(h, 0), _RoadWinter.z)); }
+
+            // Voronoi in cells: distance to the nearest and second-nearest point and the nearest cell's id (stones, crazing).
+            void Voronoi(float2 p, out float f1, out float f2, out float2 id)
+            {
+                float2 c = floor(p), f = frac(p);
+                f1 = 8; f2 = 8; id = c;
+                [unroll] for (int y = -1; y <= 1; y++)
+                    [unroll] for (int x = -1; x <= 1; x++)
+                    {
+                        float2 g = float2(x, y), cell = c + g;
+                        float2 r = g + float2(Hash12(cell), Hash12(cell + 17.7)) * 0.8 + 0.1 - f;
+                        float d = dot(r, r);
+                        if (d < f1) { f2 = f1; f1 = d; id = cell; } else if (d < f2) f2 = d;
+                    }
+                f1 = sqrt(f1); f2 = sqrt(f2);
+            }
+
+            // Loose stones ~7 cm (and a few bigger) over a gravel colour: the colour and a dome height (m) for the bump; `amount` fades them.
+            float3 Stones(float2 wxz, float3 fines, float amount, inout float h)
+            {
+                float f1, f2; float2 id;
+                Voronoi(wxz / 0.06, f1, f2, id);
+                float inside = smoothstep(0.03, 0.3, f2 - f1);
+                float k = Hash12(id + 3.7);
+                float3 rock = k < 0.35 ? float3(0.40, 0.39, 0.38) : k < 0.55 ? float3(0.24, 0.24, 0.25) : k < 0.75 ? float3(0.46, 0.38, 0.29) : float3(0.58, 0.56, 0.52);
+                rock *= 0.85 + 0.3 * Hash12(id + 9.1);
+                float3 c = lerp(fines * 0.85, lerp(fines, rock, 0.5), inside);
+                h += 0.01 * inside * saturate(1 - f1 * 1.3) * amount;
+                return lerp(fines, c, amount);
+            }
 
             TEXTURE2D_ARRAY(_Detail); SAMPLER(sampler_Detail);
             TEXTURE2D_ARRAY(_DetailNormals); SAMPLER(sampler_DetailNormals);
@@ -166,8 +212,13 @@ Shader "Rally/Road"
                 float2 wxz = i.positionWS.xz;
                 bool jn = Junction(i);
                 // Style bits over the marking code (RoadMarkings.PlainBit 16, SettsBit 32); the lines read the code below 16.
-                float styleCode = i.mark.x;
-                bool setts = styleCode > 31.5;
+                // The code is an integer per triangle, but interpolation leaves it a hair off (127.99998 for 128): rounded first, or every fmod
+                // test below flips per pixel where the code is a multiple of 16 / 32 / 64 / 128 (a trunk road with no centre line, code 128,
+                // drew as noisy setts and plain surface by turns: Mjøsa at Gjøvik, 2026-12-12).
+                float styleCode = round(i.mark.x);
+                if (abs(_RoadDebug - 6) < 0.5) styleCode = fmod(styleCode, 64);   // debug 6: ignore the winter bits
+                bool setts = fmod(styleCode, 64) > 31.5;
+                bool unmarked = fmod(styleCode, 128) > 63.5;           // RoadMarkings.UnmarkedBit: a residential or service street
                 bool plain = fmod(styleCode, 32) > 15.5;
                 float markCode = fmod(styleCode, 16);
                 float across = AcrossOf(i);                            // metres from the centre line
@@ -181,6 +232,25 @@ Shader "Rally/Road"
                 float trackX = jn ? 9 : abs(side - lane) - 0.85;        // 0 on a wheel track of a lane (none across a junction)
                 float drift = VNoise(wxz * 0.021 + 3.1) * 0.6 + VNoise(float2(along * 0.07, side > 0 ? 1 : 5)) * 0.4;   // along the road
                 float3 n = normalize(i.normalWS);
+                // Winter and weather at this height (GameController.RoadsideWinter's globals); none inside a tunnel.
+                float open = (1 - i.inside) * (abs(_RoadDebug - 3) < 0.5 ? 0 : 1);
+                float roadC = RallyRoadCover(i.positionWS.y) * open, groundC = RallySnowCover(i.positionWS.y) * open;
+                // The winter maintenance class (R610 §9.3; RoadMarkings.WinterBitA / B, Core/WinterRoads.ClassFor): 1 DkA salted bare, 2 DkB bare
+                // wheel tracks, 3 DkC by the weather, 0 DkD packed snow; DkA and DkB count as DkC north of 65° N (_RoadWeather.w = 0) and from 700 m.
+                float wcls = floor(fmod(styleCode, 512) / 128 + 1e-3);
+                if (wcls > 0.5 && wcls < 2.5 && (_RoadWeather.w < 0.5 || i.positionWS.y >= 700)) wcls = 3;
+                float coastK = _RoadWinter.w > 0.5 ? 0.2 : 1;          // WinterRoads: icy rather than packed on the oceanic coast
+                float packSnow = wcls > 2.5 ? smoothstep(0.82, 0.97, roadC) * coastK : wcls < 0.5 ? smoothstep(0.45, 0.6, roadC) * coastK : 0;
+                float ice = wcls > 2.5 || wcls < 0.5 ? smoothstep(0.4, 0.6, roadC) * (1 - packSnow) : 0;
+                float salted = wcls > 0.5 && wcls < 1.5 ? smoothstep(0.3, 0.7, roadC) : 0;        // DkA: wet with salt brine, slush at the edges
+                float bareTracks = wcls > 1.5 && wcls < 2.5 ? smoothstep(0.4, 0.8, roadC) : 0;    // DkB: snow outside the bare, wet tracks
+                float fresh = saturate(_RoadWeather.y) * groundC, thaw = saturate(_RoadWeather.z) * open;
+                float tyre = 0, onCarriage = 1;                         // the wheel tracks (ruts on gravel) and the carriageway, set below
+                float fwCell = max(length(fwidth(wxz)) / 0.22, 1e-4);   // the crazing cells' pixel size, taken here (not in a branch that changes per stretch)
+                // Voronoi detail (stones ~6 cm, crazing 22 cm) only where a cell spans a few pixels: smaller, it aliases into noise (a grazing
+                // view, a lower render scale). fwidth of the world position over a cell = cells per pixel.
+                float stoneSeen = saturate(2 - length(fwidth(wxz)) / 0.06 * 4) * (abs(_RoadDebug - 1) < 0.5 || abs(_RoadDebug - 9) < 0.5 ? 0 : 1);
+                float crazeSeen = saturate(2 - fwCell * 4) * (abs(_RoadDebug - 9) < 0.5 ? 0 : 1);
 
                 float4 tex; float2 slope;
                 Detail(wxz, gravel ? 1 : 0, gravel ? 3.0 : 2.0, tex, slope);
@@ -192,6 +262,7 @@ Shader "Rally/Road"
                 {
                     // Ruts: packed, darker, fewer loose stones, a few cm deep; potholes now and then in them.
                     float rut = Soft(trackX, 0.18, 0.28);
+                    tyre = rut; onCarriage = 1 - smoothstep(i.halfW - 0.1, i.halfW + 0.3, side);
                     float ridge = Soft(side - lane, 0.25, 0.3) * (1 - rut);
                     float edgeZone = smoothstep(i.halfW - 0.6, i.halfW + 0.2, side);
                     float3 packedC = float3(0.36, 0.32, 0.26) * (0.9 + 0.2 * VNoise(wxz * 1.7));
@@ -204,6 +275,9 @@ Shader "Rally/Road"
                     // Colour drift: grey crushed rock ↔ ochre local gravel, darker damp patches.
                     albedo *= lerp(float3(0.96, 0.98, 1.02), float3(1.08, 1.0, 0.86), drift);
                     albedo *= 1 - 0.14 * smoothstep(0.62, 0.8, VNoise(wxz * 0.23 + 11));
+                    // Loose stones on the crown and the edges (fewer in the packed ruts), close up.
+                    float stoneAmt = saturate(1 - (dist - 5) / 20) * (1 - rut * 0.7) * stoneSeen;
+                    if (stoneAmt > 0.01) albedo = Stones(wxz, albedo, stoneAmt, macroH);
                     // Verge: dust and grass creeping onto the shoulder.
                     float verge = smoothstep(i.halfW + 0.3, outer, side) * (0.5 + 0.5 * VNoise(wxz * 1.3));
                     albedo = lerp(albedo, float3(0.30, 0.31, 0.19) * (0.8 + 0.4 * VNoise(wxz * 3.7)), verge * 0.7);
@@ -215,10 +289,12 @@ Shader "Rally/Road"
                     // shoulder beyond.
                     float edgeA = i.halfW - 0.125 + 0.25 * VNoise(float2(along * 0.9, across > 0 ? 2 : 8));
                     float onAsphalt = 1 - smoothstep(edgeA - 0.03, edgeA + 0.03, side);
+                    onCarriage = onAsphalt;
                     // Ravelling near the edge: aggregate lost in spots, darker binder holes.
                     // (none in a mouth: the surface goes on past the edge there)
                     float ravel = smoothstep(edgeA - 0.6, edgeA, side) * smoothstep(0.55, 0.75, VNoise(wxz * 3.3)) * (1 - InMouth(i, 0));
                     float track = plain ? 0 : Soft(trackX, 0.22, 0.25);
+                    tyre = track;
                     float oil = jn || plain ? 0 : Soft(side - lane, 0.3, 0.3) * (TwoLane(i.halfW) ? 1 : 0.6);
                     albedo *= lerp(1, 0.74, track) * lerp(1, 0.9, oil);       // rubber in the tracks, a drip line between
                     albedo *= lerp(float3(0.95, 0.97, 1.0), float3(1.06, 1.03, 0.98), drift) * (0.92 + 0.16 * VNoise(wxz * 0.5));
@@ -237,6 +313,39 @@ Shader "Rally/Road"
                     albedo = lerp(albedo, float3(0.035, 0.035, 0.038), Band(pd, 0.05) * inPatch * 0.8 * near);   // sealed seam
                     albedo = lerp(albedo, albedo * 0.55, ravel);
                     macroH = -0.006 * ravel - 0.003 * track;
+                    // Age of this 40 m stretch of the way (seeded on its S): old asphalt greyer and cracked, new asphalt dark and whole.
+                    float age = saturate(Hash12(float2(floor(along / 40), round(i.halfW * 4) + 0.5)) * 1.35 - 0.2);
+                    if (!plain && !setts && abs(_RoadDebug - 2) > 0.5)
+                    {
+                        albedo *= lerp(0.92, 1.1, age);
+                        if (!jn)
+                        {
+                            // Cracks: along the outside of the wheel tracks, along the centre joint, across now and then; a sealed stretch
+                            // has them filled with black bitumen bands, an open one shows thin dark lines.
+                            float sideId = across > 0 ? 3 : 7;
+                            float wander = (VNoise(float2(along * 0.55, sideId)) - 0.5) * 0.3;
+                            float lOn = smoothstep(0.5, 0.62, VNoise(float2(along * 0.09, sideId + 20)) + age * 0.25);
+                            float lc = abs(side - lane) - 1.2 + wander;
+                            float cc = TwoLane(i.halfW) ? across + wander * 0.5 : 9;
+                            float tcell = floor(along / 6.5);
+                            float tpos = (tcell + 0.15 + 0.7 * Hash12(float2(tcell, 5.1))) * 6.5;
+                            float tc = along - tpos + (VNoise(float2(across * 1.1, tcell)) - 0.5) * 0.5;
+                            float tOn = step(Hash12(float2(tcell, 31.7)), age * 0.75) * step(side, i.halfW * (0.35 + 0.65 * Hash12(float2(tcell, 8.3))));
+                            bool seal = Hash12(float2(floor(along / 40), 77.7)) < 0.45;
+                            float cw = seal ? 0.025 : 0.006;
+                            float crack = saturate(Band(lc, cw) * lOn + Band(cc, cw) * lOn * step(0.5, age) + Band(tc, cw) * tOn);
+                            if (age > 0.7 && crazeSeen > 0)
+                            {
+                                // Crazing (krakelering) in the wheel tracks of the oldest stretches.
+                                float f1, f2; float2 cid;
+                                Voronoi(wxz / 0.22, f1, f2, cid);
+                                crack = max(crack, saturate((0.05 - (f2 - f1)) / fwCell + 0.5) * track * smoothstep(0.7, 0.95, age) * near * crazeSeen);
+                            }
+                            float seen = 1 - saturate((dist - (seal ? 40 : 12)) / (seal ? 120 : 50));
+                            albedo = lerp(albedo, seal ? float3(0.03, 0.03, 0.035) : albedo * 0.35, crack * seen);
+                            macroH -= 0.004 * crack * (seal ? 0 : 1);
+                        }
+                    }
                     // Setts / paving stones: 0.20 × 0.10 m in running bond, each stone its own shade of grey granite, dark sand joints that fade
                     // into the mean colour with distance (no moiré). Worked out for every pixel (fwidth must not sit in a branch), used where set.
                     float2 sg = wxz / float2(0.2, 0.1);
@@ -254,7 +363,7 @@ Shader "Rally/Road"
                     if (!plain && (TwoLane(i.halfW) || jn && fmod(markCode, 4) > 0.5))   // markings on two-lane asphalt; a junction's give-way / stop line also on one lane
                     {
                         float wear = saturate(0.35 + 0.9 * VNoise(wxz * 4.1)) * lerp(1, 0.55, track);   // traffic wears the paint
-                        float fade = (1 - saturate(dist / 250)) * wear;
+                        float fade = (1 - saturate(dist / 250)) * wear * (1 - saturate(packSnow + fresh)) * (1 - 0.5 * ice);   // under snow and ice
                         float code = markCode;
                         float w = fmod(code, 8) >= 3.5 ? 0.075 : 0.05;   // 0.15 m lines at >= 60 km/h, else 0.10 m (N302 §3.1)
                         float edgeLine = Band(side - (i.halfW - EdgeInsetOf(i.halfW)), w) * (TwoLane(i.halfW) ? 1 : 0);   // a junction polygon's follows its kerb (and the fillets)
@@ -285,6 +394,7 @@ Shader "Rally/Road"
                             float from = kind < 1.5 ? 1.0 + 0.6 + 0.6 : 1.0 + 0.5 + 0.6;
                             centre = kind > 0.5 && !full ? Band(x, w) * step(from, g) : 0;
                         }
+                        if (unmarked) { centre = 0; edgeLine = 0; }   // a residential street: the give-way or stop line from the signs only
                         albedo = lerp(albedo, float3(0.80, 0.62, 0.12), centre * fade);
                         albedo = lerp(albedo, float3(0.78, 0.78, 0.76), saturate(edgeLine + white) * fade);
                     }
@@ -292,14 +402,49 @@ Shader "Rally/Road"
                     float4 g; float2 gs;
                     Detail(wxz, 1, 3.0, g, gs);
                     float verge = smoothstep(edgeA + 0.3, outer, side) * (0.5 + 0.5 * VNoise(wxz * 1.3));
-                    float3 shoulderC = lerp(g.rgb * 0.92, float3(0.30, 0.31, 0.19) * (0.8 + 0.4 * VNoise(wxz * 3.7)), verge * 0.7);
+                    // Single stones in the shoulder close up (not a flat band), fines between them.
+                    float3 fines = g.rgb * 0.92;
+                    float stoneAmt = (1 - onAsphalt) * saturate(1 - (dist - 5) / 20) * stoneSeen, stoneH = 0;
+                    if (stoneAmt > 0.01) fines = Stones(wxz, fines, stoneAmt, stoneH);
+                    macroH += stoneH;
+                    float3 shoulderC = lerp(fines, float3(0.30, 0.31, 0.19) * (0.8 + 0.4 * VNoise(wxz * 3.7)), verge * 0.7);
                     albedo = lerp(shoulderC, albedo, onAsphalt);
                     slope = lerp(gs, slope, onAsphalt);
                     strength = lerp(1.0, lerp(0.7, 0.45, track), onAsphalt);
                 }
-                // Skirts: the embankment face hanging under the shoulder, earth-coloured.
+                // Winter: packed snow or ice on the carriageway, a snow fringe at its edges, polished darker tracks (on gravel the gravel
+                // shows through), the shoulders white as the ground beside them, slushy toward the road in a thaw.
+                float snowN = VNoise(wxz * 1.7) * 0.5 + VNoise(wxz * 0.33 + 7.7) * 0.5;
+                float fringe = smoothstep(i.halfW - 1.0 - 0.5 * snowN, i.halfW - 0.1, side) * saturate(groundC * 2 - 0.4);
+                float snowRidge = packSnow * (TwoLane(i.halfW) && !jn ? Soft(across, 0.3, 0.4) : 0);   // the ridge between the lanes' tracks
+                float trackSnow = tyre * (0.65 + 0.35 * snowN) * (gravel ? 0.95 : 0.6);   // how much the tyres have polished / cleared the track
+                float onSnow = onCarriage * saturate(max(packSnow * (1 - trackSnow) + snowRidge * 0.5 + fresh * (1 - 0.5 * tyre), fringe)
+                               + ice * smoothstep(0.5, 0.8, snowN) * 0.6 * (1 - tyre) + bareTracks * saturate(1 - 1.4 * tyre) * 0.8);
+                float3 snowC = lerp(float3(0.70, 0.72, 0.75), float3(0.86, 0.89, 0.93), saturate(fresh + 0.3 * snowN)) * (0.94 + 0.08 * snowN);
+                snowC = lerp(snowC, float3(0.50, 0.50, 0.49), onCarriage * salted * 0.8);   // a salted road's edge snow is grey slush
+                float3 trackC = gravel ? lerp(albedo, float3(0.30, 0.27, 0.23), 0.6) : lerp(albedo, float3(0.50, 0.52, 0.55), 0.5);
+                albedo = lerp(albedo, trackC, onCarriage * packSnow * trackSnow);
+                albedo = lerp(albedo, snowC, onSnow);
+                float groundSnow = saturate(groundC * 1.6 - 0.15 + 0.3 * (snowN - 0.5));
+                float shoulderSnow = (1 - onCarriage) * groundSnow;
+                float slush = thaw * (1 - smoothstep(i.halfW + 0.2, outer, side));
+                albedo = lerp(albedo, lerp(snowC, float3(0.46, 0.46, 0.45), slush * 0.7), shoulderSnow);
+                float snowy = max(onSnow, shoulderSnow);
+                strength *= 1 - 0.75 * snowy;
+                macroH *= 1 - 0.85 * snowy;
+                // Wet: rain (drying in patches — the wheel tracks first, low spots and the edges last), meltwater in a thaw, the ice's glaze.
+                float dampN = VNoise(wxz * 0.17 + 5.3) * 0.7 + VNoise(wxz * 0.9) * 0.3 + tyre * 0.25 - smoothstep(i.halfW - 1, i.halfW, side) * 0.15;
+                float wet = saturate((saturate(_RoadWeather.x) * 1.3 - dampN) / 0.12) * open;
+                wet = max(wet, thaw * saturate((0.85 - dampN) / 0.25));
+                wet = max(wet, ice * 0.8);
+                wet = max(wet, max(salted * 0.85, bareTracks * tyre * 0.9) * onCarriage);
+                wet *= 1 - snowy;
+                albedo *= lerp(1, gravel ? 0.7 : 0.55, wet);
+                // Skirts: the embankment face hanging under the shoulder, earth-coloured (white under snow).
                 float skirt = step(outer + 0.01, side);
                 albedo = lerp(albedo, float3(0.25, 0.23, 0.17), skirt);
+                albedo = lerp(albedo, snowC, skirt * groundSnow);
+                wet *= 1 - skirt;
                 albedo *= _Tint.rgb;
 
                 // Normals: micro detail from the array, road-scale bumps by derivatives, both fading with distance.
@@ -314,8 +459,24 @@ Shader "Rally/Road"
                 #endif
                 ao *= lerp(0.75, 1, saturate(tex.a * 1.6));               // crevices between the stones
                 float3 color = albedo * (light.color * ndl * light.shadowAttenuation + SampleSH(n) * ao + RallyAdditionalLights(i.positionWS, n, i.positionCS));
+                if (wet > 0.01)
+                {
+                    // Water fills the texture: a smoother normal, a Fresnel reflection of the sky (the ambient probe mirrored) and the sun's glint.
+                    float3 V = normalize(_WorldSpaceCameraPos - i.positionWS);
+                    float3 nw = normalize(lerp(n, normalize(i.normalWS), 0.75));
+                    float F = 0.06 + 0.94 * pow(1 - saturate(dot(nw, V)), 5);
+                    float glint = pow(saturate(dot(nw, normalize(light.direction + V))), 160) * 8;
+                    color += wet * F * (SampleSH(reflect(-V, nw)) * 1.6 * ao + glint * light.color * light.shadowAttenuation);
+                }
                 color = lerp(color, albedo * float3(0.70, 0.66, 0.58) * ao, i.inside);   // Rally/Tunnel _TunnelLight
                 color = MixFog(color, ComputeFogFactor(TransformWorldToHClip(i.positionWS).z));
+                if (abs(_RoadDebug - 4) < 0.5) color = float3(onCarriage, jn ? 1 : 0, tyre);
+                if (abs(_RoadDebug - 5) < 0.5) color = float3(styleCode / 512, i.halfW / 8, frac(along / 40));
+                if (abs(_RoadDebug - 7) < 0.5) color = float3(frac(i.uv.x * 4), frac(i.halfW * 4), lane / 4);
+                if (abs(_RoadDebug - 8) < 0.5) color = albedo;
+                if (abs(_RoadDebug - 10) < 0.5) color = float3(_Gravel, plain ? 1 : 0, setts ? 1 : 0);
+                if (abs(_RoadDebug - 11) < 0.5) color = tex.rgb;
+                if (abs(_RoadDebug - 12) < 0.5) color = float3(frac(wxz / 2.0), 0);
                 clip(keep);
                 return half4(color, 1);
             }

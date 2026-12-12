@@ -22,6 +22,8 @@
 // crown's core darker and bluer, the birch's autumn yellow / spring green and leaf fall (LeafSeason.hlsl).
 // Winter (2026-12-11, Core/TreeWinter): deciduous trees bare by the leaf calendar or wherever snow lies, the cards showing
 // procedural twigs (TwigCover) and the impostor a twig haze; snow load on the crowns from the global _TreeSnow.
+// Variety (2026-12-12, World/TreeVariety): each tree's own height, width, one-sided crown, lean and droop, the pine's bare stem and
+// flat top (TreeShape, from a UTM hash, every pass); airy birch crowns; broadleaf (aspen / rowan) autumn red per tree.
 Shader "Rally/Tree"
 {
     Properties
@@ -47,6 +49,9 @@ Shader "Rally/Tree"
         _Billboard ("Billboard 0/1", Float) = 0
         _Deciduous ("Bare in winter 0/1 (VegetationRenderer: birch, mountain birch, shrub)", Float) = 0
         _AutumnColor ("Autumn leaf colour (VegetationRenderer)", Color) = (0.78, 0.6, 0.16, 1)
+        _TreeShape ("Shape: height var, width var, one-sided, droop m (TreeVariety)", Vector) = (0, 0, 0, 0)
+        _TreeShape2 ("Shape: lean, crown base, stem stretch, crown flatten (TreeVariety)", Vector) = (0, 0, 0, 0)
+        _TreeShape3 ("Shape: airy leaf share, autumn red share (TreeVariety)", Vector) = (0, 0, 0, 0)
     }
     HLSLINCLUDE
     #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
@@ -76,6 +81,7 @@ Shader "Rally/Tree"
     TEXTURE2D(_ImpostorNormal); SAMPLER(sampler_ImpostorNormal);
     CBUFFER_START(UnityPerMaterial)
     float4 _BaseMap_ST, _Color, _BarkColor, _SnowColor, _TranslucencyColor, _ImpostorFrames, _AutumnColor, _BaseMap_TexelSize, _ImpostorMap_TexelSize;
+    float4 _TreeShape, _TreeShape2, _TreeShape3;
     float _Cutoff, _TintVariation, _Translucency, _TreeHeight, _Wind, _WindSpeed, _Flutter, _Billboard, _Deciduous;
     CBUFFER_END
 
@@ -160,7 +166,9 @@ Shader "Rally/Tree"
         UNITY_BRANCH if (_Deciduous > 0.5)
         {
             float bare = RallyLeafOff(i.positionWS.y, (i.tintSnow.x - 0.5) * 0.3);   // a few days earlier or later per tree
-            bool gone = LeafPart(i, impostorRgb) > 0.5 && Hash21(floor(uv * 96)) < bare;
+            // Airy crowns (TreeVariety Airy, 2026-12-12): a per-tree share of the leaf clusters is missing all year, so a birch shows sky.
+            float airy = _TreeShape3.x * (0.3 + 0.7 * frac(i.tintSnow.x * 5.31));
+            bool gone = LeafPart(i, impostorRgb) > 0.5 && (Hash21(floor(uv * 96)) < bare || Hash21(floor(uv * (_Billboard > 0.5 ? 96 : 14)) + 0.71) < airy);
             if (alpha < _Cutoff || gone)
             {
                 float cover = bare <= 0 ? 0 : _Billboard > 0.5 ? (gone && alpha >= _Cutoff ? 0.2 : 0) : i.color.b > 0.5 ? TwigCover(i.uv, fp) * saturate(bare * 2) : 0;
@@ -170,6 +178,37 @@ Shader "Rally/Tree"
         }
         else clip(alpha - _Cutoff);
         return twig;
+    }
+
+    // Every tree its own shape (World/TreeVariety, 2026-12-12), from a hash of where it stands in UTM (the same on both paths, in
+    // every pass, through a rebase), within the species' ranges (_TreeShape*): for pines (a crown base set) the old tree's stretched
+    // bare stem under a compressed, flat crown or a young one's lower crown (TreeVariety.Remap); height ×; crown width × (the foot
+    // keeps its girth); on the 3D LODs a one-sided crown reaching toward its open side and branch droop on the flexible tips
+    // (flex = vertex green). Returns the object-space point (unscaled) and the lean toward the open side (added after the yaw).
+    float3 TreeShape(float3 p, float flex, float3 pos, bool billboard, out float3 lean)
+    {
+        float2 q = pos.xz + _VergeOrigin.xy;
+        q -= floor(q / 8192) * 8192;
+        float h1 = RallyHash12(q * 1.37 + 0.5), h2 = RallyHash12(q * 0.73 + 17.1), h3 = RallyHash12(q * 2.11 + 41.3), h4 = RallyHash12(q * 1.91 + 7.7);
+        float h5 = frac(h1 * 7.13 + h3 * 3.1);
+        float H = max(_TreeHeight, 0.5);
+        if (_TreeShape2.y > 0)
+        {
+            float age = lerp(-0.4, 1, h4), cb = _TreeShape2.y * H;
+            p.y = p.y < cb ? p.y * (1 + _TreeShape2.z * age) : cb * (1 + _TreeShape2.z * age) + (p.y - cb) * (1 - _TreeShape2.w * age);
+        }
+        p.y *= 1 + _TreeShape.x * (2 * h1 - 1);
+        p.xz *= lerp(1, 1 + _TreeShape.y * (2 * h2 - 1), billboard ? 1 : saturate(p.y / (0.25 * H)));   // the impostor's quad: all of it
+        float a = h3 * 6.2831853;
+        float2 dir = float2(cos(a), sin(a));
+        if (!billboard)
+        {
+            p.xz += dir * max(dot(p.xz, dir), 0) * _TreeShape.z * h5;
+            p.y -= _TreeShape.w * frac(h2 * 5.7 + h4) * flex * dot(p.xz, p.xz) / 16;
+        }
+        float up = saturate(p.y / H);
+        lean = float3(dir.x, 0, dir.y) * (_TreeShape2.x * lerp(0.3, 1, h5) * up * up * H);
+        return p;
     }
 
     // Object → world for either path. Sway: the trunk bends with (height / tree height)², branch tips flutter by the flex weight.
@@ -193,7 +232,8 @@ Shader "Rally/Tree"
         fade = float4(_LodFade.x < 0 ? 0 : saturate((_LodFade.x - d) / bandLo), saturate((_LodFade.y - d) / bandHi), 0, 0);
         uvB = v.uv;
         float s, c; sincos(yaw, s, c);
-        float3 local = v.positionOS * scale;
+        float3 lean;
+        float3 local = TreeShape(v.positionOS, v.color.g, pos, _Billboard > 0.5, lean) * scale;
         float3 n = v.normalOS;
         float3 tg = v.tangentOS.xyz;
         uv = v.uv;
@@ -225,6 +265,7 @@ Shader "Rally/Tree"
             n = RotY(n, s, c);
             tg = RotY(tg, s, c);
         }
+        local += RotY(lean, s, c) * scale;
         // Wind (Crysis-style): the main bend leans the whole tree downwind by (height / tree height)², swinging around the lean;
         // the detail bend flutters the branch tips by their flex weight; both scale with the gust field (Foliage.hlsl), so a
         // gust passes through a stand instead of every tree swaying in step.
@@ -332,7 +373,8 @@ Shader "Rally/Tree"
         {
             season = RallyLeafColour(i.positionWS.y, t * 0.3) * part;
             float lum = dot(albedo, float3(0.3, 0.55, 0.15));
-            float3 autumn = _AutumnColor.rgb * clamp(lum * 6, 0.3, 0.75) * (0.8 + 0.4 * i.tintSnow.x);   // _AutumnColor is linear (SetColor); leaf detail kept, never washed out
+            float3 autumnC = lerp(_AutumnColor.rgb, float3(0.70, 0.12, 0.04), _TreeShape3.y * saturate(frac(i.tintSnow.x * 3.7) * 1.6 - 0.3));   // aspen / rowan red per tree
+            float3 autumn = autumnC * clamp(lum * 6, 0.3, 0.75) * (0.8 + 0.4 * i.tintSnow.x);   // _AutumnColor is linear (SetColor); leaf detail kept, never washed out
             float3 spring = albedo * float3(1.12, 1.18, 0.78) + float3(0.015, 0.02, 0);
             albedo = lerp(albedo, _LeafSeason.z > 0.5 ? autumn : spring, season);
         }
@@ -342,10 +384,12 @@ Shader "Rally/Tree"
         // carry it on the upper side of the crown (the crown normal) and its outer skin (vertex AO), in lumps per texel with the
         // dark needles showing between them; bare birch twigs and branches a dusting. Above the snow line (tintSnow.y) the upper
         // faces as before. (The spruce's crown normal leans only ~25 degrees up everywhere, so the normal alone whitened it all.)
-        float lumps = Hash21(floor(uv * 64) + 0.5);
+        // 2026-12-12 (owner: heavy snow on spruce and pine in proper winter): a full load on the conifers, ±25 % per tree, in
+        // clumps of two sizes (24 and 64 per card) thick on the upper side, the dark needles under the branches; birches a dusting.
+        float lumps = 0.6 * Hash21(floor(uv * 24) + 0.5) + 0.4 * Hash21(floor(uv * 64) + 3.7);
         float skin = _Billboard > 0.5 ? 0.15 : i.color.r - 0.7;
-        float load = RallyTreeSnow(i.positionWS.y) * (_Deciduous > 0.5 ? 0.4 : 0.9);
-        float snow = max(i.tintSnow.y * saturate(n.y * 1.6 - 0.2), load * saturate((n.y * 1.5 - 0.3 + (lumps - 0.5) * 0.9 + skin) * 2.5));
+        float load = RallyTreeSnow(i.positionWS.y) * (_Deciduous > 0.5 ? 0.45 : 1.0) * (0.75 + 0.5 * frac(i.tintSnow.x * 13.7));
+        float snow = max(i.tintSnow.y * saturate(n.y * 1.6 - 0.2), saturate(load * 1.2) * saturate((n.y * 1.8 - 0.4 + (lumps - 0.5) * 1.1 + skin) * 2.5));
         albedo = lerp(albedo, _SnowColor.rgb * (0.88 + 0.12 * lumps), snow);
         float ao = i.color.r;
         Light light = GetMainLight(TransformWorldToShadowCoord(i.positionWS));
@@ -360,6 +404,7 @@ Shader "Rally/Tree"
         // of the sun in its own shadow, and the light seen through a backlit crown is only half blocked by it.
         float leafShadow = leaf > 0.5 ? lerp(0.3, 1, shadow) : shadow;
         float3 ambient = lerp(_TreeAmbientDown.rgb, _TreeAmbientUp.rgb, n.y * 0.5 + 0.5) * (1 + 0.6 * leaf);
+        ambient = lerp(ambient, dot(ambient, float3(0.2126, 0.7152, 0.0722)) * float3(0.78, 0.95, 1.30), 0.6 * snow * (1 - _RallySnowLite));   // snow in shade: sky-blue, not grey (RallySnowLight)
         float3 color = albedo * (light.color * diffuse * leafShadow * (0.55 + 0.45 * ao) + ambient * ao + RallyAdditionalLights(i.positionWS, n, i.positionCS) * ao)
                      + through * light.color * back * lerp(0.5, 1, shadow) * (1 - snow);
         color = MixFog(color, ComputeFogFactor(TransformWorldToHClip(i.positionWS).z));

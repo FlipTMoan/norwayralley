@@ -250,6 +250,50 @@ namespace Rally.World
             _ => s.Era == HouseEra.From2000 ? 3.2f : 2.5f,
         };
 
+        /// <summary>
+        /// The roof's overhang past the walls in metres (scenery plan Phase C; plan_20261202 §3: 0.3–0.5 m on 99 % of detached
+        /// houses, none on most large blocks): houses 0.4–0.6 m (pre-1950 and sveitserstil 0.5–0.65), barns and churches
+        /// 0.5–0.7, sheds and small blocks 0.25–0.45, large blocks and shops 0.15–0.3, flat roofs 0. A pure function of the
+        /// style and the OSM id (no stored field, so no new <see cref="Generator"/>).
+        /// </summary>
+        public static float OverhangM(in HouseStyle s, long osmId)
+        {
+            if (s.Shape == RoofShape.Flat) return 0f;
+            float t = Unit(osmId, 0x0E4E5UL);
+            return s.Kind switch
+            {
+                HouseKind.LargeApartments or HouseKind.Commercial => 0.15f + 0.15f * t,
+                HouseKind.SmallApartments or HouseKind.Shed => 0.25f + 0.2f * t,
+                HouseKind.Barn or HouseKind.Church => 0.5f + 0.2f * t,
+                _ => s.Era == HouseEra.Pre1950 ? 0.5f + 0.15f * t : 0.4f + 0.2f * t,
+            };
+        }
+
+        /// <summary>
+        /// How weathered the house looks, 0 (new) to 3 (old, unpainted for years): dirt splashed above the plinth, streaks under the
+        /// window sills, a darker, mossier roof (House.shader). By era (pre-1950 2, 1950–79 1–2, 1980–99 1, 2000+ 0), barns and
+        /// sheds one more, ±1 by the OSM id.
+        /// </summary>
+        public static int Weathering(in HouseStyle s, long osmId)
+        {
+            int w = s.Era switch { HouseEra.Pre1950 => 2, HouseEra.From1950 => 1, HouseEra.From1980 => 1, _ => 0 };
+            if (s.Kind == HouseKind.Barn || s.Kind == HouseKind.Shed) w++;
+            float t = Unit(osmId, 0x3EA7E2UL);
+            w += t < 0.25f ? -1 : t > 0.7f ? 1 : 0;
+            return System.Math.Clamp(w, 0, 3);
+        }
+
+        /// <summary>The window's pane layout variant 0–3 (House.shader: 2–6 panes by window style), by the OSM id.</summary>
+        public static int PaneVariant(long osmId) => (int)(Unit(osmId, 0x9A7E5UL) * 4f) & 3;
+
+        /// <summary>A uniform [0, 1) value from the OSM id and a salt (splitmix64), for looks that need no stored field.</summary>
+        public static float Unit(long osmId, ulong salt)
+        {
+            ulong z = (ulong)osmId * 0x9E3779B97F4A7C15UL + salt * 0xBF58476D1CE4E5B9UL;
+            z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9UL; z = (z ^ (z >> 27)) * 0x94D049BB133111EBUL; z ^= z >> 31;
+            return (z >> 40) / (float)(1 << 24);
+        }
+
         /// <summary>Homes and blocks get a front door on their longest wall.</summary>
         public static bool HasDoor(in HouseStyle s) => s.Kind != HouseKind.Barn && s.Kind != HouseKind.Shed && s.Kind != HouseKind.Church;
 

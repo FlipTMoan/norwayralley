@@ -1,0 +1,39 @@
+{
+ "format": 2,
+ "cell": 8192,
+ "built": "fixture",
+ "sources": {},
+ "attribution": "test fixture; terrain Kartverket DTM 10 (NLOD), OSM (ODbL)",
+ "covered": [
+  "9_836",
+  "9_837",
+  "9_838",
+  "10_836",
+  "10_837",
+  "10_838",
+  "11_836",
+  "11_837",
+  "11_838"
+ ],
+ "groups": {
+  "osm": {
+   "layers": [
+    "osmb",
+    "osml",
+    "osmp",
+    "osmw"
+   ],
+   "cells": [
+    "10_837"
+   ]
+  },
+  "dem": {
+   "layers": [
+    "dem"
+   ],
+   "cells": [
+    "10_837"
+   ]
+  }
+ }
+}

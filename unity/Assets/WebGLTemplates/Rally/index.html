@@ -148,10 +148,6 @@
     #map-swap { flex: none; align-self: center; background: #26302b; color: #e9e6dc; border: 1px solid #3a463f; border-radius: 4px; padding: 5px 10px; cursor: pointer; font: inherit; font-size: 15px; line-height: 1; }
     #map-swap:hover { border-color: #f0ce58; color: #f0ce58; }
     .map-list button.rev.on { border-color: #f0ce58; color: #f0ce58; }
-    #footer { position: fixed; left: 0; right: 0; bottom: 0; z-index: 10; padding: 4px 16px; font-size: 10px; line-height: 1.4; color: #8e9a93; background: rgba(17, 22, 20, .6); pointer-events: none; }
-    #footer a { color: #b7c1bb; pointer-events: auto; }
-    /* Credits show here while the page loads; the game's start screen carries them after that (one footer at a time). */
-    #loading.hidden ~ #footer { display: none; }
       #map-list .name .cached { color: #6cc070; font-weight: bold; }
 </style>
 </head>
@@ -221,10 +217,6 @@
     </div>
   </div>
 
-  <div id="footer">
-    Terrain: Kartverket NHM DTM (CC BY 4.0) · Forest: SR16 © NIBIO (NLOD) · Map data © OpenStreetMap contributors (ODbL) ·
-    Road signs: data under NLOD from Statens vegvesen · Wildlife areas: data under NLOD from Landbruksdirektoratet and Miljødirektoratet · Place names: Kartverket (CC BY 4.0) · Routing: OSRM · Borders and economic zone: OpenStreetMap (ODbL) · Outline: geoBoundaries (CC BY 4.0) · Engine sound: Porsche 911 GT2 by timur_kiev_carspotter (CC BY 3.0) · Made by Filip Tobias Moan © 2026
-  </div>
 
   <script>
     // ---- Opening (owner 2026-12-09): its own script, so nothing else can stop it -------------------------------------

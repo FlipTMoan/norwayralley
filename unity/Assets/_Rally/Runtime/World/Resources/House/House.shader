@@ -6,9 +6,13 @@
 //      (0 on a wall that is not a gable end): windows fit under the eaves, on a gable end under the roof line.
 // UV2: x = storey height, y = window spacing (0: no windows), z = the face's length, w = the door's u (−1: no door; −2: a gable of a
 //      roof part over an L/T footprint, whose wall below has no rise, so only windows wholly above the eaves).
+//      On a pitched roof: x, y = the verge overhang at u = 0 and at the far end (0: the end runs into another roof), z = the eaves'
+//      length, w = the eaves' overhang. The overhang's underside is the same slope wound the other way: seen from below it is
+//      drawn as a soffit (scenery plan Phase C).
 // Code = mode (0 wall, 1 pitched roof, 2 flat roof) + 4 × cladding (HouseStyles Cladding) + 32 × window style (WindowStyle)
 //      + 128 × roof covering (HouseStyles.Roofs index) + 1024 × dark window frames + 2048 × Christmas variant (World/ChristmasDecor:
-//      0 none, 1–3 a decorated house, 4–7 an apartment block).
+//      0 none, 1–3 a decorated house, 4–7 an apartment block) + 16384 × weathering 0–3 (HouseStyles.Weathering)
+//      + 65536 × pane layout 0–3 (HouseStyles.PaneVariant).
 // Detail fades into the flat colours with distance, so nothing shimmers far away.
 Shader "Rally/House"
 {
@@ -75,6 +79,15 @@ Shader "Rally/House"
 
             // Window size by style (width, height): two-pane, large pane (2000+), divided (sprosser).
             float2 WindowSize(float style) { return style < 0.5 ? float2(1.0, 1.2) : style < 1.5 ? float2(1.7, 1.4) : float2(0.9, 1.2); }
+            // Pane layout by window style and the house's variant (HouseStyles.PaneVariant): columns, rows and where the first mullion
+            // sits (0.5 = the middle). Two-pane (1950–80): 2 side by side, 2 × 2, or 3 in a wider frame; large pane (2000+): a big
+            // fixed light beside an opening one, a transom light, or 2; divided (sprosser, older houses): 2 × 3, 2 × 2 or 3 × 2.
+            float3 Panes(float style, float v)
+            {
+                if (style < 0.5) return v < 1.5 ? float3(2, 1, 0.5) : v < 2.5 ? float3(2, 2, 0.5) : float3(3, 1, 0.5);
+                if (style < 1.5) return v < 0.5 ? float3(2, 1, 0.68) : v < 1.5 ? float3(1, 2, 0.5) : v < 2.5 ? float3(2, 1, 0.5) : float3(2, 2, 0.68);
+                return v < 1.5 ? float3(2, 3, 0.5) : v < 2.5 ? float3(2, 2, 0.5) : float3(3, 2, 0.5);
+            }
 
             // Wall cladding: albedo factor and a small height for the bump (shadow under each board's lap, gaps between logs).
             // px: metres a pixel spans here. Each pattern fades to its mean once its period is under ~3 pixels (no swirls far away).
@@ -86,7 +99,7 @@ Shader "Rally/House"
                 float a; float f = CladdingRaw(kind, uv, h, a);
                 float k = Fade(px, a);
                 h *= k;
-                return lerp(kind < 0.5 ? 0.93 : kind < 1.5 ? 0.95 : kind < 3.5 ? 1.0 : kind < 4.5 ? 0.82 : 0.95, f, k);
+                return lerp(kind < 0.5 ? 0.93 : kind < 1.5 ? 0.92 : kind < 3.5 ? 1.0 : kind < 4.5 ? 0.82 : 0.95, f, k);
             }
             float CladdingRaw(float kind, float2 uv, out float h, out float period)
             {
@@ -96,15 +109,18 @@ Shader "Rally/House"
                     period = 0.12;
                     float f = frac(uv.y / 0.12);
                     h = f * 0.008;
-                    return lerp(0.72, 1.0, smoothstep(0.0, 0.18, f)) * (0.96 + 0.04 * Hash12(float2(floor(uv.y / 0.12), floor(uv.x / 4.2))));
+                    return lerp(0.72, 1.0, smoothstep(0.0, 0.18, f)) * (0.96 + 0.04 * Hash12(float2(floor(uv.y / 0.12), floor(uv.x / 4.2))))
+                           * (0.97 + 0.03 * VNoise(float2(uv.x * 1.2, uv.y * 45.0)));
                 }
-                if (kind < 1.5)   // vertical board and batten: 15 cm boards, battens every 0.3 m
+                if (kind < 1.5)   // standing boards (tømmermannskledning): 10 cm over-boards every 22 cm on the under-boards, a shadowed seam each side
                 {
-                    period = 0.3;
-                    float f = frac(uv.x / 0.3);
-                    float batten = Band(f - 0.5, 0.08);
-                    h = batten * 0.012;
-                    return lerp(0.93, 1.0, batten) * lerp(0.85, 1, Band(f - 0.5, 0.11)) * (0.97 + 0.03 * Hash12(float2(floor(uv.x / 0.3), 3)));
+                    period = 0.22;
+                    float x = uv.x / 0.22, f = frac(x), id = floor(x);
+                    float overB = Band(f - 0.5, 0.23);
+                    float seam = Band(abs(f - 0.5) - 0.24, 0.035);
+                    h = overB * 0.02;
+                    float grain = 0.96 + 0.04 * VNoise(float2(uv.x * 45.0, uv.y * 1.2));
+                    return lerp(0.84, 1.0, overB) * (1 - 0.45 * seam) * (0.94 + 0.08 * Hash12(float2(id, 3))) * grain;
                 }
                 if (kind < 2.5)   // render: soft mottling
                     return 0.94 + 0.08 * VNoise(uv * 1.7) - 0.03 * VNoise(uv * 9.0);
@@ -233,23 +249,48 @@ Shader "Rally/House"
             half4 Frag(Varyings i) : SV_Target
             {
                 float code = round(i.p1.x);
-                float mode = fmod(code, 4), clad = fmod(floor(code / 4), 8), wstyle = fmod(floor(code / 32), 4), cover = fmod(floor(code / 128), 8), darkFrame = fmod(floor(code / 1024), 2), xmas = floor(code / 2048);
+                float mode = fmod(code, 4), clad = fmod(floor(code / 4), 8), wstyle = fmod(floor(code / 32), 4), cover = fmod(floor(code / 128), 8), darkFrame = fmod(floor(code / 1024), 2), xmas = fmod(floor(code / 2048), 8);
+                float wear = fmod(floor(code / 16384), 4) / 3, paneV = fmod(floor(code / 65536), 4);
                 float3 baseC = SRGBToLinear(i.color.rgb), trimC = Rgb24(i.p1.y);
                 float2 uv = i.uv;
                 float dist = distance(i.positionWS, _WorldSpaceCameraPos);
                 float near = 1 - saturate((dist - 60) / 160);
                 float3 n = normalize(i.normalWS);
+                float3 v = normalize(_WorldSpaceCameraPos - i.positionWS);
+                float px = max(length(fwidth(uv)), 1e-4);   // before any branch: derivatives in uniform control flow
                 float3 albedo = baseC; float h = 0, gloss = 0;
                 float3 lamp = 0;   // lit window (walls only)
                 float3 deco = 0;   // Christmas lights in it
 
                 if (mode > 0.5)
                 {
-                    float px = max(length(fwidth(uv)), 1e-4);
                     float f = Covering(cover, uv, px, h);
                     albedo = baseC * lerp(0.95, f, near);
-                    if (mode < 1.5) albedo *= lerp(1, 0.75, Band(uv.y, 0.12));   // the eaves' shadowed edge
                     gloss = cover > 2.5 && cover < 4.5 ? 0.35 : cover < 0.5 ? 0.15 : 0.05;
+                    // Weathering on tile, slate and turf: a mossy, darker cast in patches, more towards the eaves where the water runs.
+                    if (cover < 3.5 || cover > 6.5)
+                    {
+                        float moss = wear * VNoise(uv * 0.6 + 3.1) * (0.6 + 0.4 * saturate(1 - uv.y / 3));
+                        albedo *= lerp(float3(1, 1, 1), float3(0.78, 0.86, 0.68), 0.45 * moss);
+                    }
+                    if (mode < 1.5)
+                    {
+                        // Fascia along the eaves and verge boards along the free gable ends (vindski), in the trim colour.
+                        float over = i.p2.w, uLen = i.p2.z;
+                        float edge = over > 0.01 ? Band(uv.y - 0.09, 0.09) : 0;
+                        edge = max(edge, i.p2.x > 0.01 ? Band(uv.x - 0.1, 0.1) : 0);
+                        edge = max(edge, i.p2.y > 0.01 ? Band(uv.x - (uLen - 0.1), 0.1) : 0);
+                        albedo = lerp(albedo * lerp(1, 0.75, Band(uv.y, 0.12) * (over > 0.01 ? 0 : 1)), trimC * 0.95, edge);
+                        h *= 1 - edge;
+                        // Seen from below: the overhang's underside (the same slope wound the other way), a soffit of narrow boards in the
+                        // trim colour, lit from below only.
+                        if (dot(n, v) < 0)
+                        {
+                            n = -n;
+                            albedo = trimC * 0.9 * (1 - 0.12 * Band(frac(uv.x / 0.1) - 0.5, 0.06) * near);
+                            h = 0; gloss = 0;
+                        }
+                    }
                 }
                 else
                 {
@@ -259,23 +300,31 @@ Shader "Rally/House"
                     float ceiling = eaves + tri;
                     // Plinth (sokkel): bare concrete up to 0.4 m over the ground level, and all the foundation below it.
                     float plinth = 1 - saturate((uv.y - 0.4) / max(fwidth(uv.y), 1e-4) + 0.5);
-                    float px = max(length(fwidth(uv)), 1e-4);
                     float ch; float f = Cladding(clad, uv, px, ch);
                     albedo = baseC * lerp(0.97, f, near);
                     h = ch;
                     bool boards = clad < 1.5 || clad > 3.5 && clad < 4.5;
-                    // Trim: corner boards and a fascia under the eaves on board houses.
+                    // Trim on board houses (white on most): corner boards, a fascia under the eaves, verge boards under the roof line of a
+                    // gable, a water board over the plinth.
                     if (boards)
                     {
-                        float corner = max(Band(uv.x, 0.12), Band(uv.x - len, 0.12));
+                        float corner = max(Band(uv.x, 0.13), Band(uv.x - len, 0.13));
                         float fascia = rise > 0 ? 0 : Band(uv.y - (eaves - 0.12), 0.12);
-                        albedo = lerp(albedo, trimC, saturate(corner + fascia) * (1 - plinth));
+                        float verge = rise > 0 ? Band(ceiling - uv.y - 0.1, 0.1) * step(eaves - 0.3, uv.y) : 0;
+                        float water = Band(uv.y - 0.47, 0.07);
+                        float t = saturate(corner + fascia + verge + water) * (1 - plinth);
+                        albedo = lerp(albedo, trimC, t);
+                        h *= 1 - t;
+                        albedo *= 1 - 0.3 * Band(uv.y - 0.385, 0.015) * near;   // the drip line under the water board
                     }
                     // Windows: a row per storey (sill 0.9 m over the floor), columns spaced along the face, centred.
                     float win = 0, frameM = 0, bars = 0; float3 glass = 0;
+                    float streak = 0;
                     if (spacing > 0.5 && len > 1.8)
                     {
+                        float3 pl = Panes(wstyle, paneV);
                         float2 ws = WindowSize(wstyle);
+                        if (pl.x > 2.5) ws.x = 1.45;
                         float count = max(1, floor((len - 0.8) / spacing));
                         float start = (len - (count - 1) * spacing) * 0.5;
                         float col = clamp(round((uv.x - start) / spacing), 0, count - 1);
@@ -294,17 +343,29 @@ Shader "Rally/House"
                             float2 p = float2(uv.x - cx, uv.y - cy);
                             float outer = Box(p, ws * 0.5 + 0.09);           // the trim surround
                             float inner = Box(p, ws * 0.5 - 0.05);           // the glass
+                            // Head board over the casing and a sill under it that juts out (a shadow under each), in the trim colour.
+                            float headM = Box(p - float2(0, ws.y * 0.5 + 0.14), float2(ws.x * 0.5 + 0.13, 0.05));
+                            float sillM = Box(p - float2(0, -ws.y * 0.5 - 0.125), float2(ws.x * 0.5 + 0.15, 0.035));
+                            float shade = Box(p - float2(0, ws.y * 0.5 + 0.06), float2(ws.x * 0.5 + 0.13, 0.03)) * (1 - outer)
+                                        + Box(p - float2(0, -ws.y * 0.5 - 0.2), float2(ws.x * 0.5 + 0.15, 0.04));
+                            albedo = lerp(albedo, trimC, saturate(headM + sillM) * near);
+                            albedo *= 1 - 0.35 * saturate(shade) * near;
+                            h = lerp(h, 0.02, saturate(headM + sillM));
                             win = outer;
                             frameM = outer - inner;
-                            // Sash bars: a two-pane window splits in the middle, a divided one into 2 × 3 panes.
-                            if (wstyle < 0.5) bars = Band(p.x, 0.035);
-                            else if (wstyle > 1.5) bars = saturate(Band(p.x, 0.025) + Band(p.y - ws.y / 6, 0.025) + Band(p.y + ws.y / 6, 0.025));
-                            bars *= inner;
-                            // Glass: dark, with the sky reflected toward grazing angles and a little of a room behind.
-                            float3 v = normalize(_WorldSpaceCameraPos - i.positionWS);
+                            // Mullions and transoms (2–6 panes, Panes()), the sash frames a little wider.
+                            float2 g = p + ws * 0.5;   // from the glass's lower left corner
+                            float mx = pl.x > 1.5 ? Band(g.x - ws.x * (pl.x > 2.5 ? 1.0 / 3 : pl.z), 0.035) : 0;
+                            if (pl.x > 2.5) mx = max(mx, Band(g.x - ws.x * 2.0 / 3, 0.035));
+                            float my = pl.y > 2.5 ? max(Band(g.y - ws.y / 3, 0.025), Band(g.y - ws.y * 2.0 / 3, 0.025))
+                                     : pl.y > 1.5 ? Band(g.y - ws.y * (wstyle > 0.5 && wstyle < 1.5 ? 0.75 : 0.5), 0.03) : 0;
+                            bars = saturate(mx + my) * inner;
+                            // Glass: dark, with the sky reflected toward grazing angles and a little of a room behind; the reveal throws
+                            // a shadow along the top and one side of the glass.
                             float3 r = reflect(-v, n);
                             float fres = pow(1 - saturate(dot(v, n)), 3);
-                            glass = lerp(float3(0.035, 0.04, 0.045) * (0.7 + 0.6 * Hash12(float2(col, level) + floor(i.positionWS.xz))), SampleSH(r) * 0.9, 0.25 + 0.6 * fres);
+                            float reveal = 1 - 0.5 * saturate(Band(p.y - (ws.y * 0.5 - 0.05), 0.05) + Band(p.x - (-ws.x * 0.5 + 0.05), 0.035));
+                            glass = lerp(float3(0.035, 0.04, 0.045) * (0.7 + 0.6 * Hash12(float2(col, level) + floor(i.positionWS.xz))), SampleSH(r) * 0.9, 0.25 + 0.6 * fres) * reveal;
                             // Lit after dark (Core/WindowLights, global _WindowLights = the share lit): each window has its own fixed
                             // hash (column, storey, the face's length, the house's trim and wall colour), on when it is under the share,
                             // so windows switch on one by one at dusk and off through the night. Mostly warm bulbs, some cooler LED, a
@@ -332,17 +393,35 @@ Shader "Rally/House"
                                     lamp *= 1 - 0.65 * up;
                                 }
                             }
+                            // Weathering: dirt washed down from the sill in uneven streaks.
+                            float below = -(p.y + ws.y * 0.5 + 0.16);   // metres under the sill
+                            float L = 0.3 + 0.9 * wear;
+                            streak = saturate(1 - below / L) * step(0, below) * step(abs(p.x), ws.x * 0.5 + 0.1)
+                                   * smoothstep(0.35, 0.8, VNoise(float2(p.x * 14 + col * 7.3 + level * 3.1, below * 0.7)));
                         }
                     }
-                    // The door: 1.0 × 2.1 m on the ground floor, a darker painted or stained leaf in a trim surround.
+                    // The door: 1.0 × 2.1 m on the ground floor, a darker painted or stained leaf in a trim surround with a head board,
+                    // two raised panels and a narrow light, a handle; a concrete step in front.
                     float doorM = 0;
                     if (door >= 0)
                     {
                         float2 p = float2(uv.x - door, uv.y - (0.4 + 1.05));
                         float outer = Box(p, float2(0.59, 1.14)), leaf = Box(p, float2(0.5, 1.05));
-                        albedo = lerp(albedo, trimC, (outer - leaf) * near);
-                        float3 doorC = lerp(baseC * 0.45, float3(0.12, 0.07, 0.04), step(0.5, frac(len * 7.31)));
-                        albedo = lerp(albedo, doorC * (0.9 + 0.1 * Band(frac(p.y * 2.5) - 0.5, 0.45)), leaf * near);
+                        float headD = Box(p - float2(0, 1.19), float2(0.68, 0.05));
+                        albedo = lerp(albedo, trimC, saturate(outer - leaf + headD) * near);
+                        albedo *= 1 - 0.35 * Box(p - float2(0, 1.11), float2(0.68, 0.03)) * (1 - outer) * near;
+                        float hd = frac(len * 7.31);
+                        float3 doorC = lerp(baseC * 0.45, float3(0.12, 0.07, 0.04), step(0.5, hd));
+                        float panel = Box(p - float2(-0.12, 0.42), float2(0.24, 0.45)) - Box(p - float2(-0.12, 0.42), float2(0.21, 0.42))
+                                    + Box(p - float2(-0.12, -0.55), float2(0.24, 0.38)) - Box(p - float2(-0.12, -0.55), float2(0.21, 0.35));
+                        float lite = Box(p - float2(0.3, 0.2), float2(0.07, 0.65));
+                        float handle = Box(p - float2(0.4, -0.05), float2(0.025, 0.05));
+                        float3 leafC = doorC * (1 - 0.35 * panel) * (0.95 + 0.05 * Band(frac(p.y * 2.5) - 0.5, 0.45));
+                        leafC = lerp(leafC, float3(0.04, 0.045, 0.05), lite);
+                        leafC = lerp(leafC, float3(0.6, 0.6, 0.58), handle);
+                        albedo = lerp(albedo, leafC, leaf * near);
+                        float step0 = Box(p - float2(0, -1.05 - 0.2), float2(0.7, 0.2));
+                        albedo = lerp(albedo, float3(0.42, 0.42, 0.40), step0 * plinth);
                         doorM = leaf;
                     }
                     float3 frameC = darkFrame > 0.5 ? float3(0.025, 0.026, 0.028) : trimC;
@@ -351,6 +430,11 @@ Shader "Rally/House"
                     // Far away the windows are a slightly darker wall, so the house keeps its tone without shimmer.
                     albedo *= lerp(1, 0.9, (1 - near) * step(0.5, spacing));
                     albedo = lerp(albedo, float3(0.30, 0.30, 0.29) * (0.9 + 0.2 * VNoise(uv * 3.0)), plinth);
+                    // Weathering (HouseStyles.Weathering): the streaks under the sills, and dirt splashed up the plinth and the lowest
+                    // boards; an old house's paint a little duller.
+                    float splash = saturate(1 - (uv.y - 0.1) / (0.35 + 0.5 * wear)) * (0.55 + 0.45 * VNoise(uv * float2(2.3, 9.0)));
+                    albedo *= (1 - 0.3 * wear * splash) * (1 - 0.22 * wear * streak * (1 - win) * near);
+                    albedo = lerp(albedo, dot(albedo, float3(0.3, 0.55, 0.15)) * float3(1.0, 0.98, 0.93), 0.12 * wear * (1 - win));
                     h *= 1 - win;
                     gloss = win * (1 - frameM) * 0.8;
                 }
@@ -362,7 +446,6 @@ Shader "Rally/House"
                 #if defined(_SCREEN_SPACE_OCCLUSION)
                 ao = GetScreenSpaceAmbientOcclusion(GetNormalizedScreenSpaceUV(i.positionCS)).indirectAmbientOcclusion;   // URP's guarded read: 1 when no SSAO ran (raw texture was black then)
                 #endif
-                float3 v = normalize(_WorldSpaceCameraPos - i.positionWS);
                 float spec = pow(saturate(dot(n, normalize(light.direction + v))), 48) * gloss;
                 float3 color = albedo * (light.color * ndl * light.shadowAttenuation + SampleSH(n) * ao + RallyAdditionalLights(i.positionWS, n, i.positionCS) * ao) + light.color * spec * light.shadowAttenuation;
                 color += lamp * 0.12 + deco;   // the room light and the Christmas lights (emissive; the night's post exposure brings them up, fog dims them far away)

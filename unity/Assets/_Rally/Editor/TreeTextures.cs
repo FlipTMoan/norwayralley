@@ -260,6 +260,102 @@ namespace Rally.Editor
         }
 
         /// <summary>
+        /// Broadleaf sprays (2026-12-12, the aspen / grey alder / rowan / garden-tree prototype), two variants (512 × 256 each,
+        /// the birch layout, so the winter twigs fit): cell 0 a twig with round, finely toothed leaves on long stalks (aspen, grey
+        /// alder), in a shaded back layer and a front layer; cell 1 compound rowan leaves (a stalk with 5–7 pairs of narrow leaflets).
+        /// A deeper, bluer green than the birch.
+        /// </summary>
+        public static void Broadleaf(Canvas c, Random r)
+        {
+            var l0 = new Color(0.19f, 0.31f, 0.10f); var l1 = new Color(0.33f, 0.46f, 0.15f); var l2 = new Color(0.42f, 0.50f, 0.20f);
+            var twigC = new Color(0.24f, 0.20f, 0.17f);
+            for (int cell = 0; cell < 2; cell++)
+            {
+                float oy = cell * 256 + 128;
+                float curve = R(r, -18, 18);
+                Vector2 P(float u) => new Vector2(3 + u * 505, oy + Mathf.Sin(u * 3.0f) * curve);
+                var twigs = new System.Collections.Generic.List<(Vector2 a, Vector2 b, float w)>();
+                for (int i = 0; i < 12; i++) twigs.Add((P(i / 12f), P((i + 1) / 12f), 2.8f - 1.2f * i / 12f));
+                int s = 1;
+                for (float u = 0.06f; u < 0.9f; u += R(r, 0.06f, 0.1f))
+                {
+                    var a = P(u);
+                    s = -s;
+                    var d = Rot(Vector2.right, s * R(r, 25, 60));
+                    float len = R(r, 60, 110) * (1 - 0.35f * u);
+                    var b = a + d * len; b.y = Mathf.Clamp(b.y, oy - 95, oy + 95);
+                    twigs.Add((a, b, 1.8f));
+                }
+                foreach (var (a, b, w) in twigs) c.Stroke(a, b, w, w * 0.6f, twigC, 0.5f);
+                if (cell == 0)
+                {
+                    // Round leaves: a dark back layer, then leaves on long stalks along and at the ends of the twigs.
+                    for (int k = 0; k < 26; k++)
+                    {
+                        var (a, b, _) = twigs[r.Next(twigs.Count)];
+                        var at = Vector2.Lerp(a, b, (float)r.NextDouble()) + new Vector2(R(r, -6, 6), R(r, -12, 12));
+                        var ld = Rot(Vector2.right, R(r, -150, 150));
+                        float size = R(r, 22, 30);
+                        var tip = at + ld * size;
+                        if (tip.y < oy - 124 || tip.y > oy + 124 || tip.x > 508 || at.x < 6) continue;
+                        c.Leaf(at, ld, size, size * R(r, 0.85f, 0.95f), ProcTex.Mul(Color.Lerp(l0, l1, (float)r.NextDouble() * 0.5f), 0.85f), 0.6f);
+                    }
+                    foreach (var (a, b, _) in twigs)
+                    {
+                        float len = Vector2.Distance(a, b);
+                        var d = (b - a).normalized;
+                        for (float t = R(r, 4, 9); t < len + 4; t += R(r, 11, 17))
+                        {
+                            var at = a + d * Mathf.Min(t, len);
+                            var ld = Rot(d, (r.NextDouble() < 0.5 ? -1 : 1) * R(r, 30, 100));
+                            var pet = at + ld * R(r, 6, 11);
+                            c.Stroke(at, pet, 1.3f, 1f, twigC, 0.4f);
+                            float size = R(r, 22, 32);
+                            var col = r.NextDouble() < 0.15 ? l2 : Color.Lerp(l0, l1, (float)r.NextDouble());
+                            var tip = pet + ld * size;
+                            if (tip.y < oy - 126 || tip.y > oy + 126 || tip.x > 509 || tip.x < 4) continue;
+                            c.Leaf(pet, ld, size, size * R(r, 0.82f, 0.95f), col, 1f);
+                        }
+                    }
+                }
+                else
+                {
+                    // Rowan: compound leaves, a stalk with paired narrow leaflets and one at the end.
+                    foreach (var (a, b, _) in twigs)
+                    {
+                        float len = Vector2.Distance(a, b);
+                        var d = (b - a).normalized;
+                        for (float t = R(r, 6, 12); t < len + 2; t += R(r, 22, 32))
+                        {
+                            var at = a + d * Mathf.Min(t, len);
+                            var ld = Rot(d, (r.NextDouble() < 0.5 ? -1 : 1) * R(r, 20, 70));
+                            float rl = R(r, 55, 80);
+                            var end = at + ld * rl;
+                            if (end.y < oy - 118 || end.y > oy + 118 || end.x > 500) { end = at + ld * rl * 0.5f; rl *= 0.5f; }
+                            c.Stroke(at, end, 1.4f, 0.9f, twigC, 0.4f);
+                            var side = new Vector2(-ld.y, ld.x);
+                            var col = Color.Lerp(l0, l1, (float)r.NextDouble());
+                            for (float f = 0.2f; f < 0.95f; f += 0.13f)
+                            {
+                                var p0 = at + ld * rl * f;
+                                float size = R(r, 13, 18);
+                                foreach (int sg in new[] { -1, 1 })
+                                {
+                                    var dd = (side * sg + ld * 0.35f).normalized;
+                                    var tip = p0 + dd * size;
+                                    if (tip.y < oy - 126 || tip.y > oy + 126 || tip.x > 509 || tip.x < 4) continue;
+                                    c.Leaf(p0, dd, size, size * 0.38f, r.NextDouble() < 0.12 ? l2 : col, 1f);
+                                }
+                            }
+                            var tipEnd = end + ld * 15;
+                            if (tipEnd.y > oy - 126 && tipEnd.y < oy + 126 && tipEnd.x < 509) c.Leaf(end, ld, 15, 6, col, 1f);
+                        }
+                    }
+                }
+            }
+        }
+
+        /// <summary>
         /// Shrub leaf sprays (the birch sprays before 2026-11-20, kept for the shrub), two variants (512 × 256 each): a
         /// thin dark twig with side twiglets, set with small ovate light-green leaves on short petioles, to both sides.
         /// </summary>
@@ -325,7 +421,8 @@ namespace Rally.Editor
                     int half = x / 256;
                     float u = (x % 256 + 0.5f) / 256f, v = (y + 0.5f) / H;
                     float h;
-                    Color c = species == "spruce" ? Spruce(half, u, v, out h) : species == "pine" ? Pine(half, u, v, out h) : Birch(half, u, v, out h);
+                    Color c = species == "spruce" ? Spruce(half, u, v, out h) : species == "pine" ? Pine(half, u, v, out h)
+                            : species == "broadleaf" ? Broadleaf(half, u, v, out h) : Birch(half, u, v, out h);
                     c.a = 1;
                     px[y * W + x] = c;
                     height[y * W + x] = h;
@@ -395,6 +492,30 @@ namespace Rally.Editor
                 h = edge * 0.6f + grain * 0.3f + peel * 0.2f;
                 return c;
             }
+        }
+
+        /// <summary>
+        /// Broadleaf (aspen, grey alder, rowan, 2026-12-12): smooth grey-green bark with dark diamond-shaped lenticel scars higher
+        /// up; at the foot rougher, darker grey with shallow vertical fissures.
+        /// </summary>
+        static Color Broadleaf(int half, float u, float v, out float h)
+        {
+            float grain = ProcTex.Fbm(u, v, 16, 64, 3, 141 + half) * 0.5f + 0.5f;
+            if (half == 0)
+            {
+                Plates(u, v, 7, 5, 142, out float f1, out float f2, out float id);
+                float crack = S(0f, 0.12f, f2 - f1);
+                var block = Color.Lerp(new Color(0.26f, 0.26f, 0.23f), new Color(0.40f, 0.40f, 0.36f), id * 0.5f + grain * 0.5f);
+                var c = Color.Lerp(new Color(0.10f, 0.10f, 0.09f), block, crack);
+                h = crack * 0.7f + grain * 0.3f;
+                return c;
+            }
+            var smooth = Color.Lerp(new Color(0.50f, 0.52f, 0.45f), new Color(0.64f, 0.66f, 0.58f), grain);
+            Plates(u, v, 4, 9, 143, out float g1, out _, out float gid);
+            float diamond = gid > 0.55f ? S(0.24f, 0.12f, g1) : 0;
+            var c2 = Color.Lerp(smooth, new Color(0.14f, 0.13f, 0.12f), diamond * 0.85f);
+            h = 0.6f + grain * 0.25f - diamond * 0.4f;
+            return c2;
         }
 
         /// <summary>

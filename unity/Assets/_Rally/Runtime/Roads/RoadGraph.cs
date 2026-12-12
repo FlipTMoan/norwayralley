@@ -63,6 +63,8 @@ namespace Rally.Roads
     public sealed class JunctionPatch
     {
         public double2 At; public bool Paved;
+        /// <summary>A car park, square, path or railway bed (RibbonMesh.AreaTag), not a junction piece.</summary>
+        public bool Area;
         /// <summary>Indexed since 2026-12-12: three points and heights per triangle took ~60 bytes a triangle, and a car park's 3 m mesh shares
         /// each corner among ~6 triangles (Oslo centre: 1.7–2.3 M triangles, ~0.1 GB of the heap; tasks/road_types_20261211.md).</summary>
         public double2[] TriP; public float[] TriY; public int[] Tri;
@@ -1336,11 +1338,14 @@ namespace Rally.Roads
         /// <summary><see cref="Nearest(Utm33, double, out RoadHit)"/> over the roads on the ground or the bridge decks only.</summary>
         public bool Nearest(Utm33 p, double limit, RoadLayer layer, out RoadHit hit) => Nearest(p, limit, layer, 0, out hit);
 
+        /// <summary>The OSM highway class of a way whose region network is loaded (its <c>highway</c> tag), or null (GameController.RoadsideWinter: the winter class under the car).</summary>
+        public string KindOf(long way) => piecesByWay.TryGetValue(way, out var l) && l.Count > 0 ? l[0].Raw?.Kind : null;
+
         /// <summary>
         /// <see cref="Nearest(Utm33, double, RoadLayer, out RoadHit)"/> ignoring way <paramref name="exclude"/> (0: none): the roads near a
         /// way's own samples (the continuity survey's notes on its gaps).
         /// </summary>
-        bool Nearest(Utm33 p, double limit, RoadLayer layer, long exclude, out RoadHit hit)
+        public bool Nearest(Utm33 p, double limit, RoadLayer layer, long exclude, out RoadHit hit)
         {
             var q = new double2(p.E, p.N);
             // Only the buckets a segment within the limit can be in (by its middle: SegReach past the limit). It scanned ±1 bucket
@@ -1517,9 +1522,11 @@ namespace Rally.Roads
                     cells.Add(Key(bx, bz));
         }
 
-        public bool JunctionSurfaceAt(Utm33 p, out float y, out Surface surface)
+        public bool JunctionSurfaceAt(Utm33 p, out float y, out Surface surface) => JunctionSurfaceAt(p, out y, out surface, out _);
+
+        public bool JunctionSurfaceAt(Utm33 p, out float y, out Surface surface, out bool area)
         {
-            y = 0; surface = Surface.Offroad;
+            y = 0; surface = Surface.Offroad; area = false;
             if (patchTris.Count == 0 || !patchTris.TryGetValue(Key((int)math.floor(p.E / TriCell), (int)math.floor(p.N / TriCell)), out var l)) return false;
             var q = new double2(p.E, p.N);
             bool found = false;
@@ -1535,7 +1542,7 @@ namespace Rally.Roads
                 // (tasks/road_types_20261211.md): the car takes that one. Before the paved areas the first hit was returned.
                 float yt = (float)(w0 * jp.TriY[c0] + w1 * jp.TriY[c1] + w2 * jp.TriY[c2]);
                 if (found && yt <= y) continue;
-                y = yt; surface = jp.Paved ? Surface.Asphalt : Surface.Gravel; found = true;
+                y = yt; surface = jp.Paved ? Surface.Asphalt : Surface.Gravel; area = jp.Area; found = true;
             }
             return found;
         }

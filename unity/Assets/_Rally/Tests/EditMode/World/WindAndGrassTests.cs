@@ -62,5 +62,53 @@ namespace Rally.Tests.World
             }
             Assert.Greater(grass, 900, "a sward in both bands");
         }
+
+        /// <summary>Scenery plan Phase E (2026-12-12): the sward has tussocks and mixed blade colours, and flowers stand in clusters with
+        /// grass between them rather than evenly over a drift.</summary>
+        [Test]
+        public void TheSwardVariesAndFlowersStandInClusters()
+        {
+            float lo = 9, hi = 0;
+            var tones = new System.Collections.Generic.HashSet<int>();
+            for (int x = 0; x < 400; x++)
+            {
+                var q = new float2(x * 0.37f, x * 0.91f);
+                float t = VergeRules.Tussock(q);
+                lo = math.min(lo, t); hi = math.max(hi, t);
+                var c = VergeRules.BladeTint(new int2(x, 3 * x), q);
+                tones.Add(UnityEngine.Mathf.RoundToInt(c.r * 20) * 1000 + UnityEngine.Mathf.RoundToInt(c.b * 20));
+            }
+            Assert.Less(lo, 0.85f, "low hollows"); Assert.Greater(hi, 1.15f, "tall tussocks");
+            Assert.Greater(tones.Count, 4, "yellow-green, blue-green and straw blades");
+
+            // Flowers on a 0.8 m lattice along a long verge, inside the drifts (where every point flowered before 2026-12-12): grass
+            // between clumps, and a flower's neighbour a flower more often than any drift point is.
+            var site = Strip(4f);
+            const int W = 1500, H = 4;
+            var pal = VergeRules.Palettes[(int)VergeRegion.SouthLowland];
+            var flower = new int[W, H];   // −1 not in a drift / bare, 0 grass, 1 flower
+            int flowers = 0, points = 0;
+            for (int x = 0; x < W; x++)
+                for (int y = 0; y < H; y++)
+                {
+                    var q = new float2(x, y) * 0.8f;
+                    flower[x, y] = -1;
+                    if (VergeRules.Drift(q) <= 1f - pal.FlowerShare) continue;
+                    if (!VergeRules.Herb(site, new int2(x, y + 100), q, out var k, out _, out _)) continue;
+                    points++;
+                    bool f = k != pal.Mown && k != pal.Tall && k != VergeKind.CottonGrass;
+                    flower[x, y] = f ? 1 : 0;
+                    if (f) flowers++;
+                }
+            int pairs = 0, both = 0;
+            for (int x = 0; x + 1 < W; x++)
+                for (int y = 0; y < H; y++)
+                    if (flower[x, y] == 1 && flower[x + 1, y] >= 0) { pairs++; if (flower[x + 1, y] == 1) both++; }
+            float p = flowers / (float)math.max(points, 1), pn = both / (float)math.max(pairs, 1);
+            TestContext.WriteLine($"in drifts: flowers {flowers} of {points} ({p:P0}); next to a flower {pn:P0}");
+            Assert.Greater(flowers, 20, "flowers in the tall band in June");
+            Assert.Less(p, 0.8f, "grass between the clumps");
+            Assert.Greater(pn, 1.25f * p, "clustered, not evenly spread");
+        }
     }
 }

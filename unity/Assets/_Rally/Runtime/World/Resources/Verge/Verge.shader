@@ -65,10 +65,25 @@ Shader "Rally/Verge"
         float dist = distance(rootWS.xz, _WorldSpaceCameraPos.xz);
         float density = saturate((fade.y - dist) / max(fade.y - fade.x, 1));
         float keep = saturate((density - v.uv.w) * 6) * found * (herb ? herbScale : 1);       // thinned by rank, shrinking before it goes
-        // Season (SnowSeason.hlsl): under snow cover the plants are gone (per plant, so patchy at the season's edges);
-        // while dormant (late autumn, early spring) every second herb is. The deciduous bushes and saplings lose their leaves
-        // with the trees (Frag / ClipFrag VergeCut: LeafSeason.hlsl RallyLeafOff, Core/TreeWinter) and show bare twigs.
-        float gone = max(RallySnowCover(ground) * 1.15, RallyLeafless(ground) * 0.5);
+        // Season (SnowSeason.hlsl): where the ground under its root is white (the terrain's own patch rule, RallySnowPatch:
+        // its slope from two more height reads while the cover is patchy; the sky visibility taken a little low, so a plant
+        // goes rather than stands on snow) the herb, the grass sward and the juniper are gone; while dormant (late autumn,
+        // early spring) every second herb is. The deciduous bushes and saplings lose their leaves with the trees (Frag /
+        // ClipFrag VergeCut: LeafSeason.hlsl RallyLeafOff, Core/TreeWinter) and show bare twigs above the snow.
+        float gone = RallyLeafless(ground) * 0.5, cover = RallySnowCover(ground);
+        UNITY_BRANCH if (cover > 0.001 && v.color.a >= 0.25)
+        {
+            float3 gn = float3(0, 1, 0);
+            if (cover < 0.85)
+            {
+                float f2;
+                gn = normalize(float3(ground - GroundHeight(rootWS.xz + float2(1.5, 0), f2), 1.5, ground - GroundHeight(rootWS.xz + float2(0, 1.5), f2)));
+            }
+            float2 q = rootWS.xz + _VergeOrigin.xy;
+            q -= floor(q / 8192.0) * 8192.0;
+            float wet;
+            gone = max(gone, RallySnowPatch(cover, q, gn, 0.75, dist, wet) * 1.1);
+        }
         if (v.color.a < 0.25) gone = 0;   // deciduous bushes stay, bare (twigs, VergeCut) and above the snow
         keep *= saturate((Hash21(rootWS.xz * 0.37) - gone) * 20);
         float bend = v.uv.z * v.uv.z;

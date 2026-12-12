@@ -24,6 +24,8 @@ namespace Rally.World
         public NativeArray<Color32> Cover;       // coarse tiles: CPU copy of the cover texture (species/crown/class): CPU scatter, verge plants
         public double Latitude;                  // for the tree line / snow line
         public float TreeLine, SnowLine;
+        /// <summary>Share of deciduous stands that are broadleaf (aspen, grey alder, rowan) here: TreeVariety.BroadleafShare of the tile's bioclimatic zone.</summary>
+        public float Broadleaf;
         /// <summary>The forest wall's multiplier for this tile's scatter (VegetationQuality.EdgeBoost scaled into the tile's wall budget; 0 = none).</summary>
         public float WallBoost;
         public bool HasHeights, CpuInSync = true;

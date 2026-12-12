@@ -210,7 +210,7 @@ namespace Rally.Editor
             // Why the first gaps are gaps: the samples there (covered?) and the roads near (id, kind, distance, height).
             var why = new StringBuilder();
             int nWhy = 0;
-            var nearestAny = typeof(RoadGraph).GetMethod("Nearest", BindingFlags.NonPublic | BindingFlags.Instance, null, new[] { typeof(Utm33), typeof(double), typeof(RoadLayer), typeof(long), typeof(RoadHit).MakeByRefType() }, null);
+            var nearestAny = typeof(RoadGraph).GetMethod("Nearest", BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Instance, null, new[] { typeof(Utm33), typeof(double), typeof(RoadLayer), typeof(long), typeof(RoadHit).MakeByRefType() }, null);
             foreach (var f in found)
             {
                 if (f.Kind != "gap" || nWhy++ >= 40 || !graded.Contains(f.Way)) continue;

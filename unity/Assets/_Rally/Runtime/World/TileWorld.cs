@@ -603,6 +603,7 @@ namespace Rally.World
             tile.Latitude = latitude;
             tile.TreeLine = LandcoverSplat.TreeLine(latitude) + (Style != null ? Style.TreeLineOffset : 0);
             tile.SnowLine = LandcoverSplat.SnowLine(latitude) + (Style != null ? Style.SnowLineOffset : 0);
+            tile.Broadleaf = TreeVariety.BroadleafShareAt(tile.Key.Origin + new double2(tile.Key.SizeM / 2, tile.Key.SizeM / 2), latitude);
         }
 
         /// <summary>The tile's ground is in (built or restored): ready for the scheduler, in the clipmap tables from this frame on.</summary>
@@ -711,6 +712,7 @@ namespace Rally.World
                 int solidVerts = 0; foreach (var m in hs.ColliderMeshes) solidVerts += m.vertexCount;
                 RallyLog.Info(FormattableString.Invariant($"overlay: {key} houses {hs.Count} of {features?.Buildings.Count ?? 0} footprints, {hs.Mesh?.vertexCount ?? 0} vertices ({solidVerts} in {hs.ColliderMeshes.Count} colliders), build {buildMs:F1} ms in {buildSteps} steps, colliders {colliderMs:F1} ms in {colliderSteps} steps (longest {worstMs:F1} ms)"));
                 if (hs.Spruces.Count > 0) RallyLog.Info($"overlay: {key} {ChristmasDecor.Describe(hs.Spruces, key)}");
+                if (hs.PolesWanted > 0) RallyLog.Info($"overlay: {key} {Flagpoles.Describe(hs.Poles, hs.PolesWanted, key)}");
             }
             yield return null;
             view.FeaturesIn = true;
@@ -1126,6 +1128,9 @@ namespace Rally.World
         /// </summary>
         public float HeightAt(float2 xz)
         {
+#if UNITY_EDITOR
+            HeightCalls++;
+#endif
             var p = FloatingOrigin.ToUtm(xz);
             if (InTunnel(p, out var tn)) return TunnelFloor(tn);
             if (OnDeck(p, out var b))
@@ -1135,8 +1140,10 @@ namespace Rally.World
                 return RoadConstants.DeckTop(b.RoadY) + math.max(0f, RoadConstants.SurfaceLift(bd, b.Half) - RoadConstants.CarveLift);
             }
             // A junction's fillets and mouth: the drawn polygon (RibbonMesh), so the car drives on the drawn corner, not on the carve under it.
+            // Where a road's carriageway is drawn over the polygon (a car park's or a piece's shoulder ring lying on it), that carriageway.
             var js = Roads as IJunctionSurfaces;
-            if (js != null && js.JunctionSurfaceAt(p, out float jy, out _)) return jy;
+            if (js != null && js.JunctionSurfaceAt(p, out float jy, out _, out bool area))
+                return TopSurface && (area || TopOverPieces) && GroundRoad(p, 24, out var jq) && OnCarriageway(jq, p) ? math.max(jy, CarriagewayTop(jq, jy)) : jy;
             if (GroundRoad(p, 24, out var q) && q.Distance <= RoadConstants.CorridorReach(q.Half, q.Cut))
             {
                 float ground = BaseHeightAt(p);
@@ -1156,6 +1163,36 @@ namespace Rally.World
             }
             float carvedHere = CarvedHeightAt(p);
             return FrozenLake(p, out float level) ? math.max(carvedHere, level - Water.IceDrop) : carvedHere;
+        }
+
+        /// <summary>
+        /// A/B switch (PreviewShots -previewTyres, TyreGroundTests): inside a car park, square or path polygon a road's carriageway drawn higher
+        /// over it (the polygon's shoulder ring lying on it) is the car's ground (owner 2026-12-12: "the tyres go through the asphalt"). False: the
+        /// polygon everywhere inside it, as before. Always true in the game. (The same rule for two overlapping roads was tried and left out: the
+        /// other road's carriageway is not always drawn where the road graph has it — cut for a cluster, at a tunnel mouth — and it lifted the
+        /// car off the drawn road there: TunnelPortalTests.Vallavik.)
+        /// </summary>
+        public static bool TopSurface = true;
+        /// <summary>A/B (PreviewShots -previewTyres): the carriageway rule over junction pieces too, not only over car parks, squares and paths. Off: a
+        /// piece is drawn from its arms' surfaces, and an arm's own carriageway inside it (not drawn there) lifted the car up to ~0.6 m over the
+        /// piece (Oslo 2026-12-12: 0.5 M points more than 2 cm over the drawn road against 91 k for car parks and paths only).</summary>
+        public static bool TopOverPieces = false;
+#if UNITY_EDITOR
+        /// <summary>Editor only: <see cref="HeightAt"/> calls so far (PreviewShots -previewTyres counts them per frame).</summary>
+        public static long HeightCalls;
+#endif
+
+        /// <summary>The drawn carriageway of <paramref name="r"/> at its point (a point within its half width), or <paramref name="below"/> when it is
+        /// not the same level (more than <see cref="RoadConstants.PassOver"/> off: a road passing over or under, not lying on it). <see cref="OnCarriageway"/>:
+        /// the point within its half width, square across its centre line (past a way's end its ribbon has ended).</summary>
+        static bool OnCarriageway(in RoadHit r, Utm33 p)
+            => r.Distance <= r.Half && math.abs(math.dot(new double2(p.E, p.N) - r.Point, r.Tangent)) < 0.05;   // square across a way's centre line, not round its end
+
+        static float CarriagewayTop(in RoadHit r, float below)
+        {
+            float d = (float)r.Distance;
+            float y = r.RoadY + RoadConstants.RoadLift + RoadConstants.BankHeight(r.Bank, d * r.Side, RoadConstants.FlatHalf(r.Half)) + RoadConstants.SurfaceLift(d, r.Half);
+            return math.abs(y - below) < RoadConstants.PassOver ? y : below;
         }
 
         float lakeIceFrom = float.PositiveInfinity;

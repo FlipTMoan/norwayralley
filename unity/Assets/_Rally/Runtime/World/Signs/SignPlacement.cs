@@ -45,6 +45,12 @@ namespace Rally.World
         public const double MaxSetback = 2.5;
         /// <summary>Plates closer than this share a post (NVDB gives the plates of one post the same point).</summary>
         public const double SamePost = 0.6;
+        /// <summary>
+        /// A post that the setback puts this far inside another road's flat band (carriageway + shoulder) is not built (2026-12-12,
+        /// Steinbergtunnelen, Trondheim: a keep-right sign 404.1 with a 906V marker on the nose between two one-way carriageways
+        /// 6 m apart, pushed 6.8 m off the nearest one, stood in the middle of the other lane — no island is drawn there).
+        /// </summary>
+        public const double OnOtherRoad = 0.25;
         /// <summary>A made-up speed-limit plate is not put where a real one stands within this distance.</summary>
         public const double SpeedSignSuppress = 40;
 
@@ -149,7 +155,10 @@ namespace Rally.World
                     double min = RoadConstants.FlatHalf(hit.Half) + PostSetback;
                     double dist = math.clamp(math.abs(side), min, min + MaxSetback);
                     var foot = hit.Point + t * math.dot(off, t);
-                    post = new SignPost { Id = p.Id, Position = new Utm33(foot.x + outward.x * dist, foot.y + outward.y * dist), RoadTangent = t };
+                    var at = new Utm33(foot.x + outward.x * dist, foot.y + outward.y * dist);
+                    if (roads.Nearest(at, RoadConstants.FlatHalf(hit.Half) + MaxSetback, out var under) && under.Distance < RoadConstants.FlatHalf(under.Half) - OnOtherRoad
+                        && math.abs(under.RoadY - hit.RoadY) < RoadConstants.PassOver) { skipped++; continue; }   // not a road over or under it
+                    post = new SignPost { Id = p.Id, Position = at, RoadTangent = t };
                     posts.Add(post);
                     var c = CellOf(p.Position);
                     if (!grid.TryGetValue(c, out var cl)) grid[c] = cl = new List<int>();

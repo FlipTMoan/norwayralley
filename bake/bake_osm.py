@@ -7,7 +7,8 @@ What is kept mirrors the games' Overpass queries (unity/Assets/_Rally/Runtime/Ge
 buildings.js asks for a subset):
   group "osm":   layer osmb  buildings: closed ways, and multipolygon relations tagged building
                  layer osml  land cover: closed ways with landuse / natural of the queried classes (no relations), and
-                             natural=glacier relations cut at the cell edges and through their nunataks (huge_pieces)
+                             natural=glacier relations cut at the cell edges and through their nunataks (huge_pieces);
+                             with --glaciers the glaciers are NVE's outlines instead of OSM's (nve_glaciers, bake/README.md)
                  layer osmw  waterways (river, stream, canal, drain, ditch) and natural=water multipolygon relations;
                              a relation whose outline is 50 km or more (the live query's OverpassQuery.MaxLakeOutlineM
                              leaves those out) is cut at the cell edges and through its islands into hole-free pieces,
@@ -15,7 +16,8 @@ buildings.js asks for a subset):
   Water areas wider than a coarse tile (2048 m; osml ways and osmw relations) get "rally:level": the lake's surface in metres
   from the terrain (lake_levels), so the game draws every tile's part of the lake at one level; flowing water (water=river,
   stream, canal, rapids) whose inside spans more than 2 m gets "rally:sloped": "yes" instead (no flat level fits it).
-                 layer osmp  power lines
+                 layer osmp  power lines, and (since 2026-12-12) barrier=fence ways with the one tag "barrier" (World/Scenery fences;
+                             game builds before then skip them: no power tag, no landuse)
   group "roads": layer roads the drivable classes with OverpassQuery.RoadTags
                  layer roadx the classes added 2026-12-11 (tasks/road_types_20261211.md), apart so that older game builds never see
                              them: pedestrian streets, busways and race tracks (lines), railway lines (tram, rail, narrow_gauge,
@@ -30,6 +32,8 @@ Prepare:  OSM_CONFIG_FILE=bake/osmconf.ini ogr2ogr -f GPKG ~/rally-bake/work/osm
 Usage:    python3 -I bake/bake_osm.py [--gpkg ~/rally-bake/work/osm/norway.gpkg] [--work ~/rally-bake/work] [--out ~/rally-bake/data]
                                       [--layers osml,osmw] [--dem ~/rally-bake/data/dem] [--vrt ~/rally-bake/work/dem/dtm10.vrt]
           --layers bakes only those layers again (the others' pieces in work/pieces-osm are joined as they are).
+          --glaciers ~/rally-bake/work/nve-glacier/bre_2018_2019/bre.gpkg: osml's natural=glacier from NVE's 2018-19 inventory
+                     (OSM's natural=glacier left out but on Svalbard and Jan Mayen), tagged and cut as OSM glacier relations are.
 """
 import argparse, collections, glob, json, os, sqlite3, struct, subprocess, sys, time
 import numpy as np
@@ -53,6 +57,7 @@ RAIL_CLASSES = {"tram", "rail", "narrow_gauge", "light_rail"}   # OverpassQuery.
 PATH_CLASSES = {"cycleway", "footway", "path"}   # OverpassQuery.PathClasses (footway / path only when designated, see is_path)
 AREA_SKIP_PARKING = {"underground", "multi-storey", "rooftop", "carports", "garage_boxes"}   # OverpassSource.PavedAreaKept
 POWER = {"line", "minor_line"}
+NVE_ID = 1_000_000_000      # an NVE glacier is relation NVE_ID + its objectid (OSM relation ids are < 2e7); pieces as huge_pieces
 MAX_LAKE_OUTLINE_M = 50000   # relations with a longer outline are cut into pieces per cell (huge_pieces)
 LEVEL_EXTENT_M = 2048        # water areas wider or taller than a coarse tile get "rally:level" (lake_levels)
 LEVEL_INSET_M = 30           # the level is sampled this far inside the shore (the 20 m terrain blends shore and water)
@@ -73,7 +78,8 @@ def is_path(highway, other):
         return other.get("cycleway") != "crossing"
     return highway in ("footway", "path") and (other.get("foot") == "designated" or other.get("bicycle") == "designated") \
         and other.get("footway") not in ("sidewalk", "crossing")
-LINE_TAGS = {"waterway": ["waterway", "name", "intermittent", "tunnel", "layer", "width"], "power": ["power"]}
+LINE_TAGS = {"waterway": ["waterway", "name", "intermittent", "tunnel", "layer", "width"], "power": ["power"], "barrier": ["barrier"]}
+FENCE = '"barrier"=>"fence"'   # in other_tags (not a GeoPackage column, bake/osmconf.ini); 36 812 ways in the 2026-12 extract
 # Douglas-Peucker tolerance per layer in metres (as degrees of latitude; east-west it is about half that in metres at
 # Norway's latitudes). Norway's land cover and water are the detailed N50 import: 43 M and 42 M points; measured on 300
 # cells 2026-12-08: 2 m makes land cover 21 % smaller, 1 m water 15 %, invisible at the game's scale. Houses and roads keep
@@ -360,18 +366,36 @@ def huge_pieces(obj, utm):
     return out
 
 
+def outside_nve(lonlat_bounds):
+    """NVE maps mainland Norway only: OSM keeps the glaciers of Svalbard (north of 71.5 N) and Jan Mayen (west of 4 E)."""
+    return lonlat_bounds[1] > 71.5 or lonlat_bounds[2] < 4.0
+
+
+def nve_glaciers(gpkg):
+    """NVE's glaciers (layer bre of the GeoPackage made from Breatlas layer 15 "Bre", EPSG:25833; bake/README.md):
+    [(objectid, name or None, valid (Multi)Polygon in EPSG:25833)]."""
+    out = []
+    for oid, name, main, blob in sqlite3.connect(gpkg).execute("select objectid, brenavn, hovedbrenavn, geom from bre order by objectid"):
+        g = shapely.make_valid(shapely.from_wkb(wkb_of(blob)))
+        name = (name or "").strip() or (main or "").strip() or None
+        if not g.is_empty:
+            out.append((oid, name, g))
+    return out
+
+
 def to_utm_geom(g):
     return shapely.transform(g, lambda c: np.column_stack(to_utm.transform(c[:, 0], c[:, 1])))
 
 
-def bake(gpkg, work, only=None, dem=None, vrt=None):
+def bake(gpkg, work, only=None, dem=None, vrt=None, nve=None):
     c = sqlite3.connect(gpkg)
     stores = {k: collections.defaultdict(list) for k in ("osmb", "osml", "osmw", "osmp", "roads", "roadx") if not only or k in only}
     big = []   # water areas wider than a coarse tile: (layer, obj, lat/lon geometry, outline >= MAX_LAKE_OUTLINE_M)
     t0 = time.time()
     line_cols = ["osm_id"] + ROAD_TAGS + ["waterway", "power", "intermittent", "other_tags"]
     sql = (f"select geom, {', '.join(chr(34) + k + chr(34) for k in line_cols)} from lines where highway is not null or waterway is not null or power is not null"
-           + (" or other_tags like '%\"railway\"=>%'" if "roadx" in stores else ""))
+           + (" or other_tags like '%\"railway\"=>%'" if "roadx" in stores else "")
+           + (f" or other_tags like '%{FENCE}%'" if "osmp" in stores else ""))
     n = 0
     for row in c.execute(sql):
         blob, vals = row[0], row[1:]
@@ -396,6 +420,9 @@ def bake(gpkg, work, only=None, dem=None, vrt=None):
             layer, keys = "osmw", LINE_TAGS["waterway"]
         elif rec["power"] in POWER:
             layer, keys = "osmp", LINE_TAGS["power"]
+        elif rec["highway"] is None and rec["waterway"] is None and rec["power"] is None and rec["other_tags"] and FENCE in rec["other_tags"]:
+            layer, keys = "osmp", LINE_TAGS["barrier"]
+            rec["barrier"] = "fence"
         else:
             continue
         if layer not in stores:
@@ -445,6 +472,8 @@ def bake(gpkg, work, only=None, dem=None, vrt=None):
             layer = "osmb"
             if not way and rec["type"] != "multipolygon":
                 continue
+        elif nve and rec["natural"] == "glacier" and not outside_nve(shapely.from_wkb(wkb_of(blob)).bounds):
+            continue   # NVE's glaciers instead (below)
         elif way and (rec["landuse"] in AREA_LANDUSE or rec["natural"] in AREA_NATURAL):
             layer = "osml"
         elif not way and rec["natural"] == "water" and rec["type"] == "multipolygon":
@@ -478,6 +507,18 @@ def bake(gpkg, work, only=None, dem=None, vrt=None):
         n += 1
         if n % 500000 == 0:
             print(f"  polygons {n} {time.time() - t0:.0f}s", flush=True)
+    if nve and "osml" in stores:
+        # NVE's 2018-19 outlines (tasks/plan_20261212_nveglacier.md): each glacier cut at the cell edges and through its nunataks as an
+        # OSM glacier relation is, with the tags the game reads (natural=glacier; LandcoverSplat.Glacier, VergeRules, the car's snow).
+        t1, pieces = time.time(), 0
+        for oid, name, g in nve_glaciers(nve):
+            tags = {"natural": "glacier", "type": "multipolygon"}
+            if name:
+                tags["name"] = name
+            for c, piece in huge_pieces(gtnd.Obj(NVE_ID + oid, gtnd.RELATION, [], tags), g):
+                stores["osml"][c].append(piece)
+                pieces += 1
+        print(f"  NVE glaciers: {pieces} pieces, {time.time() - t1:.0f}s", flush=True)
     t1 = time.time()
     utms = [to_utm_geom(g) for _, _, g, _ in big]
     levels = lake_levels(utms, dem, vrt)
@@ -543,9 +584,10 @@ def main():
     ap.add_argument("--layers", help="comma-separated layers to bake again (default: all)")
     ap.add_argument("--dem", default=os.path.expanduser("~/rally-bake/data/dem"))
     ap.add_argument("--vrt", default=os.path.expanduser("~/rally-bake/work/dem/dtm10.vrt"))
+    ap.add_argument("--glaciers", help="NVE's glacier GeoPackage (bake/README.md): its outlines replace OSM's natural=glacier in osml")
     a = ap.parse_args()
     if not a.join_only:
-        bake(a.gpkg, a.work, set(a.layers.split(",")) if a.layers else None, a.dem, a.vrt)
+        bake(a.gpkg, a.work, set(a.layers.split(",")) if a.layers else None, a.dem, a.vrt, a.glaciers)
     join(a.work, a.out)
 
 

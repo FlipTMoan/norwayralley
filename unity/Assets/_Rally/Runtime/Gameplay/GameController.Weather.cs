@@ -33,6 +33,9 @@ namespace Rally.Gameplay
             Sky.ForceAurora = Aurora.ForcedByQuery(query);   // debug: &aurora=1 makes tonight an active aurora night
             PlaceGroundFog(query);                           // debug: &fog=0..1 forces the ground fog (GameController.GroundFog.cs)
             if (Style != null) Sky.DayFogDensity = Style.FogDensity;
+            Sky.AirOff = AirLook.OffByQuery(query);            // debug: &atmo=0 draws the old sky and fog (A/B), &mist=0..1 forces the slope mist
+            Sky.MistForced = AirLook.MistByQuery(query);
+            if (Style != null) Sky.BloomIntensity = Style.Bloom ? Style.BloomIntensity : 0f;   // the grade's bloom follows the style's
             if (forecastUrl != MetForecast.Url(Sky.LatitudeDeg, Sky.LongitudeDeg)) Sky.Forecast = null;   // the last stage's place
             EnsureForecast();
             RallyLog.Info($"weather: {WeatherChoice.Name(weatherMode)}{(w != null ? " (from the link)" : "")}");

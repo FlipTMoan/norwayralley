@@ -10,8 +10,8 @@ using Random = System.Random;
 namespace Rally.Editor
 {
     /// <summary>
-    /// Generates the five tree prototypes of <see cref="VegetationSetSO"/> in code — Norway spruce, Scots pine, birch,
-    /// mountain birch, shrub — with three mesh LODs, a baked billboard impostor and procedural bark / foliage textures,
+    /// Generates the six tree prototypes of <see cref="VegetationSetSO"/> in code — Norway spruce, Scots pine, birch,
+    /// mountain birch, shrub, broadleaf (aspen / grey alder / rowan / garden trees, 2026-12-12) — with three mesh LODs, a baked billboard impostor and procedural bark / foliage textures,
     /// so every byte of the forest is ours (no downloaded assets) and rebuilds identically from fixed seeds.
     ///
     /// Meshes are bark tubes plus alpha-cut foliage cards in ONE submesh (Rally/Tree tells them apart by the vertex
@@ -67,9 +67,11 @@ namespace Rally.Editor
                            Foliage = new Color(0.97f, 1f, 0.9f), Translucency = new Color(0.6f, 0.75f, 0.25f) },
                 new Spec { Name = "shrub", File = "shrub", Height = 1.4f, TrunkRadius = 0.05f, Lods = new Vector4(25, 60, 140, 350), Textures = "shrub", Build = Shrub,
                            Foliage = new Color(0.62f, 0.7f, 0.55f), Bark = new Color(0.7f, 0.6f, 0.5f), Translucency = new Color(0.4f, 0.5f, 0.2f) },
+                new Spec { Name = "broadleaf", File = "broadleaf", Height = 12f, TrunkRadius = 0.22f, Lods = new Vector4(60, 150, 320, 900), Textures = "broadleaf", Build = Broadleaf,
+                           Translucency = new Color(0.5f, 0.65f, 0.2f) },
             };
             var textures = new Dictionary<string, (Texture2D leaf, Texture2D leafN, Texture2D bark, Texture2D barkN)>();
-            foreach (var name in new[] { "spruce", "pine", "birch" }) textures[name] = Textures(name, dir, force);
+            foreach (var name in new[] { "spruce", "pine", "birch", "broadleaf" }) textures[name] = Textures(name, dir, force);
             var (shrubLeaf, shrubLeafN) = Foliage("shrub", dir, force);
             textures["shrub"] = (shrubLeaf, shrubLeafN, textures["birch"].bark, textures["birch"].barkN);
             if (set.Prototypes == null || set.Prototypes.Length != VegetationSetSO.SpeciesCount) set.Prototypes = new VegetationSetSO.Prototype[VegetationSetSO.SpeciesCount];
@@ -162,16 +164,26 @@ namespace Rally.Editor
             AssetDatabase.CreateFolder(Path.GetDirectoryName(path).Replace('\\', '/'), Path.GetFileName(path));
         }
 
-        /// <summary>The impostor quad: x −w/2..w/2, y 0..h, uv 0..1 (the shader picks the atlas frame).</summary>
+        /// <summary>Rows of the impostor quad: Rally/Tree reshapes each tree by height (the pine's stretched stem and flat crown,
+        /// TreeVariety.Remap), and a quad cut into rows bends with it, so the impostor keeps the 3D tree's shape (2026-12-12).</summary>
+        public const int QuadRows = 8;
+
+        /// <summary>The impostor quad: x −w/2..w/2, y 0..h in <see cref="QuadRows"/> rows, uv 0..1 (the shader picks the atlas frame).</summary>
         static Mesh Quad(float w, float h, string name)
         {
             var mesh = new Mesh { name = name };
-            mesh.SetVertices(new[] { new Vector3(-w / 2, 0, 0), new Vector3(w / 2, 0, 0), new Vector3(w / 2, h, 0), new Vector3(-w / 2, h, 0) });
-            mesh.SetUVs(0, new[] { new Vector2(0, 0), new Vector2(1, 0), new Vector2(1, 1), new Vector2(0, 1) });
-            mesh.SetNormals(new[] { Vector3.forward, Vector3.forward, Vector3.forward, Vector3.forward });
-            mesh.SetTangents(new[] { new Vector4(1, 0, 0, 1), new Vector4(1, 0, 0, 1), new Vector4(1, 0, 0, 1), new Vector4(1, 0, 0, 1) });
-            mesh.SetColors(new[] { Color.white, Color.white, Color.white, Color.white });
-            mesh.SetTriangles(new[] { 0, 2, 1, 0, 3, 2 }, 0);
+            var v = new List<Vector3>(); var uv = new List<Vector2>(); var nrm = new List<Vector3>(); var tg = new List<Vector4>(); var col = new List<Color>();
+            var tri = new List<int>();
+            for (int row = 0; row <= QuadRows; row++)
+            {
+                float t = row / (float)QuadRows;
+                v.Add(new Vector3(-w / 2, h * t, 0)); v.Add(new Vector3(w / 2, h * t, 0));
+                uv.Add(new Vector2(0, t)); uv.Add(new Vector2(1, t));
+                for (int k = 0; k < 2; k++) { nrm.Add(Vector3.forward); tg.Add(new Vector4(1, 0, 0, 1)); col.Add(Color.white); }
+                if (row < QuadRows) { int a = row * 2; tri.AddRange(new[] { a, a + 3, a + 1, a, a + 2, a + 3 }); }
+            }
+            mesh.SetVertices(v); mesh.SetUVs(0, uv); mesh.SetNormals(nrm); mesh.SetTangents(tg); mesh.SetColors(col);
+            mesh.SetTriangles(tri, 0);
             mesh.RecalculateBounds();
             return mesh;
         }
@@ -298,6 +310,7 @@ namespace Rally.Editor
                 case "spruce": FoliageAtlas.Spruce(leaf, rnd); break;
                 case "pine": FoliageAtlas.Pine(leaf, rnd); break;
                 case "shrub": FoliageAtlas.Shrub(leaf, rnd); break;
+                case "broadleaf": FoliageAtlas.Broadleaf(leaf, rnd); break;
                 default: FoliageAtlas.Birch(leaf, rnd); break;
             }
             var leafN = ProcTex.NormalsFromHeight(leaf.Height, Tex, Tex, 3f, wrap: false);
@@ -648,6 +661,81 @@ namespace Rally.Editor
                 var d = (o * R(r, 0.6f, 1f) + Vector3.up * R(r, 0.4f, 1f)).normalized;
                 float size = (lod == 0 ? 0.75f : lod == 1 ? 1.0f : 1.4f) * R(r, 0.8f, 1.2f);
                 mb.Card(new Vector3(0, R(r, 0.05f, 0.35f), 0) + o * 0.1f, d, Perp(d), size, size * 0.8f, 0, -0.1f, CellBirch(k & 1), nrm, 0.6f + 0.4f * d.y, 0.6f);
+            }
+            return mb;
+        }
+
+        /// <summary>
+        /// Broadleaf (2026-12-12): aspen, grey alder, rowan and the garden trees of towns (maple, lime) in one round-crowned model —
+        /// a straight grey trunk to about a third of the height, then 5–6 main limbs spreading at 35–60° that fork, set with
+        /// outward-facing leaf sprays over a dome, more sprays in the core so it is full, not a few arms. Rally/Tree gives every
+        /// tree its own height, width and one-sided crown (TreeVariety), so towns get round, oval and lopsided trees from it. 12 m.
+        /// </summary>
+        static MeshBuilder Broadleaf(int lod)
+        {
+            var r = new Random(53);
+            var mb = new MeshBuilder();
+            const float H = 12f, trunkTop = 0.36f * H;
+            float leanAz = R(r, 0, 6.28f);
+            Vector3 Axis(float y) => Horizontal(leanAz) * (0.03f * y + Mathf.Sin(y * 0.5f) * 0.06f) + Vector3.up * y;
+            var trunk = new List<Vector3>(); var radii = new List<float>();
+            int segs = lod == 0 ? 10 : lod == 1 ? 5 : 3;
+            for (int i = 0; i <= segs; i++)
+            {
+                float y = H * 0.8f * i / segs;
+                trunk.Add(Axis(y));
+                radii.Add(0.2f * Mathf.Pow(1 - y / H, 1.1f) + 0.02f + 0.06f * Mathf.Exp(-y / 0.4f));
+            }
+            mb.Tube(trunk, radii, lod == 0 ? 9 : lod == 1 ? 6 : 4, y => Smooth(0.5f, 3f, y), y => 0.5f + 0.5f * Smooth(0, H * 0.4f, y), y => 0.15f * y / H);
+            var crownC = Axis(H * 0.62f);
+            Func<Vector3, Vector3> nrm = p => { var d = p - crownC; d.y *= 0.9f; return (d.normalized + Vector3.up * 0.3f).normalized; };
+            float size = lod == 0 ? 1.8f : lod == 1 ? 2.4f : 3.6f;   // big, overlapping sprays: a closed dome, not arms (first bake 1.35 / 1.95 / 3.0 read sparse)
+            void Spray(Vector3 at, Vector3 o, float t, float k)
+            {
+                var d = ((at - crownC).normalized * 0.7f + o * 0.5f + RandomDir(r) * 0.3f).normalized;   // outward over the dome
+                var side = Vector3.Cross(d, Vector3.up).sqrMagnitude > 0.01f ? Vector3.Cross(d, Vector3.up).normalized : Perp(d);
+                side = (Quaternion.AngleAxis(R(r, -40, 40), d) * side).normalized;
+                float len = R(r, 1.0f, 1.5f) * size * k, wid = R(r, 0.85f, 1.1f) * size * k;
+                int cell = r.NextDouble() < 0.7 ? 0 : 1;   // round leaves mostly, some rowan
+                mb.Card(at, d, side, len, wid, lod == 2 ? 0 : 1, -0.08f, CellBirch(cell), nrm, 0.7f + 0.3f * t, 1f);
+                mb.Card(at, d, (Quaternion.AngleAxis(R(r, 70, 100), d) * side).normalized, len * 0.9f, wid * 0.85f, lod == 2 ? 0 : 1, -0.08f, CellBirch(cell), nrm, 0.65f + 0.3f * t, 1f);
+            }
+            int limbs = lod == 0 ? 8 : lod == 1 ? 6 : 5;
+            int twigs = lod == 0 ? 11 : lod == 1 ? 7 : 4;
+            float az0 = R(r, 0, 6.28f);
+            for (int b = 0; b < limbs; b++)
+            {
+                float t = (b + 0.5f) / limbs, y = Mathf.Lerp(trunkTop, H * 0.62f, t);
+                az0 += Golden + R(r, -0.3f, 0.3f);
+                var h = Horizontal(az0);
+                float L = (3.6f - 1.2f * t) * R(r, 0.85f, 1.15f);
+                float elev = Mathf.Lerp(35f, 60f, t) + R(r, -8, 8);
+                var dir = (h * Mathf.Cos(elev * Mathf.Deg2Rad) + Vector3.up * Mathf.Sin(elev * Mathf.Deg2Rad)).normalized;
+                var s0 = Axis(y);
+                var p1 = s0 + dir * L * 0.55f;
+                var p2 = p1 + (h * 0.8f + Vector3.up * 0.5f).normalized * L * 0.55f;   // the limb turns up into the dome
+                float bk = lod == 0 ? 1f : 0.7f;
+                mb.Tube(new List<Vector3> { s0, p1, p2 }, new List<float> { (0.07f + 0.012f * L) * bk, 0.04f * bk, 0.015f }, lod == 0 ? 5 : 3, _ => 1f, _ => 0.6f, _ => 0.45f);
+                Vector3 On(float u) => u < 0.5f ? Vector3.Lerp(s0, p1, u / 0.5f) : Vector3.Lerp(p1, p2, (u - 0.5f) / 0.5f);
+                for (int k = 0; k < twigs; k++) Spray(On(Mathf.Lerp(0.3f, 1f, k / (float)Mathf.Max(1, twigs - 1))), h, t, 1f);
+                // A fork (LOD 0, 1): a second limb off the first, toward the side, with its own sprays.
+                if (lod < 2)
+                {
+                    var at = On(R(r, 0.35f, 0.55f));
+                    var fh = Quaternion.AngleAxis((b % 2 == 0 ? 1 : -1) * R(r, 35, 60), Vector3.up) * h;
+                    var end = at + (fh + Vector3.up * R(r, 0.3f, 0.8f)).normalized * L * R(r, 0.5f, 0.7f);
+                    if (lod == 0) mb.Tube(new List<Vector3> { at, end }, new List<float> { 0.035f, 0.012f }, 3, _ => 1f, _ => 0.6f, _ => 0.5f);
+                    int n = lod == 0 ? 5 : 2;
+                    for (int q = 0; q < n; q++) Spray(Vector3.Lerp(at, end, (q + 1f) / n), fh, t, 0.9f);
+                }
+            }
+            // The crown's core and top: sprays on short shoots near the axis, so the dome is full from inside and closes on top.
+            int core = lod == 0 ? 40 : lod == 1 ? 16 : 10;
+            for (int k = 0; k < core; k++)
+            {
+                float t = (k + 0.5f) / core, y = Mathf.Lerp(H * 0.48f, H * 0.95f, t);
+                var h = Horizontal(az0 + k * Golden * 1.3f);
+                Spray(Axis(Mathf.Min(y, H * 0.8f)) + h * R(r, 0.8f, 2.6f) * (1.25f - 0.6f * t) + Vector3.up * (y - Mathf.Min(y, H * 0.8f)), h, t, 0.95f);
             }
             return mb;
         }

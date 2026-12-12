@@ -81,7 +81,7 @@ namespace Rally.World
                     int b = (int)t.Species * Lods + lod;
                     bool fade = TreeLod.InFadeBand(d, ld, lod);   // also drawn by the next LOD, dithered (Tree.shader _LodFade)
                     if (BucketCounts[b] >= MaxVisible && (!fade || BucketCounts[b + 1] >= MaxVisible)) continue;
-                    if (!InFrustum(world + new float3(0, 11 * t.Scale, 0), new float3(8, 12, 8) * t.Scale)) continue;
+                    if (!InFrustum(world + new float3(0, 13 * t.Scale, 0), new float3(9, 15, 9) * t.Scale)) continue;   // up to 28 m × scale: the tallest shapes (TreeVariety)
                     var m = float4x4.TRS(world, quaternion.RotateY(t.Yaw), new float3(t.Scale));
                     if (BucketCounts[b] < MaxVisible) Matrices[b * MaxVisible + BucketCounts[b]++] = m;
                     if (fade && BucketCounts[b + 1] < MaxVisible) Matrices[(b + 1) * MaxVisible + BucketCounts[b + 1]++] = m;

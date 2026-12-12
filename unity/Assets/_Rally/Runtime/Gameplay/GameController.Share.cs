@@ -37,7 +37,7 @@ namespace Rally.Gameplay
             if (s.Car != null)
             {
                 int i = Array.IndexOf(ChooserKinds(), Garage.Parse(s.Car));
-                if (i >= 0) { carIndex = i; Hud?.SelectCar(i); said.Add("car " + s.Car); }
+                if (i >= 0) { carIndex = i; ShowCar(); said.Add("car " + s.Car); }
                 else ignored.Add($"car={s.Car} (not in the chooser)");
             }
             if (s.Manual is bool manual) { autoShift = !manual; Hud?.SetGearbox(autoShift); said.Add(manual ? "manual gearbox" : "automatic gearbox"); }

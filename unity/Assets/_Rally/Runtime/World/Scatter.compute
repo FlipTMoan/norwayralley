@@ -21,7 +21,12 @@
 #define EDGE_STEP 8.0
 #define EDGE_FULL 32.0      // VegetationQuality.EdgeFull / EdgeEnd
 #define EDGE_END 64.0
-#define LOD_BUCKETS 20      // 5 species x 4 LODs
+#define LOD_BUCKETS 24      // 6 species x 4 LODs (VegetationSetSO.SpeciesCount)
+#define SPECIES 6
+#define BROADLEAF 5         // VegetationSetSO.Broadleaf
+#define RESIDENTIAL_BROADLEAF 0.7   // TreeVariety.ResidentialBroadleaf
+#define UNDERSTOREY 0.12    // TreeVariety.Understorey
+#define BIRCH_CLUMP 0.7     // TreeVariety.BirchClump
 #define CLASS_STEP 25.0     // LandcoverSplat.ClassStep: cover class x 25 in the B channel
 
 struct TreeInstance          // mirrors Rally.World.TreeInstance (32 bytes)
@@ -46,9 +51,9 @@ RWStructuredBuffer<uint> _DrawCounts;          // LOD_BUCKETS
 RWStructuredBuffer<uint> _Args;                // LOD_BUCKETS x 5 (IndirectDrawIndexedArgs), [1] = instanceCount
 float4 _FrustumPlanes[6];
 float3 _CameraPos;
-float4 _ProtoLod[5];         // per prototype: x,y,z LOD switch distances, w draw distance (VegetationSetSO.LodFor)
+float4 _ProtoLod[SPECIES];         // per prototype: x,y,z LOD switch distances, w draw distance (VegetationSetSO.LodFor)
 int _Slot, _Capacity, _Slots, _MaxVisible, _Res, _N;
-float _CellM, _CoverCell, _Density, _TreeLine, _SnowLine, _Scale, _EdgeBoost;
+float _CellM, _CoverCell, _Density, _TreeLine, _SnowLine, _Scale, _EdgeBoost, _Broadleaf;   // _Broadleaf: the tile's TreeVariety.BroadleafShare
 uint _Seed;
 
 // pcg3d-style integer hash, identical in ScatterJob.cs: the same cell gives the same trees on every client.
@@ -99,6 +104,19 @@ int Prototype(uint species, uint cls, float h, float r)
     return none ? -1 : proto;
 }
 
+// TreeVariety.Broadleaf, line for line: a birch becomes broadleaf with the tile's share (residential at least 0.7), a spruce or
+// pine (not on a bog) with 0.12 × the share (rowan under conifers).
+int Broadleaf(int proto, uint cls, float r)
+{
+    int result = proto;
+    if (_Broadleaf > 0)
+    {
+        if (proto == 2) result = r < (cls == 9 ? max(_Broadleaf, RESIDENTIAL_BROADLEAF) : _Broadleaf) ? BROADLEAF : proto;
+        else if (proto <= 1 && cls != 5) result = r < _Broadleaf * UNDERSTOREY ? BROADLEAF : proto;
+    }
+    return result;
+}
+
 [numthreads(8, 8, 1)]
 void ScatterTile(uint3 id : SV_DispatchThreadID)
 {
@@ -127,6 +145,15 @@ void ScatterTile(uint3 id : SV_DispatchThreadID)
         float scaleMul = cls == 5 ? 0.55 : 1;                                     // stunted bog pines
         if (proto < 0) continue;
         if (edge < 16 && proto <= 1 && Rand(id.x, id.y, 0x8000u + k) < 0.3) proto = 2;   // a birch fringe on the road edge
+        proto = Broadleaf(proto, cls, Rand(id.x, id.y, 0x9000u + k));            // aspen, alder, rowan; garden trees
+        if (proto == 2)
+        {
+            // Birches in groups: drawn toward a clump centre in the cell (unless that lands on a road or a slope). ScatterJob twin.
+            float2 centre = (float2(id.xy) + 0.2 + 0.6 * float2(Rand(id.x, id.y, 0xA000u), Rand(id.x, id.y, 0xA001u))) * _CoverCell;
+            float2 g = lerp(local, centre, BIRCH_CLUMP);
+            float hg = HeightAt(g);
+            if (MaskAt(g) <= 0.25 && hg >= 1.5 && abs(hg - h) < 3) { local = g; h = hg; }
+        }
         float scale = (0.75 + Rand(id.x, id.y, 4 + k * 4) * 0.45) * (0.85 + crown * 0.25) * scaleMul * _Scale;
         uint idx;
         InterlockedAdd(_Counts[_Slot], 1, idx);
@@ -153,11 +180,11 @@ void Cull(uint3 id : SV_DispatchThreadID)
     TreeInstance t = _Instances[id.x];
     float3 world = t.pos + float3(_TileOrigins[slot].x, 0, _TileOrigins[slot].y);
     float d = distance(world, _CameraPos);
-    float4 ld = _ProtoLod[min(t.species, 4u)];
+    float4 ld = _ProtoLod[min(t.species, (uint)(SPECIES - 1))];
     if (d > ld.w) return;
-    float radius = 14 * t.scale;                              // a 22 m spruce: sphere around its middle
+    float radius = 16 * t.scale;                              // a 22 m spruce, up to ~27 m with its shape (TreeVariety): sphere around its middle
     [unroll] for (int p = 0; p < 6; p++)
-        if (dot(_FrustumPlanes[p].xyz, world + float3(0, 10 * t.scale, 0)) + _FrustumPlanes[p].w < -radius) return;
+        if (dot(_FrustumPlanes[p].xyz, world + float3(0, 12 * t.scale, 0)) + _FrustumPlanes[p].w < -radius) return;
     uint lod = d < ld.x ? 0 : d < ld.y ? 1 : d < ld.z ? 2 : 3;
     uint bucket = t.species * 4 + lod;
     t.pos = world;

@@ -1,6 +1,7 @@
 // Animal coats (Actors/AnimalMesh: moose, muskox). Vertex colour (sRGB) is the coat's colour; UV0.xy + UV1.x are the vertex's
 // rest position in the model, so the hair streaks stay on the coat while the skinned skeleton moves; UV1.y is the hair
-// length (0 short coat .. 1 the muskox's long hair: longer, stronger streaks and more sheen). The streaks are value noise
+// length (0 short coat .. 1 the muskox's long hair: longer, stronger streaks and more sheen). Vertex alpha: grizzle (0 plain; the wolf's
+// back: fine, low-contrast banded guard hairs that fade to an even tone with distance). The streaks are value noise
 // stretched along the hair (fine across, long downwards), with coarser blotches; lighting is a soft wrap diffuse (hair
 // scatters light round the terminator), the sun's shadows, sky light, and a dull sheen at grazing angles, so the coat
 // reads as fur and not as plastic. No specular highlight. WebGL 2 / WebGPU, target 3.5, one SubShader.
@@ -67,6 +68,19 @@ Shader "Rally/Fur"
                 float blotch = VNoise(r.xz * 3.1 + r.y * 2.3);
                 float3 albedo = SRGBToLinear(i.color.rgb);
                 albedo *= 1 + (_Streaks * (0.6 + 0.6 * shag)) * (streak - 0.5) + 0.12 * (blotch - 0.5);
+                // Grizzle (vertex alpha, the wolf's back, 2026-12-12): banded guard hairs, black tips and pale cream bands in fine flecks
+                // along the hair, so the coat reads salt-and-pepper grey-brown rather than one flat grey.
+                float griz = i.color.a;
+                // Fine banded guard hairs (2026-12-12, second pass: the 2 cm flecks read as camouflage): hair-thin streaks along the hair,
+                // ~4 mm across and ~2.5 cm long, two noises so every side of the body has them; low contrast (±30 %, a touch of
+                // cream in the pale bands) and faded to the mean by the screen footprint, so from the road the coat is a smooth
+                // grey-brown and only close up it is grizzled.
+                float2 hairA = float2((r.x + r.z) * 260, r.y * 40), hairB = float2((r.x - r.z) * 260 + 17.3, r.y * 40 + 5.1);
+                float band = 0.5 * VNoise(hairA) + 0.5 * VNoise(hairB) - 0.5;
+                float foot = max(length(fwidth(hairA)), length(fwidth(hairB)));
+                float g = griz * saturate(1.5 - foot) * 2 * band;   // −1 … 1 close up, 0 when a pixel covers more than ~1.5 hairs
+                albedo *= 1 + 0.3 * g;
+                albedo = lerp(albedo, float3(0.50, 0.46, 0.38) * dot(albedo, float3(0.3, 0.59, 0.11)) * 2.2, 0.12 * saturate(g));
 
                 Light light = GetMainLight(TransformWorldToShadowCoord(i.positionWS));
                 float3 V = normalize(_WorldSpaceCameraPos - i.positionWS);

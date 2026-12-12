@@ -1900,9 +1900,10 @@ namespace Rally.Roads
             }
             var idx = p.Paved ? tarmac : gravel;
             for (int t = 0; t < p.TN; t++) idx.Add((uint)(b + jt[p.T0 + t] - p.V0));
-            if (p.Decal) return;   // markings over a piece: the piece is the ground
+            // Markings over a piece or a cluster (decals, DecalLift over it) are the ground too: they are drawn opaque over the whole
+            // carriageway of a through run, and with the piece under them as the ground the tyres stood 3 cm inside them (owner 2026-12-12).
             // The car's ground: the drawn triangles but the skirts (UV0.x = metres inside the kerb, the skirt ring at −2), each corner once.
-            var patch = new JunctionPatch { At = p.At, Paved = p.Paved, KerbP = p.KerbP, KerbY = p.KerbY };
+            var patch = new JunctionPatch { At = p.At, Paved = p.Paved, KerbP = p.KerbP, KerbY = p.KerbY, Area = tag == AreaTag };
             if (patchCorner.Length < p.VN) patchCorner = new int[math.max(p.VN, patchCorner.Length * 2)];
             for (int i = 0; i < p.VN; i++) patchCorner[i] = -1;
             int kept = 0, corners = 0;

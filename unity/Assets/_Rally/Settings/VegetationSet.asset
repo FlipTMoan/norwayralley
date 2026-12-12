@@ -73,5 +73,17 @@ MonoBehaviour:
     Height: 1.4
     ScaleRange: {x: 0.8, y: 1.3}
     LodDistances: {x: 25, y: 60, z: 140, w: 350}
+  - Name: broadleaf
+    Lods:
+    - {fileID: 4300000, guid: 96a4e439dd64725538a192ce8f2801a3, type: 2}
+    - {fileID: 4300000, guid: f181367cb941cdf7ebec92df290d2164, type: 2}
+    - {fileID: 4300000, guid: e32ce2107089f508daa1e515067ca88e, type: 2}
+    Material: {fileID: 2100000, guid: 82e5428eaf7ae838cb6d89ca31f84548, type: 2}
+    Billboard: {fileID: 4300000, guid: 52d8a0ee12230a0a2ae91699bfb561a4, type: 2}
+    BillboardMaterial: {fileID: 2100000, guid: 68983cf8fe1f49fefac8b1e31f6e2fd2, type: 2}
+    TrunkRadius: 0.22
+    Height: 12
+    ScaleRange: {x: 0.8, y: 1.3}
+    LodDistances: {x: 60, y: 150, z: 320, w: 900}
   LodDistances: {x: 60, y: 180, z: 450}
   FarShadows: 0

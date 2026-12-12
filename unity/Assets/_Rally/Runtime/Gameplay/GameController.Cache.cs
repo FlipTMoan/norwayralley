@@ -53,13 +53,12 @@ namespace Rally.Gameplay
                + " · " + PersistText(persist)
                + (st.Full ? " · FULL: new map data is not stored, CLEAR frees room" : "");
 
-        /// <summary>The start screen's cache line and the SETTINGS rows from the last counted <see cref="CacheStats"/> (counting walks the
+        /// <summary>The SETTINGS > LOCAL CACHE rows from the last counted <see cref="CacheStats"/> (counting walks the
         /// whole store, so a new persistence answer only re-words it).</summary>
         void ShowCacheLine()
         {
             if (Hud == null || lastCacheStats == null) return;
             cacheLine = CacheLine(lastCacheStats.Value, persistState);
-            Hud.SetCacheInfo("Local cache: " + cacheLine);
             ShowCacheButtons();
         }
 
@@ -71,7 +70,7 @@ namespace Rally.Gameplay
         }
 
         /// <summary>
-        /// A CLEAR was pressed: the footer's CLEAR (<c>cacheClear</c>, all) or a SETTINGS row (<c>cacheAllBtn</c>, <c>cacheKeepBtn</c>).
+        /// A CLEAR was pressed: a SETTINGS row (<c>cacheAllBtn</c>, <c>cacheKeepBtn</c>).
         /// The first press arms it (the button asks to be pressed again), a second press within <see cref="CacheConfirmS"/> clears.
         /// </summary>
         void CacheClearPressed(string which)
@@ -98,7 +97,6 @@ namespace Rally.Gameplay
         void ShowCacheButtons()
         {
             if (Hud == null) return;
-            Hud.SetSetting("cacheClear", cacheArmed == "cacheClear" ? "SURE? CLEAR ALL" : "CLEAR");
             Hud.SetSetting("cacheKeepBtn", cacheArmed == "cacheKeepBtn" ? "PRESS AGAIN: CLEAR, KEEP MY ROUTES" : "CLEAR CACHE, KEEP MY ROUTES",
                 "Local cache: " + (cacheLine.Length > 0 ? cacheLine : "…") + ". Kept until you clear it; only entries of old data versions are removed on their own");
             Hud.SetSetting("cacheAllBtn", cacheArmed == "cacheAllBtn" ? "PRESS AGAIN: CLEAR ALL" : "CLEAR ALL CACHE",

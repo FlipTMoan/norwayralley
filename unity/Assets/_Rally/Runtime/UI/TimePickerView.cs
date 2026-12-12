@@ -19,14 +19,14 @@ namespace Rally.UI
     {
         /// <summary>A date or time picked: the Oslo wall-clock moment, and whether the gesture is over (false while dragging).</summary>
         public event Action<DateTime, bool> Picked;
-        /// <summary>NOW, DAWN, NOON, DUSK, NIGHT or MIDDAY pressed (on the picked date; the game resolves it).</summary>
+        /// <summary>NOW, DAWN, NOON, DUSK or NIGHT pressed (on the picked date; the game resolves it).</summary>
         public event Action<TimeMode> QuickPicked;
         /// <summary>The popup was opened: the game fills it.</summary>
         public event Action Opened;
         /// <summary>The popup was closed; true when it was opened from SETTINGS (they come back).</summary>
         public event Action<bool> Closed;
 
-        static readonly TimeMode[] QuickModes = { TimeMode.Now, TimeMode.Dawn, TimeMode.Noon, TimeMode.Dusk, TimeMode.Night, TimeMode.Midday };
+        static readonly TimeMode[] QuickModes = { TimeMode.Now, TimeMode.Dawn, TimeMode.Noon, TimeMode.Dusk, TimeMode.Night };   // no MIDDAY button (owner 2026-12-12); &t=midday links still work
         const int RowQuick = 0, RowMonth = 1, RowDay = 2, RowTime = 3, RowType = 4, Rows = 5;
 
         readonly VisualElement overlay;

@@ -10,13 +10,13 @@ namespace Rally.Gameplay
 {
     /// <summary>
     /// The SETTINGS menu (start screen, the help screen's SETTINGS button, O on a keyboard, Start on a gamepad) and the winter
-    /// road under the car. The menu gathers the one-off settings: car and tyres, gearbox, sliding, time of day, camera, debug
-    /// window, sound and the steering wheel's pedals, and the weather (GameController.Weather.cs); each row is a button of the HUD (Hud.uxml, settingValue) that steps its
+    /// road under the car. The menu gathers the one-off settings: car and tyres, gearbox, sliding, time of day, camera, speedometer
+    /// (DIAL / DIGITAL, localStorage rally.speedo, not in links), debug window, sound and the steering wheel's pedals, and the weather (GameController.Weather.cs); each row is a button of the HUD (Hud.uxml, settingValue) that steps its
     /// value. Saved where they always were (localStorage rally.*; the tyres in rally.tyres) and the tyres also in the link
     /// (<c>&amp;tyres=winter|studded</c>, like <c>&amp;t=</c> for the time).
     /// The winter road (Core/WinterRoads, plan_20261209_seasons_daylight_weather §3.1) is worked out once a second from the
     /// scene's date and where the car is (latitude, height, bioclimatic section O2/O3 = oceanic coast) and handed to the car
-    /// with the tyres (Vehicle/TyreGrip); the start screen offers the tyres prominently when the start is wintry.
+    /// with the tyres (Vehicle/TyreGrip); the start screen shows a winter notice (a click opens SETTINGS on TYRES) when the start is wintry.
     /// </summary>
     public sealed partial class GameController
     {
@@ -30,6 +30,7 @@ namespace Rally.Gameplay
         {
             Hud.SettingStep += StepSetting;
             Hud.SettingsOpened += RefreshSettings;
+            Hud.SpeedoDial = SpeedDial.ParseDial(BrowserDom.LocalGet("rally.speedo"));   // SPEEDOMETER: DIAL (default) / DIGITAL
         }
 
         /// <summary>A settings row was clicked (+1) or stepped with LEFT / RIGHT (−1 / +1).</summary>
@@ -38,12 +39,13 @@ namespace Rally.Gameplay
             switch (name)
             {
                 case "carBtn": ChooseCar(carIndex + dir); break;
-                case "tyresBtn": case "tyrePromptBtn": ChooseTyres((Tyres)(((int)tyres + dir + 3) % 3)); break;
+                case "tyresBtn": ChooseTyres((Tyres)(((int)tyres + dir + 3) % 3)); break;
                 case "gearboxBtn": ToggleGearbox(); break;
                 case "slideBtn": CycleSliding(dir); break;
                 case "timeBtn": Hud.ShowTimePicker(); break;   // the date and time popup (GameController.Time.cs)
                 case "weatherBtn": ChooseWeather(WeatherChoice.Next(weatherMode, dir)); break;
                 case "cameraBtn": if (Rig != null) Rig.CurrentMode = (CameraRig.Mode)((((int)Rig.CurrentMode - 1 + dir) % 3 + 3) % 3 + 1); break;
+                case "speedoBtn": Hud.SpeedoDial = !Hud.SpeedoDial; BrowserDom.LocalSet("rally.speedo", SpeedDial.ToStored(Hud.SpeedoDial)); break;   // a device preference: not in links
                 case "debugBtn": Hud.DebugVisible = !Hud.DebugVisible; break;
                 case "qualityBtn": StepQuality(dir); break;   // GameController.Quality.cs
                 case "soundBtn": ToggleMute(); break;
@@ -72,6 +74,7 @@ namespace Rally.Gameplay
             EaseSnowSeason();        // GameController.Snow.cs
             UpdateVegetationFrame(); // GameController.Vegetation.cs: the wind's gusts, the car's capsule for the verge plants
             UpdateGroundFog();       // GameController.GroundFog.cs: fog over lakes, bogs and valley floors when the weather allows
+            if (Sky != null) Sky.Sheltered = world != null && world.CameraInTube;   // tunnels: no cloud shadows or slope mist (SkyAndTime)
             if (Time.unscaledTime < nextWinter) return;
             nextWinter = Time.unscaledTime + 1f;
             float3 p = float3.zero;
@@ -83,7 +86,7 @@ namespace Rally.Gameplay
             bool coast = section == BioSection.O2 || section == BioSection.O3;
             winterDate = OsloTime.ToLocal(Sky != null ? Sky.Utc : DateTime.UtcNow).Date;
             winterLat = ll.Lat; winterHeight = p.y; winterCoast = coast;   // the TIME picker's snow word (GameController.Time.cs)
-            var w = WinterRoads.At(winterDate, ll.Lat, p.y, coast);
+            var w = WinterRoads.At(winterDate, ll.Lat, p.y, coast, WinterClassAt(p, ll.Lat));   // the road's maintenance class (GameController.RoadsideWinter)
             SetSnowSeason(winterDate, ll.Lat, coast);
             verges?.SetDay(winterDate.DayOfYear);   // the flowering windows (VergeRules.Flowering)
             if (w != winter)
@@ -130,10 +133,10 @@ namespace Rally.Gameplay
         {
             if (Hud == null) return;
             string note = WinterRoads.StudNote(tyres, winterDate, winterLat);
-            Hud.SetTyrePrompt(winter == WinterRoad.Bare ? null : $"WINTER ROAD AT THE START: {WinterRoads.Name(winter)} - CHOOSE YOUR TYRES{(note.Length > 0 ? " · " + note : "")}",
-                $"TYRES: {WinterRoads.Name(tyres)}", tyres == Tyres.Summer);
+            Hud.SetTyrePrompt(winter == WinterRoad.Bare ? null : $"WINTER ROAD AT THE START: {WinterRoads.Name(winter)} · {WinterRoads.Name(tyres)} TYRES{(tyres == Tyres.Summer ? " - SLIPPERY" : "")}{(note.Length > 0 ? " · " + note : "")} · CHANGE IN SETTINGS",
+                tyres == Tyres.Summer);
             string time = Sky != null ? $"{(Sky.Choice.Mode == TimeMode.Chosen ? "CHOSEN" : Sky.Choice.Mode.ToString().ToUpperInvariant())} {OsloTime.ToLocal(Sky.Utc):yyyy-MM-dd HH:mm}" : "NOW";
-            Hud.SetSettingsSummary($"{Garage.Info(ChosenCar).Name} · {WinterRoads.Name(tyres)} TYRES · {(autoShift ? "AUTOMATIC" : "MANUAL")} · SLIDING {sliding} · TIME {time} · WEATHER {WeatherChoice.Name(weatherMode)} · QUALITY {QualityLadder.Name(qualityLevel)} · SOUND {(muted ? "OFF" : "ON")}");
+            Hud.SetSettingsSummary($"{WinterRoads.Name(tyres)} TYRES · {(autoShift ? "AUTOMATIC" : "MANUAL")} · SLIDING {sliding} · TIME {time} · WEATHER {WeatherChoice.Name(weatherMode)} · QUALITY {QualityLadder.Name(qualityLevel)} · SOUND {(muted ? "OFF" : "ON")}");
         }
 
         /// <summary>Every row of the settings menu from the game's state (opened, changed, and once a second while open).</summary>
@@ -141,7 +144,7 @@ namespace Rally.Gameplay
         {
             if (Hud == null) return;
             bool start = OnStartScreen;
-            Hud.SetSetting("carBtn", $"CAR: {Garage.Info(ChosenCar).Name}", start ? "LEFT / RIGHT on the start screen too" : "change on the start screen (Esc)");
+            Hud.SetSetting("carBtn", $"CAR: {Garage.Info(ChosenCar).Name}", start ? Garage.Stats(CarSpec.For(ChosenCar)) : "change on the start screen (Esc)");
             string tyreNote = winter == WinterRoad.Bare
                 ? "the road is bare here and now: tyres only matter on a winter road or a frozen lake" + (tyres == Tyres.Studded ? " (studs grip a little less on dry asphalt)" : "")
                 : $"winter road here: {WinterRoads.Name(winter)}" + (tyres == Tyres.Summer ? " - summer tyres slide and stop much longer" : "");
@@ -155,6 +158,7 @@ namespace Rally.Gameplay
             Hud.SetSetting("weatherBtn", "WEATHER: " + (Sky != null ? WeatherChoice.Summary(weatherMode, forecastStatus, Sky.WeatherTarget) : WeatherChoice.Name(weatherMode)), WeatherNote());
             Hud.SetSetting("roadInfo", null, FormattableString.Invariant($"Road: {(winter == WinterRoad.Bare ? "BARE" : "WINTER ROAD, " + WinterRoads.Name(winter))} on {winterDate:yyyy-MM-dd} at {winterLat:0.0}° N (from the date, latitude, height and coast; the ground's snow and bare birches follow the same model)"));
             Hud.SetSetting("cameraBtn", $"CAMERA: {(Rig != null ? Rig.CurrentMode.ToString().ToUpperInvariant() : "CHASE")}", "C cycles, 1 overhead, 2 chase, 3 seat");
+            Hud.SetSetting("speedoBtn", $"SPEEDOMETER: {SpeedDial.Name(Hud.SpeedoDial)}", Hud.SpeedoDial ? "round dial: needle, engine speed as the inner arc, km/h and gear inside" : "the number, the gear and an rpm bar");
             Hud.SetSetting("debugBtn", $"DEBUG WINDOW: {(Hud.DebugVisible ? "ON" : "OFF")}", "F10 or F3");
             Hud.SetSetting("qualityBtn", $"QUALITY: {QualityLadder.Name(qualityLevel)}", QualityNote());
             Hud.SetSetting("soundBtn", $"SOUND: {(muted ? "OFF" : "ON")}", "M");

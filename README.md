@@ -8,11 +8,13 @@ real-road routing through OSRM from the CHOOSE ROUTE screen (start screen button
 
 **Grand Tour Norway (Unity):** [install Unity and run the game on Linux](unity/README.md#install-unity-and-run-the-game-on-linux)
 The Unity version drives under the real sun of the start point at the real time now (dusk and night with headlights);
-TIME (in SETTINGS or on the start screen) opens a date and time picker: the months in their seasons, the day, and a 24-hour strip with the sun, sunrise and sunset, plus dawn, noon, dusk and night ([details](unity/README.md#time-of-day)). Its clouds,
+TIME in SETTINGS opens a date and time picker: the months in their seasons, the day, and a 24-hour strip with the sun, sunrise and sunset, plus dawn, noon, dusk and night ([details](unity/README.md#time-of-day)). Its clouds,
 light and fog follow the MET Norway forecast for the start point, or the sky you pick with WEATHER in SETTINGS (clear … overcast,
 fog; `&w=` in the link) ([details](unity/README.md#weather)). In winter
 the roads there are packed snow or ice by date and place, and the tyres you pick in SETTINGS (summer, winter, studded;
 `&tyres=` in the link) decide how far you slide and stop ([details](unity/README.md#settings-winter-roads-and-tyres)).
+Its start screen shows the car you drive (chosen in SETTINGS, like the tyres and the time) above CHOOSE ROUTE and
+START ENGINE, with SETTINGS, SHARE and HELP under them ([details](unity/README.md#cars)).
 The JS version keeps its fixed afternoon light.
 
 ## Repository layout
@@ -289,12 +291,12 @@ builder still works only inside the loaded world.
   (an older road-query version, bundle files of a re-baked folder, past weather
   hours) and a damaged entry is fetched again. At 32 GB, or when the browser
   reports its storage full, new data is played from the network but not
-  stored, the start screen says so, and a MY ROUTES download made then says
+  stored, SETTINGS → LOCAL CACHE says so, and a MY ROUTES download made then says
   NOT STORED: CACHE FULL. The JS game on the same site keeps the same rule. The game asks the browser to make the
   storage persistent (Chrome, Edge and Safari decide silently at the first
-  stage; Firefox, which shows a prompt, is asked at the first SAVE ROUTE). The
-  start screen shows the size and has CLEAR (press twice; clears all);
-  SETTINGS → LOCAL CACHE has CLEAR CACHE, KEEP MY ROUTES and CLEAR ALL CACHE.
+  stage; Firefox, which shows a prompt, is asked at the first SAVE ROUTE).
+  SETTINGS → LOCAL CACHE shows the size and has CLEAR CACHE, KEEP MY ROUTES and
+  CLEAR ALL CACHE (each pressed twice).
 - **Carved roads**: the route is stamped into the shared height field before
   the terrain mesh is rebuilt, so the visible surface, the gravel ribbon and
   the physics agree on where the road is. Roads are terraces cut through the

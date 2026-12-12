@@ -1,6 +1,6 @@
 # Grand Tour Norway — Unity 6 web build
 
-_Updated 2026-12-11 (reindeer, bear and wolf areas from the official open data in the map bundle, herds most often on the season's pastures; animals in free drive too, on the roads around and ahead of the car, the same ones on every visit, no time penalty there; a little ground fog over lakes, bogs and valley floors when the weather allows, `&fog=`; reindeer in the herding areas and on the wild reindeer fjell, Rudolph's red nose on 5 % of them in December, bears (never in winter) and wolves in their areas, `&reindeer` / `&bear` / `&wolf` / `&rudolph`; TIME: a graphical date and time picker — the months in their seasons, a day slider, a 24-hour strip with the sun, sunrise / sunset, midnight sun and polar night, live preview; links: one documented set of URL params — stage, `&at=` position, car, tyres, time, weather, camera, gearbox, sliding — the address bar follows the setup, SHARE copies the link with where the car stands; a struck moose or muskox splats blood, dies and lies on the road, a herd scatters, `&moose` / `&muskox`; CHOOSE ROUTE: one route list right of the map — MY ROUTES and the national tourist routes in one table with one search, ⇄ and DRIVE on every row, RENAME / DELETE on your own, a click draws any route on the map; debug window: COPY / F9 puts a snapshot with links on the clipboard, more lines (build, nearest road, season, weather, camera, graphics, last warnings), stays clear of the position map; CHOOSE ROUTE: ⇄ drives a route the other way — swap START / FINISH, or turn a saved or tourist route round — with arrows on the map and "A → B" in the rows; 2026-12-10: QUALITY in SETTINGS: AUTO turns one graphics feature off at a time when the game is slow; snow powder and gravel dust from the rear wheels; headlights light the road about 90 m ahead on dipped beam and 200 m on high beam; START ENGINE while loading starts the countdown once the stage is ready, one loading bar that never falls back; 2026-12-09: the real night sky: stars and the moon; clouds, light and fog from the MET Norway forecast, WEATHER setting and `&w=`; SETTINGS menu; winter roads from date and place, summer / winter / studded tyres; the real sun and time of day, TIME menu, night driving with headlights; lifelike moose, muskox on Dovrefjell; 2026-12-08: moose in the wildlife danger stretches instead of the placeholder capsules; CHOOSE ROUTE: map, place search, MY ROUTES and the national tourist routes on one screen; coarse terrain from the bundle with generated detail, the 1 m terrain only along the route; map data bundle: NVDB and OSM answered from pre-baked cells next to the game, the live services only where it has nothing; 2026-11-23: traffic lights from NVDB on a simulated cycle, +10 s for running a red; install and run on Linux, step by step; 2026-11-22: roads joined: one surface across every join, junction mouths with kerb radii and a broken edge line, centre dashes across joins, a view over the start while loading, the car's roads sooner in town; MY ROUTES: saved routes, downloaded and pinned for offline driving; 2026-11-20: direction arrow on the road ahead, checkered finish gate, ASPHALT / GRAVEL from the drawn road on stages; solid houses, trees, posts and rails at every placement and spin; gravel roads max 120 km/h, on the road while a wheel is on it; renamed to Grand Tour Norway; tidy start screen, log minimised with a progress bar, Esc / MENU back to the start screen; wheelspin and mud off road; car chooser: eight cars incl. two buggies, real top speeds, per-car off-road limit; 2026-11-19: real road signs; help screen, collision log lines, exhaust)._
+_Updated 2026-12-12 (the traffic lights of one junction switch together, NVDB's pieces of a junction run as one controller; flagpoles at ~10 % of houses and the flag on flag days, `&flag=` / `&poles=`; sky and air: Hillaire sky, aerial perspective, cloud shadows, slope mist, grade; the car is chosen in SETTINGS → CAR, the start screen shows it and has no duplicate controls; SETTINGS > SPEEDOMETER: an analogue dial on the HUD by default, DIGITAL as before; 2026-12-11: reindeer, bear and wolf areas from the official open data in the map bundle, herds most often on the season's pastures; animals in free drive too, on the roads around and ahead of the car, the same ones on every visit, no time penalty there; a little ground fog over lakes, bogs and valley floors when the weather allows, `&fog=`; reindeer in the herding areas and on the wild reindeer fjell, Rudolph's red nose on 5 % of them in December, bears (never in winter) and wolves in their areas, `&reindeer` / `&bear` / `&wolf` / `&rudolph`; TIME: a graphical date and time picker — the months in their seasons, a day slider, a 24-hour strip with the sun, sunrise / sunset, midnight sun and polar night, live preview; links: one documented set of URL params — stage, `&at=` position, car, tyres, time, weather, camera, gearbox, sliding — the address bar follows the setup, SHARE copies the link with where the car stands; a struck moose or muskox splats blood, dies and lies on the road, a herd scatters, `&moose` / `&muskox`; CHOOSE ROUTE: one route list right of the map — MY ROUTES and the national tourist routes in one table with one search, ⇄ and DRIVE on every row, RENAME / DELETE on your own, a click draws any route on the map; debug window: COPY / F9 puts a snapshot with links on the clipboard, more lines (build, nearest road, season, weather, camera, graphics, last warnings), stays clear of the position map; CHOOSE ROUTE: ⇄ drives a route the other way — swap START / FINISH, or turn a saved or tourist route round — with arrows on the map and "A → B" in the rows; 2026-12-10: QUALITY in SETTINGS: AUTO turns one graphics feature off at a time when the game is slow; snow powder and gravel dust from the rear wheels; headlights light the road about 90 m ahead on dipped beam and 200 m on high beam; START ENGINE while loading starts the countdown once the stage is ready, one loading bar that never falls back; 2026-12-09: the real night sky: stars and the moon; clouds, light and fog from the MET Norway forecast, WEATHER setting and `&w=`; SETTINGS menu; winter roads from date and place, summer / winter / studded tyres; the real sun and time of day, TIME menu, night driving with headlights; lifelike moose, muskox on Dovrefjell; 2026-12-08: moose in the wildlife danger stretches instead of the placeholder capsules; CHOOSE ROUTE: map, place search, MY ROUTES and the national tourist routes on one screen; coarse terrain from the bundle with generated detail, the 1 m terrain only along the route; map data bundle: NVDB and OSM answered from pre-baked cells next to the game, the live services only where it has nothing; 2026-11-23: traffic lights from NVDB on a simulated cycle, +10 s for running a red; install and run on Linux, step by step; 2026-11-22: roads joined: one surface across every join, junction mouths with kerb radii and a broken edge line, centre dashes across joins, a view over the start while loading, the car's roads sooner in town; MY ROUTES: saved routes, downloaded and pinned for offline driving; 2026-11-20: direction arrow on the road ahead, checkered finish gate, ASPHALT / GRAVEL from the drawn road on stages; solid houses, trees, posts and rails at every placement and spin; gravel roads max 120 km/h, on the road while a wheel is on it; renamed to Grand Tour Norway; tidy start screen, log minimised with a progress bar, Esc / MENU back to the start screen; wheelspin and mud off road; car chooser: eight cars incl. two buggies, real top speeds, per-car off-road limit; 2026-11-19: real road signs; help screen, collision log lines, exhaust)._
 
 The Unity rewrite of the browser game, named **Grand Tour Norway** since 2026-11-20 (the JS game keeps the name Retro
 Norway Rally). The rename touched only what the player sees (`productName`, page and start-screen title, the loader,
@@ -180,9 +180,9 @@ Owner: "Make sure cached data stay put on local machine, and are not removed unl
   It is asked when the first stage's sources are made (the session's first cache write): Chrome, Edge and Safari answer
   silently (Chrome grants it to sites used often or bookmarked, so a refusal is asked again next session). Firefox shows a
   permission prompt, so at the session start it is only checked (`persisted()`), and asked at the first SAVE ROUTE. The
-  state shows on the start-screen cache line, in SETTINGS, in the debug window (`cache …` line) and, when refused, in MY ROUTES.
-- **Clearing.** The start screen's CLEAR (press twice: `SURE? CLEAR ALL`) and SETTINGS → LOCAL CACHE → CLEAR ALL CACHE
-  remove everything, saved routes' downloads too; CLEAR CACHE, KEEP MY ROUTES removes every entry no saved route pins.
+  state shows in SETTINGS → LOCAL CACHE, in the debug window (`cache …` line) and, when refused, in MY ROUTES.
+- **Clearing.** SETTINGS → LOCAL CACHE → CLEAR ALL CACHE (press twice) removes everything (the start screen's own CLEAR
+  went on 2026-12-12: one place for it), saved routes' downloads too; CLEAR CACHE, KEEP MY ROUTES removes every entry no saved route pins.
   Baked tracks (`rally-bakes`) belong to their routes and are not touched.
 - **Version sweep** (`Geo/Cache/CacheVersions`, once a session, 30 s after the first stage is ready, 200 keys per IndexedDB
   transaction with a pause between): `osmroads{N}:` with N below `CacheVersions.OldestRoadsVersionRead` (=
@@ -234,6 +234,8 @@ legacy-js reads too; the rest follows in this order (`&` between them):
   as `link: ignored w=sunnyish`; what a link set is logged as `link: car volvo240, manual gearbox, … (for this visit, not
   saved)`. Other keys (`gl=`, `bench`, `probe`, `log=`, `moose`, `muskox`, `reindeer`, `bear`, `wolf`, `rudolph`, `xmas=` …) are left alone. `&xmas=1` shows the Christmas
   lights (window candles and stars, lit garden spruces; README-world "Christmas lights") whatever the date, `&xmas=0` hides them.
+  `&flag=1` flies the Norwegian flag on the house flagpoles whatever the date and hour, `&flag=0` leaves them bare, `&poles=0`
+  hides the poles (README-world "Flagpoles and flag days").
 - **Address bar**: checked once a second and replaced (`history.replaceState`) only when the stage or a setting changed —
   never with the car's position, so driving does not touch it. The settings players save (car, tyres, weather, gearbox,
   sliding) are always written, so a friend with other saved settings lands in the same setup.
@@ -372,9 +374,13 @@ face of its own (2026-11-23: a Middels plate drawn from a Liten plate's atlas ce
 The traffic signals in NVDB (Signalanlegg, Signalpunkt, Signalhode: types 89–91) stand where they stand in reality: grey
 poles beside the carriageway (or an arm over the road where NVDB says gantry / half gantry / hung), black heads with 200 mm
 lamps — main 3-light heads, arrows, pedestrian heads, the two-lamp red stop-flash of tunnels and level crossings, amber
-warning flashers. NVDB has no timing, so every plant runs a simulated cycle from its own fixed offset: **green 18 s →
+warning flashers. NVDB has no timing, so every junction runs a simulated cycle from its own fixed offset: **green 18 s →
 amber 3 s → red**, and **red+amber 1.5 s** before green, as in Norway; the crossing road's heads run half a cycle later
-(2.5 s all-red between), pedestrians walk with the parallel traffic. Tunnel, level-crossing and fire-station signals are
+(2.5 s all-red between), pedestrians walk while the road they cross is red. All heads of one junction switch together —
+those facing one approach, and the opposite approach on the same road, always show the same — even where NVDB splits the
+junction into several plants (2026-12-12: one per pole in Førde, the plant and its poles unrelated in Oslo and Trondheim):
+plants and pole clusters within 30 m of each other run as one controller, and poles without a plant within 30 m of a plant
+without poles are that plant's. Junctions further apart run independently (no green wave). Tunnel, level-crossing and fire-station signals are
 dark (their red flash goes on only for an incident; `PreviewShots -previewSignalFlash` switches them all on).
 
 **Rule:** crossing a stop line (across the road at the signal's pole, in the direction of the traffic it faces) while its
@@ -385,8 +391,9 @@ flash, and the finish line shows how many were run. A flashing red counts the sa
 Rules apply on stages and in free drive (racing phase). The poles are solid (prop capsules).
 
 Coverage: NVDB has ~5 600 plants nationwide; most state and county plants have their poles and heads, but most municipal
-plants (Oslo: ~330 of ~390) are registered without them — the game then puts a pole with a main head on the right of every
-road arm it finds round the plant's centre. Lane signals over motorway lanes and in tunnels (1090) are not drawn. Code:
+plants (Oslo: ~330 of ~390) are registered without them — their poles are mostly in NVDB without a plant beside them and
+are used; only where none is near does the game put a pole with a main head on the right of every road arm it finds round
+the plant's centre. Lane signals over motorway lanes and in tunnels (1090) are not drawn. Code:
 `Runtime/World/Signals` (placement, cycle, mesh, layer, red-light rule), fetch in `Geo/Signs/NvdbSignals.cs`; details in
 [README-world.md](README-world.md#traffic-signals-2026-11-23).
 
@@ -416,8 +423,10 @@ Beyond the table: `ANMELDT – FØRERKORTBESLAG` (reported, licence seized) inst
 
 ## Cars
 
-The start screen shows a card per car (picture, power, weight, driven wheels, gears): click or tap one, or press
-`←` / `→` (gamepad d-pad). The choice is kept in localStorage `rally.car` (the JS game's key; `porsche` is shared) and
+The car is chosen in **SETTINGS → CAR** (owner 2026-12-12, `tasks/plan_20261212_startscreen.md`): the row steps through the
+cars (click, Enter or → forward, ← back) with the car's picture and its power, weight, driven wheels and gears beside it.
+The start screen only shows the chosen car (picture, name, stats, `CHANGE IN SETTINGS (O)`); a click or tap on it opens
+SETTINGS on the CAR row. The choice is kept in localStorage `rally.car` (the JS game's key; `porsche` is shared) and
 sent to the room, so friends see the right car. It can only change on the start screen: `Esc` or the HUD's **MENU**
 button goes there from any point of a stage (countdown, racing, finished; route, endless or free drive), where the car,
 gearbox, sliding, route and room can be changed. While driving this is a pause (`GameFlow.Paused`, owner 2026-12-10): the car
@@ -696,7 +705,7 @@ material. `PreviewShots -previewDamage` renders a car with all three kinds of da
 
 Three helpers after coastlinedrive.com (2026-12-10, plan `tasks/hud_coastline_20261210.md`; `GameController.Assist.cs`):
 
-- **Speed-limit sign.** Bottom left, beside the speed: the posted limit where the car is, drawn as the Norwegian 362
+- **Speed-limit sign.** Bottom left, beside the speedometer: the posted limit where the car is, drawn as the Norwegian 362
   Fartsgrense disc (thin white rim, red ring, black number). It comes from the NVDB Fartsgrense (type 105) polylines of the
   coarse tile under the car, the data the speed cameras and the road markings already use (`SpeedLimitRule`): the polyline
   nearest the car within 12 m, the one running along the car's heading winning at a junction; asked 5× a second; a change
@@ -721,7 +730,7 @@ Three helpers after coastlinedrive.com (2026-12-10, plan `tasks/hud_coastline_20
 
 ## Log window
 
-The log starts minimised to the **LOG bar** at the bottom left (above the speed; higher on a phone). While driving it is hidden
+The log starts minimised to the **LOG bar** at the bottom centre of the screen (owner 2026-12-12; on a touch screen above the dial, and above the thumb buttons in portrait). While driving it is hidden
 as long as loading keeps up and comes back when loading falls behind for a second (road ahead not ready, car held, world
 under 90 %), going again 3 s after it has caught up (`LogBarRule`); on the start screen and while loading it always shows. Its
 progress bar shows how much of the world is in. While loading it is one bar that never falls back: the first half is the
@@ -761,7 +770,7 @@ neighbours with dropped plates place their signs again (`GameController.PlaceDro
 
 The light is the real sun at the start point (NOAA sun position, Norwegian time with summer time): by default the real
 time now, so an evening stage in December is driven in the dark and a June night in the north has the midnight sun. In
-**SETTINGS** (TIME & WEATHER) the **TIME** row, or the **TIME** button on the start screen, opens the date and time picker
+**SETTINGS** (TIME & WEATHER) the **TIME** row opens the date and time picker
 (`Runtime/UI/TimePickerView.cs`, logic in `Runtime/Core/TimePicker.cs`, 2026-12-11): it sits at the bottom of the screen over a
 light veil, and the scene above follows every pick live (the sun at once, the snow, leaves and lake ice ease in over a few
 seconds; the game is paused meanwhile). Rows, top to bottom:
@@ -769,7 +778,8 @@ seconds; the game is paused meanwhile). Rows, top to bottom:
   the car / start point from `SnowCover.Ground`);
 - quick picks **NOW** (the real clock), **DAWN**, **NOON**, **DUSK**, **NIGHT** (those moments of the picked day at the start
   point, found from the sun itself, so they also work in the polar night; on today's date the short link `&t=dusk`, on another
-  date the moment as `&t=YYYY-MM-DDTHH:MM`) and **MIDDAY** (noon on midsummer day);
+  date the moment as `&t=YYYY-MM-DDTHH:MM`); no MIDDAY button since 2026-12-12 (an old `&t=midday` link still opens noon on
+  midsummer day);
 - the season band: WINTER (December–February, blue, a snowflake), SPRING (March–May, green, a sprout), SUMMER (June–August,
   yellow, a sun), AUTUMN (September–November, orange, a leaf), three month cells each; one band of twelve on wide screens,
   two by two on narrow ones / phone portrait. A month cell picks the nearest such month (from February 2027, DECEMBER is
@@ -821,6 +831,12 @@ The sky's clouds, the light and the fog follow the weather (plan_20261209_season
   when the air is much colder than the water (autumn evenings, frost smoke in a cold winter). None in rain, wind, under a
   low overcast or in the midday sun. The debug window (F10) shows the amount and why; `&fog=1` (0..1, `on`/`off`) in a link
   forces it for screenshots. How it works: [README-world.md, "Ground fog"](README-world.md#ground-fog-over-lakes-bogs-and-valley-floors-2026-12-11-tasksground_fog_20261211md).
+- **Sky and air** (2026-12-12): the sky is a physically based atmosphere (multiple scattering, ozone, the earth's shadow at
+  dusk), and the same air lies in front of the land: far hills and Rondane fade blue into the horizon, warm towards a low sun;
+  hazier in humid air, crisper in dry. Broken cloud throws shadows that drift over the ground with the forecast wind; in
+  near-saturated, calm, cloudy weather mist bands cling to the mountain sides at the cloud base. A small warm-highlight /
+  cool-shade grade follows the time of day. `&atmo=0` shows the old sky and fog, `&mist=1` forces the mist. How it works:
+  [README-world.md, "Sky, air and grade"](README-world.md#sky-air-and-grade-2026-12-12-tasksplan_20261212_skymd).
 - The request: one plain GET per start area and hour (latitude and longitude rounded to 2 decimals, about 1 km; no headers
   of ours, nothing about the player), kept in the GeoCache (kind `weather`); after a failure MET is left alone for a minute.
   Credit: Weather: MET Norway (CC BY 4.0). Code: `Core/Weather.cs`, `CloudLook` in `Core/SceneLook.cs`,
@@ -828,22 +844,34 @@ The sky's clouds, the light and the fog follow the weather (plan_20261209_season
 
 ## Settings, winter roads and tyres
 
-**SETTINGS** (start screen, the help screen's SETTINGS button, `O`, gamepad Start) gathers the one-off settings in one
+**SETTINGS** (start screen SETTINGS or its car panel, the help screen's SETTINGS button, `O`, gamepad Start) gathers the one-off settings in one
 menu, in sections: **CAR & TYRES** (car, tyres, gearbox, sliding 0–3), **TIME & WEATHER** (TIME and the date field, WEATHER, and what
-the road is like at that date and place), **DISPLAY** (camera, debug window, QUALITY below), **SOUND**, **CONTROLS** (learn the steering
+the road is like at that date and place), **DISPLAY** (camera, SPEEDOMETER, debug window, QUALITY below), **SOUND**, **CONTROLS** (learn the steering
 wheel's pedals; a short keys list). Every row is a button: click it, or pick it with ↑ ↓ (W / S, d-pad) and change it
 with ← → / Enter / Space (d-pad, A); `O`, `Esc`, gamepad B or the red X in the upper right corner close it. It pauses the game like the help. The keys that
-did these before (G, M, C, 1–3, P, F10, ← → for the car) still work, and the choices are saved where they always were
+did these before (G, M, C, 1–3, P, F10) still work, and the choices are saved where they always were
 (localStorage `rally.gearbox`, `rally.sliding`, `rally.muted`, `rally.car`, now also `rally.tyres` and `rally.weather`); the car and the tyres
-change on the start screen only. The start screen keeps the car cards, CHOOSE ROUTE and START ENGINE, with SETTINGS,
-? HELP and a one-line summary of the settings under them.
+change on the start screen only (open SETTINGS there). Each function has one place (owner 2026-12-12): car, tyres, TIME
+and the cache are SETTINGS rows only; the start screen shows the chosen car, CHOOSE ROUTE and START ENGINE, with SETTINGS,
+SHARE, ? HELP and a one-line summary of the settings under them.
+
+**SPEEDOMETER** (DISPLAY, 2026-12-12, `tasks/plan_20261212_speedo.md`; localStorage `rally.speedo`, not in links — a device
+preference like QUALITY and SOUND): **DIAL** (the default) is a round instrument bottom left (`UI/SpeedDialView`, Painter2D,
+no textures): white ticks and numbers on a dark face with a chrome bezel, the scale to the next 20 km/h above the car's top
+speed with 5 % to spare (`Core/SpeedDial.ScaleMax`: the rally car 0–240, the fastest car 0–280), numbers every 20 km/h (every
+40 past 240 and on the small touch dial), a red needle eased toward the speed (no jumps), the engine speed as an inner amber
+arc (red over 92 % of the redline), km/h and the gear inside; the 362 speed-limit sign stands to its right. On touch screens the dial (120 px) is centred at the bottom — between the thumb buttons in landscape, just above
+them in portrait — and the status lines move above it. **DIGITAL** is the earlier row: the number, the gear and the rev bar. Three
+quick taps on either open the debug window on a phone.
 
 **QUALITY** (DISPLAY, 2026-12-10, `tasks/adaptive_quality_20261210.md`; localStorage `rally.quality`): **AUTO** (the default on
 every device, phones too) starts with every feature on and, while you drive, turns one off at a time when the game is slow;
-**HIGH** (all on), **MEDIUM** (the first four off) and **LOW** (all off) are fixed. The order, the least visible for the most
+**HIGH** (all on), **MEDIUM** (the first five off) and **LOW** (all off) are fixed. The order, the least visible for the most
 frame time first, measured with `&qsweep` (at 2560×1440 on a GTX 1060, `tasks/adaptive_quality_20261210.md`): ambient
 occlusion (SSAO, 12–29 ms) → far shadows (80 m and 2 cascades instead of 200 m and 4, 6–12 ms by day) → water reflection
-(the shores mirrored in the water: nothing on a road view, ~11 ms on a water-filled one) → SMAA (FXAA instead, 1–2 ms) →
+(the shores mirrored in the water: nothing on a road view, ~11 ms on a water-filled one) → snow detail (2026-12-12: the snow's
+glints, soft blue light and the meltwater puddles; plain-lit snow instead, the same white patches; 1.5–2.2 ms on a snowy view in a
+headless Chrome before the full-cover early-out, within noise after it; nothing without snow; `_RallySnowLite`) → SMAA (FXAA instead, 1–2 ms) →
 dense vegetation (forest wall, forest floor, grass sward, plants bending from the car, 1–2 ms) → resolution 85 % → 70 % (6–8
 ms each) → shadows (6–12 ms by day). Slow means the median frame of 6 s of driving
 over 36 ms (under ~28 fps; a vsync-locked 30 fps is fine); only driving counts (not loading, the start screen, the countdown,
@@ -852,7 +880,7 @@ or a step, or a hidden tab), and the median ignores streaming
 hitches. After a step it waits 3 s and measures 6 s again before the next. It turns one feature back on only after a minute
 of driving with 90 % of frames under 22 ms, once per stage, and never again in that session if the game got slow within 2
 minutes of it. Each step is logged (`quality: ambient occlusion off (median 41 ms, avg 43 ms, p90 52 ms over 6 s; AUTO step
-1/8)`) and shown on the status line; the debug window (F10) shows the level and what is off. AUTO starts all on at every
+1/9)`) and shown on the status line; the debug window (F10) shows the level and what is off. AUTO starts all on at every
 visit (nothing is remembered); in the editor it never steps. `&quality=auto|high|medium|low` sets it for one visit; `&bench`
 pins HIGH unless the link says otherwise; `&qsweep` stands at the start for 60 s and then logs the frame time of
 every step (`quality sweep: step N median … ms`), 10 s each, twice.
@@ -862,8 +890,9 @@ scene date and where the car is (latitude, height, and the bioclimatic section: 
 BARE, PACKED SNOW or ICE (`Core/WinterRoads.cs`, a climate guess, no weather yet): mid-January inland is packed snow,
 the oceanic coast and the season's ends are icy, summer is bare everywhere. It is worked out once a second from the
 car's position (a mountain pass can be white above a bare valley) and shown on the HUD next to the surface tag
-(`PACKED SNOW · WINTER TYRES`, `ICE · SUMMER TYRES - SLIPPERY`). When the start is wintry the start screen offers the
-tyres prominently (amber while they are summer tyres).
+(`PACKED SNOW · WINTER TYRES`, `ICE · SUMMER TYRES - SLIPPERY`). When the start is wintry the start screen shows a notice
+under the car (`WINTER ROAD AT THE START: PACKED SNOW · SUMMER TYRES - SLIPPERY · CHANGE IN SETTINGS`, amber while they
+are summer tyres); a click on it opens SETTINGS on the TYRES row.
 
 **Tyres**: SUMMER (the default), WINTER (friction, piggfrie) or STUDDED (piggdekk); in the link as `&tyres=winter` /
 `&tyres=studded` (a link's tyres win over the saved choice, like `&t=`). On a winter road the tyres scale the asphalt
@@ -999,14 +1028,14 @@ NATIONAL TOURIST ROUTES on the CHOOSE ROUTE screen (NVDB 777), in the route list
 | `F2` | Log window (open / minimise to the LOG bar) |
 | `Esc` | Close the help screen or CHOOSE ROUTE, or back to the start screen (also the **MENU** button); while driving it pauses there and START ENGINE carries on |
 | `Enter` | Start the engine |
-| `←` / `→` (start screen) | Choose the car (gamepad: d-pad) |
 
-The start screen is one centred column (title, car cards, CHOOSE ROUTE, START ENGINE with the status line under it, one row of
-the winter tyre offer when the start is wintry, SETTINGS and ? HELP with a summary line, a short keys line, DRIVE WITH FRIENDS, then the cache line and the credits); it scrolls when it does not fit,
+The start screen is one centred column (title, the chosen car with the winter tyre notice under it when the start is wintry,
+CHOOSE ROUTE, START ENGINE with the status line under it, one row of SETTINGS, SHARE and ? HELP with a summary line, DRIVE
+WITH FRIENDS, then the credits); it scrolls when it does not fit,
 and the driving HUD is hidden under it. The UI panel scales with the screen matched half by width and half by height
 (`RallyPanel`, `match` 0.5), so a phone in portrait is not shrunk to a 1280-wide layout; below 900 panel units the HUD
-buttons move under the clock and the cards wrap 4 + 4 (`.narrow`). The page's own credits footer shows only while the
-page loads.
+buttons move under the clock and the car panel gets smaller (`.narrow`). The loading splash shows no credits line (owner
+2026-12-12); the start screen carries the credits.
 
 The touch controls (BRAKE, GAS, DRIFT and the steering circles) show only on touch screens: a phone or tablet, or any device once a finger touches the page (`BrowserDom.TouchUi`, `(pointer: coarse)`); desktops never get them, a narrow window included.
 
@@ -1021,7 +1050,7 @@ GENERATE ROUTE and FREE DRIVE HERE (from the S pin; without one it asks for a ST
 **⇄** between the START and FINISH boxes swaps them (pins and place names; a drawn stage line between them turns round),
 so GENERATE drives the route the other way. Arrowheads along the drawn stage line and the selected route point the
 way it is driven (one every ~90 screen pixels, re-placed on zoom and pan). The start screen also has
-SETTINGS (gearbox, sliding 0–3, time, tyres …, saved in the browser) and the local cache size with CLEAR. **MY ROUTES** (the first group of the CHOOSE
+SETTINGS (car, tyres, gearbox, sliding 0–3, time, the local cache …, saved in the browser). **MY ROUTES** (the first group of the CHOOSE
 ROUTE screen's route list): a route made from START and FINISH place names is kept when it is generated, a pin route with
 SAVE ROUTE; each row has ⇄ (drive it from its finish to its start: the row's "A → B" turns round; the
 saved line is driven backwards, offline too), DRIVE, RENAME (≤ 60 characters, in the row) and DELETE (YES / NO in the row); a green ✓ before the name marks a route that is fully in the local cache (drives offline; 2026-12-11); a click on the row draws its saved line

@@ -120,21 +120,32 @@ Shader "Rally/Water"
                 return lerp(unity_FogColor.rgb, lit, ComputeFogIntensity(ComputeFogFactorZ0ToFar(th * 0.5)));
             }
 
+            // The low sun's glow in the reflected sky (2026-12-12, tasks/plan_20261212_shores.md): at a low sun the sky near it is far
+            // brighter than the horizon's fog colour, and a lake under it shines; lowSun = 1 at the horizon, 0 from ~15° up.
+            float3 SunGlow(float3 r, Light light, float lowSun)
+            {
+                return light.color * (pow(saturate(dot(r, light.direction)), 12) * 0.9 + pow(saturate(dot(r, light.direction)), 3) * 0.15) * lowSun;
+            }
+
             // What the water mirrors along r from p: the land where the ray passes under the heightmap, else the sky.
-            // 15 steps growing ×1.62 from 4 m to ~3.4 km (stopping where no tile is loaded), started at a per-pixel
-            // dither; a hit is refined by the secant between the last two samples. A near miss counts in part (a cone of
+            // 17 steps growing ×1.62 from 1.5 m to ~3.4 km (stopping where no tile is loaded), started at a per-pixel
+            // dither; a hit is refined by the secant between the last two samples. The first ~60 m read the drawn ground (the
+            // 1 m tiles where there are some: a bank a few metres off), further out the 8 m coarse tiles (2026-12-12: it began at
+            // ~4 m on the coarse ground and missed the near shore). A near miss counts in part (a cone of
             // ~0.6°: the highest ground over the ray relative to its distance), so a ridge mirrors with a soft edge
             // instead of stair steps between the samples.
-            float3 Mirror(float3 p, float3 r, float3 skyH, float3 skyZ, Light light, float3 ambient, float dither)
+            float3 Mirror(float3 p, float3 r, float3 skyH, float3 skyZ, Light light, float3 ambient, float dither, float lowSun)
             {
-                float3 sky = lerp(skyH, skyZ, sqrt(saturate(r.y)));
+                float3 sky = lerp(skyH, skyZ, sqrt(saturate(r.y))) + SunGlow(r, light, lowSun);
                 const float cone = 0.011;
-                float t = 4 * (0.7 + 0.6 * dither), tPrev = 0, dPrev = -1;
+                float t = 1.5 * (0.7 + 0.6 * dither), tPrev = 0, dPrev = -1;
                 float best = -1, bestT = 0, bestH = 0;   // the nearest miss: (ground − ray) / distance, where, how high
-                [loop] for (int k = 0; k < 15; k++)
+                [loop] for (int k = 0; k < 17; k++)
                 {
                     float3 q = p + r * t;
-                    float g = CoarseGround(q.xz);
+                    float found = 1;
+                    float g = t < 60 ? GroundHeight(q.xz, found) : CoarseGround(q.xz);
+                    if (found < 0.5) g = -1e5;
                     if (g < -1e4) break;
                     float d = g - q.y;   // > 0: the ray is under the ground
                     if (d > 0)
@@ -210,14 +221,19 @@ Shader "Rally/Water"
                 // The sky in the water follows the live scene: the fog colour at the horizon (time of day, weather), deeper
                 // overhead; the land is marched with a calmer normal so the shores mirror as shapes, not noise.
                 float3 skyH = unity_FogColor.rgb, skyZ = unity_FogColor.rgb * float3(0.55, 0.72, 1.0);
+                // A low sun: the horizon's fog colour turns a dull brown in the evening haze (Mjøsa at 19:30 mirrored mud, 2026-12-12),
+                // while the sky the water really mirrors there is pale and bright: towards a cooler grey of the same light, +30 %.
+                float lowSun = saturate(1 - light.direction.y * 4) * saturate(light.direction.y * 20 + 1) * lit;
+                float skyLum = dot(skyH, float3(0.2126, 0.7152, 0.0722));
+                skyH = lerp(skyH, max(skyH, skyLum * float3(0.86, 0.97, 1.12)) * 1.3, 0.6 * lowSun);
                 float3 calm = normalize(float3(n.x * 0.35, 1, n.z * 0.35));
                 float3 rCalm = reflect(-view, calm); rCalm.y = abs(rCalm.y);
                 float dither = frac(52.9829189 * frac(dot(i.positionCS.xy, float2(0.06711056, 0.00583715))));
                 // The march only where the reflection shows (Fresnel over ~4 %: a few hundred metres out and further from a car).
-                float3 skyOnly = lerp(skyH, skyZ, sqrt(reflDir.y));
+                float3 skyOnly = lerp(skyH, skyZ, sqrt(reflDir.y)) + SunGlow(reflDir, light, lowSun);
                 // A real branch (a ?: on vectors may evaluate both sides); _RallyNoMirror is uniform, so it is coherent.
                 float3 sky = skyOnly;
-                [branch] if (fresnel > 0.04 && _RallyNoMirror < 0.5) sky = lerp(Mirror(i.positionWS, rCalm, skyH, skyZ, light, ambient, dither), skyOnly, 0.25);
+                [branch] if (fresnel > 0.04 && _RallyNoMirror < 0.5) sky = lerp(Mirror(i.positionWS, rCalm, skyH, skyZ, light, ambient, dither, lowSun), skyOnly, 0.25);
                 if (_Planar > 0.5) sky = SAMPLE_TEXTURE2D(_PlanarTex, sampler_PlanarTex, float2(1 - screenUV.x, screenUV.y) + n.xz * 0.03).rgb;
                 float fade = 1 - exp(-depth / _DepthFade);
                 float4 water = lerp(_ShallowColor, _DeepColor, fade);

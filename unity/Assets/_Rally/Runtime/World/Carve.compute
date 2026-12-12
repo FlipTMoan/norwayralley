@@ -13,7 +13,8 @@
 // flags (CarveSegment.Flags) 1: a bridge span, 2: a road tunnel ("layer" segments). The nearest layer segment wins a
 // texel when it is nearer than the nearest ground road that claims it AND within PASS_OVER of that road's height (a road
 // under a bridge or over a tunnel is carved as usual); it leaves the texel at the base height (nothing under a bridge or
-// over a tunnel is carved; an approach's end cap stops at the abutment / portal) and marks its footprint (|d| <= halfWidth)
+// over a tunnel is carved; an approach's end cap stops at the abutment / portal), a deck only cutting what stands above it
+// (RoadProfile.UnderDeck: the slab's underside on its footprint, a cutting up from its top beyond) and marks its footprint (|d| <= halfWidth)
 // 0.5 on the mask — a deck always, a tunnel where the rock over it is thin — so no tree grows through it.
 // Across batches the ground winner's road height (_BestY) and the layer winner's distance (_LayerD) are kept in scratch
 // textures; TileWorld.Carve puts the layer segments last, so the ground roads are complete when the layer ones decide.
@@ -52,6 +53,8 @@ float _CellM;
 #define MAX_EARTHWORK 10.0    // RoadConstants.MaxEarthwork
 #define PASS_OVER 2.5         // RoadConstants.PassOver
 #define TUNNEL_MASK_COVER 10.0 // CarveSegment.TunnelMaskCover
+#define DECK_THICKNESS 0.9    // RoadConstants.DeckThickness
+#define FEATHER 1.5           // RoadConstants.Feather
 
 float Smoothstep01(float t) { t = saturate(t); return t * t * (3.0 - 2.0 * t); }
 float EarthworkWidth(float roadY, float ground, float shoulder)
@@ -115,6 +118,16 @@ void Carve(uint3 id : SV_DispatchThreadID)
     if (layNew && layD < bestD && (bestD >= 1e29 || abs(layY - bestY) < PASS_OVER))
     {
         h = ground;
+        if ((layFlags & 1u) != 0)                              // a deck: never above it (RoadProfile.UnderDeck)
+        {
+            float cap = layY - DECK_THICKNESS;
+            if (layD > layFlat)
+            {
+                float w = EarthworkWidth(layY, ground, FEATHER);
+                cap = layD < layFlat + w ? lerp(layY, ground, Smoothstep01((layD - layFlat) / w)) : ground;
+            }
+            h = min(ground, cap);
+        }
         bool footprint = layD <= layFlat && ((layFlags & 1u) != 0 || ground - layY < TUNNEL_MASK_COVER);
         mask = footprint ? 0.5 : 0.0;
     }
