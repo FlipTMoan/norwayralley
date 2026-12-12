@@ -19,9 +19,10 @@ namespace Rally.Roads
         public const int GradePasses = 3;
         public const double SampleStep = 5;     // roads.js resample(world, 5)
 
-        /// <summary>The drivable OSM classes (Rally.Geo.OverpassQuery.RoadClasses). A <c>*_link</c> (ramp, slip road) is one lane unless its `lanes` tag says more.</summary>
+        /// <summary>The drawn OSM classes (Rally.Geo.OverpassQuery.RoadClasses). A <c>*_link</c> (ramp, slip road) is one lane unless its `lanes` tag says more.
+        /// Pedestrian streets and busways are graded, drawn and joined like every street (RoadGraph.IsBarred keeps them off stages).</summary>
         static readonly HashSet<string> RoadKinds = new HashSet<string> { "motorway", "trunk", "primary", "secondary", "tertiary", "unclassified", "residential", "living_street", "service", "track",
-            "motorway_link", "trunk_link", "primary_link", "secondary_link", "tertiary_link" };
+            "motorway_link", "trunk_link", "primary_link", "secondary_link", "tertiary_link", "pedestrian", "busway", "raceway" };
         static readonly HashSet<string> Unpaved = new HashSet<string> { "gravel", "unpaved", "dirt", "ground", "compacted", "fine_gravel", "earth", "grass", "sand", "mud", "pebblestone" };
 
         /// <summary>

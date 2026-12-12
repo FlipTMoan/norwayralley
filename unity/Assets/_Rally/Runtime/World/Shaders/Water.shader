@@ -7,6 +7,10 @@
 // (horizon) to a deeper zenith, and the land around the water found by marching the reflected ray over the coarse
 // heightmap (TerrainGround.hlsl), so a fjord or lake mirrors its dark shores and mountains; lit by the sun and the
 // ambient probe (it stayed bright cyan at dusk), Schlick Fresnel.
+// 2026-12-11: frozen lakes (tasks/plan_20261211_lake_ice.md): a lake vertex with UV.x = 1 (Water.CanFreeze) at or above the
+// global _LakeIce.x (Core/LakeIce.MinFrozenHeight, _LakeIce.y = 1 once GameController set it) is ice: lowered by Water.IceDrop
+// to where the car drives, drawn as snow (the season's cover at that height, _SnowSeason) with blue-grey wind-swept patches of
+// bare ice, lit like the ground, a little sky and sun gloss on the bare ice; no waves, foam or reflection march.
 // Target 3.5: nothing here needs more, and 4.5 would mean GLES 3.1, which WebGL 2 does not have.
 Shader "Rally/Water"
 {
@@ -58,6 +62,7 @@ Shader "Rally/Water"
             float4 _WakeWindow;    // (originX, originZ, size, 0) set by WaterWake
             float _SceneDark;      // 0 day … ~0.9 night (SkyAndTime): the baked sky reflection and the water's own glow fade with the light
             float _RallyNoMirror;  // 1 once QUALITY turns the water reflection off (GameController.Quality): sky only, no land march
+            float4 _LakeIce;       // x: lowest frozen lake level (m), y: 1 once set (GameController.LakeIce); unset = no ice
             CBUFFER_START(UnityPerMaterial)
             float4 _ShallowColor, _DeepColor, _Ripple1, _Ripple2, _FoamColor, _NormalMap_ST;
             float _DepthFade, _RippleStrength, _Fresnel, _Reflectivity, _FoamDepth, _Flow, _FlowSpeed, _SwellAmp, _SwellLength, _Planar;
@@ -70,6 +75,7 @@ Shader "Rally/Water"
                 float3 positionWS : TEXCOORD0;
                 float2 uv : TEXCOORD1;
                 float4 screenPos : TEXCOORD2;
+                float ice : TEXCOORD3;   // 1 on a frozen lake
             };
 
             Varyings Vert(Attributes v)
@@ -82,6 +88,9 @@ Shader "Rally/Water"
                     float k = 6.2831853 / _SwellLength;
                     ws.y += _SwellAmp * (sin(ws.x * k + _Time.y * 0.6) * 0.6 + sin((ws.x * 0.4 + ws.z * 0.9) * k * 0.7 + _Time.y * 0.45) * 0.4);
                 }
+                // Frozen: a lake that can freeze (UV.x), at or above the lowest frozen level; the ice lies IceDrop under the level.
+                o.ice = _Flow < 0.5 && _SwellAmp <= 0 && _LakeIce.y > 0.5 && v.uv.x > 0.5 && ws.y >= _LakeIce.x ? 1 : 0;
+                ws.y -= 0.15 * o.ice;   // Water.IceDrop
                 o.positionWS = ws;
                 o.positionCS = TransformWorldToHClip(ws);
                 o.uv = v.uv;
@@ -141,6 +150,41 @@ Shader "Rally/Water"
                 return near > 0 ? lerp(sky, MirrorLand(bestT, bestH, p.y, light, ambient), near) : sky;
             }
 
+            float ValueNoise(float2 p)
+            {
+                float2 c = floor(p), f = frac(p);
+                f = f * f * (3 - 2 * f);
+                return lerp(lerp(Hash21(c), Hash21(c + float2(1, 0)), f.x), lerp(Hash21(c + float2(0, 1)), Hash21(c + 1), f.x), f.y);
+            }
+
+            // A frozen lake: snow drifts with wind-swept streaks of bare blue-grey ice (more of them the less snow the season has
+            // at this height: all bare ice without snow), lit like the ground, the bare ice glossy; fades where the shore rises above it.
+            half4 IceFrag(Varyings i, float depth)
+            {
+                float2 p = i.positionWS.xz;
+                float2 w = float2(p.x * 0.8 + p.y * 0.6, p.y * 0.8 - p.x * 0.6);   // streaks along the prevailing south-westerly
+                float n = ValueNoise(float2(w.x / 70, w.y / 16)) * 0.55 + ValueNoise(float2(w.x / 26, w.y / 6) + 17.3) * 0.3 + ValueNoise(p / 3) * 0.15;
+                float snow = RallySnowCover(i.positionWS.y);
+                float edge = lerp(1.1, 0.36, snow);                 // bare where the streak noise is under it
+                float bare = 1 - smoothstep(edge - 0.05, edge + 0.05, n);
+                float fine = ValueNoise(p * 0.9);
+                float3 snowCol = float3(0.86, 0.89, 0.93) * (0.94 + 0.08 * fine);
+                float3 iceCol = lerp(float3(0.30, 0.40, 0.47), float3(0.17, 0.24, 0.30), ValueNoise(p / 9 + 3.1));   // grey-blue, darker clear patches
+                iceCol = lerp(iceCol, float3(0.55, 0.62, 0.68), 0.35 * smoothstep(0.6, 0.9, ValueNoise(float2(w.x / 2, w.y * 1.5))));   // frosted scratches
+                float3 albedo = lerp(snowCol, iceCol, bare);
+                Light light = GetMainLight(TransformWorldToShadowCoord(i.positionWS));
+                float3 ambient = SampleSH(float3(0, 1, 0));
+                float shadow = light.shadowAttenuation;
+                float3 color = albedo * (light.color * saturate(light.direction.y) * shadow + ambient);
+                float3 view = normalize(_WorldSpaceCameraPos - i.positionWS);
+                float fresnel = 0.02 + 0.98 * pow(1 - saturate(view.y), 5);
+                float3 sky = lerp(unity_FogColor.rgb, unity_FogColor.rgb * float3(0.55, 0.72, 1.0), 0.3);
+                float spec = pow(saturate(dot(float3(0, 1, 0), normalize(light.direction + view))), 90) * shadow;
+                color += bare * (sky * fresnel * 0.6 + light.color * spec * 0.5);
+                color = MixFog(color, ComputeFogFactor(TransformWorldToHClip(i.positionWS).z));
+                return half4(color, saturate(depth / 0.1));
+            }
+
             half4 Frag(Varyings i) : SV_Target
             {
                 float2 screenUV = i.screenPos.xy / i.screenPos.w;
@@ -148,6 +192,7 @@ Shader "Rally/Water"
                 float sceneEye = LinearEyeDepth(SampleSceneDepth(screenUV), _ZBufferParams);
                 float waterEye = LinearEyeDepth(i.positionCS.z, _ZBufferParams);
                 float depth = max(0, sceneEye - waterEye);
+                [branch] if (i.ice > 0.5) return IceFrag(i, depth);
                 // Ripple UVs: world-planar for lakes and sea, ribbon-aligned (flowing along v) for rivers.
                 float2 base = _Flow > 0.5 ? float2(i.uv.x * 2, i.uv.y - _Time.y * _FlowSpeed) * 4 : i.positionWS.xz;
                 float2 uv1 = base * _Ripple1.xy + _Time.y * _Ripple1.zw;
@@ -188,7 +233,7 @@ Shader "Rally/Water"
                 float foam = saturate(shore + wake * (0.7 + 0.3 * noise));
                 color = lerp(color, _FoamColor.rgb * lit, foam);
                 float alpha = saturate(lerp(water.a, 1, max(fresnel, foam)) * saturate(depth / 0.15));   // vanish at the water line
-                color = MixFog(color, ComputeFogFactor(i.positionCS.z));
+                color = MixFog(color, ComputeFogFactor(TransformWorldToHClip(i.positionWS).z));
                 return half4(color, alpha);
             }
             ENDHLSL

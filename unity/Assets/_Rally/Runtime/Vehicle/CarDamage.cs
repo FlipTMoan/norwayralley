@@ -96,6 +96,23 @@ namespace Rally.Vehicle
             if (Engine >= 1f) Wrecked = true;
         }
 
+        /// <summary>
+        /// An animal struck head-on (Rally.Actors): <see cref="Apply"/> to the front with its mass at the closing speed —
+        /// radiator leak, engine, lights, glass, a burst front tyre from ~85 km/h for a moose — but a soft body is never what
+        /// wrecks the car: the engine is left at most at 0.9 (or where it was), so the car limps on, misfiring.
+        /// </summary>
+        public void ApplyAnimal(float speedInto, float mass)
+        {
+            float engine = Engine;
+            bool wrecked = Wrecked;
+            Apply(new float3(0f, 0f, -1f), speedInto, mass);
+            Engine = math.min(Engine, math.max(engine, MaxAnimalEngine));
+            Wrecked = wrecked;
+        }
+
+        /// <summary>The most engine damage an animal hit leaves (owner 2026-12-11: "at most a stalled engine", not a wreck).</summary>
+        public const float MaxAnimalEngine = 0.9f;
+
         /// <summary>Suspension wear per km of rough ground at <see cref="WearReferenceSpeed"/> (each wheel).</summary>
         public const float WearSuspensionPerKm = 0.05f;
         /// <summary>Body wear per km of rough ground at <see cref="WearReferenceSpeed"/>.</summary>

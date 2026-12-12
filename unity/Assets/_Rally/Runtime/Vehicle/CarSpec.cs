@@ -30,6 +30,9 @@ namespace Rally.Vehicle
         public static readonly SurfaceModel Asphalt = new SurfaceModel { Brake = 1f, Mu = 1.08f, Rolling = 0.4f, Drag = 0.0011f, Peak = 1.2f, Loose = 0f, SlipK = 9.0f, Dust = false, SpinAt = 1f, SpinGain = 0.25f, SpinLoss = 0f };  // car.js:93
         public static readonly SurfaceModel Gravel = new SurfaceModel { Brake = 1f, Mu = 0.86f, Rolling = 0.9f, Drag = 0.0013f, Peak = 0.95f, Loose = 0.35f, SlipK = 6.0f, Dust = true, SpinAt = 0.8f, SpinGain = 0.6f, SpinLoss = 0.03f }; // car.js:94
         public static readonly SurfaceModel Offroad = new SurfaceModel { Brake = 1f, Mu = 0.7f, Rolling = 2.0f, Drag = 0.003f, Peak = 0.85f, Loose = 0.55f, SlipK = 5.0f, Dust = true, SpinAt = 0.6f, SpinGain = 1f, SpinLoss = 0.05f };  // car.js:95
+        /// <summary>A frozen lake before the tyres (TyreGrip scales its grip, brakes and looseness per tyre): asphalt's tyre curve, less
+        /// rolling (bare ice; snow on it rolls like a snowy road), a spinning tyre polishes the ice and loses grip, no dust.</summary>
+        public static readonly SurfaceModel LakeIce = new SurfaceModel { Brake = 1f, Mu = 1.08f, Rolling = 0.1f, Drag = 0.0011f, Peak = 1.2f, Loose = 0f, SlipK = 9.0f, Dust = false, SpinAt = 0.8f, SpinGain = 0.6f, SpinLoss = 0.08f };
 
         /// <summary>car.js:945 `SURFACES[kind] || SURFACES.gravel`.</summary>
         public static SurfaceModel For(Surface kind)
@@ -38,6 +41,7 @@ namespace Rally.Vehicle
             {
                 case Surface.Asphalt: return Asphalt;
                 case Surface.Offroad: return Offroad;
+                case Surface.Ice: case Surface.SnowyIce: return LakeIce;
                 default: return Gravel;
             }
         }

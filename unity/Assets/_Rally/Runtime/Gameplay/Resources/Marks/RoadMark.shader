@@ -57,7 +57,7 @@ Shader "Rally/RoadMark"
                     float3 outside = albedo * (light.color * saturate(dot(n, light.direction)) * light.shadowAttenuation + SampleSH(n));
                     lit = lerp(outside, albedo * _TunnelLight.rgb * 0.9, saturate(i.inside));
                 }
-                return half4(MixFog(lit, ComputeFogFactor(i.positionCS.z)), i.color.a);
+                return half4(MixFog(lit, ComputeFogFactor(TransformWorldToHClip(i.positionWS).z)), i.color.a);
             }
             ENDHLSL
         }

@@ -103,7 +103,13 @@ namespace Rally.Roads
 
         /// <summary>A junction polygon's vertices and triangles in the build's scratch (<see cref="jv"/>, <see cref="jt"/>), emitted by the tile
         /// that owns its node.</summary>
-        sealed class JPoly { public double2 At; public bool Paved; public int V0, VN, T0, TN; public double2[][] KerbP; public float[][] KerbY; public bool Decal; }
+        sealed class JPoly
+        {
+            public double2 At; public bool Paved; public int V0, VN, T0, TN; public double2[][] KerbP; public float[][] KerbY; public bool Decal;
+            /// <summary>Only its surface inside the kerb is the car's ground (a paved area: its shoulder ring is left to the carve, which is
+            /// flattened there by the kerb line; registering it cost a town tile tens of MB).</summary>
+            public bool SurfaceOnly;
+        }
 
         /// <summary>The junction polygons of the last <see cref="Build"/> / <see cref="BuildSteps"/> that its tile owns, as the car's ground and the
         /// carve need them (<see cref="RoadGraph.SetJunctionSurfaces"/>); taken by the caller.</summary>
@@ -116,6 +122,8 @@ namespace Rally.Roads
         /// <summary>The bounds of the tile being built: a polygon whose node it does not own is checked (both tiles cut alike) but not kept.</summary>
         static Bounds25833? planOwn;
         static int[] jt = new int[8192]; static int jtN;
+        /// <summary>Emit's scratch: a polygon vertex's corner in its <see cref="JunctionPatch"/> (−1: none yet).</summary>
+        static int[] patchCorner = new int[4096];
 
         /// <summary>The run end of an arm at its node (strip, at its start), or null where the way goes on through the node.</summary>
         static (int, bool)? RunEnd(List<Strip> strips, int[] stripOf, JunctionArm a)
@@ -627,7 +635,7 @@ namespace Rally.Roads
                 var st = strips[w.Strip]; var line = st.Line; int km = KmhOf(line, zone);
                 int seg = math.max(0, SegmentAt(st.Smp, s));
                 bool shortSight = st.Smp[seg].ShortSight || st.Smp[math.min(seg + 1, st.Smp.Count - 1)].ShortSight;
-                return RoadMarkings.RibbonCode(RoadMarkings.Centre(km, shortSight, line.Oneway != 0 || line.Roundabout), RoadMarkings.Wide(km, line.Lanes.Half));
+                return RoadMarkings.RibbonCode(RoadMarkings.Centre(km, shortSight, line.Oneway != 0 || line.Roundabout), RoadMarkings.Wide(km, line.Lanes.Half)) | line.Style;
             }
             var wa = walks[kA]; var wb = walks[kB];
             float halfA = strips[wa.Strip].Line.Lanes.Half, halfB = strips[wb.Strip].Line.Lanes.Half;
@@ -943,7 +951,7 @@ namespace Rally.Roads
                 if (one > 0) ctl = JunctionControl.None;
                 // A one-lane side road (no centre line) gets its line across the whole width.
                 bool fullWidth = one < 0 || !RoadConstants.IsTwoLane(halfS);
-                plan.Poly = MouthPolygon(strips, node, arm, w, corner, cut, o, nL, nOut, RoadMarkings.JunctionCode(ctl, RoadMarkings.Wide(arm.Kmh, halfS), fullWidth), out fail);
+                plan.Poly = MouthPolygon(strips, node, arm, w, corner, cut, o, nL, nOut, RoadMarkings.JunctionCode(ctl, RoadMarkings.Wide(arm.Kmh, halfS), fullWidth) | st.Line.Style, out fail);
                 if (plan.Poly == null) continue;
                 fail = null;
                 return plan;
@@ -1250,7 +1258,7 @@ namespace Rally.Roads
                 for (int k = 0; k < n; k++) if (!straight[k]) plan.Radii.Add(corners[k].R);
                 bool wide = false; for (int k = 0; k < n; k++) wide |= RoadMarkings.Wide(kmh[k], strips[walks[k].Strip].Line.Lanes.Half);
                 var topLine = strips[walks[top].Strip].Line;
-                plan.Poly = CrossPolygon(walks, corners, straight, cuts, j.P, topLine.Paved, topLine.Lanes.Half, RoadMarkings.JunctionCode(JunctionControl.None, wide, false), out var why);
+                plan.Poly = CrossPolygon(walks, corners, straight, cuts, j.P, topLine.Paved, topLine.Lanes.Half, RoadMarkings.JunctionCode(JunctionControl.None, wide, false) | topLine.Style, out var why);
                 if (plan.Poly == null) { node.Fail = why; continue; }
                 node.Fail = null;
                 node.Cross = plan;
@@ -1893,16 +1901,29 @@ namespace Rally.Roads
             var idx = p.Paved ? tarmac : gravel;
             for (int t = 0; t < p.TN; t++) idx.Add((uint)(b + jt[p.T0 + t] - p.V0));
             if (p.Decal) return;   // markings over a piece: the piece is the ground
-            // The car's ground: the drawn triangles but the skirts (UV0.x = metres inside the kerb, the skirt ring at −2).
+            // The car's ground: the drawn triangles but the skirts (UV0.x = metres inside the kerb, the skirt ring at −2), each corner once.
             var patch = new JunctionPatch { At = p.At, Paved = p.Paved, KerbP = p.KerbP, KerbY = p.KerbY };
-            var tp = new List<double2>(p.TN); var ty = new List<float>(p.TN);
-            for (int t = 0; t + 2 < p.TN; t += 3)
+            if (patchCorner.Length < p.VN) patchCorner = new int[math.max(p.VN, patchCorner.Length * 2)];
+            for (int i = 0; i < p.VN; i++) patchCorner[i] = -1;
+            int kept = 0, corners = 0;
+            for (int pass = 0; pass < 2; pass++)
             {
-                ref var a = ref jv[jt[p.T0 + t]]; ref var bb = ref jv[jt[p.T0 + t + 1]]; ref var c = ref jv[jt[p.T0 + t + 2]];
-                if (Skirt(a) || Skirt(bb) || Skirt(c)) continue;
-                tp.Add(a.P); tp.Add(bb.P); tp.Add(c.P); ty.Add(a.Y); ty.Add(bb.Y); ty.Add(c.Y);
+                if (pass == 1) { patch.Tri = new int[kept * 3]; patch.TriP = new double2[corners]; patch.TriY = new float[corners]; kept = 0; }
+                for (int t = 0; t + 2 < p.TN; t += 3)
+                {
+                    ref var a = ref jv[jt[p.T0 + t]]; ref var bb = ref jv[jt[p.T0 + t + 1]]; ref var c = ref jv[jt[p.T0 + t + 2]];
+                    if (Skirt(a) || Skirt(bb) || Skirt(c)) continue;
+                    if (p.SurfaceOnly && (a.Uv.x < -0.01f || bb.Uv.x < -0.01f || c.Uv.x < -0.01f)) continue;
+                    for (int k = 0; k < 3; k++)
+                    {
+                        int v = jt[p.T0 + t + k] - p.V0;
+                        if (pass == 0) { if (patchCorner[v] < 0) patchCorner[v] = corners++; continue; }
+                        int ci = patchCorner[v];
+                        patch.Tri[kept * 3 + k] = ci; patch.TriP[ci] = jv[p.V0 + v].P; patch.TriY[ci] = jv[p.V0 + v].Y;
+                    }
+                    kept++;
+                }
             }
-            patch.TriP = tp.ToArray(); patch.TriY = ty.ToArray();
             // A skirt vertex: past the polygon's shoulder (its half width is UV1.x less 16 × its code, as Rally/Road reads it).
             static bool Skirt(in JVert q) => q.Uv.x < -RoadConstants.ShoulderOf(math.max(q.Uv1.x - 16 * math.floor(q.Uv1.x / 16), 1)) - 0.01f;
             LastJunctionSurfaces.Add(patch);

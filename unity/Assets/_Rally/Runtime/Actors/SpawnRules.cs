@@ -32,6 +32,8 @@ namespace Rally.Actors
         public float StandTime;    // s it stands in the road (the stand moves) before it walks on, unless the car crawls up first
         public float Facing;       // rad, its heading while it waits (grazing herds)
         public bool Bull;
+        public float Lane;         // where across the road it stands (WalkAndStand, ground runners): +1 its own edge .. −1 the far edge
+        public bool RedNose;       // a reindeer with Rudolph's glowing red nose (WildlifeRules.Rudolph: December, 5 %)
     }
 
     /// <summary>

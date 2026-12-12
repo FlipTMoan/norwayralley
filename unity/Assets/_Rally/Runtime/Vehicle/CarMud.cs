@@ -58,6 +58,7 @@ namespace Rally.Vehicle
                 look.Speed = 1.2f;
             }
             else if (surface == Surface.Gravel) { look.Kind = Kind.Stones; look.Rate = 0.8f * throw01; }
+            else if (surface == Surface.Ice || surface == Surface.SnowyIce) look.Rate = 0f;   // lake ice: no mud (CarPowder throws its snow)
             else { look.Kind = Kind.Mud; look.Rate = 0.9f * throw01; }
             look.Rate = math.min(look.Rate, MaxRate);
             if (look.Rate <= 0f) look.Kind = Kind.None;

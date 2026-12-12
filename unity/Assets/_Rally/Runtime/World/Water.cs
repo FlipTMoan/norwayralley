@@ -13,7 +13,30 @@ namespace Rally.World
     /// <summary>The water of one tile, in tile-local metres: what <see cref="Water.WaterAt"/> tests (port of water.js bodies).</summary>
     public sealed class WaterBodies
     {
-        public sealed class Lake { public List<float2> Ring; public float Level; public float2 Min, Max; }
+        public sealed class Lake
+        {
+            public List<float2> Ring; public float Level; public float2 Min, Max;
+            /// <summary>Mapped as flowing water (a river, stream, canal or rapids area drawn flat): never freezes (<see cref="Water.CanFreeze"/>).</summary>
+            public bool Flowing;
+            float2 lastQ; float lastFree = -1f; bool lastIn;
+
+            /// <summary>
+            /// Inside the outline. The answer is kept with the point's distance to the outline: any later point nearer to it than
+            /// that is on the same side (a frozen lake answers the car's ~100 height samples a frame, and a piece of Mjøsa has
+            /// thousands of points). Main thread only.
+            /// </summary>
+            public bool Contains(float2 q)
+            {
+                if (q.x < Min.x || q.x > Max.x || q.y < Min.y || q.y > Max.y) return false;
+                if (lastFree > 0f && math.distancesq(q, lastQ) < lastFree * lastFree) return lastIn;
+                lastIn = Geometry2D.PointInRing(q, Ring);
+                float2 a = Ring[Ring.Count - 1], ab = Ring[0] - a;   // the closing edge (PolylineDist2 is open)
+                float t = math.lengthsq(ab) > 1e-12f ? math.saturate(math.dot(q - a, ab) / math.lengthsq(ab)) : 0f;
+                lastFree = math.sqrt(math.min(Geometry2D.PolylineDist2(q, Ring), math.distancesq(q, a + ab * t)));
+                lastQ = q;
+                return lastIn;
+            }
+        }
         public sealed class River
         {
             public List<float2> Points; public float Half, Depth;
@@ -56,6 +79,11 @@ namespace Rally.World
         public const float TileMargin = 2f;
         public const float SurfaceLift = 0.12f;
         public const float LakeLift = 0.25f;
+        /// <summary>A frozen lake's ice lies this far under the lake's level (LakeLift over the DTM's water): the shore ground meets it
+        /// without a step, and the water shader lowers frozen lakes as much.</summary>
+        public const float IceDrop = 0.15f;
+        /// <summary>Lakes at or below this level (m) are taken as brackish, joined to the sea: they never freeze (<see cref="CanFreeze"/>).</summary>
+        public const float MinIceLevel = 1f;
         public const float SkirtDrop = 0.6f, SkirtOut = 0.3f;
         public const float MinLakeArea = 60f;     // m² (twice the signed area in water.js, kept as is)
         public const int LakeGrid = 6;
@@ -73,7 +101,9 @@ namespace Rally.World
         /// <param name="levels">Levels of the lakes without a baked one, by <see cref="LevelKey"/> (OSM id and first point): the first tile to
         /// build a lake sets it, later builds reuse it, so a wide lake has one level in all its tiles and a lake keeps its level once
         /// <see cref="LowerBeds"/> has lowered the ground under it (null: each build takes its own percentile).</param>
-        public static WaterBodies Build(Features features, TileKey key, Func<Utm33, float> ground, IDictionary<long, float> levels = null)
+        /// <param name="roads">The roads loaded so far (null: none): a river is cut under every road on the ground it crosses
+        /// (<see cref="CutUnderRoads"/>).</param>
+        public static WaterBodies Build(Features features, TileKey key, Func<Utm33, float> ground, IDictionary<long, float> levels = null, IRoadQuery roads = null)
         {
             var bodies = new WaterBodies { Origin = key.Origin };
             if (features == null) return bodies;
@@ -83,12 +113,15 @@ namespace Rally.World
             var pts = new List<float2>(64);
             foreach (var way in features.Waterways)
             {
-                if (way.Points == null || way.Points.Count < 2) continue;
+                // Culverted or tunnelled (Waterway.IsUnderground): no open water, nothing to wade in (Vikhammerelva under
+                // Malvikvegen, w1550884548, was drawn across the junction, 2026-12-11).
+                if (way.Culvert || way.Points == null || way.Points.Count < 2) continue;
                 float half = RiverWidth(way) / 2;
                 pts.Clear();
                 foreach (var p in way.Points) pts.Add(Local(p, origin));
-                foreach (var piece in ClipPolyline(pts, lo, hi))
-                    bodies.Rivers.Add(new WaterBodies.River { Points = Resample(piece, RiverStep), Half = half, Depth = math.min(0.7f, math.max(0.2f, half * 0.12f)) });
+                foreach (var clipped in ClipPolyline(pts, lo, hi))
+                    foreach (var piece in CutUnderRoads(clipped, half, origin, roads))
+                        bodies.Rivers.Add(new WaterBodies.River { Points = Resample(piece, RiverStep), Half = half, Depth = math.min(0.7f, math.max(0.2f, half * 0.12f)) });
             }
             foreach (var area in features.Areas)
             {
@@ -104,7 +137,7 @@ namespace Rally.World
                 if (IsWide(area, ring, size)) { AddClipped(bodies, area, ring, size, origin, ground, levels); continue; }
                 var c = Geometry2D.Centroid(ring);
                 if (c.x < 0 || c.x >= size || c.y < 0 || c.y >= size) continue;   // the tile that holds the centroid owns the lake
-                var lake = new WaterBodies.Lake { Ring = ring, Min = new float2(float.MaxValue), Max = new float2(float.MinValue) };
+                var lake = new WaterBodies.Lake { Ring = ring, Min = new float2(float.MaxValue), Max = new float2(float.MinValue), Flowing = Flowing(area) };
                 foreach (var p in ring) { lake.Min = math.min(lake.Min, p); lake.Max = math.max(lake.Max, p); }
                 // Kept by lake (levels): the second build of a tile reads ground that LowerBeds has put under the water.
                 long lk = LevelKey(area);
@@ -167,7 +200,7 @@ namespace Rally.World
                 var piece = new List<float2>(part.Count);
                 foreach (var q in part) piece.Add(new float2((float)q.x, (float)q.y));
                 if (piece.Count < 3 || math.abs(Geometry2D.SignedArea2(piece)) < MinLakeArea) continue;
-                var lake = new WaterBodies.Lake { Ring = piece, Min = new float2(float.MaxValue), Max = new float2(float.MinValue) };
+                var lake = new WaterBodies.Lake { Ring = piece, Min = new float2(float.MaxValue), Max = new float2(float.MinValue), Flowing = Flowing(area) };
                 foreach (var q in piece) { lake.Min = math.min(lake.Min, q); lake.Max = math.max(lake.Max, q); }
                 pieces.Add(lake);
             }
@@ -242,6 +275,98 @@ namespace Rally.World
                 if (t1 < 1) cur = null;
             }
             return pieces;
+        }
+
+        /// <summary>The same river pieces (count, stations and ends): a rebuild after new roads changed nothing (TileWorld.RoadsDrawnWithin).</summary>
+        public static bool SameRivers(WaterBodies a, WaterBodies b)
+        {
+            if (a.Rivers.Count != b.Rivers.Count) return false;
+            for (int i = 0; i < a.Rivers.Count; i++)
+            {
+                List<float2> p = a.Rivers[i].Points, q = b.Rivers[i].Points;
+                if (p.Count != q.Count || math.any(p[0] != q[0]) || math.any(p[p.Count - 1] != q[q.Count - 1])) return false;
+            }
+            return true;
+        }
+
+        /// <summary>How far past a road's flat band (carriageway and shoulders) and the river's own half width an implied culvert
+        /// keeps the river off the road (<see cref="CutUnderRoads"/>).</summary>
+        public const float CulvertMargin = 1f;
+
+        /// <summary>
+        /// The pieces of a river (tile-local, from <paramref name="origin"/>) that are not under a road on the ground: where an
+        /// untagged waterway crosses a road that is not a bridge, the road wins and the water goes through an implied culvert.
+        /// A point is under the road while the nearest ground road's centre line is within its flat band
+        /// (<see cref="RoadConstants.FlatHalf"/>) + the river's half width + <see cref="CulvertMargin"/>, unless a bridge deck is as
+        /// near (a river under a short bridge shows, the approach road's end beside it). Walked in 1 m steps, near roads only; the
+        /// cut runs from bank to bank of the band, so the ribbon (and the car's wading, which reads the same pieces) stops on both sides.
+        /// No road near: the piece itself.
+        /// </summary>
+        public static List<List<float2>> CutUnderRoads(List<float2> pts, float half, Utm33 origin, IRoadQuery roads)
+        {
+            var whole = new List<List<float2>> { pts };
+            if (roads == null || pts.Count < 2) return whole;
+            float limit = RoadConstants.FlatHalf(RoadConstants.MaxHalf) + half + CulvertMargin;
+            const float Block = 8f;   // one AnyNear per this many metres (with the block's length added to the limit)
+            var cuts = new List<float2>();   // [from, to] in metres along pts
+            float s = 0f, blockEnd = -1f, cutFrom = -1f;
+            bool near = false;
+            for (int i = 0; i + 1 < pts.Count; i++)
+            {
+                float2 a = pts[i], b = pts[i + 1];
+                float len = math.distance(a, b);
+                int n = math.max(1, (int)math.ceil(len));
+                for (int k = 0; k <= n; k++)
+                {
+                    if (k == n && i + 2 < pts.Count) break;   // the next segment's first step
+                    float t = (float)k / n, at = s + len * t;
+                    var u = origin + (double2)math.lerp(a, b, t);
+                    if (at > blockEnd) { near = roads.AnyNear(u, limit + Block); blockEnd = at + Block; }
+                    bool under = near && UnderRoad(u, half, limit, roads);
+                    if (under && cutFrom < 0) cutFrom = at;
+                    else if (!under && cutFrom >= 0) { cuts.Add(new float2(cutFrom, at)); cutFrom = -1f; }
+                }
+                s += len;
+            }
+            if (cutFrom >= 0) cuts.Add(new float2(cutFrom, s + 1f));
+            if (cuts.Count == 0) return whole;
+            var pieces = new List<List<float2>>();
+            float from = 0f;
+            foreach (var c in cuts)
+            {
+                if (c.x - from >= 0.5f) pieces.Add(SubPolyline(pts, from, c.x));
+                from = c.y;
+            }
+            if (s - from >= 0.5f) pieces.Add(SubPolyline(pts, from, s));
+            return pieces;
+        }
+
+        static bool UnderRoad(Utm33 u, float half, float limit, IRoadQuery roads)
+        {
+            if (!roads.Nearest(u, limit, RoadLayer.Ground, out var g)) return false;
+            float reach = RoadConstants.FlatHalf(g.Half) + half + CulvertMargin;
+            if (g.Distance > reach) return false;
+            return !(roads.BridgeSegmentCount > 0 && roads.Nearest(u, reach, RoadLayer.Deck, out var d) && d.Distance <= g.Distance);
+        }
+
+        /// <summary>The part of a polyline between two distances along it.</summary>
+        static List<float2> SubPolyline(List<float2> pts, float from, float to)
+        {
+            var o = new List<float2>();
+            float s = 0f;
+            for (int i = 0; i + 1 < pts.Count; i++)
+            {
+                float2 a = pts[i], b = pts[i + 1];
+                float len = math.distance(a, b), e = s + len;
+                if (e >= from && s < to && len > 1e-6f)
+                {
+                    if (o.Count == 0) o.Add(math.lerp(a, b, math.saturate((from - s) / len)));
+                    if (e <= to) o.Add(b);
+                    else { o.Add(math.lerp(a, b, math.saturate((to - s) / len))); break; }
+                }
+                s = e;
+            }
+            return o;
         }
 
         public static List<float2> Resample(List<float2> pts, float step)
@@ -348,6 +473,28 @@ namespace Rally.World
             return new WaterSample(depth, surface);
         }
 
+        /// <summary>A lake that can carry ice (Core/LakeIce): not flowing water, and above <see cref="MinIceLevel"/> (no brackish lagoons). The sea, fjords and rivers never freeze.</summary>
+        public static bool CanFreeze(WaterBodies.Lake lake) => !lake.Flowing && lake.Level > MinIceLevel;
+
+        /// <summary>
+        /// The frozen lake of <paramref name="near"/> under a point, if any: one that <see cref="CanFreeze"/> with its level at or above
+        /// <paramref name="minFrozenHeight"/> (LakeIce.MinFrozenHeight; +∞ in summer, when nothing is looked up). Its ice top is
+        /// level − <see cref="IceDrop"/>.
+        /// </summary>
+        public static bool FrozenLakeAt(IReadOnlyList<WaterBodies> near, Utm33 p, float minFrozenHeight, out float level)
+        {
+            level = 0f;
+            if (float.IsPositiveInfinity(minFrozenHeight)) return false;
+            foreach (var bodies in near)
+            {
+                if (bodies == null) continue;
+                var q = Local(p, bodies.Origin);
+                foreach (var lake in bodies.Lakes)
+                    if (lake.Level >= minFrozenHeight && CanFreeze(lake) && lake.Contains(q)) { level = lake.Level; return true; }
+            }
+            return false;
+        }
+
         static void Probe(WaterBodies bodies, Utm33 p, float ground, ref float depth, ref float surface)
         {
             if (bodies != null)
@@ -366,7 +513,8 @@ namespace Rally.World
         [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
         struct Vertex { public float3 Pos; public float3 Normal; public float2 UV; }
 
-        /// <summary>One mesh for a tile's lakes (ear-clipped, flat at their level; UV = metres / 20) and one for its rivers (5-row ribbons, UV u across, v along for flow).</summary>
+        /// <summary>One mesh for a tile's lakes (ear-clipped, flat at their level; UV.x = 1 where the lake <see cref="CanFreeze"/>, for the
+        /// shader's ice) and one for its rivers (5-row ribbons, UV u across, v along for flow).</summary>
         public static void BuildMeshes(WaterBodies bodies, Func<Utm33, float> ground, out Mesh lakes, out Mesh rivers)
         {
             lakes = null; rivers = null;
@@ -377,7 +525,8 @@ namespace Rally.World
                 tris.Clear();
                 Geometry2D.EarClip(lake.Ring, tris);
                 int b = verts.Count;
-                foreach (var p in lake.Ring) verts.Add(new Vertex { Pos = new float3(p.x, lake.Level, p.y), Normal = new float3(0, 1, 0), UV = p / 20f });
+                var flag = new float2(CanFreeze(lake) ? 1f : 0f, 0f);   // the lake shader ripples in world space: UV only carries the flag
+                foreach (var p in lake.Ring) verts.Add(new Vertex { Pos = new float3(p.x, lake.Level, p.y), Normal = new float3(0, 1, 0), UV = flag });
                 for (int t = 0; t < tris.Count; t += 3) { idx.Add(b + tris[t]); idx.Add(b + tris[t + 2]); idx.Add(b + tris[t + 1]); }   // flip: Unity's y-up left-handed winding
             }
             if (idx.Count > 0) lakes = ToMesh(verts, idx, "Lakes");

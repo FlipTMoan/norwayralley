@@ -185,7 +185,8 @@ namespace Rally.World
                 if (!ok || Obstructed(s, e, nn, clear)) continue;
                 output.Add(new VergePlant { Pos = p, Kind = kind, Scale = scale, Yaw = VergeRules.Rand(g, fill ? 43u : 3u) * 6.2831853f,
                                             Rank = fill ? VergeRules.FillRank(g) : VergeRules.Rand(g, 4), Tint = tint,
-                                            Stretch = VergeRules.HeightJitter(kind, g) });
+                                            Stretch = VergeRules.HeightJitter(kind, g),
+                                            Seed = ScatterJob.Hash3(new uint3((uint)g.x, (uint)g.y, shrubs ? 6u : fill ? 45u : 5u)) });
                 res.Plants++;
             }
             return res;

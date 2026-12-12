@@ -12,7 +12,8 @@ namespace Rally.Gameplay
         /// is baked changes what it produces (carve, splat, roads, meshes, signs …): a route baked by another generator races
         /// live as a whole, and records of two generators are never mixed. <see cref="Rally.World.BakeFormat.Version"/> is the
         /// byte layout only. 2 (2026-12-08): the coarse ground comes from the bundle's terrain with generated detail (Rally.Geo.BundleDem).
+        /// 3 (2026-12-11): glaciers in the splat and cover (LandcoverSplat.Glacier), snow baked only above the summer snow line.
         /// </summary>
-        public const uint Generator = 2;
+        public const uint Generator = 3;
     }
 }

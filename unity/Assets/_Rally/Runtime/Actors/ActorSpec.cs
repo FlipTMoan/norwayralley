@@ -6,9 +6,10 @@ namespace Rally.Actors
     /// What crosses the road: moose on the wildlife danger stretches (owner 2026-12-08: "the brown, white and green round
     /// thingies that slide across the roads should be removed. instead make moose jump and walk into road at random times in
     /// the wildlife zones") and muskox in Dovrefjell (owner 2026-12-09: "In the Dovre mountains area there should be
-    /// possibility to see, run into muskox").
+    /// possibility to see, run into muskox"), and reindeer, bears and wolves in their own areas (owner 2026-12-11: "Add a
+    /// probability for seeing reindeers in the reindeer areas in norway … Similarly bears and wolfs", WildlifeAreas).
     /// </summary>
-    public enum ActorKind : byte { Moose, Muskox }
+    public enum ActorKind : byte { Moose, Muskox, Reindeer, Bear, Wolf }
 
     /// <summary>
     /// Everything a crossing actor needs per kind. Speeds are real-world walking/galloping speeds; the penalty is seconds
@@ -28,7 +29,20 @@ namespace Rally.Actors
         /// <summary>~300-400 kg, 1.4 m at the shoulder, low and solid; a stocky walk, a short gallop when spooked.</summary>
         public static readonly ActorSpec Muskox = new ActorSpec { Kind = ActorKind.Muskox, Radius = 1.0f, WalkSpeed = 1.1f, RunSpeed = 6.5f, PenaltySeconds = 25f, Mass = 380f };
 
-        public static ActorSpec For(ActorKind kind) => kind == ActorKind.Muskox ? Muskox : Moose;
+        /// <summary>A reindeer: ~1.1 m at the shoulder, ~100 kg; walks ~1.3 m/s, gallops at ~10 m/s.</summary>
+        public static readonly ActorSpec Reindeer = new ActorSpec { Kind = ActorKind.Reindeer, Radius = 0.7f, WalkSpeed = 1.3f, RunSpeed = 10f, PenaltySeconds = 15f, Mass = 100f };
+        /// <summary>A brown bear: ~1 m at the shoulder, ~200 kg; a slow shuffling walk (~1.1 m/s), a gallop of ~11 m/s.</summary>
+        public static readonly ActorSpec Bear = new ActorSpec { Kind = ActorKind.Bear, Radius = 0.9f, WalkSpeed = 1.1f, RunSpeed = 11f, PenaltySeconds = 25f, Mass = 200f };
+        /// <summary>A wolf: ~0.8 m at the shoulder, ~40 kg; trots at ~2.4 m/s (its travelling gait), gallops at ~12 m/s.</summary>
+        public static readonly ActorSpec Wolf = new ActorSpec { Kind = ActorKind.Wolf, Radius = 0.55f, WalkSpeed = 2.4f, RunSpeed = 12f, PenaltySeconds = 10f, Mass = 40f };
+
+        public static ActorSpec For(ActorKind kind) => kind switch
+        {
+            ActorKind.Muskox => Muskox, ActorKind.Reindeer => Reindeer, ActorKind.Bear => Bear, ActorKind.Wolf => Wolf, _ => Moose,
+        };
+
+        /// <summary>Moose bound across in leaps; every other kind runs on the ground (gallops across or away).</summary>
+        public bool Leaps => Kind == ActorKind.Moose;
     }
 
     /// <summary>A point on the route the actors use: planar position, heading (rad, car yaw sense) and road half width.</summary>

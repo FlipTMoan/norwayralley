@@ -1,6 +1,6 @@
 # World / Roads layers — editor setup
 
-Updated 2026-12-10 (tunnel mouths smooth: grades tied across way joints in the network fit, vertical curves in the tube floor, the car's ground past a way's end on the next way (Vallaviktunnelen, Granvin); headlights: the road lit to about 90 m on dipped beam and 200 m on high beam, houses, trees, animals and tunnels lit by them too; 2026-12-09: tunnels: daylight counted from the real portals, the car lit by the tunnel lamps inside, no houses in a portal or over a shallow tube; the real night sky: stars from the Yale Bright Star Catalogue turned by the sidereal time, the moon with its phase and moonlight; crossings at Buøy, Stavanger: a tube split into ways graded as one tube network, joints are no portals, tubes kept under the ground; bridge decks keep the N100 headroom over roads under them; `-previewCrossings` survey; winter roads from date and place, grip only; all houses of a tile: no 220/440 caps, houses built and their colliders added in steps; time of day: SkyAndTime the one owner of the light, real sun, headlights in the custom shaders; banked bends: superelevation from radius and speed, one banked cross section for ribbon, carve and car, the car on its four wheel contacts; terrain never drawn over the road at the coarse clipmap rings: lowest band height around a vertex; lifelike moose, muskox on Dovrefjell; 2026-12-08: moose only, on the wildlife danger stretches, procedural; coarse terrain from the bundle with generated detail, 1 m tiles along the route; map data bundle asked before NVDB and Overpass; 2026-12-02: baked tracks phase 1: tiles captured into records and restored from them, frozen tiles; 2026-11-28: junction clusters as one surface, medians kept; junctions with true corner fillets and junction polygons, N302 markings: centre line by speed and sight, give-way lines, dashed edge line across mouths; speed cameras from NVDB with the 2026 fines and a road-webcam glimpse; traffic signals from NVDB: poles, heads and lamps on a simulated cycle; junctions from the map's shared nodes: the main road through, side roads cut on its edge, its shoulder left out exactly; road joins 2: pinned nodes stay on OSM, side road ends on the main road, round curves; 2026-11-22: roads joined: mitred joins, junction mouths, dashes across joins, loading view; OSM roads per road region, shown as a joined network; street lights from NVDB; 2026-11-20: road tunnels and avalanche galleries, overpass carve rule, ways meeting at a node; house footprint rings for the car, nearest-first sign colliders; tile seams and the streaming frame budget; fuller birch crowns; road signs; road edge fit, earthworks, road surface detail; WebGL 2 path 2026-11-16). Code: `Assets/_Rally/Runtime/World` (Rally.World) and `Assets/_Rally/Runtime/Roads` (Rally.Roads).
+Updated 2026-12-11 (official reindeer, bear and wolf areas from the data bundle (Landbruksdirektoratet, Miljødirektoratet), herds steered by the seasonal pastures; animals in free drive too: the road graph around the car planned in ~1 km sectors seeded by the road, the stage rules and rates, none in tunnels, no time penalty; distance fog on the near terrain, roads, houses and water in WebGL 2; no frost smoke over frozen lakes; ground fog over lakes, bogs and valley floors when calm, humid and clear from night to the morning, steam fog over warm water; seasonal snow line: Rondane bare in summer, 2200 m in a southern July, lower north and outside summer; glaciers from OSM white all year on the near and far terrain, no trees or verge plants on them, driven as snow; more road types: pedestrian / bus streets and race tracks as roads, car parks and squares, cycle paths, railway beds with level crossings, tram rails; reindeer in the herding and wild reindeer areas, a red-nosed Rudolph in December, bears outside the den season and wolves in their areas, `&reindeer` / `&bear` / `&wolf` / `&rudolph`; Christmas lights: candle bridges and stars in some windows of homes, lit spruces in a few gardens, from Advent to tjugendedagen, after dark, `&xmas=1` / `&xmas=0`; a struck animal splats blood and dies: thrown, falls onto its side and lies on the road as an obstacle, a herd scatters, `&moose` / `&muskox`; 2026-12-10: tunnel mouths smooth: grades tied across way joints in the network fit, vertical curves in the tube floor, the car's ground past a way's end on the next way (Vallaviktunnelen, Granvin); headlights: the road lit to about 90 m on dipped beam and 200 m on high beam, houses, trees, animals and tunnels lit by them too; 2026-12-09: tunnels: daylight counted from the real portals, the car lit by the tunnel lamps inside, no houses in a portal or over a shallow tube; the real night sky: stars from the Yale Bright Star Catalogue turned by the sidereal time, the moon with its phase and moonlight; crossings at Buøy, Stavanger: a tube split into ways graded as one tube network, joints are no portals, tubes kept under the ground; bridge decks keep the N100 headroom over roads under them; `-previewCrossings` survey; winter roads from date and place, grip only; all houses of a tile: no 220/440 caps, houses built and their colliders added in steps; time of day: SkyAndTime the one owner of the light, real sun, headlights in the custom shaders; banked bends: superelevation from radius and speed, one banked cross section for ribbon, carve and car, the car on its four wheel contacts; terrain never drawn over the road at the coarse clipmap rings: lowest band height around a vertex; lifelike moose, muskox on Dovrefjell; 2026-12-08: moose only, on the wildlife danger stretches, procedural; coarse terrain from the bundle with generated detail, 1 m tiles along the route; map data bundle asked before NVDB and Overpass; 2026-12-02: baked tracks phase 1: tiles captured into records and restored from them, frozen tiles; 2026-11-28: junction clusters as one surface, medians kept; junctions with true corner fillets and junction polygons, N302 markings: centre line by speed and sight, give-way lines, dashed edge line across mouths; speed cameras from NVDB with the 2026 fines and a road-webcam glimpse; traffic signals from NVDB: poles, heads and lamps on a simulated cycle; junctions from the map's shared nodes: the main road through, side roads cut on its edge, its shoulder left out exactly; road joins 2: pinned nodes stay on OSM, side road ends on the main road, round curves; 2026-11-22: roads joined: mitred joins, junction mouths, dashes across joins, loading view; OSM roads per road region, shown as a joined network; street lights from NVDB; 2026-11-20: road tunnels and avalanche galleries, overpass carve rule, ways meeting at a node; house footprint rings for the car, nearest-first sign colliders; tile seams and the streaming frame budget; fuller birch crowns; road signs; road edge fit, earthworks, road surface detail; WebGL 2 path 2026-11-16). Code: `Assets/_Rally/Runtime/World` (Rally.World) and `Assets/_Rally/Runtime/Roads` (Rally.Roads).
 Tests: `Assets/_Rally/Tests/EditMode/World` (Rally.Tests.Edit).
 
 ## What has to be assigned in the editor
@@ -48,7 +48,10 @@ Tests: `Assets/_Rally/Tests/EditMode/World` (Rally.Tests.Edit).
      the URP renderer asset. Shadows: `Apply()` sets 4 cascades / 200 m on the active URP asset.
 3. **URP asset**: WebGPU first; keep "Depth Texture" on for the water ("Opaque Texture" is off since 2026-11-19: nothing
    samples it); shadow cascades 4. SSAO runs at half resolution from the depth prepass (the trees have a DepthOnly pass
-   but no DepthNormals pass, so a DepthNormals source left them out of the occlusion).
+   but no DepthNormals pass, so a DepthNormals source left them out of the occlusion), Intensity 1, direct lighting 0.1
+   (URP's 3 / 0.25 crushed shade to black). Only the SSAO shader variant is built (prefiltering), so it also runs when the
+   pass is off (QUALITY MEDIUM/LOW, AUTO): custom shaders read it through `GetScreenSpaceAmbientOcclusion(uv)
+   .indirectAmbientOcclusion` (1 when no SSAO ran), never the raw `SampleAmbientOcclusion` (black then; `SsaoReadTests`).
 
 ## Flow at runtime
 
@@ -278,7 +281,7 @@ Port of `legacy-js/src/bridges.js` (`Roads/Bridges.cs`, `Roads/BridgeMesh.cs`).
 - **Which stretches:** a way tagged `bridge=*` (not `no` / `culvert`, not a tunnel) is a span end to end; any other way
   is one where it crosses water for ≥ 6 m with water on both sides 4 m past its cut-through and the DTM at water level
   (`Bridges.WetCore`; a causeway is land, a ford never a bridge, a 2.4 m stream a culvert). The water is
-  `WaterProbe`: the tile's OSM lakes and rivers (`tunnel=culvert` waterways left out), the DTM's sea cells where a tile is
+  `WaterProbe`: the tile's OSM lakes and rivers (underground waterways left out, `Waterway.IsUnderground`), the DTM's sea cells where a tile is
   loaded, and the lakes / rivers other tiles already built (`TileWorld.InMappedWater`). Each core is widened by one 5 m
   sample to the abutments on the banks; piers every ~30 m on spans over 24 m.
 - **Profile** (`RoadGraph.SetTile`): the raw ground over a span is the straight line between the banks before the usual
@@ -444,6 +447,86 @@ Port of `legacy-js/src/bridges.js` (`Roads/Bridges.cs`, `Roads/BridgeMesh.cs`).
 - Superseded 2026-11-27: ways meeting at a node share one height variable in the region's network fit (see "Road network
   per region, fitted heights"); the per-tile easing (`EaseOntoNodes`, `FollowAtNodes`, `Rebuild`) is gone.
 
+### Streets closed to cars: a barrier, not a cut (2026-12-11)
+- The game draws only the drivable OSM classes (`OverpassQuery.RoadClasses`): a street that goes on as a pedestrian piece,
+  a construction site or a bus gate just stopped, its ribbon ending in the verge ("the road is cut", Universitetsgata at
+  Pilestredet, Oslo, 59.91717, 10.73920: w884806335 and w221069101, both `highway=residential`, end 21 m apart; between them
+  w1058275682 `highway=construction` + `construction=pedestrian`, the footway crossing w128896852 under construction, and
+  Pilestredet itself `highway=construction`, Ring 1, `opening_date=2027-07-01`; no tram there — the nearest rails are in
+  Kristian Augusts gate, ~90 m away).
+- `Roads/RoadEnds.Find` (per tile, from the tile's road answer): a way end that no other way shares, where another such end
+  lies straight ahead 1–40 m away and points back (both within 35°), is a street closed to cars. Not judged: service roads
+  and tracks, bridges, tunnels, and ends on another road's flat band (a side road ending on a road without a shared node).
+  A cul-de-sac with nothing facing it is left as it was.
+- Each closed end gets a road barrier (`SignPlacement.ClosedEndBarrier`, drawn with the signs): a bar with N300 930
+  Sperremarkering (`SignCatalog.Barrier`: red and white fields of equal width — Håndbok 050 del 2, 2014, p. 91, white
+  allowed instead of fluorescent yellow-green where the barrier is unlikely to be hit), as wide as the drawn carriageway
+  (3–7 m, to 0.5 m), 0.5 m inside the end, top at 1 m (`SignMesh.BarrierBottom`), on two posts, both faces painted.
+  Collision capsules stand under the bar every 0.9 m, so the car stops at it. NVDB 930 plates still get no design.
+- Known limits: a street that ends at a pedestrian zone with no drivable piece on the far side gets no barrier; a tile
+  without NVDB signs places no barriers. Tests `Tests/EditMode/World/RoadEndTests.cs`.
+- Since pedestrian streets are drawn (next section), a street that goes on as a pedestrian way is not a closed end: at
+  Universitetsgata the south piece continues 4 m as Tullinpassasjen (w1058191592, `highway=pedestrian`) and the barrier stands
+  at that stub's end; the gap over the construction site stays closed (`RoadTypeTests.UniversitetsgataGoesOnAsThePedestrianStub…`).
+
+### More road types: pedestrian and bus streets, car parks, tram rails (2026-12-11, `tasks/road_types_20261211.md`)
+- Data: the road query (`OverpassQuery.BuildRoads`, `RoadsVersion` 3, cache key `osmroads3:`) also asks for `pedestrian` and
+  `busway` ways, `railway=tram` ways and `amenity=parking` / `highway=pedestrian` areas (ways and multipolygons). The bundle
+  keeps them in a layer of their own, `roadx` (group `roads`, `bake/bake_osm.py`), read only where the manifest lists it, so
+  an older build never sees them and an older bundle still answers. `OverpassSource.Parse` sorts the answer into
+  `RoadGraphData.Ways` (streets), `.Rails` (tram tracks) and `.Areas` (`RoadArea`: car parks and squares; skipped:
+  `parking=underground|multi-storey|rooftop`, buildings, `location=underground`, `layer≠0`).
+- Pedestrian streets and busways are ordinary ways in the road pipeline (`ProfileGrader.RoadKinds`): graded, carved, joined
+  with the existing junction pieces and unions, so a pedestrian street meets its streets with no gap, step or verge.
+  Widths: pedestrian 6.5 m, busway two 3.25 m lanes, OSM `width` wins. A pedestrian street ranks under every street
+  (`RoadGraph.ClassOf` 5), gets no give-way line, and is drawn plain: no lines, wheel tracks, oil line or patches
+  (`RoadMarkings.PlainBit` 16 over the marking code); `surface=sett|paving_stones|cobblestone…` on any street adds
+  `RoadMarkings.SettsBit` 32 (Rally/Road: a 0.20 × 0.10 m running-bond paver pattern in world XZ, joints fading with distance).
+- Never a stage: `RoadGraph.IsBarred` bars pedestrian streets, busways and `motor_vehicle|motorcar|vehicle = no|private`
+  (bus and taxi streets); all can be driven in free drive.
+- Car parks and pedestrian squares (`Roads/RibbonMesh.Areas.cs`): written by the tile holding the area's middle, with its
+  ribbon, as one more junction polygon: the outline less the carriageways crossing it (Clipper2), triangulated with its holes,
+  edges and inside split to 3 m. Heights: on a carriageway edge the road's own drawn surface (the `TileWorld.HeightAt` ribbon
+  formula), blending over 20 m to the natural ground smoothed over ±12 m; one layer over the runs it touches (it covers their
+  gravel shoulders), under their junction pieces; plain asphalt (gravel when its surface is unpaved), a 0.75 m shoulder and a
+  skirt outward. It is a `JunctionPatch`: the car's ground there, and its outline plus lines every 4 m across it are kerb
+  lines, so the carve flattens the terrain under it and no tree stands on it. Left out: areas over 300 m across, or reaching
+  past the tile's runs (60 m past the tile less half the blend). Log line `overlay: … areas: N car parks and squares drawn`.
+- Tram rails (`Roads/RailMesh.cs`): where a tram way runs on a drawn street, junction piece or area, two grooved rails
+  (gauge 1.435 m: dark groove 4 cm, steel head 7 cm) 3 cm over the car's ground there (graded, never the streamed fine
+  terrain), one vertex-coloured mesh per tile under the ribbon object (shown, hidden and dropped with it).
+- Phase 2 (same day): race tracks (`highway=raceway`, 12 m, one way, barred) are roads; cycle and foot paths (`cycleway`;
+  `footway` / `path` designated for walkers or cyclists, not sidewalks or crossings; `RoadGraphData.Paths`) and railway beds
+  (`rail`, `narrow_gauge`, `light_rail`, trams off their streets; no bridges, tunnels, yards, sidings or spurs) are strips
+  written by the same area code (`RibbonMesh.LinePoly`, `LineAreasOf`): centre lines buffered (cycleway 3 m, footway 2.5 m,
+  standard-gauge bed 3.4 m, narrow 2.8 m, tram 2.4 m), merged, less the carriageways (a tram bed less the street widened by
+  1.5 m), clipped exactly to 512 m squares of the tile (edges on a square's side are cuts, not kerbs: no shoulder, no kerb
+  line; both sides have the same heights). A path meets a road at its carriageway edge with one surface (a lowered kerb), is
+  asphalt unless tagged otherwise and has no junction pieces; a bed is gravel. Level crossings: the bed stops at the
+  carriageway, the road goes on whole and `RailMesh` lays the rails flush (3 cm) across it; on the bed the rails stand 16 cm
+  up on sleepers every 0.6 m where the tile has at most 4 km of track (`RailMesh.SleeperMaxMetres`; a station or yard gets bed and
+  rails only: Oslo S's 32 km of track as sleepers had been a million vertices).
+  Link switches `&noareas` / `&nopaths` leave out the car parks and squares / the paths and railway beds (cost A/B).
+- Cost guard (2026-12-11, measured in Oslo centre): a tile with more than 12 km of paths and railway lines in it (a city centre:
+  Oslo's tiles carry 20–60 km) draws none of them (`RibbonMesh.MaxLineMetresPerTile`; the log says "too many: left out"); tram
+  rails in its streets stay. A tile that owns more than 40 car parks and squares (`RibbonMesh.AreaBudgetPerTile`; Oslo's centre
+  tiles own ~60–250) keeps every one that touches a drawn street (its own service aisle does not count), then the largest of the rest up to 40, and none under 150 m²
+  (`AreaMinM2`; the log says "over the dense-tile budget"); villages and the countryside keep all of theirs (Lillehammer's four centre tiles, 46–112 each, are budgeted too). Strips are one polygon per line with no inside points and no Delaunay pass, the carriageway cut is one
+  Clipper Difference (no Union), one height grid per build, area outlines split to 5 m and insides to 10 m. Oslo centre, dev build,
+  old bundle vs new (final build with the car-park budget, 2026-12-11 night, A B B A B A): wasm heap 3.07–3.11 GB vs
+  3.16–3.27 GB (median 3.20), a tile's roads drawn in 0.70–0.75 s vs 1.01–1.09 s (median). Not done: bridges and tunnels of paths and railways (gaps), crossing signs.
+- `RoadGraph.JunctionSurfaceAt` now answers the highest polygon at a point (it was the first): where a car park lies over a
+  junction piece's shoulder ring the car drives on the drawn car park.
+- Memory (2026-12-12): `JunctionPatch` is indexed (`TriP` / `TriY` per corner, `Tri` three corners per triangle): three
+  `double2` + heights per triangle had cost ~60 bytes a triangle, and Oslo centre's tiles hold 1.7 M (old bundle) / 1.9 M (new)
+  ground-patch triangles (108 → 47 MB with the new bundle). The bundle's road layers are read straight into `RoadGraphData`
+  (`BundleSource.RoadObjects` → `OverpassSource.ParseRoads`, same result as `Parse` of the element dictionaries; the element
+  dictionaries are still built for `FetchRoadsJson` and the feature answers). The ribbon's flat normals are set through native
+  mesh data, not `mesh.normals`. Measured: see `tasks/road_types_20261211.md` "Heap round".
+- Tests `Tests/EditMode/World/RoadTypeTests.cs`: classification, barred links, pedestrian–street join, car park–access road
+  join on a hillside, square at a pedestrian street's end, tram rails on a street (each join: the top surface every 0.1 m has
+  no hole, no step over 1 cm, and the car's ground is that surface within 2 cm).
+
 ## How far ahead tiles and overlays are fetched (2026-11-18)
 
 - Two rings of 2 km coarse tiles: the **lead ring** (4.4 km around a point up to 2.8 km ahead of a moving car,
@@ -454,10 +537,11 @@ Port of `legacy-js/src/bridges.js` (`Roads/Bridges.cs`, `Roads/BridgeMesh.cs`).
 - Ready tiles are dropped beyond max(view ring, 2.8 + 4.4 km) + 900 m, so a tile the lead ring wants is never
   dropped and fetched again (the JS keep radius of 5.3 km does that at speed). The coarse atlas holds 96 tiles.
 - Everything fetched lands in the geodata cache (IndexedDB on the web, `persistentDataPath/rally-cache` in the
-  editor), so a second drive through the same landscape reads from disk. The cache holds at most **32 GB** and
+  editor), so a second drive through the same landscape reads from disk. The cache writes at most **32 GB** and
   never fills the disk past 90 %: in the editor and on desktop the disk's free space is read exactly; a web page
   cannot see the disk, so there the browser's quota is used and 10 % of it stays unused. The room is measured at
-  start, every 5 minutes and after every 256 MB written; when it shrank, the oldest entries are evicted.
+  start, every 5 minutes and after every 256 MB written; when it is used up, new data is not stored, and nothing is
+  evicted (2026-12-11, `unity/README.md` "Local cache").
 - A cached entry that cannot be what its type is (JSON not starting with `{`/`[`, a DTM tile without its TIFF header, an
   SR16 tile without its PNG signature) is dropped and fetched again (`GeoCache.Intact`): before 2026-12-06 the browser
   stored zeros or garbage for answers written while its heap was past 2 GB, and such a tile's NVDB lights, signs or road
@@ -529,14 +613,44 @@ Port of `legacy-js/src/bridges.js` (`Roads/Bridges.cs`, `Roads/BridgeMesh.cs`).
   OSM features or NVDB objects is land, so there a missing file means "not baked yet" and the tile asks the WCS. So a
   partial terrain bake (the `dem` group lists only the cells written) never turns land into sea.
 
+## Far terrain: the mountains on the horizon (2026-12-11, `tasks/plan_20261211_far_horizon.md`)
+
+- **Why**: the near clipmap ends at 4096 m, coarse tiles load to ≤ 7 km, the camera clipped at 12 km and the style's exp² fog
+  (0.00035) left 2 % of a colour at 5.65 km. From Venabygdsfjellet (`?drive=61.637,10.0921`) Rondane (Rondslottet 2178 m,
+  34 km, 1.3–2.1° above eye level at azimuth −33° … −12°, from the bundle's cells with curvature and refraction) was never drawn.
+- **Data**: the bundle's far tiles (`bake/bake_terrain.py --far`, `far/<I>_<J>.gtdm`: GTDM v2, 64 km tiles of 401² heights
+  163.84 m apart, box-averaged from the cells, ~9 MB for Norway, ≤ 9 tiles per view). Manifest group and stamp `far`
+  (`bake_global.py`), zipped by `publish_data.sh`. `BundleSource.FarHeights(I, J)`: NaN in cells outside the bundle (abroad: no
+  cliff down to "sea" at the border, nothing is drawn there), 0 for a covered tile without a file (sea); far keys are tiles,
+  not cells, so they do not count as covered cells. A bundle without `far/` draws no far terrain and keeps the old fog.
+- **World/FarTerrain**: a 768² RGHalf heightmap (125.8 km; G = glacier cover) around the car, addressed toroidally (sample g at texel g mod 768,
+  wrap = repeat): when the car is 6 km from the window's centre the window re-centres and only the tiles that came into it are
+  written (decoded tiles kept, 12 × 643 kB); the drawn reach is ≥ 56.9 km. Tiles decode through `ParseBudget`.
+- **Drawn** by a second `Clipmap` (3 levels × 160 cells: 256 m to 20 km, 512 m to 41 km, 1024 m beyond) with
+  `Resources/Far/TerrainFar.shader`: height minus the earth's curvature with refraction (d²·0.87 / 2R: 79 m at 34 km); normal
+  from the heightmap at 163.84 m; colour from height, slope and latitude — forest canopy below the tree line
+  (`LandcoverSplat.TreeLine` + the style's offset; the same tones as the near terrain's far canopy), the birch belt, olive heath,
+  rock on steep and high ground, glaciers (the heightmap's G, `farice`), snow above the season's snow line (`_SnowLineM`,
+  "Snow line and glaciers") and the season's snow (`SnowSeason.hlsl`; snowy forest stays dark), dark sea; sun + ambient, no shadows; URP exp² fog from the view depth and the near terrain's height fog.
+  Where the fog leaves under 2 % of the colour (fog weather, low cloud) nothing is drawn, so the sky shows as before.
+  Its pixels are discarded inside the near clipmap's square where a tile is loaded, so the near terrain always wins and its
+  unloaded corners are filled. Depth / DepthNormals passes for SSAO and the ground fog.
+- **Air** (`Core/FarView`): while the far terrain draws, clear weather is exp² 2.5e-5 (6 % at 10 km, 51 % at 34 km, 89 % at
+  60 km) and the weather's haze adds to it (`style × scale × min(1, (scale − 1) / 2)`, √ of the sum of squares): fog (scale 3)
+  is the old 0.00105 exactly, overcast low cloud hides the far peaks. The camera's far clip goes to 64 km. The tile view ring
+  stays at the near clipmap's corner reach (5.8 km), so no more coarse tiles load than before.
+- `&farview=0` in the link turns the far terrain and the clear air off (A/B in one build). Log lines `far terrain: on …`,
+  `far terrain: window filled, N tiles in … s`; `&probe` section `.w.far`. Tests `FarViewTests`, `FarTerrainTests`, `FarTileTests`.
+
 ## Map data bundle (2026-12-08)
 
 Every NVDB and Overpass fetch asks `Rally.Geo.BundleSource` first (`NvdbSource.FetchObjects`, `NvdbSpeedCameras.Objects`,
-`OverpassSource.FetchRoads` / `FetchFeatures` / `FetchRoadsJson` / `FetchElementsJson`; the sources' `Bundle` field, set
+`OverpassSource.FetchRoads` (the road layers read straight into `RoadGraphData`, `ParseRoads`) / `FetchFeatures` / `FetchRoadsJson` / `FetchElementsJson`; the sources' `Bundle` field, set
 by `GameController.CreateSources` / `CreateSpeedCameras` and, through the route's pinning cache, `PrefetchSourcesOver`).
 The answer is null — ask the cache of live answers and the service, exactly as before — unless every 8 km cell under the
 box is listed in `manifest.json` for the group (`nvdb`, `osm`, `roads`), the layer is baked (`nvdb<type>`; `osmb osml osmw
-osmp` for the tile query, `roads` for the road-region query) and every cell and its dictionary loaded. A listed cell
+osmp` for the tile query, `roads` (+ `roadx` where listed) for the road-region query) and every cell and its dictionary
+loaded (a cell's layer dictionaries are asked together, not one after the other). A listed cell
 without the layer has no such objects (an empty answer, no request). So the live service is never asked for a box the
 bundle answered, and the bundle is never mixed with a live answer in one box.
 
@@ -589,6 +703,36 @@ lowered ground.
 Known limits: islands of lakes under 50 km of shore are still water (the parser keeps outer rings only); the lake's
 trigger collider is the convex hull of the tile's parts (the car confirms with `WaterAt`).
 
+**Lake ice** (2026-12-11, `tasks/plan_20261211_lake_ice.md`, unity/README.md "Frozen lakes"): `Core/LakeIce.MinFrozenHeight`
+(date, latitude, coast) is the lowest frozen lake level; `GameController.LakeIce` hands it once a second to
+`TileWorld.SetLakeIce` (with the snow window) and to the water shader (`_LakeIce.x`, `.y` = 1 once set). A lake that can
+freeze (`Water.CanFreeze`: not mapped as flowing water, level above 1 m) at or above that level is ice:
+`Water.FrozenLakeAt` finds it among the 3 × 3 tiles' lakes; `HeightAt` = max(ground, level − `Water.IceDrop` 0.15 m),
+`WaterAt` dry, `SurfaceAt` `Ice` or `SnowyIce` (ground snow ≥ 0.5 at the lake's level). The point-in-lake answer is cached
+per lake with the point's distance to the outline (`WaterBodies.Lake.Contains`; a piece of Mjøsa has thousands of points and
+the car asks ~100 heights a frame). The lake mesh carries the flag in UV.x (1 = can freeze); `Rally/Water` lowers a frozen
+lake by IceDrop and draws snow with wind-swept streaks of bare blue-grey ice from the season's snow at its height
+(`_SnowSeason`), lit like the ground, with no waves, foam or reflection march. Rivers and the sea never freeze. Known
+limits: one freeze rule for every lake size (Mjøsa freezes over later than a pond, and some winters not at all); the bare
+streaks are drawn only, the tyres get the lake's one surface; islands still count as lake (ice) where the parser dropped
+them; the streak pattern is in floating-origin space and shifts at a rebase. Frozen lakes get no steam fog / frost smoke
+(GroundFogField reads `TileWorld.FrozenLake`; 2026-12-11).
+
+**Culverts and streams under roads** (2026-12-11): a waterway out of sight (`Waterway.IsUnderground`: `tunnel=*` but `no` —
+culvert, yes, flooded, covered, pipe … — or `location=underground`) is no ribbon and no water for the car (`Water.Build`
+skips it, as `WaterProbe` already did for bridges). `layer<0` alone is not enough (720 Norwegian waterways carry it without
+a tunnel tag, a third of them rivers over 200 m long under a bridge). An untagged waterway crossing a road on the ground (not a
+bridge deck, not a tube) is cut under it, an implied culvert (`Water.CutUnderRoads`): walked in 1 m steps near roads, a point
+is under the road while the nearest ground road's centre line is within its flat band + the river's half width +
+`CulvertMargin` (1 m), unless a deck is as near (the river under a short bridge shows). The cut pieces are what is drawn and
+waded (`WaterBodies.Rivers`). Rivers built before their roads are cut again when those roads are drawn
+(`TileWorld.RoadsDrawnWithin`, from the overlay, the tile and `RoadGraph.TilePad` around it; a tile is rebuilt only when its
+pieces change). Lakes and riverbank areas are not cut: a causeway's road stands on its fill above the lake level, and the
+car is dry on any carriageway and shoulder. Vikhammerelva under Malvikvegen (w1550884548 `tunnel=culvert layer=-1`) was
+drawn across the junction (owner, 63.437226, 10.62665). `CulvertTests`. Known limits: no culvert mouth is drawn; a lake whose
+level is above a road graded through it (a causeway too narrow for the 8 m DTM) still shows over the road; the 5 waterways
+tagged only `location=underground` are underground live (Overpass) but not in the bundle (the bake keeps `tunnel` and `layer`).
+
 ## Continuous roads and one pause per data type (2026-11-22)
 
 - **Survey:** `PreviewShots -previewContinuity` (Editor/PreviewContinuity.cs) waits until the overlay queue is idle, then walks
@@ -612,7 +756,9 @@ trigger collider is the convex hull of the tile's parts (the car confirms with `
   only one tile overlay steps at a time (a second could step alongside and have its roads set again halfway).
 - **Overlay data per type** (`Gameplay/OverlayFetch.cs`): a coarse tile's OSM roads + features, SR16 forest and NVDB
   surfaces, signs and lights are fetched in separate lanes into a `TileOverlay`; whatever lands is applied at once
-  (`GameController.QueueOverlay` / `OverlaySteps`, steps as before). Roads wait once for NVDB's first surface answer (and
+  (`GameController.QueueOverlay` / `OverlaySteps`, steps as before), but nothing of a tile before its roads have landed
+  (at most `RoadsWait` 30 s, not while Overpass is paused; 2026-12-11: forest and houses applied before the roads were
+  built again with them, 120–190 applies per Oslo start instead of 36). Roads wait once for NVDB's first surface answer (and
   are graded again if surfaces land later); signs and lights are placed when the roads are in; land cover, water and
   houses are built with whichever of forest and features is in, and again when the other lands. A type without an answer
   (sources return null) pauses only its own service — `ServiceBreakers` Overpass / NVDB / SR16 / DTM, 60 s — and asks
@@ -810,6 +956,9 @@ trigger collider is the convex hull of the tile's parts (the car confirms with `
   1.5 m feather as their blend (`RoadProfile.ShoulderFor`).
 - Lake trigger colliders are convex hulls (Unity requires convex trigger meshes); the car confirms with `WaterAt`.
 - URP 17 has no height-fog Volume override; height fog is a terrain-shader uniform set from WorldStyle.
+- Distance fog in a fragment shader takes the clip z from the world position (`ComputeFogFactor(TransformWorldToHClip(i.positionWS).z)`,
+  as Tree.shader does): `SV_Position.z` there is window depth, and on WebGL 2 near terrain, roads, houses, water, verges,
+  signs, tunnels, animals and road marks got no distance fog from it (fixed 2026-12-11).
 
 ## Trees and ground from the overlays (2026-11-19)
 
@@ -824,7 +973,7 @@ forest to ~10 %). One log line per tile: `overlay: <tile> N trees placed (spruce
 
 **Ground**: two RGBA splat atlases (`_SplatAtlas` conifer floor / birch floor / field / rock, `_SplatAtlas2` heath / bog /
 snow / sand), grass = remainder; the shader height-blends the layers by albedo alpha, anti-tiles with a rotated 0.29× second
-sample (more of it with distance), adds slope rock (triplanar), height snow and the season's snow (`_SnowSeason`, "Winter look"), a low-frequency macro colour variation and
+sample (more of it with distance), adds slope rock (triplanar), snow above the snow line, glacier ice and the season's snow (`_SnowLineM`, `_SnowSeason`, "Snow line and glaciers", "Winter look"), a low-frequency macro colour variation and
 per-plot field furrows, water streaks on rock faces, the far forest canopy and a heightmap sky visibility ("Landscape look"
 below), and skips layers under 1 % (explicit-gradient samples, fine on GLES 3.0).
 
@@ -889,6 +1038,19 @@ pair from 12 / 30 / 100 / 350 m at the LOD the renderer would pick). `TreeCrownT
   `Leafless` (which stripped them in September and kept them bare into June on higher ground) now only drives the verge
   plants' dormancy and the terrain's straw grass. The far canopy's birch tone (`TerrainClipmap`, past 450 m) turns gold and
   then grey-brown with the same season; verge bushes turn yellow-orange.
+- **Bare in winter, snow on the crowns** (2026-12-11, owner: "leaves still hanging on the trees in winter"): the old bare
+  state kept 30 % of every leaf texel in 5-texel blocks and tinted every remaining leaf toward a pale purple-brown by the
+  fractional bareness, so a bare birch still showed leaf-shaped clumps and a half-bare one (Venabygdsfjellet, 20 June, just
+  before leaf-out) turned pale pink like blossom. The impostor's leaf test (absolute green) also missed dark, shaded leaves.
+  Now `Core/TreeWinter.LeafOff` = max(leaf calendar, ground snow cover × 3): a deciduous tree is fully bare in winter or
+  wherever a third of full snow cover lies, whichever comes first (shader twin `RallyLeafOff`, `LeafSeason.hlsl`). Where a
+  leaf is gone every leaf texel is cut and the card draws procedural twigs instead (`Tree.shader TwigCover`: a main twig
+  and 40° side twigs in the card's own texture space, anti-aliased, dithered to a fine dark red-brown haze far away); the
+  impostor draws a 20 % dithered twig haze where its green texels were; trunks and the bark branches stay (white-grey
+  birch). Conifers keep their needles and carry snow: `_TreeSnow`.x = `TreeWinter.SnowLoad` (0.7 on a dry winter day, 1
+  while it snows by the forecast, less in a thaw from +0.5 °C and with rain, down to 0.3 by mid-April as the spring sun clears
+  the crowns) × the ground cover at the tree's height, on the upper side and outer skin of the crown (crown normal's up,
+  vertex AO, per-texel lumps with dark needles between them), for the 3D LODs and the impostors; bare deciduous twigs and branches a 40 % dusting. Same shader, same cost on HIGH and LOW.
 - **Height fog** on trees and verge plants (`Foliage.hlsl RallyHeightFog`, `_RallyHeightFog` from `WorldStyleSO`), the
   terrain's valley / coastal haze (landscape item 8).
 
@@ -913,6 +1075,38 @@ which reads per-instance SH arrays under instancing.
 
 ### Lit windows (2026-12-10)
 After dark `Rally/House` lights a share of the windows: `Core/WindowLights.Share(local time, exposure EV)` (0 above EV 10.5, full below EV 8; by hour 0.22 at midnight, 0.06 at 03:00, 0.35 at 06:30, 0.60 at 20:00), set by `SkyAndTime` as the global `_WindowLights`. Each window is on when its own hash (column, storey, the face's length, wall colour and trim, rounded to whole steps so interpolation noise cannot make static inside a window) is under the share; colour warm bulb / cool LED / blue TV; emissive 0.12 before fog, brought up by the night's post exposure.
+
+### Christmas lights (2026-12-11, `tasks/plan_20261211_christmas_lights.md`)
+In the Norwegian Christmas season, after dark, some homes show lights in their windows and a few gardens a lit spruce.
+- **Season** (`Core/ChristmasSeason`, pure, tested): 0 before the first Sunday of Advent (the Sunday 27 Nov – 3 Dec), half
+  of the decorations up on it, all by Lucia (13 Dec), all to Epiphany (helligtrekongersdag, 6 Jan), none after
+  tjugendedagen (13 Jan). Each house, window and tree has its own rank, so streets fill and empty gradually. They burn only
+  after dark: `WindowLights.Darkness` (the lit windows' exposure gate, 0 above EV 10.5, 1 under EV 8), each light at its
+  own point of the dusk. `SkyAndTime` sets the global `_Xmas` = (season, darkness). `&xmas=1` forces the season whatever
+  the date, `&xmas=0` turns it off (the A/B for frame time).
+- **Windows** (`Rally/House`): `ChristmasDecor.WindowVariant` (OSM id) puts a variant into the wall code (+2048 × v): 20 %
+  of houses (detached, terraced, farmhouses; v 1–3) and every apartment block (v 4–7); offices, shops, barns, sheds,
+  cabins and churches none. In a decorated house about one window in 4.5 holds a light, in a block one in 14 (each flat
+  is a home). Either an **adventsstake** (seven warm bulbs rising to the middle on a triangle bridge on the sill) or, in
+  35 %, an **adventsstjerne** (a five-point paper star hanging high, brightest at its heart); the room light behind dims.
+  Each bulb is a Gaussian that widens with the pixel and keeps its energy, so far away the stake is a soft warm smudge,
+  not shimmer. No geometry; the branch runs only for decorated windows.
+- **Garden spruces** (`World/ChristmasDecor`, `Resources/GardenSpruce`): 8 % of detached houses and farmhouses want one;
+  `PlaceSpruces` tries towards the nearest road first (a front garden, seen from the car), then round the house: the trunk
+  3–10 m from the house's outline box, the crown clear of other house boxes by 1 m and of a road's shoulder by 1.5 m
+  (driveways are service roads), slope under 0.35, not in the fjord, not within 15 m of the tile's edge (the next tile's
+  houses are unknown there). 2–4 m tall, five whorl skirts; one mesh per tile, a child of the houses object, put on the drawn
+  ground in the vertex shader (TerrainGround.hlsl, like the verge plants), active only in the season
+  (`ChristmasDecor.Sync`, every frame). Bulbs are drawn in `Rally/GardenSpruce`'s fragment shader (a jittered grid over the
+  skirts, warm white, coloured on a quarter of the trees, a slow slight twinkle; an even glow when the bulbs are under a
+  few pixels); `Rally/GardenSprucePool` (submesh 1, Transparent−50, additive like the street lights' pools) puts a warm
+  pool on the ground under each. Unlit and standing by day in the season, gone outside it. No colliders (they stand in
+  gardens). The overlay log names the first few (`N garden spruces (Christmas season), first at (tree / nearest road)`).
+- **Cost**: a tree is 259 vertices (trunk, five skirts, pool); Lillehammer's tiles hold 1–81 spruces (60 in the town tile),
+  so at most ~21 000 vertices and two draws (plus one shadow draw) per visible house tile, none outside the season. The
+  window branch runs only on decorated windows' pixels (seven Gaussians). A frame-time A/B (`&xmas=0`, ABBA, 3200×1800 at
+  Lillehammer 15 Dec 18:00) could not resolve it on the agents' shared GTX 1060 (GPU at 67–99 %, medians 100–150 ms
+  swinging with the other loads; the season-on runs were not slower).
 
 ### Landscape look (2026-12-10, `tasks/landscape_look_20261210.md`)
 
@@ -1134,8 +1328,14 @@ the carve and scatter run on the main thread (Burst, one tile per frame).
   and middle/high alpine (sparse tufts, no bushes).
 - **Drawing (`VergeMesh`, `VergeLayer`, `Resources/Verge/Verge.shader`):** one mesh and one renderer per cell: herbs within
   130 m, bushes within 260 m of the camera (nearest first, at most 3 a frame while `WorkBudget` lasts; dropped 40 m further out; a
-  cell waits for its tile's overlay, `TileWorld.FeaturesIn`). Herbs are two crossed cards, bushes three at 60° plus an
-  inner one, from `Resources/Verge/VergeAtlas.png` (8 × 8 cells of 128 px, painted by `Editor/VergeTextures`, menu Rally →
+  cell waits for its tile's overlay, `TileWorld.FeaturesIn`). Herbs are two crossed cards (60–120° apart, the picture
+  either way round). Bushes are built from their seed (`VergePlant.Seed`, a hash of the lattice point; `VergeMesh.Bush`,
+  2026-12-11, was a fixed star of three cards at 60° plus an inner one): 3–6 cards (~4.4 on average) at uneven yaws, each
+  with its own width, height, tilt (to 24°, splayed outwards), offset from the root, mirroring and a ±10 % shade / warm–cool
+  shift, and a lean of the whole plant. Multi-stemmed bushes (willow,
+  hazel, raspberry, dog rose, dwarf birch, bog myrtle) splay widest; saplings (birch, grey alder, rowan) get 1–3 raised
+  crown cards (the picture above its stem, raised and leaning out) over 2–3 full ones; juniper stays a near-upright column. All
+  from `Resources/Verge/VergeAtlas.png` (8 × 8 cells of 128 px, painted by `Editor/VergeTextures`, menu Rally →
   Build Verge Atlas; mip coverage preserved). The vertex shader puts each plant on the drawn ground at its root
   (`TerrainGround.hlsl`), so re-carves and fine tiles need no rebuild; it thins the plants by rank with distance and
   shrinks them before they go; wind on the tops; the shader picks the fade range and wind by the vertex alpha (herb / bush); cells within 80 m cast shadows and the shadow pass collapses the herbs, so only bushes cast. Plain MeshRenderers: no compute, no
@@ -1180,7 +1380,7 @@ its move: **walks across** (30 %; bolts in leaps from a car closer than 25 m at 
 ballistic leaps (30 %), **trots to the edge and leaps into the road** (20 %, a 1.1 m high leap) or **walks in** (20 %); the
 last two stand in the road 3-9 s, or until the car crawls up within 20 m under 11 km/h, then walk on (a fast car closer
 than 25 m makes them bolt). Without the stretches (NVDB and the bundle unavailable) or without one along the sector: no
-moose. A hit costs 20 s and hits the car like a 500 kg wall (damage, speed loss); the moose then leaps off the road.
+moose. A hit costs 20 s, slows the car and damages its front as a 500 kg knock (see "A struck animal" below).
 
 **Muskox planning.** Independent of NVDB: `SpawnRules.InMuskoxArea` is a polygon in UTM 33 round the Dovrefjell range
 (Dovrefjell–Sunndalsfjella national park and surroundings, where the herd brought from Greenland in 1932-53 lives, ~300
@@ -1213,6 +1413,163 @@ kinematics so the lowest hoof is on the ground (plus the leap height). `AnimalVi
 its position, turns it towards its direction of travel and applies the pose (one `SkinnedMeshRenderer` and twelve bone
 rotations per animal; four meshes shared by all). Check pictures: `Rally/Render Moose Previews`.
 
+**A struck animal (2026-12-11).** Owner: "If an animal is hit (muskox, moose, raindeer etc) it should splat blood and die on
+the ground." `CrossingActor` decides it on the hit (disc test as before): at **15 km/h or more** (`KillSpeed`) the animal is
+**dead** (`ActorState.Dead`); slower, a nudge, it staggers a step along the car's travel and flees as before. A dead animal
+is thrown along the car's velocity, out to the side it was struck on (0.3 rad for a square blow, up to 0.8 glancing), at
+v·M/(M+m) with the car as 1 300 kg (capped at 14 m/s): a short hop (up to 0.4 m), then it tumbles and slides to rest
+(friction 1 g) while it slews round a little — about 4 m at 30 km/h, 13 m at 60, 18 m at 100 for a moose; a 380 kg muskox
+a little further. It falls over the first 0.7 s onto the side it is thrown to (`FallPhase`, `FallSide`), faster as it goes;
+`AnimalGait` rolls the body bone to ±90° (`AnimalPose.Roll`), the legs go limp and splay, the head sinks to the ground, and
+the lift comes from forward kinematics and the flank (`AnimalRig.SideRest`), so neither hooves nor body go through the
+ground; `AnimalView` lies it flat on the slope (the ground normal from four heights). It **stays** until 1 500 m behind
+the car (`ActorManager.DeadKeepBehind`) or a restart. Every live animal within 60 m of the death bolts or gallops straight
+away from it (a muskox herd scatters). **The body is an obstacle** for the car the way the living animal was — the sim's
+disc, not a PhysX collider (the car ignores the Actors layer so that hits are never counted twice): driving into it above
+2 m/s raises one `ActorManager.Bump` per pass, and the car's springs kick, it keeps 88 % of its speed, the front takes a
+light knock (a quarter of the animal's mass at half the speed) and the thud plays, with no time penalty. A wall would stop
+a car dead on a body it cannot see in time; passing through would make it scenery. **Blood** (`Actors/AnimalBlood`): a
+burst of 16-44 dark red droplets and four mist puffs at chest height, thrown along the car's travel (an instance of the
+exhaust's `Rally/Smoke` material, ~0.75 s); a ragged splat on the ground where it was struck, stretched along the throw, and
+a pool spreading under the body over 30 s once it lies still — `Rally/RoadMark` vertex-colour discs (three rings, a ragged
+rim, the centre most opaque) laid on the ground's heights, darkening as they soak in over the first minute and fading out
+between 2 and 6 minutes; at most 12, cleared on a restart. No gore and no parts. **Sound**: `CarAudio.Impact` plays the
+thud (which an animal hit did not play before) with a short wet slap over it on a fatal hit. **Rooms**: the animals are
+planned from the seed, but each client runs its own and only its own car touches them; a death is local, a friend's copy
+of the animal lives on unless they hit it too. Nothing is sent. **The car** (owner 2026-12-11: hitting an animal should
+slow the car and damage its front): a kill is a perfectly inelastic knock — the car keeps M/(M+m) of its speed
+(`CarSim.ApplyAnimalHit`; a 1 180 kg Porsche keeps 70 % after a moose, 76 % after a muskox, a 2 100 kg pickup 81 %), a nudge
+only 15 % of that loss; the front takes `CarDamage.Apply` with the animal's mass at the closing speed (radiator leak from
+~30 km/h for a moose, the engine misfiring, lights and glass, a burst front tyre from ~85 km/h), but `CarDamage.ApplyAnimal`
+leaves the engine at most at 0.9 and never sets it wrecked: an animal alone never retires the car (before 2026-12-11 the
+hit took no speed off at all and a fast one on a hurt engine could wreck it). **Debug links**: `&moose` puts three moose standing in
+the road at 250, 650 and 1 050 m of the stage, `&muskox` a bull in the road beside a grazing herd of five (at 300 m, or
+1 450 m with `&moose`); they move at a twentieth of their speed, so a car driven straight at them hits them. Also fixed:
+`AnimalView` set its local position under `TileWorld.Root` from the world-frame position, so after a FloatingOrigin
+rebase (every 2 km) a live animal was drawn 2 km off; it now sets the world position. Tests:
+`Tests/EditMode/Actors/ActorsTests.cs` (nudge, kill and throw, throw by speed and mass, fall side, bumps, herd scatter, the
+dead pose).
+
+## Reindeer (and Rudolph), bears and wolves (2026-12-11, plan_20261211_wildlife)
+
+Owner: "Add a probability for seeing reindeers in the reindeer areas in norway. During december a few (5%) of these should
+have a red shining nose(Rudulf). Similarly bears and wolfs should be possible to see in the corresponding areas. Bears are
+not seen in winter." Three new kinds (`ActorKind.Reindeer`, `Bear`, `Wolf`) on the same contract as the moose and muskox:
+`ActorSpec` row, seeded plans, the `CrossingActor` sim (they run on the ground: no leaps, a gallop across or away), a
+procedural mesh, a gait style, and the hit path of "A struck animal" above.
+
+**Official areas** (since 2026-12-11; `bake/bake_wildlife.py` → `data/wildlife/areas.gtwa`, ~0.3 MB, manifest group
+`wildlife`, read by `Actors/WildlifeMap`; the game loads it before the first sector is planned, `CreateRoute`, and logs
+`wildlife: areas from the bundle …`; each plan line ends with `bundle areas` or `built-in areas`). All open data (NLOD) via
+Geonorge, simplified to 250 m and clipped to the mainland outline:
+- reindeer herding: Landbruksdirektoratet's six Sámi reindeer herding areas (*Reindrift – Reinbeiteområde*; Finnmark = Vest-
+  and Øst-Finnmark, Y and Z) plus the seasonal pastures south of them (tame-reindeer herding round Fram, Vågå, Lom, Filefjell,
+  Trollheimen);
+- the five seasonal pastures (*Reindrift – Årstidsbeite*: vår-, sommer-, høst-, høstvinter- and vinterbeite). With them a herd's
+  season factor is 1 in the pasture of the month's season and 0.25 elsewhere in the herding area (`WildlifeRules.HerdSeason`),
+  instead of the month factor: inland Finnmark (Karasjok, Kautokeino) is full in winter and a quarter in summer, the summer
+  coast the other way round. Months (the data has no dates; the game's reading of the reindeer year): winter January–March,
+  spring April–May, summer June–August, autumn September–October, autumn-winter November–December;
+- wild reindeer: Miljødirektoratet's 24 wild reindeer areas (*Villreinområder*, function *leveområde*);
+- bears: Miljødirektoratet's bear management areas (*Forvaltningsområder for rovdyr*, `bjorn_forvaltningsomrade`: the regional
+  carnivore boards' priority / breeding areas) at the full rate, and within 30 km of them at 0.35 (bears roam out of them; a
+  game choice). Rovbase observations are not used (no download or open licence for redistribution, see the plan);
+- wolves: the wolf zone (`ulv_forvaltningsomrade`, ulvesonen).
+
+**Built-in areas** (`Actors/WildlifeAreas`, used only when the bundle has no `wildlife` group: an older bundle, no bundle, the
+editor without a data folder; simplified lat/lon polygons drawn from public knowledge, accurate to ~10-30 km):
+- reindeer herding (semi-domestic, Landbruksdirektoratet's reinbeiteområder): everything north of a line from the Swedish
+  border south of Femunden over Rendalen, Tolga, Holtålen, Oppdal–Trollheimen to the coast north of Kristiansund (Finnmark,
+  Troms, Nordland, Trøndelag and the southern Sámi districts round Femunden); the coast and islands are not cut out;
+- the Finnmark core (Finnmark county), where herds are most often on the road;
+- wild reindeer (villreinområder): Hardangervidda, Setesdal Ryfylke, Setesdal Austhei, Nordfjella zone 2 (zone 1 was culled
+  in 2017-18 for CWD), Ottadalen, Snøhetta, Rondane, Knutshø, Forollhogna;
+- bears (regular presence): Pasvik/Sør-Varanger, inner Finnmark (Karasjok, Anárjohka, Tana inland), inner Troms and
+  Nordland along the Swedish border, Nord-Trøndelag east (Lierne, Røyrvik), Hedmark east (Trysil, Engerdal, Åmot,
+  Stor-Elvdal, Rendalen);
+- the wolf zone (ulvesonen): eastern Østfold and Akershus and Hedmark along the Swedish border north to Elverum, Åmot and
+  Trysil; a lone wanderer anywhere else in Norway at a very low rate.
+
+**Rates** (`Actors/WildlifeRules`; encounters per 100 km of road at the default density 2, on an open road; a reindeer
+encounter is a herd): reindeer **30** in Finnmark, **10** elsewhere in the herding areas, **4** in the wild reindeer areas
+above ~900 m (a fifth below 700 m: they keep above the tree line); bears **1.2** in the bear regions (bundle: management areas, 0.42 in the 30 km fringe); wolves **0.8** in the
+wolf zone, **0.03** elsewhere. Times **season** — reindeer 1 from December to April, 0.9 in May, 0.5 in June–August (up on
+the summer pastures), 0.8 in September–November (wild reindeer always; herds only without the bundle's pastures, see above); bears **0 in the den season**, latitude-adjusted
+(`WildlifeRules.BearInDen`: in from ~5 November at 60° N to ~15 October at 70° N, out from ~15 April at 60° to ~5 May at
+70°) — and **light** from the sun's elevation at the sector start (day > 6°, twilight −6…6°, night): reindeer 1 / 1.2 / 0.7,
+bears 0.5 / 1.5 / 1, wolves 0.3 / 1.5 / 1.2. So at dusk in July a bear in Trysil is ~1.8 per 100 km, a wolf in Hedmark at
+dusk ~1.2, and in Finnmark's polar night a herd about every 5 km. **Road type** does not matter (owner 2026-12-11: animals stray where they are distributed, independent of roads): a town street or a motorway inside an area sees them as often as a forest road; only tunnels drop a plan (`ActorManager.Accept`).
+
+**Planning** (`WildlifeRules.Plan`, called from `GameController.PlanWildlife` for each sector beside the muskox): one pass at
+25 m, each kind with its own seeded stream (adding a kind or an area never moves another kind's animals), a hazard that
+accumulates at the local rate and spawns where it passes an exponential draw (a Poisson process along the road), at least
+400 m (reindeer) / 3 km (bears, wolves) apart. The game time is read when the sector is planned (`Sky.Utc`, Norwegian
+local time), so the players of a room with the same link and time meet the same animals.
+- **Reindeer**: herds of 3–15; 45 % walk into the road and **stand on it** 8–25 s, spread across both lanes (they walk on
+  when the car crawls up within 20 m, bolt from a fast car closer than 25 m), 35 % cross one by one, 20 % graze on the verge
+  8–60 m off and bunch up to watch the car. A hit scatters the rest of the herd at a gallop.
+- **Bear**: alone; 55 % ambles across, 30 % forages at the forest edge 18–45 m off and then watches the car (a fast car sends
+  it galloping off), 15 % walks into the road and stands 4–10 s.
+- **Wolf**: alone (60 %) or a pair; 60 % trot across, 20 % gallop across, 20 % stand at the verge 15–60 m off and watch, then run.
+
+**Rudolph**: in December 5 % of the reindeer (each its own seeded draw, `WildlifeRules.Rudolph`) have a glowing red nose
+— `AnimalView.AddRedNose` puts an emissive red ball on the tip of the muzzle and an additive halo round it that faces the
+camera, both children of the head bone, using `Rally/AnimalGlow` (`Actors/Resources/Animals/Glow.shader`): the halo is
+faint by day and bright at night (the window lights' darkness, `_Xmas.y`), and both pulse a little (~0.7 Hz). `&rudolph`
+gives every reindeer the nose.
+
+**Looks** (procedural like the moose; `AnimalMesh` tubes, vertex colours, `Rally/Fur`, 12 bones, ~1.5–2.5k triangles):
+`ReindeerMesh` ~1.1 m at the shoulder, compact body, the neck carried forward with the pale shaggy mane, grey-brown back
+and flanks, pale neck and belly, the white rump patch and tail, dark legs with a pale band over the big hooves, a dark
+muzzle, curved antlers with a brow tine on **both sexes** (cows' 60 % the size); `BearMesh` ~1 m at the shoulder hump, a
+heavy round body, big broad head with a lighter snout, small round ears, thick legs on plantigrade paws, dark brown with
+grizzled paler tips over the back; `WolfMesh` ~0.8 m at the shoulder, slim with a deep chest and tucked waist, long legs,
+pointed ears, long muzzle, bushy low tail, grey with a dark saddle and cream belly, legs and muzzle. Gaits
+(`AnimalGait`): the reindeer walks, trots and gallops; the bear shuffles slowly (short strides, head low, the body rolling
+side to side, `Style.Sway`); the wolf's travelling gait is the trot. **Hits**: reindeer 100 kg / +15 s, bear 200 kg / +25 s,
+wolf 40 kg / +10 s (speed loss and front damage by the mass, as for the moose; blood stains scale with the mass).
+**Debug links**: `&reindeer` (a herd of eight standing in the road; in December its leader is Rudolph), `&bear`, `&wolf`
+(a pair), `&rudolph` (every reindeer red-nosed; adds the herd), standing in the road from 120 m (in sight of the start line), 400 m apart, after any `&moose` / `&muskox` animals.
+Previews: `Rally/Render Moose Previews` also renders the three kinds and `rudolph_day` / `rudolph_night`. Tests:
+`Tests/EditMode/Actors/WildlifeTests.cs` (areas, den season, reindeer season, light, Rudolph's 5 % in December only, planned
+rates against the stated ones, seeding and independent streams, herd sizes, road factor and `Accept`, ground runners, hit
+masses, feet on the ground, mesh sizes).
+
+## Animals in free drive (2026-12-11, plan_20261211_free_drive_animals)
+
+Owner: "Yes also in free drive". Free drive (`?drive=LAT,LON`, FREE DRIVE HERE) has no stage line (`RoadNetworkRoute`: no `S`,
+`SampleAtDistance` is the start), so the animals are planned on the **road graph around the car** instead of along a route:
+- **Sectors** (`Gameplay/FreeDriveSectors`, pure): every 0.5 s the car is placed on its junction-to-junction `RoadLink`
+  (tracked from frame to frame; `RoadGraph.NearestLink(…, withBarred: true)` only when lost and a road is near, `AnyNear`: trunk roads like the E6 are `Barred` for stages but count here) and turned the way it faces; then a Dijkstra along the
+  links ahead plans **2 km of the straightest road** and the **junctions' branches** (a branch costs 1200 m × (1 − cos turn) / 2
+  more: a T junction's arms get ~1.4 km, a fork almost straight on nearly all of it), plus 100 m behind the car. Each link is
+  cut into equal sectors of ~1 km along its canonical direction (from the smaller node key). **Tunnel links** are passed
+  through but never planned. A sector nobody wants any more is **retired once 1.6 km away** — beyond the 1.5 km a dead animal
+  is kept, so no sector is planned twice while one of its animals is about.
+- **The same rules as a stage**: each new sector goes through the stage's own `PlanSector` (muskox range, reindeer / bear /
+  wolf areas, seasons, light at planning, Rudolph, NVDB 291 stretches for the moose, `ActorDensity`) with the range
+  `FreeSector.PlanFrom..PlanTo` (100 m before, 25 m past: the planners' own start/finish margins then cover exactly the
+  sector), so the rate along the road is a stage's (EditMode, 1000 km: reindeer herds 36.5 vs 35.4, moose 296 vs 299, muskox
+  herds 71.7 vs 70.8 per 100 km). The road-type thinning (`Accept`: posted limit) and the hit, death, blood, bump and speed
+  loss are the same code.
+- **Seeded by the road**: sector key and seed are a hash of the OSM way and both junction keys (UTM to the cm; links are built
+  per road region, so they do not depend on load order), plus the sector index — never the time, the visit or the link's
+  seed. The same road gives the same animals either way round, on every visit and to everyone in a room (free drive is a room
+  route: `?drive=`); the light and season are read when the sector is planned, as on a stage.
+- **Spawning** (`ActorManager.AddPlaced`): free-drive plans carry their own world road point (shifted on rebases). One comes
+  out when the car is **150–350 m** from it and it is not behind the car (it waits for a U-turn), never right beside the car;
+  a live one is retired **450 m** away (dead: 1.5 km); a retired sector's waiting plans are dropped (`ForgetSector`). The
+  cap is the stage's: what is within 350 m.
+- **No tunnels**: `Accept` refuses a road point in a tunnel (stages too). Motorways are thinned by the posted limit as on a
+  stage (reindeer 0.15, bears/wolves 0.1 at 100+ km/h), not banned: `RoadLink.Barred` also marks trunk roads like the E6.
+- **No clock**: `GameFlow.OnHit` adds no penalty in free drive and the hit text drops "+N s"; damage, speed loss, blood and the
+  bump are unchanged.
+- **Debug links** `&moose` / `&muskox` / `&reindeer` / `&bear` / `&wolf` / `&rudolph` work in free drive: the stage's groups
+  along the straightest road ahead of the start (`FreeDriveSectors.PathAhead`), the first from 200 m.
+- `&bench` drives free drive too: `ScriptedDriver` steers along the nearest road's tangent the way the car faces.
+Log lines: `free drive: N road sectors planned ahead (… km, … animals)`, the planners' `actors: … planned in sector k`, and
+`actors: a reindeer comes out 349 m from the car (WalkAndStand)`. Tests: `Tests/EditMode/Gameplay/FreeDriveAnimalTests.cs`.
+
 ## Time of day and the light (2026-12-09, plan_20261209_seasons_daylight_weather phase 1)
 
 - **Clock**: `TimeChoice` (Core/SceneTime.cs) is NOW (the real time), DAWN / NOON / DUSK / NIGHT of today (Oslo date) at the
@@ -1236,7 +1593,7 @@ rotations per animal; four meshes shared by all). Check pictures: `Rally/Render 
   the sky is taken down by half of it (`_SkyDim`) so the night sky stays dark; `_SceneDark` (1 − ambient share) fades the
   built-in day light of Rally/Water (its glow, the baked sky reflection, foam) and of the sign sheeting. Phases: day ≥ 6°, golden, civil (−0.833…−6°), nautical, astronomical, night.
 - **One owner**: `SkyAndTime` writes the sun light (rotation, colour, intensity, shadow strength; off under the horizon),
-  ambient, `RenderSettings.fogColor`, `_SunDir`/`_SunColor`/`_SkyDay` and the exposure every frame, and publishes
+  ambient (the trilight colours; the engine builds the ambient probe from them, in the player too), `RenderSettings.fogColor`, `_SunDir`/`_SunColor`/`_SkyDay` and the exposure every frame, and publishes
   `SceneState.Current`. The terrain's valley fog uses the scene fog colour (`unity_FogColor`) instead of its fixed day grey.
 - **Headlights** (2026-12-10: "light up the road a couple of hundred meters"): `CarEffects` gives each car two spots at
   the front corners of its body box when the prefab has none (no shadows), set from `Core/HeadlightBeam` (every number in
@@ -1350,6 +1707,73 @@ rotations per animal; four meshes shared by all). Check pictures: `Rally/Render 
   cover = smoothstep(t), leafless = smoothstep(t + w)). TerrainClipmap puts season snow into the snow layer and scales the
   others by (1 − snow), patchy by UTM-anchored noise, none on slopes past ~45°, and darkens forest land past the trees' 900 m
   draw distance (crowns over the snow); Verge.shader collapses plants under snow
-  (per-plant hash) and browns / halves them while dormant; Tree.shader thins the foliage of `_Deciduous` materials (birch,
-  mountain birch, shrub; VegetationRenderer sets it on its copies) to a twig haze in every pass and adds season snow on all
-  trees. Roads, roofs, lakes unchanged.
+  (per-plant hash) and browns / halves them while dormant; the deciduous bushes and saplings stay, above the snow too,
+  and lose their leaves with the trees (`RallyLeafOff`, 2026-12-11): an open fan of dark twigs from the root
+  (`Verge.shader BushTwigs`) instead of a leafy or brown ball; the juniper (colour alpha 0.5 in `VergeMesh`) stays green; Tree.shader replaces the
+  foliage of `_Deciduous` materials (birch, mountain birch, shrub; VegetationRenderer sets it on its copies) with twigs in
+  every pass and puts the snow load (`_TreeSnow`, `Core/TreeWinter`) on the crowns (see Forest, "Bare in winter").
+  Roads, roofs, lakes unchanged.
+- **Snow line and glaciers** (2026-12-11, `Core/SnowLine.cs`, `tasks/plan_20261211_snow_line_glaciers.md`; owner: Norway's summer
+  snow line is about 2000 m, Rondane is bare in July): the height above which the mountains are white, by date and latitude.
+  Summer 2200 m up to 62 °N (above Rondane's 2178 m, under Jotunheimen's 2300–2469 m tops), 130 m lower per degree north
+  (Troms ~1250 m, Finnmark ~1100 m, never under 1000 m). Through a southern year: 600 m in winter, 900 m mid-May, 1600 m by
+  20 June, the summer line 10 July – late August, 1500 m by 20 September, 900 m mid-October, 600 m mid-November; the heights
+  scale with the summer line, the north melts 1.5 days/° later and whitens as much earlier; smoothstep between the points.
+  `GameController.Snow` eases it into the global `_SnowLineM` (+ `WorldStyle.SnowLineOffset`) and `TileWorld.SetSnowLine`.
+  TerrainClipmap and TerrainFar draw snow above it with the same rule (`RallyLineSnow`, `SnowSeason.hlsl`: a ±80 m ragged edge
+  in world noise, none on faces past ~45°); it replaced the clipmap material's fixed `_SnowLine` (tree line + 300 m at 61 °N
+  all year: ~1350 m, so Rondane was white in July). The splat bakes snow only above the summer line (`LandcoverSplat.SnowLine`
+  = `SnowLine.Summer`). The season's window (`_SnowSeason`) still whitens everything below in winter.
+  Glaciers: OSM `natural=glacier` (ways and multipolygon relations; `glacier:type` icefield / snowfield are the same tag) is the
+  land-cover class `Glacier` (priority 8, under water): baked full snow all year, no trees (SR16 forest under it included), no
+  verge plants (`VergeRules.Bare`). The clipmap draws the baked snow weight as blue-white ice with stretched crevasse streaks and
+  grey dirty ice in its outer metres where no fresh snow lies (steepest faces stay rock). The car drives on a glacier and above
+  the snow line as on off-road snow: `ISnowGround.SnowAt` (TileWorld: the coarse tile's cover class, else the height over the
+  line) raises CarPowder's cover (powder, no mud). Data: Overpass query version 5 (`overpass5:`; ways in `AreaNatural`,
+  relations with the lakes' outline limit, so Jostedalsbreen comes only from the bundle); `bake_osm.py` puts glacier ways in
+  `osml` and cuts glacier relations at the cell edges and through their nunataks (`huge_pieces`), since the game reads one outer
+  ring per area. Far terrain: `bake/bake_farice.py` → `data/farice/<I>_<J>.gtdm` (the far grid, cover in percent, 82 tiles
+  with a glacier, 406 kB), manifest group `farice` → `BundleSource.FarIce` → the far heightmap's G channel (RGHalf).
+  `TrackBake.Generator` 3. Tests: `SnowLineTests`, `GlacierTests`.
+
+## Ground fog over lakes, bogs and valley floors (2026-12-11, `tasks/ground_fog_20261211.md`)
+
+Owner: "When weather conditions permit, add a little fog over lakes, steppes, in valleys". Norway has no steppes; read as
+open flat low ground: bogs (myr), wet meadows and fields on valley floors. Thin radiation and steam fog, a few metres to a
+few tens of metres thick, lying in patches that drift slowly with the wind; atmosphere, not a visibility hazard.
+
+- **When** (`Core/GroundFog.cs`, pure, `Tests/EditMode/Core/GroundFogTests.cs`): two amounts 0..1, the product of factors
+  shown in the debug window. *Land* (radiation fog): calm (1 under 1.5 m/s, 0 from 4 m/s) × dry (no fog from 1 mm/h) ×
+  humid (MET `relative_humidity` 70 → 95 %; 0.8 where unknown: climate, chosen skies) × clear (low cloud stops the ground
+  cooling: ×0.15 under a closed low deck) × time (rising from 16:30 to 21:00 solar time, all night, gone by 13:00, and burnt
+  off as the sun climbs from 5° to 18°) × season (late September 1, late March 0.3); MET's own `fog_area_fraction` counts
+  too. *Water*: the land's fog, or steam fog when open water is 6–14 °C warmer than the air (water ~17 °C in mid-August,
+  never under 4 °C; the air from the forecast, else a climate guess for the date and hour), wind up to ~6 m/s — autumn
+  evenings and mornings over lakes, frost smoke over open water in a cold winter (the sea, fjords, rivers and lakes not yet
+  frozen; a frozen lake has the land's fog only, see G below). `&fog=0..1`
+  (`on`/`off`) forces both amounts for screenshots.
+- **Where** (`World/GroundFogField.cs`, `Tests/EditMode/World/GroundFogFieldTests.cs`): a 256 × 256 RGBA half-float texture
+  of 32 m texels (8 km) around the car, rebuilt when the car is 1 km from its centre or more coarse tiles have loaded (checked
+  every 15 s; 8 rows a frame, then one filter a frame, then the upload: ~40 steps, the longest about 7–20 ms in a dev build), from the coarse tiles' untouched DTM and the cover class
+  LandcoverSplat wrote. R land source: bog 1, field/pasture 0.7, open land 0.45, scrub 0.35, forest and housing 0.2, rock 0,
+  and valley floors up to 0.85 (ground 5 → 60 m under the mean within ~640 m: cold air pools there); G water: OSM water and
+  the sea (ground under 0.8 m), but not a frozen lake (`TileWorld.FrozenLake`, the car's lake-ice rule): that texel counts as
+  open land (R 0.45, radiation fog over the snow), and the field rebuilds when `TileWorld.LakeIceFrom` moves 25 m or more; B the pool's base, the lowest ground within ~130 m smoothed (on a lake its surface), so the
+  fog lies flat in a hollow and thins out up the sides; A the thickness scale, 5 m on flat ground to 24 m in a deep valley.
+  Unloaded ground is no source.
+- **How** (`Presentation/GroundFogPass.cs`, `Presentation/Resources/GroundFog/GroundFog.shader`): one full-screen triangle
+  blended over the frame before post-processing, injected from script on each game camera (no renderer asset change),
+  reading only the depth texture (no `ConfigureInput`: asking for depth again switched URP to a depth prepass with depth
+  priming and lost road ribbons and walls), with the camera's own inverse view-projection and the fog colour passed in. Per pixel the view ray's optical depth through density(y) = 0.005/m × source × patch ×
+  e^-(y − base)/H is integrated analytically over 4 segments, each with its own field sample, so a car inside a valley
+  pool sees the fog around it and a view from above sees it lying on the lake. Water writes no depth: a ray that ends
+  under the base (a lake bed) stops at the base. Patches are value noise in UTM (256 m and 64 m) drifting at half the wind
+  speed (0.3–3 m/s), covering more ground as the amount rises; the colour is the scene's fog colour, a little lifted, plus
+  the sun's light scattered forward (gold towards a dawn sun, dark at night). Capped at 80 % so the road ahead stays
+  readable. Fades over ~3 s, off in tunnels; at amount 0 no field is built and no pass drawn.
+- **Cost**: one full-screen pass with 4 field samples per pixel, only while there is fog. A/B in the browser at 2560×1440,
+  HIGH, GTX 1060, ABBA with `&fog=1` / `&fog=0` at Otta: 54.2 / 55.3 ms vs 54.8 / 53.8 ms average frame — not measurable
+  there (the frame was bound elsewhere), so under the ~1 ms threshold for a QUALITY step and none was added. The field build
+  costs ~40–60 ms spread over ~43 frames (longest step 6–12 ms in a dev build) when the car moves 1 km or tiles arrive.
+- **Checked** in the browser (dev build, isolated headless Chrome, GTX 1060, 2026-09-20 07:45, CLEAR): the valley pool at Otta,
+  mist on Mjøsa from Gjøvik, a band over Fokstumyra; none at noon in July; none on an overcast 4 m/s dawn (debug window).

@@ -66,7 +66,7 @@ namespace Rally.Tests.Edit.Vehicle
             Assert.Greater(winter, studded * 1.25f, "on ice the studs are clearly best");
             Assert.Greater(summer, winter * 1.9f, "summer tyres on ice: about twice the winter tyres' distance");
             Assert.Greater(studded, dry * 2.5f);
-            Assert.Greater(summerSnow, winter * 1.1f, "summer tyres on snow stop worse than winter tyres on ice");
+            Assert.Less(summerSnow, summer, "summer tyres stop better on snow than on an icy road");   // owner 2026-12-11: icy roads halfway to lake ice
         }
 
         [Test]

@@ -6,10 +6,15 @@ using Rally.Core;
 namespace Rally.Geo
 {
     /// <summary>
-    /// Port of cache.js <c>createCache</c>: every geodata answer (DEM tiles, Overpass, NVDB, SR16, OSRM,
-    /// map tiles) is stored under its canonical URL with a byte budget (at most 32 GB, keeping 10 % of the disk free) and least-recently-used
-    /// eviction; entries pinned by a saved route (<see cref="Pin"/>) are never evicted. A hit never touches the network, which is both the speed-up and the resilience: a
-    /// place driven once keeps working when a service is down. Parallel asks for one key share one load.
+    /// Port of cache.js <c>createCache</c>: every geodata answer (DEM tiles, Overpass, NVDB, SR16, OSRM, map tiles, bundle cells)
+    /// is stored under its canonical URL and stays on the machine (owner, 2026-12-11: "not removed unless versioning requires it or
+    /// user asks for it"). Nothing is evicted: the only deletions are a damaged entry fetched again, the version sweep
+    /// (<see cref="Sweep"/>, entries no reader asks for any more) and the player's CLEAR (<see cref="Clear"/>,
+    /// <see cref="ClearUnpinned"/>). When the store reaches its write limit (<see cref="Budget"/>: at most 32 GB, never filling the
+    /// disk past 90 %) or refuses a write for lack of room (QuotaExceededError), the cache is <see cref="Full"/>: new answers are
+    /// used but not stored, the game keeps playing from the network, and the HUD suggests CLEAR. Entries pinned by a saved route
+    /// (<see cref="Pin"/>) are what CLEAR KEEP MY ROUTES keeps. A hit never touches the network, which is both the speed-up and
+    /// the resilience: a place driven once keeps working when a service is down. Parallel asks for one key share one load.
     /// </summary>
     public sealed class GeoCache : IGeoCache
     {
@@ -24,7 +29,8 @@ namespace Rally.Geo
         double lastRoomCheck = double.NegativeInfinity;
         long writtenSinceCheck;
         bool checkingRoom;
-        /// <summary>ms between LRU timestamp updates of one entry, so hot keys do not rewrite the store every call.</summary>
+        /// <summary>ms between "last used" timestamp updates of one entry, so hot keys do not rewrite the store every call (the JS game's
+        /// cache.js still evicts by it on the shared origin).</summary>
         public const double TouchEveryMs = 60000;
 
         readonly ICacheBackend backend;
@@ -33,8 +39,11 @@ namespace Rally.Geo
         long budget;
         long cap;                  // the most this cache may hold whatever the room: the constructor's budget, or SetBudget
         long bytes = -1;           // running total, counted on first use
-        Task evicting;
         bool disabled;
+        /// <summary>Writing has stopped: the write limit is reached or the store refused a write for lack of room.</summary>
+        bool full, quotaHit;
+        double fullSince;
+        string fullWhy = "";
 
         public GeoCache(ICacheBackend backend, long budget = DefaultBudget, Func<double> nowMs = null)
         {
@@ -43,12 +52,38 @@ namespace Rally.Geo
             now = nowMs ?? (() => (DateTime.UtcNow - new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc)).TotalMilliseconds);
         }
 
+        /// <summary>The write limit: past it new answers are not stored (nothing stored is deleted).</summary>
         public long Budget => budget;
 
-        public Task SetBudget(long b) { budget = cap = Math.Max(0, b); return Evict(); }
+        /// <summary>True while new answers are not stored (the write limit is reached, or the store said it has no room).</summary>
+        public bool Full => full;
+        /// <summary>Why <see cref="Full"/> ("browser storage full", "32 GB limit reached"); empty when not full.</summary>
+        public string FullWhy => full ? fullWhy : "";
+
+        /// <summary>Set the write limit (tests, tools); nothing is deleted when the cache already holds more: writing stops.</summary>
+        public Task SetBudget(long b)
+        {
+            budget = cap = Math.Max(0, b);
+            if (bytes >= 0) CheckLimit(bytes);
+            return Task.CompletedTask;
+        }
+
+        void MarkFull(string why, bool quota)
+        {
+            quotaHit |= quota;
+            if (full) return;
+            full = true; fullWhy = why; fullSince = now();
+            RallyLog.Warn($"cache: {why}: new map data is used but not stored, nothing stored is deleted (CLEAR in SETTINGS frees room)");
+        }
+
+        void CheckLimit(long ours)
+        {
+            if (ours >= budget) MarkFull($"write limit {budget / 1073741824.0:0.0} GB reached", false);
+            else if (full && !quotaHit) { full = false; RallyLog.Info($"cache: room again ({ours / 1048576} MB of {budget / 1073741824.0:0.0} GB), storing new map data"); }
+        }
 
         /// <summary>
-        /// The budget for the room the store reports: at most <see cref="MaxBudget"/>, and never so much that the disk
+        /// The write limit for the room the store reports: at most <see cref="MaxBudget"/>, and never so much that the disk
         /// drops below 10 % free. With exact disk figures (editor, desktop) that is our bytes + free − 10 % of the
         /// disk; in a browser only the quota is known, so 10 % of the quota stays unused and other data of the
         /// origin counts against it. Both limits apply when both are known; unknown figures do not limit.
@@ -63,7 +98,9 @@ namespace Rally.Geo
             return b;
         }
 
-        /// <summary>Measure the room again and set the budget from it; evicts when the disk filled up meanwhile.</summary>
+        /// <summary>Measure the room again and set the write limit from it; writing stops (nothing is deleted) when the disk filled up
+        /// meanwhile, and starts again when there is room (after a refused write, only once the limit leaves room and
+        /// <see cref="RecheckMs"/> has passed).</summary>
         public async Task RefreshBudget()
         {
             if (checkingRoom || disabled) return;
@@ -80,10 +117,11 @@ namespace Rally.Geo
                     string why = room.DiskTotal > 0 ? $"disk {room.DiskFree / 1073741824.0:0.0} GB free of {room.DiskTotal / 1073741824.0:0.0} GB, 10 % kept free"
                         : room.Quota > 0 ? $"browser quota {room.Quota / 1073741824.0:0.0} GB, {room.OriginUsage / 1073741824.0:0.00} GB used, 10 % kept free"
                         : "disk size unknown";
-                    RallyLog.Info($"cache: budget {next / 1073741824.0:0.0} GB ({why}; at most {MaxBudget / 1073741824} GB)");
+                    RallyLog.Info($"cache: write limit {next / 1073741824.0:0.0} GB ({why}; at most {MaxBudget / 1073741824} GB; nothing is deleted)");
                 }
                 budget = next;
-                if (ours > budget) await Evict();
+                if (quotaHit && ours < budget && now() - fullSince >= RecheckMs) quotaHit = false;   // try writing again, once
+                CheckLimit(ours);
             }
             catch (Exception e) { RallyLog.Info($"cache: could not measure the storage room ({e.Message}); keeping {budget / 1073741824.0:0.0} GB"); }
             finally { checkingRoom = false; }
@@ -165,7 +203,7 @@ namespace Rally.Geo
             if (hit != null)
             {
                 double t = now();
-                if (t - hit.At > TouchEveryMs) { hit.At = t; _ = Touch(hit); }
+                if (t - hit.At > TouchEveryMs && !full) { hit.At = t; _ = Touch(hit); }
                 RallyLog.Info($"cache: hit {kind} {hit.Value.Length / 1024} KB");
                 Count(kind, 0);
                 return hit.Value;
@@ -176,6 +214,8 @@ namespace Rally.Geo
             Count(kind, 1);
             RallyLog.Info($"cache: miss {kind}, fetched {value.Length / 1024} KB in {watch.ElapsedMilliseconds} ms");
             long size = SizeOf(value, isText);
+            if (full) return value;                                       // no room: played from the network, not stored
+            if (bytes >= 0 && bytes + size > budget) { MarkFull($"write limit {budget / 1073741824.0:0.0} GB reached", false); return value; }
             try
             {
                 // Stored first, counted after: the store's total is summed once per session by walking every entry, which in a
@@ -187,8 +227,8 @@ namespace Rally.Geo
                 bytes += size;
                 // The disk fills with other things too: measure again every few minutes and every 256 MB we write.
                 if (writtenSinceCheck >= RecheckBytes || now() - lastRoomCheck >= RecheckMs) await RefreshBudget();
-                else if (bytes > budget) _ = Evict();
             }
+            catch (CacheFullException e) { MarkFull(e.Message, true); }   // once: later answers skip the store until there is room
             catch (Exception e)
             {
                 RallyLog.Info($"cache write skipped for {kind}: {e.Message}");
@@ -224,14 +264,14 @@ namespace Rally.Geo
 
         Task counting;
 
-        /// <summary>The total, summed in the background (once), then the budget checked.</summary>
+        /// <summary>The total, summed in the background (once), then the write limit checked.</summary>
         Task CountLater()
         {
             if (counting != null) return counting;
             return counting = Run();
             async Task Run()
             {
-                try { await Total(); if (bytes > budget) await Evict(); }
+                try { CheckLimit(await Total()); }
                 catch (Exception e) { RallyLog.Info($"cache: size count skipped ({e.Message})"); }
                 finally { counting = null; }
             }
@@ -246,47 +286,16 @@ namespace Rally.Geo
             return bytes;
         }
 
-        Task Evict()
-        {
-            // With a synchronous backend EvictNow completes (and its finally runs) before the assignment
-            // below, so a finished task must not count as "in progress" (cache.js relies on .finally being async).
-            if (evicting != null && !evicting.IsCompleted) return evicting;
-            evicting = EvictNow();
-            return evicting;
-        }
-
-        async Task EvictNow()
-        {
-            try
-            {
-                var list = await backend.ListByAge();
-                long sum = 0;
-                foreach (var e in list) sum += e.Size;
-                int dropped = 0;
-                foreach (var e in list)
-                {
-                    if (sum <= budget) break;
-                    if (e.Pinned) continue;      // a saved route's data stays; it counts towards the budget once, however many routes share it
-                    await backend.Delete(e.Key);
-                    sum -= e.Size;
-                    dropped++;
-                }
-                bytes = sum;
-                if (dropped > 0) RallyLog.Info($"cache: evicted {dropped} entries, {sum / 1048576} MB kept");
-            }
-            finally { evicting = null; }
-        }
-
         public async Task<CacheStats> Stats()
         {
             var list = await backend.ListByAge();
             long sum = 0, pinned = 0;
             foreach (var e in list) { sum += e.Size; if (e.Pinned) pinned += e.Size; }
             bytes = sum;
-            return new CacheStats(list.Count, sum, budget, pinned);
+            return new CacheStats(list.Count, sum, budget, pinned, full);
         }
 
-        /// <summary>Mark the stored entry <paramref name="key"/> as used by saved route <paramref name="id"/>: eviction skips it. False when it is not stored.</summary>
+        /// <summary>Mark the stored entry <paramref name="key"/> as used by saved route <paramref name="id"/>: CLEAR KEEP MY ROUTES keeps it. False when it is not stored.</summary>
         public async Task<bool> Pin(string key, string id)
         {
             if (disabled) return false;
@@ -294,7 +303,7 @@ namespace Rally.Geo
             catch (Exception e) { RallyLog.Info($"cache: pin skipped ({e.Message})"); return false; }
         }
 
-        /// <summary>Saved route <paramref name="id"/> is gone: its entries become plain LRU entries again (nothing is deleted now).</summary>
+        /// <summary>Saved route <paramref name="id"/> is gone: its entries become plain entries again (nothing is deleted).</summary>
         public async Task Unpin(string id)
         {
             if (disabled) return;
@@ -302,10 +311,63 @@ namespace Rally.Geo
             catch (Exception e) { RallyLog.Info($"cache: unpin skipped ({e.Message})"); }
         }
 
+        /// <summary>The player's CLEAR (all): every entry goes, saved routes' downloads too.</summary>
         public async Task Clear()
         {
             await backend.Clear();
             bytes = 0;
+            full = quotaHit = false;
         }
+
+        /// <summary>Keys deleted per store transaction by <see cref="Sweep"/> and <see cref="ClearUnpinned"/>.</summary>
+        public const int DeleteBatch = 200;
+
+        /// <summary>The player's CLEAR KEEP MY ROUTES: every entry no saved route pins goes. Returns the entries deleted.</summary>
+        public async Task<int> ClearUnpinned()
+        {
+            var r = await Sweep(e => !e.Pinned, "cleared by the player, MY ROUTES kept");
+            full = quotaHit = false;
+            return r.Entries;
+        }
+
+        /// <summary>What <see cref="Sweep"/> removed: entries, bytes and the saved routes that had pinned any of them.</summary>
+        public readonly struct SweepResult
+        {
+            public readonly int Entries;
+            public readonly long Bytes;
+            public readonly HashSet<string> Pins;
+            public SweepResult(int entries, long bytes, HashSet<string> pins) { Entries = entries; Bytes = bytes; Pins = pins; }
+        }
+
+        /// <summary>
+        /// Delete every entry <paramref name="obsolete"/> picks, <see cref="DeleteBatch"/> keys per store transaction with
+        /// <paramref name="pause"/> (default: one yield) between batches, so a sweep of thousands of entries does not stall a frame.
+        /// The version sweep (Geo/Cache/CacheVersions) passes entries no reader asks for any more; nothing else is deleted here.
+        /// </summary>
+        public async Task<SweepResult> Sweep(Func<CacheEntryInfo, bool> obsolete, string why, Func<Task> pause = null)
+        {
+            var pins = new HashSet<string>();
+            if (disabled) return new SweepResult(0, 0, pins);
+            var list = await backend.ListByAge();
+            var batch = new List<string>(DeleteBatch);
+            int n = 0;
+            long gone = 0, kept = 0;
+            foreach (var e in list)
+            {
+                if (!obsolete(e)) { kept += e.Size; continue; }
+                batch.Add(e.Key); n++; gone += e.Size;
+                if (e.Pinned) foreach (var p in e.Pins.Split(',')) if (p.Length > 0) pins.Add(p);
+                if (batch.Count < DeleteBatch) continue;
+                await backend.DeleteMany(batch);
+                batch.Clear();
+                await (pause?.Invoke() ?? YieldOnce());
+            }
+            if (batch.Count > 0) await backend.DeleteMany(batch);
+            if (bytes >= 0) bytes = Math.Max(0, bytes - gone);   // answers stored meanwhile stay counted
+            if (n > 0) RallyLog.Info($"cache: removed {n} entries ({gone / 1048576.0:0.0} MB), {why}; {kept / 1048576.0:0.0} MB kept");
+            return new SweepResult(n, gone, pins);
+        }
+
+        static async Task YieldOnce() => await Task.Yield();
     }
 }

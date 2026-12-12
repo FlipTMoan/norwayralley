@@ -38,21 +38,51 @@ mergeInto(LibraryManager.library, {
     try { window.localStorage.setItem(UTF8ToString(keyPtr), UTF8ToString(valuePtr)); } catch (e) { /* quota / private mode */ }
   },
 
-  /** share.js copyText: navigator.clipboard, falling back to a hidden textarea + execCommand. */
+  /**
+   * share.js copyText: navigator.clipboard, falling back to a hidden textarea + execCommand (no async clipboard, an
+   * insecure origin, or writeText refused). Called from a click or key handled in the frame after the browser event:
+   * still within the page's user activation.
+   */
   RallyClipboardWrite: function (textPtr) {
     var text = UTF8ToString(textPtr);
+    function fallback() {
+      var ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try { document.execCommand('copy'); } catch (e) { /* unsupported */ }
+      document.body.removeChild(ta);
+    }
     if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(text).catch(function () {});
+      navigator.clipboard.writeText(text).catch(fallback);
       return;
     }
-    var ta = document.createElement('textarea');
-    ta.value = text;
-    ta.style.position = 'fixed';
-    ta.style.opacity = '0';
-    document.body.appendChild(ta);
-    ta.select();
-    try { document.execCommand('copy'); } catch (e) { /* unsupported */ }
-    document.body.removeChild(ta);
+    fallback();
+  },
+
+  /**
+   * The debug window's fixed facts, once per visit: "page\tbuild\tuserAgent" (page = origin + path, no query; build =
+   * window.rallyBuild, which BuildWeb writes into index.html).
+   */
+  RallyPageInfo__deps: ['$RallyDom'],
+  RallyPageInfo: function () {
+    var page = window.location.origin + window.location.pathname;
+    return RallyDom.cstr(page + '\t' + (window.rallyBuild || '') + '\t' + (navigator.userAgent || ''));
+  },
+
+  /** The wasm heap in bytes (it only grows). */
+  RallyHeapBytes: function () { return HEAPU8.length; },
+
+  /** The position map (K) as "left,top,right,bottom" fractions of the canvas, or "" when it is closed. */
+  RallyMiniRect__deps: ['$RallyDom'],
+  RallyMiniRect: function () {
+    var m = document.getElementById('mini-map'), c = document.getElementById('unity-canvas');
+    if (!m || !c || !m.classList.contains('open')) return RallyDom.cstr('');
+    var r = m.getBoundingClientRect(), b = c.getBoundingClientRect();
+    if (b.width <= 0 || b.height <= 0) return RallyDom.cstr('');
+    return RallyDom.cstr([(r.left - b.left) / b.width, (r.top - b.top) / b.height, (r.right - b.left) / b.width, (r.bottom - b.top) / b.height].join(','));
   },
 
   RallySetTitle: function (titlePtr) { document.title = UTF8ToString(titlePtr); },
@@ -116,6 +146,13 @@ mergeInto(LibraryManager.library, {
     var rows = [];
     try { rows = JSON.parse(UTF8ToString(jsonPtr) || '[]'); } catch (e) { rows = []; }
     if (window.rallyMap && window.rallyMap.setTourist) window.rallyMap.setTourist(rows);
+  },
+
+  /** A MY ROUTES row's saved line (asked for by { ev: 'route', action: 'line', id }): [[lat, lon], …] JSON, [] = not in the cache. */
+  RallyMapRouteLine: function (idPtr, jsonPtr) {
+    var pts = [];
+    try { pts = JSON.parse(UTF8ToString(jsonPtr) || '[]'); } catch (e) { pts = []; }
+    if (window.rallyMap && window.rallyMap.setRouteLine) window.rallyMap.setRouteLine(UTF8ToString(idPtr), pts);
   },
 
   /** Loader hook: the template's progress bar text once Unity is up. */

@@ -45,6 +45,7 @@ namespace Rally.Gameplay
         {
             qualityLevel = (QualityChoice)(((int)qualityLevel + dir + 4) % 4);
             BrowserDom.LocalSet("rally.quality", QualityLadder.ToStored(qualityLevel));
+            BrowserDom.UrlReplace(ShareLinks.Without(BrowserDom.UrlParams(), "quality"));   // a link's quality= no longer holds
             autoQuality = new AdaptiveQuality();   // AUTO again: all on, measured afresh
             ApplyQuality(QualityLadder.StepOf(qualityLevel));
             RallyLog.Info($"quality: {QualityLadder.Name(qualityLevel)} (settings; {QualityLadder.OffList(QualityLadder.Current)})");

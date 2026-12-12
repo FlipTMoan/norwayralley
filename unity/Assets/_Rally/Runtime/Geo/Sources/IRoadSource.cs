@@ -20,10 +20,32 @@ namespace Rally.Geo
         public string Tag(string key) => Tags.TryGetValue(key, out var v) ? v : null;
     }
 
+    /// <summary>
+    /// A paved area from the road answer (tasks/road_types_20261211.md): a car park (<c>amenity=parking</c>) or a pedestrian square
+    /// (<c>highway=pedestrian</c> + <c>area=yes</c>). <see cref="Outer"/> is its outline, <see cref="Holes"/> its inner rings (EPSG:25833).
+    /// </summary>
+    public sealed class RoadArea
+    {
+        public long Id;
+        /// <summary>"parking" or the area's highway class ("pedestrian").</summary>
+        public string Kind;
+        public Dictionary<string, string> Tags = new Dictionary<string, string>();
+        public List<Utm33> Outer = new List<Utm33>();
+        public List<List<Utm33>> Holes = new List<List<Utm33>>();
+        public string Tag(string key) => Tags.TryGetValue(key, out var v) ? v : null;
+    }
+
     /// <summary>Plain road data for a chunk; the Roads layer builds the graph and ribbons from it.</summary>
     public sealed class RoadGraphData
     {
         public List<RoadWay> Ways = new List<RoadWay>();
+        /// <summary>Railway lines (<c>railway=*</c> ways: tram, rail, narrow gauge, light rail): beds and rails (Rally.Roads.RailMesh), not part of the road network.</summary>
+        public List<RoadWay> Rails = new List<RoadWay>();
+        /// <summary>Car parks and pedestrian squares (Rally.Roads.RibbonMesh areas), not part of the road network.</summary>
+        public List<RoadArea> Areas = new List<RoadArea>();
+        /// <summary>Cycle and foot paths (<c>cycleway</c>; <c>footway</c> / <c>path</c> designated for walkers or cyclists): drawn as strips
+        /// (Rally.Roads.RibbonMesh.LineAreasOf), not part of the road network.</summary>
+        public List<RoadWay> Paths = new List<RoadWay>();
     }
 
     public interface IRoadSource

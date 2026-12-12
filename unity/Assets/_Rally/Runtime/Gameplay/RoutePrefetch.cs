@@ -71,8 +71,9 @@ namespace Rally.Gameplay
     }
 
     /// <summary>
-    /// The cache as one saved route's download sees it: every entry it reads or stores is pinned for the route (eviction
-    /// skips it) and its size counted once per route.
+    /// The cache as one saved route's download sees it: every entry it reads or stores is pinned for the route (CLEAR KEEP MY
+    /// ROUTES keeps it) and its size counted once per route. An answer the cache did not store (it is full) cannot be pinned
+    /// and is counted in <see cref="NotStored"/>.
     /// </summary>
     public sealed class PinningCache : IGeoCache
     {
@@ -81,6 +82,8 @@ namespace Rally.Gameplay
         readonly HashSet<string> keys = new HashSet<string>();
         readonly CancellationToken stop;
         public long Bytes { get; private set; }
+        /// <summary>Answers fetched for the route that the cache did not keep (full): the route is then "notstored", not "done".</summary>
+        public int NotStored { get; private set; }
 
         /// <summary>Once <paramref name="stop"/> is cancelled (the route was deleted) nothing more is pinned, even by a load still in flight.</summary>
         public PinningCache(GeoCache inner, string id, CancellationToken stop = default) { this.inner = inner; this.id = id; this.stop = stop; }
@@ -91,7 +94,7 @@ namespace Rally.Gameplay
             if (v != null && !stop.IsCancellationRequested && keys.Add(key))
             {
                 Bytes += isText ? GeoCache.SizeOf(v, true) : v.Length;
-                await inner.Pin(key, id);
+                if (!await inner.Pin(key, id)) NotStored++;
             }
             return v;
         }
@@ -256,7 +259,8 @@ namespace Rally.Gameplay
             }
             await Task.WhenAll(Worker(coarse, fine), Worker(fine, coarse));
             route.Bytes = bytesBefore + view.Bytes;
-            route.Status = failed == 0 ? "done" : "partial";
+            route.Status = view.NotStored > 0 ? "notstored" : failed == 0 ? "done" : "partial";
+            if (view.NotStored > 0) RallyLog.Warn($"routes: \"{route.Name}\": {view.NotStored} answers were not stored, the cache is full ({cache.FullWhy})");
             RallyLog.Info($"routes: \"{route.Name}\" downloaded: fine {route.FineDone}/{route.FineTotal} · coarse {route.CoarseDone}/{route.CoarseTotal}, {route.Bytes / 1048576.0:0.0} MB pinned{(failed > 0 ? $", {failed} tiles missing (only those are asked for again)" : "")}");
             progress?.Invoke();
         }

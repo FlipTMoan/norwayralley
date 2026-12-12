@@ -40,6 +40,17 @@ namespace Rally.Tests.Geo
         }
 
         [Test]
+        public void RelativeHumidityIsReadAndKeptInTheCachedForm()
+        {
+            var f = MetForecast.Parse(FixtureText);
+            Assert.AreEqual(0.769f, f.Steps[0].Weather.Humidity, 1e-4, "relative_humidity 76.9 % (for the ground fog)");
+            var g = MetForecast.Parse(MetForecast.ToJson(f));
+            Assert.AreEqual(0.769f, g.Steps[0].Weather.Humidity, 1e-3);
+            Assert.IsTrue(float.IsNaN(MetForecast.Parse("{\"properties\":{\"timeseries\":[{\"time\":\"2026-12-09T00:00:00Z\",\"data\":{\"instant\":{\"details\":{\"cloud_area_fraction\":50}}}}]}}").Steps[0].Weather.Humidity), "missing: unknown");
+            Assert.IsTrue(float.IsNaN(WeatherChoice.Preset(WeatherMode.Clear).Humidity), "presets: unknown");
+        }
+
+        [Test]
         public void SixHourlyStepsWithoutFogOrHourlyPrecipitationStillParse()
         {
             var f = MetForecast.Parse(FixtureText);

@@ -274,26 +274,109 @@ namespace Rally.Tests.World
             }
         }
 
-        static string Key(Utm33 o, VergePlant p) => FormattableString($"{o.E + p.Pos.x:0.000},{o.N + p.Pos.y:0.000},{p.Kind},{p.Scale:0.000}");
+        static string Key(Utm33 o, VergePlant p) => FormattableString($"{o.E + p.Pos.x:0.000},{o.N + p.Pos.y:0.000},{p.Kind},{p.Scale:0.000},{p.Seed}");
         static string FormattableString(System.FormattableString s) => System.FormattableString.Invariant(s);
 
         // ---- mesh and layer ----------------------------------------------------------------------------------------
 
         [Test]
-        public void MeshHasTwoCardsPerHerbAndFourPerBush()
+        public void MeshHasTwoCardsPerHerbAndItsSeededCardsPerBush()
         {
             var plants = new List<VergePlant>
             {
-                new VergePlant { Pos = new float2(3, 4), Kind = VergeKind.Lupin, Scale = 1, Tint = Color.white },
-                new VergePlant { Pos = new float2(30, 40), Kind = VergeKind.Juniper, Scale = 1, Tint = Color.white },
+                new VergePlant { Pos = new float2(3, 4), Kind = VergeKind.Lupin, Scale = 1, Tint = Color.white, Seed = 11 },
+                new VergePlant { Pos = new float2(30, 40), Kind = VergeKind.Juniper, Scale = 1, Tint = Color.white, Seed = 12 },
+                new VergePlant { Pos = new float2(40, 20), Kind = VergeKind.BirchSapling, Scale = 1, Tint = Color.white, Seed = 13 },
             };
+            var cards = new VergeMesh.BushCard[VergeMesh.BushMaxCards];
+            int bushCards = VergeMesh.Bush(VergeKind.Juniper, 12, 0, cards, out _) + VergeMesh.Bush(VergeKind.BirchSapling, 13, 0, cards, out _);
             var mesh = VergeMesh.Build(plants, 64, 100, 120, "test");
-            Assert.AreEqual(8 + 16, mesh.vertexCount);
-            Assert.LessOrEqual(mesh.bounds.min.y, 98f); Assert.GreaterOrEqual(mesh.bounds.max.y, 120f + 2.2f);
+            Assert.AreEqual(8 + 4 * bushCards, mesh.vertexCount);
+            Assert.LessOrEqual(mesh.bounds.min.y, 98f); Assert.GreaterOrEqual(mesh.bounds.max.y, 120f + 3.6f);
+            // every vertex stays inside the cell's bounds and no higher than its plant
+            var v = mesh.vertices;
+            var uv = new List<Vector4>(); mesh.GetUVs(0, uv);
+            for (int i = 0; i < v.Length; i++)
+            {
+                Assert.IsTrue(mesh.bounds.Contains(new Vector3(v[i].x, 110f, v[i].z)), $"vertex {i} at {v[i]} outside the bounds");
+                Assert.LessOrEqual(uv[i].z, 1.0001f, "height fraction"); Assert.GreaterOrEqual(uv[i].z, 0f);
+            }
             Object.DestroyImmediate(mesh);
             Assert.IsNull(VergeMesh.Build(new List<VergePlant>(), 64, 0, 0, "empty"));
             var r = VergeMesh.CellRect(VergeKind.Willow);
             Assert.AreEqual(0, r.x, 0.01f); Assert.AreEqual(0.5f, r.w, 0.01f, "bushes start in the 5th row from the top");
+        }
+
+        /// <summary>
+        /// 2026-12-11 (owner: "some trees consist of 4 planes … make these randomized"): a bush is no longer the fixed star of
+        /// three cards at 60° and one inner card. From its seed: 3–6 cards (~4.4 on average, the vertex budget), at uneven yaws
+        /// (never two full cards within 10° of one plane), tilted at most 24°, of their own sizes, offsets, mirroring and colour; saplings get raised crown cards; the same seed always gives the same bush.
+        /// </summary>
+        [Test]
+        public void BushesAreSeededVariedAndWithinTheBudget()
+        {
+            var a = new VergeMesh.BushCard[VergeMesh.BushMaxCards];
+            var b = new VergeMesh.BushCard[VergeMesh.BushMaxCards];
+            var counts = new int[VergeMesh.BushMaxCards + 1];
+            long total = 0, bushes = 0;
+            for (var kind = (VergeKind)VergeRules.FirstShrub; (int)kind < VergeRules.Kinds.Length; kind++)
+            {
+                var seen = new HashSet<string>();
+                bool crowns = false, mirrored = false, leaning = false;
+                for (uint s = 0; s < 400; s++)
+                {
+                    uint seed = s * 2654435761u + 17u;
+                    int n = VergeMesh.Bush(kind, seed, 1f, a, out var lean);
+                    Assert.AreEqual(n, VergeMesh.Bush(kind, seed, 1f, b, out var lean2), "deterministic");
+                    Assert.AreEqual(lean, lean2);
+                    for (int i = 0; i < n; i++) Assert.AreEqual(a[i], b[i], $"{kind} seed {seed} card {i} deterministic");
+                    Assert.That(n, Is.InRange(VergeMesh.BushMinCards, VergeMesh.BushMaxCards), $"{kind} card count");
+                    counts[n]++; total += n; bushes++;
+                    var key = new System.Text.StringBuilder();
+                    for (int i = 0; i < n; i++)
+                    {
+                        var c = a[i];
+                        key.Append(FormattableString($"{c.Yaw:0.0000},{c.Width:0.0000},{c.Tilt:0.0000};"));
+                        Assert.LessOrEqual(math.abs(c.Tilt), VergeMesh.BushMaxTilt + 1e-5f, $"{kind} tilt");
+                        Assert.That(c.Width, Is.InRange(0.3f, 1.2f), "width"); Assert.That(c.Height, Is.InRange(0.3f, 1f), "height");
+                        Assert.LessOrEqual(c.Base + c.Height, 1.0001f, "no card above the plant's height");
+                        Assert.That(c.Shade, Is.InRange(0.9f, 1.1f)); Assert.That(c.Warm, Is.InRange(-0.05f, 0.05f));
+                        crowns |= c.Base > 0.25f; mirrored |= c.Uv.x > c.Uv.z;
+                        Assert.AreEqual(c.Base > 0f, c.Uv.y > 0f, "only raised crown cards leave out the picture's stem");
+                        Assert.LessOrEqual(c.Uv.y, 0.25f, "a crown card starts below the leaves (no cut edge)");
+                        if (!c.Main) continue;
+                        for (int j = 0; j < i; j++)
+                        {
+                            if (!a[j].Main) continue;
+                            float d = math.abs(c.Yaw - a[j].Yaw) % math.PI;
+                            Assert.Greater(math.min(d, math.PI - d), math.radians(10f), $"{kind} seed {seed}: cards {j} and {i} nearly in one plane");
+                        }
+                    }
+                    leaning |= math.length(lean) > 0.02f;
+                    Assert.IsTrue(seen.Add(key.ToString()), $"{kind} seed {seed} repeats an earlier bush");
+                }
+                bool sapling = kind == VergeKind.BirchSapling || kind == VergeKind.GreyAlder || kind == VergeKind.Rowan;
+                Assert.AreEqual(sapling, crowns, $"{kind}: crown cards only on saplings");
+                Assert.IsTrue(mirrored && leaning, $"{kind}: mirrored cards and leaning plants");
+            }
+            for (int n = VergeMesh.BushMinCards; n <= VergeMesh.BushMaxCards; n++) Assert.Greater(counts[n], bushes / 20, $"{n}-card bushes occur");
+            Assert.LessOrEqual(total / (double)bushes, 4.6, "vertex budget: ~10 % over the old fixed four cards at most");
+
+            // herbs: two cards 60–120° apart, the angle from the seed
+            var herbs = new List<VergePlant>();
+            for (uint s = 0; s < 200; s++) herbs.Add(new VergePlant { Pos = new float2(s % 16 * 4, s / 16 * 4), Kind = VergeKind.TallGrass, Scale = 1, Tint = Color.white, Seed = s * 7919u });
+            var mesh = VergeMesh.Build(herbs, 64, 0, 1, "herbs");
+            var v = mesh.vertices;
+            var angles = new HashSet<int>();
+            for (int k = 0; k < herbs.Count; k++)
+            {
+                Vector3 d1 = v[k * 8 + 1] - v[k * 8], d2 = v[k * 8 + 5] - v[k * 8 + 4];
+                float angle = Vector2.Angle(new Vector2(d1.x, d1.z), new Vector2(d2.x, d2.z));
+                Assert.That(angle, Is.InRange(59.9f, 120.1f), $"herb {k}");
+                angles.Add((int)angle);
+            }
+            Assert.Greater(angles.Count, 30, "the angle varies from clump to clump");
+            Object.DestroyImmediate(mesh);
         }
 
         [Test]

@@ -21,15 +21,15 @@ namespace Rally.World
     /// Trees (the Cover texture, read by Scatter.compute / ScatterJob) follow landcover.js: SR16 species and crown
     /// cover make forest wherever OSM says open, forest or scrub; OSM forest/wood fills the gaps SR16 has no data
     /// for (species from leaf_type or a stand hash, crown 0.55); fields, meadows, water, built-up land and bare
-    /// rock get none. Two rules are not in the JS (which drew one valley): bogs carry a few pines, and residential
+    /// rock and glaciers (OSM natural=glacier: no trees, white all year) get none. Two rules are not in the JS (which drew one valley): bogs carry a few pines, and residential
     /// areas keep a thin scatter of garden trees instead of none. The tree line and snow line come from elevation
     /// and latitude: roughly 1100 m at 61 °N falling 75 m per degree north — Norwegian birch limits — so the
-    /// Finnmark plateau is bare while Setesdal is wooded.
+    /// Finnmark plateau is bare while Setesdal is wooded; the baked snow line is the midsummer one (Core/SnowLine).
     /// </summary>
     public static class LandcoverSplat
     {
-        public const byte Open = 0, Forest = 1, Field = 2, Pasture = 3, Water = 4, Wetland = 5, Built = 6, Rock = 7, Scrub = 8, Residential = 9;
-        /// <summary>Cover texture B channel step: class × 25 (classes 0..9 fit a byte with room to round).</summary>
+        public const byte Open = 0, Forest = 1, Field = 2, Pasture = 3, Water = 4, Wetland = 5, Built = 6, Rock = 7, Scrub = 8, Residential = 9, Glacier = 10;
+        /// <summary>Cover texture B channel step: class × 25 (classes 0..10 fit a byte).</summary>
         public const int ClassStep = 25;
         public const int SpeciesNone = 0, SpeciesSpruce = 1, SpeciesPine = 2, SpeciesDeciduous = 3;
         /// <summary>Ground layers = terrain texture array slices. Grass is the implicit remainder.</summary>
@@ -44,12 +44,16 @@ namespace Rally.World
             { "meadow", (Pasture, 5) }, { "grass", (Pasture, 5) }, { "grassland", (Pasture, 4) }, { "farmyard", (Built, 5) },
             { "residential", (Residential, 3) }, { "industrial", (Built, 3) }, { "commercial", (Built, 3) }, { "retail", (Built, 3) },
             { "cemetery", (Pasture, 3) }, { "quarry", (Rock, 4) }, { "bare_rock", (Rock, 2) }, { "scree", (Rock, 2) },
-            { "sand", (Open, 2) }, { "heath", (Scrub, 2) }, { "scrub", (Scrub, 2) }, { "forest", (Forest, 1) }, { "wood", (Forest, 1) },
+            { "sand", (Open, 2) }, { "glacier", (Glacier, 8) }, { "heath", (Scrub, 2) }, { "scrub", (Scrub, 2) }, { "forest", (Forest, 1) }, { "wood", (Forest, 1) },
         };
 
         public static float TreeLine(double latitude) => math.clamp(1100f - 75f * (float)(latitude - 61.0), 300f, 1200f);
-        /// <summary>Permanent-ish snow: terrain.js turns the ground white from 665 m in the 59 °N scene, ≈ tree line + 300 m.</summary>
-        public static float SnowLine(double latitude) => TreeLine(latitude) + 300f;
+        /// <summary>
+        /// Permanent snow: the midsummer snow line (Core/SnowLine.Summer, 2200 m in the south). The splat bakes snow above it; the
+        /// season's line under it is drawn by the terrain shaders from <c>_SnowLineM</c> (it was tree line + 300 m all year, so
+        /// Rondane was white in July).
+        /// </summary>
+        public static float SnowLine(double latitude) => Rally.Core.SnowLine.Summer(latitude);
 
         /// <summary>Species, crown (0..1) and class of a cover texel, as the scatter decodes them.</summary>
         public static (int species, float crown, int cls) Decode(Color32 c) => ((int)math.round(c.r / 64f), c.g / 255f, (int)math.round(c.b / (float)ClassStep));
@@ -180,7 +184,8 @@ namespace Rally.World
 
         /// <summary>
         /// Ground layer weights of a cell (two float4 in Splat / Splat2 order). terrain.js: exposed rock only on genuinely
-        /// steep faces, the plateau stays mossy; heath takes over towards the tree line; snow by height above the snow line.
+        /// steep faces, the plateau stays mossy; heath takes over towards the tree line; snow by height above the snow line
+        /// and on glaciers.
         /// </summary>
         public static (float4 c0, float4 c1) Weights(byte c, int species, float crown, float h, float slope, float treeLine, float snowLine, bool shore)
         {
@@ -207,7 +212,7 @@ namespace Rally.World
                 conifer *= 1 - alpine; birch *= 1 - alpine * 0.5f;
             }
             rock = math.max(rock, math.saturate((h - treeLine - 250f) / 300f) * 0.5f);   // the high fell is stony
-            float snow = math.saturate((h - snowLine) / 70f);
+            float snow = c == Glacier ? 1f : math.saturate((h - snowLine) / 70f);   // a glacier is white all year
             float bare = 1f - snow;                                                       // snow covers whatever is under it
             conifer *= bare; birch *= bare; field *= bare; rock *= bare; heath *= bare; bog *= bare; sand *= bare;
             float sum = conifer + birch + field + rock + heath + bog + snow + sand;

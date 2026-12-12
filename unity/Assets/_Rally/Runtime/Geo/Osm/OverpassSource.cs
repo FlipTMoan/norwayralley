@@ -132,7 +132,7 @@ namespace Rally.Geo
                 return Json.Stringify(Slim(Json.ParseObject(text).Arr("elements")));
             });
 
-        /// <summary>Only what the game reads of a road answer: type, id, the kept tags, the geometry (no bounds, no other tags).</summary>
+        /// <summary>Only what the game reads of a road answer: type, id, the kept tags, the geometry (a relation: its members; no bounds, no other tags).</summary>
         static List<object> Slim(List<object> elements)
         {
             var list = new List<object>(elements?.Count ?? 0);
@@ -143,7 +143,9 @@ namespace Rally.Geo
                 var tags = el.Obj("tags");
                 var kept = new Dictionary<string, object>();
                 if (tags != null) foreach (var k in OverpassQuery.RoadTags) if (tags.TryGetValue(k, out var v)) kept[k] = v;
-                list.Add(new Dictionary<string, object> { { "type", el.Str("type") }, { "id", el.Get("id") }, { "tags", kept }, { "geometry", el.Arr("geometry") } });
+                var slim = new Dictionary<string, object> { { "type", el.Str("type") }, { "id", el.Get("id") }, { "tags", kept }, { "geometry", el.Arr("geometry") } };
+                if (el.Arr("members") is List<object> members) slim["members"] = members;   // car parks and squares mapped as multipolygons
+                list.Add(slim);
             }
             return list;
         }
@@ -152,13 +154,66 @@ namespace Rally.Geo
         public async Task<RoadGraphData> FetchRoads(Bounds25833 bounds, CancellationToken ct)
         {
             var b = LatLonBounds.Of(bounds);
-            var baked = await Baked(b, true);
-            var json = baked == null ? await LiveRoadsJson(b, ct) : null;
-            if (baked == null && json == null) return null;
+            if (Bundle != null)
+            {
+                var (objects, counts) = await Bundle.RoadObjects(b);
+                if (objects != null)
+                {
+                    RallyLog.Info($"bundle: roads {counts} for {BundleSource.Where(b.ToUtmEnvelope())}");
+                    long tb = FrameProbe.Start();
+                    var fromBundle = ParseRoads(objects);
+                    FrameProbe.Stop("osm.parse.roads", tb);
+                    return fromBundle;
+                }
+            }
+            var json = await LiveRoadsJson(b, ct);
+            if (json == null) return null;
             long t0 = FrameProbe.Start();
-            var roads = Parse(baked ?? Json.Parse(json) as List<object>).Roads;
+            var roads = Parse(Json.Parse(json) as List<object>).Roads;
             FrameProbe.Stop("osm.parse.roads", t0);
             return roads;
+        }
+
+        /// <summary>
+        /// What <see cref="Parse"/> makes of the bundle's road elements (<see cref="BundleSource.OsmElement"/>, slim), read straight
+        /// from the decoded layers. The element dictionaries (a dictionary and two boxed numbers per point, ~0.25 kB) were all built
+        /// and dropped in the frame a road region landed, and the wasm heap keeps such a peak for good: with the <c>roadx</c> layer
+        /// (paths, car parks, squares, rails) a central Oslo region made ~0.3 GB more heap (tasks/road_types_20261211.md).
+        /// </summary>
+        public static RoadGraphData ParseRoads(List<(GtndLayer layer, int k)> objects)
+        {
+            var roads = new RoadGraphData();
+            foreach (var (l, k) in objects)
+            {
+                var tags = new Dictionary<string, string>();
+                for (int c = 0; c < l.Props.Length; c++) { var v = l.Attrs[c][k]; if (v != null) tags[l.Props[c]] = v is string s ? s : Json.Stringify(v); }
+                int p0 = l.PartStart[k], p1 = l.PartStart[k + 1];
+                bool way = l.GTypes[k] != GtndLayer.Relation;
+                var part = Classify(way, tags, p1 > p0 ? l.PointStart[p0 + 1] - l.PointStart[p0] : 0);
+                if (part == RoadPart.None || part == RoadPart.Skip) continue;   // nothing else of a road answer reaches the roads
+                if (part != RoadPart.Area) AddLine(roads, part, l.Ids[k], tags, Points(l, p0));
+                else if (way) { if (p1 > p0 && l.PointStart[p0 + 1] - l.PointStart[p0] >= 4) AddArea(roads, l.Ids[k], tags, Points(l, p0)); }
+                else
+                {
+                    var outer = new List<List<Utm33>>(); var inner = new List<List<Utm33>>();
+                    for (int p = p0; p < p1; p++)
+                        if (l.PointStart[p + 1] - l.PointStart[p] >= 2) (l.Roles[p] == 0 ? outer : inner).Add(Points(l, p));
+                    AddArea(roads, l.Ids[k], tags, outer, inner);
+                }
+            }
+            return roads;
+        }
+
+        static List<Utm33> Points(GtndLayer l, int part)
+        {
+            var pts = new List<Utm33>(l.PointStart[part + 1] - l.PointStart[part]);
+            for (int i = l.PointStart[part]; i < l.PointStart[part + 1]; i++)
+            {
+                double lat = l.Y[i], lon = l.X[i];
+                if (double.IsNaN(lat) || double.IsNaN(lon)) continue;
+                pts.Add(Proj.ToUtm(new LatLon(lat, lon)));
+            }
+            return pts;
         }
 
         /// <summary>The tile's buildings, land cover, water and power lines; null when no mirror answered.</summary>
@@ -194,9 +249,13 @@ namespace Rally.Geo
                 if (tags == null) continue;
                 string type = el.Str("type");
                 var geometry = el.Arr("geometry");
-                if (tags.ContainsKey("highway") && type == "way" && geometry != null && geometry.Count >= 2)
+                // Roads, and the road answer's paved areas (car parks, pedestrian squares), paths and railway lines
+                // (tasks/road_types_20261211.md); ParseRoads sorts the bundle's road elements the same way.
+                var part = Classify(type == "way", tags, geometry?.Count ?? 0);
+                if (part != RoadPart.None)
                 {
-                    chunk.Roads.Ways.Add(new RoadWay { Id = el.Long("id"), Tags = tags, Nodes = Points(geometry) });
+                    if (part == RoadPart.Area) AddArea(chunk.Roads, el, type, tags);
+                    else if (part != RoadPart.Skip) AddLine(chunk.Roads, part, el.Long("id"), tags, Points(geometry));
                     continue;
                 }
                 if (tags.ContainsKey("building"))
@@ -218,7 +277,7 @@ namespace Rally.Geo
                     {
                         Kind = tags["waterway"], Name = Tag(tags, "name"),
                         Width = float.TryParse(Tag(tags, "width"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var w) ? w : 0,
-                        Culvert = Tag(tags, "tunnel") == "culvert",
+                        Culvert = Waterway.IsUnderground(Tag(tags, "tunnel"), Tag(tags, "location")),
                         Points = Points(geometry),
                     });
                     continue;
@@ -246,6 +305,81 @@ namespace Rally.Geo
         }
 
         static string Tag(Dictionary<string, string> tags, string key) => tags.TryGetValue(key, out var v) ? v : null;
+
+        /// <summary>A car park (<c>amenity=parking</c>) or a highway mapped as an area (<c>area=yes</c>: a pedestrian square), not a building.</summary>
+        public static bool IsPavedArea(Dictionary<string, string> tags)
+            => !tags.ContainsKey("building") && (Tag(tags, "amenity") == "parking" || tags.ContainsKey("highway") && Tag(tags, "area") == "yes");
+
+        /// <summary>A paved area drawn on the ground: not under or on top of a building (<c>parking=underground|multi-storey|rooftop</c>,
+        /// <c>location=underground</c>, a negative <c>layer</c>), and of a kind the game draws (car parks, pedestrian squares).</summary>
+        public static bool PavedAreaKept(Dictionary<string, string> tags)
+        {
+            var p = Tag(tags, "parking");
+            if (p == "underground" || p == "multi-storey" || p == "rooftop" || p == "carports" || p == "garage_boxes") return false;
+            if (Tag(tags, "location") == "underground" || Tag(tags, "location") == "rooftop") return false;
+            if (int.TryParse(Tag(tags, "layer"), out var layer) && layer != 0) return false;
+            return Tag(tags, "amenity") == "parking" || Tag(tags, "highway") == "pedestrian";
+        }
+
+        enum RoadPart { None, Skip, Area, Rail, Path, Way }
+
+        /// <summary>What a road answer's element is: a kept paved area, a railway line, a path, a road; Skip: of those kinds but not
+        /// drawn (an underground car park, a way without two points); None: none of them (a feature answer's building, land cover …).</summary>
+        static RoadPart Classify(bool way, Dictionary<string, string> tags, int points)
+        {
+            if (IsPavedArea(tags)) return PavedAreaKept(tags) ? RoadPart.Area : RoadPart.Skip;
+            if (tags.ContainsKey("railway") && !tags.ContainsKey("highway")) return way && points >= 2 ? RoadPart.Rail : RoadPart.Skip;
+            if (way && System.Array.IndexOf(OverpassQuery.PathClasses, Tag(tags, "highway")) >= 0) return points >= 2 ? RoadPart.Path : RoadPart.Skip;
+            return tags.ContainsKey("highway") && way && points >= 2 ? RoadPart.Way : RoadPart.None;
+        }
+
+        static void AddLine(RoadGraphData roads, RoadPart part, long id, Dictionary<string, string> tags, List<Utm33> nodes)
+            => (part == RoadPart.Rail ? roads.Rails : part == RoadPart.Path ? roads.Paths : roads.Ways).Add(new RoadWay { Id = id, Tags = tags, Nodes = nodes });
+
+        static void AddArea(RoadGraphData roads, Dictionary<string, object> el, string type, Dictionary<string, string> tags)
+        {
+            long id = el.Long("id");
+            if (type == "way")
+            {
+                var g = el.Arr("geometry");
+                if (g != null && g.Count >= 4) AddArea(roads, id, tags, Points(g));
+                return;
+            }
+            if (type != "relation" || !(el.Arr("members") is List<object> members)) return;
+            var outer = new List<List<Utm33>>(); var inner = new List<List<Utm33>>();
+            foreach (var mo in members)
+            {
+                if (!(mo is Dictionary<string, object> m) || m.Str("type") != "way" || !(m.Arr("geometry") is List<object> g) || g.Count < 2) continue;
+                (m.Str("role") == "inner" ? inner : outer).Add(Points(g));
+            }
+            AddArea(roads, id, tags, outer, inner);
+        }
+
+        static string AreaKind(Dictionary<string, string> tags) => Tag(tags, "amenity") == "parking" ? "parking" : Tag(tags, "highway");
+
+        /// <summary>A paved area mapped as a closed way (at least 4 points).</summary>
+        static void AddArea(RoadGraphData roads, long id, Dictionary<string, string> tags, List<Utm33> ring)
+        {
+            if (!Same(ring[0], ring[ring.Count - 1])) return;   // an open way: not an area
+            roads.Areas.Add(new RoadArea { Id = id, Kind = AreaKind(tags), Tags = tags, Outer = ring });
+        }
+
+        /// <summary>A paved area mapped as a multipolygon: its outer and inner member ways (at least 2 points each).</summary>
+        static void AddArea(RoadGraphData roads, long id, Dictionary<string, string> tags, List<List<Utm33>> outer, List<List<Utm33>> inner)
+        {
+            string kind = AreaKind(tags);
+            var holes = new List<List<Utm33>>();
+            foreach (var r in JoinRings(inner)) if (r.Count >= 4 && Same(r[0], r[r.Count - 1])) holes.Add(r);
+            int k = 0;
+            foreach (var r in JoinRings(outer))
+            {
+                if (r.Count < 4 || !Same(r[0], r[r.Count - 1])) continue;
+                // One area per outer ring (its own id: the relation's times 64 plus the ring, negative), with the holes inside it.
+                var a = new RoadArea { Id = -(id * 64 + k++), Kind = kind, Tags = tags, Outer = r };
+                foreach (var h in holes) if (InRing(h[0], r)) a.Holes.Add(h);
+                roads.Areas.Add(a);
+            }
+        }
 
         static Dictionary<string, string> Tags(Dictionary<string, object> raw)
         {
@@ -322,6 +456,15 @@ namespace Rally.Geo
         }
 
         static bool Same(Utm33 a, Utm33 b) => a.E == b.E && a.N == b.N;
+
+        /// <summary>Even-odd point in ring.</summary>
+        static bool InRing(Utm33 p, List<Utm33> ring)
+        {
+            bool inside = false;
+            for (int i = 0, j = ring.Count - 1; i < ring.Count; j = i++)
+                if ((ring[i].N > p.N) != (ring[j].N > p.N) && p.E < (ring[j].E - ring[i].E) * (p.N - ring[i].N) / (ring[j].N - ring[i].N) + ring[i].E) inside = !inside;
+            return inside;
+        }
     }
 
     /// <summary>Everything one Overpass answer yields for a chunk.</summary>

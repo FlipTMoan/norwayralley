@@ -63,6 +63,8 @@ namespace Rally.Presentation
         bool looking;
         /// <summary>Mouse-wheel zoom (owner 2026-12-10): the chase and overhead distances times this; eased towards zoomWant.</summary>
         float zoom = 1f, zoomWant = 1f, nextZoomStep;
+        /// <summary>The wheel zoom now (1 = the mode's own distance; the debug window).</summary>
+        public float Zoom => zoom;
 
         void LateUpdate()
         {
@@ -70,7 +72,7 @@ namespace Rally.Presentation
             var kb = Keyboard.current;   // Input System, like CarController (the legacy Input class is off in this project)
             if (kb != null)
             {
-                if (kb.cKey.wasPressedThisFrame) Cycle();                     // main.js:1487 C cycles the three cameras
+                if (kb.cKey.wasPressedThisFrame && !kb.ctrlKey.isPressed) Cycle();   // main.js:1487 C cycles the three cameras (Ctrl+C copies selected debug text)
                 if (kb.digit1Key.wasPressedThisFrame) CurrentMode = Mode.Overhead;
                 if (kb.digit2Key.wasPressedThisFrame) CurrentMode = Mode.Chase;
                 if (kb.digit3Key.wasPressedThisFrame) CurrentMode = Mode.Seat;

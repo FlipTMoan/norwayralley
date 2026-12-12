@@ -85,7 +85,7 @@ Shader "Rally/Sign"
                     float3 h = normalize(light.direction + V);
                     color += light.color * pow(saturate(dot(n, h)), 32) * 0.25 * shadow;
                 }
-                color = MixFog(color, ComputeFogFactor(i.positionCS.z));
+                color = MixFog(color, ComputeFogFactor(TransformWorldToHClip(i.positionWS).z));
                 return half4(color, 1);
             }
             ENDHLSL

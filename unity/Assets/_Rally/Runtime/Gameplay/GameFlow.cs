@@ -91,11 +91,11 @@ namespace Rally.Gameplay
         public void Sector() { if (Phase == Phase.Racing) Splits.Add(TotalTime); }
         public void Finish() { if (Phase == Phase.Racing && !FreeDrive) Set(Phase.Finished); }
 
-        /// <summary>An animal/pedestrian hit: time penalty here, damage through CarController.ApplyExternalHit.</summary>
+        /// <summary>An animal/pedestrian hit: time penalty here (none in free drive: no clock), damage through CarController.HitAnimal.</summary>
         public void OnHit(ActorHit hit)
         {
             Hits.Add(hit);
-            PenaltyTime += hit.PenaltySeconds;
+            if (!FreeDrive) PenaltyTime += hit.PenaltySeconds;
         }
 
         /// <summary>The car ran a red light (racing only): <see cref="RedLightPenaltySeconds"/> onto the clock.</summary>

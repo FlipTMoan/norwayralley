@@ -1,6 +1,6 @@
 # Grand Tour Norway — Unity 6 web build
 
-_Updated 2026-12-11 (CHOOSE ROUTE: ⇄ drives a route the other way — swap START / FINISH, or turn a saved or tourist route round — with arrows on the map and "A → B" in the rows; 2026-12-10: QUALITY in SETTINGS: AUTO turns one graphics feature off at a time when the game is slow; snow powder and gravel dust from the rear wheels; headlights light the road about 90 m ahead on dipped beam and 200 m on high beam; START ENGINE while loading starts the countdown once the stage is ready, one loading bar that never falls back; 2026-12-09: the real night sky: stars and the moon; clouds, light and fog from the MET Norway forecast, WEATHER setting and `&w=`; SETTINGS menu; winter roads from date and place, summer / winter / studded tyres; the real sun and time of day, TIME menu, night driving with headlights; lifelike moose, muskox on Dovrefjell; 2026-12-08: moose in the wildlife danger stretches instead of the placeholder capsules; CHOOSE ROUTE: map, place search, MY ROUTES and the national tourist routes on one screen; coarse terrain from the bundle with generated detail, the 1 m terrain only along the route; map data bundle: NVDB and OSM answered from pre-baked cells next to the game, the live services only where it has nothing; 2026-11-23: traffic lights from NVDB on a simulated cycle, +10 s for running a red; install and run on Linux, step by step; 2026-11-22: roads joined: one surface across every join, junction mouths with kerb radii and a broken edge line, centre dashes across joins, a view over the start while loading, the car's roads sooner in town; MY ROUTES: saved routes, downloaded and pinned for offline driving; 2026-11-20: direction arrow on the road ahead, checkered finish gate, ASPHALT / GRAVEL from the drawn road on stages; solid houses, trees, posts and rails at every placement and spin; gravel roads max 120 km/h, on the road while a wheel is on it; renamed to Grand Tour Norway; tidy start screen, log minimised with a progress bar, Esc / MENU back to the start screen; wheelspin and mud off road; car chooser: eight cars incl. two buggies, real top speeds, per-car off-road limit; 2026-11-19: real road signs; help screen, collision log lines, exhaust)._
+_Updated 2026-12-11 (reindeer, bear and wolf areas from the official open data in the map bundle, herds most often on the season's pastures; animals in free drive too, on the roads around and ahead of the car, the same ones on every visit, no time penalty there; a little ground fog over lakes, bogs and valley floors when the weather allows, `&fog=`; reindeer in the herding areas and on the wild reindeer fjell, Rudolph's red nose on 5 % of them in December, bears (never in winter) and wolves in their areas, `&reindeer` / `&bear` / `&wolf` / `&rudolph`; TIME: a graphical date and time picker — the months in their seasons, a day slider, a 24-hour strip with the sun, sunrise / sunset, midnight sun and polar night, live preview; links: one documented set of URL params — stage, `&at=` position, car, tyres, time, weather, camera, gearbox, sliding — the address bar follows the setup, SHARE copies the link with where the car stands; a struck moose or muskox splats blood, dies and lies on the road, a herd scatters, `&moose` / `&muskox`; CHOOSE ROUTE: one route list right of the map — MY ROUTES and the national tourist routes in one table with one search, ⇄ and DRIVE on every row, RENAME / DELETE on your own, a click draws any route on the map; debug window: COPY / F9 puts a snapshot with links on the clipboard, more lines (build, nearest road, season, weather, camera, graphics, last warnings), stays clear of the position map; CHOOSE ROUTE: ⇄ drives a route the other way — swap START / FINISH, or turn a saved or tourist route round — with arrows on the map and "A → B" in the rows; 2026-12-10: QUALITY in SETTINGS: AUTO turns one graphics feature off at a time when the game is slow; snow powder and gravel dust from the rear wheels; headlights light the road about 90 m ahead on dipped beam and 200 m on high beam; START ENGINE while loading starts the countdown once the stage is ready, one loading bar that never falls back; 2026-12-09: the real night sky: stars and the moon; clouds, light and fog from the MET Norway forecast, WEATHER setting and `&w=`; SETTINGS menu; winter roads from date and place, summer / winter / studded tyres; the real sun and time of day, TIME menu, night driving with headlights; lifelike moose, muskox on Dovrefjell; 2026-12-08: moose in the wildlife danger stretches instead of the placeholder capsules; CHOOSE ROUTE: map, place search, MY ROUTES and the national tourist routes on one screen; coarse terrain from the bundle with generated detail, the 1 m terrain only along the route; map data bundle: NVDB and OSM answered from pre-baked cells next to the game, the live services only where it has nothing; 2026-11-23: traffic lights from NVDB on a simulated cycle, +10 s for running a red; install and run on Linux, step by step; 2026-11-22: roads joined: one surface across every join, junction mouths with kerb radii and a broken edge line, centre dashes across joins, a view over the start while loading, the car's roads sooner in town; MY ROUTES: saved routes, downloaded and pinned for offline driving; 2026-11-20: direction arrow on the road ahead, checkered finish gate, ASPHALT / GRAVEL from the drawn road on stages; solid houses, trees, posts and rails at every placement and spin; gravel roads max 120 km/h, on the road while a wheel is on it; renamed to Grand Tour Norway; tidy start screen, log minimised with a progress bar, Esc / MENU back to the start screen; wheelspin and mud off road; car chooser: eight cars incl. two buggies, real top speeds, per-car off-road limit; 2026-11-19: real road signs; help screen, collision log lines, exhaust)._
 
 The Unity rewrite of the browser game, named **Grand Tour Norway** since 2026-11-20 (the JS game keeps the name Retro
 Norway Rally). The rename touched only what the player sees (`productName`, page and start-screen title, the loader,
@@ -89,7 +89,7 @@ devices on your network can play at `http://<this machine's IP>:8091/`. Hard-ref
 **Window → General → Test Runner → EditMode → Run All.** The Geo tests
 (`Assets/_Rally/Tests/EditMode/Geo`) need no network: they decode a synthetic GeoTIFF, build the
 Overpass / OSRM / SR16 / NVDB request strings and check them against the JS, race fake Overpass
-mirrors, and run the cache LRU and the circuit breaker on a fake clock.
+mirrors, and run the cache (no eviction, full store, version sweep) and the circuit breaker on a fake clock.
 
 Headless (what CI does):
 
@@ -157,7 +157,45 @@ release settings with function names into `Build/WebDev` (for a CPU profile in a
 
 The Leaflet map tiles, PeerJS and the geodata services (Kartverket WCS, NIBIO SR16, Overpass,
 NVDB, OSRM) are fetched live (the map's place search asks Kartverket's stedsnavn API directly, uncached) and cached in IndexedDB (`rally-cache`, the same database the JS game
-uses, up to 32 GB LRU; entries pinned by a saved route are never evicted). In the editor the same cache lives under `Application.persistentDataPath/rally-cache`.
+uses). In the editor the same cache lives under `Application.persistentDataPath/rally-cache`.
+
+### Local cache: kept until the player clears it (2026-12-11)
+
+Owner: "Make sure cached data stay put on local machine, and are not removed unless versioning requires it or user asks for it".
+
+- **No eviction.** `Geo/Cache/GeoCache` deletes only (a) entries of an old data version (the version sweep below), (b) a
+  damaged entry, fetched again (`GeoCache.Intact`), (c) what the player clears. There is no LRU any more.
+- **Full.** The write limit (`GeoCache.Budget`: at most 32 GB, never filling the disk past 90 %; in a browser 90 % of the
+  quota, re-measured at start, every 5 min and every 256 MB written) or a refused write (IndexedDB `QuotaExceededError`,
+  a full disk in the editor: `CacheFullException`) makes the cache `Full`: new answers are used but not stored, nothing is
+  deleted, a refused store is not asked again until a re-measure 5 min later finds room. The start-screen line says
+  `FULL: new map data is not stored, CLEAR frees room`; the log has one warning. A saved-route download that fetched data
+  the full cache did not keep ends as `NOT STORED: CACHE FULL` on its MY ROUTES row, not "done" (`PinningCache.NotStored`:
+  an answer that cannot be pinned was not stored), and downloads again once the cache has room (CLEAR CACHE, KEEP MY
+  ROUTES, or the 10-minute retry after a re-measure found room).
+- **The JS game** (`legacy-js/src/cache.js`, same IndexedDB on the origin) follows the same rule: no eviction (its backends
+  have no per-key delete at all), writing stops at its limit or on `QuotaExceededError`, and only its CLEAR empties the
+  store (which clears the Unity game's entries too: one shared database). It has no versioned keys, so no sweep.
+- **Persistent storage.** `navigator.storage.persist()` keeps the browser from clearing the store under storage pressure.
+  It is asked when the first stage's sources are made (the session's first cache write): Chrome, Edge and Safari answer
+  silently (Chrome grants it to sites used often or bookmarked, so a refusal is asked again next session). Firefox shows a
+  permission prompt, so at the session start it is only checked (`persisted()`), and asked at the first SAVE ROUTE. The
+  state shows on the start-screen cache line, in SETTINGS, in the debug window (`cache …` line) and, when refused, in MY ROUTES.
+- **Clearing.** The start screen's CLEAR (press twice: `SURE? CLEAR ALL`) and SETTINGS → LOCAL CACHE → CLEAR ALL CACHE
+  remove everything, saved routes' downloads too; CLEAR CACHE, KEEP MY ROUTES removes every entry no saved route pins.
+  Baked tracks (`rally-bakes`) belong to their routes and are not touched.
+- **Version sweep** (`Geo/Cache/CacheVersions`, once a session, 30 s after the first stage is ready, 200 keys per IndexedDB
+  transaction with a pause between): `osmroads{N}:` with N below `CacheVersions.OldestRoadsVersionRead` (=
+  `OverpassQuery.RoadsVersion`); bundle files `…/data/{folder}/{file}?v={stamp}` whose stamp is not the manifest's stamp
+  for that folder (`BundleSource.StaleRule`; only when the manifest loaded); weather forecasts of an hour older than the
+  last one. Kept on purpose: `overpass2:`/`overpass3:` (still read as fallbacks), `overpass:` and every other key of the
+  JS game on the same origin. A saved route that had pinned a removed entry downloads again (only what is missing).
+- **A data-bundle publish** changes the stamps of the folders whose files changed (`bake_global.py stamps`, a content hash
+  per folder): those folders' files are fetched again and their old copies swept; unchanged folders stay cached. New far
+  terrain (`far/`) only adds files. Granularity is the folder: one changed `roads/` cell refetches all of `roads/`.
+- **Unity's loader cache** (`UnityCache`, Cache Storage + IndexedDB, `dataCaching`) is Unity's own: it removes entries of
+  another `productVersion` and trims the rest to 1 GB by last access. `productVersion` stays `1.0`, and build files are
+  named by hash, so old builds' `.data`/`.wasm` (~47 MB each) pile up until that 1 GB is reached and then go oldest first.
 
 ### WebGPU or WebGL 2?
 
@@ -166,6 +204,44 @@ The build lists WebGPU first and falls back to WebGL 2 (GLES 3.0: no compute, Bu
 quick check is `navigator.gpu` in the DevTools console (`undefined` = no WebGPU in this browser). Chrome on Linux
 ships WebGPU behind a flag in many versions: `chrome://flags/#enable-unsafe-webgpu` (and a recent Chrome; Vulkan
 on the GPU helps), then reload. Nothing in the build changes the browser's choice.
+
+## Links (2026-12-11)
+
+Every stage and setup is a link (`Gameplay/ShareLinks.cs`, tests `ShareStateTests`). The stage comes first, in the formats
+legacy-js reads too; the rest follows in this order (`&` between them):
+
+| param | values | written to the address bar |
+|---|---|---|
+| `route=osrm:LAT,LON;LAT,LON;PROFILE` | a route stage (profile driving, cycling or foot); ⇄ = the ends swapped | stage |
+| `route=demo:LAT,LON;LAT,LON` | the demo stage | stage |
+| `seed=HEX;LAT,LON` | an endless stage from that start | stage |
+| `drive=LAT,LON` | free drive there | stage |
+| `at=LAT,LON,HEADING` | the car starts here, heading in degrees clockwise from true north (leave it out: along the road); the world loads around it first, R restarts here; ignored on an endless stage (it is walked from its start as it is driven) | only by SHARE |
+| `car=` | porsche, carrera, turbo930, volvo240, mv6, ranger, baja, type736 | always |
+| `tyres=` | summer, winter, studded | always |
+| `t=` | dawn, noon, midday, dusk, night, or `2026-12-24T15:00` (Norwegian time); NOW = no `t` | when not NOW |
+| `w=` | live, clear, few, partly, overcast, fog | always |
+| `cam=` | overhead, chase, seat | when not chase |
+| `gear=` | auto, manual | always |
+| `slide=` | 0-3 (minimal, normal, medium, loose) | always |
+| `quality=` | auto, high, medium, low | never (read only) |
+| `sound=` | on, off | never (read only) |
+
+- **Precedence**: a link's params apply for that visit and win over the saved settings (localStorage `rally.*`), which they
+  never overwrite; a change in SETTINGS is the player's own and is saved as before (and only that setting is saved).
+  `quality=` and `sound=` are this device's preferences: read from a link, never written into one, and dropped from the
+  address bar once changed in SETTINGS. A value the game does not understand is ignored (the saved setting stays) and logged
+  as `link: ignored w=sunnyish`; what a link set is logged as `link: car volvo240, manual gearbox, … (for this visit, not
+  saved)`. Other keys (`gl=`, `bench`, `probe`, `log=`, `moose`, `muskox`, `reindeer`, `bear`, `wolf`, `rudolph`, `xmas=` …) are left alone. `&xmas=1` shows the Christmas
+  lights (window candles and stars, lit garden spruces; README-world "Christmas lights") whatever the date, `&xmas=0` hides them.
+- **Address bar**: checked once a second and replaced (`history.replaceState`) only when the stage or a setting changed —
+  never with the car's position, so driving does not touch it. The settings players save (car, tyres, weather, gearbox,
+  sliding) are always written, so a friend with other saved settings lands in the same setup.
+- **SHARE** (start screen; Esc or MENU while driving): the full link with `&at=` where the car stands (left out on the start
+  line) to the clipboard (`BrowserDom.ClipboardWrite`, the debug window's COPY uses the same), the status line says LINK
+  COPIED, and the log has `share: <link>`.
+- Old links keep working: links without the new params use the saved settings; legacy-js reads only the stage (`at=` is not
+  `drive=`, so a route link with a position still opens the route there). Friends rooms send only the stage.
 
 ## Play with friends (rooms over WebRTC)
 
@@ -229,11 +305,11 @@ Pages with the last published zip, so the Unity game on Pages changes only when 
 unity/
   Assets/_Rally/Runtime/<Layer>/      one asmdef per layer, Core ← Geo ← World ← Roads ← Track ← Vehicle/Actors/Net/UI/Presentation ← Gameplay (GameController, see Gameplay/SCENE.md)
     Core/                             Utm33, LatLon, Proj, Bounds25833, FloatingOrigin, HeightGrid, IGround, RallyRandom, RallyLog;
-                                      SunPosition, OsloTime, SceneTime (TIME choices), SceneLook (sun → SceneState)
+                                      SunPosition, OsloTime, SceneTime (TIME choices), TimePicker (TIME popup logic), SceneLook (sun → SceneState)
     Geo/                              every geodata client (ports of worldgen.js, buildings.js, landcover.js, signs.js, stage.js, cache.js)
       Sources/                        the interfaces + plain data: IDemSource, IRoadSource, IFeatureSource, ILandcoverSource, ISignSource, IRouter, IGeoCache
       Http/                           Http (UnityWebRequest + await), CircuitBreaker (60 s open / 45 s retry), CachedSource<T>
-      Cache/                          GeoCache (LRU up to 32 GB, pins for saved routes), IdbBackend (web, via idb.jslib), FileBackend (editor), MemoryBackend (tests)
+      Cache/                          GeoCache (kept, no eviction; write limit 32 GB, pins for saved routes), CacheVersions (version sweep), IdbBackend (web, via idb.jslib), FileBackend (editor), MemoryBackend (tests)
       Bundle/                         GtndCell (GTND cell decoder), GtdmCell (terrain cell decoder), BundleSource (map data bundle, asked before NVDB, Overpass and the WCS)
       Dem/                            GeoTiff decoder, KartverketDem (WCS GetCoverage, the 1 m tiles), BundleDem (coarse tiles from the bundle's terrain + generated detail)
       Osm/                            OverpassQuery, OverpassMirrors (race + penalties), OverpassSource (roads + features)
@@ -246,7 +322,7 @@ unity/
   Assets/_Rally/Plugins/WebGL/        idb.jslib (IndexedDB), dom.jslib (URL, localStorage, clipboard, map overlay), peer.jslib (PeerJS rooms)
   Assets/_Rally/Editor/BuildWeb.cs    the web build + Player Settings
   Assets/_Rally/Tests/EditMode/       pure tests (Rally.Tests.Edit)
-  Assets/WebGLTemplates/Rally/        index.html: loader, canvas, CHOOSE ROUTE overlay (Leaflet map greyed outside Norway with norway-outline.json, place search, MY ROUTES, tourist routes), PeerJS, attribution footer
+  Assets/WebGLTemplates/Rally/        index.html: loader, canvas, CHOOSE ROUTE overlay (Leaflet map greyed beyond Norway's land borders and economic zone, fjords and coast not greyed: norway-outline.json from OSM, ODbL, made by `bake/make_norway_mask.py`; place search, one route list: MY ROUTES, tourist routes), PeerJS, attribution footer
   ProjectSettings/TagManager.asset    layers 8 Buildings, 9 Trees, 10 Props, 11 Water, 12 Actors, 13 Car; tags Car, Actor
 ```
 
@@ -532,9 +608,34 @@ of the trees at random (seeded per stage, so every player meets the same ones) a
 leaps into the road or walks in and stands there for a while; without the stretch data no moose appear. **Muskox** live
 on Dovrefjell (E6 Hjerkinn–Kongsvoll and around): herds of 3-10 graze within sight of the road, bunch up and face the
 car, and now and then a herd crosses or a lone bull stands in the road. A hit costs **20 s** (moose) or **25 s** (muskox)
-and damages the car. Both animals are procedural skinned meshes with a fur shader, animated in code (`Runtime/Actors`,
+and damages the car. Struck at 15 km/h or more the animal dies: a short splat of blood, it is thrown ahead and to the side
+and falls onto its side, a blood stain spreads and fades over minutes, a herd near it scatters, and the body stays on
+the road — driving into it again is a jolt and a knock (no penalty). Slower, it staggers and runs off. The hit itself slows
+the car by the animal's weight (a moose at 80 km/h takes about 30 % of the speed, a muskox a little less, a nudge almost
+nothing) and damages the front — a holed radiator, a misfiring engine, a burst tyre at speed — but never wrecks it. Debug links
+`&moose` and `&muskox` put animals standing in the road near the start. Both animals are procedural skinned meshes with a fur shader, animated in code (`Runtime/Actors`,
 see README-world.md, "Wildlife danger stretches, moose and muskox"); `Rally/Render Moose Previews`
 (`Rally.Editor.PreviewMoose.Run -mooseOut DIR`) renders check pictures of both.
+
+**Reindeer, bears and wolves** (2026-12-11) live where they really do: **reindeer** in the reindeer herding areas (all of
+Norway north of Femunden–Trollheimen; most of all in Finnmark, about a herd every 3 km in winter) and on the wild reindeer
+fjell (Hardangervidda, Setesdal heiane, Nordfjella, Ottadalen, Snøhetta, Rondane, Knutshø, Forollhogna, above the tree
+line) — herds of 3-15 that stand on the road, cross one by one or graze on the verge, fewer in summer; **bears** in Pasvik,
+inner Finnmark, inner Troms/Nordland, Lierne and eastern Hedmark (Trysil, Engerdal, Åmot, Stor-Elvdal), rare, never in the
+den season (mid-October/November to April, later in the north), mostly at dusk and dawn; **wolves** in the wolf zone along
+the Swedish border (Østfold, Akershus, Hedmark), alone or in pairs, very rare, mostly at dusk and at night. Towns and
+motorways see fewer. In **December 5 % of the reindeer have Rudolph's red nose**, glowing at night. A hit costs **15 s**
+(reindeer, ~100 kg), **25 s** (bear, ~200 kg) or **10 s** (wolf, ~40 kg) and slows and damages the car by the mass, as for a
+moose. Debug links: `&reindeer` (a herd standing in the road), `&bear`, `&wolf` (a pair) and `&rudolph` (every reindeer
+red-nosed). Rates, areas and sources: README-world.md, "Reindeer (and Rudolph), bears and wolves".
+
+**In free drive too** (2026-12-11): the roads around the car are planned as it drives — about 2 km straight on and the side
+roads at the junctions ahead, in ~1 km pieces of road that are forgotten again behind the car — with the same areas, seasons,
+light, wildlife stretches and rates as a stage. Each piece is seeded by the road itself, so the same road gives the same
+animals on every visit and to friends in a room. Animals come out 150–350 m ahead, never beside the car, never in a tunnel.
+Free drive has no clock, so a hit costs no time, but the damage, the lost speed, the blood and the body on the road are the
+same. The debug links work there too (from 200 m along the road ahead of the start). Details: README-world.md, "Animals in
+free drive".
 
 ## Off road, car health, damage and why the car is slow
 
@@ -660,10 +761,31 @@ neighbours with dropped plates place their signs again (`GameController.PlaceDro
 
 The light is the real sun at the start point (NOAA sun position, Norwegian time with summer time): by default the real
 time now, so an evening stage in December is driven in the dark and a June night in the north has the midnight sun. In
-**SETTINGS** (TIME & WEATHER) **TIME** cycles NOW, DAWN, NOON, DUSK and NIGHT (today at the start point, found from the sun itself, so
-they also work in the polar night), and the field beside it takes a date and hour (`2026-12-24 15:00`, Enter). The choice
-always wins, goes into the stage link as `&t=dusk` / `&t=2026-12-24T15:00`, and the clock then runs in real time while you
-drive. The sun turns golden when low, the sky blue and then starry after sunset (the real stars of the Yale Bright Star Catalogue
+**SETTINGS** (TIME & WEATHER) the **TIME** row, or the **TIME** button on the start screen, opens the date and time picker
+(`Runtime/UI/TimePickerView.cs`, logic in `Runtime/Core/TimePicker.cs`, 2026-12-11): it sits at the bottom of the screen over a
+light veil, and the scene above follows every pick live (the sun at once, the snow, leaves and lake ice ease in over a few
+seconds; the game is paused meanwhile). Rows, top to bottom:
+- a summary line, e.g. `15 FEBRUARY 2027 · 12:00 · WINTER · SUN 14° · SNOW` (sun height as seen; snow cover of the ground at
+  the car / start point from `SnowCover.Ground`);
+- quick picks **NOW** (the real clock), **DAWN**, **NOON**, **DUSK**, **NIGHT** (those moments of the picked day at the start
+  point, found from the sun itself, so they also work in the polar night; on today's date the short link `&t=dusk`, on another
+  date the moment as `&t=YYYY-MM-DDTHH:MM`) and **MIDDAY** (noon on midsummer day);
+- the season band: WINTER (December–February, blue, a snowflake), SPRING (March–May, green, a sprout), SUMMER (June–August,
+  yellow, a sun), AUTUMN (September–November, orange, a leaf), three month cells each; one band of twelve on wide screens,
+  two by two on narrow ones / phone portrait. A month cell picks the nearest such month (from February 2027, DECEMBER is
+  December 2026, the same winter) and keeps the day (clamped: 31 → 28 in February) and the hour; LEFT / RIGHT step a month across
+  the year's end;
+- the day: a slider with − / + (− / + cross month ends);
+- the 24-hour strip (Norwegian time): coloured by the sun's height on that date at the start point (night, twilight, golden,
+  day), with the horizon, the sun's path, ticks at sunrise and sunset (centre at −0.833°, as MET Norway counts it) and the
+  picked minute with the sun on its path; click or drag it (5-minute steps). The caption says `SUNRISE 09:18 · SUNSET 15:03`,
+  `MIDNIGHT SUN` or `POLAR NIGHT` (a late-July sunset after midnight in the north says so);
+- a field for a typed date and hour (`2026-12-24 15:00`, Enter), any year 1900–2100.
+
+Keys: UP / DOWN pick a row, LEFT / RIGHT change it (month, day, 15 min on the strip, SHIFT or a shoulder button an hour), Enter
+picks a quick pick or starts typing; gamepad d-pad, A, B; Esc, gamepad Start or the red X close it (back to SETTINGS when opened
+there). The choice always wins, goes into the stage link as `&t=dusk` / `&t=2026-12-24T15:00` (the address bar follows within
+a second), and the clock then runs in real time while you drive. The sun turns golden when low, the sky blue and then starry after sunset (the real stars of the Yale Bright Star Catalogue
 where they stand at that hour and place, turning through the night, and the moon with its real phase, which lights the night
 when it is bright; north of Trondheim, on dark, clear nights from September to March, there is a chance of the northern lights:
 most nights around Tromsø and in Finnmark, about two in five at Bodø, rarely in northern Trøndelag, never at Trondheim or further
@@ -686,12 +808,19 @@ The sky's clouds, the light and the fog follow the weather (plan_20261209_season
   scene's time, when that time is from 2 hours ago to 10 days ahead; otherwise (a chosen date further away, offline, MET
   failing) a typical dry sky for the season, greyer in winter. The settings row shows it: `LIVE · 7/8 CLOUD, -2 °C`.
 - **CLEAR, FEW CLOUDS, PARTLY CLOUDY, OVERCAST, FOG**: a fixed sky. The choice always wins, is saved (localStorage
-  `rally.weather`) and goes into the stage link as `&w=overcast` (LIVE adds nothing; a link's `w` wins over the saved choice).
+  `rally.weather`) and goes into the stage link as `&w=overcast` (`&w=live` for LIVE; a link's `w` wins over the saved choice for that visit, see Links).
 - What it changes: low cloud is drawn as cumulus heaps or, when the deck closes, a flat grey stratus sheet; high cloud as
   cirrus wisps and a milky veil that dims the sun disc; under cloud the sun is weaker (overcast ×0.1), shadows softer
   (×0.15), ambient and fog greyer, the exposure a little lower (overcast dusk turns the headlight beams on earlier); forecast
   fog (and low cloud a little) thickens the fog up to ×3.25, and the tile horizon follows the fog. The clouds take the sun's
   colour at dawn and dusk and go dark at night; they drift with the forecast wind. Rain and snow are read but not drawn yet.
+- **Ground fog** (2026-12-11): when the weather allows, a little fog lies over lakes and rivers, bogs and open fields, and
+  pools in valley bottoms — a few metres to a few tens of metres thick, in patches drifting slowly with the wind. Radiation
+  fog needs calm air (under ~3 m/s), humid air and a clear or partly clear sky; it forms in the evening, is thickest around
+  sunrise and burns off as the sun climbs, most often in late summer and autumn. Over open water it also comes as steam fog
+  when the air is much colder than the water (autumn evenings, frost smoke in a cold winter). None in rain, wind, under a
+  low overcast or in the midday sun. The debug window (F10) shows the amount and why; `&fog=1` (0..1, `on`/`off`) in a link
+  forces it for screenshots. How it works: [README-world.md, "Ground fog"](README-world.md#ground-fog-over-lakes-bogs-and-valley-floors-2026-12-11-tasksground_fog_20261211md).
 - The request: one plain GET per start area and hour (latitude and longitude rounded to 2 decimals, about 1 km; no headers
   of ours, nothing about the player), kept in the GeoCache (kind `weather`); after a failure MET is left alone for a minute.
   Credit: Weather: MET Norway (CC BY 4.0). Code: `Core/Weather.cs`, `CloudLook` in `Core/SceneLook.cs`,
@@ -746,10 +875,10 @@ grip (asphalt and gravel alike under snow), the brakes and the looseness (`Vehic
 | bare (dry asphalt) | studded | 0.97 | 0.92 | 0 | 12.3 m |
 | packed snow | studded | 0.66 | 0.40 | 0.15 | 24.4 m |
 | packed snow | winter | 0.62 | 0.36 | 0.15 | 26.5 m |
-| packed snow | summer | 0.36 | 0.15 | 0.45 | 53.6 m |
-| ice | studded | 0.52 | 0.30 | 0.25 | 34.3 m |
-| ice | winter | 0.42 | 0.21 | 0.30 | 46.2 m |
-| ice | summer | 0.24 | 0.06 | 0.55 | 111.2 m |
+| packed snow | summer | 0.36 | 0.15 | 0.45 | ~58 m |
+| ice | studded | 0.60 | 0.165 | 0.25 | ~55 m |
+| ice | winter | 0.50 | 0.095 | 0.30 | ~81 m |
+| ice | summer | 0.24 | 0.016 | 0.55 | ~179 m |
 
 Real stopping distances from 80 km/h (v²/2μg, braking only): dry ~31 m (μ 0.8), packed snow ~84 m on winter tyres (μ 0.3)
 and ~170 m on summer tyres (μ 0.15), ice ~140 m studded (μ 0.18), ~195 m friction (μ 0.13), ~360 m summer (μ 0.07). The
@@ -760,6 +889,39 @@ shown as a note, never a block: 1 November to the first Sunday after Easter Mond
 The debug window (F10) shows the road, the tyres and the last full stop on the brakes from 30 km/h or more
 (`last stop 62-0 km/h in 41.0 m (PACKED SNOW, SUMMER tyres)`, also logged as `brakes: …`), to compare in the browser.
 Tests: `Tests/EditMode/Core/WinterRoadsTests.cs`, `Tests/EditMode/Vehicle/TyreTests.cs`.
+
+**Frozen lakes** (2026-12-11, `tasks/plan_20261211_lake_ice.md`): in winter the lakes carry ice you can drive on. Before, every
+lake was water (wading, then the car sank and was fished out). When (`Core/LakeIce.cs`, the same kind of climate guess as the
+winter road; the forecast's air temperature is not used): safe ice from 27 December to 10 April at 59° N and sea level inland,
+each end 3 days further out per degree north and 4.5 days per 100 m up, 45 days shorter at each end on the oceanic coast
+(O2/O3), never before 13 September or after 29 June: small lakes round Oslo mid-December to mid-April, mountain lakes at 1000 m
+early November to late May, inner Finnmark mid-November to mid-May, the west coast a few weeks in February. Never the sea, the
+fjords, rivers, flowing-water areas (river/stream/canal/rapids) or lakes at 1 m or lower (brackish). For one date the rule is
+"lake level ≥ a height", worked out once a second with the snow (`GameController.LakeIce.cs`) and logged as
+`lake ice: lakes from 450 m up frozen (…)`. A frozen lake is solid 0.15 m under the drawn water level (`Water.IceDrop`, so the
+shore meets it without a step), dry, and its surface is `Surface.Ice` or, where the season's ground snow is ≥ 0.5 at the lake's
+height, `Surface.SnowyIce` (`TileWorld.SetLakeIce`). It is smooth (no rough-ground speed limit, drag or wear) but still off the
+stage's road, so the off-road penalty counts. The HUD tag and the debug window say `LAKE ICE` / `SNOW ON LAKE ICE`. Grip ×
+asphalt, brakes × 21 m/s², looseness + (`TyreGrip.ForLakeIce`, on `SurfaceModel.LakeIce`: rolling 0.1, little scrub,
+`CarSim.IceScrub`), measured on the Porsche 911 (sliding normal):
+
+| Lake ice | Tyres | Grip × | Brakes × | Looseness + | 80→0 km/h | Top speed | 0→50 km/h |
+|---|---|---|---|---|---|---|---|
+| bare | studded | 0.42 | 0.105 | 0.20 | 90 m | 218 km/h | 5.7 s |
+| bare | winter | 0.30 | 0.062 | 0.55 | 135 m | 208 km/h | 8.1 s |
+| bare | summer | 0.06 | 0.015 | 0.75 | 320 m | 64 km/h | 67 s |
+| snow on it | studded | 0.50 | 0.137 | 0.20 | 69 m | 218 km/h | 4.9 s |
+| snow on it | winter | 0.42 | 0.091 | 0.45 | 95 m | 218 km/h | 6.0 s |
+| snow on it | summer | 0.12 | 0.027 | 0.65 | 199 m | 96 km/h | 32 s |
+
+The brakes follow real friction on bare lake ice (studded μ ~0.28 → ~95 m, friction ~0.17 → ~150 m, summer ~0.07 → ~300+ m),
+and an icy road (owner 2026-12-11) stops about halfway between bare asphalt and lake ice for each tyre (the ICE rows above). On an icy road the HUD hint says the lake surface while the car is on lake ice. Studs hold their line (slip angle under 3° on
+a gentle bend at 80 km/h, sliding normal), winter tyres slide a lot (7°, 22° on medium), summer tyres spin their wheels and
+hardly turn the car; each SLIDING level slides more than the one below. On snow over the ice the rear wheels throw powder
+(`CarPowder.LakeSnowDepth` 0.3); no mud, dust or tyre smoke on ice; the gravel noise is pitched up to a hiss on bare ice and a
+crunch on snow. The water shader draws frozen lakes as snow with blue-grey wind-swept streaks of bare ice (all bare without
+snow), no waves, foam or reflection march. Tests: `Core/LakeIceTests.cs`, `World/LakeIceWorldTests.cs`,
+`Vehicle/LakeIceTyreTests.cs`.
 
 **Winter look** (2026-12-10, `Core/SnowCover.cs`, tasks/winter_look_20261210.md): the same climate window covers the ground
 with snow, takes the plants off the verges and the leaves off the birches. Ground cover uses the road's window with a higher
@@ -785,6 +947,26 @@ paused) and gives everything back when closed with `H`, `F1`, `Esc` or CLOSE; wi
 overlays. **WELCOME** in its top bar shows the first-drive welcome card again. Keep it in step with the controls table below.
 
 
+## Debug window
+
+F10 or F3 (phones: three quick taps on the speed; SETTINGS → DISPLAY) opens it on the right, under the pace-note box; with the
+position map (K) open it stands to the map's left, or under it when there is no room, and it scrolls when it is taller than
+the space. Refreshed four times a second, in groups: UTC and Oslo time and the build (`window.rallyBuild`, the git commit with
+`+` for uncommitted changes and the build time, written into `index.html` by `BuildWeb`); fps and frame time; **car**
+(position, speed, gear, sliding, surface, damage, car, winter road, tyres, last brake stop) and the **nearest road** within
+60 m (name and ref, OSM highway class and way id, drawn width, OSM limit and the posted sign, distance to the centre line,
+bridge / tunnel); **time and weather** (the scene's time and day phase, sun height and azimuth, snow cover and birch season at
+the car, the WEATHER setting with the forecast's cloud, temperature, wind and precipitation); **view and machine** (camera
+mode and wheel zoom, screen and render scale, QUALITY, WebGPU or WebGL 2 and the GPU, a short browser name, tiles and the wasm
+heap); **stage** (kind, name, the share link); the **last three warnings** of the log.
+
+The text can be selected with the mouse (the refresh waits while a selection is up), but the reliable way is **COPY** (or
+F9): it puts the whole snapshot on the clipboard, headed by a UTC stamp, `page` (the address as it is now, with its stage,
+time and weather) and `here` (a `?drive=` link to where the car is, with the page's other settings: time, weather, car, tyres …), so a pasted bug report
+opens at the same spot. In the browser it uses `navigator.clipboard`, else a hidden textarea and `execCommand('copy')`
+(`dom.jslib` RallyClipboardWrite); in the editor `GUIUtility.systemCopyBuffer`. Text: `Gameplay/GameController.Debug.cs`,
+`Gameplay/DebugReport.cs` (tests `DebugReportTests`).
+
 ## Controls (same as the JS game)
 
 | Key | Action |
@@ -798,7 +980,7 @@ overlays. **WELCOME** in its top bar shows the first-drive welcome card again. K
 | `P` | Learn the steering wheel's pedals again (GAS, then BRAKE, when the status line asks) |
 | `O` | SETTINGS (gamepad Start): car and tyres, gearbox, sliding, time, camera, debug window, quality (AUTO: all on, one feature off at a time while driving is slow; HIGH, MEDIUM, LOW fixed), sound, pedals |
 
-NATIONAL TOURIST ROUTES on the CHOOSE ROUTE screen (NVDB 777): SEARCH narrows the 18 routes, a click on a row lights it up and draws the route on the map, zoomed to fit (its line comes with the list, a point every 150 m, and its two ends), DRIVE makes a stage from one end to the other (`GameController.LoadTouristRoutes` → `BrowserDom.MapSetTourist`). Each row says which way, e.g. "Balestrand → Fjærland · 112 km of road" (the nearest town or village within 5 km of each end from Kartverket's stedsnavn `/punkt`, asked once per end while the screen is open; else "north end"); **⇄** in the row turns it round (arrows, row text and the status line follow) and DRIVE then starts at the other end. A reversed route is the same `?route=osrm:` link with its ends swapped, so share links, legacy-js and friends rooms need nothing new.
+NATIONAL TOURIST ROUTES on the CHOOSE ROUTE screen (NVDB 777), in the route list after MY ROUTES: SEARCH narrows the list, a click on a row lights it up and draws the route on the map, zoomed to fit (its line comes with the list, a point every 150 m, and its two ends), DRIVE makes a stage from one end to the other (`GameController.LoadTouristRoutes` → `BrowserDom.MapSetTourist`). Each row says which way, e.g. "Balestrand → Fjærland · 112 km of road" (the nearest town or village within 5 km of each end from Kartverket's stedsnavn `/punkt`, asked once per end while the screen is open; else "north end"); **⇄** in the row turns it round (arrows, row text and the status line follow) and DRIVE then starts at the other end. A reversed route is the same `?route=osrm:` link with its ends swapped, so share links, legacy-js and friends rooms need nothing new.
 | `G` | Automatic / manual gearbox |
 | `R` | Restart the stage |
 | `N` | Scout a new endless stage from where the car is |
@@ -809,7 +991,8 @@ NATIONAL TOURIST ROUTES on the CHOOSE ROUTE screen (NVDB 777): SEARCH narrows th
 | `L` | Load check: what of the world did not load, with RETRY (see "Load check" under Log window). |
 | `K` | Position map: a small OpenStreetMap window (upper right, under the pace-note box) with an arrow for the car, the stage line, and the map following the car. Drag it to look around (FOLLOW CAR or 10 s brings it back), ✕ or K closes it. Web build only (`window.rallyMini` in the template). |
 | `H` / `F1` | Help screen (controls, HUD, stage types, data credits); pauses the game unless a friends room is open |
-| `F10` / `F3` | Debug window (phone: three quick taps on the speed) |
+| `F10` / `F3` | Debug window (phone: three quick taps on the speed); see "Debug window" below |
+| `F9` | Copy the debug snapshot to the clipboard (also the window's **COPY** button), open or not; the status line says DEBUG INFO COPIED |
 | `T` / `F` | Roadside repair when stopped: spare wheel / radiator patch, once each per stage (gamepad X / Y; see "Roadside repair") |
 | `Backspace` | RECOVER: back onto the nearest road, standing in the right-hand lane facing the way to go; +5 s on a stage (gamepad View / Back, the **RECOVER** button; see "Speed-limit sign, RECOVER and the welcome card") |
 | `F8` (debug window open) | Testing aid: bursts the front-left tyre and holes the radiator |
@@ -829,19 +1012,21 @@ The touch controls (BRAKE, GAS, DRIFT and the steering circles) show only on tou
 
 Mouse and touch: **MENU** (top row) goes back to the start screen; **CHOOSE ROUTE** on the start screen (and the **MAP**
 button while driving) opens the route screen in the web build: one screen with the Leaflet map and its place search,
-MY ROUTES under the map (searchable, scrolls on its own) and the NATIONAL TOURIST ROUTES beside it (under it below 760 px); the start screen no longer lists routes
+one route list right of the map (under it below 760 px; one SEARCH box, scrolls on its own): MY ROUTES first, then the NATIONAL TOURIST ROUTES, every row with its name, which way it goes ("A → B"), its length, **⇄** and **DRIVE**, and a click on a row draws that route on the map with arrows the way DRIVE goes and a yellow start and red finish dot; the start screen no longer lists routes
 itself. Outside the web build (the editor) the screen does not exist. Type a town or place name in the START or FINISH box (Kartverket's place-name register; towns
 and villages first, shown as "Hovden — tettsted, Bykle"; ↑ ↓ Enter Esc) or click the map (start, then finish);
 pins snap to the nearest road of the chosen profile within 1 km (the map places no pins itself; yours stay between visits),
 with both set a "Name this route" field keeps the route in MY ROUTES under the typed name (SAVE ROUTE, Enter, or GENERATE ROUTE),
 GENERATE ROUTE and FREE DRIVE HERE (from the S pin; without one it asks for a START) load the stage and update the address bar so it can be shared.
 **⇄** between the START and FINISH boxes swaps them (pins and place names; a drawn stage line between them turns round),
-so GENERATE drives the route the other way. Arrowheads along the drawn stage line and the selected tourist route point the
+so GENERATE drives the route the other way. Arrowheads along the drawn stage line and the selected route point the
 way it is driven (one every ~90 screen pixels, re-placed on zoom and pan). The start screen also has
-SETTINGS (gearbox, sliding 0–3, time, tyres …, saved in the browser) and the local cache size with CLEAR. **MY ROUTES** (on the CHOOSE
-ROUTE screen, under the map, with SEARCH): a route made from START and FINISH place names is kept when it is generated, a pin route with
-SAVE ROUTE; each row has DRIVE, ⇄ (drive it from its finish to its start: the name shows "B → A", or "(other way)"; the
-saved line is driven backwards, offline too), RENAME (≤ 60 characters, in the row) and DELETE (YES / NO in the row) and shows how much of
+SETTINGS (gearbox, sliding 0–3, time, tyres …, saved in the browser) and the local cache size with CLEAR. **MY ROUTES** (the first group of the CHOOSE
+ROUTE screen's route list): a route made from START and FINISH place names is kept when it is generated, a pin route with
+SAVE ROUTE; each row has ⇄ (drive it from its finish to its start: the row's "A → B" turns round; the
+saved line is driven backwards, offline too), DRIVE, RENAME (≤ 60 characters, in the row) and DELETE (YES / NO in the row); a green ✓ before the name marks a route that is fully in the local cache (drives offline; 2026-12-11); a click on the row draws its saved line
+(`{ev:'route', action:'line', id}` → `BrowserDom.MapRouteLine` → `rallyMap.setRouteLine`; a dashed straight line between its
+ends until it comes, or when the cache lost it); it shows how much of
 the route's 3D world is downloaded ("cached 100 %, 38 MB · fine 412/412 · coarse 38/38"). The list is localStorage
 `rally.routes`; the line and every tile along it are pinned in the cache, so a downloaded route drives offline. A tile
 counts as downloaded when all its data is in: DTM, roads, houses and water, forest, NVDB surfaces, signs, street lights,

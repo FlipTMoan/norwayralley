@@ -1,7 +1,7 @@
 // Road-verge plants for URP (VergeLayer / VergeMesh): alpha-cut cards from the procedural atlas (Editor/VergeTextures).
 // The mesh carries no ground height: each vertex has its plant's root (UV1, object-local xz) and is put on the drawn ground
 // there (TerrainGround.hlsl, the clipmap's own lookup), so plants follow re-carves and fine tiles without a rebuild.
-// UV0 = (atlas u, v, height fraction, fade rank); colour = tint (a = 1 herb, 0 bush). One mesh holds a cell's herbs and
+// UV0 = (atlas u, v, height fraction, fade rank); colour = tint (a = 1 herb, 0 bush, 0.5 juniper). One mesh holds a cell's herbs and
 // bushes; with distance they thin out by rank between _Fade.xy (herbs) or _Fade.zw (bushes) and shrink into the ground
 // before they go (no popping). The shadow pass collapses the herbs (only bushes cast). Wind bends the tops; herbs are
 // lit with up-leaning normals and a wrapped diffuse, bushes like a volume; light through the leaves when backlit; snow on
@@ -56,7 +56,7 @@ Shader "Rally/Verge"
 
     void VergeToWorld(Attributes v, out float3 positionWS, out float3 normalWS, float herbScale = 1)
     {
-        bool herb = v.color.a > 0.5;
+        bool herb = v.color.a > 0.75;
         float2 fade = herb ? _Fade.xy : _Fade.zw;
         float3 rootWS = TransformObjectToWorld(float3(v.root.x, 0, v.root.y));
         float found;
@@ -66,8 +66,10 @@ Shader "Rally/Verge"
         float density = saturate((fade.y - dist) / max(fade.y - fade.x, 1));
         float keep = saturate((density - v.uv.w) * 6) * found * (herb ? herbScale : 1);       // thinned by rank, shrinking before it goes
         // Season (SnowSeason.hlsl): under snow cover the plants are gone (per plant, so patchy at the season's edges);
-        // while dormant (late autumn, early spring) every second one is.
+        // while dormant (late autumn, early spring) every second herb is. The deciduous bushes and saplings lose their leaves
+        // with the trees (Frag / ClipFrag VergeCut: LeafSeason.hlsl RallyLeafOff, Core/TreeWinter) and show bare twigs.
         float gone = max(RallySnowCover(ground) * 1.15, RallyLeafless(ground) * 0.5);
+        if (v.color.a < 0.25) gone = 0;   // deciduous bushes stay, bare (twigs, VergeCut) and above the snow
         keep *= saturate((Hash21(rootWS.xz * 0.37) - gone) * 20);
         float bend = v.uv.z * v.uv.z;
         float phase = _Time.y * _WindSpeed + rootWS.x * 0.21 + rootWS.z * 0.17;
@@ -84,6 +86,51 @@ Shader "Rally/Verge"
         normalWS = TransformObjectToWorldNormal(v.normalOS);
     }
 
+    // An anti-aliased line: the share of a pixel (fp wide) covered by a line of half-width w at distance d.
+    float VergeLine(float d, float w, float fp)
+    {
+        float we = max(w, 0.5 * fp);
+        return saturate((we - d) / max(fp, 1e-4) + 0.5) * (w / we);
+    }
+
+    // Bare twigs of a deciduous bush card (2026-12-11; card space: x across -0.5..0.5, y up 0..1): a fan of 7 stems from the
+    // root over +-63 degrees and 13 finer twigs between them from 35 % out, so an open, airy crown rather than a filled ball;
+    // fp = card units per pixel (anti-aliased close up, a thin haze of the twigs' density far away).
+    float BushTwigs(float2 p, float fp)
+    {
+        float2 q = p + float2(0, 0.03);
+        float r = length(q), a = atan2(q.x, q.y);
+        const float spread = 1.1;
+        float k = clamp(round((a / spread * 0.5 + 0.5) * 6), 0, 6);
+        float ak = (k / 3 - 1) * spread + (Hash21(float2(k, 3.1)) - 0.5) * 0.15;
+        float twig = r < 0.75 + 0.22 * Hash21(float2(k, 7.7)) ? VergeLine(abs(a - ak) * r, lerp(0.014, 0.006, saturate(r)), fp) : 0;
+        float k2 = clamp(round((a / spread * 0.5 + 0.5) * 12), 0, 12);
+        float a2 = (k2 / 6 - 1) * spread + (Hash21(float2(k2, 5.3)) - 0.5) * 0.2;
+        if (r > 0.35 && r < 0.6 + 0.35 * Hash21(float2(k2, 9.1)))
+            twig = max(twig, VergeLine(abs(a - a2) * r, 0.004, fp));
+        return max(twig, 0.1 * saturate((fp - 0.01) / 0.03) * (r < 0.85 ? 1 : 0));
+    }
+
+    // Leaves and twigs (every pass): herbs and the juniper cut by the atlas alpha; a deciduous bush loses its leaves by
+    // RallyLeafOff (per texel, so they go one by one) and shows BushTwigs where they were. Returns 1 for a twig pixel.
+    float VergeCut(Varyings i, float alpha, float2 cp, float cfp)
+    {
+        float twig = 0;
+        UNITY_BRANCH if (i.uv.w < 0.25)
+        {
+            float off = RallyLeafOff(i.positionWS.y, (Hash21(floor(i.positionWS.xz / 3.2)) - 0.5) * 0.3);
+            bool gone = Hash21(floor(i.uv.xy * 1024)) < off;
+            if (alpha < _Cutoff || gone)
+            {
+                float cover = off > 0 ? BushTwigs(cp, cfp) * saturate(off * 2) : 0;
+                twig = cover > RallyDither(i.positionCS.yx + 11.3) ? 1 : 0;
+                clip(twig - 0.5);
+            }
+        }
+        else clip(alpha - _Cutoff);
+        return twig;
+    }
+
     Varyings Vert(Attributes v)
     {
         Varyings o;
@@ -97,15 +144,18 @@ Shader "Rally/Verge"
     half4 Frag(Varyings i) : SV_Target
     {
         float2 dx = ddx(i.uv.xy), dy = ddy(i.uv.xy);   // before the clip (derivatives next to discarded pixels are undefined)
+        float2 cp = float2(frac(i.uv.x * 8) - 0.5, i.uv.z);   // card space (VergeMesh: 8 atlas cells a row)
+        float cfp = max(length(float2(dx.x * 8, ddx(i.uv.z))), length(float2(dy.x * 8, ddy(i.uv.z))));
         float4 tex = SAMPLE_TEXTURE2D_GRAD(_BaseMap, sampler_BaseMap, i.uv.xy, dx, dy);
-        clip(RallyMipAlpha(tex.a, dx, dy, _BaseMap_TexelSize.zw) - _Cutoff);
+        float twig = VergeCut(i, RallyMipAlpha(tex.a, dx, dy, _BaseMap_TexelSize.zw), cp, cfp);
         float3 n = normalize(i.normalWS);
         float3 albedo = tex.rgb * i.color.rgb;
         // Bushes turn with the birches' leaf season: autumn yellow-orange, a few days apart per bush (LeafSeason.hlsl).
-        float turn = (1 - i.uv.w) * _LeafSeason.z * RallyLeafColour(i.positionWS.y, (Hash21(floor(i.positionWS.xz / 3.2)) - 0.5) * 0.3);
+        float turn = (i.uv.w < 0.25 ? 1 : 0) * _LeafSeason.z * RallyLeafColour(i.positionWS.y, (Hash21(floor(i.positionWS.xz / 3.2)) - 0.5) * 0.3);
         albedo = lerp(albedo, float3(0.55, 0.34, 0.05) * saturate(dot(albedo, float3(0.3, 0.55, 0.15)) * 7), turn * 0.85);
-        albedo = lerp(albedo, dot(albedo, float3(0.3, 0.55, 0.15)) * float3(1.3, 1.0, 0.62), RallyLeafless(i.positionWS.y));   // dormant: straw
-        float snow = i.color.a * saturate(n.y * 1.6 - 0.2);
+        albedo = lerp(albedo, dot(albedo, float3(0.3, 0.55, 0.15)) * float3(1.3, 1.0, 0.62), RallyLeafless(i.positionWS.y) * (abs(i.uv.w - 0.5) < 0.25 ? 0 : 1));   // dormant: straw (not the juniper)
+        albedo = lerp(albedo, float3(0.11, 0.075, 0.065) * i.color.rgb, twig);   // bare twigs, dark red-brown
+        float snow = max(i.color.a * saturate(n.y * 1.6 - 0.2), RallyTreeSnow(i.positionWS.y) * 0.4 * twig * saturate(n.y * 2 - 0.4));
         albedo = lerp(albedo, _SnowColor.rgb, snow);
         float ao = lerp(0.55, 1, saturate(i.uv.z * 1.4));            // the base of a clump sits in its own shade
         Light light = GetMainLight(TransformWorldToShadowCoord(i.positionWS));
@@ -115,8 +165,8 @@ Shader "Rally/Verge"
         float shadow = lerp(0.35, 1, light.shadowAttenuation);
         float3 ambient = SampleSH(float3(0, 1, 0));
         float3 color = albedo * (light.color * diffuse * shadow * ao + ambient * ao + RallyAdditionalLights(i.positionWS, n, i.positionCS) * ao)
-                     + albedo * light.color * back * float3(0.9, 1.0, 0.6) * light.shadowAttenuation * (1 - snow);
-        color = MixFog(color, ComputeFogFactor(i.positionCS.z));
+                     + albedo * light.color * back * float3(0.9, 1.0, 0.6) * light.shadowAttenuation * (1 - snow) * (1 - twig);
+        color = MixFog(color, ComputeFogFactor(TransformWorldToHClip(i.positionWS).z));
         color = RallyHeightFog(color, i.positionWS);
         return half4(color, 1);
     }
@@ -133,7 +183,9 @@ Shader "Rally/Verge"
     half4 ClipFrag(Varyings i) : SV_Target
     {
         float2 dx = ddx(i.uv.xy), dy = ddy(i.uv.xy);
-        clip(RallyMipAlpha(SAMPLE_TEXTURE2D_GRAD(_BaseMap, sampler_BaseMap, i.uv.xy, dx, dy).a, dx, dy, _BaseMap_TexelSize.zw) - _Cutoff);
+        float2 cp = float2(frac(i.uv.x * 8) - 0.5, i.uv.z);
+        float cfp = max(length(float2(dx.x * 8, ddx(i.uv.z))), length(float2(dy.x * 8, ddy(i.uv.z))));
+        VergeCut(i, RallyMipAlpha(SAMPLE_TEXTURE2D_GRAD(_BaseMap, sampler_BaseMap, i.uv.xy, dx, dy).a, dx, dy, _BaseMap_TexelSize.zw), cp, cfp);
         return 0;
     }
     ENDHLSL

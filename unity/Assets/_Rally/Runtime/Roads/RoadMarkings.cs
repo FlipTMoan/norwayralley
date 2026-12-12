@@ -87,6 +87,25 @@ namespace Rally.Roads
         /// <see cref="CentreLine"/>, bit 2 the 0.15 m lines.</summary>
         public static int RibbonCode(CentreLine c, bool wide) => (int)c | (wide ? 4 : 0);
 
+        /// <summary>Marking-code bit (ribbons and junction polygons): a plain surface — no lines, no wheel tracks, oil line or patches (a
+        /// pedestrian street, a car park; tasks/road_types_20261211.md). Above every other bit, so Rally/Road takes the code modulo 16 first.</summary>
+        public const int PlainBit = 16;
+        /// <summary>Marking-code bit: setts / paving stones (Rally/Road draws a paver pattern instead of asphalt).</summary>
+        public const int SettsBit = 32;
+        static readonly System.Collections.Generic.HashSet<string> SettSurfaces = new System.Collections.Generic.HashSet<string> { "sett", "paving_stones", "cobblestone", "unhewn_cobblestone", "bricks", "cobblestone:flattened" };
+
+        /// <summary>A pedestrian street is drawn plain (no lines, no wheel tracks).</summary>
+        public static bool IsPlain(string kind) => kind == "pedestrian";
+
+        /// <summary>The style bits of a way's surface (<see cref="PlainBit"/>, <see cref="SettsBit"/> where it is paved with setts or stones).</summary>
+        public static int StyleOf(System.Collections.Generic.Dictionary<string, string> tags, bool paved)
+        {
+            if (tags == null) return 0;
+            int s = tags.TryGetValue("highway", out var k) && IsPlain(k) ? PlainBit : 0;
+            if (paved && tags.TryGetValue("surface", out var surf) && surf != null && SettSurfaces.Contains(surf)) s |= SettsBit;
+            return s;
+        }
+
         /// <summary>Junction polygon code (UV1.x = half width + 16 × code, UV1.y &lt; 0): bits 0–1 the line across the side arm (0 none, 1
         /// give-way, 2 stop), bit 2 the 0.15 m lines, bit 3 the line spans the whole carriageway (a one-way entry: no centre line).</summary>
         public static int JunctionCode(JunctionControl c, bool wide, bool fullWidth)
@@ -103,7 +122,7 @@ namespace Rally.Roads
         /// </summary>
         public static JunctionControl Control(string sideKind, bool sidePaved, bool sideTwoLane, bool mainRing)
         {
-            if (!sidePaved || IsAccess(sideKind)) return JunctionControl.None;
+            if (!sidePaved || IsAccess(sideKind) || IsPlain(sideKind)) return JunctionControl.None;   // a pedestrian street: no give-way line
             return sideTwoLane || mainRing ? JunctionControl.GiveWay : JunctionControl.None;
         }
 

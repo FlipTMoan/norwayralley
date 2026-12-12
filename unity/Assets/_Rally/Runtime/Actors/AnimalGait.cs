@@ -7,7 +7,8 @@ namespace Rally.Actors
     /// side), with the head nodding twice a stride. Trot: diagonal pairs. Gallop (muskox, on the ground): a rotary gallop
     /// with the body rocking. Leap (moose bounds): stretched at take-off and landing, legs folded in the air, from
     /// <see cref="CrossingActor.LeapPhase"/>. Standing: looks at the car (or around), flicks an ear now and then; a muskox
-    /// grazes with its head down until it is alerted. The stride advances with the distance covered so hooves do not skate,
+    /// grazes with its head down until it is alerted. Dead (<see cref="CrossingActor.FallPhase"/>): it rolls onto its side,
+    /// faster as it goes, legs limp, the head sinking to the ground, the body resting on its flank. The stride advances with the distance covered so hooves do not skate,
     /// and the body is lifted by forward kinematics so the lowest hoof is on the ground (plus the leap height). Poses ease
     /// into each other. Pure C#: the view applies the pose.
     /// </summary>
@@ -19,6 +20,7 @@ namespace Rally.Actors
             public float WalkAmp, TrotAmp, GallopAmp, WalkFold, TrotFold, GallopFold;
             public float Carriage;    // neck pitch when moving (positive: head lower)
             public float Graze;       // neck pitch with the muzzle in the grass
+            public float Sway;        // body roll at a walk (rad): the bear's rolling shuffle
         }
 
         public static readonly Style MooseStyle = new Style
@@ -35,6 +37,29 @@ namespace Rally.Actors
             Carriage = 0.05f, Graze = 0.62f,
         };
 
+        public static readonly Style ReindeerStyle = new Style
+        {
+            WalkStride = 1.25f, TrotFrom = 1.8f, TrotStride = 1.8f, GallopFrom = 4.5f, GallopStride = 2.8f,
+            WalkAmp = 0.3f, TrotAmp = 0.4f, GallopAmp = 0.55f, WalkFold = 0.9f, TrotFold = 1.1f, GallopFold = 1.3f,
+            Carriage = 0.1f, Graze = 0.75f,
+        };
+
+        /// <summary>A slow, shuffling walk: short strides, low swing, the head low and the body rolling from side to side.</summary>
+        public static readonly Style BearStyle = new Style
+        {
+            WalkStride = 0.95f, TrotFrom = 2.2f, TrotStride = 1.5f, GallopFrom = 3.5f, GallopStride = 2.4f,
+            WalkAmp = 0.24f, TrotAmp = 0.35f, GallopAmp = 0.55f, WalkFold = 0.7f, TrotFold = 0.9f, GallopFold = 1.2f,
+            Carriage = 0.14f, Graze = 0.55f, Sway = 0.05f,
+        };
+
+        /// <summary>The wolf's travelling gait is the trot (from 1.6 m/s): long, level, tireless.</summary>
+        public static readonly Style WolfStyle = new Style
+        {
+            WalkStride = 0.85f, TrotFrom = 1.6f, TrotStride = 1.7f, GallopFrom = 5.5f, GallopStride = 2.8f,
+            WalkAmp = 0.3f, TrotAmp = 0.42f, GallopAmp = 0.6f, WalkFold = 0.9f, TrotFold = 1.1f, GallopFold = 1.3f,
+            Carriage = 0.06f, Graze = 0.6f,
+        };
+
         static readonly float4 WalkOffset = new float4(0.25f, 0.75f, 0f, 0.5f);      // LF RF LH RH
         static readonly float4 TrotOffset = new float4(0f, 0.5f, 0.5f, 0f);          // LF with RH, RF with LH
         static readonly float4 GallopOffset = new float4(0.55f, 0.65f, 0.05f, 0.15f); // hinds, then fores
@@ -47,6 +72,7 @@ namespace Rally.Actors
         int earSide;
         uint rand;
         AnimalPose pose;
+        float4 limp;
         bool started;
 
         public AnimalGait(AnimalRig rig, Style style, uint seed = 1)
@@ -56,18 +82,33 @@ namespace Rally.Actors
             earTimer = 1f + 4f * Next();
         }
 
-        public static AnimalGait For(ActorKind kind, uint seed = 1) =>
-            kind == ActorKind.Muskox ? new AnimalGait(AnimalRig.Muskox, MuskoxStyle, seed) : new AnimalGait(AnimalRig.Moose, MooseStyle, seed);
+        public static AnimalGait For(ActorKind kind, uint seed = 1) => new AnimalGait(AnimalRig.For(kind), kind switch
+        {
+            ActorKind.Muskox => MuskoxStyle, ActorKind.Reindeer => ReindeerStyle, ActorKind.Bear => BearStyle, ActorKind.Wolf => WolfStyle, _ => MooseStyle,
+        }, seed);
 
         float Next() { rand ^= rand << 13; rand ^= rand >> 17; rand ^= rand << 5; return (rand & 0xFFFFFF) / 16777216f; }
 
         /// <param name="lookYaw">rad from the body's heading towards what it watches (the car); 0 = nothing</param>
         /// <param name="graze">head down in the grass (standing only)</param>
-        public AnimalPose Step(float dt, float speed, float height, float leapPhase, float lookYaw = 0f, bool graze = false)
+        /// <param name="fall">0..1 through the fall onto its side when dead, −1 alive</param>
+        /// <param name="fallSide">+1 falls onto its left side, −1 its right</param>
+        public AnimalPose Step(float dt, float speed, float height, float leapPhase, float lookYaw = 0f, bool graze = false, float fall = -1f, float fallSide = 1f)
         {
             time += dt;
             var target = new AnimalPose();
-            if (leapPhase >= 0f)
+            if (fall >= 0f)
+            {
+                if (limp.x == 0f) limp = new float4(Next(), Next(), Next(), Next()) - 0.5f;   // each body lies a little differently
+                float e = fall * fall;
+                target.Roll = fallSide * math.PI * 0.5f * e;
+                target.Hip = new float4(-0.3f, -0.15f, 0.3f, 0.15f) + 0.3f * limp;      // fores forward, hinds back, splayed
+                target.Knee = KneeSign * new float4(0.4f, 0.25f, 0.3f, 0.2f) * (1f + limp.wzyx);
+                target.NeckPitch = -0.15f;                                               // the neck stretched out
+                target.NeckYaw = -fallSide * 0.3f * e;                                   // on its side the head sinks to the ground
+                target.Ear = new float2(0.35f, 0.35f);
+            }
+            else if (leapPhase >= 0f)
             {
                 float arc = math.sin(math.PI * leapPhase);
                 target.Hip = new float4(-0.25f - 0.3f * arc, -0.25f - 0.3f * arc, 0.25f + 0.35f * arc, 0.25f + 0.35f * arc);
@@ -91,6 +132,7 @@ namespace Rally.Actors
                 float nod = gallop ? 0.12f * math.sin(2f * math.PI * Cycle) : 0.05f * math.sin(4f * math.PI * Cycle);
                 target.NeckPitch = style.Carriage + nod;
                 if (gallop) target.Pitch = 0.07f * math.sin(2f * math.PI * Cycle + 1f);
+                else if (!trot) target.Roll = style.Sway * math.sin(2f * math.PI * Cycle);
                 if (!gallop) target.NeckYaw = 0.6f * math.clamp(lookYaw, -1f, 1f) * (trot ? 0.3f : 1f);
                 target.Ear = gallop ? new float2(0.4f, 0.4f) : Flick();
             }
@@ -119,10 +161,13 @@ namespace Rally.Actors
                 pose.NeckYaw = math.lerp(pose.NeckYaw, target.NeckYaw, kh);
                 pose.Ear = math.lerp(pose.Ear, target.Ear, 1f - math.exp(-dt * 25f));
             }
+            pose.Roll = target.Roll;   // follows the fall exactly: the lift below depends on it
             pose.Lift = 0f;
             float lowest = float.MaxValue;
             for (int leg = 0; leg < 4; leg++) lowest = math.min(lowest, rig.Foot(pose, leg).y);
             pose.Lift = height - lowest;
+            // Rolled over, the flank meets the ground before the hooves would: the body rests on it.
+            if (fall >= 0f) pose.Lift = math.max(pose.Lift, height + (rig.SideRest - rig.BodyPivot.y) * math.abs(math.sin(pose.Roll)));
             return pose;
 
             float2 Flick()

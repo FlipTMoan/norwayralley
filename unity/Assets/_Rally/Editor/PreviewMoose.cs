@@ -10,9 +10,10 @@ using UnityEngine.Rendering;
 namespace Rally.Editor
 {
     /// <summary>
-    /// Check pictures of the procedural animals (Actors/MooseMesh, MuskoxMesh, AnimalGait) without driving: cow and bull
+    /// Check pictures of the procedural animals (Actors/MooseMesh, MuskoxMesh, ReindeerMesh, BearMesh, WolfMesh, AnimalGait;
+    /// Rudolph's nose by day and at night) without driving: cow and bull
     /// side-on, front-on, three-quarter and a head close-up standing, walking, a moose bull in mid-leap, a muskox galloping
-    /// and grazing, on a grey-green ground under a sun.
+    /// and grazing, and each lying dead on its side, on a grey-green ground under a sun.
     /// <c>DISPLAY=:0 Unity -batchmode -projectPath unity -executeMethod Rally.Editor.PreviewMoose.Run -mooseOut DIR</c>
     /// </summary>
     public static class PreviewMoose
@@ -38,12 +39,14 @@ namespace Rally.Editor
             cam.clearFlags = CameraClearFlags.SolidColor; cam.backgroundColor = new Color(0.72f, 0.8f, 0.88f, 1f);
             cam.fieldOfView = 30f; cam.nearClipPlane = 0.1f; cam.farClipPlane = 100f;
 
-            foreach (var kind in new[] { ActorKind.Moose, ActorKind.Muskox })
+            foreach (var kind in new[] { ActorKind.Moose, ActorKind.Muskox, ActorKind.Reindeer, ActorKind.Bear, ActorKind.Wolf })
                 foreach (bool bull in new[] { false, true })
-                    foreach (var (pose, speed, height, phase, graze) in new[] { ("stand", 0f, 0f, -1f, false), ("walk", kind == ActorKind.Moose ? 1.6f : 1.1f, 0f, -1f, false), ("leap", 8f, 0.9f, 0.5f, false), ("gallop", 6.5f, 0f, -1f, false), ("graze", 0f, 0f, -1f, true) })
+                    foreach (var (pose, speed, height, phase, graze) in new[] { ("stand", 0f, 0f, -1f, false), ("walk", ActorSpec.For(kind).WalkSpeed, 0f, -1f, false), ("leap", 8f, 0.9f, 0.5f, false), ("gallop", kind == ActorKind.Muskox ? 6.5f : ActorSpec.For(kind).RunSpeed * 0.7f, 0f, -1f, false), ("graze", 0f, 0f, -1f, true), ("dead", 0f, 0f, -1f, false) })
                     {
-                        bool moose = kind == ActorKind.Moose;
-                        if ((pose == "leap" && (!moose || !bull)) || (pose == "gallop" && moose) || (pose == "graze" && moose) || (pose == "walk" && !moose && bull)) continue;
+                        bool moose = kind == ActorKind.Moose, muskox = kind == ActorKind.Muskox, newKind = !moose && !muskox;
+                        if ((pose == "dead" && !bull) || (pose == "leap" && (!moose || !bull)) || (pose == "gallop" && moose) || (pose == "graze" && moose) || (pose == "walk" && muskox && bull)) continue;
+                        if (newKind && !bull && pose != "stand") continue;                                  // cows / females: standing only
+                        if (pose == "graze" && kind == ActorKind.Wolf) continue;
                         var plan = new SpawnPlan { Kind = kind, Bull = bull, Side = 1, SpeedFactor = 1, S = 0.5f };
                         var actor = new CrossingActor(ActorSpec.For(kind), plan, new RoadPoint(float2.zero, 0f, 3f)) { Heading = 0f };
                         var view = AnimalView.Create(actor, null, null, 0);
@@ -52,7 +55,7 @@ namespace Rally.Editor
                         view.transform.localScale = Vector3.one;
                         var gait = AnimalGait.For(kind);
                         AnimalPose p = default;
-                        for (int f = 0; f < 90; f++) p = gait.Step(1f / 60, speed, height, phase, 0f, graze);
+                        for (int f = 0; f < 90; f++) p = gait.Step(1f / 60, speed, height, phase, 0f, graze, pose == "dead" ? math.saturate(f / 42f) : -1f);
                         view.ApplyPose(p);
                         // Bake the skinned pose into a plain mesh: an editor render does not run the skinning update.
                         var smr = view.GetComponent<SkinnedMeshRenderer>();
@@ -63,11 +66,13 @@ namespace Rally.Editor
                         var mr = still.AddComponent<MeshRenderer>();
                         mr.sharedMaterial = smr.sharedMaterial;
                         UnityEngine.Object.DestroyImmediate(view.gameObject);
-                        string name = $"{(moose ? "moose" : "muskox")}_{(bull ? "bull" : "cow")}_{pose}";
-                        float scale = moose ? 1f : 0.75f;
-                        var c = new Vector3(0f, (moose ? 1.3f : 0.8f) + height * 0.5f, moose ? 0.4f : 0.2f);
+                        string name = $"{kind.ToString().ToLowerInvariant()}_{(bull ? "bull" : "cow")}_{pose}";
+                        float scale = moose ? 1f : muskox ? 0.75f : kind == ActorKind.Reindeer ? 0.62f : kind == ActorKind.Bear ? 0.6f : 0.45f;
+                        float midY = moose ? 1.3f : muskox ? 0.8f : kind == ActorKind.Reindeer ? 1.0f : kind == ActorKind.Bear ? 0.6f : 0.5f;
+                        var c = new Vector3(0f, pose == "dead" ? 0.4f * math.min(1f, scale * 1.4f) : midY + height * 0.5f, moose ? 0.4f : 0.2f);
                         for (int pass = 0; pass < 2; pass++)
                             Shot(cam, c, Quaternion.Euler(4f, 270f, 0f), 11f * scale, 960, 640, $"{dir}/{name}_side.png");
+                        if (pose == "dead") Shot(cam, c, Quaternion.Euler(35f, 225f, 0f), 11f * scale, 960, 640, $"{dir}/{name}_34.png");
                         if (pose == "stand")
                         {
                             Shot(cam, c, Quaternion.Euler(6f, 180f, 0f), 10f * scale, 800, 640, $"{dir}/{name}_front.png");
@@ -77,7 +82,45 @@ namespace Rally.Editor
                         UnityEngine.Object.DestroyImmediate(still);
                         UnityEngine.Object.DestroyImmediate(baked);
                     }
+            Rudolph(cam, sun, dir);
             Debug.Log("PreviewMoose: pictures saved to " + dir);
+        }
+
+        /// <summary>Rudolph (December, 5 % of the reindeer): a bull with the glowing nose by day and at night (_Xmas.y darkness 1).</summary>
+        static void Rudolph(Camera cam, Light sun, string dir)
+        {
+            var plan = new SpawnPlan { Kind = ActorKind.Reindeer, Bull = true, Side = 1, SpeedFactor = 1, S = 0.5f, RedNose = true };
+            var actor = new CrossingActor(ActorSpec.Reindeer, plan, new RoadPoint(float2.zero, 0f, 3f)) { Heading = 0f };
+            var view = AnimalView.Create(actor, null, null, 0);
+            view.enabled = false;
+            view.transform.SetPositionAndRotation(Vector3.zero, Quaternion.identity);
+            view.transform.localScale = Vector3.one;
+            var gait = AnimalGait.For(ActorKind.Reindeer);
+            AnimalPose p = default;
+            for (int f = 0; f < 90; f++) p = gait.Step(1f / 60, 0f, 0f, -1f, 0.5f);
+            view.ApplyPose(p);
+            var smr = view.GetComponent<SkinnedMeshRenderer>();
+            var baked = new Mesh();
+            smr.BakeMesh(baked, true);
+            var still = new GameObject("still");
+            still.AddComponent<MeshFilter>().sharedMesh = baked;
+            still.AddComponent<MeshRenderer>().sharedMaterial = smr.sharedMaterial;
+            var parts = new System.Collections.Generic.List<Transform>();
+            foreach (var t in view.GetComponentsInChildren<Transform>()) if (t.name.StartsWith("Rudolph")) parts.Add(t);
+            foreach (var t in parts) t.SetParent(null, true);
+            UnityEngine.Object.DestroyImmediate(view.gameObject);
+            var c = new Vector3(0f, 1.0f, 0.5f);
+            Shader.SetGlobalVector("_Xmas", new Vector4(1f, 0f, 0f, 0f));
+            Shot(cam, c, Quaternion.Euler(8f, 225f, 0f), 5f, 960, 640, $"{dir}/rudolph_day.png");
+            var bg = cam.backgroundColor; float si = sun.intensity; var amb = RenderSettings.ambientLight;
+            cam.backgroundColor = new Color(0.02f, 0.03f, 0.06f, 1f); sun.intensity = 0.05f; RenderSettings.ambientLight = new Color(0.05f, 0.06f, 0.09f);
+            Shader.SetGlobalVector("_Xmas", new Vector4(1f, 1f, 0f, 0f));
+            Shot(cam, c, Quaternion.Euler(8f, 225f, 0f), 5f, 960, 640, $"{dir}/rudolph_night.png");
+            Shot(cam, c + new Vector3(0f, 0f, 0.4f), Quaternion.Euler(4f, 180f, 0f), 3f, 960, 640, $"{dir}/rudolph_night_front.png");
+            cam.backgroundColor = bg; sun.intensity = si; RenderSettings.ambientLight = amb;
+            foreach (var t in parts) UnityEngine.Object.DestroyImmediate(t.gameObject);
+            UnityEngine.Object.DestroyImmediate(still);
+            UnityEngine.Object.DestroyImmediate(baked);
         }
 
         static void Shot(Camera cam, Vector3 target, Quaternion look, float distance, int w, int h, string path)

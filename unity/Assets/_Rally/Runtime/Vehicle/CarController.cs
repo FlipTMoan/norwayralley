@@ -175,6 +175,26 @@ namespace Rally.Vehicle
             state.Crash = math.max(state.Crash, speedInto);
         }
 
+        /// <summary>Driving over something soft and heavy (a dead animal, Rally.Actors): the springs kick up and the car keeps <paramref name="keep"/> of its speed.</summary>
+        public void Bump(float kick, float keep)
+        {
+            state.BounceVel += kick;
+            state.Vel *= keep;
+            CarSim.SyncBodyVelocity(ref state);
+        }
+
+        /// <summary>
+        /// An animal struck (Rally.Actors, through GameController): front damage by its mass and the closing speed, never a
+        /// wreck (<see cref="CarDamage.ApplyAnimal"/>), and the speed it takes off the car (<see cref="CarSim.ApplyAnimalHit"/>).
+        /// Returns the share of speed kept.
+        /// </summary>
+        public float HitAnimal(float speedInto, float mass, bool fatal)
+        {
+            if (Shield <= 0f) state.Damage.ApplyAnimal(speedInto, mass);
+            state.Crash = math.max(state.Crash, speedInto);
+            return CarSim.ApplyAnimalHit(ref state, Spec.Mass, mass, fatal);
+        }
+
         void Update()
         {
             if (Ground == null || Time.timeScale == 0f) return;   // paused (the help screen)

@@ -1,7 +1,7 @@
 /*
  * IndexedDB store for Rally.Geo.IdbBackend — the same database cache.js uses (`rally-cache`,
  * store `entries`, records { key, kind, value, size, at, pins? } with an index on `at`; `pins` lists the saved
- * routes that keep a record, which LRU eviction skips), so the JS
+ * routes that keep a record; the Unity game evicts nothing, CLEAR KEEP MY ROUTES skips pinned records), so the JS
  * game and the Unity game share one cache on the origin. Values: ArrayBuffer for binary
  * entries; for text entries the parsed JSON object (what the JS client stores and expects).
  * Every call takes a request id and answers through the C# callback it was given.
@@ -54,6 +54,11 @@ mergeInto(LibraryManager.library, {
     bool: function (cb, id, ok) {
       {{{ makeDynCall('vii', 'cb') }}}(id, ok ? 1 : 0);
     },
+    /** A store refusal for lack of room: QuotaExceededError (Chrome, Safari) or NS_ERROR_DOM_QUOTA_REACHED (Firefox). */
+    isQuota: function (e) {
+      var name = (e && (e.name || e.message)) || '';
+      return /quota/i.test(name);
+    },
   },
 
   RallyIdbOpen__deps: ['$RallyIdb'],
@@ -97,16 +102,33 @@ mergeInto(LibraryManager.library, {
     } else {
       value = bytes.buffer;
     }
+    // Answers 1 stored, 2 no room (quota), 0 failed. Only the transaction's end counts: a full store lets the put request
+    // succeed and aborts the commit with QuotaExceededError.
+    var answered = false;
+    var answer = function (result, e) {
+      if (answered) return;
+      answered = true;
+      if (result === 2) console.warn('rally-cache: storage full, the record was not stored', e);
+      else if (result === 0) console.warn('rally-cache put failed', e);
+      {{{ makeDynCall('vii', 'cb') }}}(id, result);
+    };
+    var failed = function (e) { answer(RallyIdb.isQuota(e) ? 2 : 0, e); };
     RallyIdb.open().then(function (db) {
-      if (!db) { RallyIdb.bool(cb, id, false); return; }
+      if (!db) { answer(0, 'no database'); return; }
       // One transaction: an existing record's pins (the saved routes that keep it) survive the rewrite.
-      var store = RallyIdb.store('readwrite');
-      return RallyIdb.request(store.get(key)).then(function (old) {
+      var tx = db.transaction('entries', 'readwrite');
+      var store = tx.objectStore('entries');
+      tx.oncomplete = function () { answer(1); };
+      tx.onabort = function () { failed(tx.error); };
+      tx.onerror = function (ev) { var e = ev && ev.target && ev.target.error; if (RallyIdb.isQuota(e)) failed(e); };   // others end in onabort
+      var get = store.get(key);
+      get.onsuccess = function () {
+        var old = get.result;
         var rec = { key: key, kind: kind, value: value, size: size, at: at };
         if (old && old.pins && old.pins.length) rec.pins = old.pins;
-        return RallyIdb.request(store.put(rec));
-      }).then(function () { RallyIdb.bool(cb, id, true); });
-    }).catch(function (e) { console.warn('rally-cache put failed', e); RallyIdb.bool(cb, id, false); });
+        try { store.put(rec); } catch (e) { failed(e); try { tx.abort(); } catch (e2) { /* already over */ } }
+      };
+    }).catch(failed);
   },
 
   RallyIdbDelete__deps: ['$RallyIdb'],
@@ -115,6 +137,20 @@ mergeInto(LibraryManager.library, {
     RallyIdb.open().then(function (db) {
       if (!db) { RallyIdb.bool(cb, id, false); return; }
       return RallyIdb.request(RallyIdb.store('readwrite').delete(key)).then(function () { RallyIdb.bool(cb, id, true); });
+    }).catch(function () { RallyIdb.bool(cb, id, false); });
+  },
+
+  /** Delete the keys of a JSON array in one transaction (the version sweep, CLEAR KEEP MY ROUTES); cb(1) when committed. */
+  RallyIdbDeleteMany__deps: ['$RallyIdb'],
+  RallyIdbDeleteMany: function (id, keysPtr, cb) {
+    var keys = JSON.parse(UTF8ToString(keysPtr));
+    RallyIdb.open().then(function (db) {
+      if (!db) { RallyIdb.bool(cb, id, false); return; }
+      var tx = db.transaction('entries', 'readwrite');
+      var store = tx.objectStore('entries');
+      tx.oncomplete = function () { RallyIdb.bool(cb, id, true); };
+      tx.onabort = tx.onerror = function () { RallyIdb.bool(cb, id, false); };
+      for (var i = 0; i < keys.length; i++) store.delete(keys[i]);
     }).catch(function () { RallyIdb.bool(cb, id, false); });
   },
 
@@ -201,15 +237,22 @@ mergeInto(LibraryManager.library, {
     done(-1, -1);
   },
 
-  /** cache.js requestPersistence: ask the browser to keep the store across storage pressure; cb(1) when granted. */
-  RallyStoragePersist: function (cb) {
-    var done = function (ok) { if (cb) {{{ makeDynCall('vi', 'cb') }}}(ok ? 1 : 0); };
+  /**
+   * Ask the browser to keep the store across storage pressure (navigator.storage.persist()). Already persistent: no ask.
+   * ask = 0 (session start): Firefox, which shows a permission prompt for it, is not asked (cb(2)), so nothing pops up at
+   * boot; Chrome, Edge and Safari decide silently. ask = 1 (the first SAVE ROUTE): asked everywhere.
+   * cb(1) persistent, cb(0) refused, cb(2) not asked, cb(-1) unsupported.
+   */
+  RallyStoragePersist: function (ask, cb) {
+    var done = function (state) { if (cb) {{{ makeDynCall('vi', 'cb') }}}(state); };
     try {
-      if (navigator.storage && navigator.storage.persist) {
-        navigator.storage.persist().then(function (ok) { console.info('rally-cache: persistent storage ' + (ok ? 'granted' : 'not granted')); done(ok); }, function () { done(false); });
-        return;
-      }
-    } catch (e) { /* unsupported */ }
-    done(false);
+      var st = navigator.storage;
+      if (!st || !st.persist || !st.persisted) { done(-1); return; }
+      st.persisted().then(function (already) {
+        if (already) { console.info('rally-cache: storage is persistent'); done(1); return; }
+        if (!ask && /Firefox\//.test(navigator.userAgent)) { console.info('rally-cache: storage not persistent; Firefox is asked at the first SAVE ROUTE'); done(2); return; }
+        st.persist().then(function (ok) { console.info('rally-cache: persistent storage ' + (ok ? 'granted' : 'not granted')); done(ok ? 1 : 0); }, function () { done(0); });
+      }, function () { done(-1); });
+    } catch (e) { done(-1); }
   },
 });

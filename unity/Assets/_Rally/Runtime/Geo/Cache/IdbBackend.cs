@@ -23,30 +23,33 @@ namespace Rally.Geo
         [DllImport("__Internal")] static extern void RallyIdbGet(int id, string key, GetCallback cb);
         [DllImport("__Internal")] static extern void RallyIdbPut(int id, string key, string kind, byte[] value, int length, int isText, double size, double at, BoolCallback cb);
         [DllImport("__Internal")] static extern void RallyIdbDelete(int id, string key, BoolCallback cb);
+        [DllImport("__Internal")] static extern void RallyIdbDeleteMany(int id, string keysJson, BoolCallback cb);
         [DllImport("__Internal")] static extern void RallyIdbClear(int id, BoolCallback cb);
         [DllImport("__Internal")] static extern void RallyIdbAddPin(int id, string key, string pin, BoolCallback cb);
         [DllImport("__Internal")] static extern void RallyIdbRemovePin(int id, string pin, BoolCallback cb);
         [DllImport("__Internal")] static extern void RallyIdbList(int id, StringCallback cb);
         [DllImport("__Internal")] static extern void RallyIdbFree(IntPtr ptr);
-        [DllImport("__Internal")] static extern void RallyStoragePersist(PersistCallback cb);
+        [DllImport("__Internal")] static extern void RallyStoragePersist(int ask, PersistCallback cb);
         [DllImport("__Internal")] static extern void RallyStorageEstimate(int id, EstimateCallback cb);
 #else
         static void RallyIdbOpen(int id, BoolCallback cb) => cb(id, 0);
         static void RallyIdbGet(int id, string key, GetCallback cb) => cb(id, 0, IntPtr.Zero, 0, 0, null, 0, 0);
         static void RallyIdbPut(int id, string key, string kind, byte[] value, int length, int isText, double size, double at, BoolCallback cb) => cb(id, 0);
         static void RallyIdbDelete(int id, string key, BoolCallback cb) => cb(id, 0);
+        static void RallyIdbDeleteMany(int id, string keysJson, BoolCallback cb) => cb(id, 0);
         static void RallyIdbClear(int id, BoolCallback cb) => cb(id, 0);
         static void RallyIdbAddPin(int id, string key, string pin, BoolCallback cb) => cb(id, 0);
         static void RallyIdbRemovePin(int id, string pin, BoolCallback cb) => cb(id, 0);
         static void RallyIdbList(int id, StringCallback cb) => cb(id, "[]");
         static void RallyIdbFree(IntPtr ptr) { }
-        static void RallyStoragePersist(PersistCallback cb) => cb(0);
+        static void RallyStoragePersist(int ask, PersistCallback cb) => cb(-1);
         static void RallyStorageEstimate(int id, EstimateCallback cb) => cb(id, -1, -1);
 #endif
 
         public delegate void BoolCallback(int id, int ok);
         public delegate void StringCallback(int id, string json);
-        public delegate void PersistCallback(int granted);
+        /// <summary>1 persistent, 0 asked and refused, 2 not asked (a browser that would prompt, see <see cref="RequestPersistence"/>), −1 unsupported.</summary>
+        public delegate void PersistCallback(int state);
         /// <summary>found, value pointer + length (malloc'd by JS; freed here), isText, kind, size, at.</summary>
         public delegate void EstimateCallback(int id, double quota, double usage);
         public delegate void GetCallback(int id, int found, IntPtr value, int length, int isText, string kind, double size, double at);
@@ -64,6 +67,10 @@ namespace Rally.Geo
 
         [MonoPInvokeCallback(typeof(BoolCallback))]
         static void OnBool(int id, int ok) => Take<bool>(id)?.TrySetResult(ok != 0);
+
+        /// <summary>RallyIdbPut's answer: 1 stored, 2 refused for lack of room (QuotaExceededError), 0 failed otherwise.</summary>
+        [MonoPInvokeCallback(typeof(BoolCallback))]
+        static void OnPut(int id, int result) => Take<int>(id)?.TrySetResult(result);
 
         [MonoPInvokeCallback(typeof(StringCallback))]
         static void OnString(int id, string json) => Take<string>(id)?.TrySetResult(json);
@@ -128,9 +135,11 @@ namespace Rally.Geo
         public async Task Put(CacheEntry e)
         {
             if (!await Available()) return;
-            var tcs = new TaskCompletionSource<bool>();
-            RallyIdbPut(Register(tcs), e.Key, e.Kind ?? "data", e.Value, e.Value.Length, e.IsText ? 1 : 0, e.Size, e.At, OnBool);
-            if (!await tcs.Task) throw new InvalidOperationException("IndexedDB put failed");
+            var tcs = new TaskCompletionSource<int>();
+            RallyIdbPut(Register(tcs), e.Key, e.Kind ?? "data", e.Value, e.Value.Length, e.IsText ? 1 : 0, e.Size, e.At, OnPut);
+            int result = await tcs.Task;
+            if (result == 2) throw new CacheFullException("browser storage full (QuotaExceededError)");
+            if (result != 1) throw new InvalidOperationException("IndexedDB put failed");
         }
 
         public async Task Delete(string key)
@@ -138,6 +147,16 @@ namespace Rally.Geo
             if (!await Available()) return;
             var tcs = new TaskCompletionSource<bool>();
             RallyIdbDelete(Register(tcs), key, OnBool);
+            await tcs.Task;
+        }
+
+        public async Task DeleteMany(IReadOnlyList<string> keys)
+        {
+            if (keys.Count == 0 || !await Available()) return;
+            var tcs = new TaskCompletionSource<bool>();
+            var list = new List<object>(keys.Count);
+            foreach (var k in keys) list.Add(k);
+            RallyIdbDeleteMany(Register(tcs), Json.Stringify(list), OnBool);
             await tcs.Task;
         }
 
@@ -181,15 +200,19 @@ namespace Rally.Geo
             return list; // the jslib reads the `at` index cursor, so rows arrive oldest first
         }
 
-        static Action<bool> persisted;
+        static Action<int> persisted;
 
         [MonoPInvokeCallback(typeof(PersistCallback))]
-        static void OnPersist(int granted) { var cb = persisted; persisted = null; cb?.Invoke(granted != 0); }
+        static void OnPersist(int state) { var cb = persisted; persisted = null; cb?.Invoke(state); }
 
         /// <summary>
-        /// cache.js <c>requestPersistence</c>: ask the browser to keep the store across storage pressure
-        /// (<c>navigator.storage.persist()</c>); <paramref name="done"/> hears whether it was granted (false outside the browser).
+        /// Ask the browser to keep the store across storage pressure (<c>navigator.storage.persist()</c>), so it never clears the
+        /// downloads on its own. Already persistent: answered without asking. <paramref name="always"/> false (the session start):
+        /// a browser that shows a permission prompt for it (Firefox) is not asked, so nothing pops up at boot; Chrome, Edge and
+        /// Safari decide silently (Chrome grants it to sites the player uses often or has bookmarked). <paramref name="always"/>
+        /// true (the first SAVE ROUTE, a moment the player chose to keep something): asked in every browser.
+        /// <paramref name="done"/> hears 1 persistent, 0 refused, 2 not asked, −1 unsupported (editor, old browsers).
         /// </summary>
-        public static void RequestPersistence(Action<bool> done = null) { persisted = done; RallyStoragePersist(OnPersist); }
+        public static void RequestPersistence(bool always, Action<int> done = null) { persisted += done; RallyStoragePersist(always ? 1 : 0, OnPersist); }
     }
 }

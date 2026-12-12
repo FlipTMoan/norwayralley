@@ -41,13 +41,14 @@ namespace Rally.Gameplay
                 case "tyresBtn": case "tyrePromptBtn": ChooseTyres((Tyres)(((int)tyres + dir + 3) % 3)); break;
                 case "gearboxBtn": ToggleGearbox(); break;
                 case "slideBtn": CycleSliding(dir); break;
-                case "timeBtn": ChooseTime(Sky != null ? Sky.Choice.Next() : TimeChoice.Now); break;
+                case "timeBtn": Hud.ShowTimePicker(); break;   // the date and time popup (GameController.Time.cs)
                 case "weatherBtn": ChooseWeather(WeatherChoice.Next(weatherMode, dir)); break;
                 case "cameraBtn": if (Rig != null) Rig.CurrentMode = (CameraRig.Mode)((((int)Rig.CurrentMode - 1 + dir) % 3 + 3) % 3 + 1); break;
                 case "debugBtn": Hud.DebugVisible = !Hud.DebugVisible; break;
                 case "qualityBtn": StepQuality(dir); break;   // GameController.Quality.cs
                 case "soundBtn": ToggleMute(); break;
                 case "wheelBtn": wheel.Relearn(); RallyLog.Info("wheel: learn the pedals again (settings)"); break;
+                case "cacheKeepBtn": case "cacheAllBtn": CacheClearPressed(name); break;   // GameController.Cache.cs: press twice
             }
             RefreshSettings();
         }
@@ -59,21 +60,18 @@ namespace Rally.Gameplay
         {
             if (!OnStartScreen) { Say("ESC or MENU: back to the start screen to change the tyres", 2.5f); return; }
             tyres = t;
-            BrowserDom.LocalSet("rally.tyres", WinterRoads.ToQuery(t));
-            BrowserDom.UrlReplace(WinterRoads.ApplyTyres(BrowserDom.UrlParams(), t));
+            BrowserDom.LocalSet("rally.tyres", WinterRoads.ToQuery(t));   // the address bar follows (UpdateAddress, GameController.Share.cs)
             if (car != null) car.Tyres = t;
             RallyLog.Info($"tyres: {WinterRoads.Name(t)} (road {WinterRoads.Name(winter)})");
             ShowStartSettings();
         }
-
-        /// <summary>The query a picked stage puts in the address bar, with the tyres (summer tyres add nothing).</summary>
-        string WithTyres(string query) => WinterRoads.ApplyTyres(query, tyres);
 
         /// <summary>Once a second: the winter road at the car (before it exists, at the start point) for the scene's date.</summary>
         void UpdateWinter()
         {
             EaseSnowSeason();        // GameController.Snow.cs
             UpdateVegetationFrame(); // GameController.Vegetation.cs: the wind's gusts, the car's capsule for the verge plants
+            UpdateGroundFog();       // GameController.GroundFog.cs: fog over lakes, bogs and valley floors when the weather allows
             if (Time.unscaledTime < nextWinter) return;
             nextWinter = Time.unscaledTime + 1f;
             float3 p = float3.zero;
@@ -84,7 +82,7 @@ namespace Rally.Gameplay
             Bioclimate.At(utm, out _, out var section);
             bool coast = section == BioSection.O2 || section == BioSection.O3;
             winterDate = OsloTime.ToLocal(Sky != null ? Sky.Utc : DateTime.UtcNow).Date;
-            winterLat = ll.Lat;
+            winterLat = ll.Lat; winterHeight = p.y; winterCoast = coast;   // the TIME picker's snow word (GameController.Time.cs)
             var w = WinterRoads.At(winterDate, ll.Lat, p.y, coast);
             SetSnowSeason(winterDate, ll.Lat, coast);
             verges?.SetDay(winterDate.DayOfYear);   // the flowering windows (VergeRules.Flowering)
@@ -103,13 +101,14 @@ namespace Rally.Gameplay
         /// </summary>
         void TrackBraking(in CarState s, in CarInput input)
         {
+            TrackLakeIce(s);   // GameController.LakeIce.cs
             bool braking = input.Brake > 0.5f && input.Throttle == 0f && s.VF > 0.5f;
             if (braking && brakeFromKmh < 0f && s.SpeedKmh >= 30f) { brakeFromKmh = s.SpeedKmh; brakeFromDistance = s.Distance; }
             else if (!braking && brakeFromKmh >= 0f)
             {
                 if (s.Speed < 0.6f)
                 {
-                    lastStop = FormattableString.Invariant($"{brakeFromKmh:0}-0 km/h in {s.Distance - brakeFromDistance:0.0} m ({WinterRoads.Name(winter)}, {WinterRoads.Name(tyres)} tyres)");
+                    lastStop = FormattableString.Invariant($"{brakeFromKmh:0}-0 km/h in {s.Distance - brakeFromDistance:0.0} m ({(CarSim.IsLakeIce(s.SurfaceKind) ? SurfaceName(s, true) : WinterRoads.Name(winter))}, {WinterRoads.Name(tyres)} tyres)");
                     RallyLog.Info("brakes: " + lastStop);
                 }
                 brakeFromKmh = -1f;
@@ -119,8 +118,12 @@ namespace Rally.Gameplay
         /// <summary>The HUD hint while the road is wintry: "PACKED SNOW · WINTER TYRES", summer tyres flagged.</summary>
         string WinterDebug() => $"road {WinterRoads.Name(winter)}   tyres {WinterRoads.Name(tyres)}   last stop {(lastStop.Length > 0 ? lastStop : "-")}\n";
 
-        string RoadHint() => winter == WinterRoad.Bare ? ""
-            : $"{WinterRoads.Name(winter)} · {WinterRoads.Name(tyres)} TYRES{(tyres == Tyres.Summer ? " - SLIPPERY" : "")}";
+        string RoadHint()
+        {
+            bool lake = car != null && CarSim.IsLakeIce(car.State.SurfaceKind);   // on a frozen lake: the ice, not the road's winter state
+            return winter == WinterRoad.Bare && !lake ? ""
+                : $"{(lake ? SurfaceName(car.State, true) : WinterRoads.Name(winter))} · {WinterRoads.Name(tyres)} TYRES{(tyres == Tyres.Summer ? " - SLIPPERY" : "")}";
+        }
 
         /// <summary>Start screen: the tyre offer when the start is wintry, and the one-line summary under SETTINGS.</summary>
         void ShowStartSettings()
@@ -140,7 +143,7 @@ namespace Rally.Gameplay
             bool start = OnStartScreen;
             Hud.SetSetting("carBtn", $"CAR: {Garage.Info(ChosenCar).Name}", start ? "LEFT / RIGHT on the start screen too" : "change on the start screen (Esc)");
             string tyreNote = winter == WinterRoad.Bare
-                ? "the road is bare here and now: tyres only matter on a winter road" + (tyres == Tyres.Studded ? " (studs grip a little less on dry asphalt)" : "")
+                ? "the road is bare here and now: tyres only matter on a winter road or a frozen lake" + (tyres == Tyres.Studded ? " (studs grip a little less on dry asphalt)" : "")
                 : $"winter road here: {WinterRoads.Name(winter)}" + (tyres == Tyres.Summer ? " - summer tyres slide and stop much longer" : "");
             string stud = WinterRoads.StudNote(tyres, winterDate, winterLat);
             if (stud.Length > 0) tyreNote += " · " + stud;
@@ -156,6 +159,7 @@ namespace Rally.Gameplay
             Hud.SetSetting("qualityBtn", $"QUALITY: {QualityLadder.Name(qualityLevel)}", QualityNote());
             Hud.SetSetting("soundBtn", $"SOUND: {(muted ? "OFF" : "ON")}", "M");
             Hud.SetSetting("wheelBtn", "STEERING WHEEL: LEARN PEDALS", wheel.Learnt != null ? "pedals learnt; press to learn them again (P)" : "press GAS, then BRAKE when the status line asks (P)");
+            ShowCacheButtons();   // GameController.Cache.cs
             ShowStartSettings();
         }
 

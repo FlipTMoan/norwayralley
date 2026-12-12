@@ -9,7 +9,8 @@ namespace Rally.Vehicle
     /// systems at the rear contact patches, built here at runtime (CarEffects adds this component; no prefab or asset edits)
     /// with the exhaust's soft Rally/Smoke material, so the puffs are lit by the sun and the sky and fogged like the scene.
     /// What they throw is decided by the pure <see cref="Look"/>: white powder on a packed-snow road, thin wisps on ice and
-    /// a big cloud off road in deep cover (<see cref="SnowCover"/> at the car, from the shaders' <c>_SnowSeason</c>); a tan
+    /// a big cloud off road in deep cover (<see cref="SnowCover"/> at the car, from the shaders' <c>_SnowSeason</c>, and on glaciers and
+    /// above the snow line, <see cref="ISnowGround"/>); a tan
     /// dust trail on dry gravel and dry ground that hangs longer; nothing on bare asphalt, in water, or on wet ground
     /// (<see cref="Wetness"/> from the scene weather's precipitation). Both grow with speed and much more with wheelspin,
     /// sliding, the handbrake and braking. Budget: <see cref="MaxParticles"/> per wheel, no collisions, nothing emitted beyond
@@ -50,6 +51,13 @@ namespace Rally.Vehicle
             return math.smoothstep(0.25f, 0.9f, cover);
         }
 
+        /// <summary>Snow on a frozen lake: a thin wind-packed layer (more than an icy road, less than packed snow).</summary>
+        public const float LakeSnowDepth = 0.3f;
+
+        /// <summary><see cref="SnowDepth(bool, WinterRoad, float)"/> where the car is: on lake ice its own (snow on it: <see cref="LakeSnowDepth"/>, bare: none).</summary>
+        public static float SnowDepth(in CarState s, float cover)
+            => s.SurfaceKind == Surface.SnowyIce ? LakeSnowDepth : s.SurfaceKind == Surface.Ice ? 0f : SnowDepth(s.OnRoad, s.Winter, cover);
+
         /// <summary>How hard the tyres stir the ground beyond rolling, 0..2: wheelspin, lateral slip, a drift, the handbrake, braking.</summary>
         public static float Kick(in CarState s, float brake)
         {
@@ -69,7 +77,7 @@ namespace Rally.Vehicle
         {
             if (!s.Grounded || s.WaterDepth > 0.05f) return default;
             float kick = Kick(s, brake);
-            float depth = SnowDepth(s.OnRoad, s.Winter, cover);
+            float depth = SnowDepth(s, cover);
             if (depth > 0f)
             {
                 float stir = math.saturate((s.Speed - 1.5f) / 28f) + 0.8f * kick;
@@ -215,7 +223,8 @@ namespace Rally.Vehicle
             bool seen = cam == null || (cam.transform.position - transform.position).sqrMagnitude < CullDistance * CullDistance;
             float4 season = (Vector4)Shader.GetGlobalVector(SnowSeasonId);
             float cover = SnowCover.CoverFromParams(season, s.Pos.y);
-            OnSnow = s.Grounded && SnowDepth(s.OnRoad, s.Winter, cover) > 0.05f;
+            if (car.Ground is ISnowGround snowGround) cover = math.max(cover, snowGround.SnowAt(s.Pos.xz));   // glaciers, above the snow line
+            OnSnow = s.Grounded && SnowDepth(s, cover) > 0.05f;
             float brake = car.Frozen ? 0f : car.LastInput.Brake;
             var look = seen && !car.Frozen ? Look(s, cover, brake, wetness, weather.TempC) : default;
             Current = look;

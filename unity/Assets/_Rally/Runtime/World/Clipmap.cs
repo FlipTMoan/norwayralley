@@ -86,14 +86,19 @@ namespace Rally.World
             for (int i = 0; i < levels; i++) props[i] = new MaterialPropertyBlock();
         }
 
-        /// <summary>Called once per frame with the camera position in Unity world space.</summary>
-        public void Render(float3 cameraPos, int layer = 0)
+        /// <summary>The cell of the outermost level.</summary>
+        public float OuterCell => BaseCell * (1 << (Levels - 1));
+        /// <summary>Half the side of the square the clipmap covers around <see cref="LevelOrigin"/> of its outermost level (4096 m).</summary>
+        public float HalfSize => Cells * 0.5f * OuterCell;
+
+        /// <summary>Called once per frame with the camera position in Unity world space (<paramref name="shadows"/>: cast and receive).</summary>
+        public void Render(float3 cameraPos, int layer = 0, bool shadows = true)
         {
             var rp = new RenderParams(material)
             {
                 layer = layer,
-                shadowCastingMode = ShadowCastingMode.On,
-                receiveShadows = true,
+                shadowCastingMode = shadows ? ShadowCastingMode.On : ShadowCastingMode.Off,
+                receiveShadows = shadows,
                 worldBounds = new Bounds(new Vector3(cameraPos.x, 0, cameraPos.z), new Vector3(20000, 8000, 20000)),
             };
             for (int level = 0; level < Levels; level++)

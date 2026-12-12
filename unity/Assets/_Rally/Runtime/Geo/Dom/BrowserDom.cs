@@ -24,6 +24,7 @@ namespace Rally.Geo
         [DllImport("__Internal")] static extern void RallyMapSetRoute(string json);
         [DllImport("__Internal")] static extern void RallyMapSetRoutes(string json, string note);
         [DllImport("__Internal")] static extern void RallyMapSetTourist(string json);
+        [DllImport("__Internal")] static extern void RallyMapRouteLine(string id, string json);
         [DllImport("__Internal")] static extern void RallyMiniOpen();
         [DllImport("__Internal")] static extern void RallyMiniClose();
         [DllImport("__Internal")] static extern int RallyTouchUi();
@@ -31,6 +32,9 @@ namespace Rally.Geo
         [DllImport("__Internal")] static extern void RallyMiniSetRoute(string json);
         [DllImport("__Internal")] static extern void RallyLoaderText(string text);
         [DllImport("__Internal")] static extern void RallyLoaderHide();
+        [DllImport("__Internal")] static extern string RallyPageInfo();
+        [DllImport("__Internal")] static extern double RallyHeapBytes();
+        [DllImport("__Internal")] static extern string RallyMiniRect();
 
         /// <summary>location.search without the '?' (empty outside the browser).</summary>
         public static string UrlParams() => RallyUrlParams() ?? "";
@@ -48,6 +52,8 @@ namespace Rally.Geo
         public static void MapSetRoutes(string json, string note) => RallyMapSetRoutes(json ?? "[]", note ?? "");
         /// <summary>NATIONAL TOURIST ROUTES on the route screen: [{ id, name, info }] JSON.</summary>
         public static void MapSetTourist(string json) => RallyMapSetTourist(json ?? "[]");
+        /// <summary>A MY ROUTES row's saved line, asked for by a click on the row: [[lat, lon], …] JSON ("[]" = not in the cache).</summary>
+        public static void MapRouteLine(string id, string json) => RallyMapRouteLine(id ?? "", json ?? "[]");
         /// <summary>The position map (K): a small OSM window following the car (template: window.rallyMini).</summary>
         public static void MiniOpen() => RallyMiniOpen();
         public static void MiniClose() => RallyMiniClose();
@@ -58,6 +64,12 @@ namespace Rally.Geo
         public static void MiniSetRoute(string json) => RallyMiniSetRoute(json ?? "[]");
         public static void LoaderText(string text) => RallyLoaderText(text ?? "");
         public static void LoaderHide() => RallyLoaderHide();
+        /// <summary>The debug window's fixed facts: "page\tbuild\tuserAgent" (page without its query; build from index.html).</summary>
+        public static string PageInfo() => RallyPageInfo() ?? "";
+        /// <summary>The wasm heap in bytes (0 outside the browser).</summary>
+        public static double HeapBytes() => RallyHeapBytes();
+        /// <summary>The open position map as "left,top,right,bottom" fractions of the canvas; "" when closed.</summary>
+        public static string MiniRect() => RallyMiniRect() ?? "";
 #else
         static readonly System.Collections.Generic.Dictionary<string, string> local = new System.Collections.Generic.Dictionary<string, string>();
         public static string UrlParams() => "";
@@ -73,6 +85,7 @@ namespace Rally.Geo
         public static void MapSetRoute(string json) { }
         public static void MapSetRoutes(string json, string note) { }
         public static void MapSetTourist(string json) { }
+        public static void MapRouteLine(string id, string json) { }
         public static void MiniOpen() { }
         public static void MiniClose() { }
         public static bool TouchUi() => false;   // the editor is a desktop
@@ -80,6 +93,9 @@ namespace Rally.Geo
         public static void MiniSetRoute(string json) { }
         public static void LoaderText(string text) { }
         public static void LoaderHide() { }
+        public static string PageInfo() => "";
+        public static double HeapBytes() => 0;
+        public static string MiniRect() => "";
 #endif
     }
 }

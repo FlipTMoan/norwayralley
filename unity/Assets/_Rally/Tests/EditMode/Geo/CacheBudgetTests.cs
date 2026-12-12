@@ -26,11 +26,11 @@ namespace Rally.Tests.Geo
         [Test]
         public void ADiskBelowTenPercentFreeShrinksTheCacheBelowWhatItHolds()
         {
-            // 500 GB disk, 20 GB free (4 %), cache holds 12 GB: budget = 12 + 20 − 50 < 0 → 0, everything is evicted.
+            // 500 GB disk, 20 GB free (4 %), cache holds 12 GB: limit = 12 + 20 − 50 < 0 → 0, writing stops (nothing is deleted).
             var room = new StorageRoom(500 * GB, 20 * GB, -1, -1);
             Assert.AreEqual(0, GeoCache.BudgetFor(room, 12 * GB));
             room = new StorageRoom(500 * GB, 45 * GB, -1, -1);
-            Assert.AreEqual(7 * GB, GeoCache.BudgetFor(room, 12 * GB), "12 + 45 − 50 = 7 GB: the cache gives back 5 GB");
+            Assert.AreEqual(7 * GB, GeoCache.BudgetFor(room, 12 * GB), "12 + 45 − 50 = 7 GB: below what it holds, so nothing more is stored");
         }
 
         [Test]
@@ -47,20 +47,30 @@ namespace Rally.Tests.Geo
         public void UnknownRoomKeepsTheCap() => Assert.AreEqual(GeoCache.MaxBudget, GeoCache.BudgetFor(StorageRoom.Unknown, 0));
 
         [Test]
-        public void RefreshBudgetEvictsWhenTheDiskFilledUp()
+        public void RefreshBudgetStopsWritingWhenTheDiskFilledUpAndDeletesNothing()
         {
             var backend = new MemoryBackend();
             var cache = new GeoCache(backend);
             for (int i = 0; i < 4; i++) cache.Fetch("k" + i, () => System.Threading.Tasks.Task.FromResult(new byte[1000]), "dem").Wait();
             // The disk is now nearly full: 1 MB total, 101 kB free → room for 4000 + 101 000 − 100 000 = 5000 bytes, all four stay;
-            // then free drops to 99 000 → 3000 bytes: the oldest entry goes.
+            // then free drops to 99 000 → 3000 bytes: below what the cache holds, so it stops writing; nothing is deleted.
             backend.StorageRoom = new StorageRoom(1_000_000, 101_000, -1, -1);
             cache.RefreshBudget().Wait();
             Assert.AreEqual(5000, cache.Budget);
+            Assert.IsFalse(cache.Full);
             backend.StorageRoom = new StorageRoom(1_000_000, 99_000, -1, -1);
             cache.RefreshBudget().Wait();
             Assert.AreEqual(3000, cache.Budget);
-            Assert.AreEqual(3, backend.ListByAge().Result.Count, "the oldest entry was evicted to keep 10 % of the disk free");
+            Assert.IsTrue(cache.Full, "writing stops");
+            Assert.AreEqual(4, backend.ListByAge().Result.Count, "nothing is evicted to keep 10 % of the disk free");
+            cache.Fetch("k9", () => System.Threading.Tasks.Task.FromResult(new byte[1000]), "dem").Wait();
+            Assert.AreEqual(4, backend.ListByAge().Result.Count, "a new answer is not stored while full");
+            // The player freed disk space elsewhere: the next measurement starts writing again.
+            backend.StorageRoom = new StorageRoom(1_000_000, 500_000, -1, -1);
+            cache.RefreshBudget().Wait();
+            Assert.IsFalse(cache.Full);
+            cache.Fetch("k9", () => System.Threading.Tasks.Task.FromResult(new byte[1000]), "dem").Wait();
+            Assert.AreEqual(5, backend.ListByAge().Result.Count);
         }
     }
 }

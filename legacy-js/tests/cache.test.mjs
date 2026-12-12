@@ -15,21 +15,39 @@ test('a hit never calls the loader again and parallel asks share one load', asyn
   assert.equal(loads, 1, 'served from the cache');
 });
 
-test('entries beyond the budget are evicted oldest first', async () => {
+test('nothing is evicted past the write limit: new answers are used, not stored (owner 2026-12-11)', async () => {
   let t = 0;
-  const c = createCache(memoryBackend(), { budget: 2500, now: () => (t += 61000) });
+  const backend = memoryBackend();
+  const c = createCache(backend, { budget: 2500, now: () => (t += 61000) });
   const buf = (n) => new ArrayBuffer(n);
   await c.fetch('a', async () => buf(1000), { kind: 'dem' });
   await c.fetch('b', async () => buf(1000), { kind: 'dem' });
-  await c.fetch('a', async () => buf(1), { kind: 'dem' }); // touch a (now newer than b)
-  await c.fetch('c', async () => buf(1000), { kind: 'dem' });
-  await new Promise((r) => setTimeout(r, 10)); // eviction runs after the write
-  const s = await c.stats();
-  assert.ok(s.bytes <= 2500, `bytes ${s.bytes}`);
-  assert.equal(s.entries, 2);
+  const v = await c.fetch('c', async () => buf(1000), { kind: 'dem' });
+  assert.equal(v.byteLength, 1000, 'the answer is used');
+  assert.deepEqual((await backend.listByAge()).map((e) => e.key).sort(), ['a', 'b'], 'a and b stay, c is not stored');
+  assert.ok(c.full && (await c.stats()).full);
+  await c.setBudget(10);
+  assert.equal((await backend.listByAge()).length, 2, 'a smaller limit deletes nothing either');
+  assert.equal(typeof backend.delete, 'undefined', 'the store cannot even delete one key');
+});
+
+test('a quota-exceeded write is skipped once, without a retry loop, and stored entries still answer', async () => {
+  const backend = memoryBackend({ quota: 2000 });
+  const c = createCache(backend);
+  const buf = (n) => new ArrayBuffer(n);
+  await c.fetch('a', async () => buf(1000));
+  await c.fetch('b', async () => buf(1000));
+  const tried = backend.putsTried;
+  const v = await c.fetch('c', async () => buf(1000));
+  assert.equal(v.byteLength, 1000);
+  assert.ok(c.full);
+  for (let i = 0; i < 20; i++) await c.fetch(`d${i}`, async () => buf(10));
+  assert.equal(backend.putsTried, tried + 1, 'a full store is not asked again');
   let loads = 0;
-  await c.fetch('b', async () => { loads++; return buf(1); }, { kind: 'dem' });
-  assert.equal(loads, 1, 'b (the oldest) was the one evicted');
+  await c.fetch('a', async () => { loads++; return buf(1); });
+  assert.equal(loads, 0);
+  await c.clear();
+  assert.ok(!c.full, "the player's CLEAR empties it and writing starts again");
 });
 
 test('failures are not cached and sizes are measured per type', async () => {
@@ -53,7 +71,7 @@ test('the budget is 32 GB at most and keeps 10 % of the browser quota free', asy
   assert.equal(budgetFor({ quota: 5 * GB, usage: 6 * GB }, GB), 0, 'other data alone exceeds 90 %: nothing may be cached');
 });
 
-test('refreshBudget evicts when the quota shrank', async () => {
+test('refreshBudget stops writing when the quota shrank and deletes nothing', async () => {
   let quota = 10000;
   const backend = memoryBackend();
   const c = createCache(backend, { estimate: async () => ({ quota, usage: 4000 }) });
@@ -61,5 +79,6 @@ test('refreshBudget evicts when the quota shrank', async () => {
   assert.equal(await c.refreshBudget(), 9000, '90 % of 10 000, all data is ours');
   quota = 3500;
   assert.equal(await c.refreshBudget(), 3150);
-  assert.equal((await backend.listByAge()).length, 3, 'the oldest entry went to stay under 90 % of the quota');
+  assert.ok(c.full);
+  assert.equal((await backend.listByAge()).length, 4, 'nothing is evicted to stay under 90 % of the quota');
 });

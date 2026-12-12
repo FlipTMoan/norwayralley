@@ -91,7 +91,7 @@ Shader "Rally/Tunnel"
                         float3 panel = SRGBToLinear(i.color.rgb) * (sun.color * saturate(dot(n, sun.direction)) * sun.shadowAttenuation + SampleSH(n));
                         glow = lerp(panel, _StreetLampColor.rgb * _LampGlow, on);
                     }
-                    return half4(MixFog(glow, ComputeFogFactor(i.positionCS.z)), 1);
+                    return half4(MixFog(glow, ComputeFogFactor(TransformWorldToHClip(i.positionWS).z)), 1);
                 }
                 float grain = VNoise(i.positionWS.xz * 1.7 + i.positionWS.y * 2.3) * 0.6 + VNoise(i.positionWS.zy * 6.1 + i.positionWS.x * 3.7) * 0.4;
                 float3 albedo = SRGBToLinear(i.color.rgb) * (0.88 + 0.24 * grain);   // vertex colours are sRGB
@@ -100,7 +100,7 @@ Shader "Rally/Tunnel"
                 // Inside: the lamp light, a little stronger on the walls facing the road and on the floor strip.
                 float3 lamp = albedo * _TunnelLight.rgb * (0.7 + 0.3 * saturate(n.y * 0.5 + 0.5));
                 float3 color = lerp(outside, lamp, inside) + albedo * RallyAdditionalLights(i.positionWS, n, i.positionCS);   // headlights, inside too
-                color = MixFog(color, ComputeFogFactor(i.positionCS.z));
+                color = MixFog(color, ComputeFogFactor(TransformWorldToHClip(i.positionWS).z));
                 return half4(color, 1);
             }
             ENDHLSL

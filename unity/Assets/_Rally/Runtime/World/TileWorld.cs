@@ -17,7 +17,7 @@ namespace Rally.World
     /// Height lookup order is stream.js: the 1 m tiles along the roads first, then the 8 m tiles, then the
     /// road profile and ribbon lift on top, exactly as car.js groundAt does it.
     /// </summary>
-    public sealed partial class TileWorld : IGround, ILayeredGround, ISolidGround, IDisposable
+    public sealed partial class TileWorld : IGround, ILayeredGround, ISolidGround, ISnowGround, IDisposable
     {
         public const int CoarseSlices = 96, FineSlices = 32, SplatRes = 128;
         /// <summary>
@@ -45,6 +45,8 @@ namespace Rally.World
         /// <summary>ILayeredGround: the height of whoever asks (the car sets it around its step); NaN = the top surface (a bridge deck).</summary>
         public float ReferenceY { get; set; } = float.NaN;
         public Clipmap Clipmap;
+        /// <summary>The mountains past the streamed world (the bundle's far tiles); null without them or with <c>&amp;farview=0</c>.</summary>
+        public FarTerrain Far;
         public VegetationRenderer Vegetation;
         public TreeColliderPool TreeColliders;
         public PropColliderPool PropColliders;
@@ -225,6 +227,38 @@ namespace Rally.World
             view.WaterObject = null;
         }
 
+        /// <summary>The water objects of a tile's <see cref="TileView.Water"/> (the old ones destroyed: the forest and the map features land on their own).</summary>
+        void ShowWater(TerrainTile tile, TileView view, float3 worldOrigin)
+        {
+            DestroyWater(view);
+            if (view.Water.Count > 0 && Style != null)
+            {
+                Water.BuildMeshes(view.Water, p => tile.SampleBase(p), out var lakes, out var rivers);
+                view.WaterObject = Water.CreateTileObject(view.Water, lakes, rivers, Style.LakeMaterial, Style.RiverMaterial, view.Root.transform, worldOrigin);
+            }
+        }
+
+        /// <summary>
+        /// Roads were drawn within <paramref name="bounds"/>: the rivers of the coarse tiles there whose water was built before are
+        /// cut again under those roads (Water.CutUnderRoads; the features of a tile can land before its or a neighbour's roads).
+        /// Only a tile whose rivers come out different is rebuilt; lakes keep their kept levels.
+        /// </summary>
+        public void RoadsDrawnWithin(Bounds25833 bounds)
+        {
+            foreach (var tile in Tiles.Values)
+            {
+                var key = tile.Key;
+                if (key.Kind != TileKind.Coarse || !(tile.UserData is TileView view) || !view.FeaturesIn || view.Water == null) continue;
+                if (view.Features == null || view.Features.Waterways.Count == 0) continue;
+                var b = key.Bounds;
+                if (b.MinE >= bounds.MaxE || b.MaxE <= bounds.MinE || b.MinN >= bounds.MaxN || b.MaxN <= bounds.MinN) continue;
+                var water = Water.Build(view.Features, key, p => tile.SampleBase(p), lakeLevels, Roads);
+                if (Water.SameRivers(water, view.Water)) continue;
+                view.Water = water;
+                ShowWater(tile, view, FloatingOrigin.ToWorld(key.Origin, 0));
+            }
+        }
+
         void OnCreated(TileKey key)
         {
             var tile = new TerrainTile(key, key.Kind == TileKind.Coarse ? CoarseAtlas : FineAtlas);
@@ -271,6 +305,9 @@ namespace Rally.World
             }
             FrameProbe.Stop(".w.tables", tp); tp = FrameProbe.Start();
             if (sea != null) sea.transform.position = new Vector3(carWorld.x, Water.SeaLevel, carWorld.z);
+            tp = FrameProbe.Start();
+            Far?.Update(focus);
+            FrameProbe.Stop(".w.far", tp); tp = FrameProbe.Start();
             Wake?.Update(carWorld.xz, dt);
             FrameProbe.Stop(".w.wake", tp); tp = FrameProbe.Start();
             TreeColliders?.Update(carWorld);
@@ -290,6 +327,7 @@ namespace Rally.World
                 UpdateTunnelHoles((float3)camera.transform.position);
                 FrameProbe.Stop(".w.tunnel", tp); tp = FrameProbe.Start();
                 Clipmap?.Render((float3)camera.transform.position);
+                Far?.Render(camera);
                 FrameProbe.Stop(".w.clipmap", tp);
                 t0 = FrameProbe.Start();
                 Vegetation?.Render(camera);
@@ -625,13 +663,8 @@ namespace Rally.World
             FrameProbe.Stop(".ov.splat", t0);
             yield return null;
             t0 = FrameProbe.Start();
-            view.Water = Water.Build(features, key, p => tile.SampleBase(p), lakeLevels);
-            DestroyWater(view);   // built before (the forest and the map features land on their own)
-            if (view.Water.Count > 0 && Style != null)
-            {
-                Water.BuildMeshes(view.Water, p => tile.SampleBase(p), out var lakes, out var rivers);
-                view.WaterObject = Water.CreateTileObject(view.Water, lakes, rivers, Style.LakeMaterial, Style.RiverMaterial, view.Root.transform, worldOrigin);
-            }
+            view.Water = Water.Build(features, key, p => tile.SampleBase(p), lakeLevels, Roads);
+            ShowWater(tile, view, worldOrigin);
             if (view.Water.Lakes.Count > 0) LowerLakeBeds(tile);   // this tile is carved at the end of its features
             FrameProbe.Stop(".ov.water", t0);
             yield return null;
@@ -677,6 +710,7 @@ namespace Rally.World
             {
                 int solidVerts = 0; foreach (var m in hs.ColliderMeshes) solidVerts += m.vertexCount;
                 RallyLog.Info(FormattableString.Invariant($"overlay: {key} houses {hs.Count} of {features?.Buildings.Count ?? 0} footprints, {hs.Mesh?.vertexCount ?? 0} vertices ({solidVerts} in {hs.ColliderMeshes.Count} colliders), build {buildMs:F1} ms in {buildSteps} steps, colliders {colliderMs:F1} ms in {colliderSteps} steps (longest {worstMs:F1} ms)"));
+                if (hs.Spruces.Count > 0) RallyLog.Info($"overlay: {key} {ChristmasDecor.Describe(hs.Spruces, key)}");
             }
             yield return null;
             view.FeaturesIn = true;
@@ -1120,7 +1154,50 @@ namespace Rally.World
                 if (js != null && js.NearestJunctionKerb(p, d, out double kd, out float ky)) carved = RoadProfile.Height(ky, ground, (float)kd, RoadProfile.FilletFlat, RoadProfile.FilletShoulder);
                 return carved + math.max(0f, RoadConstants.SurfaceLift(d, q.Half) - RoadConstants.CarveLift);
             }
-            return CarvedHeightAt(p);
+            float carvedHere = CarvedHeightAt(p);
+            return FrozenLake(p, out float level) ? math.max(carvedHere, level - Water.IceDrop) : carvedHere;
+        }
+
+        float lakeIceFrom = float.PositiveInfinity;
+        float4 lakeSnow;
+
+        /// <summary>
+        /// Which lakes are frozen (GameController.Snow, once a second): those at or above <paramref name="minFrozenHeight"/> m
+        /// (Core/LakeIce.MinFrozenHeight; +∞ none), and the season's snow window (SnowCover.ShaderParams) that says whether the
+        /// ice lies under snow. A frozen lake is solid at its level (less <see cref="Water.IceDrop"/>), dry, and Ice or SnowyIce.
+        /// </summary>
+        public void SetLakeIce(float minFrozenHeight, float4 snowParams) { lakeIceFrom = minFrozenHeight; lakeSnow = snowParams; }
+        /// <summary>The lowest frozen lake level set by <see cref="SetLakeIce"/> (+∞: none); GroundFogField rebuilds when it moves.</summary>
+        public float LakeIceFrom => lakeIceFrom;
+
+        float snowLineM = float.PositiveInfinity;
+
+        /// <summary>The season's snow line in metres (GameController.Snow, Core/SnowLine; the shaders' <c>_SnowLineM</c>).</summary>
+        public void SetSnowLine(float metres) => snowLineM = metres > 0f ? metres : float.PositiveInfinity;
+
+        /// <summary>
+        /// Snow lying whatever the season (<see cref="ISnowGround"/>): 1 on a glacier (the coarse tile's cover class, LandcoverSplat.Glacier),
+        /// else the ground's height over the snow line (the terrain shader's ramp without its noise); 0 where nothing is loaded.
+        /// </summary>
+        public float SnowAt(float2 xz)
+        {
+            var p = FloatingOrigin.ToUtm(xz);
+            var t = TileFor(TileKind.Coarse, p);
+            if (t == null) return 0f;
+            if (t.Cover.IsCreated)
+            {
+                float cell = t.Key.SizeM / SplatRes;
+                int i = math.clamp((int)((p.E - t.Key.Origin.E) / cell), 0, SplatRes - 1), j = math.clamp((int)((p.N - t.Key.Origin.N) / cell), 0, SplatRes - 1);
+                if (LandcoverSplat.Decode(t.Cover[j * SplatRes + i]).cls == LandcoverSplat.Glacier) return 1f;
+            }
+            return math.saturate((CarvedHeightAt(p) - snowLineM) / 60f);
+        }
+
+        /// <summary>A frozen lake under the point (<see cref="SetLakeIce"/>, Water.FrozenLakeAt): the car's ice, and no frost smoke in GroundFogField.</summary>
+        public bool FrozenLake(Utm33 p, out float level)
+        {
+            level = 0f;
+            return !float.IsPositiveInfinity(lakeIceFrom) && Water.FrozenLakeAt(WaterNear(p), p, lakeIceFrom, out level);
         }
 
         public Surface SurfaceAt(float2 xz)
@@ -1130,6 +1207,7 @@ namespace Rally.World
             if (OnDeck(p, out var b)) return b.Surface;
             if (Roads is IJunctionSurfaces js && js.JunctionSurfaceAt(p, out _, out var js0)) return js0;
             if (GroundRoad(p, 24, out var q) && q.Distance <= q.Half + RoadConstants.ShoulderOf(q.Half)) return q.Surface;
+            if (FrozenLake(p, out float level)) return SnowCover.CoverFromParams(lakeSnow, level) >= 0.5f ? Surface.SnowyIce : Surface.Ice;
             return WaterAt(xz).Depth > 0.3f ? Surface.Water : Surface.Offroad;
         }
 
@@ -1144,6 +1222,7 @@ namespace Rally.World
             // On a bridge deck the car is dry; under it, in the river, it is not.
             if (OnDeck(p, out _) || InTunnel(p, out _)) return WaterSample.Dry;
             if (GroundRoad(p, 12, out var q) && q.Distance <= q.Half + RoadConstants.ShoulderOf(q.Half)) return WaterSample.Dry;
+            if (FrozenLake(p, out _)) return WaterSample.Dry;   // the car drives on the ice (SetLakeIce)
             return Water.WaterAt(WaterNear(p), p, CarvedHeightAt(p));
         }
 
@@ -1270,7 +1349,7 @@ namespace Rally.World
             FloatingOrigin.Rebased -= OnRebased;
             foreach (var t in Tiles.Values) { DestroyView((TileView)t.UserData); t.Dispose(); }
             Tiles.Clear();
-            Vegetation?.Dispose(); TreeColliders?.Dispose(); PropColliders?.Dispose(); Wake?.Dispose(); Clipmap?.Dispose();
+            Vegetation?.Dispose(); TreeColliders?.Dispose(); PropColliders?.Dispose(); Wake?.Dispose(); Clipmap?.Dispose(); Far?.Dispose();
             Trees.Dispose(); Binding.Dispose(); carver.Dispose(); CoarseAtlas.Dispose(); FineAtlas.Dispose();
             segsNative.Dispose(); if (bandedSegs.IsCreated) bandedSegs.Dispose(); if (bandedHeights.IsCreated) { bandedHeights.Dispose(); bandedMask.Dispose(); }
             splatScratch.Dispose(); splat2Scratch.Dispose(); coverScratch.Dispose();

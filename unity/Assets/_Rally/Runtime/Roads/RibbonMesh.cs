@@ -296,8 +296,13 @@ namespace Rally.Roads
         /// junctions of <see cref="RoadJunctions"/> first (<see cref="PlanJunctions"/>), the old <see cref="Mouths"/> from
         /// <see cref="RoadSample.Covered"/> for the rest.
         /// </summary>
-        public static Mesh Build(List<RoadPolyline> lines, Utm33 origin, Bounds25833? own = null, System.Func<double2, int> zoneKmh = null)
-            => MakeMesh(Plan(lines, own, zoneKmh), origin, own);
+        public static Mesh Build(List<RoadPolyline> lines, Utm33 origin, Bounds25833? own = null, System.Func<double2, int> zoneKmh = null,
+            List<Rally.Geo.RoadArea> areas = null, System.Func<Utm33, float> ground = null, List<LineArea> lineAreas = null)
+        {
+            var bp = Plan(lines, own, zoneKmh);
+            bp.Areas = areas; bp.Ground = ground; bp.Lines = lineAreas;
+            return MakeMesh(bp, origin, own);
+        }
 
         /// <summary>
         /// <see cref="Build"/> in steps of about <see cref="StepMs"/>, a frame apart (the caller yields between MoveNext calls): planning (strips,
@@ -306,7 +311,8 @@ namespace Rally.Roads
         /// walks, grid, vertex buffers), swapped in for its steps, so builds may interleave (the overlay queue does). A town tile's build was
         /// one 70 ms frame, then two of ~55 ms.
         /// </summary>
-        public static System.Collections.IEnumerator BuildSteps(List<RoadPolyline> lines, Utm33 origin, Bounds25833? own, System.Func<double2, int> zoneKmh, System.Action<Mesh> done)
+        public static System.Collections.IEnumerator BuildSteps(List<RoadPolyline> lines, Utm33 origin, Bounds25833? own, System.Func<double2, int> zoneKmh, System.Action<Mesh> done,
+            List<Rally.Geo.RoadArea> areas = null, System.Func<Utm33, float> ground = null, List<LineArea> lineAreas = null)
         {
             // The build's own scratch (the polygons, the walks, the grid, the vertex buffers): another build may run between two steps.
             var mine = scratchPool.Count > 0 ? scratchPool.Pop() : Scratch.Fresh();
@@ -323,6 +329,7 @@ namespace Rally.Roads
                     more = plan.MoveNext();
                     if (!more)
                     {
+                        if (make == null) { bp.Value.Areas = areas; bp.Value.Ground = ground; bp.Value.Lines = lineAreas; }   // the paved areas (RibbonMesh.Areas)
                         make ??= MakeMeshIt(bp.Value, origin, own, bm);
                         more = make.MoveNext();
                     }
@@ -384,7 +391,14 @@ namespace Rally.Roads
         }
 
         /// <summary>What the planning step hands the mesh step.</summary>
-        sealed class BuildPlan { public List<Strip> Strips; public List<NodePlan> Plans; public System.Func<double2, int> Zone; public List<GapQuad> Gaps; public List<UCluster> Unions; }
+        sealed class BuildPlan
+        {
+            public List<Strip> Strips; public List<NodePlan> Plans; public System.Func<double2, int> Zone; public List<GapQuad> Gaps; public List<UCluster> Unions;
+            /// <summary>Car parks and pedestrian squares (<see cref="AreaPoly"/>) and the natural ground under them.</summary>
+            public List<Rally.Geo.RoadArea> Areas; public System.Func<Utm33, float> Ground;
+            /// <summary>Paths and railway beds (<see cref="LinePoly"/>), drawn by each tile for its own part.</summary>
+            public List<LineArea> Lines;
+        }
 
         static IEnumerator<bool> PlanIt(List<RoadPolyline> lines, Bounds25833? own, System.Func<double2, int> zoneKmh, Box<BuildPlan> result)
         {
@@ -492,7 +506,7 @@ namespace Rally.Roads
                     while (seg + 2 < smp.Count && smp[seg + 1].S <= q.S + 1e-4f) seg++;
                     wSeg = seg;
                     bool shortSight = smp[seg].ShortSight || smp[math.min(seg + 1, smp.Count - 1)].ShortSight;
-                    int code = RoadMarkings.RibbonCode(RoadMarkings.Centre(kmh, shortSight, oneway), wide);
+                    int code = RoadMarkings.RibbonCode(RoadMarkings.Centre(kmh, shortSight, oneway), wide) | st.Line.Style;
                     // Where the line changes the station is written twice, so each quad has one code (Rally/Road interpolates UV1).
                     int inBase = nv;
                     if (i > 0 && code != prevCode) WriteStation(st, q, prevCode, half, along, i, rowOff, rowSign, rowOut, rowDrop, rowLift, rowU, origin, verts, ref nv);
@@ -533,6 +547,49 @@ namespace Rally.Roads
                     if (nv > v0) flat.Add((v0, nv));
                     if (Over()) { scratchVerts = verts; yield return true; verts = scratchVerts; }
                 }
+            // Car parks and pedestrian squares (RibbonMesh.Areas), one by one: written into the scratch, emitted, the scratch given back.
+            LastAreas = LastAreasSkipped = 0; LastAreaMs = LastAreaMaxMs = LastLineMs = LastLineMaxMs = 0; LastAreaVerts = LastLineVerts = 0;
+            latticeGround.Clear(); latticeMean.Clear(); stripBoxes.Clear();
+            var areaWatch = new System.Diagnostics.Stopwatch();
+            Dictionary<long, List<(int s, int i)>> areaGrid = null;   // the runs' ground segments for every area's heights, made at first use
+            if (bp.Areas != null)
+                foreach (var area in bp.Areas)
+                {
+                    areaWatch.Restart();
+                    int jv0 = jvN, jt0 = jtN;
+                    areaGrid ??= TileSegGrid(strips);
+                    var ap = AreaPoly(strips, area, own, bp.Ground, out float areaLayer, out string why, areaGrid);
+                    if (ap == null) { if (why != null) LastAreasSkipped++; jvN = jv0; jtN = jt0; continue; }
+                    int v0 = nv;
+                    Emit(ap, areaLayer, own, origin, ref verts, ref nv, tarmac, gravel, AreaTag);
+                    if (nv > v0) { flat.Add((v0, nv)); LastAreas++; LastAreaVerts += nv - v0; }
+                    jvN = jv0; jtN = jt0;
+                    double ms = areaWatch.Elapsed.TotalMilliseconds; LastAreaMs += ms; LastAreaMaxMs = System.Math.Max(LastAreaMaxMs, ms);
+                    if (Over()) { scratchVerts = verts; yield return true; verts = scratchVerts; }
+                }
+            // Paths, then railway beds: one polygon per kind and LineSquare × LineSquare square of the tile (each clipped exactly to its square,
+            // so a step stays bounded and the squares meet as two tiles do).
+            LastLineParts = 0;
+            if (bp.Lines != null && bp.Lines.Count > 0 && own.HasValue)
+                for (int g = 0; g < 2 * LineSquares * LineSquares; g++)
+                {
+                    areaWatch.Restart();
+                    int jv0 = jvN, jt0 = jtN;
+                    var ob = own.Value; int sq = g / 2, sx = sq % LineSquares, sz = sq / LineSquares;
+                    double w = (ob.MaxE - ob.MinE) / LineSquares, h = (ob.MaxN - ob.MinN) / LineSquares;
+                    var square = new Bounds25833(ob.MinE + sx * w, ob.MinN + sz * h, ob.MinE + (sx + 1) * w, ob.MinN + (sz + 1) * h);
+                    areaGrid ??= TileSegGrid(strips);
+                    var lps = LinePolys(strips, bp.Lines, (g & 1) == 1, square, bp.Ground, out float lineLayer, areaGrid);
+                    foreach (var lp in lps)
+                    {
+                        int v0 = nv;
+                        Emit(lp, lineLayer, own, origin, ref verts, ref nv, tarmac, gravel, AreaTag);
+                        if (nv > v0) { flat.Add((v0, nv)); LastLineParts++; LastLineVerts += nv - v0; }
+                    }
+                    jvN = jv0; jtN = jt0;
+                    double ms = areaWatch.Elapsed.TotalMilliseconds; LastLineMs += ms; LastLineMaxMs = System.Math.Max(LastLineMaxMs, ms);
+                    if (Over()) { scratchVerts = verts; yield return true; verts = scratchVerts; }
+                }
             if (nv == 0 || tarmac.N + gravel.N == 0) { result.Value = null; yield break; }
             if (Over()) { scratchVerts = verts; yield return true; verts = scratchVerts; }
             var data = Mesh.AllocateWritableMeshData(1);
@@ -559,10 +616,14 @@ namespace Rally.Roads
             if (flat.Count > 0)
             {
                 // A merged surface's heights blend several roads: its recalculated normals would ripple (a mottled shading the ribbon next to
-                // it does not have). Up, as the ribbon's are on its gentle grades.
-                var normals = mesh.normals;
+                // it does not have). Up, as the ribbon's are on its gentle grades. Read and written as native data: `mesh.normals` made a
+                // managed array of every vertex of the tile, and such a large array in a fragmented managed heap grew the wasm heap by
+                // ~0.1 GB at a time, for good (Oslo, with car parks and paths as flat parts too: tasks/road_types_20261211.md).
+                var normals = new NativeArray<Vector3>(nv, Allocator.Temp, NativeArrayOptions.UninitializedMemory);
+                using (var ro = Mesh.AcquireReadOnlyMeshData(mesh)) ro[0].GetNormals(normals);
                 foreach (var (a, b) in flat) for (int i = a; i < b; i++) normals[i] = Vector3.up;
-                mesh.normals = normals;
+                mesh.SetNormals(normals);
+                normals.Dispose();
             }
             mesh.RecalculateBounds();
             result.Value = mesh;

@@ -36,9 +36,21 @@ namespace Rally.Geo
     {
         public string Kind, Name;
         public float Width;
-        /// <summary><c>tunnel=culvert</c>: piped under whatever crosses it, so a road over it is not a bridge.</summary>
+        /// <summary>
+        /// Underground (<see cref="IsUnderground"/>): piped or tunnelled under whatever crosses it, so a road over it is not a bridge,
+        /// and it is not drawn as open water nor waded (Water.Build).
+        /// </summary>
         public bool Culvert;
         public List<Utm33> Points = new List<Utm33>();
+
+        /// <summary>
+        /// A waterway out of sight: <c>tunnel=*</c> other than <c>no</c> (culvert, yes, flooded, covered, pipe …) or
+        /// <c>location=underground</c>. <c>layer&lt;0</c> alone is not enough: 720 Norwegian waterways carry it without a tunnel tag,
+        /// a third of them rivers over 200 m long that only pass under a bridge (OSM extract 2026-12-11); a road over such a
+        /// stream still wins through Water.CutUnderRoads.
+        /// </summary>
+        public static bool IsUnderground(string tunnel, string location)
+            => (!string.IsNullOrEmpty(tunnel) && tunnel != "no") || location == "underground";
     }
 
     /// <summary>A <c>power=line|minor_line</c> way (not in the JS game; added for the Unity scenery).</summary>

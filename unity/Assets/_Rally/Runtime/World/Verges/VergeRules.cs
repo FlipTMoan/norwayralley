@@ -34,6 +34,8 @@ namespace Rally.World
         public Color32 Tint;
         /// <summary>Height × this on top of <see cref="Scale"/> (<see cref="VergeRules.HeightJitter"/>; 0 counts as 1).</summary>
         public float Stretch;
+        /// <summary>Hash of the plant's lattice point: the shape of its cards (<see cref="VergeMesh.Bush"/>, the herbs' card angle).</summary>
+        public uint Seed;
     }
 
     /// <summary>The ground at one verge point, as the rules need it.</summary>
@@ -295,7 +297,7 @@ namespace Rally.World
         }
 
         static bool Bare(in VergeSite s)
-            => s.Cls == LandcoverSplat.Water || s.Height < 0.6f || s.Slope > MaxSlope || s.Edge < EdgeGap;
+            => s.Cls == LandcoverSplat.Water || s.Cls == LandcoverSplat.Glacier || s.Height < 0.6f || s.Slope > MaxSlope || s.Edge < EdgeGap;
 
         static bool Built(in VergeSite s) => s.Cls == LandcoverSplat.Built || s.Cls == LandcoverSplat.Residential;
         static bool Forest(in VergeSite s) => s.Cls == LandcoverSplat.Forest || s.Crown > 0.35f;

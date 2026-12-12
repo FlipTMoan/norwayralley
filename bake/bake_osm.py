@@ -6,7 +6,8 @@ OSM (Geofabrik Norway extract → GeoPackage by ogr2ogr with bake/osmconf.ini) �
 What is kept mirrors the games' Overpass queries (unity/Assets/_Rally/Runtime/Geo/Osm/OverpassQuery.cs, the JS game's
 buildings.js asks for a subset):
   group "osm":   layer osmb  buildings: closed ways, and multipolygon relations tagged building
-                 layer osml  land cover: closed ways with landuse / natural of the queried classes (no relations)
+                 layer osml  land cover: closed ways with landuse / natural of the queried classes (no relations), and
+                             natural=glacier relations cut at the cell edges and through their nunataks (huge_pieces)
                  layer osmw  waterways (river, stream, canal, drain, ditch) and natural=water multipolygon relations;
                              a relation whose outline is 50 km or more (the live query's OverpassQuery.MaxLakeOutlineM
                              leaves those out) is cut at the cell edges and through its islands into hole-free pieces,
@@ -16,6 +17,11 @@ buildings.js asks for a subset):
   stream, canal, rapids) whose inside spans more than 2 m gets "rally:sloped": "yes" instead (no flat level fits it).
                  layer osmp  power lines
   group "roads": layer roads the drivable classes with OverpassQuery.RoadTags
+                 layer roadx the classes added 2026-12-11 (tasks/road_types_20261211.md), apart so that older game builds never see
+                             them: pedestrian streets, busways and race tracks (lines), railway lines (tram, rail, narrow_gauge,
+                             light_rail), cycle / foot paths (cycleway; footway / path designated, not sidewalks), car parks (amenity=parking) and
+                             pedestrian squares (highway=pedestrian areas) as polygons / multipolygon relations; tags OverpassQuery.RoadTags
+                             (tags that are not GeoPackage columns are read from other_tags)
 Coordinates in degrees (EPSG:4326, as Overpass gives them), 4e-6° quantum (≤ 0.22 m north, ≤ 0.1 m east). Relations
 are stored as their assembled rings (outer / inner); Overpass gives member ways, the games join them into rings anyway.
 
@@ -38,10 +44,14 @@ CELL = 8192
 Q = 4e-6
 AREA_LANDUSE = {"farmland", "meadow", "orchard", "farmyard", "grass", "forest", "residential", "industrial", "commercial",
                 "retail", "quarry", "cemetery"}
-AREA_NATURAL = {"wood", "water", "wetland", "scrub", "grassland", "heath", "bare_rock", "scree", "sand"}
+AREA_NATURAL = {"wood", "water", "wetland", "scrub", "grassland", "heath", "bare_rock", "scree", "sand", "glacier"}
 WATERWAYS = {"river", "stream", "canal", "drain", "ditch"}
 ROAD_CLASSES = {"motorway", "trunk", "primary", "secondary", "tertiary", "unclassified", "residential", "living_street",
                 "service", "track", "motorway_link", "trunk_link", "primary_link", "secondary_link", "tertiary_link"}
+ROADX_CLASSES = {"pedestrian", "busway", "raceway"}   # layer roadx (OverpassQuery.RoadClasses ends with them)
+RAIL_CLASSES = {"tram", "rail", "narrow_gauge", "light_rail"}   # OverpassQuery.RailClasses
+PATH_CLASSES = {"cycleway", "footway", "path"}   # OverpassQuery.PathClasses (footway / path only when designated, see is_path)
+AREA_SKIP_PARKING = {"underground", "multi-storey", "rooftop", "carports", "garage_boxes"}   # OverpassSource.PavedAreaKept
 POWER = {"line", "minor_line"}
 MAX_LAKE_OUTLINE_M = 50000   # relations with a longer outline are cut into pieces per cell (huge_pieces)
 LEVEL_EXTENT_M = 2048        # water areas wider or taller than a coarse tile get "rally:level" (lake_levels)
@@ -51,6 +61,18 @@ FLOWING = {"river", "stream", "canal", "rapids", "stream_pool"}   # water=* of a
 SLOPED_SPREAD_M = 2.0        # flowing water whose inside spans more (10th to 90th percentile) is not drawn as one flat level
 ROAD_TAGS = ["highway", "name", "ref", "surface", "lanes", "bridge", "tunnel", "ford", "access", "motorroad", "oneway",
              "maxspeed", "layer", "junction", "width", "est_width"]
+# OverpassQuery.RoadTags since RoadsVersion 3; not GeoPackage columns (bake/osmconf.ini), so read from other_tags.
+ROAD_TAGS_X = ["motor_vehicle", "motorcar", "vehicle", "psv", "bus", "railway", "area", "amenity", "parking", "location", "building",
+               "foot", "bicycle", "footway", "cycleway", "service", "gauge"]
+
+
+def is_path(highway, other):
+    """The paths the live query asks for: every cycleway but crossings; footways and paths designated for walkers or cyclists, not
+    sidewalks or crossings (OverpassQuery.BuildRoads)."""
+    if highway == "cycleway":
+        return other.get("cycleway") != "crossing"
+    return highway in ("footway", "path") and (other.get("foot") == "designated" or other.get("bicycle") == "designated") \
+        and other.get("footway") not in ("sidewalk", "crossing")
 LINE_TAGS = {"waterway": ["waterway", "name", "intermittent", "tunnel", "layer", "width"], "power": ["power"]}
 # Douglas-Peucker tolerance per layer in metres (as degrees of latitude; east-west it is about half that in metres at
 # Norway's latitudes). Norway's land cover and water are the detailed N50 import: 43 M and 42 M points; measured on 300
@@ -71,6 +93,21 @@ def wkb_of(blob):
     flags = blob[3]
     env = (flags >> 1) & 7
     return blob[8 + {0: 0, 1: 32, 2: 48, 3: 48, 4: 64}[env]:]
+
+
+_HSTORE = None
+
+
+def hstore(s):
+    """GDAL's other_tags ("k"=>"v","k2"=>"v2", quotes and backslashes escaped) as a dict."""
+    global _HSTORE
+    if not s:
+        return {}
+    if _HSTORE is None:
+        import re
+        _HSTORE = re.compile(r'"((?:[^"\\]|\\.)*)"=>"((?:[^"\\]|\\.)*)"')
+    unq = lambda t: t.replace('\\"', '"').replace('\\\\', '\\')
+    return {unq(k): unq(v) for k, v in _HSTORE.findall(s)}
 
 
 def tags_of(row, names):
@@ -329,17 +366,32 @@ def to_utm_geom(g):
 
 def bake(gpkg, work, only=None, dem=None, vrt=None):
     c = sqlite3.connect(gpkg)
-    stores = {k: collections.defaultdict(list) for k in ("osmb", "osml", "osmw", "osmp", "roads") if not only or k in only}
+    stores = {k: collections.defaultdict(list) for k in ("osmb", "osml", "osmw", "osmp", "roads", "roadx") if not only or k in only}
     big = []   # water areas wider than a coarse tile: (layer, obj, lat/lon geometry, outline >= MAX_LAKE_OUTLINE_M)
     t0 = time.time()
-    line_cols = ["osm_id"] + ROAD_TAGS + ["waterway", "power", "intermittent"]
-    sql = f"select geom, {', '.join(chr(34) + k + chr(34) for k in line_cols)} from lines where highway is not null or waterway is not null or power is not null"
+    line_cols = ["osm_id"] + ROAD_TAGS + ["waterway", "power", "intermittent", "other_tags"]
+    sql = (f"select geom, {', '.join(chr(34) + k + chr(34) for k in line_cols)} from lines where highway is not null or waterway is not null or power is not null"
+           + (" or other_tags like '%\"railway\"=>%'" if "roadx" in stores else ""))
     n = 0
     for row in c.execute(sql):
         blob, vals = row[0], row[1:]
         rec = dict(zip(line_cols, vals))
-        if rec["highway"] in ROAD_CLASSES:
-            layer, keys = "roads", ROAD_TAGS
+        if rec["highway"] in ROAD_CLASSES or rec["highway"] in ROADX_CLASSES or rec["highway"] in PATH_CLASSES \
+                or (rec["highway"] is None and rec["other_tags"] and '"railway"=>' in rec["other_tags"]):
+            other = hstore(rec["other_tags"])
+            for k in ROAD_TAGS_X:
+                if k in other:
+                    rec[k] = other[k]
+            if rec["highway"] in ROAD_CLASSES:
+                layer = "roads"
+            elif rec["highway"] in ROADX_CLASSES or (rec["highway"] is None and rec.get("railway") in RAIL_CLASSES) \
+                    or (rec["highway"] in PATH_CLASSES and is_path(rec["highway"], other)):
+                if "roadx" not in stores:
+                    continue
+                layer = "roadx"
+            else:
+                continue
+            keys = ROAD_TAGS + ROAD_TAGS_X
         elif rec["waterway"] in WATERWAYS:
             layer, keys = "osmw", LINE_TAGS["waterway"]
         elif rec["power"] in POWER:
@@ -357,14 +409,38 @@ def bake(gpkg, work, only=None, dem=None, vrt=None):
         n += 1
         if n % 500000 == 0:
             print(f"  lines {n} {time.time() - t0:.0f}s", flush=True)
-    poly_cols = ["osm_id", "osm_way_id", "type"] + POLY_TAGS
+    poly_cols = ["osm_id", "osm_way_id", "type"] + POLY_TAGS + ["other_tags"]
     sql = (f"select geom, {', '.join(chr(34) + k + chr(34) for k in poly_cols)} from multipolygons "
-           "where building is not null or landuse is not null or \"natural\" is not null")
+           "where building is not null or landuse is not null or \"natural\" is not null"
+           + (" or amenity = 'parking' or other_tags like '%\"highway\"=>\"pedestrian\"%'" if "roadx" in stores else ""))
     n = 0
     for row in c.execute(sql):
         blob, vals = row[0], row[1:]
         rec = dict(zip(poly_cols, vals))
         way = rec["osm_way_id"] is not None
+        if "roadx" in stores and not rec["building"] and (rec["amenity"] == "parking" or (rec["other_tags"] and '"highway"=>"pedestrian"' in rec["other_tags"])):
+            # A car park or a pedestrian square (OverpassSource.IsPavedArea / PavedAreaKept): not under ground, not on a roof.
+            other = hstore(rec["other_tags"])
+            if other.get("parking") in AREA_SKIP_PARKING or other.get("location") in ("underground", "rooftop") \
+                    or (rec["layer"] not in (None, "", "0")) or (rec["amenity"] != "parking" and other.get("highway") != "pedestrian"):
+                continue
+            g = shapely.from_wkb(wkb_of(blob))
+            if g.is_empty:
+                continue
+            tags = {k: v for k, v in (("amenity", rec["amenity"]), ("name", rec["name"])) if v}
+            for k in ("highway", "surface", "parking", "access"):
+                if other.get(k):
+                    tags[k] = other[k]
+            if "highway" in tags:
+                tags["area"] = "yes"   # osmconf.ini drops area= from polygons; a highway polygon is one
+            parts = rings(g)
+            if way:
+                obj = gtnd.Obj(int(rec["osm_way_id"]), gtnd.POLYGON, parts[:1], tags)
+            else:
+                tags["type"] = "multipolygon"
+                obj = gtnd.Obj(int(rec["osm_id"]), gtnd.RELATION, parts, tags)
+            add(stores["roadx"], obj, "roadx")
+            continue
         if rec["building"]:
             layer = "osmb"
             if not way and rec["type"] != "multipolygon":
@@ -373,6 +449,8 @@ def bake(gpkg, work, only=None, dem=None, vrt=None):
             layer = "osml"
         elif not way and rec["natural"] == "water" and rec["type"] == "multipolygon":
             layer = "osmw"
+        elif not way and rec["natural"] == "glacier":
+            layer = "osml"
         else:
             continue
         if layer not in stores:
@@ -387,6 +465,12 @@ def bake(gpkg, work, only=None, dem=None, vrt=None):
         else:
             tags["type"] = "multipolygon"
             obj = gtnd.Obj(int(rec["osm_id"]), gtnd.RELATION, parts, tags)
+        if not way and tags.get("natural") == "glacier":
+            # A glacier relation (Jostedalsbreen r5742212: 1.2 MB, ~25 cells; nunataks as inner rings): cut at the cell edges and
+            # through its nunataks like a huge lake (the game reads one outer ring per area).
+            for c, piece in huge_pieces(obj, to_utm_geom(g)):
+                stores[layer][c].append(piece)
+            continue
         if tags.get("natural") == "water" and max(utm_extent(g)) > LEVEL_EXTENT_M:
             big.append((layer, obj, g, not way and outline_m(parts) >= MAX_LAKE_OUTLINE_M))
             continue
@@ -421,7 +505,7 @@ def bake(gpkg, work, only=None, dem=None, vrt=None):
 
 
 def join(work, out):
-    groups = {"osm": ("osmb", "osml", "osmw", "osmp"), "roads": ("roads",)}
+    groups = {"osm": ("osmb", "osml", "osmw", "osmp"), "roads": ("roads", "roadx")}
     sizes = collections.Counter()
     import zlib
     for group, layers in groups.items():
@@ -429,6 +513,8 @@ def join(work, out):
         for layer in layers:
             for f in glob.glob(os.path.join(work, "pieces-osm", layer, "*.raw")):
                 cells[os.path.basename(f)[:-4]].append((layer, f))
+        if not cells:
+            continue   # a work folder baked for some layers only (--layers)
         d = os.path.join(out, group)
         os.makedirs(d, exist_ok=True)
         total = 0
@@ -441,8 +527,9 @@ def join(work, out):
         print(f"group {group}: {len(cells)} cells, {total / 1e6:.1f} MB")
     import shutil
     os.makedirs(os.path.join(out, "dict"), exist_ok=True)
-    for layer in ("osmb", "osml", "osmw", "osmp", "roads"):
-        shutil.copy(os.path.join(work, "dict", f"{layer}.json"), os.path.join(out, "dict", f"{layer}.json"))
+    for layer in ("osmb", "osml", "osmw", "osmp", "roads", "roadx"):
+        if os.path.exists(os.path.join(work, "dict", f"{layer}.json")):
+            shutil.copy(os.path.join(work, "dict", f"{layer}.json"), os.path.join(out, "dict", f"{layer}.json"))
     for name, s in sorted(sizes.items(), key=lambda kv: -kv[1]):
         print(f"  {name:6s} {s / 1e6:7.2f} MB")
 

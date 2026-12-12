@@ -2,7 +2,8 @@ using Unity.Mathematics;
 
 namespace Rally.Core
 {
-    public enum Surface : byte { Asphalt, Gravel, Offroad, Water }
+    /// <summary>What the tyres run on. Ice and SnowyIce: a frozen lake, bare (wind-swept) or under snow (LakeIce, TileWorld.SurfaceAt).</summary>
+    public enum Surface : byte { Asphalt, Gravel, Offroad, Water, Ice, SnowyIce }
 
     public readonly struct WaterSample
     {
@@ -73,6 +74,15 @@ namespace Rally.Core
         /// <paramref name="minDepth"/> m into (its centre inside a footprint counts as infinitely deep); false when there is none.
         /// </summary>
         bool FootprintPush(float2 centre, float yaw, float halfLength, float halfWidth, float minDepth, out float2 push);
+    }
+
+    /// <summary>
+    /// Snow that lies whatever the season's window says (CarPowder asks its car's ground for this): a glacier (OSM natural=glacier,
+    /// the land cover's Glacier class) and the ground above the snow line (Core/SnowLine). 0..1; the car drives on it as on snow.
+    /// </summary>
+    public interface ISnowGround
+    {
+        float SnowAt(float2 xz);
     }
 
     /// <summary>A flat or analytic ground for tests and the editor.</summary>

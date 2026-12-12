@@ -34,7 +34,7 @@ namespace Rally.Vehicle
 
         CarController car;
         AudioSource wind, gravel, skid, wade, oneShot;
-        AudioClip thudClip, splashClip;
+        AudioClip thudClip, splashClip, wetClip;
         float[] noise; // the shared 2 s noise bed (audio.js:48)
         readonly List<AudioClip> clips = new List<AudioClip>();   // everything this car made: destroyed with it
 
@@ -70,6 +70,7 @@ namespace Rally.Vehicle
             oneShot = Voice("oneshot", null, false);
             thudClip = ThudClip();
             splashClip = SplashClip();
+            wetClip = WetClip();
             car.Collided += OnCollided;
             voice = EngineVoice.For(car.Kind);
             dice = new RallyRandom(voice.Seed * 31UL + 5UL);
@@ -160,6 +161,20 @@ namespace Rally.Vehicle
             return Make("thud", data);
         }
 
+        /// <summary>A short wet slap laid over the thud when an animal is struck: noise band-passed round 750 Hz, a 4 ms attack, gone in ~0.2 s.</summary>
+        AudioClip WetClip()
+        {
+            int n = (int)(Rate * 0.25f);
+            var data = new float[n];
+            for (int i = 0; i < n; i++)
+            {
+                float t = (float)i / Rate;
+                data[i] = noise[(i * 3) % noise.Length] * (t < 0.004f ? t / 0.004f : Mathf.Exp(-(t - 0.004f) * 24f));
+            }
+            Biquad.Bandpass(750f, 1.1f).Apply(data);
+            return Make("wet", data);
+        }
+
         /// <summary>audio.js:145 splash: a bright slap, then a low whoomph that darkens as it decays.</summary>
         AudioClip SplashClip()
         {
@@ -203,8 +218,11 @@ namespace Rally.Vehicle
 
             wind.volume = Fade(wind.volume, Mathf.Min(0.14f, speed * 0.0028f) * master * (1f - 0.35f * cabinW), 0.12f, dt);
             wind.pitch = Fade(wind.pitch, (700f + speed * 22f) / 900f, 0.15f, dt);
-            // Surface rumble: open ground as in the JS, half of it on a gravel road, none on asphalt.
-            float rumble = !running ? 0f : !s.OnRoad ? 1f : s.SurfaceKind == Surface.Gravel ? 0.5f : 0f;
+            // Surface rumble: open ground as in the JS, half of it on a gravel road, none on asphalt; on lake ice the same noise
+            // pitched up: a hiss on bare ice, a crunch on snow over it.
+            bool ice = CarSim.IsLakeIce(s.SurfaceKind), snowIce = s.SurfaceKind == Surface.SnowyIce;
+            float rumble = !running ? 0f : ice ? (snowIce ? 0.6f : 0.45f) : !s.OnRoad ? 1f : s.SurfaceKind == Surface.Gravel ? 0.5f : 0f;
+            gravel.pitch = Fade(gravel.pitch, ice ? (snowIce ? 1.8f : 3.2f) : 1f, 0.2f, dt);
             gravel.volume = Fade(gravel.volume, Mathf.Min(0.11f, speed * 0.0032f) * rumble * master, 0.09f, dt);
             skid.volume = Fade(skid.volume, running && s.Drifting ? Mathf.Min(0.10f, speed * 0.0025f) * master : 0f, 0.05f, dt);
             float depth = s.WaterDepth;
@@ -288,6 +306,15 @@ namespace Rally.Vehicle
             if (!Started || ev.SpeedInto < 1f) return;
             float strength = Mathf.Clamp01(ev.SpeedInto / 15f);
             oneShot.PlayOneShot(thudClip, (0.3f + 0.5f * strength) * (Muted ? 0f : Master));
+        }
+
+        /// <summary>An animal struck (Rally.Actors, through GameController): the heavy thud, and with <paramref name="wet"/> the wet slap over it.</summary>
+        public void Impact(float speedInto, bool wet)
+        {
+            if (!Started) return;
+            float strength = Mathf.Clamp01(speedInto / 15f), m = Muted ? 0f : Master;
+            oneShot.PlayOneShot(thudClip, (0.4f + 0.6f * strength) * m);
+            if (wet) oneShot.PlayOneShot(wetClip, (0.3f + 0.35f * strength) * m);
         }
 
         /// <summary>RBJ cookbook biquad, applied offline so the web build needs no runtime filters.</summary>

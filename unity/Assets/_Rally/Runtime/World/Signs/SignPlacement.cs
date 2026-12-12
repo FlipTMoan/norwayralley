@@ -288,6 +288,28 @@ namespace Rally.World
             return made;
         }
 
+        /// <summary>The barrier stands this far back from the end of the street on its asphalt.</summary>
+        public const double BarrierInset = 0.5;
+        /// <summary>The bar's length: the drawn carriageway, within these bounds (m).</summary>
+        public const double BarrierMin = 3, BarrierMax = 7;
+
+        /// <summary>
+        /// A road barrier across a street closed to cars (Rally.Roads.RoadEnds: <paramref name="end"/> its last node,
+        /// <paramref name="outward"/> out of it): a 930 bar as wide as the drawn carriageway (to 0.5 m) on two posts,
+        /// <see cref="BarrierInset"/> m inside the end, both faces painted, facing the street. Null when no road is drawn there.
+        /// </summary>
+        public static SignPost ClosedEndBarrier(Utm33 end, double2 outward, long id, IRoadQuery roads)
+        {
+            if (!roads.Nearest(end, 5, out var hit)) return null;
+            var o = math.normalizesafe(outward, new double2(1, 0));
+            var at = P(end) - o * BarrierInset;
+            double width = math.clamp(math.round(hit.Half * 4) / 2, BarrierMin, BarrierMax);
+            var plate = new SignPlate { Id = id, Number = "930", Code = "930", Label = "Sperremarkering", Facing = SignFacing.Both, Position = new Utm33(at.x, at.y) };
+            var post = new SignPost { Id = id, Position = plate.Position, RoadTangent = o };
+            post.Plates.Add(new PostPlate { Plate = plate, Design = SignCatalog.Barrier((float)(width * 1000)), Face = -o, TwoSided = true });
+            return post;
+        }
+
         static double2 P(Utm33 u) => new double2(u.E, u.N);
 
         static void AddChange(List<SignPlate> made, IReadOnlyList<SignPlate> real, double2 at, double2 travel, int kmh, Bounds25833 bounds)

@@ -134,12 +134,23 @@ namespace Rally.Gameplay
             double minE = b.MinE - pad, minN = b.MinN - pad, maxE = b.MaxE + pad, maxN = b.MaxN + pad;
             var data = new RoadGraphData();
             var seen = new HashSet<long>();
+            var seenRails = new HashSet<long>(); var seenAreas = new HashSet<long>(); var seenPaths = new HashSet<long>();
             foreach (var task in tasks)
             {
                 var r = task.Result;
                 if (r == null) return null;
                 foreach (var w in r.Ways)
                     if (!seen.Contains(w.Id) && Reaches(w.Nodes, minE, minN, maxE, maxN)) { seen.Add(w.Id); data.Ways.Add(w); }
+                // The tram lines and paved areas likewise (tasks/road_types_20261211.md); ids apart from the roads' (an area's way may be a road's).
+                if (r.Rails != null)
+                    foreach (var w in r.Rails)
+                        if (seenRails.Add(w.Id) && Reaches(w.Nodes, minE, minN, maxE, maxN)) data.Rails.Add(w);
+                if (r.Paths != null)
+                    foreach (var w in r.Paths)
+                        if (seenPaths.Add(w.Id) && Reaches(w.Nodes, minE, minN, maxE, maxN)) data.Paths.Add(w);
+                if (r.Areas != null)
+                    foreach (var a in r.Areas)
+                        if (seenAreas.Add(a.Id) && Reaches(a.Outer, minE, minN, maxE, maxN)) data.Areas.Add(a);
             }
             return data;
         }

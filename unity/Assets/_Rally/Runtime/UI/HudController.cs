@@ -23,6 +23,10 @@ namespace Rally.UI
         public event System.Action StartClicked, HostClicked;
         /// <summary>CHOOSE ROUTE (start screen and the HUD's MAP button: the route screen), cache CLEAR, and three quick taps on the speed (debug on phones).</summary>
         public event System.Action MapClicked, CacheClearClicked, DebugTapped;
+        /// <summary>COPY in the debug window: the game puts the whole debug snapshot on the clipboard (also F9).</summary>
+        public event System.Action DebugCopyClicked;
+        /// <summary>SHARE on the start screen: the game copies the full share link (stage, settings, where the car stands).</summary>
+        public event System.Action ShareClicked;
         /// <summary>The HUD's MENU button (Esc on a keyboard): back to the start screen.</summary>
         public event System.Action MenuClicked;
         /// <summary>The HUD's RECOVER button (Backspace / gamepad View): back onto the road. HELP's WELCOME button: the welcome card again.</summary>
@@ -36,12 +40,16 @@ namespace Rally.UI
         VisualElement repairPanel, repairTrack, repairBar, repairWork;
         Button repairWheel, repairRadiator;
         Label repairInfo;
-        Button gearboxBtn, slideBtn, timeBtn;
+        Button gearboxBtn, slideBtn, timeBtn, timePickBtn;
+        TimePickerView timeView;
+        /// <summary>The graphical TIME picker (date and time popup); GameController.Time.cs fills it and takes its picks.</summary>
+        public TimePickerView TimeView => timeView;
         TextField timeField;
         string timeShown;
         /// <summary>A date and hour typed in the TIME field of the settings (Enter or leaving it); the TIME button is a <see cref="SettingStep"/>.</summary>
         public event System.Action<string> TimeTyped;
-        Label cacheInfo, debugPanel, helpLine;
+        Label cacheInfo, debugText, helpLine;
+        VisualElement debugPanel;
         VisualElement touchControls, hud, startControls;
         bool menu;
         readonly float[] speedTaps = new float[3];
@@ -65,6 +73,10 @@ namespace Rally.UI
             root.Q<Button>("joinButton")?.RegisterCallback<ClickEvent>(_ => JoinClicked?.Invoke(roomCode != null ? roomCode.value : ""));
             gearboxBtn = root.Q<Button>("gearboxBtn"); slideBtn = root.Q<Button>("slideBtn");
             timeBtn = root.Q<Button>("timeBtn"); timeField = root.Q<TextField>("timeField");
+            timeView = new TimePickerView(root);
+            timeView.Closed += backToSettings => { if (backToSettings) SettingsVisible = true; UpdatePause(); };
+            timePickBtn = root.Q<Button>("timePickBtn");
+            timePickBtn?.RegisterCallback<ClickEvent>(_ => ShowTimePicker());
             timeField?.RegisterCallback<KeyDownEvent>(e =>
             {
                 if (e.keyCode == KeyCode.Return || e.keyCode == KeyCode.KeypadEnter) { SubmitTime(); timeField.Blur(); }
@@ -96,9 +108,13 @@ namespace Rally.UI
             helpOverlay = root.Q("helpOverlay");
             root.Q<Button>("helpButton")?.RegisterCallback<ClickEvent>(_ => HelpVisible = !HelpVisible);
             root.Q<Button>("helpBtn")?.RegisterCallback<ClickEvent>(_ => HelpVisible = true);
+            root.Q<Button>("shareBtn")?.RegisterCallback<ClickEvent>(_ => ShareClicked?.Invoke());
             root.Q<Button>("helpClose")?.RegisterCallback<ClickEvent>(_ => HelpVisible = false);
             WireSettings();
-            cacheInfo = root.Q<Label>("cacheInfo"); debugPanel = root.Q<Label>("debugPanel"); helpLine = root.Q<Label>("helpLine");
+            cacheInfo = root.Q<Label>("cacheInfo"); helpLine = root.Q<Label>("helpLine");
+            debugPanel = root.Q("debugPanel"); debugText = root.Q<Label>("debugText");
+            if (debugText != null) debugText.selection.isSelectable = true;   // drag to select; the refresh waits while a selection is up
+            root.Q<Button>("debugCopy")?.RegisterCallback<ClickEvent>(_ => DebugCopyClicked?.Invoke());
             touchControls = root.Q("touchControls");
             Touch("touchLeft", v => Rally.Core.TouchInput.Left = v);
             Touch("touchRight", v => Rally.Core.TouchInput.Right = v);
@@ -189,6 +205,7 @@ namespace Rally.UI
             if (hud != null && !float.IsNaN(root.layout.width)) hud.EnableInClassList("narrow", root.layout.width < 900f);
             if (redFlash != null) redFlash.style.opacity = Mathf.Clamp01((flashUntil - Time.unscaledTime) / FlashSeconds);
             NavigateSettings();
+            timeView?.Navigate();
         }
 
         bool racingHud = true;
@@ -207,6 +224,7 @@ namespace Rally.UI
         public void SetTime(string button, string field)
         {
             if (timeBtn != null) timeBtn.text = button;
+            if (timePickBtn != null) timePickBtn.text = button;
             if (timeField == null || root?.panel?.focusController?.focusedElement == timeField) return;
             timeShown = field;
             timeField.SetValueWithoutNotify(field);
@@ -242,7 +260,7 @@ namespace Rally.UI
         /// <summary>The help or the settings open: the game is paused (unless a room is open), closing both hands it back.</summary>
         void UpdatePause()
         {
-            bool pause = (HelpVisible || SettingsVisible || WelcomeVisible) && !KeepRunningUnderHelp;
+            bool pause = (HelpVisible || SettingsVisible || WelcomeVisible || TimeVisible) && !KeepRunningUnderHelp;
             if (pause && !paused) { timeScaleBefore = Time.timeScale; Time.timeScale = 0f; AudioListener.pause = true; paused = true; }
             else if (!pause && paused) { Time.timeScale = timeScaleBefore; AudioListener.pause = false; paused = false; }
         }
@@ -320,6 +338,20 @@ namespace Rally.UI
                 settingRows.Add(e);
                 if (e is Button b) b.RegisterCallback<ClickEvent>(_ => { settingIndex = settingRows.IndexOf(b); MarkSetting(); SettingStep?.Invoke(b.name, 1); });
             });
+        }
+
+        /// <summary>The TIME picker is open (it pauses like the settings).</summary>
+        public bool TimeVisible => timeView != null && timeView.Visible;
+
+        /// <summary>Open the TIME picker (the TIME row in SETTINGS, the start screen's TIME button); opened from SETTINGS it hides them and they come back on close.</summary>
+        public void ShowTimePicker()
+        {
+            if (timeView == null) return;
+            bool fromSettings = SettingsVisible;
+            Rally.Core.TouchInput.Release();
+            timeView.Open(fromSettings);
+            if (fromSettings) SettingsVisible = false;
+            UpdatePause();
         }
 
         /// <summary>The settings menu (start screen SETTINGS, the help's SETTINGS, O, gamepad Start): over everything, pauses like the help.</summary>
@@ -443,7 +475,18 @@ namespace Rally.UI
             get => debugPanel != null && debugPanel.style.display == DisplayStyle.Flex;
             set { if (debugPanel != null) debugPanel.style.display = value ? DisplayStyle.Flex : DisplayStyle.None; }
         }
-        public void SetDebug(string text) { if (debugPanel != null) debugPanel.text = text; }
+        /// <summary>The debug text; kept as it is while the player has part of it selected (a new text would drop the selection).</summary>
+        public void SetDebug(string text) { if (debugText != null && !debugText.selection.HasSelection()) debugText.text = text; }
+
+        /// <summary>The HUD's size in its own pixels (the panel settings scale the 1280 × 720 reference), zero before the first layout.</summary>
+        public Vector2 HudSize => root != null && !float.IsNaN(root.layout.width) ? root.layout.size : Vector2.zero;
+
+        /// <summary>The debug window's place: pixels from the top and the right edge, and its tallest (it scrolls past that).</summary>
+        public void PlaceDebug(float top, float right, float maxHeight)
+        {
+            if (debugPanel == null) return;
+            debugPanel.style.top = top; debugPanel.style.right = right; debugPanel.style.maxHeight = maxHeight;
+        }
 
         /// <summary>True while a text field (the room code) has the keyboard, so letter keys do not restart the stage.</summary>
         /// <summary>True when a mouse press at <paramref name="screen"/> (Input System pixels, origin bottom-left) lands on a control
@@ -455,7 +498,7 @@ namespace Rally.UI
             if (panel == null) return false;
             for (var e = panel.Pick(RuntimePanelUtils.ScreenToPanel(panel, new Vector2(screen.x, Screen.height - screen.y))); e != null; e = e.parent)
                 if (e is Button || e is TextField || e is ScrollView || e is Slider || e is Toggle
-                    || e.ClassListContains("helpOverlay") || e == startScreen) return true;
+                    || e.ClassListContains("helpOverlay") || e == startScreen || e == debugPanel) return true;
             return false;
         }
 

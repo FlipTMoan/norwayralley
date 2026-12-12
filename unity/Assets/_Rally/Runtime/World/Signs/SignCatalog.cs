@@ -743,6 +743,27 @@ namespace Rally.World
             c.Polygon(new[] { P(0.2f, 0.12f), P(0.48f, 0.12f), P(0.82f, 0.5f), P(0.48f, 0.88f), P(0.2f, 0.88f), P(0.54f, 0.5f) }, Yellow);
         }
 
+        /// <summary>
+        /// A road barrier's bar across a street closed to cars (Rally.Roads.RoadEnds): N300 930 Sperremarkering, red and white fields
+        /// of equal width (Håndbok 050 del 2, 2014, p. 91: red and fluorescent yellow-green, white "where the barrier is unlikely to be hit
+        /// and for looks"; sized to the barrier). An odd number of fields of about 500 mm, red at both ends. Not an NVDB plate: NVDB 930
+        /// plates still get no design (<see cref="For"/>).
+        /// </summary>
+        public static SignDesign Barrier(float widthMm)
+        {
+            const float h = 250;
+            return new SignDesign { Key = "930", Shape = PlateShape.Rect, WidthMm = widthMm, HeightMm = h, CornerMm = 10, Paint = c => BarrierFields(c) };
+        }
+
+        static void BarrierFields(SignCanvas c)
+        {
+            float w = c.WidthMm, h = c.HeightMm;
+            int n = math.max(3, (int)math.round(w / 500f) | 1);
+            float f = w / n;
+            c.Fill(White);
+            for (int i = 0; i < n; i += 2) c.Rect(i * f, 0, f, h, 0, Red);
+        }
+
         static void ObstacleMarker(SignCanvas c, string v)
         {
             float w = c.WidthMm, h = c.HeightMm;

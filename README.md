@@ -8,7 +8,7 @@ real-road routing through OSRM from the CHOOSE ROUTE screen (start screen button
 
 **Grand Tour Norway (Unity):** [install Unity and run the game on Linux](unity/README.md#install-unity-and-run-the-game-on-linux)
 The Unity version drives under the real sun of the start point at the real time now (dusk and night with headlights);
-TIME in its SETTINGS menu picks dawn, noon, dusk, night or a date and hour ([details](unity/README.md#time-of-day)). Its clouds,
+TIME (in SETTINGS or on the start screen) opens a date and time picker: the months in their seasons, the day, and a 24-hour strip with the sun, sunrise and sunset, plus dawn, noon, dusk and night ([details](unity/README.md#time-of-day)). Its clouds,
 light and fog follow the MET Norway forecast for the start point, or the sky you pick with WEATHER in SETTINGS (clear … overcast,
 fog; `&w=` in the link) ([details](unity/README.md#weather)). In winter
 the roads there are packed snow or ice by date and place, and the tyres you pick in SETTINGS (summer, winter, studded;
@@ -132,8 +132,11 @@ to its edge.
 The map opens on the stage you are driving (yellow line) with a red YOU pin
 on the car, or centred on the car in free drive; zoom out for the whole
 country. It shows Norway only: it cannot be panned or zoomed out beyond the
-country, and every other country and the open sea are shaded (national
-outline from geoBoundaries, CC BY 4.0).
+country. Every other country and the sea beyond Norway's economic zone are
+shaded; the fjords and coastal waters are not (Unity: land borders and
+economic zone from OpenStreetMap, ODbL, made by `bake/make_norway_mask.py`;
+the JS game still shades the sea, national outline from geoBoundaries,
+CC BY 4.0).
 
 **Share a drive or a spot.** **SHARE ROUTE** (map footer and STAGE panel)
 copies a link that rebuilds the current drive for anyone who opens it:
@@ -142,7 +145,9 @@ two points, `?route=demo:LAT,LON;LAT,LON` routes the demo mountain's own A\*
 stage, and `?drive=LAT,LON` starts a free drive there. **SHARE POSITION**
 copies a `?drive=` link to the exact spot your car stands on, so a friend can
 start a free drive right there. Links load as soon as the game is up; press
-START ENGINE. If the browser refuses the clipboard the link is shown instead.
+START ENGINE. If the browser refuses the clipboard the link is shown instead. The Unity version
+keeps the same stage formats and adds the car, tyres, time, weather, camera, gearbox, sliding and, from its SHARE
+button, where the car stands (`&at=`) ([details](unity/README.md#links-2026-12-11)).
 
 **Saved routes.** The second row of the map footer keeps a named list on
 this device: type a name and press **SAVE CURRENT** to store the stage or
@@ -277,12 +282,19 @@ builder still works only inside the loaded world.
 - **Solid houses**: the car cannot drive through a building; it is pushed
   back out of the wall with a thud and loses most of its speed.
 - **Local cache**: every elevation tile, Overpass answer, NVDB sign and
-  surface record, SR16 forest image, OSRM route and map tile is kept in the
-  browser's IndexedDB, up to 32 GB (but never more than 90 % of the storage
-  quota the browser grants the site; Chrome often grants about 10 GB until the
-  site is granted persistent storage) with least-recently-used eviction, so a
-  place you have driven loads from disk and still works when a service is
-  down. The start screen shows the size and has a CLEAR button.
+  surface record, SR16 forest image, OSRM route, map tile and data-bundle file
+  is kept in the browser's IndexedDB, so a place you have driven loads from
+  disk and still works when a service is down. The Unity game never deletes it
+  on its own (2026-12-11): only entries of an old data version are replaced
+  (an older road-query version, bundle files of a re-baked folder, past weather
+  hours) and a damaged entry is fetched again. At 32 GB, or when the browser
+  reports its storage full, new data is played from the network but not
+  stored, the start screen says so, and a MY ROUTES download made then says
+  NOT STORED: CACHE FULL. The JS game on the same site keeps the same rule. The game asks the browser to make the
+  storage persistent (Chrome, Edge and Safari decide silently at the first
+  stage; Firefox, which shows a prompt, is asked at the first SAVE ROUTE). The
+  start screen shows the size and has CLEAR (press twice; clears all);
+  SETTINGS → LOCAL CACHE has CLEAR CACHE, KEEP MY ROUTES and CLEAR ALL CACHE.
 - **Carved roads**: the route is stamped into the shared height field before
   the terrain mesh is rebuilt, so the visible surface, the gravel ribbon and
   the physics agree on where the road is. Roads are terraces cut through the
@@ -444,11 +456,16 @@ does not read the pre-baked map data bundle (the Unity version does; owner 2026-
 - Forest species and crown cover: **Skogressurskart SR16 © NIBIO**, NLOD.
 - Bioclimatic zones and sections (verge plants in the Unity game): **Artsdatabanken / Miljødirektoratet**, "Bioklimatiske soner og seksjoner" (test version 2026), NLOD 2.0.
 - Land use, water, buildings: **© OpenStreetMap contributors**, ODbL (Overpass API).
+- Norway's land borders and economic zone (Unity route map mask): **© OpenStreetMap contributors**, ODbL (Geofabrik extract, `bake/make_norway_mask.py`); national outline (JS game map): **geoBoundaries**, CC BY 4.0.
 - Road signs, speed limits, street lights and traffic lights: *Inneholder data under norsk lisens for offentlige
   data (NLOD) tilgjengeliggjort av Statens vegvesen* (NVDB API Les v4).
 - Speed cameras (Unity game): **Statens vegvesen** NVDB API Les v4 (`ATK-punkt` 162, `Streknings-ATK` 823), NLOD; road
   webcam images: **Statens vegvesen** (DATEX II CCTV via the open WFS, `kamera.atlas.vegvesen.no`), NLOD. Fine rates:
   Forskrift om forenklet forelegg i vegtrafikksaker (FOR-1990-06-29-492, as amended 15.02.2026), lovdata.no.
+- Reindeer, bear and wolf areas (Unity game, data bundle `wildlife/`, `bake/bake_wildlife.py`): *Inneholder data under norsk
+  lisens for offentlige data (NLOD) tilgjengeliggjort av Landbruksdirektoratet* (Reindrift – Reinbeiteområde, Årstidsbeite)
+  *og Miljødirektoratet* (Villreinområder, NLOD 2.0, "Miljødirektoratet" as the source; Forvaltningsområder for rovdyr, NLOD),
+  downloaded via Geonorge on 2026-12-11; simplified to 250 m.
 - Scene packaging: the bundled **3d_terrain** project.
 - Car models in the Unity build (Sketchfab, CC BY 4.0): Porsche 911 by WoTiger (Philipp Busse); Porsche 911 3.2 Carrera
   Coupe by cepela; Porsche 911 (930) Turbo 1975 by Lexyc16, improved by Wolf Hal (WolfGames36); Volvo 240 styled sedan by

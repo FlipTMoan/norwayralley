@@ -32,6 +32,19 @@ namespace Rally.Geo
         public const int MaxDemCells = 12;
         /// <summary>The manifest group of the coarse terrain (bake/bake_terrain.py, data/dem/&lt;i&gt;_&lt;j&gt;.gtdm).</summary>
         public const string DemGroup = "dem";
+        /// <summary>
+        /// The manifest group of the far terrain (bake/bake_terrain.py --far, data/far/&lt;I&gt;_&lt;J&gt;.gtdm): 64 km tiles of 401² heights
+        /// 163.84 m apart, I = ⌊i / 8⌋ of the cells (<see cref="FarHeights"/>). Its keys are tiles, not cells.
+        /// </summary>
+        public const string FarGroup = "far";
+        /// <summary>The glaciers on the far tiles' grid (bake/bake_farice.py, data/farice/&lt;I&gt;_&lt;J&gt;.gtdm, <see cref="FarIce"/>); keys are tiles.</summary>
+        public const string FarIceGroup = "farice";
+        /// <summary>
+        /// The official wildlife areas (bake/bake_wildlife.py, data/wildlife/areas.gtwa, <see cref="WildlifeAreas"/>): one Norway-wide
+        /// file, its key "areas" is not a cell.
+        /// </summary>
+        public const string WildlifeGroup = "wildlife";
+        public const int FarCellsPerTile = 8, FarSamples = 401;
         /// <summary>Bounds wider than this many cells go to the live service (nothing in the game asks for such a box).</summary>
         public const int MaxCellsPerAsk = 36;
         /// <summary>
@@ -46,6 +59,12 @@ namespace Rally.Geo
 
         public static readonly string[] FeatureLayers = { "osmb", "osml", "osmw", "osmp" };
         public static readonly string[] RoadLayers = { "roads" };
+        /// <summary>
+        /// Road layers read only where the manifest lists them: <c>roadx</c> (2026-12-11, tasks/road_types_20261211.md) holds the pedestrian
+        /// streets, busways, tram lines and car parks, kept out of <c>roads</c> so a published older build never sees them. A bundle baked
+        /// before it has no <c>roadx</c>, and asking for a layer the manifest lacks would send every road request to Overpass.
+        /// </summary>
+        public static readonly string[] RoadExtraLayers = { "roadx" };
 
         sealed class Manifest
         {
@@ -165,7 +184,7 @@ namespace Rally.Geo
                     foreach (var c in g.Arr("cells") ?? new List<object>()) if (c is string s) cells.Add(s);
                     m.Groups[kv.Key] = (layers, cells);
                     if (kv.Key == DemGroup && g.Get("complete") is bool done && done) m.DemComplete = true;
-                    m.Covered.UnionWith(cells);
+                    if (kv.Key != FarGroup && kv.Key != FarIceGroup && kv.Key != WildlifeGroup) m.Covered.UnionWith(cells);   // far keys name 64 km tiles, wildlife a file: not cells
                 }
             return m;
         }
@@ -185,6 +204,35 @@ namespace Rally.Geo
             string url = state.Url + path + "?v=" + Uri.EscapeDataString(built);
             Func<Task<byte[]>> get = () => Http.GetBytes(url, TimeoutMs, CancellationToken.None);
             return cache != null ? cache.Fetch(url, get, "bundle", isText) : get();
+        }
+
+        /// <summary>
+        /// The version sweep's rule for this bundle (Geo/Cache/CacheVersions): true for a cached copy of one of its files whose
+        /// <c>?v=</c> is not the loaded manifest's stamp for that folder (its build time for a folder without a stamp), so a
+        /// re-bake of one folder removes only that folder's old copies. Null when there is no manifest (bundle off, served from a
+        /// directory, or a format this build cannot read): then nothing is judged stale.
+        /// </summary>
+        public async Task<Func<string, bool>> StaleRule()
+        {
+            if (state.Url == null) return null;
+            var m = await GetManifest();
+            if (m == null) return null;
+            string url = state.Url;
+            return key => IsStale(key, url, m.Stamps, m.Built);
+        }
+
+        /// <summary>Is <paramref name="key"/> a copy of a file under <paramref name="baseUrl"/> from another build of its folder?</summary>
+        public static bool IsStale(string key, string baseUrl, IReadOnlyDictionary<string, string> stamps, string built)
+        {
+            if (key == null || !key.StartsWith(baseUrl, StringComparison.Ordinal)) return false;   // another bundle, or not a bundle file
+            int q = key.IndexOf("?v=", baseUrl.Length, StringComparison.Ordinal);
+            if (q < 0) return false;                                                              // not written by Load: leave it
+            string path = key.Substring(baseUrl.Length, q - baseUrl.Length);
+            int slash = path.IndexOf('/');
+            string folder = slash > 0 ? path.Substring(0, slash) : "";
+            string v = Uri.UnescapeDataString(key.Substring(q + 3));
+            string current = folder.Length > 0 && stamps.TryGetValue(folder, out var st) ? st : built;
+            return v != current;
         }
 
         Task<Dictionary<string, object>> Dict(string name, string built)
@@ -263,11 +311,18 @@ namespace Rally.Geo
                 try
                 {
                     var cell = await tasks[c];
-                    foreach (var name in layerNames)
+                    // Every layer's dictionary asked at once, before any is awaited: asked one after the other (the second only once
+                    // the first layer was decoded), the roads' second dictionary (roadx) queued behind the NVDB and feature loads of
+                    // the whole start area, and every road region landed 6–9 s late, after the tiles' forest and NVDB data, which were
+                    // then applied before the roads and again with them (tasks/road_types_20261211.md, 2026-12-11).
+                    var dicts = new Task<Dictionary<string, object>>[layerNames.Length];
+                    for (int n = 0; n < layerNames.Length; n++)
+                        if (cell.Has(layerNames[n]) && cell.GdictOf(layerNames[n]) is string dn) dicts[n] = Dict(dn, m.Built);
+                    for (int n = 0; n < layerNames.Length; n++)
                     {
+                        var name = layerNames[n];
                         if (!cell.Has(name)) continue;
-                        var dictName = cell.GdictOf(name);
-                        var dict = dictName != null ? await Dict(dictName, m.Built) : null;
+                        var dict = dicts[n] != null ? await dicts[n] : null;
                         var layer = cell.Decode(name, dict);
                         if (layer.Crs != crs) throw new InvalidDataException($"layer {name} in EPSG:{layer.Crs}, expected {crs}");
                         result.Add(layer);
@@ -315,6 +370,98 @@ namespace Rally.Geo
             }
         }
 
+        /// <summary>True once the manifest is loaded and lists far terrain (<see cref="FarGroup"/>); false without a bundle or far tiles.</summary>
+        public async Task<bool> HasFar()
+        {
+            var m = await GetManifest();
+            return m != null && m.Groups.ContainsKey(FarGroup);
+        }
+
+        /// <summary>
+        /// The glacier cover of far tile (I, J) (<see cref="FarIceGroup"/>), 0..1 per sample on the <see cref="FarHeights"/> grid; null
+        /// where the tile has no glacier, the bundle has no such group, or the file failed (logged once).
+        /// </summary>
+        public async Task<float[]> FarIce(long I, long J)
+        {
+            var m = await GetManifest();
+            string key = CellKey(I, J), path = FarIceGroup + "/" + key + ".gtdm";
+            if (m == null || !m.Groups.TryGetValue(FarIceGroup, out var g) || !g.cells.Contains(key)) return null;
+            try
+            {
+                var bytes = await Load(path, m.Built, false);
+                await ParseBudget.Take(bytes.Length * 4L);
+                var cell = new GtdmCell(bytes);
+                if (cell.N != FarSamples) throw new InvalidDataException($"far ice tile n {cell.N}, expected {FarSamples}");
+                var h = cell.Heights;
+                for (int k = 0; k < h.Length; k++) h[k] = Math.Min(Math.Max(h[k] / 100f, 0f), 1f);   // percent
+                return h;
+            }
+            catch (Exception e)
+            {
+                if (state.Failed.Add(path)) RallyLog.Info($"bundle: {path} unusable ({e.Message}); no far glaciers there");
+                return null;
+            }
+        }
+
+        /// <summary>
+        /// The bytes of the wildlife areas file (<see cref="WildlifeGroup"/>); null when the bundle is off, its manifest lists no such
+        /// group (a bundle baked before 2026-12-11) or the file failed (logged once).
+        /// </summary>
+        public async Task<byte[]> WildlifeAreas()
+        {
+            var m = await GetManifest();
+            const string path = WildlifeGroup + "/areas.gtwa";
+            if (m == null || !m.Groups.TryGetValue(WildlifeGroup, out var g) || !g.cells.Contains("areas")) return null;
+            try { return await Load(path, m.Built, false); }
+            catch (Exception e)
+            {
+                if (state.Failed.Add(path)) RallyLog.Info($"bundle: {path} unusable ({e.Message}); the built-in wildlife areas instead");
+                return null;
+            }
+        }
+
+        /// <summary>
+        /// The far terrain tile (I, J) (<see cref="FarGroup"/>): <see cref="FarSamples"/>² heights, row-major from the south-west, sample
+        /// (r, c) at E = 65536 I + 163.84 c, N = 65536 J + 163.84 r (edges shared with the neighbours). NaN where the sample's 8 km
+        /// cell is not covered by the bundle (abroad: the bake counts it as 0, which would draw a cliff down to the border); a tile
+        /// without a file is sea (0) in its covered cells. Null when the bundle has no far terrain or the file failed (logged once).
+        /// Not kept decoded here: the caller keeps what it needs (the GeoCache keeps the bytes).
+        /// </summary>
+        public async Task<float[]> FarHeights(long I, long J)
+        {
+            var m = await GetManifest();
+            if (m == null || !m.Groups.TryGetValue(FarGroup, out var g)) return null;
+            const int n = FarSamples, per = (n - 1) / FarCellsPerTile;   // 50 samples per cell
+            string key = CellKey(I, J), path = FarGroup + "/" + key + ".gtdm";
+            float[] h;
+            if (g.cells.Contains(key))
+            {
+                try
+                {
+                    var bytes = await Load(path, m.Built, false);
+                    await ParseBudget.Take(bytes.Length * 4L);
+                    var cell = new GtdmCell(bytes);
+                    if (cell.N != n) throw new InvalidDataException($"far tile n {cell.N}, expected {n}");
+                    h = cell.Heights;
+                }
+                catch (Exception e)
+                {
+                    if (state.Failed.Add(path)) RallyLog.Info($"bundle: {path} unusable ({e.Message}); no far terrain there");
+                    return null;
+                }
+            }
+            else h = new float[n * n];
+            // Samples in cells outside the bundle: unknown, not sea. A shared edge sample counts as covered when either side is.
+            for (int cj = 0; cj < FarCellsPerTile; cj++)
+                for (int ci = 0; ci < FarCellsPerTile; ci++)
+                {
+                    if (m.Covered.Contains(CellKey(I * FarCellsPerTile + ci, J * FarCellsPerTile + cj))) continue;
+                    for (int r = cj * per + 1; r < (cj + 1) * per; r++)
+                        for (int c = ci * per + 1; c < (ci + 1) * per; c++) h[r * n + c] = float.NaN;
+                }
+            return h;
+        }
+
         public static string CellKey(long i, long j) => i.ToString(CultureInfo.InvariantCulture) + "_" + j.ToString(CultureInfo.InvariantCulture);
 
         // ---- answers ----------------------------------------------------------------------------------------------------------
@@ -359,12 +506,41 @@ namespace Rally.Geo
         }
 
         /// <summary>The Overpass <c>elements</c> of <see cref="OverpassQuery.Build"/> for the box (layers osmb, osml, osmw, osmp), with a count per layer; null elements: ask Overpass.</summary>
-        public Task<(List<object> elements, string counts)> OverpassFeatures(LatLonBounds b) => Overpass("osm", FeatureLayers, b, false);
+        public async Task<(List<object> elements, string counts)> OverpassFeatures(LatLonBounds b)
+        {
+            var (objects, counts) = await Find("osm", FeatureLayers, b);
+            return (Elements(objects, false), counts);
+        }
 
         /// <summary>The <see cref="OverpassQuery.BuildRoads"/> elements for the box as OverpassSource caches them (type, id, tags, geometry); null: ask Overpass.</summary>
-        public Task<(List<object> elements, string counts)> OverpassRoads(LatLonBounds b) => Overpass("roads", RoadLayers, b, true);
+        public async Task<(List<object> elements, string counts)> OverpassRoads(LatLonBounds b)
+        {
+            var (objects, counts) = await RoadObjects(b);
+            return (Elements(objects, true), counts);
+        }
 
-        async Task<(List<object>, string)> Overpass(string group, string[] layerNames, LatLonBounds b, bool slim)
+        /// <summary>
+        /// The objects of <see cref="OverpassRoads"/> as (layer, index), without building their element dictionaries
+        /// (OverpassSource.ParseRoads reads them straight into the road data); null objects: ask Overpass.
+        /// </summary>
+        public async Task<(List<(GtndLayer layer, int k)> objects, string counts)> RoadObjects(LatLonBounds b)
+        {
+            var m = await GetManifest();
+            var names = new List<string>(RoadLayers);
+            if (m != null && m.Groups.TryGetValue("roads", out var g)) foreach (var x in RoadExtraLayers) if (g.layers.Contains(x)) names.Add(x);
+            return await Find("roads", names.ToArray(), b);
+        }
+
+        static List<object> Elements(List<(GtndLayer layer, int k)> objects, bool slim)
+        {
+            if (objects == null) return null;
+            var list = new List<object>(objects.Count);
+            foreach (var (l, k) in objects) list.Add(OsmElement(l, k, slim));
+            return list;
+        }
+
+        /// <summary>Every object of the layers that meets the box, each id once, in Overpass order, with a count per layer; null objects: ask Overpass.</summary>
+        async Task<(List<(GtndLayer layer, int k)>, string)> Find(string group, string[] layerNames, LatLonBounds b)
         {
             var env = b.ToUtmEnvelope();
             var layers = await Layers(group, layerNames, "4326", env.MinE - LatLonMarginM, env.MinN - LatLonMarginM, env.MaxE + LatLonMarginM, env.MaxN + LatLonMarginM);
@@ -381,8 +557,7 @@ namespace Rally.Geo
                     found[key] = (l, k);
                     counts[l.Name] = counts.TryGetValue(l.Name, out var n) ? n + 1 : 1;
                 }
-            var list = new List<object>(found.Count);
-            foreach (var f in found.Values) list.Add(OsmElement(f.layer, f.k, slim));
+            var list = new List<(GtndLayer layer, int k)>(found.Values);
             var sb = new StringBuilder();
             foreach (var name in layerNames) sb.Append(sb.Length > 0 ? " " : "").Append(name).Append(' ').Append(counts.TryGetValue(name, out var c) ? c : 0);
             return (list, sb.ToString());
@@ -516,16 +691,14 @@ namespace Rally.Geo
             {
                 el["tags"] = tags;
                 el["geometry"] = p1 > p0 ? Geometry(l, p0) : new List<object>();
+                if (relation) el["members"] = Members(l, p0, p1);   // a car park or square mapped as a multipolygon (roadx)
                 return el;
             }
             el["bounds"] = new Dictionary<string, object> { { "minlat", l.MinY[k] }, { "minlon", l.MinX[k] }, { "maxlat", l.MaxY[k] }, { "maxlon", l.MaxX[k] } };
             if (relation)
             {
-                var members = new List<object>(p1 - p0);
-                for (int p = p0; p < p1; p++)
-                    members.Add(new Dictionary<string, object> { { "type", "way" }, { "ref", 0.0 }, { "role", l.Roles[p] == 0 ? "outer" : "inner" }, { "geometry", Geometry(l, p) } });
                 el["tags"] = tags;
-                el["members"] = members;
+                el["members"] = Members(l, p0, p1);
             }
             else
             {
@@ -533,6 +706,14 @@ namespace Rally.Geo
                 el["tags"] = tags;
             }
             return el;
+        }
+
+        static List<object> Members(GtndLayer l, int p0, int p1)
+        {
+            var members = new List<object>(p1 - p0);
+            for (int p = p0; p < p1; p++)
+                members.Add(new Dictionary<string, object> { { "type", "way" }, { "ref", 0.0 }, { "role", l.Roles[p] == 0 ? "outer" : "inner" }, { "geometry", Geometry(l, p) } });
+            return members;
         }
 
         static List<object> Geometry(GtndLayer l, int p)

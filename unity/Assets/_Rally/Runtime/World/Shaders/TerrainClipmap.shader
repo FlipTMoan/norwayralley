@@ -15,7 +15,6 @@ Shader "Rally/TerrainClipmap"
         _Albedo ("Albedo array (A = height): 0 grass, 1 conifer floor, 2 birch floor, 3 field, 4 rock, 5 heath, 6 bog, 7 snow, 8 sand", 2DArray) = "" {}
         _Normals ("Normal array (same order)", 2DArray) = "" {}
         _Tiling ("Texture metres per repeat", Float) = 6
-        _SnowLine ("Extra snow from this height (m)", Float) = 900
         _RetroFlat ("Retro flat shading 0/1", Float) = 0
         _HeightFog ("Height fog: colour rgb, density a", Color) = (0.72, 0.78, 0.85, 0.0)
         _HeightFogBase ("Height fog base height", Float) = 0
@@ -56,7 +55,7 @@ Shader "Rally/TerrainClipmap"
                 if (pw.y > floorY + 0.25 && pw.y < floorY + b.w) discard;
             }
         }
-        float _Tiling, _SnowLine, _RetroFlat, _HeightFogBase;
+        float _Tiling, _RetroFlat, _HeightFogBase;
         float4 _HeightFog;
 
         struct Attributes { float3 positionOS : POSITION; float2 uv : TEXCOORD0; };
@@ -255,11 +254,14 @@ Shader "Rally/TerrainClipmap"
                 w[1] = s0.r; w[2] = s0.g; w[3] = s0.b;
                 w[4] = saturate(s0.a + saturate((slope - 0.3) * 3.5));   // rock on steep faces
                 w[5] = s1.r; w[6] = s1.g; w[8] = s1.a;
-                w[7] = saturate(s1.b + saturate((i.positionWS.y - _SnowLine) / 60) * saturate(1.2 - slope * 2));
-                // Season snow (SnowSeason.hlsl, Core/SnowCover): patchy at the season's edges in UTM-anchored noise, not on faces
-                // steeper than ~45° (rock stays dark); it covers the other layers. Dormant (brown) grass while the birches are bare.
                 float2 sq = wxz + _VergeOrigin.xy;
                 sq -= floor(sq / VERGE_PERIOD) * VERGE_PERIOD;
+                // Snow: baked (glaciers, ground above the summer snow line) and above the season's snow line (SnowSeason.hlsl,
+                // Core/SnowLine) with a ragged edge in UTM-anchored noise.
+                float lineSnow = RallyLineSnow(i.positionWS.y, 0.6 * VergeNoise(sq, 97) + 0.4 * VergeNoise(sq, 23), slope);
+                w[7] = saturate(s1.b + lineSnow);
+                // Season snow (SnowSeason.hlsl, Core/SnowCover): patchy at the season's edges in UTM-anchored noise, not on faces
+                // steeper than ~45° (rock stays dark); it covers the other layers. Dormant (brown) grass while the birches are bare.
                 float seasonSnow = saturate((RallySnowCover(i.positionWS.y) * 1.3 - (0.65 * VergeNoise(sq, 23) + 0.35 * VergeNoise(sq, 5))) * 5) * saturate((0.45 - slope) * 6);
                 float dormant = RallyLeafless(i.positionWS.y) * (1 - seasonSnow);
                 [unroll] for (int Ls = 1; Ls < 9; Ls++) w[Ls] = Ls == 7 ? max(w[7], seasonSnow) : w[Ls] * (1 - seasonSnow);
@@ -318,6 +320,17 @@ Shader "Rally/TerrainClipmap"
                 float macro = (m1 * 0.65 + m2 * 0.35) - 0.5;
                 albedo *= 1 + macro * 0.32;
                 albedo.rg *= 1 + float2(0.06, -0.02) * (VNoise(wxz / 470 + 5.0) - 0.5) * 2 * (1 - w[7]);
+                // Glacier ice (the baked snow weight: OSM natural=glacier, ground above the summer snow line) where no fresh snow lies
+                // on it: blue-white, crevasse-like blue streaks (stretched noise) and grey dirty ice in its outer metres; rock on the
+                // steepest faces stays rock.
+                float iceW = s1.b * (1 - max(seasonSnow, lineSnow)) * saturate((0.6 - slope) * 4);
+                if (iceW > 0.01)
+                {
+                    float crev = VNoise(float2(dot(wxz, float2(0.8, 0.6)) / 6, dot(wxz, float2(-0.6, 0.8)) / 70));
+                    float3 ice = lerp(float3(0.80, 0.87, 0.93), float3(0.50, 0.66, 0.80), smoothstep(0.6, 0.8, crev)) * (0.94 + 0.12 * m2);
+                    ice = lerp(ice, float3(0.40, 0.39, 0.37) * (0.8 + 0.4 * nTile), (1 - smoothstep(0.35, 0.85, s1.b)) * 0.7);
+                    albedo = lerp(albedo, ice, iceW);
+                }
                 // Forest floor under the canopy reads darker and browner than a meadow, most of all from a distance
                 // where the needle litter texture has averaged out to green.
                 float forest = saturate(w[1] + w[2] * 0.6);
@@ -386,11 +399,11 @@ Shader "Rally/TerrainClipmap"
                 float3 ambient = SampleSH(n);
                 float ao = 1;
                 #if defined(_SCREEN_SPACE_OCCLUSION)
-                ao = SampleAmbientOcclusion(GetNormalizedScreenSpaceUV(i.positionCS));
+                ao = GetScreenSpaceAmbientOcclusion(GetNormalizedScreenSpaceUV(i.positionCS)).indirectAmbientOcclusion;   // URP's guarded read: 1 when no SSAO ran (raw texture was black then)
                 #endif
                 float3 color = albedo * (light.color * ndl * light.shadowAttenuation + ambient * ao * i.sky + RallyAdditionalLights(i.positionWS, n, i.positionCS));
                 // Fog: URP distance fog, then a height fog that pools in the valleys.
-                float fogFactor = ComputeFogFactor(i.positionCS.z);
+                float fogFactor = ComputeFogFactor(TransformWorldToHClip(i.positionWS).z);   // clip z from the world position: SV_Position.z here is window depth (no fog on WebGL 2)
                 color = MixFog(color, fogFactor);
                 float heightFog = 1 - exp(-_HeightFog.a * dist * saturate(1 - (i.positionWS.y - _HeightFogBase) / 250));
                 color = lerp(color, unity_FogColor.rgb, saturate(heightFog));   // the scene's fog colour (night-dark at night), not a fixed day grey

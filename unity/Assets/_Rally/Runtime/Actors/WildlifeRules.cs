@@ -1,0 +1,256 @@
+using System;
+using System.Collections.Generic;
+using Rally.Core;
+using Unity.Mathematics;
+
+namespace Rally.Actors
+{
+    /// <summary>A point of the route as the wildlife rules see it: where (WGS84) and how high (m above sea level).</summary>
+    public struct WildSite
+    {
+        public double Lat, Lon;
+        public float Height;
+        public WildSite(double lat, double lon, float height) { Lat = lat; Lon = lon; Height = height; }
+    }
+
+    /// <summary>When the sector is planned: the local (Norwegian) date and time, the sun's apparent elevation at the place, and <c>&amp;rudolph</c>.</summary>
+    public struct WildTime
+    {
+        public DateTime Local;
+        public double SunDeg;
+        public bool ForceRudolph;
+        public WildTime(DateTime local, double sunDeg, bool forceRudolph = false) { Local = local; SunDeg = sunDeg; ForceRudolph = forceRudolph; }
+    }
+
+    public enum DayLight : byte { Night, Twilight, Day }
+
+    /// <summary>
+    /// How often reindeer, bears and wolves meet the car (owner 2026-12-11: "Add a probability for seeing reindeers in the reindeer
+    /// areas in norway. During december a few (5%) of these should have a red shining nose(Rudulf). Similarly bears and wolfs should
+    /// be possible to see in the corresponding areas. Bears are not seen in winter."). Pure rules: the base rate of the area
+    /// (<see cref="WildlifeAreas"/>) × the season × the light × the height (wild reindeer) gives encounters per 100 km;
+    /// <see cref="Plan"/> places them along a sector deterministically. Only the distribution counts, not the road: a town street or a
+    /// motorway inside an area sees them as often as a forest road (owner 2026-12-11: "Animals should stray where they are distributed
+    /// independent of roads"). The rates are per 100 km of road at the default animal density 2.
+    /// </summary>
+    public static class WildlifeRules
+    {
+        // Encounters per 100 km (density 2, full season, daylight factor 1). A reindeer encounter is a herd.
+        public const float ReindeerFinnmarkPer100Km = 30f;   // a herd every ~3 km in Finnmark in winter
+        public const float ReindeerHerdingPer100Km = 10f;    // elsewhere in the herding areas
+        public const float ReindeerWildPer100Km = 4f;        // wild herds, above the tree line
+        public const float BearPer100Km = 1.2f;              // in the bear regions, awake: a sighting is an event
+        public const float WolfZonePer100Km = 0.8f;          // in the wolf zone
+        public const float WolfWandererPer100Km = 0.03f;     // a lone wanderer anywhere else in Norway
+        public const float RudolphShare = 0.05f;             // of the reindeer in December
+        public const float DefaultDensity = 2f;              // GameController.ActorDensity's default
+
+        public const float ReindeerMinGap = 400f, BearMinGap = 3000f, WolfMinGap = 3000f;
+
+        // ---- season -------------------------------------------------------------------------------------------------
+
+        /// <summary>
+        /// Reindeer by month (wild reindeer always; herds only without the bundle's seasonal pastures, see <see cref="HerdSeason"/>): herds are lower in summer (Jun–Aug 0.5: up on the high summer pastures and the coast, out of the
+        /// insects), 0.8 in the autumn (Sep–Nov: gathering and slaughter), 0.9 in May (calving), 1 from December to April
+        /// (on the winter pastures of the inland plateaus, along the roads and the ploughed verges).
+        /// </summary>
+        public static float ReindeerSeason(int month) => month switch { 6 or 7 or 8 => 0.5f, 9 or 10 or 11 => 0.8f, 5 => 0.9f, _ => 1f };
+
+        /// <summary>Share of the herding rate outside the current season's pasture (herds on the move between pastures, strays).</summary>
+        public const float OffPastureShare = 0.25f;
+
+        /// <summary>
+        /// The season factor of semi-domestic herds: with the bundle's seasonal pastures 1 in the pasture of the month's season
+        /// (<see cref="WildlifeAreas.PastureOf"/>: the inland plateaus of Finnmark in winter, the coast and the high fjell in summer)
+        /// and <see cref="OffPastureShare"/> elsewhere in the herding area; without them the month factor <see cref="ReindeerSeason"/>.
+        /// </summary>
+        public static float HerdSeason(in WildSite at, int month) => WildlifeAreas.HasPastures
+            ? (WildlifeAreas.InSeasonPasture(at.Lat, at.Lon, month) ? 1f : OffPastureShare)
+            : ReindeerSeason(month);
+
+        /// <summary>
+        /// The bears' den season by latitude (day of a non-leap year): they go in from ~5 November at 60° N to ~15 October at
+        /// 70° N and come out from ~15 April at 60° to ~5 May at 70° (later and longer in the north, as the snow lies longer).
+        /// </summary>
+        public static (int enter, int leave) DenDays(double lat)
+        {
+            float t = math.saturate((float)(lat - 60.0) / 10f);
+            return ((int)math.round(math.lerp(309f, 288f, t)), (int)math.round(math.lerp(105f, 125f, t)));
+        }
+
+        /// <summary>True while bears sleep in their dens at that latitude (never seen then).</summary>
+        public static bool BearInDen(DateTime local, double lat)
+        {
+            int doy = new DateTime(2001, local.Month, math.min(local.Day, DateTime.DaysInMonth(2001, local.Month))).DayOfYear;
+            var (enter, leave) = DenDays(lat);
+            return doy >= enter || doy < leave;
+        }
+
+        // ---- light -----------------------------------------------------------------------------------------
+
+        /// <summary>Day above 6° of sun, twilight from −6° (civil dusk/dawn) to 6°, night below.</summary>
+        public static DayLight LightOf(double sunApparentDeg) => sunApparentDeg > 6.0 ? DayLight.Day : sunApparentDeg > -6.0 ? DayLight.Twilight : DayLight.Night;
+
+        /// <summary>
+        /// Reindeer: about as likely at any hour (0.7 at night, 1.2 at dusk and dawn). Bears: mostly at dusk and dawn (1.5), less
+        /// by day (0.5). Wolves: dusk, dawn (1.5) and night (1.2), seldom by day (0.3).
+        /// </summary>
+        public static float LightFactor(ActorKind kind, DayLight light) => kind switch
+        {
+            ActorKind.Reindeer => light == DayLight.Day ? 1f : light == DayLight.Twilight ? 1.2f : 0.7f,
+            ActorKind.Bear => light == DayLight.Day ? 0.5f : light == DayLight.Twilight ? 1.5f : 1f,
+            ActorKind.Wolf => light == DayLight.Day ? 0.3f : light == DayLight.Twilight ? 1.5f : 1.2f,
+            _ => 1f,
+        };
+
+        /// <summary>Wild reindeer keep to the high fjell: full above 900 m, a fifth below 700 m (the tree line in the south is ~900–1100 m).</summary>
+        public static float WildReindeerHeight(float metres) => 0.2f + 0.8f * math.saturate((metres - 700f) / 200f);
+
+        /// <summary>Rudolph: in December, the animal's own draw under <see cref="RudolphShare"/> (or always with <c>&amp;rudolph</c>).</summary>
+        public static bool Rudolph(float draw, DateTime local, bool forced) => forced || (local.Month == 12 && draw < RudolphShare);
+
+        // ---- rates --------------------------------------------------------------------------------------------------
+
+        /// <summary>Encounters per 100 km at the default density, for a kind at a place and time.</summary>
+        public static float Per100Km(ActorKind kind, in WildSite at, in WildTime when)
+        {
+            float area;
+            switch (kind)
+            {
+                case ActorKind.Reindeer:
+                {
+                    int month = when.Local.Month;
+                    float herd = WildlifeAreas.InFinnmark(at.Lat, at.Lon) ? ReindeerFinnmarkPer100Km
+                               : WildlifeAreas.InReindeerHerding(at.Lat, at.Lon) ? ReindeerHerdingPer100Km : 0f;
+                    if (herd > 0f) herd *= HerdSeason(at, month);
+                    float wild = WildlifeAreas.InWildReindeer(at.Lat, at.Lon) ? ReindeerWildPer100Km * WildReindeerHeight(at.Height) * ReindeerSeason(month) : 0f;
+                    area = math.max(herd, wild);
+                    break;
+                }
+                case ActorKind.Bear:
+                    area = BearInDen(when.Local, at.Lat) ? 0f : BearPer100Km * WildlifeAreas.BearShare(at.Lat, at.Lon);
+                    break;
+                case ActorKind.Wolf:
+                    area = WildlifeAreas.InWolfZone(at.Lat, at.Lon) ? WolfZonePer100Km : WildlifeAreas.InNorway(at.Lat, at.Lon) ? WolfWandererPer100Km : 0f;
+                    break;
+                default: return 0f;
+            }
+            return area * LightFactor(kind, LightOf(when.SunDeg));
+        }
+
+        // ---- planning -----------------------------------------------------------------------------------------------
+
+        static readonly ActorKind[] Kinds = { ActorKind.Reindeer, ActorKind.Bear, ActorKind.Wolf };
+
+        /// <summary>
+        /// The reindeer herds, bears and wolves of a sector. One pass along the route every <see cref="SpawnRules.SampleStep"/> m;
+        /// per kind a hazard accumulates at the local rate (<see cref="Per100Km"/> × density / 2) and an encounter falls where it
+        /// passes an exponential draw, at least the kind's minimum gap after the last (a Poisson process along the road). Each kind
+        /// has its own seeded stream, so adding a kind or an area never moves another kind's animals; the same seed, sector,
+        /// route and time give the same animals (friends rooms, replays).
+        /// </summary>
+        /// <param name="siteAt">route s → place and height; null plans nothing</param>
+        public static List<SpawnPlan> Plan(ulong seed, int sector, float sectorStart, float sectorEnd, Func<float, WildSite> siteAt, WildTime when, float density)
+        {
+            var plans = new List<SpawnPlan>();
+            if (siteAt == null || density <= 0 || sectorEnd <= sectorStart) return plans;
+            int n = Kinds.Length;
+            var rng = new RallyRandom[n];
+            var acc = new float[n];
+            var next = new float[n];
+            var prev = new float[n];
+            for (int k = 0; k < n; k++)
+            {
+                rng[k] = new RallyRandom(seed ^ (0x77696C64UL + (ulong)Kinds[k] * 0x9E3779B97F4A7C15UL)).Fork((ulong)(sector + 1));
+                next[k] = Exponential(ref rng[k]);
+                prev[k] = float.NegativeInfinity;
+            }
+            float perMetre = density / DefaultDensity / 100000f;
+            for (float s = sectorStart + 100f; s <= sectorEnd - 50f; s += SpawnRules.SampleStep)
+            {
+                var site = siteAt(s);
+                for (int k = 0; k < n; k++)
+                {
+                    acc[k] += Per100Km(Kinds[k], site, when) * perMetre * SpawnRules.SampleStep;
+                    float gap = Kinds[k] == ActorKind.Reindeer ? ReindeerMinGap : Kinds[k] == ActorKind.Bear ? BearMinGap : WolfMinGap;
+                    if (acc[k] < next[k] || s - prev[k] < gap) continue;
+                    if (Kinds[k] == ActorKind.Reindeer) AddReindeer(plans, s, when, ref rng[k]);
+                    else if (Kinds[k] == ActorKind.Bear) AddBear(plans, s, ref rng[k]);
+                    else AddWolves(plans, s, ref rng[k]);
+                    acc[k] = 0f; next[k] = Exponential(ref rng[k]); prev[k] = s;
+                }
+            }
+            return plans;
+        }
+
+        static float Exponential(ref RallyRandom rng) => -math.log(math.max(1e-6f, 1f - rng.NextFloat()));
+
+        /// <summary>
+        /// A reindeer herd of 3–15: 45 % walk into the road and stand there 8–25 s (they move on when the car crawls up, bolt
+        /// from a fast one), 35 % cross one by one, 20 % graze on the verge 8–60 m off (bunch up and watch the car).
+        /// Everyone in the herd shares the road-factor draw (the herd shows or not as one); each has its own Rudolph draw.
+        /// </summary>
+        static void AddReindeer(List<SpawnPlan> plans, float s, in WildTime when, ref RallyRandom rng)
+        {
+            float r = rng.NextFloat();
+            var move = r < 0.45f ? ActorMove.WalkAndStand : r < 0.8f ? ActorMove.Walk : ActorMove.Graze;
+            int count = rng.Range(3, 16);
+            float side = rng.NextFloat() < 0.5f ? 1f : -1f;
+            float herd = move == ActorMove.Graze ? rng.Range(8f, 60f) : move == ActorMove.Walk ? rng.Range(8f, 25f) : rng.Range(4f, 12f);
+            float trigger = move == ActorMove.WalkAndStand ? rng.Range(170f, 300f) : move == ActorMove.Graze ? rng.Range(130f, 220f) : rng.Range(70f, 160f);
+            float stand = rng.Range(8f, 25f);
+            for (int m = 0; m < count; m++)
+                plans.Add(new SpawnPlan
+                {
+                    Kind = ActorKind.Reindeer, S = s, Side = side, Herd = herd, Member = m,
+                    Offset = math.max(2f, herd + rng.Range(-5f, 5f)),
+                    Along = m == 0 ? 0f : rng.Range(-16f, 16f),
+                    Lane = rng.Range(-0.8f, 0.8f),
+                    SpeedFactor = rng.Range(0.85f, 1.15f),
+                    Move = move, Trigger = trigger,
+                    Delay = move == ActorMove.Walk ? m * rng.Range(0.4f, 1.0f) : move == ActorMove.WalkAndStand ? rng.Range(0f, 3f) : 0f,
+                    StandTime = stand + rng.Range(-2f, 2f),
+                    Facing = rng.Range(0f, 2f * math.PI),
+                    Bull = rng.NextFloat() < 0.4f,
+                    RedNose = Rudolph(rng.NextFloat(), when.Local, when.ForceRudolph),
+                });
+        }
+
+        /// <summary>A bear: 55 % ambles across, 30 % stands at the forest edge 18–45 m off (foraging, then watching the car), 15 % walks into the road and stands 4–10 s.</summary>
+        static void AddBear(List<SpawnPlan> plans, float s, ref RallyRandom rng)
+        {
+            float r = rng.NextFloat();
+            var move = r < 0.55f ? ActorMove.Walk : r < 0.85f ? ActorMove.Graze : ActorMove.WalkAndStand;
+            float off = move == ActorMove.Graze ? rng.Range(18f, 45f) : rng.Range(8f, 20f);
+            plans.Add(new SpawnPlan
+            {
+                Kind = ActorKind.Bear, S = s, Side = rng.NextFloat() < 0.5f ? 1f : -1f, Offset = off, Herd = off,
+                SpeedFactor = rng.Range(0.85f, 1.15f), Move = move,
+                Trigger = move == ActorMove.Graze ? rng.Range(150f, 250f) : rng.Range(80f, 170f),
+                StandTime = rng.Range(4f, 10f), Facing = rng.Range(0f, 2f * math.PI), Lane = rng.Range(-0.4f, 0.4f),
+                Bull = rng.NextFloat() < 0.5f,
+            });
+        }
+
+        /// <summary>A wolf alone (60 %) or a pair: 60 % trot across, 20 % gallop across, 20 % stand at the verge 15–60 m off and watch, then run.</summary>
+        static void AddWolves(List<SpawnPlan> plans, float s, ref RallyRandom rng)
+        {
+            float r = rng.NextFloat();
+            var move = r < 0.6f ? ActorMove.Walk : r < 0.8f ? ActorMove.Bound : ActorMove.Graze;
+            int count = rng.NextFloat() < 0.6f ? 1 : 2;
+            float side = rng.NextFloat() < 0.5f ? 1f : -1f;
+            float off = move == ActorMove.Graze ? rng.Range(15f, 60f) : rng.Range(6f, 18f);
+            float trigger = move == ActorMove.Graze ? rng.Range(140f, 240f) : rng.Range(60f, 150f);
+            for (int m = 0; m < count; m++)
+                plans.Add(new SpawnPlan
+                {
+                    Kind = ActorKind.Wolf, S = s, Side = side, Herd = off, Member = m,
+                    Offset = math.max(3f, off + (m == 0 ? 0f : rng.Range(-3f, 3f))),
+                    Along = m == 0 ? 0f : rng.Range(-6f, 6f),
+                    SpeedFactor = rng.Range(0.9f, 1.1f), Move = move, Trigger = trigger,
+                    Delay = m * rng.Range(0.5f, 1.5f), StandTime = rng.Range(3f, 6f), Facing = rng.Range(0f, 2f * math.PI),
+                    Bull = m == 0,
+                });
+        }
+    }
+}

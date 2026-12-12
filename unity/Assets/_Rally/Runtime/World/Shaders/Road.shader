@@ -12,6 +12,8 @@
 // the shoulder edge), so the kerb line follows the fillets; UV1.x = half + 16 × RoadMarkings.JunctionCode (the line across a side arm: 1 give-way
 // triangles, 2 stop line; bit 2 wide lines; bit 3 across the whole width); UV2 = (metres before the main road's edge line, metres
 // along it from the side road's centre line toward its approach lane) for the give-way line, the stop line and the centre line up to them.
+// Style bits over the marking code (RoadMarkings.PlainBit / SettsBit, ribbons and junction polygons alike): code ≥ 16 a plain surface (a pedestrian
+// street, a car park: no lines, no wheel tracks, oil line or patches), ≥ 32 setts / paving stones (a running-bond paver pattern in world XZ).
 // Detail: _Detail / _DetailNormals, a 2-slice Texture2DArray from Editor/RoadTextures (0 asphalt aggregate, 1 gravel),
 // alpha = height; sampled in world XZ (no stretch along bends or seams between runs), twice at two scales and angles
 // so the tile does not repeat, normal detail fading out with distance (no shimmer). Everything at road scale is
@@ -163,6 +165,11 @@ Shader "Rally/Road"
                 float keep = EdgeKeep(i);
                 float2 wxz = i.positionWS.xz;
                 bool jn = Junction(i);
+                // Style bits over the marking code (RoadMarkings.PlainBit 16, SettsBit 32); the lines read the code below 16.
+                float styleCode = i.mark.x;
+                bool setts = styleCode > 31.5;
+                bool plain = fmod(styleCode, 32) > 15.5;
+                float markCode = fmod(styleCode, 16);
                 float across = AcrossOf(i);                            // metres from the centre line
                 float side = abs(across);
                 float along = i.uv.y * 4;                              // metres along
@@ -211,8 +218,8 @@ Shader "Rally/Road"
                     // Ravelling near the edge: aggregate lost in spots, darker binder holes.
                     // (none in a mouth: the surface goes on past the edge there)
                     float ravel = smoothstep(edgeA - 0.6, edgeA, side) * smoothstep(0.55, 0.75, VNoise(wxz * 3.3)) * (1 - InMouth(i, 0));
-                    float track = Soft(trackX, 0.22, 0.25);
-                    float oil = jn ? 0 : Soft(side - lane, 0.3, 0.3) * (TwoLane(i.halfW) ? 1 : 0.6);
+                    float track = plain ? 0 : Soft(trackX, 0.22, 0.25);
+                    float oil = jn || plain ? 0 : Soft(side - lane, 0.3, 0.3) * (TwoLane(i.halfW) ? 1 : 0.6);
                     albedo *= lerp(1, 0.74, track) * lerp(1, 0.9, oil);       // rubber in the tracks, a drip line between
                     albedo *= lerp(float3(0.95, 0.97, 1.0), float3(1.06, 1.03, 0.98), drift) * (0.92 + 0.16 * VNoise(wxz * 0.5));
                     // Patches of newer, darker asphalt with a black sealed seam, every ~19 m with odds 0.4.
@@ -225,16 +232,30 @@ Shader "Rally/Road"
                     float pw = lerp(0.6, i.halfW, frac(ph * 5.9));
                     float lo = lane - pw * 0.5 - 0.6, hi = lane + pw * 0.5 + 0.6;
                     float pd = min(min(pa, plen - pa), min(pacross - lo, hi - pacross));   // metres inside the patch
-                    float inPatch = ph < 0.4 && !jn ? step(0, pd) : 0;
+                    float inPatch = ph < 0.4 && !jn && !plain ? step(0, pd) : 0;
                     albedo *= lerp(1, 0.8, inPatch);
                     albedo = lerp(albedo, float3(0.035, 0.035, 0.038), Band(pd, 0.05) * inPatch * 0.8 * near);   // sealed seam
                     albedo = lerp(albedo, albedo * 0.55, ravel);
                     macroH = -0.006 * ravel - 0.003 * track;
-                    if (TwoLane(i.halfW) || jn && fmod(i.mark.x, 4) > 0.5)   // markings on two-lane asphalt; a junction's give-way / stop line also on one lane
+                    // Setts / paving stones: 0.20 × 0.10 m in running bond, each stone its own shade of grey granite, dark sand joints that fade
+                    // into the mean colour with distance (no moiré). Worked out for every pixel (fwidth must not sit in a branch), used where set.
+                    float2 sg = wxz / float2(0.2, 0.1);
+                    sg.x += 0.5 * floor(sg.y);
+                    float2 sid = floor(sg), sfr = frac(sg);
+                    float sEdge = min(min(sfr.x, 1 - sfr.x) * 0.2, min(sfr.y, 1 - sfr.y) * 0.1);   // metres to the stone's edge
+                    float sJoint = lerp(0.12, saturate((0.009 - sEdge) / max(fwidth(sEdge), 1e-4) + 0.5), near);
+                    if (setts)
+                    {
+                        float3 stone = lerp(float3(0.36, 0.35, 0.34), float3(0.56, 0.54, 0.51), Hash12(sid + 17.0)) * (0.92 + 0.16 * VNoise(wxz * 0.37));
+                        stone = lerp(stone, stone * tex.rgb / max(dot(tex.rgb, 0.333), 0.05), 0.5);
+                        albedo = lerp(stone, float3(0.17, 0.16, 0.15), sJoint);
+                        macroH = -0.005 * sJoint;
+                    }
+                    if (!plain && (TwoLane(i.halfW) || jn && fmod(markCode, 4) > 0.5))   // markings on two-lane asphalt; a junction's give-way / stop line also on one lane
                     {
                         float wear = saturate(0.35 + 0.9 * VNoise(wxz * 4.1)) * lerp(1, 0.55, track);   // traffic wears the paint
                         float fade = (1 - saturate(dist / 250)) * wear;
-                        float code = i.mark.x;
+                        float code = markCode;
                         float w = fmod(code, 8) >= 3.5 ? 0.075 : 0.05;   // 0.15 m lines at >= 60 km/h, else 0.10 m (N302 §3.1)
                         float edgeLine = Band(side - (i.halfW - EdgeInsetOf(i.halfW)), w) * (TwoLane(i.halfW) ? 1 : 0);   // a junction polygon's follows its kerb (and the fillets)
                         float centre = 0, white = 0;
@@ -289,12 +310,12 @@ Shader "Rally/Road"
                 float ndl = saturate(dot(n, light.direction));
                 float ao = 1;
                 #if defined(_SCREEN_SPACE_OCCLUSION)
-                ao = SampleAmbientOcclusion(GetNormalizedScreenSpaceUV(i.positionCS));
+                ao = GetScreenSpaceAmbientOcclusion(GetNormalizedScreenSpaceUV(i.positionCS)).indirectAmbientOcclusion;   // URP's guarded read: 1 when no SSAO ran (raw texture was black then)
                 #endif
                 ao *= lerp(0.75, 1, saturate(tex.a * 1.6));               // crevices between the stones
                 float3 color = albedo * (light.color * ndl * light.shadowAttenuation + SampleSH(n) * ao + RallyAdditionalLights(i.positionWS, n, i.positionCS));
                 color = lerp(color, albedo * float3(0.70, 0.66, 0.58) * ao, i.inside);   // Rally/Tunnel _TunnelLight
-                color = MixFog(color, ComputeFogFactor(i.positionCS.z));
+                color = MixFog(color, ComputeFogFactor(TransformWorldToHClip(i.positionWS).z));
                 clip(keep);
                 return half4(color, 1);
             }

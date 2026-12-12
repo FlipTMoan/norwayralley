@@ -76,7 +76,7 @@ Shader "Rally/Fur"
                 float3 color = albedo * (light.color * wrap * shadow + SampleSH(n) * 1.1 + RallyAdditionalLights(i.positionWS, n, i.positionCS));
                 float rim = pow(1 - saturate(dot(n, V)), 3);
                 color += (albedo * 0.6 + 0.04) * light.color * rim * (_Sheen * (0.6 + 0.8 * shag)) * saturate(ndl + 0.6) * shadow;
-                color = MixFog(color, ComputeFogFactor(i.positionCS.z));
+                color = MixFog(color, ComputeFogFactor(TransformWorldToHClip(i.positionWS).z));
                 return half4(color, 1);
             }
             ENDHLSL

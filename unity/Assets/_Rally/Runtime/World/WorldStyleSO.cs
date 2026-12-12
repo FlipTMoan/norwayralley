@@ -59,7 +59,7 @@ namespace Rally.World
         public int ShadowCascades = 4;
         public float ShadowDistance = 200f;
 
-        static readonly int TilingId = Shader.PropertyToID("_Tiling"), RetroId = Shader.PropertyToID("_RetroFlat"), SnowId = Shader.PropertyToID("_SnowLine"),
+        static readonly int TilingId = Shader.PropertyToID("_Tiling"), RetroId = Shader.PropertyToID("_RetroFlat"),
             HeightFogId = Shader.PropertyToID("_HeightFog"), HeightFogBaseId = Shader.PropertyToID("_HeightFogBase"),
             GlobalHeightFogId = Shader.PropertyToID("_RallyHeightFog");
 
@@ -69,7 +69,6 @@ namespace Rally.World
             {
                 TerrainMaterial.SetFloat(TilingId, TextureTiling);
                 TerrainMaterial.SetFloat(RetroId, FlatShading ? 1 : 0);
-                TerrainMaterial.SetFloat(SnowId, LandcoverSplat.SnowLine(61) + SnowLineOffset);
                 TerrainMaterial.SetColor(HeightFogId, new Color(HeightFogColor.r, HeightFogColor.g, HeightFogColor.b, HeightFogDensity));
                 TerrainMaterial.SetFloat(HeightFogBaseId, HeightFogBase);
             }

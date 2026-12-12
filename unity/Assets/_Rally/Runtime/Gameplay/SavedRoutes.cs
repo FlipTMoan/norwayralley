@@ -16,7 +16,7 @@ namespace Rally.Gameplay
         public string Id, Name, Profile = "driving", Date;
         public LatLon A, B;
         public double LengthM;
-        /// <summary>Download state: "" not started, "downloading", "done", "partial" (some tiles got no answer), "cleared" (the cache was emptied).</summary>
+        /// <summary>Download state: "" not started, "downloading", "done", "partial" (some tiles got no answer), "cleared" (the cache was emptied), "notstored" (fetched while the cache was full: not kept).</summary>
         public string Status = "";
         public int FineDone, FineTotal, CoarseDone, CoarseTotal;
         public long Bytes;
@@ -40,6 +40,7 @@ namespace Rally.Gameplay
                 case "downloading": return $"{km} · downloading {Percent} %, {mb} · {tiles}";
                 case "partial": return $"{km} · cached {Percent} %, {mb} · {tiles} (some data did not answer; the missing tiles are asked for again every 10 min)";
                 case "cleared": return $"{km} · not downloaded (cache cleared; DRIVE downloads it again)";
+                case "notstored": return $"{km} · NOT STORED: CACHE FULL ({tiles} fetched but not kept; CLEAR in SETTINGS frees room, then it downloads again)";
                 default: return $"{km} · not downloaded yet";
             }
         }

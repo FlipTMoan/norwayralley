@@ -20,10 +20,16 @@ namespace Rally.Core
         /// <summary>The share of windows lit at a local (Norwegian) time with the scene at this exposure: 0 by day.</summary>
         public static float Share(DateTime local, float exposureEv)
         {
+            return Darkness(exposureEv) * ByHour((float)local.TimeOfDay.TotalHours);
+        }
+
+        /// <summary>How dark the scene is for lamps indoors, 0 (daylight, EV ≥ <see cref="DayEv"/>) … 1 (EV ≤ <see cref="DarkEv"/>), smooth;
+        /// also the gate of the Christmas lights (<see cref="ChristmasSeason"/>).</summary>
+        public static float Darkness(float exposureEv)
+        {
             if (float.IsNaN(exposureEv)) return 0f;
             float t = Math.Clamp((DayEv - exposureEv) / (DayEv - DarkEv), 0f, 1f);
-            float dark = t * t * (3f - 2f * t);
-            return dark * ByHour((float)local.TimeOfDay.TotalHours);
+            return t * t * (3f - 2f * t);
         }
 
         public static float ByHour(float hour)

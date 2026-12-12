@@ -67,13 +67,16 @@ namespace Rally.Gameplay
         static List<object> TouristLine(NvdbSource.TouristRoute r)
         {
             var parts = new List<object>();
-            foreach (var part in r.Line ?? new List<List<LatLon>>())
-            {
-                var pts = new List<object>(part.Count);
-                foreach (var p in part) pts.Add(new List<object> { Math.Round(p.Lat, 5), Math.Round(p.Lon, 5) });
-                parts.Add(pts);
-            }
+            foreach (var part in r.Line ?? new List<List<LatLon>>()) parts.Add(LinePoints(part));
             return parts;
+        }
+
+        /// <summary>A line as [[lat, lon], …] (5 decimals, about 1 m) for the route screen; null gives an empty list.</summary>
+        public static List<object> LinePoints(IReadOnlyList<LatLon> line)
+        {
+            var pts = new List<object>(line?.Count ?? 0);
+            if (line != null) foreach (var p in line) pts.Add(Point(p));
+            return pts;
         }
 
         /// <summary>DRIVE on a tourist route: from its end a to b, or from b to a when <paramref name="reverse"/> (⇄ on the route screen).</summary>
@@ -172,17 +175,27 @@ namespace Rally.Gameplay
             return r;
         }
 
-        /// <summary>The first saved route asks the browser to keep the store (navigator.storage.persist()); the answer shows in MY ROUTES.</summary>
+        /// <summary>
+        /// The first saved route asks the browser to keep the store (navigator.storage.persist()), now in every browser: Firefox,
+        /// which prompts for it, was not asked at the session start (GameController.Cache.cs). The answer shows in MY ROUTES.
+        /// </summary>
         void AskPersistence()
         {
 #if UNITY_WEBGL && !UNITY_EDITOR
-            IdbBackend.RequestPersistence(OnPersistence);
+            if (persisted != true) IdbBackend.RequestPersistence(true, OnPersistence);
 #else
             persisted = true;   // files on disk: nothing clears them behind our back
 #endif
         }
 
-        void OnPersistence(bool granted) { persisted = granted; ShowRoutes(); }
+        /// <summary>1 persistent, 0 refused, 2 not asked (Firefox at the session start), −1 unsupported (IdbBackend.RequestPersistence).</summary>
+        void OnPersistence(int state)
+        {
+            persistState = state;
+            persisted = state == 1 ? true : state == 0 ? false : (bool?)null;
+            ShowRoutes();
+            ShowCacheLine();   // GameController.Cache.cs: the last counted size with the new answer (no second walk of the store)
+        }
 
         /// <summary>Map SAVE ROUTE: route the two pins and keep the route, without leaving the map.</summary>
         async Task SaveRouteFromMap(LatLon a, LatLon b, string profile, List<object> names, string typedName = null)
@@ -287,7 +300,10 @@ namespace Rally.Gameplay
             if (routes == null || (!now && Time.unscaledTime < nextRouteRetry)) return;
             nextRouteRetry = Time.unscaledTime + RouteRetryS;
             foreach (var r in routes.Routes.ToArray())
+            {
                 if (r.Status == "partial") { RallyLog.Info($"routes: \"{r.Name}\" asks for its {r.Missing.Count} missing tiles again"); StartDownload(r); }
+                else if (r.Status == "notstored" && cache is GeoCache g && !g.Full) { RallyLog.Info($"routes: \"{r.Name}\" was not stored (cache full); the cache has room now, downloading it again"); StartDownload(r); }
+            }
         }
 
         /// <summary>The player emptied the cache (CLEAR): the downloads and their pins are gone; DRIVE downloads a route again.</summary>
@@ -303,9 +319,23 @@ namespace Rally.Gameplay
             if (routes == null) return;
             string note = persisted == false ? "downloads may be cleared by the browser (storage not made persistent)" : "";
             var json = new List<object>();
-            foreach (var r in routes.Routes)
-                json.Add(new Dictionary<string, object> { { "id", r.Id }, { "name", r.Name }, { "info", r.Info() } });
+            foreach (var r in routes.Routes) json.Add(RouteRow(r));
             BrowserDom.MapSetRoutes(Json.Stringify(json), note);
+        }
+
+        /// <summary>A MY ROUTES row for the route screen: id, name, info and its ends a, b ([lat, lon]; DRIVE goes a → b, ⇄ b → a).</summary>
+        public static Dictionary<string, object> RouteRow(SavedRoute r) =>
+            new Dictionary<string, object> { { "id", r.Id }, { "name", r.Name }, { "info", r.Info() }, { "a", Point(r.A) }, { "b", Point(r.B) }, { "cached", r.Downloaded } };   // cached: ✓ in the list (all of it kept, drives offline)
+
+        /// <summary>A click on a MY ROUTES row: its saved line from the cache goes to the map ("[]" when the cache lost it: the map draws a straight hint).</summary>
+        async void ShowSavedLine(string id)
+        {
+            var r = routes?.Get(id);
+            if (r == null) return;
+            List<LatLon> line = null;
+            try { line = await SavedLine(r); }
+            catch (Exception e) { RallyLog.Warn($"routes: line of \"{r.Name}\" unreadable: {e.Message}"); }
+            BrowserDom.MapRouteLine(id, Json.Stringify(LinePoints(line)));
         }
 
         /// <summary>The live sources again, over one download's pinning view of the cache, with driving's query boxes.</summary>

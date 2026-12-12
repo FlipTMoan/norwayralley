@@ -97,9 +97,10 @@ namespace Rally.Gameplay
         void UpdateStreamBeforeCar()
         {
             if (!waitingForBuffer || route == null) return;
-            PrefetchStage(0f);
-            var p = route.StartPose();
-            UpdateStream(route.Free ? 0f : route.Nearest(p.XZ, 120f).S, FloatingOrigin.ToUtm(p.XZ), p.Yaw);
+            var p = StartHere();   // the start line, or a link's at= (GameController.Share.cs)
+            float s = route.Free ? 0f : resume == null ? route.Nearest(p.XZ, 120f).S : route.Nearest(p.XZ, 2000f).S;
+            PrefetchStage(s);
+            UpdateStream(s, FloatingOrigin.ToUtm(p.XZ), p.Yaw);
         }
 
         /// <summary>A coarse tile is ready to drive on: ground in and its roads shown (drawn and carved).</summary>

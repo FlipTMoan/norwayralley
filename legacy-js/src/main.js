@@ -1961,21 +1961,21 @@ const mapPicker = createMapPicker({
   },
 });
 
-/** "Local cache: 1.2 GB of 32 GB · 843 entries" on the start screen (the budget follows the browser quota). */
+/** "Local cache: 1.2 GB · 843 entries, kept until you CLEAR" on the start screen (nothing is evicted; FULL when writing stopped). */
 async function refreshCacheInfo() {
   const el = $('cacheInfo');
   if (!el) return;
   try {
     const s = await cache.stats();
     const gb = (b) => (b >= 1024 ** 3 ? `${(b / 1024 ** 3).toFixed(2)} GB` : `${(b / 1048576).toFixed(0)} MB`);
-    el.textContent = `Local cache: ${gb(s.bytes)} of ${gb(s.budget)} · ${s.entries} entries`;
+    el.textContent = `Local cache: ${gb(s.bytes)} · ${s.entries} entries, kept until you CLEAR${s.full ? ' · FULL: new map data is not stored' : ''}`;
   } catch {
     el.textContent = 'Local cache: unavailable';
   }
 }
 requestPersistence();
 refreshCacheInfo();
-cache.refreshBudget().then(refreshCacheInfo);   // 32 GB at most, 10 % of the quota kept free
+cache.refreshBudget().then(refreshCacheInfo);   // write limit: 32 GB at most, 10 % of the quota kept free; nothing is evicted
 window.addEventListener('focus', refreshCacheInfo);
 $('cacheClear').addEventListener('click', async () => {
   await cache.clear();

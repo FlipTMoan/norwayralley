@@ -20,21 +20,31 @@ namespace Rally.Tests.Geo
                 + "way[\"building\"](59.000000,6.000000,59.020000,6.040000);"
                 + "relation[\"building\"][\"type\"=\"multipolygon\"](59.000000,6.000000,59.020000,6.040000);"
                 + "way[\"landuse\"~\"^(farmland|meadow|orchard|farmyard|grass|forest|residential|industrial|commercial|retail|quarry|cemetery)$\"](59.000000,6.000000,59.020000,6.040000);"
-                + "way[\"natural\"~\"^(wood|water|wetland|scrub|grassland|heath|bare_rock|scree|sand)$\"](59.000000,6.000000,59.020000,6.040000);"
-                + "relation[\"natural\"=\"water\"][\"type\"=\"multipolygon\"](59.000000,6.000000,59.020000,6.040000)(if:length()<50000);"
+                + "way[\"natural\"~\"^(wood|water|wetland|scrub|grassland|heath|bare_rock|scree|sand|glacier)$\"](59.000000,6.000000,59.020000,6.040000);"
+                + "relation[\"natural\"~\"^(water|glacier)$\"][\"type\"=\"multipolygon\"](59.000000,6.000000,59.020000,6.040000)(if:length()<50000);"
                 + "way[\"waterway\"~\"^(river|stream|canal|drain|ditch)$\"](59.000000,6.000000,59.020000,6.040000);"
                 + "way[\"power\"~\"^(line|minor_line)$\"](59.000000,6.000000,59.020000,6.040000);"
                 + ");out geom;", q);
-            Assert.AreEqual("overpass4:59.00000,6.00000,59.02000,6.04000", OverpassQuery.CacheKey(Bbox), "version 4: water relations joined the tile query");
+            Assert.AreEqual("overpass5:59.00000,6.00000,59.02000,6.04000", OverpassQuery.CacheKey(Bbox), "version 5: glaciers joined the tile query");
             StringAssert.StartsWith("data=%5Bout%3Ajson%5D%5Btimeout%3A45%5D%3B(way%5B%22building%22%5D(59.000000%2C6.000000", OverpassQuery.Body(q));
         }
 
         [Test]
         public void TheRoadsQueryAsksOnlyTheDrivableWaysWithTagsAndGeometry()
         {
-            Assert.AreEqual("[out:json][timeout:45];way[\"highway\"~\"^(motorway|trunk|primary|secondary|tertiary|unclassified|residential|living_street|service|track|motorway_link|trunk_link|primary_link|secondary_link|tertiary_link)$\"](59.000000,6.000000,59.020000,6.040000);out tags geom;",
+            const string bb = "(59.000000,6.000000,59.020000,6.040000);";
+            Assert.AreEqual("[out:json][timeout:45];("
+                + "way[\"highway\"~\"^(motorway|trunk|primary|secondary|tertiary|unclassified|residential|living_street|service|track|motorway_link|trunk_link|primary_link|secondary_link|tertiary_link|pedestrian|busway|raceway)$\"]" + bb
+                + "way[\"railway\"~\"^(tram|rail|narrow_gauge|light_rail)$\"]" + bb
+                + "way[\"highway\"=\"cycleway\"][\"cycleway\"!=\"crossing\"]" + bb
+                + "way[\"highway\"~\"^(footway|path)$\"][\"foot\"=\"designated\"][\"footway\"!~\"^(sidewalk|crossing)$\"]" + bb
+                + "way[\"highway\"~\"^(footway|path)$\"][\"bicycle\"=\"designated\"][\"footway\"!~\"^(sidewalk|crossing)$\"]" + bb
+                + "way[\"amenity\"=\"parking\"]" + bb
+                + "relation[\"amenity\"=\"parking\"][\"type\"=\"multipolygon\"]" + bb
+                + "relation[\"highway\"=\"pedestrian\"][\"type\"=\"multipolygon\"]" + bb
+                + ");out tags geom;",
                 OverpassQuery.BuildRoads(Bbox));
-            Assert.AreEqual("osmroads2:59.00000,6.00000,59.02000,6.04000", OverpassQuery.RoadsCacheKey(Bbox));
+            Assert.AreEqual("osmroads3:59.00000,6.00000,59.02000,6.04000", OverpassQuery.RoadsCacheKey(Bbox), "version 3: pedestrian streets, busways, race tracks, railways, paths and car parks (tasks/road_types_20261211.md)");
             Assert.AreNotEqual(OverpassQuery.CacheKey(Bbox), OverpassQuery.RoadsCacheKey(Bbox), "roads and features are cached apart");
         }
 
@@ -354,7 +364,7 @@ namespace Rally.Tests.Geo
                 foreach (var k in OverpassQuery.RoadTags) Assert.AreEqual(combined.Ways[i].Tag(k), roads.Ways[i].Tag(k), k);
             }
             Assert.AreEqual(50, roads.Ways[0].Maxspeed);
-            StringAssert.StartsWith("osmroads2:", OverpassQuery.RoadsCacheKey(Bbox));
+            StringAssert.StartsWith("osmroads3:", OverpassQuery.RoadsCacheKey(Bbox));
         }
     }
 }

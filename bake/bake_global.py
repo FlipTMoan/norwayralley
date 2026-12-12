@@ -3,7 +3,9 @@
 The bundle's manifest and its Norway-wide file (tasks/plan_20261208_bundled_data.md).
 
   data/manifest.json        format, cell size, build time, sources, the cells present per group (scanned from data/;
-                            group dem = bake_terrain.py's .gtdm cells)
+                            group dem = bake_terrain.py's .gtdm cells, group far = its 64 km far tiles, I_J = cell // 8,
+                            group farice = bake_farice.py's glacier cover on the far tiles,
+                            group wildlife = bake_wildlife.py's areas file, its one key "areas" not a cell)
   data/global/global.gtnd   layers that are small enough to load whole at start, from the NVDB pages:
                               nvdb777 National Tourist Routes (Turistveg), lines
                               nvdb770 ferry connections (Ferjesamband), lines
@@ -20,7 +22,8 @@ import bake_nvdb
 
 GLOBAL_TYPES = (777, 770, 343)
 ATTRIBUTION = ("Terrain: Kartverket DTM 10 (CC BY 4.0). Road data: Statens vegvesen NVDB (NLOD). Map data © OpenStreetMap contributors (ODbL); the OSM cells are "
-               "a derived database under the ODbL. Geofabrik extract.")
+               "a derived database under the ODbL. Geofabrik extract. Wildlife areas: Landbruksdirektoratet (reindeer herding), "
+               "Miljødirektoratet (wild reindeer, carnivore management areas), NLOD.")
 
 
 def bake_global(raw, work, out):
@@ -93,13 +96,13 @@ def covered_cells(repo_outline):
 
 def stamps(out):
     """
-    A content hash per folder of the bundle (nvdb, osm, roads, dem, dict, global). The games key their cached copy of a file
+    A content hash per folder of the bundle (nvdb, osm, roads, dem, far, dict, global). The games key their cached copy of a file
     with its folder's stamp, so a re-bake of one part (the lakes in osm/) makes players fetch only that part again; with the
     one build time every re-bake fetched all 785 MB anew (owner, 2026-12-08: download once, keep it).
     """
     import hashlib
     out_stamps = {}
-    for folder in ("nvdb", "osm", "roads", "dem", "dict", "global"):
+    for folder in ("nvdb", "osm", "roads", "dem", "far", "farice", "wildlife", "dict", "global"):
         files = sorted(glob.glob(os.path.join(out, folder, "*.*")))
         if not files:
             continue
@@ -127,6 +130,14 @@ def manifest(raw, out):
         groups["dem"] = {"layers": ["dem"], "cells": [os.path.basename(f)[:-5] for f in dem],
                          # every covered cell was baked (bake_terrain.py writes DONE): the readers take a missing cell as sea
                          "complete": os.path.exists(os.path.join(out, "dem", "DONE"))}
+    far = sorted(glob.glob(os.path.join(out, "far", "*.gtdm")))   # bake_terrain.py --far: 64 km tiles at 163.84 m (keys are tiles, not cells)
+    if far:
+        groups["far"] = {"layers": ["far"], "cells": [os.path.basename(f)[:-5] for f in far]}
+    farice = sorted(glob.glob(os.path.join(out, "farice", "*.gtdm")))   # bake_farice.py: glacier cover on the far tiles' grid (keys are tiles)
+    if farice:
+        groups["farice"] = {"layers": ["farice"], "cells": [os.path.basename(f)[:-5] for f in farice]}
+    if os.path.exists(os.path.join(out, "wildlife", "areas.gtwa")):   # bake_wildlife.py: reindeer, bear and wolf areas (one file)
+        groups["wildlife"] = {"layers": ["wildlife"], "cells": ["areas"]}
     sources = {}
     for d in glob.glob(os.path.join(raw, "nvdb", "*", "DONE")):
         sources[f"nvdb{os.path.basename(os.path.dirname(d))}"] = open(d).read().strip()

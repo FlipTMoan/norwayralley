@@ -64,6 +64,11 @@ namespace Rally.Roads
                 case "residential": lane = 2.75f; shoulder = 0.25f; single = 4f; byDefault = 1; break;
                 case "unclassified": case "living_street": lane = 2.75f; shoulder = 0.25f; single = 3.5f; byDefault = 1; break;
                 case "service": lane = 2.75f; shoulder = 0.25f; single = 3f; byDefault = 1; break;
+                // A pedestrian street (gågate): one 6 m surface wall to wall unless tagged; a busway: two 3.25 m bus lanes (tasks/road_types_20261211.md).
+                case "pedestrian": lane = 3f; shoulder = 0.25f; single = 6f; byDefault = 1; break;
+                case "busway": lane = 3.25f; shoulder = 0.25f; single = 3.5f; byDefault = oneway ? 1 : 2; break;
+                // A race track (Rudskogen, Valerbanen): 10–12 m of asphalt, one direction.
+                case "raceway": lane = 5.5f; shoulder = 0.5f; single = 5.5f; byDefault = 2; break;
                 default: lane = 2.75f; shoulder = 0.25f; single = 2.75f; byDefault = 1; break;   // track
             }
             int n = lanes >= 1 ? math.min(lanes, 6) : byDefault;

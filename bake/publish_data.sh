@@ -8,10 +8,10 @@ set -euo pipefail
 DATA="${1:-$HOME/rally-bake/data}"
 [ -f "$DATA/manifest.json" ] || { echo "no $DATA/manifest.json (run bake/bake_global.py)" >&2; exit 1; }
 tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
-(cd "$DATA" && zip -qr -0 "$tmp/data-bundle.zip" manifest.json dict nvdb osm roads global dem 2>/dev/null || (cd "$DATA" && zip -qr -0 "$tmp/data-bundle.zip" .))
+(cd "$DATA" && zip -qr -0 "$tmp/data-bundle.zip" manifest.json dict nvdb osm roads global dem far farice wildlife 2>/dev/null || (cd "$DATA" && zip -qr -0 "$tmp/data-bundle.zip" .))
 size=$(du -h "$tmp/data-bundle.zip" | cut -f1)
 built=$(python3 -I -c "import json,sys; print(json.load(open(sys.argv[1]))['built'])" "$DATA/manifest.json")
-notes="Map data bundle built $built ($size). Pages serves it at /norwayralley/data/. NVDB (NLOD), OSM © OpenStreetMap contributors (ODbL)."
+notes="Map data bundle built $built ($size). Pages serves it at /norwayralley/data/. NVDB (NLOD), OSM © OpenStreetMap contributors (ODbL), wildlife areas Landbruksdirektoratet / Miljødirektoratet (NLOD)."
 cd "$(dirname "$0")/.."
 if gh release view data-bundle >/dev/null 2>&1; then
   gh release upload data-bundle "$tmp/data-bundle.zip" --clobber

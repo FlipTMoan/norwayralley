@@ -14,8 +14,13 @@ namespace Rally.Gameplay
     public sealed partial class GameController
     {
         float nextTimeLabel;
+        float winterHeight;   // the start point's / car's height and coast (UpdateWinter), for the picker's snow word
+        bool winterCoast;
+        SunDay pickerDay;
+        DateTime pickerDayDate;
+        float pickerLat = float.NaN, pickerLon;
 
-        /// <summary>Start: the TIME field (the TIME button is a settings row, GameController.Settings.cs).</summary>
+        /// <summary>Start: the TIME field and the graphical TIME picker (opened from the TIME row of SETTINGS, GameController.Settings.cs, and the start screen).</summary>
         void WireTimeMenu()
         {
             if (Hud == null) return;
@@ -24,6 +29,17 @@ namespace Rally.Gameplay
                 var t = TimeChoice.Parse(text);
                 if (t == null) { Say("TIME: type a date and hour, e.g. 2026-12-24 15:00 (Norwegian time)", 4f); ShowTime(); return; }
                 ChooseTime(t.Value);
+            };
+            var view = Hud.TimeView;
+            if (view == null) return;
+            view.Opened += ShowTime;
+            // Live: every pick moves the sun at once and the snow and leaves start easing (UpdateWinter); a drag logs on release only.
+            view.Picked += (local, final) => ChooseTime(TimePicker.Choose(local), final);
+            view.QuickPicked += mode =>
+            {
+                if (Sky == null) return;
+                var picked = OsloTime.ToLocal(Sky.Utc).Date;
+                ChooseTime(TimePicker.Quick(mode, picked, OsloTime.ToLocal(DateTime.UtcNow).Date, Sky.LatitudeDeg, Sky.LongitudeDeg));
             };
         }
 
@@ -40,17 +56,17 @@ namespace Rally.Gameplay
         }
 
         /// <summary>The player's choice always wins (over "now", later over the live weather's time); the address bar follows.</summary>
-        void ChooseTime(TimeChoice t)
+        void ChooseTime(TimeChoice t, bool log = true)
         {
             if (Sky == null) return;
-            Sky.Choose(t);
-            BrowserDom.UrlReplace(t.Apply(BrowserDom.UrlParams()));
+            Sky.Choose(t);   // the address bar follows (UpdateAddress, GameController.Share.cs)
             EnsureForecast();   // a time within the forecast's reach may need it now (GameController.Weather.cs)
+            nextWinter = 0f;    // the snow, leaves and winter road for the new date from the next frame (UpdateWinter)
             ShowTime();
-            RallyLog.Info($"time: {Describe()}");
+            if (log) RallyLog.Info($"time: {Describe()}");
         }
 
-        /// <summary>The query a picked stage puts in the address bar, with the time choice.</summary>
+        /// <summary>A query with the time choice (the debug window's "here" link; the address bar is GameController.Share.cs).</summary>
         string WithTime(string query) => Sky != null ? Sky.Choice.Apply(query) : query;
 
         /// <summary>Update: the button's clock, once a second while the start screen shows.</summary>
@@ -66,9 +82,32 @@ namespace Rally.Gameplay
         {
             if (Hud == null || Sky == null) return;
             var local = OsloTime.ToLocal(Sky.Utc);
-            string mode = Sky.Choice.Mode == TimeMode.Chosen ? "CHOSEN" : Sky.Choice.Mode.ToString().ToUpperInvariant();
+            string mode = Sky.Choice.Mode == TimeMode.Chosen ? $"{local.Day} {TimePicker.MonthShort(local.Month)}" : Sky.Choice.Mode.ToString().ToUpperInvariant();
             Hud.SetTime($"TIME: {mode} {local:HH:mm} · {SceneTime.PhaseName(Sky.State.Phase)}",
                         local.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture));
+            ShowTimePicker(local);
+        }
+
+        /// <summary>The TIME picker's state while it is open: the sun's day at the start point (worked out again when the date or place changes), the summary and the caption.</summary>
+        void ShowTimePicker(DateTime local)
+        {
+            var view = Hud.TimeView;
+            if (view == null || !view.Visible) return;
+            if (local.Date != pickerDayDate || Sky.LatitudeDeg != pickerLat || Sky.LongitudeDeg != pickerLon)
+            {
+                pickerDay = TimePicker.Day(Sky.LatitudeDeg, Sky.LongitudeDeg, local.Date);
+                pickerDayDate = local.Date; pickerLat = Sky.LatitudeDeg; pickerLon = Sky.LongitudeDeg;
+            }
+            string mode = Sky.Choice.Mode switch
+            {
+                TimeMode.Now => "NOW · ",
+                TimeMode.Chosen => "",
+                TimeMode.Midday => "MIDDAY · ",
+                var m => m.ToString().ToUpperInvariant() + " TODAY · ",
+            };
+            float snow = SnowCover.Ground(local.Date, winterLat != 0 ? winterLat : Sky.LatitudeDeg, winterHeight, winterCoast);
+            view.Show(local, pickerDay, Sky.Choice.Mode, mode + TimePicker.Summary(local, Sky.State.Sun.Apparent, snow),
+                TimePicker.SunCaption(pickerDay) + FormattableString.Invariant($" · Norwegian time, at the start {Sky.LatitudeDeg:0.0}° N {Sky.LongitudeDeg:0.0}° E"));
         }
 
         string Describe()

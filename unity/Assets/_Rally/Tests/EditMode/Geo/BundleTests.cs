@@ -359,6 +359,66 @@ namespace Rally.Tests.Geo
         }
 
         [Test]
+        public void BundleRoadsParseStraightFromTheLayersAsFromTheirElements()
+        {
+            // A hand-made road layer (roadx kinds): a street with a number tag, a footway, a tram line, a car park way, an underground
+            // car park, an open "car park" way and a square mapped as a multipolygon with a hole. ParseRoads (no element dictionaries,
+            // tasks/road_types_20261211.md) must give exactly what Parse gives for the same objects as OsmElement dictionaries.
+            var parts = new List<(byte role, double[] lonLat)>();
+            var objs = new List<(long id, byte gtype, int parts, object[] attrs)>();
+            void Add(long id, byte gtype, object[] attrs, params (byte role, double[] lonLat)[] ps) { objs.Add((id, gtype, ps.Length, attrs)); parts.AddRange(ps); }
+            (byte, double[]) Ring(byte role, double lon, double lat, double d) => (role, new[] { lon, lat, lon + d, lat, lon + d, lat + d, lon, lat + d, lon, lat });
+            Add(11, GtndLayer.LineString, new object[] { "residential", null, null, null, 30.0, null }, (0, new[] { 10.700, 59.910, 10.701, 59.911, 10.702, 59.911 }));
+            Add(12, GtndLayer.LineString, new object[] { "footway", null, null, null, null, null }, (0, new[] { 10.703, 59.910, 10.704, 59.912 }));
+            Add(13, GtndLayer.LineString, new object[] { null, "tram", null, null, null, null }, (0, new[] { 10.705, 59.910, 10.706, 59.913 }));
+            Add(14, GtndLayer.Polygon, new object[] { null, null, "parking", null, null, null }, Ring(0, 10.707, 59.910, 0.001));
+            Add(15, GtndLayer.Polygon, new object[] { null, null, "parking", "underground", null, null }, Ring(0, 10.709, 59.910, 0.001));
+            Add(16, GtndLayer.LineString, new object[] { null, null, "parking", null, null, null }, (0, new[] { 10.711, 59.910, 10.712, 59.910, 10.712, 59.911, 10.713, 59.911 }));
+            Add(17, GtndLayer.Relation, new object[] { "pedestrian", null, null, null, null, "yes" }, Ring(0, 10.720, 59.910, 0.004), Ring(1, 10.721, 59.911, 0.001));
+            var l = new GtndLayer
+            {
+                Name = "roadx", Crs = "4326", Count = objs.Count, Ids = objs.Select(o => o.id).ToArray(), GTypes = objs.Select(o => o.gtype).ToArray(),
+                Props = new[] { "highway", "railway", "amenity", "parking", "maxspeed", "area" },
+                PartStart = new int[objs.Count + 1], Roles = parts.Select(x => x.role).ToArray(), PointStart = new int[parts.Count + 1],
+                X = parts.SelectMany(x => x.lonLat.Where((_, i) => i % 2 == 0)).ToArray(), Y = parts.SelectMany(x => x.lonLat.Where((_, i) => i % 2 == 1)).ToArray(),
+            };
+            for (int k = 0; k < objs.Count; k++) l.PartStart[k + 1] = l.PartStart[k] + objs[k].parts;
+            for (int p = 0; p < parts.Count; p++) l.PointStart[p + 1] = l.PointStart[p] + parts[p].lonLat.Length / 2;
+            l.Attrs = Enumerable.Range(0, l.Props.Length).Select(c => objs.Select(o => o.attrs[c]).ToArray()).ToArray();
+            var objects = Enumerable.Range(0, objs.Count).Select(k => (l, k)).ToList();
+
+            var got = OverpassSource.ParseRoads(objects);
+            var want = OverpassSource.Parse(objects.Select(o => (object)BundleSource.OsmElement(o.l, o.k, true)).ToList()).Roads;
+            CollectionAssert.AreEqual(new long[] { 11 }, got.Ways.Select(w => w.Id).ToArray());
+            CollectionAssert.AreEqual(new long[] { 12 }, got.Paths.Select(w => w.Id).ToArray());
+            CollectionAssert.AreEqual(new long[] { 13 }, got.Rails.Select(w => w.Id).ToArray());
+            CollectionAssert.AreEqual(new long[] { 14, -17 * 64 }, got.Areas.Select(a => a.Id).ToArray(), "the underground and the open car park are not drawn");
+            Assert.AreEqual("30", got.Ways[0].Tags["maxspeed"], "a number tag comes back as its JSON text");
+            Assert.AreEqual(1, got.Areas[1].Holes.Count);
+            void Same(List<RoadWay> w, List<RoadWay> g)
+            {
+                Assert.AreEqual(w.Count, g.Count);
+                for (int i = 0; i < w.Count; i++)
+                {
+                    Assert.AreEqual(w[i].Id, g[i].Id);
+                    CollectionAssert.AreEqual(w[i].Tags, g[i].Tags);
+                    CollectionAssert.AreEqual(w[i].Nodes, g[i].Nodes);
+                }
+            }
+            Same(want.Ways, got.Ways); Same(want.Paths, got.Paths); Same(want.Rails, got.Rails);
+            Assert.AreEqual(want.Areas.Count, got.Areas.Count);
+            for (int i = 0; i < want.Areas.Count; i++)
+            {
+                Assert.AreEqual(want.Areas[i].Id, got.Areas[i].Id);
+                Assert.AreEqual(want.Areas[i].Kind, got.Areas[i].Kind);
+                CollectionAssert.AreEqual(want.Areas[i].Tags, got.Areas[i].Tags);
+                CollectionAssert.AreEqual(want.Areas[i].Outer, got.Areas[i].Outer);
+                Assert.AreEqual(want.Areas[i].Holes.Count, got.Areas[i].Holes.Count);
+                for (int h = 0; h < want.Areas[i].Holes.Count; h++) CollectionAssert.AreEqual(want.Areas[i].Holes[h], got.Areas[i].Holes[h]);
+            }
+        }
+
+        [Test]
         public void OverpassAnswersKeepOnlyWhatMeetsTheBox()
         {
             var (elements, _) = Bundle().OverpassFeatures(LatLonBounds.Of(Around(new Utm33(262600, 6793300), 20))).Sync();

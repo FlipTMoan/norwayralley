@@ -28,13 +28,15 @@ namespace Rally.Tests.World
         }
 
         [Test]
-        public void JunctionSurfaceAt_AnswersTheFirstTriangleHoldingThePoint_AsAScanOfAllOfThemDoes()
+        // Since 2026-12-11 (tasks/road_types_20261211.md) the highest triangle holding the point wins (the drawn top: a car park over a junction
+        // piece's shoulder ring), not the first; the index must still agree with a scan of all of them.
+        public void JunctionSurfaceAt_AnswersTheHighestTriangleHoldingThePoint_AsAScanOfAllOfThemDoes()
         {
             var rnd = new Unity.Mathematics.Random(11);
             JunctionPatch Patch(int tris, double size)
             {
-                var p = new JunctionPatch { At = new double2(1000, 1000), Paved = true, TriP = new double2[tris * 3], TriY = new float[tris * 3] };
-                for (int k = 0; k < tris * 3; k++) { p.TriP[k] = new double2(1000, 1000) + (double2)rnd.NextFloat2(0, (float)size); p.TriY[k] = rnd.NextFloat(10, 20); }
+                var p = new JunctionPatch { At = new double2(1000, 1000), Paved = true, TriP = new double2[tris * 3], TriY = new float[tris * 3], Tri = new int[tris * 3] };
+                for (int k = 0; k < tris * 3; k++) { p.TriP[k] = new double2(1000, 1000) + (double2)rnd.NextFloat2(0, (float)size); p.TriY[k] = rnd.NextFloat(10, 20); p.Tri[k] = k; }
                 return p;
             }
             var a = new TileKey(TileKind.Coarse, 0, 0); var b = new TileKey(TileKind.Coarse, 1, 0);
@@ -51,20 +53,21 @@ namespace Rally.Tests.World
                         bool want = false; float wy = 0;
                         foreach (var jp in order)
                         {
-                            for (int t = 0; t + 2 < jp.TriP.Length && !want; t += 3)
+                            for (int t = 0; t + 2 < jp.TriP.Length; t += 3)
                             {
                                 double2 o = jp.TriP[t], v0 = jp.TriP[t + 1] - o, v1 = jp.TriP[t + 2] - o, v2 = new double2(x, z) - o;
                                 double den = v0.x * v1.y - v1.x * v0.y;
                                 if (math.abs(den) < 1e-12) continue;
                                 double w1 = (v2.x * v1.y - v1.x * v2.y) / den, w2 = (v0.x * v2.y - v2.x * v0.y) / den, w0 = 1 - w1 - w2;
                                 if (w0 < -1e-9 || w1 < -1e-9 || w2 < -1e-9) continue;
-                                want = true; wy = (float)(w0 * jp.TriY[t] + w1 * jp.TriY[t + 1] + w2 * jp.TriY[t + 2]);
+                                float yt = (float)(w0 * jp.TriY[t] + w1 * jp.TriY[t + 1] + w2 * jp.TriY[t + 2]);
+                                if (!want || yt > wy) wy = yt;
+                                want = true;
                             }
-                            if (want) break;
                         }
                         bool got = g.JunctionSurfaceAt(new Utm33(x, z), out float y, out _);
                         Assert.AreEqual(want, got, $"({x}, {z})");
-                        if (want) Assert.AreEqual(wy, y, $"({x}, {z}): the first triangle holding it");
+                        if (want) Assert.AreEqual(wy, y, $"({x}, {z}): the highest triangle holding it");
                     }
             }
             Check(new List<JunctionPatch> { setA[0], setA[1], setB[0] });

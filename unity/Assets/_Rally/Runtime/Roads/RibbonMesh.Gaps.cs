@@ -123,7 +123,7 @@ namespace Rally.Roads
                 LastJunctionSurfaces.Add(new JunctionPatch
                 {
                     At = q.At, Paved = q.Paved,
-                    TriP = new[] { q.A0, q.A1, q.B1, q.A0, q.B1, q.B0 }, TriY = new[] { q.YA0, q.YA1, q.YB1, q.YA0, q.YB1, q.YB0 },
+                    TriP = new[] { q.A0, q.A1, q.B1, q.B0 }, TriY = new[] { q.YA0, q.YA1, q.YB1, q.YB0 }, Tri = new[] { 0, 1, 2, 0, 2, 3 },
                 });
             }
         }

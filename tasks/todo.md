@@ -181,3 +181,9 @@ Research agent is checking which services are CORS-callable from a static site.
 - [x] Docs: README routing tips, index.html status/help text, CHANGES, ARCHITECTURE.
 - [x] Browser check on the 2D map.
 - Review: verified in the browser — hill pick above Jørpeland snapped 455 m, town pick 92 m onto Stålverksvegen, plateau pick with driving warns "no driving road within 1 km", foot finds the trail 80 m away, GENERATE builds a 2.68 km stage with `radiuses=` accepted by router.project-osrm.org. Also fixed the "OSRM: NaN km" status after a streamed route (it read the streamed result's missing distance instead of the geometry's).
+
+## Queued after the 2026-12-11 batch is published (owner 2026-12-11)
+See `tasks/research_terrain_webgpu_20261211.md`.
+- [ ] Realistic sky and aerial perspective: Hillaire LUT atmosphere (sebh/UnrealEngineSkyAtmosphere, MIT) owned by SkyAndTime; Sky.shader reads the sky-view LUT; TerrainFar (and near terrain beyond ~1 km) use the aerial-perspective volume instead of exp² clear-air fog; weather fog on top. WebGPU + WebGL 2 via fragment blits.
+- [ ] Better snow: snow lighting from Noniv/snowflow_demo (MIT) in SnowSeason.hlsl (wrap, subsurface glow, sparkle, triplanar on steep faces); lower snow line on north faces; summer patches in hollows from the sky-visibility term; mind the 16-texture WebGPU cap.
+- [ ] On hold (owner): aerial/satellite photos for the landscape palette — licence research first, no downloads without asking.

@@ -29,20 +29,23 @@ namespace Rally.Tests.Geo
         }
 
         [Test]
-        public void EntriesBeyondTheBudgetAreEvictedOldestFirst()
+        public void NothingIsEvictedPastTheWriteLimitNewAnswersAreJustNotStored()
         {
+            // Owner 2026-12-11: cached data stays unless a version or the player removes it. Past the limit writing stops.
             double t = 0;
-            var c = new GeoCache(new MemoryBackend(), budget: 2500, nowMs: () => t += 61000);
+            var backend = new MemoryBackend();
+            var c = new GeoCache(backend, budget: 2500, nowMs: () => t += 61000);
             c.Fetch("a", () => Task.FromResult(Buf(1000)), "data").Sync();
             c.Fetch("b", () => Task.FromResult(Buf(1000)), "data").Sync();
-            c.Fetch("a", () => Task.FromResult(Buf(1)), "data").Sync(); // touch a (now newer than b)
-            c.Fetch("c", () => Task.FromResult(Buf(1000)), "data").Sync();
+            c.Stats().Sync();                                                        // the running total is known from here
+            var v = c.Fetch("c", () => Task.FromResult(Buf(1000)), "data").Sync();
+            Assert.AreEqual(1000, v.Length, "the answer is used");
             var s = c.Stats().Sync();
-            Assert.LessOrEqual(s.Bytes, 2500);
-            Assert.AreEqual(2, s.Entries);
-            int loads = 0;
-            c.Fetch("b", () => { loads++; return Task.FromResult(Buf(1)); }, "data").Sync();
-            Assert.AreEqual(1, loads, "b (the oldest) was the one evicted");
+            Assert.AreEqual(2, s.Entries, "a and b stay, c is not stored");
+            Assert.IsTrue(s.Full && c.Full);
+            Assert.IsTrue(c.Contains("a").Sync() && c.Contains("b").Sync() && !c.Contains("c").Sync());
+            c.SetBudget(10).Sync();
+            Assert.AreEqual(2, backend.ListByAge().Sync().Count, "a smaller limit deletes nothing either");
         }
 
         [Test]

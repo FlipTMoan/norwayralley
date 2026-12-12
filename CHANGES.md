@@ -1,6 +1,400 @@
 # Changes
 
-_Updated 2026-12-11 (Unity: CHOOSE ROUTE — ⇄ drives a route the other way, arrows on the map show which way; 2026-12-10: Unity: QUALITY AUTO — one graphics feature off at a time when the game runs slow; Unity: gusts of wind, a grass sward by the road, plants bending from the car; Unity: lit windows after dark; Unity: forest along the roads, forest floor, autumn colours, VEGETATION setting; Unity: trees and roadside plants phase 1 - smoother edges, LOD cross-fade, 16-view impostors, downy birch, stand colours and leaf season, blue lupins; Unity: smooth road into and out of tunnels (Vallaviktunnelen jump fixed); Unity: Norwegian water mirroring the sky and shores, sky shading in valleys, far forest canopy, rock streaks; Unity: tighter turning, a sudden steer at speed slides; Unity: each car has its own engine sound; Unity: snow flurry and gravel dust from the wheels; Unity: MENU pauses the drive instead of restarting it; Unity: speed-limit sign on the HUD, RECOVER, first-drive welcome card, tools icon on repairs; Unity: northern lights north of Trondheim on dark, clear winter nights; Unity: mouse-wheel zoom, touch buttons only on touch screens; Unity: sign atlas up to 12 pages; Unity: the headlights light the road about 200 m ahead on high beam, 90 m on dipped beam; Unity: winter look — snow on the ground, no plants on the verges, bare birches; Unity: START ENGINE while loading no longer looks like a reload; Unity: the loading-screen car starts, then revs; Unity: red X closes SETTINGS; Unity: longer drive-off on the loading screen, no headlights; link-less start at Karl Johans gate; Unity: faster, steadier start and smoother streaming in the browser; Unity: tunnels — no sun inside, no houses in the portals; Unity: the real night sky — stars from the Yale Bright Star Catalogue where they stand, the moon with its phase and moonlight; Unity: crossings at Buøy — tunnels split into several ways stay underground, bridges keep the headroom over roads under them; Unity: street lights switch on at dusk and light the road; Unity: clouds from the weather forecast (MET Norway), WEATHER setting; Unity: winter roads and summer / winter / studded tyres, one SETTINGS menu; Unity: white blobs over roads in the browser and an error per house collider fixed; Unity: towns show their houses — every house of a tile instead of at most 220; Unity: the real sun and time of day — TIME menu, dusk and night with headlights; bundle: terrain 31 % smaller (GTDM version 2); Unity: banked bends, the car rides on its four wheels; Unity: one CHOOSE ROUTE screen; moose on wildlife stretches and muskox herds on Dovrefjell instead of the capsule placeholders; roadside repair of a flat tyre and the radiator; big lakes (Jonsvatnet, Mjøsa) drawn as water; terrain no longer drawn over roads; no load-check window when all has loaded; bundle files cached per part; 2026-12-08: Unity: small bumps no longer throw the car into the air; bundle: all place names, bundle check script; Unity: coarse terrain from the bundle, 1 m terrain only along the route; Unity: the chase camera stays out of houses; JS game: live services again, no bundle; both versions: drive a National Tourist Route picked from a searchable list; Unity: moose, deer and reindeer cross three times as often on NVDB wildlife danger stretches; map data bundle: Norway's NVDB and OSM data baked per 8 km cell for Pages; JS game and Unity: map data bundle read first, NVDB and Overpass only where it has nothing; 2026-12-07: both versions: Logitech G923 and other steering wheels; Pages: choose the JS or the Unity (WebAssembly) version on the start screen; Unity: look around with the mouse (hold the left button and drag); Unity: tunnels stay under the ground (no more tubes lying on the surface in Lillehammer); short dead-end driveways and tracks left out; Unity: browser cache fixed — answers written in long sessions were stored damaged and their street lights, signs or road surfaces never loaded; damaged entries are fetched again; areas cached before the lake change load without Overpass; Unity: pitched roofs on L- and T-shaped houses (cross gables), flat roofs only on modern blocks, offices and shops; Unity: houses with boards, windows, doors, trim and roof coverings drawn by a shader, pitched roofs on notched footprints; Unity: Norwegian houses — colours, storeys and roof pitch from present-day distributions, the same on every visit; Unity: lakes mapped as multipolygons drawn (Kasfjordvatnet); Unity: roadside flowers at about real size; Unity: saved routes keep traffic lights and speed cameras too, and fetch only what is missing; Unity: baked tracks phase 1 (format, stores, terrain capture); Unity: baked tracks phase 1 — record format, stores and terrain capture/restore, no visible change yet; Unity: no gaps or flicker in the far terrain, a stopped car no longer creeps downhill; Unity: load check with RETRY, signs by tile borders no longer lost; Unity: position map on K; Unity: engine smoke and misfires, radiator steam, flat tyres you can see and feel; Unity: off-road driving costs 10 s per km and wears the car, car health panel, the reason the car is slow on screen; Unity: smoother driving, ~7 ms less work a frame (editor), shorter spikes; Unity: the route built as you drive, a measured start buffer, smoother frames; Unity: roads no longer cut off at road-region borders near the car; Unity: junction clusters drawn as one surface (Clipper2 union, medians kept); Unity: roads built once per region, heights fitted over the whole network; Unity: roads drawn as wide as they are, from NVDB widths; Unity: dual-carriageway crossings read as such (median islands), slip roads as taper pieces with the gore's V; Unity: clusters as one piece per node with shared seams (markings kept), ribbon build in ~10 ms steps with its own scratch; Unity: junction templates — one piece per junction for crossings, clusters and failed mouths, dual-carriageway crossings as one compound piece; Unity: joint gaps fixed (shoulder cut follows the other road's edge), give-way lines on under-drawn side roads, kerb carve as wide as a road's band, at most 7 depth levels; Unity: overlapping roads drawn one over the other instead of flickering, slip roads and clustered junctions drawn as tapers under the main road, kerb radii chosen per corner; Unity: crossings P3/P5 — the car drives on the round kerbs, roundabouts from their shape, warning line before junctions, stop lines from NVDB; Unity: junctions with round kerbs and Norwegian road markings — centre line by speed, give-way lines, dashed edge line across side roads; 2026-11-23: Unity: browser out-of-memory after loading stages fixed; Unity: traffic lights from NVDB on a simulated cycle, +10 s for running a red; Unity: speed cameras from NVDB flash and fine at the 2026 Norwegian rates, with a glimpse of the nearest road webcam; Unity: a town tile's road surface built in ~40 % less time, same mesh; Unity: junctions from the map's shared nodes — side roads end on the main road's edge wherever they join it, the main road drawn through; Unity: road joins 2 — no gaps after joints next to a junction, side roads end on the main road even when graded before it, round roundabouts; Unity: roads and their lines joined — one surface across every join, junction mouths with kerb radii and a broken edge line, no strips in the sky while loading, the car's roads sooner in town; Unity: OSM roads per 6 km road region from several Overpass servers at once, shown as a joined network; Unity: MY ROUTES — routes made from place names are kept, renamed and deleted in a list, and their 3D world is downloaded and kept for driving offline; Unity: roads continue where the map joins them — link roads, no lost roads in town tiles, short connectors and tunnel mouths drawn; each map service paused on its own; Unity: grass, wildflowers and bushes on the road verges, matched to Norway's bioclimatic regions; street lights from NVDB along the roads; JS game: small corner HUD on phones; Unity: direction arrow on the road ahead, checkered finish gate, ASPHALT / GRAVEL from the drawn road on stages; road tunnels and avalanche galleries from the map, roads under overpasses carved, ways meeting end to end at one height; the car stays outside houses, trees, posts and rails; full speed on minor roads, gravel max 120 km/h; game renamed Grand Tour Norway; tidy start screen, LOG bar with progress, Esc / MENU; tile seams and streaming frame budget; route map place search; bridges over water in the Unity game)._
+_Updated 2026-12-11 (Unity: reindeer, bear and wolf areas from the official open data in the map bundle, herds steered by the seasonal pastures; Unity: animals in free drive too — moose, muskox, reindeer (Rudolph), bears and wolves on the roads around and ahead of the car, seeded by the road, the stage rules and rates, no time penalty; Unity: distance fog on near terrain, roads and houses in WebGL 2, no frost smoke over frozen lakes; Unity: a little ground fog over lakes, bogs and valley floors when the weather allows; Unity: Christmas lights — candle bridges and stars in some windows of homes, lit spruces in a few gardens, from Advent to tjugendedagen, after dark; Unity: ✓ on saved routes fully in the cache; Unity: verge bushes and saplings no longer a fixed star of four leaf cards — each built from its own seed; Unity: seasonal snow line — Rondane bare in summer — and glaciers from OSM, white all year; Unity: more road types — pedestrian streets (setts where paved so), bus streets, car parks and squares, tram rails, cycle paths, railways with level crossings, race tracks; Unity: reindeer in the herding areas and on the wild reindeer fjell, Rudolph's red nose on 5 % of them in December, bears outside the den season and wolves in their areas, `&reindeer` / `&bear` / `&wolf` / `&rudolph`; Unity: culverted streams are no longer drawn across roads — a stream under a road with no bridge is cut under it; Unity: TIME is a graphical popup — the twelve months in their seasons, a day slider and a 24-hour strip showing the sun, sunrise and sunset, midnight sun and polar night, the scene following live; Unity: the local cache stays — no eviction, writing stops when full, version sweep, persistent storage asked at the first stage, CLEAR in SETTINGS; Unity: CHOOSE ROUTE map — the grey stops at Norway's land borders and economic zone, fjords and coastal waters stay clear; Unity: bare trees in winter — birches and other broadleaves lose every leaf when snow lies or the season says so, twigs instead, and snow on the spruce and pine; Unity: shadows lit by the sky again — black shadows in the web build fixed; Unity: far mountains on the horizon — Rondane from Venabygdsfjellet, the skyline out to ~57 km in a hazy blue; Unity: frozen lakes — in winter lakes carry ice you can drive on, studded / winter / summer tyres as the owner described; Unity: CHOOSE ROUTE — one route list right of the map: your own routes and the national tourist routes in one table with one search, ⇄ and DRIVE on every row, RENAME / DELETE on your own, a click draws any route on the map; Unity: share links — one set of URL params for the stage, position, car, tyres, time, weather, camera, gearbox and sliding, the address bar follows the setup, SHARE copies the link; Unity: a struck moose or muskox splats blood, dies and lies on the road, a herd scatters, the hit slows the car and damages its front; Unity: streets closed to cars end at a road barrier instead of a cut into the verge (Universitetsgata at Pilestredet, Oslo); Unity: debug window — COPY / F9 copies it with links for bug reports, more information, clear of the position map; Unity: CHOOSE ROUTE — ⇄ drives a route the other way, arrows on the map show which way; Unity: QUALITY AUTO — one graphics feature off at a time when the game runs slow; Unity: smooth tunnel mouths — no more jump at Vallaviktunnelen (Granvin) and other portals; Unity: tighter turning, a sudden steer at speed makes the car slide; Unity: each car has its own engine sound; Unity: landscape look — Norwegian water that mirrors its shores, forested far hills, darker valleys, streaked rock faces; Unity: snow flurry and gravel dust from the wheels; Unity: speed-limit sign on the HUD, RECOVER, first-drive welcome card; Unity: northern lights north of Trondheim on dark, clear winter nights; Unity: mouse-wheel zoom, touch buttons only on touch screens; Unity: sign atlas up to 12 pages; Unity: the headlights light the road about 200 m ahead on high beam, 90 m on dipped beam; Unity: winter look — snow on the ground, no plants on the verges, bare birches; Unity: START ENGINE while loading no longer looks like a reload; Unity: the loading-screen car starts, then revs; Unity: red X closes SETTINGS; Unity: longer drive-off on the loading screen, no headlights; link-less start at Karl Johans gate; Unity: faster, steadier start and smoother streaming in the browser; Unity: tunnels — no sun inside, no houses in the portals; Unity: the real night sky — stars from the Yale Bright Star Catalogue where they stand, the moon with its phase and moonlight; Unity: crossings at Buøy — tunnels split into several ways stay underground, bridges keep the headroom over roads under them; Unity: street lights switch on at dusk and light the road; Unity: clouds from the weather forecast (MET Norway), WEATHER setting; Unity: winter roads and summer / winter / studded tyres, one SETTINGS menu; Unity: white blobs over roads in the browser and an error per house collider fixed; Unity: towns show their houses — every house of a tile instead of at most 220; Unity: the real sun and time of day — TIME menu, dusk and night with headlights; bundle: terrain 31 % smaller (GTDM version 2); Unity: banked bends, the car rides on its four wheels; Unity: one CHOOSE ROUTE screen; moose on wildlife stretches and muskox herds on Dovrefjell instead of the capsule placeholders; roadside repair of a flat tyre and the radiator; big lakes (Jonsvatnet, Mjøsa) drawn as water; terrain no longer drawn over roads; no load-check window when all has loaded; bundle files cached per part; 2026-12-08: Unity: small bumps no longer throw the car into the air; bundle: all place names, bundle check script; Unity: coarse terrain from the bundle, 1 m terrain only along the route; Unity: the chase camera stays out of houses; JS game: live services again, no bundle; both versions: drive a National Tourist Route picked from a searchable list; Unity: moose, deer and reindeer cross three times as often on NVDB wildlife danger stretches; map data bundle: Norway's NVDB and OSM data baked per 8 km cell for Pages; JS game and Unity: map data bundle read first, NVDB and Overpass only where it has nothing; 2026-12-07: both versions: Logitech G923 and other steering wheels; Pages: choose the JS or the Unity (WebAssembly) version on the start screen; Unity: look around with the mouse (hold the left button and drag); Unity: tunnels stay under the ground (no more tubes lying on the surface in Lillehammer); short dead-end driveways and tracks left out; Unity: browser cache fixed — answers written in long sessions were stored damaged and their street lights, signs or road surfaces never loaded; damaged entries are fetched again; areas cached before the lake change load without Overpass; Unity: pitched roofs on L- and T-shaped houses (cross gables), flat roofs only on modern blocks, offices and shops; Unity: houses with boards, windows, doors, trim and roof coverings drawn by a shader, pitched roofs on notched footprints; Unity: Norwegian houses — colours, storeys and roof pitch from present-day distributions, the same on every visit; Unity: lakes mapped as multipolygons drawn (Kasfjordvatnet); Unity: roadside flowers at about real size; Unity: saved routes keep traffic lights and speed cameras too, and fetch only what is missing; Unity: baked tracks phase 1 (format, stores, terrain capture); Unity: baked tracks phase 1 — record format, stores and terrain capture/restore, no visible change yet; Unity: no gaps or flicker in the far terrain, a stopped car no longer creeps downhill; Unity: load check with RETRY, signs by tile borders no longer lost; Unity: position map on K; Unity: engine smoke and misfires, radiator steam, flat tyres you can see and feel; Unity: off-road driving costs 10 s per km and wears the car, car health panel, the reason the car is slow on screen; Unity: smoother driving, ~7 ms less work a frame (editor), shorter spikes; Unity: the route built as you drive, a measured start buffer, smoother frames; Unity: roads no longer cut off at road-region borders near the car; Unity: junction clusters drawn as one surface (Clipper2 union, medians kept); Unity: roads built once per region, heights fitted over the whole network; Unity: roads drawn as wide as they are, from NVDB widths; Unity: dual-carriageway crossings read as such (median islands), slip roads as taper pieces with the gore's V; Unity: clusters as one piece per node with shared seams (markings kept), ribbon build in ~10 ms steps with its own scratch; Unity: junction templates — one piece per junction for crossings, clusters and failed mouths, dual-carriageway crossings as one compound piece; Unity: joint gaps fixed (shoulder cut follows the other road's edge), give-way lines on under-drawn side roads, kerb carve as wide as a road's band, at most 7 depth levels; Unity: overlapping roads drawn one over the other instead of flickering, slip roads and clustered junctions drawn as tapers under the main road, kerb radii chosen per corner; Unity: crossings P3/P5 — the car drives on the round kerbs, roundabouts from their shape, warning line before junctions, stop lines from NVDB; Unity: junctions with round kerbs and Norwegian road markings — centre line by speed, give-way lines, dashed edge line across side roads; 2026-11-23: Unity: browser out-of-memory after loading stages fixed; Unity: traffic lights from NVDB on a simulated cycle, +10 s for running a red; Unity: speed cameras from NVDB flash and fine at the 2026 Norwegian rates, with a glimpse of the nearest road webcam; Unity: a town tile's road surface built in ~40 % less time, same mesh; Unity: junctions from the map's shared nodes — side roads end on the main road's edge wherever they join it, the main road drawn through; Unity: road joins 2 — no gaps after joints next to a junction, side roads end on the main road even when graded before it, round roundabouts; Unity: roads and their lines joined — one surface across every join, junction mouths with kerb radii and a broken edge line, no strips in the sky while loading, the car's roads sooner in town; Unity: OSM roads per 6 km road region from several Overpass servers at once, shown as a joined network; Unity: MY ROUTES — routes made from place names are kept, renamed and deleted in a list, and their 3D world is downloaded and kept for driving offline; Unity: roads continue where the map joins them — link roads, no lost roads in town tiles, short connectors and tunnel mouths drawn; each map service paused on its own; Unity: grass, wildflowers and bushes on the road verges, matched to Norway's bioclimatic regions; street lights from NVDB along the roads; JS game: small corner HUD on phones; Unity: direction arrow on the road ahead, checkered finish gate, ASPHALT / GRAVEL from the drawn road on stages; road tunnels and avalanche galleries from the map, roads under overpasses carved, ways meeting end to end at one height; the car stays outside houses, trees, posts and rails; full speed on minor roads, gravel max 120 km/h; game renamed Grand Tour Norway; tidy start screen, LOG bar with progress, Esc / MENU; tile seams and streaming frame budget; route map place search; bridges over water in the Unity game)._
+
+
+
+## 2026-12-11 — Unity: official reindeer, bear and wolf areas (data bundle)
+- Owner: "Yes download the official distribution data". The hand-drawn areas of the wildlife work are replaced by the
+  official open data (all NLOD, via Geonorge, downloaded 2026-12-11; URLs, sizes and checksums in `bake/README.md`):
+  Landbruksdirektoratet's reindeer herding areas (*Reinbeiteområde*) and the five seasonal pastures (*Årstidsbeite*),
+  Miljødirektoratet's 24 wild reindeer areas (*Villreinområder*) and the carnivore management areas (*Forvaltningsområder
+  for rovdyr*: the bear areas and the wolf zone). Rovbase observations are not used: no download or open licence for
+  redistribution was found (and the brief excludes precise sensitive data).
+- `bake/bake_wildlife.py` simplifies them to 250 m, clips them to the mainland outline and writes one 299 kB file,
+  `data/wildlife/areas.gtwa` (manifest group `wildlife`, `bake_global.py`; `publish_data.sh` zips it). Herding = the six
+  Sámi areas plus the tame-reindeer pastures south of them; Finnmark = Vest- and Øst-Finnmark.
+- The game loads it before the first sector is planned (`Actors/WildlifeMap`, `WildlifeAreas.Data`; log
+  `wildlife: areas from the bundle …`, each plan line ends `bundle areas`). Herds: 1 in the pasture of the month's season
+  (winter Jan–Mar, spring Apr–May, summer Jun–Aug, autumn Sep–Oct, autumn-winter Nov–Dec), 0.25 elsewhere in the herding
+  area, instead of the month factor (north of Karasjok: 30 per 100 km in January, 7.5 in July). Bears: the full rate in the
+  bear management areas, 0.35 within 30 km of them (a game choice: bears roam). Wolves: the official wolf zone (it takes in
+  Oslo municipality). Without the group (an older bundle, the editor without data) the hand-drawn polygons answer as before.
+- Credits: README, the start screen, Help and the loading page name Landbruksdirektoratet and Miljødirektoratet (NLOD).
+- Tests: `WildlifeDataTests` (reading, holes, tags, bad and oversized files, pastures, fallback, the baked file at known places).
+
+## 2026-12-11 — Unity: animals in free drive too
+- Owner: "Yes also in free drive". Free drive (`?drive=`, FREE DRIVE HERE) planned no animals (no stage line). Now
+  `Gameplay/FreeDriveSectors` places the car on its road link every 0.5 s and plans ~2 km of the straightest road ahead plus
+  the junctions' branches (a turn costs up to 1200 m), in ~1 km sectors of each link; sectors behind are retired 1.6 km away
+  (beyond the 1.5 km a dead animal is kept). Each sector goes through the stage's planners (`PlanSector`: muskox range,
+  reindeer / bear / wolf areas, season, light, Rudolph, NVDB 291 moose stretches), so the rate along a road is the stage's.
+- Seeded by the road only (the OSM way and both junction keys, plus the sector index): the same road gives the same animals
+  either way round, on every visit and to friends in a free-drive room.
+- `ActorManager.AddPlaced`: free-drive plans carry their road point; they come out 150–350 m from the car and not behind it,
+  are retired 450 m away (dead: 1.5 km). `Accept(plan, road)` refuses a tunnel (stages too) and keeps the posted-limit thinning.
+- No clock in free drive: a hit adds no penalty (`GameFlow.OnHit`) and the hit text has no "+N s"; damage, speed loss, blood
+  and the bump on a body are the same. `&moose` / `&muskox` / `&reindeer` / `&bear` / `&wolf` / `&rudolph` work in free drive
+  (along the road straight on from the start, from 200 m). `&bench` follows the road in free drive (ScriptedDriver).
+- `RoadGraph.NearestLink(…, withBarred)`: free drive finds trunk roads (the E6 is `Barred` for stages). Checked in the browser on the
+  E6 north of Karasjok (natural herds met and hit, the same herds on a second visit) and an Innlandet moose stretch.
+- 9 tests (`FreeDriveAnimalTests`).
+
+## 2026-12-11 — Unity: distance fog on the near land in WebGL 2; no frost smoke over frozen lakes
+- Terrain, roads, houses, water, verge plants, signs, tunnels, animals and road marks took their distance fog from
+  `SV_Position.z` in the fragment stage, which is window depth there: in WebGL 2 the near land got no distance fog at all (a
+  hill 3 km away stayed vivid green, fog weather left the near land clear). They now take it from the world position, as the
+  trees do (`ComputeFogFactor(TransformWorldToHClip(positionWS).z)`).
+- Ground fog: a frozen lake (the car's lake-ice rule, `TileWorld.FrozenLake`) has no steam fog / frost smoke, only the land's
+  radiation fog over the snow; the sea, fjords, rivers and open lakes keep it. The fog field rebuilds when the frozen lakes
+  change. 1 test.
+
+## 2026-12-11 — Unity: ground fog over lakes, bogs and valley floors
+- Owner: "When weather conditions permit, add a little fog over lakes, steppes, in valleys" (no steppes in Norway: read as
+  bogs, wet meadows and open fields on valley floors). `tasks/ground_fog_20261211.md`.
+- When: `Core/GroundFog` — radiation fog on calm (< ~3 m/s), humid, clear nights, thickest around sunrise, burnt off as the sun
+  climbs past ~18°, commonest in late summer and autumn; steam fog / frost smoke over open water when the air is 6–14 °C colder
+  than the water; none in rain, wind, low overcast or midday sun. MET `relative_humidity` is now read (`WeatherState.Humidity`).
+- Where: `World/GroundFogField` — an 8 km texture around the car from the coarse DTM and land cover: OSM water and the sea,
+  bogs, fields, valley floors (cold-air pools, flat-topped, thinning up the sides).
+- How: one full-screen pass (`Presentation/GroundFogPass.cs`, `Resources/GroundFog/GroundFog.shader`) blended before
+  post-processing, integrating an exponential layer along each view ray from the depth texture; patches drift with the wind;
+  capped so the road stays readable; off in tunnels and costs nothing when there is no fog.
+- `&fog=0..1` forces it; the debug window (F10) shows the amount and the factors. Frame cost not measurable in the browser
+  A/B (2560×1440 HIGH, GTX 1060, ABBA: 54.7 vs 54.3 ms, frame bound elsewhere) — under the ~1 ms QUALITY step threshold, so
+  no QUALITY step. 15 tests (conditions, field, humidity parsing).
+
+## 2026-12-11 — Unity: a ✓ marks saved routes fully in the cache
+- In the CHOOSE ROUTE list, a green ✓ before a MY ROUTES name means its whole route is downloaded and kept: it drives offline. 1 test.
+
+## 2026-12-11 — Unity: verge bushes and saplings are each their own shape
+- Owner: "for the plant and tree generation randomize the generation somewhat, currently some trees consist of 4 planes with
+  "leafs" make these randomized like the other trees".
+- The 4-plane ones were the verge bushes and the forest-floor mantle saplings (willow, juniper, birch sapling, grey alder,
+  raspberry, dog rose, dwarf birch, rowan, hazel, bog myrtle; 3–12 m past the shoulder, and 12–20 m on VEGETATION HIGH):
+  every one was three cards at 60° plus an inner card, so they read as identical stars. The forest trees (spruce, pine,
+  birch, mountain birch, shrub) are branch-built meshes and were not.
+- Now each bush is made from a hash of its lattice point (`VergePlant.Seed`, `VergeMesh.Bush`; the same on every visit and in
+  friends rooms): 3–6 cards (~4.4 on average) at uneven yaws, each with its own width, height, tilt (to 24°, splayed
+  outwards), offset, mirroring and a ±10 % shade / warm–cool shift, and a lean of the whole plant.
+  Multi-stemmed bushes splay widest; saplings get raised crown cards (the picture above its stem) over 2–3 full cards; juniper
+  stays a near-upright column. Herb clumps keep two cards but 60–120° apart and mirrored at random.
+- Cost: ~11 % more bush vertices (herbs unchanged), no new draw calls (still one mesh a verge cell), no shader or atlas change;
+  season, snow, wind and the car bend work as before (they read the same vertex data).
+- Tests: `VergeTests.BushesAreSeededVariedAndWithinTheBudget` (counts, yaw spread, tilt, uniqueness, determinism, budget,
+  herb angles), `MeshHasTwoCardsPerHerbAndItsSeededCardsPerBush`; the cell-border test now also compares the seeds.
+
+## 2026-12-11 — Unity: a seasonal snow line (Rondane bare in summer) and glaciers
+- Owner: "the limit in norway for snow in winther is about 2000m so rondane would acctually not have any snow" (read as the
+  summer snow line), then: glaciers and permanent snow located and drawn. Plan: `tasks/plan_20261211_snow_line_glaciers.md`.
+- Before: the terrain was white above a fixed ~1350 m all year (tree line + 300 m at 61 °N), so Rondane (2178 m) was
+  white in July.
+- The snow line now follows the date and latitude (`Core/SnowLine`): 2200 m in a southern July and August, 130 m lower per
+  degree north (Troms ~1250 m, Finnmark ~1100 m); 600 m in winter, 900 m in mid-May, 1600 m by 20 June; new snow down to
+  1500 m by 20 September and 900 m by mid-October; the north melts later and whitens earlier. Near and far terrain use the
+  same line with a ragged edge. The winter snow (season model) is unchanged.
+- Glaciers (OSM `natural=glacier`, snowfields tagged so included) are white all year on the near terrain (blue-white ice with
+  streaks and grey dirty edges in summer) and on the far terrain; no trees or verge plants on them; the car throws snow
+  powder on them as on off-road snow.
+- Data: Overpass query version 5 (`overpass5:`); `bake_osm.py` adds glaciers to layer `osml` (relations cut per cell and
+  through their nunataks); new `bake/bake_farice.py` → `data/farice/` (82 far tiles, 406 kB) and manifest group `farice`
+  (bake_global.py, publish_data.sh). A re-bake of `osm/` and a bake of `farice/` are needed before the published game shows
+  glaciers. Baked tracks re-bake (`TrackBake.Generator` 3). EditMode tests `SnowLineTests`, `GlacierTests`.
+
+## 2026-12-11 — Unity: pedestrian and bus streets, car parks, tram rails, cycle paths, railways, race tracks
+- Owner: "Render more OSM road types, making sure junctions etc. are continuous as they should be." Plan and review:
+  `tasks/road_types_20261211.md`.
+- Pedestrian streets (Karl Johans gate), busways and bus/taxi-only streets are drawn and joined to their streets with the
+  existing junction pieces; plain (no lines, no wheel tracks), setts / paving stones where the surface says so; drivable in
+  free drive, never part of a stage. Race tracks (Rudskogen) likewise, 12 m, one way.
+- Car parks and pedestrian squares: flat paved areas fitted to the terrain, joined to their access roads at the road's own
+  height, the car's ground, carved under, no trees on them.
+- Tram rails in the streets; railways (and trams off the street) on a gravel bed with sleepers; at a level crossing the road
+  goes on whole and the rails run flush across it. Cycle paths (gang- og sykkelvei) and designated footpaths as 2.5–3 m strips
+  that meet the road at its edge.
+- At Universitetsgata / Tullinløkka the street now goes on 4 m as the pedestrian Tullinpassasjen; the barrier stands at its
+  end (the construction site beyond stays closed).
+- City centres (cost, measured in Oslo): a tile with more than 12 km of paths and railways leaves them out, sleepers only
+  where a tile has at most 4 km of track, and a tile with more than 40 car parks and squares keeps those touching a street
+  and the largest others up to 40 (none under 150 m²). Oslo centre, old vs new bundle: wasm heap 3.07–3.11 vs 3.16–3.27 GB,
+  a tile's roads 0.70–0.75 vs 1.01–1.09 s.
+- Data: Overpass road query version 3 (`osmroads3:`); the bundle's new layer `roadx` (+4.9 MB, roads group 65.0 MB);
+  older builds do not read it. EditMode tests `RoadTypeTests`.
+- Streaming order: the bundle asked the second road dictionary (`roadx`) only after the first layer was decoded, so it
+  queued behind the start area's NVDB and feature loads and every road region landed 6–9 s late; tiles then applied
+  their forest, houses and NVDB data before their roads and again with them (120–190 applies per Oslo start instead of
+  ~40). Now a cell's dictionaries are asked together and nothing of a tile is applied before its roads have landed (at
+  most 30 s): 36 applies per start for 36 tiles, no house rebuilt, both bundles. Wasm heap, old vs new bundle:
+  Tullinløkka 3.07–3.14 vs 3.31–3.44 GB (was 3.49–3.55), Karl Johan 3.03–3.10 vs 3.17–3.27 GB.
+- Memory (2026-12-12): the ground patches under junctions, car parks and paths (the car's ground) are stored indexed, each
+  corner once (Oslo centre: 108 → 47 MB with the new bundle); the bundle's road layers are read straight into the road data
+  without building element dictionaries; the ribbon's flat normals are set without a managed copy. Nothing drawn changes.
+  Wasm heap with the new bundle: Tullinløkka 3.14–3.29 GB (median 3.26, was 3.44), Karl Johan 3.09–3.18 GB (median 3.13,
+  was 3.22).
+
+## 2026-12-11 — Unity: reindeer (with Rudolph in December), bears and wolves in their areas
+- Owner: "Add a probability for seeing reindeers in the reindeer areas in norway. During december a few (5%) of these should
+  have a red shining nose(Rudulf). Similarly bears and wolfs should be possible to see in the corresponding areas. Bears are
+  not seen in winter."
+- Before: the only animals were moose (NVDB 291 wildlife stretches) and muskox (Dovrefjell); "deer and reindeer" in the
+  2026-12-08 entry meant the stretches' species, not animals in the game.
+- Areas (`Actors/WildlifeAreas`): hand-drawn simplified polygons from public knowledge (no area data was local, nothing was
+  downloaded) — the reindeer herding areas north of Femunden–Trollheimen with the Finnmark core, nine wild reindeer areas
+  (Hardangervidda, Setesdal Ryfylke and Austhei, Nordfjella zone 2, Ottadalen, Snøhetta, Rondane, Knutshø, Forollhogna),
+  the bear regions (Pasvik, inner Finnmark, inner Troms/Nordland, Lierne, eastern Hedmark) and the wolf zone.
+- Rates per 100 km (default density, open road): reindeer herds 30 in Finnmark, 10 elsewhere in the herding areas, 4 on the
+  wild reindeer fjell above ~900 m; bears 1.2; wolves 0.8 in the zone, 0.03 elsewhere. Reindeer 0.5 in summer; bears 0 in
+  the den season (latitude-adjusted: ~5 Nov–15 Apr at 60° N, ~15 Oct–5 May at 70° N); light from the sun (bears and wolves
+  mostly at dusk, dawn and night); as often in towns and on motorways as on forest roads inside their areas (owner: "Animals should stray where they are distributed independent of roads"); never in tunnels.
+  Seeded per stage and sector, each kind its own stream (`WildlifeRules`).
+- Reindeer: herds of 3–15 that stand on the road, cross one by one or graze on the verge; procedural mesh ~1.1 m with
+  antlers on both sexes, pale neck and belly, white rump. Bears: alone, amble across or watch from the forest edge, a slow
+  rolling shuffle. Wolves: alone or in pairs, trot or gallop across or watch from the verge.
+- Rudolph: in December 5 % of the reindeer (seeded per animal) have a glowing red nose with a soft halo, bright at night,
+  pulsing (`Rally/AnimalGlow`).
+- Hits as for the moose by mass: reindeer 100 kg / +15 s, bear 200 kg / +25 s, wolf 40 kg / +10 s; a herd scatters.
+- Debug links `&reindeer`, `&bear`, `&wolf`, `&rudolph`.
+- Tests: `Tests/EditMode/Actors/WildlifeTests.cs`. Plan: `tasks/plan_20261211_wildlife.md`.
+
+## 2026-12-11 — Unity: streams in culverts are no longer drawn across roads
+- Owner: "The river at 63.437226, 10.62665 seems to go straight over the road. Fix this in general. I think the river goes in a
+  tunnel". It is Vikhammerelva at Vikhammer (Malvik): OSM way 1550884548 (`tunnel=culvert`, `layer=-1`) runs about 180 m in a
+  culvert under Vikhammerdalen and the Malvikvegen junction, between the open ways 1117128505 and 1550884547.
+- Before: the culvert tag reached the game (bundle and Overpass) but was used only by the bridge rule. Every waterway was
+  drawn as a ribbon draped on the ground, and the car could wade in it, culverts included. A stream under a road with no
+  bridge (tagged or not) lay across the asphalt.
+- Now:
+  - A waterway tagged `tunnel=*` (anything but `no`: culvert, yes, flooded, covered, pipe …) or `location=underground` is not
+    drawn and is not water.
+  - An untagged waterway is cut where it crosses a road on the ground (not a bridge, not a tunnel), across the road's band and
+    shoulders plus 1 m. The ribbon stops on both sides and the car's water follows the same pieces.
+  - A river under a bridge still shows. Lakes on either side of a causeway stay. Water that was built before its roads arrive is
+    cut again when they do.
+- `layer<0` alone does not hide a waterway. 720 Norwegian waterways have it without a tunnel tag, and a third of them are rivers
+  over 200 m long that only pass under a bridge; the road cut covers them where a road crosses.
+- No data or cache version bump: the bundle (`tunnel`, `layer`) and the cached Overpass answers (all tags) already hold the tags.
+- Code: `Waterway.IsUnderground`, `Water.CutUnderRoads`, `TileWorld.RoadsDrawnWithin`; 5 EditMode tests (`CulvertTests`).
+
+## 2026-12-11 — Unity: Christmas lights in windows and lit spruces in gardens
+- Owner: "In december, add some christmas lights in some windows, as well as light decorated spruce trees in a few gardens.
+  (close to houses)".
+- Season (`Core/ChristmasSeason`): from the first Sunday of Advent (half the decorations up, all by Lucia 13 Dec) to Epiphany
+  6 Jan, then fewer each day until tjugendedagen 13 Jan. Only after dark (the lit windows' exposure gate,
+  `WindowLights.Darkness`), each light at its own point of the dusk. `&xmas=1` forces it, `&xmas=0` turns it off.
+- Windows (`Rally/House`): in 20 % of houses (detached, terraced, farmhouses) about one window in 4.5, and in apartment blocks one
+  in 14, holds an adventsstake (seven warm bulbs on a triangle bridge on the sill) or an adventsstjerne (a five-point paper
+  star). The room light behind it dims. Offices, shops, barns and cabins have none. Drawn in the shader, no geometry.
+- Gardens (`World/ChristmasDecor`, `Rally/GardenSpruce`, `Rally/GardenSprucePool`): 8 % of detached houses and farmhouses get
+  a 2–4 m spruce 3–10 m from the house, towards the road first. It is kept clear of other houses and of the road's shoulder,
+  and never on a steep slope or at a tile's edge. Warm white bulbs (coloured on a quarter of the trees) twinkle slightly,
+  with a warm pool on the snow. The trees stand unlit by day in the season and are gone outside it. Seeded by OSM id, so a
+  friends room sees the same ones. No colliders.
+- Cost: 259 vertices a tree, at most ~21 000 vertices and 2 draws per house tile, nothing outside the season. Not measurable
+  on the shared GPU (A/B in README-world).
+- 12 EditMode tests (`ChristmasSeasonTests`, `ChristmasDecorTests`). Plan: `tasks/plan_20261211_christmas_lights.md`.
+
+## 2026-12-11 — Unity: a graphical date and time picker (TIME)
+- Owner: "make the data selector graphical, a popup with winter, summer spring and fall indicated with month names and time
+  appropriately".
+- Before: TIME in SETTINGS cycled NOW, DAWN, NOON, MIDDAY, DUSK, NIGHT, with a text field for a date and hour.
+- Now the TIME row in SETTINGS and a new TIME button on the start screen open a popup at the bottom of the screen: quick
+  picks (NOW, DAWN, NOON, DUSK, NIGHT, MIDDAY), the twelve months by name in four coloured season groups (WINTER Dec–Feb blue
+  with a snowflake, SPRING Mar–May green, SUMMER Jun–Aug yellow with a sun, AUTUMN Sep–Nov orange with a leaf), a day slider
+  with − / +, and a 24-hour strip coloured by the sun's height on that date at the start point, with the sun's path, sunrise and
+  sunset ticks and a caption (SUNRISE 09:18 · SUNSET 15:03, MIDNIGHT SUN, POLAR NIGHT), in Norwegian time. A summary line reads
+  e.g. "15 FEBRUARY 2027 · 12:00 · WINTER · SUN 14° · SNOW". The typed field moved into the popup.
+- Live preview: each pick sets the time at once (the sun moves; snow, leaves and lake ice ease in over a few seconds); a drag on
+  the strip logs only on release. The popup pauses the game like SETTINGS; keys, gamepad and touch-sized cells; 2 × 2 seasons
+  on phones.
+- Quick picks on today's date stay the short link (`&t=dusk`); on another date they give that day's moment (`&t=2027-02-15T17:24`).
+- Code: `Runtime/Core/TimePicker.cs` (seasons, compose, quick picks, the sun's day, summary), `Runtime/UI/TimePickerView.cs`,
+  `GameController.Time.cs`; 7 EditMode tests (`TimePickerTests`). Plan: `tasks/plan_20261211_time_picker.md`.
+
+## 2026-12-11 — Unity: the local cache stays on the machine
+- Owner: "Make sure cached data stay put on local machine, and are not removed unless versioning requires it or user asks
+  for it".
+- Before: `GeoCache` evicted the least recently used entries whenever it held more than its budget (32 GB, lowered to keep
+  10 % of the disk or browser quota free, re-measured every 5 min / 256 MB), skipping only saved routes' pins; the browser
+  could also clear the whole store under storage pressure unless persistent storage was granted.
+- Now nothing is evicted. Deleted only: entries of an old data version (a version sweep once a session, 30 s after the first
+  stage, in batches: `osmroads{N}` below the current roads version, bundle files of a re-baked folder by the manifest's
+  folder stamps, past weather hours; `overpass2/3` fallbacks and the JS game's keys stay), damaged entries (fetched again)
+  and what the player clears. A saved route whose old-version data was swept downloads again.
+- At the write limit, or when the browser refuses a write (`QuotaExceededError`, now caught at the transaction's end), new
+  data is used but not stored, once logged, and the start-screen line says `FULL: … CLEAR frees room`; no retry loop.
+- `navigator.storage.persist()`: asked at the first stage in Chrome, Edge and Safari (silent); Firefox, which prompts, is
+  asked at the first SAVE ROUTE. Shown on the cache line, in SETTINGS, the debug window and MY ROUTES.
+- CLEAR under the start screen asks to be pressed again (`SURE? CLEAR ALL`); SETTINGS has LOCAL CACHE → CLEAR CACHE, KEEP MY
+  ROUTES and CLEAR ALL CACHE (each pressed twice) with the size used. Help updated.
+- A saved-route download that ran while the cache was full ends as `NOT STORED: CACHE FULL` on its MY ROUTES row instead of
+  "done", and downloads again once there is room.
+- The JS game (`legacy-js/src/cache.js`, same IndexedDB) evicts nothing either: its backends have no per-key delete, writing
+  stops at its limit or on `QuotaExceededError` (now caught at the commit), only its CLEAR empties the store. 159 npm tests pass.
+- Unity's loader cache is unchanged (it trims old builds' files to 1 GB on its own).
+- Tests: `CacheKeepTests` (quota refused once, no loop; recheck; version sweep keeps all but old-version keys; CLEAR /
+  KEEP MY ROUTES; batched sweep), eviction tests rewritten to "nothing evicted".
+
+## 2026-12-11 — Unity: CHOOSE ROUTE map — no grey in the fjords
+- Owner: "The gray-out should not go inside the fjords, it is ok to limit it to the norwegian economic zone and the land
+  borders with sweden and finland & russia".
+- The mask's hole was Norway's land outline (geoBoundaries), so the sea and every fjord were greyed. It is now mainland
+  Norway's land, fjords and territorial sea and the sea out to the economic zone: the agreed lines with Sweden, Denmark, the
+  UK, the Faroes and Russia and the 200 nm line. Grey lies only beyond the land borders with Sweden, Finland and Russia and
+  beyond that line. Svalbard and Jan Mayen are left out (the map is mainland only); the zone north of 74°N and west of 0°,
+  where the map has no tiles, stays grey like the rest of the untiled area.
+- Data: the Geofabrik OSM extract the bundle uses (ODbL): the 15 mainland counties (admin_level 4) unioned, and the
+  `border_type=eez` ways; the first leg of the Norway-UK line (an untagged way) is added as the straight line of the 1965
+  agreement. Simplified to 150 m (largest error 151 m), 765 points, 13 KB (was 108 KB). `bake/make_norway_mask.py`
+  rebuilds `unity/Assets/WebGLTemplates/Rally/norway-outline.json`; footer and README credits name OSM for it.
+- Verified in a template preview in headless Chrome (country, Sognefjorden, Hardangerfjorden, Svinesund, Kirkenes,
+  Lofoten). Ships with the next Unity web build (the template is copied at build time).
+
+
+## 2026-12-11 — Unity: bare trees in winter, snow on the spruce and pine
+- Owner: "The leafs are still hanging on the trees even in winter conditions… let deciduous trees be totally without
+  leafs. If anything let there be heavy snow on the trees."
+- Cause: the bare state did not remove the leaves. It cut 70 % of each leaf texel in 5-texel blocks and kept the rest in a
+  pale purple-brown, and tinted every remaining leaf toward that colour by the fractional bareness: a winter birch still
+  showed leaf-shaped clumps (pink-white like cherry blossom in the sun; dense brown balls on the shrubs and impostors), and
+  half-bare mountain birches just before leaf-out (Venabygdsfjellet, 20 June) looked like blossom too. Distant impostors
+  kept their dark, shaded leaves green. Verge bushes and saplings were only half removed where little snow lay
+  (Oslo in December) and the rest kept straw-coloured leaves. Snow on the trees was a thin 0.45 on the flattest faces only.
+- Now (`Core/TreeWinter`, `Tree.shader`, `Verge.shader`): birch, mountain birch, the shrub species and the deciduous verge
+  bushes are fully bare when the leaf calendar says so or wherever a third of full snow cover lies, whichever comes first.
+  A bare crown shows its white-grey trunk, its branches and procedural dark twigs (a fine haze far away); the impostors
+  too. Spruce and pine keep their needles and carry snow on the upper side of the crown: heavy while it snows (MET
+  forecast), less in a thaw or with rain, less from March as the spring sun clears the crowns; bare twigs get a dusting.
+  The deciduous verge bushes and saplings now stand bare as open twig fans (above the snow too) instead of vanishing or
+  keeping straw-coloured leaves; the juniper stays green. Costs a few ALU per tree pixel, no texture and no new draw.
+- Tests: `TreeWinterTests` (3: winter / summer / autumn leaf-off at Lillehammer, Oslo, Sognefjellet; snow before the
+  calendar and the shader twin; the snow load).
+
+## 2026-12-11 — Unity: shadows lit by the sky again (black shadows in the web build)
+- In the browser, everything out of the sun was pure black at noon on a clear summer day: the road in a house's shadow,
+  façades facing away from the sun, the terrain in shade, shaded snow in winter. Editor shots looked right.
+- Cause: the road, house and terrain shaders multiplied the sky light by the raw SSAO texture. The URP asset builds only
+  the SSAO shader variant, so that read also ran when SSAO was off (QUALITY MEDIUM / LOW, or AUTO after its first step)
+  and got black. With SSAO on, URP's default strength (Intensity 3) also crushed shade nearly to black.
+- Fix: the three shaders read SSAO the way URP's own Lit shader does (`GetScreenSpaceAmbientOcclusion`, 1 when no SSAO
+  ran), and SSAO is gentler: Intensity 1, direct-light strength 0.1. The ambient light itself was fine (the engine builds
+  it from the time-of-day colours in the browser too).
+- Tests: `SsaoReadTests` (2): no shader reads the SSAO texture raw, SSAO intensity stays at most 1.5.
+
+## 2026-12-11 — Unity: far mountains on the horizon
+- Owner: "at lat 61.637 lon 10.0921 the rondane peaks should be shown in the horizon towards the north. Currently they are
+  not shown". The terrain ended at 4 km (near clipmap), the camera at 12 km and the fog left nothing past ~6 km; Rondane
+  (34 km, 1.3–2.1° above eye level from Venabygdsfjellet) was never drawn.
+- Now the bundle's far tiles (64 km, 163.84 m, `bake_terrain.py --far`, ~9 MB for Norway) draw the land out to ≥ 57 km around
+  the car (`World/FarTerrain`, `Rally/TerrainFar`): earth curvature, forest / heath / rock / snow by height and season, no
+  cliffs at the border (nothing is drawn abroad). Clear air is thinner (half the colour left at 34 km); fog and low cloud still
+  hide the far peaks. `&farview=0` turns it off. Needs `far/` in the published data bundle (`bake_global.py`, `publish_data.sh`).
+- Tests: `FarViewTests`, `FarTerrainTests`, `FarTileTests`. Plan and numbers: `tasks/plan_20261211_far_horizon.md`.
+
+## 2026-12-11 — Unity: frozen lakes, and the tyres on lake ice
+- Owner: "when driving on ice covered lakes with spiked tires, winter tires and summertires let the car act accordingly.
+  studded: high speed, good control moderate breaking distance, winter tires: high speed, slides a lot and long break
+  stretch, summer tires: almost no traction, low speed sliding a lot"
+- Before, no lake was ever drivable: the car waded, sank and was fished out. Now lakes freeze by date and place
+  (`Core/LakeIce.cs`): safe ice 27 Dec – 10 Apr at 59° N / sea level inland, 3 days more each end per degree north and 4.5 per
+  100 m up, 45 days less each end on the oceanic coast; never the sea, fjords, rivers, flowing-water areas or lakes ≤ 1 m.
+- A frozen lake is solid 0.15 m under the drawn level, dry, smooth (no rough-ground limit) but off the stage's road (the
+  penalty counts); surface `LAKE ICE` or `SNOW ON LAKE ICE` on the HUD and in the debug window.
+- Tyres on lake ice (`TyreGrip.ForLakeIce`), Porsche 911, 80→0 km/h on bare ice: studded 90 m, winter 135 m, summer 320 m
+  (snow on the ice 69 / 95 / 199 m); studs and winter tyres reach top speed (218 / 208 km/h), summer tyres spin and top out at
+  64 km/h; studs hold their line, winter tyres slide a lot, the SLIDING levels still grade the slide.
+- Look: `Rally/Water` draws frozen lakes as snow with blue-grey wind-swept streaks of bare ice, no waves or reflection march;
+  powder from snow on the ice, no mud/dust/smoke on ice, a hiss (bare) or crunch (snow) from the tyres.
+- Owner: icy roads halfway between lake ice and a bare road: road ICE grip/brakes now studded 0.60/0.165, winter
+  0.50/0.095, summer 0.24/0.016 (80→0: ~55 / ~81 / ~179 m, was 34 / 46 / 111 m); packed snow unchanged (summer ~58 m: the
+  test now asks it to stop better than summer tyres on an icy road, no longer worse than winter tyres on ice). Harness
+  numbers; Unity run pending. The HUD hint shows the lake surface (not the road's winter state) on lake ice.
+- Browser (dev build, Mjøsa 15 Feb 2027, snow on the ice): studded 109→0 in 126 m, winter 84→0 in 105 m, summer reached
+  only 36 km/h in 35 s, 34→0 in 38 m.
+- 15 EditMode tests (LakeIceTests, LakeIceWorldTests, LakeIceTyreTests); suite 903/905 (the 2 failures are FarTileTests,
+  another agent's untracked work in progress). Browser check in a dev build pending.
+
+## 2026-12-11 — Unity: CHOOSE ROUTE — one route list right of the map
+- Owner: "Use the same table for routes created myself and the premade (National Tourist routes). The difference is that
+  User can rename, and delete the self made ones. All routes should have a Drive and direction button (swapping
+  direction). The route list should be to the right of the map, not where my routes is now (under the map)."
+- One list (`#map-list`) right of the map: MY ROUTES first, then NATIONAL TOURIST ROUTES, as group rows of one table with
+  one search box (name or direction). The block under the map is gone; the map gets its height. Phones: the list under the map.
+- Every row: name, which way it goes ("A → B"; an own route named that way by its name, else the nearest settlements of
+  its ends), length / download status, ⇄ and DRIVE. Own routes also RENAME (in the row, ≤ 60 characters) and DELETE (YES / NO).
+- A click on any row draws that route with arrows the way DRIVE goes, a yellow start and red finish dot, zoomed to fit.
+  Own routes: rows now carry their ends (`GameController.RouteRow`), and the saved line is asked for on the first click
+  (`{ev:'route', action:'line', id}` → `ShowSavedLine` → `BrowserDom.MapRouteLine` → `rallyMap.setRouteLine`); a dashed
+  straight line shows until it comes, or if the cache lost it. Old events unchanged.
+- Fixed on the way: a route saved while the end names were being looked up kept "south end → north end"; the list's
+  table has a solid backing so the start screen does not show through.
+- 2 EditMode tests (RouteRow ends, LinePoints); suite 849/849. Checked in the dev build in headless Chrome: saved a
+  Lillehammer → Øyer route, renamed it, drew its saved line, ⇄ + DRIVE (drove its saved line the other way, no router),
+  ⇄ + DRIVE on Atlanterhavsvegen (Utheim → Bud), DELETE / YES; 1600×900 and 390×844.
+
+## 2026-12-11 — Unity: share links for the stage, the setup and where the car stands
+- Owner: "Use URL params to share routes, settings, game state etc."
+- One documented set of params (unity/README.md "Links", `Gameplay/ShareLinks.cs`): the stage as before (`route=osrm:`,
+  `route=demo:`, `seed=`, `drive=`; ⇄ = the ends swapped), then `at=LAT,LON,HEADING` (the car starts there; SHARE only),
+  `car=`, `tyres=`, `t=`, `w=`, `cam=`, `gear=auto|manual`, `slide=0-3`; `quality=` and `sound=` are read but never written
+  (device preferences: a desktop's HIGH should not land on a phone, a muted player should not mute a friend).
+- A link's params apply for that visit and never overwrite the saved settings; changing a setting in SETTINGS saves only that
+  setting (before, toggling sound also saved the gearbox and sliding). Values the game does not understand are ignored and
+  logged (`link: ignored w=sunnyish`).
+- The address bar follows the stage and settings (checked once a second, replaced only when it changed, never with the car's
+  position); it now always carries the car, tyres, weather, gearbox and sliding, so a friend with other saved settings gets
+  the same setup.
+- SHARE on the start screen (Esc / MENU while driving) copies the full link with the car's spot and heading; the status line
+  says LINK COPIED. A link with `at=` loads the world around that spot first and starts the car there (R comes back to it);
+  on an endless stage `at=` is ignored (the walk is built from its start as it is driven).
+- Old links work unchanged; legacy-js reads only the stage. 7 EditMode tests (`ShareStateTests`).
+
+## 2026-12-11 — Unity: a struck animal splats blood and dies on the ground
+- Owner: "If an animal is hit (muskox, moose, raindeer etc) it should splat blood and die on the ground." (The game has moose
+  and muskox; there is no reindeer yet.)
+- Struck at **15 km/h or more** a moose or muskox dies: a short burst of dark red droplets at the impact, it is thrown ahead
+  and out to the side by the car's momentum (about 13 m at 60 km/h for a moose, a hop and a slide), falls onto its side over
+  0.7 s with its legs limp and its head down, and lies flat on the ground where it stops. A splat stain marks where it was
+  struck and a pool spreads under the body; both darken as they soak in and fade out after 2-6 minutes. No gore.
+- The body stays on the road (until 1.5 km behind or a restart). Driving into it is a jolt: the springs kick, 12 % of the
+  speed goes and the front takes a light knock, with the thud; no extra penalty.
+- Animals within 60 m of the death bolt away; a muskox herd scatters. Slower than 15 km/h the animal staggers and runs off.
+- The hit slows the car by the animal's weight (a perfectly inelastic knock: about 30 % of the speed for a moose, 24 % for
+  a muskox in a 1 180 kg car, a nudge about 4 %; it took no speed off before) and damages the front by speed and mass — a
+  radiator leak, a misfiring engine, lights, a burst front tyre at speed — but an animal never wrecks the car.
+- An animal hit now plays the heavy thud (it played nothing before), with a short wet slap on a fatal hit.
+- Fixed: a live animal was drawn 2 km off after the scene's floating origin moved (every 2 km driven).
+- Rooms: each player's animals are their own (seeded the same); a death is not sent, so a friend's copy lives on.
+- Debug links `&moose` (three moose standing in the road at 250, 650, 1 050 m) and `&muskox` (a bull in the road beside a
+  grazing herd).
+- Details: `unity/README-world.md` "A struck animal"; tests `Tests/EditMode/Actors/ActorsTests.cs` (7 new or changed),
+  `Tests/EditMode/Vehicle/AnimalHitTests.cs` (4).
+
+
+
+## 2026-12-11 — Unity: streets closed to cars end at a road barrier, not in the verge
+- Owner: "The road is cut at lat 59.91717, lon 10.73920" (Universitetsgata at Pilestredet, Oslo). Not a tram line and not a
+  data or tile cut: OSM has Universitetsgata as two drivable pieces (w884806335, w221069101, `highway=residential`) ending 21 m
+  apart; the piece between is a construction site turning into a pedestrian street (w1058275682 `construction=pedestrian`,
+  the crossing w128896852 `construction=footway`) and Pilestredet there is `highway=construction` (Ring 1, opening
+  2027-07-01). The game drew both ribbons stopping in the grass.
+- Where a street ends with nothing drivable going on and another street ends facing it across a short gap (1–40 m), the game
+  now puts a **road barrier** across the end: a red and white bar (N300 930 Sperremarkering) as wide as the road, 1 m high, on
+  two posts. The car stops at it. Cul-de-sacs, service roads, tracks, bridges and tunnels are left as they were.
+- Details: `unity/README-world.md` "Streets closed to cars"; tests `Tests/EditMode/World/RoadEndTests.cs` (3).
+
+## 2026-12-11 — Unity: debug window — copy it into a bug report, more information
+- **COPY** in the debug window (F10 / F3), or **F9** at any time, puts the whole debug text on the clipboard, headed by a UTC
+  stamp, the page's address (stage, time and weather) and a `?drive=` link to where the car is with the same settings: a pasted report opens at the
+  same spot. The status line says DEBUG INFO COPIED. The text can also be selected with the mouse (it stops refreshing while
+  a selection is up).
+- **More lines**, grouped: UTC and Oslo time and the build (git commit and build time, stamped into `index.html` by the build);
+  car and tyres; the **nearest road** (name and ref, OSM class and way id, width, OSM limit and posted sign, distance to the
+  centre line, bridge / tunnel); the scene's time, sun, snow cover and birch season; WEATHER with cloud, temperature and wind;
+  camera mode and zoom; screen and render scale; WebGPU or WebGL 2 and the GPU; browser; wasm heap; the share link; the last
+  three warnings of the log.
+- The window no longer hides behind the position map (K): it moves to the map's left, or under it on a narrow screen, and
+  scrolls when it is taller than the space.
+- Details: `unity/README.md` "Debug window"; tests `Tests/EditMode/Gameplay/DebugReportTests.cs` (8).
 
 ## 2026-12-11 — Unity: CHOOSE ROUTE — drive a route the other way, arrows show which way
 - **⇄** between the START and FINISH boxes swaps them (pins and place names; a drawn route between them turns round), so
@@ -53,6 +447,27 @@ _Updated 2026-12-11 (Unity: CHOOSE ROUTE — ⇄ drives a route the other way, a
   roadside bushes olive instead of lime green.
 - Details: `unity/README-world.md` "Forest" and "Road verges", `tasks/trees_verge_realism_20261210.md`.
 
+## 2026-12-10 — Unity: smooth tunnel mouths (no jump into or out of a tunnel)
+- Vallaviktunnelen's Granvin portal (Rv 13, 60.533 N 6.735 E): the road fell 7.8 m in the 20 m out of the tunnel (a 39 % ramp),
+  so the car stalled on it going in and flew 0.6 s coming out at 32 km/h. The road now leaves the portal on the tunnel's grade
+  and curves down smoothly; the car at the 60 km/h limit stays on the ground both ways.
+- Every tunnel: the road's grade carries on through the portal instead of kinking there, and the small dip a tube made just
+  inside each portal (8 % down and up again, e.g. Lærdalstunnelen, Hagantunnelen) is now a gentle vertical curve. The same grade
+  tie holds wherever one road way continues as the next (bridge ends, a road split where its speed limit changes).
+- Just past the end of a wide road where a narrower one carries on, the car drove 2 m on an invisible extension of the wide road
+  (17 cm above the drawn road); it now drives on what is drawn.
+- Details: `unity/README-world.md` Tunnels "Smooth portals"; tests `Tests/EditMode/World/TunnelPortalTests.cs`.
+
+## 2026-12-10 — Unity: tighter turning, and a sudden steer at speed makes the car slide
+- Cars turn tighter at town speeds (a 911 at full lock: 3.1 m radius at 20 km/h, was 3.8 m) and hold a little more grip at
+  the limit (~1.24 g on dry asphalt, was 1.19 g for every car); the Volvo 240 turns in its real 9.9 m.
+- The grip limit is physical now: wind the steering on and the car holds its line; throw full lock in at speed and the rear
+  lets go and the car slides sideways (on SLIDING 0 a short slip it catches by itself, on 3 a full slide). Before, a sudden
+  and a gradual full lock turned exactly alike and nothing slid on asphalt.
+- Keyboard and touch steering now wind on over 0.1 s at walking pace to 0.4 s at speed (and let go three times as fast), so
+  a tap is a part lock; a gamepad and a steering wheel steer as they are. The front wheels are drawn at their real angle.
+- Details: `unity/README.md` "Steering, turning circle and sliding"; tests `Tests/EditMode/Vehicle/SteeringTests.cs`.
+
 ## 2026-12-10 — Unity: trees and roadside plants drawn cleaner (phase 1 of the tree / verge realism plan)
 - **No more popping trees**: a tree near a level-of-detail switch now dissolves from one model into the next over a few
   metres instead of jumping, and distant trees fade out at the edge of the drawing distance; the far "impostor" pictures
@@ -69,16 +484,18 @@ _Updated 2026-12-11 (Unity: CHOOSE ROUTE — ⇄ drives a route the other way, a
   spikes, plants of one kind no longer all the same height.
 - Details: `unity/README-world.md` "Drawing quality" and "Road verges", `tasks/trees_verge_realism_20261210.md`.
 
-## 2026-12-10 — Unity: smooth tunnel mouths (no jump into or out of a tunnel)
-- Vallaviktunnelen's Granvin portal (Rv 13, 60.533 N 6.735 E): the road fell 7.8 m in the 20 m out of the tunnel (a 39 % ramp),
-  so the car stalled on it going in and flew 0.6 s coming out at 32 km/h. The road now leaves the portal on the tunnel's grade
-  and curves down smoothly; the car at the 60 km/h limit stays on the ground both ways.
-- Every tunnel: the road's grade carries on through the portal instead of kinking there, and the small dip a tube made just
-  inside each portal (8 % down and up again, e.g. Lærdalstunnelen, Hagantunnelen) is now a gentle vertical curve. The same grade
-  tie holds wherever one road way continues as the next (bridge ends, a road split where its speed limit changes).
-- Just past the end of a wide road where a narrower one carries on, the car drove 2 m on an invisible extension of the wide road
-  (17 cm above the drawn road); it now drives on what is drawn.
-- Details: `unity/README-world.md` Tunnels "Smooth portals"; tests `Tests/EditMode/World/TunnelPortalTests.cs`.
+## 2026-12-10 — Unity: MENU pauses the drive
+- MENU / Esc while driving no longer puts the car back on the start line: the drive pauses on the start screen (settings, car, tyres), the car stays where it stood and the clock where it was, and START ENGINE carries on without a countdown. A car chosen meanwhile takes the old one's place. R restarts the stage from the line; after the finish MENU goes back to the line as before.
+
+## 2026-12-10 — Unity: each car has its own engine sound
+- The engine note is synthesized per car from how the engine fires: the 911s' flat-six growl (the early 911 harder with
+  a loud intake, the Carrera smoother and deeper, the Turbo muffled with a turbo whine and wastegate flutter when you
+  lift), the Volvo 240's buzzy four with a turbo whistle and blow-off, the MV6's raspy 90° V6 that pops on lift-off, the
+  Ranger's inline-five diesel warble and knock, the Baja Bug's clattery VW flat-four "putt", the 736's thin little four.
+- Each car idles and revs to its own range; the sound follows the load (on throttle / overrun), is muffled in the
+  driver's-seat view, chops on the rev limiter and cuts out on a misfire.
+- Still no audio files: per car 12 short loops are baked when the car is placed (one rpm step per frame, no hitch on a
+  car change) and freed with it, ~0.5 MB. Recipes as data in `Vehicle/EngineVoice.cs`, 7 EditMode tests.
 
 ## 2026-12-10 — Unity: landscape look (water, far forest, valleys, rock)
 - **Water** looks Norwegian: lakes dark green-brown and fjords / the sea deep green-blue instead of turquoise, lit by the
@@ -94,25 +511,8 @@ _Updated 2026-12-11 (Unity: CHOOSE ROUTE — ⇄ drives a route the other way, a
 - Shaders only (`Rally/Water`, `Rally/TerrainClipmap`), no new pass or texture; winter snow, night and headlights look
   as before. Details: `unity/README-world.md` "Landscape look", `tasks/landscape_look_20261210.md`.
 
-## 2026-12-10 — Unity: tighter turning, and a sudden steer at speed makes the car slide
-- Cars turn tighter at town speeds (a 911 at full lock: 3.1 m radius at 20 km/h, was 3.8 m) and hold a little more grip at
-  the limit (~1.24 g on dry asphalt, was 1.19 g for every car); the Volvo 240 turns in its real 9.9 m.
-- The grip limit is physical now: wind the steering on and the car holds its line; throw full lock in at speed and the rear
-  lets go and the car slides sideways (on SLIDING 0 a short slip it catches by itself, on 3 a full slide). Before, a sudden
-  and a gradual full lock turned exactly alike and nothing slid on asphalt.
-- Keyboard and touch steering now wind on over 0.1 s at walking pace to 0.4 s at speed (and let go three times as fast), so
-  a tap is a part lock; a gamepad and a steering wheel steer as they are. The front wheels are drawn at their real angle.
-- Details: `unity/README.md` "Steering, turning circle and sliding"; tests `Tests/EditMode/Vehicle/SteeringTests.cs`.
-
-## 2026-12-10 — Unity: each car has its own engine sound
-- The engine note is synthesized per car from how the engine fires: the 911s' flat-six growl (the early 911 harder with
-  a loud intake, the Carrera smoother and deeper, the Turbo muffled with a turbo whine and wastegate flutter when you
-  lift), the Volvo 240's buzzy four with a turbo whistle and blow-off, the MV6's raspy 90° V6 that pops on lift-off, the
-  Ranger's inline-five diesel warble and knock, the Baja Bug's clattery VW flat-four "putt", the 736's thin little four.
-- Each car idles and revs to its own range; the sound follows the load (on throttle / overrun), is muffled in the
-  driver's-seat view, chops on the rev limiter and cuts out on a misfire.
-- Still no audio files: per car 12 short loops are baked when the car is placed (one rpm step per frame, no hitch on a
-  car change) and freed with it, ~0.5 MB. Recipes as data in `Vehicle/EngineVoice.cs`, 7 EditMode tests.
+## 2026-12-10 — Unity: the route map shows Norway only
+- On the CHOOSE ROUTE map, Sweden, Finland, Russia and the sea beyond are greyed out at country and regional zoom (Norway's outline from geoBoundaries, CC BY 4.0, the same as the JS game); close in the plain map shows.
 
 ## 2026-12-10 — Unity: snow flurry and gravel dust from the wheels
 - **Snow**: on a snowy road and on snow-covered ground the rear wheels blow fine white powder into the air: a low tail
@@ -124,12 +524,6 @@ _Updated 2026-12-11 (Unity: CHOOSE ROUTE — ⇄ drives a route the other way, a
   the rain), on snow or ice, and little on frozen ground.
 - Built at runtime (`Vehicle/CarPowder.cs`, no prefab changes): at most 360 particles per car, nothing beyond 120 m from
   the camera; `&nopowder` turns it off for checks. Pure rule `CarPowder.Look` / `Wetness` with 6 EditMode tests.
-
-## 2026-12-10 — Unity: MENU pauses the drive
-- MENU / Esc while driving no longer puts the car back on the start line: the drive pauses on the start screen (settings, car, tyres), the car stays where it stood and the clock where it was, and START ENGINE carries on without a countdown. A car chosen meanwhile takes the old one's place. R restarts the stage from the line; after the finish MENU goes back to the line as before.
-
-## 2026-12-10 — Unity: the route map shows Norway only
-- On the CHOOSE ROUTE map, Sweden, Finland, Russia and the sea beyond are greyed out at country and regional zoom (Norway's outline from geoBoundaries, CC BY 4.0, the same as the JS game); close in the plain map shows.
 
 ## 2026-12-10 — Unity: speed-limit sign, RECOVER and a welcome card (after coastlinedrive.com)
 - **Speed-limit sign** beside the speed: the posted limit where you drive as the round Norwegian 362 sign (red ring, black

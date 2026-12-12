@@ -74,8 +74,8 @@ MonoBehaviour:
     AfterOpaque: 0
     Source: 0
     NormalSamples: 1
-    Intensity: 3
-    DirectLightingStrength: 0.25
+    Intensity: 1
+    DirectLightingStrength: 0.1
     Radius: 0.035
     Samples: 1
     BlurQuality: 0

@@ -86,8 +86,43 @@ namespace Rally.Editor
                 options = BuildOptions.None,
             };
             var report = BuildPipeline.BuildPlayer(options);
+            if (report.summary.result == BuildResult.Succeeded) StampBuild(outputDir);
             Debug.Log($"Web build: {report.summary.result}, {report.summary.totalSize / 1048576} MB in {report.summary.totalTime.TotalSeconds:F0} s → {outputDir}");
             return report;
+        }
+
+        /// <summary>
+        /// The build's stamp for the debug window (F10, its copied text): <c>window.rallyBuild = "3c7a79a+ 2026-12-11 10:15 UTC"</c>
+        /// in the output's index.html: the git commit (with "+" when tracked files differ from it) and the build time. Without git
+        /// (a CI image) the time alone.
+        /// </summary>
+        static void StampBuild(string outputDir)
+        {
+            string index = Path.Combine(outputDir, "index.html");
+            if (!File.Exists(index)) return;
+            string commit = Git("rev-parse --short HEAD");
+            if (commit.Length > 0 && Git("status --porcelain --untracked-files=no").Length > 0) commit += "+";
+            string stamp = $"{commit} {DateTime.UtcNow:yyyy-MM-dd HH:mm} UTC".Trim();
+            string html = File.ReadAllText(index);
+            int head = html.IndexOf("</head>", StringComparison.OrdinalIgnoreCase);
+            if (head < 0) return;
+            File.WriteAllText(index, html.Insert(head, $"<script>window.rallyBuild = \"{stamp}\";</script>\n"));
+        }
+
+        static string Git(string args)
+        {
+            try
+            {
+                var p = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("git", args)
+                {
+                    RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true,
+                    WorkingDirectory = Path.GetDirectoryName(Application.dataPath),
+                });
+                string o = p.StandardOutput.ReadToEnd().Trim();
+                p.WaitForExit(5000);
+                return p.ExitCode == 0 ? o : "";
+            }
+            catch (Exception) { return ""; }
         }
 
         /// <summary>What README.md tells you to click in Player Settings, applied by code so CI and the editor agree.</summary>

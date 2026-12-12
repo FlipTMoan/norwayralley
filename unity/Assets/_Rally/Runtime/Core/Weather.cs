@@ -19,6 +19,8 @@ namespace Rally.Core
         /// <summary>Precipitation in mm per hour (MET next_1_hours, or next_6_hours / 6). Stored only: nothing is drawn from it yet.</summary>
         public float PrecipMmH;
         public float TempC;
+        /// <summary>Relative humidity 0..1 at 2 m (MET relative_humidity); NaN where unknown (climate, presets). Read by Core/GroundFog.</summary>
+        public float Humidity;
         public float WindMs, WindFromDeg;
         public WeatherSource Source;
 
@@ -30,7 +32,7 @@ namespace Rally.Core
             => new WeatherState
             {
                 Low = low, Mid = mid, High = high, Fog = fog, Cloud = 1f - (1f - low) * (1f - mid) * (1f - high),
-                TempC = float.NaN, WindMs = windMs, WindFromDeg = windFrom, Source = source,
+                TempC = float.NaN, Humidity = float.NaN, WindMs = windMs, WindFromDeg = windFrom, Source = source,
             };
 
         public static WeatherState Lerp(in WeatherState a, in WeatherState b, float t)
@@ -41,6 +43,7 @@ namespace Rally.Core
                 Cloud = Mathf.Lerp(a.Cloud, b.Cloud, t), Low = Mathf.Lerp(a.Low, b.Low, t), Mid = Mathf.Lerp(a.Mid, b.Mid, t),
                 High = Mathf.Lerp(a.High, b.High, t), Fog = Mathf.Lerp(a.Fog, b.Fog, t), PrecipMmH = Mathf.Lerp(a.PrecipMmH, b.PrecipMmH, t),
                 TempC = float.IsNaN(a.TempC) ? b.TempC : float.IsNaN(b.TempC) ? a.TempC : Mathf.Lerp(a.TempC, b.TempC, t),
+                Humidity = float.IsNaN(a.Humidity) ? b.Humidity : float.IsNaN(b.Humidity) ? a.Humidity : Mathf.Lerp(a.Humidity, b.Humidity, t),
                 WindMs = Mathf.Lerp(a.WindMs, b.WindMs, t), WindFromDeg = Mathf.Repeat(Mathf.LerpAngle(a.WindFromDeg, b.WindFromDeg, t), 360f),
                 Source = t < 0.5f ? a.Source : b.Source,
             };

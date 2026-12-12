@@ -33,6 +33,9 @@ namespace Rally.World
         public readonly List<CarveSegment> Pads = new List<CarveSegment>();
         /// <summary>Each house's style (<see cref="HouseStyles.For"/>), same order as <see cref="Boxes"/>.</summary>
         public readonly List<HouseStyle> Styles = new List<HouseStyle>();
+        /// <summary>The lit garden spruces of the Christmas season (<see cref="ChristmasDecor.PlaceSpruces"/>) and their mesh.</summary>
+        public readonly List<ChristmasDecor.Spruce> Spruces = new List<ChristmasDecor.Spruce>();
+        public Mesh SpruceMesh;
         public int Count;
 
         /// <summary>The meshes made in code (not freed with their GameObject).</summary>
@@ -42,6 +45,8 @@ namespace Rally.World
             ColliderMeshes.Clear();
             if (Mesh != null) RallyObjects.Destroy(Mesh);
             Mesh = null;
+            if (SpruceMesh != null) RallyObjects.Destroy(SpruceMesh);
+            SpruceMesh = null;
         }
     }
 
@@ -195,6 +200,7 @@ namespace Rally.World
             int cells = (int)math.ceil(key.SizeM / ColliderCellM);
             var solid = new List<int4>[cells * cells];
             var tubes = new List<TunnelPiece>(64);
+            var spruceHouses = new List<(int, long)>();
             foreach (var (poly, nearRoad) in InOrder(features.Buildings, key, roads))
             {
                 if (set.Count >= MaxPerTile && !nearRoad) break;
@@ -273,7 +279,8 @@ namespace Rally.World
                 // Rally/House parameters (House.shader): the code, the trim, the eaves over the ground level, the storey height,
                 // the window spacing and the door. Gable ends add their rise per face below.
                 int cover = pitched ? style.Roof : HouseStyles.Membrane;
-                float wallCode = 4 * (int)style.Cladding + 32 * (int)style.Window + 1024 * style.Frame;
+                // + 2048 × the Christmas variant: candles and stars in some windows of homes in the season (ChristmasDecor).
+                float wallCode = 4 * (int)style.Cladding + 32 * (int)style.Window + 1024 * style.Frame + 2048 * ChristmasDecor.WindowVariant(poly.Id, style.Kind);
                 float trim = HouseStyles.TrimRgb(style);
                 float spacing = HouseStyles.WindowSpacing(style);
                 int doorEdge = HouseStyles.HasDoor(style) ? longest : -1;
@@ -353,9 +360,12 @@ namespace Rally.World
                 for (int i = 0; i < ring.Count; i++) rel[i] = ring[i] - c;
                 set.Rings.Add(rel);
                 set.Styles.Add(style);
+                if (ChristmasDecor.WantsSpruce(poly.Id, style.Kind)) spruceHouses.Add((set.Count, poly.Id));
                 set.Pads.Add(new CarveSegment { A = c, B = c, Ha = h, Hb = h, HalfWidth = math.max(length, width) / 2 + 1f, Shoulder = 6f });
                 set.Count++;
             }
+            ChristmasDecor.PlaceSpruces(spruceHouses, set.Boxes, key, roads, ground, slope, set.Spruces);
+            set.SpruceMesh = ChristmasDecor.BuildMesh(set.Spruces);
             if (b.Idx.Count > 0)
             {
                 // The mesh and the collider squares in steps of their own (a town tile's mesh is ~180 000 vertices).
@@ -610,6 +620,7 @@ namespace Rally.World
             var mr = go.AddComponent<MeshRenderer>();
             mr.sharedMaterial = material; mr.shadowCastingMode = ShadowCastingMode.On; mr.receiveShadows = true;
             set.Mesh.UploadMeshData(true);
+            ChristmasDecor.CreateObject(set.SpruceMesh, go.transform);   // shown in the Christmas season only
             if (colliders) { var steps = AddColliderSteps(set, go, double.PositiveInfinity); while (steps.MoveNext()) { } }
             return go;
         }

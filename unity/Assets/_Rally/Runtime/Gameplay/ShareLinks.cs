@@ -1,6 +1,8 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using Rally.Core;
+using Rally.Vehicle;
 
 namespace Rally.Gameplay
 {
@@ -9,8 +11,10 @@ namespace Rally.Gameplay
     ///   ?route=osrm:LAT,LON;LAT,LON;PROFILE   a stage OSRM routes between two picks (driving|cycling|foot)
     ///   ?route=demo:LAT,LON;LAT,LON           the game's own A* on the demo mountain
     ///   ?drive=LAT,LON                        free drive starting there (also how a car position is shared)
-    /// plus the Unity-only ?seed=HEX;LAT,LON for endless stages. Coordinates are rounded to 5 decimals
-    /// (about a metre); nothing else goes in the URL.
+    /// plus the Unity-only ?seed=HEX;LAT,LON for endless stages. Coordinates are rounded to 5 decimals (about a metre).
+    /// The rest of the game state follows the stage as <see cref="State"/> (unity/README.md "Links"): <c>&amp;at=</c> where the
+    /// car stands (SHARE only), <c>&amp;car= &amp;tyres= &amp;t= &amp;w= &amp;cam= &amp;gear= &amp;slide=</c>, and the device
+    /// preferences <c>&amp;quality= &amp;sound=</c> that are read but never written. JS clients read only the stage.
     /// </summary>
     public static class ShareLinks
     {
@@ -77,6 +81,158 @@ namespace Rally.Gameplay
             }
             if (kind == "demo") return new Link(Kind.Demo, a.Value, b.Value, "driving", 0);
             return null;
+        }
+
+        // ---- the game state after the stage ----
+
+        /// <summary><c>&amp;at=</c>: where the car stands and its heading in degrees clockwise from true north (null: along the road).</summary>
+        public readonly struct Spot
+        {
+            public readonly LatLon Pos;
+            public readonly double? Heading;
+            public Spot(LatLon pos, double? heading) { Pos = pos; Heading = heading; }
+        }
+
+        /// <summary>
+        /// Everything a link can say besides the stage; null = the link does not say (the player's saved setting stays).
+        /// <see cref="Camera"/> holds CameraRig.Mode's numbers (1 overhead, 2 chase, 3 seat).
+        /// </summary>
+        public struct State
+        {
+            public Spot? At;
+            public string Car;
+            public Tyres? Tyres;
+            public TimeChoice? Time;
+            public WeatherMode? Weather;
+            public int? Camera;
+            public bool? Manual;
+            public int? Sliding;
+            public QualityChoice? Quality;
+            public bool? Muted;
+        }
+
+        static readonly string[] Cameras = { "overhead", "chase", "seat" };
+        /// <summary>The keys the game writes (stage and state): an address bar refresh replaces these and keeps every other key (debug flags, gl=, quality=, sound=).</summary>
+        static readonly string[] Written = { "drive", "route", "seed", "at", "car", "tyres", "t", "w", "cam", "gear", "slide" };
+
+        /// <summary>
+        /// The state params of a query; a value that is not understood is left out (the saved setting stays) and described in
+        /// <paramref name="ignored"/> ("w=sunnyish"). The first of a repeated key counts, like the older per-setting readers.
+        /// </summary>
+        public static State ParseState(string query, List<string> ignored = null)
+        {
+            var s = new State();
+            var seen = new HashSet<string>();
+            foreach (var part in (query ?? "").TrimStart('?').Split('&'))
+            {
+                int eq = part.IndexOf('=');
+                if (eq <= 0) continue;
+                var key = part.Substring(0, eq);
+                if (!seen.Add(key)) continue;
+                var val = Uri.UnescapeDataString(part.Substring(eq + 1));
+                var v = val.Trim().ToLowerInvariant();
+                bool ok = true;
+                switch (key)
+                {
+                    case "at": s.At = ParseSpot(val); ok = s.At != null; break;
+                    case "car": s.Car = Array.Find(Garage.All, c => c.Id == v)?.Id; ok = s.Car != null; break;
+                    case "tyres": s.Tyres = WinterRoads.ParseTyres(v); ok = s.Tyres != null; break;
+                    case "t": s.Time = TimeChoice.Parse(val); ok = s.Time != null; break;
+                    case "w": s.Weather = WeatherChoice.Parse(v); ok = s.Weather != null; break;
+                    case "cam": { int i = Array.IndexOf(Cameras, v); if (i >= 0) s.Camera = i + 1; else ok = false; break; }
+                    case "gear": if (v == "auto" || v == "manual") s.Manual = v == "manual"; else ok = false; break;
+                    case "slide":
+                        if (int.TryParse(v, NumberStyles.None, CultureInfo.InvariantCulture, out var level) && level < GripMode.SlideLevels.Length) s.Sliding = level; else ok = false;
+                        break;
+                    case "quality": s.Quality = QualityLadder.Parse(v); ok = s.Quality != null; break;
+                    case "sound": if (v == "on" || v == "off") s.Muted = v == "off"; else ok = false; break;
+                    default: continue;   // the stage keys (Parse) and debug flags are not state
+                }
+                if (!ok) ignored?.Add($"{key}={val}");
+            }
+            return s;
+        }
+
+        /// <summary>"LAT,LON" or "LAT,LON,HEADING" (degrees, any turn, kept as 0-360), else null.</summary>
+        public static Spot? ParseSpot(string text)
+        {
+            if (string.IsNullOrEmpty(text)) return null;
+            var parts = text.Split(',');
+            if (parts.Length != 2 && parts.Length != 3) return null;
+            var p = ParsePair(parts[0] + "," + parts[1]);
+            if (p == null) return null;
+            if (parts.Length == 2) return new Spot(p.Value, null);
+            if (!double.TryParse(parts[2].Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var h) || double.IsNaN(h) || double.IsInfinity(h)) return null;
+            return new Spot(p.Value, (h % 360 + 360) % 360);
+        }
+
+        /// <summary>The stage's query (the formats above) followed by the state, in a fixed order, defaults of unsaved settings left out.</summary>
+        public static string Compose(in Link link, in State s)
+        {
+            string stage = link.Kind switch
+            {
+                Kind.Osrm => Osrm(link.A, link.B, link.Profile),
+                Kind.Demo => Demo(link.A, link.B),
+                Kind.Endless => Endless(link.Seed, link.A),
+                _ => Drive(link.A),
+            };
+            var q = new System.Text.StringBuilder(stage);
+            if (s.At is Spot at) q.Append("&at=").Append(Pair(at.Pos)).Append(at.Heading is double h ? "," + (Math.Round(h, MidpointRounding.AwayFromZero) % 360).ToString(CultureInfo.InvariantCulture) : "");
+            if (s.Car != null) q.Append("&car=").Append(s.Car);
+            if (s.Tyres is Tyres t) q.Append("&tyres=").Append(WinterRoads.ToQuery(t));
+            var time = s.Time?.ToQuery();
+            if (time != null) q.Append("&t=").Append(time);
+            if (s.Weather is WeatherMode w) q.Append("&w=").Append(WeatherChoice.ToQuery(w));
+            if (s.Camera is int c && c != 2 && c >= 1 && c <= 3) q.Append("&cam=").Append(Cameras[c - 1]);
+            if (s.Manual is bool m) q.Append("&gear=").Append(m ? "manual" : "auto");
+            if (s.Sliding is int sl) q.Append("&slide=").Append(sl.ToString(CultureInfo.InvariantCulture));
+            if (s.Quality is QualityChoice ql) q.Append("&quality=").Append(QualityLadder.ToStored(ql));
+            if (s.Muted is bool mu) q.Append("&sound=").Append(mu ? "off" : "on");
+            return q.ToString();
+        }
+
+        /// <summary>
+        /// The address bar: <paramref name="composed"/> (stage and state) followed by every key of <paramref name="current"/> the
+        /// game does not write (debug flags, <c>gl=</c>, a link's <c>quality=</c> or <c>sound=</c>), unchanged and in order.
+        /// </summary>
+        public static string Address(string current, string composed)
+        {
+            var q = new System.Text.StringBuilder(composed);
+            foreach (var part in (current ?? "").TrimStart('?').Split('&'))
+            {
+                if (part.Length == 0) continue;
+                int eq = part.IndexOf('=');
+                if (Array.IndexOf(Written, eq < 0 ? part : part.Substring(0, eq)) >= 0) continue;
+                q.Append(q.Length == 0 ? '?' : '&').Append(part);
+            }
+            return q.ToString();
+        }
+
+        /// <summary>The query without <paramref name="key"/> (a setting changed in SETTINGS no longer follows the link).</summary>
+        public static string Without(string query, string key)
+        {
+            var parts = new List<string>();
+            foreach (var part in (query ?? "").TrimStart('?').Split('&'))
+                if (part.Length > 0 && part != key && !part.StartsWith(key + "=", StringComparison.Ordinal)) parts.Add(part);
+            return parts.Count == 0 ? "" : "?" + string.Join("&", parts);
+        }
+
+        /// <summary>The car's yaw (radians clockwise from UTM grid north) for a true-north heading at <paramref name="p"/>.</summary>
+        public static float GridYaw(LatLon p, double headingDeg)
+        {
+            double h = headingDeg * Math.PI / 180.0, d = 50.0 / 111320.0;
+            var a = Proj.ToUtm(p);
+            var b = Proj.ToUtm(new LatLon(p.Lat + Math.Cos(h) * d, p.Lon + Math.Sin(h) * d / Math.Cos(p.Lat * Math.PI / 180.0)));
+            return (float)Math.Atan2(b.E - a.E, b.N - a.N);
+        }
+
+        /// <summary>The true-north heading (degrees, 0-360) of a car at <paramref name="p"/> with grid yaw <paramref name="yaw"/>: the inverse of <see cref="GridYaw"/>.</summary>
+        public static double TrueHeading(Utm33 p, float yaw)
+        {
+            var a = Proj.ToLatLon(p);
+            var b = Proj.ToLatLon(new Utm33(p.E + Math.Sin(yaw) * 50.0, p.N + Math.Cos(yaw) * 50.0));
+            double h = Math.Atan2((b.Lon - a.Lon) * Math.Cos(a.Lat * Math.PI / 180.0), b.Lat - a.Lat) * 180.0 / Math.PI;
+            return (h % 360 + 360) % 360;
         }
 
         /// <summary>parsePair(): "lat, lon" with sane ranges, else null.</summary>

@@ -64,7 +64,12 @@ namespace Rally.Geo
 
         public Task Put(CacheEntry entry)
         {
-            File.WriteAllBytes(Bin(entry.Key), entry.Value);
+            try { File.WriteAllBytes(Bin(entry.Key), entry.Value); }
+            catch (IOException e) when (DiskFull(e))
+            {
+                try { File.Delete(Bin(entry.Key)); } catch (Exception) { /* nothing more to free */ }
+                throw new CacheFullException("disk full: " + e.Message);
+            }
             string meta = Meta(entry.Key), pins = "";
             if (File.Exists(meta)) { try { pins = ReadPins(File.ReadAllLines(meta)); } catch (Exception) { /* a broken meta file has no pins */ } }
             WriteMeta(meta, entry, pins);
@@ -108,6 +113,19 @@ namespace Rally.Geo
         {
             File.Delete(Bin(key));
             File.Delete(Meta(key));
+            return Task.CompletedTask;
+        }
+
+        /// <summary>ERROR_HANDLE_DISK_FULL (39), ERROR_DISK_FULL (112) on Windows, ENOSPC (28) on Linux / macOS.</summary>
+        static bool DiskFull(IOException e)
+        {
+            int code = e.HResult & 0xFFFF;
+            return code == 39 || code == 112 || code == 28 || e.Message.IndexOf("space", StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
+        public Task DeleteMany(IReadOnlyList<string> keys)
+        {
+            foreach (var k in keys) { File.Delete(Bin(k)); File.Delete(Meta(k)); }
             return Task.CompletedTask;
         }
 

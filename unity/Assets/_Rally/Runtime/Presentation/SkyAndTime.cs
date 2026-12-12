@@ -66,6 +66,7 @@ namespace Rally.Presentation
         bool weatherShown;
 
         static readonly int WindowLightsId = Shader.PropertyToID("_WindowLights");   // Rally/House: share of windows lit (Core/WindowLights)
+        static readonly int XmasId = Shader.PropertyToID("_Xmas");   // Rally/House, Rally/GardenSpruce: (Christmas season amount, darkness) (Core/ChristmasSeason)
         static readonly int SunDirId = Shader.PropertyToID("_SunDir"), SunColorId = Shader.PropertyToID("_SunColor"), SkyDayId = Shader.PropertyToID("_SkyDay"), SkyDimId = Shader.PropertyToID("_SkyDim"), SceneDarkId = Shader.PropertyToID("_SceneDark"),
             CloudsId = Shader.PropertyToID("_Clouds"), Clouds2Id = Shader.PropertyToID("_Clouds2"),
             StarRotationId = Shader.PropertyToID("_StarRotation"), MoonId = Shader.PropertyToID("_Moon"), MoonLightId = Shader.PropertyToID("_MoonLight"),
@@ -152,7 +153,7 @@ namespace Rally.Presentation
                 RenderSettings.reflectionIntensity = s.Reflection;
             }
             RenderSettings.fogColor = s.FogColor;
-            if (DayFogDensity > 0f) RenderSettings.fogDensity = DayFogDensity * s.FogDensityScale;
+            if (DayFogDensity > 0f) RenderSettings.fogDensity = FarView.FogDensity(DayFogDensity, s.FogDensityScale, FarView.Active);   // clear air while the far terrain draws
             var c = s.Clouds;
             Shader.SetGlobalVector(CloudsId, new Vector4(c.Deck, c.Cirrus, c.Overcast, c.Stratus));
             Shader.SetGlobalVector(Clouds2Id, new Vector4(c.Grey, c.Veil, 0f, 0f));
@@ -172,6 +173,7 @@ namespace Rally.Presentation
             Shader.SetGlobalFloat(SkyDimId, s.SkyDim);
             Shader.SetGlobalFloat(SceneDarkId, 1f - s.Reflection);   // Rally/Water, Rally/Sign: their built-in day light fades
             Shader.SetGlobalFloat(WindowLightsId, Rally.Core.WindowLights.Share(OsloTime.ToLocal(utc), s.ExposureEv));   // lit windows after dark
+            Shader.SetGlobalVector(XmasId, new Vector4(Rally.Core.ChristmasSeason.Amount(OsloTime.ToLocal(utc)), Rally.Core.WindowLights.Darkness(s.ExposureEv), 0f, 0f));   // Christmas lights after dark
             if (exposure != null) exposure.postExposure.value = s.PostExposure;
         }
     }

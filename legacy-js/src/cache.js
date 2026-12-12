@@ -2,13 +2,15 @@
  * Local cache of everything the game fetches from the geodata services:
  * Kartverket DEM tiles, Overpass answers, NVDB signs and surfaces, SR16
  * forest images, OSRM routes and the map's OSM tiles. Entries live in
- * IndexedDB (ArrayBuffer, Blob or JSON) with a byte budget — at most 32 GB, keeping
- * 10 % of the browser quota free — and the least recently used entries are evicted first. A hit
+ * IndexedDB (ArrayBuffer, Blob or JSON) and stay there (owner, 2026-12-11: "not removed unless versioning requires it
+ * or user asks for it"): nothing is evicted, and the database is shared with the Unity game on the same origin, so this
+ * code never deletes an entry except on the player's CLEAR. At the write limit (32 GB at most, 10 % of the browser quota
+ * kept free) or when the browser refuses a write (QuotaExceededError) the cache is full: answers are used, not stored. A hit
  * never touches the network, which is both the speed-up and the resilience:
  * a place driven once keeps working when a service is down.
  *
- * `createCache(backend)` takes any store with get/put/delete/listByAge/
- * clear/bytes so the logic is testable without a browser.
+ * `createCache(backend)` takes any store with get/put/listByAge/clear (no per-key delete: nothing is
+ * removed but by the player's CLEAR), so the logic is testable without a browser.
  */
 import { logger } from './log.js';
 
@@ -42,7 +44,12 @@ async function browserEstimate() {
 }
 const DB_NAME = 'rally-cache';
 const STORE = 'entries';
-const TOUCH_EVERY = 60000;                     // ms between LRU timestamp updates of one entry
+const TOUCH_EVERY = 60000;                     // ms between "last used" timestamp updates of one entry
+
+/** A store refusal for lack of room (QuotaExceededError in Chrome, Firefox and Safari). */
+export function isQuotaError(error) {
+  return /quota/i.test(`${error?.name || ''} ${error?.message || ''}`);
+}
 
 /** Size in bytes of a value as stored. */
 export function sizeOf(value) {
@@ -89,11 +96,21 @@ export function indexedDbBackend() {
     const store = db.transaction(STORE, mode).objectStore(STORE);
     return fn(store);
   };
+  /** A write counts once committed: a full store lets the request succeed and aborts the commit with QuotaExceededError. */
+  const write = async (fn) => {
+    const db = await dbPromise;
+    if (!db) return undefined;
+    return new Promise((resolve, reject) => {
+      const t = db.transaction(STORE, 'readwrite');
+      t.oncomplete = () => resolve();
+      t.onabort = () => reject(t.error || new Error('IndexedDB write aborted'));
+      try { fn(t.objectStore(STORE)); } catch (error) { reject(error); try { t.abort(); } catch { /* over */ } }
+    });
+  };
   return {
     available: () => dbPromise.then((db) => Boolean(db)),
     get: (key) => tx('readonly', (s) => request(s.get(key))),
-    put: (entry) => tx('readwrite', (s) => request(s.put(entry))),
-    delete: (key) => tx('readwrite', (s) => request(s.delete(key))),
+    put: (entry) => write((s) => s.put(entry)),
     clear: () => tx('readwrite', (s) => request(s.clear())),
     /** All entries' { key, size, at }, oldest first (no values: cheap). */
     listByAge: () => tx('readonly', (s) => new Promise((resolve, reject) => {
@@ -110,14 +127,23 @@ export function indexedDbBackend() {
   };
 }
 
-/** An in-memory store with the same shape (tests, or no IndexedDB). */
-export function memoryBackend() {
+/** An in-memory store with the same shape (tests, or no IndexedDB); `quota` (bytes) makes a put past it throw like a full IndexedDB. */
+export function memoryBackend({ quota = -1 } = {}) {
   const map = new Map();
+  let puts = 0;
   return {
     available: async () => true,
     get: async (key) => map.get(key),
-    put: async (entry) => { map.set(entry.key, entry); },
-    delete: async (key) => { map.delete(key); },
+    get putsTried() { return puts; },
+    put: async (entry) => {
+      puts++;
+      if (quota >= 0) {
+        let used = 0;
+        for (const e of map.values()) if (e.key !== entry.key) used += e.size || 0;
+        if (used + (entry.size || 0) > quota) { const e = new Error('test quota'); e.name = 'QuotaExceededError'; throw e; }
+      }
+      map.set(entry.key, entry);
+    },
     clear: async () => { map.clear(); },
     listByAge: async () => [...map.values()].map(({ key, size, at, kind }) => ({ key, size, at, kind })).sort((a, b) => a.at - b.at),
   };
@@ -128,8 +154,8 @@ export function memoryBackend() {
  * ------------------------------------------------------------------ */
 export function createCache(backend, { budget = DEFAULT_BUDGET, now = Date.now, estimate = null } = {}) {
   let bytes = null;          // running total, counted on first use
-  let evicting = null;
   let disabled = false;
+  let full = false, quotaHit = false, fullSince = 0;
   let lastRoomCheck = -Infinity;
   let writtenSinceCheck = 0;
   let checkingRoom = null;
@@ -142,25 +168,19 @@ export function createCache(backend, { budget = DEFAULT_BUDGET, now = Date.now, 
     return bytes;
   }
 
-  async function evict() {
-    if (evicting) return evicting;
-    evicting = (async () => {
-      const list = (await backend.listByAge()) || [];
-      let sum = list.reduce((s, e) => s + (e.size || 0), 0);
-      let dropped = 0;
-      for (const e of list) {
-        if (sum <= budget) break;
-        await backend.delete(e.key);
-        sum -= e.size || 0;
-        dropped++;
-      }
-      bytes = sum;
-      if (dropped) log.info(`evicted ${dropped} entries, ${(sum / 1048576).toFixed(0)} MB kept`);
-    })().finally(() => { evicting = null; });
-    return evicting;
+  function markFull(why, quota) {
+    quotaHit = quotaHit || quota;
+    if (full) return;
+    full = true; fullSince = now();
+    log.warn(`${why}: new map data is used but not stored, nothing stored is deleted (CLEAR frees room)`);
   }
 
-  /** Measure the room (estimate()) and set the budget from it; evicts when the room shrank. */
+  function checkLimit(ours) {
+    if (ours >= budget) markFull(`write limit ${(budget / 1024 ** 3).toFixed(1)} GB reached`, false);
+    else if (full && !quotaHit) { full = false; log.info('room again, storing new map data'); }
+  }
+
+  /** Measure the room (estimate()) and set the write limit from it; writing stops (nothing is deleted) when the room shrank. */
   async function refreshBudget() {
     if (!estimate || disabled) return budget;
     if (checkingRoom) return checkingRoom;
@@ -176,7 +196,8 @@ export function createCache(backend, { budget = DEFAULT_BUDGET, now = Date.now, 
           log.info(`budget ${(next / 1024 ** 3).toFixed(1)} GB (${why}; at most 32 GB)`);
         }
         budget = next;
-        if (ours > budget) await evict();
+        if (quotaHit && ours < budget && now() - fullSince >= RECHECK_MS) quotaHit = false;   // try writing again
+        checkLimit(ours);
       } catch (error) {
         log.debug(`could not measure the storage room: ${error.message}`);
       }
@@ -187,7 +208,10 @@ export function createCache(backend, { budget = DEFAULT_BUDGET, now = Date.now, 
 
   const cache = {
     get budget() { return budget; },
-    setBudget(b) { budget = Math.max(0, b); return evict(); },
+    /** True while new answers are not stored (write limit reached, or the store had no room). */
+    get full() { return full; },
+    /** Set the write limit; nothing is deleted when the cache already holds more. */
+    async setBudget(b) { budget = Math.max(0, b); if (bytes != null) checkLimit(bytes); },
     refreshBudget,
 
     /** The cached value for `key`, or `loader()`'s result after storing it. */
@@ -204,21 +228,24 @@ export function createCache(backend, { budget = DEFAULT_BUDGET, now = Date.now, 
         }
         if (hit) {
           const t = now();
-          if (t - (hit.at || 0) > TOUCH_EVERY) backend.put({ ...hit, at: t }).catch(() => {});
+          if (t - (hit.at || 0) > TOUCH_EVERY && !full) backend.put({ ...hit, at: t }).catch(() => {});
           return hit.value;
         }
         const value = await loader();
         if (value == null) return value;
         const size = sizeOf(value);
+        if (full) return value;                                   // no room: played from the network, not stored
         try {
+          const ours = await total();
+          if (ours + size > budget) { markFull(`write limit ${(budget / 1024 ** 3).toFixed(1)} GB reached`, false); return value; }
           await backend.put({ key, kind, value, size, at: now() });
-          bytes = (await total()) + size;
+          bytes = ours + size;
           writtenSinceCheck += size;
           // Other data fills the disk too: measure again every few minutes and every 256 MB written.
           if (estimate && (writtenSinceCheck >= RECHECK_BYTES || now() - lastRoomCheck >= RECHECK_MS)) await refreshBudget();
-          else if (bytes > budget) evict();
         } catch (error) {
-          log.debug(`cache write skipped for ${kind}: ${error.message}`);
+          if (isQuotaError(error)) markFull('browser storage full', true);
+          else log.debug(`cache write skipped for ${kind}: ${error.message}`);
         }
         return value;
       })().finally(() => pending.delete(key));
@@ -231,12 +258,14 @@ export function createCache(backend, { budget = DEFAULT_BUDGET, now = Date.now, 
       const byKind = {};
       for (const e of list) byKind[e.kind] = (byKind[e.kind] || 0) + (e.size || 0);
       bytes = list.reduce((s, e) => s + (e.size || 0), 0);
-      return { entries: list.length, bytes, budget, byKind };
+      return { entries: list.length, bytes, budget, byKind, full };
     },
 
+    /** The player's CLEAR: the only deletion this cache makes (the shared database's Unity entries go too). */
     async clear() {
       await backend.clear();
       bytes = 0;
+      full = quotaHit = false;
     },
   };
   return cache;

@@ -24,6 +24,11 @@ namespace Rally.Vehicle
         public const float SubstepDt = 1f / 120f;      // car.js:942
         public const float WaterDrag = 0.22f;          // car.js:32 — v² drag per metre of wetted depth (m⁻¹)
         public const float WaterDragMax = 16f;         // car.js:33 — m/s²: deep water stops a car hard, not instantly
+        /// <summary>
+        /// The speed-proportional loss (1/s) on lake ice instead of the road's 0.02: the road's scrub alone slows a car rolling at
+        /// 80 km/h by 0.44 m/s², more than summer tyres can brake on ice (μ 0.07, 0.7 m/s²); on ice the tyres hardly scrub.
+        /// </summary>
+        public const float IceScrub = 0.004f;
         public const float OffroadMaxSpeed = 50f / 3.6f; // car.js:34 — the JS cars' rough-ground limit; per car now: CarSpec.OffroadMax
         public const float SinkDepth = 1.3f;           // car.js:35 — roof under: the engine is dead
         public const float SinkTime = 2.5f;            // car.js:36 — seconds under before the car is fished out
@@ -248,7 +253,7 @@ namespace Rally.Vehicle
             if (s.Damage.Wrecked) return "ENGINE DEAD";
             float kmh = s.Speed * 3.6f;
             if (s.WaterDepth > 0.3f) return "WATER - DRAG";
-            if (!s.OnRoad) return FormattableString.Invariant($"OFF ROAD - MAX {spec.OffroadMax * 3.6f:0} KM/H");
+            if (Rough(s)) return FormattableString.Invariant($"OFF ROAD - MAX {spec.OffroadMax * 3.6f:0} KM/H");
             int flats = s.Damage.FlatCount;
             if (flats > 0 && FlatSpeedCap(s.Damage) < DamageSpeedCapHealthy * (1f - s.Damage.Engine))
                 return FormattableString.Invariant($"{(flats == 1 ? "FLAT TYRE" : $"{flats} FLAT TYRES")} - MAX {FlatSpeedCap(s.Damage) * 3.6f:0} KM/H - PULLS");
@@ -317,7 +322,7 @@ namespace Rally.Vehicle
                 if (s.Damage.Engine >= 1f) s.Damage.Wrecked = true;
             }
             // Rough ground wears the suspension and the body per metre driven, more at speed (CarDamage.WearOffroad).
-            if (!s.OnRoad && s.Grounded && s.Speed > 0.5f) s.Damage.WearOffroad(s.Speed * dt, s.Speed, ref s.Random);
+            if (Rough(s) && s.Grounded && s.Speed > 0.5f) s.Damage.WearOffroad(s.Speed * dt, s.Speed, ref s.Random);
             float health = s.Damage.Wrecked ? 0f : 1f - 0.6f * s.Damage.Engine;
             // Damage: a sick engine misfires under throttle — short power cuts, more often the worse it is (CarExhaust pops on each).
             if (s.Misfire > 0f) s.Misfire = math.max(0f, s.Misfire - dt);
@@ -379,6 +384,7 @@ namespace Rally.Vehicle
             s.Steer = Damp(s.Steer, steerTarget, 12f * (1f - 0.5f * s.Damage.Steering), dt);
 
             RouteQuery q = default;
+            Surface here;   // what the ground says under the car's centre
             bool hasRoute = route != null;
             float half = 0f;
             if (hasRoute)
@@ -394,7 +400,7 @@ namespace Rally.Vehicle
                 // or the right lane of a two-lane road or a parallel road counted as rough ground and held the car at 50 km/h.
                 // And the drawn road says what it is made of: the stage line only knows the stage's default (gravel), so on every
                 // asphalt road of a stage — Nestunnelen too — the car read GRAVEL and was held to the gravel 120 km/h.
-                var gs = ground.SurfaceAt(s.Pos.xz);
+                var gs = here = ground.SurfaceAt(s.Pos.xz);
                 if (gs != Surface.Asphalt && gs != Surface.Gravel) gs = InnerWheelSurface(s, spec, ground);
                 if (gs == Surface.Asphalt || gs == Surface.Gravel) { s.OnRoad = true; q.Surface = gs; }
                 s.Progress = q.Progress;
@@ -405,11 +411,13 @@ namespace Rally.Vehicle
                 s.OnRoad = false;
                 s.Progress = 0f;
                 s.RoadLift = 0f;
+                here = ground.SurfaceAt(s.Pos.xz);
             }
 
             // Before the frozen return: a car waiting on the start line (countdown) shows the surface it stands on, not the
             // Offroad it was created with (the HUD read GRAVEL there: on the road, and not asphalt).
             s.SurfaceKind = s.OnRoad ? q.Surface : Surface.Offroad;   // car.js:944 (water counts as the gravel fallback)
+            if (!s.OnRoad && IsLakeIce(here)) s.SurfaceKind = here;    // a frozen lake: smooth, but still off the stage's road
 
             if (input.Frozen)
             {
@@ -458,6 +466,12 @@ namespace Rally.Vehicle
             UpdateVisual(ref s, spec, ground, dt);
             UpdateWater(ref s, spec, ground, route, dt, speed);
         }
+
+        /// <summary>A frozen lake (TileWorld.SurfaceAt): bare or snow-covered lake ice.</summary>
+        public static bool IsLakeIce(Surface kind) => kind == Surface.Ice || kind == Surface.SnowyIce;
+
+        /// <summary>Rough ground: off the road and not on lake ice (the rough-ground speed limit, drag and wear; the off-road penalty counts OnRoad alone).</summary>
+        public static bool Rough(in CarState s) => !s.OnRoad && !IsLakeIce(s.SurfaceKind);
 
         /// <summary>
         /// The surface under the front and rear wheel on one side: the side nearer the road when the centre is just off it
@@ -529,7 +543,7 @@ namespace Rally.Vehicle
                 float maxDrive = math.max(grip * spinLoss, holdF);
                 float driveAccel = math.clamp(drivetrain.DriveForce / spec.Mass, -maxDrive, maxDrive);
                 // Off the road the ground takes the power: no drive past the car's rough-ground speed (car.js:1031, 50 km/h there).
-                if (!s.OnRoad && math.abs(vF) >= spec.OffroadMax && Sign(driveAccel) == Sign(vF)) driveAccel = 0f;
+                if (Rough(s) && math.abs(vF) >= spec.OffroadMax && Sign(driveAccel) == Sign(vF)) driveAccel = 0f;
                 // Damage: a sick engine runs out of breath early.
                 float damageCap = DamageSpeedCapHealthy * (1f - s.Damage.Engine);
                 if (math.abs(vF) >= damageCap && Sign(driveAccel) == Sign(vF)) driveAccel = 0f;
@@ -553,8 +567,8 @@ namespace Rally.Vehicle
                 // Rolling resistance, aero drag and the extra cost of rough ground.
                 vF -= Sign(vF) * surface.Rolling * h;
                 vF -= vF * math.abs(vF) * surface.Drag * spec.Aero * h;   // per car: CarSpec.Aero
-                vF -= vF * (s.OnRoad ? 0.02f : 0.12f) * h;
-                if (!s.OnRoad)
+                vF -= vF * (Rough(s) ? 0.12f : IsLakeIce(s.SurfaceKind) ? IceScrub : 0.02f) * h;
+                if (Rough(s))
                 {
                     // Rough ground bleeds off anything above the car's rough-ground speed (downhill, or arriving fast from the road).
                     float over = math.abs(vF) - spec.OffroadMax;
@@ -908,6 +922,24 @@ namespace Rally.Vehicle
             return -vn;
         }
 
+        /// <summary>
+        /// The car's share of an animal hit (owner 2026-12-11): a killed animal is carried along, a perfectly inelastic
+        /// knock, so the car keeps M/(M+m) of its speed (a 1 180 kg car and a 500 kg moose: 70 %, a 380 kg muskox: 76 %);
+        /// a nudge at walking pace only <see cref="NudgeShare"/> of that loss. Returns the share of speed kept.
+        /// </summary>
+        public static float ApplyAnimalHit(ref CarState s, float carMass, float animalMass, bool fatal)
+        {
+            float loss = animalMass / (carMass + animalMass) * (fatal ? 1f : NudgeShare);
+            float keep = 1f - loss;
+            s.Vel *= keep;
+            s.YawVel *= keep;
+            SyncBodyVelocity(ref s);
+            return keep;
+        }
+
+        /// <summary>The part of the inelastic speed loss a nudge (an animal staggered, not killed) costs.</summary>
+        public const float NudgeShare = 0.15f;
+
         /// <summary>Re-project the world velocity onto the body axes after an external change to Vel (a PhysX push-out).</summary>
         public static void SyncBodyVelocity(ref CarState s)
         {
@@ -1091,6 +1123,7 @@ namespace Rally.Vehicle
         /// </summary>
         public static bool WantDust(in CarState s)
         {
+            if (IsLakeIce(s.SurfaceKind)) return false;   // no tyre smoke off lake ice (CarPowder throws the snow)
             var surface = TyreGrip.Apply(SurfaceModel.For(s.SurfaceKind), s.SurfaceKind, s.Winter, s.Tyres);   // no dust off snow or ice
             bool sliding = s.Drifting || s.HandbrakeOn;
             return s.Grounded && s.Speed > 5f

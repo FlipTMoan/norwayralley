@@ -86,8 +86,8 @@ namespace Rally.Tests.World
         public void Query_AsksForTheLinkRoads_UnderANewCacheKey()
         {
             var b = new LatLonBounds(59, 6, 59.02, 6.04);
-            StringAssert.Contains("|motorway_link|trunk_link|primary_link|secondary_link|tertiary_link)$", OverpassQuery.BuildRoads(b));
-            StringAssert.StartsWith("osmroads2:", OverpassQuery.RoadsCacheKey(b), "answers cached without the links (overpass1/2) or the width tags (osmroads1) are not reused");
+            StringAssert.Contains("|motorway_link|trunk_link|primary_link|secondary_link|tertiary_link|", OverpassQuery.BuildRoads(b));
+            StringAssert.StartsWith("osmroads3:", OverpassQuery.RoadsCacheKey(b), "answers cached without the links (overpass1/2), the width tags (osmroads1) or the new road types (osmroads2) are not reused");
         }
 
         // ---- link roads ------------------------------------------------------------------------------------------

@@ -52,15 +52,20 @@ namespace Rally.Roads
         public int Oneway;
         /// <summary>A roundabout ring (<c>junction=roundabout|circular</c>, or a closed way under 400 m): no centre line, its entries give way.</summary>
         public bool Roundabout;
+        /// <summary>How the surface is drawn (<see cref="RoadMarkings.StyleOf"/>): <see cref="RoadMarkings.PlainBit"/> no lines or wheel tracks (a
+        /// pedestrian street), <see cref="RoadMarkings.SettsBit"/> setts / paving stones; ORed into the marking code Rally/Road reads.</summary>
+        public int Style;
     }
 
     /// <summary>A junction polygon as the car's ground and the carve need it (from <see cref="RibbonMesh.LastJunctionSurfaces"/>, the tile
-    /// that owns the node): its drawn triangles but the skirts (three points and heights each, lift included), its material, and its kerb
-    /// lines with their surface heights.</summary>
+    /// that owns the node): its drawn triangles but the skirts (<see cref="Tri"/>: three corners each into <see cref="TriP"/> / <see cref="TriY"/>,
+    /// the points and heights, lift included, each corner once), its material, and its kerb lines with their surface heights.</summary>
     public sealed class JunctionPatch
     {
         public double2 At; public bool Paved;
-        public double2[] TriP; public float[] TriY;
+        /// <summary>Indexed since 2026-12-12: three points and heights per triangle took ~60 bytes a triangle, and a car park's 3 m mesh shares
+        /// each corner among ~6 triangles (Oslo centre: 1.7–2.3 M triangles, ~0.1 GB of the heap; tasks/road_types_20261211.md).</summary>
+        public double2[] TriP; public float[] TriY; public int[] Tri;
         public double2[][] KerbP; public float[][] KerbY;
     }
 
@@ -379,7 +384,8 @@ namespace Rally.Roads
         public static long NodeKey(Utm33 p) => ((long)math.round(p.E * 100) << 32) ^ (uint)(long)math.round(p.N * 100);
         static long LinkKey(long from, long to) => unchecked((long)((ulong)from * 0x9E3779B97F4A7C15UL)) ^ to;
 
-        /// <summary>RoadWalk's road class: 0 motorway/trunk … 4 minor roads, 5 tracks; a <c>*_link</c> is its road's class.</summary>
+        /// <summary>RoadWalk's road class: 0 motorway/trunk … 4 minor roads, 5 tracks; a <c>*_link</c> is its road's class. A pedestrian street
+        /// ranks with the tracks: under every street it meets (the street runs through the junction, the pedestrian street is its side arm).</summary>
         public static byte ClassOf(string kind)
         {
             switch (kind)
@@ -388,19 +394,25 @@ namespace Rally.Roads
                 case "primary": case "primary_link": return 1;
                 case "secondary": case "secondary_link": return 2;
                 case "tertiary": case "tertiary_link": return 3;
-                case "track": return 5;
+                case "track": case "pedestrian": return 5;
                 default: return 4;
             }
         }
 
-        /// <summary>Never part of a stage: motorways and their ramps, private roads (RoadWalk skips Barred links). Tunnels are drawn and driven now: allowed.</summary>
+        /// <summary>Never part of a stage: motorways and their ramps, private roads (RoadWalk skips Barred links), and the streets closed to cars:
+        /// pedestrian streets, busways, race tracks and roads where motor vehicles may not go (<c>motor_vehicle|motorcar|vehicle = no|private</c>: bus and
+        /// taxi streets). All are drawn and can be driven in free drive (tasks/road_types_20261211.md). Tunnels are drawn and driven now: allowed.</summary>
         public static bool IsBarred(Dictionary<string, string> tags)
         {
             if (tags == null) return false;
             if (tags.TryGetValue("access", out var a) && (a == "private" || a == "no")) return true;
             if (tags.TryGetValue("motorroad", out var m) && m == "yes") return true;
-            return tags.TryGetValue("highway", out var k) && (k == "motorway" || k == "trunk" || k == "motorway_link" || k == "trunk_link");
+            foreach (var key in ClosedToCarsKeys)
+                if (tags.TryGetValue(key, out var v) && (v == "no" || v == "private")) return true;
+            return tags.TryGetValue("highway", out var k) && (k == "motorway" || k == "trunk" || k == "motorway_link" || k == "trunk_link" || k == "pedestrian" || k == "busway" || k == "raceway");
         }
+
+        static readonly string[] ClosedToCarsKeys = { "motor_vehicle", "motorcar", "vehicle" };
 
         /// <summary>The box to ask NVDB for a tile's surfaces: the padded tile plus the match distance, so every ribbon sample sees its polyline.</summary>
         public static Bounds25833 SurfaceQueryBounds(TileKey key)
@@ -546,7 +558,7 @@ namespace Rally.Roads
                             if (shared != null)
                                 foreach (var (nk, ns) in shared)
                                     if (ns >= run[0].S - 0.01f && ns <= run[run.Count - 1].S + 0.01f) (runNodes ??= new List<(long, float)>(2)).Add((nk, ns));
-                            var line = new RoadPolyline { Id = way.Id, Name = name, Kind = kind, Lanes = runLanes, Paved = runPaved, Samples = run, Length = run[run.Count - 1].S - run[0].S, WayLength = wayLength, Nodes = runNodes, Kmh = kmh, Oneway = oneway, Roundabout = ring };
+                            var line = new RoadPolyline { Id = way.Id, Name = name, Kind = kind, Lanes = runLanes, Paved = runPaved, Samples = run, Length = run[run.Count - 1].S - run[0].S, WayLength = wayLength, Nodes = runNodes, Kmh = kmh, Oneway = oneway, Roundabout = ring, Style = RoadMarkings.StyleOf(way.Tags, runPaved) };
                             lines.Add(line);
                             for (int k = 0; k + 1 < run.Count; k++)
                             {
@@ -753,7 +765,8 @@ namespace Rally.Roads
             {
                 case "yes": case "true": case "1": return 1;
                 case "-1": case "reverse": return -1;
-                default: return 0;
+                case "no": return 0;
+                default: return way.Kind == "raceway" ? 1 : 0;   // a race track is driven one way: no centre line
             }
         }
 
@@ -1227,12 +1240,13 @@ namespace Rally.Roads
         readonly HashSet<TileKey> complete = new HashSet<TileKey>();
 
         /// <summary>
-        /// The junction-to-junction link nearest to a point within <paramref name="limit"/> m (barred links skipped),
+        /// The junction-to-junction link nearest to a point within <paramref name="limit"/> m (barred links skipped unless
+        /// <paramref name="withBarred"/>: free drive's animals plan trunk roads like the E6 too),
         /// with the index of its closest graded sample. An endless stage starts here rather than at the nearest
         /// junction node: on a long rural road the junctions can be kilometres apart while the road is metres away.
         /// One pass over every link, so call it once per stage, not per frame.
         /// </summary>
-        public RoadLink NearestLink(Utm33 p, double limit, out int sample)
+        public RoadLink NearestLink(Utm33 p, double limit, out int sample, bool withBarred = false)
         {
             RoadLink best = null; sample = 0;
             double bestD = limit * limit;
@@ -1240,7 +1254,7 @@ namespace Rally.Roads
             foreach (var r in linkRefs.Values)
             {
                 var l = r.fwd;
-                if (l.Barred) continue;
+                if (l.Barred && !withBarred) continue;
                 for (int i = 0; i < l.Points.Count; i++)
                 {
                     double d = math.distancesq(l.Points[i], q);
@@ -1460,7 +1474,7 @@ namespace Rally.Roads
                 var gone = new HashSet<JunctionPatch>(old);
                 var cells = new HashSet<long>(LongKeys.Comparer);
                 foreach (var jp in old)
-                    for (int t = 0; t + 2 < jp.TriP.Length; t += 3) TriCells(jp, t, cells);
+                    for (int t = 0; t + 2 < jp.Tri.Length; t += 3) TriCells(jp, t, cells);
                 foreach (var c in cells)
                     if (patchTris.TryGetValue(c, out var l) && l.RemoveAll(e => gone.Contains(e.p)) > 0 && l.Count == 0) patchTris.Remove(c);
                 foreach (var l in patchKerbs.Values) l.RemoveAll(e => gone.Contains(e.p));
@@ -1470,7 +1484,7 @@ namespace Rally.Roads
             patchesByTile[key] = list;
             foreach (var jp in list)
             {
-                for (int t = 0; t + 2 < jp.TriP.Length; t += 3)
+                for (int t = 0; t + 2 < jp.Tri.Length; t += 3)
                 {
                     triCells.Clear();
                     TriCells(jp, t, triCells);
@@ -1496,7 +1510,8 @@ namespace Rally.Roads
         /// <summary>The <see cref="TriCell"/> cells the box of triangle <paramref name="t"/> of a patch overlaps.</summary>
         static void TriCells(JunctionPatch jp, int t, ICollection<long> cells)
         {
-            double2 lo = math.min(jp.TriP[t], math.min(jp.TriP[t + 1], jp.TriP[t + 2])), hi = math.max(jp.TriP[t], math.max(jp.TriP[t + 1], jp.TriP[t + 2]));
+            double2 p0 = jp.TriP[jp.Tri[t]], p1 = jp.TriP[jp.Tri[t + 1]], p2 = jp.TriP[jp.Tri[t + 2]];
+            double2 lo = math.min(p0, math.min(p1, p2)), hi = math.max(p0, math.max(p1, p2));
             for (int bx = (int)math.floor(lo.x / TriCell); bx <= (int)math.floor(hi.x / TriCell); bx++)
                 for (int bz = (int)math.floor(lo.y / TriCell); bz <= (int)math.floor(hi.y / TriCell); bz++)
                     cells.Add(Key(bx, bz));
@@ -1507,18 +1522,22 @@ namespace Rally.Roads
             y = 0; surface = Surface.Offroad;
             if (patchTris.Count == 0 || !patchTris.TryGetValue(Key((int)math.floor(p.E / TriCell), (int)math.floor(p.N / TriCell)), out var l)) return false;
             var q = new double2(p.E, p.N);
+            bool found = false;
             foreach (var (jp, t) in l)
             {
-                double2 a = jp.TriP[t], v0 = jp.TriP[t + 1] - a, v1 = jp.TriP[t + 2] - a, v2 = q - a;
+                int c0 = jp.Tri[t], c1 = jp.Tri[t + 1], c2 = jp.Tri[t + 2];
+                double2 a = jp.TriP[c0], v0 = jp.TriP[c1] - a, v1 = jp.TriP[c2] - a, v2 = q - a;
                 double den = v0.x * v1.y - v1.x * v0.y;
                 if (math.abs(den) < 1e-12) continue;
                 double w1 = (v2.x * v1.y - v1.x * v2.y) / den, w2 = (v0.x * v2.y - v2.x * v0.y) / den, w0 = 1 - w1 - w2;
                 if (w0 < -1e-9 || w1 < -1e-9 || w2 < -1e-9) continue;
-                y = (float)(w0 * jp.TriY[t] + w1 * jp.TriY[t + 1] + w2 * jp.TriY[t + 2]);
-                surface = jp.Paved ? Surface.Asphalt : Surface.Gravel;
-                return true;
+                // Where two polygons lie on each other (a car park over a junction piece's shoulder ring), the higher one is the one drawn
+                // (tasks/road_types_20261211.md): the car takes that one. Before the paved areas the first hit was returned.
+                float yt = (float)(w0 * jp.TriY[c0] + w1 * jp.TriY[c1] + w2 * jp.TriY[c2]);
+                if (found && yt <= y) continue;
+                y = yt; surface = jp.Paved ? Surface.Asphalt : Surface.Gravel; found = true;
             }
-            return false;
+            return found;
         }
 
         public bool NearestJunctionKerb(Utm33 p, double limit, out double distance, out float terraceY)

@@ -2,7 +2,7 @@ using Unity.Mathematics;
 
 namespace Rally.Actors
 {
-    public enum ActorState : byte { Idle, Cross, Bound, Stand, Graze, Hit, Done }
+    public enum ActorState : byte { Idle, Cross, Bound, Stand, Graze, Hit, Done, Dead }
 
     /// <summary>
     /// A pure-C# animal by the road. It waits on its verge (a moose hidden in the trees, a muskox herd grazing on the open
@@ -11,6 +11,11 @@ namespace Rally.Actors
     /// into the road, walks in and stands, or (a grazing muskox herd) bunches up round its centre and faces the car. A fast
     /// car close by makes it flee: a moose bounds across, a muskox gallops across or away from the road. Leaps are
     /// ballistic: <see cref="Height"/> follows a parabola from take-off to landing (g = 9.81). No NavMesh: straight lines.
+    /// Struck at <see cref="KillSpeed"/> or more it dies (owner 2026-12-11: "it should splat blood and die on the ground"):
+    /// thrown along the car's travel, deflected to the side it was struck on, a short hop, a slide to rest, falling onto its
+    /// side over <see cref="FallTime"/>; it then lies there (<see cref="Resting"/>) and a car driving into it gets one
+    /// <see cref="Bumped"/> per pass. Slower, a nudge: it staggers a step and flees. <see cref="Scatter"/> sends it away from
+    /// a herd member's death.
     /// </summary>
     public sealed class CrossingActor
     {
@@ -19,6 +24,13 @@ namespace Rally.Actors
         public const float BigLeapApex = 1.1f;   // m, the moose's leap over the ditch into the road
         public const float TrotSpeed = 4f;       // m/s, a moose to the take-off point
         public const float PanicDistance = 25f;  // m: a car this close and faster than 5 m/s makes it flee
+        public const float KillSpeed = 15f / 3.6f; // m/s: struck at this or faster it dies; slower it staggers and flees
+        public const float CarMass = 1300f;      // kg, a rally car with crew, for the throw (momentum shared on impact)
+        public const float MaxThrow = 14f;       // m/s, the fastest a body is thrown (~18 m all told)
+        public const float ThrowApex = 0.4f;     // m, the hop of a body thrown at 15 m/s or more
+        public const float SlideFriction = 1f;   // a body tumbling and sliding on the ground (× g)
+        public const float FallTime = 0.7f;      // s from the blow to lying on its side
+        public const float BumpSpeed = 2f;       // m/s: a car driving into the body faster than this feels it
 
         public readonly ActorSpec Spec;
         public readonly SpawnPlan Plan;
@@ -28,7 +40,18 @@ namespace Rally.Actors
         public float Height;                // m above the ground (leaps)
         public float Heading;               // rad, car yaw sense
         public float Speed;                 // m/s over the ground, for the animation
-        public float HitSpeed;              // car speed at impact, for the penalty
+        public float HitSpeed;              // car speed at impact (or at the last bump into the body)
+        public bool Dead => State == ActorState.Dead;
+        /// <summary>0..1 through the fall onto its side, −1 alive.</summary>
+        public float FallPhase => Dead ? math.saturate(fallT / FallTime) : -1f;
+        /// <summary>The side it falls onto: +1 its left side (the right side up), −1 its right side.</summary>
+        public float FallSide = 1f;
+        /// <summary>Dead, fallen and no longer sliding: lying where it will stay.</summary>
+        public bool Resting { get; private set; }
+        /// <summary>True on the update a car drove into the resting body (once per pass).</summary>
+        public bool Bumped { get; private set; }
+        /// <summary>Where the car struck it (planar), for the blood.</summary>
+        public float2 HitPoint { get; private set; }
         public float2 CarPos;               // the car at the last update (the animal watches it)
         /// <summary>0..1 through the current leap, −1 on the ground.</summary>
         public float LeapPhase => inLeap ? math.saturate(leapT / leapDur) : -1f;
@@ -38,7 +61,9 @@ namespace Rally.Actors
         float2 end, target;
         float2 leapFrom, leapTo;
         float leapT, leapDur, leapApex, moveSpeed, timer;
-        bool inLeap, hitOnce, triggered;
+        bool inLeap, hitOnce, triggered, bumpArmed;
+        float2 throwVel;                    // dead: sliding velocity; hit: the stagger push
+        float fallT, hopT, hopDur, hopApex, spin;
         int after;                          // on arrival: 0 done, 1 stand, 2 big leap into the road, then stand, 3 graze (face the car)
 
         bool Muskox => Spec.Kind == ActorKind.Muskox;
@@ -49,7 +74,7 @@ namespace Rally.Actors
         {
             Spec = spec; Plan = plan; Road = road;
             var start = road.Xz + road.Forward * plan.Along + road.Left * plan.Side * (road.HalfWidth + plan.Offset);
-            end = road.Xz + road.Forward * plan.Along - road.Left * plan.Side * (road.HalfWidth + (spec.Kind == ActorKind.Muskox ? 8f : 5f));
+            end = road.Xz + road.Forward * plan.Along - road.Left * plan.Side * (road.HalfWidth + (spec.Kind == ActorKind.Muskox ? 8f : spec.Leaps ? 5f : 6f));
             Pos = start;
             Heading = plan.Move == ActorMove.Graze ? plan.Facing : math.atan2(end.x - start.x, end.y - start.y);
         }
@@ -65,10 +90,15 @@ namespace Rally.Actors
             return centre + Fwd * (r * math.cos(a)) + Away * (r * math.sin(a));
         }
 
-        /// <summary>Advance by dt given the car's planar position and speed (m/s). Returns true on a new hit.</summary>
-        public bool Update(float dt, float2 car, float carSpeed, float carRadius)
+        /// <summary>
+        /// Advance by dt given the car's planar position, speed (m/s) and velocity (its direction throws a struck animal;
+        /// zero: away from the car). Returns true on a new hit.
+        /// </summary>
+        public bool Update(float dt, float2 car, float carSpeed, float carRadius, float2 carVel = default)
         {
             CarPos = car;
+            Bumped = false;
+            if (State == ActorState.Dead) { StepDead(dt, car, carSpeed, carRadius); return false; }
             float dist = math.distance(car, Pos);
             bool panic = dist < PanicDistance && carSpeed > 5f;
             switch (State)
@@ -98,9 +128,12 @@ namespace Rally.Actors
                     Heading = math.atan2(car.x - Pos.x, car.y - Pos.y);
                     break;
                 case ActorState.Hit:
-                    Speed = 0;
+                    // Staggers a step from the nudge, then off the road.
+                    Pos += throwVel * dt;
+                    throwVel *= math.exp(-dt * 5f);
+                    Speed = math.length(throwVel);
                     timer -= dt;
-                    if (timer <= 0) Flee();                                                    // off the road after the knock
+                    if (timer <= 0) Flee();
                     return false;
                 case ActorState.Done:
                     Speed = 0;
@@ -109,10 +142,68 @@ namespace Rally.Actors
             if (!hitOnce && dist < Spec.Radius + carRadius)
             {
                 hitOnce = true;
-                State = ActorState.Hit; HitSpeed = carSpeed; Speed = 0; Height = 0; inLeap = false; timer = 1.5f;
+                HitSpeed = carSpeed; Speed = 0; Height = 0; inLeap = false;
+                HitPoint = Pos + math.normalizesafe(car - Pos) * Spec.Radius * 0.6f;
+                float2 dir = math.lengthsq(carVel) > 0.01f ? math.normalize(carVel) : math.normalizesafe(Pos - car, Fwd);
+                if (carSpeed >= KillSpeed) Die(dir, car);
+                else { State = ActorState.Hit; timer = 0.6f; throwVel = dir * math.min(2.5f, carSpeed * 0.6f); }
                 return true;
             }
             return false;
+        }
+
+        /// <summary>
+        /// Struck dead: the car shares its momentum with the body (v·M/(M+m), capped at <see cref="MaxThrow"/>), throwing it
+        /// along its travel and out to the side it was struck on (0.3 rad for a square blow, up to 0.8 glancing); it falls onto
+        /// the side away from the throw.
+        /// </summary>
+        void Die(float2 dir, float2 car)
+        {
+            State = ActorState.Dead; Speed = 0;
+            float2 right = new float2(dir.y, -dir.x);                       // the car's right (RoadPoint convention)
+            float side = math.dot(Pos - car, right);
+            float s = side >= 0f ? 1f : -1f;
+            float off = math.saturate(math.abs(side) / Spec.Radius);
+            float a = -s * (0.3f + 0.5f * off);                             // positive turns dir to the left
+            float2 d = new float2(dir.x * math.cos(a) - dir.y * math.sin(a), dir.x * math.sin(a) + dir.y * math.cos(a));
+            float v = math.min(MaxThrow, HitSpeed * CarMass / (CarMass + Spec.Mass));
+            throwVel = d * v;
+            hopApex = ThrowApex * math.saturate(v / 15f);
+            hopDur = math.sqrt(8f * hopApex / Gravity); hopT = 0f; fallT = 0f;
+            spin = s * (0.8f + 0.06f * v);                                  // rad/s, the body slews round as it slides
+            float2 animalRight = new float2(math.cos(Heading), -math.sin(Heading));
+            FallSide = math.dot(d, animalRight) >= 0f ? -1f : 1f;           // thrown to its right: lands on its right side
+        }
+
+        void StepDead(float dt, float2 car, float carSpeed, float carRadius)
+        {
+            Speed = 0;
+            fallT += dt;
+            if (hopT < hopDur) { hopT += dt; float p = math.saturate(hopT / hopDur); Height = 4f * hopApex * p * (1f - p); }
+            else Height = 0f;
+            float v = math.length(throwVel);
+            if (v > 0f)
+            {
+                float nv = math.max(0f, v - (Height > 0f ? 0.5f : SlideFriction * Gravity) * dt);
+                Pos += throwVel / v * (0.5f * (v + nv) * dt);
+                Heading += spin * dt * math.saturate(v / 4f);
+                throwVel *= nv / v;
+            }
+            Resting = math.lengthsq(throwVel) == 0f && fallT >= FallTime && Height == 0f;
+            if (!Resting) return;
+            // The body is an obstacle: one bump each time the car drives into it.
+            bool over = math.distance(car, Pos) < Spec.Radius + carRadius;
+            if (!over) bumpArmed = true;
+            else if (bumpArmed && carSpeed > BumpSpeed) { bumpArmed = false; Bumped = true; HitSpeed = carSpeed; }
+        }
+
+        /// <summary>A herd member died at <paramref name="from"/>: bolt (moose) or gallop (every other kind) straight away from it.</summary>
+        public void Scatter(float2 from)
+        {
+            if (State == ActorState.Dead || State == ActorState.Hit) return;
+            triggered = true;
+            var to = Pos + math.normalizesafe(Pos - from, Away) * 40f;
+            if (!Spec.Leaps) WalkTo(to, Spec.RunSpeed * Plan.SpeedFactor, 0); else BoundTo(to, 0);
         }
 
         void Begin()
@@ -121,17 +212,17 @@ namespace Rally.Actors
             switch (Plan.Move)
             {
                 case ActorMove.Walk: WalkTo(end, walk, 0); break;
-                case ActorMove.Bound: if (Muskox) WalkTo(end, Spec.RunSpeed * Plan.SpeedFactor, 0); else BoundTo(end, 0); break;
+                case ActorMove.Bound: if (!Spec.Leaps) WalkTo(end, Spec.RunSpeed * Plan.SpeedFactor, 0); else BoundTo(end, 0); break;
                 case ActorMove.LeapAndStand: WalkTo(Across(1f) + Away * 1.5f, TrotSpeed * Plan.SpeedFactor, 2); break;
-                case ActorMove.WalkAndStand: WalkTo(Across(Muskox ? 0f : -0.3f), walk, 1); break;
+                case ActorMove.WalkAndStand: WalkTo(Across(Muskox ? 0f : Spec.Leaps ? -0.3f : Plan.Lane), walk, 1); break;
                 case ActorMove.Graze: WalkTo(BunchPoint(), walk * 1.3f, 3); break;
             }
         }
 
-        /// <summary>Away from a fast car: a moose bounds across, a muskox gallops across (or, grazing, away from the road).</summary>
+        /// <summary>Away from a fast car: a moose bounds across, the others gallop across (or, grazing / watching, away from the road).</summary>
         void Flee()
         {
-            if (Muskox) WalkTo(Plan.Move == ActorMove.Graze ? Pos + Away * 35f : end, Spec.RunSpeed * Plan.SpeedFactor, 0);
+            if (!Spec.Leaps) WalkTo(Plan.Move == ActorMove.Graze ? Pos + Away * 35f : end, Spec.RunSpeed * Plan.SpeedFactor, 0);
             else BoundTo(end, 0);
         }
 
@@ -195,7 +286,7 @@ namespace Rally.Actors
         /// <summary>FloatingOrigin rebase: every world-frame point moves by −delta (the manager calls this for its live actors).</summary>
         public void Shift(float2 delta)
         {
-            Pos -= delta; end -= delta; target -= delta; leapFrom -= delta; leapTo -= delta; CarPos -= delta;
+            Pos -= delta; end -= delta; target -= delta; leapFrom -= delta; leapTo -= delta; CarPos -= delta; HitPoint -= delta;
             Road = new RoadPoint(Road.Xz - delta, Road.Heading, Road.HalfWidth);
         }
 

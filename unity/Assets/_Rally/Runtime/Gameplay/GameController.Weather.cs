@@ -31,6 +31,7 @@ namespace Rally.Gameplay
             if (Sky == null) return;
             Sky.WeatherMode = weatherMode;
             Sky.ForceAurora = Aurora.ForcedByQuery(query);   // debug: &aurora=1 makes tonight an active aurora night
+            PlaceGroundFog(query);                           // debug: &fog=0..1 forces the ground fog (GameController.GroundFog.cs)
             if (Style != null) Sky.DayFogDensity = Style.FogDensity;
             if (forecastUrl != MetForecast.Url(Sky.LatitudeDeg, Sky.LongitudeDeg)) Sky.Forecast = null;   // the last stage's place
             EnsureForecast();
@@ -43,14 +44,13 @@ namespace Rally.Gameplay
         void ChooseWeather(WeatherMode m)
         {
             weatherMode = m;
-            BrowserDom.LocalSet("rally.weather", WeatherChoice.ToQuery(m));
-            BrowserDom.UrlReplace(WeatherChoice.Apply(BrowserDom.UrlParams(), m));
+            BrowserDom.LocalSet("rally.weather", WeatherChoice.ToQuery(m));   // the address bar follows (UpdateAddress, GameController.Share.cs)
             if (Sky != null) Sky.WeatherMode = m;
             EnsureForecast();
             RallyLog.Info($"weather: {WeatherChoice.Name(m)} chosen");
         }
 
-        /// <summary>The query a picked stage puts in the address bar, with the weather choice (LIVE adds nothing).</summary>
+        /// <summary>A query with the weather choice, LIVE adds nothing (the debug window's "here" link; the address bar is GameController.Share.cs).</summary>
         string WithWeather(string query) => WeatherChoice.Apply(query, weatherMode);
 
         /// <summary>

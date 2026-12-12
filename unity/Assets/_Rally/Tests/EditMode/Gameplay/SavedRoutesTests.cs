@@ -88,12 +88,12 @@ namespace Rally.Tests.Gameplay
         // ---- pins ----
 
         [Test]
-        public void EvictionSkipsPinnedEntriesCountsASharedTileOnceAndUnpinningDeletesNothing()
+        public void PinsCountASharedTileOnceNothingIsEvictedAndUnpinningDeletesNothing()
         {
             double t = 0;
             var mem = new MemoryBackend();
             var c = new GeoCache(mem, budget: 3500, nowMs: () => t += 61000);
-            bool Has(string key) => mem.ListByAge().Sync().Any(e => e.Key == key);   // looks without touching (a hit is an LRU use)
+            bool Has(string key) => mem.ListByAge().Sync().Any(e => e.Key == key);   // looks at the store, not through the cache
             c.Fetch("shared", () => Task.FromResult(new byte[1000]), "data").Sync();
             c.Fetch("old", () => Task.FromResult(new byte[1000]), "data").Sync();
             Assert.IsTrue(c.Pin("shared", "r1").Sync());
@@ -104,18 +104,17 @@ namespace Rally.Tests.Gameplay
             Assert.AreEqual(1000, st.PinnedBytes);
 
             c.Fetch("a", () => Task.FromResult(new byte[1000]), "data").Sync();
-            c.Fetch("b", () => Task.FromResult(new byte[1000]), "data").Sync();   // 4000 > 3500: the oldest unpinned goes
-            Assert.IsTrue(Has("shared"), "the pinned entry, though used longest ago, stays");
-            Assert.IsFalse(Has("old"), "the oldest unpinned entry goes first");
-            Assert.IsTrue(Has("a") && Has("b"));
+            c.Fetch("b", () => Task.FromResult(new byte[1000]), "data").Sync();   // 4000 > 3500: b is not stored, nothing goes
+            Assert.IsTrue(Has("shared") && Has("old") && Has("a"), "nothing is evicted (owner 2026-12-11)");
+            Assert.IsFalse(Has("b"), "past the write limit a new answer is used, not stored");
 
             c.Unpin("r1").Sync();
             Assert.AreEqual(1000, c.Stats().Sync().PinnedBytes, "still pinned by r2");
             c.Unpin("r2").Sync();
             Assert.AreEqual(0, c.Stats().Sync().PinnedBytes);
             Assert.IsTrue(Has("shared"), "unpinning deletes nothing");
-            c.Fetch("c", () => Task.FromResult(new byte[1000]), "data").Sync();
-            Assert.IsFalse(Has("shared"), "now a plain LRU entry: the oldest goes first");
+            c.ClearUnpinned().Sync();
+            Assert.IsFalse(Has("shared"), "now a plain entry: CLEAR KEEP MY ROUTES removes it");
         }
 
         [Test]
@@ -336,6 +335,26 @@ namespace Rally.Tests.Gameplay
             Assert.AreEqual(st.Entries * 100, r.Bytes, "each entry counted once");
         }
 
+        [Test]
+        public void ADownloadWhileTheCacheIsFullSaysNotStoredInsteadOfDone()
+        {
+            // Coordinator 2026-12-11: a route fetched while the cache is full must not claim it drives offline.
+            var net = new FakeNet();
+            var c = new GeoCache(new MemoryBackend(), budget: 250);   // room for two of the 100-byte answers, then full
+            var r = new SavedRoute { Id = "r1", Name = "full" };
+            Prefetch(net).Run(r, ShortTiles(), c, null, CancellationToken.None).Sync();
+            Assert.IsTrue(c.Full);
+            Assert.AreEqual("notstored", r.Status);
+            Assert.IsFalse(r.Downloaded);
+            StringAssert.Contains("NOT STORED: CACHE FULL", r.Info());
+            // With room again (a larger limit stands in for CLEAR), the same download is kept and the row says done.
+            c.SetBudget(GeoCache.MaxBudget).Sync();
+            c.RefreshBudget().Sync();
+            Assert.IsFalse(c.Full);
+            Prefetch(net).Run(r, ShortTiles(), c, null, CancellationToken.None).Sync();
+            Assert.AreEqual("done", r.Status);
+        }
+
         /// <summary>The corridor's road regions are asked for before any DTM, map feature or other tile data (plan_20261122_road_regions).</summary>
         [Test]
         public void TheDownloadAsksForTheRoadRegionsFirst()
@@ -472,7 +491,7 @@ namespace Rally.Tests.Gameplay
             Prefetch(net).Run(r, tiles, cache, null, CancellationToken.None).Sync();
             Assert.AreEqual("done", r.Status);
 
-            // Later driving elsewhere fills the cache far beyond its budget: LRU evicts, the route's data stays.
+            // Later driving elsewhere reaches the write limit: writing stops, the route's data stays (nothing is evicted).
             long kept = cache.Stats().Sync().Bytes;
             cache.SetBudget(kept + 5000).Sync();
             for (int i = 0; i < 300; i++) cache.Fetch("elsewhere:" + i, () => Task.FromResult(new byte[100]), "data").Sync();
@@ -521,6 +540,33 @@ namespace Rally.Tests.Gameplay
             // Saved both ways: each direction drives its own route.
             var back = list.Add("Geilo → Lillehammer", B, A, "driving", 12000, new DateTime(2026, 12, 11, 9, 5, 0, DateTimeKind.Utc));
             Assert.AreSame(back, list.FindEitherWay(B, A, "driving", out reversed)); Assert.IsFalse(reversed);
+        }
+
+        [Test]
+        public void AMyRoutesRowCarriesItsEndsSoTheOneRouteListCanNameAndDrawIt()
+        {
+            var list = new SavedRouteList(new Storage().Get, (k, v) => { });
+            var r = list.Add("Kveldstur", new LatLon(61.1150049, 10.4660051), B, "driving", 12345, new DateTime(2026, 12, 11, 9, 0, 0, DateTimeKind.Utc));
+            var row = Json.ParseObject(Json.Stringify(GameController.RouteRow(r)));   // as the route screen receives it
+            Assert.AreEqual(r.Id, row.Str("id")); Assert.AreEqual("Kveldstur", row.Str("name")); Assert.AreEqual(r.Info(), row.Str("info"));
+            var a = row.Arr("a"); var b = row.Arr("b");
+            Assert.AreEqual(61.115, Convert.ToDouble(a[0]), 1e-9, "5 decimals, about 1 m"); Assert.AreEqual(10.46601, Convert.ToDouble(a[1]), 1e-9);
+            Assert.AreEqual(B.Lat, Convert.ToDouble(b[0]), 1e-9, "b is the finish: DRIVE goes a → b, ⇄ b → a"); Assert.AreEqual(B.Lon, Convert.ToDouble(b[1]), 1e-9);
+            Assert.AreEqual(false, row.Get("cached"), "not downloaded yet: no ✓");
+            r.Status = "done";
+            Assert.AreEqual(true, Json.ParseObject(Json.Stringify(GameController.RouteRow(r))).Get("cached"), "fully in the cache: ✓ in the list");
+        }
+
+        [Test]
+        public void ASavedLineGoesToTheMapAsLatLonPairsInDrivingOrderAndAMissingOneAsEmpty()
+        {
+            var line = new List<LatLon> { new LatLon(61.1, 10.4), new LatLon(61.2000049, 10.5), new LatLon(61.3, 10.6000051) };
+            var pts = Json.Parse(Json.Stringify(GameController.LinePoints(line))) as List<object>;
+            Assert.IsNotNull(pts); Assert.AreEqual(3, pts.Count);
+            var mid = (List<object>)pts[1]; var last = (List<object>)pts[2];
+            Assert.AreEqual(61.2, Convert.ToDouble(mid[0]), 1e-9); Assert.AreEqual(10.5, Convert.ToDouble(mid[1]), 1e-9);
+            Assert.AreEqual(10.60001, Convert.ToDouble(last[1]), 1e-9, "the order is kept: the map reverses it for ⇄");
+            Assert.AreEqual("[]", Json.Stringify(GameController.LinePoints(null)), "the cache lost it: the map draws a straight hint");
         }
 
         [Test]

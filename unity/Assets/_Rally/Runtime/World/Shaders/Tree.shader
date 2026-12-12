@@ -20,6 +20,8 @@
 // pixels (_LodFade, TreeLod in TreeCullJob.cs; the far LOD fades out before the draw distance), in every pass; foliage
 // alpha grows a little with the mip level (Foliage.hlsl); colour: a stand shade fixed in UTM (512 / 256 m noise), the
 // crown's core darker and bluer, the birch's autumn yellow / spring green and leaf fall (LeafSeason.hlsl).
+// Winter (2026-12-11, Core/TreeWinter): deciduous trees bare by the leaf calendar or wherever snow lies, the cards showing
+// procedural twigs (TwigCover) and the impostor a twig haze; snow load on the crowns from the global _TreeSnow.
 Shader "Rally/Tree"
 {
     Properties
@@ -109,28 +111,65 @@ Shader "Rally/Tree"
         return _Billboard > 0.5 && RallyDither(i.positionCS.yx + 5.5) < i.fade.z ? i.uvB : i.uv;
     }
 
-    // The share of a texel that is leaf: the cards' foliage, the impostor's green texels (not its bark).
+    // The share of a texel that is leaf: the cards' foliage, the impostor's green texels (not its bark). The impostor test is
+    // the green's chroma relative to its brightness, so the dark, crown-shaded leaves count too (an absolute g - max(r, b)
+    // left them green on bare winter birches) and the white, grey or warm bark does not.
     float LeafPart(Varyings i, float3 impostorRgb)
     {
-        return _Billboard > 0.5 ? saturate((impostorRgb.g - max(impostorRgb.r, impostorRgb.b)) * 12) : (i.color.b > 0.5 ? 1 : 0);
+        return _Billboard > 0.5 ? saturate(((impostorRgb.g - impostorRgb.b) / max(impostorRgb.g, 0.02) - 0.25) * 8) : (i.color.b > 0.5 ? 1 : 0);
     }
 
-    // Season (SnowSeason.hlsl, LeafSeason.hlsl): a deciduous tree's foliage is bare while leafless (winter) or between leaf
-    // fall and leaf-out, thinned to a twig haze by a fixed per-texel pattern. Called by the colour and the shadow / depth
-    // passes alike, so the depth pass cuts exactly what the colour pass cuts. Returns how bare the texel is.
-    float BareLeaf(Varyings i, float2 uv, float3 impostorRgb)
+    // An anti-aliased line: the share of a pixel (fp texels wide) covered by a line of half-width w at distance d.
+    float LineCover(float d, float w, float fp)
     {
-        float bare = 0;
+        float we = max(w, 0.5 * fp);
+        return saturate((we - d) / max(fp, 1e-3) + 0.5) * (w / we);
+    }
+
+    // Bare twigs on a deciduous foliage card, drawn in the card's own texture space (TreeBuilder cards: u from the twig's base
+    // to its tip, an atlas cell of 512 x 256 texels across; FoliageAtlas.Birch lays its sprays out the same way): a main twig
+    // along the middle, thinning to the tip, and side twigs at 40 degrees every 30 texels on alternate sides, shorter toward
+    // the tip, a few missing. Returns the share of the pixel they cover (fp = texels per pixel): sharp lines close up, the
+    // twigs' density far away (the caller dithers it into a fine haze, the purple-brown of a bare birch crown).
+    float TwigCover(float2 uv, float fp)
+    {
+        float cell = floor(uv.y * 2);
+        float2 p = float2(uv.x * 512, (uv.y * 2 - cell - 0.5) * 256);
+        float ay = abs(p.y), side = p.y < 0 ? 0 : 1;
+        float twig = p.x > 3 && p.x < 508 ? LineCover(ay, lerp(2.4, 1.0, saturate(uv.x)), fp) : 0;
+        const float cotA = 1.19, sinA = 0.643;
+        float x0 = p.x - ay * cotA;                    // where a twig through this texel leaves the main twig
+        float k = round((x0 - 30 - 30 * side) / 60);
+        float xb = 30 + 30 * side + 60 * k;
+        float h = Hash21(float2(k, side + cell * 2) + 0.37);
+        float len = (60 + 55 * h) * (1 - 0.35 * xb / 512), along = ay / sinA;
+        if (xb > 15 && xb < 470 && h > 0.12 && along < len)
+            twig = max(twig, LineCover(abs(x0 - xb) * sinA, lerp(1.5, 0.7, along / len), fp));
+        // Far away many twigs share a pixel: their mean density inside the spray's outline.
+        return max(twig, 0.08 * saturate((fp - 10) / 30) * (ay < 70 * (1 - 0.3 * uv.x) ? 1 : 0));
+    }
+
+    // Season (LeafSeason.hlsl RallyLeafOff, Core/TreeWinter): a deciduous tree loses its leaves through leaf fall (a fixed
+    // per-texel pattern, so they go one by one) and is bare in winter, the calendar's or wherever snow lies, whichever comes
+    // first; where a leaf is gone the card shows its twigs (TwigCover) and the impostor a fine dithered haze of them (20 %: airy, not a filled ball). Called
+    // by the colour and the shadow / depth passes alike, so every pass cuts the same texels. Clips what is neither leaf, bark
+    // nor twig; returns 1 for a twig pixel, 0 otherwise. fp: texels per pixel of the card's texture.
+    float SeasonCut(Varyings i, float2 uv, float alpha, float3 impostorRgb, float fp)
+    {
+        float twig = 0;
         UNITY_BRANCH if (_Deciduous > 0.5)
         {
-            float shift = (i.tintSnow.x - 0.5) * 0.3;   // a few days earlier or later per tree
-            // The leaf season owns leaf fall and leaf-out; the winter window only adds bareness under snow cover (without a
-            // leaf season, e.g. in editor previews, the winter window's leafless as before).
-            float winterBare = _LeafSeason.w > 0 ? RallySnowCover(i.positionWS.y) : RallyLeafless(i.positionWS.y);
-            bare = LeafPart(i, impostorRgb) * max(winterBare, RallyLeafBare(i.positionWS.y, shift));
-            clip(Hash21(floor(uv * 96)) - bare * 0.7);
+            float bare = RallyLeafOff(i.positionWS.y, (i.tintSnow.x - 0.5) * 0.3);   // a few days earlier or later per tree
+            bool gone = LeafPart(i, impostorRgb) > 0.5 && Hash21(floor(uv * 96)) < bare;
+            if (alpha < _Cutoff || gone)
+            {
+                float cover = bare <= 0 ? 0 : _Billboard > 0.5 ? (gone && alpha >= _Cutoff ? 0.2 : 0) : i.color.b > 0.5 ? TwigCover(i.uv, fp) * saturate(bare * 2) : 0;
+                twig = cover > RallyDither(i.positionCS.yx + 11.3) ? 1 : 0;   // not the LOD fade's dither
+                clip(twig - 0.5);
+            }
         }
-        return bare;
+        else clip(alpha - _Cutoff);
+        return twig;
     }
 
     // Object → world for either path. Sway: the trunk bends with (height / tree height)², branch tips flutter by the flex weight.
@@ -273,12 +312,12 @@ Shader "Rally/Tree"
     half4 Frag(Varyings i, bool front : SV_IsFrontFace) : SV_Target
     {
         float3 n; float leaf;
+        float fp = max(length(ddx(i.uv)), length(ddy(i.uv))) * 512;   // texels per pixel (before any clip)
         float2 uv = PickUV(i);
         float4 tex = Surface(i, uv, front, n, leaf);
         RallyLodClip(i.positionCS.xy, i.fade.xy);
-        clip(tex.a - _Cutoff);
-        float part = LeafPart(i, tex.rgb);
-        float bare = BareLeaf(i, uv, tex.rgb);
+        float bare = SeasonCut(i, uv, tex.a, tex.rgb, fp);   // 1: a bare twig
+        float part = LeafPart(i, tex.rgb) * (1 - bare);
         // Per-instance variation: hue (yellower ↔ bluer green) and brightness, mostly on the foliage; a stand shade on top
         // (the same over a few hundred metres: a slope of older, darker spruce, a paler birch stand), then the crown's core
         // darker and a little bluer (vertex AO).
@@ -297,11 +336,17 @@ Shader "Rally/Tree"
             float3 spring = albedo * float3(1.12, 1.18, 0.78) + float3(0.015, 0.02, 0);
             albedo = lerp(albedo, _LeafSeason.z > 0.5 ? autumn : spring, season);
         }
-        albedo = lerp(albedo, float3(0.34, 0.25, 0.23) * (0.85 + 0.3 * i.tintSnow.x), bare);   // season: bare twigs (purple-brown)
+        albedo = lerp(albedo, float3(0.11, 0.07, 0.06) * (0.85 + 0.3 * i.tintSnow.x), bare);   // season: bare twigs, dark red-brown (linear; was 0.34 / 0.25 / 0.23 on leaf-shaped texels: pale pink 'blossom' in sun)
         float3 through = lerp(_TranslucencyColor.rgb * tex.rgb, albedo * float3(1.1, 1.0, 0.6), season) * (1 - bare);   // light through the leaves (none through bare twigs)
-        float snow = max(i.tintSnow.y * saturate(n.y * 1.6 - 0.2),          // upper faces only; season snow: thinner, on the
-                         RallySnowCover(i.positionWS.y) * 0.45 * (1 - bare) * saturate(n.y * 2.5 - 1));   // flattest faces, not on bare twigs
-        albedo = lerp(albedo, _SnowColor.rgb, snow);
+        // Snow on the crowns (SnowSeason.hlsl RallyTreeSnow, Core/TreeWinter.SnowLoad): where the ground is white, spruce and pine
+        // carry it on the upper side of the crown (the crown normal) and its outer skin (vertex AO), in lumps per texel with the
+        // dark needles showing between them; bare birch twigs and branches a dusting. Above the snow line (tintSnow.y) the upper
+        // faces as before. (The spruce's crown normal leans only ~25 degrees up everywhere, so the normal alone whitened it all.)
+        float lumps = Hash21(floor(uv * 64) + 0.5);
+        float skin = _Billboard > 0.5 ? 0.15 : i.color.r - 0.7;
+        float load = RallyTreeSnow(i.positionWS.y) * (_Deciduous > 0.5 ? 0.4 : 0.9);
+        float snow = max(i.tintSnow.y * saturate(n.y * 1.6 - 0.2), load * saturate((n.y * 1.5 - 0.3 + (lumps - 0.5) * 0.9 + skin) * 2.5));
+        albedo = lerp(albedo, _SnowColor.rgb * (0.88 + 0.12 * lumps), snow);
         float ao = i.color.r;
         Light light = GetMainLight(TransformWorldToShadowCoord(i.positionWS));
         float3 V = normalize(_WorldSpaceCameraPos - i.positionWS);
@@ -331,17 +376,17 @@ Shader "Rally/Tree"
         o.color = _Billboard > 0.5 ? float4(1, 0, 1, 1) : v.color;
         return o;
     }
-    // Depth and shadow: the colour pass's cuts (LOD dither, the same impostor frame, alpha with the mip scale, bare leaves).
+    // Depth and shadow: the colour pass's cuts (LOD dither, the same impostor frame, alpha with the mip scale, bare leaves, twigs).
     half4 ClipFrag(Varyings i) : SV_Target
     {
         float2 dx = ddx(i.uv), dy = ddy(i.uv);
+        float fp = max(length(dx), length(dy)) * 512;
         float2 uv = PickUV(i);
         float4 imp = SAMPLE_TEXTURE2D_GRAD(_ImpostorMap, sampler_ImpostorMap, uv, dx, dy);
         float a = _Billboard > 0.5 ? RallyMipAlpha(imp.a, dx, dy, _ImpostorMap_TexelSize.zw)
                 : i.color.b > 0.5 ? RallyMipAlpha(SAMPLE_TEXTURE2D_GRAD(_BaseMap, sampler_BaseMap, i.uv, dx, dy).a, dx, dy, _BaseMap_TexelSize.zw) : 1;
         RallyLodClip(i.positionCS.xy, i.fade.xy);
-        clip(a - _Cutoff);
-        BareLeaf(i, uv, imp.rgb);
+        SeasonCut(i, uv, a, imp.rgb, fp);
         return 0;
     }
     ENDHLSL

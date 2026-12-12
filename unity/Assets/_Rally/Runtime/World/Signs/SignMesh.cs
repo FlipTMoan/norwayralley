@@ -16,8 +16,11 @@ namespace Rally.World
     public static class SignMesh
     {
         public const float PostRadius = 0.03f, WidePostRadius = 0.04f, PostSink = 0.5f;
-        public const float PlateBottom = 1.5f, MarkerBottom = 0.6f, PlateGap = 0.06f, Thickness = 0.012f, Standoff = 0.035f;
+        /// <summary>Plates' lower edge: signs, 9xx markers, and the bar of a road barrier (930, SignPlacement.ClosedEndBarrier: top at 1 m).</summary>
+        public const float PlateBottom = 1.5f, MarkerBottom = 0.6f, BarrierBottom = 0.75f, PlateGap = 0.06f, Thickness = 0.012f, Standoff = 0.035f;
         public const float TwoPostWidth = 1.3f;
+        /// <summary>Spacing of the undrawn collision capsules along a barrier's bar (a car is wider).</summary>
+        public const float BarrierColliderStep = 0.9f;
         /// <summary>The post's top (under its cap) stands this far over the top plate's upper edge.</summary>
         public const float PostOverTop = 0.02f;
         static readonly Color PostColour = new Color(0.60f, 0.62f, 0.62f, 0f), BackColour = new Color(0.66f, 0.68f, 0.69f, 0f),
@@ -78,14 +81,15 @@ namespace Rally.World
                 if (groups.Count == 0) continue;
                 float y0 = ground(post.Position);
                 float3 basePos = new float3((float)(post.Position.E - origin.E), y0, (float)(post.Position.N - origin.N));
-                bool markersOnly = true; float widest = 0; double2 wideFace = groups[0].face;
+                bool markersOnly = true, barrier = true; float widest = 0; double2 wideFace = groups[0].face;
                 foreach (var g in groups)
                     foreach (var it in g.items)
                     {
                         if (!it.p.Design.Key.StartsWith("90")) markersOnly = false;
+                        if (it.p.Design.Key != "930") barrier = false;
                         if (it.p.Design.WidthMm > widest) { widest = it.p.Design.WidthMm; wideFace = g.face; }
                     }
-                float bottom = markersOnly ? MarkerBottom : PlateBottom;
+                float bottom = barrier ? BarrierBottom : markersOnly ? MarkerBottom : PlateBottom;
                 // Levels from the top: NVDB's Plasseringskode when every plate has one (plates back to back share a level),
                 // else each face's plates from the top down. A level is as tall as its tallest face's plates there.
                 bool ordered = true;
@@ -144,6 +148,14 @@ namespace Rally.World
                         var foot = basePos + right * off * s;
                         foot.y = ground(new Utm33(origin.E + foot.x, origin.N + foot.z));
                         Post(b, postPage, foot, basePos.y + postTop - foot.y, radius);
+                        postFeet?.Add((foot, basePos.y + postTop - foot.y, radius));
+                    }
+                    // A barrier stops the car along its whole bar: collision capsules under it every BarrierColliderStep m, none drawn.
+                    int gaps = barrier ? (int)math.ceil(2 * off / BarrierColliderStep) : 0;
+                    for (int k = 1; k < gaps; k++)
+                    {
+                        var foot = basePos + right * (-off + 2 * off * k / gaps);
+                        foot.y = ground(new Utm33(origin.E + foot.x, origin.N + foot.z));
                         postFeet?.Add((foot, basePos.y + postTop - foot.y, radius));
                     }
                 }

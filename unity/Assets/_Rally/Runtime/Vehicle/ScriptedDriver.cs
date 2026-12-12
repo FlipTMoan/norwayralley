@@ -27,8 +27,10 @@ namespace Rally.Vehicle
             if (route == null) return input;
             var q = route.Nearest(s.Pos.xz, 120f);
             if (!q.Hit) return input;
-            var target = route.SampleAtDistance(q.S + LookAhead + s.Speed * 0.5f);
-            var to = target.XZ - s.Pos.xz;
+            float ahead = LookAhead + s.Speed * 0.5f;
+            // Free drive has no line (SampleAtDistance is the start): along the nearest road, the way the car faces.
+            var to = (route.Free ? q.Point + q.Tangent * (math.dot(q.Tangent, CarSim.Forward(s.Yaw)) >= 0f ? ahead : -ahead)
+                                 : route.SampleAtDistance(q.S + ahead).XZ) - s.Pos.xz;
             if (math.lengthsq(to) < 0.01f) return input;
             // Positive steer turns from +z towards +x, the same sense as atan2(dx, dz).
             float err = CarSim.WrapAngle(math.atan2(to.x, to.y) - s.Yaw);

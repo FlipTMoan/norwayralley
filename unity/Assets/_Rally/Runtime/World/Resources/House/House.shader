@@ -7,7 +7,8 @@
 // UV2: x = storey height, y = window spacing (0: no windows), z = the face's length, w = the door's u (−1: no door; −2: a gable of a
 //      roof part over an L/T footprint, whose wall below has no rise, so only windows wholly above the eaves).
 // Code = mode (0 wall, 1 pitched roof, 2 flat roof) + 4 × cladding (HouseStyles Cladding) + 32 × window style (WindowStyle)
-//      + 128 × roof covering (HouseStyles.Roofs index) + 1024 × dark window frames.
+//      + 128 × roof covering (HouseStyles.Roofs index) + 1024 × dark window frames + 2048 × Christmas variant (World/ChristmasDecor:
+//      0 none, 1–3 a decorated house, 4–7 an apartment block).
 // Detail fades into the flat colours with distance, so nothing shimmers far away.
 Shader "Rally/House"
 {
@@ -187,11 +188,52 @@ Shader "Rally/House"
             }
 
             float _WindowLights;   // global (SkyAndTime): the share of windows lit, 0 by day
+            float4 _Xmas;          // global (SkyAndTime): x = Christmas season 0..1 (Core/ChristmasSeason), y = darkness 0..1 (WindowLights.Darkness)
+
+            // Christmas lights in a window (World/ChristmasDecor), linear light: p = metres from the window's centre, ws = its size,
+            // px = metres per pixel. star < 0.5: an adventsstake, seven warm bulbs rising to the middle on a triangle bridge on the
+            // sill; else an adventsstjerne, a five-point paper star hanging in the upper half, brightest at its heart. Each bulb is a
+            // small Gaussian that widens with the pixel and keeps its energy, so far away the stake becomes a soft warm smudge
+            // instead of shimmering; the star turns into a blob of its own light the same way.
+            float3 XmasWindow(float2 p, float2 ws, float px, float star)
+            {
+                const float3 warm = float3(1.0, 0.56, 0.20);
+                float3 light = 0;
+                if (star < 0.5)
+                {
+                    float y0 = -ws.y * 0.5 + 0.05;   // the sill (bottom of the glass)
+                    float sig = max(0.011, px * 0.6), k = (0.011 / sig) * (0.011 / sig);
+                    float e = 0;
+                    [unroll] for (int j = 0; j < 7; j++)
+                    {
+                        float2 d = (p - float2((j - 3) * 0.06, y0 + 0.12 + 0.035 * (3 - abs(j - 3)))) * float2(1.0, 0.65);   // flames taller than wide
+                        e += exp(-dot(d, d) / (sig * sig));
+                    }
+                    // the bridge: a triangle 0.44 m wide, 0.25 m high, lit faintly by its bulbs; a glow on the glass around it
+                    float2 q = p - float2(0, y0);
+                    float tri = saturate((0.22 * (1 - q.y / 0.25) - abs(q.x)) / max(px, 1e-3) + 0.5) * step(0, q.y);
+                    float2 h = (p - float2(0, y0 + 0.14)) / float2(0.32, 0.18);
+                    light = warm * (e * k * 1.6 + tri * 0.035 + exp(-dot(h, h)) * 0.05);
+                }
+                else
+                {
+                    float R = min(0.2, ws.x * 0.27);
+                    float2 q = p - float2(0, ws.y * 0.5 - 0.05 - 0.1 - R);
+                    float r = length(q);
+                    float f = frac(atan2(q.x, q.y) / 1.2566);   // five points, one up (abs(f − 0.5) × 2 is 1 on a point)
+                    float rs = R * (0.42 + 0.58 * abs(f - 0.5) * 2);
+                    float sharp = saturate((rs - r) / max(px, 1e-3) + 0.5) * (0.5 + 0.5 * saturate(1 - r / R));
+                    float sg = max(R * 0.55, px), blob = (R * 0.55 / sg) * (R * 0.55 / sg) * exp(-r * r / (sg * sg)) * 0.75;
+                    float shape = lerp(sharp, blob, saturate(px / (R * 0.2) - 1));
+                    light = float3(1.0, 0.62, 0.30) * (shape * 0.9 + exp(-r * r / (2.6 * R * R)) * 0.06);
+                }
+                return light;
+            }
 
             half4 Frag(Varyings i) : SV_Target
             {
                 float code = round(i.p1.x);
-                float mode = fmod(code, 4), clad = fmod(floor(code / 4), 8), wstyle = fmod(floor(code / 32), 4), cover = fmod(floor(code / 128), 8), darkFrame = floor(code / 1024);
+                float mode = fmod(code, 4), clad = fmod(floor(code / 4), 8), wstyle = fmod(floor(code / 32), 4), cover = fmod(floor(code / 128), 8), darkFrame = fmod(floor(code / 1024), 2), xmas = floor(code / 2048);
                 float3 baseC = SRGBToLinear(i.color.rgb), trimC = Rgb24(i.p1.y);
                 float2 uv = i.uv;
                 float dist = distance(i.positionWS, _WorldSpaceCameraPos);
@@ -199,6 +241,7 @@ Shader "Rally/House"
                 float3 n = normalize(i.normalWS);
                 float3 albedo = baseC; float h = 0, gloss = 0;
                 float3 lamp = 0;   // lit window (walls only)
+                float3 deco = 0;   // Christmas lights in it
 
                 if (mode > 0.5)
                 {
@@ -273,6 +316,22 @@ Shader "Rally/House"
                             float tone = Hash12(float2(seed * 91.7, level + 5.0));
                             float3 lc = tone < 0.7 ? float3(1.0, 0.60, 0.28) : tone < 0.94 ? float3(1.0, 0.80, 0.58) : float3(0.45, 0.6, 1.0);
                             lamp = lc * step(seed, _WindowLights) * inner * (1 - bars) * (0.75 + 0.25 * saturate(p.y / ws.y + 0.5));
+                            // Christmas (World/ChristmasDecor, Core/ChristmasSeason): in a home some windows hold a candle bridge or a
+                            // star: a house ~1 in 4.5 of its windows, a block fewer (each flat is a household). Each decorated window
+                            // has its own rank: it is up when the season's amount passes it (more through Advent, fewer after
+                            // Epiphany) and lit when the dusk passes it, so they come on one by one. The room behind it dims.
+                            if (xmas > 0.5 && _Xmas.x > 0 && _Xmas.y > 0)
+                            {
+                                float dh = Hash12(float2(seed * 57.31 + xmas * 3.17, level * 1.37 + col * 0.71 + 11.0));
+                                float share = xmas > 3.5 ? 0.07 : 0.22;
+                                if (dh < share)
+                                {
+                                    float rank = dh / share;
+                                    float up = step(frac(rank * 7.31), _Xmas.x) * step(frac(rank * 13.7) * 0.8 + 0.05, _Xmas.y);
+                                    deco = XmasWindow(p, ws, px, step(frac(rank * 3.91), 0.35)) * inner * (1 - bars) * up;
+                                    lamp *= 1 - 0.65 * up;
+                                }
+                            }
                         }
                     }
                     // The door: 1.0 × 2.1 m on the ground floor, a darker painted or stained leaf in a trim surround.
@@ -301,13 +360,13 @@ Shader "Rally/House"
                 float ndl = saturate(dot(n, light.direction));
                 float ao = 1;
                 #if defined(_SCREEN_SPACE_OCCLUSION)
-                ao = SampleAmbientOcclusion(GetNormalizedScreenSpaceUV(i.positionCS));
+                ao = GetScreenSpaceAmbientOcclusion(GetNormalizedScreenSpaceUV(i.positionCS)).indirectAmbientOcclusion;   // URP's guarded read: 1 when no SSAO ran (raw texture was black then)
                 #endif
                 float3 v = normalize(_WorldSpaceCameraPos - i.positionWS);
                 float spec = pow(saturate(dot(n, normalize(light.direction + v))), 48) * gloss;
                 float3 color = albedo * (light.color * ndl * light.shadowAttenuation + SampleSH(n) * ao + RallyAdditionalLights(i.positionWS, n, i.positionCS) * ao) + light.color * spec * light.shadowAttenuation;
-                color += lamp * 0.12;   // the room light (emissive; the night's post exposure brings it up, fog dims it far away)
-                color = MixFog(color, ComputeFogFactor(i.positionCS.z));
+                color += lamp * 0.12 + deco;   // the room light and the Christmas lights (emissive; the night's post exposure brings them up, fog dims them far away)
+                color = MixFog(color, ComputeFogFactor(TransformWorldToHClip(i.positionWS).z));
                 return half4(color, 1);
             }
             ENDHLSL

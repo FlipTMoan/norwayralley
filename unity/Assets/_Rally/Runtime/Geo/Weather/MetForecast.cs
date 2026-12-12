@@ -97,6 +97,7 @@ namespace Rally.Geo
                     Cloud = Pct(cloud), Low = Pct(low), Mid = Pct(mid), High = Pct(high), Fog = Pct(d.Num("fog_area_fraction")),
                     PrecipMmH = (float)(!double.IsNaN(p1) ? p1 : !double.IsNaN(p6) ? p6 / 6.0 : 0.0),
                     TempC = (float)d.Num("air_temperature"),
+                    Humidity = Pct(d.Num("relative_humidity"), float.NaN),
                     WindMs = Num0(d.Num("wind_speed")), WindFromDeg = Num0(d.Num("wind_from_direction")),
                     Source = WeatherSource.Forecast,
                 }));
@@ -105,7 +106,7 @@ namespace Rally.Geo
             return f;
         }
 
-        static float Pct(double v) => double.IsNaN(v) ? 0f : (float)Math.Max(0, Math.Min(1, v / 100.0));
+        static float Pct(double v, float missing = 0f) => double.IsNaN(v) ? missing : (float)Math.Max(0, Math.Min(1, v / 100.0));
         static float Num0(double v) => double.IsNaN(v) ? 0f : (float)v;
 
         /// <summary>The fields the game reads, in Locationforecast's shape (what the GeoCache keeps: ~26 kB instead of ~92 kB).</summary>
@@ -119,6 +120,7 @@ namespace Rally.Geo
                 sb.Append(FormattableString.Invariant(
                     $"{{\"time\":\"{s.Utc:yyyy-MM-ddTHH:mm:ssZ}\",\"data\":{{\"instant\":{{\"details\":{{\"cloud_area_fraction\":{w.Cloud * 100:0.#},\"cloud_area_fraction_low\":{w.Low * 100:0.#},\"cloud_area_fraction_medium\":{w.Mid * 100:0.#},\"cloud_area_fraction_high\":{w.High * 100:0.#},\"fog_area_fraction\":{w.Fog * 100:0.#},\"wind_speed\":{w.WindMs:0.#},\"wind_from_direction\":{w.WindFromDeg:0.#}"));
                 if (!float.IsNaN(w.TempC)) sb.Append(FormattableString.Invariant($",\"air_temperature\":{w.TempC:0.#}"));
+                if (!float.IsNaN(w.Humidity)) sb.Append(FormattableString.Invariant($",\"relative_humidity\":{w.Humidity * 100:0.#}"));
                 sb.Append(FormattableString.Invariant($"}}}},\"next_1_hours\":{{\"details\":{{\"precipitation_amount\":{w.PrecipMmH:0.###}}}}}}}}}"));
             }
             return sb.Append("]}}").ToString();

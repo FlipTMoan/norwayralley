@@ -127,7 +127,12 @@
 .startControls { font-size: 10px; color: rgb(220, 220, 220); margin-top: 8px; white-space: normal; -unity-text-align: middle-center; max-width: 760px; }
 .cacheInfo { font-size: 9px; color: rgb(200, 200, 200); margin-right: 6px; }
 /* Debug panel (F10 / F3, or three quick taps on the speed): main.js debug window. */
-.debugPanel { position: absolute; right: 12px; top: 120px; width: 340px; padding: 8px 10px; font-size: 10px; color: rgb(210, 230, 210); background-color: rgba(8, 10, 14, 0.85); border-radius: 6px; white-space: normal; display: none; }
+.debugPanel { position: absolute; right: 12px; top: 120px; width: 340px; padding: 6px 10px 8px 10px; background-color: rgba(8, 10, 14, 0.85); border-width: 1px; border-color: rgba(210, 230, 210, 0.25); border-radius: 6px; display: none; }
+.debugHead { flex-direction: row; align-items: center; justify-content: space-between; margin-bottom: 4px; }
+.debugTitle { font-size: 9px; color: rgba(210, 230, 210, 0.7); flex-shrink: 1; }
+.debugCopy { margin: 0; padding: 3px 10px; }
+.debugScroll { flex-shrink: 1; }
+.debugText { font-size: 10px; color: rgb(210, 230, 210); white-space: normal; margin: 0; padding: 0; }
 /* Help line at the bottom (desktop), touch buttons (phones and narrow screens). */
 .helpLine { position: absolute; bottom: 2px; left: 0; right: 0; font-size: 8px; color: rgba(255, 255, 255, 0.55); -unity-text-align: middle-center; }
 .touchControls { position: absolute; left: 12px; right: 12px; bottom: 70px; flex-direction: row; justify-content: space-between; display: none; }
@@ -201,3 +206,59 @@
 .welcomeHow { padding: 1px 0; margin: 0; width: 60%; font-size: 12px; color: rgb(235, 235, 235); white-space: normal; }
 .welcomeBar { margin-top: 14px; justify-content: center; }
 .welcomeHint { margin-left: 14px; }
+/* TIME picker (2026-12-11, owner: "a popup with winter, summer, spring and fall indicated with month names and time"; UI/TimePickerView):
+   at the bottom over a light veil, so the scene above shows each pick live. Seasons: winter blue, spring green, summer yellow,
+   autumn orange-red; one band of 12 months on wide screens, 2 x 2 seasons on narrow ones; touch-sized cells. */
+.timeOverlay { position: absolute; left: 0; top: 0; right: 0; bottom: 0; align-items: center; justify-content: flex-end; padding-bottom: 12px; background-color: rgba(0, 0, 0, 0.18); display: none; }
+.timePanel { max-width: 1180px; width: 96%; max-height: 96%; padding: 10px 14px 12px 14px; background-color: rgb(10, 12, 16); }   /* opaque: the load check under it showed through */
+.timeHint { flex-shrink: 1; white-space: normal; }
+.timeSummary { font-size: 15px; color: rgb(255, 255, 255); -unity-font-style: bold; margin: 0 0 6px 0; white-space: normal; padding-left: 8px; border-left-width: 4px; border-color: rgb(255, 196, 64); }
+.timeSummary.sumWinter { border-color: rgb(120, 180, 255); }
+.timeSummary.sumSpring { border-color: rgb(130, 210, 110); }
+.timeSummary.sumSummer { border-color: rgb(255, 210, 70); }
+.timeSummary.sumAutumn { border-color: rgb(240, 120, 50); }
+.timeBody { flex-shrink: 1; }
+.timeRow { margin: 3px 0; padding: 3px 4px; border-width: 1px; border-color: rgba(0, 0, 0, 0); border-radius: 5px; }
+.timeRow.selected { border-color: rgba(255, 255, 255, 0.55); }
+.timeQuick { flex-direction: row; flex-wrap: wrap; }
+.timeQuickButton { font-size: 12px; min-height: 34px; min-width: 76px; padding: 4px 12px; margin: 2px 6px 2px 0; background-color: rgba(0, 0, 0, 0.55); color: rgb(255, 196, 64); border-width: 1px; border-color: rgb(255, 196, 64); border-radius: 4px; }
+.timeQuickButton.on { background-color: rgb(255, 196, 64); color: rgb(20, 20, 20); }
+.timeQuickButton.selected { border-color: rgb(255, 255, 255); border-width: 2px; }
+.timeSeasons { flex-direction: row; flex-wrap: wrap; }
+.seasonGroup { flex-grow: 1; flex-basis: 0; min-width: 240px; margin: 2px; padding: 4px; border-top-width: 3px; border-radius: 4px; background-color: rgba(255, 255, 255, 0.04); }
+.seasonHead { flex-direction: row; align-items: center; margin-bottom: 3px; }
+.seasonIcon { width: 20px; height: 20px; margin-right: 6px; }
+.seasonName { font-size: 12px; -unity-font-style: bold; letter-spacing: 2px; margin: 0; padding: 0; }
+.seasonMonths { flex-direction: row; }
+.monthCell { flex-grow: 1; flex-basis: 0; min-height: 40px; margin: 1px; padding: 2px; font-size: 11px; -unity-text-align: middle-center; border-width: 1px; border-radius: 3px; }
+.seasonWinter { border-color: rgb(120, 180, 255); color: rgb(120, 180, 255); }
+.seasonWinter .monthCell { background-color: rgba(120, 180, 255, 0.14); border-color: rgba(120, 180, 255, 0.5); color: rgb(190, 220, 255); }
+.seasonWinter .monthCell.on { background-color: rgb(120, 180, 255); color: rgb(10, 20, 40); }
+.seasonSpring { border-color: rgb(130, 210, 110); color: rgb(130, 210, 110); }
+.seasonSpring .monthCell { background-color: rgba(130, 210, 110, 0.14); border-color: rgba(130, 210, 110, 0.5); color: rgb(200, 240, 190); }
+.seasonSpring .monthCell.on { background-color: rgb(130, 210, 110); color: rgb(15, 35, 10); }
+.seasonSummer { border-color: rgb(255, 210, 70); color: rgb(255, 210, 70); }
+.seasonSummer .monthCell { background-color: rgba(255, 210, 70, 0.14); border-color: rgba(255, 210, 70, 0.5); color: rgb(255, 235, 170); }
+.seasonSummer .monthCell.on { background-color: rgb(255, 210, 70); color: rgb(40, 30, 0); }
+.seasonAutumn { border-color: rgb(240, 120, 50); color: rgb(240, 120, 50); }
+.seasonAutumn .monthCell { background-color: rgba(240, 120, 50, 0.14); border-color: rgba(240, 120, 50, 0.5); color: rgb(255, 200, 160); }
+.seasonAutumn .monthCell.on { background-color: rgb(240, 120, 50); color: rgb(40, 12, 0); }
+.monthCell:hover { border-color: rgb(255, 255, 255); }
+.timeDayRow { flex-direction: row; align-items: center; }
+.timeRowLabel { font-size: 12px; color: rgb(255, 196, 64); width: 40px; margin: 0; }
+.timeStep { width: 40px; height: 36px; margin: 0 4px; font-size: 18px; -unity-text-align: middle-center; background-color: rgba(0, 0, 0, 0.55); color: rgb(255, 196, 64); border-width: 1px; border-color: rgb(255, 196, 64); border-radius: 4px; }
+.timeDaySlider { flex-grow: 1; margin: 0 4px; min-height: 30px; }
+.timeDayValue { font-size: 13px; color: rgb(255, 255, 255); min-width: 110px; margin-left: 6px; }
+.timeStrip { height: 96px; border-radius: 4px; overflow: hidden; border-width: 1px; border-color: rgba(255, 255, 255, 0.35); }
+.timeHours { height: 16px; margin: 0 0 2px 0; }
+.timeHour { position: absolute; top: 0; font-size: 10px; color: rgb(200, 200, 200); translate: -50% 0; margin: 0; padding: 0; }
+.timeCaption { font-size: 12px; color: rgb(255, 230, 160); white-space: normal; margin: 0; padding: 0; }
+.timeTypeRow { flex-direction: row; align-items: center; flex-wrap: wrap; }
+.timeTypeLabel { margin-left: 0; margin-right: 8px; }
+.timeTypeRow .unity-base-text-field__input { color: rgb(20, 20, 20); background-color: rgb(235, 235, 235); }
+.narrow .seasonGroup { flex-basis: 45%; min-width: 0; }
+.narrow .monthCell { min-height: 46px; font-size: 11px; }
+.narrow .timeQuickButton { min-height: 44px; min-width: 88px; }
+.narrow .timeStep { width: 48px; height: 44px; }
+.narrow .timeStrip { height: 110px; }
+.narrow .timeHint { display: none; }

@@ -1526,7 +1526,7 @@ namespace Rally.Roads
             {
                 var l = strips[u.Strip].Line;
                 if (l.Lanes.Half <= widest) continue;
-                widest = l.Lanes.Half; surfCode = RoadMarkings.JunctionCode(JunctionControl.None, RoadMarkings.Wide(KmhOf(l, zone), l.Lanes.Half), false);
+                widest = l.Lanes.Half; surfCode = RoadMarkings.JunctionCode(JunctionControl.None, RoadMarkings.Wide(KmhOf(l, zone), l.Lanes.Half), false) | l.Style;
             }
             for (int i = 0; i < n; i++)
             {
@@ -1870,7 +1870,7 @@ namespace Rally.Roads
             {
                 int seg = math.max(0, SegmentAt(smp, s));
                 bool shortSight = smp[seg].ShortSight || smp[math.min(seg + 1, smp.Count - 1)].ShortSight;
-                return RoadMarkings.RibbonCode(RoadMarkings.Centre(kmh, shortSight, oneway), wide);
+                return RoadMarkings.RibbonCode(RoadMarkings.Centre(kmh, shortSight, oneway), wide) | line.Style;
             }
             // The stations: every 0.5 m (to find the mouths), written at the samples, every DecalStep and at the mouths' ends.
             var probe = new List<float>();

@@ -195,16 +195,99 @@ namespace Rally.Tests.Edit.Actors
         }
 
         [Test]
-        public void HitFiresOnceAndTheMooseLeavesTheRoad()
+        public void ANudgeAtWalkingPaceStaggersTheMooseAndItLeavesTheRoad()
         {
             var moose = Make(ActorMove.WalkAndStand);
             moose.Pos = new float2(0, 500);
-            Assert.IsTrue(moose.Update(1f / 60, new float2(0, 500.5f), 15f, 1f));
-            Assert.AreEqual(ActorState.Hit, moose.State);
-            Assert.AreEqual(15f, moose.HitSpeed);
-            for (int i = 0; i < 600; i++) Assert.IsFalse(moose.Update(1f / 60, new float2(0, 500.5f), 0f, 1f), "no second hit");
+            Assert.IsTrue(moose.Update(1f / 60, new float2(0, 498.5f), 3f, 1f, new float2(0, 3f)));
+            Assert.AreEqual(ActorState.Hit, moose.State, "11 km/h is under the kill speed");
+            Assert.AreEqual(3f, moose.HitSpeed);
+            for (int i = 0; i < 20; i++) moose.Update(1f / 60, new float2(0, 498.5f), 0f, 1f);
+            Assert.Greater(moose.Pos.y, 500.2f, "pushed a step along the car's travel");
+            for (int i = 0; i < 600; i++) Assert.IsFalse(moose.Update(1f / 60, new float2(0, 498.5f), 0f, 1f), "no second hit");
             Assert.AreEqual(ActorState.Done, moose.State);
             Assert.IsFalse(moose.OnRoad);
+        }
+
+        /// <summary>Strikes an animal standing at (0, 500) facing east with a car from the south at <paramref name="kmh"/>, then parks the car far away for 6 s.</summary>
+        static CrossingActor Strike(CrossingActor a, float kmh, float carX = 0f)
+        {
+            a.Pos = new float2(0, 500); a.Heading = math.PI / 2;
+            float v = kmh / 3.6f;
+            Assert.IsTrue(a.Update(1f / 60, new float2(carX, 498.5f), v, 1f, new float2(0, v)), "the hit");
+            for (int i = 0; i < 360; i++) Assert.IsFalse(a.Update(1f / 60, new float2(0, 0), 0f, 1f), "no second hit");
+            return a;
+        }
+
+        [Test]
+        public void AFastHitKillsItAndThrowsItAheadOntoTheGroundWhereItStays()
+        {
+            var moose = Make(ActorMove.WalkAndStand);
+            moose.Pos = new float2(0, 500); moose.Heading = math.PI / 2;
+            Assert.IsTrue(moose.Update(1f / 60, new float2(0.3f, 498.5f), 80f / 3.6f, 1f, new float2(0, 80f / 3.6f)));
+            Assert.AreEqual(ActorState.Dead, moose.State);
+            Assert.AreEqual(0f, moose.FallPhase, 0.01f);
+            float peak = 0f;
+            for (int i = 0; i < 360; i++) { moose.Update(1f / 60, new float2(0, 0), 0f, 1f); peak = math.max(peak, moose.Height); }
+            Assert.AreEqual(ActorState.Dead, moose.State, "it does not get up");
+            Assert.IsTrue(moose.Resting);
+            Assert.AreEqual(1f, moose.FallPhase);
+            Assert.AreEqual(0f, moose.Height);
+            Assert.That(peak, Is.InRange(0.2f, 0.6f), "a short hop, not a flight");
+            Assert.That(moose.Pos.y - 500f, Is.InRange(8f, 20f), "thrown ahead along the car's travel");
+            Assert.Less(moose.Pos.x, -2f, "struck by the car's left half: thrown out to the left");
+            var at = moose.Pos;
+            for (int i = 0; i < 6000; i++) moose.Update(1f / 60, new float2(0, 0), 0f, 1f);
+            Assert.AreEqual(at, moose.Pos, "lies there");
+            Assert.AreEqual(ActorState.Dead, moose.State);
+        }
+
+        [Test]
+        public void TheThrowGrowsWithSpeedAndShrinksWithMass()
+        {
+            float Throw(CrossingActor a, float kmh) => math.distance(Strike(a, kmh).Pos, new float2(0, 500));
+            float moose30 = Throw(Make(ActorMove.WalkAndStand), 30f), moose60 = Throw(Make(ActorMove.WalkAndStand), 60f), moose100 = Throw(Make(ActorMove.WalkAndStand), 100f);
+            float muskox60 = Throw(Muskox(ActorMove.WalkAndStand, 0), 60f);
+            Assert.Greater(moose60, moose30 * 2f, "faster: much further");
+            Assert.Greater(moose100, moose60);
+            Assert.Greater(muskox60, moose60, "a 380 kg muskox flies further than a 500 kg moose");
+            Assert.Less(moose100, 25f, "capped: not a cartoon");
+            Assert.AreNotEqual(ActorState.Dead, Strike(Make(ActorMove.WalkAndStand), 14f).State, "14 km/h does not kill");
+            Assert.AreEqual(ActorState.Dead, Strike(Make(ActorMove.WalkAndStand), 16f).State);
+        }
+
+        [Test]
+        public void ItFallsOntoTheSideItIsThrownTo()
+        {
+            // Facing east, struck by a car going north: thrown to its left, lands on its left side (+1); facing west: right (−1).
+            Assert.AreEqual(1f, Strike(Make(ActorMove.WalkAndStand), 70f).FallSide);
+            var west = Make(ActorMove.WalkAndStand);
+            west.Pos = new float2(0, 500); west.Heading = -math.PI / 2;
+            west.Update(1f / 60, new float2(0, 498.5f), 20f, 1f, new float2(0, 20f));
+            Assert.AreEqual(-1f, west.FallSide);
+        }
+
+        [Test]
+        public void TheBodyBumpsACarDrivingIntoItOncePerPass()
+        {
+            var moose = Strike(Make(ActorMove.WalkAndStand), 70f);
+            var body = moose.Pos;
+            int bumps = 0;
+            void Drive(float speed)
+            {
+                for (float y = body.y - 20f; y < body.y + 20f; y += speed / 60f)
+                {
+                    moose.Update(1f / 60, new float2(body.x, y), speed, 1f, new float2(0, speed));
+                    if (moose.Bumped) bumps++;
+                }
+            }
+            Drive(15f);
+            Assert.AreEqual(1, bumps, "one bump driving over it");
+            Drive(15f);
+            Assert.AreEqual(2, bumps, "and one more on the next pass");
+            Drive(1.5f);
+            Assert.AreEqual(2, bumps, "crawling over it is no bump");
+            Assert.AreEqual(ActorState.Dead, moose.State);
         }
 
         static CrossingActor Muskox(ActorMove move, int member, float herd = 40f, float delay = 0f)
@@ -303,6 +386,31 @@ namespace Rally.Tests.Edit.Actors
             for (int i = 0; i < 240; i++) p = gait.Step(1f / 60, 0f, 0f, -1f, 0f, true);
             Assert.Less(rig.HeadPoint(p, new float3(0f, 0.46f, 1.32f)).y, 0.25f, "muzzle down at the grass");
             for (int leg = 0; leg < 4; leg++) Assert.AreEqual(0f, rig.Foot(p, leg).y, 0.01f);
+        }
+
+        [TestCase(ActorKind.Moose, 1f)]
+        [TestCase(ActorKind.Moose, -1f)]
+        [TestCase(ActorKind.Muskox, 1f)]
+        public void ADeadAnimalLiesOnItsSideWithItsHeadOnTheGround(ActorKind kind, float side)
+        {
+            var rig = AnimalRig.For(kind);
+            var gait = AnimalGait.For(kind);
+            AnimalPose p = default;
+            for (int i = 0; i < 30; i++) p = gait.Step(1f / 60, 0f, 0f, -1f);   // standing
+            float minFeet = float.MaxValue;
+            for (int i = 0; i <= 42; i++)                                          // the fall, 0.7 s
+            {
+                p = gait.Step(1f / 60, 0f, 0f, -1f, 0f, false, i / 42f, side);
+                for (int leg = 0; leg < 4; leg++) minFeet = math.min(minFeet, rig.Foot(p, leg).y);
+                Assert.GreaterOrEqual(rig.BodyPivot.y + p.Lift, rig.SideRest - 1e-3f, "the body never sinks into the ground");
+            }
+            for (int i = 0; i < 120; i++) p = gait.Step(1f / 60, 0f, 0f, -1f, 0f, false, 1f, side);
+            Assert.GreaterOrEqual(minFeet, -1e-3f, "no hoof through the ground while falling");
+            Assert.AreEqual(side * math.PI / 2, p.Roll, 1e-4f, "on its side");
+            Assert.AreEqual(rig.SideRest, rig.BodyPivot.y + p.Lift, 1e-3f, "resting on its flank");
+            for (int leg = 0; leg < 4; leg++) Assert.That(rig.Foot(p, leg).y, Is.InRange(0f, 1f), "legs out to the side, limp");
+            float head = rig.HeadPoint(p, rig.NeckPivot + new float3(0f, -0.05f, kind == ActorKind.Moose ? 0.8f : 0.6f)).y;
+            Assert.That(head, Is.InRange(0.03f, 0.3f), "the head down on the ground");
         }
 
         [Test]
@@ -406,8 +514,41 @@ namespace Rally.Tests.Edit.Actors
             mgr.Update(1f / 60, 1000, new float2(0, 1000), 20, 1);
             Assert.AreEqual(1, hits);
             mgr.Update(1f / 60, 1200, new float2(0, 1200), 20, 1);
+            Assert.AreEqual(0, retired, "a dead moose stays on the road behind the car");
+            mgr.Update(1f / 60, 1000 + ActorManager.DeadKeepBehind + 10, new float2(0, 2600), 20, 1);
             Assert.AreEqual(1, retired);
             Assert.AreEqual(0, mgr.Live.Count);
+        }
+
+        [Test]
+        public void AFatalHitScattersTheHerdAndTheBodyReportsBumps()
+        {
+            var mgr = new ActorManager(s => new RoadPoint(new float2(0, s), 0f, 3f));
+            var plans = new List<SpawnPlan> { new SpawnPlan { Kind = ActorKind.Muskox, S = 500, Side = 1, Offset = -3, SpeedFactor = 1, Move = ActorMove.WalkAndStand, Trigger = 400, StandTime = 600, Bull = true } };
+            for (int m = 1; m <= 4; m++)
+                plans.Add(new SpawnPlan { Kind = ActorKind.Muskox, S = 500, Side = 1, Herd = 16, Member = m, Offset = 12 + 3 * m, Along = m * 4 - 10, SpeedFactor = 1, Move = ActorMove.Graze, Trigger = 200, Facing = m });
+            mgr.AddPlans(plans);
+            ActorHit? hit = null; int bumps = 0;
+            mgr.Hit += h => hit = h;
+            mgr.Bump += _ => bumps++;
+            mgr.Update(1f / 60, 300, new float2(0, 300), 0, 1);
+            for (int i = 0; i < 600; i++) mgr.Update(1f / 60, 300, new float2(0, 300), 0, 1);   // the herd bunches up, the bull stands in the road
+            var bull = mgr.Live.First(a => a.Plan.Member == 0);
+            var herd = mgr.Live.Where(a => a != bull).ToList();
+            var hitAt = bull.Pos;
+            var before = herd.Select(a => math.distance(a.Pos, hitAt)).ToList();
+            // Strike the bull at 70 km/h from the south.
+            float v = 70f / 3.6f;
+            mgr.Update(1f / 60, bull.Pos.y - 1.5f, bull.Pos - new float2(0, 1.5f), v, 1, new float2(0, v));
+            Assert.IsTrue(hit.HasValue && hit.Value.Fatal && hit.Value.Actor == bull);
+            Assert.AreEqual(ActorState.Dead, bull.State);
+            for (int i = 0; i < 180; i++) mgr.Update(1f / 60, 300, new float2(0, 300), 0, 1);
+            for (int k = 0; k < herd.Count; k++)
+                Assert.Greater(math.distance(herd[k].Pos, hitAt), before[k] + 8f, $"member {herd[k].Plan.Member} gallops away");
+            // Drive over the body.
+            var body = bull.Pos;
+            for (float y = body.y - 15f; y < body.y + 15f; y += 0.25f) mgr.Update(1f / 60, y, new float2(body.x, y), 15f, 1, new float2(0, 15f));
+            Assert.AreEqual(1, bumps);
         }
     }
 }
