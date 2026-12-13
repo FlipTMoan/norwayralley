@@ -5,6 +5,15 @@
   <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
   <meta name="theme-color" content="#111614">
+  <!-- Home-screen app (owner 2026-12-13: "On mobile the app should maximise the view"): iPhone Safari has no full-screen
+       API for pages, so the game can be added to the home screen and then opens without Safari's bars; Android / desktop
+       Chrome can install it too (manifest display: fullscreen). -->
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="icon-180.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Grand Tour">
   <!-- Start-up diagnostics (owner 2026-12-13: "add a window showing exactly where the loading process stops on iPhone").
        First script on the page so it sees everything: each start step with its time, the build downloads, the wasm memory,
        every console line and error. The record is saved as it grows (localStorage rally.diag), so when iOS kills the tab and
@@ -515,6 +524,48 @@
     }
     window.addEventListener('resize', fitCanvas);
     window.addEventListener('orientationchange', fitCanvas);
+
+    // ---- Full screen on phones (owner 2026-12-13) ----------------------------------------------
+    // A page may only go full screen inside a tap, and Unity sees a tap a frame too late, so a capture listener goes full
+    // screen on the first tap on the game (START ENGINE, or whatever is tapped first) on a touch screen. If the player
+    // leaves full screen (Back), it is not forced again this visit. iPhone Safari has no full-screen API for pages: once,
+    // a hint says to use Share > Add to Home Screen (the home-screen app opens without Safari's bars).
+    (function () {
+      var touch = (navigator.maxTouchPoints || 0) > 0 && window.matchMedia && matchMedia('(pointer: coarse)').matches;
+      if (!touch) return;
+      var el = document.documentElement, req = el.requestFullscreen || el.webkitRequestFullscreen;
+      var standalone = navigator.standalone || (window.matchMedia && matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches);
+      var left = false, was = false;
+      function isFull() { return !!(document.fullscreenElement || document.webkitFullscreenElement); }
+      document.addEventListener('fullscreenchange', function () { if (was && !isFull()) left = true; was = isFull(); });
+      if (req && !standalone) {
+        var go = function (e) {
+          if (left || isFull() || !e.target || e.target.id !== 'unity-canvas') return;
+          try { var r = req.call(el, { navigationUI: 'hide' }); if (r && r.catch) r.catch(function () {}); } catch (err) {}
+        };
+        window.addEventListener('pointerup', go, true);
+        return;
+      }
+      var ios = /iPhone|iPod/.test(navigator.platform || '');
+      var seen = false; try { seen = localStorage.getItem('rally.homeHint') === '1'; } catch (e) {}
+      if (!ios || standalone || seen) return;
+      var showHint = function () {
+        var h = document.createElement('div'); h.id = 'home-hint';
+        h.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);top:calc(8px + env(safe-area-inset-top));z-index:25;max-width:92vw;' +
+          'background:rgba(8,10,14,.94);border:1px solid rgba(240,206,88,.7);border-radius:6px;color:#e9e6dc;font:13px/1.35 Arial,sans-serif;' +
+          'padding:8px 10px;display:flex;gap:10px;align-items:center';
+        h.innerHTML = '<span>For full screen: tap <b>Share</b> \u2192 <b>Add to Home Screen</b>, then start the game from its icon.</span>' +
+          '<button style="background:rgb(200,40,40);color:#fff;border:0;border-radius:4px;padding:4px 9px;font:inherit;font-weight:bold">X</button>';
+        h.querySelector('button').onclick = function () { h.remove(); };
+        document.body.appendChild(h);
+        try { localStorage.setItem('rally.homeHint', '1'); } catch (e) {}
+        setTimeout(function () { if (h.parentNode) h.remove(); }, 12000);
+      };
+      var wait = setInterval(function () {   // once the splash has gone, on the start screen
+        var ld = document.getElementById('loading');
+        if (ld && ld.classList.contains('hidden')) { clearInterval(wait); showHint(); }
+      }, 1000);
+    })();
     fitCanvas();
 
     // Graphics API (owner 2026-12-10: a 2015 MacBook Pro hung on the loading screen). Unity's loader takes WebGPU whenever

@@ -142,6 +142,12 @@ Chrome's WebGPU is where a 2015 MacBook Pro hung on the loading screen) and on i
 `?gl=webgpu` WebGPU, `?gl=auto` goes back to the automatic choice; the choice is remembered (localStorage `rally.gl`). If the
 start does not move for 60 s, the loading screen shows its status again with STUCK? TRY SIMPLER GRAPHICS (WebGL 2).
 
+Full screen on phones (2026-12-13): on a touch screen the first tap on the game (START ENGINE, or whatever is tapped
+first) goes full screen with the browser's bars hidden (Android Chrome); leaving it (Back) is respected for the rest of the
+visit. iPhone Safari has no full-screen API for pages, so the game is a home-screen app (`manifest.webmanifest`,
+`icon-180/192/512.png`, `apple-mobile-web-app-capable`): Share → Add to Home Screen, then it opens from its icon without
+Safari's bars; a hint says so once on iPhone (localStorage `rally.homeHint`).
+
 Start-up diagnostics (2026-12-13): a window at the bottom of the loading screen lists each start step with its time
 (graphics chosen, loader script, download per 10 %, the build files with size and time, wasm compile / instantiate,
 "downloads done, starting the engine", engine started, the game's own boot lines, game ready), the wasm heap, every
