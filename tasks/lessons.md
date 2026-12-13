@@ -1498,3 +1498,10 @@
 - Rule: scratch scripts move old output aside (`mv dir dir.$(date +%s)`), never `rm -rf`; re-read a script for the standing
   rules before starting it. Stop a job by its PID or by the TaskStop of its task, not by `pkill -f` on a pattern my own command
   line contains.
+
+## 2026-12-13 — `open(p,'w').write(f(open(p).read()))` emptied README.md
+- In a one-line Python edit the file was opened for writing (truncated) before it was read, so the read saw an empty file;
+  README.md was blank until restored from the staged copy (`git show :README.md`). Nothing was lost only because the
+  wanted content had just been staged.
+- Rule: read into a variable first, then write (`s = open(p).read(); open(p, 'w').write(f(s))`); check `wc -l` / `git diff
+  --stat` right after any scripted edit.

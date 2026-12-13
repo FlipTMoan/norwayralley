@@ -17,6 +17,37 @@ Its start screen shows the car you drive (chosen in SETTINGS, like the tyres and
 START ENGINE, with SETTINGS, SHARE and HELP under them ([details](unity/README.md#cars)).
 The JS version keeps its fixed afternoon light.
 
+## Data sources
+
+Everything in the world is built from open data about the real Norway. "Bundle" = baked once into the map data bundle on
+GitHub Pages (`/data/`, `bake/`), then cached in the browser; "live" = asked when needed (cached too, where it makes sense);
+the game falls back to an estimate or a default when a live service does not answer.
+
+| What in the game | Source | Licence | How |
+|---|---|---|---|
+| Terrain heights (1 m along the route, coarser around) | **Kartverket** Nasjonal høydemodell DTM 1 m (WCS) | CC BY 4.0 | bundle (coarse) + live (1 m) |
+| Place names (route search, postcards later) | **Kartverket** stedsnavn (Sentralt stedsnavnregister) | CC BY 4.0 | bundle + live search |
+| Roads, streets, tracks, bridges, tunnels, buildings, water, land use, railways | **© OpenStreetMap contributors** (Overpass API mirrors) | ODbL | bundle + live |
+| Road widths and surfaces, signs, speed limits, street lights, traffic lights, speed cameras, wildlife danger stretches, National Tourist Routes | **Statens vegvesen NVDB** API Les v4 | NLOD | bundle + live |
+| Road webcam stills (at speed cameras) | **Statens vegvesen** DATEX II CCTV (open WFS) | NLOD | live |
+| Forest: species and crown cover | **NIBIO** Skogressurskart SR16 (WMS) | NLOD | live, cached |
+| Verge plants by region | **Artsdatabanken / Miljødirektoratet** bioclimatic zones and sections | NLOD 2.0 | bundle |
+| Reindeer herding areas and seasonal pastures | **Landbruksdirektoratet** (Reindrift) | NLOD | bundle |
+| Wild reindeer areas, carnivore management areas (bear, wolf) | **Miljødirektoratet** | NLOD 2.0 / NLOD | bundle |
+| Glaciers | **NVE** glacier inventory 2018–19 (Bre2) | NLOD | bundle |
+| Norway's land borders and economic zone (route map) | **© OpenStreetMap contributors** (Geofabrik extract) | ODbL | bundle |
+| National outline (JS game map) | **geoBoundaries** | CC BY 4.0 | bundled file |
+| Weather: clouds, fog, temperature | **MET Norway** Locationforecast (api.met.no) | CC BY 4.0 | live (season climate when offline) |
+| Routes between START and FINISH | **OSRM** (router.project-osrm.org; foot / bike: routing.openstreetmap.de) on OpenStreetMap data | ODbL data | live |
+| Route map tiles (CHOOSE ROUTE) | **OpenStreetMap** tile server, drawn with Leaflet | ODbL / CC BY-SA tiles | live |
+| Stars | **Yale Bright Star Catalogue**, 5th ed. (Hoffleit & Warren 1991, NASA HEASARC) | public, credited | in the build |
+| Sun and moon positions, moon phase | computed (astronomical formulas) | — | in the game |
+| Friends rooms (signalling only) | public **PeerJS** server | — | live |
+
+Planned (2026-12-13, `tasks/plan_20261213_data_sources.md`): Hjorteviltregisteret (moose and deer activity near roads),
+seNorge snow depth (live), NIBIO AR5 and NiN nature types (fields, bogs, heath), Matrikkelen building types (realistic
+farmhouses, churches, garages), Riksantikvaren cultural heritage (stave churches). Each is listed here once it is used.
+
 ## Repository layout
 
 - `legacy-js/` — the live Three.js game (this README describes it). All
@@ -468,6 +499,11 @@ does not read the pre-baked map data bundle (the Unity version does; owner 2026-
   lisens for offentlige data (NLOD) tilgjengeliggjort av Landbruksdirektoratet* (Reindrift – Reinbeiteområde, Årstidsbeite)
   *og Miljødirektoratet* (Villreinområder, NLOD 2.0, "Miljødirektoratet" as the source; Forvaltningsområder for rovdyr, NLOD),
   downloaded via Geonorge on 2026-12-11; simplified to 250 m.
+- Glaciers (Unity game, data bundle): *Inneholder data under norsk lisens for offentlige data (NLOD) tilgjengeliggjort av
+  NVE* (Norges vassdrags- og energidirektorat), glacier inventory 2018–19 (Bre2).
+- Weather (Unity game): **MET Norway** Locationforecast, CC BY 4.0.
+- Stars (Unity game): **Yale Bright Star Catalogue**, 5th ed. (Hoffleit & Warren 1991), via NASA HEASARC.
+- Route map: **Leaflet** with **OpenStreetMap** tiles (© OpenStreetMap contributors); friends rooms: **PeerJS**.
 - Scene packaging: the bundled **3d_terrain** project.
 - Car models in the Unity build (Sketchfab, CC BY 4.0): Porsche 911 by WoTiger (Philipp Busse); Porsche 911 3.2 Carrera
   Coupe by cepela; Porsche 911 (930) Turbo 1975 by Lexyc16, improved by Wolf Hal (WolfGames36); Volvo 240 styled sedan by

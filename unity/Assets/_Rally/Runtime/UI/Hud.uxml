@@ -81,7 +81,7 @@
             <ui:Label name="roomStatus" text="" class="roomStatus" />
           </ui:VisualElement>
           <ui:VisualElement class="startFooter">
-            <ui:Label text="Made by Filip Tobias Moan © 2026 · terrain and place names © Kartverket (CC BY 4.0) · forest SR16 © NIBIO (NLOD) · bioclimatic zones Artsdatabanken (NLOD) · © OpenStreetMap contributors (ODbL) · road data Statens vegvesen (NLOD) · reindeer, bear and wolf areas Landbruksdirektoratet / Miljødirektoratet (NLOD) · routing OSRM · borders geoBoundaries (CC BY 4.0) · Weather: MET Norway (CC BY 4.0) · loading-screen engine sound: Porsche 911 GT2 by timur_kiev_carspotter (CC BY 3.0) · stars: Yale Bright Star Catalogue (Hoffleit &amp; Warren, NASA HEASARC)" class="credits" />
+            <ui:Label text="Made by Filip Tobias Moan © 2026 · terrain and place names © Kartverket (CC BY 4.0) · forest SR16 © NIBIO (NLOD) · bioclimatic zones Artsdatabanken (NLOD) · © OpenStreetMap contributors (ODbL) · road data Statens vegvesen (NLOD) · reindeer, bear and wolf areas Landbruksdirektoratet / Miljødirektoratet (NLOD) · glaciers NVE (NLOD) · routing OSRM · borders geoBoundaries (CC BY 4.0) · Weather: MET Norway (CC BY 4.0) · loading-screen engine sound: Porsche 911 GT2 by timur_kiev_carspotter (CC BY 3.0) · stars: Yale Bright Star Catalogue (Hoffleit &amp; Warren, NASA HEASARC)" class="credits" />
           </ui:VisualElement>
         </ui:VisualElement>
       </ui:ScrollView>
