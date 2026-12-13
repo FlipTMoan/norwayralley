@@ -1,0 +1,99 @@
+using System;
+using Rally.Core;
+using Rally.Geo;
+using Rally.World;
+using Unity.Mathematics;
+using UnityEngine;
+
+namespace Rally.Gameplay
+{
+    /// <summary>
+    /// Learner mode (owner 2026-12-13, tasks/plan_20261213_learner_mode.md): LEARNER: OFF / ON on the start screen, saved in
+    /// localStorage <c>rally.learner</c>; <c>&amp;learner=1|0</c> sets it for one visit (read, never written; a toggle drops it from the
+    /// address bar). While on, the car is kept on the surfaces a car may drive on (Core/LearnerGuide in Vehicle/CarController,
+    /// asking <see cref="TileWorld.CarMayDrive"/> where the roads are loaded), slides as little as it can (SLIDING 0), shifts by
+    /// itself and takes no damage, and nothing adds time to the clock (<see cref="GameFlow.Learner"/>); the saved SLIDING and GEARBOX
+    /// stay as they are. A badge on the HUD says so. Changed on the start screen only, like the car and the tyres.
+    /// <c>&amp;learnerlog</c> logs the car's distance to the road edge four times a second (browser checks), on or off.
+    /// </summary>
+    public sealed partial class GameController
+    {
+        bool learner, learnerLog;
+        Func<float2, LearnerGround> learnerProbe;
+        float nextLearnerLog;
+
+        /// <summary>WireSettings: the stored choice or a link's &amp;learner=, and the start screen's toggle.</summary>
+        void WireLearner()
+        {
+            string query = BrowserDom.UrlParams();
+            var fromLink = LearnerGuide.FromQuery(query);
+            learner = fromLink ?? LearnerGuide.Parse(BrowserDom.LocalGet("rally.learner"));
+            learnerLog = query.Contains("learnerlog");
+            Hud.LearnerClicked += ToggleLearner;
+            ApplyLearner();
+            if (learner || fromLink != null) RallyLog.Info($"learner: {LearnerGuide.Name(learner)}{(fromLink != null ? " (link, for this visit)" : "")}");
+        }
+
+        /// <summary>The start screen's LEARNER button: on the start screen only (like the car and the tyres); saved, a link's learner= dropped.</summary>
+        void ToggleLearner()
+        {
+            if (!OnStartScreen) { Say("ESC or MENU: back to the start screen to change LEARNER", 2.5f); return; }
+            learner = !learner;
+            BrowserDom.LocalSet("rally.learner", LearnerGuide.ToStored(learner));
+            BrowserDom.UrlReplace(ShareLinks.Without(BrowserDom.UrlParams(), "learner"));   // a link's learner= no longer holds
+            ApplyLearner();
+            RallyLog.Info($"learner: {LearnerGuide.Name(learner)} (start screen)");
+        }
+
+        /// <summary>The flow, the car (a new one too: SpawnCar) and the HUD follow the setting.</summary>
+        void ApplyLearner()
+        {
+            flow.Learner = learner;
+            if (car != null) car.Learner = learner ? learnerProbe ??= LearnerProbe : null;
+            if (Hud == null) return;
+            Hud.SetLearner(learner);
+            RefreshSettings();
+        }
+
+        /// <summary>The car's question to the world: unknown where the coarse tile's ground and roads are not ready yet (no push there).</summary>
+        LearnerGround LearnerProbe(float2 xz)
+        {
+            if (world == null || !TileReady(TileKey.At(TileKind.Coarse, FloatingOrigin.ToUtm(xz)))) return LearnerGround.Unknown;
+            return world.CarMayDrive(xz) ? LearnerGround.Drivable : LearnerGround.Blocked;
+        }
+
+        /// <summary>The gearbox and sliding notes in SETTINGS while LEARNER overrides them (null: the usual notes).</summary>
+        string LearnerNote(string usual) => learner ? "LEARNER is on: " + usual + " (your choice applies again when LEARNER is off)" : null;
+
+        /// <summary>The debug window's learner line (empty while off).</summary>
+        string LearnerDebug()
+        {
+            if (car == null || car.Learner == null) return "";
+            var g = car.Guide;
+            return FormattableString.Invariant($"learner {(g.Armed ? "armed" : "waiting for a road")}   pull {g.Bias:0.00}   brake {g.Brake:0.00}   clear ahead {g.Free:0.0} m   kerb holds {g.Holds} (last {g.LastHold:0.00} m)\n");
+        }
+
+        /// <summary>
+        /// <c>&amp;learnerlog</c> (browser checks, learner on or off): four times a second while racing, the car's offset from the nearest
+        /// road's centre line against its edge (half width + shoulder), the surface, how many wheels stand where a car may drive, the guide.
+        /// </summary>
+        void LogLearner()
+        {
+            if (!learnerLog || car == null || flow.Phase != Phase.Racing || Time.unscaledTime < nextLearnerLog) return;
+            nextLearnerLog = Time.unscaledTime + 0.25f;
+            ref var s = ref car.State;
+            var u = FloatingOrigin.ToUtm(s.Pos);
+            string road = "no road within 30 m";
+            if (roads != null && roads.Nearest(u, 30, out var h))
+            {
+                float edge = h.Half + RoadConstants.ShoulderOf(h.Half);
+                road = FormattableString.Invariant($"road {h.Id} {roads.KindOf(h.Id) ?? "?"} offset {h.Distance:0.00} m edge {edge:0.00} m margin {edge - h.Distance:0.00} m");
+            }
+            int on = 0;
+            for (int i = 0; i < 4; i++)
+                if (world.CarMayDrive(LearnerGuide.Wheel(new LearnerCar { FrontAxle = car.Spec.FrontAxle, RearAxle = car.Spec.FrontAxle - car.Spec.Wheelbase, HalfTrack = car.Spec.Track * 0.5f }, s.Pos.xz, s.Yaw, i))) on++;
+            var g = car.Guide;
+            RallyLog.Info(FormattableString.Invariant($"learnerlog: {(learner ? "ON" : "OFF")} t {flow.StageTime:0.00} speed {s.SpeedKmh:0} km/h steer {car.LastInput.Steer:0.00} surface {SurfaceName(s, false)} onroad {(s.OnRoad ? 1 : 0)} wheels on car surface {on}/4 {road} armed {(g.Armed ? 1 : 0)} pull {g.Bias:0.00} holds {g.Holds} penalty {flow.PenaltyTime:0.0} damage {car.Damage * 100f:0.0}%"));
+        }
+    }
+}

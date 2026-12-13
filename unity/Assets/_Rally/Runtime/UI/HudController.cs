@@ -29,6 +29,8 @@ namespace Rally.UI
         public event System.Action DebugCopyClicked;
         /// <summary>SHARE on the start screen: the game copies the full share link (stage, settings, where the car stands).</summary>
         public event System.Action ShareClicked;
+        /// <summary>LEARNER on the start screen (GameController.Learner.cs toggles it).</summary>
+        public event System.Action LearnerClicked;
         /// <summary>The HUD's MENU button (Esc on a keyboard): back to the start screen.</summary>
         public event System.Action MenuClicked;
         /// <summary>The HUD's RECOVER button (Backspace / gamepad View): back onto the road. HELP's WELCOME button: the welcome card again.</summary>
@@ -118,6 +120,7 @@ namespace Rally.UI
             root.Q<Button>("helpButton")?.RegisterCallback<ClickEvent>(_ => HelpVisible = !HelpVisible);
             root.Q<Button>("helpBtn")?.RegisterCallback<ClickEvent>(_ => HelpVisible = true);
             root.Q<Button>("shareBtn")?.RegisterCallback<ClickEvent>(_ => ShareClicked?.Invoke());
+            root.Q<Button>("learnerBtn")?.RegisterCallback<ClickEvent>(_ => LearnerClicked?.Invoke());
             root.Q<Button>("helpClose")?.RegisterCallback<ClickEvent>(_ => HelpVisible = false);
             WireSettings();
             helpLine = root.Q<Label>("helpLine");
@@ -213,6 +216,13 @@ namespace Rally.UI
 
         /// <summary>The start screen also hides the touch buttons (they would sit on top of it).</summary>
         void SetRacingHud(bool value) { racingHud = value; if (!value) Rally.Core.TouchInput.Release(); }
+
+        /// <summary>Learner mode: the start screen's LEARNER button (filled while on) and the badge under the clock while driving.</summary>
+        public void SetLearner(bool on)
+        {
+            if (root?.Q<Button>("learnerBtn") is Button b) { b.text = on ? "LEARNER: ON" : "LEARNER: OFF"; b.EnableInClassList("on", on); }
+            hud?.EnableInClassList("learner", on);
+        }
 
         /// <summary>A short red flash over the screen (a red light run).</summary>
         public void FlashRed() => flashUntil = Time.unscaledTime + FlashSeconds;

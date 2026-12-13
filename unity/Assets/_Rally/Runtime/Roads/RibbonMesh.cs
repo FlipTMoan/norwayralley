@@ -560,6 +560,7 @@ namespace Rally.Roads
                     areaGrid ??= TileSegGrid(strips);
                     var ap = AreaPoly(strips, area, own, bp.Ground, out float areaLayer, out string why, areaGrid);
                     if (ap == null) { if (why != null) LastAreasSkipped++; jvN = jv0; jtN = jt0; continue; }
+                    ap.NoCars = area.Kind != "parking";   // a pedestrian square: drawn and the car's ground, but closed to cars (learner mode)
                     int v0 = nv;
                     Emit(ap, areaLayer, own, origin, ref verts, ref nv, tarmac, gravel, AreaTag);
                     if (nv > v0) { flat.Add((v0, nv)); LastAreas++; LastAreaVerts += nv - v0; }
@@ -582,6 +583,7 @@ namespace Rally.Roads
                     var lps = LinePolys(strips, bp.Lines, (g & 1) == 1, square, bp.Ground, out float lineLayer, areaGrid);
                     foreach (var lp in lps)
                     {
+                        lp.NoCars = true;   // paths and railway beds: closed to cars (learner mode)
                         int v0 = nv;
                         Emit(lp, lineLayer, own, origin, ref verts, ref nv, tarmac, gravel, AreaTag);
                         if (nv > v0) { flat.Add((v0, nv)); LastLineParts++; LastLineVerts += nv - v0; }

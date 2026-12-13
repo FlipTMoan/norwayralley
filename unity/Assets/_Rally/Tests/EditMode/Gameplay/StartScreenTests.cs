@@ -27,6 +27,17 @@ namespace Rally.Tests.Edit
         }
 
         [Test]
+        public void LearnerIsSwitchedOnTheStartScreenAndShownWhileDriving()
+        {
+            Assert.IsTrue(NamesUnder("startScreen").Contains("learnerBtn"), "LEARNER: OFF / ON next to SETTINGS (owner 2026-12-13)");
+            Assert.IsFalse(NamesUnder("settingsOverlay").Contains("learnerBtn"), "one place: the start screen");
+            var badge = Named("learnerBadge");
+            Assert.IsFalse(NamesUnder("startScreen").Contains("learnerBadge"));
+            StringAssert.Contains("drivingHud", (string)badge.Attribute("class"), "hidden on the start screen with the rest of the driving HUD");
+            Assert.AreEqual("Ignore", (string)badge.Attribute("picking-mode"), "never takes a click meant for the view or a button");
+        }
+
+        [Test]
         public void StartScreenHasNoSecondCopyOfASetting()
         {
             var start = NamesUnder("startScreen");

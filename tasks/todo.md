@@ -228,3 +228,20 @@ Plan: `tasks/plan_20261213_photos_postcards.md` (draft; owner questions in §8 f
 - [ ] Phase 2: POSTCARD (front, back, map dot, stamp, QR "drive here" link, credit line)
 - [ ] Phase 3: ALBUM (IndexedDB `rally-album`), `&from=` greeting, looks
 - [ ] Phase 4: viewpoint stamps from postcards; postcards in friends rooms
+
+## Route top 10, merged between friends (planned 2026-12-13)
+
+Plan: `tasks/plan_20261213_route_top10.md` (owner answers recorded: one best per driver, normal runs only, editable NAME,
+finish screen + SETTINGS > TOP 10 LISTS).
+- [ ] Build after learner mode and wheel force are landed (same GameController / HUD files)
+- [ ] RouteKey + TopTen (pure, tests) · finish rule · localStorage `rally.top10` / `rally.playerId`
+- [ ] Room message `top10` + merge on join / finish / route change · old clients ignore it
+- [ ] Finish screen list · SETTINGS > NAME · SETTINGS > TOP 10 LISTS panel · Help, README, CHANGES, ARCHITECTURE
+
+## New data sources: animals, snow, land cover, house types, churches (planned 2026-12-13)
+
+Plan: `tasks/plan_20261213_data_sources.md` (research done; nothing downloaded). Verdicts: seNorge snow live via MET THREDDS
+(CORS `*`); Matrikkelen Bygningspunkt (CC BY 4.0) + Kirkebygg usable; AR5 restricted, so AR50 (NLOD) + NiN localities; fallvilt
+and Riksantikvaren need permission first.
+- [ ] P0 owner: approve downloads (§6), questions Q1–Q6 (§5)
+- [ ] P1 seNorge live snow · P2 Matrikkel/Kirkebygg kinds · P3 church/farm/garage shapes · P4 animals · P5 AR50/NiN · P6 Riksantikvaren

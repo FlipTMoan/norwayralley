@@ -104,7 +104,7 @@ namespace Rally.Gameplay
             flow.OnRecover();
             limitRule.Reset(); limitTimer = 0f;
             recoverHint.Clear();
-            bool charged = !flow.FreeDrive;
+            bool charged = !flow.FreeDrive && !learner;   // learner mode: no penalties (GameFlow.Learner)
             Say(charged ? FormattableString.Invariant($"RECOVERED +{Recovery.PenaltySeconds:0} S") : "RECOVERED", 2f);
             RallyLog.Info(FormattableString.Invariant($"recover: #{flow.Recoveries} from ({from.x:0.0},{from.y:0.0},{from.z:0.0}) {(s.OnRoad ? "on" : "off")} road to ({car.State.Pos.x:0.0},{car.State.Pos.z:0.0}) yaw {math.degrees(car.State.Yaw):0}°{(charged ? $", +{Recovery.PenaltySeconds:0} s" : "")}"));
         }

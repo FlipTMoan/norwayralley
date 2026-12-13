@@ -1,0 +1,167 @@
+using System;
+using NUnit.Framework;
+using Rally.Core;
+using Rally.Track;
+using Rally.Vehicle;
+using Unity.Mathematics;
+
+namespace Rally.Tests.Edit.Vehicle
+{
+    /// <summary>
+    /// Learner mode with the real car sim (owner 2026-12-13, tasks/plan_20261213_learner_mode.md): the steps CarController runs
+    /// (<see cref="CarController.LearnerInput"/> before <see cref="CarSim.Step"/>, <see cref="CarController.LearnerKerb"/> after it) on
+    /// a flat asphalt road drawn out to |x| = 4.5 m, the keys' steering ramp as in the game. On: the wheels stay on the road at 50 and
+    /// 90 km/h with the wheel held hard over, at 60 and 30 frames a second, without a jolt or a jitter, and a turn into a side road is
+    /// not fought; off: the same input leaves the road.
+    /// </summary>
+    public class LearnerCarTests
+    {
+        const float Edge = 4.5f;
+
+        sealed class RoadGround : IGround
+        {
+            public Func<float2, bool> On;
+            public float HeightAt(float2 xz) => 100f;
+            public Surface SurfaceAt(float2 xz) => On(xz) ? Surface.Asphalt : Surface.Offroad;
+            public WaterSample WaterAt(float2 xz) => WaterSample.Dry;
+            public bool IsLoaded(float2 xz) => true;
+        }
+
+        static bool Straight(float2 p) => math.abs(p.x) <= Edge;
+        /// <summary>The main road along +z ends at z = 4.5; a side road crosses it along x (|z| ≤ 4.5).</summary>
+        static bool Tee(float2 p) => (math.abs(p.x) <= Edge && p.y <= Edge) || (math.abs(p.y) <= Edge && p.x >= -60f);
+
+        struct Result
+        {
+            public float MaxWheelOut;     // the largest distance (m) any wheel went past the road (0: never)
+            public int FramesOff;         // frames with a wheel off the road
+            public float MinKmh, EndKmh, MaxPull, MaxYawStepDeg, MaxAccel;
+            public int Holds, LateralFlips;   // frames the kerb held a wheel; sideways reversals of a centimetre or more a frame
+            public float2 End; public float EndYawDeg;
+        }
+
+        static Result Drive(bool learner, float dt, Func<float2, bool> on, float2 start, float kmh, Func<float, CarState, float> keys, float seconds, bool reverse = false)
+        {
+            var ground = new RoadGround { On = on };
+            var route = StageRoute.Make(new[] { new Utm33(0, -5000), new Utm33(0, 5000) }, new FlatGround { Height = _ => 100f }, roadWidth: 7f, surface: Surface.Asphalt);
+            var spec = CarSpec.For(CarKind.Porsche);
+            var s = CarState.Create(spec, 42);
+            CarSim.Reset(ref s, spec, ground, start, 0f);
+            for (int i = 0; i < 60 * 20 && s.SpeedKmh < kmh - 0.5f; i++)   // up to speed on the road's middle, no guide yet
+                CarSim.Step(ref s, spec, new CarInput { Throttle = 1f }, ground, route, ReadOnlySpan<WallBox>.Empty, 1f / 60f);
+            var guide = new LearnerGuide();
+            Func<float2, LearnerGround> probe = p => on(p) ? LearnerGround.Drivable : LearnerGround.Blocked;
+            var r = new Result { MinKmh = s.SpeedKmh };
+            float key = 0f, prevX = s.Pos.x, prevDx = 0f, prevYaw = s.Yaw; var prevV = s.Vel;
+            int frame = 0;
+            for (float t = 0f; t < seconds; t += dt, frame++)
+            {
+                key = CarController.RampKeySteer(key, keys(t, s), s.Speed, dt);
+                var input = new CarInput { Throttle = s.SpeedKmh < kmh ? 0.6f : 0f, Steer = key, GripMode = SlideMode.Minimal };
+                if (reverse) { input.Throttle = 0f; input.Brake = 1f; }
+                LearnerCar before = default;
+                if (learner) input = CarController.LearnerInput(guide, ref s, spec, input, probe, dt, out before);
+                r.MaxPull = math.max(r.MaxPull, math.abs(guide.Bias));
+                CarSim.Step(ref s, spec, input, ground, route, ReadOnlySpan<WallBox>.Empty, dt);
+                if (learner && CarController.LearnerKerb(guide, ref s, spec, before, probe, dt)) r.Holds++;
+                bool off = false;
+                for (int w = 0; w < 4; w++)
+                {
+                    var p = LearnerGuide.Wheel(CarController.GuideView(s, spec, 0f), s.Pos.xz, s.Yaw, w);
+                    if (!on(p)) { off = true; r.MaxWheelOut = math.max(r.MaxWheelOut, math.abs(p.x) - Edge); }
+                }
+                if (off) r.FramesOff++;
+                r.MinKmh = math.min(r.MinKmh, s.SpeedKmh);
+                if (frame > 2) r.MaxAccel = math.max(r.MaxAccel, math.length(s.Vel - prevV) / dt);
+                r.MaxYawStepDeg = math.max(r.MaxYawStepDeg, math.degrees(math.abs(CarSim.WrapAngle(s.Yaw - prevYaw))));
+                float dx = s.Pos.x - prevX;
+                if (dx * prevDx < 0f && math.abs(dx - prevDx) > 0.01f) r.LateralFlips++;   // a swing of a centimetre or more (held at the edge it settles within millimetres)
+                prevDx = dx; prevX = s.Pos.x; prevYaw = s.Yaw; prevV = s.Vel;
+            }
+            r.EndKmh = s.SpeedKmh; r.End = s.Pos.xz; r.EndYawDeg = math.degrees(s.Yaw);
+            return r;
+        }
+
+        [Test]
+        public void HardOverAtSpeedStaysOnTheRoad([Values(50f, 90f)] float kmh, [Values(60, 30)] int fps, [Values(1f, -1f)] float side)
+        {
+            float dt = 1f / fps;
+            var off = Drive(false, dt, Straight, new float2(0f, -4000f), kmh, (t, s) => t > 0.5f ? side : 0f, 6f);
+            Assert.Greater(off.MaxWheelOut, 10f, "learner OFF: the car leaves the road");
+            var on = Drive(true, dt, Straight, new float2(0f, -4000f), kmh, (t, s) => t > 0.5f ? side : 0f, 6f);
+            Assert.AreEqual(0, on.FramesOff, $"learner ON: every wheel stays on the road (out by up to {on.MaxWheelOut:0.00} m)");
+            Assert.Greater(on.Holds, 0, "the kerb held the car against the held wheel");
+            Assert.Greater(on.MaxPull, 0.3f, "and the steering was pulled back");
+            Assert.Greater(on.MinKmh, kmh * 0.85f, "no crash: the car rolls on along the edge");
+            Assert.Less(on.MaxAccel, 25f, "no jolt (m/s²)");
+            Assert.Less(on.MaxYawStepDeg, 3f, "no sudden swing of the car");
+            Assert.LessOrEqual(on.LateralFlips, 2, "no jitter against the edge (it settles within a few centimetres)");
+        }
+
+        [Test]
+        public void LettingGoBringsTheCarBackWithoutWeaving([Values(60, 30)] int fps)
+        {
+            var r = Drive(true, 1f / fps, Straight, new float2(0f, -4000f), 70f, (t, s) => t > 0.5f && t < 2f ? 1f : 0f, 8f);
+            Assert.AreEqual(0, r.FramesOff);
+            Assert.Less(math.abs(r.End.x), 3.6f, "back on the road, wheels inside the edge");
+            Assert.LessOrEqual(r.LateralFlips, 2, "one swing back at most, no weaving");
+            Assert.Greater(r.EndKmh, 60f);
+        }
+
+        [Test]
+        public void ATurnIntoASideRoadIsNotFought()
+        {
+            float Keys(float t, CarState s) => s.Pos.z > -6f && s.Yaw < 1.45f ? 1f : 0f;   // full right lock 6 m before the side road
+            var off = Drive(false, 1f / 60f, Tee, new float2(-1.8f, -100f), 30f, Keys, 12f);
+            var on = Drive(true, 1f / 60f, Tee, new float2(-1.8f, -100f), 30f, Keys, 12f);
+            Assert.AreEqual(0, off.FramesOff, "the turn itself stays on the junction");
+            Assert.AreEqual(0f, on.MaxPull, 1e-4f, "learner ON: no pull against it");
+            Assert.AreEqual(0, on.Holds);
+            Assert.AreEqual(off.End.x, on.End.x, 0.01f, "the same path as with learner OFF");
+            Assert.AreEqual(off.End.y, on.End.y, 0.01f);
+        }
+
+        [Test]
+        public void ADeadEndIsMetOnTheRoad()
+        {
+            var off = Drive(false, 1f / 60f, Tee, new float2(-1.8f, -150f), 50f, (t, s) => 0f, 12f);
+            Assert.Greater(off.FramesOff, 0, "learner OFF: straight on over the end of the road");
+            var on = Drive(true, 1f / 60f, Tee, new float2(-1.8f, -150f), 50f, (t, s) => 0f, 12f);
+            Assert.AreEqual(0, on.FramesOff, "learner ON: braked and held at the end of the road");
+            Assert.Less(on.EndKmh, 30f);
+            Assert.Less(on.MaxYawStepDeg, 3.5f, "turned along the end of the road, not swung round");
+        }
+
+        [Test]
+        public void ABendWithoutSteeringIsFollowed()
+        {
+            // Straight to z = 0, then a right bend of 80 m radius.
+            bool Bend(float2 p) => p.y < 0f ? math.abs(p.x) <= Edge : math.abs(math.distance(p, new float2(80f, 0f)) - 80f) <= Edge;
+            var off = Drive(false, 1f / 60f, Bend, new float2(0f, -150f), 60f, (t, s) => 0f, 12f);
+            Assert.Greater(off.FramesOff, 0, "learner OFF: straight on off the bend");
+            var on = Drive(true, 1f / 60f, Bend, new float2(0f, -150f), 60f, (t, s) => 0f, 12f);
+            Assert.AreEqual(0, on.FramesOff, "learner ON: pulled round the bend");
+            Assert.Greater(on.End.x, 20f, "and on round it");
+        }
+
+        [Test]
+        public void FullLockIntoTheKerbAtLowSpeedIsGuidedNotBrakedToAStop()
+        {
+            // Browser check 2026-12-13 (Oslo): full lock at 17 km/h toward the kerb was braked to a standstill as a "dead end";
+            // straight on is free, so the guide pulls toward it and the car rolls on.
+            var on = Drive(true, 1f / 60f, Straight, new float2(0f, -4000f), 17f, (t, s) => t > 0.3f ? 1f : 0f, 6f);
+            Assert.AreEqual(0, on.FramesOff);
+            Assert.Greater(on.MinKmh, 8f, "never stopped");
+        }
+
+        [Test]
+        public void ReversingStaysOnTheRoad()
+        {
+            var off = Drive(false, 1f / 60f, Straight, new float2(0f, -4000f), 0f, (t, s) => t > 1.5f ? 1f : 0f, 8f, reverse: true);
+            Assert.Greater(off.MaxWheelOut, 10f);
+            var on = Drive(true, 1f / 60f, Straight, new float2(0f, -4000f), 0f, (t, s) => t > 1.5f ? 1f : 0f, 8f, reverse: true);
+            Assert.AreEqual(0, on.FramesOff, "the rear wheels lead and stay on");
+            Assert.Less(on.MaxYawStepDeg, 3f);
+        }
+    }
+}

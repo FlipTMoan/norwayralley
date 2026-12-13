@@ -1499,6 +1499,28 @@
   rules before starting it. Stop a job by its PID or by the TaskStop of its task, not by `pkill -f` on a pattern my own command
   line contains.
 
+## 2026-12-13 — learner mode: a stale harness binary, and a kerb that left the wheel on the line
+- My out-of-Unity sim harness (`dotnet` + csc-built Rally.Core / Vehicle) printed results from a *stale* dll for three rounds: its
+  build script piped the compile output through `grep error` and I sent the script's output to `/dev/null`, so a CS1628 (a local
+  function capturing a `ref` / `in` parameter — the Christmas-lights lesson again) and later a harness edit that broke the build went
+  unseen while the old binary kept running. Rule: a harness build stops on a compile error (`set -e`, or check csc's exit and
+  delete the old output first); never read results from a run whose build output you did not see.
+- A position constraint that bisects to the last pose where a wheel is "on" leaves the wheel exactly on the boundary; float
+  rounding of the next frame's pose (a `Wrap` of the yaw) then found it just *past* the edge, and the rule "only wheels that were on
+  before are held" ignored it for good (a wheel 0.23 m off for 119 frames at 30 fps). Rule: leave a small margin inside a boundary
+  you clamp to, and give "already just past it" a recovery path instead of an exclusion.
+- Velocity removal alone at an edge stopped a car nose-first against it (181-530 m/s² in one frame); the soft version — take the
+  speed toward the edge away over the last ~0.35 s, turn the car along the edge at a bounded rate, clamp only as a backstop —
+  kept 47 of 50 km/h at ~20 m/s². Measure peak acceleration and per-frame yaw steps in the sim harness, not only "stays on".
+
+## 2026-12-13 — wheel force: a byte reference that rounded differently, and a file written straight into the shared tree
+- The jslib check compared the constant-force byte with a Python port of hid-lg4ff.c and failed on 0.5 → 0x41 vs 0x40: Python's
+  `round()` rounds half to even, JS `Math.round` half up. The jslib was right; the reference was not. Rule: a reference that is to
+  match JS bytes rounds with `floor(x + 0.5)` (or the same rule the code under test documents), and a single off-by-one at a .5 is
+  checked for rounding before anything else.
+- I wrote `Core/WheelForceModel.cs` straight into `Assets/` and type-checked it a minute later (clean, no run started in between).
+  The rule from 2026-12-11 stands: new C# files go to the scratchpad, compile with `typecheck.sh`, then into the shared tree.
+
 ## 2026-12-13 — `open(p,'w').write(f(open(p).read()))` emptied README.md
 - In a one-line Python edit the file was opened for writing (truncated) before it was read, so the read saw an empty file;
   README.md was blank until restored from the staged copy (`git show :README.md`). Nothing was lost only because the

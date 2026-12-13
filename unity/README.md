@@ -1,6 +1,6 @@
 # Grand Tour Norway — Unity 6 web build
 
-_Updated 2026-12-13 (SETTINGS > STEERING: TILT on phones with a motion sensor — tilt to steer, big BRAKE left and GAS right, `&steer=`; the traffic lights of one junction switch together, NVDB's pieces of a junction run as one controller; flagpoles at ~10 % of houses and the flag on flag days, `&flag=` / `&poles=`; sky and air: Hillaire sky, aerial perspective, cloud shadows, slope mist, grade; the car is chosen in SETTINGS → CAR, the start screen shows it and has no duplicate controls; SETTINGS > SPEEDOMETER: an analogue dial on the HUD by default, DIGITAL as before; 2026-12-11: reindeer, bear and wolf areas from the official open data in the map bundle, herds most often on the season's pastures; animals in free drive too, on the roads around and ahead of the car, the same ones on every visit, no time penalty there; a little ground fog over lakes, bogs and valley floors when the weather allows, `&fog=`; reindeer in the herding areas and on the wild reindeer fjell, Rudolph's red nose on 5 % of them in December, bears (never in winter) and wolves in their areas, `&reindeer` / `&bear` / `&wolf` / `&rudolph`; TIME: a graphical date and time picker — the months in their seasons, a day slider, a 24-hour strip with the sun, sunrise / sunset, midnight sun and polar night, live preview; links: one documented set of URL params — stage, `&at=` position, car, tyres, time, weather, camera, gearbox, sliding — the address bar follows the setup, SHARE copies the link with where the car stands; a struck moose or muskox splats blood, dies and lies on the road, a herd scatters, `&moose` / `&muskox`; CHOOSE ROUTE: one route list right of the map — MY ROUTES and the national tourist routes in one table with one search, ⇄ and DRIVE on every row, RENAME / DELETE on your own, a click draws any route on the map; debug window: COPY / F9 puts a snapshot with links on the clipboard, more lines (build, nearest road, season, weather, camera, graphics, last warnings), stays clear of the position map; CHOOSE ROUTE: ⇄ drives a route the other way — swap START / FINISH, or turn a saved or tourist route round — with arrows on the map and "A → B" in the rows; 2026-12-10: QUALITY in SETTINGS: AUTO turns one graphics feature off at a time when the game is slow; snow powder and gravel dust from the rear wheels; headlights light the road about 90 m ahead on dipped beam and 200 m on high beam; START ENGINE while loading starts the countdown once the stage is ready, one loading bar that never falls back; 2026-12-09: the real night sky: stars and the moon; clouds, light and fog from the MET Norway forecast, WEATHER setting and `&w=`; SETTINGS menu; winter roads from date and place, summer / winter / studded tyres; the real sun and time of day, TIME menu, night driving with headlights; lifelike moose, muskox on Dovrefjell; 2026-12-08: moose in the wildlife danger stretches instead of the placeholder capsules; CHOOSE ROUTE: map, place search, MY ROUTES and the national tourist routes on one screen; coarse terrain from the bundle with generated detail, the 1 m terrain only along the route; map data bundle: NVDB and OSM answered from pre-baked cells next to the game, the live services only where it has nothing; 2026-11-23: traffic lights from NVDB on a simulated cycle, +10 s for running a red; install and run on Linux, step by step; 2026-11-22: roads joined: one surface across every join, junction mouths with kerb radii and a broken edge line, centre dashes across joins, a view over the start while loading, the car's roads sooner in town; MY ROUTES: saved routes, downloaded and pinned for offline driving; 2026-11-20: direction arrow on the road ahead, checkered finish gate, ASPHALT / GRAVEL from the drawn road on stages; solid houses, trees, posts and rails at every placement and spin; gravel roads max 120 km/h, on the road while a wheel is on it; renamed to Grand Tour Norway; tidy start screen, log minimised with a progress bar, Esc / MENU back to the start screen; wheelspin and mud off road; car chooser: eight cars incl. two buggies, real top speeds, per-car off-road limit; 2026-11-19: real road signs; help screen, collision log lines, exhaust)._
+_Updated 2026-12-13 (SETTINGS > WHEEL FORCE / CONNECT WHEEL FORCE: force feedback and recentring for the Logitech G923 in Chrome / Edge (WebHID), `rally.wheelforce`, `&wheelflip=`; LEARNER on the start screen: the car is kept on the roads by a soft guide, slides less, shifts by itself, takes no damage and gets no time penalties, `&learner=`, `rally.learner`; SETTINGS > STEERING: TILT on phones with a motion sensor — tilt to steer, big BRAKE left and GAS right, `&steer=`; the traffic lights of one junction switch together, NVDB's pieces of a junction run as one controller; flagpoles at ~10 % of houses and the flag on flag days, `&flag=` / `&poles=`; sky and air: Hillaire sky, aerial perspective, cloud shadows, slope mist, grade; the car is chosen in SETTINGS → CAR, the start screen shows it and has no duplicate controls; SETTINGS > SPEEDOMETER: an analogue dial on the HUD by default, DIGITAL as before; 2026-12-11: reindeer, bear and wolf areas from the official open data in the map bundle, herds most often on the season's pastures; animals in free drive too, on the roads around and ahead of the car, the same ones on every visit, no time penalty there; a little ground fog over lakes, bogs and valley floors when the weather allows, `&fog=`; reindeer in the herding areas and on the wild reindeer fjell, Rudolph's red nose on 5 % of them in December, bears (never in winter) and wolves in their areas, `&reindeer` / `&bear` / `&wolf` / `&rudolph`; TIME: a graphical date and time picker — the months in their seasons, a day slider, a 24-hour strip with the sun, sunrise / sunset, midnight sun and polar night, live preview; links: one documented set of URL params — stage, `&at=` position, car, tyres, time, weather, camera, gearbox, sliding — the address bar follows the setup, SHARE copies the link with where the car stands; a struck moose or muskox splats blood, dies and lies on the road, a herd scatters, `&moose` / `&muskox`; CHOOSE ROUTE: one route list right of the map — MY ROUTES and the national tourist routes in one table with one search, ⇄ and DRIVE on every row, RENAME / DELETE on your own, a click draws any route on the map; debug window: COPY / F9 puts a snapshot with links on the clipboard, more lines (build, nearest road, season, weather, camera, graphics, last warnings), stays clear of the position map; CHOOSE ROUTE: ⇄ drives a route the other way — swap START / FINISH, or turn a saved or tourist route round — with arrows on the map and "A → B" in the rows; 2026-12-10: QUALITY in SETTINGS: AUTO turns one graphics feature off at a time when the game is slow; snow powder and gravel dust from the rear wheels; headlights light the road about 90 m ahead on dipped beam and 200 m on high beam; START ENGINE while loading starts the countdown once the stage is ready, one loading bar that never falls back; 2026-12-09: the real night sky: stars and the moon; clouds, light and fog from the MET Norway forecast, WEATHER setting and `&w=`; SETTINGS menu; winter roads from date and place, summer / winter / studded tyres; the real sun and time of day, TIME menu, night driving with headlights; lifelike moose, muskox on Dovrefjell; 2026-12-08: moose in the wildlife danger stretches instead of the placeholder capsules; CHOOSE ROUTE: map, place search, MY ROUTES and the national tourist routes on one screen; coarse terrain from the bundle with generated detail, the 1 m terrain only along the route; map data bundle: NVDB and OSM answered from pre-baked cells next to the game, the live services only where it has nothing; 2026-11-23: traffic lights from NVDB on a simulated cycle, +10 s for running a red; install and run on Linux, step by step; 2026-11-22: roads joined: one surface across every join, junction mouths with kerb radii and a broken edge line, centre dashes across joins, a view over the start while loading, the car's roads sooner in town; MY ROUTES: saved routes, downloaded and pinned for offline driving; 2026-11-20: direction arrow on the road ahead, checkered finish gate, ASPHALT / GRAVEL from the drawn road on stages; solid houses, trees, posts and rails at every placement and spin; gravel roads max 120 km/h, on the road while a wheel is on it; renamed to Grand Tour Norway; tidy start screen, log minimised with a progress bar, Esc / MENU back to the start screen; wheelspin and mud off road; car chooser: eight cars incl. two buggies, real top speeds, per-car off-road limit; 2026-11-19: real road signs; help screen, collision log lines, exhaust)._
 
 The Unity rewrite of the browser game, named **Grand Tour Norway** since 2026-11-20 (the JS game keeps the name Retro
 Norway Rally). The rename touched only what the player sees (`productName`, page and start-screen title, the loader,
@@ -241,11 +241,13 @@ legacy-js reads too; the rest follows in this order (`&` between them):
 | `quality=` | auto, high, medium, low | never (read only) |
 | `sound=` | on, off | never (read only) |
 | `steer=` | buttons, tilt (phones with a motion sensor) | never (read only) |
+| `learner=` | 1, 0 (also on, off): LEARNER mode | never (read only) |
+| `wheelflip=` | 1, 0: turn the wheel force's direction round (stored in `rally.wheelforce.flip`) | never (read only) |
 
 - **Precedence**: a link's params apply for that visit and win over the saved settings (localStorage `rally.*`), which they
   never overwrite; a change in SETTINGS is the player's own and is saved as before (and only that setting is saved).
-  `quality=`, `sound=` and `steer=` are this device's preferences: read from a link, never written into one, and dropped from the
-  address bar once changed in SETTINGS. A value the game does not understand is ignored (the saved setting stays) and logged
+  `quality=`, `sound=`, `steer=` and `learner=` are this device's preferences: read from a link, never written into one, and dropped
+  from the address bar once changed in SETTINGS (LEARNER: on the start screen). A value the game does not understand is ignored (the saved setting stays) and logged
   as `link: ignored w=sunnyish`; what a link set is logged as `link: car volvo240, manual gearbox, … (for this visit, not
   saved)`. Other keys (`gl=`, `bench`, `probe`, `log=`, `moose`, `muskox`, `reindeer`, `bear`, `wolf`, `rudolph`, `xmas=` …) are left alone. `&xmas=1` shows the Christmas
   lights (window candles and stars, lit garden spruces; README-world "Christmas lights") whatever the date, `&xmas=0` hides them.
@@ -891,6 +893,20 @@ back to BUTTONS for this visit, said in the LOG (`steering: TILT off, back to BU
 line (sensor state, beta / gamma, screen angle, roll, neutral, steer). Android browsers send the sensor only on https (the
 published game), not over a plain-http LAN copy.
 
+**WHEEL FORCE** and **CONNECT WHEEL FORCE** (CONTROLS, owner 2026-12-13, `tasks/plan_20261213_wheel_force.md`; localStorage
+`rally.wheelforce` — a device preference): force feedback and recentring for a Logitech G923 for PlayStation/PC (046d:c266 /
+c267) in Chrome or Edge on a computer (WebHID; the Gamepad API has no force feedback). Shown where WebHID exists or a wheel has
+been seen (elsewhere the note says which browser it needs). **CONNECT WHEEL FORCE** opens the browser's device list once — pick
+the G923; if no list opens, click once more. The next visit opens the granted wheel by itself. A wheel in its PlayStation mode is
+switched to its PC mode first and comes back as a new device: press **CONNECT WHEEL FORCE AGAIN** and pick it once more (the
+pedals may need P once). **WHEEL FORCE: OFF / LIGHT / NORMAL** (default) **/ STRONG**: the wheel's centring spring is light when
+parked and firm from ~90 km/h; in a bend the front tyres pull the wheel back towards straight, more as they work harder, and the
+wheel goes light when they slide (less pull on gravel, little on ice); gravel and off road shake it a little, asphalt not; walls,
+landings and kerbs knock it. Stopped, on the start screen, in the countdown and after a reset it is held gently straight. At most
+25 / 40 / 60 % of the wheel's force. Paused (Help, SETTINGS), another tab or closing the page stop every force and leave a moderate
+spring on; OFF sends nothing (the spring off too). If the wheel pushes the wrong way, open the game once with `&wheelflip=1`
+(stored; `&wheelflip=0` undoes it). The browser console shows `wheel force:` lines.
+
 **QUALITY** (DISPLAY, 2026-12-10, `tasks/adaptive_quality_20261210.md`; localStorage `rally.quality`): **AUTO** (the default on
 every device, phones too) starts with every feature on and, while you drive, turns one off at a time when the game is slow;
 **HIGH** (all on), **MEDIUM** (the first five off) and **LOW** (all off) are fixed. The order, the least visible for the most
@@ -994,6 +1010,38 @@ distance forest land keeps a dark crown tone so far forested hills do not read a
 of every tree). Roads stay asphalt. It follows TIME in SETTINGS without a reload (eased over ~3 s). Not drawn yet: snow on
 roofs, snow banks, frozen lakes, falling snow. Tests: `Tests/EditMode/Core/SnowCoverTests.cs`.
 
+## Learner mode (2026-12-13)
+
+Owner: "Add a learner mode where car is forced to stay on roads" (plan `tasks/plan_20261213_learner_mode.md`). **LEARNER: OFF / ON**
+sits in the start screen's row with SETTINGS, SHARE and ? HELP (filled amber when on) and changes on the start screen only;
+localStorage `rally.learner`, `&learner=1|0` for one visit (read only, see Links). While driving, an **L LEARNER** badge stands under
+the clock (under the MENU / MAP / ? row on a narrow screen). `GameController.Learner.cs` wires it; the guide is `Core/LearnerGuide`,
+run by `Vehicle/CarController` around `CarSim.Step` (static `LearnerInput` / `LearnerKerb`, so the tests run the same steps).
+
+- **Where the car may go**: every road, street, track, car park, bridge and tunnel a car may use, not only the stage line; not
+  fields, forest, water, lake ice, paths and cycleways, railway beds, pedestrian streets and squares, busways
+  (`TileWorld.CarMayDrive`: the car's own ground queries in `SurfaceAt`'s order, the tunnel or deck at the car's height; the road
+  classes through `IDrivableRoads` on `RoadGraph`, polygons by `JunctionPatch.NoCars`). Where the coarse tile's ground and roads are
+  not shown yet the answer is unknown and nothing is pushed there (streaming).
+- **Soft guide**: the leading wheels (rear ones when reversing) are followed ~0.9 s ahead (4-30 m) along the arc the player's own
+  steering asks for. If a wheel would leave the drivable surface, the steering is pulled toward the side that stays on, at most half
+  of full lock, more the sooner the edge comes (a turn into a side road is not fought: that arc stays on). Over a dead end that no steering
+  clears (the bent arcs, straight on, full lock either way) the car brakes gently from ~22 km/h (forwards only). In the last ~0.35 s before a wheel reaches the edge, the speed toward it is taken away and a car
+  pointing into the edge is turned along it (60°/s, down to 8°); a wheel that would still cross stops at the edge and the car slides
+  on along it. Only speed is ever taken away: no bounce, no launch. Under 1.5 m/s there is no pull, the kerb still holds.
+- **Arming**: once a wheel stands on known drivable ground and none on blocked ground. Every placement (start, `&at=`, R, RECOVER, a
+  new stage) disarms it, so a car started in a field or on a footpath is left alone until it reaches a road (RECOVER puts it on the
+  nearest road).
+- **Gentler car**: SLIDING 0 and the automatic box while on (Q/E do not switch to manual; SETTINGS notes the override; the saved
+  `rally.sliding` / `rally.gearbox` stay); no damage from walls, houses, animals or rough ground (`CarController.Unhurt`).
+- **No time penalties**: `GameFlow.Learner` gates every penalty (red light, off road, animals, RECOVER, roadside repairs); the
+  events are still counted, the clock runs, a speed camera still flashes and fines; the status messages leave out `+N s`.
+- Friends rooms: only the local car is guided; ghosts are not. The debug window has a `learner` line (armed, pull, brake, clear
+  ahead, kerb holds); `&learnerlog` logs `learnerlog:` lines four times a second while racing (offset from the road's centre line
+  against its edge, surface, wheels on a car surface, pull, holds), learner on or off.
+- Tests: `Core/LearnerGuideTests`, `Vehicle/LearnerCarTests` (the guide with `CarSim`: wheel held hard over at 50 / 90 km/h, 60 / 30
+  fps, both sides; letting go; a side road; a dead end; a bend; reversing), `Gameplay/LearnerFlowTests`, `StartScreenTests`.
+
 ## Help screen
 
 `H`, `F1`, the **? HELP** button on the start screen or the **?** button next to MENU / MAP open an overlay
@@ -1055,9 +1103,10 @@ NATIONAL TOURIST ROUTES on the CHOOSE ROUTE screen (NVDB 777), in the route list
 | `F2` | Log window (open / minimise to the LOG bar) |
 | `Esc` | Close the help screen or CHOOSE ROUTE, or back to the start screen (also the **MENU** button); while driving it pauses there and START ENGINE carries on |
 | `Enter` | Start the engine |
+| LEARNER (start screen) | LEARNER: OFF / ON — the car is kept on the roads, slides less, shifts by itself, takes no damage and gets no time penalties (see "Learner mode") |
 
 The start screen is one centred column (title, the chosen car with the winter tyre notice under it when the start is wintry,
-CHOOSE ROUTE, START ENGINE with the status line under it, one row of SETTINGS, SHARE and ? HELP with a summary line, DRIVE
+CHOOSE ROUTE, START ENGINE with the status line under it, one row of LEARNER, SETTINGS, SHARE and ? HELP with a summary line, DRIVE
 WITH FRIENDS, then the credits); it scrolls when it does not fit,
 and the driving HUD is hidden under it. The UI panel scales with the screen matched half by width and half by height
 (`RallyPanel`, `match` 0.5), so a phone in portrait is not shrunk to a 1280-wide layout; below 900 panel units the HUD

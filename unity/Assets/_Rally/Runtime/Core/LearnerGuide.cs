@@ -1,0 +1,416 @@
+using System;
+using System.Text.RegularExpressions;
+using Unity.Mathematics;
+
+namespace Rally.Core
+{
+    /// <summary>What a learner probe finds at a point: a surface a car may drive on, one it may not, or ground not loaded yet.</summary>
+    public enum LearnerGround : byte { Unknown, Drivable, Blocked }
+
+    /// <summary>The car as <see cref="LearnerGuide"/> sees it: its plan pose, its velocity and where its wheels are.</summary>
+    public struct LearnerCar
+    {
+        /// <summary>World XZ of the car's origin (Vehicle.CarState.Pos) and its yaw (radians clockwise from +z, Vehicle.CarSim.Forward).</summary>
+        public float2 Pos;
+        public float Yaw;
+        /// <summary>World planar velocity (m/s) and yaw rate (rad/s, + turning right).</summary>
+        public float2 Vel;
+        public float YawRate;
+        /// <summary>The curvature the driver's steering asks for (1/m, + right, per metre driven forwards): tan(wheel angle) / wheelbase.</summary>
+        public float Curvature;
+        /// <summary>The curvature full lock gives at this speed (1/m): how far a pull of the steering bends the path.</summary>
+        public float LockCurvature;
+        /// <summary>Wheel centres in car space: the axles' z (front +, rear −) and half the track (x = ±).</summary>
+        public float FrontAxle, RearAxle, HalfTrack;
+    }
+
+    /// <summary>What the guide adds to the driver's input this frame: steering (−1..1, + right) and a brake (0..1).</summary>
+    public struct LearnerAssist
+    {
+        public float Steer, Brake;
+        /// <summary>A change of the car's velocity (m/s, world XZ) away from an edge it is about to cross: only ever takes speed away.</summary>
+        public float2 Push;
+        /// <summary>A yaw change (radians) that turns a car pointing into the edge along it, about the wheel nearest the edge, and the
+        /// move of the car's origin that this turn about the wheel brings (world XZ).</summary>
+        public float Turn;
+        public float2 Shift;
+    }
+
+    /// <summary>
+    /// Learner mode (owner 2026-12-13, tasks/plan_20261213_learner_mode.md): keeps the car on the surfaces a car may drive on, as a
+    /// soft guide, not a wall and not an autopilot. Pure (the world is asked through a probe <c>Func&lt;float2, LearnerGround&gt;</c>),
+    /// so EditMode tests drive it with analytic roads (LearnerGuideTests).
+    /// <list type="bullet">
+    /// <item><b>Armed</b> once a wheel stands on known drivable ground and none on blocked ground; every placement of the car
+    /// (start, <c>&amp;at=</c>, R, RECOVER) disarms it. A car started off the road is left alone until it reaches one.</item>
+    /// <item><b>Steer</b> (<see cref="Before"/>, before the sim step): the leading wheels (the front ones, the rear ones when reversing)
+    /// are followed along the arc the driver's steering asks for, about <see cref="LookSeconds"/> of travel ahead. If one would leave
+    /// the drivable surface, arcs bent a little to either side are tried and the steering is pulled toward the one that stays on
+    /// longer, at most <see cref="MaxBias"/> of full lock and more the sooner the edge comes. Following the driver's own steering (not
+    /// the car's heading) means a turn into a side road is not fought and the pull never feeds back on itself. Where no bend helps (a
+    /// dead end) and the edge is inside the braking distance, a gentle brake (forwards only, so it never turns into reverse).</item>
+    /// <item><b>Kerb</b> (<see cref="Hold"/>, after the step): a wheel that was not on blocked ground before the step and is after it
+    /// stops the step where the wheel reaches the edge (bisected, position and yaw together); the rest of the step slides along the
+    /// edge, and the velocity into it is taken away (never added: no bounce, no launch).</item>
+    /// </list>
+    /// Unknown ground (not loaded yet) counts as drivable, so the guide never pushes against a road that is still streaming in.
+    /// </summary>
+    public sealed class LearnerGuide
+    {
+        /// <summary>No steering pull below this speed (m/s); the kerb holds at any speed.</summary>
+        public const float MinSpeed = 1.5f;
+        /// <summary>How far ahead the wheels are followed: this many seconds of travel, between <see cref="LookMin"/> and <see cref="LookMax"/> m.</summary>
+        public const float LookSeconds = 0.9f, LookMin = 4f, LookMax = 30f;
+        /// <summary>Points tested along each arc.</summary>
+        public const int Samples = 6;
+        /// <summary>The most the guide steers (share of full lock) and how fast its pull follows its target (1/s, exponential).</summary>
+        public const float MaxBias = 0.5f, BiasRate = 8f;
+        /// <summary>The bent arcs reach at least this far (m) to the side at the end of the look-ahead (else: the most the pull can bend).</summary>
+        public const float Swing = 1.5f;
+        /// <summary>A car pointing into the edge is turned along it until it points at most this far (degrees) into it: before the edge
+        /// (<see cref="Cushion"/>) at this rate (degrees a second), a wheel held at the edge (<see cref="Hold"/>) about that wheel at twice it.</summary>
+        public const float AlignDeg = 8f, AlignRate = 60f;
+        /// <summary>The soft kerb looks this far ahead (seconds at the car's velocity) for a wheel about to cross the edge.</summary>
+        public const float CushionSeconds = 0.35f;
+        /// <summary>The kerb leaves a held wheel this far (m) inside the edge; a wheel found just past it is brought back at <see cref="ReturnSpeed"/> (m/s).</summary>
+        public const float EdgeMargin = 0.005f, ReturnSpeed = 1.5f;
+        /// <summary>Dead end: the deceleration the brake assist plans with (m/s²), its strongest pedal, and the least speed it works at (m/s:
+        /// ~22 km/h; slower, the kerb holds the car gently and a turn at walking pace is not stopped short of the corner).</summary>
+        public const float BrakeDecel = 5f, MaxBrake = 0.7f, BrakeFrom = 6f;
+        /// <summary>The kerb: bisection steps, the radius (m) and number of probes that find the edge's inward direction.</summary>
+        public const int BisectSteps = 6, EdgeProbes = 12;
+        public const float EdgeRadius = 0.6f;
+        /// <summary>Curvatures are kept to this (1/m): a 2.5 m radius, tighter than any car's lock.</summary>
+        const float MaxCurvature = 0.4f;
+
+        /// <summary>The guide works (see the class summary).</summary>
+        public bool Armed { get; private set; }
+        /// <summary>The steering the guide adds now (eased), and its brake.</summary>
+        public float Bias { get; private set; }
+        public float Brake { get; private set; }
+        /// <summary>Metres the leading wheels stay on along the driver's arc (the look-ahead when nothing is near), last frame.</summary>
+        public float Free { get; private set; }
+        /// <summary>Frames the kerb held a wheel since the last placement, and the last hold's pull-back (m), for the debug window.</summary>
+        public int Holds { get; private set; }
+        public float LastHold { get; private set; }
+        int side;
+
+        /// <summary>A placement (start, R, RECOVER, a new stage): off until the car stands on a road again.</summary>
+        public void Disarm()
+        {
+            Armed = false; Bias = 0f; Brake = 0f; Free = 0f; side = 0; Holds = 0; LastHold = 0f;
+        }
+
+        /// <summary>Wheel <paramref name="i"/> (0 FL, 1 FR, 2 RL, 3 RR, as Vehicle.CarSim.WheelOffset) at a pose, world XZ.</summary>
+        public static float2 Wheel(in LearnerCar c, float2 pos, float yaw, int i)
+        {
+            float x = (i & 1) == 0 ? -c.HalfTrack : c.HalfTrack;
+            float z = i < 2 ? c.FrontAxle : c.RearAxle;
+            return pos + new float2(math.sin(yaw), math.cos(yaw)) * z + new float2(math.cos(yaw), -math.sin(yaw)) * x;
+        }
+
+        /// <summary>
+        /// Before the sim step: arm or disarm from the wheels' ground, then the steering pull and the dead-end brake for this frame
+        /// (<paramref name="dt"/> eases the pull, so 30 and 60 frames a second behave alike).
+        /// </summary>
+        public LearnerAssist Before(in LearnerCar c, Func<float2, LearnerGround> ground, float dt)
+        {
+            int drivable = 0, blocked = 0;
+            for (int i = 0; i < 4; i++)
+            {
+                var g = ground(Wheel(c, c.Pos, c.Yaw, i));
+                if (g == LearnerGround.Drivable) drivable++;
+                else if (g == LearnerGround.Blocked) blocked++;
+            }
+            if (!Armed && drivable > 0 && blocked == 0) Armed = true;
+            else if (Armed && blocked == 4) Armed = false;   // wholly off (pushed out by a house, a teleport): wait for a road again
+
+            float target = 0f, brake = 0f;
+            var forward = new float2(math.sin(c.Yaw), math.cos(c.Yaw));
+            float vf = math.dot(c.Vel, forward), speed = math.abs(vf);
+            Free = 0f;
+            if (Armed && speed >= MinSpeed)
+            {
+                float dir = vf >= 0f ? 1f : -1f;
+                float look = math.clamp(speed * LookSeconds, LookMin, LookMax);
+                float k0 = math.clamp(c.Curvature, -MaxCurvature, MaxCurvature);
+                float f0 = FreeAlong(c, ground, k0, dir, look, out int hitSide);
+                Free = f0;
+                if (f0 < look)
+                {
+                    // The arcs bent a little either way, and as a last resort straight on and full lock either way: the best side of
+                    // the driver's arc is where the pull goes; only when none of them gets further is it a dead end.
+                    float dk = math.max(2f * Swing / (look * look), MaxBias * math.abs(c.LockCurvature));
+                    float fp = FreeAlong(c, ground, k0 + dk, dir, look, out _);
+                    float fm = FreeAlong(c, ground, k0 - dk, dir, look, out _);
+                    float lockK = math.min(math.abs(c.LockCurvature), MaxCurvature);
+                    for (int j = 0; j < 3; j++)   // no array: this runs every frame near an edge
+                    {
+                        float k = j == 0 ? 0f : j == 1 ? lockK : -lockK;
+                        if (math.abs(k - k0) <= dk) continue;
+                        float f = FreeAlong(c, ground, k, dir, look, out _);
+                        if (k > k0) fp = math.max(fp, f); else fm = math.max(fm, f);
+                    }
+                    int better = fp > fm + 0.5f ? 1 : fm > fp + 0.5f ? -1 : side != 0 ? side : -hitSide;
+                    if (side != 0 && better != side && math.abs(fp - fm) < 2f) better = side;   // hysteresis: no flip-flop between equal sides
+                    float best = better > 0 ? fp : better < 0 ? fm : math.max(fp, fm);
+                    if (best <= f0 + 0.25f && hitSide != 0) better = -hitSide;   // no bend clears it soon: away from the side that leaves
+                    if (better != 0 && (best > f0 + 0.25f || hitSide != 0))
+                    {
+                        side = better;
+                        float urgency = 1f - f0 / look;
+                        target = better * MaxBias * math.saturate(1.5f * urgency);
+                    }
+                    else
+                    {
+                        side = 0;   // a dead end: both wheels leave together and no bend helps
+                        float stop = vf * vf / (2f * BrakeDecel);
+                        if (vf > BrakeFrom && f0 < stop + 2f) brake = MaxBrake * math.saturate((stop + 2f - f0) / math.max(2f, stop));
+                    }
+                }
+                else side = 0;
+            }
+            else side = 0;
+            float turn = 0f; float2 shift = 0f;
+            var push = Armed ? Cushion(c, ground, dt, out turn, out shift) : (float2)0f;
+            Bias = target + (Bias - target) * math.exp(-BiasRate * math.max(0f, dt));
+            if (math.abs(Bias) < 1e-3f && target == 0f) Bias = 0f;
+            Brake = brake;
+            return new LearnerAssist { Steer = Bias, Brake = brake, Push = push, Turn = turn, Shift = shift };
+        }
+
+        /// <summary>
+        /// The soft kerb before the edge: a wheel that would cross onto blocked ground within <see cref="CushionSeconds"/> at the car's
+        /// velocity has the velocity toward the edge taken away over the time left (at most all of it; nothing is ever added, so the
+        /// speed only drops), and a car pointing into the edge is turned toward it at <see cref="AlignRate"/>, to
+        /// <see cref="AlignDeg"/> at most. <paramref name="turn"/>: the yaw change (radians) for this frame.
+        /// </summary>
+        float2 Cushion(in LearnerCar c, Func<float2, LearnerGround> ground, float dt, out float turn, out float2 shift)
+        {
+            turn = 0f; shift = 0f;
+            float2 best = 0f, bestN = 0f;
+            int bestWheel = -1, onMask = 0;
+            for (int i = 0; i < 4; i++) if (ground(Wheel(c, c.Pos, c.Yaw, i)) != LearnerGround.Blocked) onMask |= 1 << i;
+            float bestDv = 0f;
+            for (int i = 0; i < 4; i++)
+            {
+                var w = Wheel(c, c.Pos, c.Yaw, i);
+                var ahead = w + c.Vel * CushionSeconds;
+                if (ground(w) == LearnerGround.Blocked || ground(ahead) != LearnerGround.Blocked) continue;
+                float lo = 0f, hi = 1f;
+                for (int k = 0; k < 5; k++) { float mid = 0.5f * (lo + hi); if (ground(math.lerp(w, ahead, mid)) == LearnerGround.Blocked) hi = mid; else lo = mid; }
+                var n = EdgeNormal(math.lerp(w, ahead, hi), ground, -c.Vel);
+                float vn = -math.dot(c.Vel, n);   // speed toward the edge
+                if (vn <= 0f) continue;
+                float tLeft = math.max(hi * CushionSeconds, math.max(dt, 1e-3f));
+                float dv = math.min(vn, vn * dt / tLeft);   // all of it by the time the wheel would get there
+                if (dv > bestDv) { bestDv = dv; best = n * dv; bestN = n; bestWheel = i; }
+            }
+            // A wheel already just past the edge (rounding, a tile's road drawn a little differently on its second build): no speed
+            // outward, and the car eased back in, a little per frame, never more than ReturnSpeed.
+            for (int i = 0; i < 4; i++)
+            {
+                if ((onMask & (1 << i)) != 0 || onMask == 0) continue;
+                var w = Wheel(c, c.Pos, c.Yaw, i);
+                var n = EdgeNormal(w, ground, float2.zero);
+                if (math.lengthsq(n) < 0.5f) continue;   // no road within reach of the probes: leave it
+                float vn = -math.dot(c.Vel, n);
+                if (vn > 0f && vn > bestDv) { bestDv = vn; best = n * vn; bestN = n; bestWheel = i; }
+                var back = n * math.min(ReturnSpeed * dt, 0.05f);
+                if (math.all(shift == 0f) && OnAt(c, c.Pos + back, c.Yaw, onMask, ground)) shift = back;
+            }
+            if (bestDv <= 0f || bestWheel < 0) return best;
+            var fwd = new float2(math.sin(c.Yaw), math.cos(c.Yaw));
+            float dir = math.dot(c.Vel, fwd) < 0f ? -1f : 1f;
+            var head = fwd * dir;
+            float into = -math.dot(head, bestN);   // sine of the angle the car points into the edge
+            float over = math.asin(math.clamp(into, -1f, 1f)) - math.radians(AlignDeg);
+            if (over > 0f)
+            {
+                // turn toward the edge's tangent: d(into)/d(yaw) = −dir · (right · n), so the sign of dir · (right · n) reduces it
+                var right = new float2(math.cos(c.Yaw), -math.sin(c.Yaw));
+                turn = math.sign(dir * math.dot(right, bestN)) * math.min(over, math.radians(AlignRate) * dt);
+                // about the wheel nearest the edge (it stays where it is), and only as far as no other wheel is turned off the road
+                var pivot = Wheel(c, c.Pos, c.Yaw, bestWheel);
+                var eased = shift;   // a wheel eased back on, above
+                for (int k = 0; k < 4 && turn != 0f; k++, turn *= 0.5f)
+                {
+                    shift = eased + Rotate(c.Pos - pivot, turn) + pivot - c.Pos;
+                    if (OnAt(c, c.Pos + shift, c.Yaw + turn, onMask, ground)) break;
+                    if (k == 3) { turn = 0f; shift = eased; }
+                }
+            }
+            return best;
+        }
+
+        /// <summary>The inward direction of the edge at a point just past it: the mean of the directions to the probes around it that are
+        /// not blocked; <paramref name="fallback"/> when none is (zero when that is zero too).</summary>
+        static float2 EdgeNormal(float2 at, Func<float2, LearnerGround> ground, float2 fallback)
+        {
+            float2 n = 0f;
+            for (int j = 0; j < EdgeProbes; j++)
+            {
+                float a = 2f * math.PI * j / EdgeProbes;
+                var d = new float2(math.sin(a), math.cos(a));
+                if (ground(at + d * EdgeRadius) != LearnerGround.Blocked) n += d;
+            }
+            if (math.lengthsq(n) < 1e-6f) n = fallback;
+            return math.lengthsq(n) > 1e-12f ? math.normalize(n) : float2.zero;
+        }
+
+        /// <summary>
+        /// Metres the leading wheels stay off blocked ground along an arc of curvature <paramref name="k"/> (forward sense, see
+        /// <see cref="LearnerCar.Curvature"/>) driven in direction <paramref name="dir"/>, up to <paramref name="look"/>.
+        /// <paramref name="hitSide"/>: −1 the left wheel left first, +1 the right one, 0 both or none.
+        /// </summary>
+        public static float FreeAlong(in LearnerCar c, Func<float2, LearnerGround> ground, float k, float dir, float look, out int hitSide)
+        {
+            hitSide = 0;
+            float z = dir > 0f ? c.FrontAxle : c.RearAxle;
+            float kp = k * dir;   // heading change per metre travelled (reversing turns the other way for the same wheel angle)
+            for (int i = 1; i <= Samples; i++)
+            {
+                float s = look * i / Samples;
+                float yaw = c.Yaw + kp * s;
+                float2 p;
+                if (math.abs(kp) < 1e-4f) p = c.Pos + new float2(math.sin(c.Yaw), math.cos(c.Yaw)) * (dir * s);
+                else p = c.Pos + dir * new float2(math.cos(c.Yaw) - math.cos(yaw), math.sin(yaw) - math.sin(c.Yaw)) / kp;
+                var f = new float2(math.sin(yaw), math.cos(yaw));
+                var r = new float2(math.cos(yaw), -math.sin(yaw));
+                bool left = ground(p + f * z - r * c.HalfTrack) == LearnerGround.Blocked;
+                bool right = ground(p + f * z + r * c.HalfTrack) == LearnerGround.Blocked;
+                if (left || right)
+                {
+                    hitSide = left && right ? 0 : left ? -1 : 1;
+                    return look * (i - 0.5f) / Samples;
+                }
+            }
+            return look;
+        }
+
+        /// <summary>
+        /// After the sim step (<paramref name="before"/> → <paramref name="after"/>): keep every wheel that was off blocked ground on it.
+        /// Changes <paramref name="after"/>'s pose, velocity and yaw rate and returns true when it held the car.
+        /// </summary>
+        public bool Hold(in LearnerCar before, ref LearnerCar after, Func<float2, LearnerGround> ground, float dt)
+        {
+            if (!Armed) return false;
+            int was = 0, off = 0;
+            for (int i = 0; i < 4; i++)
+            {
+                if (ground(Wheel(before, before.Pos, before.Yaw, i)) == LearnerGround.Blocked) continue;
+                was |= 1 << i;
+                if (ground(Wheel(after, after.Pos, after.Yaw, i)) == LearnerGround.Blocked) off |= 1 << i;
+            }
+            if (off == 0) return false;
+
+            // The step is cut back where the wheel reaches the edge: the position alone when the new heading is fine at the old position
+            // (a car turning away from the edge keeps turning), else position and heading together.
+            float dYaw = Wrap(after.Yaw - before.Yaw);
+            bool keepYaw = OnAt(before, before.Pos, after.Yaw, was, ground);
+            float yaw0 = keepYaw ? after.Yaw : before.Yaw, yawStep = keepYaw ? 0f : dYaw;   // the heading at a fraction f: yaw0 + yawStep · f
+            float lo = 0f, hi = 1f;
+            for (int k = 0; k < BisectSteps; k++)
+            {
+                float mid = 0.5f * (lo + hi);
+                if (OnAt(before, math.lerp(before.Pos, after.Pos, mid), yaw0 + yawStep * mid, was, ground)) lo = mid; else hi = mid;
+            }
+            // The edge's inward direction: the probes around each wheel that left, at the first pose past the edge.
+            float2 hiPos = math.lerp(before.Pos, after.Pos, hi); float hiYaw = yaw0 + yawStep * hi;
+            float2 n = float2.zero;
+            for (int i = 0; i < 4; i++)
+            {
+                if ((off & (1 << i)) == 0) continue;
+                var w = Wheel(before, hiPos, hiYaw, i);
+                for (int j = 0; j < EdgeProbes; j++)
+                {
+                    float a = 2f * math.PI * j / EdgeProbes;
+                    var d = new float2(math.sin(a), math.cos(a));
+                    if (ground(w + d * EdgeRadius) != LearnerGround.Blocked) n += d;
+                }
+            }
+            var move = after.Pos - before.Pos;
+            if (math.lengthsq(n) < 1e-6f) n = math.lengthsq(move) > 1e-8f ? -move : -new float2(math.sin(after.Yaw), math.cos(after.Yaw));
+            n = math.normalize(n);
+
+            var pos = math.lerp(before.Pos, after.Pos, lo);
+            float yaw = Wrap(yaw0 + yawStep * lo);
+            var rest = move * (1f - lo);
+            float into = math.dot(rest, n);
+            if (into < 0f) rest -= into * n;
+            if (math.lengthsq(rest) > 1e-8f && OnAt(before, pos + rest, yaw, was, ground)) pos += rest;   // slide along the edge
+            bool turned = math.abs(Wrap(after.Yaw - yaw)) > 1e-4f;
+
+            // A car pointing into the edge is turned along it (a kerb steers the wheel that runs along it): about the held wheel, until it
+            // points at most AlignDeg into the edge, so it rolls on along the road instead of standing nose-first at the kerb.
+            var fwd = new float2(math.sin(yaw), math.cos(yaw));
+            float dir = math.dot(after.Vel, fwd) < -0.1f ? -1f : 1f;
+            var head = fwd * dir;
+            float sinMax = math.sin(math.radians(AlignDeg));
+            if (-math.dot(head, n) > sinMax)
+            {
+                var t = head - math.dot(head, n) * n;
+                t = math.lengthsq(t) > 1e-8f ? math.normalize(t) : new float2(-n.y, n.x);
+                var want = t * math.sqrt(1f - sinMax * sinMax) - n * sinMax;   // the heading AlignDeg into the edge
+                var wantFwd = want * dir;
+                float turn = Wrap(math.atan2(wantFwd.x, wantFwd.y) - yaw);
+                turn = math.clamp(turn, -2f * math.radians(AlignRate) * dt, 2f * math.radians(AlignRate) * dt);   // never a sudden swing
+                int pivotWheel = math.tzcnt(off);
+                var pivot = Wheel(before, pos, yaw, pivotWheel);
+                float cs = math.cos(turn), sn = math.sin(turn);
+                var d = pos - pivot;
+                var turnedPos = pivot + new float2(d.x * cs + d.y * sn, -d.x * sn + d.y * cs);
+                if (OnAt(before, turnedPos, yaw + turn, was & ~(1 << pivotWheel), ground)) { pos = turnedPos; yaw = Wrap(yaw + turn); turned = true; }
+            }
+
+            // A few millimetres inside, so float rounding of the next pose does not find the wheel just past the edge.
+            if (OnAt(before, pos + n * EdgeMargin, yaw, was, ground)) pos += n * EdgeMargin;
+            LastHold = math.length(after.Pos - pos);
+            after.Pos = pos;
+            if (turned) after.YawRate = 0f;
+            after.Yaw = yaw;
+            float vn = math.dot(after.Vel, n);
+            if (vn < 0f) after.Vel -= vn * n;
+            Holds++;
+            return true;
+        }
+
+        /// <summary>An offset in the plane turned with the car by <paramref name="yaw"/> (radians, + to the right).</summary>
+        static float2 Rotate(float2 d, float yaw)
+        {
+            float cs = math.cos(yaw), sn = math.sin(yaw);
+            return new float2(d.x * cs + d.y * sn, -d.x * sn + d.y * cs);
+        }
+
+        /// <summary>Every wheel in <paramref name="mask"/> off blocked ground at the pose.</summary>
+        static bool OnAt(in LearnerCar c, float2 pos, float yaw, int mask, Func<float2, LearnerGround> ground)
+        {
+            for (int i = 0; i < 4; i++)
+                if ((mask & (1 << i)) != 0 && ground(Wheel(c, pos, yaw, i)) == LearnerGround.Blocked) return false;
+            return true;
+        }
+
+        static float Wrap(float a)
+        {
+            a = (a + math.PI) % (2f * math.PI);
+            if (a < 0f) a += 2f * math.PI;
+            return a - math.PI;
+        }
+
+        // ---- the setting (start screen LEARNER: OFF / ON; localStorage rally.learner; a link's &learner=, read only) ----
+
+        /// <summary>The stored value (localStorage <c>rally.learner</c>): "1" is on, anything else off.</summary>
+        public static bool Parse(string stored) => stored == "1";
+        public static string ToStored(bool on) => on ? "1" : "0";
+        public static string Name(bool on) => on ? "ON" : "OFF";
+
+        /// <summary>A link's <c>&amp;learner=1|0</c> (also on / off; this visit only, never written): true / false, null when absent or unknown.</summary>
+        public static bool? FromQuery(string query)
+        {
+            var m = Regex.Match(query ?? "", @"(?:^|[?&])learner=(1|0|on|off)(?:&|$)", RegexOptions.IgnoreCase);
+            if (!m.Success) return null;
+            var v = m.Groups[1].Value.ToLowerInvariant();
+            return v == "1" || v == "on";
+        }
+    }
+}

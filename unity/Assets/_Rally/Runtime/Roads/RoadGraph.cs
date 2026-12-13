@@ -65,6 +65,8 @@ namespace Rally.Roads
         public double2 At; public bool Paved;
         /// <summary>A car park, square, path or railway bed (RibbonMesh.AreaTag), not a junction piece.</summary>
         public bool Area;
+        /// <summary>Closed to cars (learner mode, IDrivableRoads): a path, a railway bed or a pedestrian square; car parks and junction pieces are not.</summary>
+        public bool NoCars;
         /// <summary>Indexed since 2026-12-12: three points and heights per triangle took ~60 bytes a triangle, and a car park's 3 m mesh shares
         /// each corner among ~6 triangles (Oslo centre: 1.7–2.3 M triangles, ~0.1 GB of the heap; tasks/road_types_20261211.md).</summary>
         public double2[] TriP; public float[] TriY; public int[] Tri;
@@ -124,7 +126,7 @@ namespace Rally.Roads
     /// route: <see cref="Nearest"/>, <see cref="RoadWidth"/>, <see cref="StartPose"/> and the HUD fields are what
     /// car.js / stage.js read from a StageRoute.
     /// </summary>
-    public sealed class RoadGraph : IRoadQuery, IJunctionSurfaces
+    public sealed class RoadGraph : IRoadQuery, IJunctionSurfaces, IDrivableRoads
     {
         public const double Cell = 48;          // roads.js RoadNetwork cell
         /// <summary>A segment is bucketed by its middle and is at most 1.25 sample steps long (ResampleEven): its points lie within this of it.</summary>
@@ -1526,10 +1528,34 @@ namespace Rally.Roads
 
         public bool JunctionSurfaceAt(Utm33 p, out float y, out Surface surface, out bool area)
         {
-            y = 0; surface = Surface.Offroad; area = false;
-            if (patchTris.Count == 0 || !patchTris.TryGetValue(Key((int)math.floor(p.E / TriCell), (int)math.floor(p.N / TriCell)), out var l)) return false;
+            var top = TopPatchAt(p, out y);
+            surface = top == null ? Surface.Offroad : top.Paved ? Surface.Asphalt : Surface.Gravel;
+            area = top != null && top.Area;
+            return top != null;
+        }
+
+        /// <summary>IDrivableRoads: the polygon drawn on top at <paramref name="p"/> and whether it is closed to cars.</summary>
+        public bool PatchAt(Utm33 p, out bool closedToCars)
+        {
+            var top = TopPatchAt(p, out _);
+            closedToCars = top != null && top.NoCars;
+            return top != null;
+        }
+
+        /// <summary>IDrivableRoads: not a pedestrian street or a busway (<see cref="KindOf"/>; a way not loaded counts as drivable).</summary>
+        public bool CarWay(long way)
+        {
+            var kind = KindOf(way);
+            return kind != "pedestrian" && kind != "busway";
+        }
+
+        /// <summary>The junction or area polygon drawn on top at a point (the higher where two lie on each other), with its height; null outside every one.</summary>
+        JunctionPatch TopPatchAt(Utm33 p, out float y)
+        {
+            y = 0;
+            if (patchTris.Count == 0 || !patchTris.TryGetValue(Key((int)math.floor(p.E / TriCell), (int)math.floor(p.N / TriCell)), out var l)) return null;
             var q = new double2(p.E, p.N);
-            bool found = false;
+            JunctionPatch found = null;
             foreach (var (jp, t) in l)
             {
                 int c0 = jp.Tri[t], c1 = jp.Tri[t + 1], c2 = jp.Tri[t + 2];
@@ -1541,8 +1567,8 @@ namespace Rally.Roads
                 // Where two polygons lie on each other (a car park over a junction piece's shoulder ring), the higher one is the one drawn
                 // (tasks/road_types_20261211.md): the car takes that one. Before the paved areas the first hit was returned.
                 float yt = (float)(w0 * jp.TriY[c0] + w1 * jp.TriY[c1] + w2 * jp.TriY[c2]);
-                if (found && yt <= y) continue;
-                y = yt; surface = jp.Paved ? Surface.Asphalt : Surface.Gravel; area = jp.Area; found = true;
+                if (found != null && yt <= y) continue;
+                y = yt; found = jp;
             }
             return found;
         }

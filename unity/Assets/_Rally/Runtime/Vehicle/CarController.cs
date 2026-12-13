@@ -108,6 +108,20 @@ namespace Rally.Vehicle
         public bool WheelSeen { get; private set; }
         /// <summary>Seconds left in which nothing damages the car (set after RECOVER, Gameplay.Recovery.ShieldSeconds).</summary>
         [System.NonSerialized] public float Shield;
+        /// <summary>
+        /// Learner mode (the start screen's LEARNER, Core/LearnerGuide): null while off; while on, the game's question "may a car drive
+        /// here?" (world XZ; unknown where the roads are not loaded). The guide then keeps the wheels on those surfaces, the car slides
+        /// as little as it can (SLIDING 0) and shifts by itself (<see cref="AutoShift"/> and <see cref="GripMode"/>, the player's
+        /// choices, stay as they are), and nothing damages it.
+        /// </summary>
+        [System.NonSerialized] public Func<float2, LearnerGround> Learner;
+        readonly LearnerGuide guide = new LearnerGuide();
+        /// <summary>The learner guide's state (armed, its pull, the kerb's holds), for the debug window.</summary>
+        public LearnerGuide Guide => guide;
+        /// <summary>The box shifts by itself: the automatic box chosen, or learner mode.</summary>
+        public bool Automatic => AutoShift || Learner != null;
+        /// <summary>Nothing damages the car: just after a RECOVER, or in learner mode.</summary>
+        bool Unhurt => Shield > 0f || Learner != null;
         /// <summary>What the wheel asks of the driver while learning its pedals ("WHEEL: press the GAS pedal fully"), "" otherwise.</summary>
         public string WheelPrompt { get; private set; } = "";
         readonly float[] padAxes = new float[BrowserPad.MaxAxes], padButtons = new float[BrowserPad.MaxButtons];
@@ -154,11 +168,13 @@ namespace Rally.Vehicle
         public void SetRoute(IRoute route)
         {
             Route = route;
+            guide.Disarm();   // learner mode: on again once the car stands on a road
             if (Ground != null) { CarSim.Reset(ref state, Spec, Ground, route); Place(); ApplyPose(); }
         }
 
         public void ResetTo(float2 xz, float yaw)
         {
+            guide.Disarm();
             CarSim.Reset(ref state, Spec, Ground, xz, yaw);
             Place();
             ApplyPose();
@@ -171,7 +187,7 @@ namespace Rally.Vehicle
         public void ApplyExternalHit(float3 normalWorld, float speedInto, float mass)
         {
             var local = math.mul(math.inverse(state.VisualRotation), normalWorld);
-            if (Shield <= 0f) state.Damage.Apply(local, speedInto, mass);
+            if (!Unhurt) state.Damage.Apply(local, speedInto, mass);
             state.Crash = math.max(state.Crash, speedInto);
         }
 
@@ -190,7 +206,7 @@ namespace Rally.Vehicle
         /// </summary>
         public float HitAnimal(float speedInto, float mass, bool fatal)
         {
-            if (Shield <= 0f) state.Damage.ApplyAnimal(speedInto, mass);
+            if (!Unhurt) state.Damage.ApplyAnimal(speedInto, mass);
             state.Crash = math.max(state.Crash, speedInto);
             return CarSim.ApplyAnimalHit(ref state, Spec.Mass, mass, fatal);
         }
@@ -200,13 +216,13 @@ namespace Rally.Vehicle
             if (Ground == null || Time.timeScale == 0f) return;   // paused (the help screen)
             float dt = math.min(0.05f, math.max(0.0001f, Time.deltaTime)); // main.js:2137
             if (Shield > 0f) Shield -= dt;
-            state.AutoShift = AutoShift;
+            bool learner = Learner != null;
+            state.AutoShift = Automatic;
             var input = Driver != null ? Driver.Drive(state, Route) : ReadInput(dt);
-            input.GripMode = Driver != null ? Driver.GripMode : GripMode;
+            input.GripMode = learner ? SlideMode.Minimal : Driver != null ? Driver.GripMode : GripMode;
             input.Tyres = Tyres;
             input.Winter = Winter;
             input.Frozen = Frozen;
-            lastInput = input;
             int gearBefore = state.Gear;
             var before = state.Pos.xz;
             float yawBefore = state.Yaw;
@@ -217,12 +233,20 @@ namespace Rally.Vehicle
             // On a bridge the ground answers for the car's own height: the deck while it is up there, the river bed under it.
             var layered = Ground as ILayeredGround;
             if (layered != null) layered.ReferenceY = state.Pos.y;
+            // Learner mode (Core/LearnerGuide): the pull toward the road and a brake before a dead end go into the input; asked with the
+            // car's own height set, so on a bridge the deck answers and under it the river bed.
+            var damageKept = state.Damage;
+            LearnerCar guideBefore = default;
+            if (learner && !input.Frozen) input = LearnerInput(guide, ref state, Spec, input, Learner, dt, out guideBefore);
+            else if (!learner) guide.Disarm();
+            lastInput = input;
             CarSim.Step(ref state, Spec, input, Ground, Route, ReadOnlySpan<WallBox>.Empty, dt);
+            if (learner && !input.Frozen && state.Resets == resetsBefore) LearnerKerb(guide, ref state, Spec, guideBefore, Learner, dt);
             // Colliders moved this frame (the tree pool, a FloatingOrigin rebase of the tile roots) reach PhysX queries only
             // at the next simulation step with autoSyncTransforms off: sync first, or the car tests stale positions.
             long solidsT0 = System.Diagnostics.Stopwatch.GetTimestamp();
             Physics.SyncTransforms();
-            if (state.Resets != resetsBefore) Place();   // the sim fished the car out of deep water (CarSim sink recovery)
+            if (state.Resets != resetsBefore) { guide.Disarm(); Place(); }   // the sim fished the car out of deep water (CarSim sink recovery)
             else
             {
                 SweepYaw(before, yawBefore, visBefore, rotBefore);
@@ -231,11 +255,64 @@ namespace Rally.Vehicle
             PushOutOfHouses(FootprintDeep);
             ResolveCollisions();
             diag.SolidsTime(System.Diagnostics.Stopwatch.GetTimestamp() - solidsT0);
+            if (learner) state.Damage = damageKept;   // learner mode: no damage (walls, houses, rough ground, an overheating engine)
             diag.Watch(ref state, input, Ground, dt, damageBefore);
             if (layered != null) layered.ReferenceY = float.NaN;
             if (state.Gear != gearBefore) Shifted?.Invoke(gearBefore, state.Gear);
             FloatingOrigin.MaybeRebase(state.Pos);
             ApplyPose();
+        }
+
+        // ---- learner mode (Core/LearnerGuide), static so EditMode tests run the same steps on a bare CarSim (LearnerCarTests) ----
+
+        /// <summary>The car as the learner guide sees it, with the curvature the driver's <paramref name="steer"/> asks for at this speed.</summary>
+        public static LearnerCar GuideView(in CarState s, in CarSpec spec, float steer)
+        {
+            float lockAngle = CarSim.SteerAngle(spec, s.Speed, 1f);
+            return new LearnerCar
+            {
+                Pos = s.Pos.xz, Yaw = s.Yaw, Vel = s.Vel, YawRate = s.YawVel,
+                Curvature = math.tan(steer * lockAngle) / spec.Wheelbase, LockCurvature = math.tan(lockAngle) / spec.Wheelbase,
+                FrontAxle = spec.FrontAxle, RearAxle = spec.FrontAxle - spec.Wheelbase, HalfTrack = spec.Track * 0.5f,
+            };
+        }
+
+        /// <summary>
+        /// Learner mode before the sim step: the guide's pull added to the steering, its brake (the throttle off) before a dead end, and
+        /// the soft kerb's push and turn on the car itself (<see cref="LearnerAssist"/>). <paramref name="before"/>: the car as the kerb
+        /// will compare it after the step.
+        /// </summary>
+        public static CarInput LearnerInput(LearnerGuide guide, ref CarState s, in CarSpec spec, CarInput input, Func<float2, LearnerGround> probe, float dt, out LearnerCar before)
+        {
+            var assist = guide.Before(GuideView(s, spec, input.Steer), probe, dt);
+            input.Steer = math.clamp(input.Steer + assist.Steer, -1f, 1f);
+            if (assist.Brake > 0f) { input.Brake = math.max(input.Brake, assist.Brake); input.Throttle = 0f; }
+            if (math.any(assist.Push != 0f)) s.Vel += assist.Push;
+            if (math.any(assist.Shift != 0f)) { s.Pos.xz += assist.Shift; s.VisualPos.xz += assist.Shift; }   // the turn about the wheel nearest the edge, or a wheel eased back on
+            if (assist.Turn != 0f)
+            {
+                s.Yaw = CarSim.WrapAngle(s.Yaw + assist.Turn);
+                s.VisualRotation = math.mul(quaternion.RotateY(assist.Turn), s.VisualRotation);
+                s.YawVel = 0f;
+            }
+            if (math.any(assist.Push != 0f) || assist.Turn != 0f) CarSim.SyncBodyVelocity(ref s);
+            before = GuideView(s, spec, input.Steer);
+            return input;
+        }
+
+        /// <summary>Learner mode after the sim step: the kerb (<see cref="LearnerGuide.Hold"/>) keeps the wheels on the drivable surface.</summary>
+        public static bool LearnerKerb(LearnerGuide guide, ref CarState s, in CarSpec spec, in LearnerCar before, Func<float2, LearnerGround> probe, float dt)
+        {
+            var after = GuideView(s, spec, 0f);
+            if (!guide.Hold(before, ref after, probe, dt)) return false;
+            float dYaw = CarSim.WrapAngle(after.Yaw - s.Yaw);
+            s.VisualPos.xz += after.Pos - s.Pos.xz;
+            s.Pos.xz = after.Pos;
+            if (dYaw != 0f) { s.Yaw = after.Yaw; s.VisualRotation = math.mul(quaternion.RotateY(dYaw), s.VisualRotation); }
+            s.Vel = after.Vel;
+            s.YawVel = after.YawRate;
+            CarSim.SyncBodyVelocity(ref s);
+            return true;
         }
 
         /// <summary>Seconds a held steering key takes to full lock: at walking pace, and from <see cref="KeySteerSpeed"/> (m/s) up.</summary>
@@ -312,6 +389,8 @@ namespace Rally.Vehicle
             input.Steer += keySteer;
             input.Steer += TouchInput.TiltSteer;   // tilt steering: analogue like the stick, no key ramp
             input.Handbrake |= TouchInput.Handbrake;
+            // Learner mode shifts by itself: Q/E do nothing (and do not switch the player's box to manual).
+            if (Learner != null) { input.ShiftUp = false; input.ShiftDown = false; }
             // main.js:1497/1504: a gear key switches an automatic box to manual, so Q/E always does what it says.
             if ((input.ShiftUp || input.ShiftDown) && AutoShift) { AutoShift = false; state.AutoShift = false; GearboxChanged?.Invoke(false); }
             // In the Unity frame +x is the car's right, so no negation of the keys (main.js:1575 needed one).
@@ -508,7 +587,7 @@ namespace Rally.Vehicle
                 pos = (Vector3)state.VisualPos;
                 ev.SpeedInto = into;
                 ev.NormalLocal = math.mul(math.inverse(state.VisualRotation), ev.Normal);
-                if (into > 0.5f && Shield <= 0f) state.Damage.Apply(ev.NormalLocal, into, Spec.Mass);
+                if (into > 0.5f && !Unhurt) state.Damage.Apply(ev.NormalLocal, into, Spec.Mass);
                 diag.Contact(state, other, into, dist, false);
                 Collided?.Invoke(ev);
             }

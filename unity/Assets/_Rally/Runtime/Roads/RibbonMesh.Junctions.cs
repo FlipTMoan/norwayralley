@@ -109,6 +109,8 @@ namespace Rally.Roads
             /// <summary>Only its surface inside the kerb is the car's ground (a paved area: its shoulder ring is left to the carve, which is
             /// flattened there by the kerb line; registering it cost a town tile tens of MB).</summary>
             public bool SurfaceOnly;
+            /// <summary>Closed to cars (learner mode: <see cref="JunctionPatch.NoCars"/>): a path, a railway bed or a pedestrian square.</summary>
+            public bool NoCars;
         }
 
         /// <summary>The junction polygons of the last <see cref="Build"/> / <see cref="BuildSteps"/> that its tile owns, as the car's ground and the
@@ -1903,7 +1905,7 @@ namespace Rally.Roads
             // Markings over a piece or a cluster (decals, DecalLift over it) are the ground too: they are drawn opaque over the whole
             // carriageway of a through run, and with the piece under them as the ground the tyres stood 3 cm inside them (owner 2026-12-12).
             // The car's ground: the drawn triangles but the skirts (UV0.x = metres inside the kerb, the skirt ring at −2), each corner once.
-            var patch = new JunctionPatch { At = p.At, Paved = p.Paved, KerbP = p.KerbP, KerbY = p.KerbY, Area = tag == AreaTag };
+            var patch = new JunctionPatch { At = p.At, Paved = p.Paved, KerbP = p.KerbP, KerbY = p.KerbY, Area = tag == AreaTag, NoCars = p.NoCars };
             if (patchCorner.Length < p.VN) patchCorner = new int[math.max(p.VN, patchCorner.Length * 2)];
             for (int i = 0; i < p.VN; i++) patchCorner[i] = -1;
             int kept = 0, corners = 0;

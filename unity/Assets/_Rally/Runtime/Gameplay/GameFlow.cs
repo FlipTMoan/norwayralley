@@ -35,6 +35,13 @@ namespace Rally.Gameplay
         public readonly RoadsideRepair Repair = new RoadsideRepair();
         /// <summary>Damage itself lives in the car (Rally.Vehicle.CarState.Damage); the flow only tracks the clock and penalties.</summary>
         public event Action<Phase> PhaseChanged;
+        /// <summary>
+        /// Learner mode (start screen LEARNER, owner 2026-12-13): no time is added for anything (red lights, off road, animals, RECOVER,
+        /// repairs); the events are still counted and the clock runs.
+        /// </summary>
+        public bool Learner;
+        /// <summary>Every penalty goes through here: none in learner mode.</summary>
+        void AddPenalty(float seconds) { if (!Learner) PenaltyTime += seconds; }
 
         /// <summary>
         /// START ENGINE pressed while the stage still loads (the start screen is up and its button live from the first frame):
@@ -95,7 +102,7 @@ namespace Rally.Gameplay
         public void OnHit(ActorHit hit)
         {
             Hits.Add(hit);
-            if (!FreeDrive) PenaltyTime += hit.PenaltySeconds;
+            if (!FreeDrive) AddPenalty(hit.PenaltySeconds);
         }
 
         /// <summary>The car ran a red light (racing only): <see cref="RedLightPenaltySeconds"/> onto the clock.</summary>
@@ -103,7 +110,7 @@ namespace Rally.Gameplay
         {
             if (Phase != Phase.Racing) return;
             RedLights++;
-            PenaltyTime += RedLightPenaltySeconds;
+            AddPenalty(RedLightPenaltySeconds);
         }
 
         /// <summary>The car drove <paramref name="metres"/> off the road (racing on a stage only): <see cref="OffroadSecondsPerKm"/> per km onto the clock.</summary>
@@ -111,14 +118,14 @@ namespace Rally.Gameplay
         {
             if (Phase != Phase.Racing || FreeDrive || metres <= 0f) return;
             OffroadMetres += metres;
-            PenaltyTime += metres * OffroadSecondsPerKm / 1000f;
+            AddPenalty(metres * OffroadSecondsPerKm / 1000f);
         }
 
         /// <summary>A roadside repair is done (<see cref="RoadsideRepair"/>): its time onto the clock (racing on a stage only).</summary>
         public void OnRepair(float seconds)
         {
             if (Phase != Phase.Racing || FreeDrive || seconds <= 0f) return;
-            PenaltyTime += seconds;
+            AddPenalty(seconds);
         }
 
         /// <summary>Recoveries this stage (RECOVER, Backspace).</summary>
@@ -128,7 +135,7 @@ namespace Rally.Gameplay
         {
             if (Phase != Phase.Racing) return;
             Recoveries++;
-            if (!FreeDrive) PenaltyTime += Recovery.PenaltySeconds;
+            if (!FreeDrive) AddPenalty(Recovery.PenaltySeconds);
         }
 
         /// <summary>The car is wrecked (CarState.Damage.Wrecked): the stage ends as a retirement.</summary>

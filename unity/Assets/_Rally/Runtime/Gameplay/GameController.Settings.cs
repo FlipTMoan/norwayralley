@@ -32,6 +32,8 @@ namespace Rally.Gameplay
             Hud.SettingsOpened += RefreshSettings;
             Hud.SpeedoDial = SpeedDial.ParseDial(BrowserDom.LocalGet("rally.speedo"));   // SPEEDOMETER: DIAL (default) / DIGITAL
             WireTilt();   // GameController.Tilt.cs: STEERING: BUTTONS (default) / TILT on phones
+            WireLearner();   // GameController.Learner.cs: the start screen's LEARNER: OFF / ON
+            WireWheelForce();   // GameController.WheelForce.cs: WHEEL FORCE (G923 force feedback through WebHID)
         }
 
         /// <summary>A settings row was clicked (+1) or stepped with LEFT / RIGHT (−1 / +1).</summary>
@@ -52,6 +54,8 @@ namespace Rally.Gameplay
                 case "qualityBtn": StepQuality(dir); break;   // GameController.Quality.cs
                 case "soundBtn": ToggleMute(); break;
                 case "wheelBtn": wheel.Relearn(); RallyLog.Info("wheel: learn the pedals again (settings)"); break;
+                case "wheelForceBtn": StepWheelForce(dir); break;   // GameController.WheelForce.cs
+                case "wheelConnectBtn": ConnectWheelForce(); break;
                 case "cacheKeepBtn": case "cacheAllBtn": CacheClearPressed(name); break;   // GameController.Cache.cs: press twice
             }
             RefreshSettings();
@@ -138,7 +142,7 @@ namespace Rally.Gameplay
             Hud.SetTyrePrompt(winter == WinterRoad.Bare ? null : $"WINTER ROAD AT THE START: {WinterRoads.Name(winter)} · {WinterRoads.Name(tyres)} TYRES{(tyres == Tyres.Summer ? " - SLIPPERY" : "")}{(note.Length > 0 ? " · " + note : "")} · CHANGE IN SETTINGS",
                 tyres == Tyres.Summer);
             string time = Sky != null ? $"{(Sky.Choice.Mode == TimeMode.Chosen ? "CHOSEN" : Sky.Choice.Mode.ToString().ToUpperInvariant())} {OsloTime.ToLocal(Sky.Utc):yyyy-MM-dd HH:mm}" : "NOW";
-            Hud.SetSettingsSummary($"{WinterRoads.Name(tyres)} TYRES · {(autoShift ? "AUTOMATIC" : "MANUAL")} · SLIDING {sliding} · TIME {time} · WEATHER {WeatherChoice.Name(weatherMode)} · QUALITY {QualityLadder.Name(qualityLevel)} · SOUND {(muted ? "OFF" : "ON")}");
+            Hud.SetSettingsSummary($"{(learner ? "LEARNER ON · " : "")}{WinterRoads.Name(tyres)} TYRES · {(autoShift || learner ? "AUTOMATIC" : "MANUAL")} · SLIDING {(learner ? 0 : sliding)} · TIME {time} · WEATHER {WeatherChoice.Name(weatherMode)} · QUALITY {QualityLadder.Name(qualityLevel)} · SOUND {(muted ? "OFF" : "ON")}");
         }
 
         /// <summary>Every row of the settings menu from the game's state (opened, changed, and once a second while open).</summary>
@@ -156,6 +160,8 @@ namespace Rally.Gameplay
             Hud.SetSetting("tyresBtn", $"TYRES: {WinterRoads.Name(tyres)}", tyreNote);
             Hud.SetGearbox(autoShift);
             Hud.SetSliding(sliding, GripMode.SlideLevels[sliding]);
+            Hud.SetSetting("gearboxBtn", null, LearnerNote("the car shifts by itself") ?? "G");   // GameController.Learner.cs
+            Hud.SetSetting("slideBtn", null, LearnerNote("sliding 0") ?? "how easily the tail steps out, 0-3");
             ShowTime();
             Hud.SetSetting("weatherBtn", "WEATHER: " + (Sky != null ? WeatherChoice.Summary(weatherMode, forecastStatus, Sky.WeatherTarget) : WeatherChoice.Name(weatherMode)), WeatherNote());
             Hud.SetSetting("roadInfo", null, FormattableString.Invariant($"Road: {(winter == WinterRoad.Bare ? "BARE" : "WINTER ROAD, " + WinterRoads.Name(winter))} on {winterDate:yyyy-MM-dd} at {winterLat:0.0}° N (from the date, latitude, height and coast; the ground's snow and bare birches follow the same model)"));
@@ -166,6 +172,7 @@ namespace Rally.Gameplay
             Hud.SetSetting("qualityBtn", $"QUALITY: {QualityLadder.Name(qualityLevel)}", QualityNote());
             Hud.SetSetting("soundBtn", $"SOUND: {(muted ? "OFF" : "ON")}", "M");
             Hud.SetSetting("wheelBtn", "STEERING WHEEL: LEARN PEDALS", wheel.Learnt != null ? "pedals learnt; press to learn them again (P)" : "press GAS, then BRAKE when the status line asks (P)");
+            ShowWheelForceSetting();   // GameController.WheelForce.cs
             ShowCacheButtons();   // GameController.Cache.cs
             ShowStartSettings();
         }

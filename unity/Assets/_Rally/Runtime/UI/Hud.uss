@@ -125,6 +125,15 @@
 .narrow .carShownName { font-size: 14px; }
 .carBtnPicture { width: 64px; height: 35px; -unity-background-scale-mode: scale-to-fit; margin-left: 6px; flex-shrink: 0; }
 .toggleButton { font-size: 11px; padding: 7px 12px; margin: 3px; background-color: rgba(0, 0, 0, 0.55); color: rgb(255, 196, 64); border-width: 1px; border-color: rgb(255, 196, 64); border-radius: 4px; }
+.toggleButton.on { background-color: rgb(255, 196, 64); color: rgb(20, 20, 20); }
+/* Learner mode (2026-12-13): a red L on a white plate and LEARNER under the clock while driving (.learner on the HUD root);
+   under the MENU / MAP / ? row on narrow screens. */
+.learnerBadge { position: absolute; top: 48px; left: 16px; flex-direction: row; align-items: center; display: none; }
+.learner .learnerBadge { display: flex; }
+.menu .learnerBadge { display: none; }
+.narrow .learnerBadge { top: 84px; left: 12px; }
+.learnerPlate { width: 22px; height: 22px; margin: 0; padding: 0; background-color: rgb(255, 255, 255); color: rgb(210, 20, 20); border-width: 1px; border-color: rgb(40, 40, 40); border-radius: 3px; font-size: 17px; -unity-font-style: bold; -unity-text-align: middle-center; }
+.learnerText { font-size: 11px; margin: 0 0 0 6px; padding: 2px 6px; color: rgb(255, 255, 255); background-color: rgba(0, 0, 0, 0.55); border-radius: 3px; letter-spacing: 1px; }
 /* Debug panel (F10 / F3, or three quick taps on the speed): main.js debug window. */
 .debugPanel { position: absolute; right: 12px; top: 120px; width: 340px; padding: 6px 10px 8px 10px; background-color: rgba(8, 10, 14, 0.85); border-width: 1px; border-color: rgba(210, 230, 210, 0.25); border-radius: 6px; display: none; }
 .debugHead { flex-direction: row; align-items: center; justify-content: space-between; margin-bottom: 4px; }

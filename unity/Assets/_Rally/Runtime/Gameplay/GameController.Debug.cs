@@ -77,10 +77,10 @@ namespace Rally.Gameplay
                 float heading = (math.degrees(s.Yaw) % 360f + 360f) % 360f;
                 sb.Append("[car]\n");
                 sb.Append(FormattableString.Invariant($"lat {ll.Lat:0.00000}  lon {ll.Lon:0.00000}\naltitude {s.Pos.y:0.0} m   heading {heading:0}°\n"));
-                sb.Append(FormattableString.Invariant($"speed {s.SpeedKmh:0} km/h   gear {s.Gear} ({(car.AutoShift ? "auto" : "manual")})   rpm {s.Rpm:0}\n"));
-                sb.Append($"sliding {GripMode.SlideLevels[sliding]}   surface {SurfaceName(s, false)}\n");
+                sb.Append(FormattableString.Invariant($"speed {s.SpeedKmh:0} km/h   gear {s.Gear} ({(car.Automatic ? "auto" : "manual")})   rpm {s.Rpm:0}\n"));
+                sb.Append($"sliding {GripMode.SlideLevels[learner ? 0 : sliding]}   surface {SurfaceName(s, false)}\n");
                 sb.Append(FormattableString.Invariant($"water {s.WaterDepth:0.00} m   airborne {(s.Grounded ? "no" : "yes")}   damage {car.Damage * 100f:0}%\n"));
-                sb.Append("car ").Append(Garage.Info(car.Kind).Name).Append("   ").Append(WinterDebug()).Append(TiltDebug());   // GameController.Tilt.cs
+                sb.Append("car ").Append(Garage.Info(car.Kind).Name).Append("   ").Append(WinterDebug()).Append(TiltDebug()).Append(LearnerDebug());   // GameController.Tilt.cs, GameController.Learner.cs
                 sb.Append(DebugRoad(s.Pos)).Append('\n');
             }
             if (Sky != null)

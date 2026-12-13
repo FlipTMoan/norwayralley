@@ -1420,6 +1420,7 @@ namespace Rally.Gameplay
             car.Tyres = tyres;
             car.Winter = winter;
             car.GearboxChanged += auto => { autoShift = auto; Hud?.SetGearbox(auto); Say("GEARBOX: MANUAL — Q/E to shift, G for automatic", 3f); };
+            car.Learner = learner ? learnerProbe ??= LearnerProbe : null;   // GameController.Learner.cs
             car.SetRoute(route);
             car.OnWaterEnter += p => world.Wake?.Add(new float2(p.x, p.z), 1f);
             tunnelShade = new TunnelShade(car.gameObject);
@@ -1477,7 +1478,7 @@ namespace Rally.Gameplay
             OnPhaseAssist(p);
             if (p == Phase.Countdown) autoQuality.NewStage();   // GameController.Quality.cs
             if (p == Phase.Finished) status = flow.Retired ? "RETIRED" : $"FINISHED {HudController.Clock(flow.TotalTime)}" + (flow.RedLights > 0 ? $" · {flow.RedLights} RED LIGHT{(flow.RedLights > 1 ? "S" : "")} RUN" : "")
-                    + (flow.OffroadMetres >= 50f ? FormattableString.Invariant($" · {flow.OffroadMetres / 1000f:0.0} KM OFF ROAD +{flow.OffroadMetres * GameFlow.OffroadSecondsPerKm / 1000f:0} S") : "");
+                    + (flow.OffroadMetres >= 50f ? FormattableString.Invariant($" · {flow.OffroadMetres / 1000f:0.0} KM OFF ROAD{(learner ? "" : $" +{flow.OffroadMetres * GameFlow.OffroadSecondsPerKm / 1000f:0} S")}") : "");
         }
 
         void OnRebased(double2 delta)
@@ -1532,7 +1533,7 @@ namespace Rally.Gameplay
         {
             flow.OnHit(hit);
             car.HitAnimal(hit.CarSpeed, hit.Mass, hit.Fatal);   // front damage (never a wreck) and the speed the animal takes off
-            Say($"HIT {hit.Kind.ToString().ToUpperInvariant()}" + (flow.FreeDrive ? "" : $"  +{hit.PenaltySeconds:0}s"), 3f);   // free drive has no clock
+            Say($"HIT {hit.Kind.ToString().ToUpperInvariant()}" + (flow.FreeDrive || learner ? "" : $"  +{hit.PenaltySeconds:0}s"), 3f);   // free drive has no clock, learner mode no penalties
             OnAnimalStruck(hit);
         }
 
@@ -1555,7 +1556,7 @@ namespace Rally.Gameplay
                 {
                     flow.OnRedLight();
                     Hud?.FlashRed();
-                    Say($"RAN A RED LIGHT  +{GameFlow.RedLightPenaltySeconds:0}s", 3f);
+                    Say(learner ? "RAN A RED LIGHT" : $"RAN A RED LIGHT  +{GameFlow.RedLightPenaltySeconds:0}s", 3f);
                     RallyLog.Info($"signals: red light run at plant {plant.Id} ({plant.Use ?? "no use"}) at {speed * 3.6f:0} km/h, {flow.RedLights} this stage");
                 }
             }
@@ -1614,6 +1615,7 @@ namespace Rally.Gameplay
             UpdateWinter();          // GameController.Settings.cs: the winter road at the car for the scene's date
             UpdateSettingsMenu();
             UpdateTilt();            // GameController.Tilt.cs: STEERING: TILT, the phone's roll into the car's steer
+            UpdateWheelForce();      // GameController.WheelForce.cs: the steering wheel's force feedback and recentring
             UpdateAddress();         // GameController.Share.cs: the address bar to the stage and settings, once a second
             frames.Record(Time.unscaledDeltaTime);
             if (bench) Bench();
@@ -1682,6 +1684,7 @@ namespace Rally.Gameplay
             ShowHud(q);
             UpdateAssist(ref s, q, dt);   // GameController.Assist.cs: speed sign, stuck hint
             UpdateMarkers(carS, dt);
+            LogLearner();   // GameController.Learner.cs: &learnerlog
         }
 
         /// <summary>
@@ -1808,13 +1811,13 @@ namespace Rally.Gameplay
             if (car != null)
             {
                 ref var s = ref car.State;
-                hud.SpeedKmh = s.SpeedKmh; hud.Rpm = s.Rpm; hud.Redline = car.Spec.Redline; hud.TopSpeed = car.Spec.TopSpeed; hud.Gear = s.Gear; hud.Manual = !car.AutoShift;
+                hud.SpeedKmh = s.SpeedKmh; hud.Rpm = s.Rpm; hud.Redline = car.Spec.Redline; hud.TopSpeed = car.Spec.TopSpeed; hud.Gear = s.Gear; hud.Manual = !car.Automatic;
                 // On the limiter in manual for a while: say how to get out of it (Q/E had switched the box to manual unnoticed).
-                limiterTime = s.Limiter && !car.AutoShift && flow.Phase == Phase.Racing ? limiterTime + Time.deltaTime : 0f;
+                limiterTime = s.Limiter && !car.Automatic && flow.Phase == Phase.Racing ? limiterTime + Time.deltaTime : 0f;
                 if (limiterTime > 1.5f) { limiterTime = -6f; Say("MANUAL GEARBOX ON THE LIMITER — E (RB) shifts up, G automatic", 4f); }
                 hud.Damage = car.Damage;
                 hud.Parts = DamagedParts(s.Damage);
-                bool charged = flow.Phase == Phase.Racing && !flow.FreeDrive;
+                bool charged = flow.Phase == Phase.Racing && !flow.FreeDrive && !learner;
                 hud.Surface = SurfaceName(s, true)   // GameController.LakeIce.cs
                     + (!s.OnRoad && charged ? FormattableString.Invariant($" +{GameFlow.OffroadSecondsPerKm:0} s/km") : "");
                 // Why the car is held back (rough ground, engine damage, overheating, gravel, water, a LOADING AHEAD hold): on the HUD, and
@@ -2282,16 +2285,16 @@ namespace Rally.Gameplay
             {
                 int fixedWheel = math.tzcnt(flatsBefore & ~s.Damage.Flats);
                 RallyLog.Info(FormattableString.Invariant($"repair: spare wheel fitted ({WheelNames[math.clamp(fixedWheel, 0, 3)]}), flats left {s.Damage.FlatCount}, +{RoadsideRepair.WheelPenaltySeconds:0} s"));
-                Say(FormattableString.Invariant($"SPARE WHEEL FITTED +{RoadsideRepair.WheelPenaltySeconds:0} S"), 3f);
+                Say(learner ? "SPARE WHEEL FITTED" : FormattableString.Invariant($"SPARE WHEEL FITTED +{RoadsideRepair.WheelPenaltySeconds:0} S"), 3f);
             }
             else if (done == RepairKind.Radiator)
             {
                 RallyLog.Info(FormattableString.Invariant($"repair: radiator patched, engine damage stays at {s.Damage.Engine * 100f:0}%, +{RoadsideRepair.RadiatorPenaltySeconds:0} s"));
-                Say(FormattableString.Invariant($"RADIATOR PATCHED +{RoadsideRepair.RadiatorPenaltySeconds:0} S"), 3f);
+                Say(learner ? "RADIATOR PATCHED" : FormattableString.Invariant($"RADIATOR PATCHED +{RoadsideRepair.RadiatorPenaltySeconds:0} S"), 3f);
             }
             hud.RepairWheel = (int)r.Option(RepairKind.Wheel, flow.Phase, s.Speed, s.Grounded, s.Damage);
             hud.RepairRadiator = (int)r.Option(RepairKind.Radiator, flow.Phase, s.Speed, s.Grounded, s.Damage);
-            hud.RepairInfo = RoadsideRepair.WorkText(r.Active);
+            hud.RepairInfo = RoadsideRepair.WorkText(r.Active, !learner);
             hud.RepairProgress = r.Progress;
         }
 
@@ -2301,7 +2304,7 @@ namespace Rally.Gameplay
             if (car != null) car.AutoShift = autoShift;
             BrowserDom.LocalSet("rally.gearbox", autoShift ? "auto" : "manual");   // only the setting changed: a link's others stay unsaved
             Hud?.SetGearbox(autoShift);
-            Say(autoShift ? "GEARBOX: AUTOMATIC" : "GEARBOX: MANUAL — Q/E to shift", 2.5f);
+            Say((autoShift ? "GEARBOX: AUTOMATIC" : "GEARBOX: MANUAL — Q/E to shift") + (learner && !autoShift ? " (AFTER LEARNER)" : ""), 2.5f);
         }
 
         void CycleSliding(int dir = 1)

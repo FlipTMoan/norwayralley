@@ -1248,6 +1248,23 @@ namespace Rally.World
             return WaterAt(xz).Depth > 0.3f ? Surface.Water : Surface.Offroad;
         }
 
+        /// <summary>
+        /// Learner mode (Core/LearnerGuide): whether a car may drive at a world XZ, in <see cref="SurfaceAt"/>'s order and reach (the
+        /// tunnel or bridge deck at the asker's <see cref="ReferenceY"/>, else a road on the ground out to its shoulder, else a junction
+        /// or area polygon), and only on what cars may use (<see cref="IDrivableRoads"/>): not a pedestrian street or busway, a path, a
+        /// railway bed or a pedestrian square. Fields, forest, water and lake ice are not. Whether the roads there are loaded yet is
+        /// the caller's question (GameController.Learner).
+        /// </summary>
+        public bool CarMayDrive(float2 xz)
+        {
+            var p = FloatingOrigin.ToUtm(xz);
+            var dr = Roads as IDrivableRoads;
+            if (InTunnel(p, out var tn)) return tn.Distance <= tn.Half + RoadConstants.ShoulderOf(tn.Half) && (dr == null || dr.CarWay(tn.Id));
+            if (OnDeck(p, out var b)) return dr == null || dr.CarWay(b.Id);
+            if (GroundRoad(p, 24, out var q) && q.Distance <= q.Half + RoadConstants.ShoulderOf(q.Half) && (dr == null || dr.CarWay(q.Id))) return true;
+            return dr != null && dr.PatchAt(p, out bool closed) ? !closed : Roads is IJunctionSurfaces js && js.JunctionSurfaceAt(p, out _, out _);
+        }
+
         public WaterSample WaterAt(float2 xz)
         {
             var p = FloatingOrigin.ToUtm(xz);
