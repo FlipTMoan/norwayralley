@@ -157,11 +157,13 @@ mergeInto(LibraryManager.library, {
 
   /** Loader hook: the template's progress bar text once Unity is up. */
   RallyLoaderText: function (textPtr) {
-    var el = document.getElementById('loading-text');
-    if (el) el.textContent = UTF8ToString(textPtr);
+    var el = document.getElementById('loading-text'), text = UTF8ToString(textPtr);
+    if (el) el.textContent = text;
+    if (window.rallyDiag) window.rallyDiag.step('game: ' + text);   // the start-up diagnostics window (index.html)
   },
 
   RallyLoaderHide: function () {
+    if (window.rallyDiag) window.rallyDiag.done();
     var el = document.getElementById('loading');
     if (el) el.classList.add('hidden');
   },

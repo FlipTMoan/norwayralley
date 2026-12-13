@@ -5,6 +5,148 @@
   <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
   <meta name="theme-color" content="#111614">
+  <!-- Start-up diagnostics (owner 2026-12-13: "add a window showing exactly where the loading process stops on iPhone").
+       First script on the page so it sees everything: each start step with its time, the build downloads, the wasm memory,
+       every console line and error. The record is saved as it grows (localStorage rally.diag), so when iOS kills the tab and
+       reloads it, the next start shows where the last one stopped. The window shows by itself on iPhone / iPad, when a start
+       stalls for 60 s, after a start that never finished, and with ?diag=1 (which also keeps it open after the start). -->
+  <style>
+    #diag { position: fixed; left: 8px; right: 8px; bottom: 8px; max-height: 46vh; z-index: 30; display: none; flex-direction: column;
+      background: rgba(8, 10, 14, .94); border: 1px solid rgba(240, 206, 88, .7); border-radius: 6px; color: #d8dcd6;
+      font: 11px/1.35 ui-monospace, Menlo, Consolas, monospace; padding: 6px 8px calc(6px + env(safe-area-inset-bottom)); }
+    #diag.on { display: flex; }
+    #diag .bar { display: flex; gap: 6px; align-items: center; margin-bottom: 4px; }
+    #diag .now { flex: 1; color: #f0ce58; font-weight: bold; }
+    #diag button { background: #f0ce58; color: #111; border: 0; border-radius: 4px; padding: 4px 8px; font: inherit; font-weight: bold; }
+    #diag button.x { background: rgb(200, 40, 40); color: #fff; }
+    #diag pre { margin: 0; overflow: auto; white-space: pre-wrap; word-break: break-word; flex: 1; -webkit-overflow-scrolling: touch; }
+    #diag .prev { color: #ff9a8a; }
+  </style>
+  <script>
+  (function () {
+    var t0 = Date.now(), lines = [], keys = [], step = 'page opened', stepAt = t0, done = false, mem = null, dirty = true, other = 0;
+    var keep = /[?&]diag=1/.test(location.search);
+    var ios = /iPhone|iPad|iPod/.test(navigator.platform || '') || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    var prev = null;
+    try { prev = JSON.parse(localStorage.getItem('rally.diag') || 'null'); } catch (e) {}
+    function sec(t) { return ((t - t0) / 1000).toFixed(1); }
+    function add(kind, text) {
+      text = String(text);
+      if (kind === '>' || kind === 'WARN') text = text.split('\n')[0];   // a dev build's stack under every log line
+      if (text.length > 240) text = text.slice(0, 240) + '…';
+      var line = sec(Date.now()) + 's ' + kind + ' ' + text;
+      lines.push(line);
+      if (lines.length > 200) lines.splice(0, lines.length - 200);
+      // The steps, downloads, wasm and errors are kept apart, so a flood of log lines cannot push them out.
+      if (kind !== '>' && kind !== 'WARN') { keys.push(line); if (keys.length > 400) keys.splice(0, keys.length - 400); }
+      dirty = true;
+    }
+    function save() {
+      try { localStorage.setItem('rally.diag', JSON.stringify({ at: new Date(t0).toISOString(), step: step, stepS: sec(stepAt), lastS: sec(Date.now()), done: done, mem: mem && mem.buffer ? Math.round(mem.buffer.byteLength / 1048576) : null, steps: keys.slice(-120), lines: lines.slice(-30) })); } catch (e) {}
+    }
+    var D = window.rallyDiag = {
+      step: function (name) { step = name; stepAt = Date.now(); add('STEP', name); save(); },
+      note: function (text) { add('·', text); },
+      done: function () { done = true; D.step('game ready'); if (!keep) D.show(false); },
+      show: function (on) { var el = document.getElementById('diag'); if (el) el.classList.toggle('on', on !== false); },
+    };
+    // Console and errors.
+    ['log', 'info', 'warn', 'error'].forEach(function (k) {
+      var orig = console[k];
+      console[k] = function () {
+        try { add(k === 'log' || k === 'info' ? '>' : k.toUpperCase(), Array.prototype.map.call(arguments, function (a) { return a && a.stack ? a.stack : typeof a === 'object' ? JSON.stringify(a) : a; }).join(' ')); } catch (e) {}
+        return orig.apply(console, arguments);
+      };
+    });
+    window.addEventListener('error', function (e) { add('ERROR', (e.message || (e.target && (e.target.src || e.target.href)) || 'error') + (e.filename ? ' @ ' + e.filename.split('/').pop() + ':' + e.lineno : '')); save(); }, true);
+    window.addEventListener('unhandledrejection', function (e) { add('REJECT', e.reason && e.reason.stack ? e.reason.stack : e.reason); save(); });
+    window.addEventListener('pagehide', function () { add('·', 'page hidden / closing'); save(); });
+    document.addEventListener('visibilitychange', function () { add('·', 'visibility ' + document.visibilityState); save(); });
+    // The wasm memory (its size is the game's heap).
+    var W = window.WebAssembly;
+    if (W) {
+      var OrigMem = W.Memory;
+      try {
+        W.Memory = function (d) { var m = new OrigMem(d); mem = m; add('·', 'wasm memory created ' + (d && d.initial ? Math.round(d.initial * 64 / 1024) + ' MB' : '') + (d && d.maximum ? ', max ' + Math.round(d.maximum * 64 / 1024) + ' MB' : '')); return m; };
+        W.Memory.prototype = OrigMem.prototype;
+      } catch (e) {}
+      ['instantiate', 'instantiateStreaming', 'compile', 'compileStreaming'].forEach(function (k) {
+        var f = W[k]; if (!f) return;
+        W[k] = function () {
+          var t = Date.now(); D.step('wasm ' + k);
+          return f.apply(W, arguments).then(function (r) {
+            add('·', 'wasm ' + k + ' done in ' + ((Date.now() - t) / 1000).toFixed(1) + ' s');
+            var ex = r && (r.instance || r).exports; if (ex) for (var n in ex) if (ex[n] instanceof OrigMem) mem = ex[n];
+            save(); return r;
+          }, function (err) { add('ERROR', 'wasm ' + k + ' failed: ' + err); save(); throw err; });
+        };
+      });
+    }
+    // Downloads: the build files one by one, other requests counted, every failure.
+    function isBuild(u) { return /\/Build\/|\.unityweb|\.wasm|\.data|framework|loader\.js/.test(u); }
+    var X = window.XMLHttpRequest && XMLHttpRequest.prototype;
+    if (X) {
+      var open = X.open, send = X.send;
+      X.open = function (m, u) { this.__u = String(u); return open.apply(this, arguments); };
+      X.send = function () {
+        var x = this, u = x.__u || '', t = Date.now();
+        if (isBuild(u)) add('NET', 'get ' + u.split('/').pop());
+        x.addEventListener('loadend', function () {
+          var n = (x.response && (x.response.byteLength || x.response.size || (x.response.length))) || 0;
+          if (isBuild(u) || x.status >= 400 || x.status === 0) add('NET', (x.status || 'failed') + ' ' + u.split('/').pop().split('?')[0] + ' ' + (n / 1048576).toFixed(1) + ' MB ' + ((Date.now() - t) / 1000).toFixed(1) + ' s');
+          else other++;
+          save();
+        });
+        return send.apply(this, arguments);
+      };
+    }
+    if (window.fetch) {
+      var of = window.fetch;
+      window.fetch = function (r) {
+        var u = String(r && r.url || r), t = Date.now();
+        if (isBuild(u)) add('NET', 'fetch ' + u.split('/').pop());
+        return of.apply(window, arguments).then(function (res) {
+          if (isBuild(u) || !res.ok) add('NET', res.status + ' ' + u.split('/').pop().split('?')[0].slice(0, 80) + ' ' + ((Date.now() - t) / 1000).toFixed(1) + ' s');
+          else other++;
+          return res;
+        }, function (e) { add('NET', 'failed ' + u.split('/').pop().slice(0, 80) + ': ' + e); save(); throw e; });
+      };
+    }
+    add('·', navigator.userAgent);
+    add('·', 'screen ' + screen.width + '×' + screen.height + ' dpr ' + (window.devicePixelRatio || 1) + ' · cores ' + (navigator.hardwareConcurrency || '?') + ' · memory ' + (navigator.deviceMemory ? navigator.deviceMemory + ' GB' : '?') + ' · touch ' + (navigator.maxTouchPoints || 0) + ' · webgpu ' + (navigator.gpu ? 'yes' : 'no'));
+    var unfinished = prev && !prev.done;
+    if (unfinished) add('PREV', 'the last start (' + prev.at + ') stopped at "' + prev.step + '" after ' + prev.lastS + ' s' + (prev.mem ? ', heap ' + prev.mem + ' MB' : ''));
+    save();
+    function build() {
+      var el = document.createElement('div'); el.id = 'diag';
+      el.innerHTML = '<div class="bar"><span class="now"></span><button class="all">ALL</button><button class="copy">COPY</button><button class="x">X</button></div>' +
+        (unfinished ? '<pre class="prev"></pre>' : '') + '<pre class="log"></pre>';
+      document.body.appendChild(el);
+      if (unfinished) { var p = el.querySelector('.prev'); p.style.maxHeight = '30%'; p.textContent = 'LAST START STOPPED AT: ' + prev.step + ' (' + prev.lastS + ' s' + (prev.mem ? ', heap ' + prev.mem + ' MB' : '') + ')\n' + (prev.steps || prev.lines || []).slice(-25).join('\n'); }
+      el.querySelector('.x').onclick = function () { D.show(false); };
+      el.querySelector('.copy').onclick = function () {
+        var text = 'Grand Tour Norway start diagnostics ' + new Date(t0).toISOString() + '\nNOW: ' + step + '\n' + keys.join('\n') + '\n\nLAST LOG LINES:\n' + lines.slice(-60).join('\n') + (unfinished ? '\n\nPREVIOUS START:\n' + prev.step + '\n' + (prev.steps || []).concat(prev.lines || []).join('\n') : '');
+        var b = this; function ok() { b.textContent = 'COPIED'; setTimeout(function () { b.textContent = 'COPY'; }, 1500); }
+        function old() { var ta = document.createElement('textarea'); ta.value = text; document.body.appendChild(ta); ta.select(); try { document.execCommand('copy'); ok(); } catch (e) {} ta.remove(); }
+        if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(ok, old); else old();
+      };
+      var now = el.querySelector('.now'), log = el.querySelector('.log'), all = false;
+      // STEPS (default): the start steps, downloads, wasm, errors; ALL adds every console line.
+      el.querySelector('.all').onclick = function () { all = !all; this.textContent = all ? 'STEPS' : 'ALL'; dirty = true; };
+      setInterval(function () {
+        var heap = mem && mem.buffer ? Math.round(mem.buffer.byteLength / 1048576) + ' MB' : '–';
+        now.textContent = (done ? 'READY' : 'NOW: ' + step) + ' · ' + ((Date.now() - stepAt) / 1000).toFixed(0) + ' s · heap ' + heap + ' · other requests ' + other;
+        if (dirty) { dirty = false; var atEnd = log.scrollTop + log.clientHeight >= log.scrollHeight - 8; log.textContent = (all ? lines : keys).join('\n'); if (atEnd) log.scrollTop = log.scrollHeight; }
+        var ld = document.getElementById('loading');
+        if (!done && ld && ld.classList.contains('hidden')) D.done();   // the splash went: the start is over
+        if (!done && Date.now() - stepAt > 60000) D.show(true);   // a stalled start opens it anywhere
+        save();
+      }, 1000);
+      if (ios || keep || unfinished) D.show(true);
+    }
+    if (document.body) build(); else document.addEventListener('DOMContentLoaded', build);
+  })();
+  </script>
   <title>{{{ PRODUCT_NAME }}}</title>
   <!-- Same pinned versions as legacy-js/package.json (leaflet 1.9.4, peerjs 1.5.4). -->
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css" crossorigin="">
@@ -418,19 +560,27 @@
 
     chooseApi().then(function (api) {
       if (api === 'webgl2' && navigator.gpu) { try { Object.defineProperty(navigator, 'gpu', { value: undefined, configurable: true }); } catch (e) {} }
+      window.rallyDiag && rallyDiag.step('graphics chosen: ' + api);
       console.log('[Rally] graphics: ' + api + (glChoice ? ' (chosen: ' + glChoice + ')' : ' (automatic)'));
       var loaderScript = document.createElement('script');
       loaderScript.src = buildUrl + '/{{{ LOADER_FILENAME }}}';
+      loaderScript.onerror = function () { window.rallyDiag && rallyDiag.step('loader script FAILED to load'); };
       loaderScript.onload = function () {
+        window.rallyDiag && rallyDiag.step('loader script loaded, downloading');
         createUnityInstance(canvas, config, function (progress) {
-          if (progress !== lastProgress) { lastProgress = progress; lastMove = Date.now(); }
+          if (progress !== lastProgress) {
+            if (window.rallyDiag && Math.floor(progress * 10) !== Math.floor(lastProgress * 10)) rallyDiag.step(progress >= 1 ? 'downloads done, starting the engine (wasm, data unpack, first scene)' : 'loading ' + Math.round(progress * 100) + ' %');
+            lastProgress = progress; lastMove = Date.now();
+          }
           document.getElementById('loading-bar').style.width = Math.round(progress * 100) + '%';
           document.getElementById('loading-text').firstChild.textContent = progress < 1 ? 'Loading ' + Math.round(progress * 100) + '% ' : 'Starting (' + (api === 'webgpu' ? 'WebGPU' : 'WebGL 2') + ')… ';
         }).then(function (instance) {
           unityInstance = instance; started = true;
+          window.rallyDiag && rallyDiag.step('engine started, game booting');
           if (window.rallyOpeningEnd) window.rallyOpeningEnd(); else document.getElementById('loading').classList.add('hidden');
         }).catch(function (message) {
           started = true;
+          window.rallyDiag && rallyDiag.step('START FAILED: ' + message); window.rallyDiag && rallyDiag.show(true);
           document.getElementById('loading').classList.remove('away');
           document.getElementById('loading-text').textContent = String(message) + (api === 'webgpu' ? ' (try adding ?gl=webgl2 to the address)' : '');
         });
