@@ -386,7 +386,11 @@
     function chooseApi() {
       if (glChoice === 'webgl2' || !navigator.gpu) return Promise.resolve('webgl2');
       if (glChoice === 'webgpu') return Promise.resolve('webgpu');
-      if (!/Mac/.test(navigator.platform || '')) return Promise.resolve('webgpu');
+      // iPhone / iPad (iPadOS says MacIntel with touch): Safari's WebGPU (iOS 26) froze the start at ~90 % (owner 2026-12-13),
+      // so iOS gets WebGL 2 unless ?gl=webgpu asks.
+      var plat = navigator.platform || '';
+      if (/iPhone|iPad|iPod/.test(plat) || (plat === 'MacIntel' && navigator.maxTouchPoints > 1)) return Promise.resolve('webgl2');
+      if (!/Mac/.test(plat)) return Promise.resolve('webgpu');
       var timeout = new Promise(function (r) { setTimeout(function () { r(null); }, 3000); });
       return Promise.race([navigator.gpu.requestAdapter().catch(function () { return null; }), timeout]).then(function (adapter) {
         var vendor = adapter && adapter.info ? String(adapter.info.vendor || '').toLowerCase() : '';

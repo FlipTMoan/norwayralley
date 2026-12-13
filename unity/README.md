@@ -138,7 +138,7 @@ cd unity/Build/Web && python3 -m http.server 8000
 ```
 
 Graphics API: the loader takes WebGPU where the browser offers it, except on Macs with an Intel or AMD GPU (before 2020;
-Chrome's WebGPU is where a 2015 MacBook Pro hung on the loading screen), which get WebGL 2. `?gl=webgl2` forces WebGL 2,
+Chrome's WebGPU is where a 2015 MacBook Pro hung on the loading screen) and on iPhone / iPad (Safari's WebGPU froze the start at ~90 %, 2026-12-13), which get WebGL 2. `?gl=webgl2` forces WebGL 2,
 `?gl=webgpu` WebGPU, `?gl=auto` goes back to the automatic choice; the choice is remembered (localStorage `rally.gl`). If the
 start does not move for 60 s, the loading screen shows its status again with STUCK? TRY SIMPLER GRAPHICS (WebGL 2). The
 console says which one was used (`[Rally] graphics: …`).
