@@ -218,3 +218,13 @@ Plan: `tasks/plan_20261212_embankment.md` (N200/N100 cross section, one shared R
 - Full EditMode 1099/1099 on the clean worktree; release build clean; browser check of the release build at 10 places
   (WebGL 2), WebGPU boot without errors (headless capture is blank, also for the old build); phone start-screen LOG bar fixed.
 - Next: tilt steering (agent running), then roads on a raised road body (plan_20261212_embankment.md), then traffic P0/P1.
+
+## Photos and postcards (planned 2026-12-13)
+
+Plan: `tasks/plan_20261213_photos_postcards.md` (draft; owner questions in §8 first).
+- [ ] Owner answers §8 (photo mode scope, postcard shape, language, link back, album, stamps, key)
+- [ ] Phase 0: capture spike — RenderTexture → JPEG Blob on WebGL 2 and WebGPU, heap cost at 2560 / 1920 px
+- [ ] Phase 1: PHOTO MODE + TAKE PHOTO + SAVE / SHARE / COPY LINK
+- [ ] Phase 2: POSTCARD (front, back, map dot, stamp, QR "drive here" link, credit line)
+- [ ] Phase 3: ALBUM (IndexedDB `rally-album`), `&from=` greeting, looks
+- [ ] Phase 4: viewpoint stamps from postcards; postcards in friends rooms
