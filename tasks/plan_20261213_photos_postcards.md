@@ -173,3 +173,8 @@ sends it: the share sheet, a download, or a copied link. We never upload images 
 8. Timing: **after the road body round** (roads on a raised road body first, then photos and postcards, traffic after).
 
 So the first round is phases 0–3 (§4), with the album moved into it; phase 4 waits for the collectibles round.
+9. Email (owner: "Postcards should open email on users phone"): a web page cannot attach an image to a `mailto:` email,
+   so **EMAIL POSTCARD opens the phone's share sheet with the postcard JPEG attached** (`navigator.share({ files, title,
+   text })`); the player taps Mail or Gmail once and gets an email with the picture, the subject "Hilsen fra <place>" and
+   the message plus the drive-here link in the text. On a desktop without file sharing it downloads the JPEG and opens a
+   `mailto:` with the subject, message and link, and the status line says to attach the downloaded postcard.
