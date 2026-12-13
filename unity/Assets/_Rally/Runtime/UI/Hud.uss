@@ -138,6 +138,13 @@
 .touchSide { flex-direction: row; }
 .touchButton { width: 84px; height: 84px; margin: 6px; font-size: 16px; background-color: rgba(0, 0, 0, 0.45); color: rgb(255, 196, 64); border-width: 2px; border-color: rgba(255, 196, 64, 0.7); border-radius: 42px; }
 .touchButton.held { background-color: rgba(255, 196, 64, 0.55); color: rgb(20, 20, 20); }
+/* Tilt steering (SETTINGS > STEERING: TILT, .tilt on the HUD root; owner 2026-12-13): no steer buttons; a big BRAKE circle at
+   the left edge with DRIFT beside it, a big GAS circle at the right edge; the middle stays free for the dial. */
+.tiltPad { display: none; }
+.tilt .buttonsPad { display: none; }
+.tilt .tiltPad { display: flex; }
+.tilt .touchSide { align-items: flex-end; }
+.tiltPedal { width: 132px; height: 132px; border-radius: 66px; font-size: 20px; -unity-font-style: bold; }
 /* Help screen (H / F1, the ? buttons): over everything, scrolls on small screens; touch-sized buttons. */
 .helpButton { min-width: 34px; -unity-text-align: middle-center; }
 .helpOverlay { position: absolute; left: 0; top: 0; right: 0; bottom: 0; align-items: center; justify-content: center; background-color: rgba(0, 0, 0, 0.6); display: none; }

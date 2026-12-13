@@ -1613,6 +1613,7 @@ namespace Rally.Gameplay
             if (flow.Phase == Phase.Intro || flow.Phase == Phase.Loading) UpdateTimeMenu();
             UpdateWinter();          // GameController.Settings.cs: the winter road at the car for the scene's date
             UpdateSettingsMenu();
+            UpdateTilt();            // GameController.Tilt.cs: STEERING: TILT, the phone's roll into the car's steer
             UpdateAddress();         // GameController.Share.cs: the address bar to the stage and settings, once a second
             frames.Record(Time.unscaledDeltaTime);
             if (bench) Bench();

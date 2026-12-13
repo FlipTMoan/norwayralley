@@ -1484,3 +1484,9 @@
 ## 2026-12-13 — the LOG bar move covered HOST A ROOM / JOIN on a phone
 - I raised the LOG bar for touch portrait (thumb buttons) without checking the start screen at phone size, where there are no thumb buttons; it sat on the DRIVE WITH FRIENDS row. Found only in the release browser check.
 - Rule: a HUD position change is checked on the start screen and while driving, at desktop and phone portrait, before it is handed on.
+
+## 2026-12-13 — tilt steering: feature detection by API presence was wrong
+- I treated `DeviceOrientationEvent.requestPermission` as "this is iOS, ask first"; Chrome has it too and sends readings without
+  it, so the first build waited for a tap on Chrome. Chrome's sensor emulation also sends a reading only when the value changes,
+  and my "a reading younger than 0.5 s" rule timed out a phone held still. Rule: detect a capability by what the browser does
+  (a reading arrived, an event of nulls arrived), not by which functions exist, and never treat a quiet sensor as a missing one.

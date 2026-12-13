@@ -35,9 +35,14 @@ namespace Rally.Gameplay
             _ => "CONTROLS - KEYBOARD",
         };
 
-        /// <summary>The control rows (what, how) for an input, the most used first; RECOVER and HELP in every list.</summary>
-        public static IReadOnlyList<(string What, string How)> Controls(InputKind k) => k switch
+        /// <summary>The control rows (what, how) for an input, the most used first; RECOVER and HELP in every list. <paramref name="tilt"/>: touch with STEERING: TILT.</summary>
+        public static IReadOnlyList<(string What, string How)> Controls(InputKind k, bool tilt = false) => k switch
         {
+            InputKind.Touch when tilt => new[]
+            {
+                ("Gas", "GAS, the big circle on the right"), ("Brake, reverse", "BRAKE, the big circle on the left"), ("Steer", "tilt the phone like a wheel; a tap on the speedometer centres it"),
+                ("Handbrake (drift)", "DRIFT, beside BRAKE"), ("Recover to the road", "RECOVER, top row"), ("Help", "the ? button"),
+            },
             InputKind.Gamepad => new[]
             {
                 ("Gas / brake, reverse", "right / left trigger"), ("Steer", "left stick"), ("Handbrake (drift)", "B"),

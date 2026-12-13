@@ -125,7 +125,7 @@ namespace Rally.Gameplay
         {
             var k = CurrentInput();
             if (fromHelp) Hud.HelpVisible = false;
-            Hud.ShowWelcome(WelcomeCard.Title(k), WelcomeCard.Goal, WelcomeCard.Controls(k), WelcomeCard.CloseHint(k));
+            Hud.ShowWelcome(WelcomeCard.Title(k), WelcomeCard.Goal, WelcomeCard.Controls(k, TiltActive), WelcomeCard.CloseHint(k));
             welcomeOpenedAt = Time.unscaledTime;
             BrowserDom.LocalSet(WelcomeCard.StorageKey, "1");
             RallyLog.Info($"welcome: card shown for {k}{(fromHelp ? " (from help)" : "")}");

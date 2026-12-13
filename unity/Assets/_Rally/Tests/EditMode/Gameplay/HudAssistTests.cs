@@ -184,6 +184,11 @@ namespace Rally.Tests.Edit.Gameplay
             }
             StringAssert.Contains("Backspace", string.Join(" ", WelcomeCard.Controls(InputKind.Keyboard)));
             StringAssert.Contains("View", string.Join(" ", WelcomeCard.Controls(InputKind.Gamepad)));
+            var tilt = string.Join(" ", WelcomeCard.Controls(InputKind.Touch, true));   // STEERING: TILT (owner 2026-12-13)
+            StringAssert.Contains("tilt the phone", tilt);
+            StringAssert.Contains("RECOVER", tilt);
+            StringAssert.DoesNotContain("arrows", tilt);
+            Assert.AreEqual(WelcomeCard.Controls(InputKind.Keyboard), WelcomeCard.Controls(InputKind.Keyboard, true), "tilt only changes the touch card");
         }
     }
 }

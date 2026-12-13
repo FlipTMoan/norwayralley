@@ -23,6 +23,8 @@ namespace Rally.UI
         public event System.Action StartClicked, HostClicked;
         /// <summary>CHOOSE ROUTE (start screen and the HUD's MAP button: the route screen) and three quick taps on the speed (debug on phones).</summary>
         public event System.Action MapClicked, DebugTapped;
+        /// <summary>Any tap on the speedometer (the dial or the digits): re-centres tilt steering (GameController.Tilt).</summary>
+        public event System.Action SpeedoTapped;
         /// <summary>COPY in the debug window: the game puts the whole debug snapshot on the clipboard (also F9).</summary>
         public event System.Action DebugCopyClicked;
         /// <summary>SHARE on the start screen: the game copies the full share link (stage, settings, where the car stands).</summary>
@@ -63,6 +65,8 @@ namespace Rally.UI
             get => hud != null && hud.ClassListContains("dialMode");
             set => hud?.EnableInClassList("dialMode", value && speedDial != null);
         }
+        /// <summary>SETTINGS > STEERING: TILT on a touch screen: big BRAKE (left) and GAS (right) circles, no steer buttons (Hud.uss .tilt).</summary>
+        public bool TiltMode { set => hud?.EnableInClassList("tilt", value); }
         public bool Visible { set => root.style.display = value ? DisplayStyle.Flex : DisplayStyle.None; }
         VisualElement root;
 
@@ -126,6 +130,9 @@ namespace Rally.UI
             Touch("touchBrake", v => Rally.Core.TouchInput.Brake = v);
             Touch("touchThrottle", v => Rally.Core.TouchInput.Throttle = v);
             Touch("touchDrift", v => Rally.Core.TouchInput.Handbrake = v);
+            Touch("tiltBrake", v => Rally.Core.TouchInput.Brake = v);   // the TILT layout's pedals (Hud.uss .tilt)
+            Touch("tiltGas", v => Rally.Core.TouchInput.Throttle = v);
+            Touch("tiltDrift", v => Rally.Core.TouchInput.Handbrake = v);
             // The analogue dial (SpeedDialView, owner 2026-12-12) beside the digital row; SpeedoDial picks which one shows.
             var digital = root.Q("digitalSpeedo");
             if (digital != null) { speedDial = new SpeedDialView(); digital.parent.Insert(digital.parent.IndexOf(digital) + 1, speedDial); }
@@ -133,6 +140,7 @@ namespace Rally.UI
             // main.js:2072 phones have no F10: three quick taps on the speedometer (the digits or the dial) open the debug window.
             EventCallback<PointerDownEvent> tap = _ =>
             {
+                SpeedoTapped?.Invoke();
                 speedTaps[tapIndex] = Time.unscaledTime; tapIndex = (tapIndex + 1) % 3;
                 if (Time.unscaledTime - speedTaps[tapIndex] < 0.9f) { DebugTapped?.Invoke(); System.Array.Clear(speedTaps, 0, 3); }
             };
@@ -402,11 +410,25 @@ namespace Rally.UI
                 if (gp.dpad.right.wasPressedThisFrame || gp.buttonSouth.wasPressedThisFrame) step = 1;
             }
             int n = settingRows.Count;
-            if (move != 0) { settingIndex = (settingIndex + move + n) % n; MarkSetting(); }
+            if (move != 0)
+            {
+                for (int k = 0; k < n; k++)   // past rows hidden by SetSettingShown
+                {
+                    settingIndex = (settingIndex + move + n) % n;
+                    if (settingRows[settingIndex].parent.style.display != DisplayStyle.None) break;
+                }
+                MarkSetting();
+            }
             if (step == 0) return;
             var row = settingRows[settingIndex];
             if (row is TextField tf) tf.schedule.Execute(() => tf.Focus()).ExecuteLater(50);   // after this Enter has been handled
             else SettingStep?.Invoke(row.name, step);
+        }
+
+        /// <summary>Show or hide a settings row (its button's name), e.g. STEERING only on a touch screen with a motion sensor.</summary>
+        public void SetSettingShown(string name, bool shown)
+        {
+            if (root?.Q<Button>(name)?.parent is VisualElement row) row.style.display = shown ? DisplayStyle.Flex : DisplayStyle.None;
         }
 
         /// <summary>A settings row's value (its button's text, null keeps it) and the note beside it (label <c>name + "Note"</c>, null keeps it).</summary>

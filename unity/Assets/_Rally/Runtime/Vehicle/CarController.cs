@@ -310,6 +310,7 @@ namespace Rally.Vehicle
             if (TouchInput.Right) keys += 1f;
             keySteer = RampKeySteer(keySteer, math.clamp(keys, -1f, 1f), state.Speed, dt);
             input.Steer += keySteer;
+            input.Steer += TouchInput.TiltSteer;   // tilt steering: analogue like the stick, no key ramp
             input.Handbrake |= TouchInput.Handbrake;
             // main.js:1497/1504: a gear key switches an automatic box to manual, so Q/E always does what it says.
             if ((input.ShiftUp || input.ShiftDown) && AutoShift) { AutoShift = false; state.AutoShift = false; GearboxChanged?.Invoke(false); }

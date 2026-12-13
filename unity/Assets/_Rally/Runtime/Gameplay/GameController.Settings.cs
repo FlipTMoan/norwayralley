@@ -31,6 +31,7 @@ namespace Rally.Gameplay
             Hud.SettingStep += StepSetting;
             Hud.SettingsOpened += RefreshSettings;
             Hud.SpeedoDial = SpeedDial.ParseDial(BrowserDom.LocalGet("rally.speedo"));   // SPEEDOMETER: DIAL (default) / DIGITAL
+            WireTilt();   // GameController.Tilt.cs: STEERING: BUTTONS (default) / TILT on phones
         }
 
         /// <summary>A settings row was clicked (+1) or stepped with LEFT / RIGHT (−1 / +1).</summary>
@@ -46,6 +47,7 @@ namespace Rally.Gameplay
                 case "weatherBtn": ChooseWeather(WeatherChoice.Next(weatherMode, dir)); break;
                 case "cameraBtn": if (Rig != null) Rig.CurrentMode = (CameraRig.Mode)((((int)Rig.CurrentMode - 1 + dir) % 3 + 3) % 3 + 1); break;
                 case "speedoBtn": Hud.SpeedoDial = !Hud.SpeedoDial; BrowserDom.LocalSet("rally.speedo", SpeedDial.ToStored(Hud.SpeedoDial)); break;   // a device preference: not in links
+                case "steerBtn": StepSteer(); break;   // GameController.Tilt.cs
                 case "debugBtn": Hud.DebugVisible = !Hud.DebugVisible; break;
                 case "qualityBtn": StepQuality(dir); break;   // GameController.Quality.cs
                 case "soundBtn": ToggleMute(); break;
@@ -159,6 +161,7 @@ namespace Rally.Gameplay
             Hud.SetSetting("roadInfo", null, FormattableString.Invariant($"Road: {(winter == WinterRoad.Bare ? "BARE" : "WINTER ROAD, " + WinterRoads.Name(winter))} on {winterDate:yyyy-MM-dd} at {winterLat:0.0}° N (from the date, latitude, height and coast; the ground's snow and bare birches follow the same model)"));
             Hud.SetSetting("cameraBtn", $"CAMERA: {(Rig != null ? Rig.CurrentMode.ToString().ToUpperInvariant() : "CHASE")}", "C cycles, 1 overhead, 2 chase, 3 seat");
             Hud.SetSetting("speedoBtn", $"SPEEDOMETER: {SpeedDial.Name(Hud.SpeedoDial)}", Hud.SpeedoDial ? "round dial: needle, engine speed as the inner arc, km/h and gear inside" : "the number, the gear and an rpm bar");
+            ShowSteerSetting();   // GameController.Tilt.cs
             Hud.SetSetting("debugBtn", $"DEBUG WINDOW: {(Hud.DebugVisible ? "ON" : "OFF")}", "F10 or F3");
             Hud.SetSetting("qualityBtn", $"QUALITY: {QualityLadder.Name(qualityLevel)}", QualityNote());
             Hud.SetSetting("soundBtn", $"SOUND: {(muted ? "OFF" : "ON")}", "M");
