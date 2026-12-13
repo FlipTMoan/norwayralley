@@ -330,6 +330,8 @@ namespace Rally.UI
             root.Q<Button>("settingsBtn")?.RegisterCallback<ClickEvent>(_ => SettingsVisible = true);
             root.Q<Button>("helpSettings")?.RegisterCallback<ClickEvent>(_ => { HelpVisible = false; SettingsVisible = true; });
             root.Q<Button>("settingsClose")?.RegisterCallback<ClickEvent>(_ => SettingsVisible = false);
+            // A click on the dimmed backdrop outside the panel closes it too (owner 2026-12-13).
+            settingsOverlay?.RegisterCallback<ClickEvent>(e => { if (e.target == settingsOverlay) SettingsVisible = false; });
             root.Q("carShown")?.RegisterCallback<ClickEvent>(_ => OpenSettingsAt("carBtn"));
             tyrePrompt?.RegisterCallback<ClickEvent>(_ => OpenSettingsAt("tyresBtn"));
             settingRows.Clear();

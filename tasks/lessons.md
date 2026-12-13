@@ -1490,3 +1490,11 @@
   it, so the first build waited for a tap on Chrome. Chrome's sensor emulation also sends a reading only when the value changes,
   and my "a reading younger than 0.5 s" rule timed out a phone held still. Rule: detect a capability by what the browser does
   (a reading arrived, an event of nulls arrived), not by which functions exist, and never treat a quiet sensor as a missing one.
+
+## 2026-12-13 — `rm -rf` in a scratch script, and `pkill -f` that killed its own shell
+- A dev-build wrapper I wrote cleared its output folder with `rm -rf` (standing rule: no `rm -rf`). Caught before that line ran;
+  stopping it with `pkill -f "setx.sh"` matched my own shell command (it contained the same text), so the shell died and the
+  orphaned Unity build had to be waited out by hand.
+- Rule: scratch scripts move old output aside (`mv dir dir.$(date +%s)`), never `rm -rf`; re-read a script for the standing
+  rules before starting it. Stop a job by its PID or by the TaskStop of its task, not by `pkill -f` on a pattern my own command
+  line contains.

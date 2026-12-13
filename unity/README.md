@@ -849,7 +849,7 @@ The sky's clouds, the light and the fog follow the weather (plan_20261209_season
 menu, in sections: **CAR & TYRES** (car, tyres, gearbox, sliding 0–3), **TIME & WEATHER** (TIME and the date field, WEATHER, and what
 the road is like at that date and place), **DISPLAY** (camera, SPEEDOMETER, debug window, QUALITY below), **SOUND**, **CONTROLS** (STEERING on phones, learn the steering
 wheel's pedals; a short keys list). Every row is a button: click it, or pick it with ↑ ↓ (W / S, d-pad) and change it
-with ← → / Enter / Space (d-pad, A); `O`, `Esc`, gamepad B or the red X in the upper right corner close it. It pauses the game like the help. The keys that
+with ← → / Enter / Space (d-pad, A); `O`, `Esc`, gamepad B, the red X in the upper right corner (always in view, also on a phone) or a click outside the panel close it. It pauses the game like the help. The keys that
 did these before (G, M, C, 1–3, P, F10) still work, and the choices are saved where they always were
 (localStorage `rally.gearbox`, `rally.sliding`, `rally.muted`, `rally.car`, now also `rally.tyres` and `rally.weather`); the car and the tyres
 change on the start screen only (open SETTINGS there). Each function has one place (owner 2026-12-12): car, tyres, TIME
