@@ -160,3 +160,16 @@ sends it: the share sheet, a download, or a copied link. We never upload images 
 5. **Album:** wanted in the first round, or photos only shared and not kept?
 6. **Stamps / collectibles:** tie postcards to viewpoint stamps now, or keep that for the road-trip round?
 7. **Key:** V for photo mode (gamepad Y), or another?
+
+## 9. Owner decisions (2026-12-13)
+
+1. Photo mode: **free camera** around the car (orbit, up to ~30 m, clearance from ground and houses), HUD hidden.
+2. Postcard: **front and back** side by side in one image.
+3. Greeting: **Norwegian** ("Hilsen fra <place>"), the player may type their own.
+4. Link back: **"drive here" link + QR code + optional sender name** (`&from=`, ≤ 20 characters, text only).
+5. Album: **in the first round** (IndexedDB `rally-album`).
+6. Viewpoint stamps: **later**, with the road-trip / collectibles round; the postcard stamp is decoration for now.
+7. Key: **V**, gamepad **Y**, plus a camera button on the HUD.
+8. Timing: **after the road body round** (roads on a raised road body first, then photos and postcards, traffic after).
+
+So the first round is phases 0–3 (§4), with the album moved into it; phase 4 waits for the collectibles round.

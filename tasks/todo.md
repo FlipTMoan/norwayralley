@@ -222,7 +222,7 @@ Plan: `tasks/plan_20261212_embankment.md` (N200/N100 cross section, one shared R
 ## Photos and postcards (planned 2026-12-13)
 
 Plan: `tasks/plan_20261213_photos_postcards.md` (draft; owner questions in §8 first).
-- [ ] Owner answers §8 (photo mode scope, postcard shape, language, link back, album, stamps, key)
+- [x] Owner answers §8 (2026-12-13, plan §9): free camera; front + back; Norwegian; link + QR + name; album in round 1; stamps later; V / gamepad Y; build after the road body round
 - [ ] Phase 0: capture spike — RenderTexture → JPEG Blob on WebGL 2 and WebGPU, heap cost at 2560 / 1920 px
 - [ ] Phase 1: PHOTO MODE + TAKE PHOTO + SAVE / SHARE / COPY LINK
 - [ ] Phase 2: POSTCARD (front, back, map dot, stamp, QR "drive here" link, credit line)
