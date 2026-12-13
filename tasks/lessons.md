@@ -1527,3 +1527,11 @@
   wanted content had just been staged.
 - Rule: read into a variable first, then write (`s = open(p).read(); open(p, 'w').write(f(s))`); check `wc -l` / `git diff
   --stat` right after any scripted edit.
+
+## 2026-12-14 — the disk filled up with agent scratch (435 GB)
+- Every agent round copied the Unity project (3–35 GB with its Library) and ran headless Chrome with a fresh profile per
+  check (~0.5 GB of cached map data each, 627 of them); nothing was cleaned after a round landed, so `/` reached 100 % and
+  Unity jobs failed. Freed 274 GB with the owner's OK (one exception to "no rm -rf", an explicit list, `rm -r`).
+- Rule: an agent brief says to reuse one Chrome profile per check script (or one per run, moved aside after), and after a
+  round lands the lead lists that round's `proj*` clones and Chrome profiles and asks the owner once to delete them. Check
+  `df -h /` before starting a lock job or an agent.
