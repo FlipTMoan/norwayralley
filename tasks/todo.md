@@ -212,3 +212,9 @@ Plan: `tasks/plan_20261212_traffic.md` (roster, IDM lane-following AI, Norwegian
 Plan: `tasks/plan_20261212_embankment.md` (N200/N100 cross section, one shared RoadBody function, phases 0–3).
 - [x] Owner decisions: mound 0.5/0.4/0.3/0 m, shallow rural ditches, 3 % cross slope, auto guardrails on high fills.
 - [ ] Start after the 2026-12-12 round is published.
+
+## Review: 2026-12-12 round published (2026-12-13 ~00:55 UTC)
+- Game b8e07a3 and data bundle (built 2026-12-12T21:49:26Z: NVE glaciers in osml/farice, fences in osmp) live on Pages.
+- Full EditMode 1099/1099 on the clean worktree; release build clean; browser check of the release build at 10 places
+  (WebGL 2), WebGPU boot without errors (headless capture is blank, also for the old build); phone start-screen LOG bar fixed.
+- Next: tilt steering (agent running), then roads on a raised road body (plan_20261212_embankment.md), then traffic P0/P1.
