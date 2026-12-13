@@ -730,7 +730,7 @@ Three helpers after coastlinedrive.com (2026-12-10, plan `tasks/hud_coastline_20
 
 ## Log window
 
-The log starts minimised to the **LOG bar** at the bottom centre of the screen (owner 2026-12-12; on a touch screen above the dial, and above the thumb buttons in portrait). While driving it is hidden
+The log starts minimised to the **LOG bar** at the bottom centre of the screen (owner 2026-12-12; while driving on a touch screen it sits above the dial, and above the thumb buttons in portrait; on the start screen it stays at the bottom edge). While driving it is hidden
 as long as loading keeps up and comes back when loading falls behind for a second (road ahead not ready, car held, world
 under 90 %), going again 3 s after it has caught up (`LogBarRule`); on the start screen and while loading it always shows. Its
 progress bar shows how much of the world is in. While loading it is one bar that never falls back: the first half is the

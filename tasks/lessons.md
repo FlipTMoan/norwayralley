@@ -1480,3 +1480,7 @@
 - The lock queue held 10+ jobs for about 2 h. I compiled the Rally assemblies with Unity's csc outside the lock (scratchpad
   compile.py) before queueing; that caught two compile errors that would have cost a slot each. When another agent's change
   breaks the shared tree, copy only your own files into the clone instead of syncing everything.
+
+## 2026-12-13 — the LOG bar move covered HOST A ROOM / JOIN on a phone
+- I raised the LOG bar for touch portrait (thumb buttons) without checking the start screen at phone size, where there are no thumb buttons; it sat on the DRIVE WITH FRIENDS row. Found only in the release browser check.
+- Rule: a HUD position change is checked on the start screen and while driving, at desktop and phone portrait, before it is handed on.

@@ -155,6 +155,10 @@ _Updated 2026-12-12 (Unity: tyres no longer sink into the drawn road — the car
   `Presentation/AtmospherePass.cs`, `World/Shaders/AtmosphereCommon.hlsl`, `Presentation/Resources/Atmosphere/*.shader`,
   `SkyAndTime`, `Rally/Sky`, `Core/FarView`; tests `AirLookTests` (8). Plan `tasks/plan_20261212_sky.md`.
 
+## 2026-12-13 — Unity: the LOG bar no longer covers HOST A ROOM / JOIN on a phone
+On a touch screen the LOG bar is raised above the thumb buttons and the dial while driving; on the start screen (no thumb
+buttons, no dial) it now stays at the bottom edge, where it had covered the DRIVE WITH FRIENDS row in portrait (Hud.uss `.menu.touch .logMini`). Found in the release browser check.
+
 ## 2026-12-12 — Unity: the LOG bar at the bottom centre
 
 - The minimised log (LOG bar) sits at the very bottom of the screen, centred (owner 2026-12-12), on the start screen,

@@ -40,7 +40,7 @@ namespace Rally.UI
         float lagFor, okFor;
 
         /// <summary>
-        /// While driving the minimised bar (bottom left) shows only when loading falls behind (<see cref="LogBarRule"/>);
+        /// While driving the minimised bar (bottom centre) shows only when loading falls behind (<see cref="LogBarRule"/>);
         /// on the start screen and while loading it always shows. Call once a frame or so with the time since the last call.
         /// </summary>
         public void SetDriving(bool driving, bool lagging, float dt)

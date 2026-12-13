@@ -291,3 +291,6 @@
 .dialMode.touch.narrow .repairPanel { bottom: 352px; }
 .dialMode.touch.narrow .logMini { bottom: 380px; }
 /* end speedometer */
+/* On the start screen there are no thumb buttons or dial: the LOG bar stays at the bottom edge (it covered HOST A ROOM / JOIN
+   on a phone, 2026-12-13). Last in the file and with .menu added so it beats the touch / dial rules above. */
+.menu.touch .logMini, .menu.dialMode.touch .logMini, .menu.dialMode.touch.narrow .logMini { bottom: 4px; }
