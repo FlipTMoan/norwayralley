@@ -72,6 +72,116 @@ namespace Rally.Tests.World
             finally { h.Dispose(); mask.Dispose(); baseH.Dispose(); }
         }
 
+        // ---- the road body (Core/RoadBody, plan_20261212_embankment): a road segment with RoadBody.Body ----------------------------
+
+        const int NB = 161; const float CellB = 0.25f;   // 40 m at 25 cm
+
+        static float[] RunBody(System.Func<float, float, float> ground, params CarveSegment[] segs)
+        {
+            var baseH = new NativeArray<float>(NB * NB, Allocator.TempJob);
+            for (int j = 0; j < NB; j++) for (int i = 0; i < NB; i++) baseH[j * NB + i] = ground(i * CellB, j * CellB);
+            var heights = new NativeArray<float>(NB * NB, Allocator.TempJob);
+            var mask = new NativeArray<byte>(NB * NB, Allocator.TempJob);
+            var segsN = new NativeArray<CarveSegment>(segs, Allocator.TempJob);
+            try
+            {
+                new CarveJob { N = NB, CellM = CellB, Base = baseH, Segments = segsN, SegmentCount = segs.Length, Heights = heights, Mask = mask }.Schedule(NB, 8).Complete();
+                var result = new float[NB * NB * 2];
+                for (int k = 0; k < NB * NB; k++) { result[k] = heights[k]; result[NB * NB + k] = mask[k]; }
+                return result;
+            }
+            finally { segsN.Dispose(); baseH.Dispose(); heights.Dispose(); mask.Dispose(); }
+        }
+
+        static float AtB(float[] r, float x, float z) => r[(int)math.round(z / CellB) * NB + (int)math.round(x / CellB)];
+        static float MaskB(float[] r, float x, float z) => r[NB * NB + (int)math.round(z / CellB) * NB + (int)math.round(x / CellB)];
+
+        /// <summary>A road along x = 10 (band 6 m: shoulder edge + apron), its terrace <paramref name="top"/>.</summary>
+        static CarveSegment Road(float top, uint flags) => new CarveSegment
+        {
+            A = new float2(10, -10), B = new float2(10, 50), Ha = top, Hb = top, HalfWidth = 6f, Shoulder = 2f, Flags = flags,
+        };
+
+        [Test]
+        public void DitchOnFlatGround_ShallowDitchBesideAMoundedRoad()
+        {
+            // A rural road on its 0.4 m mound over flat ground at 100 m: the band at 100.4, the 1:3 face down to the ground 1.2 m out, then
+            // the shallow ditch cut 0.5 m into the natural ground (owner 2026-12-14): 1:3 in, 0.8 m of bottom at 99.5, 1:2 back up.
+            var r = RunBody((x, z) => 100f, Road(100.4f, RoadBody.Body | RoadBody.Ditches));
+            float z = 20f, e = 16f;
+            Assert.AreEqual(100.4f, AtB(r, e, z), 1e-4f, "the band's edge (x = 16, the right side)");
+            Assert.AreEqual(100.4f - 0.5f / 3f, AtB(r, e + 0.5f, z), 1e-4f, "the face 1:3");
+            Assert.AreEqual(100f, AtB(r, e + 1.25f, z), 0.02f, "its toe at the ground");
+            Assert.AreEqual(99.5f, AtB(r, e + 2.75f, z), 1e-4f, "the ditch bottom 0.5 m under the ground");
+            Assert.AreEqual(99.5f, AtB(r, e + 3.5f, z), 1e-4f, "0.8 m of bottom");
+            Assert.AreEqual(100f, AtB(r, e + 4.5f, z), 1e-4f, "back at the ground");
+            Assert.AreEqual(100f, AtB(r, 30f, z), 0f, "then untouched");
+            Assert.AreEqual(99.5f, AtB(r, 4f - 2.75f, z), 1e-4f, "the same ditch on the left");
+            Assert.AreEqual(128, MaskB(r, e + 3f, z), "the ditch is the body's (mask 128)");
+            Assert.AreEqual(0, MaskB(r, 30f, z), "natural ground beyond");
+            // Without the ditch bits: the face down to the ground, nothing below it.
+            r = RunBody((x, z2) => 100f, Road(100.4f, RoadBody.Body));
+            Assert.AreEqual(100f, AtB(r, e + 3f, z), 1e-4f, "no ditch: the ground");
+        }
+
+        [Test]
+        public void StreamBesideARoad_TheFaceStaysAtTheNaturalGround()
+        {
+            // A road 2 m over flat ground (fill face 1:3 then 1:1.5, toe 5.25 m out) and a drawn stream running along it 3 m past the band:
+            // over the stream (half 1 m + 1 m bank) the face is held at the natural ground; the band and the face elsewhere are unchanged.
+            var road = Road(102f, RoadBody.Body);
+            var stream = new CarveSegment { A = new float2(19, -10), B = new float2(19, 50), HalfWidth = 2f, Flags = RoadBody.Stream };
+            var r = RunBody((x, z) => 100f, road, stream);
+            float z = 20f;
+            Assert.AreEqual(100f, AtB(r, 19f, z), 1e-5f, "over the stream: the natural ground");
+            Assert.AreEqual(100f, AtB(r, 17.5f, z), 1e-5f, "on its bank too");
+            Assert.AreEqual(102f - 0.25f, AtB(r, 16.75f, z), 1e-4f, "the face before the bank unchanged");
+            Assert.AreEqual(102f, AtB(r, 16f, z), 1e-5f, "the band unchanged");
+            Assert.AreEqual(102f - 1f / 3f, AtB(r, 3f, z), 1e-4f, "the other side unchanged");
+            // A stream under the band (a culvert under the road) does not cut the road.
+            var under = new CarveSegment { A = new float2(-10, 20), B = new float2(50, 20), HalfWidth = 2f, Flags = RoadBody.Stream };
+            r = RunBody((x, z2) => 100f, road, under);
+            Assert.AreEqual(102f, AtB(r, 10f, 20f), 1e-5f, "the road over its culvert");
+            Assert.AreEqual(100f, AtB(r, 18f, 20f), 1e-5f, "beside it the stream's channel stays open");
+        }
+
+        [Test]
+        public void EmbankmentIsPlanar_OneInThreeToTheKnee_OneInOneAndAHalfToTheToe()
+        {
+            // A road 5 m over flat ground (a fill): the face is planar (equal steps), knee at 1.5 m of height (4.5 m out), the toe at
+            // 4.5 + 3.5 × 1.5 = 9.75 m. The old smoothstep would curve over the same span.
+            var r = RunBody((x, z) => 95f, Road(100f, RoadBody.Body | RoadBody.Ditches));
+            float z = 20f, e = 16f;
+            float a = AtB(r, e + 1f, z), b = AtB(r, e + 2f, z), c = AtB(r, e + 3f, z);
+            Assert.AreEqual(1f / 3f, a - b, 1e-4f, "1:3");
+            Assert.AreEqual(a - b, b - c, 1e-4f, "a plane");
+            Assert.AreEqual(98.5f, AtB(r, e + 4.5f, z), 1e-4f, "the knee");
+            Assert.AreEqual(96f, AtB(r, e + 8.25f, z), 1e-4f, "1:1.5 below the knee");
+            Assert.AreEqual(95f, AtB(r, e + 9.75f, z), 1e-4f, "the toe");
+            Assert.AreEqual(95f, AtB(r, e + 11f, z), 0f, "beyond the toe: untouched");
+            Assert.AreEqual(128, MaskB(r, e + 5f, z));
+            // The fill side of a road on a slope: the same planar face, the toe where it meets the sloping ground.
+            r = RunBody((x, z2) => 100f - 0.2f * (x - 10f), Road(100f, RoadBody.Body));   // falling 1:5 to the right
+            for (float x = e + 0.5f; x < e + 4f; x += 0.5f)
+                Assert.AreEqual(100f - (x - e) / 3f, AtB(r, x, z), 1e-4f, $"face at {x}");
+        }
+
+        [Test]
+        public void NearestWinsStillAtACrossing_RoadBodies()
+        {
+            var a = new CarveSegment { A = new float2(20, -10), B = new float2(20, 50), Ha = 100, Hb = 100, HalfWidth = 6f, Shoulder = 2f, Flags = RoadBody.Body | RoadBody.Ditches };
+            var b = new CarveSegment { A = new float2(-10, 20), B = new float2(50, 20), Ha = 101, Hb = 101, HalfWidth = 6f, Shoulder = 2f, Flags = RoadBody.Body | RoadBody.Ditches };
+            var r = RunBody((x, z) => 99f, a, b);
+            Assert.AreEqual(101f, AtB(r, 5f, 21f), 1e-5f, "1 m from B's centre, 15 m from A: B's band");
+            Assert.AreEqual(100f, AtB(r, 21f, 5f), 1e-5f, "1 m from A, 15 m from B: A's band");
+            Assert.AreEqual(101f, AtB(r, 24f, 23f), 1e-5f, "inside both bands, nearer B: B wins");
+            Assert.AreEqual(100f, AtB(r, 23f, 25f), 1e-5f, "inside both bands, nearer A: A wins");
+            // In the quadrant between them nothing is higher than either band.
+            for (float x = 21f; x < 35f; x += 1f)
+                for (float z = 21f; z < 35f; z += 1f)
+                    Assert.LessOrEqual(AtB(r, x, z), 101f + 1e-4f, $"({x}, {z})");
+        }
+
         [Test]
         public void PadIsAFlatDiscWithASmoothRim()
         {

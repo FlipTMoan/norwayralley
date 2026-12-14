@@ -7,7 +7,7 @@ Reading: every road stands on a built road body (vegkropp), as Norwegian roads d
 shoulders), an embankment (fylling) with planar side slopes down to the natural ground where the ground is lower, a cut
 (skjæring) with a ditch (grøft) where it is higher, and the terrain under and beside the road shaped to that body, so DTM
 bumps never show on or next to the asphalt. "To simplify": one cross-section function replaces the special cases that each
-layer has today. Status: **plan only** — no code changed, nothing run in Unity. Skills: check-road-surface-norms,
+layer has today. Status: **Phases 0–1 built 2026-12-13** (review at the end); Phases 2–3 open. Skills: check-road-surface-norms,
 site-norwegian-structures (and test-driving-game, optimize-web-frame-time for the checks).
 
 Other agents have uncommitted edits in the same files (tyres: `TileWorld.HeightAt` top-surface rules, `IRoadOverlap`;
@@ -279,29 +279,29 @@ the old code first (they must fail there), never `git add -A`, one Unity batchmo
 - A roundabout (Ilevollen by Steinbergtunnelen) and a car park in Lillehammer.
 
 ### Phase 0 — measure (no behaviour change)
-- [ ] Survey `-previewEmbank` (new, in PreviewShots): along every drivable way of the loaded tiles every 1 m, cross
+- [x] Survey `-previewEmbank` (new, in PreviewShots): along every drivable way of the loaded tiles every 1 m, cross
       sections at 0.5 m out to the reach: terrain above the asphalt (count), slope roughness = std of the 2nd difference
       of the terrain across d ∈ (e, e + 6 m), toe-line wander (std of the toe offset along 20 m), fill/cut heights,
       vertical-curve radius vs the N100 floor per design speed. Fine and coarse-only (`-previewNoCompute` too).
-- [ ] Before numbers + shots at all places above.
-- [ ] `RoadProfileCurvatureTests` (pure C#): radius / grade-change measure on fixtures from `Tests/EditMode/World/Fixtures`.
+- [x] Before numbers + shots at all places above.
+- [x] `RoadProfileCurvatureTests` (pure C#): radius / grade-change measure on fixtures from `Tests/EditMode/World/Fixtures`.
 
 ### Phase 1 — the mound and the body in the carve (CPU + GPU) and the car's ground
-- [ ] `Mound(piece)` in the fit target; `RoadMoundTests` (pure C#, `NetworkFit` on synthetic flat ground): a rural road
+- [x] `Mound(piece)` in the fit target; `RoadMoundTests` (pure C#, `NetworkFit` on synthetic flat ground): a rural road
       on flat ground ends 0.3–0.5 m above it, a town street 0, a deck / tube end unchanged, a node between a 0.5 m road and
       a 0 m street has no kink above the class's grade-change bound; `RoadNetworkTests` updated.
-- [ ] `Core/RoadBody.cs` + `World/Shaders/RoadBody.hlsl`; `RoadBodyTests` (pure C#): band exact; continuity in d and in
+- [x] `Core/RoadBody.cs` + `World/Shaders/RoadBody.hlsl`; `RoadBodyTests` (pure C#): band exact; continuity in d and in
       ground (no jump > 1 mm for a 1 mm change); F ≤ C for all specs; fill → 1:3 face with the knee at 1.5 m, then 1:1.5,
       meeting the ground; mound on flat ground (ditch off) → face from the edge to the ground 0.4 m lower over 1.2 m;
       ditch on → depth D, bottom b; cut → back slope 1:2 (rock 5:1); sidelong ground; reach cap. Ditch type a switch
       (`RoadBody.Ditch` off / shallow / deep, URL `&ditch=` for A/B shots) until the owner decides.
-- [ ] `CarveJob` + `Carve.compute` use it; claim rule as 3.1; Flags bits (ditch L/R, pad, rock); `CarveJobTests`
+- [x] `CarveJob` + `Carve.compute` use it; claim rule as 3.1; Flags bits (ditch L/R, pad, rock); `CarveJobTests`
       updated (blend monotone → faces planar), new `DitchOnFlatGround`, `EmbankmentIsPlanar`, `NearestWinsStillAtACrossing`.
-- [ ] `RoadBodyHlslParityTests` (text): `#define`s = C# constants. `-previewCarveParity` run with a display.
-- [ ] `TileWorld.HeightAt` off the ribbon = `RoadBody` of the same winner; `RibbonGroundTests`, tyres survey unchanged.
-- [ ] (if ditches are on) Ditch bits: off in towns / kerbed / sidewalks / NVDB lights, ring insides, beside area polygons, last 10 m before
+- [x] `RoadBodyHlslParityTests` (text): `#define`s = C# constants. `-previewCarveParity` run with a display.
+- [x] `TileWorld.HeightAt` off the ribbon = `RoadBody` of the same winner; `RibbonGroundTests`, tyres survey unchanged.
+- [x] (if ditches are on) Ditch bits: off in towns / kerbed / sidewalks / NVDB lights, ring insides, beside area polygons, last 10 m before
       a bridge deck; rock bit within 30 m of a portal. `RoadBodyFlagsTests` on synthetic graphs.
-- [ ] Re-run Phase 0 survey + shots; RoadCover / RoadEdgeFit / RibbonGround / BridgeAbutment / Culvert tests; Steinberg and
+- [x] Re-run Phase 0 survey + shots; RoadCover / RoadEdgeFit / RibbonGround / BridgeAbutment / Culvert tests; Steinberg and
       Eidfjord fixtures (`Fixtures/Portals`, bridge abutment fixture).
 
 ### Phase 2 — junctions, pads, verges, cleanup
@@ -356,3 +356,91 @@ Decided 2026-12-12 (via the coordinator): roads stand on a 0.3–0.5 m mound eve
 - Still to settle by default unless the owner objects: rock faces at tunnel approaches and on bare-rock land cover;
   a 0.25–0.5 m gravel edge strip between asphalt and slope.
 - Timing: build after the 2026-12-12 round is published (the carve and ground files are in flight in that round).
+
+## 8. Review — Phases 0 and 1 (2026-12-13)
+
+Built in a private clone of HEAD 951e11e (EditMode suite and every survey run there, one lock job each), then copied into the tree.
+
+**What was built**
+- Phase 0: `Editor/PreviewEmbank.cs` (`-previewEmbank`, `-previewEmbankSpots`, `-previewDitch`, `-previewDitchAB`), `Core/ProfileCurvature`
+  (radius, grade change per 10 m, N100 floor table, design speed), `RoadProfileCurvatureTests` (Vallavik fixture: sharpest crest
+  2.29× the launch radius before the change).
+- Phase 1: `Core/RoadBody` (faces, ditches, end wall, `Claims`, mound by kind, ditch switch) + `World/Shaders/RoadBody.hlsl`;
+  `CarveJob` / `Carve.compute` carve segments with the `Body` bit with it; `RoadGraph.WayBody` / `BodyFlags` (rural ditches, ring
+  insides, decks, rock by tunnels) into `CarveSegment.Flags` and `RoadHit.Body`; `TileWorld.HeightAt` beside the ribbon; the mound
+  in `RoadNetwork` (fit target + border pins); `&ditch=` read by `RoadGraph`'s static constructor.
+- Deviations from §3: the 2 m apron stays (the body starts at shoulder edge + apron; removing it is the Phase 3 item, and verges,
+  scenery, the clipmap and the mask read it); pads and junction kerbs keep the old blend (no `Body` bit) until Phase 2; "town" is read
+  from tags (limit ≤ 50, residential / living, driveways, paved service) — the data has no kerb / sidewalk / lighting tags; no ditch
+  rule beside area polygons (the area's kerb line wins those cells by nearest-wins); the rock bit (§7 default) is on near tunnels
+  only, not on bare-rock land cover; the 1:1.5 abutment cone at bridge ends is not done (ditch off only).
+- Not done: the 3 % cross slope (§7) — the ribbon has no centre row (six rows: skirt, shoulder, edge, edge, shoulder, skirt), so a
+  crown needs a seventh row through `RibbonMesh`, the junction walks / union / gaps code, the markings, `SurfaceLift` and the car,
+  and a crown fade at every junction piece seam (else up to ~10 cm steps); planned as its own step. Guardrails on fills > 2.5 m
+  (§7) — later phase; the survey counts the candidates (sides with fill > 2.5 m at e + 5 m).
+
+**Numbers** (same survey before / after, compute carve, fine tiles; CPU carve identical to ±0.1 %; `scratchpad/embank/runs`):
+
+| place | stations | terrain > asphalt >0 / >5 cm | slope rough p50 / p90 (cm) | along p50 / p90 (cm) | toe wander p50 / p90 (m) | not met at e+13 m |
+|---|---|---|---|---|---|---|
+| Eidfjord bridge | 13 502 | 742/472 → 745/472 | 7.12/17.7 → 4.32/14.7 | 3.23/18.2 → 0.30/13.5 | 1.12/3.07 → 1.16/3.33 | 4 880 → 5 383 |
+| Steinberg | 21 204 | 1 463/952 → 1 463/957 | 8.42/26.3 → 5.97/24.7 | 4.58/30.5 → 1.29/27.1 | 2.15/4.06 → 2.13/4.07 | 10 531 → 11 450 |
+| Lillehammer | 26 814 | 1 113/590 → 1 090/587 | 8.23/25.5 → 5.85/23.3 | 4.84/33.6 → 1.70/27.7 | 1.68/3.68 → 1.60/3.65 | 13 339 → 14 232 |
+| Fv258 | 2 671 | 111/61 → 109/59 | 7.39/14.0 → 3.61/8.1 | 2.26/10.1 → 0.05/2.5 | 0.66/2.44 → 0.67/3.13 | 405 → 583 |
+| Måbødalen Rv7 | 3 235 | 99/53 → 109/54 | 9.51/28.5 → 3.68/16.2 | 2.87/11.9 → 0.06/5.6 | 1.36/3.50 → 1.34/3.47 | 729 → 841 |
+| Hedmarken | 8 005 | 615/406 → 613/408 | 7.50/13.6 → 4.29/8.3 | 2.43/9.8 → 0.11/4.6 | 1.62/3.67 → 1.60/3.70 | 1 016 → 1 199 |
+
+- Coarse-only: terrain above the asphalt −1 … −16 % (Hedmarken 2 460 → 2 183 over 5 cm), roughness unchanged (the 8 m grid).
+- Mound (asphalt centre over level natural ground, incl. the 0.34 m of lifts): main roads +0.46 … +0.51 m, minor +0.29 … +0.45 m,
+  streets unchanged.
+- Worse than before: slope roughness p99 (knees and the end walls), toe wander p90 at Eidfjord / Fv258, more sides whose carve has not
+  met the ground at e + 13 m (the planar faces run out further than the old S, and end in the 5:1 wall at the reach). The ≥ 50 % roughness
+  target is met at p50 on the rural places (Fv258, Måbødalen; Hedmarken −43 %), not in towns (−29 %).
+- Vertical curves: samples under the N100 floor unchanged within ±5 %; sharpest crest vs launch radius unchanged.
+- Carve time per tile (CPU carve = the WebGL 2 path, editor Burst, median of 3 carves of every loaded tile), mean coarse / fine:
+  Lillehammer 19.5 / 10.7 → 20.6 / 11.3 ms (+5 %), Steinberg 38.5 / 10.6 → 41.0 / 11.3 ms (+6 %), Hedmarken 15.6 / 3.4 → 16.4 / 3.7
+  (+5 %), Eidfjord 3.2 / 5.9 → 3.6 / 6.4 (+14 %, small tiles), Fv258 and Måbødalen ±5 %: within the plan's +10 % for town tiles.
+  Managed heap across 3 carves of every tile: the same ~2 MB of transient garbage before and after (no new allocation); the
+  48-byte `CarveSegment` is unchanged, no new textures. Browser heap not measured (no web build in this round).
+- Ditch A/B (`22_*_ditch_Off/Shallow/Deep` at Fv258 and Hedmarken): hardly visible — Fv258 sits on a fill there, and on flat land the
+  band stands ~0.65 m over the ground, so the shallow ditch (0.5 m under the band) does not reach below the ground (cross sections:
+  `scratchpad/embank/cross_sections.png`). **Owner question:** measure the ditch depth from the natural ground (a visible 0.5 m ditch on
+  farmland) instead of from the shoulder edge as N200 does?
+- Car's ground: `TileWorld.HeightAt` beside the ribbon evaluates the same body (`RoadHit.Body`); the tyres survey was not re-run.
+- GPU vs CPU carve parity (`-previewEmbank` on the compute path, same segments, fresh carve): max |Δh| 0.1–3.8 mm on the band and
+  1.3–4.7 mm on the body at Eidfjord, Fv258, Måbødalen, Hedmarken; **up to 78 mm (band) / 31 mm (body) on coarse town tiles at
+  Steinberg and Lillehammer** — not explained; whether it existed before the change was not measured (the HEAD parity run failed:
+  disk full). Open.
+- EditMode: 1131 tests (1106 + 25 new); 1130 pass. **Failing:** `RoadTypeTests.LevelCrossingKeepsTheRoadWholeAndTheRailsRunAcrossIt`
+  — a rail vertex at local (508.8, 375.3), 125 m from the mounded road, 2.4 cm under the railway bed (allowed 2 cm); it passed before.
+  Two RailMesh fixes (sleepers / rail feet seated on the bed) did not move the value and were reverted. Open.
+- Seen in the shots: at the Lillehammer track the drawn stream ~10 m from the road is partly hidden after the change (the 1:3 fill
+  face reaches 50 % further than the old 1:2 run plus the mound); not investigated.
+
+## 9. Review — round 2 (2026-12-14: owner's ditch decision, open issues)
+
+- **Ditch from the natural ground** (owner): shallow 0.5 m under the natural ground (0.8 m bottom), deep 1.0 m / 0.5 m, at the toe of the
+  fill face; in a cut at the band's foot (N200). The two meet where the ground is level with the band (continuous; the height moves by at
+  most 2.5 mm per mm of ground, 16 with a rock back slope). `RoadBody.Height` / `RoadBody.hlsl`, `RoadBody.Claims` (a quick test equal to
+  "height ≠ ground", checked over 900 k cases). Cross sections `scratchpad/embank/cross_sections.png`. Hedmarken A/B
+  (`scratchpad/embank/ditch_ab_final.png`): with the verge plants hidden the shallow and deep ditch are clear channels; in the game look the
+  verge's tall herbs (8.5 m band) stand in them.
+- **`RoadTypeTests.LevelCrossing…`** fixed at its cause: the railway bed (a line area) was ear-clipped without Delaunay flips, so triangles
+  ran from one end of the bed to the other and spread the mounded road's height 125 m along it. Strips are Delaunay-flipped now.
+- **GPU vs CPU parity** is not caused by the body: the same coarse town cell (Steinberg Coarse(133,3436) 156,245) differs by 7.7 cm on
+  HEAD 6bad8b5, and HEAD has a 1.0 m band difference there that the body does not have (max band: HEAD 1000 mm, now 78 mm). Lillehammer body
+  max 31 mm (HEAD 12 mm, the same fine cell differs on both). Rural places: ≤ 3.8 mm band, ≤ 4.7 mm body (Fv258 body 41 mm). Probably
+  equal-distance ties decided differently by GPU and CPU float maths; not fixed (pre-existing).
+- **"Stream" at the Lillehammer track:** not water — the OSM extract has no waterway within 100 m; it is a paved strip (a path or service
+  way) that the track's fill face now covers in the middle. Not fixed: area / path polygons do not keep the carve down (their kerb lines carve
+  with the old blend; Phase 2 "junction / area kerb lines with the body's flat spec"). Real drawn streams are handled: `RoadBody.Stream` segments
+  (fine tiles) keep a face or blend at the natural ground over the stream + 1 m (`CarveJobTests.StreamBesideARoad…`).
+- **Tyres survey** (`-previewTyres`, HEAD → now, top rule): Lillehammer all points >2 cm 66 052 → 66 282, >5 cm 26 796 → 27 088; Hedmarken
+  41 705 → 38 432, 23 546 → 21 244: unchanged / better.
+- **Survey (fine, compute)**, before → now: slope roughness p50 Eidfjord 7.12 → 4.28, Steinberg 8.42 → 6.01, Lillehammer 8.23 → 5.87, Fv258
+  7.39 → 3.51, Måbødalen 9.51 → 3.72, Hedmarken 7.50 → 4.24 cm; along p50 −65…−98 %; terrain above the asphalt unchanged (±1 %); worse: p99
+  roughness, toe wander p90 (Fv258 2.44 → 3.48 m), sides not at the natural ground at e + 13 m (+10…50 %).
+- **CPU carve time per tile — over budget:** ABBA at Lillehammer: HEAD 19.4 / 10.8 ms (coarse / fine), now 22.6 / 12.4 ms (+16 % / +15 %);
+  Steinberg +16 % / +14 %, Hedmarken +15 % / +17 % (budget +10 %). Streams cost +10 % on coarse tiles until they were limited to fine tiles;
+  the rest is the body itself (round 1 measured +5 %). Open.
+- EditMode: 1172 / 1172 green (HEAD 1144 + 28 new).

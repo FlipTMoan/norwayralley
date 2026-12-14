@@ -1535,3 +1535,26 @@
 - Rule: an agent brief says to reuse one Chrome profile per check script (or one per run, moved aside after), and after a
   round lands the lead lists that round's `proj*` clones and Chrome profiles and asks the owner once to delete them. Check
   `df -h /` before starting a lock job or an agent.
+
+## 2026-12-13 — road body: a norm number measured from the wrong datum, and a parity check that compared stale carves
+- The plan gave the shallow ditch as "0.5 m below the shoulder edge" (N200) and the owner chose shallow ditches *and* a 0.3–0.5 m
+  mound. Together they cancel on flat land: the band stands ~0.65 m over the ground, so a ditch 0.5 m under it never reaches below
+  the ground and the `&ditch=` A/B shots looked identical. A 20-line cross-section plot of the formula would have shown it before any
+  lock slot. Rule: when two owner choices act on the same cross section, plot the combined section on flat, sidelong and fill ground
+  before building, and say in the brief which datum a depth is measured from.
+- A GPU-vs-CPU carve parity check showed up to 8 cm on coarse town tiles. I first blamed stale carves (tiles still in the re-carve
+  queue) and "fixed" the check to carve and wait first: the number did not move. The HEAD-code parity run that would say whether
+  the difference is old could not run (disk full). Rule: before explaining a survey number, run the same check on the old code.
+- `LevelCrossing…` failed by 2.4 cm after the mound. I guessed twice (sleeper ends, then rail feet on a tilted bed) and spent two
+  lock slots on fixes that did not move the number at all (−0.02375 → −0.02403 → −0.02403). One TEMP-DEBUG run that printed the
+  failing vertex (125 m from the road, so not the ramp I had assumed) was what I needed first. Rule: when a test fails by a small
+  margin, print the failing item before writing a fix; if a fix leaves the value unchanged to the micrometre it hit something else.
+- Follow-up 2026-12-14: the 2.4 cm was 125 m from the road, so not a ramp at all. The railway bed (a line area) was ear-clipped without
+  a Delaunay pass: triangles reached from one end of the bed to the other and spread the road's new height over 100 m. Before the mound
+  the heights at both ends were equal, so nobody could see it. Rule: when raising a surface breaks a test far from the change, look for
+  geometry that interpolates over a long distance (fans, long triangles), not for something at the change.
+- The coordinator's "stream hidden by the fill face" was a paved strip (a path or service way): the OSM extract has no waterway within
+  100 m of the spot. Rule: identify a feature in a shot from the data (ogr2ogr around the point) before fixing "the stream".
+- A second private clone (`projhead`, `cp -a Library`) filled the shared disk (1.8 TB, 3 MB left) and broke the run. Rule: check
+  `df -h /` before copying a Library (2.5 GB); reuse one clone and swap the runtime files instead of making a second one.
+

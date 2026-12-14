@@ -213,7 +213,9 @@ namespace Rally.Roads
                 if (!PolyTriangulator.Triangulate(X, Y, part, pt)) continue;   // a ring crossing itself: that part left out
                 var fixedE = new HashSet<(int, int)>();
                 foreach (var rr in part) for (int i = 0; i < rr.Length; i++) fixedE.Add(PolyTriangulator.Edge(rr[i], rr[(i + 1) % rr.Length]));
-                if (!strip) PolyTriangulator.Delaunay(X, Y, pt, fixedE);   // a strip keeps its ear-clipped triangles
+                // A strip too (2026-12-13): ear clipping a long bed or path left triangles from one end to the other, and their heights
+                // were interpolated over 100 m and more — a railway bed 18 cm high 125 m from a road on its mound (RoadTypeTests.LevelCrossing).
+                PolyTriangulator.Delaunay(X, Y, pt, fixedE);
                 // A strip (a path, a bed: 2.4–3.4 m wide) needs no inside points: its outline is split every AreaStep.
                 if (!strip) PolyTriangulator.Refine(X, Y, pt, fixedE, AreaInnerStep, AreaMaxRefine);
                 tris.AddRange(pt);

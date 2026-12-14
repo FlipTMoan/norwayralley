@@ -74,7 +74,14 @@ namespace Rally.World
         }
 
         readonly ICarver carver;
-        readonly List<CarveSegment> segs = new List<CarveSegment>(4096), layerScratch = new List<CarveSegment>(256);
+        readonly List<CarveSegment> segs = new List<CarveSegment>(4096), layerScratch = new List<CarveSegment>(256), streamScratch = new List<CarveSegment>(256);
+        /// <summary>A drawn stream keeps road faces off this far past its half width (its banks).</summary>
+        public const float StreamBank = 1f;
+        /// <summary>A/B switch (PreviewShots -previewNoStreams): drawn streams in the carve (always on in the game).</summary>
+        public static bool CarveStreams = true;
+        /// <summary>Each drawn stream's box (local to its tile's water origin, grown by its half width and bank), for CollectSegments.</summary>
+        sealed class StreamBox { public float4 Box; }
+        readonly System.Runtime.CompilerServices.ConditionalWeakTable<WaterBodies.River, StreamBox> streamBoxes = new System.Runtime.CompilerServices.ConditionalWeakTable<WaterBodies.River, StreamBox>();
         NativeArray<CarveSegment> segsNative;
         /// <summary>
         /// Coarse tiles whose forest must be scattered again after a carve, one per frame (<see cref="ScatterNext"/>).
@@ -718,6 +725,9 @@ namespace Rally.World
             view.FeaturesIn = true;
             CarveSoon(tile);
             // The new pads also reach the fine tiles inside this tile and, near its border, the neighbours: carve those again.
+            if (view.Water != null && view.Water.Rivers.Count > 0)   // its streams too (CollectSegments: RoadBody.Stream)
+                foreach (var t in Tiles.Values)
+                    if (t != tile && t.HasHeights && t.Key.Kind == TileKind.Fine && t.Key.RectDistance(key.Origin + new double2(key.SizeM / 2, key.SizeM / 2)) <= key.SizeM) Requeue(t);
             if (view.Buildings != null && view.Buildings.Pads.Count > 0)
                 foreach (var t in Tiles.Values)
                 {
@@ -851,6 +861,37 @@ namespace Rally.World
                         segs.Add(p);
                     }
                 }
+            // Drawn streams of the coarse tile and its neighbours (RoadBody.Stream): after every ground claimant, before the layers. Fine
+            // tiles only: they follow the roads, so every stream beside a road is in one, and on the 8 m grid a 2–4 m stream is under a texel
+            // (in the coarse carve they cost +10 % carve time in Lillehammer, 2026-12-14).
+            bool streams = CarveStreams && tile.Key.Kind == TileKind.Fine;
+            for (int dj = -1; dj <= 1 && streams; dj++)
+                for (int di = -1; di <= 1; di++)
+                {
+                    var ck = new TileKey(TileKind.Coarse, coarseKey.I + di, coarseKey.J + dj);
+                    if (!Tiles.TryGetValue(ck, out var coarse) || !(((TileView)coarse.UserData).Water is WaterBodies wb) || wb.Rivers.Count == 0) continue;
+                    var off = (float2)wb.Origin.Minus(tile.Key.Origin);
+                    foreach (var river in wb.Rivers)
+                    {
+                        // Its box first (kept per river): a town's coarse tiles hold thousands of stream points, and every carve of every
+                        // tile around them went through all of them (+25 % carve time in Lillehammer, 2026-12-14).
+                        if (river.Points.Count < 2) continue;
+                        if (!streamBoxes.TryGetValue(river, out var sbox))
+                        {
+                            float2 lo = river.Points[0], hi = lo;
+                            foreach (var q in river.Points) { lo = math.min(lo, q); hi = math.max(hi, q); }
+                            sbox = new StreamBox { Box = new float4(lo - river.Half - StreamBank, hi + river.Half + StreamBank) };
+                            streamBoxes.Add(river, sbox);
+                        }
+                        var box = sbox.Box;
+                        if (box.z + off.x < 0 || box.w + off.y < 0 || box.x + off.x > tile.Key.SizeM || box.y + off.y > tile.Key.SizeM) continue;
+                        for (int i = 0; i + 1 < river.Points.Count; i++)
+                        {
+                            var s = new CarveSegment { A = river.Points[i] + off, B = river.Points[i + 1] + off, HalfWidth = river.Half + StreamBank, Flags = RoadBody.Stream };
+                            if (PadReaches(s, tile.Key.SizeM)) streamScratch.Add(s);
+                        }
+                    }
+                }
             // The 8 m coarse grid is drawn with bilinear weights: a texel up to one diagonal cell (11.3 m) from a point on
             // the ribbon pulls the terrain there. Widen the coarse flat band by that much and sink it by CarveMargin, so a
             // coarse-only stretch of road (no 1 m tile yet) does not poke through the ribbon either (on steep side roads near
@@ -865,6 +906,7 @@ namespace Rally.World
                 }
             // Layer segments (bridge spans, tunnels) last: the compute carve runs in batches and decides a layer segment against
             // the ground roads found so far (Carve.compute), so those must all be in first.
+            segs.AddRange(streamScratch); streamScratch.Clear();
             layerScratch.Clear();
             for (int i = 0; i < segs.Count; i++) if ((segs[i].Flags & CarveSegment.Layer) != 0) layerScratch.Add(segs[i]);
             if (layerScratch.Count > 0) { segs.RemoveAll(c => (c.Flags & CarveSegment.Layer) != 0); segs.AddRange(layerScratch); }
@@ -1155,8 +1197,11 @@ namespace Rally.World
                 float edge = RoadConstants.FlatHalf(q.Half), u = (float)d * q.Side;
                 float roadY = q.RoadY + RoadConstants.RoadLift;
                 if (d <= edge) return roadY + RoadConstants.BankHeight(q.Bank, u, edge) + RoadConstants.SurfaceLift(d, q.Half);
-                float carved = RoadProfile.Height(roadY + RoadConstants.CarveLift + RoadConstants.BankHeight(q.Bank, u, edge + RoadConstants.CarveApron), ground, d,
-                    edge + RoadConstants.CarveApron, RoadProfile.ShoulderFor(q.Half, q.Cut));
+                // Past the apron: the road body the carve made for this road (Core/RoadBody: its faces and ditch), or the old blend for a road
+                // without one (test fakes).
+                float band = edge + RoadConstants.CarveApron, top = roadY + RoadConstants.CarveLift + RoadConstants.BankHeight(q.Bank, u, band);
+                float carved = (q.Body & RoadBody.Body) != 0 ? RoadBody.Height(top, ground, d - band, q.Body, u, RoadConstants.MaxEarthwork)
+                    : RoadProfile.Height(top, ground, d, band, RoadProfile.ShoulderFor(q.Half, q.Cut));
                 // A junction kerb nearer than the road's line is what the carve flattened here (nearest wins, as in CarveJob).
                 if (js != null && js.NearestJunctionKerb(p, d, out double kd, out float ky)) carved = RoadProfile.Height(ky, ground, (float)kd, RoadProfile.FilletFlat, RoadProfile.FilletShoulder);
                 return carved + math.max(0f, RoadConstants.SurfaceLift(d, q.Half) - RoadConstants.CarveLift);

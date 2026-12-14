@@ -10,8 +10,9 @@ namespace Rally.World
     /// CPU carve, one row per job index: the WebGL 2 fallback for Carve.compute and the reference the
     /// tests run. Same rule as corridor.js carveProfile: every cell within reach of a segment takes the
     /// profile of the *nearest* segment (nearest wins, so crossings do not fight), evaluated from the
-    /// untouched base heights so re-carving is idempotent. Mask: 255 on the flat band (road / pad),
-    /// 128 on the blend, 0 untouched — the scatter keeps trees off it.
+    /// untouched base heights so re-carving is idempotent. A road segment (<see cref="RoadBody.Body"/>) carves the road body
+    /// (Core/RoadBody: fill and cut faces, ditches); pads and junction kerbs the older smoothstep (RoadProfile.Height).
+    /// Mask: 255 on the flat band (road / pad), 128 on the blend / body, 0 untouched — the scatter keeps trees off it.
     /// </summary>
     [BurstCompile(FloatMode = FloatMode.Default, FloatPrecision = FloatPrecision.Standard)]
     public struct CarveJob : IJobParallelFor
@@ -42,7 +43,9 @@ namespace Rally.World
             {
                 float2 p = new float2(col * CellM, y);
                 float ground = Base[rowBase + col];
-                float bestD = float.PositiveInfinity, bestH = ground, bestFlat = 0, bestShoulder = 0;
+                float bestD = float.PositiveInfinity, bestH = ground, bestFlat = 0, bestShoulder = 0, bestU = 0, bestReach = 0;
+                uint bestFlags = 0;
+                bool inStream = false;
                 // The nearest layer segment (a bridge span or a tunnel) is tracked apart from the roads on the ground: it
                 // takes the cell only when it is nearer than the nearest ground road that claims it and at about its height.
                 float layD = float.PositiveInfinity, layH = 0, layFlat = 0;
@@ -61,20 +64,29 @@ namespace Rally.World
                     float t = len2 > 1e-12f ? math.saturate(math.dot(p - seg.A, ab) / len2) : 0f;
                     float d = math.distance(p, seg.A + ab * t);
                     if (d > reach) continue;
+                    if ((seg.Flags & RoadBody.Stream) != 0) { if (d <= seg.HalfWidth) inStream = true; continue; }   // a drawn stream: no claim
                     if ((seg.Flags & CarveSegment.Layer) != 0)
                     {
                         if (d < layD) { layD = d; layH = math.lerp(seg.Ha, seg.Hb, t); layFlat = seg.HalfWidth; layFlags = seg.Flags; }
                         continue;
                     }
                     if (d >= bestD) continue;
-                    // Beyond the flat band a segment only claims cells its earthwork reaches (else the cell stays free
-                    // for a farther segment whose profile does reach it, as before the earthworks widened the reach).
+                    // Beyond the flat band a segment only claims cells its body changes (RoadBody.Claims: a fill or a cut there) or,
+                    // without a body (pads, junction kerbs), cells its earthwork reaches; else the cell stays free for a farther
+                    // segment whose profile does reach it.
                     float h = RoadProfile.BankedY(seg, p, t, math.lerp(seg.Ha, seg.Hb, t));
-                    if (d > seg.HalfWidth + RoadProfile.EarthworkWidth(h, ground, seg.Shoulder)) continue;
+                    float u = 0f;
+                    if ((seg.Flags & RoadBody.Body) != 0)
+                    {
+                        u = RoadProfile.Lateral(seg, p, t);
+                        if (!RoadBody.Claims(h, ground, d - seg.HalfWidth, seg.Flags, u, reach - seg.HalfWidth)) continue;
+                    }
+                    else if (d > seg.HalfWidth + RoadProfile.EarthworkWidth(h, ground, seg.Shoulder)) continue;
                     bestD = d;
                     bestH = h;
                     bestFlat = seg.HalfWidth;
                     bestShoulder = seg.Shoulder;
+                    bestFlags = seg.Flags; bestU = u; bestReach = reach - seg.HalfWidth;
                 }
                 int idx = rowBase + col;
                 // A bridge span or a tunnel wins its cells like a road, and leaves them as they are (a deck: never above it).
@@ -86,7 +98,10 @@ namespace Rally.World
                     continue;
                 }
                 if (bestD == float.PositiveInfinity) { Heights[idx] = ground; Mask[idx] = 0; continue; }
-                Heights[idx] = RoadProfile.Height(bestH, ground, bestD, bestFlat, bestShoulder);
+                float carved = (bestFlags & RoadBody.Body) != 0 ? RoadBody.Height(bestH, ground, bestD - bestFlat, bestFlags, bestU, bestReach)
+                    : RoadProfile.Height(bestH, ground, bestD, bestFlat, bestShoulder);
+                // Over a drawn stream a face or blend never stands above the natural ground (the stream is drawn on it); the flat band stays.
+                Heights[idx] = inStream && bestD > bestFlat ? math.min(carved, ground) : carved;
                 Mask[idx] = bestD <= bestFlat ? (byte)255 : (byte)128;
             }
         }

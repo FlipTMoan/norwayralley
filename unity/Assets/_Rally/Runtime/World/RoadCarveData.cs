@@ -19,6 +19,9 @@ namespace Rally.World
     /// cutting ends at the portal); its footprint is masked only where the rock over it is thin (no trees on a portal).
     /// A layer segment (either flag) only takes a cell from a road on the ground whose height there is within
     /// <see cref="RoadConstants.PassOver"/> of its own: a road under a bridge or over a tunnel is carved as usual.
+    /// A road on the ground carries <see cref="RoadBody.Body"/> (and its ditch / deep / rock bits): beyond <see cref="HalfWidth"/> (the
+    /// shoulder edge plus the apron) it is carved as the road body (Core/RoadBody, plan_20261212_embankment) out to
+    /// <see cref="Reach"/>; a segment without it (a house pad, a junction kerb line) keeps the smoothstep blend over <see cref="Shoulder"/>.
     /// </summary>
     [StructLayout(LayoutKind.Sequential)]
     public struct CarveSegment
@@ -27,7 +30,7 @@ namespace Rally.World
         public float Ha, Hb;      // road height at A and B, metres a.s.l., ROAD_LIFT already added
         public float HalfWidth;   // flat band: carriageway half width + shoulder (corridor.js flatHalf)
         public float Shoulder;    // metres beyond the flat band to meet the untouched ground
-        public uint Flags;        // DeckOnly, TunnelOnly
+        public uint Flags;        // DeckOnly, TunnelOnly; a road: RoadBody.Body and its ditch / rock bits
         /// <summary>Cross slope at A and B (rise per metre towards the left normal of A→B, a banked bend: RoadConstants.BankHeight).</summary>
         public float BankA, BankB;
         /// <summary>The lateral offset the bank is held at beyond (the flat band's edge, shoulder + apron: the tilted plane runs on under the
@@ -39,7 +42,7 @@ namespace Rally.World
         public const float TunnelMaskCover = 10f;
         public const int Stride = 48;
         /// <summary>How far from the line the segment can change the ground (flat band + the widest earthwork).</summary>
-        public float Reach => HalfWidth + math.max(Shoulder, RoadConstants.MaxEarthwork);
+        public float Reach => (Flags & RoadBody.Stream) != 0 ? HalfWidth : HalfWidth + math.max(Shoulder, RoadConstants.MaxEarthwork);
     }
 
     /// <summary>
@@ -89,6 +92,14 @@ namespace Rally.World
         /// The banked road height a carve segment gives at <paramref name="p"/> (<paramref name="t"/> along it): the centre height plus
         /// RoadConstants.BankHeight for the signed offset (+ left of A→B), held at the segment's CrossHalf. CarveJob and Carve.compute.
         /// </summary>
+        /// <summary>The signed lateral offset of <paramref name="p"/> from the segment at <paramref name="t"/> (+ to the left of A → B; 0 for a pad).</summary>
+        public static float Lateral(in CarveSegment seg, float2 p, float t)
+        {
+            float2 ab = seg.B - seg.A, c = seg.A + ab * t;
+            float len = math.length(ab);
+            return len < 1e-6f ? 0f : (ab.x * (p.y - c.y) - ab.y * (p.x - c.x)) / len;
+        }
+
         public static float BankedY(in CarveSegment seg, float2 p, float t, float centreY)
         {
             if (seg.CrossHalf <= 0f) return centreY;
@@ -155,6 +166,8 @@ namespace Rally.World
         public float Depth;
         /// <summary>Cross slope at the closest point: rise per metre towards the left normal (a banked bend; RoadConstants.BankHeight).</summary>
         public float Bank;
+        /// <summary>The road body the segment is carved with (CarveSegment.Flags of a road: Core/RoadBody's bits); 0: none (the old profile).</summary>
+        public uint Body;
     }
 
     /// <summary>Which roads a nearest-road query looks at: all, only those on the ground (not decks, not tunnels), only bridge decks, only tunnels.</summary>

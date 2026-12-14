@@ -222,9 +222,10 @@ namespace Rally.Tests.World
             {
                 if (l.Id != id) continue;
                 var s = l.Samples;
+                float mound = RoadBody.Mound(l.Kind, l.Kmh, null, null);   // the fit's target is the ground plus the road body's mound (plan_20261212_embankment)
                 for (int i = 0; i < s.Count; i++)
                 {
-                    dev = math.max(dev, math.abs(s[i].RoadY - ground(new Utm33(s[i].P.x, s[i].P.y))));
+                    dev = math.max(dev, math.abs(s[i].RoadY - mound - ground(new Utm33(s[i].P.x, s[i].P.y))));
                     if (i > 0 && s[i].S - s[i - 1].S > 1) grade = math.max(grade, math.abs(s[i].RoadY - s[i - 1].RoadY) / (s[i].S - s[i - 1].S));
                 }
             }

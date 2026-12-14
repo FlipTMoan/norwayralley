@@ -166,6 +166,11 @@ namespace Rally.Roads
             public bool EndA, EndB;
             /// <summary>In a tube: metres to its nearest portal at A and B (<see cref="RoadSample.Depth"/>).</summary>
             public float Da, Db;
+            /// <summary>The road body it is carved with (Core/RoadBody): <see cref="RoadBody.Body"/> and the sides that may have a ditch (a rural
+            /// road, not the inside of a roundabout); 0 on decks and in tunnels. <see cref="BodyFlags"/> adds the switch, bridges and portals.</summary>
+            public uint Body;
+            /// <summary><see cref="BodyFlags"/> as last worked out, and the graph <see cref="Version"/> / ditch switch it was worked out for.</summary>
+            public uint BodyNow; public int BodyAt = -1;
         }
         /// <summary>A way's graded line as the surveys read it (by reflection): its pieces of the networks held, end to end.</summary>
         sealed class GradedWay
@@ -545,6 +550,7 @@ namespace Rally.Roads
                     foreach (var (nk, smp) in pc.Shared) (shared ??= new List<(long, float)>()).Add((nk, pc.S[smp]));
                     int kmh = way.Maxspeed;
                     bool ring = pc.Ring;
+                    uint wayBody = WayBody(way, pc);
                     int oneway = ring ? 1 : OnewayOf(way);
                     var sight = anyTwoLane ? pc.Sight : null;
                     // Split into runs inside the padded tile and at material changes. A run of two samples is drawn too: ways under ~6 m
@@ -567,6 +573,7 @@ namespace Rally.Roads
                             for (int k = 0; k + 1 < run.Count; k++)
                             {
                                 var seg = new Seg { Id = way.Id, A = run[k].P, B = run[k + 1].P, Ya = run[k].RoadY, Yb = run[k + 1].RoadY, Ba = run[k].Bank, Bb = run[k + 1].Bank, Lanes = runLanes, Paved = runPaved, Bridge = run[k].Bridge && run[k + 1].Bridge, Tunnel = run[k].Tunnel && run[k + 1].Tunnel, PortalA = run[k].Portal, PortalB = run[k + 1].Portal, EndA = run[k].WayEnd, EndB = run[k + 1].WayEnd, Da = run[k].Depth, Db = run[k + 1].Depth };
+                                if (!seg.Bridge && !seg.Tunnel) seg.Body = wayBody;
                                 if (seg.Bridge) BridgeSegmentCount++;
                                 if (seg.Tunnel) TunnelSegmentCount++;
                                 long bk = BucketOf((seg.A + seg.B) / 2);
@@ -1391,8 +1398,66 @@ namespace Rally.Roads
                 Id = best.Id, Distance = bestD, Point = point, Tangent = dir, RoadY = (float)math.lerp(best.Ya, best.Yb, bestT),
                 Half = best.Lanes.Half, Cut = best.Lanes.Cut, Surface = best.Paved ? Surface.Asphalt : Surface.Gravel, Side = side >= 0 ? 1 : -1, Bridge = best.Bridge, Tunnel = best.Tunnel,
                 Bank = math.lerp(best.Ba, best.Bb, (float)bestT), Depth = best.Tunnel ? math.lerp(best.Da, best.Db, (float)bestT) : 0f,
+                Body = best.Bridge || best.Tunnel ? 0u : BodyFlags(best),
             };
             return true;
+        }
+
+        // ---- The road body's flags (plan_20261212_embankment) -----------------------------------------------------------------------
+
+        /// <summary>The link's <c>&amp;ditch=off|shallow|deep</c> (A/B looks of the road body's ditches; the browser only, the editor answers "").</summary>
+        static RoadGraph() { var d = RoadBody.DitchFromQuery(BrowserDom.UrlParams()); if (d.HasValue) RoadBody.Ditch = d.Value; }
+
+        /// <summary>No ditch this far (m) from a bridge deck at the road's height: the approach's last metres meet the abutment.</summary>
+        public const double DitchDeckClear = 10;
+        /// <summary>A rock cut (steep back slope) this far (m) from a road tunnel at the road's height: the portal's forskjæring.</summary>
+        public const double RockPortalReach = 30;
+
+        /// <summary>
+        /// What a way's road body may have (<see cref="Seg.Body"/>): <see cref="RoadBody.Body"/> always, ditches on a rural road
+        /// (<see cref="RoadBody.Rural"/>: it has a mound; none on town streets), and on a roundabout ring none on its inside (the side its
+        /// line turns to).
+        /// </summary>
+        static uint WayBody(RoadWay way, NetPiece pc)
+        {
+            uint body = RoadBody.Body;
+            if (!RoadBody.Rural(way.Kind, way.Maxspeed, way.Tag("service"), way.Surface)) return body;
+            body |= RoadBody.Ditches;
+            if (pc.Ring && pc.Points.Count >= 3)
+            {
+                double turn = 0;
+                for (int i = 0; i + 2 < pc.Points.Count; i++)
+                {
+                    double2 a = pc.Points[i + 1] - pc.Points[i], b = pc.Points[i + 2] - pc.Points[i + 1];
+                    turn += a.x * b.y - a.y * b.x;
+                }
+                body &= ~(turn > 0 ? RoadBody.DitchLeft : RoadBody.DitchRight);
+            }
+            return body;
+        }
+
+        /// <summary>
+        /// The flags a ground segment is carved with and the car's ground reads (RoadHit.Body): its <see cref="Seg.Body"/> under the ditch
+        /// switch (<see cref="RoadBody.WithSwitch"/>), no ditch within <see cref="DitchDeckClear"/> of a bridge deck, and a rock back slope
+        /// within <see cref="RockPortalReach"/> of a road tunnel (both only at about the road's own height: <see cref="RoadConstants.PassOver"/>).
+        /// Worked out again whenever the graph changed (a deck or a tube may have come in since).
+        /// </summary>
+        uint BodyFlags(Seg seg)
+        {
+            if (seg.Body == 0) return 0;
+            int at = Version * 3 + (int)RoadBody.Ditch;
+            if (seg.BodyAt == at) return seg.BodyNow;
+            uint f = RoadBody.WithSwitch(seg.Body);
+            var mid = (seg.A + seg.B) * 0.5;
+            double halfLen = 0.5 * math.distance(seg.A, seg.B);
+            float y = 0.5f * (seg.Ya + seg.Yb);
+            if ((f & RoadBody.Ditches) != 0 && BridgeSegmentCount > 0 && Nearest(new Utm33(mid.x, mid.y), halfLen + DitchDeckClear, RoadLayer.Deck, out var b)
+                && math.abs(b.RoadY - y) < RoadConstants.PassOver)
+                f &= ~(RoadBody.Ditches | RoadBody.Deep);
+            if (TunnelSegmentCount > 0 && Nearest(new Utm33(mid.x, mid.y), halfLen + RockPortalReach, RoadLayer.Tunnel, out var t) && math.abs(t.RoadY - y) < RoadConstants.PassOver)
+                f |= RoadBody.Rock;
+            seg.BodyNow = f; seg.BodyAt = at;
+            return f;
         }
 
         /// <summary>
@@ -1452,7 +1517,7 @@ namespace Rally.Roads
                             Ha = seg.Ya + RoadConstants.RoadLift + RoadConstants.CarveLift, Hb = seg.Yb + RoadConstants.RoadLift + RoadConstants.CarveLift,
                             HalfWidth = seg.Bridge ? RoadConstants.DeckHalf(seg.Lanes.Half) : seg.Tunnel ? RoadConstants.TunnelHalf(seg.Lanes.Half) + RoadConstants.TunnelWallThick : flat,
                             Shoulder = seg.Bridge || seg.Tunnel ? RoadConstants.MaxEarthwork : shoulder,
-                            Flags = seg.Bridge ? CarveSegment.DeckOnly : seg.Tunnel ? CarveSegment.TunnelOnly : 0u,
+                            Flags = seg.Bridge ? CarveSegment.DeckOnly : seg.Tunnel ? CarveSegment.TunnelOnly : BodyFlags(seg),
                             BankA = seg.Ba, BankB = seg.Bb, CrossHalf = seg.Bridge || seg.Tunnel ? 0f : flat,
                         });
                     }

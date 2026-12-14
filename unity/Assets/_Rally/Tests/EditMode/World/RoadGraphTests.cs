@@ -114,7 +114,7 @@ namespace Rally.Tests.World
             Assert.AreEqual(-1, right.Side, "east of a northbound road is the right-hand side (left normal is (−tz, tx))");
             Assert.AreEqual(3.25f, right.Half, 1e-6, "a tertiary road: the norm's 6.5 m (L1, 2 × 2.75 + 2 × 0.5)");
             Assert.AreEqual(Surface.Asphalt, right.Surface);
-            Assert.AreEqual(100, right.RoadY, 1e-4, "graded on flat ground");
+            Assert.AreEqual(100 + RoadBody.MoundMinor, right.RoadY, 1e-4, "graded on flat ground, on a tertiary road's mound (plan_20261212_embankment)");
             Assert.AreEqual(1, right.Tangent.y, 1e-9);
             Assert.AreEqual(250, right.Point.y, 1e-6);
             Assert.IsTrue(g.Nearest(new Utm33(997, 250), 24, out var left));

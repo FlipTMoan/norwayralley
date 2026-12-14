@@ -347,6 +347,10 @@ namespace Rally.Roads
                             foreach (var sp in spans) { for (int i = sp.I0; i <= sp.I1; i++) fx[i] = dh[i]; for (int i = sp.I0 + 1; i < sp.I1; i++) lay[i] = true; }
                         }
                     }
+                    // The mound (plan_20261212_embankment §3.2): the road is fitted to the ground plus its body's height, so it stands
+                    // 0.3–0.5 m over flat land (0 for town streets); decks and tubes keep their fixed heights.
+                    float mound = MoundOf(way);
+                    if (mound > 0f) for (int i = 0; i < n; i++) g[i] += mound;
                     net.Pieces.Add(piece); fixedH.Add(fx); target.Add(g); along.Add(arc); layered.Add(lay);
                     if (Over()) { Mark(); yield return null; sw.Restart(); }
                 }
@@ -623,6 +627,9 @@ namespace Rally.Roads
             return (st, h);
         }
 
+        /// <summary>The road body's mound of a way (Core/RoadBody.Mound, from its tags only: the same in every region and load order).</summary>
+        public static float MoundOf(RoadWay way) => way?.Tags == null ? 0f : RoadBody.Mound(way.Kind, way.Maxspeed, way.Tag("service"), way.Surface);
+
         /// <summary>The height where a way crosses a region border: the way alone fitted over ±PinWindow of its raw line, sampled every
         /// 5 m from the crossing (the same samples, ground and weights whichever region asks).</summary>
         static double BorderPin(RoadWay way, double sX, byte cls, Func<Utm33, float> ground)
@@ -636,6 +643,7 @@ namespace Rally.Roads
             // threw (ArgumentOutOfRangeException at g[zero]): the crossing is kept on the way.
             sX = math.clamp(sX, 0, len);
             int kLo = -(int)math.floor(math.min(PinWindow, sX) / step), kHi = (int)math.floor(math.min(PinWindow, len - sX) / step);
+            float mound = MoundOf(way);   // as the region fit's target
             var g = new List<double>(); var at = new List<double>();
             int seg = 0, zero = -kLo;
             for (int k = kLo; k <= kHi; k++)
@@ -645,7 +653,7 @@ namespace Rally.Roads
                 while (seg > 0 && rawSt[seg] > s) seg--;
                 double t = math.saturate((s - rawSt[seg]) / math.max(1e-9, rawSt[seg + 1] - rawSt[seg]));
                 var p = math.lerp(raw[seg], raw[seg + 1], t);
-                g.Add(math.max(RoadGraph.MinGradeGround, ground(new Utm33(p.x, p.y)))); at.Add(k * step);
+                g.Add(math.max(RoadGraph.MinGradeGround, ground(new Utm33(p.x, p.y))) + mound); at.Add(k * step);
             }
             if (g.Count < 3) return g[zero];
             return NetworkFit.FitLine(g, at, Lambda(cls), GroundWeight)[zero];

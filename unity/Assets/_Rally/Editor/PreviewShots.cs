@@ -107,6 +107,7 @@ namespace Rally.Editor
             driveKmh = float.TryParse(Arg(args, "-previewDriveKmh"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var dk) ? dk : 70f;
             StreamArgs(args);
             HairpinArgs(args);
+            EmbankArgs(args);   // PreviewEmbank.cs
             GpuCaps.ForceNoCompute = noCompute;   // the WebGL 2 path: CPU scatter, RenderMeshInstanced
             outDir = Arg(args, "-previewOut") ?? Path.GetFullPath("Logs/preview");
             query = Arg(args, "-previewQuery") ?? (live ? "?drive=59.65,6.35" : null);
@@ -168,6 +169,7 @@ namespace Rally.Editor
                         if (continuity) { step = 50; return; }   // -previewContinuity: the road survey once the overlays are in
                         if (signSurvey) { step = 50; return; }   // -previewSigns: the sign post survey once the overlays are in
                         if (tyreSurvey) { step = 50; return; }   // -previewTyres: the tyre / drawn road survey once the overlays are in
+                        if (embankSurvey) { step = 50; return; }   // -previewEmbank: the road body survey once the overlays are in (PreviewEmbank.cs)
                         Plan();
                         step = stageSpec != null ? 40 : 2;
                         return;
@@ -201,6 +203,7 @@ namespace Rally.Editor
                     case 50:   // -previewContinuity: wait for the overlay queue, then the survey and its shots
                         if (tyreSurvey && tyreCalls0 < 0) { tyreCalls0 = TileWorld.HeightCalls; tyreFrame0 = Time.frameCount; }
                         if (!ContinuityReady(now)) return;
+                        if (embankSurvey && !EmbankSettled(now)) return;
                         Plan();
                         step = 2;
                         return;
@@ -386,6 +389,7 @@ namespace Rally.Editor
             if (seams) { SeamReport(); return; }
             if (continuity) { ContinuityReport(); return; }
             if (tyreSurvey) { TyreReport(); return; }
+            if (embankSurvey) { EmbankReport(); return; }
             if (signSurvey) { SignReport(); return; }
             if (houseShots) { HouseShots(c); return; }
             shots.Enqueue(("02_hillside", () => Look(c.xz - hillDir * 30, 4, c.xz + hillDir * 600, 0.45f)));

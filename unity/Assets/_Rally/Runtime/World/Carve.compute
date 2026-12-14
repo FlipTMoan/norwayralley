@@ -3,7 +3,10 @@
 // Every texel of the tile takes the profile of the NEAREST segment within reach (corridor.js
 // carveProfile: nearest wins so crossings do not fight), evaluated from the untouched base heights:
 //   d <= HalfWidth               -> road height lerped along the segment, plus the bank across it (banked bends)
-//   HalfWidth < d < +W           -> smoothstep from the road height to the natural ground over the earthwork width
+//   a road (flags & BODY_FLAG)   -> the road body (Shaders/RoadBody.hlsl = Core/RoadBody.cs): the ground clamped between the fill
+//                                   face and the cut face (with its ditch) hung from the band; a texel is claimed only where the
+//                                   body differs from the ground (BodyClaims), out to the reach
+//   a pad / kerb, HalfWidth < d < +W -> smoothstep from the road height to the natural ground over the earthwork width
 //                                   W = clamp(fill * FILL_RUN or cut * CUT_RUN, Shoulder, max(Shoulder, MAX_EARTHWORK))
 //   beyond                       -> untouched (RoadProfile.EarthworkWidth / Height in C#)
 // Segments are fed in batches of at most MAX_SEGMENTS per dispatch; _First == 1 on the first batch
@@ -22,6 +25,8 @@
 // Texel (x, y) = HeightGrid[row = y, col = x] = tile-local position (x, y) * _CellM from the south-west corner.
 #pragma kernel Carve
 
+#include "Shaders/RoadBody.hlsl"
+
 #define MAX_SEGMENTS 2048
 
 struct CarveSegment            // mirrors Rally.World.CarveSegment (48 bytes)
@@ -30,7 +35,7 @@ struct CarveSegment            // mirrors Rally.World.CarveSegment (48 bytes)
     float ha, hb;              // road heights at a and b (lift included)
     float halfWidth;           // flat band
     float shoulder;            // blend width
-    uint flags;                // 1 bridge span (deck only)
+    uint flags;                // 1 bridge span (deck only), 2 tunnel; a road: BODY_FLAG and its ditch / deep / rock bits
     float bankA, bankB;        // cross slope at a and b (rise per metre to the left of a->b)
     float crossHalf;           // the bank is held level beyond this offset (0: no bank)
 };
@@ -85,7 +90,7 @@ void Carve(uint3 id : SV_DispatchThreadID)
     for (int s = 0; s < count; s++)
     {
         CarveSegment seg = _Segments[s];
-        float reach = seg.halfWidth + max(seg.shoulder, MAX_EARTHWORK);
+        float reach = (seg.flags & BODY_STREAM) != 0u ? seg.halfWidth : seg.halfWidth + max(seg.shoulder, MAX_EARTHWORK);   // CarveSegment.Reach
         float2 lo = min(seg.a, seg.b) - reach, hi = max(seg.a, seg.b) + reach;
         if (any(p < lo) || any(p > hi)) continue;             // box reject
         float2 ab = seg.b - seg.a;
@@ -94,6 +99,11 @@ void Carve(uint3 id : SV_DispatchThreadID)
         float d = distance(p, seg.a + ab * t);
         if (d > reach) continue;
         float roadY = lerp(seg.ha, seg.hb, t);
+        if ((seg.flags & BODY_STREAM) != 0u)                   // a drawn stream (after every ground road, before the layers): a face or blend
+        {                                                      // over it stays down at the natural ground; no claim (CarveJob inStream)
+            if (d <= seg.halfWidth && bestD < 1e29 && mask > 0.25 && mask < 0.75) h = min(h, ground);
+            continue;
+        }
         if ((seg.flags & 3u) != 0)                             // bridge span / tunnel: decided after the loop
         {
             if (d < layD) { layD = d; layY = roadY; layFlat = seg.halfWidth; layFlags = seg.flags; layNew = true; }
@@ -102,11 +112,22 @@ void Carve(uint3 id : SV_DispatchThreadID)
         if (d >= bestD) continue;
         // Banked bend (RoadProfile.BankedY / RoadConstants.BankHeight): the signed offset to the left of a->b, held at crossHalf.
         float len = sqrt(len2);
-        if (seg.crossHalf > 0.0 && len > 1e-6)
+        float u = 0.0;                                         // RoadProfile.Lateral
+        if (len > 1e-6)
         {
             float2 c = seg.a + ab * t;
-            float u = (ab.x * (p.y - c.y) - ab.y * (p.x - c.x)) / len;
-            roadY += lerp(seg.bankA, seg.bankB, t) * clamp(u, -seg.crossHalf, seg.crossHalf);
+            u = (ab.x * (p.y - c.y) - ab.y * (p.x - c.x)) / len;
+        }
+        if (seg.crossHalf > 0.0 && len > 1e-6) roadY += lerp(seg.bankA, seg.bankB, t) * clamp(u, -seg.crossHalf, seg.crossHalf);
+        if ((seg.flags & BODY_FLAG) != 0u)                     // a road: its body (RoadBody)
+        {
+            float x = d - seg.halfWidth;
+            if (!BodyClaims(roadY, ground, x, seg.flags, u, reach - seg.halfWidth)) continue;
+            bestD = d;
+            bestY = roadY;
+            h = BodyHeight(roadY, ground, x, seg.flags, u, reach - seg.halfWidth);
+            mask = d <= seg.halfWidth ? 1.0 : 0.5;
+            continue;
         }
         float w = EarthworkWidth(roadY, ground, seg.shoulder);
         if (d > seg.halfWidth + w) continue;
