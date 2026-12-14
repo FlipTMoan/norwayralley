@@ -43,6 +43,21 @@ mergeInto(LibraryManager.library, {
    * insecure origin, or writeText refused). Called from a click or key handled in the frame after the browser event:
    * still within the page's user activation.
    */
+  /**
+   * Shift+K: the 3D terrain map (3d_terrain on GitHub Pages) at the car's spot and the game's day, owner 2026-12-14. The game keeps the
+   * link current here; the page opens it inside the key press itself (a new tab from Unity's late frame would be blocked as a pop-up).
+   */
+  RallySetTerrainMapUrl: function (urlPtr) {
+    window.__rallyTerrainMap = UTF8ToString(urlPtr);
+    if (window.__rallyTerrainMapKey) return;
+    window.__rallyTerrainMapKey = true;
+    window.addEventListener('keydown', function (e) {
+      if (!e.shiftKey || e.ctrlKey || e.altKey || e.metaKey || (e.key !== 'K' && e.key !== 'k')) return;
+      var t = e.target; if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA')) return;
+      if (window.__rallyTerrainMap) window.open(window.__rallyTerrainMap, '_blank', 'noopener');
+    }, true);
+  },
+
   RallyClipboardWrite: function (textPtr) {
     var text = UTF8ToString(textPtr);
     function fallback() {

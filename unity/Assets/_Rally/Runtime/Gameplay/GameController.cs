@@ -1603,6 +1603,7 @@ namespace Rally.Gameplay
             if (FrameProbe.Enabled) { for (; probeLogged < FrameProbe.Spikes.Count; probeLogged++) RallyLog.Info("probe: " + FrameProbe.Spikes[probeLogged]); }
             long tUi = FrameProbe.Start();
             ShowWheelPrompt();
+            UpdateTerrainMapLink();
             WorkBudget.BeginFrame();
             WorkBudget.Scale(flow.Phase == Phase.Loading || flow.Phase == Phase.Intro || flow.Phase == Phase.Countdown || holding, frames.AvgMs, flow.Phase == Phase.Loading, behind);
             if (Time.realtimeSinceStartup >= nextCountsLog)
@@ -2239,7 +2240,7 @@ namespace Rally.Gameplay
             if (kb.oKey.wasPressedThisFrame && Hud != null) Hud.SettingsVisible = true;
             if (kb.gKey.wasPressedThisFrame) ToggleGearbox();
             if (kb.mKey.wasPressedThisFrame) ToggleMute();
-            if (kb.kKey.wasPressedThisFrame) ToggleMiniMap();
+            if (kb.kKey.wasPressedThisFrame && !kb.shiftKey.isPressed) ToggleMiniMap();   // Shift+K: the 3D terrain map (GameController.TerrainMap)
             if (kb.lKey.wasPressedThisFrame) ToggleLoadCheck();
             if (kb.bKey.wasPressedThisFrame)   // B: the automatic high beam (langlys) on / off
             {

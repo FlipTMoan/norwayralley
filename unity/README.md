@@ -1143,6 +1143,7 @@ NATIONAL TOURIST ROUTES on the CHOOSE ROUTE screen (NVDB 777), in the route list
 | `M` | Mute |
 | `L` | Load check: what of the world did not load, with RETRY (see "Load check" under Log window). |
 | `K` | Position map: a small OpenStreetMap window (upper right, under the pace-note box) with an arrow for the car, the stage line, and the map following the car. Drag it to look around (FOLLOW CAR or 10 s brings it back), ✕ or K closes it. Web build only (`window.rallyMini` in the template). |
+| `Shift+K` | The 3D terrain map ([3d_terrain](https://pcmoan70.github.io/3d_terrain/)) in a new tab at the car's position and the game's day of the year (`lat`, `lon`, `day`; radius 1000 m, Esri base map, 3-D objects on, contours off, the owner's camera). The page opens it inside the key press so it is not blocked as a pop-up (`dom.jslib` RallySetTerrainMapUrl, `GameController.TerrainMap`). Web build only. |
 | `H` / `F1` | Help screen (controls, HUD, stage types, data credits); pauses the game unless a friends room is open |
 | `F10` / `F3` | Debug window (phone: three quick taps on the speed); see "Debug window" below |
 | `F9` | Copy the debug snapshot to the clipboard (also the window's **COPY** button), open or not; the status line says DEBUG INFO COPIED |

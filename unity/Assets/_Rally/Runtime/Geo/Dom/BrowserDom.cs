@@ -12,6 +12,7 @@ namespace Rally.Geo
     {
 #if UNITY_WEBGL && !UNITY_EDITOR
         [DllImport("__Internal")] static extern string RallyUrlParams();
+        [DllImport("__Internal")] static extern void RallySetTerrainMapUrl(string url);
         [DllImport("__Internal")] static extern void RallyUrlReplace(string query);
         [DllImport("__Internal")] static extern string RallyLocalGet(string key);
         [DllImport("__Internal")] static extern void RallyLocalSet(string key, string value);
@@ -67,6 +68,8 @@ namespace Rally.Geo
         public static void MiniSetRoute(string json) => RallyMiniSetRoute(json ?? "[]");
         public static void LoaderText(string text) => RallyLoaderText(text ?? "");
         public static void LoaderHide() => RallyLoaderHide();
+        /// <summary>Shift+K opens this link (the 3D terrain map at the car); kept current by GameController.</summary>
+        public static void SetTerrainMapUrl(string url) => RallySetTerrainMapUrl(url ?? "");
         /// <summary>The debug window's fixed facts: "page\tbuild\tuserAgent" (page without its query; build from index.html).</summary>
         public static string PageInfo() => RallyPageInfo() ?? "";
         /// <summary>The wasm heap in bytes (0 outside the browser).</summary>
@@ -107,6 +110,7 @@ namespace Rally.Geo
         public static void MiniSetRoute(string json) { }
         public static void LoaderText(string text) { }
         public static void LoaderHide() { }
+        public static void SetTerrainMapUrl(string url) { }
         public static string PageInfo() => "";
         public static double HeapBytes() => 0;
         public static string MiniRect() => "";
