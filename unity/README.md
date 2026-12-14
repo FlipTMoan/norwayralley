@@ -251,7 +251,7 @@ legacy-js reads too; the rest follows in this order (`&` between them):
   as `link: ignored w=sunnyish`; what a link set is logged as `link: car volvo240, manual gearbox, … (for this visit, not
   saved)`. Other keys (`gl=`, `bench`, `probe`, `log=`, `moose`, `muskox`, `reindeer`, `bear`, `wolf`, `rudolph`, `xmas=` …) are left alone. `&xmas=1` shows the Christmas
   lights (window candles and stars, lit garden spruces; README-world "Christmas lights") whatever the date, `&xmas=0` hides them.
-  `&flag=1` flies the Norwegian flag on the house flagpoles whatever the date and hour, `&flag=0` leaves them bare, `&poles=0`
+  `&planes=0` hides the planes in the sky (`live`: see Weather). `&flag=1` flies the Norwegian flag on the house flagpoles whatever the date and hour, `&flag=0` leaves them bare, `&poles=0`
   hides the poles (README-world "Flagpoles and flag days").
 - **Address bar**: checked once a second and replaced (`history.replaceState`) only when the stage or a setting changed —
   never with the car's position, so driving does not touch it. The settings players save (car, tyres, weather, gearbox,
@@ -854,6 +854,15 @@ The sky's clouds, the light and the fog follow the weather (plan_20261209_season
   near-saturated, calm, cloudy weather mist bands cling to the mountain sides at the cloud base. A small warm-highlight /
   cool-shade grade follows the time of day. `&atmo=0` shows the old sky and fog, `&mist=1` forces the mist. How it works:
   [README-world.md, "Sky, air and grade"](README-world.md#sky-air-and-grade-2026-12-12-tasksplan_20261212_skymd).
+- **Planes** (2026-12-14, `tasks/plan_20261214_planes.md`): generated airliners on the real routes between the big
+  airports and the corridors abroad (1–2 in view by day over the south, fewer in the far north and at night, at most six
+  drawn; the same sky for everyone in a room). Contrails only in cold air at cruise under an open sky (none when overcast
+  or foggy): short, or long and spreading when the forecast has cirrus / humid air, drifting with the wind, warm at sunset,
+  dark at night, when only the navigation lights and strobes show. Planes and trails hide behind terrain and the clouds.
+  `&planes=0` hides them, `&planes=live` asks for live flight data but flies the generated ones (no open ADS-B service can
+  be called from the browser: OpenSky's licence and CORS, adsb.lol / adsb.fi without CORS, airplanes.live needs a key).
+  The debug window (F9/F10) lists the planes. Code: `Core/AirTraffic.cs`, `Presentation/AirTrafficView.cs`,
+  `Presentation/Resources/Planes/Planes.shader`.
 - The request: one plain GET per start area and hour (latitude and longitude rounded to 2 decimals, about 1 km; no headers
   of ours, nothing about the player), kept in the GeoCache (kind `weather`); after a failure MET is left alone for a minute.
   Credit: Weather: MET Norway (CC BY 4.0). Code: `Core/Weather.cs`, `CloudLook` in `Core/SceneLook.cs`,

@@ -3,6 +3,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Rally.Core;
 using Rally.Geo;
+using Rally.Presentation;
 
 namespace Rally.Gameplay
 {
@@ -35,6 +36,7 @@ namespace Rally.Gameplay
             if (Style != null) Sky.DayFogDensity = Style.FogDensity;
             Sky.AirOff = AirLook.OffByQuery(query);            // debug: &atmo=0 draws the old sky and fog (A/B), &mist=0..1 forces the slope mist
             Sky.MistForced = AirLook.MistByQuery(query);
+            PlacePlanes(query);                                // &planes=0|1|live (GameController.Weather.cs)
             if (Style != null) Sky.BloomIntensity = Style.Bloom ? Style.BloomIntensity : 0f;   // the grade's bloom follows the style's
             if (forecastUrl != MetForecast.Url(Sky.LatitudeDeg, Sky.LongitudeDeg)) Sky.Forecast = null;   // the last stage's place
             EnsureForecast();
@@ -42,6 +44,27 @@ namespace Rally.Gameplay
             var au = Aurora.For(Sky.Utc, Sky.LatitudeDeg, Sky.LongitudeDeg, -90f, 0f, 0, Sky.ForceAurora);
             RallyLog.Info($"aurora: chance {au.Chance:0.00} tonight, {(au.NightActive ? "active" : "quiet")}{(Sky.ForceAurora ? " (forced by the link)" : "")}");
         }
+
+        /// <summary>
+        /// Planes in the sky (tasks/plan_20261214_planes.md): generated flights unless the link says <c>&amp;planes=0</c>. "live" is
+        /// accepted but flies the generated ones: no open flight-data service may be called from this page (licence or CORS).
+        /// </summary>
+        void PlacePlanes(string query)
+        {
+            var mode = AirTraffic.ModeByQuery(query);
+            var view = Sky.GetComponent<AirTrafficView>();
+            if (view == null) view = Sky.gameObject.AddComponent<AirTrafficView>();
+            view.Mode = mode;
+            RallyLog.Info(mode switch
+            {
+                PlanesMode.Off => "planes: off (from the link)",
+                PlanesMode.Live => "planes: live flight data asked for, but no open source may be called from a browser here (OpenSky licence, no CORS at adsb.lol / adsb.fi, a key at airplanes.live): generated planes",
+                _ => "planes: generated",
+            });
+        }
+
+        /// <summary>The debug window's planes line (Presentation/AirTrafficView).</summary>
+        string PlanesDebug() => Sky != null && Sky.TryGetComponent<AirTrafficView>(out var v) ? v.Describe() : "";
 
         /// <summary>The player's choice: saved, in the address bar, drawn at once (eased over ~2 s).</summary>
         void ChooseWeather(WeatherMode m)

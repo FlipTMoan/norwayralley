@@ -92,6 +92,7 @@ namespace Rally.Gameplay
                 sb.Append("weather ").Append(WeatherChoice.Summary(weatherMode, forecastStatus, w));
                 sb.Append(FormattableString.Invariant($"   wind {(float.IsNaN(w.WindMs) ? 0f : w.WindMs):0} m/s from {w.WindFromDeg:0}°{(w.PrecipMmH > 0.05f ? $"   {w.PrecipMmH:0.0} mm/h" : "")}\n"));
                 sb.Append(GroundFogDebug());   // GameController.GroundFog.cs
+                sb.Append(PlanesDebug());      // GameController.Weather.cs
             }
             sb.Append("[view and machine]\n");
             if (Rig != null) sb.Append(FormattableString.Invariant($"camera {Rig.CurrentMode} zoom {Rig.Zoom:0.00}   "));
