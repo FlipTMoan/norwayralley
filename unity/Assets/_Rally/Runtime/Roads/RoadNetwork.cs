@@ -197,15 +197,11 @@ namespace Rally.Roads
                 }
             // A node is open to the outside when a way that is no tube passes it (region ways: all ways there minus the tube ways).
             bool Open(long k) => ctxOther.ContainsKey(k) || nodeCount.TryGetValue(k, out var all) && all > (kindUse.TryGetValue(k, out var c) ? c.tube : 0);
-            var tubeJoints = new HashSet<long>(LongKeys.Comparer);
-            var tubeProfiles = Tunnels.NetworkProfiles(tubeWays, Open, ground, RoadGraph.MinGradeGround, tubeJoints);
-            // Galleries: an end where only galleries meet is no portal either.
-            bool GalleryJoint(long k) => kindUse.TryGetValue(k, out var c) && c.gallery >= 2 && nodeCount.TryGetValue(k, out var all) && all == c.gallery;
-            if (Over()) { Mark(); yield return null; sw.Restart(); }
-            // Roads under tagged bridges (Bridges.UnderPasses, the deck keeps its headroom over them): a grid of the segments of every
-            // drivable way that is neither a tube nor a tagged bridge, built when the region has a tagged bridge.
+            // Roads under tagged bridges (Bridges.UnderPasses, the deck keeps its headroom over them) and over tubes (an underpass keeps its
+            // roof under them): a grid of the segments of every drivable way that is neither a tube nor a tagged bridge, built when the region
+            // has a tagged bridge or a tube.
             Dictionary<(int, int), List<(RoadWay, int)>> underGrid = null;
-            foreach (var way in drivable) if (Tunnels.KindOf(way.Tags) != TunnelKind.Tube && Bridges.IsBridgeTag(way.Tags)) { underGrid = new Dictionary<(int, int), List<(RoadWay, int)>>(); break; }
+            foreach (var way in drivable) if (Tunnels.KindOf(way.Tags) == TunnelKind.Tube || Bridges.IsBridgeTag(way.Tags)) { underGrid = new Dictionary<(int, int), List<(RoadWay, int)>>(); break; }
             if (underGrid != null)
                 for (int wi = 0; wi < drivable.Count; wi++)
                 {
@@ -220,6 +216,20 @@ namespace Rally.Roads
                             }
                     if ((wi & 255) == 255 && Over()) { Mark(); yield return null; sw.Restart(); }
                 }
+            var tubeJoints = new HashSet<long>(LongKeys.Comparer);
+            // Roads crossing over a tube without a shared node at its ends (an underpass): Tunnels.NetworkProfiles keeps the roof under them.
+            Dictionary<long, List<(double s, double ground, double reach)>> overTubes = null;
+            foreach (var tw in tubeWays)
+            {
+                var line = new List<double2>(tw.Nodes.Count);
+                foreach (var p in tw.Nodes) line.Add(new double2(p.E, p.N));
+                var l = UnderPasses(tw, line);
+                if (l != null && l.Count > 0) (overTubes ??= new Dictionary<long, List<(double, double, double)>>(LongKeys.Comparer))[tw.Id] = l;
+            }
+            var tubeProfiles = Tunnels.NetworkProfiles(tubeWays, Open, ground, RoadGraph.MinGradeGround, tubeJoints, overTubes);
+            // Galleries: an end where only galleries meet is no portal either.
+            bool GalleryJoint(long k) => kindUse.TryGetValue(k, out var c) && c.gallery >= 2 && nodeCount.TryGetValue(k, out var all) && all == c.gallery;
+            if (Over()) { Mark(); yield return null; sw.Restart(); }
             List<(double s, double ground, double reach)> UnderPasses(RoadWay deck, List<double2> rawLine)
             {
                 if (underGrid == null) return null;

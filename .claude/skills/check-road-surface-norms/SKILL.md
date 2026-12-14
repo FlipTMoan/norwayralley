@@ -85,6 +85,27 @@ Values below are the usual design values; where the code differs, write down why
 Probe with the car itself too: drive the place at the speed limit with the `jump:` log (CarDiagnostics) and the
 LOG panel; any take-off on asphalt at or below the limit is a surface defect until proven otherwise.
 
+## Smooth along: what the survey found (owner 2026-12-14, "bumps in the middle of roads", tasks/plan_20261214_road_bumps.md)
+
+Measure with `PreviewShots -previewProfile` (`Editor/PreviewProfile.cs`): the car's ground, the drawn road and the graded line
+every 0.5 m along the centre and both wheel tracks, d2 over 1 / 5 / 20 m, radius vs the N100 floor, steps, cross sections, places
+mid-road apart from junctions, a cause per place and ±40 m profiles with the nearest-road hit. Run it on the code before a change
+too. Rules it taught:
+- **The car's ground is a reading of the road, not the road.** Readings can be wrong where the road is right: a run's end point
+  kept the flat-band head start past a width change (a plateau, then a drop of the grade times ~3 m); give a run's end no head
+  start strictly past it (`Seg.RunA / RunB`), never on the joint itself. Still open: heights are read at the projection onto the
+  nearest 5 m segment, which jumps across the inside of a bend sample and stands still outside it (a 2 cm step on a 12 % helix of
+  R 40 m); reading them between the ribbon's cross lines fixed the helix but added small kinks on real roads (Lillehammer: 2–5 cm
+  wheel-track kinks ×2.3), so it was left out — measure an A/B on real places before shipping a reading change.
+- **A run-off is rounded.** A constant rotation rate that starts and stops at a corner is a kink in each wheel track's grade
+  (u × rate); `Banking` rounds the corners with two moving means and keeps every flat sample exactly 0.
+- **One quad across the carriageway cannot follow a twist or a turn on a grade.** The ribbon has no centre row; segments whose bank
+  changes or whose cross lines turn on a grade get extra stations on the chord (`RibbonMesh.TwistTolerance`).
+- **A mound or any target step in the network fit is smooth by construction** (curvature term over shared nodes and through joints);
+  look elsewhere before blaming it, but do check joints that are not "through" (turns > `ChainMaxTurnDeg`).
+- **Underpasses** (a road over a short tube without a shared node): the DTM bridges the opening, so a tube graded from its portals'
+  ground stands in the embankment; `Tunnels.NetworkProfiles` keeps the crown `UnderpassRoof` under every road crossing over it.
+
 ## Workflow
 
 1. Reproduce at a real spot (`?drive=LAT,LON` or a route) - junctions in a town grid, a hairpin (Trollstigen), a

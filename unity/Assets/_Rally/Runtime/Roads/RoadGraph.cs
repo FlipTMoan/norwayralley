@@ -164,6 +164,14 @@ namespace Rally.Roads
             public bool Tunnel, PortalA, PortalB;
             /// <summary>A / B is a way's end (<see cref="RoadSample.WayEnd"/>): a point past it is not on this road's surface (<see cref="Nearest(Utm33, double, RoadLayer, long, out RoadHit)"/>).</summary>
             public bool EndA, EndB;
+            /// <summary>A / B ends its run but not the way (the way goes on in another run: a width or surface change, a tile's edge). A point past
+            /// it is the next run's, not this one's: no flat-band head start for the end there either (owner 2026-12-14, "bumps in the middle of
+            /// roads": past a width change the wider run's end won over the narrower run's carriageway at the outer wheel track and held the car
+            /// at the end's height for 3 m, then dropped it by the grade times that, 34 cm on a 9 % hill).</summary>
+            public bool RunA, RunB;
+            /// <summary>"Past" a run's end means more than this beyond it (m): on the joint itself (within float rounding of world positions)
+            /// both runs keep the head start, or the segment before the joint, 5 m back, won there by its own.</summary>
+            public const double RunPast = 0.05;
             /// <summary>In a tube: metres to its nearest portal at A and B (<see cref="RoadSample.Depth"/>).</summary>
             public float Da, Db;
             /// <summary>The road body it is carved with (Core/RoadBody): <see cref="RoadBody.Body"/> and the sides that may have a ditch (a rural
@@ -572,7 +580,7 @@ namespace Rally.Roads
                             lines.Add(line);
                             for (int k = 0; k + 1 < run.Count; k++)
                             {
-                                var seg = new Seg { Id = way.Id, A = run[k].P, B = run[k + 1].P, Ya = run[k].RoadY, Yb = run[k + 1].RoadY, Ba = run[k].Bank, Bb = run[k + 1].Bank, Lanes = runLanes, Paved = runPaved, Bridge = run[k].Bridge && run[k + 1].Bridge, Tunnel = run[k].Tunnel && run[k + 1].Tunnel, PortalA = run[k].Portal, PortalB = run[k + 1].Portal, EndA = run[k].WayEnd, EndB = run[k + 1].WayEnd, Da = run[k].Depth, Db = run[k + 1].Depth };
+                                var seg = new Seg { Id = way.Id, A = run[k].P, B = run[k + 1].P, Ya = run[k].RoadY, Yb = run[k + 1].RoadY, Ba = run[k].Bank, Bb = run[k + 1].Bank, Lanes = runLanes, Paved = runPaved, Bridge = run[k].Bridge && run[k + 1].Bridge, Tunnel = run[k].Tunnel && run[k + 1].Tunnel, PortalA = run[k].Portal, PortalB = run[k + 1].Portal, EndA = run[k].WayEnd, EndB = run[k + 1].WayEnd, RunA = k == 0 && !run[k].WayEnd, RunB = k + 2 == run.Count && !run[k + 1].WayEnd, Da = run[k].Depth, Db = run[k + 1].Depth };
                                 if (!seg.Bridge && !seg.Tunnel) seg.Body = wayBody;
                                 if (seg.Bridge) BridgeSegmentCount++;
                                 if (seg.Tunnel) TunnelSegmentCount++;
@@ -1387,13 +1395,14 @@ namespace Rally.Roads
                         if ((layer == RoadLayer.Ground && (seg.Bridge || seg.Tunnel)) || (layer == RoadLayer.Deck && !seg.Bridge) || (layer == RoadLayer.Tunnel && !seg.Tunnel)) continue;
                         double2 ab = seg.B - seg.A;
                         double l2 = math.lengthsq(ab); if (l2 == 0) l2 = 1;
-                        double t = math.clamp(math.dot(q - seg.A, ab) / l2, 0, 1);
+                        double tRaw = math.dot(q - seg.A, ab) / l2, t = math.clamp(tRaw, 0, 1);
                         double d = math.distance(q, seg.A + ab * t);
                         if (d > limit) continue;
                         // Past a way's end the road is not under the point (the next way's is, or none): no flat-band head start. A wide
                         // road's end cap won 2 m along a narrower way going on from it, at its end's height (Vallaviktunnelen, Granvin:
-                        // the car 17 cm over the drawn carriageway, 2026-12-10).
-                        double score = t <= 0 && seg.EndA || t >= 1 && seg.EndB ? d : d - RoadConstants.FlatHalf(seg.Lanes.Half);
+                        // the car 17 cm over the drawn carriageway, 2026-12-10). Nor strictly past a run's end where the way goes on in another run (RunA / RunB;
+                        // on the joint itself both runs keep it, or the segment before the joint won there by its head start).
+                        double score = t <= 0 && seg.EndA || t >= 1 && seg.EndB || tRaw < -Seg.RunPast / math.sqrt(l2) && seg.RunA || tRaw > 1 + Seg.RunPast / math.sqrt(l2) && seg.RunB ? d : d - RoadConstants.FlatHalf(seg.Lanes.Half);
                         if (score < bestScore) { bestScore = score; bestD = d; best = seg; bestT = t; }
                     }
                 }

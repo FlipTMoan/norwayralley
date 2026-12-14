@@ -1301,6 +1301,17 @@ namespace Rally.Roads
         public const int CurveMaxSplit = 4;
 
         /// <summary>
+        /// A segment whose cross slope changes (a banked bend's run-off) is drawn as quads twisted about the centre line, and a quad's two
+        /// triangles cannot follow a twist: the carriageway's middle lay up to half × ΔBank / 2 off the road (2.2 cm on a 7 m road at the
+        /// run-off's 0.25 % per metre over 5 m), up and down from one quad to the next (owner 2026-12-14, "bumps in the middle of roads");
+        /// likewise a quad on a grade whose two cross lines turn (a gentle bend). Such a segment gets stations along its chord (heights and
+        /// banks interpolated as the car's ground is, the cross line turned gradually from one sample's to the next) until a quad's error is
+        /// under <see cref="TwistTolerance"/> m, at most <see cref="TwistMaxSplit"/> pieces.
+        /// </summary>
+        public const float TwistTolerance = 0.004f;
+        public const int TwistMaxSplit = 8;
+
+        /// <summary>
         /// Stations between two samples where the road turns (a roundabout, a hairpin), on the Catmull-Rom curve through the
         /// samples: the 5 m samples drew a 12 m roundabout as a 15-gon, its edge lines as straight pieces with corners. Not near a
         /// mouth (its flare stations sit there), nor on a run's end segments.
@@ -1319,8 +1330,17 @@ namespace Rally.Roads
                 dirIn = dirOut; dirOut = math.normalizesafe(s[i + 2].P - s[i + 1].P);
                 turnNext = Turn(dirIn, dirOut);
                 float turn = math.max(turnHere, turnNext);
-                int split = math.min(CurveMaxSplit, (int)math.ceil(turn / CurveStepDeg));
-                if (turn < CurveMinDeg || split < 2 || math.distance(s[i].P, s[i + 1].P) < 1) continue;
+                int split = turn < CurveMinDeg ? 1 : math.min(CurveMaxSplit, (int)math.ceil(turn / CurveStepDeg));
+                // The carriageway quad's error at its middle: its twist (half × |ΔBank| / 2), and on a grade where the stations' cross lines
+                // turn (a bend under CurveMinDeg per sample) |ΔY| × half × turn / (4 × length): the cross lines at different heights are not
+                // in one plane either (Vingarvegen, 12 % in a bend: ±7 cm).
+                double segLen = math.distance(s[i].P, s[i + 1].P);
+                float rot = (float)math.acos(math.clamp(math.dot(st.N[i], st.N[i + 1]), -1, 1));
+                float twist = st.Line.Lanes.Half * (math.abs(s[i + 1].Bank - s[i].Bank) * 0.5f + math.abs(s[i + 1].RoadY - s[i].RoadY) * rot / (4f * (float)math.max(segLen, 1)));
+                int twistSplit = math.min(TwistMaxSplit, (int)math.ceil(twist / TwistTolerance));
+                bool chord = twistSplit > split;   // twist alone: stations on the chord the car's ground uses, cross lines turned gradually
+                split = math.max(split, twistSplit);
+                if (split < 2 || segLen < 1) continue;
                 if (st.Cuts != null)
                 {
                     bool near = false;
@@ -1341,10 +1361,12 @@ namespace Rally.Roads
                 for (int k = 1; k < split; k++)
                 {
                     double t = (double)k / split, t2 = t * t, t3 = t2 * t;
-                    var p = 0.5 * (2 * p1 + (p2 - p0) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t2 + (3 * p1 - p0 - 3 * p2 + p3) * t3);
-                    var d = math.normalizesafe(0.5 * ((p2 - p0) + 2 * (2 * p0 - 5 * p1 + 4 * p2 - p3) * t + 3 * (3 * p1 - p0 - 3 * p2 + p3) * t2), math.normalizesafe(p2 - p1));
+                    var p = chord ? math.lerp(p1, p2, t) : 0.5 * (2 * p1 + (p2 - p0) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t2 + (3 * p1 - p0 - 3 * p2 + p3) * t3);
+                    var d = chord ? math.normalizesafe(p2 - p1) : math.normalizesafe(0.5 * ((p2 - p0) + 2 * (2 * p0 - 5 * p1 + 4 * p2 - p3) * t + 3 * (3 * p1 - p0 - 3 * p2 + p3) * t2), math.normalizesafe(p2 - p1));
                     float ft = (float)t;
-                    extra.Add(new Station { P = p, N = new double2(-d.y, d.x), Scale = 1, Y = math.lerp(s[i].RoadY, s[i + 1].RoadY, ft), B = math.lerp(s[i].Bank, s[i + 1].Bank, ft), S = math.lerp(s[i].S, s[i + 1].S, ft), Inside = math.lerp(in1, in2, ft) });
+                    double2 nrm = chord ? math.normalizesafe(math.lerp(st.N[i], st.N[i + 1], t), new double2(-d.y, d.x)) : new double2(-d.y, d.x);
+                    float scale = chord ? math.lerp(st.Scale[i], st.Scale[i + 1], ft) : 1f;
+                    extra.Add(new Station { P = p, N = nrm, Scale = scale, Y = math.lerp(s[i].RoadY, s[i + 1].RoadY, ft), B = math.lerp(s[i].Bank, s[i + 1].Bank, ft), S = math.lerp(s[i].S, s[i + 1].S, ft), Inside = math.lerp(in1, in2, ft) });
                 }
             }
         }

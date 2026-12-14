@@ -14,7 +14,8 @@ namespace Rally.Roads
     /// of the centre line) and the design speed (OSM maxspeed, else the class default).</item>
     /// <item>Run-off: the bank reaches its target at the bend and runs off before and after it at most
     /// <see cref="RoadConstants.BankRate"/> per metre (a max-plus dilation of the targets, then a cap by the distance to the
-    /// nearest flat point), so the cross section never steps.</item>
+    /// nearest flat point), so the cross section never steps; its corners rounded by two moving means over <see cref="RunOffRound"/> m
+    /// (no kink in a wheel track's grade where the run-off starts or ends).</item>
     /// <item>Flat (0): at both ends of a piece (a way end, a joint with the next way, a region border: both sides then agree), within
     /// <see cref="RoadConstants.BankJunctionFlat"/> of a public junction node (<see cref="RoadConstants.BankAccessFlat"/> where only a
     /// track or service road meets it), on another road's carriageway, on bridge spans, in
@@ -70,9 +71,47 @@ namespace Rally.Roads
                 float e = RoadConstants.Superelevation((float)radius, kmh);
                 if (turn > 0) neg[i] = e; else pos[i] = e;
             }
-            Envelope(pos, along, flat);
-            Envelope(neg, along, flat);
-            for (int i = 0; i < n; i++) bank[i] = pos[i] - neg[i];
+            // The run-off's corners rounded (owner 2026-12-14, "bumps in the middle of roads"): a linear run-off starts and stops at a corner,
+            // and a wheel 2.5 m off the centre line felt each as a kink of 0.6 % in its grade (1.6 cm over 5 m). Two moving means over
+            // RunOffRound m round them (the rate per metre is never raised by a mean); the flat stretches are held flat by running the
+            // envelope off from RunOffRound further out, so every flat sample is still exactly 0 after the means.
+            var flatX = (bool[])flat.Clone();
+            for (int i = 0; i < n; i++)
+                if (flat[i])
+                {
+                    for (int k = i - 1; k >= 0 && along[i] - along[k] <= RunOffRound; k--) flatX[k] = true;
+                    for (int k = i + 1; k < n && along[k] - along[i] <= RunOffRound; k++) flatX[k] = true;
+                }
+            Envelope(pos, along, flatX);
+            Envelope(neg, along, flatX);
+            var raw = new float[n];
+            for (int i = 0; i < n; i++) raw[i] = pos[i] - neg[i];
+            raw = MovingMean(MovingMean(raw, along, RunOffRound), along, RunOffRound);
+            for (int i = 0; i < n; i++) bank[i] = flat[i] ? 0f : raw[i];
+        }
+
+        /// <summary>Width (m) of each of the two moving means that round the run-off's corners (<see cref="Compute"/>).</summary>
+        public const float RunOffRound = 15f;
+
+        /// <summary>The mean of the piecewise linear <paramref name="v"/> (stations <paramref name="along"/>) over ±<paramref name="w"/>/2 around each
+        /// station, exactly (0 past the ends).</summary>
+        static float[] MovingMean(float[] v, float[] along, float w)
+        {
+            int n = v.Length;
+            var cum = new double[n];
+            for (int i = 1; i < n; i++) cum[i] = cum[i - 1] + 0.5 * (v[i] + v[i - 1]) * (along[i] - along[i - 1]);
+            double Integral(double x)
+            {
+                if (x <= along[0]) return 0;
+                if (x >= along[n - 1]) return cum[n - 1];
+                int lo = 0, hi = n - 1;
+                while (hi - lo > 1) { int m = (lo + hi) >> 1; if (along[m] <= x) lo = m; else hi = m; }
+                double seg = along[hi] - along[lo], t = seg > 1e-9 ? (x - along[lo]) / seg : 0, fx = v[lo] + (v[hi] - v[lo]) * t;
+                return cum[lo] + 0.5 * (v[lo] + fx) * (x - along[lo]);
+            }
+            var o = new float[n];
+            for (int i = 0; i < n; i++) o[i] = (float)((Integral(along[i] + 0.5 * w) - Integral(along[i] - 0.5 * w)) / w);
+            return o;
         }
 
         /// <summary>

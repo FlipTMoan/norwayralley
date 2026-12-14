@@ -36,6 +36,14 @@ namespace Rally.Roads
         /// <summary>Ground over a tube's crown under land (m), where the portals allow it at <see cref="SubseaGrade"/> (<see cref="NetworkProfiles"/>).</summary>
         public const double TubeCover = 5;
 
+        /// <summary>
+        /// A road crossing over a tube without sharing a node with it (an underpass under a road embankment): the tube's roof (its crown)
+        /// stays at least this far under that road's ground there (m: a slab and the road's surface; <see cref="NetworkProfiles"/>
+        /// <c>over</c>). Owner 2026-12-14 at Nygård (E18, Gjerstad): a 17 m underpass took its portals' ground, the DTM there is the
+        /// embankment, and the tube stood 1.5 m under the E18 with its roof through the road.
+        /// </summary>
+        public const double UnderpassRoof = 0.6;
+
         /// <summary>Daylight reaches this far into a tube from its nearest portal; beyond, only its lamps light it (Rally/Tunnel, Rally/Road).</summary>
         public const float DaylightReach = RoadConstants.TunnelDaylightReach;
 
@@ -79,7 +87,8 @@ namespace Rally.Roads
         /// portal is drawn there). <c>depth</c>: per station the distance along the tubes to the nearest portal (the daylight fade,
         /// <see cref="InsideWeight"/>).
         /// </summary>
-        public static Dictionary<long, (double[] st, double[] h, double[] depth)> NetworkProfiles(IEnumerable<RoadWay> ways, Func<long, bool> open, Func<Utm33, float> ground, double minY, HashSet<long> joints)
+        public static Dictionary<long, (double[] st, double[] h, double[] depth)> NetworkProfiles(IEnumerable<RoadWay> ways, Func<long, bool> open, Func<Utm33, float> ground, double minY, HashSet<long> joints,
+            IReadOnlyDictionary<long, List<(double s, double ground, double reach)>> over = null)
         {
             var result = new Dictionary<long, (double[], double[], double[])>(LongKeys.Comparer);
             var tubes = new List<RoadWay>(); var seen = new HashSet<long>(LongKeys.Comparer);
@@ -204,6 +213,36 @@ namespace Rally.Roads
                 }
                 var e = Spread(adj, src, SubseaGrade);
                 for (int i = 0; i < total; i++) if (!isPortal[i]) h[i] = math.min(h[i], e[i]);
+            }
+            // Under a road crossing over the tube (over: per tube way, Bridges.UnderPasses of the roads crossing it): the crown at least
+            // UnderpassRoof under that road's ground over the road's width, reached at SubseaGrade from there; portals too (the ground at
+            // an underpass's portals is the embankment it passes through, so they move down and the approaches follow in the fit).
+            if (over != null && over.Count > 0)
+            {
+                var cap = new double[total];
+                bool any = false;
+                for (int i = 0; i < total; i++) cap[i] = double.PositiveInfinity;
+                foreach (var (way, idx, st) in wayParts)
+                {
+                    if (!over.TryGetValue(way.Id, out var crossings)) continue;
+                    foreach (var (sc, g, reach) in crossings)
+                    {
+                        // The samples within the road's reach, and at least the two either side of the crossing.
+                        int lo = -1, hi = -1;
+                        for (int i = 0; i < idx.Count; i++) { if (st[i] <= sc) lo = i; if (st[i] >= sc && hi < 0) hi = i; }
+                        for (int i = 0; i < idx.Count; i++)
+                            if (math.abs(st[i] - sc) <= reach || i == lo || i == hi)
+                            {
+                                cap[idx[i]] = math.min(cap[idx[i]], g - crown[idx[i]] - UnderpassRoof);
+                                any = true;
+                            }
+                    }
+                }
+                if (any)
+                {
+                    var e = Spread(adj, cap, SubseaGrade);
+                    for (int i = 0; i < total; i++) if (e[i] < h[i]) { h[i] = math.max(minY, e[i]); if (isPortal[i]) portalY[i] = h[i]; }
+                }
             }
             h = VerticalCurves(adj, isPortal, h);
             // Distance along the tubes to the nearest portal (Dijkstra from every portal).

@@ -1574,3 +1574,36 @@
 - The brief's `typecheck.sh Core Geo World …` with short names checks none of our code: `Core.rsp` does not exist, the folder is
   empty, and csc compiles the package caches instead, whose errors are not under `Assets/_Rally`, so the brief's
   `grep "Assets/_Rally.*error"` = 0 passes. Pass the full `Rally.*` names (the 2026-12-12 lesson) and check every "done" line.
+
+## 2026-12-14 — bumps in the middle of roads: the car's ground had its own bugs, the mound had none
+- The brief suspected the new mound (road body). A survey of the car's ground and the drawn road every 0.5 m along both wheel tracks
+  (`-previewProfile`) on the code before and after the mound found the same bumps within ±2 % at all eight places: the fit smooths a mound
+  step with R ≥ 8 000 m. The bumps were older: (1) `RoadGraph.Nearest` gave a run's clamped end point the flat-band head start, so past a
+  NVDB width change the wider run's end held the outer wheel track at its height for ~3 m (up to 95 cm drops on Fv258); (2) a linear bank
+  run-off has corners a wheel feels; (3) the ribbon's one quad across the carriageway cannot follow a twist (bank run-off) or a turn on a
+  grade. A fourth (heights read at the projection jump across the inside of bend samples) had a fix that passed its synthetic test (a helix)
+  and made real roads worse (more small kinks in the wheel tracks at Lillehammer); an A/B switch in the code and one more survey run showed
+  it before shipping, and it was taken out. Rule: a change to how the car's ground is read gets an A/B on a real place, not only a fixture. Rule: when the owner reports bumps, measure the car's ground and the drawn surface separately
+  from the graded line, mid-road apart from junctions, on the code before the suspected change too; a suspect is not a cause until the
+  numbers move with it.
+- My first fix of (1) removed the head start at a run's end also exactly on the joint; there the segment before the joint (5 m back, still
+  with its head start) won, and a new EditMode test caught a 45 cm step at the vertex. Rule: a rule about "past the end" uses the raw
+  projection parameter (strictly past), not the clamped one; test points exactly on vertices as well as between them.
+- I copied a changed survey file into the clone while my own Unity job was running on it (a mid-run recompile risk). Rule: the clone is
+  only touched by the lock job; edit the snapshot it rsyncs from.
+- Lock time: two survey jobs were stopped half way when a test failed or a further cause turned up. Let the suite run first in the job and
+  stop the job when it fails (`multi.sh`), and look at the first place's survey before queueing seven more.
+
+## 2026-12-14 — tunnel audit: the truncating one-liner again, and measuring before the lock
+- I repeated the 2026-12-13 slip in a scratch script: `open(p, 'w').write(open(p).read() + …)` emptied a section file (the write opens
+  and truncates before the read). Only scratch was lost. Rule kept: read into a variable first, then write; check `wc -l` after.
+- The Unity lock was held for ~80 min by another agent's survey chain. A Python model of the game rule (tube grading, pole and pier
+  placement) over the whole extract ran in minutes and produced most of the audit's numbers; the editor survey (2–3 min per area once
+  the lock came) then confirmed them. Rule: model the rule in Python over ~/rally-bake first, use the lock for the game-only measures.
+
+## 2026-12-14 — scenic compare: Commons headings, moved cameras, and a busy search API
+- Commons heading metadata ({{Location heading:}} / EXIF GPSImgDirection) disagreed with the sky-line fit by > 60° in 11 of 27
+  photos; where the description named a direction the fit was right. Rule: treat metadata headings as a soft prior only.
+- Moving the camera 100–350 m to improve a sky-line fit put it into a harbour, a roof, a forest or behind a cliff edge: the far
+  sky line hardly changes but the near field is lost. Rule: keep the photo's own spot unless the fit is far better (≤ 0.6×).
+- Commons CirrusSearch (geosearch/search) answered "too busy" and 429 for ~1.5 h; budget for it and fetch metadata in batches.

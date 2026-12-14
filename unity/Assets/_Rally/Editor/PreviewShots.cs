@@ -107,6 +107,7 @@ namespace Rally.Editor
             driveKmh = float.TryParse(Arg(args, "-previewDriveKmh"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var dk) ? dk : 70f;
             StreamArgs(args);
             HairpinArgs(args);
+            ProfileArgs(args);   // PreviewProfile.cs
             EmbankArgs(args);   // PreviewEmbank.cs
             GpuCaps.ForceNoCompute = noCompute;   // the WebGL 2 path: CPU scatter, RenderMeshInstanced
             outDir = Arg(args, "-previewOut") ?? Path.GetFullPath("Logs/preview");
@@ -168,6 +169,7 @@ namespace Rally.Editor
                         if (mud) { MudPlan(); step = 30; return; }   // -previewMud: launches on each surface, no other shots
                         if (continuity) { step = 50; return; }   // -previewContinuity: the road survey once the overlays are in
                         if (signSurvey) { step = 50; return; }   // -previewSigns: the sign post survey once the overlays are in
+                        if (profileSurvey) { step = 50; return; }   // -previewProfile: the long-section survey once the overlays are in (PreviewProfile.cs)
                         if (tyreSurvey) { step = 50; return; }   // -previewTyres: the tyre / drawn road survey once the overlays are in
                         if (embankSurvey) { step = 50; return; }   // -previewEmbank: the road body survey once the overlays are in (PreviewEmbank.cs)
                         Plan();
@@ -388,6 +390,7 @@ namespace Rally.Editor
             if (lookSpots != null || poseSpec != null || carAtSpec != null) { if (lookSpots != null) LookShots(lookSpots); PoseShots(rig); return; }
             if (seams) { SeamReport(); return; }
             if (continuity) { ContinuityReport(); return; }
+            if (profileSurvey) { ProfileReport(); if (!tyreSurvey && !embankSurvey) return; }
             if (tyreSurvey) { TyreReport(); return; }
             if (embankSurvey) { EmbankReport(); return; }
             if (signSurvey) { SignReport(); return; }

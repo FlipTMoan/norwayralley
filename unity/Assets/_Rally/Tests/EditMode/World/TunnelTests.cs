@@ -488,6 +488,47 @@ namespace Rally.Tests.World
         }
 
 
+        /// <summary>
+        /// Nygård, E18 at Gjerstad (owner 2026-12-14: "the tunnel ... is laid too high and blocks the crossing road"): a service road passes
+        /// under the E18's two carriageways through a 24 m <c>tunnel=yes layer=-1</c> way whose ends lie on the embankment (the DTM bridges
+        /// the underpass, as laser DTMs do). The tube took its portals' ground and stood 1.5 m under the E18, its roof through the road.
+        /// A road crossing over a tube without a shared node keeps the tube's crown <see cref="Tunnels.UnderpassRoof"/> under it; the
+        /// portals move down with it, the approaches meet them with no step, and the E18 keeps its level.
+        /// </summary>
+        [Test]
+        public void Underpass_UnderAnEmbankmentRoad_RoofStaysUnderTheRoad_PortalsDown_E18KeepsItsLevel()
+        {
+            // A 5.5 m embankment (top 101.5 m for |n − 1000| < 12) across a plain at 96 m to the south and rising ground at 100 m to the north
+            // (Nygård: the service road comes down from Gamle Sørlandske), so the ground outside the north portal is high too.
+            Func<double, double, float> bank = (e, n) => (float)(n >= 1000 ? 100 + 1.5 * math.saturate((1022 - n) / 10) : 96 + 5.5 * math.saturate((n - 978) / 10));
+            RoadWay Trunk(long id, double n)
+            {
+                var w = new RoadWay { Id = id }; w.Tags["highway"] = "trunk";
+                for (double e = RoadE - 400; e <= RoadE + 400; e += 10) w.Nodes.Add(new Utm33(e + 3, n));   // nodes off the service road's line
+                return w;
+            }
+            var south = Way(21, 700, 988, highway: "service"); var tube = Way(22, 988, 1012, "yes", "service", step: 12); var north = Way(23, 1012, 1300, highway: "service");
+            var (world, graph, lines, _) = MakeWorld(bank, Trunk(31, 995), Trunk(32, 1005), south, tube, north);
+            try
+            {
+                foreach (double n in new[] { 995.0, 1005.0 })
+                {
+                    Assert.IsTrue(graph.Nearest(new Utm33(RoadE, n), 3, RoadLayer.Tunnel, out var t) && t.Id == 22, $"the tube at N {n}");
+                    Assert.IsTrue(graph.Nearest(new Utm33(RoadE + 20, n), 3, RoadLayer.Ground, out var r) && (r.Id == 31 || r.Id == 32), $"the E18 at N {n}");
+                    float roof = t.RoadY + RoadConstants.TunnelCrown(t.Half);
+                    Assert.LessOrEqual(roof, r.RoadY - Tunnels.UnderpassRoof + 0.05, $"the tube's crown under the E18 at N {n}: floor {t.RoadY:0.00}, E18 {r.RoadY:0.00}");
+                    Assert.AreEqual(102.0, r.RoadY, 0.3, "the E18 keeps its level on the embankment (+ its mound)");
+                }
+                float southEnd = lines.Find(l => l.Id == 21).Samples[^1].RoadY, tubeStart = lines.Find(l => l.Id == 22).Samples[0].RoadY;
+                float northStart = lines.Find(l => l.Id == 23).Samples[0].RoadY, tubeEnd = lines.Find(l => l.Id == 22).Samples[^1].RoadY;
+                Assert.AreEqual(tubeStart, southEnd, 0.01f, "the south approach meets the portal");
+                Assert.AreEqual(tubeEnd, northStart, 0.01f, "the north approach meets the portal");
+                Assert.Less(tubeStart, 98f, "the south portal is down at the underpass, not on the embankment");
+                Assert.Less(tubeEnd, 98f, "the north portal too, under the rising ground there (the approach comes down to it)");
+            }
+            finally { world.Dispose(); }
+        }
+
         /// <summary>The inside weight (Tunnels.InsideWeight) of the nearest tube sample's segment to (e, n), interpolated as the ribbon does.</summary>
         static float WeightAt(List<RoadPolyline> lines, double n, double e = RoadE, params long[] ids)
         {
