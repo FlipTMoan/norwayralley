@@ -146,6 +146,8 @@ def manifest(raw, out):
         sources["dtm10"] = "Kartverket DTM 10 UTM33 2021, " + open(os.path.join(raw, "dtm10", "DONE")).read().strip()
     if os.path.exists(os.path.join(raw, "nve-glacier", "DONE")):   # bake_osm.py --glaciers / bake_farice.py --nve
         sources["nveglacier"] = "NVE glacier outlines 2018-19 (Bre2 layer 15), " + open(os.path.join(raw, "nve-glacier", "DONE")).read().strip()
+    if os.path.isdir(os.path.join(raw, "s2cal")):   # bake/s2cal: ground palette calibration only, no imagery in the bundle
+        sources["s2cal"] = "Contains modified Copernicus Sentinel data 2023-2025 (Sentinel-2 L2A, Element84 Earth Search; ground colour calibration only)"
     pbf = os.path.join(raw, "osm", "norway-latest.osm.pbf")
     if os.path.exists(pbf):
         sources["osm"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(os.path.getmtime(pbf)))

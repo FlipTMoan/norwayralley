@@ -41,6 +41,8 @@ the game falls back to an estimate or a default when a live service does not ans
 | Routes between START and FINISH | **OSRM** (router.project-osrm.org; foot / bike: routing.openstreetmap.de) on OpenStreetMap data | ODbL data | live |
 | Route map tiles (CHOOSE ROUTE) | **OpenStreetMap** tile server, drawn with Leaflet | ODbL / CC BY-SA tiles | live |
 | Stars | **Yale Bright Star Catalogue**, 5th ed. (Hoffleit & Warren 1991, NASA HEASARC) | public, credited | in the build |
+| Famous landmarks' 3D shapes (Nidarosdomen, Akershus, Ishavskatedralen …): building:part outlines and heights, city walls | **© OpenStreetMap contributors** (extract of 2026-12-08), reviewed and corrected from SNL, Wikipedia and reference photos | ODbL | in the build (code: no download, nothing fetched at run time) |
+| Ground colour calibration (no imagery in the game): median surface colour per land class, region and month | **Contains modified Copernicus Sentinel data 2023–2025** (Sentinel-2 L2A, read as small windows from Element84 Earth Search), classes from SR16 © NIBIO and © OpenStreetMap contributors | Copernicus open licence (attribution) | offline tool `bake/s2cal/`, nothing shipped |
 | Sun and moon positions, moon phase | computed (astronomical formulas) | — | in the game |
 | Friends rooms (signalling only) | public **PeerJS** server | — | live |
 
@@ -502,6 +504,8 @@ does not read the pre-baked map data bundle (the Unity version does; owner 2026-
 - Glaciers (Unity game, data bundle): *Inneholder data under norsk lisens for offentlige data (NLOD) tilgjengeliggjort av
   NVE* (Norges vassdrags- og energidirektorat), glacier inventory 2018–19 (Bre2).
 - Weather (Unity game): **MET Norway** Locationforecast, CC BY 4.0.
+- Ground colours (Unity game) calibrated against Sentinel-2: *Contains modified Copernicus Sentinel data 2023–2025* (ESA / EU Copernicus programme); only per-class
+  reference colours are derived (`bake/s2cal/`), no imagery is shipped or drawn.
 - Stars (Unity game): **Yale Bright Star Catalogue**, 5th ed. (Hoffleit & Warren 1991), via NASA HEASARC.
 - Route map: **Leaflet** with **OpenStreetMap** tiles (© OpenStreetMap contributors); friends rooms: **PeerJS**.
 - Scene packaging: the bundled **3d_terrain** project.

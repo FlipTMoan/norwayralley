@@ -1,0 +1,25 @@
+{
+ "_note": "Sentinel-2 palette calibration sample areas (plan_20261214_sentinel2_calibration §3). Centre lon/lat; window 3x3 km in EPSG:25833 at 10 m.",
+ "areas": [
+  {"id": "hedmarken",      "region": "south",     "lon": 11.10, "lat": 60.82},
+  {"id": "telemark",       "region": "south",     "lon": 9.10,  "lat": 59.35},
+  {"id": "lindesnes",      "region": "south",     "lon": 7.05,  "lat": 58.00},
+  {"id": "aurland",        "region": "west",      "lon": 7.18,  "lat": 60.90},
+  {"id": "sorfjord",       "region": "west",      "lon": 6.65,  "lat": 60.20},
+  {"id": "geiranger",      "region": "west",      "lon": 7.10,  "lat": 62.10},
+  {"id": "jaeren",         "region": "west",      "lon": 5.65,  "lat": 58.75},
+  {"id": "hardangervidda", "region": "mountains", "lon": 7.60,  "lat": 60.40},
+  {"id": "sognefjellet",   "region": "mountains", "lon": 7.95,  "lat": 61.55},
+  {"id": "dovrefjell",     "region": "mountains", "lon": 9.30,  "lat": 62.25},
+  {"id": "jostedal",       "region": "mountains", "lon": 7.10,  "lat": 61.68},
+  {"id": "stjordal",       "region": "trondelag", "lon": 10.95, "lat": 63.47},
+  {"id": "roros",          "region": "trondelag", "lon": 11.40, "lat": 62.58},
+  {"id": "namdalen",       "region": "trondelag", "lon": 12.10, "lat": 64.45},
+  {"id": "saltfjellet",    "region": "nordland",  "lon": 15.40, "lat": 66.65},
+  {"id": "helgeland",      "region": "nordland",  "lon": 12.70, "lat": 65.90},
+  {"id": "lofoten",        "region": "nordland",  "lon": 13.05, "lat": 67.95},
+  {"id": "lyngen",         "region": "finnmark",  "lon": 20.10, "lat": 69.55},
+  {"id": "kautokeino",     "region": "finnmark",  "lon": 23.05, "lat": 69.00},
+  {"id": "varanger",       "region": "finnmark",  "lon": 29.70, "lat": 70.10}
+ ]
+}

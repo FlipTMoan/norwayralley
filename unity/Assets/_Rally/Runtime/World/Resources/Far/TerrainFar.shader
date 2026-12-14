@@ -28,6 +28,7 @@ Shader "Rally/TerrainFar"
         float4 _FarLines;       // tree line (m), unused (the snow line is the global _SnowLineM), curvature (1 - k) / 2R, sample spacing (m)
         float _HeightFogBase;
         float4 _HeightFog;
+        float _RallyHeightFogThin;   // the weather's thinning of the height fog, 0 (unset) … 1 (SkyAndTime, Core/AirLook.HeightFogThin)
 
         float FarHeight(float2 wxz)
         {
@@ -123,12 +124,12 @@ Shader "Rally/TerrainFar"
                 // Below the tree line the forest canopy as the near terrain draws it past its trees (TerrainClipmap crownFar):
                 // spruce / pine dark blue-green, the birch belt lighter towards the line; above it olive heath with pale lichen,
                 // rock on steep faces and on the highest ground.
-                float3 conifer = float3(0.035, 0.060, 0.030), birch = float3(0.085, 0.115, 0.045);
+                float3 conifer = float3(0.026, 0.046, 0.025), birch = float3(0.043, 0.080, 0.045);   // Sentinel-2 calibrated 2026-12-14 (was 0.035,0.060,0.030 / 0.085,0.115,0.045)
                 float belt = smoothstep(tree - 300, tree - 30, y + (n1 - 0.5) * 160);
                 float3 forest = lerp(conifer, birch, belt) * (0.8 + 0.4 * n2);
                 float open = smoothstep(tree - 40, tree + 80, y + (n1 - 0.5) * 180);
-                float3 heath = lerp(float3(0.15, 0.15, 0.085), float3(0.22, 0.22, 0.17), n2) * (0.9 + 0.2 * n3);
-                float3 rock = float3(0.19, 0.19, 0.18) * (0.8 + 0.4 * n1);
+                float3 heath = lerp(float3(0.096, 0.096, 0.059), float3(0.140, 0.141, 0.119), n2) * (0.9 + 0.2 * n3);
+                float3 rock = float3(0.134, 0.130, 0.109) * (0.8 + 0.4 * n1);   // heath and rock: Sentinel-2 calibrated 2026-12-14 (were 0.15..0.22 / 0.19)
                 float3 albedo = lerp(forest, heath, open);
                 float rockW = saturate(saturate((slope - 0.22) * 4) + open * saturate((y - tree - 450 + (n3 - 0.5) * 300) / 500) * 0.7);
                 albedo = lerp(albedo, rock, rockW);
@@ -155,7 +156,7 @@ Shader "Rally/TerrainFar"
                 float dist = distance(i.positionWS, _WorldSpaceCameraPos);
                 float viewZ = max(-TransformWorldToView(i.positionWS).z - _ProjectionParams.y, 0);
                 color = MixFog(color, ComputeFogFactorZ0ToFar(viewZ));
-                float heightFog = 1 - exp(-_HeightFog.a * dist * saturate(1 - (y - _HeightFogBase) / 250));
+                float heightFog = 1 - exp(-_HeightFog.a * (1 - saturate(_RallyHeightFogThin)) * dist * saturate(1 - (y - _HeightFogBase) / 250));
                 color = lerp(color, unity_FogColor.rgb, saturate(heightFog));
                 return half4(color, 1);
             }

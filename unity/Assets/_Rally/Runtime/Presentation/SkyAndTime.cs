@@ -48,6 +48,7 @@ namespace Rally.Presentation
         [Tooltip("Link &mist=0..1: forces the slope mist (null: the weather decides)")] public float? MistForced;
         [Tooltip("The camera is in a tunnel (GameController): no cloud shadows, no mist")] public bool Sheltered;
         [Tooltip("The style's bloom intensity (GameController sets it from the world style); 0 leaves the bloom alone")] public float BloomIntensity;
+        [Tooltip("The ground fog lying now, 0..1 (GameController.GroundFog): the low haze of the height fog keeps at least this share")] public float GroundFogNow;
 
         /// <summary>The northern lights now (<see cref="Rally.Core.Aurora"/>).</summary>
         public AuroraState Aurora { get; private set; }
@@ -88,7 +89,8 @@ namespace Rally.Presentation
             StarRotationId = Shader.PropertyToID("_StarRotation"), MoonId = Shader.PropertyToID("_Moon"), MoonLightId = Shader.PropertyToID("_MoonLight"),
             AuroraId = Shader.PropertyToID("_Aurora"), Aurora2Id = Shader.PropertyToID("_Aurora2"),
             CloudNoiseId = Shader.PropertyToID("_CloudShadowNoise"), CloudShadowId = Shader.PropertyToID("_CloudShadowParams"), CloudShadow2Id = Shader.PropertyToID("_CloudShadowParams2"),
-            MistId = Shader.PropertyToID("_MistParams"), AtmoFogId = Shader.PropertyToID("_AtmoFog"), AtmoLookId = Shader.PropertyToID("_AtmoLook");
+            MistId = Shader.PropertyToID("_MistParams"), AtmoFogId = Shader.PropertyToID("_AtmoFog"), AtmoLookId = Shader.PropertyToID("_AtmoLook"),
+            HeightFogThinId = Shader.PropertyToID("_RallyHeightFogThin");
         /// <summary>The cloud-shadow noise repeats every this many metres (one texture; a second scale breaks the repeat).</summary>
         const float CloudPeriodM = 16384f;
         /// <summary>Slope mist: optical depth per metre in the middle of a full band (~250 m to see through).</summary>
@@ -183,6 +185,9 @@ namespace Rally.Presentation
                 RenderSettings.reflectionIntensity = s.Reflection;
             }
             RenderSettings.fogColor = s.FogColor;
+            // The style's low haze over fjords and valley floors follows the water in the air (Core/AirLook.HeightFogThin): thin on a
+            // clear dry day, full in humid, misty or foggy weather (before 2026-12-14 it was the same in every weather).
+            Shader.SetGlobalFloat(HeightFogThinId, AirOff ? 0f : AirLook.HeightFogThin(Weather, GroundFogNow));
             bool aerial = UpdateAir(s);
             // Clear air while the far terrain draws; with the aerial perspective the URP fog keeps only the weather's haze.
             if (DayFogDensity > 0f) RenderSettings.fogDensity = FarView.FogDensity(DayFogDensity, s.FogDensityScale, FarView.Active, aerial);

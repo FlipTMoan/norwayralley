@@ -1607,3 +1607,17 @@
 - Moving the camera 100–350 m to improve a sky-line fit put it into a harbour, a roof, a forest or behind a cliff edge: the far
   sky line hardly changes but the near field is lost. Rule: keep the photo's own spot unless the fit is far better (≤ 0.6×).
 - Commons CirrusSearch (geosearch/search) answered "too busy" and 429 for ~1.5 h; budget for it and fetch metadata in batches.
+## 2026-12-14 — look vs photos: the "ground fog" in the report was another fog, and variants in one run
+- The report blamed `Core/GroundFog` for the white band over fjords on clear mornings. The render log showed no ground-fog field
+  was built for those views, and the rule gives 0 at a 36° sun: the band was the style's static height fog (`WorldStyleSO`
+  HeightFogDensity, the same in every weather). Rule: before tuning the suspect, check in the run's own log that it fired.
+- One lock slot rendered all views plus 11 variants each (extra Volume for exposure offsets, TEMP shader globals for sky gain /
+  saturation, the height-fog global) in the clone: a whole calibration curve per view from one ~45 min job instead of a job per
+  guess. The lock queue (2 h wait) is the cost to plan around, not the render.
+
+## 2026-12-14 — Sentinel-2 palette: RebuildArt without a GPU, and whole-file copies over shared shaders
+- `SceneBuilder.RebuildArt` under `-batchmode -nographics` regenerated the ground PNGs correctly but re-baked the tree
+  impostors (`Settings/Trees/*_impostor.asset`) as blank white cards: far trees showed as white squares. Rule: rebuild art
+  with graphics (no `-nographics`), or copy back only the files you meant to regenerate and diff the rest.
+- Another agent copied whole shader files over the shared tree and my palette constants vanished. Rule: in a shared tree,
+  edit with exact replacements, never whole-file copies, and before reporting, grep for your own edits once more.

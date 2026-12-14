@@ -14,6 +14,11 @@ namespace Rally.Core
         public float Land, Water;
         /// <summary>Wind (calm 1 … strong 0), rain (dry 1), humidity, clear sky, time of day (night → dawn 1, burnt off 0), season, steam over water.</summary>
         public float Calm, Dry, Humid, Clear, Time, Season, Steam;
+        /// <summary>Did fog form this night (<see cref="GroundFog.Formed"/>, seeded by the date and the place: 0 most nights, 0.5..1 on a
+        /// foggy one); 1 where not asked (the physics alone).</summary>
+        public float Formed;
+        /// <summary>How far from the camera the fog is drawn (m) and its opacity cap (<see cref="GroundFog.ReachM"/>, <see cref="GroundFog.MaxAlpha"/>).</summary>
+        public float ReachM, MaxAlpha;
         /// <summary>A link's <c>&amp;fog=</c> set both amounts.</summary>
         public bool Forced;
 
@@ -58,9 +63,72 @@ namespace Rally.Core
             return 1f - Smooth(10f, 13f, solarHour);
         }
 
+        /// <summary>
+        /// The amount at a moment and a place (what the game asks): the weather rule below, times whether fog formed this night at
+        /// all (<see cref="Formed"/>: most calm clear mornings stay clear; MET's own fog forecast always counts), capped at
+        /// <see cref="MaxAmount"/>, with the draw reach and the opacity cap for the sun's height.
+        /// </summary>
+        public static GroundFogState Amount(in WeatherState w, float sunAltDeg, DateTime utc, double latDeg, double lonDeg)
+        {
+            float solar = SolarHour(utc, lonDeg);
+            var s = Amount(w, sunAltDeg, solar, OsloTime.ToLocal(utc).DayOfYear, latDeg);
+            s.Formed = Formed(utc, latDeg, lonDeg, w.Humidity);
+            float met = Mathf.Clamp01(w.Fog) * s.Calm * s.Dry;
+            float land = Mathf.Max(s.Land * s.Formed, met);
+            // Steam fog / frost smoke from a known forecast temperature is physics, not chance; from the climate guess it is one of the
+            // night's chances like the land's fog.
+            float steam = float.IsNaN(w.TempC) ? s.Steam * s.Formed : s.Steam;
+            s.Land = Mathf.Min(land, MaxAmount);
+            s.Water = Mathf.Min(Mathf.Max(land, steam), MaxAmount);
+            s.ReachM = ReachM(sunAltDeg);
+            s.MaxAlpha = MaxAlpha(sunAltDeg);
+            return s;
+        }
+
+        /// <summary>The amount never goes over this (a thin layer the road and the far shore stay readable through).</summary>
+        public const float MaxAmount = 0.85f;
+
+        /// <summary>
+        /// The chance that radiation fog forms on a given night when the weather allows it: about one night in three when the humidity is
+        /// not known (the climate and the chosen skies), one in five in dry air up to two in three in near-saturated air (MET's
+        /// relative humidity at dawn).
+        /// </summary>
+        public static float Chance(float humidity)
+        {
+            if (float.IsNaN(humidity) || humidity <= 0.01f) return 0.35f;
+            return Mathf.Lerp(0.2f, 0.65f, Smooth(0.8f, 0.97f, humidity));
+        }
+
+        /// <summary>
+        /// Whether fog formed this night, seeded (the same for everyone at a place and date, as a friends room sees it): 0 on a clear
+        /// night, 0.5..1 (how thick) on a foggy one, with the odds of <see cref="Chance"/>. One draw per night (the evening and the
+        /// following morning share it: the key is the solar date of the morning) and per ~55 km cell (0.5° of latitude, 1° of longitude).
+        /// </summary>
+        public static float Formed(DateTime utc, double latDeg, double lonDeg, float humidity)
+        {
+            float solar = SolarHour(utc, lonDeg);
+            var day = utc.AddHours(solar - utc.TimeOfDay.TotalHours).Date;     // the solar date
+            if (solar >= 12f) day = day.AddDays(1);                              // an evening belongs to the next morning
+            ulong key = (ulong)(day.Year * 400 + day.DayOfYear);
+            key = key * 1000003UL + (ulong)(long)Math.Floor(latDeg * 2.0 + 1000.0);
+            key = key * 1000003UL + (ulong)(long)Math.Floor(lonDeg + 1000.0);
+            var r = new RallyRandom(key * 0x9E3779B97F4A7C15UL + 0x5EEDF06UL);
+            r.NextU64(); r.NextU64();
+            float u = r.NextFloat(), thick = r.NextFloat();
+            return u < Chance(humidity) ? Mathf.Lerp(0.5f, 1f, thick) : 0f;
+        }
+
+        /// <summary>How far from the camera the fog is drawn (m): 4 km at night and dawn, 1.5 km once the sun is up 12° (morning fog
+        /// lingers in the hollows near the road, the far shore is clear).</summary>
+        public static float ReachM(float sunAltDeg) => Mathf.Lerp(4000f, 1500f, Smooth(0f, 12f, sunAltDeg));
+
+        /// <summary>The fog's opacity cap: 0.7 in the dark and at dawn, 0.45 in the sun (it is thinning then).</summary>
+        public static float MaxAlpha(float sunAltDeg) => Mathf.Lerp(0.7f, 0.45f, Smooth(2f, 15f, sunAltDeg));
+
+        /// <summary>The weather rule alone (the physics; <see cref="Formed"/> = 1, no caps): tests, and the amount before the night's chance.</summary>
         public static GroundFogState Amount(in WeatherState w, float sunAltDeg, float solarHour, int dayOfYear, double latDeg)
         {
-            var s = new GroundFogState();
+            var s = new GroundFogState { Formed = 1f, ReachM = ReachM(sunAltDeg), MaxAlpha = MaxAlpha(sunAltDeg) };
             float wind = float.IsNaN(w.WindMs) ? 3f : w.WindMs;
             s.Calm = 1f - Smooth(1.5f, 4f, wind);
             s.Dry = 1f - Smooth(0.1f, 1f, w.PrecipMmH);
@@ -75,7 +143,8 @@ namespace Rally.Core
             s.Land = Mathf.Max(s.Land, w.Fog * s.Calm * s.Dry);   // MET's own fog forecast
             float air = float.IsNaN(w.TempC) ? ClimateTempC(dayOfYear, solarHour, latDeg) : w.TempC;
             float calmSteam = 1f - Smooth(2f, 6f, wind);
-            s.Steam = Smooth(6f, 14f, WaterTempC(dayOfYear) - air) * calmSteam * s.Dry * (1f - 0.6f * Smooth(10f, 30f, sunAltDeg));
+            // Steam fog thins as the sun climbs and is gone at midday (the far shore stays clear).
+            s.Steam = Smooth(6f, 14f, WaterTempC(dayOfYear) - air) * calmSteam * s.Dry * (1f - Smooth(8f, 25f, sunAltDeg));
             s.Water = Mathf.Max(s.Land, s.Steam);
             return s;
         }
@@ -97,7 +166,7 @@ namespace Rally.Core
         }
 
         /// <summary>The forced state: both amounts at <paramref name="amount"/>.</summary>
-        public static GroundFogState Force(float amount) => new GroundFogState { Land = amount, Water = amount, Forced = true };
+        public static GroundFogState Force(float amount) => new GroundFogState { Land = amount, Water = amount, Forced = true, Formed = 1f, ReachM = 6000f, MaxAlpha = 0.8f };
 
         static float Smooth(float a, float b, float x)
         {

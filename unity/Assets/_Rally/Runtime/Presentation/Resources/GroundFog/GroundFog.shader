@@ -5,7 +5,8 @@
 // of the fog field (World/GroundFogField: R land source, G water source, B pool base − origin height, A thickness H).
 // Water is transparent and writes no depth: a ray that ends under the pool base (a lake bed) stops at the base (the
 // surface). Patches are value noise fixed in UTM, drifting with the wind (_GroundFogNoise). Capped (_GroundFogAmount.w)
-// so the road stays readable. All maths bounded: a NaN here would bloom over the screen. WebGL 2 / WebGPU, target 3.5.
+// so the road stays readable, and drawn only within a reach of the camera (_GroundFogReach: ~1.5 km in the sun, so the far
+// shore stays clear by day). All maths bounded: a NaN here would bloom over the screen. WebGL 2 / WebGPU, target 3.5.
 Shader "Hidden/Rally/GroundFog"
 {
     SubShader
@@ -28,6 +29,7 @@ Shader "Hidden/Rally/GroundFog"
             TEXTURE2D(_GroundFogField); SAMPLER(sampler_GroundFogField);
             float4 _GroundFogRect;     // world x, z of the field's south-west corner, 1 / size (m), origin height (m)
             float4 _GroundFogAmount;   // land amount, water amount, density at the base per metre at full fog, alpha cap
+            float4 _GroundFogReach;    // x how far from the camera the fog is drawn (m; Core/GroundFog.ReachM: short by day), 0 = 6 km
             float4 _GroundFogNoise;    // noise domain offset x, z (UTM of the world origin mod 8192, minus the wind's drift)
             float3 _SunDir, _SunColor; // SkyAndTime
             float4 _GroundFogColor;    // the scene's fog colour, linear (GameController: RenderSettings.fogColor)
@@ -71,9 +73,9 @@ Shader "Hidden/Rally/GroundFog"
                 float2 q = xz + _GroundFogNoise.xy;
                 q -= floor(q / 8192) * 8192;
                 float n = 0.65 * Noise(q, 256) + 0.35 * Noise(q + 517, 64);
-                float t = lerp(0.8, 0.3, s);                       // more of the ground covered as the fog thickens
-                float patch = smoothstep(t - 0.15, t + 0.15, n);
-                return float2(_GroundFogAmount.z * sqrt(s) * patch, f.w * (0.6 + 0.8 * n));
+                float t = lerp(0.82, 0.45, s);                     // more of the ground covered as the fog thickens, never all of it
+                float patch = smoothstep(t - 0.12, t + 0.12, n);
+                return float2(_GroundFogAmount.z * sqrt(s) * patch, min(f.w * (0.6 + 0.8 * n), 30));   // a low layer: at most ~30 m thick
             }
 
             // ∫ e^-(y − base)/H along a → b (y under the base counts as the base).
@@ -100,7 +102,8 @@ Shader "Hidden/Rally/GroundFog"
                 float3 ray = p - c;
                 float dist = length(ray);
                 float3 dir = ray / max(dist, 1e-4);
-                dist = sky ? 3000 : min(dist, 6000);
+                float reach = _GroundFogReach.x > 1 ? min(_GroundFogReach.x, 6000) : 6000;
+                dist = min(sky ? 3000 : dist, reach);
                 p = c + dir * dist;
                 float4 fp = Field(p.xz);
                 if (p.y < fp.z && c.y > fp.z) dist *= saturate((c.y - fp.z) / max(c.y - p.y, 1e-3));   // a lake bed under the water: stop at the surface

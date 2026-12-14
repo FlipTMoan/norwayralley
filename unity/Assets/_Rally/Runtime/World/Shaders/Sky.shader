@@ -283,6 +283,16 @@ Shader "Rally/Sky"
                 float3 col;
                 [branch] if (lut) col = AtmoSkyView(dir, sun) * _AtmoParams.z * _Exposure;
                 else col = Atmosphere(dir, sun) * _SunColor * _Exposure;
+                // The clear day sky as photos of Norway show it (tasks/report_20261214_scenic_compare.md item 3): the LUT's sky came out pale
+                // cyan after ACES (too bright, so the shoulder washed the blue out). By day under a clear or broken sky: a little darker,
+                // more saturated and a touch bluer; dusk, night and the overcast deck keep the LUT's colour.
+                {
+                    float clearDay = saturate(_SkyDay) * smoothstep(-0.05, 0.25, sun.y) * (1 - overcast) * (1 - 0.8 * saturate(_Clouds.x));   // weaker under broken cloud
+                    float3 tuned = col * float3(0.56, 0.60, 0.66);
+                    float lq = dot(tuned, float3(0.2126, 0.7152, 0.0722));
+                    tuned = max(lq + (tuned - lq) * 1.5, 0);
+                    col = lerp(col, tuned, clearDay);
+                }
                 // Sun disc, dimmed by the atmosphere along the view.
                 float sunDot = dot(dir, sun);
                 col += _SunColor * smoothstep(1 - _SunSize * 2, 1 - _SunSize * 0.5, sunDot) * 8 * saturate(sun.y * 4 + 0.2) * (1 - 0.6 * veil);

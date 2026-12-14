@@ -76,6 +76,26 @@ namespace Rally.Core
             return m;
         }
 
+        /// <summary>
+        /// How much of the style's height fog (the low haze over fjords and valley floors, WorldStyleSO.HeightFogDensity: TerrainClipmap,
+        /// TerrainFar, trees and plants) the weather takes away, 0 (all of it shows) … 1 (none). The haze is water in the air: little in
+        /// clear dry air (the aerial perspective draws the clear air's own haze), the full amount in near-saturated air, under a low
+        /// deck, in rain, in fog weather and when ground fog lies (<paramref name="groundFog"/>, Core/GroundFog). Unknown humidity
+        /// (the chosen skies, the climate): a light haze, a little more under a low deck.
+        /// </summary>
+        public static float HeightFogThin(in WeatherState w, float groundFog = 0f)
+        {
+            float humid = float.IsNaN(w.Humidity) ? 0.2f : Smooth(0.6f, 0.97f, w.Humidity);
+            float haze = Mathf.Max(humid, 0.7f * Smooth(0.3f, 0.95f, w.Low));
+            haze = Mathf.Max(haze, Mathf.Clamp01(w.Fog));
+            if (w.PrecipMmH > 0.2f) haze = Mathf.Max(haze, 0.6f);
+            haze = Mathf.Max(haze, Mathf.Clamp01(groundFog));
+            return 1f - Mathf.Clamp(haze, MinHeightFog, 1f);
+        }
+
+        /// <summary>The least share of the style's height fog any weather keeps (the far valleys never quite lose their haze).</summary>
+        public const float MinHeightFog = 0.15f;
+
         /// <summary>Temperature minus dew point (°C) by the Magnus formula; with no temperature, ~1 °C per 5 % of humidity under 100 %.</summary>
         public static float DewPointSpread(float tempC, float rh)
         {

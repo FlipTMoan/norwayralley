@@ -25,8 +25,14 @@ namespace Rally.Core
         public float SkyDay;
         /// <summary>Stops the sky is taken down to make up for half the post exposure: the night sky stays dark while the ground is lifted.</summary>
         public float SkyDim;
-        /// <summary>Scene brightness as a camera exposure value (noon ~14, civil dusk ~5, night −1) and the post exposure (stops) that keeps night readable.</summary>
+        /// <summary>Scene brightness as a camera exposure value (noon ~14, civil dusk ~5, night −1) and the post exposure (stops): the
+        /// larger of the night's lift (<see cref="NightExposure"/>) and the eye's adaptation to a dull day (<see cref="DayAdapt"/>).</summary>
         public float ExposureEv, PostExposure;
+        /// <summary>The two parts of <see cref="PostExposure"/> (stops): the night rule (as before 2026-12-14) and the day adaptation
+        /// under cloud and in twilight (SceneLook.DayAdaptation).</summary>
+        public float NightExposure, DayAdapt;
+        /// <summary>The scene's key light (sun on a typical surface plus the sky's ambient, luminance), which the day adaptation meters.</summary>
+        public float KeyLight;
         /// <summary>Dipped headlights are always on (Norwegian law); their beams only show when it is dark enough.</summary>
         public bool HeadlightBeams;
         /// <summary>Scale of the sky's reflections (water, car paint): they must not shine with a noon sky at night.</summary>
@@ -80,7 +86,7 @@ namespace Rally.Core
             float e15 = Mathf.Pow(e, 1.5f);
             c.Direct = 1f - 0.9f * e15;
             c.Shadow = 1f - 0.85f * e15;
-            c.Ambient = 1f - 0.3f * e * e;
+            c.Ambient = 1f - 0.15f * e * e;   // a cloud deck is a bright diffuse source: the shade under it is only a little darker than a clear sky's
             c.Greying = 0.7f * e;
             c.ExposureShift = -1.5f * e15;
             return c;
@@ -119,6 +125,13 @@ namespace Rally.Core
         public const float BeamsBelowEv = 9f;
         /// <summary>Post exposure at most this many stops up at night: dark but readable.</summary>
         public const float MaxPostExposure = 2.8f;
+        /// <summary>Day adaptation (the eye / a camera's auto exposure under cloud and in twilight): this share of the stops the key light
+        /// is under a clear noon's, at most <see cref="MaxDayAdapt"/> stops, fading out between civil and nautical twilight (night unchanged).</summary>
+        public const float AdaptShare = 0.9f, MaxDayAdapt = 2.7f;
+        /// <summary>Stops under a clear noon that are not adapted to (a clear morning, a hazy day: the look keeps its own light).</summary>
+        public const float AdaptDeadband = 0.15f;
+        /// <summary>The key light's weights: the sun's share (a typical surface's cosine and its shadows) and the ambient's.</summary>
+        const float KeySun = 1.6f;
 
         static readonly Color NightFog = new Color(0.030f, 0.038f, 0.062f);
         static readonly Color TwilightWarm = new Color(0.95f, 0.58f, 0.36f);
@@ -211,8 +224,12 @@ namespace Rally.Core
             s.FogDensityScale = 1f + FogThickening * Mathf.Clamp01(weather.Fog) + 0.25f * Mathf.Clamp01(weather.Low);
             s.Reflection *= cl.Ambient;
             s.ExposureEv += cl.ExposureShift;
-            s.PostExposure = Mathf.Clamp((13f - s.ExposureEv) * 0.2f, 0f, MaxPostExposure);
-            s.SkyDim = 0.5f * s.PostExposure;
+            s.NightExposure = Mathf.Clamp((13f - s.ExposureEv) * 0.2f, 0f, MaxPostExposure);
+            s.KeyLight = KeyLight(s.SunIntensity, s.SunColor, s.AmbientSky, s.AmbientEquator);
+            s.DayAdapt = DayAdaptation(s.KeyLight, el);
+            s.PostExposure = Mathf.Max(s.NightExposure, s.DayAdapt);
+            // The sky is taken down against the night's lift only: under cloud and in twilight it brightens with the land, as a camera sees it.
+            s.SkyDim = 0.5f * s.NightExposure;
             s.HeadlightBeams = s.ExposureEv < BeamsBelowEv;
             // Northern lights (Aurora.For: already faded by darkness and cloud): a little green light from the sky.
             s.Aurora = aurora >= 0f ? Mathf.Min(aurora, 1f) : 0f;   // NaN → 0
@@ -222,6 +239,32 @@ namespace Rally.Core
             s.AmbientGround += AuroraAmbient * (0.2f * a2);
             return s;
         }
+
+        /// <summary>The key light a camera meters: the sun on a typical surface (<c>KeySun</c> of its intensity, by its colour's luminance)
+        /// plus the luminance of the mean of the sky and horizon ambient.</summary>
+        public static float KeyLight(float sunIntensity, Color sunColor, Color ambientSky, Color ambientEquator)
+        {
+            float amb = 0.5f * (Lum(ambientSky) + Lum(ambientEquator));
+            return Mathf.Max(0f, KeySun * sunIntensity * Lum(sunColor) + amb);
+        }
+
+        /// <summary>The key light of a clear noon with the default palette (the reference the adaptation measures against).</summary>
+        public static readonly float ClearNoonKey = KeyLight(NoonIntensity, Color.white, DayPalette.Default.AmbientSky, DayPalette.Default.AmbientEquator);
+
+        /// <summary>
+        /// The eye's adaptation to a dull day (stops up): <see cref="AdaptShare"/> of the stops the key light is under a clear noon's (less a small
+        /// <see cref="AdaptDeadband"/>),
+        /// clamped to 0..<see cref="MaxDayAdapt"/>, and only while the sun is above about −9° (gone by nautical twilight, so the night
+        /// keeps its own rule: stars, lamps, headlights and the northern lights read as before). A clear day gives ~0.
+        /// </summary>
+        public static float DayAdaptation(float keyLight, float sunElDeg)
+        {
+            if (!(keyLight > 1e-4f)) keyLight = 1e-4f;
+            float stops = AdaptShare * (Mathf.Log(ClearNoonKey / keyLight, 2f) - AdaptDeadband);
+            return Mathf.Clamp(stops, 0f, MaxDayAdapt) * Smooth(-9f, -3f, sunElDeg);
+        }
+
+        static float Lum(Color c) => 0.2126f * c.r + 0.7152f * c.g + 0.0722f * c.b;
 
         /// <summary>Unit vector (Unity world: +z north, +x east, +y up) of an elevation and an azimuth clockwise from north, degrees.</summary>
         public static Vector3 Direction(float elevationDeg, float azimuthDeg)

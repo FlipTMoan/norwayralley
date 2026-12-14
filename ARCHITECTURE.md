@@ -1386,6 +1386,12 @@ All the rules are pure and tested in Core (`Weather.cs`, `CloudLook` in `SceneLo
 falls back to the season's climate (no forecast, failed request, breaker open for 60 s after a failure, date out of reach).
 Precipitation is stored in `WeatherState` but nothing draws it yet.
 
+**Look against photos** (2026-12-14, `tasks/report_20261214_scenic_compare.md`): `SceneLook` post exposure = max(night rule,
+day adaptation of the key light against a clear noon, ≤ 2.7 stops, off below −9°); `SkyDim` only against the night part.
+`AirLook.HeightFogThin(weather, groundFog)` → global `_RallyHeightFogThin` scales the style's height fog in TerrainClipmap,
+TerrainFar and Foliage.hlsl (0 when unset = old look). `GroundFog.Amount(w, sun, utc, lat, lon)` adds the night's seeded draw
+(`Formed`), caps (`MaxAmount`, `MaxAlpha`) and the draw reach (`ReachM` → `_GroundFogReach`).
+
 **Ground fog** (2026-12-11, `tasks/ground_fog_20261211.md`): `Core/GroundFog.Amount` (pure: wind, rain, MET relative humidity,
 cloud, solar hour and sun height, season, water − air temperature) gives a land and a water amount; `World/GroundFogField`
 builds an 8 km RGBA-half texture around the car in steps from the coarse tiles (DTM, LandcoverSplat cover class: bog, field,

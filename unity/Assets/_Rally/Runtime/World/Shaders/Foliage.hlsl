@@ -78,10 +78,13 @@ float RallyCarPush(float3 rootWS, out float2 away)
 // The terrain's height fog (TerrainClipmap: density × distance, thinning out 250 m above the base) for trees and verge plants,
 // so coastal and valley haze does not stop at the tree line. _RallyHeightFog = (density, base height), WorldStyleSO.
 float4 _RallyHeightFog;
+// The weather's thinning of the height fog (0: the style's full haze, also when unset; 1: none), SkyAndTime from
+// Core/AirLook.HeightFogThin: clear dry air has little low haze, humid, misty and foggy air the full amount.
+float _RallyHeightFogThin;
 float3 RallyHeightFog(float3 color, float3 positionWS)
 {
     float dist = distance(positionWS, _WorldSpaceCameraPos);
-    float f = 1 - exp(-_RallyHeightFog.x * dist * saturate(1 - (positionWS.y - _RallyHeightFog.y) / 250));
+    float f = 1 - exp(-_RallyHeightFog.x * (1 - saturate(_RallyHeightFogThin)) * dist * saturate(1 - (positionWS.y - _RallyHeightFog.y) / 250));
     return lerp(color, unity_FogColor.rgb, saturate(f));
 }
 #endif

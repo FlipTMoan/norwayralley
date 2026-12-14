@@ -57,6 +57,7 @@ Shader "Rally/TerrainClipmap"
         }
         float _Tiling, _RetroFlat, _HeightFogBase;
         float4 _HeightFog;
+        float _RallyHeightFogThin;   // the weather's thinning of the height fog, 0 (unset) … 1 (SkyAndTime, Core/AirLook.HeightFogThin)
 
         struct Attributes { float3 positionOS : POSITION; float2 uv : TEXCOORD0; };
         struct Varyings
@@ -386,9 +387,9 @@ Shader "Rally/TerrainClipmap"
                     float conifer = s0.r / max(s0.r + s0.g, 1e-3);
                     float stand = VNoise(wxz / 23 + 3.1) * 0.6 + VNoise(wxz / 7.3) * 0.4;
                     // Birch canopy through the leaf season (LeafSeason.hlsl, as the trees): autumn gold, then bare grey-brown twigs.
-                    float3 birch = lerp(float3(0.085, 0.115, 0.045), float3(0.20, 0.13, 0.02), _LeafSeason.z * RallyLeafColour(i.positionWS.y, (stand - 0.5) * 0.4));
+                    float3 birch = lerp(float3(0.043, 0.080, 0.045), float3(0.20, 0.13, 0.02), _LeafSeason.z * RallyLeafColour(i.positionWS.y, (stand - 0.5) * 0.4));
                     birch = lerp(birch, float3(0.09, 0.075, 0.07), RallyLeafBare(i.positionWS.y, (stand - 0.5) * 0.4));
-                    float3 canopy = lerp(birch, float3(0.035, 0.060, 0.030), conifer) * (0.75 + 0.5 * stand) * (0.9 + 0.2 * m1);
+                    float3 canopy = lerp(birch, float3(0.026, 0.046, 0.025), conifer) * (0.75 + 0.5 * stand) * (0.9 + 0.2 * m1);
                     albedo = lerp(albedo, canopy, crownFar * 0.9);
                 }
                 // Season: past the trees' 900 m draw distance a snowy forest still reads dark (crowns over the snow: spruce and
@@ -468,7 +469,7 @@ Shader "Rally/TerrainClipmap"
                 // Fog: URP distance fog, then a height fog that pools in the valleys.
                 float fogFactor = ComputeFogFactor(TransformWorldToHClip(i.positionWS).z);   // clip z from the world position: SV_Position.z here is window depth (no fog on WebGL 2)
                 color = MixFog(color, fogFactor);
-                float heightFog = 1 - exp(-_HeightFog.a * dist * saturate(1 - (i.positionWS.y - _HeightFogBase) / 250));
+                float heightFog = 1 - exp(-_HeightFog.a * (1 - saturate(_RallyHeightFogThin)) * dist * saturate(1 - (i.positionWS.y - _HeightFogBase) / 250));
                 color = lerp(color, unity_FogColor.rgb, saturate(heightFog));   // the scene's fog colour (night-dark at night), not a fixed day grey
                 return half4(color, 1);
             }

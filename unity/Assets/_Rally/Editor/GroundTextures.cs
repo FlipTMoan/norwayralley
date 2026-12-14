@@ -71,8 +71,33 @@ namespace Rally.Editor
         static Color Lerp(Color a, Color b, float t) => Color.Lerp(a, b, Mathf.Clamp01(t));
         static float S(float e0, float e1, float x) => Mathf.SmoothStep(0, 1, Mathf.InverseLerp(e0, e1, x));
 
-        /// <summary>One texel of one layer (sRGB colour) and its height 0..1.</summary>
-        static Color Sample(int layer, float u, float v, out float h)
+        /// <summary>
+        /// Sentinel-2 calibration (tasks/report_20261214_sentinel2_calibration.md §4, approved 2026-12-14): a linear gain per
+        /// layer that moves the layer's mean albedo to the satellite colour of its land class, at half the brightness step.
+        /// Grass, field, rock and bog only; the others matched or had no sample. Contains modified Copernicus Sentinel data 2023–2025.
+        /// </summary>
+        static readonly Color[] S2Gain =
+        {
+            new Color(0.733f, 0.732f, 2.041f),   // grass
+            Color.white, Color.white,
+            new Color(0.564f, 0.600f, 2.177f),   // field
+            new Color(0.666f, 0.689f, 0.670f),   // rock
+            Color.white,
+            new Color(0.510f, 0.766f, 1.879f),   // bog
+            Color.white, Color.white,
+        };
+
+        static Color Calibrated(int layer, Color c)
+        {
+            var g = S2Gain[layer];
+            float Ch(float x, float k) => Mathf.Clamp01(Mathf.LinearToGammaSpace(Mathf.GammaToLinearSpace(x) * k));
+            return new Color(Ch(c.r, g.r), Ch(c.g, g.g), Ch(c.b, g.b), c.a);
+        }
+
+        /// <summary>One texel of one layer (sRGB colour, after <see cref="S2Gain"/>) and its height 0..1.</summary>
+        static Color Sample(int layer, float u, float v, out float h) => Calibrated(layer, SampleRaw(layer, u, v, out h));
+
+        static Color SampleRaw(int layer, float u, float v, out float h)
         {
             switch (layer)
             {
