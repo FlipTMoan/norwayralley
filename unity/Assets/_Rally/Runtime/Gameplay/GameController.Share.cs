@@ -64,9 +64,11 @@ namespace Rally.Gameplay
             var r = resume.Value;
             resumeUtm = Proj.ToUtm(r.Pos);
             var xz = FloatingOrigin.ToWorldXZ(resumeUtm);
+            bool guided = true;
             if (r.Heading is double h) resumeYaw = ShareLinks.GridYaw(r.Pos, h);
             else if (!route.Free) resumeYaw = route.SampleAtDistance(route.Nearest(xz, 2000f).S).Yaw;
-            else resumeYaw = roads?.PoseNear(resumeUtm, 60)?.Yaw ?? route.StartPose().Yaw;
+            else { resumeYaw = roads?.PoseNear(resumeUtm, 60)?.Yaw ?? route.StartPose().Yaw; guided = false; }
+            SnapResume(guided ? (double2)CarSim.Forward(resumeYaw) : double2.zero);   // off the road: onto the nearest car road (GameController.StartHere.cs)
         }
 
         /// <summary>Where the car starts on this visit: the link's <c>at</c>, else the route's start line.</summary>
@@ -112,19 +114,22 @@ namespace Rally.Gameplay
             if (!linkRead || Time.unscaledTime < nextAddress) return;
             nextAddress = Time.unscaledTime + 1f;
             string current = BrowserDom.UrlParams();
-            string want = ShareLinks.Address(current, ShareLinks.Compose(link, ShareState(false)));
+            string want = ShareLinks.Address(current, ShareLinks.Compose(link, ShareState(false), !startHere));   // no link: no stage, never coordinates
             if (want.TrimStart('?') != current.TrimStart('?')) BrowserDom.UrlReplace(want);
         }
 
         /// <summary>SHARE: the full link with where the car stands to the clipboard, confirmed on the status line.</summary>
         void Share()
         {
+            // A located start (GameController.StartHere.cs): the stage is free drive where the car stands, never the browser's fix.
+            if (hereFix && car == null) { Say("WAIT FOR THE START TO LOAD, THEN SHARE", 2.5f); return; }
+            var l = hereFix ? ShareLinks.Parse(ShareLinks.Drive(Proj.ToLatLon(FloatingOrigin.ToUtm(car.State.Pos)))).Value : link;
             string page = BrowserDom.PageInfo().Split('\t')[0];
             var s = ShareState(true);
-            string url = page + ShareLinks.Compose(link, s);
+            string url = page + ShareLinks.Compose(l, s);
             BrowserDom.ClipboardWrite(url);
             Say(s.At != null ? "LINK COPIED: THIS ROUTE, CAR AND SETTINGS, STARTING WHERE THE CAR STANDS" : "LINK COPIED: THIS ROUTE, CAR AND SETTINGS", 4f);
-            RallyLog.Info("share: " + url);
+            RallyLog.Info(hereFix ? "share: link copied (where the car stands)" : "share: " + url);   // a located visit keeps its spot out of the LOG
         }
     }
 }

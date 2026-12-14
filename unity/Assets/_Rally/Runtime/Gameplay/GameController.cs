@@ -261,6 +261,7 @@ namespace Rally.Gameplay
             QualityFromLink(query);              // GameController.Quality.cs: &quality=auto|high|medium|low for this visit; &bench pins HIGH
             WildlifeFromLink(query);             // GameController.Wildlife.cs: &moose / &muskox / &reindeer / &bear / &wolf put animals standing in the road near the start, &rudolph red noses
             if (query.Contains("probe")) { FrameProbe.Begin(); ProbeLoop.Install(); }   // ?probe: every frame over 33 ms with its sections, in the log ("probe:")
+            AskWhereHere(query);                 // GameController.StartHere.cs: no stage link: free drive where the player is, once the browser says
             await LoadFromQuery(query);
         }
 
@@ -1197,6 +1198,7 @@ namespace Rally.Gameplay
         /// </summary>
         async Task CreateRoute()
         {
+            int gen = loadGeneration;
             await LoadWildlifeAreas();   // the official wildlife areas before any sector is planned (GameController.Wildlife.cs)
             switch (link.Kind)
             {
@@ -1235,13 +1237,13 @@ namespace Rally.Gameplay
                 }
                 default:
                 {
-                    var pose = roads.PoseNear(startArea, 400);
-                    var start = pose.HasValue
-                        ? new RoutePose { XZ = FloatingOrigin.ToWorldXZ(pose.Value.Position), Y = world.HeightAt(FloatingOrigin.ToWorldXZ(pose.Value.Position)), Yaw = pose.Value.Yaw }
-                        : new RoutePose { XZ = float2.zero, Y = world.HeightAt(float2.zero), Yaw = 0f };
-                    route = new RoadNetworkRoute(roads, start);
+                    // The nearest road a car may use, in its right-hand lane (GameController.StartHere.cs, owner 2026-12-14); none within
+                    // 4 km: the pin. Houses, posts and rails on the spot: CarController.Place.
+                    var snapped = await SnapFreeStart(gen);
+                    if (gen != loadGeneration) return;
+                    route = new RoadNetworkRoute(roads, snapped ?? new RoutePose { XZ = float2.zero, Y = world.HeightAt(float2.zero), Yaw = 0f });
                     flow.FreeDrive = true;
-                    if (pose.HasValue) { var ll = Proj.ToLatLon(pose.Value.Position); RallyLog.Info(FormattableString.Invariant($"free drive: starts at {ll.Lat:0.00000},{ll.Lon:0.00000}, {math.length(pose.Value.Position.Minus(startArea)):0} m from the pin")); }
+                    if (snapped != null) SettleHere();   // a located start: the link holds the road spot from now on
                     break;
                 }
             }
@@ -1422,6 +1424,7 @@ namespace Rally.Gameplay
             car.GearboxChanged += auto => { autoShift = auto; Hud?.SetGearbox(auto); Say("GEARBOX: MANUAL — Q/E to shift, G for automatic", 3f); };
             car.Learner = learner ? learnerProbe ??= LearnerProbe : null;   // GameController.Learner.cs
             car.SetRoute(route);
+            car.MayStand = world.CarMayDrive;   // Place: a car started on a car road is never moved off one (GameController.StartHere.cs)
             car.OnWaterEnter += p => world.Wake?.Add(new float2(p.x, p.z), 1f);
             tunnelShade = new TunnelShade(car.gameObject);
         }
@@ -1617,6 +1620,7 @@ namespace Rally.Gameplay
             UpdateTilt();            // GameController.Tilt.cs: STEERING: TILT, the phone's roll into the car's steer
             UpdateWheelForce();      // GameController.WheelForce.cs: the steering wheel's force feedback and recentring
             UpdateAddress();         // GameController.Share.cs: the address bar to the stage and settings, once a second
+            UpdateStartHere();       // GameController.StartHere.cs: the browser's answer to "where am I" on a link-less visit
             frames.Record(Time.unscaledDeltaTime);
             if (bench) Bench();
             UpdateQuality();         // GameController.Quality.cs: QUALITY AUTO
@@ -2580,7 +2584,7 @@ namespace Rally.Gameplay
             session.PeerLeave += (id, reason) => { if (reason == "timeout") Say("A player dropped (no answer for 5 s)", 4f); };
             if (!roomHooked) { roomHooked = true; flow.PhaseChanged += OnRoomPhase; }
             if (Ghosts != null) Ghosts.Session = session;
-            if (host && world != null) session.SendRoute(RoomRoute());
+            if (host && world != null && !(hereFix && !hereSettled)) session.SendRoute(RoomRoute());   // a located start: once its road spot is set (LoadHere sends it)
         }
 
         void ShowRoom(string text) => Hud?.ShowRoomStatus(text);
@@ -2638,9 +2642,10 @@ namespace Rally.Gameplay
         int loadGeneration;
         float loadStarted;
 
-        public async Task LoadFromQuery(string query)
+        public async Task LoadFromQuery(string query, bool here = false)
         {
-            RallyLog.Info($"stage: loading {query}");
+            string named = here ? "free drive where you are" : query;   // a located start never puts its coordinates in the LOG
+            RallyLog.Info($"stage: loading {named}");
             loadStarted = Time.realtimeSinceStartup;
             int gen = ++loadGeneration;
             flow.Reload();
@@ -2649,9 +2654,10 @@ namespace Rally.Gameplay
             // after that, or both worlds' texture arrays (~140 MB of CPU copies in WebGL) were alive at once and every stage
             // load grew the wasm heap (WebGL OOM, 2026-11-23).
             await Task.Yield();
-            if (gen != loadGeneration) { RallyLog.Info($"stage: {query} superseded by a newer stage"); return; }
+            if (gen != loadGeneration) { RallyLog.Info($"stage: {named} superseded by a newer stage"); return; }
             link = ShareLinks.Parse(query) ?? new ShareLinks.Link(ShareLinks.Kind.Free, DefaultStart, default, "driving", 0);
             anchor = Proj.ToUtm(link.A);
+            startHere = here || ShareLinks.StartsHere(query); hereFix = here; hereSettled = false;   // GameController.StartHere.cs
             ApplyLinkState(query);                 // GameController.Share.cs: car, gearbox, sliding, camera, sound and at= from the link (this visit only)
             FloatingOrigin.Set(startArea);         // the start pin (or the link's at=) is the scene origin until the car has driven 2 km
             PlaceSun(query);                       // the real sun at the start point for the TIME choice (GameController.Time.cs)
@@ -2670,13 +2676,13 @@ namespace Rally.Gameplay
             // A newer load (a route picked on the map, a room stage) may start while this one waits: only the newest goes
             // on, else both placed a car at the start (two cars drawn, 2026-11-22).
             await WaitUntil(() => gen != loadGeneration || world.IsLoaded(float2.zero));   // the car waits only here (CONVENTIONS / stream.js)
-            if (gen != loadGeneration) { RallyLog.Info($"stage: {query} superseded by a newer stage"); return; }
+            if (gen != loadGeneration) { RallyLog.Info($"stage: {named} superseded by a newer stage"); return; }
             await WaitUntil(() => gen != loadGeneration || StartRoadsArrived(), 20f);       // roads of the start tiles (Overpass may be slow or down)
-            if (gen != loadGeneration) { RallyLog.Info($"stage: {query} superseded by a newer stage"); return; }
+            if (gen != loadGeneration) { RallyLog.Info($"stage: {named} superseded by a newer stage"); return; }
             await WaitUntil(() => gen != loadGeneration || StartRoadsShown(), 15f);         // and drawn: shown once the neighbours' are (ShowRoads)
-            if (gen != loadGeneration) { RallyLog.Info($"stage: {query} superseded by a newer stage"); return; }
+            if (gen != loadGeneration) { RallyLog.Info($"stage: {named} superseded by a newer stage"); return; }
             await CreateRoute();
-            if (gen != loadGeneration) { RallyLog.Info($"stage: {query} superseded by a newer stage"); return; }
+            if (gen != loadGeneration) { RallyLog.Info($"stage: {named} superseded by a newer stage"); return; }
             PlanResume();                          // GameController.Share.cs: the car's pose at the link's at=
             // The start buffer (GameController.Streaming.cs): the route's first metres the measured rates ask for, and the tiles
             // around the start, ground and roads drawn; the stream builds the rest while driving. The car is placed after it.
@@ -2684,10 +2690,11 @@ namespace Rally.Gameplay
             status = "BUILDING THE ROAD AHEAD";
             await WaitUntil(() => gen != loadGeneration || StartBufferMet(), StartBufferTimeout);
             waitingForBuffer = false;
-            if (gen != loadGeneration) { RallyLog.Info($"stage: {query} superseded by a newer stage"); return; }
+            if (gen != loadGeneration) { RallyLog.Info($"stage: {named} superseded by a newer stage"); return; }
             RallyLog.Info(StartBufferMet() ? $"stream: start buffer met after {Time.realtimeSinceStartup - loadStarted:0.0} s: {StreamReport()}" : $"stream: start buffer not met in {StartBufferTimeout:0} s, starting anyway: {StreamReport()}");
             SpawnCar();
             PlaceAtResume();
+            LogStartSpot();                        // GameController.StartHere.cs: on a car road, clear of houses and solids
             WireSystems();
             BrowserDom.LoaderHide();
             status = "";
@@ -2704,9 +2711,8 @@ namespace Rally.Gameplay
         /// of the start has been applied. Waiting for "any roads" let a neighbour tile that answered first decide
         /// the start, and the endless walk then found no road near the pin and fell back to free drive off the road.
         /// </summary>
-        bool StartRoadsArrived()
+        bool StartRoadsArrived(double r = EndlessStartRadius)   // a wider r: the free start's search for a road (GameController.StartHere.cs)
         {
-            double r = EndlessStartRadius;
             var lo = TileKey.At(TileKind.Coarse, startArea + new double2(-r, -r));
             var hi = TileKey.At(TileKind.Coarse, startArea + new double2(r, r));
             for (int j = lo.J; j <= hi.J; j++)

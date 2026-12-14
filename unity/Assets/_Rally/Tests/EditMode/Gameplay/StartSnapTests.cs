@@ -1,0 +1,87 @@
+using NUnit.Framework;
+using Rally.Core;
+using Rally.Gameplay;
+using Rally.Geo;
+using Rally.Roads;
+using Rally.World;
+using Unity.Mathematics;
+
+namespace Rally.Tests.Edit.Gameplay
+{
+    /// <summary>
+    /// Where a free-drive or <c>&amp;at=</c> start goes (owner 2026-12-14: "start at closest road, not inside houses and other
+    /// structures"; tasks/plan_20261214_start_here.md): the nearest road a car may use, in its right-hand lane, facing along it, on the
+    /// right level. A start in a house, on a footpath or a pedestrian street, or in a field lands on the car road. Houses, posts and rails
+    /// on the spot: CarController.Place (PlayMode ObstacleTests).
+    /// </summary>
+    public class StartSnapTests
+    {
+        /// <summary>A way along north from (e, n0) to (e, n1), nodes every 50 m, with extra tags.</summary>
+        static RoadWay Way(long id, string highway, double e, double n0, double n1, params string[] tags)
+        {
+            var w = new RoadWay { Id = id };
+            w.Tags["highway"] = highway;
+            for (int i = 0; i + 1 < tags.Length; i += 2) w.Tags[tags[i]] = tags[i + 1];
+            for (double n = n0; n <= n1 + 1e-6; n += 50) w.Nodes.Add(new Utm33(e, n));
+            return w;
+        }
+
+        static RoadGraph Graph(params RoadWay[] ways)
+        {
+            var g = new RoadGraph();
+            var data = new RoadGraphData(); data.Ways.AddRange(ways);
+            g.SetTile(new TileKey(TileKind.Coarse, 0, 0), data, _ => 100f);
+            return g;
+        }
+
+        static bool Find(RoadGraph g, double e, double n, double radius, out double2 pos, out float yaw, out RoadHit hit, double2 guide = default)
+            => StartSnap.Find(g, new Utm33(e, n), radius, guide, out pos, out yaw, out hit);
+
+        [Test]
+        public void AStartOnAPedestrianStreetGoesToTheNearestCarRoad_InItsRightHandLane()
+        {
+            var g = Graph(Way(1, "pedestrian", 1000, 0, 1000), Way(2, "residential", 1060, 0, 1000));
+            Assert.IsTrue(g.Nearest(new Utm33(1000, 500), 100, out var any) && any.Id == 1, "the pedestrian street is the nearest road of all");
+            Assert.IsTrue(Find(g, 1000, 500, 1000, out var pos, out float yaw, out var hit));
+            Assert.AreEqual(2, hit.Id, "the residential street, not the pedestrian one");
+            Assert.AreEqual(0f, yaw, 1e-4f, "along the way (north)");
+            float lane = RoadConstants.IsTwoLane(hit.Half) ? hit.Half * 0.5f : 0f;
+            Assert.AreEqual(1060 + lane, pos.x, 1e-6, "the right-hand lane: east of the centre line going north");
+            Assert.AreEqual(500, pos.y, 1e-6);
+            Assert.IsTrue(Find(g, 1000, 500, 1000, out pos, out yaw, out _, guide: new double2(0, -1)));
+            Assert.AreEqual(math.PI, math.abs(yaw), 1e-4f, "a guide (an at= heading) southward turns it round");
+            Assert.AreEqual(1060 - lane, pos.x, 1e-6, "and puts it in the other lane");
+        }
+
+        [Test]
+        public void AStartInAFieldOrAHouseThreeHundredMetresOffGoesToTheRoad_AndTheSearchWidens()
+        {
+            var g = Graph(Way(1, "tertiary", 300, 0, 2000));
+            Assert.IsTrue(Find(g, 600, 1200, 1000, out var pos, out _, out var hit), "a field 300 m from the road");
+            Assert.AreEqual(1, hit.Id); Assert.AreEqual(300, hit.Distance, 1e-6);
+            Assert.AreEqual(1200, pos.y, 1e-6, "straight across to the road");
+            Assert.IsFalse(Find(g, 1900, 1200, 1000, out _, out _, out _), "1.6 km off: nothing within the first ring");
+            Assert.IsTrue(Find(g, 1900, 1200, 2500, out _, out _, out hit), "the wider ring finds it");
+            Assert.AreEqual(1600, hit.Distance, 1e-6);
+            Assert.IsFalse(Find(Graph(Way(1, "footway", 300, 0, 2000), Way(2, "busway", 400, 0, 2000)), 350, 1000, 4000, out _, out _, out _),
+                "a footway and a busway only: no start road (the pin, as before)");
+        }
+
+        [Test]
+        public void OnABridgeTheDeck_OverATunnelTheStreetUnlessTheTunnelIsAllThereIs()
+        {
+            var bridge = Graph(Way(1, "secondary", 1000, 0, 1000, "bridge", "yes", "layer", "1"), Way(2, "residential", 1012, 0, 1000));
+            Assert.Greater(bridge.BridgeSegmentCount, 0, "the fixture has a deck");
+            Assert.IsTrue(Find(bridge, 1000, 500, 1000, out _, out _, out var hit));
+            Assert.IsTrue(hit.Bridge, "on the bridge: its deck, not the road 12 m beside it under it");
+            var tunnel = Graph(Way(1, "secondary", 1000, 0, 1500, "tunnel", "yes", "layer", "-1"), Way(2, "residential", 1040, 0, 1500));
+            Assert.Greater(tunnel.TunnelSegmentCount, 0, "the fixture has a tube");
+            Assert.IsTrue(Find(tunnel, 1000, 750, 1000, out _, out _, out hit));
+            Assert.IsFalse(hit.Tunnel, "over a tunnel with a street 40 m away: the street");
+            Assert.AreEqual(2, hit.Id);
+            var deep = Graph(Way(1, "secondary", 1000, 0, 1500, "tunnel", "yes", "layer", "-1"), Way(2, "residential", 1200, 0, 1500));
+            Assert.IsTrue(Find(deep, 1000, 750, 1000, out _, out _, out hit));
+            Assert.IsTrue(hit.Tunnel, "the street 200 m away: the tunnel under the point (HeightAt puts the car on its floor)");
+        }
+    }
+}

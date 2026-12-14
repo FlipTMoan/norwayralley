@@ -1565,3 +1565,12 @@
 - My new LOD-budget test failed twice on its own lower bounds (150, then 60 triangles) because I guessed the counts before the
   generator had run; the small churches have 40–122. Rule: print the measured numbers once (a stats file from the preview run),
   then set bounds from them with a margin.
+
+## 2026-12-14 — start where you are: CDP permission overrides, and a type-check that checked nothing
+- `Browser.grantPermissions` sent over a short-lived browser-level websocket "worked" (empty result) and the page still saw
+  `prompt`; headless Chrome then auto-denied the prompt and **stored a block** for the origin in the profile (`geolocation` setting 2
+  in Preferences). Permission overrides belong to the CDP session that set them and end when it detaches. Rule: keep one
+  browser-level session open for the whole run; check `navigator.permissions.query` in the page once before trusting a grant.
+- The brief's `typecheck.sh Core Geo World …` with short names checks none of our code: `Core.rsp` does not exist, the folder is
+  empty, and csc compiles the package caches instead, whose errors are not under `Assets/_Rally`, so the brief's
+  `grep "Assets/_Rally.*error"` = 0 passes. Pass the full `Rally.*` names (the 2026-12-12 lesson) and check every "done" line.

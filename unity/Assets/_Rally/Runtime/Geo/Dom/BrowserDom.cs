@@ -35,6 +35,9 @@ namespace Rally.Geo
         [DllImport("__Internal")] static extern string RallyPageInfo();
         [DllImport("__Internal")] static extern double RallyHeapBytes();
         [DllImport("__Internal")] static extern string RallyMiniRect();
+        [DllImport("__Internal")] static extern void RallyGeoStart(int timeoutMs, int maxAgeMs);
+        [DllImport("__Internal")] static extern int RallyGeoState();
+        [DllImport("__Internal")] static extern double RallyGeoTake(int i);
 
         /// <summary>location.search without the '?' (empty outside the browser).</summary>
         public static string UrlParams() => RallyUrlParams() ?? "";
@@ -70,6 +73,17 @@ namespace Rally.Geo
         public static double HeapBytes() => RallyHeapBytes();
         /// <summary>The open position map as "left,top,right,bottom" fractions of the canvas; "" when closed.</summary>
         public static string MiniRect() => RallyMiniRect() ?? "";
+        /// <summary>Ask the browser once for the player's position (geo.jslib; low accuracy, <paramref name="maxAgeMs"/> old is fine).</summary>
+        public static void GeoStart(int timeoutMs, int maxAgeMs) => RallyGeoStart(timeoutMs, maxAgeMs);
+        /// <summary>The answer so far (Core.LocatedStart.Fix: 0 waiting, 1 position, 2 denied, 3 unavailable, 4 timeout, 5 error; 6 taken); with 1 the
+        /// position, which the page forgets once taken.</summary>
+        public static int GeoRead(out double lat, out double lon, out double accuracy)
+        {
+            int s = RallyGeoState();
+            lat = lon = accuracy = 0;
+            if (s == 1) { lat = RallyGeoTake(0); lon = RallyGeoTake(1); accuracy = RallyGeoTake(2); }
+            return s;
+        }
 #else
         static readonly System.Collections.Generic.Dictionary<string, string> local = new System.Collections.Generic.Dictionary<string, string>();
         public static string UrlParams() => "";
@@ -96,6 +110,8 @@ namespace Rally.Geo
         public static string PageInfo() => "";
         public static double HeapBytes() => 0;
         public static string MiniRect() => "";
+        public static void GeoStart(int timeoutMs, int maxAgeMs) { }
+        public static int GeoRead(out double lat, out double lon, out double accuracy) { lat = lon = accuracy = 0; return 3; }   // no browser: unavailable
 #endif
     }
 }

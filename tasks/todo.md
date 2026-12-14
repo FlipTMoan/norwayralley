@@ -254,3 +254,11 @@ Plan: `tasks/plan_20261214_stave_churches.md` (Phase A done: 33 OSM stave-church
 - [x] B1 references + heights → `StaveChurchTable` · B2 generator, shader codes, LODs, placement, tests (7)
 - [x] B3 review sheets in ~/rally-bake/review/stavechurch · B4 live shots at 4 churches, docs and credits
 - [ ] Owner review of the sheets; frame-time check in a browser build; refine the estimated heights
+
+## Famous landmarks with their real look (planned 2026-12-14)
+
+Plan: `tasks/plan_20261214_landmarks.md` (Phase A done: 24 landmarks ranked — Nidarosdomen, Akershus, Ishavskatedralen first;
+OSM ids, `building:part` heights, dimensions with sources, § 31 legal check, generator tiers S/P/B; 57 Commons references
+listed with sizes, ≈ 19.7 MB; nothing downloaded).
+- [ ] A2 owner: answer §10 (list, Nordkapp globe, OSM parts, walls, bridges) and approve downloads (§11)
+- [ ] B1 references · B2 LandmarkTable/LandmarkMesh + owner's three · B3 bespoke builders · B4 tests + review sheets · B5 drive checks, docs, credits

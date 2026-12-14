@@ -197,6 +197,43 @@ namespace Rally.Tests.Play
             AssertOutside(car, "10 frames after the spawn");
         }
 
+        /// <summary>
+        /// Owner 2026-12-14 ("start at closest road, not inside houses"): a car placed in the house on a tight bend (radius 15 m, the
+        /// line through the house's middle runs along z there) is moved along the bend, not straight on off the road, and faces along it.
+        /// </summary>
+        [UnityTest]
+        public IEnumerator PlacedInAHouseOnABendItMovesAlongTheRoad()
+        {
+            var set = House();
+            var car = MakeCar(set); yield return null;
+            AddHouseCollider(set);
+            const float r = 15f;
+            var centre = new float2(r, 20f);   // a circle through (0, 20), along z there, bending east both ways
+            var pts = new List<Utm33>();
+            for (int i = -40; i <= 40; i++) { float a = math.PI - i * 0.025f; pts.Add(new Utm33(centre.x + r * math.cos(a), centre.y + r * math.sin(a) * -1f)); }
+            var line = Rally.Track.StageRoute.Make(pts, ground, spacing: 1f, smooth: 0, simplify: false);
+            car.Route = line;
+            car.ResetTo(new float2(0f, 20f), 0f);
+            AssertOutside(car, "placed in the house on the bend");
+            Assert.Greater(car.Diagnostics.Placements, 0, "the placement moved the car");
+            var q = line.Nearest(car.State.Pos.xz, 60f);
+            Assert.Less(q.Distance, 0.5f, $"on the line, not straight on past the bend (car at {car.State.Pos.xz})");
+            Assert.Less(math.abs(CarSim.WrapAngle(car.State.Yaw - (math.dot(CarSim.Forward(car.State.Yaw), q.Tangent) >= 0 ? q.Heading : q.Heading + math.PI))), 0.1f, "facing along the road");
+        }
+
+        /// <summary>A car placed where it may stand (a road) is only moved to spots where it may stand too: here only south of the house.</summary>
+        [UnityTest]
+        public IEnumerator PlacedInAHouseItOnlyMovesWhereTheCarMayStand()
+        {
+            var set = House();
+            var car = MakeCar(set); yield return null;
+            AddHouseCollider(set);
+            car.MayStand = xz => xz.y <= 20.5f;
+            car.ResetTo(new float2(0f, 20f), 0f);   // north (z 28) is the first free spot, but not a place it may stand
+            AssertOutside(car, "placed in the house, may stand only south of it");
+            Assert.Less(car.State.Pos.z, 16f, "south of the house");
+        }
+
         [UnityTest]
         public IEnumerator AHouseStreamedInOnTopOfTheCarPushesItOut()
         {

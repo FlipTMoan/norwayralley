@@ -115,6 +115,11 @@ namespace Rally.Vehicle
         /// choices, stay as they are), and nothing damages it.
         /// </summary>
         [System.NonSerialized] public Func<float2, LearnerGround> Learner;
+        /// <summary>
+        /// Whether a car may stand at a world XZ (GameController: TileWorld.CarMayDrive, a road cars may use); null: anywhere. <see cref="Place"/>
+        /// never moves a car that was placed on such ground onto ground that is not (owner 2026-12-14: start on the road, clear of houses).
+        /// </summary>
+        [System.NonSerialized] public Func<float2, bool> MayStand;
         readonly LearnerGuide guide = new LearnerGuide();
         /// <summary>The learner guide's state (armed, its pull, the kerb's holds), for the debug window.</summary>
         public LearnerGuide Guide => guide;
@@ -437,8 +442,10 @@ namespace Rally.Vehicle
         /// <summary>
         /// Every placement goes through here (spawn, restart, new stage, ESC / MENU restart, multiplayer slot, sink recovery,
         /// any <see cref="ResetTo"/>): the pooled colliders are moved to the new spot first, and when the car box there overlaps
-        /// a solid (a house footprint, a tree, a sign post, a bridge rail) the car goes to the nearest free spot along the road
-        /// (2 m steps, both ways, up to 60 m). With nothing free it stays and the per-frame push-out frees it.
+        /// a solid (a house footprint, a tree, a sign post, a bridge rail, a tunnel wall) the car goes to the nearest free spot along
+        /// the road (2 m steps, both ways, up to 60 m). Each step follows the route's line (re-projected onto it, keeping the car's
+        /// lateral offset and its angle to the road), so a bend does not lead it off the road; a car placed where <see cref="MayStand"/>
+        /// says yes is only moved to spots where it says yes too. With nothing free it stays and the per-frame push-out frees it.
         /// </summary>
         void Place()
         {
@@ -449,12 +456,34 @@ namespace Rally.Vehicle
             var start = state.Pos.xz; float yaw = state.Yaw;
             if (IsFree(start, yaw)) return;
             var along = CarSim.Forward(yaw);
-            if (Route != null) { var q = Route.Nearest(start, 60f); if (q.Hit) along = q.Tangent; }
+            bool follow = false; float side = 0f, turn = 0f;
+            if (Route != null)
+            {
+                var q = Route.Nearest(start, 60f);
+                if (q.Hit) { along = q.Tangent; follow = q.Distance <= q.HalfWidth + 6f; side = q.Side; turn = CarSim.WrapAngle(yaw - q.Heading); }
+            }
+            bool keepOn = MayStand != null && MayStand(start);
+            float2 ahead = start, back = start, aheadDir = along, backDir = along;
             for (int i = 1; i <= 60; i++)
             {
-                var p = start + along * (((i + 1) / 2) * 2f * ((i & 1) == 1 ? 1f : -1f));
-                if (!Ground.IsLoaded(p) || !IsFree(p, yaw)) continue;
-                CarSim.Reset(ref state, Spec, Ground, p, yaw);
+                bool fwd = (i & 1) == 1;
+                var dir = fwd ? aheadDir : backDir;
+                var p = (fwd ? ahead : back) + dir * (fwd ? 2f : -2f);
+                float y = yaw;
+                if (follow)
+                {
+                    var q = Route.Nearest(p, 15f);
+                    if (q.Hit)
+                    {
+                        var t = math.dot(q.Tangent, dir) < 0f ? -q.Tangent : q.Tangent;   // the way's direction may flip at a joint
+                        p = q.Point + new float2(-t.y, t.x) * side;                          // the left normal (−tz, tx), as RouteQuery.Side
+                        y = CarSim.WrapAngle(math.atan2(t.x, t.y) + turn);
+                        dir = t;
+                    }
+                }
+                if (fwd) { ahead = p; aheadDir = dir; } else { back = p; backDir = dir; }
+                if (!Ground.IsLoaded(p) || (keepOn && !MayStand(p)) || !IsFree(p, y)) continue;
+                CarSim.Reset(ref state, Spec, Ground, p, y);
                 placedResets = state.Resets;
                 diag.Placed(start, p);
                 return;

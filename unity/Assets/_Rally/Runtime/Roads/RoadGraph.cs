@@ -1354,7 +1354,16 @@ namespace Rally.Roads
         /// <see cref="Nearest(Utm33, double, RoadLayer, out RoadHit)"/> ignoring way <paramref name="exclude"/> (0: none): the roads near a
         /// way's own samples (the continuity survey's notes on its gaps).
         /// </summary>
-        public bool Nearest(Utm33 p, double limit, RoadLayer layer, long exclude, out RoadHit hit)
+        public bool Nearest(Utm33 p, double limit, RoadLayer layer, long exclude, out RoadHit hit) => Nearest(p, limit, layer, exclude, null, out hit);
+
+        /// <summary>
+        /// <see cref="Nearest(Utm33, double, RoadLayer, out RoadHit)"/> over the ways a car may use (<see cref="CarWay"/>: not a pedestrian
+        /// street or a busway; paths and footways are area polygons, never segments): where a free-drive or <c>&amp;at=</c> start goes
+        /// (Gameplay StartSnap, plan_20261214_start_here). Called once per start, so a wide <paramref name="limit"/> is fine.
+        /// </summary>
+        public bool NearestCarRoad(Utm33 p, double limit, RoadLayer layer, out RoadHit hit) => Nearest(p, limit, layer, 0, CarWay, out hit);
+
+        bool Nearest(Utm33 p, double limit, RoadLayer layer, long exclude, Func<long, bool> accept, out RoadHit hit)
         {
             var q = new double2(p.E, p.N);
             // Only the buckets a segment within the limit can be in (by its middle: SegReach past the limit). It scanned ±1 bucket
@@ -1374,6 +1383,7 @@ namespace Rally.Roads
                     {
                         var seg = list[i];
                         if (exclude != 0 && seg.Id == exclude) continue;
+                        if (accept != null && !accept(seg.Id)) continue;
                         if ((layer == RoadLayer.Ground && (seg.Bridge || seg.Tunnel)) || (layer == RoadLayer.Deck && !seg.Bridge) || (layer == RoadLayer.Tunnel && !seg.Tunnel)) continue;
                         double2 ab = seg.B - seg.A;
                         double l2 = math.lengthsq(ab); if (l2 == 0) l2 = 1;

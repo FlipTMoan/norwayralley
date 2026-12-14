@@ -99,6 +99,22 @@ namespace Rally.Tests.Edit.Gameplay
         }
 
         [Test]
+        public void AVisitWithoutAStageOrAPositionStartsWhereThePlayerIs_AndItsAddressBarNeverShowsCoordinates()
+        {
+            // Owner 2026-12-14 (tasks/plan_20261214_start_here.md): settings and debug flags do not count as a chosen start.
+            foreach (var q in new[] { "", "?", "?car=volvo240&t=dusk", "?bench&log=debug", "?quality=low&learner=1" }) Assert.IsTrue(ShareLinks.StartsHere(q), q);
+            foreach (var q in new[] { "?drive=59.9,10.7", "?seed=beef;59.9,10.7", "?route=osrm:1,2;3,4;driving", "?at=59.9,10.7,90", "?car=porsche&at=59.9,10.7" })
+                Assert.IsFalse(ShareLinks.StartsHere(q), q);
+            var here = ShareLinks.Parse("?drive=61.11531,10.46623").Value;
+            var s = new ShareLinks.State { Car = "porsche", Tyres = Tyres.Winter, Manual = false, Sliding = 1 };
+            Assert.AreEqual("?car=porsche&tyres=winter&gear=auto&slide=1", ShareLinks.Compose(here, s, false), "the settings only: no drive=, no at=");
+            Assert.AreEqual("", ShareLinks.Compose(here, default, false));
+            Assert.AreEqual("?car=porsche&tyres=winter&gear=auto&slide=1&bench", ShareLinks.Address("?drive=59.9,10.7&bench", ShareLinks.Compose(here, s, false)),
+                "an old stage in the bar goes too");
+            Assert.AreEqual("?drive=61.11531,10.46623&car=porsche&tyres=winter&gear=auto&slide=1", ShareLinks.Compose(here, s), "a link with a stage keeps it");
+        }
+
+        [Test]
         public void TheAddressBarReplacesTheGamesKeysAndKeepsTheRest()
         {
             string current = "?route=osrm:1,2;3,4;driving&gl=webgl2&t=dusk&log=debug&at=1,2,3&quality=low&bench&car=mv6";

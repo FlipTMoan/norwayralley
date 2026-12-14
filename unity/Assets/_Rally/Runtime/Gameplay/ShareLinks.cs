@@ -167,9 +167,16 @@ namespace Rally.Gameplay
         }
 
         /// <summary>The stage's query (the formats above) followed by the state, in a fixed order, defaults of unsaved settings left out.</summary>
-        public static string Compose(in Link link, in State s)
+        public static string Compose(in Link link, in State s) => Compose(link, s, true);
+
+        /// <summary>
+        /// <see cref="Compose(in Link, in State)"/>; <paramref name="withStage"/> false leaves the stage out: the address bar of a start
+        /// without a link (the default start or the player's own position, plan_20261214_start_here), which never shows coordinates,
+        /// so a reload asks for the position again.
+        /// </summary>
+        public static string Compose(in Link link, in State s, bool withStage)
         {
-            string stage = link.Kind switch
+            string stage = !withStage ? "" : link.Kind switch
             {
                 Kind.Osrm => Osrm(link.A, link.B, link.Profile),
                 Kind.Demo => Demo(link.A, link.B),
@@ -188,8 +195,15 @@ namespace Rally.Gameplay
             if (s.Sliding is int sl) q.Append("&slide=").Append(sl.ToString(CultureInfo.InvariantCulture));
             if (s.Quality is QualityChoice ql) q.Append("&quality=").Append(QualityLadder.ToStored(ql));
             if (s.Muted is bool mu) q.Append("&sound=").Append(mu ? "off" : "on");
+            if (!withStage && q.Length > 0) q[0] = '?';
             return q.ToString();
         }
+
+        /// <summary>
+        /// A visit that starts where the player is (owner 2026-12-14): no stage (<c>route=</c>, <c>seed=</c>, <c>drive=</c>) and no
+        /// <c>at=</c> in the query. Settings (<c>car=</c>, <c>t=</c> …) and debug flags do not count.
+        /// </summary>
+        public static bool StartsHere(string query) => Parse(query) == null && ParseState(query).At == null;
 
         /// <summary>
         /// The address bar: <paramref name="composed"/> (stage and state) followed by every key of <paramref name="current"/> the
