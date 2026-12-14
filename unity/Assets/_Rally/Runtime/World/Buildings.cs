@@ -41,6 +41,8 @@ namespace Rally.World
         public Mesh PoleMesh, PoleCollider;
         public int PolesWanted;
         public int Count;
+        /// <summary>The tile's stave churches (<see cref="Buildings.StaveChurchMeshes"/>): drawn with their own LODs, not in <see cref="Mesh"/>.</summary>
+        public readonly List<StaveChurchPiece> StaveChurches = new List<StaveChurchPiece>();
 
         /// <summary>The meshes made in code (not freed with their GameObject).</summary>
         public void DestroyMeshes()
@@ -54,6 +56,9 @@ namespace Rally.World
             if (PoleMesh != null) RallyObjects.Destroy(PoleMesh);
             if (PoleCollider != null) RallyObjects.Destroy(PoleCollider);
             PoleMesh = PoleCollider = null;
+            foreach (var sc in StaveChurches)
+                for (int i = 0; i < sc.Lods.Length; i++) { if (sc.Lods[i] != null) RallyObjects.Destroy(sc.Lods[i]); sc.Lods[i] = null; }
+            StaveChurches.Clear();
         }
     }
 
@@ -66,7 +71,7 @@ namespace Rally.World
     /// yields a pad (<see cref="CarveSegment"/> with A == B) that the carve flattens like terrain.js
     /// flattenPad, so houses stand on level ground, and a box for the car.
     /// </summary>
-    public static class Buildings
+    public static partial class Buildings
     {
         /// <summary>
         /// Houses per coarse tile past which only those within <see cref="KeepNearRoadM"/> of a road are added. It was 220
@@ -251,6 +256,13 @@ namespace Rally.World
                 if (h < 0.8f) continue;                                   // in the fjord
                 float s = slope(cUtm);
                 if (s > 0.6f) continue;                                   // a cliff, not a plot
+                if (StaveChurches.Matches(poly.Tags))
+                {
+                    // Norway's stave churches (plan_20261214_stave_churches): their own measured shape and LODs; box, ring, pad and
+                    // collider as a house.
+                    AddStaveChurch(set, poly, ring, origin, h, s, region);
+                    continue;
+                }
                 string family = FamilyFor(poly.Tags, length, width);
                 float area = math.abs(Geometry2D.SignedArea2(ring)) * 0.5f;
                 float levels = poly.Tags != null && poly.Tags.TryGetValue("building:levels", out var lv) && TryParse(lv, out var lvf) ? lvf : 0;
@@ -711,14 +723,18 @@ namespace Rally.World
         /// </summary>
         public static GameObject CreateTileObject(BuildingSet set, Material material, Transform parent, float3 worldOrigin, bool colliders = true)
         {
-            if (set.Mesh == null) return null;
+            if (set.Mesh == null && set.StaveChurches.Count == 0) return null;
             var go = new GameObject("Buildings") { layer = RallyLayers.Buildings, isStatic = true };
             go.transform.SetParent(parent, false);
             go.transform.position = worldOrigin;
-            go.AddComponent<MeshFilter>().sharedMesh = set.Mesh;
-            var mr = go.AddComponent<MeshRenderer>();
-            mr.sharedMaterial = material; mr.shadowCastingMode = ShadowCastingMode.On; mr.receiveShadows = true;
-            set.Mesh.UploadMeshData(true);
+            if (set.Mesh != null)
+            {
+                go.AddComponent<MeshFilter>().sharedMesh = set.Mesh;
+                var mr = go.AddComponent<MeshRenderer>();
+                mr.sharedMaterial = material; mr.shadowCastingMode = ShadowCastingMode.On; mr.receiveShadows = true;
+                set.Mesh.UploadMeshData(true);
+            }
+            foreach (var piece in set.StaveChurches) CreateStaveChurchObject(piece, material, go.transform);
             ChristmasDecor.CreateObject(set.SpruceMesh, go.transform);   // shown in the Christmas season only
             Flagpoles.CreateObject(set.PoleMesh, set.PoleCollider, go.transform);   // bare poles, the flag on flag days
             if (colliders) { var steps = AddColliderSteps(set, go, double.PositiveInfinity); while (steps.MoveNext()) { } }

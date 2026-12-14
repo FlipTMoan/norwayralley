@@ -511,6 +511,20 @@ does not read the pre-baked map data bundle (the Unity version does; owner 2026-
   by duanesmind; Buggy type 736 by Andre_rmntc (scaled, re-rigged, recoloured).
 - Loading-screen engine sound (Unity build): two excerpts of "Porsche 911 GT2 - engine and exhaust sound" by
   **timur_kiev_carspotter**, Wikimedia Commons, CC BY 3.0 (cut, mono, normalised; `unity/Assets/WebGLTemplates/Rally/engine-sound-credits.txt`).
+- Stave churches (Unity game, `unity/Assets/_Rally/Runtime/World/StaveChurchTable.cs`): measurements and descriptions from
+  **Store norske leksikon** (snl.no), **Wikipedia** and **Norges kirker** (NIKU, norgeskirker.no); footprints © OpenStreetMap
+  contributors (ODbL). Measured drawings (public domain, Riksantikvaren / Fortidsminneforeningen archives via Wikimedia Commons)
+  by **H. M. Schirmer** (Borgund 1861), **P. Hansen** (Heddal), **G. A. Bull** (Urnes, Hopperstad, Kaupanger, Torpo),
+  **Chr. Christie** (Lom) and **H. Thorsen** (Ringebu); W. Hansteen's 1888 Gol facade, scan by **Roede** (CC BY-SA 4.0).
+  Reference photographs (used to model the churches, **not shipped**), Wikimedia Commons: mendhak (CC BY-SA 2.0), Bjørn Erik
+  Pedersen (CC BY-SA 4.0), Micha L. Rieser (Attribution), Bjoertvedt (CC BY-SA 4.0), Superbass (CC BY-SA 4.0), DeServian1431
+  (CC BY-SA 4.0), W. Bulach (CC BY-SA 4.0), kallerna (CC BY-SA 3.0), Victuallers (CC BY-SA 4.0), Osloby2002 (CC BY-SA 3.0 no),
+  Christian David (CC BY-SA 4.0), Rüdiger Stehn (CC BY-SA 2.0), Øyvind Holmstad (CC BY-SA 3.0), The Soul Driver (CC BY-SA 4.0),
+  Eric Spenle (CC BY 3.0), Elena Giglia (CC BY 2.0), BjoernEisbaer and Concierge.2C (CC BY-SA 3.0 no), Daniel Mietchen (CC0),
+  DimiTalen (public domain), Wolfmann (CC BY-SA 4.0), Trond Strandsberg (CC BY-SA 3.0), Tulipasylvestris, Zweisteinle, Giorgio
+  Galeotti, Havardtl, Edmundo Sáez, Henny Stokseth, Diego Delso, DXR, Bjørn Christian Tørrissen, Marius Vassnes (CC BY-SA 4.0),
+  Peter John Acklam and Henrik Dvergsdal (CC BY-SA 3.0), Municipal Archives of Trondheim (CC BY 2.0), Frode Inge Helland
+  (CC BY 2.5), National Library of Norway (public domain). Every file with its link: `tasks/plan_20261214_stave_churches.md` §7, §10.
 - Built with **Three.js** and **Vite**.
 
 ## Deploying to GitHub Pages

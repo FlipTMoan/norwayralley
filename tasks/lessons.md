@@ -1521,21 +1521,6 @@
 - I wrote `Core/WheelForceModel.cs` straight into `Assets/` and type-checked it a minute later (clean, no run started in between).
   The rule from 2026-12-11 stands: new C# files go to the scratchpad, compile with `typecheck.sh`, then into the shared tree.
 
-## 2026-12-13 — `open(p,'w').write(f(open(p).read()))` emptied README.md
-- In a one-line Python edit the file was opened for writing (truncated) before it was read, so the read saw an empty file;
-  README.md was blank until restored from the staged copy (`git show :README.md`). Nothing was lost only because the
-  wanted content had just been staged.
-- Rule: read into a variable first, then write (`s = open(p).read(); open(p, 'w').write(f(s))`); check `wc -l` / `git diff
-  --stat` right after any scripted edit.
-
-## 2026-12-14 — the disk filled up with agent scratch (435 GB)
-- Every agent round copied the Unity project (3–35 GB with its Library) and ran headless Chrome with a fresh profile per
-  check (~0.5 GB of cached map data each, 627 of them); nothing was cleaned after a round landed, so `/` reached 100 % and
-  Unity jobs failed. Freed 274 GB with the owner's OK (one exception to "no rm -rf", an explicit list, `rm -r`).
-- Rule: an agent brief says to reuse one Chrome profile per check script (or one per run, moved aside after), and after a
-  round lands the lead lists that round's `proj*` clones and Chrome profiles and asks the owner once to delete them. Check
-  `df -h /` before starting a lock job or an agent.
-
 ## 2026-12-13 — road body: a norm number measured from the wrong datum, and a parity check that compared stale carves
 - The plan gave the shallow ditch as "0.5 m below the shoulder edge" (N200) and the owner chose shallow ditches *and* a 0.3–0.5 m
   mound. Together they cancel on flat land: the band stands ~0.65 m over the ground, so a ditch 0.5 m under it never reaches below
@@ -1558,3 +1543,25 @@
 - A second private clone (`projhead`, `cp -a Library`) filled the shared disk (1.8 TB, 3 MB left) and broke the run. Rule: check
   `df -h /` before copying a Library (2.5 GB); reuse one clone and swap the runtime files instead of making a second one.
 
+## 2026-12-13 — `open(p,'w').write(f(open(p).read()))` emptied README.md
+- In a one-line Python edit the file was opened for writing (truncated) before it was read, so the read saw an empty file;
+  README.md was blank until restored from the staged copy (`git show :README.md`). Nothing was lost only because the
+  wanted content had just been staged.
+- Rule: read into a variable first, then write (`s = open(p).read(); open(p, 'w').write(f(s))`); check `wc -l` / `git diff
+  --stat` right after any scripted edit.
+
+## 2026-12-14 — the disk filled up with agent scratch (435 GB)
+- Every agent round copied the Unity project (3–35 GB with its Library) and ran headless Chrome with a fresh profile per
+  check (~0.5 GB of cached map data each, 627 of them); nothing was cleaned after a round landed, so `/` reached 100 % and
+  Unity jobs failed. Freed 274 GB with the owner's OK (one exception to "no rm -rf", an explicit list, `rm -r`).
+- Rule: an agent brief says to reuse one Chrome profile per check script (or one per run, moved aside after), and after a
+  round lands the lead lists that round's `proj*` clones and Chrome profiles and asks the owner once to delete them. Check
+  `df -h /` before starting a lock job or an agent.
+
+## 2026-12-14 — stave churches: references picked from metadata, and test bounds guessed before measuring
+- 7 of 54 Commons references chosen from titles/descriptions alone were wrong views (detail close-ups, a photo negative, an
+  outbuilding drawing); two first swaps were wrong again. Rule: after a metadata pick, look at a contact sheet of the downloads
+  before using them, and look at the replacement too.
+- My new LOD-budget test failed twice on its own lower bounds (150, then 60 triangles) because I guessed the counts before the
+  generator had run; the small churches have 40–122. Rule: print the measured numbers once (a stats file from the preview run),
+  then set bounds from them with a margin.

@@ -5,6 +5,19 @@ _Updated 2026-12-14 (Unity: planes in the sky — generated airliners on real ro
 
 
 
+## 2026-12-14 — Unity: Norway's stave churches as real landmarks — tasks/plan_20261214_stave_churches.md
+
+Owner: "Try to find images of the stave churches and make decent copies of those for the app."
+- The 33 OSM buildings named "… stavkirke / stavkyrkje" (`building=church`; not churchyards, sites, ruins or museums) are drawn
+  as stave churches instead of a white gabled box: 30 from measured records (the 28 medieval ones — Gol at Bygdøy, Garmo at
+  Maihaugen, Haltdalen at Sverresborg — plus Fantoft and the 1994 Gol copy), the 3 modern ones from a small template.
+- Each record (`StaveChurchTable`) has the nave, choir, transepts, raised centre with lean-to roofs, apse and apse tower, gallery
+  (svalgang) with its arcade, turrets and spires, dragon heads, ridge crests, crosses, turned gable spires, colours and the roof
+  (shingles, slate or tile), with a source for every value (SNL, Wikipedia, Norges kirker, measured drawings, photos).
+- Three LODs (≤ 362 triangles at full detail, carvings off in the middle LOD), the same material as the houses (new shingle and
+  arcade patterns in Rally/House), the house pad, plinth and a wall collider. 54 reference pictures from Wikimedia Commons were
+  used for modelling and review only (not shipped; credited in README). Tests: `StaveChurchTests` (7).
+
 ## 2026-12-14 — Unity: planes in the sky (generated airliners, contrails on clear days) — tasks/plan_20261214_planes.md
 
 Owner: "We need planes flying over the sky. Maybe an idea to get actual flight data, and if not available just generate planes

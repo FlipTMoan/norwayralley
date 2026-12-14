@@ -1229,6 +1229,21 @@ which reads per-instance SH arrays under instancing.
 ### Lit windows (2026-12-10)
 After dark `Rally/House` lights a share of the windows: `Core/WindowLights.Share(local time, exposure EV)` (0 above EV 10.5, full below EV 8; by hour 0.22 at midnight, 0.06 at 03:00, 0.35 at 06:30, 0.60 at 20:00), set by `SkyAndTime` as the global `_WindowLights`. Each window is on when its own hash (column, storey, the face's length, wall colour and trim, rounded to whole steps so interpolation noise cannot make static inside a window) is under the share; colour warm bulb / cool LED / blue TV; emissive 0.12 before fog, brought up by the night's post exposure.
 
+### Stave churches (2026-12-14, `tasks/plan_20261214_stave_churches.md`)
+
+A building with `building=church` whose name matches `stav(kirke|kyrkje)` (not `tuft` / `museum`) is a stave church
+(`StaveChurches.Matches`): `Buildings.BuildSteps` hands it to `AddStaveChurch` instead of the gabled-box extrusion. Its frame is the
+footprint's dominant edge direction, the candidate nearer east–west unless that is clearly the short side, east = the larger
+easting (`StaveChurches.Frame`); the record for its OSM way id (`StaveChurchTable`, metres in the church frame, a source per value)
+is scaled onto the footprint (`Fit`, 0.7–1.3, a log line past 15 %), else `StaveChurches.Template`. `StaveChurchMeshes` builds three
+meshes in the house vertex layout (LOD 0 all, LOD 1 without dragon heads, crests, crosses, LOD 2 the silhouette), drawn under the
+tile's buildings object by a LODGroup (`StaveLodHeights` 0.12 / 0.03 / 0.002) with the house material; Rally/House draws shingles
+for cladding code 7 (roof or wall) and the gallery arcade for window style 3. The car meets a 4 m wall collider round the footprint
+(not the dragon heads); box, ring, style and carve pad as any house. Review: `-executeMethod Rally.Editor.PreviewStaveChurches.Run
+-previewStaveChurches -previewOut DIR` (a view from the reference photo's direction, an orthographic south elevation, the LODs,
+stats.json); sheets beside the references in `~/rally-bake/review/stavechurch/` (reference pictures in
+`~/rally-bake/raw/stavechurch-refs/`, never shipped).
+
 ### Flagpoles and flag days (2026-12-12, `tasks/plan_20261212_flagpoles.md`)
 About one detached house, farmhouse or cabin in ten has a flagpole in the yard; on Norway's official flag days the flag flies.
 - **Who** (`World/Flagpoles.WantsPole`): 10 % of `HouseKind` Detached, Farmhouse and Cabin by a salted hash of the OSM id

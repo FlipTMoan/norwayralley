@@ -248,3 +248,38 @@ rate-limits — we hit HTTP 429 on the API during this research), each file into
 2. Should Gol at Bygdøy (Oslo) and Garmo (Maihaugen) and Haltdalen (Sverresborg) be modelled where they stand today
    (museum sites) — yes by default, since that is where OSM puts them.
 3. Dragon heads and crests are the most expensive detail (LOD0 only); OK to leave them out of LOD1?
+
+## 10. Phase B — done 2026-12-14 (owner approved all 54 downloads; museum churches modelled where OSM puts them)
+
+**Downloads.** All 54 files fetched one at a time (2.5 s apart, generic User-Agent) to `~/rally-bake/raw/stavechurch-refs/<church>/`
+with a `SOURCE.txt` per folder; sizes matched the HEAD values. **Swaps (wrong views; same category, similar licence/size; the
+replaced file moved to `<church>/_replaced/`, both listed in SOURCE.txt):**
+1. #03 Borgund: `Borgund stave church exterior 20230926-1.jpg` (a close-up of the turret panel) → `Borgund stave church 20230926.jpg`
+   (Bjørn Erik Pedersen, CC BY-SA 4.0, 386 514 B).
+2. #19 Ringebu drawing: `RINGEBU STAVKIRKE - an10161705030060.jpg` (a small outbuilding) → `RINGEBU STAVKIRKE - an10161705030062.jpg`
+   (H. Thorsen, long section, public domain, 528 647 B).
+3. #21 Ringebu: `PermaLiv Ringebu stavkyrkje 18-04-22 8.jpg` (a window close-up) → `Ringebu Stavkyrkje 11 (7873256268).jpg` (also a
+   window close-up) → `Norwegen 1998 (777) Ringebu stavkirke (50582047838).jpg` (Rüdiger Stehn, CC BY-SA 2.0, 323 324 B).
+4. #27 Hegge: `HeggeStavkirkeAvstand.jpg` (church a speck in a landscape) → `Hegge Kirke (Valdres) - no-nb digifoto … 22958.jpg`
+   (a photo negative) → `Øystre Slidre - no-nb digifoto 20160303 00032 NB MIT FNR 07065.jpg` (National Library, public domain, 227 483 B).
+5. #50 Rødven: `Rødven stave church.jpg` (a wall close-up) → `2007 06 10 Rodven stavkirke.jpg` (Frode Inge Helland, CC BY 2.5, 418 831 B).
+Kept set: 54 files, 21 893 240 bytes; with the 7 replaced files the folder holds 24 440 992 bytes.
+
+**Built** (files: `Runtime/World/StaveChurches.cs`, `StaveChurchTable.cs`, `Buildings.StaveChurch.cs`; `Buildings.cs` partial +
+the hand-off + LOD objects; `Resources/House/House.shader` shingle (cladding 7) and arcade (window style 3);
+`Editor/PreviewStaveChurches.cs`; `Tests/EditMode/World/StaveChurchTests.cs`): see unity/README-world.md "Stave churches".
+- Budget: LOD0 40–362 triangles (Borgund-type 362), LOD1 28–186, LOD2 28–150; one LODGroup (3 renderers, 1 draw call
+  at a time) per church, shared house material, no texture; ≤ 33 in Norway. Heights: Borgund 22.2 m (drawing 21), Heddal 25.7 m (26).
+- Tests: full EditMode suite 1161: 1160 passed, the one failure was the new LOD-budget test's own bound (Urnes, a small church,
+  has 122 triangles; Undredal 40); bounds fixed and `StaveChurchTests` re-run 7/7.
+- In the live game (`PreviewShots -previewLive -previewPoses`): Borgund, Heddal, Urnes and Lom stand on their real footprints
+  (shots in the agent scratchpad `stave/runs/r1_game_*`).
+- Review sheets (reference photo beside the same-direction render, measured drawing beside the orthographic south elevation,
+  LODs; credits on each): `~/rally-bake/review/stavechurch/<church>.jpg` and `index.jpg`.
+
+**Open (for the owner's review):** heights other than Borgund/Heddal are estimates from photos; Kvernes' turret too small,
+Høyjord's roof too light, Lom's spire should be golden, Uvdal/Nore's transepts and turned spires read weakly, the gallery and
+west porch are boxes (no open arcade geometry), Rødven's wall props and Kvernes' buttresses are not modelled; a church within 8 m
+of a road centre is skipped like any house (not checked for all 33); the three modern ones use the template.
+
+**Credits** added to README "Credits" (§6, final list after the swaps).

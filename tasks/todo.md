@@ -250,6 +250,7 @@ and Riksantikvaren need permission first.
 
 Plan: `tasks/plan_20261214_stave_churches.md` (Phase A done: 33 OSM stave-church buildings typed and measured with sources;
 54 Commons references listed with sizes, ≈ 21.8 MB; nothing downloaded).
-- [ ] A2 owner: approve downloads (all 54, or the 12 major churches: 36 files)
-- [ ] B1 references + heights from drawings → `StaveChurchSpec` table · B2 generator, shader codes, LODs, placement, tests
-- [ ] B3 review sheets (reference beside render) · B4 drive checks, frame time, docs and credits
+- [x] A2 owner: approve downloads (all 54 approved 2026-12-14; 5 wrong views swapped, plan §10)
+- [x] B1 references + heights → `StaveChurchTable` · B2 generator, shader codes, LODs, placement, tests (7)
+- [x] B3 review sheets in ~/rally-bake/review/stavechurch · B4 live shots at 4 churches, docs and credits
+- [ ] Owner review of the sheets; frame-time check in a browser build; refine the estimated heights

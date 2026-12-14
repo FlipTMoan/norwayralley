@@ -13,6 +13,8 @@
 //      + 128 × roof covering (HouseStyles.Roofs index) + 1024 × dark window frames + 2048 × Christmas variant (World/ChristmasDecor:
 //      0 none, 1–3 a decorated house, 4–7 an apartment block) + 16384 × weathering 0–3 (HouseStyles.Weathering)
 //      + 65536 × pane layout 0–3 (HouseStyles.PaneVariant).
+// Stave churches (World/Buildings.StaveChurch.cs, plan_20261214_stave_churches): cladding 7 is shingle (spon) — on a roof it replaces
+//      the covering, on a wall it is a shingled wall; window style 3 on a wall (no windows) is the gallery's arcade of round arches.
 // Detail fades into the flat colours with distance, so nothing shimmers far away.
 Shader "Rally/House"
 {
@@ -93,6 +95,7 @@ Shader "Rally/House"
             // px: metres a pixel spans here. Each pattern fades to its mean once its period is under ~3 pixels (no swirls far away).
             float CladdingRaw(float kind, float2 uv, out float h, out float period);
             float CoveringRaw(float kind, float2 uv, out float h, out float period);
+            float Shingles(float2 uv, out float h, out float period);
             float Fade(float px, float period) { return saturate(period / (3 * px) - 1); }
             float Cladding(float kind, float2 uv, float px, out float h)
             {
@@ -133,6 +136,8 @@ Shader "Rally/House"
                     h = (1 - mortar) * 0.006;
                     return lerp(0.85 + 0.25 * Hash12(float2(floor(uv.x / 0.25 + 0.5 * fmod(row, 2)), row)), 1.6, mortar);
                 }
+                if (kind > 6.5)   // shingles (stave churches): the roof's pattern on a wall
+                    return Shingles(uv, h, period);
                 if (kind < 4.5)   // logs: 20 cm, rounded, dark gaps
                 {
                     period = 0.2;
@@ -145,6 +150,19 @@ Shader "Rally/House"
                 float2 cell = floor(uv / float2(3.0, 1.5));
                 float joint = 1 - Band(frac(uv.x / 3.0) - 0.5, 0.495) * Band(frac(uv.y / 1.5) - 0.5, 0.49);
                 return lerp(0.95 + 0.07 * Hash12(cell), 0.7, joint) * (kind > 5.5 ? 0.97 + 0.06 * VNoise(uv * 3) : 1);
+            }
+
+            // Shingles (spon) of the stave churches: 18 cm courses of 13 cm pointed shingles, staggered half a shingle, the course below
+            // in shadow under each tip; tone varies per shingle.
+            float Shingles(float2 uv, out float h, out float period)
+            {
+                period = 0.13;
+                float row = floor(uv.y / 0.18), fr = frac(uv.y / 0.18);
+                float x = uv.x / 0.13 + 0.5 * fmod(abs(row), 2), fx = frac(x);
+                float tip = 0.42 * abs(fx - 0.5) * 2;   // the pointed lower edge, as a share of the course
+                float lit = smoothstep(0.0, 0.1, fr - tip);
+                h = lit * (1 - fr) * 0.012;
+                return lerp(0.55, 1.0, lit) * (0.82 + 0.3 * Hash12(float2(floor(x), row)));
             }
 
             // Roof covering by HouseStyles.Roofs index: albedo factor and height.
@@ -190,6 +208,8 @@ Shader "Rally/House"
                     h = s * 0.015;
                     return 0.88 + 0.12 * s;
                 }
+                if (kind > 7.5)   // shingles (stave churches; HouseStyles has no index for them: cladding 7 on a roof)
+                    return Shingles(uv, h, period);
                 // turf: patchy grass and earth
                 return 0.75 + 0.5 * VNoise(uv * 1.3) * VNoise(uv * 4.1 + 7);
             }
@@ -264,6 +284,7 @@ Shader "Rally/House"
 
                 if (mode > 0.5)
                 {
+                    if (clad > 6.5) cover = 8;   // stave church shingles
                     float f = Covering(cover, uv, px, h);
                     albedo = baseC * lerp(0.95, f, near);
                     gloss = cover > 2.5 && cover < 4.5 ? 0.35 : cover < 0.5 ? 0.15 : 0.05;
@@ -316,6 +337,16 @@ Shader "Rally/House"
                         albedo = lerp(albedo, trimC, t);
                         h *= 1 - t;
                         albedo *= 1 - 0.3 * Band(uv.y - 0.385, 0.015) * near;   // the drip line under the water board
+                    }
+                    // A stave church gallery's arcade (window style 3): round-arched openings 0.4 m wide every 0.55 m between the parapet
+                    // (half the wall) and 0.2 m under the eaves, dark inside; posts and parapet stay.
+                    if (wstyle > 2.5)
+                    {
+                        float ax = (frac(uv.x / 0.55) - 0.5) * 0.55, top = eaves - 0.2, low = max(eaves * 0.45, 0.6);
+                        float archY = top - 0.2 + sqrt(saturate(0.04 - ax * ax));
+                        float open = step(abs(ax), 0.2) * step(low, uv.y) * step(uv.y, archY);
+                        albedo = lerp(albedo, baseC * 0.12, open * lerp(0.6, 1, near));
+                        h *= 1 - open;
                     }
                     // Windows: a row per storey (sill 0.9 m over the floor), columns spaced along the face, centred.
                     float win = 0, frameM = 0, bars = 0; float3 glass = 0;
