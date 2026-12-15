@@ -996,7 +996,7 @@ namespace Rally.Gameplay
             double lineMetres = lineAreas != null ? RibbonMesh.LineMetresIn(lineAreas, key.Bounds) : 0;
             if (lineMetres > RibbonMesh.MaxLineMetresPerTile) lineAreas = null;   // a city centre: left out (RibbonMesh.MaxLineMetresPerTile)
             var steps = RibbonMesh.BuildSteps(lines, key.Origin, key.Bounds, limits != null ? p => SignPlacement.KmhAt(limits, new Utm33(p.x, p.y)) : (Func<double2, int>)null, m => mesh = m,
-                areas, roadGround != null ? (Func<Utm33, float>)roadGround.HeightAt : null, lineAreas);
+                areas, roadGround != null ? (Func<Utm33, float>)roadGround.HeightOrNaN : null, lineAreas);
             // Stop and give-way lines from NVDB's signs where they are in already (204 Stopp, 202 Vikeplikt up a side road).
             var control = ArmControl(od?.Signs);
             for (;;)
@@ -2512,6 +2512,7 @@ namespace Rally.Gameplay
                         break;
                     }
                     case "tourist": CloseMap(); DriveTouristRoute(e.Str("id"), e.Get("reverse") is true); break;
+                    case "friend": await FriendRouteAction(e.Str("action"), e.Str("id"), e.Get("reverse") is true); break;   // GameController.RouteShare.cs
                     case "swap": (pinRoads[0], pinRoads[1]) = (pinRoads[1], pinRoads[0]); break;   // ⇄ swapped START and FINISH
                     case "close": mapOpen = false; break;
                     case "miniClose": miniOpen = false; break;
@@ -2591,6 +2592,9 @@ namespace Rally.Gameplay
             session.PathChanged += (id, kind) => ShowRoom($"{(session.Peers.TryGetValue(id, out var p) ? p.Name : id)}: {Session.PathLabel(kind)}");
             session.TopTenReceived += OnTopTenReceived;   // GameController.TopTen.cs
             session.PeerJoin += (id, name) => SendTopTen();
+            session.RoutesReceived += OnRoutesReceived;   // GameController.RouteShare.cs
+            session.PeerJoin += (id, name) => SendMyRoutes();
+            friendRoutes.Clear(); ShowFriendRoutes();
             session.PeerLeave += (id, reason) => { if (reason == "timeout") Say("A player dropped (no answer for 5 s)", 4f); };
             if (!roomHooked) { roomHooked = true; flow.PhaseChanged += OnRoomPhase; }
             if (Ghosts != null) Ghosts.Session = session;

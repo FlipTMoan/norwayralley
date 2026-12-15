@@ -1679,3 +1679,17 @@ like `float.MaxValue` reach a loop bound, and count steps with an int; when a lo
 ## 2026-12-15 — a new point landmark changes counts in old tile tests
 - The Olav column shares a coarse tile with Nidarosdomen, so the "one landmark, one collider on its tile" test went to 2. Rule: when adding
   a point record, check which existing landmark tiles it lands in; tests count `Landmarks.PointsIn` for the tile, not a fixed 1.
+
+## 2026-12-15 — the "canyon" at Ål: probe the numbers before fixing the suspect
+- I fixed the first suspect (the portal's outside-ground line read under the ground) and the re-render was identical: the portal was
+  set by another rule (the roof under the railway). Rule: before editing, dump the carved vs natural ground and the carve segments at the
+  spot (a grid probe in the survey tool) and trace the deepest cell to the segment that carves it.
+- Half of the "canyon" was a second bug: a railway bed's kerbs blended with 0 m where a neighbouring coarse tile's ground was not read
+  (RoadGround answers 0, "the sea"). Rule: a ground reader that blends must get NaN for "not known", never a real-looking height.
+- My first test filter used the wrong namespace (`Rally.Tests.Edit.World`, it is `Rally.Tests.World`) and ran 0 tests. Rule: grep the
+  test file's `namespace` before filtering, and treat `total="0"` as a failed run.
+
+## 2026-12-15 — route sync: rendering the CHOOSE ROUTE screen without a build
+- The WebGL template has Unity preprocessor lines (`#if USE_THREADS` …) inside its script: opened raw in headless Chrome the whole
+  script fails and `window.rallyMap` is undefined. Rule: for a template render, replace `{{{ … }}}` and drop the `#if/#endif` lines,
+  disable the loader, then call `rallyMap.open/setRoutes/...` from a harness script (scratchpad `routeshot/`).

@@ -1283,6 +1283,18 @@ One best normal run per player id (`rally.playerId`), sorted by time, date, play
 and every device ends with the same ten. The player's own best learner run lives beside the list (`TopTenRoute.Learner`), is never
 merged or sent, and `TopTen.Rows` shows it as an unnumbered L row only while it beats their normal entry.
 
+### Unity friends' routes: MY ROUTES shared in a room (2026-12-15, `tasks/plan_20261215_route_sync.md`)
+
+```mermaid
+flowchart LR
+  MR[SavedRouteList.Changed<br/>or PeerJoin] --> GRS[GameController.RouteShare]
+  GRS -->|RouteShare.Message<br/>names + two ends| S[Session.SendRoutes<br/>t: routes]
+  S -->|host relays to others| P[friends' Session.RoutesReceived]
+  P -->|RouteShare.Read, bounds checked| FR[FriendRoutes<br/>one list per sender, in memory]
+  FR -->|Rows: once per route key,<br/>not in MY ROUTES| MAP[CHOOSE ROUTE<br/>FRIENDS' ROUTES · DRIVE · KEEP]
+  MAP -->|KEEP| MR
+```
+
 ### Unity start where you are (2026-12-14, `tasks/plan_20261214_start_here.md`)
 
 ```mermaid

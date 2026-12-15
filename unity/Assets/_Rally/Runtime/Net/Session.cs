@@ -90,6 +90,8 @@ namespace Rally.Net
         public event Action ResultsChanged;
         /// <summary>A friend's route top 10 (<c>top10</c>, TopTenCodec; the host relays it to the others). Old clients ignore the type.</summary>
         public event Action<Dictionary<string, object>> TopTenReceived;
+        /// <summary>A friend's MY ROUTES (<c>routes</c>, RouteShare; the host relays it to the others). Old clients ignore the type.</summary>
+        public event Action<Dictionary<string, object>> RoutesReceived;
 
         readonly IPeerTransport transport;
         readonly Func<double> now;
@@ -346,12 +348,12 @@ namespace Rally.Net
                 AddResult(new StageResult { Name = msg.Str("name") ?? (Peers.TryGetValue(id, out var p) ? p.Name : id), TimeMs = msg.Num("timeMs", 0), PenaltyMs = msg.Num("penaltyMs", 0) });
                 BroadcastCtl(BoardMessage(), null);
             }
-            else if (t == TopTenCodec.MessageType)
+            else if (t == TopTenCodec.MessageType || t == RouteShare.MessageType)
             {
                 var relay = new Dictionary<string, object>(msg);
                 relay.Remove("seq");
                 BroadcastCtl(relay, id);
-                TopTenReceived?.Invoke(msg);
+                if (t == RouteShare.MessageType) RoutesReceived?.Invoke(msg); else TopTenReceived?.Invoke(msg);
             }
         }
 
@@ -408,6 +410,9 @@ namespace Rally.Net
                     break;
                 case TopTenCodec.MessageType:
                     TopTenReceived?.Invoke(msg);
+                    break;
+                case RouteShare.MessageType:
+                    RoutesReceived?.Invoke(msg);
                     break;
                 case "board":
                 {
@@ -496,6 +501,9 @@ namespace Rally.Net
             if (IsHost) BroadcastCtl(message, null);
             else SendCtl(HostKey, message);
         }
+
+        /// <summary>Our MY ROUTES (<see cref="RouteShare.Message"/>) to everyone in the room, the same way as <see cref="SendTopTen"/>.</summary>
+        public void SendRoutes(Dictionary<string, object> message) => SendTopTen(message);
 
         void AddResult(StageResult r)
         {

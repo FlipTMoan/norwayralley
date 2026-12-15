@@ -485,3 +485,22 @@ those hits are not explained yet (next: look at each hit's mesh part in the shot
 Not done (left in the plan): trees on car parks / junction patches (needs the patches in the carve mask, CPU `CarveJob` and the compute
 carve), deck rails on shared decks, roads on roads, piers (22 % of hits are piers inside the band), the E6 Moelv / Lillehammer regressions
 of the last round (not looked into), F3 box culverts / F4 trough portals (not cheap).
+
+## 13. Canyon at Ål review (2026-12-15)
+
+Owner: "the train tunnels, and other tunnels are rendered wrong, eg 60.69710, 9.00057 looks like a canyon along the road".
+Causes (grid probe of carved vs natural ground + carve segments, scratchpad `canyon/`):
+1. A 9 m `tunnel=yes` service way (565118766) under Bergensbanen, DTM over it 0.9 m above its portals. RC7 kept the tube's crown 0.6 m
+   under the track, so both portals sank ~3.5 m and Eiklesvegen and two service roads were graded down to them (cut faces 3–5 m, 150 m).
+   Fix: `RoadNetwork.OpenUnderpasses` — a lone tube way < 60 m under a railway/path with ground over it < `Tunnels.UnderpassBank` (1.5 m)
+   over its lower portal is drawn open (`Tunnels.Opened`, crossing at grade). Tracks on embankments and roads over (Nygård) unchanged.
+2. A pit 90 m deep beside the road: the railway bed's kerbs blended lattice ground with 0 m where a coarse tile's road ground was not read
+   (`RoadGround.HeightAt` answers 0). Fix: `RoadGround.HeightOrNaN` for the area build, `SmoothGround` bilinear over known corners only.
+3. `RoadGraph.OutsideGround` read under the ground where it rises past a portal (194.4 vs 198.8 m here); clamped to the lowest sample.
+
+Survey (work-tunnels bundle, HEAD 49e4e7b vs fix; `trench.txt` from the survey tool): approach trench m (ground roads 12–100 m from a
+portal graded > 1.5 m under the natural ground) 13 areas + Ål 12 804 → 11 539, Ål spot 720 → **0**; deep carve cells (> 6 m) 17 267 → 17 007,
+Ål 198 → 15; tube ways 323 → 312 (11 opened). No area got worse. The remaining trench metres are not 0: most are city ramps and roads
+under decks where the DTM is above the road — the metric needs a filter before it can be a 0-gate (not done).
+Tests: `TunnelTests.ShortTube_GroundRisingPastThePortal_PortalStaysOnItsGround`, `UnderpassUnderARailway_OnFlatGround_DrawnOpen_OnAnEmbankment_KeepsItsTube`,
+`RoadTypeTests.RailwayBedBesideGroundNotReadYet_StaysOnTheKnownGround`. No data re-bake needed.

@@ -55,6 +55,17 @@ namespace Rally.Gameplay
             return t.Result.Sample(p);
         }
 
+        /// <summary>
+        /// As <see cref="HeightAt"/>, but NaN where no tile is in: for readers that blend over whatever ground is known (the paved areas,
+        /// paths and railway beds, RibbonMesh.SmoothGround). With 0 there, a railway bed at Ål (2026-12-15) next to a coarse tile not
+        /// read yet took lattice heights pulled towards sea level, and the carve under its kerbs dug a pit 90 m deep beside the road.
+        /// </summary>
+        public float HeightOrNaN(Utm33 p)
+        {
+            if (!tiles.TryGetValue(TileKey.At(TileKind.Coarse, p), out var t) || t.Status != TaskStatus.RanToCompletion || t.Result == null) return float.NaN;
+            return t.Result.Sample(p);
+        }
+
         void Trim(List<TileKey> inUse)
         {
             while (tiles.Count > Keep)

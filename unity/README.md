@@ -1128,6 +1128,17 @@ Tourist Route; ⇄ the other way is another route) keeps the ten best drivers on
   faster than 400 km/h over the route, name over 16 characters or not printable) are dropped. Old clients ignore the message.
 - Code: `Core/TopTen`, `Net/TopTenCodec`, `Session.SendTopTen` / `TopTenReceived`, `Gameplay/GameController.TopTen`; tests `Core/TopTenTests`.
 
+## Friends' routes: MY ROUTES shared in a room (2026-12-15)
+
+`tasks/plan_20261215_route_sync.md`. In a room each player sends `{t:'routes', id, from, routes:[{name, profile, a, b, km}]}` (their
+MY ROUTES: names and the two picked ends only, at most 50) on every join and when the list's names or routes change; the host passes it
+on. CHOOSE ROUTE shows **FRIENDS' ROUTES** under MY ROUTES ("from Kari · 210 km") with ⇄, **DRIVE** (OSRM between the ends) and
+**KEEP** (saved into MY ROUTES, its world downloaded). Each route once (route key either way); one already in MY ROUTES is hidden. A
+friend's resend replaces their list; nothing is stored (memory only, cleared with a new room). Bounds: name ≤ 60, sender ≤ 16, profile
+driving/cycling/foot, both ends in Norway's box, ≤ 3000 km, ≤ 8 friends. Old clients ignore the message. Code: `Net/RouteShare`
+(`SharedRoute`, `FriendRoutes`), `Session.SendRoutes` / `RoutesReceived`, `Gameplay/GameController.RouteShare`, `rallyMap.setFriends`;
+tests `Net/RouteShareTests`.
+
 ## Help screen
 
 `H`, `F1`, the **? HELP** button on the start screen or the **?** button next to MENU / MAP open an overlay

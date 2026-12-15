@@ -92,6 +92,7 @@ namespace Rally.Gameplay
         {
             routes = new SavedRouteList(BrowserDom.LocalGet, BrowserDom.LocalSet);
             routes.Changed += ShowRoutes;
+            routes.Changed += MyRoutesChanged;   // GameController.RouteShare.cs: a room hears of a new, renamed or deleted route
             prefetch.Breakers = () => breakers;
             prefetch.Busy = () => world != null && world.GetStats().Pending > 0;   // driving's tiles first
             prefetch.Make = PrefetchSourcesOver;

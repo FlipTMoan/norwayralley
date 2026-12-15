@@ -229,6 +229,12 @@ Plan: `tasks/plan_20261213_photos_postcards.md` (draft; owner questions in §8 f
 - [ ] Phase 3: ALBUM (IndexedDB `rally-album`), `&from=` greeting, looks
 - [ ] Phase 4: viewpoint stamps from postcards; postcards in friends rooms
 
+## Friends' routes: MY ROUTES shared in a room (2026-12-15)
+
+Plan: `tasks/plan_20261215_route_sync.md`.
+- [x] `routes` message, relay, bounds · FRIENDS' ROUTES in CHOOSE ROUTE with DRIVE / KEEP · tests `Net/RouteShareTests` · docs
+- [ ] Two-tab browser room check on a web build
+
 ## Route top 10, merged between friends (planned 2026-12-13)
 
 Plan: `tasks/plan_20261213_route_top10.md` (owner answers recorded: one best per driver, own best learner run marked L (2026-12-15), editable NAME,

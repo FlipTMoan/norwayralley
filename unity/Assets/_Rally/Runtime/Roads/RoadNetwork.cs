@@ -161,6 +161,47 @@ namespace Rally.Roads
             return result;
         }
 
+        /// <summary>
+        /// Short tube ways (a lone way under <see cref="Tunnels.UnderpassMax"/>, no other tube at its ends) under a railway or path whose
+        /// ground over them stands less than <see cref="Tunnels.UnderpassBank"/> over the lower portal: the DTM shows no embankment, the
+        /// structure is a culvert or cattle creep too small for a car's tube, and keeping the tube's crown <see cref="Tunnels.UnderpassRoof"/>
+        /// under the track sank its portals and cut the roads meeting them into a trench (Ål, Hallingdal 2026-12-15: a 9 m
+        /// <c>tunnel=yes</c> service way under Bergensbanen, the track 0.9 m over the road in the DTM, sank its portals 3.5 m and cut
+        /// Eiklesvegen and two service roads into a canyon). Such a way is drawn as an open road (<see cref="Tunnels.Opened"/>), crossing
+        /// the track at grade. A track on an embankment keeps the tube, and roads over an underpass keep the sink (Nygård, E18).
+        /// </summary>
+        internal static HashSet<long> OpenUnderpasses(List<RoadWay> ways, HashSet<long> skip, List<RoadWay> rails, List<RoadWay> paths, Func<Utm33, float> ground)
+        {
+            var open = new HashSet<long>(LongKeys.Comparer);
+            if (rails == null && paths == null) return open;
+            var tubeUse = new Dictionary<long, int>(LongKeys.Comparer);
+            var tubes = new List<RoadWay>();
+            foreach (var w in ways)
+            {
+                if (w?.Nodes == null || w.Nodes.Count < 2 || skip.Contains(w.Id) || Tunnels.KindOf(w.Tags) != TunnelKind.Tube || ProfileGrader.LaneSpecFor(w.Tags) == null) continue;
+                tubes.Add(w);
+                foreach (var p in w.Nodes) { long k = RoadGraph.NodeKey(p); tubeUse[k] = tubeUse.TryGetValue(k, out var c) ? c + 1 : 1; }
+            }
+            foreach (var w in tubes)
+            {
+                long k0 = RoadGraph.NodeKey(w.Nodes[0]), k1 = RoadGraph.NodeKey(w.Nodes[w.Nodes.Count - 1]);
+                if (tubeUse[k0] > 1 || tubeUse[k1] > 1 || RoadGraph.RawLength(w) >= Tunnels.UnderpassMax) continue;
+                var above = LinesAcross(w, rails, paths);
+                if (above.Count == 0) continue;
+                var line = new List<double2>(w.Nodes.Count);
+                foreach (var p in w.Nodes) line.Add(new double2(p.E, p.N));
+                var rawSt = new double[line.Count];
+                for (int i = 1; i < line.Count; i++) rawSt[i] = rawSt[i - 1] + math.distance(line[i], line[i - 1]);
+                var over = Bridges.UnderPasses(line, rawSt, new HashSet<long>(LongKeys.Comparer) { k0, k1 }, above, ground);
+                if (over.Count == 0) continue;
+                double top = double.NegativeInfinity;
+                foreach (var (_, g, _) in over) top = math.max(top, g);
+                double portal = math.min(ground(w.Nodes[0]), ground(w.Nodes[w.Nodes.Count - 1]));
+                if (top - portal < Tunnels.UnderpassBank) open.Add(w.Id);
+            }
+            return open;
+        }
+
         /// <summary>Segments of railways and paths (on the ground: no bridge or tunnel tag) whose box meets the tube way's box (Tunnels: an underpass keeps its roof under them).</summary>
         static List<(RoadWay, int)> LinesAcross(RoadWay tube, List<RoadWay> rails, List<RoadWay> paths)
         {
@@ -250,10 +291,12 @@ namespace Rally.Roads
                 droppedTubes.Add(dup);
                 RallyLog.Info($"roads: way {dup} lies on way {of} (mapped twice in OSM): drawn once");
             }
+            var openUnder = OpenUnderpasses(ways, droppedTubes, data?.Rails, data?.Paths, ground);
+            if (openUnder.Count > 0) RallyLog.Info($"roads: region {key} draws {openUnder.Count} underpass ways under a railway or path open (no room for a tube without a trench)");
             foreach (var way in ways)
             {
                 if (ProfileGrader.LaneSpecFor(way.Tags) == null || way.Nodes == null || way.Nodes.Count < 2 || droppedTubes.Contains(way.Id)) continue;
-                drivable.Add(way);
+                drivable.Add(openUnder.Contains(way.Id) ? Tunnels.Opened(way) : way);
                 if ((drivable.Count & 511) == 0 && Over()) { Mark(); yield return null; sw.Restart(); }
                 foreach (var p in way.Nodes) { var k = RoadGraph.NodeKey(p); nodeCount[k] = nodeCount.TryGetValue(k, out var c) ? c + 1 : 1; }
                 foreach (var (k, start) in new[] { (RoadGraph.NodeKey(way.Nodes[0]), true), (RoadGraph.NodeKey(way.Nodes[way.Nodes.Count - 1]), false) })

@@ -5,6 +5,20 @@ _Updated 2026-12-15 (Unity: route top 10 on every route stage, merged between fr
 
 
 
+## 2026-12-15 — Unity: friends' routes in rooms — tasks/plan_20261215_route_sync.md
+
+- In a room, CHOOSE ROUTE lists FRIENDS' ROUTES: everyone's MY ROUTES (name, from whom, length) with DRIVE and KEEP (saved into your
+  MY ROUTES). The same route shows once; one you already have is hidden. Only names and the two picked ends are sent (`routes`
+  message, bounds checked); renames and deletes stay local; old clients ignore it.
+
+## 2026-12-15 — Unity: no canyon along the road at underpasses under a railway (Ål, Hallingdal) — tasks/plan_20261214_tunnels_audit.md §13
+
+- A short `tunnel=yes` road under a railway or path where the map's terrain shows no embankment (a culvert or cattle creep too small
+  for a car's tube) is drawn as an open road crossing the track; before, its tube was sunk 3–5 m under the track and the roads meeting
+  it were cut into a trench (60.69710, 9.00057: Eiklesvegen beside Bergensbanen). A track on an embankment keeps its underpass.
+- Railway beds and paths next to terrain not loaded yet no longer sink towards sea level (a pit 90 m deep beside the same road).
+- A tunnel portal's ground is never read under the ground the road out of it crosses.
+
 ## 2026-12-15 — Unity: route top 10, merged between friends — tasks/plan_20261213_route_top10.md
 
 - Every route stage with a fixed start and finish (START / FINISH, MY ROUTES, National Tourist Routes; each way its own) keeps the

@@ -1075,7 +1075,9 @@ namespace Rally.Roads
 
         /// <summary>
         /// The ground outside a tube's portal: a line through the ground 10–30 m out along the tube's end direction (where the road
-        /// comes in), read at the portal; +∞ when the tube is too short to have a direction.
+        /// comes in), read at the portal; +∞ when the tube is too short to have a direction. Never under the lowest of those samples:
+        /// where the ground rises away from the portal (the road out crosses another road and climbs a hillside) the line read at 0 m
+        /// fell under any ground there (Ål, Hallingdal 2026-12-15: 194.4 m read at a portal on 198.8 m of ground).
         /// </summary>
         internal static double OutsideGround(List<double2> samples, bool start, Func<Utm33, float> ground)
         {
@@ -1090,8 +1092,9 @@ namespace Rally.Roads
                 var u = new Utm33(q.x, q.y);
                 xy.Add(new double2(d, ground(u)));
             }
-            double v = FitAtZero(xy);
-            return double.IsNaN(v) ? double.PositiveInfinity : v;
+            double v = FitAtZero(xy), low = double.PositiveInfinity;
+            foreach (var p in xy) low = math.min(low, p.y);
+            return double.IsNaN(v) ? double.PositiveInfinity : math.max(v, low);
         }
 
         /// <summary>Runs of one material shorter than <paramref name="min"/> samples take the material before them (or after, at the start).</summary>

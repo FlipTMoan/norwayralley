@@ -645,6 +645,7 @@
     // Events to Unity: SendMessage('Map', 'OnMapEvent', JSON) with
     //   { ev: 'pick', which: 0|1, lat, lon } | { ev: 'generate', start, finish, profile }
     //   | { ev: 'free', start, profile } | { ev: 'close' } | { ev: 'save', start, finish, profile, names }
+    //   | { ev: 'friend', action: 'drive' | 'keep', id, reverse? }   (FRIENDS' ROUTES rows: a room's shared routes)
     //   | { ev: 'route', action: 'drive' | 'rename' | 'delete' | 'line', id, name?, reverse? }   (MY ROUTES rows; 'line' asks
     //     for the saved line of a clicked row, which comes back as rallyMap.setRouteLine(id, [[lat, lon], …]), [] = none)
     //   | { ev: 'tourist', id, reverse? }   (DRIVE on a national tourist route)
@@ -924,11 +925,11 @@
       // RENAME and DELETE, asked in the row itself (no browser dialogs). A progress update only rewrites the info lines.
       var listEl = document.getElementById('map-list'), listRows = document.getElementById('map-list-rows');
       var listSearch = document.getElementById('map-list-search'), sideEl = document.getElementById('map-side');
-      var routes = [], routesNote = '', tourist = [], editing = null, asking = null, renameInput = null;
+      var routes = [], routesNote = '', tourist = [], friends = [], editing = null, asking = null, renameInput = null;
       // Keyed 'mine:<id>' / 'tourist:<id>': ⇄ state, the selected row and its line; own routes' saved lines by id (setRouteLine).
       var rev = {}, sel = null, selLine = null, routeLines = {};
       function rowKey(kind, r) { return kind + ':' + r.id; }
-      function current(kind, r) { return (kind === 'mine' ? routes : tourist).filter(function (x) { return x.id === r.id; })[0] || r; }
+      function current(kind, r) { return (kind === 'mine' ? routes : kind === 'friend' ? friends : tourist).filter(function (x) { return x.id === r.id; })[0] || r; }
       function routeButton(text, cls, fn) {
         var b = document.createElement('button');
         b.textContent = text; if (cls) b.className = cls;
@@ -944,7 +945,7 @@
         var deg = Math.atan2((p[1] - other[1]) * Math.cos(p[0] * Math.PI / 180), p[0] - other[0]) * 180 / Math.PI;
         return ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'][Math.round((deg + 360) / 45) % 8] + ' end';
       }
-      function namedEnds(kind, r) { var p = kind === 'mine' ? r.name.split(' → ') : []; return p.length === 2 ? p : null; }
+      function namedEnds(kind, r) { var p = kind !== 'tourist' ? r.name.split(' → ') : []; return p.length === 2 ? p : null; }
       function ends(kind, r) { return r.a && r.b ? (rev[rowKey(kind, r)] ? [r.b, r.a] : [r.a, r.b]) : null; }
       function endName(p, other) { return endNames[endKey(p)] || compassEnd(p, other); }
       function dirText(kind, r) {
@@ -973,7 +974,7 @@
       }
       // Every row's [kind, route] in list order.
       function allRows() {
-        return routes.map(function (r) { return ['mine', r]; }).concat(tourist.map(function (r) { return ['tourist', r]; }));
+        return routes.map(function (r) { return ['mine', r]; }).concat(friends.map(function (r) { return ['friend', r]; }), tourist.map(function (r) { return ['tourist', r]; }));
       }
       function resolveEnds() {
         if (endQueue || !overlay.classList.contains('open')) return;
@@ -1092,8 +1093,10 @@
             li.appendChild(revBtn);
           }
           li.appendChild(routeButton('DRIVE', 'primary', function () {
-            send(mine ? { ev: 'route', action: 'drive', id: r.id, reverse: !!rev[k] } : { ev: 'tourist', id: r.id, reverse: !!rev[k] });
+            send(mine ? { ev: 'route', action: 'drive', id: r.id, reverse: !!rev[k] } : kind === 'friend' ? { ev: 'friend', action: 'drive', id: r.id, reverse: !!rev[k] } : { ev: 'tourist', id: r.id, reverse: !!rev[k] });
           }));
+          // A friend's route (shared in the room): KEEP saves it into MY ROUTES, where it then shows instead.
+          if (kind === 'friend') li.appendChild(routeButton('KEEP', '', function () { send({ ev: 'friend', action: 'keep', id: r.id }); })).title = 'Keep this route in MY ROUTES';
           if (mine) {
             li.appendChild(routeButton('RENAME', '', function () { editing = r.id; asking = null; drawList(); if (renameInput) { renameInput.focus(); renameInput.select(); } }));
             li.appendChild(routeButton('DELETE', 'danger', function () { asking = r.id; editing = null; drawList(); }));
@@ -1105,17 +1108,19 @@
       function drawList() {
         listRows.textContent = '';
         renameInput = null;
-        listEl.hidden = !routes.length && !tourist.length;
+        listEl.hidden = !routes.length && !tourist.length && !friends.length;
         var q = listSearch.value.trim().toLowerCase();
         function match(kind) {
           return function (r) { return !q || r.name.toLowerCase().indexOf(q) >= 0 || dirText(kind, r).toLowerCase().indexOf(q) >= 0 || (kind === 'mine' && r.id === editing); };
         }
-        var mine = routes.filter(match('mine')), tour = tourist.filter(match('tourist'));
+        var mine = routes.filter(match('mine')), fr = friends.filter(match('friend')), tour = tourist.filter(match('tourist'));
         if (mine.length) groupRow('MY ROUTES', routesNote);
         mine.forEach(function (r) { listRows.appendChild(row('mine', r)); });
+        if (fr.length) groupRow('FRIENDS\u2019 ROUTES', null);
+        fr.forEach(function (r) { listRows.appendChild(row('friend', r)); });
         if (tour.length) groupRow('NATIONAL TOURIST ROUTES', null);
         tour.forEach(function (r) { listRows.appendChild(row('tourist', r)); });
-        if (!listEl.hidden && !mine.length && !tour.length) {
+        if (!listEl.hidden && !mine.length && !fr.length && !tour.length) {
           var none = document.createElement('li'); none.className = 'empty'; none.textContent = 'No route matches “' + listSearch.value.trim() + '”.'; listRows.appendChild(none);
         }
       }
@@ -1162,6 +1167,14 @@
       });
 
       var api = {
+        // FRIENDS' ROUTES: the room's shared MY ROUTES (C# GameController.RouteShare.cs); DRIVE / KEEP send { ev: 'friend' }.
+        setFriends: function (list) {
+          friends = list || [];
+          if (sel && sel.indexOf('friend:') === 0 && !friends.some(function (r) { return 'friend:' + r.id === sel; })) { sel = null; selLine = dropLine(selLine); }
+          drawList();
+          updateSide();
+          resolveEnds();
+        },
         setTourist: function (list) {
           tourist = list || [];
           drawList();

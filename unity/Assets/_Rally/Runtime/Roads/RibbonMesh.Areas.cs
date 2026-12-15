@@ -683,9 +683,11 @@ namespace Rally.Roads
                 latticeMean[k] = m;
                 return m;
             }
-            float a = M(i0, j0), b = M(i0 + 1, j0), c = M(i0, j0 + 1), d = M(i0 + 1, j0 + 1);
-            if (float.IsNaN(a) || float.IsNaN(b) || float.IsNaN(c) || float.IsNaN(d)) return double.NaN;
-            return math.lerp(math.lerp(a, b, fx), math.lerp(c, d, fx), fy);
+            // Bilinear over the corners whose ground is known (a corner in a coarse tile not read yet is NaN: left out, not read as 0 m).
+            double sum = 0, wsum = 0;
+            void Add(float h, double w) { if (!float.IsNaN(h) && w > 0) { sum += w * h; wsum += w; } }
+            Add(M(i0, j0), (1 - fx) * (1 - fy)); Add(M(i0 + 1, j0), fx * (1 - fy)); Add(M(i0, j0 + 1), (1 - fx) * fy); Add(M(i0 + 1, j0 + 1), fx * fy);
+            return wsum > 1e-9 ? sum / wsum : double.NaN;
         }
     }
 }

@@ -425,6 +425,36 @@ namespace Rally.Tests.World
             finally { Destroy(b); if (tracks != null) Object.DestroyImmediate(tracks); }
         }
 
+        /// <summary>
+        /// Ål, Hallingdal 2026-12-15: a railway bed next to a coarse tile whose ground was not read yet blended its lattice ground with 0 m
+        /// there (RoadGround answered 0, the sea), its kerbs sank towards sea level and the carve dug a pit 90 m deep beside the road. Ground
+        /// that is not known (NaN) is left out of the blend, not read as 0 m.
+        /// </summary>
+        [Test]
+        public void RailwayBedBesideGroundNotReadYet_StaysOnTheKnownGround()
+        {
+            var d = new RoadGraphData();
+            d.Ways.Add(Way(1, "residential", 5, 200, 800, 200, 1200));   // a road to give the tile a ribbon
+            d.Rails.Add(Rail(32, "rail", 300, 1012, 500, 1012, 700, 1012));   // 12 m into it: lattice corners there know no ground
+            System.Func<Utm33, float> notRead = p => p.N >= 1000 ? float.NaN : 100f;   // north of N 1000: a coarse tile not in yet
+            var roads = new RoadGraph();
+            var lines = roads.SetTile(Key, d, Flat);
+            var mesh = RibbonMesh.Build(lines, Key.Origin, Key.Bounds, null, d.Areas, notRead, RibbonMesh.LineAreasOf(d));
+            roads.SetJunctionSurfaces(Key, RibbonMesh.LastJunctionSurfaces);
+            try
+            {
+                int n = 0;
+                for (double e = 320; e <= 680; e += 10)
+                    if (roads.JunctionSurfaceAt(new Utm33(e, 1012), out float y, out _))
+                    {
+                        Assert.AreEqual(100.2, y, 0.4, $"the bed at E {e} on the nearest known ground (+ its lift), not towards 0 m");
+                        n++;
+                    }
+                Assert.Greater(n, 30, "the bed is drawn");
+            }
+            finally { if (mesh != null) Object.DestroyImmediate(mesh); }
+        }
+
         [Test]
         public void ARailwayBedMeetsItselfAcrossATileBorder()
         {

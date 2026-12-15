@@ -44,6 +44,21 @@ namespace Rally.Roads
         /// </summary>
         public const double UnderpassRoof = 0.6;
 
+        /// <summary>
+        /// A lone short tube under a railway or path is drawn open (RoadNetwork.OpenUnderpasses) when the ground over it stands less than
+        /// this (m) over its lower portal: the DTM shows no embankment there, and a car's tube under the track would sink its portals 3–5 m
+        /// and cut the roads meeting them into a trench (Ål 2026-12-15, a canyon along the road).
+        /// </summary>
+        public const double UnderpassBank = 1.5;
+
+        /// <summary>The way as an open road: a copy without its tunnel and layer tags (same id and nodes).</summary>
+        public static RoadWay Opened(RoadWay w)
+        {
+            var c = new RoadWay { Id = w.Id, Tags = new Dictionary<string, string>(w.Tags), Nodes = w.Nodes };
+            c.Tags.Remove("tunnel"); c.Tags.Remove("layer");
+            return c;
+        }
+
         /// <summary>Daylight reaches this far into a tube from its nearest portal; beyond, only its lamps light it (Rally/Tunnel, Rally/Road).</summary>
         public const float DaylightReach = RoadConstants.TunnelDaylightReach;
 

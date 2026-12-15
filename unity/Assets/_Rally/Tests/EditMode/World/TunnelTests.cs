@@ -105,6 +105,67 @@ namespace Rally.Tests.World
             Assert.AreEqual(20 + 40 * st[1] / 4000 - 0.45, h[1], 1e-9, "under the high land the 8 % descent to the shore, not the land's cover rule");
         }
 
+        /// <summary>
+        /// Ål, Hallingdal (owner 2026-12-15, 60.69710, 9.00057: "looks like a canyon along the road"): a 9 m underpass under Bergensbanen
+        /// whose road out crosses Eiklesvegen and the hillside rises 10–30 m past its portal. The line through the ground out there, read
+        /// at the portal, fell 4.5 m under the ground at the portal; the portal took it, and the roads meeting it were cut down to it.
+        /// The ground outside is never read under the lowest ground sampled out there.
+        /// </summary>
+        [Test]
+        public void ShortTube_GroundRisingPastThePortal_PortalStaysOnItsGround()
+        {
+            var w = new RoadWay { Id = 1 }; w.Tags["highway"] = "service"; w.Tags["tunnel"] = "yes";
+            for (int i = 0; i <= 2; i++) w.Nodes.Add(new Utm33(0, i * 5));
+            // Level at 100 m to N 25, then a hillside at 1 : 2 (the line through 10–30 m out reads 97 m at the portal).
+            static float G(Utm33 p) => p.N <= 25 ? 100f : 100f + 0.5f * (float)(p.N - 25);
+            var (_, h, _) = Tunnels.NetworkProfiles(new[] { w }, _ => true, G, RoadGraph.MinGradeGround, new HashSet<long>())[1];
+            Assert.AreEqual(100, h[0], 1e-6, "the portal on the level side");
+            Assert.AreEqual(100, h[h.Length - 1], 1e-6, "the portal under the hillside stays on its ground, not 3 m under it");
+        }
+
+        /// <summary>
+        /// Ål, Hallingdal (owner 2026-12-15: "looks like a canyon along the road"): a 9 m <c>tunnel=yes</c> service way under Bergensbanen,
+        /// where the DTM shows the track 1 m over the road. The tube's roof under the track sank its portals 3.5 m and the roads meeting
+        /// them were cut down into a trench. With no embankment over it the underpass is drawn open, crossing the track at grade; a
+        /// railway on an embankment keeps its tube.
+        /// </summary>
+        [Test]
+        public void UnderpassUnderARailway_OnFlatGround_DrawnOpen_OnAnEmbankment_KeepsItsTube()
+        {
+            foreach (bool embankment in new[] { false, true })
+            {
+                Func<double, double, float> ground = (e, n) => embankment ? 100f + 7f * (float)math.saturate((11 - math.abs(n - 1000)) / 6) : 100f;
+                FloatingOrigin.Set(new Utm33(0, 0));
+                var world = new TileWorld(null, null);
+                var graph = new RoadGraph();
+                world.Roads = graph;
+                var focus = new Utm33(RoadE, RidgeN);
+                world.Scheduler.Update(focus, double2.zero, null);
+                var key = TileKey.At(TileKind.Coarse, focus);
+                Load(world, key, ground);
+                try
+                {
+                    var data = new RoadGraphData();
+                    data.Ways.AddRange(new[] { Way(21, 700, 985, highway: "service"), Way(22, 985, 1015, "yes", "service", step: 15), Way(23, 1015, 1300, highway: "service") });
+                    var rail = new RoadWay { Id = 40 }; rail.Tags["railway"] = "rail";
+                    for (double e = RoadE - 300; e <= RoadE + 300; e += 20) rail.Nodes.Add(new Utm33(e + 7, 1000));
+                    data.Rails.Add(rail);
+                    graph.SetTile(key, data, p => ground(p.E, p.N), null, null);
+                    bool tube = graph.Nearest(new Utm33(RoadE, 1000), 3, RoadLayer.Tunnel, out _);
+                    Assert.AreEqual(embankment, tube, embankment ? "under the embankment: a tube" : "on flat ground: no tube under the track");
+                    if (!embankment)
+                    {
+                        for (double n = 900; n <= 1100; n += 10)
+                        {
+                            Assert.IsTrue(graph.Nearest(new Utm33(RoadE, n), 3, RoadLayer.Ground, out var r), $"the road at N {n}");
+                            Assert.AreEqual(100, r.RoadY, 0.6, $"the road on its ground at N {n}, no trench");
+                        }
+                    }
+                }
+                finally { world.Dispose(); }
+            }
+        }
+
         [Test]
         public void TunnelThroughARidge_MountainStays_FloorIsTheStraightPortalLine_CarInsideOnTheFloor()
         {
