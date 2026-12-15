@@ -351,11 +351,47 @@ namespace Rally.World
                 + "est. 2.8 m from refs 35–37",
         };
 
+        static LandmarkSpec Munkholmen() => new LandmarkSpec
+        {
+            // The kastell on the island's top: the round cannon tower inside the crescent ring wall (both OSM building:part, no heights
+            // mapped). The ring wall under a low roof (no.wiki: "ringmuren har fått tak"); the tower's pyramidal roof (OSM roof:shape),
+            // rebuilt after the war. Heights est. (no published figure found): ring wall 7 m, tower 14 m + a 3 m roof.
+            Name = "Munkholmen", Slug = "munkholmen", Type = 'w', Id = 88196557, Anchor = MunkholmenCentroid, Footprint = Ring(MunkholmenFootprint),
+            Parts = new[]
+            {
+                P(LandmarkRoof.Flat, 0, 7, 0, -1, 0, 0x8f8b82, 0x5d6b4e, 0, 2, MunkholmenRingmuren),
+                P(LandmarkRoof.Pyramid, 0, 17, 3, -1, 0, 0x8f8b82, 0x4a4b50, 0, 2, MunkholmenKanontarnet),
+            },
+            Cladding = Cladding.Render, Cover = HouseStyles.Slate,
+            Src = "OSM w88196557 (building, 1674) 34 × 40 + building:part w1111886447 Ringmuren and w1111886448 Kanontårnet (round, r ≈ 10.3 m, "
+                + "roof:shape pyramidal); no.wiki Munkholmen: round tower at the island's top, central tower 1671–74, conical roof removed by the "
+                + "Germans and rebuilt after the war, ring wall roofed; heights est. 7 m / 17 m (not published); grey stone est.",
+        };
+
+        static LandmarkSpec MunkholmenWalls() => new LandmarkSpec
+        {
+            Name = "Munkholmen festning", Slug = "munkholmen-festning", Type = 'p', Anchor = MunkholmenWallsAnchor,
+            Walls = Walls(MunkholmenWallsLines, 4f, 5f, 2.5f),
+            Src = "OSM barrier=city_wall + historic=castle outline w88196568 (on the islet w15954621, all of it on land); height 4 m est. "
+                + "(no published wall height; no.wiki: the 1800s sea-fort walls were cut down)",
+        };
+
+        static LandmarkSpec OlavTryggvason() => new LandmarkSpec
+        {
+            // OSM node 78348 (63.4304961 N 10.3950581 E) → EPSG:25833, the middle of Torvet; the pedestrian streets round it are ≥ 11 m away.
+            Name = "Olav Tryggvason-monumentet", Slug = "olav-tryggvason", Type = 'p', Anchor = new double2(270337.90, 7041816.00),
+            Shape = LandmarkShape.Column, Args = new[] { 18f }, NoPad = true,
+            Src = "OSM n78348 (height 18, 1921, Wilhelm Rasmussen) and no.wiki Olav Tryggvason-monumentet: 18 m in all, the column's shadow is the "
+                + "hour hand of the 1930 sundial on Torvet; steps, pedestal, shaft and figure proportions est.; the statue (Rasmussen d. 1965, an "
+                + "artwork, plan §5) is not copied: a plain figure-sized stand-in",
+        };
+
         public static readonly LandmarkSpec[] All =
         {
             Nidarosdomen(), Akershus(), AkershusWalls(), Ishavskatedralen(), Operahuset(), Holmenkollbakken(), Slottet(), Radhuset(),
             Stortinget(), Nordkapphallen(), NordkappGlobe(), LindesnesFyr(), StavangerDomkirke(), Hakonshallen(), Rosenkrantztarnet(),
             Stegastein(), FredrikstenWalls(), Vikingskipet(), RorosKirke(), VardohusWalls(), Domkirkeodden(), TheTwist(), Frammuseet(), Gjoa(),
+            Munkholmen(), MunkholmenWalls(), OlavTryggvason(),
         };
 
         // ---- Tier S: ordinary houses with their landmark's look -----------------------------------------------------------------

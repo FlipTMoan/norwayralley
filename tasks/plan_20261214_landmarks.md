@@ -421,3 +421,25 @@ Holmenkollen's stack now climbs to ≈ 426 m instead of ending ≈ 397 m, but it
 that is the OSM model (14 stacked parts) — the real in-run is a cantilever and does stand in the air; a closed in-run body
 (a continuous underside down to the tower foot) is left open for the owner to decide.
 **Tests:** LandmarkTests + `KnownFixesStay`; full EditMode suite 1249/1249 (before) and again after the Holmenkollen/Nordkapp change (see below).
+
+## 14. Added 2026-12-15 — Munkholmen and the Olav Tryggvason column (owner request)
+
+- **Munkholmen** (`munkholmen`, OSM w88196557 + `munkholmen-festning`, point record with the city_wall outline w88196568): the
+  OSM building:part ways Ringmuren (crescent ring wall) and Kanontårnet (round tower, r ≈ 10.3 m, roof:shape pyramidal) copied into
+  `LandmarkTable.Osm.g.cs` (appended, same gpkg). No heights are mapped or published (no.wiki/en.wiki checked): ring wall 7 m
+  (flat, roofed, sod-green), tower 14 m + 3 m pyramid = 17 m, grey stone — all **est.**; rampart 4 m est. The outline lies
+  wholly on the islet w15954621 (checked in the gpkg); no OSM house inside the kastell (nothing to hide); WWII bunkers on the
+  island stay houses (two touch the rampart line, left as is). No road on the island (footways only).
+- **Olav Tryggvason column** (`olav-tryggvason`, point at OSM n78348 → 270337.90, 7041816.00): new `LandmarkShape.Column`,
+  18 m in all (OSM height=18; no.wiki "18 meter"; en.wiki's "18 m statue on an obelisk" read as the whole monument): two
+  octagonal steps, square pedestal to 4.5 m, round shaft to 14 m, capital, then a plain bronze-green figure-sized stand-in to
+  18 m — the statue (Wilhelm Rasmussen, d. 1965) is an artwork and is **not copied** (§5). Proportions est. Collider: the point
+  record's 3 m octagon; nearest street (pedestrian Munkegata/Kongens gate) 11 m away, so nothing on a road.
+- Triangles LOD0/1/2: Munkholmen 268/268/268, walls 58/58/34, column 218/132/88.
+- **No reference photos** were downloaded (would need approval); sheets show the live game only:
+  `~/rally-bake/review/landmarks-20261215/live/munkholmen.jpg`, `olav-tryggvason.jpg` (island pier view, Brattøra quay 1.5 km,
+  Torvet 45 m, 3/4 views). Seen: the column stands in Torvet's paved circle, on the ground; Munkholmen sits on the island top,
+  inside its walls, not floating or in the water; from Brattøra it is a small shape on the islet, true to the distance.
+- Open for the owner: approve 2–3 reference photos (Munkholmen from the fjord, the column) to check the estimated heights/colours.
+
+**Tests (2026-12-15, §14):** full EditMode suite 1253/1253 in the clone (LandmarkTests + `TheTrondheimLandmarksStandOnTheirSites`; the Nidaros tile test now counts the Olav column that shares its tile).

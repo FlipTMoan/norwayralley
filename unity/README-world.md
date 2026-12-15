@@ -1281,9 +1281,9 @@ stats.json); sheets beside the references in `~/rally-bake/review/stavechurch/` 
 
 ### Famous landmarks (2026-12-14, `tasks/plan_20261214_landmarks.md`)
 
-24 landmarks look like themselves (Nidarosdomen, Akershus, Ishavskatedralen, the Opera, Holmenkollbakken, Slottet, Rådhuset,
+26 landmarks look like themselves (Nidarosdomen, Akershus, Ishavskatedralen, the Opera, Holmenkollbakken, Slottet, Rådhuset,
 Stortinget, Nordkapp, Lindesnes, Stavanger domkirke, Bergenhus, Stegastein, Fredriksten, Vikingskipet, Røros kirke, Vardøhus,
-Domkirkeodden, The Twist, Fram/Gjøa; Bryggen, Stiftsgården, Eidsvollsbygningen and Kristiansten restyled). `LandmarkTable.All`
+Domkirkeodden, The Twist, Fram/Gjøa, and since 2026-12-15 Munkholmen (kastell + walls) and the Olav Tryggvason column on Torvet; Bryggen, Stiftsgården, Eidsvollsbygningen and Kristiansten restyled). `LandmarkTable.All`
 holds a `LandmarkSpec` per landmark, keyed by OSM type and id (`Landmarks.TypeOf`: a bundle/Overpass polygon tagged
 `type=multipolygon` is a relation), anchored at the footprint's centroid in EPSG:25833. Parts are OSM `building:part` outlines
 with height, min_height, roof shape/height (copied once from the extract into `LandmarkTable.Osm.g.cs`, ODbL), corrected by hand
@@ -1292,7 +1292,7 @@ building to `AddLandmark` before the 90 × 60 m clamp and the road/fjord/cliff s
 stands on the ground at its own centroid (walls down to the lowest corner), roofs flat / gable / hipped / pyramid / skillion /
 dome / onion (any outline gets an inset roof), LODs by part size. Bespoke shapes: `Inrun` (Holmenkollen), `Hull` (Vikingskipet),
 `Twist`, `Tent` (Domkirkeodden glass), `Deck` (Stegastein, heading = steepest drop), `Globe` (Nordkapp ring frame),
-`Lighthouse`; ramparts along OSM city-wall lines (`LandmarkWall`, with their own collider). Rally/House draws landmark materials
+`Lighthouse`, `Column` (Olav Tryggvason: steps, pedestal, shaft, a plain figure-sized stand-in for the statue); ramparts along OSM city-wall lines (`LandmarkWall`, with their own collider). Rally/House draws landmark materials
 by + 262144 × code: 1 glass, 2 ribbed metal, 3 an empty niche grid (statues and reliefs are artworks and are not copied). Colliders:
 a 4 m wall ring round the footprint; none for The Twist and Stegastein; no carve pad for the Opera, The Twist, Holmenkollen, the
 points. Review: `-executeMethod Rally.Editor.PreviewLandmarks.Run -previewLandmarks -previewOut DIR`; sheets in

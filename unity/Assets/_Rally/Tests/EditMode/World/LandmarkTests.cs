@@ -29,8 +29,8 @@ namespace Rally.Tests.World
         public void EveryRecordIsKeyedOnceSourcedAndHasAShape()
         {
             var keys = new HashSet<(char, long)>(); var slugs = new HashSet<string>();
-            Assert.AreEqual(24, LandmarkTable.All.Length, "the owner's list of 24 (plan §2) as records; Bergenhus and Fram are two each, Bryggen, "
-                + "Stiftsgården, Eidsvoll and Kristiansten are restyled houses");
+            Assert.AreEqual(27, LandmarkTable.All.Length, "the owner's list of 24 (plan §2) as records; Bergenhus and Fram are two each, Bryggen, "
+                + "Stiftsgården, Eidsvoll and Kristiansten are restyled houses; 2026-12-15 Munkholmen (kastell + walls) and the Olav Tryggvason column");
             foreach (var s in LandmarkTable.All)
             {
                 Assert.IsTrue(slugs.Add(s.Slug), s.Slug);
@@ -97,6 +97,8 @@ namespace Rally.Tests.World
                 ("frammuseet", 26f, 0.5f),          // OSM 26 m A-frame
                 ("operahuset", 36f, 0.5f),          // fly tower: 1.8 × the 20 m stage roof in ref 12
                 ("slottet", 25f, 0.5f),             // OSM: main wing and portico 25 m
+                ("olav-tryggvason", 18f, 0.05f),    // OSM n78348 height 18, no.wiki: 18 m with the statue
+                ("munkholmen", 17f, 0.05f),         // est.: tower 14 m + 3 m pyramidal roof
             };
             foreach (var (slug, top, tol) in cases)
             {
@@ -173,10 +175,12 @@ namespace Rally.Tests.World
                 var set = Buildings.Build(f, key, _ => 10f, _ => 0f, null);
                 try
                 {
-                    Assert.AreEqual(1, set.Landmarks.Count, s.Slug);
+                    var points = new List<LandmarkSpec>();   // a point record on the same tile (the Olav column by Nidaros) is drawn too
+                    Landmarks.PointsIn(new double2(key.Origin.E, key.Origin.N), key.SizeM, points);
+                    Assert.AreEqual(1 + points.Count, set.Landmarks.Count, s.Slug);
                     Assert.AreEqual(s == twist ? 0 : 1, set.Pads.Count, s.Slug + ": no pad over the river");
                     Assert.GreaterOrEqual(set.Boxes.Count, 1, s.Slug);
-                    Assert.AreEqual(s.NoCollider ? 0 : 1, set.ColliderMeshes.Count, s.Slug + ": the wall collider round the footprint");
+                    Assert.AreEqual((s.NoCollider ? 0 : 1) + points.Count, set.ColliderMeshes.Count, s.Slug + ": the wall collider round the footprint (+ the point's own)");
                     Assert.IsNull(set.Mesh, s.Slug + ": not also a generic box");
                     var b = set.Landmarks[0].Lods[0].bounds;
                     var c = (float2)(s.Anchor - new double2(key.Origin.E, key.Origin.N));
@@ -203,6 +207,31 @@ namespace Rally.Tests.World
                 Assert.AreEqual(1, a.ColliderMeshes.Count, "a small collider round the tower");
             }
             finally { a.DestroyMeshes(); b.DestroyMeshes(); }
+        }
+
+        [Test]
+        public void TheTrondheimLandmarksStandOnTheirSites()
+        {
+            // 2026-12-15: the Olav Tryggvason column on its tile, on the ground, with the small collider round its steps; Munkholmen's
+            // kastell keyed by its OSM way, its walls on the island (the outline's corners all within 75 m of the anchor (the islet is 480 × 200 m), 20 m of the kastell).
+            FloatingOrigin.Set(new Utm33(0, 0));
+            var olav = Get("olav-tryggvason");
+            var key = TileKey.At(TileKind.Coarse, new Utm33(olav.Anchor.x, olav.Anchor.y));
+            var set = Buildings.Build(new Features(), key, _ => 12f, _ => 0f, null);
+            try
+            {
+                Assert.AreEqual(1, set.Landmarks.Count, "the column");
+                Assert.AreEqual(12f + 18f, set.Landmarks[0].Top, 0.05f, "18 m over Torvet");
+                Assert.AreEqual(1, set.ColliderMeshes.Count, "solid at its base");
+                Assert.AreEqual(0, set.Pads.Count, "no carve under a point");
+            }
+            finally { set.DestroyMeshes(); }
+            Assert.AreSame(Get("munkholmen"), Landmarks.For('w', 88196557));
+            var walls = Get("munkholmen-festning");
+            Assert.AreEqual(1, walls.Walls.Length);
+            var kastell = (float2)(Get("munkholmen").Anchor - walls.Anchor);
+            foreach (var p in walls.Walls[0].Line) Assert.Less(math.length(p), 75f, "on the islet");
+            Assert.Less(math.length(kastell), 20f, "the walls round the kastell");
         }
 
         [Test]

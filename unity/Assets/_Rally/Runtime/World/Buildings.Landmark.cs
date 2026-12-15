@@ -387,6 +387,22 @@ namespace Rally.World
                         yield return Rnd(0, 0.12f, 4, LandmarkRoof.Pyramid, H - 0.3f, H + 0.6f, 0.6f, Red, Red, 0);
                         break;
                     }
+                    case LandmarkShape.Column:
+                    {
+                        // A monument column Args[0] m high to the top of its figure (Olav Tryggvason on Torvet): two octagonal steps, a
+                        // square pedestal, a round shaft and a capital in grey stone, then a plain figure-sized block with a head in bronze
+                        // green — a stand-in, not a copy of the statue (an artwork, plan §5). Proportions est.; the total is the source.
+                        float k = s.Args[0] / 18f;
+                        const uint StoneC = 0x9a968c, Bronze = 0x4f6b5c;
+                        yield return Rnd(0, 3.2f * k, 8, LandmarkRoof.Flat, 0, 0.5f * k, 0, StoneC, StoneC, 2);
+                        yield return Rnd(0, 2.5f * k, 8, LandmarkRoof.Flat, 0.5f * k, 1.0f * k, 0, StoneC, StoneC, 1);
+                        yield return BlockAt(0, 3.2f * k, 3.2f * k, 0, LandmarkRoof.Flat, 1.0f * k, 4.5f * k, 0, StoneC, StoneC);
+                        yield return Rnd(0, 0.8f * k, 12, LandmarkRoof.Flat, 4.5f * k, 14.0f * k, 0, StoneC, StoneC, 2);
+                        yield return Rnd(0, 1.1f * k, 8, LandmarkRoof.Flat, 14.0f * k, 14.6f * k, 0, StoneC, StoneC, 1);
+                        yield return Rnd(0, 0.5f * k, 8, LandmarkRoof.Flat, 14.6f * k, 17.3f * k, 0, Bronze, Bronze, 2);
+                        yield return Rnd(0, 0.33f * k, 8, LandmarkRoof.Dome, 17.3f * k, 18.0f * k, 0.33f * k, Bronze, Bronze, 0);
+                        break;
+                    }
                     case LandmarkShape.Tent:
                     {
                         // Domkirkeodden's glass shelter: a concrete base round the footprint, a glass roof with a ridge along the old nave
