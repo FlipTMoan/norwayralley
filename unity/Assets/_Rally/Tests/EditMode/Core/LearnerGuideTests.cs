@@ -149,7 +149,7 @@ namespace Rally.Tests.Edit.Core
         public void TheSettingAndTheLink()
         {
             Assert.IsTrue(LearnerGuide.Parse("1"));
-            Assert.IsFalse(LearnerGuide.Parse(null));
+            Assert.IsTrue(LearnerGuide.Parse(null), "nothing saved: on for a new player (owner 2026-12-15)");
             Assert.IsFalse(LearnerGuide.Parse("0"));
             Assert.AreEqual("1", LearnerGuide.ToStored(true));
             Assert.AreEqual("0", LearnerGuide.ToStored(false));

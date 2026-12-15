@@ -397,10 +397,10 @@ namespace Rally.Core
             return a - math.PI;
         }
 
-        // ---- the setting (start screen LEARNER: OFF / ON; localStorage rally.learner; a link's &learner=, read only) ----
+        // ---- the setting (the L plate on the start screen and the HUD; localStorage rally.learner; a link's &learner=) ----
 
-        /// <summary>The stored value (localStorage <c>rally.learner</c>): "1" is on, anything else off.</summary>
-        public static bool Parse(string stored) => stored == "1";
+        /// <summary>The stored value (localStorage <c>rally.learner</c>): "0" is off; anything else on, nothing saved too (owner 2026-12-15: on for new players).</summary>
+        public static bool Parse(string stored) => stored != "0";
         public static string ToStored(bool on) => on ? "1" : "0";
         public static string Name(bool on) => on ? "ON" : "OFF";
 

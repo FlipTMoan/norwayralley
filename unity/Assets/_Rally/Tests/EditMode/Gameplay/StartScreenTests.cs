@@ -29,12 +29,12 @@ namespace Rally.Tests.Edit
         [Test]
         public void LearnerIsSwitchedOnTheStartScreenAndShownWhileDriving()
         {
-            Assert.IsTrue(NamesUnder("startScreen").Contains("learnerBtn"), "LEARNER: OFF / ON next to SETTINGS (owner 2026-12-13)");
-            Assert.IsFalse(NamesUnder("settingsOverlay").Contains("learnerBtn"), "one place: the start screen");
+            Assert.IsTrue(NamesUnder("startScreen").Contains("learnerBtn"), "the L plate next to SETTINGS (owner 2026-12-13, plate 2026-12-15)");
+            Assert.IsFalse(NamesUnder("settingsOverlay").Contains("learnerBtn"), "not a SETTINGS row");
             var badge = Named("learnerBadge");
             Assert.IsFalse(NamesUnder("startScreen").Contains("learnerBadge"));
             StringAssert.Contains("drivingHud", (string)badge.Attribute("class"), "hidden on the start screen with the rest of the driving HUD");
-            Assert.AreEqual("Ignore", (string)badge.Attribute("picking-mode"), "never takes a click meant for the view or a button");
+            Assert.AreEqual("Button", badge.Name.LocalName, "a click on the L plate switches learner mode while driving (owner 2026-12-15)");
         }
 
         [Test]

@@ -121,6 +121,7 @@ namespace Rally.UI
             root.Q<Button>("helpBtn")?.RegisterCallback<ClickEvent>(_ => HelpVisible = true);
             root.Q<Button>("shareBtn")?.RegisterCallback<ClickEvent>(_ => ShareClicked?.Invoke());
             root.Q<Button>("learnerBtn")?.RegisterCallback<ClickEvent>(_ => LearnerClicked?.Invoke());
+            root.Q<Button>("learnerBadge")?.RegisterCallback<ClickEvent>(_ => LearnerClicked?.Invoke());   // the L plate while driving
             root.Q<Button>("helpClose")?.RegisterCallback<ClickEvent>(_ => HelpVisible = false);
             WireSettings();
             WireTopTen();
@@ -218,11 +219,14 @@ namespace Rally.UI
         /// <summary>The start screen also hides the touch buttons (they would sit on top of it).</summary>
         void SetRacingHud(bool value) { racingHud = value; if (!value) Rally.Core.TouchInput.Release(); }
 
-        /// <summary>Learner mode: the start screen's LEARNER button (filled while on) and the badge under the clock while driving.</summary>
-        public void SetLearner(bool on)
+        /// <summary>Learner mode: the L plates (start screen and driving HUD) red while on, gray while off (<see cref="LearnerPlateClass"/>).</summary>
+        public void SetLearner(bool on) { if (root != null) ShowLearner(root, on); }
+
+        /// <summary>Both L plates under <paramref name="root"/>: class <c>off</c> (gray L and border) while off, none while on (red L, red border).</summary>
+        public static void ShowLearner(VisualElement root, bool on)
         {
-            if (root?.Q<Button>("learnerBtn") is Button b) { b.text = on ? "LEARNER: ON" : "LEARNER: OFF"; b.EnableInClassList("on", on); }
-            hud?.EnableInClassList("learner", on);
+            foreach (var name in new[] { "learnerBtn", "learnerBadge" })
+                root.Q<Button>(name)?.EnableInClassList("off", !on);
         }
 
         /// <summary>A short red flash over the screen (a red light run).</summary>

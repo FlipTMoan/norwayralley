@@ -8,12 +8,14 @@ using UnityEngine;
 namespace Rally.Gameplay
 {
     /// <summary>
-    /// Learner mode (owner 2026-12-13, tasks/plan_20261213_learner_mode.md): LEARNER: OFF / ON on the start screen, saved in
-    /// localStorage <c>rally.learner</c>; <c>&amp;learner=1|0</c> sets it for one visit (read, never written; a toggle drops it from the
-    /// address bar). While on, the car is kept on the surfaces a car may drive on (Core/LearnerGuide in Vehicle/CarController,
+    /// Learner mode (owner 2026-12-13, tasks/plan_20261213_learner_mode.md): the L plate (red L on white while on, gray while off,
+    /// 2026-12-15) on the start screen and on the driving HUD, saved in localStorage <c>rally.learner</c>, on for a new player with
+    /// nothing saved; <c>&amp;learner=1|0</c> sets it for one visit (SHARE and the address bar carry the current state, so a friend
+    /// drives the same; a click drops a link's value). While on, the car is kept on the surfaces a car may drive on (Core/LearnerGuide in Vehicle/CarController,
     /// asking <see cref="TileWorld.CarMayDrive"/> where the roads are loaded), slides as little as it can (SLIDING 0), shifts by
     /// itself and takes no damage, and nothing adds time to the clock (<see cref="GameFlow.Learner"/>); the saved SLIDING and GEARBOX
-    /// stay as they are. A badge on the HUD says so. Changed on the start screen only, like the car and the tyres.
+    /// stay as they are. Switched at any moment, also while driving: the car's guide disarms when it goes off and arms again once
+    /// the car stands on a road; a run with LEARNER on at any moment is a learner run (<see cref="GameFlow.LearnerRun"/>).
     /// <c>&amp;learnerlog</c> logs the car's distance to the road edge four times a second (browser checks), on or off.
     /// </summary>
     public sealed partial class GameController
@@ -34,15 +36,15 @@ namespace Rally.Gameplay
             if (learner || fromLink != null) RallyLog.Info($"learner: {LearnerGuide.Name(learner)}{(fromLink != null ? " (link, for this visit)" : "")}");
         }
 
-        /// <summary>The start screen's LEARNER button: on the start screen only (like the car and the tyres); saved, a link's learner= dropped.</summary>
+        /// <summary>The L plate (start screen or driving HUD): switched live; saved, a link's learner= dropped.</summary>
         void ToggleLearner()
         {
-            if (!OnStartScreen) { Say("ESC or MENU: back to the start screen to change LEARNER", 2.5f); return; }
             learner = !learner;
             BrowserDom.LocalSet("rally.learner", LearnerGuide.ToStored(learner));
             BrowserDom.UrlReplace(ShareLinks.Without(BrowserDom.UrlParams(), "learner"));   // a link's learner= no longer holds
             ApplyLearner();
-            RallyLog.Info($"learner: {LearnerGuide.Name(learner)} (start screen)");
+            if (!OnStartScreen) Say(learner ? "LEARNER ON" : flow.LearnerRun ? "LEARNER OFF · THIS RUN STAYS A LEARNER RUN (L)" : "LEARNER OFF", 2.5f);
+            RallyLog.Info($"learner: {LearnerGuide.Name(learner)} ({(OnStartScreen ? "start screen" : "while driving")})");
         }
 
         /// <summary>The flow, the car (a new one too: SpawnCar) and the HUD follow the setting.</summary>

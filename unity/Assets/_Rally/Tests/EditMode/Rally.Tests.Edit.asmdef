@@ -14,7 +14,8 @@
     "Unity.Collections",
     "UnityEngine.TestRunner",
     "UnityEditor.TestRunner",
-    "Rally.Net"
+    "Rally.Net",
+    "Rally.UI"
   ],
   "includePlatforms": [
     "Editor"

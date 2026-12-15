@@ -23,7 +23,6 @@ namespace Rally.Gameplay
     {
         TopTenStore top10;
         string playerId, playerName, top10Armed;
-        bool runLearner;
         float top10ArmedUntil;
 
         /// <summary>WireSettings: the saved lists, the player id and name, the panel's events, and the run's learner flag.</summary>
@@ -80,9 +79,7 @@ namespace Rally.Gameplay
 
         void OnTopTenPhase(Phase p)
         {
-            if (p == Phase.Countdown) runLearner = learner;          // a new run from the line
-            else if (p == Phase.Racing) runLearner |= learner;       // carried on after the start screen: LEARNER switched on there counts
-            else if (p == Phase.Finished && !flow.Retired) TopTenFinish();
+            if (p == Phase.Finished && !flow.Retired) TopTenFinish();
         }
 
         void SaveTopTen()
@@ -102,20 +99,20 @@ namespace Rally.Gameplay
             var e = new TopTenEntry
             {
                 Name = playerName, Player = playerId, TimeMs = Math.Round(flow.TotalTime * 1000), Car = car != null ? Garage.Info(car.Kind).Name : "",
-                Tyres = WinterRoads.ToQuery(tyres), Date = NowMs(), Version = Application.version, Learner = runLearner,
+                Tyres = WinterRoads.ToQuery(tyres), Date = NowMs(), Version = Application.version, Learner = flow.LearnerRun,
             };
             int place = TopTen.Add(route, e);
             SaveTopTen();
-            RallyLog.Info($"top10: {route.Name} {HudController.Clock(flow.TotalTime)}{(runLearner ? " (learner)" : "")} → {(place >= 0 ? (runLearner ? "learner best" : $"place {place + 1}") : "no change")}");
+            RallyLog.Info($"top10: {route.Name} {HudController.Clock(flow.TotalTime)}{(flow.LearnerRun ? " (learner)" : "")} → {(place >= 0 ? (flow.LearnerRun ? "learner best" : $"place {place + 1}") : "no change")}");
             string summary;
-            if (runLearner) summary = place >= 0 ? "NEW LEARNER BEST · learner runs show with L and stay on this device" : "LEARNER RUN · not faster than your learner best";
+            if (flow.LearnerRun) summary = place >= 0 ? "NEW LEARNER BEST · learner runs show with L and stay on this device" : "LEARNER RUN · not faster than your learner best";
             else
             {
                 int at = route.Entries.FindIndex(x => x.Player == playerId);
                 summary = place >= 0 ? $"NEW BEST · #{place + 1} OF {route.Entries.Count}" : at >= 0 ? $"NOT YOUR BEST · YOU ARE #{at + 1} OF {route.Entries.Count}" : "NOT IN THE TOP 10";
             }
             ShowRouteTopTen(key, $"FINISHED {HudController.Clock(flow.TotalTime)} · {summary}", false);
-            if (!runLearner) SendTopTen();
+            if (!flow.LearnerRun) SendTopTen();
         }
 
         static double NowMs() => (DateTime.UtcNow - new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc)).TotalMilliseconds;

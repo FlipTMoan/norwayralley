@@ -13,7 +13,7 @@ namespace Rally.Gameplay
     ///   ?drive=LAT,LON                        free drive starting there (also how a car position is shared)
     /// plus the Unity-only ?seed=HEX;LAT,LON for endless stages. Coordinates are rounded to 5 decimals (about a metre).
     /// The rest of the game state follows the stage as <see cref="State"/> (unity/README.md "Links"): <c>&amp;at=</c> where the
-    /// car stands (SHARE only), <c>&amp;car= &amp;tyres= &amp;t= &amp;w= &amp;cam= &amp;gear= &amp;slide=</c>, and the device
+    /// car stands (SHARE only), <c>&amp;car= &amp;tyres= &amp;t= &amp;w= &amp;cam= &amp;gear= &amp;slide= &amp;learner=</c>, and the device
     /// preferences <c>&amp;quality= &amp;sound=</c> that are read but never written. JS clients read only the stage.
     /// </summary>
     public static class ShareLinks
@@ -109,11 +109,13 @@ namespace Rally.Gameplay
             public int? Sliding;
             public QualityChoice? Quality;
             public bool? Muted;
+            /// <summary>Learner mode (<c>&amp;learner=1|0</c>, 2026-12-15): a friend opening the link drives as the sharer does.</summary>
+            public bool? Learner;
         }
 
         static readonly string[] Cameras = { "overhead", "chase", "seat" };
         /// <summary>The keys the game writes (stage and state): an address bar refresh replaces these and keeps every other key (debug flags, gl=, quality=, sound=).</summary>
-        static readonly string[] Written = { "drive", "route", "seed", "at", "car", "tyres", "t", "w", "cam", "gear", "slide" };
+        static readonly string[] Written = { "drive", "route", "seed", "at", "car", "tyres", "t", "w", "cam", "gear", "slide", "learner" };
 
         /// <summary>
         /// The state params of a query; a value that is not understood is left out (the saved setting stays) and described in
@@ -144,6 +146,7 @@ namespace Rally.Gameplay
                     case "slide":
                         if (int.TryParse(v, NumberStyles.None, CultureInfo.InvariantCulture, out var level) && level < GripMode.SlideLevels.Length) s.Sliding = level; else ok = false;
                         break;
+                    case "learner": s.Learner = Rally.Core.LearnerGuide.FromQuery("learner=" + v); ok = s.Learner != null; break;
                     case "quality": s.Quality = QualityLadder.Parse(v); ok = s.Quality != null; break;
                     case "sound": if (v == "on" || v == "off") s.Muted = v == "off"; else ok = false; break;
                     default: continue;   // the stage keys (Parse) and debug flags are not state
@@ -193,6 +196,7 @@ namespace Rally.Gameplay
             if (s.Camera is int c && c != 2 && c >= 1 && c <= 3) q.Append("&cam=").Append(Cameras[c - 1]);
             if (s.Manual is bool m) q.Append("&gear=").Append(m ? "manual" : "auto");
             if (s.Sliding is int sl) q.Append("&slide=").Append(sl.ToString(CultureInfo.InvariantCulture));
+            if (s.Learner is bool le) q.Append("&learner=").Append(Rally.Core.LearnerGuide.ToStored(le));
             if (s.Quality is QualityChoice ql) q.Append("&quality=").Append(QualityLadder.ToStored(ql));
             if (s.Muted is bool mu) q.Append("&sound=").Append(mu ? "off" : "on");
             if (!withStage && q.Length > 0) q[0] = '?';

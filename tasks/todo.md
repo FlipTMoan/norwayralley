@@ -301,3 +301,15 @@ Root cause: `PowerLines.OffRoads` slid a lone on-road pole with reach `float.Max
   sights); its tower stack was hidden by forest from that camera. Handed to the landmarks owner. New views from the arena and 40 m up.
 - [x] Sights: red aviation lights glow (Rally/SightGlow sprites, ≥ ~1.6 px sigma, additive, one draw a tile)
 - [x] Sights: colliders for bus-stop / brown sign posts (capsules) and shelters (boxes), PropColliderPool layer Props, ≤ 35 m of the car
+
+## L plate: learner mode toggle on the start screen and while driving (2026-12-15)
+
+- [x] LEARNER: OFF/ON text button → L plate (red L on white, red border on; gray L and border off), start screen + driving HUD (34 px on touch)
+- [x] Live switching while driving (guide disarms/arms per frame; damage and penalties follow); no key (L is the load check)
+- [x] A run with LEARNER on at any moment is a learner run: `GameFlow.LearnerRun`, on→off keeps it
+- [x] Owner addition: on for new players (`LearnerGuide.Parse(null)` = on); `&learner=1|0` written by SHARE and the address bar; welcome card line
+- [x] Tests `Gameplay/LearnerToggleTests` (+ StartScreenTests, LearnerGuideTests updated); offscreen shots ~/rally-bake/work/lplate/shots
+- [x] Help, unity/README.md, CHANGES.md, top-10 plan review
+
+Review: the mid-run switch was blocked only by a guard in `ToggleLearner`; the car side (CarController) already reads `Learner` every
+frame, so removing the guard was safe. The top-10 mark moved into GameFlow so it is testable without the scene.

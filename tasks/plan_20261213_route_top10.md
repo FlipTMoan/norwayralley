@@ -106,3 +106,9 @@ Tests: `Tests/EditMode/Core/TopTenTests.cs` (6: key, best per driver, merge, lea
 Session with a fake transport). Old clients: legacy-js `multiplayer.js` and older Unity `Session` drop unknown `t` silently (no default case).
 Deviations: the key uses the link's two ends (5 decimals), not the OSRM-snapped ends: a link, CHOOSE ROUTE and MY ROUTES all carry
 the same ends, so they agree. The two-tab browser room check is not done (no web build in this round).
+
+### Review addendum (2026-12-15): the L plate toggle
+The learner rule moved from `GameController.TopTen` (`runLearner`, set only on phase changes) into `GameFlow.LearnerRun`: set at the
+countdown, OR-ed in on Racing (carried on from the start screen) and on any switch ON during the countdown or the run (the new L plate
+on the driving HUD); never cleared by switching off. Before, switching mid-run was blocked ("ESC or MENU: back to the start screen"),
+so the rule was never exercised there. Tests: `Gameplay/LearnerToggleTests`.

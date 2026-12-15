@@ -18,6 +18,11 @@ namespace Rally.Gameplay
             + "arrow on the road shows the way, the box top right calls the next bend. Off-road driving, moose, red lights and speed "
             + "cameras cost seconds - the round sign by the speed is the limit where you are.";
 
+        /// <summary>The goal, with a line on LEARNER when it is on (on for a new player, owner 2026-12-15).</summary>
+        public static string GoalFor(bool learner) => learner
+            ? Goal + " LEARNER is on (the red L top left): the car is kept on the roads and nothing adds seconds. Click or tap the L to drive without it."
+            : Goal;
+
         /// <summary>Shown at the first countdown of a browser that has not seen it (<paramref name="stored"/> = the localStorage value).</summary>
         public static bool ShouldShow(string stored, Phase phase) => phase == Phase.Countdown && string.IsNullOrEmpty(stored);
 

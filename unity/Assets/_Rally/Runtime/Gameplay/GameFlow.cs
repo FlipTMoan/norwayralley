@@ -37,11 +37,22 @@ namespace Rally.Gameplay
         public event Action<Phase> PhaseChanged;
         /// <summary>
         /// Learner mode (start screen LEARNER, owner 2026-12-13): no time is added for anything (red lights, off road, animals, RECOVER,
-        /// repairs); the events are still counted and the clock runs.
+        /// repairs); the events are still counted and the clock runs. It may be switched at any moment (the L plate, 2026-12-15):
+        /// switched on during the countdown or the run, the run is a learner run (<see cref="LearnerRun"/>).
         /// </summary>
-        public bool Learner;
+        public bool Learner
+        {
+            get => learner;
+            set { learner = value; if (value && (Phase == Phase.Countdown || Phase == Phase.Racing)) LearnerRun = true; }
+        }
+        bool learner;
+        /// <summary>
+        /// This run had learner mode on at any moment (owner 2026-12-15): set at the countdown of a new run, on by switching LEARNER on
+        /// during it or carrying it on with LEARNER on, and never cleared by switching it off again. The top 10 marks such a run L.
+        /// </summary>
+        public bool LearnerRun { get; private set; }
         /// <summary>Every penalty goes through here: none in learner mode.</summary>
-        void AddPenalty(float seconds) { if (!Learner) PenaltyTime += seconds; }
+        void AddPenalty(float seconds) { if (!learner) PenaltyTime += seconds; }
 
         /// <summary>
         /// START ENGINE pressed while the stage still loads (the start screen is up and its button live from the first frame):
@@ -144,6 +155,12 @@ namespace Rally.Gameplay
 
         public void OnNearMiss() { NearMisses++; PenaltyTime = Math.Max(0, PenaltyTime - 1f); }
 
-        void Set(Phase p) { Phase = p; PhaseChanged?.Invoke(p); }
+        void Set(Phase p)
+        {
+            Phase = p;
+            if (p == Phase.Countdown) LearnerRun = learner;      // a new run from the line
+            else if (p == Phase.Racing) LearnerRun |= learner;   // carried on after the start screen: LEARNER switched on there counts
+            PhaseChanged?.Invoke(p);
+        }
     }
 }
