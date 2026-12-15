@@ -34,6 +34,7 @@ namespace Rally.Gameplay
             WireTilt();   // GameController.Tilt.cs: STEERING: BUTTONS (default) / TILT on phones
             WireLearner();   // GameController.Learner.cs: the start screen's LEARNER: OFF / ON
             WireWheelForce();   // GameController.WheelForce.cs: WHEEL FORCE (G923 force feedback through WebHID)
+            WireTopTen();   // GameController.TopTen.cs: NAME, TOP 10 LISTS and the finish screen's list
         }
 
         /// <summary>A settings row was clicked (+1) or stepped with LEFT / RIGHT (−1 / +1).</summary>
@@ -57,6 +58,7 @@ namespace Rally.Gameplay
                 case "wheelForceBtn": StepWheelForce(dir); break;   // GameController.WheelForce.cs
                 case "wheelConnectBtn": ConnectWheelForce(); break;
                 case "cacheKeepBtn": case "cacheAllBtn": CacheClearPressed(name); break;   // GameController.Cache.cs: press twice
+                case "top10Btn": case "top10ClearBtn": StepTopTen(name); break;   // GameController.TopTen.cs
             }
             RefreshSettings();
         }
@@ -149,6 +151,7 @@ namespace Rally.Gameplay
         void RefreshSettings()
         {
             if (Hud == null) return;
+            RefreshTopTenSettings();   // GameController.TopTen.cs
             bool start = OnStartScreen;
             Hud.SetSetting("carBtn", $"CAR: {Garage.Info(ChosenCar).Name}", start ? Garage.Stats(CarSpec.For(ChosenCar)) : "change on the start screen (Esc)");
             string tyreNote = winter == WinterRoad.Bare

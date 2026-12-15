@@ -231,12 +231,13 @@ Plan: `tasks/plan_20261213_photos_postcards.md` (draft; owner questions in §8 f
 
 ## Route top 10, merged between friends (planned 2026-12-13)
 
-Plan: `tasks/plan_20261213_route_top10.md` (owner answers recorded: one best per driver, normal runs only, editable NAME,
+Plan: `tasks/plan_20261213_route_top10.md` (owner answers recorded: one best per driver, own best learner run marked L (2026-12-15), editable NAME,
 finish screen + SETTINGS > TOP 10 LISTS).
-- [ ] Build after learner mode and wheel force are landed (same GameController / HUD files)
-- [ ] RouteKey + TopTen (pure, tests) · finish rule · localStorage `rally.top10` / `rally.playerId`
-- [ ] Room message `top10` + merge on join / finish / route change · old clients ignore it
-- [ ] Finish screen list · SETTINGS > NAME · SETTINGS > TOP 10 LISTS panel · Help, README, CHANGES, ARCHITECTURE
+- [x] Build after learner mode and wheel force are landed (same GameController / HUD files)
+- [x] RouteKey + TopTen (pure, tests) · finish rule · localStorage `rally.top10` / `rally.playerId`
+- [x] Room message `top10` + merge on join / finish / route change · old clients ignore it
+- [x] Finish screen list · SETTINGS > NAME · SETTINGS > TOP 10 LISTS panel · Help, README, CHANGES, ARCHITECTURE
+- [ ] Two-tab browser room check on a web build (not done 2026-12-15)
 
 ## New data sources: animals, snow, land cover, house types, churches (planned 2026-12-13)
 

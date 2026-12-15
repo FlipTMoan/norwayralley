@@ -2216,6 +2216,12 @@ namespace Rally.Gameplay
                 if ((tk != null && !Hud.IsTyping && tk.escapeKey.wasPressedThisFrame) || (gp != null && gp.startButton.wasPressedThisFrame)) Hud.TimeView.Close();
                 return;
             }
+            if (Hud != null && Hud.TopTenVisible)
+            {
+                // The top 10 panel (the finish screen, SETTINGS > TOP 10 LISTS): Esc or gamepad B close it (GameController.TopTen.cs).
+                var tk = Keyboard.current;
+                if ((tk != null && tk.escapeKey.wasPressedThisFrame) || (gp != null && gp.buttonEast.wasPressedThisFrame)) { Hud.TopTenVisible = false; return; }
+            }
             if (gp != null && Hud != null && gp.startButton.wasPressedThisFrame) { Hud.HelpVisible = false; Hud.SettingsVisible = !Hud.SettingsVisible; }
             if (Hud != null && Hud.SettingsVisible)
             {
@@ -2575,7 +2581,7 @@ namespace Rally.Gameplay
         {
             session?.Close();
             mySlot = -1;
-            session = new Session(null, kindName);
+            session = new Session(playerName, kindName);
             session.Status += m => { Say(m, 5f); ShowRoom(m); };
             session.Error += m => Say(m, 6f);
             session.SlotAssigned += OnSlot;
@@ -2583,6 +2589,8 @@ namespace Rally.Gameplay
             session.Go += ScheduleGo;
             session.ResultsChanged += () => { if (session.Results.Count > 0) ShowRoom(session.Leaderboard()); };
             session.PathChanged += (id, kind) => ShowRoom($"{(session.Peers.TryGetValue(id, out var p) ? p.Name : id)}: {Session.PathLabel(kind)}");
+            session.TopTenReceived += OnTopTenReceived;   // GameController.TopTen.cs
+            session.PeerJoin += (id, name) => SendTopTen();
             session.PeerLeave += (id, reason) => { if (reason == "timeout") Say("A player dropped (no answer for 5 s)", 4f); };
             if (!roomHooked) { roomHooked = true; flow.PhaseChanged += OnRoomPhase; }
             if (Ghosts != null) Ghosts.Session = session;
@@ -2614,6 +2622,7 @@ namespace Rally.Gameplay
             {
                 await LoadFromQuery(query);
                 if (session != null && session.IsHost) { session.SendRoute(RoomRoute(), from); flow.Restart(); }
+                SendTopTen();   // the new route's list to the room (GameController.TopTen.cs)
             }
             catch (OperationCanceledException) { }
             catch (Exception e) { Say(e.Message, 6f); }

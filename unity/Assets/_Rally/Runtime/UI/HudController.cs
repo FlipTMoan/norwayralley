@@ -123,6 +123,7 @@ namespace Rally.UI
             root.Q<Button>("learnerBtn")?.RegisterCallback<ClickEvent>(_ => LearnerClicked?.Invoke());
             root.Q<Button>("helpClose")?.RegisterCallback<ClickEvent>(_ => HelpVisible = false);
             WireSettings();
+            WireTopTen();
             helpLine = root.Q<Label>("helpLine");
             debugPanel = root.Q("debugPanel"); debugText = root.Q<Label>("debugText");
             if (debugText != null) debugText.selection.isSelectable = true;   // drag to select; the refresh waits while a selection is up
@@ -269,7 +270,7 @@ namespace Rally.UI
         /// <summary>The help or the settings open: the game is paused (unless a room is open), closing both hands it back.</summary>
         void UpdatePause()
         {
-            bool pause = (HelpVisible || SettingsVisible || WelcomeVisible || TimeVisible) && !KeepRunningUnderHelp;
+            bool pause = (HelpVisible || SettingsVisible || WelcomeVisible || TimeVisible || TopTenVisible) && !KeepRunningUnderHelp;
             if (pause && !paused) { timeScaleBefore = Time.timeScale; Time.timeScale = 0f; AudioListener.pause = true; paused = true; }
             else if (!pause && paused) { Time.timeScale = timeScaleBefore; AudioListener.pause = false; paused = false; }
         }
@@ -323,6 +324,98 @@ namespace Rally.UI
 
         /// <summary>RECOVER suggested (stuck off the road): the button lit amber.</summary>
         public bool RecoverSuggested { set { recoverButton?.EnableInClassList("on", value); } }
+
+        // ---- TOP 10 (Hud.uxml top10Overlay; GameController.TopTen.cs fills it; plan_20261213_route_top10) ----
+
+        /// <summary>One row of a route's top 10 as shown: place (empty for the learner row, which shows the L plate), name, time, car, date.</summary>
+        public struct TopTenRow { public string Place, Name, Time, Car, Date; public bool Learner, Mine; }
+        /// <summary>A route in the TOP 10 LISTS index was clicked (its key); BACK in a route's list; a name typed in SETTINGS > NAME.</summary>
+        public event System.Action<string> TopTenRouteClicked, NameTyped;
+        public event System.Action TopTenBackClicked;
+        VisualElement top10Overlay;
+        TextField nameField;
+
+        void WireTopTen()
+        {
+            top10Overlay = root.Q("top10Overlay");
+            root.Q<Button>("top10Close")?.RegisterCallback<ClickEvent>(_ => TopTenVisible = false);
+            root.Q<Button>("top10Back")?.RegisterCallback<ClickEvent>(_ => TopTenBackClicked?.Invoke());
+            top10Overlay?.RegisterCallback<ClickEvent>(e => { if (e.target == top10Overlay) TopTenVisible = false; });
+            nameField = root.Q<TextField>("nameField");
+            nameField?.RegisterCallback<KeyDownEvent>(e =>
+            {
+                if (e.keyCode == KeyCode.Return || e.keyCode == KeyCode.KeypadEnter) nameField.Blur();
+                else if (e.keyCode == KeyCode.Escape) nameField.Blur();
+            });
+            nameField?.RegisterCallback<FocusOutEvent>(_ => NameTyped?.Invoke(nameField.value));
+        }
+
+        /// <summary>The top 10 panel (the finish screen, SETTINGS > TOP 10 LISTS): over everything, pauses like the settings; Esc, X or a click outside close it.</summary>
+        public bool TopTenVisible
+        {
+            get => top10Overlay != null && top10Overlay.style.display == DisplayStyle.Flex;
+            set
+            {
+                if (top10Overlay == null) return;
+                top10Overlay.style.display = value ? DisplayStyle.Flex : DisplayStyle.None;
+                if (value) Rally.Core.TouchInput.Release();
+                UpdatePause();
+            }
+        }
+
+        /// <summary>SETTINGS > NAME shows this (not while it is being typed in).</summary>
+        public void SetName(string name)
+        {
+            if (nameField != null && root?.panel?.focusController?.focusedElement != nameField) nameField.SetValueWithoutNotify(name ?? "");
+        }
+
+        VisualElement TopTenFrame(string title, string summary, bool back)
+        {
+            if (root.Q<Label>("top10Title") is Label t) t.text = title;
+            if (root.Q<Label>("top10Summary") is Label s) { s.text = summary ?? ""; s.style.display = string.IsNullOrEmpty(summary) ? DisplayStyle.None : DisplayStyle.Flex; }
+            if (root.Q<Button>("top10Back") is Button b) b.style.display = back ? DisplayStyle.Flex : DisplayStyle.None;
+            var list = root.Q<ScrollView>("top10Rows");
+            list?.Clear();
+            TopTenVisible = true;
+            return list;
+        }
+
+        static Label Cell(string text, string cls) { var l = new Label(text ?? ""); l.AddToClassList("top10Cell"); l.AddToClassList(cls); return l; }
+
+        /// <summary>A route's top 10: its name, a summary line (NEW BEST · #3 OF 10), the rows (yours highlighted, a learner run with the L plate); BACK when opened from the index.</summary>
+        public void ShowTopTen(string title, string summary, System.Collections.Generic.IReadOnlyList<TopTenRow> rows, bool back)
+        {
+            var list = TopTenFrame(title, summary, back);
+            if (list == null) return;
+            if (rows.Count == 0) { list.Add(Cell("No runs on this route yet.", "top10Empty")); return; }
+            foreach (var r in rows)
+            {
+                var row = new VisualElement();
+                row.AddToClassList("top10Row");
+                row.EnableInClassList("mine", r.Mine);
+                if (r.Learner) { var plate = new Label("L") { tooltip = "Learner mode run (only on this device)" }; plate.AddToClassList("learnerPlate"); row.Add(plate); }
+                else row.Add(Cell(r.Place, "top10Place"));
+                row.Add(Cell(r.Name, "top10Name"));
+                row.Add(Cell(r.Time, "top10Time"));
+                row.Add(Cell(r.Car, "top10Car"));
+                row.Add(Cell(r.Date, "top10Date"));
+                list.Add(row);
+            }
+        }
+
+        /// <summary>SETTINGS > TOP 10 LISTS: one button per route (key, text), newest driven first; a click opens that route's list.</summary>
+        public void ShowTopTenIndex(System.Collections.Generic.IReadOnlyList<(string Key, string Text)> routes)
+        {
+            var list = TopTenFrame("TOP 10 LISTS", routes.Count == 0 ? "" : "newest driven first · a click opens the route's top 10", false);
+            if (list == null) return;
+            if (routes.Count == 0) { list.Add(Cell("No top 10 lists yet: finish a route stage (START and FINISH, MY ROUTES or a National Tourist Route) to start one.", "top10Empty")); return; }
+            foreach (var (key, text) in routes)
+            {
+                var b = new Button(() => TopTenRouteClicked?.Invoke(key)) { text = text };
+                b.AddToClassList("toggleButton"); b.AddToClassList("top10RouteButton");
+                list.Add(b);
+            }
+        }
 
         // ---- SETTINGS (Hud.uxml settingsOverlay; GameController.Settings.cs fills the rows) ----
 

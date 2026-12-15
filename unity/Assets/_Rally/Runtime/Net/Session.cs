@@ -88,6 +88,8 @@ namespace Rally.Net
         /// <summary>The countdown ends at this LOCAL time (ms): the host's go time mapped through <see cref="Clock"/>.</summary>
         public event Action<double> Go;
         public event Action ResultsChanged;
+        /// <summary>A friend's route top 10 (<c>top10</c>, TopTenCodec; the host relays it to the others). Old clients ignore the type.</summary>
+        public event Action<Dictionary<string, object>> TopTenReceived;
 
         readonly IPeerTransport transport;
         readonly Func<double> now;
@@ -344,6 +346,13 @@ namespace Rally.Net
                 AddResult(new StageResult { Name = msg.Str("name") ?? (Peers.TryGetValue(id, out var p) ? p.Name : id), TimeMs = msg.Num("timeMs", 0), PenaltyMs = msg.Num("penaltyMs", 0) });
                 BroadcastCtl(BoardMessage(), null);
             }
+            else if (t == TopTenCodec.MessageType)
+            {
+                var relay = new Dictionary<string, object>(msg);
+                relay.Remove("seq");
+                BroadcastCtl(relay, id);
+                TopTenReceived?.Invoke(msg);
+            }
         }
 
         public void OnGuestData(Dictionary<string, object> msg)
@@ -396,6 +405,9 @@ namespace Rally.Net
                     break;
                 case "go":
                     Go?.Invoke(Clock.ToLocal(msg.Num("atMs", now())));
+                    break;
+                case TopTenCodec.MessageType:
+                    TopTenReceived?.Invoke(msg);
                     break;
                 case "board":
                 {
@@ -475,6 +487,14 @@ namespace Rally.Net
         {
             if (IsHost) { AddResult(new StageResult { Name = Name, TimeMs = timeMs, PenaltyMs = penaltyMs }); BroadcastCtl(BoardMessage(), null); }
             else SendCtl(HostKey, new Dictionary<string, object> { { "t", "result" }, { "name", Name }, { "timeMs", timeMs }, { "penaltyMs", penaltyMs } });
+        }
+
+        /// <summary>Our top 10 of a route (<see cref="TopTenCodec.Message"/>) to everyone in the room: the host sends it to all, a guest to the host, who passes it on.</summary>
+        public void SendTopTen(Dictionary<string, object> message)
+        {
+            if (Closed) return;
+            if (IsHost) BroadcastCtl(message, null);
+            else SendCtl(HostKey, message);
         }
 
         void AddResult(StageResult r)

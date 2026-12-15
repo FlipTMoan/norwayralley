@@ -5,13 +5,18 @@ users lists are merged and top 10 are preserved on all users local storage."
 
 Owner answers (2026-12-13):
 1. **One entry per driver**: a better run replaces your own entry; at most ten different drivers per route.
-2. **Normal runs only**: learner-mode runs are not listed. Every car counts on the same list; the car is shown next to
+2. **Learner runs marked L** (owner, 2026-12-15, replaces "normal runs only"): learner-mode runs are listed on the same
+   list, marked with a red "L" on a white square. Only the player's own learner runs, and only their single best
+   one per route; learner runs are never sent to or taken from friends. A learner run never replaces a normal best.
+   Rule as built (2026-12-15): the learner best is kept beside the list (`TopTenRoute.Learner`), takes none of the ten places, and
+   its L row shows, placed by time and without a number, only while it is faster than the player's own normal entry (or they have
+   none on the list). So each driver shows once, except that a faster learner run of your own shows as an extra L row. Every car counts on the same list; the car is shown next to
    the time.
 3. **Editable NAME**: SETTINGS > NAME (≤ 16 characters), defaulting to the room callsign; used in rooms and on the lists.
 4. **Where**: on the **finish screen** (the route's top 10, your new place highlighted), and a **SETTINGS choice that shows
    all the top-10 lists** (every route with a list, each opening its top 10).
 
-Status: planned; build after learner mode and wheel force are landed (they edit the same GameController / HUD files).
+Status: built 2026-12-15 (review at the end).
 
 Skills: build-roadtrip-collectibles (one owner of the saved set, atomic award, versioned save), design-driving-hud,
 author-real-road-stages (what a "defined route" is), test-driving-game, keep-game-changelog.
@@ -48,7 +53,8 @@ Storage: localStorage `rally.top10` = `{ v, routes: { key: { name, entries[] } }
 ## 3. When a run counts
 
 At the finish of a defined route, when:
-- learner mode is off for the whole run (one flag set at GO; switching it on mid-run disqualifies the run);
+- learner mode: a run with LEARNER on at any moment (set at the countdown, and again if it was switched on during a pause on the
+  start screen) is a learner run: kept as the player's own learner best (rule 2), never a normal entry, never sent to friends;
 - no RECOVER / teleport that skips the route? → decision: **RECOVER is allowed** (it costs time already); the restart R
   starts a new run;
 - the run finished normally (not abandoned via MENU).
@@ -68,7 +74,8 @@ At the finish of a defined route, when:
 ## 5. UI
 
 - **Finish screen**: the route's name and its top 10 (place, name, time, car, date), your row highlighted, "NEW BEST" or
-  "#3 OF 10" in the summary, and "Learner mode: not listed" when relevant.
+  "#3 OF 10" in the summary; a learner run says "NEW LEARNER BEST" and its row has the L plate (a red bold L on a white square, a
+  styled label, not a font glyph).
 - **SETTINGS > TOP 10 LISTS**: opens a panel listing every route with a list (name, record time and holder, your place),
   newest driven first; a click opens that route's top 10. It closes with Esc, the red X or a click outside (the SETTINGS
   pattern). CLEAR TOP 10 LISTS, pressed twice.
@@ -78,8 +85,8 @@ At the finish of a defined route, when:
 ## 6. Tests and checks
 
 - EditMode: RouteKey (link vs CHOOSE ROUTE vs MY ROUTES, reversed), TopTen Add / Merge (best per player, ties, 11 drivers,
-  idempotent, commutative, renamed player, bad entries dropped), learner and abandoned runs not counted, the save
-  round-trip and version.
+  idempotent, commutative, renamed player, bad entries dropped), the learner rule (own best only, no place taken, never replaces
+  the normal best, L shown only while faster, never merged or sent), the save round-trip and version.
 - PlayMode / Session tests with the fake transport: two clients with different lists join a room and both end with the
   same merged top 10; a guest finishing updates the host's and the other guests' lists.
 - Browser: two headless Chrome tabs in a room on one route (as the friends-room checks before), the finish screen and the
@@ -89,3 +96,13 @@ At the finish of a defined route, when:
 
 Help (Hud.uxml), unity/README.md (settings, the room message, localStorage keys), CHANGES.md, ARCHITECTURE.md (a short
 paragraph and the merge in the room diagram), the review section here.
+
+## Review (2026-12-15)
+
+Built: `Core/TopTen.cs` (RouteKey, Add, Merge, Rows, TopTenStore), `Net/TopTenCodec.cs` (save + room message), `Session.SendTopTen` /
+`TopTenReceived` (host relays to everyone but the sender), `Gameplay/GameController.TopTen.cs` (finish, NAME, panel, room sends on
+join / finish / route change), HUD `top10Overlay` + SETTINGS rows NAME, TOP 10 LISTS, CLEAR TOP 10 LISTS (press twice).
+Tests: `Tests/EditMode/Core/TopTenTests.cs` (6: key, best per driver, merge, learner rule, save/message, two friends through a host
+Session with a fake transport). Old clients: legacy-js `multiplayer.js` and older Unity `Session` drop unknown `t` silently (no default case).
+Deviations: the key uses the link's two ends (5 decimals), not the OSRM-snapped ends: a link, CHOOSE ROUTE and MY ROUTES all carry
+the same ends, so they agree. The two-tab browser room check is not done (no web build in this round).

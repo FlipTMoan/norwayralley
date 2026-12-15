@@ -313,3 +313,23 @@
 /* On the start screen there are no thumb buttons or dial: the LOG bar stays at the bottom edge (it covered HOST A ROOM / JOIN
    on a phone, 2026-12-13). Last in the file and with .menu added so it beats the touch / dial rules above. */
 .menu.touch .logMini, .menu.dialMode.touch .logMini, .menu.dialMode.touch.narrow .logMini { bottom: 4px; }
+
+/* Route top 10 (plan_20261213_route_top10): the finish screen and SETTINGS > TOP 10 LISTS share one panel. */
+.top10Panel { max-width: 640px; }
+.top10Title { flex-shrink: 1; white-space: normal; }
+.top10Summary { font-size: 13px; color: rgb(255, 196, 64); white-space: normal; margin: 4px 0 6px 0; }
+.top10Row { flex-direction: row; align-items: center; padding: 3px 4px; border-bottom-width: 1px; border-color: rgba(255, 255, 255, 0.08); }
+.top10Row.mine { background-color: rgba(255, 196, 64, 0.22); }
+.top10Cell { font-size: 13px; color: rgb(235, 235, 235); margin-right: 8px; }
+.top10Place { width: 26px; -unity-text-align: middle-right; color: rgb(255, 196, 64); }
+.top10Name { flex-grow: 1; flex-shrink: 1; overflow: hidden; }
+.top10Time { width: 84px; -unity-font-style: bold; }
+.top10Car { width: 110px; font-size: 11px; color: rgb(190, 190, 190); overflow: hidden; }
+.top10Date { width: 74px; font-size: 11px; color: rgb(190, 190, 190); }
+.narrow .top10Car, .narrow .top10Date { display: none; }
+/* The learner mark: a red bold L on a white square, like a Norwegian learner plate (drawn, not a glyph). */
+.learnerPlate { width: 18px; height: 18px; margin: 0 8px 0 8px; padding: 0; background-color: rgb(255, 255, 255); color: rgb(210, 20, 30);
+                -unity-font-style: bold; font-size: 14px; -unity-text-align: middle-center; border-width: 1px; border-color: rgb(210, 20, 30); border-radius: 2px; flex-shrink: 0; }
+.top10RouteButton { -unity-text-align: middle-left; white-space: normal; margin: 2px 0; }
+.top10Empty { font-size: 12px; color: rgb(190, 190, 190); white-space: normal; margin: 8px 0; }
+#nameField > .unity-text-field__input { background-color: rgba(0, 0, 0, 0.55); color: rgb(255, 196, 64); border-color: rgb(255, 196, 64); }

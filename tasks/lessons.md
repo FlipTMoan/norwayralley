@@ -1675,3 +1675,7 @@ like `float.MaxValue` reach a loop bound, and count steps with an int; when a lo
 - PreviewShots live shots are named `live_18_<pose>.png`, not `18_<pose>.png`; glob for both in sheet scripts.
 - My lock job's script was written with an unquoted heredoc that expanded `$S` at write time, so the clone path pointed nowhere and
   the lock slot (after a long queue) ran nothing. Rule: write job scripts with `<<'EOF'` and absolute paths, and `bash -n` + `grep ^P=` them before queueing.
+
+## 2026-12-15 — a new point landmark changes counts in old tile tests
+- The Olav column shares a coarse tile with Nidarosdomen, so the "one landmark, one collider on its tile" test went to 2. Rule: when adding
+  a point record, check which existing landmark tiles it lands in; tests count `Landmarks.PointsIn` for the tile, not a fixed 1.
