@@ -1594,6 +1594,7 @@
 - Lock time: two survey jobs were stopped half way when a test failed or a further cause turned up. Let the suite run first in the job and
   stop the job when it fails (`multi.sh`), and look at the first place's survey before queueing seven more.
 
+
 ## 2026-12-14 — tunnel audit: the truncating one-liner again, and measuring before the lock
 - I repeated the 2026-12-13 slip in a scratch script: `open(p, 'w').write(open(p).read() + …)` emptied a section file (the write opens
   and truncates before the read). Only scratch was lost. Rule kept: read into a variable first, then write; check `wc -l` after.
@@ -1607,6 +1608,7 @@
 - Moving the camera 100–350 m to improve a sky-line fit put it into a harbour, a roof, a forest or behind a cliff edge: the far
   sky line hardly changes but the near field is lost. Rule: keep the photo's own spot unless the fit is far better (≤ 0.6×).
 - Commons CirrusSearch (geosearch/search) answered "too busy" and 429 for ~1.5 h; budget for it and fetch metadata in batches.
+
 ## 2026-12-14 — look vs photos: the "ground fog" in the report was another fog, and variants in one run
 - The report blamed `Core/GroundFog` for the white band over fjords on clear mornings. The render log showed no ground-fog field
   was built for those views, and the rule gives 0 at a 36° sun: the band was the style's static height fog (`WorldStyleSO`
@@ -1615,9 +1617,41 @@
   saturation, the height-fog global) in the clone: a whole calibration curve per view from one ~45 min job instead of a job per
   guess. The lock queue (2 h wait) is the cost to plan around, not the render.
 
+## 2026-12-14 — landmarks: OSM had the 3D shapes all along, but the bake dropped them
+- Nidarosdomen, Akershus, Ishavskatedralen and others are mapped in OSM `building:part` with heights. GDAL puts closed
+  `building:part` ways in the *lines* layer, and the bake reads only polygons with `building`, so the game never saw them.
+  Rule: before modelling a famous building by hand, query its building:part ways (lines and multipolygons) in the gpkg.
+- The metadata picks went wrong again (a lion close-up, an interior, a town view), as the stave-church lesson predicted. The
+  contact sheet caught them. Rule: look at 330 px previews of the swap candidates too, before downloading the 1280 px files.
+- A relation and a way can share a number: key OSM-derived records by (type, id) (`Landmarks.TypeOf`: `type=multipolygon`).
+
+## 2026-12-14 — OSM sights: check the data at the target view before promising a fix, and the lock queue cost hours
+- The brief expected OSM rock/heath to fix Trollstigen's green; one ogr2ogr box query showed no such polygons there. Rule (again): query
+  the data at the report's places before planning a visual fix from a data source.
+- I first wrote a new .cs straight into Assets/ (moved out within a minute); rule kept: new files in the scratchpad, typecheck, then copy.
+- A preview run on a heavy place (Oslo) hung the whole job past its `timeout` for 4 h. Rule: put light places first and give each preview
+  its own short timeout (`timeout -k 60 900`), so one stuck view does not eat the lock.
+
+## 2026-12-14: a hung batch-mode Unity outlived `timeout 3600` and held unity.lock for 4 h
+A PreviewScenic run hung (sign layer painting Oslo tiles) and its plain `timeout 3600` never ended it, blocking six queued jobs including a release.
+Rule: wrap batch Unity in `timeout -k 60 <secs>` (SIGKILL after the grace period), give each preview view its own short budget, and when a lock job's log has not changed for 30 min, check it and report rather than wait.
+
+## 2026-12-14: the Tryvann hang was a float loop counter, not the layer under review
+The log's last lines pointed at signs and the new sights layer; the stuck frame was the power-line build (`PowerLines.OffRoads`): a lone
+on-road pole got reach `float.MaxValue` and `for (float d = 1; d <= reach; d += 1)` stops counting at 2^24. Rule: never let a sentinel
+like `float.MaxValue` reach a loop bound, and count steps with an int; when a log stops dead, look at the work that runs next in the frame.
+
 ## 2026-12-14 — Sentinel-2 palette: RebuildArt without a GPU, and whole-file copies over shared shaders
 - `SceneBuilder.RebuildArt` under `-batchmode -nographics` regenerated the ground PNGs correctly but re-baked the tree
   impostors (`Settings/Trees/*_impostor.asset`) as blank white cards: far trees showed as white squares. Rule: rebuild art
   with graphics (no `-nographics`), or copy back only the files you meant to regenerate and diff the rest.
 - Another agent copied whole shader files over the shared tree and my palette constants vanished. Rule: in a shared tree,
   edit with exact replacements, never whole-file copies, and before reporting, grep for your own edits once more.
+
+## 2026-12-14 — tunnels fix round
+- A shared file another agent is editing (OverpassSource.cs) broke all 13 "after" survey runs in the clone: keep a private copy of
+  HEAD + only my patch for such files (scratchpad `mine/`), never copy the shared tree's version into the clone.
+- `bake_nvdb.py --join` copies the whole work dict dir: it overwrote the roads dictionaries of a test bundle copy. Replace only the
+  one layer in copies of the published cells.
+- A frozen test count (Førde 20 signal poles) can encode the bug the owner just ruled out; check the fixture (20 points at 8 spots)
+  before "fixing" the code back.

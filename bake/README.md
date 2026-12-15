@@ -21,6 +21,7 @@ Plan and measurements: [tasks/plan_20261208_bundled_data.md](../tasks/plan_20261
 | Lake levels from the terrain too (after the terrain cells; the first OSM bake has DTM 10 only) | `python3 -I bake/bake_osm.py --layers osml,osmw --glaciers …/bre.gpkg` | `~/rally-bake/data/osm/` |
 | Glaciers on the far-terrain grid (80 tiles, 420 kB; NVE's outlines, OSM's on Svalbard / Jan Mayen; without `--nve` OSM's everywhere, 82 tiles) | `python3 -I bake/bake_farice.py --nve ~/rally-bake/work/nve-glacier/bre_2018_2019/bre.gpkg` | `farice/` (manifest group `farice`) |
 | Reindeer, bear and wolf areas (the downloads below, unpacked into fresh folders `~/rally-bake/work/wildlife/<name>/`; 80 s) | `python3 -I bake/bake_wildlife.py` | `wildlife/areas.gtwa`, 299 kB (manifest group `wildlife`) |
+| OSM sights (2026-12-14): viewpoints, attractions, wind turbines, masts, towers, lighthouses, dams, waterfalls, cliffs, bus stops — nodes first pulled from the .pbf into `~/rally-bake/work-osmfeat/points.gpkg` (ogr2ogr with `bake/poi_where.txt`, 2 min, see the script), then 3 min; 123 056 objects, 2.59 MB | `python3 -I bake/bake_poi.py` | `poi/` (manifest group `poi`, layer `osmf`), `dict/osmf.json` |
 | Global file, manifest | `python3 -I bake/bake_global.py` | `~/rally-bake/data/global/`, `manifest.json` |
 | (not in the bundle) CHOOSE ROUTE map mask: mainland land, fjords and sea out to the economic zone, from the OSM extract's counties and `border_type=eez` ways (2.5 min) | `python3 -I bake/make_norway_mask.py` | `unity/Assets/WebGLTemplates/Rally/norway-outline.json`, 13 KB (needs a Unity build to ship) |
 | Publish | `bake/publish_data.sh` | GitHub release `data-bundle` → Pages `/data/` |
@@ -49,6 +50,9 @@ roads/<i>_<j>.gtnd      layer roads (OSM drivable roads); layer roadx (2026-12-1
                         Tags not in the GeoPackage columns (psv, bus, motor_vehicle, railway, parking, …) come from other_tags.
                         A trial bake goes to its own folders: --layers roads,roadx --work ~/rally-bake/work-roadtypes
                         --out ~/rally-bake/data-roadtypes (join skips the layers a work folder has no pieces for)
+poi/<i>_<j>.gtnd        layer osmf (2026-12-14, bake_poi.py): OSM sights as points / lines with "rally:kind" (viewpoint, attraction, turbine,
+                        mast, tower, lighthouse, dam, waterfall + "rally:dir", cliff, bus_stop + "rally:shelter"); a group of its own so the
+                        osm cells and their stamp stay as they are; the Unity game reads it where the manifest lists it
 dem/<i>_<j>.gtdm        coarse terrain: 401 x 401 heights 20.48 m apart, 1 m steps (format in bake_terrain.py): GTDM version 2
                         (per-cell least-squares predictor, zig-zag varints, deflate) since 2026-12-09; the Unity game also
                         reads version 1 (planar predictor, int16), so cells cached from an older bundle still decode;

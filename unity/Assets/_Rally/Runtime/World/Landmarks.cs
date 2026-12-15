@@ -1,0 +1,122 @@
+using System.Collections.Generic;
+using Unity.Mathematics;
+
+namespace Rally.World
+{
+    /// <summary>A landmark part's roof (OSM <c>roof:shape</c>).</summary>
+    public enum LandmarkRoof : byte { Flat, Gable, Hipped, Pyramid, Skillion, Dome, Onion }
+
+    /// <summary>
+    /// One OSM <c>building:part</c> (or a hand-made block): an outline in metres east/north of the landmark's anchor, walls from
+    /// <see cref="MinH"/> to <see cref="H"/> − <see cref="RoofH"/> over the ground, then the roof up to <see cref="H"/>.
+    /// </summary>
+    public struct LandmarkPart
+    {
+        public float2[] Ring;
+        public float MinH, H, RoofH;
+        public LandmarkRoof Roof;
+        /// <summary>Skillion: the compass direction the roof slopes down towards (−1: along the outline's long side).</summary>
+        public float DirDeg;
+        /// <summary>Gable: the ridge across the outline's long side (OSM <c>roof:orientation=across</c>).</summary>
+        public bool Across;
+        public uint Wall, RoofRgb;
+        /// <summary>House.shader landmark material: 0 none, 1 glass, 2 ribbed metal, 3 niche grid.</summary>
+        public byte Mat;
+        /// <summary>Lowest LOD that still draws it (2: all LODs; 0: LOD0 only, small details).</summary>
+        public byte MaxLod;
+    }
+
+    /// <summary>The bespoke shapes (plan_20261214_landmarks §4 tier B), built by <see cref="Buildings.LandmarkMeshes"/>.</summary>
+    public enum LandmarkShape : byte { None, Lighthouse, Globe, Deck, Hull, Twist, Tent, Inrun }
+
+    /// <summary>A rampart along an OSM wall line (metres east/north of the anchor): a sloped stone face, a grass top.</summary>
+    public struct LandmarkWall
+    {
+        public float2[] Line;
+        public float Height, Base, Top;
+    }
+
+    /// <summary>
+    /// One landmark (plan_20261214_landmarks §3): what it replaces (an OSM building by type and id, or nothing for a point/wall record),
+    /// where it stands (<see cref="Anchor"/>, EPSG:25833: the footprint's centroid in the OSM extract, or the point), its parts, walls and
+    /// bespoke shape, the buildings it hides, and the sources.
+    /// </summary>
+    public sealed class LandmarkSpec
+    {
+        public string Name, Slug;
+        /// <summary>'w' way, 'r' relation, 'p' a point record (placed by the tile holding <see cref="Anchor"/>).</summary>
+        public char Type;
+        public long Id;
+        public double2 Anchor;
+        /// <summary>The OSM outline in the extract (metres from the anchor; null for a point record): the preview's and tests' footprint.</summary>
+        public float2[] Footprint;
+        public LandmarkPart[] Parts = new LandmarkPart[0];
+        public LandmarkWall[] Walls = new LandmarkWall[0];
+        public LandmarkShape Shape;
+        public float[] Args = new float[0];
+        /// <summary>Other OSM buildings (way ids) inside it that would draw a house in it.</summary>
+        public long[] Hide = new long[0];
+        /// <summary>No house pad carve under it (over a river, off a cliff, at the fjord's edge).</summary>
+        public bool NoPad;
+        /// <summary>No wall collider (out of the car's reach).</summary>
+        public bool NoCollider;
+        /// <summary>Window spacing on plain walls (0: none) and the storey height.</summary>
+        public float Windows, Storey = 3.6f;
+        /// <summary>House.shader wall cladding for plain walls (HouseStyles Cladding) and roof covering (HouseStyles.Roofs index).</summary>
+        public Cladding Cladding = Cladding.Render;
+        public int Cover = HouseStyles.MetalGrey;
+        public uint Trim = 0xe8e6e0;
+        public string Src;
+        public bool IsPoint => Type == 'p';
+    }
+
+    /// <summary>
+    /// Norway's famous landmarks (plan_20261214_landmarks): the records keyed by (OSM type, id), the point records, the buildings they
+    /// hide, and the restyled ordinary houses (tier S). Everything is in the code: nothing about them is fetched at run time.
+    /// </summary>
+    public static class Landmarks
+    {
+        static Dictionary<(char, long), LandmarkSpec> byKey;
+        static HashSet<long> hidden;
+
+        static void Init()
+        {
+            if (byKey != null) return;
+            var d = new Dictionary<(char, long), LandmarkSpec>();
+            var h = new HashSet<long>();
+            foreach (var s in LandmarkTable.All)
+            {
+                if (!s.IsPoint) d[(s.Type, s.Id)] = s;
+                foreach (var w in s.Hide) h.Add(w);
+            }
+            byKey = d; hidden = h;
+        }
+
+        /// <summary>'r' for a relation's polygon (the bundle and Overpass tag it <c>type=multipolygon</c>), else 'w'.</summary>
+        public static char TypeOf(IReadOnlyDictionary<string, string> tags)
+            => tags != null && tags.TryGetValue("type", out var t) && t == "multipolygon" ? 'r' : 'w';
+
+        /// <summary>The landmark that replaces OSM building (<paramref name="type"/>, <paramref name="id"/>), or null.</summary>
+        public static LandmarkSpec For(char type, long id) { Init(); return byKey.TryGetValue((type, id), out var s) ? s : null; }
+
+        /// <summary>True for a building drawn as part of a landmark (a way inside it), not as a house.</summary>
+        public static bool Hidden(char type, long id) { Init(); return type == 'w' && hidden.Contains(id); }
+
+        /// <summary>The point and wall records whose anchor lies in the square [origin, origin + size).</summary>
+        public static void PointsIn(double2 origin, double size, List<LandmarkSpec> into)
+        {
+            foreach (var s in LandmarkTable.All)
+            {
+                if (!s.IsPoint) continue;
+                var d = s.Anchor - origin;
+                if (d.x >= 0 && d.x < size && d.y >= 0 && d.y < size) into.Add(s);
+            }
+        }
+
+        /// <summary>
+        /// Tier S (plan §4): an ordinary OSM house that keeps the house generator but takes its landmark's colours and roof (Bryggen's
+        /// wharf row, Stiftsgården, Eidsvollsbygningen, Kristiansten's donjon). True when it changed <paramref name="s"/>.
+        /// </summary>
+        public static bool Restyle(char type, long id, ref HouseStyle s) => type == 'w' && LandmarkTable.Restyle(id, ref s);
+    }
+}

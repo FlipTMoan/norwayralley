@@ -15,6 +15,8 @@
 //      + 65536 × pane layout 0–3 (HouseStyles.PaneVariant).
 // Stave churches (World/Buildings.StaveChurch.cs, plan_20261214_stave_churches): cladding 7 is shingle (spon) — on a roof it replaces
 //      the covering, on a wall it is a shingled wall; window style 3 on a wall (no windows) is the gallery's arcade of round arches.
+// Landmarks (World/Buildings.Landmark.cs, plan_20261214_landmarks): + 262144 × material: 1 glass (sky reflection, mullions in the
+//      trim colour), 2 ribbed metal panels, 3 a west front's empty niche grid (walls only).
 // Detail fades into the flat colours with distance, so nothing shimmers far away.
 Shader "Rally/House"
 {
@@ -468,6 +470,36 @@ Shader "Rally/House"
                     albedo = lerp(albedo, dot(albedo, float3(0.3, 0.55, 0.15)) * float3(1.0, 0.98, 0.93), 0.12 * wear * (1 - win));
                     h *= 1 - win;
                     gloss = win * (1 - frameM) * 0.8;
+                }
+
+                // Landmarks (World/Buildings.Landmark.cs, plan_20261214_landmarks): 262144 × material on walls and roofs.
+                float lmMat = fmod(floor(code / 262144), 4);
+                if (lmMat > 0.5 && lmMat < 1.5)
+                {
+                    // Glass: the sky reflected over a dark interior, mullions in the trim colour every 1.25 × 2.5 m.
+                    float3 r = reflect(-v, n);
+                    float fres = pow(1 - saturate(dot(v, n)), 3);
+                    float3 gl = lerp(float3(0.05, 0.07, 0.08) + baseC * 0.12, SampleSH(r) * 0.95, 0.3 + 0.55 * fres);
+                    float mull = saturate(Band(frac(uv.x / 1.25) - 0.5, 0.03) + Band(frac(uv.y / 2.5) - 0.5, 0.025)) * near;
+                    albedo = lerp(gl, trimC, mull);
+                    gloss = 0.85 * (1 - mull); h = 0;
+                }
+                else if (lmMat > 1.5 && lmMat < 2.5)
+                {
+                    // Ribbed metal cladding (The Twist, Holmenkollen's screen): panels 0.4 m wide with a dark seam.
+                    albedo *= 1 - 0.28 * Band(frac(uv.x / 0.4) - 0.5, 0.06) * near;
+                    gloss = 0.45; h = 0;
+                }
+                else if (lmMat > 2.5 && mode < 0.5)
+                {
+                    // A west front's niche grid (Nidarosdomen): pointed niches 1.0 m wide every 1.6 m in rows 3.6 m apart from 3 m up to
+                    // 1.5 m under the eaves, empty and dark (the statues are artworks and are not copied).
+                    float nx = (frac(uv.x / 1.6) - 0.5) * 1.6, row = floor((uv.y - 3) / 3.6), ny = (uv.y - 3) - row * 3.6;
+                    float inRow = step(3, uv.y) * step(uv.y, i.p1.z - 1.5);
+                    float arch = 2.4 + 0.5 * sqrt(saturate(1 - nx * nx / 0.25));
+                    float niche = step(abs(nx), 0.5) * step(0.2, ny) * step(ny, arch) * inRow;
+                    albedo = lerp(albedo, baseC * 0.3, niche * lerp(0.6, 1, near));
+                    h *= 1 - niche;
                 }
 
                 n = BumpFromHeight(n, i.positionWS, h * near);

@@ -260,5 +260,31 @@ Plan: `tasks/plan_20261214_stave_churches.md` (Phase A done: 33 OSM stave-church
 Plan: `tasks/plan_20261214_landmarks.md` (Phase A done: 24 landmarks ranked — Nidarosdomen, Akershus, Ishavskatedralen first;
 OSM ids, `building:part` heights, dimensions with sources, § 31 legal check, generator tiers S/P/B; 57 Commons references
 listed with sizes, ≈ 19.7 MB; nothing downloaded).
-- [ ] A2 owner: answer §10 (list, Nordkapp globe, OSM parts, walls, bridges) and approve downloads (§11)
-- [ ] B1 references · B2 LandmarkTable/LandmarkMesh + owner's three · B3 bespoke builders · B4 tests + review sheets · B5 drive checks, docs, credits
+- [x] A2 owner: answers and downloads approved (57; 3 swaps + 1 removed, plan §12)
+- [x] B1 references · B2 LandmarkTable / Buildings.Landmark + OSM parts · B3 bespoke shapes and walls · B4 8 tests + review sheets in ~/rally-bake/review/landmarks · docs, credits
+- [ ] B5 live-game shots (Trondheim, Oslo, Tromsø), full EditMode suite, owner review of the sheets
+
+## Sidewalks (fortau) with kerbs in towns (planned 2026-12-14)
+
+Plan: `tasks/plan_20261214_sidewalks.md` (research done; nothing downloaded or built). NVDB 48 Fortau is already in the published bundle
+(`nvdb48`, 58 k objects, 4,893 km; line = kerb line) but unread; the owner's 5 m rule is needed outside central Oslo (no data on 51–75 % of
+house-near street sides in Trondheim / Bergen / Lillehammer). Build after the road-bump fix lands (same carve / ribbon files).
+- [ ] P0 owner: answer §9 (reading of "5 m", fill to wall, < 1 m gaps, data vs rule, street width, optional kerb data, car on sidewalk)
+- [ ] P1 NVDB 48 data path · P2 sidewalk band in the road cross section (carve, car ground, mesh, props) · P3 5 m inference + corners · P4 options · P5 docs/credits
+
+## Tunnels, solids on roads and near-duplicates — audit (2026-12-14)
+
+Plan: `tasks/plan_20261214_tunnels_audit.md` (measured only, no code changed). Norway-wide data model + editor survey in 13 areas +
+browser looks: underpasses drawn as 7 m arched tubes through the road above (1 189 short tubes with something through them), lids and
+town portals standing free in the open, tube floors modelled 3–60 m off NVDB's real heights, fake portals; piers at mid-span on the
+road below (1 879), power poles on roads (11 651), duplicate masts / sign posts / signal poles. Fix phase after the road-bump work lands.
+- [ ] P0 owner: answer §7 (NVDB heights, box culverts, cut-and-cover portals, mines, building passages, duplicate OSM roads, shared towers)
+- [ ] F1 NVDB tube floors · F2 real portals only · F3 underpass boxes · F4/F5 cut-and-cover portals, portal position · F6 grade sanity · F7 passages
+- [ ] §8 piers / poles / posts off the roads · §9 dedupe radius per kind at placement · re-run the surveys (target 0) and the bump surveys
+
+## OSM sights preview hang at Tryvann (2026-12-14)
+
+Root cause: `PowerLines.OffRoads` slid a lone on-road pole with reach `float.MaxValue` in 1 m float steps (stuck at 2^24) — not the sights layer.
+- [x] Fix the hang (lone pole has reach 0 and is left out), regression test `PowerPoleRoadTests.LineAlongARoad_AllPolesOnIt_EndsAndDropsThem`, PreviewScenic per-view budget + watchdog, `timeout -k 60` in the lock-job wrappers
+- [ ] Rerun OSM sights in-game views (Tryvann, Stigfossen, bus stops) after hang fix
+- [ ] Sights: tiles loaded first at Tryvann got no `Features.Sights` (poi not attached yet) — tower missing in hangfix/run1/tryvann_tower.png; also the camera stands in forest and a grey slab floats mid-air at left. Investigate before the data publish.

@@ -412,6 +412,18 @@ the bundle (abroad, no bundle) every tile asks the WCS as before. The log shows 
 terrain (1 cells) in … ms`. Code: `Runtime/Geo/Dem/BundleDem.cs`, `Runtime/Geo/Bundle/GtdmCell.cs`; tests:
 `Tests/EditMode/Geo/BundleDemTests.cs` (fixtures from `Tests/EditMode/Geo/Fixtures/Dem/make_fixtures.py`).
 
+## Sights from OpenStreetMap (2026-12-14)
+
+Wind turbines (blades turning), radio/TV masts, towers and lighthouses stand at their OSM height and are drawn up to 7 km away;
+after dark every turbine and everything 60 m or taller carries a blinking red aviation light, lighthouses a lit lantern. Within
+1.5 km also: dams' crest walls (open where a road runs over the dam), waterfalls (a white strip down the ground along the river
+and mist at its foot), bus stops (a sign beside the road on the stop's side; a glass shelter where OSM tags `shelter=yes` and no
+shelter is mapped) and brown signs at the road to viewpoints and attractions. Lookouts keep 40 m clear of trees; OSM cliffs are
+bare rock. Nothing stands on a road or its shoulder. Data: the bundle group `poi` (`../bake/bake_poi.py`, © OpenStreetMap
+contributors, ODbL); a bundle without it has no sights. Debug: `&sights=0`. Code: `Runtime/Geo/Osm/Sights.cs`,
+`Runtime/World/Sights/` (`SightRules`, `SightMesh`, `SightLayer`, shaders `Resources/Sights/`), `LandcoverSplat.Sights.cs`;
+tests `Tests/EditMode/World/SightTests.cs`; model sheet `-executeMethod Rally.Editor.PreviewSights.Run -previewOut DIR`.
+
 ## Road signs
 
 Every sign plate in Statens vegvesen's NVDB (Skiltplate, type 96) stands beside the road where it stands in reality,

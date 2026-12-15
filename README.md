@@ -28,6 +28,7 @@ the game falls back to an estimate or a default when a live service does not ans
 | Terrain heights (1 m along the route, coarser around) | **Kartverket** Nasjonal høydemodell DTM 1 m (WCS) | CC BY 4.0 | bundle (coarse) + live (1 m) |
 | Place names (route search, postcards later) | **Kartverket** stedsnavn (Sentralt stedsnavnregister) | CC BY 4.0 | bundle + live search |
 | Roads, streets, tracks, bridges, tunnels, buildings, water, land use, railways | **© OpenStreetMap contributors** (Overpass API mirrors) | ODbL | bundle + live |
+| Sights: viewpoints and attractions, wind turbines, masts, towers, lighthouses, dams, waterfalls, cliffs, bus stops and shelters | **© OpenStreetMap contributors** (Geofabrik extract of 2026-12-08, bundle group `poi`) | ODbL | bundle |
 | Road widths and surfaces, signs, speed limits, street lights, traffic lights, speed cameras, wildlife danger stretches, National Tourist Routes | **Statens vegvesen NVDB** API Les v4 | NLOD | bundle + live |
 | Road webcam stills (at speed cameras) | **Statens vegvesen** DATEX II CCTV (open WFS) | NLOD | live |
 | Forest: species and crown cover | **NIBIO** Skogressurskart SR16 (WMS) | NLOD | live, cached |
@@ -491,6 +492,7 @@ does not read the pre-baked map data bundle (the Unity version does; owner 2026-
 - Forest species and crown cover: **Skogressurskart SR16 © NIBIO**, NLOD.
 - Bioclimatic zones and sections (verge plants in the Unity game): **Artsdatabanken / Miljødirektoratet**, "Bioklimatiske soner og seksjoner" (test version 2026), NLOD 2.0.
 - Land use, water, buildings: **© OpenStreetMap contributors**, ODbL (Overpass API).
+- Sights (viewpoints, wind turbines, masts, towers, lighthouses, dams, waterfalls, cliffs, bus stops): **© OpenStreetMap contributors**, ODbL (Geofabrik extract, `bake/bake_poi.py`).
 - Norway's land borders and economic zone (Unity route map mask): **© OpenStreetMap contributors**, ODbL (Geofabrik extract, `bake/make_norway_mask.py`); national outline (JS game map): **geoBoundaries**, CC BY 4.0.
 - Road signs, speed limits, street lights and traffic lights: *Inneholder data under norsk lisens for offentlige
   data (NLOD) tilgjengeliggjort av Statens vegvesen* (NVDB API Les v4).
@@ -529,6 +531,20 @@ does not read the pre-baked map data bundle (the Unity version does; owner 2026-
   Galeotti, Havardtl, Edmundo Sáez, Henny Stokseth, Diego Delso, DXR, Bjørn Christian Tørrissen, Marius Vassnes (CC BY-SA 4.0),
   Peter John Acklam and Henrik Dvergsdal (CC BY-SA 3.0), Municipal Archives of Trondheim (CC BY 2.0), Frode Inge Helland
   (CC BY 2.5), National Library of Norway (public domain). Every file with its link: `tasks/plan_20261214_stave_churches.md` §7, §10.
+- Famous landmarks (Unity game, `unity/Assets/_Rally/Runtime/World/LandmarkTable.cs` + `LandmarkTable.Osm.g.cs`): 3D shapes from
+  OpenStreetMap `building:part` outlines and heights, footprints and city walls (**© OpenStreetMap contributors**, ODbL), corrected
+  with measurements and descriptions from **Store norske leksikon** (snl.no), **Wikipedia**, **lokalhistoriewiki.no**, **Bymuseet i
+  Bergen**, **Riksantikvaren**, **Forsvarsbygg**, **Nasjonale turistveger**, **UiT arkitekturguide**, **visitnorway**, **frammuseum.no**,
+  **ArchDaily** / **designboom** (The Twist) and **Wikidata** (the Nordkapp globe's position). Statues, reliefs, mosaics, logos and
+  lettering are left out (åndsverkloven § 31: buildings may be depicted, artworks not). Reference photographs and drawings (used to
+  model the landmarks, **not shipped**), Wikimedia Commons: Holger Uwe Schmitt, Diego Delso, Falk2, Jma, Virtual-Pano, Ssu, W. Bulach,
+  Andreas Haldorsen, Shyamal L., Dwxn, Palickap, Ad Meskens, Svein-Magne Tunli (tunliweb.no), Zairon, Frankemann, Geir Hval,
+  Jan-Tore Egge, Pudelek (Marcin Szala), Herbert wie, Tulipasylvestris, Superbass (CC BY-SA 4.0); Tomasz Sienicki, Kjetil Bjørnsrud
+  (CC BY 2.5); Alberto-g-rovi (CC BY 4.0); Øyvind Holmstad, René Bongard, Макс Вальтер, Arj, Ulflarsen, Guntars Mednis (CC BY-SA 3.0);
+  Jarvin (CC BY-SA 3.0 no); Wolfgang Pehlemann (CC BY-SA 3.0 de); Ralf Roletschek (CC BY-SA 1.0 fi); Agtfjott (CC BY-SA 2.5);
+  gcardinal, larsjuh, Jeanie Mackinder, Fabio Liggeri (CC BY 2.0); Mathieu Marquer, Timo Noko, Rasmus Olsen, Daniela_N, Markus
+  Trienke (CC BY-SA 2.0); TomasEE (CC BY 3.0); Leonhard Lenz (CC0); Jensens, Mahlum, Joachim Frich and Riksantikvaren archive drawings
+  (public domain). Every file with its link and the swaps: `tasks/plan_20261214_landmarks.md` §11–§12.
 - Built with **Three.js** and **Vite**.
 
 ## Deploying to GitHub Pages

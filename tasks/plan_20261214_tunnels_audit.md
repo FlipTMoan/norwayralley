@@ -437,3 +437,22 @@ Defaults kept (owner did not object): fix order F1/F2 first; a road mapped twice
 one tower carrying two power lines is fine (dedupe poles of different lines within 3 m into one tower).
 Also in the fix round (owner rules): 0 solids on drivable surfaces (§8), 0 unexplained near-duplicates (§9), and the
 road flatness / bump surveys must not get worse. Timing: after the road-bump fix lands.
+
+## 11. Fix round review (2026-12-14/15)
+
+Done (uncommitted): F1 NVDB 67 floors (`NvdbTubes`, `Tunnels.ApplyNvdb`), F2 no portal inside a surveyed run, mines / private service
+tube systems dropped (`Tunnels.DroppedTubes`), rails and paths over underpasses (RC7), piers off roads/rails/paths (`Bridges.MarkSpans`
++ `PierOn`), poles off roads + one tower for two lines (`PowerLines.OffRoads`, `SharedPole`), dedupe radii (masts 3 m, posts 1 m + same
+plate once, signal poles 1.5 m, made-up pole 5 m), OSM roads mapped twice drawn once (`RoadNetwork.DuplicateWays`). Bake: `bake_nvdb.py`
+keeps Z on type 67; test bundle `~/rally-bake/work-tunnels/data` (published data + nvdb67 with heights only), not published.
+
+Game survey, 13 areas, HEAD 3059a11 (published bundle) → fix (work-tunnels bundle): crossings through a tube 119 → 91, ray along the
+other road hits a tunnel collider 19 → 9, open m (top > natural ground) 7138 → 4867 (osloW/Stabekk 1516 → 942, Bjørvika 2495 → 1276),
+floating ribbon m 305 → 130, mouth walls in the open 2137 → 1408, portals without rock in 60 m 237 → 195, portal car-ground steps > 5 cm
+106 → 85, street-light pairs < 3 m 281 → 68, signal poles < 1.5 m 215 → 1, sign posts < 1 m 245 → 211, roads on roads 40 → 36; solids:
+pier/abutment hits 53 → 52, trees on drivable ground 835 → 830 (no fix for trees). Profile / tyres / continuity (bumps places): unchanged
+at Lillehammer, Hedmarken, Måbødalen, Eidfjord, Fv258; Oslo slightly better; E6 Moelv slightly worse (car |d2 5m| > 2 cm 33 256 → 33 360,
+p99 9.78 → 9.90 cm), Lillehammer one portal step 6.90 → 7.54 m (not looked into).
+
+Not done: F3 box-culvert and F4 trough meshes, F5 portal moved to NVDB 69, F6 12 % rule, deck rails on shared decks (S5), trees on car
+parks (S6), buildings on roads (Buildings.cs: shared file, not edited), a simple portal at a dropped mine's mouth, browser shots.

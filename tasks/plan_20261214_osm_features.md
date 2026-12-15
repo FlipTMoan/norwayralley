@@ -1,0 +1,93 @@
+# Plan: five OSM feature sets (2026-12-14)
+
+Owner request 2026-12-14: "plan and implement the top 5" — bare rock / scree / heath ground, viewpoints and attractions, tall
+landmarks seen from afar, waterfalls, bus stops and shelters. Source for all: the Geofabrik Norway extract already on disk
+(`~/rally-bake/raw/osm/norway-latest.osm.pbf`, 2026-12-08; OpenStreetMap, ODbL — already credited; no new download).
+
+## Data (one new bundle group)
+- Nodes: the extract's GeoPackage (`~/rally-bake/work/osm/norway.gpkg`) has only `lines` and `multipolygons`. The nodes needed are
+  pulled from the .pbf once with ogr2ogr (`bake/poi_where.txt` filter, 2 min) into `~/rally-bake/work-osmfeat/points.gpkg`.
+- `bake/bake_poi.py` → group **`poi`**, layer **`osmf`**, 8 km cells (`poi/<i>_<j>.gtnd`, `dict/osmf.json`), each object with
+  `rally:kind` and only the tags the game reads (name, height, tower:type, rotor:diameter, shelter, direction). A group of its own:
+  the `osm` cells and their stamp stay as they are (players keep their cached copy; older game builds never see the layer).
+  `bake_global.py` lists the group and stamps the folder. Game: `BundleSource.SightObjects` → `Features.Sights`
+  (`Geo/Osm/Sights.cs`), read with the tile's features and cached like every bundle cell; a bundle without the group → no sights.
+
+| kind | tags | in Norway (extract) |
+|---|---|---|
+| viewpoint | tourism=viewpoint (nodes; areas → centre, not when a node is within 50 m) | 3 876 nodes + 50 areas |
+| attraction | tourism=attraction | 784 + 251 |
+| turbine | power=generator + generator:source=wind | 1 434 |
+| mast | man_made=mast, height ≥ 20 m or tower:type=communication (8 498 masts in all) | 6 245 |
+| tower | man_made=tower / communications_tower | 859 + 356 areas |
+| lighthouse | man_made=lighthouse | 159 + 60 areas (landmarks agent draws some as buildings) |
+| dam | waterway=dam / man_made=dam ways and area outlines | 4 093 ways + 646 areas |
+| waterfall | waterway=waterfall nodes (+ downstream bearing of the nearest river/stream within 30 m: 4 061 of 4 157) and 8 ways | 4 165 |
+| cliff | natural=cliff ways | 9 479 |
+| bus stop | highway=bus_stop, public_transport=platform (bus) | 89 635 (shelter=yes 7 775; a mapped amenity=shelter within 20 m: 1 435) |
+
+Already in the bundle before: natural=bare_rock 54 047, scree 6 924, heath 21 420, scrub 29 320, wetland 818 155 polygons (osml).
+Size: 123 056 objects in 4 506 cells, **2.59 MB** (18 MB on disk in small files).
+
+## 1. Bare rock, scree, heath (report item 6, part of 9)
+- Finding: the classes are already drawn (LandcoverSplat: bare_rock/scree → rock, heath/scrub → heath, wetland → bog). Trollstigen —
+  the report's worst view — has **no** bare_rock/scree/heath polygon in OSM at all (only water, glacier, 2 wetland, 6 short cliffs within
+  3 km), so OSM alone cannot move its green 0.95; that needs the height/slope/coast tree-line rule of item 6 (separate task).
+- Do: `natural=cliff` lines → a 10 m band of bare rock (priority over fields/forest, not water/glacier); heath / scrub / rock
+  verges: no tall grass band (1.5 m at most). Test: rasterising a cliff and a viewpoint; scenic compare on the views with mapped
+  rock (lysefjorden, reine, sorfjord, trollstigen) before/after.
+
+## 2. Viewpoints and attractions
+- Lookout: no trees within 40 m, gravel ground and mown verges within 22 m (cover class built-up). A brown sign (0.9 × 0.6 m) on a
+  post beside the nearest road within 120 m, on the sight's side, beyond the shoulder. Data: `Features.Sights`
+  (`SightLayer.ViewpointsNear`) for postcards/stamps later. Tests: placement beside the road; clear-ring rasterising.
+
+## 3. Tall landmarks
+- Turbine (white tube, nacelle, three blades turning ~14 rpm in the vertex shader, rotor plane to the SW), mast (slim square shaft,
+  red/white bands from 100 m), tower (concrete shaft, equipment ring on communication towers > 50 m), lighthouse (white, red band,
+  lantern lit at night). Heights from `height` (a turbine's tip height turned into hub height when the rotor is tagged), defaults
+  otherwise. Red aviation lights after dark on all turbines and on everything ≥ 60 m (Norwegian obstacle rule), blinking in step.
+- Drawn on coarse tiles within 7 km (tall only beyond 1.5 km). Duplicates: same family within 25 m → the taller; a thing standing in
+  a mapped building's box is left to the houses (its light kept). Budget: one mesh + one draw a tile with content.
+
+## 4. Waterfalls
+- A strip draped down the ground along the flow from 6 m above the point to the foot (where the ground stops falling, ≤ 80 m),
+  5 m wide (8 m for a mapped way), animated streaks, two crossed mist cards at the foot (Rally/Waterfall, transparent, no
+  textures). Not where a road crosses. Sound: not in this round (optional).
+
+## 5. Bus stops and shelters
+- Sign (blue panel, 2.1 m post) beyond the shoulder edge on the stop's side (mapped beside the road: that side; on the road's line:
+  `direction=forward|backward`, else by id hash); a shelter (glass back and ends, flat roof, bench) 2.6 m beyond the shoulder,
+  beside the sign, only for `shelter=yes` without a mapped shelter within 20 m. Every foot is checked against every road's drawn
+  shoulder (+0.5 m) and house boxes; an independent `SightStats.CountOnRoads` must be 0.
+
+## Credits
+OpenStreetMap (ODbL) is already in README "Data sources", Credits and the start-screen credits line; the README row names the new
+layer. No new source.
+
+## Tests
+EditMode `Tests/EditMode/World/SightTests.cs`: height parsing, hub height, aviation-light rule, de-duplication, tile ownership,
+beside-the-road placement on both sides and clearances, Build with a fake world (no solids on roads, shelter rules, waterfall on a
+slope), cliff / lookout rasterising.
+
+## Review
+Model sheet (`Editor/PreviewSights.cs`, day and night), in-game shots through the scenic tool's renderer at real places (Smøla wind
+farm, Tryvann tower, Stigfossen, a bus stop), scenic compare for item 1.
+
+## Review section (results)
+One lock job 2026-12-14 15:28–19:55 UTC (clone `scratchpad/osmfeat/proj`, bundle `~/rally-bake/work-osmfeat/data` = the live bundle + `poi`).
+- EditMode: 1229 tests, 1226 passed; the 3 failures are not in this work (TunnelRoundTests ×2, TrafficSignalTests "forde": files of the
+  tunnel / signals work in the shared tree). All 11 SightTests pass.
+- Model sheet (`out/sheet`, PreviewSights): every model drawn; stats: solids on roads 0 (independent check), duplicates 0, 584 triangles
+  for the 13 test sights. Turbines, banded mast, tower, shelter and sign read right; dam wall and the night lights are too small to see at
+  sheet distance.
+- In game, Smøla (63.37° N): ~30 turbines read on the skyline from 1.5–7 km (log: 18 + 6 + 3 + 2 … per tile, lights on all, solids on
+  roads 0, by roads 1); a bus stop tile drew 2 signs and 1 shelter. Night shot: turbines visible as silhouettes; the red lights are not
+  visible at that distance (sub-pixel) — open.
+- The sight-view render then hung at Tryvann (Oslo) until killed (4 h): the log shows the sign layer still painting Oslo tiles; not
+  diagnosed, not shown to be this layer. Stigfossen and the bus-stop views were not rendered.
+- Scenic subset, before/after on the same tree: Trollstigen unchanged (no rock/heath mapped there, as predicted); Lysefjorden: small change
+  at the cliff tops; Aurland, Reine, Sørfjord: no visible change; Senja lookout still in forest (the photo spot is not within 40 m of a
+  mapped viewpoint). Item 1 by OSM moves almost nothing in these views; item 6's height/slope rule is the real fix.
+- Data publish needed for players (new `poi/`, `dict/osmf.json`, manifest; `publish_data.sh` now zips `poi`). The `dict` stamp changes,
+  so players fetch the small dictionaries again; osm/roads/dem stamps unchanged.

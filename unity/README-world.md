@@ -394,6 +394,22 @@ Port of `legacy-js/src/bridges.js` (`Roads/Bridges.cs`, `Roads/BridgeMesh.cs`).
   `RoadWalk.Score` × 0.15).
 - **Profile:** a tube is the straight line between its two portals, under the sea (DTM 0) at least 40 m down or as deep
   as an 8 % descent from both portals reaches.
+- **Underpasses** (2026-12-14, Nygård on the E18 at Gjerstad, owner: "the tunnel ... is laid too high and blocks the crossing road"): a road crossing
+  over a tube without a shared node at its ends (`Bridges.UnderPasses` on the tube's line) keeps the tube's crown `Tunnels.UnderpassRoof` (0.6 m)
+  under that road's ground there, reached at 8 % from it, portals included (the DTM bridges an underpass, so the ground at its portals is the
+  embankment); the approaches come down to the portals in the network fit. Limit: a crossing road that only the other region's answer holds is
+  not seen by a region whose part of the tube it does not cross.
+- **NVDB wins** (2026-12-14, `Tunnels.NetworkProfiles` + `NvdbTubes`, audit tasks/plan_20261214_tunnels_audit.md): with NVDB 67 Tunnelløp
+  heights in the bundle (`RoadGraphData.TubeRuns`, `TubePortals` from NVDB 69; merged across regions in `AddTubeContext`), each tube sample
+  takes the run's height within 8 m / 30° (stacked tubes: the run nearest the previous sample's height); the rest of the floor is shifted by
+  the interpolated difference; a vertex inside a run (> 15 m from a free run end, > 30 m from an NVDB 69 portal) is never a portal. Tube
+  networks of only service / track ways ≥ 60 m with no NVDB run are left out (`Tunnels.DroppedTubes`: mines, private systems). Railways and
+  paths over a tube count as crossings for `UnderpassRoof`. Not done yet: box-culvert / trough shapes (F3/F4 meshes), portal moved to NVDB 69
+  (F5), the 12 % sanity rule (F6).
+- **Solids and duplicates** (2026-12-14): `Bridges.MarkSpans` moves piers off roads / rails / paths under the span (`PierOn`, `PierShift`,
+  `PierEndGap`); `PowerLines.OffRoads` slides poles off road flat bands, `SharedPole` 3 m merges two lines' poles; `LightPlacement.SameMast`
+  3 m, `SignPlacement.SamePost` 1 m (+ same plate once), `SignalPlacement.SamePole` 1.5 m / `SynthClear` 5 m; `RoadNetwork.DuplicateWays`
+  draws a road mapped twice once.
 - **One tube from several ways** (2026-12-09, `Tunnels.NetworkProfiles`): owner, at Buøy in Stavanger (seed 11f8d5f90a4b06d0):
   "the roads crossing are not at the same level". Hundvågtunnelen is mapped as a dozen tube ways (OSM 1176299262, 192602765,
   192602746, 1176299263, 163128936, 759462448, 788046731, 903276578 …) that meet each other under Buøy; each was graded alone,
@@ -1262,6 +1278,26 @@ for cladding code 7 (roof or wall) and the gallery arcade for window style 3. Th
 -previewStaveChurches -previewOut DIR` (a view from the reference photo's direction, an orthographic south elevation, the LODs,
 stats.json); sheets beside the references in `~/rally-bake/review/stavechurch/` (reference pictures in
 `~/rally-bake/raw/stavechurch-refs/`, never shipped).
+
+### Famous landmarks (2026-12-14, `tasks/plan_20261214_landmarks.md`)
+
+24 landmarks look like themselves (Nidarosdomen, Akershus, Ishavskatedralen, the Opera, Holmenkollbakken, Slottet, Rådhuset,
+Stortinget, Nordkapp, Lindesnes, Stavanger domkirke, Bergenhus, Stegastein, Fredriksten, Vikingskipet, Røros kirke, Vardøhus,
+Domkirkeodden, The Twist, Fram/Gjøa; Bryggen, Stiftsgården, Eidsvollsbygningen and Kristiansten restyled). `LandmarkTable.All`
+holds a `LandmarkSpec` per landmark, keyed by OSM type and id (`Landmarks.TypeOf`: a bundle/Overpass polygon tagged
+`type=multipolygon` is a relation), anchored at the footprint's centroid in EPSG:25833. Parts are OSM `building:part` outlines
+with height, min_height, roof shape/height (copied once from the extract into `LandmarkTable.Osm.g.cs`, ODbL), corrected by hand
+(Nidaros spire 87 m, Akershus 10 m rock base, colours) with a source string per record. `Buildings.BuildSteps` hands a matched
+building to `AddLandmark` before the 90 × 60 m clamp and the road/fjord/cliff skips (and past the tile's house cap); each part
+stands on the ground at its own centroid (walls down to the lowest corner), roofs flat / gable / hipped / pyramid / skillion /
+dome / onion (any outline gets an inset roof), LODs by part size. Bespoke shapes: `Inrun` (Holmenkollen), `Hull` (Vikingskipet),
+`Twist`, `Tent` (Domkirkeodden glass), `Deck` (Stegastein, heading = steepest drop), `Globe` (Nordkapp ring frame),
+`Lighthouse`; ramparts along OSM city-wall lines (`LandmarkWall`, with their own collider). Rally/House draws landmark materials
+by + 262144 × code: 1 glass, 2 ribbed metal, 3 an empty niche grid (statues and reliefs are artworks and are not copied). Colliders:
+a 4 m wall ring round the footprint; none for The Twist and Stegastein; no carve pad for the Opera, The Twist, Holmenkollen, the
+points. Review: `-executeMethod Rally.Editor.PreviewLandmarks.Run -previewLandmarks -previewOut DIR`; sheets in
+`~/rally-bake/review/landmarks/` beside the references in `~/rally-bake/raw/landmark-refs/` (never shipped). Nothing about the
+landmarks is fetched at run time: the shapes ship in the code, footprints come with the cached map data.
 
 ### Flagpoles and flag days (2026-12-12, `tasks/plan_20261212_flagpoles.md`)
 About one detached house, farmhouse or cabin in ten has a flagpole in the yard; on Norway's official flag days the flag flies.

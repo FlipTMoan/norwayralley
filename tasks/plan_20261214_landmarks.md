@@ -357,3 +357,41 @@ only 1 file (its category came back empty); "Fram Museum 01.jpg" may be an inter
 Download rules for Phase B (after approval): one sequential pass with a generic User-Agent, ≥ 2 s between files, each file
 into its landmark folder with a `SOURCE.txt` (file page URL, author, licence, date fetched); check `df -h /` first; then a
 contact sheet, and swap wrong views from the same category (record the swaps here, as in the stave-church plan §10).
+
+## 12. Phase B — built 2026-12-14 (owner approved the list, all 57 downloads, OSM parts and walls in the code, the Nordkapp ring globe)
+
+**Downloads.** 57 files one at a time (2.5 s apart, generic User-Agent) to `~/rally-bake/raw/landmark-refs/<landmark>/` with a
+`SOURCE.txt` each; sizes matched the HEAD values. Contact sheet checked; **swaps** (same category; old file in `<landmark>/_replaced/`):
+1. #18 `Løvebakken.jpg` (a close-up of a lion sculpture) → `Storting day.jpg` (Shyamal L., CC BY-SA 4.0, 364 317 B).
+2. #29 `Norge fremstillet i Tegninger … -141 cropped.jpg` (a distant town view) → `Stavanger Dom St. Svithun Chor 1.JPG` (Zairon, CC BY-SA 3.0, 441 936 B).
+3. #57 `Stegastein viewpoint - panoramio.jpg` (deck seen from on top) → `Stegastein viewpoint (17413960063).jpg` (Markus Trienke, CC BY-SA 2.0, 614 816 B).
+4. #45 `Fram Museum 01.jpg` (an interior) moved aside without replacement: the 12 candidates checked had no exterior.
+Weak but kept: #03 (a drawing of one Nidaros tower), #48 (an Eidsvoll landscape print), #54–55 (Domkirkeodden from inside).
+Swap candidates were looked at as 330 px previews (12 files, ~0.3 MB) before choosing. Kept set ≈ 21.2 MB on disk.
+
+**Built** (`Runtime/World/Landmarks.cs`, `LandmarkTable.cs`, `LandmarkTable.Osm.g.cs` (generated once from the gpkg, 155 parts, 43 wall
+lines), `Buildings.Landmark.cs`; hooks in `Buildings.cs`; `Resources/House/House.shader` landmark materials (+262144 × 1 glass,
+2 ribbed metal, 3 niche grid); `Editor/PreviewLandmarks.cs`; `Tests/EditMode/World/LandmarkTests.cs`): see unity/README-world.md
+"Famous landmarks". 24 records (18 keyed by OSM way/relation, 6 point/wall records) + 4 restyled houses (Bryggen's 17 front buildings,
+Stiftsgården, Eidsvollsbygningen, Kristiansten's donjon).
+
+**Triangles (LOD0/1/2, measured by the preview):** Nidarosdomen 956/653/482, Akershus castle 415/347/305, walls 869/869/554,
+Ishavskatedralen 164, Opera 189, Holmenkollbakken 292/252/236, Slottet 118, Rådhuset 98, Stortinget 202, Nordkapphallen 257,
+globe 1 536/960/352, Lindesnes 102, Stavanger 110, Håkonshallen 58, Rosenkrantztårnet 135, Stegastein 90, Fredriksten walls 404,
+Vikingskipet 482, Røros 166, Vardøhus walls 630, Domkirkeodden 89, The Twist 130, Fram 42, Gjøa 14 — all far under the budget.
+Tops: Nidaros 87 m, Ishav 35, Rådhus 66, Holmenkollen 62, Lindesnes 16.7, Vikingskipet 36.
+
+**Tests:** `LandmarkTests` 8/8 passed (in the private clone of HEAD + these files; Unity 6000.6.9f1). Full EditMode suite not run
+(the shared tree did not compile for another agent's Roads change in progress).
+
+**Caching (owner 2026-12-14):** nothing about the landmarks is fetched at run time: the shapes, heights, walls and points ship in
+the code; the footprints that trigger them are the ordinary OSM buildings already in the bundle / GeoCache path. No new request
+exists to repeat on a second visit (grep of the four files: no web request, no Overpass, no cache access).
+
+**Review sheets:** `~/rally-bake/review/landmarks/<slug>.jpg` + `index.jpg` (reference photos beside the render from the estimated
+same direction, the view from above, LOD1/2, triangle counts and credits).
+
+**Open:** no live-game shots yet (`-previewLive` at Trondheim, Oslo, Tromsø); stone too light on Nidaros (OSM colour); Slottet's
+columns and roof slope not modelled; Holmenkollen's in-run and Stegastein's heading need real terrain; Nordkapphallen's round part and
+sphere position estimated; Akershus 10 m base rule and the Opera fly-tower height (35 vs 54 m) to check against the DTM; Bryggen's
+gables only as good as the house generator's gables.

@@ -43,6 +43,8 @@ namespace Rally.World
         public int Count;
         /// <summary>The tile's stave churches (<see cref="Buildings.StaveChurchMeshes"/>): drawn with their own LODs, not in <see cref="Mesh"/>.</summary>
         public readonly List<StaveChurchPiece> StaveChurches = new List<StaveChurchPiece>();
+        /// <summary>The tile's landmarks (<see cref="Buildings.LandmarkMeshes"/>, plan_20261214_landmarks): their own LODs, not in <see cref="Mesh"/>.</summary>
+        public readonly List<StaveChurchPiece> Landmarks = new List<StaveChurchPiece>();
 
         /// <summary>The meshes made in code (not freed with their GameObject).</summary>
         public void DestroyMeshes()
@@ -59,6 +61,9 @@ namespace Rally.World
             foreach (var sc in StaveChurches)
                 for (int i = 0; i < sc.Lods.Length; i++) { if (sc.Lods[i] != null) RallyObjects.Destroy(sc.Lods[i]); sc.Lods[i] = null; }
             StaveChurches.Clear();
+            foreach (var lm in Landmarks)
+                for (int i = 0; i < lm.Lods.Length; i++) { if (lm.Lods[i] != null) RallyObjects.Destroy(lm.Lods[i]); lm.Lods[i] = null; }
+            Landmarks.Clear();
         }
     }
 
@@ -206,7 +211,9 @@ namespace Rally.World
         public static System.Collections.IEnumerator BuildSteps(Features features, TileKey key, Func<Utm33, float> ground, Func<Utm33, float> slope, IRoadQuery roads, Action<BuildingSet> done, double stepMs = StepMs)
         {
             var set = new BuildingSet();
-            if (features == null || features.Buildings.Count == 0) { done(set); yield break; }
+            var points = new List<LandmarkSpec>();
+            Landmarks.PointsIn(new double2(key.Origin.E, key.Origin.N), key.SizeM, points);
+            if (features == null || (features.Buildings.Count == 0 && points.Count == 0)) { done(set); yield break; }
             var watch = System.Diagnostics.Stopwatch.StartNew();
             var origin = key.Origin;
             var region = HouseStyles.RegionAt(Proj.ToLatLon(origin + new double2(key.SizeM / 2, key.SizeM / 2)));
@@ -223,7 +230,7 @@ namespace Rally.World
             var poleHouses = new List<(int, long, HouseKind)>();
             foreach (var (poly, nearRoad) in InOrder(features.Buildings, key, roads))
             {
-                if (set.Count >= MaxPerTile && !nearRoad) break;
+                if (set.Count >= MaxPerTile && !nearRoad && Landmarks.For(Landmarks.TypeOf(poly.Tags), poly.Id) == null) continue;   // a landmark is never dropped
                 if (watch.Elapsed.TotalMilliseconds > stepMs) { yield return null; watch.Restart(); }
                 if (poly.Polygon == null || poly.Polygon.Count < 3) continue;
                 ring.Clear();
@@ -233,6 +240,14 @@ namespace Rally.World
                 if (Geometry2D.SignedArea2(ring) < 0) ring.Reverse();   // counter-clockwise in the E/N plane
                 var c = Geometry2D.Centroid(ring);
                 if (c.x < 0 || c.x >= key.SizeM || c.y < 0 || c.y >= key.SizeM) continue;   // the tile holding the centroid owns the house
+                {
+                    // Norway's famous landmarks (plan_20261214_landmarks): their own shape and LODs, before the size clamp and the road,
+                    // fjord and cliff skips; the buildings drawn as part of one are not houses.
+                    char lt = Landmarks.TypeOf(poly.Tags);
+                    if (Landmarks.Hidden(lt, poly.Id)) continue;
+                    var lspec = Landmarks.For(lt, poly.Id);
+                    if (lspec != null) { AddLandmark(set, lspec, poly, ring, origin, ground, slope, region); continue; }
+                }
                 // Oriented box: axis along the longest edge (buildings.js orientedRectangle, cheaper).
                 int longest = 0; float longestLen = 0;
                 for (int i = 0; i < ring.Count; i++) { float l = math.distance(ring[i], ring[(i + 1) % ring.Count]); if (l > longestLen) { longestLen = l; longest = i; } }
@@ -267,6 +282,7 @@ namespace Rally.World
                 float area = math.abs(Geometry2D.SignedArea2(ring)) * 0.5f;
                 float levels = poly.Tags != null && poly.Tags.TryGetValue("building:levels", out var lv) && TryParse(lv, out var lvf) ? lvf : 0;
                 var style = HouseStyles.For(poly.Id, poly.Tags, HouseStyles.KindFor(poly.Tags, family, area, levels), region, length, area);
+                Landmarks.Restyle(Landmarks.TypeOf(poly.Tags), poly.Id, ref style);   // tier S landmarks: Bryggen, Stiftsgården … (plan_20261214_landmarks)
                 float eaves = TaggedEaves(poly.Tags, out var tagged) ? tagged : HouseStyles.EavesFor(style);
                 bool flat = style.Shape == RoofShape.Flat;
                 // The roof (owner 2026-12-03: "most roofs should not be horizontal in Norway, only modern buildings and offices"):
@@ -429,6 +445,7 @@ namespace Rally.World
                 set.Pads.Add(new CarveSegment { A = c, B = c, Ha = h, Hb = h, HalfWidth = math.max(length, width) / 2 + 1f, Shoulder = 6f });
                 set.Count++;
             }
+            foreach (var pl in points) AddPointLandmark(set, pl, origin, ground);   // the lighthouse, the globe, Stegastein, fortress walls
             ChristmasDecor.PlaceSpruces(spruceHouses, set.Boxes, key, roads, ground, slope, set.Spruces);
             set.SpruceMesh = ChristmasDecor.BuildMesh(set.Spruces);
             Flagpoles.Place(poleHouses, set.Boxes, key, roads, ground, slope, set.Spruces, set.Poles);   // the flag on flag days
@@ -723,7 +740,7 @@ namespace Rally.World
         /// </summary>
         public static GameObject CreateTileObject(BuildingSet set, Material material, Transform parent, float3 worldOrigin, bool colliders = true)
         {
-            if (set.Mesh == null && set.StaveChurches.Count == 0) return null;
+            if (set.Mesh == null && set.StaveChurches.Count == 0 && set.Landmarks.Count == 0) return null;
             var go = new GameObject("Buildings") { layer = RallyLayers.Buildings, isStatic = true };
             go.transform.SetParent(parent, false);
             go.transform.position = worldOrigin;
@@ -735,6 +752,7 @@ namespace Rally.World
                 set.Mesh.UploadMeshData(true);
             }
             foreach (var piece in set.StaveChurches) CreateStaveChurchObject(piece, material, go.transform);
+            foreach (var piece in set.Landmarks) CreateLandmarkObject(piece, material, go.transform);
             ChristmasDecor.CreateObject(set.SpruceMesh, go.transform);   // shown in the Christmas season only
             Flagpoles.CreateObject(set.PoleMesh, set.PoleCollider, go.transform);   // bare poles, the flag on flag days
             if (colliders) { var steps = AddColliderSteps(set, go, double.PositiveInfinity); while (steps.MoveNext()) { } }
