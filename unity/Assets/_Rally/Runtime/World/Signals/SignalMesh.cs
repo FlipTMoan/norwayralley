@@ -136,7 +136,7 @@ namespace Rally.World
                         float3 centre;
                         if (h.Kind == SignalHeadKind.Pedestrian)
                         {
-                            float side = (pi++ - (peds - 1) / 2f) * (width + 0.06f);
+                            float side = (math.dot(right, toRoad) > 0 ? -1f : 1f) * pi++ * (width + 0.06f);   // away from the road, as below
                             centre = foot + facing * (PoleRadius + HeadDepth / 2) + right * side + new float3(0, PedestrianBottom + height / 2, 0);
                         }
                         else if (over)
@@ -146,7 +146,10 @@ namespace Rally.World
                         }
                         else
                         {
-                            float side = (vi++ - (vehicles - 1) / 2f) * (width + 0.06f);
+                            // Side by side heads step away from the road, never over its shoulder (survey 2026-12-15: two heads centred
+                            // on a pole 0.6 m beyond the flat band hung 0.25 m from it at 2.4 m, "signals overhead" 55).
+                            float away = math.dot(right, toRoad) > 0 ? -1f : 1f;
+                            float side = away * vi++ * (width + 0.06f);
                             centre = foot + facing * (PoleRadius + HeadDepth / 2) + right * side + new float3(0, VehicleBottom + height / 2, 0);
                         }
                         Box(body, centre, facing, right, width, height, HeadDepth, HousingColour);

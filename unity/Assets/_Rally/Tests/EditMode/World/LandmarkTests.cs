@@ -95,6 +95,8 @@ namespace Rally.Tests.World
                 ("lindesnes-fyr", 16.7f, 0.5f),     // WP en: 16.1 m tower + the finial
                 ("vikingskipet", 36f, 1f),          // visitnorway: 36 m
                 ("frammuseet", 26f, 0.5f),          // OSM 26 m A-frame
+                ("operahuset", 36f, 0.5f),          // fly tower: 1.8 × the 20 m stage roof in ref 12
+                ("slottet", 25f, 0.5f),             // OSM: main wing and portico 25 m
             };
             foreach (var (slug, top, tol) in cases)
             {
@@ -102,6 +104,27 @@ namespace Rally.Tests.World
                 try { Assert.AreEqual(top, p.Top, tol, slug); }
                 finally { Free(p); }
             }
+        }
+
+        [Test]
+        public void KnownFixesStay()
+        {
+            // 2026-12-15 review: Nidaros in grey-green soapstone (not OSM's light grey), Slottet's pediment on six columns and its
+            // wings under hipped roofs, the Opera's roof white.
+            foreach (var p in Get("nidarosdomen").Parts) Assert.AreNotEqual(0xc3c0b9u, p.Wall, "Nidaros wall colour");
+            int cols = 0, flat = 0;
+            foreach (var p in Get("slottet").Parts)
+            {
+                if (p.MinH == 8f && p.H == 19f && p.Ring.Length == 8) cols++;
+                else if (p.Roof == LandmarkRoof.Flat && p.MinH > 7) flat++;
+            }
+            Assert.AreEqual(6, cols, "Slottet columns");
+            Assert.AreEqual(0, flat, "Slottet wings hipped");
+            foreach (var p in Get("operahuset").Parts) Assert.AreEqual(0xf2f0eau, p.RoofRgb, "Opera roof");
+            // In-game check: Holmenkollen's stack from one base (not a staircase hanging over the hill); Nordkapphallen's sphere on
+            // its cone, not above the apex.
+            Assert.IsTrue(Get("holmenkollbakken").OneBase, "Holmenkollen one base");
+            foreach (var p in Get("nordkapphallen").Parts) if (p.Roof == LandmarkRoof.Dome) Assert.Less(p.MinH, 13f, "sphere drum on the cone");
         }
 
         [Test]

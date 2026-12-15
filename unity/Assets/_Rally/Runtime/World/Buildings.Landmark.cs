@@ -133,6 +133,8 @@ namespace Rally.World
             }
 
             float Gl(float2 local) => ground(a + local);
+            /// <summary>The ground at the anchor (<see cref="LandmarkSpec.OneBase"/>).</summary>
+            float BaseG() => Gl(float2.zero);
             float3 P(float2 local, float y) { Top = math.max(Top, y); return new float3(a.x + local.x, y, a.y + local.y); }
 
             float WallCode(byte mat) => 4 * (int)s.Cladding + 16384 + 262144 * mat;
@@ -216,7 +218,7 @@ namespace Rally.World
                 for (int i = 0; i < r.Length; i++) { var q0 = r[i]; var q1 = r[(i + 1) % r.Length]; area2 += q0.x * q1.y - q1.x * q0.y; }
                 if (area2 < 0) { r = (float2[])r.Clone(); Array.Reverse(r); }
                 var c = Centroid(r);
-                float g = Gl(c);
+                float g = s.OneBase ? BaseG() : Gl(c);
                 float y0;
                 if (p.MinH > 0.3f) y0 = g + p.MinH;
                 else { y0 = g; foreach (var q in r) y0 = math.min(y0, Gl(q)); y0 -= 0.5f; }
@@ -711,7 +713,7 @@ namespace Rally.World
                 int topI = 0;
                 for (int i = 1; i < s.Parts.Length; i++) if (s.Parts[i].H > s.Parts[topI].H) topI = i;
                 var tp = Centroid(s.Parts[topI].Ring);
-                float yTop = Gl(tp) + s.Parts[topI].H;
+                float yTop = (s.OneBase ? BaseG() : Gl(tp)) + s.Parts[topI].H;
                 float2 far = tp; float fd = 0;
                 foreach (var q in fp) { float d = math.distance(q, tp); if (d > fd) { fd = d; far = q; } }
                 var dir = math.normalizesafe(far - tp);

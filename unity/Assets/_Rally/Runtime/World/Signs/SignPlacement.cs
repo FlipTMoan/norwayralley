@@ -122,6 +122,9 @@ namespace Rally.World
             // around a point are taken in the order they came, as before.
             var grid = new Dictionary<(long, long), List<int>>();
             var near = new List<int>();
+            // The posts by where they stand (after the setback): NVDB points more than SamePost apart can land on one spot (two points
+            // at different distances from the road both pulled onto the shoulder; survey 2026-12-15: 211 post pairs under 1 m).
+            var standing = new Dictionary<(long, long), List<SignPost>>();
             (long, long) CellOf(Utm33 at) => ((long)math.floor(at.E / SamePost), (long)math.floor(at.N / SamePost));
             foreach (var p in sorted)
             {
@@ -159,8 +162,19 @@ namespace Rally.World
                     var at = new Utm33(foot.x + outward.x * dist, foot.y + outward.y * dist);
                     if (roads.Nearest(at, RoadConstants.FlatHalf(hit.Half) + MaxSetback, out var under) && under.Distance < RoadConstants.FlatHalf(under.Half) - OnOtherRoad
                         && math.abs(under.RoadY - hit.RoadY) < RoadConstants.PassOver) { skipped++; continue; }   // not a road over or under it
-                    post = new SignPost { Id = p.Id, Position = at, RoadTangent = t };
-                    posts.Add(post);
+                    var (sx, sy) = CellOf(at);
+                    for (long dy = -1; dy <= 1 && post == null; dy++)
+                        for (long dx = -1; dx <= 1 && post == null; dx++)
+                            if (standing.TryGetValue((sx + dx, sy + dy), out var sl))
+                                foreach (var o in sl)
+                                    if (math.distance(new double2(o.Position.E, o.Position.N), new double2(at.E, at.N)) < SamePost) { post = o; break; }
+                    if (post == null)
+                    {
+                        post = new SignPost { Id = p.Id, Position = at, RoadTangent = t };
+                        posts.Add(post);
+                        if (!standing.TryGetValue((sx, sy), out var own)) standing[(sx, sy)] = own = new List<SignPost>();
+                        own.Add(post);
+                    }
                     var c = CellOf(p.Position);
                     if (!grid.TryGetValue(c, out var cl)) grid[c] = cl = new List<int>();
                     cl.Add(byPoint.Count);
@@ -173,8 +187,32 @@ namespace Rally.World
                 if (twice) { skipped++; continue; }
                 post.Plates.Add(new PostPlate { Plate = p, Design = d, Face = face, TwoSided = p.Facing == SignFacing.Both });
             }
-            foreach (var post in posts) SortPlates(post.Plates);
+            foreach (var post in posts) { SortPlates(post.Plates); ClearWidePlates(post, roads); }
             result.Posts = posts; result.Skipped = skipped; result.OffRoad = offRoad;
+        }
+
+        /// <summary>A plate's edge keeps this far from the flat band of the road beside it.</summary>
+        public const double PlateClear = 0.4;
+
+        /// <summary>
+        /// A post whose widest plate (across the road: half its width times |face · tangent|) would reach within <see cref="PlateClear"/>
+        /// of the nearest road's flat band moves out by the difference, at most <see cref="MaxSetback"/> m, unless that puts it on another
+        /// road (survey 2026-12-15, Ålesund / Kristiansand: direction signs centred 0.9 m beyond the band hung over the shoulder).
+        /// </summary>
+        static void ClearWidePlates(SignPost post, IRoadQuery roads)
+        {
+            double reach = 0;
+            foreach (var pp in post.Plates)
+                reach = math.max(reach, pp.Design.WidthMm / 2000.0 * math.abs(math.dot(math.normalizesafe(pp.Face), post.RoadTangent)));
+            if (reach + PlateClear <= PostSetback || !roads.Nearest(post.Position, SearchRadius, out var hit)) return;
+            double2 q = new double2(post.Position.E, post.Position.N), off = q - hit.Point;
+            double gap = math.length(off) - RoadConstants.FlatHalf(hit.Half), need = reach + PlateClear - gap;
+            if (need <= 0 || math.length(off) < 1e-3) return;
+            var to = q + math.normalize(off) * math.min(need, MaxSetback);
+            var at = new Utm33(to.x, to.y);
+            if (roads.Nearest(at, SearchRadius, out var other) && other.Distance < RoadConstants.FlatHalf(other.Half) + reach + PlateClear * 0.5
+                && math.abs(other.RoadY - hit.RoadY) < RoadConstants.PassOver) return;   // between two roads: no room either way
+            post.Position = at;
         }
 
         /// <summary>

@@ -395,3 +395,29 @@ same direction, the view from above, LOD1/2, triangle counts and credits).
 columns and roof slope not modelled; Holmenkollen's in-run and Stegastein's heading need real terrain; Nordkapphallen's round part and
 sphere position estimated; Akershus 10 m base rule and the Opera fly-tower height (35 vs 54 m) to check against the DTM; Bryggen's
 gables only as good as the house generator's gables.
+
+## 13. Review 2026-12-15 — known issues fixed, in-game check from the road
+
+**Fixed (LandmarkTable.cs, Buildings.Landmark.cs, Landmarks.cs):** Nidarosdomen walls and stone roofs in soapstone `0x80867c`
+(refs 01–02; OSM's `0xc3c0b9` was too light). Slottet: six columns (r 0.65 m, 8 → 19 m) under the portico's pediment (it floated over
+an empty 11 m gap), wings flat → hipped 2.5 m, the main wing's 8-corner outline → one 100.6 × 25.4 m block (the generic inset roof
+folded in on the concave outline). Opera: every roof `0xf2f0ea` (the glass-walled slope to the fjord had a dark-grey roof), fly tower
+35 → 36 m (≈ 1.8 × the 20 m stage roof in ref 12; the 54 m figure taken to include the stage basement — unverified, no DSM checked).
+
+**In-game check** (`PreviewShots -previewLive -previewQuery "?drive=…&t=2026-06-20T13:00" -previewPoses`, 16 runs in one lock job,
+each `timeout -k 60 480`, all finished): per landmark a camera on the nearest suitable OSM road (not tunnel/bridge; distance ≈ 2.2 ×
+size, 70–300 m, near the reference bearing; `scratchpad/lm2/poses.py`) at 1.3 m (driver) and 3.2 m (chase), plus a 3/4 view from
+above. Sheets: `~/rally-bake/review/landmarks-20261215/live/<slug>.jpg` + `index.jpg`; flat-ground sheets after the fixes:
+`~/rally-bake/review/landmarks-20261215/flat/`.
+Found and fixed: **Holmenkollbakken** — each stacked part stood on its own ground, but the ground under the stack falls 33 m
+(DTM 1, 370 → 337 m), so the tower hung as a near-level staircase over the hill; now `LandmarkSpec.OneBase` (all parts and the in-run
+from the ground at the anchor, 366 m → top ≈ 426 m; the real top is about 417 m asl, from memory, not checked). **Nordkapphallen** —
+the sphere started at the cone's apex and hovered over it from the road; its drum now starts at 10.5 m where the cone is 5.5 m wide.
+Seen and left: no landmark floating or sunk otherwise, no duplicate house drawn inside any of them, none on a road. From the road many
+are hidden by houses or hills (Røros, Nordkapp, Vardøhus, Fredriksten, Domkirkeodden) — true to the place. The Twist stands over
+gravel without a visible river (water data, not the landmark); Fredriksten's view from above was blocked by the hill.
+Re-check after the fix (`~/rally-bake/review/landmarks-20261215/live-recheck/`): Nordkapphallen's sphere now sits on its cone.
+Holmenkollen's stack now climbs to ≈ 426 m instead of ending ≈ 397 m, but it still reads as stepped 4 m slabs over the slope:
+that is the OSM model (14 stacked parts) — the real in-run is a cantilever and does stand in the air; a closed in-run body
+(a continuous underside down to the tower foot) is left open for the owner to decide.
+**Tests:** LandmarkTests + `KnownFixesStay`; full EditMode suite 1249/1249 (before) and again after the Holmenkollen/Nordkapp change (see below).

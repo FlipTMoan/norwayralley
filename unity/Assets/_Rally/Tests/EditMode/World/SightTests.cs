@@ -148,12 +148,67 @@ namespace Rally.Tests.World
         public void AStructureInAMappedBuildingIsLeftToTheHouses_ItsLightKept()
         {
             var w = new World();
-            w.Boxes.Add(new FootprintBox { Centre = new double2(Key.Origin.E + 300, Key.Origin.N + 300), HalfLength = 4, HalfWidth = 4 });
+            w.Boxes.Add(new FootprintBox { Centre = new double2(Key.Origin.E + 300, Key.Origin.N + 300), HalfLength = 4, HalfWidth = 4, Height = 70f });
             var st = new SightStats();
-            SightLayer.Build(Key, new List<Sight> { Point(SightKind.Tower, At(300, 300), 9, 70f) }, w, true, w.Boxes, new SightMesh(), new WaterfallMesh(), st);
+            var m = new SightMesh();
+            SightLayer.Build(Key, new List<Sight> { Point(SightKind.Tower, At(300, 300), 9, 70f) }, w, true, w.Boxes, m, new WaterfallMesh(), st);
             Assert.AreEqual(1, st.HouseSkips);
             Assert.AreEqual(0, st.Drawn[(int)SightKind.Tower]);
             Assert.AreEqual(1, st.Lights);
+            Assert.AreEqual(1, m.Lights.Count, "the kept light glows too");
+        }
+
+        [Test]
+        public void ATowerOnALowBaseBuildingIsDrawn_Tryvann()
+        {
+            // Tryvannstårnet (120 m) stands on an office building mapped without a height: the house is low, the tower is the sights'.
+            var w = new World();
+            w.Boxes.Add(new FootprintBox { Centre = new double2(Key.Origin.E + 300, Key.Origin.N + 300), HalfLength = 15, HalfWidth = 10, Height = 9f });
+            var st = new SightStats();
+            var m = new SightMesh();
+            SightLayer.Build(Key, new List<Sight> { Point(SightKind.Tower, At(300, 300), 9, 120f) }, w, true, w.Boxes, m, new WaterfallMesh(), st);
+            Assert.AreEqual(0, st.HouseSkips);
+            Assert.AreEqual(1, st.Drawn[(int)SightKind.Tower]);
+            Assert.AreEqual(1, m.Lights.Count, "its aviation light has a glow sprite");
+            var glow = m.FinishGlow("glow");
+            Assert.AreEqual(4, glow.vertexCount, "four vertices a light");
+            UnityEngine.Object.DestroyImmediate(glow);
+        }
+
+        [Test]
+        public void SignsAndSheltersGetCollidersClearOfTheRoad()
+        {
+            var w = new World();
+            var sights = new List<Sight>();
+            for (int k = 0; k < 40; k++)
+            {
+                var stop = Point(SightKind.BusStop, At(50 + k * 45, World.RoadN + (k % 3 - 1) * 4), 1000 + k);
+                stop.Shelter = true;
+                stop.Direction = k % 5 == 0 ? 1 : 0;
+                sights.Add(stop);
+            }
+            sights.Add(Point(SightKind.Viewpoint, At(800, World.RoadN + 60), 3));
+            var st = new SightStats();
+            SightLayer.Build(Key, sights, w, true, w.Boxes, new SightMesh(), new WaterfallMesh(), st);
+            int boxes = 0, capsules = 0;
+            foreach (var s in st.Solids)
+            {
+                // Every corner of the shape's footprint beyond the shoulder.
+                float hx = s.Shape == PropShape.Box ? s.Size.x / 2 : s.Size.x, hz = s.Shape == PropShape.Box ? s.Size.z / 2 : s.Size.x;
+                float3 u = new float3(math.cos(s.Yaw), 0, -math.sin(s.Yaw)), f = new float3(math.sin(s.Yaw), 0, math.cos(s.Yaw));
+                for (int a = -1; a <= 1; a += 2)
+                    for (int b = -1; b <= 1; b += 2)
+                    {
+                        var c = s.Pos + u * (a * hx) + f * (b * hz);
+                        double n = Key.Origin.N + c.z;
+                        Assert.Greater(math.abs(n - (Key.Origin.N + World.RoadN)), Edge, "a collider on the road or shoulder");
+                    }
+                if (s.Shape == PropShape.Box) boxes++; else capsules++;
+            }
+            Assert.AreEqual(st.Shelters, boxes, "a box a shelter");
+            Assert.AreEqual(st.Signs, capsules, "a capsule a sign post");
+            Assert.Greater(boxes, 0);
+            Assert.Greater(capsules, 40, "the stops' signs and the brown sign");
         }
 
         [Test]

@@ -244,17 +244,40 @@ namespace Rally.Tests.World
         }
 
         [Test]
+        public void PointsPulledOntoOneShoulderSpotShareAPost_WidePlatesStandClearOfTheBand()
+        {
+            // two NVDB points 1.5 m apart across the road, both inside the setback: pulled to one spot, one post (survey 2026-12-15)
+            var roads = EastRoad();
+            Assert.IsTrue(roads.Nearest(new Utm33(257000, 6781000), 5, out var hit));
+            var posts = SignPlacement.Place(new List<SignPlate>
+            {
+                new SignPlate { Id = 1, Code = "362.50", Number = "362.50", Position = new Utm33(257000, 6781001), Side = RoadSide.Left },
+                new SignPlate { Id = 2, Code = "100.1", Number = "100.1", Position = new Utm33(257000, 6781002.5), Side = RoadSide.Left },
+            }, roads, p => SignCatalog.For(p), Tile, out _, out _);
+            Assert.AreEqual(1, posts.Count);
+            Assert.AreEqual(2, posts[0].Plates.Count);
+            // every plate's edge across the road keeps PlateClear from the flat band
+            foreach (var post in posts)
+                foreach (var pp in post.Plates)
+                {
+                    double reach = pp.Design.WidthMm / 2000.0 * math.abs(math.dot(pp.Face, post.RoadTangent));
+                    Assert.GreaterOrEqual(math.abs(post.Position.N - 6781000) - RoadConstants.FlatHalf(hit.Half) - reach, SignPlacement.PlateClear - 1e-6);
+                }
+        }
+
+        [Test]
         public void PlatesWithinAMetreShareAPostAcrossTheIndexCells_FarOnesDoNot()
         {
             // pairs 0.5 m apart, straddling a SamePost cell border (multiples of 1 m), one pair per 20 m along the road; a third plate
-            // 1.2 m from each first one: its own post (owner 2026-12-14: posts under 1 m apart are one post)
+            // 1.2 m along the road from each first one: its own post (owner 2026-12-14: posts under 1 m apart are one post; it was 1.2 m
+            // further from the road, which the setback now puts on the same spot as the first: one post since 2026-12-15)
             var plates = new List<SignPlate>();
             for (int k = 0; k < 40; k++)
             {
                 double e = System.Math.Round((256100 + k * 20) / SignPlacement.SamePost) * SignPlacement.SamePost - 0.25;
                 plates.Add(new SignPlate { Id = 3 * k + 1, Code = "362.50", Number = "362.50", Position = new Utm33(e, 6780994 + (k % 2) * 0.3), Side = RoadSide.Right });
                 plates.Add(new SignPlate { Id = 3 * k + 2, Code = "802", Number = "802", Text = "100 m", Position = new Utm33(e + 0.5, 6780994 + (k % 2) * 0.3), Side = RoadSide.Right });
-                plates.Add(new SignPlate { Id = 3 * k + 3, Code = "100.1", Number = "100.1", Position = new Utm33(e, 6780995.2 + (k % 2) * 0.3), Side = RoadSide.Right });
+                plates.Add(new SignPlate { Id = 3 * k + 3, Code = "100.1", Number = "100.1", Position = new Utm33(e - 1.2, 6780994 + (k % 2) * 0.3), Side = RoadSide.Right });
             }
             var posts = SignPlacement.Place(plates, EastRoad(), p => SignCatalog.For(p), Tile, out _, out _);
             Assert.AreEqual(80, posts.Count);
@@ -262,14 +285,14 @@ namespace Rally.Tests.World
                 Assert.AreEqual(post.Plates[0].Plate.Code == "100.1" ? 1 : 2, post.Plates.Count, $"post {post.Id}");
             // in steps (the overlay places a town tile's signs over frames): the same posts
             var many = new List<SignPlate>();
-            for (int k = 0; k < 10; k++) foreach (var p in plates) many.Add(new SignPlate { Id = p.Id + 1000 * k, Code = p.Code, Number = p.Number, Text = p.Text, Side = p.Side, Position = new Utm33(p.Position.E + k * 7.1, p.Position.N) });
+            for (int k = 0; k < 6; k++) foreach (var p in plates) many.Add(new SignPlate { Id = p.Id + 1000 * k, Code = p.Code, Number = p.Number, Text = p.Text, Side = p.Side, Position = new Utm33(p.Position.E + k * 3.1, p.Position.N) });   // copies > 1 m apart
             var placed = new SignPlacement.Placed();
             var steps = SignPlacement.PlaceSteps(many, EastRoad(), p => SignCatalog.For(p), Tile, placed);
             int frames = 0;
             while (steps.MoveNext()) frames++;
             Assert.AreEqual(many.Count / SignPlacement.PlatesPerStep, frames, "a step per PlatesPerStep plates");
             var once = SignPlacement.Place(many, EastRoad(), p => SignCatalog.For(p), Tile, out _, out _);
-            Assert.AreEqual(800, once.Count);
+            Assert.AreEqual(480, once.Count);
             Assert.AreEqual(once.Count, placed.Posts.Count);
             for (int i = 0; i < once.Count; i++) { Assert.AreEqual(once[i].Id, placed.Posts[i].Id); Assert.AreEqual(once[i].Plates.Count, placed.Posts[i].Plates.Count); }
         }

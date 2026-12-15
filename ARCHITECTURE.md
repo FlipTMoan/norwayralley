@@ -635,14 +635,20 @@ flowchart LR
   OS --> SL[SightLayer<br/>coarse tiles ≤ 7 km tall, ≤ 1.5 km all]
   R[SightRules<br/>heights · aviation lights · duplicates ·<br/>beside the road, clear of shoulders] --> SL
   SL --> SM[SightMesh / WaterfallMesh<br/>one mesh each a tile]
-  SM --> SH[Rally/Sights: rotors turn, red lights blink after dark<br/>Rally/Waterfall: streaks + mist]
+  SM --> SH[Rally/Sights: rotors turn, red lights blink after dark<br/>Rally/Waterfall: streaks + mist<br/>Rally/SightGlow: light sprites ≥ a few px]
+  SL --> PP[PropColliderPool<br/>signs: capsules · shelters: boxes ≤ 35 m of the car]
 ```
 
 The sights are a bundle group of their own (`poi`), so the `osm` cells and their cached copies are untouched and a bundle without
 the group simply has no sights. Unlike the near scenery the meshes carry absolute heights (the ground is read on the CPU when a tile
 is built): tall things must stand beyond the reach of the drawn-ground lookup. Bus-stop signs and shelters and the brown signs are
 placed beyond the drawn shoulder edge and checked against every road (`SightStats.CountOnRoads`); dams leave a road on the crest
-open; a structure inside a mapped building is left to the houses (its light kept). No colliders in this round.
+open; a structure inside a mapped building at least half its height is left to the houses (its light kept), a low base building
+(Tryvannstårnet's offices) does not hide the tower. Red aviation lights also get a third mesh per tile, four vertices a light, that
+Rally/SightGlow opens on screen to a Gaussian of at least ~1.6 px sigma after dark, so they read at several km (one additive draw a
+tile; collapsed by day). Bus-stop and brown sign posts (capsules) and shelters (boxes) within 35 m of the car take colliders from the
+shared `PropColliderPool` (layer Props, as sign posts and light masts), refreshed every 0.2 s nearest first; the shelter box is checked
+clear of every road shoulder end to end (2026-12-15).
 
 ### Unity road look: snow poles, snowbanks, winter and wet asphalt (2026-12-12)
 

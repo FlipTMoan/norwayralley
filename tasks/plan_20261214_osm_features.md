@@ -91,3 +91,19 @@ One lock job 2026-12-14 15:28–19:55 UTC (clone `scratchpad/osmfeat/proj`, bund
   mapped viewpoint). Item 1 by OSM moves almost nothing in these views; item 6's height/slope rule is the real fix.
 - Data publish needed for players (new `poi/`, `dict/osmf.json`, manifest; `publish_data.sh` now zips `poi`). The `dict` stamp changes,
   so players fetch the small dictionaries again; osm/roads/dem stamps unchanged.
+
+### Review 2026-12-15 — fixes round (Tryvann tower, aviation-light glow, colliders)
+Lock job 08:18–08:31 UTC, clone `scratchpad/osmfeat/proj` refreshed from the shared tree, bundle `~/rally-bake/work-osmfeat/data`.
+- EditMode: 1252 / 1252 passed (13 SightTests, 2 new: `ATowerOnALowBaseBuildingIsDrawn_Tryvann`, `SignsAndSheltersGetCollidersClearOfTheRoad`).
+- Tryvann: the earlier render used the live bundle without `poi` (no timing fault). Tryvannstårnet was skipped "by houses" (node in its low
+  office base); a house now hides a sight only at ≥ half its height. Log: tile (126,3251) now draws Tower 1 (was 0, by houses 1). The grey
+  mid-air slab is the Holmenkollbakken landmark in-run (Buildings.Landmark.cs, landmarks work), not the sights.
+- Glow: Rally/SightGlow sprites; Smøla at night now shows the farm's lights as red-orange dots on the skyline at 1.5–7 km (before: none).
+  At Tryvann at night the tower's light was not caught in the shot (1 s in 3 lit; blink phase), open to check in the browser.
+- Colliders: capsules for sign posts, boxes for shelters, from PropColliderPool (Props) ≤ 35 m of the car; solids on roads 0 in every log line.
+- Shots (`scratchpad/sightsfix/out/views`, contact_sheet.jpg): tryvann_tower_high shows the tower on the skyline; the ground view from the
+  arena is blocked by a stand roof (bad camera spot); Stigfossen's streak reads faintly on the cliff; the Hinnåa bus stop shows sign and
+  shelter from above, the ground view is blurred grass in front (camera low in the verge).
+- verify_bundle (full, 10.5 min): 161 OK incl. both poi checks; 1 FAIL "roads: layer roads in the road cells (sampled)": 35 road cells
+  hold only `roadx` (paths/rails, no car roads) — the same 35 in the live bundle; the check is stricter than the data, not a poi fault.
+

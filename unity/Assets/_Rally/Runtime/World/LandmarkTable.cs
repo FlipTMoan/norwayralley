@@ -58,7 +58,7 @@ namespace Rally.World
             return w;
         }
 
-        const uint Stone = 0xa9a497, Copper = 0x6c9a85, White = 0xeeece6, Slate = 0x4a4b50, Glass = 0x7f97a8;
+        const uint Soapstone = 0x80867c, Stone = 0xa9a497, Copper = 0x6c9a85, White = 0xeeece6, Slate = 0x4a4b50, Glass = 0x7f97a8;
 
         // ---- Records ----------------------------------------------------------------------------------------------------------
 
@@ -71,13 +71,16 @@ namespace Rally.World
                 if (ps[i].MinH > 37 && ps[i].H > 80) { ps[i].H = 87; ps[i].RoofH = 49; }
                 // The west front's screen (OSM flat parts 23 m high, 1–2 m deep): the niche grid, empty (the statues are artworks).
                 if (ps[i].Roof == LandmarkRoof.Flat && math.abs(ps[i].H - 23) < 0.6f) ps[i].Mat = 3;
+                // Soapstone (kleberstein), grey-green, darker than OSM's building:colour (refs 01–02); the stone roofs and caps too.
+                if (ps[i].Wall == 0xc3c0b9) ps[i].Wall = Soapstone;
+                if (ps[i].RoofRgb == 0xc3c0b9) ps[i].RoofRgb = Soapstone;
             }
             return new LandmarkSpec
             {
                 Name = "Nidarosdomen", Slug = "nidarosdomen", Type = 'w', Id = 417245741, Anchor = NidarosdomenCentroid, Footprint = Ring(NidarosdomenFootprint), Parts = ps,
                 Cladding = Cladding.Render, Cover = HouseStyles.MetalGrey,
                 Src = "OSM w417245741 footprint 102 × 51 + 120 building:part (nave 35 m with a 12 m copper roof, choir 32, transepts 26, "
-                    + "west towers 36, crossing tower 38, octagon 36); SNL 102 × 50 m, crossing spire 87 m (2016); soapstone grey-green, green "
+                    + "west towers 36, crossing tower 38, octagon 36); SNL 102 × 50 m, crossing spire 87 m (2016); soapstone grey-green (colour from refs 01–02, not OSM's light grey), green "
                     + "copper (WP no, OSM building:colour); west front niches empty (statues are artworks, plan §5); refs 01–03",
             };
         }
@@ -120,12 +123,18 @@ namespace Rally.World
         {
             var ps = OperahusetParts();
             for (int i = 0; i < ps.Length; i++)
-                if (ps[i].Mat == 0) { ps[i].Wall = White; ps[i].RoofRgb = 0xf2f0ea; }
+            {
+                if (ps[i].Mat == 0) ps[i].Wall = White;
+                // The roof is white marble and aluminium all over, the glass foyer's sloping top too (refs 10–12; OSM has dark greys).
+                ps[i].RoofRgb = 0xf2f0ea;
+                // The fly tower (OSM 35 m): about 1.8 × the 20 m stage roof in ref 12 → 36 m over the plaza; light aluminium.
+                if (ps[i].H > 34) { ps[i].H = 36; ps[i].Wall = 0xe4e3de; }
+            }
             return new LandmarkSpec
             {
                 Name = "Operahuset", Slug = "operahuset", Type = 'w', Id = 810259696, Anchor = OperahusetCentroid, Footprint = Ring(OperahusetFootprint), Parts = ps, NoPad = true,
                 Cover = HouseStyles.Membrane, Trim = 0xd9dcdc,
-                Src = "OSM w810259696 228 × 122 + 13 building:part (glass foyer 20–23 m skillion to the water, stage 20 m, fly tower 35 m); "
+                Src = "OSM w810259696 228 × 122 + 13 building:part (glass foyer 20–23 m skillion to the water, stage 20 m, fly tower 35 m → 36 m from ref 12; the 54 m sometimes quoted is taken to include the stage basement, unverified); "
                     + "WP no 207 × 110 m, white Carrara marble and white aluminium, glass foyer; fly-tower relief and \"She Lies\" are artworks, "
                     + "not copied; refs 10–12",
             };
@@ -135,7 +144,7 @@ namespace Rally.World
         {
             Name = "Holmenkollbakken", Slug = "holmenkollbakken", Type = 'w', Id = 173145217, Anchor = HolmenkollbakkenCentroid, Footprint = Ring(HolmenkollbakkenFootprint),
             Parts = Recolour(HolmenkollbakkenParts(), wall: 0xb9bec2, roof: 0x9aa0a4, mat: 2), Hide = HolmenkollbakkenHide,
-            Shape = LandmarkShape.Inrun, Args = new[] { 7f, 3f }, NoPad = true,
+            Shape = LandmarkShape.Inrun, Args = new[] { 7f, 3f }, NoPad = true, OneBase = true,
             Src = "OSM w173145217 (ski_jump, steel) + 14 building:part (the tower stacked 10 → 60 m); WP en: 64 m superstructure, in-run "
                 + "97 m at up to 36°; steel mesh screen est. light grey from refs 13–14; the King Olav statue is an artwork, not copied",
         };
@@ -143,12 +152,29 @@ namespace Rally.World
         static LandmarkSpec Slottet()
         {
             var ps = Recolour(SlottetParts(), wall: 0xeadfc0, roof: 0x6f7472);
-            // The portico's six Ionic columns (WP no), at the main wing's east front (the side facing Karl Johan), est. from ref 15.
+            for (int i = 0; i < ps.Length; i++)
+            {
+                // The wings: low hipped roofs, not flat (refs 15–16 and the view from above).
+                if (ps[i].Roof == LandmarkRoof.Flat && ps[i].MinH > 7) { ps[i].Roof = LandmarkRoof.Hipped; ps[i].RoofH = 2.5f; }
+                // The main wing: OSM's 8-corner outline (a 3 m step at the back) made the generic roof fold in on itself; the 101 × 25 m
+                // block (WP no 100.8 × 24.1) under one low hipped roof.
+                if (ps[i].Roof == LandmarkRoof.Hipped && ps[i].Ring.Length == 8) ps[i].Ring = Block(8.1f, -5.2f, 100.6f, 25.4f, 33.7f, LandmarkRoof.Flat, 0, 0, 0, 0, 0).Ring;
+            }
+            // The portico's six columns (WP no) under its pediment (OSM 19–25 m), at the main wing's east front (facing Karl Johan),
+            // 1.2 m in from the outer edge (17.4, −26.6) → (31.6, −5.5), from the terrace (8 m) up; spacing est. from ref 15.
+            var cols = new LandmarkPart[6];
+            float2 e0 = new float2(17.43f, -26.63f), e1 = new float2(31.59f, -5.52f), inward = math.normalize(new float2(-(e1 - e0).y, (e1 - e0).x));
+            for (int i = 0; i < 6; i++)
+            {
+                var q = math.lerp(e0, e1, (i + 0.5f) / 6f) + inward * 1.2f;
+                cols[i] = Round(q.x, q.y, 0.65f, 8, LandmarkRoof.Flat, 8f, 19f, 0, 0xf4f0e6, 0xf4f0e6, 1);
+            }
+            ps = Join(ps, cols);
             return new LandmarkSpec
             {
                 Name = "Det kongelige slott", Slug = "slottet", Type = 'r', Id = 12267199, Anchor = SlottetCentroid, Footprint = Ring(SlottetFootprint), Parts = ps,
                 Windows = 3.6f, Storey = 5.5f, Cladding = Cladding.Render, Cover = HouseStyles.MetalGrey, Trim = 0xf4f0e6,
-                Src = "OSM r12267199 + building:part relations (main wing 101 × 28, 25 m; wings 41 × 15, 16 m; portico 25 m; base 8 m); "
+                Src = "OSM r12267199 + building:part relations (main wing 101 × 28, 25 m, drawn as a 101 × 25 m block; wings 41 × 15, 16 m with low hipped roofs; portico 25 m on six columns; base 8 m); "
                     + "WP no 100.8 × 24.1 × 23 m, wings 40.7 × 14.3 × 16 m; colour cream from refs 15–16 (not in the text sources)",
             };
         }
@@ -253,7 +279,8 @@ namespace Rally.World
                 P(LandmarkRoof.Flat, 0, 7, 0, -1, 0, 0x8d8a83, 0x6b6a66, 0, 2, NordkapphallenFootprint),
                 // The round restaurant's cone roof with the white sphere (UiT arkitekturguide), position and sizes est. from refs 51–52.
                 Round(18, 6, 11, 12, LandmarkRoof.Pyramid, 0, 13, 5, 0x8d8a83, 0x5e5d59),
-                Round(18, 6, 5.5f, 12, LandmarkRoof.Dome, 13, 23, 5.5f, 0xf2f2f0, 0xf2f2f0),
+                // The sphere's drum starts where the cone is 5.5 m wide (10.5 m), not at its apex: from the road it hovered over the cone.
+                Round(18, 6, 5.5f, 12, LandmarkRoof.Dome, 10.5f, 23, 5.5f, 0xf2f2f0, 0xf2f2f0),
             },
             Cladding = Cladding.Concrete, Cover = HouseStyles.Membrane,
             Src = "OSM w29378511 95 × 44; UiT arkitekturguide: 1958 hall of concrete and plateau stone, the 1990 round restaurant with a "

@@ -58,6 +58,10 @@ namespace Rally.World
         public long[] Hide = new long[0];
         /// <summary>No house pad carve under it (over a river, off a cliff, at the fjord's edge).</summary>
         public bool NoPad;
+        /// <summary>Every part's heights from the ground at the anchor, not from its own ground (OSM measures the parts of a structure
+        /// on a steep slope from one base: Holmenkollbakken's tower stack overhangs ground falling 33 m (DTM 1), and from each part's own
+        /// ground it came out as a near-level staircase hanging over the hill).</summary>
+        public bool OneBase;
         /// <summary>No wall collider (out of the car's reach).</summary>
         public bool NoCollider;
         /// <summary>Window spacing on plain walls (0: none) and the storey height.</summary>

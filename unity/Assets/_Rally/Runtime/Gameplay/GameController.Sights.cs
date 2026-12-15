@@ -19,14 +19,15 @@ namespace Rally.Gameplay
             sights?.Dispose();
             sights = null;
             if (("&" + BrowserDom.UrlParams().TrimStart('?') + "&").Contains("&sights=0&")) { RallyLog.Info("sights: off (&sights=0)"); return; }
-            sights = new SightLayer(world.Root, new TileSightWorld(world, signs, lights));
+            sights = new SightLayer(world.Root, new TileSightWorld(world, signs, lights), world.PropColliders);
         }
 
-        void UpdateSights(float3 cameraPos)
+        void UpdateSights(float3 cameraPos, float3 carPos)
         {
             if (sights == null) return;
             long t0 = FrameProbe.Start();
             sights.Update(FloatingOrigin.ToUtm(cameraPos));
+            sights.UpdateColliders(carPos);   // signs and shelters near the car are solid (layer Props)
             FrameProbe.Stop("sights.update", t0);
         }
 

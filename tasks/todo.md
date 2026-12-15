@@ -287,4 +287,10 @@ road below (1 879), power poles on roads (11 651), duplicate masts / sign posts 
 Root cause: `PowerLines.OffRoads` slid a lone on-road pole with reach `float.MaxValue` in 1 m float steps (stuck at 2^24) — not the sights layer.
 - [x] Fix the hang (lone pole has reach 0 and is left out), regression test `PowerPoleRoadTests.LineAlongARoad_AllPolesOnIt_EndsAndDropsThem`, PreviewScenic per-view budget + watchdog, `timeout -k 60` in the lock-job wrappers
 - [ ] Rerun OSM sights in-game views (Tryvann, Stigfossen, bus stops) after hang fix
-- [ ] Sights: tiles loaded first at Tryvann got no `Features.Sights` (poi not attached yet) — tower missing in hangfix/run1/tryvann_tower.png; also the camera stands in forest and a grey slab floats mid-air at left. Investigate before the data publish.
+- [x] Sights at Tryvann (2026-12-15): not a timing fault — hangfix/run1 ran on the live bundle without `poi` (no `sights:` log line). With
+  the poi bundle the tile has sights, but Tryvannstårnet (120 m) was left out "by houses": its node lies in its low office base. Rule now:
+  a house hides a tall sight only when ≥ half its height (`SightRules.HouseDrawsShare`), test `ATowerOnALowBaseBuildingIsDrawn_Tryvann`.
+  The grey slab mid-air at the left is the Holmenkollbakken landmark's in-run beam (`Buildings.Landmark.cs` Inrun, landmarks work — not
+  sights); its tower stack was hidden by forest from that camera. Handed to the landmarks owner. New views from the arena and 40 m up.
+- [x] Sights: red aviation lights glow (Rally/SightGlow sprites, ≥ ~1.6 px sigma, additive, one draw a tile)
+- [x] Sights: colliders for bus-stop / brown sign posts (capsules) and shelters (boxes), PropColliderPool layer Props, ≤ 35 m of the car

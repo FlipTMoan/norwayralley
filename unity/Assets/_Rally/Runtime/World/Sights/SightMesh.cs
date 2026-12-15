@@ -22,9 +22,12 @@ namespace Rally.World
         Vector4 rotor; Vector2 rotorAxis;
         float rotorReach;   // the longest blade: a turning rotor leaves the bounds of its first pose by up to this
 
+        /// <summary>The centres of the red aviation lights written (tile-local), for their glow sprites (<see cref="FinishGlow"/>).</summary>
+        public readonly List<Vector3> Lights = new List<Vector3>();
+
         public int Vertices => pos.Count;
         public int Triangles => idx.Count / 3;
-        public void Clear() { pos.Clear(); nrm.Clear(); col.Clear(); uv0.Clear(); uv1.Clear(); idx.Clear(); rotor = default; rotorAxis = default; rotorReach = 0; }
+        public void Clear() { pos.Clear(); nrm.Clear(); col.Clear(); uv0.Clear(); uv1.Clear(); idx.Clear(); Lights.Clear(); rotor = default; rotorAxis = default; rotorReach = 0; }
 
         /// <summary>Following parts turn about <paramref name="hub"/> on a horizontal axis looking along <paramref name="yaw"/> (until <see cref="EndRotor"/>).</summary>
         public void BeginRotor(float3 hub, float yaw, float phase) { rotor = new Vector4(hub.x, hub.y, hub.z, 1); rotorAxis = new Vector2(yaw, phase); }
@@ -65,6 +68,30 @@ namespace Rally.World
             Quad(c, c + up, d + up, d, colour);
             Quad(d, d + up, a + up, a, colour);
             Quad(a + up, d + up, c + up, b + up, colour);
+            if (colour.a > 0.75f) Lights.Add(foot + new float3(0, height * 0.5f, 0));
+        }
+
+        /// <summary>
+        /// The glow sprites of <see cref="Lights"/> for Rally/SightGlow: four vertices at each light's centre, normal.xy the corner
+        /// (the shader opens the quad on screen, at least a few pixels wide, so a light reads at several km). Null without lights.
+        /// </summary>
+        public Mesh FinishGlow(string name)
+        {
+            if (Lights.Count == 0) return null;
+            var p = new List<Vector3>(Lights.Count * 4); var n = new List<Vector3>(Lights.Count * 4); var t = new List<int>(Lights.Count * 6);
+            foreach (var c in Lights)
+            {
+                int i = p.Count;
+                p.Add(c); p.Add(c); p.Add(c); p.Add(c);
+                n.Add(new Vector3(-1, -1, 0)); n.Add(new Vector3(-1, 1, 0)); n.Add(new Vector3(1, 1, 0)); n.Add(new Vector3(1, -1, 0));
+                t.Add(i); t.Add(i + 1); t.Add(i + 2); t.Add(i); t.Add(i + 2); t.Add(i + 3);
+            }
+            var m = new Mesh { name = name };
+            m.SetVertices(p); m.SetNormals(n); m.SetTriangles(t, 0);
+            m.RecalculateBounds();
+            var b = m.bounds; b.Expand(4f); m.bounds = b;
+            m.UploadMeshData(true);
+            return m;
         }
 
         public Mesh Finish(string name)

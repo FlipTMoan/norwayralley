@@ -456,3 +456,32 @@ p99 9.78 → 9.90 cm), Lillehammer one portal step 6.90 → 7.54 m (not looked i
 
 Not done: F3 box-culvert and F4 trough meshes, F5 portal moved to NVDB 69, F6 12 % rule, deck rails on shared decks (S5), trees on car
 parks (S6), buildings on roads (Buildings.cs: shared file, not edited), a simple portal at a dropped mine's mouth, browser shots.
+
+## 12. Second fix round review (2026-12-15)
+
+Survey base: commit 8bff1da + this round (scratchpad `tunnels/sync2.sh`), work-tunnels bundle, same 13 areas. Survey split: bridge hits on
+a ground road are now "PIER inside the band" vs "abutment / rail within 0.5 m of the band edge" (py/game2.py).
+
+| measure | 8bff1da | now |
+|---|---|---|
+| bridge PIER on a ground road (inside the band) | 23 | 24 |
+| bridge abutment / rail at a ground road's band edge | 29 | 30 |
+| sign posts < 1 m apart | 211 | **2** |
+| street-light pairs < 3 m (re-survey after the post-setback dedupe) | 68 | **2** |
+| signs standing on a road | 6 | 6 |
+| signs overhead (2.2–3 m) | 6 | 5 |
+| signals overhead (2.2–3 m) | 55 | 54 |
+| trees on drivable ground | 830 | 830 |
+| deck rails in a deck shoulder | 598 | 591 |
+| roads on roads | 36 | 36 |
+| E6 Moelv car p99 | 9.90 cm | 9.90 cm |
+| Lillehammer continuity | unchanged | unchanged |
+
+Cause of the sign-post pairs: posts were grouped by NVDB's raw point, but stand where the setback puts them; two points 1–3 m apart at
+different distances from the road land on one shoulder spot. Fix: also group by the standing spot (`SignPlacement.PlaceSteps`).
+Wide-plate setback (`ClearWidePlates`) and signal heads stepping away from the road (`SignalMesh`) did not move the sign / signal counts:
+those hits are not explained yet (next: look at each hit's mesh part in the shots, the 0.35 m probe radius at the band edge).
+
+Not done (left in the plan): trees on car parks / junction patches (needs the patches in the carve mask, CPU `CarveJob` and the compute
+carve), deck rails on shared decks, roads on roads, piers (22 % of hits are piers inside the band), the E6 Moelv / Lillehammer regressions
+of the last round (not looked into), F3 box culverts / F4 trough portals (not cheap).

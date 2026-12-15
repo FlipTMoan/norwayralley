@@ -25,6 +25,9 @@ namespace Rally.World
         public const float DuplicateM = 25f;
         /// <summary>A tall thing within this (m) of a mapped building's outline box is drawn by the houses already: no model (its light stays).</summary>
         public const float HouseNearM = 3f;
+        /// <summary>A house draws a tall sight mapped in it only when it stands at least this share of the sight's height (a mapped
+        /// tower building); a low base building (Tryvannstårnet's offices) leaves the tower to the sights.</summary>
+        public const float HouseDrawsShare = 0.5f;
         /// <summary>Lookouts: no trees within <see cref="ViewClearM"/>, gravel and mown verges (built-up class) within <see cref="ViewCoreM"/> (m).</summary>
         public const float ViewClearM = 40f, ViewCoreM = 22f;
         /// <summary>Cliffs: ground within this (m) of a <c>natural=cliff</c> line is bare rock.</summary>
@@ -133,11 +136,12 @@ namespace Rally.World
             return hit.Distance >= hit.Half + RoadConstants.ShoulderOf(hit.Half) + clear;
         }
 
-        /// <summary>Is <paramref name="p"/> outside every box (grown by <paramref name="grow"/> m)?</summary>
-        public static bool ClearOfHouses(List<FootprintBox> houses, Utm33 p, float grow)
+        /// <summary>Is <paramref name="p"/> outside every box (grown by <paramref name="grow"/> m) at least <paramref name="minHeight"/> m tall?</summary>
+        public static bool ClearOfHouses(List<FootprintBox> houses, Utm33 p, float grow, float minHeight = 0f)
         {
             foreach (var b in houses)
             {
+                if (b.Height < minHeight) continue;
                 var d = new double2(p.E, p.N) - b.Centre;
                 if (math.abs(d.x) > b.HalfLength + b.HalfWidth + grow && math.abs(d.y) > b.HalfLength + b.HalfWidth + grow) continue;
                 double2 u = new double2(math.sin(b.Yaw), math.cos(b.Yaw)), v = new double2(-u.y, u.x);

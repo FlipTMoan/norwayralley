@@ -1655,3 +1655,23 @@ like `float.MaxValue` reach a loop bound, and count steps with an int; when a lo
   one layer in copies of the published cells.
 - A frozen test count (Førde 20 signal poles) can encode the bug the owner just ruled out; check the fixture (20 points at 8 spots)
   before "fixing" the code back.
+
+## 2026-12-15 — sights at Tryvann: the "missing" data was the wrong bundle, the missing tower a too-broad rule
+- The todo said the first tiles got no `Features.Sights` (a timing guess). The render's log named the bundle it loaded: the live one,
+  without `poi` — and it had no `sights:` line at all. Rule: before chasing a loading-order bug, grep the run's log for the data root and
+  for the layer's own log line; a job must `export RALLY_DATA` for every Unity call that needs the test bundle.
+- Even with the right bundle the 120 m tower was skipped "by houses": its node lies in a low office base mapped without height. A
+  "mapped building draws it" rule must compare heights. Rule: a skip-by-neighbour rule checks the neighbour can actually stand in.
+
+## 2026-12-15 — sign posts: dedupe where the object stands, not where the data puts it
+- The 1 m post dedupe compared NVDB's raw points; the setback then moved points 1–3 m apart onto one spot (211 pairs). Rule: dedupe on
+  the final placed position. A test that froze "1.2 m apart = two posts" encoded the bug (lesson of 2026-12-14 again: read the fixture).
+- Glob `runs/a_*` also matches old `a_x.<ts>` dirs: sum survey counts over the exact area names only.
+
+## 2026-12-15 — landmarks: a flat-ground preview hides what the real slope does
+- Holmenkollbakken looked right on the flat preview and wrong in the game: OSM part heights on a steep site share one base, but the
+  generator put each part on its own ground. Rule: check every tall multi-part landmark on the live terrain (PreviewShots -previewPoses)
+  before calling it done; query DTM points (ws.geonorge.no hoydedata) under the parts when they look off.
+- PreviewShots live shots are named `live_18_<pose>.png`, not `18_<pose>.png`; glob for both in sheet scripts.
+- My lock job's script was written with an unquoted heredoc that expanded `$S` at write time, so the clone path pointed nowhere and
+  the lock slot (after a long queue) ran nothing. Rule: write job scripts with `<<'EOF'` and absolute paths, and `bash -n` + `grep ^P=` them before queueing.

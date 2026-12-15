@@ -27,6 +27,9 @@ namespace Rally.World
         public int HouseSkips, RoadSkips, Duplicates, Lights, SolidsOnRoad, Vertices, Signs, Shelters, Viewpoints;
         /// <summary>The feet of everything solid placed (E, N, radius m), for <see cref="CountOnRoads"/>.</summary>
         public readonly List<(Utm33 p, float r)> Placed = new List<(Utm33, float)>();
+        /// <summary>The collision shapes of the roadside solids within reach of the car (bus-stop and sight signs: capsules on their
+        /// foot, tile-local; shelters: boxes, centre tile-local, yaw, size), for <see cref="SightLayer"/>'s pooled colliders.</summary>
+        public readonly List<SightSolid> Solids = new List<SightSolid>();
         /// <summary>An independent check: placed solids whose footprint reaches a road's drawn carriageway or shoulder (must be 0).</summary>
         public int CountOnRoads(IRoadQuery roads)
         {
@@ -36,11 +39,12 @@ namespace Rally.World
                 if (roads.Nearest(p, 60, out var hit) && hit.Distance - r < hit.Half + RoadConstants.ShoulderOf(hit.Half) && !hit.Tunnel) n++;
             return n;
         }
-        public void Clear() { Placed.Clear(); Array.Clear(Drawn, 0, Drawn.Length); HouseSkips = RoadSkips = Duplicates = Lights = SolidsOnRoad = Vertices = Signs = Shelters = Viewpoints = 0; }
+        public void Clear() { Placed.Clear(); Solids.Clear(); Array.Clear(Drawn, 0, Drawn.Length); HouseSkips = RoadSkips = Duplicates = Lights = SolidsOnRoad = Vertices = Signs = Shelters = Viewpoints = 0; }
         public void Add(SightStats o)
         {
             for (int i = 0; i < Drawn.Length; i++) Drawn[i] += o.Drawn[i];
             Placed.AddRange(o.Placed);
+            Solids.AddRange(o.Solids);
             HouseSkips += o.HouseSkips; RoadSkips += o.RoadSkips; Duplicates += o.Duplicates; Lights += o.Lights; SolidsOnRoad += o.SolidsOnRoad;
             Vertices += o.Vertices; Signs += o.Signs; Shelters += o.Shelters; Viewpoints += o.Viewpoints;
         }
@@ -52,22 +56,33 @@ namespace Rally.World
         }
     }
 
+    /// <summary>One collision shape of a sight (tile-local): a capsule standing on <see cref="Pos"/> (Size.x radius, Size.y height) or a box centred there.</summary>
+    public struct SightSolid
+    {
+        public PropShape Shape;
+        public float3 Pos, Size;
+        public float Yaw;
+    }
+
     /// <summary>
     /// The OSM sights (tasks/plan_20261214_osm_features.md; bundle group <c>poi</c>, bake/bake_poi.py) of the coarse tiles around the
     /// camera: wind turbines with turning blades, masts, towers and lighthouses to <see cref="TallRadius"/> (they read on the skyline; red
     /// aviation lights after dark), and within <see cref="NearRadius"/> also dams' crest walls, waterfalls (a falling strip and mist), bus
     /// stops (a sign and, where OSM says <c>shelter=yes</c> and none is mapped, a leskur) and brown signs at the road to viewpoints and
     /// attractions. Two meshes a tile (Rally/Sights, Rally/Waterfall), built one tile a frame within the streaming budget. Nothing stands
-    /// on a road or its shoulder (<see cref="SightRules.ClearOfRoads"/>), in a house, or twice. No colliders (v1).
+    /// on a road or its shoulder (<see cref="SightRules.ClearOfRoads"/>), in a house, or twice. Red aviation lights also get a glow sprite
+    /// (Rally/SightGlow, a third mesh) that reads at several km after dark. Signs and shelters within <see cref="ColliderRadius"/> of the
+    /// car get pooled colliders (layer Props, as the other roadside solids: <see cref="PropColliderPool"/>).
     /// </summary>
     public sealed class SightLayer : IDisposable
     {
-        public const float TallRadius = 7000f, NearRadius = 1500f, Drop = 600f;
+        public const float TallRadius = 7000f, NearRadius = 1500f, Drop = 600f, ColliderRadius = 35f;
 
         sealed class Tile
         {
             public GameObject Go;
-            public Mesh Solid, Water;
+            public Mesh Solid, Water, Glow;
+            public readonly List<int> Handles = new List<int>();
             public Features Features;
             public bool Near;
             public readonly SightStats Stats = new SightStats();
@@ -75,18 +90,23 @@ namespace Rally.World
 
         readonly Transform parent;
         readonly ISightWorld world;
-        readonly Material solid, water;
+        readonly Material solid, water, glow;
+        readonly PropColliderPool colliders;
+        readonly List<(float d2, Tile t, SightSolid s, float3 w)> nearSolids = new List<(float, Tile, SightSolid, float3)>();
+        float nextColliderUpdate;
+        bool warnedFull;
         readonly Dictionary<TileKey, Tile> tiles = new Dictionary<TileKey, Tile>();
         readonly List<TileKey> drop = new List<TileKey>();
         readonly SightMesh mesh = new SightMesh();
         readonly WaterfallMesh falls = new WaterfallMesh();
         readonly List<FootprintBox> houses = new List<FootprintBox>();
 
-        public SightLayer(Transform parent, ISightWorld world)
+        public SightLayer(Transform parent, ISightWorld world, PropColliderPool colliders = null)
         {
-            this.parent = parent; this.world = world;
+            this.parent = parent; this.world = world; this.colliders = colliders;
             solid = Make("Sights/Sights", "Sights");
             water = Make("Sights/Waterfall", "Waterfalls");
+            glow = Make("Sights/SightGlow", "Sight glow");
         }
 
         static Material Make(string path, string name)
@@ -124,7 +144,7 @@ namespace Rally.World
             if (solid == null) return;
             drop.Clear();
             foreach (var kv in tiles) if (kv.Key.RectDistance(focus) > TallRadius + Drop) drop.Add(kv.Key);
-            foreach (var k in drop) { Destroy(tiles[k]); tiles.Remove(k); }
+            foreach (var k in drop) { Release(tiles[k]); Destroy(tiles[k]); tiles.Remove(k); }
             long t0 = FrameProbe.Start();
             while (!timed || WorkBudget.Left)
             {
@@ -163,12 +183,15 @@ namespace Rally.World
             DestroyMeshes(tile);
             tile.Solid = mesh.Finish($"Sights {best}");
             tile.Water = water != null ? falls.Finish($"Waterfalls {best}") : null;
+            tile.Glow = glow != null ? mesh.FinishGlow($"Sight glow {best}") : null;
+            nextColliderUpdate = 0;   // the next UpdateColliders places this tile's
             if (tile.Solid == null && tile.Water == null) { if (tile.Go != null) RallyObjects.Destroy(tile.Go); tile.Go = null; return true; }
             if (tile.Go == null) { tile.Go = new GameObject($"Sights {best}"); tile.Go.transform.SetParent(parent, false); }
             foreach (Transform ch in tile.Go.transform) RallyObjects.Destroy(ch.gameObject);
             tile.Go.transform.position = FloatingOrigin.ToWorld(best.Origin, 0);
             Part(tile.Go.transform, "solid", tile.Solid, solid, true);
             Part(tile.Go.transform, "waterfalls", tile.Water, water, false);
+            Part(tile.Go.transform, "glow", tile.Glow, glow, false);
             RallyLog.Info($"sights: {best}{(bestNear ? "" : " (tall only)")}: {tile.Stats}");
             return true;
         }
@@ -212,7 +235,7 @@ namespace Rally.World
                 if (!bounds.Contains(p)) continue;
                 float h = SightRules.HeightOf(s);
                 bool lit = SightRules.AviationLight(s.Kind, h);
-                if (!SightRules.ClearOfHouses(houses, p, SightRules.HouseNearM))
+                if (!SightRules.ClearOfHouses(houses, p, SightRules.HouseNearM, h * SightRules.HouseDrawsShare))
                 {
                     st.HouseSkips++;   // the houses draw it (a mapped tower or lighthouse building)
                     if (lit) { m.Box(Local(p, world.Ground(p) + h), 0.3f, 0.3f, 0.6f, 0, SightMesh.AviationRed); st.Lights++; }
@@ -303,7 +326,9 @@ namespace Rally.World
                 if (!bounds.Contains(p) || roads == null || !roads.Nearest(p, SightRules.StopRoadM, out var hit) || hit.Bridge || hit.Tunnel) return;
                 var sign = SightRules.Beside(p, hit, SightRules.SignGapM, s.Direction, s.Id);
                 if (!SightRules.ClearOfRoads(roads, sign.Pos, SightRules.RoadClearM) || !SightRules.ClearOfHouses(houses, sign.Pos, 0.3f)) { st.RoadSkips++; return; }
-                m.Sign(Local(sign.Pos, world.Ground(sign.Pos)), sign.Yaw, 2.1f, 0.45f, 0.45f, SightMesh.SignBlue);
+                var signFoot = Local(sign.Pos, world.Ground(sign.Pos));
+                m.Sign(signFoot, sign.Yaw, 2.1f, 0.45f, 0.45f, SightMesh.SignBlue);
+                st.Solids.Add(new SightSolid { Shape = PropShape.Capsule, Pos = signFoot - new float3(0, 0.2f, 0), Size = new float3(0.06f, 2.8f, 0) });
                 st.Signs++;
                 st.Drawn[(int)SightKind.BusStop]++;
                 st.Placed.Add((sign.Pos, 0.05f));
@@ -319,10 +344,17 @@ namespace Rally.World
                 }
                 if (!clear) { st.RoadSkips++; return; }
                 var along = new Utm33(shelter.Pos.E + t.x * 2.6, shelter.Pos.N + t.y * 2.6);   // beside the sign, not on it
-                if (!SightRules.ClearOfRoads(roads, along, SightRules.RoadClearM + 0.8f)) along = shelter.Pos;
-                m.Shelter(Local(along, world.Ground(along)), shelter.Yaw);
+                foreach (var off in new[] { 0.0, 1.9, -1.9 })   // all of it (its collider too) clear of the roads, else in the checked spot
+                    if (!SightRules.ClearOfRoads(roads, new Utm33(along.E + t.x * off, along.N + t.y * off), SightRules.RoadClearM + 0.8f)) { along = shelter.Pos; break; }
+                var foot = Local(along, world.Ground(along));
+                m.Shelter(foot, shelter.Yaw);
+                // The box: from the glass back (0.75 m behind the foot) to under the roof's front, 2.3 m high; the roof's lip stays open.
+                var f = new float3(math.sin(shelter.Yaw), 0, math.cos(shelter.Yaw));
+                st.Solids.Add(new SightSolid { Shape = PropShape.Box, Pos = foot - f * 0.2f + new float3(0, 1.1f, 0), Size = new float3(3.7f, 2.6f, 1.1f), Yaw = shelter.Yaw });
                 st.Shelters++;
                 st.Placed.Add((along, 0.8f));
+                st.Placed.Add((new Utm33(along.E + t.x * 1.6, along.N + t.y * 1.6), 0.6f));
+                st.Placed.Add((new Utm33(along.E - t.x * 1.6, along.N - t.y * 1.6), 0.6f));
             }
 
             void SightSign(Sight s)
@@ -333,7 +365,9 @@ namespace Rally.World
                 if (roads == null || !roads.Nearest(p, SightRules.SightSignRoadM, out var hit) || hit.Bridge || hit.Tunnel) return;
                 var spot = SightRules.Beside(p, hit, SightRules.SignGapM, 0, s.Id);   // on the sight's side of the road
                 if (!SightRules.ClearOfRoads(roads, spot.Pos, SightRules.RoadClearM) || !SightRules.ClearOfHouses(houses, spot.Pos, 0.3f)) { st.RoadSkips++; return; }
-                m.Sign(Local(spot.Pos, world.Ground(spot.Pos)), spot.Yaw, 1.6f, 0.9f, 0.6f, SightMesh.SightBrown);
+                var spotFoot = Local(spot.Pos, world.Ground(spot.Pos));
+                m.Sign(spotFoot, spot.Yaw, 1.6f, 0.9f, 0.6f, SightMesh.SightBrown);
+                st.Solids.Add(new SightSolid { Shape = PropShape.Capsule, Pos = spotFoot - new float3(0, 0.2f, 0), Size = new float3(0.06f, 2.4f, 0) });
                 st.Signs++;
                 st.Drawn[(int)s.Kind]++;
                 st.Placed.Add((spot.Pos, 0.05f));
@@ -344,7 +378,8 @@ namespace Rally.World
         {
             if (t.Solid != null) RallyObjects.Destroy(t.Solid);
             if (t.Water != null) RallyObjects.Destroy(t.Water);
-            t.Solid = t.Water = null;
+            if (t.Glow != null) RallyObjects.Destroy(t.Glow);
+            t.Solid = t.Water = t.Glow = null;
         }
 
         static void Destroy(Tile t)
@@ -354,12 +389,53 @@ namespace Rally.World
             t.Go = null;
         }
 
+        void Release(Tile t)
+        {
+            if (colliders != null) foreach (var h in t.Handles) colliders.Release(h);
+            t.Handles.Clear();
+        }
+
+        /// <summary>
+        /// Signs and shelters within <see cref="ColliderRadius"/> of the car get pooled colliders, nearest first (every 0.2 s, as the
+        /// sign layer's posts); when the pool runs out the far ones go without, and the log says so once.
+        /// </summary>
+        public void UpdateColliders(float3 carWorld)
+        {
+            if (colliders == null || Time.realtimeSinceStartup < nextColliderUpdate) return;
+            nextColliderUpdate = Time.realtimeSinceStartup + 0.2f;
+            nearSolids.Clear();
+            foreach (var kv in tiles)
+            {
+                var t = kv.Value;
+                Release(t);
+                var origin = (float3)FloatingOrigin.ToWorld(kv.Key.Origin, 0);
+                foreach (var s in t.Stats.Solids)
+                {
+                    var w = origin + s.Pos;
+                    float d2 = math.distancesq(w.xz, carWorld.xz);
+                    if (d2 <= ColliderRadius * ColliderRadius) nearSolids.Add((d2, t, s, w));
+                }
+            }
+            nearSolids.Sort((a, b) => a.d2.CompareTo(b.d2));
+            foreach (var (d2, t, s, w) in nearSolids)
+            {
+                int h = colliders.Acquire(s.Shape, w, quaternion.RotateY(s.Yaw), s.Size);
+                if (h == 0)
+                {
+                    if (!warnedFull) { warnedFull = true; RallyLog.Warn($"sights: collider pool full, solids beyond {math.sqrt(d2):0} m have no collision (nearest first)"); }
+                    break;
+                }
+                t.Handles.Add(h);
+            }
+        }
+
         public void Dispose()
         {
-            foreach (var t in tiles.Values) Destroy(t);
+            foreach (var t in tiles.Values) { Release(t); Destroy(t); }
             tiles.Clear();
             if (solid != null) RallyObjects.Destroy(solid);
             if (water != null) RallyObjects.Destroy(water);
+            if (glow != null) RallyObjects.Destroy(glow);
         }
     }
 
