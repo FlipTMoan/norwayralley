@@ -36,8 +36,9 @@ namespace Rally.World
         public const double FillReach = 8;
         /// <summary>No post is made up within this fraction of the spacing of a registered point.</summary>
         public const double FillSuppress = 0.5;
-        /// <summary>A registered point this close to one already placed is the same mast.</summary>
-        public const double SameMast = 0.5;
+        /// <summary>A registered point this close to one already placed is the same mast (owner 2026-12-14: masts under 3 m apart are one
+        /// mast — NVDB 87 often has an old and a new registration of one lamp, or two heads of one double mast, 0.5–3 m apart).</summary>
+        public const double SameMast = 3;
         /// <summary>Mast heights without a Lysmast: town streets (single-lane roads) and main roads (the two-lane class).</summary>
         public const float TownMast = 8f, MainRoadMast = 10f;
         /// <summary>Arm length when Utligger = Ja without a length; the short bracket of a mast without an arm.</summary>
@@ -69,6 +70,9 @@ namespace Rally.World
                 double fromEdge = double.IsNaN(p.FromEdge) ? DefaultFromEdge : math.clamp(p.FromEdge, 0.5, 3);
                 var post = Snap(q, null, fromEdge, roads, inTunnel, ref stats);
                 if (post == null) continue;
+                // Two registrations snapped onto one spot by the setback: one mast too.
+                foreach (var o in posts) if (math.distance(P(o.Position), P(post.Position)) < SameMast) { same = true; break; }
+                if (same) continue;
                 placedAt.Add(q);
                 post.Id = p.Id;
                 if (!double.IsNaN(p.MastLength) && p.MastLength >= 3) post.Height = (float)p.MastLength;

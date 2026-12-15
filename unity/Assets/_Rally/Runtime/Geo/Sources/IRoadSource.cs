@@ -46,6 +46,20 @@ namespace Rally.Geo
         /// <summary>Cycle and foot paths (<c>cycleway</c>; <c>footway</c> / <c>path</c> designated for walkers or cyclists): drawn as strips
         /// (Rally.Roads.RibbonMesh.LineAreasOf), not part of the road network.</summary>
         public List<RoadWay> Paths = new List<RoadWay>();
+        /// <summary>NVDB 67 Tunnelløp meeting the bounds (the bundle; empty live): the road's centre line through a tube with its surveyed
+        /// height (Rally.Roads.Tunnels.NetworkProfiles: the floor follows them; tasks/plan_20261214_tunnels_audit.md F1). Neighbouring
+        /// regions' runs are added for a tube network that goes on into them (Rally.Roads.Tunnels.AddTubeContext).</summary>
+        public List<NvdbTubeRun> TubeRuns = new List<NvdbTubeRun>();
+        /// <summary>NVDB 69 Tunnelportal points meeting the bounds (EPSG:25833): where a tube meets daylight.</summary>
+        public List<Utm33> TubePortals = new List<Utm33>();
+    }
+
+    /// <summary>One NVDB 67 Tunnelløp: its id, its type (property 1130: Berg, Lokk, Løsmasse, …) and its centre line with heights (E, N, Z).</summary>
+    public sealed class NvdbTubeRun
+    {
+        public long Id;
+        public string Type;
+        public List<Unity.Mathematics.double3> Points = new List<Unity.Mathematics.double3>();
     }
 
     public interface IRoadSource

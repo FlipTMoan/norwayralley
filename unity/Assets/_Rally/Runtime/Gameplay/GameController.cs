@@ -1662,6 +1662,7 @@ namespace Rally.Gameplay
             tVerges = FrameProbe.Start();
             scenery?.Update(FloatingOrigin.ToUtm(MainCamera != null ? (float3)MainCamera.transform.position : carPos));   // GameController.Scenery.cs
             FrameProbe.Stop("scenery.update", tVerges);
+            UpdateSights(MainCamera != null ? (float3)MainCamera.transform.position : carPos);   // GameController.Sights.cs
             // This frame's streaming work for the rates (tile results, the world's queues, signs, verges): GameController.Streaming.cs.
             rates.Frame(Time.unscaledDeltaTime * 1000.0, MsSince(tStream));
             rates.RoadWork(world.CarveMs - carveMsSeen); carveMsSeen = world.CarveMs;

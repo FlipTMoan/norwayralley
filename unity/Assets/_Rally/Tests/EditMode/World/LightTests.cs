@@ -124,6 +124,28 @@ namespace Rally.Tests.World
         }
 
         [Test]
+        public void LampMastPairs_StavangerAndAlesund_AreOneMastEach()
+        {
+            // Owner 2026-12-14 ("no duplicate streetlights"): NVDB 87 589041167 / 824374601 (Stavanger, Hinna) stand 0.5 m apart — one
+            // lamp registered twice, drawn as two masts side by side; Ålesund 371193552 / 1026045372 an old and a new registration ~2.5 m
+            // apart. Here at the same offsets beside the test road; a third mast 40 m on stays.
+            var roads = Roads();
+            var set = new LightSet
+            {
+                Points =
+                {
+                    new LightPoint { Id = 589041167, Position = new Utm33(256300, 6780994) },
+                    new LightPoint { Id = 824374601, Position = new Utm33(256300, 6780993.5) },
+                    new LightPoint { Id = 371193552, Position = new Utm33(256200, 6780994) },
+                    new LightPoint { Id = 1026045372, Position = new Utm33(256202.5, 6780994) },
+                    new LightPoint { Id = 7, Position = new Utm33(256340, 6780994) },
+                },
+            };
+            var posts = LightPlacement.Place(set, roads, Tile, null, out _);
+            Assert.AreEqual(3, posts.Count, "two pairs, one mast each, and the third");
+        }
+
+        [Test]
         public void LitStretchWithoutPointsGetsAPostEverySpacingOnItsRight()
         {
             var roads = Roads();

@@ -17,11 +17,12 @@ namespace Rally.Gameplay
         {
             scenery?.Dispose();
             scenery = null;
-            if (("&" + BrowserDom.UrlParams().TrimStart('?') + "&").Contains("&scenery=0&")) { RallyLog.Info("scenery: off (&scenery=0)"); return; }
+            if (("&" + BrowserDom.UrlParams().TrimStart('?') + "&").Contains("&scenery=0&")) { RallyLog.Info("scenery: off (&scenery=0)"); CreateSights(); return; }
             scenery = new SceneryLayer(world.Root, new TileSceneryWorld(world, signs, lights));
             world.Trees.TileAdded += key => scenery?.Invalidate(key.Bounds);   // boulders keep clear of the new trunks
+            CreateSights();   // GameController.Sights.cs
         }
 
-        void DisposeScenery() { scenery?.Dispose(); scenery = null; }
+        void DisposeScenery() { scenery?.Dispose(); scenery = null; DisposeSights(); }
     }
 }

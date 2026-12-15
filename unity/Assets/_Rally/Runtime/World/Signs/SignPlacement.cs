@@ -43,8 +43,9 @@ namespace Rally.World
         /// <summary>Post axis beyond the flat band (carriageway + shoulder) of the road: inside the carve's flat apron.</summary>
         public const double PostSetback = 0.9;
         public const double MaxSetback = 2.5;
-        /// <summary>Plates closer than this share a post (NVDB gives the plates of one post the same point).</summary>
-        public const double SamePost = 0.6;
+        /// <summary>Plates closer than this share a post (NVDB gives the plates of one post the same point; owner 2026-12-14: two posts
+        /// under 1 m apart are one post — NVDB often has one physical post as two points 0.6–1 m apart).</summary>
+        public const double SamePost = 1.0;
         /// <summary>
         /// A post that the setback puts this far inside another road's flat band (carriageway + shoulder) is not built (2026-12-12,
         /// Steinbergtunnelen, Trondheim: a keep-right sign 404.1 with a 906V marker on the nose between two one-way carriageways
@@ -165,6 +166,11 @@ namespace Rally.World
                     cl.Add(byPoint.Count);
                     byPoint.Add((p.Position, p.Side, side, post));
                 }
+                // The same plate facing the same way on one post (a post registered twice, owner 2026-12-14): hung once.
+                bool twice = false;
+                foreach (var have in post.Plates)
+                    if (have.Plate.Number == p.Number && have.Plate.Text == p.Text && math.dot(have.Face, face) > 0.9) { twice = true; break; }
+                if (twice) { skipped++; continue; }
                 post.Plates.Add(new PostPlate { Plate = p, Design = d, Face = face, TwoSided = p.Facing == SignFacing.Both });
             }
             foreach (var post in posts) SortPlates(post.Plates);

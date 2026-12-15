@@ -31,6 +31,38 @@ namespace Rally.Roads
         public const float WaterClearance = 2.5f;   // deck above the water (DTM, or the sea plane) under it
         public const float DryClearance = 0.8f;     // deck above dry ground under it
         public const double PierSpacing = 30;
+        /// <summary>A pier standing on something under the span moves at most this share of the spacing along it (<see cref="MarkSpans"/>) …</summary>
+        public const double PierShift = 0.4;
+        /// <summary>… and stays this far (m) from the abutments.</summary>
+        public const double PierEndGap = 8;
+        /// <summary>A pier's foot keeps this much (m) off a road's flat band or a rail bed under the span (half its 1.4 m length + 0.5 m).</summary>
+        public const double PierClear = 1.2;
+
+        /// <summary>
+        /// Whether a pier at <paramref name="p"/> across a deck heading <paramref name="tangent"/> (its foot from −<paramref name="footHalf"/> to
+        /// +<paramref name="footHalf"/> across the deck) stands within <see cref="PierClear"/> of a line under it: (a, b, half width of its flat band).
+        /// </summary>
+        public static bool PierOn(double2 p, double2 tangent, double footHalf, IEnumerable<(double2 a, double2 b, double half)> under)
+        {
+            var n = new double2(-tangent.y, tangent.x) * footHalf;
+            foreach (var (a, b, half) in under)
+                if (SegmentDistance(p - n, p + n, a, b) < half + PierClear) return true;
+            return false;
+        }
+
+        /// <summary>The shortest distance between segments a0–a1 and b0–b1 (0 when they cross).</summary>
+        public static double SegmentDistance(double2 a0, double2 a1, double2 b0, double2 b1)
+        {
+            double2 da = a1 - a0, db = b1 - b0, w = b0 - a0;
+            double den = da.x * db.y - da.y * db.x;
+            if (math.abs(den) > 1e-12)
+            {
+                double t = (w.x * db.y - w.y * db.x) / den, u = (w.x * da.y - w.y * da.x) / den;
+                if (t >= 0 && t <= 1 && u >= 0 && u <= 1) return 0;
+            }
+            double PointSeg(double2 p, double2 a, double2 b) { var ab = b - a; double l2 = math.lengthsq(ab); double t = l2 > 1e-12 ? math.saturate(math.dot(p - a, ab) / l2) : 0; return math.distance(p, a + t * ab); }
+            return math.min(math.min(PointSeg(a0, b0, b1), PointSeg(a1, b0, b1)), math.min(PointSeg(b0, a0, a1), PointSeg(b1, a0, a1)));
+        }
         /// <summary>Ramp length per metre of headroom lift (<see cref="KeepHeadroom"/>).</summary>
         public const double HeadroomRun = 40;
 
@@ -99,7 +131,7 @@ namespace Rally.Roads
         /// (the abutments), runs one sample apart merged. Fills <paramref name="bridge"/> and <paramref name="pier"/> (every
         /// ~30 m on spans over 24 m, away from the ends) and returns the spans.
         /// </summary>
-        public static List<BridgeSpan> MarkSpans(double[] s, bool[] core, bool[] bridge, bool[] pier)
+        public static List<BridgeSpan> MarkSpans(double[] s, bool[] core, bool[] bridge, bool[] pier, Func<int, bool> blocked = null)
         {
             int n = s.Length;
             Array.Clear(bridge, 0, n); Array.Clear(pier, 0, n);
@@ -128,7 +160,22 @@ namespace Rally.Roads
                     double target = s0 + L * k / (count + 1);
                     int best = sp.I0; double bestD = double.PositiveInfinity;
                     for (int i = sp.I0 + 1; i < sp.I1; i++) { double d = math.abs(s[i] - target); if (d < bestD) { bestD = d; best = i; } }
-                    if (best > sp.I0 && best < sp.I1) pier[best] = true;
+                    if (best <= sp.I0 || best >= sp.I1) continue;
+                    if (blocked != null && blocked(best))
+                    {
+                        // Owner 2026-12-14: no bridge leg on a road, railway or path under the span. The nearest free station within
+                        // PierShift of the spacing and PierEndGap from the abutments; none: no pier (one longer span).
+                        double reach = PierShift * L / (count + 1);
+                        best = -1; bestD = double.PositiveInfinity;
+                        for (int i = sp.I0 + 1; i < sp.I1; i++)
+                        {
+                            double d = math.abs(s[i] - target);
+                            if (d > reach || s[i] - s0 < PierEndGap || s[sp.I1] - s[i] < PierEndGap || d >= bestD || blocked(i)) continue;
+                            bestD = d; best = i;
+                        }
+                        if (best < 0) continue;
+                    }
+                    pier[best] = true;
                 }
             }
             return spans;

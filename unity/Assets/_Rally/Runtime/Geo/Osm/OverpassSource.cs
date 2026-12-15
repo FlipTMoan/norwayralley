@@ -163,6 +163,7 @@ namespace Rally.Geo
                     long tb = FrameProbe.Start();
                     var fromBundle = ParseRoads(objects);
                     FrameProbe.Stop("osm.parse.roads", tb);
+                    await AddTubeRuns(fromBundle, bounds);
                     return fromBundle;
                 }
             }
@@ -172,6 +173,50 @@ namespace Rally.Geo
             var roads = Parse(Json.Parse(json) as List<object>).Roads;
             FrameProbe.Stop("osm.parse.roads", t0);
             return roads;
+        }
+
+        /// <summary>NVDB 67 Tunnelløp (with heights) and 69 Tunnelportal of the bundle meeting the bounds into <paramref name="roads"/>; a bundle without them adds nothing.</summary>
+        async Task AddTubeRuns(RoadGraphData roads, Bounds25833 bounds)
+        {
+            var runs = await Bundle.NvdbObjects(67, bounds);
+            if (runs != null)
+                foreach (var o in runs)
+                {
+                    string type = null;
+                    if (o.Arr("egenskaper") is List<object> props)
+                        foreach (var e in props) if (e is Dictionary<string, object> d && d.Get("id") is double id && id == 1130) type = d.Get("verdi") as string;
+                    foreach (var line in WktLines(o.Obj("geometri")?.Str("wkt")))
+                        if (line.Count >= 2) roads.TubeRuns.Add(new NvdbTubeRun { Id = (long)(double)o.Get("id"), Type = type, Points = line });
+                }
+            var portals = await Bundle.NvdbObjects(69, bounds);
+            if (portals != null)
+                foreach (var o in portals)
+                    foreach (var line in WktLines(o.Obj("geometri")?.Str("wkt")))
+                        if (line.Count > 0) roads.TubePortals.Add(new Utm33(line[0].x, line[0].y));
+        }
+
+        /// <summary>The coordinate lists of a POINT / LINESTRING / MULTILINESTRING WKT (with or without Z; no height: NaN).</summary>
+        public static List<List<Unity.Mathematics.double3>> WktLines(string wkt)
+        {
+            var result = new List<List<Unity.Mathematics.double3>>();
+            if (string.IsNullOrEmpty(wkt)) return result;
+            int i = wkt.IndexOf('(');
+            if (i < 0) return result;
+            foreach (var part in wkt.Substring(i).Split(new[] { '(', ')' }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                if (part.Trim().Length == 0 || part.Trim() == ",") continue;
+                var pts = new List<Unity.Mathematics.double3>();
+                foreach (var tup in part.Split(','))
+                {
+                    var v = tup.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+                    if (v.Length < 2) continue;
+                    double x = double.Parse(v[0], System.Globalization.CultureInfo.InvariantCulture), y = double.Parse(v[1], System.Globalization.CultureInfo.InvariantCulture);
+                    double z = v.Length > 2 ? double.Parse(v[2], System.Globalization.CultureInfo.InvariantCulture) : double.NaN;
+                    pts.Add(new Unity.Mathematics.double3(x, y, z));
+                }
+                if (pts.Count > 0) result.Add(pts);
+            }
+            return result;
         }
 
         /// <summary>
@@ -218,6 +263,18 @@ namespace Rally.Geo
 
         /// <summary>The tile's buildings, land cover, water and power lines; null when no mirror answered.</summary>
         public async Task<Features> FetchFeatures(Bounds25833 bounds, CancellationToken ct)
+        {
+            var f = await FetchFeaturesOnly(bounds, ct);
+            if (f != null && Bundle != null)
+            {
+                // The OSM sights (Geo/Osm/Sights.cs) come from the bundle's poi group only (Overpass is not asked for them); none without it.
+                var objects = await Bundle.SightObjects(LatLonBounds.Of(bounds));
+                if (objects != null) f.Sights = SightParse.From(objects);
+            }
+            return f;
+        }
+
+        async Task<Features> FetchFeaturesOnly(Bounds25833 bounds, CancellationToken ct)
         {
             var baked = await Baked(LatLonBounds.Of(bounds), false);
             if (baked != null)

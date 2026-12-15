@@ -1,0 +1,38 @@
+using Rally.Core;
+using Rally.Geo;
+using Rally.World;
+using Unity.Mathematics;
+
+namespace Rally.Gameplay
+{
+    /// <summary>
+    /// The OSM sights (World/Sights, tasks/plan_20261214_osm_features.md): wind turbines, masts, towers, lighthouses, dams, waterfalls,
+    /// bus stops and brown signs to viewpoints, from the bundle's poi group. Made with the scenery, updated around the camera.
+    /// Debug: <c>&amp;sights=0</c> leaves the layer out (frame-time A/B in one build).
+    /// </summary>
+    public sealed partial class GameController
+    {
+        SightLayer sights;
+
+        void CreateSights()
+        {
+            sights?.Dispose();
+            sights = null;
+            if (("&" + BrowserDom.UrlParams().TrimStart('?') + "&").Contains("&sights=0&")) { RallyLog.Info("sights: off (&sights=0)"); return; }
+            sights = new SightLayer(world.Root, new TileSightWorld(world, signs, lights));
+        }
+
+        void UpdateSights(float3 cameraPos)
+        {
+            if (sights == null) return;
+            long t0 = FrameProbe.Start();
+            sights.Update(FloatingOrigin.ToUtm(cameraPos));
+            FrameProbe.Stop("sights.update", t0);
+        }
+
+        void DisposeSights() { sights?.Dispose(); sights = null; }
+
+        /// <summary>The sights layer (review shots, tests); null when off.</summary>
+        public SightLayer Sights => sights;
+    }
+}

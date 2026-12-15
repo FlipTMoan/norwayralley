@@ -244,17 +244,17 @@ namespace Rally.Tests.World
         }
 
         [Test]
-        public void PlatesWithinHalfAMetreShareAPostAcrossTheIndexCells_FarOnesDoNot()
+        public void PlatesWithinAMetreShareAPostAcrossTheIndexCells_FarOnesDoNot()
         {
-            // pairs 0.5 m apart, straddling a SamePost cell border (multiples of 0.6 m), one pair per 20 m along the road; a third plate
-            // 0.7 m from each first one: its own post
+            // pairs 0.5 m apart, straddling a SamePost cell border (multiples of 1 m), one pair per 20 m along the road; a third plate
+            // 1.2 m from each first one: its own post (owner 2026-12-14: posts under 1 m apart are one post)
             var plates = new List<SignPlate>();
             for (int k = 0; k < 40; k++)
             {
                 double e = System.Math.Round((256100 + k * 20) / SignPlacement.SamePost) * SignPlacement.SamePost - 0.25;
                 plates.Add(new SignPlate { Id = 3 * k + 1, Code = "362.50", Number = "362.50", Position = new Utm33(e, 6780994 + (k % 2) * 0.3), Side = RoadSide.Right });
                 plates.Add(new SignPlate { Id = 3 * k + 2, Code = "802", Number = "802", Text = "100 m", Position = new Utm33(e + 0.5, 6780994 + (k % 2) * 0.3), Side = RoadSide.Right });
-                plates.Add(new SignPlate { Id = 3 * k + 3, Code = "100.1", Number = "100.1", Position = new Utm33(e, 6780994.7 + (k % 2) * 0.3), Side = RoadSide.Right });
+                plates.Add(new SignPlate { Id = 3 * k + 3, Code = "100.1", Number = "100.1", Position = new Utm33(e, 6780995.2 + (k % 2) * 0.3), Side = RoadSide.Right });
             }
             var posts = SignPlacement.Place(plates, EastRoad(), p => SignCatalog.For(p), Tile, out _, out _);
             Assert.AreEqual(80, posts.Count);

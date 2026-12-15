@@ -65,6 +65,12 @@ namespace Rally.Geo
         /// before it has no <c>roadx</c>, and asking for a layer the manifest lacks would send every road request to Overpass.
         /// </summary>
         public static readonly string[] RoadExtraLayers = { "roadx" };
+        /// <summary>
+        /// The OSM sights (bake/bake_poi.py, 2026-12-14, tasks/plan_20261214_osm_features.md): group <c>poi</c>, layer <c>osmf</c>, cells of
+        /// their own so the osm cells and their cached copies stay as they are. A bundle without the group answers null (no sights).
+        /// </summary>
+        public const string PoiGroup = "poi";
+        public static readonly string[] PoiLayers = { "osmf" };
 
         sealed class Manifest
         {
@@ -510,6 +516,15 @@ namespace Rally.Geo
         {
             var (objects, counts) = await Find("osm", FeatureLayers, b);
             return (Elements(objects, false), counts);
+        }
+
+        /// <summary>The <see cref="PoiGroup"/> objects meeting the box, each once; null when the bundle has no such group or cannot answer the box.</summary>
+        public async Task<List<(GtndLayer layer, int k)>> SightObjects(LatLonBounds b)
+        {
+            var m = await GetManifest();
+            if (m == null || !m.Groups.ContainsKey(PoiGroup)) return null;
+            var (objects, _) = await Find(PoiGroup, PoiLayers, b);
+            return objects;
         }
 
         /// <summary>The <see cref="OverpassQuery.BuildRoads"/> elements for the box as OverpassSource caches them (type, id, tags, geometry); null: ask Overpass.</summary>

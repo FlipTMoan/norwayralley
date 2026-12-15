@@ -99,7 +99,7 @@ namespace Rally.World
         static readonly HashSet<string> DarkUses = new HashSet<string> { "Tunnel", "Jernbane", "Utrykningsstasjon", "Bru", "Bevegelig bru", "Ferjekai", "Ferjeleie" };
         static readonly HashSet<string> Overhead = new HashSet<string> { "Helportal", "Halvportal", "Henger i tak/kabelbro", "Skiltbjelke/gitterdrager i tak", "Wirestrekk" };
 
-        public struct Stats { public int Plants, Poles, Synthesized, Dark, NoRoad, InTunnel, OnRoad, LaneOnly, Skipped; }
+        public struct Stats { public int Plants, Poles, Synthesized, Dark, NoRoad, InTunnel, OnRoad, LaneOnly, Skipped, Merged; }
 
         /// <summary>The kind of a plant from its Bruksområde and heads; null when nothing of it is drawn (lane signals only).</summary>
         public static PlantKind? Classify(string use, IEnumerable<SignalHeadKind> heads)
@@ -189,8 +189,32 @@ namespace Rally.World
                 stats.Plants++;
                 if (plant.Kind == PlantKind.Dark) stats.Dark++;
             }
+            // Across plants: a made-up pole within SynthClear of a registered one, or a registered pole within SamePole of another plant's,
+            // is the same pole (owner 2026-12-14; Ålesund: a made-up plant beside a registered one).
+            int merged = 0;
+            for (int a = 0; a < output.Count; a++)
+                for (int b = 0; b < output.Count; b++)
+                {
+                    if (a == b) continue;
+                    output[b].Poles.RemoveAll(pb =>
+                    {
+                        foreach (var pa in output[a].Poles)
+                        {
+                            double d = math.distance(P(pa.Position), P(pb.Position));
+                            if (pb.Synthesized && !pa.Synthesized && d < SynthClear || !pb.Synthesized && !pa.Synthesized && b > a && d < SamePole) { merged++; return true; }
+                        }
+                        return false;
+                    });
+                }
+            stats.Merged += merged;
+            output.RemoveAll(pl => pl.Poles.Count == 0);
             return output;
         }
+
+        /// <summary>Signal points closer than this (m) are one pole (owner 2026-12-14).</summary>
+        public const double SamePole = 1.5;
+        /// <summary>A made-up pole is not put within this (m) of a registered one.</summary>
+        public const double SynthClear = 5;
 
         /// <summary>A registered plant with its points, a cluster of points without a plant, or a plant without points.</summary>
         sealed class Unit
@@ -293,9 +317,13 @@ namespace Rally.World
                 if (inTunnel != null && inTunnel(pt.Position)) { stats.InTunnel++; continue; }
                 if (!Seat(ref q, roads, out var hit)) { stats.NoRoad++; continue; }
                 if (hit.Distance < 0) { stats.OnRoad++; continue; }
-                var pole = MakePole(plant, pt.Id, q, hit, pt.Mount != null && Overhead.Contains(pt.Mount));
+                // Owner 2026-12-14: one pole per position — NVDB registers several heads of one pole as several points.
+                SignalPole same = null;
+                foreach (var other in plant.Poles) if (math.distance(P(other.Position), q) < SamePole) { same = other; break; }
+                var pole = same ?? MakePole(plant, pt.Id, q, hit, pt.Mount != null && Overhead.Contains(pt.Mount));
                 foreach (var h in heads) pole.Heads.Add(new PlacedHead { Kind = h.Kind, Lamps = h.Lamps });
                 AddLine(plant, pole, hit, centre, use == "Gangfelt");
+                if (same != null) { stats.Merged++; continue; }
                 plant.Poles.Add(pole);
                 stats.Poles++;
             }

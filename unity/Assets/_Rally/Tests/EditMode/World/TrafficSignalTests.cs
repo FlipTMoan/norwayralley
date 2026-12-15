@@ -316,7 +316,7 @@ namespace Rally.Tests.World
             {
                 Assert.AreEqual(1, plants.Count, "23 NVDB plants of one head each: one junction");
                 Assert.AreEqual(1008897128, plants[0].Id, "named after the lowest plant id");
-                Assert.AreEqual(20, plants[0].Poles.Count);
+                Assert.AreEqual(8, plants[0].Poles.Count, "20 NVDB points at 8 spots (the heads of one pole registered as points 0-1 cm apart): one pole per spot (owner 2026-12-14, SignalPlacement.SamePole)");
             }
             var heads = new List<(TrafficPlant plant, SignalPole pole, PlacedHead head)>();
             foreach (var p in plants) foreach (var pole in p.Poles) foreach (var h in pole.Heads) if (Drives(h.Kind)) heads.Add((p, pole, h));
@@ -337,7 +337,7 @@ namespace Rally.Tests.World
                         else Assert.IsFalse(sa == SignalState.Green && sb == SignalState.Green, $"poles {a.pole.Id} and {b.pole.Id} face crossing approaches: both green at {t} s");
                     }
                 }
-            Assert.Greater(same, 20); Assert.Greater(crossing, 20);
+            Assert.Greater(same, 15); Assert.Greater(crossing, 15);   // enough pairs checked (fewer since one pole per spot, 2026-12-14)
             foreach (var p in plants)
             {
                 foreach (var pole in p.Poles)

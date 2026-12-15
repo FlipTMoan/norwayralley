@@ -93,6 +93,94 @@ namespace Rally.Roads
         public const double PinWindow = 300;
         /// <summary>Grid cell (m) of the index of road segments that may pass under a tagged bridge.</summary>
         const double UnderCell = 50;
+        /// <summary>Half width (m) of a rail bed and of a path a bridge pier keeps off (<see cref="Bridges.PierOn"/>).</summary>
+        const double RailHalf = 2.5, PathHalf = 1.25;
+
+        /// <summary>A way lying on another over at least this share of its length is a second mapping of it (<see cref="DuplicateWays"/>).</summary>
+        public const double DuplicateShare = 0.9;
+
+        /// <summary>
+        /// Roads mapped twice in OSM (owner 2026-12-14, "draw one, log the other"; Ålesund Rv 658 by the tunnel): (way, the way it lies on)
+        /// for every drivable way, not a <c>*_link</c>, whose points every 5 m lie for <see cref="DuplicateShare"/> of its length closer than the mean half
+        /// width (the two overlap by more than half their width; Rv 658 in Ellingsøytunnelen: two one-way ways 4 m apart) to a longer (or, as long, lower-id) way of the same layer (bridge, tunnel) running the same way (±10°). A link merging
+        /// into its carriageway is not one.
+        /// </summary>
+        public static List<(long dup, long of)> DuplicateWays(List<RoadWay> ways)
+        {
+            var result = new List<(long, long)>();
+            const double cell = 25;
+            var grid = new Dictionary<(int, int), List<(RoadWay w, int i)>>();
+            var len = new Dictionary<long, double>(LongKeys.Comparer);
+            bool Eligible(RoadWay w) => w?.Nodes != null && w.Nodes.Count >= 2 && ProfileGrader.LaneSpecFor(w.Tags) != null && !(w.Tag("highway")?.EndsWith("_link") ?? false);
+            foreach (var w in ways)
+            {
+                if (!Eligible(w)) continue;
+                double l = 0;
+                for (int i = 0; i + 1 < w.Nodes.Count; i++)
+                {
+                    l += math.distance(new double2(w.Nodes[i].E, w.Nodes[i].N), new double2(w.Nodes[i + 1].E, w.Nodes[i + 1].N));
+                    for (int gx = (int)math.floor(math.min(w.Nodes[i].E, w.Nodes[i + 1].E) / cell); gx <= (int)math.floor(math.max(w.Nodes[i].E, w.Nodes[i + 1].E) / cell); gx++)
+                        for (int gy = (int)math.floor(math.min(w.Nodes[i].N, w.Nodes[i + 1].N) / cell); gy <= (int)math.floor(math.max(w.Nodes[i].N, w.Nodes[i + 1].N) / cell); gy++)
+                        {
+                            if (!grid.TryGetValue((gx, gy), out var gl)) grid[(gx, gy)] = gl = new List<(RoadWay, int)>(4);
+                            gl.Add((w, i));
+                        }
+                }
+                len[w.Id] = l;
+            }
+            foreach (var w in ways)
+            {
+                if (!Eligible(w) || len[w.Id] < 20) continue;
+                var pts = new List<double2>(w.Nodes.Count); foreach (var p in w.Nodes) pts.Add(new double2(p.E, p.N));
+                var samples = ProfileGrader.ResampleEven(pts, 5);
+                var hits = new Dictionary<long, int>(LongKeys.Comparer); var byId = new Dictionary<long, RoadWay>(LongKeys.Comparer);
+                double half = ProfileGrader.LaneSpecFor(w.Tags).Value.Half;
+                for (int k = 0; k < samples.Count; k++)
+                {
+                    var p = samples[k];
+                    var dir = math.normalizesafe(samples[math.min(k + 1, samples.Count - 1)] - samples[math.max(k - 1, 0)]);
+                    if (!grid.TryGetValue(((int)math.floor(p.x / cell), (int)math.floor(p.y / cell)), out var gl)) continue;
+                    var seen = new HashSet<long>(LongKeys.Comparer);
+                    foreach (var (o, i) in gl)
+                    {
+                        if (o.Id == w.Id || seen.Contains(o.Id)) continue;
+                        if (len[o.Id] < len[w.Id] || len[o.Id] == len[w.Id] && o.Id > w.Id) continue;
+                        if (Tunnels.KindOf(o.Tags) != Tunnels.KindOf(w.Tags) || Bridges.IsBridgeTag(o.Tags) != Bridges.IsBridgeTag(w.Tags)) continue;
+                        double2 a = new double2(o.Nodes[i].E, o.Nodes[i].N), b = new double2(o.Nodes[i + 1].E, o.Nodes[i + 1].N);
+                        var ab = b - a; double l2 = math.lengthsq(ab); if (l2 < 1e-6) continue;
+                        double t = math.saturate(math.dot(p - a, ab) / l2);
+                        double oh = ProfileGrader.LaneSpecFor(o.Tags).Value.Half;
+                        if (math.distance(p, a + t * ab) > (half + oh) / 2) continue;   // more than half the width on each other
+                        if (math.abs(math.dot(dir, ab / math.sqrt(l2))) < math.cos(math.radians(10))) continue;
+                        seen.Add(o.Id); hits[o.Id] = (hits.TryGetValue(o.Id, out var c) ? c : 0) + 1; byId[o.Id] = o;
+                    }
+                }
+                foreach (var kv in hits)
+                    if (kv.Value >= DuplicateShare * samples.Count) { result.Add((w.Id, kv.Key)); break; }
+            }
+            return result;
+        }
+
+        /// <summary>Segments of railways and paths (on the ground: no bridge or tunnel tag) whose box meets the tube way's box (Tunnels: an underpass keeps its roof under them).</summary>
+        static List<(RoadWay, int)> LinesAcross(RoadWay tube, List<RoadWay> rails, List<RoadWay> paths)
+        {
+            var list = new List<(RoadWay, int)>();
+            double x0 = double.MaxValue, y0 = double.MaxValue, x1 = double.MinValue, y1 = double.MinValue;
+            foreach (var p in tube.Nodes) { x0 = math.min(x0, p.E); y0 = math.min(y0, p.N); x1 = math.max(x1, p.E); y1 = math.max(y1, p.N); }
+            foreach (var group in new[] { rails, paths })
+            {
+                if (group == null) continue;
+                foreach (var w in group)
+                {
+                    if (w?.Nodes == null || w.Nodes.Count < 2 || Bridges.IsBridgeTag(w.Tags) || Tunnels.KindOf(w.Tags) != TunnelKind.None) continue;
+                    if (w.Tags.TryGetValue("railway", out var rk) && (rk == "razed" || rk == "abandoned" || rk == "disused")) continue;
+                    for (int i = 0; i + 1 < w.Nodes.Count; i++)
+                        if (math.max(w.Nodes[i].E, w.Nodes[i + 1].E) >= x0 && math.min(w.Nodes[i].E, w.Nodes[i + 1].E) <= x1
+                            && math.max(w.Nodes[i].N, w.Nodes[i + 1].N) >= y0 && math.min(w.Nodes[i].N, w.Nodes[i + 1].N) <= y1) list.Add((w, i));
+                }
+            }
+            return list;
+        }
         /// <summary>Ground weight per metre of road (the unit the curvature weights are relative to).</summary>
         public const double GroundWeight = 1;
         /// <summary>Weight of a junction plateau tie (a sample on another road's flat band near a node they share).</summary>
@@ -152,9 +240,19 @@ namespace Rally.Roads
             var nodeCount = new Dictionary<long, int>(LongKeys.Comparer);
             var wayEnds = new Dictionary<long, List<(RoadWay way, bool start)>>(LongKeys.Comparer);
             var drivable = new List<RoadWay>();
+            // NVDB 67 / 69 (the bundle): tube floors and portals where NVDB has the tube (Tunnels.NetworkProfiles, F1 / F2); mines and
+            // private service tunnel systems are left out (Tunnels.DroppedTubes, owner 2026-12-14).
+            var nvdbTubes = data?.TubeRuns != null && data.TubeRuns.Count > 0 ? new NvdbTubes(data.TubeRuns, data.TubePortals) : null;
+            var droppedTubes = Tunnels.DroppedTubes(tubeContext != null ? System.Linq.Enumerable.Concat(ways, tubeContext) : ways, nvdbTubes);
+            if (droppedTubes.Count > 0) RallyLog.Info($"roads: region {key} leaves out {droppedTubes.Count} service / track tube ways (mines, private tunnel systems)");
+            foreach (var (dup, of) in DuplicateWays(ways))
+            {
+                droppedTubes.Add(dup);
+                RallyLog.Info($"roads: way {dup} lies on way {of} (mapped twice in OSM): drawn once");
+            }
             foreach (var way in ways)
             {
-                if (ProfileGrader.LaneSpecFor(way.Tags) == null || way.Nodes == null || way.Nodes.Count < 2) continue;
+                if (ProfileGrader.LaneSpecFor(way.Tags) == null || way.Nodes == null || way.Nodes.Count < 2 || droppedTubes.Contains(way.Id)) continue;
                 drivable.Add(way);
                 if ((drivable.Count & 511) == 0 && Over()) { Mark(); yield return null; sw.Restart(); }
                 foreach (var p in way.Nodes) { var k = RoadGraph.NodeKey(p); nodeCount[k] = nodeCount.TryGetValue(k, out var c) ? c + 1 : 1; }
@@ -191,7 +289,7 @@ namespace Rally.Roads
             if (tubeContext != null)
                 foreach (var w in tubeContext)
                 {
-                    if (w?.Nodes == null || w.Nodes.Count < 2 || ProfileGrader.LaneSpecFor(w.Tags) == null) continue;
+                    if (w?.Nodes == null || w.Nodes.Count < 2 || ProfileGrader.LaneSpecFor(w.Tags) == null || droppedTubes.Contains(w.Id)) continue;
                     if (Tunnels.KindOf(w.Tags) == TunnelKind.Tube) { tubeWays.Add(w); continue; }
                     foreach (var p in w.Nodes) { long k = RoadGraph.NodeKey(p); ctxOther[k] = ctxOther.TryGetValue(k, out var c) ? c + 1 : 1; }
                 }
@@ -224,9 +322,18 @@ namespace Rally.Roads
                 var line = new List<double2>(tw.Nodes.Count);
                 foreach (var p in tw.Nodes) line.Add(new double2(p.E, p.N));
                 var l = UnderPasses(tw, line);
+                // Railways and paths over an underpass too (RC7): they are not in the road network.
+                var above = LinesAcross(tw, data?.Rails, data?.Paths);
+                if (above.Count > 0)
+                {
+                    var rawSt = new double[line.Count];
+                    for (int i = 1; i < line.Count; i++) rawSt[i] = rawSt[i - 1] + math.distance(line[i], line[i - 1]);
+                    var extra = Bridges.UnderPasses(line, rawSt, new HashSet<long> { RoadGraph.NodeKey(tw.Nodes[0]), RoadGraph.NodeKey(tw.Nodes[tw.Nodes.Count - 1]) }, above, ground);
+                    if (extra.Count > 0) { l ??= new List<(double, double, double)>(); l.AddRange(extra); }
+                }
                 if (l != null && l.Count > 0) (overTubes ??= new Dictionary<long, List<(double, double, double)>>(LongKeys.Comparer))[tw.Id] = l;
             }
-            var tubeProfiles = Tunnels.NetworkProfiles(tubeWays, Open, ground, RoadGraph.MinGradeGround, tubeJoints, overTubes);
+            var tubeProfiles = Tunnels.NetworkProfiles(tubeWays, Open, ground, RoadGraph.MinGradeGround, tubeJoints, overTubes, nvdbTubes);
             // Galleries: an end where only galleries meet is no portal either.
             bool GalleryJoint(long k) => kindUse.TryGetValue(k, out var c) && c.gallery >= 2 && nodeCount.TryGetValue(k, out var all) && all == c.gallery;
             if (Over()) { Mark(); yield return null; sw.Restart(); }
@@ -243,6 +350,57 @@ namespace Rally.Roads
                 // A road meeting the bridge at one of its ends joins it; one sharing a node between its ends passes under it (as in the fit).
                 var deckNodes = new HashSet<long> { RoadGraph.NodeKey(deck.Nodes[0]), RoadGraph.NodeKey(deck.Nodes[deck.Nodes.Count - 1]) };
                 return Bridges.UnderPasses(rawLine, rawSt, deckNodes, near, ground);
+            }
+            // Bridge piers keep off the roads, railways and paths under the span (Bridges.MarkSpans, owner 2026-12-14); rails and paths
+            // in UnderCell cells by their segments, built at the first tagged bridge.
+            Dictionary<(int, int), List<(RoadWay, double)>> lineGrid = null;
+            Func<int, bool> PierBlocked(RoadWay deck, List<double2> pts, float half, double2 lo, double2 hi)
+            {
+                var under = new List<(double2, double2, double)>();
+                var deckNodes = new HashSet<long>(LongKeys.Comparer);
+                foreach (var p in deck.Nodes) deckNodes.Add(RoadGraph.NodeKey(p));
+                bool Meets(double2 a, double2 b) => math.max(a.x, b.x) >= lo.x - 20 && math.min(a.x, b.x) <= hi.x + 20 && math.max(a.y, b.y) >= lo.y - 20 && math.min(a.y, b.y) <= hi.y + 20;
+                void Add(RoadWay w, double h)
+                {
+                    if (w?.Nodes == null || w.Id == deck.Id || Bridges.IsBridgeTag(w.Tags) || Tunnels.KindOf(w.Tags) == TunnelKind.Tube) return;
+                    foreach (var p in w.Nodes) if (deckNodes.Contains(RoadGraph.NodeKey(p))) return;   // an approach, not under the span
+                    for (int i = 0; i + 1 < w.Nodes.Count; i++)
+                    {
+                        double2 a = new double2(w.Nodes[i].E, w.Nodes[i].N), b = new double2(w.Nodes[i + 1].E, w.Nodes[i + 1].N);
+                        if (Meets(a, b)) under.Add((a, b, h));
+                    }
+                }
+                var seenWays = new HashSet<long>(LongKeys.Comparer);
+                if (lineGrid == null)
+                {
+                    lineGrid = new Dictionary<(int, int), List<(RoadWay, double)>>();
+                    foreach (var (group, h) in new[] { (data?.Rails, RailHalf), (data?.Paths, PathHalf) })
+                        if (group != null)
+                            foreach (var w in group)
+                                if (w?.Nodes != null)
+                                    for (int i = 0; i + 1 < w.Nodes.Count; i++)
+                                        for (int cx = (int)math.floor(math.min(w.Nodes[i].E, w.Nodes[i + 1].E) / UnderCell); cx <= (int)math.floor(math.max(w.Nodes[i].E, w.Nodes[i + 1].E) / UnderCell); cx++)
+                                            for (int cy = (int)math.floor(math.min(w.Nodes[i].N, w.Nodes[i + 1].N) / UnderCell); cy <= (int)math.floor(math.max(w.Nodes[i].N, w.Nodes[i + 1].N) / UnderCell); cy++)
+                                            {
+                                                if (!lineGrid.TryGetValue((cx, cy), out var l)) lineGrid[(cx, cy)] = l = new List<(RoadWay, double)>(2);
+                                                if (l.Count == 0 || l[l.Count - 1].Item1 != w) l.Add((w, h));
+                                            }
+                }
+                for (int gx = (int)math.floor((lo.x - 20) / UnderCell); gx <= (int)math.floor((hi.x + 20) / UnderCell); gx++)
+                    for (int gy = (int)math.floor((lo.y - 20) / UnderCell); gy <= (int)math.floor((hi.y + 20) / UnderCell); gy++)
+                    {
+                        if (underGrid != null && underGrid.TryGetValue((gx, gy), out var ul))
+                            foreach (var (w, _) in ul) { var ls = ProfileGrader.LaneSpecFor(w.Tags); if (ls != null && seenWays.Add(w.Id)) Add(w, RoadConstants.FlatHalf(ls.Value.Half)); }
+                        if (lineGrid.TryGetValue((gx, gy), out var ll))
+                            foreach (var (w, h) in ll) if (seenWays.Add(w.Id)) Add(w, h);
+                    }
+                if (under.Count == 0) return null;
+                double foot = RoadConstants.FlatHalf(half) * 0.55;
+                return i =>
+                {
+                    var t = math.normalizesafe(pts[math.min(i + 1, pts.Count - 1)] - pts[math.max(i - 1, 0)]);
+                    return Bridges.PierOn(pts[i], t, foot, under);
+                };
             }
             if (Over()) { Mark(); yield return null; sw.Restart(); }
             float G(double2 p) => ground(new Utm33(p.x, p.y));
@@ -331,7 +489,7 @@ namespace Rally.Roads
                         if (tagged)
                         {
                             var core = new bool[n]; for (int i = 0; i < n; i++) core[i] = true;
-                            Bridges.MarkSpans(arc, core, piece.Bridge, piece.Pier);
+                            Bridges.MarkSpans(arc, core, piece.Bridge, piece.Pier, PierBlocked(way, samples, spec.Half, piece.Min, piece.Max));
                             for (int i = 0; i < n; i++) piece.Bridge[i] = true;
                         }
                         for (int i = 0; i < n; i++) lay[i] = !(i == 0 && startEnd || i == n - 1 && endEnd);

@@ -54,6 +54,9 @@ namespace Rally.World
         readonly List<TileKey> dropTiles = new List<TileKey>();
         readonly List<PowerPole> poles = new List<PowerPole>();
         readonly List<WireSpan> spans = new List<WireSpan>();
+        readonly List<CarveSegment> powerRoads = new List<CarveSegment>();
+        /// <summary>The roads a power tile's poles keep off are read this far (m) beyond the tile (a span starting in it ends at a pole outside).</summary>
+        const double PowerRoadMargin = 100;
         public int Boulders { get; private set; }
 
         public SceneryLayer(Transform parent, ISceneryWorld source)
@@ -106,6 +109,13 @@ namespace Rally.World
                 double x0 = c.Key.x * (double)CellM, y0 = c.Key.y * (double)CellM;
                 if (x0 >= bounds.MaxE || x0 + CellM <= bounds.MinE || y0 >= bounds.MaxN || y0 + CellM <= bounds.MinN) continue;
                 c.Dirty |= c.Built || c == building;   // a change during its build: built again afterwards
+            }
+            // Power tiles too: their poles keep off the roads (PowerLines.OffRoads), so new roads place them again.
+            foreach (var kv in power)
+            {
+                var o = kv.Key.Origin; double sz = kv.Key.SizeM;
+                if (o.E >= bounds.MaxE || o.E + sz <= bounds.MinE || o.N >= bounds.MaxN || o.N + sz <= bounds.MinN) continue;
+                kv.Value.Features = null;
             }
         }
 
@@ -283,7 +293,10 @@ namespace Rally.World
 
         IEnumerator PowerSteps(TileKey k, Features f)
         {
-            var steps = PowerLines.Steps(f, k.Origin, k.SizeM, poles, spans);
+            powerRoads.Clear();
+            source.Segments(new Bounds25833(k.Origin.E - PowerRoadMargin, k.Origin.N - PowerRoadMargin, k.Origin.E + k.SizeM + PowerRoadMargin, k.Origin.N + k.SizeM + PowerRoadMargin), k.Origin, powerRoads);
+            yield return null;
+            var steps = PowerLines.Steps(f, k.Origin, k.SizeM, poles, spans, powerRoads);
             while (steps.MoveNext()) yield return null;
             yield return null;
             var t = new PowerTile { Features = f };

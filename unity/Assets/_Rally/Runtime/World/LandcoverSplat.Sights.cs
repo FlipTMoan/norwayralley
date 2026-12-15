@@ -1,0 +1,79 @@
+using System.Collections.Generic;
+using Rally.Core;
+using Rally.Geo;
+using Unity.Collections;
+using Unity.Mathematics;
+
+namespace Rally.World
+{
+    public static partial class LandcoverSplat
+    {
+        /// <summary>The leaf-hint value that marks a lookout's cell (no trees; <see cref="ClearLookout"/>). OSM leaf hints are 0..2.</summary>
+        public const byte ClearMark = 3;
+        /// <summary>Priorities of the sights' cover over the OSM polygons': a cliff's rock band beats fields and forest (not water or glaciers), a lookout's core beats all but water.</summary>
+        const byte CliffPri = 8, LookoutPri = 10;
+
+        /// <summary>
+        /// The OSM sights onto the cover cells (tasks/plan_20261214_osm_features.md, item 1 and 2): cells within
+        /// <see cref="SightRules.CliffBandM"/> of a <c>natural=cliff</c> line become bare rock; at a <c>tourism=viewpoint</c> the cells
+        /// within <see cref="SightRules.ViewCoreM"/> become built-up (gravel ground, mown verges) and those within
+        /// <see cref="SightRules.ViewClearM"/> are marked <see cref="ClearMark"/>: no trees, so the view stays open (report item 9).
+        /// Water stays water.
+        /// </summary>
+        public static void RasterizeSights(List<Sight> sights, Utm33 origin, float cell, int res, NativeArray<byte> cls, NativeArray<byte> pri, NativeArray<byte> leaf)
+        {
+            if (sights == null) return;
+            foreach (var s in sights)
+            {
+                if (s.Kind == SightKind.Cliff)
+                {
+                    for (int n = 1; n < s.Points.Count; n++)
+                    {
+                        float2 a = Local(s.Points[n - 1], origin), b = Local(s.Points[n], origin);
+                        Stamp(math.min(a, b) - SightRules.CliffBandM, math.max(a, b) + SightRules.CliffBandM, cell, res, (k, p) =>
+                        {
+                            if (SegDist(p, a, b) > SightRules.CliffBandM || cls[k] == Water || cls[k] == Glacier || pri[k] >= CliffPri) return;
+                            cls[k] = Rock; pri[k] = CliffPri;
+                        });
+                    }
+                }
+                else if (s.Kind == SightKind.Viewpoint)
+                {
+                    float2 c = Local(s.Points[0], origin);
+                    Stamp(c - SightRules.ViewClearM, c + SightRules.ViewClearM, cell, res, (k, p) =>
+                    {
+                        float d = math.distance(p, c);
+                        if (d > SightRules.ViewClearM || cls[k] == Water) return;
+                        leaf[k] = ClearMark;
+                        if (d <= SightRules.ViewCoreM) { cls[k] = Built; pri[k] = LookoutPri; }
+                    });
+                }
+            }
+        }
+
+        /// <summary>A lookout's cell after <see cref="Trees"/>: no trees; forest or open land there is drawn as short meadow.</summary>
+        public static void ClearLookout(ref byte c, ref int species, ref float crown)
+        {
+            species = SpeciesNone; crown = 0f;
+            if (c == Forest || c == Open || c == Scrub) c = Pasture;
+        }
+
+        static float SegDist(float2 p, float2 a, float2 b)
+        {
+            float2 ab = b - a;
+            float t = math.saturate(math.dot(p - a, ab) / math.max(math.dot(ab, ab), 1e-6f));
+            return math.distance(p, a + ab * t);
+        }
+
+        static float2 Local(Utm33 p, Utm33 origin) => new float2((float)(p.E - origin.E), (float)(p.N - origin.N));
+
+        static void Stamp(float2 lo, float2 hi, float cell, int res, System.Action<int, float2> f)
+        {
+            int i0 = math.max(0, (int)math.floor(lo.x / cell)), i1 = math.min(res - 1, (int)math.floor(hi.x / cell));
+            int j0 = math.max(0, (int)math.floor(lo.y / cell)), j1 = math.min(res - 1, (int)math.floor(hi.y / cell));
+            for (int j = j0; j <= j1; j++)
+                for (int i = i0; i <= i1; i++)
+                    f(j * res + i, new float2((i + 0.5f) * cell, (j + 0.5f) * cell));
+        }
+    }
+}

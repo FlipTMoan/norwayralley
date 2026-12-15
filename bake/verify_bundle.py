@@ -122,6 +122,11 @@ def main():
     road_cells = glob.glob(os.path.join(a.data, "roads", "*.gtnd"))
     check(all("roads" in gtnd.read_cell(open(f, "rb").read()) for f in road_cells[::50]), "roads: layer roads in the road cells (sampled)")
     check(os.path.exists(os.path.join(a.data, "dict", "roads.json")), "roads: dictionary")
+    poi_cells = glob.glob(os.path.join(a.data, "poi", "*.gtnd"))   # bake_poi.py (2026-12-14): optional group
+    if poi_cells or "poi" in m["groups"]:
+        check(len(poi_cells) == len(m["groups"].get("poi", {}).get("cells", [])), f"poi: manifest lists every cell ({len(poi_cells)} files)")
+        check(all("osmf" in gtnd.read_cell(open(f, "rb").read()) for f in poi_cells[::50]), "poi: layer osmf in the cells (sampled)")
+        check(os.path.exists(os.path.join(a.data, "dict", "osmf.json")), "osmf: dictionary")
 
     # Terrain
     dem = m["groups"].get("dem", {})

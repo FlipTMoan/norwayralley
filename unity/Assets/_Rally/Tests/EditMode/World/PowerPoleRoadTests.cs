@@ -1,0 +1,94 @@
+using System.Collections.Generic;
+using NUnit.Framework;
+using Rally.Core;
+using Rally.Geo;
+using Rally.Roads;
+using Rally.World;
+using Unity.Mathematics;
+
+namespace Rally.Tests.World
+{
+    /// <summary>Owner 2026-12-14: "pylons must not stand in the middle of roads" (tasks/plan_20261214_tunnels_audit.md §8, S2/S3).</summary>
+    public class PowerPoleRoadTests
+    {
+        static List<CarveSegment> Segments(IEnumerable<RoadWay> ways, Utm33 origin)
+        {
+            var list = new List<CarveSegment>();
+            foreach (var w in ways)
+            {
+                var spec = ProfileGrader.LaneSpecFor(w.Tags);
+                if (spec == null) continue;
+                for (int i = 0; i + 1 < w.Nodes.Count; i++)
+                    list.Add(new CarveSegment
+                    {
+                        A = new float2((float)(w.Nodes[i].E - origin.E), (float)(w.Nodes[i].N - origin.N)),
+                        B = new float2((float)(w.Nodes[i + 1].E - origin.E), (float)(w.Nodes[i + 1].N - origin.N)),
+                        HalfWidth = RoadConstants.FlatHalf(spec.Value.Half),
+                    });
+            }
+            return list;
+        }
+
+        static float Distance(float2 p, CarveSegment s)
+        {
+            var ab = s.B - s.A; float t = math.saturate(math.dot(p - s.A, ab) / math.max(1e-6f, math.lengthsq(ab)));
+            return math.distance(p, s.A + t * ab);
+        }
+
+        [Test]
+        public void HPoleOnPrimaryRoad_Rv2_SlidesOffTheRoad()
+        {
+            // 60.63300, 11.23379: minor line 208738118 has a mapped vertex on primary road 411757863; the H-pole stood in its lanes.
+            var (data, raw) = TunnelRoundTests.Load("hpole");
+            var f = new Features();
+            foreach (var o in raw.Arr("power"))
+            {
+                var d = (Dictionary<string, object>)o;
+                var line = new PowerLine { Id = d.Long("id"), Kind = d.Get("kind") as string };
+                foreach (var p in d.Arr("nodes")) { var v = (List<object>)p; line.Points.Add(new Utm33((double)v[0], (double)v[1])); }
+                f.PowerLines.Add(line);
+            }
+            var key = TileKey.At(TileKind.Coarse, Proj.ToUtm(new LatLon(60.63300, 11.23379)));
+            var roads = Segments(data.Ways, key.Origin);
+            var poles = new List<PowerPole>(); var wires = new List<WireSpan>();
+            PowerLines.Build(f, key.Origin, (float)key.SizeM, poles, wires, roads);
+            Assert.Greater(poles.Count, 5, "the lines keep their poles");
+            foreach (var pole in poles)
+            {
+                float half = (pole.Tower ? SceneryRules.LineBeam : SceneryRules.MinorLegs) / 2;
+                foreach (var s in roads)
+                    for (int k = -1; k <= 1; k += 2)
+                        Assert.GreaterOrEqual(Distance(pole.Pos + pole.Across * (k * half), s), s.HalfWidth, $"a pole foot at {pole.Pos} on a road's flat band");
+            }
+            // every wire starts and ends on a pole of the tile or outside it
+            foreach (var w in wires) Assert.Greater(math.distance(w.RootA, w.RootB), 1f);
+        }
+
+        [Test]
+        public void TwoLinesOnOneTower_SharedPole()
+        {
+            // Owner default 2026-12-14: one tower carries two lines; poles of different lines within PowerLines.SharedPole are one.
+            var f = new Features();
+            f.PowerLines.Add(new PowerLine { Id = 1, Kind = "line", Points = { new Utm33(1000, 1000), new Utm33(1300, 1000) } });
+            f.PowerLines.Add(new PowerLine { Id = 2, Kind = "line", Points = { new Utm33(1001, 1001), new Utm33(1001, 1300) } });
+            var poles = new List<PowerPole>(); var wires = new List<WireSpan>();
+            PowerLines.Build(f, new Utm33(0, 0), 4000, poles, wires);
+            Assert.AreEqual(3, poles.Count, "the shared corner once, and the two far ends");
+        }
+
+        [Test]
+        public void LineAlongARoad_AllPolesOnIt_EndsAndDropsThem()
+        {
+            // The Tryvann preview hang (2026-12-14): a short line whose poles all stood on a road. The first went, the last was left
+            // with no neighbour, its slide reach became float.MaxValue and the 1 m steps never ended (d + 1 == d from 16.7 km).
+            var road = new CarveSegment { A = new float2(0, 500), B = new float2(1000, 500), HalfWidth = 6f };
+            var index = new PowerLines.RoadIndex();
+            index.Set(new List<CarveSegment> { road });
+            var pts = new List<float2> { new float2(400, 500), new float2(430, 500) };
+            var across = new List<float2> { new float2(0, 1), new float2(0, 1) };
+            PowerLines.OffRoads(pts, across, false, index);
+            Assert.AreEqual(0, pts.Count, "no free spot along the line: both poles left out");
+            Assert.AreEqual(0, across.Count);
+        }
+    }
+}

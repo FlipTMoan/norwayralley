@@ -88,7 +88,7 @@ namespace Rally.Roads
         /// <see cref="InsideWeight"/>).
         /// </summary>
         public static Dictionary<long, (double[] st, double[] h, double[] depth)> NetworkProfiles(IEnumerable<RoadWay> ways, Func<long, bool> open, Func<Utm33, float> ground, double minY, HashSet<long> joints,
-            IReadOnlyDictionary<long, List<(double s, double ground, double reach)>> over = null)
+            IReadOnlyDictionary<long, List<(double s, double ground, double reach)>> over = null, NvdbTubes nvdb = null)
         {
             var result = new Dictionary<long, (double[], double[], double[])>(LongKeys.Comparer);
             var tubes = new List<RoadWay>(); var seen = new HashSet<long>(LongKeys.Comparer);
@@ -145,6 +145,8 @@ namespace Rally.Roads
                         long vk = RoadGraph.NodeKey(start ? w.Nodes[prev] : w.Nodes[i]);
                         bool wayEnd = start ? prev == 0 : i == n - 1;
                         if (!(open(vk) || wayEnd && use[vk] == 1 || !NetworkTubes)) continue;
+                        // F2: no portal deep inside a surveyed tube (an underground junction, an adit's foot, a dead end in the rock).
+                        if (NetworkTubes && nvdb != null && nvdb.Inside(pos[vi])) continue;
                         isPortal[vi] = true;
                         double g = ground(new Utm33(pos[vi].x, pos[vi].y)), outside = RoadGraph.OutsideGround(pts, start, ground);
                         double y = g - outside > RoadConstants.TunnelWall * 2 ? g : math.min(g, outside);
@@ -214,6 +216,9 @@ namespace Rally.Roads
                 var e = Spread(adj, src, SubseaGrade);
                 for (int i = 0; i < total; i++) if (!isPortal[i]) h[i] = math.min(h[i], e[i]);
             }
+            // F1 (owner 2026-12-14, "NVDB wins"): where NVDB 67 has the tube, its surveyed road height is the floor; between and beyond
+            // the matched samples the model is shifted by the interpolated difference (portals held), so the floor joins it smoothly.
+            if (NetworkTubes && nvdb != null && nvdb.Runs.Count > 0) ApplyNvdb(nvdb, wayParts, pos, isPortal, portalY, ground, h, adj);
             // Under a road crossing over the tube (over: per tube way, Bridges.UnderPasses of the roads crossing it): the crown at least
             // UnderpassRoof under that road's ground over the road's width, reached at SubseaGrade from there; portals too (the ground at
             // an underpass's portals is the embankment it passes through, so they move down and the approaches follow in the fit).
@@ -257,6 +262,125 @@ namespace Rally.Roads
             }
             return result;
         }
+
+        /// <summary>A tube sample takes an NVDB 67 run's height when the run passes within this distance (m) …</summary>
+        public const double NvdbMatch = 8;
+        /// <summary>… and its direction is within this angle (degrees) of the tube's.</summary>
+        public const double NvdbAngle = 30;
+        /// <summary>A vertex more than this far (m, along the runs) from a run's free end is inside the surveyed tube: no portal (F2).</summary>
+        public const double NvdbInside = 15;
+        /// <summary>A portal takes NVDB's height when it is within this of the ground model's portal height (m); else the run is another tube.</summary>
+        public const double NvdbPortalTol = 5;
+
+        static void ApplyNvdb(NvdbTubes nvdb, List<(RoadWay way, List<int> idx, List<double> st)> wayParts, List<double2> pos, List<bool> isPortal, List<double> portalY,
+            Func<Utm33, float> ground, double[] h, List<List<(int to, double len)>> adj)
+        {
+            int total = h.Length;
+            var z = new double[total];
+            for (int i = 0; i < total; i++) z[i] = double.NaN;
+            foreach (var (way, idx, st) in wayParts)
+            {
+                double prev = double.NaN;
+                for (int k = 0; k < idx.Count; k++)
+                {
+                    int i = idx[k];
+                    var dir = pos[idx[math.min(k + 1, idx.Count - 1)]] - pos[idx[math.max(k - 1, 0)]];
+                    double zi = nvdb.HeightAt(pos[i], dir, double.IsNaN(prev) ? h[i] : prev);
+                    if (!double.IsNaN(zi)) { z[i] = double.IsNaN(z[i]) ? zi : math.min(z[i], zi); prev = zi; }
+                }
+                // A lone sample more than 2 m off both matched neighbours picked another tube (stacked tubes, a ramp): dropped.
+                for (int k = 1; k + 1 < idx.Count; k++)
+                {
+                    double a = z[idx[k - 1]], b = z[idx[k]], c = z[idx[k + 1]];
+                    if (!double.IsNaN(a) && !double.IsNaN(b) && !double.IsNaN(c) && math.abs(b - a) > 2 && math.abs(b - c) > 2) z[idx[k]] = double.NaN;
+                }
+            }
+            // Portals: NVDB's height where it agrees with the ground model's portal height (the approach is graded to it in the fit).
+            var src = new double[total]; var val = new double[total];
+            for (int i = 0; i < total; i++) { src[i] = double.PositiveInfinity; val[i] = 0; }
+            for (int i = 0; i < total; i++)
+            {
+                if (isPortal[i])
+                {
+                    if (!double.IsNaN(z[i]) && math.abs(z[i] - portalY[i]) < NvdbPortalTol) { portalY[i] = z[i]; h[i] = z[i]; }
+                    src[i] = 0; val[i] = 0;
+                }
+                else if (!double.IsNaN(z[i])) { src[i] = 0; val[i] = z[i] - h[i]; }
+            }
+            // The difference along each way: linear between fixed samples, beyond them the nearest fixed sample's along the tubes.
+            var near = Nearest(adj, src, val);
+            var c2 = new double[total];
+            for (int i = 0; i < total; i++) c2[i] = near[i];
+            foreach (var (way, idx, st) in wayParts)
+            {
+                int last = -1;
+                for (int k = 0; k < idx.Count; k++)
+                {
+                    if (src[idx[k]] != 0) continue;
+                    if (last >= 0)
+                        for (int j = last + 1; j < k; j++)
+                            c2[idx[j]] = math.lerp(val[idx[last]], val[idx[k]], (st[j] - st[last]) / math.max(1e-9, st[k] - st[last]));
+                    last = k;
+                }
+            }
+            for (int i = 0; i < total; i++) if (!isPortal[i]) h[i] += src[i] == 0 ? val[i] : c2[i];
+        }
+
+        /// <summary>For every sample the value of the nearest source (src 0) along the graph (Dijkstra); 0 where none is reached.</summary>
+        static double[] Nearest(List<List<(int to, double len)>> adj, double[] src, double[] val)
+        {
+            int n = src.Length;
+            var d = new double[n]; var v = new double[n];
+            var heap = new SortedSet<(double d, int i)>();
+            for (int i = 0; i < n; i++) { d[i] = double.PositiveInfinity; if (src[i] == 0) { d[i] = 0; v[i] = val[i]; heap.Add((0, i)); } }
+            while (heap.Count > 0)
+            {
+                var (dk, k) = heap.Min; heap.Remove(heap.Min);
+                foreach (var (to, len) in adj[k])
+                    if (dk + len < d[to]) { if (!double.IsPositiveInfinity(d[to])) heap.Remove((d[to], to)); d[to] = dk + len; v[to] = v[k]; heap.Add((d[to], to)); }
+            }
+            return v;
+        }
+
+        /// <summary>
+        /// Owner 2026-12-14: mines and private service tunnel systems are not drawn. The ways of every tube network (tube ways joined by
+        /// shared nodes) that holds only <c>service</c> / <c>track</c> ways, is at least <see cref="UnderpassMax"/> long (shorter ones are
+        /// underpasses) and has no NVDB 67 run along it (a public road tunnel's own service tubes join its network and stay).
+        /// </summary>
+        public static HashSet<long> DroppedTubes(IEnumerable<RoadWay> ways, NvdbTubes nvdb)
+        {
+            var tubes = new List<RoadWay>();
+            foreach (var w in ways) if (w?.Nodes != null && w.Nodes.Count >= 2 && KindOf(w.Tags) == TunnelKind.Tube && ProfileGrader.LaneSpecFor(w.Tags) != null) tubes.Add(w);
+            var parent = new Dictionary<long, long>(LongKeys.Comparer);
+            long Find(long x) { while (parent.TryGetValue(x, out var p) && p != x) { parent.TryGetValue(p, out var gp); parent[x] = gp; x = p; } return x; }
+            foreach (var w in tubes)
+            {
+                long a = RoadGraph.NodeKey(w.Nodes[0]);
+                if (!parent.ContainsKey(a)) parent[a] = a;
+                foreach (var p in w.Nodes) { long k = RoadGraph.NodeKey(p); if (!parent.ContainsKey(k)) parent[k] = k; long ra = Find(a), rk = Find(k); if (ra != rk) parent[rk] = ra; }
+            }
+            var keep = new HashSet<long>(LongKeys.Comparer); var len = new Dictionary<long, double>(LongKeys.Comparer);
+            foreach (var w in tubes)
+            {
+                long r = Find(RoadGraph.NodeKey(w.Nodes[0]));
+                double l = 0; for (int i = 1; i < w.Nodes.Count; i++) l += math.distance(new double2(w.Nodes[i].E, w.Nodes[i].N), new double2(w.Nodes[i - 1].E, w.Nodes[i - 1].N));
+                len[r] = (len.TryGetValue(r, out var x) ? x : 0) + l;
+                string hw = w.Tag("highway");
+                bool along = false;
+                if (nvdb != null) foreach (var p in w.Nodes) if (nvdb.Near(new double2(p.E, p.N))) { along = true; break; }
+                if (hw != "service" && hw != "track" || along) keep.Add(r);
+            }
+            var dropped = new HashSet<long>(LongKeys.Comparer);
+            foreach (var w in tubes)
+            {
+                long r = Find(RoadGraph.NodeKey(w.Nodes[0]));
+                if (!keep.Contains(r) && len[r] >= UnderpassMax) dropped.Add(w.Id);
+            }
+            return dropped;
+        }
+
+        /// <summary>A tube network shorter than this (m) is an underpass (tasks/plan_20261214_tunnels_audit.md RC1).</summary>
+        public const double UnderpassMax = 60;
 
         /// <summary>Lazy Jacobi sweeps of <see cref="VerticalCurves"/>: a kink is rounded over about ±5 m × √(sweeps / 2) ≈ ±25 m (a Gaussian σ), a corner of 8 % to an R ≈ 800 m vertical curve.</summary>
         public const int CurveSweeps = 50;
@@ -366,6 +490,128 @@ namespace Rally.Roads
             }
             foreach (var w in other.Ways)
                 if (w?.Nodes != null && w.Nodes.Count >= 2 && !have.Contains(w.Id) && Touches(w)) { context.Add(w); have.Add(w.Id); }
+            // The other region's NVDB tube runs and portals too (the same floor whichever region works the network out); by id, sorted.
+            if (data != null && other.TubeRuns != null && other.TubeRuns.Count > 0)
+            {
+                var ids = new HashSet<(long, double, double)>();
+                foreach (var r in data.TubeRuns) ids.Add((r.Id, r.Points[0].x, r.Points[0].y));
+                foreach (var r in other.TubeRuns) if (ids.Add((r.Id, r.Points[0].x, r.Points[0].y))) data.TubeRuns.Add(r);
+                data.TubeRuns.Sort((a, b) => a.Id != b.Id ? a.Id.CompareTo(b.Id) : a.Points[0].x.CompareTo(b.Points[0].x));
+                var have69 = new HashSet<(double, double)>();
+                foreach (var p in data.TubePortals) have69.Add((p.E, p.N));
+                foreach (var p in other.TubePortals) if (have69.Add((p.E, p.N))) data.TubePortals.Add(p);
+            }
+        }
+    }
+}
+
+namespace Rally.Roads
+{
+    /// <summary>
+    /// The NVDB 67 Tunnelløp runs (with heights) and 69 portals of a region, indexed for <see cref="Tunnels.NetworkProfiles"/>: the
+    /// floor height along a tube (F1) and whether a vertex lies inside a surveyed tube, far from where a run meets daylight (F2).
+    /// Heights of −999999 (NVDB: unknown) and runs without heights are left out.
+    /// </summary>
+    public sealed class NvdbTubes
+    {
+        public readonly List<NvdbTubeRun> Runs = new List<NvdbTubeRun>();
+        readonly List<(double2 a, double2 b, double za, double zb, int run, double s0)> segs = new List<(double2, double2, double, double, int, double)>();
+        readonly Dictionary<(int, int), List<int>> grid = new Dictionary<(int, int), List<int>>();
+        readonly List<double2> freeEnds = new List<double2>();
+        readonly List<double2> portals = new List<double2>();
+        const double Cell = 32;
+
+        public NvdbTubes(IEnumerable<NvdbTubeRun> runs, IEnumerable<Utm33> portals69 = null)
+        {
+            if (portals69 != null) foreach (var p in portals69) portals.Add(new double2(p.E, p.N));
+            if (runs == null) return;
+            foreach (var r in runs)
+            {
+                if (r?.Points == null || r.Points.Count < 2) continue;
+                bool ok = true;
+                foreach (var p in r.Points) if (double.IsNaN(p.z) || p.z < -1000 || p.z > 3000) { ok = false; break; }
+                if (!ok) continue;
+                int ri = Runs.Count; Runs.Add(r);
+                double s = 0;
+                for (int i = 0; i + 1 < r.Points.Count; i++)
+                {
+                    var a = r.Points[i].xy; var b = r.Points[i + 1].xy;
+                    int si = segs.Count; segs.Add((a, b, r.Points[i].z, r.Points[i + 1].z, ri, s));
+                    s += math.distance(a, b);
+                    for (int gx = (int)math.floor((math.min(a.x, b.x) - Tunnels.NvdbMatch) / Cell); gx <= (int)math.floor((math.max(a.x, b.x) + Tunnels.NvdbMatch) / Cell); gx++)
+                        for (int gy = (int)math.floor((math.min(a.y, b.y) - Tunnels.NvdbMatch) / Cell); gy <= (int)math.floor((math.max(a.y, b.y) + Tunnels.NvdbMatch) / Cell); gy++)
+                        {
+                            if (!grid.TryGetValue((gx, gy), out var l)) grid[(gx, gy)] = l = new List<int>(2);
+                            l.Add(si);
+                        }
+                }
+            }
+            // A run's end where no run goes on (10 m further out along the run's direction) and that is no branch's end on another run's
+            // line is where the surveyed tube meets daylight (a run split mid-tube goes on in the next one; the run of the other direction
+            // lying on it ends there too).
+            for (int ri = 0; ri < Runs.Count; ri++)
+            {
+                var pts = Runs[ri].Points; int n = pts.Count;
+                foreach (var (e, from) in new[] { (pts[0].xy, pts[1].xy), (pts[n - 1].xy, pts[n - 2].xy) })
+                {
+                    // A branch's end on another run's line (an underground junction): not free either.
+                    bool branch = false;
+                    foreach (var (si, d, t) in Segments(e, 3))
+                    {
+                        var other = Runs[segs[si].run].Points;
+                        if (segs[si].run == ri || math.distance(e, other[0].xy) < 3 || math.distance(e, other[other.Count - 1].xy) < 3) continue;
+                        branch = true; break;
+                    }
+                    if (!branch && !Near(e + 10 * math.normalizesafe(e - from), 3)) freeEnds.Add(e);
+                }
+            }
+        }
+
+        IEnumerable<(int seg, double dist, double t)> Segments(double2 p, double limit)
+        {
+            if (!grid.TryGetValue(((int)math.floor(p.x / Cell), (int)math.floor(p.y / Cell)), out var l)) yield break;
+            foreach (int si in l)
+            {
+                var (a, b, _, _, _, _) = segs[si];
+                var ab = b - a; double len2 = math.lengthsq(ab);
+                double t = len2 > 1e-12 ? math.saturate(math.dot(p - a, ab) / len2) : 0;
+                double d = math.distance(p, a + t * ab);
+                if (d <= limit) yield return (si, d, t);
+            }
+        }
+
+        /// <summary>A run passes within <see cref="Tunnels.NvdbMatch"/>.</summary>
+        public bool Near(double2 p, double limit = Tunnels.NvdbMatch) { foreach (var _ in Segments(p, limit)) return true; return false; }
+
+        /// <summary>
+        /// The surveyed road height at <paramref name="p"/> for a tube heading <paramref name="dir"/> (either way): of the runs within
+        /// <see cref="Tunnels.NvdbMatch"/> and <see cref="Tunnels.NvdbAngle"/>, the one whose height is nearest <paramref name="hint"/>
+        /// (the previous sample's: stacked tubes keep their own run); NaN when none.
+        /// </summary>
+        public double HeightAt(double2 p, double2 dir, double hint)
+        {
+            double best = double.NaN, bestScore = double.PositiveInfinity;
+            double cos = math.cos(math.radians(Tunnels.NvdbAngle));
+            var u = math.normalizesafe(dir);
+            foreach (var (si, d, t) in Segments(p, Tunnels.NvdbMatch))
+            {
+                var sg = segs[si];
+                var v = math.normalizesafe(sg.b - sg.a);
+                if (math.lengthsq(u) > 0 && math.abs(math.dot(u, v)) < cos) continue;
+                double z = math.lerp(sg.za, sg.zb, t);
+                double score = double.IsNaN(hint) || double.IsInfinity(hint) ? d : math.abs(z - hint) + 0.1 * d;
+                if (score < bestScore) { bestScore = score; best = z; }
+            }
+            return best;
+        }
+
+        /// <summary>Inside a surveyed tube: a run within <see cref="Tunnels.NvdbMatch"/>, no free run end within <see cref="Tunnels.NvdbInside"/> and no NVDB 69 portal within 30 m.</summary>
+        public bool Inside(double2 p)
+        {
+            if (!Near(p)) return false;
+            foreach (var e in freeEnds) if (math.distance(e, p) < Tunnels.NvdbInside) return false;
+            foreach (var q in portals) if (math.distance(q, p) < 30) return false;
+            return true;
         }
     }
 }

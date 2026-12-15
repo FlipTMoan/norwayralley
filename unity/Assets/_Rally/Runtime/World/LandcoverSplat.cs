@@ -26,7 +26,7 @@ namespace Rally.World
     /// and latitude: roughly 1100 m at 61 °N falling 75 m per degree north — Norwegian birch limits — so the
     /// Finnmark plateau is bare while Setesdal is wooded; the baked snow line is the midsummer one (Core/SnowLine).
     /// </summary>
-    public static class LandcoverSplat
+    public static partial class LandcoverSplat
     {
         public const byte Open = 0, Forest = 1, Field = 2, Pasture = 3, Water = 4, Wetland = 5, Built = 6, Rock = 7, Scrub = 8, Residential = 9, Glacier = 10;
         /// <summary>Cover texture B channel step: class × 25 (classes 0..10 fit a byte).</summary>
@@ -68,6 +68,7 @@ namespace Rally.World
             var pri = new NativeArray<byte>(res * res, Allocator.Temp, NativeArrayOptions.ClearMemory);
             var leaf = new NativeArray<byte>(res * res, Allocator.Temp, NativeArrayOptions.ClearMemory);   // OSM leaf_type hint
             if (features != null) Rasterize(features.Areas, grid.Origin, cell, res, cls, pri, leaf);    // water and wetland polygons are Areas too
+            if (features != null) RasterizeSights(features.Sights, grid.Origin, cell, res, cls, pri, leaf);   // cliffs, lookouts (LandcoverSplat.Sights.cs)
             for (int j = 0; j < res; j++)
                 for (int i = 0; i < res; i++)
                 {
@@ -80,6 +81,7 @@ namespace Rally.World
                     }
                     byte c = cls[k];
                     var (species, crown) = Trees(c, sr16, dn, leaf[k], i, j, ref c);
+                    if (leaf[k] == ClearMark) ClearLookout(ref c, ref species, ref crown);   // no trees at a lookout (LandcoverSplat.Sights.cs)
                     float x = (i + 0.5f) * cell, y = (j + 0.5f) * cell;
                     float h = grid.SampleCells(x / grid.CellM, y / grid.CellM);
                     float slope = SlopeAt(grid, x, y);

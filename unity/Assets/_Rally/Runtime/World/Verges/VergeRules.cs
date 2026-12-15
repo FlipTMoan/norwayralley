@@ -355,7 +355,8 @@ namespace Rally.World
             bool built = Built(s), rock = s.Cls == LandcoverSplat.Rock;
             float density = rock ? pal.GrassDensity * 0.3f : pal.GrassDensity;
             float mown = built ? 6f : MownBand;
-            float tall = built ? 0f : Forest(s) ? math.min(pal.TallBand, 3f) : pal.TallBand;
+            // heath, scrub and bare rock (OSM natural=heath|scrub|bare_rock|scree, cliffs): short, sparse grass, no tall verge (2026-12-14)
+            float tall = built ? 0f : Forest(s) ? math.min(pal.TallBand, 3f) : rock || s.Cls == LandcoverSplat.Scrub ? math.min(pal.TallBand, 1.5f) : pal.TallBand;
             float r = Rand(lattice, 11);
             float size = 0.8f + 0.4f * Rand(lattice, 12);
             float shade = 0.9f + 0.2f * Rand(lattice, 13);

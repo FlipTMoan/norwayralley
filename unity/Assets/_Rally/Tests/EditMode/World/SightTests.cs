@@ -1,0 +1,210 @@
+using System.Collections.Generic;
+using NUnit.Framework;
+using Rally.Core;
+using Rally.Geo;
+using Rally.World;
+using Unity.Collections;
+using Unity.Mathematics;
+
+namespace Rally.Tests.World
+{
+    /// <summary>The OSM sights (tasks/plan_20261214_osm_features.md): tag reading, the placement rules and one tile's build on a fake world.</summary>
+    public class SightTests
+    {
+        static readonly TileKey Key = new TileKey(TileKind.Coarse, 50, 3300);
+        static Utm33 At(double e, double n) => Key.Origin + new double2(e, n);
+        static Sight Point(SightKind k, Utm33 p, long id = 1, float height = float.NaN) => new Sight { Id = id, Kind = k, Height = height, Points = { p } };
+
+        /// <summary>One straight two-lane road (half 3 m) along N = origin + <see cref="RoadN"/>, ground sloping down east at <see cref="Slope"/>.</summary>
+        sealed class World : ISightWorld, IRoadQuery
+        {
+            public const double RoadN = 1000;
+            public const float Half = 3f;
+            public float Slope;
+            public readonly List<FootprintBox> Boxes = new List<FootprintBox>();
+            public Features FeaturesAt(Utm33 p) => null;
+            public float Ground(Utm33 p) => 100f - Slope * (float)(p.E - Key.Origin.E);
+            public IRoadQuery Roads => this;
+            public void Houses(Bounds25833 b, List<FootprintBox> output) => output.AddRange(Boxes);
+            public int Version => 0;
+            public bool Nearest(Utm33 p, double limit, out RoadHit hit)
+            {
+                double n0 = Key.Origin.N + RoadN, d = math.abs(p.N - n0);
+                hit = new RoadHit { Distance = d, Point = new double2(p.E, n0), Tangent = new double2(1, 0), Half = Half };
+                return d <= limit;
+            }
+            public bool Nearest(Utm33 p, double limit, RoadLayer layer, out RoadHit hit) => Nearest(p, limit, out hit);
+            public bool AnyNear(Utm33 p, double limit) => Nearest(p, limit, out _);
+            public int BridgeSegmentCount => 0;
+            public int TunnelSegmentCount => 0;
+            public void TunnelSegmentsNear(Utm33 p, double radius, List<TunnelPiece> output) { }
+            public void CollectCarveSegments(Bounds25833 b, Utm33 origin, List<CarveSegment> output) { }
+            public void PointsNear(Utm33 p, double radius, List<Utm33> output) { }
+            public double CellSize => 48;
+        }
+
+        static float Edge => World.Half + RoadConstants.ShoulderOf(World.Half);
+
+        [Test]
+        public void HeightsAreReadInMetresAndUnitsOrJunkAreLeftOut()
+        {
+            Assert.AreEqual(120f, SightParse.Metres("120"));
+            Assert.AreEqual(35.5f, SightParse.Metres("35,5"));
+            Assert.AreEqual(80f, SightParse.Metres("80 m"));
+            Assert.IsNaN(SightParse.Metres("300'"));
+            Assert.IsNaN(SightParse.Metres("tall"));
+            Assert.IsNaN(SightParse.Metres(null));
+        }
+
+        [Test]
+        public void TurbineTipHeightBecomesHubHeight_DefaultsWithoutTags()
+        {
+            var t = Point(SightKind.Turbine, At(0, 0), height: 150f); t.Rotor = 112f;
+            Assert.AreEqual(94f, SightRules.HeightOf(t), 0.01f, "tip 150 m with a 112 m rotor: hub 94 m");
+            Assert.AreEqual(SightRules.TurbineHub, SightRules.HeightOf(Point(SightKind.Turbine, At(0, 0))));
+            Assert.AreEqual(SightRules.MastDefault, SightRules.HeightOf(Point(SightKind.Mast, At(0, 0))));
+            Assert.AreEqual(SightRules.MaxTall, SightRules.HeightOf(Point(SightKind.Mast, At(0, 0), height: 900f)), "clamped");
+        }
+
+        [Test]
+        public void AviationLightsOnTurbinesAndFromSixtyMetres()
+        {
+            Assert.IsTrue(SightRules.AviationLight(SightKind.Turbine, 30f));
+            Assert.IsTrue(SightRules.AviationLight(SightKind.Mast, 60f));
+            Assert.IsFalse(SightRules.AviationLight(SightKind.Mast, 59f));
+            Assert.IsFalse(SightRules.AviationLight(SightKind.Lighthouse, 80f), "a lighthouse has its own lamp");
+            Assert.IsFalse(SightRules.AviationLight(SightKind.BusStop, 100f));
+        }
+
+        [Test]
+        public void NearDuplicatesOfOneFamilyKeepTheTaller()
+        {
+            var list = new List<Sight>
+            {
+                Point(SightKind.Mast, At(100, 100), 1, 50f), Point(SightKind.Tower, At(110, 100), 2, 80f),   // one structure, two nodes
+                Point(SightKind.Turbine, At(115, 100), 3),                                                    // another family: kept
+                Point(SightKind.Mast, At(300, 100), 4, 50f),                                                  // far: kept
+                Point(SightKind.BusStop, At(100, 100), 5),                                                    // not tall: not in the list
+            };
+            CollectionAssert.AreEquivalent(new[] { 1, 2, 3 }, SightRules.Deduplicate(list));
+            var same = new List<Sight> { Point(SightKind.Mast, At(0, 0), 7, 40f), Point(SightKind.Mast, At(5, 0), 6, 40f) };
+            CollectionAssert.AreEqual(new[] { 1 }, SightRules.Deduplicate(same), "equal heights: the lower id");
+        }
+
+        [Test]
+        public void EachTileOwnsAPointOnce()
+        {
+            var b = Key.Bounds;
+            Assert.IsTrue(SightRules.Owns(b, Point(SightKind.Mast, At(0, 0))));
+            Assert.IsFalse(SightRules.Owns(b, Point(SightKind.Mast, At(TileScheduler.CoarseSize, 5))), "the east edge belongs to the next tile");
+        }
+
+        [Test]
+        public void BesideTheRoad_OnTheMappedSideOrTheDirectionsRight_BeyondTheShoulder()
+        {
+            var w = new World();
+            // mapped 6 m north of the road (beside it): north side, facing south (the road)
+            w.Nearest(At(500, World.RoadN + 6), 25, out var hit);
+            var s = SightRules.Beside(At(500, World.RoadN + 6), hit, 1f, 0, 1);
+            Assert.AreEqual(Key.Origin.N + World.RoadN + Edge + 1f, s.Pos.N, 1e-3);
+            Assert.AreEqual(math.PI, math.abs(s.Yaw), 1e-3, "faces the road");
+            // on the road's line, direction=forward (the way runs east): the right of travel is south
+            w.Nearest(At(500, World.RoadN), 25, out hit);
+            s = SightRules.Beside(At(500, World.RoadN), hit, 1f, 1, 1);
+            Assert.Less(s.Pos.N, Key.Origin.N + World.RoadN - Edge);
+            s = SightRules.Beside(At(500, World.RoadN), hit, 1f, -1, 1);
+            Assert.Greater(s.Pos.N, Key.Origin.N + World.RoadN + Edge);
+        }
+
+        [Test]
+        public void BuildPutsNothingOnTheRoad_AndFollowsTheShelterRules()
+        {
+            var w = new World();
+            var sights = new List<Sight>();
+            for (int k = 0; k < 40; k++)
+            {
+                var stop = Point(SightKind.BusStop, At(50 + k * 45, World.RoadN + (k % 3 - 1) * 4), 1000 + k);   // on the line and both sides
+                stop.Shelter = k % 2 == 0;
+                stop.ShelterMapped = k % 4 == 0;
+                stop.Direction = k % 5 == 0 ? 1 : 0;
+                sights.Add(stop);
+            }
+            sights.Add(Point(SightKind.Mast, At(400, World.RoadN + 1), 1, 120f));   // mapped on the road: left out
+            sights.Add(Point(SightKind.Mast, At(400, 400), 2, 120f));
+            sights.Add(Point(SightKind.Viewpoint, At(800, World.RoadN + 60), 3));
+            var m = new SightMesh(); var wm = new WaterfallMesh(); var st = new SightStats();
+            SightLayer.Build(Key, sights, w, true, w.Boxes, m, wm, st);
+            Assert.AreEqual(0, st.CountOnRoads(w), "no solids on roads or shoulders");
+            Assert.AreEqual(40, st.Drawn[(int)SightKind.BusStop], "a sign at every stop");
+            Assert.AreEqual(10, st.Shelters, "shelter=yes without a mapped shelter: 20 of 40, half of them mapped");
+            Assert.AreEqual(1, st.Drawn[(int)SightKind.Mast]);
+            Assert.AreEqual(1, st.RoadSkips, "the mast on the road");
+            Assert.AreEqual(1, st.Lights, "a 120 m mast is lit");
+            Assert.AreEqual(1, st.Drawn[(int)SightKind.Viewpoint], "a brown sign at the road");
+            foreach (var (p, _) in st.Placed) Assert.IsTrue(Key.Bounds.Contains(p));
+        }
+
+        [Test]
+        public void AStructureInAMappedBuildingIsLeftToTheHouses_ItsLightKept()
+        {
+            var w = new World();
+            w.Boxes.Add(new FootprintBox { Centre = new double2(Key.Origin.E + 300, Key.Origin.N + 300), HalfLength = 4, HalfWidth = 4 });
+            var st = new SightStats();
+            SightLayer.Build(Key, new List<Sight> { Point(SightKind.Tower, At(300, 300), 9, 70f) }, w, true, w.Boxes, new SightMesh(), new WaterfallMesh(), st);
+            Assert.AreEqual(1, st.HouseSkips);
+            Assert.AreEqual(0, st.Drawn[(int)SightKind.Tower]);
+            Assert.AreEqual(1, st.Lights);
+        }
+
+        [Test]
+        public void AWaterfallOnASlopeIsDrawn_OnFlatGroundItIsNot()
+        {
+            var fall = Point(SightKind.Waterfall, At(300, 300), 5); fall.Dir = 90f;   // flowing east, downhill
+            var w = new World { Slope = 0.5f };
+            var st = new SightStats(); var wm = new WaterfallMesh();
+            SightLayer.Build(Key, new List<Sight> { fall }, w, true, w.Boxes, new SightMesh(), wm, st);
+            Assert.AreEqual(1, st.Drawn[(int)SightKind.Waterfall]);
+            Assert.Greater(wm.Vertices, 8);
+            w.Slope = 0f;
+            st = new SightStats(); wm = new WaterfallMesh();
+            SightLayer.Build(Key, new List<Sight> { fall }, w, true, w.Boxes, new SightMesh(), wm, st);
+            Assert.AreEqual(0, st.Drawn[(int)SightKind.Waterfall]);
+        }
+
+        [Test]
+        public void TallOnlyTilesSkipTheNearThings()
+        {
+            var w = new World();
+            var st = new SightStats();
+            var list = new List<Sight> { Point(SightKind.BusStop, At(100, World.RoadN + 6), 1), Point(SightKind.Turbine, At(500, 500), 2) };
+            SightLayer.Build(Key, list, w, false, w.Boxes, new SightMesh(), new WaterfallMesh(), st);
+            Assert.AreEqual(0, st.Signs);
+            Assert.AreEqual(1, st.Drawn[(int)SightKind.Turbine]);
+        }
+
+        [Test]
+        public void CliffsBecomeRock_LookoutsAreClearedOfTrees()
+        {
+            const int res = 64; const float cell = 16f;
+            var origin = new Utm33(100000, 6600000);
+            var cls = new NativeArray<byte>(res * res, Allocator.Temp);
+            var pri = new NativeArray<byte>(res * res, Allocator.Temp);
+            var leaf = new NativeArray<byte>(res * res, Allocator.Temp);
+            for (int k = 0; k < res * res; k++) { cls[k] = LandcoverSplat.Forest; pri[k] = 1; }
+            cls[10 * res + 40] = LandcoverSplat.Water; pri[10 * res + 40] = 9;
+            var cliff = new Sight { Kind = SightKind.Cliff, Points = { origin + new double2(8, 168), origin + new double2(1000, 168) } };   // row 10
+            var view = new Sight { Kind = SightKind.Viewpoint, Points = { origin + new double2(520, 520) } };
+            LandcoverSplat.RasterizeSights(new List<Sight> { cliff, view }, origin, cell, res, cls, pri, leaf);
+            Assert.AreEqual(LandcoverSplat.Rock, cls[10 * res + 20], "on the cliff");
+            Assert.AreEqual(LandcoverSplat.Water, cls[10 * res + 40], "water stays water");
+            Assert.AreEqual(LandcoverSplat.Forest, cls[20 * res + 20], "away from the cliff");
+            Assert.AreEqual(LandcoverSplat.Built, cls[32 * res + 32], "the lookout's core");
+            Assert.AreEqual(LandcoverSplat.ClearMark, leaf[32 * res + 34], "the clear ring");
+            Assert.AreEqual(LandcoverSplat.Forest, cls[32 * res + 34], "ring outside the core keeps its class until the trees are cleared");
+            byte c = LandcoverSplat.Forest; int sp = LandcoverSplat.SpeciesSpruce; float crown = 0.7f;
+            LandcoverSplat.ClearLookout(ref c, ref sp, ref crown);
+            Assert.AreEqual(0f, crown); Assert.AreEqual(LandcoverSplat.Pasture, c);
+            cls.Dispose(); pri.Dispose(); leaf.Dispose();
+        }
+    }
+}

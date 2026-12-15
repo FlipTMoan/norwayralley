@@ -21,6 +21,9 @@ CELL = 8192
 # sign's). Measured on the speed limits 2026-12-08: the full surveyed lines with heights made 105 alone 101 MB;
 # 1 m + no heights is 31 % of that.
 LINE_SIMPLIFY_M = 1.0
+# Line types that keep their surveyed heights (Unity reads them, 2026-12-14): 67 Tunnelløp, the road's height through a tube
+# (Rally.Roads.Tunnels.NvdbFloor). Simplified at 1 m in plan like the others; each kept vertex keeps its own height.
+Z_LINE_TYPES = {67}
 # Properties both games read (unity/Assets/_Rally/Runtime/Geo/Signs/*.cs, legacy-js/src/signs.js, roads.js).
 KEEP_PROPS = {9527, 1894, 1958, 1147, 11583, 2021, 1883, 1874, 1272, 1216, 3895, 10020, 1338, 9522, 5128, 7570, 1273,
               1875, 9519, 9520, 5530, 1970, 1714, 1271, 1910, 5556, 9800, 5555, 9537}
@@ -164,8 +167,8 @@ def bake_type(type_id, raw_dir, work, keep):
     # Point layers keep heights; line / area layers are simplified and flat (decided by what most of the type's objects are).
     everyone_list = list({o.id: o for objs in by_cell.values() for o in objs}.values())
     points = sum(1 for o in everyone_list if o.gtype == gtnd.POINT)
-    zq = 0.1 if points * 2 >= len(everyone_list) else 0
-    if not zq:
+    zq = 0.1 if points * 2 >= len(everyone_list) or type_id in Z_LINE_TYPES else 0
+    if not zq or type_id in Z_LINE_TYPES:
         import shapely
         for o in everyone_list:
             parts = []
@@ -173,9 +176,12 @@ def bake_type(type_id, raw_dir, work, keep):
                 if len(pts) > 2:
                     g = shapely.LineString([(p[0], p[1]) for p in pts]).simplify(LINE_SIMPLIFY_M, preserve_topology=False)
                     new = [tuple(c) for c in g.coords]
+                    if type_id in Z_LINE_TYPES:   # the kept vertices are original ones: take their heights back
+                        zs = {(p[0], p[1]): p[2] for p in pts}
+                        new = [(c[0], c[1], zs.get((c[0], c[1]))) for c in new]
                     if o.gtype not in gtnd.ROLED or len(new) >= 4:
                         pts = new
-                parts.append((role, [(p[0], p[1]) for p in pts]))
+                parts.append((role, [tuple(p) if zq else (p[0], p[1]) for p in pts]))
             o.parts = parts
     d = os.path.join(work, "pieces", str(type_id))
     os.makedirs(d, exist_ok=True)

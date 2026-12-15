@@ -75,6 +75,8 @@ namespace Rally.Geo
         public List<Waterway> Waterways = new List<Waterway>();
         public List<PowerLine> PowerLines = new List<PowerLine>();
         public List<Fence> Fences = new List<Fence>();
+        /// <summary>The OSM sights of the bundle's <c>poi</c> group (bake_poi.py, 2026-12-14; Geo/Osm/Sights.cs); empty without it.</summary>
+        public List<Sight> Sights = new List<Sight>();
     }
 
     public interface IFeatureSource

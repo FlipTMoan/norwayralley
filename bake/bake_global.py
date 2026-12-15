@@ -6,6 +6,8 @@ The bundle's manifest and its Norway-wide file (tasks/plan_20261208_bundled_data
                             group dem = bake_terrain.py's .gtdm cells, group far = its 64 km far tiles, I_J = cell // 8,
                             group farice = bake_farice.py's glacier cover on the far tiles,
                             group wildlife = bake_wildlife.py's areas file, its one key "areas" not a cell)
+                            group poi = bake_poi.py's OSM scenery points and lines (layer osmf, 2026-12-14: viewpoints, wind
+                            turbines, masts, towers, lighthouses, dams, waterfalls, cliffs, bus stops; OpenStreetMap, ODbL)
   data/global/global.gtnd   layers that are small enough to load whole at start, from the NVDB pages:
                               nvdb777 National Tourist Routes (Turistveg), lines
                               nvdb770 ferry connections (Ferjesamband), lines
@@ -103,7 +105,7 @@ def stamps(out):
     """
     import hashlib
     out_stamps = {}
-    for folder in ("nvdb", "osm", "roads", "dem", "far", "farice", "wildlife", "dict", "global"):
+    for folder in ("nvdb", "osm", "roads", "poi", "dem", "far", "farice", "wildlife", "dict", "global"):
         files = sorted(glob.glob(os.path.join(out, folder, "*.*")))
         if not files:
             continue
@@ -118,7 +120,7 @@ def stamps(out):
 
 def manifest(raw, out):
     groups = {}
-    for group in ("nvdb", "osm", "roads"):
+    for group in ("nvdb", "osm", "roads", "poi"):   # poi: bake_poi.py (2026-12-14), OSM scenery points and lines
         files = sorted(glob.glob(os.path.join(out, group, "*.gtnd")))
         if not files:
             continue

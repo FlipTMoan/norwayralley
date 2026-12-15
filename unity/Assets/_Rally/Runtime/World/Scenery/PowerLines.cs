@@ -24,9 +24,9 @@ namespace Rally.World
         readonly static List<float2> pts = new List<float2>();
         readonly static List<float2> across = new List<float2>();
 
-        public static void Build(Features f, Utm33 tileOrigin, float size, List<PowerPole> poles, List<WireSpan> wires)
+        public static void Build(Features f, Utm33 tileOrigin, float size, List<PowerPole> poles, List<WireSpan> wires, List<CarveSegment> roads = null)
         {
-            var e = Steps(f, tileOrigin, size, poles, wires);
+            var e = Steps(f, tileOrigin, size, poles, wires, roads);
             while (e.MoveNext()) { }
         }
 
@@ -34,10 +34,12 @@ namespace Rally.World
         const int PolesPerStep = 120;
 
         /// <summary><see cref="Build"/> in steps of about <see cref="PolesPerStep"/> mapped and added poles (SceneryLayer runs ~1.5 ms of steps a frame); the same result.</summary>
-        public static IEnumerator Steps(Features f, Utm33 tileOrigin, float size, List<PowerPole> poles, List<WireSpan> wires)
+        public static IEnumerator Steps(Features f, Utm33 tileOrigin, float size, List<PowerPole> poles, List<WireSpan> wires, List<CarveSegment> roads = null)
         {
-            poles.Clear(); wires.Clear();
+            poles.Clear(); wires.Clear(); placed.Clear();
             if (f?.PowerLines == null) yield break;
+            index.Set(roads);
+            yield return null;
             int work = 0;
             foreach (var line in f.PowerLines)
             {
@@ -45,6 +47,16 @@ namespace Rally.World
                 if (line.Points == null || line.Points.Count < 2) continue;
                 bool tower = SceneryRules.IsTransmission(line.Kind);
                 Poles(line.Points, tileOrigin, tower, pts, across);
+                if (roads != null && roads.Count > 0) OffRoads(pts, across, tower, index);
+                // One tower for two lines (owner 2026-12-14): a pole within SharedPole of another line's pole is that pole, wires and all.
+                shared.Clear();
+                for (int i = 0; i < pts.Count; i++)
+                {
+                    bool same = false;
+                    foreach (var q in placed) if (math.distancesq(q, pts[i]) < SharedPole * SharedPole) { pts[i] = q; same = true; break; }
+                    shared.Add(same);
+                }
+                for (int i = 0; i < pts.Count; i++) if (!shared[i]) placed.Add(pts[i]);
                 work += pts.Count;
                 float h = tower ? SceneryRules.LineHeight - SceneryRules.LineWireDrop : SceneryRules.MinorHeight + SceneryRules.MinorWireDrop;
                 var offsets = tower ? SceneryRules.LineConductors : SceneryRules.MinorConductors;
@@ -52,7 +64,7 @@ namespace Rally.World
                 {
                     if ((i & 255) == 255) yield return null;   // a long line through the tile (hundreds of km of pylons)
                     if (!Inside(pts[i], size)) continue;
-                    poles.Add(new PowerPole { Pos = pts[i], Across = across[i], Tower = tower });
+                    if (!shared[i]) poles.Add(new PowerPole { Pos = pts[i], Across = across[i], Tower = tower });
                     if (i + 1 >= pts.Count) continue;
                     float span = math.distance(pts[i], pts[i + 1]);
                     if (span < 1f) continue;
@@ -65,6 +77,90 @@ namespace Rally.World
                             Ha = h, Hb = h, Sag = sag, Radius = tower ? 0.016f : 0.007f, Segments = segs, Colour = Conductor,
                         });
                 }
+            }
+        }
+
+        /// <summary>The ground roads (no deck, tunnel or stream) of a power tile in 32 m cells, each segment in every cell its flat band + 1 m reaches.</summary>
+        public sealed class RoadIndex
+        {
+            public readonly List<CarveSegment> Segs = new List<CarveSegment>();
+            public readonly Dictionary<(int, int), List<int>> Grid = new Dictionary<(int, int), List<int>>();
+            const float Cell = 32;
+            public static (int, int) CellOf(float2 p) => ((int)math.floor(p.x / Cell), (int)math.floor(p.y / Cell));
+            public void Set(List<CarveSegment> roads)
+            {
+                Segs.Clear(); Grid.Clear();
+                if (roads == null) return;
+                foreach (var sg in roads)
+                {
+                    if ((sg.Flags & (CarveSegment.Layer | RoadBody.Stream)) != 0) continue;
+                    int si = Segs.Count; Segs.Add(sg);
+                    float r = sg.HalfWidth + RoadClear;
+                    var lo = math.min(sg.A, sg.B) - r; var hi = math.max(sg.A, sg.B) + r;
+                    for (int x = (int)math.floor(lo.x / Cell); x <= (int)math.floor(hi.x / Cell); x++)
+                        for (int y = (int)math.floor(lo.y / Cell); y <= (int)math.floor(hi.y / Cell); y++)
+                        {
+                            if (!Grid.TryGetValue((x, y), out var l)) Grid[(x, y)] = l = new List<int>(4);
+                            l.Add(si);
+                        }
+                }
+            }
+        }
+        readonly static RoadIndex index = new RoadIndex();
+        readonly static List<float2> placed = new List<float2>();
+        readonly static List<bool> shared = new List<bool>();
+
+        /// <summary>Poles of different lines closer than this (m) are one pole (<see cref="Steps"/>).</summary>
+        public const float SharedPole = 3f;
+        /// <summary>A pole's feet keep this far (m) off a road's flat band (<see cref="OffRoads"/>).</summary>
+        public const float RoadClear = 1f;
+        /// <summary>A pole on a road slides along the line at most this share of its shorter span; further: no pole there.</summary>
+        public const float MaxSlide = 0.25f;
+
+        /// <summary>Whether a pole's feet (an H-pole's two legs, a tower's two legs at the beam's ends) stand within <see cref="RoadClear"/> of a road's flat band (tile-local ground segments).</summary>
+        public static bool OnRoad(float2 pos, float2 across, bool tower, RoadIndex roads)
+        {
+            float half = (tower ? SceneryRules.LineBeam : SceneryRules.MinorLegs) / 2;
+            for (int k = -1; k <= 1; k += 2)
+            {
+                var foot = pos + across * (k * half);
+                if (!roads.Grid.TryGetValue(RoadIndex.CellOf(foot), out var list)) continue;
+                foreach (int si in list)
+                {
+                    var sg = roads.Segs[si];
+                    var ab = sg.B - sg.A; float l2 = math.lengthsq(ab);
+                    float t = l2 > 1e-6f ? math.saturate(math.dot(foot - sg.A, ab) / l2) : 0;
+                    if (math.distance(foot, sg.A + t * ab) < sg.HalfWidth + RoadClear) return true;
+                }
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// Owner 2026-12-14, "pylons must not stand in the middle of roads": a pole whose feet are on a road slides along the line (towards
+        /// either neighbour, 1 m steps, at most <see cref="MaxSlide"/> of the span) to the nearest free spot, a mapped vertex too (the line
+        /// keeps its course, not the pole); none: the pole is left out and its neighbours carry one longer span.
+        /// </summary>
+        public static void OffRoads(List<float2> pts, List<float2> across, bool tower, RoadIndex roads)
+        {
+            for (int i = 0; i < pts.Count; i++)
+            {
+                if (!OnRoad(pts[i], across[i], tower, roads)) continue;
+                float2 p = pts[i];
+                float2 toPrev = i > 0 ? pts[i - 1] - p : 0, toNext = i + 1 < pts.Count ? pts[i + 1] - p : 0;
+                // A pole left with no neighbour (the others removed) has no span to slide along: reach 0, it goes. float.MaxValue here made
+                // the 1 m steps run until d + 1 == d (16.7 km) and then forever: the Tryvann preview hung 4 h (2026-12-14).
+                float reach = i == 0 && pts.Count == 1 ? 0f : MaxSlide * math.min(i > 0 ? math.length(toPrev) : float.MaxValue, i + 1 < pts.Count ? math.length(toNext) : float.MaxValue);
+                bool moved = false;
+                for (float d = 1; d <= reach && !moved; d += 1)
+                    foreach (var dir in new[] { toPrev, toNext })
+                    {
+                        if (math.lengthsq(dir) < 1e-6f) continue;
+                        var q = p + math.normalize(dir) * d;
+                        if (OnRoad(q, across[i], tower, roads)) continue;
+                        pts[i] = q; moved = true; break;
+                    }
+                if (!moved) { pts.RemoveAt(i); across.RemoveAt(i); i--; }
             }
         }
 
