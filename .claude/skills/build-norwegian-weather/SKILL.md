@@ -5,9 +5,16 @@ description: Add Norwegian weather and seasons to Grand Tour Norway - rain on th
 
 # Weather and seasons
 
-There is no weather or season system yet (2026-12-08): plan it first in `tasks/plan_<yyyymmdd>_weather.md`, with
-the owner deciding scope. The light is already latitude- and date-aware (`Presentation/SkyAndTime.cs`: low sun,
-long dusk, polar night north of ~66.5° N, midnight sun in summer).
+_Updated 2026-12-16 (rules cleanup: what exists now; canonical home of the snow rules)._
+
+What exists (2026-12-16): weather from MET Norway / season climate / the player's choice (`Core/Weather.cs` WeatherState,
+`GameController.Weather`, SETTINGS WEATHER, `&w=`); clouds and fog in `SkyAndTime` / `SceneLook`; falling rain, sleet and snow
+(`Core/Precipitation.cs`, `Presentation/PrecipitationView.cs`); ground fog (`Core/GroundFog`); the season's snow cover, snow line,
+leaf season and tree snow (`GameController.Snow`, `World/Shaders/SnowSeason.hlsl`); winter roads by maintenance class and wet /
+winter asphalt (`Core/WinterRoads`, `GameController.RoadsideWinter`, Rally/Road); snow poles and snowbanks
+(`Roads/RoadsideWinter*`). Not yet: lens / windscreen drops and wipers (below), weather in the road grip (`WinterRoads.At` takes
+date and place only). The light is latitude- and date-aware (`Presentation/SkyAndTime.cs`). Plan new parts in
+`tasks/plan_<yyyymmdd>_weather.md`; `tasks/plan_20261209_seasons_daylight_weather.md` is the existing plan.
 
 ## What Norwegian weather should feel like
 
@@ -55,21 +62,24 @@ A bright contrast edge behind a bead bends locally and stays sharp on dry glass;
 screen; idle vs 100 km/h vs a tunnel; wide and portrait. A dry frame equals the unprocessed scene. Same weather in two
 clients of one room. Frame time on WebGL 2.
 
-## Car never under snow (owner rule, 2026-12-15)
+## Snow on and beside the road (canonical: car never under snow, banks run on)
 
-The car must never be hidden by or sink into drawn snow. On every drivable surface (road, shoulder, junction mouth and fillets,
-car park, bridge deck, frozen lake) drawn snow stands at most a few cm (5 cm) over the car's physical ground (`TileWorld.HeightAt`,
-the collider). Snowbanks (`RoadsideWinterLayer`, lifted by `Rally/Roadside`'s vertex shader), plowed piles and snow poles stand only
-outside road + shoulder (`RoadConstants.FlatHalf`) and off every other drivable surface (the layer's `onDrivable` check:
-`GameController.OnDrivable`). Off road, drawn snow depth must match how far the car sinks - today snow is colour only on the
-terrain, so the car rides on top; any future snow displacement (shader lift, snow mesh) must move the car's ground with it.
-Survey before "done" on any snow, bank, pole or road-edge change: `PreviewShots -previewSnow` (editor audit
-`Editor/PreviewSnow.cs`, add `-previewSnowShots` for the chase/seat shots too: samples every built bank at its worst lift against the car's ground on drivable surfaces) in the 13
-survey areas in January (`&t=2027-01-20T12:00`); `car_under_drawn_snow` and `on a drivable surface` (poles) must be 0. The banks must still run on (owner 2026-12-16): they break only
-at a side road's, exit's or driveway's mouth (its width + 2 m) and at junction surfaces, car parks, other roads and decks; watch the
-survey's `bank continuity` line (coverage %, unexplained gaps) and never trade continuity for the 0 by deleting banks. Test:
-`RoadsideWinterTests.CarNeverUnderDrawnSnow_BankRisesOnlyOutsideEveryDrivableSurface`. Note: a car that vanishes in summer too is
-a stacked road surface, not snow (`check-road-surface-norms`).
+Owner rules 2026-12-15 (car under snow at 61.15621, 10.41110) and 2026-12-16 (Lærdal banks in pieces):
+- **Car never under snow.** On every drivable surface (road, shoulder, junction mouth and fillets, car park, bridge deck, frozen
+  lake) drawn snow stands at most 5 cm over the car's physical ground (`TileWorld.HeightAt`, the collider). Off road the terrain's
+  snow is colour only, so the car rides on top; any future snow displacement must move the car's ground with it.
+- **Banks and poles off the road.** Snowbanks (`RoadsideWinter.Banks`, raised by Rally/Roadside's vertex shader), plowed piles and
+  snow poles stand only outside road + shoulder (`RoadConstants.FlatHalf`) and off every other drivable surface
+  (`GameController.OnDrivable`), outside the network's wider band.
+- **Banks run on.** They continue across run ends (tile edges, lane changes, way joins) and undrawn-path nodes, and open only at a
+  drawn side road's, exit's or driveway's mouth (its flat half + `MouthMargin` 2 m, at most `BankClear` 9 m), at junction surfaces,
+  car parks, other roads, bridges, tunnels and galleries. The old 9 m gap at every node is gone. Never trade continuity for the 0
+  by deleting banks.
+- **Survey** before "done" on any snow, bank, pole, road-edge or car-ground change: `PreviewShots -previewSnow` (`Editor/PreviewSnow.cs`;
+  `-previewSnowShots` adds chase / seat shots) in the 13 survey areas in January (`&t=2027-01-20T12:00`): `car_under_drawn_snow` and
+  poles `on a drivable surface` must be 0; watch the `bank continuity` line (coverage %, unexplained gaps). Tests:
+  `RoadsideWinterTests.CarNeverUnderDrawnSnow_BankRisesOnlyOutsideEveryDrivableSurface`, `BanksRunOnAcrossAWayJoin…`,
+  `BankStandsOutsideTheNetworksWiderBand…`. A car that vanishes in summer too is a stacked road surface (`check-road-surface-norms`).
 
 ## Project rules
 

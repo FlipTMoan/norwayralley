@@ -5,6 +5,8 @@ description: Texture and colour Norway's ground in Grand Tour Norway - forest fl
 
 # Norwegian landscape surfaces
 
+_Updated 2026-12-16 (rules cleanup: canonical home of no holes and full-width rivers; snow moved to build-norwegian-weather)._
+
 Every surface needs a physical reason that comes from data or from the terrain itself, sampled in the **same world
 coordinates** the car, water and placement use (EPSG:25833 via `Core/Coords.cs`, floating origin). Nothing in the
 look may depend on tile order or what else has loaded (lessons 2026-11-14).
@@ -28,7 +30,7 @@ rock), Kartverket N50 land cover. Plan them in `tasks/`; bake through `bake/` li
   hundred metres in Finnmark and on the outer coast. Mountain birch forms the last belt; spruce dominates
   Østlandet/Trøndelag lowlands, pine on poor/dry soils and rock.
 - **Above the tree line**: heath (dwarf birch, heather, lichen — pale grey-green), bare rock and scree on steep
-  ground, snow fields lingering in hollows and north faces well into summer. Snow line from `LandcoverSplat.SnowLine(lat)`.
+  ground, snow fields lingering in hollows and north faces well into summer. Snow line from `Core/SnowLine` (by season; `LandcoverSplat.SnowLine(lat)` is its summer value).
 - **Coast**: bare smoothed rock (svaberg) at the shore, seaweed/dark band in the tidal zone, no beach sand except
   where OSM says so. Fjords: steep sides, water right against rock or a narrow road shelf.
 - **Farmland**: green leys, yellow grain on Østlandet/Trøndelag in late summer, stone heaps and fence lines.
@@ -50,8 +52,8 @@ on steep banks and rock faces where a top-down projection stretches.
 ## Weather and season
 
 Wet ground darkens and gets glossier; snow settles on up-facing, exposed ground, thinner on roads and under spruce.
-Keep a persistent coverage value so snowfall can stop while snow stays. There is no weather/season system yet — see the
-`build-norwegian-weather` skill; plan first.
+Keep a persistent coverage value so snowfall can stop while snow stays. The season's snow cover and snow line exist
+(`GameController.Snow`, `SnowSeason.hlsl`); weather and its state: `build-norwegian-weather`.
 
 ## Check at both distances
 
@@ -61,21 +63,19 @@ outlines, sparkling gravel, grass on cliffs, trees above the tree line, snow bel
 `PreviewShots -previewNoCompute`). Keep legacy-js's vertex-coloured retro ground (`src/landcover.js`, `src/terrain.js`)
 consistent in *colour meaning* only.
 
-## Car never under snow (owner rule, 2026-12-15)
+## No holes in the ground (owner rule, 2026-12-15; canonical)
 
-The car must never be hidden by or sink into drawn snow. On every drivable surface (road, shoulder, junction mouth and fillets,
-car park, bridge deck, frozen lake) drawn snow stands at most a few cm (5 cm) over the car's physical ground (`TileWorld.HeightAt`,
-the collider). Snowbanks (`RoadsideWinterLayer`, lifted by `Rally/Roadside`'s vertex shader), plowed piles and snow poles stand only
-outside road + shoulder (`RoadConstants.FlatHalf`) and off every other drivable surface (the layer's `onDrivable` check:
-`GameController.OnDrivable`). Off road, drawn snow depth must match how far the car sinks - today snow is colour only on the
-terrain, so the car rides on top; any future snow displacement (shader lift, snow mesh) must move the car's ground with it.
-Survey before "done" on any snow, bank, pole or road-edge change: `PreviewShots -previewSnow` (editor audit
-`Editor/PreviewSnow.cs`, add `-previewSnowShots` for the chase/seat shots too: samples every built bank at its worst lift against the car's ground on drivable surfaces) in the 13
-survey areas in January (`&t=2027-01-20T12:00`); `car_under_drawn_snow` and `on a drivable surface` (poles) must be 0. The banks must still run on (owner 2026-12-16): they break only
-at a side road's, exit's or driveway's mouth (its width + 2 m) and at junction surfaces, car parks, other roads and decks; watch the
-survey's `bank continuity` line (coverage %, unexplained gaps) and never trade continuity for the 0 by deleting banks. Test:
-`RoadsideWinterTests.CarNeverUnderDrawnSnow_BankRisesOnlyOutsideEveryDrivableSurface`. Note: a car that vanishes in summer too is
-a stacked road surface, not snow (`check-road-surface-norms`).
+No holes anywhere: an unknown height is NaN (skip, wait, or blend over what is known), never 0 ("the sea"); road ground is held
+loaded for the whole build and a read of a missing tile is counted; a carve is never deeper than the feature drawn in it and is
+always covered (water surface, road, tube); no gaps at tile/LOD seams. A river bed lowered under water has that water drawn:
+flowing water areas that run down a valley are drawn **full width** down the slope (`Water.AddSloped`; this replaced the
+2026-12-09 rule that left sloped areas to their centre-line ribbons, lessons 2026-12-15). Survey before "done" on any terrain,
+carve, water, road-ground or streaming change: `PreviewShots -previewPits` (`Editor/PreviewPits.cs`, `pits.txt`: drawn ground
+> 3 m under both the natural DTM and any water over it, outside tunnels, decks and road cut slopes) in the 13 survey areas + the
+reported spots; the target is 0 (open 2026-12-16: small holes remain in every area, and the Tretten wedges are not detected;
+`tasks/test_spots.md`).
+
+Snow on roads and the car: `build-norwegian-weather` ("Snow on and beside the road").
 
 ## Project rules
 
@@ -84,12 +84,3 @@ rules (`Tests/EditMode/World`). Update `unity/README-world.md` ("Trees and groun
 CHANGES. Never `git add -A`. More: `.claude/skills/README.md#project-rules`.
 
 _Adapted from `texture-3d-game-landscapes` in MengTo/Skills, MIT © 2026 Meng To — see `.claude/skills/LICENSES/`._
-
-## No holes in the ground (owner rule, 2026-12-15)
-
-No holes anywhere: an unknown height is NaN (skip, wait, or blend over what is known), never 0 ("the sea"); a carve is never
-deeper than the feature drawn in it and is always covered (water surface, road, tube); no gaps at tile/LOD seams. A river bed
-lowered under water must have that water drawn (a sloped river area is drawn down its valley, `Water.AddSloped`). Survey before
-"done" on any terrain, carve, water, road-ground or streaming change: `PreviewShots -previewPits` (`Editor/PreviewPits.cs`, writes
-`pits.txt`: drawn ground > 3 m under both the natural DTM and any water over it, outside tunnels, decks and road cut slopes) in the
-13 survey areas + the reported spots; `pits` must be 0.

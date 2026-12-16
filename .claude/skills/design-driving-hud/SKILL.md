@@ -5,6 +5,8 @@ description: Design and implement Grand Tour Norway's HUD and overlays (Unity UI
 
 # Driving HUD
 
+_Updated 2026-12-16 (rules cleanup: the red X rule has its home here)._
+
 Lay out on real frames, not mockups: a bright snowfield under a white sky, dark spruce forest, a fjord with sun
 glare, a lit town at dusk. A panel that reads on one must read on all four.
 
@@ -26,6 +28,10 @@ edge line to separate it from snow or sky. Text at native density. Norwegian tou
 E/Rv/Fv sign styles (green E-road plate, `SignCatalog` colours) for the current road, place names from
 Kartverket stedsnavn, metric units, 24 h clock, `km/t` only if the owner wants Norwegian labels (the game's UI is
 English).
+
+**Every popup has a red X** (owner rule 2026-12-15; canonical here): Help, SETTINGS and its panels, CHOOSE ROUTE, TOP 10,
+friends' routes, the LOG panel and any new overlay get a red cross close button that stays in view on a phone (lessons
+2026-12-16: present but off-screen is a failure). Check desktop and phone width.
 
 ## Map and compass on real coordinates
 

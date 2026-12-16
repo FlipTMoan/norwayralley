@@ -5,6 +5,8 @@ description: Make Norwegian towns, villages, farms and countryside read right fr
 
 # Norwegian towns and countryside from the driver's seat
 
+_Updated 2026-12-16 (rules cleanup: placement rules cross-referenced to site-norwegian-structures)._
+
 The world is real: roads from OSM + NVDB, houses from OSM footprints, terrain from Kartverket. You do not lay out a
 town; you make real data *look like the place it is*. Start from one real spot the owner can recognise (a share link
 `?drive=LAT,LON` or `?seed=…`), drive it at the road's real limit with the normal chase camera, and name what is wrong.
@@ -48,7 +50,8 @@ only because it looks nice: if the data has no stop there, there is no shelter t
 - Light at high latitude: a low sun even at noon, long dusk, dark winter afternoons; lit windows and street lights
   matter from mid-afternoon in winter (`Presentation/SkyAndTime.cs`). Vary lit windows so rooflines stay readable.
 - Keep the car's world solid: anything a car can hit needs a collider (`PropColliderPool`, building boxes in
-  `Buildings.cs`) and must not sit on the drawn road (check against `RoadNetwork.Nearest`).
+  `Buildings.cs`) and must not sit on the drawn road or shoulder, nor stand twice in one spot: the rules and their surveys are
+  in `site-norwegian-structures` ("No structures on roads", "No duplicate objects"); house plinths there too.
 - legacy-js keeps its retro low-poly look (`src/buildings.js` families, `src/retro.js`): port *colour and roof
   shares* there only when asked; it reads live services, not the bundle.
 

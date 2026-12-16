@@ -5,6 +5,8 @@ description: Make and keep the road surface of Grand Tour Norway smooth and true
 
 # Road surface: smooth, and built like a Norwegian road
 
+_Updated 2026-12-16 (rules cleanup: snow and holes rules moved to their canonical skills; widths and flat-across stated here)._
+
 Owner, 2026-12-09: "we also need a way to make sure road cover is smooth and follows the road norms, especially at street
 crossings and turns". The road is what the player looks at most and what the car drives on: a 5 cm step makes the car
 jump (see JumpTests, `CarSim.GroundVyLambda`), terrain above the asphalt reads as a bug, and a crossing that no road
@@ -17,7 +19,7 @@ engineer would build breaks the illusion. Smooth and norm-true are measured, not
 - Surface meshes: `RibbonMesh.cs` (ribbons, mitres, crown), `RibbonMesh.Junctions.cs` (junction pieces, kerb radii per
   corner, fillets), `RibbonMesh.Union.cs` (Clipper2 union of clusters, medians), `RibbonMesh.Gaps.cs`, `RoadStubs.cs`,
   `RoadMarkings.cs` (N302), `RoadWidths.cs` (NVDB 838/583 widths).
-- Constants: `Runtime/Core/RoadConstants.cs` (RoadLift, RoadRibbonLift, RoadCrown 0.06 m, CarveMargin, FillRun/CutRun,
+- Constants: `Runtime/Core/RoadConstants.cs` (RoadLift, RoadRibbonLift, RoadCrown 0.06 m lift, OverpassClearance 4.9 m, CarveMargin, FillRun/CutRun,
   EdgeTuck, CarveApron ...).
 - Terrain under the road: `World/TileWorld.cs` carve (CarveSegment, coarse tiles widen by CellM*1.5),
   `World/TerrainTile.cs`, `Geo/Dem/BundleDem.cs` (coarse 20.48 m + generated noise), fine 1 m WCS tiles.
@@ -31,15 +33,15 @@ Values below are the usual design values; where the code differs, write down why
 
 | Item | Norwegian practice (verify in N100) | Check in the game |
 |---|---|---|
-| Cross slope (tverrfall) on straights | about 3 % from the crown (two-lane) or one-sided | crown/side slope of the ribbon; today only a 6 cm crown |
+| Cross slope (tverrfall) on straights | about 3 % from the crown (two-lane) or one-sided | today none: the carriageway is one flat quad between its edges (`RoadCrown` 0.06 m is a flat lift over the shoulder, not a crown; README-world "Banked bends", Not done) |
 | Superelevation (overhøyde) in bends | rises with design speed and falls with radius, rural max about 8 %, built up over a transition | **required** (owner, 2026-12-09): every bend banked towards its inside, see "Banked turns" |
 | Superelevation run-off | the cross slope rotates gradually (over the transition curve), never a step | no twist step between adjacent ribbon rows |
 | Vertical curves | crest/sag radii by design speed: long, smooth; no kinks | grade change per sample; crest radius vs speed (JumpTests crest) |
-| Lane / road width | lanes about 3.0-3.5 m, shoulders by road class; NVDB widths are real | `RoadWidths`, NVDB 838/583 |
+| Lane / road width | lanes about 3.0-3.5 m, shoulders by road class; NVDB widths are real | `RoadWidths`: NVDB 583 Vegbredde / 838, then OSM width/lanes, then norm width by class (owner 2026-11-25; replaces the old fixed 10.5 m / 4.5 m). Never re-widen for playability without asking |
 | Junction corner radius | by design vehicle and road class: small in towns, larger on main roads (lorry turning) | kerb/edge radius per corner in `RibbonMesh.Junctions` |
 | Minor road entering a major road | minor road's grade eased to the major road's cross slope over the last metres (a short flat "platform" before give-way) | the side road meets the main road's surface with no step or kink |
 | Kerbs (kantstein) | town streets: a raised kerb (typically 10-16 cm) with a lowered kerb at crossings | kerb carve band, `PieceDecals` |
-| Roundabouts | round, central island, outward cross slope | `JunctionKind` ring from the shape |
+| Roundabouts | round, central island, outward cross slope | `JunctionKind` ring from the shape; today drawn flat (not sloped outward) |
 | Markings | N302: centre line by speed, edge lines, give-way/stop lines, crossings (174) | `RoadMarkings` |
 
 ## Banked turns (owner, 2026-12-09: "add banking, so that roads are smooth ... sloping turns allowing higher speed")
@@ -48,12 +50,13 @@ Values below are the usual design values; where the code differs, write down why
   or NVDB curvature 639/640/825 where present) and the road's design speed V (speed limit, NVDB 105). Norm-style
   relation: e + f = V² / (127 R) (V in km/h, R in m, f the side friction the design allows); use the N100 table
   where available, cap e at about 8 % rural (6 % in towns, 0 at junctions and on bridges unless real), never negative
-  (adverse) on the outside lane of a two-lane road in a bend. Straights keep the normal crown (two-sided cross slope).
+  (adverse) on the outside lane of a two-lane road in a bend. Straights would keep the normal crown (two-sided cross slope);
+  the code has no crown yet, so straights are flat across - do not test for a crown until a ribbon centre row exists.
 - **Run-off.** The cross slope rotates gradually over a transition length before and after the bend (first the
   outer half from crown to flat, then the whole section about its centre line up to e): the rotation per metre is
   bounded, so there is never a twist step (check 3). Ends of the run-off meet the crown of the straight.
 - **Junctions.** A banked road flattens through a junction (the side road meets it as on a straight); a roundabout
-  slopes outward.
+  should slope outward (today flat).
 - **One formula everywhere.** The carve under the road, the ribbon mesh, the junction pieces, the markings and the car's
   ground (`IGround.HeightAt`, `RoadConstants.ProfileHeight`) use the same cross section, so nothing pokes through and
   the car drives on what is drawn.
@@ -68,6 +71,10 @@ Values below are the usual design values; where the code differs, write down why
   (Trollstigen, Stalheimskleiva) and a fast main-road bend in the browser.
 
 ## Measurable "smooth" (write these as tests, run them on real places)
+
+Owner rule (2026-12-14): a road is plane across (only the designed crown / bank) and continuous along the driving direction - no
+bumps, steps or waves mid-road. Measure the along-road profile and the cross section on the drawn surface **and** the car's ground
+before and after every road, grading, fit, carve or road-body change (`-previewProfile`, below); neither may get worse.
 
 1. **No step**: along every drivable surface the height difference between neighbouring surface points is under
    ~2 cm per 0.5 m (across seams between ribbon, junction piece, bridge deck, tunnel floor, fine/coarse terrain).
@@ -117,33 +124,15 @@ too. Rules it taught:
 4. Re-run all EditMode tests; re-check the same spots in the browser (dev build, localhost:8091) and drive them.
 5. Record the place and the fix in `unity/README-world.md` (roads section); norm deviations go in a table there.
 
-## Car never under snow (owner rule, 2026-12-15)
+## Rules owned elsewhere (one home each, see `.claude/skills/README.md#rendering-rules-index`)
 
-The car must never be hidden by or sink into drawn snow. On every drivable surface (road, shoulder, junction mouth and fillets,
-car park, bridge deck, frozen lake) drawn snow stands at most a few cm (5 cm) over the car's physical ground (`TileWorld.HeightAt`,
-the collider). Snowbanks (`RoadsideWinterLayer`, lifted by `Rally/Roadside`'s vertex shader), plowed piles and snow poles stand only
-outside road + shoulder (`RoadConstants.FlatHalf`) and off every other drivable surface (the layer's `onDrivable` check:
-`GameController.OnDrivable`). Off road, drawn snow depth must match how far the car sinks - today snow is colour only on the
-terrain, so the car rides on top; any future snow displacement (shader lift, snow mesh) must move the car's ground with it.
-Survey before "done" on any snow, bank, pole or road-edge change: `PreviewShots -previewSnow` (editor audit
-`Editor/PreviewSnow.cs`, add `-previewSnowShots` for the chase/seat shots too: samples every built bank at its worst lift against the car's ground on drivable surfaces) in the 13
-survey areas in January (`&t=2027-01-20T12:00`); `car_under_drawn_snow` and `on a drivable surface` (poles) must be 0. The banks must still run on (owner 2026-12-16): they break only
-at a side road's, exit's or driveway's mouth (its width + 2 m) and at junction surfaces, car parks, other roads and decks; watch the
-survey's `bank continuity` line (coverage %, unexplained gaps) and never trade continuity for the 0 by deleting banks. Test:
-`RoadsideWinterTests.CarNeverUnderDrawnSnow_BankRisesOnlyOutsideEveryDrivableSurface`. Note: a car that vanishes in summer too is
-a stacked road surface, not snow (`check-road-surface-norms`).
+- Car never under snow, snowbank continuity: `build-norwegian-weather` ("Snow on and beside the road"). A car that vanishes in
+  summer too is a stacked road surface, not snow - that one is this skill's.
+- No holes in the ground, rivers drawn full width: `texture-norwegian-landscapes` ("No holes in the ground").
+- No structures on roads, no duplicate objects, tunnels natural, bridge headroom: `site-norwegian-structures`.
 
 ## Project rules
 
 Plans for non-trivial changes in `tasks/<name>_<yyyymmdd>.md`; lessons in `tasks/lessons.md`; docs (README.md,
 ARCHITECTURE.md, unity/README*.md, help text) updated with behaviour changes; tests before "done"; verify in the
 browser; never `git add -A`; push only when asked; one Unity batchmode process at a time (`flock ~/rally-bake/unity.lock`).
-
-## No holes in the ground (owner rule, 2026-12-15)
-
-No holes anywhere: an unknown height is NaN (skip, wait, or blend over what is known), never 0 ("the sea"); a carve is never
-deeper than the feature drawn in it and is always covered (water surface, road, tube); no gaps at tile/LOD seams. A river bed
-lowered under water must have that water drawn (a sloped river area is drawn down its valley, `Water.AddSloped`). Survey before
-"done" on any terrain, carve, water, road-ground or streaming change: `PreviewShots -previewPits` (`Editor/PreviewPits.cs`, writes
-`pits.txt`: drawn ground > 3 m under both the natural DTM and any water over it, outside tunnels, decks and road cut slopes) in the
-13 survey areas + the reported spots; `pits` must be 0.

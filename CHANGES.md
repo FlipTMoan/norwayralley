@@ -5,6 +5,15 @@ _Updated 2026-12-15 (Unity: the L plate switches learner mode on the start scree
 
 
 
+## 2026-12-16 — Rendering rules cleanup (docs and skills only)
+
+- Each rendering / placement rule has one canonical home: roads in check-road-surface-norms, structures / no solids on roads / no
+  duplicates / plinths / tunnels in site-norwegian-structures, holes and full-width rivers in texture-norwegian-landscapes, snow on
+  and beside the road in build-norwegian-weather, the red X in design-driving-hud; the copies became cross-references. New
+  "Rendering rules index" in `.claude/skills/README.md` (rule, home, survey / test, link to `tasks/test_spots.md`).
+- Stale rules corrected to the current code: sloped rivers full width (not centre lines), banks open only at mouths (not every
+  node; stations every 5 m), plinth to the lowest ground, no crown and flat roundabouts today, headroom 4.9 m, the weather that exists.
+
 ## 2026-12-16 — Unity: tunnels are closed pipes, no trees through their walls (Mosoddentunnelen, Lillehammer)
 
 - A tube is drawn whole wherever the ground does not cover it. Before, it was hidden above the ground beyond 12 m from the portal,

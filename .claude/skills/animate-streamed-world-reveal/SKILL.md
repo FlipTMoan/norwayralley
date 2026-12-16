@@ -5,13 +5,15 @@ description: Make the streamed world of Grand Tour Norway appear without popping
 
 # Reveals that end in the playable state
 
+_Updated 2026-12-16 (rules cleanup: ribbon build steps; placement rules a reveal must end in)._
+
 Streaming adds things near the car all the time. A reveal must be cheap, readable from the chase camera and finish in
 the exact final state — same mesh, same shadows, same collider — as a tile that loaded before the stage began.
 
 ## What exists
 
 Fine terrain tiles blend over 16 m and fade in over 0.5 s (`TerrainGround.hlsl FineWeight`, CPU twin
-`TileWorld.FineWeight` which the car drives on); ribbons are built over two frames (`RibbonMesh.BuildSteps`); the
+`TileWorld.FineWeight` which the car drives on); ribbons are built in time-budgeted steps (`RibbonMesh.BuildSteps`); the
 loading view and start buffer (`StartBuffer.cs`, `LoadCheck.cs`). Check how houses, trees, verges and signs appear
 today before designing (`PreviewShots -previewStream`).
 
@@ -23,6 +25,8 @@ today before designing (`PreviewShots -previewStream`).
   verges by order (`VergeRules` thinning order) — reuse that.
 - Colliders exist from frame one of the reveal if the car could reach the place; otherwise the reveal must finish
   before the car arrives. Never let the car drive on a ground that will still move (one ground truth).
+- The final state obeys the placement rules (no solid on a road, no duplicates, no holes, no snow over the car): see
+  `.claude/skills/README.md#rendering-rules-index`; a reveal never shows a hole or an object a survey would count.
 
 ## One reversible clock
 

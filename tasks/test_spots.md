@@ -6,6 +6,10 @@ the same kind. Agents add a row when they take a spot report.
 
 Status: **fixed**, **open**, **in progress**, **data** (needs a data re-bake).
 
+The general rules are indexed in `.claude/skills/README.md` "Rendering rules index" with their canonical skill. The crossing audit
+counts (PIER_ON_ROAD, BLOCKED_BY_BRIDGE, TUBE_GAP, TREE_IN_TUBE, CROWN, MISSING_SEP, ROAD_ON_ROAD) come from a scratch tool
+(`PreviewTunnels.cs` CrossAudit, plan_20261214_tunnels_audit), not from `unity/Assets/_Rally/Editor`.
+
 ## Bridges
 
 | Lat, lon | Place | What was wrong | General rule | Guarded by | Status |

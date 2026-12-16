@@ -1,6 +1,6 @@
 # Project skills: Grand Tour Norway
 
-_Updated 2026-12-09._
+_Updated 2026-12-16 (Rendering rules index added; rules given one canonical home)._
 
 These are Claude Code skills for this repository (`.claude/skills/<name>/SKILL.md`). Each one is a short, practical
 guide for one kind of work on the game. It covers Unity 6 (URP, UI Toolkit) first and legacy-js where that matters,
@@ -81,6 +81,41 @@ owner's approval and a plan in `tasks/` first.
 | `test-driving-game` | EditMode and PlayMode tests, npm test, PreviewShots, the browser, rooms, phones | test-playable-web-games |
 | `ship-grand-tour` | publishing: Pages, the `unity-web` and `data-bundle` releases, checking the live game (only when asked) | ship-web-games |
 | `keep-game-changelog` | CHANGES.md entries, versions tied to releases, an in-game "what's new" | build-game-changelog |
+
+## Rendering rules index
+
+One line per rendering or placement rule: its one canonical home (other skills only link to it) and what guards it. The newest
+owner rule and the current code win; older wording elsewhere is history. Spot reports and their guards: [`tasks/test_spots.md`](../../tasks/test_spots.md)
+(owner 2026-12-16: every spot report becomes a general rule, checked at similar spots). Survey areas: the 13 of
+`tasks/plan_20261214_tunnels_audit.md` §2.
+
+| Rule | Canonical home | Guarded by |
+|---|---|---|
+| Roads plane across, continuous along: no bumps, steps, kinks, twist steps (owner 2026-12-14) | check-road-surface-norms "Measurable smooth" | `-previewProfile`; RoadCover / RoadContinuity / RoadJoin tests; `jump:` log |
+| Road cover true to N100 / N302 at crossings, mouths, turns; banked bends (owner 2026-12-09) | check-road-surface-norms | `-previewCrossings` (meet within 1 cm); `BankedBendTests`; JunctionMesh tests |
+| Road widths from NVDB 583 / 838, then OSM, then norm by class; no re-widening (owner 2026-11-25) | check-road-surface-norms (norms table) | RoadWidth tests |
+| Paired carriageways graded together, median barrier | check-road-surface-norms; README-world | `-previewPairs`; `MedianPairTests` |
+| Nothing above the asphalt; tyres on the top drawn surface | check-road-surface-norms | RoadCoverTests; `-previewTyres` |
+| Tunnels natural: tube only underground, closed, portals meet the hill, no trees in tubes | site-norwegian-structures | crossing audit TUBE_GAP / TREE_IN_TUBE, tube-in-open; TunnelTests |
+| Bridges: one deck per chain, headroom 4.9 m (`OverpassClearance`), road over a tube ≥ crown + 0.6 m | site-norwegian-structures | `-previewCrossings`; crossing audit CROWN / MISSING_SEP; Bridge tests |
+| No structures on roads or shoulders (pylons, piers, posts, masts, trees) (owner 2026-12-14) | site-norwegian-structures | crossing audit PIER_ON_ROAD / BLOCKED_BY_BRIDGE, solids count = 0 |
+| No duplicate objects (roads 90 % share, masts 3 m, sign posts 1 m, sights 25 m) (owner 2026-12-14) | site-norwegian-structures | near-duplicate survey per kind = 0 |
+| House plinth reaches 0.4 m under the lowest ground round the footprint, incl. a road's ditch / cut (owner 2026-12-16) | site-norwegian-structures | `-previewFloat` (> 0.3 m gap) = 0; `HouseSiteTests` |
+| Town look: house styles, churches, road furniture vocabulary | build-norwegian-driving-towns | PreviewShots `-previewLook`; HouseStyle tests |
+| No holes: unknown height NaN never 0, carves covered, no seam gaps (owner 2026-12-15) | texture-norwegian-landscapes "No holes" | `-previewPits` (> 3 m) target 0 |
+| Rivers running down a valley drawn full width (`Water.AddSloped`) | texture-norwegian-landscapes "No holes" | river area survey; WaterTests `…FullWidthDownTheSlope` |
+| Ground, biomes, tree / snow line from data, world-fixed | texture-norwegian-landscapes | PreviewShots; `-previewNoCompute` |
+| Car never under snow: ≤ 5 cm drawn snow on drivable surfaces (owner 2026-12-15) | build-norwegian-weather "Snow on and beside the road" | `-previewSnow` car_under_drawn_snow = 0; RoadsideWinterTests |
+| Snowbanks and poles off road + shoulder; banks run on, open only at mouths, junctions, car parks, decks, tubes (owner 2026-12-16) | build-norwegian-weather "Snow on and beside the road" | `-previewSnow` poles on drivable = 0, bank continuity; `BanksRunOnAcrossAWayJoin…` |
+| Weather, precipitation, fog, seasons readable, never hiding signs / road / moose | build-norwegian-weather | renders; Weather / Precipitation tests |
+| Retro and Realistic presets show the same world; preset is data | style-retro-norway-look | both presets on five spots |
+| Reveals end in exactly the playable state; colliders before the car arrives | animate-streamed-world-reveal | final frame vs pre-loaded tile; `-previewStream` |
+| Decorative work cut before anything the driver needs | optimize-web-frame-time | `?bench`, FrameProbe |
+| Every popup has a red X close button, visible on a phone (owner 2026-12-15) | design-driving-hud | desktop and phone check |
+
+The crossing audit (PIER_ON_ROAD, BLOCKED_BY_BRIDGE, TUBE_GAP, TREE_IN_TUBE, CROWN, MISSING_SEP, ROAD_ON_ROAD), the solids
+count and the near-duplicate survey ran from scratch tools (`PreviewTunnels.cs` CrossAudit, `py/dupes.py`; plan_20261214_tunnels_audit)
+and are not in `unity/Assets/_Rally/Editor`; the in-repo surveys are the `-preview*` switches above.
 
 ## Project rules
 

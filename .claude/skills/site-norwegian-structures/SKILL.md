@@ -5,6 +5,8 @@ description: Fit built structures to real Norwegian terrain in Grand Tour Norway
 
 # Structures on real ground
 
+_Updated 2026-12-16 (rules cleanup: canonical home of no structures on roads, no duplicates, tunnels natural, house plinths)._
+
 One structure, one action that must work: the car drives over the bridge deck, past the house without clipping its
 corner, into the tunnel without hitting the portal. Settle scale, footprint, ground contact and collider before
 surface detail.
@@ -13,11 +15,17 @@ surface detail.
 
 - **One local frame** per structure: footprint ring, entrance, pads and connection points are expressed in it and
   moved together (`Buildings.cs` keeps rings in metres from the box centre; boxes in EPSG:25833).
-- **Slopes**: sample several points round the footprint. Houses stand on a level pad the carve flattens (`CarveSegment`
-  with A == B, like terrain.js `flattenPad`) and a plinth sunk into the slope; the visible plinth is typical in Norway
-  (concrete or stone base, taller on the downhill side). Check the threshold and both ends.
+- **Slopes and plinths** (owner 2026-12-16, Nupsveien): houses keep a pad the carve flattens (`CarveSegment` with A == B),
+  but the walls start at the plinth foot: `Buildings.GroundUnderRing` samples the natural ground every 2 m round the footprint
+  and, within 22 m of a road's flat band, that road's ditch / cut; the plinth reaches 0.4 m under the **lowest** of them (the old
+  rule "0.4 m + the slope at the centre" is gone). The visible plinth is typical in Norway, taller on the downhill side. Survey
+  `PreviewShots -previewFloat` (plinth foot > 0.3 m over the drawn ground anywhere round the ring) must be 0; `HouseSiteTests`.
 - **Bridges**: two surveyed ends, a continuous deck graded bank to bank (`Roads/Bridges.cs`, `BridgeMesh.cs`); the deck
   is the car's ground via `ILayeredGround` while the car is on it; spans carve nothing. Guard rails and piers are solid.
+- **Tunnels natural** (owner 2026-12-14): a tube only where the road is under the ground, portals that meet the hillside, no
+  tunnel walls in the open, a tube closed along its whole length including mouths and splits, no trees through its walls; no tube
+  or structure blocks another road. A bridge over a road keeps `RoadConstants.OverpassClearance` 4.9 m headroom (N100; the
+  owner's "≥ 4.5 m" is met by it); a road over a tube stays above crown + `Tunnels.UnderpassRoof` 0.6 m.
 - **Tunnels and avalanche galleries (rasoverbygg)**: tubes graded straight between portals, the mountain stays
   (`Roads/Tunnels.cs`, `TunnelMesh.cs`, `Resources/Tunnel/Tunnel.shader` `_GroundClip`); galleries are roofed roads with
   an open side of pillars toward the valley. Portals: concrete collar, often a lit sign with the tunnel name and length.
@@ -25,6 +33,23 @@ surface detail.
   with markings, a small ticket/shelter building; place from NVDB 64 Ferjekai, never invent.
 - **Retaining walls** on hairpins and fjord shelves (stone or concrete), **bus shelters** at OSM bus stops, **snow
   sheds / poles** — always beside the drawn shoulder, never on the lane (`RoadNetwork.Nearest`).
+
+## No structures on roads (owner rule, 2026-12-14)
+
+Pylons, bridge legs / piers / abutments, lamp and sign posts, signal and camera masts, flagpoles, trees, houses and any other
+solid never stand on a drivable surface or its shoulder (`RoadConstants.FlatHalf`, junction and area polygons included). Every
+placer checks the drawn road + shoulder and moves or drops the object; bridge piers run parallel to the road below
+(`Bridges.PierOn`); no kerb or rail where a deck stands on another road (`BridgeMesh` OnOtherRoad). Survey: the crossing audit's
+PIER_ON_ROAD / BLOCKED_BY_BRIDGE and the solids count must be 0. Houses whose walls touch a road are counted but not yet
+removed (owner to decide, `tasks/test_spots.md` Buildings).
+
+## No duplicate objects (owner rule, 2026-12-14)
+
+One drawn object per real one. Code thresholds (current): street-light masts under 3 m apart are one mast
+(`LightPlacement`); sign plates under 1 m apart are one post (`SignPlacement`, dedupe where the post stands, lessons 2026-12-15);
+sights within 25 m (`SightRules.DuplicateM`); an OSM way lying for 90 % of its length within its mean half width on a longer way
+of the same layer and direction is a second mapping, drawn once (`RoadNetwork.DuplicateShare`). New placers dedupe against what is
+already placed with a kind-specific radius; the near-duplicate survey per kind must report 0 or only explained real cases.
 
 ## Give the kit a silhouette
 
@@ -49,11 +74,5 @@ ARCHITECTURE, CHANGES, Help. Never `git add -A`. More: `.claude/skills/README.md
 
 _Adapted from `site-3d-game-structures` in MengTo/Skills, MIT © 2026 Meng To — see `.claude/skills/LICENSES/`._
 
-## No holes in the ground (owner rule, 2026-12-15)
-
-No holes anywhere: an unknown height is NaN (skip, wait, or blend over what is known), never 0 ("the sea"); a carve is never
-deeper than the feature drawn in it and is always covered (water surface, road, tube); no gaps at tile/LOD seams. A river bed
-lowered under water must have that water drawn (a sloped river area is drawn down its valley, `Water.AddSloped`). Survey before
-"done" on any terrain, carve, water, road-ground or streaming change: `PreviewShots -previewPits` (`Editor/PreviewPits.cs`, writes
-`pits.txt`: drawn ground > 3 m under both the natural DTM and any water over it, outside tunnels, decks and road cut slopes) in the
-13 survey areas + the reported spots; `pits` must be 0.
+No holes under a structure: see `texture-norwegian-landscapes` ("No holes in the ground"); the car never under snow on a deck:
+`build-norwegian-weather`.
