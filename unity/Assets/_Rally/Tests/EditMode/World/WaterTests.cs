@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using NUnit.Framework;
 using Rally.Core;
 using Rally.Geo;
+using Rally.Roads;
 using Rally.World;
 using Unity.Collections;
 using Unity.Mathematics;
@@ -189,6 +190,52 @@ namespace Rally.Tests.World
             Assert.AreEqual(a.Lakes[0].LevelAt(new float2(1500, 960)) - Water.BedDepth, heights[0], 1e-3f);
             Assert.AreEqual(a.Lakes[0].LevelAt(new float2(1580, 960)) - Water.BedDepth, heights[4], 1e-3f);
             heights.Dispose();
+        }
+
+        [Test]
+        public void ALakeNeverStandsOverARoadBesideOrThroughIt()
+        {
+            // Fv258 Gamle Strynefjellsvegen (owner 2026-12-16): "a lake overflows the road". A pond whose DTM reads higher than the road
+            // graded through its edge: drawn at most RoadFreeboard under the road's surface; a pond away from the road keeps its level.
+            var o = new double2(100 * S, 3000 * S);
+            System.Func<Utm33, float> ground = p => math.distance(new double2(p.E, p.N), o + new double2(1000, 1000)) < 60 ? 101f : 100f;   // the pond's DTM a metre up
+            var road = new RoadWay { Id = 7 }; road.Tags["highway"] = "tertiary";
+            for (int k = 0; k <= 40; k++) road.Nodes.Add(new Utm33(o.x + 500 + k * 25, o.y + 1020));
+            var data = new RoadGraphData(); data.Ways.Add(road);
+            var key = Tile(100, 3000);
+            var graph = new RoadGraph(); graph.SetTile(key, data, ground);
+            Area Pond(long id, double cx, double cy) => Lake(id, float.NaN, o + new double2(cx - 30, cy - 30), o + new double2(cx + 30, cy - 30), o + new double2(cx + 30, cy + 30), o + new double2(cx - 30, cy + 30));
+            var bodies = Water.Build(With(Pond(1, 1000, 1000), Pond(2, 1500, 1500)), key, ground, null, graph);
+            Assert.AreEqual(2, bodies.Lakes.Count);
+            var near = bodies.Lakes.Find(l => l.Min.x < 1000);
+            var far = bodies.Lakes.Find(l => l.Min.x > 1400);
+            Assert.IsTrue(graph.Nearest(new Utm33(o.x + 1000, o.y + 1020), 2, RoadLayer.Ground, out var hit));
+            float surface = hit.RoadY + RoadConstants.RoadLift;
+            Assert.LessOrEqual(near.Level, surface - Water.RoadFreeboard + 1e-3f, $"the pond under the road: level {near.Level:0.00}, road {surface:0.00}");
+            Assert.AreEqual(100f + Water.LakeLift, far.Level, 1e-3f, "a pond away from the road keeps its level");
+            Assert.AreEqual(0f, Water.WaterAt(bodies, new Utm33(o.x + 1000, o.y + 1020), surface).Depth, "no water over the road surface");
+            var without = Water.Build(With(Pond(1, 1000, 1000)), key, ground);
+            Assert.Greater(without.Lakes[0].Level, surface - Water.RoadFreeboard, "the test's pond would stand over the road without the rule");
+        }
+
+        [Test]
+        public void AWideLakeIsCutAroundARoadUnderItsLevelNotLowered()
+        {
+            // Breiddalsvatnet by Fv258 (baked level 900.18; the road 1.3 m under it next to a bridge, 2026-12-16): one level in every tile,
+            // so the road's band is cut out of the lake's piece instead.
+            var o = new double2(100 * S, 3000 * S);
+            var road = new RoadWay { Id = 8 }; road.Tags["highway"] = "primary";
+            for (int k = 0; k <= 30; k++) road.Nodes.Add(new Utm33(o.x + 1000 + k * 20, o.y + 520));   // 20 m inside the lake's south shore
+            var data = new RoadGraphData(); data.Ways.Add(road);
+            var key = Tile(100, 3000);
+            System.Func<Utm33, float> ground = _ => 99f;
+            var graph = new RoadGraph(); graph.SetTile(key, data, ground);
+            var bodies = Water.Build(With(BigLake(100f)), key, ground, null, graph);
+            var onRoad = new Utm33(o.x + 1300, o.y + 520);
+            Assert.IsTrue(graph.Nearest(onRoad, 2, RoadLayer.Ground, out var hit));
+            Assert.AreEqual(0f, Water.WaterAt(bodies, onRoad, hit.RoadY + RoadConstants.RoadLift).Depth, "no lake over the road");
+            foreach (var l in bodies.Lakes) Assert.AreEqual(100f + Water.LakeLift, l.Level, 1e-4f, "the level stays the lake's one level");
+            Assert.Greater(Water.WaterAt(bodies, new Utm33(o.x + 1300, o.y + 900), 99f).Depth, 0f, "the lake is still there off the road");
         }
 
         [Test]

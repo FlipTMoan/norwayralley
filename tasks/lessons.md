@@ -1844,3 +1844,13 @@ like `float.MaxValue` reach a loop bound, and count steps with an int; when a lo
 - (later the same day) The heap that kills the phone is live data, not garbage and not a leak: a full collection at every
   +160 MB left the managed heap where it was. The terrain rings were the wrong lever: 65 → 25 tiles saved ~0.3 GB of ~2.5 GB.
   Rule: get a census by owner (reflection walk from the game's fields, mesh vertices by name) before choosing what to cut.
+- A reflection census must not follow delegates: a road graph's `Shown` lambda captured the game, so the first census put
+  "the whole game" under the road graph. Count by type within each root; the real fat was a List sized for the dense plan
+  (capacity 12× its samples) and per-mesh CPU copies the player never reads.
+
+## 2026-12-16 — water over roads: measure what is drawn, not the car's model
+- My first water-over-road survey used Water.WaterAt, whose rivers answer "ground + wading depth": every river looked 0.54 m over
+  every road. Rule: a drawn-surface survey reads the drawn surface (lake level, ribbon = natural ground + SurfaceLift), not gameplay
+  depth.
+- Capping a river by each point's nearest road missed the low approach road beside a bridge, because a higher road was nearer.
+  Rule: test water against every road near it, not only the nearest.

@@ -338,7 +338,7 @@ namespace Rally.Roads
                 if (!more) break;
                 yield return null;
             }
-            scratchPool.Push(mine);
+            if (scratchPool.Count < KeepScratch) scratchPool.Push(mine);   // each grows to a town tile's buffers (~25 MB; iPhone 2026-12-16)
             LastJunctionSurfaces = mine.Surfaces;
             done(bm.Value);
         }
@@ -375,6 +375,8 @@ namespace Rally.Roads
             }
         }
         static readonly Stack<Scratch> scratchPool = new Stack<Scratch>();
+        /// <summary>Build scratches kept for the next build: 2, none under the phone memory budget (GameController.PhoneBudget.cs).</summary>
+        public static int KeepScratch = 2;
 
         static BuildPlan Plan(List<RoadPolyline> lines, Bounds25833? own, System.Func<double2, int> zoneKmh)
         {
@@ -628,6 +630,9 @@ namespace Rally.Roads
                 normals.Dispose();
             }
             mesh.RecalculateBounds();
+            // The player never reads a ribbon back (a change builds a new one): no CPU copy of its 56-byte vertices (a town tile's
+            // ribbons were ~2.7 M vertices, ~150 MB of wasm heap; iPhone 2026-12-16). The editor's surveys and tests read them.
+            if (!Application.isEditor) mesh.UploadMeshData(true);
             result.Value = mesh;
         }
 

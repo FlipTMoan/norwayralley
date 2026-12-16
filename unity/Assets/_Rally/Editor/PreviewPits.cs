@@ -25,9 +25,54 @@ namespace Rally.Editor
         /// <summary>A road graded more than this under the natural ground at its centre line (outside tunnels) is listed as a trench.</summary>
         const float DeepRoad = 6f;
 
+        /// <summary>Drawn water higher than this under the road surface counts as water over the road (owner 2026-12-16, Fv258).</summary>
+        const float WetTol = 0.1f;
+        static int wetRoads; static float wetWorst; static string wetLL = "-";
+        static readonly System.Collections.Generic.List<string> wetList = new System.Collections.Generic.List<string>();
+        static readonly System.Collections.Generic.List<WaterBodies> wetNear = new System.Collections.Generic.List<WaterBodies>(9);
+
+        /// <summary>
+        /// On a road's carriageway or shoulder (ground layer): the lakes and rivers of the 3 × 3 coarse tiles around it (Water.WaterAt
+        /// against the road surface, no sea) — counted where their surface stands over the road surface less <see cref="WetTol"/>.
+        /// </summary>
+        static void WetRoad(Utm33 p)
+        {
+            var roads = world.Roads;
+            if (roads == null || !roads.Nearest(p, 12, RoadLayer.Ground, out var g) || g.Distance > g.Half + RoadConstants.ShoulderOf(g.Half)) return;
+            if (world.TunnelAt(FloatingOrigin.ToWorldXZ(p), out _)) return;
+            float road = g.RoadY + RoadConstants.RoadLift;
+            wetNear.Clear();
+            for (int dj = -1; dj <= 1; dj++)
+                for (int di = -1; di <= 1; di++)
+                {
+                    var b = world.WaterBodiesAt(p + new double2(di * TileScheduler.CoarseSize, dj * TileScheduler.CoarseSize));
+                    if (b != null && !wetNear.Contains(b)) wetNear.Add(b);
+                }
+            if (wetNear.Count == 0) return;
+            // The drawn surfaces (not the car's wading depth): a lake at its level, a river ribbon on the natural ground + SurfaceLift.
+            float top = float.NegativeInfinity;
+            foreach (var bodies in wetNear)
+            {
+                var q = new float2((float)(p.E - bodies.Origin.E), (float)(p.N - bodies.Origin.N));
+                foreach (var lake in bodies.Lakes) if (lake.Contains(q)) top = math.max(top, lake.LevelAt(q));
+                foreach (var river in bodies.Rivers)
+                    if (river.InBox(q) && Geometry2D.PolylineDist2(q, river.Points) <= river.Half * river.Half) top = math.max(top, river.TopAt(q, world.BaseHeightAt(p)));
+            }
+            if (float.IsNegativeInfinity(top)) return;
+            var w = new WaterSample(1f, top);
+            float over = w.SurfaceY - road;
+            if (over <= -WetTol) return;
+            wetRoads++;
+            var ll = Proj.ToLatLon(p);
+            string at = FormattableString.Invariant($"{ll.Lat:0.000000},{ll.Lon:0.000000}");
+            if (over > wetWorst) { wetWorst = over; wetLL = at; }
+            if (wetList.Count < 400) wetList.Add(FormattableString.Invariant($"wet road way {g.Id} at {at}: water {w.SurfaceY:0.00} road {road:0.00}"));
+        }
+
         static void PitAudit()
         {
             var roads = world.Roads;
+            wetRoads = 0; wetWorst = -WetTol; wetLL = "-"; wetList.Clear();
             int samples = 0, pits = 0, cuts = 0, holes = 0; float worst = 0; string worstLL = "-";
             var sb = new StringBuilder();
             var hist = new int[4];
@@ -43,6 +88,7 @@ namespace Rally.Editor
                     {
                         var p = key.Origin + new double2((i + 0.5) * PitStep, (j + 0.5) * PitStep);
                         samples++;
+                        WetRoad(p);
                         float drawn = world.CarvedHeightAt(p), natural = world.BaseHeightAt(p);
                         if (float.IsNaN(drawn) || float.IsNaN(natural) || drawn >= natural - PitDepth) continue;
                         var xz = FloatingOrigin.ToWorldXZ(p);
@@ -88,6 +134,9 @@ namespace Rally.Editor
                         if (pits <= 100) sb.Append(FormattableString.Invariant($"pit {ll.Lat:0.000000},{ll.Lon:0.000000} drawn {drawn:0.0} natural {natural:0.0} water {(w.Depth > 0 ? w.SurfaceY : float.NaN):0.0}\n"));
                     }
             }
+            string wetHead = FormattableString.Invariant($"# water over roads: {wetRoads} road samples with drawn water over the road surface - {WetTol} m (fords not told apart), worst {wetWorst:0.00} m at {wetLL}\n");
+            for (int k = 0; k < math.min(40, wetList.Count); k++) wetHead += wetList[k] + "\n";
+            Debug.Log("PreviewShots water over roads: " + wetHead.Split('\n')[0]);
             string head = FormattableString.Invariant($"# pit audit: samples {samples}, holes {holes}, pits {pits} (road cuttings {cuts} not counted), worst {worst:0.0} m at {worstLL}; depth 3-5 m {hist[0]}, 5-10 m {hist[1]}, 10-50 m {hist[2]}, > 50 m {hist[3]}; {clusters.Count} hole clusters of 256 m\n");
             head += FormattableString.Invariant($"# roads graded over {DeepRoad:0} m under the natural ground (trenches): {deep.Count}\n");
             var dl = new System.Collections.Generic.List<(long id, (int n, float worst, string at) v)>();
@@ -98,7 +147,7 @@ namespace Rally.Editor
             top.Sort((a, b) => b.worst.CompareTo(a.worst));
             for (int k = 0; k < math.min(60, top.Count); k++) head += FormattableString.Invariant($"cluster {top[k].n} samples, worst {top[k].worst:0.0} m at {top[k].at}\n");
             Debug.Log("PreviewShots pits: " + head.Trim());
-            File.WriteAllText(Path.Combine(outDir, "pits.txt"), head + sb);
+            File.WriteAllText(Path.Combine(outDir, "pits.txt"), head + wetHead + sb);
         }
     }
 }

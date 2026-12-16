@@ -18,6 +18,8 @@ namespace Rally.World
             public List<float2> Ring; public float Level; public float2 Min, Max;
             /// <summary>Mapped as flowing water (a river, stream, canal or rapids area drawn flat): never freezes (<see cref="Water.CanFreeze"/>).</summary>
             public bool Flowing;
+            /// <summary>A piece of a lake wider than a tile or with a baked level (one level in every tile): cut around a road under it, never lowered.</summary>
+            public bool Wide;
             /// <summary>
             /// A river area that runs downhill (Gudbrandsdalslågen at Øyer, r9493849): its surface per <see cref="Water.SlopeStep"/> node
             /// (row-major from <see cref="SurfLo"/>, <see cref="SurfW"/> × <see cref="SurfH"/>), bilinear between; null: flat at <see cref="Level"/>.
@@ -55,6 +57,17 @@ namespace Rally.World
         public sealed class River
         {
             public List<float2> Points; public float Half, Depth;
+            /// <summary>Per point the highest the drawn ribbon may stand (a road on the ground beside it, Water.KeepUnderRoads); null: no cap.</summary>
+            public float[] Cap;
+            /// <summary>The drawn surface at a point of the ribbon over <paramref name="ground"/> (natural): ground + SurfaceLift, under the nearest point's cap.</summary>
+            public float TopAt(float2 q, float ground)
+            {
+                float y = ground + Water.SurfaceLift;
+                if (Cap == null) return y;
+                int best = 0; float bd = float.MaxValue;
+                for (int i = 0; i < Points.Count; i++) { float d = math.distancesq(q, Points[i]); if (d < bd) { bd = d; best = i; } }
+                return math.min(y, Cap[best]);
+            }
             float2 min, max; bool boxed;
             /// <summary>
             /// Within the river's box grown by its half width: the cheap reject before PolylineDist2. Every road sample's bridge
@@ -169,7 +182,166 @@ namespace Rally.World
                         foreach (var piece in OutsideFlowing(Resample(cut, RiverStep), bodies.Lakes))
                             bodies.Rivers.Add(new WaterBodies.River { Points = piece, Half = half, Depth = math.min(0.7f, math.max(0.2f, half * 0.12f)) });
             }
+            KeepUnderRoads(bodies, roads);
             return bodies;
+        }
+
+        /// <summary>How far under a road's surface (its graded height + ROAD_LIFT) the water beside or under it is kept.</summary>
+        public const float RoadFreeboard = 0.3f;
+        /// <summary>A lake is lowered at most this much for the roads (more: the road's grading is wrong there, the survey lists it).</summary>
+        public const float MaxRoadLower = 2f;
+        readonly static List<Utm33> roadPts = new List<Utm33>(256);
+        readonly static List<TunnelPiece> roadTubes = new List<TunnelPiece>(8);
+
+        /// <summary>
+        /// Drawn water never stands over a road on the ground (owner 2026-12-16, Fv258 Gamle Strynefjellsvegen: "a lake overflows the road").
+        /// A lake's level comes from the DTM inside its outline, the road's from the network fit; where a road on the ground runs inside the
+        /// outline or with its flat band over it, the lake is lowered to <see cref="RoadFreeboard"/> under that road's surface (by at most
+        /// <see cref="MaxRoadLower"/>), a sloped river's surface only at its nodes within 24 m of the road. Real roads by lakes stand on an
+        /// embankment over the water; lowering the water keeps that, where raising the road would move the network fit (Roads) and clipping
+        /// the water would leave a wall of water beside a sunken road. The bed under the water follows (LowerBeds). Main thread.
+        /// </summary>
+        static void KeepUnderRoads(WaterBodies bodies, IRoadQuery roads)
+        {
+            if (roads == null) return;
+            var origin = bodies.Origin;
+            // River ribbons (drawn on the natural ground): capped under a road on the ground whose flat band they reach, e.g. the approach
+            // road's end beside a short bridge, where the river is kept (CutUnderRoads) and the road may sit under the natural ground
+            // (Hyrpo by Tveito, Granvin, 2026-12-16).
+            foreach (var river in bodies.Rivers)
+            {
+                if (river.Points.Count < 2) continue;
+                float2 lo = river.Points[0], hi = lo;
+                foreach (var v in river.Points) { lo = math.min(lo, v); hi = math.max(hi, v); }
+                roadPts.Clear();
+                roads.PointsNear(origin + (double2)((lo + hi) / 2), math.length(hi - lo) / 2 + river.Half + 20, roadPts);
+                foreach (var pt in roadPts)
+                {
+                    // Every road on the ground near the ribbon (not only the nearest to each river point: a higher side road nearer
+                    // the centre line hid the low approach road beside a bridge, Erdalselvi by Selsvegen, Lærdal).
+                    if (!roads.Nearest(pt, 1, RoadLayer.Ground, out var hit)) continue;
+                    var q = Local(new Utm33(hit.Point.x, hit.Point.y), origin);
+                    float reach = river.Half + RoadConstants.FlatHalf(hit.Half) + RiverStep / 2;   // + half a station: the ribbon between points
+                    if (q.x < lo.x - reach || q.x > hi.x + reach || q.y < lo.y - reach || q.y > hi.y + reach) continue;
+                    if (InTube(roads, new Utm33(hit.Point.x, hit.Point.y), hit.Half)) continue;
+                    float cap = hit.RoadY + RoadConstants.RoadLift - RoadFreeboard;
+                    for (int i = 0; i < river.Points.Count; i++)
+                    {
+                        if (math.distancesq(river.Points[i], q) > reach * reach) continue;
+                        if (river.Cap == null) { river.Cap = new float[river.Points.Count]; for (int k = 0; k < river.Cap.Length; k++) river.Cap[k] = float.PositiveInfinity; }
+                        river.Cap[i] = math.min(river.Cap[i], cap);
+                    }
+                }
+            }
+            if (bodies.Lakes.Count == 0) return;
+            List<(WaterBodies.Lake lake, PathsD cut)> cuts = null;
+            foreach (var lake in bodies.Lakes)
+            {
+                float2 c = (lake.Min + lake.Max) / 2;
+                double radius = math.length(lake.Max - lake.Min) / 2 + 20;
+                roadPts.Clear();
+                roads.PointsNear(origin + (double2)c, radius, roadPts);
+                float floor = lake.Level - MaxRoadLower;
+                PathsD band = null;
+                foreach (var pt in roadPts)
+                {
+                    if (!roads.Nearest(pt, 1, RoadLayer.Ground, out var hit)) continue;
+                    var q = Local(new Utm33(hit.Point.x, hit.Point.y), origin);
+                    float reach = RoadConstants.FlatHalf(hit.Half);
+                    if (q.x < lake.Min.x - reach || q.x > lake.Max.x + reach || q.y < lake.Min.y - reach || q.y > lake.Max.y + reach) continue;
+                    if (!lake.Contains(q) && Geometry2D.PolylineDist2(q, lake.Ring) > reach * reach) continue;
+                    if (InTube(roads, new Utm33(hit.Point.x, hit.Point.y), hit.Half)) continue;
+                    float target = hit.RoadY + RoadConstants.RoadLift - RoadFreeboard;
+                    if (lake.Surface != null)
+                    {
+                        for (int j = 0; j < lake.SurfH; j++)
+                            for (int i = 0; i < lake.SurfW; i++)
+                            {
+                                var node = lake.SurfLo + new float2(i, j) * SlopeStep;
+                                if (math.distancesq(node, q) > 24f * 24f) continue;
+                                int k = j * lake.SurfW + i;
+                                lake.Surface[k] = math.min(lake.Surface[k], math.max(lake.Surface[k] - MaxRoadLower, target));
+                            }
+                    }
+                    else if (lake.Wide)
+                    {
+                        // One level in every tile of the lake: lowering it here would leave a step at the tile edge. The road's band (and
+                        // RoadCutAlong past the sample both ways) is cut out of this piece instead (Breiddalsvatnet by Fv258, 2026-12-16).
+                        if (target >= lake.Level) continue;
+                        float2 t = math.normalizesafe(new float2((float)hit.Tangent.x, (float)hit.Tangent.y)), n = new float2(-t.y, t.x);
+                        float w = reach + 1f;
+                        band ??= new PathsD();
+                        band.Add(new PathD { P(q - t * RoadCutAlong - n * w), P(q + t * RoadCutAlong - n * w), P(q + t * RoadCutAlong + n * w), P(q - t * RoadCutAlong + n * w) });
+                    }
+                    else lake.Level = math.max(floor, math.min(lake.Level, target));
+                }
+                if (band != null) (cuts ??= new List<(WaterBodies.Lake, PathsD)>()).Add((lake, band));
+            }
+            if (cuts == null) return;
+            foreach (var (lake, band) in cuts)
+            {
+                var subject = new PathsD { new PathD(lake.Ring.Count) };
+                foreach (var v in lake.Ring) subject[0].Add(new PointD(v.x, v.y));
+                var cut = Clipper.Union(band, FillRule.NonZero);
+                var left = Clipper.Difference(subject, cut, FillRule.NonZero);
+                // A road inside the lake (not reaching its shore) leaves a hole, which a lake ring cannot hold: a 5 cm slit from each hole down
+                // past the lake's south edge opens it into the outline.
+                bool holes = false;
+                foreach (var part in left)
+                {
+                    if (part.Count < 3 || Clipper.IsPositive(part)) continue;
+                    double x = 0, top = double.MinValue;
+                    foreach (var v in part) { x += v.x; top = math.max(top, v.y); }
+                    x /= part.Count;
+                    cut.Add(new PathD { new PointD(x - 0.025, lake.Min.y - 1), new PointD(x + 0.025, lake.Min.y - 1), new PointD(x + 0.025, top), new PointD(x - 0.025, top) });
+                    holes = true;
+                }
+                if (holes) left = Clipper.Difference(subject, Clipper.Union(cut, FillRule.NonZero), FillRule.NonZero);
+                bodies.Lakes.Remove(lake);
+                foreach (var part in left)
+                {
+                    if (part.Count < 3 || !Clipper.IsPositive(part)) continue;   // Clipper's outer rings are positive (holes were slit open above)
+                    var ring = new List<float2>(part.Count);
+                    foreach (var v in part) ring.Add(new float2((float)v.x, (float)v.y));
+                    if (math.abs(Geometry2D.SignedArea2(ring)) < MinLakeArea) continue;
+                    var piece = new WaterBodies.Lake { Ring = ring, Level = lake.Level, Flowing = lake.Flowing, Wide = true, Min = new float2(float.MaxValue), Max = new float2(float.MinValue) };
+                    foreach (var v in ring) { piece.Min = math.min(piece.Min, v); piece.Max = math.max(piece.Max, v); }
+                    bodies.Lakes.Add(piece);
+                }
+            }
+        }
+
+        /// <summary>How far along the road, each way from a road sample under a wide lake's level, the cut out of the lake reaches (m).</summary>
+        const float RoadCutAlong = 6f;
+        static PointD P(float2 v) => new PointD(v.x, v.y);
+
+        static bool InTube(IRoadQuery roads, Utm33 p, float half)
+        {
+            if (roads.TunnelSegmentCount == 0) return false;
+            roadTubes.Clear();
+            roads.TunnelSegmentsNear(p, half + 5, roadTubes);
+            var q = new double2(p.E, p.N);
+            foreach (var t in roadTubes)
+            {
+                double2 ab = t.B - t.A; double l2 = math.lengthsq(ab);
+                double u = l2 > 1e-9 ? math.saturate(math.dot(q - t.A, ab) / l2) : 0;
+                if (math.distance(q, t.A + u * ab) <= t.Half + 1) return true;
+            }
+            return false;
+        }
+
+        /// <summary>The same lake levels (count and level, or sloped surface): a rebuild after new roads changed nothing for the lakes.</summary>
+        public static bool SameLakes(WaterBodies a, WaterBodies b)
+        {
+            if (a.Lakes.Count != b.Lakes.Count) return false;
+            for (int i = 0; i < a.Lakes.Count; i++)
+            {
+                WaterBodies.Lake x = a.Lakes[i], y = b.Lakes[i];
+                if (math.abs(x.Level - y.Level) > 1e-3f) return false;
+                if ((x.Surface == null) != (y.Surface == null)) return false;
+                if (x.Surface != null) for (int k = 0; k < x.Surface.Length; k++) if (math.abs(x.Surface[k] - y.Surface[k]) > 1e-3f) return false;
+            }
+            return true;
         }
 
         /// <summary>The runs of a resampled centre line outside every flowing area of the tile (all flowing areas are cut per tile, <see cref="IsWide"/>).</summary>
@@ -281,7 +453,7 @@ namespace Rally.World
                 var piece = new List<float2>(part.Count);
                 foreach (var q in part) piece.Add(new float2((float)q.x, (float)q.y));
                 if (piece.Count < 3 || math.abs(Geometry2D.SignedArea2(piece)) < MinLakeArea) continue;
-                var lake = new WaterBodies.Lake { Ring = piece, Min = new float2(float.MaxValue), Max = new float2(float.MinValue), Flowing = Flowing(area) };
+                var lake = new WaterBodies.Lake { Ring = piece, Min = new float2(float.MaxValue), Max = new float2(float.MinValue), Flowing = Flowing(area), Wide = true };
                 foreach (var q in piece) { lake.Min = math.min(lake.Min, q); lake.Max = math.max(lake.Max, q); }
                 pieces.Add(lake);
             }
@@ -358,7 +530,7 @@ namespace Rally.World
             return pieces;
         }
 
-        /// <summary>The same river pieces (count, stations and ends): a rebuild after new roads changed nothing (TileWorld.RoadsDrawnWithin).</summary>
+        /// <summary>The same river pieces (count, stations, ends and caps): a rebuild after new roads changed nothing (TileWorld.RoadsDrawnWithin).</summary>
         public static bool SameRivers(WaterBodies a, WaterBodies b)
         {
             if (a.Rivers.Count != b.Rivers.Count) return false;
@@ -366,6 +538,9 @@ namespace Rally.World
             {
                 List<float2> p = a.Rivers[i].Points, q = b.Rivers[i].Points;
                 if (p.Count != q.Count || math.any(p[0] != q[0]) || math.any(p[p.Count - 1] != q[q.Count - 1])) return false;
+                float[] ca = a.Rivers[i].Cap, cb = b.Rivers[i].Cap;
+                if ((ca == null) != (cb == null)) return false;
+                if (ca != null) for (int k = 0; k < ca.Length; k++) if (math.abs(ca[k] - cb[k]) > 1e-3f) return false;
             }
             return true;
         }
@@ -628,6 +803,7 @@ namespace Rally.World
                     float2 n = new float2(-t.y, t.x);
                     if (i > 0) s += math.distance(pts[i], pts[i - 1]);
                     float y = ground(bodies.Origin + (double2)pts[i]) + SurfaceLift;
+                    if (river.Cap != null) y = math.min(y, river.Cap[i]);   // under a road beside it (KeepUnderRoads)
                     // skirt L, bank L, centre, bank R, skirt R: the skirts hang down so the ribbon never shows daylight on a slope.
                     for (int r = 0; r < 5; r++)
                     {

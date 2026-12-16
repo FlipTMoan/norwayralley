@@ -26,12 +26,29 @@ _Updated 2026-12-15 (Unity: the L plate switches learner mode on the start scree
 - The loading splash now goes at once instead of fading over the start screen: on a slow phone both titles showed, offset,
   with NORWAY under the loading words.
 - Phone memory budget: on iPhone / iPad, after a start that died, or with `&budget=phone` (`&budget=full` turns it off), the
-  terrain rings shrink to 0.4×, idle road networks are not kept and signs are drawn to 400 m; after a start that died the
-  status line says so ("SAFE START"). `&memlog` logs the heap and live objects every 10 s.
-- Not fixed yet: at the Oslo start the wasm heap still reaches ~2.0–2.2 GB with the budget (2.3–2.6 GB without, 3.5 GB on the
-  live build at 390×844). It is no unbounded leak: it levels off, and a full collection frees almost nothing. About 800 MB
+  terrain rings shrink to 0.4×, idle road networks and parsed road regions are not kept beyond 6, and sign meshes are built
+  only for chunks within 250 m; after a start that died the status line says so ("SAFE START"). `&memlog` logs the heap and
+  live objects every 10 s, `&memlog=census` once what holds the managed heap.
+- Every platform: house MeshColliders only within 300 m of the car (they were added for every house tile out to 7 km); road
+  ribbon meshes keep no CPU copy in the player (~150 MB in Oslo); a road network's sample lists no longer keep the capacity of
+  the dense plan (~12× their size); at most two road-mesh build scratches are kept.
+- Phones: terrain rings at 0.25× (load 1.1 km, view up to 1.75 km; the far mountains stay), no road-mesh build scratch kept.
+  House colliders at a new spot (RECOVER, resume) go in at once.
+- Not fixed yet: at the Oslo start (iPhone size, headless) the wasm heap now levels off at 1.5–1.7 GB with the budget, standing
+  and driving (3.5 GB on the live build at 390×844); the target for an iPhone is ~0.9 GB. It is no unbounded leak: it levels off, and a full collection frees almost nothing. About 800 MB
   is live managed data (~450 MB of it the road graph and its networks) and 750–1000 MB is native, mostly sign, road-ribbon
   and house meshes (8–12 M vertices).
+
+## 2026-12-16 — Unity: lakes and rivers never stand over a road (Gamle Strynefjellsvegen, Fv258)
+
+- Drawn water now stays at least 0.3 m under the surface of any road on the ground beside or through it (`Water.KeepUnderRoads`).
+  Fords are not told apart from other roads.
+  - A small lake is lowered under the road (at most 2 m); its bed goes down with it.
+  - A lake wider than a tile, or with a baked level, keeps its one level. The road's band is cut out of it instead (Breiddalsvatnet by
+    Fv258: the lake stood 1.34 m over the road next to the bridge).
+  - A river ribbon is capped under a road's flat band it reaches, e.g. a bridge's approach road (Granvin, Lærdal).
+  - Tiles rebuild their lakes when roads arrive, not only their rivers.
+- `-previewPits` counts road samples with drawn water over the road surface less 0.1 m ("water over roads").
 
 ## 2026-12-16 — Unity: no road trench where a street crosses a region border next to a junction (Sørvågen, Lofoten)
 

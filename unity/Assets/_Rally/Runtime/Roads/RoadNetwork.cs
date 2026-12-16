@@ -957,6 +957,7 @@ namespace Rally.Roads
                 for (int k = 1; k < r.Count; k++) o.Add(r[k]);
                 anchorSample.Add(o.Count - 1);
             }
+            o.TrimExcess();   // sized for the dense plan (2 × its points), kept for the network's life: ~12 × the samples (115 MB in Oslo; iPhone 2026-12-16)
             return o;
         }
 

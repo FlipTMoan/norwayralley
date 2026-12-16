@@ -16,7 +16,7 @@ namespace Rally.Gameplay
     /// </summary>
     public sealed partial class GameController
     {
-        public const float PhoneScale = 0.4f;
+        public const float PhoneScale = 0.25f;
         /// <summary>Signs drawn out to 400 m instead of 1 km (a town tile holds 3 000–7 000 plates, ~40 k vertices per 128).</summary>
         const double SignScale = 0.4;
         /// <summary>Phones: only sign chunks (up to 128 posts) centred within this of the car get a mesh (SignLayer.ChunkRadius).</summary>
@@ -40,7 +40,7 @@ namespace Rally.Gameplay
             string ua = BrowserDom.PageInfo().Split('\t') is var p && p.Length > 2 ? p[2] : "";
             string why = PhoneBudgetReason(query, ua, BrowserDom.TouchUi(), safeStart);
             phoneBudget = why != null;
-            if (phoneBudget) RallyLog.Info($"memory: phone budget on ({why}): terrain rings at {PhoneScale:0.0}×");
+            if (phoneBudget) RallyLog.Info($"memory: phone budget on ({why}): terrain rings at {PhoneScale:0.00}×");
         }
 
         void ApplyPhoneBudget()
@@ -48,6 +48,7 @@ namespace Rally.Gameplay
             if (world != null) world.Scheduler.Budget = phoneBudget ? PhoneScale : 1f;
             if (roads != null) roads.KeepIdle = phoneBudget ? 0 : RoadGraph.KeepNetworks;
             if (signs != null) { signs.RadiusScale = phoneBudget ? SignScale : 1; signs.ChunkRadius = phoneBudget ? SignChunkRadius : 0; }
+            RibbonMesh.KeepScratch = phoneBudget ? 0 : 2;
             if (roadRegions != null) roadRegions.KeepRegions = phoneBudget ? 6 : RoadRegions.Keep;
             if (safeStart) Say("SAFE START: THE LAST START STOPPED, SO LESS OF THE WORLD IS LOADED", 10f);
         }

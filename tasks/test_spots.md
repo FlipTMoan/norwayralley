@@ -46,6 +46,7 @@ counts (PIER_ON_ROAD, BLOCKED_BY_BRIDGE, TUBE_GAP, TREE_IN_TUBE, CROWN, MISSING_
 | 61.44635, 10.19722 | Fåvang | River dry | Same rule | Same survey | fixed |
 | 61.23771, 10.43838 | Øyer | Huge holes | Road ground is held loaded for the whole build; a read of a missing tile is counted | `-previewPits` | fixed |
 | 61.30613, 10.30353 | Tretten | Black wedges in the mountains | Unknown | `-previewPits` does not detect them | open (2026-12-16: not road trenches, not DTM data; unchanged by the trench fix) |
+| 62.00797, 7.63016 | Breiddalsvatnet, Fv258 Gamle Strynefjellsvegen | Lake over the road (1.34 m) | Drawn water stays 0.3 m under any road on the ground (small lakes lowered, wide lakes cut around the road, rivers capped) | `-previewPits` "water over roads"; `WaterTests.ALakeNeverStandsOverARoad…`, `…WideLakeIsCutAroundARoad…` | fixed (0 along Fv258 and in 4 areas) |
 | 67.89550, 13.02971 | Sørvågen, Lofoten | Huge hole | A step under 1 m in a road's height fit carries no slope (a border pin next to a node) | `RoadTrenchTests`; `-previewPits` trench list | fixed |
 | whole bundle | all terrain cells | Holes in the data? | No nodata, no spike or pit over 100 m, no sea-level hole inland, no seam between cells | `bake/verify_bundle.py` | 1 pit, 16 seams (Finnmark) in the data |
 

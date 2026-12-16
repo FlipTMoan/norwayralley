@@ -20,6 +20,7 @@ namespace Rally.Gameplay
         /// <summary>Managed bytes reachable from each field of the game and each static field of the Rally assemblies (estimate; each object counted once, first root wins).</summary>
         void Census()
         {
+            byType = new Dictionary<string, long>();
             var seen = new HashSet<object>(RefEq.Instance);
             var sizes = new List<(string, long)>();
             foreach (var f in typeof(GameController).GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic))
@@ -39,15 +40,22 @@ namespace Rally.Gameplay
                     }
                 }
             }
+            RallyLog.Info("mem: census types " + string.Join(" ", byType.OrderByDescending(x => x.Value).Take(30).Select(x => $"{x.Key}:{x.Value >> 20}MB")));
+            byType = null;
+            RallyLog.Info("mem: census " + string.Join(" ", sizes.Where(x => x.Item2 > (2 << 20)).OrderByDescending(x => x.Item2).Take(25).Select(x => $"{x.Item1}:{x.Item2 >> 20}MB")));
             foreach (var big in sizes.Where(x => x.Item1.StartsWith("gc.")).OrderByDescending(x => x.Item2).Take(4).ToList())
             {
                 var obj = typeof(GameController).GetField(big.Item1.Substring(3), BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)?.GetValue(this);
-                if (obj == null || obj is System.Collections.ICollection) continue;
+                if (obj == null || obj is System.Collections.ICollection || obj is System.Delegate) continue;
                 var inner = new HashSet<object>(RefEq.Instance);
-                var parts = RefFields(obj.GetType()).Select(f => (f.Name, Walk(f.GetValue(obj), inner))).Where(x => x.Item2 > (1 << 20)).OrderByDescending(x => x.Item2).Take(10);
-                RallyLog.Info($"mem: census {big.Item1}: " + string.Join(" ", parts.Select(x => $"{x.Name}:{x.Item2 >> 20}MB")));
+                foreach (var f in RefFields(obj.GetType()))
+                {
+                    byType = new Dictionary<string, long>();
+                    long n = Walk(f.GetValue(obj), inner);
+                    if (n > (4 << 20)) RallyLog.Info($"mem: census {big.Item1}.{f.Name} {n >> 20}MB: " + string.Join(" ", byType.OrderByDescending(x => x.Value).Take(12).Select(x => $"{x.Key}:{x.Value >> 20}MB")));
+                }
+                byType = null;
             }
-            RallyLog.Info("mem: census " + string.Join(" ", sizes.Where(x => x.Item2 > (2 << 20)).OrderByDescending(x => x.Item2).Take(25).Select(x => $"{x.Item1}:{x.Item2 >> 20}MB")));
         }
 
         sealed class RefEq : IEqualityComparer<object>
@@ -70,6 +78,10 @@ namespace Rally.Gameplay
 
         static int FieldCount(System.Type t) { int n = 0; for (var b = t; b != null && b != typeof(object); b = b.BaseType) n += b.GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly).Length; return n; }
 
+        static Dictionary<string, long> byType;
+
+        static void AddType(System.Type t, long n) { if (byType == null) return; var k = t.IsGenericType ? t.Name + "<" + string.Join(",", t.GetGenericArguments().Select(a => a.Name)) + ">" : t.Name; byType.TryGetValue(k, out long v); byType[k] = v + n; }
+
         static long Walk(object root, HashSet<object> seen)
         {
             long total = 0;
@@ -78,26 +90,26 @@ namespace Rally.Gameplay
             while (stack.Count > 0)
             {
                 var o = stack.Pop();
-                if (o == null || o is UnityEngine.Object || o is System.Reflection.MemberInfo) continue;
+                if (o == null || o is UnityEngine.Object || o is System.Reflection.MemberInfo || o is System.Delegate || o is GameController) continue;   // a delegate's target is mostly the game itself
                 var t = o.GetType();
                 if (!t.IsValueType && !seen.Add(o)) continue;
-                if (o is string str) { total += 20 + 2L * str.Length; continue; }
+                if (o is string str) { total += 20 + 2L * str.Length; AddType(t, 20 + 2L * str.Length); continue; }
                 if (o is System.Array arr)
                 {
                     var et = t.GetElementType();
-                    if (et.IsPrimitive || et.IsEnum) { total += 24 + (long)arr.Length * System.Runtime.InteropServices.Marshal.SizeOf(et.IsEnum ? System.Enum.GetUnderlyingType(et) : et); continue; }
+                    if (et.IsPrimitive || et.IsEnum) { long n = 24 + (long)arr.Length * System.Runtime.InteropServices.Marshal.SizeOf(et.IsEnum ? System.Enum.GetUnderlyingType(et) : et); total += n; AddType(t, n); continue; }
                     if (et.IsValueType)
                     {
                         int es; try { es = Unity.Collections.LowLevel.Unsafe.UnsafeUtility.SizeOf(et); } catch { es = 16; }
-                        total += 24 + (long)arr.Length * es;
+                        total += 24 + (long)arr.Length * es; AddType(t, 24 + (long)arr.Length * es);
                         if (RefFields(et).Length > 0 && !et.IsPrimitive) for (int i = 0; i < arr.Length; i++) stack.Push(arr.GetValue(i));
                         continue;
                     }
-                    total += 24 + (long)arr.Length * 8;
+                    total += 24 + (long)arr.Length * 8; AddType(t, 24 + (long)arr.Length * 8);
                     foreach (var e in arr) if (e != null) stack.Push(e);
                     continue;
                 }
-                if (!t.IsValueType) total += 16 + 8L * FieldCount(t);
+                if (!t.IsValueType) { total += 16 + 8L * FieldCount(t); AddType(t, 16 + 8L * FieldCount(t)); }
                 foreach (var f in RefFields(t))
                 {
                     object v; try { v = f.GetValue(o); } catch { continue; }

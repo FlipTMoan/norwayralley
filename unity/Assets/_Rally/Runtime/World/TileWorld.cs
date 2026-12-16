@@ -251,7 +251,8 @@ namespace Rally.World
         /// <summary>
         /// Roads were drawn within <paramref name="bounds"/>: the rivers of the coarse tiles there whose water was built before are
         /// cut again under those roads (Water.CutUnderRoads; the features of a tile can land before its or a neighbour's roads).
-        /// Only a tile whose rivers come out different is rebuilt; lakes keep their kept levels.
+        /// Only a tile whose rivers or lakes come out different is rebuilt: lakes keep their kept levels, lowered under the new roads
+        /// beside them (Water.KeepUnderRoads), and the bed under a lowered lake is lowered with it.
         /// </summary>
         public void RoadsDrawnWithin(Bounds25833 bounds)
         {
@@ -259,13 +260,15 @@ namespace Rally.World
             {
                 var key = tile.Key;
                 if (key.Kind != TileKind.Coarse || !(tile.UserData is TileView view) || !view.FeaturesIn || view.Water == null) continue;
-                if (view.Features == null || view.Features.Waterways.Count == 0) continue;
+                if (view.Features == null || view.Features.Waterways.Count == 0 && view.Water.Lakes.Count == 0) continue;   // lakes: kept under the new roads (Water.KeepUnderRoads)
                 var b = key.Bounds;
                 if (b.MinE >= bounds.MaxE || b.MaxE <= bounds.MinE || b.MinN >= bounds.MaxN || b.MaxN <= bounds.MinN) continue;
                 var water = Water.Build(view.Features, key, p => tile.SampleBase(p), lakeLevels, Roads);
-                if (Water.SameRivers(water, view.Water)) continue;
+                if (Water.SameRivers(water, view.Water) && Water.SameLakes(water, view.Water)) continue;
+                bool lakesMoved = !Water.SameLakes(water, view.Water);
                 view.Water = water;
                 ShowWater(tile, view, FloatingOrigin.ToWorld(key.Origin, 0));
+                if (lakesMoved) { LowerLakeBeds(tile); CarveSoon(tile); }   // the bed under a lowered lake goes down with it
             }
         }
 
@@ -299,6 +302,7 @@ namespace Rally.World
         /// <summary>House collider squares within this of the car (m) get their MeshCollider; past 1.5 × they lose it.</summary>
         public const float HouseColliderRadius = 300f;
         float nextHouseColliders;
+        float2 lastColliderCar = new float2(1e9f, 1e9f);
 
         /// <summary>
         /// The houses' MeshColliders near the car only (at most 2 added a call, every 0.25 s): the car, the camera and placements
@@ -306,6 +310,9 @@ namespace Rally.World
         /// </summary>
         public void UpdateHouseColliders(float3 carWorld, bool now = false)
         {
+            // A jump (RECOVER, a resume, a teleport): the colliders at the new spot at once, before the next physics step.
+            if (math.distance(carWorld.xz, lastColliderCar) > 100f) now = true;
+            lastColliderCar = carWorld.xz;
             if (!now && Time.realtimeSinceStartup < nextHouseColliders) return;
             nextHouseColliders = Time.realtimeSinceStartup + 0.25f;
             int added = 0;
