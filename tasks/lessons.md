@@ -1702,9 +1702,8 @@ like `float.MaxValue` reach a loop bound, and count steps with an int; when a lo
   and a survey compares the drawn top with the car's ground (`PreviewShots -previewSnow`, count 0) in January in the 13 areas.
 - The reported spot (61.15621, 10.41110) hid the car in summer too: a stacked road surface, not snow. Rule: before blaming the
   season, check the same spot in the other season.
-- Open tooling issues seen in the snow runs: `PreviewShots.Lineup` throws IndexOutOfRange (PreviewShots.cs ~959) on the default shot
-  set, so a run exits 1 after its shots are saved; one live winter run (spot chase) crashed with exit 139 (segfault). Check the
-  shots exist rather than trusting the exit code.
+- One live winter run (spot chase) crashed with exit 139 (segfault), not reproduced in later runs. Check the shots exist rather than
+  trusting the exit code.
 
 ## 2026-12-15 — Lillehammer crossings: the bug is often in the *pairing*, not in either object
 - The pipe through the E6 was not a wrong tube: the tube's roof was set from the E6's natural ground, but the smooth trunk fit ran
@@ -1742,5 +1741,10 @@ like `float.MaxValue` reach a loop bound, and count steps with an int; when a lo
   beside an open ramp: a survey of a level rule must leave out what the rule leaves out (tubes, different `layer`), or report them apart.
 - Survey the drawn triangles, not the vertex rows: a row the layer leaves without a skin is not drawn. And a flattened bank still
   draws its foot over the natural ground 2 m out, above a junction's carved surface: skip the skin there, don't just zero the height.
-- Open: 7 snow poles in 4 areas (Oslo 2, Bergen 2, Kristiansand 2, Lillehammer 1) stand >10 cm inside a drivable surface by the
-  survey although `OnOtherRoad` should drop them; not traced yet (`-previewSnow` lists them as `pole lat,lon` in snow.txt).
+- The last 7 "poles on a drivable surface" stood exactly on a junction fillet's edge (the shoulder line, where R610 wants them): the
+  survey applied its 10 cm tolerance to road bands but not to junction surfaces. Rule: a survey tolerance applies to every surface kind
+  it tests; dump the reason per hit (road, distance, junction) before changing game code.
+- `PreviewShots.Lineup` indexed its 5-entry gap table by species (more species now): fixed, shot runs exit 0 again.
+- deep_carve_cells varies run to run (Trondheim 576 vs 890 for one commit): never attribute a deep-carve change to code without a
+  same-session A/B of the same area. Survey tools changed between a before and an after run make a metric incomparable (trams).
+- In tree-mode runs use HEAD's PreviewShots + the audit hook: other agents' in-progress PreviewShots crashed every run (Lineup).

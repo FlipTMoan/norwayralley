@@ -33,6 +33,11 @@ _Updated 2026-12-15 (Unity: the L plate switches learner mode on the start scree
   `~/rally-bake/work-median/data`; not published yet): drawn where the bundle has them, between paired carriageways or on the centre line
   of a 2+1 road drawn as one way, steel or concrete as registered; the motorway rule above only where the bundle has no barrier data.
   Never asked from the live API.
+- Barrier coverage traced per point (-previewPairs now writes why each NVDB point is drawn or not): most misses were carriageways whose
+  drawn widths meet over a narrow median; a registered barrier now stands midway when it is 2 m or more from each centre line. Breaks
+  for nearby roads now only on the other road (+1.5 m), and one deck for both directions carries it. Drawn vs NVDB within 2.5 km:
+  Granrudmoen 89 %, Nygård 97 %, Bergen south 74 %, Stavanger 68 %, Oslo 46 % and Bergen 27 % (barriers in tunnels are not drawn).
+  Pairing now also needs the same `layer` (stacked ways are not side by side).
 
 ## 2026-12-15 — Unity: the car is never hidden by the plowed snowbanks
 

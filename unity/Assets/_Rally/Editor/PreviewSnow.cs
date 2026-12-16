@@ -28,8 +28,18 @@ namespace Rally.Editor
             bool Drivable(Utm33 at, float inside = 0f)
             {
                 if (roads.Nearest(at, 30, RoadLayer.Ground, out var g) && g.Distance < RoadConstants.FlatHalf(g.Half) - inside) return true;
-                if (roads.JunctionSurfaceAt(at, out _, out _)) return true;
+                if (inside <= 0 ? roads.JunctionSurfaceAt(at, out _, out _) : JunctionAround(at, inside)) return true;
                 return roads.BridgeSegmentCount > 0 && roads.Nearest(at, 30, RoadLayer.Deck, out var d) && d.Distance < RoadConstants.DeckHalf(d.Half);
+            }
+            // On a junction's surface by more than r: the points r away all round are on it too (a pole on the fillet's edge, the shoulder line, is not).
+            bool JunctionAround(Utm33 at, float r)
+            {
+                for (int k = 0; k < 8; k++)
+                {
+                    double a = k * Math.PI / 4;
+                    if (!roads.JunctionSurfaceAt(new Utm33(at.E + r * Math.Cos(a), at.N + r * Math.Sin(a)), out _, out _)) return false;
+                }
+                return true;
             }
             int samples = 0, under = 0, overhead = 0, poles = 0, poleOn = 0, meshes = 0; float worst = 0; string worstLL = "-";
             var sb = new StringBuilder();

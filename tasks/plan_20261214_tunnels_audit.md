@@ -534,3 +534,25 @@ Tests: TunnelTests `BridgeSplitIntoWays_OverARoad_IsOneDeck_NoStepAtTheJoints`, 
 `UntaggedRoadOverARoad_GroundShowsTheBanks_GetsADeck_FlatGroundStaysAtGrade`, `BridgeOverARoadAtAShallowAngle_HeadroomOverTheWholeOverlap_NoPierOnTheRoad`,
 covered in `TunnelTags_…`; BridgeTests `OverlappingDecks_NoRailOrKerbOnTheOtherDecksLanes`. EditMode: World 556/556 after the last change
 (full suite 1277/1278 before it; the one failure, Stabekklokket, fixed by that change).
+
+## 15. Crossings round 2 review (2026-12-16)
+
+Clone synced to the shared tree (median pairs, river, precipitation, red X). Full EditMode suite: 1316/1316 (Stabekklokket passes).
+1. Spot 3 (61.14674, 10.41354): no code fix. The bundle holds the E6's old temporary way 1382270815; current OSM has rebuilt the
+   E6 there and this crossing no longer exists. The network's ground is the coarse 8 m DTM (fine DTM would make networks depend on
+   load order), where the banks are only ~2.5 m. Needs an OSM re-bake.
+2. Industrigata (`tunnel=yes`) under Rv 213's `bridge=yes` decks: a short tube under a tagged deck is drawn open
+   (`OpenUnderpasses` / `UnderADeck`), the deck keeps its headroom over it. MISSING_SEP there 2 → 0, the decks' BLOCKED 8 → 0.
+3. Check now covers road–rail/tram/path/stream crossings (cross_other.txt): DECK_LOW_OVER_RAIL / _PATH, ROAD_IN_STREAM. Fix found by
+   it: decks keep headroom over railways (not trams) in `UnderPasses`.
+4. `building=roof` → `Buildings.Canopy`: flat slab on posts (min_height or 4.6 m clear), posts off road bands, posts solid,
+   no footprint ring (the car is not pushed out from under it).
+5. Also: a dead-end way's loose end on another road ties up to `TieEndStep` 3 m (driveway at 61.0993, 10.5030: ROAD_ON_ROAD gone);
+   no abutment wall at a run cut inside a deck (`BridgeMesh` `Cut`, the wall across the E6 at 61.1564, 10.4109); pier walls ≤ 1.5 × foot.
+Small area (live, R 3 km × 4): only the spot-3 cluster (7 lines, one local road vs the old E6 alignment) and 1 ROAD_IN_STREAM
+(61.161271, 10.409610, a driveway 2.1 m under the DTM by a ditch; not triaged) remain.
+13 areas + Ål (work-tunnels bundle), HEAD c341718 vs shared tree (incl. other agents' work): BLOCKED_BY_BRIDGE 231 → 41,
+CROWN 68 → 24, ROAD_ON_ROAD 129 → 101, PIER_ON_ROAD 10 → 7, MISSING_SEP 21 → 20, LOW_HEADROOM 8 → 7, DECK_LOW_OVER_PATH 32 → 24,
+deck_steps 363 → 221, approach trench 11 624 → 10 987 m; GRADE_STEP 11 → 12, ROAD_IN_STREAM 7 → 7, UNSUPPORTED_SEP 4 → 4.
+DECK_LOW_OVER_RAIL 197 → 3 is not comparable (the before run counted trams). deep_carve_cells 16 692 → 17 694 is run-to-run noise
+plus others' work: Trondheim gave 576 and 890 for the same HEAD code; Kristiansand HEAD+my patch 3 841 vs HEAD 3 837.
