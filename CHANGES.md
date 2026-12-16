@@ -5,6 +5,10 @@ _Updated 2026-12-15 (Unity: the L plate switches learner mode on the start scree
 
 
 
+## 2026-12-16 — Unity: the expanded LOG keeps its red X on a phone
+
+- On narrow screens the LOG filter chips pushed the red X (and COPY) past the right edge. The chips now wrap onto a second row and the X stays in the upper right corner. The start diagnostics bar may shrink its status text so its X stays on screen.
+
 ## 2026-12-15 — Unity: every popup closes with a red X in its upper right corner
 
 - Owner rule: every popup window has a red cross. HELP (was CLOSE), LOAD CHECK (was CLOSE), the LOG window (grey X chip → red X),

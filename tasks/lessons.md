@@ -1748,3 +1748,7 @@ like `float.MaxValue` reach a loop bound, and count steps with an int; when a lo
 - deep_carve_cells varies run to run (Trondheim 576 vs 890 for one commit): never attribute a deep-carve change to code without a
   same-session A/B of the same area. Survey tools changed between a before and an after run make a metric incomparable (trams).
 - In tree-mode runs use HEAD's PreviewShots + the audit hook: other agents' in-progress PreviewShots crashed every run (Lineup).
+
+## 2026-12-16 — red X present but off-screen on phones
+- The LOG window had a red X, but on a 390 px phone its chip row was wider than the window and pushed the X out of view. Owner saw "no X".
+- Rule: a close X must stay visible at phone width: absolute in the upper right corner or in a row that wraps. Check every popup with a phone-width render (390×844), not only desktop.

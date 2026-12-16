@@ -101,6 +101,9 @@
 .logSpacer { flex-grow: 1; }
 .logChip { font-size: 9px; padding: 3px 8px; margin: 0 2px; background-color: rgba(255, 255, 255, 0.08); color: rgb(220, 220, 220); border-width: 0; border-radius: 3px; }
 .logChip.on { background-color: rgb(255, 196, 64); color: rgb(20, 20, 20); }
+/* Narrow screens: the chips wrap onto a second row and the red X stays in the upper right corner (owner 2026-12-16: every expanded log closes with a red X). */
+.narrow .logBar { flex-wrap: wrap; padding-right: 30px; }
+.narrow .logClose { position: absolute; top: 0; right: 0; }
 .logList { flex-grow: 1; }
 .logLine { font-size: 10px; height: 15px; padding: 0 4px; color: rgb(205, 210, 215); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; -unity-text-align: middle-left; }
 .logLine.tile { color: rgb(120, 200, 255); }
