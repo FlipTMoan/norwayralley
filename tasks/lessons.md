@@ -1757,3 +1757,14 @@ like `float.MaxValue` reach a loop bound, and count steps with an int; when a lo
 - `rsync --exclude 'Build*'` also skipped `Runtime/World/Buildings.cs`, so the clone failed to compile. Rule: anchor excludes to the root (`/Build`).
 - My first headless test used `?a=..&b=..`, which is not a stage link (the game read it as start-where-you-are), so the resume guard
   rightly saved nothing. Rule: build test links with ShareLinks' formats (`?drive=`, `?route=osrm:`), and log once why a guard said no.
+
+## 2026-12-16 — a house hanging over the road's cut: a slope read at one point, from the carved grid
+- The plinth depth was `0.4 + slope × half the house`, the slope read at the centroid from the *carved* coarse grid: on a road's
+  flat band it is ~0, so a house beside a road got a 0.4 m plinth while the road's cut, ditch or the natural ground under its far
+  corner lay metres lower (farmhouse by Nupsveien 68.8237 16.4192: 1.7 m gap). Rule: set a structure's ground contact from samples
+  round its footprint (natural ground and every carve that can claim the cells beside it), never from one point, and never read
+  "the slope" from a grid that has already been carved.
+- Survey before "done": `-previewFloat` found 4-8 % of houses floating in the survey areas, not one. An owner report of one object
+  is a sample of a class: count the class.
+- A first fix also dropped houses whose wall touched a carriageway: 2-4 % of all houses vanished (garages on driveways). Reverted;
+  removing objects needs its own count and its own decision.

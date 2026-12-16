@@ -5,6 +5,15 @@ _Updated 2026-12-15 (Unity: the L plate switches learner mode on the start scree
 
 
 
+## 2026-12-16 — Unity: houses beside roads and on slopes no longer hang in the air
+
+- Owner: the farmhouse by Nupsveien (Fv7740, 68.8236 16.4192) hung over the road's cut. A house's plinth went 0.4 m + the slope
+  read at its centre, and that slope came from the already carved ground, flat on a road's band. The plinth now reaches the lowest
+  ground round the whole footprint, including a road's ditch or cut beside it, so the house stands on a foundation wall that is
+  taller on the low side. New survey `PreviewShots -previewFloat` (float.txt): floating houses 731 → 2 around the spot, Lillehammer
+  1037 → 6, rural 575 → 5, Ålesund 1203 → 12, Lofoten 98 → 3 (the rest mostly under 0.6 m: 1 m DTM detail under the 8 m grid,
+  a bridge bank, neighbouring carves).
+
 ## 2026-12-16 — Unity: SHARE from a friends room carries the room
 
 - SHARE while in a friends room adds `&room=CODE` to the link; a friend who opens it joins that room at once (the host's stage then follows as with JOIN). Help and the SHARE tooltip updated.

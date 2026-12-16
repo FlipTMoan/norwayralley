@@ -14,6 +14,12 @@ Tests: `Assets/_Rally/Tests/EditMode/World` (Rally.Tests.Edit).
    (`Runtime/World/Resources/House/House.shader`, loaded by `TileWorld.HouseMaterial`; the style's vertex-colour material is the
    fallback): `Buildings.Build` writes metres along / up each face (UV0) and the face's code, trim, eaves, gable rise, storey
    height, window spacing, length and door (UV1, UV2), the shader draws the cladding, windows, door, plinth and roof covering.
+   The walls start at the plinth foot (`BuildingSet.Plinths`): `Buildings.GroundUnderRing` samples the natural ground every 2 m round
+   the footprint and, within 22 m of a road's flat band (earthwork + the coarse widen), that road's ditch / cut (`RoadBody.DeepDepth` + `CarveMargin` under the natural ground or
+   the road), and the plinth reaches 0.4 m under the lowest of them, so a house on a slope or above a road's cut stands on a
+   foundation wall with no gap (2026-12-16; it was one slope read at the centre from the carved grid, flat on a road's band).
+   Survey: `PreviewShots -previewFloat` (`Editor/PreviewFloat.cs`, writes `float.txt`: houses whose plinth foot is > 0.3 m over the
+   drawn ground anywhere round the ring).
    Phase C (2026-12-12, plan_20261212_houses): standing boards (tømmermannskledning) with shadowed seams, horizontal laps with
    grain, white corner boards, a water board over the plinth, verge boards under the gable's roof line, windows with a head
    board, a sill and 2–6 panes (`HouseStyles.PaneVariant`), panelled doors with a light and a step; the roof overhangs

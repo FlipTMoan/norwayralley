@@ -87,6 +87,7 @@ namespace Rally.World
             StaveChurches.Frame(ring, out var fc, out var axis, out var length, out var width);
             var cUtm = origin + (double2)fc;
             set.Boxes.Add(new FootprintBox { Centre = new double2(cUtm.E, cUtm.N), Yaw = math.atan2(axis.x, axis.y), HalfLength = length / 2, HalfWidth = width / 2, Height = piece.Top - h });
+            set.Plinths.Add(float.NaN);
             var rr = new float2[ring.Count];
             for (int i = 0; i < ring.Count; i++) rr[i] = ring[i] - fc;
             set.Rings.Add(rr);

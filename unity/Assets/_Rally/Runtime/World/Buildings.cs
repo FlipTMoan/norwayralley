@@ -31,6 +31,8 @@ namespace Rally.World
         /// <summary>Each house's footprint ring (counter-clockwise, metres from its box centre), same order as <see cref="Boxes"/>.</summary>
         public readonly List<float2[]> Rings = new List<float2[]>();
         public readonly List<CarveSegment> Pads = new List<CarveSegment>();
+        /// <summary>Each house's plinth foot: the height its walls start from (NaN for canopies, stave churches, landmarks), same order as <see cref="Boxes"/>.</summary>
+        public readonly List<float> Plinths = new List<float>();
         /// <summary>Each house's style (<see cref="HouseStyles.For"/>), same order as <see cref="Boxes"/>.</summary>
         public readonly List<HouseStyle> Styles = new List<HouseStyle>();
         /// <summary>The lit garden spruces of the Christmas season (<see cref="ChristmasDecor.PlaceSpruces"/>) and their mesh.</summary>
@@ -316,7 +318,11 @@ namespace Rally.World
                 float over = pitched ? HouseStyles.OverhangM(style, poly.Id) : 0f;
                 float tanPitch = math.tan(math.radians(style.PitchDeg));
                 float RiseOf(in RoofPart q) => math.clamp(math.distance(q.P1, q.P2) * 0.5f * tanPitch, 0.3f, 8f);
-                float sink = 0.4f + s * math.max(length, width) * 0.5f;   // foundations reach the downhill ground
+                // The plinth reaches the lowest ground drawn under the walls (owner 2026-12-16: a barn by Nupsveien hung half in the air):
+                // the natural ground round the ring and a road's cut or ditch beside it, not one slope read at the centre (that was the
+                // carved grid's, flat on a road's band).
+                float low = GroundUnderRing(ring, origin, ground, roads);
+                float sink = math.max(0.4f + s * math.max(length, width) * 0.5f, h - low + 0.4f);   // foundations reach the downhill ground
                 var wall = Hex(HouseStyles.WallRgb(style));
                 var roof = Hex(pitched ? HouseStyles.RoofRgb(style) : HouseStyles.Roofs[HouseStyles.Membrane]);
                 float lip = pitched ? 0 : 0.3f;   // flat roofs: a low parapet lip so big buildings read as blocks, not slabs
@@ -437,6 +443,7 @@ namespace Rally.World
                     (solid[cell] ??= new List<(int4, int2)>()).Add((body, new int2(o0, b.SolidPos.Count)));
                 }
                 set.Boxes.Add(new FootprintBox { Centre = new double2(cUtm.E, cUtm.N), Yaw = math.atan2(u.x, u.y), HalfLength = length / 2, HalfWidth = width / 2, Height = eaves + (pitched ? maxRise : lip) });
+                set.Plinths.Add(y0);
                 var rel = new float2[ring.Count];
                 for (int i = 0; i < ring.Count; i++) rel[i] = ring[i] - c;
                 set.Rings.Add(rel);
@@ -464,6 +471,40 @@ namespace Rally.World
                 }
             }
             done(set);
+        }
+
+        /// <summary>Ring samples of <see cref="GroundUnderRing"/> are at most this far apart (m).</summary>
+        public const float RingSampleM = 2f;
+        /// <summary>
+        /// Within this of a road's flat band its body (a cut down to the road, a ditch under it) may be the ground under a wall: the
+        /// earthwork (<see cref="RoadConstants.MaxEarthwork"/>) past the coarse carve's band, widened by 1.5 cells (TileWorld.Carve).
+        /// </summary>
+        public const float RoadBodyReachM = RoadConstants.MaxEarthwork + 1.5f * TileScheduler.CoarseCell;
+
+        /// <summary>
+        /// The lowest ground that can be drawn under a footprint's walls (<paramref name="ring"/> in metres from <paramref name="origin"/>):
+        /// the natural ground every <see cref="RingSampleM"/> m round the ring and, within <see cref="RoadBodyReachM"/> of a road on the
+        /// ground, that road's ditch under the natural ground or the road (its cut slope runs down to it).
+        /// </summary>
+        public static float GroundUnderRing(List<float2> ring, Utm33 origin, Func<Utm33, float> ground, IRoadQuery roads)
+        {
+            float low = float.PositiveInfinity;
+            for (int i = 0; i < ring.Count; i++)
+            {
+                float2 a = ring[i], b = ring[(i + 1) % ring.Count];
+                int n = math.max(1, (int)math.ceil(math.distance(a, b) / RingSampleM));
+                for (int k = 0; k < n; k++)
+                {
+                    var p = origin + (double2)math.lerp(a, b, k / (float)n);
+                    float g = ground(p);
+                    if (!float.IsNaN(g)) low = math.min(low, g);
+                    if (roads == null || !roads.Nearest(p, RoadBodyReachM + 12f, RoadLayer.Ground, out var hit) || hit.Tunnel || hit.Bridge) continue;
+                    // Its ditch dips under the natural ground at a fill's toe, its cut runs down to the road (RoadBody.Height); the coarse carve
+                    // sinks its band by CarveMargin.
+                    if (hit.Distance < RoadConstants.FlatHalf(hit.Half) + RoadBodyReachM) low = math.min(low, (float.IsNaN(g) ? hit.RoadY : math.min(g, hit.RoadY)) - RoadBody.DeepDepth - RoadConstants.CarveMargin);
+                }
+            }
+            return low;
         }
 
         /// <summary>Out of a portal, a house is kept off the approach this far (the collar, the terrain cut over the road and the cutting).</summary>

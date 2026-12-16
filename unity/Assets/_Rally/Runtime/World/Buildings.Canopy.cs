@@ -95,6 +95,7 @@ namespace Rally.World
             StaveChurches.Frame(ring, out var fc, out var axis, out var length, out var width);
             var cu = origin + (double2)fc;
             set.Boxes.Add(new FootprintBox { Centre = new double2(cu.E, cu.N), Yaw = math.atan2(axis.x, axis.y), HalfLength = length / 2, HalfWidth = width / 2, Height = y1 - G(fc) });
+            set.Plinths.Add(float.NaN);
             set.Rings.Add(new float2[0]);   // no footprint ring: the car is not pushed out from under it (Footprints), only its posts are solid
             float area = math.abs(Geometry2D.SignedArea2(ring)) * 0.5f;
             set.Styles.Add(HouseStyles.For(poly.Id, poly.Tags, HouseStyles.KindFor(poly.Tags, "shed", area, 0), region, length, area));
