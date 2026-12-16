@@ -27,8 +27,8 @@ counts (PIER_ON_ROAD, BLOCKED_BY_BRIDGE, TUBE_GAP, TREE_IN_TUBE, CROWN, MISSING_
 | 60.69710, 9.00057 | Ål | Canyon along the road (railway tunnels) | Short underpasses on flat ground are drawn open; no pits at unread tiles | tunnel round counts | fixed |
 | 61.09189, 10.43352 | Service pipe under the E6 | Tube crown came up through the road | A road crossing a tube stays above crown + 0.6 m (`UnderpassCrowns`) | CROWN; `Underpass_UnderATrunk…` | fixed |
 | 61.52920, 10.14504 | Circle K Ringebu | Forecourt `tunnel=covered` was drawn as a tube | `covered` is an open road; `building=roof` is a canopy on posts | tube-in-open count | fixed |
-| 61.12235, 10.44346 | Near Lillehammer | Trees through the tunnel wall | Trees are kept out of tube volumes and portal cuts | TREE_IN_TUBE (new) | in progress |
-| 61.12112, 10.44472 | Near Lillehammer | Hole in the roof at the tunnel mouth | A tube is closed along its whole length, including mouths and splits | TUBE_GAP (new) | in progress |
+| 61.12235, 10.44346 | Mosoddentunnelen, E6 (way 19540412, tube) | Trees through the tunnel wall: the tube stands in the open for ~70 m, trees on the low ground beside it | No tree within 8 m of a tube's outer wall where its cover is under 10 m (carve mask, CPU and GPU: `CarveSegment.TunnelTreeMargin`) | TREE_IN_TUBE (13 areas 18 → 0, spots 5 → 0, small area 4 → 0); `TubeOutOfTheGround_NoHoleInTheShell_NoTreesAgainstItsWalls` | fixed |
+| 61.12112, 10.44472 | Mosoddentunnelen south mouth | Hole in the roof: the tube was hidden above the ground (shader clip, camera outside) beyond 12 m from the portal, the ground there only 0.4–1.4 m over the road | A tube piece with any vertex above the ground is never hidden; caps between runs never hidden; pieces overlap 4 cm at cuts (hairline cracks) | TUBE_GAP (clip + rays from inside; spots 65 → 0, small area 28 → 0); same test | fixed |
 
 ## Roads, carriageways and junctions
 
@@ -58,4 +58,5 @@ counts (PIER_ON_ROAD, BLOCKED_BY_BRIDGE, TUBE_GAP, TREE_IN_TUBE, CROWN, MISSING_
 | Lat, lon | Place | What was wrong | General rule | Guarded by | Status |
 |---|---|---|---|---|---|
 | 68.82363, 16.41861 | Nupsveien | House hung in the air | The plinth reaches the lowest ground round the footprint, including the road's ditch and cut | `-previewFloat`; `HouseSiteTests` | fixed |
+| 67.88756, 13.00191 | E10 Moskenesveien, Lofoten (OSM 163027577, 163027581) | Two houses on a 6 m drop to the road: no gap, but a 6 m bare foundation box drawn with board relief, read as floating | The foundation reaches the lowest ground (also the coarse grid's nodes round each ring point: the cliff foot between samples); below 1 m it is drawn as a natural stone wall, never boards | `-previewFloat` steep class (gap, wall > 3 m, sunk); `PlinthReachesTheCliffFootBetweenGridNodes` | fixed |
 | — | All areas | Houses with walls on a road (233–719 per area) | Owner to decide: remove, trim or leave | `-previewFloat` on-road count | open |

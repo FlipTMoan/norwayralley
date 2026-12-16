@@ -64,7 +64,7 @@ namespace Rally.World
             set.ColliderMeshes.Add(StaveChurchCollider(ring, h, sink, 4f));
             var cUtm = origin + (double2)centre;
             set.Boxes.Add(new FootprintBox { Centre = new double2(cUtm.E, cUtm.N), Yaw = math.atan2(axis.x, axis.y), HalfLength = length / 2, HalfWidth = width / 2, Height = piece.Top });
-            set.Plinths.Add(float.NaN);
+            set.Plinths.Add(float.NaN); set.Floors.Add(float.NaN);
             var rel = new float2[ring.Count];
             for (int i = 0; i < ring.Count; i++) rel[i] = ring[i] - centre;
             set.Rings.Add(rel);

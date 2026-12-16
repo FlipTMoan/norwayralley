@@ -463,6 +463,24 @@ Shader "Rally/House"
                     // Far away the windows are a slightly darker wall, so the house keeps its tone without shimmer.
                     albedo *= lerp(1, 0.9, (1 - near) * step(0.5, spacing));
                     albedo = lerp(albedo, float3(0.30, 0.30, 0.29) * (0.9 + 0.2 * VNoise(uv * 3.0)), plinth);
+                    h *= 1 - plinth;   // concrete: no board relief on the foundation (it showed the boards on a tall one, Lofoten 2026-12-16)
+                    // A tall foundation (a house on a steep site, owner 2026-12-16): from 1 m under the ground level down, coursed natural stone
+                    // (gråsteinsmur) in 0.45 m courses of uneven blocks with pale mortar, not a bare grey box.
+                    if (uv.y < -0.9)
+                    {
+                        float sRow = floor(uv.y / 0.45);
+                        float sX = uv.x / (0.55 + 0.45 * VNoise(float2(sRow * 1.3, 3.1))) + 3.0 * VNoise(float2(sRow * 0.7, 7.7));
+                        float sCol = floor(sX);
+                        float2 sF = float2(frac(sX), frac(uv.y / 0.45));
+                        float sEdge = min(min(sF.x, 1 - sF.x) * 0.6, min(sF.y, 1 - sF.y) * 0.45);
+                        float sMortar = 1 - smoothstep(0.012, 0.035, sEdge);
+                        float sTone = 0.27 + 0.2 * VNoise(float2(sCol * 1.7 + 0.5, sRow * 2.3 + 0.5));
+                        float3 sStone = float3(sTone, sTone * 0.98, sTone * 0.93) * (0.88 + 0.24 * VNoise(uv * 7.0));
+                        sStone = lerp(sStone, float3(0.55, 0.54, 0.5), sMortar);
+                        float sMask = plinth * saturate((-0.9 - uv.y) / 0.2);
+                        albedo = lerp(albedo, sStone, sMask);
+                        h = lerp(h, 0.03 * (1 - sMortar) * (0.7 + 0.3 * VNoise(uv * 4.0)), sMask);
+                    }
                     // Weathering (HouseStyles.Weathering): the streaks under the sills, and dirt splashed up the plinth and the lowest
                     // boards; an old house's paint a little duller.
                     float splash = saturate(1 - (uv.y - 0.1) / (0.35 + 0.5 * wear)) * (0.55 + 0.45 * VNoise(uv * float2(2.3, 9.0)));

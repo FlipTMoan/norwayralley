@@ -20,12 +20,23 @@ namespace Rally.Editor
     public static partial class PreviewShots
     {
         static bool floatSurvey;
-        const float FloatGap = 0.3f, FloatStep = 1.5f;
+        const float FloatGap = 0.3f, FloatStep = 1f, SteepRelief = 3f, SteepSlope = 0.3f, TallFoundation = 3f, SunkWall = 1.5f;
+        /// <summary><c>-previewFloatAt LAT,LON</c>: also list every house within 60 m of it.</summary>
+        static string floatAt;
 
         static void FloatAudit()
         {
             var roads = world.Roads;
             int houses = 0, floats = 0, onRoad = 0; float worst = 0; string worstAt = "-";
+            // The steep / cliff class (owner 2026-12-16, Lofoten): ground relief round the footprint > SteepRelief m or > SteepSlope of its size.
+            int steep = 0, steepFloats = 0, tall = 0, steepTall = 0, sunk = 0, steepSunk = 0; float tallest = 0; string tallestAt = "-";
+            double2 spot = default; bool hasSpot = false;
+            if (floatAt != null)
+            {
+                var v = floatAt.Split(',');
+                var u = Proj.ToUtm(new LatLon(double.Parse(v[0], System.Globalization.CultureInfo.InvariantCulture), double.Parse(v[1], System.Globalization.CultureInfo.InvariantCulture)));
+                spot = new double2(u.E, u.N); hasSpot = true;
+            }
             var sb = new StringBuilder();
             foreach (var kv in world.Tiles)
             {
@@ -40,6 +51,7 @@ namespace Rally.Editor
                     var c = set.Boxes[h].Centre; var ring = set.Rings[h];
                     houses++;
                     float gap = float.NegativeInfinity; double2 gapAt = c; bool road = false;
+                    float lo = float.PositiveInfinity, hi = float.NegativeInfinity, floor = h < set.Floors.Count ? set.Floors[h] : float.NaN;
                     for (int i = 0; i < ring.Length; i++)
                     {
                         float2 a = ring[i], b = ring[(i + 1) % ring.Length];
@@ -51,10 +63,26 @@ namespace Rally.Editor
                             float drawn = world.CarvedHeightAt(p);
                             if (float.IsNaN(drawn)) continue;
                             if (foot - drawn > gap) { gap = foot - drawn; gapAt = q; }
+                            lo = math.min(lo, drawn); hi = math.max(hi, drawn);
                             if (!road && roads != null && roads.Nearest(p, 20, RoadLayer.Ground, out var g) && g.Distance < RoadConstants.FlatHalf(g.Half)) road = true;
                         }
                     }
                     if (road) onRoad++;
+                    var box = set.Boxes[h];
+                    float relief = hi - lo, size = 2 * math.max(box.HalfLength, box.HalfWidth);
+                    bool isSteep = relief > SteepRelief || relief > SteepSlope * size;
+                    float exposed = floor - lo;                                 // the foundation wall seen on the low side
+                    bool isTall = exposed > TallFoundation, isSunk = hi - floor > SunkWall;
+                    if (isSteep) steep++;
+                    if (isTall) { tall++; if (isSteep) steepTall++; }
+                    if (isSunk) { sunk++; if (isSteep) steepSunk++; }
+                    if (exposed > tallest) { tallest = exposed; var tl = Proj.ToLatLon(new Utm33(c.x, c.y)); tallestAt = FormattableString.Invariant($"{tl.Lat:0.000000},{tl.Lon:0.000000}"); }
+                    if (gap > FloatGap && isSteep) steepFloats++;
+                    if (hasSpot && math.distance(c, spot) < 60)
+                    {
+                        var hl = Proj.ToLatLon(new Utm33(c.x, c.y));
+                        sb.Append(FormattableString.Invariant($"house {hl.Lat:0.000000},{hl.Lon:0.000000} floor {floor:0.0} foot {foot:0.0} ring ground {lo:0.0}..{hi:0.0} gap {gap:0.00} foundation {exposed:0.0} m size {size:0.0} m {set.Styles[h].Kind}{(isSteep ? " steep" : "")}\n"));
+                    }
                     if (gap <= FloatGap) continue;
                     floats++;
                     var ll = Proj.ToLatLon(new Utm33(gapAt.x, gapAt.y));
@@ -65,10 +93,11 @@ namespace Rally.Editor
                     var gp = new Utm33(gapAt.x, gapAt.y);
                     float nat = world.BaseHeightAt(gp), drawnAt = world.CarvedHeightAt(gp);
                     string near = roads != null && roads.Nearest(gp, 40, out var rh) ? FormattableString.Invariant($" road {rh.Distance:0.0} m (half {rh.Half:0.0}{(rh.Bridge ? " bridge" : rh.Tunnel ? " tunnel" : "")})") : "";
-                    sb.Append(FormattableString.Invariant($"float {at} gap {gap:0.00} m foot {foot:0.0} natural {nat:0.0} drawn {drawnAt:0.0} {set.Styles[h].Kind}{(road ? " on-road" : "")}{near}\n"));
+                    sb.Append(FormattableString.Invariant($"float {at} gap {gap:0.00} m foot {foot:0.0} natural {nat:0.0} drawn {drawnAt:0.0} {set.Styles[h].Kind}{(road ? " on-road" : "")}{(isSteep ? FormattableString.Invariant($" steep relief {relief:0.0}") : "")}{near}\n"));
                 }
             }
-            string head = FormattableString.Invariant($"# float audit: houses {houses}, floating {floats} (plinth foot > {FloatGap} m over the drawn ground), worst {worst:0.00} m at {worstAt}; on a road's flat band {onRoad}\n");
+            string head = FormattableString.Invariant($"# float audit: houses {houses}, floating {floats} (plinth foot > {FloatGap} m over the drawn ground), worst {worst:0.00} m at {worstAt}; on a road's flat band {onRoad}\n")
+                + FormattableString.Invariant($"# steep: houses {steep} (ring relief > {SteepRelief} m or > {SteepSlope * 100} % of the size), floating {steepFloats}; foundation wall > {TallFoundation} m: {tall} ({steepTall} steep), tallest {tallest:0.0} m at {tallestAt}; walls sunk > {SunkWall} m: {sunk} ({steepSunk} steep)\n");
             Debug.Log("PreviewShots float: " + head.Trim());
             File.WriteAllText(Path.Combine(outDir, "float.txt"), head + sb);
         }

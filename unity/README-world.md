@@ -19,7 +19,10 @@ Tests: `Assets/_Rally/Tests/EditMode/World` (Rally.Tests.Edit).
    the road), and the plinth reaches 0.4 m under the lowest of them, so a house on a slope or above a road's cut stands on a
    foundation wall with no gap (2026-12-16; it was one slope read at the centre from the carved grid, flat on a road's band).
    Survey: `PreviewShots -previewFloat` (`Editor/PreviewFloat.cs`, writes `float.txt`: houses whose plinth foot is > 0.3 m over the
-   drawn ground anywhere round the ring).
+   drawn ground anywhere round the ring; a steep class (relief > 3 m or > 30 %) with foundation walls > 3 m and walls sunk > 1.5 m;
+   `-previewFloatAt LAT,LON` lists the houses within 60 m). The ring samples also take the coarse grid's four nodes round each point
+   (a cliff's foot between samples). `Rally/House` draws a foundation more than 1 m under the floor as a natural stone wall in
+   0.45 m courses (gråsteinsmur); a house on a cliff edge keeps its OSM place and stands on that wall.
    Phase C (2026-12-12, plan_20261212_houses): standing boards (tømmermannskledning) with shadowed seams, horizontal laps with
    grain, white corner boards, a water board over the plinth, verge boards under the gable's roof line, windows with a head
    board, a sill and 2–6 panes (`HouseStyles.PaneVariant`), panelled doors with a light and a step; the roof overhangs
@@ -414,7 +417,7 @@ Port of `legacy-js/src/bridges.js` (`Roads/Bridges.cs`, `Roads/BridgeMesh.cs`).
   (F5), the 12 % sanity rule (F6).
 - **Solids and duplicates** (2026-12-14): `Bridges.MarkSpans` moves piers off roads / rails / paths under the span (`PierOn`, `PierShift`,
   `PierEndGap`); `PowerLines.OffRoads` slides poles off road flat bands, `SharedPole` 3 m merges two lines' poles; `LightPlacement.SameMast`
-  3 m, `SignPlacement.SamePost` 1 m (+ same plate once), `SignalPlacement.SamePole` 1.5 m / `SynthClear` 5 m; `RoadNetwork.DuplicateWays`
+  3 m, `SignPlacement.SamePost` 1 m (+ same plate once), `SignalPlacement.SamePole` 1.5 m / `SynthClear` 5 m, one head per kind and facing on a pole, a stack of points with more than `MaxPoleHeads` 4 vehicle heads at one spot is NVDB's placeholder and the plant gets one pole per arm (2026-12-16, Smestad; `-previewSignals`); `RoadNetwork.DuplicateWays`
   draws a road mapped twice once.
 - **One tube from several ways** (2026-12-09, `Tunnels.NetworkProfiles`): owner, at Buøy in Stavanger (seed 11f8d5f90a4b06d0):
   "the roads crossing are not at the same level". Hundvågtunnelen is mapped as a dozen tube ways (OSM 1176299262, 192602765,

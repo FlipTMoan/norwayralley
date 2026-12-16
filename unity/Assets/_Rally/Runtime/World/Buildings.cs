@@ -33,6 +33,8 @@ namespace Rally.World
         public readonly List<CarveSegment> Pads = new List<CarveSegment>();
         /// <summary>Each house's plinth foot: the height its walls start from (NaN for canopies, stave churches, landmarks), same order as <see cref="Boxes"/>.</summary>
         public readonly List<float> Plinths = new List<float>();
+        /// <summary>Each house's ground level (the walls' storeys start there; NaN where <see cref="Plinths"/> is), same order as <see cref="Boxes"/>.</summary>
+        public readonly List<float> Floors = new List<float>();
         /// <summary>Each house's style (<see cref="HouseStyles.For"/>), same order as <see cref="Boxes"/>.</summary>
         public readonly List<HouseStyle> Styles = new List<HouseStyle>();
         /// <summary>The lit garden spruces of the Christmas season (<see cref="ChristmasDecor.PlaceSpruces"/>) and their mesh.</summary>
@@ -443,7 +445,7 @@ namespace Rally.World
                     (solid[cell] ??= new List<(int4, int2)>()).Add((body, new int2(o0, b.SolidPos.Count)));
                 }
                 set.Boxes.Add(new FootprintBox { Centre = new double2(cUtm.E, cUtm.N), Yaw = math.atan2(u.x, u.y), HalfLength = length / 2, HalfWidth = width / 2, Height = eaves + (pitched ? maxRise : lip) });
-                set.Plinths.Add(y0);
+                set.Plinths.Add(y0); set.Floors.Add(h);
                 var rel = new float2[ring.Count];
                 for (int i = 0; i < ring.Count; i++) rel[i] = ring[i] - c;
                 set.Rings.Add(rel);
@@ -483,7 +485,7 @@ namespace Rally.World
 
         /// <summary>
         /// The lowest ground that can be drawn under a footprint's walls (<paramref name="ring"/> in metres from <paramref name="origin"/>):
-        /// the natural ground every <see cref="RingSampleM"/> m round the ring and, within <see cref="RoadBodyReachM"/> of a road on the
+        /// the natural ground every <see cref="RingSampleM"/> m round the ring and at the coarse grid's nodes round each sample, within <see cref="RoadBodyReachM"/> of a road on the
         /// ground, that road's ditch under the natural ground or the road (its cut slope runs down to it).
         /// </summary>
         public static float GroundUnderRing(List<float2> ring, Utm33 origin, Func<Utm33, float> ground, IRoadQuery roads)
@@ -498,6 +500,15 @@ namespace Rally.World
                     var p = origin + (double2)math.lerp(a, b, k / (float)n);
                     float g = ground(p);
                     if (!float.IsNaN(g)) low = math.min(low, g);
+                    // The 1 m DTM between the coarse grid's nodes (CoarseCell apart) can lie well under their bilinear blend at a cliff
+                    // edge or a gully (owner 2026-12-16, Lofoten): reach the lowest of the four nodes round the point too. Deeper than
+                    // needed only underground, where the wall is not seen.
+                    double nx = math.floor(p.E / TileScheduler.CoarseCell) * TileScheduler.CoarseCell, ny = math.floor(p.N / TileScheduler.CoarseCell) * TileScheduler.CoarseCell;
+                    for (int c = 0; c < 4; c++)
+                    {
+                        float gn = ground(new Utm33(nx + (c & 1) * TileScheduler.CoarseCell, ny + (c >> 1) * TileScheduler.CoarseCell));
+                        if (!float.IsNaN(gn)) low = math.min(low, gn);
+                    }
                     if (roads == null || !roads.Nearest(p, RoadBodyReachM + 12f, RoadLayer.Ground, out var hit) || hit.Tunnel || hit.Bridge) continue;
                     // Its ditch dips under the natural ground at a fill's toe, its cut runs down to the road (RoadBody.Height); the coarse carve
                     // sinks its band by CarveMargin.

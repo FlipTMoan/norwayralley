@@ -27,6 +27,15 @@ _Updated 2026-12-15 (Unity: the L plate switches learner mode on the start scree
   the tube grew through its walls.
 - Crossing survey: new TREE_IN_TUBE and TUBE_GAP counts.
 
+## 2026-12-16 — Unity: houses on steep ground and cliff edges stand on stone foundation walls
+
+- Owner: two houses above the E10 in Lofoten (67.8876 13.0019) stood on a 6 m bare grey box that still showed the wall boards.
+  A foundation more than 1 m under the floor is now drawn as a natural stone wall in courses, and the plinth never shows board
+  relief. The plinth also reaches the coarse terrain grid's nodes round each footprint point, so a cliff foot between samples is
+  reached. Houses stay on their OpenStreetMap footprint. `-previewFloat` now has a steep/cliff class. Floating houses before → after:
+  Lofoten 3 → 0, Ålesund 11 → 1, Bergen 33 → 11, Granvin and Lærdal 0 → 0, the spot 1 → 0. The rest lie where another carve
+  (a tunnel portal, a neighbouring pad) lowers the ground.
+
 ## 2026-12-16 — Unity: houses beside roads and on slopes no longer hang in the air
 
 - Owner: the farmhouse by Nupsveien (Fv7740, 68.8236 16.4192) hung over the road's cut. A house's plinth went 0.4 m + the slope

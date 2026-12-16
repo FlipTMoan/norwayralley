@@ -1786,3 +1786,8 @@ like `float.MaxValue` reach a loop bound, and count steps with an int; when a lo
   mesh's UV0 ground and counts vertices that would be clipped. Rule: a check must model the shader, not only the mesh.
 - Pieces of one tube drawn by two tiles meet at points computed in two tile-local frames: a hairline crack. Overlap pieces a few
   centimetres instead of relying on equal endpoints.
+
+## 2026-12-16 — "fix the foundations": no gap can still look wrong
+- The two Lofoten houses had no gap at all (survey gap < 0): the owner saw a 6 m bare box with the wall's board relief on it (the
+  shader reset the colour under the plinth but not the bump height). Rule: when a survey says 0 for a report, look at the render
+  before arguing; check every channel a mask applies to (albedo, height/normal, gloss).

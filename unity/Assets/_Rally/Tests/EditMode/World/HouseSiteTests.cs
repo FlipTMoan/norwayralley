@@ -66,5 +66,16 @@ namespace Rally.Tests.World
             var flat = Build(_ => 20f, null, 500, road.N + 7);
             Assert.AreEqual(20f - 0.4f, flat.Plinths[0], 1e-3f, "on level ground away from roads the plinth is as before");
         }
+
+        [Test]
+        public void PlinthReachesTheCliffFootBetweenGridNodes()
+        {
+            // A cliff edge just south of the house (owner 2026-12-16, two houses in Lofoten): every ring point reads the bench (20 m),
+            // the coarse grid's node 1.5 m south of the wall the cliff's foot (12 m). The foundation wall reaches the foot.
+            var set = Build(p => p.N < 505 ? 12f : 20f, null, 500, 505.5);
+            Assert.AreEqual(1, set.Count);
+            Assert.LessOrEqual(set.Plinths[0], 12f - 0.3f, "down to the cliff's foot");
+            Assert.AreEqual(20f, set.Floors[0], 1e-3f, "the floor stays on the bench");
+        }
     }
 }
