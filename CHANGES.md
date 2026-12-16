@@ -5,6 +5,10 @@ _Updated 2026-12-15 (Unity: the L plate switches learner mode on the start scree
 
 
 
+## 2026-12-16 — Unity: the named route shows in the upper left while driving
+
+- Driving a MY ROUTES route or a National Tourist Route shows its name in the upper left, beside the L plate (smaller under the buttons on a phone). An unnamed stage shows nothing. Help updated.
+
 ## 2026-12-16 — Rendering rules cleanup (docs and skills only)
 
 - Each rendering / placement rule has one canonical home: roads in check-road-surface-norms, structures / no solids on roads / no

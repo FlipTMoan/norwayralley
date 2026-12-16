@@ -234,6 +234,15 @@ namespace Rally.UI
         /// <summary>A short red flash over the screen (a red light run).</summary>
         public void FlashRed() => flashUntil = Time.unscaledTime + FlashSeconds;
 
+        /// <summary>The named route being driven, upper left beside the L plate; null or empty hides it.</summary>
+        public void SetRouteName(string name)
+        {
+            var l = root?.Q<Label>("routeName");
+            if (l == null) return;
+            l.text = string.IsNullOrEmpty(name) ? "" : name.ToUpperInvariant();
+            l.style.display = string.IsNullOrEmpty(name) ? DisplayStyle.None : DisplayStyle.Flex;
+        }
+
         public void SetGearbox(bool automatic) { if (gearboxBtn != null) gearboxBtn.text = automatic ? "GEARBOX: AUTOMATIC" : "GEARBOX: MANUAL (Q/E)"; }
         public void SetSliding(int level, string name) { if (slideBtn != null) slideBtn.text = $"SLIDING: {level} {name.ToUpperInvariant()}"; }
 

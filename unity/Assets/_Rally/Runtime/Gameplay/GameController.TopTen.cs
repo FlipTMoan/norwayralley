@@ -80,6 +80,15 @@ namespace Rally.Gameplay
         void OnTopTenPhase(Phase p)
         {
             if (p == Phase.Finished && !flow.Retired) TopTenFinish();
+            Hud?.SetRouteName(NamedRouteNow());   // upper left while driving (owner 2026-12-16)
+        }
+
+        /// <summary>A named route's name (MY ROUTES or a National Tourist Route), else null: an unnamed stage shows nothing.</summary>
+        string NamedRouteNow()
+        {
+            if (RouteKeyNow() == null) return null;
+            string n = RouteNameNow();
+            return n.Contains("→") ? null : n;
         }
 
         void SaveTopTen()

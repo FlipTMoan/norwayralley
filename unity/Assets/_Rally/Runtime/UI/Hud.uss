@@ -142,6 +142,9 @@
 .toggleButton.learnerToggle.off .learnerText { color: rgb(170, 170, 170); }
 .learnerBadge { position: absolute; top: 52px; left: 12px; margin: 0; padding: 4px; background-color: rgba(0, 0, 0, 0); border-width: 0; }
 .narrow .learnerBadge { top: 82px; left: 8px; }
+/* The named route being driven (MY ROUTES / National Tourist Route), upper left beside the L plate (owner 2026-12-16). */
+.routeName { position: absolute; top: 60px; left: 118px; max-width: 40%; display: none; font-size: 14px; color: rgb(255, 196, 64); -unity-font-style: bold; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; -unity-text-outline-width: 1px; -unity-text-outline-color: rgba(0, 0, 0, 0.8); }
+.narrow .routeName { top: 90px; left: 112px; max-width: 60%; font-size: 12px; }
 .touch .learnerBadge .learnerPlate { width: 34px; height: 34px; font-size: 26px; border-width: 2px; border-radius: 4px; }
 /* Debug panel (F10 / F3, or three quick taps on the speed): main.js debug window. */
 .debugPanel { position: absolute; right: 12px; top: 120px; width: 340px; padding: 6px 10px 8px 10px; background-color: rgba(8, 10, 14, 0.85); border-width: 1px; border-color: rgba(210, 230, 210, 0.25); border-radius: 6px; display: none; }
