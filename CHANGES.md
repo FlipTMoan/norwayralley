@@ -5,6 +5,19 @@ _Updated 2026-12-15 (Unity: the L plate switches learner mode on the start scree
 
 
 
+## 2026-12-16 — Unity: SHARE from a friends room carries the room
+
+- SHARE while in a friends room adds `&room=CODE` to the link; a friend who opens it joins that room at once (the host's stage then follows as with JOIN). Help and the SHARE tooltip updated.
+
+## 2026-12-16 — Unity: back where you were after a phone drops the game — tasks/plan_20261216_resume.md
+
+- Owner: switching to another app on a phone restarted the game from the start. Phones free a hidden tab's memory and reload
+  it on return; the game cannot stop that, so it now saves the drive (stage, the car's spot on it, car and settings, stage
+  clock, penalties, damage, a guest's room) every 3 s and when the page is hidden, in localStorage `rally.resume`. A reload of
+  the same page within 30 min (same build) opens paused on the start screen where the car stood: START ENGINE drives on, a
+  guest rejoins its room. Not for start-where-you-are drives (the player's own position is never stored) or endless stages.
+- The steering-wheel code no longer listens for `beforeunload` (pagehide covers it), so the back/forward cache may keep the page.
+
 ## 2026-12-16 — Unity: look around with a finger on phones
 
 - While driving on a phone or tablet, a finger dragged across the view (not on a button or pedal) turns the view like the mouse drag; other fingers keep steering, and the view swings back behind the car when the finger lifts. Help updated.

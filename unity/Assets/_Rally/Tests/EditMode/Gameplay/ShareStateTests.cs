@@ -138,5 +138,19 @@ namespace Rally.Tests.Edit.Gameplay
                     Assert.AreEqual(0, Math.Abs(((back - h) % 360 + 540) % 360 - 180), 0.05, $"{p} heading {h}");
                 }
         }
-    }
+    
+        [Test]
+        public void RoomCode_RidesOnTheShareLink_AndReadsBack()
+        {
+            var link = ShareLinks.Parse(ShareLinks.Drive(new LatLon(61.115, 10.466))).Value;
+            var q = ShareLinks.Compose(link, new ShareLinks.State { Room = "KQ7P" });
+            StringAssert.Contains("&room=KQ7P", q);
+            Assert.AreEqual("KQ7P", ShareLinks.ParseState(q).Room);
+            Assert.AreEqual("KQ7P", ShareLinks.ParseState("?drive=61.1,10.4&room=kq7p").Room, "lower case is normalised");
+            var ignored = new System.Collections.Generic.List<string>();
+            Assert.IsNull(ShareLinks.ParseState("?room=x!", ignored).Room);
+            Assert.AreEqual(1, ignored.Count, "a code too short is said, not used");
+            Assert.IsNull(ShareLinks.Compose(link, new ShareLinks.State()).Contains("room=") ? "room" : null, "no room: no key");
+        }
+}
 }

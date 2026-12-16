@@ -111,6 +111,8 @@ namespace Rally.Gameplay
             public bool? Muted;
             /// <summary>Learner mode (<c>&amp;learner=1|0</c>, 2026-12-15): a friend opening the link drives as the sharer does.</summary>
             public bool? Learner;
+            /// <summary>The friends room the sharer is in (<c>&amp;room=CODE</c>, SHARE only, 2026-12-16): the friend joins it on opening the link.</summary>
+            public string Room;
         }
 
         static readonly string[] Cameras = { "overhead", "chase", "seat" };
@@ -146,6 +148,7 @@ namespace Rally.Gameplay
                     case "slide":
                         if (int.TryParse(v, NumberStyles.None, CultureInfo.InvariantCulture, out var level) && level < GripMode.SlideLevels.Length) s.Sliding = level; else ok = false;
                         break;
+                    case "room": { var code = Rally.Net.RoomCodes.NormaliseCode(val); if (code.Length >= 4) s.Room = code; else ok = false; break; }
                     case "learner": s.Learner = Rally.Core.LearnerGuide.FromQuery("learner=" + v); ok = s.Learner != null; break;
                     case "quality": s.Quality = QualityLadder.Parse(v); ok = s.Quality != null; break;
                     case "sound": if (v == "on" || v == "off") s.Muted = v == "off"; else ok = false; break;
@@ -197,6 +200,7 @@ namespace Rally.Gameplay
             if (s.Manual is bool m) q.Append("&gear=").Append(m ? "manual" : "auto");
             if (s.Sliding is int sl) q.Append("&slide=").Append(sl.ToString(CultureInfo.InvariantCulture));
             if (s.Learner is bool le) q.Append("&learner=").Append(Rally.Core.LearnerGuide.ToStored(le));
+            if (!string.IsNullOrEmpty(s.Room)) q.Append("&room=").Append(s.Room);
             if (s.Quality is QualityChoice ql) q.Append("&quality=").Append(QualityLadder.ToStored(ql));
             if (s.Muted is bool mu) q.Append("&sound=").Append(mu ? "off" : "on");
             if (!withStage && q.Length > 0) q[0] = '?';
