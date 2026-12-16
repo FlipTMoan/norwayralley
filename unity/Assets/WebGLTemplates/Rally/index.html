@@ -525,6 +525,12 @@
       canvas.style.height = window.innerHeight + 'px';
     }
     window.addEventListener('resize', fitCanvas);
+
+    // A phone may drop a hidden tab's memory and reload it on return (owner 2026-12-16): the game saves the drive now
+    // (GameController.Resume.cs). pagehide / visibilitychange only, never unload, so the back/forward cache may keep the page.
+    function saveDrive() { if (unityInstance) try { unityInstance.SendMessage('Map', 'OnMapEvent', '{"ev":"hide"}'); } catch (e) {} }
+    document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'hidden') saveDrive(); });
+    window.addEventListener('pagehide', saveDrive);
     window.addEventListener('orientationchange', fitCanvas);
 
     // ---- Full screen on phones (owner 2026-12-13) ----------------------------------------------

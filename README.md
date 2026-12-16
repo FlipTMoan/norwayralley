@@ -103,6 +103,7 @@ always serve it over http. Everything the game needs at runtime is either in
 | `M` | Mute sound |
 | `F10` (or `F3`) | Debug window: coordinates, altitude, heading, ground/road/water state, fps, draw calls, streaming and cache stats. On a phone: tap the speedometer three times quickly, or open the game with `?debug=1` in the address |
 | `Esc` | Close CHOOSE ROUTE, or back to the start screen (MENU) |
+| (phone) | If the phone drops the game while you use another app, coming back within 30 min opens it paused where the car stood, clock and damage kept: START ENGINE drives on |
 
 | `P` | Learn the steering wheel's pedals again |
 

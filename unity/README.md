@@ -302,6 +302,19 @@ road, not inside houses and other structures." (plan `tasks/plan_20261214_start_
   field, widening, deck, tunnel), `ShareStateTests` (which visits start here, the address bar without a stage), PlayMode
   `ObstacleTests` (a car placed in a house on a bend ends on the line; it moves only where it may stand).
 
+## Resume after the phone drops the tab (2026-12-16)
+
+Phone browsers free the memory of a hidden tab and reload it when the player comes back, so the game started over. Now
+`GameController.Resume.cs` saves a `ResumeSnapshot` (localStorage `rally.resume`) every 3 s while racing or paused, and when
+the template reports `visibilitychange`→hidden or `pagehide` (`{ev:'hide'}` to the `Map` object): the stage as a share link
+with `at=` (the car's spot), the address bar, stage clock, penalties, damage and a guest's room code. On boot a snapshot of the
+same build, at most 30 min old, whose address equals the address bar (or the bar is bare: a home-screen icon) replaces the
+query; after the load the flow is paused on the start screen (`GameFlow.Resume`) and START ENGINE carries on. It is cleared on
+the start line, in the countdown and after the finish. Never saved for a located start (the player's position) or an endless
+stage. The reload itself still starts the engine: the build files come from the browser caches (the `.data` from Unity's
+IndexedDB cache, revalidated; `.wasm` and `.framework.js` from the HTTP cache, `max-age=600` then 304), file names are hashes so
+nothing busts them, and map tiles from the game's IndexedDB cache.
+
 ## Play with friends (rooms over WebRTC)
 
 A room is a 4-letter code on the public PeerJS signalling server (`nrr-CODE`), exactly as the JS

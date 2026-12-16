@@ -261,8 +261,10 @@ namespace Rally.Gameplay
             QualityFromLink(query);              // GameController.Quality.cs: &quality=auto|high|medium|low for this visit; &bench pins HIGH
             WildlifeFromLink(query);             // GameController.Wildlife.cs: &moose / &muskox / &reindeer / &bear / &wolf put animals standing in the road near the start, &rudolph red noses
             if (query.Contains("probe")) { FrameProbe.Begin(); ProbeLoop.Install(); }   // ?probe: every frame over 33 ms with its sections, in the log ("probe:")
+            query = ResumeQuery(query);          // GameController.Resume.cs: a drive the phone dropped, carried on
             AskWhereHere(query);                 // GameController.StartHere.cs: no stage link: free drive where the player is, once the browser says
             await LoadFromQuery(query);
+            ApplyResume();
         }
 
         /// <summary>Real services on the web (IndexedDB cache shared with the JS game); FakeSources or the file cache in the editor.</summary>
@@ -1646,6 +1648,7 @@ namespace Rally.Gameplay
             UpdateTilt();            // GameController.Tilt.cs: STEERING: TILT, the phone's roll into the car's steer
             UpdateWheelForce();      // GameController.WheelForce.cs: the steering wheel's force feedback and recentring
             UpdateAddress();         // GameController.Share.cs: the address bar to the stage and settings, once a second
+            ResumeTick();            // GameController.Resume.cs: the drive saved for a reload after the phone dropped the tab
             UpdateStartHere();       // GameController.StartHere.cs: the browser's answer to "where am I" on a link-less visit
             frames.Record(Time.unscaledDeltaTime);
             if (bench) Bench();
@@ -2541,6 +2544,7 @@ namespace Rally.Gameplay
                     case "friend": await FriendRouteAction(e.Str("action"), e.Str("id"), e.Get("reverse") is true); break;   // GameController.RouteShare.cs
                     case "swap": (pinRoads[0], pinRoads[1]) = (pinRoads[1], pinRoads[0]); break;   // ⇄ swapped START and FINISH
                     case "close": mapOpen = false; break;
+                    case "hide": SaveResume(); break;   // GameController.Resume.cs: the page is hidden, the phone may drop it
                     case "miniClose": miniOpen = false; break;
                 }
             }

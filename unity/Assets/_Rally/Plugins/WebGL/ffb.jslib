@@ -192,7 +192,6 @@ mergeInto(LibraryManager.library, {
         else f.suspended = false;
       });
       window.addEventListener('pagehide', function () { f.safe('page closed'); });
-      window.addEventListener('beforeunload', function () { f.safe('page closed'); });
     }
     return f;
   },

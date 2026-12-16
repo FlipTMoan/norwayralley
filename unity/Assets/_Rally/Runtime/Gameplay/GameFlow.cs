@@ -90,6 +90,15 @@ namespace Rally.Gameplay
             if (Phase == Phase.Loading) StartWanted = true;
             else if (Phase == Phase.Intro) { Countdown = CountdownSeconds; Set(Phase.Countdown); }
         }
+        /// <summary>
+        /// A reload after the browser dropped the tab (GameController.Resume.cs): on the start screen, paused, with the clock and
+        /// penalties where they stood, so START ENGINE carries on like after MENU.
+        /// </summary>
+        public void Resume(float stageTime, float penaltyTime)
+        {
+            if (Phase != Phase.Intro) return;
+            StageTime = Math.Max(0f, stageTime); PenaltyTime = Math.Max(0f, penaltyTime); Paused = true;
+        }
         public void Restart() { Paused = false; StageTime = 0; PenaltyTime = 0; NearMisses = 0; RedLights = 0; OffroadMetres = 0; Recoveries = 0; Repair.Reset(); Splits.Clear(); Hits.Clear(); Countdown = CountdownSeconds; Set(Phase.Countdown); }
 
         public void Update(float dt)

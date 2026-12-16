@@ -1752,3 +1752,8 @@ like `float.MaxValue` reach a loop bound, and count steps with an int; when a lo
 ## 2026-12-16 — red X present but off-screen on phones
 - The LOG window had a red X, but on a 390 px phone its chip row was wider than the window and pushed the X out of view. Owner saw "no X".
 - Rule: a close X must stay visible at phone width: absolute in the upper right corner or in a row that wraps. Check every popup with a phone-width render (390×844), not only desktop.
+
+## 2026-12-16 — resume after the phone drops the tab
+- `rsync --exclude 'Build*'` also skipped `Runtime/World/Buildings.cs`, so the clone failed to compile. Rule: anchor excludes to the root (`/Build`).
+- My first headless test used `?a=..&b=..`, which is not a stage link (the game read it as start-where-you-are), so the resume guard
+  rightly saved nothing. Rule: build test links with ShareLinks' formats (`?drive=`, `?route=osrm:`), and log once why a guard said no.
