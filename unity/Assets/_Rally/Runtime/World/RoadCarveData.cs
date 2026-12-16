@@ -40,6 +40,12 @@ namespace Rally.World
         public const uint DeckOnly = 1, TunnelOnly = 2, Layer = DeckOnly | TunnelOnly;
         /// <summary>A tunnel footprint is masked where the natural ground is less than this above its road (portals, thin cover).</summary>
         public const float TunnelMaskCover = 10f;
+        /// <summary>
+        /// A tunnel's masked footprint reaches this far (m) past its outer wall: no tree trunk or crown stands in the tube where its
+        /// cover is thin (Mosoddentunnelen 2026-12-16: trees beside a tube in the open grew through its walls). One coarse cell (8 m):
+        /// the scatter reads the mask interpolated between cells, and 4 m left trees 3 m off the wall.
+        /// </summary>
+        public const float TunnelTreeMargin = 8f;
         public const int Stride = 48;
         /// <summary>How far from the line the segment can change the ground (flat band + the widest earthwork).</summary>
         public float Reach => (Flags & RoadBody.Stream) != 0 ? HalfWidth : HalfWidth + math.max(Shoulder, RoadConstants.MaxEarthwork);

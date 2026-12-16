@@ -93,13 +93,14 @@ owner rule and the current code win; older wording elsewhere is history. Spot re
 |---|---|---|
 | Roads plane across, continuous along: no bumps, steps, kinks, twist steps (owner 2026-12-14) | check-road-surface-norms "Measurable smooth" | `-previewProfile`; RoadCover / RoadContinuity / RoadJoin tests; `jump:` log |
 | Road cover true to N100 / N302 at crossings, mouths, turns; banked bends (owner 2026-12-09) | check-road-surface-norms | `-previewCrossings` (meet within 1 cm); `BankedBendTests`; JunctionMesh tests |
+| Asphalt continuous: no gaps under the lanes, material changes only on a real change ≥ 50 m, no terrain above the road (owner 2026-12-16) | check-road-surface-norms | `-previewAsphalt`; `AsphaltContinuityTests` |
 | Road widths from NVDB 583 / 838, then OSM, then norm by class; no re-widening (owner 2026-11-25) | check-road-surface-norms (norms table) | RoadWidth tests |
 | Paired carriageways graded together, median barrier | check-road-surface-norms; README-world | `-previewPairs`; `MedianPairTests` |
 | Nothing above the asphalt; tyres on the top drawn surface | check-road-surface-norms | RoadCoverTests; `-previewTyres` |
 | Tunnels natural: tube only underground, closed, portals meet the hill, no trees in tubes | site-norwegian-structures | crossing audit TUBE_GAP / TREE_IN_TUBE, tube-in-open; TunnelTests |
 | Bridges: one deck per chain, headroom 4.9 m (`OverpassClearance`), road over a tube ≥ crown + 0.6 m | site-norwegian-structures | `-previewCrossings`; crossing audit CROWN / MISSING_SEP; Bridge tests |
 | No structures on roads or shoulders (pylons, piers, posts, masts, trees) (owner 2026-12-14) | site-norwegian-structures | crossing audit PIER_ON_ROAD / BLOCKED_BY_BRIDGE, solids count = 0 |
-| No duplicate objects (roads 90 % share, masts 3 m, sign posts 1 m, signal poles 1.5 m and one head per kind and facing, sights 25 m) (owner 2026-12-14, signals 2026-12-16) | site-norwegian-structures | near-duplicate survey per kind = 0; `-previewSignals` |
+| No duplicate objects (roads 90 % share, masts 3 m, sign posts 1 m, signal poles 1.5 m, one head per kind and facing, one vehicle pole per incoming street on its right, sights 25 m) (owner 2026-12-14, signals 2026-12-16) | site-norwegian-structures | near-duplicate survey per kind = 0; `-previewSignals` |
 | House plinth reaches 0.4 m under the lowest ground round the footprint, incl. a road's ditch / cut (owner 2026-12-16) | site-norwegian-structures | `-previewFloat` (> 0.3 m gap) = 0; `HouseSiteTests` |
 | Town look: house styles, churches, road furniture vocabulary | build-norwegian-driving-towns | PreviewShots `-previewLook`; HouseStyle tests |
 | No holes: unknown height NaN never 0, carves covered, no seam gaps (owner 2026-12-15) | texture-norwegian-landscapes "No holes" | `-previewPits` (> 3 m) target 0 |

@@ -22,13 +22,16 @@ namespace Rally.Editor
     {
         static bool pitSurvey;
         const float PitDepth = 3f, PitStep = 4f;
+        /// <summary>A road graded more than this under the natural ground at its centre line (outside tunnels) is listed as a trench.</summary>
+        const float DeepRoad = 6f;
 
         static void PitAudit()
         {
             var roads = world.Roads;
             int samples = 0, pits = 0, cuts = 0, holes = 0; float worst = 0; string worstLL = "-";
             var sb = new StringBuilder();
-            var hist = new int[4];   // 3-5, 5-10, 10-50, > 50 m
+            var hist = new int[4];
+            var deep = new System.Collections.Generic.Dictionary<long, (int n, float worst, string at)>();   // 3-5, 5-10, 10-50, > 50 m
             var clusters = new System.Collections.Generic.Dictionary<long, (int n, float worst, string at)>();
             foreach (var kv in world.Tiles)
             {
@@ -48,7 +51,20 @@ namespace Rally.Editor
                         if (w.Depth > 0 && drawn >= w.SurfaceY - PitDepth) continue;   // covered by water no deeper than that
                         // A road's cutting: the slope from its flat band up to the natural ground (CutRun per metre of depth) is drawn ground, not a hole.
                         float cutReach = RoadConstants.FlatHalf(8f) + (natural - drawn) * RoadConstants.CutRun + 2f;
-                        if (roads != null && roads.Nearest(p, cutReach + 8f, RoadLayer.Ground, out var g) && g.Distance <= RoadConstants.FlatHalf(g.Half) + (natural - drawn) * RoadConstants.CutRun + 2f) { cuts++; continue; }
+                        if (roads != null && roads.Nearest(p, cutReach + 8f, RoadLayer.Ground, out var g) && g.Distance <= RoadConstants.FlatHalf(g.Half) + (natural - drawn) * RoadConstants.CutRun + 2f)
+                        {
+                            cuts++;
+                            // The road itself graded deep under the natural ground at its centre line: a trench, listed per way.
+                            float sunk = world.BaseHeightAt(new Utm33(g.Point.x, g.Point.y)) - g.RoadY;
+                            if (sunk > DeepRoad && !world.TunnelAt(FloatingOrigin.ToWorldXZ(new Utm33(g.Point.x, g.Point.y)), out _))   // a tube is under the ground
+                            {
+                                deep.TryGetValue(g.Id, out var dr);
+                                var gl = Proj.ToLatLon(new Utm33(g.Point.x, g.Point.y));
+                                if (sunk > dr.worst) deep[g.Id] = (dr.n + 1, sunk, FormattableString.Invariant($"{gl.Lat:0.000000},{gl.Lon:0.000000}"));
+                                else deep[g.Id] = (dr.n + 1, dr.worst, dr.at);
+                            }
+                            continue;
+                        }
                         if (roads != null && roads.Nearest(p, 40, RoadLayer.Deck, out var d) && d.Distance <= RoadConstants.DeckHalf(d.Half) + 2f) continue;
                         pits++;
                         float depth = natural - drawn;
@@ -73,6 +89,11 @@ namespace Rally.Editor
                     }
             }
             string head = FormattableString.Invariant($"# pit audit: samples {samples}, holes {holes}, pits {pits} (road cuttings {cuts} not counted), worst {worst:0.0} m at {worstLL}; depth 3-5 m {hist[0]}, 5-10 m {hist[1]}, 10-50 m {hist[2]}, > 50 m {hist[3]}; {clusters.Count} hole clusters of 256 m\n");
+            head += FormattableString.Invariant($"# roads graded over {DeepRoad:0} m under the natural ground (trenches): {deep.Count}\n");
+            var dl = new System.Collections.Generic.List<(long id, (int n, float worst, string at) v)>();
+            foreach (var kv in deep) dl.Add((kv.Key, kv.Value));
+            dl.Sort((x, y) => y.v.worst.CompareTo(x.v.worst));
+            for (int k = 0; k < math.min(40, dl.Count); k++) head += FormattableString.Invariant($"trench way {dl[k].id}: {dl[k].v.worst:0.0} m under the ground at {dl[k].v.at} ({dl[k].v.n} samples)\n");
             var top = new System.Collections.Generic.List<(int n, float worst, string at)>(clusters.Values);
             top.Sort((a, b) => b.worst.CompareTo(a.worst));
             for (int k = 0; k < math.min(60, top.Count); k++) head += FormattableString.Invariant($"cluster {top[k].n} samples, worst {top[k].worst:0.0} m at {top[k].at}\n");

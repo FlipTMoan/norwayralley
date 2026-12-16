@@ -130,7 +130,7 @@ namespace Rally.Roads
     /// route: <see cref="Nearest"/>, <see cref="RoadWidth"/>, <see cref="StartPose"/> and the HUD fields are what
     /// car.js / stage.js read from a StageRoute.
     /// </summary>
-    public sealed class RoadGraph : IRoadQuery, IJunctionSurfaces, IDrivableRoads
+    public sealed class RoadGraph : IRoadQuery, IJunctionSurfaces, IDrivableRoads, IWayOneway
     {
         public const double Cell = 48;          // roads.js RoadNetwork cell
         /// <summary>A segment is bucketed by its middle and is at most 1.25 sample steps long (ResampleEven): its points lie within this of it.</summary>
@@ -144,7 +144,10 @@ namespace Rally.Roads
         /// (RoadNetwork.Cover).</summary>
         public const double JunctionFlat = 6;
         public const double SurfaceMaxDist = RoadSurfaceIndex.DefaultMaxDist;   // roads.js assignSurfaces maxDist
-        public const int MinSurfaceRun = 4;     // samples (20 m): shorter NVDB surface flips are absorbed by their neighbour
+        /// <summary>Samples (50 m, owner 2026-12-16 "asphalt continuous"): a stretch of the other material shorter than this takes its neighbour's.</summary>
+        public const int MinSurfaceRun = 10;
+        /// <summary>The shortest real material change in metres (<see cref="MinSurfaceRun"/> 5 m samples).</summary>
+        public const float MinSurfaceRunM = MinSurfaceRun * 5f;
         /// <summary>Samples (40 m): a stretch of another width shorter than this takes its neighbour's (no 20 m notch in the ribbon).</summary>
         public const int MinWidthRun = 8;
         /// <summary>A bridge deck or tunnel this far above or below another road's grade passes over / under it: it does not cover it.</summary>
@@ -196,6 +199,18 @@ namespace Rally.Roads
         readonly Dictionary<long, List<(long way, int sample)>> nodeWays = new Dictionary<long, List<(long, int)>>(LongKeys.Comparer);
         readonly Dictionary<long, GradedWay> graded = new Dictionary<long, GradedWay>(LongKeys.Comparer);
 
+        /// <summary>What the graph holds, for <c>&amp;memlog</c> (GameController.MemLog.cs; iPhone memory 2026-12-16).</summary>
+        public string MemStats()
+        {
+            long gs = 0; foreach (var g in graded.Values) gs += g.Points?.Count ?? 0;
+            long segs = 0; foreach (var l in buckets.Values) segs += l.Count;
+            long tileSegs = 0; foreach (var l in byTile.Values) tileSegs += l.Count;
+            long inWays = 0, inNodes = 0; foreach (var i in inputs.Values) if (i.data != null) { inWays += i.data.Ways.Count; foreach (var w in i.data.Ways) inNodes += w.Nodes.Count; }
+            long pieces = 0, samples = 0; foreach (var n in networks.Values) { pieces += n.Pieces.Count; foreach (var p in n.Pieces) samples += p.Points?.Count ?? 0; }
+            long nodeRefs = 0; foreach (var l in nodeWays.Values) nodeRefs += l.Count;
+            return $"graded {graded.Count}/{gs} segs {segs} byTile {tileSegs} inputs {inputs.Count} ({inWays} ways {inNodes} nodes) nets {networks.Count} ({pieces} pieces {samples} samples) nodeWays {nodeRefs} links {links.Count} pieceWays {piecesByWay.Count} patches {patchesByTile.Count}";
+        }
+
         readonly Dictionary<long, List<Seg>> buckets = new Dictionary<long, List<Seg>>(LongKeys.Comparer);
         /// <summary>
         /// The bridge and the tunnel segments again, in the same buckets: every ground height (TileWorld.HeightAt) asks for the deck
@@ -217,6 +232,8 @@ namespace Rally.Roads
         readonly Dictionary<long, List<NetPiece>> piecesByWay = new Dictionary<long, List<NetPiece>>(LongKeys.Comparer);
         /// <summary>Networks no tile uses that are kept (rebuilding one gives the same network: they are a cache).</summary>
         public const int KeepNetworks = 6;
+        /// <summary>Idle networks kept: <see cref="KeepNetworks"/>, 0 under the phone memory budget (GameController.PhoneBudget.cs).</summary>
+        public int KeepIdle = KeepNetworks;
 
         /// <summary>The regions whose networks a tile's runs come from: those its padded box touches (1, 2 or 4).</summary>
         public static List<RegionKey> RegionsFor(TileKey key)
@@ -332,7 +349,7 @@ namespace Rally.Roads
         /// <summary>Forget the oldest networks no tile uses beyond <see cref="KeepNetworks"/>.</summary>
         void TrimNetworks()
         {
-            while (idleNetworks.Count > KeepNetworks) RemoveNetwork(idleNetworks[0]);
+            while (idleNetworks.Count > KeepIdle) RemoveNetwork(idleNetworks[0]);
         }
 
         /// <summary>The way's <see cref="graded"/> view and <see cref="nodeWays"/> entries from its pieces in the networks held.</summary>
@@ -542,7 +559,8 @@ namespace Rally.Roads
                     var source = new SurfaceSource[n];
                     for (int i = 0; i < n; i++)
                     {
-                        var measured = surfaceIndex?.Nearest(pc.Points[i], SurfaceMaxDist);
+                        var tangent = math.normalizesafe(pc.Points[math.min(i + 1, n - 1)] - pc.Points[math.max(i - 1, 0)]);
+                        var measured = surfaceIndex?.Nearest(pc.Points[i], tangent, SurfaceMaxDist);
                         paved[i] = measured.HasValue ? measured.Value == Surface.Asphalt : osmPaved;
                         source[i] = measured.HasValue ? SurfaceSource.Nvdb : fallback;
                     }
@@ -639,8 +657,9 @@ namespace Rally.Roads
                         {
                             // S is the station along the whole way (raw OSM arc length), so the runs two tiles cut from it carry the same V (RibbonMesh).
                             P = p, RoadY = (float)pc.Heights[i], S = pc.S[i], Covered = pc.Covered[i], Bridge = pc.Bridge[i], Pier = pc.Pier[i],
-                            Tunnel = pc.Tunnel == TunnelKind.Tube, Gallery = pc.Tunnel == TunnelKind.Gallery,
-                            Portal = pc.Tunnel != TunnelKind.None && (i == 0 && pc.StartsWayEnd && !pc.JointStart || i == n - 1 && pc.EndsWayEnd && !pc.JointEnd),
+                            Tunnel = pc.Tunnel == TunnelKind.Tube && i >= pc.OpenStart && i <= n - 1 - pc.OpenEnd, Gallery = pc.Tunnel == TunnelKind.Gallery,
+                            Portal = pc.Tunnel != TunnelKind.None && (i == 0 && pc.StartsWayEnd && !pc.JointStart && pc.OpenStart == 0 || i == n - 1 && pc.EndsWayEnd && !pc.JointEnd && pc.OpenEnd == 0
+                                || pc.OpenStart > 0 && i == pc.OpenStart || pc.OpenEnd > 0 && i == n - 1 - pc.OpenEnd),
                             WayEnd = !closed && (i == 0 && pc.StartsWayEnd || i == n - 1 && pc.EndsWayEnd),
                             ShortSight = sight != null && sight[i], Bank = pc.Bank != null ? pc.Bank[i] : 0f, Depth = pc.Depth != null ? pc.Depth[i] : 0f,
                             PierAxis = pc.PierAxis != null ? (float2)pc.PierAxis[i] : float2.zero,
@@ -1196,6 +1215,7 @@ namespace Rally.Roads
             j.Sight = allSight ? sight.ToArray() : null;
             j.Bank = bank.ToArray();
             j.PierAxis = anyAxis ? axis.ToArray() : null;
+            j.OpenStart = first.OpenStart; j.OpenEnd = last.OpenEnd;   // counted from the joined piece's own ends
             return j;
         }
 
@@ -1374,6 +1394,14 @@ namespace Rally.Roads
 
         /// <summary>The OSM highway class of a way whose region network is loaded (its <c>highway</c> tag), or null (GameController.RoadsideWinter: the winter class under the car).</summary>
         public string KindOf(long way) => piecesByWay.TryGetValue(way, out var l) && l.Count > 0 ? l[0].Raw?.Kind : null;
+
+        /// <summary>A loaded way's one-way sense (OSM <c>oneway</c>: +1 along the way, −1 against it), 0 two-way or unknown (SignalPlacement: exit-only arms).</summary>
+        public int WayOneway(long way)
+        {
+            if (piecesByWay.TryGetValue(way, out var l) && l.Count > 0 && l[0].Raw != null) return OnewayOf(l[0].Raw);
+            foreach (var input in inputs.Values) foreach (var w in input.data.Ways) if (w.Id == way) return OnewayOf(w);   // tiles drawn without a region network (tests)
+            return 0;
+        }
 
         /// <summary>
         /// <see cref="Nearest(Utm33, double, RoadLayer, out RoadHit)"/> ignoring way <paramref name="exclude"/> (0: none): the roads near a

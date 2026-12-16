@@ -70,10 +70,47 @@ namespace Rally.Editor
                     dups++;
                     sb.Append(FormattableString.Invariant($"near_dup {LL(pa.Position)} {d:0.0} m plants {poles[a].plant.Id}/{poles[b].plant.Id} poles {pa.Id}/{pb.Id}{(pa.Synthesized || pb.Synthesized ? " made-up" : "")}\n"));
                 }
+            // By approach (owner 2026-12-16, "traffic lights along each incoming street"): every incoming street of a junction plant
+            // (SignalPlacement.Approaches) has a vehicle head facing it on its right (or, wide one-way, its left); every vehicle pole
+            // stands on an approach; a vehicle pole beside an approach's stop line on its left (not wide) is on the wrong side.
+            int apps = 0, noSignal = 0, offApproach = 0, wrongSide = 0;
+            if (world.Signals != null && world.Roads != null)
+                foreach (var plant in world.Signals.AllPlants)
+                {
+                    if (plant.Kind != PlantKind.Cycle || plant.Use == "Gangfelt") continue;
+                    var list = SignalPlacement.Approaches(plant.Centre, world.Roads);
+                    if (list.Count < 3) continue;   // a junction: three or more incoming streets (SignalPlacement.PerApproach)
+                    foreach (var a in list)
+                    {
+                        apps++;
+                        bool has = false;
+                        foreach (var (_, pole) in poles)   // any plant's pole: the cross-plant merge may leave the approach to a neighbour's
+                        {
+                            var q = new double2(pole.Position.E, pole.Position.N);
+                            bool at = SignalPlacement.OnRight(a, q) || a.Wide && math.distance(q, a.Stop) <= SignalPlacement.OnApproach;
+                            if (at && pole.Heads.Exists(h => Vehicle(h.Kind) && math.dot(math.normalizesafe(h.Facing), -a.Dir) > 0.94)) { has = true; break; }
+                        }
+                        if (!has) { noSignal++; sb.Append($"no_signal {LL(new Utm33(a.Stop.x, a.Stop.y))} plant {plant.Id}\n"); }
+                    }
+                    foreach (var pole in plant.Poles)
+                    {
+                        if (!pole.Heads.Exists(h => Vehicle(h.Kind))) continue;
+                        var q = new double2(pole.Position.E, pole.Position.N);
+                        bool on = false, wrong = false;
+                        foreach (var a in list)
+                        {
+                            if (SignalPlacement.OnRight(a, q) || a.Wide && math.distance(q, a.Stop) <= SignalPlacement.OnApproach) on = true;
+                            else if (math.distance(q, a.Stop) <= SignalPlacement.OnApproach) wrong = true;
+                        }
+                        if (on) continue;
+                        if (wrong) { wrongSide++; sb.Append($"wrong_side {LL(pole.Position)} plant {plant.Id} pole {pole.Id}\n"); }
+                        else { offApproach++; sb.Append($"off_approach {LL(pole.Position)} plant {plant.Id} pole {pole.Id}\n"); }
+                    }
+                }
             perPlant.Sort((x, y) => y.heads.CompareTo(x.heads));
             var top = new StringBuilder();
             for (int i = 0; i < perPlant.Count && i < 10; i++) top.Append(perPlant[i].line).Append('\n');
-            string head = $"# signal audit: plants {plants}, poles {poles.Count}, heads {heads}; most vehicle heads on one pole {maxHeads} at {maxAt}; crowded poles (> {MaxPoleHeads} vehicle heads) {crowded}; repeated heads {repeated}; near-duplicate poles (< {DupRadius} m, same side, same approach) {dups}\n";
+            string head = $"# signal audit: plants {plants}, poles {poles.Count}, heads {heads}; most vehicle heads on one pole {maxHeads} at {maxAt}; crowded poles (> {MaxPoleHeads} vehicle heads) {crowded}; repeated heads {repeated}; near-duplicate poles (< {DupRadius} m, same side, same approach) {dups}; approaches {apps}, with no signal {noSignal}; vehicle poles on no approach {offApproach}, on the wrong side {wrongSide}\n";
             Debug.Log("PreviewShots signals: " + head.Trim());
             File.WriteAllText(Path.Combine(outDir, "signals.txt"), head + "## most heads\n" + top + "## hits\n" + sb);
         }

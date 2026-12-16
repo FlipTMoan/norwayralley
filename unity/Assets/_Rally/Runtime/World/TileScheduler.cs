@@ -92,14 +92,20 @@ namespace Rally.World
         public float ViewRadius { get; private set; } = LoadRadius;
 
         /// <summary>
+        /// The phone memory budget (GameController.PhoneBudget, iPhone 2026-12-16): 1 = desktop; below 1 the lead and view rings, the
+        /// keep distance and the fine tiles held shrink by this factor, so fewer tiles (and their houses, forest and roads) are alive.
+        /// </summary>
+        public float Budget { get; set; } = 1f;
+
+        /// <summary>
         /// Ready tiles are dropped beyond this distance from the car. It must exceed both rings, otherwise a tile
         /// that the lead ring wants (up to LeadDistance + LoadRadius = 7.2 km ahead) is dropped and fetched again
         /// every frame; stream.js used KEEP 5300 m, which thrashes like that at high speed.
         /// </summary>
-        public float DropRadius => math.max(ViewRadius, LeadDistance + LoadRadius) + (KeepRadius - LoadRadius);
+        public float DropRadius => math.max(ViewRadius, (LeadDistance + LoadRadius) * Budget) + (KeepRadius - LoadRadius) * Budget;
 
         /// <summary>Set the visible horizon in metres (fog or far clip, see <see cref="HorizonFor"/>).</summary>
-        public void SetHorizon(float horizonM) => ViewRadius = math.clamp(horizonM + HorizonMargin, LoadRadius, MaxViewRadius);
+        public void SetHorizon(float horizonM) => ViewRadius = math.clamp(horizonM + HorizonMargin, LoadRadius * Budget, MaxViewRadius * Budget);
 
         /// <summary>
         /// Where the world disappears: URP exponential-squared fog leaves 2 % of the terrain colour at
@@ -199,6 +205,7 @@ namespace Rally.World
         public void Update(Utm33 focus, double2 velocity, IReadOnlyList<Utm33> roadPoints, int pointsStamp = -1)
         {
             var led = LedPoint(focus, velocity);
+            if (Budget < 1f) led = new Utm33(focus.E + (led.E - focus.E) * Budget, focus.N + (led.N - focus.N) * Budget);   // the lead shrinks with the rings
             UpdateCoarse(focus, led);
             if (roadPoints == null || roadPoints.Count == 0) { fallbackPoint[0] = led; roadPoints = fallbackPoint; pointsStamp = -1; }
             UpdateFine(focus, roadPoints, pointsStamp);
@@ -207,7 +214,8 @@ namespace Rally.World
         void UpdateCoarse(Utm33 focus, Utm33 led)
         {
             // Lead ring (stream.js): LoadRadius around the point ahead of a moving car, nearest to it first.
-            int r = (int)math.ceil(LoadRadius / CoarseSize);
+            float load = LoadRadius * Budget;
+            int r = (int)math.ceil(load / CoarseSize);
             var centre = TileKey.At(TileKind.Coarse, led);
             for (int dj = -r; dj <= r; dj++)
                 for (int di = -r; di <= r; di++)
@@ -215,7 +223,7 @@ namespace Rally.World
                     var key = new TileKey(TileKind.Coarse, centre.I + di, centre.J + dj);
                     if (tiles.ContainsKey(key)) continue;
                     double d = key.RectDistance(led);
-                    if (d > LoadRadius) continue;
+                    if (d > load) continue;
                     Create(key, d + (di == 0 && dj == 0 ? -10 : 0));   // the tile under the led point first
                 }
             // View ring: everything the camera can see around the car, out to just past the horizon. Queued after
@@ -229,7 +237,7 @@ namespace Rally.World
                     if (tiles.ContainsKey(key)) continue;
                     double d = key.RectDistance(focus);
                     if (d > ViewRadius) continue;
-                    Create(key, LoadRadius + d);
+                    Create(key, load + d);
                 }
             prefetchKeys.Clear(); routeAlong.Clear();
             double along = 0;
@@ -267,7 +275,7 @@ namespace Rally.World
         void UpdateFine(Utm33 focus, IReadOnlyList<Utm33> roadPoints, int pointsStamp)
         {
             bool route = prefetch.Count > 0;
-            int maxLive = route ? RouteFineMaxLive : FineMaxLive;
+            int maxLive = (int)math.ceil((route ? RouteFineMaxLive : FineMaxLive) * math.max(Budget, 0.5f));
             List<KeyValuePair<TileKey, double>> wanted = route ? RouteFine() : wantedSorted;
             if (!route) WantedNearRoads(focus, roadPoints, pointsStamp);
             keepFine.Clear();

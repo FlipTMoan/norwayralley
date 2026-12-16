@@ -93,7 +93,8 @@ namespace Rally.World
                 if (layD < bestD && (bestD == float.PositiveInfinity || math.abs(layH - bestH) < RoadConstants.PassOver))
                 {
                     Heights[idx] = (layFlags & CarveSegment.DeckOnly) != 0 ? RoadProfile.UnderDeck(layH, ground, layD, layFlat) : ground;
-                    bool footprint = layD <= layFlat && ((layFlags & CarveSegment.DeckOnly) != 0 || ground - layH < CarveSegment.TunnelMaskCover);
+                    bool deck = (layFlags & CarveSegment.DeckOnly) != 0;
+                    bool footprint = layD <= layFlat + (deck ? 0f : CarveSegment.TunnelTreeMargin) && (deck || ground - layH < CarveSegment.TunnelMaskCover);
                     Mask[idx] = footprint ? (byte)128 : (byte)0;
                     continue;
                 }

@@ -46,7 +46,7 @@ removed (owner to decide, `tasks/test_spots.md` Buildings).
 ## No duplicate objects (owner rule, 2026-12-14)
 
 One drawn object per real one. Code thresholds (current): street-light masts under 3 m apart are one mast
-(`LightPlacement`); sign plates under 1 m apart are one post (`SignPlacement`, dedupe where the post stands, lessons 2026-12-15); signal points under 1.5 m apart are one pole, one head per kind and facing, more than 4 vehicle heads at one spot is a placeholder: one pole per arm (`SignalPlacement`, `-previewSignals`, 2026-12-16);
+(`LightPlacement`); sign plates under 1 m apart are one post (`SignPlacement`, dedupe where the post stands, lessons 2026-12-15); signal points under 1.5 m apart are one pole, one head per kind and facing, more than 4 vehicle heads at one spot is a placeholder: one pole per arm; at a junction one vehicle pole per incoming street, on its right at the stop line (+ median when wide), none on exit-only arms (`SignalPlacement`, `-previewSignals`, 2026-12-16);
 sights within 25 m (`SightRules.DuplicateM`); an OSM way lying for 90 % of its length within its mean half width on a longer way
 of the same layer and direction is a second mapping, drawn once (`RoadNetwork.DuplicateShare`). New placers dedupe against what is
 already placed with a kind-specific radius; the near-duplicate survey per kind must report 0 or only explained real cases.

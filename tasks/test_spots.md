@@ -36,6 +36,7 @@ counts (PIER_ON_ROAD, BLOCKED_BY_BRIDGE, TUBE_GAP, TREE_IN_TUBE, CROWN, MISSING_
 |---|---|---|---|---|---|
 | 61.24540, 10.43634 | Granrudmoen, E6 | The two carriageways stood 0.5 m apart; no median barrier | Paired carriageways are graded together; a median barrier is placed from NVDB, with a fallback rule | `-previewPairs`; `MedianPairTests` | fixed (NVDB barrier data waits for the data publish) |
 | 61.0993, 10.5030 | Ågårdvegen | Driveway stood 1.7 m off the road | A dead-end way whose loose end lies on a road is tied to it (≤ 3 m) | ROAD_ON_ROAD | fixed |
+| 63.43642, 10.62738 | Vikhammerdalen × way 815964560, Malvik (Trondheim east) | Asphalt not continuous at the mouth of the side road | A road's surface is continuous along its length and across joins and junctions; material changes only on a real change ≥ 50 m (`RoadGraph.MinSurfaceRun`, NVDB line must run along the way) | `-previewAsphalt` (gaps, short runs, terrain above); `AsphaltContinuityTests` | open: material rule fixed; at the spot carved ground is 0.38 m above the side road mouth and the main road has a 10 → 6.75 m width step at the node |
 
 ## Terrain and water
 
@@ -44,14 +45,17 @@ counts (PIER_ON_ROAD, BLOCKED_BY_BRIDGE, TUBE_GAP, TREE_IN_TUBE, CROWN, MISSING_
 | 61.23538, 10.43981 | Gudbrandsdalslågen, Øyer | River tiny | River areas running down a valley are drawn full width | river area survey; `WaterTests…FullWidthDownTheSlope` | fixed |
 | 61.44635, 10.19722 | Fåvang | River dry | Same rule | Same survey | fixed |
 | 61.23771, 10.43838 | Øyer | Huge holes | Road ground is held loaded for the whole build; a read of a missing tile is counted | `-previewPits` | fixed |
-| 61.30613, 10.30353 | Tretten | Black wedges in the mountains | Unknown | `-previewPits` does not detect them | open |
+| 61.30613, 10.30353 | Tretten | Black wedges in the mountains | Unknown | `-previewPits` does not detect them | open (2026-12-16: not road trenches, not DTM data; unchanged by the trench fix) |
+| 67.89550, 13.02971 | Sørvågen, Lofoten | Huge hole | A step under 1 m in a road's height fit carries no slope (a border pin next to a node) | `RoadTrenchTests`; `-previewPits` trench list | fixed |
+| whole bundle | all terrain cells | Holes in the data? | No nodata, no spike or pit over 100 m, no sea-level hole inland, no seam between cells | `bake/verify_bundle.py` | 1 pit, 16 seams (Finnmark) in the data |
 
 ## Traffic signals
 
 | Lat, lon | Place | What was wrong | General rule | Guarded by | Status |
 |---|---|---|---|---|---|
 | 59.93556, 10.69126 | Smestad X160, Oslo | 8 heads side by side ("9 copies"): NVDB put all 5 points / 8 heads at one coordinate | More than 4 vehicle heads at one spot is a placeholder → one pole per arm; one head per kind and facing on a pole | `-previewSignals` crowded / repeated (spot, oslo, trd, bergen → 0); `HeadsStackedAtOnePlaceholderSpot_OnePolePerArm_NoRepeatedHeads` | fixed |
-| — | All areas | Near-duplicate poles of one plant < 8 m, same side and approach (154/171/43/96); some look re-registered (old 2D point + newer 3D point 2–3 m apart) | Owner or data check to decide | `-previewSignals` near_dup | open |
+| 59.93556, 10.69126 | Smestad, and every signalled junction (owner 2026-12-16: "traffic lights along each incoming street") | Approaches without a light (88/97/19/24/8), lights on no approach (48/47/12/10/0) or on the wrong side (90/102/41/31/8) (spot/oslo/trd/bergen/stav) | At a junction (3+ incoming streets) every incoming street has one vehicle pole on its right at the stop line, facing it. A wide one-way approach also gets one on its left (median). NVDB poles within 15 m of that spot stay. Others move to an approach without a pole or go. Pedestrian poles stay by the stop line (one each side). Exit-only arms get none | `-previewSignals` no signal 5/6/0/6/0, off approach 0, wrong side 0; `EveryIncomingStreetHasOnePoleOnItsRight_ExitOnlyArmsNone` | fixed (12 approaches in oslo/bergen without room for a pole: open) |
+| — | All areas | Near-duplicate poles < 8 m, same side and approach (154/171/43/96/8) | Decided by approach: one vehicle pole per approach (plus a left/median one when wide) and pedestrian poles | `-previewSignals` near_dup now 82/87/26/81/8: same-side pairs of a vehicle and a pedestrian pole, or poles of neighbouring junctions | fixed |
 
 ## Snow
 

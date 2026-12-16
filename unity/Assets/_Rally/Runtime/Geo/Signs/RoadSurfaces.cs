@@ -104,6 +104,8 @@ namespace Rally.Geo
     {
         public const double Cell = 64;
         public const double DefaultMaxDist = 12;
+        /// <summary>A polyline segment counts for a way only within about 45° of its direction (<see cref="Nearest(double2, double2, double)"/>).</summary>
+        public const double AlongCos = 0.7;
 
         struct Seg { public double2 A, B; public Surface Kind; }
         readonly Dictionary<long, List<Seg>> buckets = new Dictionary<long, List<Seg>>(LongKeys.Comparer);
@@ -129,8 +131,16 @@ namespace Rally.Geo
         }
 
         /// <summary>The kind of the nearest registered polyline closer than <paramref name="maxDist"/>, or null.</summary>
-        public Surface? Nearest(double2 p, double maxDist = DefaultMaxDist)
+        public Surface? Nearest(double2 p, double maxDist = DefaultMaxDist) => Nearest(p, double2.zero, maxDist);
+
+        /// <summary>
+        /// As above, counting only polylines running along <paramref name="dir"/> (a unit direction; zero: any). A side road's line
+        /// crossing a way near a junction is not the way's surface (owner 2026-12-16, asphalt continuous): without this a paved road took
+        /// a crossing gravel road's material for a few samples, and a track the main road's.
+        /// </summary>
+        public Surface? Nearest(double2 p, double2 dir, double maxDist = DefaultMaxDist)
         {
+            bool along = math.lengthsq(dir) > 0;
             int bx = (int)math.floor(p.x / Cell), bz = (int)math.floor(p.y / Cell), r = (int)math.ceil(maxDist / Cell);
             Surface? best = null; double bestD = maxDist;
             for (int dj = -r; dj <= r; dj++)
@@ -141,6 +151,7 @@ namespace Rally.Geo
                     {
                         double2 ab = s.B - s.A;
                         double l2 = math.lengthsq(ab); if (l2 == 0) l2 = 1;
+                        if (along && math.abs(math.dot(ab, dir)) < AlongCos * math.sqrt(l2)) continue;
                         double t = math.clamp(math.dot(p - s.A, ab) / l2, 0, 1);
                         double d = math.distance(p, s.A + ab * t);
                         if (d < bestD) { bestD = d; best = s.Kind; }

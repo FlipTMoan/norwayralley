@@ -1,0 +1,27 @@
+{
+ "format": 2,
+ "cell": 8192,
+ "built": "fixture",
+ "sources": {},
+ "attribution": "test fixture: Kartverket DTM 10 (CC BY 4.0) via bake_terrain.py, the bundle cells around Sørvågen (Lofoten); roads © OpenStreetMap contributors (ODbL)",
+ "covered": [
+  "50_919",
+  "51_919",
+  "50_920",
+  "51_920",
+  "51_918"
+ ],
+ "groups": {
+  "dem": {
+   "layers": [
+    "dem"
+   ],
+   "cells": [
+    "50_919",
+    "51_919",
+    "50_920",
+    "51_920"
+   ]
+  }
+ }
+}

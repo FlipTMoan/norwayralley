@@ -18,12 +18,14 @@ namespace Rally.Gameplay
         {
             sights?.Dispose();
             sights = null;
+            CreateBoats();   // GameController.Boats.cs
             if (("&" + BrowserDom.UrlParams().TrimStart('?') + "&").Contains("&sights=0&")) { RallyLog.Info("sights: off (&sights=0)"); return; }
             sights = new SightLayer(world.Root, new TileSightWorld(world, signs, lights), world.PropColliders);
         }
 
         void UpdateSights(float3 cameraPos, float3 carPos)
         {
+            UpdateBoats(cameraPos);   // GameController.Boats.cs
             if (sights == null) return;
             long t0 = FrameProbe.Start();
             sights.Update(FloatingOrigin.ToUtm(cameraPos));
@@ -31,7 +33,7 @@ namespace Rally.Gameplay
             FrameProbe.Stop("sights.update", t0);
         }
 
-        void DisposeSights() { sights?.Dispose(); sights = null; }
+        void DisposeSights() { sights?.Dispose(); sights = null; DisposeBoats(); }
 
         /// <summary>The sights layer (review shots, tests); null when off.</summary>
         public SightLayer Sights => sights;

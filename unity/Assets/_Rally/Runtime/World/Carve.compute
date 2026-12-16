@@ -58,6 +58,7 @@ float _CellM;
 #define MAX_EARTHWORK 10.0    // RoadConstants.MaxEarthwork
 #define PASS_OVER 2.5         // RoadConstants.PassOver
 #define TUNNEL_MASK_COVER 10.0 // CarveSegment.TunnelMaskCover
+#define TUNNEL_TREE_MARGIN 8.0 // CarveSegment.TunnelTreeMargin
 #define DECK_THICKNESS 0.9    // RoadConstants.DeckThickness
 #define FEATHER 1.5           // RoadConstants.Feather
 
@@ -149,7 +150,7 @@ void Carve(uint3 id : SV_DispatchThreadID)
             }
             h = min(ground, cap);
         }
-        bool footprint = layD <= layFlat && ((layFlags & 1u) != 0 || ground - layY < TUNNEL_MASK_COVER);
+        bool footprint = layD <= layFlat + ((layFlags & 1u) != 0 ? 0.0 : TUNNEL_TREE_MARGIN) && ((layFlags & 1u) != 0 || ground - layY < TUNNEL_MASK_COVER);
         mask = footprint ? 0.5 : 0.0;
     }
     _BestD[id.xy] = bestD;

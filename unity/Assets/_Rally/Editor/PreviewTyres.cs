@@ -64,7 +64,7 @@ namespace Rally.Editor
                 if (!Physics.Raycast(origin, Vector3.down, out var hit, top - below, 1 << TyreLayer, QueryTriggerInteraction.Collide)) return float.NaN;
                 var mc = hit.collider as MeshCollider;
                 var m = mc != null ? mc.sharedMesh : null;
-                if (m == null || hit.triangleIndex < 0) return hit.point.y;
+                if (m == null || hit.triangleIndex < 0) { lastDrawnHit = hit; return hit.point.y; }
                 if (!meshUv.TryGetValue(m, out var uvs)) { var u0 = new List<Vector2>(); var u1 = new List<Vector2>(); var u3 = new List<Vector2>(); m.GetUVs(0, u0); m.GetUVs(1, u1); m.GetUVs(3, u3); meshUv[m] = uvs = (u0.ToArray(), u1.ToArray(), u3.ToArray(), m.triangles); }
                 var bc = hit.barycentricCoordinate; int t = hit.triangleIndex * 3;
                 int a = uvs.tri[t], b = uvs.tri[t + 1], c = uvs.tri[t + 2];
@@ -75,11 +75,13 @@ namespace Rally.Editor
                 tag = !ribbon ? (math.abs(tagv - 9) < 0.01f ? "area" : math.abs(tagv - 7) < 0.01f ? "union" : math.abs(tagv - 8) < 0.01f ? "overlay" : "piece") : (ux < 0 || ux > 1 ? "shoulder" : "ribbon");
                 // A ribbon shoulder over another carriageway: clipped by the shader, look under it.
                 if (ribbon && (ux < 0 || ux > 1) && cover > 0) { origin = hit.point + Vector3.down * 0.002f; top = origin.y; continue; }
+                lastDrawnHit = hit;
                 return hit.point.y;
             }
             return float.NaN;
         }
 
+        static RaycastHit lastDrawnHit;
         static readonly Dictionary<Mesh, (Vector2[] uv0, Vector2[] uv1, Vector2[] uv3, int[] tri)> meshUv = new Dictionary<Mesh, (Vector2[], Vector2[], Vector2[], int[])>();
 
         /// <summary>What answers <see cref="TileWorld.HeightAt"/> at a point (the order of its branches).</summary>

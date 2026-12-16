@@ -60,6 +60,8 @@ namespace Rally.Roads
         public bool StartsWayEnd, EndsWayEnd;
         /// <summary>The way's first / last node is a joint inside a tube or gallery: only ways of the same kind meet there (no portal).</summary>
         public bool JointStart, JointEnd;
+        /// <summary>A tube piece's samples from each end drawn as an open road in a cut, before its portal (RoadNetwork.PortalAt).</summary>
+        public int OpenStart, OpenEnd;
         /// <summary>Every OSM node of the piece (node key, nearest sample); shared nodes are exactly on their sample.</summary>
         public List<(long node, int sample)> Nodes;
         /// <summary>The nodes another way of the region shares (or this one again): the junction table's nodes and the link graph's.</summary>
@@ -644,6 +646,10 @@ namespace Rally.Roads
                             var tp = tubeProfiles[way.Id];
                             piece.Depth = new float[n];
                             for (int i = 0; i < n; i++) piece.Depth[i] = (float)Interp(tp.st, tp.depth, S[i]);
+                            // The drawn portal where the mountain begins (PortalAt): the stretch outside is an open road in a cut at the floor's height.
+                            if (startEnd && !piece.JointStart) piece.OpenStart = PortalAt(samples, arc, fx, Gc, spec.Half, false, data?.TubePortals);
+                            if (endEnd && !piece.JointEnd) piece.OpenEnd = PortalAt(samples, arc, fx, Gc, spec.Half, true, data?.TubePortals);
+                            if (piece.OpenStart + piece.OpenEnd > n - 3) piece.OpenStart = piece.OpenEnd = 0;
                         }
                         if (tagged)
                         {
@@ -1059,6 +1065,40 @@ namespace Rally.Roads
                 (axes ??= new double2[pts.Count])[i] = Bridges.PierAxis(pts[i], t, under);
             }
             return axes;
+        }
+
+        /// <summary>Over the tube at its drawn portal the ground stands at least this many tube heights (crown) over the floor + crown.</summary>
+        public const double PortalCoverCrowns = 1;
+        /// <summary>A drawn portal moves at most this far (m) in from the way's end; at least <see cref="PortalKeepTube"/> m of tube stays.</summary>
+        public const double PortalShiftMax = 60, PortalKeepTube = 20;
+
+        /// <summary>
+        /// How many samples from a tube piece's end (<paramref name="fromEnd"/>: its last end) are drawn as an open road before the portal:
+        /// an NVDB 69 portal point within 4 m of the tube 3–<see cref="PortalShiftMax"/> m in, else the first sample whose ground stands a
+        /// tube height (<see cref="PortalCoverCrowns"/>) over the crown, if within <see cref="PortalShiftMax"/> m; 0 keeps the OSM end.
+        /// Åtunnelen, E10 in Lofoten (owner 2026-12-16: "needs to be more aligned with the mountain"): the OSM tube starts 10–30 m before
+        /// the slope, and the portal stood proud of it with the tube under 1–2 m of ground. The floor heights are kept (fixed), so the
+        /// opened stretch is a cut down to the road.
+        /// </summary>
+        static int PortalAt(List<double2> pts, double[] arc, double[] floor, Func<double2, double> ground, float half, bool fromEnd, List<Utm33> nvdbPortals)
+        {
+            int n = pts.Count;
+            if (n < 3) return 0;
+            double total = arc[n - 1] - arc[0];
+            if (total < PortalKeepTube + 3) return 0;
+            double crown = RoadConstants.TunnelCrown(half), need = crown * (1 + PortalCoverCrowns);
+            int At(int k) => fromEnd ? n - 1 - k : k;
+            double Along(int k) => fromEnd ? arc[n - 1] - arc[At(k)] : arc[At(k)] - arc[0];
+            if (nvdbPortals != null && nvdbPortals.Count > 0)
+                for (int k = 1; k < n && Along(k) <= PortalShiftMax && total - Along(k) >= PortalKeepTube; k++)
+                {
+                    if (Along(k) < 3) continue;
+                    foreach (var q in nvdbPortals) if (math.distance(new double2(q.E, q.N), pts[At(k)]) < 4) return k;
+                }
+            if (ground(pts[At(0)]) - floor[At(0)] >= need) return 0;   // already in the mountain
+            for (int k = 1; k < n && Along(k) <= PortalShiftMax && total - Along(k) >= PortalKeepTube; k++)
+                if (ground(pts[At(k)]) - floor[At(k)] >= need) return k;
+            return 0;
         }
 
         /// <summary>How far the ground on both sides must stand over the crossing road's ground for an untagged road to pass over it (m).</summary>

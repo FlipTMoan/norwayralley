@@ -126,6 +126,11 @@
     add('·', navigator.userAgent);
     add('·', 'screen ' + screen.width + '×' + screen.height + ' dpr ' + (window.devicePixelRatio || 1) + ' · cores ' + (navigator.hardwareConcurrency || '?') + ' · memory ' + (navigator.deviceMemory ? navigator.deviceMemory + ' GB' : '?') + ' · touch ' + (navigator.maxTouchPoints || 0) + ' · webgpu ' + (navigator.gpu ? 'yes' : 'no'));
     var unfinished = prev && !prev.done;
+    // Crash-loop guard (iPhone 2026-12-16): a start that never reached "game ready" (iOS killed the tab) must not be followed
+    // by an automatic resume of the saved drive, which loads the same big stage again at once.
+    // rally.safeStart: the game loads less of the world this time (GameController.PhoneBudget.cs) and says so.
+    try { if (unfinished) localStorage.setItem('rally.safeStart', '1'); else localStorage.removeItem('rally.safeStart'); } catch (e) {}
+    if (unfinished) { try { if (localStorage.getItem('rally.resume')) { localStorage.removeItem('rally.resume'); add('PREV', 'the last start did not finish: the saved drive is not resumed this time'); } } catch (e) {} }
     if (unfinished) add('PREV', 'the last start (' + prev.at + ') stopped at "' + prev.step + '" after ' + prev.lastS + ' s' + (prev.mem ? ', heap ' + prev.mem + ' MB' : ''));
     save();
     function build() {
@@ -474,7 +479,10 @@
       function hide() {
         stage = 'done'; want = null;
         fadeAll(0.3);
-        loading.classList.add('hidden');   // fades out (#loading transition)
+        // At once, no cross-fade: the start screen's own title stands under the splash's, and a slow phone showed both,
+        // offset, with NORWAY under the loading words (iPhone 2026-12-16).
+        loading.style.transition = 'none';
+        loading.classList.add('hidden');
         setTimeout(function () { if (ac) ac.close(); ac = null; }, 1500);
       }
       // Called once the game is ready: the full bar, then the start screen once the letters have gone.

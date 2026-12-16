@@ -8,6 +8,7 @@ using Rally.Vehicle;
 using Rally.World;
 using Unity.Collections;
 using Unity.Mathematics;
+using UnityEngine;
 
 namespace Rally.Tests.World
 {
@@ -741,6 +742,62 @@ namespace Rally.Tests.World
                 Assert.IsTrue(graph.Nearest(new Utm33(RoadE + 5, 1000.5), 3, RoadLayer.Ground, out var road) && road.Id == 61, "the street, open");
                 Assert.IsTrue(graph.Nearest(new Utm33(RoadE, 1000.5), 3, RoadLayer.Deck, out var deck) && deck.Id == 64, "the deck");
                 Assert.Greater(deck.RoadY - road.RoadY, RoadConstants.OverpassClearance - 0.3f, $"headroom: deck {deck.RoadY:0.00}, street {road.RoadY:0.00}");
+            }
+            finally { world.Dispose(); }
+        }
+
+        /// <summary>
+        /// Mosoddentunnelen, E6 at Lillehammer (owner 2026-12-16: "a hole in the roof" at the mouth, "trees come through the tunnel wall"):
+        /// past the portal the ground stood under the crown for 20 m. The tube was hidden above the ground beyond <see cref="TunnelMesh.MouthOpen"/>
+        /// (a hole in the roof), and trees grew on the low ground beside it through its walls. A tube is drawn whole wherever the ground
+        /// does not cover its crown, and no tree stands within <see cref="CarveSegment.TunnelTreeMargin"/> of its outer wall there.
+        /// </summary>
+        [Test]
+        public void TubeOutOfTheGround_NoHoleInTheShell_NoTreesAgainstItsWalls()
+        {
+            Func<double, double, float> flat = (e, n) => 100f;
+            var (world, graph, lines, key) = MakeWorld(flat, Way(1, 600, 900), Way(2, 900, 1100, "yes"), Way(3, 1100, 1400));
+            try
+            {
+                var mesh = TunnelMesh.Build(lines, key.Origin, p => 100f, out var solid, key.Bounds);
+                Assert.IsNotNull(mesh, "the tube is drawn");
+                var vs = mesh.vertices; var uv = new List<Vector2>(); mesh.GetUVs(0, uv);
+                int clipped = 0;
+                for (int i = 0; i < vs.Length; i++) if (uv[i].x < TunnelMesh.NeverHidden && vs[i].y > uv[i].x + 0.05f) clipped++;
+                Assert.AreEqual(0, clipped, "no tube vertex hidden above the ground (a hole in the shell)");
+                UnityEngine.Object.DestroyImmediate(mesh); if (solid != null) UnityEngine.Object.DestroyImmediate(solid);
+                Assert.IsTrue(graph.Nearest(new Utm33(RoadE, 1000), 3, RoadLayer.Tunnel, out var t), "the tube");
+                float outer = RoadConstants.TunnelHalf(t.Half) + RoadConstants.TunnelWallThick;
+                foreach (double off in new[] { outer + 1, outer + 3 })
+                    Assert.Greater(world.CarveMaskAt(new Utm33(RoadE + off, 1000)), 0.25f, $"no trees {off - outer:0} m out from the wall (carve mask)");
+            }
+            finally { world.Dispose(); }
+        }
+
+        /// <summary>
+        /// Åtunnelen, E10 in Lofoten (owner 2026-12-16: "needs to be more aligned with the mountain"): the OSM tube begins on flat ground
+        /// before the slope, and its portal stood proud of the hillside. The drawn portal moves in to where the ground stands a tube
+        /// height over the crown (RoadNetwork.PortalAt); the stretch before it is an open road in a cut at the tube floor's height.
+        /// </summary>
+        [Test]
+        public void TubeStartingBeforeTheSlope_PortalMovesToTheCoverPoint_OpenCutBeforeIt()
+        {
+            // Flat at 100 m up to N 945, then a slope rising 0.6 m per metre to a plateau at 160 m.
+            Func<double, double, float> slope = (e, n) => (float)(100 + math.clamp((n - 945) * 0.6, 0, 60));
+            var (world, graph, _, _) = MakeWorld(slope, Way(1, 600, 930), Way(2, 930, 1300, "yes"));
+            try
+            {
+                Assert.IsTrue(graph.Nearest(new Utm33(RoadE, 940), 3, RoadLayer.Ground, out var cut) && cut.Id == 2, "before the slope the tube way is an open road");
+                Assert.IsFalse(graph.Nearest(new Utm33(RoadE, 940), 3, RoadLayer.Tunnel, out _), "no tube there");
+                Assert.IsTrue(graph.Nearest(new Utm33(RoadE, 1050), 3, RoadLayer.Tunnel, out var t) && t.Id == 2, "in the mountain: the tube");
+                // The portal is where a tube height of ground stands over the crown: within one sample spacing of that point.
+                double crown = RoadConstants.TunnelCrown(t.Half);
+                for (double n = 930; n < 1050; n += 1)
+                {
+                    if (!graph.Nearest(new Utm33(RoadE, n), 3, RoadLayer.Tunnel, out var q)) continue;
+                    Assert.GreaterOrEqual(slope(RoadE, n) - (q.RoadY + crown), crown - 4, $"the first tube metre (N {n}) is under about a tube height of ground");
+                    break;
+                }
             }
             finally { world.Dispose(); }
         }

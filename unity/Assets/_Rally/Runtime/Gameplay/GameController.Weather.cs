@@ -38,6 +38,7 @@ namespace Rally.Gameplay
             Sky.AirOff = AirLook.OffByQuery(query);            // debug: &atmo=0 draws the old sky and fog (A/B), &mist=0..1 forces the slope mist
             Sky.MistForced = AirLook.MistByQuery(query);
             PlacePlanes(query);                                // &planes=0|1|live (GameController.Weather.cs)
+            PlaceFerries(query);                               // &ferries=0 (GameController.Weather.cs)
             Sky.PrecipForced = Precipitation.FromQuery(query);   // debug: &precip=rain|sleet|snow[,mm/h] makes it fall whatever the weather
             if (!Sky.TryGetComponent<PrecipitationView>(out _)) Sky.gameObject.AddComponent<PrecipitationView>();
             if (Style != null) Sky.BloomIntensity = Style.Bloom ? Style.BloomIntensity : 0f;   // the grade's bloom follows the style's
@@ -65,6 +66,17 @@ namespace Rally.Gameplay
                 _ => "planes: generated",
             });
         }
+
+        /// <summary>The ferries to Denmark and Germany on their timetable (tasks/plan_20261216_intl_ferries.md); &amp;ferries=0 hides them.</summary>
+        void PlaceFerries(string query)
+        {
+            var view = Sky.GetComponent<SeaFerryView>();
+            if (view == null) view = Sky.gameObject.AddComponent<SeaFerryView>();
+            view.Off = !string.IsNullOrEmpty(query) && Array.IndexOf(query.TrimStart('?').Split('&'), "ferries=0") >= 0;
+        }
+
+        /// <summary>The debug window's ferries line (Presentation/SeaFerryView).</summary>
+        string FerriesDebug() => Sky != null && Sky.TryGetComponent<SeaFerryView>(out var v) ? v.Describe() : "";
 
         /// <summary>The debug window's precipitation line (Presentation/PrecipitationView).</summary>
         string PrecipDebug() => Sky != null && Sky.TryGetComponent<PrecipitationView>(out var v) ? v.Describe() : "";

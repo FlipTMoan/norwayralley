@@ -6,6 +6,9 @@ using Unity.Mathematics;
 
 namespace Rally.World
 {
+    /// <summary>A road query that knows a way's one-way sense: +1 along the way, −1 against it, 0 two-way (RoadGraph; SignalPlacement's exit-only arms).</summary>
+    public interface IWayOneway { int WayOneway(long way); }
+
     /// <summary>How a plant behaves: a cycling junction or crossing, normally dark (red flash only when switched on), amber flash.</summary>
     public enum PlantKind : byte { Cycle, Dark, AmberFlash }
 
@@ -99,7 +102,7 @@ namespace Rally.World
         static readonly HashSet<string> DarkUses = new HashSet<string> { "Tunnel", "Jernbane", "Utrykningsstasjon", "Bru", "Bevegelig bru", "Ferjekai", "Ferjeleie" };
         static readonly HashSet<string> Overhead = new HashSet<string> { "Helportal", "Halvportal", "Henger i tak/kabelbro", "Skiltbjelke/gitterdrager i tak", "Wirestrekk" };
 
-        public struct Stats { public int Plants, Poles, Synthesized, Dark, NoRoad, InTunnel, OnRoad, LaneOnly, Skipped, Merged, Stacked; }
+        public struct Stats { public int Plants, Poles, Synthesized, Dark, NoRoad, InTunnel, OnRoad, LaneOnly, Skipped, Merged, Stacked, Moved, Dropped; }
 
         /// <summary>The kind of a plant from its Bruksområde and heads; null when nothing of it is drawn (lane signals only).</summary>
         public static PlantKind? Classify(string use, IEnumerable<SignalHeadKind> heads)
@@ -183,7 +186,8 @@ namespace Rally.World
                     // A plant of one pole faces its traffic towards the junction's centre; a plant of several poles towards its own.
                     foreach (var m in members) if (m.Points.Count > 0) PlacePoints(plant, m.Points, m.Use, m.Points.Count > 1 ? m.Centre : centre, roads, inTunnel, ref stats);
                 }
-                else if (plant.Kind == PlantKind.Cycle) Synthesize(plant, roads, inTunnel, ref stats);
+                else if (plant.Kind == PlantKind.Cycle && use == "Gangfelt") Synthesize(plant, roads, inTunnel, ref stats);
+                if (plant.Kind == PlantKind.Cycle && use != "Gangfelt") { if (ByApproach) PerApproach(plant, roads, inTunnel, ref stats); else if (real == 0) Synthesize(plant, roads, inTunnel, ref stats); }
                 if (plant.Poles.Count == 0) { stats.Skipped++; continue; }
                 AssignGroups(plant);
                 output.Add(plant);
@@ -429,6 +433,161 @@ namespace Rally.World
             if (stops && !plant.Lines.Exists(l => math.distance(l.Point, hit.Point) < 0.5 && math.dot(l.Dir, d) > 0.99))
                 plant.Lines.Add(new StopLine { Point = hit.Point, Dir = d, Half = RoadConstants.FlatHalf(hit.Half) + 0.5f, Group = -1 });
             pole.Heads.Sort((a, b) => a.Kind.CompareTo(b.Kind));
+        }
+
+        /// <summary>One incoming street of a junction: traffic moves along <see cref="Dir"/> to the stop line at <see cref="Stop"/>; its pole spot is <see cref="Pole"/> (right-hand side, off the band).</summary>
+        public struct Inbound
+        {
+            public double2 Stop, Dir, Pole;
+            public float Half;
+            public long Way;
+            /// <summary>2+ lanes in on a one-way carriageway (a dual carriageway's half: the median is on its left).</summary>
+            public bool Wide;
+        }
+
+        /// <summary>Poles by approach (<see cref="PerApproach"/>); false: as registered (the A/B of <c>-previewSignalsOff</c>).</summary>
+        public static bool ByApproach = true;
+
+        /// <summary>A registered pole this far (m) from an approach's pole spot, on its right-hand side, stands on that approach.</summary>
+        public const double OnApproach = 15;
+        /// <summary>A one-way carriageway this wide (half, m) has 2+ lanes in: a second pole on its left (the median).</summary>
+        public const float WideHalf = 3.5f;
+
+        /// <summary>
+        /// The incoming streets around <paramref name="centre"/>: the road arms (sampled every 10° at <see cref="ArmProbe"/> m, a road
+        /// there running roughly towards the centre), without exit-only one-way arms, each with its stop line set back from the
+        /// conflict area (<see cref="JunctionStop"/> m, or the widest crossing road's half + 5 m) and its pole spot on the right.
+        /// </summary>
+        public static List<Inbound> Approaches(double2 c, IRoadQuery roads)
+        {
+            var arms = new List<double2>();
+            float widest = 0;
+            for (int k = 0; k < 36; k++)
+            {
+                double a = k * math.PI / 18;
+                var u = new double2(math.cos(a), math.sin(a));
+                if (!roads.Nearest(new Utm33(c.x + u.x * ArmProbe, c.y + u.y * ArmProbe), 4, RoadLayer.Ground, out var h)) continue;
+                var radial = math.normalizesafe(h.Point - c);
+                if (math.abs(math.dot(radial, math.normalizesafe(h.Tangent))) < 0.8) continue;
+                widest = math.max(widest, h.Half);
+                bool same = false;
+                foreach (var r in arms) if (math.dot(r, radial) > 0.9) { same = true; break; }
+                if (!same) arms.Add(radial);
+            }
+            var graph = roads as IWayOneway;
+            double reach = math.max(JunctionStop, widest + 5);
+            var output = new List<Inbound>();
+            foreach (var arm in arms)
+            {
+                var probe = c + arm * reach;
+                if (!roads.Nearest(new Utm33(probe.x, probe.y), 6, RoadLayer.Ground, out var h)) continue;
+                double2 t = math.normalizesafe(h.Tangent, new double2(1, 0));
+                double2 d = math.dot(t, -arm) >= 0 ? t : -t;   // towards the centre
+                int oneway = graph?.WayOneway(h.Id) ?? 0;
+                if (oneway != 0 && math.dot(t * oneway, d) < 0) continue;   // exit only: no signal
+                var pole = h.Point + new double2(d.y, -d.x) * (RoadConstants.FlatHalf(h.Half) + 1.0);
+                output.Add(new Inbound { Stop = h.Point, Dir = d, Pole = pole, Half = h.Half, Way = h.Id, Wide = oneway != 0 && h.Half >= WideHalf });
+            }
+            return output;
+        }
+
+        /// <summary>Whether <paramref name="q"/> stands on <paramref name="a"/>: within <see cref="OnApproach"/> m of its pole spot, on its right-hand side.</summary>
+        public static bool OnRight(Inbound a, double2 q) => math.distance(q, a.Pole) <= OnApproach && math.dot(q - a.Stop, new double2(a.Dir.y, -a.Dir.x)) > 0;
+
+        static bool Vehicle(SignalHeadKind k) => k == SignalHeadKind.Main || k == SignalHeadKind.Bicycle || k >= SignalHeadKind.ArrowLeft && k <= SignalHeadKind.ArrowRight;
+
+        /// <summary>
+        /// Owner 2026-12-16 ("traffic lights along each incoming street"): a junction's poles by approach. Per incoming street the
+        /// registered vehicle pole nearest its pole spot on the right (within <see cref="OnApproach"/> m) stays and faces it, a
+        /// pedestrian-only pole by its stop line stays (one each side), and a wide one-way approach keeps or gets a second pole on its left (the
+        /// median). A vehicle pole on no approach moves to the nearest approach still without one, else goes (as do second vehicle
+        /// poles on one approach: near-duplicates); an approach still without one gets a made-up pole. Stop lines: one per approach.
+        /// With fewer than three incoming streets (a crossing or a signal along a road) the poles stay as registered.
+        /// </summary>
+        static void PerApproach(TrafficPlant plant, IRoadQuery roads, Func<Utm33, bool> inTunnel, ref Stats stats)
+        {
+            var apps = Approaches(plant.Centre, roads);
+            // fewer than three incoming streets: a signal along a road (a crossing, a narrowing), not a junction: as registered
+            if (apps.Count < 3) { if (plant.Poles.Count == 0) Synthesize(plant, roads, inTunnel, ref stats); return; }
+            var order = new Dictionary<SignalPole, int>();
+            for (int i = 0; i < plant.Poles.Count; i++) order[plant.Poles[i]] = i;
+            var right = new SignalPole[apps.Count]; var left = new SignalPole[apps.Count];
+            var ped = new SignalPole[apps.Count, 2];   // a pedestrian pole each side of the approach (both ends of its crossing)
+            var spare = new List<SignalPole>();
+            foreach (var pole in plant.Poles)
+            {
+                var q = P(pole.Position);
+                bool veh = pole.Heads.Exists(h => Vehicle(h.Kind));
+                int best = -1, bestL = -1; double bd = double.MaxValue, bdl = double.MaxValue;
+                for (int i = 0; i < apps.Count; i++)
+                {
+                    double dd = math.distance(q, apps[i].Pole);
+                    if (OnRight(apps[i], q)) { if (dd < bd) { bd = dd; best = i; } }
+                    else if (apps[i].Wide && math.distance(q, apps[i].Stop) <= OnApproach && dd < bdl) { bdl = dd; bestL = i; }
+                }
+                if (!veh)
+                {
+                    int pi = -1; double pd = OnApproach;
+                    for (int i = 0; i < apps.Count; i++) { double dd = math.distance(q, apps[i].Stop); if (dd <= pd) { pd = dd; pi = i; } }
+                    int side = pi >= 0 && OnRight(apps[pi], q) ? 0 : 1;
+                    if (pi >= 0 && ped[pi, side] == null) ped[pi, side] = pole; else stats.Dropped++;
+                    continue;
+                }
+                if (best >= 0 && right[best] == null) right[best] = pole;
+                else if (bestL >= 0 && left[bestL] == null) left[bestL] = pole;
+                else if (best >= 0 && math.distance(q, apps[best].Pole) < math.distance(P(right[best].Position), apps[best].Pole)) { spare.Add(right[best]); right[best] = pole; }
+                else spare.Add(pole);
+            }
+            // poles on no approach (or a second on one): to the nearest approach still without a pole, else dropped
+            foreach (var pole in spare)
+            {
+                int best = -1; double bd = double.MaxValue;
+                for (int i = 0; i < apps.Count; i++) if (right[i] == null) { double dd = math.distance(P(pole.Position), apps[i].Pole); if (dd < bd) { bd = dd; best = i; } }
+                if (best < 0) { stats.Dropped++; continue; }
+                var q = apps[best].Pole;
+                if (!Seat(ref q, roads, out var hit) || hit.Distance < 0) { stats.Dropped++; continue; }
+                pole.Position = new Utm33(q.x, q.y); pole.ToRoad = math.normalizesafe(hit.Point - q, new double2(1, 0));
+                pole.Heads.RemoveAll(h => !Vehicle(h.Kind));
+                right[best] = pole; stats.Moved++;
+            }
+            plant.Poles.Clear(); plant.Lines.Clear();
+            // approaches in the order of their registered poles (made-up ones after), so the plant reads as NVDB lists it
+            var key = new int[apps.Count]; var idx = new int[apps.Count];
+            for (int i = 0; i < apps.Count; i++)
+            {
+                idx[i] = i; key[i] = int.MaxValue - apps.Count + i;
+                foreach (var pole in new[] { right[i], left[i], ped[i, 0], ped[i, 1] }) if (pole != null && order.TryGetValue(pole, out var o)) key[i] = math.min(key[i], o);
+            }
+            Array.Sort(key, idx);
+            foreach (int i in idx)
+            {
+                var a = apps[i];
+                if (right[i] == null) right[i] = MadeUp(plant, a, a.Pole, i, roads, inTunnel, ref stats);
+                if (a.Wide && left[i] == null) left[i] = MadeUp(plant, a, a.Stop + new double2(-a.Dir.y, a.Dir.x) * (RoadConstants.FlatHalf(a.Half) + 1.0), i + 8, roads, inTunnel, ref stats);
+                foreach (var pole in new[] { right[i], left[i] })
+                {
+                    if (pole == null) continue;
+                    foreach (var h in pole.Heads) h.Facing = Vehicle(h.Kind) ? -a.Dir : pole.ToRoad;
+                    for (int x = pole.Heads.Count - 1; x > 0; x--)
+                        for (int y = 0; y < x; y++)
+                            if (pole.Heads[y].Kind == pole.Heads[x].Kind && math.dot(pole.Heads[y].Facing, pole.Heads[x].Facing) > 0.99) { pole.Heads.RemoveAt(x); break; }
+                    pole.Heads.Sort((u, v) => u.Kind.CompareTo(v.Kind));
+                    plant.Poles.Add(pole);
+                }
+                for (int sd = 0; sd < 2; sd++) if (ped[i, sd] != null) plant.Poles.Add(ped[i, sd]);
+                plant.Lines.Add(new StopLine { Point = a.Stop, Dir = a.Dir, Half = RoadConstants.FlatHalf(a.Half) + 0.5f, Group = -1 });
+            }
+        }
+
+        /// <summary>A made-up pole with one main head for approach <paramref name="a"/> at <paramref name="q"/> (seated off the band); null in a tunnel or without room.</summary>
+        static SignalPole MadeUp(TrafficPlant plant, Inbound a, double2 q, int k, IRoadQuery roads, Func<Utm33, bool> inTunnel, ref Stats stats)
+        {
+            if (inTunnel != null && inTunnel(new Utm33(q.x, q.y))) { stats.InTunnel++; return null; }
+            if (!Seat(ref q, roads, out var hit) || hit.Distance < 0) { stats.OnRoad++; return null; }
+            var pole = new SignalPole { Id = -(Math.Abs(plant.Id) * 16 + k + 1), Position = new Utm33(q.x, q.y), ToRoad = math.normalizesafe(hit.Point - q, new double2(1, 0)), Synthesized = true };
+            pole.Heads.Add(new PlacedHead { Kind = SignalHeadKind.Main, Lamps = 3, Facing = -a.Dir });
+            stats.Poles++; stats.Synthesized++;
+            return pole;
         }
 
         /// <summary>

@@ -46,8 +46,15 @@ namespace Rally.Roads
 
         /// <summary>
         /// A road piece: its variables in order and their stations (m). Each inner sample adds λ·(h₁+h₂)/2 · (x″)², x″ the
-        /// second divided difference over the uneven spacing h₁, h₂ (≈ λ ∫ (h″)² ds). Zero-length steps add nothing.
+        /// second divided difference over the uneven spacing h₁, h₂ (≈ λ ∫ (h″)² ds). Steps under <see cref="MinStep"/> add nothing.
         /// </summary>
+        /// <summary>
+        /// Steps shorter than this (m) add no second difference. Over a tiny step any height difference between two constrained samples
+        /// (a border pin 0.47 m from a junction node set by other ways) is a steep slope the stiff fit carried on for 100 m: Rostaddalen at
+        /// Sørvågen (w419932556) was graded 24 m under the ground, "a huge hole" (2026-12-16). The two samples may now differ there.
+        /// </summary>
+        public const double MinStep = 1.0;
+
         public void AddSequence(int[] vars, double[] at, double lambda) { seqVars.Add(vars); seqAt.Add(at); seqLambda.Add(lambda); }
 
 
@@ -136,7 +143,7 @@ namespace Rally.Roads
                 for (int k = 1; k + 1 < vars.Length; k++)
                 {
                     double h1 = at[k] - at[k - 1], h2 = at[k + 1] - at[k];
-                    if (h1 < 1e-3 || h2 < 1e-3) continue;
+                    if (h1 < MinStep || h2 < MinStep) continue;
                     double a0 = 2 / (h1 * (h1 + h2)), a2 = 2 / (h2 * (h1 + h2));
                     cv[0] = vars[k - 1]; cv[1] = vars[k]; cv[2] = vars[k + 1];
                     ca[0] = a0; ca[1] = -(a0 + a2); ca[2] = a2;

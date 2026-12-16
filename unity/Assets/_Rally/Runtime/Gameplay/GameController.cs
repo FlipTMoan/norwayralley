@@ -253,6 +253,7 @@ namespace Rally.Gameplay
             if (query.Length == 0) query = EditorQuery;   // editor/batch runs only; a link-less web visit starts at DefaultStart (Karl Johans gate)
 #endif
             bench = query.Contains("bench");
+            memLog = query.Contains("memlog");   // GameController.MemLog.cs
             // &noareas / &nopaths: car parks and squares, paths and railway beds left out (A/B of their cost, tasks/road_types_20261211.md).
             noAreas = query.Contains("noareas"); noPaths = query.Contains("nopaths");
             qsweep = query.Contains("qsweep");   // GameController.Quality.cs: the frame time of every QUALITY step, standing at the start
@@ -261,6 +262,7 @@ namespace Rally.Gameplay
             QualityFromLink(query);              // GameController.Quality.cs: &quality=auto|high|medium|low for this visit; &bench pins HIGH
             WildlifeFromLink(query);             // GameController.Wildlife.cs: &moose / &muskox / &reindeer / &bear / &wolf put animals standing in the road near the start, &rudolph red noses
             if (query.Contains("probe")) { FrameProbe.Begin(); ProbeLoop.Install(); }   // ?probe: every frame over 33 ms with its sections, in the log ("probe:")
+            ChoosePhoneBudget(query);            // GameController.PhoneBudget.cs: iOS, a start that died, &budget=
             query = ResumeQuery(query);          // GameController.Resume.cs: a drive the phone dropped, carried on
             AskWhereHere(query);                 // GameController.StartHere.cs: no stage link: free drive where the player is, once the browser says
             await LoadFromQuery(query);
@@ -1649,6 +1651,7 @@ namespace Rally.Gameplay
             UpdateWheelForce();      // GameController.WheelForce.cs: the steering wheel's force feedback and recentring
             UpdateAddress();         // GameController.Share.cs: the address bar to the stage and settings, once a second
             ResumeTick();            // GameController.Resume.cs: the drive saved for a reload after the phone dropped the tab
+            MemLogTick();            // GameController.MemLog.cs: &memlog, the heap and live objects every 10 s
             UpdateStartHere();       // GameController.StartHere.cs: the browser's answer to "where am I" on a link-less visit
             frames.Record(Time.unscaledDeltaTime);
             if (bench) Bench();
@@ -2717,6 +2720,7 @@ namespace Rally.Gameplay
             PlaceWeather(query);                   // the WEATHER choice (a link's w= wins) and the forecast there, through the cache (GameController.Weather.cs)
             FrameProbe.Stop("load.weather", tLoad); tLoad = FrameProbe.Start();
             CreateWorld();
+            ApplyPhoneBudget();                    // GameController.PhoneBudget.cs
             FrameProbe.Stop("load.world", tLoad);
             BrowserDom.LoaderText("Fetching terrain…");
             status = "LOADING TERRAIN";

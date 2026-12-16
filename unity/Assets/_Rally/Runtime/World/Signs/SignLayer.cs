@@ -23,6 +23,56 @@ namespace Rally.World
     public sealed class SignLayer : IDisposable
     {
         public const double BuildRadius = 1000, DropRadius = 1500;
+        /// <summary>Both radii times this: 1, or less under the phone memory budget (GameController.PhoneBudget.cs).</summary>
+        public double RadiusScale = 1;
+        /// <summary>
+        /// 0: a tile in range draws every chunk. Above 0 (phones, GameController.PhoneBudget.cs): only chunks whose posts' centre is within
+        /// this many metres of the car get a mesh, and lose it past 1.5 × (a town tile holds 3 000–7 000 plates, ~40 k vertices per 128).
+        /// </summary>
+        public double ChunkRadius;
+        float nextChunkCheck;
+
+        static Utm33 CentreOf(List<SignPost> posts)
+        {
+            double e = 0, n = 0; foreach (var p in posts) { e += p.Position.E; n += p.Position.N; }
+            return posts.Count > 0 ? new Utm33(e / posts.Count, n / posts.Count) : default;
+        }
+
+        static double Dist(Utm33 a, Utm33 b) => math.sqrt((a.E - b.E) * (a.E - b.E) + (a.N - b.N) * (a.N - b.N));
+
+        /// <summary>Phones: near chunks of built tiles that have no mesh are built, far ones lose theirs (one tile a check, every 0.5 s).</summary>
+        bool UpdateChunks(Utm33 car)
+        {
+            if (ChunkRadius <= 0 || building != null || Time.realtimeSinceStartup < nextChunkCheck) return false;
+            nextChunkCheck = Time.realtimeSinceStartup + 0.5f;
+            foreach (var t in tiles.Values)
+            {
+                if (!t.Built) continue;
+                List<Chunk> want = null;
+                foreach (var c in t.Chunks)
+                {
+                    double d = Dist(c.Centre, car);
+                    if (c.Built && d > ChunkRadius * 1.5)
+                    {
+                        if (c.Go != null) RallyObjects.Destroy(c.Go);
+                        if (c.Mesh != null) RallyObjects.Destroy(c.Mesh);
+                        c.Go = null; c.Mesh = null; c.Built = false; c.Feet.Clear();
+                        nextColliderUpdate = 0;
+                    }
+                    else if (!c.Built && d <= ChunkRadius) (want ??= new List<Chunk>()).Add(c);
+                }
+                if (want != null && t.Faces.TrueForAll(f => f.Painted) && Atlas.Settled) { StartBuild(t, want, false); StepBuild(); return true; }
+            }
+            return false;
+        }
+
+        List<Chunk> Near(TileSigns t, Utm33 car)
+        {
+            if (ChunkRadius <= 0) return t.Chunks;
+            var near = new List<Chunk>();
+            foreach (var c in t.Chunks) if (Dist(c.Centre, car) <= ChunkRadius) near.Add(c);
+            return near;
+        }
         public const float ColliderRadius = 35f, PaintBudgetMs = 4f;
         public const int ReseatChecksPerFrame = 24;
         /// <summary>Feet looked at per frame for <see cref="Reseat"/>, in the changed box or not (a town tile has ~2 000).</summary>
@@ -40,6 +90,8 @@ namespace Rally.World
             public Mesh Mesh;
             /// <summary>Built at least once (an empty one has no mesh).</summary>
             public bool Built;
+            /// <summary>The mean of the posts (for <see cref="ChunkRadius"/>).</summary>
+            public Utm33 Centre;
             public readonly List<(float3 foot, float height, float radius)> Feet = new List<(float3, float, float)>();
         }
 
@@ -136,6 +188,7 @@ namespace Rally.World
             {
                 var c = new Chunk { Posts = new List<SignPost>(Math.Min(ChunkPosts, order.Count - s)) };
                 for (int k = s; k < order.Count && k < s + ChunkPosts; k++) c.Posts.Add(posts[order[k].i]);
+                c.Centre = CentreOf(c.Posts);
                 chunks.Add(c);
             }
             return chunks;
@@ -172,8 +225,8 @@ namespace Rally.World
             foreach (var t in tiles.Values)
             {
                 double d = t.Key.RectDistance(car);
-                if (d > DropRadius) { if (t.Acquired) Drop(t); continue; }
-                if (d > BuildRadius || t.Acquired) continue;
+                if (d > DropRadius * RadiusScale) { if (t.Acquired) Drop(t); continue; }
+                if (d > BuildRadius * RadiusScale || t.Acquired) continue;
                 foreach (var post in t.Posts)
                     foreach (var p in post.Plates)
                     {
@@ -190,7 +243,8 @@ namespace Rally.World
             if (building != null) { StepBuild(); built = true; }   // the meshes in steps go on first
             else
                 foreach (var t in tiles.Values)
-                    if (t.Acquired && !t.Built && t.Faces.TrueForAll(f => f.Painted) && Atlas.Settled) { StartBuild(t, t.Chunks, false); StepBuild(); built = true; break; }   // one tile at a time
+                    if (t.Acquired && !t.Built && t.Faces.TrueForAll(f => f.Painted) && Atlas.Settled) { StartBuild(t, Near(t, car), false); StepBuild(); built = true; break; }   // one tile at a time
+            if (!built) built = UpdateChunks(car);
             FrameProbe.Stop(".signs.build", t0);
             t0 = FrameProbe.Start();
             if (!built) Reseat();

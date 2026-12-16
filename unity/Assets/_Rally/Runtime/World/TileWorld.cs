@@ -169,6 +169,9 @@ namespace Rally.World
             public bool FeaturesIn;   // splat / water / houses built: the scatter may read the cover slice
             /// <summary>The water and house objects built from the features (built again when the forest or the map lands later).</summary>
             public GameObject WaterObject, BuildingsObject;
+            /// <summary>The houses' MeshColliders by collider square, added only near the car (<see cref="UpdateHouseColliders"/>).</summary>
+            public MeshCollider[] HouseColliders;
+            public GameObject HouseSolid;
             /// <summary>CPU copies of the splat layers for <see cref="CaptureTile"/>, kept only while <see cref="KeepBakeData"/> is on.</summary>
             public Color32[] Splat, Splat2;
         }
@@ -293,9 +296,50 @@ namespace Rally.World
         /// Once per frame: the ring logic, one fetch request, the tile tables, the forest and the camera-side
         /// resources. <paramref name="carWorld"/> is the car's Unity position, <paramref name="velocity"/> its planar velocity.
         /// </summary>
+        /// <summary>House collider squares within this of the car (m) get their MeshCollider; past 1.5 × they lose it.</summary>
+        public const float HouseColliderRadius = 300f;
+        float nextHouseColliders;
+
+        /// <summary>
+        /// The houses' MeshColliders near the car only (at most 2 added a call, every 0.25 s): the car, the camera and placements
+        /// only ever touch houses near the car, and a town tile's colliders were ~2 M vertices of cooked PhysX data.
+        /// </summary>
+        public void UpdateHouseColliders(float3 carWorld, bool now = false)
+        {
+            if (!now && Time.realtimeSinceStartup < nextHouseColliders) return;
+            nextHouseColliders = Time.realtimeSinceStartup + 0.25f;
+            int added = 0;
+            foreach (var tile in Tiles.Values)
+            {
+                if (!(tile.UserData is TileView v) || v.HouseColliders == null || v.BuildingsObject == null || v.Buildings == null) continue;
+                var meshes = v.Buildings.ColliderMeshes;
+                var origin = v.BuildingsObject.transform.position;
+                for (int i = 0; i < v.HouseColliders.Length && i < meshes.Count; i++)
+                {
+                    var b = meshes[i].bounds;
+                    var c = origin + b.center;
+                    float d = math.distance(new float2(c.x, c.z), carWorld.xz) - math.length(new float2(b.extents.x, b.extents.z));
+                    var mc = v.HouseColliders[i];
+                    if (mc != null && d > HouseColliderRadius * 1.5f) { RallyObjects.Destroy(mc); v.HouseColliders[i] = null; }
+                    else if (mc == null && d <= HouseColliderRadius && (now || added < 2))
+                    {
+                        if (v.HouseSolid == null)
+                        {
+                            v.HouseSolid = new GameObject("BuildingsSolid") { layer = v.BuildingsObject.layer, isStatic = true };
+                            v.HouseSolid.transform.SetParent(v.BuildingsObject.transform, false);
+                        }
+                        v.HouseColliders[i] = v.HouseSolid.AddComponent<MeshCollider>();
+                        v.HouseColliders[i].sharedMesh = meshes[i];
+                        added++;
+                    }
+                }
+            }
+        }
+
         public void Update(float3 carWorld, double2 velocity, Camera camera, float dt)
         {
             var focus = FloatingOrigin.ToUtm(carWorld);
+            UpdateHouseColliders(carWorld);
             long tp = FrameProbe.Start();
             GatherRoadPoints(TileScheduler.LedPoint(focus, velocity));
             FrameProbe.Stop(".w.points", tp); tp = FrameProbe.Start();
@@ -702,17 +746,10 @@ namespace Rally.World
             // The MeshColliders bake as they are added, a few squares a frame (one town tile's collider was 50–80 ms in one frame).
             double colliderMs = (System.Diagnostics.Stopwatch.GetTimestamp() - th) * 1000.0 / System.Diagnostics.Stopwatch.Frequency, worstMs = colliderMs;
             int colliderSteps = 1;
-            if (view.BuildingsObject != null)
-                for (var cs = Buildings.AddColliderSteps(view.Buildings, view.BuildingsObject); ; colliderSteps++)
-                {
-                    yield return null;
-                    t0 = FrameProbe.Start(); th = System.Diagnostics.Stopwatch.GetTimestamp();
-                    bool more = cs.MoveNext();
-                    double ms = (System.Diagnostics.Stopwatch.GetTimestamp() - th) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
-                    colliderMs += ms; worstMs = Math.Max(worstMs, ms);
-                    FrameProbe.Stop(".ov.collider", t0);
-                    if (!more) break;
-                }
+            // The MeshColliders go in near the car only (UpdateHouseColliders): PhysX keeps a cooked copy of each (iPhone, 2026-12-16).
+            view.HouseSolid = null;
+            view.HouseColliders = view.BuildingsObject != null ? new MeshCollider[view.Buildings.ColliderMeshes.Count] : null;
+            nextHouseColliders = 0;
             var hs = view.Buildings;
             if (hs.Count > 0)
             {

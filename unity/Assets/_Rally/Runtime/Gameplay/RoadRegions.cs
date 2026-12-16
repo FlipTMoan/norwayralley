@@ -24,6 +24,21 @@ namespace Rally.Gameplay
         public const int Tiles = 3;
         /// <summary>Parsed regions kept in memory (the cache keeps every answer): the 3 × 3 regions around the car and a few more.</summary>
         public const int Keep = 16;
+        /// <summary>Regions kept: <see cref="Keep"/>, fewer under the phone memory budget (GameController.PhoneBudget.cs).</summary>
+        public int KeepRegions = Keep;
+
+        /// <summary>Regions in memory and their size, for <c>&amp;memlog</c>.</summary>
+        public string MemStats()
+        {
+            long ways = 0, nodes = 0, tags = 0, other = 0;
+            foreach (var t in regions.Values)
+                if (t.Status == TaskStatus.RanToCompletion && t.Result != null)
+                {
+                    foreach (var w in t.Result.Ways) { ways++; nodes += w.Nodes.Count; tags += w.Tags.Count; }
+                    other += (t.Result.Rails?.Count ?? 0) + (t.Result.Paths?.Count ?? 0) + (t.Result.Areas?.Count ?? 0);
+                }
+            return $"regions {regions.Count} ({ways} ways {nodes} nodes {tags} tags, {other} rails/paths/areas)";
+        }
 
         /// <summary>A region on the fixed grid: coarse tiles [I·3, I·3+2] × [J·3, J·3+2].</summary>
         public readonly struct Key : IEquatable<Key>
@@ -220,7 +235,7 @@ namespace Rally.Gameplay
         /// <summary>Forget the least recently used finished regions beyond <see cref="Keep"/> (they stay in the cache).</summary>
         void Trim()
         {
-            while (regions.Count > Keep)
+            while (regions.Count > KeepRegions)
             {
                 Key oldest = default; long at = long.MaxValue; bool found = false;
                 foreach (var kv in regions)

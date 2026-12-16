@@ -42,8 +42,12 @@ the game falls back to an estimate or a default when a live service does not ans
 | Routes between START and FINISH | **OSRM** (router.project-osrm.org; foot / bike: routing.openstreetmap.de) on OpenStreetMap data | ODbL data | live |
 | Route map tiles (CHOOSE ROUTE) | **OpenStreetMap** tile server, drawn with Leaflet | ODbL / CC BY-SA tiles | live |
 | Stars | **Yale Bright Star Catalogue**, 5th ed. (Hoffleit & Warren 1991, NASA HEASARC) | public, credited | in the build |
+| Marinas, harbours, slipways and their piers, berth capacity (boats, 2026-12-16) | **© OpenStreetMap contributors** (extract of 2026-12-07, `bake/bake_harbours.py`) | ODbL | in the build (`Resources/Boats/Harbours.bytes`) |
+| Car ferry lines kept clear of boats | **Statens vegvesen NVDB 770** Ferjesamband | NLOD | bundle (global) |
 | Famous landmarks' 3D shapes (Nidarosdomen, Akershus, Ishavskatedralen …): building:part outlines and heights, city walls | **© OpenStreetMap contributors** (extract of 2026-12-08), reviewed and corrected from SNL, Wikipedia and reference photos | ODbL | in the build (code: no download, nothing fetched at run time) |
 | Ground colour calibration (no imagery in the game): median surface colour per land class, region and month | **Contains modified Copernicus Sentinel data 2023–2025** (Sentinel-2 L2A, read as small windows from Element84 Earth Search), classes from SR16 © NIBIO and © OpenStreetMap contributors | Copernicus open licence (attribution) | offline tool `bake/s2cal/`, nothing shipped |
+| International car ferries: Fjord Line Bergen–Stavanger–Hirtshals–Kristiansand timetable and quays | **Entur** national timetable (NeTEx / Journey Planner v3, read 2026-12-16) | NLOD | in the build (a small reviewed table in code) |
+| International car ferries: Color Line Oslo–Kiel and Larvik–Hirtshals, DFDS Oslo–Copenhagen sailing times | the operators' published sailing pattern (colorline.com, dfds.com; Larvik times via openferry.com / directferries), not open data, flagged for review | facts, no copied material | in the build (a small reviewed table in code); sea lanes from Kartverket DTM 10 sea cells |
 | Sun and moon positions, moon phase | computed (astronomical formulas) | — | in the game |
 | Friends rooms (signalling only) | public **PeerJS** server | — | live |
 
@@ -508,6 +512,9 @@ does not read the pre-baked map data bundle (the Unity version does; owner 2026-
 - Glaciers (Unity game, data bundle): *Inneholder data under norsk lisens for offentlige data (NLOD) tilgjengeliggjort av
   NVE* (Norges vassdrags- og energidirektorat), glacier inventory 2018–19 (Bre2).
 - Weather (Unity game): **MET Norway** Locationforecast, CC BY 4.0.
+- International ferries (Unity game, `Runtime/Core/SeaFerries.cs`): Fjord Line timetable from **Entur** (national timetable, NLOD);
+  Color Line and DFDS sailing times from the operators' published schedules (only the times; no names, liveries or logos drawn);
+  sea lanes computed over **Kartverket** DTM 10 (CC BY 4.0). The ships are original generic models.
 - Ground colours (Unity game) calibrated against Sentinel-2: *Contains modified Copernicus Sentinel data 2023–2025* (ESA / EU Copernicus programme); only per-class
   reference colours are derived (`bake/s2cal/`), no imagery is shipped or drawn.
 - Stars (Unity game): **Yale Bright Star Catalogue**, 5th ed. (Hoffleit & Warren 1991), via NASA HEASARC.

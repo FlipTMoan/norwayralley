@@ -86,16 +86,18 @@ namespace Rally.Editor
             minorSurvey = Array.IndexOf(args, "-previewMinor") >= 0;
             continuity = Array.IndexOf(args, "-previewContinuity") >= 0;
             tyreSurvey = Array.IndexOf(args, "-previewTyres") >= 0;   // PreviewTyres.cs
+            asphaltSurvey = Array.IndexOf(args, "-previewAsphalt") >= 0;   // PreviewAsphalt.cs: asphalt continuous (2026-12-16)
             signSurvey = Array.IndexOf(args, "-previewSigns") >= 0;
             Rally.Roads.Tunnels.NetworkTubes = Array.IndexOf(args, "-previewOldTubes") < 0;   // A/B: every tube way graded alone (before 2026-12-09)
             crossingRadius = Array.IndexOf(args, "-previewCrossings") >= 0 ? (float.TryParse(Arg(args, "-previewCrossings"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var cr) ? cr : 1200f) : 0f;
-            signalSurvey = Array.IndexOf(args, "-previewSignals") >= 0;   // PreviewSignals.cs: one signal head per real one (2026-12-16)
+            signalSurvey = Array.IndexOf(args, "-previewSignals") >= 0; SignalPlacement.ByApproach = Array.IndexOf(args, "-previewSignalsOff") < 0;   // PreviewSignals.cs: one signal head per real one (2026-12-16)
             floatSurvey = Array.IndexOf(args, "-previewFloat") >= 0; floatAt = Arg(args, "-previewFloatAt");   // PreviewFloat.cs: no house hanging in the air (2026-12-16)
+            boatSurvey = Array.IndexOf(args, "-previewBoats") >= 0;   // PreviewBoats.cs: boats off land, roads, ferry lines and each other (2026-12-16)
             pitSurvey = Array.IndexOf(args, "-previewPits") >= 0;   // PreviewPits.cs: no holes in the ground (2026-12-15)
             snowSurvey = Array.IndexOf(args, "-previewSnow") >= 0; snowShots = Array.IndexOf(args, "-previewSnowShots") >= 0; if (snowSurvey) SnowStart(); if (Array.IndexOf(args, "-previewDipped") >= 0) Rally.Vehicle.CarEffects.HighBeamAllowed = false;   // PreviewSnow.cs: car never under drawn snow (2026-12-15)
             contSpotsFile = Arg(args, "-previewContSpots");
             joinSpotsFile = Arg(args, "-previewJoinSpots");
-            if (continuity) HookJunctions();
+            if (continuity || asphaltSurvey) HookJunctions();
             LoadingArgs(args);
             // -previewBlockOverpass SECONDS: every Overpass mirror is a black hole (connections hang) for the first SECONDS of play.
             if (float.TryParse(Arg(args, "-previewBlockOverpass"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var blockS))
@@ -170,6 +172,7 @@ namespace Rally.Editor
                         if (hairpinProbe != null) { HairpinProbe(); Finish(0); return; }   // -previewHairpin: the take-off probe only
                         if (minorSurvey) { MinorRoadReport(); Finish(0); return; }   // -previewMinor: the speed survey only
                         if (floatSurvey) { FloatAudit(); if (!pitSurvey && lookSpots == null && poseSpec == null && carAtSpec == null) { Finish(0); return; } }   // -previewFloat
+                        if (boatSurvey) { BoatAudit(); if (lookSpots == null && poseSpec == null && carAtSpec == null) { Finish(0); return; } }   // -previewBoats
                         if (pitSurvey) { PitAudit(); if (lookSpots == null && poseSpec == null && carAtSpec == null) { Finish(0); return; } }   // -previewPits
                         if (snowSurvey) { SnowAudit(); if (!snowShots && lookSpots == null && poseSpec == null && carAtSpec == null) { Finish(0); return; } }   // -previewSnow [-previewSnowShots]
                         if (crossingRadius > 0) { CrossingReport(); if (lookSpots == null && poseSpec == null && carAtSpec == null) { Finish(0); return; } }   // -previewCrossings: the crossing survey (PreviewCrossings.cs)
@@ -178,7 +181,7 @@ namespace Rally.Editor
                         if (continuity) { step = 50; return; }   // -previewContinuity: the road survey once the overlays are in
                         if (signSurvey || signalSurvey) { step = 50; return; }   // -previewSigns / -previewSignals: the sign post / traffic-signal survey once the overlays are in
                         if (profileSurvey || pairSurvey) { step = 50; return; }   // -previewProfile: the long-section survey once the overlays are in (PreviewProfile.cs)
-                        if (tyreSurvey) { step = 50; return; }   // -previewTyres: the tyre / drawn road survey once the overlays are in
+                        if (tyreSurvey || asphaltSurvey) { step = 50; return; }   // -previewTyres: the tyre / drawn road survey once the overlays are in
                         if (embankSurvey) { step = 50; return; }   // -previewEmbank: the road body survey once the overlays are in (PreviewEmbank.cs)
                         Plan();
                         step = stageSpec != null ? 40 : 2;
@@ -401,6 +404,7 @@ namespace Rally.Editor
             if (seams) { SeamReport(); return; }
             if (continuity) { ContinuityReport(); return; }
             if (profileSurvey) { ProfileReport(); if (!tyreSurvey && !embankSurvey) return; }
+            if (asphaltSurvey) { AsphaltReport(); if (!tyreSurvey) { Finish(0); return; } }   // PreviewAsphalt.cs
             if (tyreSurvey) { TyreReport(); return; }
             if (embankSurvey) { EmbankReport(); return; }
             if (signSurvey) { SignReport(); return; }

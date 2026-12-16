@@ -5,6 +5,55 @@ _Updated 2026-12-15 (Unity: the L plate switches learner mode on the start scree
 
 
 
+## 2026-12-16 — Unity: boats in marinas and harbours, sailboats on the fjords, rowing boats on lakes
+
+- Marinas, harbours, fishing harbours and slipways from OpenStreetMap (2 675, with 13 986 piers; a table in the build,
+  `bake/bake_harbours.py`) get boats, scenery only. May–September: motorboats, small sailboats and dinghies in berths along
+  wooden jetties and on moorings, bobbing and swinging with the wind; fishing boats alongside the quay. October–April: most boats
+  on cradles on land under blue, white or green tarps, a few covered in the water; fishing boats keep working.
+- Nice weather (dry, 2–11 m/s, daytime, summer): a few sailboats sail the sea across the forecast wind, heeled to leeward. Calm
+  (< 4.5 m/s): rowing boats and canoes on lakes of 2 km² or more near cabins and villages.
+- Boats never stand over land (or in the water when stored), on roads or bridges, within 120 m (sailing 200 m) of an NVDB ferry
+  line, on a pier or on each other; seeded from the harbour and date (and the scene clock under way), so a friends room sees the
+  same boats; OSM capacity respected. Drawn instanced within 900 m (600 m without shadows on low quality). `&boats=0` hides them.
+- Survey `-previewBoats` (PreviewShots): afloat over land, stored over water, on roads, overlapping, on ferry lines; per harbour
+  boats against berths and capacity. Help updated.
+
+## 2026-12-16 — Unity web: no automatic resume after a start that died; splash title no longer doubled
+
+- If the previous start never reached "game ready" (an iPhone killed the tab), the next start does not resume the saved drive
+  (the resume loaded the same big stage again at once: a crash loop). The diagnostics window says so (`PREV` line).
+- The loading splash now goes at once instead of fading over the start screen: on a slow phone both titles showed, offset,
+  with NORWAY under the loading words.
+- Phone memory budget: on iPhone / iPad, after a start that died, or with `&budget=phone` (`&budget=full` turns it off), the
+  terrain rings shrink to 0.4×, idle road networks are not kept and signs are drawn to 400 m; after a start that died the
+  status line says so ("SAFE START"). `&memlog` logs the heap and live objects every 10 s.
+- Not fixed yet: at the Oslo start the wasm heap still reaches ~2.0–2.2 GB with the budget (2.3–2.6 GB without, 3.5 GB on the
+  live build at 390×844). It is no unbounded leak: it levels off, and a full collection frees almost nothing. About 800 MB
+  is live managed data (~450 MB of it the road graph and its networks) and 750–1000 MB is native, mostly sign, road-ribbon
+  and house meshes (8–12 M vertices).
+
+## 2026-12-16 — Unity: no road trench where a street crosses a region border next to a junction (Sørvågen, Lofoten)
+
+- The "huge hole" at Sørvågen was Rostaddalen graded 24 m under the ground. It crosses a road-region border 0.47 m from a junction
+  node, so the border's fixed height and the junction's height sat 0.47 m apart. The height fit turned that small difference into a
+  steep slope and carried it on for 100 m. Steps under 1 m no longer carry a slope (`NetworkFit.MinStep`); the street now follows the
+  ground. Test `RoadTrenchTests` (fixture `Fixtures/Trench`: the region's roads and DTM cells).
+- `-previewPits` also lists roads graded more than 6 m under the natural ground outside tunnels ("trenches").
+- `bake/verify_bundle.py` scans every terrain cell for nodata, single-sample spikes and pits over 100 m, sea-level holes inland,
+  seams between neighbouring cells and missing land cells. The current bundle has 0 nodata and 0 sea-level holes. It has 1 pit
+  (cell 0_821) and 16 seams of 2–17 m between cells 115_952…115_968 and the cells east of them (eastern Finnmark), so the check fails
+  there until the bundle is re-baked.
+
+## 2026-12-16 — Unity: road material no longer flickers between asphalt and gravel (in progress at the Vikhammer spot)
+
+- A road changes between asphalt and gravel only where the data has a real change of at least 50 m (was 20 m). An NVDB Vegdekke
+  line counts for a way only if it runs along it (within about 45°), so a crossing side road's surface is no longer read near a junction.
+- New `-previewAsphalt` survey (`PreviewAsphalt.cs`): gaps under the centre line and wheel tracks, material runs under 50 m, terrain
+  above the drawn road. Short runs per 1000 km before → after: spot 52 → 41, trd 55 → 35, oslo 12 → 6, lill 60 → 52, rural 27 → 29.
+- The reported spot (63.43642, 10.62738, Malvikvegen / Vikhammerdalen at way 815964560) has no material change: it is open. The
+  survey shows the carved ground 0.38 m above the side road's mouth, and a width step on the main road (10 → 6.75 m) at the junction node.
+
 ## 2026-12-16 — Unity: the big ferries to Denmark and Germany sail on their timetable
 
 - Car ferries Oslo–Kiel, Oslo–Copenhagen, Larvik–Hirtshals and Bergen–Stavanger–Hirtshals–Kristiansand sail their sea lanes at
@@ -19,6 +68,16 @@ _Updated 2026-12-15 (Unity: the L plate switches learner mode on the start scree
 ## 2026-12-16 — Unity: the named route shows in the upper left while driving
 
 - Driving a MY ROUTES route or a National Tourist Route shows its name in the upper left, beside the L plate (smaller under the buttons on a phone). An unnamed stage shows nothing. Help updated.
+
+## 2026-12-16 — Unity: traffic lights along each incoming street
+
+- At every signalled junction (3+ incoming streets), each street that traffic enters from has one signal pole on its right at the
+  stop line, facing it. A wide one-way approach (a dual carriageway) also gets one on its median. NVDB's poles are used where they
+  stand on an approach; others move to an approach without a pole or are left out. Pedestrian poles stay by the stop lines, and
+  one-way exits get no light. Crossings and signals along a road keep their poles as registered.
+- `-previewSignals` (A/B with `-previewSignalsOff`), spot/oslo/trd/bergen/stav: approaches without a light 88/97/19/24/8 →
+  5/6/0/6/0, lights on no approach 48/47/12/10/0 → 0, on the wrong side 90/102/41/31/8 → 0, near-duplicate poles
+  154/171/43/96/8 → 82/87/26/81/8.
 
 ## 2026-12-16 — Unity: one traffic-light head where there is one (Smestad, Oslo)
 

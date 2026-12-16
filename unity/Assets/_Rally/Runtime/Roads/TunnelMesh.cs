@@ -21,6 +21,8 @@ namespace Rally.Roads
     {
         /// <summary>UV0.x of the galleries: no ground is that high.</summary>
         public const float NeverHidden = 1e6f;
+        /// <summary>How far (m) each tube piece is drawn past its ends, so pieces meeting at a cut overlap instead of leaving a crack.</summary>
+        public const float SeamOverlap = 0.04f;
         /// <summary>
         /// The mouth: tube pieces with an end this close to a portal (along the tubes, <see cref="RoadSample.Depth"/>), the collars and
         /// the portal faces are never hidden above the ground (UV0.x = <see cref="NeverHidden"/>). TileWorld cuts the terrain open over
@@ -88,6 +90,9 @@ namespace Rally.Roads
             bool Hidden(float3 a, float3 b, float3 c, float3 d) => hide != null && hide(a) && hide(b) && hide(c) && hide(d);
             float W = RoadConstants.TunnelHalf(half), th = RoadConstants.TunnelWallThick;
             float3 up = new float3(0, 1, 0);
+            // Each piece reaches SeamOverlap past its ends: two pieces meeting at a run or tile cut left a hairline crack the sky showed
+            // through (Mosoddentunnelen 2026-12-16).
+            var along = math.normalizesafe(pb - pa) * SeamOverlap; pa -= along; pb += along;
             float3 axisA = pa + up * RoadConstants.TunnelWall, axisB = pb + up * RoadConstants.TunnelWall;
             for (int j = 0; j + 1 < prof.Count; j++)
             {
@@ -275,7 +280,13 @@ namespace Rally.Roads
                             float2 t2 = math.normalizesafe((pb - pa).xz, new float2(0, 1));
                             draw.Box(c, t2, 0.6f, 0.18f, 0.06f, Lamp, Lamp);
                         }
-                        if (math.min(s[i].Depth, s[i + 1].Depth) <= MouthOpen) mouth.Add((v0, draw.V.Count));
+                        // Never hidden at the mouths, and wherever the ground does not cover the crown: clipped above the ground there, the
+                        // roof had a hole (Mosoddentunnelen 2026-12-16: the ground 0.4–1.4 m over the floor for 20 m past the south portal,
+                        // the roof cut away beyond MouthOpen). A tube is a closed pipe; where it is out of the ground its shell shows.
+                        Utm33 G(float3 q) => new Utm33(origin.E + q.x, origin.N + q.z);
+                        bool uncovered = false;
+                        for (int k = v0; k < draw.V.Count && !uncovered; k++) uncovered = draw.V[k].Pos.y > ground(G(draw.V[k].Pos));
+                        if (math.min(s[i].Depth, s[i + 1].Depth) <= MouthOpen || uncovered) mouth.Add((v0, draw.V.Count));
                     }
                     else if (s[i].Gallery && s[i + 1].Gallery)
                     {
@@ -303,6 +314,7 @@ namespace Rally.Roads
                 // the two cross-sections was open, and from the wider tube one looked out through it at the sky and the town
                 // (Hagantunnelen 2026-12-09). Each such end gets a cap: CapWidth out from its inside, facing the neighbouring run
                 // (behind the neighbour's walls when it is as wide or wider).
+                int caps0 = draw.V.Count;   // caps are part of the closed pipe: never hidden above the ground (2026-12-16)
                 for (int e = 0; e < 2; e++)
                 {
                     int i = e == 0 ? 0 : s.Count - 1, j = e == 0 ? 1 : s.Count - 2;
@@ -332,6 +344,7 @@ namespace Rally.Roads
                         Quad(draw, X(u), X(v), X(vi), X(ui), -away, col, col);
                     }
                 }
+                mouth.Add((caps0, draw.V.Count));
                 // Portals: a collar out of the rock and a face around the opening, facing away from the tube.
                 for (int i = 0; i < s.Count; i++)
                 {

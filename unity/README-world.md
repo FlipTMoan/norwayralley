@@ -417,7 +417,7 @@ Port of `legacy-js/src/bridges.js` (`Roads/Bridges.cs`, `Roads/BridgeMesh.cs`).
   (F5), the 12 % sanity rule (F6).
 - **Solids and duplicates** (2026-12-14): `Bridges.MarkSpans` moves piers off roads / rails / paths under the span (`PierOn`, `PierShift`,
   `PierEndGap`); `PowerLines.OffRoads` slides poles off road flat bands, `SharedPole` 3 m merges two lines' poles; `LightPlacement.SameMast`
-  3 m, `SignPlacement.SamePost` 1 m (+ same plate once), `SignalPlacement.SamePole` 1.5 m / `SynthClear` 5 m, one head per kind and facing on a pole, a stack of points with more than `MaxPoleHeads` 4 vehicle heads at one spot is NVDB's placeholder and the plant gets one pole per arm (2026-12-16, Smestad; `-previewSignals`); `RoadNetwork.DuplicateWays`
+  3 m, `SignPlacement.SamePost` 1 m (+ same plate once), `SignalPlacement.SamePole` 1.5 m / `SynthClear` 5 m, one head per kind and facing on a pole, a stack of points with more than `MaxPoleHeads` 4 vehicle heads at one spot is NVDB's placeholder and the plant gets one pole per arm (2026-12-16, Smestad; `-previewSignals`); at a junction (3+ incoming streets, `SignalPlacement.Approaches`) one vehicle pole per incoming street on its right at the stop line, a median one on a wide one-way approach, pedestrian poles by the stop lines, none on exit-only arms (`PerApproach`, `OnApproach` 15 m); `RoadNetwork.DuplicateWays`
   draws a road mapped twice once.
 - **One tube from several ways** (2026-12-09, `Tunnels.NetworkProfiles`): owner, at Buøy in Stavanger (seed 11f8d5f90a4b06d0):
   "the roads crossing are not at the same level". Hundvågtunnelen is mapped as a dozen tube ways (OSM 1176299262, 192602765,
@@ -2167,3 +2167,17 @@ screen-wide, one path for WebGPU and WebGL 2.
   1.1 by day (snow and water glints, the sun), 0.8 at night (lamps), intensity the style's × (1 + 0.3 golden hour); a style
   without bloom keeps none. Tonemapping stays ACES (checked: shade not crushed, see the plan's review).
 - `&atmo=0` turns all of it off (old sky, clear-air exp² fog): A/B in one build. Tests `AirLookTests`.
+
+## Boats: marinas, harbours, sailboats and rowing boats (2026-12-16, `tasks/plan_20261216_boats.md`)
+
+- Data: `Resources/Boats/Harbours.bytes` from `bake/bake_harbours.py` (OSM leisure=marina, seamark harbour categories marina /
+  fishing, harbour=yes, leisure=slipway; man_made=pier lines and areas within 150 / 300 m; capacity). Read by `HarbourTable`.
+  Proposed: the same records as layer `osmh` of the bundle's poi group at the next bake.
+- `World/Boats`: `BoatRules` (sizes, season: May–Sep and no snow at sea level, weather gates, seeds), `BoatPlacement` (berths
+  along piers, moorings, winter rows on cradles; sailing courses on the sea across the wind; rowing courses on still lakes ≥ 2 km²
+  15–150 m from the shore; `Survey`, the independent check), `BoatMesh` (original low-poly models, tarps, cradle, pier deck),
+  `BoatLayer` (one harbour a frame within 1.5 km, instanced draws per model within 900 m, max 600; ferry lines NVDB 770 via
+  `AddFerryLane`), shader `Rally/Boats` (instanced, vertex colour, cull off). `GameController.Boats.cs` wires date, weather and
+  the scene clock; made and updated with the sights.
+- Guards: `BoatTests` (14); `-previewBoats` survey (boats.txt).
+

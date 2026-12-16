@@ -31,6 +31,10 @@ namespace Rally.Gameplay
         /// <summary>The DTM service is paused: failed tiles are not asked for again meanwhile.</summary>
         public Func<bool> Paused;
 
+        /// <summary>Tiles in memory, and tiles a build holds (&amp;memlog).</summary>
+        public int Count => tiles.Count;
+        public int HeldCount => held.Count;
+
         public RoadGround(Func<Bounds25833, float, CancellationToken, Task<HeightGrid>> fetch) { this.fetch = fetch; }
 
         /// <summary>Ask for the tiles not in yet (again for failed ones, unless paused); true once all are in.</summary>

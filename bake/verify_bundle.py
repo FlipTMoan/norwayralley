@@ -9,7 +9,8 @@ Checks the baked bundle (~/rally-bake/data) against its spec (bake/README.md, ta
   - OSM: layers osmb, osml, osmw, osmp in osm/, roads in roads/; a dictionary for every layer.
   - Terrain: dem/DONE, manifest dem.complete, every covered cell either has a .gtdm or is all sea, every .gtdm decodes;
     every cell is GTDM version bake_terrain.FORMAT (2) with n 401, spacing 20.48, quantum 1; a sample of cells
-    re-encoded in versions 1 and 2 decodes to the same heights.
+    re-encoded in versions 1 and 2 decodes to the same heights; no nodata, no spike or pit over 100 m against its 8 neighbours,
+    no sea-level sample inland, neighbouring cells equal on their shared edge, every land cell has its file (2026-12-16).
 
 Prints one line per check and exits 1 if any fails.  Usage:  python3 -I bake/verify_bundle.py [--raw …] [--data …]
 """
@@ -56,6 +57,27 @@ def dem_cell(f, round_trip):
         trip = (np.array_equal(bake_terrain.decode(bake_terrain.encode2(h)), h)
                 and np.array_equal(bake_terrain.decode(bake_terrain.encode(h)), h))
     return version, ok, float(h.max()), trip
+
+
+SPIKE_M = 100   # a sample this far above all of its 8 neighbours is a spike, this far below all of them a pit
+
+
+def dem_scan(f):
+    """(spikes, pits, sea holes, nodata, edges) of one terrain cell: samples over SPIKE_M above / below all their neighbours, a 0 (sea,
+    nodata) sample with all 8 neighbours over 2 m (a hole down to sea level inland), NaN or negative samples, and the east / north edge
+    rows (shared with the next cells: compared in main)."""
+    try:
+        h = bake_terrain.decode(open(f, "rb").read()).astype(np.float32)
+    except Exception:
+        return 0, 0, 0, 1, None
+    nodata = int(np.count_nonzero(~np.isfinite(h) | (h < 0)))
+    c = h[1:-1, 1:-1]
+    nb = np.stack([h[1 + dr:h.shape[0] - 1 + dr, 1 + dc:h.shape[1] - 1 + dc] for dr in (-1, 0, 1) for dc in (-1, 0, 1) if dr or dc])
+    land = (c > 0.5) & (nb.min(axis=0) > 0.5)   # 0 is sea or outside Norway (the national mask: a cliff at the border, not a hole)
+    spikes = int(np.count_nonzero(land & (c - nb.max(axis=0) > SPIKE_M)))   # above all 8 (a steep fjord wall is above some, below others)
+    pits = int(np.count_nonzero(land & (nb.min(axis=0) - c > SPIKE_M)))
+    holes = int(np.count_nonzero((c <= 0.01) & (nb.min(axis=0) > 2)))
+    return spikes, pits, holes, nodata, (h[0, :].copy(), h[:, 0].copy(), h[-1, :].copy(), h[:, -1].copy())
 
 
 def main():
@@ -149,6 +171,32 @@ def main():
     # Not a bake fault: DTM 10 2021 has a false peak of 2543 m near 61.55 N 8.42 E where Kartverket's current 1 m model
     # has 2335 m (checked 2026-12-08); listed so a newer source can be checked against it.
     print(f"WARN dem: above Galdhøpiggen (source error in DTM 10 2021): {', '.join(high) or 'none'}")
+    # Holes, spikes and seams in the heights (owner 2026-12-16: "no holes in the ground"): every cell scanned.
+    print("scanning every terrain cell for spikes, pits, sea-level holes, nodata and seams …", flush=True)
+    tot = collections.Counter(); worst = []; edges = {}
+    with ProcessPoolExecutor() as ex:
+        for f, (sp, pt, ho, nd, ed) in zip(files, ex.map(dem_scan, files, chunksize=16)):
+            name = os.path.basename(f)[:-5]
+            tot["spikes"] += sp; tot["pits"] += pt; tot["holes"] += ho; tot["nodata"] += nd
+            if sp or pt or ho or nd:
+                worst.append((sp + pt + ho + nd, name, sp, pt, ho, nd))
+            if ed is not None:
+                edges[tuple(int(v) for v in name.split("_"))] = ed
+    seams = []
+    def off(a, b): return float(np.abs(a - b)[(a > 0.5) & (b > 0.5)].max(initial=0))   # on land on both sides (the mask may differ by a sample)
+    for (i, j), (south, west, north, east) in edges.items():
+        e = edges.get((i + 1, j)); n_ = edges.get((i, j + 1))
+        if e is not None and off(east, e[1]) > 1.01: seams.append(f"{i}_{j}|{i + 1}_{j} {off(east, e[1]):.0f} m")
+        if n_ is not None and min(off(north, n_[0]), off(south, n_[2])) > 1.01: seams.append(f"{i}_{j}|{i}_{j + 1} {min(off(north, n_[0]), off(south, n_[2])):.0f} m")   # rows north- or south-first
+    worst.sort(reverse=True)
+    for w in worst[:10]:
+        print(f"  dem {w[1]}: spikes {w[2]}, pits {w[3]}, sea holes {w[4]}, nodata {w[5]}")
+    check(tot["nodata"] == 0, f"dem: no nodata or negative samples ({tot['nodata']})")
+    check(tot["spikes"] == 0 and tot["pits"] == 0, f"dem: no sample over {SPIKE_M} m above / below its neighbours ({tot['spikes']} spikes, {tot['pits']} pits)")
+    check(tot["holes"] == 0, f"dem: no sea-level (0) sample inland, all 8 neighbours over 2 m ({tot['holes']})")
+    check(not seams, f"dem: neighbouring cells agree on their shared edge within 1 m on land ({len(seams)} seams of {len(edges)} cells: {', '.join(seams[:8])})")
+    missing = [c for c in dem.get("cells", []) if not os.path.exists(os.path.join(a.data, "dem", f"{c}.gtdm"))]
+    check(not missing, f"dem: every land cell of the manifest has its file ({len(missing)} missing: {', '.join(missing[:8])})")
     sea = set(m["covered"]) - set(dem.get("cells", []))
     check(set(dem.get("cells", [])) <= set(m["covered"]), f"dem: {len(dem.get('cells', []))} land cells, {len(sea)} sea cells, all within covered")
     print(f"\n{'ALL OK' if not fails else str(len(fails)) + ' FAILED'}")

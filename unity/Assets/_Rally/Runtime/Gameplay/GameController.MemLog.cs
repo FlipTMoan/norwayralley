@@ -1,0 +1,125 @@
+using System.Collections.Generic;
+using System.Linq;
+using System.Reflection;
+using Rally.Core;
+using Rally.Geo;
+using UnityEngine;
+using UnityEngine.Profiling;
+
+namespace Rally.Gameplay
+{
+    /// <summary>
+    /// <c>&amp;memlog</c>: every 10 s the heap and the live objects by kind in the log ("mem:"), to find what grows (iPhone, 2026-12-16).
+    /// </summary>
+    public sealed partial class GameController
+    {
+        bool memLog;
+        float nextMemLog;
+        int memTicks;
+
+        /// <summary>Managed bytes reachable from each field of the game and each static field of the Rally assemblies (estimate; each object counted once, first root wins).</summary>
+        void Census()
+        {
+            var seen = new HashSet<object>(RefEq.Instance);
+            var sizes = new List<(string, long)>();
+            foreach (var f in typeof(GameController).GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic))
+                sizes.Add(("gc." + f.Name, Walk(f.GetValue(this), seen)));
+            foreach (var asm in System.AppDomain.CurrentDomain.GetAssemblies())
+            {
+                if (!asm.GetName().Name.StartsWith("Rally")) continue;
+                System.Type[] types; try { types = asm.GetTypes(); } catch { continue; }
+                foreach (var t in types)
+                {
+                    if (t.ContainsGenericParameters) continue;
+                    foreach (var f in t.GetFields(BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic))
+                    {
+                        if (f.IsLiteral) continue;
+                        object v; try { v = f.GetValue(null); } catch { continue; }
+                        long n = Walk(v, seen); if (n > (1 << 20)) sizes.Add((t.Name + "." + f.Name, n));
+                    }
+                }
+            }
+            foreach (var big in sizes.Where(x => x.Item1.StartsWith("gc.")).OrderByDescending(x => x.Item2).Take(4).ToList())
+            {
+                var obj = typeof(GameController).GetField(big.Item1.Substring(3), BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)?.GetValue(this);
+                if (obj == null || obj is System.Collections.ICollection) continue;
+                var inner = new HashSet<object>(RefEq.Instance);
+                var parts = RefFields(obj.GetType()).Select(f => (f.Name, Walk(f.GetValue(obj), inner))).Where(x => x.Item2 > (1 << 20)).OrderByDescending(x => x.Item2).Take(10);
+                RallyLog.Info($"mem: census {big.Item1}: " + string.Join(" ", parts.Select(x => $"{x.Name}:{x.Item2 >> 20}MB")));
+            }
+            RallyLog.Info("mem: census " + string.Join(" ", sizes.Where(x => x.Item2 > (2 << 20)).OrderByDescending(x => x.Item2).Take(25).Select(x => $"{x.Item1}:{x.Item2 >> 20}MB")));
+        }
+
+        sealed class RefEq : IEqualityComparer<object>
+        {
+            public static readonly RefEq Instance = new RefEq();
+            public new bool Equals(object a, object b) => ReferenceEquals(a, b);
+            public int GetHashCode(object o) => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(o);
+        }
+
+        static readonly Dictionary<System.Type, FieldInfo[]> refFields = new Dictionary<System.Type, FieldInfo[]>();
+        static FieldInfo[] RefFields(System.Type t)
+        {
+            if (refFields.TryGetValue(t, out var r)) return r;
+            var all = new List<FieldInfo>();
+            for (var b = t; b != null && b != typeof(object); b = b.BaseType)
+                foreach (var f in b.GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly))
+                    if (!f.FieldType.IsPrimitive && !f.FieldType.IsEnum && !f.FieldType.IsPointer) all.Add(f);
+            return refFields[t] = all.ToArray();
+        }
+
+        static int FieldCount(System.Type t) { int n = 0; for (var b = t; b != null && b != typeof(object); b = b.BaseType) n += b.GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly).Length; return n; }
+
+        static long Walk(object root, HashSet<object> seen)
+        {
+            long total = 0;
+            var stack = new Stack<object>();
+            if (root != null) stack.Push(root);
+            while (stack.Count > 0)
+            {
+                var o = stack.Pop();
+                if (o == null || o is UnityEngine.Object || o is System.Reflection.MemberInfo) continue;
+                var t = o.GetType();
+                if (!t.IsValueType && !seen.Add(o)) continue;
+                if (o is string str) { total += 20 + 2L * str.Length; continue; }
+                if (o is System.Array arr)
+                {
+                    var et = t.GetElementType();
+                    if (et.IsPrimitive || et.IsEnum) { total += 24 + (long)arr.Length * System.Runtime.InteropServices.Marshal.SizeOf(et.IsEnum ? System.Enum.GetUnderlyingType(et) : et); continue; }
+                    if (et.IsValueType)
+                    {
+                        int es; try { es = Unity.Collections.LowLevel.Unsafe.UnsafeUtility.SizeOf(et); } catch { es = 16; }
+                        total += 24 + (long)arr.Length * es;
+                        if (RefFields(et).Length > 0 && !et.IsPrimitive) for (int i = 0; i < arr.Length; i++) stack.Push(arr.GetValue(i));
+                        continue;
+                    }
+                    total += 24 + (long)arr.Length * 8;
+                    foreach (var e in arr) if (e != null) stack.Push(e);
+                    continue;
+                }
+                if (!t.IsValueType) total += 16 + 8L * FieldCount(t);
+                foreach (var f in RefFields(t))
+                {
+                    object v; try { v = f.GetValue(o); } catch { continue; }
+                    if (v != null && !(v is System.Reflection.Pointer)) stack.Push(v);
+                }
+            }
+            return total;
+        }
+
+        void MemLogTick()
+        {
+            if (!memLog || Time.unscaledTime < nextMemLog) return;
+            nextMemLog = Time.unscaledTime + 10f;
+            var meshes = Resources.FindObjectsOfTypeAll<Mesh>();
+            long verts = 0; foreach (var m in meshes) verts += m.vertexCount;
+            var top = meshes.GroupBy(m => System.Text.RegularExpressions.Regex.Replace(m.name ?? "", @"[\d\-_ ]+$", ""))
+                .Select(g => (g.Key, n: g.Count(), v: g.Sum(m => (long)m.vertexCount))).OrderByDescending(t => t.v).Take(8)
+                .Select(t => $"{t.Key}:{t.n}/{t.v / 1000}k");
+            if (++memTicks == 12 && BrowserDom.UrlParams().Contains("memlog=census")) { try { Census(); } catch (System.Exception e) { RallyLog.Warn("mem: census failed: " + e.Message); } }
+            RallyLog.Info($"mem: t {Time.unscaledTime:0} native {Profiler.GetTotalAllocatedMemoryLong() >> 20} MB reserved {Profiler.GetTotalReservedMemoryLong() >> 20} MB mono {Profiler.GetMonoUsedSizeLong() >> 20}/{Profiler.GetMonoHeapSizeLong() >> 20} MB gc {System.GC.GetTotalMemory(false) >> 20} MB wasm {BrowserDom.HeapBytes() / 1048576:0} MB"
+                + $" | meshes {meshes.Length} ({verts / 1000}k verts) tex {Resources.FindObjectsOfTypeAll<Texture>().Length} mat {Resources.FindObjectsOfTypeAll<Material>().Length} go {Resources.FindObjectsOfTypeAll<GameObject>().Length}"
+                + $" | {roads?.MemStats()} | {roadRegions?.MemStats()} | tiles {world?.Tiles.Count} roadGround {roadGround?.Count}/{roadGround?.HeldCount} | top {string.Join(" ", top)}");
+        }
+    }
+}

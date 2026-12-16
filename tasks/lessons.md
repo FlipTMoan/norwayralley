@@ -1799,3 +1799,48 @@ like `float.MaxValue` reach a loop bound, and count steps with an int; when a lo
 - Do not `pkill -f` a pattern that also matches your own waiting shell. It killed my monitor loops; match on the PID instead.
 - A clone's Editor files copied from the working tree picked up another agent's half-made edit (`floatAt`), so nothing compiled.
   Rule: build the clone from HEAD plus your own hunks only.
+
+## 2026-12-16 — committing a shared file swept in other agents' unfinished hooks
+- PreviewShots.cs held hooks for surveys whose files were not committed yet (asphalt, boats); committing the whole file broke the web build (CS0103). Tests still passed in an agent clone because it had those files.
+- Rule: before committing a file several agents edit, `git diff` it and stage only the hunks for the work being landed; then typecheck from a clean checkout of the commit (the release script's build is the real check).
+
+## 2026-12-16 — "asphalt not continuous": the reported spot had no material flip
+- I guessed NVDB/OSM surface flicker first. The survey's per-way runs at the spot were all tarmac; the break there is at a junction mouth
+  (carved ground 0.38 m above the side road, a width step on the main road at the node). Rule: dump the spot's ways (runs, NVDB answer,
+  junction kind) before choosing which candidate cause to fix; fix the general class you find, and keep the spot open if it is another one.
+- Area surveys load different km run to run (streaming): compare counts per 1000 km, not raw.
+- A Python `str.replace(…, 1)` patch hit an identical line in another method: the build broke. Rule: assert a patch anchor is unique.
+
+## 2026-12-16 — iPhone dies at start: measure past "game ready", and do not trust QUALITY to save memory
+- The diagnostics' "game ready" fires when the HTML splash hides, which is before the stage has loaded; the heap kept growing
+  long after it (live build, headless iPhone emulation: 369 MB at ready, 1.1–1.5 GB 20–40 s later, 3 GB at 2 min with
+  `&quality=low`). Rule: a memory check of the start runs at least 60 s past ready and logs the heap over time, not per step.
+- QUALITY LOW changes rendering only, not what streams: it is not a low-memory mode. A phone memory budget must cut what is
+  loaded (radius, tiles, houses), measured by heap, not assumed.
+- A start that died must never auto-resume into the same load (crash loop): guard it in the template before Unity boots.
+
+## 2026-12-16 — boats: a layer that never built, and a clone that would not compile
+- The boat layer built nothing in the first live run: it only worked "while the streaming budget lasts", and in the survey run the
+  budget was spent every frame (the sights layer logged nothing either). Rule: a decorative layer's work loop must also make
+  progress on a floor (one piece every half second), and log once why it waits.
+- The clone failed three times on other agents' uncommitted editor files (PreviewAsphalt, PreviewSignals). Rule: in a clone use
+  HEAD's shared files, patch in only your own lines, and stub what HEAD references but does not hold.
+- Overlap checks: placement used circles, the survey boxes; the bow corners differed and the survey found 1–3 overlaps. Rule:
+  placement and survey use the same geometry test (here oriented boxes), and neighbouring harbours share the placed set.
+
+## 2026-12-16 — a "hole" can be a road graded into the ground: probe the fit itself
+- At Sørvågen the hole was a residential street graded 24 m under the terrain. The pit survey counted it as a road cutting and so
+  hid it. Rule: a cutting deeper than the road's own body is a trench and is listed (`-previewPits` trench list).
+- Root-causing needed the fit's own inputs: a probe test that builds one region from the bundle and logs targets, fixes and
+  stations (kept in the scratchpad) found a 0.47 m step between a border pin and a node. Rule: for a fit artefact, dump
+  data / fixes / sequence stations before guessing; a tiny step in a stiff spline amplifies any difference.
+- Other agents ran Unity outside the lock (2–3 editors at once). My runs queued for hours: plan around the queue and batch the runs.
+
+## 2026-12-16 — traffic lights by approach: let the tests' made-up roads not decide real counts
+- Real-junction tests use NVDB poles with a made-up "+" of roads (Drammen) or real OSM roads (Trondheim, Førde). A rule that places
+  poles relative to the roads changes their counts by design. Rule: change such asserts to the rule's invariant (one vehicle pole
+  per approach), not to the new number alone. Also keep the old behaviour behind a switch (`-previewSignalsOff`), so a
+  before/after runs in one clone with one survey.
+- (later the same day) The heap that kills the phone is live data, not garbage and not a leak: a full collection at every
+  +160 MB left the managed heap where it was. The terrain rings were the wrong lever: 65 → 25 tiles saved ~0.3 GB of ~2.5 GB.
+  Rule: get a census by owner (reflection walk from the game's fields, mesh vertices by name) before choosing what to cut.
