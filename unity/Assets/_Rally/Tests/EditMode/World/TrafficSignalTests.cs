@@ -234,6 +234,42 @@ namespace Rally.Tests.World
             Assert.AreEqual(0, SignalPlacement.Place(set, roads, Tile, null, out _).Count);
         }
 
+        /// <summary>
+        /// Owner 2026-12-16, Smestad X160 (Oslo, 59.93556 10.69126): NVDB put the plant's 5 points and 8 heads at one coordinate,
+        /// drawn as 8 heads side by side. A stack with more vehicle heads than a pole carries is a placeholder: the plant gets one
+        /// pole per arm, one main head each. A real pole's repeated head is drawn once; a real pair across the road stays.
+        /// </summary>
+        [Test]
+        public void HeadsStackedAtOnePlaceholderSpot_OnePolePerArm_NoRepeatedHeads()
+        {
+            var roads = Crossing();
+            var set = new SignalSet();
+            set.Plants.Add(new SignalPlant { Id = 600, Geometry = { new Utm33(C.x + 3, C.y + 3) }, PointIds = { 1, 2, 3, 4, 5 } });
+            set.Points.Add(Point(1, 600, C.x + 3, C.y + 3, SignalHeadKind.Main, SignalHeadKind.Main, SignalHeadKind.Main, SignalHeadKind.Main));
+            for (long id = 2; id <= 5; id++) set.Points.Add(Point(id, 600, C.x + 3, C.y + 3, SignalHeadKind.Main));
+            var plants = SignalPlacement.Place(set, roads, Tile, null, out var st);
+            Assert.AreEqual(1, plants.Count);
+            Assert.AreEqual(5, st.Stacked, "the five points at one spot are a placeholder");
+            Assert.AreEqual(4, plants[0].Poles.Count, "one pole per arm");
+            foreach (var pole in plants[0].Poles)
+            {
+                Assert.IsTrue(pole.Synthesized);
+                Assert.AreEqual(1, pole.Heads.Count, "one head per pole, not 8 side by side");
+            }
+            // A real pole registered twice (its main head on two points), and its partner across the road: one head each, both drawn.
+            set = new SignalSet();
+            set.Plants.Add(new SignalPlant { Id = 601, Use = "Gangfelt", PointIds = { 11, 12, 13 } });
+            set.Points.Add(Point(11, 601, C.x + 300, C.y + 8, SignalHeadKind.Main, SignalHeadKind.Pedestrian));
+            set.Points.Add(Point(12, 601, C.x + 300.3, C.y + 8, SignalHeadKind.Main));
+            set.Points.Add(Point(13, 601, C.x + 300, C.y - 8, SignalHeadKind.Main, SignalHeadKind.Pedestrian));
+            plants = SignalPlacement.Place(set, roads, Tile, null, out st);
+            Assert.AreEqual(0, st.Stacked);
+            Assert.AreEqual(2, plants[0].Poles.Count, "both sides of the road");
+            foreach (var pole in plants[0].Poles)
+                Assert.AreEqual(1, pole.Heads.FindAll(h => h.Kind == SignalHeadKind.Main).Count, "a repeated main head is drawn once");
+            Assert.AreEqual(2, plants[0].Lines.Count, "one stop line per approach");
+        }
+
         [Test]
         public void DrammenFixturePlacesOnePlantWithTwoGroups()
         {
@@ -337,7 +373,7 @@ namespace Rally.Tests.World
                         else Assert.IsFalse(sa == SignalState.Green && sb == SignalState.Green, $"poles {a.pole.Id} and {b.pole.Id} face crossing approaches: both green at {t} s");
                     }
                 }
-            Assert.Greater(same, 15); Assert.Greater(crossing, 15);   // enough pairs checked (fewer since one pole per spot, 2026-12-14)
+            Assert.Greater(same, 12); Assert.Greater(crossing, 12);   // enough pairs checked (fewer since one pole per spot, 2026-12-14, and one head per kind and facing, 2026-12-16)
             foreach (var p in plants)
             {
                 foreach (var pole in p.Poles)

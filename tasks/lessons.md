@@ -1791,3 +1791,11 @@ like `float.MaxValue` reach a loop bound, and count steps with an int; when a lo
 - The two Lofoten houses had no gap at all (survey gap < 0): the owner saw a 6 m bare box with the wall's board relief on it (the
   shader reset the colour under the plinth but not the bump height). Rule: when a survey says 0 for a report, look at the render
   before arguing; check every channel a mask applies to (albedo, height/normal, gloss).
+
+## 2026-12-16 — "9 traffic lights": the data put a whole junction on one coordinate
+- The SamePole merge (2026-12-14) collapsed the points correctly, but it stacked every head of the junction onto one pole, 8 side by side.
+  A merge that keeps everything it merges can still draw duplicates. Rule: after merging, check that the merged object is plausible
+  (here at most 4 vehicle heads on a pole). If it is not, the position is a placeholder: re-place the object (one pole per arm).
+- Do not `pkill -f` a pattern that also matches your own waiting shell. It killed my monitor loops; match on the PID instead.
+- A clone's Editor files copied from the working tree picked up another agent's half-made edit (`floatAt`), so nothing compiled.
+  Rule: build the clone from HEAD plus your own hunks only.

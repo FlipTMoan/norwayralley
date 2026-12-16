@@ -92,6 +92,7 @@ namespace Rally.Editor
             crossingRadius = Array.IndexOf(args, "-previewCrossings") >= 0 ? (float.TryParse(Arg(args, "-previewCrossings"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var cr) ? cr : 1200f) : 0f;
             signalSurvey = Array.IndexOf(args, "-previewSignals") >= 0;   // PreviewSignals.cs: one signal head per real one (2026-12-16)
             floatSurvey = Array.IndexOf(args, "-previewFloat") >= 0; floatAt = Arg(args, "-previewFloatAt");   // PreviewFloat.cs: no house hanging in the air (2026-12-16)
+            boatSurvey = Array.IndexOf(args, "-previewBoats") >= 0;   // PreviewBoats.cs: boats off land, roads, ferry lines and each other (2026-12-16)
             pitSurvey = Array.IndexOf(args, "-previewPits") >= 0;   // PreviewPits.cs: no holes in the ground (2026-12-15)
             snowSurvey = Array.IndexOf(args, "-previewSnow") >= 0; snowShots = Array.IndexOf(args, "-previewSnowShots") >= 0; if (snowSurvey) SnowStart(); if (Array.IndexOf(args, "-previewDipped") >= 0) Rally.Vehicle.CarEffects.HighBeamAllowed = false;   // PreviewSnow.cs: car never under drawn snow (2026-12-15)
             contSpotsFile = Arg(args, "-previewContSpots");
@@ -171,6 +172,7 @@ namespace Rally.Editor
                         if (hairpinProbe != null) { HairpinProbe(); Finish(0); return; }   // -previewHairpin: the take-off probe only
                         if (minorSurvey) { MinorRoadReport(); Finish(0); return; }   // -previewMinor: the speed survey only
                         if (floatSurvey) { FloatAudit(); if (!pitSurvey && lookSpots == null && poseSpec == null && carAtSpec == null) { Finish(0); return; } }   // -previewFloat
+                        if (boatSurvey) { BoatAudit(); if (lookSpots == null && poseSpec == null && carAtSpec == null) { Finish(0); return; } }   // -previewBoats
                         if (pitSurvey) { PitAudit(); if (lookSpots == null && poseSpec == null && carAtSpec == null) { Finish(0); return; } }   // -previewPits
                         if (snowSurvey) { SnowAudit(); if (!snowShots && lookSpots == null && poseSpec == null && carAtSpec == null) { Finish(0); return; } }   // -previewSnow [-previewSnowShots]
                         if (crossingRadius > 0) { CrossingReport(); if (lookSpots == null && poseSpec == null && carAtSpec == null) { Finish(0); return; } }   // -previewCrossings: the crossing survey (PreviewCrossings.cs)

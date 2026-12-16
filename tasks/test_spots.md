@@ -46,6 +46,13 @@ counts (PIER_ON_ROAD, BLOCKED_BY_BRIDGE, TUBE_GAP, TREE_IN_TUBE, CROWN, MISSING_
 | 61.23771, 10.43838 | Øyer | Huge holes | Road ground is held loaded for the whole build; a read of a missing tile is counted | `-previewPits` | fixed |
 | 61.30613, 10.30353 | Tretten | Black wedges in the mountains | Unknown | `-previewPits` does not detect them | open |
 
+## Traffic signals
+
+| Lat, lon | Place | What was wrong | General rule | Guarded by | Status |
+|---|---|---|---|---|---|
+| 59.93556, 10.69126 | Smestad X160, Oslo | 8 heads side by side ("9 copies"): NVDB put all 5 points / 8 heads at one coordinate | More than 4 vehicle heads at one spot is a placeholder → one pole per arm; one head per kind and facing on a pole | `-previewSignals` crowded / repeated (spot, oslo, trd, bergen → 0); `HeadsStackedAtOnePlaceholderSpot_OnePolePerArm_NoRepeatedHeads` | fixed |
+| — | All areas | Near-duplicate poles of one plant < 8 m, same side and approach (154/171/43/96); some look re-registered (old 2D point + newer 3D point 2–3 m apart) | Owner or data check to decide | `-previewSignals` near_dup | open |
+
 ## Snow
 
 | Lat, lon | Place | What was wrong | General rule | Guarded by | Status |

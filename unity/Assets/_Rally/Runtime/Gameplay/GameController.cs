@@ -836,7 +836,7 @@ namespace Rally.Gameplay
         {
             var plants = SignalPlacement.Place(set, roads, key.Bounds, p => world.TunnelAt(FloatingOrigin.ToWorldXZ(p), out _), out var st);
             trafficSignals.SetTile(key, plants);
-            RallyLog.Info($"overlay: {key} traffic signals: {st.Plants} plants ({st.Dark} dark), {st.Poles} poles ({st.Synthesized} made up for plants without points); skipped {st.LaneOnly} lane-signal points/plants, {st.NoRoad} away from the roads, {st.InTunnel} in a tunnel, {st.OnRoad} on a road, {st.Skipped} plants with nothing drawn");
+            RallyLog.Info($"overlay: {key} traffic signals: {st.Plants} plants ({st.Dark} dark), {st.Poles} poles ({st.Synthesized} made up for plants without points); skipped {st.LaneOnly} lane-signal points/plants, {st.NoRoad} away from the roads, {st.InTunnel} in a tunnel, {st.OnRoad} on a road, {st.Skipped} plants with nothing drawn, {st.Stacked} points stacked at one placeholder spot");
         }
 
         /// <summary>

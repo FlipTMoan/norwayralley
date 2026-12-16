@@ -5,9 +5,29 @@ _Updated 2026-12-15 (Unity: the L plate switches learner mode on the start scree
 
 
 
+## 2026-12-16 — Unity: the big ferries to Denmark and Germany sail on their timetable
+
+- Car ferries Oslo–Kiel, Oslo–Copenhagen, Larvik–Hirtshals and Bergen–Stavanger–Hirtshals–Kristiansand sail their sea lanes at
+  the timetable's times for the game clock (real time or the TIME picker), lie at their real quays between sailings, keep to
+  starboard and clear of land and each other, and are in the same place for everyone in a friends room.
+- Original generic 170–224 m cruise-ferry models (hull, superstructure with window bands, funnel, lifeboats, stern car-deck door),
+  a wake, window, deck and navigation lights at night; drawn within 30 km. `&ferries=0` hides them. Help and credits updated.
+- Fjord Line times from Entur (NLOD); Color Line and DFDS from their published sailing pattern (flagged for review in
+  `tasks/plan_20261216_intl_ferries.md`). Stena Oslo–Frederikshavn, Langesund–Hirtshals and Color Line Kristiansand left out (not
+  found running).
+
 ## 2026-12-16 — Unity: the named route shows in the upper left while driving
 
 - Driving a MY ROUTES route or a National Tourist Route shows its name in the upper left, beside the L plate (smaller under the buttons on a phone). An unnamed stage shows nothing. Help updated.
+
+## 2026-12-16 — Unity: one traffic-light head where there is one (Smestad, Oslo)
+
+- NVDB registered Smestad X160's 5 signal points and 8 heads at a single coordinate, so they were drawn as 8 heads side by side
+  on one pole. Now a spot with more than 4 vehicle heads is treated as a placeholder, and the plant gets one pole per road arm.
+  A head repeated on a pole (same kind and facing) is drawn once. Real pairs on both sides of a road stay.
+- New `-previewSignals` survey (`PreviewSignals.cs`). Before → after: crowded poles 23/22/3/5 → 0, repeated heads 722/710/314/318 → 0
+  (spot/oslo/trd/bergen), most vehicle heads on one pole 36 → 3. Near-duplicate poles (< 8 m, same side and approach) are unchanged
+  at 154/171/43/96: these are separate NVDB points of one plant, some apparently re-registered, and are left for review.
 
 ## 2026-12-16 — Rendering rules cleanup (docs and skills only)
 

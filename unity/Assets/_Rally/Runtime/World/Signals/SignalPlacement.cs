@@ -99,7 +99,7 @@ namespace Rally.World
         static readonly HashSet<string> DarkUses = new HashSet<string> { "Tunnel", "Jernbane", "Utrykningsstasjon", "Bru", "Bevegelig bru", "Ferjekai", "Ferjeleie" };
         static readonly HashSet<string> Overhead = new HashSet<string> { "Helportal", "Halvportal", "Henger i tak/kabelbro", "Skiltbjelke/gitterdrager i tak", "Wirestrekk" };
 
-        public struct Stats { public int Plants, Poles, Synthesized, Dark, NoRoad, InTunnel, OnRoad, LaneOnly, Skipped, Merged; }
+        public struct Stats { public int Plants, Poles, Synthesized, Dark, NoRoad, InTunnel, OnRoad, LaneOnly, Skipped, Merged, Stacked; }
 
         /// <summary>The kind of a plant from its Bruksområde and heads; null when nothing of it is drawn (lane signals only).</summary>
         public static PlantKind? Classify(string use, IEnumerable<SignalHeadKind> heads)
@@ -158,6 +158,7 @@ namespace Rally.World
                 foreach (var pt in pts) foreach (var h in pt.Heads) headKinds.Add(h.Kind);
                 var kind = Classify(info?.Use, headKinds);
                 if (kind == null) { if (bounds.Contains(new Utm33(centre.x, centre.y))) stats.LaneOnly++; continue; }
+                if (kind == PlantKind.Cycle) stats.Stacked += DropStacks(pts);
                 units.Add(new Unit { Id = kv.Key, Use = info?.Use, Points = pts, Centre = centre, Kind = kind.Value });
             }
             foreach (var members in Join(units))
@@ -209,6 +210,33 @@ namespace Rally.World
             stats.Merged += merged;
             output.RemoveAll(pl => pl.Poles.Count == 0);
             return output;
+        }
+
+        /// <summary>
+        /// More vehicle heads than this at one spot (one approach shows a main head and at most three arrows) is not a pole (PreviewSignals.cs keeps a copy):
+        /// NVDB has registered the junction's points at one placeholder position (Smestad X160, Oslo, 59.9356 10.6913:
+        /// 5 points, 8 heads at one coordinate were drawn as 8 heads side by side; owner 2026-12-16).
+        /// </summary>
+        public const int MaxPoleHeads = 4;
+
+        /// <summary>
+        /// Removes from <paramref name="pts"/> every stack of two or more points within <see cref="SamePole"/> m of each other that
+        /// carries more than <see cref="MaxPoleHeads"/> vehicle heads (a placeholder position, not a pole); returns how many
+        /// points went. A plant left without points gets its poles made up per arm (<see cref="Synthesize"/>).
+        /// </summary>
+        static int DropStacks(List<SignalPoint> pts)
+        {
+            var drop = new HashSet<SignalPoint>();
+            foreach (var a in pts)
+            {
+                if (drop.Contains(a)) continue;
+                var stack = pts.FindAll(b => math.distance(P(a.Position), P(b.Position)) < SamePole);
+                int heads = 0;
+                foreach (var b in stack) foreach (var h in b.Heads) if (h.Kind == SignalHeadKind.Main || h.Kind >= SignalHeadKind.ArrowLeft && h.Kind <= SignalHeadKind.ArrowRight) heads++;
+                if (stack.Count >= 2 && heads > MaxPoleHeads) foreach (var b in stack) drop.Add(b);
+            }
+            pts.RemoveAll(drop.Contains);
+            return drop.Count;
         }
 
         /// <summary>Signal points closer than this (m) are one pole (owner 2026-12-14).</summary>
@@ -394,7 +422,12 @@ namespace Rally.World
                 h.Facing = h.Kind == SignalHeadKind.Pedestrian ? pole.ToRoad : -d;
                 if (h.Kind == SignalHeadKind.Main || h.Kind == SignalHeadKind.RedFlash || h.Kind >= SignalHeadKind.ArrowLeft && h.Kind <= SignalHeadKind.ArrowRight) stops = true;
             }
-            if (stops) plant.Lines.Add(new StopLine { Point = hit.Point, Dir = d, Half = RoadConstants.FlatHalf(hit.Half) + 0.5f, Group = -1 });
+            // One head per kind and facing on a pole: NVDB's copies of a head (or its points registered twice) are drawn once.
+            for (int i = pole.Heads.Count - 1; i > 0; i--)
+                for (int j = 0; j < i; j++)
+                    if (pole.Heads[j].Kind == pole.Heads[i].Kind && math.dot(pole.Heads[j].Facing, pole.Heads[i].Facing) > 0.99) { pole.Heads.RemoveAt(i); break; }
+            if (stops && !plant.Lines.Exists(l => math.distance(l.Point, hit.Point) < 0.5 && math.dot(l.Dir, d) > 0.99))
+                plant.Lines.Add(new StopLine { Point = hit.Point, Dir = d, Half = RoadConstants.FlatHalf(hit.Half) + 0.5f, Group = -1 });
             pole.Heads.Sort((a, b) => a.Kind.CompareTo(b.Kind));
         }
 

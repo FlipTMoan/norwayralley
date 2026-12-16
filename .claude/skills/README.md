@@ -99,7 +99,7 @@ owner rule and the current code win; older wording elsewhere is history. Spot re
 | Tunnels natural: tube only underground, closed, portals meet the hill, no trees in tubes | site-norwegian-structures | crossing audit TUBE_GAP / TREE_IN_TUBE, tube-in-open; TunnelTests |
 | Bridges: one deck per chain, headroom 4.9 m (`OverpassClearance`), road over a tube ≥ crown + 0.6 m | site-norwegian-structures | `-previewCrossings`; crossing audit CROWN / MISSING_SEP; Bridge tests |
 | No structures on roads or shoulders (pylons, piers, posts, masts, trees) (owner 2026-12-14) | site-norwegian-structures | crossing audit PIER_ON_ROAD / BLOCKED_BY_BRIDGE, solids count = 0 |
-| No duplicate objects (roads 90 % share, masts 3 m, sign posts 1 m, sights 25 m) (owner 2026-12-14) | site-norwegian-structures | near-duplicate survey per kind = 0 |
+| No duplicate objects (roads 90 % share, masts 3 m, sign posts 1 m, signal poles 1.5 m and one head per kind and facing, sights 25 m) (owner 2026-12-14, signals 2026-12-16) | site-norwegian-structures | near-duplicate survey per kind = 0; `-previewSignals` |
 | House plinth reaches 0.4 m under the lowest ground round the footprint, incl. a road's ditch / cut (owner 2026-12-16) | site-norwegian-structures | `-previewFloat` (> 0.3 m gap) = 0; `HouseSiteTests` |
 | Town look: house styles, churches, road furniture vocabulary | build-norwegian-driving-towns | PreviewShots `-previewLook`; HouseStyle tests |
 | No holes: unknown height NaN never 0, carves covered, no seam gaps (owner 2026-12-15) | texture-norwegian-landscapes "No holes" | `-previewPits` (> 3 m) target 0 |
