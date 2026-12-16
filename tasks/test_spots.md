@@ -1,0 +1,57 @@
+# Test spots: owner reports turned into general rules
+
+Updated 2026-12-16. Every spot the owner reports is fixed as a rule for its whole class. That rule is then checked here and at
+similar spots, using the survey across the standard areas. After any change to that kind of object, re-check the spots of
+the same kind. Agents add a row when they take a spot report.
+
+Status: **fixed**, **open**, **in progress**, **data** (needs a data re-bake).
+
+## Bridges
+
+| Lat, lon | Place | What was wrong | General rule | Guarded by | Status |
+|---|---|---|---|---|---|
+| 61.11643, 10.44596 | Mesna, E6 | Deck in four ways, 3.5 m steps at the joints | Bridge ways laid end to end are graded as one deck (`DeckChain`) | crossing survey deck_steps; `BridgeSplitIntoWays_OverARoad_IsOneDeck…` | fixed |
+| 61.15621, 10.41110 | Gudbrandsdalsvegen over the E6 | Piers across the lanes; low headroom; the car vanished under the road | Piers run parallel to the road below; headroom over the deck's whole width; no wall where a run splits mid-deck | PIER_ON_ROAD, BLOCKED_BY_BRIDGE; `BridgeOverARoadAtAShallowAngle…` | fixed |
+| 61.45330, 10.18460 | Tromsa bru, Fåvang | Overlapping link decks drew rails and kerbs across each other's lanes | No kerb or rail where it stands on another road (`OnOtherRoad`) | BLOCKED_BY_BRIDGE; `OverlappingDecks_NoRailOrKerb…` | fixed |
+| 61.14674, 10.41354 | E6 near Lillehammer | Untagged crossing needs a bridge | Untagged crossing with high banks gets a deck (`DryCore`) | crossing survey; `UntaggedRoadOverARoad…` | data: the bundle holds the E6's old alignment; an OSM re-bake removes it |
+| 61.1300, 10.4449 | Industrigata under Rv 213 | Tube under a tagged deck | Short tube under a tagged deck is drawn open; the deck keeps its headroom | MISSING_SEP; `ShortTubeUnderATaggedBridge…` | fixed |
+
+## Tunnels, pipes and underpasses
+
+| Lat, lon | Place | What was wrong | General rule | Guarded by | Status |
+|---|---|---|---|---|---|
+| 60.69710, 9.00057 | Ål | Canyon along the road (railway tunnels) | Short underpasses on flat ground are drawn open; no pits at unread tiles | tunnel round counts | fixed |
+| 61.09189, 10.43352 | Service pipe under the E6 | Tube crown came up through the road | A road crossing a tube stays above crown + 0.6 m (`UnderpassCrowns`) | CROWN; `Underpass_UnderATrunk…` | fixed |
+| 61.52920, 10.14504 | Circle K Ringebu | Forecourt `tunnel=covered` was drawn as a tube | `covered` is an open road; `building=roof` is a canopy on posts | tube-in-open count | fixed |
+| 61.12235, 10.44346 | Near Lillehammer | Trees through the tunnel wall | Trees are kept out of tube volumes and portal cuts | TREE_IN_TUBE (new) | in progress |
+| 61.12112, 10.44472 | Near Lillehammer | Hole in the roof at the tunnel mouth | A tube is closed along its whole length, including mouths and splits | TUBE_GAP (new) | in progress |
+
+## Roads, carriageways and junctions
+
+| Lat, lon | Place | What was wrong | General rule | Guarded by | Status |
+|---|---|---|---|---|---|
+| 61.24540, 10.43634 | Granrudmoen, E6 | The two carriageways stood 0.5 m apart; no median barrier | Paired carriageways are graded together; a median barrier is placed from NVDB, with a fallback rule | `-previewPairs`; `MedianPairTests` | fixed (NVDB barrier data waits for the data publish) |
+| 61.0993, 10.5030 | Ågårdvegen | Driveway stood 1.7 m off the road | A dead-end way whose loose end lies on a road is tied to it (≤ 3 m) | ROAD_ON_ROAD | fixed |
+
+## Terrain and water
+
+| Lat, lon | Place | What was wrong | General rule | Guarded by | Status |
+|---|---|---|---|---|---|
+| 61.23538, 10.43981 | Gudbrandsdalslågen, Øyer | River tiny | River areas running down a valley are drawn full width | river area survey; `WaterTests…FullWidthDownTheSlope` | fixed |
+| 61.44635, 10.19722 | Fåvang | River dry | Same rule | Same survey | fixed |
+| 61.23771, 10.43838 | Øyer | Huge holes | Road ground is held loaded for the whole build; a read of a missing tile is counted | `-previewPits` | fixed |
+| 61.30613, 10.30353 | Tretten | Black wedges in the mountains | Unknown | `-previewPits` does not detect them | open |
+
+## Snow
+
+| Lat, lon | Place | What was wrong | General rule | Guarded by | Status |
+|---|---|---|---|---|---|
+| 61.15621, 10.41110 | E6 bridge | The car vanished under snow | Banks stand outside every drivable surface | `-previewSnow` car_under_drawn_snow | fixed |
+| 61.05539, 7.52114 | Lærdal | Snowbanks broken up | Banks run continuously and open only at real mouths | `-previewSnow` continuity (new) | in progress |
+
+## Buildings
+
+| Lat, lon | Place | What was wrong | General rule | Guarded by | Status |
+|---|---|---|---|---|---|
+| 68.82363, 16.41861 | Nupsveien | House hung in the air | The plinth reaches the lowest ground round the footprint, including the road's ditch and cut | `-previewFloat`; `HouseSiteTests` | fixed |
+| — | All areas | Houses with walls on a road (233–719 per area) | Owner to decide: remove, trim or leave | `-previewFloat` on-road count | open |
