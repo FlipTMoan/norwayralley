@@ -31,18 +31,32 @@ namespace Rally.Gameplay
             p => world.HeightAt(FloatingOrigin.ToWorldXZ(p)),
             OnOtherRoad,
             (b, list) => lights?.PostsIn(b, list),
-            OnDrivable);
+            OnDrivable, OwnFlat);
 
-        /// <summary>A bank point on something the car drives on (rule 2026-12-15, car never under drawn snow): a road's flat band (road and
-        /// shoulder) or within <see cref="BankRoadMargin"/> of it, a junction's drawn surface or a car park, a bridge deck.</summary>
-        bool OnDrivable(double2 p)
+        /// <summary>The flat half width of <paramref name="way"/>'s band in the road network at a centre-line point (0 when another road is nearer):
+        /// the bank stands outside it.</summary>
+        float OwnFlat(double2 p, long way)
+            => roads != null && roads.Nearest(new Utm33(p.x, p.y), 3, RoadLayer.Ground, out var g) && g.Id == way ? RoadConstants.FlatHalf(g.Half) : 0f;
+
+        /// <summary>A bank point on something the car drives on (rule 2026-12-15, car never under drawn snow), 0 if not, else why: 1 another
+        /// road's flat band (road and shoulder) or within <see cref="BankRoadMargin"/> of it, 2 its own road <paramref name="way"/> again,
+        /// well inside the band (a hairpin's other leg; 2026-12-16: its own band's edge on a bend or a width change no longer counts, the
+        /// banks broke there), 3 a junction's drawn surface or a car park, 4 a bridge deck.</summary>
+        int OnDrivable(double2 p, long way)
         {
-            if (roads == null) return false;
+            if (roads == null) return 0;
             var at = new Utm33(p.x, p.y);
-            if (roads.Nearest(at, 30, RoadLayer.Ground, out var g) && g.Distance < RoadConstants.FlatHalf(g.Half) + BankRoadMargin) return true;
-            if (roads.JunctionSurfaceAt(at, out _, out _)) return true;
-            return roads.BridgeSegmentCount > 0 && roads.Nearest(at, 30, RoadLayer.Deck, out var d) && d.Distance < RoadConstants.DeckHalf(d.Half) + BankRoadMargin;
+            if (roads.Nearest(at, 30, RoadLayer.Ground, out var g))
+            {
+                if (g.Id != way) { if (g.Distance < RoadConstants.FlatHalf(g.Half) + BankRoadMargin) return 1; }
+                else if (g.Distance < RoadConstants.FlatHalf(g.Half) - OwnOverlap) return 2;
+                else if (roads.Nearest(at, 30, RoadLayer.Ground, way, out var o) && o.Distance < RoadConstants.FlatHalf(o.Half) + BankRoadMargin) return 1;
+            }
+            if (roads.JunctionSurfaceAt(at, out _, out _)) return 3;
+            return roads.BridgeSegmentCount > 0 && roads.Nearest(at, 30, RoadLayer.Deck, out var d) && d.Distance < RoadConstants.DeckHalf(d.Half) + BankRoadMargin ? 4 : 0;
         }
+        /// <summary>Its own road counts only this far inside its band (m), not on its edge (0.5 m let the bank onto the inside of tight bends).</summary>
+        const float OwnOverlap = 0.05f;
         const float BankRoadMargin = 0.1f;   // (the bank's inner foot stands 0.15 m out: its own road never flags it)
 
         /// <summary>A pole's foot inside another road's flat band, on a junction's drawn surface (mouth, fillets) or on a bridge deck (its own road's band ends short of it).</summary>

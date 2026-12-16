@@ -1768,3 +1768,21 @@ like `float.MaxValue` reach a loop bound, and count steps with an int; when a lo
   is a sample of a class: count the class.
 - A first fix also dropped houses whose wall touched a carriageway: 2-4 % of all houses vanished (garages on driveways). Reverted;
   removing objects needs its own count and its own decision.
+
+## 2026-12-16 — snowbanks in pieces: a safety rule that only counts what it removes looks perfect
+- The 2026-12-15 "car never under snow" survey went to 0, but nothing measured what the drivable-surface check took away: it flagged
+  the bank's own road wherever the network's band was a bit wider than the run's, and the 9 m node gap fired at every plain way join.
+  Rule: every removal rule gets a counter-measure in the same survey (here bank coverage % and unexplained gaps), and gaps are logged
+  with their reason. Fix by moving the object out of the way (the bank stands outside the wider band), not by deleting it.
+- The biggest cause was none of the suspected checks: every drawn run (tile edge, lane change, way join) ended its bank with a
+  slope to the ground, so a road cut in 20–50 m runs got banks in pieces. Found only by logging every station's state along one
+  gap. Rule: log the state of each generated piece along a reported gap before guessing at the checks.
+- A coverage probe at a fixed offset (flat half + 0.8 m) read banks as missing where the network's and the ribbon's widths differ;
+  look at a top-down shot of a few "gaps" before trusting a new measure.
+
+## 2026-12-16 — tunnels: the "hole" was a shader clip, the crack a float seam
+- The roof hole was not missing geometry: Rally/Tunnel hides tube vertices above the natural ground while the camera is outside,
+  and only the first 12 m from a portal were exempt. A mesh-only check (ray casts) can never see that; the survey reads the
+  mesh's UV0 ground and counts vertices that would be clipped. Rule: a check must model the shader, not only the mesh.
+- Pieces of one tube drawn by two tiles meet at points computed in two tile-local frames: a hairline crack. Overlap pieces a few
+  centimetres instead of relying on equal endpoints.

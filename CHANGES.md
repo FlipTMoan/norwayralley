@@ -5,6 +5,15 @@ _Updated 2026-12-15 (Unity: the L plate switches learner mode on the start scree
 
 
 
+## 2026-12-16 — Unity: tunnels are closed pipes, no trees through their walls (Mosoddentunnelen, Lillehammer)
+
+- A tube is drawn whole wherever the ground does not cover it. Before, it was hidden above the ground beyond 12 m from the portal,
+  which cut a hole in the roof at Mosoddentunnelen's south mouth (the ground there is only 0.4–1.4 m over the road for 20 m).
+  The caps where runs meet are never hidden, and tube pieces overlap by 4 cm at cuts (a hairline crack showed the sky).
+- No trees within 8 m of a tube's outer wall where its cover is thin (CPU and GPU carve mask): trees on the low ground beside
+  the tube grew through its walls.
+- Crossing survey: new TREE_IN_TUBE and TUBE_GAP counts.
+
 ## 2026-12-16 — Unity: houses beside roads and on slopes no longer hang in the air
 
 - Owner: the farmhouse by Nupsveien (Fv7740, 68.8236 16.4192) hung over the road's cut. A house's plinth went 0.4 m + the slope
@@ -68,6 +77,14 @@ _Updated 2026-12-15 (Unity: the L plate switches learner mode on the start scree
   for nearby roads now only on the other road (+1.5 m), and one deck for both directions carries it. Drawn vs NVDB within 2.5 km:
   Granrudmoen 89 %, Nygård 97 %, Bergen south 74 %, Stavanger 68 %, Oslo 46 % and Bergen 27 % (barriers in tunnels are not drawn).
   Pairing now also needs the same `layer` (stacked ways are not side by side).
+
+## 2026-12-16 — Unity: plowed snowbanks run on along the road, open only at side roads and exits
+
+- The banks no longer stop and slope down wherever the drawn road is cut into pieces (tile edges, lane changes), nor where one OSM
+  way of a road goes on as the next, nor at nodes shared only with undrawn paths, nor where the road network's band is a little wider than the
+  drawn road (they now stand just outside it), nor on the edge of their own road on bends; they break at a side road's, exit's or
+  driveway's mouth for its width plus 2 m, and at junction surfaces, car parks, other roads and decks as before. The car is still never
+  under drawn snow. `PreviewShots -previewSnow` now also reports bank continuity (coverage %, gaps not at a mouth).
 
 ## 2026-12-15 — Unity: the car is never hidden by the plowed snowbanks
 

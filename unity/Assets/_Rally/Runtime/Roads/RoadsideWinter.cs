@@ -28,6 +28,11 @@ namespace Rally.Roads
         public float2 P, Left;
         public float Y, Half, Bank, Base;
         public bool Start, Main;
+        /// <summary>The OSM way the bank runs along (its own road: not "another road" for the drivable-surface check).</summary>
+        public long Way;
+        /// <summary>A run's first or last station where the road just goes on as the next run (a run ends at a tile's or a way's join,
+        /// a lane change): no slope down to the ground there, the next run's bank meets it at full height (2026-12-16).</summary>
+        public bool Joined;
     }
 
     /// <summary>
@@ -167,6 +172,44 @@ namespace Rally.Roads
         /// <summary>Signed heading change from <paramref name="a"/> to <paramref name="b"/> (radians).</summary>
         static float Turn(double2 a, double2 b) => (float)math.atan2(a.x * b.y - a.y * b.x, math.dot(a, b));
 
+        /// <summary>Set by the survey (PreviewSnow): every centre-line sample left without a bank station and why (0 outside the tile, 1 a bridge,
+        /// 2 a tunnel or gallery, 3 covered, 4 a mouth).</summary>
+        public static List<(double2 p, int why)> SkipLog;
+
+        /// <summary>Extra gap (m, along the road) either side of a side road's flat band at its mouth.</summary>
+        public const float MouthMargin = 2f;
+
+        /// <summary>
+        /// Within a mouth at <paramref name="s"/> (2026-12-16, owner: "piles run along the roads, but not blocking exits/side roads"): a node
+        /// where another drawn way joins, its flat half + <see cref="MouthMargin"/> either side (at most <see cref="BankClear"/>). A node where the way just goes on as another way (two runs, both ending there) is no mouth. The junction's
+        /// drawn fillets beyond are kept clear by the layer's drivable-surface check.
+        /// </summary>
+        static bool NearMouth(RoadPolyline line, float s, Dictionary<long, List<(RoadPolyline line, float s)>> atNode)
+        {
+            if (line.Nodes == null) return false;
+            foreach (var (key, ns) in line.Nodes)
+            {
+                float d = math.abs(ns - s);
+                if (d >= BankClear) continue;
+                // The other way not among the tile's runs (a path, a track or a way that is not drawn): no mouth to keep open (2026-12-16:
+                // the old 9 m gap there broke the banks along the open road; a drawn surface is still kept clear by the layer's check).
+                if (!atNode.TryGetValue(key, out var l) || l.Count < 2) continue;
+                bool selfEnd = ns < 0.5f || ns > line.WayLength - 0.5f;
+                float clear = 0; int others = 0; bool continuation = selfEnd;
+                foreach (var (o, os) in l)
+                {
+                    if (o == line) continue;
+                    others++;
+                    bool otherEnd = os < 0.5f || os > o.WayLength - 0.5f;
+                    if (!otherEnd || !WantsBank(o.Kind)) continuation = false;
+                    clear = math.max(clear, RoadConstants.FlatHalf(o.Lanes.Half) + MouthMargin);
+                }
+                if (others == 1 && continuation) continue;
+                if (others > 0 && d < math.min(clear, BankClear)) return true;
+            }
+            return false;
+        }
+
         static bool NearNode(RoadPolyline line, float s, float clear)
         {
             if (line.Nodes == null) return false;
@@ -182,27 +225,47 @@ namespace Rally.Roads
         /// </summary>
         public static void Banks(List<RoadPolyline> lines, Bounds25833 own, Utm33 origin, List<BankPoint> output)
         {
+            // Which runs share each node: a join where one way just continues as the next (two ways, both ending there) is no mouth.
+            var atNode = new Dictionary<long, List<(RoadPolyline line, float s)>>();
+            foreach (var line in lines)
+                if (line.Nodes != null)
+                    foreach (var (key, ns) in line.Nodes)
+                    {
+                        if (!atNode.TryGetValue(key, out var l)) atNode[key] = l = new List<(RoadPolyline, float)>(2);
+                        l.Add((line, ns));
+                    }
+            // Run ends: where exactly two banked runs end at one point, the road goes on and the bank with it.
+            var ends = new List<double2>();
+            foreach (var line in lines)
+                if (line.Samples != null && line.Samples.Count >= 2 && WantsBank(line.Kind) && (line.Style & RoadMarkings.PlainBit) == 0)
+                { ends.Add(line.Samples[0].P); ends.Add(line.Samples[line.Samples.Count - 1].P); }
+            bool GoesOn(double2 p) { int n = 0; foreach (var e in ends) if (math.distancesq(e, p) < 0.25) n++; return n == 2; }
             foreach (var line in lines)
             {
                 var sm = line.Samples;
                 if (sm == null || sm.Count < 2 || !WantsBank(line.Kind) || (line.Style & RoadMarkings.PlainBit) != 0) continue;
                 byte cls = RoadGraph.ClassOf(line.Kind);
                 bool main = cls <= 2 || cls == 3 && RoadConstants.IsTwoLane(line.Lanes.Half);   // streets are plowed lower
-                bool open = false;
+                bool open = false, edgeBefore = false;
                 float lastS = 0; double2 lastDir = default;
                 for (int i = 0; i < sm.Count; i++)
                 {
                     var a = sm[i];
                     bool inside = In(own, a.P) || (i > 0 && In(own, sm[i - 1].P)) || (i + 1 < sm.Count && In(own, sm[i + 1].P));
-                    bool ok = inside && !a.Bridge && !a.Tunnel && !a.Gallery && !a.Covered && !NearNode(line, a.S, BankClear);
-                    if (!ok) { open = false; continue; }
+                    bool ok = inside && !a.Bridge && !a.Tunnel && !a.Gallery && !a.Covered && !NearMouth(line, a.S, atNode);
+                    if (!ok)
+                    {
+                        SkipLog?.Add((a.P, !inside ? 0 : a.Bridge ? 1 : a.Tunnel || a.Gallery ? 2 : a.Covered ? 3 : 4));
+                        open = false; edgeBefore = !inside; continue;
+                    }
                     var dir = i + 1 < sm.Count ? Dir(a, sm[i + 1]) : Dir(sm[i - 1], a);
-                    bool last = i + 1 >= sm.Count;
+                    bool last = i + 1 >= sm.Count, edgeAfter = false;
                     if (!last)
                     {
                         var n = sm[i + 1];
-                        last = n.Bridge || n.Tunnel || n.Gallery || n.Covered || NearNode(line, n.S, BankClear)
-                            || !(In(own, n.P) || In(own, a.P) || (i + 2 < sm.Count && In(own, sm[i + 2].P)));
+                        last = n.Bridge || n.Tunnel || n.Gallery || n.Covered || NearMouth(line, n.S, atNode);
+                        // At the tile's edge the neighbour tile's bank goes on from here: no slope down.
+                        if (!last && !(In(own, n.P) || In(own, a.P) || (i + 2 < sm.Count && In(own, sm[i + 2].P)))) last = edgeAfter = true;
                     }
                     if (open && !last && a.S - lastS < BankStep && math.abs(Turn(lastDir, dir)) < BankTurn) continue;
                     // A smooth lump along the bank (the plough leaves it uneven), on the way's S: the same in every tile.
@@ -212,9 +275,10 @@ namespace Rally.Roads
                     output.Add(new BankPoint
                     {
                         P = (float2)(a.P - new double2(origin.E, origin.N)), Left = (float2)dl, Y = a.RoadY, Half = line.Lanes.Half, Bank = a.Bank,
-                        Base = (main ? MainBank : MinorBank) * lump, Start = !open, Main = main,
+                        Base = (main ? MainBank : MinorBank) * lump, Start = !open, Main = main, Way = line.Id,
+                        Joined = (i == 0 || i == sm.Count - 1) && GoesOn(a.P) || !open && edgeBefore || last && edgeAfter,
                     });
-                    open = !last; lastS = a.S; lastDir = dir;
+                    open = !last; lastS = a.S; lastDir = dir; edgeBefore = false;
                     if (last) open = false;
                 }
             }

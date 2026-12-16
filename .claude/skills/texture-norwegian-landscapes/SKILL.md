@@ -71,7 +71,9 @@ outside road + shoulder (`RoadConstants.FlatHalf`) and off every other drivable 
 terrain, so the car rides on top; any future snow displacement (shader lift, snow mesh) must move the car's ground with it.
 Survey before "done" on any snow, bank, pole or road-edge change: `PreviewShots -previewSnow` (editor audit
 `Editor/PreviewSnow.cs`, add `-previewSnowShots` for the chase/seat shots too: samples every built bank at its worst lift against the car's ground on drivable surfaces) in the 13
-survey areas in January (`&t=2027-01-20T12:00`); `car_under_drawn_snow` and `on a drivable surface` (poles) must be 0. Test:
+survey areas in January (`&t=2027-01-20T12:00`); `car_under_drawn_snow` and `on a drivable surface` (poles) must be 0. The banks must still run on (owner 2026-12-16): they break only
+at a side road's, exit's or driveway's mouth (its width + 2 m) and at junction surfaces, car parks, other roads and decks; watch the
+survey's `bank continuity` line (coverage %, unexplained gaps) and never trade continuity for the 0 by deleting banks. Test:
 `RoadsideWinterTests.CarNeverUnderDrawnSnow_BankRisesOnlyOutsideEveryDrivableSurface`. Note: a car that vanishes in summer too is
 a stacked road surface, not snow (`check-road-surface-norms`).
 

@@ -177,16 +177,46 @@ namespace Rally.Tests.Edit.World
         }
 
         [Test]
+        public void BanksRunOnAcrossAWayJoinAndBreakOnlyForASideRoadsMouth()
+        {
+            // Owner 2026-12-16: "make sure the piles run along the roads, but not blocking exits/side roads". A primary road made of two OSM
+            // ways joined end to end at x = 400 (node 7) and a 4 m side road joining it at x = 700 (node 8, the side road's start).
+            var a = Line(21, "primary", 80, 7, 100, 0, new double2(0, 0), new double2(400, 0));
+            var b = Line(22, "primary", 80, 7, 100, 0, new double2(400, 0), new double2(1000, 0));
+            var side = Line(23, "residential", 50, 4, 100, 0, new double2(700, 0), new double2(700, 200));
+            a.WayLength = 400; b.WayLength = 600; side.WayLength = 200;
+            a.Nodes.Add((7L, 400f)); b.Nodes.Add((7L, 0f)); b.Nodes.Add((8L, 300f)); side.Nodes.Add((8L, 0f));
+            var o = new List<BankPoint>();
+            RoadsideWinter.Banks(new List<RoadPolyline> { a, b, side }, All, new Utm33(E0, N0), o);
+            var xs = new List<float>();
+            foreach (var p in o) if (p.P.y == 0) xs.Add(p.P.x);
+            xs.Sort();
+            float gapJoin = float.MaxValue, gapMouth = 0;
+            for (int k = 0; k + 1 < xs.Count; k++)
+            {
+                if (xs[k] <= 400 && xs[k + 1] >= 400) gapJoin = xs[k + 1] - xs[k];
+                if (xs[k] < 700 && xs[k + 1] > 700) gapMouth = xs[k + 1] - xs[k];
+            }
+            Assert.LessOrEqual(gapJoin, RoadsideWinter.BankStep + 0.01f, "no gap where the road just goes on as the next way");
+            foreach (var p in o) if (p.P.y == 0 && math.abs(p.P.x - 400) < 0.01f) Assert.IsTrue(p.Joined, "and no slope down to the ground at the join");
+            float mouth = 2 * (RoadConstants.FlatHalf(side.Lanes.Half) + RoadsideWinter.MouthMargin);
+            Assert.GreaterOrEqual(gapMouth, mouth - 0.01f, "the side road's mouth stays open");
+            Assert.LessOrEqual(gapMouth, mouth + 2 * RoadsideWinter.BankStep, "and only about its width");
+        }
+
+        [Test]
         public void BanksRunAlongPublicRoadsWithGapsAtJunctionsAndBridges()
         {
             var line = Line(9, "primary", 80, 7, 100, 0, new double2(0, 0), new double2(1000, 0));
             line.Nodes.Add((5L, 300f));
             for (int i = 0; i < line.Samples.Count; i++) { var s = line.Samples[i]; if (s.S >= 600 && s.S <= 650) { s.Bridge = true; line.Samples[i] = s; } }
             var service = Line(10, "service", 0, 4, 100, 0, new double2(0, 50), new double2(500, 50));
+            var joining = Line(14, "secondary", 60, 12, 100, 0, new double2(300, 0), new double2(300, -45));   // a wide road joining at node 5
+            joining.WayLength = 45; joining.Nodes.Add((5L, 0f)); line.WayLength = 1000;
             var ped = Line(11, "pedestrian", 0, 6, 100, 0, new double2(0, -50), new double2(500, -50));
             var res = Line(12, "residential", 0, 6, 100, 0, new double2(0, 100), new double2(500, 100));
             var o = new List<BankPoint>();
-            RoadsideWinter.Banks(new List<RoadPolyline> { line, service, ped, res }, All, new Utm33(E0, N0), o);
+            RoadsideWinter.Banks(new List<RoadPolyline> { line, service, ped, res, joining }, All, new Utm33(E0, N0), o);
             int starts = 0;
             foreach (var b in o)
             {
@@ -344,7 +374,7 @@ namespace Rally.Tests.Edit.World
             var line = Line(12, "secondary", 80, 7, 300, 0, new double2(o.E - E0 + 100, o.N - N0 + 500), new double2(o.E - E0 + 1100, o.N - N0 + 500));
             float flat = RoadConstants.FlatHalf(line.Lanes.Half);
             bool Park(double2 p) => p.x > o.E + 580 && p.x < o.E + 640 && p.y > o.N + 500 + flat && p.y < o.N + 530;
-            Func<double2, bool> drivable = p => math.abs(p.y - (o.N + 500)) < flat + 0.1 || Park(p);
+            Func<double2, long, int> drivable = (p, way) => Park(p) ? 3 : 0;   // (its own road: the game's check, not this test's)
             foreach (bool withRule in new[] { false, true })
             {
                 var parent = new GameObject("ribbon");
@@ -362,6 +392,30 @@ namespace Rally.Tests.Edit.World
                 }
                 finally { layer.Dispose(); UnityEngine.Object.DestroyImmediate(parent); }
             }
+        }
+
+        [Test]
+        public void BankStandsOutsideTheNetworksWiderBandAndRunsOn()
+        {
+            // 2026-12-16: where the road network's band (the car's ground) is wider than the run's, the bank moves out and keeps running,
+            // instead of being left flat in pieces.
+            var key = TileKey.At(TileKind.Coarse, new Utm33(E0 + 10, N0 + 10));
+            var o = key.Origin;
+            var line = Line(13, "secondary", 80, 7, 300, 0, new double2(o.E - E0 + 100, o.N - N0 + 500), new double2(o.E - E0 + 1100, o.N - N0 + 500));
+            float wide = RoadConstants.FlatHalf(line.Lanes.Half) + 1.5f;
+            Func<double2, long, int> drivable = (p, way) => math.abs(p.y - (o.N + 500)) < wide - 0.05 ? 2 : 0;   // its own (network) band
+            var parent = new GameObject("ribbon");
+            var layer = new RoadsideWinterLayer(p => 300f, null, null, drivable, (p, way) => wide);
+            try
+            {
+                layer.SetSeason(true, SnowCover.ShaderParams(D(2027, 1, 20), 61.1, false));
+                layer.SetTile(key, parent.transform, new List<RoadPolyline> { line }, null, float.PositiveInfinity);
+                layer.BuildAll(new Utm33(o.E + 600, o.N + 500));
+                var raised = RaisedBankPoints(parent, o);
+                Assert.Greater(raised.Count, 600, "the bank runs along the whole kilometre, both sides");
+                foreach (var p in raised) Assert.GreaterOrEqual(math.abs(p.y - (o.N + 500)), wide + 0.25, "outside the network's band");
+            }
+            finally { layer.Dispose(); UnityEngine.Object.DestroyImmediate(parent); }
         }
 
         [Test]

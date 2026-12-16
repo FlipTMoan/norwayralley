@@ -66,7 +66,17 @@ namespace Rally.Roads
         }
 
         readonly Func<Utm33, float> ground;
-        readonly Func<double2, bool> onOtherRoad, onDrivable;
+        readonly Func<double2, bool> onOtherRoad;
+        readonly Func<double2, long, int> onDrivable;
+        readonly Func<double2, long, float> ownFlat;
+        /// <summary>Why bank station sides were left flat, counted over every bank built (index: the drivable check's answer, 1 another road,
+        /// 2 its own road again (a hairpin), 3 a junction's surface or a car park, 4 a deck), and all station sides built: the survey's continuity.</summary>
+        public static readonly int[] FlatWhy = new int[5];
+        public static int SideStations, FlatSides;
+        /// <summary>Set by the survey (PreviewSnow): every point that left a station flat, with its reason.</summary>
+        public static List<(double2 p, int why)> FlatLog;
+        /// <summary>Set by the survey: every station side's foot and state (0 raised, 1 flat: a run's end or beside a flagged one, 2 flagged).</summary>
+        public static List<(double2 p, int state)> StationLog;
         readonly Action<Bounds25833, List<double2>> lightsIn;
         readonly Material material, glowMaterial;
         readonly Dictionary<TileKey, Tile> tiles = new Dictionary<TileKey, Tile>();
@@ -81,9 +91,9 @@ namespace Rally.Roads
         /// <param name="onDrivable">A point on any drivable surface (a road's flat band with a margin, a junction's surface or a car park, a deck):
         /// no bank rises there, nor at the stations either side (rule 2026-12-15: drawn snow never on what the car drives on).</param>
         public RoadsideWinterLayer(Func<Utm33, float> ground, Func<double2, bool> onOtherRoad, Action<Bounds25833, List<double2>> lightsIn,
-            Func<double2, bool> onDrivable = null)
+            Func<double2, long, int> onDrivable = null, Func<double2, long, float> ownFlat = null)
         {
-            this.ground = ground; this.onOtherRoad = onOtherRoad; this.lightsIn = lightsIn; this.onDrivable = onDrivable;
+            this.ground = ground; this.onOtherRoad = onOtherRoad; this.lightsIn = lightsIn; this.onDrivable = onDrivable; this.ownFlat = ownFlat;
             var shader = Resources.Load<Shader>("Roadside/Roadside");
             if (shader != null) material = new Material(shader) { name = "Roadside winter" };
             var glow = Resources.Load<Shader>("Roadside/PoleGlow");
@@ -349,6 +359,15 @@ namespace Rally.Roads
             if (end - i < 2) return end;
             int cols = BankOff.Length;
             var onRoad = new bool[end - i];
+            // The flat band's half width at each station: the run's own, or the road network's where that is wider (2026-12-16: the bank
+            // stood on the network's band, the car's ground, and was left flat there in pieces; now it moves out and runs on).
+            var flats = new float[end - i];
+            for (int j = i; j < end; j++)
+            {
+                var s = t.Banks[j];
+                float own = ownFlat != null ? ownFlat(new double2(t.Key.Origin.E + s.P.x, t.Key.Origin.N + s.P.y), s.Way) : 0f;
+                flats[j - i] = math.max(RoadConstants.FlatHalf(s.Half), float.IsNaN(own) ? 0f : own);
+            }
             for (int side = -1; side <= 1; side += 2)
             {
                 int first = b.V.Count;
@@ -365,12 +384,14 @@ namespace Rally.Roads
                         for (int h = 0; h < 2 * cols - 1; h++)   // vertices and the midpoints between them across, from the inner foot (a junction's fillet reaching it)
                         {
                             float off = (h & 1) == 0 ? BankOff[h / 2] : (BankOff[h / 2] + BankOff[h / 2 + 1]) * 0.5f;
-                            float2 a0 = s.P + s.Left * side * (RoadConstants.FlatHalf(s.Half) + off);
-                            float2 a1 = s1.P + s1.Left * side * (RoadConstants.FlatHalf(s1.Half) + off);
+                            float2 a0 = s.P + s.Left * side * (flats[j - i] + off);
+                            float2 a1 = s1.P + s1.Left * side * (flats[math.min(j + 1, end - 1) - i] + off);
                             for (int q = 0; q < (j + 1 < end ? 3 : 1); q++)
                             {
                                 var xz = math.lerp(a0, a1, q / 3f);
-                                if (!onDrivable(new double2(t.Key.Origin.E + xz.x, t.Key.Origin.N + xz.y))) continue;
+                                int why = onDrivable(new double2(t.Key.Origin.E + xz.x, t.Key.Origin.N + xz.y), s.Way);
+                                if (why == 0) continue;
+                                if (!onRoad[j - i]) { FlatWhy[math.clamp(why, 1, 4)]++; FlatLog?.Add((new double2(t.Key.Origin.E + xz.x, t.Key.Origin.N + xz.y), why)); }
                                 onRoad[j - i] = true;
                                 if (q > 0) onRoad[j + 1 - i] = true;
                             }
@@ -379,9 +400,11 @@ namespace Rally.Roads
                 for (int j = i; j < end; j++)
                 {
                     var s = t.Banks[j];
-                    if (j == i || j == end - 1) s.Base = 0;   // the run's ends slope down to the ground (a gap, not a cut-off wall)
-                    if (onRoad[j - i] || (j > i && onRoad[j - i - 1]) || (j + 1 < end && onRoad[j - i + 1])) { s.Base = 0; b.BankFlat++; }
-                    float flat = RoadConstants.FlatHalf(s.Half);
+                    if ((j == i || j == end - 1) && !s.Joined) s.Base = 0;   // the run's ends slope down to the ground (a gap, not a cut-off wall), unless the road goes on
+                    if (onRoad[j - i] || (j > i && onRoad[j - i - 1]) || (j + 1 < end && onRoad[j - i + 1])) { s.Base = 0; b.BankFlat++; FlatSides++; }
+                    SideStations++;
+                    StationLog?.Add((new double2(t.Key.Origin.E + s.P.x, t.Key.Origin.N + s.P.y) + (double2)(s.Left * side * flats[j - i]), onRoad[j - i] ? 2 : s.Base > 0 ? 0 : 1));
+                    float flat = flats[j - i];
                     var outDir = s.Left * side;
                     float yEdge = s.Y + RoadConstants.SurfaceLift(flat, s.Half) + RoadConstants.BankHeight(s.Bank, side * flat, flat);
                     var outer = s.P + outDir * (flat + BankOff[cols - 1]);

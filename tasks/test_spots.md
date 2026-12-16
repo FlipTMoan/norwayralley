@@ -46,8 +46,8 @@ Status: **fixed**, **open**, **in progress**, **data** (needs a data re-bake).
 
 | Lat, lon | Place | What was wrong | General rule | Guarded by | Status |
 |---|---|---|---|---|---|
-| 61.15621, 10.41110 | E6 bridge | The car vanished under snow | Banks stand outside every drivable surface | `-previewSnow` car_under_drawn_snow | fixed |
-| 61.05539, 7.52114 | Lærdal | Snowbanks broken up | Banks run continuously and open only at real mouths | `-previewSnow` continuity (new) | in progress |
+| 61.15621, 10.41110 | E6 bridge | The car vanished under snow | Banks stand outside every drivable surface | `-previewSnow` car_under_drawn_snow (re-checked 2026-12-16: 0, bank coverage 84 %) | fixed |
+| 61.05539, 7.52114 | Lærdal | Snowbanks broken up | Banks run on across run ends (tile edges, lane changes, way joins) and undrawn-path nodes; open at a drawn side road's mouth (its width + 2 m), junction surfaces, car parks, other roads, decks; stand outside the network's band | `-previewSnow` bank continuity (spot covered 64→76 %, unexplained gaps 538→260 m; E6 spot 78→84 %), car_under_drawn_snow 0; `BanksRunOnAcrossAWayJoin…`, `BankStandsOutsideTheNetworksWiderBand…` | fixed (some unexplained gaps remain in Lærdal centre: 756 m within 350 m) |
 
 ## Buildings
 
