@@ -40,7 +40,7 @@ namespace Rally.Net
     /// host tells joiners which stage everyone is driving.
     ///
     /// Wire format (shared with the JS game, which ignores unknown <c>t</c>): state channel <c>s</c>
-    /// (80 ms, unreliable); ctl channel (reliable, ordered, <c>seq</c> + <c>ack</c>) <c>hello</c>
+    /// (80 ms, unreliable) and <c>bump</c> {to, nx, nz, v, j, m} (car contact, CarContact; the host relays it to <c>to</c> only); ctl channel (reliable, ordered, <c>seq</c> + <c>ack</c>) <c>hello</c>
     /// {slot, peers, host}, <c>join</c> {id, name, kind, slot}, <c>leave</c> {id}, <c>route</c>
     /// {route:{kind, query, seed}}, <c>go</c> {atMs}, <c>result</c> {name, timeMs, penaltyMs},
     /// <c>board</c> {results}, <c>hb</c> {ts} / <c>hbr</c> {ts, at}. A peer without a ctl channel (JS)
@@ -92,12 +92,15 @@ namespace Rally.Net
         public event Action<Dictionary<string, object>> TopTenReceived;
         /// <summary>A friend's MY ROUTES (<c>routes</c>, RouteShare; the host relays it to the others). Old clients ignore the type.</summary>
         public event Action<Dictionary<string, object>> RoutesReceived;
+        /// <summary>Another car hit ours (<c>bump</c>, CarContact): from (peer key), the validated bump. At most one per peer per <see cref="Bump.MinIntervalS"/>.</summary>
+        public event Action<string, Bump> BumpReceived;
 
         readonly IPeerTransport transport;
         readonly Func<double> now;
         readonly HashSet<string> conns = new HashSet<string>();  // host: guest ids with the state channel open; guest: the host id
         readonly Dictionary<string, (int slot, double at)> rememberedSlots = new Dictionary<string, (int, double)>();
         string hostId;                                            // guest: 'nrr-CODE'
+        readonly Dictionary<string, double> lastBumpIn = new Dictionary<string, double>();
         int nextSlot = 1;
         double lastSent = double.NegativeInfinity;
         double rejoinAt = double.PositiveInfinity;
@@ -338,6 +341,14 @@ namespace Rally.Net
                 relay.Remove("seq");
                 foreach (var c in conns) if (c != id) transport.Send(c, relay, "");
             }
+            else if (t == Bump.MessageType)
+            {
+                // A guest's car hit another: ours, or relay it to the one it hit only (unreliable channel: a late bump is worse than none).
+                if (!(Bump.Decode(msg) is Bump b)) return;
+                b.From = id;
+                if (b.To == HostKey) ReceiveBump(id, b);
+                else if (b.To != id && conns.Contains(b.To) && AcceptBump(id)) transport.Send(b.To, b.Encode(), "");
+            }
             else if (t == "route" && msg.Obj("route") != null)
             {
                 // A guest picked a new stage: the host drives it too and passes it on (the game calls SendRoute(route, id) after applying it).
@@ -408,6 +419,9 @@ namespace Rally.Net
                 case "go":
                     Go?.Invoke(Clock.ToLocal(msg.Num("atMs", now())));
                     break;
+                case Bump.MessageType:
+                    if (Bump.Decode(msg) is Bump b) ReceiveBump(b.From ?? HostKey, b);
+                    break;
                 case TopTenCodec.MessageType:
                     TopTenReceived?.Invoke(msg);
                     break;
@@ -477,6 +491,33 @@ namespace Rally.Net
             var message = new Dictionary<string, object> { { "t", "route" }, { "route", route } };
             if (IsHost) { RouteMessage = message; Results.Clear(); ResultsChanged?.Invoke(); BroadcastCtl(message, exceptId); }
             else if (hostId != null) SendCtl(HostKey, message);
+        }
+
+        /// <summary>
+        /// Our car hit <paramref name="peerKey"/>'s (a key of <see cref="Peers"/>): it takes <paramref name="b"/>'s impulse on its owner's
+        /// client. The host sends it straight to that guest; a guest sends it to the host, who applies it (to = host) or passes it on.
+        /// </summary>
+        public void SendBump(string peerKey, Bump b)
+        {
+            if (Closed || peerKey == null) return;
+            b.To = peerKey;
+            b.From = null;
+            if (IsHost) { if (conns.Contains(peerKey)) { b.From = HostKey; transport.Send(peerKey, b.Encode(), ""); } }
+            else if (hostId != null) transport.Send(hostId, b.Encode(), "");
+        }
+
+        bool AcceptBump(string from)
+        {
+            double t = now();
+            if (lastBumpIn.TryGetValue(from, out var at) && t - at < Bump.MinIntervalS * 1000) return false;
+            lastBumpIn[from] = t;
+            return true;
+        }
+
+        void ReceiveBump(string from, Bump b)
+        {
+            if ((IsHost ? !conns.Contains(from) : !Peers.ContainsKey(from)) || !AcceptBump(from)) return;
+            BumpReceived?.Invoke(from, b);
         }
 
         /// <summary>Host: everyone's countdown ends at <paramref name="atHostMs"/> on the host clock (guests map it through their ClockSync).</summary>

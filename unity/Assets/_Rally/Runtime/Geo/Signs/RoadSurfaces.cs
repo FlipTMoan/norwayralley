@@ -19,6 +19,13 @@ namespace Rally.Geo
         public bool BothWays;
         public List<Utm33> Points = new List<Utm33>();
         public bool IsWidth => Width > 0;
+        /// <summary>
+        /// A central barrier (NVDB 5 Rekkverk, Bruksområde Midtdeler; 2026-12-15) instead of a surface: <see cref="RailSteel"/> or
+        /// <see cref="RailConcrete"/>; <see cref="RailsKnown"/> on a line without points says the answer holds the box's barriers (none
+        /// may be there); 0 on surface and width lines.
+        /// </summary>
+        public int Rail;
+        public const int RailsKnown = -1, RailSteel = 1, RailConcrete = 2;
     }
 
     /// <summary>
@@ -107,7 +114,7 @@ namespace Rally.Geo
         {
             if (lines == null) return;
             foreach (var line in lines)
-                for (int i = 0; i + 1 < line.Points.Count && !line.IsWidth; i++)
+                for (int i = 0; i + 1 < line.Points.Count && !line.IsWidth && line.Rail == 0; i++)
                 {
                     var s = new Seg { A = new double2(line.Points[i].E, line.Points[i].N), B = new double2(line.Points[i + 1].E, line.Points[i + 1].N), Kind = line.Kind };
                     int bx0 = (int)math.floor(math.min(s.A.x, s.B.x) / Cell), bx1 = (int)math.floor(math.max(s.A.x, s.B.x) / Cell);

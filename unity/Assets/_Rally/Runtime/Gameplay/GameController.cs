@@ -633,34 +633,55 @@ namespace Rally.Gameplay
                             t0 = FrameProbe.Start();
                         }
                         long groundMs = netWatch.ElapsedMilliseconds;
-                        var sea = new WaterProbe(null, roadGround.HeightAt);
-                        for (var build = roads.EnsureNetworkSteps(r, () => regionData, roadGround.HeightAt, sea.Wet, tubeContext); ;)
+                        roadGround.Hold(groundTiles);   // not freed by another region's build halfway through this one (RoadGround.Hold)
+                        try
                         {
-                            bool more = build.MoveNext();
-                            FrameProbe.Stop(".ov.network", t0);
-                            if (!more) break;
-                            yield return null;
-                            if (!world.Tiles.ContainsKey(key)) yield break;
-                            t0 = FrameProbe.Start();
+                            var sea = new WaterProbe(null, roadGround.HeightAt);
+                            for (var build = roads.EnsureNetworkSteps(r, () => regionData, roadGround.HeightAt, sea.Wet, tubeContext); ;)
+                            {
+                                bool more = build.MoveNext();
+                                FrameProbe.Stop(".ov.network", t0);
+                                if (!more) break;
+                                yield return null;
+                                if (!world.Tiles.ContainsKey(key)) yield break;
+                                t0 = FrameProbe.Start();
+                            }
                         }
+                        finally { roadGround.Release(groundTiles); }
                         var net = roads.NetworkOf(r);
                         if (net != null)
                             RallyLog.Info(FormattableString.Invariant($"roads: {r} network {net.Pieces.Count} pieces, {net.Samples} samples, {net.Separators} separators, fit {net.FitMs:0} ms ({net.Iterations} CG iterations, residual {net.Residual:0.0e0}), work {net.WorkMs:0} ms in {net.Steps} steps (largest {net.WorstStepMs:0.0} ms; without a GC in it p95 {net.StepP95Ms:0.0}, largest {net.WorstStepNoGcMs:0.0} ms; {net.GcSteps} with a GC), ground {groundTiles.Count} tiles in {groundMs} ms, {netWatch.ElapsedMilliseconds} ms after asking"));
                         t0 = FrameProbe.Start();
                     }
                     var lines = new List<RoadPolyline>();
-                    var grade = roads.SetTileSteps(lines, key, d.Roads, roadGround.HeightAt, d.Surfaces);
-                    for (;;)
+                    // The tile's ways read the ground under them: all of it in and held while they are graded (a tile of a region built long
+                    // ago graded on freed tiles, read as 0: pits under Dovrebanen at Tretten, 2026-12-15).
+                    var tileGround = RoadGround.TilesFor(key, d.Roads);
+                    roadGround.Hold(tileGround);
+                    try
                     {
-                        bool more = grade.MoveNext();
-                        FrameProbe.Stop(".ov.roads", t0);
-                        if (!more) break;
-                        yield return null;
-                        if (!world.Tiles.ContainsKey(key)) yield break;
-                        t0 = FrameProbe.Start();
+                        while (!roadGround.Ready(tileGround, cts.Token))
+                        {
+                            FrameProbe.Stop(".ov.roads", t0);
+                            yield return WaitingForData;
+                            if (!world.Tiles.ContainsKey(key)) yield break;
+                            t0 = FrameProbe.Start();
+                        }
+                        var grade = roads.SetTileSteps(lines, key, d.Roads, roadGround.HeightAt, d.Surfaces);
+                        for (;;)
+                        {
+                            bool more = grade.MoveNext();
+                            FrameProbe.Stop(".ov.roads", t0);
+                            if (!more) break;
+                            yield return null;
+                            if (!world.Tiles.ContainsKey(key)) yield break;
+                            t0 = FrameProbe.Start();
+                        }
                     }
+                    finally { roadGround.Release(tileGround); }
                     t0 = FrameProbe.Start();
                     RallyLog.Info($"overlay: {key} {roads.SurfaceStatsFor(key)}");
+                    if (roadGround.MissingReads > 0) { RallyLog.Info($"roads: ground read {roadGround.MissingReads} times where no tile was in (answered 0)"); roadGround.MissingReads = 0; }
                     var b = key.Bounds;
                     if (roadsShown.Contains(key))   // a tile not shown yet is carved when it is (ShowRoads)
                         world.QueueRecarveWithin(new Bounds25833(b.MinE - RoadGraph.TilePad, b.MinN - RoadGraph.TilePad, b.MaxE + RoadGraph.TilePad, b.MaxN + RoadGraph.TilePad));
@@ -959,6 +980,7 @@ namespace Rally.Gameplay
             foreach (var kv in ribbons) SetShown(kv.Value, roadsCarved.Contains(kv.Key));
             foreach (var kv in bridgeObjects) SetShown(kv.Value.go, roadsCarved.Contains(kv.Key));
             foreach (var kv in tunnelObjects) SetShown(kv.Value.go, roadsCarved.Contains(kv.Key));
+            foreach (var kv in medianObjects) SetShown(kv.Value.go, roadsCarved.Contains(kv.Key));
         }
 
         /// <summary>Shown tiles whose carve is done: their ribbon, bridges and tunnels are drawn.</summary>
@@ -1087,6 +1109,7 @@ namespace Rally.Gameplay
         {
             DropBridges(key);
             BuildTunnels(key, lines);
+            BuildMedians(key, lines);
             var draw = BridgeMesh.Build(lines, key.Origin, p => world.BaseHeightAt(p), out var solid, key.Bounds);
             if (draw == null) return;
             var go = new GameObject("Bridges " + key) { layer = RallyLayers.Buildings, isStatic = true };
@@ -1166,6 +1189,7 @@ namespace Rally.Gameplay
 
         void DropBridges(TileKey key)
         {
+            DropMedians(key);
             if (tunnelObjects.TryGetValue(key, out var tn))
             {
                 Destroy(tn.go); Destroy(tn.draw); if (tn.solid != null) Destroy(tn.solid);
@@ -1513,6 +1537,7 @@ namespace Rally.Gameplay
             car.Repair();
             car.SetRoute(route);
             PlaceAtResume();   // a link's at= is this visit's start line (GameController.Share.cs)
+            PlaceOnGrid();     // in a room: our grid slot behind that line (GameController.CarContact.cs)
             actors.Clear();
             if (blood != null) blood.Clear();
             if (stage != null) for (int i = 0; i < math.max(1, sectorEnds.Count); i++) AddSectorPlans(i, i == 0 ? 0f : sectorEnds[i - 1], sectorEnds.Count > i ? sectorEnds[i] : stage.Length);
@@ -1686,6 +1711,7 @@ namespace Rally.Gameplay
             if (stage != null && walk == null && flow.Phase == Phase.Racing && carS >= stage.Length - FinishBefore) flow.Finish();
             if (walk != null) Endless(carS);
             if (session != null && !session.Closed) session.SendState(Packet(ref s));
+            UpdateCarContact();   // GameController.CarContact.cs: friends' cars are solid, contacts push and damage
             if (Rig != null) Rig.Shake = CameraShake(s.Grounded, s.OnRoad, s.SurfaceKind, s.Speed);
             ShowHud(q);
             UpdateAssist(ref s, q, dt);   // GameController.Assist.cs: speed sign, stuck hint
@@ -2593,6 +2619,8 @@ namespace Rally.Gameplay
             session.TopTenReceived += OnTopTenReceived;   // GameController.TopTen.cs
             session.PeerJoin += (id, name) => SendTopTen();
             session.RoutesReceived += OnRoutesReceived;   // GameController.RouteShare.cs
+            session.BumpReceived += OnBump;               // GameController.CarContact.cs
+            carContacts.Clear();
             session.PeerJoin += (id, name) => SendMyRoutes();
             friendRoutes.Clear(); ShowFriendRoutes();
             session.PeerLeave += (id, reason) => { if (reason == "timeout") Say("A player dropped (no answer for 5 s)", 4f); };
@@ -2709,6 +2737,7 @@ namespace Rally.Gameplay
             RallyLog.Info(StartBufferMet() ? $"stream: start buffer met after {Time.realtimeSinceStartup - loadStarted:0.0} s: {StreamReport()}" : $"stream: start buffer not met in {StartBufferTimeout:0} s, starting anyway: {StreamReport()}");
             SpawnCar();
             PlaceAtResume();
+            PlaceOnGrid();                         // in a room: our grid slot (GameController.CarContact.cs)
             LogStartSpot();                        // GameController.StartHere.cs: on a car road, clear of houses and solids
             WireSystems();
             BrowserDom.LoaderHide();
@@ -2756,6 +2785,7 @@ namespace Rally.Gameplay
             foreach (var key in new List<TileKey>(ribbons.Keys)) DropRibbon(key);
             roadsShown.Clear(); roadsInSince.Clear(); roadsCarved.Clear();
             foreach (var key in new List<TileKey>(bridgeObjects.Keys)) DropBridges(key);
+            foreach (var key in new List<TileKey>(medianObjects.Keys)) DropMedians(key);
             foreach (var key in new List<TileKey>(tunnelObjects.Keys)) DropBridges(key);
             results.Clear(); activeOverlay = null; overlays.Clear(); waitedFor.Clear(); loaderLine = null; loadCheckAuto = false; loadCheckSince = -1f; Hud?.HideLoadCheck();
             foreach (var v in actorViews.Values) Destroy(v.gameObject);
@@ -2778,18 +2808,16 @@ namespace Rally.Gameplay
             estimated = behind = holding = waitingForBuffer = false; carveMsSeen = 0;   // the rates stay: the next stage starts from them
         }
 
-        /// <summary>multiplayer.js spawnOffset: slot 0 on the line, pairs every 6 m back, so nobody spawns inside anybody.</summary>
+        /// <summary>Our grid slot from the host (join order): the car to it behind the start line (Net/StartGrid, GameController.CarContact.cs).</summary>
         int mySlot = -1;
 
         void OnSlot(int slot)
         {
             mySlot = slot;
             if (car == null) return;
-            var (back, side) = RoomCodes.SpawnOffset(slot);
-            var p = route.StartPose();
-            var xz = p.XZ - CarSim.Forward(p.Yaw) * back + CarSim.Right(p.Yaw) * side;
-            car.ResetTo(xz, p.Yaw);
-            InterruptQuality();
+            var p = StartHere();
+            car.ResetTo(p.XZ, p.Yaw);
+            PlaceOnGrid();
         }
 
         /// <summary>

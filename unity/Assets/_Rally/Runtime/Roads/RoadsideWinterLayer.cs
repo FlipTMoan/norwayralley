@@ -28,7 +28,9 @@ namespace Rally.Roads
         /// <summary>No pole within this many metres of a street light on a street or a road under 60 km/h (<see cref="SnowPole.LitCheck"/>).</summary>
         public const double LitClear = 25;
         /// <summary>The bank's cross section: offsets (m) from the flat band's edge (carriageway + shoulder), and the share of its height there.</summary>
-        static readonly float[] BankOff = { -0.3f, 0f, 0.35f, 0.75f, 1.2f, 1.7f };   // the plough's edge is at the poles: the bank lies beyond them
+        // The plough's edge is at the poles: the bank lies beyond them. It rises only outside the road and its shoulder (the flat band; 2026-12-15:
+        // it began 0.3 m inside, so the car on the shoulder's edge sat in drawn snow).
+        static readonly float[] BankOff = { 0.15f, 0.45f, 0.8f, 1.2f, 1.65f, 2.15f };   // (0.15 m clear: a chord between stations on a bend cuts inward)
         static readonly float[] BankW = { 0f, 0.3f, 0.85f, 1f, 0.6f, 0f };
         /// <summary>The ground beside the road is trusted when it lies within this of the road's height (else a tile is still loading).</summary>
         const float GroundTrust = 1.5f;
@@ -37,7 +39,7 @@ namespace Rally.Roads
         sealed class Part
         {
             public GameObject Go;
-            public Mesh Mesh;
+            public Mesh Mesh, Glow;
             public Builder B;
             public bool Built => Go != null;
         }
@@ -56,16 +58,17 @@ namespace Rally.Roads
         {
             public readonly List<Vector3> V = new List<Vector3>(), N = new List<Vector3>();
             public readonly List<Vector2> UV = new List<Vector2>(), UV1 = new List<Vector2>();
+            public readonly List<Vector3> Reflectors = new List<Vector3>();   // tile-local centres of the poles' reflective bands
             public readonly List<Color32> C = new List<Color32>();
             public readonly List<int> T = new List<int>();
-            public int Next, LitDropped, RoadDropped;
+            public int Next, LitDropped, RoadDropped, BankFlat;
             public Dictionary<long, List<double2>> Lit;
         }
 
         readonly Func<Utm33, float> ground;
-        readonly Func<double2, bool> onOtherRoad;
+        readonly Func<double2, bool> onOtherRoad, onDrivable;
         readonly Action<Bounds25833, List<double2>> lightsIn;
-        readonly Material material;
+        readonly Material material, glowMaterial;
         readonly Dictionary<TileKey, Tile> tiles = new Dictionary<TileKey, Tile>();
         readonly List<double2> scratch = new List<double2>();
         bool poleSeason;
@@ -75,11 +78,16 @@ namespace Rally.Roads
         /// <param name="ground">The car's ground (the pole's foot, the bank's outer foot).</param>
         /// <param name="onOtherRoad">A foot on another road's flat band or a bridge deck: no pole there.</param>
         /// <param name="lightsIn">Street-light feet in a box: no pole near them (a lit street).</param>
-        public RoadsideWinterLayer(Func<Utm33, float> ground, Func<double2, bool> onOtherRoad, Action<Bounds25833, List<double2>> lightsIn)
+        /// <param name="onDrivable">A point on any drivable surface (a road's flat band with a margin, a junction's surface or a car park, a deck):
+        /// no bank rises there, nor at the stations either side (rule 2026-12-15: drawn snow never on what the car drives on).</param>
+        public RoadsideWinterLayer(Func<Utm33, float> ground, Func<double2, bool> onOtherRoad, Action<Bounds25833, List<double2>> lightsIn,
+            Func<double2, bool> onDrivable = null)
         {
-            this.ground = ground; this.onOtherRoad = onOtherRoad; this.lightsIn = lightsIn;
+            this.ground = ground; this.onOtherRoad = onOtherRoad; this.lightsIn = lightsIn; this.onDrivable = onDrivable;
             var shader = Resources.Load<Shader>("Roadside/Roadside");
             if (shader != null) material = new Material(shader) { name = "Roadside winter" };
+            var glow = Resources.Load<Shader>("Roadside/PoleGlow");
+            if (glow != null) glowMaterial = new Material(glow) { name = "Snow pole reflectors" };
         }
 
         public int TileCount => tiles.Count;
@@ -100,6 +108,23 @@ namespace Rally.Roads
         public const float KeepBanksHeight = 1500f;
 
         /// <summary>A tile's ribbon was built from <paramref name="lines"/> (under <paramref name="parent"/>): its poles and bank stations, nothing drawn yet.</summary>
+        /// <summary>
+        /// Another tile's roads and junction surfaces came in (its ribbon was built): the built banks and poles of the other tiles within
+        /// <paramref name="margin"/> m of it are dropped and built again, so their drivable-surface checks see its junctions and car parks
+        /// (2026-12-15: banks built before a neighbour's junction patch rose on it).
+        /// </summary>
+        public void Invalidate(TileKey changed, double margin = 30)
+        {
+            var c = changed.Bounds;
+            foreach (var t in tiles.Values)
+            {
+                if (t.Key.Equals(changed)) continue;
+                var b = t.Key.Bounds;
+                if (b.MinE > c.MaxE + margin || b.MaxE < c.MinE - margin || b.MinN > c.MaxN + margin || b.MaxN < c.MinN - margin) continue;
+                Drop(t.PoleP); Drop(t.BankP);
+            }
+        }
+
         public void SetTile(TileKey key, Transform parent, List<RoadPolyline> lines, Func<double2, int> zoneKmh, float treeLine)
         {
             RemoveTile(key);
@@ -127,8 +152,9 @@ namespace Rally.Roads
         static void Drop(Part p)
         {
             if (p.Mesh != null) RallyObjects.Destroy(p.Mesh);
+            if (p.Glow != null) RallyObjects.Destroy(p.Glow);
             if (p.Go != null) RallyObjects.Destroy(p.Go);
-            p.Mesh = null; p.Go = null; p.B = null;
+            p.Mesh = null; p.Glow = null; p.Go = null; p.B = null;
         }
 
         float CoverAt(float y) { float t = math.min(snow.x + snow.y * math.max(y, 0f), snow.z); t = math.saturate(t); return t * t * (3f - 2f * t); }
@@ -200,6 +226,7 @@ namespace Rally.Roads
             r.shadowCastingMode = ShadowCastingMode.Off;
             r.lightProbeUsage = LightProbeUsage.Off;
             r.reflectionProbeUsage = ReflectionProbeUsage.Off;
+            if (poles && glowMaterial != null && b.Reflectors.Count > 0) part.Glow = AddGlow(go, b.Reflectors, t.Key);
             string nearest = "";
             if (poles)
             {
@@ -208,6 +235,7 @@ namespace Rally.Roads
                 for (int k = 0; k < t.Poles.Count; k++) { double d = math.distance(t.Poles[k].P, new double2(lastCar.E, lastCar.N)); if (d < bd) { bd = d; best = k; } }
                 if (best >= 0) nearest = FormattableString.Invariant($"; {b.LitDropped} left out by a street light, {b.RoadDropped} on another road's surface or a junction; nearest the car {bd:0} m away, foot at {ground(new Utm33(t.Poles[best].P.x, t.Poles[best].P.y)):0.0} m");
             }
+            else nearest = $" ({b.BankFlat} station sides flat: a drivable surface beside the road)";
             RallyLog.Info($"roadside: {t.Key} {(poles ? t.Poles.Count + " snow poles" : t.Banks.Count + " snowbank stations")}, {mesh.vertexCount} vertices{nearest}");
         }
 
@@ -271,6 +299,41 @@ namespace Rally.Roads
             int top = b.V.Count;
             for (int k = 0; k < 4; k++) { b.V.Add(foot + corners[k] + axis); b.N.Add(Vector3.up); b.C.Add(col); b.UV.Add(new Vector2(p.Height, -1)); }
             Tri(b, top, top + 1, top + 2, Vector3.up); Tri(b, top, top + 2, top + 3, Vector3.up);
+            b.Reflectors.Add(foot + axis * ((PoleSink + ReflectorUp) / len));
+        }
+
+        /// <summary>The reflective band's centre above the ground (m): R610 §5.3, a 10 cm band from 1 m up.</summary>
+        public const float ReflectorUp = 1.05f;
+
+        /// <summary>
+        /// The reflectors' glow (owner 2026-12-15: "up to 400 m away they should light up brightly in clear weather"): four vertices at each
+        /// band's centre, opened on screen by Rally/PoleGlow to a sprite of at least a couple of pixels, lit only inside the headlight beam
+        /// (globals from GameController.RoadsideWinter). One draw for the tile; by day or with the lights off the quads collapse.
+        /// </summary>
+        Mesh AddGlow(GameObject parent, List<Vector3> centres, TileKey key)
+        {
+            var go = new GameObject("Snow pole reflectors");
+            go.transform.SetParent(parent.transform, false);
+            var p = new List<Vector3>(centres.Count * 4); var n = new List<Vector3>(centres.Count * 4); var tri = new List<int>(centres.Count * 6);
+            foreach (var c in centres)
+            {
+                int i = p.Count;
+                p.Add(c); p.Add(c); p.Add(c); p.Add(c);
+                n.Add(new Vector3(-1, -1, 0)); n.Add(new Vector3(-1, 1, 0)); n.Add(new Vector3(1, 1, 0)); n.Add(new Vector3(1, -1, 0));
+                tri.Add(i); tri.Add(i + 1); tri.Add(i + 2); tri.Add(i); tri.Add(i + 2); tri.Add(i + 3);
+            }
+            var m = new Mesh { name = "Snow pole reflectors " + key, indexFormat = p.Count > 65000 ? IndexFormat.UInt32 : IndexFormat.UInt16 };
+            m.SetVertices(p); m.SetNormals(n); m.SetTriangles(tri, 0, false);
+            m.RecalculateBounds();
+            var bounds = m.bounds; bounds.Expand(4f); m.bounds = bounds;   // the sprites open in the vertex shader
+            m.UploadMeshData(true);
+            go.AddComponent<MeshFilter>().sharedMesh = m;
+            var r = go.AddComponent<MeshRenderer>();
+            r.sharedMaterial = glowMaterial;
+            r.shadowCastingMode = ShadowCastingMode.Off;
+            r.lightProbeUsage = LightProbeUsage.Off;
+            r.reflectionProbeUsage = ReflectionProbeUsage.Off;
+            return m;
         }
 
         /// <summary>
@@ -285,13 +348,39 @@ namespace Rally.Roads
             while (end < t.Banks.Count && !t.Banks[end].Start) end++;
             if (end - i < 2) return end;
             int cols = BankOff.Length;
+            var onRoad = new bool[end - i];
             for (int side = -1; side <= 1; side += 2)
             {
                 int first = b.V.Count;
+                // A station whose raised part lies on a drivable surface (another road, a junction, a car park, a deck, its own road on the
+                // inside of a tight bend) has no bank, nor its neighbours (the triangles between stations would carry it onto the surface).
+                // Each raised vertex and the points a third and two thirds of the way to the next station's (a driveway or a car park's
+                // mouth can pass between two stations 5 m apart): a hit flags both stations.
+                for (int j = i; j < end; j++) onRoad[j - i] = false;
+                if (onDrivable != null)
+                    for (int j = i; j < end; j++)
+                    {
+                        var s = t.Banks[j];
+                        var s1 = t.Banks[math.min(j + 1, end - 1)];
+                        for (int h = 0; h < 2 * cols - 1; h++)   // vertices and the midpoints between them across, from the inner foot (a junction's fillet reaching it)
+                        {
+                            float off = (h & 1) == 0 ? BankOff[h / 2] : (BankOff[h / 2] + BankOff[h / 2 + 1]) * 0.5f;
+                            float2 a0 = s.P + s.Left * side * (RoadConstants.FlatHalf(s.Half) + off);
+                            float2 a1 = s1.P + s1.Left * side * (RoadConstants.FlatHalf(s1.Half) + off);
+                            for (int q = 0; q < (j + 1 < end ? 3 : 1); q++)
+                            {
+                                var xz = math.lerp(a0, a1, q / 3f);
+                                if (!onDrivable(new double2(t.Key.Origin.E + xz.x, t.Key.Origin.N + xz.y))) continue;
+                                onRoad[j - i] = true;
+                                if (q > 0) onRoad[j + 1 - i] = true;
+                            }
+                        }
+                    }
                 for (int j = i; j < end; j++)
                 {
                     var s = t.Banks[j];
                     if (j == i || j == end - 1) s.Base = 0;   // the run's ends slope down to the ground (a gap, not a cut-off wall)
+                    if (onRoad[j - i] || (j > i && onRoad[j - i - 1]) || (j + 1 < end && onRoad[j - i + 1])) { s.Base = 0; b.BankFlat++; }
                     float flat = RoadConstants.FlatHalf(s.Half);
                     var outDir = s.Left * side;
                     float yEdge = s.Y + RoadConstants.SurfaceLift(flat, s.Half) + RoadConstants.BankHeight(s.Bank, side * flat, flat);
@@ -320,6 +409,9 @@ namespace Rally.Roads
                 for (int j = 0; j + 1 < end - i; j++)
                     for (int m = 0; m + 1 < cols; m++)
                     {
+                        // No skin at all between stations where one lies on a drivable surface: even unraised, the bank's foot follows the
+                        // natural ground out to 2 m and would lie over a junction's or a car park's lower surface.
+                        if (onRoad[j] || onRoad[j + 1]) continue;
                         int v00 = first + j * cols + m, v01 = v00 + 1, v10 = v00 + cols, v11 = v10 + 1;
                         Tri(b, v00, v10, v01, Vector3.up); Tri(b, v01, v10, v11, Vector3.up);
                     }
@@ -332,6 +424,7 @@ namespace Rally.Roads
             foreach (var t in tiles.Values) { Drop(t.PoleP); Drop(t.BankP); }
             tiles.Clear();
             if (material != null) RallyObjects.Destroy(material);
+            if (glowMaterial != null) RallyObjects.Destroy(glowMaterial);
         }
     }
 }

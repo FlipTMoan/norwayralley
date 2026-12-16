@@ -81,8 +81,43 @@ namespace Rally.Roads
         {
             var draw = new Buf(); var solid = new Buf();
             var o = new double2(origin.E, origin.N);
-            foreach (var line in lines)
+            // Other roads' bands in 20 m cells (built at the first bridge): a deck's kerb and rail are left out where they stand on
+            // another road at its height (Fåvang 2026-12-15, Tromsa bru: two link decks merging into the E6's deck, each with its rails
+            // across the others' lanes: the road was blocked).
+            Dictionary<(int, int), List<(int line, float2 a, float2 b, float ya, float yb, float half)>> bands = null;
+            void Bands()
             {
+                bands = new Dictionary<(int, int), List<(int, float2, float2, float, float, float)>>();
+                for (int li = 0; li < lines.Count; li++)
+                {
+                    var ss = lines[li].Samples; if (ss == null) continue;
+                    float fh = RoadConstants.FlatHalf(lines[li].Lanes.Half), dh = RoadConstants.DeckHalf(lines[li].Lanes.Half);
+                    for (int i = 0; i + 1 < ss.Count; i++)
+                    {
+                        if (ss[i].Tunnel) continue;
+                        float2 a = (float2)(ss[i].P - o), b = (float2)(ss[i + 1].P - o);
+                        var e = (li, a, b, ss[i].RoadY, ss[i + 1].RoadY, ss[i].Bridge && ss[i + 1].Bridge ? dh : fh);
+                        for (int gx = (int)math.floor(math.min(a.x, b.x) / 20); gx <= (int)math.floor(math.max(a.x, b.x) / 20); gx++)
+                            for (int gy = (int)math.floor(math.min(a.y, b.y) / 20); gy <= (int)math.floor(math.max(a.y, b.y) / 20); gy++)
+                            { if (!bands.TryGetValue((gx, gy), out var l)) bands[(gx, gy)] = l = new List<(int, float2, float2, float, float, float)>(); l.Add(e); }
+                    }
+                }
+            }
+            bool OnOtherRoad(int me, float2 q, float y)
+            {
+                if (bands == null) Bands();
+                if (!bands.TryGetValue(((int)math.floor(q.x / 20), (int)math.floor(q.y / 20)), out var l)) return false;
+                foreach (var (li, a, b, ya, yb, half) in l)
+                {
+                    if (li == me) continue;
+                    var ab = b - a; float l2 = math.lengthsq(ab); float t = l2 > 1e-6f ? math.saturate(math.dot(q - a, ab) / l2) : 0;
+                    if (math.distance(q, a + t * ab) < half - 0.3f && math.abs(math.lerp(ya, yb, t) - y) < RoadConstants.PassOver) return true;
+                }
+                return false;
+            }
+            for (int lineIndex = 0; lineIndex < lines.Count; lineIndex++)
+            {
+                var line = lines[lineIndex];
                 var s = line.Samples;
                 if (s == null || s.Count < 2) continue;
                 float W = RoadConstants.DeckHalf(line.Lanes.Half);
@@ -119,6 +154,7 @@ namespace Rally.Roads
                         for (int side = -1; side <= 1; side += 2)
                         {
                             float2 n = new float2(-seg.y, seg.x) * side;
+                            if (OnOtherRoad(lineIndex, mid + n * (W - KerbWidth / 2), ym - RoadConstants.RoadLift)) continue;   // another road's lanes there
                             float2 kerb = mid + n * (W - KerbWidth / 2);
                             draw.Box(new float3(kerb.x, ym + KerbHeight / 2, kerb.y), seg, len / 2 + 0.01f, KerbWidth / 2, KerbHeight / 2, Concrete, ConcreteDark);
                             float2 r = mid + n * (W - 0.12f);
@@ -131,9 +167,14 @@ namespace Rally.Roads
                             solid.Box(new float3(c.x, (y0 + y1) / 2, c.y), seg, len / 2 + 0.3f, 0.15f, (y1 - y0) / 2, Post, Post);
                         }
                     }
+                    // A span end where the run is only cut (a tile or a lane-width change inside the deck: the deck goes on in the next run)
+                    // gets no end face and no abutment wall: they stood across the road under the deck (Lillehammer 2026-12-16, the E6 under
+                    // Gudbrandsdalsvegen's deck).
+                    bool Cut(int i) => (i == 0 || i == s.Count - 1) && !s[i].WayEnd;
                     for (int end = 0; end < 2; end++)
                     {
                         int i = end == 0 ? sp.I0 : sp.I1;
+                        if (Cut(i)) continue;
                         float2 p = L(i), t = Tangent(i), n = new float2(-t.y, t.x) * W;
                         float y = Top(i), d = y - RoadConstants.DeckThickness;
                         float3 outward = new float3(t.x, 0, t.y) * (end == 0 ? -1 : 1);
@@ -143,6 +184,7 @@ namespace Rally.Roads
                     for (int i = sp.I0; i <= sp.I1; i++)
                     {
                         bool isEnd = i == sp.I0 || i == sp.I1;
+                        if (isEnd && Cut(i)) continue;
                         if (!s[i].Pier && !isEnd) continue;
                         float2 p = L(i), t = Tangent(i), n = new float2(-t.y, t.x) * W;
                         float bottom = Top(i) - RoadConstants.DeckThickness;
@@ -150,6 +192,13 @@ namespace Rally.Roads
                         float g = math.min(ground(U(p)), math.min(ground(U(p + n)), ground(U(p - n)))) - 1f;
                         if (bottom - g < 0.3f) continue;
                         float hl = isEnd ? 0.5f : 0.7f, hw = isEnd ? W : W * 0.55f;
+                        var axis = s[i].PierAxis;
+                        if (!isEnd && math.lengthsq(axis) > 0.5f)
+                        {
+                            // A wall parallel to the line under the span (Bridges.PierAxis), long enough to carry the deck's width.
+                            hw = (float)Bridges.PierLength(axis, t, hw);
+                            t = new float2(axis.y, -axis.x);   // Box's width runs along (-t.y, t.x) = axis
+                        }
                         var c = new float3(p.x, (bottom + g) / 2, p.y);
                         draw.Box(c, t, hl, hw, (bottom - g) / 2, Concrete, ConcreteDark);
                         solid.Box(c, t, hl, hw, (bottom - g) / 2, Concrete, Concrete);

@@ -44,11 +44,45 @@ namespace Rally.Roads
         /// </summary>
         public static bool PierOn(double2 p, double2 tangent, double footHalf, IEnumerable<(double2 a, double2 b, double half)> under)
         {
-            var n = new double2(-tangent.y, tangent.x) * footHalf;
+            var axis = PierAxis(p, tangent, under);
+            var n = axis * PierLength(axis, tangent, footHalf);
             foreach (var (a, b, half) in under)
                 if (SegmentDistance(p - n, p + n, a, b) < half + PierClear) return true;
             return false;
         }
+
+        /// <summary>A pier wall turns parallel to a line under the span within this (m) of it (owner 2026-12-15: piers in rows along the road).</summary>
+        public const double PierAlign = 30;
+        /// <summary>A pier wall turns only where the line under it crosses the deck at more than this skew (sine; ~25°); else across the deck.</summary>
+        public const double PierMinSkew = 0.42;
+
+        /// <summary>
+        /// The direction of a pier wall at <paramref name="p"/> under a deck heading <paramref name="tangent"/>: along the nearest line under the
+        /// span within <see cref="PierAlign"/> (a road, railway or path: the wall parallel to it, so a row of piers stands beside the road, not
+        /// across it; Lillehammer 2026-12-15, Gudbrandsdalsvegen over the E6 at 25°), else across the deck.
+        /// </summary>
+        public static double2 PierAxis(double2 p, double2 tangent, IEnumerable<(double2 a, double2 b, double half)> under)
+        {
+            var across = new double2(-tangent.y, tangent.x);
+            if (under == null) return across;
+            double best = PierAlign; double2 dir = across;
+            foreach (var (a, b, half) in under)
+            {
+                var ab = b - a; double l2 = math.lengthsq(ab); if (l2 < 1e-6) continue;
+                double d = math.distance(p, a + math.saturate(math.dot(p - a, ab) / l2) * ab) - half;
+                if (d >= best) continue;
+                var u = ab / math.sqrt(l2);
+                if (math.abs(u.x * tangent.y - u.y * tangent.x) < PierMinSkew) continue;
+                best = d; dir = u;
+            }
+            return dir;
+        }
+
+        /// <summary>
+        /// Half length of a pier wall along <paramref name="axis"/> that spans the deck's <paramref name="footHalf"/> across it, at most 1.5 ×
+        /// (a wall at a sharp skew reached past the deck onto the next road: Oslo, Ryen 2026-12-16).
+        /// </summary>
+        public static double PierLength(double2 axis, double2 tangent, double footHalf) => footHalf / math.max(0.67, math.abs(axis.x * tangent.y - axis.y * tangent.x));
 
         /// <summary>The shortest distance between segments a0–a1 and b0–b1 (0 when they cross).</summary>
         public static double SegmentDistance(double2 a0, double2 a1, double2 b0, double2 b1)
@@ -241,7 +275,7 @@ namespace Rally.Roads
         /// the station along the bridge, the ground there and how far along the bridge the road under it reaches (its half width +
         /// a 1.5 m shoulder, over the sine of the crossing angle).
         /// </summary>
-        public static List<(double s, double ground, double reach)> UnderPasses(List<double2> raw, double[] rawSt, HashSet<long> bridgeNodes, IEnumerable<(RoadWay way, int seg)> candidates, Func<Utm33, float> ground)
+        public static List<(double s, double ground, double reach)> UnderPasses(List<double2> raw, double[] rawSt, HashSet<long> bridgeNodes, IEnumerable<(RoadWay way, int seg)> candidates, Func<Utm33, float> ground, double selfHalf = 0)
         {
             var list = new List<(double, double, double)>();
             var seen = new HashSet<(long, int)>();
@@ -262,8 +296,10 @@ namespace Rally.Roads
                     if (t < 0 || t > 1 || u < 0 || u > 1) continue;
                     double2 at = a0 + da * t;
                     double sin = math.abs(den) / math.max(1e-9, math.length(da) * math.length(db));
-                    float half = (ProfileGrader.LaneSpecFor(way.Tags) ?? new LaneSpec(3, 0)).Half;
-                    list.Add((rawSt[i] + t * (rawSt[i + 1] - rawSt[i]), math.max(RoadGraph.MinGradeGround, ground(new Utm33(at.x, at.y))), (half + 1.5) / math.max(0.3, sin)));
+                    float lane = (ProfileGrader.LaneSpecFor(way.Tags) ?? new LaneSpec(3, 0)).Half, half = selfHalf > 0 ? RoadConstants.FlatHalf(lane) : lane;   // a deck: the whole band under its width
+                    // Reach: along the line, as far as the other road's band still lies under its width (selfHalf; at a shallow angle a long
+                    // stretch: Lillehammer 2026-12-15, Gudbrandsdalsvegen over the E6 at 25°, the deck came down onto the E6 beside the crossing).
+                    list.Add((rawSt[i] + t * (rawSt[i + 1] - rawSt[i]), math.max(RoadGraph.MinGradeGround, ground(new Utm33(at.x, at.y))), (half + selfHalf + 1.5) / math.max(0.3, sin)));
                 }
             }
             return list;

@@ -320,6 +320,50 @@ namespace Rally.Tests.Edit.World
             finally { layer.Dispose(); UnityEngine.Object.DestroyImmediate(parent); }
         }
 
+        /// <summary>The raised bank vertices of the tile's built "Snowbanks" mesh, in UTM (share × full height &gt; 0).</summary>
+        static List<double2> RaisedBankPoints(GameObject parent, Utm33 o)
+        {
+            var raised = new List<double2>();
+            foreach (var mf in parent.GetComponentsInChildren<MeshFilter>())
+            {
+                if (mf.gameObject.name != "Snowbanks") continue;
+                var v = mf.sharedMesh.vertices; var uv = mf.sharedMesh.uv;
+                for (int k = 0; k < v.Length; k++)
+                    if (uv[k].x * uv[k].y > 0) { var w = mf.transform.TransformPoint(v[k]); raised.Add(new double2(o.E + w.x - parent.transform.position.x, o.N + w.z - parent.transform.position.z)); }
+            }
+            return raised;
+        }
+
+        [Test]
+        public void CarNeverUnderDrawnSnow_BankRisesOnlyOutsideEveryDrivableSurface()
+        {
+            // Rule 2026-12-15: no drawn snow on a road, its shoulder, a junction or a car park. A car park beside the road (x 580..640, north
+            // side) is a drivable surface: no bank there; the bank everywhere rises only outside the road's flat band.
+            var key = TileKey.At(TileKind.Coarse, new Utm33(E0 + 10, N0 + 10));
+            var o = key.Origin;
+            var line = Line(12, "secondary", 80, 7, 300, 0, new double2(o.E - E0 + 100, o.N - N0 + 500), new double2(o.E - E0 + 1100, o.N - N0 + 500));
+            float flat = RoadConstants.FlatHalf(line.Lanes.Half);
+            bool Park(double2 p) => p.x > o.E + 580 && p.x < o.E + 640 && p.y > o.N + 500 + flat && p.y < o.N + 530;
+            Func<double2, bool> drivable = p => math.abs(p.y - (o.N + 500)) < flat + 0.1 || Park(p);
+            foreach (bool withRule in new[] { false, true })
+            {
+                var parent = new GameObject("ribbon");
+                var layer = new RoadsideWinterLayer(p => 300f, null, null, withRule ? drivable : null);
+                try
+                {
+                    layer.SetSeason(true, SnowCover.ShaderParams(D(2027, 1, 20), 61.1, false));
+                    layer.SetTile(key, parent.transform, new List<RoadPolyline> { line }, null, float.PositiveInfinity);
+                    layer.BuildAll(new Utm33(o.E + 600, o.N + 500));
+                    var raised = RaisedBankPoints(parent, o);
+                    Assert.Greater(raised.Count, 100, "a bank along the road");
+                    foreach (var p in raised) Assert.GreaterOrEqual(math.abs(p.y - (o.N + 500)), flat + 0.25, "the bank rises only beyond the shoulder");
+                    int onPark = raised.FindAll(Park).Count;
+                    if (withRule) Assert.AreEqual(0, onPark, "no bank on the car park"); else Assert.Greater(onPark, 0, "without the check the bank lies on the car park");
+                }
+                finally { layer.Dispose(); UnityEngine.Object.DestroyImmediate(parent); }
+            }
+        }
+
         [Test]
         public void LayerBuildsPolesAndBanksOnlyInTheirSeason()
         {
@@ -343,7 +387,10 @@ namespace Rally.Tests.Edit.World
                 layer.BuildAll(car);
                 Assert.AreEqual(1, layer.BuiltPoleTiles); Assert.AreEqual(1, layer.BuiltBankTiles);
                 var meshes = parent.GetComponentsInChildren<MeshFilter>();
-                Assert.AreEqual(2, meshes.Length);
+                Assert.AreEqual(3, meshes.Length, "poles, their reflectors' glow, banks");
+                int poleVerts = 0, glowVerts = 0;
+                foreach (var mf in meshes) { if (mf.gameObject.name == "Snow poles") poleVerts = mf.sharedMesh.vertexCount; if (mf.gameObject.name == "Snow pole reflectors") glowVerts = mf.sharedMesh.vertexCount; }
+                Assert.AreEqual(poleVerts / 20 * 4, glowVerts, "one glow sprite (4 vertices) per pole, so every built pole can shine out to 400 m");
                 foreach (var mf in meshes)
                 {
                     Assert.IsNotNull(mf.sharedMesh);

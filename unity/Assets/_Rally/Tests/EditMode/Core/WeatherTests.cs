@@ -53,14 +53,14 @@ namespace Rally.Tests.Edit.Core
         }
 
         [Test]
-        public void TheButtonCyclesThroughAllSixBothWays()
+        public void TheButtonCyclesThroughAllEightBothWays()
         {
             var m = WeatherMode.Live;
             string seen = "";
-            for (int i = 0; i < 6; i++) { seen += WeatherChoice.Name(m) + "|"; m = WeatherChoice.Next(m); }
-            Assert.AreEqual("LIVE|CLEAR|FEW CLOUDS|PARTLY CLOUDY|OVERCAST|FOG|", seen);
+            for (int i = 0; i < 8; i++) { seen += WeatherChoice.Name(m) + "|"; m = WeatherChoice.Next(m); }
+            Assert.AreEqual("LIVE|CLEAR|FEW CLOUDS|PARTLY CLOUDY|OVERCAST|FOG|RAIN|SNOW|", seen);
             Assert.AreEqual(WeatherMode.Live, m);
-            Assert.AreEqual(WeatherMode.Fog, WeatherChoice.Next(WeatherMode.Live, -1));
+            Assert.AreEqual(WeatherMode.Snow, WeatherChoice.Next(WeatherMode.Live, -1));
         }
 
         // ---- precedence: chosen > forecast (inside its window) > season climate ----

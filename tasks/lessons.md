@@ -1693,3 +1693,54 @@ like `float.MaxValue` reach a loop bound, and count steps with an int; when a lo
 - The WebGL template has Unity preprocessor lines (`#if USE_THREADS` …) inside its script: opened raw in headless Chrome the whole
   script fails and `window.rallyMap` is undefined. Rule: for a template render, replace `{{{ … }}}` and drop the `#if/#endif` lines,
   disable the loader, then call `rallyMap.open/setRoutes/...` from a harness script (scratchpad `routeshot/`).
+
+## 2026-12-15 — car under snow: drawn snow must never stand on what the car drives on
+- Owner rule: the car is never hidden by or sunk into drawn snow. The only drawn snow with height is the plowed bank (Rally/Roadside
+  lifts it in the vertex shader); terrain, road, lake snow are colour only. The bank began 0.3 m inside the shoulder and only the
+  poles were checked against other roads, so banks rose on junction surfaces, car parks, parallel roads and inner bends.
+  Rule: any drawn height (bank, pile, displacement) is placed by the same "is this drivable?" check as solid objects, plus a margin,
+  and a survey compares the drawn top with the car's ground (`PreviewShots -previewSnow`, count 0) in January in the 13 areas.
+- The reported spot (61.15621, 10.41110) hid the car in summer too: a stacked road surface, not snow. Rule: before blaming the
+  season, check the same spot in the other season.
+- Open tooling issues seen in the snow runs: `PreviewShots.Lineup` throws IndexOutOfRange (PreviewShots.cs ~959) on the default shot
+  set, so a run exits 1 after its shots are saved; one live winter run (spot chase) crashed with exit 139 (segfault). Check the
+  shots exist rather than trusting the exit code.
+
+## 2026-12-15 — Lillehammer crossings: the bug is often in the *pairing*, not in either object
+- The pipe through the E6 was not a wrong tube: the tube's roof was set from the E6's natural ground, but the smooth trunk fit ran
+  1.5 m under that ground. A limit set from one object's input must be checked against the other object's *output* (UnderpassCrowns).
+- A bridge split into four OSM ways was graded way by way: only the way over the ramps got headroom, a 4.6 m step at each joint.
+  Rule: anything graded per way (decks, tubes) must be graded per chain of ways first (DeckChain, like the tube network).
+- "Shares a node" must mean "shares a node near here": the untagged E6 and the local road it crosses meet again 200 m away, which
+  silently disabled the crossing check. Probe with a log line (DRYDBG) before tuning thresholds.
+- Lock contention: other agents' long jobs hold unity.lock for an hour; queue everything for a round in one chain script.
+
+## 2026-12-15 — a river "dry" and "tiny", holes near it: two bugs behind three reports
+- A rule that drops data to avoid one artefact (sloped river areas not drawn, after the Istra slab of 2026-12-09) left a worse one: the
+  river bed in the DTM is drawn dry with a 9 m ribbon in it. Rule: when a fix skips a feature, measure how much of that feature class it
+  skips (here 63-86 % of big rivers' area) before calling it done.
+- The pits were roads graded on ground tiles another build had freed (RoadGround.Trim, read as 0). Rule: a cache that answers "0" for
+  "not in" must never free what a running build reads: hold/release around multi-frame builds, and count misses in the log.
+- The pit survey (`-previewPits`) found 116-129 k pit samples in one area: survey for holes before the owner does.
+- I took the black wedges on the Tretten mountainsides for clipmap spikes at unloaded vertices (height 0) and changed the shader: the
+  re-render was identical, so I reverted it. Rule: locate an image artefact on the map (a pose right at it) before guessing its cause.
+
+## 2026-12-15 — precipitation: tune visibility from renders, and mind cache-size tests
+- First rain/snow pass was almost invisible in stills (40 m box, 4 mm streaks, 1 cm flakes: sub-pixel). Rule: judge particle-like
+  effects on a crop at 1:1 before calling them done; density per m³ near the camera matters, not the total count.
+- Adding a field to the compact cached forecast broke the "under a third of the answer" size test. Rule: when adding to a
+  compact cache format, drop empty/default parts (a dry hour writes no next_1_hours) so the size stays in budget.
+
+## 2026-12-15 — median barrier: a trial bake overwrote the bundle's road dictionary
+- `bake_nvdb.py` copied every `*.json` of its work folder's `dict/` into the output; the shared work folder also held an older
+  `roads.json` (bake_osm) and `nvdb343.json` (bake_global), so the trial bundle's road cells all failed ("roads/… unusable") and the
+  survey drew no roads at all. Fixed: only the dictionaries of the nvdb layers just joined are copied. Rule: after any trial bake,
+  `cmp` every dict against the live bundle's and read the first run's log for "unusable" before trusting a survey.
+- A trial bundle made of hard links: never let a tool write *into* a linked file (shutil.copy onto an existing link writes through to
+  ~/rally-bake/data); copy dict/, global/ and manifest.json as real files.
+- The pair survey's worst "steps" were two tubes of different tunnels (Ålesund, Akslatunnelen vs Ellingsøytunnelen: 76 m) and a tube
+  beside an open ramp: a survey of a level rule must leave out what the rule leaves out (tubes, different `layer`), or report them apart.
+- Survey the drawn triangles, not the vertex rows: a row the layer leaves without a skin is not drawn. And a flattened bank still
+  draws its foot over the natural ground 2 m out, above a junction's carved surface: skip the skin there, don't just zero the height.
+- Open: 7 snow poles in 4 areas (Oslo 2, Bergen 2, Kristiansand 2, Lillehammer 1) stand >10 cm inside a drivable surface by the
+  survey although `OnOtherRoad` should drop them; not traced yet (`-previewSnow` lists them as `pole lat,lon` in snow.txt).

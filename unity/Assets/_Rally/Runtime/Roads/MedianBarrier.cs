@@ -1,0 +1,257 @@
+using System;
+using System.Collections.Generic;
+using Rally.Core;
+using Rally.Geo;
+using Unity.Mathematics;
+using UnityEngine;
+
+namespace Rally.Roads
+{
+    /// <summary>
+    /// The central barrier (midtrekkverk) between paired carriageways (owner 2026-12-15: "if there is a mid-divider make sure it is
+    /// rendered"): on a motorway or a motortrafikkvei (<c>motorroad=yes</c>) whose two directions OSM draws as two one-way ways of one
+    /// road (<see cref="RoadNetwork.PairedWays"/>, opposite traffic, centre lines within <see cref="RoadNetwork.PairMaxGap"/> m), a steel
+    /// guard rail on posts runs midway across the median, at the height between the two graded carriageways. It stands only where the
+    /// median is wide enough (<see cref="MinClear"/> clear of both carriageways' paved edges: never on a lane), not on a deck or in a
+    /// tube (they have their own rails and walls), and breaks where any other road comes within <see cref="CrossingClear"/> m of it (a
+    /// crossover or junction across the median).
+    /// <para>Where the data bundle holds NVDB's central barriers (type 5 Rekkverk, Bruksområde Midtdeler: <see cref="RoadSurfaceLine.Rail"/>)
+    /// they are drawn instead (<see cref="FromData"/>), and only they: midway between paired carriageways, or on the centre line of a road
+    /// drawn as one way (a 2+1 or four-lane road with a barrier between the directions), steel or concrete as registered. The default
+    /// rule (<see cref="Lines"/>, N100: a central barrier on motorways and motortrafikkveier with separate carriageways) is the fallback
+    /// where the bundle has no barrier data.</para>
+    /// Solid band on the collider (layer Buildings), as the bridge rails: the car hits it.
+    /// </summary>
+    public static class MedianBarrier
+    {
+        public const float RailHeight = 0.75f, MinClear = 0.4f, CrossingClear = 1.5f, MaxLink = 8f;
+        /// <summary>A registered barrier between paired carriageways stands at least this far from each centre line (half a 3.5 m lane plus
+        /// 0.25 m): NVDB says it is there, so the drawn widths (paved width, inner shoulders included) may meet over it.</summary>
+        public const double DataLaneClear = 2.0;
+        /// <summary>Off: no barrier (A/B surveys only).</summary>
+        public static bool Enabled = true;
+        static readonly Color32 Rail = new Color32(0xc4, 0xc7, 0xc6, 255), Post = new Color32(0x77, 0x79, 0x7a, 255),
+            Concrete = new Color32(0xa6, 0xa3, 0x9b, 255), ConcreteDark = new Color32(0x6a, 0x68, 0x63, 255);
+        /// <summary>A registered barrier is placed on a road whose centre line is this near (m); NVDB's line runs along the median.</summary>
+        public const double DataReach = 12;
+        /// <summary>Barrier data sampled every this many metres.</summary>
+        public const double DataStep = 4;
+
+        /// <summary>A road that gets a central barrier where its carriageways are paired.</summary>
+        public static bool BarrierRoad(IReadOnlyDictionary<string, string> tags)
+            => tags != null && (tags.TryGetValue("highway", out var h) && h == "motorway" || tags.TryGetValue("motorroad", out var m) && m == "yes");
+
+        /// <summary>The barrier line: chains of (plan point, height) midway between paired carriageways, one chain per stretch.</summary>
+        public static List<List<(double2 p, float y)>> Lines(List<RoadPolyline> lines)
+        {
+            var result = new List<List<(double2, float)>>();
+            double minCos = math.cos(math.radians(RoadNetwork.PairMaxTurnDeg));
+            foreach (var L in lines)
+            {
+                if (L.Oneway == 0 || L.Roundabout || L.Samples == null || L.Samples.Count < 2 || !BarrierRoad(L.Tags)) continue;
+                var pts = new List<double2>(L.Samples.Count); foreach (var q in L.Samples) pts.Add(q.P);
+                List<(double2, float)> chain = null;
+                for (int i = 0; i < pts.Count; i++)
+                {
+                    var q = L.Samples[i];
+                    var dir = RoadNetwork.TrafficDir(pts, i, L.Oneway);
+                    RoadPolyline best = null; double bestD = double.PositiveInfinity; double2 foot = default; float footY = 0; bool footLayered = false;
+                    foreach (var M in lines)
+                    {
+                        if (M == L || M.Id == L.Id || M.Oneway == 0 || M.Samples == null || !RoadNetwork.PairedWays(L.Tags, M.Tags)) continue;
+                        for (int k = 0; k + 1 < M.Samples.Count; k++)
+                        {
+                            var a = M.Samples[k]; var b = M.Samples[k + 1]; var ab = b.P - a.P;
+                            double l2 = math.lengthsq(ab); if (l2 < 1e-9) continue;
+                            if (math.dot(dir, ab / math.sqrt(l2) * M.Oneway) > -minCos) continue;
+                            double tRaw = math.dot(q.P - a.P, ab) / l2;
+                            if (tRaw < -0.01 || tRaw > 1.01) continue;
+                            double t = math.saturate(tRaw); var c = a.P + ab * t; double d = math.distance(c, q.P);
+                            if (d < bestD) { bestD = d; best = M; foot = c; footY = math.lerp(a.RoadY, b.RoadY, (float)t); footLayered = a.Bridge || b.Bridge || a.Tunnel || b.Tunnel; }
+                        }
+                    }
+                    bool ok = best != null && bestD <= RoadNetwork.PairMaxGap && L.Id < best.Id   // one barrier per pair: the lower way id draws it
+                        && !q.Bridge && !q.Tunnel && !footLayered
+                        && bestD - L.Lanes.Half - best.Lanes.Half >= 2 * MinClear;
+                    var mid = (q.P + foot) / 2;
+                    if (ok && OtherRoadNear(lines, L, best, mid)) ok = false;
+                    if (!ok) { chain = null; continue; }
+                    float y = (q.RoadY + footY) / 2;
+                    if (chain != null && math.distance(chain[chain.Count - 1].Item1, mid) > MaxLink) chain = null;
+                    if (chain == null) { chain = new List<(double2, float)>(); result.Add(chain); }
+                    chain.Add((mid, y));
+                }
+            }
+            result.RemoveAll(c => c.Count < 2);
+            return result;
+        }
+
+        static bool OtherRoadNear(List<RoadPolyline> lines, RoadPolyline a, RoadPolyline b, double2 p)
+        {
+            foreach (var o in lines)
+            {
+                if (o.Id == a.Id || o.Id == b.Id || o.Samples == null) continue;
+                double reach = o.Lanes.Half + CrossingClear;
+                for (int k = 0; k + 1 < o.Samples.Count; k++)
+                {
+                    var s0 = o.Samples[k].P; var ab = o.Samples[k + 1].P - s0;
+                    double l2 = math.lengthsq(ab);
+                    double t = l2 < 1e-9 ? 0 : math.saturate(math.dot(p - s0, ab) / l2);
+                    if (math.distance(p, s0 + ab * t) <= reach) return true;
+                }
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// The registered barriers (<paramref name="rails"/>: <see cref="RoadSurfaceLine.Rail"/> lines) placed on the roads: each point
+        /// every <see cref="DataStep"/> m goes to the nearest road within <see cref="DataReach"/> m; on a paired carriageway it stands midway
+        /// to the other one (at least <see cref="DataLaneClear"/> m from each centre line: never on a lane), on a two-way road on its centre line, between the directions.
+        /// Not in tubes nor on twin decks (one deck for both directions carries it), broken where another road comes near (<see cref="CrossingClear"/>). <paramref name="kinds"/>: the
+        /// <see cref="RoadSurfaceLine.Rail"/> kind per chain.
+        /// </summary>
+        public static List<List<(double2 p, float y)>> FromData(List<RoadPolyline> lines, IReadOnlyList<RoadSurfaceLine> rails, out List<int> kinds)
+        {
+            var result = new List<List<(double2, float)>>(); kinds = new List<int>();
+            double minCos = math.cos(math.radians(RoadNetwork.PairMaxTurnDeg));
+            foreach (var rail in rails)
+            {
+                if (rail.Rail <= 0 || rail.Points.Count < 2) continue;
+                List<(double2, float)> chain = null;
+                for (int s = 0; s + 1 < rail.Points.Count; s++)
+                {
+                    double2 a0 = new double2(rail.Points[s].E, rail.Points[s].N), a1 = new double2(rail.Points[s + 1].E, rail.Points[s + 1].N);
+                    double len = math.distance(a0, a1); int steps = math.max(1, (int)math.ceil(len / DataStep));
+                    for (int k = s == 0 ? 0 : 1; k <= steps; k++)
+                    {
+                        var q = math.lerp(a0, a1, k / (double)steps);
+                        bool ok = Why(lines, q, minCos, out var at, out float y) == Reason.Drawn;
+                        if (!ok) { chain = null; continue; }
+                        if (chain != null && math.distance(chain[chain.Count - 1].Item1, at) > MaxLink) chain = null;
+                        if (chain == null) { chain = new List<(double2, float)>(); result.Add(chain); kinds.Add(rail.Rail); }
+                        chain.Add((at, y));
+                    }
+                }
+            }
+            for (int i = result.Count - 1; i >= 0; i--) if (result[i].Count < 2) { result.RemoveAt(i); kinds.RemoveAt(i); }
+            return result;
+        }
+
+        /// <summary>Where a registered barrier point <paramref name="q"/> stands: see <see cref="FromData"/>.</summary>
+        /// <summary>Why a registered barrier point is drawn or not (<see cref="Why"/>; the -previewPairs survey counts them).</summary>
+        public enum Reason { Drawn, NoRoad, Layered, NoPair, NoRoom, CrossRoad }
+
+        /// <summary>Where a registered barrier point stands (<paramref name="at"/>, <paramref name="y"/>), or why it is not drawn.</summary>
+        public static Reason Why(List<RoadPolyline> lines, double2 q, double minCos, out double2 at, out float y)
+        {
+            var r = Place(lines, q, minCos, out at, out y, out var host, out var other);
+            if (r == Reason.Drawn && OtherRoadNear(lines, host, other ?? host, at)) return Reason.CrossRoad;
+            return r;
+        }
+
+        static Reason Place(List<RoadPolyline> lines, double2 q, double minCos, out double2 at, out float y, out RoadPolyline host, out RoadPolyline other)
+        {
+            at = q; y = 0; host = null; other = null;
+            double best = DataReach; double2 foot = default; float fy = 0; int fk = 0; bool layered = false, deck = false;
+            foreach (var l in lines)
+            {
+                if (l.Samples == null || l.Roundabout) continue;
+                for (int k = 0; k + 1 < l.Samples.Count; k++)
+                {
+                    var a = l.Samples[k]; var b = l.Samples[k + 1]; var ab = b.P - a.P; double l2 = math.lengthsq(ab); if (l2 < 1e-9) continue;
+                    double t = math.saturate(math.dot(q - a.P, ab) / l2); var c = a.P + ab * t; double d = math.distance(c, q);
+                    if (d < best) { best = d; host = l; foot = c; fy = math.lerp(a.RoadY, b.RoadY, (float)t); fk = k; layered = a.Tunnel || b.Tunnel; deck = a.Bridge || b.Bridge; }
+                }
+            }
+            if (host == null) return Reason.NoRoad;
+            if (layered) return Reason.Layered;
+            if (host.Oneway == 0) { at = foot; y = fy; return Reason.Drawn; }   // also on a deck: one deck for both directions
+            if (deck) return Reason.Layered;   // twin decks: each has its own rails   // one way for both directions: the barrier between them, on the centre line
+            // A carriageway: midway to its pair.
+            var pts = new List<double2>(host.Samples.Count); foreach (var s in host.Samples) pts.Add(s.P);
+            var dir = RoadNetwork.TrafficDir(pts, fk, host.Oneway);
+            double bd = RoadNetwork.PairMaxGap; double2 of = default; float oy = 0;
+            foreach (var m in lines)
+            {
+                if (m == host || m.Id == host.Id || m.Oneway == 0 || m.Samples == null || !RoadNetwork.PairedWays(host.Tags, m.Tags)) continue;
+                for (int k = 0; k + 1 < m.Samples.Count; k++)
+                {
+                    var a = m.Samples[k]; var b = m.Samples[k + 1]; var ab = b.P - a.P; double l2 = math.lengthsq(ab); if (l2 < 1e-9) continue;
+                    if (math.dot(dir, ab / math.sqrt(l2) * m.Oneway) > -minCos) continue;
+                    double t = math.saturate(math.dot(foot - a.P, ab) / l2); var c = a.P + ab * t; double d = math.distance(c, foot);
+                    if (d < bd) { bd = d; other = m; of = c; oy = math.lerp(a.RoadY, b.RoadY, (float)t); if (a.Bridge || b.Bridge || a.Tunnel || b.Tunnel) layered = true; }
+                }
+            }
+            if (other == null) return Reason.NoPair;
+            if (layered) return Reason.Layered;
+            if (bd < 2 * DataLaneClear) return Reason.NoRoom;
+            at = (foot + of) / 2; y = (fy + oy) / 2;
+            return Reason.Drawn;
+        }
+
+        /// <summary>Metres of barrier in <paramref name="chains"/> owned by the tile (<see cref="RibbonMesh.Owns"/>).</summary>
+        public static float Metres(List<List<(double2 p, float y)>> chains, Bounds25833? own = null)
+        {
+            float m = 0;
+            foreach (var c in chains)
+                for (int i = 0; i + 1 < c.Count; i++)
+                    if (RibbonMesh.Owns(own, (c[i].p + c[i + 1].p) / 2)) m += (float)math.distance(c[i].p, c[i + 1].p);
+            return m;
+        }
+
+        /// <summary>Drawn mesh (null: no barrier) and the solid band for a MeshCollider, in metres from <paramref name="origin"/>.</summary>
+        /// <summary>
+        /// Drawn mesh (null: no barrier) and the solid band for a MeshCollider, in metres from <paramref name="origin"/>: from the registered
+        /// barriers when <paramref name="surfaces"/> holds them (<see cref="RoadSurfaceLine.RailsKnown"/>), else the default rule.
+        /// <paramref name="segments"/>: each drawn piece (for the survey).
+        /// </summary>
+        public static Mesh Build(List<RoadPolyline> lines, IReadOnlyList<RoadSurfaceLine> surfaces, Utm33 origin, out Mesh collider, out float metres,
+            out List<(double2 a, double2 b)> segments, Bounds25833? own = null)
+        {
+            List<List<(double2 p, float y)>> chains; List<int> kinds = null;
+            bool known = false;
+            if (surfaces != null) foreach (var l in surfaces) if (l.Rail == RoadSurfaceLine.RailsKnown) { known = true; break; }
+            if (!Enabled) chains = new List<List<(double2 p, float y)>>();
+            else if (known) chains = FromData(lines, surfaces, out kinds);
+            else chains = Lines(lines);
+            var draw = new BridgeMesh.Buf(); var solid = new BridgeMesh.Buf();
+            var o = new double2(origin.E, origin.N);
+            metres = 0; segments = new List<(double2, double2)>();
+            for (int ci = 0; ci < chains.Count; ci++)
+            {
+                var c = chains[ci]; bool concrete = kinds != null && kinds[ci] == RoadSurfaceLine.RailConcrete;
+                for (int i = 0; i + 1 < c.Count; i++)
+                {
+                    if (!RibbonMesh.Owns(own, (c[i].p + c[i + 1].p) / 2)) continue;
+                    float2 pa = (float2)(c[i].p - o), pb = (float2)(c[i + 1].p - o);
+                    float len = math.distance(pa, pb); if (len < 1e-3f) continue;
+                    metres += len; segments.Add((c[i].p, c[i + 1].p));
+                    float2 seg = (pb - pa) / len, mid = (pa + pb) / 2;
+                    float ya = c[i].y + RoadConstants.RoadLift, yb = c[i + 1].y + RoadConstants.RoadLift, ym = (ya + yb) / 2;
+                    if (concrete)
+                    {
+                        // A concrete barrier (New Jersey profile, simplified): a wide foot and a narrower top.
+                        draw.Box(new float3(mid.x, ym + 0.2f, mid.y), seg, len / 2 + 0.01f, 0.3f, 0.2f, Concrete, ConcreteDark);
+                        draw.Box(new float3(mid.x, ym + 0.6f, mid.y), seg, len / 2 + 0.01f, 0.12f, 0.21f, Concrete, ConcreteDark);
+                    }
+                    else
+                    {
+                        // Two-sided steel rail (a beam each side of the posts) and a post at each station.
+                        for (int side = -1; side <= 1; side += 2)
+                        {
+                            float2 r = mid + new float2(-seg.y, seg.x) * (0.1f * side);
+                            draw.Box(new float3(r.x, ym + RailHeight - 0.15f, r.y), seg, len / 2 + 0.02f, 0.04f, 0.15f, Rail, Rail);
+                        }
+                        draw.Box(new float3(pa.x, ya + RailHeight / 2, pa.y), seg, 0.05f, 0.06f, RailHeight / 2 + 0.3f, Post, Post);
+                    }
+                    float y0 = ym - 0.4f, y1 = ym + RailHeight + 0.4f;
+                    solid.Box(new float3(mid.x, (y0 + y1) / 2, mid.y), seg, len / 2 + 0.2f, concrete ? 0.3f : 0.2f, (y1 - y0) / 2, Post, Post);
+                }
+            }
+            collider = null;
+            if (draw.V.Count == 0) return null;
+            collider = BridgeMesh.ToMesh(solid, "MedianSolid");
+            return BridgeMesh.ToMesh(draw, "Median");
+        }
+    }
+}

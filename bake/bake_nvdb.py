@@ -245,7 +245,12 @@ def main():
     import shutil, zlib
     os.makedirs(os.path.join(a.out, "dict"), exist_ok=True)
     dict_bytes = 0
+    # Only the dictionaries of the layers just joined (nvdb<type> with pieces): the work folder also holds other bakes' dictionaries
+    # (roads, osm*, nvdb343 from bake_global), and copying an older one over the bundle's broke every road cell (2026-12-15).
+    joined = {"nvdb" + os.path.basename(d) for d in glob.glob(os.path.join(a.work, "pieces", "*"))}
     for f in glob.glob(os.path.join(a.work, "dict", "*.json")):
+        if os.path.basename(f)[:-5] not in joined:
+            continue
         shutil.copy(f, os.path.join(a.out, "dict", os.path.basename(f)))
         dict_bytes += len(zlib.compress(open(f, "rb").read(), 9))
     print(f"{n} cells, {total / 1e6:.1f} MB, dictionaries {dict_bytes / 1e6:.2f} MB packed")

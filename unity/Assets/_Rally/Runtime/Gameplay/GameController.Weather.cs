@@ -9,10 +9,11 @@ namespace Rally.Gameplay
 {
     /// <summary>
     /// Weather (plan_20261209_seasons_daylight_weather, phase 2, item 6 "clouds"): the WEATHER row of SETTINGS → TIME &amp; WEATHER
-    /// (LIVE, CLEAR, FEW CLOUDS, PARTLY CLOUDY, OVERCAST, FOG), the link's <c>&amp;w=</c> (wins over the saved choice in
+    /// (LIVE, CLEAR, FEW CLOUDS, PARTLY CLOUDY, OVERCAST, FOG, RAIN, SNOW), the link's <c>&amp;w=</c> (wins over the saved choice in
     /// localStorage <c>rally.weather</c>), and the MET Norway forecast at the start point (<see cref="MetForecast"/>), asked once per
     /// start area when LIVE and the scene's time is within the forecast's reach. The weather itself is resolved and drawn by
-    /// <see cref="Rally.Presentation.SkyAndTime"/> (clouds, light, fog); rain and snow are not drawn yet.
+    /// <see cref="Rally.Presentation.SkyAndTime"/> (clouds, light, fog); rain, sleet and snow fall around the camera
+    /// (<see cref="PrecipitationView"/>, tasks/plan_20261215_precipitation.md; debug link <c>&amp;precip=rain|sleet|snow[,mm/h]</c>).
     /// </summary>
     public sealed partial class GameController
     {
@@ -37,6 +38,8 @@ namespace Rally.Gameplay
             Sky.AirOff = AirLook.OffByQuery(query);            // debug: &atmo=0 draws the old sky and fog (A/B), &mist=0..1 forces the slope mist
             Sky.MistForced = AirLook.MistByQuery(query);
             PlacePlanes(query);                                // &planes=0|1|live (GameController.Weather.cs)
+            Sky.PrecipForced = Precipitation.FromQuery(query);   // debug: &precip=rain|sleet|snow[,mm/h] makes it fall whatever the weather
+            if (!Sky.TryGetComponent<PrecipitationView>(out _)) Sky.gameObject.AddComponent<PrecipitationView>();
             if (Style != null) Sky.BloomIntensity = Style.Bloom ? Style.BloomIntensity : 0f;   // the grade's bloom follows the style's
             if (forecastUrl != MetForecast.Url(Sky.LatitudeDeg, Sky.LongitudeDeg)) Sky.Forecast = null;   // the last stage's place
             EnsureForecast();
@@ -62,6 +65,9 @@ namespace Rally.Gameplay
                 _ => "planes: generated",
             });
         }
+
+        /// <summary>The debug window's precipitation line (Presentation/PrecipitationView).</summary>
+        string PrecipDebug() => Sky != null && Sky.TryGetComponent<PrecipitationView>(out var v) ? v.Describe() : "";
 
         /// <summary>The debug window's planes line (Presentation/AirTrafficView).</summary>
         string PlanesDebug() => Sky != null && Sky.TryGetComponent<AirTrafficView>(out var v) ? v.Describe() : "";
@@ -108,13 +114,13 @@ namespace Rally.Gameplay
 
         /// <summary>The log line: "LIVE · 7/8 CLOUD, -2 °C (cloud 87 %: low 49, mid 57, high 0; fog 0 %)".</summary>
         string WeatherSummary(in WeatherState w) => WeatherChoice.Summary(weatherMode, forecastStatus, w)
-            + FormattableString.Invariant($" (cloud {w.Cloud * 100:0} %: low {w.Low * 100:0}, mid {w.Mid * 100:0}, high {w.High * 100:0}; fog {w.Fog * 100:0} %{(w.PrecipMmH > 0 ? $"; {w.PrecipMmH:0.0} mm/h not drawn" : "")})");
+            + FormattableString.Invariant($" (cloud {w.Cloud * 100:0} %: low {w.Low * 100:0}, mid {w.Mid * 100:0}, high {w.High * 100:0}; fog {w.Fog * 100:0} %{(w.PrecipMmH > 0 ? $"; {w.PrecipMmH:0.0} mm/h, {Precipitation.Kind(w)} falling" : "")})");
 
         string WeatherNote()
         {
-            if (weatherMode != WeatherMode.Live) return "a fixed sky; LIVE follows the MET Norway forecast at the start";
+            if (weatherMode != WeatherMode.Live) return weatherMode == WeatherMode.Rain || weatherMode == WeatherMode.Snow ? "a fixed overcast sky with moderate rain or snow; LIVE follows the MET Norway forecast at the start" : "a fixed sky; LIVE follows the MET Norway forecast at the start";
             return Sky != null && Sky.WeatherTarget.Source == WeatherSource.Forecast
-                ? FormattableString.Invariant($"MET Norway forecast at the start: clouds, light and fog follow it{(Sky.WeatherTarget.PrecipMmH > 0.05f ? $" ({Sky.WeatherTarget.PrecipMmH:0.0} mm/h forecast; rain and snow are not drawn yet)" : "")}")
+                ? FormattableString.Invariant($"MET Norway forecast at the start: clouds, light and fog follow it{(Precipitation.Kind(Sky.WeatherTarget) != PrecipKind.None ? $" ({Precipitation.Kind(Sky.WeatherTarget).ToString().ToLowerInvariant()}, {Sky.WeatherTarget.PrecipMmH:0.0} mm/h)" : "")}")
                 : "outside the forecast (a date more than 10 days away, or offline): a typical dry sky for the season";
         }
     }

@@ -26,7 +26,8 @@ namespace Rally.Roads
     /// lamps are drawn by <see cref="TunnelMesh"/>, and the car drives on the tunnel floor (TileWorld.TunnelAt). An avalanche
     /// gallery is an ordinary graded and carved road with a roof drawn over it.
     /// <c>tunnel=building_passage</c> stays an open road: the house over it is already left out by the road clearance rule
-    /// (World.Buildings), so a tube there would stand alone in the street. <c>culvert</c> / <c>no</c> are no tunnels.
+    /// (World.Buildings), so a tube there would stand alone in the street; <c>covered</c> (a roof over a road in the open) likewise.
+    /// <c>culvert</c> / <c>no</c> are no tunnels.
     /// </summary>
     public static class Tunnels
     {
@@ -75,7 +76,9 @@ namespace Rally.Roads
             if (tags == null || !tags.TryGetValue("tunnel", out var t) || string.IsNullOrEmpty(t)) return TunnelKind.None;
             switch (t)
             {
-                case "no": case "culvert": case "building_passage": return TunnelKind.None;
+                // covered: a roof over a road in the open (a canopy, a building over a yard; Ringebu 2026-12-15, a service road under a
+                // roof drawn as a tube in the open) — an open road like building_passage.
+                case "no": case "culvert": case "building_passage": case "covered": return TunnelKind.None;
                 case "avalanche_protector": return TunnelKind.Gallery;
                 default: return TunnelKind.Tube;
             }

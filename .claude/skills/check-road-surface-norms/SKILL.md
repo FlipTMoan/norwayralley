@@ -117,8 +117,31 @@ too. Rules it taught:
 4. Re-run all EditMode tests; re-check the same spots in the browser (dev build, localhost:8091) and drive them.
 5. Record the place and the fix in `unity/README-world.md` (roads section); norm deviations go in a table there.
 
+## Car never under snow (owner rule, 2026-12-15)
+
+The car must never be hidden by or sink into drawn snow. On every drivable surface (road, shoulder, junction mouth and fillets,
+car park, bridge deck, frozen lake) drawn snow stands at most a few cm (5 cm) over the car's physical ground (`TileWorld.HeightAt`,
+the collider). Snowbanks (`RoadsideWinterLayer`, lifted by `Rally/Roadside`'s vertex shader), plowed piles and snow poles stand only
+outside road + shoulder (`RoadConstants.FlatHalf`) and off every other drivable surface (the layer's `onDrivable` check:
+`GameController.OnDrivable`). Off road, drawn snow depth must match how far the car sinks - today snow is colour only on the
+terrain, so the car rides on top; any future snow displacement (shader lift, snow mesh) must move the car's ground with it.
+Survey before "done" on any snow, bank, pole or road-edge change: `PreviewShots -previewSnow` (editor audit
+`Editor/PreviewSnow.cs`, add `-previewSnowShots` for the chase/seat shots too: samples every built bank at its worst lift against the car's ground on drivable surfaces) in the 13
+survey areas in January (`&t=2027-01-20T12:00`); `car_under_drawn_snow` and `on a drivable surface` (poles) must be 0. Test:
+`RoadsideWinterTests.CarNeverUnderDrawnSnow_BankRisesOnlyOutsideEveryDrivableSurface`. Note: a car that vanishes in summer too is
+a stacked road surface, not snow (`check-road-surface-norms`).
+
 ## Project rules
 
 Plans for non-trivial changes in `tasks/<name>_<yyyymmdd>.md`; lessons in `tasks/lessons.md`; docs (README.md,
 ARCHITECTURE.md, unity/README*.md, help text) updated with behaviour changes; tests before "done"; verify in the
 browser; never `git add -A`; push only when asked; one Unity batchmode process at a time (`flock ~/rally-bake/unity.lock`).
+
+## No holes in the ground (owner rule, 2026-12-15)
+
+No holes anywhere: an unknown height is NaN (skip, wait, or blend over what is known), never 0 ("the sea"); a carve is never
+deeper than the feature drawn in it and is always covered (water surface, road, tube); no gaps at tile/LOD seams. A river bed
+lowered under water must have that water drawn (a sloped river area is drawn down its valley, `Water.AddSloped`). Survey before
+"done" on any terrain, carve, water, road-ground or streaming change: `PreviewShots -previewPits` (`Editor/PreviewPits.cs`, writes
+`pits.txt`: drawn ground > 3 m under both the natural DTM and any water over it, outside tunnels, decks and road cut slopes) in the
+13 survey areas + the reported spots; `pits` must be 0.

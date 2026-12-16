@@ -221,7 +221,7 @@ namespace Rally.Core
             s.AmbientEquator = Grey(s.AmbientEquator, cl.Greying) * cl.Ambient;
             s.AmbientGround = Grey(s.AmbientGround, cl.Greying * 0.5f) * cl.Ambient;
             s.FogColor = Grey(s.FogColor, cl.Greying) * Mathf.Lerp(1f, 0.85f, cl.Blocking);
-            s.FogDensityScale = 1f + FogThickening * Mathf.Clamp01(weather.Fog) + 0.25f * Mathf.Clamp01(weather.Low);
+            s.FogDensityScale = 1f + FogThickening * Mathf.Clamp01(weather.Fog) + 0.25f * Mathf.Clamp01(weather.Low) + Precipitation.FogThickening(weather);   // rain and snow shorten the view (0 when dry)
             s.Reflection *= cl.Ambient;
             s.ExposureEv += cl.ExposureShift;
             s.NightExposure = Mathf.Clamp((13f - s.ExposureEv) * 0.2f, 0f, MaxPostExposure);

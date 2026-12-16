@@ -504,3 +504,33 @@ portal graded > 1.5 m under the natural ground) 13 areas + Ål 12 804 → 11 539
 under decks where the DTM is above the road — the metric needs a filter before it can be a 0-gate (not done).
 Tests: `TunnelTests.ShortTube_GroundRisingPastThePortal_PortalStaysOnItsGround`, `UnderpassUnderARailway_OnFlatGround_DrawnOpen_OnAnEmbankment_KeepsItsTube`,
 `RoadTypeTests.RailwayBedBesideGroundNotReadYet_StaysOnTheKnownGround`. No data re-bake needed.
+
+## 14. Lillehammer crossings review (2026-12-15)
+
+Owner spots: pipe under the E6 (61.09189, 10.43352), E6 bridge "should be at road level" (61.11643, 10.44596), untagged crossing
+"should get a bridge" (61.14674, 10.41354), piers in the road / two roads on top of each other (61.15621, 10.41110), Tromsa bru
+blocked (61.45330, 10.18460), "strange tunnel element" at Circle K Ringebu (61.52920, 10.14504).
+Causes and fixes (RoadNetwork, Bridges, BridgeMesh, RoadGraph, Tunnels):
+1. Tube roof set from the over-road's natural ground; the trunk fit ran 1.5 m under it → `UnderpassCrowns` lifts the over-road's
+   fitted samples to crown + UnderpassRoof (second fit, like ties). (A cap of tubes under tagged decks was tried and dropped:
+   it pulled the Stabekk lid floor off NVDB's surveyed height.)
+2. Deck split into 4 ways graded per way (KeepHeadroom on one way only) → `DeckChain` grades end-to-end bridge ways as one deck.
+3. Shallow crossings: headroom reach now covers the deck's own width (`UnderPasses(..., selfHalf)`, decks only); pier walls turn
+   parallel to the road under the span (`Bridges.PierAxis/PierLength`, `RoadSample.PierAxis`, drawn by BridgeMesh); pier test
+   uses the drawn width; untagged spans (water, DryCore) now avoid roads under them too.
+4. Overlapping decks: kerbs/rails skipped where they stand on another road at its height (BridgeMesh `OnOtherRoad`).
+5. `tunnel=covered` → open road (Tunnels.KindOf).
+6. `DryCore` (untagged road over a road where the ground has banks ≥ 3 m within 80 m) — fires in the test, not at spot 3: the
+   region's road ground there is smoothed (banks 2.5 m over 80 m; the 1 m DTM shows 5–6 m). Open: needs the fine DTM.
+Per-crossing check (scratchpad `pipe/tools/PreviewTunnels.cs` CrossAudit → cross.txt): every road–road crossing without a junction
+node within 25 m classified from tags/layers/DTM banks: MISSING_SEP, CROWN, LOW_HEADROOM, GRADE_STEP, UNSUPPORTED_SEP; plus
+ROAD_ON_ROAD (surfaces 0.3 m–headroom apart over each other's band), PIER_ON_ROAD, BLOCKED_BY_BRIDGE (physics overlap of the
+Bridges colliders in the drive space), deck_steps. Not covered: road–rail/path/stream crossings.
+Small area (4 runs, R 3 km, ~10×10 km round Lillehammer, live bundle), HEAD c341718 → fix: CROWN 4 → 0, ROAD_ON_ROAD 7 → 5,
+deck step 3.5 m (Mesna) → gone, MISSING_SEP 2 → 2 (a tube under a tagged deck at 61.1300, 10.4449: open),
+GRADE_STEP 2 / UNSUPPORTED_SEP 1 unchanged (spot 3). Tromsa bru BLOCKED_BY_BRIDGE 13 → 0. Ringebu tube in the open 20 m → 0.
+The 13-area run with the crossing check is not done yet. No data re-bake needed.
+Tests: TunnelTests `BridgeSplitIntoWays_OverARoad_IsOneDeck_NoStepAtTheJoints`, `Underpass_UnderATrunkFittedUnderItsHump_RoadStaysOverTheCrown`,
+`UntaggedRoadOverARoad_GroundShowsTheBanks_GetsADeck_FlatGroundStaysAtGrade`, `BridgeOverARoadAtAShallowAngle_HeadroomOverTheWholeOverlap_NoPierOnTheRoad`,
+covered in `TunnelTags_…`; BridgeTests `OverlappingDecks_NoRailOrKerbOnTheOtherDecksLanes`. EditMode: World 556/556 after the last change
+(full suite 1277/1278 before it; the one failure, Stabekklokket, fixed by that change).

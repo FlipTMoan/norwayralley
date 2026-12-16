@@ -400,7 +400,7 @@ namespace Rally.World
                 var a = ring[i]; var c = ring[(i + 1) % n];
                 if (math.max(a.x, c.x) < lo.x || math.min(a.x, c.x) > hi.x || math.max(a.y, c.y) < lo.y || math.min(a.y, c.y) > hi.y) continue;
                 if (OnTileEdge(a.x, c.x, tileSize) || OnTileEdge(a.y, c.y, tileSize)) continue;
-                output.Add(new ShoreEdge { A = a + off, B = c + off, Level = lake.Level, Calm = calm });
+                output.Add(new ShoreEdge { A = a + off, B = c + off, Level = lake.LevelAt((a + c) * 0.5f), Calm = calm });
             }
         }
 

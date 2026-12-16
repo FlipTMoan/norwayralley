@@ -10,14 +10,16 @@ namespace Rally.Core
 
     /// <summary>
     /// The weather at one moment (plan_20261209_seasons_daylight_weather §4.4): cloud cover in total and by layer, fog,
-    /// precipitation, temperature and wind. Fractions are 0..1 (MET gives per cent). Precipitation is kept but not drawn yet
-    /// (no rain or snow rendering); the temperature is NaN where unknown (climate, presets).
+    /// precipitation, temperature and wind. Fractions are 0..1 (MET gives per cent). Precipitation is drawn as falling rain, sleet
+    /// or snow (Core/Precipitation, Presentation/PrecipitationView); the temperature is NaN where unknown (climate, presets).
     /// </summary>
     public struct WeatherState
     {
         public float Cloud, Low, Mid, High, Fog;
-        /// <summary>Precipitation in mm per hour (MET next_1_hours, or next_6_hours / 6). Stored only: nothing is drawn from it yet.</summary>
+        /// <summary>Precipitation in mm per hour (MET next_1_hours, or next_6_hours / 6); drawn by Presentation/PrecipitationView.</summary>
         public float PrecipMmH;
+        /// <summary>What the forecast's symbol says falls (MET symbol_code: rain, sleet, snow); None: the temperature decides (<see cref="Precipitation.Kind"/>).</summary>
+        public PrecipKind Phase;
         public float TempC;
         /// <summary>Relative humidity 0..1 at 2 m (MET relative_humidity); NaN where unknown (climate, presets). Read by Core/GroundFog.</summary>
         public float Humidity;
@@ -45,7 +47,7 @@ namespace Rally.Core
                 TempC = float.IsNaN(a.TempC) ? b.TempC : float.IsNaN(b.TempC) ? a.TempC : Mathf.Lerp(a.TempC, b.TempC, t),
                 Humidity = float.IsNaN(a.Humidity) ? b.Humidity : float.IsNaN(b.Humidity) ? a.Humidity : Mathf.Lerp(a.Humidity, b.Humidity, t),
                 WindMs = Mathf.Lerp(a.WindMs, b.WindMs, t), WindFromDeg = Mathf.Repeat(Mathf.LerpAngle(a.WindFromDeg, b.WindFromDeg, t), 360f),
-                Source = t < 0.5f ? a.Source : b.Source,
+                Source = t < 0.5f ? a.Source : b.Source, Phase = t < 0.5f ? a.Phase : b.Phase,
             };
         }
     }
@@ -90,7 +92,7 @@ namespace Rally.Core
     }
 
     /// <summary>The WEATHER setting: the live forecast, or a fixed sky the player picks.</summary>
-    public enum WeatherMode : byte { Live, Clear, Few, Partly, Overcast, Fog }
+    public enum WeatherMode : byte { Live, Clear, Few, Partly, Overcast, Fog, Rain, Snow }
 
     /// <summary>Where the live forecast stands (for the settings row and the log).</summary>
     public enum ForecastStatus : byte { None, Loading, Ready, Failed }
@@ -114,10 +116,12 @@ namespace Rally.Core
             WeatherMode.Partly => "PARTLY CLOUDY",
             WeatherMode.Overcast => "OVERCAST",
             WeatherMode.Fog => "FOG",
+            WeatherMode.Rain => "RAIN",
+            WeatherMode.Snow => "SNOW",
             _ => "LIVE",
         };
 
-        /// <summary>The share-link / stored value: live, clear, few, partly, overcast, fog.</summary>
+        /// <summary>The share-link / stored value: live, clear, few, partly, overcast, fog, rain, snow.</summary>
         public static string ToQuery(WeatherMode m) => m.ToString().ToLowerInvariant();
 
         /// <summary>A link or stored value (also "partlycloudy", "partly-cloudy", "cloudy", "sun", "fair"), or null.</summary>
@@ -131,6 +135,8 @@ namespace Rally.Core
                 case "partly": case "partlycloudy": return WeatherMode.Partly;
                 case "overcast": case "cloudy": return WeatherMode.Overcast;
                 case "fog": case "foggy": return WeatherMode.Fog;
+                case "rain": case "rainy": return WeatherMode.Rain;
+                case "snow": case "snowy": case "snowfall": return WeatherMode.Snow;
                 default: return null;
             }
         }
@@ -158,10 +164,10 @@ namespace Rally.Core
         /// <summary>A link's choice wins over the saved one; neither: LIVE.</summary>
         public static WeatherMode Pick(string query, string saved) => FromQuery(query) ?? Parse(saved) ?? WeatherMode.Live;
 
-        /// <summary>The next value on the WEATHER button (dir ±1): LIVE → CLEAR → FEW CLOUDS → PARTLY CLOUDY → OVERCAST → FOG → LIVE.</summary>
+        /// <summary>The next value on the WEATHER button (dir ±1): LIVE → CLEAR → FEW CLOUDS → PARTLY CLOUDY → OVERCAST → FOG → RAIN → SNOW → LIVE.</summary>
         public static WeatherMode Next(WeatherMode m, int dir = 1)
         {
-            int n = (int)WeatherMode.Fog + 1;
+            int n = (int)WeatherMode.Snow + 1;
             return (WeatherMode)((((int)m + dir) % n + n) % n);
         }
 
@@ -176,6 +182,9 @@ namespace Rally.Core
             WeatherMode.Partly => WeatherState.Layers(0.30f, 0.10f, 0.25f, 0f, WeatherSource.Chosen),
             WeatherMode.Overcast => WeatherState.Layers(0.97f, 0.70f, 0.30f, 0f, WeatherSource.Chosen, 4f),
             WeatherMode.Fog => WeatherState.Layers(1f, 0.30f, 0f, 1f, WeatherSource.Chosen, 1f),
+            // Moderate rain (2.5 mm/h) and moderate snow (1.2 mm/h water, ~1.5 cm/h) under a closed deck, a breeze from the south-west.
+            WeatherMode.Rain => Precipitation.Force(WeatherState.Layers(0.97f, 0.70f, 0.30f, 0f, WeatherSource.Chosen, 5f), PrecipKind.Rain, 2.5f),
+            WeatherMode.Snow => Precipitation.Force(WeatherState.Layers(0.97f, 0.70f, 0.30f, 0f, WeatherSource.Chosen, 3f), PrecipKind.Snow, 1.2f),
             _ => WeatherState.Layers(0f, 0f, 0f, 0f, WeatherSource.Chosen, 2f),
         };
 
@@ -200,6 +209,8 @@ namespace Rally.Core
                 var s = string.Format(CultureInfo.InvariantCulture, "LIVE · {0}/8 CLOUD", w.Oktas);
                 if (!float.IsNaN(w.TempC)) s += string.Format(CultureInfo.InvariantCulture, ", {0:0} °C", w.TempC);
                 if (w.Fog >= 0.25f) s += ", FOG";
+                var k = Precipitation.Kind(w);
+                if (k != PrecipKind.None) s += string.Format(CultureInfo.InvariantCulture, ", {0} {1:0.0} MM/H", k.ToString().ToUpperInvariant(), w.PrecipMmH);
                 return s;
             }
             return status switch

@@ -89,6 +89,8 @@ namespace Rally.Editor
             signSurvey = Array.IndexOf(args, "-previewSigns") >= 0;
             Rally.Roads.Tunnels.NetworkTubes = Array.IndexOf(args, "-previewOldTubes") < 0;   // A/B: every tube way graded alone (before 2026-12-09)
             crossingRadius = Array.IndexOf(args, "-previewCrossings") >= 0 ? (float.TryParse(Arg(args, "-previewCrossings"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var cr) ? cr : 1200f) : 0f;
+            pitSurvey = Array.IndexOf(args, "-previewPits") >= 0;   // PreviewPits.cs: no holes in the ground (2026-12-15)
+            snowSurvey = Array.IndexOf(args, "-previewSnow") >= 0; snowShots = Array.IndexOf(args, "-previewSnowShots") >= 0; if (Array.IndexOf(args, "-previewDipped") >= 0) Rally.Vehicle.CarEffects.HighBeamAllowed = false;   // PreviewSnow.cs: car never under drawn snow (2026-12-15)
             contSpotsFile = Arg(args, "-previewContSpots");
             joinSpotsFile = Arg(args, "-previewJoinSpots");
             if (continuity) HookJunctions();
@@ -108,6 +110,7 @@ namespace Rally.Editor
             StreamArgs(args);
             HairpinArgs(args);
             ProfileArgs(args);   // PreviewProfile.cs
+            PairArgs(args);   // PreviewPairs.cs
             EmbankArgs(args);   // PreviewEmbank.cs
             GpuCaps.ForceNoCompute = noCompute;   // the WebGL 2 path: CPU scatter, RenderMeshInstanced
             outDir = Arg(args, "-previewOut") ?? Path.GetFullPath("Logs/preview");
@@ -164,12 +167,14 @@ namespace Rally.Editor
                         if (roadDebug) RoadReport();
                         if (hairpinProbe != null) { HairpinProbe(); Finish(0); return; }   // -previewHairpin: the take-off probe only
                         if (minorSurvey) { MinorRoadReport(); Finish(0); return; }   // -previewMinor: the speed survey only
+                        if (pitSurvey) { PitAudit(); if (lookSpots == null && poseSpec == null && carAtSpec == null) { Finish(0); return; } }   // -previewPits
+                        if (snowSurvey) { SnowAudit(); if (!snowShots && lookSpots == null && poseSpec == null && carAtSpec == null) { Finish(0); return; } }   // -previewSnow [-previewSnowShots]
                         if (crossingRadius > 0) { CrossingReport(); if (lookSpots == null && poseSpec == null && carAtSpec == null) { Finish(0); return; } }   // -previewCrossings: the crossing survey (PreviewCrossings.cs)
                         if (driveSecs > 0) { cam = game.MainCamera != null ? game.MainCamera : Camera.main; BenchPlan(); benchPoses.Clear(); step = 10; return; }   // -previewDrive: no shots, just the drive
                         if (mud) { MudPlan(); step = 30; return; }   // -previewMud: launches on each surface, no other shots
                         if (continuity) { step = 50; return; }   // -previewContinuity: the road survey once the overlays are in
                         if (signSurvey) { step = 50; return; }   // -previewSigns: the sign post survey once the overlays are in
-                        if (profileSurvey) { step = 50; return; }   // -previewProfile: the long-section survey once the overlays are in (PreviewProfile.cs)
+                        if (profileSurvey || pairSurvey) { step = 50; return; }   // -previewProfile: the long-section survey once the overlays are in (PreviewProfile.cs)
                         if (tyreSurvey) { step = 50; return; }   // -previewTyres: the tyre / drawn road survey once the overlays are in
                         if (embankSurvey) { step = 50; return; }   // -previewEmbank: the road body survey once the overlays are in (PreviewEmbank.cs)
                         Plan();
@@ -387,6 +392,7 @@ namespace Rally.Editor
             if (stageSpec != null) { StageShots(rig); game.StartEngine(); return; }
             if (timesSpec != null) { TimeShots(rig, c, fwd); return; }
             if (damageShots) { DamageShots(); return; }
+            if (pairSurvey) { PairReport(); if (!profileSurvey && poseSpec == null) { Finish(0); return; } }   // PreviewPairs.cs
             if (lookSpots != null || poseSpec != null || carAtSpec != null) { if (lookSpots != null) LookShots(lookSpots); PoseShots(rig); return; }
             if (seams) { SeamReport(); return; }
             if (continuity) { ContinuityReport(); return; }
@@ -945,7 +951,7 @@ namespace Rally.Editor
             for (int s = 0; s < set.Prototypes.Length; s++)
             {
                 var p = set.Prototypes[s];
-                var mesh = lod < 3 ? p.Lods[lod] : p.Billboard;
+                var mesh = lod < 3 ? (p.Lods != null && p.Lods.Length > 0 ? p.Lods[math.min(lod, p.Lods.Length - 1)] : null) : p.Billboard;
                 var mat = lod < 3 ? p.Material : p.BillboardMaterial;
                 var go = new GameObject("lineup " + p.Name);
                 go.transform.position = origin + new Vector3(x, 0, 0);
@@ -954,7 +960,7 @@ namespace Rally.Editor
                 var mr = go.AddComponent<MeshRenderer>();
                 mr.sharedMaterial = mat;
                 lineup.Add(go);
-                x += gap[s] + (s + 1 < gap.Length ? gap[s + 1] : 0) * 0.5f;
+                x += gap[math.min(s, gap.Length - 1)] + (s + 1 < gap.Length ? gap[s + 1] : 0) * 0.5f;   // (more species than gaps: the last gap again)
             }
             cam.transform.position = origin + new Vector3(-4, 9, -48);
             cam.transform.rotation = Quaternion.LookRotation(new Vector3(0, 6, 0) + origin - cam.transform.position);

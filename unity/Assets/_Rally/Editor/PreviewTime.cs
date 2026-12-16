@@ -8,7 +8,7 @@ namespace Rally.Editor
 {
     /// <summary>
     /// <c>-previewTimes "NAME=TIME;…"</c> (TIME as the TIME menu or a share link takes it: 2026-12-09T12:10, dusk, night …): the
-    /// same views of the start (chase, the seat, a look ahead along the road) at each time of day, the light set through the
+    /// same views of the start (chase, the driver's seat, a look ahead along the road) at each time of day, the light set through the
     /// game's own <see cref="SkyAndTime.Choose"/>. Phase 1 of plan_20261209_seasons_daylight_weather (noon, golden hour, dusk, night).
     /// </summary>
     public static partial class PreviewShots
@@ -34,7 +34,8 @@ namespace Rally.Editor
                     if (rig != null) { rig.enabled = true; }
                 }));
                 shots.Enqueue(($"20_{n}_chase", () => { }));
-                shots.Enqueue(($"20_{n}_ahead", () => { if (rig != null) rig.enabled = false; Look(c.xz + fwd * 3f, 1.1f, c.xz + fwd * 60f, 0.3f); }));
+                shots.Enqueue(($"20_{n}_seat", () => { if (rig != null) rig.CurrentMode = CameraRig.Mode.Seat; }));   // the driver's seat (rain and snow seen from the cabin)
+                shots.Enqueue(($"20_{n}_ahead", () => { if (rig != null) { rig.CurrentMode = CameraRig.Mode.Chase; rig.enabled = false; } Look(c.xz + fwd * 3f, 1.1f, c.xz + fwd * 60f, 0.3f); }));
                 shots.Enqueue(($"20_{n}_wide", () => { if (rig != null) rig.enabled = false; Look(c.xz - fwd * 40f, 25f, c.xz + fwd * 400f, 0f); }));
                 // The night sky: north, 40° up (Polaris at the latitude's height, the Plough, Cassiopeia), and towards the moon.
                 shots.Enqueue(($"20_{n}_north", () => { if (rig != null) rig.enabled = false; LookSky(c.xz, SceneLook.Direction(40f, 0f)); }));

@@ -223,6 +223,38 @@ namespace Rally.Tests.World
             finally { world.Dispose(); }
         }
 
+        /// <summary>
+        /// Fåvang, Tromsa bru (owner 2026-12-15: "wrongly constructed, and road is blocked"): two link decks merge into the E6's deck,
+        /// their decks overlapping. Each deck drew its kerb and rail (solid) along both edges, across the other decks' lanes. A deck's
+        /// kerb and rail are left out where they stand on another road at its height.
+        /// </summary>
+        [Test]
+        public void OverlappingDecks_NoRailOrKerbOnTheOtherDecksLanes()
+        {
+            RoadPolyline Deck(long id, float e)
+            {
+                var l = new RoadPolyline { Id = id, Lanes = new LaneSpec(3.5f, 0), Samples = new List<RoadSample>() };
+                for (int k = 0; k <= 12; k++) l.Samples.Add(new RoadSample { P = new double2(RoadE + e, SoundN + k * 5), RoadY = 110, S = k * 5, Bridge = true });
+                return l;
+            }
+            var lines = new List<RoadPolyline> { Deck(1, 0), Deck(2, 5) };
+            var origin = new Utm33(RoadE - 50, SoundN - 50);
+            var draw = BridgeMesh.Build(lines, origin, p => 100f, out var solid);
+            try
+            {
+                Assert.IsNotNull(solid);
+                float band = RoadConstants.FlatHalf(3.5f) - 0.5f, top = RoadConstants.DeckTop(110);
+                foreach (var v in solid.vertices)
+                {
+                    if (v.y < top + 0.2f || v.z < 55 || v.z > 105) continue;   // rail height, away from the deck ends
+                    float x = v.x - 50;
+                    Assert.Greater(math.abs(x - 0), band, $"a solid on deck 1's lanes at x {x:0.00}");
+                    Assert.Greater(math.abs(x - 5), band, $"a solid on deck 2's lanes at x {x:0.00}");
+                }
+            }
+            finally { UnityEngine.Object.DestroyImmediate(draw); UnityEngine.Object.DestroyImmediate(solid); }
+        }
+
         [Test]
         public void QuayRoad_OverTheDtmSea_IsNoBridge_AndIsGradedAboveTheSeaPlane()
         {

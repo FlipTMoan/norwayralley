@@ -16,6 +16,8 @@ namespace Rally.Roads
         public bool Covered;
         /// <summary>On a bridge span (its two end samples are the abutments on the banks); <see cref="Pier"/>: a pier stands under it.</summary>
         public bool Bridge, Pier;
+        /// <summary>A pier's wall direction (Bridges.PierAxis); zero: across the deck.</summary>
+        public float2 PierAxis;
         /// <summary>In a road tunnel (<see cref="Tunnels"/>), under an avalanche gallery's roof; <see cref="Portal"/>: an end of either (a way end, not a tile cut).</summary>
         public bool Tunnel, Gallery, Portal;
         /// <summary>A way's first or last node (not a tile cut, not a closed way's joint): past it the road goes on as another way, or not at all.</summary>
@@ -55,6 +57,8 @@ namespace Rally.Roads
         /// <summary>How the surface is drawn (<see cref="RoadMarkings.StyleOf"/>): <see cref="RoadMarkings.PlainBit"/> no lines or wheel tracks (a
         /// pedestrian street), <see cref="RoadMarkings.SettsBit"/> setts / paving stones; ORed into the marking code Rally/Road reads.</summary>
         public int Style;
+        /// <summary>The OSM way's tags (paired carriageways and their central barrier: <see cref="MedianBarrier"/>).</summary>
+        public Dictionary<string, string> Tags;
     }
 
     /// <summary>A junction polygon as the car's ground and the carve need it (from <see cref="RibbonMesh.LastJunctionSurfaces"/>, the tile
@@ -451,6 +455,9 @@ namespace Rally.Roads
         /// <paramref name="ground"/> and <paramref name="wet"/> (tests, and the game when a region's answer is missing): the data must
         /// then hold every way of that region, as a region answer does.
         /// </summary>
+        /// <summary>The NVDB surface answer a tile was graded with (null: none).</summary>
+        public IReadOnlyList<RoadSurfaceLine> SurfacesFor(TileKey key) => inputs.TryGetValue(key, out var i) ? i.surfaces : null;
+
         public List<RoadPolyline> SetTile(TileKey key, RoadGraphData data, Func<Utm33, float> ground, IReadOnlyList<RoadSurfaceLine> surfaces = null, Func<double2, bool> wet = null)
         {
             var lines = new List<RoadPolyline>();
@@ -576,7 +583,7 @@ namespace Rally.Roads
                             if (shared != null)
                                 foreach (var (nk, ns) in shared)
                                     if (ns >= run[0].S - 0.01f && ns <= run[run.Count - 1].S + 0.01f) (runNodes ??= new List<(long, float)>(2)).Add((nk, ns));
-                            var line = new RoadPolyline { Id = way.Id, Name = name, Kind = kind, Lanes = runLanes, Paved = runPaved, Samples = run, Length = run[run.Count - 1].S - run[0].S, WayLength = wayLength, Nodes = runNodes, Kmh = kmh, Oneway = oneway, Roundabout = ring, Style = RoadMarkings.StyleOf(way.Tags, runPaved) };
+                            var line = new RoadPolyline { Id = way.Id, Name = name, Kind = kind, Lanes = runLanes, Paved = runPaved, Samples = run, Length = run[run.Count - 1].S - run[0].S, WayLength = wayLength, Nodes = runNodes, Kmh = kmh, Oneway = oneway, Roundabout = ring, Style = RoadMarkings.StyleOf(way.Tags, runPaved), Tags = way.Tags };
                             lines.Add(line);
                             for (int k = 0; k + 1 < run.Count; k++)
                             {
@@ -636,6 +643,7 @@ namespace Rally.Roads
                             Portal = pc.Tunnel != TunnelKind.None && (i == 0 && pc.StartsWayEnd && !pc.JointStart || i == n - 1 && pc.EndsWayEnd && !pc.JointEnd),
                             WayEnd = !closed && (i == 0 && pc.StartsWayEnd || i == n - 1 && pc.EndsWayEnd),
                             ShortSight = sight != null && sight[i], Bank = pc.Bank != null ? pc.Bank[i] : 0f, Depth = pc.Depth != null ? pc.Depth[i] : 0f,
+                            PierAxis = pc.PierAxis != null ? (float2)pc.PierAxis[i] : float2.zero,
                         });
                         runSource.Add(source[i]);
                         runWidthSource.Add(widthSource[i]);
@@ -1135,7 +1143,7 @@ namespace Rally.Roads
         /// samples, <paramref name="wetAt"/> which samples are over water (for the deck clearance).
         /// </summary>
         internal static List<BridgeSpan> FindBridges(RoadWay way, LaneSpec spec, List<double2> samples, Func<Utm33, float> ground, Func<double2, bool> wet,
-            bool[] bridge, bool[] pier, out double[] along, out bool[] wetAt)
+            bool[] bridge, bool[] pier, out double[] along, out bool[] wetAt, Func<double[], bool[]> dryCore = null, Func<int, bool> blocked = null)
         {
             int n = samples.Count;
             along = new double[n];
@@ -1147,10 +1155,14 @@ namespace Rally.Roads
                 core = new bool[n];
                 for (int i = 0; i < n; i++) { core[i] = true; if (wet != null) wetAt[i] = wet(samples[i]); }
             }
-            else if (wet != null && !Bridges.IsFord(way.Tags))
-                core = Bridges.WetCore(samples, along, wet, spec.Cut + 4, p => ground(new Utm33(p.x, p.y)), wetAt);
-            else return new List<BridgeSpan>();
-            return Bridges.MarkSpans(along, core, bridge, pier);
+            else
+            {
+                core = wet != null && !Bridges.IsFord(way.Tags) ? Bridges.WetCore(samples, along, wet, spec.Cut + 4, p => ground(new Utm33(p.x, p.y)), wetAt) : new bool[n];
+                // Over another road with no bridge tag, where the ground says the road passes over it (RoadNetwork.DryCore).
+                var dry = dryCore?.Invoke(along);
+                if (dry != null) for (int i = 0; i < n; i++) core[i] |= dry[i];
+            }
+            return Bridges.MarkSpans(along, core, bridge, pier, blocked);
         }
 
         /// <summary>A way's consecutive pieces (meeting where it crosses a region border) as one piece: one line through the border.</summary>
@@ -1163,7 +1175,7 @@ namespace Rally.Roads
                 Spec = first.Spec, Ring = first.Ring, StartsWayEnd = first.StartsWayEnd, EndsWayEnd = last.EndsWayEnd, SightKmh = first.SightKmh,
                 Points = new List<double2>(), Nodes = new List<(long, int)>(), Shared = new List<(long, int)>(), Min = first.Min, Max = first.Max,
             };
-            var h = new List<double>(); var s = new List<float>(); var cov = new List<bool>(); var br = new List<bool>(); var pr = new List<bool>(); var sight = new List<bool>(); var bank = new List<float>();
+            var h = new List<double>(); var s = new List<float>(); var cov = new List<bool>(); var br = new List<bool>(); var pr = new List<bool>(); var sight = new List<bool>(); var bank = new List<float>(); var axis = new List<double2>(); bool anyAxis = false;
             bool allSight = true;
             foreach (var pc in parts)
             {
@@ -1173,6 +1185,7 @@ namespace Rally.Roads
                     j.Points.Add(pc.Points[i]); h.Add(pc.Heights[i]); s.Add(pc.S[i]); cov.Add(pc.Covered[i]); br.Add(pc.Bridge[i]); pr.Add(pc.Pier[i]);
                     sight.Add(pc.Sight != null && pc.Sight[i]);
                     bank.Add(pc.Bank != null ? pc.Bank[i] : 0f);
+                    axis.Add(pc.PierAxis != null ? pc.PierAxis[i] : double2.zero); anyAxis |= pc.PierAxis != null;
                 }
                 allSight &= pc.Sight != null;
                 foreach (var (node, smp) in pc.Nodes) if (smp >= skip) j.Nodes.Add((node, off + smp));
@@ -1182,6 +1195,7 @@ namespace Rally.Roads
             j.Heights = h.ToArray(); j.S = s.ToArray(); j.Covered = cov.ToArray(); j.Bridge = br.ToArray(); j.Pier = pr.ToArray();
             j.Sight = allSight ? sight.ToArray() : null;
             j.Bank = bank.ToArray();
+            j.PierAxis = anyAxis ? axis.ToArray() : null;
             return j;
         }
 

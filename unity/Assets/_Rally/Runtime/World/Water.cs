@@ -18,6 +18,21 @@ namespace Rally.World
             public List<float2> Ring; public float Level; public float2 Min, Max;
             /// <summary>Mapped as flowing water (a river, stream, canal or rapids area drawn flat): never freezes (<see cref="Water.CanFreeze"/>).</summary>
             public bool Flowing;
+            /// <summary>
+            /// A river area that runs downhill (Gudbrandsdalslågen at Øyer, r9493849): its surface per <see cref="Water.SlopeStep"/> node
+            /// (row-major from <see cref="SurfLo"/>, <see cref="SurfW"/> × <see cref="SurfH"/>), bilinear between; null: flat at <see cref="Level"/>.
+            /// </summary>
+            public float[] Surface; public float2 SurfLo; public int SurfW, SurfH;
+            /// <summary>The water's surface at a tile-local point: <see cref="Level"/>, or the sloped surface there.</summary>
+            public float LevelAt(float2 q)
+            {
+                if (Surface == null) return Level;
+                float fx = math.clamp((q.x - SurfLo.x) / Water.SlopeStep, 0f, SurfW - 1.0001f), fy = math.clamp((q.y - SurfLo.y) / Water.SlopeStep, 0f, SurfH - 1.0001f);
+                int c = (int)fx, r = (int)fy;
+                float tx = fx - c, ty = fy - r;
+                int i = r * SurfW + c;
+                return math.lerp(math.lerp(Surface[i], Surface[i + 1], tx), math.lerp(Surface[i + SurfW], Surface[i + SurfW + 1], tx), ty);
+            }
             float2 lastQ; float lastFree = -1f; bool lastIn;
 
             /// <summary>
@@ -90,6 +105,8 @@ namespace Rally.World
         /// <summary>Flowing water (<see cref="Area.Water"/> river, stream …) whose ground spans more than this inside (10th to 90th
         /// percentile of the 6 × 6 grid) runs downhill: no flat level fits it, so it is not drawn as a lake (its centre line is a river).</summary>
         public const float SlopedSpreadM = 2f;
+        /// <summary>Node spacing (m, world-aligned) of a sloped river area's surface (<see cref="WaterBodies.Lake.Surface"/>).</summary>
+        public const float SlopeStep = 16f;
 
         /// <summary>water.js riverWidth: OSM width for rivers (4..40 m, default 9), fixed widths for the small kinds.</summary>
         public static float RiverWidth(Waterway way)
@@ -111,21 +128,9 @@ namespace Rally.World
             float size = key.SizeM;
             float2 lo = new float2(-TileMargin), hi = new float2(size + TileMargin);
             var pts = new List<float2>(64);
-            foreach (var way in features.Waterways)
-            {
-                // Culverted or tunnelled (Waterway.IsUnderground): no open water, nothing to wade in (Vikhammerelva under
-                // Malvikvegen, w1550884548, was drawn across the junction, 2026-12-11).
-                if (way.Culvert || way.Points == null || way.Points.Count < 2) continue;
-                float half = RiverWidth(way) / 2;
-                pts.Clear();
-                foreach (var p in way.Points) pts.Add(Local(p, origin));
-                foreach (var clipped in ClipPolyline(pts, lo, hi))
-                    foreach (var piece in CutUnderRoads(clipped, half, origin, roads))
-                        bodies.Rivers.Add(new WaterBodies.River { Points = Resample(piece, RiverStep), Half = half, Depth = math.min(0.7f, math.max(0.2f, half * 0.12f)) });
-            }
             foreach (var area in features.Areas)
             {
-                if (!area.IsWater || area.Sloped || area.Rings == null || area.Rings.Count == 0 || area.Rings[0].Count < 3) continue;
+                if (!area.IsWater || area.Rings == null || area.Rings.Count == 0 || area.Rings[0].Count < 3) continue;
                 var outer = area.Rings[0];
                 var ring = new List<float2>(outer.Count);
                 foreach (var p in outer) ring.Add(Local(p, origin));
@@ -133,7 +138,9 @@ namespace Rally.World
                 if (ring.Count < 3) continue;
                 float area2 = Geometry2D.SignedArea2(ring);
                 if (math.abs(area2) < MinLakeArea) continue;
-                if (float.IsNaN(area.Level) && Flowing(area) && RunsDownhill(ring, origin, ground)) continue;
+                // A river area down a valley (baked rally:sloped, or no flat level fits here): its own sloped surface, not a 9 m
+                // centre line (Gudbrandsdalslågen at Øyer was a thin stream in a 150 m bed, 2026-12-15).
+                if (area.Sloped || float.IsNaN(area.Level) && Flowing(area) && RunsDownhill(ring, origin, ground)) { AddSloped(bodies, area, ring, size, origin, ground, levels); continue; }
                 if (IsWide(area, ring, size)) { AddClipped(bodies, area, ring, size, origin, ground, levels); continue; }
                 var c = Geometry2D.Centroid(ring);
                 if (c.x < 0 || c.x >= size || c.y < 0 || c.y >= size) continue;   // the tile that holds the centroid owns the lake
@@ -148,7 +155,81 @@ namespace Rally.World
                 }
                 bodies.Lakes.Add(lake);
             }
+            // Centre lines after the areas: no ribbon inside a mapped river area (one water, not two).
+            foreach (var way in features.Waterways)
+            {
+                // Culverted or tunnelled (Waterway.IsUnderground): no open water, nothing to wade in (Vikhammerelva under
+                // Malvikvegen, w1550884548, was drawn across the junction, 2026-12-11).
+                if (way.Culvert || way.Points == null || way.Points.Count < 2) continue;
+                float half = RiverWidth(way) / 2;
+                pts.Clear();
+                foreach (var p in way.Points) pts.Add(Local(p, origin));
+                foreach (var clipped in ClipPolyline(pts, lo, hi))
+                    foreach (var cut in CutUnderRoads(clipped, half, origin, roads))
+                        foreach (var piece in OutsideFlowing(Resample(cut, RiverStep), bodies.Lakes))
+                            bodies.Rivers.Add(new WaterBodies.River { Points = piece, Half = half, Depth = math.min(0.7f, math.max(0.2f, half * 0.12f)) });
+            }
             return bodies;
+        }
+
+        /// <summary>The runs of a resampled centre line outside every flowing area of the tile (all flowing areas are cut per tile, <see cref="IsWide"/>).</summary>
+        static List<List<float2>> OutsideFlowing(List<float2> pts, List<WaterBodies.Lake> lakes)
+        {
+            var o = new List<List<float2>>();
+            List<float2> cur = null;
+            foreach (var p in pts)
+            {
+                bool wet = false;
+                foreach (var lake in lakes) if (lake.Flowing && lake.Contains(p)) { wet = true; break; }
+                if (wet) { cur = null; continue; }
+                if (cur == null) { cur = new List<float2>(); o.Add(cur); }
+                cur.Add(p);
+            }
+            o.RemoveAll(r => r.Count < 2);
+            return o;
+        }
+
+        /// <summary>
+        /// A river area that runs downhill, cut to the tile square: its surface on world-aligned <see cref="SlopeStep"/> nodes, each the
+        /// 20th percentile of the ground on 3 × 3 points 12 m apart around it plus <see cref="LakeLift"/> (the DTM shows the water, the low
+        /// percentile keeps it under the banks). Each node is kept in <c>levels</c> (by area and world node): the neighbour tile meets it
+        /// at the same height, and a rebuild after <see cref="LowerBeds"/> has lowered the bed keeps it.
+        /// </summary>
+        static void AddSloped(WaterBodies bodies, Area area, List<float2> ring, float size, Utm33 origin, Func<Utm33, float> ground, IDictionary<long, float> levels)
+        {
+            var path = new PathD(ring.Count);
+            foreach (var p in ring) path.Add(new PointD(p.x, p.y));
+            var hs = new float[9];
+            foreach (var part in Clipper.RectClip(new RectD(0, 0, size, size), path))
+            {
+                var piece = new List<float2>(part.Count);
+                foreach (var q in part) piece.Add(new float2((float)q.x, (float)q.y));
+                if (piece.Count < 3 || math.abs(Geometry2D.SignedArea2(piece)) < MinLakeArea) continue;
+                var lake = new WaterBodies.Lake { Ring = piece, Min = new float2(float.MaxValue), Max = new float2(float.MinValue), Flowing = true };
+                foreach (var q in piece) { lake.Min = math.min(lake.Min, q); lake.Max = math.max(lake.Max, q); }
+                int2 n0 = (int2)math.floor(lake.Min / SlopeStep), n1 = (int2)math.ceil(lake.Max / SlopeStep);
+                lake.SurfLo = (float2)n0 * SlopeStep; lake.SurfW = n1.x - n0.x + 1; lake.SurfH = n1.y - n0.y + 1;
+                lake.Surface = new float[lake.SurfW * lake.SurfH];
+                long wx0 = (long)math.round(origin.E / SlopeStep), wy0 = (long)math.round(origin.N / SlopeStep);
+                float lowest = float.MaxValue;
+                for (int j = 0; j < lake.SurfH; j++)
+                    for (int i = 0; i < lake.SurfW; i++)
+                    {
+                        var q = lake.SurfLo + new float2(i, j) * SlopeStep;
+                        long key = area.Id * 1000003L ^ (wx0 + n0.x + i) * 73856093L ^ (wy0 + n0.y + j) * 19349663L ^ 0x51ED27L;
+                        if (levels == null || area.Id == 0 || !levels.TryGetValue(key, out float h))
+                        {
+                            for (int k = 0; k < 9; k++) hs[k] = ground(origin + (double2)(q + new float2(k % 3 - 1, k / 3 - 1) * 12f));
+                            Array.Sort(hs);
+                            h = hs[1] + LakeLift;
+                            if (levels != null && area.Id != 0) levels[key] = h;
+                        }
+                        lake.Surface[j * lake.SurfW + i] = h;
+                        lowest = math.min(lowest, h);
+                    }
+                lake.Level = lowest;
+                bodies.Lakes.Add(lake);
+            }
         }
 
         /// <summary>A lake ring's key in <c>levels</c>: its OSM id with its first point (a relation's outer rings are areas of their own); 0: no id.</summary>
@@ -181,7 +262,7 @@ namespace Rally.World
         /// <summary>Wider or taller than a tile, or with a baked level: clipped into each tile instead of built whole by the centroid's tile.</summary>
         static bool IsWide(Area area, List<float2> ring, float size)
         {
-            if (!float.IsNaN(area.Level)) return true;
+            if (!float.IsNaN(area.Level) || Flowing(area)) return true;   // flowing: cut per tile, so each tile knows its river areas (OutsideFlowing)
             float2 lo = new float2(float.MaxValue), hi = new float2(float.MinValue);
             foreach (var p in ring) { lo = math.min(lo, p); hi = math.max(hi, p); }
             return math.cmax(hi - lo) > size;
@@ -405,7 +486,7 @@ namespace Rally.World
                     int c0 = math.max(0, (int)math.ceil(lo.x / cellM)), c1 = math.min(n - 1, (int)math.floor(hi.x / cellM));
                     int r0 = math.max(0, (int)math.ceil(lo.y / cellM)), r1 = math.min(n - 1, (int)math.floor(hi.y / cellM));
                     if (c0 > c1 || r0 > r1) continue;
-                    float bed = lake.Level - depth;
+                    float bed = lake.Level - depth;   // a sloped river's bed follows its surface (LevelAt) below
                     var ring = lake.Ring;
                     // Scanlines (a piece of Mjøsa has thousands of points): the outline's crossings of each grid row, filled
                     // between pairs: the even-odd rule of Geometry2D.PointInRing.
@@ -425,8 +506,9 @@ namespace Rally.World
                             for (int c = ca; c <= cb; c++)
                             {
                                 int idx = r * n + c;
-                                if (heights[idx] <= bed) continue;
-                                heights[idx] = bed;
+                                float b = lake.Surface == null ? bed : lake.LevelAt(new float2(c * cellM, y + off.y) - off) - depth;
+                                if (heights[idx] <= b) continue;
+                                heights[idx] = b;
                                 changed++;
                             }
                         }
@@ -503,7 +585,9 @@ namespace Rally.World
                 foreach (var lake in bodies.Lakes)
                 {
                     if (q.x < lake.Min.x || q.x > lake.Max.x || q.y < lake.Min.y || q.y > lake.Max.y) continue;
-                    if (Geometry2D.PointInRing(q, lake.Ring) && lake.Level - ground > depth) { depth = lake.Level - ground; surface = lake.Level; }
+                    if (!Geometry2D.PointInRing(q, lake.Ring)) continue;
+                    float level = lake.LevelAt(q);
+                    if (level - ground > depth) { depth = level - ground; surface = level; }
                 }
                 foreach (var river in bodies.Rivers)
                     if (river.InBox(q) && Geometry2D.PolylineDist2(q, river.Points) <= river.Half * river.Half && river.Depth > depth) { depth = river.Depth; surface = ground + river.Depth; }
@@ -522,6 +606,7 @@ namespace Rally.World
             var tris = new List<int>();
             foreach (var lake in bodies.Lakes)
             {
+                if (lake.Surface != null) { SlopedMesh(lake, verts, idx, tris); continue; }
                 tris.Clear();
                 Geometry2D.EarClip(lake.Ring, tris);
                 int b = verts.Count;
@@ -560,6 +645,35 @@ namespace Rally.World
                 }
             }
             if (idx.Count > 0) rivers = ToMesh(verts, idx, "Rivers");
+        }
+
+        /// <summary>A sloped river area's mesh: its outline cut into <see cref="SlopeStep"/> cells (rows first), each piece ear-clipped, every vertex at <see cref="WaterBodies.Lake.LevelAt"/>.</summary>
+        static void SlopedMesh(WaterBodies.Lake lake, List<Vertex> verts, List<int> idx, List<int> tris)
+        {
+            var path = new PathD(lake.Ring.Count);
+            foreach (var p in lake.Ring) path.Add(new PointD(p.x, p.y));
+            var piece = new List<float2>();
+            for (int j = 0; j + 1 < lake.SurfH; j++)
+            {
+                double y0 = lake.SurfLo.y + j * SlopeStep;
+                var row = Clipper.RectClip(new RectD(lake.SurfLo.x, y0, lake.SurfLo.x + (lake.SurfW - 1) * SlopeStep, y0 + SlopeStep), path);
+                if (row.Count == 0) continue;
+                for (int i = 0; i + 1 < lake.SurfW; i++)
+                {
+                    double x0 = lake.SurfLo.x + i * SlopeStep;
+                    foreach (var cell in Clipper.RectClip(new RectD(x0, y0, x0 + SlopeStep, y0 + SlopeStep), row))
+                    {
+                        piece.Clear();
+                        foreach (var q in cell) piece.Add(new float2((float)q.x, (float)q.y));
+                        if (piece.Count < 3) continue;
+                        tris.Clear();
+                        Geometry2D.EarClip(piece, tris);
+                        int b = verts.Count;
+                        foreach (var p in piece) verts.Add(new Vertex { Pos = new float3(p.x, lake.LevelAt(p), p.y), Normal = new float3(0, 1, 0), UV = float2.zero });
+                        for (int t = 0; t < tris.Count; t += 3) { idx.Add(b + tris[t]); idx.Add(b + tris[t + 2]); idx.Add(b + tris[t + 1]); }
+                    }
+                }
+            }
         }
 
         static Mesh ToMesh(List<Vertex> verts, List<int> idx, string name)

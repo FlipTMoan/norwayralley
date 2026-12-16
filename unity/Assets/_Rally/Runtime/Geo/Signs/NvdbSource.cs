@@ -30,6 +30,8 @@ namespace Rally.Geo
         /// </summary>
         public const int TypeWidthComputed = 838, PropWidthPaved838 = 9537, PropWidthCarriageway838 = 9800;
         public const int TypeWidthHistoric = 583, PropWidthPaved583 = 5555, PropWidthCarriageway583 = 5556;
+        /// <summary>Rekkverk (guard rail), its type (Rekkverkstype); the bundle holds the central barriers only (Bruksområde Midtdeler).</summary>
+        public const int TypeRail = 5, PropRailType = 1089;
         /// <summary>Belysningspunkt: Plassering, Avstand fra vegkant, Bruksområde (datakatalog, checked 2026-11-22).</summary>
         public const int TypeLightPoint = 87, PropLightPlacement = 1874, PropLightFromEdge = 1883, PropLightUse = 1272;
         /// <summary>Lysmast: Mastelengde synlig, Utligger, Utliggerarmens lengde.</summary>
@@ -103,9 +105,17 @@ namespace Rally.Geo
                 var surfaces = FetchObjects(TypeRoadSurface, bounds, cts.Token, tally: tally);
                 var computed = FetchObjects(TypeWidthComputed, bounds, cts.Token, tally: tally);
                 var historic = FetchObjects(TypeWidthHistoric, bounds, cts.Token, tally: tally);
+                // Central barriers from the bundle only (never the live API: type 5 is every guard rail in Norway); a bundle without them: null.
+                var rails = Bundle != null ? Bundle.NvdbObjects(TypeRail, bounds) : null;
                 foreach (var o in await surfaces) { var l = ParseRoadSurface(o); if (l != null) lines.Add(l); }
                 foreach (var o in await computed) { var l = ParseRoadWidth(o, TypeWidthComputed); if (l != null) lines.Add(l); }
                 foreach (var o in await historic) { var l = ParseRoadWidth(o, TypeWidthHistoric); if (l != null) lines.Add(l); }
+                var railObjects = rails != null ? await rails : null;
+                if (railObjects != null)
+                {
+                    lines.Add(new RoadSurfaceLine { Rail = RoadSurfaceLine.RailsKnown });
+                    foreach (var o in railObjects) { var l = ParseMedianRail(o); if (l != null) lines.Add(l); }
+                }
                 tally.Log("surfaces", bounds);
             }
             catch (Exception e) when (!ct.IsCancellationRequested)
@@ -411,6 +421,15 @@ namespace Rally.Geo
         /// <see cref="RoadSurfaceLine.BothWays"/>: the object is placed on a road whose carriageways are not separate (adskilte løp "Nei"):
         /// its width is both directions' even where OSM draws them as two one-way ways.
         /// </summary>
+        /// <summary>One central barrier (NVDB 5 Midtdeler) → its line: concrete when its Rekkverkstype says Betong, else steel; null without a LINESTRING.</summary>
+        public static RoadSurfaceLine ParseMedianRail(Dictionary<string, object> obj)
+        {
+            var geometry = Wkt.Parse(obj.Obj("geometri")?.Str("wkt"));
+            if (geometry == null || geometry.Type != "LINESTRING" || geometry.Points.Count < 2) return null;
+            string kind = Property(obj, PropRailType);
+            return new RoadSurfaceLine { Rail = kind != null && kind.StartsWith("Betong") ? RoadSurfaceLine.RailConcrete : RoadSurfaceLine.RailSteel, Points = geometry.Points };
+        }
+
         public static RoadSurfaceLine ParseRoadWidth(Dictionary<string, object> obj, int type)
         {
             double paved = Number(Property(obj, type == TypeWidthComputed ? PropWidthPaved838 : PropWidthPaved583));

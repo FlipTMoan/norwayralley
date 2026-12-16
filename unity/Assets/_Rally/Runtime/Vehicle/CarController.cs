@@ -196,6 +196,33 @@ namespace Rally.Vehicle
             state.Crash = math.max(state.Crash, speedInto);
         }
 
+        /// <summary>
+        /// Another player's car (friends room, Rally.Net.CarContact): the speed change <paramref name="deltaV"/> (world x, z) and, when
+        /// <paramref name="speedInto"/> &gt; 0, the damage of a hit from <paramref name="normalWorld"/> (pointing from the other car to
+        /// this one) with the mass the damage model gets; learner mode and the recovery shield take the push but no damage.
+        /// </summary>
+        public void ApplyCarHit(float2 deltaV, float3 normalWorld, float speedInto, float mass)
+            => CarHit(ref state, deltaV, normalWorld, speedInto, mass, Unhurt);
+
+        /// <summary><see cref="ApplyCarHit"/> on a bare state (EditMode tests); <paramref name="unhurt"/>: learner mode or the shield.</summary>
+        public static void CarHit(ref CarState s, float2 deltaV, float3 normalWorld, float speedInto, float mass, bool unhurt)
+        {
+            s.Vel += deltaV;
+            CarSim.SyncBodyVelocity(ref s);
+            if (speedInto <= 0f) return;
+            var local = math.mul(math.inverse(s.VisualRotation), normalWorld);
+            if (!unhurt && speedInto > 0.5f) s.Damage.Apply(local, speedInto, mass);
+            s.Crash = math.max(s.Crash, speedInto);
+        }
+
+        /// <summary>Slide the car by <paramref name="delta"/> (world x, z) out of another player's car.</summary>
+        public void PushOut(float2 delta)
+        {
+            state.Pos.xz += delta;
+            state.VisualPos.xz += delta;
+            ApplyPose();
+        }
+
         /// <summary>Driving over something soft and heavy (a dead animal, Rally.Actors): the springs kick up and the car keeps <paramref name="keep"/> of its speed.</summary>
         public void Bump(float kick, float keep)
         {

@@ -1,6 +1,7 @@
 using System;
 using Rally.Core;
 using Rally.Geo;
+using Rally.Net;
 using Rally.Vehicle;
 using Rally.World;
 using Unity.Mathematics;
@@ -97,6 +98,8 @@ namespace Rally.Gameplay
             var xz = FloatingOrigin.ToWorldXZ(new Utm33(pos.x, pos.y));
             if (!world.IsLoaded(xz)) { Say("ROAD NOT LOADED YET", 1.5f); return; }
             var from = s.Pos;
+            // A friend's car on the spot (friends room): further back along the road, a car length at a time.
+            for (int i = 0; i < 6 && PeerCarAt(xz, Recovery.Yaw(dir)); i++) xz -= (float2)dir * StartGrid.Gap;
             car.ResetTo(xz, Recovery.Yaw(dir));
             InterruptQuality();   // GameController.Quality.cs
             car.Shield = Recovery.ShieldSeconds;

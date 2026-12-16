@@ -313,3 +313,26 @@ Root cause: `PowerLines.OffRoads` slid a lone on-road pole with reach `float.Max
 
 Review: the mid-run switch was blocked only by a guard in `ToggleLearner`; the car side (CarController) already reads `Learner` every
 frame, so removing the guard was safe. The top-10 mark moved into GameFlow so it is testable without the scene.
+
+# Car contact in friends rooms (2026-12-15) — tasks/plan_20261215_car_contact.md
+
+- [x] Grid slots at every start in a room (Net/StartGrid, PlaceOnGrid), RECOVER clear of friends' cars
+- [x] Solid friends' cars, push-out, impulse + damage, `bump` message relayed by the host (Net/CarContact, GameController.CarContact)
+- [x] Learner: push, no damage; EditMode tests (CarContactTests); docs
+- [ ] Real two-browser test in a room (contact feel at 100–200 ms lag, grid on a curved start)
+
+## Review
+- The old OnSlot placed the car only once; ResetToStart (every countdown / RESTART) ignored the slot. Fixed at the root.
+- Contact is pure C# against the drawn ghost: no ProjectSettings change. Not verified with two live browsers.
+
+# Rain, sleet and snow from the forecast (2026-12-15) — tasks/plan_20261215_precipitation.md
+
+- [x] Core/Precipitation (kind from symbol / temperature, intensity, drift, fog), WeatherState.Phase, MET symbol_code parse + cache
+- [x] RAIN / SNOW presets, `&w=rain|snow`, debug `&precip=`; PrecipitationView + Rally/Precip shader; fog term in SceneLook
+- [x] Tests (PrecipitationTests, WeatherTests cycle); Help, README, ARCHITECTURE, CHANGES
+- [ ] Windscreen drops, rain-on-roof sound (optional, not done)
+
+## Review (precipitation)
+- Clear weather pixel-identical except the wind-animated verge plants; rain/sleet/snow day+dusk chase+seat rendered
+  (~/rally-bake/work/precip-runs2). Tuned once (denser box, wider streaks, larger flakes). Snowflakes at dusk read dark (lit by ambient only).
+- EditMode 1311: 1309 passed; 2 failing are tunnel/water tests from concurrent work, not this change.

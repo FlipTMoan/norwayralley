@@ -71,7 +71,7 @@ namespace Rally.Geo
 
         /// <summary>
         /// Locationforecast JSON (<c>properties.timeseries[]</c>: <c>time</c>, <c>data.instant.details</c> with per-cent cloud and
-        /// fog fractions, temperature and wind; precipitation in <c>next_1_hours</c> or <c>next_6_hours</c>) → a forecast. Steps
+        /// fog fractions, temperature and wind; precipitation and its <c>summary.symbol_code</c> (rain / sleet / snow) in <c>next_1_hours</c> or <c>next_6_hours</c>) → a forecast. Steps
         /// without a cloud fraction are skipped; a missing layer takes the total as low cloud, missing fog is 0 (the 6-hourly
         /// steps of <c>complete</c> have none). Also reads the compact form <see cref="ToJson"/> writes (the same shape).
         /// </summary>
@@ -92,10 +92,13 @@ namespace Rally.Geo
                 if (double.IsNaN(low) && double.IsNaN(mid) && double.IsNaN(high)) { low = cloud; mid = 0; high = 0; }
                 double p1 = data.Obj("next_1_hours")?.Obj("details").Num("precipitation_amount") ?? double.NaN;
                 double p6 = data.Obj("next_6_hours")?.Obj("details").Num("precipitation_amount") ?? double.NaN;
+                // What falls, as the symbol names it (rain, lightsleetshowers_day, heavysnow…): the hour's, else the 6 hours'.
+                var phase = Precipitation.KindOfSymbol(data.Obj("next_1_hours")?.Obj("summary")?.Str("symbol_code"));
+                if (phase == PrecipKind.None) phase = Precipitation.KindOfSymbol(data.Obj("next_6_hours")?.Obj("summary")?.Str("symbol_code"));
                 f.Steps.Add(new ForecastStep(utc, new WeatherState
                 {
                     Cloud = Pct(cloud), Low = Pct(low), Mid = Pct(mid), High = Pct(high), Fog = Pct(d.Num("fog_area_fraction")),
-                    PrecipMmH = (float)(!double.IsNaN(p1) ? p1 : !double.IsNaN(p6) ? p6 / 6.0 : 0.0),
+                    PrecipMmH = (float)(!double.IsNaN(p1) ? p1 : !double.IsNaN(p6) ? p6 / 6.0 : 0.0), Phase = phase,
                     TempC = (float)d.Num("air_temperature"),
                     Humidity = Pct(d.Num("relative_humidity"), float.NaN),
                     WindMs = Num0(d.Num("wind_speed")), WindFromDeg = Num0(d.Num("wind_from_direction")),
@@ -121,7 +124,16 @@ namespace Rally.Geo
                     $"{{\"time\":\"{s.Utc:yyyy-MM-ddTHH:mm:ssZ}\",\"data\":{{\"instant\":{{\"details\":{{\"cloud_area_fraction\":{w.Cloud * 100:0.#},\"cloud_area_fraction_low\":{w.Low * 100:0.#},\"cloud_area_fraction_medium\":{w.Mid * 100:0.#},\"cloud_area_fraction_high\":{w.High * 100:0.#},\"fog_area_fraction\":{w.Fog * 100:0.#},\"wind_speed\":{w.WindMs:0.#},\"wind_from_direction\":{w.WindFromDeg:0.#}"));
                 if (!float.IsNaN(w.TempC)) sb.Append(FormattableString.Invariant($",\"air_temperature\":{w.TempC:0.#}"));
                 if (!float.IsNaN(w.Humidity)) sb.Append(FormattableString.Invariant($",\"relative_humidity\":{w.Humidity * 100:0.#}"));
-                sb.Append(FormattableString.Invariant($"}}}},\"next_1_hours\":{{\"details\":{{\"precipitation_amount\":{w.PrecipMmH:0.###}}}}}}}}}"));
+                sb.Append("}}");
+                // The hour's precipitation and what falls (a dry step without a symbol leaves it out: Parse reads 0).
+                var sym = Precipitation.Symbol(w.Phase);
+                if (sym != null || w.PrecipMmH > 0f)
+                {
+                    sb.Append(",\"next_1_hours\":{");
+                    if (sym != null) sb.Append("\"summary\":{\"symbol_code\":\"").Append(sym).Append("\"},");
+                    sb.Append(FormattableString.Invariant($"\"details\":{{\"precipitation_amount\":{w.PrecipMmH:0.###}}}}}"));
+                }
+                sb.Append("}}");
             }
             return sb.Append("]}}").ToString();
         }

@@ -205,6 +205,7 @@
 .closeX:hover { background-color: rgb(235, 60, 60); }
 /* The long key hint wraps instead of pushing the X off a phone screen (owner 2026-12-13). */
 .closeX { flex-shrink: 0; }
+.logClose { width: 24px; height: 22px; font-size: 12px; margin-left: 6px; }
 .settingsPanel .helpHint { flex-shrink: 1; white-space: normal; }
 .settingsSummary { font-size: 9px; color: rgb(200, 200, 200); margin-top: 2px; white-space: normal; -unity-text-align: middle-center; max-width: 760px; }
 /* Winter road under the car (PACKED SNOW · WINTER TYRES), next to the surface tag. */

@@ -48,3 +48,12 @@ Plan in `tasks/`; read `tasks/lessons.md` (bridges, tunnels, houses on two sides
 ARCHITECTURE, CHANGES, Help. Never `git add -A`. More: `.claude/skills/README.md#project-rules`.
 
 _Adapted from `site-3d-game-structures` in MengTo/Skills, MIT © 2026 Meng To — see `.claude/skills/LICENSES/`._
+
+## No holes in the ground (owner rule, 2026-12-15)
+
+No holes anywhere: an unknown height is NaN (skip, wait, or blend over what is known), never 0 ("the sea"); a carve is never
+deeper than the feature drawn in it and is always covered (water surface, road, tube); no gaps at tile/LOD seams. A river bed
+lowered under water must have that water drawn (a sloped river area is drawn down its valley, `Water.AddSloped`). Survey before
+"done" on any terrain, carve, water, road-ground or streaming change: `PreviewShots -previewPits` (`Editor/PreviewPits.cs`, writes
+`pits.txt`: drawn ground > 3 m under both the natural DTM and any water over it, outside tunnels, decks and road cut slopes) in the
+13 survey areas + the reported spots; `pits` must be 0.

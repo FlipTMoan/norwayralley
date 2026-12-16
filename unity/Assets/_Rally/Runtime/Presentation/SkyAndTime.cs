@@ -49,6 +49,8 @@ namespace Rally.Presentation
         [Tooltip("The camera is in a tunnel (GameController): no cloud shadows, no mist")] public bool Sheltered;
         [Tooltip("The style's bloom intensity (GameController sets it from the world style); 0 leaves the bloom alone")] public float BloomIntensity;
         [Tooltip("The ground fog lying now, 0..1 (GameController.GroundFog): the low haze of the height fog keeps at least this share")] public float GroundFogNow;
+        /// <summary>Debug link <c>&amp;precip=rain|sleet|snow[,mm/h]</c> (GameController): this falls whatever the weather (renders, tests).</summary>
+        public (PrecipKind kind, float mmH)? PrecipForced;
 
         /// <summary>The northern lights now (<see cref="Rally.Core.Aurora"/>).</summary>
         public AuroraState Aurora { get; private set; }
@@ -151,6 +153,7 @@ namespace Rally.Presentation
             }
             var palette = new DayPalette { AmbientSky = AmbientSky, AmbientEquator = AmbientEquator, AmbientGround = AmbientGround, Fog = DayFog };
             var target = WeatherChoice.Resolve(Application.isPlaying ? WeatherMode : EditorWeather, Forecast, utc, LatitudeDeg);
+            if (PrecipForced != null) target = Precipitation.Force(target, PrecipForced.Value.kind, PrecipForced.Value.mmH);
             WeatherTarget = target;
             // A new answer or choice eases in over ~2 s rather than jumping (the first state of a stage is taken at once).
             var shown = weatherShown && Application.isPlaying ? WeatherState.Lerp(Weather, target, 1f - Mathf.Exp(-Time.unscaledDeltaTime / 0.7f)) : target;

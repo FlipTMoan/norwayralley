@@ -77,6 +77,7 @@ namespace Rally.Tests.World
             Assert.AreEqual(TunnelKind.Tube, Tunnels.KindOf(T("highway", "primary", "tunnel", "yes", "layer", "-1")));
             Assert.AreEqual(TunnelKind.Gallery, Tunnels.KindOf(T("tunnel", "avalanche_protector")));
             Assert.AreEqual(TunnelKind.None, Tunnels.KindOf(T("tunnel", "building_passage")));
+            Assert.AreEqual(TunnelKind.None, Tunnels.KindOf(T("tunnel", "covered")), "a roof over a road in the open (Ringebu 2026-12-15)");
             Assert.AreEqual(TunnelKind.None, Tunnels.KindOf(T("tunnel", "culvert")));
             Assert.AreEqual(TunnelKind.None, Tunnels.KindOf(T("tunnel", "no")));
             Assert.AreEqual(TunnelKind.None, Tunnels.KindOf(T("highway", "primary")));
@@ -586,6 +587,160 @@ namespace Rally.Tests.World
                 Assert.AreEqual(tubeEnd, northStart, 0.01f, "the north approach meets the portal");
                 Assert.Less(tubeStart, 98f, "the south portal is down at the underpass, not on the embankment");
                 Assert.Less(tubeEnd, 98f, "the north portal too, under the rising ground there (the approach comes down to it)");
+            }
+            finally { world.Dispose(); }
+        }
+
+        /// <summary>
+        /// Lillehammer, the E6 over the Mesna junction (owner 2026-12-15: "bridge ... should be at road level"): the deck is four
+        /// <c>bridge=yes</c> ways end to end and a ramp passes under one of them. Graded way by way, that way was lifted for headroom and its
+        /// neighbours stayed on the ground: a 4.6 m step at each joint. The chain is one deck: no step anywhere along it.
+        /// </summary>
+        [Test]
+        public void BridgeSplitIntoWays_OverARoad_IsOneDeck_NoStepAtTheJoints()
+        {
+            Func<double, double, float> flat = (e, n) => 100f;
+            var under = new RoadWay { Id = 10 }; under.Tags["highway"] = "trunk_link";
+            for (double e = RoadE - 300; e <= RoadE + 300; e += 10) under.Nodes.Add(new Utm33(e + 3, 1000));
+            var south = Way(11, 600, 960, highway: "trunk"); var north = Way(15, 1040, 1400, highway: "trunk");
+            var b1 = Way(12, 960, 990, highway: "trunk"); var b2 = Way(13, 1010, 990, highway: "trunk"); var b3 = Way(14, 1010, 1040, highway: "trunk");
+            foreach (var b in new[] { b1, b2, b3 }) { b.Tags["bridge"] = "yes"; b.Tags["layer"] = "1"; }
+            var (world, graph, _, _) = MakeWorld(flat, under, south, b1, b2, b3, north);
+            try
+            {
+                Assert.IsTrue(graph.Nearest(new Utm33(RoadE, 1000), 3, RoadLayer.Deck, out var deck) && deck.Id == 13, "the middle deck way over the ramp");
+                Assert.Greater(deck.RoadY - 100, RoadConstants.PassOver, "the deck passes over the ramp");
+                float prev = float.NaN;
+                for (double n = 961; n <= 1039; n += 1)
+                {
+                    Assert.IsTrue(graph.Nearest(new Utm33(RoadE, n), 3, RoadLayer.Deck, out var d), $"the deck at N {n}");
+                    if (!float.IsNaN(prev)) Assert.Less(math.abs(d.RoadY - prev), 0.3f, $"no step along the deck at N {n} (way {d.Id}): {prev:0.00} -> {d.RoadY:0.00}");
+                    prev = d.RoadY;
+                }
+            }
+            finally { world.Dispose(); }
+        }
+
+        /// <summary>
+        /// Lillehammer, a service road under the E6 (owner 2026-12-15: "a problem with the pipe under the road"): the tube's roof is set
+        /// <see cref="Tunnels.UnderpassRoof"/> under the E6's natural ground, but the E6 is a smooth trunk that runs 1.5 m under a short
+        /// hump of its ground there, and the crown stood through the carriageway. The road over the tube keeps over the crown.
+        /// </summary>
+        [Test]
+        public void Underpass_UnderATrunkFittedUnderItsHump_RoadStaysOverTheCrown()
+        {
+            // A plain at 96 m; the trunk's ground (|n − 1000| < 8) humps 3 m over ±25 m of the service road's line.
+            Func<double, double, float> ground = (e, n) => (float)(96 + (math.abs(n - 1000) < 8 ? 3 * math.saturate((25 - math.abs(e - RoadE)) / 15) : 0));
+            var trunk = new RoadWay { Id = 31 }; trunk.Tags["highway"] = "trunk";
+            for (double e = RoadE - 400; e <= RoadE + 400; e += 10) trunk.Nodes.Add(new Utm33(e + 3, 1000));
+            var south = Way(21, 700, 990, highway: "service"); var tube = Way(22, 990, 1010, "yes", "service", step: 10); var north = Way(23, 1010, 1300, highway: "service");
+            var (world, graph, _, _) = MakeWorld(ground, trunk, south, tube, north);
+            try
+            {
+                Assert.IsTrue(graph.Nearest(new Utm33(RoadE, 1000), 3, RoadLayer.Tunnel, out var t) && t.Id == 22, "the tube");
+                foreach (double de in new[] { -3.0, 0, 3 })
+                {
+                    Assert.IsTrue(graph.Nearest(new Utm33(RoadE + de, 1000), 3, RoadLayer.Ground, out var r) && r.Id == 31, "the trunk");
+                    float roof = t.RoadY + RoadConstants.TunnelCrown(t.Half);
+                    Assert.LessOrEqual(roof, r.RoadY - Tunnels.UnderpassRoof + 0.05, $"the tube's crown under the trunk at E {de}: floor {t.RoadY:0.00}, trunk {r.RoadY:0.00}");
+                }
+            }
+            finally { world.Dispose(); }
+        }
+
+        /// <summary>
+        /// Lillehammer (owner 2026-12-15: "the two roads crossing ... should get a bridge"): the E6 crosses a local road on a way with no
+        /// bridge tag and no shared node; the DTM has the E6's embankments 4–6 m over the local road and a gap where the bridge was left
+        /// out. The E6 gets a deck over the gap with headroom, the local road keeps its ground. The same crossing on flat ground (an
+        /// at-grade crossing mapped without its node) stays on the ground.
+        /// </summary>
+        [Test]
+        public void UntaggedRoadOverARoad_GroundShowsTheBanks_GetsADeck_FlatGroundStaysAtGrade()
+        {
+            RoadWay Local()
+            {
+                var w = new RoadWay { Id = 40 }; w.Tags["highway"] = "unclassified";
+                for (double e = RoadE - 300; e <= RoadE + 300; e += 10) w.Nodes.Add(new Utm33(e + 3, 1000));
+                return w;
+            }
+            // Banks 5.5 m high from 25 m off the local road, the gap between them at 100 m.
+            Func<double, double, float> banks = (e, n) => (float)(100 + (math.abs(e - RoadE) < 12 ? 5.5 * math.saturate((math.abs(n - 1000) - 20) / 8) : 0));
+            var (world, graph, _, _) = MakeWorld(banks, Local(), Way(41, 700, 1300, highway: "trunk"));
+            try
+            {
+                Assert.IsTrue(graph.Nearest(new Utm33(RoadE, 1000), 3, RoadLayer.Deck, out var deck) && deck.Id == 41, "the trunk on a deck over the local road");
+                Assert.IsTrue(graph.Nearest(new Utm33(RoadE + 30, 1000), 3, RoadLayer.Ground, out var road) && road.Id == 40, "the local road");
+                Assert.Greater(deck.RoadY - road.RoadY, RoadConstants.OverpassClearance, $"headroom: deck {deck.RoadY:0.00}, road {road.RoadY:0.00}");
+            }
+            finally { world.Dispose(); }
+            Func<double, double, float> flat = (e, n) => 100f;
+            (world, graph, _, _) = MakeWorld(flat, Local(), Way(41, 700, 1300, highway: "trunk"));
+            try { Assert.IsFalse(graph.Nearest(new Utm33(RoadE, 1000), 3, RoadLayer.Deck, out _), "flat ground: no deck"); }
+            finally { world.Dispose(); }
+        }
+
+        /// <summary>
+        /// Lillehammer, Gudbrandsdalsvegen over the E6 at 25° (owner 2026-12-15: "bridge pylons in middle of road", "two roads on top of
+        /// each other"): along the shallow crossing the E6's band lies under the deck over ~30 m, but the deck kept its headroom only
+        /// over the E6's lane width across it and came down onto the E6 beside the crossing; piers stood across the deck, into the E6.
+        /// The deck keeps its headroom wherever the E6 lies under it, and no pier wall stands on the E6's band (walls run along it).
+        /// </summary>
+        [Test]
+        public void BridgeOverARoadAtAShallowAngle_HeadroomOverTheWholeOverlap_NoPierOnTheRoad()
+        {
+            Func<double, double, float> flat = (e, n) => 100f;
+            // The E6: through (RoadE, 1000) heading 25° off the bridge (north).
+            double2 dir = new double2(math.sin(math.radians(25)), math.cos(math.radians(25)));
+            var e6 = new RoadWay { Id = 50 }; e6.Tags["highway"] = "trunk";
+            for (double d = -300; d <= 300; d += 10) e6.Nodes.Add(new Utm33(RoadE + dir.x * d + 0.3, 1000 + dir.y * d));
+            var b = Way(52, 900, 1100, highway: "secondary"); b.Tags["bridge"] = "yes"; b.Tags["layer"] = "1";
+            var (world, graph, lines, _) = MakeWorld(flat, e6, Way(51, 600, 900, highway: "secondary"), b, Way(53, 1100, 1400, highway: "secondary"));
+            try
+            {
+                var e6Line = lines.Find(l => l.Id == 50); var deckLine = lines.Find(l => l.Id == 52);
+                float flatHalf = RoadConstants.FlatHalf(e6Line.Lanes.Half), deckHalf = RoadConstants.DeckHalf(deckLine.Lanes.Half);
+                foreach (var s in deckLine.Samples)
+                {
+                    // The E6's centre line distance from this deck sample.
+                    double2 rel = s.P - new double2(RoadE, 1000); double off = math.abs(rel.x * dir.y - rel.y * dir.x);
+                    if (off < flatHalf + deckHalf - 0.5)
+                        Assert.Greater(s.RoadY - 100.5f, RoadConstants.OverpassClearance - 0.3f, $"headroom over the E6 at N {s.P.y:0} ({off:0.0} m off its line): deck {s.RoadY:0.00}");
+                    if (!s.Pier) continue;
+                    var t = new double2(0, 1);
+                    var ax = math.lengthsq(s.PierAxis) > 0.5f ? (double2)s.PierAxis : new double2(-1, 0);
+                    double len = Bridges.PierLength(ax, t, deckHalf * 0.55);
+                    var c = new double2(RoadE, 1000);
+                    Assert.Greater(Bridges.SegmentDistance(s.P - ax * len, s.P + ax * len, c - dir * 300, c + dir * 300), flatHalf, $"pier at N {s.P.y:0} on the E6's band");
+                }
+            }
+            finally { world.Dispose(); }
+        }
+
+        /// <summary>
+        /// Lillehammer, Industrigata (2026-12-15): a 20 m <c>tunnel=yes layer=-1</c> street under Rv 213's <c>bridge=yes layer=1</c> decks:
+        /// both tags map one structure. The tube was graded 1.4 m under the deck (no headroom). A short tube under a tagged bridge is drawn
+        /// open and the deck keeps its headroom over it.
+        /// </summary>
+        [Test]
+        public void ShortTubeUnderATaggedBridge_DrawnOpen_DeckKeepsHeadroom()
+        {
+            Func<double, double, float> flat = (e, n) => 100f;
+            RoadWay EW(long id, double e0, double e1, string tunnel = null)
+            {
+                var w = new RoadWay { Id = id }; w.Tags["highway"] = "unclassified";
+                if (tunnel != null) { w.Tags["tunnel"] = tunnel; w.Tags["layer"] = "-1"; }
+                for (double e = e0; e <= e1 + 1e-6; e += 10) w.Nodes.Add(new Utm33(e, 1000.5));
+                return w;
+            }
+            var west = EW(60, RoadE - 300, RoadE - 10); var tube = EW(61, RoadE - 10, RoadE + 10, "yes"); var east = EW(62, RoadE + 10, RoadE + 300);
+            var b = Way(64, 980, 1020, highway: "primary"); b.Tags["bridge"] = "yes"; b.Tags["layer"] = "1";
+            var (world, graph, _, _) = MakeWorld(flat, west, tube, east, Way(63, 600, 980, highway: "primary"), b, Way(65, 1020, 1400, highway: "primary"));
+            try
+            {
+                Assert.IsFalse(graph.Nearest(new Utm33(RoadE + 5, 1000.5), 3, RoadLayer.Tunnel, out _), "no tube under the bridge");
+                Assert.IsTrue(graph.Nearest(new Utm33(RoadE + 5, 1000.5), 3, RoadLayer.Ground, out var road) && road.Id == 61, "the street, open");
+                Assert.IsTrue(graph.Nearest(new Utm33(RoadE, 1000.5), 3, RoadLayer.Deck, out var deck) && deck.Id == 64, "the deck");
+                Assert.Greater(deck.RoadY - road.RoadY, RoadConstants.OverpassClearance - 0.3f, $"headroom: deck {deck.RoadY:0.00}, street {road.RoadY:0.00}");
             }
             finally { world.Dispose(); }
         }

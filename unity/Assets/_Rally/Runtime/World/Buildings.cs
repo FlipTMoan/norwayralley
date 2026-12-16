@@ -248,6 +248,7 @@ namespace Rally.World
                     var lspec = Landmarks.For(lt, poly.Id);
                     if (lspec != null) { AddLandmark(set, lspec, poly, ring, origin, ground, slope, region); continue; }
                 }
+                if (IsCanopy(poly.Tags)) { AddCanopy(set, poly, ring, origin, ground, roads, region); continue; }   // a roof on posts (Buildings.Canopy)
                 // Oriented box: axis along the longest edge (buildings.js orientedRectangle, cheaper).
                 int longest = 0; float longestLen = 0;
                 for (int i = 0; i < ring.Count; i++) { float l = math.distance(ring[i], ring[(i + 1) % ring.Count]); if (l > longestLen) { longestLen = l; longest = i; } }

@@ -5,6 +5,84 @@ _Updated 2026-12-15 (Unity: the L plate switches learner mode on the start scree
 
 
 
+## 2026-12-15 — Unity: every popup closes with a red X in its upper right corner
+
+- Owner rule: every popup window has a red cross. HELP (was CLOSE), LOAD CHECK (was CLOSE), the LOG window (grey X chip → red X),
+  the WELCOME card and the DEBUG window (had none) now carry the red `closeX` button; the CHOOSE ROUTE map and the K mini map ✕ are red
+  in the WebGL template. Keyboard closes unchanged. Files: Hud.uxml, Hud.uss, HudController.cs, WebGLTemplates/Rally/index.html.
+
+## 2026-12-15 — Unity: rain, sleet and snow fall when the forecast has them — tasks/plan_20261215_precipitation.md
+
+- Owner: "When forecast indicates snow or rain this should be rendered." Precipitation from MET Norway (mm/h and the
+  `symbol_code`: rain / sleet / snow, else by temperature) now falls around the camera: rain streaks slanting with the wind
+  and towards the car at speed, drifting snowflakes, both for sleet; density from the mm/h; the view shortens with it (dry
+  weather unchanged); nothing falls in tunnels; none inside the cabin. One static mesh, one draw, positions wrapped in the
+  vertex shader; 40 % of the drops on the low quality tier.
+- WEATHER gains RAIN and SNOW (`&w=rain`, `&w=snow`); the settings row shows `RAIN 1.2 MM/H`; debug link `&precip=rain|sleet|snow[,mm/h]`.
+- Not yet: drops on the windscreen, rain on the roof sound.
+
+## 2026-12-15 — Unity: dual carriageways graded as one road; central barriers from NVDB — tasks/plan_20261215_median.md
+
+- Owner report, E6 at Granrudmoen (61.24540, 10.43634): the two carriageways stood ~0.55 m apart in height (a step wall in the
+  median). OSM draws them as two one-way ways and each was height-fitted alone. Now two one-way ways of one road (same ref, else
+  name; no ramps) running opposite ways within 30 m are graded together: one cross section, at most 2 % over the lanes plus 1:4
+  over the median ground (RoadNetwork.Pairs.cs). Survey at the spot (2.5 km): steps over 0.3 m beyond that 293 → 4.
+- A steel central barrier (two-sided rail on posts) stands midway in the median of motorways and motortrafikkveier with paired
+  carriageways, solid for the car, never on a lane, broken at crossovers and junctions, not on decks or in tunnels (MedianBarrier).
+- Central barriers from NVDB 5 Rekkverk (Midtdeler only, 2 155 objects, 2.3 MB download, baked as layer nvdb5 into a test bundle
+  `~/rally-bake/work-median/data`; not published yet): drawn where the bundle has them, between paired carriageways or on the centre line
+  of a 2+1 road drawn as one way, steel or concrete as registered; the motorway rule above only where the bundle has no barrier data.
+  Never asked from the live API.
+
+## 2026-12-15 — Unity: the car is never hidden by the plowed snowbanks
+
+- Snowbanks along winter roads now rise only outside the road and its shoulder (they began 0.3 m inside the shoulder), and not at
+  all where they would lie on another road, a junction's surface, a car park or a bridge deck (before, only the snow poles were kept
+  off those). New editor survey `PreviewShots -previewSnow` (car under drawn snow, must be 0); rule in the weather, landscape and
+  road-surface skills.
+- The snow poles' reflective bands shine back in the headlights as bright points, out to about 400 m on high beam and 160 m on
+  dipped beam in clear weather, less in fog, snowfall and rain, only inside the beam (`Rally/PoleGlow`, one draw per tile).
+
+## 2026-12-15 — Unity: rivers at full width; no pits under roads and railways
+
+- River areas that run down a valley (OSM `water=river` polygons, `rally:sloped` in the bundle, or found sloped in the game) are now
+  drawn at their full mapped width with a surface that follows the valley (Gudbrandsdalslågen at Øyer, Tretten and Fåvang was a 9 m
+  stream in a dry 150 m bed). Before, only flat river pools were drawn: 14–37 % of the river area of Gudbrandsdalslågen, Glomma,
+  Numedalslågen and Altaelva. The ground under the water is lowered 0.5 m under the surface as under lakes; the centre line is not
+  drawn again inside the area (one water). Centre-line rivers without an area keep their width from OSM `width` (default 9 m).
+- Roads, railways and car parks could be graded on DTM tiles freed halfway through their build (read as 0 m): the carve under them dug
+  pits down to sea level, up to 986 m deep (Tretten, Dovrebanen, car parks). The tiles a build reads are now held until it is done,
+  and a tile's roads wait for all of the ground they read. New survey `PreviewShots -previewPits` (holes, pits, road cuttings).
+
+## 2026-12-15 — Unity: crossings around Lillehammer — pipe under the E6, bridge steps, piers, link decks, canopy "tunnel"
+
+- A road over a short underpass stays over the tube's roof: the E6 at 61.0919, 10.4335 was fitted 1.5 m under its own ground and
+  the service road's tube came 1.1 m up through it (RoadNetwork.UnderpassCrowns).
+- A bridge split into several OSM ways is graded as one deck (DeckChain): the E6 over the Mesna junction had a 4.6 m step at
+  each joint where only the way over the ramps was lifted for headroom.
+- A deck crossing a road at a shallow angle keeps its headroom wherever that road lies under it, and pier walls under a span stand
+  parallel to the road below and off its lanes (Gudbrandsdalsvegen over the E6, 61.1562, 10.4111).
+- Overlapping link decks merging into a deck (Tromsa bru, Fåvang) no longer draw their kerbs and rails across each other's lanes.
+- `tunnel=covered` (a roof over a road, e.g. a petrol-station forecourt, Circle K Ringebu) is an open road, not a tube in the open
+  (59 such service ways in the bundle). The canopy roof itself is not drawn yet.
+- An untagged road crossing another with high banks either side in the ground gets a bridge span (DryCore). At 61.1467, 10.4135
+  the bundle still has the E6's old temporary alignment (OSM has since rebuilt it): fixed by the next OSM re-bake, not by code.
+- A short `tunnel=yes` street under a `bridge=yes` deck (both tags for one structure, Industrigata under Rv 213) is drawn open
+  and the deck keeps its headroom over it; decks keep their headroom over railways too (not trams).
+- A dead-end way whose end lies on another road (a driveway mapped without its junction node) is tied to that road up to 3 m.
+- Petrol-station canopies and other `building=roof` structures are drawn as a flat roof on posts; posts stay off the roads.
+- No abutment wall or end face where a deck is only split between two runs (it stood across the E6 under Gudbrandsdalsvegen);
+  pier walls at a sharp skew are at most 1.5 × the deck's foot.
+
+## 2026-12-15 — Unity: friends' cars start apart, are solid, push and damage each other — tasks/plan_20261215_car_contact.md
+
+- In a room every car starts on its own grid slot behind the start line (two wide and staggered in the lanes, single file on a
+  narrow road; host first, then join order), at every start and restart, not only when joining; before, a restart put all cars on
+  top of each other. RECOVER never puts the car on a friend's car.
+- Friends' cars are solid: no driving through them; contacts push the cars apart and about, and a crash damages both cars through
+  the same damage model as walls (front, side, rear), adding up. Learner mode: pushing, no damage. New `bump` message (bounds
+  checked; old clients ignore it).
+
 ## 2026-12-15 — Unity: the L plate switches learner mode, also while driving
 
 - The start screen's LEARNER: OFF / ON button is now an L plate: a red L on a white square while on, a gray L while off. A second

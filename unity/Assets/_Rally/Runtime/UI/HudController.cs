@@ -104,6 +104,7 @@ namespace Rally.UI
             welcomeOverlay = root.Q("welcomeOverlay"); welcomeRows = root.Q("welcomeRows");
             welcomeTitle = root.Q<Label>("welcomeTitle"); welcomeGoal = root.Q<Label>("welcomeGoal"); welcomeHint = root.Q<Label>("welcomeHint");
             root.Q<Button>("welcomeDrive")?.RegisterCallback<ClickEvent>(_ => WelcomeVisible = false);
+            root.Q<Button>("welcomeClose")?.RegisterCallback<ClickEvent>(_ => WelcomeVisible = false);
             root.Q<Button>("helpWelcome")?.RegisterCallback<ClickEvent>(_ => WelcomeHelpClicked?.Invoke());
             repairPanel = root.Q("repairPanel"); repairTrack = root.Q("repairTrack"); repairBar = root.Q("repairBar"); repairInfo = root.Q<Label>("repairInfo");
             repairWheel = root.Q<Button>("repairWheel"); repairRadiator = root.Q<Button>("repairRadiator");
@@ -129,6 +130,7 @@ namespace Rally.UI
             debugPanel = root.Q("debugPanel"); debugText = root.Q<Label>("debugText");
             if (debugText != null) debugText.selection.isSelectable = true;   // drag to select; the refresh waits while a selection is up
             root.Q<Button>("debugCopy")?.RegisterCallback<ClickEvent>(_ => DebugCopyClicked?.Invoke());
+            root.Q<Button>("debugClose")?.RegisterCallback<ClickEvent>(_ => DebugVisible = false);
             touchControls = root.Q("touchControls");
             Touch("touchLeft", v => Rally.Core.TouchInput.Left = v);
             Touch("touchRight", v => Rally.Core.TouchInput.Right = v);

@@ -114,9 +114,10 @@ namespace Rally.Tests.World
         }
     
         [Test]
-        public void AFlowingWaterAreaDownAValleyIsNotDrawnFlat()
+        public void AFlowingWaterAreaDownAValleyIsDrawnFullWidthDownTheSlope()
         {
-            // Istra on Trollstigen (r14304499, water=river, 88-696 m) was a slab in the air at its 20th percentile (2026-12-09).
+            // Istra on Trollstigen (r14304499, water=river, 88-696 m) was a slab in the air at its 20th percentile (2026-12-09); then it
+            // was dropped for its 9 m centre line, and Gudbrandsdalslågen at Øyer (r9493849, 150 m wide) was a thin stream (2026-12-15).
             var o = new double2(100 * S, 3000 * S);
             Area River(string water) => new Area
             {
@@ -124,11 +125,24 @@ namespace Rally.Tests.World
                 Rings = new List<List<Utm33>> { new List<Utm33> { new Utm33(o.x + 200, o.y + 900), new Utm33(o.x + 1700, o.y + 900), new Utm33(o.x + 1700, o.y + 1000), new Utm33(o.x + 200, o.y + 1000) } },
             };
             System.Func<Utm33, float> valley = p => 300f + (float)(p.E - o.x) * 0.2f;   // 300 m of drop over the 1.5 km
-            Assert.IsEmpty(Water.Build(With(River("river")), Tile(100, 3000), valley).Lakes, "a river down a valley: its centre line is the river");
+            var sloped = Water.Build(With(River("river")), Tile(100, 3000), valley);
+            Assert.AreEqual(1, sloped.Lakes.Count, "a river down a valley is drawn at its full width");
+            var lake = sloped.Lakes[0];
+            Assert.IsNotNull(lake.Surface, "with a sloped surface");
+            Assert.IsTrue(lake.Flowing);
+            for (float x = 210; x < 1700; x += 37)
+            {
+                float level = lake.LevelAt(new float2(x, 950)), g = valley(new Utm33(o.x + x, o.y + 950));
+                Assert.LessOrEqual(level, g + Water.LakeLift + 0.01f, $"never above its banks at x {x}");
+                Assert.Greater(level, g - 5f, $"follows the valley at x {x}");
+            }
+            var deep = Water.WaterAt(sloped, new Utm33(o.x + 900, o.y + 950), lake.LevelAt(new float2(900, 950)) - Water.BedDepth);   // on the lowered bed
+            Assert.Greater(deep.Depth, 0f, "the car wades in it");
             Assert.AreEqual(1, Water.Build(With(River("river")), Tile(100, 3000), _ => 300f).Lakes.Count, "a flat river pool is drawn as before");
+            Assert.IsNull(Water.Build(With(River("river")), Tile(100, 3000), _ => 300f).Lakes[0].Surface, "flat");
             Assert.AreEqual(1, Water.Build(With(River(null)), Tile(100, 3000), valley).Lakes.Count, "a lake is always drawn as before");
             var baked = BigLake(); baked.Sloped = true;
-            Assert.IsEmpty(Water.Build(With(baked), Tile(101, 3000), _ => 0f).Lakes, "rally:sloped from the bundle");
+            Assert.IsNotNull(Water.Build(With(baked), Tile(101, 3000), _ => 0f).Lakes[0].Surface, "rally:sloped from the bundle: sloped surface");
 
             var el = new Dictionary<string, object>
             {
@@ -141,6 +155,40 @@ namespace Rally.Tests.World
             var area = OverpassSource.Parse(new List<object> { el }).Features.Areas[0];
             Assert.IsTrue(area.Sloped);
             Assert.IsTrue(float.IsNaN(area.Level));
+        }
+
+        [Test]
+        public void ARiverAreaMeetsItsNeighbourTileAndHidesItsCentreLine()
+        {
+            var o = new double2(100 * S, 3000 * S);
+            var area = new Area
+            {
+                Kind = "water", Water = "river", Id = 9493849, Sloped = true,
+                Rings = new List<List<Utm33>> { new List<Utm33> { new Utm33(o.x + 1000, o.y + 900), new Utm33(o.x + 3000, o.y + 900), new Utm33(o.x + 3000, o.y + 1100), new Utm33(o.x + 1000, o.y + 1100) } },
+            };
+            var line = new Waterway { Kind = "river", Points = new List<Utm33> { new Utm33(o.x + 400, o.y + 1000), new Utm33(o.x + 3600, o.y + 1000) } };
+            var f = new Features { Areas = new List<Area> { area }, Waterways = new List<Waterway> { line } };
+            var levels = new Dictionary<long, float>();
+            System.Func<Utm33, float> west = p => 200f - (float)(p.E - o.x) * 0.01f, east = p => west(p) + 0.7f;   // the neighbour's ground reads a little off
+            var a = Water.Build(f, Tile(100, 3000), west, levels);
+            var b = Water.Build(f, Tile(101, 3000), east, levels);
+            Assert.AreEqual(1, a.Lakes.Count); Assert.AreEqual(1, b.Lakes.Count);
+            for (float y = 905; y < 1100; y += 10)
+                Assert.AreEqual(a.Lakes[0].LevelAt(new float2(S, y)), b.Lakes[0].LevelAt(new float2(0, y)), 1e-4f, "one surface at the tile edge");
+            // One water: the 9 m centre line only outside the area (400..1000 m in the west tile, 3000..3600 m in the east one).
+            foreach (var bodies in new[] { a, b })
+                foreach (var r in bodies.Rivers)
+                    foreach (var q in r.Points)
+                        Assert.IsFalse(bodies.Lakes[0].Contains(q), "no ribbon inside the river area");
+            Assert.AreEqual(1, a.Rivers.Count); Assert.AreEqual(1, b.Rivers.Count);
+            // The bed under it follows the slope (LowerBeds): 0.5 m under the surface, not under its lowest point.
+            const int n = 5;
+            var heights = new NativeArray<float>(n * n, Allocator.Temp);
+            for (int k = 0; k < heights.Length; k++) heights[k] = 300f;
+            Assert.AreEqual(n * n, Water.LowerBeds(new List<WaterBodies> { a }, heights, n, 20f, new Utm33(o.x + 1500, o.y + 960)));
+            Assert.AreEqual(a.Lakes[0].LevelAt(new float2(1500, 960)) - Water.BedDepth, heights[0], 1e-3f);
+            Assert.AreEqual(a.Lakes[0].LevelAt(new float2(1580, 960)) - Water.BedDepth, heights[4], 1e-3f);
+            heights.Dispose();
         }
 
         [Test]

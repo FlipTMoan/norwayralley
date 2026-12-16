@@ -30,16 +30,29 @@ namespace Rally.Gameplay
         RoadsideWinterLayer Roadside => roadside ??= new RoadsideWinterLayer(
             p => world.HeightAt(FloatingOrigin.ToWorldXZ(p)),
             OnOtherRoad,
-            (b, list) => lights?.PostsIn(b, list));
+            (b, list) => lights?.PostsIn(b, list),
+            OnDrivable);
+
+        /// <summary>A bank point on something the car drives on (rule 2026-12-15, car never under drawn snow): a road's flat band (road and
+        /// shoulder) or within <see cref="BankRoadMargin"/> of it, a junction's drawn surface or a car park, a bridge deck.</summary>
+        bool OnDrivable(double2 p)
+        {
+            if (roads == null) return false;
+            var at = new Utm33(p.x, p.y);
+            if (roads.Nearest(at, 30, RoadLayer.Ground, out var g) && g.Distance < RoadConstants.FlatHalf(g.Half) + BankRoadMargin) return true;
+            if (roads.JunctionSurfaceAt(at, out _, out _)) return true;
+            return roads.BridgeSegmentCount > 0 && roads.Nearest(at, 30, RoadLayer.Deck, out var d) && d.Distance < RoadConstants.DeckHalf(d.Half) + BankRoadMargin;
+        }
+        const float BankRoadMargin = 0.1f;   // (the bank's inner foot stands 0.15 m out: its own road never flags it)
 
         /// <summary>A pole's foot inside another road's flat band, on a junction's drawn surface (mouth, fillets) or on a bridge deck (its own road's band ends short of it).</summary>
         bool OnOtherRoad(double2 p)
         {
             if (roads == null) return false;
             var at = new Utm33(p.x, p.y);
-            // Its own road's band ends just short of the foot (0–0.2 m: the pole stands at the shoulder's edge), so only a band reaching
-            // 0.3 m past the foot is another road's.
-            if (roads.Nearest(at, 30, RoadLayer.Ground, out var g) && g.Distance < RoadConstants.FlatHalf(g.Half) - 0.3) return true;
+            // Its own road's band ends just short of the foot (0–0.2 m: the pole stands at the shoulder's edge), so a band reaching past
+            // the foot is another road's (2026-12-15: was 0.3 m past, which left feet up to 0.3 m inside another road's shoulder).
+            if (roads.Nearest(at, 30, RoadLayer.Ground, out var g) && g.Distance < RoadConstants.FlatHalf(g.Half) - 0.05) return true;
             if (roads.JunctionSurfaceAt(at, out _, out _)) return true;   // a junction's drawn mouth or fillet: no pole on it
             return roads.BridgeSegmentCount > 0 && roads.Nearest(at, 30, RoadLayer.Deck, out var d) && d.Distance < RoadConstants.DeckHalf(d.Half) + 0.3;
         }
@@ -62,6 +75,7 @@ namespace Rally.Gameplay
             if (world == null || ribbon == null) return;
             var b = key.Bounds;
             Roadside.SetTile(key, ribbon.transform, lines, zoneKmh, world.TreeLineAt(new Utm33((b.MinE + b.MaxE) / 2, (b.MinN + b.MaxN) / 2)));
+            Roadside.Invalidate(key);   // the neighbours' banks and poles again, now with this tile's junctions and car parks
         }
 
         /// <summary>Every frame (Update, after the lights): the season once a second, the eased globals, the nearest pole or bank mesh.</summary>
@@ -99,6 +113,35 @@ namespace Rally.Gameplay
                 Shader.SetGlobalVector(RoadWeatherId, (Vector4)roadWeather);
             }
             roadside?.Update(FloatingOrigin.ToUtm(carPos));
+            SetPoleBeam();
+        }
+
+        static readonly int PoleLampId = Shader.PropertyToID("_PoleLamp"), PoleBeamId = Shader.PropertyToID("_PoleBeam"), PoleConeId = Shader.PropertyToID("_PoleCone");
+        CarEffects poleLamps;
+        /// <summary>How far the snow poles' reflectors shine back in clear weather (m), high and dipped beam (owner 2026-12-15: up to 400 m).</summary>
+        public const float PoleReachHigh = 400f, PoleReachDipped = 160f;
+
+        /// <summary>Every frame: the headlights for Rally/PoleGlow (the poles' retro-reflective bands) - lamps' midpoint, axis, reach, cone.
+        /// Snowfall and rain shorten the reach (fog is the shader's own); off with the lamps.</summary>
+        void SetPoleBeam()
+        {
+            if (car == null) { Shader.SetGlobalVector(PoleLampId, Vector4.zero); return; }
+            if (poleLamps == null || poleLamps.gameObject != car.gameObject) poleLamps = car.GetComponent<CarEffects>();
+            Light a = poleLamps != null ? poleLamps.HeadlightL : null, b = poleLamps != null ? poleLamps.HeadlightR : null;
+            bool la = a != null && a.enabled, lb = b != null && b.enabled;
+            if (!la && !lb) { Shader.SetGlobalVector(PoleLampId, Vector4.zero); return; }
+            var lamp = la ? a : b;
+            Vector3 pos = la && lb ? (a.transform.position + b.transform.position) * 0.5f : lamp.transform.position;
+            bool high = lamp.range > (HeadlightBeam.High.Range + HeadlightBeam.Dipped.Range) * 0.5f;
+            var beam = high ? HeadlightBeam.High : HeadlightBeam.Dipped;
+            var w = Sky != null ? Sky.Weather : default;
+            float precip = float.IsNaN(w.PrecipMmH) ? 0f : math.max(w.PrecipMmH, 0f);
+            float reach = (high ? PoleReachHigh : PoleReachDipped) / (1f + 0.6f * precip);
+            // The axis without the toe (both lamps), pitched as the beam.
+            var fwd = Quaternion.AngleAxis(beam.Pitch, car.transform.right) * car.transform.forward;
+            Shader.SetGlobalVector(PoleLampId, new Vector4(pos.x, pos.y, pos.z, la && lb ? 1f : 0.6f));
+            Shader.SetGlobalVector(PoleBeamId, new Vector4(fwd.x, fwd.y, fwd.z, reach));
+            Shader.SetGlobalVector(PoleConeId, new Vector4(math.cos(math.radians(beam.SpotAngle * 0.5f)), math.cos(math.radians(beam.InnerAngle * 0.5f)), HeadlightBeam.CutParam, 0));
         }
     }
 }

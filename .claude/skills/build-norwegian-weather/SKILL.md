@@ -55,6 +55,20 @@ A bright contrast edge behind a bead bends locally and stays sharp on dry glass;
 screen; idle vs 100 km/h vs a tunnel; wide and portrait. A dry frame equals the unprocessed scene. Same weather in two
 clients of one room. Frame time on WebGL 2.
 
+## Car never under snow (owner rule, 2026-12-15)
+
+The car must never be hidden by or sink into drawn snow. On every drivable surface (road, shoulder, junction mouth and fillets,
+car park, bridge deck, frozen lake) drawn snow stands at most a few cm (5 cm) over the car's physical ground (`TileWorld.HeightAt`,
+the collider). Snowbanks (`RoadsideWinterLayer`, lifted by `Rally/Roadside`'s vertex shader), plowed piles and snow poles stand only
+outside road + shoulder (`RoadConstants.FlatHalf`) and off every other drivable surface (the layer's `onDrivable` check:
+`GameController.OnDrivable`). Off road, drawn snow depth must match how far the car sinks - today snow is colour only on the
+terrain, so the car rides on top; any future snow displacement (shader lift, snow mesh) must move the car's ground with it.
+Survey before "done" on any snow, bank, pole or road-edge change: `PreviewShots -previewSnow` (editor audit
+`Editor/PreviewSnow.cs`, add `-previewSnowShots` for the chase/seat shots too: samples every built bank at its worst lift against the car's ground on drivable surfaces) in the 13
+survey areas in January (`&t=2027-01-20T12:00`); `car_under_drawn_snow` and `on a drivable surface` (poles) must be 0. Test:
+`RoadsideWinterTests.CarNeverUnderDrawnSnow_BankRisesOnlyOutsideEveryDrivableSurface`. Note: a car that vanishes in summer too is
+a stacked road surface, not snow (`check-road-surface-norms`).
+
 ## Project rules
 
 Plan first; read `tasks/lessons.md`. Update README/unity README, Help (weather controls), ARCHITECTURE, CHANGES, and

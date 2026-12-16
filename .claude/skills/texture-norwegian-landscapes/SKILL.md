@@ -61,6 +61,20 @@ outlines, sparkling gravel, grass on cliffs, trees above the tree line, snow bel
 `PreviewShots -previewNoCompute`). Keep legacy-js's vertex-coloured retro ground (`src/landcover.js`, `src/terrain.js`)
 consistent in *colour meaning* only.
 
+## Car never under snow (owner rule, 2026-12-15)
+
+The car must never be hidden by or sink into drawn snow. On every drivable surface (road, shoulder, junction mouth and fillets,
+car park, bridge deck, frozen lake) drawn snow stands at most a few cm (5 cm) over the car's physical ground (`TileWorld.HeightAt`,
+the collider). Snowbanks (`RoadsideWinterLayer`, lifted by `Rally/Roadside`'s vertex shader), plowed piles and snow poles stand only
+outside road + shoulder (`RoadConstants.FlatHalf`) and off every other drivable surface (the layer's `onDrivable` check:
+`GameController.OnDrivable`). Off road, drawn snow depth must match how far the car sinks - today snow is colour only on the
+terrain, so the car rides on top; any future snow displacement (shader lift, snow mesh) must move the car's ground with it.
+Survey before "done" on any snow, bank, pole or road-edge change: `PreviewShots -previewSnow` (editor audit
+`Editor/PreviewSnow.cs`, add `-previewSnowShots` for the chase/seat shots too: samples every built bank at its worst lift against the car's ground on drivable surfaces) in the 13
+survey areas in January (`&t=2027-01-20T12:00`); `car_under_drawn_snow` and `on a drivable surface` (poles) must be 0. Test:
+`RoadsideWinterTests.CarNeverUnderDrawnSnow_BankRisesOnlyOutsideEveryDrivableSurface`. Note: a car that vanishes in summer too is
+a stacked road surface, not snow (`check-road-surface-norms`).
+
 ## Project rules
 
 Plan in `tasks/plan_<yyyymmdd>_<topic>.md`, read `tasks/lessons.md`. Shots you have looked at prove pixels; tests prove
@@ -68,3 +82,12 @@ rules (`Tests/EditMode/World`). Update `unity/README-world.md` ("Trees and groun
 CHANGES. Never `git add -A`. More: `.claude/skills/README.md#project-rules`.
 
 _Adapted from `texture-3d-game-landscapes` in MengTo/Skills, MIT © 2026 Meng To — see `.claude/skills/LICENSES/`._
+
+## No holes in the ground (owner rule, 2026-12-15)
+
+No holes anywhere: an unknown height is NaN (skip, wait, or blend over what is known), never 0 ("the sea"); a carve is never
+deeper than the feature drawn in it and is always covered (water surface, road, tube); no gaps at tile/LOD seams. A river bed
+lowered under water must have that water drawn (a sloped river area is drawn down its valley, `Water.AddSloped`). Survey before
+"done" on any terrain, carve, water, road-ground or streaming change: `PreviewShots -previewPits` (`Editor/PreviewPits.cs`, writes
+`pits.txt`: drawn ground > 3 m under both the natural DTM and any water over it, outside tunnels, decks and road cut slopes) in the
+13 survey areas + the reported spots; `pits` must be 0.
