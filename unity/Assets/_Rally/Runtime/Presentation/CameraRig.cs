@@ -61,6 +61,7 @@ namespace Rally.Presentation
 
         float lookYaw, lookPitch;   // degrees, the mouse-look offset from the mode's own view
         bool looking;
+        int lookTouch = -1;   // the finger that turns the view on a phone (-1: none)
         /// <summary>Mouse-wheel zoom (owner 2026-12-10): the chase and overhead distances times this; eased towards zoomWant.</summary>
         float zoom = 1f, zoomWant = 1f, nextZoomStep;
         /// <summary>The wheel zoom now (1 = the mode's own distance; the debug window).</summary>
@@ -143,18 +144,24 @@ namespace Rally.Presentation
         }
 
         /// <summary>
-        /// Look around the landscape: hold the left mouse button and drag. Chase and overhead orbit the car, the seat turns the
+        /// Look around the landscape: hold the left mouse button and drag, or on a phone drag a finger across the view. Chase and overhead orbit the car, the seat turns the
         /// driver's head. A press that starts on the HUD (a button, a menu) is the HUD's; after release the view eases back.
         /// </summary>
         void MouseLook(float dt)
         {
+            var d = Vector2.zero;
+            bool touchLook = TouchLook(ref d);
             var mouse = Mouse.current;
-            if (mouse != null && mouse.leftButton.wasPressedThisFrame)
-                looking = OverUi == null || !OverUi(mouse.position.ReadValue());
-            if (mouse == null || !mouse.leftButton.isPressed) looking = false;
-            if (looking)
+            if (!touchLook)
             {
-                var d = mouse.delta.ReadValue() * LookSensitivity;
+                if (mouse != null && mouse.leftButton.wasPressedThisFrame)
+                    looking = OverUi == null || !OverUi(mouse.position.ReadValue());
+                if (mouse == null || !mouse.leftButton.isPressed) looking = false;
+                if (looking) d = mouse.delta.ReadValue();
+            }
+            if (touchLook || looking)
+            {
+                d *= LookSensitivity;
                 lookYaw = Mathf.Repeat(lookYaw + d.x + 180f, 360f) - 180f;
                 // Drag up looks up in every mode: the seat tilts the head, chase and overhead lower the camera (Orbit keeps it above ground).
                 float max = CurrentMode == Mode.Seat ? 70f : 30f, min = CurrentMode == Mode.Seat ? -60f : -85f;
@@ -166,6 +173,29 @@ namespace Rally.Presentation
                 float k = Mathf.Exp(-LookReturn * dt);
                 lookYaw *= k; lookPitch *= k;
             }
+        }
+
+        /// <summary>
+        /// Phones and tablets: a finger that lands on the view (not on a button, pedal or menu) and moves turns it like the mouse
+        /// drag; other fingers keep steering. The view eases back when that finger lifts. Screen y grows upwards, as for the mouse.
+        /// </summary>
+        bool TouchLook(ref Vector2 d)
+        {
+            var ts = Touchscreen.current;
+            if (ts == null) { lookTouch = -1; return false; }
+            foreach (var t in ts.touches)
+            {
+                var ph = t.phase.ReadValue();
+                int id = t.touchId.ReadValue();
+                if (lookTouch < 0 && ph == UnityEngine.InputSystem.TouchPhase.Began && (OverUi == null || !OverUi(t.position.ReadValue())))
+                    lookTouch = id;
+                if (id != lookTouch) continue;
+                if (ph == UnityEngine.InputSystem.TouchPhase.Ended || ph == UnityEngine.InputSystem.TouchPhase.Canceled || ph == UnityEngine.InputSystem.TouchPhase.None) { lookTouch = -1; return false; }
+                d = t.delta.ReadValue();
+                return true;
+            }
+            lookTouch = -1;
+            return false;
         }
 
         /// <summary>

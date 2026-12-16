@@ -5,6 +5,10 @@ _Updated 2026-12-15 (Unity: the L plate switches learner mode on the start scree
 
 
 
+## 2026-12-16 — Unity: look around with a finger on phones
+
+- While driving on a phone or tablet, a finger dragged across the view (not on a button or pedal) turns the view like the mouse drag; other fingers keep steering, and the view swings back behind the car when the finger lifts. Help updated.
+
 ## 2026-12-16 — Unity: the expanded LOG keeps its red X on a phone
 
 - On narrow screens the LOG filter chips pushed the red X (and COPY) past the right edge. The chips now wrap onto a second row and the X stays in the upper right corner. The start diagnostics bar may shrink its status text so its X stays on screen.
