@@ -72,6 +72,20 @@ namespace Rally.Geo
         /// their own so the osm cells and their cached copies stay as they are. A bundle without the group answers null (no sights).
         /// </summary>
         public const string PoiGroup = "poi";
+        /// <summary>
+        /// Tree canopy measured from Kartverket's surface model (bake/bake_canopy.py, 2026-12-17 test): group <c>canopy</c>, one
+        /// <c>.gtch</c> per 8 km cell, 512 × 512 cells of 16 m (cover %, height in 0.25 m; 255 = not measured). Off, or a bundle without
+        /// the group: the forest as before (SR16 and OSM only).
+        /// </summary>
+        public static bool MeasuredCanopy = true;
+        public const string CanopyGroup = "canopy";
+        /// <summary>
+        /// Building heights and roofs measured from Kartverket's surface model (bake/bake_building_heights.py, 2026-12-17 test,
+        /// tasks/plan_20261217_building_heights.md): layer <c>osmh</c> of the osm cells, read only where the manifest lists it, put on each
+        /// building's tags as <see cref="MeasuredTag"/> (World/MeasuredRoof reads it). Off, or a bundle without the layer: the houses as before.
+        /// </summary>
+        public static bool MeasuredBuildings = true;
+        public const string MeasuredLayer = "osmh", MeasuredTag = "rally:dom";
         public static readonly string[] PoiLayers = { "osmf" };
 
         sealed class Manifest
@@ -102,6 +116,8 @@ namespace Rally.Geo
             public readonly LinkedList<string> Order = new LinkedList<string>();
             public readonly Dictionary<string, Task<GtdmCell>> DemCells = new Dictionary<string, Task<GtdmCell>>();
             public readonly LinkedList<string> DemOrder = new LinkedList<string>();
+            public readonly Dictionary<string, Task<byte[]>> CanopyCells = new Dictionary<string, Task<byte[]>>();
+            public readonly LinkedList<string> CanopyOrder = new LinkedList<string>();
         }
 
         readonly State state;
@@ -517,7 +533,92 @@ namespace Rally.Geo
         public async Task<(List<object> elements, string counts)> OverpassFeatures(LatLonBounds b)
         {
             var (objects, counts) = await Find("osm", FeatureLayers, b);
-            return (Elements(objects, false), counts);
+            var elements = Elements(objects, false);
+            if (elements != null && MeasuredBuildings) counts += await AddMeasured(elements, b);
+            return (elements, counts);
+        }
+
+        /// <summary>
+        /// <see cref="MeasuredLayer"/>'s measurement on every building element it has (way id, −id for a relation), as the tag
+        /// "e r s a p c" (eaves and ridge in 0.25 m, shape, angle in 2°, pitch, confidence); " osmh N" for the log, "" without the layer.
+        /// </summary>
+        async Task<string> AddMeasured(List<object> elements, LatLonBounds b)
+        {
+            var m = await GetManifest();
+            if (m == null || !m.Groups.TryGetValue("osm", out var g) || !g.layers.Contains(MeasuredLayer)) return "";
+            var env = b.ToUtmEnvelope();
+            var layers = await Layers("osm", new[] { MeasuredLayer }, "4326", env.MinE - LatLonMarginM, env.MinN - LatLonMarginM, env.MaxE + LatLonMarginM, env.MaxN + LatLonMarginM);
+            if (layers == null) return "";
+            var by = new Dictionary<long, string>();
+            var keys = new[] { "e", "r", "s", "a", "p", "c" };
+            var v = new int[keys.Length];
+            foreach (var l in layers)
+            {
+                var cols = new object[keys.Length][];
+                for (int i = 0; i < keys.Length; i++) { int c = Array.IndexOf(l.Props, keys[i]); cols[i] = c >= 0 ? l.Attrs[c] : null; }
+                for (int k = 0; k < l.Count; k++)
+                {
+                    bool ok = true;
+                    for (int i = 0; i < keys.Length && ok; i++) { var x = cols[i]?[k]; ok = x != null; if (ok) v[i] = Convert.ToInt32(x, CultureInfo.InvariantCulture); }
+                    if (ok) by[l.Ids[k]] = string.Join(" ", v);
+                }
+            }
+            int n = 0;
+            foreach (var o in elements)
+            {
+                if (!(o is Dictionary<string, object> el) || !(el.Get("tags") is Dictionary<string, object> tags) || !tags.ContainsKey("building")) continue;
+                long id = (long)Convert.ToDouble(el["id"], CultureInfo.InvariantCulture);
+                if (by.TryGetValue(el["type"] as string == "relation" ? -id : id, out var t)) { tags[MeasuredTag] = t; n++; }
+            }
+            return " " + MeasuredLayer + " " + n;
+        }
+
+        /// <summary>
+        /// Fills <paramref name="r"/>'s <see cref="CoverRaster.Canopy"/> / <see cref="CoverRaster.CanopyHeight"/> from <see cref="CanopyGroup"/>
+        /// at each of its cell centres; leaves them null (false) when the bundle has no such group or none of the raster's cells.
+        /// </summary>
+        public async Task<bool> CanopyInto(CoverRaster r)
+        {
+            if (!MeasuredCanopy || r == null || r.Width == 0) return false;
+            var m = await GetManifest();
+            if (m == null || !m.Groups.TryGetValue(CanopyGroup, out var g)) return false;
+            byte[] cover = null, height = null;
+            for (int y = 0; y < r.Height; y++)
+                for (int x = 0; x < r.Width; x++)
+                {
+                    double e = r.Bounds.MinE + (x + 0.5) * r.CellE, n = r.Bounds.MinN + (y + 0.5) * r.CellN;
+                    long i = (long)Math.Floor(e / CellSize), j = (long)Math.Floor(n / CellSize);
+                    string key = CellKey(i, j);
+                    if (!g.cells.Contains(key)) continue;
+                    byte[] planes;
+                    string path = CanopyGroup + "/" + key + ".gtch";
+                    try { planes = await Cached(state.CanopyCells, state.CanopyOrder, 4, path, m.Built, DecodeCanopy); }
+                    catch (Exception ex) { if (state.Failed.Add(path)) RallyLog.Info($"bundle: {path} unusable ({ex.Message}); no measured canopy there"); continue; }
+                    int side = (int)Math.Round(Math.Sqrt(planes.Length / 2));
+                    int c = (int)Math.Floor((e - i * CellSize) / CellSize * side), rr = (int)Math.Floor((n - j * CellSize) / CellSize * side);
+                    if (c < 0 || rr < 0 || c >= side || rr >= side) continue;
+                    if (cover == null) { cover = new byte[r.Width * r.Height]; height = new byte[cover.Length]; for (int k = 0; k < cover.Length; k++) cover[k] = height[k] = 255; }
+                    cover[y * r.Width + x] = planes[rr * side + c];
+                    height[y * r.Width + x] = planes[side * side + rr * side + c];
+                }
+            r.Canopy = cover; r.CanopyHeight = height;
+            return cover != null;
+        }
+
+        /// <summary>A <c>.gtch</c> file (bake_canopy.py): "GTCH", u16 version 1, u16 n, deflate-raw of the cover then the height plane → both planes.</summary>
+        public static byte[] DecodeCanopy(byte[] b)
+        {
+            if (b.Length < 8 || b[0] != 'G' || b[1] != 'T' || b[2] != 'C' || b[3] != 'H') throw new InvalidDataException("not a GTCH file");
+            int n = b[6] | b[7] << 8;
+            var outp = new byte[2 * n * n];
+            using (var ms = new MemoryStream(b, 8, b.Length - 8))
+            using (var z = new System.IO.Compression.DeflateStream(ms, System.IO.Compression.CompressionMode.Decompress))
+            {
+                int got = 0, k;
+                while (got < outp.Length && (k = z.Read(outp, got, outp.Length - got)) > 0) got += k;
+                if (got != outp.Length) throw new InvalidDataException($"GTCH: {got} bytes, expected {outp.Length}");
+            }
+            return outp;
         }
 
         /// <summary>The <see cref="PoiGroup"/> objects meeting the box, each once; null when the bundle has no such group or cannot answer the box.</summary>

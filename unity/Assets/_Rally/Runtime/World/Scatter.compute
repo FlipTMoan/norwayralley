@@ -24,6 +24,8 @@
 #define LOD_BUCKETS 24      // 6 species x 4 LODs (VegetationSetSO.SpeciesCount)
 #define SPECIES 6
 #define BROADLEAF 5         // VegetationSetSO.Broadleaf
+// The prototypes' heights at scale 1 (Editor/TreeBuilder Spec.Height): spruce, pine, birch, mountain birch, shrub, broadleaf.
+float ProtoHeight(int p) { return p == 0 ? 22.0 : p == 1 ? 19.0 : p == 2 ? 15.0 : p == 3 ? 6.0 : p == 4 ? 1.4 : 12.0; }
 #define RESIDENTIAL_BROADLEAF 0.7   // TreeVariety.ResidentialBroadleaf
 #define UNDERSTOREY 0.12    // TreeVariety.Understorey
 #define BIRCH_CLUMP 0.7     // TreeVariety.BirchClump
@@ -122,7 +124,8 @@ void ScatterTile(uint3 id : SV_DispatchThreadID)
 {
     if (id.x >= (uint)_Res || id.y >= (uint)_Res) return;
     float4 cover = _CoverAtlas[uint3(id.xy, _Slot)];
-    uint species = (uint)round(cover.r * 255.0 / 64.0);
+    uint rb = (uint)round(cover.r * 255.0);
+    uint species = rb >> 6, hcode = rb & 63;                   // LandcoverSplat: R = species × 64 + canopy height code (0.75 m)
     float crown = cover.g;
     uint cls = (uint)round(cover.b * 255.0 / CLASS_STEP);
     if (crown <= 0) return;
@@ -155,6 +158,9 @@ void ScatterTile(uint3 id : SV_DispatchThreadID)
             if (MaskAt(g) <= 0.25 && hg >= 1.5 && abs(hg - h) < 3) { local = g; h = hg; }
         }
         float scale = (0.75 + Rand(id.x, id.y, 4 + k * 4) * 0.45) * (0.85 + crown * 0.25) * scaleMul * _Scale;
+        // Measured canopy height (DOM, LandcoverSplat.Canopy): the tree's height spread round it; shrubs and mountain birches as before.
+        if (hcode > 0 && proto != 3 && proto != 4)
+            scale = (0.75 + Rand(id.x, id.y, 4 + k * 4) * 0.45) / 0.975 * clamp(hcode * 0.75 / ProtoHeight(proto), 0.35, 1.8) * scaleMul * _Scale;
         uint idx;
         InterlockedAdd(_Counts[_Slot], 1, idx);
         if (idx >= (uint)_Capacity) return;

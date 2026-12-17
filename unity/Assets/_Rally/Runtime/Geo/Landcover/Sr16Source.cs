@@ -22,6 +22,8 @@ namespace Rally.Geo
 
         readonly IGeoCache cache;
         public Sr16Source(IGeoCache cache) { this.cache = cache; }
+        /// <summary>The map-data bundle: its measured canopy (group canopy, DOM − DTM) goes onto each raster where it has cells.</summary>
+        public BundleSource Bundle;
 
         /// <summary>landcover.js <c>sr16Url</c>: BBOX=minE,minN,maxE,maxN at one decimal.</summary>
         public static string MapUrl(string layer, Bounds25833 b, int width, int height)
@@ -54,6 +56,7 @@ namespace Rally.Geo
                 raster.Crown[k] = (byte)Math.Round(Sr16Colours.ClassifyDensity(d.r, d.g, d.b, d.a) * 255);
             }
             FrameProbe.Stop("sr16.decode", t0);
+            if (Bundle != null) await Bundle.CanopyInto(raster);
             return raster;
         }
 

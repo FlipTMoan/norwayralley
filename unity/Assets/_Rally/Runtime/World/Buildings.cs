@@ -124,6 +124,9 @@ namespace Rally.World
             return "house";
         }
 
+        /// <summary>Editor surveys (PreviewShots -previewWindows): when set, every wall face's ceiling (eaves, or a gable's apex) and storey height.</summary>
+        public static List<(float top, float storey)> WindowFaces;
+
         /// <summary>buildings.js heightFor: the eaves from OSM `height` (× 0.8, OSM heights include the roof) or `building:levels` (× 2.9 m), 40 m cap; false when neither is tagged.</summary>
         static bool TaggedEaves(Dictionary<string, string> tags, out float eaves)
         {
@@ -289,8 +292,12 @@ namespace Rally.World
                 float area = math.abs(Geometry2D.SignedArea2(ring)) * 0.5f;
                 float levels = poly.Tags != null && poly.Tags.TryGetValue("building:levels", out var lv) && TryParse(lv, out var lvf) ? lvf : 0;
                 var style = HouseStyles.For(poly.Id, poly.Tags, HouseStyles.KindFor(poly.Tags, family, area, levels), region, length, area);
+                // Kartverket's surface model (MeasuredRoof, bake_building_heights.py, tag rally:dom where the bundle has layer osmh): trusted
+                // heights first, then OSM height, then levels, then the style's guess; a trusted roof sets the shape, pitch and ridge.
+                var dom = MeasuredRoof.Of(poly.Tags);
+                MeasuredRoof.Restyle(ref style, dom, width / 2);
                 Landmarks.Restyle(Landmarks.TypeOf(poly.Tags), poly.Id, ref style);   // tier S landmarks: Bryggen, Stiftsgården … (plan_20261214_landmarks)
-                float eaves = TaggedEaves(poly.Tags, out var tagged) ? tagged : HouseStyles.EavesFor(style);
+                float eaves = dom.Heights ? math.min(dom.Eaves, 200f) : TaggedEaves(poly.Tags, out var tagged) ? tagged : HouseStyles.EavesFor(style);
                 bool flat = style.Shape == RoofShape.Flat;
                 // The roof (owner 2026-12-03: "most roofs should not be horizontal in Norway, only modern buildings and offices"):
                 //  - a footprint that nearly fills its oriented box (OSM outlines carry small notches and bays) is built as that box
@@ -300,6 +307,8 @@ namespace Rally.World
                 //  - only a flat style (modern blocks, offices) or an outline that is neither gets a flat roof.
                 parts.Clear();
                 bool box = false;
+                int ridgeEdge = longest;   // the box's first eave (P0→P1 of its roof part)
+                int uEdge = longest;   // the box edge along u, the footprint's long axis (MeasuredRoof.AngleDeg is relative to it)
                 if (!flat)
                 {
                     if (ring.Count == 4) box = true;
@@ -308,20 +317,24 @@ namespace Rally.World
                         ring.Clear();
                         ring.Add(c + u * umin + v * vmin); ring.Add(c + u * umax + v * vmin); ring.Add(c + u * umax + v * vmax); ring.Add(c + u * umin + v * vmax);
                         longest = umax - umin >= vmax - vmin ? 0 : 1;
+                        uEdge = 0;
                         box = true;
                     }
                     else RoofParts(ring, c, u, v, area, parts, scratchQ, scratchX, scratchY);
                     if (box)
                     {
-                        int k = longest;
+                        int k = dom.Roof ? MeasuredRoof.RidgeEdge(ring, uEdge, dom, u) : longest;
+                        ridgeEdge = k;
                         parts.Add(new RoofPart { P0 = ring[k], P1 = ring[(k + 1) % 4], P2 = ring[(k + 2) % 4], P3 = ring[(k + 3) % 4] });
                     }
                 }
                 bool pitched = parts.Count > 0;
+                // A measured hip or shed roof on a box is drawn as one (no overhang); otherwise hipped and shed styles stay gables, as before.
+                bool hip = box && dom.Roof && style.Shape == RoofShape.Hipped, shed = box && dom.Roof && style.Shape == RoofShape.Skillion;
                 int v0 = b.Verts.Count, i0 = b.Idx.Count, o0 = b.SolidPos.Count;
-                float over = pitched ? HouseStyles.OverhangM(style, poly.Id) : 0f;
+                float over = pitched && !hip && !shed ? HouseStyles.OverhangM(style, poly.Id) : 0f;
                 float tanPitch = math.tan(math.radians(style.PitchDeg));
-                float RiseOf(in RoofPart q) => math.clamp(math.distance(q.P1, q.P2) * 0.5f * tanPitch, 0.3f, 8f);
+                float RiseOf(in RoofPart q) => math.clamp(math.distance(q.P1, q.P2) * (shed ? 1f : 0.5f) * tanPitch, 0.3f, 8f);
                 // The plinth reaches the lowest ground drawn under the walls (owner 2026-12-16: a barn by Nupsveien hung half in the air):
                 // the natural ground round the ring and a road's cut or ditch beside it, not one slope read at the centre (that was the
                 // carved grid's, flat on a road's band).
@@ -346,7 +359,10 @@ namespace Rally.World
                 int doorEdge = HouseStyles.HasDoor(style) ? longest : -1;
                 float doorAt = 0.2f + 0.6f * (float)((ulong)poly.Id * 0x9E3779B97F4A7C15UL >> 40) / (1 << 24);
                 float boxRise = box ? RiseOf(parts[0]) : 0;
-                int e1g = box ? (longest + 1) % 4 : -1, e3g = box ? (longest + 3) % 4 : -1;   // the box's gable ends
+                int e1g = box && !hip && !shed ? (ridgeEdge + 1) % 4 : -1, e3g = box && !hip && !shed ? (ridgeEdge + 3) % 4 : -1;   // the box's gable ends
+                // Window rows (owner 2026-12-17): at most one per 3 m of wall height, on the walls and up a gable end (Facades.StoreyM).
+                float roofRise = 0; for (int q = 0; q < parts.Count; q++) roofRise = math.max(roofRise, RiseOf(parts[q]));
+                float storey = Facades.StoreyM(eaves + lip, hip || shed ? 0f : roofRise);
                 // Walls: one quad per edge, normal outward (the ring is CCW so outward = (dy, -dx)); UV0 = metres along it and up
                 // from the ground level h.
                 for (int i = 0; i < ring.Count; i++)
@@ -357,7 +373,8 @@ namespace Rally.World
                     float gableRise = i == e1g || i == e3g ? boxRise : 0;
                     float doorU = i == doorEdge && len > 3f ? math.clamp(doorAt * len, 1.2f, len - 1.2f) : -1;
                     b.P1 = new float4(wallCode, trim, eaves + lip, gableRise);
-                    b.P2 = new half4((half)2.7f, (half)spacing, (half)len, (half)doorU);
+                    b.P2 = new half4((half)storey, (half)spacing, (half)len, (half)doorU);
+                    WindowFaces?.Add((eaves + lip + gableRise, storey));
                     face.Clear(); fuv.Clear();
                     face.Add(new float3(a.x, y0, a.y)); face.Add(new float3(d.x, y0, d.y)); face.Add(new float3(d.x, top, d.y)); face.Add(new float3(a.x, top, a.y));
                     fuv.Add(new float2(0, y0 - h)); fuv.Add(new float2(len, y0 - h)); fuv.Add(new float2(len, top - h)); fuv.Add(new float2(0, top - h));
@@ -374,6 +391,12 @@ namespace Rally.World
                     float span = math.distance(part.P1, part.P2);
                     float2 m1 = (part.P1 + part.P2) / 2, m3 = (part.P3 + part.P0) / 2;
                     var r1 = new float3(m1.x, y1 + rise, m1.y); var r2 = new float3(m3.x, y1 + rise, m3.y);
+                    if (hip)   // the ridge shortened by half the span at each end: the ends slope at the roof's pitch
+                    {
+                        float2 al = math.normalizesafe(part.P1 - part.P0); float inset = math.min(span * 0.5f, math.distance(part.P0, part.P1) * 0.5f);
+                        r1 -= new float3(al.x, 0, al.y) * inset; r2 += new float3(al.x, 0, al.y) * inset;
+                    }
+                    if (shed) { r1 = new float3(part.P2.x, y1 + rise, part.P2.y); r2 = new float3(part.P3.x, y1 + rise, part.P3.y); }   // P0→P1 the low eaves
                     float3 P(float2 q) => new float3(q.x, y1, q.y);
                     float partArea = span * math.distance(part.P0, part.P1);
                     if (partArea > chimneyArea) { chimneyArea = partArea; chimneyPart = pi; }
@@ -384,7 +407,7 @@ namespace Rally.World
                     float2 along = math.normalizesafe(part.P1 - part.P0);
                     float og1 = over > 0 && !Geometry2D.PointInRing(m1 + along * 0.3f, ring) ? over : 0;   // the P1–P2 end
                     float og3 = over > 0 && !Geometry2D.PointInRing(m3 - along * 0.3f, ring) ? over : 0;   // the P3–P0 end
-                    float slopeLen = math.sqrt(rise * rise + span * span * 0.25f) * (1 + over / math.max(span * 0.5f, 0.1f));
+                    float slopeLen = math.sqrt(rise * rise + span * span * (shed ? 1f : 0.25f)) * (1 + over / math.max(span * 0.5f, 0.1f));
                     b.P1 = new float4(1 + 128 * cover + 16384 * wear, trim, eaves, 0);
                     // Roof slopes: UV0 = metres along the eaves from the outer verge and up the slope from the eaves' edge;
                     // UV2 = (verge overhang at u = 0, verge overhang at the far end, the eaves' length, the eaves' overhang).
@@ -410,7 +433,7 @@ namespace Rally.World
                         }
                     }
                     Slope(part.P0, part.P1, r1, r2, og3, og1);
-                    Slope(part.P2, part.P3, r2, r1, og1, og3);
+                    if (!shed) Slope(part.P2, part.P3, r2, r1, og1, og3);
                     // Gable triangles: the wall above the eaves, its windows under the roof line (UV1.w = rise). On the box the walls
                     // below carry the rise too, so a window may straddle the eaves; on a part (UV2.w = −2) the windows stay above them.
                     void Gable(float2 from, float2 to, float3 ridge)
@@ -418,14 +441,45 @@ namespace Rally.World
                         float len = math.distance(from, to);
                         float2 g = math.normalize(new float2(to.y - from.y, -(to.x - from.x)));
                         b.P1 = new float4(wallCode, trim, eaves, rise);
-                        b.P2 = new half4((half)2.7f, (half)spacing, (half)len, (half)(box ? -1f : -2f));
+                        b.P2 = new half4((half)storey, (half)spacing, (half)len, (half)(box ? -1f : -2f));
+                        WindowFaces?.Add((eaves + rise, storey));
                         face.Clear(); fuv.Clear();
                         face.Add(P(from)); face.Add(P(to)); face.Add(ridge);
                         fuv.Add(new float2(0, eaves)); fuv.Add(new float2(len, eaves)); fuv.Add(new float2(len * 0.5f, eaves + rise));
                         b.Face(face, fuv, new float3(g.x, 0, g.y), wall, scratch2, scratchTris);
                     }
-                    Gable(part.P1, part.P2, r1);
-                    Gable(part.P3, part.P0, r2);
+                    // A measured hip: two sloped roof triangles at the ends. A measured shed: wall triangles at the ends and the high wall.
+                    void HipEnd(float2 from, float2 to, float3 apex)
+                    {
+                        float len = math.distance(from, to); float2 dir = math.normalizesafe(to - from);
+                        b.P1 = new float4(1 + 128 * cover + 16384 * wear, trim, eaves, 0);
+                        b.P2 = new half4((half)0f, (half)0f, (half)len, (half)0f);
+                        face.Clear(); fuv.Clear();
+                        face.Add(P(from)); face.Add(P(to)); face.Add(apex);
+                        fuv.Add(new float2(0, 0)); fuv.Add(new float2(len, 0)); fuv.Add(new float2(math.dot(apex.xz - from, dir), math.distance(apex, P((from + to) * 0.5f))));
+                        b.Face(face, fuv, new float3(0, 1, 0), roof, scratch2, scratchTris);
+                    }
+                    void ShedWall(float2 from, float2 to, float hFrom, float hTo)
+                    {
+                        float len = math.distance(from, to);
+                        float2 g = math.normalize(new float2(to.y - from.y, -(to.x - from.x)));
+                        b.P1 = new float4(wallCode, trim, eaves, 0);
+                        b.P2 = new half4((half)storey, (half)spacing, (half)len, (half)(-2f));
+                        WindowFaces?.Add((eaves, storey));   // the ceiling Rally/House uses here (UV1.z + UV1.w): no windows above the eaves
+                        face.Clear(); fuv.Clear();
+                        face.Add(P(from)); fuv.Add(new float2(0, eaves));
+                        face.Add(P(to)); fuv.Add(new float2(len, eaves));
+                        if (hTo > 0) { face.Add(P(to) + new float3(0, hTo, 0)); fuv.Add(new float2(len, eaves + hTo)); }
+                        if (hFrom > 0) { face.Add(P(from) + new float3(0, hFrom, 0)); fuv.Add(new float2(0, eaves + hFrom)); }
+                        b.Face(face, fuv, new float3(g.x, 0, g.y), wall, scratch2, scratchTris);
+                    }
+                    if (hip) { HipEnd(part.P1, part.P2, r1); HipEnd(part.P3, part.P0, r2); }
+                    else if (shed) { ShedWall(part.P1, part.P2, 0, rise); ShedWall(part.P2, part.P3, rise, rise); ShedWall(part.P3, part.P0, rise, 0); }
+                    else
+                    {
+                        Gable(part.P1, part.P2, r1);
+                        Gable(part.P3, part.P0, r2);
+                    }
                 }
                 if (!pitched)
                 {
@@ -441,7 +495,7 @@ namespace Rally.World
                 var body = new int4(v0, b.Verts.Count, i0, b.Idx.Count);
                 foreach (var us in undersides)
                     for (int t = us.x; t < us.y; t += 3) { int a0 = b.Idx[t], a1 = b.Idx[t + 1], a2 = b.Idx[t + 2]; b.Idx.Add(a0); b.Idx.Add(a2); b.Idx.Add(a1); }
-                if (chimneyPart >= 0 && style.Has(HouseStyle.Chimney))
+                if (chimneyPart >= 0 && style.Has(HouseStyle.Chimney) && !hip && !shed)
                     Chimney(b, parts[chimneyPart], RiseOf(parts[chimneyPart]), y1, h, poly.Id, face, fuv, scratch2, scratchTris);
                 if (roads == null || hasHit || roads.AnyNear(cUtm, ColliderNearRoadM))
                 {

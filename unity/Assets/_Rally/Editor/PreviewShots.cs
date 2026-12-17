@@ -91,6 +91,7 @@ namespace Rally.Editor
             Rally.Roads.Tunnels.NetworkTubes = Array.IndexOf(args, "-previewOldTubes") < 0;   // A/B: every tube way graded alone (before 2026-12-09)
             crossingRadius = Array.IndexOf(args, "-previewCrossings") >= 0 ? (float.TryParse(Arg(args, "-previewCrossings"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var cr) ? cr : 1200f) : 0f;
             signalSurvey = Array.IndexOf(args, "-previewSignals") >= 0; SignalPlacement.ByApproach = Array.IndexOf(args, "-previewSignalsOff") < 0;   // PreviewSignals.cs: one signal head per real one (2026-12-16)
+            WindowArgs(args);   // PreviewWindows.cs: window rows ≤ 1 per 3 m of wall, -previewNoDom / -previewOldWindows (2026-12-17)
             floatSurvey = Array.IndexOf(args, "-previewFloat") >= 0; floatAt = Arg(args, "-previewFloatAt");   // PreviewFloat.cs: no house hanging in the air (2026-12-16)
             boatSurvey = Array.IndexOf(args, "-previewBoats") >= 0;   // PreviewBoats.cs: boats off land, roads, ferry lines and each other (2026-12-16)
             pitSurvey = Array.IndexOf(args, "-previewPits") >= 0;   // PreviewPits.cs: no holes in the ground (2026-12-15)
@@ -177,6 +178,7 @@ namespace Rally.Editor
                         if (tunnelRadius > 0) { TunnelAudit(); if (crossingRadius <= 0 && lookSpots == null && poseSpec == null && carAtSpec == null) { Finish(0); return; } }   // -previewTunnels (PreviewTunnels.cs)
                         else if (solidRadius > 0 || dupeRadius > 0) { ObjectAudits(); if (lookSpots == null && poseSpec == null && carAtSpec == null) { Finish(0); return; } }   // -previewSolids / -previewDupes
                         if (floatSurvey) { FloatAudit(); if (!pitSurvey && lookSpots == null && poseSpec == null && carAtSpec == null) { Finish(0); return; } }   // -previewFloat
+                        if (windowSurvey) { WindowAudit(); if (!boatSurvey && !pitSurvey && lookSpots == null && poseSpec == null && carAtSpec == null) { Finish(0); return; } }   // -previewWindows
                         if (boatSurvey) { BoatAudit(); if (lookSpots == null && poseSpec == null && carAtSpec == null) { Finish(0); return; } }   // -previewBoats
                         if (pitSurvey) { PitAudit(); if (lookSpots == null && poseSpec == null && carAtSpec == null) { Finish(0); return; } }   // -previewPits
                         if (snowSurvey) { SnowAudit(); if (!snowShots && lookSpots == null && poseSpec == null && carAtSpec == null) { Finish(0); return; } }   // -previewSnow [-previewSnowShots]

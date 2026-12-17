@@ -131,6 +131,9 @@ namespace Rally.World
             return field[r * n + c];
         }
 
+        /// <summary>The prototypes' heights at scale 1 (Editor/TreeBuilder Spec.Height), by VegetationSetSO index (Scatter.compute ProtoHeight).</summary>
+        public static readonly float[] ProtoHeight = { 22f, 19f, 15f, 6f, 1.4f, 12f };
+
         public void Execute()
         {
             int count = 0;
@@ -139,7 +142,7 @@ namespace Rally.World
                 for (int i = 0; i < Res && count < Capacity; i++)
                 {
                     var cover = Cover[j * Res + i];
-                    uint species = (uint)math.round(cover.r / 64f);
+                    uint species = (uint)cover.r >> 6, hcode = (uint)cover.r & 63u;   // LandcoverSplat: species × 64 + canopy height code
                     float crown = cover.g / 255f;
                     uint cls = (uint)math.round(cover.b / (float)LandcoverSplat.ClassStep);
                     if (crown <= 0) continue;
@@ -172,6 +175,8 @@ namespace Rally.World
                             if (MaskAt(g) <= 0.25f && hg >= 1.5f && math.abs(hg - h) < 3f) { local = g; h = hg; }
                         }
                         float scale = (0.75f + Rand((uint)i, (uint)j, 4 + k * 4) * 0.45f) * (0.85f + crown * 0.25f) * scaleMul * Scale;
+                        if (hcode > 0 && proto != VegetationSetSO.MountainBirch && proto != VegetationSetSO.Shrub)   // measured canopy height (Scatter.compute twin)
+                            scale = (0.75f + Rand((uint)i, (uint)j, 4 + k * 4) * 0.45f) / 0.975f * math.clamp(hcode * LandcoverSplat.CanopyStepM / ProtoHeight[proto], 0.35f, 1.8f) * scaleMul * Scale;
                         Out[count++] = new TreeInstance
                         {
                             Pos = new float3(local.x, h, local.y), Scale = scale, Yaw = Rand((uint)i, (uint)j, 5 + k * 4) * 6.2831853f,

@@ -316,7 +316,7 @@ namespace Rally.Gameplay
                 OldTile = async k => (await overpass.OldTile(k.Bounds))?.Roads,
                 HasOldTile = k => overpass.HasOldTile(k.Bounds),
             };
-            landcoverSource = new Sr16Source(cache);
+            landcoverSource = new Sr16Source(cache) { Bundle = bundle };   // + the bundle's measured canopy (BundleSource.CanopyInto)
             router = new OsrmRouter(cache);
             surfaceSource = new NvdbSource(cache) { Bundle = bundle };
             signSource = surfaceSource;

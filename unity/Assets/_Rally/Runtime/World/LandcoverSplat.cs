@@ -56,7 +56,7 @@ namespace Rally.World
         public static float SnowLine(double latitude) => Rally.Core.SnowLine.Summer(latitude);
 
         /// <summary>Species, crown (0..1) and class of a cover texel, as the scatter decodes them.</summary>
-        public static (int species, float crown, int cls) Decode(Color32 c) => ((int)math.round(c.r / 64f), c.g / 255f, (int)math.round(c.b / (float)ClassStep));
+        public static (int species, float crown, int cls) Decode(Color32 c) => (c.r >> 6, c.g / 255f, (int)math.round(c.b / (float)ClassStep));
 
         public static void Build(CoverRaster cover, Features features, HeightGrid grid, double latitude, int res,
             NativeArray<Color32> splat, NativeArray<Color32> splat2, NativeArray<Color32> coverOut)
@@ -73,14 +73,15 @@ namespace Rally.World
                 for (int i = 0; i < res; i++)
                 {
                     int k = j * res + i;
-                    int sr16 = 0; float dn = 0;
+                    int sr16 = 0; float dn = 0; int k2 = -1, hcode = 0;
                     if (cover != null && cover.Width > 0)
                     {
-                        int k2 = cover.IndexOf(grid.Origin + new double2((i + 0.5) * cell, (j + 0.5) * cell));
+                        k2 = cover.IndexOf(grid.Origin + new double2((i + 0.5) * cell, (j + 0.5) * cell));
                         if (k2 >= 0) { sr16 = cover.Trees[k2]; dn = cover.Crown[k2] / 255f; }
                     }
                     byte c = cls[k];
                     var (species, crown) = Trees(c, sr16, dn, leaf[k], i, j, ref c);
+                    if (k2 >= 0 && cover.Canopy != null && cover.Canopy[k2] != 255) Canopy(cls[k], cover.Canopy[k2], cover.CanopyHeight[k2], leaf[k], i, j, ref c, ref species, ref crown, out hcode);
                     if (leaf[k] == ClearMark) ClearLookout(ref c, ref species, ref crown);   // no trees at a lookout (LandcoverSplat.Sights.cs)
                     float x = (i + 0.5f) * cell, y = (j + 0.5f) * cell;
                     float h = grid.SampleCells(x / grid.CellM, y / grid.CellM);
@@ -90,7 +91,7 @@ namespace Rally.World
                     var w = Weights(c, species, crown, h, slope, treeLine, snowLine, shore);
                     splat[k] = new Color32(B(w.c0.x), B(w.c0.y), B(w.c0.z), B(w.c0.w));
                     splat2[k] = new Color32(B(w.c1.x), B(w.c1.y), B(w.c1.z), B(w.c1.w));
-                    coverOut[k] = new Color32((byte)(species * 64), B(crown), (byte)(c * ClassStep), 255);
+                    coverOut[k] = new Color32((byte)(species * 64 + hcode), B(crown), (byte)(c * ClassStep), 255);   // R: species × 64 + canopy height code
                 }
             cls.Dispose(); pri.Dispose(); leaf.Dispose();
         }
@@ -175,6 +176,34 @@ namespace Rally.World
                 default:
                     return (SpeciesNone, 0f);       // field, pasture, water, built-up, bare rock
             }
+        }
+
+        /// <summary>Canopy height code steps (m): R's low 6 bits, 1–63 = 0.75–47 m, 0 = not measured (Scatter.compute / ScatterJob scale).</summary>
+        public const float CanopyStepM = 0.75f;
+
+        /// <summary>
+        /// The measured canopy (Kartverket's surface model, bake_canopy.py) over SR16 and OSM in a cell whose OSM class may hold trees
+        /// (open land, forest, scrub, grass, bog, gardens): the crown is the measured cover, none under 5 % (fields, clearings and bare
+        /// rock stay open); species stays SR16's / OSM's (a stand or garden pick where neither says); open land with ≥ 30 % cover is
+        /// drawn as forest; <paramref name="hcode"/> carries the canopy height to the scatter. Classes without trees (field, water,
+        /// built, rock, glacier) are left as they are.
+        /// </summary>
+        public static void Canopy(byte osmClass, byte coverPct, byte height4, byte leafHint, int i, int j, ref byte cls, ref int species, ref float crown, out int hcode)
+        {
+            hcode = 0;
+            switch (osmClass) { case Open: case Forest: case Scrub: case Pasture: case Wetland: case Residential: break; default: return; }
+            float cv = math.min(coverPct, 100) / 100f;
+            if (cv < 0.05f) { crown = 0f; return; }
+            if (species == SpeciesNone)
+            {
+                float g = Hash(i, j, 11);
+                species = leafHint == 2 ? SpeciesDeciduous : leafHint == 1 ? SpeciesSpruce
+                        : osmClass == Residential || osmClass == Pasture ? (g < 0.6f ? SpeciesDeciduous : g < 0.85f ? SpeciesSpruce : SpeciesPine) : StandSpecies(i, j);
+            }
+            if (cv >= 0.3f && (cls == Open || cls == Scrub)) cls = Forest;
+            else if (cls == Pasture) cls = Open;   // grass with trees on it (a park): open land, so the scatter plants them
+            crown = cv;
+            if (height4 != 255 && height4 > 0) hcode = math.clamp((int)math.round(height4 * 0.25f / CanopyStepM), 1, 63);
         }
 
         /// <summary>landcover.js fillForestDefaults: 60 % spruce, 20 % pine, 20 % deciduous in 64 m stands.</summary>

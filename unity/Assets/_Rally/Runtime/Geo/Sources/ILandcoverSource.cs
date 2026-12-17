@@ -18,6 +18,11 @@ namespace Rally.Geo
         /// <summary>One <see cref="Geo.Species"/> code per cell.</summary>
         public readonly byte[] Trees;
         public readonly byte[] Crown;
+        /// <summary>
+        /// Measured tree canopy per cell (Kartverket's surface model, BundleSource.CanopyInto; null without): the canopy cover in
+        /// percent 0–100 and the 90th-percentile canopy height in 0.25 m steps; 255 = not measured there.
+        /// </summary>
+        public byte[] Canopy, CanopyHeight;
 
         public CoverRaster(int width, int height, Bounds25833 bounds)
         {
