@@ -138,6 +138,14 @@ _Updated 2026-12-15 (Unity: the L plate switches learner mode on the start scree
   the tube grew through its walls.
 - Crossing survey: new TREE_IN_TUBE and TUBE_GAP counts.
 
+## 2026-12-16 — Unity: no houses on roads
+
+- Owner decision: a building whose walls stand on a road a car may use (carriageway or shoulder, more than 0.3 m in) is no longer
+  drawn and has no collider. A bridge deck over it or a tunnel under it does not count; canopies, covered roads and pedestrian
+  streets keep their own rule; landmarks and stave churches are always kept (two churches touch a road: listed for a data check).
+  Houses removed per area: Nupsveien 173, Lillehammer 378–551, rural 298, Oslo 971–1203, Bergen 991–1095, Ålesund 397 (2–6 %);
+  houses on a road after: 0 in all six (`-previewFloat`).
+
 ## 2026-12-16 — Unity: houses on steep ground and cliff edges stand on stone foundation walls
 
 - Owner: two houses above the E10 in Lofoten (67.8876 13.0019) stood on a 6 m bare grey box that still showed the wall boards.
