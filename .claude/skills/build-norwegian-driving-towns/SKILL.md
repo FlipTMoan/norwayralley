@@ -33,7 +33,8 @@ town; you make real data *look like the place it is*. Start from one real spot t
 | Churches | White wooden long church or octagonal church with a west tower and spire; medieval stone churches; stave churches are rare landmarks — never the default | `building=church` family in `Buildings.cs` |
 | Cabins (hytter) | Dark brown/black stain, small windows, turf (torvtak) or dark roof, in clusters above the tree line or by water | `building=cabin`, height above sea from the DTM |
 | Town centre | 2–4 storey blocks, swiss-style (sveitserstil) villas, a 1960–70s block or shopping centre, a petrol station | era/height from `building:levels`, OSM landuse=retail |
-| Road edge | Granite kerbs (kantstein) and pavements in towns; asphalt with yellow centre line, white edge lines (N302); gravel verge in the country; black/white edge posts (kantstolper) with reflectors; tall snow poles (brøytestikker) on mountain and rural roads; steel W-beam guard rails (rekkverk) on fills and bridges; bus shelters (leskur) at stops | `Roads/RoadMarkings.cs`, `World/Verges/*`, `Roads/BridgeMesh.cs`; signs `World/Signs/*` (N-300 faces in `SignCatalog`, painted by `Editor/SignFacesSheet`); street lights `World/Lights/*`; norms `tasks/norms_20261123_vegvesen_roads.md` |
+| Road edge | Granite kerbs (kantstein) and pavements in towns (built 2026-12-17: town streets have a kerb at the carriageway edge and pavement instead of a gravel shoulder, `Roads/KerbMesh.cs`, `RoadMarkings.IsTownStreet`; houses, posts and lights may stand on the pavement, never on carriageway + kerb); asphalt with yellow centre line, white edge lines (N302); gravel verge in the country; black/white edge posts (kantstolper) with reflectors; tall snow poles (brøytestikker) on mountain and rural roads; steel W-beam guard rails (rekkverk) on fills and bridges; bus shelters (leskur) at stops | `Roads/RoadMarkings.cs`, `World/Verges/*`, `Roads/BridgeMesh.cs`; signs `World/Signs/*` (N-300 faces in `SignCatalog`, painted by `Editor/SignFacesSheet`); street lights `World/Lights/*`; norms `tasks/norms_20261123_vegvesen_roads.md` |
+| Sports grounds | Football pitches (kunstgress, older grus, grass), red athletics tracks, outdoor rinks (asphalt in summer, ice with boards in winter), bandy and the speed-skating ovals of Oslo, stands, floodlight masts (owner 2026-12-17) | bundle layer `osms` → `World/Sports` (`SportsRules`, `SportsLayer`, Rally/Sports); survey `-previewSports` |
 | Water edge | Ferry quays (ferjekai) with a ramp and waiting lane, small-boat harbours, naust rows, quay timber | planned: `tasks/plan_20261122_ferries_fuel.md` (NVDB 770 Ferjesamband, 64 Ferjekai) |
 
 Use OSM/NVDB data for *where* (bus stops `highway=bus_stop`, NVDB objects for rails, kerbs, poles if baked — check
@@ -45,6 +46,10 @@ only because it looks nice: if the data has no stop there, there is no shelter t
 - From the car at 50–80 km/h the driver reads silhouettes: roof pitch and colour, wall colour, eaves, chimney, the
   white trims. Put boards, window bars and plinth in the shader (`House.shader`), not in the mesh. Instance repeated
   furniture (poles, posts, rails) into one mesh per near tile like `SignMesh`, `LightMesh`, `SignalMesh`.
+- Window rows (owner 2026-12-17): at most one row per 3 m of wall height (storeys = floor(height / 3 m), at least 1), on every
+  wall and gable end, measured or guessed: `Facades.StoreyM` sets the storey height Rally/House gets; survey `-previewWindows`
+  (faces over the rule = 0), `MeasuredRoofTests`. Measured heights and roofs (DOM, test bundle) beat OSM height, levels and the
+  guess (`MeasuredRoof`, tasks/plan_20261217_building_heights.md).
 - Every distribution change: check the *rendered share* in an overview shot of a town and a suburb, not only the
   table — geometry fallbacks can override the pick (lessons 2026-12-03).
 - Light at high latitude: a low sun even at noon, long dusk, dark winter afternoons; lit windows and street lights

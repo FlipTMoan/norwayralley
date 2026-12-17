@@ -26,6 +26,7 @@ the game falls back to an estimate or a default when a live service does not ans
 | What in the game | Source | Licence | How |
 |---|---|---|---|
 | Terrain heights (1 m along the route, coarser around) | **Kartverket** Nasjonal høydemodell DTM 1 m (WCS) | CC BY 4.0 | bundle (coarse) + live (1 m) |
+| Building heights and roof shapes, tree canopy (2026-12-17: TEST bundle only, central Oslo and Lillehammer; not published) | **Kartverket** Nasjonal høydemodell DOM 1 m (surface model) minus DTM 1 m (WCS) | CC BY 4.0 | test bundle (layer `osmh`, group `canopy`) |
 | Place names (route search, postcards later) | **Kartverket** stedsnavn (Sentralt stedsnavnregister) | CC BY 4.0 | bundle + live search |
 | Roads, streets, tracks, bridges, tunnels, buildings, water, land use, railways | **© OpenStreetMap contributors** (Overpass API mirrors) | ODbL | bundle + live |
 | Sights: viewpoints and attractions, wind turbines, masts, towers, lighthouses, dams, waterfalls, cliffs, bus stops and shelters | **© OpenStreetMap contributors** (Geofabrik extract of 2026-12-08, bundle group `poi`) | ODbL | bundle |
@@ -45,6 +46,7 @@ the game falls back to an estimate or a default when a live service does not ans
 | Marinas, harbours, slipways and their piers, berth capacity (boats, 2026-12-16) | **© OpenStreetMap contributors** (extract of 2026-12-07, `bake/bake_harbours.py`) | ODbL | in the build (`Resources/Boats/Harbours.bytes`) |
 | Car ferry lines kept clear of boats | **Statens vegvesen NVDB 770** Ferjesamband | NLOD | bundle (global) |
 | Famous landmarks' 3D shapes (Nidarosdomen, Akershus, Ishavskatedralen …): building:part outlines and heights, city walls | **© OpenStreetMap contributors** (extract of 2026-12-08), reviewed and corrected from SNL, Wikipedia and reference photos | ODbL | in the build (code: no download, nothing fetched at run time) |
+| Vigeland installation, Frognerparken (2026-12-17): gate, bridge, fountain, plateau and Monolith outlines, 121 sculpture positions, 376 mapped trees, park paths | **© OpenStreetMap contributors** (extract of 2026-12-08, `bake/gen_vigeland.py`), figures from no.wikipedia "Vigelandsanlegget" | ODbL | in the build (code: `VigelandPark.Data.g.cs`) |
 | Ground colour calibration (no imagery in the game): median surface colour per land class, region and month | **Contains modified Copernicus Sentinel data 2023–2025** (Sentinel-2 L2A, read as small windows from Element84 Earth Search), classes from SR16 © NIBIO and © OpenStreetMap contributors | Copernicus open licence (attribution) | offline tool `bake/s2cal/`, nothing shipped |
 | International car ferries: Fjord Line Bergen–Stavanger–Hirtshals–Kristiansand timetable and quays | **Entur** national timetable (Journey Planner v3) | NLOD | live (one small query per day, cached), a bundled table checked 2026-12-16 as fallback |
 | International car ferries: Color Line Oslo–Kiel and Larvik–Hirtshals, DFDS Oslo–Copenhagen sailing times | the operators' published sailing pattern (colorline.com, dfds.com; Larvik times via openferry.com / directferries), not open data, flagged for review | facts, no copied material | in the build (a small reviewed table in code); sea lanes from Kartverket DTM 10 sea cells |
@@ -105,6 +107,7 @@ always serve it over http. Everything the game needs at runtime is either in
 | `N` | Scout a new stage |
 | `1` / `2` / `3` | Camera: straight above / chase / driver's seat (`C` cycles) |
 | `M` | Mute sound |
+| `Y` | Unity: TEAM — while driving a small list of the friends in your room (names, health bars, gaps); on the start screen the TEAM popup (host / join, who is in the room, their health, LEAVE ROOM). Gamepad d-pad up; on a phone the TEAM chip in the top row |
 | `F10` (or `F3`) | Debug window: coordinates, altitude, heading, ground/road/water state, fps, draw calls, streaming and cache stats. On a phone: tap the speedometer three times quickly, or open the game with `?debug=1` in the address |
 | `Esc` | Close CHOOSE ROUTE, or back to the start screen (MENU) |
 | (phone) | If the phone drops the game while you use another app, coming back within 30 min opens it paused where the car stood, clock and damage kept: START ENGINE drives on |
@@ -151,7 +154,9 @@ shaders and shadows…" on the loading screen and is the slowest one-time step.
 Leaflet / OpenStreetMap picker covering the whole country, with the saved routes under it and the National Tourist
 Routes beside it (under it on a phone). Type a town or place name in the START or FINISH box (Kartverket's place-name
 register, towns and villages first, e.g. "Geiranger — tettsted, Stranda"; ↑ ↓ Enter Esc) and the pin goes there and
-snaps to the nearest road, like a click. Click a start and a finish
+snaps to the nearest road, like a click. In the Unity version, opened with MAP while driving, the map centres on your car — a small magenta car icon turned
+the way it faces (friends in a room in their paint colours); ◎ centres on it again. That is the car's in-game position, never
+your device's GPS, and it is not put in the address bar or storage. Click a start and a finish
 **anywhere in Norway**, or type `lat, lon` in the field and press Enter to
 place the next pin. Choose how to route:
 
@@ -493,6 +498,7 @@ does not read the pre-baked map data bundle (the Unity version does; owner 2026-
 ## Credits
 
 - Terrain: **Kartverket NHM DTM 1 m**, CC BY 4.0.
+- Building heights, roof shapes and tree canopy (test bundle): **Kartverket NHM DOM 1 m** (surface model), CC BY 4.0.
 - Topo basemap: **Kartverket** open topographic map, CC BY 4.0.
 - Routing: **OSRM** / **OpenStreetMap** contributors.
 - Forest species and crown cover: **Skogressurskart SR16 © NIBIO**, NLOD.
@@ -555,6 +561,10 @@ does not read the pre-baked map data bundle (the Unity version does; owner 2026-
   gcardinal, larsjuh, Jeanie Mackinder, Fabio Liggeri (CC BY 2.0); Mathieu Marquer, Timo Noko, Rasmus Olsen, Daniela_N, Markus
   Trienke (CC BY-SA 2.0); TomasEE (CC BY 3.0); Leonhard Lenz (CC0); Jensens, Mahlum, Joachim Frich and Riksantikvaren archive drawings
   (public domain). Every file with its link and the swaps: `tasks/plan_20261214_landmarks.md` §11–§12.
+- The Vigeland installation in Frognerparken (Unity game, `unity/Assets/_Rally/Runtime/World/VigelandPark.cs` +
+  `VigelandPark.Data.g.cs`): layout, sculpture and tree positions and paths from **OpenStreetMap** (© OpenStreetMap contributors, ODbL),
+  numbers from **Wikipedia** (no: Vigelandsanlegget). Gustav Vigeland died in 1943, so his sculptures are in the public domain in Norway;
+  the game still draws them as plain original low-poly figures, not copies. No reference photos were used.
 - Built with **Three.js** and **Vite**.
 
 ## Deploying to GitHub Pages

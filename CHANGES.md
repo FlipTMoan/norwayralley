@@ -5,6 +5,116 @@ _Updated 2026-12-17 (Unity: TEAM — a TEAM button between SETTINGS and SHARE op
 
 
 
+## 2026-12-17 — Unity: animals as rare as on a real drive
+
+- Owner: "There are way to many moose showing at dovrefjell. A typical 2 hour ride would show 1-2", muskox "even more rare than
+  moose", "do this for all animals". Measured with the seeded planners on five real routes (NVDB 291 stretches, the muskox
+  range, heights; new fixture `Tests/EditMode/Actors/Fixtures/wildlife_routes.txt`), per 100 km at the default density 2:
+  - moose: E6 Dombås–Oppdal 62 → 1.2 (1.6 per 2-hour drive), E6 Gudbrandsdalen 15.5 → 0.3, Rv7 Hardangervidda 7 → 0.1,
+    Rv25 Elverum–Trysil 64.5 → 1.1 (`SpawnRules.ZoneDensity` 1.5 → 0.025: one moose per ~20 km of wildlife stretch);
+  - muskox herds inside the Dovrefjell range: 70 → 0.18, i.e. 33 herds per E6 crossing → 0.09, nine crossings in ten show none
+    (`MuskoxDensity` 0.35 → 0.001); fewer than the moose there (0.28 per 100 km inside the range);
+  - reindeer herds: E6 Alta–Karasjok in January 36 → 3.6 (Finnmark 30 → 3, other herding areas 10 → 1, wild 4 → 0.4);
+  - bears at dusk in July on Rv25 to Trysil 1.6 → 0.04, wolves in the wolf zone 1.2 → 0.03 (bear 1.2 → 0.03, wolf zone
+    0.8 → 0.02, wanderer 0.03 → 0.0008): most players never meet one.
+- Only the rates changed: the plans are still seeded by stage/road and sector, so every player in a room meets the same
+  animals. New `WildlifeRateTests` checks the bands on the real routes over thousands of seeds and the order reindeer >
+  moose > muskox > bear, wolf; the older tests count at densities that give the old rates. Targets and sources:
+  `tasks/plan_20261217_animal_rates.md`. There are no sheep, deer, lynx, foxes, birds or folklore figures in the game yet.
+
+## 2026-12-17 — Unity: the road graph in compact arrays (phone memory)
+
+- Road segments are structs in chunks of 4 096 (the 48 m buckets and each tile's list hold int handles), not one object each; a
+  tile's junction triangles and kerb lines are one compact index (sorted cells, offsets, int entries) instead of a list of
+  (patch, index) tuples per 8 m / 48 m cell. Scan order and ties are as before. In the player a region network drops its build-only
+  data once built (node counts, public junctions, every OSM node's sample); the editor keeps them for the surveys.
+- Oslo start, `&memlog=roads` (new: the road graph's census by field, run before the full census, which can stop the page):
+  NEAR (iPhone budget) road graph 125 → 93 MB, live managed heap after a full GC 574 → 522 MB; FULL (482 k segments) road graph
+  363 → 256 MB, live managed 924 → 846 MB. The wasm heap is set by the start's peak and did not move beyond run-to-run noise
+  (NEAR 1.15–1.42 GB before, 1.25–1.39 GB after). Roads render the same (desktop start view); EditMode 1376/1376.
+
+## 2026-12-17 — Unity: the Vigeland installation in Frognerparken, Oslo
+
+- The Vigeland park is drawn along its axis from the main gate on Kirkeveien (owner's point 59.92497 N 10.70788 E): the granite
+  main gate (8 pillars with lanterns, open iron leaves, 2 gatehouses with copper roofs), the bridge with its 57 mapped bronze
+  figures on the parapets (beside the game's own deck for the pedestrian street), the children's circle, the fountain (basin,
+  water, the giants and the bowl, 20 bronze tree groups), the stepped plateau with the 17 m Monolith and its 36 granite groups,
+  the Wheel of Life, 371 of the 376 mapped avenue trees (maple, lime, elm, birch) and the park's paths in gravel, asphalt or
+  paving. All placed from OpenStreetMap; the sculptures are plain original low-poly figures, not copies.
+- Granite and bronze colours with the season's snow; deciduous crowns go bare in winter. Main forms as one mesh per tile; figures,
+  groups and trees instanced from 10 shared models and drawn within 450 m; paths drawn near, on the drawn ground. Cost: about
+  1 700 form vertices, 1 900 path vertices, 1 640 shared model vertices, ~490 instances (under 0.3 MB in all).
+- Nothing solid stands on a road or a path: solids on a road's carriageway or shoulder are left out (4 at the park), trees in a path
+  strip are moved out of it (43) or left out (5), path strips stop at pillars and the Monolith. The survey line `vigeland:` (per
+  tile) counts solids left on roads and on paths: 0 and 0. `VigelandParkTests` (5). Plan: `tasks/plan_20261217_vigeland.md`.
+
+## 2026-12-17 — Data bundle: binary dictionary tables and manifest, speed-camera directions baked (next data publish)
+
+- Speed cameras: the game asked NVDB's road net 30 times at every Oslo start (t ≈ 32 s, one `vegnett/api/v4/veg` lookup per box)
+  to learn which way each speed camera faces. `bake_nvdb.py` now asks once per box at bake time (452 boxes, answers kept in
+  `~/rally-bake/raw/nvdb-meter/`) and stores the direction with the box (`rally:travel`); the game uses it and asks live only
+  with an older bundle or for a box the bake could not look up. The baked directions equal the game's own lookup for 20 real boxes
+  (EditMode test).
+- Dictionaries: the 22 `dict/<layer>.json` files a start fetched become one binary table per group (`dict/nvdb.gtsd`,
+  `osm.gtsd`, `roads.gtsd`, `global.gtsd`; 0.88 MB for all 38 dictionaries). The game decodes a value only when a cell uses it
+  instead of parsing every JSON file into a tree. `manifest.bin` replaces the 280 KB `manifest.json` (4.4 KB; cell lists as
+  bitsets). The JSON files stay in the bundle, so older game builds keep working, and a new build reads an older bundle as before.
+  Measured at the Oslo start (test bundle): 24 dictionary and manifest requests become 5 (bundle requests 81 → 62). Loading them
+  allocates ~30 MB less, but the game's heap shows no measurable change, and the gzipped download is ~100 KB larger, because each
+  table also holds dictionaries the start does not use.
+- Pages probe (throwaway files, removed): Pages gzips `.bin`, `.pbf`, `.dat` and `.gtnd` and applies a Range to the gzip
+  bytes; `.zip` and `.unityweb` are served raw with exact 206 ranges (for the region-pack idea in the plan).
+- SR16 forest cover measured for 50 cells: all of Norway would be ≈ 247 MB at 16 m (too big for the 1 GB Pages site) or ≈ 71 MB
+  at 32 m. Not built. tasks/plan_20261217_data_delivery.md.
+
+## 2026-12-17 — Unity: window rows by wall height; measured building heights, roof shapes and tree canopy (test bundle only)
+
+- Owner rule: at most one row of windows per 3 m of wall height (storeys = floor(height / 3 m), at least 1), for every house,
+  measured or guessed. The house shader gets a storey height of at least 3 m chosen per house (`Facades.StoreyM`), so no wall or
+  gable end shows more rows than its height allows; a 5.8 m wall now has one row, 6.5 m two, 9 m three. Survey `-previewWindows`.
+- Test (not published): Kartverket's surface model (DOM, hoydedata.no, CC BY 4.0) minus the terrain, 1 m, for central Oslo and
+  Lillehammer (144 MB download). `bake/bake_building_heights.py` measures each OSM building's eaves and ridge and classifies its roof
+  (flat, gable, hip, shed, complex) with the ridge direction and pitch: layer `osmh`, ~4.4 bytes a building. Where the bundle has the
+  layer, the game uses the measured height first (then OSM height, levels, the guess) and a confident roof's shape, pitch and ridge
+  direction; measured hips and shed roofs on box houses are drawn as such. `bake/bake_canopy.py` measures tree canopy cover and
+  height per 16 m (group `canopy`, ~1.1 bytes a cell): the forest follows the measured cover (clearings and open fields stay open,
+  park and garden trees appear) and trees take the measured height. Both behind `BundleSource` flags; the published bundle has
+  neither, so nothing else changes there. Credits: "surface model (DOM)" added to Kartverket. tasks/plan_20261217_building_heights.md.
+
+## 2026-12-17 — Unity: tram rails no longer stop the car (Solli plass, Oslo)
+
+- The car was held at Solli plass by the tram and bus lanes of Henrik Ibsens gate, not by the rails: the busway had taken the whole
+  street's NVDB width (18 m) and lay over both car carriageways — closed to cars (learner mode held the car there) and up to 0.5 m
+  higher. A busway now keeps its own width (two 3.25 m lanes unless tagged), and where a bus / tram or pedestrian street still
+  overlaps a car road, the car road is the car's ground and drivable on its carriageway and shoulder.
+- Rails lie flush (3 cm) in every paved surface they cross — junction pieces, car parks and squares too (a tram turning through a
+  junction's corner stood 16 cm high on sleepers there); no railway or tram bed is drawn over a junction piece or car park. Lines
+  away from the roads keep their bed and sleepers. Where a pedestrian square, path or bed lies on a junction piece or car park, the
+  car drives on the piece. At a bridge end, a street crossing past the deck's carriageway is driven on its own surface, not on the
+  deck slab's top.
+- New survey `PreviewShots -previewTrams [R]` (also in `-previewAll`): every track walked every 0.5 m, places on a car's surface that
+  are closed to cars, hold a learner car, raise the car's ground more than 3 cm or hold a solid; must be 0. `TramStreetTests`.
+
+## 2026-12-17 — Unity: sports grounds — pitches, tracks, ice rinks and stadiums
+
+- Owner report: "The Frogner ice rink is missing" (59.92764, 10.71025). No `leisure=*` sports area had ever been baked or drawn. Now
+  every outdoor pitch, track, rink and stadium from OpenStreetMap is drawn on the ground near the car: grass mown in stripes,
+  artificial turf, red tartan with lanes, grus, clay, asphalt, concrete or sand; football, tennis and court markings. Ice sports
+  (Frogner's bandy pitch and skating oval, Valle Hovin, outdoor rinks) are ice with bandy, hockey or speed-skating lines while the
+  season's snow lies, the rest takes the snow. Boards round rinks (bandy's low ones only in winter), floodlight masts where mapped
+  (or at the corners of a lit pitch), a simple stand at a stadium with none mapped. Roads are cut out; nothing stands on a road.
+- Bake: new layer `osms` in the osm group (`bake_osm.py --layers osms --sport-points …`; 15 625 areas, 169 track lines, 896
+  floodlight masts, +0.72 MB). Reaches players with the next data publish. `&sports=0` leaves the layer out.
+- Survey `-previewSports`: Frogner 25 / Valle Hovin 23 / Ringebu 7 areas, missing 0, on road 0, props on road 0 (before: all
+  missing). About 0.2–0.6 MB of GPU meshes near the car. `SportsTests` (8).
+
+## 2026-12-17 — Unity: your car on the CHOOSE ROUTE map
+
+- MAP while driving opens the map centred on your car: a small magenta car icon turned the way it faces, with a white edge so it
+  reads on any tile. In a friends room the friends' cars show as smaller icons in their paint colours. ◎ under the zoom buttons
+  centres on the car again. The icons follow twice a second while the map is open. Only the car's in-game position is used,
+  never the device's GPS, and it is not put in the address bar or storage. The K position map keeps its own car arrow.
+
 ## 2026-12-17 — Unity web: smaller memory growth steps
 
 - The wasm heap now grows in steps of at most 32 MB (was 96 MB), so it overshoots what the game needs by less (owner-approved ProjectSettings change; tasks/memory_research_20261217.md).
@@ -55,16 +165,20 @@ _Updated 2026-12-17 (Unity: TEAM — a TEAM button between SETTINGS and SHARE op
 - Survey `-previewBoats` (PreviewShots): afloat over land, stored over water, on roads, overlapping, on ferry lines; per harbour
   boats against berths and capacity. Help updated.
 
-## 2026-12-17 — Unity: town houses kept beside the street (no rural shoulder in town)
+## 2026-12-17 — Unity: town streets have kerbs and pavement, not a gravel shoulder; houses kept beside them
 
-- The rule that leaves out a building standing on a drivable road now measures a town street (residential, service, living street,
-  unclassified, a limit of 50 km/h or less, or a sidewalk tag) to its carriageway only: a town street has kerbs and walls at its edge,
-  not a gravel shoulder. Rural roads keep the shoulder clear as before. No road width changed.
-- Why: of the houses the rule removed in Oslo, Bergen and Lillehammer (1205 / 1096 / 551 surveyed), 53–61 % stood only on the
-  shoulder; 15–23 % crossed the centre line (driveways, passages: kept out); 17–23 % stood on a road whose OSM line is off the
-  street's middle; 1–7 % beside an NVDB width wider than the street.
-- Houses left out as on a road: Oslo 971 → 401, Bergen 991 → 435, Lillehammer 378 → 271; houses on a road after the rule: 0.
-  `TownStreetHasNoShoulderForHouses` test.
+- A town street (residential, service, living street, unclassified, a limit of 50 km/h or less, or a sidewalk tag; paved) gets a granite
+  kerb, 0.15 m wide and 0.12 m high, at the carriageway edge, and the band beyond it is drawn as pavement instead of gravel, stones and
+  grass (owner, 2026-12-17). The kerb opens at side roads, driveways, car parks and junction pieces, and is left out on bridges and in
+  tunnels. It is drawn only: the car's ground stays flush, so driving over it gives no jolt. Road widths, the carve and the car's
+  ground are unchanged. Rural roads keep their gravel shoulder.
+- Houses, posts and lights may stand on that pavement, never on the carriageway or kerb (the rule that leaves out a building on a
+  drivable road, and the `-previewSolids` survey, measure a town street to carriageway + kerb). Why: of the houses removed in Oslo,
+  Bergen and Lillehammer (1205 / 1096 / 551 surveyed), 53–61 % stood only on the shoulder; 15–23 % crossed the centre line (driveways,
+  passages: still left out); 17–23 % stood on a road whose OSM line is off the street's middle (still left out); 1–7 % beside an NVDB
+  width wider than the street.
+- Houses left out as on a road: Oslo 972 → 440, Bergen 975 → 487, Lillehammer 551 → 324; houses on a road after: 0. `KerbTests`,
+  `TownStreetHasNoShoulderForHouses`.
 
 ## 2026-12-17 — Unity: SETTINGS > DETAIL RANGE: NEAR (1 KM) / FULL
 

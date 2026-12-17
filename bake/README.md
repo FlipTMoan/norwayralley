@@ -1,6 +1,6 @@
 # Bundled map data (GTND)
 
-_Updated 2026-12-12 (glaciers from NVE)._ Norway's NVDB and OSM data, downloaded once, packed per 8 km cell and served next to the games
+_Updated 2026-12-17 (binary dictionary tables and manifest, speed-camera directions baked)._ Norway's NVDB and OSM data, downloaded once, packed per 8 km cell and served next to the games
 on GitHub Pages, so the Unity game needs the slow public services only where the bundle has nothing. The JS game stays lightweight
 and asks the live services directly.
 Plan and measurements: [tasks/plan_20261208_bundled_data.md](../tasks/plan_20261208_bundled_data.md).
@@ -22,7 +22,8 @@ Plan and measurements: [tasks/plan_20261208_bundled_data.md](../tasks/plan_20261
 | Glaciers on the far-terrain grid (80 tiles, 420 kB; NVE's outlines, OSM's on Svalbard / Jan Mayen; without `--nve` OSM's everywhere, 82 tiles) | `python3 -I bake/bake_farice.py --nve ~/rally-bake/work/nve-glacier/bre_2018_2019/bre.gpkg` | `farice/` (manifest group `farice`) |
 | Reindeer, bear and wolf areas (the downloads below, unpacked into fresh folders `~/rally-bake/work/wildlife/<name>/`; 80 s) | `python3 -I bake/bake_wildlife.py` | `wildlife/areas.gtwa`, 299 kB (manifest group `wildlife`) |
 | OSM sights (2026-12-14): viewpoints, attractions, wind turbines, masts, towers, lighthouses, dams, waterfalls, cliffs, bus stops — nodes first pulled from the .pbf into `~/rally-bake/work-osmfeat/points.gpkg` (ogr2ogr with `bake/poi_where.txt`, 2 min, see the script), then 3 min; 123 056 objects, 2.59 MB | `python3 -I bake/bake_poi.py` | `poi/` (manifest group `poi`, layer `osmf`), `dict/osmf.json` |
-| Global file, manifest | `python3 -I bake/bake_global.py` | `~/rally-bake/data/global/`, `manifest.json` |
+| (TEST only, 2026-12-17, not in the published bundle) building heights and roof shapes from Kartverket's DOM − DTM 1 m (WCS tiles in `~/rally-bake/raw/dom-test/`, 144 MB for central Oslo and Lillehammer): layer `osmh` of the osm cells, ~4.4 B a building, 7 min on 7 processes; tree canopy per 16 m: group `canopy` (`.gtch`) | `python3 -I bake/bake_building_heights.py --jobs 7 --dump buildings.csv` then `python3 -I bake/bake_canopy.py` (both `--out ~/rally-bake/work/dom-test/data`: hard links of `data/`, touched cells / dict / manifest real files) | `~/rally-bake/work/dom-test/data/`; tasks/plan_20261217_building_heights.md |
+| Global file, manifest | `python3 -I bake/bake_global.py` | `~/rally-bake/data/global/`, `manifest.json`, `manifest.bin`, `dict/*.gtsd` |
 | (not in the bundle) CHOOSE ROUTE map mask: mainland land, fjords and sea out to the economic zone, from the OSM extract's counties and `border_type=eez` ways (2.5 min) | `python3 -I bake/make_norway_mask.py` | `unity/Assets/WebGLTemplates/Rally/norway-outline.json`, 13 KB (needs a Unity build to ship) |
 | Publish | `bake/publish_data.sh` | GitHub release `data-bundle` → Pages `/data/` |
 
@@ -37,9 +38,18 @@ manifest.json           {"format": 2, "cell": 8192, "built": "2026-12-08T…Z", 
                          "groups": {"nvdb": {"layers": ["nvdb96", …], "cells": ["30_811", …]}, "osm": {…}, "roads": {…}},
                          "covered": ["30_811", …],   (every cell within 12 km of Norway's outline, land or sea)
                          "attribution": "…"}
+                        "dicts": {"version": 1, "tables": {"nvdb": ["nvdb96", …], "osm": […], "roads": […], "global": […]}}
+                                    (2026-12-17: which binary table holds each dictionary)
+manifest.bin            (2026-12-17) the same manifest in binary, "covered" and the cell lists as bitsets over one key list (format
+                        in gtnd.py; 4.4 KB against 280 KB, 73 KB gzipped); newer Unity builds read it first and fall back to
+                        manifest.json (kept for older builds)
 dict/<layer>.json       the layer's common property values for all of Norway: {key: [value, …]}
+dict/<table>.gtsd       (2026-12-17) the same dictionaries, one binary table per group (gtnd.encode_table, values decoded on first
+                        use by the game): one request per group instead of one per layer; the JSON files stay for older builds.
+                        `bake_global.py` writes them with the manifest; `bake_global.py --tables-only` for an existing bundle
 nvdb/<i>_<j>.gtnd       layers nvdb<type> (one per NVDB type present in the cell)
-osm/<i>_<j>.gtnd        layers osmb (buildings), osml (land cover), osmw (waterways, water relations), osmp (power lines; barrier=fence ways since 2026-12-12)
+osm/<i>_<j>.gtnd        layers osmb (buildings), osml (land cover), osmw (waterways, water relations), osmp (power lines; barrier=fence ways since 2026-12-12),
+                        osms (2026-12-17, next bake: outdoor sports areas and floodlight masts, "Sports areas" below)
                         osml's natural=glacier: NVE's 2018-19 outlines (bake_osm.py --glaciers; "Glacier outlines" below)
                         water wider than 2048 m (osml ways, osmw relations) carries "rally:level" (its surface, metres);
                         a water relation with >= 50 km of shore is cut per cell and through its islands (see below)
@@ -157,7 +167,10 @@ no `neste`. Each object:
  "relasjoner": {"foreldre": [{"type": {"id": 823}, "vegobjekter": [1027851480]}], "barn": [...]}}
 ```
 
-`extra.lokasjon` (speed cameras 162, sections 823) replaces the synthesized `lokasjon`. WKT: `POINT Z`, `LINESTRING Z`,
+`extra.lokasjon` (speed cameras 162, sections 823) replaces the synthesized `lokasjon`. `extra["rally:travel"]` (162, 2026-12-17,
+next bake): the unit [dE, dN] of the traffic the box watches, or [] when NVDB's road net gives no direction; `bake_nvdb.py` asks
+NVDB's `vegnett/api/v4/veg` once per box (as the Unity game did at every start, ~30 requests at Oslo) and keeps the answers in
+`~/rally-bake/raw/nvdb-meter/` (452 boxes, 2026-12-17); the object carries it as `"rally:travel"` and the game skips its live lookup. WKT: `POINT Z`, `LINESTRING Z`,
 `MULTILINESTRING Z`, `POLYGON Z` (outer then holes), `MULTIPOLYGON Z` (a polygon starts at each outer ring); heights
 as stored (NVDB uses −999999 for unknown).
 
@@ -178,6 +191,15 @@ in the 2026-12 extract, many of them garden fences) into layer `osmp` with the o
 not ask for them (no cache version bump), so only the bundle has them; game builds before 2026-12-12 skip them (no `power`,
 no `landuse`). **Not baked yet**: re-bake with `python3 -I bake/bake_osm.py --layers osmp` (joins the other layers' pieces as
 they are) and publish the data to reach the game.
+
+Sports areas (2026-12-17, `tasks/plan_20261217_sports_areas.md`): `bake_osm.py` layer `osms` (`bake_sports`) holds
+`leisure=pitch | track | stadium | ice_rink` polygons and multipolygon relations (holes kept: a track's infield), areas tagged only
+`sport=skating | ice_skating | ice_hockey | bandy | speed_skating`, never buildings, indoor, covered or layer ≠ 0; closed athletics /
+running `leisure=track` lines (tag `area=no`); and, with `--sport-points`, mapped floodlight masts (`tower:type=lighting`,
+`light_source=floodlight`) from a points GeoPackage (the ogr2ogr line is in the script's docstring). Tags: leisure, sport, surface, lit,
+name, seasonal, lanes, width (masts: man_made, height). 2026-12 extract: 15 625 areas, 169 track lines, 896 masts, 0.72 MB packed.
+Older game builds never ask for `osms`. **Not baked yet**: `python3 -I bake/bake_osm.py --layers osms --sport-points
+~/rally-bake/work/sports/points/points.gpkg`, then `bake_global.py` (the manifest lists the layer) and publish.
 
 ## Test fixture: 1 m DTM at Eidfjordelv bru (2026-12-12)
 

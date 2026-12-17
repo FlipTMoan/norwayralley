@@ -40,7 +40,7 @@ Values below are the usual design values; where the code differs, write down why
 | Lane / road width | lanes about 3.0-3.5 m, shoulders by road class; NVDB widths are real | `RoadWidths`: NVDB 583 Vegbredde / 838, then OSM width/lanes, then norm width by class (owner 2026-11-25; replaces the old fixed 10.5 m / 4.5 m). Never re-widen for playability without asking |
 | Junction corner radius | by design vehicle and road class: small in towns, larger on main roads (lorry turning) | kerb/edge radius per corner in `RibbonMesh.Junctions` |
 | Minor road entering a major road | minor road's grade eased to the major road's cross slope over the last metres (a short flat "platform" before give-way) | the side road meets the main road's surface with no step or kink |
-| Kerbs (kantstein) | town streets: a raised kerb (typically 10-16 cm) with a lowered kerb at crossings | kerb carve band, `PieceDecals` |
+| Kerbs (kantstein) | town streets: a raised kerb (typically 10-16 cm) with a lowered kerb at crossings | **owner decision 2026-12-17: town streets get kerbs, not a gravel shoulder.** A town street (`RoadMarkings.IsTownStreet`: residential, service, living street, unclassified, maxspeed ≤ 50 or a sidewalk tag; paved) carries `RoadMarkings.KerbBit`: `KerbMesh` draws a granite stone `RoadConstants.KerbWidth` 0.15 m wide, `KerbRise` 0.12 m high at the carriageway edge, open at junction/area polygons and other roads' carriageways (side roads, driveways, car parks), none on bridges, in tunnels or on covered samples; Rally/Road draws the shoulder band beyond it as pavement. Drawn only: the car's ground stays flush (no jolt), the band, carve and car ground are unchanged. Nothing may stand on carriageway + kerb (`RoadConstants.StreetHalf`; `-previewSolids`, `-previewFloat`); `KerbTests` |
 | Roundabouts | N100: round, central island, outward cross slope | **owner decision 2026-12-16: flat** (no outward slope). `JunctionKind` ring from the shape, drawn flat |
 | Markings | N302: centre line by speed, edge lines, give-way/stop lines, crossings (174) | `RoadMarkings` |
 
@@ -112,6 +112,22 @@ too. Rules it taught:
   look elsewhere before blaming it, but do check joints that are not "through" (turns > `ChainMaxTurnDeg`).
 - **Underpasses** (a road over a short tube without a shared node): the DTM bridges the opening, so a tube graded from its portals'
   ground stands in the embankment; `Tunnels.NetworkProfiles` keeps the crown `UnderpassRoof` under every road crossing over it.
+
+## Tracks in and across streets: the road wins (owner 2026-12-17, Solli plass, Oslo)
+
+"Tram rails in the street like this should not block the cars." Where a tram, light rail or railway meets a surface a car drives on
+(a carriageway, a junction piece, a car park), that surface is the car's ground and is drawn whole:
+- Rails are visual only: flush grooved strips `RailMesh.Lift` (3 cm) over any paved surface (street, junction piece, car park, square);
+  sleepers and the 16 cm rail head only on a gravel bed. No collider.
+- No railway or tram bed over a junction piece or car park (`RibbonMesh.DrivableUnder`); the bed stops at the drivable surface.
+- A busway (bus and tram lanes, `embedded_rails=tram`) keeps its own width, never the NVDB width of the street around it (Henrik
+  Ibsens gate: 18 m of busway drawn over both carriageways). Where a bus / tram or pedestrian street still overlaps a car road, the car
+  road answers on its carriageway and shoulder (`TileWorld.CarRoadWins`): the car's ground and learner mode follow the car road.
+- A polygon open to cars wins over one closed to them where both lie (`RoadGraph.TopPatchAt`), and past a bridge deck's carriageway a
+  ground road's carriageway at the deck's height wins over the slab top (`TileWorld.HeightAt`). Open: at two Oslo bridge ends on
+  tram streets (Nybrua 59.9177,10.7591; 59.9038,10.7673) the car's ground still stands 0.13–0.37 m over the drawn street (survey `raised`).
+- Lines away from roads keep their bed. Guard: `-previewTrams [R]` (in `-previewAll`): every track walked at 0.5 m, both rails and
+  0.6 m beside; closed / learner / raised (> 3 cm) / collider places on a car's surface = 0. `TramStreetTests`.
 
 ## Workflow
 

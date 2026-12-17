@@ -14,6 +14,11 @@ Tests: `Assets/_Rally/Tests/EditMode/World` (Rally.Tests.Edit).
    (`Runtime/World/Resources/House/House.shader`, loaded by `TileWorld.HouseMaterial`; the style's vertex-colour material is the
    fallback): `Buildings.Build` writes metres along / up each face (UV0) and the face's code, trim, eaves, gable rise, storey
    height, window spacing, length and door (UV1, UV2), the shader draws the cladding, windows, door, plinth and roof covering.
+   Where the bundle has layer `osmh` (2026-12-17, DOM test bundle only) the measured eaves, roof shape, pitch and ridge direction
+   (`MeasuredRoof`, tag `rally:dom`) beat OSM `height`, `building:levels` and the guess; the storey height comes from
+   `Facades.StoreyM` (owner 2026-12-17: at most one window row per 3 m of wall), guarded by `-previewWindows` and `MeasuredRoofTests`.
+   Group `canopy` (bake_canopy.py, same test bundle) sets the tree crown per 16 m cell from the measured canopy cover and carries the
+   canopy height in the cover texel's R low 6 bits (`LandcoverSplat.Canopy`; Scatter.compute / ScatterJob scale trees by it).
    The walls start at the plinth foot (`BuildingSet.Plinths`): `Buildings.GroundUnderRing` samples the natural ground every 2 m round
    the footprint and, within 22 m of a road's flat band (earthwork + the coarse widen), that road's ditch / cut (`RoadBody.DeepDepth` + `CarveMargin` under the natural ground or
    the road), and the plinth reaches 0.4 m under the lowest of them, so a house on a slope or above a road's cut stands on a
@@ -611,6 +616,16 @@ Port of `legacy-js/src/bridges.js` (`Roads/Bridges.cs`, `Roads/BridgeMesh.cs`).
 - Tram rails (`Roads/RailMesh.cs`): where a tram way runs on a drawn street, junction piece or area, two grooved rails
   (gauge 1.435 m: dark groove 4 cm, steel head 7 cm) 3 cm over the car's ground there (graded, never the streamed fine
   terrain), one vertex-coloured mesh per tile under the ribbon object (shown, hidden and dropped with it).
+- Tracks never block a car (owner 2026-12-17, Solli plass, Oslo): the road wins wherever a track meets a car's surface. Rails lie
+  flush (3 cm) on any paved polygon too (a junction piece, car park or square; before, a tram turning through a junction's corner
+  stood 16 cm high on sleepers there); no railway or tram bed is drawn over this build's junction pieces or car parks
+  (`RibbonMesh.DrivableUnder`); a busway keeps its own width instead of the NVDB width of the street it runs in (Henrik Ibsens gate:
+  18 m of tram and bus lanes had covered both carriageways, closed to cars in learner mode and graded up to 0.5 m higher); where a bus /
+  tram or pedestrian street still overlaps a car road, the car road answers on its carriageway (`TileWorld.GroundRoad`) and shoulder
+  (`CarMayDrive`); a polygon open to cars wins over one closed to them (`RoadGraph.TopPatchAt`), and past a bridge deck's carriageway a
+  ground road's carriageway at the deck's height wins over the slab top. Survey `-previewTrams [R]` (also in `-previewAll`, `Editor/PreviewTrams.cs`): closed / learner / raised / collider
+  places on a car's surface along every track = 0; `-previewTramAt LAT,LON` adds a character map, `-previewTramCross` drives the car
+  across, `-previewTramsOff` restores the old rules for a before/after. Tests: `TramStreetTests`.
 - Phase 2 (same day): race tracks (`highway=raceway`, 12 m, one way, barred) are roads; cycle and foot paths (`cycleway`;
   `footway` / `path` designated for walkers or cyclists, not sidewalks or crossings; `RoadGraphData.Paths`) and railway beds
   (`rail`, `narrow_gauge`, `light_rail`, trams off their streets; no bridges, tunnels, yards, sidings or spurs) are strips
@@ -1293,7 +1308,7 @@ stats.json); sheets beside the references in `~/rally-bake/review/stavechurch/` 
 
 26 landmarks look like themselves (Nidarosdomen, Akershus, Ishavskatedralen, the Opera, Holmenkollbakken, Slottet, Rådhuset,
 Stortinget, Nordkapp, Lindesnes, Stavanger domkirke, Bergenhus, Stegastein, Fredriksten, Vikingskipet, Røros kirke, Vardøhus,
-Domkirkeodden, The Twist, Fram/Gjøa, and since 2026-12-15 Munkholmen (kastell + walls) and the Olav Tryggvason column on Torvet; Bryggen, Stiftsgården, Eidsvollsbygningen and Kristiansten restyled). `LandmarkTable.All`
+Domkirkeodden, The Twist, Fram/Gjøa, since 2026-12-15 Munkholmen (kastell + walls) and the Olav Tryggvason column on Torvet, and since 2026-12-17 the Vigeland installation in Frognerparken (below); Bryggen, Stiftsgården, Eidsvollsbygningen and Kristiansten restyled). `LandmarkTable.All`
 holds a `LandmarkSpec` per landmark, keyed by OSM type and id (`Landmarks.TypeOf`: a bundle/Overpass polygon tagged
 `type=multipolygon` is a relation), anchored at the footprint's centroid in EPSG:25833. Parts are OSM `building:part` outlines
 with height, min_height, roof shape/height (copied once from the extract into `LandmarkTable.Osm.g.cs`, ODbL), corrected by hand
@@ -1308,6 +1323,17 @@ a 4 m wall ring round the footprint; none for The Twist and Stegastein; no carve
 points. Review: `-executeMethod Rally.Editor.PreviewLandmarks.Run -previewLandmarks -previewOut DIR`; sheets in
 `~/rally-bake/review/landmarks/` beside the references in `~/rally-bake/raw/landmark-refs/` (never shipped). Nothing about the
 landmarks is fetched at run time: the shapes ship in the code, footprints come with the cached map data.
+
+**Vigelandsparken** (2026-12-17, `World/VigelandPark.cs`, `tasks/plan_20261217_vigeland.md`): a point record (`LandmarkShape.Park`)
+with `LandmarkSpec.Reach` 800 m, so both coarse tiles its 850 m axis crosses get it from `Landmarks.PointsIn`; each builds the
+elements whose root it holds. Data in `VigelandPark.Data.g.cs` (`bake/gen_vigeland.py`, OSM 2026-12-08: gate nodes, bridge,
+fountain, plateau terraces, 121 artwork nodes, 376 `natural=tree`, park footways). Drawn in `Rally/Statues` (vertex colour in sRGB,
+snow on up faces by the season, bare crowns in winter): the forms as a tile mesh under a LODGroup; the paths as a near mesh put on
+the drawn ground per vertex; figures, groups and trees instanced from 10 shared models within 450 m (`VigelandPark.View`). Where the
+game already has a deck on the axis (the pedestrian street over the bridge) the park's deck keeps to the walks beside it. Off roads
+and paths: solids on a carriageway or shoulder are dropped, trees nudged out of path strips (≤ 1.2 m) or dropped, path strips stop
+at the solid forms; the `vigeland:` log line counts what is left on roads / paths (must be 0). Colliders: pillars, gatehouses,
+fountain centre, Monolith, Wheel.
 
 ### Flagpoles and flag days (2026-12-12, `tasks/plan_20261212_flagpoles.md`)
 About one detached house, farmhouse or cabin in ten has a flagpole in the yard; on Norway's official flag days the flag flies.
@@ -1694,8 +1720,9 @@ tractors with them; 2026-12-09: "In the Dovre mountains area there should be pos
 **Moose planning.** `GameController.AddSectorPlans` asks for the stretches along each new route sector
 (`NvdbSource.FetchWildlife`, the map data bundle first) and marks the route every 25 m that lies within 40 m of one (any
 species counts). `SpawnRules.Plan` walks each marked run and puts a moose at random gaps along it (the first within one
-mean gap, then 150 m to 2 × mean − 150 m apart; mean 1000 / (`ActorDensity` × `ZoneDensity` 1.5) m, ≈ 330 m at the default
-density 2). Each moose gets, all from the seeded RNG of the stage and sector (replays and the players of a room agree): its
+mean gap, then 150 m to 2 × mean − 150 m apart; mean 1000 / (`ActorDensity` × `ZoneDensity` 0.025) m, ≈ 20 km of stretch
+at the default density 2; 2026-12-17, owner: "A typical 2 hour ride would show 1-2" on Dovrefjell — the E6 there runs 21 % on
+stretches, so ~1.2 moose per 100 km, ~1.6 per 140 km; Gudbrandsdalen 5 %, ~0.3 per 100 km; until then 1.5, ~62 per 100 km). Each moose gets, all from the seeded RNG of the stage and sector (replays and the players of a room agree): its
 side, how deep in the trees it waits (5-12 m), when it comes out (the car 45-160 m away), a bull with antlers or a cow, and
 its move: **walks across** (30 %; bolts in leaps from a car closer than 25 m at more than 18 km/h), **bounds across** in
 ballistic leaps (30 %), **trots to the edge and leaps into the road** (20 %, a 1.1 m high leap) or **walks in** (20 %); the
@@ -1706,8 +1733,9 @@ moose. A hit costs 20 s, slows the car and damages its front as a 500 kg knock (
 **Muskox planning.** Independent of NVDB: `SpawnRules.InMuskoxArea` is a polygon in UTM 33 round the Dovrefjell range
 (Dovrefjell–Sunndalsfjella national park and surroundings, where the herd brought from Greenland in 1932-53 lives, ~300
 animals: Hjerkinn, Kongsvoll, Snøhetta, Grisungdalen, Grimsdalen; the E6 over the fjell and Rv29 east of Hjerkinn;
-corners 62.17-62.50 N, 9.15-9.95 E). `SpawnRules.PlanMuskox` puts herds along the route inside it (one every ~1.4 km on
-average at density 2, at least 500 m apart), from its own seeded RNG: 70 % a herd of 3-10 **grazing** 20-110 m from the
+corners 62.17-62.50 N, 9.15-9.95 E). `SpawnRules.PlanMuskox` puts herds along the route inside it (one per ~500 km inside it on
+average at density 2, `MuskoxDensity` 0.001 — about one E6 crossing of the 48 km in ten; owner 2026-12-17: "even more rare than
+moose"; until then one every ~1.4 km; at least 500 m apart), from its own seeded RNG: 70 % a herd of 3-10 **grazing** 20-110 m from the
 road (heads down; when the car comes within 130-220 m they bunch up round the herd's centre and turn to face it; a fast
 car within 25 m sends them galloping off, away from the road), 18 % a herd of 3-8 **crossing** the road one after
 another (0.6-1.4 s apart, a fast car makes them gallop), 12 % a **lone bull** that walks into the middle of the road and
@@ -1812,14 +1840,17 @@ editor without a data folder; simplified lat/lon polygons drawn from public know
   Trysil; a lone wanderer anywhere else in Norway at a very low rate.
 
 **Rates** (`Actors/WildlifeRules`; encounters per 100 km of road at the default density 2, on an open road; a reindeer
-encounter is a herd): reindeer **30** in Finnmark, **10** elsewhere in the herding areas, **4** in the wild reindeer areas
-above ~900 m (a fifth below 700 m: they keep above the tree line); bears **1.2** in the bear regions (bundle: management areas, 0.42 in the 30 km fringe); wolves **0.8** in the
-wolf zone, **0.03** elsewhere. Times **season** — reindeer 1 from December to April, 0.9 in May, 0.5 in June–August (up on
+encounter is a herd; 2026-12-17, owner: rare and real, "do this for all animals", until then ten to forty times higher): reindeer
+**3** in Finnmark, **1** elsewhere in the herding areas, **0.4** in the wild reindeer areas
+above ~900 m (a fifth below 700 m: they keep above the tree line); bears **0.03** in the bear regions (bundle: management areas, 0.42 in the 30 km fringe); wolves **0.02** in the
+wolf zone, **0.0008** elsewhere. Times **season** — reindeer 1 from December to April, 0.9 in May, 0.5 in June–August (up on
 the summer pastures), 0.8 in September–November (wild reindeer always; herds only without the bundle's pastures, see above); bears **0 in the den season**, latitude-adjusted
 (`WildlifeRules.BearInDen`: in from ~5 November at 60° N to ~15 October at 70° N, out from ~15 April at 60° to ~5 May at
 70°) — and **light** from the sun's elevation at the sector start (day > 6°, twilight −6…6°, night): reindeer 1 / 1.2 / 0.7,
-bears 0.5 / 1.5 / 1, wolves 0.3 / 1.5 / 1.2. So at dusk in July a bear in Trysil is ~1.8 per 100 km, a wolf in Hedmark at
-dusk ~1.2, and in Finnmark's polar night a herd about every 5 km. **Road type** does not matter (owner 2026-12-11: animals stray where they are distributed, independent of roads): a town street or a motorway inside an area sees them as often as a forest road; only tunnels drop a plan (`ActorManager.Accept`).
+bears 0.5 / 1.5 / 1, wolves 0.3 / 1.5 / 1.2. So at dusk in July a bear in Trysil is ~0.045 per 100 km, a wolf in Hedmark at
+dusk ~0.03 (most players never see either), and in Finnmark's polar night a herd about every 50 km. Measured on real routes
+(`Tests/EditMode/Actors/WildlifeRateTests`, `Fixtures/wildlife_routes.txt`; plan_20261217_animal_rates): E6 Alta–Karasjok in
+January 3.6 herds per 100 km, Rv7 over Hardangervidda 0.17 (wild), Rv25 Elverum–Trysil at dusk in July bears 0.04, wolves 0.03. **Road type** does not matter (owner 2026-12-11: animals stray where they are distributed, independent of roads): a town street or a motorway inside an area sees them as often as a forest road; only tunnels drop a plan (`ActorManager.Accept`).
 
 **Planning** (`WildlifeRules.Plan`, called from `GameController.PlanWildlife` for each sector beside the muskox): one pass at
 25 m, each kind with its own seeded stream (adding a kind or an area never moves another kind's animals), a hazard that
@@ -1873,7 +1904,7 @@ Owner: "Yes also in free drive". Free drive (`?drive=LAT,LON`, FREE DRIVE HERE) 
 - **The same rules as a stage**: each new sector goes through the stage's own `PlanSector` (muskox range, reindeer / bear /
   wolf areas, seasons, light at planning, Rudolph, NVDB 291 stretches for the moose, `ActorDensity`) with the range
   `FreeSector.PlanFrom..PlanTo` (100 m before, 25 m past: the planners' own start/finish margins then cover exactly the
-  sector), so the rate along the road is a stage's (EditMode, 1000 km: reindeer herds 36.5 vs 35.4, moose 296 vs 299, muskox
+  sector), so the rate along the road is a stage's (EditMode, 1000 km, counted at the densities of the rates before 2026-12-17: reindeer herds 36.5 vs 35.4, moose 296 vs 299, muskox
   herds 71.7 vs 70.8 per 100 km). The road-type thinning (`Accept`: posted limit) and the hit, death, blood, bump and speed
   loss are the same code.
 - **Seeded by the road**: sector key and seed are a hash of the OSM way and both junction keys (UTM to the cm; links are built

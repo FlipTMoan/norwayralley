@@ -97,12 +97,14 @@ owner rule and the current code win; older wording elsewhere is history. Spot re
 | Road widths from NVDB 583 / 838, then OSM, then norm by class; no re-widening (owner 2026-11-25) | check-road-surface-norms (norms table) | RoadWidth tests |
 | Paired carriageways graded together, median barrier | check-road-surface-norms; README-world | `-previewPairs`; `MedianPairTests` |
 | Nothing above the asphalt; tyres on the top drawn surface | check-road-surface-norms | RoadCoverTests; `-previewTyres` |
+| Tracks never block a car: rails flush on any paved surface, no bed over a junction or car park, busways their own width, a car road answers on its carriageway (owner 2026-12-17) | check-road-surface-norms "Tracks in and across streets" | `-previewTrams` closed / learner / raised / collider = 0; `TramStreetTests` |
 | Tunnels natural: tube only underground, closed, portals meet the hill, no trees in tubes | site-norwegian-structures | `-previewTunnels` (crossing audit TUBE_GAP / TREE_IN_TUBE, tube-in-open) = 0; TunnelTests |
 | Bridges: one deck per chain, headroom 4.9 m (`OverpassClearance`), road over a tube ≥ crown + 0.6 m | site-norwegian-structures | `-previewCrossings`; `-previewTunnels` CROWN / MISSING_SEP / LOW_HEADROOM / deck_steps = 0; Bridge tests |
 | No structures on roads or shoulders (pylons, piers, posts, masts, trees) (owner 2026-12-14) | site-norwegian-structures | `-previewTunnels` PIER_ON_ROAD / BLOCKED_BY_BRIDGE = 0; `-previewSolids` count = 0 |
 | No duplicate objects (roads: > 50 % of a way within another's band over > 10 m, paired carriageways kept (owner 2026-12-16); masts 3 m, sign posts 1 m, signal poles 1.5 m, one head per kind and facing, one vehicle pole per incoming street on its right, sights 25 m) (owner 2026-12-14, signals 2026-12-16) | site-norwegian-structures | `-previewDupes` per kind = 0; `-previewSignals`; `DuplicateWaysTests` |
 | House plinth reaches 0.4 m under the lowest ground round the footprint, incl. a road's ditch / cut (owner 2026-12-16) | site-norwegian-structures | `-previewFloat` (> 0.3 m gap) = 0; `HouseSiteTests` |
 | Town look: house styles, churches, road furniture vocabulary | build-norwegian-driving-towns | PreviewShots `-previewLook`; HouseStyle tests |
+| Outdoor sports areas drawn (pitches, tracks, rinks, stadiums; ice in winter), flat on the drawn ground, never on a road band, masts / boards / stands off roads (owner 2026-12-17) | build-norwegian-driving-towns | `-previewSports` missing = 0, on_road = 0, props_on_road = 0; `SportsTests` |
 | No holes: unknown height NaN never 0, carves covered, no seam gaps (owner 2026-12-15) | texture-norwegian-landscapes "No holes" | `-previewPits` (> 3 m) target 0 |
 | Rivers running down a valley drawn full width (`Water.AddSloped`) | texture-norwegian-landscapes "No holes" | river area survey; WaterTests `…FullWidthDownTheSlope` |
 | Ground, biomes, tree / snow line from data, world-fixed | texture-norwegian-landscapes | PreviewShots; `-previewNoCompute` |
@@ -118,7 +120,7 @@ Every guard above is a repo switch of `PreviewShots` (`unity/Assets/_Rally/Edito
 (`-previewTunnels`: CROWN, MISSING_SEP, ROAD_ON_ROAD, PIER_ON_ROAD, BLOCKED_BY_BRIDGE, LOW_HEADROOM, GRADE_STEP, UNSUPPORTED_SEP,
 DECK_LOW_OVER_RAIL/PATH, ROAD_IN_STREAM, deck_steps, TREE_IN_TUBE, TUBE_GAP), the solids count (`-previewSolids`) and the
 near-duplicate survey per kind (`-previewDupes`) moved there from scratch tools. `-previewAll` runs them with `-previewPits`,
-`-previewFloat`, `-previewBoats`, `-previewSignals` and `-previewAsphalt` and writes one table (`summary.txt`);
+`-previewFloat`, `-previewBoats`, `-previewSignals`, `-previewAsphalt` and `-previewTrams` and writes one table (`summary.txt`);
 `unity/Tools/surveys.sh AREA...` runs it for the 13 standard areas and the spots of `tasks/test_spots.md` (`-previewSnow` apart:
 January).
 

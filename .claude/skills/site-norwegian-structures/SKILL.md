@@ -43,7 +43,9 @@ placer checks the drawn road + shoulder and moves or drops the object; bridge pi
 PIER_ON_ROAD / BLOCKED_BY_BRIDGE and the solids count must be 0. Houses (owner decision 2026-12-16): a building whose footprint
 reaches a drivable road's carriageway or shoulder by more than 0.3 m (`Buildings.OnRoadBand`, ring sampled every metre, roads on
 the ground only: a deck over it or a tube under it is no overlap; pedestrian streets and busways are not drivable) is not drawn and
-has no collider. Canopies and covered roads keep their own rule; landmarks and stave churches are never dropped, the survey lists
+has no collider. On a town street (minor class, ≤ 50 km/h or a sidewalk tag: `RoadGraph.IsStreet`, owner 2026-12-17) only the
+carriageway and its kerb count (`RoadConstants.StreetHalf`): a town street has a kerb and pavement at its edge, not a rural shoulder
+(53–61 % of the dropped town houses stood only on that shoulder; owner 2026-12-17). The solids survey counts town streets the same way. Canopies and covered roads keep their own rule; landmarks and stave churches are never dropped, the survey lists
 them (the road is probably wrong). Survey: `-previewFloat` "on a road" must be 0.
 
 ## No duplicate objects (owner rule, 2026-12-14)
