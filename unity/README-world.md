@@ -677,8 +677,10 @@ Port of `legacy-js/src/bridges.js` (`Roads/Bridges.cs`, `Roads/BridgeMesh.cs`).
   goes by class): motorways and trunk roads DkA (salted bare), primary roads DkB (bare wheel tracks, snow outside them), both only
   south of 65° N and below 700 m, else DkC; secondary roads DkC (bare in mild spells, ice at the season's ends, packed snow in the
   cold middle: the plain date-and-place model); every smaller road and every gravel road DkD (packed snow whenever snow lies on the
-  road, ice on the oceanic coast). The grip uses it (`WinterRoads.At(…, cls)` with the class of the road under the car,
-  `GameController.WinterClassAt` via `RoadGraph.KindOf`), so the HUD's BARE / PACKED SNOW / ICE and the tyre rules match the look;
+  road, ice on the oceanic coast). The grip uses it (`WinterRoads.At(…, cls)` with the class of the road under the car at its own
+  level — the bridge deck it is up on, the tube it drives in, else the road on the ground within 15 m: `TileWorld.RoadUnder`,
+  `GameController.WinterClassOf` via `RoadGraph.KindOf`; before 2026-12-17 only the ground layer was asked, so every deck and tube
+  fell back to DkC and a salted trunk road was snow or ice on its bridges), so the HUD's BARE / PACKED SNOW / ICE and the tyre rules match the look;
   the ribbon carries it as `RoadMarkings.WinterBitA` / `WinterBitB` (128 / 256 over the marking code) for Rally/Road.
 - **Snowbanks (brøytekanter)**, `RoadsideWinter.Banks`: stations along every plowed public road and street (not service roads,
   tracks, paths or pedestrian streets) every 5 m (`BankStep`) or 0.1 rad of turn, running on across run ends and way joins, with gaps

@@ -101,6 +101,7 @@ namespace Rally.Editor
             joinSpotsFile = Arg(args, "-previewJoinSpots");
             AllArgs(args);   // PreviewAll.cs: -previewTunnels / -previewSolids / -previewDupes / -previewAll (2026-12-16)
             TramArgs(args);   // PreviewTrams.cs: tracks never block a car (2026-12-17)
+            BrakeArgs(args);   // PreviewBrake.cs: the brake works on every bridge deck (2026-12-17)
             if (continuity || asphaltSurvey) HookJunctions();
             LoadingArgs(args);
             // -previewBlockOverpass SECONDS: every Overpass mirror is a black hole (connections hang) for the first SECONDS of play.
@@ -185,6 +186,7 @@ namespace Rally.Editor
                         if (pitSurvey) { PitAudit(); if (lookSpots == null && poseSpec == null && carAtSpec == null) { Finish(0); return; } }   // -previewPits
                         if (snowSurvey) { SnowAudit(); if (!snowShots && lookSpots == null && poseSpec == null && carAtSpec == null) { Finish(0); return; } }   // -previewSnow [-previewSnowShots]
                         if (crossingRadius > 0) { CrossingReport(); if (lookSpots == null && poseSpec == null && carAtSpec == null) { Finish(0); return; } }   // -previewCrossings: the crossing survey (PreviewCrossings.cs)
+                        if (BrakeOn) { step = 70; return; }   // -previewBrake: brake runs on the bridge decks once the overlays are in (PreviewBrake.cs)
                         if (driveSecs > 0) { cam = game.MainCamera != null ? game.MainCamera : Camera.main; BenchPlan(); benchPoses.Clear(); step = 10; return; }   // -previewDrive: no shots, just the drive
                         if (mud) { MudPlan(); step = 30; return; }   // -previewMud: launches on each surface, no other shots
                         if (continuity) { step = 50; return; }   // -previewContinuity: the road survey once the overlays are in
@@ -223,6 +225,9 @@ namespace Rally.Editor
                         if (!bench) { Finish(0); return; }
                         BenchPlan();
                         step = 10;
+                        return;
+                    case 70:   // -previewBrake (PreviewBrake.cs)
+                        BrakeTick(now);
                         return;
                     case 50:   // -previewContinuity: wait for the overlay queue, then the survey and its shots
                         if (tyreSurvey && tyreCalls0 < 0) { tyreCalls0 = TileWorld.HeightCalls; tyreFrame0 = Time.frameCount; }

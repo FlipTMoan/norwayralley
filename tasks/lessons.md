@@ -1982,3 +1982,19 @@ like `float.MaxValue` reach a loop bound, and count steps with an int; when a lo
 - A quick compile of every Runtime folder as one assembly from the clone's own sources (Unity's .NET Roslyn, the third-party DLLs
   of any clone's `Library/ScriptAssemblies`) avoids mismatches with a reference clone's older Rally DLLs (MapCars, GhostCarView).
 
+## 2026-12-17 — "the brake does nothing on the bridge": the season was the cause, and my first probe ran in August
+- My first brake probe (`-previewBrake`) drove Knarrlagsundet bru on the default date of my job script (20 August): 6/6 runs stopped in
+  ~5 m, nothing wrong. The same probe on 16 December stopped in 10 m to never (Ice, summer tyres: 0.016 × 21 m/s², less than a 2 %
+  downhill takes back). Rule: for "the car does X", list every state that changes the physics — season and winter road, tyres, learner,
+  water, damage — and run the probe in the owner's date and settings (the game's clock is live: today's date) before ruling a spot out.
+- Looking for a bridge-specific cause found a real class bug: `WinterClassAt` asked the ground layer alone, so every deck and tube fell
+  back to DkC (a salted trunk road was snow or ice on its bridges). Any "the road here" question must ask at the asker's level
+  (`TileWorld.RoadUnder`: tube, deck, then ground), as HeightAt / SurfaceAt / WaterAt already do.
+- My first survey counted runs that never started on a deck (the countdown's own placement, decks on unloaded tiles 20 km away), and
+  compared against a class computed from `SurfaceAt` instead of the deck's own way. Rule: a probe checks the car is where the run
+  meant it to be before measuring, and logs skipped runs separately.
+- I edited the clone after queueing a "HEAD" baseline under the lock (Unity compiles at launch): the baseline would have run the fix.
+  An A/B switch (`LayeredWinterClass`, `-previewBrakeOff`) gave before/after in one clone instead.
+- (later) While my second job waited ~2 h on the lock, HEAD moved (sports committed); my sync took `git show HEAD:` of a shared file
+  that now called files the old clone did not have, and every run died on CS0103 in a minute. Rule: pin the sync to the commit the
+  clone was made from (`git show <base>:`), and when HEAD moves, rebuild the clone from the new commit before queueing again.

@@ -5,6 +5,20 @@ _Updated 2026-12-17 (Unity: TEAM — a TEAM button between SETTINGS and SHARE op
 
 
 
+## 2026-12-17 — Unity: bridges and tunnels keep their road's winter state (the brake works on a salted bridge)
+
+- Owner: "On the bridge lat 63.66298 lon 9.09120 [Knarrlagsundet bru], the car only goes forward even if I press the brake
+  button". In summer the brake works there (6/6 runs from 50 km/h stopped in ~5 m). On 16 December the road is ICE (Fv 6448,
+  winter class DkC, weakly oceanic coast) and the default summer tyres brake at 0.016 × 21 m/s² (the owner's tuning of
+  2026-12-11, unchanged): 5 of 6 runs did not stop within 15 m, three never stopped on the deck's 2 % downhill. Winter or
+  studded tyres (SETTINGS > TYRES) are the cure there.
+- Bug found with it: the road's winter maintenance class was read from the nearest road on the ground, and a bridge deck or a
+  tunnel has none, so every deck and tube fell back to DkC whatever its road. A salted E39 or E6 (DkA, drawn bare) braked like ice
+  on its bridges and in its tunnels. Now the class is the one of the road the car is on at its own level: the tube, the deck,
+  else the road on the ground (`TileWorld.RoadUnder`, `GameController.WinterClassOf`). Survey (`PreviewShots -previewBrake`,
+  20 January, summer tyres, Trondheim + Bergen, 52 deck runs): class mismatches 36 → 0, runs not stopping within 15 m 31 → 7
+  (the 7 on minor roads that really are icy). Tests `WinterRoadLayerTests` (2, fail on the old rule); EditMode 1383/1383.
+
 ## 2026-12-17 — Unity: animals as rare as on a real drive
 
 - Owner: "There are way to many moose showing at dovrefjell. A typical 2 hour ride would show 1-2", muskox "even more rare than

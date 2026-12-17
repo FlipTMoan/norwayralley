@@ -76,9 +76,30 @@ namespace Rally.Gameplay
         /// grip, the HUD's road word and Rally/Road's look agree: a salted main road is BARE where a small road beside it is PACKED SNOW. With no
         /// road near or its class unknown: DkC (the date-and-place model alone, as before).
         /// </summary>
-        WinterClass WinterClassAt(float3 p, double lat)
+        WinterClass WinterClassAt(float3 p, double lat) => WinterClassOf(world, roads, p, lat);
+
+        /// <summary>A/B (PreviewShots -previewBrakeOff): false asks the ground layer alone, as before 2026-12-17. Always true in the game.</summary>
+        public static bool LayeredWinterClass = true;
+
+        /// <summary>
+        /// The winter maintenance class of the road a car at <paramref name="p"/> (world, its body height) is on: the deck it is up on, the tube
+        /// it drives in, else the road on the ground within 15 m (TileWorld.RoadUnder at the car's height); DkC where there is none. Asked of the
+        /// ground layer alone, every bridge deck and tunnel answered DkC whatever its road (owner 2026-12-17, Knarrlagsundet bru: "the car only
+        /// goes forward even if I press the brake"): a salted E6 or E39 (DkA, bare) turned to snow or ice on each bridge and in each tunnel.
+        /// </summary>
+        public static WinterClass WinterClassOf(TileWorld world, RoadGraph roads, float3 p, double lat)
         {
-            if (roads == null || !roads.Nearest(FloatingOrigin.ToUtm(p), 15, RoadLayer.Ground, out var hit)) return WinterClass.DkC;
+            if (roads == null) return WinterClass.DkC;
+            RoadHit hit; bool found;
+            if (world != null && LayeredWinterClass)
+            {
+                float was = world.ReferenceY;
+                world.ReferenceY = p.y;
+                found = world.RoadUnder(p.xz, 15, out hit);
+                world.ReferenceY = was;
+            }
+            else found = roads.Nearest(FloatingOrigin.ToUtm(p), 15, RoadLayer.Ground, out hit);
+            if (!found) return WinterClass.DkC;
             string kind = roads.KindOf(hit.Id);
             return kind == null ? WinterClass.DkC : WinterRoads.ClassFor(kind, hit.Surface == Surface.Asphalt, lat, p.y);
         }

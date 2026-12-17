@@ -21,6 +21,7 @@ in this file (first column), `surveys.sh areas` in the 13 standard areas.
 | 61.45330, 10.18460 | Tromsa bru, Fåvang | Overlapping link decks drew rails and kerbs across each other's lanes | No kerb or rail where it stands on another road (`OnOtherRoad`) | BLOCKED_BY_BRIDGE; `OverlappingDecks_NoRailOrKerb…` | fixed |
 | 61.14674, 10.41354 | E6 near Lillehammer | Untagged crossing needs a bridge | Untagged crossing with high banks gets a deck (`DryCore`) | crossing survey; `UntaggedRoadOverARoad…` | data: the bundle holds the E6's old alignment; an OSM re-bake removes it |
 | 61.1300, 10.4449 | Industrigata under Rv 213 | Tube under a tagged deck | Short tube under a tagged deck is drawn open; the deck keeps its headroom | MISSING_SEP; `ShortTubeUnderATaggedBridge…` | fixed |
+| 63.66298, 9.09120 (also Nygårdstangen / Nygårdsbroen, Bergen, E39 decks) | Knarrlagsundet bru, Fv 6448 (Hitra) | "The car only goes forward even if I press the brake": in December the road is Ice (DkC, O1 coast) and the default summer tyres brake at 0.016 × 21 m/s², less than the deck's 2 % downhill takes back (owner's tyre tuning, unchanged). Found with it: every deck and tube took winter class DkC, so salted trunk bridges were ice | The winter class is that of the road the car is on at its level: deck, tube, else ground (`TileWorld.RoadUnder`, `GameController.WinterClassOf`) | `-previewBrake` winter_class_mismatch 0 (trd + bergen, 20 Jan: 36 → 0); `WinterRoadLayerTests` (2) | fixed (class); summer tyres on ice: owner's decision |
 
 ## Tunnels, pipes and underpasses
 

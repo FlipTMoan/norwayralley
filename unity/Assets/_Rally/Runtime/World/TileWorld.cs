@@ -1366,6 +1366,19 @@ namespace Rally.World
             return dr != null && dr.PatchAt(p, out bool closed) ? !closed : Roads is IJunctionSurfaces js && js.JunctionSurfaceAt(p, out _, out _);
         }
 
+        /// <summary>
+        /// The road the asker is on at its own level (<see cref="ReferenceY"/>): the tube it drives in, the bridge deck it is up on (as
+        /// <see cref="HeightAt"/> decides), else the nearest road on the ground within <paramref name="limit"/> m. A deck or a tube has no road
+        /// on the ground under it, so a question about "the road here" asked of the ground layer alone answered nothing on every bridge
+        /// and in every tunnel (the winter road, GameController.WinterClassOf: owner 2026-12-17, Knarrlagsundet bru).
+        /// </summary>
+        public bool RoadUnder(float2 xz, double limit, out RoadHit hit)
+        {
+            var p = FloatingOrigin.ToUtm(xz);
+            if (InTunnel(p, out hit) || OnDeck(p, out hit)) return true;
+            return Roads != null && Roads.Nearest(p, limit, RoadLayer.Ground, out hit);
+        }
+
         public WaterSample WaterAt(float2 xz)
         {
             var p = FloatingOrigin.ToUtm(xz);
