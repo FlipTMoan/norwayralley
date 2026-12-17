@@ -29,6 +29,21 @@ Layer (raw): sections, each a uvarint byte length + bytes, in this order:
 
 The games decode this (Unity Rally.Geo.Bundle.GtndCell, JS src/bundle.js) and rebuild what the live service would
 have answered. Keep the three in step; bump VERSION on any change.
+
+Binary tables (2026-12-17, tasks/plan_20261217_data_delivery.md Phase 2; Unity Rally.Geo.GtsdTable / ManifestBin):
+dict/<table>.gtsd  b"GTSD" | u16 TABLE_VERSION | u32 raw length | deflate-raw of: uvarint dictionary count; per dictionary
+                   str name, uvarint key count; per key: str key, uvarint value count, uvarint byte length of its values, the
+                   values, each ending in a 0 byte: a string as its UTF-8 (a string starting with a byte below 7 gets a 6 in front),
+                   a number as 2 + its JSON text, 3 true, 4 false, 5 null. (Text with terminators deflates ~11 % smaller
+                   than length-prefixed values and binary numbers, and ~1.5 % smaller than the gzipped JSON.)
+                   str = uvarint UTF-8 length + bytes. One table per manifest group holds the dictionaries of its layers (the
+                   rest: table "global"); manifest "dicts": {"version": TABLE_VERSION, "tables": {table: [dictionary, ...]}}.
+                   The values are the dict/<name>.json lists, in order (the codes of section 7 index them).
+manifest.bin       b"GTMF" | u16 MANIFEST_VERSION | u32 raw length | deflate-raw of: str header JSON (manifest.json without
+                   "covered" and the groups' "cells", plus "order": the groups in order and per group "keys": 0 or 1), the key
+                   list (every covered cell and every "i_j" key of a group: uvarint count, then per key (i, j), sorted by (j, i), as
+                   zigzag varint deltas to the previous), "covered" as a bitset over the key list (bit k of byte k >> 3: key k is
+                   in it), then per group in order, keys 0: a bitset likewise, keys 1: uvarint count + str per key ("areas").
 """
 import json, struct, zlib
 
@@ -276,6 +291,168 @@ def read_cell(data):
     return out
 
 
+TABLE_MAGIC, TABLE_VERSION = b"GTSD", 1
+MANIFEST_MAGIC, MANIFEST_VERSION = b"GTMF", 1
+
+
+def _str(s, out):
+    b = s.encode("utf-8")
+    _uvar(len(b), out)
+    out += b
+
+
+def _deflated(magic, version, body):
+    c = zlib.compressobj(9, zlib.DEFLATED, -15, 9)
+    return magic + struct.pack("<HI", version, len(body)) + c.compress(bytes(body)) + c.flush()
+
+
+def _inflated(data, magic, version):
+    if data[:4] != magic:
+        raise ValueError(f"not {magic!r}")
+    v, n = struct.unpack("<HI", data[4:10])
+    if v != version:
+        raise ValueError(f"{magic!r} version {v}, expected {version}")
+    body = zlib.decompress(data[10:], -15)
+    if len(body) != n:
+        raise ValueError(f"{magic!r}: {len(body)} bytes, expected {n}")
+    return _Reader(body)
+
+
+def _rstr(r):
+    return bytes(r.bytes(r.uvar())).decode("utf-8")
+
+
+def encode_table(dicts):
+    """GTSD bytes of {dictionary name: {key: [value, ...]}} (the dict/<name>.json contents)."""
+    body = bytearray()
+    _uvar(len(dicts), body)
+    for name in sorted(dicts):
+        d = dicts[name]
+        _str(name, body)
+        _uvar(len(d), body)
+        for key, vals in d.items():
+            vb = bytearray()
+            for v in vals:
+                if v is True or v is False:
+                    vb.append(3 if v else 4)
+                elif v is None:
+                    vb.append(5)
+                elif isinstance(v, str):
+                    b = v.encode("utf-8")
+                    if b"\0" in b:
+                        raise ValueError(f"{name}.{key}: a string with a 0 byte")
+                    if b and b[0] < 7:
+                        vb.append(6)
+                    vb += b
+                elif isinstance(v, (int, float)):
+                    vb.append(2)
+                    vb += json.dumps(v).encode("ascii")   # as JSON writes it, parsed back like the JSON
+                else:
+                    raise ValueError(f"{name}.{key}: value {v!r} is not a string, number, bool or null")
+                vb.append(0)
+            _str(key, body)
+            _uvar(len(vals), body)
+            _uvar(len(vb), body)
+            body += vb
+    return _deflated(TABLE_MAGIC, TABLE_VERSION, body)
+
+
+def decode_table(data):
+    """{dictionary name: {key: [value, ...]}} of GTSD bytes."""
+    r = _inflated(data, TABLE_MAGIC, TABLE_VERSION)
+    out = {}
+    for _ in range(r.uvar()):
+        name = _rstr(r)
+        d = out[name] = {}
+        for _ in range(r.uvar()):
+            key, count, length = _rstr(r), r.uvar(), r.uvar()
+            end = r.i + length
+            vals = d[key] = []
+            for _ in range(count):
+                z = r.b.index(0, r.i)
+                t = bytes(r.bytes(z - r.i))
+                r.i += 1
+                vals.append(json.loads(t[1:]) if t[:1] == b"\x02" else True if t == b"\x03" else False if t == b"\x04"
+                            else None if t == b"\x05" else t[1:].decode("utf-8") if t[:1] == b"\x06" else t.decode("utf-8"))
+            if r.i != end:
+                raise ValueError(f"{name}.{key}: values end at {r.i}, expected {end}")
+    return out
+
+
+def encode_manifest(m):
+    """manifest.bin bytes of a manifest dict (bake_global.manifest)."""
+    def ij(c):
+        try:
+            i, j = c.split("_")
+            return int(i), int(j)
+        except ValueError:
+            return None
+
+    groups = m.get("groups", {})
+    numeric = {g for g, grp in groups.items() if all(ij(c) for c in grp.get("cells", []))}
+    keys = set(m.get("covered", [])).union(*(groups[g].get("cells", []) for g in numeric))
+    keys = sorted(keys, key=lambda c: ij(c)[::-1])   # row by row: small deltas
+    index = {c: k for k, c in enumerate(keys)}
+    head = {k: v for k, v in m.items() if k not in ("covered", "groups")}
+    head["order"] = list(groups)
+    head["groups"] = {}
+    tail = bytearray()
+    _uvar(len(keys), tail)
+    pi = pj = 0
+    for c in keys:
+        i, j = ij(c)
+        _svar(i - pi, tail)
+        _svar(j - pj, tail)
+        pi, pj = i, j
+
+    def bitset(cells):
+        b = bytearray((len(keys) + 7) // 8)
+        for c in cells:
+            b[index[c] >> 3] |= 1 << (index[c] & 7)
+        return b
+
+    tail += bitset(m.get("covered", []))
+    for g, grp in groups.items():
+        cells = grp.get("cells", [])
+        head["groups"][g] = dict({k: v for k, v in grp.items() if k != "cells"}, keys=0 if g in numeric else 1)
+        if g in numeric:
+            tail += bitset(cells)
+        else:
+            _uvar(len(cells), tail)
+            for c in cells:
+                _str(c, tail)
+    body = bytearray()
+    _str(json.dumps(head, ensure_ascii=False, separators=(",", ":")), body)
+    return _deflated(MANIFEST_MAGIC, MANIFEST_VERSION, body + tail)
+
+
+def decode_manifest(data):
+    """The manifest dict back from manifest.bin (cells in the covered list's order for bitset groups)."""
+    r = _inflated(data, MANIFEST_MAGIC, MANIFEST_VERSION)
+    m = json.loads(_rstr(r))
+    keys, i, j = [], 0, 0
+    for _ in range(r.uvar()):
+        i += r.svar()
+        j += r.svar()
+        keys.append(f"{i}_{j}")
+
+    def bitset():
+        b = r.bytes((len(keys) + 7) // 8)
+        return [c for k, c in enumerate(keys) if b[k >> 3] >> (k & 7) & 1]
+
+    covered = bitset()
+    groups = {}
+    for g in m.pop("order"):
+        grp = dict(m["groups"][g])
+        if grp.pop("keys") == 0:
+            grp["cells"] = bitset()
+        else:
+            grp["cells"] = [_rstr(r) for _ in range(r.uvar())]
+        groups[g] = grp
+    m["groups"], m["covered"] = groups, covered
+    return m
+
+
 def cell_of(x, y, size=8192):
     return int(x // size), int(y // size)
 
@@ -305,3 +482,14 @@ if __name__ == "__main__":
             for p, s in zip(pa, pb):
                 assert abs(p[0] - s[0]) <= 0.25 and abs(p[1] - s[1]) <= 0.25
     print("gtnd round trip ok,", len(raw), "raw bytes")
+    dicts = {"nvdb96": gdict, "roads": {"highway": ["residential", "service", "", "\x01odd", "ÆØÅ"], "maxspeed": [50, 2.5, -3, 1e20, True, False, None]}}
+    assert decode_table(encode_table(dicts)) == dicts
+    man = {"format": 2, "cell": 8192, "built": "t", "covered": ["3_5", "-1_7", "4_4"], "dicts": {"version": 1, "tables": {"nvdb": ["nvdb96"]}},
+           "groups": {"nvdb": {"layers": ["nvdb96"], "cells": ["-1_7", "3_5"]}, "far": {"layers": ["far"], "cells": ["0_0"]},
+                      "dem": {"layers": ["dem"], "cells": [], "complete": True}, "wildlife": {"layers": ["wildlife"], "cells": ["areas"]},
+                      "osm": {"layers": ["osmb"], "cells": ["9_9", "3_5"]}}}
+    back = decode_manifest(encode_manifest(man))
+    assert set(back["groups"]["nvdb"]["cells"]) == {"3_5", "-1_7"} and back["groups"]["far"]["cells"] == ["0_0"] and set(back["covered"]) == set(man["covered"])
+    assert back["groups"]["dem"] == man["groups"]["dem"] and back["dicts"] == man["dicts"] and back["built"] == "t"
+    assert back["groups"]["wildlife"]["cells"] == ["areas"] and set(back["groups"]["osm"]["cells"]) == {"9_9", "3_5"} and "9_9" not in back["covered"]
+    print("table and manifest round trip ok")

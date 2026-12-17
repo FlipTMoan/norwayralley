@@ -11,6 +11,9 @@ Checks the baked bundle (~/rally-bake/data) against its spec (bake/README.md, ta
     every cell is GTDM version bake_terrain.FORMAT (2) with n 401, spacing 20.48, quantum 1; a sample of cells
     re-encoded in versions 1 and 2 decodes to the same heights; no nodata, no spike or pit over 100 m against its 8 neighbours,
     no sea-level sample inland, neighbouring cells equal on their shared edge, every land cell has its file (2026-12-16).
+  - Binary tables (2026-12-17, when the manifest lists "dicts"): every dict/<name>.json in exactly one dict/<table>.gtsd that
+    decodes to the same values (types too); manifest.bin decodes to manifest.json (covered, every group's cells and fields).
+  - Speed cameras (2026-12-17): the share of nvdb162 boxes with a control direction that carry "rally:travel" (baked metering).
 
 Prints one line per check and exits 1 if any fails.  Usage:  python3 -I bake/verify_bundle.py [--raw …] [--data …]
 """
@@ -149,6 +152,52 @@ def main():
         check(len(poi_cells) == len(m["groups"].get("poi", {}).get("cells", [])), f"poi: manifest lists every cell ({len(poi_cells)} files)")
         check(all("osmf" in gtnd.read_cell(open(f, "rb").read()) for f in poi_cells[::50]), "poi: layer osmf in the cells (sampled)")
         check(os.path.exists(os.path.join(a.data, "dict", "osmf.json")), "osmf: dictionary")
+
+    # Binary dictionary tables and manifest (2026-12-17)
+    if "dicts" in m or os.path.exists(os.path.join(a.data, "manifest.bin")):
+        tables = m.get("dicts", {}).get("tables", {})
+        check(m.get("dicts", {}).get("version") == gtnd.TABLE_VERSION, f"dicts: table version {m.get('dicts', {}).get('version')}")
+        listed = [n for names in tables.values() for n in names]
+        check(sorted(listed) == sorted(GDICTS) and len(set(listed)) == len(listed),
+              f"dicts: every dict/*.json in exactly one table ({len(GDICTS)} JSON, {len(listed)} listed in {len(tables)} tables)")
+        bad = []
+        for t, names in tables.items():
+            try:
+                got = gtnd.decode_table(open(os.path.join(a.data, "dict", t + ".gtsd"), "rb").read())
+            except Exception as e:
+                bad.append(f"{t}: {e}")
+                continue
+            for n in names:
+                want = GDICTS.get(n)
+                if got.get(n) != want or any(type(x) is not type(y) for k in want for x, y in zip(want[k], got[n][k])):
+                    bad.append(f"{t}.{n}")
+        check(not bad, f"dicts: the tables decode to the JSON dictionaries ({', '.join(bad[:5]) or 'all equal'})")
+        try:
+            mb = gtnd.decode_manifest(open(os.path.join(a.data, "manifest.bin"), "rb").read())
+            same = (set(mb["covered"]) == set(m["covered"]) and list(mb["groups"]) == list(m["groups"])
+                    and all(set(mb["groups"][g]["cells"]) == set(v["cells"]) and {k: x for k, x in mb["groups"][g].items() if k != "cells"}
+                            == {k: x for k, x in v.items() if k != "cells"} for g, v in m["groups"].items())
+                    and all(mb.get(k) == m.get(k) for k in m if k not in ("covered", "groups")))
+        except Exception as e:
+            same = False
+            print("     manifest.bin:", e)
+        check(same, f"manifest.bin: decodes to manifest.json ({os.path.getsize(os.path.join(a.data, 'manifest.bin')) if os.path.exists(os.path.join(a.data, 'manifest.bin')) else 0} bytes)")
+
+    # Speed cameras: the baked metering lookup (bake_nvdb.travel_of)
+    boxes, metered = set(), set()
+    for f in glob.glob(os.path.join(a.data, "nvdb", "*.gtnd")):
+        cell = gtnd.read_cell(open(f, "rb").read())
+        if "nvdb162" not in cell:
+            continue
+        for o in gtnd.decode_layer(cell["nvdb162"], GDICTS)[1]:
+            if (o.attrs or {}).get(str(bake_nvdb.CONTROL_PROP)) is not None:
+                boxes.add(o.id)
+                if "rally:travel" in (o.extra or {}):
+                    metered.add(o.id)
+    print(f"INFO speed cameras: {len(metered)}/{len(boxes)} boxes with a control direction carry rally:travel"
+          f"{' (bundle baked before 2026-12-17: the game looks them up live)' if not metered else ''}")
+    if metered:
+        check(len(metered) >= 0.95 * len(boxes), f"speed cameras: >= 95 % of the boxes with a control direction carry rally:travel ({len(metered)}/{len(boxes)})")
 
     # Terrain
     dem = m["groups"].get("dem", {})

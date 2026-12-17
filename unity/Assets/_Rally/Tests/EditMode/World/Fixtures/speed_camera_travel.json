@@ -1,0 +1,907 @@
+{
+ "note": "20 NVDB 162 boxes (2026-12 download, slimmed), the vegnett answer bake_nvdb.travel_of got for each (2026-12-17) and the baked rally:travel",
+ "cameras": [
+  {
+   "object": {
+    "id": 78774535,
+    "geometri": {
+     "wkt": "POINT(6280.939 6859439.803)"
+    },
+    "egenskaper": [
+     {
+      "id": 9522,
+      "navn": "Navn",
+      "verdi": "Naustdalstunnelen 2 mot Florø (P1)",
+      "egenskapstype": "Tekst"
+     },
+     {
+      "id": 9527,
+      "navn": "Kontollretning",
+      "verdi": "Med metreringsretning",
+      "enum_id": 13446,
+      "egenskapstype": "Tekstenum"
+     }
+    ],
+    "lokasjon": {
+     "stedfestinger": [
+      {
+       "veglenkesekvensid": 384496,
+       "relativPosisjon": 0.91500173,
+       "retning": "MED"
+      }
+     ],
+     "geometri": {
+      "wkt": "POINT Z (6284.164 6859441.35 136.968)",
+      "srid": 5973
+     }
+    }
+   },
+   "url": "veglenkesekvens=0.91550173@384496&srid=5973",
+   "back": false,
+   "along": "POINT Z (6281.296 6859447.313 137.172)",
+   "travel": [
+    -0.43344,
+    0.90118
+   ]
+  },
+  {
+   "object": {
+    "id": 78774541,
+    "geometri": {
+     "wkt": "POINT(7197.591 6857690.673)"
+    },
+    "egenskaper": [
+     {
+      "id": 9522,
+      "navn": "Navn",
+      "verdi": "Naustdalstunnelen 1 mot Florø (P1)",
+      "egenskapstype": "Tekst"
+     },
+     {
+      "id": 9527,
+      "navn": "Kontollretning",
+      "verdi": "Med metreringsretning",
+      "enum_id": 13446,
+      "egenskapstype": "Tekstenum"
+     }
+    ],
+    "lokasjon": {
+     "stedfestinger": [
+      {
+       "veglenkesekvensid": 384496,
+       "relativPosisjon": 0.70463959,
+       "retning": "MED"
+      }
+     ],
+     "geometri": {
+      "wkt": "POINT Z (7200.578 6857692.159 75.626)",
+      "srid": 5973
+     }
+    }
+   },
+   "url": "veglenkesekvens=0.70513959@384496&srid=5973",
+   "back": false,
+   "along": "POINT Z (7198.048 6857697.228 75.803)",
+   "travel": [
+    -0.44658,
+    0.89474
+   ]
+  },
+  {
+   "object": {
+    "id": 78899319,
+    "geometri": {
+     "wkt": "POINT Z (94871.507 6798559.839 12.936)"
+    },
+    "egenskaper": [
+     {
+      "id": 9522,
+      "navn": "Navn",
+      "verdi": "Fodnestunnelen 1 mot Sogndal (P1)",
+      "egenskapstype": "Tekst"
+     },
+     {
+      "id": 9527,
+      "navn": "Kontollretning",
+      "verdi": "Med metreringsretning",
+      "enum_id": 13446,
+      "egenskapstype": "Tekstenum"
+     },
+     {
+      "id": 11583,
+      "navn": "Tilleggsinformasjon",
+      "verdi": "I tunnel",
+      "egenskapstype": "Tekst"
+     }
+    ],
+    "lokasjon": {
+     "stedfestinger": [
+      {
+       "veglenkesekvensid": 384034,
+       "relativPosisjon": 0.16404453,
+       "retning": "MED"
+      }
+     ],
+     "geometri": {
+      "wkt": "POINT Z (94871.507 6798559.839 12.936)",
+      "srid": 5973
+     }
+    }
+   },
+   "url": "veglenkesekvens=0.16454453@384034&srid=5973",
+   "back": false,
+   "along": "POINT Z (94869.756 6798563.88 12.977)",
+   "travel": [
+    -0.39759,
+    0.91756
+   ]
+  },
+  {
+   "object": {
+    "id": 78899311,
+    "geometri": {
+     "wkt": "POINT Z (79933.217 6777906.082 67.145)"
+    },
+    "egenskaper": [
+     {
+      "id": 9522,
+      "navn": "Navn",
+      "verdi": "Lærdalstunnelen mot Oslo (A1)",
+      "egenskapstype": "Tekst"
+     },
+     {
+      "id": 9527,
+      "navn": "Kontollretning",
+      "verdi": "Med metreringsretning",
+      "enum_id": 13446,
+      "egenskapstype": "Tekstenum"
+     },
+     {
+      "id": 11583,
+      "navn": "Tilleggsinformasjon",
+      "verdi": "I tunnel",
+      "egenskapstype": "Tekst"
+     }
+    ],
+    "lokasjon": {
+     "stedfestinger": [
+      {
+       "veglenkesekvensid": 384011,
+       "relativPosisjon": 0.84293273,
+       "retning": "MOT"
+      }
+     ],
+     "geometri": {
+      "wkt": "POINT Z (79933.217 6777906.082 67.145)",
+      "srid": 5973
+     }
+    }
+   },
+   "url": "veglenkesekvens=0.84343273@384011&srid=5973",
+   "back": false,
+   "along": "POINT Z (79926.454 6777901.475 66.971)",
+   "travel": [
+    0.82646,
+    0.56299
+   ]
+  },
+  {
+   "object": {
+    "id": 78899317,
+    "geometri": {
+     "wkt": "POINT Z (94452.144 6790601.198 123.99)"
+    },
+    "egenskaper": [
+     {
+      "id": 9522,
+      "navn": "Navn",
+      "verdi": "Lærdalstunnelen mot Oslo (B1)",
+      "egenskapstype": "Tekst"
+     },
+     {
+      "id": 9527,
+      "navn": "Kontollretning",
+      "verdi": "Med metreringsretning",
+      "enum_id": 13446,
+      "egenskapstype": "Tekstenum"
+     },
+     {
+      "id": 11583,
+      "navn": "Tilleggsinformasjon",
+      "verdi": "I tunnel",
+      "egenskapstype": "Tekst"
+     }
+    ],
+    "lokasjon": {
+     "stedfestinger": [
+      {
+       "veglenkesekvensid": 384010,
+       "relativPosisjon": 0.26212135,
+       "retning": "MOT"
+      }
+     ],
+     "geometri": {
+      "wkt": "POINT Z (94452.144 6790601.198 123.99)",
+      "srid": 5973
+     }
+    }
+   },
+   "url": "veglenkesekvens=0.26262135@384010&srid=5973",
+   "back": false,
+   "along": "POINT Z (94448.983 6790595.169 124.176)",
+   "travel": [
+    0.46435,
+    0.88565
+   ]
+  },
+  {
+   "object": {
+    "id": 79682153,
+    "geometri": {
+     "wkt": "POINT Z (-31432.608 6587449.003 -94.596)"
+    },
+    "egenskaper": [
+     {
+      "id": 9522,
+      "navn": "Navn",
+      "verdi": "Mastrafjordtunnelen mot Stavanger (P1)",
+      "egenskapstype": "Tekst"
+     },
+     {
+      "id": 9527,
+      "navn": "Kontollretning",
+      "verdi": "Med metreringsretning",
+      "enum_id": 13446,
+      "egenskapstype": "Tekstenum"
+     },
+     {
+      "id": 11583,
+      "navn": "Tilleggsinformasjon",
+      "verdi": "I tunnel",
+      "egenskapstype": "Tekst"
+     }
+    ],
+    "lokasjon": {
+     "stedfestinger": [
+      {
+       "veglenkesekvensid": 320584,
+       "relativPosisjon": 0.06491103,
+       "retning": "MOT"
+      }
+     ],
+     "geometri": {
+      "wkt": "POINT Z (-31432.608 6587449.003 -94.596)",
+      "srid": 5973
+     }
+    }
+   },
+   "url": "veglenkesekvens=0.06541103@320584&srid=5973",
+   "back": false,
+   "along": "POINT Z (-31430.75 6587454.649 -94.294)",
+   "travel": [
+    -0.31259,
+    -0.94989
+   ]
+  },
+  {
+   "object": {
+    "id": 83725424,
+    "geometri": {
+     "wkt": "POINT(244307.401 6642532.165)"
+    },
+    "egenskaper": [
+     {
+      "id": 9522,
+      "navn": "Navn",
+      "verdi": "Kirkeveien mot Asker (P1)",
+      "egenskapstype": "Tekst"
+     },
+     {
+      "id": 9527,
+      "navn": "Kontollretning",
+      "verdi": "Med metreringsretning",
+      "enum_id": 13446,
+      "egenskapstype": "Tekstenum"
+     }
+    ],
+    "lokasjon": {
+     "stedfestinger": [
+      {
+       "veglenkesekvensid": 443880,
+       "relativPosisjon": 0.90532927
+      }
+     ],
+     "geometri": {
+      "wkt": "POINT Z (244312.053 6642529.371 137.737)",
+      "srid": 5973
+     }
+    }
+   },
+   "url": "veglenkesekvens=0.90582927@443880&srid=5973",
+   "back": false,
+   "along": "POINT Z (244310.913 6642527.736 137.651)",
+   "travel": [
+    -0.57195,
+    -0.82029
+   ]
+  },
+  {
+   "object": {
+    "id": 851792659,
+    "geometri": {
+     "wkt": "POINT Z (655911.003 7733867.154 -37.302)"
+    },
+    "egenskaper": [
+     {
+      "id": 9522,
+      "navn": "Navn",
+      "verdi": "Tromsøysundtunnelen (B1)",
+      "egenskapstype": "Tekst"
+     },
+     {
+      "id": 9527,
+      "navn": "Kontollretning",
+      "verdi": "Med metreringsretning",
+      "enum_id": 13446,
+      "egenskapstype": "Tekstenum"
+     }
+    ],
+    "lokasjon": {
+     "stedfestinger": [
+      {
+       "veglenkesekvensid": 2673383,
+       "relativPosisjon": 0.80353908
+      }
+     ],
+     "geometri": {
+      "wkt": "POINT Z (655911.003 7733867.154 -37.302)",
+      "srid": 5973
+     }
+    }
+   },
+   "url": "veglenkesekvens=0.80403908@2673383&srid=5973",
+   "back": false,
+   "along": "POINT Z (655913.198 7733860.361 -36.867)",
+   "travel": [
+    0.30747,
+    -0.95156
+   ]
+  },
+  {
+   "object": {
+    "id": 1017985478,
+    "geometri": {
+     "wkt": "POINT(494325.484 7598920.02)"
+    },
+    "egenskaper": [
+     {
+      "id": 9522,
+      "navn": "Navn",
+      "verdi": "Husby mot Stokmarknes (A1)",
+      "egenskapstype": "Tekst"
+     },
+     {
+      "id": 9527,
+      "navn": "Kontollretning",
+      "verdi": "Med metreringsretning",
+      "enum_id": 13446,
+      "egenskapstype": "Tekstenum"
+     }
+    ],
+    "lokasjon": {
+     "stedfestinger": [
+      {
+       "veglenkesekvensid": 885953,
+       "relativPosisjon": 0.15274854
+      }
+     ],
+     "geometri": {
+      "wkt": "POINT Z (494325.207 7598923.598 15.123)",
+      "srid": 5973
+     }
+    }
+   },
+   "url": "veglenkesekvens=0.15324854@885953&srid=5973",
+   "back": false,
+   "along": "POINT Z (494323.463 7598923.463 15.143)",
+   "travel": [
+    -0.99702,
+    -0.07718
+   ]
+  },
+  {
+   "object": {
+    "id": 78774532,
+    "geometri": {
+     "wkt": "POINT(6254.488 6859510.831)"
+    },
+    "egenskaper": [
+     {
+      "id": 9522,
+      "navn": "Navn",
+      "verdi": "Naustdalstunnelen 1 mot Førde (P2)",
+      "egenskapstype": "Tekst"
+     },
+     {
+      "id": 9527,
+      "navn": "Kontollretning",
+      "verdi": "Mot metreringsretning",
+      "enum_id": 13447,
+      "egenskapstype": "Tekstenum"
+     }
+    ],
+    "lokasjon": {
+     "stedfestinger": [
+      {
+       "veglenkesekvensid": 384496,
+       "relativPosisjon": 0.92304107,
+       "retning": "MED"
+      }
+     ],
+     "geometri": {
+      "wkt": "POINT Z (6251.451 6859509.367 139.301)",
+      "srid": 5973
+     }
+    }
+   },
+   "url": "veglenkesekvens=0.92354107@384496&srid=5973",
+   "back": false,
+   "along": "POINT Z (6248.568 6859515.363 139.507)",
+   "travel": [
+    0.43333,
+    -0.90123
+   ]
+  },
+  {
+   "object": {
+    "id": 78774538,
+    "geometri": {
+     "wkt": "POINT(7171.012 6857758.833)"
+    },
+    "egenskaper": [
+     {
+      "id": 9522,
+      "navn": "Navn",
+      "verdi": "Naustdalstunnelen 2 mot Førde (P2)",
+      "egenskapstype": "Tekst"
+     },
+     {
+      "id": 9527,
+      "navn": "Kontollretning",
+      "verdi": "Mot metreringsretning",
+      "enum_id": 13447,
+      "egenskapstype": "Tekstenum"
+     }
+    ],
+    "lokasjon": {
+     "stedfestinger": [
+      {
+       "veglenkesekvensid": 384496,
+       "relativPosisjon": 0.71239658,
+       "retning": "MED"
+      }
+     ],
+     "geometri": {
+      "wkt": "POINT Z (7167.877 6857757.227 77.892)",
+      "srid": 5973
+     }
+    }
+   },
+   "url": "veglenkesekvens=0.71289658@384496&srid=5973",
+   "back": false,
+   "along": "POINT Z (7165.285 6857762.304 78.067)",
+   "travel": [
+    0.45471,
+    -0.89064
+   ]
+  },
+  {
+   "object": {
+    "id": 78899321,
+    "geometri": {
+     "wkt": "POINT Z (94895.769 6798503.87 12.369)"
+    },
+    "egenskaper": [
+     {
+      "id": 9522,
+      "navn": "Navn",
+      "verdi": "Fodnestunnelen 2 mot Lærdal (P2)",
+      "egenskapstype": "Tekst"
+     },
+     {
+      "id": 9527,
+      "navn": "Kontollretning",
+      "verdi": "Mot metreringsretning",
+      "enum_id": 13447,
+      "egenskapstype": "Tekstenum"
+     },
+     {
+      "id": 11583,
+      "navn": "Tilleggsinformasjon",
+      "verdi": "I tunnel",
+      "egenskapstype": "Tekst"
+     }
+    ],
+    "lokasjon": {
+     "stedfestinger": [
+      {
+       "veglenkesekvensid": 384034,
+       "relativPosisjon": 0.15705566,
+       "retning": "MED"
+      }
+     ],
+     "geometri": {
+      "wkt": "POINT Z (94895.769 6798503.87 12.369)",
+      "srid": 5973
+     }
+    }
+   },
+   "url": "veglenkesekvens=0.15755566@384034&srid=5973",
+   "back": false,
+   "along": "POINT Z (94894.019 6798507.909 12.41)",
+   "travel": [
+    0.39756,
+    -0.91757
+   ]
+  },
+  {
+   "object": {
+    "id": 78899309,
+    "geometri": {
+     "wkt": "POINT Z (79882.825 6777871.754 65.849)"
+    },
+    "egenskaper": [
+     {
+      "id": 9522,
+      "navn": "Navn",
+      "verdi": "Lærdalstunnelen mot Bergen (B2)",
+      "egenskapstype": "Tekst"
+     },
+     {
+      "id": 9527,
+      "navn": "Kontollretning",
+      "verdi": "Mot metreringsretning",
+      "enum_id": 13447,
+      "egenskapstype": "Tekstenum"
+     },
+     {
+      "id": 11583,
+      "navn": "Tilleggsinformasjon",
+      "verdi": "I tunnel",
+      "egenskapstype": "Tekst"
+     }
+    ],
+    "lokasjon": {
+     "stedfestinger": [
+      {
+       "veglenkesekvensid": 384011,
+       "relativPosisjon": 0.84754346,
+       "retning": "MOT"
+      }
+     ],
+     "geometri": {
+      "wkt": "POINT Z (79882.825 6777871.754 65.849)",
+      "srid": 5973
+     }
+    }
+   },
+   "url": "veglenkesekvens=0.84804346@384011&srid=5973",
+   "back": false,
+   "along": "POINT Z (79876.051 6777867.14 65.675)",
+   "travel": [
+    -0.82649,
+    -0.56295
+   ]
+  },
+  {
+   "object": {
+    "id": 79628629,
+    "geometri": {
+     "wkt": "POINT(-57722.688 6609078.492)"
+    },
+    "egenskaper": [
+     {
+      "id": 9522,
+      "navn": "Navn",
+      "verdi": "Åkra mot Haugesund (P2)",
+      "egenskapstype": "Tekst"
+     },
+     {
+      "id": 9527,
+      "navn": "Kontollretning",
+      "verdi": "Mot metreringsretning",
+      "enum_id": 13447,
+      "egenskapstype": "Tekstenum"
+     }
+    ],
+    "lokasjon": {
+     "stedfestinger": [
+      {
+       "veglenkesekvensid": 319810,
+       "relativPosisjon": 0.75999875,
+       "retning": "MOT"
+      }
+     ],
+     "geometri": {
+      "wkt": "POINT Z (-57727.357 6609078.123 5.123)",
+      "srid": 5973
+     }
+    }
+   },
+   "url": "veglenkesekvens=0.76049875@319810&srid=5973",
+   "back": false,
+   "along": "POINT Z (-57727.609 6609081.324 5.133)",
+   "travel": [
+    -0.07848,
+    0.99692
+   ]
+  },
+  {
+   "object": {
+    "id": 79682150,
+    "geometri": {
+     "wkt": "POINT Z (-32495.258 6586239.829 -99.908)"
+    },
+    "egenskaper": [
+     {
+      "id": 9522,
+      "navn": "Navn",
+      "verdi": "Mastrafjordtunnelen mot Bergen (P2)",
+      "egenskapstype": "Tekst"
+     },
+     {
+      "id": 9527,
+      "navn": "Kontollretning",
+      "verdi": "Mot metreringsretning",
+      "enum_id": 13447,
+      "egenskapstype": "Tekstenum"
+     },
+     {
+      "id": 11583,
+      "navn": "Tilleggsinformasjon",
+      "verdi": "I tunnel",
+      "egenskapstype": "Tekst"
+     }
+    ],
+    "lokasjon": {
+     "stedfestinger": [
+      {
+       "veglenkesekvensid": 319527,
+       "relativPosisjon": 0.87325756,
+       "retning": "MOT"
+      }
+     ],
+     "geometri": {
+      "wkt": "POINT Z (-32495.258 6586239.829 -99.908)",
+      "srid": 5973
+     }
+    }
+   },
+   "url": "veglenkesekvens=0.87375756@319527&srid=5973",
+   "back": false,
+   "along": "POINT Z (-32489.527 6586245.442 -100.463)",
+   "travel": [
+    0.71442,
+    0.69971
+   ]
+  },
+  {
+   "object": {
+    "id": 1017671362,
+    "geometri": {
+     "wkt": "POINT Z (-22415.03 6736133.967 42.71)"
+    },
+    "egenskaper": [
+     {
+      "id": 9522,
+      "navn": "Navn",
+      "verdi": "Arnanipatunnelen mot Oslo (P1)",
+      "egenskapstype": "Tekst"
+     },
+     {
+      "id": 9527,
+      "navn": "Kontollretning",
+      "verdi": "Mot metreringsretning",
+      "enum_id": 13447,
+      "egenskapstype": "Tekstenum"
+     },
+     {
+      "id": 11583,
+      "navn": "Tilleggsinformasjon",
+      "verdi": "ATK2",
+      "egenskapstype": "Tekst"
+     }
+    ],
+    "lokasjon": {
+     "stedfestinger": [
+      {
+       "veglenkesekvensid": 805604,
+       "relativPosisjon": 0.83817146
+      }
+     ],
+     "geometri": {
+      "wkt": "POINT Z (-22416.683 6736138.435 41.794)",
+      "srid": 5973
+     }
+    }
+   },
+   "url": "veglenkesekvens=0.83867146@805604&srid=5973",
+   "back": false,
+   "along": "POINT Z (-22421.39 6736136.699 41.678)",
+   "travel": [
+    0.93822,
+    0.34603
+   ]
+  },
+  {
+   "object": {
+    "id": 1018241046,
+    "geometri": {
+     "wkt": "POINT Z (446092.53 7328668.75 41.35)"
+    },
+    "egenskaper": [
+     {
+      "id": 9522,
+      "navn": "Navn",
+      "verdi": "Korgfjelltunnelen mot Mosjøen (A2)",
+      "egenskapstype": "Tekst"
+     },
+     {
+      "id": 9527,
+      "navn": "Kontollretning",
+      "verdi": "Mot metreringsretning",
+      "enum_id": 13447,
+      "egenskapstype": "Tekstenum"
+     }
+    ],
+    "lokasjon": {
+     "stedfestinger": [
+      {
+       "veglenkesekvensid": 885914,
+       "relativPosisjon": 0.80674141
+      }
+     ],
+     "geometri": {
+      "wkt": "POINT Z (446094.336 7328663.422 41.195)",
+      "srid": 5973
+     }
+    }
+   },
+   "url": "veglenkesekvens=0.80724141@885914&srid=5973",
+   "back": false,
+   "along": "POINT Z (446099.459 7328665.147 41.106)",
+   "travel": [
+    -0.94772,
+    -0.31911
+   ]
+  },
+  {
+   "object": {
+    "id": 1018241047,
+    "geometri": {
+     "wkt": "POINT Z (437287.84 7325961.15 211.25)"
+    },
+    "egenskaper": [
+     {
+      "id": 9522,
+      "navn": "Navn",
+      "verdi": "Korgfjelltunnelen mot Mosjøen (B2)",
+      "egenskapstype": "Tekst"
+     },
+     {
+      "id": 9527,
+      "navn": "Kontollretning",
+      "verdi": "Mot metreringsretning",
+      "enum_id": 13447,
+      "egenskapstype": "Tekstenum"
+     }
+    ],
+    "lokasjon": {
+     "stedfestinger": [
+      {
+       "veglenkesekvensid": 885913,
+       "relativPosisjon": 0.92416351
+      }
+     ],
+     "geometri": {
+      "wkt": "POINT Z (437285.537 7325955.877 211.189)",
+      "srid": 5973
+     }
+    }
+   },
+   "url": "veglenkesekvens=0.92466351@885913&srid=5973",
+   "back": false,
+   "along": "POINT Z (437289.373 7325954.202 211.314)",
+   "travel": [
+    -0.91644,
+    0.40017
+   ]
+  },
+  {
+   "object": {
+    "id": 132148383,
+    "geometri": {
+     "wkt": "POINT(291541.642 6559838.6)"
+    },
+    "egenskaper": [
+     {
+      "id": 9522,
+      "navn": "Navn",
+      "verdi": "Remmen mot E6 (P2)",
+      "egenskapstype": "Tekst"
+     },
+     {
+      "id": 9527,
+      "navn": "Kontollretning",
+      "verdi": "Mot metreringsretning",
+      "enum_id": 13447,
+      "egenskapstype": "Tekstenum"
+     }
+    ],
+    "lokasjon": {
+     "stedfestinger": [
+      {
+       "veglenkesekvensid": 971783,
+       "relativPosisjon": 0.74653193,
+       "retning": "MED"
+      }
+     ],
+     "geometri": {
+      "wkt": "POINT Z (291539.045 6559833.842 31.159)",
+      "srid": 5973
+     }
+    }
+   },
+   "url": "veglenkesekvens=0.74703193@971783&srid=5973",
+   "back": false,
+   "along": "POINT Z (291542.446 6559831.635 30.924)",
+   "travel": [
+    -0.83885,
+    0.54436
+   ]
+  },
+  {
+   "object": {
+    "id": 154779803,
+    "geometri": {
+     "wkt": "POINT(308025.454 6766080.127)"
+    },
+    "egenskaper": [
+     {
+      "id": 9522,
+      "navn": "Navn",
+      "verdi": "Øksna mot Elverum (P2)",
+      "egenskapstype": "Tekst"
+     },
+     {
+      "id": 9527,
+      "navn": "Kontollretning",
+      "verdi": "Mot metreringsretning",
+      "enum_id": 13447,
+      "egenskapstype": "Tekstenum"
+     }
+    ],
+    "lokasjon": {
+     "stedfestinger": [
+      {
+       "veglenkesekvensid": 704577,
+       "relativPosisjon": 0.32070645,
+       "retning": "MED"
+      }
+     ],
+     "geometri": {
+      "wkt": "POINT Z (308030.174 6766084.515 208.248)",
+      "srid": 5973
+     }
+    }
+   },
+   "url": "veglenkesekvens=0.32120645@704577&srid=5973",
+   "back": false,
+   "along": "POINT Z (308026.754 6766088.161 208.248)",
+   "travel": [
+    0.68414,
+    -0.72935
+   ]
+  }
+ ]
+}

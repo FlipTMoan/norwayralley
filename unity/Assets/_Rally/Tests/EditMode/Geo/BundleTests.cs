@@ -428,6 +428,90 @@ namespace Rally.Tests.Geo
             CollectionAssert.DoesNotContain(ids, 1004L);
         }
 
+        // ---- binary tables and manifest (2026-12-17) -------------------------------------------------------------------
+
+        /// <summary>data_bin/ (make_fixtures.py --tables-only: bake_global.write_tables, gtnd.encode_manifest over data/).</summary>
+        static string DataBin => Path.Combine(Dir, "data_bin");
+
+        [Test]
+        public void BinaryTablesHoldTheJsonDictionaries()
+        {
+            int dicts = 0, values = 0;
+            foreach (var file in Directory.GetFiles(Path.Combine(DataBin, "dict"), "*.gtsd"))
+            {
+                var table = new GtsdTable(File.ReadAllBytes(file));
+                foreach (var name in table.Names)
+                {
+                    dicts++;
+                    var json = Json.ParseObject(File.ReadAllText(Path.Combine(Data, "dict", name + ".json")));
+                    var bin = table.Dict(name);
+                    foreach (var kv in json)
+                    {
+                        var want = (List<object>)kv.Value;
+                        var got = bin(kv.Key);
+                        Assert.AreEqual(want.Count, got.Count, $"{name}.{kv.Key}");
+                        for (int i = want.Count - 1; i >= 0; i--, values++)   // backwards: values decode in any order
+                            Assert.AreEqual(Json.Stringify(want[i]), Json.Stringify(got[i]), $"{name}.{kv.Key}[{i}]");
+                        Assert.AreSame(got[0], got[0], "decoded once and kept");
+                    }
+                    Assert.IsNull(bin("no such key"));
+                }
+            }
+            Assert.AreEqual(11, dicts, "every fixture dictionary in a table");
+            Assert.Greater(values, 0);
+            var bytes = File.ReadAllBytes(Path.Combine(DataBin, "dict", "nvdb.gtsd"));
+            bytes[4] = (byte)(GtsdTable.Version + 1);
+            Assert.Throws<InvalidDataException>(() => new GtsdTable(bytes));
+        }
+
+        [Test]
+        public void BinaryManifestAndTablesAnswerLikeTheJson()
+        {
+            // The cells of data/ with only data_bin/'s manifest.bin and tables: no manifest.json, no dict/*.json to fall back on.
+            string dir = Path.Combine(Path.GetTempPath(), "rally-bundle-bin-" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                foreach (var g in new[] { "nvdb", "osm", "roads" })
+                {
+                    Directory.CreateDirectory(Path.Combine(dir, g));
+                    foreach (var f in Directory.GetFiles(Path.Combine(Data, g), "*.gtnd")) File.Copy(f, Path.Combine(dir, g, Path.GetFileName(f)));
+                }
+                Directory.CreateDirectory(Path.Combine(dir, "dict"));
+                foreach (var f in Directory.GetFiles(Path.Combine(DataBin, "dict"), "*.gtsd")) File.Copy(f, Path.Combine(dir, "dict", Path.GetFileName(f)));
+                File.Copy(Path.Combine(DataBin, "manifest.bin"), Path.Combine(dir, "manifest.bin"));
+                var json = Bundle();
+                var bin = BundleSource.InDirectory(dir);
+                var manifest = Json.ParseObject(File.ReadAllText(Path.Combine(Data, "manifest.json")));
+                int answers = 0;
+                foreach (var layer in manifest.Obj("groups").Obj("nvdb").Arr("layers"))
+                {
+                    int type = int.Parse(((string)layer).Substring(4));
+                    foreach (var cell in manifest.Obj("groups").Obj("nvdb").Arr("cells"))
+                    {
+                        var ij = ((string)cell).Split('_');
+                        double e = 8192.0 * int.Parse(ij[0]), n = 8192.0 * int.Parse(ij[1]);
+                        var box = new Bounds25833(e + 1, n + 1, e + 8191, n + 8191);
+                        var want = json.NvdbObjects(type, box).Sync();
+                        var got = bin.NvdbObjects(type, box).Sync();
+                        Assert.IsNotNull(got, $"{layer} {cell}");
+                        Assert.AreEqual(Json.Stringify(want), Json.Stringify(got), $"{layer} {cell}");
+                        answers += got.Count;
+                    }
+                }
+                Assert.Greater(answers, 20);
+                var (wf, wc) = json.OverpassFeatures(LatLonBounds.Of(Lillehammer)).Sync();
+                var (gf, gc) = bin.OverpassFeatures(LatLonBounds.Of(Lillehammer)).Sync();
+                Assert.AreEqual(wc, gc);
+                Assert.AreEqual(Json.Stringify(wf), Json.Stringify(gf));
+                var (wr, _) = json.OverpassRoads(LatLonBounds.Of(Lillehammer)).Sync();
+                var (gr, _) = bin.OverpassRoads(LatLonBounds.Of(Lillehammer)).Sync();
+                Assert.AreEqual(Json.Stringify(wr), Json.Stringify(gr));
+                Assert.Greater(gr.Count, 0);
+                Assert.IsNull(bin.NvdbObjects(105, new Bounds25833(262000, 6792000, 270400, 6794000)).Sync(), "a cell outside the bitsets is not covered");
+            }
+            finally { Directory.Delete(dir, true); }
+        }
+
         static void AssertLine(List<Utm33> want, List<Utm33> got)
         {
             Assert.AreEqual(want.Count, got.Count);

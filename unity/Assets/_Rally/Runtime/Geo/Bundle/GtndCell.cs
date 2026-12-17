@@ -74,7 +74,10 @@ namespace Rally.Geo
         }
 
         /// <summary>The decoded layer (once; later calls return the same object), or null when the cell has no such layer.</summary>
-        public GtndLayer Decode(string layer, Dictionary<string, object> gdict)
+        public GtndLayer Decode(string layer, Dictionary<string, object> gdict) => Decode(layer, key => gdict.Arr(key));
+
+        /// <summary><see cref="Decode(string, Dictionary{string, object})"/> with the global dictionary as a key → values lookup (a binary table's, <see cref="GtsdTable"/>).</summary>
+        public GtndLayer Decode(string layer, Func<string, IReadOnlyList<object>> gdict)
         {
             if (layers.TryGetValue(layer, out var l)) return l;
             var raw = Raw(layer);
@@ -169,7 +172,10 @@ namespace Rally.Geo
         }
 
         /// <summary>gtnd.decode_layer: the same ids, coordinates (<c>origin + delta sum × q</c> in doubles), attributes, relations and extra.</summary>
-        public static GtndLayer Decode(string name, byte[] raw, Dictionary<string, object> gdict)
+        public static GtndLayer Decode(string name, byte[] raw, Dictionary<string, object> gdict) => Decode(name, raw, key => gdict.Arr(key));
+
+        /// <summary><see cref="Decode(string, byte[], Dictionary{string, object})"/> with the global dictionary as a key → values lookup.</summary>
+        public static GtndLayer Decode(string name, byte[] raw, Func<string, IReadOnlyList<object>> gdict)
         {
             var secs = Sections(raw);
             var header = Json.ParseObject(Encoding.UTF8.GetString(raw, secs[0].I, secs[0].End - secs[0].I));
@@ -253,7 +259,7 @@ namespace Rally.Geo
             {
                 string key = (string)props[c];
                 l.Props[c] = key;
-                var g = gdict.Arr(key);
+                var g = gdict?.Invoke(key);
                 var loc = local.Arr(key);
                 int gn = g?.Count ?? 0;
                 var col = l.Attrs[c] = new object[count];

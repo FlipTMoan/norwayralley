@@ -127,6 +127,45 @@ namespace Rally.Tests.Edit
             Assert.IsNull(NvdbSpeedCameras.TravelOf(p, new Utm33(0, 0), false));
         }
 
+        /// <summary>
+        /// bake_nvdb.travel_of (2026-12-17) against the game's own lookup: for 20 real boxes the URL the game would ask, and the game's
+        /// TravelOf on the vegnett answer the bake got for that URL, give the direction the bake stored (World/Fixtures/speed_camera_travel.json).
+        /// </summary>
+        [Test]
+        public void BakedTravelEqualsTheLiveLookup()
+        {
+            var cams = Json.ParseObject(Fixture("speed_camera_travel.json")).Arr("cameras");
+            Assert.AreEqual(20, cams.Count);
+            foreach (Dictionary<string, object> c in cams)
+            {
+                var obj = c.Obj("object");
+                var live = NvdbSpeedCameras.ParsePoint(obj);
+                Assert.IsFalse(live.Metered, "no baked value: asked live");
+                StringAssert.EndsWith(c.Str("url"), NvdbSpeedCameras.MeterUrl(live, out bool back), $"{live.Id}");
+                var travel = NvdbSpeedCameras.TravelOf(live, Wkt.Parse(c.Str("along")).Points[0], back);
+                var baked = c.Arr("travel");
+                Assert.IsTrue(travel.HasValue, $"{live.Id}");
+                Assert.AreEqual((double)baked[0], travel.Value.x, 1e-4, $"{live.Id} E");
+                Assert.AreEqual((double)baked[1], travel.Value.y, 1e-4, $"{live.Id} N");
+                obj[NvdbSpeedCameras.TravelKey] = baked;   // as BundleSource.NvdbObject passes it on
+                var fromBundle = NvdbSpeedCameras.ParsePoint(obj);
+                Assert.IsTrue(fromBundle.Metered, "baked: no live lookup");
+                Assert.AreEqual(travel.Value.x, fromBundle.Travel.Value.x, 1e-4);
+                Assert.AreEqual(travel.Value.y, fromBundle.Travel.Value.y, 1e-4);
+            }
+        }
+
+        [Test]
+        public void ABakedLookupWithoutDirectionIsNotAskedAgain()
+        {
+            var obj = (Dictionary<string, object>)Json.ParseObject(Fixture("speed_camera_travel.json")).Arr("cameras")[0];
+            obj = obj.Obj("object");
+            obj[NvdbSpeedCameras.TravelKey] = new List<object>();
+            var p = NvdbSpeedCameras.ParsePoint(obj);
+            Assert.IsTrue(p.Metered);
+            Assert.IsNull(p.Travel, "no direction: the placement uses the box's side, as after a failed live lookup");
+        }
+
         [Test]
         public void MeterUrlStepsAlongOrBack()
         {

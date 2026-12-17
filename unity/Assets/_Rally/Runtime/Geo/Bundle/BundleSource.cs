@@ -6,6 +6,7 @@ using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using Rally.Core;
+using GDict = System.Func<string, System.Collections.Generic.IReadOnlyList<object>>;
 
 namespace Rally.Geo
 {
@@ -103,6 +104,10 @@ namespace Rally.Geo
             /// <summary>Cells in any group: covered by the bundle. A group without such a cell has nothing there (a mountain cell with
             /// lakes but no roads) and answers empty for it, instead of sending the whole ask to the live service.</summary>
             public readonly HashSet<string> Covered = new HashSet<string>();
+            /// <summary>Dictionary name → its binary table (manifest "dicts", dict/&lt;table&gt;.gtsd, 2026-12-17); empty: dict/&lt;name&gt;.json each.</summary>
+            public readonly Dictionary<string, string> DictTables = new Dictionary<string, string>();
+            /// <summary>Read from manifest.bin (for the log line).</summary>
+            public bool Binary;
         }
 
         /// <summary>What every view of one bundle shares: the manifest, the dictionaries and the decoded cells.</summary>
@@ -111,7 +116,8 @@ namespace Rally.Geo
             public string Url, Dir;
             public Task<Manifest> ManifestTask;
             public readonly HashSet<string> Failed = new HashSet<string>();
-            public readonly Dictionary<string, Task<Dictionary<string, object>>> Dicts = new Dictionary<string, Task<Dictionary<string, object>>>();
+            public readonly Dictionary<string, Task<GDict>> Dicts = new Dictionary<string, Task<GDict>>();
+            public readonly Dictionary<string, Task<GtsdTable>> Tables = new Dictionary<string, Task<GtsdTable>>();
             public readonly Dictionary<string, Task<GtndCell>> Cells = new Dictionary<string, Task<GtndCell>>();
             public readonly LinkedList<string> Order = new LinkedList<string>();
             public readonly Dictionary<string, Task<GtdmCell>> DemCells = new Dictionary<string, Task<GtdmCell>>();
@@ -174,12 +180,16 @@ namespace Rally.Geo
             string where = state.Dir ?? state.Url;
             try
             {
-                byte[] bytes = state.Dir != null ? File.ReadAllBytes(Path.Combine(state.Dir, "manifest.json"))
-                    : await Http.GetBytes(state.Url + "manifest.json", ManifestTimeoutMs, CancellationToken.None);
-                var m = ParseManifest(Encoding.UTF8.GetString(bytes));
+                var m = await LoadManifestBin(where);
+                if (m == null)
+                {
+                    byte[] bytes = state.Dir != null ? File.ReadAllBytes(Path.Combine(state.Dir, "manifest.json"))
+                        : await Http.GetBytes(state.Url + "manifest.json", ManifestTimeoutMs, CancellationToken.None);
+                    m = ParseManifest(Json.ParseObject(Encoding.UTF8.GetString(bytes)));
+                }
                 var sb = new StringBuilder();
                 foreach (var g in m.Groups) sb.Append(sb.Length > 0 ? ", " : "").Append(g.Key).Append(' ').Append(g.Value.cells.Count).Append(" cells (").Append(string.Join(" ", g.Value.layers)).Append(')');
-                RallyLog.Info($"bundle: {where} built {m.Built}: {sb}");
+                RallyLog.Info($"bundle: {where} built {m.Built}{(m.Binary ? " (manifest.bin, " + m.DictTables.Count + " dictionaries in tables)" : "")}: {sb}");
                 return m;
             }
             catch (Exception e)
@@ -189,14 +199,38 @@ namespace Rally.Geo
             }
         }
 
-        static Manifest ParseManifest(string text)
+        /// <summary>
+        /// manifest.bin (<see cref="ManifestBin"/>, 2026-12-17): the manifest without its 280 KB of JSON. Null when the bundle has none
+        /// (baked before it: one 404, then manifest.json) or it does not decode (logged).
+        /// </summary>
+        async Task<Manifest> LoadManifestBin(string where)
         {
-            var o = Json.ParseObject(text);
+            byte[] bytes;
+            try
+            {
+                if (state.Dir != null)
+                {
+                    string p = Path.Combine(state.Dir, "manifest.bin");
+                    if (!File.Exists(p)) return null;
+                    bytes = File.ReadAllBytes(p);
+                }
+                else bytes = await Http.GetBytes(state.Url + "manifest.bin", ManifestTimeoutMs, CancellationToken.None);
+            }
+            catch (Exception e) { RallyLog.Info($"bundle: no manifest.bin at {where} ({e.Message}); reading manifest.json"); return null; }
+            try { var m = ParseManifest(ManifestBin.Decode(bytes)); m.Binary = true; return m; }
+            catch (Exception e) { RallyLog.Info($"bundle: manifest.bin at {where} unusable ({e.Message}); reading manifest.json"); return null; }
+        }
+
+        static Manifest ParseManifest(Dictionary<string, object> o)
+        {
             if ((int)o.Num("format", -1) != Format) throw new InvalidDataException($"format {o.Get("format")}, expected {Format}");
             if ((int)o.Num("cell", -1) != CellSize) throw new InvalidDataException($"cell {o.Get("cell")}, expected {CellSize}");
             var m = new Manifest { Built = o.Get("built")?.ToString() ?? "", Global = o.Get("global") is bool g0 && g0 };
             if (o.Obj("stamps") is Dictionary<string, object> st) foreach (var kv in st) if (kv.Value is string sv) m.Stamps[kv.Key] = sv;
             foreach (var c in o.Arr("covered") ?? new List<object>()) if (c is string cs) m.Covered.Add(cs);   // land and sea within 12 km of Norway (bake_global.py)
+            if (o.Obj("dicts") is Dictionary<string, object> dt && (int)dt.Num("version", -1) == GtsdTable.Version && dt.Obj("tables") is Dictionary<string, object> tables)
+                foreach (var t in tables)
+                    foreach (var n in t.Value as List<object> ?? new List<object>()) if (n is string ns) m.DictTables[ns] = t.Key;
             var groups = o.Obj("groups");
             if (groups != null)
                 foreach (var kv in groups)
@@ -259,16 +293,31 @@ namespace Rally.Geo
             return v != current;
         }
 
-        Task<Dictionary<string, object>> Dict(string name, string built)
+        Task<GDict> Dict(string name, string built)
         {
             if (!state.Dicts.TryGetValue(name, out var t)) state.Dicts[name] = t = LoadDict(name, built);
             return t;
         }
 
-        async Task<Dictionary<string, object>> LoadDict(string name, string built)
+        /// <summary>A global dictionary: from its group's binary table when the manifest lists one (one request for all of them), else dict/&lt;name&gt;.json.</summary>
+        async Task<GDict> LoadDict(string name, string built)
         {
+            var m = state.ManifestTask != null ? await state.ManifestTask : null;
+            if (m != null && m.DictTables.TryGetValue(name, out var table))
+            {
+                if (!state.Tables.TryGetValue(table, out var tt)) state.Tables[table] = tt = LoadTable(table, built);
+                return (await tt).Dict(name) ?? throw new InvalidDataException($"dictionary {name} not in dict/{table}.gtsd");
+            }
             var bytes = await Load("dict/" + name + ".json", built, true);
-            return Json.ParseObject(Encoding.UTF8.GetString(bytes));
+            var d = Json.ParseObject(Encoding.UTF8.GetString(bytes));
+            return key => d.Arr(key);
+        }
+
+        async Task<GtsdTable> LoadTable(string table, string built)
+        {
+            var bytes = await Load("dict/" + table + ".gtsd", built, false);
+            await ParseBudget.Take(bytes.Length * 4L);
+            return new GtsdTable(bytes);
         }
 
         Task<GtndCell> Cell(string path, string built) => Cached(state.Cells, state.Order, CellsKept, path, built, b => new GtndCell(b));
@@ -339,7 +388,7 @@ namespace Rally.Geo
                     // the first layer was decoded), the roads' second dictionary (roadx) queued behind the NVDB and feature loads of
                     // the whole start area, and every road region landed 6–9 s late, after the tiles' forest and NVDB data, which were
                     // then applied before the roads and again with them (tasks/road_types_20261211.md, 2026-12-11).
-                    var dicts = new Task<Dictionary<string, object>>[layerNames.Length];
+                    var dicts = new Task<GDict>[layerNames.Length];
                     for (int n = 0; n < layerNames.Length; n++)
                         if (cell.Has(layerNames[n]) && cell.GdictOf(layerNames[n]) is string dn) dicts[n] = Dict(dn, m.Built);
                     for (int n = 0; n < layerNames.Length; n++)
@@ -728,6 +777,7 @@ namespace Rally.Geo
                 }
             }
             if (lokasjon != null) o["lokasjon"] = lokasjon;
+            if (extra?.Get(NvdbSpeedCameras.TravelKey) is List<object> travel) o[NvdbSpeedCameras.TravelKey] = travel;   // baked metering lookup (162)
             var rels = l.Rels[k];
             if (rels != null)
             {

@@ -30,6 +30,8 @@ namespace Rally.Geo
         public long SectionId;
         /// <summary>Unit (E, N) direction of the traffic it watches, from the metering lookup; null when unknown.</summary>
         public double2? Travel;
+        /// <summary>The bundle baked the metering lookup (<see cref="NvdbSpeedCameras.TravelKey"/>, 2026-12-17): no live lookup for it.</summary>
+        public bool Metered;
     }
 
     /// <summary>One NVDB 823 Streknings-ATK (average-speed section): its line in the controlled travel direction.</summary>
@@ -56,6 +58,8 @@ namespace Rally.Geo
     /// along the sequence (cached too); the stedfesting's own <c>retning</c> MOT flips it. Checked 2026-11-23 on 37 boxes
     /// with their own geometry: 35 stand on the right of the traffic this gives. Unreachable NVDB yields null (asked again
     /// later); a failed metering lookup leaves <see cref="AtkPoint.Travel"/> null (the placement then uses the box's side).
+    /// Since 2026-12-17 the bundle bakes that lookup (bake/bake_nvdb.py travel_of, <see cref="TravelKey"/>): ~30 vegnett requests at
+    /// the Oslo start became none; a bundle baked before it, or a box the bake could not look up, is still asked live.
     /// </summary>
     public sealed class NvdbSpeedCameras
     {
@@ -66,11 +70,13 @@ namespace Rally.Geo
         public const string VegBase = "https://nvdbapiles.atlas.vegvesen.no/vegnett/api/v4/veg";
         /// <summary>How far along the sequence (as a fraction) the metering lookup asks.</summary>
         public const double MeterStep = 0.0005;
+        /// <summary>The baked metering result on a bundle object (BundleSource.NvdbObject): [dE, dN], or [] when the lookup gave no direction.</summary>
+        public const string TravelKey = "rally:travel";
 
         readonly CachedSource<string> cache;
         public NvdbSpeedCameras(IGeoCache cache) { this.cache = CachedSource<string>.Text(cache, "nvdb"); }
 
-        /// <summary>The map-data bundle, asked before NVDB for 162 / 823 (null: NVDB only). The metering lookup stays live.</summary>
+        /// <summary>The map-data bundle, asked before NVDB for 162 / 823 (null: NVDB only). It also carries the metering result (<see cref="TravelKey"/>).</summary>
         public BundleSource Bundle;
 
         public async Task<SpeedCameraSet> Fetch(Bounds25833 bounds, CancellationToken ct)
@@ -87,7 +93,7 @@ namespace Rally.Geo
                 foreach (var o in await sections) { var s = ParseSection(o); if (s != null) set.Sections.Add(s); }
                 tally.Log("speed cameras", bounds);
                 var lookups = new List<Task>();
-                foreach (var p in set.Points) if (bounds.Contains(p.Position)) lookups.Add(Meter(p, cts.Token));
+                foreach (var p in set.Points) if (!p.Metered && bounds.Contains(p.Position)) lookups.Add(Meter(p, cts.Token));
                 await Task.WhenAll(lookups);
                 return set;
             }
@@ -193,6 +199,11 @@ namespace Rally.Geo
                 p.SequenceId = (long)st.Num("veglenkesekvensid", 0);
                 p.RelPos = st.Num("relativPosisjon", double.NaN);
                 p.AgainstSequence = st.Str("retning") == "MOT";
+            }
+            if (obj.Get(TravelKey) is List<object> travel)
+            {
+                p.Metered = true;
+                if (travel.Count == 2 && travel[0] is double te && travel[1] is double tn) p.Travel = new double2(te, tn);
             }
             var parents = obj.Obj("relasjoner")?.Arr("foreldre");
             if (parents != null)

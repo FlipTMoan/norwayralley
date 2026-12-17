@@ -5,6 +5,7 @@ The bundle's manifest and its Norway-wide file (tasks/plan_20261208_bundled_data
   data/manifest.json        format, cell size, build time, sources, the cells present per group (scanned from data/;
                             group dem = bake_terrain.py's .gtdm cells, group far = its 64 km far tiles, I_J = cell // 8,
                             group farice = bake_farice.py's glacier cover on the far tiles,
+                            group farwater = bake_farwater.py's lake cover on the far tiles,
                             group wildlife = bake_wildlife.py's areas file, its one key "areas" not a cell)
                             group poi = bake_poi.py's OSM scenery points and lines (layer osmf, 2026-12-14: viewpoints, wind
                             turbines, masts, towers, lighthouses, dams, waterfalls, cliffs, bus stops; OpenStreetMap, ODbL)
@@ -13,9 +14,14 @@ The bundle's manifest and its Norway-wide file (tasks/plan_20261208_bundled_data
                               nvdb770 ferry connections (Ferjesamband), lines
                               nvdb343 place names (Stedsnavn), points
                             each like a cell layer (EPSG:25833, 0.5 m), origin 0,0; property dictionaries in dict/.
+  data/dict/<table>.gtsd    (2026-12-17) every dict/<name>.json again as one binary table per group (gtnd.encode_table), listed in
+                            the manifest's "dicts"; the JSON files stay for older game builds
+  data/manifest.bin         (2026-12-17) the manifest in binary (gtnd.encode_manifest; cells as bitsets over the covered list);
+                            newer game builds read it first, manifest.json stays for older ones
 Run after bake_nvdb.py / bake_osm.py.
 
 Usage:  python3 -I bake/bake_global.py [--raw ~/rally-bake/raw] [--work ~/rally-bake/work] [--out ~/rally-bake/data]
+        python3 -I bake/bake_global.py --tables-only [--out …]   (tables and manifest.bin for an existing manifest.json)
 """
 import argparse, glob, gzip, json, os, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -105,7 +111,7 @@ def stamps(out):
     """
     import hashlib
     out_stamps = {}
-    for folder in ("nvdb", "osm", "roads", "poi", "dem", "far", "farice", "wildlife", "dict", "global"):
+    for folder in ("nvdb", "osm", "roads", "poi", "dem", "far", "farice", "farwater", "wildlife", "dict", "global"):
         files = sorted(glob.glob(os.path.join(out, folder, "*.*")))
         if not files:
             continue
@@ -116,6 +122,45 @@ def stamps(out):
                 h.update(hashlib.sha1(fh.read()).digest())
         out_stamps[folder] = h.hexdigest()[:12]
     return out_stamps
+
+
+def write_tables(out, groups):
+    """dict/<table>.gtsd: the dictionaries of each group's layers in one table per group (nvdb, osm, roads, poi; the rest, e.g. the
+    global file's nvdb777 / nvdb770, in "global"), so a start fetches 3-5 tables instead of ~22 JSON files. The manifest's "dicts"."""
+    names = sorted(os.path.basename(f)[:-5] for f in glob.glob(os.path.join(out, "dict", "*.json")))
+    tables = {}
+    for name in names:
+        table = next((g for g in ("nvdb", "osm", "roads", "poi") if name in groups.get(g, {}).get("layers", [])), "global")
+        tables.setdefault(table, []).append(name)
+    for f in glob.glob(os.path.join(out, "dict", "*.gtsd")):
+        os.remove(f)
+    for table, members in tables.items():
+        dicts = {n: json.load(open(os.path.join(out, "dict", n + ".json"), encoding="utf-8")) for n in members}
+        data = gtnd.encode_table(dicts)
+        with open(os.path.join(out, "dict", table + ".gtsd"), "wb") as f:
+            f.write(data)
+        print(f"dict/{table}.gtsd: {len(members)} dictionaries, {len(data)} bytes")
+    return {"version": gtnd.TABLE_VERSION, "tables": tables}
+
+
+def write_manifest(out, m):
+    """manifest.json and manifest.bin."""
+    with open(os.path.join(out, "manifest.json"), "w") as f:
+        json.dump(m, f, separators=(",", ":"))
+    data = gtnd.encode_manifest(m)
+    back = gtnd.decode_manifest(data)
+    assert set(back["covered"]) == set(m["covered"]) and all(set(back["groups"][g]["cells"]) == set(v["cells"]) for g, v in m["groups"].items())
+    with open(os.path.join(out, "manifest.bin"), "wb") as f:
+        f.write(data)
+    print(f"manifest.bin: {len(data)} bytes (manifest.json {os.path.getsize(os.path.join(out, 'manifest.json'))})")
+
+
+def tables_only(out):
+    """Tables and manifest.bin for a bundle whose manifest.json is there: "dicts" and the stamps (content hashes) updated, nothing else."""
+    m = json.load(open(os.path.join(out, "manifest.json"), encoding="utf-8"))
+    m["dicts"] = write_tables(out, m.get("groups", {}))
+    m["stamps"] = stamps(out)
+    write_manifest(out, m)
 
 
 def manifest(raw, out):
@@ -139,6 +184,9 @@ def manifest(raw, out):
     farice = sorted(glob.glob(os.path.join(out, "farice", "*.gtdm")))   # bake_farice.py: glacier cover on the far tiles' grid (keys are tiles)
     if farice:
         groups["farice"] = {"layers": ["farice"], "cells": [os.path.basename(f)[:-5] for f in farice]}
+    farwater = sorted(glob.glob(os.path.join(out, "farwater", "*.gtdm")))   # bake_farwater.py: lake cover on the far tiles' grid (keys are tiles)
+    if farwater:
+        groups["farwater"] = {"layers": ["farwater"], "cells": [os.path.basename(f)[:-5] for f in farwater]}
     if os.path.exists(os.path.join(out, "wildlife", "areas.gtwa")):   # bake_wildlife.py: reindeer, bear and wolf areas (one file)
         groups["wildlife"] = {"layers": ["wildlife"], "cells": ["areas"]}
     sources = {}
@@ -156,11 +204,11 @@ def manifest(raw, out):
     import shapely.prepared  # noqa: F401  (covered_cells)
     outline = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "legacy-js", "src", "norway-outline.json")
     covered = covered_cells(outline)
+    dicts = write_tables(out, groups)   # before the stamps: the dict stamp covers the tables
     m = {"format": gtnd.VERSION, "cell": 8192, "built": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
          "stamps": stamps(out), "sources": sources, "groups": groups, "covered": covered, "global": os.path.exists(os.path.join(out, "global", "global.gtnd")),
-         "attribution": ATTRIBUTION}
-    with open(os.path.join(out, "manifest.json"), "w") as f:
-        json.dump(m, f, separators=(",", ":"))
+         "attribution": ATTRIBUTION, "dicts": dicts}
+    write_manifest(out, m)
     print("manifest:", {g: len(v["cells"]) for g, v in groups.items()}, "cells,", len(covered), "covered")
 
 
@@ -169,7 +217,11 @@ def main():
     ap.add_argument("--raw", default=os.path.expanduser("~/rally-bake/raw"))
     ap.add_argument("--work", default=os.path.expanduser("~/rally-bake/work"))
     ap.add_argument("--out", default=os.path.expanduser("~/rally-bake/data"))
+    ap.add_argument("--tables-only", action="store_true")
     a = ap.parse_args()
+    if a.tables_only:
+        tables_only(a.out)
+        return
     bake_global(a.raw, a.work, a.out)
     manifest(a.raw, a.out)
 

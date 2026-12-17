@@ -16,6 +16,8 @@ Usage (downloaded data is untrusted: isolated mode):
   python3 -I make_fixtures.py ~/rally-bake/raw/nvdb/96/000000.json.gz
   python3 -I make_fixtures.py --lake-only   (data_lake/ alone)
   python3 -I make_fixtures.py --nigard-only [~/rally-bake/data]   (data_nigard/ alone, from a built bundle)
+  python3 -I make_fixtures.py --tables-only   (data_bin/ alone: data/'s dictionaries as binary tables and its manifest as
+                                               manifest.bin, "covered" = every listed cell so the cell bitsets are used)
 """
 import gzip, json, os, shutil, sys
 from pyproj import Transformer
@@ -184,7 +186,32 @@ def nigard_bundle(root):
     print("nigard:", lake.attrs, len(lake.parts), "rings")
 
 
+def tables_bundle():
+    """data_bin/: dict/<table>.gtsd and manifest.bin made from data/ by the bakers' code (bake_global.write_tables)."""
+    import bake_global
+    out = os.path.join(HERE, "data_bin")
+    os.makedirs(os.path.join(out, "dict"), exist_ok=True)
+    for d in (out, os.path.join(out, "dict")):   # the files, not Unity's .meta files
+        for f in os.listdir(d):
+            if not f.endswith(".meta") and os.path.isfile(os.path.join(d, f)):
+                os.remove(os.path.join(d, f))
+    for f in os.listdir(os.path.join(OUT, "dict")):
+        if f.endswith(".json"):
+            shutil.copy(os.path.join(OUT, "dict", f), os.path.join(out, "dict", f))
+    m = json.load(open(os.path.join(OUT, "manifest.json"), encoding="utf-8"))
+    m["covered"] = sorted({c for g in m["groups"].values() for c in g["cells"]})
+    m["dicts"] = bake_global.write_tables(out, m["groups"])
+    for f in os.listdir(os.path.join(out, "dict")):
+        if f.endswith(".json"):
+            os.remove(os.path.join(out, "dict", f))
+    with open(os.path.join(out, "manifest.bin"), "wb") as f:
+        f.write(gtnd.encode_manifest(m))
+
+
 def main():
+    if "--tables-only" in sys.argv:
+        tables_bundle()
+        return
     if "--lake-only" in sys.argv:
         lake_bundle()
         return

@@ -209,11 +209,14 @@ Verification tools:
 **Phase 0 — measure and probe (no player-visible change)**
 - [ ] Record the baseline: cold/warm requests, bytes, start time and heap peak for the 3 spots.
   - Verify: the table matches §1 (Oslo: 94 data + 139 external requests cold, 15 warm).
-- [ ] Probe Pages with a throwaway deploy of 4 test files (`.bin`, `.pbf`, `.zip`, `.unityweb`, 1 MB random):
+- [x] Probe Pages with a throwaway deploy of 4 test files (`.bin`, `.pbf`, `.zip`, `.unityweb`, 1 MB random):
   `content-encoding` and an exact `content-range` with `Accept-Encoding: gzip, br`.
   - Verify: at least one extension is not gzipped, with exact 206 ranges. Otherwise option C is off.
-- [ ] Bake SR16 for 50 sample cells (forest, coast, mountain) at 16 and 32 m.
+  - Done 2026-12-17 (review below): `.zip` and `.unityweb` pass; `.bin`, `.pbf`, `.dat`, `.gtnd` are gzipped and their ranges
+    apply to the gzip bytes.
+- [x] Bake SR16 for 50 sample cells (forest, coast, mountain) at 16 and 32 m.
   - Verify: Norway-wide size extrapolated. Pixels equal the WMS classes for 3 tiles (`Sr16Colours` classification).
+  - Done 2026-12-17: 16 m ≈ 247 MB (90 %: 188–307), 32 m ≈ 71 MB (55–89); classified with `Sr16Colours`' own rules (review).
 - [ ] Decide hosting with the owner: a second Pages repo (recommended) or 32 m in the main site.
 
 **Phase 1 — SR16 and camera direction into the bundle**
@@ -222,8 +225,10 @@ Verification tools:
     random cells match the WMS.
 - [ ] `BundleSource.Cover` + `Sr16Source { Bundle }`: the bundle first, the WMS as fallback.
   - Verify: EditMode test decoding a fixture cell. Oslo cold run: **0 `wms.nibio.no` requests**, overlay latency down.
-- [ ] `bake_nvdb.py`: `extra.travel` on 162/823. `NvdbSpeedCameras` skips Meter when it is present.
+- [x] `bake_nvdb.py`: `extra.travel` on 162/823. `NvdbSpeedCameras` skips Meter when it is present.
   - Verify: **0 vegnett requests**. The camera directions in a test equal the live lookup for 20 cameras.
+  - Done 2026-12-17 as `extra["rally:travel"]` on 162 (823's line already carries its direction), baked into a test copy only;
+    ships with the next data publish. Numbers in the review.
 - [ ] Credits:
   - README table: SR16 "bundle (+ live fallback)".
   - Credits: unchanged text.
@@ -234,10 +239,11 @@ Verification tools:
   - Verify: the grep checklist in the memory rule credit-data-sources.
 
 **Phase 2 — binary dicts and manifest (memory first)**
-- [ ] `dict/<group>.gtsd` (string table + typed values) and `manifest.bin` (groups, per-group cell bitset over the
+- [x] `dict/<group>.gtsd` (string table + typed values) and `manifest.bin` (groups, per-group cell bitset over the
   covered list). Keep `manifest.json` for one release, for old clients.
   - Verify: data requests at the Oslo start 94 → ≈75. `&memlog` census "bundle" shrinks (target −10 MB live). Heap
     peak not higher. verify_bundle round-trips the dicts.
+  - Done 2026-12-17 against a test bundle; ships with the next data publish. Numbers in the review.
 
 **Phase 3 — region packs with Range (only if the Phase 0 probe passed)**
 - [ ] `bake/pack_bundle.py` turns cells into `pack/<I>_<J>.<ext>` (32 km) + `index.bin`. Sections are the existing GTND/GTDM
@@ -294,3 +300,90 @@ updated, and `tasks/lessons.md` if a step fails.
   check that the LOG SOURCES chip shows no `wms.nibio.no` at the Oslo start".
 - Credits rule (memory credit-data-sources): README "Data sources" + "Credits" + the start-screen line in `Hud.uxml` + the
   `bake_global.py` attribution, in the **same change** as the bake step.
+
+## Review — steps 1–3 (2026-12-17, approved by the owner the same day)
+
+Nothing was written to `~/rally-bake/data` and no data release was published: the bake and reader changes ship with the next data
+publish. Test bundle: `~/rally-bake/work/datadelivery-data` (the live bundle's files, `nvdb/` re-joined with the new 162 layer,
+`--tables-only` tables and `manifest.bin`). Game measurements: a web build of HEAD + these hunks only (clone `~/rally-bake/work/datadelivery`).
+
+**SR16 size (Phase 0).** 50 cells (35 random land cells, seed 20261217, + 15 picked: forest, mountain, town, coast). 100 WMS
+GetMaps at 512² (16 m), 32 m by taking every second pixel, classified with `Sr16Colours`' rules, 1 byte/px (species << 4 | crown
+step), raw deflate. All 100 answered 200.
+
+| | mean / cell | all 6 471 land cells | 90 % interval |
+|---|---|---|---|
+| 16 m | 37 KiB | **247 MB** | 188–307 MB |
+| 32 m | 11 KiB | **71 MB** | 55–89 MB |
+
+A left-neighbour predictor makes it ~15 % larger. Fully forested cell ≈ 100 KiB (16 m) / 28 KiB (32 m); mountain 6 KiB; 11 % of
+land cells have no forest pixel. Against Pages (~0.75 GB of 1 GB used): 16 m takes all the room left and the upper end goes over;
+32 m fits (≈ 0.82–0.84 GB). Not built further (a DOM canopy layer is being tested as a replacement). Scripts and per-cell results:
+scratchpad `sr16probe/`.
+
+**Pages probe (Phase 0).** Two commits on `main` (add / remove `legacy-js/public/probe/`; the Pages environment deploys `main`
+only), 1 MiB files (768 KB compressible + 256 KB random), probed with `Accept-Encoding: gzip, br` and `Range: bytes=800000-800099`:
+
+| extension | content-type | gzipped | Range with Accept-Encoding | raw bytes |
+|---|---|---|---|---|
+| .bin, .pbf, .dat, .gtnd | application/octet-stream | yes (453 115 B) | 416 (range applies to the gzip body) | no |
+| **.zip** | application/x-zip-compressed | **no** | **206, exact** | **yes** |
+| **.unityweb** | application/vnd.unity | **no** | **206, exact** | **yes** |
+
+A browser cannot drop `Accept-Encoding`, so region packs (option C) need `.zip` or `.unityweb`. Both carry
+`access-control-allow-origin: *` and `max-age=600`. The probe files are gone (404).
+
+**Speed-camera directions (Phase 1).** `bake_nvdb.py` stores `extra["rally:travel"]` on 162: 452 of 465 boxes (the other 13 have
+no control direction, which the game skips too). That took 449 vegnett lookups, 0 failures, ~4.5 min, kept in `~/rally-bake/raw/nvdb-meter/`.
+Only the nvdb162 layer changed (177 of 5 042 cells); the dictionaries are byte-identical. An EditMode test checks 20 real boxes: the
+game's MeterUrl and TravelOf on the bake's answer give the stored direction. Oslo cold `&bench`, live site → test build and bundle:
+**vegnett requests 30 → 0** (all NVDB API requests 68 → 0 in that run), with the same speed-camera boxes per tile. 823 is unchanged:
+its line already runs in the controlled direction.
+
+**Binary tables and manifest (Phase 2).** `dict/{nvdb,osm,roads,global}.gtsd` and `manifest.bin` (format in `bake/gtnd.py`).
+
+- **Formats.** Values are text ending in a 0 byte. A first layout (length prefixes, float64) was 13 % larger than the JSON gzipped
+  (lessons). The manifest bitsets are over the union of every cell key.
+- **Fallback.** A bundle without `manifest.bin` costs one 404, then the JSON as before. Old builds ignore `dicts` and keep reading
+  the JSON files, which stay.
+- **verify_bundle** on the test bundle passes every new check:
+  - 38 dictionaries in 4 tables, equal values and types;
+  - `manifest.bin` equals `manifest.json`;
+  - 452/452 boxes carry `rally:travel`.
+
+  It still shows 3 FAILs from the live bundle itself (one roadx-only road cell `93_941`, a dem pit, 16 dem seams at 115/116_95x).
+- **C# check.** The C# decoders, run over the whole test bundle (a .NET harness on the compiled Rally.Geo), match all 197 669
+  values, the covered list and every group.
+
+| Oslo start (iPhone UA, 414×896, test build, same bundle, A = JSON layout / B = binary) | A | B |
+|---|---|---|
+| bundle requests until ~120 s | 81 (incl. the manifest.bin 404) | **62** |
+| dictionary + manifest requests | 22 + 1 (+404) | **4 + 1** |
+| dictionary bytes (body) | 1.90 MB | 0.88 MB |
+| manifest bytes (body) | 280 KB | **4.4 KB** |
+| on the Pages wire (gzip) | dicts 713 KB + manifest 69 KB (live run) | dicts ≈ 876 KB + manifest ≈ 4.4 KB (≈ +100 KB) |
+| managed heap after a full GC at ~120 s (2 runs each) | 521, 512 MB | 531, 606 MB |
+| mono reserved / wasm heap peak | 778 / 1282, 810 / 1314 MB | 788 / 1292, 826 / 1310 MB |
+
+- **Bytes.** The wire bytes go up about 100 KB because one table per group also brings the dictionaries the start does not use
+  (210 KB of nvdb types). Splitting nvdb into the 16 types the Oslo start reads and the rest would give 276 KB + 211 KB, so the start
+  would be ≈ 665 KB against 713 KB today. Not done: the split would follow one start's use.
+- **Heap.** No change shows in the game. Same tiles, regions and meshes in all four runs, yet B1 and B2 differ by 75 MB (Boehm,
+  conservative GC), so a −10 MB target cannot be seen this way.
+- **Direct measure** (.NET 8, the 22 start dictionaries):
+
+  | | JSON | tables |
+  |---|---|---|
+  | live, nothing decoded | 7.6 MB | 2.3 MB (all 4 tables) |
+  | live, every value of the 22 decoded (worst case, 64-bit) | 7.6 MB | 9.9 MB |
+  | allocated while loading | 29.2 MB | 3.2 MB |
+  | manifest parse, allocated | 5.9 MB | 1.4 MB |
+
+  So the win is transient garbage at the start (−30 MB allocated), not live size.
+- **Tests.** EditMode 1 380 / 1 380 passed in the clone (new: BinaryTablesHoldTheJsonDictionaries,
+  BinaryManifestAndTablesAnswerLikeTheJson, BakedTravelEqualsTheLiveLookup, ABakedLookupWithoutDirectionIsNotAskedAgain).
+  `python3 -I bake/gtnd.py` round-trips the formats. No console errors in any run.
+
+**Still open:** the baseline for Hemsedal and Geiranger; hosting SR16 (owner); the nvdb table split (owner's call, above); the next data
+publish (the coordinator: run `bake_nvdb.py` (162 only is enough: `--types 162` with the full pieces folder, then the join) and
+`bake_global.py`, then `verify_bundle.py`).

@@ -10,7 +10,14 @@ Kept per object: geometry (EPSG:25833 + height, 0.5 m / 0.1 m), the properties t
 the types added on 2026-12-08, every text / number property but bookkeeping ones, a few location values the games
 read (as "_side", "_dir", "_tg", "_al" in the attribute set), relations, and for speed cameras the whole location.
 
+Speed cameras (162, 2026-12-17): the traffic direction each box watches, "rally:travel": [dE, dN] in its extra (an empty list when
+the lookup gives no direction), from the vegnett lookup the Unity game made live at every start (NvdbSpeedCameras.Meter: the point
+0.0005 further along the box's veglenkesekvens, metering direction flipped for a stedfesting MOT it and for "Mot metreringsretning").
+Asked once per box (~450, one at a time, 0.5 s apart) and kept in <raw>/nvdb-meter/; a failed lookup leaves the key out, so the
+game asks live for that box only.
+
 Usage:  python3 -I bake/bake_nvdb.py [--raw ~/rally-bake/raw] [--work ~/rally-bake/work] [--out ~/rally-bake/data] [--types 96,105] [--join-only]
+        [--no-meter] (162 without "rally:travel": no vegnett lookups)
 """
 import argparse, glob, gzip, json, os, re, sys, time, collections
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -137,6 +144,52 @@ def convert(o, type_id, keep):
     return gtnd.Obj(int(o["id"]), geo[0], geo[1], attrs, rels, extra)
 
 
+VEG_URL = "https://nvdbapiles.atlas.vegvesen.no/vegnett/api/v4/veg"
+METER_STEP = 0.0005   # NvdbSpeedCameras.MeterStep
+CONTROL_PROP = 9527   # Kontrollretning
+
+
+def travel_of(o, cache_dir):
+    """NvdbSpeedCameras.Meter + TravelOf at bake time: [dE, dN] (unit) of the traffic the box watches, [] when the lookup gives no
+    direction, None when the box has no control direction or placement (the game skips those too) or the lookup failed."""
+    import math, urllib.request, download_nvdb
+    ctl = next((e.get("verdi") for e in o.get("egenskaper", []) if e.get("id") == CONTROL_PROP), None)
+    if not isinstance(ctl, str) or not (ctl.startswith("Med") or ctl.startswith("Mot")):
+        return None
+    loc = o.get("lokasjon") or {}
+    st = (loc.get("stedfestinger") or [{}])[0]
+    seq, rel = st.get("veglenkesekvensid"), st.get("relativPosisjon")
+    road = parse_wkt((loc.get("geometri") or {}).get("wkt")) or parse_wkt((o.get("geometri") or {}).get("wkt"))
+    if not seq or rel is None or not road or road[0] != gtnd.POINT:
+        return None
+    back = rel + METER_STEP > 1
+    at = f"{(rel - METER_STEP if back else rel + METER_STEP):.8f}@{int(seq)}"
+    path = os.path.join(cache_dir, at.replace("@", "_") + ".json")
+    if not os.path.exists(path):
+        try:
+            req = urllib.request.Request(f"{VEG_URL}?veglenkesekvens={at}&srid=5973", headers=download_nvdb.HEADERS)
+            with urllib.request.urlopen(req, timeout=30) as r:
+                body = r.read()
+            json.loads(body)
+        except Exception as e:
+            print(f"  speed camera {o.get('id')}: metering lookup failed ({e})", flush=True)
+            return None
+        os.makedirs(cache_dir, exist_ok=True)
+        with open(path, "wb") as f:
+            f.write(body)
+        time.sleep(0.5)
+    along = parse_wkt((json.load(open(path, encoding="utf-8")).get("geometri") or {}).get("wkt"))
+    if not along:
+        return None
+    (x0, y0, _), (x1, y1, _) = road[1][0][1][0], along[1][0][1][0]
+    dx, dy = x1 - x0, y1 - y0
+    n = math.hypot(dx, dy)
+    if n < 1e-3:
+        return []
+    sign = (-1 if back else 1) * (-1 if st.get("retning") == "MOT" else 1) * (-1 if ctl.startswith("Mot") else 1)
+    return [round(sign * dx / n, 5), round(sign * dy / n, 5)]
+
+
 def cells_of(obj):
     xs = [p[0] for _, pts in obj.parts for p in pts]
     ys = [p[1] for _, pts in obj.parts for p in pts]
@@ -145,7 +198,7 @@ def cells_of(obj):
     return [(i, j) for i in range(i0, i1 + 1) for j in range(j0, j1 + 1)]
 
 
-def bake_type(type_id, raw_dir, work, keep):
+def bake_type(type_id, raw_dir, work, keep, meter=True):
     pages = sorted(glob.glob(os.path.join(raw_dir, "nvdb", str(type_id), "*.json.gz")))
     if not pages:
         return 0, 0
@@ -161,6 +214,10 @@ def bake_type(type_id, raw_dir, work, keep):
             obj = convert(o, type_id, keep)
             if obj is None:
                 continue
+            if type_id == 162 and meter and obj.extra is not None:
+                travel = travel_of(o, os.path.join(raw_dir, "nvdb-meter"))
+                if travel is not None:
+                    obj.extra["rally:travel"] = travel
             n += 1
             for c in cells_of(obj):
                 by_cell[c].append(obj)
@@ -231,6 +288,7 @@ def main():
     ap.add_argument("--out", default=os.path.expanduser("~/rally-bake/data"))
     ap.add_argument("--types", default="")
     ap.add_argument("--join-only", action="store_true")
+    ap.add_argument("--no-meter", action="store_true")
     a = ap.parse_args()
     catalog = json.load(open(os.path.join(a.raw, "catalog", "vegobjekttyper.json")))
     keep = wanted_props(catalog)
@@ -239,7 +297,7 @@ def main():
         types = [int(t) for t in a.types.split(",")] if a.types else sorted(set(done) - GLOBAL_ONLY_TYPES)
         for t in types:
             t0 = time.time()
-            n, c = bake_type(t, a.raw, a.work, keep.get(t, set()))
+            n, c = bake_type(t, a.raw, a.work, keep.get(t, set()), not a.no_meter)
             print(f"type {t}: {n} objects in {c} cells, {time.time() - t0:.0f}s", flush=True)
     n, total, sizes = join(a.work, a.out)
     import shutil, zlib
