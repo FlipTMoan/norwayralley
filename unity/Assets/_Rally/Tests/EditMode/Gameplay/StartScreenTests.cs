@@ -7,7 +7,7 @@ namespace Rally.Tests.Edit
 {
     /// <summary>
     /// The start screen (Hud.uxml, owner 2026-12-12): the car is chosen in SETTINGS and only shown on the start screen, and
-    /// every function has one place - the start screen keeps START ENGINE, CHOOSE ROUTE, SETTINGS, SHARE, HELP, the rooms and
+    /// every function has one place - the start screen keeps START ENGINE, CHOOSE ROUTE, SETTINGS, TEAM (the rooms), SHARE, HELP and
     /// the credits; car, tyres, time and the cache are SETTINGS rows only.
     /// </summary>
     public class StartScreenTests
@@ -21,9 +21,11 @@ namespace Rally.Tests.Edit
         public void StartScreenShowsTheCarAndKeepsTheMainActions()
         {
             var start = NamesUnder("startScreen");
-            foreach (var n in new[] { "carShown", "carShownName", "carShownPicture", "mapBtn", "startButton", "startInfo", "settingsBtn", "shareBtn", "helpBtn", "hostButton", "joinButton" })
+            foreach (var n in new[] { "carShown", "carShownName", "carShownPicture", "mapBtn", "startButton", "startInfo", "settingsBtn", "teamBtn", "shareBtn", "helpBtn" })
                 Assert.IsTrue(start.Contains(n), n + " on the start screen");
             Assert.IsTrue(Named("startScreen").Descendants().Any(e => ((string)e.Attribute("text") ?? "").Contains("Kartverket")), "the credits line stays");
+            foreach (var n in new[] { "hostButton", "joinButton" })
+                Assert.IsTrue(NamesUnder("teamOverlay").Contains(n), n + " in the TEAM popup (owner 2026-12-17)");
         }
 
         [Test]

@@ -13,7 +13,7 @@ namespace Rally.UI
     {
         Label speed, gear, clock, penalty, noteKind, noteDist, surface, status, distLeft;
         Label healthText, healthParts, slowReason, roadHint;
-        VisualElement rpmBar, damageBar, turnBox, startScreen, friends, redFlash;
+        VisualElement rpmBar, damageBar, turnBox, startScreen, redFlash;
         float flashUntil;
         const float FlashSeconds = 0.45f;
         Label startInfo, roomStatus;
@@ -80,11 +80,16 @@ namespace Rally.UI
             surface = root.Q<Label>("surface"); status = root.Q<Label>("status"); distLeft = root.Q<Label>("distLeft");
             rpmBar = root.Q("rpmBar"); damageBar = root.Q("damageBar"); healthText = root.Q<Label>("healthText"); healthParts = root.Q<Label>("healthParts"); slowReason = root.Q<Label>("slowReason"); roadHint = root.Q<Label>("roadHint"); turnBox = root.Q("turnBox"); redFlash = root.Q("redFlash");
             if (!TryGetComponent<LogWindow>(out _)) gameObject.AddComponent<LogWindow>();   // the log window ships with the HUD, no scene edit needed
-            startScreen = root.Q("startScreen"); friends = root.Q("friends");
+            startScreen = root.Q("startScreen");
             startInfo = root.Q<Label>("startInfo"); roomStatus = root.Q<Label>("roomStatus"); roomCode = root.Q<TextField>("roomCode");
             root.Q<Button>("startButton")?.RegisterCallback<ClickEvent>(_ => StartClicked?.Invoke());
             root.Q<Button>("hostButton")?.RegisterCallback<ClickEvent>(_ => HostClicked?.Invoke());
             root.Q<Button>("joinButton")?.RegisterCallback<ClickEvent>(_ => JoinClicked?.Invoke(roomCode != null ? roomCode.value : ""));
+            roomCode?.RegisterCallback<KeyDownEvent>(e =>
+            {
+                if (e.keyCode == KeyCode.Return || e.keyCode == KeyCode.KeypadEnter) { roomCode.Blur(); JoinClicked?.Invoke(roomCode.value); }
+                else if (e.keyCode == KeyCode.Escape) roomCode.Blur();
+            });
             gearboxBtn = root.Q<Button>("gearboxBtn"); slideBtn = root.Q<Button>("slideBtn");
             timeBtn = root.Q<Button>("timeBtn"); timeField = root.Q<TextField>("timeField");
             timeView = new TimePickerView(root);
@@ -126,6 +131,7 @@ namespace Rally.UI
             root.Q<Button>("helpClose")?.RegisterCallback<ClickEvent>(_ => HelpVisible = false);
             WireSettings();
             WireTopTen();
+            WireTeam();
             helpLine = root.Q<Label>("helpLine");
             debugPanel = root.Q("debugPanel"); debugText = root.Q<Label>("debugText");
             if (debugText != null) debugText.selection.isSelectable = true;   // drag to select; the refresh waits while a selection is up
@@ -182,6 +188,8 @@ namespace Rally.UI
             menu = visible;
             hud?.EnableInClassList("menu", visible);
             if (visible) turnBox.style.display = DisplayStyle.None;
+            else if (TeamVisible) TeamVisible = false;   // a room's stage started under the TEAM popup: the drive is not covered
+            ShowTeamChrome();
             SetRacingHud(!visible);
         }
 
@@ -285,7 +293,7 @@ namespace Rally.UI
         /// <summary>The help or the settings open: the game is paused (unless a room is open), closing both hands it back.</summary>
         void UpdatePause()
         {
-            bool pause = (HelpVisible || SettingsVisible || WelcomeVisible || TimeVisible || TopTenVisible) && !KeepRunningUnderHelp;
+            bool pause = (HelpVisible || SettingsVisible || WelcomeVisible || TimeVisible || TopTenVisible || TeamVisible) && !KeepRunningUnderHelp;
             if (pause && !paused) { timeScaleBefore = Time.timeScale; Time.timeScale = 0f; AudioListener.pause = true; paused = true; }
             else if (!pause && paused) { Time.timeScale = timeScaleBefore; AudioListener.pause = false; paused = false; }
         }
@@ -430,6 +438,148 @@ namespace Rally.UI
                 b.AddToClassList("toggleButton"); b.AddToClassList("top10RouteButton");
                 list.Add(b);
             }
+        }
+
+        // ---- TEAM (Hud.uxml teamOverlay, teamMini, teamButton; GameController.Team.cs fills them; owner 2026-12-17) ----
+
+        /// <summary>One player as the TEAM popup and overlay show them (texts made by Rally.Net.TeamStatus).</summary>
+        public struct TeamLine
+        {
+            public string Name, Car, Connection, Place, Gap, Finish;
+            /// <summary>Health %, −1 unknown (no bar).</summary>
+            public int Health;
+            public Color Paint;
+            public bool Me, Host, Learner;
+        }
+        /// <summary>COPY CODE, COPY LINK (the SHARE link with &amp;room=) and LEAVE ROOM in the TEAM popup; the TEAM chip while driving.</summary>
+        public event System.Action TeamCopyCodeClicked, TeamCopyLinkClicked, TeamLeaveClicked, TeamChipClicked;
+        VisualElement teamOverlay, teamMini, teamIn, teamOut, teamRows, teamMiniRows;
+        Button teamBtn, teamChip;
+        bool inRoom, teamMiniOn;
+
+        void WireTeam()
+        {
+            teamOverlay = root.Q("teamOverlay"); teamMini = root.Q("teamMini");
+            teamIn = root.Q("teamIn"); teamOut = root.Q("teamOut"); teamRows = root.Q("teamRows"); teamMiniRows = root.Q("teamMiniRows");
+            teamBtn = root.Q<Button>("teamBtn"); teamChip = root.Q<Button>("teamButton");
+            teamBtn?.RegisterCallback<ClickEvent>(_ => TeamVisible = true);
+            teamChip?.RegisterCallback<ClickEvent>(_ => TeamChipClicked?.Invoke());
+            root.Q<Button>("teamClose")?.RegisterCallback<ClickEvent>(_ => TeamVisible = false);
+            // A click on the dimmed backdrop outside the panel closes it, as SETTINGS.
+            teamOverlay?.RegisterCallback<ClickEvent>(e => { if (e.target == teamOverlay) TeamVisible = false; });
+            root.Q<Button>("teamCopyCode")?.RegisterCallback<ClickEvent>(_ => TeamCopyCodeClicked?.Invoke());
+            root.Q<Button>("teamCopyLink")?.RegisterCallback<ClickEvent>(_ => TeamCopyLinkClicked?.Invoke());
+            root.Q<Button>("teamLeave")?.RegisterCallback<ClickEvent>(_ => TeamLeaveClicked?.Invoke());
+            ShowTeamChrome();
+        }
+
+        /// <summary>The TEAM popup (start screen TEAM, Y there): over everything, pauses like SETTINGS unless a room is open; Esc, Y, X or a click outside close it.</summary>
+        public bool TeamVisible
+        {
+            get => teamOverlay != null && teamOverlay.style.display == DisplayStyle.Flex;
+            set
+            {
+                if (teamOverlay == null) return;
+                teamOverlay.style.display = value ? DisplayStyle.Flex : DisplayStyle.None;
+                if (value) Rally.Core.TouchInput.Release();
+                else if (root.panel?.focusController?.focusedElement is TextField tf) tf.Blur();
+                UpdatePause();
+            }
+        }
+
+        /// <summary>The compact TEAM list while driving (hidden on the start screen whatever this says).</summary>
+        public bool TeamMiniVisible { get => teamMiniOn; set { teamMiniOn = value; ShowTeamChrome(); } }
+
+        /// <summary>The start screen's TEAM button ("TEAM", "TEAM 3") and whether a room is open (the TEAM chip shows then, while driving).</summary>
+        public void SetTeamButton(string text, bool room)
+        {
+            if (teamBtn != null && teamBtn.text != text) teamBtn.text = text;
+            if (teamChip != null && teamChip.text != text) teamChip.text = text;
+            if (room == inRoom) return;
+            inRoom = room;
+            ShowTeamChrome();
+        }
+
+        void ShowTeamChrome()
+        {
+            if (teamChip != null) teamChip.style.display = inRoom && !menu ? DisplayStyle.Flex : DisplayStyle.None;
+            if (teamMini != null) teamMini.style.display = teamMiniOn && !menu ? DisplayStyle.Flex : DisplayStyle.None;
+            teamBtn?.EnableInClassList("on", inRoom);
+        }
+
+        /// <summary>
+        /// Fill the TEAM popup and overlay: <paramref name="code"/> null shows HOST / JOIN, else the room code, our role line and one row per
+        /// player (paint, name with HOST / YOU and the L plate, car and connection, place and gap, health bar and %, finish time).
+        /// </summary>
+        public void ShowTeam(string code, string role, System.Collections.Generic.IReadOnlyList<TeamLine> lines)
+        {
+            if (teamOverlay == null) return;
+            bool room = code != null;
+            if (teamIn != null) teamIn.style.display = room ? DisplayStyle.Flex : DisplayStyle.None;
+            if (teamOut != null) teamOut.style.display = room ? DisplayStyle.None : DisplayStyle.Flex;
+            if (root.Q<Label>("teamCode") is Label c) c.text = code ?? "";
+            if (root.Q<Label>("teamRole") is Label r) r.text = role ?? "";
+            if (TeamVisible && teamRows != null)
+            {
+                teamRows.Clear();
+                foreach (var l in lines) teamRows.Add(TeamRowElement(l));
+            }
+            if (teamMiniOn && teamMiniRows != null)
+            {
+                teamMiniRows.Clear();
+                if (!room) teamMiniRows.Add(MiniText("Not in a room: TEAM on the start screen (Esc) hosts or joins one."));
+                foreach (var l in lines) teamMiniRows.Add(TeamMiniElement(l));
+            }
+        }
+
+        static Label TeamText(string text, string cls) { var l = new Label(text ?? "") { pickingMode = PickingMode.Ignore }; l.AddToClassList(cls); return l; }
+
+        static Label MiniText(string text) { var l = TeamText(text, "teamSub"); l.style.whiteSpace = WhiteSpace.Normal; return l; }
+
+        static VisualElement Bar(int health, string track, string bar)
+        {
+            var t = new VisualElement { pickingMode = PickingMode.Ignore }; t.AddToClassList(track);
+            var b = new VisualElement { pickingMode = PickingMode.Ignore }; b.AddToClassList(bar);
+            float h = Mathf.Clamp01(health / 100f);
+            b.style.width = Length.Percent(h * 100f);
+            b.EnableInClassList("worn", h < 0.7f && h >= 0.4f);   // green, amber under 70 %, red under 40 %, as the car's own bar
+            b.EnableInClassList("bad", h < 0.4f);
+            t.Add(b);
+            if (health < 0) t.style.visibility = Visibility.Hidden;
+            return t;
+        }
+
+        static VisualElement TeamRowElement(in TeamLine l)
+        {
+            var row = new VisualElement(); row.AddToClassList("teamRow"); row.EnableInClassList("mine", l.Me);
+            var paint = new VisualElement(); paint.AddToClassList("teamPaint"); paint.style.backgroundColor = l.Paint; row.Add(paint);
+            var who = new VisualElement(); who.AddToClassList("teamWho");
+            var nameRow = new VisualElement(); nameRow.AddToClassList("teamNameRow");
+            nameRow.Add(TeamText(l.Name + (l.Host ? " · HOST" : "") + (l.Me ? " · YOU" : ""), "teamName"));
+            if (l.Learner) { var plate = new Label("L") { tooltip = "Learner mode" }; plate.AddToClassList("learnerPlate"); nameRow.Add(plate); }
+            who.Add(nameRow);
+            who.Add(TeamText(string.IsNullOrEmpty(l.Connection) ? l.Car : l.Car + " · " + l.Connection, "teamSub"));
+            row.Add(who);
+            var health = new VisualElement(); health.AddToClassList("teamHealth");
+            health.Add(TeamText(l.Health >= 0 ? $"HEALTH {l.Health}%" : "HEALTH ?", "teamHealthText"));
+            health.Add(Bar(l.Health, "teamTrack", "teamBar"));
+            row.Add(health);
+            var where = new VisualElement(); where.AddToClassList("teamWhere");
+            if (!string.IsNullOrEmpty(l.Finish)) where.Add(TeamText(l.Finish, "teamFinish"));
+            if (!string.IsNullOrEmpty(l.Place)) where.Add(TeamText(l.Place, "teamWhereText"));
+            if (!string.IsNullOrEmpty(l.Gap)) where.Add(TeamText(l.Gap, "teamWhereText"));
+            row.Add(where);
+            return row;
+        }
+
+        static VisualElement TeamMiniElement(in TeamLine l)
+        {
+            var row = new VisualElement { pickingMode = PickingMode.Ignore }; row.AddToClassList("teamMiniRow"); row.EnableInClassList("mine", l.Me);
+            var paint = new VisualElement { pickingMode = PickingMode.Ignore }; paint.AddToClassList("teamMiniPaint"); paint.style.backgroundColor = l.Paint; row.Add(paint);
+            row.Add(TeamText(l.Name + (l.Learner ? " (L)" : ""), "teamMiniName"));
+            row.Add(Bar(l.Health, "teamMiniTrack", "teamBar"));
+            row.Add(TeamText(!string.IsNullOrEmpty(l.Finish) ? l.Finish : l.Me ? (l.Health >= 0 ? $"{l.Health}%" : "") : l.Gap, "teamMiniGap"));
+            return row;
         }
 
         // ---- SETTINGS (Hud.uxml settingsOverlay; GameController.Settings.cs fills the rows) ----
@@ -648,7 +798,7 @@ namespace Rally.UI
 
         public bool IsTyping => root?.panel?.focusController?.focusedElement is TextField;
 
-        /// <summary>Room code / join status shown in the friends panel (also mirrored in the HUD status line).</summary>
+        /// <summary>Room code / join status shown in the TEAM popup (also mirrored in the HUD status line).</summary>
         public void ShowRoomStatus(string text) { if (roomStatus != null) roomStatus.text = text ?? ""; }
 
         public void Show(in HudFrame f)

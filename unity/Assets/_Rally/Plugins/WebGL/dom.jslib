@@ -177,6 +177,13 @@ mergeInto(LibraryManager.library, {
     if (window.rallyMap && window.rallyMap.setRouteLine) window.rallyMap.setRouteLine(UTF8ToString(idPtr), pts);
   },
 
+  /** The car icons on the route screen: { me: {lat, lon, heading}, friends: [{lat, lon, heading, color}] } or null (not driving). */
+  RallyMapSetCars: function (jsonPtr) {
+    var cars = null;
+    try { cars = JSON.parse(UTF8ToString(jsonPtr) || 'null'); } catch (e) { cars = null; }
+    if (window.rallyMap && window.rallyMap.setCars) window.rallyMap.setCars(cars);
+  },
+
   /** Loader hook: the template's progress bar text once Unity is up. */
   RallyLoaderText: function (textPtr) {
     var el = document.getElementById('loading-text'), text = UTF8ToString(textPtr);

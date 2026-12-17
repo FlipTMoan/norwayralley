@@ -22,6 +22,20 @@ namespace Rally.Net
         /// <summary>The peer has the reliable 'ctl' channel (a JS client has not: it gets roster messages on the state channel, unsequenced).</summary>
         public bool HasCtl;
         public double LastHeard = double.NegativeInfinity;
+        /// <summary>TEAM (from the peer's state packets): health %, metres along the stage, learner; −1 / false while unknown.</summary>
+        public int Health = -1, StageM = -1;
+        public bool Learner;
+        /// <summary>Heartbeat round trip in ms: measured on a direct link, or the host's figure for another guest (<c>pg</c>); −1 unknown.</summary>
+        public double PingMs = -1;
+
+        /// <summary>A state packet's TEAM fields (absent ones keep "unknown", so a JS peer shows no health).</summary>
+        internal void Apply(in StatePacket s)
+        {
+            if (s.Health.HasValue) Health = s.Health.Value;
+            StageM = s.StageM ?? -1;
+            Learner = s.Learner;
+            if (s.PingMs.HasValue) PingMs = s.PingMs.Value;
+        }
         // reliable channel bookkeeping
         internal int NextSeq = 1, LastSeqIn;
         internal readonly List<Pending> Unacked = new List<Pending>();
@@ -313,7 +327,12 @@ namespace Rally.Net
                 return true;
             }
             if (t == "hb") { transport.Send(key == HostKey ? hostId : key, new Dictionary<string, object> { { "t", "hbr" }, { "ts", msg.Num("ts", 0) }, { "at", now() } }, PeerBridge.Ctl); return true; }
-            if (t == "hbr") { if (!IsHost) Clock.OnReply(msg.Num("ts", 0), msg.Num("at", 0), now()); return true; }
+            if (t == "hbr")
+            {
+                peer.PingMs = Math.Max(0, now() - msg.Num("ts", 0));   // TEAM: the round trip of this heartbeat
+                if (!IsHost) Clock.OnReply(msg.Num("ts", 0), msg.Num("at", 0), now());
+                return true;
+            }
             if (msg.Get("seq") is double d)
             {
                 int seq = (int)d;
@@ -333,12 +352,16 @@ namespace Rally.Net
                 var state = StatePacket.Decode(msg);
                 if (Peers.TryGetValue(id, out var peer))
                 {
+                    state.PingMs = null;   // a guest's own pg is not trusted: only the host measures it
                     peer.Track.Push(state, now());
                     if (!string.IsNullOrEmpty(state.Kind)) peer.Kind = state.Kind;
+                    peer.Apply(state);
                 }
                 State?.Invoke(id, state);
                 var relay = new Dictionary<string, object>(msg) { ["from"] = id };
                 relay.Remove("seq");
+                relay.Remove("pg");
+                if (peer != null && peer.PingMs >= 0) relay["pg"] = Math.Round(peer.PingMs);   // TEAM: the others see this guest's ping to the host
                 foreach (var c in conns) if (c != id) transport.Send(c, relay, "");
             }
             else if (t == Bump.MessageType)
@@ -408,6 +431,8 @@ namespace Rally.Net
                         Peers[id] = peer = new PeerInfo { Name = state.Name ?? id, Kind = state.Kind ?? "porsche", Slot = -1 };
                     peer.Track.Push(state, now());
                     if (!string.IsNullOrEmpty(state.Kind)) peer.Kind = state.Kind;
+                    if (id == HostKey) state.PingMs = null;   // our own measured ping to the host stays
+                    peer.Apply(state);
                     State?.Invoke(id, state);
                     break;
                 }

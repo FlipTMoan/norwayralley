@@ -80,6 +80,16 @@ namespace Rally.Net
             return ghost;
         }
 
+        /// <summary>The ghosts drawn now (not stale): world position, forward and grid paint (0xRRGGBB), for the route map's car icons.</summary>
+        public void Shown(List<(Vector3 pos, Vector3 fwd, int paint)> into)
+        {
+            into.Clear();
+            if (Session == null) return;
+            foreach (var kv in ghosts)
+                if (kv.Value.Go.activeSelf && Session.Peers.TryGetValue(kv.Key, out var peer))
+                    into.Add((kv.Value.Go.transform.position, kv.Value.Go.transform.forward, RoomCodes.PaintForSlot(peer.Slot < 0 ? 0 : peer.Slot)));
+        }
+
         /// <summary>The prefab for a wire kind; the first entry for an unknown one; null with no entries.</summary>
         public GameObject PrefabFor(string kind)
         {

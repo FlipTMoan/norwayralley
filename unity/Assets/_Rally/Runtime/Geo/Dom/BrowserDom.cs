@@ -27,6 +27,7 @@ namespace Rally.Geo
         [DllImport("__Internal")] static extern void RallyMapSetTourist(string json);
         [DllImport("__Internal")] static extern void RallyMapSetFriends(string json);
         [DllImport("__Internal")] static extern void RallyMapRouteLine(string id, string json);
+        [DllImport("__Internal")] static extern void RallyMapSetCars(string json);
         [DllImport("__Internal")] static extern void RallyMiniOpen();
         [DllImport("__Internal")] static extern void RallyMiniClose();
         [DllImport("__Internal")] static extern int RallyTouchUi();
@@ -61,6 +62,8 @@ namespace Rally.Geo
         public static void MapSetFriends(string json) => RallyMapSetFriends(json ?? "[]");
         /// <summary>A MY ROUTES row's saved line, asked for by a click on the row: [[lat, lon], …] JSON ("[]" = not in the cache).</summary>
         public static void MapRouteLine(string id, string json) => RallyMapRouteLine(id ?? "", json ?? "[]");
+        /// <summary>The car icons on the route screen: { me: {lat, lon, heading}, friends: [{lat, lon, heading, color}] } JSON ("null" = none). In-game positions only.</summary>
+        public static void MapSetCars(string json) => RallyMapSetCars(json ?? "null");
         /// <summary>The position map (K): a small OSM window following the car (template: window.rallyMini).</summary>
         public static void MiniOpen() => RallyMiniOpen();
         public static void MiniClose() => RallyMiniClose();
@@ -107,6 +110,7 @@ namespace Rally.Geo
         public static void MapSetTourist(string json) { }
         public static void MapSetFriends(string json) { }
         public static void MapRouteLine(string id, string json) { }
+        public static void MapSetCars(string json) { }
         public static void MiniOpen() { }
         public static void MiniClose() { }
         public static bool TouchUi() => false;   // the editor is a desktop

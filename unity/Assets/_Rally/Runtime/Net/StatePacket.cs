@@ -9,7 +9,9 @@ namespace Rally.Net
     /// <c>{ t:'s', x, y, z, h, p, r, v, k, n }</c>. Positions are in the room's shared frame — the JS
     /// client's local projection (x east, y up, z south, metres from the stage anchor) — so a Unity
     /// client converts from its UTM frame before sending (World layer). Rounded like the JS so a packet
-    /// from either client is byte-compatible.
+    /// from either client is byte-compatible. TEAM (2026-12-17) adds optional keys the JS and older builds ignore:
+    /// <c>hp</c> health 0-100, <c>sd</c> metres along the stage, <c>ln</c> 1 in learner mode, and from the host
+    /// relaying a guest's state <c>pg</c>, that guest's ping to the host in ms. Absent keys mean "unknown".
     /// </summary>
     public struct StatePacket
     {
@@ -20,6 +22,14 @@ namespace Rally.Net
         public string Name;
         /// <summary>Set by the host when fanning out: who this state belongs to ('host' or a peer id).</summary>
         public string From;
+        /// <summary>Car health in % (100 − the damage model's total), null when unknown (JS, older builds).</summary>
+        public int? Health;
+        /// <summary>Metres along the stage line; null off a stage (free drive, endless) or unknown.</summary>
+        public int? StageM;
+        /// <summary>LEARNER mode is on.</summary>
+        public bool Learner;
+        /// <summary>Set by the host when relaying a guest's state: that guest's heartbeat round trip in ms.</summary>
+        public int? PingMs;
 
         public Dictionary<string, object> Encode()
         {
@@ -32,6 +42,10 @@ namespace Rally.Net
                 { "k", Kind }, { "n", Name },
             };
             if (From != null) m["from"] = From;
+            if (Health.HasValue) m["hp"] = (double)Health.Value;
+            if (StageM.HasValue) m["sd"] = (double)StageM.Value;
+            if (Learner) m["ln"] = 1.0;
+            if (PingMs.HasValue) m["pg"] = (double)PingMs.Value;
             return m;
         }
 
@@ -40,6 +54,9 @@ namespace Rally.Net
             X = m.Num("x", 0), Y = m.Num("y", 0), Z = m.Num("z", 0),
             Yaw = m.Num("h", 0), Pitch = m.Num("p", 0), Roll = m.Num("r", 0),
             Speed = m.Num("v", 0), Kind = m.Str("k"), Name = m.Str("n"), From = m.Str("from"),
+            Health = Opt(m, "hp"), StageM = Opt(m, "sd"), Learner = m.Num("ln", 0) > 0.5, PingMs = Opt(m, "pg"),
         };
+
+        static int? Opt(Dictionary<string, object> m, string key) => m.Get(key) is double d ? (int)Math.Round(d) : (int?)null;
     }
 }

@@ -304,6 +304,11 @@
     /* Direction arrows along a drawn route (2026-12-11): small rotated SVG heads, spaced in screen pixels, re-placed on zoom/pan. */
     .route-arrow svg { display: block; width: 22px; height: 22px; overflow: visible; }
     .route-arrow path { fill: #111614; stroke: var(--arrow); stroke-width: 2; stroke-linejoin: round; }
+    /* The car on CHOOSE ROUTE while driving (owner 2026-12-17): a magenta car seen from above (no grid paint is magenta), white edge
+       and a dark shadow for any tile; friends' cars smaller, in their paint. */
+    .map-car svg { display: block; width: 100%; height: 100%; overflow: visible; filter: drop-shadow(0 0 1.5px rgba(0, 0, 0, .9)); }
+    #map .map-car-btn { width: 34px; height: 34px; padding: 0; background: #fff; color: #e6007e; font-size: 20px; line-height: 30px; cursor: pointer; }
+    #map .map-car-btn[hidden] { display: none; }
     #map-swap { flex: none; align-self: center; background: #26302b; color: #e9e6dc; border: 1px solid #3a463f; border-radius: 4px; padding: 5px 10px; cursor: pointer; font: inherit; font-size: 15px; line-height: 1; }
     #map-swap:hover { border-color: #f0ce58; color: #f0ce58; }
     .map-list button.rev.on { border-color: #f0ce58; color: #f0ce58; }
@@ -738,6 +743,27 @@
           .on('dragend', function (e) { var p = latLon(e.target.getLatLng()); boxes[which].input.value = ''; send({ ev: 'pick', which: which, lat: p.lat, lon: p.lon }); });
         buttons();
       }
+      // ---- The car while driving (owner 2026-12-17): the in-game position and heading from C# (GameController.MapCars.cs),
+      // never the device's GPS, kept only in these markers. Friends in a room in their grid paint. Not clickable: a click
+      // there sets a pin like anywhere else; ◎ (upper left) centres the map on the car.
+      var CAR_ME = '#e6007e', carMarks = [], carMe = null, carBtn = null;
+      function carIcon(c, color, size) {
+        return L.divIcon({ className: 'map-car', iconSize: [size, size], iconAnchor: [size / 2, size / 2],
+          html: '<svg viewBox="0 0 24 24" style="transform:rotate(' + (+c.heading || 0).toFixed(1) + 'deg)">' +
+            '<path d="M12 1.5 L17 6.5 L17 20 Q17 22.5 14.5 22.5 L9.5 22.5 Q7 22.5 7 20 L7 6.5 Z" fill="' + color + '" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/>' +
+            '<path d="M8.8 9 L15.2 9 L14.4 12 L9.6 12 Z M9.4 17.5 L14.6 17.5 L14.6 19.5 L9.4 19.5 Z" fill="#0d1b33" opacity=".75"/></svg>' });
+      }
+      function setCars(cars) {
+        if (!map) return;
+        carMarks.forEach(function (m) { map.removeLayer(m); });
+        carMarks = [];
+        carMe = cars && cars.me || null;
+        var add = function (c, color, size, z) { carMarks.push(L.marker([c.lat, c.lon], { icon: carIcon(c, color, size), interactive: false, keyboard: false, zIndexOffset: z }).addTo(map)); };
+        ((cars && cars.friends) || []).forEach(function (f) { add(f, f.color || '#e9e6dc', 22, 900); });
+        if (carMe) add(carMe, CAR_ME, 30, 1000);
+        if (carBtn) carBtn.hidden = !carMe;
+      }
+      function centreOnCar() { if (map && carMe) map.setView([carMe.lat, carMe.lon], Math.max(map.getZoom(), 13)); }
       function ensure() {
         if (map) return;
         var bounds = L.latLngBounds(NORWAY);
@@ -755,6 +781,13 @@
           map.on('zoomend', toggle); toggle();
         }, function () {});
         map.on('moveend', function () { arrowed.forEach(placeArrows); });   // after every zoom too
+        carBtn = new (L.Control.extend({ options: { position: 'topleft' }, onAdd: function () {
+          var b = L.DomUtil.create('button', 'leaflet-bar map-car-btn');
+          b.type = 'button'; b.textContent = '◎'; b.title = 'Centre on your car'; b.setAttribute('aria-label', 'Centre the map on your car'); b.hidden = true;
+          L.DomEvent.disableClickPropagation(b);
+          b.addEventListener('click', centreOnCar);
+          return b;
+        } }))().addTo(map).getContainer();
         document.getElementById('map-swap').onclick = swapPins;
         map.on('click', function (e) {
           var which = next;
@@ -1223,7 +1256,8 @@
           overlay.classList.add('open');
           ensure();
           options = options || {};
-          if (options.center && !pins[0] && !pins[1] && !options.world) setTimeout(function () { map.setView([options.center.lat, options.center.lon], Math.max(map.getZoom(), 9)); }, 60);
+          setCars(options.cars);   // while driving: the map opens on the car
+          if (options.center && !pins[0] && !pins[1] && !options.world && !carMe) setTimeout(function () { map.setView([options.center.lat, options.center.lon], Math.max(map.getZoom(), 9)); }, 60);
           [options.start, options.finish].forEach(function (p, which) {
             if (!p) return;
             // A place name stays only while its pin has not moved (a new stage, the car's position as the start).
@@ -1239,11 +1273,12 @@
           buttons();
           updateSide();
           resolveEnds();
-          setTimeout(function () { map.invalidateSize(); if (pins[0] && !options.world) map.setView(pins[0].getLatLng(), Math.max(map.getZoom(), 11)); }, 50);
+          setTimeout(function () { map.invalidateSize(); if (carMe) centreOnCar(); else if (pins[0] && !options.world) map.setView(pins[0].getLatLng(), Math.max(map.getZoom(), 11)); }, 50);
         },
         close: function () { overlay.classList.remove('open'); },
         status: function (text) { statusEl.textContent = text; },
         setPin: setPin,
+        setCars: setCars,   // { me: {lat, lon, heading}?, friends: [{lat, lon, heading, color}] } or null, twice a second while open
         setRoute: function (pts) {
           if (!map) return;
           routeLine = dropLine(routeLine);

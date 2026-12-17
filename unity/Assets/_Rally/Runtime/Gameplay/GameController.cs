@@ -207,6 +207,7 @@ namespace Rally.Gameplay
                 WireAssist();     // GameController.Assist.cs: RECOVER, the welcome card
                 logWindow = Hud.GetComponent<Rally.UI.LogWindow>();
                 WireTimeMenu();   // GameController.Time.cs
+                WireTeam();       // GameController.Team.cs: the TEAM popup, its key and the overlay while driving
             }
             LoadSettings();
             ShowCar();
@@ -1644,6 +1645,7 @@ namespace Rally.Gameplay
             }
             HandleKeys();
             UpdateMiniMap();
+            UpdateMapCars();         // GameController.MapCars.cs: the car icons on CHOOSE ROUTE while it is open
             if (flow.Phase == Phase.Intro || flow.Phase == Phase.Loading) UpdateTimeMenu();
             UpdateWinter();          // GameController.Settings.cs: the winter road at the car for the scene's date
             UpdateSettingsMenu();
@@ -1653,6 +1655,7 @@ namespace Rally.Gameplay
             ResumeTick();            // GameController.Resume.cs: the drive saved for a reload after the phone dropped the tab
             MemLogTick();            // GameController.MemLog.cs: &memlog, the heap and live objects every 10 s
             UpdateStartHere();       // GameController.StartHere.cs: the browser's answer to "where am I" on a link-less visit
+            UpdateTeam();            // GameController.Team.cs: the TEAM button's count, the popup and overlay rows
             frames.Record(Time.unscaledDeltaTime);
             if (bench) Bench();
             UpdateQuality();         // GameController.Quality.cs: QUALITY AUTO
@@ -1699,7 +1702,7 @@ namespace Rally.Gameplay
             rates.RoadWork(world.CarveMs - carveMsSeen); carveMsSeen = world.CarveMs;
             if (car == null) { long tPre = FrameProbe.Start(); UpdateStreamBeforeCar(); ParkCamera(); ShowHud(RouteQuery.None(float2.zero)); FrameProbe.Stop("precar", tPre); return; }
 
-            if (flow.Phase == Phase.Intro && Keyboard.current != null && Keyboard.current.enterKey.wasPressedThisFrame && (Hud == null || (!Hud.IsTyping && !Hud.SettingsVisible && !Hud.TimeVisible))) StartEngine();
+            if (flow.Phase == Phase.Intro && Keyboard.current != null && Keyboard.current.enterKey.wasPressedThisFrame && (Hud == null || (!Hud.IsTyping && !Hud.SettingsVisible && !Hud.TimeVisible && !Hud.TeamVisible))) StartEngine();
             flow.Update(holding ? 0f : dt);   // a LOADING AHEAD hold stops the clock (GameController.Streaming.cs)
             ref var s = ref car.State;
             var q = route.Nearest(s.Pos.xz, 120f);
@@ -1716,7 +1719,7 @@ namespace Rally.Gameplay
             if (car.Wrecked) flow.Retire();
             if (stage != null && walk == null && flow.Phase == Phase.Racing && carS >= stage.Length - FinishBefore) flow.Finish();
             if (walk != null) Endless(carS);
-            if (session != null && !session.Closed) session.SendState(Packet(ref s));
+            if (session != null && !session.Closed) session.SendState(Packet(ref s, carS));
             UpdateCarContact();   // GameController.CarContact.cs: friends' cars are solid, contacts push and damage
             if (Rig != null) Rig.Shake = CameraShake(s.Grounded, s.OnRoad, s.SurfaceKind, s.Speed);
             ShowHud(q);
@@ -2254,6 +2257,14 @@ namespace Rally.Gameplay
                 var tk = Keyboard.current;
                 if ((tk != null && tk.escapeKey.wasPressedThisFrame) || (gp != null && gp.buttonEast.wasPressedThisFrame)) { Hud.TopTenVisible = false; return; }
             }
+            if (Hud != null && Hud.TeamVisible)
+            {
+                // The TEAM popup (GameController.Team.cs): Esc, Y, gamepad B or d-pad up close it, unless the room-code field has the keys.
+                var tk = Keyboard.current;
+                if ((tk != null && !Hud.IsTyping && (tk.escapeKey.wasPressedThisFrame || tk.yKey.wasPressedThisFrame))
+                    || (gp != null && (gp.buttonEast.wasPressedThisFrame || gp.dpad.up.wasPressedThisFrame))) Hud.TeamVisible = false;
+                return;
+            }
             if (gp != null && Hud != null && gp.startButton.wasPressedThisFrame) { Hud.HelpVisible = false; Hud.SettingsVisible = !Hud.SettingsVisible; }
             if (Hud != null && Hud.SettingsVisible)
             {
@@ -2268,6 +2279,7 @@ namespace Rally.Gameplay
                 if (gp.buttonNorth.wasPressedThisFrame) TryRepair(RepairKind.Radiator);  // Y: the radiator patch
                 if (gp.selectButton.wasPressedThisFrame) TryRecover();                   // View / Back: RECOVER
             }
+            if (gp != null && (Hud == null || !Hud.HelpVisible) && gp.dpad.up.wasPressedThisFrame) ToggleTeam();   // d-pad up: TEAM
             var kb = Keyboard.current;
             if (kb == null || (Hud != null && Hud.IsTyping)) return;
             if (Hud != null)
@@ -2277,6 +2289,7 @@ namespace Rally.Gameplay
                 if (Hud.HelpVisible) { if (kb.escapeKey.wasPressedThisFrame) Hud.HelpVisible = false; return; }   // keys stay with the help screen
             }
             if (kb.oKey.wasPressedThisFrame && Hud != null) Hud.SettingsVisible = true;
+            if (kb.yKey.wasPressedThisFrame) ToggleTeam();   // TEAM: the popup on the start screen, the overlay while driving (GameController.Team.cs)
             if (kb.gKey.wasPressedThisFrame) ToggleGearbox();
             if (kb.mKey.wasPressedThisFrame) ToggleMute();
             if (kb.kKey.wasPressedThisFrame && !kb.shiftKey.isPressed) ToggleMiniMap();   // Shift+K: the 3D terrain map (GameController.TerrainMap)
@@ -2427,6 +2440,7 @@ namespace Rally.Gameplay
             var o = new Dictionary<string, object>();
             var here = car != null ? Proj.ToLatLon(FloatingOrigin.ToUtm(car.State.Pos)) : link.A;
             o["center"] = new Dictionary<string, object> { { "lat", here.Lat }, { "lon", here.Lon } };
+            o["cars"] = MapCars();   // GameController.MapCars.cs: the car icon (and friends') while driving; the map centres on it
             BrowserDom.MapOpen(Json.Stringify(o));
             ShowRoutes();
             if (stage != null) BrowserDom.MapSetRoute(StageLineJson());
@@ -2832,10 +2846,19 @@ namespace Rally.Gameplay
         /// The wire frame is the JS local projection: metres from the stage anchor, x east, y up, z south,
         /// yaw 0 = south and π/2 = east. UTM is x east / N north, Unity yaw 0 = north, so z and yaw flip.
         /// </summary>
-        StatePacket Packet(ref CarState s)
+        StatePacket Packet(ref CarState s, float carS)
         {
             var d = FloatingOrigin.ToUtm(s.VisualPos).Minus(anchor);
-            return new StatePacket { X = d.x, Y = s.VisualPos.y, Z = -d.y, Yaw = math.PI - s.Yaw, Pitch = s.Pitch, Roll = s.Roll, Speed = s.Speed, Kind = kindName, Name = session.Name };
+            myPacket = new StatePacket
+            {
+                X = d.x, Y = s.VisualPos.y, Z = -d.y, Yaw = math.PI - s.Yaw, Pitch = s.Pitch, Roll = s.Roll, Speed = s.Speed, Kind = kindName, Name = session.Name,
+                // TEAM (GameController.Team.cs): health, metres along a stage with a finish, learner mode
+                Health = Mathf.RoundToInt((1f - Mathf.Clamp01(car.Damage)) * 100f),
+                StageM = stage != null && walk == null ? (int)math.max(0f, carS) : (int?)null,
+                Learner = learner,
+            };
+            myPacketSet = true;
+            return myPacket;
         }
 
         (Vector3 position, Quaternion rotation) WireToWorld(GhostPose p)
