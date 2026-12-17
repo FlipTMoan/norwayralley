@@ -349,7 +349,8 @@ namespace Rally.Geo
                     chunk.Features.Fences.Add(new Fence { Id = el.Long("id"), Points = Points(geometry) });   // bundle layer osmp (World/Scenery)
                     continue;
                 }
-                string kind = Tag(tags, "landuse") ?? Tag(tags, "natural");
+                if (AddSport(chunk.Features, el, type, tags, geometry)) continue;   // bundle layer osms (World/Sports, 2026-12-17)
+                string kind = Tag(tags, "landuse") ?? Tag(tags, "natural") ?? (Tag(tags, "amenity") == "grave_yard" ? "cemetery" : null);   // a churchyard is a cemetery (World/Scenery/Cemeteries)
                 if (kind == null) continue;
                 // One area per outer ring: every reader takes Rings[0] as the outline, so a multipolygon lake in two parts
                 // (or a lake whose outline is split over many ways, Kasfjordvatnet r17085159) is drawn whole.
@@ -367,6 +368,67 @@ namespace Rally.Geo
         }
 
         static string Tag(Dictionary<string, string> tags, string key) => tags.TryGetValue(key, out var v) ? v : null;
+
+        /// <summary>The leisure values of an outdoor sports area (bake_osm.py SPORT_LEISURE) and the ice sports kept without one (ICE_SPORTS).</summary>
+        public static readonly string[] SportLeisure = { "pitch", "track", "stadium", "ice_rink" }, IceSports = { "skating", "ice_skating", "ice_hockey", "bandy", "speed_skating" };
+
+        /// <summary>
+        /// An element of bundle layer osms: a sports area (<see cref="SportArea"/>: outer ring and holes; a closed track line with <c>area=no</c>)
+        /// or a floodlight mast (a one-point way). False for anything else. Kept apart from <see cref="Features.Areas"/>: no land cover reads them.
+        /// </summary>
+        public static bool AddSport(Features f, Dictionary<string, object> el, string type, Dictionary<string, string> tags, List<object> geometry)
+        {
+            if (Tag(tags, "tower:type") == "lighting" || Tag(tags, "light_source") == "floodlight" || Tag(tags, "man_made") == "floodlight")
+            {
+                if (type != "way" || geometry == null || geometry.Count != 1) return false;
+                float.TryParse(Tag(tags, "height"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var mh);
+                f.Floodlights.Add(new Floodlight { Id = el.Long("id"), Pos = Points(geometry)[0], Height = mh });
+                return true;
+            }
+            string leisure = Tag(tags, "leisure"), sport = Tag(tags, "sport");
+            bool ice = false;
+            if (leisure == null && sport != null) foreach (var s in sport.Split(';')) if (System.Array.IndexOf(IceSports, s.Trim()) >= 0) ice = true;
+            if (System.Array.IndexOf(SportLeisure, leisure) < 0 && !ice) return false;
+            if (tags.ContainsKey("building") || tags.ContainsKey("landuse") || tags.ContainsKey("natural")) return false;
+            var a = new SportArea
+            {
+                Id = el.Long("id"), Leisure = leisure, Sport = sport, Surface = Tag(tags, "surface"), Name = Tag(tags, "name"), Lit = Tag(tags, "lit") == "yes",
+                Line = Tag(tags, "area") == "no", Relation = type == "relation",
+                Width = float.TryParse(Tag(tags, "width"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var w) ? w : 0f,
+                Lanes = int.TryParse(Tag(tags, "lanes"), out var n) ? n : 0,
+            };
+            if (a.Line)
+            {
+                if (type != "way" || geometry == null || geometry.Count < 5) return false;
+                a.Outer = Points(geometry);
+            }
+            else if (type == "way")
+            {
+                if (geometry == null || geometry.Count < 4) return false;
+                a.Outer = Points(geometry);
+            }
+            else
+            {
+                var members = el.Arr("members");
+                if (members == null) return false;
+                var outer = new List<List<Utm33>>();
+                var inner = new List<List<Utm33>>();
+                foreach (var mo in members)
+                {
+                    if (!(mo is Dictionary<string, object> m)) continue;
+                    var g = m.Arr("geometry");
+                    if (m.Str("type") != "way" || g == null || g.Count < 2) continue;
+                    (m.Str("role") == "inner" ? inner : outer).Add(Points(g));
+                }
+                List<Utm33> best = null;
+                foreach (var r in JoinRings(outer)) if (r.Count >= 4 && (best == null || r.Count > best.Count)) best = r;
+                if (best == null) return false;
+                a.Outer = best;
+                foreach (var r in JoinRings(inner)) if (r.Count >= 4) a.Holes.Add(r);
+            }
+            f.Sports.Add(a);
+            return true;
+        }
 
         /// <summary>A car park (<c>amenity=parking</c>) or a highway mapped as an area (<c>area=yes</c>: a pedestrian square), not a building.</summary>
         public static bool IsPavedArea(Dictionary<string, string> tags)

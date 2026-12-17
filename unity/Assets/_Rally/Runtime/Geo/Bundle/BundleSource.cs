@@ -60,7 +60,7 @@ namespace Rally.Geo
         /// <summary>Like <see cref="EnvVar"/>, set from code (tests, tools); wins over it.</summary>
         public static string DataOverride;
 
-        public static readonly string[] FeatureLayers = { "osmb", "osml", "osmw", "osmp" };
+        public static readonly string[] FeatureLayers = { "osmb", "osml", "osmw", "osmp", "osms" };   // osms: sports areas (World/Sports, 2026-12-17)
         public static readonly string[] RoadLayers = { "roads" };
         /// <summary>
         /// Road layers read only where the manifest lists them: <c>roadx</c> (2026-12-11, tasks/road_types_20261211.md) holds the pedestrian

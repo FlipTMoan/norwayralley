@@ -68,6 +68,35 @@ namespace Rally.Geo
         public List<Utm33> Points = new List<Utm33>();
     }
 
+    /// <summary>
+    /// An outdoor sports area (bundle layer osms, bake_osm.py bake_sports, 2026-12-17; World/Sports): <c>leisure=pitch | track | stadium |
+    /// ice_rink</c> or an ice area tagged only <c>sport=*</c>, its outer ring and holes (a track's infield); a closed athletics / running
+    /// <c>leisure=track</c> line has <see cref="Line"/> set and its points in <see cref="Outer"/>.
+    /// </summary>
+    public sealed class SportArea
+    {
+        public long Id;
+        /// <summary>The leisure value ("pitch", "track", "stadium", "ice_rink"), or null for an ice area tagged only with its sport.</summary>
+        public string Leisure, Sport, Surface, Name;
+        public bool Lit, Line;
+        /// <summary>An OSM relation (its id is not a way's).</summary>
+        public bool Relation;
+        /// <summary>The <c>width</c> tag (m; 0 unknown) and <c>lanes</c> (0 unknown) of a track.</summary>
+        public float Width;
+        public int Lanes;
+        public List<Utm33> Outer = new List<Utm33>();
+        public List<List<Utm33>> Holes = new List<List<Utm33>>();
+    }
+
+    /// <summary>A mapped floodlight mast (layer osms: <c>man_made=mast | tower</c> with <c>tower:type=lighting</c>, or <c>light_source=floodlight</c>).</summary>
+    public struct Floodlight
+    {
+        public long Id;
+        public Utm33 Pos;
+        /// <summary>The <c>height</c> tag (m); 0 unknown.</summary>
+        public float Height;
+    }
+
     public sealed class Features
     {
         public List<Building> Buildings = new List<Building>();
@@ -77,6 +106,9 @@ namespace Rally.Geo
         public List<Fence> Fences = new List<Fence>();
         /// <summary>The OSM sights of the bundle's <c>poi</c> group (bake_poi.py, 2026-12-14; Geo/Osm/Sights.cs); empty without it.</summary>
         public List<Sight> Sights = new List<Sight>();
+        /// <summary>Outdoor sports areas and floodlight masts (bundle layer osms, 2026-12-17; World/Sports); empty without it.</summary>
+        public List<SportArea> Sports = new List<SportArea>();
+        public List<Floodlight> Floodlights = new List<Floodlight>();
     }
 
     public interface IFeatureSource

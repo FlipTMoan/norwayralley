@@ -18,6 +18,10 @@ buildings.js asks for a subset):
   stream, canal, rapids) whose inside spans more than 2 m gets "rally:sloped": "yes" instead (no flat level fits it).
                  layer osmp  power lines, and (since 2026-12-12) barrier=fence ways with the one tag "barrier" (World/Scenery fences;
                              game builds before then skip them: no power tag, no landuse)
+                 layer osms  outdoor sports areas (2026-12-17, World/Sports): leisure=pitch | track | stadium | ice_rink polygons and
+                             multipolygon relations, and ice areas tagged only sport=skating | ice_skating | ice_hockey | bandy |
+                             speed_skating; not buildings, not indoor / covered / under ground / on a roof (layer other than 0); and
+                             closed leisure=track lines of sport athletics | running (an oval mapped as its line); tags SPORT_TAGS
   group "roads": layer roads the drivable classes with OverpassQuery.RoadTags
                  layer roadx the classes added 2026-12-11 (tasks/road_types_20261211.md), apart so that older game builds never see
                              them: pedestrian streets, busways and race tracks (lines), railway lines (tram, rail, narrow_gauge,
@@ -32,6 +36,10 @@ Prepare:  OSM_CONFIG_FILE=bake/osmconf.ini ogr2ogr -f GPKG ~/rally-bake/work/osm
 Usage:    python3 -I bake/bake_osm.py [--gpkg ~/rally-bake/work/osm/norway.gpkg] [--work ~/rally-bake/work] [--out ~/rally-bake/data]
                                       [--layers osml,osmw] [--dem ~/rally-bake/data/dem] [--vrt ~/rally-bake/work/dem/dtm10.vrt]
           --layers bakes only those layers again (the others' pieces in work/pieces-osm are joined as they are).
+          --sport-points ~/rally-bake/work/sports/points/points.gpkg: floodlight masts for layer osms, prepared with
+                     OSM_CONFIG_FILE=bake/osmconf.ini ogr2ogr -f GPKG …/points.gpkg ~/rally-bake/raw/osm/norway-latest.osm.pbf points -where
+                     "other_tags LIKE '%\"tower:type\"=>\"lighting\"%' OR other_tags LIKE '%\"light_source\"=>\"floodlight\"%' OR
+                     other_tags LIKE '%\"man_made\"=>\"floodlight\"%'" -gt 200000 -lco SPATIAL_INDEX=NO   (22 s; 896 points 2026-12)
           --glaciers ~/rally-bake/work/nve-glacier/bre_2018_2019/bre.gpkg: osml's natural=glacier from NVE's 2018-19 inventory
                      (OSM's natural=glacier left out but on Svalbard and Jan Mayen), tagged and cut as OSM glacier relations are.
 """
@@ -57,6 +65,10 @@ RAIL_CLASSES = {"tram", "rail", "narrow_gauge", "light_rail"}   # OverpassQuery.
 PATH_CLASSES = {"cycleway", "footway", "path"}   # OverpassQuery.PathClasses (footway / path only when designated, see is_path)
 AREA_SKIP_PARKING = {"underground", "multi-storey", "rooftop", "carports", "garage_boxes"}   # OverpassSource.PavedAreaKept
 POWER = {"line", "minor_line"}
+SPORT_LEISURE = {"pitch", "track", "stadium", "ice_rink"}   # layer osms (World/Sports/SportsRules.Kinds)
+ICE_SPORTS = {"skating", "ice_skating", "ice_hockey", "bandy", "speed_skating"}   # sport=* alone (no leisure) that is an outdoor rink
+TRACK_LINE_SPORTS = {"athletics", "running"}   # closed leisure=track lines drawn as an oval band (232 + 48 ways in the 2026-12 extract)
+SPORT_TAGS = ["leisure", "sport", "surface", "lit", "name", "seasonal", "lanes", "width"]
 NVE_ID = 1_000_000_000      # an NVE glacier is relation NVE_ID + its objectid (OSM relation ids are < 2e7); pieces as huge_pieces
 MAX_LAKE_OUTLINE_M = 50000   # relations with a longer outline are cut into pieces per cell (huge_pieces)
 LEVEL_EXTENT_M = 2048        # water areas wider or taller than a coarse tile get "rally:level" (lake_levels)
@@ -390,9 +402,66 @@ def to_utm_geom(g):
     return shapely.transform(g, lambda c: np.column_stack(to_utm.transform(c[:, 0], c[:, 1])))
 
 
-def bake(gpkg, work, only=None, dem=None, vrt=None, nve=None):
+def sport_kept(building, landuse, layer, other):
+    """An outdoor sports area of layer osms: leisure in SPORT_LEISURE, or an ice sport (ICE_SPORTS) with no leisure; not a building,
+    not indoor, covered, under ground or on a roof (a layer other than 0)."""
+    leisure, sports = other.get("leisure"), set((other.get("sport") or "").split(";"))
+    if building or layer not in (None, "", "0") or other.get("indoor") not in (None, "no") or other.get("covered") not in (None, "no") \
+            or other.get("location") in ("indoor", "underground", "rooftop", "roof"):
+        return False
+    return leisure in SPORT_LEISURE or (leisure is None and landuse is None and bool(sports & ICE_SPORTS))
+
+
+def bake_sports(c, store, points=None):
+    """Layer osms (World/Sports): the polygons and relations of sport_kept, closed athletics / running track lines, and (with the
+    points GeoPackage of --sport-points) mapped floodlight masts: man_made=mast | tower with tower:type=lighting, light_source=floodlight."""
+    t0, n = time.time(), 0
+    for blob, oid, wid, building, landuse, layer, other_s in c.execute(
+            "select geom, osm_id, osm_way_id, building, landuse, layer, other_tags from multipolygons "
+            "where other_tags like '%\"leisure\"=>%' or other_tags like '%\"sport\"=>%'"):
+        other = hstore(other_s)
+        if not sport_kept(building, landuse, layer, other):
+            continue
+        g = shapely.from_wkb(wkb_of(blob))
+        if g.is_empty:
+            continue
+        tags = {k: other[k] for k in SPORT_TAGS if other.get(k)}
+        parts = rings(g)
+        if wid is not None:
+            obj = gtnd.Obj(int(wid), gtnd.POLYGON, parts[:1], tags)
+        else:
+            tags["type"] = "multipolygon"
+            obj = gtnd.Obj(int(oid), gtnd.RELATION, parts, tags)
+        add(store, obj, "osms")
+        n += 1
+    lines = 0
+    for blob, oid, layer, other_s in c.execute("select geom, osm_id, layer, other_tags from lines where other_tags like '%\"leisure\"=>\"track\"%'"):
+        other = hstore(other_s)
+        if not (set((other.get("sport") or "").split(";")) & TRACK_LINE_SPORTS) or layer not in (None, "", "0") \
+                or other.get("indoor") not in (None, "no") or other.get("covered") not in (None, "no"):
+            continue
+        g = shapely.from_wkb(wkb_of(blob))
+        if g.is_empty or g.geom_type != "LineString" or not g.is_closed or len(g.coords) < 5:
+            continue
+        tags = {k: other[k] for k in SPORT_TAGS if other.get(k)}
+        tags["area"] = "no"   # a line (osmconf.ini makes closed leisure ways polygons unless area=no): the game draws an oval band on it
+        add(store, gtnd.Obj(int(oid), gtnd.LINESTRING, [(0, [tuple(cc[:2]) for cc in g.coords])], tags), "osms")
+        lines += 1
+    masts = 0
+    for blob, oid, other_s in (sqlite3.connect(points).execute("select geom, osm_id, other_tags from points") if points else []):
+        other = hstore(other_s)
+        if other.get("tower:type") != "lighting" and other.get("light_source") != "floodlight" and other.get("man_made") != "floodlight":
+            continue
+        g = shapely.from_wkb(wkb_of(blob))
+        tags = {k: other[k] for k in ("man_made", "height", "tower:type", "light_source") if other.get(k)}
+        add(store, gtnd.Obj(int(oid), gtnd.POINT, [(0, [(g.x, g.y)])], tags), "osms")
+        masts += 1
+    print(f"  sports: {n} areas, {lines} track lines, {masts} floodlight masts, {time.time() - t0:.0f}s", flush=True)
+
+
+def bake(gpkg, work, only=None, dem=None, vrt=None, nve=None, sport_points=None):
     c = sqlite3.connect(gpkg)
-    stores = {k: collections.defaultdict(list) for k in ("osmb", "osml", "osmw", "osmp", "roads", "roadx") if not only or k in only}
+    stores = {k: collections.defaultdict(list) for k in ("osmb", "osml", "osmw", "osmp", "osms", "roads", "roadx") if not only or k in only}
     big = []   # water areas wider than a coarse tile: (layer, obj, lat/lon geometry, outline >= MAX_LAKE_OUTLINE_M)
     t0 = time.time()
     line_cols = ["osm_id"] + ROAD_TAGS + ["waterway", "power", "intermittent", "other_tags"]
@@ -503,8 +572,8 @@ def bake(gpkg, work, only=None, dem=None, vrt=None, nve=None):
         if not way and tags.get("natural") == "glacier":
             # A glacier relation (Jostedalsbreen r5742212: 1.2 MB, ~25 cells; nunataks as inner rings): cut at the cell edges and
             # through its nunataks like a huge lake (the game reads one outer ring per area).
-            for c, piece in huge_pieces(obj, to_utm_geom(g)):
-                stores[layer][c].append(piece)
+            for cell, piece in huge_pieces(obj, to_utm_geom(g)):
+                stores[layer][cell].append(piece)
             continue
         if tags.get("natural") == "water" and max(utm_extent(g)) > LEVEL_EXTENT_M:
             big.append((layer, obj, g, not way and outline_m(parts) >= MAX_LAKE_OUTLINE_M))
@@ -513,6 +582,8 @@ def bake(gpkg, work, only=None, dem=None, vrt=None, nve=None):
         n += 1
         if n % 500000 == 0:
             print(f"  polygons {n} {time.time() - t0:.0f}s", flush=True)
+    if "osms" in stores:
+        bake_sports(c, stores["osms"], sport_points)
     if nve and "osml" in stores:
         # NVE's 2018-19 outlines (tasks/plan_20261212_nveglacier.md): each glacier cut at the cell edges and through its nunataks as an
         # OSM glacier relation is, with the tags the game reads (natural=glacier; LandcoverSplat.Glacier, VergeRules, the car's snow).
@@ -552,7 +623,7 @@ def bake(gpkg, work, only=None, dem=None, vrt=None, nve=None):
 
 
 def join(work, out):
-    groups = {"osm": ("osmb", "osml", "osmw", "osmp"), "roads": ("roads", "roadx")}
+    groups = {"osm": ("osmb", "osml", "osmw", "osmp", "osms"), "roads": ("roads", "roadx")}
     sizes = collections.Counter()
     import zlib
     for group, layers in groups.items():
@@ -574,7 +645,7 @@ def join(work, out):
         print(f"group {group}: {len(cells)} cells, {total / 1e6:.1f} MB")
     import shutil
     os.makedirs(os.path.join(out, "dict"), exist_ok=True)
-    for layer in ("osmb", "osml", "osmw", "osmp", "roads", "roadx"):
+    for layer in ("osmb", "osml", "osmw", "osmp", "osms", "roads", "roadx"):
         if os.path.exists(os.path.join(work, "dict", f"{layer}.json")):
             shutil.copy(os.path.join(work, "dict", f"{layer}.json"), os.path.join(out, "dict", f"{layer}.json"))
     for name, s in sorted(sizes.items(), key=lambda kv: -kv[1]):
@@ -590,10 +661,11 @@ def main():
     ap.add_argument("--layers", help="comma-separated layers to bake again (default: all)")
     ap.add_argument("--dem", default=os.path.expanduser("~/rally-bake/data/dem"))
     ap.add_argument("--vrt", default=os.path.expanduser("~/rally-bake/work/dem/dtm10.vrt"))
+    ap.add_argument("--sport-points", help="floodlight masts for layer osms: the points GeoPackage of the Prepare step above (bake_sports)")
     ap.add_argument("--glaciers", help="NVE's glacier GeoPackage (bake/README.md): its outlines replace OSM's natural=glacier in osml")
     a = ap.parse_args()
     if not a.join_only:
-        bake(a.gpkg, a.work, set(a.layers.split(",")) if a.layers else None, a.dem, a.vrt, a.glaciers)
+        bake(a.gpkg, a.work, set(a.layers.split(",")) if a.layers else None, a.dem, a.vrt, a.glaciers, a.sport_points)
     join(a.work, a.out)
 
 

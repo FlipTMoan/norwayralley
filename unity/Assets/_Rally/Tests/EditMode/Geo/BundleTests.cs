@@ -277,7 +277,7 @@ namespace Rally.Tests.Geo
         {
             var (elements, counts) = Bundle().OverpassFeatures(LatLonBounds.Of(Lillehammer)).Sync();
             Assert.IsNotNull(elements);
-            Assert.AreEqual("osmb 2 osml 2 osmw 2 osmp 1", counts, "the power line crossing both cells listed once");
+            Assert.AreEqual("osmb 2 osml 2 osmw 2 osmp 1 osms 0", counts, "the power line crossing both cells listed once");
             var want = OverpassSource.Parse(Fixture("overpass_original.json").Arr("elements")).Features;
             var got = OverpassSource.Parse(elements).Features;
             Assert.AreEqual(want.Buildings.Count, got.Buildings.Count);
@@ -312,7 +312,7 @@ namespace Rally.Tests.Geo
             var bundle = BundleSource.InDirectory(Path.Combine(Dir, "data_lake"));
             var box = new Bounds25833(261120, 6790144, 263168, 6792192);   // one coarse tile around the corner of the four cells
             var (elements, counts) = bundle.OverpassFeatures(LatLonBounds.Of(box)).Sync();
-            Assert.AreEqual("osmb 0 osml 0 osmw 5 osmp 0", counts);
+            Assert.AreEqual("osmb 0 osml 0 osmw 5 osmp 0 osms 0", counts);
             var areas = OverpassSource.Parse(elements).Features.Areas;
             Assert.AreEqual(5, areas.Count);
             Assert.AreEqual(5, areas.Select(a => a.Id).Distinct().Count(), "a negative id per piece");
