@@ -459,7 +459,7 @@ namespace Rally.World
                 set.Pads.Add(new CarveSegment { A = c, B = c, Ha = h, Hb = h, HalfWidth = math.max(length, width) / 2 + 1f, Shoulder = 6f });
                 set.Count++;
             }
-            foreach (var pl in points) AddPointLandmark(set, pl, origin, ground);   // the lighthouse, the globe, Stegastein, fortress walls
+            foreach (var pl in points) AddPointLandmark(set, pl, origin, ground, roads);   // the lighthouse, the globe, Stegastein, fortress walls
             ChristmasDecor.PlaceSpruces(spruceHouses, set.Boxes, key, roads, ground, slope, set.Spruces);
             set.SpruceMesh = ChristmasDecor.BuildMesh(set.Spruces);
             Flagpoles.Place(poleHouses, set.Boxes, key, roads, ground, slope, set.Spruces, set.Poles);   // the flag on flag days

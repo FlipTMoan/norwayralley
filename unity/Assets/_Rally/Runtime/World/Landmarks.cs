@@ -27,7 +27,7 @@ namespace Rally.World
     }
 
     /// <summary>The bespoke shapes (plan_20261214_landmarks §4 tier B), built by <see cref="Buildings.LandmarkMeshes"/>.</summary>
-    public enum LandmarkShape : byte { None, Lighthouse, Globe, Deck, Hull, Twist, Tent, Inrun, Column }
+    public enum LandmarkShape : byte { None, Lighthouse, Globe, Deck, Hull, Twist, Tent, Inrun, Column, Park }
 
     /// <summary>A rampart along an OSM wall line (metres east/north of the anchor): a sloped stone face, a grass top.</summary>
     public struct LandmarkWall
@@ -62,6 +62,9 @@ namespace Rally.World
         /// on a steep slope from one base: Holmenkollbakken's tower stack overhangs ground falling 33 m (DTM 1), and from each part's own
         /// ground it came out as a near-level staircase hanging over the hill).</summary>
         public bool OneBase;
+        /// <summary>A point record whose elements reach this far (m) from the anchor: every tile within it builds the ones it holds (the
+        /// Vigeland park, World/VigelandPark); 0: only the anchor's tile.</summary>
+        public float Reach;
         /// <summary>No wall collider (out of the car's reach).</summary>
         public bool NoCollider;
         /// <summary>Window spacing on plain walls (0: none) and the storey height.</summary>
@@ -113,7 +116,7 @@ namespace Rally.World
             {
                 if (!s.IsPoint) continue;
                 var d = s.Anchor - origin;
-                if (d.x >= 0 && d.x < size && d.y >= 0 && d.y < size) into.Add(s);
+                if (d.x >= -s.Reach && d.x < size + s.Reach && d.y >= -s.Reach && d.y < size + s.Reach) into.Add(s);
             }
         }
 

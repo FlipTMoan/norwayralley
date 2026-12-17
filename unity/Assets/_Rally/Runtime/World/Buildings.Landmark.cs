@@ -34,6 +34,7 @@ namespace Rally.World
         /// <summary>The landmark's LODGroup under the tile's buildings object (same material and layer).</summary>
         static void CreateLandmarkObject(StaveChurchPiece p, Material material, Transform parent)
         {
+            if (p.Park != null) { VigelandPark.CreateObject(p, parent); return; }   // Rally/Statues, its own near draws
             var root = new GameObject("Landmark " + p.Name) { layer = parent.gameObject.layer, isStatic = true };
             root.transform.SetParent(parent, false);
             var lods = new LOD[p.Lods.Length];
@@ -97,8 +98,14 @@ namespace Rally.World
         }
 
         /// <summary>A point or wall record (<see cref="Landmarks.PointsIn"/>) on its tile: the meshes and, for walls, their collider.</summary>
-        static void AddPointLandmark(BuildingSet set, LandmarkSpec spec, Rally.Core.Utm33 origin, Func<Rally.Core.Utm33, float> groundUtm)
+        static void AddPointLandmark(BuildingSet set, LandmarkSpec spec, Rally.Core.Utm33 origin, Func<Rally.Core.Utm33, float> groundUtm, IRoadQuery roads = null)
         {
+            if (spec.Shape == LandmarkShape.Park)
+            {
+                var park = VigelandPark.Build(set, spec, origin, groundUtm, roads, TileScheduler.CoarseSize);
+                if (park != null) set.Landmarks.Add(park);
+                return;
+            }
             float2 anchor = (float2)(spec.Anchor - new double2(origin.E, origin.N));
             float G(float2 p) => groundUtm(origin + (double2)p);
             var piece = LandmarkMeshes(spec, anchor, G, null);

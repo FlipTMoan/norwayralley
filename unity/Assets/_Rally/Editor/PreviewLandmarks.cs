@@ -64,6 +64,7 @@ namespace Rally.Editor
             bool first = true;
             foreach (var spec in LandmarkTable.All)
             {
+                if (spec.Shape == LandmarkShape.Park) continue;   // not built by LandmarkMeshes (World/VigelandPark; live shots)
                 var piece = Buildings.LandmarkMeshes(spec, float2.zero, p => 0f, spec.Footprint);
                 var gos = new GameObject[3];
                 for (int l = 0; l < 3; l++)

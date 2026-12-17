@@ -386,12 +386,25 @@ namespace Rally.World
                 + "artwork, plan §5) is not copied: a plain figure-sized stand-in",
         };
 
+        static LandmarkSpec Vigelandsparken() => new LandmarkSpec
+        {
+            // Owner 2026-12-17: 59.92497 N 10.70788 E, the main gate on Kirkeveien → EPSG:25833. The installation's 850 m axis (WP no) runs
+            // WNW from here over two coarse tiles (Reach): gate, bridge, fountain, Monolith plateau, Wheel of Life (World/VigelandPark).
+            Name = "Vigelandsparken", Slug = "vigelandsparken", Type = 'p', Anchor = new double2(260165.38, 6650834.58),
+            Shape = LandmarkShape.Park, Reach = 800f, NoPad = true, Hide = new long[] { 807787567 },
+            Src = "OSM extract 2026-12-08 (VigelandPark.Data.g.cs): 7 gate nodes, bridge r11137268, fountain w488565859 (centre w807787567 hidden), "
+                + "plateau r5325527/r5325526, Monolitten w807822129 (height 17), 121 artwork nodes (57 bridge bronzes, 8 children, 20 fountain groups, "
+                + "36 granite groups), Livshjulet n260642493, 376 natural=tree, 311 footway runs; WP no Vigelandsanlegget: 850 m axis, 58 bronzes on the "
+                + "granite bridge, Monolith just over 17 m, 121 figures, Wheel of Life bronze (1933–34, set up 1949); gatehouses, pillar, deck, step and "
+                + "wheel sizes est.; the sculptures (Vigeland d. 1943) are drawn as plain original blocks, not copied",
+        };
+
         public static readonly LandmarkSpec[] All =
         {
             Nidarosdomen(), Akershus(), AkershusWalls(), Ishavskatedralen(), Operahuset(), Holmenkollbakken(), Slottet(), Radhuset(),
             Stortinget(), Nordkapphallen(), NordkappGlobe(), LindesnesFyr(), StavangerDomkirke(), Hakonshallen(), Rosenkrantztarnet(),
             Stegastein(), FredrikstenWalls(), Vikingskipet(), RorosKirke(), VardohusWalls(), Domkirkeodden(), TheTwist(), Frammuseet(), Gjoa(),
-            Munkholmen(), MunkholmenWalls(), OlavTryggvason(),
+            Munkholmen(), MunkholmenWalls(), OlavTryggvason(), Vigelandsparken(),
         };
 
         // ---- Tier S: ordinary houses with their landmark's look -----------------------------------------------------------------

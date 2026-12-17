@@ -14,6 +14,8 @@ namespace Rally.World
         public readonly Mesh[] Lods = new Mesh[3];
         public readonly int[] Triangles = new int[3];
         public float Top;
+        /// <summary>The Vigeland park's instances and stats (World/VigelandPark: Lods[0] its forms, Lods[1] its paths); null otherwise.</summary>
+        public VigelandPark.Piece Park;
     }
 
     public static partial class Buildings
