@@ -68,6 +68,18 @@ namespace Rally.Geo
             return Send(req, timeoutMs, ct, null, null);
         }
 
+        /// <summary>POST a JSON body (GraphQL: Entur Journey Planner), with optional headers.</summary>
+        public static async Task<string> PostJson(string url, string body, int timeoutMs, CancellationToken ct, IReadOnlyDictionary<string, string> headers = null)
+        {
+            var req = new UnityWebRequest(url, UnityWebRequest.kHttpVerbPOST)
+            {
+                uploadHandler = new UploadHandlerRaw(Encoding.UTF8.GetBytes(body)),
+                downloadHandler = new DownloadHandlerBuffer(),
+            };
+            req.SetRequestHeader("Content-Type", "application/json");
+            return Encoding.UTF8.GetString(await Send(req, timeoutMs, ct, headers, null));
+        }
+
         static async Task<byte[]> Send(UnityWebRequest req, int timeoutMs, CancellationToken ct,
             IReadOnlyDictionary<string, string> headers, Action<float> progress)
         {

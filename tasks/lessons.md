@@ -1854,3 +1854,10 @@ like `float.MaxValue` reach a loop bound, and count steps with an int; when a lo
   depth.
 - Capping a river by each point's nearest road missed the low approach road beside a bridge, because a higher road was nearer.
   Rule: test water against every road near it, not only the nearest.
+
+## 2026-12-16 — survey tools belong in the project
+- The crossing audit, solids count and near-duplicate survey lived for days in a scratchpad and were copied into each clone by a
+  sync script; rules pointed at tools nobody else could run. Rule: when a survey becomes a rule's guard, move it into
+  `unity/Assets/_Rally/Editor` as a `-preview*` switch in the same change, and add it to `-previewAll` / `unity/Tools/surveys.sh`.
+- A test file compiled in my head but not in Unity (missing `using Rally.Core` for Utm33). Rule: run a filtered test run in the
+  own clone before chaining long survey jobs behind it.

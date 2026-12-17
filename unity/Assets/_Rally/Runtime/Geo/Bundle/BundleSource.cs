@@ -25,6 +25,8 @@ namespace Rally.Geo
         public const int TimeoutMs = 20000, ManifestTimeoutMs = 10000;
         /// <summary>Decoded cells kept: a tile's neighbourhood (a road region is 6 km, a cell 8 km) touches at most 4–9.</summary>
         public const int MaxCells = 24;
+        /// <summary>Decoded cells kept: <see cref="MaxCells"/>, fewer under the phone memory budget (GameController.PhoneBudget.cs).</summary>
+        public static int CellsKept = MaxCells;
         /// <summary>
         /// Decoded terrain cells kept (<see cref="DemCell"/>, 0.6 MB each): the coarse ring (up to 7 km around the car) and the road
         /// ground's 5 × 5 tiles touch 3 × 3 cells, and a tile near a cell edge reads its neighbour for the slope.
@@ -253,7 +255,7 @@ namespace Rally.Geo
             return Json.ParseObject(Encoding.UTF8.GetString(bytes));
         }
 
-        Task<GtndCell> Cell(string path, string built) => Cached(state.Cells, state.Order, MaxCells, path, built, b => new GtndCell(b));
+        Task<GtndCell> Cell(string path, string built) => Cached(state.Cells, state.Order, CellsKept, path, built, b => new GtndCell(b));
 
         /// <summary>A decoded cell of <paramref name="cells"/>, loaded once and kept while among the last <paramref name="max"/> asked for.</summary>
         Task<T> Cached<T>(Dictionary<string, Task<T>> cells, LinkedList<string> order, int max, string path, string built, Func<byte[], T> parse)

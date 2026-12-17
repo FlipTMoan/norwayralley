@@ -78,7 +78,7 @@ namespace Rally.Core
         sealed class Ship
         {
             public readonly string Line; public readonly float LengthM; public readonly int PeriodDays, PhaseDays;
-            public readonly Call[] Calls;   // the last call is the first one again, a period later
+            public Call[] Calls;   // the last call is the first one again, a period later (Fjord Line: replaced by the live timetable)
             public Ship(string line, float lengthM, int periodDays, int phaseDays, params Call[] calls)
             { Line = line; LengthM = lengthM; PeriodDays = periodDays; PhaseDays = phaseDays; Calls = calls; }
         }
@@ -86,8 +86,14 @@ namespace Rally.Core
         static int M(int day, int h, int m) => day * 1440 + h * 60 + m;
         static Call C(Q q, int arr, int dep) => new Call(q, arr, dep);
 
-        // Calls of one cycle. Fjord Line from Entur (FJL:ServiceJourney:BGO-KRS-1400 and KRS-BGO-1430, daily all year);
-        // Color Line and DFDS: the published pattern (plan_20261216_intl_ferries.md, "Timetable data").
+        // Calls of one cycle, the bundled fallback; each line's source and check date:
+        // - Fjord Line Bergen–Risavika–Hirtshals–Kristiansand: Entur national timetable (NLOD), FJL:ServiceJourney:BGO-KRS-1400 and
+        //   KRS-BGO-1430, checked 2026-12-16 (daily all year). Replaced at run time by the live Entur answer (SetFjordLine).
+        // - Color Line Oslo–Kiel: colorline.com/kiel-oslo, checked 2026-12-16: daily 14:00 both ways, arrival 10:00 next day.
+        // - DFDS Oslo–Copenhagen: dfds.com Oslo terminal page (16:30 departure, shown for Jan 2026), checked 2026-12-16; the 10:00 /
+        //   09:45 arrivals are NOT verified (DFDS's timetable pages load their data dynamically).
+        // - Color Line Larvik–Hirtshals: crossing 3 h 45 from colorline.com/denmark-norway, checked 2026-12-16; the departure times are
+        //   NOT verified on the operator's page (dynamic): openferry.com (undated) and directferries (Apr 2025).
         static Ship[] MakeShips()
         {
             Call[] kiel = { C(Q.OslC, M(0, 10, 0), M(0, 14, 0)), C(Q.Kiel, M(1, 10, 0), M(1, 14, 0)), C(Q.OslC, M(2, 10, 0), M(2, 14, 0)) };
@@ -110,6 +116,64 @@ namespace Rally.Core
         }
 
         static readonly Ship[] Ships = MakeShips();
+        static readonly Call[] FjordLineBundled = Ships[6].Calls;
+
+        /// <summary>Where the Fjord Line times come from now (logged): the bundled table or the live Entur timetable.</summary>
+        public static string FjordLineSource { get; private set; } = "bundled table (Entur, checked 2026-12-16)";
+
+        /// <summary>
+        /// The Fjord Line rotation from one day's two Entur journeys: <paramref name="south"/> Bergen → … → Kristiansand and
+        /// <paramref name="north"/> Kristiansand → … → Bergen (quay, arrival and departure minutes after that journey's local
+        /// midnight, day offsets included). A ship sails south on day 0 and north on day 1. False (and nothing changed) when the
+        /// journeys do not make a 2-day Bergen-to-Bergen cycle on the known quays.
+        /// </summary>
+        public static bool SetFjordLine(Q[] southQ, int[] southArr, int[] southDep, Q[] northQ, int[] northArr, int[] northDep, string source)
+        {
+            int ns = southQ.Length, nn = northQ.Length;
+            if (ns < 2 || nn < 2 || southQ[0] != Q.Bgo || northQ[nn - 1] != Q.Bgo || southQ[ns - 1] != Q.Krs || northQ[0] != Q.Krs) return false;
+            var c = new System.Collections.Generic.List<Call>();
+            c.Add(C(Q.Bgo, northArr[nn - 1] + 1440 - 2880, southDep[0]));
+            for (int i = 1; i < ns - 1; i++) c.Add(C(southQ[i], southArr[i], southDep[i]));
+            c.Add(C(Q.Krs, southArr[ns - 1], northDep[0] + 1440));
+            for (int i = 1; i < nn - 1; i++) c.Add(C(northQ[i], northArr[i] + 1440, northDep[i] + 1440));
+            c.Add(C(Q.Bgo, northArr[nn - 1] + 1440, southDep[0] + 2880));
+            for (int i = 0; i < c.Count; i++)
+            {
+                if (c[i].Arr > c[i].Dep) return false;
+                if (i > 0 && c[i].Arr <= c[i - 1].Dep) return false;
+            }
+            for (int i = 1; i < c.Count; i++)
+                if (!HasPath(c[i - 1].Quay, c[i].Quay)) return false;
+            var calls = c.ToArray();
+            Ships[6].Calls = calls; Ships[7].Calls = calls;
+            FjordLineSource = source;
+            return true;
+        }
+
+        /// <summary>Back to the bundled Fjord Line table (tests).</summary>
+        public static void ResetFjordLine() { Ships[6].Calls = FjordLineBundled; Ships[7].Calls = FjordLineBundled; FjordLineSource = "bundled table (Entur, checked 2026-12-16)"; }
+
+        static bool HasPath(Q a, Q b)
+        {
+            foreach (var p in Paths) if ((p.From == a && p.To == b) || (p.From == b && p.To == a)) return true;
+            return false;
+        }
+
+        /// <summary>The quay of an NSR stop place id (Entur), or false.</summary>
+        public static bool QuayOfNsr(string id, out Q q)
+        {
+            switch (id)
+            {
+                case "NSR:StopPlace:64572": q = Q.Bgo; return true;
+                case "NSR:StopPlace:62026": q = Q.Svg; return true;
+                case "NSR:StopPlace:63632": q = Q.HirF; return true;
+                case "NSR:StopPlace:57959": q = Q.Krs; return true;
+                case "NSR:StopPlace:57958": q = Q.HirC; return true;
+                case "NSR:StopPlace:57960": q = Q.OslC; return true;
+                case "NSR:StopPlace:57961": q = Q.Kiel; return true;
+                default: q = Q.Bgo; return false;
+            }
+        }
         /// <summary>Each international sea path as a UTM line (Boats keep clear of these lanes).</summary>
         public static IEnumerable<IReadOnlyList<Utm33>> Lanes() { Ensure(); foreach (var p in Paths) yield return p.P; }
 

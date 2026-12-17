@@ -5,6 +5,19 @@ _Updated 2026-12-15 (Unity: the L plate switches learner mode on the start scree
 
 
 
+## 2026-12-16 — rule surveys in the project; flat roads; duplicate roads by the 50 % rule
+
+- Surveys as `PreviewShots` switches (were scratch tools): `-previewTunnels [R]` (tubes, portals and the crossing audit: CROWN,
+  MISSING_SEP, ROAD_ON_ROAD, PIER_ON_ROAD, BLOCKED_BY_BRIDGE, LOW_HEADROOM, GRADE_STEP, UNSUPPORTED_SEP, DECK_LOW_OVER_RAIL/PATH,
+  ROAD_IN_STREAM, deck_steps, TREE_IN_TUBE, TUBE_GAP), `-previewSolids [R]` (solids on a road's drivable band), `-previewDupes [R]`
+  (near-duplicates per kind), and `-previewAll` (those plus pits, float, boats, signals, asphalt; one table in `summary.txt`).
+  `unity/Tools/surveys.sh AREA...|areas|spots|all` runs it per area under the Unity lock and prints the counts side by side.
+- Road cross section: flat across, roundabouts flat (owner decision); docs no longer list a crown or an outward slope as a target.
+  No code change (the code adds no crown).
+- Duplicate roads (`RoadNetwork.DuplicateWays`): a way is dropped as a second mapping when more than 50 % of it lies within another
+  way's band over more than 10 m (was 90 % within the mean half width). Paired carriageways (one-way, opposite directions) stay.
+  `DuplicateWaysTests` (6).
+
 ## 2026-12-16 — Unity: boats in marinas and harbours, sailboats on the fjords, rowing boats on lakes
 
 - Marinas, harbours, fishing harbours and slipways from OpenStreetMap (2 675, with 13 986 piers; a table in the build,
@@ -34,8 +47,10 @@ _Updated 2026-12-15 (Unity: the L plate switches learner mode on the start scree
   the dense plan (~12× their size); at most two road-mesh build scratches are kept.
 - Phones: terrain rings at 0.25× (load 1.1 km, view up to 1.75 km; the far mountains stay), no road-mesh build scratch kept.
   House colliders at a new spot (RECOVER, resume) go in at once.
-- Not fixed yet: at the Oslo start (iPhone size, headless) the wasm heap now levels off at 1.5–1.7 GB with the budget, standing
-  and driving (3.5 GB on the live build at 390×844); the target for an iPhone is ~0.9 GB. It is no unbounded leak: it levels off, and a full collection frees almost nothing. About 800 MB
+- Phones: sign faces are painted per sign chunk near the car (one atlas page instead of six, ~0.1 GB), 8 decoded map-bundle
+  cells kept instead of 24, canvas at 1.5 × the CSS pixels on iPhone and iPad (was 2 ×).
+- Not fixed yet: at the Oslo start (iPhone size, headless) the wasm heap now levels off at 1.26–1.37 GB with the budget,
+  standing and driving (3.5 GB on the live build at 390×844); the target for an iPhone is ~0.9 GB. It is no unbounded leak: it levels off, and a full collection frees almost nothing. About 800 MB
   is live managed data (~450 MB of it the road graph and its networks) and 750–1000 MB is native, mostly sign, road-ribbon
   and house meshes (8–12 M vertices).
 
@@ -78,7 +93,7 @@ _Updated 2026-12-15 (Unity: the L plate switches learner mode on the start scree
   starboard and clear of land and each other, and are in the same place for everyone in a friends room.
 - Original generic 170–224 m cruise-ferry models (hull, superstructure with window bands, funnel, lifeboats, stern car-deck door),
   a wake, window, deck and navigation lights at night; drawn within 30 km. `&ferries=0` hides them. Help and credits updated.
-- Fjord Line times from Entur (NLOD); Color Line and DFDS from their published sailing pattern (flagged for review in
+- Fjord Line times fetched live from Entur (NLOD) for the scene's day and cached, the checked table as fallback; Color Line and DFDS from their published sailing pattern (flagged for review in
   `tasks/plan_20261216_intl_ferries.md`). Stena Oslo–Frederikshavn, Langesund–Hirtshals and Color Line Kristiansand left out (not
   found running).
 

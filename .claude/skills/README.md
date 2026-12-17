@@ -91,16 +91,16 @@ owner rule and the current code win; older wording elsewhere is history. Spot re
 
 | Rule | Canonical home | Guarded by |
 |---|---|---|
-| Roads plane across, continuous along: no bumps, steps, kinks, twist steps (owner 2026-12-14) | check-road-surface-norms "Measurable smooth" | `-previewProfile`; RoadCover / RoadContinuity / RoadJoin tests; `jump:` log |
+| Roads plane across (flat: no crown; roundabouts flat, owner 2026-12-16), continuous along: no bumps, steps, kinks, twist steps (owner 2026-12-14) | check-road-surface-norms "Measurable smooth" | `-previewProfile`; RoadCover / RoadContinuity / RoadJoin tests; `jump:` log |
 | Road cover true to N100 / N302 at crossings, mouths, turns; banked bends (owner 2026-12-09) | check-road-surface-norms | `-previewCrossings` (meet within 1 cm); `BankedBendTests`; JunctionMesh tests |
 | Asphalt continuous: no gaps under the lanes, material changes only on a real change ≥ 50 m, no terrain above the road (owner 2026-12-16) | check-road-surface-norms | `-previewAsphalt`; `AsphaltContinuityTests` |
 | Road widths from NVDB 583 / 838, then OSM, then norm by class; no re-widening (owner 2026-11-25) | check-road-surface-norms (norms table) | RoadWidth tests |
 | Paired carriageways graded together, median barrier | check-road-surface-norms; README-world | `-previewPairs`; `MedianPairTests` |
 | Nothing above the asphalt; tyres on the top drawn surface | check-road-surface-norms | RoadCoverTests; `-previewTyres` |
-| Tunnels natural: tube only underground, closed, portals meet the hill, no trees in tubes | site-norwegian-structures | crossing audit TUBE_GAP / TREE_IN_TUBE, tube-in-open; TunnelTests |
-| Bridges: one deck per chain, headroom 4.9 m (`OverpassClearance`), road over a tube ≥ crown + 0.6 m | site-norwegian-structures | `-previewCrossings`; crossing audit CROWN / MISSING_SEP; Bridge tests |
-| No structures on roads or shoulders (pylons, piers, posts, masts, trees) (owner 2026-12-14) | site-norwegian-structures | crossing audit PIER_ON_ROAD / BLOCKED_BY_BRIDGE, solids count = 0 |
-| No duplicate objects (roads 90 % share, masts 3 m, sign posts 1 m, signal poles 1.5 m, one head per kind and facing, one vehicle pole per incoming street on its right, sights 25 m) (owner 2026-12-14, signals 2026-12-16) | site-norwegian-structures | near-duplicate survey per kind = 0; `-previewSignals` |
+| Tunnels natural: tube only underground, closed, portals meet the hill, no trees in tubes | site-norwegian-structures | `-previewTunnels` (crossing audit TUBE_GAP / TREE_IN_TUBE, tube-in-open) = 0; TunnelTests |
+| Bridges: one deck per chain, headroom 4.9 m (`OverpassClearance`), road over a tube ≥ crown + 0.6 m | site-norwegian-structures | `-previewCrossings`; `-previewTunnels` CROWN / MISSING_SEP / LOW_HEADROOM / deck_steps = 0; Bridge tests |
+| No structures on roads or shoulders (pylons, piers, posts, masts, trees) (owner 2026-12-14) | site-norwegian-structures | `-previewTunnels` PIER_ON_ROAD / BLOCKED_BY_BRIDGE = 0; `-previewSolids` count = 0 |
+| No duplicate objects (roads: > 50 % of a way within another's band over > 10 m, paired carriageways kept (owner 2026-12-16); masts 3 m, sign posts 1 m, signal poles 1.5 m, one head per kind and facing, one vehicle pole per incoming street on its right, sights 25 m) (owner 2026-12-14, signals 2026-12-16) | site-norwegian-structures | `-previewDupes` per kind = 0; `-previewSignals`; `DuplicateWaysTests` |
 | House plinth reaches 0.4 m under the lowest ground round the footprint, incl. a road's ditch / cut (owner 2026-12-16) | site-norwegian-structures | `-previewFloat` (> 0.3 m gap) = 0; `HouseSiteTests` |
 | Town look: house styles, churches, road furniture vocabulary | build-norwegian-driving-towns | PreviewShots `-previewLook`; HouseStyle tests |
 | No holes: unknown height NaN never 0, carves covered, no seam gaps (owner 2026-12-15) | texture-norwegian-landscapes "No holes" | `-previewPits` (> 3 m) target 0 |
@@ -114,9 +114,13 @@ owner rule and the current code win; older wording elsewhere is history. Spot re
 | Decorative work cut before anything the driver needs | optimize-web-frame-time | `?bench`, FrameProbe |
 | Every popup has a red X close button, visible on a phone (owner 2026-12-15) | design-driving-hud | desktop and phone check |
 
-The crossing audit (PIER_ON_ROAD, BLOCKED_BY_BRIDGE, TUBE_GAP, TREE_IN_TUBE, CROWN, MISSING_SEP, ROAD_ON_ROAD), the solids
-count and the near-duplicate survey ran from scratch tools (`PreviewTunnels.cs` CrossAudit, `py/dupes.py`; plan_20261214_tunnels_audit)
-and are not in `unity/Assets/_Rally/Editor`; the in-repo surveys are the `-preview*` switches above.
+Every guard above is a repo switch of `PreviewShots` (`unity/Assets/_Rally/Editor`, owner 2026-12-16). The crossing audit
+(`-previewTunnels`: CROWN, MISSING_SEP, ROAD_ON_ROAD, PIER_ON_ROAD, BLOCKED_BY_BRIDGE, LOW_HEADROOM, GRADE_STEP, UNSUPPORTED_SEP,
+DECK_LOW_OVER_RAIL/PATH, ROAD_IN_STREAM, deck_steps, TREE_IN_TUBE, TUBE_GAP), the solids count (`-previewSolids`) and the
+near-duplicate survey per kind (`-previewDupes`) moved there from scratch tools. `-previewAll` runs them with `-previewPits`,
+`-previewFloat`, `-previewBoats`, `-previewSignals` and `-previewAsphalt` and writes one table (`summary.txt`);
+`unity/Tools/surveys.sh AREA...` runs it for the 13 standard areas and the spots of `tasks/test_spots.md` (`-previewSnow` apart:
+January).
 
 ## Project rules
 

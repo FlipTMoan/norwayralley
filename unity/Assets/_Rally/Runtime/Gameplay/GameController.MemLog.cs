@@ -129,6 +129,9 @@ namespace Rally.Gameplay
                 .Select(g => (g.Key, n: g.Count(), v: g.Sum(m => (long)m.vertexCount))).OrderByDescending(t => t.v).Take(8)
                 .Select(t => $"{t.Key}:{t.n}/{t.v / 1000}k");
             if (++memTicks == 12 && BrowserDom.UrlParams().Contains("memlog=census")) { try { Census(); } catch (System.Exception e) { RallyLog.Warn("mem: census failed: " + e.Message); } }
+            var texTop = Resources.FindObjectsOfTypeAll<Texture>().Select(t => (t.name, b: Profiler.GetRuntimeMemorySizeLong(t))).OrderByDescending(t => t.b).Take(8).Select(t => $"{t.name}:{t.b >> 20}MB");
+            var meshTop = meshes.GroupBy(m => System.Text.RegularExpressions.Regex.Replace(m.name ?? "", @"[\d\-_ ,()]+$", "")).Select(g => (g.Key, b: g.Sum(m => Profiler.GetRuntimeMemorySizeLong(m)))).OrderByDescending(t => t.b).Take(8).Select(t => $"{t.Key}:{t.b >> 20}MB");
+            if (memTicks % 6 == 0) RallyLog.Info("mem: sizes tex " + string.Join(" ", texTop) + " | mesh " + string.Join(" ", meshTop));
             RallyLog.Info($"mem: t {Time.unscaledTime:0} native {Profiler.GetTotalAllocatedMemoryLong() >> 20} MB reserved {Profiler.GetTotalReservedMemoryLong() >> 20} MB mono {Profiler.GetMonoUsedSizeLong() >> 20}/{Profiler.GetMonoHeapSizeLong() >> 20} MB gc {System.GC.GetTotalMemory(false) >> 20} MB wasm {BrowserDom.HeapBytes() / 1048576:0} MB"
                 + $" | meshes {meshes.Length} ({verts / 1000}k verts) tex {Resources.FindObjectsOfTypeAll<Texture>().Length} mat {Resources.FindObjectsOfTypeAll<Material>().Length} go {Resources.FindObjectsOfTypeAll<GameObject>().Length}"
                 + $" | {roads?.MemStats()} | {roadRegions?.MemStats()} | tiles {world?.Tiles.Count} roadGround {roadGround?.Count}/{roadGround?.HeldCount} | top {string.Join(" ", top)}");

@@ -1,0 +1,114 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Text;
+using System.Text.RegularExpressions;
+using UnityEngine;
+
+namespace Rally.Editor
+{
+    /// <summary>
+    /// The rule surveys as repo switches (owner 2026-12-16, "build the extra checks into the project"; editor only, measuring):
+    /// <list type="bullet">
+    /// <item><c>-previewTunnels [R]</c>: tubes, portals and the crossing audit (PreviewTunnels.cs; trench.txt, cross.txt).</item>
+    /// <item><c>-previewSolids [R]</c>: solids on a road's drivable band (PreviewSolids.cs; solids.txt).</item>
+    /// <item><c>-previewDupes [R]</c>: the near-duplicate survey per kind (PreviewDupes.cs; dupes.txt).</item>
+    /// <item><c>-previewAll</c>: all of those plus <c>-previewPits</c>, <c>-previewFloat</c>, <c>-previewBoats</c>, <c>-previewSignals</c> and
+    /// <c>-previewAsphalt</c>, no shots, then one table of the counts in DIR/summary.txt (<c>unity/Tools/surveys.sh</c> runs it per area).
+    /// <c>-previewSnow</c> stays apart: it needs a January clock.</item>
+    /// </list>
+    /// </summary>
+    public static partial class PreviewShots
+    {
+        static bool allSurvey;
+        static float solidRadius, dupeRadius;
+
+        static float RadiusArg(string[] args, string name, float dflt) =>
+            Array.IndexOf(args, name) < 0 ? 0f : float.TryParse(Arg(args, name), NumberStyles.Float, CultureInfo.InvariantCulture, out var r) ? r : dflt;
+
+        static void AllArgs(string[] args)
+        {
+            allSurvey = Array.IndexOf(args, "-previewAll") >= 0;
+            tunnelRadius = allSurvey ? 2500f : RadiusArg(args, "-previewTunnels", 2500f);
+            solidRadius = allSurvey ? 1000f : RadiusArg(args, "-previewSolids", 1000f);
+            dupeRadius = allSurvey ? 1500f : RadiusArg(args, "-previewDupes", 1500f);
+            if (allSurvey) { signalSurvey = true; asphaltSurvey = true; }   // both run after the overlays are in (step 50 → Plan)
+        }
+
+        /// <summary>-previewSolids / -previewDupes: the reports, and their worst cases as pose candidates.</summary>
+        static List<(double score, string spec)> ObjectAudits()
+        {
+            var poses = new List<(double, string)>();
+            if (dupeRadius > 0) try { poses.AddRange(DupeAudit(dupeRadius)); } catch (Exception e) { Debug.Log($"PreviewShots dupes: failed {e}"); }
+            if (solidRadius > 0) try { poses.AddRange(SolidAudit(solidRadius)); } catch (Exception e) { Debug.Log($"PreviewShots solids: failed {e}"); }
+            return poses;
+        }
+
+        /// <summary>-previewAll, once the world has settled: the surveys that need no overlay queue.</summary>
+        static void AllStep1()
+        {
+            void Try(string name, Action a) { try { a(); } catch (Exception e) { Debug.Log($"PreviewShots all: {name} failed {e}"); } }
+            Try("tunnels", TunnelAudit);   // also solids and dupes
+            Try("float", FloatAudit);
+            Try("boats", BoatAudit);
+            Try("pits", PitAudit);
+        }
+
+        /// <summary>-previewAll, once the overlays are in: signals and asphalt, then DIR/summary.txt.</summary>
+        static void AllStep2()
+        {
+            try { SignalAudit(); } catch (Exception e) { Debug.Log($"PreviewShots all: signals failed {e}"); }
+            try { AsphaltReport(); } catch (Exception e) { Debug.Log($"PreviewShots all: asphalt failed {e}"); }
+            var s = AllSummary(outDir);
+            File.WriteAllText(Path.Combine(outDir, "summary.txt"), s);
+            Debug.Log("PreviewShots all:\n" + s);
+        }
+
+        /// <summary>One row per count read back from the reports in <paramref name="dir"/> (a missing report: one "missing" row).</summary>
+        /// <summary>The crossing audit's failure kinds: listed as 0 when the audit found none.</summary>
+        static readonly string[] CrossKinds = { "CROWN", "MISSING_SEP", "ROAD_ON_ROAD", "PIER_ON_ROAD", "BLOCKED_BY_BRIDGE", "LOW_HEADROOM", "GRADE_STEP",
+            "UNSUPPORTED_SEP", "DECK_LOW_OVER_RAIL", "DECK_LOW_OVER_PATH", "ROAD_IN_STREAM", "TREE_IN_TUBE", "TUBE_GAP" };
+
+        internal static string AllSummary(string dir)
+        {
+            var sb = new StringBuilder("| survey | count | value |\n|---|---|---|\n");
+            void Row(string survey, string key, string v) => sb.Append($"| {survey} | {key} | {v} |\n");
+            string Read(string f) { var p = Path.Combine(dir, f); return File.Exists(p) ? File.ReadAllText(p) : null; }
+            void Pick(string survey, string text, params (string key, string rx)[] keys)
+            {
+                if (text == null) { Row(survey, "report", "missing"); return; }
+                foreach (var (key, rx) in keys) { var m = Regex.Match(text, rx); Row(survey, key, m.Success ? m.Groups[1].Value : "-"); }
+            }
+            var tr = Read("trench.txt");
+            if (tr == null) Row("crossings", "report", "missing");
+            else
+            {
+                var m = Regex.Match(tr, @"road_crossings (\d+) [^:]*:(.*)");
+                if (m.Success)
+                {
+                    Row("crossings", "road_crossings", m.Groups[1].Value);
+                    var kv = m.Groups[2].Value.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                    for (int i = 0; i + 1 < kv.Length; i += 2) Row("crossings", kv[i], kv[i + 1]);
+                }
+                foreach (var k in CrossKinds) if (!Regex.IsMatch(tr, $@"\b{k} \d")) Row("crossings", k, "0");
+                Pick("crossings", tr, ("deck_steps", @"deck_steps (\d+)"), ("approach_trench_m", @"approach_trench_m (\d+)"), ("deep_carve_cells", @"deep_carve_cells (\d+)"));
+            }
+            foreach (var (survey, file) in new[] { ("solids", "solids.txt"), ("dupes", "dupes.txt") })
+            {
+                var t = Read(file);
+                if (t == null) { Row(survey, "report", "missing"); continue; }
+                foreach (Match m in Regex.Matches(t, @"^# count (.+?): (\d+)", RegexOptions.Multiline)) Row(survey, m.Groups[1].Value, m.Groups[2].Value);
+            }
+            Pick("pits", Read("pits.txt"), ("holes", @"holes (\d+)"), ("pits", @", pits (\d+)"), ("trenches", @"\(trenches\): (\d+)"), ("water over roads", @"water over roads: (\d+)"));
+            Pick("float", Read("float.txt"), ("floating houses", @"floating (\d+)"), ("houses on a road's flat band", @"flat band (\d+)"));
+            Pick("boats", Read("boats.txt"), ("survey", @"survey: (.*)"), ("harbours over capacity", @"over capacity: (\d+)"));
+            Pick("signals", Read("signals.txt"), ("crowded poles", @"crowded poles \([^)]*\) (\d+)"), ("repeated heads", @"repeated heads (\d+)"),
+                ("near-duplicate poles", @"near-duplicate poles \([^)]*\) (\d+)"), ("approaches with no signal", @"with no signal (\d+)"),
+                ("poles on no approach", @"on no approach (\d+)"), ("poles on the wrong side", @"wrong side (\d+)"));
+            Pick("asphalt", Read("asphalt.txt"), ("gaps", @"gaps \(no drawn road under the line\) (\d+)"), ("short runs", @"short runs \([^)]*\) (\d+)"),
+                ("terrain above", @"terrain above the drawn road \([^)]*\) (\d+)"));
+            return sb.ToString();
+        }
+    }
+}

@@ -33,7 +33,7 @@ Values below are the usual design values; where the code differs, write down why
 
 | Item | Norwegian practice (verify in N100) | Check in the game |
 |---|---|---|
-| Cross slope (tverrfall) on straights | about 3 % from the crown (two-lane) or one-sided | today none: the carriageway is one flat quad between its edges (`RoadCrown` 0.06 m is a flat lift over the shoulder, not a crown; README-world "Banked bends", Not done) |
+| Cross slope (tverrfall) on straights | N100: about 3 % from the crown (two-lane) or one-sided | **owner decision 2026-12-16: flat across, no crown** (playability, smooth surface). The carriageway is one flat quad between its edges (`RoadCrown` 0.06 m is a flat lift over the shoulder, not a crown). Do not add a crown or test for one |
 | Superelevation (overhøyde) in bends | rises with design speed and falls with radius, rural max about 8 %, built up over a transition | **required** (owner, 2026-12-09): every bend banked towards its inside, see "Banked turns" |
 | Superelevation run-off | the cross slope rotates gradually (over the transition curve), never a step | no twist step between adjacent ribbon rows |
 | Vertical curves | crest/sag radii by design speed: long, smooth; no kinks | grade change per sample; crest radius vs speed (JumpTests crest) |
@@ -41,7 +41,7 @@ Values below are the usual design values; where the code differs, write down why
 | Junction corner radius | by design vehicle and road class: small in towns, larger on main roads (lorry turning) | kerb/edge radius per corner in `RibbonMesh.Junctions` |
 | Minor road entering a major road | minor road's grade eased to the major road's cross slope over the last metres (a short flat "platform" before give-way) | the side road meets the main road's surface with no step or kink |
 | Kerbs (kantstein) | town streets: a raised kerb (typically 10-16 cm) with a lowered kerb at crossings | kerb carve band, `PieceDecals` |
-| Roundabouts | round, central island, outward cross slope | `JunctionKind` ring from the shape; today drawn flat (not sloped outward) |
+| Roundabouts | N100: round, central island, outward cross slope | **owner decision 2026-12-16: flat** (no outward slope). `JunctionKind` ring from the shape, drawn flat |
 | Markings | N302: centre line by speed, edge lines, give-way/stop lines, crossings (174) | `RoadMarkings` |
 
 ## Banked turns (owner, 2026-12-09: "add banking, so that roads are smooth ... sloping turns allowing higher speed")
@@ -50,13 +50,13 @@ Values below are the usual design values; where the code differs, write down why
   or NVDB curvature 639/640/825 where present) and the road's design speed V (speed limit, NVDB 105). Norm-style
   relation: e + f = V² / (127 R) (V in km/h, R in m, f the side friction the design allows); use the N100 table
   where available, cap e at about 8 % rural (6 % in towns, 0 at junctions and on bridges unless real), never negative
-  (adverse) on the outside lane of a two-lane road in a bend. Straights would keep the normal crown (two-sided cross slope);
-  the code has no crown yet, so straights are flat across - do not test for a crown until a ribbon centre row exists.
-- **Run-off.** The cross slope rotates gradually over a transition length before and after the bend (first the
-  outer half from crown to flat, then the whole section about its centre line up to e): the rotation per metre is
-  bounded, so there is never a twist step (check 3). Ends of the run-off meet the crown of the straight.
+  (adverse) on the outside lane of a two-lane road in a bend. Straights are flat across (owner 2026-12-16: no crown) - do not
+  add or test for a crown.
+- **Run-off.** The cross slope rotates gradually over a transition length before and after the bend (the whole flat
+  section rotates about its centre line from 0 up to e): the rotation per metre is
+  bounded, so there is never a twist step (check 3). Ends of the run-off meet the flat straight.
 - **Junctions.** A banked road flattens through a junction (the side road meets it as on a straight); a roundabout
-  should slope outward (today flat).
+  is flat (owner 2026-12-16).
 - **One formula everywhere.** The carve under the road, the ribbon mesh, the junction pieces, the markings and the car's
   ground (`IGround.HeightAt`, `RoadConstants.ProfileHeight`) use the same cross section, so nothing pokes through and
   the car drives on what is drawn.
@@ -66,13 +66,13 @@ Values below are the usual design values; where the code differs, write down why
   research report item 1) rather than only the height: the gravity component along the slope then pushes the car
   into the turn instead of out of it. Test: on a banked test bend the same car holds a higher speed than on a flat
   bend of the same radius before sliding, and on a flat bend nothing changes.
-- **Tests.** Superelevation follows R and V within the cap; run-off rotation per metre bounded; crown on straights;
+- **Tests.** Superelevation follows R and V within the cap; run-off rotation per metre bounded; flat across on straights and in roundabouts (no crown);
   flat through junctions; the car's maximum cornering speed rises on banked bends; drive a real hairpin road
   (Trollstigen, Stalheimskleiva) and a fast main-road bend in the browser.
 
 ## Measurable "smooth" (write these as tests, run them on real places)
 
-Owner rule (2026-12-14): a road is plane across (only the designed crown / bank) and continuous along the driving direction - no
+Owner rule (2026-12-14): a road is plane across (flat, or the designed bank in a bend; no crown, owner 2026-12-16) and continuous along the driving direction - no
 bumps, steps or waves mid-road. Measure the along-road profile and the cross section on the drawn surface **and** the car's ground
 before and after every road, grading, fit, carve or road-body change (`-previewProfile`, below); neither may get worse.
 

@@ -56,3 +56,17 @@ DFDS and Stena are not in Entur's data and publish no open timetable.
 - [ ] Owner check of the flagged pattern; Stena Oslo–Frederikshavn if it runs.
 - [ ] Moored quay geometry (terminal buildings, linkspans) at the terminals; ferry horn on departure (build-driving-audio).
 - [ ] LOD: a 12-box far version beyond ~8 km if frame time asks for it (now ~1.1 k vertices a ship).
+
+## 2026-12-17 — owner: fetch live, bundle current times as fallback
+- [x] Fjord Line live from Entur Journey Planner v3 (`Geo/Ferries/EnturFerries.cs`): one GraphQL POST per scene day (~1.5 kB,
+  header `ET-Client-Name: grandtournorway`, CORS open), cached in the GeoCache (kind `ferries`, key `entur-fjl#<date>`), applied
+  by `SeaFerries.SetFjordLine`; any failure or unexpected shape keeps the bundled table. The log says which source is in use.
+- [x] Bundled table, each line's source and check date (also in `SeaFerries.cs`):
+  - Fjord Line: Entur, checked 2026-12-16 (journeys BGO-KRS-1400, KRS-BGO-1430). Verified.
+  - Color Line Oslo–Kiel: colorline.com/kiel-oslo, checked 2026-12-16: daily 14:00 → 10:00 both ways. Verified.
+  - DFDS Oslo–Copenhagen: 16:30 departure from dfds.com's Oslo terminal page (Jan 2026 week); arrivals 10:00 / 09:45 **not verified**
+    (DFDS's timetable pages load data dynamically; the route is not on their English timetable page).
+  - Color Line Larvik–Hirtshals: crossing 3 h 45 verified on colorline.com/denmark-norway; departure times **not verified**
+    (operator timetable is dynamic).
+  - Color Line Kristiansand–Hirtshals: colorline.com still lists the route (3 h 15) on 2026-12-16, but no times could be read:
+    **still left out**; add when times are confirmed.

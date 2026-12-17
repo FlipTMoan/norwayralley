@@ -47,7 +47,7 @@ namespace Rally.World
             nextChunkCheck = Time.realtimeSinceStartup + 0.5f;
             foreach (var t in tiles.Values)
             {
-                if (!t.Built) continue;
+                if (!t.Acquired) continue;
                 List<Chunk> want = null;
                 foreach (var c in t.Chunks)
                 {
@@ -57,11 +57,19 @@ namespace Rally.World
                         if (c.Go != null) RallyObjects.Destroy(c.Go);
                         if (c.Mesh != null) RallyObjects.Destroy(c.Mesh);
                         c.Go = null; c.Mesh = null; c.Built = false; c.Feet.Clear();
+                        foreach (var f in c.Faces) Atlas.Release(f);
+                        c.Faces.Clear();
                         nextColliderUpdate = 0;
                     }
-                    else if (!c.Built && d <= ChunkRadius) (want ??= new List<Chunk>()).Add(c);
+                    else if (!c.Built && d <= ChunkRadius)
+                    {
+                        if (c.Faces.Count == 0)
+                            foreach (var post in c.Posts)
+                                foreach (var p in post.Plates) { var f = Atlas.Acquire(p.Design); if (f != null) c.Faces.Add(f); }
+                        (want ??= new List<Chunk>()).Add(c);
+                    }
                 }
-                if (want != null && t.Faces.TrueForAll(f => f.Painted) && Atlas.Settled) { StartBuild(t, want, false); StepBuild(); return true; }
+                if (want != null && want.TrueForAll(c => c.Faces.TrueForAll(f => f.Painted)) && Atlas.Settled) { StartBuild(t, want, false); StepBuild(); return true; }
             }
             return false;
         }
@@ -92,6 +100,8 @@ namespace Rally.World
             public bool Built;
             /// <summary>The mean of the posts (for <see cref="ChunkRadius"/>).</summary>
             public Utm33 Centre;
+            /// <summary>Faces this chunk holds (only with <see cref="ChunkRadius"/>: a tile then holds none, so the atlas keeps only near plates).</summary>
+            public readonly List<SignAtlas.Face> Faces = new List<SignAtlas.Face>();
             public readonly List<(float3 foot, float height, float radius)> Feet = new List<(float3, float, float)>();
         }
 
@@ -212,6 +222,8 @@ namespace Rally.World
                 if (c.Mesh != null) RallyObjects.Destroy(c.Mesh);
                 c.Go = null; c.Mesh = null; c.Built = false;
                 c.Feet.Clear();
+                foreach (var f in c.Faces) Atlas.Release(f);
+                c.Faces.Clear();
             }
             foreach (var f in t.Faces) Atlas.Release(f);
             t.Faces.Clear();
@@ -227,6 +239,7 @@ namespace Rally.World
                 double d = t.Key.RectDistance(car);
                 if (d > DropRadius * RadiusScale) { if (t.Acquired) Drop(t); continue; }
                 if (d > BuildRadius * RadiusScale || t.Acquired) continue;
+                if (ChunkRadius > 0) { t.Acquired = true; continue; }   // faces per chunk (UpdateChunks)
                 foreach (var post in t.Posts)
                     foreach (var p in post.Plates)
                     {
@@ -243,7 +256,7 @@ namespace Rally.World
             if (building != null) { StepBuild(); built = true; }   // the meshes in steps go on first
             else
                 foreach (var t in tiles.Values)
-                    if (t.Acquired && !t.Built && t.Faces.TrueForAll(f => f.Painted) && Atlas.Settled) { StartBuild(t, Near(t, car), false); StepBuild(); built = true; break; }   // one tile at a time
+                    if (ChunkRadius <= 0 && t.Acquired && !t.Built && t.Faces.TrueForAll(f => f.Painted) && Atlas.Settled) { StartBuild(t, Near(t, car), false); StepBuild(); built = true; break; }   // one tile at a time
             if (!built) built = UpdateChunks(car);
             FrameProbe.Stop(".signs.build", t0);
             t0 = FrameProbe.Start();
@@ -320,6 +333,8 @@ namespace Rally.World
         {
             faceByKey.Clear();
             foreach (var f in t.Faces) faceByKey[f.Key] = f;
+            if (chunks != null) foreach (var c in chunks) foreach (var f in c.Faces) faceByKey[f.Key] = f;
+            if (one != null) foreach (var f in one.Faces) faceByKey[f.Key] = f;
             building = t; buildIsReseat = reseat;
             buildQueue.Clear();
             if (chunks != null) foreach (var c in chunks) buildQueue.Enqueue(c);

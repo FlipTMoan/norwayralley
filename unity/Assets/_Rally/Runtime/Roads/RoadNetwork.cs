@@ -100,14 +100,19 @@ namespace Rally.Roads
         /// <summary>Half width (m) of a rail bed and of a path a bridge pier keeps off (<see cref="Bridges.PierOn"/>).</summary>
         const double RailHalf = 2.5, PathHalf = 1.25;
 
-        /// <summary>A way lying on another over at least this share of its length is a second mapping of it (<see cref="DuplicateWays"/>).</summary>
-        public const double DuplicateShare = 0.9;
+        /// <summary>A way lying on another over more than this share of its length is a second mapping of it (<see cref="DuplicateWays"/>; owner 2026-12-16, was 0.9).</summary>
+        public const double DuplicateShare = 0.5;
+        /// <summary>... and over more than this length (m) (owner 2026-12-16).</summary>
+        public const double DuplicateMinRun = 10;
+        /// <summary>Spacing (m) of the samples along a way in <see cref="DuplicateWays"/>.</summary>
+        const double DuplicateStep = 5;
 
         /// <summary>
-        /// Roads mapped twice in OSM (owner 2026-12-14, "draw one, log the other"; Ålesund Rv 658 by the tunnel): (way, the way it lies on)
-        /// for every drivable way, not a <c>*_link</c>, whose points every 5 m lie for <see cref="DuplicateShare"/> of its length closer than the mean half
-        /// width (the two overlap by more than half their width; Rv 658 in Ellingsøytunnelen: two one-way ways 4 m apart) to a longer (or, as long, lower-id) way of the same layer (bridge, tunnel) running the same way (±10°). A link merging
-        /// into its carriageway is not one.
+        /// Roads mapped twice in OSM (owner 2026-12-14, "draw one, log the other"; Ålesund Rv 658 by the tunnel; 50 % rule owner 2026-12-16):
+        /// (way, the way it lies on) for every drivable way, not a <c>*_link</c>, whose points every 5 m lie for more than
+        /// <see cref="DuplicateShare"/> of its length, and over more than <see cref="DuplicateMinRun"/>, within the band (half width) of a
+        /// longer (or, as long, lower-id) way of the same layer (bridge, tunnel) running the same way (±10°). A link merging into its
+        /// carriageway is not one, nor a paired carriageway (both one-way, travelling in opposite directions).
         /// </summary>
         public static List<(long dup, long of)> DuplicateWays(List<RoadWay> ways)
         {
@@ -134,11 +139,11 @@ namespace Rally.Roads
             }
             foreach (var w in ways)
             {
-                if (!Eligible(w) || len[w.Id] < 20) continue;
+                if (!Eligible(w) || len[w.Id] <= DuplicateMinRun) continue;
                 var pts = new List<double2>(w.Nodes.Count); foreach (var p in w.Nodes) pts.Add(new double2(p.E, p.N));
-                var samples = ProfileGrader.ResampleEven(pts, 5);
+                var samples = ProfileGrader.ResampleEven(pts, DuplicateStep);
+                int sw = TravelSign(w);
                 var hits = new Dictionary<long, int>(LongKeys.Comparer); var byId = new Dictionary<long, RoadWay>(LongKeys.Comparer);
-                double half = ProfileGrader.LaneSpecFor(w.Tags).Value.Half;
                 for (int k = 0; k < samples.Count; k++)
                 {
                     var p = samples[k];
@@ -154,15 +159,28 @@ namespace Rally.Roads
                         var ab = b - a; double l2 = math.lengthsq(ab); if (l2 < 1e-6) continue;
                         double t = math.saturate(math.dot(p - a, ab) / l2);
                         double oh = ProfileGrader.LaneSpecFor(o.Tags).Value.Half;
-                        if (math.distance(p, a + t * ab) > (half + oh) / 2) continue;   // more than half the width on each other
-                        if (math.abs(math.dot(dir, ab / math.sqrt(l2))) < math.cos(math.radians(10))) continue;
+                        if (math.distance(p, a + t * ab) > oh) continue;   // within the other way's band
+                        double along = math.dot(dir, ab / math.sqrt(l2));
+                        if (math.abs(along) < math.cos(math.radians(10))) continue;
+                        int so = TravelSign(o);
+                        if (sw != 0 && so != 0 && along * sw * so < 0) continue;   // a paired carriageway: one-way in opposite directions
                         seen.Add(o.Id); hits[o.Id] = (hits.TryGetValue(o.Id, out var c) ? c : 0) + 1; byId[o.Id] = o;
                     }
                 }
                 foreach (var kv in hits)
-                    if (kv.Value >= DuplicateShare * samples.Count) { result.Add((w.Id, kv.Key)); break; }
+                    if (kv.Value > DuplicateShare * samples.Count && kv.Value * len[w.Id] / samples.Count > DuplicateMinRun) { result.Add((w.Id, kv.Key)); break; }
             }
             return result;
+        }
+
+        /// <summary>+1 one-way along the node order, -1 against it (<c>oneway=-1</c>), 0 two-way (motorways and roundabouts are one-way unless tagged otherwise).</summary>
+        static int TravelSign(RoadWay w)
+        {
+            var o = w.Tag("oneway");
+            if (o == "-1" || o == "reverse") return -1;
+            if (o == "yes" || o == "true" || o == "1") return 1;
+            if (o == "no") return 0;
+            return w.Tag("highway") == "motorway" || w.Tag("junction") == "roundabout" ? 1 : 0;
         }
 
         /// <summary>

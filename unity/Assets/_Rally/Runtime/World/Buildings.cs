@@ -45,6 +45,8 @@ namespace Rally.World
         public Mesh PoleMesh, PoleCollider;
         public int PolesWanted;
         public int Count;
+        /// <summary>Footprints left out because a wall stands on a drivable road's carriageway or shoulder (<see cref="Buildings.OnRoadBand"/>).</summary>
+        public int OnRoadDropped;
         /// <summary>The tile's stave churches (<see cref="Buildings.StaveChurchMeshes"/>): drawn with their own LODs, not in <see cref="Mesh"/>.</summary>
         public readonly List<StaveChurchPiece> StaveChurches = new List<StaveChurchPiece>();
         /// <summary>The tile's landmarks (<see cref="Buildings.LandmarkMeshes"/>, plan_20261214_landmarks): their own LODs, not in <see cref="Mesh"/>.</summary>
@@ -323,6 +325,8 @@ namespace Rally.World
                 // The plinth reaches the lowest ground drawn under the walls (owner 2026-12-16: a barn by Nupsveien hung half in the air):
                 // the natural ground round the ring and a road's cut or ditch beside it, not one slope read at the centre (that was the
                 // carved grid's, flat on a road's band).
+                // No house on a road (owner 2026-12-16): a wall on a drivable road's carriageway or shoulder, at grade, drops the house.
+                if (OnRoadBand(ring, origin, roads)) { set.OnRoadDropped++; continue; }
                 float low = GroundUnderRing(ring, origin, ground, roads);
                 float sink = math.max(0.4f + s * math.max(length, width) * 0.5f, h - low + 0.4f);   // foundations reach the downhill ground
                 var wall = Hex(HouseStyles.WallRgb(style));
@@ -473,6 +477,34 @@ namespace Rally.World
                 }
             }
             done(set);
+        }
+
+        /// <summary>A footprint may graze a road's band by this much (width noise in the data) and stay.</summary>
+        public const float RoadGrazeM = 0.3f;
+
+        /// <summary>
+        /// Whether a footprint (<paramref name="ring"/> in metres from <paramref name="origin"/>, sampled every metre round it) stands on a road
+        /// a car may use: within its flat band (carriageway and shoulder) less <see cref="RoadGrazeM"/>. Only roads on the ground count: a deck
+        /// over the house or a tube under it is not an overlap; pedestrian streets and busways (<see cref="IDrivableRoads"/>) are not drivable.
+        /// </summary>
+        public static bool OnRoadBand(IReadOnlyList<float2> ring, Utm33 origin, IRoadQuery roads)
+        {
+            if (roads == null) return false;
+            var drivable = roads as IDrivableRoads;
+            for (int i = 0; i < ring.Count; i++)
+            {
+                float2 a = ring[i], b = ring[(i + 1) % ring.Count];
+                int n = math.max(1, (int)math.ceil(math.distance(a, b)));
+                for (int k = 0; k < n; k++)
+                {
+                    var p = origin + (double2)math.lerp(a, b, k / (float)n);
+                    if (!roads.Nearest(p, 30, RoadLayer.Ground, out var hit) || hit.Tunnel || hit.Bridge) continue;
+                    if (hit.Distance >= RoadConstants.FlatHalf(hit.Half) - RoadGrazeM) continue;
+                    if (drivable != null && !drivable.CarWay(hit.Id)) continue;
+                    return true;
+                }
+            }
+            return false;
         }
 
         /// <summary>Ring samples of <see cref="GroundUnderRing"/> are at most this far apart (m).</summary>

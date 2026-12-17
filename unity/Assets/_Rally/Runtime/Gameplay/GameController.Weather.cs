@@ -73,7 +73,17 @@ namespace Rally.Gameplay
             var view = Sky.GetComponent<SeaFerryView>();
             if (view == null) view = Sky.gameObject.AddComponent<SeaFerryView>();
             view.Off = !string.IsNullOrEmpty(query) && Array.IndexOf(query.TrimStart('?').Split('&'), "ferries=0") >= 0;
+            // Fjord Line's times live from Entur for the scene's day (cached per day); the bundled table until then or on failure.
+            var day = OsloTime.ToLocal(Sky.Utc).Date;
+            if (view.Off || day == ferriesDay) return;
+            ferriesDay = day;
+            if (fakeSources) { RallyLog.Info("ferries: Fjord Line times from the " + SeaFerries.FjordLineSource + " (no live sources)"); return; }
+            _ = LoadFerries(day);
         }
+
+        DateTime ferriesDay;
+
+        async Task LoadFerries(DateTime day) => RallyLog.Info(await EnturFerries.Load(cache, day, CancellationToken.None));
 
         /// <summary>The debug window's ferries line (Presentation/SeaFerryView).</summary>
         string FerriesDebug() => Sky != null && Sky.TryGetComponent<SeaFerryView>(out var v) ? v.Describe() : "";

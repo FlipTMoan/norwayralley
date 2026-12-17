@@ -27,7 +27,7 @@ namespace Rally.Editor
         static void FloatAudit()
         {
             var roads = world.Roads;
-            int houses = 0, floats = 0, onRoad = 0; float worst = 0; string worstAt = "-";
+            int houses = 0, floats = 0, onRoad = 0, dropped = 0, keptOnRoad = 0; float worst = 0; string worstAt = "-";
             // The steep / cliff class (owner 2026-12-16, Lofoten): ground relief round the footprint > SteepRelief m or > SteepSlope of its size.
             int steep = 0, steepFloats = 0, tall = 0, steepTall = 0, sunk = 0, steepSunk = 0; float tallest = 0; string tallestAt = "-";
             double2 spot = default; bool hasSpot = false;
@@ -44,13 +44,21 @@ namespace Rally.Editor
                 if (key.Kind != TileKind.Coarse || !t.HasHeights) continue;
                 var set = world.BuildingsAt(key.Origin + new double2(key.SizeM / 2, key.SizeM / 2));
                 if (set == null) continue;
+                dropped += set.OnRoadDropped;
                 for (int h = 0; h < set.Boxes.Count && h < set.Plinths.Count; h++)
                 {
                     float foot = set.Plinths[h];
-                    if (float.IsNaN(foot)) continue;
                     var c = set.Boxes[h].Centre; var ring = set.Rings[h];
+                    // On a road (owner 2026-12-16: none may be): the same test the build applies. Landmarks and stave churches are never
+                    // dropped: listed, the road is probably wrong there.
+                    bool road = Buildings.OnRoadBand(ring, new Utm33(c.x, c.y), roads);
+                    if (float.IsNaN(foot))
+                    {
+                        if (road && ring.Length > 0) { var kl = Proj.ToLatLon(new Utm33(c.x, c.y)); keptOnRoad++; sb.Append(FormattableString.Invariant($"landmark-on-road {kl.Lat:0.000000},{kl.Lon:0.000000} {set.Styles[h].Kind}\n")); }
+                        continue;
+                    }
                     houses++;
-                    float gap = float.NegativeInfinity; double2 gapAt = c; bool road = false;
+                    float gap = float.NegativeInfinity; double2 gapAt = c;
                     float lo = float.PositiveInfinity, hi = float.NegativeInfinity, floor = h < set.Floors.Count ? set.Floors[h] : float.NaN;
                     for (int i = 0; i < ring.Length; i++)
                     {
@@ -64,10 +72,9 @@ namespace Rally.Editor
                             if (float.IsNaN(drawn)) continue;
                             if (foot - drawn > gap) { gap = foot - drawn; gapAt = q; }
                             lo = math.min(lo, drawn); hi = math.max(hi, drawn);
-                            if (!road && roads != null && roads.Nearest(p, 20, RoadLayer.Ground, out var g) && g.Distance < RoadConstants.FlatHalf(g.Half)) road = true;
                         }
                     }
-                    if (road) onRoad++;
+                    if (road) { onRoad++; var ol = Proj.ToLatLon(new Utm33(c.x, c.y)); sb.Append(FormattableString.Invariant($"on-road {ol.Lat:0.000000},{ol.Lon:0.000000} {set.Styles[h].Kind}\n")); }
                     var box = set.Boxes[h];
                     float relief = hi - lo, size = 2 * math.max(box.HalfLength, box.HalfWidth);
                     bool isSteep = relief > SteepRelief || relief > SteepSlope * size;
@@ -96,7 +103,7 @@ namespace Rally.Editor
                     sb.Append(FormattableString.Invariant($"float {at} gap {gap:0.00} m foot {foot:0.0} natural {nat:0.0} drawn {drawnAt:0.0} {set.Styles[h].Kind}{(road ? " on-road" : "")}{(isSteep ? FormattableString.Invariant($" steep relief {relief:0.0}") : "")}{near}\n"));
                 }
             }
-            string head = FormattableString.Invariant($"# float audit: houses {houses}, floating {floats} (plinth foot > {FloatGap} m over the drawn ground), worst {worst:0.00} m at {worstAt}; on a road's flat band {onRoad}\n")
+            string head = FormattableString.Invariant($"# float audit: houses {houses}, floating {floats} (plinth foot > {FloatGap} m over the drawn ground), worst {worst:0.00} m at {worstAt}; on a road (carriageway or shoulder, > {Buildings.RoadGrazeM} m) {onRoad}, dropped as on a road {dropped}, landmarks / stave churches on a road (kept) {keptOnRoad}\n")
                 + FormattableString.Invariant($"# steep: houses {steep} (ring relief > {SteepRelief} m or > {SteepSlope * 100} % of the size), floating {steepFloats}; foundation wall > {TallFoundation} m: {tall} ({steepTall} steep), tallest {tallest:0.0} m at {tallestAt}; walls sunk > {SunkWall} m: {sunk} ({steepSunk} steep)\n");
             Debug.Log("PreviewShots float: " + head.Trim());
             File.WriteAllText(Path.Combine(outDir, "float.txt"), head + sb);

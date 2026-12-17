@@ -524,7 +524,8 @@
       productName: {{{ JSON.stringify(PRODUCT_NAME) }}},
       productVersion: {{{ JSON.stringify(PRODUCT_VERSION) }}},
       matchWebGLToCanvasSize: true,
-      devicePixelRatio: Math.min(window.devicePixelRatio || 1, 2),
+      // iPhone / iPad: 1.5 × (the camera's colour, depth and edge buffers are per pixel; ~0.1 GB less at 2 ×, iPhone 2026-12-17).
+      devicePixelRatio: Math.min(window.devicePixelRatio || 1, /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1) ? 1.5 : 2),
     };
 
     // Full-window canvas that follows the window (and phone rotation).

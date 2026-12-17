@@ -7,8 +7,10 @@ the same kind. Agents add a row when they take a spot report.
 Status: **fixed**, **open**, **in progress**, **data** (needs a data re-bake).
 
 The general rules are indexed in `.claude/skills/README.md` "Rendering rules index" with their canonical skill. The crossing audit
-counts (PIER_ON_ROAD, BLOCKED_BY_BRIDGE, TUBE_GAP, TREE_IN_TUBE, CROWN, MISSING_SEP, ROAD_ON_ROAD) come from a scratch tool
-(`PreviewTunnels.cs` CrossAudit, plan_20261214_tunnels_audit), not from `unity/Assets/_Rally/Editor`.
+counts (PIER_ON_ROAD, BLOCKED_BY_BRIDGE, TUBE_GAP, TREE_IN_TUBE, CROWN, MISSING_SEP, ROAD_ON_ROAD, ...) come from
+`PreviewShots -previewTunnels` (`unity/Assets/_Rally/Editor/PreviewTunnels.cs`, in the project since 2026-12-16), the solids count
+from `-previewSolids`, the near-duplicates from `-previewDupes`. `unity/Tools/surveys.sh spots` runs `-previewAll` at every spot
+in this file (first column), `surveys.sh areas` in the 13 standard areas.
 
 ## Bridges
 
@@ -72,3 +74,9 @@ counts (PIER_ON_ROAD, BLOCKED_BY_BRIDGE, TUBE_GAP, TREE_IN_TUBE, CROWN, MISSING_
 | 68.82363, 16.41861 | Nupsveien | House hung in the air | The plinth reaches the lowest ground round the footprint, including the road's ditch and cut | `-previewFloat`; `HouseSiteTests` | fixed |
 | 67.88756, 13.00191 | E10 Moskenesveien, Lofoten (OSM 163027577, 163027581) | Two houses on a 6 m drop to the road: no gap, but a 6 m bare foundation box drawn with board relief, read as floating | The foundation reaches the lowest ground (also the coarse grid's nodes round each ring point: the cliff foot between samples); below 1 m it is drawn as a natural stone wall, never boards | `-previewFloat` steep class (gap, wall > 3 m, sunk); `PlinthReachesTheCliffFootBetweenGridNodes` | fixed |
 | — | All areas | Houses with walls on a road (233–719 per area) | Owner to decide: remove, trim or leave | `-previewFloat` on-road count | open |
+
+## International ferries (2026-12-17)
+
+| Lat, lon | Place | What was wrong | General rule | Guarded by | Status |
+|---|---|---|---|---|---|
+| 59.9085, 10.7093 → 59.6758, 10.6153 → 58.14, 7.99 → 60.39, 5.31 | Ferry lanes: Oslo Hjortneskaia / Vippetangen down the Oslofjord (Drøbak sound), Larvik, Kristiansand, Bergen–Risavika | New: ferries must stay on water, dock at the real quays, never meet | A lane keeps ≥ ~150 m from land in DTM 10 (narrow sounds: starboard offset ≤ 40 % of the room), bow at the quay between arrival and departure, ships ≥ 100 m apart hull to hull; times from the clock alone | `SeaFerriesTests` (quay at every call, keep apart, Entur answer); renders `ferries-shots.sh` Oslo 13:55 / 16:40, Kristiansand 14:20 | guarded |

@@ -40,8 +40,11 @@ Pylons, bridge legs / piers / abutments, lamp and sign posts, signal and camera 
 solid never stand on a drivable surface or its shoulder (`RoadConstants.FlatHalf`, junction and area polygons included). Every
 placer checks the drawn road + shoulder and moves or drops the object; bridge piers run parallel to the road below
 (`Bridges.PierOn`); no kerb or rail where a deck stands on another road (`BridgeMesh` OnOtherRoad). Survey: the crossing audit's
-PIER_ON_ROAD / BLOCKED_BY_BRIDGE and the solids count must be 0. Houses whose walls touch a road are counted but not yet
-removed (owner to decide, `tasks/test_spots.md` Buildings).
+PIER_ON_ROAD / BLOCKED_BY_BRIDGE and the solids count must be 0. Houses (owner decision 2026-12-16): a building whose footprint
+reaches a drivable road's carriageway or shoulder by more than 0.3 m (`Buildings.OnRoadBand`, ring sampled every metre, roads on
+the ground only: a deck over it or a tube under it is no overlap; pedestrian streets and busways are not drivable) is not drawn and
+has no collider. Canopies and covered roads keep their own rule; landmarks and stave churches are never dropped, the survey lists
+them (the road is probably wrong). Survey: `-previewFloat` "on a road" must be 0.
 
 ## No duplicate objects (owner rule, 2026-12-14)
 

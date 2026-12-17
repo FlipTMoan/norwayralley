@@ -49,6 +49,7 @@ namespace Rally.Gameplay
             if (roads != null) roads.KeepIdle = phoneBudget ? 0 : RoadGraph.KeepNetworks;
             if (signs != null) { signs.RadiusScale = phoneBudget ? SignScale : 1; signs.ChunkRadius = phoneBudget ? SignChunkRadius : 0; }
             RibbonMesh.KeepScratch = phoneBudget ? 0 : 2;
+            BundleSource.CellsKept = phoneBudget ? 8 : BundleSource.MaxCells;
             if (roadRegions != null) roadRegions.KeepRegions = phoneBudget ? 6 : RoadRegions.Keep;
             if (safeStart) Say("SAFE START: THE LAST START STOPPED, SO LESS OF THE WORLD IS LOADED", 10f);
         }

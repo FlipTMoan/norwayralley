@@ -910,7 +910,7 @@ A → B, 32 deep, 64 rock, 128 stream (no claim). Pads and junction kerb lines c
 phase 2. The switch `RoadBody.Ditch` (Off / Shallow (default) / Deep) is read from `&ditch=` in the browser (`RoadGraph`'s static
 constructor) and `-previewDitch` / `-previewDitchAB` in the editor. Survey: `PreviewShots -previewEmbank` (terrain above the
 asphalt, slope roughness, toe wander, fill / cut, mound, vertical curves against N100 floors (`Core/ProfileCurvature`), carve time
-per tile, managed heap; on the compute path a CPU-vs-GPU carve parity check). Not done yet: the 3 % cross slope, guardrails on high
+per tile, managed heap; on the compute path a CPU-vs-GPU carve parity check). Flat across by owner decision (2026-12-16: no crown, roundabouts flat). Not done yet: guardrails on high
 fills, junction / pad bodies, the gravel edge strip (plan Phases 2–3).
 
 ### Unity junction clusters as one surface (2026-11-28)

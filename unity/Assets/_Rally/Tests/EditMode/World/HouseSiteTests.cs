@@ -15,14 +15,14 @@ namespace Rally.Tests.World
     public class HouseSiteTests
     {
         /// <summary>One straight road along N = <see cref="N"/>, carriageway half <see cref="Half"/>, graded at <see cref="Y"/>.</summary>
-        sealed class Road : IRoadQuery
+        sealed class Road : IRoadQuery, IDrivableRoads
         {
-            public double N = 1000; public float Half = 3f, Y = 5f;
+            public double N = 1000; public float Half = 3f, Y = 5f; public bool Bridge, Car = true;
             public int Version => 0;
             public bool Nearest(Utm33 p, double limit, out RoadHit hit)
             {
                 double d = math.abs(p.N - N);
-                hit = new RoadHit { Distance = d, Point = new double2(p.E, N), Tangent = new double2(1, 0), Half = Half, RoadY = Y };
+                hit = new RoadHit { Distance = d, Point = new double2(p.E, N), Tangent = new double2(1, 0), Half = Half, RoadY = Y, Bridge = Bridge };
                 return d <= limit;
             }
             public bool Nearest(Utm33 p, double limit, RoadLayer layer, out RoadHit hit) => Nearest(p, limit, out hit);
@@ -33,6 +33,8 @@ namespace Rally.Tests.World
             public void CollectCarveSegments(Bounds25833 b, Utm33 origin, List<CarveSegment> output) { }
             public void PointsNear(Utm33 p, double radius, List<Utm33> output) { }
             public double CellSize => 48;
+            public bool CarWay(long way) => Car;
+            public bool PatchAt(Utm33 p, out bool closedToCars) { closedToCars = false; return false; }
         }
 
         static BuildingSet Build(System.Func<Utm33, float> ground, IRoadQuery roads, double e0, double n0, double w = 12, double d = 8)
@@ -76,6 +78,19 @@ namespace Rally.Tests.World
             Assert.AreEqual(1, set.Count);
             Assert.LessOrEqual(set.Plinths[0], 12f - 0.3f, "down to the cliff's foot");
             Assert.AreEqual(20f, set.Floors[0], 1e-3f, "the floor stays on the bench");
+        }
+
+        [Test]
+        public void NoHouseOnARoadBand()
+        {
+            // Road half 3 m, shoulder 1 m: the band reaches 4 m from the centre line. Houses 12 × 10 m, centres 8 m or more away.
+            var road = new Road();
+            var on = Build(_ => 10f, road, 500, road.N + 3.0, 12, 10);
+            Assert.AreEqual(0, on.Count, "a wall 1 m into the band: not built");
+            Assert.AreEqual(1, on.OnRoadDropped);
+            Assert.AreEqual(1, Build(_ => 10f, road, 500, road.N + 3.8, 12, 10).Count, "a 0.2 m graze (width noise): kept");
+            Assert.AreEqual(1, Build(_ => 10f, new Road { Bridge = true }, 500, road.N + 3.0, 12, 10).Count, "a deck over it is not an overlap");
+            Assert.AreEqual(1, Build(_ => 10f, new Road { Car = false }, 500, road.N + 3.0, 12, 10).Count, "a pedestrian street is not a drivable road");
         }
     }
 }

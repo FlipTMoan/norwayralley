@@ -106,5 +106,30 @@ namespace Rally.Tests.Edit.Core
             }
             Assert.AreEqual(60000, prev, 1e-6);
         }
+
+        /// <summary>Entur's answer for 2026-12-17 (Journey Planner v3, FJL:Line:BGO-KRS and KRS-BGO), as fetched 2026-12-16.</summary>
+        const string EnturDay = "{\"data\":{\"serviceJourneys\":[{\"id\":\"FJL:ServiceJourney:KRS-BGO-1430\",\"passingTimes\":[{\"quay\":{\"stopPlace\":{\"id\":\"NSR:StopPlace:57959\"}},\"arrival\":{\"time\":\"14:30:00\",\"dayOffset\":0},\"departure\":{\"time\":\"14:30:00\",\"dayOffset\":0}},{\"quay\":{\"stopPlace\":{\"id\":\"NSR:StopPlace:63632\"}},\"arrival\":{\"time\":\"18:15:00\",\"dayOffset\":0},\"departure\":{\"time\":\"19:15:00\",\"dayOffset\":0}},{\"quay\":{\"stopPlace\":{\"id\":\"NSR:StopPlace:57959\"}},\"arrival\":{\"time\":\"23:00:00\",\"dayOffset\":0},\"departure\":{\"time\":\"23:15:00\",\"dayOffset\":0}},{\"quay\":{\"stopPlace\":{\"id\":\"NSR:StopPlace:62026\"}},\"arrival\":{\"time\":\"07:00:00\",\"dayOffset\":1},\"departure\":{\"time\":\"07:30:00\",\"dayOffset\":1}},{\"quay\":{\"stopPlace\":{\"id\":\"NSR:StopPlace:64572\"}},\"arrival\":{\"time\":\"13:00:00\",\"dayOffset\":1},\"departure\":{\"time\":\"13:00:00\",\"dayOffset\":1}}]},{\"id\":\"FJL:ServiceJourney:BGO-KRS-1400\",\"passingTimes\":[{\"quay\":{\"stopPlace\":{\"id\":\"NSR:StopPlace:64572\"}},\"arrival\":{\"time\":\"14:00:00\",\"dayOffset\":0},\"departure\":{\"time\":\"14:00:00\",\"dayOffset\":0}},{\"quay\":{\"stopPlace\":{\"id\":\"NSR:StopPlace:62026\"}},\"arrival\":{\"time\":\"19:30:00\",\"dayOffset\":0},\"departure\":{\"time\":\"20:30:00\",\"dayOffset\":0}},{\"quay\":{\"stopPlace\":{\"id\":\"NSR:StopPlace:63632\"}},\"arrival\":{\"time\":\"08:00:00\",\"dayOffset\":1},\"departure\":{\"time\":\"09:30:00\",\"dayOffset\":1}},{\"quay\":{\"stopPlace\":{\"id\":\"NSR:StopPlace:57959\"}},\"arrival\":{\"time\":\"13:25:00\",\"dayOffset\":1},\"departure\":{\"time\":\"13:25:00\",\"dayOffset\":1}}]}]}}";
+
+        [Test]
+        public void EnturAnswerGivesTheBundledRotation()
+        {
+            try
+            {
+                double t0 = AirTraffic.Seconds(new DateTime(2026, 12, 16, 0, 0, 0, DateTimeKind.Utc));
+                var before = new ShipPose[200];
+                for (int k = 0; k < before.Length; k++) before[k] = SeaFerries.Pose(6 + k % 2, t0 + k * 1777);
+                Assert.IsTrue(Rally.Geo.EnturFerries.Apply(EnturDay, "test"), "the live answer fits");
+                Assert.AreEqual("test", SeaFerries.FjordLineSource);
+                for (int k = 0; k < before.Length; k++)
+                {
+                    var p = SeaFerries.Pose(6 + k % 2, t0 + k * 1777);
+                    Assert.AreEqual(before[k].Pos.E, p.Pos.E, 0.01); Assert.AreEqual(before[k].Pos.N, p.Pos.N, 0.01);
+                }
+                Assert.IsFalse(Rally.Geo.EnturFerries.Apply("{\"data\":{\"serviceJourneys\":[]}}", "empty"));
+                Assert.IsFalse(Rally.Geo.EnturFerries.Apply("not json", "bad"));
+                Assert.AreEqual("test", SeaFerries.FjordLineSource, "a bad answer changes nothing");
+            }
+            finally { SeaFerries.ResetFjordLine(); }
+        }
     }
 }

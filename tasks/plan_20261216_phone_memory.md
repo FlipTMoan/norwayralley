@@ -26,3 +26,10 @@ so build peaks/fragmentation are ~0.4 GB and live data ~1.1–1.4 GB. Rings 0.25
 so a car cannot be placed in or drive into a house before its collider; colliders at a jump of >100 m are now added at once.
 Desktop before/after render pair (chase + seat, Oslo start, 13:00 clear): identical (scratchpad iphone/dk_pair.jpg).
 Not done: road graph Seg/patch objects to arrays, bundle JSON dicts.
+
+Round 4 (2026-12-17): sign faces per chunk on phones (6 atlas pages of 21 MB CPU + GPU each -> 1), bundle cells 8 on phones,
+iOS canvas dpr 1.5: 1.26 GB (414 standing), 1.30 (390), 1.26 (414 driving); a second run 1.36/1.37/1.30. One region network
+build at a time on phones made no difference (reverted). Census: road graph 191 MB, scenery 35, bundle 23, median 9 of ~600 MB
+managed in use; ~300 MB not reached from the game's fields or Rally statics (delegate targets, other MonoBehaviours, pending
+tasks) - next: census through delegates (excluding the game) and every MonoBehaviour. Cut 1 (Seg/patch arrays) would save
+~20-30 MB at most now: not done.
