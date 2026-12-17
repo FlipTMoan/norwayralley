@@ -48,10 +48,17 @@ namespace Rally.Actors
     {
         public const float SampleStep = 25f;   // m along the route between samples
         public const float MinGap = 150f;      // m between two moose
-        /// <summary>Moose per km of wildlife stretch per unit of density (GameController.ActorDensity 2: one every ~330 m on average).</summary>
-        public const float ZoneDensity = 1.5f;
-        /// <summary>Muskox herds per km inside the Dovrefjell range per unit of density (density 2: one every ~1.4 km on average).</summary>
-        public const float MuskoxDensity = 0.35f;
+        /// <summary>
+        /// Moose per km of wildlife stretch per unit of density (GameController.ActorDensity 2: one per ~20 km of stretch). Owner
+        /// 2026-12-17: "A typical 2 hour ride would show 1-2" on Dovrefjell, where 21 % of the E6 lies on a stretch: ~1.2 per 100 km
+        /// there, fewer where the road has fewer stretches (tasks/plan_20261217_animal_rates.md).
+        /// </summary>
+        public const float ZoneDensity = 0.025f;
+        /// <summary>
+        /// Muskox herds per km inside the Dovrefjell range per unit of density (density 2: one per ~500 km inside it, so about one
+        /// E6 crossing in ten meets a herd). Owner 2026-12-17: muskox are "even more rare than moose".
+        /// </summary>
+        public const float MuskoxDensity = 0.001f;
         public const float MuskoxMinGap = 500f;
 
         /// <summary>

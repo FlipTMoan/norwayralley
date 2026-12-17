@@ -130,14 +130,15 @@ namespace Rally.Tests.Edit.Gameplay
             Assert.Greater(both.Count, 0, "the two drives share road");
             var when = new WildTime(new DateTime(2027, 1, 15, 12, 0, 0), 5.0);
             WildSite Karasjok(float s) => new WildSite(69.47, 25.51, 130f);
+            float dense = 2f * 30f / WildlifeRules.ReindeerFinnmarkPer100Km;   // 30 herds per 100 km: enough to compare
             foreach (var k in both)
             {
                 FreeSector x = north[k], y = south[k];
                 Assert.AreEqual(x.Seed, y.Seed); Assert.AreEqual(x.Index, y.Index);
                 Assert.AreEqual(x.S0, y.S0, 1e-3); Assert.AreEqual(x.S1, y.S1, 1e-3);
                 Assert.AreEqual(Mid(x).y, Mid(y).y, 1e-3, "the same piece of road");
-                var px = WildlifeRules.Plan(x.Seed, x.Index, x.PlanFrom, x.PlanTo, Karasjok, when, 2f);
-                var py = WildlifeRules.Plan(y.Seed, y.Index, y.PlanFrom, y.PlanTo, Karasjok, when, 2f);
+                var px = WildlifeRules.Plan(x.Seed, x.Index, x.PlanFrom, x.PlanTo, Karasjok, when, dense);
+                var py = WildlifeRules.Plan(y.Seed, y.Index, y.PlanFrom, y.PlanTo, Karasjok, when, dense);
                 Assert.AreEqual(px.Count, py.Count);
                 for (int i = 0; i < px.Count; i++) { Assert.AreEqual(px[i].S, py[i].S); Assert.AreEqual(px[i].Move, py[i].Move); Assert.AreEqual(px[i].Side, py[i].Side); }
             }
@@ -169,20 +170,23 @@ namespace Rally.Tests.Edit.Gameplay
 
             var winter = new WildTime(new DateTime(2027, 1, 15, 12, 0, 0), 5.0);
             WildSite Finnmark(float s) => new WildSite(69.47, 25.51, 130f);
+            // Counted at the densities of the old rates (30 reindeer herds per 100 km, 3 moose and 0.7 muskox herds per km) so there
+            // are enough to compare; the real rates are far lower (owner 2026-12-17, WildlifeRateTests) and scale with the density.
+            float herdDense = 2f * 30f / WildlifeRules.ReindeerFinnmarkPer100Km, mooseDense = 3f / SpawnRules.ZoneDensity, muskoxDense = 0.7f / SpawnRules.MuskoxDensity;
             int freeHerds = 0, freeMoose = 0, freeMuskox = 0;
             foreach (var s in sectors.Values)
             {
-                freeHerds += WildlifeRules.Plan(s.Seed, s.Index, s.PlanFrom, s.PlanTo, Finnmark, winter, 2f).Count(p => p.Kind == ActorKind.Reindeer && p.Member == 0);
-                freeMoose += SpawnRules.Plan(s.Seed, s.Index, s.PlanFrom, s.PlanTo, _ => true, 2f).Count;
-                freeMuskox += SpawnRules.PlanMuskox(s.Seed, s.Index, s.PlanFrom, s.PlanTo, _ => true, 2f).Count(p => p.Member == 0);
+                freeHerds += WildlifeRules.Plan(s.Seed, s.Index, s.PlanFrom, s.PlanTo, Finnmark, winter, herdDense).Count(p => p.Kind == ActorKind.Reindeer && p.Member == 0);
+                freeMoose += SpawnRules.Plan(s.Seed, s.Index, s.PlanFrom, s.PlanTo, _ => true, mooseDense).Count;
+                freeMuskox += SpawnRules.PlanMuskox(s.Seed, s.Index, s.PlanFrom, s.PlanTo, _ => true, muskoxDense).Count(p => p.Member == 0);
             }
             float stageHerds = 0, stageMoose = 0, stageMuskox = 0;
             ulong[] stageSeeds = { 1, 0xC0FFEE, 0xBEEF, 77, 0x5EED };
             foreach (var seed in stageSeeds)
             {
-                stageHerds += WildlifeRules.Plan(seed, 0, 0, (float)(links * piece), Finnmark, winter, 2f).Count(p => p.Kind == ActorKind.Reindeer && p.Member == 0);
-                stageMoose += SpawnRules.Plan(seed, 0, 0, (float)(links * piece), _ => true, 2f).Count;
-                stageMuskox += SpawnRules.PlanMuskox(seed, 0, 0, (float)(links * piece), _ => true, 2f).Count(p => p.Member == 0);
+                stageHerds += WildlifeRules.Plan(seed, 0, 0, (float)(links * piece), Finnmark, winter, herdDense).Count(p => p.Kind == ActorKind.Reindeer && p.Member == 0);
+                stageMoose += SpawnRules.Plan(seed, 0, 0, (float)(links * piece), _ => true, mooseDense).Count;
+                stageMuskox += SpawnRules.PlanMuskox(seed, 0, 0, (float)(links * piece), _ => true, muskoxDense).Count(p => p.Member == 0);
             }
             stageHerds /= stageSeeds.Length; stageMoose /= stageSeeds.Length; stageMuskox /= stageSeeds.Length;
             string report = $"per 100 km: reindeer herds free {freeHerds / 10f:0.0} stage {stageHerds / 10f:0.0}, moose free {freeMoose / 10f:0.0} stage {stageMoose / 10f:0.0}, muskox herds free {freeMuskox / 10f:0.0} stage {stageMuskox / 10f:0.0}";

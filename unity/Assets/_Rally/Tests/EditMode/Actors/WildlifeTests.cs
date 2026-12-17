@@ -19,6 +19,11 @@ namespace Rally.Tests.Edit.Actors
         /// <summary>These tests pin the hand-drawn areas (the bundle's official ones: WildlifeDataTests).</summary>
         [SetUp] public void HandDrawnAreas() => WildlifeAreas.Data = null;
 
+        // Densities that plan as many animals as these tests were written for (30 reindeer herds, 1.2 bears per 100 km at
+        // density 2): the real rates are far lower (owner 2026-12-17; WildlifeRateTests), and the hazard scales with the density.
+        static float ReindeerDense => 2f * 30f / WildlifeRules.ReindeerFinnmarkPer100Km;
+        static float BearDense => 2f * 1.2f / WildlifeRules.BearPer100Km;
+
         // ---- areas ----------------------------------------------------------------------------------------------
 
         [Test]
@@ -128,35 +133,36 @@ namespace Rally.Tests.Edit.Actors
             var karasjok = new WildSite(69.47, 25.51, 130f);
             int all = 0, red = 0;
             for (int sector = 0; sector < 60; sector++)
-                foreach (var p in WildlifeRules.Plan(9, sector, 0, 100000, _ => karasjok, Day(December), 2f))
+                foreach (var p in WildlifeRules.Plan(9, sector, 0, 100000, _ => karasjok, Day(December), ReindeerDense))
                     if (p.Kind == ActorKind.Reindeer) { all++; if (p.RedNose) red++; }
             Assert.Greater(all, 3000, "enough reindeer to count");
             Assert.That(red / (float)all, Is.InRange(0.04f, 0.06f), $"{red} of {all}");
-            Assert.IsFalse(WildlifeRules.Plan(9, 0, 0, 100000, _ => karasjok, Day(Winter), 2f).Any(p => p.RedNose), "no red noses in January");
-            Assert.IsTrue(WildlifeRules.Plan(9, 0, 0, 100000, _ => karasjok, new WildTime(Winter, 20, true), 2f).Where(p => p.Kind == ActorKind.Reindeer).All(p => p.RedNose), "&rudolph: all");
+            Assert.IsFalse(WildlifeRules.Plan(9, 0, 0, 100000, _ => karasjok, Day(Winter), ReindeerDense).Any(p => p.RedNose), "no red noses in January");
+            Assert.IsTrue(WildlifeRules.Plan(9, 0, 0, 100000, _ => karasjok, new WildTime(Winter, 20, true), ReindeerDense).Where(p => p.Kind == ActorKind.Reindeer).All(p => p.RedNose), "&rudolph: all");
         }
 
         // ---- rates and determinism ------------------------------------------------------------------------------
 
-        static float EncountersPer100Km(ActorKind kind, WildSite at, WildTime when, int sectors)
+        /// <summary>At <paramref name="density"/> (enough animals to count), scaled back to the default density 2.</summary>
+        static float EncountersPer100Km(ActorKind kind, WildSite at, WildTime when, int sectors, float density)
         {
             int n = 0;
             for (int sector = 0; sector < sectors; sector++)
-                n += WildlifeRules.Plan(17, sector, 0, 100150, _ => at, when, 2f).Count(p => p.Kind == kind && p.Member == 0);
-            return n / (float)sectors;   // each sector plans 100 km (100 .. 100100)
+                n += WildlifeRules.Plan(17, sector, 0, 100150, _ => at, when, density).Count(p => p.Kind == kind && p.Member == 0);
+            return n / (float)sectors * 2f / density;   // each sector plans 100 km (100 .. 100100)
         }
 
         [Test]
         public void PlannedRatesMatchTheStatedRates()
         {
             var karasjok = new WildSite(69.47, 25.51, 130f);
-            Assert.That(EncountersPer100Km(ActorKind.Reindeer, karasjok, Day(Winter), 40), Is.InRange(25f, 35f), "reindeer herds in Finnmark in winter (30)");
-            Assert.That(EncountersPer100Km(ActorKind.Reindeer, karasjok, Day(Summer), 40), Is.InRange(12f, 18f), "in summer (15)");
+            Assert.That(EncountersPer100Km(ActorKind.Reindeer, karasjok, Day(Winter), 40, ReindeerDense), Is.InRange(2.5f, 3.5f), "reindeer herds in Finnmark in winter (3)");
+            Assert.That(EncountersPer100Km(ActorKind.Reindeer, karasjok, Day(Summer), 40, ReindeerDense), Is.InRange(1.2f, 1.8f), "in summer (1.5)");
             var trysil = new WildSite(61.31, 12.26, 400f);
-            Assert.That(EncountersPer100Km(ActorKind.Bear, trysil, Dusk(Summer), 300), Is.InRange(1.5f, 2.1f), "bears in Trysil at dusk in July (1.8)");
-            Assert.AreEqual(0f, EncountersPer100Km(ActorKind.Bear, trysil, Dusk(Winter), 50), "no bears in January");
-            Assert.That(EncountersPer100Km(ActorKind.Wolf, trysil, Dusk(Winter), 300), Is.InRange(0.95f, 1.45f), "wolves in the zone at dusk (1.2)");
-            Assert.AreEqual(0f, EncountersPer100Km(ActorKind.Reindeer, new WildSite(59.91, 10.75, 20f), Day(Winter), 5), "no reindeer in Oslo");
+            Assert.That(EncountersPer100Km(ActorKind.Bear, trysil, Dusk(Summer), 300, BearDense), Is.InRange(0.0375f, 0.0525f), "bears in Trysil at dusk in July (0.045)");
+            Assert.AreEqual(0f, EncountersPer100Km(ActorKind.Bear, trysil, Dusk(Winter), 50, BearDense), "no bears in January");
+            Assert.That(EncountersPer100Km(ActorKind.Wolf, trysil, Dusk(Winter), 300, BearDense), Is.InRange(0.0238f, 0.0363f), "wolves in the zone at dusk (0.03)");
+            Assert.AreEqual(0f, EncountersPer100Km(ActorKind.Reindeer, new WildSite(59.91, 10.75, 20f), Day(Winter), 5, ReindeerDense), "no reindeer in Oslo");
         }
 
         [Test]
@@ -164,15 +170,15 @@ namespace Rally.Tests.Edit.Actors
         {
             var karasjok = new WildSite(69.47, 25.51, 130f);
             string Key(List<SpawnPlan> l) => string.Join(";", l.Select(p => $"{p.Kind}{p.S:0}/{p.Member}/{p.Offset:0.00}/{p.Move}/{p.RedNose}"));
-            var a = WildlifeRules.Plan(42, 3, 0, 80000, _ => karasjok, Day(December), 2f);
-            var b = WildlifeRules.Plan(42, 3, 0, 80000, _ => karasjok, Day(December), 2f);
-            var c = WildlifeRules.Plan(43, 3, 0, 80000, _ => karasjok, Day(December), 2f);
+            var a = WildlifeRules.Plan(42, 3, 0, 80000, _ => karasjok, Day(December), ReindeerDense);
+            var b = WildlifeRules.Plan(42, 3, 0, 80000, _ => karasjok, Day(December), ReindeerDense);
+            var c = WildlifeRules.Plan(43, 3, 0, 80000, _ => karasjok, Day(December), ReindeerDense);
             Assert.AreEqual(Key(a), Key(b), "same seed, sector, route and time: the same animals");
             Assert.AreNotEqual(Key(a), Key(c));
-            Assert.AreNotEqual(Key(a), Key(WildlifeRules.Plan(42, 4, 0, 80000, _ => karasjok, Day(December), 2f)), "another sector");
+            Assert.AreNotEqual(Key(a), Key(WildlifeRules.Plan(42, 4, 0, 80000, _ => karasjok, Day(December), ReindeerDense)), "another sector");
             // Bears awake (10 October) or denned (25 October) at Karasjok: the reindeer stay exactly where they were.
-            var awake = WildlifeRules.Plan(5, 0, 0, 500000, _ => karasjok, new WildTime(new DateTime(2026, 10, 10, 12, 0, 0), 5.0), 2f).ToList();
-            var denned = WildlifeRules.Plan(5, 0, 0, 500000, _ => karasjok, new WildTime(new DateTime(2026, 10, 25, 12, 0, 0), 5.0), 2f);
+            var awake = WildlifeRules.Plan(5, 0, 0, 500000, _ => karasjok, new WildTime(new DateTime(2026, 10, 10, 12, 0, 0), 5.0), BearDense).ToList();
+            var denned = WildlifeRules.Plan(5, 0, 0, 500000, _ => karasjok, new WildTime(new DateTime(2026, 10, 25, 12, 0, 0), 5.0), BearDense);
             Assert.Greater(awake.Count(p => p.Kind == ActorKind.Bear), 0, "bears about on 10 October");
             Assert.AreEqual(0, denned.Count(p => p.Kind == ActorKind.Bear));
             Assert.AreEqual(Key(awake.Where(p => p.Kind == ActorKind.Reindeer).ToList()), Key(denned.Where(p => p.Kind == ActorKind.Reindeer).ToList()));
@@ -188,7 +194,7 @@ namespace Rally.Tests.Edit.Actors
             var plans = new List<SpawnPlan>();
             var groups = new List<IGrouping<(ActorKind, float), SpawnPlan>>();
             for (int sector = 0; sector < 100; sector++)
-                foreach (var one in new[] { WildlifeRules.Plan(3, sector, 0, 100000, _ => site, Dusk(Summer), 2f), WildlifeRules.Plan(3, sector, 0, 100000, _ => finn, Day(Winter), 2f) })
+                foreach (var one in new[] { WildlifeRules.Plan(3, sector, 0, 100000, _ => site, Dusk(Summer), BearDense), WildlifeRules.Plan(3, sector, 0, 100000, _ => finn, Day(Winter), ReindeerDense) })
                 {
                     plans.AddRange(one);
                     groups.AddRange(one.GroupBy(p => (p.Kind, p.S)));

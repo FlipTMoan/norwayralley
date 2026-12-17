@@ -11,11 +11,16 @@ namespace Rally.Tests.Edit.Actors
         // A wildlife danger stretch (NVDB 291) from 5 to 15 km of a 20 km sector.
         static bool Zone(float s) => s >= 5000 && s < 15000;
 
+        // The densities that plan 3 moose per km of stretch and 0.7 muskox herds per km, the rates these tests count at. The real
+        // rates are far lower (owner 2026-12-17; WildlifeRateTests), and the planners scale with the density.
+        static float Dense => 3f / SpawnRules.ZoneDensity;
+        static float MuskoxDense => 0.7f / SpawnRules.MuskoxDensity;
+
         [Test]
         public void OnlyMooseAndOnlyOnTheWildlifeStretches()
         {
             // Owner 2026-12-08: no more placeholder animals or people; moose in the wildlife zones, nothing elsewhere.
-            var plans = SpawnRules.Plan(11, 2, 0, 20000, Zone, 2);
+            var plans = SpawnRules.Plan(11, 2, 0, 20000, Zone, Dense);
             Assert.That(plans.Count, Is.InRange(15, 50), "about 3 a km over 10 km");
             foreach (var p in plans)
             {
@@ -25,7 +30,7 @@ namespace Rally.Tests.Edit.Actors
             }
             for (int i = 1; i < plans.Count; i++) Assert.GreaterOrEqual(plans[i].S - plans[i - 1].S, SpawnRules.MinGap, "the gap");
             var moves = new HashSet<ActorMove>();
-            foreach (var p in SpawnRules.Plan(5, 0, 0, 60000, _ => true, 2)) moves.Add(p.Move);
+            foreach (var p in SpawnRules.Plan(5, 0, 0, 60000, _ => true, Dense)) moves.Add(p.Move);
             Assert.AreEqual(4, moves.Count, "walks, bounds, leaps in and walks in all happen");
         }
 
@@ -40,9 +45,9 @@ namespace Rally.Tests.Edit.Actors
         [Test]
         public void PlansAreDeterministicPerSeedAndSector()
         {
-            var a = SpawnRules.Plan(42, 1, 0, 20000, Zone, 2);
-            var b = SpawnRules.Plan(42, 1, 0, 20000, Zone, 2);
-            var c = SpawnRules.Plan(43, 1, 0, 20000, Zone, 2);
+            var a = SpawnRules.Plan(42, 1, 0, 20000, Zone, Dense);
+            var b = SpawnRules.Plan(42, 1, 0, 20000, Zone, Dense);
+            var c = SpawnRules.Plan(43, 1, 0, 20000, Zone, Dense);
             Assert.AreEqual(a.Count, b.Count);
             for (int i = 0; i < a.Count; i++)
             {
@@ -55,7 +60,7 @@ namespace Rally.Tests.Edit.Actors
         [Test]
         public void EncountersStayInsideTheSector()
         {
-            var plans = SpawnRules.Plan(1, 3, 1000, 6000, _ => true, 4);
+            var plans = SpawnRules.Plan(1, 3, 1000, 6000, _ => true, 2f * Dense);
             Assert.Greater(plans.Count, 5);
             foreach (var p in plans) { Assert.GreaterOrEqual(p.S, 1100f); Assert.LessOrEqual(p.S, 5950f); }
         }
@@ -85,7 +90,7 @@ namespace Rally.Tests.Edit.Actors
         {
             // Owner 2026-12-09: muskox in the Dovre mountains; route s 2-12 km of 20 km inside the range.
             bool area(float s) => s >= 2000 && s < 12000;
-            var plans = SpawnRules.PlanMuskox(7, 0, 0, 20000, area, 2);
+            var plans = SpawnRules.PlanMuskox(7, 0, 0, 20000, area, MuskoxDense);
             Assert.Greater(plans.Count, 6);
             foreach (var p in plans) { Assert.AreEqual(ActorKind.Muskox, p.Kind); Assert.IsTrue(area(p.S), $"muskox at {p.S} outside Dovrefjell"); }
             var herds = plans.GroupBy(p => p.S).ToList();
@@ -98,14 +103,14 @@ namespace Rally.Tests.Edit.Actors
                 Assert.AreEqual(1, h.Select(p => p.Move).Distinct().Count(), "a herd does one thing");
                 Assert.IsTrue(h.Select(p => p.Member).OrderBy(m => m).SequenceEqual(Enumerable.Range(0, n)));
             }
-            var moves = new HashSet<ActorMove>(SpawnRules.PlanMuskox(3, 0, 0, 200000, _ => true, 2).Select(p => p.Move));
+            var moves = new HashSet<ActorMove>(SpawnRules.PlanMuskox(3, 0, 0, 200000, _ => true, MuskoxDense).Select(p => p.Move));
             Assert.IsTrue(moves.SetEquals(new[] { ActorMove.Graze, ActorMove.Walk, ActorMove.WalkAndStand }), "grazing, crossing, a bull in the road");
-            var again = SpawnRules.PlanMuskox(7, 0, 0, 20000, area, 2);
+            var again = SpawnRules.PlanMuskox(7, 0, 0, 20000, area, MuskoxDense);
             Assert.AreEqual(plans.Count, again.Count);
             for (int i = 0; i < plans.Count; i++) { Assert.AreEqual(plans[i].S, again[i].S); Assert.AreEqual(plans[i].Offset, again[i].Offset); Assert.AreEqual(plans[i].Move, again[i].Move); }
             Assert.AreEqual(0, SpawnRules.PlanMuskox(7, 0, 0, 20000, _ => false, 2).Count, "outside Dovrefjell: none");
             Assert.AreEqual(0, SpawnRules.PlanMuskox(7, 0, 0, 20000, null, 2).Count);
-            Assert.IsFalse(SpawnRules.Plan(7, 0, 0, 20000, _ => true, 2).Exists(p => p.Kind == ActorKind.Muskox), "no muskox on moose stretches");
+            Assert.IsFalse(SpawnRules.Plan(7, 0, 0, 20000, _ => true, Dense).Exists(p => p.Kind == ActorKind.Muskox), "no muskox on moose stretches");
         }
     }
 

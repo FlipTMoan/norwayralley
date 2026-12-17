@@ -56,7 +56,7 @@ namespace Rally.Gameplay
         public string EditorQuery = "?drive=59.0320,6.0650";
 
         [Header("Stage")]
-        [Range(0, 6)] [Tooltip("Animal density: moose on the wildlife danger stretches (× SpawnRules.ZoneDensity per km), muskox herds in Dovrefjell (× MuskoxDensity per km), reindeer, bears and wolves in their areas (WildlifeRules: rates per 100 km at 2); 0 = none.")]
+        [Range(0, 6)] [Tooltip("Animal density, 2 = as a driver meets them in Norway (rare): moose on the wildlife danger stretches (× SpawnRules.ZoneDensity per km of stretch: one per ~20 km at 2, 1-2 per 2-hour drive over Dovrefjell), muskox herds in Dovrefjell (× MuskoxDensity per km: about one E6 crossing in ten), reindeer, bears and wolves in their areas (WildlifeRules: rates per 100 km at 2); 0 = none.")]
         public float ActorDensity = 2f;
         [Tooltip("Metres between the car and a fine tile's edge under which the tile waits (≤ 3 s) before replacing the coarse ground.")]
         public float FineTileHoldDistance = 30f;

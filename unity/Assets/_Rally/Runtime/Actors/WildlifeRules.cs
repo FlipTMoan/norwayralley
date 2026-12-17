@@ -35,13 +35,14 @@ namespace Rally.Actors
     /// </summary>
     public static class WildlifeRules
     {
-        // Encounters per 100 km (density 2, full season, daylight factor 1). A reindeer encounter is a herd.
-        public const float ReindeerFinnmarkPer100Km = 30f;   // a herd every ~3 km in Finnmark in winter
-        public const float ReindeerHerdingPer100Km = 10f;    // elsewhere in the herding areas
-        public const float ReindeerWildPer100Km = 4f;        // wild herds, above the tree line
-        public const float BearPer100Km = 1.2f;              // in the bear regions, awake: a sighting is an event
-        public const float WolfZonePer100Km = 0.8f;          // in the wolf zone
-        public const float WolfWandererPer100Km = 0.03f;     // a lone wanderer anywhere else in Norway
+        // Encounters per 100 km (density 2, full season, daylight factor 1). A reindeer encounter is a herd. Owner 2026-12-17:
+        // rare and real, as a driver meets them (tasks/plan_20261217_animal_rates.md); a 2-hour drive is ~140 km.
+        public const float ReindeerFinnmarkPer100Km = 3f;    // a herd every ~30 km in Finnmark in winter: "fairly common"
+        public const float ReindeerHerdingPer100Km = 1f;     // elsewhere in the herding areas: about one a 2-hour drive
+        public const float ReindeerWildPer100Km = 0.4f;      // wild herds, above the tree line: they shun the roads
+        public const float BearPer100Km = 0.03f;             // in the bear regions, awake: most drivers never see one
+        public const float WolfZonePer100Km = 0.02f;         // in the wolf zone: rarer still
+        public const float WolfWandererPer100Km = 0.0008f;   // a lone wanderer anywhere else in Norway
         public const float RudolphShare = 0.05f;             // of the reindeer in December
         public const float DefaultDensity = 2f;              // GameController.ActorDensity's default
 
