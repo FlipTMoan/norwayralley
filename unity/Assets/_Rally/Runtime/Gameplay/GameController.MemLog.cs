@@ -25,9 +25,15 @@ namespace Rally.Gameplay
             var sizes = new List<(string, long)>();
             foreach (var f in typeof(GameController).GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic))
                 sizes.Add(("gc." + f.Name, Walk(f.GetValue(this), seen)));
+            foreach (var mb in Object.FindObjectsByType<MonoBehaviour>(FindObjectsSortMode.None))
+            {
+                if (mb == null || mb is GameController) continue;
+                long n = 0;
+                foreach (var f in RefFields(mb.GetType())) { object v; try { v = f.GetValue(mb); } catch { continue; } n += Walk(v, seen); }
+                if (n > (1 << 20)) sizes.Add(("mb." + mb.GetType().Name, n));
+            }
             foreach (var asm in System.AppDomain.CurrentDomain.GetAssemblies())
             {
-                if (!asm.GetName().Name.StartsWith("Rally")) continue;
                 System.Type[] types; try { types = asm.GetTypes(); } catch { continue; }
                 foreach (var t in types)
                 {
@@ -90,7 +96,15 @@ namespace Rally.Gameplay
             while (stack.Count > 0)
             {
                 var o = stack.Pop();
-                if (o == null || o is UnityEngine.Object || o is System.Reflection.MemberInfo || o is System.Delegate || o is GameController) continue;   // a delegate's target is mostly the game itself
+                if (o == null || o is UnityEngine.Object || o is System.Reflection.MemberInfo || o is GameController) continue;
+                if (o is System.Delegate dl)
+                {
+                    // Closures and callbacks: their targets (not the game itself, a root of its own), each once.
+                    if (!seen.Add(o)) continue;
+                    var list = dl.GetInvocationList();
+                    foreach (var d1 in list) if (d1.Target != null && !(d1.Target is GameController)) stack.Push(d1.Target);
+                    total += 64; continue;
+                }
                 var t = o.GetType();
                 if (!t.IsValueType && !seen.Add(o)) continue;
                 if (o is string str) { total += 20 + 2L * str.Length; AddType(t, 20 + 2L * str.Length); continue; }

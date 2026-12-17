@@ -112,7 +112,8 @@ namespace Rally.Roads
         /// (way, the way it lies on) for every drivable way, not a <c>*_link</c>, whose points every 5 m lie for more than
         /// <see cref="DuplicateShare"/> of its length, and over more than <see cref="DuplicateMinRun"/>, within the band (half width) of a
         /// longer (or, as long, lower-id) way of the same layer (bridge, tunnel) running the same way (±10°). A link merging into its
-        /// carriageway is not one, nor a paired carriageway (both one-way, travelling in opposite directions).
+        /// carriageway is not one, nor a paired carriageway (both one-way, travelling in opposite directions) unless the two overlap by more
+        /// than half their width (Rv 658 in Ellingsøytunnelen: one tube mapped as two one-ways 4 m apart).
         /// </summary>
         public static List<(long dup, long of)> DuplicateWays(List<RoadWay> ways)
         {
@@ -163,7 +164,9 @@ namespace Rally.Roads
                         double along = math.dot(dir, ab / math.sqrt(l2));
                         if (math.abs(along) < math.cos(math.radians(10))) continue;
                         int so = TravelSign(o);
-                        if (sw != 0 && so != 0 && along * sw * so < 0) continue;   // a paired carriageway: one-way in opposite directions
+                        // A paired carriageway (one-way in opposite directions) stays unless the two overlap by more than half their width:
+                        // Rv 658 in Ellingsøytunnelen, one tube mapped as two one-ways 4 m apart, is drawn once.
+                        if (sw != 0 && so != 0 && along * sw * so < 0 && math.distance(p, a + t * ab) > (ProfileGrader.LaneSpecFor(w.Tags).Value.Half + oh) / 2) continue;
                         seen.Add(o.Id); hits[o.Id] = (hits.TryGetValue(o.Id, out var c) ? c : 0) + 1; byId[o.Id] = o;
                     }
                 }

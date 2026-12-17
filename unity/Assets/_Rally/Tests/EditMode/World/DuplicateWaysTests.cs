@@ -55,10 +55,19 @@ namespace Rally.Tests.World
         [Test]
         public void PairedCarriageways_OneWayInOppositeDirections_Stay()
         {
-            var east = Way(1, "primary", 7, "yes", (0, 0), (400, 0));
-            var west = Way(2, "primary", 7, "yes", (400, 3), (0, 3));                      // 3 m apart, travelling the other way
-            var westRev = Way(3, "primary", 7, "-1", (0, -3), (380, -3));                  // drawn east, travels west (oneway=-1)
+            var east = Way(1, "primary", 12, "yes", (0, 0), (400, 0));                    // band 6 m
+            var west = Way(2, "primary", 12, "yes", (400, 7), (0, 7));                    // 7 m apart (within the band), travelling the other way
+            var westRev = Way(3, "primary", 12, "-1", (0, -7), (380, -7));                // drawn east, travels west (oneway=-1)
             CollectionAssert.IsEmpty(Dups(east, west, westRev));
+        }
+
+        [Test]
+        public void OppositeOneWaysOverlappingByMoreThanHalfTheirWidth_AreADuplicate()
+        {
+            // Rv 658, Ellingsøytunnelen: one tube mapped as two one-ways 4 m apart, one each way.
+            var a = Way(1, "trunk", 9, "yes", (0, 0), (600, 0));
+            var b = Way(2, "trunk", 9, "yes", (600, 4), (5, 4));
+            CollectionAssert.AreEqual(new[] { (2L, 1L) }, Dups(a, b));
         }
 
         [Test]
