@@ -23,6 +23,19 @@ namespace Rally.Gameplay
             long u0 = Profiler.GetMonoUsedSizeLong(), g0 = System.GC.GetTotalMemory(false);
             System.GC.Collect(); System.GC.WaitForPendingFinalizers(); System.GC.Collect();
             RallyLog.Info($"mem: census full GC: mono used {u0 >> 20} -> {Profiler.GetMonoUsedSizeLong() >> 20} MB, GC.GetTotalMemory {g0 >> 20} -> {System.GC.GetTotalMemory(true) >> 20} MB, heap {Profiler.GetMonoHeapSizeLong() >> 20} MB");
+            // The road graph by field, its region networks and their pieces by field (tasks/plan_20261216_phone_memory.md, road arrays),
+            // first: the walk of every root below can stop the page. &memlog=roads: only this.
+            if (roads != null)
+            {
+                CensusFields("roads", new object[] { roads });
+                var nets = (typeof(Rally.Roads.RoadGraph).GetField("networks", BindingFlags.Instance | BindingFlags.NonPublic)?.GetValue(roads) as System.Collections.IDictionary)?.Values.Cast<object>().ToList();
+                if (nets != null && nets.Count > 0)
+                {
+                    CensusFields("networks", nets);
+                    CensusFields("pieces", nets.SelectMany(n => ((Rally.Roads.RoadNetwork)n).Pieces).Cast<object>());
+                }
+            }
+            if (BrowserDom.UrlParams().Contains("memlog=roads")) return;
             byType = new Dictionary<string, long>();
             var seen = new HashSet<object>(RefEq.Instance);
             var sizes = new List<(string, long)>();
@@ -85,6 +98,25 @@ namespace Rally.Gameplay
                 }
                 byType = null;
             }
+        }
+
+        /// <summary>Managed bytes per field summed over <paramref name="objs"/> (each object counted once, first field wins), with the top types of each.</summary>
+        void CensusFields(string label, IEnumerable<object> objs)
+        {
+            var seen = new HashSet<object>(RefEq.Instance);
+            var per = new Dictionary<string, long>(); var types = new Dictionary<string, Dictionary<string, long>>();
+            long total = 0;
+            foreach (var o in objs)
+                foreach (var f in RefFields(o.GetType()))
+                {
+                    byType = types.TryGetValue(f.Name, out var bt) ? bt : types[f.Name] = new Dictionary<string, long>();
+                    object v; try { v = f.GetValue(o); } catch { continue; }
+                    long n = Walk(v, seen);
+                    per.TryGetValue(f.Name, out long p); per[f.Name] = p + n; total += n;
+                }
+            byType = null;
+            RallyLog.Info($"mem: census fields {label} {total >> 20}MB: " + string.Join(" ", per.Where(x => x.Value > (1 << 19)).OrderByDescending(x => x.Value).Select(x =>
+                $"{x.Key}:{x.Value / 1048576.0:0.0}MB({string.Join(",", types[x.Key].OrderByDescending(t => t.Value).Take(4).Select(t => $"{t.Key}:{t.Value / 1048576.0:0.0}"))})")));
         }
 
         sealed class RefEq : IEqualityComparer<object>
@@ -166,7 +198,7 @@ namespace Rally.Gameplay
             var top = meshes.GroupBy(m => System.Text.RegularExpressions.Regex.Replace(m.name ?? "", @"[\d\-_ ]+$", ""))
                 .Select(g => (g.Key, n: g.Count(), v: g.Sum(m => (long)m.vertexCount))).OrderByDescending(t => t.v).Take(8)
                 .Select(t => $"{t.Key}:{t.n}/{t.v / 1000}k");
-            if (++memTicks == 12 && BrowserDom.UrlParams().Contains("memlog=census")) { try { Census(); } catch (System.Exception e) { RallyLog.Warn("mem: census failed: " + e.Message); } }
+            if (++memTicks == 12 && (BrowserDom.UrlParams().Contains("memlog=census") || BrowserDom.UrlParams().Contains("memlog=roads"))) { try { Census(); } catch (System.Exception e) { RallyLog.Warn("mem: census failed: " + e.Message); } }
             var texTop = Resources.FindObjectsOfTypeAll<Texture>().Select(t => (t.name, b: Profiler.GetRuntimeMemorySizeLong(t))).OrderByDescending(t => t.b).Take(8).Select(t => $"{t.name}:{t.b >> 20}MB");
             var meshTop = meshes.GroupBy(m => System.Text.RegularExpressions.Regex.Replace(m.name ?? "", @"[\d\-_ ,()]+$", "")).Select(g => (g.Key, b: g.Sum(m => Profiler.GetRuntimeMemorySizeLong(m)))).OrderByDescending(t => t.b).Take(8).Select(t => $"{t.Key}:{t.b >> 20}MB");
             if (memTicks % 6 == 0) RallyLog.Info("mem: sizes tex " + string.Join(" ", texTop) + " | mesh " + string.Join(" ", meshTop));

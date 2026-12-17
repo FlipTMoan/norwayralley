@@ -62,7 +62,8 @@ namespace Rally.Roads
         public bool JointStart, JointEnd;
         /// <summary>A tube piece's samples from each end drawn as an open road in a cut, before its portal (RoadNetwork.PortalAt).</summary>
         public int OpenStart, OpenEnd;
-        /// <summary>Every OSM node of the piece (node key, nearest sample); shared nodes are exactly on their sample.</summary>
+        /// <summary>Every OSM node of the piece (node key, nearest sample); shared nodes are exactly on their sample. Build only in the
+        /// player (null once the network is built; the editor keeps it for the surveys).</summary>
         public List<(long node, int sample)> Nodes;
         /// <summary>The nodes another way of the region shares (or this one again): the junction table's nodes and the link graph's.</summary>
         public List<(long node, int sample)> Shared;
@@ -371,6 +372,7 @@ namespace Rally.Roads
 
         public readonly RegionKey Key;
         public readonly List<NetPiece> Pieces = new List<NetPiece>();
+        /// <summary>Build only in the player (null once the network is built; the editor keeps them).</summary>
         public Dictionary<long, int> NodeCount;
         public HashSet<long> PublicJunctions;
         /// <summary>Build statistics: total and fit milliseconds of work, the largest step, samples, separators, CG iterations, residual.</summary>
@@ -911,6 +913,9 @@ namespace Rally.Roads
             net.WorkMs = work;
             stepTimes.Sort();
             if (stepTimes.Count > 0) { net.StepP95Ms = stepTimes[(int)(0.95 * (stepTimes.Count - 1))]; net.WorstStepNoGcMs = stepTimes[stepTimes.Count - 1]; }
+            // Build-only data: the node counts, the public junctions and every OSM node's sample are not kept in the player (phone
+            // memory, 2026-12-17); the editor's surveys read them (RoadGraph.RefreshView).
+            if (!UnityEngine.Application.isEditor) { net.NodeCount = null; net.PublicJunctions = null; foreach (var pc in net.Pieces) pc.Nodes = null; }
             done(net);
         }
 

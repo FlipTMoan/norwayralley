@@ -160,22 +160,36 @@ namespace Rally.Roads
         public const double MinGradeGround = Water.SeaLevel + 0.5;
         enum SurfaceSource : byte { Nvdb, OsmTag, Default }
 
-        sealed class Seg
+        [Flags] enum SegBits : ushort { Paved = 1, Bridge = 2, Tunnel = 4, PortalA = 8, PortalB = 16, EndA = 32, EndB = 64, RunA = 128, RunB = 256 }
+
+        /// <summary>
+        /// One 5 m segment of a run: a value in <see cref="segChunks"/> (a handle: chunk and slot), its flags in one ushort. Was a class: an
+        /// object header and a reference in each bucket and tile list per segment (phone memory, 2026-12-17).
+        /// </summary>
+        struct Seg
         {
-            public long Id; public double2 A, B; public float Ya, Yb; public LaneSpec Lanes; public bool Paved;
+            public long Id; public double2 A, B; public float Ya, Yb; public LaneSpec Lanes;
+            SegBits bits;
+            bool Get(SegBits b) => (bits & b) != 0;
+            void Set(SegBits b, bool on) { if (on) bits |= b; else bits &= ~b; }
+            public bool Paved { get => Get(SegBits.Paved); set => Set(SegBits.Paved, value); }
             /// <summary>Cross slope at A and B (<see cref="RoadSample.Bank"/>).</summary>
             public float Ba, Bb;
             /// <summary>Both ends on a bridge span.</summary>
-            public bool Bridge;
+            public bool Bridge { get => Get(SegBits.Bridge); set => Set(SegBits.Bridge, value); }
             /// <summary>In a road tunnel; <see cref="PortalA"/> / <see cref="PortalB"/>: that end is a portal.</summary>
-            public bool Tunnel, PortalA, PortalB;
+            public bool Tunnel { get => Get(SegBits.Tunnel); set => Set(SegBits.Tunnel, value); }
+            public bool PortalA { get => Get(SegBits.PortalA); set => Set(SegBits.PortalA, value); }
+            public bool PortalB { get => Get(SegBits.PortalB); set => Set(SegBits.PortalB, value); }
             /// <summary>A / B is a way's end (<see cref="RoadSample.WayEnd"/>): a point past it is not on this road's surface (<see cref="Nearest(Utm33, double, RoadLayer, long, out RoadHit)"/>).</summary>
-            public bool EndA, EndB;
+            public bool EndA { get => Get(SegBits.EndA); set => Set(SegBits.EndA, value); }
+            public bool EndB { get => Get(SegBits.EndB); set => Set(SegBits.EndB, value); }
             /// <summary>A / B ends its run but not the way (the way goes on in another run: a width or surface change, a tile's edge). A point past
             /// it is the next run's, not this one's: no flat-band head start for the end there either (owner 2026-12-14, "bumps in the middle of
             /// roads": past a width change the wider run's end won over the narrower run's carriageway at the outer wheel track and held the car
             /// at the end's height for 3 m, then dropped it by the grade times that, 34 cm on a 9 % hill).</summary>
-            public bool RunA, RunB;
+            public bool RunA { get => Get(SegBits.RunA); set => Set(SegBits.RunA, value); }
+            public bool RunB { get => Get(SegBits.RunB); set => Set(SegBits.RunB, value); }
             /// <summary>"Past" a run's end means more than this beyond it (m): on the joint itself (within float rounding of world positions)
             /// both runs keep the head start, or the segment before the joint, 5 m back, won there by its own.</summary>
             public const double RunPast = 0.05;
@@ -184,8 +198,24 @@ namespace Rally.Roads
             /// <summary>The road body it is carved with (Core/RoadBody): <see cref="RoadBody.Body"/> and the sides that may have a ditch (a rural
             /// road, not the inside of a roundabout); 0 on decks and in tunnels. <see cref="BodyFlags"/> adds the switch, bridges and portals.</summary>
             public uint Body;
-            /// <summary><see cref="BodyFlags"/> as last worked out, and the graph <see cref="Version"/> / ditch switch it was worked out for.</summary>
-            public uint BodyNow; public int BodyAt = -1;
+            /// <summary><see cref="BodyFlags"/> as last worked out, and the graph <see cref="Version"/> / ditch switch it was worked out for
+            /// (-1: not yet, set when the segment is made).</summary>
+            public uint BodyNow; public int BodyAt;
+        }
+
+        // The segments: chunks of SegChunk values (no array as large as all of them, no doubling slack), slots of removed tiles reused.
+        const int SegChunkBits = 12, SegChunk = 1 << SegChunkBits;
+        readonly List<Seg[]> segChunks = new List<Seg[]>();
+        readonly Stack<int> freeSegs = new Stack<int>();
+        int segSlots;
+        ref Seg SegAt(int h) => ref segChunks[h >> SegChunkBits][h & (SegChunk - 1)];
+        int NewSeg(in Seg seg)
+        {
+            int h;
+            if (freeSegs.Count > 0) h = freeSegs.Pop();
+            else { h = segSlots++; if ((h >> SegChunkBits) >= segChunks.Count) segChunks.Add(new Seg[SegChunk]); }
+            SegAt(h) = seg;
+            return h;
         }
         /// <summary>A way's graded line as the surveys read it (by reflection): its pieces of the networks held, end to end.</summary>
         sealed class GradedWay
@@ -211,14 +241,16 @@ namespace Rally.Roads
             return $"graded {graded.Count}/{gs} segs {segs} byTile {tileSegs} inputs {inputs.Count} ({inWays} ways {inNodes} nodes) nets {networks.Count} ({pieces} pieces {samples} samples) nodeWays {nodeRefs} links {links.Count} pieceWays {piecesByWay.Count} patches {patchesByTile.Count}";
         }
 
-        readonly Dictionary<long, List<Seg>> buckets = new Dictionary<long, List<Seg>>(LongKeys.Comparer);
+        /// <summary>Segment handles (<see cref="SegAt"/>) by the 48 m bucket of their middle.</summary>
+        readonly Dictionary<long, List<int>> buckets = new Dictionary<long, List<int>>(LongKeys.Comparer);
         /// <summary>
         /// The bridge and the tunnel segments again, in the same buckets: every ground height (TileWorld.HeightAt) asks for the deck
         /// and the tunnel nearby, and those scans walked every road segment of the buckets for the few that are one (~3 of its 5
         /// bucket scans; HeightAt was ~24 µs in a town in the editor, ~90 calls a frame).
         /// </summary>
-        readonly Dictionary<long, List<Seg>> deckBuckets = new Dictionary<long, List<Seg>>(LongKeys.Comparer), tunnelBuckets = new Dictionary<long, List<Seg>>(LongKeys.Comparer);
-        readonly Dictionary<TileKey, List<(long bucket, Seg seg)>> byTile = new Dictionary<TileKey, List<(long, Seg)>>();
+        readonly Dictionary<long, List<int>> deckBuckets = new Dictionary<long, List<int>>(LongKeys.Comparer), tunnelBuckets = new Dictionary<long, List<int>>(LongKeys.Comparer);
+        /// <summary>Each tile's segment handles (their bucket is worked out again from the ends).</summary>
+        readonly Dictionary<TileKey, List<int>> byTile = new Dictionary<TileKey, List<int>>();
         /// <summary>What each tile was set with (the surveys read its data).</summary>
         readonly Dictionary<TileKey, (RoadGraphData data, Func<Utm33, float> ground, IReadOnlyList<RoadSurfaceLine> surfaces, Func<double2, bool> wet)> inputs
             = new Dictionary<TileKey, (RoadGraphData, Func<Utm33, float>, IReadOnlyList<RoadSurfaceLine>, Func<double2, bool>)>();
@@ -408,13 +440,13 @@ namespace Rally.Roads
 
         static long Key(int bx, int bz) => ((long)bx << 32) ^ (uint)bz;
 
-        static void AddTo(Dictionary<long, List<Seg>> index, long bk, Seg seg)
+        static void AddTo(Dictionary<long, List<int>> index, long bk, int seg)
         {
-            if (!index.TryGetValue(bk, out var list)) index[bk] = list = new List<Seg>();
+            if (!index.TryGetValue(bk, out var list)) index[bk] = list = new List<int>();
             list.Add(seg);
         }
 
-        static void RemoveFrom(Dictionary<long, List<Seg>> index, long bk, Seg seg)
+        static void RemoveFrom(Dictionary<long, List<int>> index, long bk, int seg)
         {
             if (!index.TryGetValue(bk, out var list)) return;
             list.Remove(seg);
@@ -515,7 +547,7 @@ namespace Rally.Roads
             var b = key.Bounds;
             double minE = b.MinE - TilePad, maxE = b.MaxE + TilePad, minN = b.MinN - TilePad, maxN = b.MaxN + TilePad;
             bool Inside(double2 p) => p.x >= minE && p.x <= maxE && p.y >= minN && p.y <= maxN;
-            var owned = new List<(long, Seg)>();
+            var owned = new List<int>();
             var tileLinks = new List<long>();
             byTile[key] = owned;
             linksByTile[key] = tileLinks;
@@ -608,17 +640,17 @@ namespace Rally.Roads
                             lines.Add(line);
                             for (int k = 0; k + 1 < run.Count; k++)
                             {
-                                var seg = new Seg { Id = way.Id, A = run[k].P, B = run[k + 1].P, Ya = run[k].RoadY, Yb = run[k + 1].RoadY, Ba = run[k].Bank, Bb = run[k + 1].Bank, Lanes = runLanes, Paved = runPaved, Bridge = run[k].Bridge && run[k + 1].Bridge, Tunnel = run[k].Tunnel && run[k + 1].Tunnel, PortalA = run[k].Portal, PortalB = run[k + 1].Portal, EndA = run[k].WayEnd, EndB = run[k + 1].WayEnd, RunA = k == 0 && !run[k].WayEnd, RunB = k + 2 == run.Count && !run[k + 1].WayEnd, Da = run[k].Depth, Db = run[k + 1].Depth };
+                                var seg = new Seg { BodyAt = -1, Id = way.Id, A = run[k].P, B = run[k + 1].P, Ya = run[k].RoadY, Yb = run[k + 1].RoadY, Ba = run[k].Bank, Bb = run[k + 1].Bank, Lanes = runLanes, Paved = runPaved, Bridge = run[k].Bridge && run[k + 1].Bridge, Tunnel = run[k].Tunnel && run[k + 1].Tunnel, PortalA = run[k].Portal, PortalB = run[k + 1].Portal, EndA = run[k].WayEnd, EndB = run[k + 1].WayEnd, RunA = k == 0 && !run[k].WayEnd, RunB = k + 2 == run.Count && !run[k + 1].WayEnd, Da = run[k].Depth, Db = run[k + 1].Depth };
                                 if (!seg.Bridge && !seg.Tunnel) seg.Body = wayBody;
                                 if (seg.Bridge) BridgeSegmentCount++;
                                 if (seg.Tunnel) TunnelSegmentCount++;
                                 long bk = BucketOf((seg.A + seg.B) / 2);
-                                if (!buckets.TryGetValue(bk, out var list)) buckets[bk] = list = new List<Seg>();
-                                list.Add(seg);
-                                if (seg.Bridge) AddTo(deckBuckets, bk, seg);
-                                if (seg.Tunnel) AddTo(tunnelBuckets, bk, seg);
+                                int h = NewSeg(seg);
+                                AddTo(buckets, bk, h);
+                                if (seg.Bridge) AddTo(deckBuckets, bk, h);
+                                if (seg.Tunnel) AddTo(tunnelBuckets, bk, h);
                                 Version++;
-                                owned.Add((bk, seg));
+                                owned.Add(h);
                                 SegmentCount++;
                                 maxHalf = math.max(maxHalf, runLanes.Half);
                                 float m = run[k + 1].S - run[k].S;
@@ -1210,7 +1242,7 @@ namespace Rally.Roads
                     axis.Add(pc.PierAxis != null ? pc.PierAxis[i] : double2.zero); anyAxis |= pc.PierAxis != null;
                 }
                 allSight &= pc.Sight != null;
-                foreach (var (node, smp) in pc.Nodes) if (smp >= skip) j.Nodes.Add((node, off + smp));
+                if (pc.Nodes != null) foreach (var (node, smp) in pc.Nodes) if (smp >= skip) j.Nodes.Add((node, off + smp));
                 foreach (var (node, smp) in pc.Shared) if (smp >= skip) j.Shared.Add((node, off + smp));
                 j.Min = math.min(j.Min, pc.Min); j.Max = math.max(j.Max, pc.Max);
             }
@@ -1341,13 +1373,16 @@ namespace Rally.Roads
                 TrimNetworks();
             }
             if (!byTile.TryGetValue(key, out var owned)) return;
-            foreach (var (bk, seg) in owned)
+            foreach (int h in owned)
             {
-                if (seg.Bridge) { BridgeSegmentCount--; RemoveFrom(deckBuckets, bk, seg); }
-                if (seg.Tunnel) { TunnelSegmentCount--; RemoveFrom(tunnelBuckets, bk, seg); }
+                ref var seg = ref SegAt(h);
+                long bk = BucketOf((seg.A + seg.B) / 2);
+                if (seg.Bridge) { BridgeSegmentCount--; RemoveFrom(deckBuckets, bk, h); }
+                if (seg.Tunnel) { TunnelSegmentCount--; RemoveFrom(tunnelBuckets, bk, h); }
                 Version++;
+                seg = default; freeSegs.Push(h);
                 if (!buckets.TryGetValue(bk, out var list)) continue;
-                list.Remove(seg);
+                list.Remove(h);
                 if (list.Count == 0) buckets.Remove(bk);
             }
             SegmentCount -= owned.Count;
@@ -1382,7 +1417,7 @@ namespace Rally.Roads
                     if (!buckets.TryGetValue(Key(bx, bz), out var list)) continue;
                     for (int i = 0; i < list.Count; i++)
                     {
-                        var seg = list[i];
+                        ref var seg = ref SegAt(list[i]);
                         double2 ab = seg.B - seg.A;
                         double l2 = math.lengthsq(ab); if (l2 == 0) l2 = 1;
                         double t = math.clamp(math.dot(q - seg.A, ab) / l2, 0, 1);
@@ -1429,7 +1464,7 @@ namespace Rally.Roads
             // Ranked by the distance past the road's flat band, not to its centre line: where two roads overlap (a
             // junction) the point belongs to the road whose flat surface it is on, so a wide road's shoulder is not
             // handed to a narrow side road's falling verge. Away from junctions this is the nearest road as before.
-            Seg best = null; double bestD = double.PositiveInfinity, bestT = 0, bestScore = double.PositiveInfinity;
+            int best = -1; double bestD = double.PositiveInfinity, bestT = 0, bestScore = double.PositiveInfinity;
             var index = layer == RoadLayer.Deck ? deckBuckets : layer == RoadLayer.Tunnel ? tunnelBuckets : buckets;
             for (int bz = bz0; bz <= bz1; bz++)
                 for (int bx = bx0; bx <= bx1; bx++)
@@ -1437,7 +1472,7 @@ namespace Rally.Roads
                     if (!index.TryGetValue(Key(bx, bz), out var list)) continue;
                     for (int i = 0; i < list.Count; i++)
                     {
-                        var seg = list[i];
+                        ref var seg = ref SegAt(list[i]);
                         if (exclude != 0 && seg.Id == exclude) continue;
                         if (accept != null && !accept(seg.Id)) continue;
                         if ((layer == RoadLayer.Ground && (seg.Bridge || seg.Tunnel)) || (layer == RoadLayer.Deck && !seg.Bridge) || (layer == RoadLayer.Tunnel && !seg.Tunnel)) continue;
@@ -1451,10 +1486,16 @@ namespace Rally.Roads
                         // the car 17 cm over the drawn carriageway, 2026-12-10). Nor strictly past a run's end where the way goes on in another run (RunA / RunB;
                         // on the joint itself both runs keep it, or the segment before the joint won there by its head start).
                         double score = t <= 0 && seg.EndA || t >= 1 && seg.EndB || tRaw < -Seg.RunPast / math.sqrt(l2) && seg.RunA || tRaw > 1 + Seg.RunPast / math.sqrt(l2) && seg.RunB ? d : d - RoadConstants.FlatHalf(seg.Lanes.Half);
-                        if (score < bestScore) { bestScore = score; bestD = d; best = seg; bestT = t; }
+                        if (score < bestScore) { bestScore = score; bestD = d; best = list[i]; bestT = t; }
                     }
                 }
-            if (best == null || bestD > limit) { hit = default; return false; }
+            if (best < 0 || bestD > limit) { hit = default; return false; }
+            return Hit(best, q, bestD, bestT, out hit);
+        }
+
+        bool Hit(int h, double2 q, double bestD, double bestT, out RoadHit hit)
+        {
+            ref var best = ref SegAt(h);
             double2 dir = best.B - best.A;
             double len = math.length(dir); if (len == 0) len = 1;
             dir /= len;
@@ -1465,7 +1506,7 @@ namespace Rally.Roads
                 Id = best.Id, Distance = bestD, Point = point, Tangent = dir, RoadY = (float)math.lerp(best.Ya, best.Yb, bestT),
                 Half = best.Lanes.Half, Cut = best.Lanes.Cut, Surface = best.Paved ? Surface.Asphalt : Surface.Gravel, Side = side >= 0 ? 1 : -1, Bridge = best.Bridge, Tunnel = best.Tunnel,
                 Bank = math.lerp(best.Ba, best.Bb, (float)bestT), Depth = best.Tunnel ? math.lerp(best.Da, best.Db, (float)bestT) : 0f,
-                Body = best.Bridge || best.Tunnel ? 0u : BodyFlags(best),
+                Body = best.Bridge || best.Tunnel ? 0u : BodyFlags(h),
             };
             return true;
         }
@@ -1509,8 +1550,9 @@ namespace Rally.Roads
         /// within <see cref="RockPortalReach"/> of a road tunnel (both only at about the road's own height: <see cref="RoadConstants.PassOver"/>).
         /// Worked out again whenever the graph changed (a deck or a tube may have come in since).
         /// </summary>
-        uint BodyFlags(Seg seg)
+        uint BodyFlags(int h)
         {
+            ref var seg = ref SegAt(h);
             if (seg.Body == 0) return 0;
             int at = Version * 3 + (int)RoadBody.Ditch;
             if (seg.BodyAt == at) return seg.BodyNow;
@@ -1546,30 +1588,35 @@ namespace Rally.Roads
             int bz0 = (int)math.floor((bounds.MinN - 32) / Cell), bz1 = (int)math.floor((bounds.MaxN + 32) / Cell);
             // Junction kerb lines (fillets): flat like a road's band either side, at the junction's height (P3: the fillets are carved, so
             // the corner radius is not limited by the roads' own bands any more).
-            if (patchKerbs.Count > 0)
+            if (kerbSegments > 0)
                 for (int bz = bz0; bz <= bz1; bz++)
                     for (int bx = bx0; bx <= bx1; bx++)
-                    {
-                        if (!patchKerbs.TryGetValue(Key(bx, bz), out var kl)) continue;
-                        foreach (var (jp, c, k) in kl)
+                        foreach (var pt in patchTiles)
                         {
-                            if (Shown != null && !Shown(TileKey.At(TileKind.Coarse, new Utm33(jp.At.x, jp.At.y)))) continue;
-                            double2 a = jp.KerbP[c][k], b = jp.KerbP[c][k + 1];
-                            if (math.distancesq(a, b) < 1e-6) continue;
-                            output.Add(new CarveSegment
+                            if (!pt.KerbIn(bx, bz)) continue;
+                            int ci = Array.BinarySearch(pt.KerbCells, Key(bx, bz));
+                            if (ci < 0) continue;
+                            for (int e = pt.KerbStart[ci]; e < pt.KerbStart[ci + 1]; e++)
                             {
-                                A = (float2)(a - new double2(origin.E, origin.N)), B = (float2)(b - new double2(origin.E, origin.N)),
-                                Ha = KerbTerrace(jp.KerbY[c][k]), Hb = KerbTerrace(jp.KerbY[c][k + 1]),
-                                HalfWidth = RoadProfile.FilletFlat, Shoulder = RoadProfile.FilletShoulder,
-                            });
+                                var jp = pt.Patches[pt.KerbPatch[e]]; int c = pt.KerbChain[e], k = pt.KerbK[e];
+                                if (Shown != null && !Shown(TileKey.At(TileKind.Coarse, new Utm33(jp.At.x, jp.At.y)))) continue;
+                                double2 a = jp.KerbP[c][k], b = jp.KerbP[c][k + 1];
+                                if (math.distancesq(a, b) < 1e-6) continue;
+                                output.Add(new CarveSegment
+                                {
+                                    A = (float2)(a - new double2(origin.E, origin.N)), B = (float2)(b - new double2(origin.E, origin.N)),
+                                    Ha = KerbTerrace(jp.KerbY[c][k]), Hb = KerbTerrace(jp.KerbY[c][k + 1]),
+                                    HalfWidth = RoadProfile.FilletFlat, Shoulder = RoadProfile.FilletShoulder,
+                                });
+                            }
                         }
-                    }
             for (int bz = bz0; bz <= bz1; bz++)
                 for (int bx = bx0; bx <= bx1; bx++)
                 {
                     if (!buckets.TryGetValue(Key(bx, bz), out var list)) continue;
-                    foreach (var seg in list)
+                    foreach (int h in list)
                     {
+                        ref var seg = ref SegAt(h);
                         float flat = RoadConstants.FlatHalf(seg.Lanes.Half) + RoadConstants.CarveApron, shoulder = RoadProfile.ShoulderFor(seg.Lanes.Half, seg.Lanes.Cut), reach = flat + math.max(shoulder, RoadConstants.MaxEarthwork);
                         double2 lo = math.min(seg.A, seg.B) - reach, hi = math.max(seg.A, seg.B) + reach;
                         if (hi.x < bounds.MinE || lo.x > bounds.MaxE || hi.y < bounds.MinN || lo.y > bounds.MaxN) continue;
@@ -1584,7 +1631,7 @@ namespace Rally.Roads
                             Ha = seg.Ya + RoadConstants.RoadLift + RoadConstants.CarveLift, Hb = seg.Yb + RoadConstants.RoadLift + RoadConstants.CarveLift,
                             HalfWidth = seg.Bridge ? RoadConstants.DeckHalf(seg.Lanes.Half) : seg.Tunnel ? RoadConstants.TunnelHalf(seg.Lanes.Half) + RoadConstants.TunnelWallThick : flat,
                             Shoulder = seg.Bridge || seg.Tunnel ? RoadConstants.MaxEarthwork : shoulder,
-                            Flags = seg.Bridge ? CarveSegment.DeckOnly : seg.Tunnel ? CarveSegment.TunnelOnly : BodyFlags(seg),
+                            Flags = seg.Bridge ? CarveSegment.DeckOnly : seg.Tunnel ? CarveSegment.TunnelOnly : BodyFlags(h),
                             BankA = seg.Ba, BankB = seg.Bb, CrossHalf = seg.Bridge || seg.Tunnel ? 0f : flat,
                         });
                     }
@@ -1597,10 +1644,27 @@ namespace Rally.Roads
         /// <summary>
         /// Junction triangles by the <see cref="TriCell"/> cells their boxes overlap. Every ground height asks it (HeightAt); in 48 m
         /// buckets a merged junction surface put hundreds of triangles in one, ~10 µs a question in a town in the editor (2026-11-30).
+        /// One compact index per tile (sorted cells, offsets, and (patch, triangle) / (patch, chain, point) entries as int arrays) in
+        /// the order the tiles were set: the per-cell lists of (patch, index) tuples held ~2–4 × as much (phone memory, 2026-12-17).
         /// </summary>
-        readonly Dictionary<long, List<(JunctionPatch p, int t)>> patchTris = new Dictionary<long, List<(JunctionPatch, int)>>(LongKeys.Comparer);
+        readonly List<PatchTile> patchTiles = new List<PatchTile>();
         const double TriCell = 8;
-        readonly Dictionary<long, List<(JunctionPatch p, int c, int k)>> patchKerbs = new Dictionary<long, List<(JunctionPatch, int, int)>>(LongKeys.Comparer);
+        /// <summary>Kerb segments indexed (0: <see cref="CollectCarveSegments"/> and <see cref="NearestJunctionKerb"/> skip the scan).</summary>
+        int kerbSegments;
+
+        /// <summary>A tile's junction polygons and their triangle (<see cref="TriCell"/> cells) and kerb (48 m buckets) indexes.</summary>
+        sealed class PatchTile
+        {
+            public TileKey Key;
+            public JunctionPatch[] Patches;
+            /// <summary>The box of every indexed triangle (a question outside it skips the tile).</summary>
+            public double2 Lo, Hi;
+            public long[] TriCells; public int[] TriStart, TriPatch, TriT;
+            public long[] KerbCells; public int[] KerbStart, KerbPatch, KerbChain, KerbK;
+            /// <summary>The 48 m buckets the kerb entries are in, as a box (a bucket outside it skips the tile).</summary>
+            public int KerbX0 = int.MaxValue, KerbX1 = int.MinValue, KerbZ0 = int.MaxValue, KerbZ1 = int.MinValue;
+            public bool KerbIn(int bx, int bz) => bx >= KerbX0 && bx <= KerbX1 && bz >= KerbZ0 && bz <= KerbZ1;
+        }
 
         /// <summary>A junction kerb's surface height → its carve height (the terrace a road's band is carved to: ROAD_LIFT + CarveLift).</summary>
         static float KerbTerrace(float y) => y - RoadConstants.SurfaceLift(0, 1) + RoadConstants.CarveLift;
@@ -1608,52 +1672,77 @@ namespace Rally.Roads
         /// <summary>The junction polygons a tile's ribbon drew (null: none, the tile's ribbon is gone): replaces the tile's earlier ones.</summary>
         public void SetJunctionSurfaces(TileKey key, List<JunctionPatch> list)
         {
-            if (patchesByTile.TryGetValue(key, out var old))
-            {
-                var gone = new HashSet<JunctionPatch>(old);
-                var cells = new HashSet<long>(LongKeys.Comparer);
-                foreach (var jp in old)
-                    for (int t = 0; t + 2 < jp.Tri.Length; t += 3) TriCells(jp, t, cells);
-                foreach (var c in cells)
-                    if (patchTris.TryGetValue(c, out var l) && l.RemoveAll(e => gone.Contains(e.p)) > 0 && l.Count == 0) patchTris.Remove(c);
-                foreach (var l in patchKerbs.Values) l.RemoveAll(e => gone.Contains(e.p));
-                patchesByTile.Remove(key);
-            }
+            if (patchesByTile.Remove(key))
+                for (int i = 0; i < patchTiles.Count; i++)
+                    if (patchTiles[i].Key.Equals(key)) { kerbSegments -= patchTiles[i].KerbPatch.Length; patchTiles.RemoveAt(i); break; }
             if (list == null || list.Count == 0) return;
             patchesByTile[key] = list;
-            foreach (var jp in list)
+            var pt = new PatchTile { Key = key, Patches = list.ToArray(), Lo = new double2(double.MaxValue), Hi = new double2(double.MinValue) };
+            // Entries in the order they used to be added to the per-cell lists (patch, then triangle / chain and point): a cell's
+            // entries keep it, so ties go as before.
+            var cells = new List<long>(); var ep = new List<int>(); var et = new List<int>();
+            for (int pi = 0; pi < pt.Patches.Length; pi++)
             {
+                var jp = pt.Patches[pi];
                 for (int t = 0; t + 2 < jp.Tri.Length; t += 3)
                 {
-                    triCells.Clear();
-                    TriCells(jp, t, triCells);
-                    foreach (var c in triCells)
-                    {
-                        if (!patchTris.TryGetValue(c, out var l)) patchTris[c] = l = new List<(JunctionPatch, int)>();
-                        l.Add((jp, t));
-                    }
+                    double2 p0 = jp.TriP[jp.Tri[t]], p1 = jp.TriP[jp.Tri[t + 1]], p2 = jp.TriP[jp.Tri[t + 2]];
+                    double2 lo = math.min(p0, math.min(p1, p2)), hi = math.max(p0, math.max(p1, p2));
+                    pt.Lo = math.min(pt.Lo, lo); pt.Hi = math.max(pt.Hi, hi);
+                    for (int bx = (int)math.floor(lo.x / TriCell); bx <= (int)math.floor(hi.x / TriCell); bx++)
+                        for (int bz = (int)math.floor(lo.y / TriCell); bz <= (int)math.floor(hi.y / TriCell); bz++)
+                        { cells.Add(Key(bx, bz)); ep.Add(pi); et.Add(t); }
                 }
+            }
+            pt.Lo -= 0.01; pt.Hi += 0.01;   // a point on an edge within the tests' tolerance is still inside
+            var order = Csr(cells, out pt.TriCells, out pt.TriStart);
+            pt.TriPatch = new int[order.Length]; pt.TriT = new int[order.Length];
+            for (int e = 0; e < order.Length; e++) { pt.TriPatch[e] = ep[order[e]]; pt.TriT[e] = et[order[e]]; }
+            cells.Clear(); ep.Clear(); et.Clear(); var ek = new List<int>();
+            for (int pi = 0; pi < pt.Patches.Length; pi++)
+            {
+                var jp = pt.Patches[pi];
                 if (jp.KerbP == null) continue;
                 for (int c = 0; c < jp.KerbP.Length; c++)
                     for (int k = 0; k + 1 < jp.KerbP[c].Length; k++)
                     {
-                        long bk = BucketOf((jp.KerbP[c][k] + jp.KerbP[c][k + 1]) * 0.5);
-                        if (!patchKerbs.TryGetValue(bk, out var l)) patchKerbs[bk] = l = new List<(JunctionPatch, int, int)>();
-                        l.Add((jp, c, k));
+                        var mid = (jp.KerbP[c][k] + jp.KerbP[c][k + 1]) * 0.5;
+                        int bx = (int)math.floor(mid.x / Cell), bz = (int)math.floor(mid.y / Cell);
+                        pt.KerbX0 = math.min(pt.KerbX0, bx); pt.KerbX1 = math.max(pt.KerbX1, bx); pt.KerbZ0 = math.min(pt.KerbZ0, bz); pt.KerbZ1 = math.max(pt.KerbZ1, bz);
+                        cells.Add(Key(bx, bz)); ep.Add(pi); et.Add(c); ek.Add(k);
                     }
             }
+            order = Csr(cells, out pt.KerbCells, out pt.KerbStart);
+            pt.KerbPatch = new int[order.Length]; pt.KerbChain = new int[order.Length]; pt.KerbK = new int[order.Length];
+            for (int e = 0; e < order.Length; e++) { pt.KerbPatch[e] = ep[order[e]]; pt.KerbChain[e] = et[order[e]]; pt.KerbK[e] = ek[order[e]]; }
+            kerbSegments += order.Length;
+            patchTiles.Add(pt);
         }
 
-        readonly List<long> triCells = new List<long>();
-
-        /// <summary>The <see cref="TriCell"/> cells the box of triangle <paramref name="t"/> of a patch overlaps.</summary>
-        static void TriCells(JunctionPatch jp, int t, ICollection<long> cells)
+        /// <summary>
+        /// Compressed rows: the distinct cells of <paramref name="cellOf"/> sorted, each one's first entry in <paramref name="start"/>
+        /// (one more at the end), and the entries' indexes into <paramref name="cellOf"/> grouped by cell, in their order within each.
+        /// </summary>
+        static int[] Csr(List<long> cellOf, out long[] cells, out int[] start)
         {
-            double2 p0 = jp.TriP[jp.Tri[t]], p1 = jp.TriP[jp.Tri[t + 1]], p2 = jp.TriP[jp.Tri[t + 2]];
-            double2 lo = math.min(p0, math.min(p1, p2)), hi = math.max(p0, math.max(p1, p2));
-            for (int bx = (int)math.floor(lo.x / TriCell); bx <= (int)math.floor(hi.x / TriCell); bx++)
-                for (int bz = (int)math.floor(lo.y / TriCell); bz <= (int)math.floor(hi.y / TriCell); bz++)
-                    cells.Add(Key(bx, bz));
+            // Counting sort: the distinct cells (sorted), the count of each, then every entry into its cell's next place in its order.
+            int n = cellOf.Count;
+            var slot = new Dictionary<long, int>(LongKeys.Comparer);
+            var counts = new List<int>(); var kOf = new int[n];
+            for (int e = 0; e < n; e++)
+            {
+                if (!slot.TryGetValue(cellOf[e], out int k)) { slot[cellOf[e]] = k = counts.Count; counts.Add(0); }
+                counts[k]++; kOf[e] = k;
+            }
+            cells = new long[counts.Count]; var rank = new int[counts.Count];
+            slot.Keys.CopyTo(cells, 0);
+            Array.Sort(cells);
+            start = new int[cells.Length + 1];
+            for (int i = 0; i < cells.Length; i++) { int k = slot[cells[i]]; rank[k] = i; start[i + 1] = start[i] + counts[k]; }
+            var next = new int[cells.Length]; Array.Copy(start, next, cells.Length);
+            var order = new int[n];
+            for (int e = 0; e < n; e++) order[next[rank[kOf[e]]]++] = e;
+            return order;
         }
 
         public bool JunctionSurfaceAt(Utm33 p, out float y, out Surface surface) => JunctionSurfaceAt(p, out y, out surface, out _);
@@ -1685,22 +1774,30 @@ namespace Rally.Roads
         JunctionPatch TopPatchAt(Utm33 p, out float y)
         {
             y = 0;
-            if (patchTris.Count == 0 || !patchTris.TryGetValue(Key((int)math.floor(p.E / TriCell), (int)math.floor(p.N / TriCell)), out var l)) return null;
+            if (patchTiles.Count == 0) return null;
+            long cell = Key((int)math.floor(p.E / TriCell), (int)math.floor(p.N / TriCell));
             var q = new double2(p.E, p.N);
             JunctionPatch found = null;
-            foreach (var (jp, t) in l)
+            foreach (var pt in patchTiles)
             {
-                int c0 = jp.Tri[t], c1 = jp.Tri[t + 1], c2 = jp.Tri[t + 2];
-                double2 a = jp.TriP[c0], v0 = jp.TriP[c1] - a, v1 = jp.TriP[c2] - a, v2 = q - a;
-                double den = v0.x * v1.y - v1.x * v0.y;
-                if (math.abs(den) < 1e-12) continue;
-                double w1 = (v2.x * v1.y - v1.x * v2.y) / den, w2 = (v0.x * v2.y - v2.x * v0.y) / den, w0 = 1 - w1 - w2;
-                if (w0 < -1e-9 || w1 < -1e-9 || w2 < -1e-9) continue;
-                // Where two polygons lie on each other (a car park over a junction piece's shoulder ring), the higher one is the one drawn
-                // (tasks/road_types_20261211.md): the car takes that one. Before the paved areas the first hit was returned.
-                float yt = (float)(w0 * jp.TriY[c0] + w1 * jp.TriY[c1] + w2 * jp.TriY[c2]);
-                if (found != null && yt <= y) continue;
-                y = yt; found = jp;
+                if (q.x < pt.Lo.x || q.y < pt.Lo.y || q.x > pt.Hi.x || q.y > pt.Hi.y) continue;
+                int ci = Array.BinarySearch(pt.TriCells, cell);
+                if (ci < 0) continue;
+                for (int e = pt.TriStart[ci]; e < pt.TriStart[ci + 1]; e++)
+                {
+                    var jp = pt.Patches[pt.TriPatch[e]]; int t = pt.TriT[e];
+                    int c0 = jp.Tri[t], c1 = jp.Tri[t + 1], c2 = jp.Tri[t + 2];
+                    double2 a = jp.TriP[c0], v0 = jp.TriP[c1] - a, v1 = jp.TriP[c2] - a, v2 = q - a;
+                    double den = v0.x * v1.y - v1.x * v0.y;
+                    if (math.abs(den) < 1e-12) continue;
+                    double w1 = (v2.x * v1.y - v1.x * v2.y) / den, w2 = (v0.x * v2.y - v2.x * v0.y) / den, w0 = 1 - w1 - w2;
+                    if (w0 < -1e-9 || w1 < -1e-9 || w2 < -1e-9) continue;
+                    // Where two polygons lie on each other (a car park over a junction piece's shoulder ring), the higher one is the one drawn
+                    // (tasks/road_types_20261211.md): the car takes that one. Before the paved areas the first hit was returned.
+                    float yt = (float)(w0 * jp.TriY[c0] + w1 * jp.TriY[c1] + w2 * jp.TriY[c2]);
+                    if (found != null && yt <= y) continue;
+                    y = yt; found = jp;
+                }
             }
             return found;
         }
@@ -1708,20 +1805,26 @@ namespace Rally.Roads
         public bool NearestJunctionKerb(Utm33 p, double limit, out double distance, out float terraceY)
         {
             distance = limit; terraceY = 0;
-            if (patchKerbs.Count == 0) return false;
+            if (kerbSegments == 0) return false;
             var q = new double2(p.E, p.N);
             int bx = (int)math.floor(p.E / Cell), bz = (int)math.floor(p.N / Cell);
             bool found = false;
             for (int dz = -1; dz <= 1; dz++)
                 for (int dx = -1; dx <= 1; dx++)
                 {
-                    if (!patchKerbs.TryGetValue(Key(bx + dx, bz + dz), out var l)) continue;
-                    foreach (var (jp, c, k) in l)
+                    foreach (var pt in patchTiles)
                     {
-                        double2 a = jp.KerbP[c][k], ab = jp.KerbP[c][k + 1] - a; double l2 = math.lengthsq(ab);
-                        double t = l2 > 1e-12 ? math.saturate(math.dot(q - a, ab) / l2) : 0, d = math.distance(q, a + ab * t);
-                        if (d >= distance) continue;
-                        distance = d; terraceY = KerbTerrace(math.lerp(jp.KerbY[c][k], jp.KerbY[c][k + 1], (float)t)); found = true;
+                        if (!pt.KerbIn(bx + dx, bz + dz)) continue;
+                        int ci = Array.BinarySearch(pt.KerbCells, Key(bx + dx, bz + dz));
+                        if (ci < 0) continue;
+                        for (int e = pt.KerbStart[ci]; e < pt.KerbStart[ci + 1]; e++)
+                        {
+                            var jp = pt.Patches[pt.KerbPatch[e]]; int c = pt.KerbChain[e], k = pt.KerbK[e];
+                            double2 a = jp.KerbP[c][k], ab = jp.KerbP[c][k + 1] - a; double l2 = math.lengthsq(ab);
+                            double t = l2 > 1e-12 ? math.saturate(math.dot(q - a, ab) / l2) : 0, d = math.distance(q, a + ab * t);
+                            if (d >= distance) continue;
+                            distance = d; terraceY = KerbTerrace(math.lerp(jp.KerbY[c][k], jp.KerbY[c][k + 1], (float)t)); found = true;
+                        }
                     }
                 }
             return found;
@@ -1736,8 +1839,8 @@ namespace Rally.Roads
                 for (int di = -r; di <= r; di++)
                 {
                     if (!tunnelBuckets.TryGetValue(Key(bx + di, bz + dj), out var list)) continue;
-                    foreach (var seg in list)
-                        if (seg.Tunnel) output.Add(new TunnelPiece { A = seg.A, B = seg.B, Ya = seg.Ya, Yb = seg.Yb, Half = seg.Lanes.Half, PortalA = seg.PortalA, PortalB = seg.PortalB });
+                    foreach (int h in list)
+                        if (SegAt(h) is var seg && seg.Tunnel) output.Add(new TunnelPiece { A = seg.A, B = seg.B, Ya = seg.Ya, Yb = seg.Yb, Half = seg.Lanes.Half, PortalA = seg.PortalA, PortalB = seg.PortalB });
                 }
         }
 
@@ -1749,7 +1852,7 @@ namespace Rally.Roads
                 for (int di = -r; di <= r; di++)
                 {
                     if (!buckets.TryGetValue(Key(bx + di, bz + dj), out var list)) continue;
-                    foreach (var seg in list) output.Add(new Utm33(seg.A.x, seg.A.y));
+                    foreach (int h in list) { ref var seg = ref SegAt(h); output.Add(new Utm33(seg.A.x, seg.A.y)); }
                 }
         }
 
