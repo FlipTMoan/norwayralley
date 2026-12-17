@@ -130,7 +130,7 @@ namespace Rally.Roads
     /// route: <see cref="Nearest"/>, <see cref="RoadWidth"/>, <see cref="StartPose"/> and the HUD fields are what
     /// car.js / stage.js read from a StageRoute.
     /// </summary>
-    public sealed class RoadGraph : IRoadQuery, IJunctionSurfaces, IDrivableRoads, IWayOneway
+    public sealed class RoadGraph : IRoadQuery, IJunctionSurfaces, IDrivableRoads, IWayOneway, ICarRoads
     {
         public const double Cell = 48;          // roads.js RoadNetwork cell
         /// <summary>A segment is bucketed by its middle and is at most 1.25 sample steps long (ResampleEven): its points lie within this of it.</summary>
@@ -603,7 +603,9 @@ namespace Rally.Roads
                     // The drawn width per sample (RoadWidths): NVDB where it registers one, else the way's OSM tag or norm width.
                     float ownWidth = RoadWidths.Quantize(RoadWidths.OfTags(way.Tags, out var ownWidthSource));
                     var widthSource = new WidthSource[n];
-                    var width = RoadWidths.PerSample(pc.Points, widthIndex, ownWidth, ownWidthSource, RoadWidths.IsOneway(way.Tags), widthSource);
+                    // A busway (bus and tram lanes) keeps its own width: NVDB registers the whole street's cross section on its line (Henrik Ibsens
+                    // gate, Oslo: 18 m on the tram and bus lanes between the two carriageways, drawn over both; owner 2026-12-17).
+                    var width = RoadWidths.PerSample(pc.Points, BuswayOwnWidth && way.Tag("highway") == "busway" ? null : widthIndex, ownWidth, ownWidthSource, RoadWidths.IsOneway(way.Tags), widthSource);
                     AbsorbShortRuns(width, MinWidthRun);
                     bool anyTwoLane = false;
                     foreach (var wv in width) anyTwoLane |= RoadConstants.IsTwoLane(LaneSpec.OfWidth(wv).Half);
@@ -1763,6 +1765,9 @@ namespace Rally.Roads
             return top != null;
         }
 
+        /// <summary>A/B (PreviewShots -previewTramsOff): false gives busways the NVDB width of the street they run in, as before 2026-12-17.</summary>
+        public static bool BuswayOwnWidth = true;
+
         /// <summary>IDrivableRoads: not a pedestrian street or a busway (<see cref="KindOf"/>; a way not loaded counts as drivable).</summary>
         public bool CarWay(long way)
         {
@@ -1801,7 +1806,9 @@ namespace Rally.Roads
                     // Where two polygons lie on each other (a car park over a junction piece's shoulder ring), the higher one is the one drawn
                     // (tasks/road_types_20261211.md): the car takes that one. Before the paved areas the first hit was returned.
                     float yt = (float)(w0 * jp.TriY[c0] + w1 * jp.TriY[c1] + w2 * jp.TriY[c2]);
-                    if (found != null && yt <= y) continue;
+                    // A polygon open to cars wins over one closed to them (a pedestrian square, a path or a bed lying on a junction piece or car
+                    // park: owner 2026-12-17, tracks never block a car), whatever their heights; else the higher.
+                    if (found != null && (RibbonMesh.RoadWinsOverBeds && found.NoCars != jp.NoCars ? jp.NoCars : yt <= y)) continue;
                     y = yt; found = jp;
                 }
             }

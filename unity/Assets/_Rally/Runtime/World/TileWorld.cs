@@ -1159,6 +1159,10 @@ namespace Rally.World
         bool GroundRoad(Utm33 p, double limit, out RoadHit q)
         {
             if (Roads == null || !Roads.Nearest(p, limit, RoadLayer.Ground, out q)) { q = default; return false; }
+            // A car road wins on its own carriageway (owner 2026-12-17, Solli plass): a busway with tram rails or a pedestrian street whose band
+            // overlaps it was the nearest there, closed to cars (learner mode held the car) and graded up to 0.5 m higher (the car climbed it).
+            if (CarRoadWins && Roads is IDrivableRoads dr && !dr.CarWay(q.Id) && Roads is ICarRoads cr && cr.NearestCarRoad(p, limit, RoadLayer.Ground, out var c)
+                && c.Distance <= c.Half && math.abs(c.RoadY - q.RoadY) < RoadConstants.PassOver) q = c;
             if (Roads.BridgeSegmentCount > 0 && Roads.Nearest(p, q.Distance, RoadLayer.Deck, out var b) && b.Distance < q.Distance
                 && b.Distance <= RoadConstants.DeckHalf(b.Half) + RoadConstants.MaxEarthwork && math.abs(b.RoadY - q.RoadY) < RoadConstants.PassOver) return false;
             if (Roads.TunnelSegmentCount > 0 && Roads.Nearest(p, q.Distance, RoadLayer.Tunnel, out var t) && t.Distance < q.Distance
@@ -1223,6 +1227,10 @@ namespace Rally.World
             {
                 float bd = (float)b.Distance;
                 if (bd <= b.Half + RoadConstants.ShoulderOf(b.Half)) return b.RoadY + RoadConstants.RoadLift + RoadConstants.SurfaceLift(bd, b.Half);
+                // Past the deck's carriageway (its slab edge, the round end past its last sample) a ground road's carriageway at the deck's height
+                // wins: the street crossing at a bridge end (Storgata at Nybrua, Oslo, 2026-12-17: the slab top stood 0.2–0.37 m over it).
+                if (CarRoadWins && Roads.Nearest(p, 24, RoadLayer.Ground, out var g) && g.Distance <= g.Half && math.abs(g.RoadY - b.RoadY) < RoadConstants.PassOver)
+                    return CarriagewayTop(g, g.RoadY + RoadConstants.RoadLift);
                 return RoadConstants.DeckTop(b.RoadY) + math.max(0f, RoadConstants.SurfaceLift(bd, b.Half) - RoadConstants.CarveLift);
             }
             // A junction's fillets and mouth: the drawn polygon (RibbonMesh), so the car drives on the drawn corner, not on the carve under it.
@@ -1262,6 +1270,8 @@ namespace Rally.World
         /// car off the drawn road there: TunnelPortalTests.Vallavik.)
         /// </summary>
         public static bool TopSurface = true;
+        /// <summary>A/B (PreviewShots -previewTramsOff): false lets the nearest way answer on a car road's carriageway whatever it is, as before 2026-12-17.</summary>
+        public static bool CarRoadWins = true;
         /// <summary>A/B (PreviewShots -previewTyres): the carriageway rule over junction pieces too, not only over car parks, squares and paths. Off: a
         /// piece is drawn from its arms' surfaces, and an arm's own carriageway inside it (not drawn there) lifted the car up to ~0.6 m over the
         /// piece (Oslo 2026-12-12: 0.5 M points more than 2 cm over the drawn road against 91 k for car parks and paths only).</summary>
@@ -1351,6 +1361,8 @@ namespace Rally.World
             if (InTunnel(p, out var tn)) return tn.Distance <= tn.Half + RoadConstants.ShoulderOf(tn.Half) && (dr == null || dr.CarWay(tn.Id));
             if (OnDeck(p, out var b)) return dr == null || dr.CarWay(b.Id);
             if (GroundRoad(p, 24, out var q) && q.Distance <= q.Half + RoadConstants.ShoulderOf(q.Half) && (dr == null || dr.CarWay(q.Id))) return true;
+            // On a car road's shoulder a bus / tram street's band reaches over (CarRoadWins covers its carriageway): still the car road's.
+            if (CarRoadWins && Roads is ICarRoads cr && cr.NearestCarRoad(p, 24, RoadLayer.Ground, out var c) && c.Distance <= c.Half + RoadConstants.ShoulderOf(c.Half)) return true;
             return dr != null && dr.PatchAt(p, out bool closed) ? !closed : Roads is IJunctionSurfaces js && js.JunctionSurfaceAt(p, out _, out _);
         }
 

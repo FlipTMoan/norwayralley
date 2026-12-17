@@ -9,7 +9,7 @@ using UnityEngine;
 namespace Rally.Roads
 {
     /// <summary>
-    /// Tracks (tasks/road_types_20261211.md). Where a tram line runs in a street (or crosses a junction piece or paved area), its two grooved
+    /// Tracks (tasks/road_types_20261211.md). Where a tram line runs in a street (or crosses a junction piece or paved area: flush there too, 2026-12-17), its two grooved
     /// rails as dark steel strips <see cref="Lift"/> over the car's ground; where a track lies on its bed (RibbonMesh.LinePoly: the railway's
     /// gravel strip, a tram's own right of way) the rails stand <see cref="RailTop"/> over it on sleepers every <see cref="SleeperStep"/>; at a
     /// level crossing the rails run on flush across the road surface, which goes on unbroken (the bed is cut away there). Heights from
@@ -37,10 +37,12 @@ namespace Rally.Roads
         public static float SurfaceY(RoadGraph roads, double2 p, out bool street)
         {
             var u = new Utm33(p.x, p.y);
-            bool patch = roads.JunctionSurfaceAt(u, out float jy, out _);
+            bool patch = roads.JunctionSurfaceAt(u, out float jy, out Surface ps);
             bool near = roads.Nearest(u, 16, RoadLayer.Ground, out var q);
             street = near && q.Distance <= q.Half - EdgeMargin + Gauge * 0.5f;
-            if (patch) return jy;
+            // On a paved polygon (a junction piece, a car park, a square) the rails lie flush in it as in a street (owner 2026-12-17: a tram
+            // turning through a junction's corner stood 16 cm high on sleepers there); on a bed (gravel) they stand on their sleepers.
+            if (patch) { street |= RibbonMesh.RoadWinsOverBeds && ps == Surface.Asphalt; return jy; }
             // Past that, out to the shoulder's edge (a level crossing: the bed is cut away to the carriageway, the rails go on flush).
             if (near && q.Distance <= RoadConstants.FlatHalf(q.Half)) street = true;
             if (street)
@@ -120,7 +122,7 @@ namespace Rally.Roads
                     if (float.IsNaN(ya) || float.IsNaN(yc)) continue;
                     double2 t = math.normalizesafe(c - a); if (math.lengthsq(t) < 0.5) continue;
                     double2 n2 = new double2(-t.y, t.x);
-                    bool street = sa && sc;
+                    bool street = RibbonMesh.RoadWinsOverBeds ? sa || sc : sa && sc;   // the road wins: a step that reaches onto a street is flush on it
                     for (int side = -1; side <= 1; side += 2)
                     {
                         if (street)

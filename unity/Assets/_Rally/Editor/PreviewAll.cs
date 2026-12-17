@@ -60,6 +60,7 @@ namespace Rally.Editor
         {
             try { SignalAudit(); } catch (Exception e) { Debug.Log($"PreviewShots all: signals failed {e}"); }
             try { AsphaltReport(); } catch (Exception e) { Debug.Log($"PreviewShots all: asphalt failed {e}"); }
+            try { TramAudit(); } catch (Exception e) { Debug.Log($"PreviewShots all: trams failed {e}"); }
             var s = AllSummary(outDir);
             File.WriteAllText(Path.Combine(outDir, "summary.txt"), s);
             Debug.Log("PreviewShots all:\n" + s);
@@ -94,7 +95,7 @@ namespace Rally.Editor
                 foreach (var k in CrossKinds) if (!Regex.IsMatch(tr, $@"\b{k} \d")) Row("crossings", k, "0");
                 Pick("crossings", tr, ("deck_steps", @"deck_steps (\d+)"), ("approach_trench_m", @"approach_trench_m (\d+)"), ("deep_carve_cells", @"deep_carve_cells (\d+)"));
             }
-            foreach (var (survey, file) in new[] { ("solids", "solids.txt"), ("dupes", "dupes.txt") })
+            foreach (var (survey, file) in new[] { ("solids", "solids.txt"), ("dupes", "dupes.txt"), ("trams", "trams.txt") })
             {
                 var t = Read(file);
                 if (t == null) { Row(survey, "report", "missing"); continue; }

@@ -486,6 +486,14 @@ namespace Rally.Roads
                     if (streets.Count > 0) shape = Clipper.Difference(shape, streets, FillRule.NonZero);
                     if (shape.Count == 0) continue;
                 }
+                // The road wins (owner 2026-12-17, Solli plass): no railway or tram bed over a junction piece or car park this build drew (a tram
+                // turning through a junction's corner, outside both streets' bands): their surface goes on, the rails lie flush in it (RailMesh.SurfaceY).
+                if (rails && RoadWinsOverBeds)
+                {
+                    var under = DrivableUnder(lo - la.Width, hi + la.Width, P64);
+                    if (under.Count > 0) shape = Clipper.Difference(shape, under, FillRule.NonZero);
+                    if (shape.Count == 0) continue;
+                }
                 // Only the runs near this line take part in its carriageway cut and heights.
                 var mySegs = new List<(int s, int i)>();
                 double reach = AreaBlend + RoadConstants.MaxHalf + 1;
@@ -506,6 +514,30 @@ namespace Rally.Roads
 
         /// <summary>A tram bed is left out within this of a street's carriageway edge (the track runs in the street there: rails only).</summary>
         public const float TramStreetPad = 1.5f;
+
+        /// <summary>A/B (PreviewShots -previewTramsOff): false draws railway beds over junction pieces and car parks as before 2026-12-17.</summary>
+        public static bool RoadWinsOverBeds = true;
+
+        /// <summary>The triangles (counter-clockwise) of the junction pieces and car parks this build has written so far (<see cref="LastJunctionSurfaces"/>:
+        /// the build's own list while it steps) that reach into the box: what a railway bed must leave whole.</summary>
+        static Paths64 DrivableUnder(double2 lo, double2 hi, System.Func<double2, Point64> p64)
+        {
+            var q = new Paths64();
+            foreach (var jp in LastJunctionSurfaces)
+            {
+                if (jp.NoCars || jp.TriP == null || jp.Tri == null) continue;
+                for (int t = 0; t + 2 < jp.Tri.Length; t += 3)
+                {
+                    double2 a = jp.TriP[jp.Tri[t]], b = jp.TriP[jp.Tri[t + 1]], c = jp.TriP[jp.Tri[t + 2]];
+                    double2 tlo = math.min(a, math.min(b, c)), thi = math.max(a, math.max(b, c));
+                    if (thi.x < lo.x || tlo.x > hi.x || thi.y < lo.y || tlo.y > hi.y) continue;
+                    double cross = (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
+                    if (math.abs(cross) < 1e-9) continue;
+                    q.Add(cross > 0 ? new Path64(3) { p64(a), p64(b), p64(c) } : new Path64(3) { p64(a), p64(c), p64(b) });
+                }
+            }
+            return q;
+        }
 
         /// <summary>An outer ring and its holes from a Clipper tree node (islands in a hole are parts of their own); slivers under 1 m² dropped.</summary>
         static void AreaParts(PolyPath64 pp, List<(Path64 outer, List<Path64> holes)> parts)

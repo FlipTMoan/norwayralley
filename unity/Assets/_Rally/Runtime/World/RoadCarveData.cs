@@ -207,6 +207,13 @@ namespace Rally.World
     /// Which road surfaces a car may use (learner mode, Core/LearnerGuide, through <see cref="TileWorld.CarMayDrive"/>), as the road graph
     /// knows them: kept apart from <see cref="IRoadQuery"/> so the test fakes of that interface need nothing new.
     /// </summary>
+    /// <summary>The nearest road a car may use (RoadGraph.NearestCarRoad: not a pedestrian street or a busway): TileWorld lets a car road win on
+    /// its own carriageway over a bus / tram or pedestrian street whose band overlaps it (owner 2026-12-17, Henrik Ibsens gate).</summary>
+    public interface ICarRoads
+    {
+        bool NearestCarRoad(Utm33 p, double limit, RoadLayer layer, out RoadHit hit);
+    }
+
     public interface IDrivableRoads
     {
         /// <summary>A way a car may drive: every drawn road class but a pedestrian street and a busway (unknown ways count as drivable).</summary>

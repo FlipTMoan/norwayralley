@@ -98,6 +98,7 @@ namespace Rally.Editor
             contSpotsFile = Arg(args, "-previewContSpots");
             joinSpotsFile = Arg(args, "-previewJoinSpots");
             AllArgs(args);   // PreviewAll.cs: -previewTunnels / -previewSolids / -previewDupes / -previewAll (2026-12-16)
+            TramArgs(args);   // PreviewTrams.cs: tracks never block a car (2026-12-17)
             if (continuity || asphaltSurvey) HookJunctions();
             LoadingArgs(args);
             // -previewBlockOverpass SECONDS: every Overpass mirror is a black hole (connections hang) for the first SECONDS of play.
@@ -185,6 +186,7 @@ namespace Rally.Editor
                         if (continuity) { step = 50; return; }   // -previewContinuity: the road survey once the overlays are in
                         if (signSurvey || signalSurvey) { step = 50; return; }   // -previewSigns / -previewSignals: the sign post / traffic-signal survey once the overlays are in
                         if (profileSurvey || pairSurvey) { step = 50; return; }   // -previewProfile: the long-section survey once the overlays are in (PreviewProfile.cs)
+                        if (tramRadius > 0) { step = 50; return; }   // -previewTrams: the track survey once the overlays are in (PreviewTrams.cs)
                         if (tyreSurvey || asphaltSurvey) { step = 50; return; }   // -previewTyres: the tyre / drawn road survey once the overlays are in
                         if (embankSurvey) { step = 50; return; }   // -previewEmbank: the road body survey once the overlays are in (PreviewEmbank.cs)
                         Plan();
@@ -213,6 +215,7 @@ namespace Rally.Editor
                             exhaustT0 = -1; step = 20;
                             return;
                         }
+                        if (tramCrossSpec != null) { TramCrossPlan(); step = 60; return; }   // -previewTramCross (PreviewTrams.cs)
                         if (!bench) { Finish(0); return; }
                         BenchPlan();
                         step = 10;
@@ -223,6 +226,9 @@ namespace Rally.Editor
                         if (embankSurvey && !EmbankSettled(now)) return;
                         Plan();
                         step = 2;
+                        return;
+                    case 60:   // -previewTramCross: the crossing drives (PreviewTrams.cs)
+                        TramCrossTick(now);
                         return;
                     case 40:   // -previewStage: the engine runs (live race HUD state, the arrow), then the shots
                         if (game.Phase != Phase.Racing) return;
@@ -405,6 +411,7 @@ namespace Rally.Editor
             if (allSurvey) { AllStep2(); Finish(0); return; }   // -previewAll (PreviewAll.cs)
             if (signalSurvey) { SignalAudit(); if (lookSpots == null && poseSpec == null && carAtSpec == null) { Finish(0); return; } }   // PreviewSignals.cs
             if (pairSurvey) { PairReport(); if (!profileSurvey && poseSpec == null) { Finish(0); return; } }   // PreviewPairs.cs
+            if (tramRadius > 0) { TramAudit(); if (lookSpots == null && poseSpec == null && carAtSpec == null) { if (tramCrossSpec == null) Finish(0); return; } }   // PreviewTrams.cs
             if (lookSpots != null || poseSpec != null || carAtSpec != null) { if (lookSpots != null) LookShots(lookSpots); PoseShots(rig); return; }
             if (seams) { SeamReport(); return; }
             if (continuity) { ContinuityReport(); return; }
