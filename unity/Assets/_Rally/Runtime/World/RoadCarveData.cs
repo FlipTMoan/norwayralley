@@ -211,6 +211,10 @@ namespace Rally.World
     {
         /// <summary>A way a car may drive: every drawn road class but a pedestrian street and a busway (unknown ways count as drivable).</summary>
         bool CarWay(long way);
+        /// <summary>A town street (owner 2026-12-17): a minor street class (residential, service, living street, unclassified), a limit of
+        /// 50 km/h or less, or a sidewalk tag. It has kerbs or walls at its edge, no rural shoulder: a house may stand up to its carriageway
+        /// (Buildings.OnRoadBand).</summary>
+        bool StreetWay(long way);
         /// <summary>Inside a junction or area polygon (as <see cref="IJunctionSurfaces.JunctionSurfaceAt(Utm33, out float, out Surface)"/>):
         /// whether the one drawn on top there is closed to cars (a path, a railway bed, a pedestrian square).</summary>
         bool PatchAt(Utm33 p, out bool closedToCars);

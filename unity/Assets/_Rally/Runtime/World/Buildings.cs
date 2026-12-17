@@ -484,7 +484,9 @@ namespace Rally.World
 
         /// <summary>
         /// Whether a footprint (<paramref name="ring"/> in metres from <paramref name="origin"/>, sampled every metre round it) stands on a road
-        /// a car may use: within its flat band (carriageway and shoulder) less <see cref="RoadGrazeM"/>. Only roads on the ground count: a deck
+        /// a car may use: within its flat band (carriageway and shoulder) less <see cref="RoadGrazeM"/>; on a town street
+        /// (<see cref="IDrivableRoads.StreetWay"/>) within its carriageway and kerb (<see cref="RoadConstants.StreetHalf"/>) less <see cref="RoadGrazeM"/>:
+        /// a town street has kerbs and pavement at its edge, no rural shoulder (owner 2026-12-17: 60 % of the houses dropped in Oslo, Bergen and Lillehammer stood only on that shoulder). Only roads on the ground count: a deck
         /// over the house or a tube under it is not an overlap; pedestrian streets and busways (<see cref="IDrivableRoads"/>) are not drivable.
         /// </summary>
         public static bool OnRoadBand(IReadOnlyList<float2> ring, Utm33 origin, IRoadQuery roads)
@@ -501,6 +503,7 @@ namespace Rally.World
                     if (!roads.Nearest(p, 30, RoadLayer.Ground, out var hit) || hit.Tunnel || hit.Bridge) continue;
                     if (hit.Distance >= RoadConstants.FlatHalf(hit.Half) - RoadGrazeM) continue;
                     if (drivable != null && !drivable.CarWay(hit.Id)) continue;
+                    if (drivable != null && hit.Distance >= RoadConstants.StreetHalf(hit.Half) - RoadGrazeM && drivable.StreetWay(hit.Id)) continue;
                     return true;
                 }
             }

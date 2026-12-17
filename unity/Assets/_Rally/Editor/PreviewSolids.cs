@@ -67,7 +67,8 @@ namespace Rally.Editor
             long samples = 0;
             foreach (var pc in pieces)
             {
-                float half = RoadConstants.FlatHalf(pc.Spec.Half);
+                // A town street (owner 2026-12-17): its carriageway and kerb; the pavement beyond is where houses, posts and lights may stand.
+                float half = RoadMarkings.IsTownStreet(pc.Raw?.Tags) ? RoadConstants.StreetHalf(pc.Spec.Half) : RoadConstants.FlatHalf(pc.Spec.Half);
                 for (int i = 0; i + 1 < pc.Points.Count; i++)
                 {
                     double2 a = pc.Points[i], bpt = pc.Points[i + 1];

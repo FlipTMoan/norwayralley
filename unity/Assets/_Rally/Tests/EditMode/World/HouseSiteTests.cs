@@ -17,7 +17,7 @@ namespace Rally.Tests.World
         /// <summary>One straight road along N = <see cref="N"/>, carriageway half <see cref="Half"/>, graded at <see cref="Y"/>.</summary>
         sealed class Road : IRoadQuery, IDrivableRoads
         {
-            public double N = 1000; public float Half = 3f, Y = 5f; public bool Bridge, Car = true;
+            public double N = 1000; public float Half = 3f, Y = 5f; public bool Bridge, Car = true, Street;
             public int Version => 0;
             public bool Nearest(Utm33 p, double limit, out RoadHit hit)
             {
@@ -34,6 +34,7 @@ namespace Rally.Tests.World
             public void PointsNear(Utm33 p, double radius, List<Utm33> output) { }
             public double CellSize => 48;
             public bool CarWay(long way) => Car;
+            public bool StreetWay(long way) => Street;
             public bool PatchAt(Utm33 p, out bool closedToCars) { closedToCars = false; return false; }
         }
 
@@ -91,6 +92,20 @@ namespace Rally.Tests.World
             Assert.AreEqual(1, Build(_ => 10f, road, 500, road.N + 3.8, 12, 10).Count, "a 0.2 m graze (width noise): kept");
             Assert.AreEqual(1, Build(_ => 10f, new Road { Bridge = true }, 500, road.N + 3.0, 12, 10).Count, "a deck over it is not an overlap");
             Assert.AreEqual(1, Build(_ => 10f, new Road { Car = false }, 500, road.N + 3.0, 12, 10).Count, "a pedestrian street is not a drivable road");
+        }
+
+        [Test]
+        public void TownStreetHasNoShoulderForHouses()
+        {
+            // Owner 2026-12-17: a town street has kerbs and walls at its edge, no rural shoulder. Half 3 m: the carriageway and kerb end 3.15 m out.
+            // Houses 12 × 16 m: their centres stay over 8 m from the centre line (closer ones are left out by another rule).
+            var street = new Road { Street = true };
+            Assert.AreEqual(1, Build(_ => 10f, street, 500, street.N + 3.2, 12, 16).Count, "a wall on the pavement only: kept in town");
+            Assert.AreEqual(1, Build(_ => 10f, street, 500, street.N + 2.9, 12, 16).Count, "a 0.25 m graze of carriageway and kerb (width noise): kept");
+            var into = Build(_ => 10f, street, 500, street.N + 2.0, 12, 16);
+            Assert.AreEqual(0, into.Count, "a wall 1 m into the carriageway: not built");
+            Assert.AreEqual(1, into.OnRoadDropped);
+            Assert.AreEqual(0, Build(_ => 10f, new Road(), 500, street.N + 3.0, 12, 16).Count, "a rural road keeps its shoulder clear");
         }
     }
 }

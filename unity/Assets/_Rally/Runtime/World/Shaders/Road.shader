@@ -103,9 +103,10 @@ Shader "Rally/Road"
     {
         float across = abs(AcrossOf(i)), outer = i.halfW + RALLY_SHOULDER_OF(i.halfW);
         if (across > i.halfW && InMouth(i, across - i.halfW) > 0.5) return -1;
+        bool kerbed = fmod(round(i.mark.x), 1024) > 511.5 && fmod(round(i.mark.x), 32) < 15.5;   // RoadMarkings.KerbBit: the pavement ends straight
         // A shoulder lying on another road's carriageway (UV3.y = metres inside it, RibbonMesh.CoverDepth): that road's surface is there.
         if (!Junction(i) && across > i.halfW + 0.02 && i.cover > 0) return -1;
-        if (across > outer + 0.01) return 1;
+        if (across > outer + 0.01 || kerbed) return 1;
         float ragged = VNoise(i.positionWS.xz * 2.3) * 0.65 + VNoise(i.positionWS.xz * 7.1) * 0.35;
         return ragged - saturate((across - (outer - 0.45)) / 0.45) + 0.02;
     }
@@ -220,6 +221,7 @@ Shader "Rally/Road"
                 bool setts = fmod(styleCode, 64) > 31.5;
                 bool unmarked = fmod(styleCode, 128) > 63.5;           // RoadMarkings.UnmarkedBit: a residential or service street
                 bool plain = fmod(styleCode, 32) > 15.5;
+                bool kerbed = fmod(styleCode, 1024) > 511.5 && !plain;  // RoadMarkings.KerbBit: a town street, kerb and pavement (KerbMesh)
                 float markCode = fmod(styleCode, 16);
                 float across = AcrossOf(i);                            // metres from the centre line
                 float side = abs(across);
@@ -287,12 +289,12 @@ Shader "Rally/Road"
                 {
                     // Asphalt to a ragged edge ±0.12 m about the carriageway edge (the carriageway is the paved width: RoadWidths), gravel
                     // shoulder beyond.
-                    float edgeA = i.halfW - 0.125 + 0.25 * VNoise(float2(along * 0.9, across > 0 ? 2 : 8));
+                    float edgeA = kerbed ? i.halfW : i.halfW - 0.125 + 0.25 * VNoise(float2(along * 0.9, across > 0 ? 2 : 8));   // a kerbed street: a straight edge
                     float onAsphalt = 1 - smoothstep(edgeA - 0.03, edgeA + 0.03, side);
                     onCarriage = onAsphalt;
                     // Ravelling near the edge: aggregate lost in spots, darker binder holes.
                     // (none in a mouth: the surface goes on past the edge there)
-                    float ravel = smoothstep(edgeA - 0.6, edgeA, side) * smoothstep(0.55, 0.75, VNoise(wxz * 3.3)) * (1 - InMouth(i, 0));
+                    float ravel = kerbed ? 0 : smoothstep(edgeA - 0.6, edgeA, side) * smoothstep(0.55, 0.75, VNoise(wxz * 3.3)) * (1 - InMouth(i, 0));
                     float track = plain ? 0 : Soft(trackX, 0.22, 0.25);
                     tyre = track;
                     float oil = jn || plain ? 0 : Soft(side - lane, 0.3, 0.3) * (TwoLane(i.halfW) ? 1 : 0.6);
@@ -404,10 +406,18 @@ Shader "Rally/Road"
                     float verge = smoothstep(edgeA + 0.3, outer, side) * (0.5 + 0.5 * VNoise(wxz * 1.3));
                     // Single stones in the shoulder close up (not a flat band), fines between them.
                     float3 fines = g.rgb * 0.92;
-                    float stoneAmt = (1 - onAsphalt) * saturate(1 - (dist - 5) / 20) * stoneSeen, stoneH = 0;
+                    float stoneAmt = kerbed ? 0 : (1 - onAsphalt) * saturate(1 - (dist - 5) / 20) * stoneSeen, stoneH = 0;
                     if (stoneAmt > 0.01) fines = Stones(wxz, fines, stoneAmt, stoneH);
                     macroH += stoneH;
                     float3 shoulderC = lerp(fines, float3(0.30, 0.31, 0.19) * (0.8 + 0.4 * VNoise(wxz * 3.7)), verge * 0.7);
+                    // A town street (owner 2026-12-17): a granite kerb stone at the edge (RoadConstants.KerbWidth; KerbMesh draws it raised), then
+                    // pavement: light grey asphalt with faint patches, no gravel, stones or grass.
+                    if (kerbed)
+                    {
+                        float3 paveC = float3(0.47, 0.47, 0.46) * (0.93 + 0.14 * VNoise(wxz * 0.9 + 5.3)) * (1 - 0.06 * smoothstep(0.6, 0.8, VNoise(wxz * 0.35)));
+                        shoulderC = side < i.halfW + 0.15 ? float3(0.58, 0.57, 0.55) * (0.95 + 0.1 * VNoise(float2(along * 1.6, 3))) : paveC;
+                        gs = slope;
+                    }
                     albedo = lerp(shoulderC, albedo, onAsphalt);
                     slope = lerp(gs, slope, onAsphalt);
                     strength = lerp(1.0, lerp(0.7, 0.45, track), onAsphalt);

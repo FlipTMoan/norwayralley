@@ -104,6 +104,26 @@ namespace Rally.Roads
         /// (every smaller and every gravel road: packed snow). Up north and in the mountains the shader takes DkA and DkB as DkC, as ClassFor does.</summary>
         public const int WinterBitA = 128, WinterBitB = 256;
 
+        /// <summary>Marking-code bit: a paved town street (<see cref="IsTownStreet"/>, owner 2026-12-17): a kerb at the carriageway edge
+        /// (KerbMesh) and pavement instead of a gravel shoulder beyond it (Rally/Road).</summary>
+        public const int KerbBit = 512;
+
+        /// <summary>
+        /// A town street (owner 2026-12-17): residential, service, living street or unclassified; a limit (<c>maxspeed</c>) of 50 km/h or less;
+        /// or a <c>sidewalk</c> tag other than no / none (not in the data bundle yet: tasks/plan_20261214_sidewalks.md Phase 4). It has kerbs,
+        /// not a rural shoulder.
+        /// </summary>
+        public static bool IsTownStreet(System.Collections.Generic.Dictionary<string, string> tags)
+        {
+            if (tags == null || !tags.TryGetValue("highway", out var k)) return false;
+            if (k == "residential" || k == "service" || k == "living_street" || k == "unclassified") return true;
+            if (IsPlain(k) || k == "track" || k == "busway" || k == "raceway") return false;
+            if (tags.TryGetValue("maxspeed", out var ms) && int.TryParse(ms, out var v) && v > 0 && v <= 50) return true;
+            foreach (var key in new[] { "sidewalk", "sidewalk:both", "sidewalk:left", "sidewalk:right" })
+                if (tags.TryGetValue(key, out var sw) && !string.IsNullOrEmpty(sw) && sw != "no" && sw != "none") return true;
+            return false;
+        }
+
         /// <summary>The winter bits of a paved way's class (none on gravel: DkD).</summary>
         public static int WinterBits(string kind, bool paved)
         {
@@ -123,13 +143,15 @@ namespace Rally.Roads
         /// <summary>A pedestrian street is drawn plain (no lines, no wheel tracks).</summary>
         public static bool IsPlain(string kind) => kind == "pedestrian";
 
-        /// <summary>The style bits of a way's surface (<see cref="PlainBit"/>, <see cref="UnmarkedBit"/>, <see cref="SettsBit"/> where it is paved with setts or stones).</summary>
+        /// <summary>The style bits of a way's surface (<see cref="PlainBit"/>, <see cref="UnmarkedBit"/>, <see cref="SettsBit"/> where it is paved with setts or stones,
+        /// <see cref="KerbBit"/> on a paved town street).</summary>
         public static int StyleOf(System.Collections.Generic.Dictionary<string, string> tags, bool paved)
         {
             if (tags == null) return 0;
             int s = tags.TryGetValue("highway", out var k) && IsPlain(k) ? PlainBit : IsUnmarked(k) ? UnmarkedBit : 0;
             s |= WinterBits(k, paved);
             if (paved && tags.TryGetValue("surface", out var surf) && surf != null && SettSurfaces.Contains(surf)) s |= SettsBit;
+            if (paved && (s & PlainBit) == 0 && IsTownStreet(tags)) s |= KerbBit;
             return s;
         }
 

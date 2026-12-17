@@ -3,6 +3,12 @@
 Updated: 2026-12-14. Status: **research and design done, nothing built. Waiting for the owner's answers (§9).** Build only after the
 road-bump fix that is running now in the road code has landed (it touches the same carve and ribbon files).
 
+**2026-12-17 (owner approved, built):** town streets (`RoadMarkings.IsTownStreet`) get a kerb at the **carriageway edge**
+(`Roads/KerbMesh.cs`, 0.15 m wide, 0.12 m high, drawn only: the car's ground stays flush) and the shoulder band beyond it is drawn as
+pavement (Rally/Road, `RoadMarkings.KerbBit`). This answers Q5 the "real kerb-to-kerb" way without narrowing the band or the carve. A
+sidewalk built by this plan starts at that kerb (move §4.1's kerb from F to the carriageway edge). OSM `sidewalk*` tags count in the
+town-street test but are not in the bundle yet (Phase 4).
+
 ## 1. The request and how I read it
 
 Owner, 2026-12-14, verbatim: *"In cities make sure there are sidewalks between road edge and houses when width is les than 5 meters.

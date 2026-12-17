@@ -1054,6 +1054,7 @@ namespace Rally.Gameplay
             go.AddComponent<MeshRenderer>().sharedMaterials = new[] { TarmacMaterial, GravelMaterial };
             ribbons[key] = go;
             BuildRails(key, go, od?.Roads?.Rails);
+            BuildKerbs(key, go, lines);
             SetRoadside(key, go, lines, limits != null ? p => SignPlacement.KmhAt(limits, new Utm33(p.x, p.y)) : (Func<double2, int>)null);   // GameController.RoadsideWinter.cs: snow poles and banks
             go.SetActive(roadsCarved.Contains(key));   // a regraded tile stays shown; a new one waits for ShowRoads
         }
@@ -1066,6 +1067,21 @@ namespace Rally.Gameplay
             RallyLog.Info(FormattableString.Invariant($"overlay: {key} tracks: {metres:0} m ({rails.Count} track ways)"));
             if (mesh == null) return;
             var go = new GameObject("Tracks");
+            go.transform.SetParent(ribbon.transform, false);
+            go.AddComponent<MeshFilter>().sharedMesh = mesh;
+            var mr = go.AddComponent<MeshRenderer>();
+            mr.sharedMaterial = world.Style != null ? world.Style.BuildingMaterial : null;
+            mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; mr.receiveShadows = true;
+        }
+
+        /// <summary>The tile's kerbs along town streets (KerbMesh, owner 2026-12-17), a child of its ribbon: shown, hidden and dropped with it.</summary>
+        void BuildKerbs(TileKey key, GameObject ribbon, List<RoadPolyline> lines)
+        {
+            if (lines == null || roads == null) return;
+            var mesh = KerbMesh.Build(lines, key.Origin, key.Bounds, (p, way) => KerbMesh.OpenAt(roads, roads, p, way), out float metres);
+            if (mesh == null) return;
+            RallyLog.Info(FormattableString.Invariant($"overlay: {key} kerbs: {metres:0} m of town street"));
+            var go = new GameObject("Kerbs");
             go.transform.SetParent(ribbon.transform, false);
             go.AddComponent<MeshFilter>().sharedMesh = mesh;
             var mr = go.AddComponent<MeshRenderer>();

@@ -266,11 +266,13 @@ namespace Rally.Tests.Edit.World
         public void ResidentialAndServiceStreetsAreUnmarked()
         {
             Dictionary<string, string> T(string k) => new Dictionary<string, string> { { "highway", k } };
-            Assert.AreEqual(RoadMarkings.UnmarkedBit, RoadMarkings.StyleOf(T("residential"), true));
-            Assert.AreEqual(RoadMarkings.UnmarkedBit, RoadMarkings.StyleOf(T("living_street"), true));
-            Assert.AreEqual(RoadMarkings.UnmarkedBit, RoadMarkings.StyleOf(T("service"), true));
+            // Town streets also carry the kerb bit (KerbTests, owner 2026-12-17): the markings are the bits under it.
+            int M(string k) => RoadMarkings.StyleOf(T(k), true) & ~RoadMarkings.KerbBit;
+            Assert.AreEqual(RoadMarkings.UnmarkedBit, M("residential"));
+            Assert.AreEqual(RoadMarkings.UnmarkedBit, M("living_street"));
+            Assert.AreEqual(RoadMarkings.UnmarkedBit, M("service"));
             Assert.AreEqual(0, RoadMarkings.StyleOf(T("tertiary"), true), "a tertiary road keeps its N302 lines");
-            Assert.AreEqual(0, RoadMarkings.StyleOf(T("unclassified"), true));
+            Assert.AreEqual(0, M("unclassified"));
             Assert.AreEqual(RoadMarkings.PlainBit, RoadMarkings.StyleOf(T("pedestrian"), true));
         }
 

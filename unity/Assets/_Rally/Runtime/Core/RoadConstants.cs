@@ -17,6 +17,16 @@ namespace Rally.Core
         /// (RALLY_SHOULDER), so keep the two in step.
         /// </summary>
         public static float ShoulderOf(float half) => math.clamp(0.25f + 0.25f * half, 0.75f, 1.5f);
+        /// <summary>
+        /// A town street's kerb (owner 2026-12-17: town and city roads get kerbs, not a gravel shoulder; Rally.Roads.KerbMesh): a stone this wide
+        /// at the carriageway edge, its top this high over the road (N100 §D.4: 10 cm at ≤ 40 km/h, 12 cm at 50). Drawn only: the car's ground
+        /// stays flush across it (no jolt). The shoulder band beyond it is drawn as pavement (Rally/Road, RoadMarkings.KerbBit); the band is
+        /// not narrowed, so the carve and the car's ground are the same as on any road.
+        /// </summary>
+        public const float KerbWidth = 0.15f, KerbRise = 0.12f;
+        /// <summary>A town street's band that nothing may stand on (houses: World/Buildings.OnRoadBand; the solids survey): the carriageway and
+        /// the kerb, not the pavement beyond.</summary>
+        public static float StreetHalf(float half) => half + KerbWidth;
         /// <summary>Metres beyond the cut-through edge to meet the untouched ground (corridor.js:26 FEATHER).</summary>
         public const float Feather = 1.5f;
         /// <summary>Coarse heights sit this far under the fine terrace (corridor.js:27 CARVE_MARGIN).</summary>

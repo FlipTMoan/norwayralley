@@ -1770,6 +1770,12 @@ namespace Rally.Roads
             return kind != "pedestrian" && kind != "busway";
         }
 
+        /// <summary>IDrivableRoads: a town street (<see cref="IsStreet"/>; a way not loaded is not).</summary>
+        public bool StreetWay(long way) => piecesByWay.TryGetValue(way, out var l) && l.Count > 0 && IsStreet(l[0].Raw);
+
+        /// <summary>A town street by its tags (<see cref="RoadMarkings.IsTownStreet"/>).</summary>
+        public static bool IsStreet(RoadWay w) => w != null && RoadMarkings.IsTownStreet(w.Tags);
+
         /// <summary>The junction or area polygon drawn on top at a point (the higher where two lie on each other), with its height; null outside every one.</summary>
         JunctionPatch TopPatchAt(Utm33 p, out float y)
         {
