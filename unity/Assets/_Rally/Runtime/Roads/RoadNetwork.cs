@@ -106,6 +106,9 @@ namespace Rally.Roads
         public const double DuplicateMinRun = 10;
         /// <summary>Spacing (m) of the samples along a way in <see cref="DuplicateWays"/>.</summary>
         const double DuplicateStep = 5;
+        /// <summary>The band a way counts as lying on is at most this half width (m), whatever its width tag (a 3.5 m lane and a 1 m shoulder;
+        /// owner guard 2026-12-17: a <c>width=30</c> service area swallowed the ways beside it).</summary>
+        public const double DuplicateMaxBand = 4.5;
 
         /// <summary>
         /// Roads mapped twice in OSM (owner 2026-12-14, "draw one, log the other"; Ålesund Rv 658 by the tunnel; 50 % rule owner 2026-12-16):
@@ -114,6 +117,11 @@ namespace Rally.Roads
         /// longer (or, as long, lower-id) way of the same layer (bridge, tunnel) running the same way (±10°). A link merging into its
         /// carriageway is not one, nor a paired carriageway (both one-way, travelling in opposite directions) unless the two overlap by more
         /// than half their width (Rv 658 in Ellingsøytunnelen: one tube mapped as two one-ways 4 m apart).
+        /// Guards for real roads (owner 2026-12-17): a way is never dropped in favour of a lower-ranked way (<see cref="DuplicateRank"/>) nor
+        /// of a pedestrian, track, path, raceway or ski way (on a tie in rank the car road stays); a one-way that diverges from or merges into
+        /// the way it lies on (an end outside the band, or <c>turn:lanes</c> / <c>placement</c> tags) stays; bus, PSV and bus lane ways stay;
+        /// the band is capped at <see cref="DuplicateMaxBand"/>; a two-way way is never dropped in favour of a one-way way; ways on different
+        /// decks (<see cref="SameDeck"/>: covered, level, layer) are not duplicates.
         /// </summary>
         public static List<(long dup, long of)> DuplicateWays(List<RoadWay> ways)
         {
@@ -129,8 +137,10 @@ namespace Rally.Roads
                 for (int i = 0; i + 1 < w.Nodes.Count; i++)
                 {
                     l += math.distance(new double2(w.Nodes[i].E, w.Nodes[i].N), new double2(w.Nodes[i + 1].E, w.Nodes[i + 1].N));
-                    for (int gx = (int)math.floor(math.min(w.Nodes[i].E, w.Nodes[i + 1].E) / cell); gx <= (int)math.floor(math.max(w.Nodes[i].E, w.Nodes[i + 1].E) / cell); gx++)
-                        for (int gy = (int)math.floor(math.min(w.Nodes[i].N, w.Nodes[i + 1].N) / cell); gy <= (int)math.floor(math.max(w.Nodes[i].N, w.Nodes[i + 1].N) / cell); gy++)
+                    // Every cell within the band of the segment (a point beside a way can lie in the next cell over).
+                    const double m = DuplicateMaxBand;
+                    for (int gx = (int)math.floor((math.min(w.Nodes[i].E, w.Nodes[i + 1].E) - m) / cell); gx <= (int)math.floor((math.max(w.Nodes[i].E, w.Nodes[i + 1].E) + m) / cell); gx++)
+                        for (int gy = (int)math.floor((math.min(w.Nodes[i].N, w.Nodes[i + 1].N) - m) / cell); gy <= (int)math.floor((math.max(w.Nodes[i].N, w.Nodes[i + 1].N) + m) / cell); gy++)
                         {
                             if (!grid.TryGetValue((gx, gy), out var gl)) grid[(gx, gy)] = gl = new List<(RoadWay, int)>(4);
                             gl.Add((w, i));
@@ -140,11 +150,14 @@ namespace Rally.Roads
             }
             foreach (var w in ways)
             {
-                if (!Eligible(w) || len[w.Id] <= DuplicateMinRun) continue;
+                if (!Eligible(w) || len[w.Id] <= DuplicateMinRun || IsBusWay(w)) continue;
                 var pts = new List<double2>(w.Nodes.Count); foreach (var p in w.Nodes) pts.Add(new double2(p.E, p.N));
                 var samples = ProfileGrader.ResampleEven(pts, DuplicateStep);
                 int sw = TravelSign(w);
+                if (sw != 0 && LaneTags(w)) continue;   // a lane that splits off or merges in
+                int rw = DuplicateRank(w);
                 var hits = new Dictionary<long, int>(LongKeys.Comparer); var byId = new Dictionary<long, RoadWay>(LongKeys.Comparer);
+                var endHit = new Dictionary<long, int>(LongKeys.Comparer);   // bit 1: the first sample on it, bit 2: the last
                 for (int k = 0; k < samples.Count; k++)
                 {
                     var p = samples[k];
@@ -154,26 +167,75 @@ namespace Rally.Roads
                     foreach (var (o, i) in gl)
                     {
                         if (o.Id == w.Id || seen.Contains(o.Id)) continue;
-                        if (len[o.Id] < len[w.Id] || len[o.Id] == len[w.Id] && o.Id > w.Id) continue;
+                        int ro = DuplicateRank(o);
+                        if (ro < 0 || ro < rw) continue;   // never in favour of a lower-ranked or non-car way
+                        if (ro == rw && (len[o.Id] < len[w.Id] || len[o.Id] == len[w.Id] && o.Id > w.Id)) continue;
+                        if (sw != 0 && LaneTags(o)) continue;   // ... or lies on a way tagged with its lanes (Rv 213: through|right)
+                        if (sw == 0 && TravelSign(o) != 0) continue;   // never a two-way way in favour of a one-way way (owner 2026-12-17)
+                        if (!SameDeck(w, o)) continue;   // covered against open, or another level / layer: a different deck (owner 2026-12-17)
                         if (Tunnels.KindOf(o.Tags) != Tunnels.KindOf(w.Tags) || Bridges.IsBridgeTag(o.Tags) != Bridges.IsBridgeTag(w.Tags)) continue;
                         double2 a = new double2(o.Nodes[i].E, o.Nodes[i].N), b = new double2(o.Nodes[i + 1].E, o.Nodes[i + 1].N);
                         var ab = b - a; double l2 = math.lengthsq(ab); if (l2 < 1e-6) continue;
                         double t = math.saturate(math.dot(p - a, ab) / l2);
-                        double oh = ProfileGrader.LaneSpecFor(o.Tags).Value.Half;
+                        double oh = math.min(ProfileGrader.LaneSpecFor(o.Tags).Value.Half, DuplicateMaxBand);
                         if (math.distance(p, a + t * ab) > oh) continue;   // within the other way's band
+                        // The ends on the band (direction aside: an end may turn into the other way at a shared node).
+                        if (k == 0) endHit[o.Id] = (endHit.TryGetValue(o.Id, out var e0) ? e0 : 0) | 1;
+                        if (k == samples.Count - 1) endHit[o.Id] = (endHit.TryGetValue(o.Id, out var e1) ? e1 : 0) | 2;
                         double along = math.dot(dir, ab / math.sqrt(l2));
                         if (math.abs(along) < math.cos(math.radians(10))) continue;
                         int so = TravelSign(o);
                         // A paired carriageway (one-way in opposite directions) stays unless the two overlap by more than half their width:
                         // Rv 658 in Ellingsøytunnelen, one tube mapped as two one-ways 4 m apart, is drawn once.
-                        if (sw != 0 && so != 0 && along * sw * so < 0 && math.distance(p, a + t * ab) > (ProfileGrader.LaneSpecFor(w.Tags).Value.Half + oh) / 2) continue;
+                        if (sw != 0 && so != 0 && along * sw * so < 0 && math.distance(p, a + t * ab) > (math.min(ProfileGrader.LaneSpecFor(w.Tags).Value.Half, DuplicateMaxBand) + oh) / 2) continue;
                         seen.Add(o.Id); hits[o.Id] = (hits.TryGetValue(o.Id, out var c) ? c : 0) + 1; byId[o.Id] = o;
                     }
                 }
                 foreach (var kv in hits)
-                    if (kv.Value > DuplicateShare * samples.Count && kv.Value * len[w.Id] / samples.Count > DuplicateMinRun) { result.Add((w.Id, kv.Key)); break; }
+                    if ((sw == 0 || (endHit.TryGetValue(kv.Key, out var eh) ? eh : 0) == 3)   // a one-way with an end off the band diverges / merges
+                        && kv.Value > DuplicateShare * samples.Count && kv.Value * len[w.Id] / samples.Count > DuplicateMinRun) { result.Add((w.Id, kv.Key)); break; }
             }
             return result;
+        }
+
+        /// <summary>
+        /// Rank of a way for <see cref="DuplicateWays"/>: motorway 7 … service / living street 1, -1 for ways that are not car roads
+        /// (pedestrian, track, path, footway, cycleway, raceway, ski pistes); 0 for other kinds.
+        /// </summary>
+        internal static int DuplicateRank(RoadWay w)
+        {
+            if (w.Tag("piste:type") != null) return -1;
+            switch (w.Tag("highway"))
+            {
+                case "motorway": return 7;
+                case "trunk": return 6;
+                case "primary": return 5;
+                case "secondary": return 4;
+                case "tertiary": return 3;
+                case "unclassified": case "residential": return 2;
+                case "service": case "living_street": return 1;
+                case "pedestrian": case "track": case "path": case "footway": case "cycleway": case "bridleway": case "steps": case "raceway": return -1;
+                default: return 0;
+            }
+        }
+
+        /// <summary><c>turn:lanes*</c> or <c>placement*</c> tags: a way mapped lane by lane, where lanes split off and merge in.</summary>
+        static bool LaneTags(RoadWay w)
+        {
+            foreach (var k in w.Tags.Keys) if (k.StartsWith("turn:lanes") || k.StartsWith("placement")) return true;
+            return false;
+        }
+
+        /// <summary>Same <c>covered</c> (yes or not), <c>level</c> and <c>layer</c> tags: two ways that differ lie on different decks (a parking
+        /// garage's covered aisles over the open ones), never a second mapping of each other.</summary>
+        static bool SameDeck(RoadWay a, RoadWay b) =>
+            (a.Tag("covered") == "yes") == (b.Tag("covered") == "yes") && a.Tag("level") == b.Tag("level") && (a.Tag("layer") ?? "0") == (b.Tag("layer") ?? "0");
+
+        /// <summary>A bus, PSV or bus lane way (kept by <see cref="DuplicateWays"/>: it runs beside the street it lies on).</summary>
+        static bool IsBusWay(RoadWay w)
+        {
+            bool Yes(string k) { var v = w.Tag(k); return v == "yes" || v == "designated"; }
+            return w.Tag("highway") == "busway" || w.Tag("service") == "bus" || Yes("bus") || Yes("psv") || w.Tag("busway") != null || w.Tag("lanes:bus") != null || w.Tag("lanes:psv") != null;
         }
 
         /// <summary>+1 one-way along the node order, -1 against it (<c>oneway=-1</c>), 0 two-way (motorways and roundabouts are one-way unless tagged otherwise).</summary>

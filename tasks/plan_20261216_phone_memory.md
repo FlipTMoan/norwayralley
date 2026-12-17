@@ -33,3 +33,15 @@ build at a time on phones made no difference (reverted). Census: road graph 191 
 managed in use; ~300 MB not reached from the game's fields or Rally statics (delegate targets, other MonoBehaviours, pending
 tasks) - next: census through delegates (excluding the game) and every MonoBehaviour. Cut 1 (Seg/patch arrays) would save
 ~20-30 MB at most now: not done.
+
+Round 5 (2026-12-17): census extended to every MonoBehaviour and to delegate targets (not the game itself). No MonoBehaviour
+holds over 1 MB; delegates add nothing big. A full GC at the census leaves mono used 611 -> 611 MB: all of it is live, yet the
+roots walked (game fields, MonoBehaviours, Rally statics, delegates) reach ~300 MB. Not walked yet: ScriptableObjects (style,
+vegetation, landmark tables), statics of non-Rally assemblies (UnitySynchronizationContext queue, ArrayPool, Json/Http caches
+outside Rally), generic static classes (skipped), native GC handles. The LOG keeps at most 3000 lines (RallyLog.Capacity): ~1 MB.
+Heap this run: 1.19 GB at 414 standing.
+
+Round 6 (2026-12-17): census with SynchronizationContext (posted continuations: 0 MB), every ScriptableObject and the statics of
+mscorlib/System*/UnityEngine.CoreModule/UIElementsModule (5 M objects each). Full GC: 626 -> 626 MB live. Game roots: road graph
+215 MB (uncapped), scenery 37, median 9; the page then froze for >10 min in the ScriptableObject / static walk (no root logged),
+so that pass needs a time budget per root and work spread over frames. EditMode 1330/1330.

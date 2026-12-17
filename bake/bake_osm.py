@@ -68,7 +68,10 @@ ROAD_TAGS = ["highway", "name", "ref", "surface", "lanes", "bridge", "tunnel", "
              "maxspeed", "layer", "junction", "width", "est_width"]
 # OverpassQuery.RoadTags since RoadsVersion 3; not GeoPackage columns (bake/osmconf.ini), so read from other_tags.
 ROAD_TAGS_X = ["motor_vehicle", "motorcar", "vehicle", "psv", "bus", "railway", "area", "amenity", "parking", "location", "building",
-               "foot", "bicycle", "footway", "cycleway", "service", "gauge"]
+               "foot", "bicycle", "footway", "cycleway", "service", "gauge", "covered", "level"]
+# Lane tags read by RoadNetwork.DuplicateWays (2026-12-17: a lane that splits off or merges in is not a duplicate): every other_tags
+# key starting with one of these (turn:lanes, turn:lanes:forward, placement, placement:backward, ...).
+ROAD_TAG_PREFIXES = ("turn:lanes", "placement")
 
 
 def is_path(highway, other):
@@ -406,6 +409,9 @@ def bake(gpkg, work, only=None, dem=None, vrt=None, nve=None):
             for k in ROAD_TAGS_X:
                 if k in other:
                     rec[k] = other[k]
+            lane_keys = [k for k in other if k.startswith(ROAD_TAG_PREFIXES)]
+            for k in lane_keys:
+                rec[k] = other[k]
             if rec["highway"] in ROAD_CLASSES:
                 layer = "roads"
             elif rec["highway"] in ROADX_CLASSES or (rec["highway"] is None and rec.get("railway") in RAIL_CLASSES) \
@@ -415,7 +421,7 @@ def bake(gpkg, work, only=None, dem=None, vrt=None, nve=None):
                 layer = "roadx"
             else:
                 continue
-            keys = ROAD_TAGS + ROAD_TAGS_X
+            keys = ROAD_TAGS + ROAD_TAGS_X + lane_keys
         elif rec["waterway"] in WATERWAYS:
             layer, keys = "osmw", LINE_TAGS["waterway"]
         elif rec["power"] in POWER:

@@ -20,20 +20,42 @@ namespace Rally.Gameplay
         /// <summary>Managed bytes reachable from each field of the game and each static field of the Rally assemblies (estimate; each object counted once, first root wins).</summary>
         void Census()
         {
+            long u0 = Profiler.GetMonoUsedSizeLong(), g0 = System.GC.GetTotalMemory(false);
+            System.GC.Collect(); System.GC.WaitForPendingFinalizers(); System.GC.Collect();
+            RallyLog.Info($"mem: census full GC: mono used {u0 >> 20} -> {Profiler.GetMonoUsedSizeLong() >> 20} MB, GC.GetTotalMemory {g0 >> 20} -> {System.GC.GetTotalMemory(true) >> 20} MB, heap {Profiler.GetMonoHeapSizeLong() >> 20} MB");
             byType = new Dictionary<string, long>();
             var seen = new HashSet<object>(RefEq.Instance);
             var sizes = new List<(string, long)>();
             foreach (var f in typeof(GameController).GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic))
-                sizes.Add(("gc." + f.Name, Walk(f.GetValue(this), seen)));
+            {
+                long n = Walk(f.GetValue(this), seen);
+                sizes.Add(("gc." + f.Name, n));
+                if (n > (8 << 20)) RallyLog.Info($"mem: census root gc.{f.Name} {n >> 20}MB");
+            }
             foreach (var mb in Object.FindObjectsByType<MonoBehaviour>(FindObjectsSortMode.None))
             {
                 if (mb == null || mb is GameController) continue;
                 long n = 0;
                 foreach (var f in RefFields(mb.GetType())) { object v; try { v = f.GetValue(mb); } catch { continue; } n += Walk(v, seen); }
-                if (n > (1 << 20)) sizes.Add(("mb." + mb.GetType().Name, n));
+                if (n > (1 << 20)) { sizes.Add(("mb." + mb.GetType().Name, n)); RallyLog.Info($"mem: census root mb.{mb.GetType().Name} {n >> 20}MB"); }
+            }
+            {
+                long n = Walk(System.Threading.SynchronizationContext.Current, seen);
+                RallyLog.Info($"mem: census root syncContext {n >> 20}MB");
+                sizes.Add(("syncContext", n));
+            }
+            foreach (var so in Resources.FindObjectsOfTypeAll<ScriptableObject>())
+            {
+                if (so == null) continue;
+                long n = 0;
+                foreach (var f in RefFields(so.GetType())) { object v; try { v = f.GetValue(so); } catch { continue; } n += Walk(v, seen); }
+                if (n > (1 << 20)) { sizes.Add(("so." + so.GetType().Name + "." + so.name, n)); RallyLog.Info($"mem: census root so.{so.GetType().Name}.{so.name} {n >> 20}MB"); }
             }
             foreach (var asm in System.AppDomain.CurrentDomain.GetAssemblies())
             {
+                string an = asm.GetName().Name;
+                bool other = an == "mscorlib" || an.StartsWith("System") || an == "UnityEngine.CoreModule" || an == "UnityEngine.UIElementsModule";
+                if (!an.StartsWith("Rally") && !other) continue;
                 System.Type[] types; try { types = asm.GetTypes(); } catch { continue; }
                 foreach (var t in types)
                 {
@@ -42,7 +64,8 @@ namespace Rally.Gameplay
                     {
                         if (f.IsLiteral) continue;
                         object v; try { v = f.GetValue(null); } catch { continue; }
-                        long n = Walk(v, seen); if (n > (1 << 20)) sizes.Add((t.Name + "." + f.Name, n));
+                        long n = Walk(v, seen, other ? 5000000 : 40000000);
+                        if (n > (1 << 20)) { sizes.Add((t.Name + "." + f.Name, n)); if (other || n > (8 << 20)) RallyLog.Info($"mem: census root static {an}:{t.Name}.{f.Name} {n >> 20}MB"); }
                     }
                 }
             }
@@ -88,14 +111,15 @@ namespace Rally.Gameplay
 
         static void AddType(System.Type t, long n) { if (byType == null) return; var k = t.IsGenericType ? t.Name + "<" + string.Join(",", t.GetGenericArguments().Select(a => a.Name)) + ">" : t.Name; byType.TryGetValue(k, out long v); byType[k] = v + n; }
 
-        static long Walk(object root, HashSet<object> seen)
+        static long Walk(object root, HashSet<object> seen, int cap = 40000000)
         {
-            long total = 0;
+            long total = 0; int visited = 0;
             var stack = new Stack<object>();
             if (root != null) stack.Push(root);
             while (stack.Count > 0)
             {
                 var o = stack.Pop();
+                if (++visited > cap) { RallyLog.Info("mem: census root cut at 4 M objects"); break; }
                 if (o == null || o is UnityEngine.Object || o is System.Reflection.MemberInfo || o is GameController) continue;
                 if (o is System.Delegate dl)
                 {

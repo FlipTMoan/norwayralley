@@ -361,6 +361,9 @@ namespace Rally.Roads
             graded.Remove(id);
             if (!piecesByWay.TryGetValue(id, out var pieces) || pieces.Count == 0) return;
             pieces.Sort((a, b) => a.Part.CompareTo(b.Part));
+            // Only the editor's surveys and tests read this view (by reflection): the player keeps no second copy of every graded
+            // way and its node index (~60 MB at the Oslo start; iPhone 2026-12-17).
+            if (!UnityEngine.Application.isEditor) return;
             var g = new GradedWay { Points = new List<double2>(), Nodes = new List<(long, int)>(), Tunnel = pieces[0].Tunnel };
             var h = new List<double>(); var cov = new List<bool>(); var br = new List<bool>(); var pr = new List<bool>();
             foreach (var pc in pieces)

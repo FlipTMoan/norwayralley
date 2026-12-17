@@ -15,8 +15,14 @@ _Updated 2026-12-15 (Unity: the L plate switches learner mode on the start scree
 - Road cross section: flat across, roundabouts flat (owner decision); docs no longer list a crown or an outward slope as a target.
   No code change (the code adds no crown).
 - Duplicate roads (`RoadNetwork.DuplicateWays`): a way is dropped as a second mapping when more than 50 % of it lies within another
-  way's band over more than 10 m (was 90 % within the mean half width). Paired carriageways (one-way, opposite directions) stay.
-  `DuplicateWaysTests` (6).
+  way's band over more than 10 m (was 90 % within the mean half width). Paired carriageways (one-way, opposite directions) stay, unless they
+  overlap by more than half their width (one road mapped twice, as Rv 658 in Ellingsøytunnelen).
+  Guards for real roads (2026-12-17): never dropped in favour of a lower-ranked way or a pedestrian, track, path, raceway or ski
+  way (Brugata, Oslo); one-ways that split off or merge in stay (Rv 213 Lillehammer, Sotraveien); bus and PSV ways stay
+  (Schweigaards gate); the band is at most 4.5 m whatever the width tag. A two-way road is never dropped for a
+  one-way road (Bærumsveien); covered and open ways, or ways on another level / layer, are not duplicates (parking garages). The
+  bake keeps `turn:lanes*` / `placement*` (and `covered`, `level`) for the next data bundle.
+  `DuplicateWaysTests` (13).
 
 ## 2026-12-16 — Unity: boats in marinas and harbours, sailboats on the fjords, rowing boats on lakes
 
