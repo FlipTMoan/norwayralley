@@ -1998,3 +1998,10 @@ like `float.MaxValue` reach a loop bound, and count steps with an int; when a lo
 - (later) While my second job waited ~2 h on the lock, HEAD moved (sports committed); my sync took `git show HEAD:` of a shared file
   that now called files the old clone did not have, and every run died on CS0103 in a minute. Rule: pin the sync to the commit the
   clone was made from (`git show <base>:`), and when HEAD moves, rebuild the clone from the new commit before queueing again.
+
+## 2026-12-18 — a new bundle layer was made required before the bundle had it; the release test hung for 50 min
+- b774a1f added `osms` to the required feature layers while the published bundle (2026-12-12) lacked it, so the game would have
+  fetched every feature live, and a test deadlocked (live fallback continuation on the main thread that `Sync()` blocked).
+- Rule: a new bundle layer is OPTIONAL in the reader (read only where the manifest lists it) until the bundle that has it is
+  published; test against the CURRENT bundle's manifest. Test waits have a time limit (TestUtil.Sync 60 s). A release test run
+  whose log is idle for 15 min is hung: stop it rather than wait.

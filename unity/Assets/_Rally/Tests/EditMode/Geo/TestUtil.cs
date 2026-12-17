@@ -1,14 +1,26 @@
+using System;
 using System.Threading;
 using System.Threading.Tasks;
 using NUnit.Framework;
 
 namespace Rally.Tests.Geo
 {
-    /// <summary>The Geo tests use synchronous fakes, so every task is already complete; this just unwraps it.</summary>
+    /// <summary>
+    /// The Geo tests use synchronous fakes, so every task is already complete; this just unwraps it. A task that is not done within
+    /// <see cref="SyncTimeoutMs"/> fails the test instead of hanging the run: a live request (UnityWebRequest) completes on the main
+    /// thread this blocks, so it never would (2026-12-17: a bundle without layer osms sent BundleTests to Overpass and the run hung).
+    /// </summary>
     static class TestUtil
     {
-        public static T Sync<T>(this Task<T> t) => t.GetAwaiter().GetResult();
-        public static void Sync(this Task t) => t.GetAwaiter().GetResult();
+        public const int SyncTimeoutMs = 60000;
+        public static T Sync<T>(this Task<T> t) { Wait(t); return t.GetAwaiter().GetResult(); }
+        public static void Sync(this Task t) { Wait(t); t.GetAwaiter().GetResult(); }
+
+        static void Wait(Task t)
+        {
+            if (!t.IsCompleted && !((IAsyncResult)t).AsyncWaitHandle.WaitOne(SyncTimeoutMs))
+                Assert.Fail($"task not done after {SyncTimeoutMs / 1000} s: it waits for the main thread (a live request?) that the test blocks");
+        }
     }
 
     /// <summary>

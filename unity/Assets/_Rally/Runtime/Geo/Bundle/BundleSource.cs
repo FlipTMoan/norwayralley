@@ -60,7 +60,12 @@ namespace Rally.Geo
         /// <summary>Like <see cref="EnvVar"/>, set from code (tests, tools); wins over it.</summary>
         public static string DataOverride;
 
-        public static readonly string[] FeatureLayers = { "osmb", "osml", "osmw", "osmp", "osms" };   // osms: sports areas (World/Sports, 2026-12-17)
+        public static readonly string[] FeatureLayers = { "osmb", "osml", "osmw", "osmp" };
+        /// <summary>
+        /// Feature layers read only where the manifest lists them, like <see cref="RoadExtraLayers"/>: <c>osms</c> (sports areas, World/Sports,
+        /// 2026-12-17). A bundle baked before it has no <c>osms</c>, and asking for it would send every feature request to Overpass.
+        /// </summary>
+        public static readonly string[] FeatureExtraLayers = { "osms" };
         public static readonly string[] RoadLayers = { "roads" };
         /// <summary>
         /// Road layers read only where the manifest lists them: <c>roadx</c> (2026-12-11, tasks/road_types_20261211.md) holds the pedestrian
@@ -581,7 +586,10 @@ namespace Rally.Geo
         /// <summary>The Overpass <c>elements</c> of <see cref="OverpassQuery.Build"/> for the box (layers osmb, osml, osmw, osmp), with a count per layer; null elements: ask Overpass.</summary>
         public async Task<(List<object> elements, string counts)> OverpassFeatures(LatLonBounds b)
         {
-            var (objects, counts) = await Find("osm", FeatureLayers, b);
+            var m = await GetManifest();
+            var names = new List<string>(FeatureLayers);
+            if (m != null && m.Groups.TryGetValue("osm", out var g)) foreach (var x in FeatureExtraLayers) if (g.layers.Contains(x)) names.Add(x);
+            var (objects, counts) = await Find("osm", names.ToArray(), b);
             var elements = Elements(objects, false);
             if (elements != null && MeasuredBuildings) counts += await AddMeasured(elements, b);
             return (elements, counts);

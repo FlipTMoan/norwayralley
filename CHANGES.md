@@ -5,6 +5,13 @@ _Updated 2026-12-17 (Unity: TEAM — a TEAM button between SETTINGS and SHARE op
 
 
 
+## 2026-12-18 — Unity: features still come from the bundle when it has no sports layer; tests can no longer hang
+
+- The sports commit made layer `osms` required, and the current bundle (2026-12-12) has none: every feature request (houses,
+  land cover, water, power) would have gone to live Overpass. `osms` is now read only where the manifest lists it, like `roadx`
+  (`BundleSource.FeatureExtraLayers`). Found by a release test run that hung for 50 min: the fallback's request waited for the
+  main thread that the test's `Sync()` blocked; `Sync()` in the tests now fails after 60 s instead. EditMode 1419/1420 (1 skipped).
+
 ## 2026-12-17 — Unity: bridges and tunnels keep their road's winter state (the brake works on a salted bridge)
 
 - Owner: "On the bridge lat 63.66298 lon 9.09120 [Knarrlagsundet bru], the car only goes forward even if I press the brake
