@@ -5,6 +5,25 @@ _Updated 2026-12-17 (Unity: TEAM — a TEAM button between SETTINGS and SHARE op
 
 
 
+## 2026-12-18 — Unity: the hole through Torghatten
+
+- Owner: "Make sure to make the hole in torghatten near brønnøysund" (plan `tasks/plan_20261217_torghatten.md`). The hole is open:
+  160 m long, 35 m high, 20 m wide, floor 112–124 m (Wikipedia), on the line of the OSM footpath through it (w231514348). It runs
+  NE–SW (46° / 226°), not W–E as first described. The terrain shader cuts the hole's rounded profile out of the ground (the tunnel-mouth
+  cut, `TerrainClipmap.shader` TunnelClip, which now also takes an arch profile). A rough granite rock mesh (`World/Torghatten.cs`,
+  shader `Rally/Rock`, both faces, snow on ledges in winter) lines the walls, floor and roof just outside the cut. It is drawn only below
+  the natural ground, so it opens where the slope opens.
+- The bundle's 20 m DTM smooths the cliffs at the mouths into slopes. A wider "forecourt" therefore runs out to where the ground drops
+  under the floor, with a step face at each true mouth.
+- Daylight through the hole: from the sea 1.3–1.5 km SW of Torget and from the shore 0.8–1.1 km SW. Seen from the road on the hole's
+  NE line (Torghattveien), the DTM's ~100 m shoulder hides the hole; from the NE sea, only from ~2.5 km at deck height. From the SW
+  beyond ~1.6 km, the clipmap's 64 m ring draws the slope in front of the mouth over it. This is a known limit; a local detail patch
+  of the terrain would fix it.
+- Cost: 2 164 vertices / 3 768 triangles / ~98 KB on the GPU. One draw (+ shadow) within 4 km, nothing beyond; no collider (nobody can
+  get there). Tests `TorghattenTests` (8): open along the axis; closed elsewhere on two made-up mountains and on the real DTM (fixture);
+  rock outside the cut; faces turned inwards; ray probes over the drawn clipmap rings from the road, the sea and the mouth; the
+  vertex budget. PreviewShots poses; `tasks/test_spots.md` row.
+
 ## 2026-12-18 — bake: building heights streamed per house window (trial, not published)
 
 - `bake/bake_building_heights_stream.py`: building heights and roof shapes from Kartverket's DOM / DTM fetched as small WCS windows around the houses, measured and deleted (no tiles first; resumable, polite, byte cap). Trial: Vestfold, 179 275 buildings, 1.42 GB, 54 735 requests; Norway would be ~37 GB / 1.8 M requests / 5–7 days (not approved yet). `bake_building_heights.py`: a building's centroid was metres off and its last corner dropped (float64 at UTM coordinates), so the ground was read in the wrong place; fixed, Lillehammer test area re-baked locally (ground off by > 0.5 m: 8.9 % → 1.1 % of buildings). Plan: tasks/plan_20261217_building_heights.md §7.

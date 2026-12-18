@@ -1337,6 +1337,20 @@ and paths: solids on a carriageway or shoulder are dropped, trees nudged out of 
 at the solid forms; the `vigeland:` log line counts what is left on roads / paths (must be 0). Colliders: pillars, gatehouses,
 fountain centre, Monolith, Wheel.
 
+**Torghatten's hole** (2026-12-18, `World/Torghatten.cs`, `tasks/plan_20261217_torghatten.md`). The record is a point
+(`LandmarkShape.Arch`, no collider) at the centre of OSM w231514348, the footpath through the hole; the hole runs NE–SW. The terrain is
+one height per point, so it cannot hold a hole. `Torghatten.AddHoles` puts three pieces first in `TileWorld.UpdateTunnelHoles` while
+the rock is in the scene and the camera is within 4 km: the hole (160 m) and a forecourt at each end. Those pieces are the
+road-tunnel cut entries of `TerrainClipmap.shader` TunnelClip, with a negative top. Such an entry discards only the rounded profile
+|lat / half|³ + (height over floor / top)³ < 1, from 0.25 m over a base 1 m above the floor. The rock (`Rally/Rock`, ≤ 3 500 vertices,
+2 164 on the bundle's ground) is made of rings every ≤ 4 m along the axis: arch, feet and floor, plus a step face at each true mouth.
+It lies 0.3 m outside the cut where the ground meets it and is pushed up to 2.4 m out by noise elsewhere. It is never inside the cut,
+so there is no gap. UV0 holds the natural ground and the part. The shader draws walls and roof up to the ground + a margin that grows
+a little with the clipmap ring there (`Torghatten.ClipMargin`), and the floor only where the ground is 0.3 m over it. Both faces are
+drawn. The forecourts exist because the bundle's 20 m DTM smooths the mouths' cliffs into slopes: they are 1.3 × the profile and run
+out to where the ground across the profile is under the floor. `TorghattenTests` checks the twin of the shader cut and the ray
+probes over the clipmap's drawn rings.
+
 ### Flagpoles and flag days (2026-12-12, `tasks/plan_20261212_flagpoles.md`)
 About one detached house, farmhouse or cabin in ten has a flagpole in the yard; on Norway's official flag days the flag flies.
 - **Who** (`World/Flagpoles.WantsPole`): 10 % of `HouseKind` Detached, Farmhouse and Cabin by a salted hash of the OSM id

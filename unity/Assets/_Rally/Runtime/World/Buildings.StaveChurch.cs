@@ -16,6 +16,8 @@ namespace Rally.World
         public float Top;
         /// <summary>The Vigeland park's instances and stats (World/VigelandPark: Lods[0] its forms, Lods[1] its paths); null otherwise.</summary>
         public VigelandPark.Piece Park;
+        /// <summary>Torghatten's rock (World/Torghatten: Lods[0] the mesh); null otherwise.</summary>
+        public Torghatten.Piece Arch;
     }
 
     public static partial class Buildings

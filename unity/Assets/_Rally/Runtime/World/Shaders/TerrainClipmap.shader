@@ -34,6 +34,7 @@ Shader "Rally/TerrainClipmap"
         // the tube's mouth and where the rock is thin it cuts through the tube. Pixels inside a tube's plan (a 5 m piece,
         // reaching 2.5 m past both ends, out to the walls' outside) between 0.25 m over its floor and a metre over its crown
         // are discarded in every pass. _TunnelA = piece ends (world xz), _TunnelB = (floor at A, floor at B, half width, top).
+        // A negative top is a natural arch (World/Torghatten): only its rounded profile |lat / half|^3 + (height over floor / top)^3 < 1.
         #define MAX_TUNNEL_HOLES 48
         float4 _TunnelA[MAX_TUNNEL_HOLES];
         float4 _TunnelB[MAX_TUNNEL_HOLES];
@@ -52,7 +53,13 @@ Shader "Rally/TerrainClipmap"
                 float t = dot(rel, dir), lat = abs(dot(rel, float2(-dir.y, dir.x)));
                 if (t < -2.5 || t > len + 2.5 || lat > b.z) continue;
                 float floorY = lerp(b.x, b.y, saturate(t / len));
-                if (pw.y > floorY + 0.25 && pw.y < floorY + b.w) discard;
+                float top = abs(b.w);
+                if (pw.y > floorY + 0.25 && pw.y < floorY + top)
+                {
+                    if (b.w >= 0) discard;
+                    float x = lat / b.z, u = (pw.y - floorY) / top;
+                    if (x * x * x + u * u * u < 1) discard;
+                }
             }
         }
         float _Tiling, _RetroFlat, _HeightFogBase;

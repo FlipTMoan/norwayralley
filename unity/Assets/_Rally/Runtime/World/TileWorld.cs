@@ -489,6 +489,7 @@ namespace Rally.World
                 }
                 tunnelHoles.Sort((x, y) => x.d.CompareTo(y.d));
             }
+            Torghatten.AddHoles(camera, tunnelHoles);   // the hole through Torghatten (an arch profile), first
             int n = math.min(MaxTunnelHoles, tunnelHoles.Count);
             for (int i = 0; i < n; i++) { tunnelA[i] = tunnelHoles[i].a; tunnelB[i] = tunnelHoles[i].b; }
             if (n == 0 && tunnelHoleCount == 0) return;

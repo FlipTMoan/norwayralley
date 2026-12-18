@@ -90,6 +90,7 @@ in this file (first column), `surveys.sh areas` in the 13 standard areas.
 | Lat, lon | Place | What was wrong | General rule | Guarded by | Status |
 |---|---|---|---|---|---|
 | 59.92497, 10.70788 | Vigelandsparken, Oslo (main gate on Kirkeveien; axis to 59.92855, 10.69625) | The park was not drawn (owner request); a first build put 6 gate pillars and 1 form on drawn paths | No landmark shape (pillar, figure, tree, column) stands on a road's carriageway or shoulder or on a drawn path; trees are nudged off paths, path strips stop at solid forms; no second deck where the game draws one | `vigeland:` log line (solids on roads 0, on paths 0); `VigelandParkTests` | fixed |
+| 65.39761, 12.09088 | Torghatten, Brønnøysund (the hole; axis NE 65.39822, 12.09227 – SW 65.39700, 12.08949) | No hole: the terrain is a heightfield (owner request 2026-12-17) | A natural arch is a terrain cut (TunnelClip arch profile) plus a rock mesh just outside it, drawn only under the ground: open along the axis, closed elsewhere, no gap seen over the clipmap's drawn rings | `TorghattenTests` (open, closed, ray probes from the SW road / sea / mouth); `torghatten:` log line; PreviewShots poses foot, road_axis, road_sw, near_sw, mouth_sw, sea_sw, sea_ne, inside | fixed |
 
 ## Sports areas (2026-12-17)
 

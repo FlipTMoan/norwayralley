@@ -35,6 +35,7 @@ namespace Rally.World
         static void CreateLandmarkObject(StaveChurchPiece p, Material material, Transform parent)
         {
             if (p.Park != null) { VigelandPark.CreateObject(p, parent); return; }   // Rally/Statues, its own near draws
+            if (p.Arch != null) { Torghatten.CreateObject(p, parent); return; }      // Rally/Rock, drawn within its range
             var root = new GameObject("Landmark " + p.Name) { layer = parent.gameObject.layer, isStatic = true };
             root.transform.SetParent(parent, false);
             var lods = new LOD[p.Lods.Length];
@@ -106,6 +107,7 @@ namespace Rally.World
                 if (park != null) set.Landmarks.Add(park);
                 return;
             }
+            if (spec.Shape == LandmarkShape.Arch) { set.Landmarks.Add(Torghatten.Build(spec, origin, groundUtm)); return; }   // the rock round the hole, no collider
             float2 anchor = (float2)(spec.Anchor - new double2(origin.E, origin.N));
             float G(float2 p) => groundUtm(origin + (double2)p);
             var piece = LandmarkMeshes(spec, anchor, G, null);

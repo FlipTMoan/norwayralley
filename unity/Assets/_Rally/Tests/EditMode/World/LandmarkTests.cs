@@ -29,9 +29,9 @@ namespace Rally.Tests.World
         public void EveryRecordIsKeyedOnceSourcedAndHasAShape()
         {
             var keys = new HashSet<(char, long)>(); var slugs = new HashSet<string>();
-            Assert.AreEqual(28, LandmarkTable.All.Length, "the owner's list of 24 (plan §2) as records; Bergenhus and Fram are two each, Bryggen, "
+            Assert.AreEqual(29, LandmarkTable.All.Length, "the owner's list of 24 (plan §2) as records; Bergenhus and Fram are two each, Bryggen, "
                 + "Stiftsgården, Eidsvoll and Kristiansten are restyled houses; 2026-12-15 Munkholmen (kastell + walls) and the Olav Tryggvason column; "
-                + "2026-12-17 Vigelandsparken");
+                + "2026-12-17 Vigelandsparken and Torghatten");
             foreach (var s in LandmarkTable.All)
             {
                 Assert.IsTrue(slugs.Add(s.Slug), s.Slug);
@@ -136,7 +136,7 @@ namespace Rally.Tests.World
             // plan §4: LOD0 ≤ 3 k each, Nidarosdomen ≤ 5 k, Akershus castle ≤ 4 k and walls ≤ 2 k; LODs never grow.
             foreach (var s in LandmarkTable.All)
             {
-                if (s.Shape == LandmarkShape.Park) continue;   // its own budget: VigelandParkTests
+                if (s.Shape == LandmarkShape.Park || s.Shape == LandmarkShape.Arch) continue;   // their own budgets: VigelandParkTests, TorghattenTests
                 var p = Mesh(s);
                 try
                 {

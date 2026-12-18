@@ -26,8 +26,9 @@ namespace Rally.World
         public byte MaxLod;
     }
 
-    /// <summary>The bespoke shapes (plan_20261214_landmarks §4 tier B), built by <see cref="Buildings.LandmarkMeshes"/>.</summary>
-    public enum LandmarkShape : byte { None, Lighthouse, Globe, Deck, Hull, Twist, Tent, Inrun, Column, Park }
+    /// <summary>The bespoke shapes (plan_20261214_landmarks §4 tier B), built by <see cref="Buildings.LandmarkMeshes"/>; Park by World/VigelandPark,
+    /// Arch (a hole through a mountain: Torghatten) by World/Torghatten.</summary>
+    public enum LandmarkShape : byte { None, Lighthouse, Globe, Deck, Hull, Twist, Tent, Inrun, Column, Park, Arch }
 
     /// <summary>A rampart along an OSM wall line (metres east/north of the anchor): a sloped stone face, a grass top.</summary>
     public struct LandmarkWall

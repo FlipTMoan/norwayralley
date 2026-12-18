@@ -399,12 +399,25 @@ namespace Rally.World
                 + "wheel sizes est.; the sculptures (Vigeland d. 1943) are drawn as plain original blocks, not copied",
         };
 
+        static LandmarkSpec Torghatten() => new LandmarkSpec
+        {
+            // Owner 2026-12-17: "the hole in Torghatten near Brønnøysund". The centre of OSM w231514348 (the footpath through the hole,
+            // tunnel=yes) → EPSG:25833; the hole runs NE–SW (46° / 226°), not W–E. World/Torghatten draws the rock and cuts the terrain.
+            Name = "Torghatten", Slug = "torghatten", Type = 'p', Anchor = Rally.World.Torghatten.Centre,
+            Shape = LandmarkShape.Arch, NoPad = true, NoCollider = true,
+            Src = "OSM w231514348 (highway=path, tunnel=yes, layer=-1, 190 m; its end nodes give the axis), steps w1537429891 / w1205124598 "
+                + "(452 steps) to the mouths, parking w1295086874 on Torghattveien (Fv 7234); Wikipedia (en, no) Torghatten: the hole 160 m long, "
+                + "35 m high, 20 m wide, its floor at 112–124 m (which end is higher est.: 124 m NE), the mountain 258 m; Kartverket DTM 10 in the "
+                + "bundle (20.48 m cells: 239 m over the hole, the mouths' cliffs smoothed into slopes, so a wider forecourt runs out to where the "
+                + "ground drops under the floor); no natural=arch / cave_entrance / peak point in the extract",
+        };
+
         public static readonly LandmarkSpec[] All =
         {
             Nidarosdomen(), Akershus(), AkershusWalls(), Ishavskatedralen(), Operahuset(), Holmenkollbakken(), Slottet(), Radhuset(),
             Stortinget(), Nordkapphallen(), NordkappGlobe(), LindesnesFyr(), StavangerDomkirke(), Hakonshallen(), Rosenkrantztarnet(),
             Stegastein(), FredrikstenWalls(), Vikingskipet(), RorosKirke(), VardohusWalls(), Domkirkeodden(), TheTwist(), Frammuseet(), Gjoa(),
-            Munkholmen(), MunkholmenWalls(), OlavTryggvason(), Vigelandsparken(),
+            Munkholmen(), MunkholmenWalls(), OlavTryggvason(), Vigelandsparken(), Torghatten(),
         };
 
         // ---- Tier S: ordinary houses with their landmark's look -----------------------------------------------------------------

@@ -2016,3 +2016,17 @@ like `float.MaxValue` reach a loop bound, and count steps with an int; when a lo
   N 6.8e6) took a real last corner for a closing point. Found because a streamed re-run lost 4 sheds whose "centroid" lay in another
   cell. Rule: geometry sums on projected coordinates are done relative to a local origin (the first vertex); never use allclose's
   default rtol on coordinates; a self-test uses real-magnitude coordinates, not (0, 0)-based shapes (the old test passed at the origin).
+
+## 2026-12-18 — Torghatten: a job script edited while bash ran it, a margin tuned on the wrong statistic, cracks that were already there
+- I edited `job.sh` (inserted lines) while round 1's bash was still executing it; bash reads a script as it goes, so the running job
+  could have run a shifted tail. Rule: never edit a script that a queued or running lock job uses; copy it to a new name (`job2.sh`)
+  and queue that.
+- I first sized Rally/Rock's clip margin from "how far the drawn ring rises over the DTM at any rim point" (up to 1.1 cells). That
+  gave 8 m rock fins in the renders, while an offline ray probe over the drawn rings found no gap even at 1.5 m. Rule: tune a
+  visibility margin on what a camera can see (ray probes from real poses), not on the worst value over all points.
+- Thin blue lens-shaped slits on Torghatten's steep slopes looked like my rim gaps. A HEAD render of the same poses in the same lock
+  job showed them without my change: clipmap ring T-junction cracks. Rule: put a HEAD render of the suspect pose in the same job
+  before chasing an artefact near new geometry.
+- HEAD's full EditMode run stalled for 40–50 min at `BundleTests.RoadsFromTheBundleParse…` in two clones (a network wait); HEAD
+  b26689c makes it fail after 60 s. Rule: when a full run is killed by its timeout, find the last test in the log before re-queueing
+  the same job.
