@@ -197,7 +197,7 @@ Snow line stays 2200 m. One agent per area (files kept apart where possible); pl
 - [ ] Shores and fields: shore blend, boulders (snow caps), reeds, reflections, field fences, power lines (Phase B + F extras).
 - [ ] Trees and ground: per-species forest variants, meadow tussocks/patches, wolf colour darker (Phase E).
 - [ ] HUD: analogue speedometer dial.
-- [ ] Glaciers: NVE glacier atlas (official) into the bundle in place of / beside OSM glaciers.
+- [x] Glaciers: NVE glacier atlas (official) into the bundle in place of / beside OSM glaciers. Done 2026-12-12, published 2026-12-13 (`tasks/plan_20261212_nveglacier.md`); stale tick found 2026-12-18.
 
 ## Road traffic: AI cars, vans, buses, trucks (planned 2026-12-12)
 Plan: `tasks/plan_20261212_traffic.md` (roster, IDM lane-following AI, Norwegian right-of-way, spawning ring, budgets).
