@@ -208,6 +208,14 @@ Plan: `tasks/plan_20261212_traffic.md` (roster, IDM lane-following AI, Norwegian
 - [ ] P3 buses (NVDB bus stops) and trucks (semi, timber, tanker, plough); ÅDT density.
 - [ ] P4 multi-lane passing, overtaking where marked, parked cars, ferry queues.
 
+## AI opponents: RACE on the route (A) and TAG in free drive (B) (planned 2026-12-18)
+Plan: `tasks/plan_20261218_ai_opponents.md` (RaceDriver on CarSim near / kinematic far, racing line + speed profile, pass/block, flee field, budgets).
+- [ ] Owner answers §10 (tag damage, decoys, looks, limits, default N, grid race vs catch-and-pass, characters, catch-up, records, rooms).
+- [ ] P0 one AI car follows a route; measure FrameProbe `.opp` + heap (gate for N per tier).
+- [ ] P1 Mode A RACE: N cars, grid, passing/blocking, contact, positions/gaps HUD, results, `&mode= &opp= &skill=`.
+- [ ] P2 Mode B TAG: arena, flee/hide AI on the road graph (needs traffic P0 RoadLink oneway/access), target arrow + radar.
+- [ ] P3 rooms (host-simulated `opp` stream) and polish (audio, liveries, roster sheet).
+
 ## Roads on a raised road body (planned 2026-12-12)
 Plan: `tasks/plan_20261212_embankment.md` (N200/N100 cross section, one shared RoadBody function, phases 0–3).
 - [x] Owner decisions: mound 0.5/0.4/0.3/0 m, shallow rural ditches, 3 % cross slope, auto guardrails on high fills.
