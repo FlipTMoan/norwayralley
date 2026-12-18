@@ -5,6 +5,25 @@ _Updated 2026-12-17 (Unity: TEAM — a TEAM button between SETTINGS and SHARE op
 
 
 
+## 2026-12-17 — Unity: far-side traffic lights kept (owner decision)
+
+- Each incoming street at a junction keeps its near-side light on the right at the stop line. It now also keeps NVDB's far-side
+  light across the junction, facing that street (at most one), plus the pedestrian lights. Far-side lights are never made up.
+  Kjøpmannsgata (Trondheim) 6 → 7 poles, Nordre gate 4 → 7, Førde 6 → 8.
+- Where there is no room at the stop line for a made-up pole (a traffic island, roads close together), it now stands up to 8 m
+  back along the street.
+- `-previewSignals` now counts far-side poles and approaches whose stop line lies in a tunnel. Smestad/oslo/trd/bergen/stav:
+  far-side poles 84/96/38/30/5. Approaches without a light 5/6/0/6/0 → 0/1/0/1/0, plus 3/3/0/6/0 with the stop line under the ground.
+  Poles on the wrong side 0. Poles on no approach 0, except one made-up pole in Oslo.
+- 2026-12-18 follow-up, to meet the "no duplicate objects" rule:
+  - Two vehicle poles under 8 m apart beside the same road, on the same side and facing the same traffic, become one pole that
+    carries both poles' heads. Poles at one corner facing different streets, and poles beside a slip lane and its main road, stay.
+  - A made-up pole only stands where it is still on its street (before, one was pushed across another road).
+  - A junction by a tile border places its lights again when the neighbour tile's roads arrive.
+  - `-previewSignals` before → after, spot/oslo/trd/bergen/stav: near-duplicate poles 78/83/26/81/8 → 0; approaches without a
+    light 4/5/0/6/0 → 0 (counted apart: 3/3/0/6/0 with the stop line in a tunnel, 0/1/0/1/0 where another road covers the pole
+    spot); poles on no approach and on the wrong side 0.
+
 ## 2026-12-18 — Unity: one time and weather for everyone in a room
 
 - Owner: "Make sure the weather and time is synchronized so all who join a room have the same." Before, a room sent only the

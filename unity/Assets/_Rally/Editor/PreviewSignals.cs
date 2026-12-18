@@ -67,13 +67,15 @@ namespace Rally.Editor
                     foreach (var ha in pa.Heads) if (Vehicle(ha.Kind)) foreach (var hb in pb.Heads)
                         if (Vehicle(hb.Kind) && math.dot(math.normalizesafe(ha.Facing), math.normalizesafe(hb.Facing)) > 0.94) same = true;
                     if (!same) continue;
+                    // beside two different roads (a slip lane by its main road): each street's own light, not a duplicate (2026-12-18)
+                    if (world.Roads.Nearest(pa.Position, SignalPlacement.SearchRadius, RoadLayer.Ground, out var ra) && world.Roads.Nearest(pb.Position, SignalPlacement.SearchRadius, RoadLayer.Ground, out var rb) && ra.Id != rb.Id) continue;
                     dups++;
                     sb.Append(FormattableString.Invariant($"near_dup {LL(pa.Position)} {d:0.0} m plants {poles[a].plant.Id}/{poles[b].plant.Id} poles {pa.Id}/{pb.Id}{(pa.Synthesized || pb.Synthesized ? " made-up" : "")}\n"));
                 }
             // By approach (owner 2026-12-16, "traffic lights along each incoming street"): every incoming street of a junction plant
             // (SignalPlacement.Approaches) has a vehicle head facing it on its right (or, wide one-way, its left); every vehicle pole
             // stands on an approach; a vehicle pole beside an approach's stop line on its left (not wide) is on the wrong side.
-            int apps = 0, noSignal = 0, offApproach = 0, wrongSide = 0;
+            int apps = 0, underground = 0, onDeck = 0, noRoom = 0, noSignal = 0, offApproach = 0, wrongSide = 0, farSide = 0;
             if (world.Signals != null && world.Roads != null)
                 foreach (var plant in world.Signals.AllPlants)
                 {
@@ -90,7 +92,19 @@ namespace Rally.Editor
                             bool at = SignalPlacement.OnRight(a, q) || a.Wide && math.distance(q, a.Stop) <= SignalPlacement.OnApproach;
                             if (at && pole.Heads.Exists(h => Vehicle(h.Kind) && math.dot(math.normalizesafe(h.Facing), -a.Dir) > 0.94)) { has = true; break; }
                         }
-                        if (!has) { noSignal++; sb.Append($"no_signal {LL(new Utm33(a.Stop.x, a.Stop.y))} plant {plant.Id}\n"); }
+                        // a junction under the ground (a tunnel interchange): no pole can stand at its stop line
+                        if (!has && world.TunnelAt(FloatingOrigin.ToWorldXZ(new Utm33(a.Stop.x, a.Stop.y)), out _)) { underground++; continue; }
+                        // a stop line on a bridge deck: no pole stands beside it on the ground
+                        if (!has && world.Roads.Nearest(new Utm33(a.Stop.x, a.Stop.y), 3, RoadLayer.Deck, out _)) { onDeck++; continue; }
+                        // no room: another road's band covers the pole spot (a slip road or the other carriageway right beside it)
+                        if (!has && world.Roads.Nearest(new Utm33(a.Pole.x, a.Pole.y), 25, RoadLayer.Ground, out var nr) && nr.Id != a.Way && nr.Distance < RoadConstants.FlatHalf(nr.Half) + SignalPlacement.Clear)
+                        { noRoom++; sb.Append(FormattableString.Invariant($"no_room {LL(new Utm33(a.Stop.x, a.Stop.y))} plant {plant.Id} way {a.Way}: pole spot on way {nr.Id}\n")); continue; }
+                        if (!has)
+                        {
+                            noSignal++;
+                            string why = world.Roads.Nearest(new Utm33(a.Pole.x, a.Pole.y), 25, RoadLayer.Ground, out var ph) ? FormattableString.Invariant($"pole spot {ph.Distance:0.0} m from way {ph.Id} (half {ph.Half:0.0})") : "no road";
+                            sb.Append(FormattableString.Invariant($"no_signal {LL(new Utm33(a.Stop.x, a.Stop.y))} plant {plant.Id} way {a.Way} half {a.Half:0.0} wide {a.Wide}; {why}\n"));
+                        }
                     }
                     foreach (var pole in plant.Poles)
                     {
@@ -103,6 +117,8 @@ namespace Rally.Editor
                             else if (math.distance(q, a.Stop) <= SignalPlacement.OnApproach) wrong = true;
                         }
                         if (on) continue;
+                        // NVDB's far-side signal of an approach, across the junction on its right, facing it (owner 2026-12-17)
+                        if (list.Exists(a => SignalPlacement.FarSide(a, plant.Centre, q) && pole.Heads.Exists(h => Vehicle(h.Kind) && math.dot(math.normalizesafe(h.Facing), -a.Dir) > 0.94))) { farSide++; continue; }
                         if (wrong) { wrongSide++; sb.Append($"wrong_side {LL(pole.Position)} plant {plant.Id} pole {pole.Id}\n"); }
                         else { offApproach++; sb.Append($"off_approach {LL(pole.Position)} plant {plant.Id} pole {pole.Id}\n"); }
                     }
@@ -110,7 +126,7 @@ namespace Rally.Editor
             perPlant.Sort((x, y) => y.heads.CompareTo(x.heads));
             var top = new StringBuilder();
             for (int i = 0; i < perPlant.Count && i < 10; i++) top.Append(perPlant[i].line).Append('\n');
-            string head = $"# signal audit: plants {plants}, poles {poles.Count}, heads {heads}; most vehicle heads on one pole {maxHeads} at {maxAt}; crowded poles (> {MaxPoleHeads} vehicle heads) {crowded}; repeated heads {repeated}; near-duplicate poles (< {DupRadius} m, same side, same approach) {dups}; approaches {apps}, with no signal {noSignal}; vehicle poles on no approach {offApproach}, on the wrong side {wrongSide}\n";
+            string head = $"# signal audit: plants {plants}, poles {poles.Count}, heads {heads}; most vehicle heads on one pole {maxHeads} at {maxAt}; crowded poles (> {MaxPoleHeads} vehicle heads) {crowded}; repeated heads {repeated}; near-duplicate poles (< {DupRadius} m, same side, same approach) {dups}; approaches {apps}, with no signal {noSignal} (+ {underground} with the stop line in a tunnel, {onDeck} on a bridge, {noRoom} without room beside another road); vehicle poles on no approach {offApproach}, on the wrong side {wrongSide}; far-side poles {farSide}\n";
             Debug.Log("PreviewShots signals: " + head.Trim());
             File.WriteAllText(Path.Combine(outDir, "signals.txt"), head + "## most heads\n" + top + "## hits\n" + sb);
         }

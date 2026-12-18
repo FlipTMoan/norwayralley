@@ -34,6 +34,8 @@ namespace Rally.Gameplay
         /// <summary>The last sign placement (GameController.PlaceSigns): done, plates drawn, plates dropped away from every drawn road.</summary>
         public bool SignsDone;
         public int SignsPlaced, SignsOffRoad;
+        /// <summary>Traffic signals placed (GameController.PlaceSignals): placed again when a neighbour's roads come in (new incoming streets).</summary>
+        public bool SignalsDone;
     }
 
     /// <summary>

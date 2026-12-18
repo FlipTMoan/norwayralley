@@ -273,7 +273,8 @@ namespace Rally.Tests.World
         /// <summary>
         /// Owner 2026-12-16, "traffic lights along each incoming street": every incoming street gets one vehicle pole on its right at
         /// the stop line, facing it; a registered pole there stays, a second one beside it goes, one across on the wrong side moves to
-        /// the approach still without one, a pedestrian-only pole stays; an exit-only one-way arm gets none.
+        /// the approach still without one, NVDB's far-side pole across the junction stays (owner 2026-12-17), a pedestrian-only pole
+        /// stays; an exit-only one-way arm gets none, and no far-side pole is made up.
         /// </summary>
         [Test]
         public void EveryIncomingStreetHasOnePoleOnItsRight_ExitOnlyArmsNone()
@@ -284,7 +285,7 @@ namespace Rally.Tests.World
             // traffic from the east drives west: its right is the north side, its stop line ~12 m east of the centre
             set.Points.Add(Point(1, 700, C.x + 13, C.y + 7, SignalHeadKind.Main));
             set.Points.Add(Point(2, 700, C.x + 16, C.y + 7, SignalHeadKind.Main));          // a second vehicle pole on that approach
-            set.Points.Add(Point(3, 700, C.x - 24, C.y + 6, SignalHeadKind.Main));          // by the west arm's stop line, on its left: wrong side
+            set.Points.Add(Point(3, 700, C.x - 24, C.y + 6, SignalHeadKind.Main));          // across the junction on the right of the eastern approach: its far-side signal
             set.Points.Add(Point(4, 700, C.x - 5, C.y - 20, SignalHeadKind.Pedestrian));    // pedestrian-only, by the south arm (the four points average to the centre)
             var plants = SignalPlacement.Place(set, roads, Tile, null, out var st);
             Assert.AreEqual(1, plants.Count);
@@ -293,16 +294,20 @@ namespace Rally.Tests.World
             Assert.AreEqual(4, apps.Count, "four incoming streets");
             foreach (var a in apps)
             {
-                var on = p.Poles.FindAll(q => q.Heads.Exists(h => h.Kind == SignalHeadKind.Main) && SignalPlacement.OnRight(a, P(q.Position)));
+                var on = p.Poles.FindAll(q => q.Heads.Exists(h => h.Kind == SignalHeadKind.Main && math.dot(h.Facing, -a.Dir) > 0.99) && SignalPlacement.OnRight(a, P(q.Position)));
                 Assert.AreEqual(1, on.Count, "one vehicle pole on the right of each approach");
                 Assert.Greater(math.dot(on[0].Heads.Find(h => h.Kind == SignalHeadKind.Main).Facing, -a.Dir), 0.99, "facing the approach");
             }
             Assert.IsTrue(p.Poles.Exists(q => q.Id == 1), "the registered pole on the approach stays");
             Assert.IsFalse(p.Poles.Exists(q => math.distance(P(q.Position), C + new double2(16, 7)) < 1), "the second pole beside it does not stay there");
-            Assert.IsFalse(p.Poles.Exists(q => math.distance(P(q.Position), C + new double2(-24, 6)) < 1), "nor the one on the wrong side");
+            var farPole = p.Poles.Find(q => q.Id == 3);
+            Assert.IsNotNull(farPole, "NVDB's far-side signal stays (owner 2026-12-17)");
+            Assert.AreEqual(-24, P(farPole.Position).x - C.x, 0.5, "where NVDB has it");
+            Assert.Greater(farPole.Heads.Find(h => h.Kind == SignalHeadKind.Main).Facing.x, 0.99, "facing the traffic from the east, across the junction");
+            Assert.AreEqual(1, st.Far);
             Assert.IsTrue(p.Poles.Exists(q => q.Id == 4), "the pedestrian pole stays");
             Assert.AreEqual(4, p.Lines.Count, "one stop line per approach");
-            Assert.AreEqual(5, p.Poles.Count, "four vehicle poles and the pedestrian one");
+            Assert.AreEqual(6, p.Poles.Count, "four near-side vehicle poles, one far-side and the pedestrian one");
 
             // The north-south street one-way northbound: its north arm is exit only.
             var g = new RoadGraph();
@@ -320,6 +325,29 @@ namespace Rally.Tests.World
             Assert.AreEqual(3, SignalPlacement.Approaches(C, g).Count, "the exit-only arm is no approach");
             Assert.AreEqual(3, plants[0].Poles.Count, "no pole for the exit-only arm");
             Assert.IsFalse(plants[0].Poles.Exists(q => q.Position.N > C.y + 5 && math.abs(q.Position.E - C.x) < 10), "nothing on the north arm");
+        }
+
+        /// <summary>
+        /// Owner rule "no duplicate objects" (2026-12-18): two vehicle poles 4 m apart on the same side of a road, facing the same
+        /// traffic, are one pole carrying both poles' heads; the pole across the road (the other traffic) stays.
+        /// </summary>
+        [Test]
+        public void TwoPolesFacingTheSameTrafficWithinEightMetres_AreOne()
+        {
+            var roads = Crossing();
+            var set = new SignalSet();
+            set.Plants.Add(new SignalPlant { Id = 800, Use = "Gangfelt", PointIds = { 1, 2, 3 } });
+            set.Points.Add(Point(1, 800, C.x + 300, C.y + 8, SignalHeadKind.Main));
+            set.Points.Add(Point(2, 800, C.x + 304, C.y + 8, SignalHeadKind.Main, SignalHeadKind.Pedestrian));
+            set.Points.Add(Point(3, 800, C.x + 302, C.y - 8, SignalHeadKind.Main));
+            var plants = SignalPlacement.Place(set, roads, Tile, null, out var st);
+            var poles = new List<SignalPole>();
+            foreach (var p in plants) poles.AddRange(p.Poles);
+            Assert.AreEqual(2, poles.Count, "one pole each side of the road");
+            var north = poles.Find(q => q.Position.N > C.y);
+            Assert.AreEqual(1, north.Heads.FindAll(h => h.Kind == SignalHeadKind.Main).Count, "one main head facing that traffic");
+            Assert.IsTrue(north.Heads.Exists(h => h.Kind == SignalHeadKind.Pedestrian), "the dropped pole's pedestrian head moved onto the kept one");
+            Assert.GreaterOrEqual(st.Merged, 1);
         }
 
         [Test]
@@ -346,7 +374,7 @@ namespace Rally.Tests.World
             // are sorted onto the four incoming streets: one vehicle pole each, pedestrian poles by the stop lines, the rest dropped.
             Assert.That(engene.Poles.Count, Is.InRange(4, 12));
             foreach (var a in SignalPlacement.Approaches(engene.Centre, g))
-                Assert.AreEqual(1, engene.Poles.FindAll(q => q.Heads.Exists(h => h.Kind == SignalHeadKind.Main) && SignalPlacement.OnRight(a, P(q.Position))).Count, "one vehicle pole on each approach");
+                Assert.AreEqual(1, engene.Poles.FindAll(q => q.Heads.Exists(h => h.Kind == SignalHeadKind.Main && math.dot(h.Facing, -a.Dir) > 0.99) && SignalPlacement.OnRight(a, P(q.Position))).Count, "one near-side vehicle pole on each approach (a far-side one of another approach may stand there too, facing its own)");
             bool[] groups = new bool[2];
             foreach (var l in engene.Lines) groups[l.Group] = true;
             Assert.IsTrue(groups[0] && groups[1], "both conflict groups have stop lines");
@@ -395,20 +423,20 @@ namespace Rally.Tests.World
         {
             var (set, roads, all) = RealPlace(name);
             var plants = SignalPlacement.Place(set, roads, all, null, out var st);
-            Assert.LessOrEqual(st.Synthesized, 1, "every junction has its NVDB poles; at most one incoming street without one gets a made-up pole (owner 2026-12-16)");
+            Assert.LessOrEqual(st.Synthesized, 3, "every junction has its NVDB poles; at most three incoming streets (of 7 junctions) without one get a made-up pole (owner 2026-12-16; NVDB's far-side poles stay where they are, 2026-12-17)");
             if (name == "trondheim")
             {
                 Assert.AreEqual(7, plants.Count, "one controller per junction (13 before: plants and their poles apart, poles made up beside real ones)");
                 var kjopmann = plants.Find(p => p.Id == 763688822);
-                Assert.AreEqual(6, kjopmann.Poles.Count, "Olav Tryggvasons gate x Kjøpmannsgata: a plant without points takes the 8 poles without a plant; by approach (owner 2026-12-16) one vehicle pole per incoming street and the pedestrian poles by the stop lines stay: 6");
+                Assert.AreEqual(7, kjopmann.Poles.Count, "Olav Tryggvasons gate x Kjøpmannsgata: a plant without points takes the 8 poles without a plant; by approach (owner 2026-12-16) one vehicle pole per incoming street, the pedestrian poles by the stop lines, and NVDB's far-side pole (owner 2026-12-17): 7");
                 Assert.IsTrue(plants.Find(p => p.Id == 763688824).Poles.Exists(q => q.Id == 137548526), "x Søndre gate: likewise");
-                Assert.AreEqual(4, plants.Find(p => p.Id == 763688753).Poles.Count, "x Nordre gate: its 4 registered poles and 4 without a plant; by approach (owner 2026-12-16) one per incoming street: 4");
+                Assert.AreEqual(7, plants.Find(p => p.Id == 763688753).Poles.Count, "x Nordre gate: its 4 registered poles and 4 without a plant; by approach (owner 2026-12-16) one near-side pole per incoming street, plus NVDB's far-side poles (owner 2026-12-17): 7");
             }
             else
             {
                 Assert.AreEqual(1, plants.Count, "23 NVDB plants of one head each: one junction");
                 Assert.AreEqual(1008897128, plants[0].Id, "named after the lowest plant id");
-                Assert.AreEqual(6, plants[0].Poles.Count, "20 NVDB points at 8 spots (the heads of one pole registered as points 0-1 cm apart): one pole per spot (owner 2026-12-14, SignalPlacement.SamePole); by approach (owner 2026-12-16): 6");
+                Assert.AreEqual(8, plants[0].Poles.Count, "20 NVDB points at 8 spots (the heads of one pole registered as points 0-1 cm apart): one pole per spot (owner 2026-12-14, SignalPlacement.SamePole); by approach (owner 2026-12-16) with NVDB's far-side poles kept (owner 2026-12-17): 8");
             }
             var heads = new List<(TrafficPlant plant, SignalPole pole, PlacedHead head)>();
             foreach (var p in plants) foreach (var pole in p.Poles) foreach (var h in pole.Heads) if (Drives(h.Kind)) heads.Add((p, pole, h));

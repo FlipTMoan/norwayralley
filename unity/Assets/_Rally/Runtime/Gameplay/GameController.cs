@@ -811,7 +811,8 @@ namespace Rally.Gameplay
         /// <summary>
         /// A tile's roads are drawn: the neighbours that dropped plates for want of a road place their signs again, since a plate
         /// within SignPlacement.SearchRadius of this tile's roads may stand by one of them (2026-12-02: before, those plates near a
-        /// tile border were lost for good when the neighbour's roads came later).
+        /// tile border were lost for good when the neighbour's roads came later). Their traffic signals are placed again too: a junction
+        /// by the border gets its incoming streets from both tiles (2026-12-18: approaches without a light when a neighbour came later).
         /// </summary>
         void PlaceDroppedSignsAgain(TileKey key)
         {
@@ -819,8 +820,12 @@ namespace Rally.Gameplay
             {
                 var k = kv.Key; var n = kv.Value;
                 if (k.Equals(key) || k.Kind != key.Kind || Math.Abs(k.I - key.I) > 1 || Math.Abs(k.J - key.J) > 1) continue;
-                if (!n.SignsDone || n.SignsOffRoad == 0 || n.Signs == null || !n.RoadsIn) continue;
-                n.Pending |= OverlayData.Signs;
+                // a junction by the border may have incoming streets in this tile: its signals by approach again (2026-12-18)
+                bool signals = n.SignalsDone && n.Signals != null && n.Signals.Plants.Count > 0 && n.RoadsIn;
+                bool signs = n.SignsDone && n.SignsOffRoad != 0 && n.Signs != null && n.RoadsIn;
+                if (!signs && !signals) continue;
+                if (signs) n.Pending |= OverlayData.Signs;
+                if (signals) n.Pending |= OverlayData.Signals;
                 QueueOverlay(k, n);
             }
         }
@@ -839,6 +844,7 @@ namespace Rally.Gameplay
         {
             var plants = SignalPlacement.Place(set, roads, key.Bounds, p => world.TunnelAt(FloatingOrigin.ToWorldXZ(p), out _), out var st);
             trafficSignals.SetTile(key, plants);
+            if (overlays.TryGetValue(key, out var od)) od.SignalsDone = true;
             RallyLog.Info($"overlay: {key} traffic signals: {st.Plants} plants ({st.Dark} dark), {st.Poles} poles ({st.Synthesized} made up for plants without points); skipped {st.LaneOnly} lane-signal points/plants, {st.NoRoad} away from the roads, {st.InTunnel} in a tunnel, {st.OnRoad} on a road, {st.Skipped} plants with nothing drawn, {st.Stacked} points stacked at one placeholder spot");
         }
 
