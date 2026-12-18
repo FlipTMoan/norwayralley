@@ -2076,3 +2076,11 @@ like `float.MaxValue` reach a loop bound, and count steps with an int; when a lo
 - I patched C# through `python3 - <<EOF` (unquoted): bash turned `\\n` into `\n` and Python wrote a real newline into a C# string. Rule:
   quote the heredoc (`<<'EOF'`) for code edits; compile-check a clone offline before queueing (Unity's Roslyn:
   `Editor/Data/NetCoreRuntime/dotnet Editor/Data/DotNetSdk/sdk/*/Roslyn/bincore/csc.dll @rsp` against `Library/ScriptAssemblies`).
+
+## 2026-12-18 — sights re-render: check the GPU before queueing renders, and where the test bundle went
+- An unattended NVIDIA upgrade (userland 580.196 over kernel module 580.178, no reboot) made every rendering Unity run abort with
+  "Failed to initialize unity graphics"; I queued four renders before looking. Rule: before a render job, `nvidia-smi` must answer
+  (a "Driver/library version mismatch" means: reboot first, only `-nographics` jobs until then). Unity rejects lavapipe (CPU Vulkan
+  device) and Mesa llvmpipe GLX on the NVIDIA X server ("No valid fbconfig"), so there is no software fallback on :0.
+- `~/rally-bake/work-osmfeat` (the poi test bundle) is archived: restore `data/` from `/media/pc/ext4TB/rally-bake-archive/work-osmfeat.tar.zst`
+  (its other layers are symlinks to `~/rally-bake/data`, same stamps), as done for `~/rally-bake/work/sights/data`.

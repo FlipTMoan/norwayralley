@@ -28,6 +28,7 @@ namespace Rally.Editor
             public float Ground(Utm33 p) { double x = p.E - Key.Origin.E; return x > 1500 ? -(float)(x - 1500) * 0.7f : 0f; }
             public IRoadQuery Roads => this;
             public void Houses(Bounds25833 b, List<FootprintBox> output) { }
+            public void BusStopSigns(Bounds25833 b, List<double2> output) { }
             public int Version => 0;
             public bool Nearest(Utm33 p, double limit, out RoadHit hit)
             {

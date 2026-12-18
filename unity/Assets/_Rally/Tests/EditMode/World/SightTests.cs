@@ -26,6 +26,9 @@ namespace Rally.Tests.World
             public float Ground(Utm33 p) => 100f - Slope * (float)(p.E - Key.Origin.E);
             public IRoadQuery Roads => this;
             public void Houses(Bounds25833 b, List<FootprintBox> output) => output.AddRange(Boxes);
+            /// <summary>NVDB 512 posts (E, N) the sign layer has placed.</summary>
+            public readonly List<double2> Nvdb512 = new List<double2>();
+            public void BusStopSigns(Bounds25833 b, List<double2> output) { foreach (var q in Nvdb512) if (b.Contains(new Utm33(q.x, q.y))) output.Add(q); }
             public int Version => 0;
             public bool Nearest(Utm33 p, double limit, out RoadHit hit)
             {
@@ -209,6 +212,91 @@ namespace Rally.Tests.World
             Assert.AreEqual(st.Signs, capsules, "a capsule a sign post");
             Assert.Greater(boxes, 0);
             Assert.Greater(capsules, 40, "the stops' signs and the brown sign");
+        }
+
+        /// <summary>
+        /// A real place onto the fake road: <paramref name="q"/> (EPSG:25833) measured along and across the real road segment a→b (in its way's
+        /// direction), put at that offset from E = 200 on the fake road (tangent +E, left +N).
+        /// </summary>
+        static double2 OnFakeRoad(double2 a, double2 b, double2 q)
+        {
+            var u = math.normalize(b - a); var left = new double2(-u.y, u.x);
+            var p = At(200 + math.dot(q - a, u), World.RoadN + math.dot(q - a, left));
+            return new double2(p.E, p.N);
+        }
+
+        static Sight Stop(long id, double2 p, bool shelter) => new Sight { Id = id, Kind = SightKind.BusStop, Shelter = shelter, Points = { new Utm33(p.x, p.y) } };
+
+        [Test]
+        public void BesserudT_StopNodesWithNvdb512SignsOnBothSides_NoSightSign()
+        {
+            // Besserud T, Ankerveien, Oslo (2026-12-18, tasks/test_spots.md): OSM stops 6373814116 / 6373814112 on the road's line, NVDB 512
+            // "Holdeplass for buss" posts 5.6 m left and 4.8 m right of it. Before: two blue sight signs 5 m apart on one side, beside NVDB's.
+            double2 a = new double2(258544.3, 6654613.5), b = new double2(258580.4, 6654638.4);   // Ankerveien (OSM 82607174)
+            var w = new World();
+            w.Nvdb512.Add(OnFakeRoad(a, b, new double2(258554.0, 6654627.0)));
+            w.Nvdb512.Add(OnFakeRoad(a, b, new double2(258560.0, 6654618.5)));
+            var sights = new List<Sight> { Stop(6373814116, OnFakeRoad(a, b, new double2(258557.0, 6654625.7)), false), Stop(6373814112, OnFakeRoad(a, b, new double2(258557.5, 6654620.3)), false) };
+            var st = new SightStats();
+            SightLayer.Build(Key, sights, w, true, w.Boxes, new SightMesh(), new WaterfallMesh(), st);
+            Assert.AreEqual(0, st.Signs, "NVDB's 512 signs are the stop's signs");
+            Assert.Greater(st.ByNvdbSign, 0);
+            Assert.AreEqual(0, st.CountOnRoads(w));
+            // Without NVDB's posts: at most one sign a side of the road.
+            w.Nvdb512.Clear();
+            st = new SightStats();
+            SightLayer.Build(Key, sights, w, true, w.Boxes, new SightMesh(), new WaterfallMesh(), st);
+            Assert.GreaterOrEqual(st.Signs, 1);
+            AssertOneSignASide(st);
+        }
+
+        [Test]
+        public void Hinnaa_OneStopEachSide_ASignEach_TheShelterOnTheShelterNodesSide()
+        {
+            // Hinnåa, Vestsideveien, Smøla: 6372454656 (shelter=yes) 2.6 m left of the line, 6372454653 5.0 m right of it. Before: the
+            // first, on the line, took the right by its id's hash, so two signs stood 8 m apart on the right and none on the left.
+            double2 a = new double2(147348.3, 7044859.8), b = new double2(147344.2, 7044870.1);   // Vestsideveien (OSM 203418399)
+            var w = new World();
+            var sights = new List<Sight> { Stop(6372454656, OnFakeRoad(a, b, new double2(147342.2, 7044868.1)), true), Stop(6372454653, OnFakeRoad(a, b, new double2(147349.5, 7044870.4)), false) };
+            var st = new SightStats();
+            SightLayer.Build(Key, sights, w, true, w.Boxes, new SightMesh(), new WaterfallMesh(), st);
+            Assert.AreEqual(2, st.Signs);
+            double n0 = Key.Origin.N + World.RoadN;
+            Assert.Less((st.SignSpots[0].p.N - n0) * (st.SignSpots[1].p.N - n0), 0, "one sign each side of the road");
+            Assert.AreEqual(1, st.Shelters);
+            foreach (var s in st.Solids) if (s.Shape == PropShape.Box) Assert.Greater(Key.Origin.N + s.Pos.z, n0, "the shelter on the shelter=yes node's (left) side");
+            Assert.AreEqual(0, st.CountOnRoads(w));
+        }
+
+        [Test]
+        public void TwoNodesOfOneStopOnOneSide_OneSign_TheShelterFollowsTheShelterNode_TheOtherSideKept()
+        {
+            var w = new World();
+            var sights = new List<Sight>
+            {
+                Stop(10, new double2(Key.Origin.E + 300, Key.Origin.N + World.RoadN + 6), false),     // pole
+                Stop(11, new double2(Key.Origin.E + 308, Key.Origin.N + World.RoadN + 6.5), true),    // platform, shelter=yes
+                Stop(12, new double2(Key.Origin.E + 304, Key.Origin.N + World.RoadN - 6), false),     // the other direction's stop
+            };
+            var st = new SightStats();
+            SightLayer.Build(Key, sights, w, true, w.Boxes, new SightMesh(), new WaterfallMesh(), st);
+            Assert.AreEqual(2, st.Signs, "one sign a side");
+            Assert.AreEqual(1, st.StopsMerged);
+            Assert.AreEqual(1, st.Shelters);
+            foreach (var (p, _) in st.SignSpots) if (p.N > Key.Origin.N + World.RoadN) Assert.AreEqual(308, p.E - Key.Origin.E, 0.01, "the sign at the shelter node");
+            AssertOneSignASide(st);
+        }
+
+        /// <summary>No two bus-stop signs within <see cref="SightRules.StopMergeM"/> m on one side of the fake road.</summary>
+        static void AssertOneSignASide(SightStats st)
+        {
+            double n0 = Key.Origin.N + World.RoadN;
+            for (int i = 0; i < st.SignSpots.Count; i++)
+                for (int j = i + 1; j < st.SignSpots.Count; j++)
+                {
+                    var (p, q) = (st.SignSpots[i].p, st.SignSpots[j].p);
+                    if ((p.N - n0) * (q.N - n0) > 0) Assert.GreaterOrEqual(math.distance(new double2(p.E, p.N), new double2(q.E, q.N)), SightRules.StopMergeM, "two bus-stop signs on one side");
+                }
         }
 
         [Test]

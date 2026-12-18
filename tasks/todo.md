@@ -301,7 +301,22 @@ road below (1 879), power poles on roads (11 651), duplicate masts / sign posts 
 
 Root cause: `PowerLines.OffRoads` slid a lone on-road pole with reach `float.MaxValue` in 1 m float steps (stuck at 2^24) — not the sights layer.
 - [x] Fix the hang (lone pole has reach 0 and is left out), regression test `PowerPoleRoadTests.LineAlongARoad_AllPolesOnIt_EndsAndDropsThem`, PreviewScenic per-view budget + watchdog, `timeout -k 60` in the lock-job wrappers
-- [ ] Rerun OSM sights in-game views (Tryvann, Stigfossen, bus stops) after hang fix
+- [ ] Rerun OSM sights in-game views (Tryvann, Stigfossen, bus stops) after hang fix — still open (2026-12-18): no GPU. Since today's
+  unattended NVIDIA upgrade (userland 580.196, kernel module 580.178) every rendering Unity run aborts "Failed to initialize unity
+  graphics"; lavapipe (Unity rejects CPU devices) and Mesa llvmpipe GL on :0 ("No valid fbconfig") do not work either. Needs a reboot.
+  Queued for after it: `~/rally-bake/work/sights-render-after-reboot.sh` (checks `nvidia-smi`, then `sights-job.sh` under the lock; clone
+  `~/rally-bake/work/sights/unity` = main b40dc51 + the bus-stop sign fix, bundle `~/rally-bake/work/sights/data` = live + `poi` from the work-osmfeat archive; poses Tryvann day/night from the
+  arena and 40 m up, Besserud T bus stop, Stigfossen ×3, Hinnåa ×2).
+- [x] Sights: duplicate bus-stop signs (2026-12-18). `SightLayer.BusStop` drew a blue sign for every OSM stop node (39 142 of 89 635
+  stops have an NVDB 512 within 25 m, drawn by the sign layer too; untagged nodes on the line took a side by id hash). Now one sign a stop
+  side: none where an NVDB 512 post stands within 25 m on that side (shelter kept), nodes on one side within 12 m are one stop (shelter at
+  the `shelter=yes` node), an untagged node on the line takes the side opposite a stop beside the road within 25 m; sight tiles rebuild
+  when NVDB signs land. `-previewDupes` counts bus-stop sign pairs on one side and signs beside a 512; SightTests 16/16 (Besserud T,
+  Hinnåa, one stop's two nodes); full EditMode 1440/1441 (1 skipped probe). Plan review in `tasks/plan_20261214_osm_features.md`.
+- [x] Sights bus-stop survey (`-nographics -previewNoCompute -previewDupes`): pairs on one side 0 and beside an NVDB 512 0 at Besserud,
+  Hinnåa, Holmenkollen, Stigfossen, Oslo centre (39 sight signs, 597 NVDB 512 posts, 29 nodes merged, 148 left to NVDB).
+- [ ] Before the next data publish with `poi`: this fix must be in the build (the staged `rebake1217` has no `poi` group; no published
+  bundle has had one, so players see no sights yet).
 - [x] Sights at Tryvann (2026-12-15): not a timing fault — hangfix/run1 ran on the live bundle without `poi` (no `sights:` log line). With
   the poi bundle the tile has sights, but Tryvannstårnet (120 m) was left out "by houses": its node lies in its low office base. Rule now:
   a house hides a tall sight only when ≥ half its height (`SightRules.HouseDrawsShare`), test `ATowerOnALowBaseBuildingIsDrawn_Tryvann`.

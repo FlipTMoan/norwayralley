@@ -34,6 +34,13 @@ namespace Rally.World
         public const float CliffBandM = 10f;
         /// <summary>Bus stop: a road within this (m) of the stop is its road; the sign stands this far beyond the shoulder edge, the shelter further.</summary>
         public const float StopRoadM = 25f, SignGapM = 1.0f, ShelterGapM = 2.6f;
+        /// <summary>
+        /// Bus stops, one sign a stop side (owner rule: no duplicate objects, 2026-12-18): stop nodes closer than <see cref="StopMergeM"/> m
+        /// whose signs stand on one side of the road are one stop; an NVDB 512 "Holdeplass for buss" post within <see cref="NvdbStopSignM"/> m
+        /// on that side is the stop's sign already (the sign layer draws it); an untagged stop on the road's line takes the side opposite a
+        /// stop within <see cref="StopPairM"/> m mapped beside the road (one stop each direction).
+        /// </summary>
+        public const float StopMergeM = 12f, NvdbStopSignM = 25f, StopPairM = 25f;
         /// <summary>Viewpoint and attraction signs: a road within this (m); the brown sign stands <see cref="SignGapM"/> beyond its shoulder.</summary>
         public const float SightSignRoadM = 120f;
         /// <summary>Anything placed beside a road keeps this (m) beyond every road's drawn shoulder edge (no solids on roads or shoulders).</summary>
@@ -114,15 +121,37 @@ namespace Rally.World
         /// </summary>
         public static Spot Beside(Utm33 p, RoadHit hit, float gap, int direction, long id)
         {
+            int side = SideOf(p, hit, direction);
+            return At(hit, gap, side != 0 ? side : HashSide(id));
+        }
+
+        /// <summary>
+        /// The side of the road (+1: left of the hit's tangent, −1: right) a thing mapped at <paramref name="p"/> stands on: its own side when
+        /// mapped beside the road, else the right of its <c>direction</c> (forward +1 / backward −1); 0 when it lies on the road's line untagged.
+        /// </summary>
+        public static int SideOf(Utm33 p, RoadHit hit, int direction)
+        {
+            float edge = hit.Half + RoadConstants.ShoulderOf(hit.Half);
+            if (hit.Distance > edge * 0.8) { double s = Lateral(new double2(p.E, p.N), hit); return s > 0 ? 1 : -1; }   // mapped beside the road: that side
+            return direction != 0 ? -direction : 0;                                                                         // forward: the right of the way's direction
+        }
+
+        /// <summary>The side an untagged stop on the road's line gets when nothing else decides: from its id's hash.</summary>
+        public static int HashSide(long id) => Hash(id) < 0.5f ? 1 : -1;
+
+        /// <summary>Signed distance (m) of <paramref name="q"/> from the road's line at <paramref name="hit"/>, positive on the left of its tangent.</summary>
+        public static double Lateral(double2 q, RoadHit hit)
+        {
+            var t = math.normalize(hit.Tangent);
+            return math.dot(q - hit.Point, new double2(-t.y, t.x));
+        }
+
+        /// <summary>The spot <paramref name="gap"/> m beyond the shoulder edge on <paramref name="side"/> (+1 left, −1 right) of the road at <paramref name="hit"/>, facing the road.</summary>
+        public static Spot At(RoadHit hit, float gap, int side)
+        {
             var t = math.normalize(hit.Tangent);
             var left = new double2(-t.y, t.x);
-            var d = new double2(p.E - hit.Point.x, p.N - hit.Point.y);
             float edge = hit.Half + RoadConstants.ShoulderOf(hit.Half);
-            double side;
-            if (hit.Distance > edge * 0.8) side = math.sign(math.dot(d, left));          // mapped beside the road: that side
-            else if (direction != 0) side = -direction;                                   // forward: the right of the way's direction
-            else side = (Hash(id) < 0.5f) ? 1 : -1;
-            if (side == 0) side = -1;
             var foot = hit.Point + left * side * (edge + gap);
             var face = -left * side;   // towards the road
             return new Spot { Pos = new Utm33(foot.x, foot.y), Yaw = (float)math.atan2(face.x, face.y) };

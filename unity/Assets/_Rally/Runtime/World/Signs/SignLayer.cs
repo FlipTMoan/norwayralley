@@ -174,6 +174,22 @@ namespace Rally.World
             }
         }
 
+        /// <summary>The feet (E, N) of the posts inside <paramref name="b"/> carrying a plate of sign number <paramref name="number"/> ("512": the OSM bus stops leave their own sign out there).</summary>
+        public void PostsWithPlate(Bounds25833 b, string number, List<double2> output)
+        {
+            foreach (var t in tiles.Values)
+            {
+                var tb = t.Key.Bounds;
+                if (tb.MinE > b.MaxE || tb.MaxE < b.MinE || tb.MinN > b.MaxN || tb.MaxN < b.MinN) continue;
+                foreach (var p in t.Posts)
+                {
+                    if (!b.Contains(p.Position)) continue;
+                    foreach (var pl in p.Plates)
+                        if (pl.Plate != null && pl.Plate.Number == number) { output.Add(new double2(p.Position.E, p.Position.N)); break; }
+                }
+            }
+        }
+
         /// <summary>A coarse tile's posts (replacing any earlier set for it).</summary>
         public void SetTile(TileKey key, List<SignPost> posts)
         {

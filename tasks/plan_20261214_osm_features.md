@@ -107,3 +107,30 @@ Lock job 08:18–08:31 UTC, clone `scratchpad/osmfeat/proj` refreshed from the s
 - verify_bundle (full, 10.5 min): 161 OK incl. both poi checks; 1 FAIL "roads: layer roads in the road cells (sampled)": 35 road cells
   hold only `roadx` (paths/rails, no car roads) — the same 35 in the live bundle; the check is stricter than the data, not a poi fault.
 
+
+### Review 2026-12-18 — one bus-stop sign a stop side (owner rule: no duplicate objects)
+Clone `~/rally-bake/work/sights/unity` (main b40dc51 + the fix), bundle `~/rally-bake/work/sights/data` (live + `poi`, restored from the
+work-osmfeat archive). GPU down (NVIDIA driver/library mismatch since 09:51): `-nographics` surveys and EditMode only, renders queued for
+after the reboot (`~/rally-bake/work/sights-render-after-reboot.sh`).
+- Found from the data: `SightLayer.BusStop` drew a blue sign for every stop node, checked against roads and houses only. 39 142 of 89 635
+  OSM stops have an NVDB 512 within 25 m, which the sign layer draws too; untagged nodes on the road's line took a side by id hash.
+  Old code on the fixtures (harness against main's Rally.World): Besserud T two sight signs 2.7 m apart on one side (NVDB's two 512 posts
+  besides); Hinnåa two signs 0.6 m apart on one side, none on the other.
+- Rule (`SightRules.StopMergeM` 12 m, `NvdbStopSignM` 25 m, `StopPairM` 25 m; `SightLayer.BusStops`): an untagged node on the line takes
+  the side opposite a stop mapped beside the road within 25 m (else the hash); nodes on one side within 12 m are one stop (lead: the
+  `shelter=yes` node, else the lowest id; drawn by the tile holding the lead); no sight sign where an NVDB 512 post stands within 25 m on
+  its side (the shelter stays). `ISightWorld.BusStopSigns` reads the placed 512 posts (`SignLayer.PostsWithPlate`); the sign layer's
+  `SetTile` invalidates the near sight tiles so they rebuild once NVDB's signs land.
+- Survey: `-previewDupes` adds "bus-stop sign pairs on one side (< 12 m)", "bus-stop signs beside an NVDB 512 on their side (< 25 m)"
+  and "sight sign post" (< 1 m); it builds every near tile's sights itself for the count (the layer builds a tile a frame). Log line:
+  `bus stops merged N, left to NVDB 512 M`. `-nographics` runs need `-previewNoCompute`.
+- Survey results (`~/rally-bake/work/sights-runs/fix_*`, R 1500 m): pairs on one side 0 and beside a 512 0 at Besserud (11 sight signs,
+  369 NVDB 512 posts, 90 stops left to NVDB), Hinnåa (2 signs, one each side, 1 shelter), Holmenkollen (9 signs, 90 left to NVDB),
+  Stigfossen (1), Oslo centre (39 signs, 597 NVDB 512 posts, 29 nodes merged, 148 left to NVDB); sight solids on roads 0 in every log
+  line; brown sight sign posts < 1 m: 0. Baseline at Hinnåa (main): `BusStop 2, signs 2` on one side (harness: 0.6 m apart).
+- Tests: SightTests 16 / 16 (3 new: `BesserudT_StopNodesWithNvdb512SignsOnBothSides_NoSightSign`,
+  `Hinnaa_OneStopEachSide_ASignEach_TheShelterOnTheShelterNodesSide`,
+  `TwoNodesOfOneStopOnOneSide_OneSign_TheShelterFollowsTheShelterNode_TheOtherSideKept`); full EditMode 1440 / 1441 passed, 0 failed
+  (1 skipped: `MeasuredRoofProbe.WriteTheProbe`, a probe).
+- Data: the staged `rebake1217` bundle has no `poi` group (no `poi/`, no `dict/osmf.json`, not in the manifest), and the published bundle
+  never had one: players see no sights at all until `poi` is baked into a bundle and published; this fix must be in the build by then.

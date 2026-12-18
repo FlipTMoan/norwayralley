@@ -804,6 +804,8 @@ namespace Rally.Gameplay
                 }
             int placed = 0; foreach (var post in posts) placed += post.Plates.Count;
             signs.SetTile(key, posts);
+            if (sights != null && posts.Exists(p => p.Plates.Exists(pl => pl.Plate?.Number == "512")))
+                sights.Invalidate(key.Bounds);   // a bus stop with an NVDB 512 sign here leaves its own sign out (SightLayer.BusStops)
             if (overlays.TryGetValue(key, out var od)) { od.SignsDone = true; od.SignsPlaced = placed; od.SignsOffRoad = result.OffRoad; }
             RallyLog.Info($"overlay: {key} signs: {placed} plates on {posts.Count} posts ({made.Count} speed-limit changes without a plate, {barriers} barriers at streets closed to cars), {result.Skipped} without a design, {result.OffRoad} away from the roads");
         }

@@ -654,7 +654,9 @@ open; a structure inside a mapped building at least half its height is left to t
 Rally/SightGlow opens on screen to a Gaussian of at least ~1.6 px sigma after dark, so they read at several km (one additive draw a
 tile; collapsed by day). Bus-stop and brown sign posts (capsules) and shelters (boxes) within 35 m of the car take colliders from the
 shared `PropColliderPool` (layer Props, as sign posts and light masts), refreshed every 0.2 s nearest first; the shelter box is checked
-clear of every road shoulder end to end (2026-12-15).
+clear of every road shoulder end to end (2026-12-15). One bus-stop sign a stop side (2026-12-18): a stop leaves its sign to an
+NVDB 512 post within 25 m on its side, stop nodes on one side within 12 m share one sign (the shelter at the `shelter=yes` node), and
+the layer rebuilds the near tiles' sights when NVDB 512 signs are placed next to them (`SightLayer.Invalidate`).
 
 ### Unity road look: snow poles, snowbanks, winter and wet asphalt (2026-12-12)
 

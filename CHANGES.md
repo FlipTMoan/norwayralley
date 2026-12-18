@@ -5,6 +5,20 @@ _Updated 2026-12-17 (Unity: TEAM — a TEAM button between SETTINGS and SHARE op
 
 
 
+## 2026-12-18 — Unity: one bus-stop sign a stop side
+
+- The OSM sights drew their own blue bus-stop sign for every stop node, beside the NVDB 512 "Holdeplass for buss" sign the sign layer
+  already draws: 39 142 of Norway's 89 635 OSM stops have a 512 within 25 m. Untagged stop nodes on the road's line also took a side by
+  their id alone, so a stop's two nodes (one per direction) could put two signs on one side and none on the other.
+- Now a stop leaves its sign to an NVDB 512 post within 25 m on its side (the shelter stays); stop nodes on one side within 12 m are one
+  stop with one sign, the shelter at the `shelter=yes` node; an untagged node on the line takes the side opposite a stop mapped beside
+  the road within 25 m. The sights of a tile are built again when NVDB signs with a 512 are placed next to it.
+- Spots: Besserud T, Ankerveien, Oslo (two OSM nodes and two NVDB 512 posts: before two blue sight signs on one side, now NVDB's two);
+  Hinnåa, Vestsideveien, Smøla (before two signs 0.6 m apart on one side, now one each side, the shelter on its node's side).
+- Survey: `-previewDupes` counts bus-stop sign pairs on one side (< 12 m) and sight signs beside an NVDB 512 on their side (< 25 m),
+  both 0 at Besserud, Hinnåa, Holmenkollen, Stigfossen and Oslo centre (there 29 stop nodes merged, 148 signs left to NVDB's 512);
+  brown sight sign posts < 1 m. Tests: `SightTests` 13 → 16 (Besserud T and Hinnåa fixtures, one stop's two nodes).
+
 ## 2026-12-18 — data bundle (staged, not published): terrain without seams or holes
 
 - The staged re-bake (`~/rally-bake/work/rebake1217/data`) failed three bundle checks. The same three also fail on the live bundle.

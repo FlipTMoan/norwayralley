@@ -92,6 +92,74 @@ namespace Rally.Editor
                         }
             Pairs("sign post", signPosts, 1, false);
             Pairs("sign plate same code", plates, 2, true);
+            // Sight signs (World/Sights, 2026-12-18): one bus-stop sign a stop side — no two within StopMergeM on one side of the road, none
+            // within NvdbStopSignM of an NVDB 512 post on its side (that post is the stop's sign); brown sight signs < 1 m.
+            var nvdb512 = new List<double2>();
+            if (DField(signLayer, "tiles") is IDictionary st512)
+                foreach (var ts in st512.Values)
+                    if (DField(ts, "Posts") is List<SignPost> posts)
+                        foreach (var p in posts)
+                            foreach (var pl in p.Plates)
+                                if (pl.Plate?.Number == "512") { nvdb512.Add(new double2(p.Position.E, p.Position.N)); break; }
+            var sightSpots = new List<(Utm33 p, bool bus)>();
+            var sightLayer = FieldOfType(game, typeof(Rally.World.SightLayer)) as Rally.World.SightLayer;
+            if (sightLayer != null)
+            {
+                // The layer builds a tile a frame, so at survey time some near tiles may still wait: build every near tile's sights here as
+                // the game would, on the same world (roads, houses, the placed NVDB signs), for the counts only.
+                var sw = new Rally.World.TileSightWorld(world, signLayer as Rally.World.SignLayer, lightLayer as Rally.World.LightLayer);
+                var ck = TileKey.At(TileKind.Coarse, car);
+                int rr = (int)math.ceil(R / TileScheduler.CoarseSize);
+                var houseBoxes = new List<FootprintBox>();
+                int tilesBuilt = 0, merged = 0, byNvdb = 0;
+                for (int dj = -rr; dj <= rr; dj++)
+                    for (int di = -rr; di <= rr; di++)
+                    {
+                        var k = new TileKey(TileKind.Coarse, ck.I + di, ck.J + dj);
+                        if (k.RectDistance(car) > Rally.World.SightLayer.NearRadius) continue;
+                        var f = world.FeaturesAt(k.Origin + new double2(k.SizeM / 2, k.SizeM / 2));
+                        if (f?.Sights == null) continue;
+                        houseBoxes.Clear(); sw.Houses(k.Bounds, houseBoxes);
+                        var sst = new Rally.World.SightStats();
+                        Rally.World.SightLayer.Build(k, f.Sights, sw, true, houseBoxes, new Rally.World.SightMesh(), new Rally.World.WaterfallMesh(), sst);
+                        sightSpots.AddRange(sst.SignSpots); merged += sst.StopsMerged; byNvdb += sst.ByNvdbSign; tilesBuilt++;
+                        Debug.Log($"PreviewShots dupes: sights {k} built for the survey: {sst}");
+                    }
+                sw.Dispose();
+                sb.Append(FormattableString.Invariant($"# sights built for the survey: {tilesBuilt} near tiles, bus stops merged {merged}, left to NVDB 512 {byNvdb}\n"));
+            }
+            var brown = new List<(double2, string, string)>();
+            var bus = new List<double2>();
+            foreach (var (p, isBus) in sightSpots)
+            {
+                var q = new double2(p.E, p.N);
+                if (math.distance(q, c2) > R) continue;
+                if (isBus) bus.Add(q); else brown.Add((q, "", "sight sign"));
+            }
+            Pairs("sight sign post", brown, 1, false);
+            int busPairs = 0, busByNvdb = 0;
+            for (int i = 0; i < bus.Count; i++)
+            {
+                if (world.Roads == null || !world.Roads.Nearest(new Utm33(bus[i].x, bus[i].y), 40, out var hit)) continue;
+                double side = Rally.World.SightRules.Lateral(bus[i], hit);
+                for (int j = i + 1; j < bus.Count; j++)
+                {
+                    double d = math.distance(bus[i], bus[j]);
+                    if (d >= Rally.World.SightRules.StopMergeM || Rally.World.SightRules.Lateral(bus[j], hit) * side <= 0) continue;
+                    busPairs++;
+                    if (rows.Count < 4000) rows.Add(FormattableString.Invariant($"{"bus-stop sign pair",-22} {LL(bus[i])} d {d:0.00} (sights, same side)"));
+                }
+                foreach (var q in nvdb512)
+                {
+                    double d = math.distance(bus[i], q);
+                    if (d >= Rally.World.SightRules.NvdbStopSignM || Rally.World.SightRules.Lateral(q, hit) * side <= 0) continue;
+                    busByNvdb++;
+                    if (rows.Count < 4000) rows.Add(FormattableString.Invariant($"{"bus-stop sign by 512",-22} {LL(bus[i])} d {d:0.00} (sights sign, NVDB 512 post {LL(q)})"));
+                    break;
+                }
+            }
+            sb.Append(FormattableString.Invariant($"# count bus-stop sign pairs on one side (sights, < {Rally.World.SightRules.StopMergeM:0} m): {busPairs} of {bus.Count} signs\n"));
+            sb.Append(FormattableString.Invariant($"# count bus-stop signs beside an NVDB 512 on their side (sights, < {Rally.World.SightRules.NvdbStopSignM:0} m): {busByNvdb} of {bus.Count} signs ({nvdb512.Count} NVDB 512 posts)\n"));
             // Signal poles
             var sig = new List<(double2, string, string)>();
             var sigLayer = FieldOfType(game, typeof(Rally.World.SignalLayer));
