@@ -52,6 +52,9 @@ namespace Rally.Geo
         public List<NvdbTubeRun> TubeRuns = new List<NvdbTubeRun>();
         /// <summary>NVDB 69 Tunnelportal points meeting the bounds (EPSG:25833): where a tube meets daylight.</summary>
         public List<Utm33> TubePortals = new List<Utm33>();
+        /// <summary>The same NVDB 69 portals as the middle of their line across the mouth with its surveyed height (x E, y N, z the road at the
+        /// portal; NaN unknown): a portal's height where NVDB has it (Rally.Roads.Tunnels.NetworkProfiles; Hardangerbrua 2026-12-18).</summary>
+        public List<Unity.Mathematics.double3> TubePortalMids = new List<Unity.Mathematics.double3>();
     }
 
     /// <summary>One NVDB 67 Tunnelløp: its id, its type (property 1130: Berg, Lokk, Løsmasse, …) and its centre line with heights (E, N, Z).</summary>

@@ -5,7 +5,7 @@ description: Make and keep the road surface of Grand Tour Norway smooth and true
 
 # Road surface: smooth, and built like a Norwegian road
 
-_Updated 2026-12-16 (rules cleanup: snow and holes rules moved to their canonical skills; widths and flat-across stated here)._
+_Updated 2026-12-18 (no step where a bridge, tunnel or overpass meets its road: structure joins); 2026-12-16 (rules cleanup: snow and holes rules moved to their canonical skills; widths and flat-across stated here)._
 
 Owner, 2026-12-09: "we also need a way to make sure road cover is smooth and follows the road norms, especially at street
 crossings and turns". The road is what the player looks at most and what the car drives on: a 5 cm step makes the car
@@ -88,6 +88,10 @@ before and after every road, grading, fit, carve or road-body change (`-previewP
    overlap flicker or double surface.
 6. **Turns**: the inside edge of a tight turn has no spike or fold (mitre clamp), the ribbon width stays the road's
    width, markings follow the arc.
+7. **Structure joins** (owner 2026-12-18, Hardangerbrua): where a deck or a tube meets its neighbour way, one height at the
+   shared node, no grade change over 8 % across it, and a short connector between two structures (≤ 60 m) level between them, not
+   fitted to the cliff (canonical rule: `site-norwegian-structures` "Structures join at one height"; survey `-previewTunnels`
+   structjoins.txt, `StructureJoinTests`).
 
 Probe with the car itself too: drive the place at the speed limit with the `jump:` log (CarDiagnostics) and the
 LOG panel; any take-off on asphalt at or below the limit is a surface defect until proven otherwise.

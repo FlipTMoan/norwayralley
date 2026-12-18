@@ -1256,7 +1256,7 @@ namespace Rally.World
                 float carved = (q.Body & RoadBody.Body) != 0 ? RoadBody.Height(top, ground, d - band, q.Body, u, RoadConstants.MaxEarthwork)
                     : RoadProfile.Height(top, ground, d, band, RoadProfile.ShoulderFor(q.Half, q.Cut));
                 // A junction kerb nearer than the road's line is what the carve flattened here (nearest wins, as in CarveJob).
-                if (js != null && js.NearestJunctionKerb(p, d, out double kd, out float ky)) carved = RoadProfile.Height(ky, ground, (float)kd, RoadProfile.FilletFlat, RoadProfile.FilletShoulder);
+                if (js != null && js.NearestJunctionKerb(p, d, out double kd, out float ky, out float kf)) carved = RoadProfile.Height(ky, ground, (float)kd, kf, RoadProfile.FilletShoulder);
                 return carved + math.max(0f, RoadConstants.SurfaceLift(d, q.Half) - RoadConstants.CarveLift);
             }
             float carvedHere = CarvedHeightAt(p);

@@ -16,6 +16,14 @@ namespace Rally.Roads
         /// <summary>The longest access left out (the driveway length of RibbonMesh's MinorLength).</summary>
         public const double MaxLength = 60;
 
+        /// <summary>
+        /// NVDB 69 portal heights (<see cref="RoadGraphData.TubePortalMids"/>) go with the pruned ways: the structure joins need them
+        /// (RoadNetwork.StructureJoins). NVDB's tube runs and portal positions are still dropped here, as since 2026-12-06: carrying them too
+        /// moved drawn portals (RoadNetwork.PortalAt) in every pruned region (Bergen: TUBE_GAP 17 → 3, but a 19 m pit at Sædalstunnelen),
+        /// a change of its own for the owner (2026-12-18). A/B switch for previews: false drops the heights too.
+        /// </summary>
+        public static bool KeepNvdbTubes = true;
+
         public static RoadGraphData Prune(RoadGraphData data, Bounds25833 complete)
         {
             if (data?.Ways == null) return data;
@@ -28,7 +36,9 @@ namespace Rally.Roads
                 foreach (var p in w.Nodes)
                     if (mine.Add(RoadGraph.NodeKey(p))) count[RoadGraph.NodeKey(p)] = count.TryGetValue(RoadGraph.NodeKey(p), out var c) ? c + 1 : 1;
             }
+            // NVDB 69 portal heights go with the ways (KeepNvdbTubes); its runs and portal positions do not (see there).
             var kept = new RoadGraphData { Rails = data.Rails, Areas = data.Areas, Paths = data.Paths };
+            if (KeepNvdbTubes) kept.TubePortalMids = data.TubePortalMids;
             int dropped = 0;
             foreach (var w in data.Ways)
             {

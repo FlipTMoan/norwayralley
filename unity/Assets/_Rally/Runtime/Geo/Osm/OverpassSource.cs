@@ -192,7 +192,14 @@ namespace Rally.Geo
             if (portals != null)
                 foreach (var o in portals)
                     foreach (var line in WktLines(o.Obj("geometri")?.Str("wkt")))
-                        if (line.Count > 0) roads.TubePortals.Add(new Utm33(line[0].x, line[0].y));
+                    {
+                        if (line.Count == 0) continue;
+                        roads.TubePortals.Add(new Utm33(line[0].x, line[0].y));
+                        // The middle of the line across the mouth, at its mean height (NVDB −999999: unknown, NaN).
+                        double sx = 0, sy = 0, sz = 0; int nz = 0;
+                        foreach (var q in line) { sx += q.x; sy += q.y; if (!double.IsNaN(q.z) && q.z > -1000 && q.z < 3000) { sz += q.z; nz++; } }
+                        roads.TubePortalMids.Add(new Unity.Mathematics.double3(sx / line.Count, sy / line.Count, nz > 0 ? sz / nz : double.NaN));
+                    }
         }
 
         /// <summary>The coordinate lists of a POINT / LINESTRING / MULTILINESTRING WKT (with or without Z; no height: NaN).</summary>

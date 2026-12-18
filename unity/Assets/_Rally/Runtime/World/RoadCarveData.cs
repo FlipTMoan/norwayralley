@@ -201,6 +201,8 @@ namespace Rally.World
         bool JunctionSurfaceAt(Utm33 p, out float y, out Surface surface, out bool area);
         /// <summary>The nearest junction kerb line nearer than <paramref name="limit"/>: its distance and its carve height (terrace, ROAD_LIFT and CarveLift included).</summary>
         bool NearestJunctionKerb(Utm33 p, double limit, out double distance, out float terraceY);
+        /// <summary>As above, with the kerb line's flat half width in the carve (a path's own, else <see cref="RoadProfile.FilletFlat"/>).</summary>
+        bool NearestJunctionKerb(Utm33 p, double limit, out double distance, out float terraceY, out float flat);
     }
 
     /// <summary>

@@ -11,7 +11,8 @@ namespace Rally.Editor
     /// <summary>
     /// The rule surveys as repo switches (owner 2026-12-16, "build the extra checks into the project"; editor only, measuring):
     /// <list type="bullet">
-    /// <item><c>-previewTunnels [R]</c>: tubes, portals and the crossing audit (PreviewTunnels.cs; trench.txt, cross.txt).</item>
+    /// <item><c>-previewTunnels [R]</c>: tubes, portals and the crossing audit (PreviewTunnels.cs; trench.txt, cross.txt), and the structure join
+    /// survey (PreviewStructJoins.cs; structjoins.txt, decks.txt).</item>
     /// <item><c>-previewSolids [R]</c>: solids on a road's drivable band (PreviewSolids.cs; solids.txt).</item>
     /// <item><c>-previewDupes [R]</c>: the near-duplicate survey per kind (PreviewDupes.cs; dupes.txt).</item>
     /// <item><c>-previewAll</c>: all of those plus <c>-previewPits</c>, <c>-previewFloat</c>, <c>-previewBoats</c>, <c>-previewSignals</c> and
@@ -38,6 +39,12 @@ namespace Rally.Editor
             tunnelRadius = allSurvey ? 2500f : RadiusArg(args, "-previewTunnels", 2500f);
             solidRadius = allSurvey ? 1000f : RadiusArg(args, "-previewSolids", 1000f);
             dupeRadius = allSurvey ? 1500f : RadiusArg(args, "-previewDupes", 1500f);
+            // The structure join rules off (before 2026-12-18): deck ends from the ground, portals from the DTM; for before/after in one clone.
+            if (Array.IndexOf(args, "-previewJoinsOff") >= 0) { Rally.Roads.RoadNetwork.StructureJoinsOn = false; Rally.Roads.Tunnels.NvdbPortalHeights = false; Rally.Roads.RoadStubs.KeepNvdbTubes = false; Rally.Roads.RibbonMesh.StripReach = false; Rally.Roads.RibbonMesh.StripKerbOwnWidth = false; }
+            if (Array.IndexOf(args, "-previewNvdbPortalsOff") >= 0) Rally.Roads.Tunnels.NvdbPortalHeights = false;
+            if (Array.IndexOf(args, "-previewStripReachOff") >= 0) Rally.Roads.RibbonMesh.StripReach = false;   // strips pulled by every road near (before 2026-12-18)
+            if (Array.IndexOf(args, "-previewStripKerbOff") >= 0) Rally.Roads.RibbonMesh.StripKerbOwnWidth = false;   // strips carved at the junction kerb width (before 2026-12-18)
+            if (Array.IndexOf(args, "-previewKeepNvdbOff") >= 0) Rally.Roads.RoadStubs.KeepNvdbTubes = false;   // the prune drops NVDB tube data again
             if (allSurvey) { signalSurvey = true; asphaltSurvey = true; }   // both run after the overlays are in (step 50 → Plan)
         }
 
@@ -102,7 +109,7 @@ namespace Rally.Editor
                 foreach (var k in CrossKinds) if (!Regex.IsMatch(tr, $@"\b{k} \d")) Row("crossings", k, "0");
                 Pick("crossings", tr, ("deck_steps", @"deck_steps (\d+)"), ("approach_trench_m", @"approach_trench_m (\d+)"), ("deep_carve_cells", @"deep_carve_cells (\d+)"));
             }
-            foreach (var (survey, file) in new[] { ("solids", "solids.txt"), ("dupes", "dupes.txt"), ("trams", "trams.txt") })
+            foreach (var (survey, file) in new[] { ("solids", "solids.txt"), ("dupes", "dupes.txt"), ("trams", "trams.txt"), ("structure joins", "structjoins.txt") })
             {
                 var t = Read(file);
                 if (t == null) { Row(survey, "report", "missing"); continue; }

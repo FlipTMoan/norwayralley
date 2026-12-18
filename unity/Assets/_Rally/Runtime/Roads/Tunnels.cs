@@ -103,10 +103,10 @@ namespace Rally.Roads
         /// portal never moves. A component with no portal (a closed loop of tubes) takes the ground at its vertices. Returns way
         /// id → (raw station every 5 m and at its vertices, floor height); <paramref name="joints"/> gets the joint nodes (no
         /// portal is drawn there). <c>depth</c>: per station the distance along the tubes to the nearest portal (the daylight fade,
-        /// <see cref="InsideWeight"/>).
+        /// <see cref="InsideWeight"/>). <paramref name="pin"/> (node key → height, NaN: none) fixes the portals a bridge deck runs into (RoadNetwork.StructureJoins).
         /// </summary>
         public static Dictionary<long, (double[] st, double[] h, double[] depth)> NetworkProfiles(IEnumerable<RoadWay> ways, Func<long, bool> open, Func<Utm33, float> ground, double minY, HashSet<long> joints,
-            IReadOnlyDictionary<long, List<(double s, double ground, double reach)>> over = null, NvdbTubes nvdb = null)
+            IReadOnlyDictionary<long, List<(double s, double ground, double reach)>> over = null, NvdbTubes nvdb = null, Func<long, double> pin = null)
         {
             var result = new Dictionary<long, (double[], double[], double[])>(LongKeys.Comparer);
             var tubes = new List<RoadWay>(); var seen = new HashSet<long>(LongKeys.Comparer);
@@ -168,6 +168,8 @@ namespace Rally.Roads
                         isPortal[vi] = true;
                         double g = ground(new Utm33(pos[vi].x, pos[vi].y)), outside = RoadGraph.OutsideGround(pts, start, ground);
                         double y = g - outside > RoadConstants.TunnelWall * 2 ? g : math.min(g, outside);
+                        // A portal a bridge deck runs into (RoadNetwork.StructureJoins): the joint's one height.
+                        if (pin != null) { double pv = pin(vk); if (!double.IsNaN(pv)) y = pv; }
                         portalY[vi] = math.min(portalY[vi], math.max(minY, y));
                     }
                     segments.Add((va, vb, len));
@@ -289,6 +291,19 @@ namespace Rally.Roads
         public const double NvdbInside = 15;
         /// <summary>A portal takes NVDB's height when it is within this of the ground model's portal height (m); else the run is another tube.</summary>
         public const double NvdbPortalTol = 5;
+
+        /// <summary>
+        /// A structure joint at a tube's portal (RoadNetwork.StructureJoins) takes the surveyed height of an NVDB 69 portal within this
+        /// distance (m; <see cref="NvdbTubes.PortalHeight"/>), when that height is at most <see cref="NvdbPortalAbove"/> over and
+        /// <see cref="NvdbPortalBelow"/> under the DTM there (owner 2026-12-18, Hardangerbrua: the 20 m DTM at a portal in a cliff stood
+        /// 1.7–18.8 m off the road). Over the bundle NVDB 69 heights lie a median 6.5 m under the DTM at the portal point and agree with
+        /// NVDB's sign heights nearby (median 0.00 m); the bundle's NVDB 67 runs carry no heights, so this is a tube's only surveyed height.
+        /// Portals that no deck runs into keep their DTM rule: taking NVDB there too lowered them and cut their approaches deeper into the
+        /// 20 m DTM (pit survey holes +8 / +3 at Hardanger / Granvin; tasks/test_spots.md), left for the owner to decide.
+        /// </summary>
+        public const double NvdbPortalReach = 25, NvdbPortalAbove = 5, NvdbPortalBelow = 40;
+        /// <summary>A/B switch for previews and tests: false makes a structure joint ignore NVDB 69 heights (the lower ground instead).</summary>
+        public static bool NvdbPortalHeights = true;
 
         static void ApplyNvdb(NvdbTubes nvdb, List<(RoadWay way, List<int> idx, List<double> st)> wayParts, List<double2> pos, List<bool> isPortal, List<double> portalY,
             Func<Utm33, float> ground, double[] h, List<List<(int to, double len)>> adj)
@@ -518,6 +533,9 @@ namespace Rally.Roads
                 var have69 = new HashSet<(double, double)>();
                 foreach (var p in data.TubePortals) have69.Add((p.E, p.N));
                 foreach (var p in other.TubePortals) if (have69.Add((p.E, p.N))) data.TubePortals.Add(p);
+                var haveMid = new HashSet<(double, double)>();
+                foreach (var p in data.TubePortalMids) haveMid.Add((p.x, p.y));
+                foreach (var p in other.TubePortalMids) if (haveMid.Add((p.x, p.y))) data.TubePortalMids.Add(p);
             }
         }
     }
@@ -537,11 +555,14 @@ namespace Rally.Roads
         readonly Dictionary<(int, int), List<int>> grid = new Dictionary<(int, int), List<int>>();
         readonly List<double2> freeEnds = new List<double2>();
         readonly List<double2> portals = new List<double2>();
+        /// <summary>NVDB 69 portals with a surveyed height: the middle of the line across the mouth (x, y) and the road there (z).</summary>
+        public readonly List<double3> PortalHeights = new List<double3>();
         const double Cell = 32;
 
-        public NvdbTubes(IEnumerable<NvdbTubeRun> runs, IEnumerable<Utm33> portals69 = null)
+        public NvdbTubes(IEnumerable<NvdbTubeRun> runs, IEnumerable<Utm33> portals69 = null, IEnumerable<double3> portalMids = null)
         {
             if (portals69 != null) foreach (var p in portals69) portals.Add(new double2(p.E, p.N));
+            if (portalMids != null) foreach (var p in portalMids) if (!double.IsNaN(p.z)) PortalHeights.Add(p);
             if (runs == null) return;
             foreach (var r in runs)
             {
@@ -596,6 +617,17 @@ namespace Rally.Roads
                 double d = math.distance(p, a + t * ab);
                 if (d <= limit) yield return (si, d, t);
             }
+        }
+
+        /// <summary>
+        /// The surveyed road height at the NVDB 69 portal nearest <paramref name="p"/> within <see cref="Tunnels.NvdbPortalReach"/> (NaN: none).
+        /// OSM's portal node often lies 10–20 m inside NVDB's portal line (Vallaviktunnelen at Hardangerbrua: 21 m).
+        /// </summary>
+        public double PortalHeight(double2 p)
+        {
+            double best = Tunnels.NvdbPortalReach, z = double.NaN;
+            foreach (var q in PortalHeights) { double d = math.distance(q.xy, p); if (d < best) { best = d; z = q.z; } }
+            return z;
         }
 
         /// <summary>A run passes within <see cref="Tunnels.NvdbMatch"/>.</summary>

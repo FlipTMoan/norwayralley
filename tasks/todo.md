@@ -359,3 +359,15 @@ frame, so removing the guard was safe. The top-10 mark moved into GameFlow so it
 - Clear weather pixel-identical except the wind-animated verge plants; rain/sleet/snow day+dusk chase+seat rendered
   (~/rally-bake/work/precip-runs2). Tuned once (denser box, wider streaks, larger flakes). Snowflakes at dusk read dark (lit by ambient only).
 - EditMode 1311: 1309 passed; 2 failing are tunnel/water tests from concurrent work, not this change.
+
+## Structure joins follow-ups (2026-12-18, Hardangerbrua)
+- [ ] Butunnelen pit clusters at its other portals (60.4677, 6.8290 / 60.4645, 6.8224): approach cuts in the 20 m DTM counted as
+      holes (2–4 samples, 11–13 m); pinning the Bu portal moved one sample between them. Pre-existing; fix the portal approach cut class.
+- [ ] Stavanger cycleway road cut (58.8721, 5.7663): a 9.3 m pit beside a residential road and cycleway 89174596; the path's old
+      8.75 m carve covered one cell of it, carving paths at their own width uncovers it (one load state of the survey: 35 → 36 holes).
+- [ ] Owner decision: restore NVDB tunnel runs and portal positions in `RoadStubs.Prune` (dropped since 2026-12-06, so "NVDB wins"
+      never ran in pruned regions; only portal heights are kept now). Effect measured: Bergen TUBE_GAP 17 → 3, against a new 19 m pit
+      at Sædalstunnelen (60.3400, 5.3686) where the drawn portal moves to NVDB's point.
+- [ ] Owner decision: NVDB 69 portal heights for every portal, not only at structure joints (more realistic: the 20 m DTM stands a
+      median 6.5 m over the road at portals), but approaches cut deeper (pit holes +8 Hardanger, +3 Granvin in the trial).
+- [ ] Renders of Hardangerbrua after the final code (chase N/S, side views) once OpenGL works again (driver/library mismatch).

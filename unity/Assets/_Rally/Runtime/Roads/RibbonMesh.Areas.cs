@@ -32,6 +32,21 @@ namespace Rally.Roads
         public const float AreaHalf = 10f;
         /// <summary>Metres past a road's carriageway edge over which an area goes from the road's surface to its own (smoothed ground) height.</summary>
         public const double AreaBlend = 20;
+        /// <summary>
+        /// A path or railway bed (a strip) is pulled toward a road's height only as far as it could reach it from its own ground at
+        /// <see cref="StripReachGrade"/> per metre past the road's edge plus <see cref="StripReachBase"/>; the pull fades out over
+        /// <see cref="StripReachRamp"/> m of excess. Owner 2026-12-18, Hardangerbrua: once the Bu portal took its surveyed 50.6 m, a cycleway
+        /// on the hillside 23 m above it (OSM 237168107) was blended down to the road in the portal's cut, and its kerb lines carved a 14–24 m
+        /// pit into the mountain over the tunnel mouth. A road 20 m below or above a path is not a road the path meets.
+        /// </summary>
+        public const double StripReachGrade = 0.5, StripReachBase = 2, StripReachRamp = 2;
+        /// <summary>A/B switch for previews and tests: false pulls strips toward every road within <see cref="AreaBlend"/> (before 2026-12-18).</summary>
+        public static bool StripReach = true;
+        /// <summary>A strip's kerb lines are carved flat this far (m) past its half width (<see cref="JPoly.KerbFlat"/>; the junction kerb's
+        /// <see cref="Rally.World.RoadProfile.FilletFlat"/> was 8.75 m). A/B switch: <see cref="StripKerbOwnWidth"/>.</summary>
+        public const float StripKerbApron = 1f;
+        /// <summary>A/B switch for previews: false carves strips with the junction kerb's flat (before 2026-12-18).</summary>
+        public static bool StripKerbOwnWidth = true;
         /// <summary>Outline edges are split to at most this, inside edges to <see cref="AreaInnerStep"/> (the surface follows the blend between
         /// them; the blend runs over 20 m and the smoothed ground over 24 m, so 6 m inside is close enough and keeps an Oslo tile's areas to
         /// a quarter of the triangles 3 m gave — they are the car's ground too and each costs memory there).</summary>
@@ -235,7 +250,7 @@ namespace Rally.Roads
             var near = grid ?? AreaSegGrid(strips, segs);
             int n = X.Count;
             var ys = new float[n];
-            for (int i = 0; i < n; i++) ys[i] = AreaSurfaceY(strips, near, new double2(X[i], Y[i]) + o, ground);
+            for (int i = 0; i < n; i++) ys[i] = AreaSurfaceY(strips, near, new double2(X[i], Y[i]) + o, ground, strip);
             var kerbEdges = new List<(double2 a, double2 b)>();
             var ringKerb = new List<bool[]>();
             foreach (var r in rings)
@@ -504,7 +519,9 @@ namespace Rally.Roads
                     mySegs.Add((s, i));
                 }
                 var poly = WriteArea(strips, mySegs, shape, o, ground, !rails && la.Paved, la.Code, clip, at, out _, strip: true, grid: grid);
-                if (poly != null) polys.Add(poly);
+                // Its outline is carved at its own width (owner 2026-12-18, option 1): the junction kerb's 8.75 m flat either side cut a
+                // shelf 20 m wide into the hill along every path on a slope (Bergen South: pit holes).
+                if (poly != null) { if (StripKerbOwnWidth) poly.KerbFlat = la.Width * 0.5f + StripKerbApron; polys.Add(poly); }
             }
             return polys;
         }
@@ -623,12 +640,14 @@ namespace Rally.Roads
         /// <summary>
         /// An area's surface height at <paramref name="p"/> (lift included): on a run's carriageway that run's drawn surface; past it each run
         /// within <see cref="AreaBlend"/> of its edge pulls toward its edge's height (weight 1 → 0 by smoothstep), the rest is the smoothed ground.
-        /// Continuous everywhere (every weight is), so the polygon has no step where the nearest road changes.
+        /// Continuous everywhere (every weight is), so the polygon has no step where the nearest road changes. A <paramref name="strip"/> (path,
+        /// railway bed) is pulled only by roads it could reach from its own ground (<see cref="StripReachGrade"/>).
         /// </summary>
-        static float AreaSurfaceY(List<Strip> strips, Dictionary<long, List<(int s, int i)>> grid, double2 p, System.Func<Utm33, float> ground)
+        static float AreaSurfaceY(List<Strip> strips, Dictionary<long, List<(int s, int i)>> grid, double2 p, System.Func<Utm33, float> ground, bool strip = false)
         {
             float top = RoadConstants.RoadLift + RoadConstants.SurfaceLift(0, 1);
             double sum = 0, wsum = 0, wmax = 0;
+            double own = strip && StripReach ? SmoothGround(p, ground) + top : double.NaN;
             float onY = 0; double onDepth = double.MaxValue;
             if (grid.TryGetValue(GridKey((int)math.floor(p.x / 16), (int)math.floor(p.y / 16)), out var l))
             {
@@ -662,6 +681,7 @@ namespace Rally.Roads
                 for (int k = 0; k < bestN; k++)
                 {
                     double w = 1 - Smoothstep01(bestE[k] / AreaBlend);
+                    if (!double.IsNaN(own)) w *= math.saturate(1 - (math.abs(bestY[k] - own) - StripReachBase - StripReachGrade * bestE[k]) / StripReachRamp);
                     sum += w * bestY[k]; wsum += w; wmax = math.max(wmax, w);
                 }
             }

@@ -377,6 +377,10 @@ namespace Rally.Roads
         /// <summary>Build only in the player (null once the network is built; the editor keeps them).</summary>
         public Dictionary<long, int> NodeCount;
         public HashSet<long> PublicJunctions;
+        /// <summary>NVDB 69 portals with a surveyed road height (x E, y N, z), null without: for the editor's join survey.</summary>
+        public List<double3> NvdbPortals;
+        /// <summary>Structure joins (<see cref="StructureJoins"/>): per deck end node the joint height it took, per connector way that height.</summary>
+        public Dictionary<long, double> JoinY, ConnectorY;
         /// <summary>Build statistics: total and fit milliseconds of work, the largest step, samples, separators, CG iterations, residual.</summary>
         /// <summary>Steps in which no garbage collection ran: their 95th percentile and largest; steps a collection ran in.</summary>
         public double StepP95Ms, WorstStepNoGcMs; public int GcSteps;
@@ -421,7 +425,9 @@ namespace Rally.Roads
             var drivable = new List<RoadWay>();
             // NVDB 67 / 69 (the bundle): tube floors and portals where NVDB has the tube (Tunnels.NetworkProfiles, F1 / F2); mines and
             // private service tunnel systems are left out (Tunnels.DroppedTubes, owner 2026-12-14).
-            var nvdbTubes = data?.TubeRuns != null && data.TubeRuns.Count > 0 ? new NvdbTubes(data.TubeRuns, data.TubePortals) : null;
+            var nvdbTubes = data?.TubeRuns != null && data.TubeRuns.Count > 0 || data?.TubePortalMids != null && data.TubePortalMids.Count > 0
+                ? new NvdbTubes(data.TubeRuns, data.TubePortals, data.TubePortalMids) : null;
+            net.NvdbPortals = nvdbTubes?.PortalHeights;
             var droppedTubes = Tunnels.DroppedTubes(tubeContext != null ? System.Linq.Enumerable.Concat(ways, tubeContext) : ways, nvdbTubes);
             if (droppedTubes.Count > 0) RallyLog.Info($"roads: region {key} leaves out {droppedTubes.Count} service / track tube ways (mines, private tunnel systems)");
             foreach (var (dup, of) in DuplicateWays(ways))
@@ -525,7 +531,22 @@ namespace Rally.Roads
                 }
                 if (l != null && l.Count > 0) (overTubes ??= new Dictionary<long, List<(double, double, double)>>(LongKeys.Comparer))[tw.Id] = l;
             }
+            // Structure joins (owner 2026-12-18, Hardangerbrua): a deck that runs into a tunnel mouth, directly or over a short connector,
+            // meets the portal at one height (StructureJoins); the tube's portal, the deck's end and the connector all take it.
+            // The tubes as their own rules grade them first: a joint is decided only where that portal and the deck's end are far apart.
             var tubeProfiles = Tunnels.NetworkProfiles(tubeWays, Open, ground, RoadGraph.MinGradeGround, tubeJoints, overTubes, nvdbTubes);
+            var portalY = new Dictionary<long, double>(LongKeys.Comparer);
+            foreach (var tw in tubeWays)
+            {
+                if (!tubeProfiles.TryGetValue(tw.Id, out var tp) || tp.h.Length == 0) continue;
+                long k0 = RoadGraph.NodeKey(tw.Nodes[0]), k1 = RoadGraph.NodeKey(tw.Nodes[tw.Nodes.Count - 1]);
+                if (!tubeJoints.Contains(k0)) portalY[k0] = tp.h[0];
+                if (!tubeJoints.Contains(k1)) portalY[k1] = tp.h[tp.h.Length - 1];
+            }
+            // The joints themselves are decided once the decks' own profiles are known (after DeckOf below).
+            var joinY = new Dictionary<long, double>(LongKeys.Comparer); var connectorY = new Dictionary<long, double>(LongKeys.Comparer);
+            net.JoinY = joinY; net.ConnectorY = connectorY;
+            double JoinAt(Utm33 p) => joinY.TryGetValue(RoadGraph.NodeKey(p), out var y) ? y : double.NaN;
             // Galleries: an end where only galleries meet is no portal either.
             bool GalleryJoint(long k) => kindUse.TryGetValue(k, out var c) && c.gallery >= 2 && nodeCount.TryGetValue(k, out var all) && all == c.gallery;
             if (Over()) { Mark(); yield return null; sw.Restart(); }
@@ -627,7 +648,7 @@ namespace Rally.Roads
             (double[] st, double[] h) DeckOf(RoadWay way, List<double2> raw)
             {
                 var chain = DeckChain(way, deckEnds, nodeCount);
-                if (chain.Count < 2) return DeckProfile(raw, ground, wet, UnderPasses(way, raw));
+                if (chain.Count < 2) return DeckProfile(raw, ground, wet, UnderPasses(way, raw), JoinAt(way.Nodes[0]), JoinAt(way.Nodes[way.Nodes.Count - 1]));
                 var line = new List<double2>(); var nodes = new List<Utm33>(); var offs = new List<(double o, double len)>();
                 double total = 0;
                 foreach (var (w, rev) in chain)
@@ -643,7 +664,7 @@ namespace Rally.Roads
                     offs.Add((total, len)); total += len;
                 }
                 var whole = new RoadWay { Id = way.Id, Tags = way.Tags, Nodes = nodes };
-                var (cst, ch) = DeckProfile(line, ground, wet, UnderPasses(whole, line));
+                var (cst, ch) = DeckProfile(line, ground, wet, UnderPasses(whole, line), JoinAt(nodes[0]), JoinAt(nodes[nodes.Count - 1]));
                 for (int c = 0; c < chain.Count; c++)
                 {
                     var (w, rev) = chain[c]; var (o, len) = offs[c];
@@ -659,6 +680,33 @@ namespace Rally.Roads
                     rawProfiles[w.Id] = (sa, ha);
                 }
                 return rawProfiles[way.Id];
+            }
+            // Structure joins, judged on the heights the old rules give: the tube's portal unpinned (above) and the deck's end as graded (an
+            // overpass's deck ends stand on its headroom ramps, not on the ground: Brynstunnelen, Oslo 2026-12-18, pinned from the ground
+            // its deck ends dropped 2 m and the deck's last metres fell 23–29 %).
+            if (StructureJoinsOn && deckEnds.Count > 0 && portalY.Count > 0)
+            {
+                var deckEndY = new Dictionary<long, double>(LongKeys.Comparer);
+                foreach (var kv in deckEnds)
+                    foreach (var dw in kv.Value)
+                    {
+                        if (deckEndY.ContainsKey(kv.Key)) break;
+                        var rawLine = new List<double2>(dw.Nodes.Count);
+                        foreach (var p in dw.Nodes) rawLine.Add(new double2(p.E, p.N));
+                        var prof = DeckOf(dw, rawLine);
+                        if (prof.h != null && prof.h.Length > 0) deckEndY[kv.Key] = RoadGraph.NodeKey(dw.Nodes[0]) == kv.Key ? prof.h[0] : prof.h[prof.h.Length - 1];
+                    }
+                var (jy, cy, portalPin) = StructureJoins(deckEnds.Keys, wayEnds, nodeCount, ground, nvdbTubes, k => portalY.TryGetValue(k, out var y) ? y : double.NaN,
+                    k => deckEndY.TryGetValue(k, out var y) ? y : double.NaN);
+                if (portalPin.Count > 0)
+                {
+                    foreach (var kv in jy) joinY[kv.Key] = kv.Value;
+                    foreach (var kv in cy) connectorY[kv.Key] = kv.Value;
+                    tubeJoints.Clear();
+                    tubeProfiles = Tunnels.NetworkProfiles(tubeWays, Open, ground, RoadGraph.MinGradeGround, tubeJoints, overTubes, nvdbTubes, k => portalPin.TryGetValue(k, out var y) ? y : double.NaN);
+                    rawProfiles.Clear();   // the decks again, ending at their joints (DeckOf: JoinAt)
+                }
+                if (Over()) { Mark(); yield return null; sw.Restart(); }
             }
             var anchors = new List<(int raw, int plan)>();
             foreach (var way in drivable)
@@ -773,6 +821,9 @@ namespace Rally.Roads
                             foreach (var sp in spans) { for (int i = sp.I0; i <= sp.I1; i++) fx[i] = dh[i]; for (int i = sp.I0 + 1; i < sp.I1; i++) lay[i] = true; }
                         }
                     }
+                    // A connector between a deck's end and a tunnel mouth (StructureJoins): level at the joint height, not fitted to the cliff.
+                    if (!tube && !tagged && startEnd && endEnd && connectorY.TryGetValue(way.Id, out var cy))
+                        for (int i = 0; i < n; i++) fx[i] = cy;
                     // The mound (plan_20261212_embankment §3.2): the road is fitted to the ground plus its body's height, so it stands
                     // 0.3–0.5 m over flat land (0 for town streets); decks and tubes keep their fixed heights.
                     float mound = MoundOf(way);
@@ -1062,6 +1113,87 @@ namespace Rally.Roads
             return (pts, st);
         }
 
+        /// <summary>A deck end joins a tunnel mouth over connector ways of at most this total length (m; Hardangerbrua: 13 and 15 m).</summary>
+        public const double JoinReach = 60;
+        /// <summary>A joint is decided (<see cref="StructureJoins"/>) only where the ground at the deck's end and at the portal differ by more than
+        /// this grade over the link (N100: 8 % is steep for a main road; the join survey's kink threshold) ...</summary>
+        public const double JoinGrade = 0.08;
+        /// <summary>... over at least this run (m): a deck straight into a portal (no link) is judged over 5 m.</summary>
+        public const double JoinMinRun = 5;
+        /// <summary>A/B switch for previews and tests: false grades a deck's ends from the ground at its end nodes (before 2026-12-18).</summary>
+        public static bool StructureJoinsOn = true;
+
+        /// <summary>
+        /// Where a bridge deck runs into a tunnel mouth (owner 2026-12-18, Hardangerbrua: "tunnel has opening high above bridge", "the bridge
+        /// seems to be placed too low"). Rule: where two structures meet, directly or over a short connector, one height holds at the joint
+        /// and the chain deck → connector → tube has no step. Before, each took its own ground: the deck's ends the 20 m DTM at its end
+        /// nodes (Hardangerbrua 31.8 / 57.7 m: the cliff averaged with the fjord), the tube's portals the DTM a little way into the rock
+        /// (50.3 / 69.4 m); the 13–15 m OSM connectors between them climbed 12–19 m and the portals stood over the deck at both ends. Over
+        /// the bundle 217 bridge ends run into a portal (176 over a connector), the two DTM heights a median 6.7 m apart (133 over 5 m).
+        /// The joint height: NVDB 69's surveyed road height at the portal where there is one (<see cref="NvdbTubes.PortalHeight"/>, within
+        /// [ground − 40, ground + 5]: Hardangerbrua 52.05 / 50.6 m), else the lowest of the deck's graded end, the ground at the portal and the
+        /// portal's own height (against NVDB at the 113 joins that have it, the deck end's ground is a median 3.5 m off, the portal's 6.4 m).
+        /// A joint is decided only where the old heights (<paramref name="deckEndHeight"/>, <paramref name="portalHeight"/>) are steep apart
+        /// (<see cref="JoinGrade"/>).
+        /// From every deck end node in <paramref name="deckEnds"/>: a tube way's end reached at the node itself or over ways that are neither
+        /// tube nor tagged bridge, through nodes where only two ways meet, within <see cref="JoinReach"/>. Returns per deck end node the
+        /// joint height, per connector way passed the same, and per portal node the height the tube's portal is pinned to.
+        /// </summary>
+        internal static (Dictionary<long, double> joinY, Dictionary<long, double> connectorY, Dictionary<long, double> portalPin) StructureJoins(IEnumerable<long> deckEnds,
+            Dictionary<long, List<(RoadWay way, bool start)>> wayEnds, Dictionary<long, int> nodeCount, Func<Utm33, float> ground, NvdbTubes nvdb,
+            Func<long, double> portalHeight = null, Func<long, double> deckEndHeight = null)
+        {
+            var joinY = new Dictionary<long, double>(LongKeys.Comparer); var connectorY = new Dictionary<long, double>(LongKeys.Comparer);
+            var portalPin = new Dictionary<long, double>(LongKeys.Comparer);
+            if (!StructureJoinsOn) return (joinY, connectorY, portalPin);
+            var path = new List<long>();
+            foreach (long end in deckEnds)
+            {
+                if (!wayEnds.TryGetValue(end, out var atEnd) || atEnd.Count == 0) continue;
+                var endP = atEnd[0].start ? atEnd[0].way.Nodes[0] : atEnd[0].way.Nodes[atEnd[0].way.Nodes.Count - 1];
+                path.Clear();
+                long at = end; double len = 0; RoadWay from = null; Utm33? portal = null;
+                for (int hop = 0; hop <= 4; hop++)
+                {
+                    if (!wayEnds.TryGetValue(at, out var ends)) break;
+                    var tubeEnd = ends.Find(e => Tunnels.KindOf(e.way.Tags) == TunnelKind.Tube);
+                    if (tubeEnd.way != null) { portal = tubeEnd.start ? tubeEnd.way.Nodes[0] : tubeEnd.way.Nodes[tubeEnd.way.Nodes.Count - 1]; break; }
+                    if (!nodeCount.TryGetValue(at, out var c) || c != 2 || ends.Count != 2) break;
+                    var (next, start) = from == null ? (Bridges.IsBridgeTag(ends[0].way.Tags) ? ends[1] : ends[0]) : (ends[0].way == from ? ends[1] : ends[0]);
+                    if (next == from || Tunnels.KindOf(next.Tags) != TunnelKind.None || Bridges.IsBridgeTag(next.Tags)) break;
+                    for (int i = 1; i < next.Nodes.Count; i++) len += math.distance(new double2(next.Nodes[i].E, next.Nodes[i].N), new double2(next.Nodes[i - 1].E, next.Nodes[i - 1].N));
+                    if (len > JoinReach) break;
+                    path.Add(next.Id); from = next;
+                    at = RoadGraph.NodeKey(start ? next.Nodes[next.Nodes.Count - 1] : next.Nodes[0]);
+                }
+                if (!portal.HasValue) continue;
+                long pk = RoadGraph.NodeKey(portal.Value);
+                double gp = math.max(RoadGraph.MinGradeGround, ground(portal.Value)), gd = math.max(RoadGraph.MinGradeGround, ground(endP));
+                // The portal's height by the tube's own rules (else its ground), and the deck's end on its ground: a joint is decided only
+                // where those are further apart than JoinGrade over the link (at least JoinMinRun). Elsewhere the fit already joins them
+                // (Vålerengtunnelen's 57 m ramps, 1.9 / 2.8 m; a deck straight into a portal shares the node's ground), and pinning the
+                // portal there only moved a tube that was right (Oslo 2026-12-18: tube gaps in Operatunnelen).
+                double yp = portalHeight != null && !double.IsNaN(portalHeight(pk)) ? portalHeight(pk) : gp;
+                if (deckEndHeight != null && !double.IsNaN(deckEndHeight(end))) gd = deckEndHeight(end);
+                if (math.abs(yp - gd) <= JoinGrade * math.max(len, JoinMinRun) && !portalPin.ContainsKey(pk)) continue;
+                double y;
+                if (portalPin.TryGetValue(pk, out var known)) y = known;   // two decks into one portal: the first one's
+                else
+                {
+                    y = math.min(gd, math.min(gp, yp));
+                    if (nvdb != null && Tunnels.NvdbPortalHeights)
+                    {
+                        double z = nvdb.PortalHeight(new double2(portal.Value.E, portal.Value.N));
+                        if (!double.IsNaN(z) && z <= gp + Tunnels.NvdbPortalAbove && z >= gp - Tunnels.NvdbPortalBelow) y = z;
+                    }
+                    portalPin[pk] = y;
+                }
+                joinY[end] = y;
+                foreach (long w in path) connectorY[w] = y;
+            }
+            return (joinY, connectorY, portalPin);
+        }
+
         /// <summary>
         /// The chain of tagged bridge ways <paramref name="way"/> is part of, in order along the chain, each with whether it runs against
         /// it: ways joined end to end at a node where only those two ways meet (<paramref name="nodeCount"/> 2). A deck split into ways
@@ -1247,16 +1379,30 @@ namespace Rally.Roads
         }
 
         /// <summary>A tagged bridge's deck over its whole raw line: the existing deck grading (bank to bank, smoothed, arch, clearance).</summary>
-        static (double[] st, double[] h) DeckProfile(List<double2> raw, Func<Utm33, float> ground, Func<double2, bool> wet, List<(double s, double ground, double reach)> under)
+        static (double[] st, double[] h) DeckProfile(List<double2> raw, Func<Utm33, float> ground, Func<double2, bool> wet, List<(double s, double ground, double reach)> under,
+            double y0 = double.NaN, double y1 = double.NaN)
         {
             var (pts, st) = RawResample(raw);
             int n = pts.Count;
             var g = new double[n]; var wetAt = new bool[n];
             for (int i = 0; i < n; i++) { g[i] = math.max(RoadGraph.MinGradeGround, ground(new Utm33(pts[i].x, pts[i].y))); wetAt[i] = wet != null && wet(pts[i]); }
+            // An end that runs into a tunnel mouth (StructureJoins): the joint's height, which the portal takes too, not the ground at the end node.
+            if (!double.IsNaN(y0)) g[0] = y0;
+            if (!double.IsNaN(y1)) g[n - 1] = y1;
             var spans = new List<BridgeSpan> { new BridgeSpan(0, n - 1) };
             Bridges.BridgeRaw(g, st, spans);
             var h = ProfileGrader.SmoothRoadHeights(g, ProfileGrader.SampleStep, pinEnds: true);
-            Bridges.ApplyProfile(pts, st, h, spans, wetAt, p => ground(new Utm33(p.x, p.y)));
+            // Within JoinReach of a joined end the DTM is the cliff the tunnel enters, smeared out over the water (Hardangerbrua: 58 m at
+            // the Bu end, 24 m 40 m out): the deck keeps its clearance only over ground under the joint's height there.
+            double2 e0 = pts[0], e1 = pts[n - 1];
+            float Under(double2 p)
+            {
+                float gg = ground(new Utm33(p.x, p.y));
+                if (!double.IsNaN(y0) && math.distance(p, e0) < JoinReach) gg = math.min(gg, (float)(y0 - Bridges.DryClearance));
+                if (!double.IsNaN(y1) && math.distance(p, e1) < JoinReach) gg = math.min(gg, (float)(y1 - Bridges.DryClearance));
+                return gg;
+            }
+            Bridges.ApplyProfile(pts, st, h, spans, wetAt, Under);
             Bridges.KeepHeadroom(st, h, under);   // over the roads passing under it (2026-12-09)
             return (st, h);
         }

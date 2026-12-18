@@ -2099,3 +2099,40 @@ like `float.MaxValue` reach a loop bound, and count steps with an int; when a lo
 - The NVIDIA driver went out of step with its library (NVML mismatch): Unity found no fbconfig on :0, and llvmpipe Vulkan is
   refused. A nested `Xephyr :77` gives Mesa's software GLX and works: `DISPLAY=:77 __GLX_VENDOR_LIBRARY_NAME=mesa Unity -force-glcore`
   (UI renders in ~1 min); `LIBGL_ALWAYS_SOFTWARE` on :0 is not enough (the X server's own GLX is the broken NVIDIA one).
+
+## 2026-12-18 — Hardangerbrua: two structures each took their own ground; a prune dropped NVDB on the way to the game
+- "Tunnel has opening high above bridge" (both ends): the deck's ends came from the 20 m DTM at its end nodes (the cliff averaged
+  with the fjord: 31.8 / 57.7 m), the tubes' portals from the DTM at their nodes (50.3 / 69.4 m), and the 13–15 m OSM ways between
+  them climbed 18.5 / 11.7 m. Each structure was right by its own rule; nothing decided the joint. Rule: where two structures meet
+  (directly or over a short connector) one height is decided once, from the best source, and given to both and to the connector.
+- I first gave the deck the portal's height, because that was closer to the truth at the reported spot. A Python model over the
+  whole bundle (217 bridge ends run into a portal; at the 113 with NVDB 69 heights the deck end's DTM is a median 3.5 m off, the
+  portal's 6.4 m) showed it was the worse source for the class. Rule: before choosing a data source for a rule, measure it against
+  ground truth over the whole class, not at the reported spot. (NVDB 69 portal heights agree with NVDB sign heights nearby: median
+  0.00 m; both lie a median 6.5–6.8 m under the 20 m DTM at portals.)
+- The game run still showed DTM heights while the EditMode fixture used NVDB's: `RoadStubs.Prune` (2026-12-06) built a new
+  `RoadGraphData` without `TubeRuns` / `TubePortals`, so since NVDB tubes arrived (2026-12-15) no pruned region saw them ("NVDB wins"
+  never ran in the game). Rule: a field added to a data class is traced through every copy (Prune, ForTile, caches) to the consumer,
+  and a fixture that skips the game's data path is checked against one value from a live run's survey.
+- I killed my own shell (exit 144) once more: `ps | grep "[p]ython3 -I model.py" | … kill` in a command line that also held
+  `python3 -I model.py`. Rule (again): find the PID in one command, kill it in the next.
+- A patch script I wrote for later had the clone's path hard-coded; running it to adapt it edited the clone's survey file while a
+  lock job was compiling and running there (reverted within a minute; the run went on). Rule: scripts that edit a tree take the tree
+  as an argument, and a pending change for a busy clone is applied to a scratch copy, never "test-run" in place.
+- I also gave every portal NVDB 69's height (realistic: the 20 m DTM stands a median 6.5 m over the road at portals). The area
+  survey showed new pit "holes" and trenches at approaches cut into that DTM (+8 at Hardanger, +3 at Granvin), so it stays at
+  structure joints only, and the wider change is a question for the owner. Rule: survey a "more realistic data" change over the
+  standard areas before widening it from the reported class.
+- (same day, follow-up) I edited the clone a second time while a lock job ran in it (an Oslo A/B), and had to throw the series away.
+  Rule: before touching a clone, `ps` for a Unity process with that `-projectPath`; while one runs, edit only a scratch copy.
+- The "hole 33 m inside the Bu portal" was not the road or the tube: a cycleway on the hillside over the portal (OSM 237168107) took
+  its surface height by blending toward every road within 20 m, here the link in the portal's cut 23 m below, and its kerb lines
+  (carved 8.75 m flat either side) dug the pit. Rule: when a structure moves, survey what takes its height from it (paths, areas,
+  kerbs), not only the structure; a dump of the carve segments that reach the pit cell (`segs.txt`) names the culprit in one look.
+- (later) Two proxies cost two rounds: judging a joint "steep" from the ground at both ends pinned overpass decks whose ends stand on
+  headroom ramps (Brynstunnelen: deck ends 2 m low, 23–29 % at their last metres), and from the ground at a tube portal pinned ramps that
+  were fine (Vålerengtunnelen: tube gaps in Operatunnelen). Rule: decide a fix's trigger on the heights the old rules actually produce
+  (the graded profiles), not on the inputs they came from.
+- Oslo, Bergen, Stavanger and Bryn load a different number of tiles from run to run with identical code (Oslo pit samples 20 k–100 k,
+  Bryn holes 51 / 57 / 67). Rule: run the "before" at least twice, compare against its range, and diff the clusters by location before
+  calling a delta real.

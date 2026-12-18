@@ -670,6 +670,7 @@ namespace Rally.Editor
             File.WriteAllText(Path.Combine(outDir, "tubes.txt"), tsb.ToString());
             File.WriteAllText(Path.Combine(outDir, "portals.txt"), psb.ToString());
             File.WriteAllText(Path.Combine(outDir, "tcross.txt"), csb.ToString());
+            try { StructJoinAudit(c2, R); } catch (Exception e) { Debug.Log($"PreviewShots structjoins: failed {e}"); }   // PreviewStructJoins.cs (2026-12-18)
             Debug.Log($"PreviewShots tunnels: {tubes.Count} tube/gallery pieces, colliders {AnyTunnelCollider}, {poses.Count} pose candidates");
             poses.AddRange(ObjectAudits());   // -previewDupes / -previewSolids (PreviewAll.cs)
             if (poseSpec == null && poses.Count > 0 && !allSurvey)

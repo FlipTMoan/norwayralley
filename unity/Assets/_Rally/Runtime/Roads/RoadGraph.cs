@@ -71,6 +71,8 @@ namespace Rally.Roads
         public bool Area;
         /// <summary>Closed to cars (learner mode, IDrivableRoads): a path, a railway bed or a pedestrian square; car parks and junction pieces are not.</summary>
         public bool NoCars;
+        /// <summary>Its kerb lines' flat half width in the carve (a path or railway bed: its own half width + apron); 0: RoadProfile.FilletFlat.</summary>
+        public float KerbFlat;
         /// <summary>Indexed since 2026-12-12: three points and heights per triangle took ~60 bytes a triangle, and a car park's 3 m mesh shares
         /// each corner among ~6 triangles (Oslo centre: 1.7–2.3 M triangles, ~0.1 GB of the heap; tasks/road_types_20261211.md).</summary>
         public double2[] TriP; public float[] TriY; public int[] Tri;
@@ -1608,7 +1610,7 @@ namespace Rally.Roads
                                 {
                                     A = (float2)(a - new double2(origin.E, origin.N)), B = (float2)(b - new double2(origin.E, origin.N)),
                                     Ha = KerbTerrace(jp.KerbY[c][k]), Hb = KerbTerrace(jp.KerbY[c][k + 1]),
-                                    HalfWidth = RoadProfile.FilletFlat, Shoulder = RoadProfile.FilletShoulder,
+                                    HalfWidth = jp.KerbFlat > 0 ? jp.KerbFlat : RoadProfile.FilletFlat, Shoulder = RoadProfile.FilletShoulder,
                                 });
                             }
                         }
@@ -1815,9 +1817,11 @@ namespace Rally.Roads
             return found;
         }
 
-        public bool NearestJunctionKerb(Utm33 p, double limit, out double distance, out float terraceY)
+        public bool NearestJunctionKerb(Utm33 p, double limit, out double distance, out float terraceY) => NearestJunctionKerb(p, limit, out distance, out terraceY, out _);
+
+        public bool NearestJunctionKerb(Utm33 p, double limit, out double distance, out float terraceY, out float flat)
         {
-            distance = limit; terraceY = 0;
+            distance = limit; terraceY = 0; flat = RoadProfile.FilletFlat;
             if (kerbSegments == 0) return false;
             var q = new double2(p.E, p.N);
             int bx = (int)math.floor(p.E / Cell), bz = (int)math.floor(p.N / Cell);
@@ -1836,7 +1840,7 @@ namespace Rally.Roads
                             double2 a = jp.KerbP[c][k], ab = jp.KerbP[c][k + 1] - a; double l2 = math.lengthsq(ab);
                             double t = l2 > 1e-12 ? math.saturate(math.dot(q - a, ab) / l2) : 0, d = math.distance(q, a + ab * t);
                             if (d >= distance) continue;
-                            distance = d; terraceY = KerbTerrace(math.lerp(jp.KerbY[c][k], jp.KerbY[c][k + 1], (float)t)); found = true;
+                            distance = d; terraceY = KerbTerrace(math.lerp(jp.KerbY[c][k], jp.KerbY[c][k + 1], (float)t)); flat = jp.KerbFlat > 0 ? jp.KerbFlat : RoadProfile.FilletFlat; found = true;
                         }
                     }
                 }

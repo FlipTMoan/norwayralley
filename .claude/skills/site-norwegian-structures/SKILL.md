@@ -5,7 +5,7 @@ description: Fit built structures to real Norwegian terrain in Grand Tour Norway
 
 # Structures on real ground
 
-_Updated 2026-12-16 (rules cleanup: canonical home of no structures on roads, no duplicates, tunnels natural, house plinths)._
+_Updated 2026-12-18 (structures join at one height: bridge → connector → tunnel, Hardangerbrua); 2026-12-16 (rules cleanup: canonical home of no structures on roads, no duplicates, tunnels natural, house plinths)._
 
 One structure, one action that must work: the car drives over the bridge deck, past the house without clipping its
 corner, into the tunnel without hitting the portal. Settle scale, footprint, ground contact and collider before
@@ -26,6 +26,18 @@ surface detail.
   tunnel walls in the open, a tube closed along its whole length including mouths and splits, no trees through its walls; no tube
   or structure blocks another road. A bridge over a road keeps `RoadConstants.OverpassClearance` 4.9 m headroom (N100; the
   owner's "≥ 4.5 m" is met by it); a road over a tube stays above crown + `Tunnels.UnderpassRoof` 0.6 m.
+- **Structures join at one height** (owner 2026-12-18, Hardangerbrua: "tunnel has opening high above bridge"; "find a general rule for
+  making sure tunnels, overpasses and bridges join nicely with roads"): where a tunnel, bridge or overpass way meets its neighbour way,
+  the structure's end (portal sill, deck end, abutment) sits at the shared node's road height; along a chain bridge → connector →
+  tunnel the heights are continuous with no step at any node; a portal's opening is centred on the road, sill at road level, top at
+  road + clearance. Where the old heights are steep apart (> 8 % over the link, judged on the tube's own portal height and the deck's
+  graded end, never the ground: an overpass's ends stand on its headroom ramps), one height is decided per joint from the best source
+  and given to every structure and connector there (`RoadNetwork.StructureJoins`: NVDB 69's surveyed portal height, else the lowest of
+  deck end, portal ground and portal height; the tube portal is pinned, the deck ends there, connectors ≤ 60 m are level). Never let
+  each structure take "the ground at its own end": at a cliff the 20 m DTM is off by 5–20 m in different directions for each. When a
+  structure moves, check what takes its height from it: paths are pulled only by roads they can reach (`RibbonMesh.StripReach`) and
+  carved at their own width (`StripKerbOwnWidth`). Survey: `-previewTunnels` / `-previewAll` structjoins.txt (node_step, grade_kink, steep_connector,
+  car_step, car_gap, portal_sill, portal_off_centre, overlap, deck_sag, deck_grade, deck_end_vs_nvdb) = 0; `StructureJoinTests`.
 - **Tunnels and avalanche galleries (rasoverbygg)**: tubes graded straight between portals, the mountain stays
   (`Roads/Tunnels.cs`, `TunnelMesh.cs`, `Resources/Tunnel/Tunnel.shader` `_GroundClip`); galleries are roofed roads with
   an open side of pillars toward the valley. Portals: concrete collar, often a lit sign with the tunnel name and length.

@@ -1,0 +1,29 @@
+{
+ "format": 2,
+ "cell": 8192,
+ "built": "fixture",
+ "sources": {},
+ "attribution": "test fixture: Kartverket DTM 10 (CC BY 4.0) via bake_terrain.py, cells 6_821 and 6_822 (Hardangerbrua, Hardanger), from the data bundle of 2026-12-12",
+ "covered": [
+  "5_820",
+  "5_821",
+  "5_822",
+  "6_820",
+  "6_821",
+  "6_822",
+  "7_820",
+  "7_821",
+  "7_822"
+ ],
+ "groups": {
+  "dem": {
+   "layers": [
+    "dem"
+   ],
+   "cells": [
+    "6_821",
+    "6_822"
+   ]
+  }
+ }
+}
