@@ -306,3 +306,39 @@ at 2 m.
 - The Vestfold trial (above) ran with the old frame_of; its results would change the same way (re-run from the WCS needed, not done).
 - The game's test bundle `~/rally-bake/work/dom-test/data` is not updated (outside this job's write area): lay the delta's two osm cells
   over it, or re-run `bake_building_heights.py` there.
+
+### Canopy corridor trial: PAUSED before any download (2026-12-18 09:25 UTC, owner)
+
+- **Approved:** owner 2026-12-18. Main roads (motorway–tertiary and links) in Vestfold, 200 m each side, DOM − DTM at **2 m** (WCS
+  WIDTH / HEIGHT halved), `--max-mb 1200`. Source: Kartverket / hoydedata.no WCS `nhm_dom_topo_25833` / `nhm_dtm_topo_25833`,
+  **CC BY 4.0, "© Kartverket"** (credited already, "surface model (DOM)").
+- **Script:** `bake/bake_canopy_stream.py` (new, uncommitted).
+  - Per bundle cell, the corridor is the 16 m cells within 200 m of a main road (STRtree `dwithin`, exact).
+  - Windows are squares on the bundle grid, cropped to the corridor cells in them.
+  - CHM and masks follow `bake_canopy.exclusion`'s rules; per cell it uses `bake_canopy.cell_stats` unchanged; output is `.gtch` via
+    `bake_canopy.write_gtch`.
+  - Resumable sqlite; the polite `Net` of bake_building_heights_stream.py (quota answer stops the run).
+- **Checks (local tiles, no download), Lillehammer box:**
+  - Stream at 1 m vs bake_canopy.py's test canopy: 20 458 corridor cells, **100 % identical**.
+  - 2 m vs 1 m: cover |diff| mean 0.83 pp (p90 3 pp), height |diff| median 0.25 m (p90 1.0 m, mean −0.18 m).
+  - 256 m vs 512 m windows: identical.
+  - Self-test ok.
+- **Plan for Vestfold (offline):** 65 cells, 2 076 023 corridor cells = **531 km²**.
+
+  | Window size | Windows | Requests | Estimated download |
+  |---|---|---|---|
+  | 512 m | 4 199 | 8 398 | ~1 236 MB (over the cap) |
+  | **256 m (chosen)** | **12 795** | **25 590** | **~1 058 MB** (~1.6 h at 4.4 requests/s) |
+  | 128 m | 41 784 | 83 568 | ~978 MB |
+
+- **Downloaded so far: 0 MB, 0 requests.** No WCS run was started.
+- **Resume (when the owner says so):**
+  `cd /media/pc/SSD2/dom-stream/canopy && python3 -I /home/pc/git/norwayralley/bake/bake_canopy_stream.py run --county Vestfold
+  --square 256 --res 2 --db /media/pc/SSD2/dom-stream/canopy/out/vestfold.sqlite --raw /media/pc/SSD2/dom-stream/canopy/raw
+  --max-mb 1200 --inflight 2 --pause 0.1 --jobs 5`.
+  - It is resumable (stop with SIGINT by PID).
+  - Then run `stats` and `write --out /media/pc/SSD2/dom-stream/canopy/out/vestfold_canopy`.
+- **Not done yet:** the game comparison and proposal (layer format and size, Norway extrapolation, spots).
+  - Today, without the canopy, a tree is ProtoHeight (spruce 22, pine 19, birch 15, broadleaf 12 m) × 0.75–1.2 × (0.85 + 0.25 ×
+    SR16 crown).
+  - With a `.gtch` group the game already uses the measured cover and height (`LandcoverSplat.Canopy`, `ScatterJob`).
