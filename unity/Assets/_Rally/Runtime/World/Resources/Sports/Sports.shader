@@ -10,7 +10,10 @@ Shader "Rally/Sports"
     Properties
     {
         _Lift ("Lift over the ground (m)", Float) = 0.06
-        _SnowColor ("Snow", Color) = (0.90, 0.92, 0.96, 1)
+        _SnowColor ("Snow (no terrain albedo array)", Color) = (0.80, 0.82, 0.86, 1)
+        [NoScaleOffset] _Albedo ("Terrain ground layers (copied from the terrain material: the snow slice)", 2DArray) = "" {}
+        _Tiling ("Texture metres per repeat (the terrain's)", Float) = 6
+        _HasAlbedo ("Albedo array set", Float) = 0
     }
     SubShader
     {
@@ -37,9 +40,13 @@ Shader "Rally/Sports"
             #include "../../Shaders/Foliage.hlsl"
 
             CBUFFER_START(UnityPerMaterial)
-            float _Lift;
+            float _Lift, _Tiling, _HasAlbedo;
             float4 _SnowColor;
             CBUFFER_END
+            TEXTURE2D_ARRAY(_Albedo); SAMPLER(sampler_Albedo);
+            #define SNOW_SLICE 7          // LandcoverSplat.LayerSnow
+            #define SNOW_SCALE 2.0        // TerrainClipmap LayerScale[7]
+            #define VERGE_PERIOD 8192.0   // TerrainClipmap: the UTM-anchored noise period
 
             struct Attributes { float3 positionOS : POSITION; float4 frame : TEXCOORD0; float4 look : TEXCOORD1; };
             struct Varyings
@@ -189,7 +196,18 @@ Shader "Rally/Sports"
                 int summer = (int)round(i.look.x), surface = (int)round(i.look.y), winter = (int)round(i.look.z);
                 float cover = RallySnowCover(i.positionWS.y);
                 float iced = winter > 0 ? smoothstep(0.15, 0.35, cover) : 0;
-                float snow = winter > 0 ? 0 : smoothstep(0.1, 0.5, cover);
+                // Snow on the rest: the terrain's own rule and look (TerrainClipmap): its patch rule (RallySnowPatch, sky 1 on a level
+                // pitch), its snow layer's texture at its tiling (sampled outside any branch), lit by RallySnowLight below.
+                float dist = distance(i.positionWS.xz, _WorldSpaceCameraPos.xz);
+                float2 sq = xz; sq -= floor(sq / VERGE_PERIOD) * VERGE_PERIOD;
+                float snowWet;
+                float snow = winter > 0 ? 0 : RallySnowPatch(cover, sq, normalize(i.normalWS), 1, dist, snowWet);
+                float tiling = _Tiling * SNOW_SCALE;
+                const float2x2 R = float2x2(0.799, -0.602, 0.602, 0.799);
+                float3 snowTex = lerp(SAMPLE_TEXTURE2D_ARRAY(_Albedo, sampler_Albedo, xz / tiling, SNOW_SLICE).rgb,
+                                      SAMPLE_TEXTURE2D_ARRAY(_Albedo, sampler_Albedo, mul(R, xz / tiling) * 0.29 + 0.37, SNOW_SLICE).rgb,
+                                      saturate(0.35 + (ValueNoise(xz / 41) - 0.5) * 1.4 + saturate((dist - 60) / 400) * 0.45));
+                float3 snowAlbedo = _HasAlbedo > 0.5 ? snowTex : _SnowColor.rgb;
                 float3 col;
                 float3 albedo = Surface(surface, xz, p);
                 float m = Mark(summer, p, half, i.look.w, col);
@@ -201,13 +219,14 @@ Shader "Rally/Sports"
                 float wm = Mark(winter, p, half, i.look.w, wcol);
                 ice = lerp(ice, wcol, wm * 0.9);
                 albedo = lerp(albedo, ice, iced);
-                albedo = lerp(albedo, _SnowColor.rgb * (0.95 + 0.05 * ValueNoise(xz / 2.3)), snow);
                 Light light = GetMainLight(TransformWorldToShadowCoord(i.positionWS));
                 float3 n = normalize(i.normalWS);
                 float3 ambient = SampleSH(n);
                 float3 color = albedo * (light.color * saturate(dot(n, light.direction)) * light.shadowAttenuation + ambient);
                 // ice and wet turf shine: the sky at grazing angles, a sun highlight
                 float3 view = normalize(_WorldSpaceCameraPos - i.positionWS);
+                UNITY_BRANCH if (snow > 0.01)
+                    color = lerp(color, RallySnowLight(snowAlbedo, n, view, light.direction, light.color, light.shadowAttenuation, ambient, sq, dist), snow);
                 float fres = 0.04 + 0.96 * pow(1 - saturate(dot(n, view)), 5);
                 float spec = pow(saturate(dot(n, normalize(light.direction + view))), 80) * light.shadowAttenuation;
                 float3 sky = SampleSH(reflect(-view, n));

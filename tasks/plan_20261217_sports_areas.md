@@ -51,3 +51,6 @@ round it, `leisure=track`, `sport=ice_skating`, infield as its inner ring); no s
 - Not done: no floodlights / ice lights at night; a stand only where the rule finds a free long side (Valle Hovin yes, Frogner no:
   its curved stand building is mapped and drawn); the live Overpass query does not ask for sports areas (bundle only).
 - `SportsTests` 8/8.
+- Follow-up (coordinator): snow on a pitch now uses the terrain's own rule, texture (slice 7 of the terrain material's `_Albedo`, its
+  tiling) and `RallySnowLight`. Ringebu stadion from 45 m: pitch (188, 178, 170) vs snow beside it (178, 169, 164) — before
+  (154, 151, 160), a blue-grey rectangle. Renders `after3_*`.

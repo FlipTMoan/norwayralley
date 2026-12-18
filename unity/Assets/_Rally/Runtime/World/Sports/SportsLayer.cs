@@ -17,6 +17,8 @@ namespace Rally.World
         IRoadQuery Roads { get; }
         /// <summary>The drawn ground (m a.s.l.); NaN or 0 where nothing is loaded.</summary>
         float Ground(Utm33 p);
+        /// <summary>The terrain's material (Rally/TerrainClipmap: its ground-layer array and tiling, for the same snow); null when none.</summary>
+        Material Terrain { get; }
     }
 
     /// <summary>The game's world for the sports areas (TileWorld).</summary>
@@ -27,6 +29,7 @@ namespace Rally.World
         public Features FeaturesAt(Utm33 p) => world.FeaturesAt(p);
         public IRoadQuery Roads => world.Roads;
         public float Ground(Utm33 p) => world.CarvedHeightAt(p);
+        public Material Terrain => world.Style != null ? world.Style.TerrainMaterial : null;
     }
 
     /// <summary>
@@ -168,8 +171,22 @@ namespace Rally.World
             FrameProbe.Stop(".sports.build", t0);
         }
 
+        static readonly int AlbedoId = Shader.PropertyToID("_Albedo"), TilingId = Shader.PropertyToID("_Tiling"), HasAlbedoId = Shader.PropertyToID("_HasAlbedo");
+
+        /// <summary>The terrain's snow on snow-covered areas: its ground-layer array and tiling (the QUALITY preset can change the tiling).</summary>
+        void FollowTerrain()
+        {
+            var t = world.Terrain;
+            bool has = t != null && t.HasProperty(AlbedoId) && t.GetTexture(AlbedoId) != null;
+            ground.SetFloat(HasAlbedoId, has ? 1f : 0f);
+            if (!has) return;
+            ground.SetTexture(AlbedoId, t.GetTexture(AlbedoId));
+            if (t.HasProperty(TilingId)) ground.SetFloat(TilingId, t.GetFloat(TilingId));
+        }
+
         void Scan()
         {
+            FollowTerrain();
             known.Clear(); lights.Clear(); featuresOf.Clear();
             double r = BuildRadius + 300;
             int i0 = (int)math.floor((focus.E - r) / TileScheduler.CoarseSize), i1 = (int)math.floor((focus.E + r) / TileScheduler.CoarseSize);

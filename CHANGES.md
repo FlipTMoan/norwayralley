@@ -122,7 +122,7 @@ _Updated 2026-12-17 (Unity: TEAM — a TEAM button between SETTINGS and SHARE op
   every outdoor pitch, track, rink and stadium from OpenStreetMap is drawn on the ground near the car: grass mown in stripes,
   artificial turf, red tartan with lanes, grus, clay, asphalt, concrete or sand; football, tennis and court markings. Ice sports
   (Frogner's bandy pitch and skating oval, Valle Hovin, outdoor rinks) are ice with bandy, hockey or speed-skating lines while the
-  season's snow lies, the rest takes the snow. Boards round rinks (bandy's low ones only in winter), floodlight masts where mapped
+  season's snow lies; the rest takes the same snow as the ground round it (same texture, patches and light). Boards round rinks (bandy's low ones only in winter), floodlight masts where mapped
   (or at the corners of a lit pitch), a simple stand at a stadium with none mapped. Roads are cut out; nothing stands on a road.
 - Bake: new layer `osms` in the osm group (`bake_osm.py --layers osms --sport-points …`; 15 625 areas, 169 track lines, 896
   floodlight masts, +0.72 MB). Reaches players with the next data publish. `&sports=0` leaves the layer out.
