@@ -2,6 +2,7 @@ using System;
 using System.Globalization;
 using Rally.Core;
 using Rally.Geo;
+using Rally.Net;
 using UnityEngine;
 
 namespace Rally.Gameplay
@@ -52,13 +53,14 @@ namespace Rally.Gameplay
             if (Style != null) Sky.DayFog = Style.FogColor;
             var ll = Proj.ToLatLon(anchor);
             Sky.Place(ll.Lat, ll.Lon);
+            if (SkyFromHost) Sky.Pin(roomSky.Choice, roomSky.UtcAtLocal(PeerBridge.NowMs, session.Clock));   // a room guest: the host's moment (GameController.RoomSky.cs)
             RallyLog.Info($"time: {Describe()}");
         }
 
         /// <summary>The player's choice always wins (over "now", later over the live weather's time); the address bar follows.</summary>
         void ChooseTime(TimeChoice t, bool log = true)
         {
-            if (Sky == null) return;
+            if (Sky == null || RefuseSkyChange()) return;   // a room guest: the host's (GameController.RoomSky.cs)
             Sky.Choose(t);   // the address bar follows (UpdateAddress, GameController.Share.cs)
             EnsureForecast();   // a time within the forecast's reach may need it now (GameController.Weather.cs)
             nextWinter = 0f;    // the snow, leaves and winter road for the new date from the next frame (UpdateWinter)

@@ -47,6 +47,7 @@ namespace Rally.Gameplay
             RallyLog.Info($"weather: {WeatherChoice.Name(weatherMode)}{(w != null ? " (from the link)" : "")}");
             var au = Aurora.For(Sky.Utc, Sky.LatitudeDeg, Sky.LongitudeDeg, -90f, 0f, 0, Sky.ForceAurora);
             RallyLog.Info($"aurora: chance {au.Chance:0.00} tonight, {(au.NightActive ? "active" : "quiet")}{(Sky.ForceAurora ? " (forced by the link)" : "")}");
+            ApplyRoomSky();   // a room guest: the host's time, weather and forecast over all of the above (GameController.RoomSky.cs)
         }
 
         /// <summary>
@@ -97,6 +98,7 @@ namespace Rally.Gameplay
         /// <summary>The player's choice: saved, in the address bar, drawn at once (eased over ~2 s).</summary>
         void ChooseWeather(WeatherMode m)
         {
+            if (RefuseSkyChange()) return;   // a room guest: the host's (GameController.RoomSky.cs)
             weatherMode = m;
             BrowserDom.LocalSet("rally.weather", WeatherChoice.ToQuery(m));   // the address bar follows (UpdateAddress, GameController.Share.cs)
             if (Sky != null) Sky.WeatherMode = m;
@@ -113,7 +115,7 @@ namespace Rally.Gameplay
         /// </summary>
         void EnsureForecast()
         {
-            if (Sky == null || fakeSources || !WeatherChoice.WantsForecast(weatherMode, Sky.Utc, DateTime.UtcNow)) return;
+            if (Sky == null || fakeSources || SkyFromHost || !WeatherChoice.WantsForecast(weatherMode, Sky.Utc, DateTime.UtcNow)) return;
             string url = MetForecast.Url(Sky.LatitudeDeg, Sky.LongitudeDeg);
             if (url == forecastUrl && (forecastStatus == ForecastStatus.Loading || forecastStatus == ForecastStatus.Ready)) return;
             forecastUrl = url;
@@ -140,6 +142,7 @@ namespace Rally.Gameplay
 
         string WeatherNote()
         {
+            if (SkyFromHost) return "set by the host of the room: everyone in it has the same weather";
             if (weatherMode != WeatherMode.Live) return weatherMode == WeatherMode.Rain || weatherMode == WeatherMode.Snow ? "a fixed overcast sky with moderate rain or snow; LIVE follows the MET Norway forecast at the start" : "a fixed sky; LIVE follows the MET Norway forecast at the start";
             return Sky != null && Sky.WeatherTarget.Source == WeatherSource.Forecast
                 ? FormattableString.Invariant($"MET Norway forecast at the start: clouds, light and fog follow it{(Precipitation.Kind(Sky.WeatherTarget) != PrecipKind.None ? $" ({Precipitation.Kind(Sky.WeatherTarget).ToString().ToLowerInvariant()}, {Sky.WeatherTarget.PrecipMmH:0.0} mm/h)" : "")}")

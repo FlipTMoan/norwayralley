@@ -347,6 +347,22 @@ finish sends `{t:'result', name, timeMs, penaltyMs}`; the host keeps the leaderb
 (`Session.Results`) and broadcasts it as `board`, shown in the room status line. Route top 10 lists travel as
 `{t:'top10', key, name, entries}` (see "Route top 10, merged between friends").
 
+One sky for the room (owner 2026-12-17: "all who join a room have the same weather and time"; `Net/RoomSky.cs`,
+`GameController.RoomSky.cs`): the host sends `{t:'sky', utc, at, tc, w, fs, fc, au, pk, pm, mf, gf}` on `ctl` to every Unity guest
+— the scene was at `utc` (ms since 1970) when the host's clock read `at`, the TIME choice `tc` (for the labels), the WEATHER choice
+`w`, the forecast status `fs` and, for LIVE, the host's MET forecast `fc` from 2 h before the scene's time on (≤ 100 steps, values as
+the host has them, ~6 KB), plus the link's forced aurora / precipitation / mist / ground fog. It goes out whenever the choice, the
+start point, the forecast or the stage changes (checked twice a second), and to every late joiner and rejoin re-anchored to the
+host's now. A guest pins its sky to it (`SkyAndTime.Pin`) and keeps the scene's clock on the host's through the heartbeat's
+`ClockSync` (before the first reply: as if the message took no time), re-pinning when it drifts by more than 0.5 s; the host keeps
+its own sky on the same anchor, so the room's clock runs in real time for the whole stage. A guest asks MET for nothing while it
+has the host's sky; everything else — sun, moon and stars, the aurora night, cloud, fog and slope mist, rain/sleet/snow, ground
+fog, snow cover and birch season, the winter road, lit windows, Christmas lights — follows from these inputs and the start point
+(the seeded parts are seeded by date and place). A guest's TIME and WEATHER rows say "set by the host" and a pick only shows
+TIME AND WEATHER ARE SET BY THE HOST OF THE ROOM; leaving for another room brings its own WEATHER choice back. The JS game and
+older builds never get or send `sky` (a guest of an older host keeps its own sky). Not shared: the cloud-shadow and ground-fog
+drift phase (integrated per client) and the eased transition (~2 s) after a change.
+
 TEAM (owner 2026-12-17): the start screen's **TEAM** button, between SETTINGS and SHARE, replaced the always-visible DRIVE WITH
 FRIENDS panel. It reads **TEAM 3** in a room of three and opens a popup styled like SETTINGS (red X upper right, `Esc`, `Y` or a
 click outside closes it): outside a room a short explanation with HOST A ROOM, the code field (Enter joins) and JOIN; in a room the

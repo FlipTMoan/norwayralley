@@ -57,7 +57,8 @@ namespace Rally.Net
     /// (80 ms, unreliable) and <c>bump</c> {to, nx, nz, v, j, m} (car contact, CarContact; the host relays it to <c>to</c> only); ctl channel (reliable, ordered, <c>seq</c> + <c>ack</c>) <c>hello</c>
     /// {slot, peers, host}, <c>join</c> {id, name, kind, slot}, <c>leave</c> {id}, <c>route</c>
     /// {route:{kind, query, seed}}, <c>go</c> {atMs}, <c>result</c> {name, timeMs, penaltyMs},
-    /// <c>board</c> {results}, <c>hb</c> {ts} / <c>hbr</c> {ts, at}. A peer without a ctl channel (JS)
+    /// <c>board</c> {results}, <c>hb</c> {ts} / <c>hbr</c> {ts, at}, <c>sky</c> (host to Unity guests: the room's time and weather,
+    /// <see cref="RoomSky"/>). A peer without a ctl channel (JS)
     /// gets hello/join/leave/route on the state channel, unsequenced, as the JS does. Transport and
     /// clock are injectable so the whole relay runs in EditMode tests without a network.
     /// </summary>
@@ -82,6 +83,8 @@ namespace Rally.Net
         public readonly Dictionary<string, PeerInfo> Peers = new Dictionary<string, PeerInfo>();
         /// <summary>Host: the current stage message, re-sent to late joiners.</summary>
         public Dictionary<string, object> RouteMessage { get; private set; }
+        /// <summary>Host: the room's time and weather (<see cref="SendSky"/>), re-sent to late joiners and rejoins; guest: the host's last one.</summary>
+        public RoomSky Sky { get; private set; }
         /// <summary>The room leaderboard, best total first (host collects, everyone gets the board).</summary>
         public readonly List<StageResult> Results = new List<StageResult>();
         public bool Closed { get; private set; }
@@ -108,6 +111,8 @@ namespace Rally.Net
         public event Action<Dictionary<string, object>> RoutesReceived;
         /// <summary>Another car hit ours (<c>bump</c>, CarContact): from (peer key), the validated bump. At most one per peer per <see cref="Bump.MinIntervalS"/>.</summary>
         public event Action<string, Bump> BumpReceived;
+        /// <summary>Guest: the host's time and weather arrived (<c>sky</c>, RoomSky; <see cref="RoomSky.ReceivedAtMs"/> set). Old clients ignore the type.</summary>
+        public event Action<RoomSky> SkyReceived;
 
         readonly IPeerTransport transport;
         readonly Func<double> now;
@@ -262,6 +267,7 @@ namespace Rally.Net
                 { "host", new Dictionary<string, object> { { "name", Name }, { "kind", Kind }, { "slot", 0.0 } } },
             });
             if (RouteMessage != null) SendCtl(id, RouteMessage);
+            if (Sky != null && peer.HasCtl) SendCtl(id, Sky.At(now()).Encode());   // the scene's moment as of now, not as of the last change
             if (Results.Count > 0) SendCtl(id, BoardMessage());
             BroadcastCtl(new Dictionary<string, object> { { "t", "join" }, { "id", id }, { "name", name }, { "kind", kind }, { "slot", (double)slot } }, id);
         }
@@ -444,6 +450,15 @@ namespace Rally.Net
                 case "go":
                     Go?.Invoke(Clock.ToLocal(msg.Num("atMs", now())));
                     break;
+                case RoomSky.MessageType:
+                {
+                    var sky = RoomSky.Decode(msg);
+                    if (sky == null) break;
+                    sky.ReceivedAtMs = now();
+                    Sky = sky;
+                    SkyReceived?.Invoke(sky);
+                    break;
+                }
                 case Bump.MessageType:
                     if (Bump.Decode(msg) is Bump b) ReceiveBump(b.From ?? HostKey, b);
                     break;
@@ -543,6 +558,18 @@ namespace Rally.Net
         {
             if ((IsHost ? !conns.Contains(from) : !Peers.ContainsKey(from)) || !AcceptBump(from)) return;
             BumpReceived?.Invoke(from, b);
+        }
+
+        /// <summary>
+        /// Host: the room's time and weather to every Unity guest (a JS peer has no ctl channel and no use for it), kept for late
+        /// joiners. Call when the TIME or WEATHER choice, the start point or the forecast changes; the scene's clock runs on by itself.
+        /// </summary>
+        public void SendSky(RoomSky sky)
+        {
+            if (Closed || !IsHost || sky == null) return;
+            Sky = sky;
+            var m = sky.Encode();
+            foreach (var id in new List<string>(conns)) if (Peers.TryGetValue(id, out var p) && p.HasCtl) SendCtl(id, m);
         }
 
         /// <summary>Host: everyone's countdown ends at <paramref name="atHostMs"/> on the host clock (guests map it through their ClockSync).</summary>

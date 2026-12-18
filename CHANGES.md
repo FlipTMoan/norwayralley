@@ -5,6 +5,20 @@ _Updated 2026-12-17 (Unity: TEAM — a TEAM button between SETTINGS and SHARE op
 
 
 
+## 2026-12-18 — Unity: one time and weather for everyone in a room
+
+- Owner: "Make sure the weather and time is synchronized so all who join a room have the same." Before, a room sent only the
+  stage (`route {kind, query, seed}` without `t=` / `w=`): every guest kept its own TIME choice (NOW from its own clock, the scene
+  clock started at its own load), its own WEATHER choice from `rally.weather`, and for LIVE asked MET Norway itself.
+- New ctl message `sky` (`Net/RoomSky.cs`, `Session.SendSky` / `SkyReceived`, `GameController.RoomSky.cs`): the host's TIME choice,
+  the scene's moment on the host's clock, the WEATHER choice, the host's MET forecast and the link's forced extras; sent on every
+  change and to late joiners and rejoins. Guests pin their sky to it (`SkyAndTime.Pin`) and follow the host's clock through the
+  heartbeat (`ClockSync`), so the sun, weather, precipitation, fog, aurora, snow cover and winter road stay the same all stage.
+- A guest's TIME and WEATHER rows say "set by the host of the room"; their picks do nothing but say so. Help (weather paragraph,
+  TEAM popup) updated. Old clients ignore `sky`; the JS game never gets it.
+- Tests: `Tests/EditMode/Net/RoomSkyTests.cs` (two and three sessions on different clocks over an in-memory JSON wire: same inputs
+  for 3 h 30 min of stage, host changes before go, late joiner, rejoin, codec, JS peers skipped).
+
 ## 2026-12-18 — Unity: the hole through Torghatten
 
 - Owner: "Make sure to make the hole in torghatten near brønnøysund" (plan `tasks/plan_20261217_torghatten.md`). The hole is open:

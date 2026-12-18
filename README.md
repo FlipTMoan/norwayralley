@@ -325,6 +325,11 @@ builder still works only inside the loaded world.
   stage. Whoever picks a new stage, loads a saved route, scouts with N or
   starts a free drive, the whole room follows (guests hand their pick to the
   host, who relays it), and late joiners get the current stage on arrival.
+  Everyone also has the host's time and weather: the scene's date and time
+  (NOW too) on the host's clock, the WEATHER choice and, for LIVE, the host's
+  MET Norway forecast, so sun, clouds, rain, snow, fog, aurora and the winter
+  road match for the whole stage; a guest's TIME and WEATHER rows say set by
+  the host (Unity, 2026-12-17).
 - **Solid houses**: the car cannot drive through a building; it is pushed
   back out of the wall with a thud and loses most of its speed.
 - **Local cache**: every elevation tile, Overpass answer, NVDB sign and

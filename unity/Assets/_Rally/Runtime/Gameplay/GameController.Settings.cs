@@ -46,7 +46,7 @@ namespace Rally.Gameplay
                 case "tyresBtn": ChooseTyres((Tyres)(((int)tyres + dir + 3) % 3)); break;
                 case "gearboxBtn": ToggleGearbox(); break;
                 case "slideBtn": CycleSliding(dir); break;
-                case "timeBtn": Hud.ShowTimePicker(); break;   // the date and time popup (GameController.Time.cs)
+                case "timeBtn": if (!RefuseSkyChange()) Hud.ShowTimePicker(); break;   // a room guest: the host's (GameController.RoomSky.cs)   // the date and time popup (GameController.Time.cs)
                 case "weatherBtn": ChooseWeather(WeatherChoice.Next(weatherMode, dir)); break;
                 case "cameraBtn": if (Rig != null) Rig.CurrentMode = (CameraRig.Mode)((((int)Rig.CurrentMode - 1 + dir) % 3 + 3) % 3 + 1); break;
                 case "speedoBtn": Hud.SpeedoDial = !Hud.SpeedoDial; BrowserDom.LocalSet("rally.speedo", SpeedDial.ToStored(Hud.SpeedoDial)); break;   // a device preference: not in links
@@ -166,6 +166,7 @@ namespace Rally.Gameplay
             Hud.SetSetting("gearboxBtn", null, LearnerNote("the car shifts by itself") ?? "G");   // GameController.Learner.cs
             Hud.SetSetting("slideBtn", null, LearnerNote("sliding 0") ?? "how easily the tail steps out, 0-3");
             ShowTime();
+            Hud.SetSetting("timeBtn", null, SkyFromHost ? "set by the host of the room: everyone in it has the same date and time" : "opens the date and time picker: season, month, day and hour");
             Hud.SetSetting("weatherBtn", "WEATHER: " + (Sky != null ? WeatherChoice.Summary(weatherMode, forecastStatus, Sky.WeatherTarget) : WeatherChoice.Name(weatherMode)), WeatherNote());
             Hud.SetSetting("roadInfo", null, FormattableString.Invariant($"Road: {(winter == WinterRoad.Bare ? "BARE" : "WINTER ROAD, " + WinterRoads.Name(winter))} on {winterDate:yyyy-MM-dd} at {winterLat:0.0}° N (from the date, latitude, height and coast; the ground's snow and bare birches follow the same model)"));
             Hud.SetSetting("cameraBtn", $"CAMERA: {(Rig != null ? Rig.CurrentMode.ToString().ToUpperInvariant() : "CHASE")}", "C cycles, 1 overhead, 2 chase, 3 seat");

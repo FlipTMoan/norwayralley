@@ -1663,6 +1663,7 @@ namespace Rally.Gameplay
             UpdateMiniMap();
             UpdateMapCars();         // GameController.MapCars.cs: the car icons on CHOOSE ROUTE while it is open
             if (flow.Phase == Phase.Intro || flow.Phase == Phase.Loading) UpdateTimeMenu();
+            UpdateRoomSky();         // GameController.RoomSky.cs: one time and weather for everyone in a room
             UpdateWinter();          // GameController.Settings.cs: the winter road at the car for the scene's date
             UpdateSettingsMenu();
             UpdateTilt();            // GameController.Tilt.cs: STEERING: TILT, the phone's roll into the car's steer
@@ -2643,6 +2644,7 @@ namespace Rally.Gameplay
 
         void NewSession(bool host)
         {
+            LeaveRoomSky();   // GameController.RoomSky.cs
             session?.Close();
             mySlot = -1;
             session = new Session(playerName, kindName);
@@ -2657,6 +2659,7 @@ namespace Rally.Gameplay
             session.PeerJoin += (id, name) => SendTopTen();
             session.RoutesReceived += OnRoutesReceived;   // GameController.RouteShare.cs
             session.BumpReceived += OnBump;               // GameController.CarContact.cs
+            session.SkyReceived += OnRoomSky;             // GameController.RoomSky.cs: a guest takes the host's time and weather
             carContacts.Clear();
             session.PeerJoin += (id, name) => SendMyRoutes();
             friendRoutes.Clear(); ShowFriendRoutes();

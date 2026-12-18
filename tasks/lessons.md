@@ -2030,3 +2030,11 @@ like `float.MaxValue` reach a loop bound, and count steps with an int; when a lo
 - HEAD's full EditMode run stalled for 40–50 min at `BundleTests.RoadsFromTheBundleParse…` in two clones (a network wait); HEAD
   b26689c makes it fail after 60 s. Rule: when a full run is killed by its timeout, find the last test in the log before re-queueing
   the same job.
+
+## 2026-12-18 — room sky sync: a stale clone, a filter that filtered nothing, git add -N
+- Two full EditMode runs in the roomsky clone hung in BundleTests: the clone was at 70f355b (osms required → live Overpass → Sync
+  deadlock), fixed on main in 605f155. Rule: rebuild an agent clone from current main before any full run.
+- A negative-lookahead regex in Unity's `-testFilter` did not exclude the hanging test. Rule: to skip a test, list fixtures by name
+  or fix the base; never trust a regex exclusion without checking the run's test list.
+- `git add -N` (intent-to-add) to build a patch with new files is still a `git add`. Rule: make patches with `git diff` and copy new
+  files separately.

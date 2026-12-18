@@ -117,6 +117,15 @@ namespace Rally.Presentation
             Update();
         }
 
+        /// <summary>A room (Net/RoomSky): the scene's moment is the host's, not resolved here; the clock runs on from it in real time.</summary>
+        public void Pin(TimeChoice choice, DateTime utc)
+        {
+            Choice = choice;
+            baseUtc = utc;
+            baseAt = Clock();
+            Update();
+        }
+
         void OnEnable()
         {
             if (!Application.isPlaying) return;

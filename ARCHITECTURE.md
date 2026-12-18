@@ -1372,6 +1372,19 @@ flowchart LR
   GT --> MINI[teamMini while driving: Y, d-pad up, TEAM chip]
 ```
 
+### Unity room sky: one time and weather for everyone in a room (2026-12-17)
+
+```mermaid
+flowchart LR
+  HC[host: Sky.Choice, Sky.Utc,<br/>WEATHER, MET forecast, forced extras] -->|changed? twice a second| GR[GameController.RoomSky]
+  GR -->|RoomSky: utc at host clock 'at',<br/>forecast slice| S[Session.SendSky<br/>t: sky on ctl]
+  S -->|also late joiners / rejoins,<br/>re-anchored to now| G[guest Session.SkyReceived]
+  HB[hb / hbr heartbeat] -->|ClockSync| G
+  G --> AP[ApplyRoomSky: WeatherMode, Forecast,<br/>forced extras, no MET fetch]
+  AP --> PIN[SkyAndTime.Pin<br/>re-pinned when off by > 0.5 s]
+  PIN --> OUT[sun, moon, aurora, clouds, fog,<br/>precipitation, snow, winter road]
+```
+
 ### Unity friends' cars: starting grid and car contact (2026-12-15, `tasks/plan_20261215_car_contact.md`)
 
 ```mermaid
