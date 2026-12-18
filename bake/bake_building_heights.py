@@ -63,19 +63,20 @@ DICT = {"e": list(range(801)), "r": list(range(801)), "s": list(range(5)), "p": 
 def frame_of(ring):
     """(centroid, u, v) of a ring of (E, N): counter-clockwise, u along its longest edge (World/Buildings), v = u turned left."""
     r = np.asarray(ring, float)
-    if len(r) > 1 and np.allclose(r[0], r[-1]):
-        r = r[:-1]
-    x, y = r[:, 0], r[:, 1]
+    if len(r) > 1 and np.allclose(r[0], r[-1], rtol=0, atol=1e-6):   # a closing point; allclose's default rtol is ±68 m at N 6.8e6
+        r = r[:-1]                                                       # and dropped a real last corner (2026-12-18)
+    o = r[0].copy()      # sums relative to the first vertex: at UTM coordinates (~2.5e5, 6.8e6) the cross products cancel in float64
+    x, y = r[:, 0] - o[0], r[:, 1] - o[1]   # and put a house's centroid metres off (2026-12-18)
     x1, y1 = np.roll(x, -1), np.roll(y, -1)
     cross = x * y1 - x1 * y
     a2 = cross.sum()
     if a2 < 0:
         r = r[::-1]
-        x, y = r[:, 0], r[:, 1]
+        x, y = r[:, 0] - o[0], r[:, 1] - o[1]
         x1, y1 = np.roll(x, -1), np.roll(y, -1)
         cross = x * y1 - x1 * y
         a2 = -a2
-    c = np.array([((x + x1) * cross).sum(), ((y + y1) * cross).sum()]) / (3 * a2) if a2 > 1e-9 else r.mean(0)
+    c = o + np.array([((x + x1) * cross).sum(), ((y + y1) * cross).sum()]) / (3 * a2) if a2 > 1e-9 else r.mean(0)
     e = np.roll(r, -1, axis=0) - r
     k = int(np.argmax(np.hypot(e[:, 0], e[:, 1])))
     u = e[k] / np.hypot(*e[k])
@@ -498,6 +499,12 @@ def selftest():
     assert encode(dict(eaves=300, ridge=300, shape=SHED, angle=358, pitch=80, conf=2)) == {"e": 800, "r": 800, "s": 3, "p": 60, "a": 179, "c": 2}
     c, u, v, _ = frame_of([(0, 0), (0, 4), (10, 4), (10, 0)])   # clockwise in: made counter-clockwise, u along a 10 m edge
     assert abs(abs(u[0]) - 1) < 1e-9 and np.allclose(c, (5, 2)), (c, u)
+    # The same small shed (4 × 3 m) at real UTM coordinates (Lillehammer), an open ring as gtnd gives it: all four corners kept, the
+    # centroid within a millimetre (before 2026-12-18: the last corner dropped as a "closing point" and float64 cancellation).
+    e0, n0 = 256807.19, 6782951.08
+    c, _, _, _ = frame_of([(e0, n0), (e0 + 4, n0), (e0 + 4, n0 + 3), (e0, n0 + 3)])
+    assert np.hypot(c[0] - (e0 + 2), c[1] - (n0 + 1.5)) < 1e-3, ("centroid at UTM coordinates", c)
+    assert len(frame_of([(e0, n0), (e0 + 4, n0), (e0 + 4, n0 + 3), (e0, n0 + 3)])[3]) == 4, "an open ring keeps its last corner"
     print("bake_building_heights self-test ok")
 
 

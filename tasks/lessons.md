@@ -2005,3 +2005,14 @@ like `float.MaxValue` reach a loop bound, and count steps with an int; when a lo
 - Rule: a new bundle layer is OPTIONAL in the reader (read only where the manifest lists it) until the bundle that has it is
   published; test against the CURRENT bundle's manifest. Test waits have a time limit (TestUtil.Sync 60 s). A release test run
   whose log is idle for 15 min is hung: stop it rather than wait.
+
+## 2026-12-18 — building heights streamed: a quota refusal with HTTP 200, and float64 at UTM coordinates
+- Kartverket's WCS (wcs.geonorge.no) refuses for quota with **HTTP 200** and an XML ServiceException "[99][Interceptor] Overforbruk over
+  lang tid. Kontakt Kartverket. (429)" (also "(427)"); a client that checks only the status code saves the XML as a raster. Rule: a
+  downloader checks that the answer really is a TIFF (magic bytes), treats the quota text like HTTP 429 (back off, stop when repeated),
+  and every batch run states its request budget in advance.
+- `frame_of` (bake_building_heights.py) computed the area centroid from cross products of absolute UTM coordinates: float64 cancellation
+  put houses' centroids a median 1.6 m off, sheds tens of metres; and `np.allclose(first, last)` (default rtol 1e-5 = ±68 m at
+  N 6.8e6) took a real last corner for a closing point. Found because a streamed re-run lost 4 sheds whose "centroid" lay in another
+  cell. Rule: geometry sums on projected coordinates are done relative to a local origin (the first vertex); never use allclose's
+  default rtol on coordinates; a self-test uses real-magnitude coordinates, not (0, 0)-based shapes (the old test passed at the origin).

@@ -5,6 +5,10 @@ _Updated 2026-12-17 (Unity: TEAM — a TEAM button between SETTINGS and SHARE op
 
 
 
+## 2026-12-18 — bake: building heights streamed per house window (trial, not published)
+
+- `bake/bake_building_heights_stream.py`: building heights and roof shapes from Kartverket's DOM / DTM fetched as small WCS windows around the houses, measured and deleted (no tiles first; resumable, polite, byte cap). Trial: Vestfold, 179 275 buildings, 1.42 GB, 54 735 requests; Norway would be ~37 GB / 1.8 M requests / 5–7 days (not approved yet). `bake_building_heights.py`: a building's centroid was metres off and its last corner dropped (float64 at UTM coordinates), so the ground was read in the wrong place; fixed, Lillehammer test area re-baked locally (ground off by > 0.5 m: 8.9 % → 1.1 % of buildings). Plan: tasks/plan_20261217_building_heights.md §7.
+
 ## 2026-12-18 — Unity: features still come from the bundle when it has no sports layer; tests can no longer hang
 
 - The sports commit made layer `osms` required, and the current bundle (2026-12-12) has none: every feature request (houses,

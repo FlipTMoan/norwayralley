@@ -175,3 +175,134 @@ Lock job 2026-12-17 12:02–12:23 UTC in the own clone (HEAD + own hunks), runs 
 | Bake time | ~28 buildings/s on 7 processes → **~42 h** (one machine) | the test boxes: 3–4 min each for 9 km² incl. masks → ~200 000 km² ≈ 1–1.5 days |
 | Bundle size | +4.4 B × ~3.5 M measured ≈ **+15 MB** in the osm cells (stamp osm changes once) | 2 B at 16 m ≈ 1.1 B deflated per cell → **~1.3 GB** (too big); 1 B (4 + 4 bits) at 32 m ≈ **150–300 MB**, a second Pages site (data plan option a) |
 | Licence / credit | CC BY 4.0, "© Kartverket" (already credited; "surface model (DOM)" added) | same |
+
+## 7. Streaming bake, one-county trial (2026-12-17/18)
+
+Owner 2026-12-17: Norway-wide "one tile at a time, doing each house, i.e. not downloading all tiles first". Approved: rewrite the
+bake to stream, and a ONE-COUNTY trial of at most ~2 GB from the WCS. The Norway-wide run is NOT approved yet.
+
+### Design (`bake/bake_building_heights_stream.py`)
+
+- Work unit = one 8 km bundle cell. A building is measured once, in the lowest cell holding it (`home_cell`: bake_osm's `cells_of`
+  rule; a building on a cell edge is stored in each cell, quantised against that cell's origin, so the copies differ by centimetres —
+  the tile bake measured the first copy too). Area filter: the box centre in the county polygon (OSM admin_level 4).
+- Windows: a k-d split of the cell's buildings at the centroids' median; a node stays one window when it costs less than its halves'
+  best (cost = DOM pixels + DTM pixels + 2 × `--cost` per request, default 10 000 px) and is ≤ 256 m a side. DOM over the footprint
+  boxes (+ `--margin`, 2 m in the trial; 0 gives identical results), DTM over the box of the centroids ± 2 m only (measure() reads the
+  DTM at the centroid ± 1 m). Measured with `bake_building_heights.measure()` / `analyse()` unchanged (the window is a `Mosaic`).
+- Per window: GET DOM, GET DTM (gzip), check (TIFF magic, size cap, georeference read back by `gdal_translate -of ENVI` = the asked
+  window), measure in a process pool, results into sqlite, the window's files deleted one by one. At most `--queue` windows on disk
+  (≤ ~3 MB). Raw files in `/media/pc/SSD2/dom-stream/raw/` (own folder, python -I, scripts in the repo).
+- Polite: `--inflight` 1–2, a global pause between requests, User-Agent "GrandTourNorway-bake/1.0 (map data bake; building heights)"
+  (no e-mail). Errors / 5xx / DNS: retry after 5, 20, 60, 180 s, then the window is marked error (resumable), the run goes on.
+  Kartverket's quota answer is an XML ServiceException with **HTTP 200**: "[99][Interceptor] Overforbruk over lang tid. Kontakt
+  Kartverket. (429)" (also "(427)"); it and HTTP 429 back off 120 s doubling to 30 min, and more than 4 in a row stop the run;
+  HTTP 403 stops at once. `--max-mb` caps the bytes (all runs of the database together).
+- Resumable: sqlite tables `windows` (box, buildings, status, bytes, requests, errors, fetch / measure seconds, time), `results`
+  (per building: key, window, status ok / skip / error, e r s p a c as osmh codes, and the raw eaves, ridge, shape, angle, pitch,
+  cover, points, rms, area, centroid, ground), `cells` (finished), `events`, `meta` (the plan parameters: a resumed database must use
+  the same ones, window ids are plan indices). `stats`, `export --csv`, `write --out` (layer osmh as bake_building_heights.py writes
+  it; a full hard-linked test bundle when `--out` is on the same disk as `--data`, else a delta: the touched osm cells,
+  dict/osmh.json, manifest.json; never inside `--data`).
+
+### Checks (no download)
+
+- Self-tests: `bake_building_heights_stream.py --selftest` (planner: every footprint inside its DOM window and every centroid ± 1 m
+  inside its DTM window, one window per far farm, few for a dense block, deterministic, cost monotone; the quota answer backs off,
+  repeated it stops), `bake_building_heights.py --selftest`: ok.
+- Lillehammer test box with the tiles already in `~/rally-bake/raw/dom-test` (`--source local:`, the same windows cut with
+  gdal_translate from a VRT with no-data outside): **0 of 5 836** buildings differ from the 2026-12-17 dump (eaves, ridge to 6 mm,
+  shape, angle, pitch, conf, point count); 613 more buildings are "skip" (measure() returned None, as in the tile bake); conf
+  2 / 1 / 0 = 4 201 / 371 / 1 264 as §4. `write` gives a byte-identical `osmh` layer in both cells (31_827, 31_828). `--margin 0`:
+  also 0 differences, 5 % fewer DOM pixels there. Resume: a cell with 50 windows removed redid exactly those 50, 0 differences.
+  2 min 21 s on 6 processes (46 buildings/s).
+- Grid: the WCS grid edges are whole metres (DescribeCoverage origin −100 274.5 = a pixel centre); two 50 m windows offset by 7 m
+  agree pixel for pixel in their overlap (max |diff| 0.0).
+- First run found two faults, both fixed before the trial: buildings assigned by frame_of's centroid were lost when it lay in
+  another cell (see below), and one Norway footprint has non-finite coordinates (skipped; measure() cannot cover it either).
+
+### Found: frame_of()'s centroid is metres off (bake_building_heights.py, not changed here)
+
+`frame_of` computes the area-weighted centroid from cross products of absolute UTM coordinates (~2.5e5 × 6.8e6); float64
+cancellation puts the centroid of houses (60–300 m²) a median **1.6 m** off (p90 4.5 m), small sheds tens of metres, up to 3.7 km
+(4 test cells, 83 000 buildings: 67–75 % over 1 m). measure() reads the ground (DTM) there. Against the DTM mean under the
+footprint: |ground error| median 0.09 m, p90 0.46 m, 8.9 % over 0.5 m in Lillehammer (Oslo 0.07 / 0.40 / 7.2 %); with the centroid
+computed relative to the first vertex 0.04 / 0.17 / 1.1 % (Oslo 0.05 / 0.29 / 4.6 %). The fix is one line (`r = r - r[0]` before the
+sums, add it back): it changes eaves / ridge of most buildings by centimetres and of ~8 % by over 0.5 m, so it needs a re-bake of
+the test area — approved and done 2026-12-18, see "Fix and Lillehammer re-bake" below. Also tested: the ground from the DOM
+around the house instead of the DTM (20th percentile of a 2–6 m ring, other buildings left out) is too poor (median 0.4–0.5 m), so
+the DTM requests stay.
+
+### Trial: Vestfold (2026-12-17 23:07 → 2026-12-18 02:46 UTC)
+
+| | |
+|---|---|
+| Area | Vestfold county (OSM admin_level 4, 4 046 km² incl. sea; towns Tønsberg, Sandefjord, Larvik, Horten, Holmestrand and countryside), 68 cells in random order |
+| Buildings | **179 275**: measured 170 494 (conf 2 **123 256** = 69 %, conf 1 12 679 = 7 %, conf 0 rejected 34 559 = 19 %), skipped 8 781 (5 %: under 6 m² or too few points, as the tile bake); conf 2 shapes gable 97 107, flat 13 412, hip 6 478, shed 6 259 |
+| Windows | 27 363 (6.6 buildings a window, median 3), 0 failed; DOM 240 Mpx + DTM 172 Mpx |
+| Download | **1 422.5 MB** over the wire (gzip; Float32 heights pack only to **0.863** of raw), **54 735 requests**, + ~0.3 MB probes; disk: ≤ 10 windows (a few MB) at any time, `raw/` empty at the end |
+| Per 1000 buildings | **7.9 MB**, 305 requests, 153 windows |
+| Rate | 2 requests in flight: 0.3 s pause 5 788 windows/h (3.2 req/s), 0.1 s pause **7 876 windows/h** (4.4 req/s, 114 kB/s; the server's ~0.5 s per request is the limit); fetch 0.87 s and measure 0.84 s a window (6 processes: CPU is not the bottleneck). Wall 3 h 39 min |
+| Errors | 12 retried, all recovered (9 × HTTP 504, 2 DNS, 1 no route): **0.02 %**; **0 quota answers** in the trial (4 of 5 quick probes before it, 22:52 UTC, got "Overforbruk over lang tid … (429/427)"; a single probe 15 min later was fine) |
+| Output | `/media/pc/SSD2/dom-stream/out/vestfold.sqlite` (26 MB), `vestfold_results.csv` (20 MB), test-bundle delta `vestfold_bundle_delta/` (osm cells with `osmh`: 136 417 rows, **3.6 B a building**, + dict/osmh.json, manifest.json) |
+| Sanity | gable / hip houses 60–300 m²: eaves median 3.2 m, ridge 6.2 m, pitch 27°; no ridge over 60 m |
+
+The planned pixels × 0.863 predicted the download exactly (1.65 GB raw planned → 1.42 GB), so the offline plan extrapolates.
+
+### Norway extrapolation (offline plan of all 4 191 101 OSM buildings + the trial's bytes per pixel and windows per hour)
+
+| `--cost` | Windows | Requests | Raw | Download (× 0.86, ±10 %) | Time at 7 900 windows/h (5 800) |
+|---|---|---|---|---|---|
+| 2 000 | 1 571 725 | 3.14 M | 19.8 GB | **~17 GB** (15–19) | 8.3 days (11.3) |
+| **10 000 (trial)** | 914 573 | **1.83 M** | 42.5 GB | **~37 GB** (33–40) | **4.8 days** (6.6) |
+| 40 000 | 789 252 | 1.58 M | 59.1 GB | ~51 GB (46–56) | 4.2 days (5.7) |
+
+The request count, not the bytes, sets the duration (half of the requests are the DTM windows; planning them apart saves little:
+22 k instead of 27 k in Vestfold, with more pixels). Measuring: ~0.9 M windows × 0.84 s / 6 processes ≈ 36 h CPU, runs alongside.
+Bundle: ~3.2 M measured buildings × 3.6 B ≈ **+11–12 MB** in the osm cells. Uncertainty: mountain and coastal cells may pack
+differently (±10 % assumed); the service's speed and its quota over days are unknown — the "Overforbruk over lang tid" answer says
+long-term use is metered, so a week-long run should be agreed with Kartverket first (or use hoydedata's bulk export instead).
+
+### Proposal (not run): canopy in road corridors
+
+Canopy needs area cover, not house windows. A corridor of 200 m each side of the roads (bundle layer `roads`, 25 m grid, unions per
+cell, offline): main roads (motorway–tertiary + links) **23 800 km²**, + unclassified / residential **44 800 km²**, all incl. service
+and track **72 200 km²**. Download for DOM + DTM at the trial's 6.9 MB per km² (8 B a 1 m pixel × 0.863): main-road corridor
+**~160 GB** at 1 m, **~41 GB at 2 m** (WCS WIDTH / HEIGHT halved, nearest neighbour), ~10 GB at 4 m; public roads ~310 / 77 / 19 GB.
+Same streaming: work unit = cell, windows = the corridor cut into ≤ 512 m squares (at 2 m: 256² px, 1 request per product), the 16 m
+cover / height cells written as bake_canopy.py does (masks from osmb / roads / water of the same cell), files deleted after each window.
+Suggested next trial: main-road corridor at 2 m in Vestfold (~0.5–1 GB, not measured per county), compared with the 1 m canopy of the test boxes for the loss
+at 2 m.
+
+### Needs approval next
+
+1. ~~The `frame_of` centroid fix and a re-bake of the test area~~ — approved and done 2026-12-18 (below); Oslo not re-baked yet.
+2. A Norway-wide run: ~37 GB, ~1.8 M requests, ~5–7 days at 2 requests in flight (or `--cost 2000`: ~17 GB, 3.1 M requests, 8–11
+   days); ideally after telling Kartverket (the quota answer asks to "Kontakt Kartverket"), or via hoydedata's bulk export.
+3. The canopy corridor trial (2 m, Vestfold main roads, ~0.5–1 GB).
+4. Where the results go: `write` into a full test bundle once ~/rally-bake has moved to SSD2 (hard links need the same disk).
+
+### Fix and Lillehammer re-bake (2026-12-18, approved by the main session)
+
+- `frame_of`: the sums are taken relative to the first vertex; and its closing-point test is exact (`allclose(…, rtol=0,
+  atol=1e-6)`): with the default rtol (±68 m at N 6.8e6) the **last corner of most open rings was dropped** as a "closing point"
+  (gtnd rings come without one) — found by the new self-test, part of the same "metres off" bug. Self-test: a 4 × 3 m shed at real
+  Lillehammer coordinates, centroid within 1 mm and all four corners kept; it fails on the old code (0.83 m off, a corner lost).
+- Re-bake of the Lillehammer box from the local tiles (`--source local:~/rally-bake/raw/dom-test`, no download), streamed (identical to
+  the tile bake, §7 checks): `/media/pc/SSD2/dom-stream/out/lill_fixed.sqlite`, `lill_fixed_results.csv`, delta bundle
+  `lill_fixed_bundle_delta/` (31_827: 534, 31_828: 4 118 osmh rows). conf 2 / 1 / 0 = **4 244 / 380 / 1 212** (before 4 201 / 371 / 1 264).
+- Ground error (|ground − DTM mean under the footprint|, 5 023 buildings ≥ 30 m² in Lillehammer, 3 623 in Oslo):
+
+  | | median | p90 | p99 | > 0.5 m |
+  |---|---|---|---|---|
+  | Lillehammer before | 0.09 m | 0.46 m | 1.45 m | 8.9 % |
+  | Lillehammer after | **0.04 m** | **0.17 m** | **0.52 m** | **1.1 %** |
+  | Oslo before | 0.07 m | 0.40 m | 1.65 m | 7.2 % |
+  | Oslo after (measure() on the fixed code, not re-baked) | 0.05 m | 0.29 m | 1.23 m | 4.6 % |
+
+- Changes in Lillehammer: ground moved a median 0.07 m (p90 0.60, 12.3 % over 0.5 m, max 8.2 m); eaves of buildings with conf ≥ 1 both
+  times median 0.05 m (p90 0.35; 6.2 % over 0.5 m); 189 conf changes (109 rejected → confident, 61 confident → rejected), 43 shapes
+  changed. Against 914 OSM `roof:shape` tags: confident labels agree 87.5 % before, 87.3 % after (no loss).
+- The Vestfold trial (above) ran with the old frame_of; its results would change the same way (re-run from the WCS needed, not done).
+- The game's test bundle `~/rally-bake/work/dom-test/data` is not updated (outside this job's write area): lay the delta's two osm cells
+  over it, or re-run `bake_building_heights.py` there.
