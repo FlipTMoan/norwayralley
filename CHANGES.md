@@ -5,6 +5,25 @@ _Updated 2026-12-17 (Unity: TEAM — a TEAM button between SETTINGS and SHARE op
 
 
 
+## 2026-12-18 — data bundle (staged, not published): terrain without seams or holes
+
+- The staged re-bake (`~/rally-bake/work/rebake1217/data`) failed three bundle checks. The same three also fail on the live bundle.
+- Seams (16, 2–9 m, cells 115|116_952–960, Finnmark): `bake_terrain.py` let gdalwarp read the DTM 10 sheets' 20 m overviews
+  (`-ovr AUTO`, the default) instead of the 10 m pixels. Those heights were up to 98 m off the 10 m average on steep ground (mean 1–4 m).
+  Where two neighbouring cells' requests met different sheets, their shared edge differed. Now `-ovr NONE` plus a 3-sample margin:
+  every cell is the area average of the 10 m pixels, and shared edges are identical (0 of 12 487 pairs differ).
+- Pit (0_821, 60.4155 N 5.9429 E): DTM 10 2021 has 10 m pixels of 290–440 m in 680 m ground there. A second 137 m hole at
+  61.6702 N 12.0767 E (42_835) was missed by the check, because it is two samples wide. `fill_pits` raises a land sample more
+  than 100 m below every sample two away, and the 3 × 3 block round it, to the plane through that ring. It never lowers.
+  Real pits stay: the deepest kept is Rana Gruber's open pit, 81 m. The check now uses the same two-sample rule.
+- Road cell 93_941 holds only `roadx` (one footpath, no drivable road in OSM). That is not a fault: 35 such cells, and the game skips
+  a missing layer. The check now reads every road cell: roads or roadx, nothing else; roads in ≥ 95 %.
+- The sea-level-hole check now asks DTM 10. 6 shore samples (tidal pools, inlets) that the overview had hidden are real 0 m ground.
+- The whole terrain was re-baked, because every cell changes (overview → 10 m average): 6 471 cells, 243 MB (was 226 MB).
+  Far tiles were rebuilt too. The lake levels (`osml` / `osmw` `rally:level`, which take the higher of DTM 10 and this terrain) were
+  re-levelled on the new terrain (`bake_osm.py --layers osml,osmw --dem`), then the manifest. The next publish re-sends `dem/`,
+  `far/` and the osm cells. `verify_bundle.py` on the staged bundle: ALL OK (before: 3 FAILED).
+
 ## 2026-12-17 — Unity: far-side traffic lights kept (owner decision)
 
 - Each incoming street at a junction keeps its near-side light on the right at the stop line. It now also keeps NVDB's far-side

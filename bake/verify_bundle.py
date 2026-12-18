@@ -17,7 +17,7 @@ Checks the baked bundle (~/rally-bake/data) against its spec (bake/README.md, ta
 
 Prints one line per check and exits 1 if any fails.  Usage:  python3 -I bake/verify_bundle.py [--raw …] [--data …]
 """
-import argparse, collections, glob, gzip, json, os, struct, sys
+import argparse, collections, glob, gzip, json, os, struct, subprocess, sys
 from concurrent.futures import ProcessPoolExecutor
 import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -78,8 +78,14 @@ def dem_scan(f):
     nb = np.stack([h[1 + dr:h.shape[0] - 1 + dr, 1 + dc:h.shape[1] - 1 + dc] for dr in (-1, 0, 1) for dc in (-1, 0, 1) if dr or dc])
     land = (c > 0.5) & (nb.min(axis=0) > 0.5)   # 0 is sea or outside Norway (the national mask: a cliff at the border, not a hole)
     spikes = int(np.count_nonzero(land & (c - nb.max(axis=0) > SPIKE_M)))   # above all 8 (a steep fjord wall is above some, below others)
-    pits = int(np.count_nonzero(land & (nb.min(axis=0) - c > SPIKE_M)))
-    holes = int(np.count_nonzero((c <= 0.01) & (nb.min(axis=0) > 2)))
+    pits = land & (nb.min(axis=0) - c > SPIKE_M)
+    # A hole two or three samples wide (2026-12-18, 0_821 after -ovr NONE: 542 and 533 m side by side in 680 m ground) is not
+    # below all 8 neighbours: also a land sample SPIKE_M below every sample two away (bake_terrain.fill_pits, the same rule).
+    ring = np.stack([h[2 + dr:h.shape[0] - 2 + dr, 2 + dc:h.shape[1] - 2 + dc] for dr in range(-2, 3) for dc in range(-2, 3)
+                     if max(abs(dr), abs(dc)) == 2]).min(axis=0)
+    pits[1:-1, 1:-1] |= (ring > 0.5) & (ring - h[2:-2, 2:-2] > SPIKE_M)
+    pits = int(np.count_nonzero(pits))
+    holes = [(int(r) + 1, int(k) + 1) for r, k in np.argwhere((c <= 0.01) & (nb.min(axis=0) > 2))]   # (row, col): main asks the source
     return spikes, pits, holes, nodata, (h[0, :].copy(), h[:, 0].copy(), h[-1, :].copy(), h[:, -1].copy())
 
 
@@ -87,6 +93,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--raw", default=os.path.expanduser("~/rally-bake/raw"))
     ap.add_argument("--data", default=os.path.expanduser("~/rally-bake/data"))
+    ap.add_argument("--vrt", default=os.path.expanduser("~/rally-bake/work/dem/dtm10.vrt"), help="DTM 10 (bake_terrain.py's VRT): is a 0 sample real?")
     a = ap.parse_args()
     m = json.load(open(os.path.join(a.data, "manifest.json")))
     for f in glob.glob(os.path.join(a.data, "dict", "*.json")):
@@ -145,7 +152,14 @@ def main():
         check(osm_layers[l] > 0, f"{l}: in the OSM cells (sampled {osm_layers[l]})")
         check(os.path.exists(os.path.join(a.data, "dict", l + ".json")), f"{l}: dictionary")
     road_cells = glob.glob(os.path.join(a.data, "roads", "*.gtnd"))
-    check(all("roads" in gtnd.read_cell(open(f, "rb").read()) for f in road_cells[::50]), "roads: layer roads in the road cells (sampled)")
+    # Every road cell holds roads or roadx (2026-12-18: 35 cells hold only paths / pedestrian areas, no drivable road, e.g. 93_941;
+    # the games skip a missing layer). Before, a sample of every 50th cell had to hold roads and failed on 93_941.
+    road_layers = collections.Counter(tuple(sorted(gtnd.read_cell(open(f, "rb").read()))) for f in road_cells)
+    allowed = set(m["groups"].get("roads", {}).get("layers", ["roads"]))
+    bad = sum(n for k, n in road_layers.items() if not k or not set(k) <= allowed)
+    only_x = sum(n for k, n in road_layers.items() if "roads" not in k)
+    check(not bad, f"roads: every road cell holds roads or roadx, nothing else ({bad} bad, {only_x} of {len(road_cells)} roadx only)")
+    check(len(road_cells) - only_x >= 0.95 * len(road_cells), f"roads: layer roads in >= 95 % of the road cells ({len(road_cells) - only_x})")
     check(os.path.exists(os.path.join(a.data, "dict", "roads.json")), "roads: dictionary")
     poi_cells = glob.glob(os.path.join(a.data, "poi", "*.gtnd"))   # bake_poi.py (2026-12-14): optional group
     if poi_cells or "poi" in m["groups"]:
@@ -222,13 +236,15 @@ def main():
     print(f"WARN dem: above Galdhøpiggen (source error in DTM 10 2021): {', '.join(high) or 'none'}")
     # Holes, spikes and seams in the heights (owner 2026-12-16: "no holes in the ground"): every cell scanned.
     print("scanning every terrain cell for spikes, pits, sea-level holes, nodata and seams …", flush=True)
-    tot = collections.Counter(); worst = []; edges = {}
+    tot = collections.Counter(); worst = []; edges = {}; hole_at = []
     with ProcessPoolExecutor() as ex:
         for f, (sp, pt, ho, nd, ed) in zip(files, ex.map(dem_scan, files, chunksize=16)):
             name = os.path.basename(f)[:-5]
-            tot["spikes"] += sp; tot["pits"] += pt; tot["holes"] += ho; tot["nodata"] += nd
+            tot["spikes"] += sp; tot["pits"] += pt; tot["holes"] += len(ho); tot["nodata"] += nd
             if sp or pt or ho or nd:
-                worst.append((sp + pt + ho + nd, name, sp, pt, ho, nd))
+                worst.append((sp + pt + len(ho) + nd, name, sp, pt, len(ho), nd))
+            i_, j_ = (int(v) for v in name.split("_"))
+            hole_at += [(name, bake_terrain.CELL * i_ + bake_terrain.SPACING * k, bake_terrain.CELL * j_ + bake_terrain.SPACING * r) for r, k in ho]
             if ed is not None:
                 edges[tuple(int(v) for v in name.split("_"))] = ed
     seams = []
@@ -242,7 +258,18 @@ def main():
         print(f"  dem {w[1]}: spikes {w[2]}, pits {w[3]}, sea holes {w[4]}, nodata {w[5]}")
     check(tot["nodata"] == 0, f"dem: no nodata or negative samples ({tot['nodata']})")
     check(tot["spikes"] == 0 and tot["pits"] == 0, f"dem: no sample over {SPIKE_M} m above / below its neighbours ({tot['spikes']} spikes, {tot['pits']} pits)")
-    check(tot["holes"] == 0, f"dem: no sea-level (0) sample inland, all 8 neighbours over 2 m ({tot['holes']})")
+    # A 0 sample whose 8 neighbours are over 2 m is a hole only where DTM 10 has no height (nodata read as 0). Where DTM 10 has
+    # heights at all four quarters of the sample's box (averaging 0.5 m or less: a tidal pool, a narrow inlet; 6 shore samples once
+    # the 10 m pixels are averaged, 2026-12-18) it is real ground at sea level. Without the VRT every such sample counts.
+    unknown = []
+    for name, e, n in hole_at:
+        pts = [(e + dx, n + dy) for dx in (-5, 5) for dy in (-5, 5)]
+        out = (subprocess.run(["gdallocationinfo", "-valonly", "-geoloc", a.vrt], input="\n".join(f"{x:.1f} {y:.1f}" for x, y in pts),
+                              capture_output=True, text=True).stdout.split("\n") if os.path.exists(a.vrt) else [])[:4]
+        if len(out) < 4 or any(not v.strip() or float(v) < -1000 for v in out):
+            unknown.append(f"{name} {e:.0f} {n:.0f}")
+    print(f"INFO dem: {len(hole_at) - len(unknown)} inland samples at sea level where DTM 10 has them so (real shore ground)")
+    check(not unknown, f"dem: no sea-level (0) sample inland, all 8 neighbours over 2 m, where DTM 10 has no height ({len(unknown)}: {', '.join(unknown[:8])})")
     check(not seams, f"dem: neighbouring cells agree on their shared edge within 1 m on land ({len(seams)} seams of {len(edges)} cells: {', '.join(seams[:8])})")
     missing = [c for c in dem.get("cells", []) if not os.path.exists(os.path.join(a.data, "dem", f"{c}.gtdm"))]
     check(not missing, f"dem: every land cell of the manifest has its file ({len(missing)} missing: {', '.join(missing[:8])})")

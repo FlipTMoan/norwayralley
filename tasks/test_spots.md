@@ -53,6 +53,7 @@ in this file (first column), `surveys.sh areas` in the 13 standard areas.
 | 62.00797, 7.63016 | Breiddalsvatnet, Fv258 Gamle Strynefjellsvegen | Lake over the road (1.34 m) | Drawn water stays 0.3 m under any road on the ground (small lakes lowered, wide lakes cut around the road, rivers capped) | `-previewPits` "water over roads"; `WaterTests.ALakeNeverStandsOverARoad…`, `…WideLakeIsCutAroundARoad…` | fixed (0 along Fv258 and in 4 areas) |
 | 67.89550, 13.02971 | Sørvågen, Lofoten | Huge hole | A step under 1 m in a road's height fit carries no slope (a border pin next to a node) | `RoadTrenchTests`; `-previewPits` trench list | fixed |
 | whole bundle | all terrain cells | Holes in the data? | No nodata, no spike or pit over 100 m, no sea-level hole inland, no seam between cells | `bake/verify_bundle.py` | 1 pit, 16 seams (Finnmark) in the data |
+| 60.41546, 5.94287 | Samnanger (bundle cell 0_821); also 61.67017, 12.07670 (42_835) and the seam cells 115\|116_952–960 (70.46022, 27.13306) | Bundle check: a 136 m pit in the coarse terrain (DTM 10 2021 void), a 137 m two-sample pit the check missed, 16 cell-edge seams of 2–9 m | Coarse terrain is the 10 m average (`-ovr NONE`). Voids over 100 m below the samples two away are filled (`bake_terrain.fill_pits`). Shared cell edges are identical | `verify_bundle.py` (pits incl. ring of two, seams, sea holes asked of DTM 10), `bake_terrain.py --self-test`, `-previewPits` at the spots | data (staged in rebake1217, not published) |
 
 ## Traffic signals
 

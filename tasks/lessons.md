@@ -2044,3 +2044,35 @@ like `float.MaxValue` reach a loop bound, and count steps with an int; when a lo
   or fix the base; never trust a regex exclusion without checking the run's test list.
 - `git add -N` (intent-to-add) to build a patch with new files is still a `git add`. Rule: make patches with `git diff` and copy new
   files separately.
+
+## 2026-12-18 — bundle checks: gdalwarp read overviews, a pit check one sample wide, a sampled check that tested the wrong rule
+
+- The 16 terrain seams (cells 115|116_952–960) came from gdalwarp's default `-ovr AUTO`. When downsampling it reads the source's
+  overviews. Each DTM 10 sheet has 20 m overviews, so every cell was averaged from those, not from the 10 m pixels. On steep ground
+  that put heights up to 98 m off the real 10 m average. Neighbouring requests that met different sheets disagreed on their shared
+  edge. Rule: gdalwarp / gdal_translate into a bundle always gets an explicit `-ovr NONE` (or a stated level). Prove a seam fix by
+  re-warping both cells and comparing their edges, not by re-reading the stored cells.
+- The fix moved every cell, so a partial re-bake was impossible: re-baked cells would have new seams against the old ones. Before
+  promising "only the affected cells", measure how a fix changes cells outside the failing set (here: 40 random cells, all moved).
+- The pit check ("below all 8 neighbours") saw only one-sample holes. After the 10 m averaging the same void at 0_821 was two
+  samples wide and passed, and a 137 m two-sample hole at 42_835 had passed all along. Rule: a hole check compares with a ring
+  wider than the hole (the samples two away). Pick the threshold from the real features it must keep (deepest real pit here:
+  Rana Gruber, 81 m, against 136–137 m for the voids).
+- "Every road cell has the layer roads" was checked on every 50th cell and failed on 93_941, which holds one footpath and no road.
+  That is valid data. Rule: before "fixing" data for a check, confirm the check states a real invariant: read the game's reader
+  (it skips a missing layer) and count the whole population (35 roadx-only cells, 0 drivable ways in OSM there).
+- The lake levels take the higher of DTM 10 and the bundle's terrain, so a terrain re-bake has to be followed by re-levelling.
+  The 2026-12-17 staged bake had also levelled against the default `--dem` (the live terrain), not the staged one. Afterwards, 102
+  water pieces had the new terrain more than 0.5 m over their old level. Rule: after `dem/` changes, run `bake_osm.py --layers
+  osml,osmw --dem <that bundle>/dem`, then `bake_global.py`. Always pass `--dem` explicitly for a staged bundle.
+- As another agent found the same day (the `-nographics` bullet below): my first survey ran without `-previewNoCompute` and failed at boot ("Kernel 'Carve' not
+  found"). Stopping it, I killed the job's bash just as it started the next run. That Unity was orphaned and ran on without the
+  lock until I found it (seconds). Rules: copy the flags from a survey script that worked on the same day. To stop a lock job, kill
+  its bash, then list every process on the project path (`ps -eo pid,ppid,args | grep <clone>/unity`) and stop what is left.
+- A better source read showed 6 real 0 m shore samples that the overviews had hidden, and the sea-hole check flagged them. Rule: a
+  check whose question is "unknown height read as 0" asks the source (nodata or not). It does not infer that from the shape.
+- A `-nographics` PreviewShots run needs `-previewNoCompute`: without it the boot fails ("Kernel 'Carve' not found"), the stage never
+  loads ("did not load in 240 s") and every survey file is missing. My first two survey jobs burned their lock slots on this.
+- I patched C# through `python3 - <<EOF` (unquoted): bash turned `\\n` into `\n` and Python wrote a real newline into a C# string. Rule:
+  quote the heredoc (`<<'EOF'`) for code edits; compile-check a clone offline before queueing (Unity's Roslyn:
+  `Editor/Data/NetCoreRuntime/dotnet Editor/Data/DotNetSdk/sdk/*/Roslyn/bincore/csc.dll @rsp` against `Library/ScriptAssemblies`).

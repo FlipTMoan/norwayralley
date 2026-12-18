@@ -2,8 +2,8 @@
 """
 The bundle's coarse terrain (tasks/plan_20261208_bundled_data.md, step 4b): Kartverket DTM 10 (download_dtm10.py)
 resampled per 8192 m cell to 401 x 401 heights 20.48 m apart (8192 / 400; the cell's edges are shared with its
-neighbours), area-averaged, 1 m steps. Nodata and sea are 0, as the game treats Kartverket's nodata. A cell that is
-0 everywhere (open sea) is not written; the manifest's "covered" list makes the game answer it flat.
+neighbours), area-averaged from the 10 m pixels (not the sheets' overviews), holes in the source filled (fill_pits), 1 m
+steps. Nodata and sea are 0, as the game treats Kartverket's nodata. A cell that is 0 everywhere (open sea) is not written; the manifest's "covered" list makes the game answer it flat.
 
   data/dem/<i>_<j>.gtdm   "GTDM", u16 version, u16 n (401), f32 spacing (20.48), f32 quantum (1.0), then the body of
                           version 2 (the default since 2026-12-09) or version 1 (--format 1). Rows run south to north,
@@ -180,19 +180,48 @@ def decode(data):
     return v.astype(np.float32) * q
 
 
-def warp_cell(vrt, i, j, tmp):
-    """gdalwarp the cell to N x N sample points (pixel centres on the sample positions), area average."""
-    half = SPACING / 2
-    x0, y0 = CELL * i - half, CELL * j - half
-    x1, y1 = x0 + N * SPACING, y0 + N * SPACING
-    subprocess.run(["gdalwarp", "-q", "-overwrite", "-te", str(x0), str(y0), str(x1), str(y1), "-ts", str(N), str(N),
+PIT_M = 100.0   # a sample this far below every sample two away is a hole in the source, not terrain (verify_bundle SPIKE_M)
+MARGIN = 3      # samples warped past each edge: a hole just outside the cell repairs the shared edge as the neighbour does
+
+
+def fill_pits(h, depth=PIT_M):
+    """Holes in the source raised to the ground round them (2026-12-18). A sample more than `depth` below every sample two
+    away (the ring of its 5 x 5 block, all on land) is a void no 20 m terrain has: DTM 10 2021 has 10 m pixels of 290-440 m
+    in 680 m ground at 60.4155 N 5.9429 E (cell 0_821) and a 137 m pit in an 810 m flat at 61.6702 N 12.0767 E (42_835); real
+    pits and cirques stay under 90 m at 20 m (Rana Gruber's open pit 81 m, 66.967 N 15.970 E). The 3 x 3 block round each such
+    sample is raised, never lowered, to the plane through that ring, from the unrepaired heights (so both cells of a shared
+    edge get the same values)."""
+    n = h.shape[0]
+    offs = [(dr, dc) for dr in range(-2, 3) for dc in range(-2, 3) if max(abs(dr), abs(dc)) == 2]
+    ring = np.stack([h[2 + dr:n - 2 + dr, 2 + dc:n - 2 + dc] for dr, dc in offs]).min(axis=0)
+    pits = np.argwhere((ring > 0.5) & (ring - h[2:-2, 2:-2] > depth)) + 2
+    if not len(pits):
+        return h
+    out, A = h.copy(), np.array([(1.0, dr, dc) for dr, dc in offs])
+    for r, c in pits:
+        k = np.linalg.lstsq(A, np.array([h[r + dr, c + dc] for dr, dc in offs], np.float64), rcond=None)[0]
+        for dr in (-1, 0, 1):
+            for dc in (-1, 0, 1):
+                out[r + dr, c + dc] = max(out[r + dr, c + dc], k[0] + k[1] * dr + k[2] * dc)
+    return out
+
+
+def warp_cell(vrt, i, j, tmp, margin=MARGIN):
+    """gdalwarp the cell to N x N sample points (pixel centres on the sample positions), area average of the full 10 m
+    DTM, holes filled (fill_pits). -ovr NONE (2026-12-18): by default gdalwarp read the sheets' 20 m overviews, up to 98 m off
+    the 10 m average on steep ground, and where neighbouring cells' requests met different sheets their shared edge differed
+    (16 seams of 2-9 m at cells 115|116_952-960)."""
+    half, n = SPACING / 2, N + 2 * margin
+    x0, y0 = CELL * i - half - margin * SPACING, CELL * j - half - margin * SPACING
+    x1, y1 = x0 + n * SPACING, y0 + n * SPACING
+    subprocess.run(["gdalwarp", "-q", "-overwrite", "-ovr", "NONE", "-te", str(x0), str(y0), str(x1), str(y1), "-ts", str(n), str(n),
                     "-r", "average", "-dstnodata", "-32767", "-ot", "Float32", "-of", "ENVI", vrt, tmp], check=True)
-    a = np.fromfile(tmp, dtype=np.float32).reshape(N, N)[::-1]   # GDAL rows run north to south
+    a = np.fromfile(tmp, dtype=np.float32).reshape(n, n)[::-1]   # GDAL rows run north to south
     for f in (tmp, tmp[:-4] + ".hdr", tmp + ".aux.xml"):
         if os.path.exists(f):
             os.remove(f)
     a = np.where(a < -1000, 0, a)
-    return a
+    return fill_pits(a)[margin:margin + N, margin:margin + N]
 
 
 FAR_CELLS = 8          # a far tile is 8 x 8 cells (65 536 m)
@@ -317,5 +346,13 @@ if __name__ == "__main__":
         hf = far_tile("/nonexistent", 0, 0)
         assert hf.shape == (N, N) and not hf.any(), "far tile of nothing is sea"
         print("far tile ok")
+        g = np.add.outer(np.arange(40) * 3.0, np.arange(40) * 2.0) + 500   # a slope with a 2-sample hole and a real 60 m bowl
+        bowl = g.copy(); bowl[28:33, 28:33] -= 60
+        g0, g = g, g.copy()
+        g[10, 10:12] = 100
+        f = fill_pits(np.where(np.arange(40)[:, None] < 20, g, bowl))
+        assert np.abs(f[:20] - g0[:20]).max() < 1e-6, "hole filled to the plane"
+        assert np.array_equal(f[20:], bowl[20:]), "real bowl kept"
+        print("fill_pits ok")
     else:
         main()
