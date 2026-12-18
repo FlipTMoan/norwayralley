@@ -315,8 +315,9 @@ Root cause: `PowerLines.OffRoads` slid a lone on-road pole with reach `float.Max
   Hinnåa, one stop's two nodes); full EditMode 1440/1441 (1 skipped probe). Plan review in `tasks/plan_20261214_osm_features.md`.
 - [x] Sights bus-stop survey (`-nographics -previewNoCompute -previewDupes`): pairs on one side 0 and beside an NVDB 512 0 at Besserud,
   Hinnåa, Holmenkollen, Stigfossen, Oslo centre (39 sight signs, 597 NVDB 512 posts, 29 nodes merged, 148 left to NVDB).
-- [ ] Before the next data publish with `poi`: this fix must be in the build (the staged `rebake1217` has no `poi` group; no published
+- [x] Before the next data publish with `poi`: this fix must be in the build (the staged `rebake1217` has no `poi` group; no published
   bundle has had one, so players see no sights yet).
+  Done 2026-12-18: build 27c9e22 carried the fix; `poi` baked into rebake1217 (123 056 objects, 4 506 cells), verify ALL OK, data bundle published 2026-12-18T22:32:29Z.
 - [x] Sights at Tryvann (2026-12-15): not a timing fault — hangfix/run1 ran on the live bundle without `poi` (no `sights:` log line). With
   the poi bundle the tile has sights, but Tryvannstårnet (120 m) was left out "by houses": its node lies in its low office base. Rule now:
   a house hides a tall sight only when ≥ half its height (`SightRules.HouseDrawsShare`), test `ATowerOnALowBaseBuildingIsDrawn_Tryvann`.
