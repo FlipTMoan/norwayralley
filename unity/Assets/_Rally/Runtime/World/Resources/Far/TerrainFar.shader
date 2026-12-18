@@ -19,28 +19,25 @@ Shader "Rally/TerrainFar"
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
         #include "../../Shaders/TerrainGround.hlsl"
 
-        #define FAR_DIM 768.0   // FarTerrain.Dim
-        TEXTURE2D(_FarHeights); SAMPLER(sampler_FarHeights);
+        // FAR_DIM, _FarHeights, _FarMap, _FarBounds, _FarLines and FarHeight: TerrainGround.hlsl (the near ground's edge blend reads them too).
         float4 _Level;          // (originX, originZ, cell, skirtDrop) per ring (Clipmap.Render)
-        float4 _FarMap;         // world xz of the reference sample, its texel (FarTerrain.Render)
-        float4 _FarBounds;      // world xz min / max of the valid samples
         float4 _FarNear;        // world xz min / max of the near clipmap's square
-        float4 _FarLines;       // tree line (m), unused (the snow line is the global _SnowLineM), curvature (1 - k) / 2R, sample spacing (m)
         float _HeightFogBase;
         float4 _HeightFog;
         float _RallyHeightFogThin;   // the weather's thinning of the height fog, 0 (unset) … 1 (SkyAndTime, Core/AirLook.HeightFogThin)
-
-        float FarHeight(float2 wxz)
-        {
-            float2 t = (wxz - _FarMap.xy) / _FarLines.w + _FarMap.zw;
-            return SAMPLE_TEXTURE2D_LOD(_FarHeights, sampler_FarHeights, (t + 0.5) / FAR_DIM, 0).r;
-        }
 
         // Glacier cover 0..1 (OSM natural=glacier on the far grid: BundleSource.FarIce, bake_farice.py).
         float FarIce(float2 wxz)
         {
             float2 t = (wxz - _FarMap.xy) / _FarLines.w + _FarMap.zw;
-            return SAMPLE_TEXTURE2D_LOD(_FarHeights, sampler_FarHeights, (t + 0.5) / FAR_DIM, 0).g;
+            return max(SAMPLE_TEXTURE2D_LOD(_FarHeights, sampler_FarHeights, (t + 0.5) / FAR_DIM, 0).g, 0);
+        }
+
+        // Lake cover 0..1 (OSM natural=water: BundleSource.FarWater into the same channel as minus, bake_farwater.py).
+        float FarWater(float2 wxz)
+        {
+            float2 t = (wxz - _FarMap.xy) / _FarLines.w + _FarMap.zw;
+            return max(-SAMPLE_TEXTURE2D_LOD(_FarHeights, sampler_FarHeights, (t + 0.5) / FAR_DIM, 0).g, 0);
         }
 
         float FarInside(float2 wxz, float h) { return all(wxz >= _FarBounds.xy) && all(wxz <= _FarBounds.zw) && h > -1000 ? 1 : 0; }
@@ -49,8 +46,8 @@ Shader "Rally/TerrainFar"
         bool NearDraws(float2 wxz)
         {
             if (any(wxz <= _FarNear.xy) || any(wxz >= _FarNear.zw)) return false;
-            float found = 0;
-            GroundHeight(wxz, found);
+            float found = 0, mask;
+            GroundHeightMask(wxz, found, mask);
             return found > 0.5;
         }
 
@@ -151,6 +148,8 @@ Shader "Rally/TerrainFar"
                 float3 color = albedo * (light.color * ndl + SampleSH(n));
                 // The sea (0 m in the far tiles) past the 12 km sea plane: dark water mirroring the horizon.
                 if (y < 0.5) color = lerp(float3(0.02, 0.035, 0.045), unity_FogColor.rgb, 0.55);
+                // Lakes (bake_farwater.py; none until published): the same dark water, unless frozen and snowed over (winter snow).
+                color = lerp(color, lerp(float3(0.02, 0.035, 0.045), unity_FogColor.rgb, 0.55), smoothstep(0.35, 0.65, FarWater(wxz)) * (1 - seasonSnow));
 
                 // Fog from the view depth (not SV_Position.z, which is a window depth in the fragment).
                 float dist = distance(i.positionWS, _WorldSpaceCameraPos);

@@ -129,5 +129,15 @@ namespace Rally.Tests.World
             Assert.AreEqual(0f, Mathf.HalfToFloat(none[1]), "a tile without glaciers");
             Assert.AreEqual(0f, Mathf.HalfToFloat(none[5]));
         }
+
+        [Test]
+        public void FarLakesGoInTheSameChannelAsMinusWhereNoGlacier()
+        {
+            var c = Rally.Geo.BundleSource.MergeFarCover(new[] { 0.8f, 0f, 0f }, new[] { 0.5f, 1f, 0f });
+            Assert.AreEqual(new[] { 0.8f, -1f, 0f }, c, "glacier wins, water is negative");
+            Assert.AreEqual(new[] { 0f, -0.25f }, Rally.Geo.BundleSource.MergeFarCover(null, new[] { 0f, 0.25f }), "a tile with lakes and no glacier");
+            Assert.IsNull(Rally.Geo.BundleSource.MergeFarCover(null, null));
+            Assert.IsFalse(Rally.Geo.BundleSource.FarWaterOn, "off until bake_farwater.py's data is published");
+        }
     }
 }

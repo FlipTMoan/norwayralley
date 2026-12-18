@@ -47,6 +47,7 @@ Shader "Rally/Road"
     }
     HLSLINCLUDE
     #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+    #include "TerrainGround.hlsl"   // RallyEdgeShift: the road follows the ground's blend into the far terrain at the edge of the streamed world
     CBUFFER_START(UnityPerMaterial)
     float4 _Tint;
     float _Gravel;
@@ -59,6 +60,7 @@ Shader "Rally/Road"
     {
         Varyings o;
         o.positionWS = TransformObjectToWorld(v.positionOS.xyz);
+        o.positionWS.y = RallyEdgeRoad(o.positionWS.xz, o.positionWS.y);
         o.positionCS = TransformWorldToHClip(o.positionWS);
         // Two roads lying on each other (a dual carriageway, a slip road, an old mouth): the higher layer wins by a depth bias, positions
         // unchanged (RibbonMesh.AssignLayers), so nothing flickers and the seams stay closed.

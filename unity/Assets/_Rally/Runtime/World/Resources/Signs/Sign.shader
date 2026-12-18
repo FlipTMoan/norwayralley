@@ -13,6 +13,7 @@ Shader "Rally/Sign"
     }
     HLSLINCLUDE
     #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+    #include "../../Shaders/TerrainGround.hlsl"   // RallyEdgeShift: follows the ground's blend into the far terrain at the edge of the streamed world
     CBUFFER_START(UnityPerMaterial)
     float4 _BaseMap_ST;
     float _Retro, _SelfLight;
@@ -25,6 +26,7 @@ Shader "Rally/Sign"
     {
         Varyings o;
         o.positionWS = TransformObjectToWorld(v.positionOS.xyz);
+        o.positionWS.y += RallyEdgeShift(o.positionWS.xz);
         o.positionCS = TransformWorldToHClip(o.positionWS);
         o.normalWS = TransformObjectToWorldNormal(v.normalOS);
         o.uv = v.uv; o.color = v.color;
@@ -105,6 +107,7 @@ Shader "Rally/Sign"
             {
                 Varyings o = (Varyings)0;
                 o.positionWS = TransformObjectToWorld(v.positionOS.xyz);
+                o.positionWS.y += RallyEdgeShift(o.positionWS.xz);
                 o.normalWS = TransformObjectToWorldNormal(v.normalOS);
                 o.positionCS = TransformWorldToHClip(ApplyShadowBias(o.positionWS, o.normalWS, _LightDirection));
                 #if UNITY_REVERSED_Z

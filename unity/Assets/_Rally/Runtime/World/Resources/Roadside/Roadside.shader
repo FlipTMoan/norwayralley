@@ -12,6 +12,7 @@ Shader "Rally/Roadside"
     Properties { }
     HLSLINCLUDE
     #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+    #include "../../Shaders/TerrainGround.hlsl"   // RallyEdgeShift: follows the ground's blend into the far terrain at the edge of the streamed world
     #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
     #include "../../Shaders/SnowSeason.hlsl"
     #include "../../Shaders/AdditionalLights.hlsl"
@@ -31,6 +32,7 @@ Shader "Rally/Roadside"
     {
         Varyings o;
         float3 p = TransformObjectToWorld(v.positionOS);
+        p.y += RallyEdgeShift(p.xz);
         float3 n = TransformObjectToWorldNormal(v.normalOS);
         o.amount = 0;
         if (v.uv.y < 0 && n.y < 0.5)

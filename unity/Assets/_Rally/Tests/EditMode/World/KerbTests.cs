@@ -49,6 +49,25 @@ namespace Rally.Tests.World
         static readonly Bounds25833 All = new Bounds25833(0, 0, 4000, 4000);
 
         [Test]
+        public void KerbIsOneStripASideWithAStationPerSample()
+        {
+            // 100 m, 21 samples: 21 stations × 6 vertices × 2 sides (the 1 m pieces as separate quads were 2 400; 4.7 M vertices on 4 Oslo tiles).
+            var mesh = KerbMesh.Build(new List<RoadPolyline> { Street() }, new Utm33(1000, 2000), All, null, out float m);
+            Assert.AreEqual(100, m, 0.01);
+            Assert.AreEqual(21 * 6 * 2, mesh.vertexCount);
+            Assert.AreEqual(20 * 3 * 2 * 6, mesh.triangles.Length, "two triangles a face a 5 m stretch");
+            // A mouth splits the strip: its stations are its ends, the open metres are not drawn.
+            KerbMesh.OpenFn mouth = (p, way) => p.y > 2000 && p.x > 1040 && p.x < 1050;
+            var opened = KerbMesh.Build(new List<RoadPolyline> { Street() }, new Utm33(1000, 2000), All, mouth, out float om);
+            Assert.AreEqual(95, om, 0.01);
+            foreach (var v in opened.vertices)
+                if (v.z > 0) Assert.IsFalse(v.x > 40.001f && v.x < 49.999f, "nothing drawn in the mouth");
+            KerbMesh.Legacy = true;
+            try { Assert.AreEqual(100 * 12 * 2, KerbMesh.Build(new List<RoadPolyline> { Street() }, new Utm33(1000, 2000), All, null, out _).vertexCount, "the old build, for before/after"); }
+            finally { KerbMesh.Legacy = false; }
+        }
+
+        [Test]
         public void KerbStandsAtTheCarriagewayEdgeOnBothSides()
         {
             var mesh = KerbMesh.Build(new List<RoadPolyline> { Street() }, new Utm33(1000, 2000), All, null, out float m);

@@ -30,6 +30,7 @@ Shader "Rally/LightPool"
             #pragma fragment Frag
             #pragma multi_compile_fog
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+            #include "../../Shaders/TerrainGround.hlsl"   // RallyEdgeShift: follows the ground's blend into the far terrain at the edge of the streamed world
             CBUFFER_START(UnityPerMaterial)
             float4 _PoolColor;
             float _PoolGain;
@@ -40,7 +41,8 @@ Shader "Rally/LightPool"
             Varyings Vert(Attributes v)
             {
                 Varyings o;
-                o.positionCS = TransformWorldToHClip(TransformObjectToWorld(v.positionOS.xyz));
+                float3 ws = TransformObjectToWorld(v.positionOS.xyz); ws.y += RallyEdgeShift(ws.xz);
+                o.positionCS = TransformWorldToHClip(ws);
                 o.uv = v.uv;
                 o.fog = ComputeFogFactor(o.positionCS.z);
                 return o;

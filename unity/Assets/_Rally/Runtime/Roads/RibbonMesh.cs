@@ -314,6 +314,11 @@ namespace Rally.Roads
         public static System.Collections.IEnumerator BuildSteps(List<RoadPolyline> lines, Utm33 origin, Bounds25833? own, System.Func<double2, int> zoneKmh, System.Action<Mesh> done,
             List<Rally.Geo.RoadArea> areas = null, System.Func<Utm33, float> ground = null, List<LineArea> lineAreas = null)
         {
+            // NEAR (phones): one build at a time, so one scratch grows instead of several at once (the start's heap peak). A build whose
+            // caller stopped stepping it (its tile dropped) no longer holds the others back after 3 frames.
+            while (MaxActiveBuilds > 0 && activeBuilds >= MaxActiveBuilds && UnityEngine.Time.frameCount - lastBuildStep < 3) yield return null;
+            if (MaxActiveBuilds > 0 && activeBuilds >= MaxActiveBuilds) activeBuilds = 0;   // the others were abandoned
+            activeBuilds++;
             // The build's own scratch (the polygons, the walks, the grid, the vertex buffers): another build may run between two steps.
             var mine = scratchPool.Count > 0 ? scratchPool.Pop() : Scratch.Fresh();
             var bp = new Box<BuildPlan>(); var bm = new Box<Mesh>();
@@ -321,6 +326,7 @@ namespace Rally.Roads
             var make = (IEnumerator<bool>)null;
             for (;;)
             {
+                lastBuildStep = UnityEngine.Time.frameCount;
                 var theirs = Scratch.Capture(); mine.Restore();
                 double budget = stepBudget; stepBudget = StepMs; stepWatch.Restart();
                 bool more;
@@ -338,6 +344,7 @@ namespace Rally.Roads
                 if (!more) break;
                 yield return null;
             }
+            activeBuilds = System.Math.Max(0, activeBuilds - 1);
             if (scratchPool.Count < KeepScratch) scratchPool.Push(mine);   // each grows to a town tile's buffers (~25 MB; iPhone 2026-12-16)
             LastJunctionSurfaces = mine.Surfaces;
             done(bm.Value);
@@ -377,6 +384,9 @@ namespace Rally.Roads
         static readonly Stack<Scratch> scratchPool = new Stack<Scratch>();
         /// <summary>Build scratches kept for the next build: 2, none under the phone memory budget (GameController.PhoneBudget.cs).</summary>
         public static int KeepScratch = 2;
+        /// <summary>Ribbon builds stepped at once, 0 = no limit (NEAR: 1, GameController.PhoneBudget.cs).</summary>
+        public static int MaxActiveBuilds;
+        static int activeBuilds, lastBuildStep;
 
         static BuildPlan Plan(List<RoadPolyline> lines, Bounds25833? own, System.Func<double2, int> zoneKmh)
         {

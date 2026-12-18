@@ -269,6 +269,21 @@ _Updated 2026-12-17 (Unity: TEAM — a TEAM button between SETTINGS and SHARE op
   a SETTINGS switch takes the region size at the next start.
 - Far lakes (prepared, off): `bake/bake_farwater.py` bakes lake cover on the far-terrain grid (group `farwater`); the far
   terrain draws it as water once `BundleSource.FarWaterOn` is set after the data is published.
+- NEAR: the streaming allocates at most ~6 MB of managed memory per frame (the WebGL player collects only between frames),
+  one road ribbon is built at a time with one reused scratch: the start's managed heap peak 734 -> 592 MB at Oslo.
+- `&memlog`: the first 40 s every 2 s with the managed MB per streaming section. New survey `-previewEdge` (in `-previewAll`):
+  road ends and holes where the streamed world meets the far terrain.
+- The edge of the streamed world: over the last 100 m before a tile that is not loaded, the ground, roads, houses, signs, poles,
+  rails, tunnels, trees, light pools and everything on the ground blend down or up to the far terrain, so no road ends in a step
+  (was up to 12 m at Oslo in NEAR). Drawing only: the car is always more than ~550 m from the band.
+- Kerbs (2026-12-18, phones): each side's unbroken stretch is one strip with a station per road sample (5 m) and at each
+  opening, 6 shared vertices a station, and no CPU copy kept: was three separate quads per 1 m piece and side (24 vertices a
+  metre of street; 4.7 M vertices, 114 MB on 4 Oslo tiles in NEAR). Same look from the car. Survey `-previewKerbs` (in
+  `-previewAll`): kerb on a road, drawn twice, short gaps; `-previewKerbsOld` draws the old build for before/after.
+- PreviewShots `-previewDrive`: a drive whose terrain never loads (an elevation service failing) stops after `-previewDriveDeadline` s (600) with "aborted: the drive never started" (phase, last terrain wait) in bench.txt and exit code 3, instead of hanging until killed; the first-drive welcome card (which pauses the game) is marked seen before a scripted drive.
+- Kerbs open wherever any other street's carriageway meets them (not only the nearest road: 288 m of kerb stood on crossing
+  roads at the Oslo start), tested at each metre's middle and near its ends; where two streets' kerbs share a line one is drawn.
+  `-previewKerbs` at the Oslo start: on a road 0 m, drawn twice 0 m.
 
 ## 2026-12-16 — Unity web: no automatic resume after a start that died; splash title no longer doubled
 

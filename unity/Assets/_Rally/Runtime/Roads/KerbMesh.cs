@@ -32,11 +32,146 @@ namespace Rally.Roads
         {
             var u = new Utm33(p.x, p.y);
             if (patches != null && patches.JunctionSurfaceAt(u, out _, out _)) return true;
+            // Any other way's carriageway, not only the nearest road: where the street's own line is nearer (a mouth at a slant, a way
+            // overlapping it) the kerb stood on the other road (-previewKerbs, 2026-12-18: 288 m at the Oslo start).
+            if (roads is RoadGraph g)
+            {
+                if (!g.Nearest(u, 20, RoadLayer.Ground, way, out var other)) return false;
+                if (other.Distance < other.Half + RoadConstants.KerbWidth) return true;
+                // Two streets' kerbs on one line (back to back at a median, or meeting along a mouth): the way with the lower id draws it
+                // (-previewKerbs duplicates, 2026-12-18: 6 m at the Oslo start).
+                return other.Id < way && other.Distance < other.Half + 2 * RoadConstants.KerbWidth + 0.2;
+            }
             return roads != null && roads.Nearest(u, 20, RoadLayer.Ground, out var hit) && hit.Id != way && hit.Distance < hit.Half + RoadConstants.KerbWidth;
         }
 
-        /// <summary>The tile's kerb mesh (vertices local to <paramref name="origin"/>), null without one; <paramref name="metres"/> of kerb drawn.</summary>
+        /// <summary>The tile's kerb mesh (vertices local to <paramref name="origin"/>), null without one; <paramref name="metres"/> of kerb drawn.
+        /// Each side's unbroken stretch is one strip: a station at every road sample (5 m) and at each opening's ends (found on
+        /// <see cref="Step"/> pieces), 6 vertices a station (top, inner and outer face), shared along the strip. The 1 m pieces as separate
+        /// quads were 24 vertices a metre of street: 4.7 M vertices (114 MB) on 4 Oslo tiles in NEAR (iPhone, 2026-12-18).</summary>
         public static Mesh Build(List<RoadPolyline> lines, Utm33 origin, Bounds25833 own, OpenFn open, out float metres)
+        {
+            if (Legacy) return BuildPieces(lines, origin, own, open, out metres);
+            metres = 0;
+            if (lines == null) return null;
+            var b = new BridgeMesh.Buf();
+            var o = new double2(origin.E, origin.N);
+            var run = new List<Station>(64);
+            foreach (var line in lines)
+            {
+                if (!Kerbed(line)) continue;
+                var s = line.Samples; float half = line.Lanes.Half, flat = RoadConstants.FlatHalf(half);
+                for (int side = -1; side <= 1; side += 2)
+                {
+                    double inner = side * half, outer = side * (half + RoadConstants.KerbWidth);
+                    float Y(float y, float bank, double off) => y + RoadConstants.RoadLift + RoadConstants.BankHeight(bank, (float)off, flat) + RoadConstants.SurfaceLift((float)math.abs(off), half);
+                    Station At(RoadSample sa, RoadSample sc, double f, double2 n)
+                    {
+                        float y = math.lerp(sa.RoadY, sc.RoadY, (float)f), bank = math.lerp(sa.Bank, sc.Bank, (float)f);
+                        return new Station { P = math.lerp(sa.P, sc.P, f) - o, N = n, Inner = Y(y, bank, inner), Outer = Y(y, bank, outer) };
+                    }
+                    run.Clear(); curWay = line.Id; curOrigin = o;
+                    for (int i = 0; i + 1 < s.Count; i++)
+                    {
+                        RoadSample sa = s[i], sc = s[i + 1];
+                        double2 t = sc.P - sa.P; double len = math.length(t);
+                        if (Skip(sa) || Skip(sc) || len < 1e-3) { Flush(b, run, inner, outer, side); continue; }
+                        t /= len; var n = new double2(-t.y, t.x);
+                        int pieces = (int)math.ceil(len / Step);
+                        bool joined = run.Count > 0;   // the strip goes on from the last segment: one station at the sample, its normal the mean
+                        for (int k = 0; k < pieces; k++)
+                        {
+                            double f0 = k / (double)pieces, f1 = (k + 1) / (double)pieces;
+                            double2 a = math.lerp(sa.P, sc.P, f0), c = math.lerp(sa.P, sc.P, f1);
+                            bool draw = RibbonMesh.Owns(own, (a + c) * 0.5) && !Opens(open, a, c, n * (inner + outer) * 0.5, line.Id);
+                            if (!draw) { Flush(b, run, inner, outer, side); joined = false; continue; }
+                            if (run.Count == 0) run.Add(At(sa, sc, f0, n));
+                            else if (k == 0 && joined) { var last = run[run.Count - 1]; last.N = math.normalizesafe(last.N + n); run[run.Count - 1] = last; }
+                            // A station where the strip may break or bend: at the segment's end, or before a piece that is open.
+                            bool end = k == pieces - 1;
+                            if (!end)
+                            {
+                                double f2 = (k + 2) / (double)pieces;
+                                double2 c2 = math.lerp(sa.P, sc.P, f2);
+                                end = !RibbonMesh.Owns(own, (c + c2) * 0.5) || Opens(open, c, c2, n * (inner + outer) * 0.5, line.Id);
+                                if (end) { run.Add(At(sa, sc, f1, n)); metres += (float)(len / pieces); Flush(b, run, inner, outer, side); joined = false; k++; continue; }
+                            }
+                            if (end) run.Add(At(sa, sc, f1, n));
+                            metres += (float)(len / pieces);
+                        }
+                    }
+                    Flush(b, run, inner, outer, side);
+                }
+            }
+            metres *= 0.5f;   // both sides counted: metres of street kerbed
+            return b.V.Count == 0 ? null : BridgeMesh.ToMesh(b, null, "Kerbs");
+        }
+
+        static long curWay; static double2 curOrigin;
+
+        /// <summary>A piece is open where the kerb's middle line meets another surface at its middle or near either end (0.1 m in, so a
+        /// neighbour's opening does not widen it; the middle alone let a
+        /// piece's half reach onto a crossing road: 2 m at the Oslo start, -previewKerbs).</summary>
+        static bool Opens(OpenFn open, double2 a, double2 c, double2 off, long way)
+            => open != null && (open((a + c) * 0.5 + off, way) || open(math.lerp(a, c, 0.1) + off, way) || open(math.lerp(a, c, 0.9) + off, way));
+        struct Station { public double2 P, N; public float Inner, Outer; }
+
+        /// <summary>Surveys (-previewKerbs): when set, every strip drawn is kept here (way, side, the kerb's middle line in EPSG:25833).</summary>
+        public static List<(long way, int side, List<double2> line)> Record;
+
+        /// <summary>One side's unbroken stretch as a strip: the top, the face to the carriageway and the face to the pavement, each a pair of
+        /// vertices a station, the foot <see cref="Foot"/> under the drawn surface. Clears <paramref name="run"/>.</summary>
+        static void Flush(BridgeMesh.Buf b, List<Station> run, double inner, double outer, int side)
+        {
+            if (run.Count >= 2 && Record != null)
+            {
+                var ml = new List<double2>(run.Count);
+                foreach (var st in run) ml.Add(st.P + curOrigin + st.N * (inner + outer) * 0.5);
+                Record.Add((curWay, side, ml));
+            }
+            if (run.Count >= 2)
+            {
+                float rise = RoadConstants.KerbRise;
+                float3 P(Station st, double off, float y) { var q = st.P + st.N * off; return new float3((float)q.x, y, (float)q.y); }
+                // (edge A, edge B, normal of the face) per face: top, inner face (looks at the road), outer face (looks at the pavement)
+                for (int face = 0; face < 3; face++)
+                {
+                    int k0 = b.V.Count;
+                    for (int j = 0; j < run.Count; j++)
+                    {
+                        var st = run[j]; float topI = st.Inner + rise;
+                        float3 a, c, nrm; Color32 col;
+                        if (face == 0) { a = P(st, inner, topI); c = P(st, outer, topI); nrm = new float3(0, 1, 0); col = Top; }
+                        else
+                        {
+                            double off = face == 1 ? inner : outer;
+                            float foot = (face == 1 ? st.Inner : st.Outer) - Foot;
+                            a = P(st, off, foot); c = P(st, off, topI);
+                            float f = face == 1 ? -side : side;
+                            nrm = new float3((float)(st.N.x * f), 0, (float)(st.N.y * f)); col = Face;
+                        }
+                        b.V.Add(new BridgeMesh.Vertex { Pos = a, Normal = nrm, Color = col });
+                        b.V.Add(new BridgeMesh.Vertex { Pos = c, Normal = nrm, Color = col });
+                    }
+                    // Winding from the first quad (Unity: clockwise seen from the front), the same along the strip.
+                    float3 q0 = b.V[k0].Pos, q1 = b.V[k0 + 2].Pos, q2 = b.V[k0 + 3].Pos;
+                    bool flip = math.dot(math.cross(q1 - q0, q2 - q0), b.V[k0].Normal) < 0;
+                    for (int j = 0; j + 1 < run.Count; j++)
+                    {
+                        int a0 = k0 + 2 * j, a1 = a0 + 1, c0 = a0 + 2, c1 = a0 + 3;
+                        if (!flip) { b.I.Add(a0); b.I.Add(c0); b.I.Add(c1); b.I.Add(a0); b.I.Add(c1); b.I.Add(a1); }
+                        else { b.I.Add(a0); b.I.Add(c1); b.I.Add(c0); b.I.Add(a0); b.I.Add(a1); b.I.Add(c1); }
+                    }
+                }
+            }
+            run.Clear();
+        }
+
+        /// <summary>The 2026-12-17 build, each 1 m piece three separate quads a side: kept for before/after surveys and renders
+        /// (<c>-previewKerbsOld</c>), never used by the game.</summary>
+        public static bool Legacy;
+
+        static Mesh BuildPieces(List<RoadPolyline> lines, Utm33 origin, Bounds25833 own, OpenFn open, out float metres)
         {
             metres = 0;
             if (lines == null) return null;

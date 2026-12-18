@@ -41,12 +41,29 @@ namespace Rally.Core
         static long start;
         static readonly double tickMs = 1000.0 / Stopwatch.Frequency;
 
-        public static void BeginFrame() => start = Stopwatch.GetTimestamp();
+        /// <summary>
+        /// Managed bytes the streaming may allocate per frame, 0 = no limit (DETAIL RANGE NEAR: GameController.PhoneBudget.cs). The WebGL
+        /// player collects garbage only between frames and the wasm heap never shrinks, so many builds' scratch in one frame (region
+        /// networks and ribbons at the start: ~200 MB in 2 s) became a permanent ~700 MB managed reservation; with a cap the next
+        /// piece waits for the next frame, after a collection could reuse the last one's garbage.
+        /// </summary>
+        public static long FrameAllocBytes;
+        /// <summary>The managed heap in use (Profiler.GetMonoUsedSizeLong), set with <see cref="FrameAllocBytes"/>.</summary>
+        public static System.Func<long> HeapUsed;
+        static long heapAtStart;
+
+        public static void BeginFrame()
+        {
+            start = Stopwatch.GetTimestamp();
+            if (FrameAllocBytes > 0 && HeapUsed != null) heapAtStart = HeapUsed();
+        }
+        /// <summary>This frame's managed allocation so far (0 without <see cref="FrameAllocBytes"/>).</summary>
+        public static long AllocatedBytes => FrameAllocBytes > 0 && HeapUsed != null && start != 0 ? HeapUsed() - heapAtStart : 0;
         /// <summary>Back to "no frame yet" (unlimited): tests and tools that drive the streaming without a game loop.</summary>
         public static void Reset() => start = 0;
         public static double SpentMs => start == 0 ? 0 : (Stopwatch.GetTimestamp() - start) * tickMs;
         /// <summary>True while this frame's budget lasts (always true before the first <see cref="BeginFrame"/>: tests, tools).</summary>
-        public static bool Left => start == 0 || SpentMs < FrameMs;
+        public static bool Left => start == 0 || (SpentMs < FrameMs && (FrameAllocBytes <= 0 || AllocatedBytes < FrameAllocBytes));
 
         /// <summary>Await between pieces of an async step: continues at once while the budget lasts, else next frame.</summary>
         public static async Task Slice()

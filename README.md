@@ -110,6 +110,7 @@ always serve it over http. Everything the game needs at runtime is either in
 | `Y` | Unity: TEAM — while driving a small list of the friends in your room (names, health bars, gaps); on the start screen the TEAM popup (host / join, who is in the room, their health, LEAVE ROOM). Gamepad d-pad up; on a phone the TEAM chip in the top row |
 | `F10` (or `F3`) | Debug window: coordinates, altitude, heading, ground/road/water state, fps, draw calls, streaming and cache stats. On a phone: tap the speedometer three times quickly, or open the game with `?debug=1` in the address |
 | `Esc` | Close CHOOSE ROUTE, or back to the start screen (MENU) |
+| (phone) | SETTINGS > DETAIL RANGE: NEAR (1 KM), the default on iPhone and iPad, loads roads, houses, signs and scenery within about 1 km of the car (further ahead at speed) and the terrain and sea to the horizon, so a phone has the memory to run; FULL loads everything to the horizon. `&detail=near` or `&detail=full` in the link for one visit |
 | (phone) | If the phone drops the game while you use another app, coming back within 30 min opens it paused where the car stood, clock and damage kept: START ENGINE drives on |
 
 | `P` | Learn the steering wheel's pedals again |

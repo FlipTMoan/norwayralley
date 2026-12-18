@@ -1872,6 +1872,12 @@ like `float.MaxValue` reach a loop bound, and count steps with an int; when a lo
   HEAD plus the diff of an explicit list of own files, and check that list's diffs hold only own hunks.
 - The WebGL player has no GC.GetAllocatedBytesForCurrentThread ("Not implemented icall", one log line per call, the page
   stalled). Use Profiler.GetMonoUsedSizeLong deltas: within a frame they are the allocation, since collection waits for the frame end.
+- (2026-12-18) A `sed` edit put a code comment in front of a `{ … }` block on the same line: the block became comment, the editor
+  clone failed to compile and a queued chain of renders burned its lock slot. Rule: insert comments on their own line, never
+  mid-line before code; and appending to a running bash script does not reliably extend it (start a new chain instead).
+- (2026-12-18) The rural "crash" was the first-drive welcome card: it pauses the game until a key, so a scripted -previewDrive in a
+  fresh editor profile never left the countdown, and `timeout` killed Unity (shutdown SIGSEGV). Rule: a scripted drive marks the
+  card seen, and every wait in a preview tool has a deadline that writes why it stopped.
 
 ## 2026-12-17 — houses on town streets: classify the drops before blaming the width
 - The house-on-road rule took ~6 % of town houses. A per-house dump (road tags, drawn half, shoulder, distance, facade-to-facade gap

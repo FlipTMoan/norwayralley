@@ -53,6 +53,7 @@ namespace Rally.Gameplay
                 case "steerBtn": StepSteer(); break;   // GameController.Tilt.cs
                 case "debugBtn": Hud.DebugVisible = !Hud.DebugVisible; break;
                 case "qualityBtn": StepQuality(dir); break;   // GameController.Quality.cs
+                case "detailBtn": StepDetail(); break;   // GameController.PhoneBudget.cs: DETAIL RANGE
                 case "soundBtn": ToggleMute(); break;
                 case "wheelBtn": wheel.Relearn(); RallyLog.Info("wheel: learn the pedals again (settings)"); break;
                 case "wheelForceBtn": StepWheelForce(dir); break;   // GameController.WheelForce.cs
@@ -174,6 +175,7 @@ namespace Rally.Gameplay
             ShowSteerSetting();   // GameController.Tilt.cs
             Hud.SetSetting("debugBtn", $"DEBUG WINDOW: {(Hud.DebugVisible ? "ON" : "OFF")}", "F10 or F3");
             Hud.SetSetting("qualityBtn", $"QUALITY: {QualityLadder.Name(qualityLevel)}", QualityNote());
+            Hud.SetSetting("detailBtn", nearDetail ? "DETAIL RANGE: NEAR (1 KM)" : "DETAIL RANGE: FULL", DetailNote());
             Hud.SetSetting("soundBtn", $"SOUND: {(muted ? "OFF" : "ON")}", "M");
             Hud.SetSetting("wheelBtn", "STEERING WHEEL: LEARN PEDALS", wheel.Learnt != null ? "pedals learnt; press to learn them again (P)" : "press GAS, then BRAKE when the status line asks (P)");
             ShowWheelForceSetting();   // GameController.WheelForce.cs

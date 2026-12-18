@@ -29,23 +29,26 @@ namespace Rally.Tests.World
         [Test]
         public void HalfBudgetKeepsFarFewerCoarseTiles_StandingAndDriving()
         {
-            int full = LiveCoarse(1f, 7000f, double2.zero, 3), phone = LiveCoarse(GameController.PhoneScale, 7000f, double2.zero, 3);
+            int full = LiveCoarse(1f, 7000f, double2.zero, 3), phone = LiveCoarse(GameController.NearScale, 7000f, double2.zero, 3);
             Assert.Less(phone * 3, full, $"standing: phone {phone} vs full {full}");
-            int fullD = LiveCoarse(1f, 7000f, new double2(30, 0), 600), phoneD = LiveCoarse(GameController.PhoneScale, 7000f, new double2(30, 0), 600);
+            int fullD = LiveCoarse(1f, 7000f, new double2(30, 0), 600), phoneD = LiveCoarse(GameController.NearScale, 7000f, new double2(30, 0), 600);
             Assert.Less(phoneD * 2, fullD, $"driving: phone {phoneD} vs full {fullD}");
         }
 
         [Test]
-        public void BudgetReason()
+        public void DetailRangeChoice()
         {
             const string iphone = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0_1 like Mac OS X) AppleWebKit/605.1.15 CriOS/159.0 Mobile Safari/604.1";
             const string desktop = "Mozilla/5.0 (X11; Linux x86_64) Chrome/131.0 Safari/537.36";
-            Assert.AreEqual("iOS", GameController.PhoneBudgetReason("", iphone, true, false));
-            Assert.AreEqual("iOS", GameController.PhoneBudgetReason("", "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Safari", true, false), "iPad as a Mac");
-            Assert.IsNull(GameController.PhoneBudgetReason("", desktop, false, false));
-            Assert.AreEqual("the last start stopped", GameController.PhoneBudgetReason("", desktop, false, true));
-            Assert.AreEqual("link", GameController.PhoneBudgetReason("?drive=x&budget=phone", desktop, false, false));
-            Assert.IsNull(GameController.PhoneBudgetReason("?budget=full", iphone, true, true));
+            Assert.AreEqual((true, "iOS"), GameController.DetailFor("", iphone, true, false, null));
+            Assert.IsTrue(GameController.DetailFor("", "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Safari", true, false, null).near, "iPad as a Mac");
+            Assert.AreEqual((false, "default"), GameController.DetailFor("", desktop, false, false, null));
+            Assert.AreEqual((true, "the last start stopped"), GameController.DetailFor("", desktop, false, true, "full"), "a start that died is NEAR whatever was chosen");
+            Assert.AreEqual((true, "settings"), GameController.DetailFor("", desktop, false, false, "near"));
+            Assert.AreEqual((false, "settings"), GameController.DetailFor("", iphone, true, false, "full"));
+            Assert.AreEqual((true, "link"), GameController.DetailFor("?drive=x&detail=near", desktop, false, false, "full"));
+            Assert.AreEqual((false, "link"), GameController.DetailFor("?detail=full", iphone, true, true, null));
+            Assert.AreEqual((true, "link"), GameController.DetailFor("?budget=phone", desktop, false, false, null), "the older name");
         }
     }
 }

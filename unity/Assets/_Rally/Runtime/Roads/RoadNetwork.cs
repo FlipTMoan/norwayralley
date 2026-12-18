@@ -93,7 +93,9 @@ namespace Rally.Roads
     /// </summary>
     public sealed partial class RoadNetwork
     {
-        public const int RegionTiles = 3;
+        /// <summary>Coarse tiles per road region side: 3 (≈ 6 km), 1 (≈ 2 km) under DETAIL RANGE NEAR. Set once at the start, before any
+        /// region is asked for (GameController.PhoneBudget.cs); the road regions (RoadRegions.Tiles) follow it, and their cache keys hold the bounds.</summary>
+        public static int RegionTiles = 3;
         /// <summary>Raw arc length either side of a border point over which its pin is fitted (m).</summary>
         public const double PinWindow = 300;
         /// <summary>Grid cell (m) of the index of road segments that may pass under a tagged bridge.</summary>

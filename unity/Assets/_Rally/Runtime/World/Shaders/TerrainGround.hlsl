@@ -107,10 +107,98 @@ float GroundHeightMask(float2 wxz, out float found, out float mask)
     return hf;
 }
 
+// ---- The edge of the streamed world (DETAIL RANGE NEAR, tasks/plan_20261216_phone_memory.md) -------------------------------
+// Past the loaded coarse tiles the far terrain (Resources/Far/TerrainFar.shader, 163.84 m samples) draws the ground; at the border
+// the near ground stood up to ~12 m off it. Over _RallyEdgeBand metres next to a coarse tile that is not loaded, the ground (and
+// everything that reads GroundHeight, and roads, houses and solids by RallyEdgeShift) is blended to the far height as the far terrain
+// draws it (minus the earth's curvature from the camera), reaching it at the border. 0 = off (no far terrain). The car is never in
+// the band: loaded tiles reach >= 650 m round it (TileScheduler), so physics (CPU heights, colliders) is not blended.
+#define FAR_DIM 768.0   // FarTerrain.Dim
+TEXTURE2D(_FarHeights); SAMPLER(sampler_FarHeights);
+float4 _FarMap;         // world xz of the reference sample, its texel (FarTerrain.Render)
+float4 _FarBounds;      // world xz min / max of the valid samples
+float4 _FarLines;       // tree line (m), unused, curvature (1 - k) / 2R, sample spacing (m)
+float _RallyEdgeBand;
+
+float FarHeight(float2 wxz)
+{
+    float2 t = (wxz - _FarMap.xy) / _FarLines.w + _FarMap.zw;
+    return SAMPLE_TEXTURE2D_LOD(_FarHeights, sampler_FarHeights, (t + 0.5) / FAR_DIM, 0).r;
+}
+
+bool CoarseLoaded(int2 ij)
+{
+    int dim = (int)_CoarseWindow.w;
+    if (any(ij < 0) || any(ij >= dim)) return false;
+    return LOAD_TEXTURE2D_LOD(_CoarseSlices, ij, 0).r >= 0;
+}
+
+// 0 inside, rising to 1 at a side or corner of the loaded coarse tiles that borders one not loaded. CPU twin: PreviewEdge.EdgeWeight.
+float EdgeWeight(float2 wxz)
+{
+    float b = _RallyEdgeBand;
+    if (b <= 0) return 0;
+    float2 rel = wxz - _CoarseWindow.xy;
+    float s = _CoarseWindow.z;
+    int2 ij = (int2)floor(rel / s);
+    float2 local = rel - (float2)ij * s, hi = s - local;
+    if (min(min(local.x, local.y), min(hi.x, hi.y)) >= b) return 0;
+    int sx = local.x < b ? -1 : (hi.x < b ? 1 : 0), sy = local.y < b ? -1 : (hi.y < b ? 1 : 0);
+    float dx = sx < 0 ? local.x : hi.x, dy = sy < 0 ? local.y : hi.y;
+    float w = 0;
+    if (sx != 0 && !CoarseLoaded(ij + int2(sx, 0))) w = max(w, 1 - dx / b);
+    if (sy != 0 && !CoarseLoaded(ij + int2(0, sy))) w = max(w, 1 - dy / b);
+    if (sx != 0 && sy != 0 && !CoarseLoaded(ij + int2(sx, sy))) w = max(w, 1 - sqrt(dx * dx + dy * dy) / b);
+    return smoothstep(0, 1, saturate(w));
+}
+
+// The far terrain's drawn height at wxz (curvature from the camera), or false where it has no data.
+bool FarDrawn(float2 wxz, out float h)
+{
+    h = FarHeight(wxz);
+    if (any(wxz < _FarBounds.xy) || any(wxz > _FarBounds.zw) || h < -1000) return false;
+    float d = distance(wxz, _WorldSpaceCameraPos.xz);
+    h -= _FarLines.z * d * d;
+    return true;
+}
+
+// The drawn ground: the loaded tiles' height, blended to the far terrain at the edge (above).
+float EdgeBlend(float2 wxz, float h)
+{
+    float t = EdgeWeight(wxz);
+    float f;
+    if (t <= 0 || !FarDrawn(wxz, f)) return h;
+    return lerp(h, f, t);
+}
+
 float GroundHeight(float2 wxz, out float found)
 {
     float mask;
-    return GroundHeightMask(wxz, found, mask);
+    float h = GroundHeightMask(wxz, found, mask);
+    return found > 0.5 ? EdgeBlend(wxz, h) : h;
+}
+
+// Metres to add to a world position's height so a road, house or other solid built on the tiles' ground follows the drawn ground
+// at the edge (0 elsewhere): the same blend applied to the ground under it.
+float RallyEdgeShift(float2 wxz)
+{
+    if (EdgeWeight(wxz) <= 0) return 0;
+    float found, mask;
+    float h = GroundHeightMask(wxz, found, mask);
+    return found > 0.5 ? EdgeBlend(wxz, h) - h : 0;
+}
+
+// A road's drawn height at the edge: shifted with the ground, and pulled onto it (at most 0.1 m over) as the blend nears the border,
+// so a road on an embankment, in a cutting or on an uncarved stretch ends on the far terrain too. CPU twin: PreviewEdge.RoadDrawn.
+float RallyEdgeRoad(float2 wxz, float y)
+{
+    float t = EdgeWeight(wxz);
+    if (t <= 0) return y;
+    float found, mask;
+    float h = GroundHeightMask(wxz, found, mask);
+    if (found < 0.5) return y;
+    float b = EdgeBlend(wxz, h);
+    return lerp(y + (b - h), b + clamp(y - h, 0, 0.1), t);
 }
 
 // Ground layer weights of the coarse tile under a point (LandcoverSplat order: s0 = conifer floor, birch floor,

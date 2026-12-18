@@ -55,6 +55,7 @@ Shader "Rally/Tree"
     }
     HLSLINCLUDE
     #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+    #include "TerrainGround.hlsl"   // RallyEdgeShift: follows the ground's blend into the far terrain at the edge of the streamed world
     #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
     #include "AdditionalLights.hlsl"
     #include "SnowSeason.hlsl"
@@ -279,6 +280,7 @@ Shader "Rally/Tree"
         float fl = _Time.y * _WindSpeed * 3.1 + dot(v.positionOS, float3(1.7, 0.9, 1.3)) + pos.x * 0.37;
         local += float3(sin(fl), sin(fl * 1.3) * 0.5, cos(fl * 0.9)) * _Flutter * flex * scale * (0.5 + 0.5 * amp);
         positionWS = pos + local;
+        positionWS.y += RallyEdgeShift(pos.xz);
         normalWS = n;
         tangentWS = float4(tg, v.tangentOS.w);
     }

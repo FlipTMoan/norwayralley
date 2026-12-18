@@ -42,6 +42,10 @@ namespace Rally.Geo
         public const string FarGroup = "far";
         /// <summary>The glaciers on the far tiles' grid (bake/bake_farice.py, data/farice/&lt;I&gt;_&lt;J&gt;.gtdm, <see cref="FarIce"/>); keys are tiles.</summary>
         public const string FarIceGroup = "farice";
+        /// <summary>The lakes on the far tiles' grid (bake/bake_farwater.py, data/farwater/&lt;I&gt;_&lt;J&gt;.gtdm); keys are tiles.</summary>
+        public const string FarWaterGroup = "farwater";
+        /// <summary>Read <see cref="FarWaterGroup"/> into <see cref="FarIce"/> (negative = water): off until the data bundle holds it.</summary>
+        public static bool FarWaterOn = false;
         /// <summary>
         /// The official wildlife areas (bake/bake_wildlife.py, data/wildlife/areas.gtwa, <see cref="WildlifeAreas"/>): one Norway-wide
         /// file, its key "areas" is not a cell.
@@ -247,7 +251,7 @@ namespace Rally.Geo
                     foreach (var c in g.Arr("cells") ?? new List<object>()) if (c is string s) cells.Add(s);
                     m.Groups[kv.Key] = (layers, cells);
                     if (kv.Key == DemGroup && g.Get("complete") is bool done && done) m.DemComplete = true;
-                    if (kv.Key != FarGroup && kv.Key != FarIceGroup && kv.Key != WildlifeGroup) m.Covered.UnionWith(cells);   // far keys name 64 km tiles, wildlife a file: not cells
+                    if (kv.Key != FarGroup && kv.Key != FarIceGroup && kv.Key != FarWaterGroup && kv.Key != WildlifeGroup) m.Covered.UnionWith(cells);   // far keys name 64 km tiles, wildlife a file: not cells
                 }
             return m;
         }
@@ -461,22 +465,40 @@ namespace Rally.Geo
         /// </summary>
         public async Task<float[]> FarIce(long I, long J)
         {
+            var ice = await FarCover(FarIceGroup, I, J);
+            if (!FarWaterOn) return ice;
+            var water = await FarCover(FarWaterGroup, I, J);
+            return MergeFarCover(ice, water);
+        }
+
+        /// <summary>Glacier and lake cover in one channel (the far texture's G): the glacier share where there is one, else minus the water share.</summary>
+        public static float[] MergeFarCover(float[] ice, float[] water)
+        {
+            if (water == null) return ice;
+            var c = ice ?? new float[water.Length];
+            for (int k = 0; k < c.Length && k < water.Length; k++) if (c[k] <= 0) c[k] = -water[k];
+            return c;
+        }
+
+        /// <summary>A far-grid cover group's tile, 0..1 per sample; null where the tile is not listed or the file failed (logged once).</summary>
+        async Task<float[]> FarCover(string group, long I, long J)
+        {
             var m = await GetManifest();
-            string key = CellKey(I, J), path = FarIceGroup + "/" + key + ".gtdm";
-            if (m == null || !m.Groups.TryGetValue(FarIceGroup, out var g) || !g.cells.Contains(key)) return null;
+            string key = CellKey(I, J), path = group + "/" + key + ".gtdm";
+            if (m == null || !m.Groups.TryGetValue(group, out var g) || !g.cells.Contains(key)) return null;
             try
             {
                 var bytes = await Load(path, m.Built, false);
                 await ParseBudget.Take(bytes.Length * 4L);
                 var cell = new GtdmCell(bytes);
-                if (cell.N != FarSamples) throw new InvalidDataException($"far ice tile n {cell.N}, expected {FarSamples}");
+                if (cell.N != FarSamples) throw new InvalidDataException($"far {group} tile n {cell.N}, expected {FarSamples}");
                 var h = cell.Heights;
                 for (int k = 0; k < h.Length; k++) h[k] = Math.Min(Math.Max(h[k] / 100f, 0f), 1f);   // percent
                 return h;
             }
             catch (Exception e)
             {
-                if (state.Failed.Add(path)) RallyLog.Info($"bundle: {path} unusable ({e.Message}); no far glaciers there");
+                if (state.Failed.Add(path)) RallyLog.Info($"bundle: {path} unusable ({e.Message}); no far {group} there");
                 return null;
             }
         }

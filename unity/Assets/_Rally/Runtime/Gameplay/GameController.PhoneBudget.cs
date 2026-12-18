@@ -6,52 +6,84 @@ using Rally.World;
 namespace Rally.Gameplay
 {
     /// <summary>
-    /// Phone memory budget (owner's iPhone 2026-12-16: iOS killed the tab at "Fetching terrain"). The full world keeps every
-    /// coarse tile out to 7 km alive, with its houses, forest and roads: the wasm heap passed 1–2.5 GB in a minute at the start.
-    /// On iPhone / iPad, after a start that died (the template sets <c>rally.safeStart</c>) or with <c>&amp;budget=phone</c>, the
-    /// tile rings shrink to <see cref="PhoneScale"/> (TileScheduler.Budget), idle road networks are not kept and signs are drawn
-    /// to 400 m. Measured 2026-12-16 (Oslo start, headless iPhone emulation): wasm heap ~2.0–2.2 GB with it vs ~2.3–2.6 GB without;
-    /// not enough for an iPhone, the bulk is the road network's managed data and the town's sign, road and house meshes.
-    /// <c>&amp;budget=full</c> turns it off.
+    /// SETTINGS > DETAIL RANGE: NEAR (1 KM) / FULL (owner 2026-12-17, tasks/plan_20261216_phone_memory.md). The full world keeps
+    /// every coarse tile out to 7 km with its roads, houses, signs, lights and scenery: at the Oslo start the wasm heap passed
+    /// 1.3–3.5 GB and iOS killed the tab. NEAR keeps the streamed tiles (and with them every road, house, sign, light, pole,
+    /// barrier, boat and scenery object) to ~0.65 km round the car and the view ring to ~1.05 km, ~0.4 km further ahead at speed (TileScheduler.Budget
+    /// = <see cref="NearScale"/>); past them the far terrain (FarTerrain: heights, colour by height, slope and latitude, fog) and the
+    /// sea plane go on to the full view distance. NEAR also keeps fewer road regions and map cells, no idle road network, sign
+    /// meshes only within 250 m. FULL is the desktop world. Default: NEAR on iPhone / iPad and after a start that died (the
+    /// template's <c>rally.safeStart</c>), FULL elsewhere; a choice in SETTINGS is kept (<c>rally.detail</c>), a link's
+    /// <c>&amp;detail=near|full</c> wins for that visit (<c>&amp;budget=phone|full</c>, the older name, too). A start that died
+    /// is NEAR whatever was chosen. Switching applies at once: the rings shrink (far tiles dropped) or grow (loaded).
     /// </summary>
     public sealed partial class GameController
     {
-        public const float PhoneScale = 0.25f;
+        public const float NearScale = 0.15f;
+        /// <summary>NEAR: coarse tiles per road region side (RoadNetwork.RegionTiles).</summary>
+        public const int NearRegionTiles = 1;
+        /// <summary>NEAR: managed MB the streaming may allocate per frame (WorkBudget.FrameAllocBytes).</summary>
+        public const long NearFrameAllocMB = 6;
         /// <summary>Signs drawn out to 400 m instead of 1 km (a town tile holds 3 000–7 000 plates, ~40 k vertices per 128).</summary>
         const double SignScale = 0.4;
-        /// <summary>Phones: only sign chunks (up to 128 posts) centred within this of the car get a mesh (SignLayer.ChunkRadius).</summary>
+        /// <summary>NEAR: only sign chunks (up to 128 posts) centred within this of the car get a mesh (SignLayer.ChunkRadius).</summary>
         const double SignChunkRadius = 250;
-        bool phoneBudget, safeStart;
+        const string DetailKey = "rally.detail";
+        bool nearDetail, safeStart, safeSaid;
 
-        /// <summary>Why the budget is on for this visit, or null: pure, for tests.</summary>
-        public static string PhoneBudgetReason(string query, string userAgent, bool touch, bool safe)
+        /// <summary>NEAR or not for this visit and why: pure, for tests. <paramref name="stored"/>: the SETTINGS choice ("near" / "full" / null).</summary>
+        public static (bool near, string why) DetailFor(string query, string userAgent, bool touch, bool safe, string stored)
         {
             query ??= ""; userAgent ??= "";
-            if (query.Contains("budget=full")) return null;
-            if (query.Contains("budget=phone")) return "link";
-            if (safe) return "the last start stopped";
-            if (userAgent.Contains("iPhone") || userAgent.Contains("iPad") || userAgent.Contains("iPod") || (userAgent.Contains("Macintosh") && touch)) return "iOS";
-            return null;
+            if (query.Contains("detail=full") || query.Contains("budget=full")) return (false, "link");
+            if (query.Contains("detail=near") || query.Contains("budget=phone")) return (true, "link");
+            if (safe) return (true, "the last start stopped");
+            if (stored == "near") return (true, "settings");
+            if (stored == "full") return (false, "settings");
+            if (userAgent.Contains("iPhone") || userAgent.Contains("iPad") || userAgent.Contains("iPod") || (userAgent.Contains("Macintosh") && touch)) return (true, "iOS");
+            return (false, "default");
         }
 
         void ChoosePhoneBudget(string query)
         {
             safeStart = BrowserDom.LocalGet("rally.safeStart") == "1";
             string ua = BrowserDom.PageInfo().Split('\t') is var p && p.Length > 2 ? p[2] : "";
-            string why = PhoneBudgetReason(query, ua, BrowserDom.TouchUi(), safeStart);
-            phoneBudget = why != null;
-            if (phoneBudget) RallyLog.Info($"memory: phone budget on ({why}): terrain rings at {PhoneScale:0.00}×");
+            var (near, why) = DetailFor(query, ua, BrowserDom.TouchUi(), safeStart, BrowserDom.LocalGet(DetailKey));
+            nearDetail = near;
+            // NEAR: road regions of 1 coarse tile (≈ 2 km) instead of 3 (≈ 6 km): the start decodes and builds ~1/4 of the roads
+            // (the wasm heap keeps that peak). Set once here, before any region; a switch in SETTINGS takes it at the next start.
+            RoadNetwork.RegionTiles = near ? NearRegionTiles : 3;
+            RallyLog.Info($"detail range: {(near ? "NEAR" : "FULL")} ({why}), road regions {RoadNetwork.RegionTiles} tiles");
         }
 
         void ApplyPhoneBudget()
         {
-            if (world != null) world.Scheduler.Budget = phoneBudget ? PhoneScale : 1f;
-            if (roads != null) roads.KeepIdle = phoneBudget ? 0 : RoadGraph.KeepNetworks;
-            if (signs != null) { signs.RadiusScale = phoneBudget ? SignScale : 1; signs.ChunkRadius = phoneBudget ? SignChunkRadius : 0; }
-            RibbonMesh.KeepScratch = phoneBudget ? 0 : 2;
-            BundleSource.CellsKept = phoneBudget ? 8 : BundleSource.MaxCells;
-            if (roadRegions != null) roadRegions.KeepRegions = phoneBudget ? 6 : RoadRegions.Keep;
-            if (safeStart) Say("SAFE START: THE LAST START STOPPED, SO LESS OF THE WORLD IS LOADED", 10f);
+            if (world != null) world.Scheduler.Budget = nearDetail ? NearScale : 1f;
+            if (roads != null) roads.KeepIdle = nearDetail ? 0 : RoadGraph.KeepNetworks;
+            if (signs != null) { signs.RadiusScale = nearDetail ? SignScale : 1; signs.ChunkRadius = nearDetail ? SignChunkRadius : 0; }
+            RibbonMesh.KeepScratch = nearDetail ? 1 : 2;   // NEAR: one scratch reused by one build at a time (not a new one grown per tile)
+            RibbonMesh.MaxActiveBuilds = nearDetail ? 1 : 0;
+            // NEAR: at most this much managed garbage per frame from the streaming (WorkBudget.FrameAllocBytes; the start's heap peak).
+            WorkBudget.HeapUsed = UnityEngine.Profiling.Profiler.GetMonoUsedSizeLong;
+            WorkBudget.FrameAllocBytes = nearDetail ? NearFrameAllocMB << 20 : 0;
+            BundleSource.CellsKept = nearDetail ? 8 : BundleSource.MaxCells;
+            if (roadRegions != null) roadRegions.KeepRegions = nearDetail ? (RoadRegions.Tiles == 1 ? 16 : 6) : RoadRegions.Keep;
+            if (safeStart && !safeSaid) { safeSaid = true; Say("SAFE START: THE LAST START STOPPED, SO DETAIL RANGE IS NEAR", 10f); }
         }
+
+        /// <summary>SETTINGS > DETAIL RANGE: kept in localStorage, applied at once (signs built again in the new mode).</summary>
+        void StepDetail()
+        {
+            nearDetail = !nearDetail;
+            BrowserDom.LocalSet(DetailKey, nearDetail ? "near" : "full");
+            signs?.DropAll();
+            ApplyPhoneBudget();
+            RallyLog.Info($"detail range: {(nearDetail ? "NEAR" : "FULL")} (settings)");
+            Say(nearDetail ? "DETAIL RANGE: NEAR - ROADS, HOUSES AND SIGNS WITHIN ABOUT 1 KM" : "DETAIL RANGE: FULL - LOADING THE WORLD OUT TO THE HORIZON", 4f);
+        }
+
+        string DetailNote() => nearDetail
+            ? "roads, houses, signs and scenery within ~1 km (further ahead at speed); terrain and sea to the horizon. Less memory: phones"
+            : "everything out to the horizon (up to 7 km). Needs much more memory";
     }
 }

@@ -115,6 +115,7 @@ namespace Rally.Editor
             if (float.TryParse(Arg(args, "-previewBudgetMs"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var budgetMs)) WorkBudget.BaseMs = WorkBudget.FrameMs = budgetMs;   // A/B of the streaming budget (inf: no slicing)
             seamSpotsFile = Arg(args, "-previewSeamSpots");
             driveSecs = float.TryParse(Arg(args, "-previewDrive"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var ds) ? ds : 0f;
+            if (float.TryParse(Arg(args, "-previewDriveDeadline"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var dd)) driveDeadline = dd;   // s waiting for the drive to start
             driveKmh = float.TryParse(Arg(args, "-previewDriveKmh"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var dk) ? dk : 70f;
             StreamArgs(args);
             HairpinArgs(args);
@@ -179,6 +180,8 @@ namespace Rally.Editor
                         if (allSurvey) { AllStep1(); step = 50; return; }   // -previewAll: every survey, one summary (PreviewAll.cs)
                         if (tunnelRadius > 0) { TunnelAudit(); if (crossingRadius <= 0 && lookSpots == null && poseSpec == null && carAtSpec == null) { Finish(0); return; } }   // -previewTunnels (PreviewTunnels.cs)
                         else if (solidRadius > 0 || dupeRadius > 0) { ObjectAudits(); if (lookSpots == null && poseSpec == null && carAtSpec == null) { Finish(0); return; } }   // -previewSolids / -previewDupes
+                        if (kerbSurvey) { KerbAudit(); if (!edgeSurvey && !floatSurvey && !boatSurvey && !pitSurvey && lookSpots == null && poseSpec == null && carAtSpec == null) { Finish(0); return; } }   // -previewKerbs (PreviewKerbs.cs)
+                        if (edgeSurvey) { EdgeAudit(); if (!floatSurvey && !boatSurvey && !pitSurvey && lookSpots == null && poseSpec == null && carAtSpec == null) { Finish(0); return; } }   // -previewEdge (PreviewEdge.cs)
                         if (floatSurvey) { FloatAudit(); if (!pitSurvey && lookSpots == null && poseSpec == null && carAtSpec == null) { Finish(0); return; } }   // -previewFloat
                         if (windowSurvey) { WindowAudit(); if (!boatSurvey && !pitSurvey && lookSpots == null && poseSpec == null && carAtSpec == null) { Finish(0); return; } }   // -previewWindows
                         if (boatSurvey) { BoatAudit(); if (lookSpots == null && poseSpec == null && carAtSpec == null) { Finish(0); return; } }   // -previewBoats
@@ -312,12 +315,27 @@ namespace Rally.Editor
                         var carc = UnityEngine.Object.FindAnyObjectByType<Rally.Vehicle.CarController>();
                         carc.Driver = new Rally.Vehicle.ScriptedDriver { TargetKmh = driveKmh };
                         if (glide) { glideCar = carc; glideS = -1; glideDir = math.normalizesafe(((float3)carc.transform.forward).xz); HookGlide(true); }
+                        // The first-drive welcome card pauses the game (HudController: like HELP) until a key closes it: a scripted drive
+                        // in a fresh editor profile never got past the countdown (rural render, 2026-12-17/18). Seen already.
+                        Rally.Geo.BrowserDom.LocalSet(WelcomeCard.StorageKey, "1");
                         game.StartEngine();
                         cam.targetTexture = benchRt;
+                        driveWaitUntil = now + driveDeadline; Application.logMessageReceived += NoteTerrainWait;
                         step = 11;
                         return;
                     case 11:   // wait for the countdown, then 60 s of driving
-                        if (game.Phase != Phase.Racing) return;
+                        if (game.Phase != Phase.Racing)
+                        {
+                            // -previewDriveDeadline (default 600 s): a drive that never starts (an outside elevation service failing, 2026-12-17)
+                            // ends with a reason in bench.txt and a non-zero exit instead of hanging until the caller's timeout kills Unity.
+                            if (now < driveWaitUntil) return;
+                            File.AppendAllText(Path.Combine(outDir, "bench.txt"), $"aborted: the drive never started after {driveDeadline:0} s (phase {game.Phase}; last terrain wait: {lastTerrainWait ?? "none logged"})\n");
+                            Debug.Log($"PreviewShots: drive aborted, never started after {driveDeadline:0} s (phase {game.Phase}; {lastTerrainWait})");
+                            Application.logMessageReceived -= NoteTerrainWait;
+                            Finish(3);
+                            return;
+                        }
+                        Application.logMessageReceived -= NoteTerrainWait;
                         benchName = "drive_60s"; benchArmAt = now; benchArmed = false;
                         waitUntil = now + (driveSecs > 0 ? driveSecs : 60.0);
                         step = 12;
@@ -1115,6 +1133,14 @@ namespace Rally.Editor
         }
 
         static void Fail(string why) { Debug.LogError("PreviewShots: " + why); Finish(1); }
+
+        static double driveWaitUntil;
+        static float driveDeadline = 600f;
+        static string lastTerrainWait;
+        static void NoteTerrainWait(string msg, string stack, LogType type)
+        {
+            if (msg.Contains("DTM paused") || msg.Contains("waiting for terrain")) lastTerrainWait = msg.Length > 200 ? msg.Substring(0, 200) : msg;
+        }
 
         static void Finish(int code)
         {

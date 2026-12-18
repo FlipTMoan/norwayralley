@@ -33,6 +33,9 @@ namespace Rally.World
         public const float Reach = Dim / 2 * Spacing - MoveM;
         /// <summary>The camera's far clip while the far terrain draws (was 12 km).</summary>
         public const float FarClip = 64000f;
+        /// <summary>Metres over which the loaded ground, roads and solids blend into the far terrain next to a coarse tile not loaded
+        /// (TerrainGround.hlsl EdgeBlend; the NEAR edge, 2026-12-17).</summary>
+        public const float EdgeBand = 100f;
         /// <summary>Decoded tiles kept (643 kB each: height and glacier cover as half floats): a window touches at most 3 × 3.</summary>
         public const int MaxTiles = 12;
         /// <summary>Height of a sample with no data (abroad, a failed tile, not loaded yet); the shader clips below −1000 m.</summary>
@@ -43,7 +46,7 @@ namespace Rally.World
         static readonly ushort Missing = Mathf.FloatToHalf(MissingHeight);
         static readonly int HeightsId = Shader.PropertyToID("_FarHeights"), MapId = Shader.PropertyToID("_FarMap"),
             BoundsId = Shader.PropertyToID("_FarBounds"), NearId = Shader.PropertyToID("_FarNear"), LinesId = Shader.PropertyToID("_FarLines"),
-            HeightFogId = Shader.PropertyToID("_HeightFog"), HeightFogBaseId = Shader.PropertyToID("_HeightFogBase");
+            EdgeBandId = Shader.PropertyToID("_RallyEdgeBand"), HeightFogId = Shader.PropertyToID("_HeightFog"), HeightFogBaseId = Shader.PropertyToID("_HeightFogBase");
 
         readonly Func<long, long, Task<float[]>> source, ice;
         readonly Task<bool> available;
@@ -137,6 +140,24 @@ namespace Rally.World
                 d[2 * k + 1] = ice != null && ice.Length == h.Length ? Mathf.FloatToHalf(ice[k]) : (ushort)0;
             }
             return d;
+        }
+
+        /// <summary>The far height at (E, N) as the shader draws it before the curvature drop (bilinear over the decoded tile); NaN where the tile
+        /// is not decoded or has no data. For surveys (the NEAR edge, PreviewEdge.cs).</summary>
+        public float HeightAt(double e, double n)
+        {
+            double gx = e / Spacing, gy = n / Spacing;
+            long x0 = (long)Math.Floor(gx), y0 = (long)Math.Floor(gy);
+            float fx = (float)(gx - x0), fy = (float)(gy - y0);
+            float S(long x, long y)
+            {
+                var t = new int2((int)Math.Floor(x / (double)TileSpan), (int)Math.Floor(y / (double)TileSpan));
+                if (!decoded.TryGetValue(t, out var d)) return float.NaN;
+                int c = (int)(x - (long)t.x * TileSpan), r = (int)(y - (long)t.y * TileSpan);
+                float h = Mathf.HalfToFloat(d[2 * (r * (TileSpan + 1) + c)]);
+                return h < -1000f ? float.NaN : h;
+            }
+            return math.lerp(math.lerp(S(x0, y0), S(x0 + 1, y0), fx), math.lerp(S(x0, y0 + 1), S(x0 + 1, y0 + 1), fx), fy);
         }
 
         /// <summary>Metres the earth's surface (with refraction) falls below the tangent plane at <paramref name="d"/> metres.</summary>
@@ -262,6 +283,12 @@ namespace Rally.World
             }
             else material.SetVector(NearId, new Vector4(1, 1, -1, -1));
             material.SetVector(LinesId, new Vector4(LandcoverSplat.TreeLine(latitude) + treeLineOffset, 0f, (1f - Refraction) / (2f * EarthRadius), Spacing));
+            // The near ground's edge blend (TerrainGround.hlsl EdgeBlend, RallyEdgeShift) reads the far heights as globals.
+            Shader.SetGlobalTexture(HeightsId, heights);
+            Shader.SetGlobalVector(MapId, new Vector4(w0.x, w0.y, Texel(b0.x), Texel(b0.y)));
+            Shader.SetGlobalVector(BoundsId, new Vector4(w0.x, w0.y, w1.x, w1.y));
+            Shader.SetGlobalVector(LinesId, new Vector4(0f, 0f, (1f - Refraction) / (2f * EarthRadius), Spacing));
+            Shader.SetGlobalFloat(EdgeBandId, EdgeBand);
             if (terrain != null)
             {
                 if (terrain.HasProperty(HeightFogId)) material.SetColor(HeightFogId, terrain.GetColor(HeightFogId));
@@ -273,6 +300,7 @@ namespace Rally.World
         public void Dispose()
         {
             disposed = true; FarView.Active = false;
+            Shader.SetGlobalFloat(EdgeBandId, 0f);   // no edge blend without far heights
             if (clipCamera != null) clipCamera.farClipPlane = clipBefore;
             mesh.Dispose();
             if (texels.IsCreated) texels.Dispose();

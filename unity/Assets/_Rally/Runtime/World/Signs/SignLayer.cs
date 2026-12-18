@@ -319,6 +319,9 @@ namespace Rally.World
             }
         }
 
+        /// <summary>Every tile's faces, meshes and colliders dropped (DETAIL RANGE switched): built again in the new mode.</summary>
+        public void DropAll() { foreach (var t in tiles.Values) if (t.Acquired) Drop(t); }
+
         /// <summary>Builds every tile in range now (tests, the preview tool).</summary>
         public void BuildAll(Utm33 car)
         {

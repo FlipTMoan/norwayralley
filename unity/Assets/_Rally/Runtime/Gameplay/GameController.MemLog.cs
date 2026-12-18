@@ -192,6 +192,17 @@ namespace Rally.Gameplay
         void MemLogTick()
         {
             if (!memLog || Time.unscaledTime < nextMemLog) return;
+            // The first 40 s every 2 s with the managed bytes allocated per FrameProbe section (where the start's heap peak comes from).
+            if (Time.unscaledTime < 40f && FrameProbe.AllocBytes == null) { FrameProbe.AllocBytes = Profiler.GetMonoUsedSizeLong; if (!FrameProbe.Enabled) FrameProbe.Begin(); }
+            if (Time.unscaledTime >= 40f) FrameProbe.AllocBytes = null;
+            if (Time.unscaledTime < 40f)
+            {
+                nextMemLog = Time.unscaledTime + 2f;
+                var secs = FrameProbe.Allocated.OrderByDescending(kv => kv.Value).Take(10).Select(kv => $"{kv.Key}:{kv.Value >> 20}MB");
+                RallyLog.Info($"mem2: t {Time.unscaledTime:0} mono {Profiler.GetMonoUsedSizeLong() >> 20}/{Profiler.GetMonoHeapSizeLong() >> 20} MB wasm {BrowserDom.HeapBytes() / 1048576:0} MB | {string.Join(" ", secs)}");
+                FrameProbe.Allocated.Clear();
+                return;
+            }
             nextMemLog = Time.unscaledTime + 10f;
             var meshes = Resources.FindObjectsOfTypeAll<Mesh>();
             long verts = 0; foreach (var m in meshes) verts += m.vertexCount;

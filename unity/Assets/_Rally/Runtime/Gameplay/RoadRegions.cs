@@ -21,7 +21,7 @@ namespace Rally.Gameplay
     /// </summary>
     public sealed class RoadRegions
     {
-        public const int Tiles = 3;
+        public static int Tiles => RoadNetwork.RegionTiles;
         /// <summary>Parsed regions kept in memory (the cache keeps every answer): the 3 × 3 regions around the car and a few more.</summary>
         public const int Keep = 16;
         /// <summary>Regions kept: <see cref="Keep"/>, fewer under the phone memory budget (GameController.PhoneBudget.cs).</summary>

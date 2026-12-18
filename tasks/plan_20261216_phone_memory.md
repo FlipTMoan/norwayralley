@@ -84,3 +84,11 @@ the firmer number: NEAR 574 → 522 MB, FULL 924 → 846 MB. wasm heap at 2 min:
 sets it (item 1 of the research note). Desktop start view identical (roadarrays/dk_*). EditMode 1376/1376.
 Still in the graph: junction patch triangles (TriP double2 + Tri int, FULL 75 MB: float2 offsets from At would halve TriP), links
 (FULL 35 MB, the back link is a reversed copy of the forward one), NetPiece Heights as double (6.5 MB).
+
+Round 10 (2026-12-18): HEAD's town kerbs (5cec15f) took NEAR Oslo to 1664 MB (Kerbs 4.7 M vertices, 114 MB: three separate
+quads per 1 m piece and side, 24 vertices a street metre). KerbMesh now draws each side's stretch as one strip (station per 5 m
+sample + opening ends, 6 shared vertices), no CPU copy (UploadMeshData): 538 k vertices / 19-20 MB, heap 986 MB (build31),
+1114-1128 MB (build35, later HEAD). Openings test every other way (not only the nearest) at a piece's middle and 0.1 m from its
+ends, and the lower way id draws a kerb two streets share. -previewKerbs: on a road 0 m, duplicates 0 m, gaps 167 (single open
+metres), 1.4 vertices a kerb metre. Edge survey after RallyEdgeRoad: road ends off 0, steps 0, holes 0. EditMode 1437 (1436 + 1
+skipped). Rural render hang: the first-drive welcome card paused the scripted drive (now marked seen; -previewDriveDeadline).

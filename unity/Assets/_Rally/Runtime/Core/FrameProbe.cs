@@ -40,13 +40,33 @@ namespace Rally.Core
         public static void Begin() { Enabled = true; Frames.Clear(); Work.Clear(); Spikes.Clear(); Totals.Clear(); sections = 0; gcCount = GC.CollectionCount(0); }
         public static void End() => Enabled = false;
 
-        public static long Start() => Enabled ? Stopwatch.GetTimestamp() : 0;
+        public static long Start()
+        {
+            if (!Enabled) return 0;
+            long t = Stopwatch.GetTimestamp();
+            if (AllocBytes != null) allocAt[t] = AllocBytes();
+            return t;
+        }
+
+        /// <summary><c>&amp;memlog</c>: also count the managed bytes each section allocates (<see cref="Allocated"/>), to find what makes the start's heap peak.</summary>
+        public static bool TrackAlloc => AllocBytes != null;
+        /// <summary>The managed heap in use (Profiler.GetMonoUsedSizeLong; the WebGL player collects only between frames, so its growth
+        /// within a synchronous section is what the section allocated); null = off.</summary>
+        public static Func<long> AllocBytes;
+        /// <summary>Managed bytes allocated per section since it was last cleared (sections nest: a '.name' is inside another).</summary>
+        public static readonly Dictionary<string, long> Allocated = new Dictionary<string, long>();
+        static readonly Dictionary<long, long> allocAt = new Dictionary<long, long>();
 
         /// <summary>Add the time since <paramref name="t0"/> to the section <paramref name="name"/> of this frame (a literal: compared by reference).</summary>
         public static void Stop(string name, long t0)
         {
             if (!Enabled || t0 == 0) return;
             double ms = (Stopwatch.GetTimestamp() - t0) * tickMs;
+            if (TrackAlloc && allocAt.TryGetValue(t0, out var a0))
+            {
+                allocAt.Remove(t0);
+                Allocated.TryGetValue(name, out var al); Allocated[name] = al + Math.Max(0, AllocBytes() - a0);
+            }
             Totals.TryGetValue(name, out var tot); Totals[name] = (tot.ms + ms, tot.calls + 1);
             for (int i = 0; i < sections; i++)
                 if ((object)names[i] == name) { sectionMs[i] += ms; calls[i]++; return; }

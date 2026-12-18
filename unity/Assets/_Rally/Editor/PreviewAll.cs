@@ -30,6 +30,11 @@ namespace Rally.Editor
         static void AllArgs(string[] args)
         {
             allSurvey = Array.IndexOf(args, "-previewAll") >= 0;
+            edgeSurvey = allSurvey || Array.IndexOf(args, "-previewEdge") >= 0;   // PreviewEdge.cs: the NEAR edge (2026-12-17)
+            edgeOff = Array.IndexOf(args, "-previewEdgeOff") >= 0;
+            kerbSurvey = allSurvey || Array.IndexOf(args, "-previewKerbs") >= 0;   // PreviewKerbs.cs (2026-12-18)
+            if (kerbSurvey) Rally.Roads.KerbMesh.Record = new List<(long, int, List<Unity.Mathematics.double2>)>();
+            Rally.Roads.KerbMesh.Legacy = Array.IndexOf(args, "-previewKerbsOld") >= 0;   // the 2026-12-17 kerb build, for before/after
             tunnelRadius = allSurvey ? 2500f : RadiusArg(args, "-previewTunnels", 2500f);
             solidRadius = allSurvey ? 1000f : RadiusArg(args, "-previewSolids", 1000f);
             dupeRadius = allSurvey ? 1500f : RadiusArg(args, "-previewDupes", 1500f);
@@ -53,6 +58,8 @@ namespace Rally.Editor
             Try("float", FloatAudit);
             Try("boats", BoatAudit);
             Try("pits", PitAudit);
+            Try("edge", EdgeAudit);
+            Try("kerbs", KerbAudit);
         }
 
         /// <summary>-previewAll, once the overlays are in: signals and asphalt, then DIR/summary.txt.</summary>
@@ -102,6 +109,8 @@ namespace Rally.Editor
                 foreach (Match m in Regex.Matches(t, @"^# count (.+?): (\d+)", RegexOptions.Multiline)) Row(survey, m.Groups[1].Value, m.Groups[2].Value);
             }
             Pick("pits", Read("pits.txt"), ("holes", @"holes (\d+)"), ("pits", @", pits (\d+)"), ("trenches", @"\(trenches\): (\d+)"), ("water over roads", @"water over roads: (\d+)"));
+            Pick("kerbs", Read("kerbs.txt"), ("on a road (m)", @"on a road (\d+) m"), ("duplicates (m)", @"duplicates (\d+) m"), ("gaps", @"gaps (\d+)"));
+            Pick("edge", Read("edge.txt"), ("road ends off the far terrain", @"road ends off the far terrain \(> [^)]*\) (\d+)"), ("holes", @"holes \(no far height\) (\d+)"));
             Pick("float", Read("float.txt"), ("floating houses", @"floating (\d+)"), ("houses on a road's flat band", @"flat band (\d+)"));
             Pick("boats", Read("boats.txt"), ("survey", @"survey: (.*)"), ("harbours over capacity", @"over capacity: (\d+)"));
             Pick("signals", Read("signals.txt"), ("crowded poles", @"crowded poles \([^)]*\) (\d+)"), ("repeated heads", @"repeated heads (\d+)"),

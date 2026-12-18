@@ -23,6 +23,7 @@ Shader "Rally/House"
     Properties { }
     HLSLINCLUDE
     #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+    #include "../../Shaders/TerrainGround.hlsl"   // RallyEdgeShift: follows the ground's blend into the far terrain at the edge of the streamed world
     #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
     struct Attributes { float4 positionOS : POSITION; float3 normalOS : NORMAL; float4 color : COLOR; float2 uv : TEXCOORD0; float4 uv1 : TEXCOORD1; float4 uv2 : TEXCOORD2; };
     struct Varyings { float4 positionCS : SV_POSITION; float3 positionWS : TEXCOORD0; float3 normalWS : TEXCOORD1; float4 color : COLOR; float2 uv : TEXCOORD2; float4 p1 : TEXCOORD3; float4 p2 : TEXCOORD4; };
@@ -30,6 +31,7 @@ Shader "Rally/House"
     {
         Varyings o;
         o.positionWS = TransformObjectToWorld(v.positionOS.xyz);
+        o.positionWS.y += RallyEdgeShift(o.positionWS.xz);
         o.positionCS = TransformWorldToHClip(o.positionWS);
         o.normalWS = TransformObjectToWorldNormal(v.normalOS);
         o.color = v.color; o.uv = v.uv; o.p1 = v.uv1; o.p2 = v.uv2;

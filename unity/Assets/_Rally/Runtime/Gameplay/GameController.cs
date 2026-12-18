@@ -1086,7 +1086,8 @@ namespace Rally.Gameplay
             if (lines == null || roads == null) return;
             var mesh = KerbMesh.Build(lines, key.Origin, key.Bounds, (p, way) => KerbMesh.OpenAt(roads, roads, p, way), out float metres);
             if (mesh == null) return;
-            RallyLog.Info(FormattableString.Invariant($"overlay: {key} kerbs: {metres:0} m of town street"));
+            mesh.UploadMeshData(true);   // drawn only (no collider, nothing reads it back): no CPU copy kept
+            RallyLog.Info(FormattableString.Invariant($"overlay: {key} kerbs: {metres:0} m of town street, {mesh.vertexCount} vertices"));
             var go = new GameObject("Kerbs");
             go.transform.SetParent(ribbon.transform, false);
             go.AddComponent<MeshFilter>().sharedMesh = mesh;
