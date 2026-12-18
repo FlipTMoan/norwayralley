@@ -2630,25 +2630,42 @@ namespace Rally.Gameplay
         /// <summary>Friends panel: open a room; the code is shown in the status line.</summary>
         public async void HostRoom()
         {
+            Session s = null;
             try
             {
                 NewSession(true);
-                string code = await session.Host();
+                s = session;
+                ShowRoom("");
+                string code = await s.Host();
                 Say($"ROOM {code}", 10f);
-                ShowRoom($"Room {code}: friends press JOIN with this code");
             }
-            catch (Exception e) { Say(e.Message, 6f); }
+            catch (Exception e) { RoomFailed(s, e.Message); }
         }
 
         /// <summary>Friends panel: join a room by its 4-letter code; the grid slot moves the car back on the start line.</summary>
         public async void JoinRoom(string code)
         {
+            Session s = null;
             try
             {
                 NewSession(false);
-                await session.Join(code);
+                s = session;
+                ShowRoom("");
+                await s.Join(code);
             }
-            catch (Exception e) { Say(e.Message, 6f); }
+            catch (Exception e) { RoomFailed(s, e.Message); }
+        }
+
+        /// <summary>
+        /// HOST or JOIN failed: the reason on the status line and in the TEAM popup, and a session that never got a room is closed
+        /// (no TEAM 1, no code for a room that does not exist; 2026-12-18). Nothing when the player left or started another meanwhile.
+        /// </summary>
+        void RoomFailed(Session s, string why)
+        {
+            if (s != null && (s != session || s.Closed)) return;
+            if (s != null && (s.IsHost ? string.IsNullOrEmpty(s.Code) : TeamStatus.StateOf(s) == RoomState.Joining)) s.Close();
+            ShowRoom(why);
+            Say(why, 6f);
         }
 
         void NewSession(bool host)

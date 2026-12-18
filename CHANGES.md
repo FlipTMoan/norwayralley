@@ -5,6 +5,32 @@ _Updated 2026-12-17 (Unity: TEAM — a TEAM button between SETTINGS and SHARE op
 
 
 
+## 2026-12-18 — Unity: room UI tidied, a QR code to join a room
+
+- Owner: "Tidy up the room interface, but add a QR code for easy joining". Audit and plan: `tasks/plan_20261218_room_ui.md`.
+- In a room the TEAM popup shows a join card to everyone, host and guests: a QR code of the room's join link, the code, the
+  link as text, COPY CODE and COPY LINK. A friend scans it with a phone camera and joins. The QR code is made in the game by
+  a small encoder written for it (`Core/QrCode.cs`, error correction M, quiet zone): the link never goes to a web service.
+  One 6.7 KB texture, made when the popup opens and freed when it closes.
+- COPY LINK now copies the join link: the game's page and `?room=CODE`, nothing else. Before, it was the SHARE link, with the
+  stage, where the car stood and the sharer's car and settings (a guest drove the host's car for that visit). SHARE is
+  unchanged. A join link does not ask the browser for the position (the room brings the stage).
+- A JOIN that finds no room now says why in the popup and leaves no room behind. Before, the game stayed "in" a room of one
+  (TEAM 1, COPY CODE for a code that did not exist) until LEAVE ROOM.
+- LEAVE ROOM gives a guest its own time and weather back (from the two-browser test: a guest with its own CLEAR stayed in the
+  host's FOG after leaving). The guest's own TIME choice, WEATHER choice, forecast and forced extras are kept when the host's
+  first sky arrives and restored however the room ends.
+- Leaving a room no longer makes PeerJS reconnect (`WebSocket … id=null … 400` 4 s after LEAVE ROOM): the peer is forgotten
+  before it is destroyed, so its own 'disconnected' event no longer calls `reconnect()`, and a host's room id is not
+  registered again.
+- While a guest connects (or reconnects after losing the host) the popup says CONNECTING TO ROOM KQ7M… with LEAVE ROOM, instead
+  of an in-room view with only you.
+- Less text: the role sentence became "PLAYERS · 3 · YOU HOST" over the rows; the room status line shows only outside a room
+  (errors); a shorter title hint that wraps on a phone; a CODE placeholder in the code box.
+- One button look in the popup, 36 px high for touch: filled for HOST A ROOM and JOIN, outlined for COPY, red-edged for LEAVE ROOM.
+- Tests: `QrCodeTests` (new), `TeamStatusTests` (popup states, the join link, the join card in Hud.uxml), `RoomSkyTests` (a
+  guest that leaves gets its own CLEAR and time back).
+
 ## 2026-12-18 — Unity: one bus-stop sign a stop side
 
 - The OSM sights drew their own blue bus-stop sign for every stop node, beside the NVDB 512 "Holdeplass for buss" sign the sign layer

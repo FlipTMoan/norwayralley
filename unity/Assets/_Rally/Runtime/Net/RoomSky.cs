@@ -6,6 +6,29 @@ using Rally.Geo;
 namespace Rally.Net
 {
     /// <summary>
+    /// A guest's own sky while it follows the host's (2026-12-18, a bug from the two-browser test: LEAVE ROOM left the guest on the
+    /// host's FOG and time). The guest's own TIME choice, WEATHER choice, forecast and forced extras are kept when the first host
+    /// sky arrives and given back exactly once when the room ends, whichever way: LEAVE ROOM, another HOST or JOIN, the session
+    /// closed. Pure: RoomSkyTests drive it with a session over a fake transport.
+    /// </summary>
+    public sealed class GuestSky
+    {
+        RoomSky own;
+
+        /// <summary>True between the first host sky and <see cref="Release"/>.</summary>
+        public bool Following => own != null;
+
+        /// <summary>A host sky arrived: keep our own (made by <paramref name="ownNow"/>) the first time only.</summary>
+        public void Follow(Func<RoomSky> ownNow) { if (own == null) own = ownNow(); }
+
+        /// <summary>The room of <paramref name="s"/> is over for us as a guest: closed, gone, or we host now.</summary>
+        public static bool Ended(Session s) => s == null || s.Closed || s.IsHost;
+
+        /// <summary>Our own sky to put back (null when we were not following); from then on not following.</summary>
+        public RoomSky Release() { var o = own; own = null; return o; }
+    }
+
+    /// <summary>
     /// The sky of a room (owner 2026-12-17: "everyone who joins a room has the same weather and time"): the host's TIME choice,
     /// the scene's moment as an instant on the host's clock, the WEATHER choice and, for LIVE, the host's MET forecast from the
     /// scene's time on, plus the link's forced aurora / precipitation / mist / ground fog. Everything else a player sees of time

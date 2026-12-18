@@ -208,6 +208,12 @@ namespace Rally.Gameplay
         }
 
         /// <summary>
+        /// The TEAM popup's join link and QR code (2026-12-18): the page and the room code, nothing else — no stage, no position, no
+        /// car or settings (the room sends the host's stage, time and weather; the guest keeps their own car). COPY LINK copies it.
+        /// </summary>
+        public static string RoomLink(string page, string code) => (page ?? "") + "?room=" + Rally.Net.RoomCodes.NormaliseCode(code);
+
+        /// <summary>
         /// A visit that starts where the player is (owner 2026-12-14): no stage (<c>route=</c>, <c>seed=</c>, <c>drive=</c>) and no
         /// <c>at=</c> in the query. Settings (<c>car=</c>, <c>t=</c> …) and debug flags do not count.
         /// </summary>

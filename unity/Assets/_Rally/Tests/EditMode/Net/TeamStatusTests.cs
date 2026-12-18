@@ -126,6 +126,56 @@ namespace Rally.Tests.Net
             Assert.AreEqual((false, true), TeamStatus.Toggle(startScreen: false, popup: true, overlay: false), "never a popup over the drive");
         }
 
+        static Session WithCode(Session s, string code) { typeof(Session).GetProperty("Code").SetValue(s, code); return s; }
+
+        [Test]
+        public void ThePopupShowsOneStateOutJoiningHostOrGuest()
+        {
+            double now = 1000;
+            // Not in a room: no session, a closed one, or a guest whose code was not even valid.
+            Assert.AreEqual(RoomState.Out, TeamStatus.StateOf(null));
+            Assert.AreEqual(RoomState.Out, TeamStatus.StateOf(new Session("G", "porsche", new FakeTransport(), () => now)));
+            var closed = WithCode(new Session("G", "porsche", new FakeTransport(), () => now) { IsHost = true }, "ABCD");
+            closed.Close();
+            Assert.AreEqual(RoomState.Out, TeamStatus.StateOf(closed));
+            Assert.AreEqual((true, false, false, false, true), TeamStatus.Sections(RoomState.Out), "HOST / JOIN and the status line (a failed JOIN says why)");
+            Assert.AreEqual("", TeamStatus.Heading(null));
+
+            // A guest with a code but no answer from the host yet: connecting, not "in a room of 1" (the bug before 2026-12-18).
+            var guest = WithCode(new Session("G", "volvo240", new FakeTransport(), () => now), "KQ7M");
+            Assert.AreEqual(RoomState.Joining, TeamStatus.StateOf(guest));
+            Assert.AreEqual("CONNECTING TO ROOM KQ7M…", TeamStatus.Heading(guest));
+            Assert.AreEqual("TEAM", TeamStatus.ButtonText(guest), "no TEAM 1 while connecting");
+            Assert.AreEqual((false, false, false, true, true), TeamStatus.Sections(RoomState.Joining), "no join card and no QR for a room not reached yet; LEAVE cancels");
+
+            guest.SetHostConnection("nrr-KQ7M", ctl: true);
+            Assert.AreEqual(RoomState.Guest, TeamStatus.StateOf(guest));
+            Assert.AreEqual("PLAYERS · 2 · GUEST", TeamStatus.Heading(guest));
+            Assert.AreEqual("TEAM 2", TeamStatus.ButtonText(guest));
+            Assert.AreEqual((false, true, true, true, false), TeamStatus.Sections(RoomState.Guest), "a guest shows the join card (QR) too");
+
+            var host = WithCode(new Session("H", "porsche", new FakeTransport(), () => now) { IsHost = true }, "KQ7M");
+            Assert.AreEqual(RoomState.Host, TeamStatus.StateOf(host));
+            host.AcceptGuest("a", "A", "baja", ctl: true);
+            Assert.AreEqual("PLAYERS · 2 · YOU HOST", TeamStatus.Heading(host));
+            Assert.AreEqual((false, true, true, true, false), TeamStatus.Sections(RoomState.Host));
+            host.Close();
+            Assert.AreEqual(RoomState.Out, TeamStatus.StateOf(host), "LEAVE ROOM");
+        }
+
+        [Test]
+        public void TheJoinLinkIsThePageAndTheRoomCodeAndNothingElse()
+        {
+            string link = Rally.Gameplay.ShareLinks.RoomLink("https://example.github.io/norwayralley/unity/", " kq7m");
+            Assert.AreEqual("https://example.github.io/norwayralley/unity/?room=KQ7M", link);
+            var q = link.Substring(link.IndexOf('?'));
+            Assert.AreEqual("KQ7M", Rally.Gameplay.ShareLinks.ParseState(q).Room, "a game opening it joins the room");
+            Assert.IsNull(Rally.Gameplay.ShareLinks.Parse(q), "no stage: the room sends the host's");
+            Assert.IsTrue(Rally.Gameplay.ShareLinks.StartsHere(q));
+            foreach (var key in new[] { "at=", "drive=", "route=", "seed=", "car=", "tyres=", "t=", "w=", "&" })
+                Assert.IsFalse(q.Contains(key), key + ": never a position, a stage or the sharer's settings in the join link or its QR code");
+        }
+
         static XElement doc;
         static XElement Doc => doc ??= XDocument.Load("Assets/_Rally/Runtime/UI/Hud.uxml").Root;
         static XElement Named(string name) => Doc.Descendants().First(e => (string)e.Attribute("name") == name);
@@ -142,6 +192,16 @@ namespace Rally.Tests.Net
             var team = NamesUnder("teamOverlay").ToList();
             foreach (var n in new[] { "hostButton", "roomCode", "joinButton", "roomStatus", "teamCode", "teamCopyCode", "teamCopyLink", "teamRole", "teamRows", "teamLeave" })
                 CollectionAssert.Contains(team, n);
+            // The join card (2026-12-18): the QR code beside the code, the link text and the two COPY buttons; out of a room HOST / JOIN.
+            var card = NamesUnder("teamCard").ToList();
+            foreach (var n in new[] { "teamQr", "teamCode", "teamLink", "teamCopyCode", "teamCopyLink" }) CollectionAssert.Contains(card, n);
+            CollectionAssert.IsSubsetOf(new[] { "hostButton", "roomCode", "joinButton" }, NamesUnder("teamOut").ToList());
+            // One button look in the popup: teamAction (filled .primary for HOST / JOIN, red-edged for LEAVE), the X apart.
+            foreach (var b in Named("teamOverlay").Descendants().Where(e => e.Name.LocalName == "Button" && (string)e.Attribute("name") != "teamClose"))
+                StringAssert.Contains("teamAction", (string)b.Attribute("class"), (string)b.Attribute("name"));
+            StringAssert.Contains("primary", (string)Named("hostButton").Attribute("class"));
+            StringAssert.Contains("primary", (string)Named("joinButton").Attribute("class"));
+            StringAssert.Contains("teamLeave", (string)Named("teamLeave").Attribute("class"));
             var close = Named("teamClose");
             StringAssert.Contains("closeX", (string)close.Attribute("class"), "the red X");
             var bar = close.Parent.Elements().ToList();

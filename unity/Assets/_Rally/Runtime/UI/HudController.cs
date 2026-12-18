@@ -451,17 +451,33 @@ namespace Rally.UI
             public Color Paint;
             public bool Me, Host, Learner;
         }
-        /// <summary>COPY CODE, COPY LINK (the SHARE link with &amp;room=) and LEAVE ROOM in the TEAM popup; the TEAM chip while driving.</summary>
+        /// <summary>
+        /// What the TEAM popup shows (Rally.Net.TeamStatus.Sections and Heading): the host / join row, the join card (QR, code, link),
+        /// the player rows, LEAVE ROOM and the status line; <see cref="Link"/> is the join link the QR code encodes.
+        /// </summary>
+        public struct TeamView
+        {
+            public string Code, Heading, Link;
+            public bool HostJoin, JoinCard, Players, Leave, Status;
+        }
+        /// <summary>COPY CODE, COPY LINK (the join link) and LEAVE ROOM in the TEAM popup; the TEAM chip while driving.</summary>
         public event System.Action TeamCopyCodeClicked, TeamCopyLinkClicked, TeamLeaveClicked, TeamChipClicked;
-        VisualElement teamOverlay, teamMini, teamIn, teamOut, teamRows, teamMiniRows;
-        Button teamBtn, teamChip;
+        VisualElement teamOverlay, teamMini, teamOut, teamCard, teamQr, teamRows, teamMiniRows;
+        Label teamCode, teamLink, teamRole;
+        Button teamBtn, teamChip, teamLeave;
         bool inRoom, teamMiniOn;
+        /// <summary>The join card's QR code: one small texture, made when the popup shows a room, freed when it closes.</summary>
+        Texture2D teamQrTex;
+        string teamQrLink;
 
         void WireTeam()
         {
             teamOverlay = root.Q("teamOverlay"); teamMini = root.Q("teamMini");
-            teamIn = root.Q("teamIn"); teamOut = root.Q("teamOut"); teamRows = root.Q("teamRows"); teamMiniRows = root.Q("teamMiniRows");
-            teamBtn = root.Q<Button>("teamBtn"); teamChip = root.Q<Button>("teamButton");
+            teamOut = root.Q("teamOut"); teamCard = root.Q("teamCard"); teamQr = root.Q("teamQr");
+            teamRows = root.Q("teamRows"); teamMiniRows = root.Q("teamMiniRows");
+            teamCode = root.Q<Label>("teamCode"); teamLink = root.Q<Label>("teamLink"); teamRole = root.Q<Label>("teamRole");
+            teamBtn = root.Q<Button>("teamBtn"); teamChip = root.Q<Button>("teamButton"); teamLeave = root.Q<Button>("teamLeave");
+            if (roomCode != null) roomCode.textEdition.placeholder = "CODE";
             teamBtn?.RegisterCallback<ClickEvent>(_ => TeamVisible = true);
             teamChip?.RegisterCallback<ClickEvent>(_ => TeamChipClicked?.Invoke());
             root.Q<Button>("teamClose")?.RegisterCallback<ClickEvent>(_ => TeamVisible = false);
@@ -469,7 +485,7 @@ namespace Rally.UI
             teamOverlay?.RegisterCallback<ClickEvent>(e => { if (e.target == teamOverlay) TeamVisible = false; });
             root.Q<Button>("teamCopyCode")?.RegisterCallback<ClickEvent>(_ => TeamCopyCodeClicked?.Invoke());
             root.Q<Button>("teamCopyLink")?.RegisterCallback<ClickEvent>(_ => TeamCopyLinkClicked?.Invoke());
-            root.Q<Button>("teamLeave")?.RegisterCallback<ClickEvent>(_ => TeamLeaveClicked?.Invoke());
+            teamLeave?.RegisterCallback<ClickEvent>(_ => TeamLeaveClicked?.Invoke());
             ShowTeamChrome();
         }
 
@@ -482,7 +498,11 @@ namespace Rally.UI
                 if (teamOverlay == null) return;
                 teamOverlay.style.display = value ? DisplayStyle.Flex : DisplayStyle.None;
                 if (value) Rally.Core.TouchInput.Release();
-                else if (root.panel?.focusController?.focusedElement is TextField tf) tf.Blur();
+                else
+                {
+                    if (root.panel?.focusController?.focusedElement is TextField tf) tf.Blur();
+                    ShowTeamQr(null);   // the QR texture lives only while the popup is open
+                }
                 UpdatePause();
             }
         }
@@ -507,18 +527,23 @@ namespace Rally.UI
             teamBtn?.EnableInClassList("on", inRoom);
         }
 
+        static void Shown(VisualElement e, bool on) { if (e != null) e.style.display = on ? DisplayStyle.Flex : DisplayStyle.None; }
+
         /// <summary>
-        /// Fill the TEAM popup and overlay: <paramref name="code"/> null shows HOST / JOIN, else the room code, our role line and one row per
-        /// player (paint, name with HOST / YOU and the L plate, car and connection, place and gap, health bar and %, finish time).
+        /// Fill the TEAM popup and overlay: the sections <paramref name="v"/> asks for, the code, the join link and its QR code (while the
+        /// popup is open), the heading over the rows and one row per player (paint, name with HOST / YOU and the L plate, car and
+        /// connection, place and gap, health bar and %, finish time).
         /// </summary>
-        public void ShowTeam(string code, string role, System.Collections.Generic.IReadOnlyList<TeamLine> lines)
+        public void ShowTeam(in TeamView v, System.Collections.Generic.IReadOnlyList<TeamLine> lines)
         {
             if (teamOverlay == null) return;
-            bool room = code != null;
-            if (teamIn != null) teamIn.style.display = room ? DisplayStyle.Flex : DisplayStyle.None;
-            if (teamOut != null) teamOut.style.display = room ? DisplayStyle.None : DisplayStyle.Flex;
-            if (root.Q<Label>("teamCode") is Label c) c.text = code ?? "";
-            if (root.Q<Label>("teamRole") is Label r) r.text = role ?? "";
+            Shown(teamOut, v.HostJoin); Shown(teamCard, v.JoinCard); Shown(teamRows, v.Players); Shown(teamLeave, v.Leave);
+            Shown(teamRole, !string.IsNullOrEmpty(v.Heading));
+            Shown(roomStatus, v.Status && !string.IsNullOrEmpty(roomStatus?.text));
+            if (teamCode != null) teamCode.text = v.Code ?? "";
+            if (teamLink != null) teamLink.text = v.Link ?? "";
+            if (teamRole != null) teamRole.text = v.Heading ?? "";
+            ShowTeamQr(TeamVisible && v.JoinCard ? v.Link : null);
             if (TeamVisible && teamRows != null)
             {
                 teamRows.Clear();
@@ -527,9 +552,46 @@ namespace Rally.UI
             if (teamMiniOn && teamMiniRows != null)
             {
                 teamMiniRows.Clear();
-                if (!room) teamMiniRows.Add(MiniText("Not in a room: TEAM on the start screen (Esc) hosts or joins one."));
+                if (!v.Players) teamMiniRows.Add(MiniText(v.HostJoin ? "Not in a room: TEAM on the start screen (Esc) hosts or joins one." : v.Heading));
                 foreach (var l in lines) teamMiniRows.Add(TeamMiniElement(l));
             }
+        }
+
+        /// <summary>The join card's QR code for <paramref name="link"/> (null frees it); made again only when the link changes.</summary>
+        void ShowTeamQr(string link)
+        {
+            if (link == teamQrLink) return;
+            if (teamQrTex != null) { Destroy(teamQrTex); teamQrTex = null; }
+            if (teamQr != null) teamQr.style.backgroundImage = StyleKeyword.None;
+            teamQrLink = link;
+            if (string.IsNullOrEmpty(link) || teamQr == null) return;
+            try { teamQrTex = QrTexture(Rally.Core.QrCode.EncodeText(link, Rally.Core.QrCode.Ecc.M)); }
+            catch (System.ArgumentException e) { Debug.LogWarning("TEAM: no QR code for the join link: " + e.Message); return; }   // a page address over ~210 bytes
+            teamQr.style.backgroundImage = new StyleBackground(teamQrTex);
+        }
+
+        /// <summary>
+        /// A QR code as a texture: one texel per module plus a light quiet zone of <paramref name="quiet"/> modules (4, the standard),
+        /// black on white, point filtered so it scales up sharp, no mipmaps and no CPU copy kept (41×41 RGBA, 6.7 KB, for a version 4 code).
+        /// </summary>
+        public static Texture2D QrTexture(Rally.Core.QrCode q, int quiet = 4)
+        {
+            var px = QrPixels(q, quiet, out int n);
+            var tex = new Texture2D(n, n, TextureFormat.RGBA32, false) { filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp, name = "TeamQr", hideFlags = HideFlags.DontSave };
+            tex.SetPixels32(px);
+            tex.Apply(false, true);
+            return tex;
+        }
+
+        /// <summary><see cref="QrTexture"/>'s texels, rows bottom up as a texture holds them; <paramref name="n"/> the side.</summary>
+        public static Color32[] QrPixels(Rally.Core.QrCode q, int quiet, out int n)
+        {
+            n = q.Size + 2 * quiet;
+            var px = new Color32[n * n];
+            var dark = new Color32(0, 0, 0, 255); var light = new Color32(255, 255, 255, 255);
+            for (int y = 0; y < n; y++)
+                for (int x = 0; x < n; x++) px[(n - 1 - y) * n + x] = q[x - quiet, y - quiet] ? dark : light;
+            return px;
         }
 
         static Label TeamText(string text, string cls) { var l = new Label(text ?? "") { pickingMode = PickingMode.Ignore }; l.AddToClassList(cls); return l; }
@@ -725,7 +787,7 @@ namespace Rally.UI
         /// <summary>Set by the game while a multiplayer room is open: the help screen then overlays without pausing.</summary>
         public bool KeepRunningUnderHelp;
 
-        void OnDisable() { if (paused) { Time.timeScale = timeScaleBefore; AudioListener.pause = false; paused = false; } }
+        void OnDisable() { if (paused) { Time.timeScale = timeScaleBefore; AudioListener.pause = false; paused = false; } ShowTeamQr(null); }
 
         /// <summary>RETRY / CLOSE on the load check.</summary>
         public event System.Action LoadCheckRetry, LoadCheckClosed;

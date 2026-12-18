@@ -297,5 +297,43 @@ namespace Rally.Tests.Net
             Assert.AreEqual(full.Last, slice.Last);
             Assert.IsNull(RoomSky.Slice(null, Scene));
         }
+
+        [Test]
+        public void AGuestThatLeavesGetsItsOwnWeatherAndTimeBack()
+        {
+            // Two-browser test 2026-12-18 (build b40dc51): B, its own WEATHER CLEAR, joined a FOG host and pressed LEAVE ROOM; 9 min
+            // later B still drew FOG. Now the guest's own sky is kept on the host's first sky and given back when the room ends.
+            var room = new Room(1000);
+            var guest = room.Join("b", 50_000);
+            var ownTime = TimeChoice.Parse("2026-07-01T12:00").Value;
+            var own = new RoomSky { Choice = ownTime, Weather = WeatherMode.Clear, Status = ForecastStatus.None };
+            var shown = own;                            // what B draws (GameController: weatherMode, Sky.Choice, the forced extras)
+            var keep = new GuestSky();
+            int asked = 0;
+            guest.SkyReceived += s => { keep.Follow(() => { asked++; return shown; }); shown = s; };
+
+            room.Host.SendSky(HostSky(TimeChoice.Now, Scene, room.Clocks["host"], WeatherMode.Fog, null));
+            room.Pump();
+            Assert.AreEqual(WeatherMode.Fog, shown.Weather, "in the room: the host's fog");
+            Assert.IsTrue(keep.Following);
+            room.Host.SendSky(HostSky(TimeChoice.Parse("2026-12-17T22:00").Value, Scene, room.Clocks["host"], WeatherMode.Snow, null));
+            room.Pump();
+            Assert.AreEqual(WeatherMode.Snow, shown.Weather);
+            Assert.AreEqual(1, asked, "our own sky is kept once, on the first host sky: never one of the host's");
+            Assert.IsFalse(GuestSky.Ended(guest), "still in the room");
+
+            guest.Close();                              // LEAVE ROOM (the same for a session that ends any other way)
+            Assert.IsTrue(GuestSky.Ended(guest));
+            var back = keep.Release();
+            Assert.NotNull(back);
+            Assert.AreEqual(WeatherMode.Clear, back.Weather, "CLEAR again, not the host's FOG or SNOW");
+            Assert.AreEqual(ownTime, back.Choice, "our own TIME choice, not the host's");
+            Assert.IsFalse(keep.Following);
+            Assert.IsNull(keep.Release(), "given back once");
+
+            // A host never follows: nothing to give back when its room ends.
+            Assert.IsTrue(GuestSky.Ended(room.Host), "a host's room is not a guest's");
+            Assert.IsTrue(GuestSky.Ended(null));
+        }
     }
 }

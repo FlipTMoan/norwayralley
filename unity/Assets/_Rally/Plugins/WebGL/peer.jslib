@@ -105,8 +105,11 @@ mergeInto(LibraryManager.library, {
         RallyPeer.unwatch(id);
       });
       RallyPeer.conns = {};
-      if (RallyPeer.peer) { try { RallyPeer.peer.destroy(); } catch (e) {} }
+      // Forget the peer before destroying it (2026-12-18): destroy() fires 'disconnected', whose handler would otherwise still see
+      // it as ours and reconnect() it, re-opening the signalling socket (WebSocket … id=null … 400) and, for a host, its room id.
+      var old = RallyPeer.peer;
       RallyPeer.peer = null;
+      if (old) { try { old.destroy(); } catch (e) {} }
     },
     send: function (conn, json) {
       if (!conn || !conn.open) return 0;
@@ -129,15 +132,16 @@ mergeInto(LibraryManager.library, {
     RallyPeer.destroy();
     var peer = new window.Peer(RallyPeer.ROOM_PREFIX + code, RallyPeer.config(ice));
     RallyPeer.peer = peer;
-    peer.on('open', function (id) { RallyPeer.emit({ ev: 'open', id: id, code: code, host: true }); });
-    peer.on('error', function (err) { RallyPeer.emit({ ev: 'error', type: err && err.type, message: err && (err.message || String(err)) }); });
+    peer.on('open', function (id) { if (RallyPeer.peer === peer) RallyPeer.emit({ ev: 'open', id: id, code: code, host: true }); });
+    peer.on('error', function (err) { if (RallyPeer.peer === peer) RallyPeer.emit({ ev: 'error', type: err && err.type, message: err && (err.message || String(err)) }); });
     peer.on('connection', function (conn) {
       RallyPeer.emit({ ev: 'connection', id: conn.peer, label: RallyPeer.labelOf(conn), metadata: conn.metadata || null });
       RallyPeer.wire(conn);
     });
     peer.on('disconnected', function () {
+      if (RallyPeer.peer !== peer || peer.destroyed) return;   // left or replaced: never reconnect a destroyed peer
       RallyPeer.emit({ ev: 'disconnected' });
-      if (RallyPeer.peer === peer) { try { peer.reconnect(); } catch (e) {} }
+      try { peer.reconnect(); } catch (e) {}
     });
   },
 
@@ -156,15 +160,17 @@ mergeInto(LibraryManager.library, {
     var peer = new window.Peer(RallyPeer.config(UTF8ToString(icePtr)));
     RallyPeer.peer = peer;
     peer.on('open', function (id) {
+      if (RallyPeer.peer !== peer) return;
       RallyPeer.emit({ ev: 'open', id: id, code: code, host: false });
       var hostId = RallyPeer.ROOM_PREFIX + code;
       RallyPeer.wire(peer.connect(hostId, { reliable: false, serialization: 'json', metadata: metadata }));
       RallyPeer.wire(peer.connect(hostId, { label: RallyPeer.CTL, reliable: true, serialization: 'json', metadata: metadata }));
     });
-    peer.on('error', function (err) { RallyPeer.emit({ ev: 'error', type: err && err.type, message: err && (err.message || String(err)) }); });
+    peer.on('error', function (err) { if (RallyPeer.peer === peer) RallyPeer.emit({ ev: 'error', type: err && err.type, message: err && (err.message || String(err)) }); });
     peer.on('disconnected', function () {
+      if (RallyPeer.peer !== peer || peer.destroyed) return;   // left or replaced: never reconnect a destroyed peer
       RallyPeer.emit({ ev: 'disconnected' });
-      if (RallyPeer.peer === peer) { try { peer.reconnect(); } catch (e) {} }
+      try { peer.reconnect(); } catch (e) {}
     });
   },
 

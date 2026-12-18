@@ -349,10 +349,42 @@
    COPY LINK, one row per player: paint, name, car, connection, place, health bar and %, finish), LEAVE ROOM; Y (d-pad up, the TEAM
    chip in the top row) shows a compact list while driving that never takes the pointer. */
 .teamPanel { max-width: 720px; }
-.teamCodeRow { flex-wrap: wrap; margin: 2px 0 4px 0; }
-.teamKicker { font-size: 10px; color: rgb(200, 200, 200); letter-spacing: 2px; margin: 0 6px 0 0; padding: 0; }
-.teamCode { font-size: 24px; color: rgb(255, 196, 64); -unity-font-style: bold; letter-spacing: 4px; margin: 0 10px 0 0; padding: 0; }
-.teamRole { font-size: 11px; color: rgb(225, 225, 225); white-space: normal; margin: 0 0 4px 0; }
+/* Room UI tidy-up (2026-12-18): one button look in the popup (filled = the step to take, outlined = COPY, red = LEAVE), touch
+   height ≥ 36 panel px (≈ 44 device px on a phone); the join card: QR code (dark on white, quiet zone in the texture) beside the
+   code, the link and COPY CODE / COPY LINK, the QR above them on a narrow screen. */
+.teamPanel .helpHint { flex-shrink: 1; white-space: normal; }
+.teamIntro { margin: 0 0 6px 0; }
+.teamJoinRow { flex-wrap: wrap; }
+.teamAction { font-size: 12px; min-height: 36px; padding: 0 16px; margin: 4px 8px 4px 0; background-color: rgba(0, 0, 0, 0.55); color: rgb(255, 196, 64);
+  border-width: 1px; border-color: rgb(255, 196, 64); border-radius: 4px; -unity-font-style: bold; -unity-text-align: middle-center; }
+.teamAction:hover { background-color: rgba(60, 45, 10, 0.85); }
+.teamAction.primary { background-color: rgb(255, 196, 64); color: rgb(20, 20, 20); border-width: 0; }
+.teamAction.primary:hover { background-color: rgb(255, 214, 110); }
+.teamJoinRow .roomCode { min-height: 36px; margin: 4px 8px 4px 0; }
+/* The code box was drawn white (the theme's input): Unity 6 nests the input deeper than the old "#roomCode > …" rule reached. */
+#roomCode .unity-base-text-field__input { background-color: rgba(0, 0, 0, 0.55); color: rgb(255, 196, 64); border-color: rgb(255, 196, 64);
+  border-width: 1px; border-radius: 4px; -unity-font-style: bold; letter-spacing: 3px; font-size: 16px; }
+/* The CODE placeholder dimmer than a typed code (the placeholder class sits on the field or its input depending on the version). */
+#roomCode .unity-base-text-field__input--placeholder, #roomCode.unity-base-text-field--placeholder .unity-base-text-field__input,
+#roomCode .unity-base-text-field__input--placeholder > TextElement, #roomCode .unity-base-text-field__input--placeholder .unity-text-element { color: rgba(255, 196, 64, 0.4); }
+.teamJoinRow .friendsOr { margin: 0 8px 0 0; }
+.teamCard { flex-direction: row; align-items: center; padding: 10px; margin: 2px 0 8px 0; background-color: rgba(255, 255, 255, 0.05);
+  border-width: 1px; border-color: rgba(255, 196, 64, 0.35); border-radius: 6px; }
+.teamQr { width: 200px; height: 200px; flex-shrink: 0; margin: 0 16px 0 0; background-color: rgb(255, 255, 255); border-radius: 2px;
+  -unity-background-scale-mode: stretch-to-fill; }
+.teamCardText { flex-grow: 1; flex-shrink: 1; min-width: 0; }
+.teamKicker { font-size: 10px; color: rgb(200, 200, 200); letter-spacing: 2px; margin: 0; padding: 0; }
+.teamCode { font-size: 28px; color: rgb(255, 196, 64); -unity-font-style: bold; letter-spacing: 4px; margin: 0 0 2px 0; padding: 0; }
+.teamLink { font-size: 11px; color: rgb(235, 235, 235); white-space: normal; margin: 0 0 4px 0; padding: 0; }
+.teamScanNote { font-size: 10px; color: rgb(190, 190, 190); white-space: normal; margin: 0 0 4px 0; padding: 0; }
+.teamCardButtons { flex-wrap: wrap; }
+.teamPanel .roomStatus { white-space: normal; color: rgb(255, 220, 140); margin: 4px 0; }
+.teamHeading { font-size: 10px; color: rgb(200, 200, 200); letter-spacing: 2px; margin: 4px 0 2px 0; padding: 0; }
+.narrow .teamCard { flex-direction: column; align-items: center; }
+.narrow .teamQr { width: 240px; height: 240px; margin: 0 0 10px 0; }
+.narrow .teamCardText { align-items: center; }
+.narrow .teamLink, .narrow .teamScanNote { -unity-text-align: upper-center; }
+.narrow .teamCardButtons { justify-content: center; }
 .teamRows { margin: 2px 0 6px 0; }
 .teamRow { flex-direction: row; align-items: center; padding: 4px; border-bottom-width: 1px; border-color: rgba(255, 255, 255, 0.08); }
 .teamRow.mine { background-color: rgba(255, 196, 64, 0.16); }
@@ -371,7 +403,8 @@
 .teamWhere { width: 120px; flex-shrink: 0; margin-left: 8px; align-items: flex-end; }
 .teamWhereText { font-size: 11px; color: rgb(255, 196, 64); white-space: normal; -unity-text-align: middle-right; margin: 0; padding: 0; }
 .teamFinish { font-size: 12px; color: rgb(255, 255, 255); -unity-font-style: bold; -unity-text-align: middle-right; margin: 0; padding: 0; }
-.teamLeave { align-self: flex-start; border-color: rgb(235, 90, 70); color: rgb(255, 140, 120); }
+.teamLeave { align-self: flex-start; margin-top: 8px; border-color: rgb(235, 90, 70); color: rgb(255, 140, 120); }
+.teamLeave:hover { background-color: rgba(90, 20, 15, 0.85); }
 .narrow .teamHealth { width: 72px; margin-left: 6px; }
 .narrow .teamWhere { width: 78px; margin-left: 6px; }
 .teamMini { position: absolute; left: 12px; top: 100px; width: 260px; padding: 6px 8px; background-color: rgba(0, 0, 0, 0.55); border-radius: 6px; display: none; }

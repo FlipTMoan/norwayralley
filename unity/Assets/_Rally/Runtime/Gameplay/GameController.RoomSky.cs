@@ -25,22 +25,44 @@ namespace Rally.Gameplay
 
         const string SetByHost = "SET BY THE HOST OF THE ROOM";
 
-        /// <summary>NewSession, before the old room closes: a guest goes back to its own weather (the time runs on from the host's).</summary>
+        /// <summary>A guest's own sky, kept while it follows the host's (Net/GuestSky).</summary>
+        readonly GuestSky guestSky = new GuestSky();
+
+        /// <summary>
+        /// The room is over for us (LEAVE ROOM, NewSession, the session closed; UpdateRoomSky checks every half second): the room's
+        /// sky is forgotten and a guest gets its own back, the TIME choice, WEATHER choice, forecast and forced extras it had when the
+        /// host's first sky arrived (2026-12-18: before, only NewSession came here, and after Close SkyFromHost was false, so a guest
+        /// kept the host's weather and time).
+        /// </summary>
         void LeaveRoomSky()
         {
-            bool wasGuest = SkyFromHost;
             roomSky = null; roomSkyKey = null; nextRoomSky = 0f;
-            if (!wasGuest || Sky == null) return;
-            LoadWeatherSetting();
-            Sky.WeatherMode = weatherMode;
-            Sky.ForceAurora = false; Sky.PrecipForced = null; Sky.MistForced = null; groundFogForced = null;
+            var own = guestSky.Release();
+            if (own == null || Sky == null) return;
+            weatherMode = own.Weather;
+            Sky.WeatherMode = own.Weather;
+            Sky.Forecast = own.Forecast;
+            forecastStatus = own.Status;
+            Sky.ForceAurora = own.ForceAurora; Sky.PrecipForced = own.Precip; Sky.MistForced = own.Mist; groundFogForced = own.GroundFog;
+            Sky.Choose(own.Choice);   // our own TIME choice, resolved now (NOW is now again)
             forecastUrl = null;
-            EnsureForecast();
+            EnsureForecast();          // a fresh forecast for our own choice and place
+            nextWinter = 0f;
+            ShowTime();
+            RallyLog.Info($"room: own time and weather back: {WeatherChoice.Name(own.Weather)}, {Describe()}");
         }
+
+        /// <summary>Our sky now, before the host's first one replaces it.</summary>
+        RoomSky OwnSky() => new RoomSky
+        {
+            Choice = Sky.Choice, SceneUtc = Sky.Utc, Weather = weatherMode, Status = forecastStatus, Forecast = Sky.Forecast,
+            ForceAurora = Sky.ForceAurora, Precip = Sky.PrecipForced, Mist = Sky.MistForced, GroundFog = groundFogForced,
+        };
 
         void OnRoomSky(RoomSky s)
         {
             bool first = roomSky == null;
+            if (Sky != null) guestSky.Follow(OwnSky);
             roomSky = s;
             ApplyRoomSky();
             RallyLog.Info($"room: time and weather from the host: {(s.Choice.Mode == TimeMode.Chosen ? "CHOSEN" : s.Choice.Mode.ToString().ToUpperInvariant())} {OsloTime.ToLocal(s.SceneUtc):yyyy-MM-dd HH:mm}, {WeatherChoice.Name(s.Weather)}{(s.Forecast != null ? $", forecast {s.Forecast.Steps.Count} steps" : "")}");
@@ -68,6 +90,7 @@ namespace Rally.Gameplay
         /// <summary>Every frame (twice a second): the host sends a changed sky and keeps its own clock on it; a guest follows the host's clock.</summary>
         void UpdateRoomSky()
         {
+            if (guestSky.Following && GuestSky.Ended(session)) LeaveRoomSky();   // however the room ended
             if (session == null || session.Closed || Sky == null || Time.unscaledTime < nextRoomSky) return;
             nextRoomSky = Time.unscaledTime + 0.5f;
             if (!session.IsHost) { if (roomSky != null) FollowClock(roomSky.Choice, roomSky.UtcAtLocal(PeerBridge.NowMs, session.Clock)); return; }

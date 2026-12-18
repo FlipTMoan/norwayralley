@@ -2084,3 +2084,18 @@ like `float.MaxValue` reach a loop bound, and count steps with an int; when a lo
   device) and Mesa llvmpipe GLX on the NVIDIA X server ("No valid fbconfig"), so there is no software fallback on :0.
 - `~/rally-bake/work-osmfeat` (the poi test bundle) is archived: restore `data/` from `/media/pc/ext4TB/rally-bake-archive/work-osmfeat.tar.zst`
   (its other layers are symlinks to `~/rally-bake/data`, same stamps), as done for `~/rally-bake/work/sights/data`.
+
+## 2026-12-18 — room UI: a cleanup on one exit path, a guard that reads the state it undoes, no GPU
+- LEAVE ROOM left a guest on the host's sky: `LeaveRoomSky()` ran only from `NewSession`, and its guard (`SkyFromHost`) was
+  false once `session.Close()` had run, so even a call after closing would have done nothing. Rule: state taken over from
+  someone else is undone where the takeover ends, whichever way it ends (a per-frame "has it ended?" check plus the explicit
+  paths), and the guard is a flag the takeover set, never a property of the thing that is being torn down.
+- `RallyPeer.destroy()` destroyed the PeerJS peer before forgetting it; `destroy()` fires 'disconnected', whose handler still
+  saw the peer as current and reconnected it. Rule: forget an object (null the field) before destroying it when its
+  destroy raises events, and handlers of a replaced object check that it is still the current one.
+- `Session.Join` sets `Code` before the host answers: "has a code" read as "is in a room" (TEAM 1, COPY CODE for a code that did
+  not exist after a failed JOIN). Rule: a UI state comes from one explicit state function (`TeamStatus.StateOf`) with the
+  in-between states (connecting) named, and a failed attempt closes what it opened.
+- The NVIDIA driver went out of step with its library (NVML mismatch): Unity found no fbconfig on :0, and llvmpipe Vulkan is
+  refused. A nested `Xephyr :77` gives Mesa's software GLX and works: `DISPLAY=:77 __GLX_VENDOR_LIBRARY_NAME=mesa Unity -force-glcore`
+  (UI renders in ~1 min); `LIBGL_ALWAYS_SOFTWARE` on :0 is not enough (the X server's own GLX is the broken NVIDIA one).

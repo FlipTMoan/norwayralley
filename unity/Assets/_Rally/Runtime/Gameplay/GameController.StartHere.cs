@@ -39,6 +39,7 @@ namespace Rally.Gameplay
         void AskWhereHere(string query)
         {
             if (!ShareLinks.StartsHere(query)) return;
+            if (ShareLinks.ParseState(query).Room != null) return;   // a room's join link: the room brings the stage, no need for the position
             hereQuery = query ?? "";
             hereAsking = true; hereTimedOut = false; hereDriven = false;
             hereAskedAt = Time.realtimeSinceStartup;

@@ -107,7 +107,7 @@ always serve it over http. Everything the game needs at runtime is either in
 | `N` | Scout a new stage |
 | `1` / `2` / `3` | Camera: straight above / chase / driver's seat (`C` cycles) |
 | `M` | Mute sound |
-| `Y` | Unity: TEAM — while driving a small list of the friends in your room (names, health bars, gaps); on the start screen the TEAM popup (host / join, who is in the room, their health, LEAVE ROOM). Gamepad d-pad up; on a phone the TEAM chip in the top row |
+| `Y` | Unity: TEAM — while driving a small list of the friends in your room (names, health bars, gaps); on the start screen the TEAM popup (host / join, the room's QR code and join link, who is in the room, their health, LEAVE ROOM). Gamepad d-pad up; on a phone the TEAM chip in the top row |
 | `F10` (or `F3`) | Debug window: coordinates, altitude, heading, ground/road/water state, fps, draw calls, streaming and cache stats. On a phone: tap the speedometer three times quickly, or open the game with `?debug=1` in the address |
 | `Esc` | Close CHOOSE ROUTE, or back to the start screen (MENU) |
 | (phone) | SETTINGS > DETAIL RANGE: NEAR (1 KM), the default on iPhone and iPad, loads roads, houses, signs and scenery within about 1 km of the car (further ahead at speed) and the terrain and sea to the horizon, so a phone has the memory to run; FULL loads everything to the horizon. `&detail=near` or `&detail=full` in the link for one visit |
@@ -330,7 +330,12 @@ builder still works only inside the loaded world.
   (NOW too) on the host's clock, the WEATHER choice and, for LIVE, the host's
   MET Norway forecast, so sun, clouds, rain, snow, fog, aurora and the winter
   road match for the whole stage; a guest's TIME and WEATHER rows say set by
-  the host (Unity, 2026-12-17).
+  the host (Unity, 2026-12-17). In the Unity game the TEAM popup shows a QR
+  code of the room's join link to everyone in the room: a friend scans it
+  with a phone camera, or opens the link (COPY LINK), or types the code. The
+  join link is the game's page and `?room=CODE`, nothing else (no stage,
+  position or settings), and the QR code is made in the game, never by a web
+  service (2026-12-18).
 - **Solid houses**: the car cannot drive through a building; it is pushed
   back out of the wall with a thud and loses most of its speed.
 - **Local cache**: every elevation tile, Overpass answer, NVDB sign and

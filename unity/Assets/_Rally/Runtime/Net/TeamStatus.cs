@@ -3,6 +3,9 @@ using System.Collections.Generic;
 
 namespace Rally.Net
 {
+    /// <summary>The TEAM popup's state (<see cref="TeamStatus.StateOf"/>).</summary>
+    public enum RoomState { Out, Joining, Host, Guest }
+
     /// <summary>One player of a friends room as the TEAM popup and the TEAM overlay show it (TeamStatus.Build).</summary>
     public struct TeamRow
     {
@@ -38,10 +41,39 @@ namespace Rally.Net
         /// <summary>Silent longer than this: SLOW; longer than <see cref="Session.TimeoutMs"/>: NO SIGNAL.</summary>
         public const double SlowMs = 2000;
 
-        /// <summary>The start screen's button: TEAM, or TEAM 3 in a room of three.</summary>
-        public static string ButtonText(Session s) => InRoom(s) ? $"TEAM {s.PlayerCount}" : "TEAM";
+        /// <summary>The start screen's button: TEAM, or TEAM 3 in a room of three (TEAM while still connecting).</summary>
+        public static string ButtonText(Session s) => StateOf(s) is RoomState.Host or RoomState.Guest ? $"TEAM {s.PlayerCount}" : "TEAM";
 
         public static bool InRoom(Session s) => s != null && !s.Closed && !string.IsNullOrEmpty(s.Code);
+
+        /// <summary>
+        /// Where the player stands (room UI tidy-up 2026-12-18): OUT of a room, JOINING (a guest whose host has not answered yet, or
+        /// who lost the host and is reconnecting), HOST or GUEST. A guest's code is set before the host answers, so "has a code" is
+        /// not "is in the room".
+        /// </summary>
+        public static RoomState StateOf(Session s)
+        {
+            if (!InRoom(s)) return RoomState.Out;
+            if (s.IsHost) return RoomState.Host;
+            return s.Peers.ContainsKey("host") ? RoomState.Guest : RoomState.Joining;
+        }
+
+        /// <summary>What the TEAM popup shows in each state: the host / join row, the join card (QR, code, link), the player rows, LEAVE ROOM, the status line.</summary>
+        public static (bool hostJoin, bool joinCard, bool players, bool leave, bool status) Sections(RoomState st) => st switch
+        {
+            RoomState.Out => (true, false, false, false, true),
+            RoomState.Joining => (false, false, false, true, true),
+            _ => (false, true, true, true, false),
+        };
+
+        /// <summary>The short line over the player rows: "PLAYERS · 3 · YOU HOST", "PLAYERS · 2 · GUEST", "CONNECTING TO ROOM KQ7M…".</summary>
+        public static string Heading(Session s) => StateOf(s) switch
+        {
+            RoomState.Host => $"PLAYERS · {s.PlayerCount} · YOU HOST",
+            RoomState.Guest => $"PLAYERS · {s.PlayerCount} · GUEST",
+            RoomState.Joining => $"CONNECTING TO ROOM {s.Code}…",
+            _ => "",
+        };
 
         /// <summary>
         /// The TEAM key (Y, gamepad d-pad up, the TEAM chip): on the start screen it opens or closes the popup; while driving it
