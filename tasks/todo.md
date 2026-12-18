@@ -210,7 +210,7 @@ Plan: `tasks/plan_20261212_traffic.md` (roster, IDM lane-following AI, Norwegian
 
 ## AI opponents: RACE on the route (A) and TAG in free drive (B) (planned 2026-12-18)
 Plan: `tasks/plan_20261218_ai_opponents.md` (RaceDriver on CarSim near / kinematic far, racing line + speed profile, pass/block, flee field, budgets).
-- [ ] Owner answers §10 (tag damage, decoys, looks, limits, default N, grid race vs catch-and-pass, characters, catch-up, records, rooms).
+- [x] Owner answers §10 — 2026-12-19: all 10 recommended defaults accepted (tag damage, decoys, looks, limits, default N, grid race vs catch-and-pass, characters, catch-up, records, rooms).
 - [ ] P0 one AI car follows a route; measure FrameProbe `.opp` + heap (gate for N per tier).
 - [ ] P1 Mode A RACE: N cars, grid, passing/blocking, contact, positions/gaps HUD, results, `&mode= &opp= &skill=`.
 - [ ] P2 Mode B TAG: arena, flee/hide AI on the road graph (needs traffic P0 RoadLink oneway/access), target arrow + radar.

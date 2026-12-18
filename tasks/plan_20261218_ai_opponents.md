@@ -507,6 +507,8 @@ flowchart LR
 
 ## 10. Questions for the owner (recommended defaults)
 
+**Owner answer 2026-12-19: all 10 recommended defaults accepted as written below.**
+
 1. **Contact and damage in TAG.** Recommended: a touch tags. Damage is ×0.25 for both sides, the push is the same as with friends, and learner mode has no damage.
 2. **The wrong car in TAG.** Recommended: touching a decoy does nothing, with no penalty. Alternative: +5 s.
 3. **Looks.** Recommended: the garage cars (no new art) with their own paint and big start numbers, one fixed colour per character. Real-team liveries are out (no brands). Should rescue or municipal schemes come later from `build-car-garage`?
