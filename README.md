@@ -591,7 +591,11 @@ a leading `/`.
 
 The Unity game (WebAssembly) is served at `/norwayralley/unity/`: build and publish it from a PC with
 `unity/Tools/publish-web.sh` (it uploads the build to the GitHub release `unity-web`, which `pages.yml` unpacks; no
-Unity licence is needed on GitHub, see [unity/README.md](unity/README.md#ci)). When it is there, the JS start screen shows a VERSION row, CLASSIC (JS) or
+Unity licence is needed on GitHub, see [unity/README.md](unity/README.md#ci)). Every Pages deploy replaces the whole site, so the
+script also puts the previous build's own files into the zip for one more publish (a phone that kept an older `index.html` still
+starts), and each build carries its stamp (commit + build time) in `index.html` and `version.json`: the page reloads itself once
+when the site serves another build (unity/README "Stale page"). The Unity game loads no map data before START ENGINE
+(unity/README "Nothing loads before START ENGINE"). When it is there, the JS start screen shows a VERSION row, CLASSIC (JS) or
 GRAND TOUR NORWAY (UNITY · WEBASSEMBLY), the link to it.
 
 The Pages source in the repository settings must be **GitHub Actions**, not

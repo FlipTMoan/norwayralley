@@ -27,6 +27,9 @@ namespace Rally.Geo
     public static class Http
     {
         public const string AppName = "norwayralley";
+        /// <summary>Requests sent and not answered yet, answered, and the bytes received (the stage load's progress lines, GameController.LogLoadProgress).</summary>
+        public static int Open, Done;
+        public static long Bytes;
 
         /// <summary>
         /// Where a download comes from, for the log's GITHUB / SOURCES filters (owner 2026-12-09): "github" when it is the game's
@@ -92,19 +95,24 @@ namespace Rally.Geo
 #endif
                 long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
                 var op = req.SendWebRequest();
-                using (ct.Register(() => { if (!req.isDone) req.Abort(); }))
+                Open++;
+                try
                 {
-                    if (progress == null) await op;
-                    else
+                    using (ct.Register(() => { if (!req.isDone) req.Abort(); }))
                     {
-                        while (!op.isDone)
+                        if (progress == null) await op;
+                        else
                         {
-                            progress(Math.Min(0.92f, req.downloadProgress));
-                            await Task.Yield();
+                            while (!op.isDone)
+                            {
+                                progress(Math.Min(0.92f, req.downloadProgress));
+                                await Task.Yield();
+                            }
+                            progress(1f);
                         }
-                        progress(1f);
                     }
                 }
+                finally { Open--; Done++; Bytes += (long)req.downloadedBytes; }
                 ct.ThrowIfCancellationRequested();
                 long ms = (System.Diagnostics.Stopwatch.GetTimestamp() - t0) * 1000 / System.Diagnostics.Stopwatch.Frequency;
                 string origin = Origin(req.url, Application.absoluteURL);

@@ -124,6 +124,7 @@ namespace Rally.Gameplay
         {
             // A located start (GameController.StartHere.cs): the stage is free drive where the car stands, never the browser's fix.
             if (hereFix && car == null) { Say("WAIT FOR THE START TO LOAD, THEN SHARE", 2.5f); return; }
+            if (world == null) { Say("NOTHING TO SHARE YET: START ENGINE LOADS THE DRIVE", 2.5f); return; }   // GameController.StartChoice.cs
             var l = hereFix ? ShareLinks.Parse(ShareLinks.Drive(Proj.ToLatLon(FloatingOrigin.ToUtm(car.State.Pos)))).Value : link;
             string page = BrowserDom.PageInfo().Split('\t')[0];
             var s = ShareState(true);

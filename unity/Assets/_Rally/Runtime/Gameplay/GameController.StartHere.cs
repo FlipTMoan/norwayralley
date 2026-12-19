@@ -14,9 +14,9 @@ namespace Rally.Gameplay
     /// <summary>
     /// Start where you are (owner 2026-12-14: "The default start point if no route is selected is current location in free drive
     /// mode. Make sure to start at closest road, not inside houses and other structures."; tasks/plan_20261214_start_here.md).
-    /// A visit without a stage or <c>at=</c> (<see cref="ShareLinks.StartsHere"/>) asks the browser once (geo.jslib) while the default
-    /// start (Karl Johans gate) loads; a position in Norway that comes before START ENGINE, with no other stage picked and no room
-    /// open, loads free drive there (<see cref="LocatedStart.Decide"/>). Every free-drive and <c>at=</c> start goes onto the nearest road
+    /// A visit without a stage or <c>at=</c> (<see cref="ShareLinks.StartsHere"/>) asks the browser when START ENGINE is pressed (geo.jslib;
+    /// nothing is asked or loaded before, owner 2026-12-19, GameController.StartChoice.cs); a position in Norway, with no other stage picked
+    /// meanwhile and no room open, loads free drive there (<see cref="LocatedStart.Decide"/>), else the default start (Karl Johans gate). Every free-drive and <c>at=</c> start goes onto the nearest road
     /// a car may use (<see cref="StartSnap"/>), after the roads of that area are in. Privacy: the position is never written to the
     /// address bar (a link-less start shows no stage there), localStorage or the LOG; once the start is on a road the link holds the
     /// road spot, so a hosted room never carries the raw fix, and SHARE makes its stage from where the car stands.
@@ -29,61 +29,39 @@ namespace Rally.Gameplay
         bool hereFix;
         /// <summary>The located link already holds the snapped road spot (<see cref="SettleHere"/>): only then does a hosted room get the stage.</summary>
         bool hereSettled;
-        /// <summary>Asking the browser: since when (realtime), for the load of which generation, whether the no-answer line was said.</summary>
-        bool hereAsking, hereTimedOut, hereDriven;
-        float hereAskedAt;
-        int hereGeneration;
-        string hereQuery;
-
-        /// <summary>Boot: a link-less visit asks for the position (the default start loads meanwhile, in LoadFromQuery).</summary>
-        void AskWhereHere(string query)
+        /// <summary>
+        /// START ENGINE with no route or spot chosen (GameController.StartChoice.cs): the browser is asked now, and the answer waited for
+        /// (a prompt the player leaves open: <see cref="LocatedStart.PromptWaitMs"/>). The position when it is in Norway and nothing
+        /// else was picked meanwhile (<see cref="LocatedStart.Decide"/>), else null: the start stays on the default (Oslo), logged.
+        /// </summary>
+        async Task<LatLon?> AskWhereNow(int gen)
         {
-            if (!ShareLinks.StartsHere(query)) return;
-            if (ShareLinks.ParseState(query).Room != null) return;   // a room's join link: the room brings the stage, no need for the position
-            hereQuery = query ?? "";
-            hereAsking = true; hereTimedOut = false; hereDriven = false;
-            hereAskedAt = Time.realtimeSinceStartup;
-            hereGeneration = loadGeneration + 1;   // the default start's load, which Boot starts next
+            float asked = Time.realtimeSinceStartup;
             BrowserDom.GeoStart(LocatedStart.TimeoutMs, LocatedStart.MaxAgeMs);
-            RallyLog.Info("location: asking the browser where you are (free drive starts there; Oslo meanwhile)");
-        }
-
-        /// <summary>Update: the browser's answer, once; a late answer after START ENGINE, a picked stage or in a room is dropped.</summary>
-        void UpdateStartHere()
-        {
-            if (!hereAsking) return;
-            if (flow.StartWanted || flow.Phase == Phase.Countdown || flow.Phase == Phase.Racing || flow.Phase == Phase.Finished || flow.Paused) hereDriven = true;
-            var fix = (LocatedStart.Fix)math.min(BrowserDom.GeoRead(out double lat, out double lon, out double accuracy), 6);
-            if (fix == (LocatedStart.Fix)6) { hereAsking = false; return; }   // taken already (a second read): nothing new
-            if (fix == LocatedStart.Fix.Pending)
+            RallyLog.Info("location: asking the browser where you are (START ENGINE with no route or spot chosen)");
+            BrowserDom.LoaderText("Asking where you are…");
+            status = "ASKING WHERE YOU ARE";
+            double lat = 0, lon = 0, accuracy = 0;
+            var fix = LocatedStart.Fix.Pending;
+            await WaitUntil(() =>
             {
-                // A prompt nobody answers: say so once and keep listening (an answer before START ENGINE still counts).
-                if (!hereTimedOut && Time.realtimeSinceStartup - hereAskedAt > LocatedStart.TimeoutMs / 1000f)
-                {
-                    hereTimedOut = true;
-                    RallyLog.Info("location: " + LocatedStart.Why(LocatedStart.Fix.Timeout) + " - starting in Oslo");
-                }
-                return;
-            }
-            hereAsking = false;
-            HereAnswered(fix, new LatLon(lat, lon), accuracy);
-        }
-
-        /// <summary>The answer: in Norway by the route map's mask (fetched once), then <see cref="LocatedStart.Decide"/> on the state of the game now.</summary>
-        async void HereAnswered(LocatedStart.Fix fix, LatLon p, double accuracy)
-        {
+                fix = (LocatedStart.Fix)math.min(BrowserDom.GeoRead(out lat, out lon, out accuracy), 6);
+                return fix != LocatedStart.Fix.Pending || gen != loadGeneration;
+            }, LocatedStart.PromptWaitMs / 1000f);
+            if (fix == LocatedStart.Fix.Pending) fix = LocatedStart.Fix.Timeout;
+            if (fix == (LocatedStart.Fix)6) fix = LocatedStart.Fix.Error;   // taken already: cannot happen with one ask a visit
+            var p = new LatLon(lat, lon);
             bool covered = false;
             if (fix == LocatedStart.Fix.Position)
             {
                 var mask = await NorwayMask();
                 covered = mask != null ? LocatedStart.Covered(p, mask) : LocatedStart.Covered(p, NorwayOutline.Rings, LocatedStart.OutlineBuffer);
             }
-            var act = LocatedStart.Decide(fix, covered, hereDriven || flow.StartWanted || flow.Phase >= Phase.Countdown || flow.Paused, loadGeneration != hereGeneration, session != null && !session.Closed, out string log);
-            if (log != null && !(act == LocatedStart.Act.Stay && fix == LocatedStart.Fix.Timeout && hereTimedOut)) RallyLog.Info(log);
-            if (act != LocatedStart.Act.Switch) return;
+            var act = LocatedStart.Decide(fix, covered, false, gen != loadGeneration, session != null && !session.Closed, out string log);
+            RallyLog.Info(FormattableString.Invariant($"location: answered after {Time.realtimeSinceStartup - asked:0.0} s - ") + (log ?? "location: no decision").Substring("location: ".Length));
+            if (act != LocatedStart.Act.Switch) return null;
             RallyLog.Info(FormattableString.Invariant($"location: accuracy about {accuracy:0} m"));
-            Say("FREE DRIVE FROM WHERE YOU ARE", 4f);
-            await LoadHere(p);
+            return p;
         }
 
         /// <summary>
@@ -104,16 +82,11 @@ namespace Rally.Gameplay
         }
 
         /// <summary>Free drive at the player's position, with the visit's own settings params; the room follows if this player hosts.</summary>
-        async Task LoadHere(LatLon p)
+        /// <param name="rest">the visit's settings params (car=, t= …), no stage</param>
+        Task LoadHere(LatLon p, string rest)
         {
-            string rest = (hereQuery ?? "").TrimStart('?');
-            try
-            {
-                await LoadFromQuery(ShareLinks.Drive(p) + (rest.Length > 0 ? "&" + rest : ""), here: true);
-                if (session != null && !session.Closed && session.IsHost && hereSettled) session.SendRoute(RoomRoute());
-            }
-            catch (OperationCanceledException) { }
-            catch (Exception e) { RallyLog.Error("location: the stage there failed: " + e.Message); Say("Could not start there: " + e.Message, 6f); }
+            rest = (rest ?? "").TrimStart('?');
+            return LoadFromQuery(ShareLinks.Drive(p) + (rest.Length > 0 ? "&" + rest : ""), here: true, go: true);
         }
 
         /// <summary>The search for a start road widens to these radii (m), each after the roads of that area are in.</summary>

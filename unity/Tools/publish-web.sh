@@ -19,6 +19,17 @@ missing=$(grep -o '[0-9a-f]\{32\}\.[a-z.]*' Build/Web/index.html | sort -u | whi
 [ -n "$(grep -o '[0-9a-f]\{32\}\.loader\.js' Build/Web/index.html)" ] && [ -z "$missing" ] || { echo "Build/Web is incomplete (missing: ${missing:-loader}); rebuild" >&2; exit 1; }
 tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
 (cd Build/Web && zip -qr "$tmp/unity-web.zip" .)
+# The previous build's files stay one more publish (2026-12-19): every Pages deploy replaces the whole site, and a phone that kept
+# the old index.html asked for its wasm, got a 404 page and hung at "loading 90 %". Only the files the previous index.html names,
+# so nothing piles up. (A page of this template or newer reloads itself for the new build first: index.html checks version.json.)
+mkdir -p "$tmp/prev" "$tmp/keep/Build"
+if gh release download unity-web --pattern unity-web.zip --dir "$tmp/prev" >/dev/null 2>&1 \
+   && (cd "$tmp/prev" && unzip -qo unity-web.zip index.html 'Build/*'); then
+  for f in $(grep -o '[0-9a-f]\{32\}\.[a-z.]*' "$tmp/prev/index.html" | sort -u); do
+    [ -f "Build/Web/Build/$f" ] || [ ! -f "$tmp/prev/Build/$f" ] || cp "$tmp/prev/Build/$f" "$tmp/keep/Build/"
+  done
+  [ -z "$(ls -A "$tmp/keep/Build")" ] || { (cd "$tmp/keep" && zip -qr "$tmp/unity-web.zip" Build); echo "kept the previous build's files: $(ls "$tmp/keep/Build" | tr '\n' ' ')"; }
+fi
 commit=$(git rev-parse --short HEAD)
 notes="Unity web build of $commit, made locally $(date -u +%Y-%m-%dT%H:%MZ). Pages serves it at /norwayralley/unity/."
 if gh release view unity-web >/dev/null 2>&1; then

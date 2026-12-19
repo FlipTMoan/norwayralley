@@ -15,6 +15,8 @@ namespace Rally.Core
         public const int TimeoutMs = 8000;
         /// <summary>A fix this old (ms) is good enough: the start only needs the area.</summary>
         public const int MaxAgeMs = 5 * 60 * 1000;
+        /// <summary>START ENGINE waits this long (ms) for the answer, a permission prompt included; then the default start (Oslo).</summary>
+        public const int PromptWaitMs = 15000;
         /// <summary>
         /// A position this close (m) to the ~1 km land outline (Geo NorwayOutline) still counts, when the route map's mask (land, fjords
         /// and sea out to the economic zone, land borders within 150 m: the template's norway-outline.json) could not be had: the

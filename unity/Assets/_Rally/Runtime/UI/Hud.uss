@@ -51,6 +51,10 @@
 /* Start screen (tidied 2026-11-20): one centred column in a ScrollView (HudController sets the column's min-height to the
    viewport so it centres when it fits and scrolls when it does not). .menu on the root hides the driving HUD under it. */
 .startScreen { position: absolute; left: 0; top: 0; right: 0; bottom: 0; background-color: rgba(0, 0, 0, 0.62); }
+/* The generated picture while nothing is loaded (World/StartBackdrop, 2026-12-19): the veil is lighter over it. */
+.startBackdrop { position: absolute; left: 0; top: 0; right: 0; bottom: 0; display: none; -unity-background-scale-mode: scale-and-crop; }
+.startScreen.overBackdrop { background-color: rgba(0, 0, 0, 0.38); }
+.buildStamp { color: rgb(120, 120, 120); margin-top: 2px; }
 .startScroll { flex-grow: 1; }
 .startColumn { align-items: center; justify-content: center; padding: 44px 16px 34px 16px; }   /* bottom: room for the LOG bar */
 .logo { align-items: center; margin-bottom: 14px; }

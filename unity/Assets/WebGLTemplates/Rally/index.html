@@ -33,7 +33,15 @@
   </style>
   <script>
   (function () {
-    var t0 = Date.now(), lines = [], keys = [], step = 'page opened', stepAt = t0, done = false, mem = null, dirty = true, other = 0;
+    // A reload for fresh build files (rallyFresh below) adds ?fresh=…: taken out of the address at once, so neither the game, SHARE
+    // nor a bookmark ever sees it.
+    var freshWhy = null;
+    if (/[?&]fresh=/.test(location.search)) {
+      try { freshWhy = sessionStorage.getItem('rally.fresh'); } catch (e) {}
+      var q = location.search.replace(/([?&])fresh=[^&]*&?/, '$1').replace(/[?&]$/, '');
+      try { history.replaceState(history.state, '', location.pathname + q + location.hash); } catch (e) {}
+    }
+    var t0 = Date.now(), lines = [], keys = [], step = 'page opened', stepAt = t0, done = false, gameSteps = false, mem = null, dirty = true, other = 0;
     var keep = /[?&]diag=1/.test(location.search);
     var ios = /iPhone|iPad|iPod/.test(navigator.platform || '') || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
     var prev = null;
@@ -41,7 +49,7 @@
     function sec(t) { return ((t - t0) / 1000).toFixed(1); }
     function add(kind, text) {
       text = String(text);
-      if (kind === '>' || kind === 'WARN') text = text.split('\n')[0];   // a dev build's stack under every log line
+      if (kind === '>' || kind === 'WARN' || kind === 'GAME') text = text.split('\n')[0];   // a dev build's stack under every log line
       if (text.length > 240) text = text.slice(0, 240) + '…';
       // Kept in localStorage: no coordinate pairs (a start where the player is must not leave its area there; plan_20261214_start_here).
       text = text.replace(/-?\d{1,2}\.\d{3,}\s*,\s*-?\d{1,3}\.\d{3,}/g, '(lat,lon)');
@@ -56,16 +64,19 @@
       try { localStorage.setItem('rally.diag', JSON.stringify({ at: new Date(t0).toISOString(), step: step, stepS: sec(stepAt), lastS: sec(Date.now()), done: done, mem: mem && mem.buffer ? Math.round(mem.buffer.byteLength / 1048576) : null, steps: keys.slice(-120), lines: lines.slice(-30) })); } catch (e) {}
     }
     var D = window.rallyDiag = {
-      step: function (name) { step = name; stepAt = Date.now(); add('STEP', name); save(); },
+      // A game step (dom.jslib RallyLoaderText) opens the start again: the stage load after START ENGINE (owner 2026-12-19) counts
+      // as unfinished until the game says it is ready (RallyLoaderHide → done), for the crash guard of the next start.
+      step: function (name) { if (/^game: /.test(name)) { gameSteps = true; done = false; } step = name; stepAt = Date.now(); add('STEP', name); save(); },
       note: function (text) { add('·', text); },
       done: function () { done = true; D.step('game ready'); if (!keep) D.show(false); },
+      leave: function (why) { done = true; D.step(why); },
       show: function (on) { var el = document.getElementById('diag'); if (el) el.classList.toggle('on', on !== false); },
     };
     // Console and errors.
     ['log', 'info', 'warn', 'error'].forEach(function (k) {
       var orig = console[k];
       console[k] = function () {
-        try { add(k === 'log' || k === 'info' ? '>' : k.toUpperCase(), Array.prototype.map.call(arguments, function (a) { return a && a.stack ? a.stack : typeof a === 'object' ? JSON.stringify(a) : a; }).join(' ')); } catch (e) {}
+        try { add(k === 'log' || k === 'info' ? (/^\[rally\] (load|stream|location|start|stage):/.test(String(arguments[0])) ? 'GAME' : '>') : k.toUpperCase(), Array.prototype.map.call(arguments, function (a) { return a && a.stack ? a.stack : typeof a === 'object' ? JSON.stringify(a) : a; }).join(' ')); } catch (e) {}
         return orig.apply(console, arguments);
       };
     });
@@ -117,12 +128,14 @@
         var u = String(r && r.url || r), t = Date.now();
         if (isBuild(u)) add('NET', 'fetch ' + u.split('/').pop());
         return of.apply(window, arguments).then(function (res) {
+          if (res.status === 404 && /(^|\/)Build\//.test(u) && window.rallyFresh) setTimeout(function () { rallyFresh('build file missing (404 ' + u.split('/').pop().slice(0, 40) + ')'); }, 0);
           if (isBuild(u) || !res.ok) add('NET', res.status + ' ' + u.split('/').pop().split('?')[0].slice(0, 80) + ' ' + ((Date.now() - t) / 1000).toFixed(1) + ' s');
           else other++;
           return res;
         }, function (e) { add('NET', 'failed ' + u.split('/').pop().slice(0, 80) + ': ' + e); save(); throw e; });
       };
     }
+    add('·', 'build ' + (window.rallyBuild || 'unstamped') + (freshWhy ? ' · reloaded for fresh build files: ' + freshWhy : ''));
     add('·', navigator.userAgent);
     add('·', 'screen ' + screen.width + '×' + screen.height + ' dpr ' + (window.devicePixelRatio || 1) + ' · cores ' + (navigator.hardwareConcurrency || '?') + ' · memory ' + (navigator.deviceMemory ? navigator.deviceMemory + ' GB' : '?') + ' · touch ' + (navigator.maxTouchPoints || 0) + ' · webgpu ' + (navigator.gpu ? 'yes' : 'no'));
     var unfinished = prev && !prev.done;
@@ -141,7 +154,7 @@
       if (unfinished) { var p = el.querySelector('.prev'); p.style.maxHeight = '30%'; p.textContent = 'LAST START STOPPED AT: ' + prev.step + ' (' + prev.lastS + ' s' + (prev.mem ? ', heap ' + prev.mem + ' MB' : '') + ')\n' + (prev.steps || prev.lines || []).slice(-25).join('\n'); }
       el.querySelector('.x').onclick = function () { D.show(false); };
       el.querySelector('.copy').onclick = function () {
-        var text = 'Grand Tour Norway start diagnostics ' + new Date(t0).toISOString() + '\nNOW: ' + step + '\n' + keys.join('\n') + '\n\nLAST LOG LINES:\n' + lines.slice(-60).join('\n') + (unfinished ? '\n\nPREVIOUS START:\n' + prev.step + '\n' + (prev.steps || []).concat(prev.lines || []).join('\n') : '');
+        var text = 'Grand Tour Norway start diagnostics · build ' + (window.rallyBuild || 'unstamped') + '\npage start ' + new Date(t0).toISOString() + ' · copied ' + new Date().toISOString() + ' (' + sec(Date.now()) + ' s after the start)\nNOW: ' + step + ' (for ' + ((Date.now() - stepAt) / 1000).toFixed(1) + ' s)\n' + keys.join('\n') + '\n\nLAST LOG LINES:\n' + lines.slice(-60).join('\n') + (unfinished ? '\n\nPREVIOUS START:\n' + prev.step + '\n' + (prev.steps || []).concat(prev.lines || []).join('\n') : '');
         var b = this; function ok() { b.textContent = 'COPIED'; setTimeout(function () { b.textContent = 'COPY'; }, 1500); }
         function old() { var ta = document.createElement('textarea'); ta.value = text; document.body.appendChild(ta); ta.select(); try { document.execCommand('copy'); ok(); } catch (e) {} ta.remove(); }
         if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(ok, old); else old();
@@ -154,7 +167,7 @@
         now.textContent = (done ? 'READY' : 'NOW: ' + step) + ' · ' + ((Date.now() - stepAt) / 1000).toFixed(0) + ' s · heap ' + heap + ' · other requests ' + other;
         if (dirty) { dirty = false; var atEnd = log.scrollTop + log.clientHeight >= log.scrollHeight - 8; log.textContent = (all ? lines : keys).join('\n'); if (atEnd) log.scrollTop = log.scrollHeight; }
         var ld = document.getElementById('loading');
-        if (!done && ld && ld.classList.contains('hidden')) D.done();   // the splash went: the start is over
+        if (!done && !gameSteps && ld && ld.classList.contains('hidden')) D.done();   // the splash went before the game said anything: the start is over
         if (!done && Date.now() - stepAt > 60000) D.show(true);   // a stalled start opens it anywhere
         save();
       }, 1000);
@@ -178,6 +191,7 @@
     #loading-track { width: min(60vw, 360px); height: 8px; background: #26302b; border-radius: 4px; overflow: hidden; }
     #loading-bar { width: 0; height: 100%; background: #f0ce58; transition: width .2s; }
     #loading-text { font-size: 13px; color: #a9b3ad; }
+    #build-stamp { position: absolute; right: 8px; bottom: calc(6px + env(safe-area-inset-bottom)); font-size: 10px; color: #5f6b64; }
     /* Loading title and "made by" in the start screen's title style (Hud.uss .title / .titleSub: gold rgb(255,196,64) bold,
        white wide-spaced subline); the name catches a light sweep like the gold lettering (owner 2026-12-09). */
     #loading .brand { display: flex; flex-direction: column; align-items: center; }
@@ -330,7 +344,9 @@
       <span class="rule" aria-hidden="true"></span>
     </div>
     <button id="sound-hint" hidden>🔊 TAP OR PRESS A KEY FOR ENGINE SOUND</button>
+    <div id="build-stamp"></div>
   </div>
+  <script>document.getElementById('build-stamp').textContent = window.rallyBuild ? 'build ' + window.rallyBuild : '';</script>
 
   <div id="mini-map" role="dialog" aria-label="Map of where you are">
     <div id="mini-map-head"><span>MAP · K</span><span><button id="mini-map-follow" hidden>FOLLOW CAR</button> <button id="mini-map-close" aria-label="Close the map">✕</button></span></div>
@@ -612,7 +628,51 @@
         return vendor === 'apple' ? 'webgpu' : 'webgl2';   // Apple silicon keeps WebGPU; Intel / AMD / unknown get WebGL 2
       });
     }
-    var lastMove = Date.now(), lastProgress = -1, started = false;
+    var lastMove = Date.now(), lastProgress = -1, started = false, failed = false;
+
+    // ---- Stale page (2026-12-19: a phone kept an index.html of an older deploy; every deploy replaces the build files, so its
+    // wasm was a 404 and the start hung at "loading 90 %"; another time it ran an old build from its cache). Before the big
+    // files: version.json (written beside index.html by Editor/BuildWeb.cs, never cached) names the build the site serves; a
+    // different stamp, or a build file missing while starting, reloads the page once with ?fresh=… (a new address, so no cached
+    // copy of index.html; the diagnostics script takes the parameter out again). sessionStorage rally.fresh guards it: a second
+    // stale start in this tab shows the reason and a RELOAD button instead of reloading again. Nothing of the drive is in the URL.
+    function freshUrl() {
+      var q = location.search.replace(/([?&])fresh=[^&]*&?/, '$1').replace(/[?&]$/, '');
+      return location.pathname + (q ? q + '&' : '?') + 'fresh=' + Date.now().toString(36) + location.hash;
+    }
+    window.rallyFresh = function (why) {
+      if (started) return;
+      var tried = true;
+      try { tried = !!sessionStorage.getItem('rally.fresh'); if (!tried) sessionStorage.setItem('rally.fresh', why); } catch (e) {}
+      if (!tried) {
+        window.rallyDiag && rallyDiag.leave('reloading for fresh build files: ' + why);
+        location.replace(freshUrl());
+        return;
+      }
+      started = failed = true;
+      window.rallyDiag && rallyDiag.step('START FAILED: ' + why + ' (after a fresh reload)'); window.rallyDiag && rallyDiag.show(true);
+      document.getElementById('loading').classList.remove('away');
+      var text = document.getElementById('loading-text');
+      text.textContent = 'The game was updated and this page could not load the new version (' + why + '). ';
+      var b = document.createElement('button');
+      b.textContent = 'RELOAD';
+      b.style.cssText = 'margin-left:10px;padding:5px 10px;background:#f0ce58;color:#111;border:0;border-radius:4px;cursor:pointer;font:inherit;font-size:12px';
+      b.addEventListener('click', function () { try { sessionStorage.removeItem('rally.fresh'); } catch (e) {} location.replace(freshUrl()); });
+      text.appendChild(b);
+    };
+    // The site's build (2.5 s at most; offline or no answer: go on with this page).
+    function checkVersion() {
+      if (!window.rallyBuild || !window.fetch || location.protocol === 'file:') return Promise.resolve();
+      var ask = fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; });
+      return Promise.race([ask, new Promise(function (r) { setTimeout(r, 2500); })]).then(function (v) {
+        if (!v || !v.build || v.build === window.rallyBuild) return;
+        var tried = true; try { tried = !!sessionStorage.getItem('rally.fresh'); } catch (e) {}
+        if (tried) { window.rallyDiag && rallyDiag.note('the site serves build ' + v.build + ' but this page is ' + window.rallyBuild + ' even after a fresh reload; starting this one'); return; }
+        window.rallyFresh('this page is build ' + window.rallyBuild + ', the site serves ' + v.build);
+        return new Promise(function () {});   // the page is going: start nothing
+      });
+    }
+
     function stallCheck() {
       if (started || Date.now() - lastMove < 60000) return;
       var loading = document.getElementById('loading');
@@ -631,16 +691,20 @@
     }
     setInterval(stallCheck, 5000);
 
-    chooseApi().then(function (api) {
+    checkVersion().then(chooseApi).then(function (api) {
       if (api === 'webgl2' && navigator.gpu) { try { Object.defineProperty(navigator, 'gpu', { value: undefined, configurable: true }); } catch (e) {} }
       window.rallyDiag && rallyDiag.step('graphics chosen: ' + api);
+      // Unity's loader asks for a WebGPU adapter itself and starts on WebGL 2 without one (Android phones before Android 12, a
+      // blocklisted GPU): say which, so "graphics chosen: webgpu" is not read as what runs (2026-12-19).
+      if (api === 'webgpu' && window.rallyDiag) navigator.gpu.requestAdapter().then(function (a) { rallyDiag.note('WebGPU adapter: ' + (a ? 'yes' + (a.info && a.info.vendor ? ' (' + a.info.vendor + ')' : '') : 'none, so Unity starts on WebGL 2')); }, function (e) { rallyDiag.note('WebGPU adapter failed (' + e + '), so Unity starts on WebGL 2'); });
       console.log('[Rally] graphics: ' + api + (glChoice ? ' (chosen: ' + glChoice + ')' : ' (automatic)'));
       var loaderScript = document.createElement('script');
       loaderScript.src = buildUrl + '/{{{ LOADER_FILENAME }}}';
-      loaderScript.onerror = function () { window.rallyDiag && rallyDiag.step('loader script FAILED to load'); };
+      loaderScript.onerror = function () { window.rallyDiag && rallyDiag.step('loader script FAILED to load'); rallyFresh('loader script missing'); };
       loaderScript.onload = function () {
         window.rallyDiag && rallyDiag.step('loader script loaded, downloading');
         createUnityInstance(canvas, config, function (progress) {
+          if (failed) return;   // a progress call after the failure overwrote its message with "Loading 90%" (2026-12-19)
           if (progress !== lastProgress) {
             if (window.rallyDiag && Math.floor(progress * 10) !== Math.floor(lastProgress * 10)) rallyDiag.step(progress >= 1 ? 'downloads done, starting the engine (wasm, data unpack, first scene)' : 'loading ' + Math.round(progress * 100) + ' %');
             lastProgress = progress; lastMove = Date.now();
@@ -649,10 +713,14 @@
           document.getElementById('loading-text').firstChild.textContent = progress < 1 ? 'Loading ' + Math.round(progress * 100) + '% ' : 'Starting (' + (api === 'webgpu' ? 'WebGPU' : 'WebGL 2') + ')… ';
         }).then(function (instance) {
           unityInstance = instance; started = true;
+          try { sessionStorage.removeItem('rally.fresh'); } catch (e) {}   // a later update in this tab may reload again
           window.rallyDiag && rallyDiag.step('engine started, game booting');
           if (window.rallyOpeningEnd) window.rallyOpeningEnd(); else document.getElementById('loading').classList.add('hidden');
         }).catch(function (message) {
-          started = true;
+          // A 404 page where the wasm should be ("expected magic word 00 61 73 6d, found 3c 21 44 4f" = "<!DO"): a stale page.
+          if (/magic word|404/.test(String(message))) { rallyFresh('build file missing (' + String(message).slice(0, 60) + ')'); if (!started) return; }
+          if (failed) return;
+          started = failed = true;
           window.rallyDiag && rallyDiag.step('START FAILED: ' + message); window.rallyDiag && rallyDiag.show(true);
           document.getElementById('loading').classList.remove('away');
           document.getElementById('loading-text').textContent = String(message) + (api === 'webgpu' ? ' (try adding ?gl=webgl2 to the address)' : '');

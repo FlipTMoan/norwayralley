@@ -208,6 +208,8 @@ namespace Rally.Gameplay
                 logWindow = Hud.GetComponent<Rally.UI.LogWindow>();
                 WireTimeMenu();   // GameController.Time.cs
                 WireTeam();       // GameController.Team.cs: the TEAM popup, its key and the overlay while driving
+                EnsureDebugStatics();
+                Hud.SetBuildStamp("build " + debugBuild);   // the start screen's last line (index.html's window.rallyBuild)
             }
             LoadSettings();
             ShowCar();
@@ -265,7 +267,8 @@ namespace Rally.Gameplay
             if (query.Contains("probe")) { FrameProbe.Begin(); ProbeLoop.Install(); }   // ?probe: every frame over 33 ms with its sections, in the log ("probe:")
             ChoosePhoneBudget(query);            // GameController.PhoneBudget.cs: iOS, a start that died, &budget=
             query = ResumeQuery(query);          // GameController.Resume.cs: a drive the phone dropped, carried on
-            AskWhereHere(query);                 // GameController.StartHere.cs: no stage link: free drive where the player is, once the browser says
+            // GameController.StartChoice.cs: nothing loads before START ENGINE (owner 2026-12-19), but for a resumed drive, ?bench, &qsweep and the editor.
+            if (!StartChoice.LoadsAtOnce(resumed != null, bench, qsweep, Application.isEditor)) { WaitForStart(query); return; }
             await LoadFromQuery(query);
             ApplyResume();
         }
@@ -1548,6 +1551,7 @@ namespace Rally.Gameplay
         /// <summary>UI / Enter: start the engine on the intro screen (also the first user gesture that unlocks web audio).</summary>
         public void StartEngine()
         {
+            if (pendingQuery != null) { LoadChosenStart(); return; }   // nothing loaded yet: START loads the choice (GameController.StartChoice.cs)
             if (audio != null) audio.Started = true;
             if (flow.Phase == Phase.Loading && !flow.StartWanted) RallyLog.Info("start: START ENGINE while loading, the countdown starts once this stage is ready (no reload)");
             flow.StartEngine();
@@ -1680,7 +1684,6 @@ namespace Rally.Gameplay
             UpdateAddress();         // GameController.Share.cs: the address bar to the stage and settings, once a second
             ResumeTick();            // GameController.Resume.cs: the drive saved for a reload after the phone dropped the tab
             MemLogTick();            // GameController.MemLog.cs: &memlog, the heap and live objects every 10 s
-            UpdateStartHere();       // GameController.StartHere.cs: the browser's answer to "where am I" on a link-less visit
             UpdateTeam();            // GameController.Team.cs: the TEAM button's count, the popup and overlay rows
             frames.Record(Time.unscaledDeltaTime);
             if (bench) Bench();
@@ -1689,7 +1692,14 @@ namespace Rally.Gameplay
             if (Hud != null && Hud.DebugVisible && Time.unscaledTime >= nextDebug) { nextDebug = Time.unscaledTime + 0.25f; UpdateDebug(); }   // GameController.Debug.cs
             fps = math.lerp(fps, 1f / math.max(1e-4f, Time.unscaledDeltaTime), 0.05f);
             FrameProbe.Stop("ui", tUi);
-            if (world == null) return;
+            if (world == null)
+            {
+                // Nothing loaded yet (GameController.StartChoice.cs): the start screen's line (what START loads, asking where you are) and
+                // Enter as START ENGINE; ShowHud waits for a world.
+                Hud?.SetStartInfo(Time.time < transientUntil ? transient : status);
+                if (pendingQuery != null && Keyboard.current != null && Keyboard.current.enterKey.wasPressedThisFrame && (Hud == null || (!Hud.IsTyping && !Hud.SettingsVisible && !Hud.TimeVisible && !Hud.TeamVisible))) StartEngine();
+                return;
+            }
             float dt = Time.deltaTime;
             long tStream = System.Diagnostics.Stopwatch.GetTimestamp();
             ApplyTileResults();
@@ -2017,6 +2027,7 @@ namespace Rally.Gameplay
                 + (waits.Length > 0 ? " · " + waits : $" · terrain {c.TerrainReady}/{c.TerrainWanted} · roads {c.RoadsReady}/{c.RoadsWanted}")
                 + (!narrow && queued > 0 ? $" · {queued} queued" : "");
             logWindow?.SetProgress(f, text);
+            LogLoadProgress(c, waiting, queued);
             float now = Time.unscaledTime, dt = lastProgressAt > 0f ? now - lastProgressAt : 0f;
             lastProgressAt = now;
             logWindow?.SetDriving(flow.Phase == Phase.Racing, LogBarRule.Lagging(f, behind, holding), dt);
@@ -2034,6 +2045,24 @@ namespace Rally.Gameplay
 
         string loaderLine;
         readonly HashSet<string> waitedFor = new HashSet<string>();
+        /// <summary>The wait of the stage load now (LoadFromQuery), null when it does not wait; the next load line (realtime).</summary>
+        string loadWait;
+        float nextLoadLog;
+
+        /// <summary>
+        /// While a stage load waits, every 5 s one line (kept with the start diagnostics' steps, index.html): how long, which wait, the start
+        /// area's tiles in vs wanted, what each data type still waits for, and the open requests (owner 2026-12-19: "slow at loading").
+        /// </summary>
+        void LogLoadProgress(StreamCounts c, List<OverlayFetch.Waiting> waiting, int queued)
+        {
+            if (loadWait == null) { nextLoadLog = 0f; return; }
+            float now = Time.realtimeSinceStartup;
+            if (nextLoadLog == 0f) nextLoadLog = now + 5f;
+            if (now < nextLoadLog) return;
+            nextLoadLog = now + 5f;
+            string waits = OverlayFetch.WaitingText(waiting, int.MaxValue);
+            RallyLog.Info(FormattableString.Invariant($"load: {now - loadStarted:0} s, waiting for {loadWait}; terrain {c.TerrainReady}/{c.TerrainWanted}, roads {c.RoadsReady}/{c.RoadsWanted}{(waits.Length > 0 ? ", " + waits : "")}; {queued} queued; requests open {Http.Open}, done {Http.Done} ({Http.Bytes / 1048576.0:0.0} MB)"));
+        }
 
         // Load check (L; shown once when the start area has loaded): what did not load, with RETRY (LoadCheck, 2026-12-02).
         bool loadCheckAuto;          // the automatic showing is done for this stage
@@ -2446,6 +2475,7 @@ namespace Rally.Gameplay
         /// <summary>Load a stage the player picked here (map, scout): address bar updated so the link can be shared, the room follows.</summary>
         async Task LoadStage(string query)
         {
+            if (ChooseForStart(query)) return;   // nothing loaded yet: START ENGINE loads it (GameController.StartChoice.cs)
             try
             {
                 await LoadFromQuery(query);   // the address bar follows within a second (UpdateAddress, GameController.Share.cs)
@@ -2466,6 +2496,7 @@ namespace Rally.Gameplay
             // and FREE DRIVE asks for it when none is set. Only where the map should look.
             var o = new Dictionary<string, object>();
             var here = car != null ? Proj.ToLatLon(FloatingOrigin.ToUtm(car.State.Pos)) : link.A;
+            if (router == null) CreateSources();   // nothing loaded yet (GameController.StartChoice.cs): the pins snap through the router
             o["center"] = new Dictionary<string, object> { { "lat", here.Lat }, { "lon", here.Lon } };
             o["cars"] = MapCars();   // GameController.MapCars.cs: the car icon (and friends') while driving; the map centres on it
             BrowserDom.MapOpen(Json.Stringify(o));
@@ -2752,13 +2783,16 @@ namespace Rally.Gameplay
         int loadGeneration;
         float loadStarted;
 
-        public async Task LoadFromQuery(string query, bool here = false)
+        /// <param name="go">START ENGINE was pressed for this load (GameController.StartChoice.cs): the countdown starts once it is ready</param>
+        public async Task LoadFromQuery(string query, bool here = false, bool go = false)
         {
             string named = here ? "free drive where you are" : query;   // a located start never puts its coordinates in the LOG
             RallyLog.Info($"stage: loading {named}");
             loadStarted = Time.realtimeSinceStartup;
             int gen = ++loadGeneration;
+            pendingQuery = null;
             flow.Reload();
+            if (go) flow.StartEngine();
             Teardown();
             // The old world's atlases, meshes and objects are destroyed at the end of this frame (Destroy): build the new one
             // after that, or both worlds' texture arrays (~140 MB of CPU copies in WebGL) were alive at once and every stage
@@ -2785,13 +2819,17 @@ namespace Rally.Gameplay
             BrowserDom.LoaderText("Fetching terrain…");
             status = "LOADING TERRAIN";
             // A newer load (a route picked on the map, a room stage) may start while this one waits: only the newest goes
-            // on, else both placed a car at the start (two cars drawn, 2026-11-22).
+            // on, else both placed a car at the start (two cars drawn, 2026-11-22). loadWait names the wait for the load lines (LogLoadProgress).
+            loadWait = "the ground at the start";
             await WaitUntil(() => gen != loadGeneration || world.IsLoaded(float2.zero));   // the car waits only here (CONVENTIONS / stream.js)
             if (gen != loadGeneration) { RallyLog.Info($"stage: {named} superseded by a newer stage"); return; }
+            loadWait = "the roads of the start tiles";
             await WaitUntil(() => gen != loadGeneration || StartRoadsArrived(), 20f);       // roads of the start tiles (Overpass may be slow or down)
             if (gen != loadGeneration) { RallyLog.Info($"stage: {named} superseded by a newer stage"); return; }
+            loadWait = "the start tile's roads drawn";
             await WaitUntil(() => gen != loadGeneration || StartRoadsShown(), 15f);         // and drawn: shown once the neighbours' are (ShowRoads)
             if (gen != loadGeneration) { RallyLog.Info($"stage: {named} superseded by a newer stage"); return; }
+            loadWait = "the route";
             await CreateRoute();
             if (gen != loadGeneration) { RallyLog.Info($"stage: {named} superseded by a newer stage"); return; }
             PlanResume();                          // GameController.Share.cs: the car's pose at the link's at=
@@ -2799,8 +2837,10 @@ namespace Rally.Gameplay
             // around the start, ground and roads drawn; the stream builds the rest while driving. The car is placed after it.
             waitingForBuffer = true;
             status = "BUILDING THE ROAD AHEAD";
+            loadWait = "the start buffer";
             await WaitUntil(() => gen != loadGeneration || StartBufferMet(), StartBufferTimeout);
             waitingForBuffer = false;
+            loadWait = null;
             if (gen != loadGeneration) { RallyLog.Info($"stage: {named} superseded by a newer stage"); return; }
             RallyLog.Info(StartBufferMet() ? $"stream: start buffer met after {Time.realtimeSinceStartup - loadStarted:0.0} s: {StreamReport()}" : $"stream: start buffer not met in {StartBufferTimeout:0} s, starting anyway: {StreamReport()}");
             SpawnCar();
@@ -2809,6 +2849,7 @@ namespace Rally.Gameplay
             LogStartSpot();                        // GameController.StartHere.cs: on a car road, clear of houses and solids
             WireSystems();
             BrowserDom.LoaderHide();
+            DropBackdrop();   // GameController.StartChoice.cs
             status = "";
             if (flow.StartWanted) { if (audio != null) audio.Started = true; RallyLog.Info("start: the engine starts (START ENGINE was pressed while loading)"); }
             flow.WorldReady();

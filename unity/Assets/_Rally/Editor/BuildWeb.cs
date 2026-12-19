@@ -92,9 +92,11 @@ namespace Rally.Editor
         }
 
         /// <summary>
-        /// The build's stamp for the debug window (F10, its copied text): <c>window.rallyBuild = "3c7a79a+ 2026-12-11 10:15 UTC"</c>
-        /// in the output's index.html: the git commit (with "+" when tracked files differ from it) and the build time. Without git
-        /// (a CI image) the time alone.
+        /// The build's stamp: <c>window.rallyBuild = "3c7a79a+ 2026-12-11 10:15:42 UTC"</c> first in the output's index.html (the
+        /// start diagnostics, the loading and start screens, the debug window F10 show it) and the same stamp in <c>version.json</c>
+        /// beside it, which index.html fetches uncached on every start: a page of another build reloads once for fresh files
+        /// (2026-12-19). The git commit (with "+" when tracked files differ from it) and the build time; without git (a CI image) the
+        /// time alone.
         /// </summary>
         static void StampBuild(string outputDir)
         {
@@ -102,11 +104,12 @@ namespace Rally.Editor
             if (!File.Exists(index)) return;
             string commit = Git("rev-parse --short HEAD");
             if (commit.Length > 0 && Git("status --porcelain --untracked-files=no").Length > 0) commit += "+";
-            string stamp = $"{commit} {DateTime.UtcNow:yyyy-MM-dd HH:mm} UTC".Trim();
+            string stamp = $"{commit} {DateTime.UtcNow:yyyy-MM-dd HH:mm:ss} UTC".Trim();
             string html = File.ReadAllText(index);
-            int head = html.IndexOf("</head>", StringComparison.OrdinalIgnoreCase);
+            int head = html.IndexOf("<head>", StringComparison.OrdinalIgnoreCase);
             if (head < 0) return;
-            File.WriteAllText(index, html.Insert(head, $"<script>window.rallyBuild = \"{stamp}\";</script>\n"));
+            File.WriteAllText(index, html.Insert(head + "<head>".Length, $"\n<script>window.rallyBuild = \"{stamp}\";</script>"));
+            File.WriteAllText(Path.Combine(outputDir, "version.json"), $"{{\"build\": \"{stamp}\"}}\n");
         }
 
         static string Git(string args)

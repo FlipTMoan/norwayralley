@@ -2188,3 +2188,26 @@ like `float.MaxValue` reach a loop bound, and count steps with an int; when a lo
   `Build/WebDev/*` and `data -> ~/rally-bake/data` (otherwise every NVDB/Overpass answer is live and slow). Under SwiftShader on a
   loaded machine (~1 fps) an endless `seed=` start gave up waiting for roads (20 s) and fell back to free drive, and OSRM answered
   500; a `route=demo:` stage needs neither. Check the log for the stage actually built before reading any A/B.
+
+## 2026-12-19 — slow / stale start on a phone: a stale page, a hidden wait, and a start that loaded before anyone asked
+- The owner's "slow at loading" dump had two different starts in it: the previous one never started at all (a cached index.html of
+  an older deploy asked for build files Pages had deleted; the 404 page reached WebAssembly as "expected magic word … found 3c 21 44
+  4f" = "<!DO"), and a progress call after the failure overwrote its message with "Loading 90%". Rule: read every start in a dump
+  separately, and a failure message must survive later progress callbacks (a `failed` flag stops them).
+- Hashed build file names protect against mixing builds but not against a stale page: every Pages deploy replaces the whole site.
+  Rule: a page knows its own build (`window.rallyBuild`) and asks the site which build it serves (`version.json`, uncached) before the
+  big files; one guarded reload (`sessionStorage`), never a loop, nothing of the drive in the URL.
+- The dump stopped at "Fetching terrain…" with no line after 8.5 s, so nobody could say what it waited for. Rule: a wait that can
+  last longer than a few seconds says every few seconds what it waits for (`load:` lines: which wait, tiles in vs wanted, open
+  requests), and the copied diagnostics carry the copy time, not only the page start.
+- "graphics chosen: webgpu" and then "Creating WebGL 2.0 context": the template only hides `navigator.gpu` for WebGL 2; Unity's
+  loader asks `navigator.gpu.requestAdapter()` itself and starts on WebGL 2 when it gets no adapter (`hasWebGPU = !!adapter` in the
+  loader). The phone's "Android 10; K" is Chrome's frozen reduced user agent, so its real Android version is unknown (Chrome's WebGPU
+  on Android needs Android 12+ and a supported GPU). Rule: report the API Unity created (its log line; the diagnostics now note
+  "WebGPU adapter: none"), not the template's choice, and never read the Android version from a Chrome UA.
+- Headless SwiftShader with WebGPU froze the page's main thread a second after the stage load began (no frame, no console, CDP
+  evaluate timed out); with `?gl=webgl2` it ran. Rule: measure the web build without a GPU on `?gl=webgl2` (which is also what
+  Android 10 phones get), and give the harness a per-call timeout and incremental output.
+- The link-less start loaded Karl Johans gate — the densest town tiles in Norway — behind the start screen on every visit, and a
+  location answer then threw it away and loaded again. Rule (owner 2026-12-19): nothing loads before START ENGINE; START loads the
+  chosen route or spot, or asks where the player is at that moment.

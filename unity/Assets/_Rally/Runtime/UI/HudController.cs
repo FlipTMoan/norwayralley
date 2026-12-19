@@ -185,6 +185,7 @@ namespace Rally.UI
         {
             if (startScreen == null) return;
             startScreen.style.display = visible ? DisplayStyle.Flex : DisplayStyle.None;
+            if (root.Q("startBackdrop") is VisualElement b) b.style.display = visible && backdropOn ? DisplayStyle.Flex : DisplayStyle.None;
             menu = visible;
             hud?.EnableInClassList("menu", visible);
             if (visible) turnBox.style.display = DisplayStyle.None;
@@ -782,6 +783,27 @@ namespace Rally.UI
         }
 
         /// <summary>Start screen: the one-line summary of the settings under the SETTINGS button.</summary>
+        bool backdropOn;
+
+        /// <summary>
+        /// The generated picture behind the start screen while no world is loaded (World/StartBackdrop, owner 2026-12-19), null to drop it;
+        /// the start screen's veil is lighter over it.
+        /// </summary>
+        public void SetBackdrop(Texture2D picture)
+        {
+            if (root?.Q("startBackdrop") is not VisualElement b) return;
+            backdropOn = picture != null;
+            b.style.backgroundImage = picture != null ? new StyleBackground(picture) : new StyleBackground(StyleKeyword.None);
+            b.style.display = backdropOn && menu ? DisplayStyle.Flex : DisplayStyle.None;
+            startScreen?.EnableInClassList("overBackdrop", backdropOn);
+        }
+
+        /// <summary>The start screen's info line while no world exists (the HUD frame sets it once one does).</summary>
+        public void SetStartInfo(string text) { if (startInfo != null) startInfo.text = text ?? ""; }
+
+        /// <summary>The build stamp, small under the credits ("build 008444c 2026-12-19 05:32:10 UTC").</summary>
+        public void SetBuildStamp(string text) { if (root?.Q<Label>("buildStamp") is Label l) l.text = text; }
+
         public void SetSettingsSummary(string text) { var l = root?.Q<Label>("settingsSummary"); if (l != null) l.text = text; }
 
         /// <summary>Set by the game while a multiplayer room is open: the help screen then overlays without pausing.</summary>

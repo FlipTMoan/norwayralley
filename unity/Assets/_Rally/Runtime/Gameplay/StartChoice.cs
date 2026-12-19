@@ -1,0 +1,48 @@
+namespace Rally.Gameplay
+{
+    /// <summary>
+    /// Nothing loads before START ENGINE (owner 2026-12-19: "Do not start loading location data at start. Instead use a generated
+    /// background image. Only start loading game data when user clicks start (for current location if no route or spot is chosen,
+    /// if chosen use that)"; tasks/plan_20261219_slow_start.md). Pure decisions for GameController.StartChoice.cs: what START loads
+    /// (<see cref="Of"/>) and the few starts that still load at once (<see cref="LoadsAtOnce"/>).
+    /// </summary>
+    public static class StartChoice
+    {
+        /// <summary>What START ENGINE loads: the chosen route, the chosen spot, or free drive where the player is (asked then).</summary>
+        public enum Where : byte { Route, Spot, Here }
+
+        /// <summary>
+        /// A link (or a route picked on CHOOSE ROUTE) with <c>route=</c> or <c>seed=</c> is a route; <c>drive=</c> or an <c>at=</c> alone is a
+        /// spot; nothing of these (settings and debug flags do not count) is "where you are".
+        /// </summary>
+        public static Where Of(string query)
+        {
+            var link = ShareLinks.Parse(query);
+            if (link != null) return link.Value.Kind == ShareLinks.Kind.Free ? Where.Spot : Where.Route;
+            return ShareLinks.ParseState(query).At != null ? Where.Spot : Where.Here;
+        }
+
+        /// <summary>
+        /// The starts that load without waiting for START: a drive the phone dropped and the game carries on (it was running),
+        /// <c>?bench</c> and <c>&amp;qsweep</c> (measurements that drive or stand by themselves), and editor / batch runs (PreviewShots,
+        /// PlayMode tests: no browser, no player). Everything else, on every device, waits for START.
+        /// </summary>
+        public static bool LoadsAtOnce(bool resumed, bool bench, bool qsweep, bool editor) => resumed || bench || qsweep || editor;
+
+        /// <summary>The start screen's line while nothing is loaded.</summary>
+        public static string Prompt(Where w) => w switch
+        {
+            Where.Route => "START ENGINE LOADS THE CHOSEN ROUTE",
+            Where.Spot => "START ENGINE LOADS FREE DRIVE AT THE CHOSEN SPOT",
+            _ => "START ENGINE LOADS FREE DRIVE WHERE YOU ARE",
+        };
+
+        /// <summary>The LOG's words (never coordinates).</summary>
+        public static string Words(Where w) => w switch
+        {
+            Where.Route => "the chosen route",
+            Where.Spot => "free drive at the chosen spot",
+            _ => "free drive where you are (asking the browser now)",
+        };
+    }
+}
