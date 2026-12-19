@@ -660,18 +660,22 @@ namespace Rally.Vehicle
         }
 
         /// <summary>car.js:1348–1378: body pose from the visual block, wheels steered and spun.</summary>
-        void ApplyPose()
+        void ApplyPose() => Pose(transform, WheelPivots, WheelSpins, Spec, state);
+
+        /// <summary>A car's drawn pose from its state: the body, the wheels' height, steering and spin, a flat tyre's lean. Static for a
+        /// car drawn without a controller (an AI car's view, Gameplay/GameController.Opponents.cs).</summary>
+        public static void Pose(Transform root, Transform[] wheelPivots, Transform[] wheelSpins, in CarSpec spec, in CarState state)
         {
-            transform.SetPositionAndRotation((Vector3)state.VisualPos, (Quaternion)state.VisualRotation);
-            for (int i = 0; i < 4 && i < WheelPivots.Length; i++)
+            root.SetPositionAndRotation((Vector3)state.VisualPos, (Quaternion)state.VisualRotation);
+            for (int i = 0; i < 4 && i < wheelPivots.Length; i++)
             {
-                var pivot = WheelPivots[i];
+                var pivot = wheelPivots[i];
                 if (pivot == null) continue;
-                var w = CarSim.WheelOffset(Spec, i);
+                var w = CarSim.WheelOffset(spec, i);
                 pivot.localPosition = new Vector3(w.x, state.WheelY[i], w.y);
                 bool front = CarSim.WheelIsFront(i);
                 float spin = (front ? state.WheelSpin : state.RearSpin) * Mathf.Rad2Deg;
-                var spinT = i < WheelSpins.Length ? WheelSpins[i] : null;
+                var spinT = i < wheelSpins.Length ? wheelSpins[i] : null;
                 // A flat tyre leans out and wobbles once a turn (CarSim already sank it by CarSim.FlatSink).
                 float camber = state.Damage.Flat(i) ? -Mathf.Sign(w.x) * (8f + 5f * Mathf.Sin(spin * Mathf.Deg2Rad)) : 0f;
                 if (spinT != null)

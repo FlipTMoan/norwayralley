@@ -542,4 +542,62 @@ flowchart LR
 
 ## Review
 
-(filled in after each phase)
+### P0 (2026-12-19)
+
+Built as specified, with these notes where the plan and the code differed (the simplest design that fits the plan):
+- **Corridor.** `RouteSample.EdgeL/EdgeR` are ground heights at the cut edges, not widths, and the stage line's own half width is
+  the default 2.25 m. The corridor's half width comes from the drawn road (`RoadGraph.NearestCarRoad` → NVDB width) where the graph
+  is loaded, else 2.25 m; the surface from the drawn road (`TileWorld.SurfaceAt`), else the line's (gravel).
+- **FrameProbe names.** A `.name` section counts as nested inside another (FrameProbe), so the top-level section is `opp`, with
+  `.opp.sim` and `.opp.view` inside it.
+- **View.** The plan said "its CarController disabled"; it is removed instead (with audio, effects, exhaust, mud, damage visuals,
+  colliders off): the editor tools find "the" car with `FindAnyObjectByType<CarController>`, and a disabled controller would still
+  be found. The pose comes from `CarController.Pose`, now static.
+- **Reference lap.** The reference is the speed profile's own lap time (the kinematic model at K = 1, a lap-time simulation), not a
+  per-bend-tuned `ScriptedDriver`. With the hill and the racing line's length in the kinematic model, K came out 1.0: k* =
+  physics/profile 0.991–1.018 over 3 cars × 3 real stage lines and 6 synthetic roads, so "lap within ±5 %" and "kinematic
+  within ±3 %" compare the same pair of times (both hold: −1.7 … +0.9 %).
+- **Winter.** The AI takes the player's tyres and the winter road where the player is.
+- **Recovery** (reverse when stuck, RECOVER out of view) is P1 (plan §3.7); P0 counts stuck seconds (0 on every fixture).
+
+Fast harness (editor Roslyn + mono, the lessons 2026-12-10 way), Volvo 240 / Porsche 911 / Ford Ranger at skill 0.9, 60 Hz:
+
+| Road | Length | Physics | Profile | Kinematic K=1 | Off road | Air |
+|---|---|---|---|---|---|---|
+| Synthetic bends (R 100/50/25, hairpin R 12, S), gravel / asphalt / narrow 3.2 m / ice studded / packed snow winter | 1.8 km | 76.2 / 65.5 / 76.5 / 91.1 / 85.1 s | +0.9 / +0.2 / +0.9 / +0.4 / +0.2 % | = profile | 0 m | 0 |
+| Crest R 40 m, ±15 % | 1.0 km | 34.0 s | +0.4 % | = profile | 0 m | 0 s (takes off from 65 km/h; it crests at ≤ 0.8 √(gR)) |
+| Fv258 Strynefjellsvegen gravel | 4.7 km | 189.4 / 182.0 / 179.4 s | 0.0 / −0.3 / −0.1 % | | 0 m | 0 |
+| Rv7 Eidfjorden, tunnels | 11.5 km | 302.0 / 292.5 / 314.3 s | −0.8 / −1.7 / −1.4 % | | 0 m | 0 |
+| Fv63 Trollstigen, 11 hairpins | 6.6 km | 230.1 / 221.3 / 237.7 s | −1.0 / −1.7 / −1.2 % | | 0 m | 0 |
+
+Each check failed first on a stub (harness `stubs.sh`): the line without its corridor clamp (33.9 m outside), the profile without
+the braking envelope (into R 25 at 145 km/h, 54.8 m off the road; airborne 1.6 s on the crest), no crest limit (2.3 s in the air),
+a handover without the speed (110 km/h lost). The off-road and finish checks failed on the first build (the "never finished" bug,
+lessons 2026-12-19), the crest check on the first crest stencil (±10 m read a 12 m crest as R 48 m: 0.9 s in the air).
+
+Unity (the opp0 clone, `-batchmode -nographics`): `Rally.Tests.Edit.Opponents` 24 / 24 passed; the full EditMode suite 1482
+tests, 1481 passed, 0 failed, 1 skipped (`MeasuredRoofProbe.WriteTheProbe`, explicit as before). The editor drive with `&opp=1`
+(`PreviewShots -previewDrive`) cannot run headless: it placed the AI car (`opp: placed at 14 m of 9.4 km (physics)`, the endless
+stage at Lysefjorden) and then crashed on render targets under `-nographics`, as other agents' `-previewDrive` runs do there.
+
+Web (`BuildDevReleaseLike` of the clone, served with the local bundle `~/rally-bake/data`, headless Chrome with SwiftShader;
+demo stage `route=demo:58.7400,5.5500;58.7600,5.6200` at Jæren, because OSRM answered HTTP 500 and the endless start timed out
+waiting for roads under SwiftShader; `&bench&probe&memlog`, 600 s a run). These are not phone numbers: SwiftShader drew ~1 frame a
+second on a machine at load ~30, so every frame ran at the 50 ms step cap (6 CarSim substeps, more than a 30 fps phone's 4).
+
+| Run (Android UA 414×896 unless noted) | wasm heap peak | AI car per frame: avg / median p95 / max | frames | model |
+|---|---|---|---|---|
+| A1 / A2 / A3 (no opponent) | 593 / 593 / 594 MB | — | — | — |
+| B1 / B2 / B3 (`&opp=1`) | 610 / 578 / 579 MB | 0.85 / 0.80 / 8.9 · 0.84 / 1.20 / 7.5 · 1.30 / 2.80 / 10.7 ms | 90 / 100 / 72 | physics |
+| B desktop UA 640×360 | 578 MB | 0.88 / 0.70 / 10.7 ms | 69 | physics |
+
+- Heap: medians A 593 MB, B 579 MB; the spread follows how many road segments had streamed in (4.6 k–30.5 k), not the opponent.
+  One AI car is below the heap's growth step; `&memlog` counts +44 GameObjects, +3 meshes, +2 materials (the prefab and the
+  start numbers). The plan's ≈ 0.4 MB estimate stands; the P1 gate (OPPONENTS 0 vs 3 at NEAR Oslo) remains.
+- CPU: about 0.14–0.2 ms per CarSim substep for the AI car in wasm here (driver and path included), i.e. ~0.3 ms a frame at 60 fps
+  (2 substeps) and ~0.6 ms at 30 fps (4 substeps) on this CPU. The kinematic model never ran in the browser (the car stayed
+  within 300 m at ~1 fps); in the harness it is a few µs. Off-road 0 m, stuck 0 s, no exceptions in any run.
+- **Gate:** the phone frame-time gate is open: measure `?bench&probe&opp=1` (the `opp:` lines) on a real phone. If a physics car
+  costs over 0.4 ms there, phones get 1 physics slot (the numbers above suggest that is likely on mid-range phones).
+- Not looked at: screenshots of the AI car (paint, start numbers) — CDP's screenshot timed out under SwiftShader in every run, and
+  PreviewShots needs a GPU. A look at the car is part of the real-device check.

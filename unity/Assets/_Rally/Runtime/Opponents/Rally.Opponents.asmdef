@@ -1,0 +1,11 @@
+{
+  "name": "Rally.Opponents",
+  "rootNamespace": "Rally.Opponents",
+  "references": [
+    "Rally.Core",
+    "Rally.Track",
+    "Rally.Vehicle",
+    "Unity.Mathematics"
+  ],
+  "autoReferenced": true
+}

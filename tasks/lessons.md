@@ -2173,3 +2173,18 @@ like `float.MaxValue` reach a loop bound, and count steps with an int; when a lo
   cause of an A/B change before it is fixed or explained away.
 - Survey counts swing with what was loaded (the car spawned 600 m apart at Trondheim, 1125 vs 1979 km surveyed at Brynseng, tunnel
   meshes built or not): compare item lists (portal floors, tube rows, hole clusters) and re-run a pair whose header lines differ.
+
+## 2026-12-19 — AI opponents P0: a finish line the car could never reach, and a calibration factor that hid two missing terms
+- The first fast-harness report had every AI car "DNF" thousands of metres off the road, though a trace showed it driving well. Its
+  progress S came from the nearest point on the 2.5 m resampled line, whose last sample sits up to 2.5 m before the stage's Length;
+  "finished" was S ≥ Length − 0.5, so it never finished and drove on past the line's end. Rule: an end condition on a resampled
+  quantity is tested against the last sample (or the whole step), and a "never finished" report is read before tuning anything.
+- The kinematic far model came out 7–10 % off on Trollstigen and the crest road, which a factor K of 0.9–1.07 would have "calibrated".
+  Two terms were missing: the hill (CarSim's SlopeG along the slope) and the racing line's own length (shorter than the stage
+  line inside each hairpin). With them K = 1.0 matches the physics to ±1.8 % on every fixture and car. Rule: before calibrating a
+  model with a factor, look at where the factor varies (by road, by car) and model that; a factor should come out near 1.
+- A stub script with `rm -rf` of its own scratch dir was refused by the permission check: write each stub to its own new dir.
+- Web measurement without a GPU: the local build looks for the bundle at `<site>/data/`, so serve a directory with symlinks to
+  `Build/WebDev/*` and `data -> ~/rally-bake/data` (otherwise every NVDB/Overpass answer is live and slow). Under SwiftShader on a
+  loaded machine (~1 fps) an endless `seed=` start gave up waiting for roads (20 s) and fell back to free drive, and OSRM answered
+  500; a `route=demo:` stage needs neither. Check the log for the stage actually built before reading any A/B.
