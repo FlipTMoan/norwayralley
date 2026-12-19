@@ -584,7 +584,9 @@ namespace Rally.Gameplay
                 // lights, signals that landed or were asked again after its roads) waits while another tile's roads are waiting to be
                 // drawn; it goes back in the queue behind them (NearestOverlaysFirst sorts road work first). It used to step on to
                 // its end once started, and a town tile's houses held the next tile's roads back.
-                var behindRoads = DeferredForRoads(now, OtherRoadsWaiting(key));
+                // The car's own tile and those within SceneryNearM never wait (owner 2026-12-19: central Oslo's houses came ~3 min
+                // after START, behind every road tile of the town).
+                var behindRoads = DeferredForRoads(now, SceneryMustWait(key));
                 if (behindRoads != OverlayData.None)
                 {
                     d.Pending |= behindRoads; now &= ~behindRoads;
@@ -593,7 +595,7 @@ namespace Rally.Gameplay
                 // Roads before houses: while other tiles' roads wait to be drawn, this tile's land cover, water and houses wait
                 // (they go back in the queue, behind those roads). Houses built with each tile's roads held the roads of the
                 // tiles after it back by seconds each.
-                bool roadsFirst = (now & (OverlayData.Roads | OverlayData.Surfaces)) != 0 && d.Roads != null && OtherRoadsWaiting(key);
+                bool roadsFirst = (now & (OverlayData.Roads | OverlayData.Surfaces)) != 0 && d.Roads != null && SceneryMustWait(key);
                 if (roadsFirst) { d.Pending = now & (OverlayData.Features | OverlayData.Cover); now &= ~(OverlayData.Features | OverlayData.Cover); }
                 if ((now & (OverlayData.Roads | OverlayData.Surfaces)) != 0 && d.Roads != null)
                 {
@@ -730,7 +732,7 @@ namespace Rally.Gameplay
                     // while those wait (AfterOtherRoads).
                     var against = (d.Signs != null ? OverlayData.Signs : OverlayData.None) | (d.Lights != null ? OverlayData.Lights : OverlayData.None)
                         | (d.Signals != null ? OverlayData.Signals : OverlayData.None);
-                    if (roadsFirst || OtherRoadsWaiting(key))
+                    if (roadsFirst || SceneryMustWait(key))
                     {
                         var later = AfterOtherRoads(now, against);
                         d.Pending |= later; now &= ~later;
@@ -792,6 +794,17 @@ namespace Rally.Gameplay
         public static OverlayData DeferredForRoads(OverlayData now, bool otherRoadsWaiting)
             => otherRoadsWaiting && (now & (OverlayData.Roads | OverlayData.Surfaces)) == 0
                 ? now & (OverlayData.Features | OverlayData.Cover | OverlayData.Signs | OverlayData.Lights | OverlayData.Signals) : OverlayData.None;
+
+        /// <summary>Scenery (houses, land cover, signs, lights) of a tile this close to the car (m, rectangle distance) never waits for other tiles' roads.</summary>
+        public const double SceneryNearM = 300;
+
+        /// <summary>A tile's scenery waits behind other tiles' roads only when it is farther than <see cref="SceneryNearM"/> from the car.</summary>
+        public static bool SceneryWaits(bool otherRoadsWaiting, double distanceToCar) => otherRoadsWaiting && distanceToCar > SceneryNearM;
+
+        /// <summary>The car (or, before it stands, the start point) in EPSG:25833.</summary>
+        Utm33 CarOrStart => car != null ? FloatingOrigin.ToUtm(car.State.Pos) : startArea;
+
+        bool SceneryMustWait(TileKey key) => SceneryWaits(OtherRoadsWaiting(key), key.RectDistance(CarOrStart));
 
         /// <summary>Scenery-only overlay runs put back behind waiting roads (<see cref="DeferredForRoads"/>), for the stream survey.</summary>
         int deferredForRoads;
@@ -923,7 +936,7 @@ namespace Rally.Gameplay
 
         void NearestOverlaysFirst()
         {
-            var at = car != null ? FloatingOrigin.ToUtm(car.State.Pos) : startArea;
+            var at = CarOrStart;
             sortGround.Clear(); sortWaiting.Clear();
             foreach (var r in results) (r.Overlay && !r.Stepping ? sortWaiting : sortGround).Add(r);
             if (sortWaiting.Count < 2) return;
@@ -940,7 +953,8 @@ namespace Rally.Gameplay
         Comparison<TileResult> byDistance;
         int ByDistance(TileResult a, TileResult b)
         {
-            int ra = RoadsPending(a) ? 0 : 1, rb = RoadsPending(b) ? 0 : 1;
+            // Road work first, and the scenery of the tiles round the car with it (SceneryNearM), then by urgency.
+            int ra = RoadsPending(a) || a.Key.RectDistance(sortAt) <= SceneryNearM ? 0 : 1, rb = RoadsPending(b) || b.Key.RectDistance(sortAt) <= SceneryNearM ? 0 : 1;
             return ra != rb ? ra.CompareTo(rb) : Urgency(a.Key, sortAt, sortAhead).CompareTo(Urgency(b.Key, sortAt, sortAhead));   // around the car, the route, the rest
         }
 

@@ -162,5 +162,15 @@ namespace Rally.Tests.Edit.Gameplay
             Assert.AreEqual(OverlayData.None, GameController.DeferredForRoads(scenery | OverlayData.Roads, true), "its own roads go first (AfterOtherRoads holds the rest)");
             Assert.AreEqual(OverlayData.None, GameController.DeferredForRoads(OverlayData.Surfaces, true));
         }
+
+        [Test]
+        public void SceneryRoundTheCarNeverWaitsForOtherTilesRoads()
+        {
+            // Central Oslo 2026-12-19: the start tile's houses came ~3 min after START, behind every road tile of the town.
+            Assert.IsFalse(GameController.SceneryWaits(true, 0), "the car's own tile");
+            Assert.IsFalse(GameController.SceneryWaits(true, GameController.SceneryNearM), "a neighbour within reach");
+            Assert.IsTrue(GameController.SceneryWaits(true, GameController.SceneryNearM + 1), "a far tile still waits");
+            Assert.IsFalse(GameController.SceneryWaits(false, 5000), "no roads waiting: nothing waits");
+        }
     }
 }

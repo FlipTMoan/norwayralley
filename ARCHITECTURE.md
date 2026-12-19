@@ -456,6 +456,9 @@ the first sample along the line whose coarse tile lacks ground or shown roads.
 - Drivable road before scenery in the overlay queue: an overlay with only scenery left to apply (land cover, water,
   houses, signs, lights, signals) is put back behind another tile's waiting roads (`GameController.DeferredForRoads`); it
   used to step on to its end once started, so a town tile's houses held the next tile's roads back.
+  Except round the car (2026-12-19): the car's tile and tiles within `GameController.SceneryNearM` (300 m) never wait
+  (`SceneryWaits`) and sort with the road work (`ByDistance`); before, central Oslo's houses came ~3 min after START behind
+  every road tile of the town, now ~18 s, with the start time unchanged.
 
 Smoothness fixes from the same surveys:
 
