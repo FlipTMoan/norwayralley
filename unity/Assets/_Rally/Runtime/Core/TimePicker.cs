@@ -88,6 +88,20 @@ namespace Rally.Core
             return Compose(first.Year, first.Month, current.Day, current.Hour * 60 + current.Minute);
         }
 
+        /// <summary>The quick picks of the HUD's TIME bar and the U key, in their order (no MIDDAY, like the picker).</summary>
+        public static readonly TimeMode[] QuickModes = { TimeMode.Now, TimeMode.Dawn, TimeMode.Noon, TimeMode.Dusk, TimeMode.Night };
+
+        /// <summary>
+        /// The next quick pick after <paramref name="current"/> (<paramref name="dir"/> +1 forward, -1 back, wrapping). A mode outside
+        /// the list (a chosen time, MIDDAY) counts as before the first, so forward gives NOW and back gives NIGHT.
+        /// </summary>
+        public static TimeMode NextQuick(TimeMode current, int dir = 1)
+        {
+            int n = QuickModes.Length, i = Array.IndexOf(QuickModes, current);
+            if (i < 0) return dir > 0 ? QuickModes[0] : QuickModes[n - 1];
+            return QuickModes[((i + dir) % n + n) % n];
+        }
+
         /// <summary>The choice for an Oslo wall-clock moment (share link <c>t=YYYY-MM-DDTHH:MM</c>).</summary>
         public static TimeChoice Choose(DateTime osloLocal) => new TimeChoice(TimeMode.Chosen, OsloTime.ToUtc(osloLocal));
 

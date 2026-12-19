@@ -35,6 +35,11 @@ namespace Rally.UI
         public event System.Action MenuClicked;
         /// <summary>The HUD's RECOVER button (Backspace / gamepad View): back onto the road. HELP's WELCOME button: the welcome card again.</summary>
         public event System.Action RecoverClicked, WelcomeHelpClicked;
+        /// <summary>The driving HUD's TIME and WEATHER buttons (GameController.QuickSky.cs opens the quick bar).</summary>
+        public event System.Action TimeQuickClicked, WeatherQuickClicked;
+        VisualElement quickBar, quickChips;
+        Label quickTitle;
+        System.Action<int> quickChosen;
         VisualElement speedSign, welcomeOverlay, welcomeRows;
         Label speedSignText, welcomeTitle, welcomeGoal, welcomeHint;
         Button recoverButton;
@@ -105,6 +110,10 @@ namespace Rally.UI
             root.Q<Button>("menuButton")?.RegisterCallback<ClickEvent>(_ => MenuClicked?.Invoke());
             recoverButton = root.Q<Button>("recoverButton");
             recoverButton?.RegisterCallback<ClickEvent>(_ => RecoverClicked?.Invoke());
+            root.Q<Button>("timeButton")?.RegisterCallback<ClickEvent>(_ => TimeQuickClicked?.Invoke());
+            root.Q<Button>("weatherButton")?.RegisterCallback<ClickEvent>(_ => WeatherQuickClicked?.Invoke());
+            quickBar = root.Q("quickBar"); quickChips = root.Q("quickChips"); quickTitle = root.Q<Label>("quickTitle");
+            root.Q<Button>("quickClose")?.RegisterCallback<ClickEvent>(_ => CloseQuick());
             speedSign = root.Q("speedSign"); speedSignText = root.Q<Label>("speedSignText");
             welcomeOverlay = root.Q("welcomeOverlay"); welcomeRows = root.Q("welcomeRows");
             welcomeTitle = root.Q<Label>("welcomeTitle"); welcomeGoal = root.Q<Label>("welcomeGoal"); welcomeHint = root.Q<Label>("welcomeHint");
@@ -488,6 +497,51 @@ namespace Rally.UI
             root.Q<Button>("teamCopyLink")?.RegisterCallback<ClickEvent>(_ => TeamCopyLinkClicked?.Invoke());
             teamLeave?.RegisterCallback<ClickEvent>(_ => TeamLeaveClicked?.Invoke());
             ShowTeamChrome();
+        }
+
+        /// <summary>Which quick bar is open ("TIME", "WEATHER"), or null.</summary>
+        public string QuickOpen { get; private set; }
+
+        /// <summary>
+        /// Opens the quick bar under the driving HUD's buttons: <paramref name="title"/>, one chip per name (the
+        /// <paramref name="current"/> one lit); a chip calls <paramref name="chosen"/> with its index and stays open. The game keeps running.
+        /// </summary>
+        public void OpenQuick(string title, string[] names, int current, System.Action<int> chosen)
+        {
+            if (quickBar == null) return;
+            QuickOpen = title; quickChosen = chosen;
+            if (quickTitle != null) quickTitle.text = title;
+            quickChips.Clear();
+            for (int i = 0; i < names.Length; i++)
+            {
+                int k = i;
+                var b = new Button(() => quickChosen?.Invoke(k)) { text = names[i] };
+                b.AddToClassList("logButton");
+                quickChips.Add(b);
+            }
+            MarkQuick(current);
+            quickBar.AddToClassList("open");
+            LightQuickButtons("TIME" == title, "WEATHER" == title);
+        }
+
+        /// <summary>Lights the chip at <paramref name="current"/> (-1: none).</summary>
+        public void MarkQuick(int current)
+        {
+            if (quickChips == null) return;
+            for (int i = 0; i < quickChips.childCount; i++) quickChips[i].EnableInClassList("on", i == current);
+        }
+
+        public void CloseQuick()
+        {
+            QuickOpen = null; quickChosen = null;
+            quickBar?.RemoveFromClassList("open");
+            LightQuickButtons(false, false);
+        }
+
+        void LightQuickButtons(bool time, bool weather)
+        {
+            root.Q<Button>("timeButton")?.EnableInClassList("on", time);
+            root.Q<Button>("weatherButton")?.EnableInClassList("on", weather);
         }
 
         /// <summary>The TEAM popup (start screen TEAM, Y there): over everything, pauses like SETTINGS unless a room is open; Esc, Y, X or a click outside close it.</summary>

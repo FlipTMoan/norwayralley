@@ -48,17 +48,15 @@ namespace Rally.Tests.Edit.World
         }
 
         [Test]
-        public void PolesStandFromMidSeptemberToAprilByR610LongerUpNorthAndInTheMountains()
+        public void PolesShowFromOctoberToFebruaryOnlyWithSnow()
         {
-            Assert.IsTrue(RoadsideWinter.PoleSeason(D(2027, 1, 15), 61.1, 200f));
-            Assert.IsFalse(RoadsideWinter.PoleSeason(D(2027, 7, 1), 61.1, 200f));
-            Assert.IsFalse(RoadsideWinter.PoleSeason(D(2026, 9, 10), 59.9, 50f), "R610: put up between 1 and 30 September (the game: the 15th)");
-            Assert.IsTrue(RoadsideWinter.PoleSeason(D(2026, 9, 20), 59.9, 50f));
-            Assert.IsTrue(RoadsideWinter.PoleSeason(D(2027, 4, 30), 59.9, 50f));
-            Assert.IsFalse(RoadsideWinter.PoleSeason(D(2027, 5, 5), 59.9, 50f), "R610: gone before 1 May");
-            Assert.IsTrue(RoadsideWinter.PoleSeason(D(2027, 5, 20), 61.4, 1000f), "still up on a mountain road");
-            Assert.IsTrue(RoadsideWinter.PoleSeason(D(2027, 5, 25), 69.6, 50f), "and up north");
-            Assert.IsFalse(RoadsideWinter.PoleSeason(D(2027, 6, 5), 69.6, 800f));
+            Assert.IsTrue(RoadsideWinter.PoleSeason(D(2027, 1, 15), 1f));
+            Assert.IsTrue(RoadsideWinter.PoleSeason(D(2026, 10, 1), 0.5f), "October with snow");
+            Assert.IsTrue(RoadsideWinter.PoleSeason(D(2027, 2, 28), RoadsideWinter.PoleSnow), "February, patchy snow");
+            Assert.IsFalse(RoadsideWinter.PoleSeason(D(2026, 12, 20), 0.1f), "December without snow (the coast): none");
+            Assert.IsFalse(RoadsideWinter.PoleSeason(D(2027, 3, 1), 1f), "March: none, even in the snow");
+            Assert.IsFalse(RoadsideWinter.PoleSeason(D(2026, 9, 30), 1f), "September: none");
+            Assert.IsFalse(RoadsideWinter.PoleSeason(D(2027, 7, 1), 0f));
         }
 
         [Test]

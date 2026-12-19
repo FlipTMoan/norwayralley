@@ -36,12 +36,7 @@ namespace Rally.Gameplay
             view.Opened += ShowTime;
             // Live: every pick moves the sun at once and the snow and leaves start easing (UpdateWinter); a drag logs on release only.
             view.Picked += (local, final) => ChooseTime(TimePicker.Choose(local), final);
-            view.QuickPicked += mode =>
-            {
-                if (Sky == null) return;
-                var picked = OsloTime.ToLocal(Sky.Utc).Date;
-                ChooseTime(TimePicker.Quick(mode, picked, OsloTime.ToLocal(DateTime.UtcNow).Date, Sky.LatitudeDeg, Sky.LongitudeDeg));
-            };
+            view.QuickPicked += QuickTime;   // GameController.QuickSky.cs
         }
 
         /// <summary>LoadFromQuery: a link's <c>t</c> wins over the current choice (a link without one keeps it); the sun goes to the start point.</summary>

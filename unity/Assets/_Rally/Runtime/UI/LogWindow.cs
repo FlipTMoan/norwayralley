@@ -87,8 +87,10 @@ namespace Rally.UI
             Chip("logCache", Filter.Cache); Chip("logGithub", Filter.GitHub); Chip("logSources", Filter.Sources); Chip("logWarn", Filter.Warnings);
             followButton?.RegisterCallback<ClickEvent>(_ => { SetFollow(!follow); if (follow) ScrollToEnd(); });
             root.Q<Button>("logCopy")?.RegisterCallback<ClickEvent>(_ => Copy());
-            root.Q<Button>("logClose")?.RegisterCallback<ClickEvent>(_ => Toggle());
-            mini?.RegisterCallback<ClickEvent>(_ => Toggle());
+            // X only minimises and the bar only opens (not Toggle): a tap that arrives twice (touch and the mouse it emulates) would
+            // close and reopen it (owner 2026-12-19: "it keeps popping up maximised even when user clicks red x").
+            root.Q<Button>("logClose")?.RegisterCallback<ClickEvent>(e => { SetOpen(false); e.StopPropagation(); });
+            mini?.RegisterCallback<ClickEvent>(_ => { if (!open) SetOpen(true); });
             RallyLog.Written += OnWritten;
 
             Mark();

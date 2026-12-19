@@ -776,8 +776,8 @@ one-way ways that leave Ryfylkevegen at one node in the west and end 8 m apart i
   motorways, service roads, tracks or roundabout rings; none on bridges, in tunnels or galleries, where the road lies on another
   one, within 6 m (along the way) of a node another way shares, on another road's flat band or a junction's drawn surface
   (mouth, fillets: `RoadGraph.JunctionSurfaceAt`), and within 25 m of a street light only on streets (residential, living street)
-  and roads under 60 km/h — lit rural roads at 60 km/h and more keep their poles (owner 2026-12-12: poles wherever snow lies on the road). Season (`PoleSeason`, R610: up 1–30 September, gone before 1 May): 15 September – 30 April, to 31 May north of
-  65° N and from 700 m. A tile owns the poles whose foot is in it, so tile borders and later runs of a way put them in the same
+  and roads under 60 km/h — lit rural roads at 60 km/h and more keep their poles (owner 2026-12-12: poles wherever snow lies on the road). Season (`PoleSeason`, owner 2026-12-19): October to February, and only with snow
+  on the ground there (`SnowCover.Ground` ≥ 0.3 at the car's place; before, R610's 15 September – 30 April, snow or not). A tile owns the poles whose foot is in it, so tile borders and later runs of a way put them in the same
   place every visit. The roadside log line gives the lattice and what thinned it per tile.
 - **Winter maintenance class** (`Core/WinterRoads.ClassFor`, R610 §9.3 "Vinterdriftsklasser" DkA–DkE, chosen there by ÅDT; the game
   goes by class): motorways and trunk roads DkA (salted bare), primary roads DkB (bare wheel tracks, snow outside them), both only

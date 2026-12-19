@@ -70,17 +70,16 @@ namespace Rally.Roads
         static readonly HashSet<string> PoleKinds = new HashSet<string> { "trunk", "primary", "secondary", "tertiary", "unclassified", "trunk_link", "primary_link", "secondary_link", "tertiary_link" };
         static readonly HashSet<string> NoBankKinds = new HashSet<string> { "service", "track", "pedestrian", "footway", "cycleway", "path", "bridleway", "steps", "raceway", "busway", "construction", "proposed" };
 
+        /// <summary>Ground snow cover (<see cref="Rally.Core.SnowCover.Ground"/>) from which the poles show: patchy snow or more.</summary>
+        public const float PoleSnow = 0.3f;
+
         /// <summary>
-        /// Whether the poles stand at this date and place. R610 §5.3: put up between 1 and 30 September, gone before 1 May; the game puts
-        /// them up on 15 September and takes them in after 30 April, and north of 65° N or from 700 m (where the snow lies into May)
-        /// after 31 May.
+        /// Whether the poles show: October to February and snow on the ground there (<paramref name="groundSnow"/> ≥ <see cref="PoleSnow"/>).
+        /// Owner 2026-12-19: "Snow plowing sticks should only show when there is snow and in October and february" (chosen: October to
+        /// February, with snow; before, R610 §5.3's 15 September to 30 April, to 31 May north of 65° N or from 700 m, snow or not).
         /// </summary>
-        public static bool PoleSeason(DateTime date, double lat, float height)
-        {
-            var d = date.Date;
-            var down = new DateTime(d.Year, 4, 30).AddDays(lat >= 65.0 || height >= 700f ? 31 : 0);
-            return d >= new DateTime(d.Year, 9, 15) || d <= down;
-        }
+        public static bool PoleSeason(DateTime date, float groundSnow)
+            => (date.Month >= 10 || date.Month <= 2) && groundSnow >= PoleSnow;
 
         /// <summary>Snow poles on this road: every public road from trunk to unclassified above <see cref="TownKmh"/>, a residential road from
         /// <see cref="RuralKmh"/>; never motorways, service roads, tracks, paths or roundabout rings.</summary>

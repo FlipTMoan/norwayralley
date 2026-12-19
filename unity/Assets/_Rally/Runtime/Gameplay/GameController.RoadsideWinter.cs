@@ -136,7 +136,7 @@ namespace Rally.Gameplay
                 roadWeatherTarget = new float4(wetQuery ?? rainWet, freshSnow, RoadsideWinter.Thaw(ground, road, w.TempC), winterLat < 65.0 ? 1f : 0f);
                 roadWinterTarget = RoadsideWinter.RoadShaderParams(winterDate, winterLat, winterCoast);
                 if (!roadWinterSet) { roadWinterSet = true; roadWinter = roadWinterTarget; roadWeather = roadWeatherTarget; }
-                Roadside.SetSeason(RoadsideWinter.PoleSeason(winterDate, winterLat, winterHeight), SnowCover.ShaderParams(winterDate, winterLat, winterCoast));
+                Roadside.SetSeason(RoadsideWinter.PoleSeason(winterDate, ground), SnowCover.ShaderParams(winterDate, winterLat, winterCoast));
             }
             if (roadWinterSet)
             {

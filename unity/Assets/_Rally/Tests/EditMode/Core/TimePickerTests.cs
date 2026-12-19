@@ -112,5 +112,16 @@ namespace Rally.Tests.Edit.Core
             Assert.AreEqual("00:10", TimePicker.Clock(1450));
             Assert.AreEqual("01:15", TimePicker.Clock(75));
         }
+
+        [Test]
+        public void TheQuickTimeKeyStepsThroughThePresetsAndWraps()
+        {
+            Assert.AreEqual(TimeMode.Dawn, TimePicker.NextQuick(TimeMode.Now));
+            Assert.AreEqual(TimeMode.Now, TimePicker.NextQuick(TimeMode.Night), "wraps forward");
+            Assert.AreEqual(TimeMode.Night, TimePicker.NextQuick(TimeMode.Now, -1), "wraps back");
+            Assert.AreEqual(TimeMode.Noon, TimePicker.NextQuick(TimeMode.Dusk, -1));
+            Assert.AreEqual(TimeMode.Now, TimePicker.NextQuick(TimeMode.Chosen), "a chosen time: forward starts at NOW");
+            Assert.AreEqual(TimeMode.Night, TimePicker.NextQuick(TimeMode.Midday, -1), "MIDDAY: back starts at NIGHT");
+        }
     }
 }

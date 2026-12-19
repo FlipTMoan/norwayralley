@@ -207,6 +207,7 @@ namespace Rally.Gameplay
                 WireAssist();     // GameController.Assist.cs: RECOVER, the welcome card
                 logWindow = Hud.GetComponent<Rally.UI.LogWindow>();
                 WireTimeMenu();   // GameController.Time.cs
+                WireQuickSky();   // GameController.QuickSky.cs: the HUD's TIME and WEATHER buttons
                 WireTeam();       // GameController.Team.cs: the TEAM popup, its key and the overlay while driving
                 EnsureDebugStatics();
                 Hud.SetBuildStamp("build " + debugBuild);   // the start screen's last line (index.html's window.rallyBuild)
@@ -2375,6 +2376,7 @@ namespace Rally.Gameplay
                 if (Hud.HelpVisible) { if (kb.escapeKey.wasPressedThisFrame) Hud.HelpVisible = false; return; }   // keys stay with the help screen
             }
             if (kb.oKey.wasPressedThisFrame && Hud != null) Hud.SettingsVisible = true;
+            if (QuickSkyKeys(kb)) return;   // U time, V weather, Esc closes their bar (GameController.QuickSky.cs)
             if (kb.yKey.wasPressedThisFrame) ToggleTeam();   // TEAM: the popup on the start screen, the overlay while driving (GameController.Team.cs)
             if (kb.gKey.wasPressedThisFrame) ToggleGearbox();
             if (kb.mKey.wasPressedThisFrame) ToggleMute();
