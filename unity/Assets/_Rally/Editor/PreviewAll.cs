@@ -45,6 +45,11 @@ namespace Rally.Editor
             if (Array.IndexOf(args, "-previewStripReachOff") >= 0) Rally.Roads.RibbonMesh.StripReach = false;   // strips pulled by every road near (before 2026-12-18)
             if (Array.IndexOf(args, "-previewStripKerbOff") >= 0) Rally.Roads.RibbonMesh.StripKerbOwnWidth = false;   // strips carved at the junction kerb width (before 2026-12-18)
             if (Array.IndexOf(args, "-previewKeepNvdbOff") >= 0) Rally.Roads.RoadStubs.KeepNvdbTubes = false;   // the prune drops NVDB tube data again
+            // The split-tube rules off (before 2026-12-19, Nibetunnelen): one-way halves judged alone, portals at their ground, each half's portal moved alone.
+            bool nibeOff = Array.IndexOf(args, "-previewSplitTubeOff") >= 0;
+            if (nibeOff || Array.IndexOf(args, "-previewSplitHalvesOff") >= 0) Rally.Roads.RoadWidths.SplitPartners = false;
+            if (nibeOff || Array.IndexOf(args, "-previewPortalGradeOff") >= 0) Rally.Roads.Tunnels.MaxGradeBetweenPortals = false;
+            if (nibeOff || Array.IndexOf(args, "-previewSharedMouthOff") >= 0) Rally.Roads.RoadNetwork.SharedMouthOnNode = false;
             if (allSurvey) { signalSurvey = true; asphaltSurvey = true; }   // both run after the overlays are in (step 50 → Plan)
         }
 

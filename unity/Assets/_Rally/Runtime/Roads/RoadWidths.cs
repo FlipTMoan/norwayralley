@@ -112,8 +112,40 @@ namespace Rally.Roads
         /// The width a registered NVDB line gives a way's sample <paramref name="distance"/> m from it: its paved width, halved for a
         /// one-way way beside a both-ways line (OSM's two halves of one NVDB carriageway).
         /// </summary>
-        public static float FromNvdb(RoadSurfaceLine line, bool oneway, double distance, float own = float.PositiveInfinity)
-            => oneway && line.BothWays && (distance >= SplitOffset || line.Width >= SplitRatio * own) ? line.Width * 0.5f : line.Width;
+        public static float FromNvdb(RoadSurfaceLine line, bool oneway, double distance, float own = float.PositiveInfinity, HashSet<RoadSurfaceLine> split = null)
+            => oneway && line.BothWays && (distance >= SplitOffset || line.Width >= SplitRatio * own || split != null && split.Contains(line)) ? line.Width * 0.5f : line.Width;
+
+        /// <summary>A/B switch for previews and tests: false leaves out <see cref="SplitLines"/> (each one-way half judged by its distance and width alone).</summary>
+        public static bool SplitPartners = true;
+
+        /// <summary>
+        /// The both-ways NVDB width lines that one-way ways running both ways along are matched to (<paramref name="oneways"/>: their points,
+        /// with their way ids): OSM's two halves of one NVDB carriageway, each drawn at half its width (<see cref="FromNvdb"/>), however close to
+        /// the line one of them runs. Owner 2026-12-19, Nibetunnelen (Rv 523): NVDB 838 gives the one tube 8.3 m; the east-bound way 3–4 m off
+        /// the line took half, the west-bound one 2.2 m off it took all 8.3 m (8.3 &lt; 1.6 × its own 5.25 m), so its 5.9 m-half tube held the
+        /// east-bound lane and its portal face stood across that lane's mouth. A one-way street (only one direction on its line) keeps its width;
+        /// roundabout rings take no part (RoadGraph).
+        /// </summary>
+        public static HashSet<RoadSurfaceLine> SplitLines(IEnumerable<(long way, IReadOnlyList<double2> pts)> oneways, RoadWidthIndex index)
+        {
+            var split = new HashSet<RoadSurfaceLine>();
+            if (index == null || !SplitPartners) return split;
+            var along = new Dictionary<RoadSurfaceLine, (long with, long against)>();
+            foreach (var (way, pts) in oneways)
+            {
+                for (int i = 0; pts != null && i < pts.Count; i++)
+                {
+                    var dir = math.normalizesafe(pts[math.min(i + 1, pts.Count - 1)] - pts[math.max(i - 1, 0)]);
+                    var line = index.Nearest(pts[i], dir, out _, out var seg);
+                    if (line == null || !line.BothWays) continue;
+                    along.TryGetValue(line, out var w);
+                    if (math.dot(seg, dir) >= 0) w.with = way; else w.against = way;
+                    along[line] = w;
+                    if (w.with != 0 && w.against != 0 && w.with != w.against) split.Add(line);
+                }
+            }
+            return split;
+        }
 
         /// <summary>
         /// The drawn width per sample of a way (<paramref name="dirs"/> the unit tangents): NVDB where a width line runs along it, else
@@ -121,7 +153,7 @@ namespace Rally.Roads
         /// "width" of a 10 m stretch at an island), then the widths are rounded (<see cref="Quantum"/>). <paramref name="source"/> per sample.
         /// </summary>
         public static float[] PerSample(IReadOnlyList<double2> points, RoadWidthIndex index, float own, WidthSource ownSource, bool oneway,
-            WidthSource[] source, int window = 2)
+            WidthSource[] source, int window = 2, HashSet<RoadSurfaceLine> split = null)
         {
             int n = points.Count;
             var raw = new float[n];
@@ -132,7 +164,7 @@ namespace Rally.Roads
                 var dir = math.normalizesafe(points[math.min(i + 1, n - 1)] - points[math.max(i - 1, 0)]);
                 var line = index.Nearest(points[i], dir, out var d);
                 if (line == null) continue;
-                raw[i] = FromNvdb(line, oneway, d, own); source[i] = WidthSource.Nvdb;
+                raw[i] = FromNvdb(line, oneway, d, own, split); source[i] = WidthSource.Nvdb;
             }
             var w = new float[n];
             var buf = new List<float>(2 * window + 1);

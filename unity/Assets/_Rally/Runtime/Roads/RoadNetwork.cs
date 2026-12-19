@@ -782,8 +782,10 @@ namespace Rally.Roads
                             piece.Depth = new float[n];
                             for (int i = 0; i < n; i++) piece.Depth[i] = (float)Interp(tp.st, tp.depth, S[i]);
                             // The drawn portal where the mountain begins (PortalAt): the stretch outside is an open road in a cut at the floor's height.
-                            if (startEnd && !piece.JointStart) piece.OpenStart = PortalAt(samples, arc, fx, Gc, spec.Half, false, data?.TubePortals);
-                            if (endEnd && !piece.JointEnd) piece.OpenEnd = PortalAt(samples, arc, fx, Gc, spec.Half, true, data?.TubePortals);
+                            // A portal node two tube ways share (one tube's halves splitting at the mouth) keeps its portal on the node (SharedMouthOnNode).
+                            bool Shared(long k) => SharedMouthOnNode && kindUse.TryGetValue(k, out var ku) && ku.tube > 1;
+                            if (startEnd && !piece.JointStart && !Shared(RoadGraph.NodeKey(way.Nodes[0]))) piece.OpenStart = PortalAt(samples, arc, fx, Gc, spec.Half, false, data?.TubePortals);
+                            if (endEnd && !piece.JointEnd && !Shared(RoadGraph.NodeKey(way.Nodes[nn - 1]))) piece.OpenEnd = PortalAt(samples, arc, fx, Gc, spec.Half, true, data?.TubePortals);
                             if (piece.OpenStart + piece.OpenEnd > n - 3) piece.OpenStart = piece.OpenEnd = 0;
                         }
                         if (tagged)
@@ -1289,6 +1291,15 @@ namespace Rally.Roads
             }
             return axes;
         }
+
+        /// <summary>
+        /// A portal node shared by two tube ways (OSM's two one-way halves of one tube leaving the open road at one node: Nibetunnelen, Rv 523,
+        /// owner 2026-12-19 "entry seems to be somewhat blocked") keeps the drawn portal on that node: <see cref="PortalAt"/> moved each half's
+        /// portal in on its own (the east-bound 20 m, the west-bound 17 m), where the halves have already diverged, and the west-bound tube's
+        /// face and wall stood across the east-bound lane. On the node both halves start from one point and one opening. A/B switch for
+        /// previews and tests: false moves each half's portal on its own (before).
+        /// </summary>
+        public static bool SharedMouthOnNode = true;
 
         /// <summary>Over the tube at its drawn portal the ground stands at least this many tube heights (crown) over the floor + crown.</summary>
         public const double PortalCoverCrowns = 1;

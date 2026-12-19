@@ -71,8 +71,12 @@ namespace Rally.Geo
 
         /// <summary>The width line nearest to <paramref name="p"/> running along <paramref name="dir"/> (unit) within <paramref name="maxDist"/>,
         /// a 838 line before a 583 one; null when none. <paramref name="distance"/>: how far its line is from the point.</summary>
-        public RoadSurfaceLine Nearest(double2 p, double2 dir, out double distance, double maxDist = MaxDist)
+        public RoadSurfaceLine Nearest(double2 p, double2 dir, out double distance, double maxDist = MaxDist) => Nearest(p, dir, out distance, out _, maxDist);
+
+        /// <summary><see cref="Nearest(double2, double2, out double, double)"/> with the direction of the line's segment there (<paramref name="along"/>, as the line runs).</summary>
+        public RoadSurfaceLine Nearest(double2 p, double2 dir, out double distance, out double2 along, double maxDist = MaxDist)
         {
+            along = double2.zero;
             int bx = (int)math.floor(p.x / Cell), bz = (int)math.floor(p.y / Cell), r = (int)math.ceil(maxDist / Cell);
             RoadSurfaceLine best = null; double bestD = maxDist; bool bestComputed = false;
             for (int dj = -r; dj <= r; dj++)
@@ -88,7 +92,7 @@ namespace Rally.Geo
                         double d = math.distance(p, s.A + ab * t);
                         bool computed = s.Line.WidthType != 583;
                         if (d >= maxDist) continue;
-                        if (best == null || computed && !bestComputed || computed == bestComputed && d < bestD) { bestD = d; best = s.Line; bestComputed = computed; }
+                        if (best == null || computed && !bestComputed || computed == bestComputed && d < bestD) { bestD = d; best = s.Line; bestComputed = computed; along = ab; }
                     }
                 }
             distance = best != null ? bestD : double.PositiveInfinity;

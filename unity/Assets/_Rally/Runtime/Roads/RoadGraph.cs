@@ -581,6 +581,12 @@ namespace Rally.Roads
                     if (joins) groups[groups.Count - 1].Add(wl[i]); else groups.Add(new List<NetPiece> { wl[i] });
                 }
             }
+            // Both-ways NVDB width lines with one-way ways running both ways along them: each of those ways is one half (RoadWidths.SplitLines);
+            // a roundabout's ring is no half of the road it meets (Østensjøveien's ring at Jernbaneveien, Oslo, halved in the 2026-12-19 A/B).
+            var onewayPts = new List<(long, IReadOnlyList<double2>)>();
+            if (widthIndex != null)
+                foreach (var group in groups) foreach (var pc in group) if (RoadWidths.IsOneway(pc.Raw.Tags) && !IsRoundabout(pc.Raw)) onewayPts.Add((pc.Way, pc.Points));
+            var splitLines = RoadWidths.SplitLines(onewayPts, widthIndex);
             {
                 foreach (var group in groups)
                 {
@@ -607,7 +613,7 @@ namespace Rally.Roads
                     var widthSource = new WidthSource[n];
                     // A busway (bus and tram lanes) keeps its own width: NVDB registers the whole street's cross section on its line (Henrik Ibsens
                     // gate, Oslo: 18 m on the tram and bus lanes between the two carriageways, drawn over both; owner 2026-12-17).
-                    var width = RoadWidths.PerSample(pc.Points, BuswayOwnWidth && way.Tag("highway") == "busway" ? null : widthIndex, ownWidth, ownWidthSource, RoadWidths.IsOneway(way.Tags), widthSource);
+                    var width = RoadWidths.PerSample(pc.Points, BuswayOwnWidth && way.Tag("highway") == "busway" ? null : widthIndex, ownWidth, ownWidthSource, RoadWidths.IsOneway(way.Tags), widthSource, split: IsRoundabout(way) ? null : splitLines);
                     AbsorbShortRuns(width, MinWidthRun);
                     bool anyTwoLane = false;
                     foreach (var wv in width) anyTwoLane |= RoadConstants.IsTwoLane(LaneSpec.OfWidth(wv).Half);

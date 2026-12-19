@@ -1,6 +1,6 @@
 # Test spots: owner reports turned into general rules
 
-Updated 2026-12-18. Every spot the owner reports is fixed as a rule for its whole class. That rule is then checked here and at
+Updated 2026-12-19. Every spot the owner reports is fixed as a rule for its whole class. That rule is then checked here and at
 similar spots, using the survey across the standard areas. After any change to that kind of object, re-check the spots of
 the same kind. Agents add a row when they take a spot report.
 
@@ -33,6 +33,7 @@ in this file (first column), `surveys.sh areas` in the 13 standard areas.
 | 61.52920, 10.14504 | Circle K Ringebu | Forecourt `tunnel=covered` was drawn as a tube | `covered` is an open road; `building=roof` is a canopy on posts | tube-in-open count | fixed |
 | 61.12235, 10.44346 | Mosoddentunnelen, E6 (way 19540412, tube) | Trees through the tunnel wall: the tube stands in the open for ~70 m, trees on the low ground beside it | No tree within 8 m of a tube's outer wall where its cover is under 10 m (carve mask, CPU and GPU: `CarveSegment.TunnelTreeMargin`) | TREE_IN_TUBE (13 areas 18 → 0, spots 5 → 0, small area 4 → 0); `TubeOutOfTheGround_NoHoleInTheShell_NoTreesAgainstItsWalls` | fixed |
 | 61.12112, 10.44472 | Mosoddentunnelen south mouth | Hole in the roof: the tube was hidden above the ground (shader clip, camera outside) beyond 12 m from the portal, the ground there only 0.4–1.4 m over the road | A tube piece with any vertex above the ground is never hidden; caps between runs never hidden; pieces overlap 4 cm at cuts (hairline cracks) | TUBE_GAP (clip + rays from inside; spots 65 → 0, small area 28 → 0); same test | fixed |
+| 58.92511, 6.09261 (heading 88°, 15 m inside the west portal) | Nibetunnelen, Rv 523, Oanes (OSM 1157461612 + 35541441, one NVDB tube) | "A large hole in the ground in tunnel, also entry seems to be somewhat blocked": the two one-way halves of one tube took different widths (8.3 / 4.15 m, NVDB 838 8.3 m), their portals were moved in apart (20 / 17 m) so the wide half's wall and face stood in the other lane, and the east portals took the hillside (70.6 / 73.6 m, NVDB lamps 50.1 m): 22 % climb, crown out of the hill | One-way ways both ways on one both-ways NVDB line are halves (`RoadWidths.SplitLines`); a portal node shared by two tube ways keeps its portal on the node (`RoadNetwork.SharedMouthOnNode`); no portal over another one + 10 % of the distance along the tubes (`Tunnels.MaxGradeBetweenPortals`) | `NibeTunnelTests` (3); `-previewTunnels` TUBE_GAP, portals.txt; `-previewSplitTubeOff` A/B | fixed, renders pending (GPU) |
 
 ## Roads, carriageways and junctions
 

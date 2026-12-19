@@ -2149,3 +2149,27 @@ like `float.MaxValue` reach a loop bound, and count steps with an int; when a lo
   and NEAR before/after; measure FULL's content in an editor run (MemoryProbe -memNoCompute), or on a GPU.
 - A tiny viewport (144×312, &quality=low) speeds SwiftShader without changing what loads (the rings follow fog and far clip,
   not the screen); the wasm heap does not hold the render targets.
+
+## 2026-12-19 — Nibetunnelen: three causes behind "hole" and "blocked", each from a rule judged per way
+- The report gave no fault at first; the surveys at the spot did: `portals.txt` (east portals 70.6 / 73.6 m against a 48.1 m west
+  portal: 22–24 % for 105 m), `cross.txt` TUBE_GAP 6 by the east mouth, and `asphalt.txt` ("terrain above the drawn road" 9.9 m and
+  "drawn runs T 10-104" on the east-bound tube way) together with `segs.txt` widths (west-bound half 4.125, east-bound 2.125). NVDB's
+  tunnel lamps (87, '1272' = Tunnel) carry road heights every ~12 m through a tube: the ground truth for a tube's floor where NVDB 69
+  has no portals and the bundle's NVDB 67 runs carry no heights.
+- Two OSM one-way ways for one tube is a common mapping; three rules each judged one way alone: the NVDB width (one half 2.2 m off
+  the line took the whole carriageway), the drawn portal (`PortalAt` moved each half's portal on its own, to where the halves had
+  diverged) and the portal height. Rule (again, cf. 2026-12-09 Hundvågtunnelen): any per-way decision about a structure asks whether
+  another way shares it — here a node or an NVDB line — and decides once for both.
+- Fixing the widths alone still left the lane blocked (18 steps instead of 14) at a different place: the test measured each switch on
+  its own before I believed the cause. Rule: when a report has several suspects, the fixture test asserts "before" and every
+  partial fix, not only "after".
+- The first grade cap (8 %, the dive grade already in `Tunnels`) moved real 9–12 % tunnels away from NVDB and would have sunk
+  Spiralen's top portal 32 m; the bundle model (portal rule in Python against NVDB 87 / 69 heights over 7085 portals) chose 10 %.
+  Rule (as 2026-12-18): measure a constant over the whole class against ground truth before using one that happens to exist.
+- The A/B caught two side effects the Nibe fixture could not: a dead end in the rock (Akslatunnelen, whose continuation lay outside
+  the region's context) is a "portal" too, and lowering it shifted the network until Sjukehusgata sat on Ellingsøytunnelen's crown;
+  a 6 m service tube in Teleplanlokket's mouth added TUBE_GAPs. Rule: a rule about portals says which portals (road meets tube, not
+  dead ends) and which tubes (not underpasses under `UnderpassMax`), and single-switch runs (`-previewPortalGradeOff`) name the
+  cause of an A/B change before it is fixed or explained away.
+- Survey counts swing with what was loaded (the car spawned 600 m apart at Trondheim, 1125 vs 1979 km surveyed at Brynseng, tunnel
+  meshes built or not): compare item lists (portal floors, tube rows, hole clusters) and re-run a pair whose header lines differ.

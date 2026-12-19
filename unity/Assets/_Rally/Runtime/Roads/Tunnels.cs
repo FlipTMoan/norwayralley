@@ -88,6 +88,27 @@ namespace Rally.Roads
         public static bool NetworkTubes = true;
 
         /// <summary>
+        /// A tube climbs from portal to portal at most <see cref="MaxPortalGrade"/>: a portal higher than another portal of its network plus
+        /// that grade over the distance along the tubes between them is lowered to it (a pinned portal holds; NetworkProfiles). Only portals
+        /// where a road meets the tube count, both ways: a dead end (a tube way whose continuation lies outside the region's context, Akslatunnelen
+        /// in Ålesund) neither moves nor pulls (lowered, it shifted the network and put Sjukehusgata 2.4 m down onto Ellingsøytunnelen's crown);
+        /// nor do tube networks shorter than <see cref="UnderpassMax"/> (underpasses; a 6 m service tube in Teleplanlokket's mouth, Lysaker).
+        /// Owner 2026-12-19 at Nibetunnelen (Rv 523, Rogaland; "a large hole in the ground in tunnel, also entry seems to be somewhat
+        /// blocked"): the 20 m DTM at the east portal is the hillside over the mouth (71 m: the node and the ground 10–30 m out both on the
+        /// slope down to the road), so the 105 m tube climbed 22 % from 48 m to 71 m and its crown came out of the hill near the east
+        /// mouth, where its roof was clipped open. NVDB's tunnel lamps (87) put the road at 46.0 m and 50.1 m at the two portals.
+        /// A/B switch for previews and tests: false keeps every portal at its ground (before).
+        /// </summary>
+        public static bool MaxGradeBetweenPortals = true;
+        /// <summary>
+        /// The steepest climb between two portals of a tube network (<see cref="MaxGradeBetweenPortals"/>). Norwegian road tunnels climb up to
+        /// about 10 % (Spiralen, Drammen, 10 %; N500 allows 5–8 % in new ones). Over the bundle, 638 of 6205 modelled road portals are lowered by
+        /// it; at the 73 with an NVDB tunnel lamp (87) or portal (69) height within 30 m the median error falls from 11.6 m to 7.1 m (61 closer,
+        /// 1 farther by more than 0.5 m). At 8 % Spiralen's top portal would sink 32 m and the real 9–12 % tunnels move away from NVDB.
+        /// </summary>
+        public const double MaxPortalGrade = 0.10;
+
+        /// <summary>
         /// The floor profiles of every tube in <paramref name="ways"/>, worked out over the tube network rather than way by way
         /// (Stavanger 2026-12-09: Hundvågtunnelen is a dozen ways meeting under Buøy; graded alone, each way came up to the ground
         /// at every joint and crossed the streets over it at their level). The tube graph's vertices are the tube ways' ends and
@@ -123,6 +144,8 @@ namespace Rally.Roads
             var pos = new List<double2>(); var isPortal = new List<bool>(); var isVertex = new List<bool>(); var portalY = new List<double>();
             var adj = new List<List<(int to, double len)>>();
             var crown = new List<double>();   // per sample: the tube's crown over its floor (the widest tube through a vertex)
+            var pinned = new HashSet<int>();   // portals a bridge deck runs into (pin): their height holds
+            var roadPortal = new HashSet<int>();   // portals where a road that is no tube meets the tube (not a dead end)
             int Vertex(long k, double2 p) { if (!vertexOf.TryGetValue(k, out var v)) { vertexOf[k] = v = pos.Count; pos.Add(p); isPortal.Add(false); isVertex.Add(true); portalY.Add(double.PositiveInfinity); adj.Add(new List<(int, double)>(2)); crown.Add(0); } return v; }
             int Sample(double2 p) { pos.Add(p); isPortal.Add(false); isVertex.Add(false); portalY.Add(double.PositiveInfinity); adj.Add(new List<(int, double)>(2)); crown.Add(0); return pos.Count - 1; }
             var segments = new List<(int a, int b, double len)>();
@@ -166,10 +189,11 @@ namespace Rally.Roads
                         // F2: no portal deep inside a surveyed tube (an underground junction, an adit's foot, a dead end in the rock).
                         if (NetworkTubes && nvdb != null && nvdb.Inside(pos[vi])) continue;
                         isPortal[vi] = true;
+                        if (open(vk)) roadPortal.Add(vi);
                         double g = ground(new Utm33(pos[vi].x, pos[vi].y)), outside = RoadGraph.OutsideGround(pts, start, ground);
                         double y = g - outside > RoadConstants.TunnelWall * 2 ? g : math.min(g, outside);
                         // A portal a bridge deck runs into (RoadNetwork.StructureJoins): the joint's one height.
-                        if (pin != null) { double pv = pin(vk); if (!double.IsNaN(pv)) y = pv; }
+                        if (pin != null) { double pv = pin(vk); if (!double.IsNaN(pv)) { y = pv; pinned.Add(vi); } }
                         portalY[vi] = math.min(portalY[vi], math.max(minY, y));
                     }
                     segments.Add((va, vb, len));
@@ -185,6 +209,18 @@ namespace Rally.Roads
             foreach (var (a, b, _) in segments) { int ra = Find(a), rb = Find(b); if (ra != rb) comp[ra] = rb; }
             var hasPortal = new HashSet<int>();
             foreach (int v in verts) if (isPortal[v]) hasPortal.Add(Find(v));
+            // No portal higher than another portal's height plus a MaxPortalGrade climb along the tubes (MaxGradeBetweenPortals).
+            if (MaxGradeBetweenPortals && NetworkTubes)
+            {
+                var src = new double[total];
+                // Tube networks shorter than UnderpassMax are underpasses: their portals follow their own rules (RoadNetwork.OpenUnderpasses, over).
+                var netLen = new Dictionary<int, double>();
+                foreach (var (a, _, len) in segments) { int r = Find(a); netLen[r] = (netLen.TryGetValue(r, out var l0) ? l0 : 0) + len; }
+                roadPortal.RemoveWhere(v => !netLen.TryGetValue(Find(v), out var nl) || nl < UnderpassMax);
+                for (int i = 0; i < total; i++) src[i] = roadPortal.Contains(i) ? portalY[i] : double.PositiveInfinity;
+                var reach = Spread(adj, src, MaxPortalGrade);
+                foreach (int v in roadPortal) if (!pinned.Contains(v)) portalY[v] = math.min(portalY[v], math.max(minY, reach[v]));
+            }
             foreach (int v in verts)
                 if (!hasPortal.Contains(Find(v))) { isPortal[v] = true; portalY[v] = math.max(minY, ground(new Utm33(pos[v].x, pos[v].y))); }
             // Joint heights: the harmonic (Laplace) solve over the segments, Gauss–Seidel with over-relaxation.

@@ -1,0 +1,28 @@
+{
+ "format": 2,
+ "cell": 8192,
+ "built": "fixture",
+ "sources": {},
+ "attribution": "test fixture: Kartverket DTM 10 (CC BY 4.0) via bake_terrain.py, cell -2_801 (Oanes / Nibetunnelen, Rogaland), from the local data bundle of 2026-12-12",
+ "covered": [
+  "-3_800",
+  "-3_801",
+  "-3_802",
+  "-2_800",
+  "-2_801",
+  "-2_802",
+  "-1_800",
+  "-1_801",
+  "-1_802"
+ ],
+ "groups": {
+  "dem": {
+   "layers": [
+    "dem"
+   ],
+   "cells": [
+    "-2_801"
+   ]
+  }
+ }
+}

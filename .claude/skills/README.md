@@ -1,6 +1,6 @@
 # Project skills: Grand Tour Norway
 
-_Updated 2026-12-18 (structure joins rule); earlier 2026-12-16 (Rendering rules index added; rules given one canonical home)._
+_Updated 2026-12-19 (one tube as two one-way halves rule); earlier 2026-12-18 (structure joins rule); earlier 2026-12-16 (Rendering rules index added; rules given one canonical home)._
 
 These are Claude Code skills for this repository (`.claude/skills/<name>/SKILL.md`). Each one is a short, practical
 guide for one kind of work on the game. It covers Unity 6 (URP, UI Toolkit) first and legacy-js where that matters,
@@ -101,6 +101,7 @@ owner rule and the current code win; older wording elsewhere is history. Spot re
 | Tunnels natural: tube only underground, closed, portals meet the hill, no trees in tubes | site-norwegian-structures | `-previewTunnels` (crossing audit TUBE_GAP / TREE_IN_TUBE, tube-in-open) = 0; TunnelTests |
 | Bridges: one deck per chain, headroom 4.9 m (`OverpassClearance`), road over a tube ≥ crown + 0.6 m | site-norwegian-structures | `-previewCrossings`; `-previewTunnels` CROWN / MISSING_SEP / LOW_HEADROOM / deck_steps = 0; Bridge tests |
 | Structures join at one height: bridge / overpass / tunnel ends at the shared node's road height, no step along bridge → connector → tunnel, portal centred with its sill at road level (owner 2026-12-18, Hardangerbrua) | site-norwegian-structures "Structures join at one height" | `-previewTunnels` / `-previewAll` structjoins.txt counts = 0; `StructureJoinTests` |
+| One tube mapped as two one-way halves is one tube: half NVDB's width each, one portal on a shared node, no portal over another + 10 % of the distance (owner 2026-12-19, Nibetunnelen) | site-norwegian-structures "One tube, two one-way halves" | `NibeTunnelTests`; `-previewTunnels` TUBE_GAP / portals.txt; A/B `-previewSplitTubeOff` |
 | No structures on roads or shoulders (pylons, piers, posts, masts, trees) (owner 2026-12-14) | site-norwegian-structures | `-previewTunnels` PIER_ON_ROAD / BLOCKED_BY_BRIDGE = 0; `-previewSolids` count = 0 |
 | No duplicate objects (roads: > 50 % of a way within another's band over > 10 m, paired carriageways kept (owner 2026-12-16); masts 3 m, sign posts 1 m, signal poles 1.5 m, one head per kind and facing, one vehicle pole per incoming street on its right plus NVDB's far-side one, sights 25 m, one bus-stop sign a stop side: none within 12 m of another on its side or 25 m of an NVDB 512 there (2026-12-18)) (owner 2026-12-14, signals 2026-12-16) | site-norwegian-structures | `-previewDupes` per kind = 0; `-previewSignals`; `DuplicateWaysTests` |
 | House plinth reaches 0.4 m under the lowest ground round the footprint, incl. a road's ditch / cut (owner 2026-12-16) | site-norwegian-structures | `-previewFloat` (> 0.3 m gap) = 0; `HouseSiteTests` |

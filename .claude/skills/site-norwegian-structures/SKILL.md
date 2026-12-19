@@ -38,6 +38,13 @@ surface detail.
   structure moves, check what takes its height from it: paths are pulled only by roads they can reach (`RibbonMesh.StripReach`) and
   carved at their own width (`StripKerbOwnWidth`). Survey: `-previewTunnels` / `-previewAll` structjoins.txt (node_step, grade_kink, steep_connector,
   car_step, car_gap, portal_sill, portal_off_centre, overlap, deck_sag, deck_grade, deck_end_vs_nvdb) = 0; `StructureJoinTests`.
+- **One tube, two one-way halves** (owner 2026-12-19, Nibetunnelen: "a large hole in the ground in tunnel, also entry seems to be
+  somewhat blocked"): OSM often maps one tube as two one-way ways. Decide once for both: one-way ways running both ways along one
+  both-ways NVDB width line each take half its width (`RoadWidths.SplitLines`); a portal node two tube ways share keeps the drawn portal
+  on the node (`RoadNetwork.SharedMouthOnNode`); and no portal where a road meets the tube stands higher than another such portal of its
+  tube network plus 10 % of the distance between them (`Tunnels.MaxGradeBetweenPortals`; the 20 m DTM reads the hill over a mouth; dead
+  ends and underpasses under 60 m are left out). NVDB's tunnel lamps (87) carry
+  the road's height through a tube: check a tube's floor against them. Guarded by `NibeTunnelTests`; A/B `-previewSplitTubeOff`.
 - **Tunnels and avalanche galleries (rasoverbygg)**: tubes graded straight between portals, the mountain stays
   (`Roads/Tunnels.cs`, `TunnelMesh.cs`, `Resources/Tunnel/Tunnel.shader` `_GroundClip`); galleries are roofed roads with
   an open side of pillars toward the valley. Portals: concrete collar, often a lit sign with the tunnel name and length.
