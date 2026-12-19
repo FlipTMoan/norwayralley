@@ -159,8 +159,16 @@ namespace Rally.World
         public bool TryGetState(TileKey k, out TileState s) { if (tiles.TryGetValue(k, out var e)) { s = e.State; return true; } s = default; return false; }
 
         /// <summary>
+        /// The neighbours of a route tile that the stage prefetch takes: every one (the 3 × 3 block) at full budget; below it
+        /// (DETAIL RANGE NEAR) only those the line passes within the near lead ring (<see cref="LoadRadius"/> × <see cref="Budget"/>)
+        /// of. The whole block round every tile of 6 km of stage was ~20 coarse tiles with their roads, houses and scenery, several
+        /// times NEAR's own rings (Android, 2026-12-19, tasks/plan_20261219_android_heap.md).
+        /// </summary>
+        public double PrefetchSide => Budget < 1f ? LoadRadius * Budget : double.PositiveInfinity;
+
+        /// <summary>
         /// The route ahead of the car, in order from the car (GameController.PrefetchStage): the coarse tiles under it and their
-        /// neighbours (a tile's roads show only with its neighbours', RoadRegions.Showable) are fetched by distance along the route,
+        /// neighbours (<see cref="PrefetchSide"/>; a tile's roads show only with its neighbours' that the world wants, RoadRegions.Showable) are fetched by distance along the route,
         /// ahead of ring tiles farther out than that, and are not dropped by distance; the fine tiles are then the ones within
         /// <see cref="RouteFineBand"/> of it (<see cref="UpdateFine"/>) instead of those around the roads near the car. Pass null or
         /// an empty list to stop prefetching.
@@ -240,16 +248,17 @@ namespace Rally.World
                     Create(key, load + d);
                 }
             prefetchKeys.Clear(); routeAlong.Clear();
-            double along = 0;
+            double along = 0, side = PrefetchSide;
             for (int n = 0; n < prefetch.Count; n++)
             {
                 if (n > 0) along += math.distance(new double2(prefetch[n].E, prefetch[n].N), new double2(prefetch[n - 1].E, prefetch[n - 1].N));
                 var under = TileKey.At(TileKind.Coarse, prefetch[n]);
-                if (routeAlong.ContainsKey(under)) continue;
+                if (routeAlong.ContainsKey(under) && double.IsPositiveInfinity(side)) continue;
                 for (int dj = -1; dj <= 1; dj++)
                     for (int di = -1; di <= 1; di++)
                     {
                         var key = new TileKey(TileKind.Coarse, under.I + di, under.J + dj);
+                        if ((di != 0 || dj != 0) && key.RectDistance(prefetch[n]) > side) continue;   // NEAR: a neighbour the line passes near
                         if (!prefetchKeys.Add(key)) continue;
                         double p = along + (di == 0 && dj == 0 ? 0 : CoarseSize * 0.25);   // the tile under the route before its sides
                         routeAlong[key] = p;

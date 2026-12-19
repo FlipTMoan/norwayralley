@@ -12,7 +12,7 @@ namespace Rally.Gameplay
     /// barrier, boat and scenery object) to ~0.65 km round the car and the view ring to ~1.05 km, ~0.4 km further ahead at speed (TileScheduler.Budget
     /// = <see cref="NearScale"/>); past them the far terrain (FarTerrain: heights, colour by height, slope and latitude, fog) and the
     /// sea plane go on to the full view distance. NEAR also keeps fewer road regions and map cells, no idle road network, sign
-    /// meshes only within 250 m. FULL is the desktop world. Default: NEAR on iPhone / iPad and after a start that died (the
+    /// meshes only within 250 m. FULL is the desktop world. Default: NEAR on iPhone / iPad / Android and after a start that died (the
     /// template's <c>rally.safeStart</c>), FULL elsewhere; a choice in SETTINGS is kept (<c>rally.detail</c>), a link's
     /// <c>&amp;detail=near|full</c> wins for that visit (<c>&amp;budget=phone|full</c>, the older name, too). A start that died
     /// is NEAR whatever was chosen. Switching applies at once: the rings shrink (far tiles dropped) or grow (loaded).
@@ -41,6 +41,9 @@ namespace Rally.Gameplay
             if (stored == "near") return (true, "settings");
             if (stored == "full") return (false, "settings");
             if (userAgent.Contains("iPhone") || userAgent.Contains("iPad") || userAgent.Contains("iPod") || (userAgent.Contains("Macintosh") && touch)) return (true, "iOS");
+            // Android phones and tablets too (2026-12-19: a Samsung phone in FULL on an 85 km stage held 48 coarse tiles and a
+            // 2959 MB wasm heap; tasks/plan_20261219_android_heap.md).
+            if (userAgent.Contains("Android")) return (true, "Android");
             return (false, "default");
         }
 

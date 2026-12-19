@@ -49,6 +49,57 @@ namespace Rally.Tests.World
             Assert.AreEqual((true, "link"), GameController.DetailFor("?drive=x&detail=near", desktop, false, false, "full"));
             Assert.AreEqual((false, "link"), GameController.DetailFor("?detail=full", iphone, true, true, null));
             Assert.AreEqual((true, "link"), GameController.DetailFor("?budget=phone", desktop, false, false, null), "the older name");
+            const string android = "Mozilla/5.0 (Linux; Android 14; SM-A356B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Mobile Safari/537.36";
+            Assert.AreEqual((true, "Android"), GameController.DetailFor("", android, true, false, null), "Android phones too (2959 MB in FULL, 2026-12-19)");
+            Assert.AreEqual((true, "Android"), GameController.DetailFor("", "Mozilla/5.0 (Linux; Android 14; SM-X210) Chrome/159.0.0.0 Safari/537.36", true, false, null), "an Android tablet");
+            Assert.AreEqual((false, "settings"), GameController.DetailFor("", android, true, false, "full"), "FULL chosen in SETTINGS stays");
+            Assert.AreEqual((false, "link"), GameController.DetailFor("?detail=full", android, true, false, null));
+        }
+
+        /// <summary>Coarse tiles a stage's prefetch path creates on a scheduler with this budget (the car standing at its start).</summary>
+        static HashSet<TileKey> StageCoarse(float budget, List<Utm33> path)
+        {
+            var s = new TileScheduler { Budget = budget };
+            s.SetHorizon(7000f);
+            s.SetPrefetchPath(path);
+            s.Update(path[0], double2.zero, null);
+            var keys = new HashSet<TileKey>();
+            foreach (var k in s.Keys) if (k.Kind == TileKind.Coarse) keys.Add(k);
+            return keys;
+        }
+
+        [Test]
+        public void NearStagePrefetchTakesOnlyTheNeighboursTheLineComesNear()
+        {
+            // 5.5 km of stage north from a start in the middle of a tile, then east 408 m from the row of tiles below: FULL takes the
+            // 3 × 3 block round every tile the line crosses; NEAR every tile under the line, its neighbours only where the line
+            // passes within the near ring of them (Android 2026-12-19).
+            var path = new List<Utm33>();
+            for (int i = 0; i <= 87; i++) path.Add(new Utm33(1024, 1024 + i * 40));             // north on the tiles' middle line
+            for (int i = 1; i <= 50; i++) path.Add(new Utm33(1024 + i * 40, 4504));             // east, 408 m from tile row 1
+            var full = StageCoarse(1f, path);
+            var near = StageCoarse(GameController.NearScale, path);
+            var ring = StageCoarse(GameController.NearScale, new List<Utm33> { path[0] });       // NEAR without the line: its own rings
+            var oldNear = new HashSet<TileKey>(ring);                                            // the old rule: every block, in NEAR too
+            foreach (var p in path)
+            {
+                var u = TileKey.At(TileKind.Coarse, p);
+                for (int dj = -1; dj <= 1; dj++) for (int di = -1; di <= 1; di++) oldNear.Add(new TileKey(TileKind.Coarse, u.I + di, u.J + dj));
+            }
+            foreach (var p in path) Assert.IsTrue(near.Contains(TileKey.At(TileKind.Coarse, p)), "every tile under the line: " + p);
+            double side = TileScheduler.LoadRadius * GameController.NearScale;
+            foreach (var k in near)
+            {
+                if (ring.Contains(k)) continue;
+                double d = double.MaxValue;
+                foreach (var p in path) d = math.min(d, k.RectDistance(p));
+                Assert.LessOrEqual(d, side + 1e-6, "a neighbour the line passes near: " + k);
+            }
+            Assert.IsTrue(near.Contains(new TileKey(TileKind.Coarse, 1, 1)), "the east leg passes 408 m from it");
+            Assert.IsFalse(near.Contains(new TileKey(TileKind.Coarse, -1, 1)), "the line runs 1 km from its west neighbours");
+            Assert.IsTrue(full.Contains(new TileKey(TileKind.Coarse, -1, 1)), "FULL keeps the whole block");
+            foreach (var k in oldNear) Assert.IsTrue(full.Contains(k), "FULL unchanged: " + k);
+            Assert.Less(near.Count * 2, oldNear.Count, $"NEAR {near.Count} vs {oldNear.Count} coarse tiles with the whole blocks");
         }
     }
 }

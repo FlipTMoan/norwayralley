@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using Rally.Core;
 using Rally.Gameplay;
 using Rally.World;
 using UnityEditor;
@@ -16,7 +17,8 @@ namespace Rally.Editor
     /// Memory over repeated stage loads (the WebGL "abort(OOM)" of 2026-11-23): plays the bootstrap scene, loads each query of
     /// <c>-memQueries "q1|q2|…"</c> in turn every <c>-memEvery</c> seconds for <c>-memRounds</c> rounds (MY ROUTES drives do the
     /// same LoadFromQuery), and logs every 5 s the allocated / reserved / managed memory, the live meshes, textures, materials and
-    /// GameObjects (count and MB), and at each load the meshes by name. <c>-memLive</c>: the real services (else the fake sources).
+    /// GameObjects (count and MB), and at each load the meshes by name. <c>-memLive</c>: the real services (else the fake sources);
+    /// <c>-memNoCompute</c>: the WebGL 2 path (CPU scatter), so it runs with <c>-nographics</c>.
     /// <c>DISPLAY=:0 Unity -batchmode -projectPath unity -executeMethod Rally.Editor.MemoryProbe.Run -memLive -memQueries "?route=…|?route=…" -memOut FILE</c>
     /// </summary>
     public static class MemoryProbe
@@ -32,6 +34,7 @@ namespace Rally.Editor
         {
             var args = Environment.GetCommandLineArgs();
             bool live = Array.IndexOf(args, "-memLive") >= 0;
+            GpuCaps.ForceNoCompute = Array.IndexOf(args, "-memNoCompute") >= 0;   // the WebGL 2 path, for -nographics runs
             queries = (Arg(args, "-memQueries") ?? "?drive=59.0320,6.0650|?drive=59.0620,6.0650").Split('|');
             every = float.Parse(Arg(args, "-memEvery") ?? "60", System.Globalization.CultureInfo.InvariantCulture);
             rounds = int.Parse(Arg(args, "-memRounds") ?? "2");

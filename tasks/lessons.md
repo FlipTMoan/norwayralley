@@ -2136,3 +2136,16 @@ like `float.MaxValue` reach a loop bound, and count steps with an int; when a lo
 - Oslo, Bergen, Stavanger and Bryn load a different number of tiles from run to run with identical code (Oslo pit samples 20 k–100 k,
   Bryn holes 51 / 57 / 67). Rule: run the "before" at least twice, compare against its range, and diff the clusters by location before
   calling a delta real.
+
+## 2026-12-19 — Android heap 2959 MB: a phone budget keyed on one OS, and an emulator that cannot fill FULL
+- NEAR (the phone detail range) was the default only on iOS; an Android phone ran FULL (48 coarse + 32 fine tiles, the 7 km ring)
+  and reached 2959 MB. The snapshot's tile counts gave it away (32 fine = RouteFineMaxLive at full budget; NEAR holds 16). Rule: a
+  phone budget is keyed on "phone" (iOS and Android), not on the OS that first failed; and the debug panel names the mode
+  (`detail NEAR|FULL`) so a snapshot says it.
+- A budget that scales the rings must scale every other source of tiles too: the stage prefetch added the 3 × 3 block round every
+  coarse tile 6 km ahead whatever the budget (NEAR on a stage: 9 coarse tiles, 6 after scaling the neighbours to the near ring).
+- Headless Chrome with SwiftShader (no GPU) runs the game at a few frames a second: NEAR fills in ~10 min, FULL never finished
+  its carves in 30 min and stayed at the same 529 MB heap step as NEAR. Rule: use the web emulator for tile counts, mode choice
+  and NEAR before/after; measure FULL's content in an editor run (MemoryProbe -memNoCompute), or on a GPU.
+- A tiny viewport (144×312, &quality=low) speeds SwiftShader without changing what loads (the rings follow fog and far clip,
+  not the screen); the wasm heap does not hold the render targets.

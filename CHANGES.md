@@ -5,6 +5,21 @@ _Updated 2026-12-18 (Unity: bridges, tunnels and their roads join at one height,
 
 
 
+## 2026-12-19 — Unity: Android phones start in DETAIL RANGE NEAR; NEAR stages prefetch fewer tiles
+
+- Owner's Samsung (Android Chrome 159) showed a 2959 MB wasm heap on an 85 km OSRM stage in Rogaland. Cause: NEAR was the
+  default only on iPhone / iPad, so Android ran FULL (48 coarse + 32 fine tiles, the 7 km ring, no per-frame allocation cap,
+  6 km road regions). The route's length and the MY ROUTES cache (kept in IndexedDB, read one entry at a time) were not the cause;
+  the heap is a high-water mark and keeps FULL's start-up peak. `tasks/plan_20261219_android_heap.md`.
+- Android phones and tablets now default to NEAR, like iPhone and iPad; FULL chosen in SETTINGS or `&detail=full` still wins.
+  The start place is the same on every device.
+- NEAR on a stage: the prefetch ahead takes the tile under the line and a neighbour only where the line passes within the
+  near ring (~660 m) of it, not the whole 3 × 3 block round every tile 6 km ahead (this stage: 9 → 6 coarse tiles, road
+  segments 15.8 k → 12.2 k, ribbon vertices 244 k → 186 k). FULL unchanged.
+- Debug window: `detail NEAR|FULL` before the tile counts. Help and the DETAIL RANGE tooltip name Android.
+- `MemoryProbe -memNoCompute` (editor: the WebGL 2 path, for `-nographics` runs). Tests: `PhoneBudgetTests` (Android choice,
+  `NearStagePrefetchTakesOnlyTheNeighboursTheLineComesNear`).
+
 ## 2026-12-18 — Unity: room UI tidied, a QR code to join a room
 
 - Owner: "Tidy up the room interface, but add a QR code for easy joining". Audit and plan: `tasks/plan_20261218_room_ui.md`.
