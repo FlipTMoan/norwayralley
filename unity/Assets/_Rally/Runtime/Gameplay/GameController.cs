@@ -579,6 +579,16 @@ namespace Rally.Gameplay
             {
                 var now = d.Pending;
                 d.Pending = OverlayData.None;
+                // Drivable road first (2026-12-19): an overlay with nothing but scenery to apply (land cover, water, houses, signs,
+                // lights, signals that landed or were asked again after its roads) waits while another tile's roads are waiting to be
+                // drawn; it goes back in the queue behind them (NearestOverlaysFirst sorts road work first). It used to step on to
+                // its end once started, and a town tile's houses held the next tile's roads back.
+                var behindRoads = DeferredForRoads(now, OtherRoadsWaiting(key));
+                if (behindRoads != OverlayData.None)
+                {
+                    d.Pending |= behindRoads; now &= ~behindRoads;
+                    if (now == OverlayData.None) { deferredForRoads++; break; }
+                }
                 // Roads before houses: while other tiles' roads wait to be drawn, this tile's land cover, water and houses wait
                 // (they go back in the queue, behind those roads). Houses built with each tile's roads held the roads of the
                 // tiles after it back by seconds each.
@@ -774,6 +784,18 @@ namespace Rally.Gameplay
         }
 
         /// <summary>
+        /// What of an overlay's pending data waits while another tile's roads wait to be drawn: all of its scenery (land cover, water,
+        /// houses, signs, lights, signals) when it has no roads of its own to draw now; nothing when it does (its roads go first, and
+        /// <see cref="AfterOtherRoads"/> holds its scenery back after them).
+        /// </summary>
+        public static OverlayData DeferredForRoads(OverlayData now, bool otherRoadsWaiting)
+            => otherRoadsWaiting && (now & (OverlayData.Roads | OverlayData.Surfaces)) == 0
+                ? now & (OverlayData.Features | OverlayData.Cover | OverlayData.Signs | OverlayData.Lights | OverlayData.Signals) : OverlayData.None;
+
+        /// <summary>Scenery-only overlay runs put back behind waiting roads (<see cref="DeferredForRoads"/>), for the stream survey.</summary>
+        int deferredForRoads;
+
+        /// <summary>
         /// What of a tile's overlay waits, once its roads are drawn, while other tiles' roads are still to be drawn: its houses,
         /// fields and forest, and its signs, lights and traffic signals (<paramref name="against"/>: those that have landed). None of it is needed
         /// to show the roads, and placing a town tile's signs took 0.1–0.7 s of the start area's critical path (2026-11-22).
@@ -905,6 +927,7 @@ namespace Rally.Gameplay
             foreach (var r in results) (r.Overlay && !r.Stepping ? sortWaiting : sortGround).Add(r);
             if (sortWaiting.Count < 2) return;
             sortAt = at;
+            sortAhead = car != null ? StreamGovernor.AheadPoint(at, car.State.Yaw, car.State.Speed) : at;
             sortWaiting.Sort(byDistance ??= ByDistance);
             results.Clear();
             foreach (var r in sortGround) results.Enqueue(r);
@@ -912,12 +935,12 @@ namespace Rally.Gameplay
         }
 
         readonly List<TileResult> sortGround = new List<TileResult>(), sortWaiting = new List<TileResult>();
-        Utm33 sortAt;
+        Utm33 sortAt, sortAhead;
         Comparison<TileResult> byDistance;
         int ByDistance(TileResult a, TileResult b)
         {
             int ra = RoadsPending(a) ? 0 : 1, rb = RoadsPending(b) ? 0 : 1;
-            return ra != rb ? ra.CompareTo(rb) : Urgency(a.Key, sortAt).CompareTo(Urgency(b.Key, sortAt));   // around the car, the route, the rest
+            return ra != rb ? ra.CompareTo(rb) : Urgency(a.Key, sortAt, sortAhead).CompareTo(Urgency(b.Key, sortAt, sortAhead));   // around the car, the route, the rest
         }
 
         static bool RoadsPending(TileResult r) => r.Data != null && r.Data.Roads != null && (r.Data.Pending & (OverlayData.Roads | OverlayData.Surfaces)) != 0;
@@ -1664,7 +1687,7 @@ namespace Rally.Gameplay
             ShowWheelPrompt();
             UpdateTerrainMapLink();
             WorkBudget.BeginFrame();
-            WorkBudget.Scale(flow.Phase == Phase.Loading || flow.Phase == Phase.Intro || flow.Phase == Phase.Countdown || holding, frames.AvgMs, flow.Phase == Phase.Loading, behind);
+            WorkBudget.Scale(flow.Phase == Phase.Loading || flow.Phase == Phase.Intro || flow.Phase == Phase.Countdown, frames.AvgMs, flow.Phase == Phase.Loading, behind || capOn);
             if (Time.realtimeSinceStartup >= nextCountsLog)
             {
                 // Per data type: answers from the cache vs the network (a cached area should show 0 fetched).
@@ -1739,14 +1762,14 @@ namespace Rally.Gameplay
             if (car == null) { long tPre = FrameProbe.Start(); UpdateStreamBeforeCar(); ParkCamera(); ShowHud(RouteQuery.None(float2.zero)); FrameProbe.Stop("precar", tPre); return; }
 
             if (flow.Phase == Phase.Intro && Keyboard.current != null && Keyboard.current.enterKey.wasPressedThisFrame && (Hud == null || (!Hud.IsTyping && !Hud.SettingsVisible && !Hud.TimeVisible && !Hud.TeamVisible))) StartEngine();
-            flow.Update(holding ? 0f : dt);   // a LOADING AHEAD hold stops the clock (GameController.Streaming.cs)
             ref var s = ref car.State;
+            flow.Update(dt * UpdateGovernor(ref s, dt));   // the road ahead loading: a soft top speed, the slower stretch costs no time (GameController.Streaming.cs)
             var q = route.Nearest(s.Pos.xz, 120f);
             float carS = q.S;
             PrefetchStage(carS);
             UpdateStream(carS, FloatingOrigin.ToUtm(s.Pos), s.Yaw);
             UpdateRepair(ref s, dt);
-            if (!s.OnRoad && !holding) flow.AddOffroad(s.Speed * dt);   // penalty seconds per km off the road (GameFlow)
+            if (!s.OnRoad && !(capOn && governor.RoadAhead <= 0f)) flow.AddOffroad(s.Speed * dt);   // rolling over road not drawn yet is not off the road   // penalty seconds per km off the road (GameFlow)
 
             UpdateFreeWildlife(s.Pos, s.Yaw);   // GameController.FreeDrive.cs: the road sectors around a free-driving car
             actors.Update(dt, carS, s.Pos.xz, s.Speed, CarSim.CarRadius, s.Vel, CarSim.Forward(s.Yaw));
@@ -1898,9 +1921,9 @@ namespace Rally.Gameplay
                 bool charged = flow.Phase == Phase.Racing && !flow.FreeDrive && !learner;
                 hud.Surface = SurfaceName(s, true)   // GameController.LakeIce.cs
                     + (!s.OnRoad && charged ? FormattableString.Invariant($" +{GameFlow.OffroadSecondsPerKm:0} s/km") : "");
-                // Why the car is held back (rough ground, engine damage, overheating, gravel, water, a LOADING AHEAD hold): on the HUD, and
+                // Why the car is held back (rough ground, engine damage, overheating, gravel, water, the road ahead still loading): on the HUD, and
                 // a log line whenever the kind of limit changes ("sometimes the car goes very slowly", 2026-12-02).
-                string why = holding ? "LOADING AHEAD - CAR HELD" : CarSim.SlowReason(s, car.Spec);
+                string why = GovernorReason() ?? CarSim.SlowReason(s, car.Spec);   // the road ahead loading: a passing fault (GameController.Streaming.cs)
                 hud.SlowReason = why;
                 hud.Road = RoadHint();
                 TrackBraking(s, car.LastInput);
@@ -1953,7 +1976,6 @@ namespace Rally.Gameplay
                 case Phase.Countdown: return Mathf.CeilToInt(flow.Countdown).ToString();
                 case Phase.Finished: return status;
             }
-            if (holding) return "LOADING AHEAD";   // GameController.Streaming.cs: the road ahead is not drawn yet
             if (car != null && car.State.WrongWay) return "WRONG WAY";
             if (Time.time < transientUntil) return transient;
             return statsText;
@@ -2022,7 +2044,7 @@ namespace Rally.Gameplay
             // before the route exists the start area the route is chosen in; while driving the world and the ready road ahead.
             string head = (start ? FormattableString.Invariant($"LOADING {Mathf.FloorToInt(f * 100f)}% · ") + (waitingForBuffer ? FormattableString.Invariant($"road {estimate.Buffer / 1000:0.0} km ahead") : "start area")
                     : $"WORLD {Mathf.FloorToInt(f * 100f)}%")
-                + (!start && estimated && flow.Phase == Phase.Racing ? (float.IsPositiveInfinity(readyAhead) ? " · line ready" : FormattableString.Invariant($" · {readyAhead / 1000:0.0} km ready")) + (holding ? " · LOADING AHEAD" : behind ? " · catching up" : "") : "");
+                + (!start && estimated && flow.Phase == Phase.Racing ? (float.IsPositiveInfinity(readyAhead) ? " · line ready" : FormattableString.Invariant($" · {readyAhead / 1000:0.0} km ready")) + (capOn ? " · road ahead loading" : behind ? " · catching up" : "") : "");
             string text = head
                 + (waits.Length > 0 ? " · " + waits : $" · terrain {c.TerrainReady}/{c.TerrainWanted} · roads {c.RoadsReady}/{c.RoadsWanted}")
                 + (!narrow && queued > 0 ? $" · {queued} queued" : "");
@@ -2030,7 +2052,7 @@ namespace Rally.Gameplay
             LogLoadProgress(c, waiting, queued);
             float now = Time.unscaledTime, dt = lastProgressAt > 0f ? now - lastProgressAt : 0f;
             lastProgressAt = now;
-            logWindow?.SetDriving(flow.Phase == Phase.Racing, LogBarRule.Lagging(f, behind, holding), dt);
+            logWindow?.SetDriving(flow.Phase == Phase.Racing, LogBarRule.Lagging(f, behind, capOn), dt);
             LogWaiting(waiting);
             UpdateLoadCheck(start);
             RetryPartialRoutes(false);
@@ -2385,15 +2407,14 @@ namespace Rally.Gameplay
         static readonly string[] WheelNames = { "front-left", "front-right", "rear-left", "rear-right" };
 
         /// <summary>
-        /// Every frame on a stage: the repair under way counts down and the car stays held while it lasts (with the LOADING AHEAD
-        /// hold, GameController.Streaming.cs); a finished one is logged and said. The HUD's repair panel is filled here too.
+        /// Every frame on a stage: the repair under way counts down and the car stays held while it lasts; a finished one is logged and said. The HUD's repair panel is filled here too.
         /// </summary>
         void UpdateRepair(ref CarState s, float dt)
         {
             var r = flow.Repair;
             int flatsBefore = s.Damage.Flats;
             var done = r.Update(dt, ref s.Damage, flow);
-            if (flow.Phase == Phase.Racing) car.Frozen = holding || r.Holding;
+            if (flow.Phase == Phase.Racing) car.Frozen = r.Holding;
             if (done == RepairKind.Wheel)
             {
                 int fixedWheel = math.tzcnt(flatsBefore & ~s.Damage.Flats);
@@ -2915,7 +2936,8 @@ namespace Rally.Gameplay
             world.Dispose();
             world = null; roads = null; stage = null; route = null; walk = null; edges = null; turns = null;
             stagePoints.Clear(); sectorEnds.Clear(); prefetchPath.Clear(); lastSector = 0; prefetchAt = float.NegativeInfinity;
-            estimated = behind = holding = waitingForBuffer = false; carveMsSeen = 0;   // the rates stay: the next stage starts from them
+            estimated = behind = waitingForBuffer = false; carveMsSeen = 0;
+            governor.Reset(); EndCap(); capEpisodes = loadStops = 0; capSeconds = 0f; lowestCap = float.PositiveInfinity; stoppedForLoad = false;   // the rates stay: the next stage starts from them
         }
 
         /// <summary>Our grid slot from the host (join order): the car to it behind the start line (Net/StartGrid, GameController.CarContact.cs).</summary>

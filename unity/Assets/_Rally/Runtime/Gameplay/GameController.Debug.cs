@@ -82,6 +82,7 @@ namespace Rally.Gameplay
                 sb.Append(FormattableString.Invariant($"water {s.WaterDepth:0.00} m   airborne {(s.Grounded ? "no" : "yes")}   damage {car.Damage * 100f:0}%\n"));
                 sb.Append("car ").Append(Garage.Info(car.Kind).Name).Append("   ").Append(WinterDebug()).Append(TiltDebug()).Append(LearnerDebug());   // GameController.Tilt.cs, GameController.Learner.cs
                 sb.Append(DebugRoad(s.Pos)).Append('\n');
+                sb.Append(GovernorReport()).Append('\n');   // GameController.Streaming.cs: road ready ahead, the cap
             }
             if (Sky != null)
             {

@@ -27,7 +27,10 @@ namespace Rally.Editor
         static int streamStep;
         static double streamT0, introT, racingT, racingWall, nextStreamLog;
         static float minGround = float.PositiveInfinity, minRoads = float.PositiveInfinity;
-        static int nearMiss, stallGround, stallRoads, aroundMissing, racingFrames, holdFrames;
+        static int nearMiss, stallGround, stallRoads, aroundMissing, racingFrames, holdFrames, stops;
+        static double heldSecs, cappedSecs, slowSecs, lastSampleT = -1;
+        static float lowestV = float.PositiveInfinity, lowestCap = float.PositiveInfinity;
+        static bool inStop;
         static bool inNear;
         static readonly List<float> readyAhead = new List<float>();
         static readonly StringBuilder streamLog = new StringBuilder();
@@ -77,6 +80,8 @@ namespace Rally.Editor
                     var carc = UnityEngine.Object.FindAnyObjectByType<Rally.Vehicle.CarController>();
                     carc.Driver = new Rally.Vehicle.ScriptedDriver { TargetKmh = driveKmh };
                     glideCar = carc; glideS = -1; glideDir = math.normalizesafe(((float3)carc.transform.forward).xz); HookGlide(true);
+                    // The first-drive welcome card pauses the game until a key closes it (tasks/lessons.md 2026-12-18): seen already.
+                    Rally.Geo.BrowserDom.LocalSet(WelcomeCard.StorageKey, "1");
                     game.StartEngine();
                     streamStep = 1;
                     return;
@@ -106,16 +111,29 @@ namespace Rally.Editor
             var route = (Rally.Track.IRoute)GameField("route");
             var carved = (HashSet<TileKey>)GameField("roadsCarved");
             if (route == null || carved == null || glideCar == null) return;
-            if (GameField("holding") is bool h && h) holdFrames++;
+            double sdt = lastSampleT < 0 ? 0 : t - lastSampleT; lastSampleT = t;
+            if (GameField("holding") is bool h && h) { holdFrames++; heldSecs += sdt; }
+            // The glide's speed (PreviewShots.GlideSpeed): a stop is under 2 km/h; capped while the governor limits it.
+            if (t - racingT > 3)
+            {
+                float gv = glideV < 0f ? driveKmh / 3.6f : glideV;
+                lowestV = math.min(lowestV, gv);
+                bool stop = gv < 2f / 3.6f;
+                if (stop && !inStop) { stops++; streamLog.Append(string.Format(CultureInfo.InvariantCulture, "{0,6:0.0} s STOP (loading)\n", t)); }
+                inStop = stop;
+                if (gv < driveKmh / 3.6f - 1f) slowSecs += sdt;
+                if (governorField?.GetValue(glideCar.State) is float g && g > 0f) { cappedSecs += sdt; lowestCap = math.min(lowestCap, g); }
+            }
             var pos = glideCar.State.Pos.xz;
-            float s = glideS >= 0 ? glideS : route.Nearest(pos, 200f).S;   // the glide's own place: Nearest jumps where an endless line comes back
+            bool free = route.Free;   // free drive: straight on along the glide's heading, as the game's own check
+            float s = free ? 0f : glideS >= 0 ? glideS : route.Nearest(pos, 200f).S;   // the glide's own place: Nearest jumps where an endless line comes back
             if (startS < 0) startS = s;
             bool Ground(TileKey k) => world.Scheduler.IsReady(k);
             bool Roads(TileKey k) => carved.Contains(k);
             float ground = float.NaN, roadsD = float.NaN;
-            for (float d = 0; d <= 3000f && s + d < route.Length; d += 25f)
+            for (float d = 0; d <= 3000f && (free || s + d < route.Length); d += 25f)
             {
-                var k = TileKey.At(TileKind.Coarse, FloatingOrigin.ToUtm(route.SampleAtDistance(s + d).XZ));
+                var k = TileKey.At(TileKind.Coarse, FloatingOrigin.ToUtm(free ? pos + glideDir * d : route.SampleAtDistance(s + d).XZ));
                 if (float.IsNaN(ground) && !Ground(k)) ground = d;
                 if (float.IsNaN(roadsD) && !Roads(k)) roadsD = d;
                 if (!float.IsNaN(ground) && !float.IsNaN(roadsD)) break;
@@ -151,13 +169,18 @@ namespace Rally.Editor
             var inv = CultureInfo.InvariantCulture;
             FrameProbe.End();
             var sb = new StringBuilder();
-            sb.Append(string.Format(inv, "# {0:yyyy-MM-dd HH:mm} UTC  {1}  glide {2:0} km/h for {3:0} s\n", DateTime.UtcNow, query, driveKmh, driveSecs));
+            sb.Append(string.Format(inv, "# {0:yyyy-MM-dd HH:mm} UTC  {1}  glide {2:0} km/h for {3:0} s, main thread x{4:0.#} slower (-previewCpuSlow)\n", DateTime.UtcNow, query, driveKmh, driveSecs, cpuSlow));
             sb.Append(string.Format(inv, "start screen (buffer met) {0:0.0} s after play; racing at {1:0.0} s\n", introT, racingT));
-            sb.Append(string.Format(inv, "driven {0:0} m along the line; racing frames sampled {1}\n", readyAhead.Count > 0 ? glideS - startS : 0, racingFrames));
+            sb.Append(string.Format(inv, "driven {0:0} m along the line; racing frames sampled {1}\n", glideOdo, racingFrames));
             var ra = new List<float>(readyAhead); ra.Sort();
             float P(List<float> l, float p) => l.Count == 0 ? float.NaN : l[Math.Min(l.Count - 1, Math.Max(0, (int)Math.Ceiling(p * l.Count) - 1))];
             sb.Append(string.Format(inv, "roads ready ahead: min {0:0} p5 {1:0} median {2:0} m; ground ready ahead min {3:0} m\n", minRoads, P(ra, 0.05f), P(ra, 0.5f), minGround));
             sb.Append(string.Format(inv, "near-misses (roads < 300 m ahead) {0}; frames on a tile without ground {1}, with roads not shown {2}; frames with a tile within 300 m of the car without roads shown {3}; LOADING AHEAD hold frames {4}\n", nearMiss, stallGround, stallRoads, aroundMissing, holdFrames));
+            sb.Append(string.Format(inv, "car: stops for loading {0}; held (LOADING AHEAD) {1:0.0} s; capped {2:0.0} s, lowest cap {3:0} km/h; below {4:0} km/h for {5:0.0} s, lowest {6:0} km/h; average {7:0} km/h over the racing time\n",
+                stops, heldSecs, cappedSecs, float.IsPositiveInfinity(lowestCap) ? -1 : lowestCap * 3.6f, driveKmh, slowSecs, float.IsPositiveInfinity(lowestV) ? -1 : lowestV * 3.6f, glideOdo / Math.Max(1.0, t - racingT) * 3.6));
+            if (GameField("deferredForRoads") is int dfr) sb.Append("scenery overlays put back behind waiting roads: " + dfr + "\n");
+            var gov = typeof(GameController).GetMethod("GovernorReport", BindingFlags.Public | BindingFlags.Instance)?.Invoke(game, null) as string;
+            if (gov != null) sb.Append("governor: " + gov + "\n");
             sb.Append("lead: " + world.LeadReport() + "\n");
             sb.Append("frames: " + FrameProbe.Summary() + "\n");
             var rep = typeof(GameController).GetMethod("StreamReport", BindingFlags.Public | BindingFlags.Instance)?.Invoke(game, null) as string;

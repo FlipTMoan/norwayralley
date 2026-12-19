@@ -2211,3 +2211,22 @@ like `float.MaxValue` reach a loop bound, and count steps with an int; when a lo
 - The link-less start loaded Karl Johans gate — the densest town tiles in Norway — behind the start screen on every visit, and a
   location answer then threw it away and loaded again. Rule (owner 2026-12-19): nothing loads before START ENGINE; START loads the
   chosen route or spot, or asks where the player is at that moment.
+
+## 2026-12-19 — "the game does not allow continuation": a hold built as a safety net became the symptom, and a survey that could not see it
+
+- The car stopping for a few seconds was the LOADING AHEAD hold (`car.Frozen`), designed on 2026-11-30 as "the last resort". It
+  started within 1.5 s + 40 m of a 2 km tile whose roads were not shown and released only when the full minimum lead and every tile
+  within 300 m were ready. Rule: when the owner says the car stops, look first for code that stops it on purpose (`Frozen`, holds,
+  clock pauses), and never hold the player for loading: degrade (a soft cap, a crawl on the terrain), say so in the fiction, and log
+  the real cause.
+- The stream survey's glide had never been able to show a hold: it moved the car with `ResetTo` (speed zeroed) before
+  GameController's Update read `car.State.Speed`, so the stream saw a parked car (lead at the 10 m/s floor, `Speed > 1` never true),
+  and the glide ignored `Frozen`. The "holds 0" of the 2026-11-28/30 survey tables may share that blind spot (not re-checked). Rule: a scripted
+  mover must set every field the game reads before the car's own step (speed, VF, throttle), honour the game's own stop, and the
+  survey must be shown to detect the failure it reports (a run where it fires) before a 0 is trusted.
+- The desktop editor kept up at 360 km/h; only `-previewCpuSlow 6` (sleep 5× each frame's own work) and drives long enough to use
+  up the start buffer (300 s) brought the ready road down to the car. Rule: reproduce phone-only streaming problems with a slowed
+  main thread and a drive longer than buffer / (car − stream rate), not with speed alone; endless walks extend over loaded roads
+  and do not stress the stream, OSRM stages need the network (it refused SSL here), free drive does.
+- A survey on the welcome card: the stream survey waited 25 min at the countdown (the 2026-12-18 rule was applied to the drive
+  path only). Rule: every scripted START sets `rally.welcomed`.

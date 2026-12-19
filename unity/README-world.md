@@ -1069,7 +1069,10 @@ tagged only `location=underground` are underground live (Overpass) but not in th
 
 - **Build while driving** (2026-11-28): the coarse tiles under the route ahead and their neighbours load by distance along
   the route, ahead of the far ring. Overlays are applied for the car's tile and its neighbours first, then the route, then
-  the rest. Under the minimum lead the stream gets 12 ms a frame, and a LOADING AHEAD hold is the last resort. On the CPU
+  the rest. Under the minimum lead the stream gets 12 ms a frame; when the ready road runs short a soft top speed (StreamGovernor,
+2026-12-19; it replaced the LOADING AHEAD hold) keeps the car at what the stream keeps up with, never stopping it. An
+overlay with only scenery left (land cover, water, houses, signs, lights, signals) waits while another tile's roads wait
+to be drawn (`GameController.DeferredForRoads`). On the CPU
   path a coarse tile's carve runs in bands of 16 rows, and a tile's sign mesh is built 32 posts per step. See ARCHITECTURE
   "Unity adaptive streaming".
   Before, a tile awaited all six fetches in turn, and an Overpass answer that never came

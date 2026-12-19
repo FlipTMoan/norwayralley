@@ -31,6 +31,11 @@ namespace Rally.Vehicle
         public bool WrongWay;
         /// <summary>Water over the ground under the car, once the body is in it (m).</summary>
         public float WaterDepth;
+        /// <summary>
+        /// A soft top speed (m/s) while the road ahead is still loading (Gameplay.StreamGovernor), 0 = none: no drive past it, and
+        /// above it the car is eased down at <see cref="CarSim.GovernorDecel"/>. No damage, no penalty.
+        /// </summary>
+        public float Governor;
         public float WaterSurface;
         /// <summary>Entry splash strength this frame (0 = none).</summary>
         public float Splash;

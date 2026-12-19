@@ -71,7 +71,7 @@ namespace Rally.Gameplay
         void TryRecover()
         {
             if (car == null) return;
-            string no = Recovery.Refusal(flow.Phase, flow.Repair.Holding, holding, Time.time - lastRecoverAt);
+            string no = Recovery.Refusal(flow.Phase, flow.Repair.Holding, false, Time.time - lastRecoverAt);
             if (no != null) { if (no.Length > 0) Say(no, 1.5f); return; }
             ref var s = ref car.State;
             double2 anchor, guide;

@@ -87,6 +87,11 @@ namespace Rally.Vehicle
         public const float FlatMaxSpeed1 = 90f / 3.6f, FlatMaxSpeed2 = 60f / 3.6f, FlatDrag = 0.6f, FlatGripLoss = 0.12f;
         /// <summary>Flat tyres: steering pull per flat front / rear tyre (steer units, towards the flat side); share of the radius a flat sinks.</summary>
         public const float FlatPullFront = 0.04f, FlatPullRear = 0.02f, FlatSink = 0.3f;
+        /// <summary>
+        /// How fast a stream governor (<see cref="CarState.Governor"/>) slows the car over its cap (m/s², drag and rolling included; more
+        /// only where drag alone is more): a lifted foot, never a stab of the brakes. Gameplay.StreamGovernor sizes its cap with it.
+        /// </summary>
+        public const float GovernorDecel = 2.5f;
         /// <summary>Below this speed (m/s, along and across) with no power the car stands: a slope its tyres hold does not move it.</summary>
         public const float StandSpeed = 0.5f;
 
@@ -551,6 +556,9 @@ namespace Rally.Vehicle
                 if (math.abs(vF) >= FlatSpeedCap(s.Damage) && Sign(driveAccel) == Sign(vF)) driveAccel = 0f;
                 // Gravel road: no drive past 120 km/h (a slower car tops out below it by itself).
                 if (s.OnRoad && s.SurfaceKind == Surface.Gravel && math.abs(vF) >= GravelMaxSpeed && Sign(driveAccel) == Sign(vF)) driveAccel = 0f;
+                // The road ahead still loading (Gameplay.StreamGovernor): no drive past the soft cap.
+                if (s.Governor > 0f && math.abs(vF) >= s.Governor && Sign(driveAccel) == Sign(vF)) driveAccel = 0f;
+                float vGov = vF;   // before drive, brakes and drag: the governor's ease only tops these up to GovernorDecel
                 vF += driveAccel * h;
                 if (s.Damage.Flats != 0) vF -= Sign(vF) * math.min(math.abs(vF) / h, FlatDrag * s.Damage.FlatCount) * h;
                 if (drivetrain.Brake > 0f)
@@ -579,6 +587,13 @@ namespace Rally.Vehicle
                     // Onto gravel from asphalt above 120, or downhill: eased back to the limit (gentler than rough ground).
                     float over = math.abs(vF) - GravelMaxSpeed;
                     if (over > 0f) vF -= Sign(vF) * math.min(over, math.min(4f, 1f + over * 0.5f) * h);
+                }
+                if (s.Governor > 0f)
+                {
+                    // Over the stream governor's cap: eased down at GovernorDecel in all (drag and rolling count towards it; no braking jolt).
+                    float over = math.abs(vF) - s.Governor;
+                    float topUp = math.max(0f, GovernorDecel * h - (math.abs(vGov) - math.abs(vF)));
+                    if (over > 0f) vF -= Sign(vF) * math.min(over, topUp);
                 }
                 if (s.WaterDepth > 0f)
                 {

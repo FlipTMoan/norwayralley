@@ -30,8 +30,8 @@ namespace Rally.Core
         public const float BehindMs = 12f;
 
         /// <summary>
-        /// This frame's budget: <see cref="WaitingMs"/> while the car waits (a LOADING AHEAD hold too), <see cref="BehindMs"/> at least while the
-        /// stream is behind the car, else <see cref="BaseMs"/> or a quarter of the
+        /// This frame's budget: <see cref="WaitingMs"/> while the car waits, <see cref="BehindMs"/> at least while the
+        /// stream is behind the car (or the stream governor caps it), else <see cref="BaseMs"/> or a quarter of the
         /// recent frame time if that is more — at 10 fps (a slow device, a throttled tab) 5 ms a frame would stretch the
         /// first road under the car over minutes; a fixed share of the frame keeps the wall-clock pace.
         /// </summary>

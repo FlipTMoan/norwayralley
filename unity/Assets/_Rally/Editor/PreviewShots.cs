@@ -116,6 +116,7 @@ namespace Rally.Editor
             seamSpotsFile = Arg(args, "-previewSeamSpots");
             driveSecs = float.TryParse(Arg(args, "-previewDrive"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var ds) ? ds : 0f;
             if (float.TryParse(Arg(args, "-previewDriveDeadline"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var dd)) driveDeadline = dd;   // s waiting for the drive to start
+            if (float.TryParse(Arg(args, "-previewCpuSlow"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var slow)) cpuSlow = slow;
             driveKmh = float.TryParse(Arg(args, "-previewDriveKmh"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var dk) ? dk : 70f;
             StreamArgs(args);
             HairpinArgs(args);
@@ -1100,10 +1101,45 @@ namespace Rally.Editor
             UnityEngine.LowLevel.PlayerLoop.SetPlayerLoop(loop);
         }
 
+        /// <summary>The glide's speed now (m/s): -previewDriveKmh, but stopped while the game freezes the car (the old LOADING AHEAD
+        /// hold) and eased to the stream governor's cap (CarState.Governor, read by reflection so a baseline without it builds).</summary>
+        static float GlideSpeed(float dt)
+        {
+            float want = driveKmh / 3.6f;
+            if (glideV < 0f) glideV = want;   // the glide starts at speed, as before
+            if (glideCar.Frozen) return glideV = 0f;
+            if (governorField?.GetValue(glideCar.State) is float g && g > 0f) want = math.min(want, g);
+            glideV = glideV > want ? math.max(want, glideV - 2.5f * dt) : math.min(want, glideV + 3f * dt);
+            return glideV;
+        }
+        static float glideV = -1f;
+        /// <summary>Metres the glide has moved (stages, endless and free drive alike).</summary>
+        static float glideOdo;
+        static readonly FieldInfo governorField = typeof(Rally.Vehicle.CarState).GetField("Governor");
+
+        /// <summary>
+        /// -previewCpuSlow K: a K times slower main thread, as a phone (2026-12-19, the road-first survey): every frame sleeps (K − 1) × the
+        /// previous frame's own work, so frames, the streaming budget per second and every time-sliced build go K times slower while
+        /// the glide's speed stays real. The desktop editor kept up at 360 km/h without it.
+        /// </summary>
+        static void SlowCpu()
+        {
+            if (cpuSlow <= 1f) return;
+            double now = System.Diagnostics.Stopwatch.GetTimestamp() * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
+            double sleep = 0;
+            if (slowLastAt > 0) sleep = Math.Min(400.0, Math.Max(0.0, now - slowLastAt - slowLastSleep) * (cpuSlow - 1f));
+            slowLastAt = now; slowLastSleep = sleep;
+            if (sleep >= 1) System.Threading.Thread.Sleep((int)sleep);
+        }
+        static float cpuSlow = 1f;
+        static double slowLastAt, slowLastSleep;
+
         static void Glide()
         {
+            SlowCpu();
             if (glideCar == null || game == null || game.Phase != Phase.Racing) return;
-            float v = driveKmh / 3.6f, dt = Time.deltaTime;
+            float dt = Time.deltaTime;
+            float v = GlideSpeed(dt);
             var route = (Rally.Track.IRoute)typeof(GameController).GetField("route", BindingFlags.NonPublic | BindingFlags.Instance).GetValue(game);
             float2 xz; float yaw;
             if (route != null && !route.Free)
@@ -1128,8 +1164,13 @@ namespace Rally.Editor
                 else glideDir = -glideDir;
                 xz = pos; yaw = math.atan2(glideDir.x, glideDir.y);
             }
+            glideOdo += v * dt;
             glideCar.ResetTo(xz, yaw);
             glideCar.State.Vel = new float2(math.sin(yaw), math.cos(yaw)) * v;
+            // The game reads the speed before the car's own step this frame: ResetTo zeroed it, and with 0 the stream saw a parked car
+            // (no LOADING AHEAD hold could ever start in a glide, its lead was the 10 m/s floor). 2026-12-19.
+            glideCar.State.Speed = glideCar.State.VF = v;
+            glideCar.State.Throttle = 1f;
         }
 
         static void Fail(string why) { Debug.LogError("PreviewShots: " + why); Finish(1); }

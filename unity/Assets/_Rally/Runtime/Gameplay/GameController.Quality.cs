@@ -67,7 +67,7 @@ namespace Rally.Gameplay
         {
             if (qsweep) { QualitySweep(); return; }
             if (qualityLevel != QualityChoice.Auto || Application.isEditor) return;
-            bool driving = car != null && flow.Phase == Phase.Racing && !holding && Time.timeScale > 0f;
+            bool driving = car != null && flow.Phase == Phase.Racing && Time.timeScale > 0f;
             int d = autoQuality.Tick(Time.unscaledDeltaTime, driving);
             if (d == 0) return;
             var f = (QualityFeature)(d > 0 ? autoQuality.Step - 1 : autoQuality.Step);

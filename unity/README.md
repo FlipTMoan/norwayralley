@@ -868,7 +868,8 @@ Systems at 35 % damage or more are named under it (`ENGINE · RADIATOR · SUSPEN
 When something holds the car back, an orange line above the speed says what (`CarSim.SlowReason`):
 `OFF ROAD - MAX 50 KM/H`, `ENGINE DAMAGED - POWER -30% - MAX 144 KM/H - OVERHEATING`, `RADIATOR LEAKING - ENGINE OVERHEATS`
 (a holed radiator keeps hurting the engine, so the car gets slower and slower), `GRAVEL - MAX 120 KM/H` (near it),
-`WATER - DRAG`, `LOADING AHEAD - CAR HELD`. Each change of limit is logged as a `limit:` line with the speed and the damage per
+`WATER - DRAG`, and while the road ahead is still loading a passing fault such as `ENGINE HOT - EASING OFF - MAX 70 KM/H`
+(see "Log window": the stream governor; no damage, clears by itself). Each change of limit is logged as a `limit:` line with the speed and the damage per
 system (F2).
 
 ### Damage you can see and feel
@@ -924,7 +925,7 @@ Three helpers after coastlinedrive.com (2026-12-10, plan `tasks/hud_coastline_20
   its centre), with 2 s in which nothing damages it (`CarController.Shield`). On a stage the place is the stage line's nearest
   point, but never more than 30 m past the furthest point reached on the stage road (`Recovery.StageS`: cutting a hairpin
   and recovering is no shortcut), facing the stage's way; in free drive the nearest road within 150 m, facing the way the car
-  last drove on a road. Racing only, not during a roadside repair or a LOADING AHEAD hold, at most every 2 s. On a stage it
+  last drove on a road. Racing only, not during a roadside repair, at most every 2 s. On a stage it
   costs **+5 s** on the clock (`Recovery.PenaltySeconds`, `GameFlow.OnRecover`); free drive is free. Off the road or in
   water and under 1.5 m/s for 4 s, the status line says `STUCK? RECOVER (BACKSPACE)` (VIEW on a gamepad, TAP RECOVER on
   touch) and the button lights up (`RecoverHint`). Logged as `recover:` lines. (The car sim keeps the car on its wheels, so
@@ -939,17 +940,25 @@ Three helpers after coastlinedrive.com (2026-12-10, plan `tasks/hud_coastline_20
 ## Log window
 
 The log starts minimised to the **LOG bar** at the bottom centre of the screen (owner 2026-12-12; while driving on a touch screen it sits above the dial, and above the thumb buttons in portrait; on the start screen it stays at the bottom edge). While driving it is hidden
-as long as loading keeps up and comes back when loading falls behind for a second (road ahead not ready, car held, world
-under 90 %), going again 3 s after it has caught up (`LogBarRule`); on the start screen and while loading it always shows. Its
+as long as loading keeps up and comes back when loading falls behind for a second (road ahead not ready, car eased by the
+stream governor, world under 90 %), going again 3 s after it has caught up (`LogBarRule`); on the start screen and while loading it always shows. Its
 progress bar shows how much of the world is in. While loading it is one bar that never falls back: the first half is the
 start area the route is chosen in (`LOADING 30% · start area`), the second half the **start buffer**: how far along the
 route the ground and roads must be ready before START ENGINE (`LOADING 82% · road 1.8 km ahead`). The game works the buffer out from how fast this device and
 connection loaded the start area (`Gameplay/StartBuffer`, `StreamRates`), so a fast machine with a warm cache starts
 with a short buffer and a slow one waits longer. While driving it shows every tile the stream wants around the car and
 the road ready ahead (`WORLD 85% · 2.4 km ready · terrain 37/41 · roads 30/37 · 3 queued`; `catching up` while the
-stream gets more of the frame). If the car is about to reach road that is not drawn yet, the game stops it briefly
-with **LOADING AHEAD** on the status line and the stage clock paused. The log says why (`stream: LOADING AHEAD hold
-…`). The LOG bar also shows the warnings written since the window was last open in red. Click the bar or press **F2** to open the scrolling log (X or F2 minimises it): tile requests and
+stream gets more of the frame). The car is never stopped for loading (2026-12-19; before, a **LOADING AHEAD** hold froze it until the road ahead
+was drawn). When the ready road ahead runs short, a soft top speed eases the car down to what the stream keeps up with
+(`Gameplay/StreamGovernor`: the growth rate of the ready road over the last 45 s, at least the
+stream rate the game's own model expects from this device's fetch and build times, plus the surplus spread over 15 s, never
+more than stops the car within the ready road at 2.5 m/s², never under 35 km/h while there is ground to drive on; it lifts
+as soon as the road ahead is ready). The HUD names a passing fault for it (`ENGINE HOT`, `OIL PRESSURE LOW`, `MISFIRE`,
+`TURBO LIMP MODE`, `FUEL FILTER CLOGGED`, seeded by the stage, never the same twice in a row): no damage, no repair, and the
+stage clock runs slower in proportion while the cap holds the car, so it costs no time. The log gives the real cause
+(`stream: cap 70 km/h (ENGINE HOT on the HUD; the cause is loading, not the car) - road ready 420 m / 12 s …, pending: …`
+and `stream: cap lifted after 6.0 s`), and the debug window (F10) shows `road ready ahead: N m / N s (wanted N m) ·
+growing N km/h · cap … · capped N× N s, lowest N km/h, stops for loading N`. The LOG bar also shows the warnings written since the window was last open in red. Click the bar or press **F2** to open the scrolling log (X or F2 minimises it): tile requests and
 readiness, OSM road/feature counts, SR16 forest rasters, trees placed and cache hits and misses, every download with where it
 came from (`net: github …` from the game's own site on GitHub Pages, i.e. the data bundle; `net: source …` from NVDB, Overpass,
 Kartverket, MET, OSRM …), with filter chips (ALL, TILES, OVERLAYS, CACHE = local cache, GITHUB, SOURCES, WARN),
@@ -1133,7 +1142,7 @@ headless Chrome before the full-cover early-out, within noise after it; nothing 
 dense vegetation (forest wall, forest floor, grass sward, plants bending from the car, 1–2 ms) → resolution 85 % → 70 % (6–8
 ms each) → shadows (6–12 ms by day). Slow means the median frame of 6 s of driving
 over 36 ms (under ~28 fps; a vsync-locked 30 fps is fine); only driving counts (not loading, the start screen, the countdown,
-pauses, LOADING AHEAD, the first 15 s of a stage while its world finishes loading, the 3 s after a RECOVER, a teleport
+pauses, the first 15 s of a stage while its world finishes loading, the 3 s after a RECOVER, a teleport
 or a step, or a hidden tab), and the median ignores streaming
 hitches. After a step it waits 3 s and measures 6 s again before the next. It turns one feature back on only after a minute
 of driving with 90 % of frames under 22 ms, once per stage, and never again in that session if the game got slow within 2

@@ -72,7 +72,7 @@ namespace Rally.Core
     /// <summary>
     /// QUALITY AUTO (tasks/adaptive_quality_20261210.md): watches the frame time while the player drives and turns one feature
     /// of the <see cref="QualityLadder"/> off when the game is slow. Only driving frames count (GameController passes
-    /// <c>driving</c> false while loading, on the start screen, in the countdown, paused, holding for LOADING AHEAD: that and
+    /// <c>driving</c> false while loading, on the start screen, in the countdown, paused: that and
     /// <see cref="Interrupt"/> (a recover, a teleport) clear the window and the next <see cref="GraceS"/> s are not counted
     /// either). A frame longer than <see cref="MaxFrameS"/> (a hidden tab coming back, a stall) is left out without clearing
     /// the window: a slow machine with frequent stalls still fills its windows.
