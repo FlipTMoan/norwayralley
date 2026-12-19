@@ -264,7 +264,7 @@ legacy-js reads too; the rest follows in this order (`&` between them):
   as `link: ignored w=sunnyish`; what a link set is logged as `link: car volvo240, manual gearbox, … (for this visit, not
   saved)`. Other keys (`gl=`, `bench`, `probe`, `log=`, `opp=`, `loadview` (the 3D view keeps drawing behind the start picture while the first stage loads: an A/B switch), `moose`, `muskox`, `reindeer`, `bear`, `wolf`, `rudolph`, `xmas=` …) are left alone. `&xmas=1` shows the Christmas
   lights (window candles and stars, lit garden spruces; README-world "Christmas lights") whatever the date, `&xmas=0` hides them.
-  `&opp=1` puts one AI car on a stage (debug, see "AI opponents"). `&planes=0` hides the planes in the sky (`live`: see Weather). `&flag=1` flies the Norwegian flag on the house flagpoles whatever the date and hour, `&flag=0` leaves them bare, `&poles=0`
+  `&opp=1` puts one AI car on a stage (debug, see "AI opponents"). `&planes=0` hides the planes in the sky (`live`: see Weather). `&birds=0` hides the birds, `&birds=N` shows N times as many (Birds). `&flag=1` flies the Norwegian flag on the house flagpoles whatever the date and hour, `&flag=0` leaves them bare, `&poles=0`
   hides the poles (README-world "Flagpoles and flag days").
 - **Address bar**: checked once a second and replaced (`history.replaceState`) only when the stage or a setting changed —
   never with the car's position, so driving does not touch it. A start without a link (where you are, or Oslo) writes the
@@ -853,6 +853,36 @@ animals on every visit and to friends in a room. Animals come out 150–350 m ah
 Free drive has no clock, so a hit costs no time, but the damage, the lost speed, the blood and the body on the road are the
 same. The debug links work there too (from 200 m along the road ahead of the start). Details: README-world.md, "Animals in
 free drive".
+
+## Birds (2026-12-17)
+
+Birds are scenery: nothing to hit and no time penalty. **Hooded crows** (kråke) are about wherever people are — towns,
+farmland, shores — in pairs and small groups on the ground, in trees and flying over; a few in the woods, hardly any above
+the tree line. **Pigeons** (bydue) live in cities only (dense blocks over a few hundred metres): flocks on squares and streets
+that flutter up when the car comes close. **House sparrows** (gråspurv) and **great tits** (kjøttmeis) live in towns, villages
+and farmyards — sparrows in flocks on the ground and in trees, tits in the real trees of gardens and woods. **Gulls** (måke) are
+everywhere on the coast: floating on the sea, on shores and quays, gliding over the harbour; a few inland in summer. Two eagles
+are a special sight: the **white-tailed eagle** (havørn) soars near the coast and fjords, commonest from Trøndelag north
+(Lofoten, Helgeland), and the **golden eagle** (kongeørn) over inland mountains and deep valleys. Both circle high and drift
+in and out over half an hour; most drives show none, an hour on the coast of Nordland about every other one shows a
+white-tailed eagle.
+
+Summer is the busiest season (owner 2026-12-17: "in summer maybe some kestrel and generally more birdlife passerines, ducks"):
+the **kestrel** (tårnfalk, May–September) hangs on fast wing beats over open farmland, verges and moorland — uncommon, about
+one in 10 km of farmland; **chaffinches** (bokfink) in the woods and gardens, **fieldfares** (gråtrost) in flocks on fields and
+lawns, **white wagtails** (linerle) on farmyards, roads and shores and **barn swallows** (låvesvale) skimming low over farms
+and water, all gone south in winter; **magpies** (skjære) near houses all year. **Mallards** (stokkand) sit on lakes, rivers and
+sheltered sea all year — never on a frozen lake — and **eiders** (ærfugl) in rafts on the coastal sea.
+
+The places come from the map: houses and their footprints (towns and cities), OSM landuse (fields, meadow), the forest map,
+the ground's height and tree line, the sea; the time from the game clock: no birds in the dark, no songbirds or pigeons from
+23 to 04 even under the midnight sun, fewer in twilight and heavy rain, no eagles in fog. In winter (November–March) only the
+residents are about (all of these species stay), fewer small birds in the woods and more at the feeders in the gardens,
+no gulls inland. Crows and gulls take off from the car at 25–35 m, pigeons and sparrows at 10–12 m, and land again further on;
+a crow on the road may just hop off to the verge. The birds of a place are the same on every visit on the same day and for
+every friend in a room; who takes off is each player's own. Ducks and swallows do not take off. NEAR detail range plans a smaller ring and draws fewer birds.
+Debug: `&birds=0` leaves them out, `&birds=N` multiplies every rate by N (review shots). Rates and code: README-world.md,
+"Birds".
 
 ## Off road, car health, damage and why the car is slow
 

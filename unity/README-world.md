@@ -1459,6 +1459,11 @@ a little with the clipmap ring there (`Torghatten.ClipMargin`), and the floor on
 drawn. The forecourts exist because the bundle's 20 m DTM smooths the mouths' cliffs into slopes: they are 1.3 × the profile and run
 out to where the ground across the profile is under the floor. `TorghattenTests` checks the twin of the shader cut and the ray
 probes over the clipmap's drawn rings.
+Since 2026-12-18 (`tasks/plan_20261218_torghatten_dtm1.md`) the coarse tiles round the hole take Kartverket's 1 m DTM
+(`Torghatten.GroundPatch`, `Resources/Rock/TorghattenGround.bytes`: 640 × 640 m at 4 m, blended over the outer 48 m), applied in
+`TileWorld.OnTileData` before the edges are stitched, so the tiles that share an edge agree. The hole's mouths, length and floor come
+from that ground: the cliffs stand 100 m SW and 72 m NE of the centre, and the floor rises from 124 m to 145 m. From the 16 m ring
+on (~250 m), Rally/Rock draws the whole tube, because those rings smear the sharp cliffs by tens of metres.
 
 ### Flagpoles and flag days (2026-12-12, `tasks/plan_20261212_flagpoles.md`)
 About one detached house, farmhouse or cabin in ten has a flagpole in the yard; on Norway's official flag days the flag flies.
@@ -2337,3 +2342,52 @@ screen-wide, one path for WebGPU and WebGL 2.
   the scene clock; made and updated with the sights.
 - Guards: `BoatTests` (14); `-previewBoats` survey (boats.txt).
 
+## Birds: crows, pigeons, sparrows, tits, gulls, eagles, kestrels, summer passerines and ducks (2026-12-17, `tasks/plan_20261217_birds.md`)
+
+- `World/Birds/BirdRules` (pure): a 128 m cell's `BirdSite` (houses in the cell and footprint share of the 3×3 cells, OSM
+  fields, crown cover, height, tree line, distance to the sea, water) → `BirdHabitat` (City: share ≥ 20 % and ≥ 20 houses
+  around; Town: ≥ 12 houses around; Mountain: over the tree line without houses; Farm; Forest; Open; Water). Rates in groups
+  per km² (summer daylight), Poisson per cell, one RallyRandom stream per species (cell seed × day):
+
+  | | City | Town | Farm | Forest | Open | Mountain | Water |
+  |---|---|---|---|---|---|---|---|
+  | hooded crow (1–3, winter 1–5) | 3 | 4 | 4 | 0.4 | 1.5 | 0.15 | 0.5 |
+  | pigeon (4–20) | 4 | – | – | – | – | – | – |
+  | house sparrow (3–10), houses near only | 3 | 5 | 5 | – | – | – | – |
+  | great tit (1–3), in trees | 5 | 10 | 4 | 3 | 1 | – | – |
+  | gull (1–6; 2–10 by the sea) | sea ≤ 300 m: 14 (city 21); ≤ 1.5 km: 3; inland towns / farms in summer 0.3 |
+  | kestrel (1), hovering, May–Sep | – | – | 0.1 | – | 0.08 | 0.05 | – |
+  | chaffinch (1–3), Apr–Sep | 2 | 6 | 4 | 12 | 2 | – | – |
+  | fieldfare (2–8), Apr–Oct | – | 3 | 5 | 1.5 | 3 | 0.5 | – |
+  | white wagtail (1–2), Apr–Sep, +2 by the sea | 1 | 4 | 4 | – | 0.5 | – | – |
+  | barn swallow (2–6), looping 2–8 m up, May–Sep | – | 1 | 4 | – | – | – | 1.5 (fresh) |
+  | magpie (1–3), houses near only | 2 | 3 | 3 | – | – | – | – |
+  | mallard (2–6, winter 4–15) | per km² of the cell's open fresh water 4, of sea 1 (9 samples per cell) |
+  | common eider (3–15) | per km² of the cell's sea 5 |
+
+  Crows ×1.5 within 300 m of the sea; winter (Nov–Mar): tits in the woods ×0.5, in gardens ×1.2, sparrows ×0.9, inland gulls 0,
+  crows ×0.7 in groups of 1–5, inland north of 66° ×0.3; the summer visitors (`InSeason`) are gone. Ducks sit on open water only
+  (`IBirdWorld.OpenWater`: the sea, or a lake / river at least 0.3 m deep that `TileWorld.FrozenLake` does not freeze). `Activity`: 0 under −6° sun, 0.3–0.5 in twilight, songbirds and pigeons 0 from 23 to 04 local;
+  `WeatherFactor`: > 2 mm/h halves them, fog or rain keeps eagles down. Eagles per 2 km cell and 30 min slot of the scene clock:
+  white-tailed (sea ≤ 2.5 km, ground < 600 m) 0.02 north of 63°, 0.012 in the west, 0.004 further south, ×0.3 over a city;
+  golden (sea > 2.5 km or north of 65°; ground ≥ 300 m or relief ≥ 250 m; never over a city) 0.006. A soaring eagle's circle
+  (60–150 m, 80–250 m up) drifts in from ~1.5 km, circles for 15–20 min and drifts out (`EagleCentre`). Measured with the rules
+  (`BirdTests`): 10 km of village in June passes ~34 crows, ~45 sparrows, ~27 tits, ~15 chaffinches, ~41 fieldfares, ~25 magpies within their draw range; 10 km of farmland ~1 kestrel; a km² of lake ~15 mallards, of coastal sea ~39 eiders; 2 km of city ~39 pigeons;
+  an hour's drive on the Lofoten coast shows a white-tailed eagle in ~47 % of drives, on the Skagerrak ~11 %, an hour in the
+  mountains a golden eagle in ~17 %, flat inland lowland never.
+- `BirdLayer`: plans cells within 480 m (NEAR 350 m) nearest first, two a frame within the streaming budget (one every 0.25 s
+  without), drops them 200 m further out; places each group (`Place`: ground clear of houses and water on the drawn top —
+  the ground over a tunnel —, perched in the nearest real tree's crown from the TreeIndex, gulls on the sea at its level, flocks
+  looping 12–30 m over their cell); ground flocks within `FlushM` of a moving car take off away from it and land 8–60 m on
+  (clear of houses and water), half the crows on a carriageway hop to the verge. Draws with `Graphics.RenderMeshInstanced` per
+  species and wing pose (`BirdMesh`: original low-poly models, 60–90 vertices, real sizes, long tails for magpie, wagtail and swallow, a duck's raised head; folded, up, glide, down; built on first use) with the
+  boats' shader `Rally/Boats`, no shadows, no GameObjects or colliders; at most 160 birds (NEAR 70), each species within its
+  reach (sparrow / tit 70 m, pigeon 180 m, crow 250 m, gull 350 m, eagles 1.2 km; NEAR ×0.75 but the eagles).
+  `TileBirdWorld`: houses binned once per tile into 128 m cells (count, footprint area, box indices for the in-house test), the
+  cover class and crown (LandcoverSplat), sea from the tile DTM (as the boats) and, beyond the loaded tiles, from Artsdatabanken's
+  bioclimate grid (an unmapped cell beside an oceanic one), alpine zones for the eagles' mountains.
+- `GameController.Birds.cs`: date, sun at the camera and weather once a second from the scene clock; made, updated and disposed
+  with the sights; NEAR from the phone budget (`world.Scheduler.Budget < 1`). `&birds=0` off, `&birds=N` rates ×N.
+- Guards: `BirdTests` (24); `-previewBirds` survey (birds.txt: in a house, in water, off the drawn ground, perched without a
+  tree, pigeons outside a city, sparrows without houses, gulls where they have no rate, ducks / gulls not on open water, out of season, eagles in the wrong place = 0; CPU,
+  draw calls, memory) and close-ups `40_birds_*`.

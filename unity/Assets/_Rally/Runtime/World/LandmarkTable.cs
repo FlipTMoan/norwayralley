@@ -407,9 +407,10 @@ namespace Rally.World
             Shape = LandmarkShape.Arch, NoPad = true, NoCollider = true,
             Src = "OSM w231514348 (highway=path, tunnel=yes, layer=-1, 190 m; its end nodes give the axis), steps w1537429891 / w1205124598 "
                 + "(452 steps) to the mouths, parking w1295086874 on Torghattveien (Fv 7234); Wikipedia (en, no) Torghatten: the hole 160 m long, "
-                + "35 m high, 20 m wide, its floor at 112–124 m (which end is higher est.: 124 m NE), the mountain 258 m; Kartverket DTM 10 in the "
-                + "bundle (20.48 m cells: 239 m over the hole, the mouths' cliffs smoothed into slopes, so a wider forecourt runs out to where the "
-                + "ground drops under the floor); no natural=arch / cave_entrance / peak point in the extract",
+                + "35 m high, 20 m wide, its floor at 112–124 m, the mountain 258 m; Kartverket DTM 1 m (hoydedata.no WCS, CC BY 4.0, 640 × 640 m "
+                + "fetched 2026-12-18, World/Torghatten.GroundPatch): the cliffs at 100 m SW / 72 m NE of the centre (172 m), their foot 124 m SW / "
+                + "145 m NE (taken as the floor), the plateau 235–240 m; the bundle's DTM 10 had smoothed the cliffs into slopes; no natural=arch / "
+                + "cave_entrance / peak point in the extract",
         };
 
         public static readonly LandmarkSpec[] All =

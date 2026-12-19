@@ -2011,6 +2011,11 @@ like `float.MaxValue` reach a loop bound, and count steps with an int; when a lo
 - Rule: a new bundle layer is OPTIONAL in the reader (read only where the manifest lists it) until the bundle that has it is
   published; test against the CURRENT bundle's manifest. Test waits have a time limit (TestUtil.Sync 60 s). A release test run
   whose log is idle for 15 min is hung: stop it rather than wait.
+- (later) The full EditMode suite hung 50 min in BundleTests in my clone, twice (also with BundleTests alone): the clone was the
+  morning's HEAD while HEAD had moved on by eight commits (binary manifest tables among them). Rebuilt from current HEAD + my two
+  files it ran 1 422 tests in 5 min, 0 failed. Rule: before a full-suite run, rebuild the clone from the current HEAD (rsync --delete
+  of Assets / Packages / ProjectSettings, keep Library); never debug a hang in a stale clone. Do not edit a bash script while it runs
+  (bash reads it as it goes: a lock slot of before shots was lost).
 
 ## 2026-12-18 — building heights streamed: a quota refusal with HTTP 200, and float64 at UTM coordinates
 - Kartverket's WCS (wcs.geonorge.no) refuses for quota with **HTTP 200** and an XML ServiceException "[99][Interceptor] Overforbruk over

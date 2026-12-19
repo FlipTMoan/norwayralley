@@ -24,15 +24,15 @@ namespace Rally.Tests.World
         }
 
         /// <summary>
-        /// A ridge 240 m high across the axis, falling at up to <paramref name="fall"/> m per m beyond |s| = <paramref name="edge"/> to 100 m,
-        /// sampled as the bundle's DTM is (20.48 m cells on the UTM grid, bilinear between them).
+        /// A ridge 240 m high across the axis, falling at up to <paramref name="fall"/> m per m beyond <paramref name="edge"/> m outside each
+        /// true mouth to 100 m, sampled as the bundle's DTM is (20.48 m cells on the UTM grid, bilinear between them).
         /// </summary>
         static Func<double2, float> Mountain(float edge, float fall) => p =>
         {
             float Smooth(double2 q)
             {
                 var (s, lat) = Frame(q);
-                float x = math.max(0f, math.abs(s) - edge) * fall / 140f;   // 0 … 1 over the fall
+                float x = math.max(0f, math.max(Torghatten.SwMouth - s, s - Torghatten.NeMouth) - edge) * fall / 140f;   // 0 … 1 over the fall
                 return 100f + 140f * (1f - math.smoothstep(0f, 1.5f, x)) - 0.3f * math.max(0f, math.abs(lat) - 40f);
             }
             const double cell = 20.48;
@@ -66,10 +66,24 @@ namespace Rally.Tests.World
         static (string name, Func<double2, float> g)[] grounds;
         static (string name, Func<double2, float> g)[] Grounds => grounds ??= new[]
         {
-            ("cliffs", Mountain(84f, 6f)),
-            ("slopes", Mountain(70f, 1.6f)),
+            ("cliffs", Mountain(4f, 6f)),
+            ("slopes", Mountain(-10f, 1.6f)),
             ("dtm", Dtm()),
+            ("dtm1", Dtm1()),
         };
+
+        /// <summary>Resources/Rock/TorghattenGround.bytes (the 1 m DTM patch); the harness outside Unity sets the path.</summary>
+        public static string PatchFile;
+
+        static Torghatten.GroundPatch Patch() => Torghatten.GroundPatch.Parse(System.IO.File.ReadAllBytes(PatchFile
+            ?? System.IO.Path.Combine(Application.dataPath, "_Rally/Runtime/World/Resources/Rock/TorghattenGround.bytes")));
+
+        /// <summary>The ground the game has since 2026-12-18: the bundle's DTM with the 1 m DTM patch over it (OverrideGround's blend).</summary>
+        static Func<double2, float> Dtm1()
+        {
+            var dtm = Dtm(); var patch = Patch();
+            return p => { float g = dtm(p), q = patch.Sample(p.x, p.y, out float w); return w > 0 ? math.lerp(g, q, w) : g; };
+        }
 
         static readonly double2 Origin = new double2(364544, 7254016);   // the corner of the coarse tile that holds the hole
 
@@ -185,12 +199,12 @@ namespace Rally.Tests.World
                 var cuts = Cuts(d);
                 float rise = (Torghatten.FloorNE - Torghatten.FloorSW) / Torghatten.HoleLength;
                 foreach (float lat in new[] { -6f, 0f, 6f })
-                    foreach (float u in new[] { 0.35f, 0.5f, 0.8f })
+                    foreach (float u in new[] { 0.5f, 0.65f, 0.8f })
                     {
                         // Parallel to the hole's floor, from 20 m outside the SW end of the rock to 20 m past its NE end (lower lines meet the
                         // forecourts' level floors, as a real sight line would).
                         float s0 = d.SFrom - 20, s1 = d.STo + 20;
-                        float y0 = Torghatten.FloorAt(-Torghatten.HoleLength / 2) + Torghatten.Base + u * Torghatten.Height + rise * (s0 + Torghatten.HoleLength / 2);
+                        float y0 = Torghatten.FloorSW + Torghatten.Base + u * Torghatten.Height + rise * (s0 - Torghatten.SwMouth);
                         var o = World(s0, lat, y0);
                         var e = World(s1, lat, y0 + rise * (s1 - s0));
                         float len = math.distance(o, e);
@@ -219,7 +233,7 @@ namespace Rally.Tests.World
                 var cuts = Cuts(d);
                 int rays = 0, rock = 0, open = 0, slivers = 0;
                 var gaps = new List<string>();
-                for (float s = -75; s <= 75; s += 15)
+                for (float s = Torghatten.SwMouth + 10; s <= Torghatten.NeMouth - 10; s += 15)
                     foreach (float u in new[] { 0.3f, 0.7f })
                     {
                         var o = World(s + 0.37f, 0.23f, Torghatten.FloorAt(s) + Torghatten.Base + u * Torghatten.Height);   // off the rings' and faces' edges
@@ -290,8 +304,8 @@ namespace Rally.Tests.World
                 string line = $"torghatten {name}: rock {d.SFrom:0}…{d.STo:0} m, {d.Pos.Count} vertices, {d.Idx.Count / 3} triangles, {Torghatten.MeshBytes(d.Pos.Count, d.Idx.Count / 3) / 1024} KB";
                 Assert.LessOrEqual(d.Pos.Count, Torghatten.VertexBudget, line);
                 Assert.LessOrEqual(d.STo - d.SFrom, 2 * Torghatten.MaxReach + 0.01f, name);
-                Assert.LessOrEqual(d.SFrom, -Torghatten.HoleLength / 2, name + ": the rock always holds the hole");
-                Assert.GreaterOrEqual(d.STo, Torghatten.HoleLength / 2, name);
+                Assert.LessOrEqual(d.SFrom, Torghatten.SwMouth, name + ": the rock always holds the hole");
+                Assert.GreaterOrEqual(d.STo, Torghatten.NeMouth, name);
                 Debug.Log(line);
             }
         }
@@ -304,7 +318,7 @@ namespace Rally.Tests.World
             Assert.AreEqual(3, cuts.Count);
             Assert.Less(cuts[0].b.w, 0, "an arch entry (negative top)");
             Assert.AreEqual(Torghatten.HalfWidth, cuts[0].b.z, 1e-4f);
-            for (float s = -70; s <= 70; s += 10)
+            for (float s = Torghatten.SwMouth + 10; s <= Torghatten.NeMouth - 10; s += 10)
             {
                 float f = Torghatten.FloorAt(s) + Torghatten.Base;
                 Assert.IsTrue(Cut(cuts, World(s, 0, f + 1f)), "low on the axis");
@@ -316,24 +330,22 @@ namespace Rally.Tests.World
                 Assert.IsFalse(Cut(cuts, World(s, 10.5f, f + 3f)), "beside the wall");
             }
             // The forecourts are wider.
-            Assert.IsTrue(Cut(cuts, World(-120, 12.5f, Torghatten.FloorSW + Torghatten.Base + 3f)));
-            Assert.IsFalse(Cut(cuts, World(-60, 12.5f, Torghatten.FloorAt(-60) + Torghatten.Base + 3f)));
+            Assert.IsTrue(Cut(cuts, World(Torghatten.SwMouth - 20, 12.5f, Torghatten.FloorSW + Torghatten.Base + 3f)));
+            Assert.IsFalse(Cut(cuts, World(Torghatten.SwMouth + 40, 12.5f, Torghatten.FloorAt(Torghatten.SwMouth + 40) + Torghatten.Base + 3f)));
             Assert.IsFalse(Cut(cuts, World(-160, 0, 130f)), "beyond the rock's end");
         }
 
         [Test]
-        public void TheClipMarginGrowsWithTheRingButStaysSmall()
+        public void TheClipMarginIsSmallNearAndOpenFar()
         {
             Assert.AreEqual(1.5f, Torghatten.ClipMargin(0), 1e-4f, "near the camera: 1.5 m");
-            float last = 0;
             foreach (float cell in new[] { 4f, 8f, 16f, 32f, 64f, 128f })
             {
                 float d = 16 * cell + 1;   // just inside that ring
                 Assert.AreEqual(cell, Torghatten.RingCell(d), 1e-3f, $"ring at {d} m");
                 float m = Torghatten.ClipMargin(d);
-                Assert.GreaterOrEqual(m, last, $"{cell} m ring");
-                Assert.LessOrEqual(m, 1.5f + 0.35f * cell, $"{cell} m ring: rock fins over the drawn ground stay small");
-                last = m;
+                if (cell <= 8) Assert.LessOrEqual(m, 1.5f + 0.35f * cell, $"{cell} m ring: rock fins over the drawn ground stay small");
+                else Assert.Greater(m, Torghatten.Flare * (Torghatten.Base + Torghatten.Height) + 100f, $"{cell} m ring: the whole tube is drawn");
             }
         }
 
@@ -345,6 +357,13 @@ namespace Rally.Tests.World
             float a = dtm(new double2(cx, cy) * 8), b = dtm(new double2(cx + 1, cy) * 8), c = dtm(new double2(cx, cy + 1) * 8), d = dtm(new double2(cx + 1, cy + 1) * 8);
             return math.lerp(math.lerp(a, b, u), math.lerp(c, d, u), v);
         };
+
+        static float RingAt(double2 cam, double2 p)
+        {
+            float cl = 2;
+            for (; cl < 128; cl *= 2) { var o = math.floor(cam / (2 * cl)) * 2 * cl; if (math.abs(p.x - o.x) <= 31 * cl && math.abs(p.y - o.y) <= 31 * cl) break; }
+            return cl;
+        }
 
         /// <summary>The clipmap's drawn ground seen from <paramref name="cam"/> (UTM): the finest ring whose square holds the point, its
         /// cell-grid triangles split along (i+1, j)–(i, j+1) over the coarse tile's ground (Clipmap.DrawnHeight, no road band).</summary>
@@ -365,13 +384,13 @@ namespace Rally.Tests.World
         [Test]
         public void NoGapSeenFromTheRoadTheSeaOrTheMouth()
         {
-            // The real ground (DTM fixture) as the clipmap draws it from each camera; a grid of rays over the mountain round the hole. A
-            // gap: a ray that goes under the drawn ground where it is cut and comes up through it where it is not (its underside), or
-            // stays under it. Poses: the SW road (900 m), the sea SW (1.45 km), the slope 400 m SW, the SW forecourt.
-            var dtm = Grounds[2].g; var base8 = Base8(dtm);
+            // The real ground (DTM fixture + the 1 m patch) as the clipmap draws it from each camera; a grid of rays over the mountain round
+            // the hole. A gap: a ray that goes under the drawn ground where it is cut and comes up through its underside where it is not
+            // cut, inside the real rock (under the natural ground), or stays under it. Poses: the SW road (900 m), the sea SW (1.45 km), the slope 400 m SW, the SW forecourt.
+            var dtm = Grounds[3].g; var base8 = Base8(dtm);   // the game's ground since the 1 m DTM patch
             var d = Torghatten.BuildData(base8, Origin);
             var cuts = Cuts(d);
-            var target = new float3((float2)(Torghatten.Centre - Origin), 140).xzy;
+            var target = new float3((float2)(Torghatten.Centre - Origin), 150).xzy;
             foreach (var (name, e, n, y) in new[] { ("road_sw", 364325.34, 7255389.92, 6.5f), ("sea_sw", 363847.45, 7254886.27, 3f),
                                                      ("near_sw", 364592.32, 7255597.62, 24f), ("mouth_sw", 364751.42, 7255749.62, 110.8f) })
             {
@@ -386,7 +405,7 @@ namespace Rally.Tests.World
                         var dir = math.normalize(fwd + right * (2f * (i + 0.5f) / 60 - 1) * th * 2.5f + up * (1 - 2f * (j + 0.5f) / 24) * th);
                         float rock = float.PositiveInfinity;
                         foreach (var (t, drawn) in RockHits(d, cam, dir, 4000f, ringMargin: true)) if (drawn) { rock = t; break; }
-                        bool below = false, under = false, entered = false; bool done = false;
+                        bool below = false, under = false, entered = false; bool done = false; string where = "";
                         for (float t = 1; t < 3000 && !done; t += 0.5f)
                         {
                             if (t >= rock) { rockN++; done = true; break; }
@@ -399,13 +418,61 @@ namespace Rally.Tests.World
                             if (nb == below) continue;
                             bool cut = Cut(cuts, new float3(q.x, g, q.z));
                             if (!below && !cut) done = true;          // drawn ground
-                            else { if (below && !cut) under = true; below = nb; }
+                            else {
+                                   // Up through the drawn ground's underside where it is not cut: a gap if that is inside the real rock (under the
+                                   // natural ground); over it the coarse ring only covered open air (a far ring smearing a cliff), and the look is true.
+                                   if (below && !cut && !under && q.y < base8(qu)) { under = true; where = FormattableString.Invariant($" s {s:0.0} lat {lat:0.0} y {q.y:0.0} drawn {g:0.0} ring {RingAt(camU, qu)}"); } below = nb; }
                         }
-                        if (under || (!done && below)) { gaps++; if (at.Count < 5) at.Add($"ray {i},{j}"); }
+                        if (under || (!done && below)) { gaps++; if (at.Count < 5) at.Add($"ray {i},{j}{where}"); }
                     }
                 Assert.AreEqual(0, gaps, $"{name}: gaps " + string.Join(", ", at));
                 Assert.Greater(rockN, 0, name + ": the rock is seen");
             }
+        }
+
+        [Test]
+        public void TheOneMetreGroundHasTheCliffsWhereTheMouthsAre()
+        {
+            // The 1 m DTM patch (Kartverket, fetched 2026-12-18): the plateau over the hole, the floor's figures at the mouths' foot, the
+            // cliffs between, and the patch counting fully round the hole.
+            var patch = Patch();
+            Assert.AreEqual(160, patch.N); Assert.AreEqual(4f, patch.Cell);
+            float At(float s, float lat, out float w) { var q = Torghatten.Centre + (double2)(Torghatten.Axis * s + Torghatten.Left * lat); return patch.Sample(q.x, q.y, out w); }
+            float top = At((Torghatten.SwMouth + Torghatten.NeMouth) / 2, 0, out float wc);
+            Assert.AreEqual(1f, wc, 1e-4f, "the patch counts fully over the hole");
+            Assert.That(top, Is.InRange(230f, 245f), "the plateau over the hole");
+            Assert.AreEqual(Torghatten.FloorSW, At(Torghatten.SwMouth - 6, 0, out _), 3f, "the SW mouth's foot is its floor");
+            Assert.AreEqual(Torghatten.FloorNE, At(Torghatten.NeMouth + 4, 3, out _), 4f, "the NE mouth's foot is its floor");
+            Assert.Greater(At(Torghatten.SwMouth + 6, 0, out _) - At(Torghatten.SwMouth - 6, 0, out _), 60f, "a cliff at the SW mouth");
+            Assert.Greater(At(Torghatten.NeMouth - 16, -3, out _) - At(Torghatten.NeMouth + 4, -3, out _), 50f, "a cliff at the NE mouth");
+            Assert.IsTrue(float.IsNaN(patch.Sample(Torghatten.Centre.x + 400, Torghatten.Centre.y, out float wo)) && wo == 0, "nothing outside");
+        }
+
+        [Test]
+        public void TheCoarseTilesTakeTheOneMetreGroundAndStillMeet()
+        {
+            // OverrideGround on the two coarse tiles the patch spans (it crosses the north edge of the hole's tile): inside it the tile has
+            // the patch's ground, outside it is untouched, and the shared edge has the same heights on both sides (no step before the stitch).
+            var patch = Patch();
+            const int n = TileScheduler.Samples; const float cell = TileScheduler.CoarseCell;
+            var home = TileKey.At(TileKind.Coarse, new Utm33(Torghatten.Centre.x, Torghatten.Centre.y));
+            var north = new TileKey(TileKind.Coarse, home.I, home.J + 1);
+            var a = new Unity.Collections.NativeArray<float>(n * n, Unity.Collections.Allocator.Temp);
+            var b = new Unity.Collections.NativeArray<float>(n * n, Unity.Collections.Allocator.Temp);
+            try
+            {
+                for (int i = 0; i < n * n; i++) { a[i] = 50f; b[i] = 50f; }
+                Assert.Greater(Torghatten.OverrideGround(home.Origin, cell, n, a, patch), 3000);
+                Assert.Greater(Torghatten.OverrideGround(north.Origin, cell, n, b, patch), 100);
+                for (int c = 0; c < n; c++) Assert.AreEqual(a[(n - 1) * n + c], b[c], 1e-3f, $"shared edge sample {c}");
+                int r = (int)math.round((Torghatten.Centre.y - home.Origin.N) / cell), cc = (int)math.round((Torghatten.Centre.x - home.Origin.E) / cell);
+                Assert.Greater(a[r * n + cc], 230f, "over the hole: the plateau");
+                Assert.AreEqual(50f, a[0], 1e-4f, "far from the patch: untouched");
+                var empty = new Unity.Collections.NativeArray<float>(n * n, Unity.Collections.Allocator.Temp);
+                Assert.AreEqual(0, Torghatten.OverrideGround(new TileKey(TileKind.Coarse, home.I + 2, home.J).Origin, cell, n, empty, patch), "a tile it does not reach");
+                empty.Dispose();
+            }
+            finally { a.Dispose(); b.Dispose(); }
         }
 
         [Test]

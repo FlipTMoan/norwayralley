@@ -3,10 +3,12 @@
 // this rock lies just outside that profile. UV0.x is the natural ground over the vertex (the DTM when Torghatten built it), UV0.y
 // the part (0 walls and roof, 1 floor): rock above the ground + a margin is not drawn, so where the slope opens the hole the rock
 // opens with it; the floor only where the ground is over it. The margin grows a little with the clipmap ring that draws the ground
-// there (2 m cells out to 64 m, then 4, 8 … 128 m: the coarser, the further the drawn ground strays from the DTM; Torghatten.ClipMargin).
+// there (2 m cells out to 64 m, then 4, 8 … 128 m); from the 16 m ring on (~250 m) the whole tube is drawn, as those rings smear the
+// 1 m DTM's cliffs by tens of metres (Torghatten.ClipMargin).
 // Snow on up-facing rock by the season (SnowSeason.hlsl).
 // Both faces are drawn (a back face lit with its normal turned round): where the coarse rings dip under the natural ground, the
-// rock's outside shows instead of a gap. Vertex alpha: the sky a point sees (1 at the mouths, down to 0.55 deep inside; the sun beyond the shadow distance too). WebGL 2 / WebGPU, target 3.5.
+// rock's outside shows instead of a gap. Vertex alpha: the sky a point sees (1 at the mouths, down to 0.55 deep inside; the sun
+// beyond the shadow distance too; the ambient keeps 45 % plus the daylight let in at the mouths). WebGL 2 / WebGPU, target 3.5.
 Shader "Rally/Rock"
 {
     Properties { }
@@ -18,7 +20,7 @@ Shader "Rally/Rock"
     {
         float2 d = abs(positionWS.xz - _WorldSpaceCameraPos.xz);
         float cell = 2 * exp2(max(0, ceil(log2(max(max(d.x, d.y) * 1.1, 1) / 64))));
-        float margin = 1.5 + max(0, 0.35 * cell - 2.2) - ground.y * 1.8;
+        float margin = (cell >= 16 ? 1e4 : 1.5 + max(0, 0.35 * cell - 2.2)) - ground.y * 1.8;
         if (positionWS.y > ground.x + margin) discard;
     }
     struct Attributes { float4 positionOS : POSITION; float3 normalOS : NORMAL; float4 color : COLOR; float2 uv : TEXCOORD0; };
@@ -66,12 +68,16 @@ Shader "Rally/Rock"
                 float3 p = i.positionWS;
                 float grain = VNoise(p.xz * 0.9 + p.y * 1.3) * 0.5 + VNoise(p.zy * 3.1 + p.x * 2.7) * 0.3 + VNoise(p.xy * 7.3 + p.z * 5.1) * 0.2;
                 float crack = smoothstep(0.08, 0.0, abs(VNoise(p.xz * 0.35 + p.y * 0.6) - 0.5));
-                float3 albedo = SRGBToLinear(i.color.rgb) * (0.8 + 0.35 * grain) * (1 - 0.35 * crack);
+                float3 albedo = SRGBToLinear(i.color.rgb) * (0.8 + 0.35 * grain) * (1 - 0.25 * crack);
                 float sky = i.color.a;
                 float snow = RallySnowCover(p.y) * smoothstep(0.35, 0.7, n.y + (grain - 0.5) * 0.3) * smoothstep(0.6, 0.9, sky);
                 albedo = lerp(albedo, float3(0.80, 0.83, 0.88), snow);
                 Light light = GetMainLight(TransformWorldToShadowCoord(p));
-                float3 color = albedo * (light.color * saturate(dot(n, light.direction)) * light.shadowAttenuation * sky + SampleSH(n) * sky);
+                // Inside, the walls also see the daylight that comes in at the mouths: the sky over the opening and the sunlit ground in front
+                // of it (2026-12-18: the walls were near black). Sky alpha only dims it with depth, never to nothing.
+                float3 ambient = (SampleSH(n) + SampleSH(float3(0, 1, 0)) * 0.4) * (0.45 + 0.55 * sky)
+                               + light.color * saturate(light.direction.y) * 0.12 * sky;
+                float3 color = albedo * (light.color * saturate(dot(n, light.direction)) * light.shadowAttenuation * sky + ambient);
                 color = MixFog(color, ComputeFogFactor(TransformWorldToHClip(p).z));
                 return half4(color, 1);
             }

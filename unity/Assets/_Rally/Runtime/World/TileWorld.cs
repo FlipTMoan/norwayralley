@@ -643,7 +643,11 @@ namespace Rally.World
             var view = (TileView)tile.UserData;
             SetClimate(tile, latitude);
             long t0 = FrameProbe.Start();
-            tile.SetBase(dtm, b => Stitch(key, b));
+            tile.SetBase(dtm, b =>
+            {
+                if (key.Kind == TileKind.Coarse) Torghatten.OverrideGround(key.Origin, TileScheduler.CoarseCell, TileScheduler.Samples, b);   // the 1 m DTM's cliffs round the hole
+                Stitch(key, b);
+            });
             LowerLakeBedsIn(tile);   // lakes the tiles around already built; carved below or with the features
             if (key.Kind == TileKind.Fine) { tile.Fade = Clipmap != null ? 0f : 1f; fineFade[tile.Slice] = tile.Fade; fadesDirty = true; }
             GroundSet(tile);

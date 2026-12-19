@@ -676,6 +676,24 @@ clear of every road shoulder end to end (2026-12-15). One bus-stop sign a stop s
 NVDB 512 post within 25 m on its side, stop nodes on one side within 12 m share one sign (the shelter at the `shelter=yes` node), and
 the layer rebuilds the near tiles' sights when NVDB 512 signs are placed next to them (`SightLayer.Invalidate`).
 
+### Unity birds: crows, pigeons, sparrows, tits, gulls, eagles, kestrels, summer passerines and ducks (2026-12-17)
+
+Scenery only (`Runtime/World/Birds`, `tasks/plan_20261217_birds.md`), apart from the road actors (`Runtime/Actors`): no
+colliders, no GameObjects, no penalty.
+
+```mermaid
+flowchart LR
+  TW[TileWorld: houses per tile · cover class + crown · DTM · lakes · TreeIndex · roads] --> BW[TileBirdWorld<br/>houses binned per 128 m cell<br/>sea: tile DTM, beyond it the bioclimate grid]
+  BW --> SITE[BirdSite per 128 m cell<br/>2 km cells for eagles]
+  SITE --> R["BirdRules: habitat → rates per species,<br/>season, Poisson, RallyRandom of cell and day, forked per species<br/>eagles per cell and 30 min slot"]
+  R --> L[BirdLayer: place groups — ground clear of houses and water,<br/>tits in real trees, ducks and gulls on open water, flocks looping,<br/>kestrels hovering, eagles soaring<br/>take-off from the car, crows hop off the road]
+  GC[GameController.Birds: date, sun, weather, NEAR, car] --> L
+  L --> D["RenderMeshInstanced per species × wing pose<br/>BirdMesh · Rally/Boats shader · ≤ 160 birds, NEAR 70"]
+```
+
+The plan of a cell depends on the cell, the scene's date and the rates only, so a friends room sees the same birds; the time of
+day and the weather only decide which planned groups are about (`BirdRules.Out`). Guards: `BirdTests`, `-previewBirds`.
+
 ### Unity road look: snow poles, snowbanks, winter and wet asphalt (2026-12-12)
 
 ```mermaid

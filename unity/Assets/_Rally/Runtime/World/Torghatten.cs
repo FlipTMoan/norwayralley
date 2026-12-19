@@ -12,11 +12,12 @@ namespace Rally.World
     /// (<see cref="LandmarkShape.Arch"/>). The terrain is one height per point, so it cannot hold a hole: the terrain shader cuts the
     /// hole's profile out of it (TerrainClipmap.shader TunnelClip, an entry with b.w &lt; 0; <see cref="AddHoles"/> from
     /// TileWorld.UpdateTunnelHoles, as the road tunnels' mouths), and this mesh draws the rock round it: walls, floor and roof, Rally/Rock.
-    /// Axis: OSM w231514348 (the footpath through the hole, <c>tunnel=yes</c>), its end nodes, bearing 46° / 226° (NE–SW). Hole: 160 m
-    /// long, 35 m high, 20 m wide, floor 112–124 m (Wikipedia; 124 at the NE end assumed). The bundle's DTM (20.48 m cells) has smoothed
-    /// the cliffs at the mouths into ~50 % slopes, so the ground drops under the floor ~60 m outside the true mouths: there the profile
-    /// is <see cref="Flare"/> times wider and higher (a forecourt in the slope) up to where the ground is under the floor, and a step
-    /// face marks each true mouth. The rock is pushed 0.6–2.4 m outward from the cut by noise (never inward: no gap), and Rally/Rock
+    /// Axis: OSM w231514348 (the footpath through the hole, <c>tunnel=yes</c>), its end nodes, bearing 46° / 226° (NE–SW). Hole: 35 m
+    /// high, 20 m wide (Wikipedia); its mouths, length and floor from Kartverket's 1 m DTM (2026-12-18, <see cref="GroundPatch"/>): the
+    /// cliffs stand at 100 m SW and 72 m NE of the centre (172 m; Wikipedia: 160 m), the ground at their foot 124 m SW and 145 m NE
+    /// (Wikipedia: 112–124 m). The coarse tiles round the hole take that ground (<see cref="OverrideGround"/>), so the mouths are real
+    /// cliffs; where the ground still lies over the floor outside a mouth the profile is <see cref="Flare"/> times wider and higher (a
+    /// forecourt) up to where it is under the floor, and a step face marks each true mouth. The rock is pushed 0.6–2.4 m outward from the cut by noise (never inward: no gap), and Rally/Rock
     /// hides what lies above the natural ground (+ <see cref="ClipMargin"/>), so the mesh opens where the slope does. No collider: the
     /// car cannot get there.
     /// </summary>
@@ -28,8 +29,10 @@ namespace Rally.World
         /// <summary>Towards the NE mouth; <see cref="Left"/> is to its left (NW).</summary>
         public static readonly float2 Axis = (float2)math.normalize(NeEnd - SwEnd);
         public static float2 Left => new float2(-Axis.y, Axis.x);
-        /// <summary>The profile's height over its base (<see cref="Base"/> + <see cref="Height"/> = the hole's 35 m).</summary>
-        public const float HoleLength = 160f, Height = 34f, HalfWidth = 10f, FloorNE = 124f, FloorSW = 112f;
+        /// <summary>The profile's height over its base (<see cref="Base"/> + <see cref="Height"/> = the hole's 35 m); the true mouths (m from
+        /// the centre towards NE, where the 1 m DTM's cliffs stand) and the floor there (the ground at the cliffs' foot).</summary>
+        public const float Height = 34f, HalfWidth = 10f, SwMouth = -100f, NeMouth = 72f, FloorSW = 124f, FloorNE = 145f;
+        public const float HoleLength = NeMouth - SwMouth;
         /// <summary>The forecourts' profile against the hole's.</summary>
         public const float Flare = 1.3f;
         /// <summary>The profile starts this far over the floor (a short vertical foot under it); the terrain is cut from 0.25 m over that.</summary>
@@ -49,16 +52,20 @@ namespace Rally.World
         /// <summary>Granite (sRGB): the walls, their damp foot, the floor's blocks and gravel.</summary>
         public const uint RockRgb = 0x8a847c, DampRgb = 0x67625b, FloorRgb = 0x746c5f;
 
-        public static float FloorAt(float s) => math.lerp(FloorSW, FloorNE, math.saturate((s + HoleLength / 2) / HoleLength));
+        public static float FloorAt(float s) => math.lerp(FloorSW, FloorNE, math.saturate((s - SwMouth) / HoleLength));
+        /// <summary>The hole's profile scale at <paramref name="s"/>: 1 between the true mouths, <see cref="Flare"/> in the forecourts.</summary>
+        public static float ScaleAt(float s) => s >= SwMouth - 1e-3f && s <= NeMouth + 1e-3f ? 1f : Flare;
 
         /// <summary>
         /// The margin (m) over the natural ground up to which the rock is drawn, <paramref name="distance"/> m from the camera along x or z:
-        /// the clipmap ring there has 2·2^k m cells (32 each way per ring), and the coarser it is the further its ground strays from the
-        /// DTM at the mouths. Offline ray probes over the drawn rings (TorghattenTests) found no gap even at 1.5 m; the margin grows a
-        /// little with the ring for safety, kept small because rock above the drawn ground shows as fins (first try: 1.1 cells, 8 m fins
-        /// at 200 m). Rock.shader ClipRock.
+        /// the clipmap ring there has 2·2^k m cells (32 each way per ring). Out to the 8 m ring (~250 m) the drawn ground keeps close to
+        /// the DTM and the margin stays small (rock over the drawn ground shows as fins). From the 16 m ring on, a ring smears the 1 m DTM's
+        /// cliffs by tens of metres (44 m over the SW mouth's foot at the 32 m ring), so the whole tube is drawn: the ray probes
+        /// (TorghattenTests) found a look into the rock there with any finite margin. Rock.shader ClipRock.
         /// </summary>
-        public static float ClipMargin(float distance) => 1.5f + math.max(0f, 0.35f * RingCell(distance) - 2.2f);
+        public static float ClipMargin(float distance) => RingCell(distance) >= 16f ? FarMargin : 1.5f + math.max(0f, 0.35f * RingCell(distance) - 2.2f);
+        /// <summary>The margin from the 16 m ring on: more than the tube's height, so nothing of it is clipped.</summary>
+        public const float FarMargin = 1e4f;
         /// <summary>The clipmap ring's cell at <paramref name="distance"/> (Chebyshev) m from the camera, with 10 % for the rings' snapping.</summary>
         public static float RingCell(float distance) => 2f * math.exp2(math.max(0f, math.ceil(math.log2(math.max(distance * 1.1f, 1f) / 64f))));
         /// <summary>The floor's clip sits this far under the walls' (−0.3 m near: <see cref="FloorKeep"/>).</summary>
@@ -97,16 +104,15 @@ namespace Rally.World
         public static void CutPieces(float sFrom, float sTo, Func<double2, float2> place, List<(Vector4 a, Vector4 b)> into)
         {
             const float o = 2.5f, gap = 0.3f;   // TunnelClip reaches 2.5 m past a piece's ends; the forecourts stop short of the step faces
-            float h = HoleLength / 2;
             void Add(float s0, float s1, float k)
             {
                 if (s1 - s0 < 0.5f) return;
                 float2 A = place(Centre + (double2)(Axis * s0)), B = place(Centre + (double2)(Axis * s1));
                 into.Add((new Vector4(A.x, A.y, B.x, B.y), new Vector4(FloorAt(s0) + Base, FloorAt(s1) + Base, k * HalfWidth, -k * Height)));
             }
-            Add(-h, h, 1f);
-            Add(sFrom + o, -h - o - gap, Flare);
-            Add(h + o + gap, sTo - o, Flare);
+            Add(SwMouth, NeMouth, 1f);
+            Add(sFrom + o, SwMouth - o - gap, Flare);
+            Add(NeMouth + o + gap, sTo - o, Flare);
         }
 
         /// <summary>The rock's vertices (tile-local), normals, colours (alpha: the sky it sees), UV0 (natural ground, part: 0 rock, 1 floor), triangles.</summary>
@@ -137,19 +143,18 @@ namespace Rally.World
         {
             var d = new MeshData();
             float2 c = (float2)(Centre - origin), ax = Axis, lf = Left;
-            float h = HoleLength / 2;
             float G(float s, float lat) => ground(Centre + (double2)(ax * s + lf * lat));
-            float Scale(float s) => math.abs(s) <= h ? 1f : Flare;
+            float Scale(float s) => ScaleAt(s);
             // The ends: where the ground across the whole profile is under the floor (+ FloorKeep), and 2 m on.
             bool Open(float s) { float k = Scale(s), f = FloorAt(s); for (int i = -2; i <= 2; i++) if (G(s, i * 0.5f * k * HalfWidth) >= f + FloorKeep) return false; return true; }
-            float sTo = h + 2, sFrom = -h - 2;
+            float sTo = NeMouth + 2, sFrom = SwMouth - 2, mid = (SwMouth + NeMouth) / 2;
             while (sTo < MaxReach && !Open(sTo)) sTo += 2;
             while (sFrom > -MaxReach && !Open(sFrom)) sFrom -= 2;
             d.STo = sTo = math.min(sTo + 2, MaxReach); d.SFrom = sFrom = math.max(sFrom - 2, -MaxReach);
             // Sky: 1 where the roof is open to the sky (the ground over the crown under the roof), down to 0.55 40 m into the rock.
             float roofNE = sTo, roofSW = sFrom;
-            for (float s = 0; s <= sTo; s += 2) if (G(s, 0) < FloorAt(s) + Base + Scale(s) * Height) { roofNE = s; break; }
-            for (float s = 0; s >= sFrom; s -= 2) if (G(s, 0) < FloorAt(s) + Base + Scale(s) * Height) { roofSW = s; break; }
+            for (float s = mid; s <= sTo; s += 2) if (G(s, 0) < FloorAt(s) + Base + Scale(s) * Height) { roofNE = s; break; }
+            for (float s = mid; s >= sFrom; s -= 2) if (G(s, 0) < FloorAt(s) + Base + Scale(s) * Height) { roofSW = s; break; }
             float Sky(float s) => 1f - 0.45f * math.saturate(math.min(roofNE - s, s - roofSW) / 40f);
 
             int arch = ArchSegments + 3, floorN = FloorSegments + 1;
@@ -226,14 +231,14 @@ namespace Rally.World
                 for (int i = 0; i <= n; i++)
                 {
                     float s = math.lerp(s0, s1, (float)i / n);
-                    rings[i] = Ring(s, k, math.abs(math.abs(s) - h) < 0.01f);
+                    rings[i] = Ring(s, k, math.abs(s - SwMouth) < 0.01f || math.abs(s - NeMouth) < 0.01f);
                     if (i > 0) Join(rings[i - 1], rings[i]);
                 }
                 return rings;
             }
-            var sw = Run(sFrom, -h, Flare);
-            var hole = Run(-h, h, 1f);
-            var ne = Run(h, sTo, Flare);
+            var sw = Run(sFrom, SwMouth, Flare);
+            var hole = Run(SwMouth, NeMouth, 1f);
+            var ne = Run(NeMouth, sTo, Flare);
             // The step faces at the true mouths (their own vertices: a sharp edge): from the hole's arch out to the forecourt's, facing out.
             void StepFace(int inner, int outer, bool facesNE)
             {
@@ -297,6 +302,90 @@ namespace Rally.World
 
         /// <summary>GPU bytes of the mesh: position, normal (12 + 12), colour 4, UV0 8, 16-bit indices.</summary>
         public static int MeshBytes(int vertices, int triangles) => vertices * 36 + triangles * 6;
+
+        // ---- The ground from the 1 m DTM ---------------------------------------------------------------------------------------
+
+        /// <summary>
+        /// Kartverket's 1 m DTM round the hole (hoydedata.no WCS, CC BY 4.0, fetched 2026-12-18; bake/bake_torghatten_dtm.py): 640 × 640 m
+        /// as 4 m block means, Resources/Rock/TorghattenGround.bytes (51 KB). The bundle's 20 m DTM smooths Torghatten's cliffs into
+        /// slopes; the coarse tiles here take this instead (<see cref="OverrideGround"/>), blended into the bundle's ground over the
+        /// outer <see cref="Blend"/> m.
+        /// </summary>
+        public sealed class GroundPatch
+        {
+            public double E0, N0;
+            public float Cell;
+            public int N;
+            public float[] H;
+            /// <summary>Metres from the patch's edge over which it blends into the tile's own ground.</summary>
+            public const float Blend = 48f;
+
+            public static GroundPatch Parse(byte[] b)
+            {
+                if (b == null || b.Length < 32 || b[0] != (byte)'T' || b[1] != (byte)'H' || b[2] != (byte)'G' || b[3] != (byte)'D' || BitConverter.ToInt32(b, 4) != 1) return null;
+                var p = new GroundPatch { E0 = BitConverter.ToDouble(b, 8), N0 = BitConverter.ToDouble(b, 16), Cell = BitConverter.ToSingle(b, 24), N = BitConverter.ToInt32(b, 28) };
+                if (b.Length != 32 + p.N * p.N * 2) return null;
+                p.H = new float[p.N * p.N];
+                for (int i = 0; i < p.H.Length; i++) p.H[i] = BitConverter.ToInt16(b, 32 + 2 * i) * 0.1f;
+                return p;
+            }
+
+            /// <summary>The 1 m DTM's ground (bilinear between the 4 m samples) and how much it counts here (0 outside … 1 inside the blend).</summary>
+            public float Sample(double e, double n, out float weight)
+            {
+                double fx = (e - E0) / Cell, fy = (n - N0) / Cell;
+                double edge = math.min(math.min(fx, fy), math.min(N - 1 - fx, N - 1 - fy)) * Cell;
+                weight = (float)math.saturate(edge / Blend);
+                weight = weight * weight * (3 - 2 * weight);
+                if (edge < 0) { weight = 0; return float.NaN; }
+                int c = math.min((int)fx, N - 2), r = math.min((int)fy, N - 2);
+                float u = (float)(fx - c), v = (float)(fy - r);
+                return math.lerp(math.lerp(H[r * N + c], H[r * N + c + 1], u), math.lerp(H[(r + 1) * N + c], H[(r + 1) * N + c + 1], u), v);
+            }
+        }
+
+        static GroundPatch ground;
+        static bool groundLoaded;
+
+        /// <summary>The 1 m DTM patch from Resources (null if it is missing).</summary>
+        public static GroundPatch Ground
+        {
+            get
+            {
+                if (!groundLoaded)
+                {
+                    groundLoaded = true;
+                    var t = Resources.Load<TextAsset>("Rock/TorghattenGround");
+                    ground = t != null ? GroundPatch.Parse(t.bytes) : null;
+                    if (t != null) Resources.UnloadAsset(t);
+                }
+                return ground;
+            }
+        }
+
+        /// <summary>
+        /// A coarse tile's heights (<paramref name="n"/> × <paramref name="n"/> samples <paramref name="cell"/> m apart from
+        /// <paramref name="origin"/>, rows south to north) take the 1 m DTM's ground where the patch reaches (TileWorld.OnTileData, before
+        /// the edges are stitched: the tiles sharing an edge apply the same patch). Returns the samples changed.
+        /// </summary>
+        public static int OverrideGround(Utm33 origin, float cell, int n, Unity.Collections.NativeArray<float> h, GroundPatch patch = null)
+        {
+            patch ??= Ground;
+            if (patch == null) return 0;
+            double pe1 = patch.E0 + (patch.N - 1) * patch.Cell, pn1 = patch.N0 + (patch.N - 1) * patch.Cell;
+            int c0 = math.max(0, (int)math.floor((patch.E0 - origin.E) / cell)), c1 = math.min(n - 1, (int)math.ceil((pe1 - origin.E) / cell));
+            int r0 = math.max(0, (int)math.floor((patch.N0 - origin.N) / cell)), r1 = math.min(n - 1, (int)math.ceil((pn1 - origin.N) / cell));
+            int changed = 0;
+            for (int r = r0; r <= r1; r++)
+                for (int c = c0; c <= c1; c++)
+                {
+                    float g = patch.Sample(origin.E + c * cell, origin.N + r * cell, out float w);
+                    if (w <= 0) continue;
+                    h[r * n + c] = math.lerp(h[r * n + c], g, w);
+                    changed++;
+                }
+            return changed;
+        }
 
         // ---- In the scene ------------------------------------------------------------------------------------------------------
 

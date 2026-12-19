@@ -26,6 +26,7 @@ the game falls back to an estimate or a default when a live service does not ans
 | What in the game | Source | Licence | How |
 |---|---|---|---|
 | Terrain heights (1 m along the route, coarser around) | **Kartverket** Nasjonal høydemodell DTM 1 m (WCS) | CC BY 4.0 | bundle (coarse) + live (1 m) |
+| Torghatten's ground round the hole (640 × 640 m, 4 m), 2026-12-18 | **Kartverket** Nasjonal høydemodell DTM 1 m (WCS, fetched once) | CC BY 4.0 | in the build (`Resources/Rock/TorghattenGround.bytes`, 51 KB) |
 | Building heights and roof shapes, tree canopy (2026-12-17: TEST bundle only, central Oslo and Lillehammer; not published) | **Kartverket** Nasjonal høydemodell DOM 1 m (surface model) minus DTM 1 m (WCS) | CC BY 4.0 | test bundle (layer `osmh`, group `canopy`) |
 | Place names (route search, postcards later) | **Kartverket** stedsnavn (Sentralt stedsnavnregister) | CC BY 4.0 | bundle + live search |
 | Roads, streets, tracks, bridges, tunnels, buildings, water, land use, railways | **© OpenStreetMap contributors** (Overpass API mirrors) | ODbL | bundle + live |
@@ -33,7 +34,7 @@ the game falls back to an estimate or a default when a live service does not ans
 | Road widths and surfaces, signs, speed limits, street lights, traffic lights, speed cameras, wildlife danger stretches, National Tourist Routes, central barriers (Rekkverk, Midtdeler) | **Statens vegvesen NVDB** API Les v4 | NLOD | bundle + live (central barriers: bundle only) |
 | Road webcam stills (at speed cameras) | **Statens vegvesen** DATEX II CCTV (open WFS) | NLOD | live |
 | Forest: species and crown cover | **NIBIO** Skogressurskart SR16 (WMS) | NLOD | live, cached |
-| Verge plants by region | **Artsdatabanken / Miljødirektoratet** bioclimatic zones and sections | NLOD 2.0 | bundle |
+| Verge plants by region; the coast and mountains of the birds beyond the loaded map (2026-12-17) | **Artsdatabanken / Miljødirektoratet** bioclimatic zones and sections | NLOD 2.0 | bundle |
 | Reindeer herding areas and seasonal pastures | **Landbruksdirektoratet** (Reindrift) | NLOD | bundle |
 | Wild reindeer areas, carnivore management areas (bear, wolf) | **Miljødirektoratet** | NLOD 2.0 / NLOD | bundle |
 | Glaciers | **NVE** glacier inventory 2018–19 (Bre2) | NLOD | bundle |
@@ -513,7 +514,7 @@ does not read the pre-baked map data bundle (the Unity version does; owner 2026-
 - Topo basemap: **Kartverket** open topographic map, CC BY 4.0.
 - Routing: **OSRM** / **OpenStreetMap** contributors.
 - Forest species and crown cover: **Skogressurskart SR16 © NIBIO**, NLOD.
-- Bioclimatic zones and sections (verge plants in the Unity game): **Artsdatabanken / Miljødirektoratet**, "Bioklimatiske soner og seksjoner" (test version 2026), NLOD 2.0.
+- Bioclimatic zones and sections (verge plants and the birds' coast and mountains in the Unity game): **Artsdatabanken / Miljødirektoratet**, "Bioklimatiske soner og seksjoner" (test version 2026), NLOD 2.0.
 - Land use, water, buildings: **© OpenStreetMap contributors**, ODbL (Overpass API).
 - Sights (viewpoints, wind turbines, masts, towers, lighthouses, dams, waterfalls, cliffs, bus stops): **© OpenStreetMap contributors**, ODbL (Geofabrik extract, `bake/bake_poi.py`).
 - Norway's land borders and economic zone (Unity route map mask): **© OpenStreetMap contributors**, ODbL (Geofabrik extract, `bake/make_norway_mask.py`); national outline (JS game map): **geoBoundaries**, CC BY 4.0.
