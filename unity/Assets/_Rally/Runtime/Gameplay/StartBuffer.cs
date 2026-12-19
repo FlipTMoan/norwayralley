@@ -54,6 +54,18 @@ namespace Rally.Gameplay
             public bool Deficit;
         }
 
+        /// <summary>Seconds the stream must stay idle (nothing queued, requested or waited for) before the start goes without the full buffer.</summary>
+        public const double IdleStart = 3.0;
+
+        /// <summary>
+        /// The start may go: the tiles around the car are ready and either the buffer's metres ahead are ready, or the stream has been idle
+        /// for <see cref="IdleStart"/> s — nothing more is coming for now (a NEAR detail range never loads 2.7 km ahead: an Android phone
+        /// waited the whole 120 s timeout with nothing queued, owner 2026-12-19: "when sufficient data is loaded the game should be
+        /// startable"). The soft top speed (StreamGovernor) keeps the car within the ready road while the rest streams in.
+        /// </summary>
+        public static bool Met(bool estimated, bool aroundReady, double readyAhead, double buffer, double idleSeconds)
+            => estimated && aroundReady && (readyAhead >= buffer || idleSeconds >= IdleStart);
+
         /// <summary>The ready road the car needs in front of it at speed <paramref name="v"/> m/s.</summary>
         public static double MinLead(double v, in Rates r, double margin) => v * (r.LatencySeconds + r.BuildSeconds) + margin;
 

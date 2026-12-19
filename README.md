@@ -14,7 +14,8 @@ fog; `&w=` in the link) ([details](unity/README.md#weather)). In winter
 the roads there are packed snow or ice by date and place, and the tyres you pick in SETTINGS (summer, winter, studded;
 `&tyres=` in the link) decide how far you slide and stop ([details](unity/README.md#settings-winter-roads-and-tyres)).
 Its start screen shows the car you drive (chosen in SETTINGS, like the tyres and the time) above CHOOSE ROUTE and
-START ENGINE, with SETTINGS, SHARE and HELP under them ([details](unity/README.md#cars)).
+START ENGINE, with SETTINGS, SHARE and HELP under them ([details](unity/README.md#cars)), over a view from your last drive
+(kept in the browser; a generated fjord picture before the first drive).
 The JS version keeps its fixed afternoon light.
 
 ## Data sources

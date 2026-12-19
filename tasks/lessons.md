@@ -2235,3 +2235,8 @@ like `float.MaxValue` reach a loop bound, and count steps with an int; when a lo
   and do not stress the stream, OSRM stages need the network (it refused SSL here), free drive does.
 - A survey on the welcome card: the stream survey waited 25 min at the countdown (the 2026-12-18 rule was applied to the drive
   path only). Rule: every scripted START sets `rally.welcomed`.
+
+## 2026-12-19 — a Python one-liner emptied CHANGES.md: `open(p, 'w').write(f(open(p).read()))`
+- The `'w'` open runs before the inner read, so the file is truncated first and the read gets nothing. CHANGES.md went to 0 bytes;
+  rebuilt from `git show HEAD:` + the uncommitted section saved in the scratchpad. Rule: read into a variable on its own line,
+  then write; and keep a copy of uncommitted text before a scripted edit of a shared doc.

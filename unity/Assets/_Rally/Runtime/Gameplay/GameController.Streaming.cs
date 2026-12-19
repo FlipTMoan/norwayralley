@@ -223,7 +223,11 @@ namespace Rally.Gameplay
         static string Rate(double r) => double.IsPositiveInfinity(r) ? "unlimited" : FormattableString.Invariant($"{r * 3.6:0} km/h");
 
         /// <summary>The start may go: the route's first <see cref="StartBuffer.Result.Buffer"/> metres and the tiles around the car are ready.</summary>
-        bool StartBufferMet() => estimated && aroundReady && readyAhead >= estimate.Buffer;
+        bool StartBufferMet() => StartBuffer.Met(estimated, aroundReady, readyAhead, estimate.Buffer, StreamIdleSeconds);
+
+        /// <summary>Since when the stream has had nothing queued, requested or waited for during the start buffer (0: busy).</summary>
+        float streamIdleSince;
+        float StreamIdleSeconds => streamIdleSince > 0f ? Time.realtimeSinceStartup - streamIdleSince : 0f;
 
         /// <summary>How much of the start buffer is ready, 0..1: the second half of the loading bar ("LOADING 82% · road 1.8 km ahead", LoadingFraction).</summary>
         float BufferFraction() => !estimated ? 0f : math.saturate((float.IsPositiveInfinity(readyAhead) ? (float)estimate.Buffer : readyAhead) / math.max(1f, (float)estimate.Buffer)) * (aroundReady ? 1f : 0.95f);

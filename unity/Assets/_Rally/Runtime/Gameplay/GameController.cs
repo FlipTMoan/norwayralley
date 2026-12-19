@@ -1560,6 +1560,8 @@ namespace Rally.Gameplay
             car.Frozen = p != Phase.Racing;
             OnPhaseAssist(p);
             if (p == Phase.Countdown) autoQuality.NewStage();   // GameController.Quality.cs
+            if (p == Phase.Countdown) lastViewRule.Reset();   // GameController.LastView.cs
+            if (p == Phase.Finished) KeepLastView("finish");
             if (p == Phase.Finished) status = flow.Retired ? "RETIRED" : $"FINISHED {HudController.Clock(flow.TotalTime)}" + (flow.RedLights > 0 ? $" · {flow.RedLights} RED LIGHT{(flow.RedLights > 1 ? "S" : "")} RUN" : "")
                     + (flow.OffroadMetres >= 50f ? FormattableString.Invariant($" · {flow.OffroadMetres / 1000f:0.0} KM OFF ROAD{(learner ? "" : $" +{flow.OffroadMetres * GameFlow.OffroadSecondsPerKm / 1000f:0} S")}") : "");
         }
@@ -1696,6 +1698,8 @@ namespace Rally.Gameplay
                 if (counts != null) RallyLog.Info($"cache: {counts}");
             }
             HandleKeys();
+            UpdateLastView(Time.deltaTime);   // GameController.LastView.cs: a picture of the drive for the next start screen
+            if (audio != null) audio.InTunnel = world != null && world.CameraInTube;   // CarAudio: deeper and louder in tunnels (owner 2026-12-19)
             UpdateMiniMap();
             UpdateMapCars();         // GameController.MapCars.cs: the car icons on CHOOSE ROUTE while it is open
             if (flow.Phase == Phase.Intro || flow.Phase == Phase.Loading) UpdateTimeMenu();
@@ -2050,6 +2054,10 @@ namespace Rally.Gameplay
                 + (!narrow && queued > 0 ? $" · {queued} queued" : "");
             logWindow?.SetProgress(f, text);
             LogLoadProgress(c, waiting, queued);
+            // The start buffer may go once nothing more is coming (StartBuffer.Met): every wanted tile ready, no results queued,
+            // no requests open, no data type waiting.
+            bool idle = waitingForBuffer && queued == 0 && Http.Open == 0 && waiting.Count == 0 && world.Scheduler.AllReady;
+            if (!idle) streamIdleSince = 0f; else if (streamIdleSince == 0f) streamIdleSince = Time.realtimeSinceStartup;
             float now = Time.unscaledTime, dt = lastProgressAt > 0f ? now - lastProgressAt : 0f;
             lastProgressAt = now;
             logWindow?.SetDriving(flow.Phase == Phase.Racing, LogBarRule.Lagging(f, behind, capOn), dt);
@@ -2863,7 +2871,8 @@ namespace Rally.Gameplay
             waitingForBuffer = false;
             loadWait = null;
             if (gen != loadGeneration) { RallyLog.Info($"stage: {named} superseded by a newer stage"); return; }
-            RallyLog.Info(StartBufferMet() ? $"stream: start buffer met after {Time.realtimeSinceStartup - loadStarted:0.0} s: {StreamReport()}" : $"stream: start buffer not met in {StartBufferTimeout:0} s, starting anyway: {StreamReport()}");
+            RallyLog.Info(StartBufferMet() ? (readyAhead >= estimate.Buffer ? $"stream: start buffer met after {Time.realtimeSinceStartup - loadStarted:0.0} s: {StreamReport()}"
+                    : FormattableString.Invariant($"stream: starting after {Time.realtimeSinceStartup - loadStarted:0.0} s with {readyAhead:0} m of the {estimate.Buffer:0} m buffer ready: nothing more was loading for {StreamIdleSeconds:0} s (the soft top speed keeps the car in the ready road): {StreamReport()}")): $"stream: start buffer not met in {StartBufferTimeout:0} s, starting anyway: {StreamReport()}");
             SpawnCar();
             PlaceAtResume();
             PlaceOnGrid();                         // in a room: our grid slot (GameController.CarContact.cs)

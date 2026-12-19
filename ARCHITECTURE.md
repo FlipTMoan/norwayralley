@@ -398,7 +398,9 @@ so the build work sets the pace there.
 
 `Gameplay/StartBuffer.Estimate` (pure, EditMode-tested) turns the rates and the speed profile of the route ahead into a start
 buffer. The profile is the car's top speed, capped on known gravel or narrow roads, over the stage or 10 km of the endless
-line (free drive: 3 km straight on).
+line (free drive: 3 km straight on). `StartBuffer.Met` lets the start go before the buffer is ready once the start area is ready and the stream has been idle for
+`StartBuffer.IdleStart` (3 s: every scheduled tile Ready, no results queued, no requests open, no data type outstanding): a
+NEAR detail range never loads the buffer's far end, and the soft top speed (`StreamGovernor`) covers the rest while driving.
 
 - Per tile while driving: `Tb = W × (render + b) / b` (W = road work per tile, b = the driving budget), `T = max(Tb, download interval)`.
 - `R = route metres per corridor tile / T`. The corridor is the route's tiles and their 8 neighbours, because a tile's roads
@@ -1518,7 +1520,10 @@ starts at `WorldReady`. A guest in a friends room loads nothing at START (the ho
 when nothing is loaded yet (the pins snap through the router) and centres on the pending choice or Oslo. `World/StartBackdrop`
 draws the picture on the CPU at most 960 px on the long side for the screen's shape (~0.1 s, once); `HudController.SetBackdrop`
 puts it in `startBackdrop` under a lighter veil (`.startScreen.overBackdrop`) and `DropBackdrop` destroys it once the world is
-ready. While a stage load waits, `LogLoadProgress` writes a `load:` line every 5 s (which wait of `LoadFromQuery` —
+ready. `GameController.LastView.cs` (2026-12-19) swaps in the previous drive's view: `ShowLastView` reads `ui:lastview` from the
+IndexedDB `rally-cache` (the editor: the file cache), decodes the JPEG and replaces the generated texture; while driving
+`Gameplay/LastViewRule` (20 s, then every 45 s, on the ground ≥ 30 km/h, camera out of tubes, no loading cap; and at a finish) has
+`KeepLastView` render `MainCamera` once into a ≤ 960 px RenderTexture (no UI Toolkit in it), `ReadPixels`, `EncodeToJPG(80)` and `Put`. While a stage load waits, `LogLoadProgress` writes a `load:` line every 5 s (which wait of `LoadFromQuery` —
 `loadWait` —, start-area tiles, per-type waits, `Http.Open` / `Done` / `Bytes`); the template's diagnostics keep the game's
 `start:` / `stage:` / `location:` / `stream:` / `load:` lines with the steps and treat a `game:` step after "ready" as a start again.
 `BuildWeb.StampBuild` writes the stamp into `index.html` and `version.json`; `unity/Tools/publish-web.sh` adds the previous

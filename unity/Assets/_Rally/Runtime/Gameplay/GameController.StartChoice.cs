@@ -32,6 +32,7 @@ namespace Rally.Gameplay
             float scale = Mathf.Min(1f, StartBackdrop.MaxSide / (float)Mathf.Max(w, h));
             backdrop = StartBackdrop.Texture(Mathf.Max(32, Mathf.RoundToInt(w * scale)), Mathf.Max(32, Mathf.RoundToInt(h * scale)));
             Hud?.SetBackdrop(backdrop);
+            ShowLastView();   // GameController.LastView.cs: the previous drive's view replaces it once read (owner 2026-12-19)
             // The opaque picture covers the screen until the world is ready: the main camera rests meanwhile, so a stage load after
             // START gets the frames the hidden world's rendering took (&loadview keeps it on: an A/B switch).
             if (Hud != null && MainCamera != null && !pendingQuery.Contains("loadview")) MainCamera.enabled = false;

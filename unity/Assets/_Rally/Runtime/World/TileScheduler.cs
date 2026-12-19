@@ -155,6 +155,8 @@ namespace Rally.World
         public int Count => tiles.Count;
         public IEnumerable<TileKey> Keys => tiles.Keys;
         public bool Contains(TileKey k) => tiles.ContainsKey(k);
+        /// <summary>Every wanted tile is Ready: nothing queued or loading.</summary>
+        public bool AllReady { get { foreach (var e in tiles.Values) if (e.State != TileState.Ready) return false; return true; } }
         public bool IsReady(TileKey k) => tiles.TryGetValue(k, out var e) && e.State == TileState.Ready;
         public bool TryGetState(TileKey k, out TileState s) { if (tiles.TryGetValue(k, out var e)) { s = e.State; return true; } s = default; return false; }
 

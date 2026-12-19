@@ -282,8 +282,11 @@ Owner: "Do not start loading location data at start. Instead use a generated bac
 user clicks start (for current location if no route or spot is chosen, if chosen use that)" (plan `tasks/plan_20261219_slow_start.md`;
 `Gameplay/StartChoice`, `Gameplay/GameController.StartChoice.cs`, `World/StartBackdrop`).
 
-- The page opens on the start screen over a generated picture (a fjord at dusk drawn in code for the screen's shape, no download,
-  `World/StartBackdrop`); no location is asked and no map data (bundle, terrain, Overpass, NVDB, forecast) is fetched, no world
+- The page opens on the start screen over a view from your last drive (2026-12-19: kept while driving — the first after 20 s, then
+  every 45 s at a moment on the ground at 30 km/h or more, out of tunnels and with the scenery ready, and at a stage finish; the
+  camera's picture without the HUD, ≤ 960 px, a JPEG in the browser's IndexedDB, `ui:lastview`; `Gameplay/LastViewRule`,
+  `GameController.LastView.cs`). Before the first drive, or after CLEAR in SETTINGS, a generated picture (a fjord at dusk drawn in
+  code for the screen's shape, no download, `World/StartBackdrop`), which also shows for the moment the kept view takes to read. No location is asked and no map data (bundle, terrain, Overpass, NVDB, forecast) is fetched, no world
   is built. The start screen's info line says what START ENGINE will load.
 - **START ENGINE** (or Enter) loads: the chosen **route** (a link's `route=` / `seed=`, or a route, saved route or tourist route picked
   on CHOOSE ROUTE), the chosen **spot** (`drive=`, `at=`, FREE DRIVE HERE on the map), or with nothing chosen free drive **where you
@@ -760,6 +763,9 @@ and freed with the car. Every loop holds whole engine cycles and starts on a fir
 pitched to the rpm and cross-faded by rpm (linear in log rpm), throttle (the load) and the view (camera at the driver's
 eye = cabin; the wind is also quieter there). The limiter chops the note, a misfire cuts it, engine damage makes it
 stutter. About 0.5 MB of clips per car. Mute (`M`), pause and the start screen work as before.
+In a tunnel (the camera inside a tube) the engine is deeper and louder (owner 2026-12-19): 65 % of the outside voice moves
+onto the low-passed cabin layers and the engine is ×1.7 (~+4.6 dB), eased in over ~0.35 s (`EngineMix.TunnelMix`; no new clips —
+the web player has no runtime filters or reverb).
 Tests: `Tests/EditMode/Vehicle/EngineVoiceTests.cs`.
 
 ## Road arrow and finish gate
@@ -976,7 +982,10 @@ progress bar shows how much of the world is in. While loading it is one bar that
 start area the route is chosen in (`LOADING 30% · start area`), the second half the **start buffer**: how far along the
 route the ground and roads must be ready before START ENGINE (`LOADING 82% · road 1.8 km ahead`). The game works the buffer out from how fast this device and
 connection loaded the start area (`Gameplay/StartBuffer`, `StreamRates`), so a fast machine with a warm cache starts
-with a short buffer and a slow one waits longer. While driving it shows every tile the stream wants around the car and
+with a short buffer and a slow one waits longer. Once the start area is ready and nothing more is loading for 3 s (no tile
+queued or loading, no request open, no data type waiting), the start goes with the road that is ready, even short of the buffer
+(2026-12-19: on a phone with the NEAR detail range the route's far end is never loaded and the start waited out its 120 s timeout).
+While driving it shows every tile the stream wants around the car and
 the road ready ahead (`WORLD 85% · 2.4 km ready · terrain 37/41 · roads 30/37 · 3 queued`; `catching up` while the
 stream gets more of the frame). The car is never stopped for loading (2026-12-19; before, a **LOADING AHEAD** hold froze it until the road ahead
 was drawn). When the ready road ahead runs short, a soft top speed eases the car down to what the stream keeps up with

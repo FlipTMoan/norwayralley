@@ -109,5 +109,17 @@ namespace Rally.Tests.Edit.Gameplay
             Assert.Greater(r.BuildSeconds, 0);
             Assert.AreEqual(0, r.DownloadSeconds);
         }
+
+        [Test]
+        public void TheStartGoesWhenTheStreamIsIdleEvenWithoutTheFullBuffer()
+        {
+            // Android 2026-12-19: start area ready, 1.7 km of 2.7 km ready, nothing queued for 120 s -> it must start.
+            Assert.IsFalse(StartBuffer.Met(true, true, 1700, 2700, 0), "busy stream: wait for the buffer");
+            Assert.IsFalse(StartBuffer.Met(true, true, 1700, 2700, StartBuffer.IdleStart - 0.5), "idle only briefly: wait");
+            Assert.IsTrue(StartBuffer.Met(true, true, 1700, 2700, StartBuffer.IdleStart), "idle: start with what is ready");
+            Assert.IsTrue(StartBuffer.Met(true, true, 2700, 2700, 0), "the buffer met");
+            Assert.IsFalse(StartBuffer.Met(true, false, 2700, 2700, 60), "never before the start area is ready");
+            Assert.IsFalse(StartBuffer.Met(false, true, 2700, 2700, 60), "never before the estimate");
+        }
     }
 }

@@ -372,5 +372,24 @@ namespace Rally.Vehicle
 
         /// <summary>Overall engine level (before the master volume): louder with throttle and revs (audio.js:105 was 0.10 + 0.12 × throttle).</summary>
         public static float Level(float throttle, float revs01) => 0.10f + 0.12f * throttle + 0.06f * Math.Max(0f, Math.Min(1f, revs01));
+
+        /// <summary>In a tunnel the engine is louder (×<see cref="TunnelGain"/>, ~+4.6 dB) and deeper (owner 2026-12-19).</summary>
+        public const float TunnelGain = 1.7f;
+        /// <summary>The share of the outside voice moved to the low-passed cabin voice in a tunnel: the bright top goes, the low note stays.</summary>
+        public const float TunnelDeep = 0.65f;
+
+        /// <summary>
+        /// The on-load voices' weights and the engine's gain for the cabin view (<paramref name="cabin01"/>) and the camera's share of
+        /// being in a tunnel (<paramref name="tunnel01"/>). The web player has no runtime audio filters, so "deeper" moves weight onto the
+        /// baked low-passed cabin layers; ext + cab is always 1.
+        /// </summary>
+        public static void TunnelMix(float cabin01, float tunnel01, out float ext, out float cab, out float gain)
+        {
+            float c = Math.Max(0f, Math.Min(1f, cabin01)), t = Math.Max(0f, Math.Min(1f, tunnel01));
+            float deep = TunnelDeep * t;
+            ext = (1f - c) * (1f - deep);
+            cab = 1f - ext;
+            gain = 1f + (TunnelGain - 1f) * t;
+        }
     }
 }

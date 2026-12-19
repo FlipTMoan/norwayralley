@@ -15,6 +15,27 @@ namespace Rally.Tests.Edit.Vehicle
         static IEnumerable<CarKind> AllKinds => (CarKind[])Enum.GetValues(typeof(CarKind));
 
         [Test]
+        public void InATunnelTheEngineIsDeeperAndLouder()
+        {
+            EngineMix.TunnelMix(0f, 0f, out float ext0, out float cab0, out float g0);
+            Assert.AreEqual(1f, ext0, 1e-5f); Assert.AreEqual(0f, cab0, 1e-5f); Assert.AreEqual(1f, g0, 1e-5f);   // outside: as before
+            EngineMix.TunnelMix(0f, 1f, out float ext1, out float cab1, out float g1);
+            Assert.Greater(cab1, 0.5f, "deeper: most of the outside voice moves to the low-passed layers");
+            Assert.AreEqual(1f, ext1 + cab1, 1e-5f, "no level change from the timbre shift itself");
+            Assert.AreEqual(EngineMix.TunnelGain, g1, 1e-5f);
+            Assert.Greater(20f * Math.Log10(g1), 4f, "louder by more than 4 dB");
+            EngineMix.TunnelMix(1f, 1f, out float extC, out float cabC, out _);
+            Assert.AreEqual(0f, extC, 1e-5f); Assert.AreEqual(1f, cabC, 1e-5f);   // the cabin view stays the cabin voice
+            float last = 1f;
+            for (float t = 0f; t <= 1.0001f; t += 0.1f)
+            {
+                EngineMix.TunnelMix(0f, t, out float e, out _, out float g);
+                Assert.LessOrEqual(e, last + 1e-6f, "the walls close in smoothly"); last = e;
+                Assert.GreaterOrEqual(g, 1f);
+            }
+        }
+
+        [Test]
         public void EveryCarHasItsOwnVoice()
         {
             foreach (var k in AllKinds)

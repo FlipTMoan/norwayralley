@@ -31,6 +31,8 @@ namespace Rally.Vehicle
         public bool Muted;
         /// <summary>Set true on the first user gesture (the UI does this); until then nothing plays.</summary>
         public bool Started;
+        /// <summary>The camera is in a tunnel (the game sets it each frame): the engine sounds deeper and louder (owner 2026-12-19).</summary>
+        public bool InTunnel;
 
         CarController car;
         AudioSource wind, gravel, skid, wade, oneShot;
@@ -47,7 +49,7 @@ namespace Rally.Vehicle
         AudioClip turboRelease;
         AudioClip[] pops;
         bool engineReady, enginePlaying;
-        float soundRpm, throttleS, engineLevel, cabinW, dieselBoost, lastThrottle, lastBoost, popTimer;
+        float soundRpm, throttleS, engineLevel, cabinW, tunnelW, dieselBoost, lastThrottle, lastBoost, popTimer;
         int popsLeft;
         RallyRandom dice;
 
@@ -260,17 +262,19 @@ namespace Rally.Vehicle
             var cam = Camera.main;
             bool cabin = cam != null && (cam.transform.position - transform.TransformPoint((Vector3)spec.Eye)).sqrMagnitude < 0.36f;
             cabinW = Fade(cabinW, cabin ? 1f : 0f, 0.12f, dt);
+            tunnelW = Fade(tunnelW, InTunnel ? 1f : 0f, 0.35f, dt);   // the walls close in over a third of a second
+            EngineMix.TunnelMix(cabinW, tunnelW, out float extW, out float cabW, out float gain);
 
             float load = EngineMix.Load(throttleS, revs);
-            float on = Mathf.Sqrt(load) * engineLevel, off = Mathf.Sqrt(1f - load) * EngineMix.OffLevel * engineLevel;
+            float on = Mathf.Sqrt(load) * engineLevel * gain, off = Mathf.Sqrt(1f - load) * EngineMix.OffLevel * engineLevel * gain;
             EngineMix.RpmWeights(layerRpm, soundRpm, layerW);
             for (int i = 0; i < layerRpm.Length; i++)
             {
                 float pitch = soundRpm / layerRpm[i], w = layerW[i];
                 onExt[i].pitch = pitch; onCab[i].pitch = pitch; offLoad[i].pitch = pitch;
-                onExt[i].volume = w * on * (1f - cabinW);
-                onCab[i].volume = w * on * cabinW;
-                offLoad[i].volume = w * off * (1f - 0.25f * cabinW);
+                onExt[i].volume = Mathf.Min(1f, w * on * extW);
+                onCab[i].volume = Mathf.Min(1f, w * on * cabW);
+                offLoad[i].volume = Mathf.Min(1f, w * off * (1f - 0.25f * cabinW));
             }
 
             // Turbo: the whine follows the boost (the diesel's has no boost in the sim: throttle × revs, slowly).
