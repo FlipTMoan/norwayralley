@@ -96,6 +96,12 @@ namespace Rally.Geo
         /// </summary>
         public static bool MeasuredBuildings = true;
         public const string MeasuredLayer = "osmh", MeasuredTag = "rally:dom";
+        /// <summary>
+        /// Official building types (Kartverket Matrikkelen – Bygningspunkt, bake/bake_building_types.py, tasks/plan_20261219_buildings.md):
+        /// layer <c>osmt</c> of the osm cells, read only where the manifest lists it, put on each building's tags as <see cref="TypeTag"/>
+        /// "t g u f" (World/BuildingType reads it). A bundle without the layer: the houses as before.
+        /// </summary>
+        public const string TypeLayer = "osmt", TypeTag = "rally:bt";
         public static readonly string[] PoiLayers = { "osmf" };
 
         sealed class Manifest
@@ -613,24 +619,26 @@ namespace Rally.Geo
             if (m != null && m.Groups.TryGetValue("osm", out var g)) foreach (var x in FeatureExtraLayers) if (g.layers.Contains(x)) names.Add(x);
             var (objects, counts) = await Find("osm", names.ToArray(), b);
             var elements = Elements(objects, false);
-            if (elements != null && MeasuredBuildings) counts += await AddMeasured(elements, b);
+            if (elements != null && MeasuredBuildings) counts += await AddLayerTag(elements, b, MeasuredLayer, new[] { "e", "r", "s", "a", "p", "c" }, MeasuredTag);
+            if (elements != null) counts += await AddLayerTag(elements, b, TypeLayer, new[] { "t", "g", "u", "f" }, TypeTag);
             return (elements, counts);
         }
 
         /// <summary>
-        /// <see cref="MeasuredLayer"/>'s measurement on every building element it has (way id, −id for a relation), as the tag
-        /// "e r s a p c" (eaves and ridge in 0.25 m, shape, angle in 2°, pitch, confidence); " osmh N" for the log, "" without the layer.
+        /// A per-building layer of the osm cells (<see cref="MeasuredLayer"/>: "e r s a p c", eaves and ridge in 0.25 m, shape, angle
+        /// in 2°, pitch, confidence; <see cref="TypeLayer"/>: "t g u f") on every building element it has (way id, −id for a relation),
+        /// as the tag <paramref name="tag"/>: the <paramref name="keys"/>' values joined by spaces (an empty text value as "-");
+        /// " layer N" for the log, "" without the layer.
         /// </summary>
-        async Task<string> AddMeasured(List<object> elements, LatLonBounds b)
+        async Task<string> AddLayerTag(List<object> elements, LatLonBounds b, string layer, string[] keys, string tag)
         {
             var m = await GetManifest();
-            if (m == null || !m.Groups.TryGetValue("osm", out var g) || !g.layers.Contains(MeasuredLayer)) return "";
+            if (m == null || !m.Groups.TryGetValue("osm", out var g) || !g.layers.Contains(layer)) return "";
             var env = b.ToUtmEnvelope();
-            var layers = await Layers("osm", new[] { MeasuredLayer }, "4326", env.MinE - LatLonMarginM, env.MinN - LatLonMarginM, env.MaxE + LatLonMarginM, env.MaxN + LatLonMarginM);
+            var layers = await Layers("osm", new[] { layer }, "4326", env.MinE - LatLonMarginM, env.MinN - LatLonMarginM, env.MaxE + LatLonMarginM, env.MaxN + LatLonMarginM);
             if (layers == null) return "";
             var by = new Dictionary<long, string>();
-            var keys = new[] { "e", "r", "s", "a", "p", "c" };
-            var v = new int[keys.Length];
+            var v = new string[keys.Length];
             foreach (var l in layers)
             {
                 var cols = new object[keys.Length][];
@@ -638,7 +646,11 @@ namespace Rally.Geo
                 for (int k = 0; k < l.Count; k++)
                 {
                     bool ok = true;
-                    for (int i = 0; i < keys.Length && ok; i++) { var x = cols[i]?[k]; ok = x != null; if (ok) v[i] = Convert.ToInt32(x, CultureInfo.InvariantCulture); }
+                    for (int i = 0; i < keys.Length && ok; i++)
+                    {
+                        var x = cols[i]?[k]; ok = x != null;
+                        if (ok) v[i] = x is string str ? (str.Length == 0 ? "-" : str) : Convert.ToInt32(x, CultureInfo.InvariantCulture).ToString(CultureInfo.InvariantCulture);
+                    }
                     if (ok) by[l.Ids[k]] = string.Join(" ", v);
                 }
             }
@@ -647,9 +659,9 @@ namespace Rally.Geo
             {
                 if (!(o is Dictionary<string, object> el) || !(el.Get("tags") is Dictionary<string, object> tags) || !tags.ContainsKey("building")) continue;
                 long id = (long)Convert.ToDouble(el["id"], CultureInfo.InvariantCulture);
-                if (by.TryGetValue(el["type"] as string == "relation" ? -id : id, out var t)) { tags[MeasuredTag] = t; n++; }
+                if (by.TryGetValue(el["type"] as string == "relation" ? -id : id, out var t)) { tags[tag] = t; n++; }
             }
-            return " " + MeasuredLayer + " " + n;
+            return " " + layer + " " + n;
         }
 
         /// <summary>

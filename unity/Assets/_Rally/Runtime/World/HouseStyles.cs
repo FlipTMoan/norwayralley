@@ -36,7 +36,7 @@ namespace Rally.World
     public static class HouseStyles
     {
         /// <summary>Bump whenever a table or the pick changes: cached style records from an older generator are ignored.</summary>
-        public const uint Generator = 2;   // 2: flat roofs only on modern blocks, offices and shops (2026-12-03)
+        public const uint Generator = 3;   // 2: flat roofs only on modern blocks, offices and shops (2026-12-03); 3: Matrikkelen types (BuildingType, 2026-12-19)
 
         // Wall families (sRGB, the survey's medians brought to rendered-material values).
         public const int White = 0, Cream = 1, Ochre = 2, Red = 3, LightGrey = 4, MidGrey = 5, Blue = 6, Brown = 7, Green = 8, Beige = 9, Wood = 10, Black = 11, BrickRed = 12;
@@ -102,6 +102,8 @@ namespace Rally.World
         /// <summary>Kind from OSM tags, the old family and the size (§3.0).</summary>
         public static HouseKind KindFor(Dictionary<string, string> tags, string family, float areaM2, float levels)
         {
+            // The register's type (BuildingType, layer osmt) wins where it says something; a stave church or landmark is chosen before.
+            if (family != "church" && BuildingType.Of(tags).Kind is HouseKind official) return official;
             string b = tags != null && tags.TryGetValue("building", out var bv) ? bv.ToLowerInvariant() : "yes";
             switch (family)
             {
@@ -140,7 +142,9 @@ namespace Rally.World
             var s = new HouseStyle { Kind = kind, Region = region };
             bool block = kind == HouseKind.SmallApartments || kind == HouseKind.LargeApartments || kind == HouseKind.Commercial;
             bool home = kind == HouseKind.Detached || kind == HouseKind.Terraced || kind == HouseKind.Farmhouse;
+            var official = BuildingType.Of(tags);
             s.Era = EraFromTags(tags, out var era) ? era : (HouseEra)Pick(ref r, block ? BlockEraWeights : HouseEraWeights);
+            if (official.Old && !EraFromTags(tags, out _)) s.Era = HouseEra.Pre1950;   // SEFRAK or listed: before ~1900 (BuildingType)
 
             s.Wall = (byte)Pick(ref r, WallWeights(kind, s.Era, region));
             s.Jitter = (sbyte)r.Range(-4, 5);
@@ -204,6 +208,7 @@ namespace Rally.World
             // Storeys (§3.7), in half storeys.
             if (tags != null && tags.TryGetValue("building:levels", out var lv) && float.TryParse(lv, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var levels) && levels > 0)
                 s.Storeys2 = (byte)System.Math.Clamp((int)(levels * 2 + 0.5f), 1, 80);
+            else if (official.StoreyBand(out byte min2, out byte max2)) s.Storeys2 = (byte)(min2 + 2 * r.Range(0, (max2 - min2) / 2 + 1));   // whole floors in the register's band
             else s.Storeys2 = kind switch
             {
                 HouseKind.Detached => areaM2 < 50 ? (byte)PickOf(ref r, (2, 60), (3, 40)) : (byte)PickOf(ref r, (2, 2), (3, 18), (4, 75), (5, 5)),

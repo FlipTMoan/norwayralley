@@ -29,6 +29,7 @@ the game falls back to an estimate or a default when a live service does not ans
 | Terrain heights (1 m along the route, coarser around) | **Kartverket** Nasjonal høydemodell DTM 1 m (WCS) | CC BY 4.0 | bundle (coarse) + live (1 m) |
 | Torghatten's ground round the hole (640 × 640 m, 4 m), 2026-12-18 | **Kartverket** Nasjonal høydemodell DTM 1 m (WCS, fetched once) | CC BY 4.0 | in the build (`Resources/Rock/TorghattenGround.bytes`, 51 KB) |
 | Building heights and roof shapes, tree canopy (2026-12-17: TEST bundle only, central Oslo and Lillehammer; not published) | **Kartverket** Nasjonal høydemodell DOM 1 m (surface model) minus DTM 1 m (WCS) | CC BY 4.0 | test bundle (layer `osmh`, group `canopy`) |
+| Building types (house, terrace, block of flats, shop, office, farm, church …), shops on the ground floor, units, SEFRAK and listed flags (2026-12-19: TEST bundle only, Oslo county; not published) | **Kartverket** Matrikkelen – Bygningspunkt (Geonorge), joined to OSM by `ref:bygningsnr` (`bake/bake_building_types.py`) | CC BY 4.0 | bundle (test) |
 | Place names (route search, postcards later) | **Kartverket** stedsnavn (Sentralt stedsnavnregister) | CC BY 4.0 | bundle + live search |
 | Roads, streets, tracks, bridges, tunnels, buildings, water, land use, railways | **© OpenStreetMap contributors** (Overpass API mirrors) | ODbL | bundle + live |
 | Sights: viewpoints and attractions, wind turbines, masts, towers, lighthouses, dams, waterfalls, cliffs, bus stops and shelters | **© OpenStreetMap contributors** (Geofabrik extract of 2026-12-08, bundle group `poi`) | ODbL | bundle |
@@ -513,6 +514,7 @@ does not read the pre-baked map data bundle (the Unity version does; owner 2026-
 
 - Terrain: **Kartverket NHM DTM 1 m**, CC BY 4.0.
 - Building heights, roof shapes and tree canopy (test bundle): **Kartverket NHM DOM 1 m** (surface model), CC BY 4.0.
+- Building types (test bundle): **Kartverket** Matrikkelen – Bygningspunkt (Geonorge), CC BY 4.0.
 - Topo basemap: **Kartverket** open topographic map, CC BY 4.0.
 - Routing: **OSRM** / **OpenStreetMap** contributors.
 - Forest species and crown cover: **Skogressurskart SR16 © NIBIO**, NLOD.

@@ -1303,6 +1303,27 @@ flowchart LR
   BB --> F[Facades.StoreyM → Rally/House window rows]
 ```
 
+Building types and facades by use (2026-12-19, TEST bundle only, Oslo county; tasks/plan_20261219_buildings.md D3 + R1):
+`bake/bake_building_types.py` joins Kartverket's Matrikkelen – Bygningspunkt (CC BY 4.0) to OSM by `ref:bygningsnr` and writes
+layer `osmt` of the osm cells (bygningstype, næringsgruppe, a units bucket, SEFRAK / listed flags; ~1.4 B a building; Oslo:
+120 461 of ~215 000 footprints). `BundleSource.AddLayerTag` (shared with `osmh`) puts it on the tags as `rally:bt`;
+`BuildingType` maps the code to the `HouseKind` (`HouseStyles.KindFor`), the floor band of 141–146 to the storeys and SEFRAK or
+listed to the pre-1950 era. `Facade.For` then picks the wall's use for blocks and commercial buildings — a shopfront (register
+32x or a block with retail / food business, OSM `retail`/`commercial`/`shop`), an office's ribbon windows (31x / OSM `office`, from
+1950), balconies on 3 in 4 post-war blocks of flats — and Rally/House draws it from the wall code (+ 1048576 × use): no new
+vertices. A bundle without the layer: the houses as before (OSM rules), and the facades from OSM tags alone.
+
+```mermaid
+flowchart LR
+  M[Matrikkelen Bygningspunkt] --> T[bake_building_types.py<br/>join on ref:bygningsnr]
+  OSM[OSM ref:bygningsnr] --> T
+  T --> L2[layer osmt<br/>t g u f]
+  L2 --> BS2[BundleSource: tag rally:bt]
+  BS2 --> BT[BuildingType: kind, storeys, era]
+  BT --> FU[Facade.For: shopfront / office / balconies]
+  FU --> RH[Rally/House wall code]
+```
+
 Phase C of the scenery plan (2026-12-12, plan_20261212_houses): the roof overhangs its walls (`HouseStyles.OverhangM`, houses
 0.4–0.65 m) with **no new vertices** — each slope's four corners move out along the wall normal and down the roof plane, the
 soffit is the same corners indexed again with the opposite winding (Rally/House flips the normal where it sees a roof from

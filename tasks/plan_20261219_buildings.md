@@ -49,18 +49,26 @@ URLs: see the research notes in the session, and Geonorge records for FKB-Bygnin
       Biggest single gain: true skylines, block heights, roof shapes and ridge directions.
 - [ ] **D2 Height zones inside a footprint.** City blocks and buildings with wings: split the nDSM inside a footprint into
       2–4 height zones (building parts) in the bake, so a block is not one box.
-- [ ] **D3 Matrikkelen bygningstype join (CC BY 4.0).** Join Bygningspunkt on `ref:bygningsnr` in the bake: the 3-digit code
+- [x] **D3 Matrikkelen bygningstype join (CC BY 4.0).** Join Bygningspunkt on `ref:bygningsnr` in the bake: the 3-digit code
       (e.g. 111 detached, 121 semi-detached, 142 block of flats, 161 cabin, 181 garage, 241 farm building, 311 office,
       321 shop, 671 church) fills the 4.4 % `building=yes`, splits OSM's coarse types, and the SEFRAK id flags pre-1900
       buildings. Confirm the licence record (CC BY 4.0, not CC BY-NC) and credit Kartverket (README Data sources + Credits +
       start-screen line, per the data-credit rule).
+      _Done 2026-12-19 (Oslo county test bundle):_ `bake/bake_building_types.py` → layer `osmt`; Oslo 121 513 of 214 893 OSM
+      footprints join (56.5 %: the register has 135 599 buildings, many OSM outlines are garages/sheds without their own number),
+      120 461 inside the bundle's cells, ~1.4 B a building (Norway ≈ 6 MB). Codes: 18x outbuildings 39 587, 11x detached 25 010,
+      13x terraced 20 921, 12x 14 596, 14x flats 11 258. Game: `BuildingType` (kind, floor band, SEFRAK/listed → pre-1950).
+      National file (590 MB) needs the owner's yes.
 - [ ] **D4 (later) Roof planes from laser points** where open laser projects exist, for complex roofs the 1 m nDSM fit marks
       `Complex`.
 
 ### Rendering (game)
-- [ ] **R1 Facade grammar by use**: shops/offices/mixed (from D3 or OSM `shop`/`amenity` nodes inside the footprint) get a tall
+- [x] **R1 Facade grammar by use**: shops/offices/mixed (from D3 or OSM `shop`/`amenity` nodes inside the footprint) get a tall
       glazed ground floor with signs and awnings; blocks of flats get balconies and stair-core windows; offices get ribbon
       windows; no framed farmhouse windows on city blocks. Cornice and parapet on flat-roofed town buildings.
+      _Done 2026-12-19 (part):_ `Facade.For` + Rally/House: shopfront (glass in bays, dark fascia, lit after dark), office ribbon
+      windows, stacked balconies on 3 in 4 post-war flats, flush windows (no head board / sill) on offices and balconied blocks.
+      Not yet: awnings, signs, stair-core windows, cornices.
 - [ ] **R2 Materials by era and region**: plaster (ochre, white, pastel), brick (red, yellow) for 1880–1930 town blocks, concrete
       and panels for post-1960 blocks, wood for houses, cabins and naust; SEFRAK flag → older styles (tarred logs, turf roofs on
       cabins and old farm buildings). All procedural in `Rally/House` (no image textures needed beyond small tiling atlases).

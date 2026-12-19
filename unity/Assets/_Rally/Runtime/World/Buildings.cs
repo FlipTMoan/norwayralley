@@ -354,8 +354,11 @@ namespace Rally.World
                 int wear = HouseStyles.Weathering(style, poly.Id);
                 float wallCode = 4 * (int)style.Cladding + 32 * (int)style.Window + 1024 * style.Frame + 2048 * ChristmasDecor.WindowVariant(poly.Id, style.Kind)
                                  + 16384 * wear + 65536 * HouseStyles.PaneVariant(poly.Id);
+                // + 1048576 × the facade's use (FacadeUse, plan_20261219_buildings R1): shopfront, office ribbon windows, balconies.
+                var use = Facade.For(style.Kind, style.Era, poly.Tags, eaves, poly.Id);
+                wallCode += 1048576 * (int)use;
                 float trim = HouseStyles.TrimRgb(style);
-                float spacing = HouseStyles.WindowSpacing(style);
+                float spacing = use == FacadeUse.Office ? Facade.OfficeBayM : HouseStyles.WindowSpacing(style);
                 int doorEdge = HouseStyles.HasDoor(style) ? longest : -1;
                 float doorAt = 0.2f + 0.6f * (float)((ulong)poly.Id * 0x9E3779B97F4A7C15UL >> 40) / (1 << 24);
                 float boxRise = box ? RiseOf(parts[0]) : 0;

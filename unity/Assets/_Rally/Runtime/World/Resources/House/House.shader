@@ -17,6 +17,10 @@
 //      the covering, on a wall it is a shingled wall; window style 3 on a wall (no windows) is the gallery's arcade of round arches.
 // Landmarks (World/Buildings.Landmark.cs, plan_20261214_landmarks): + 262144 × material: 1 glass (sky reflection, mullions in the
 //      trim colour), 2 ribbed metal panels, 3 a west front's empty niche grid (walls only).
+// Facade use (World/FacadeUse.cs, plan_20261219_buildings R1, walls only): + 1048576 × use: 1 a shopfront (the ground storey a
+//      glazed shop window in bays with a dark fascia over it, lit after dark), 2 an office (ribbon windows: the bays of UV2.y touch,
+//      single lights, no head boards or sills), 3 balconies (every other column of windows on the upper storeys, stacked: a concrete
+//      slab edge and a railing in front of the window).
 // Detail fades into the flat colours with distance, so nothing shimmers far away.
 Shader "Rally/House"
 {
@@ -274,7 +278,7 @@ Shader "Rally/House"
             {
                 float code = round(i.p1.x);
                 float mode = fmod(code, 4), clad = fmod(floor(code / 4), 8), wstyle = fmod(floor(code / 32), 4), cover = fmod(floor(code / 128), 8), darkFrame = fmod(floor(code / 1024), 2), xmas = fmod(floor(code / 2048), 8);
-                float wear = fmod(floor(code / 16384), 4) / 3, paneV = fmod(floor(code / 65536), 4);
+                float wear = fmod(floor(code / 16384), 4) / 3, paneV = fmod(floor(code / 65536), 4), use = fmod(floor(code / 1048576), 4);
                 float3 baseC = SRGBToLinear(i.color.rgb), trimC = Rgb24(i.p1.y);
                 float2 uv = i.uv;
                 float dist = distance(i.positionWS, _WorldSpaceCameraPos);
@@ -354,12 +358,14 @@ Shader "Rally/House"
                     }
                     // Windows: a row per storey (sill 0.9 m over the floor), columns spaced along the face, centred.
                     float win = 0, frameM = 0, bars = 0; float3 glass = 0;
-                    float streak = 0;
+                    float streak = 0, balcM = 0, balcRail = 0;
+                    bool shop = use > 0.5 && use < 1.5, office = use > 1.5 && use < 2.5, balconies = use > 2.5;
                     if (spacing > 0.5 && len > 1.8)
                     {
                         float3 pl = Panes(wstyle, paneV);
                         float2 ws = WindowSize(wstyle);
                         if (pl.x > 2.5) ws.x = 1.45;
+                        if (office) { ws = float2(spacing - 0.02, 1.6); pl = float3(1, 1, 0.5); }   // ribbon: the bays touch
                         float count = max(1, floor((len - 0.8) / spacing));
                         float start = (len - (count - 1) * spacing) * 0.5;
                         float col = clamp(round((uv.x - start) / spacing), 0, count - 1);
@@ -373,6 +379,16 @@ Shader "Rally/House"
                         bool fits = level >= 0 && cy + ws.y * 0.5 + 0.25 < min(ceilL, ceilR) && lx > 0.35 && rx < len - 0.35
                                     && (door > -1.5 || cy - ws.y * 0.5 > eaves + 0.15);   // a roof part's gable (−2): only windows above the eaves
                         bool clearOfDoor = door < 0 || level > 0.5 || abs(cx - door) > ws.x * 0.5 + 0.9;
+                        if (shop && level < 0.5) fits = false;   // the shop window takes the ground storey
+                        // Balconies: every other column (the same on every storey, so they stack) from the first floor up, the
+                        // slab's edge at the floor and a railing to 1.0 m over it, 0.3 m wider than the window on each side.
+                        if (balconies && fits && level > 0.5 && fmod(col + floor(frac(len * 3.17) * 2), 2) < 0.5)
+                        {
+                            float2 q = float2(uv.x - cx, uv.y - floorY);
+                            float half_ = ws.x * 0.5 + 0.3;
+                            balcM = Box(q - float2(0, 0.5), float2(half_, 0.5));
+                            balcRail = Box(q - float2(0, 0.95), float2(half_, 0.04)) + Box(q - float2(0, 0.0), float2(half_, 0.1));
+                        }
                         if (fits && clearOfDoor)
                         {
                             float2 p = float2(uv.x - cx, uv.y - cy);
@@ -383,6 +399,7 @@ Shader "Rally/House"
                             float sillM = Box(p - float2(0, -ws.y * 0.5 - 0.125), float2(ws.x * 0.5 + 0.15, 0.035));
                             float shade = Box(p - float2(0, ws.y * 0.5 + 0.06), float2(ws.x * 0.5 + 0.13, 0.03)) * (1 - outer)
                                         + Box(p - float2(0, -ws.y * 0.5 - 0.2), float2(ws.x * 0.5 + 0.15, 0.04));
+                            if (office || balconies) { headM = 0; sillM = 0; shade = 0; }   // flush windows on modern blocks, no farmhouse boards
                             albedo = lerp(albedo, trimC, saturate(headM + sillM) * near);
                             albedo *= 1 - 0.35 * saturate(shade) * near;
                             h = lerp(h, 0.02, saturate(headM + sillM));
@@ -460,8 +477,37 @@ Shader "Rally/House"
                         doorM = leaf;
                     }
                     float3 frameC = darkFrame > 0.5 ? float3(0.025, 0.026, 0.028) : trimC;
+                    // A shopfront (use 1): the ground storey's glass from 0.5 m to 0.45 m under the first floor's level in bays
+                    // of about 2.4 m between 0.3 m piers, a dark fascia (the sign band) over it; the bays light up after dark.
+                    if (shop && spacing > 0.5 && len > 2)
+                    {
+                        float top = min(storey + 0.4, eaves) - 0.45, bays = max(1, round((len - 0.6) / 2.4)), bw = (len - 0.6) / bays;
+                        float bx = (uv.x - 0.3) / bw, bay = floor(bx), fx = (frac(bx) - 0.5) * bw;
+                        float pane = step(0.3, uv.x) * step(uv.x, len - 0.3) * step(abs(fx), bw * 0.5 - 0.15) * step(0.5, uv.y) * step(uv.y, top);
+                        float doorGap = door >= 0 ? Box(float2(uv.x - door, uv.y - 1.45), float2(0.75, 1.2)) : 0;
+                        pane *= 1 - doorGap;
+                        float fascia = step(top + 0.05, uv.y) * step(uv.y, top + 0.42) * step(0.15, uv.x) * step(uv.x, len - 0.15);
+                        float3 r = reflect(-v, n);
+                        float fres = pow(1 - saturate(dot(v, n)), 3);
+                        float3 shopGlass = lerp(float3(0.05, 0.05, 0.05) + baseC * 0.05, SampleSH(r) * 0.9, 0.2 + 0.6 * fres);
+                        float transom = Band(uv.y - (top - 0.5), 0.03) * pane;
+                        win = max(win, pane); glass = lerp(glass, shopGlass, pane); frameM = max(frameM, transom);
+                        albedo = lerp(albedo, lerp(float3(0.05, 0.05, 0.055), trimC * 0.35, 0.3), fascia * lerp(0.7, 1, near));
+                        h *= 1 - fascia;
+                        float lit = step(Hash12(float2(bay * 3.7 + 1.3, round(len * 8.0) * 0.0137)), saturate(_WindowLights * 1.6));
+                        lamp = lerp(lamp, float3(1.0, 0.86, 0.66) * 1.6 * (1 - transom), pane * lit);
+                    }
                     float3 winC = lerp(glass, frameC, saturate(frameM + bars));
                     albedo = lerp(albedo, winC, win * near);
+                    // Balconies (use 3): the railing a darker, slightly see-through panel over the window's foot, the slab's edge and
+                    // the top rail concrete grey.
+                    if (balcM > 0)
+                    {
+                        float3 railC = lerp(albedo * 0.55, float3(0.18, 0.19, 0.2), 0.5);
+                        albedo = lerp(albedo, railC, balcM * 0.85 * lerp(0.5, 1, near));
+                        albedo = lerp(albedo, float3(0.55, 0.55, 0.53), saturate(balcRail) * lerp(0.5, 1, near));
+                        lamp *= 1 - 0.6 * balcM; h *= 1 - balcM;
+                    }
                     // Far away the windows are a slightly darker wall, so the house keeps its tone without shimmer.
                     albedo *= lerp(1, 0.9, (1 - near) * step(0.5, spacing));
                     albedo = lerp(albedo, float3(0.30, 0.30, 0.29) * (0.9 + 0.2 * VNoise(uv * 3.0)), plinth);
