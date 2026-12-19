@@ -13,6 +13,7 @@ _Updated 2026-12-19 (Unity: the start screen stands on a view from your last dri
   start goes once the start area is ready and nothing has been loading for 3 s (`StartBuffer.Met`, `TileScheduler.AllReady`);
   the log says `stream: starting after … with N m of the M m buffer ready`. The soft top speed keeps the car in the ready road.
   StartBufferTests +1.
+- Published 2026-12-19 18:58 UTC: unity-web release from build 06dafbf (Pages run 50525847118); live GPU drive: 0 errors, bundle from Pages, a last view kept. Rollback: 0187a7c.
 
 - Owner (2026-12-19): "The background image on the initial screen should be an image from the last previous run in the game".
   While driving the game keeps a picture for the next start screen: the first after 20 s of driving, then every 45 s, each at
