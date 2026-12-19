@@ -21,6 +21,7 @@ _Updated 2026-12-19 (Unity: TIME and WEATHER shortcuts on the HUD (U / V); snow 
 - Owner (2026-12-19): "When maksimizing log, it keeps popping up maximised even when user clicks red x". The X and the LOG bar
   both toggled the window, so a tap delivered twice (the touch and the mouse click the web player emulates from it) closed and
   reopened it. The X now only minimises and the bar only opens (`LogWindow`); F2 still toggles.
+- Published 2026-12-19 19:50 UTC: unity-web release from build 1429ad7 (Pages run 50531359485); live GPU drive: 0 errors, bundle from Pages, 441 snow poles on a January tile (none on a March drive locally), TIME and WEATHER bars. Rollback: 06dafbf.
 
 ## 2026-12-19 — Unity: the start screen stands on a view from your last drive; the engine deeper and louder in tunnels; the start no longer stalls when the stream is idle
 
