@@ -84,7 +84,8 @@
 .quickBar { position: absolute; top: 44px; left: 230px; flex-direction: row; flex-wrap: wrap; align-items: center; display: none;
     padding: 4px 6px; background-color: rgba(0, 0, 0, 0.7); border-radius: 4px; max-width: 760px; }
 .quickBar.open { display: flex; }
-.narrow .quickBar { top: 82px; left: 12px; right: 12px; }
+.narrow .quickBar { top: 112px; left: 12px; right: 12px; }   /* under the clock and the LEARNER badge */
+.narrow .quickTitle { display: none; }
 .menu .quickBar { display: none; }
 .quickTitle { font-size: 10px; color: rgb(200, 200, 200); margin: 0 8px 0 2px; -unity-font-style: bold; }
 .quickChips { flex-direction: row; flex-wrap: wrap; flex-shrink: 1; }
