@@ -445,6 +445,8 @@ _Updated 2026-12-19 (Unity: the car is never stopped for loading — a soft top 
 
 ## 2026-12-17 — Unity: birds — crows, pigeons, sparrows, tits, gulls, eagles, kestrels, summer passerines and ducks
 
+- **Published** 2026-12-19 15:59 UTC: release `unity-web` asset `unity-web.zip` = build `0187a7c 2026-12-19 15:36:35 UTC` (Pages run 50508151393), with the soft top speed (fc07628). Checked before and after on the GPU (headless Chrome, WebGL 2, GTX 1060): 0 console errors, Oslo and Torghatten, the live page reads the Pages bundle (built 2026-12-18T22:32Z). Rollback: the previous asset was build `260fd8d` (2026-12-19 10:22 UTC).
+
 - Owner: "there should be birds, crows, golden and white tailed eagles (near coast), tits, sparrows and pidgeons in cities".
   Scenery birds (`Runtime/World/Birds`, plan `tasks/plan_20261217_birds.md`): hooded crows wherever people are (towns, farmland,
   shores; few in the woods and on the fjell), pigeons in cities only, house sparrows where houses are, great tits in the real
