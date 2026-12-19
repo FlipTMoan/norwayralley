@@ -22,6 +22,7 @@ _Updated 2026-12-19 (Unity: building types from Kartverket's register (Oslo test
 - Credits: Kartverket's building register in README Data sources + Credits, the start screen and Help.
 - Checks: EditMode 1548 tests, 1547 passed, 1 skipped, 0 failed (`BuildingTypeTests` +6); browser (GPU) central Oslo on the
   published build, the new build and the new build with the Oslo test bundle: 0 errors; shopfronts and register kinds seen.
+- Published 2026-12-19 22:45 UTC: unity-web release from build 22c6c02 (with 77e9521, the houses round the car first; Pages run 50549488985); live GPU drive central Oslo: 0 errors, bundle from Pages, office ribbon windows. The Oslo register layer (osmt) is not in the published bundle. Rollback: 1429ad7.
 
 ## 2026-12-19 — Unity: the houses round the car come first
 
