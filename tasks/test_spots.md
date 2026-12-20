@@ -1,6 +1,6 @@
 # Test spots: owner reports turned into general rules
 
-Updated 2026-12-19. Every spot the owner reports is fixed as a rule for its whole class. That rule is then checked here and at
+Updated 2026-12-20. Every spot the owner reports is fixed as a rule for its whole class. That rule is then checked here and at
 similar spots, using the survey across the standard areas. After any change to that kind of object, re-check the spots of
 the same kind. Agents add a row when they take a spot report.
 
@@ -17,6 +17,7 @@ in this file (first column), `surveys.sh areas` in the 13 standard areas.
 | Lat, lon | Place | What was wrong | General rule | Guarded by | Status |
 |---|---|---|---|---|---|
 | 61.11643, 10.44596 | Mesna, E6 | Deck in four ways, 3.5 m steps at the joints | Bridge ways laid end to end are graded as one deck (`DeckChain`) | crossing survey deck_steps; `BridgeSplitIntoWays_OverARoad_IsOneDeck…` | fixed |
+| 59.93927, 10.78240 (route `?route=osrm:59.95337,10.76482;59.94898,10.72896;driving`) | Ring 3 Storoveien at Sinsen, Oslo (OSM 311606466 → 141145849 + slip road 4239254) | 2026-12-20 "Huge bump in road": the bridge way ends where the trunk and a slip road both start, all three on the bridge; the chain stopped at that split, so each deck was graded alone and they ended 3.3 m apart at the shared node (105.5 / 108.9 m); the car met a 70 % ramp in the last 5 m and stopped | At a split on the bridge (three or more bridge ways end at a node, nothing else meets: `DeckSplit`) every deck ends at one height, the highest of their own ends with their headroom lifts; along the decks from split to split a lower split is raised to within 5 % of a higher one (`SplitHeights`; Nylandsveien at Oslo S, splits 8 m apart) | profile survey d2_5 on the deck; `-previewTunnels` deck_steps; `BridgeSplittingOnTheDeck_OverARoad_NoStepThroughTheSplit…`, `TwoSplitsOnTheBridgeCloseTogether…` | fixed |
 | 61.15621, 10.41110 | Gudbrandsdalsvegen over the E6 | Piers across the lanes; low headroom; the car vanished under the road | Piers run parallel to the road below; headroom over the deck's whole width; no wall where a run splits mid-deck | PIER_ON_ROAD, BLOCKED_BY_BRIDGE; `BridgeOverARoadAtAShallowAngle…` | fixed |
 | 61.45330, 10.18460 | Tromsa bru, Fåvang | Overlapping link decks drew rails and kerbs across each other's lanes | No kerb or rail where it stands on another road (`OnOtherRoad`) | BLOCKED_BY_BRIDGE; `OverlappingDecks_NoRailOrKerb…` | fixed |
 | 61.14674, 10.41354 | E6 near Lillehammer | Untagged crossing needs a bridge | Untagged crossing with high banks gets a deck (`DryCore`) | crossing survey; `UntaggedRoadOverARoad…` | data: the bundle holds the E6's old alignment; an OSM re-bake removes it |

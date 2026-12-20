@@ -125,7 +125,7 @@ namespace Rally.Gameplay
 
         /// <summary>
         /// The OSRM stage's line: a saved route's stored line when the link is one (no router, so it works offline), else
-        /// OSRM; a stage generated from place names is saved here once it is routed.
+        /// OSRM; every other OSRM stage is saved to MY ROUTES here once it is routed (its place names, tourist route name or two ends).
         /// </summary>
         async Task<List<LatLon>> StageLine()
         {
@@ -140,7 +140,11 @@ namespace Rally.Gameplay
                 if (line != null && line.Count >= 2) { RallyLog.Info($"routes: \"{saved.Name}\" drives its saved line{(reversed ? " the other way" : "")} ({line.Count} points, no router)"); return line; }
             }
             var result = await router.Route(link.A, link.B, Profile(link.Profile), cts.Token);
-            if (name != null && link.Kind == ShareLinks.Kind.Osrm) await SaveRoute(name, link.A, link.B, link.Profile, result.Coordinates, result.DistanceM);
+            // Every built route is kept on the device (owner 2026-12-20: "Make sure routes etc are cached on local device when built.
+            // This should be indicated in list"; chose "into MY ROUTES"): one from map pins, a National Tourist Route or a shared link
+            // goes into MY ROUTES under its tourist route name or its two ends, and its 3D world downloads; the row shows cached %.
+            if (routes != null && link.Kind == ShareLinks.Kind.Osrm && result.Coordinates != null && result.Coordinates.Count >= 2)
+                await SaveRoute(name ?? RouteNameNow(), link.A, link.B, link.Profile, result.Coordinates, result.DistanceM);
             return result.Coordinates;
         }
 

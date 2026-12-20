@@ -1,7 +1,9 @@
 using System.Collections.Generic;
 using NUnit.Framework;
 using Rally.Core;
+using Rally.Gameplay;
 using Rally.Geo;
+using Rally.Vehicle;
 using Rally.World;
 using Unity.Mathematics;
 
@@ -124,6 +126,186 @@ namespace Rally.Tests.World
             Assert.AreEqual(1, posts.Count);
             Assert.AreEqual(2, posts[0].Id, "the post in the wall stays");
             Assert.AreEqual(1, skipped, "the post on the other tube's floor is not built");
+        }
+
+        /// <summary>Over the tube's plan as <see cref="TubeUnderStreet"/> has it: the tube's floor unless a street's prop asks (as the game's PropInTunnel).</summary>
+        static bool InTube(IRoadQuery roads, Utm33 p) => math.abs(p.N - TubeN) <= RoadConstants.TunnelHalf(3.5f) + RoadConstants.TunnelWallThick && float.IsNaN(TubeCover.PropLevel(roads, p));
+
+        [Test]
+        public void WhatStandsByAStreetOverATubeIsAtTheStreetsLevel()
+        {
+            var roads = new TubeUnderStreet();
+            var over = new Utm33(257000, TubeN + 1);
+            roads.Nearest(over, 30, RoadLayer.Ground, out var street);
+            Assert.AreEqual(StreetY, TubeCover.Level(roads, over, street, 1), 1e-4, "the car on the street over the tube: the street");
+            Assert.AreEqual(StreetY, TubeCover.PropLevel(roads, over), 1e-4);
+            var mouth = street; mouth.RoadY = TubeY + 1f;
+            Assert.IsNaN(TubeCover.Level(roads, over, mouth, 1), "at a mouth the street and the tube are one road: the ground's own answer");
+            var away = new Utm33(257000, TubeN + 30);
+            roads.Nearest(away, 40, RoadLayer.Ground, out var far);
+            Assert.IsNaN(TubeCover.Level(roads, away, far, TubeCover.PropReach), "no tube under the point");
+            var lane = new Utm33(257000, TubeN + 4);   // over the tube, 7 m from the street's centre line
+            roads.Nearest(lane, 30, RoadLayer.Ground, out var beside);
+            Assert.Greater(beside.Distance, RoadConstants.FlatHalf(3f) + StartSnap.LevelMargin);
+            Assert.IsNaN(TubeCover.Level(roads, lane, beside, StartSnap.LevelMargin), "a car goes onto the street only from its flat band");
+            Assert.AreEqual(StreetY, TubeCover.Level(roads, lane, beside, TubeCover.PropReach), 1e-4, "a light pole that far out is still the street's");
+        }
+
+        [Test]
+        public void AStreetsLightAndSpeedCameraOverATubeAreBuiltOnTheStreet()
+        {
+            var roads = new TubeUnderStreet();
+            var set = new LightSet();
+            set.Points.Add(new LightPoint { Id = 7, Position = new Utm33(257000, TubeN + 1) });   // north of the street, over the tube's axis
+            var posts = LightPlacement.Place(set, roads, Tile, p => InTube(roads, p), out var st);
+            Assert.AreEqual(1, posts.Count, $"the street's light stays (deck/tunnel {st.DeckOrTunnel}, on road {st.OnRoad})");
+            Assert.Greater(posts[0].Position.N, StreetN + RoadConstants.FlatHalf(3f), "beside the street, outside its flat band");
+
+            var cam = SpeedCameraPlacement.PlaceOne(new AtkPoint { Id = 9, Position = new Utm33(257100, TubeN + 1) }, roads, p => InTube(roads, p));
+            Assert.AreEqual(StreetN, cam.Gate.N, 1e-6, "the street's camera measures the street");
+            Assert.IsTrue(cam.Drawn, "and its box is built");
+            var tubeCam = SpeedCameraPlacement.PlaceOne(new AtkPoint { Id = 10, Position = new Utm33(257200, TubeN + 1), InTunnel = true }, roads, p => InTube(roads, p));
+            Assert.AreEqual(TubeN, tubeCam.Gate.N, 1e-6, "a camera registered in the tunnel stays the tube's");
+        }
+
+        /// <summary>A layered ground over a tube: the tube floor (<see cref="TubeY"/>) for a car with no level or under the roof, the street above it.</summary>
+        sealed class Layered : IGround, ILayeredGround
+        {
+            public float ReferenceY { get; set; } = float.NaN;
+            public float HeightAt(float2 xz) => float.IsNaN(ReferenceY) || ReferenceY < TubeY + 6f ? TubeY : StreetY;
+            public Surface SurfaceAt(float2 xz) => Surface.Asphalt;
+            public WaterSample WaterAt(float2 xz) => WaterSample.Dry;
+            public bool IsLoaded(float2 xz) => true;
+            public bool TunnelAt(float2 xz, out TunnelSpot spot) { spot = default; return float.IsNaN(ReferenceY) || ReferenceY < TubeY + 6f; }
+        }
+
+        [Test]
+        public void ACarPutOnAStreetOverATubeStandsOnTheStreet()
+        {
+            var spec = CarSpec.For(CarKind.Porsche);
+            var ground = new Layered();
+            var s = CarState.Create(spec, 1);
+            CarSim.Reset(ref s, spec, ground, float2.zero, 0f, StreetY);
+            Assert.AreEqual(StreetY, s.Pos.y, 1e-4, "a drive link onto the street: on the street");
+            Assert.IsNaN(ground.ReferenceY, "the ground's reference is left as it was");
+            CarSim.Reset(ref s, spec, ground, float2.zero, 0f);
+            Assert.AreEqual(TubeY, s.Pos.y, 1e-4, "no level: the ground's own answer (in the tube's plan its floor), as before");
+        }
+
+        /// <summary>
+        /// Tåsentunnelen's exit ramp (owner 2026-12-20, "The tunnel is undrivable"): a narrow ramp tube (half 2 m) whose centre line runs
+        /// 1.6 m from a wide main tube's (half 4.5 m) and 1.5 m higher. By the distance past the flat band the main tube ranks first everywhere.
+        /// </summary>
+        sealed class SplitTubes : IRoadQuery, ITubeLevels
+        {
+            public const double MainN = 6781000, RampN = 6781001.6;
+            public const float MainY = 120f, RampY = 121.5f;
+            static RoadHit Main(Utm33 p) => new RoadHit { Id = 1, Distance = math.abs(p.N - MainN), Point = new double2(p.E, MainN), Tangent = new double2(1, 0), Half = 4.5f, RoadY = MainY, Tunnel = true };
+            static RoadHit Ramp(Utm33 p) => new RoadHit { Id = 2, Distance = math.abs(p.N - RampN), Point = new double2(p.E, RampN), Tangent = new double2(1, 0), Half = 2f, RoadY = RampY, Tunnel = true };
+            static double Score(in RoadHit h) => h.Distance - RoadConstants.FlatHalf(h.Half);
+            public int Version => 0;
+            public bool Nearest(Utm33 p, double limit, out RoadHit hit)
+            {
+                var m = Main(p); var r = Ramp(p);
+                hit = Score(m) <= Score(r) ? m : r;   // RoadGraph's ranking
+                return hit.Distance <= limit;
+            }
+            public bool Nearest(Utm33 p, double limit, RoadLayer layer, out RoadHit hit)
+            {
+                if (layer == RoadLayer.Any || layer == RoadLayer.Tunnel) return Nearest(p, limit, out hit);
+                hit = default; return false;
+            }
+            public bool NearestTubeExcept(Utm33 p, double limit, long exclude, out RoadHit hit)
+            {
+                hit = exclude == 1 ? Ramp(p) : Main(p);
+                return hit.Distance <= limit;
+            }
+            public bool AnyNear(Utm33 p, double limit) => Nearest(p, limit, out _);
+            public int BridgeSegmentCount => 0;
+            public int TunnelSegmentCount => 2;
+            public void TunnelSegmentsNear(Utm33 p, double radius, List<TunnelPiece> output) { }
+            public void CollectCarveSegments(Bounds25833 b, Utm33 origin, List<CarveSegment> output) { }
+            public void PointsNear(Utm33 p, double radius, List<Utm33> output) { }
+            public double CellSize => 48;
+        }
+
+        [Test]
+        public void ACarOnARampClimbingOutOfATubeReadsTheRampsFloor()
+        {
+            var world = new TileWorld(null, null) { Roads = new SplitTubes() };
+            float2 onRamp = FloatingOrigin.ToWorldXZ(new Utm33(257000, SplitTubes.RampN)), onMain = FloatingOrigin.ToWorldXZ(new Utm33(257000, SplitTubes.MainN));
+            float lift = RoadConstants.RoadLift;
+            try
+            {
+                world.ReferenceY = SplitTubes.RampY + lift;
+                Assert.IsTrue(world.TunnelAt(onRamp, out var ramp));
+                Assert.AreEqual(SplitTubes.RampY, ramp.Floor - lift, 0.5f, "a car up on the ramp, on its centre line: the ramp's floor, not the main tube's 1.5 m under it");
+                world.ReferenceY = SplitTubes.MainY + lift;
+                Assert.IsTrue(world.TunnelAt(onMain, out var main));
+                Assert.AreEqual(SplitTubes.MainY, main.Floor - lift, 0.5f, "a car in the main tube stays on its floor");
+                Assert.IsTrue(world.TunnelAt(onRamp, out var under));
+                Assert.AreEqual(SplitTubes.MainY, under.Floor - lift, 0.5f, "on the main tube's floor under the ramp's line (1.6 m over): still the main tube (no jump up a step)");
+                world.ReferenceY = float.NaN;
+                Assert.IsTrue(world.TunnelAt(onRamp, out var placed));
+                Assert.AreEqual(SplitTubes.MainY, placed.Floor - lift, 0.5f, "no level (a post, the camera): as before");
+                TileWorld.TubeRules = false;
+                world.ReferenceY = SplitTubes.RampY + lift;
+                Assert.IsTrue(world.TunnelAt(onRamp, out var old));
+                Assert.AreEqual(SplitTubes.MainY, old.Floor - lift, 0.5f, "the A/B switch off: the main tube's floor on the ramp (the bug)");
+            }
+            finally { TileWorld.TubeRules = true; }
+        }
+
+        /// <summary>Tåsentunnelen's exit ramp beside a street tube's portal: the ramp (on the ground, half 3 m) 5 m from the tube's line (half 2.75 m), 4.5 m over its road.</summary>
+        sealed class RampBesideTube : IRoadQuery
+        {
+            public const double TubeN = 6781000, RampN = 6781005;
+            public const float TubeY = 126f, RampY = 130.5f;
+            static RoadHit Tube(Utm33 p) => new RoadHit { Id = 1, Distance = math.abs(p.N - TubeN), Point = new double2(p.E, TubeN), Tangent = new double2(1, 0), Half = 2.75f, RoadY = TubeY, Tunnel = true };
+            static RoadHit Ramp(Utm33 p) => new RoadHit { Id = 2, Distance = math.abs(p.N - RampN), Point = new double2(p.E, RampN), Tangent = new double2(1, 0), Half = 3f, RoadY = RampY };
+            public int Version => 0;
+            public bool Nearest(Utm33 p, double limit, out RoadHit hit)
+            {
+                var a = Tube(p); var b = Ramp(p);
+                hit = a.Distance - RoadConstants.FlatHalf(a.Half) <= b.Distance - RoadConstants.FlatHalf(b.Half) ? a : b;
+                return hit.Distance <= limit;
+            }
+            public bool Nearest(Utm33 p, double limit, RoadLayer layer, out RoadHit hit)
+            {
+                if (layer == RoadLayer.Any) return Nearest(p, limit, out hit);
+                hit = layer == RoadLayer.Tunnel ? Tube(p) : layer == RoadLayer.Ground ? Ramp(p) : default;
+                return layer != RoadLayer.Deck && hit.Distance <= limit;
+            }
+            public bool AnyNear(Utm33 p, double limit) => Nearest(p, limit, out _);
+            public int BridgeSegmentCount => 0;
+            public int TunnelSegmentCount => 1;
+            public void TunnelSegmentsNear(Utm33 p, double radius, List<TunnelPiece> output) { }
+            public void CollectCarveSegments(Bounds25833 b, Utm33 origin, List<CarveSegment> output) { }
+            public void PointsNear(Utm33 p, double radius, List<Utm33> output) { }
+            public double CellSize => 48;
+        }
+
+        [Test]
+        public void ACarOnARoadBesideATubeAndHighOverItsFloorIsNotInIt()
+        {
+            var world = new TileWorld(null, null) { Roads = new RampBesideTube() };
+            float2 onRamp = FloatingOrigin.ToWorldXZ(new Utm33(257000, RampBesideTube.RampN - 0.5)), inTube = FloatingOrigin.ToWorldXZ(new Utm33(257000, RampBesideTube.TubeN + 1));
+            float lift = RoadConstants.RoadLift;
+            world.ReferenceY = RampBesideTube.RampY + lift;
+            Assert.IsFalse(world.TunnelAt(onRamp, out _), "a car on the ramp, within the tube's wall reach but 4.5 m over its floor: not in the tube");
+            Assert.AreEqual(RampBesideTube.RampY, world.HeightAt(onRamp) - lift, 0.5f, "its wheels read the ramp");
+            float2 overTube = FloatingOrigin.ToWorldXZ(new Utm33(257000, RampBesideTube.TubeN + 2.5));
+            Assert.IsFalse(world.TunnelAt(overTube, out _), "on the ramp's band over the tube's own (the ramp loops over the portal's first metres): on the ramp");
+            Assert.AreEqual(RampBesideTube.RampY, world.HeightAt(overTube) - lift, 0.5f);
+            world.ReferenceY = RampBesideTube.TubeY + 6f;
+            float2 offRamp = FloatingOrigin.ToWorldXZ(new Utm33(257000, RampBesideTube.TubeN - 1));
+            Assert.IsFalse(world.TunnelAt(offRamp, out _), "a car 6 m over the tube's floor off every road (the thin cover over a portal's first metres): over the tube, not in it");
+            world.ReferenceY = RampBesideTube.TubeY + lift;
+            Assert.IsTrue(world.TunnelAt(inTube, out var t), "a car in the tube stays in it");
+            Assert.AreEqual(RampBesideTube.TubeY, t.Floor - lift, 0.5f);
+            world.ReferenceY = RampBesideTube.TubeY + lift;
+            float2 byWall = FloatingOrigin.ToWorldXZ(new Utm33(257000, RampBesideTube.TubeN + RoadConstants.FlatHalf(2.75f) + 0.3));
+            Assert.IsTrue(world.TunnelAt(byWall, out _), "a car at the tube's level rubbing its wall, under the ramp's band: stays in the tube");
         }
     }
 }

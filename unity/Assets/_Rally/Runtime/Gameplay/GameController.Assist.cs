@@ -90,8 +90,15 @@ namespace Rally.Gameplay
                 guide = math.lengthsq(roadHeading) > 0 ? roadHeading : (double2)CarSim.Forward(s.Yaw);
             }
             double2 pos, dir;
-            if (roads != null && roads.Nearest(new Utm33(anchor.x, anchor.y), stage != null ? 15 : Recovery.SearchRadius, out var hit))
+            float level = float.NaN;   // the road found: a road on the ground at its height (not a tube under it), a tube or deck as the ground answers
+            var au = new Utm33(anchor.x, anchor.y);
+            double reach = stage != null ? 15 : Recovery.SearchRadius;
+            bool inTube = CarInTube(s.Pos);   // in a tube under a street: back onto the tube's road, not up onto the street
+            if (roads != null && ((inTube && roads.Nearest(au, reach, RoadLayer.Tunnel, out var hit)) || roads.Nearest(au, reach, out hit)))
+            {
                 (pos, dir) = Recovery.Pose(hit.Point, hit.Tangent, hit.Half, guide);
+                if (!hit.Tunnel && !hit.Bridge) level = hit.RoadY;
+            }
             else if (fallback)
                 (pos, dir) = Recovery.Pose(fallbackPos, fallbackDir, route.RoadWidth, guide);
             else { Say("NO ROAD NEAR - R RESTARTS", 2.5f); return; }
@@ -100,7 +107,7 @@ namespace Rally.Gameplay
             var from = s.Pos;
             // A friend's car on the spot (friends room): further back along the road, a car length at a time.
             for (int i = 0; i < 6 && PeerCarAt(xz, Recovery.Yaw(dir)); i++) xz -= (float2)dir * StartGrid.Gap;
-            car.ResetTo(xz, Recovery.Yaw(dir));
+            car.ResetTo(xz, Recovery.Yaw(dir), level);
             InterruptQuality();   // GameController.Quality.cs
             car.Shield = Recovery.ShieldSeconds;
             lastRecoverAt = Time.time;
@@ -146,6 +153,16 @@ namespace Rally.Gameplay
                 || gp.buttonNorth.wasPressedThisFrame || gp.startButton.wasPressedThisFrame || gp.selectButton.wasPressedThisFrame);
             if (key || pad) Hud.WelcomeVisible = false;
             return true;
+        }
+
+        /// <summary>The car is inside a road tube at its own height (TileWorld.TunnelAt as the car sees it).</summary>
+        bool CarInTube(float3 pos)
+        {
+            if (world == null) return false;
+            float was = world.ReferenceY;
+            world.ReferenceY = pos.y;
+            try { return world.TunnelAt(pos.xz, out _); }
+            finally { world.ReferenceY = was; }
         }
     }
 }

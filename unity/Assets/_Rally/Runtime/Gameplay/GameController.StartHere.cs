@@ -107,7 +107,7 @@ namespace Rally.Gameplay
                 var u = new Utm33(pos.x, pos.y);
                 var xz = FloatingOrigin.ToWorldXZ(u);
                 RallyLog.Info(FormattableString.Invariant($"start: on {RoadWords(hit)}, {math.length(u.Minus(startArea)):0} m from {(hereFix ? "where you are" : "the pin")}"));
-                return new RoutePose { XZ = xz, Y = world.HeightAt(xz), Yaw = yaw };
+                return new RoutePose { XZ = xz, Y = world.HeightAtLevel(xz, StartSnap.Level(roads, u)), Yaw = yaw };   // a street over a tube: the street
             }
             RallyLog.Warn($"start: no road a car may use within {SnapRadii[SnapRadii.Length - 1] / 1000:0} km of {(hereFix ? "where you are" : "the pin")}; the car starts there");
             return null;

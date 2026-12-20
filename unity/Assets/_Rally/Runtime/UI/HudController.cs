@@ -11,7 +11,8 @@ namespace Rally.UI
     [RequireComponent(typeof(UIDocument))]
     public sealed class HudController : MonoBehaviour
     {
-        Label speed, gear, clock, penalty, noteKind, noteDist, surface, status, distLeft;
+        Label speed, gear, clock, penalty, noteDist, surface, status, distLeft;
+        TurnArrow turnArrow;
         Label healthText, healthParts, slowReason, roadHint;
         VisualElement rpmBar, damageBar, turnBox, startScreen, redFlash;
         float flashUntil;
@@ -81,9 +82,10 @@ namespace Rally.UI
         {
             root = GetComponent<UIDocument>().rootVisualElement;
             speed = root.Q<Label>("speed"); gear = root.Q<Label>("gear"); clock = root.Q<Label>("clock");
-            penalty = root.Q<Label>("penalty"); noteKind = root.Q<Label>("noteKind"); noteDist = root.Q<Label>("noteDist");
+            penalty = root.Q<Label>("penalty"); noteDist = root.Q<Label>("noteDist");
             surface = root.Q<Label>("surface"); status = root.Q<Label>("status"); distLeft = root.Q<Label>("distLeft");
             rpmBar = root.Q("rpmBar"); damageBar = root.Q("damageBar"); healthText = root.Q<Label>("healthText"); healthParts = root.Q<Label>("healthParts"); slowReason = root.Q<Label>("slowReason"); roadHint = root.Q<Label>("roadHint"); turnBox = root.Q("turnBox"); redFlash = root.Q("redFlash");
+            turnArrow = new TurnArrow(); turnBox?.Insert(0, turnArrow);   // the pace note's arrow above the metres (owner 2026-12-20)
             if (!TryGetComponent<LogWindow>(out _)) gameObject.AddComponent<LogWindow>();   // the log window ships with the HUD, no scene edit needed
             startScreen = root.Q("startScreen");
             startInfo = root.Q<Label>("startInfo"); roomStatus = root.Q<Label>("roomStatus"); roomCode = root.Q<TextField>("roomCode");
@@ -969,8 +971,8 @@ namespace Rally.UI
             turnBox.style.display = note ? DisplayStyle.Flex : DisplayStyle.None;
             if (note)
             {
-                noteKind.text = f.NoteKind;
-                noteDist.text = f.NoteDistance > 0 ? f.NoteDistance.ToString() : "NOW";
+                turnArrow.Angle = f.NoteArrow;
+                noteDist.text = f.NoteDistance > 0 ? f.NoteDistance + " m" : "NOW";
             }
             surface.text = f.Surface;
             if (roadHint != null) roadHint.text = f.Road ?? "";

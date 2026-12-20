@@ -26,8 +26,8 @@ namespace Rally.Gameplay
         /// <summary>CreateWorld: the cameras' layer and system; live data only with the live sources (the offline scene has none).</summary>
         void CreateSpeedCameras()
         {
-            var layer = new SpeedCameraLayer(world.Root, world.PropColliders, p => world.HeightAt(FloatingOrigin.ToWorldXZ(p)));
-            speedCameras = new SpeedCameraSystem(roads, p => world.TunnelAt(FloatingOrigin.ToWorldXZ(p), out _), SpeedLimitAt, layer, flow);
+            var layer = new SpeedCameraLayer(world.Root, world.PropColliders, PropHeight);
+            speedCameras = new SpeedCameraSystem(roads, PropInTunnel, SpeedLimitAt, layer, flow);
             if (!fakeSources && cache != null)
             {
                 var source = new NvdbSpeedCameras(cache) { Bundle = bundle };

@@ -234,6 +234,60 @@ namespace Rally.Roads
             return rooms;
         }
 
+        /// <summary>Previews only (null in the game): every portal built — position, tube way, and the way a wall or face side was cut for (0: none).</summary>
+        public static List<(double e, double n, float y, long way, long cutBy)> Portals;
+
+        /// <summary>How near (m across, m in height) a line's road must pass a portal's centre to be the tube's own continuation (<see cref="OtherRoadAt"/>).</summary>
+        public const float JoinReach = 1.5f, JoinLevel = 1f;
+
+        /// <summary>
+        /// Whether a road on the ground or a deck of another way than line <paramref name="self"/>'s has its flat band (carriageway and
+        /// shoulder) under tile-local point <paramref name="q"/> with its road between <paramref name="below"/> m under and
+        /// <paramref name="above"/> m over the point: a portal's collar wall or face side there would stand on that road.
+        /// The way id of that road, 0 for none. The tube's own carriageway never counts: its
+        /// way, and every line whose road passes the portal's centre (<paramref name="portal"/>, tile-local) at the tube's level (<see cref="PassesPortal"/>) —
+        /// the road going on out of the tube as another OSM way (split at the portal node, often wider than the tube) is the tube's own road, not
+        /// one crossing the portal.
+        /// </summary>
+        /// <summary>A line whose road on the ground passes within <see cref="JoinReach"/> m of the portal's centre at its level ±<see cref="JoinLevel"/> m: the
+        /// tube's own road going on (at its end or through it), not a road crossing the portal. A twin tube's other carriageway is a tube width away.</summary>
+        static bool PassesPortal(List<RoadSample> s, double2 pp, float py)
+        {
+            for (int i = 0; i + 1 < s.Count; i++)
+            {
+                if (s[i].Tunnel && s[i + 1].Tunnel) continue;
+                double2 a = s[i].P, ab = s[i + 1].P - a;
+                double l2 = math.max(1e-6, math.lengthsq(ab)), f = math.saturate(math.dot(pp - a, ab) / l2);
+                if (math.distance(pp, a + ab * f) <= JoinReach && math.abs(math.lerp(s[i].RoadY, s[i + 1].RoadY, (float)f) - py) <= JoinLevel) return true;
+            }
+            return false;
+        }
+
+        public static long OtherRoadAt(List<RoadPolyline> lines, int self, double2 o, float3 q, float below, float above, float3 portal)
+        {
+            var p = new double2(q.x + o.x, q.z + o.y);
+            var pp = new double2(portal.x + o.x, portal.z + o.y);
+            long way = lines[self].Id;
+            for (int li = 0; li < lines.Count; li++)
+            {
+                var line = lines[li];
+                if (li == self || line.Id == way || line.Samples == null || line.Samples.Count < 2) continue;
+                var s = line.Samples;
+                if (PassesPortal(s, pp, portal.y)) continue;
+                double reach = RoadConstants.FlatHalf(line.Lanes.Half);
+                for (int i = 0; i + 1 < s.Count; i++)
+                {
+                    if (s[i].Tunnel || s[i + 1].Tunnel) continue;
+                    double2 a = s[i].P, ab = s[i + 1].P - a;
+                    double l2 = math.max(1e-6, math.lengthsq(ab)), f = math.saturate(math.dot(p - a, ab) / l2);
+                    if (math.distance(p, a + ab * f) > reach) continue;
+                    float y = math.lerp(s[i].RoadY, s[i + 1].RoadY, (float)f);
+                    if (y >= q.y - below && y <= q.y + above) return line.Id;
+                }
+            }
+            return 0;
+        }
+
         /// <summary>
         /// Build the drawn mesh (null without tunnels or galleries in the tile) and the collider mesh (<paramref name="collider"/>)
         /// for a tile's runs. <paramref name="ground"/> (natural ground) picks a gallery's mountain side. With <paramref name="own"/>
@@ -353,8 +407,19 @@ namespace Rally.Roads
                     int f0 = draw.V.Count;
                     float3 n = Left(i), t = new float3(n.z, 0, -n.x) * (inward ? -1 : 1);   // t: out of the tube
                     float3 pa = P(i), pb = pa + t * CollarLength;
-                    Tube(draw, solid, prof, half, pa, pb, n, n, 0f, 0f, hide);
                     float crown = RoadConstants.TunnelCrown(half), fl = RoadConstants.RoadLift + RoadConstants.CarveLift;
+                    // A collar wall or face side standing on another road's carriageway (owner 2026-12-20, Tåsentunnelen: the exit ramp up to
+                    // Bergrådveien passes 5 m from a street tube's portal, 4.5 m over its floor, and the car stuck on the face's side): left out,
+                    // as the walls in another tube's room (no structures on roads). Collar walls are asked at RoadLift + 1 over the floor.
+                    long cutBy = 0;
+                    Func<float3, bool> collarHide = q =>
+                    {
+                        if (hide(q)) return true;
+                        long by = OtherRoadAt(lines, li, o, q, 2f, crown, pa);
+                        if (by == 0) return false;
+                        cutBy = by; return true;
+                    };
+                    Tube(draw, solid, prof, half, pa, pb, n, n, 0f, 0f, collarHide);
                     var axis = new float2(0, RoadConstants.TunnelWall);
                     float R = W + FaceWidth, top = crown + FaceAbove, bottom = fl - 1f;
                     // Each inner contour point (walls + arch) pairs with the point where the ray from the arch's axis through it meets the face's outline.
@@ -390,10 +455,18 @@ namespace Rally.Roads
                         for (int cz = 0; cz < 2 && !inRoom; cz++)
                             for (int cx = 0; cx < 2 && !inRoom; cx++)
                                 inRoom = hide(pb - t * cz + n * -side * (W + FaceWidth * cx) + up * (RoadConstants.RoadLift + 1f));
-                        if (inRoom) continue;
+                        bool onRoad = false;
+                        for (int cz = 0; cz < 2 && !inRoom && !onRoad; cz++)
+                            for (int cx = 0; cx < 2 && !inRoom && !onRoad; cx++)
+                            {
+                                long by = OtherRoadAt(lines, li, o, pb - t * cz + n * -side * (W + FaceWidth * cx) + up * bottom, 0f, top - bottom, pa);
+                                if (by != 0) { onRoad = true; cutBy = by; }
+                            }
+                        if (inRoom || onRoad) continue;
                         Quad(draw, F(side * R, bottom, 0), F(side * R, top, 0), F(side * R, top, 1), F(side * R, bottom, 1), -n * side, Concrete, Concrete);
                         solid.Box(bc, t.xz, 0.5f, FaceWidth / 2, (top - bottom) / 2, Concrete, Concrete);
                     }
+                    if (Portals != null) lock (Portals) Portals.Add((pa.x + o.x, pa.z + o.y, pa.y, line.Id, cutBy));
                     mouth.Add((f0, draw.V.Count));
                 }
             }

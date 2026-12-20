@@ -645,10 +645,43 @@ namespace Rally.Roads
             var target = new List<double[]>();     // per piece: the ground the fit pulls towards
             var along = new List<double[]>();      // per piece: plan arc length per sample
             // The deck profile of a tagged bridge way: the whole chain of bridge ways it is part of graded at once, each way its slice.
-            (double[] st, double[] h) DeckOf(RoadWay way, List<double2> raw)
+            // A split on the bridge (DeckSplit): every deck ending there ends at one height. First the highest of their own ends (each deck
+            // graded with no split pins: its headroom lifts included); then, over the decks running from split to split, a lower split is
+            // raised to within SplitGrade of a higher one (Nylandsveien, Oslo S: splits 8 m apart at 9.7 and 3.3 m). Heights only rise.
+            var splitY = new Dictionary<long, double>(LongKeys.Comparer); bool splitsReady = false;
+            double OwnEnd(RoadWay o, long k)
             {
+                var line = new List<double2>(o.Nodes.Count);
+                foreach (var q in o.Nodes) line.Add(new double2(q.E, q.N));
+                var (_, oh) = DeckOf(o, line, false);
+                return oh == null || oh.Length == 0 ? double.NaN : RoadGraph.NodeKey(o.Nodes[0]) == k ? oh[0] : oh[oh.Length - 1];
+            }
+            double SplitY(long k)
+            {
+                if (!splitsReady)
+                {
+                    splitsReady = true;
+                    var own = new Dictionary<long, double>(LongKeys.Comparer);
+                    foreach (var kv in deckEnds)
+                    {
+                        if (!DeckSplit(kv.Key, deckEnds, nodeCount)) continue;
+                        double y = double.NaN;
+                        foreach (var o in kv.Value) { double e = OwnEnd(o, kv.Key); if (!double.IsNaN(e) && (double.IsNaN(y) || e > y)) y = e; }
+                        if (!double.IsNaN(y)) own[kv.Key] = y;
+                    }
+                    foreach (var kv in SplitHeights(own, deckEnds, nodeCount)) splitY[kv.Key] = kv.Value;
+                }
+                return splitY.TryGetValue(k, out var sy) ? sy : double.NaN;
+            }
+            (double[] st, double[] h) DeckOf(RoadWay way, List<double2> raw, bool splits = true)
+            {
+                double EndAt(Utm33 p)
+                {
+                    double y = JoinAt(p); long k = RoadGraph.NodeKey(p);
+                    return double.IsNaN(y) && splits && DeckSplit(k, deckEnds, nodeCount) ? SplitY(k) : y;
+                }
                 var chain = DeckChain(way, deckEnds, nodeCount);
-                if (chain.Count < 2) return DeckProfile(raw, ground, wet, UnderPasses(way, raw), JoinAt(way.Nodes[0]), JoinAt(way.Nodes[way.Nodes.Count - 1]));
+                if (chain.Count < 2) return DeckProfile(raw, ground, wet, UnderPasses(way, raw), EndAt(way.Nodes[0]), EndAt(way.Nodes[way.Nodes.Count - 1]));
                 var line = new List<double2>(); var nodes = new List<Utm33>(); var offs = new List<(double o, double len)>();
                 double total = 0;
                 foreach (var (w, rev) in chain)
@@ -664,7 +697,7 @@ namespace Rally.Roads
                     offs.Add((total, len)); total += len;
                 }
                 var whole = new RoadWay { Id = way.Id, Tags = way.Tags, Nodes = nodes };
-                var (cst, ch) = DeckProfile(line, ground, wet, UnderPasses(whole, line), JoinAt(nodes[0]), JoinAt(nodes[nodes.Count - 1]));
+                var (cst, ch) = DeckProfile(line, ground, wet, UnderPasses(whole, line), EndAt(nodes[0]), EndAt(nodes[nodes.Count - 1]));
                 for (int c = 0; c < chain.Count; c++)
                 {
                     var (w, rev) = chain[c]; var (o, len) = offs[c];
@@ -677,6 +710,7 @@ namespace Rally.Roads
                     ss.Add(len); hh.Add(Interp(cst, ch, rev ? o : o + len));
                     var sa = ss.ToArray(); var ha = hh.ToArray();
                     if (rev) { Array.Sort(sa, ha); }
+                    if (!splits) { if (w == way) return (sa, ha); continue; }   // a split's own ends (SplitY): not kept
                     rawProfiles[w.Id] = (sa, ha);
                 }
                 return rawProfiles[way.Id];
@@ -704,7 +738,7 @@ namespace Rally.Roads
                     foreach (var kv in cy) connectorY[kv.Key] = kv.Value;
                     tubeJoints.Clear();
                     tubeProfiles = Tunnels.NetworkProfiles(tubeWays, Open, ground, RoadGraph.MinGradeGround, tubeJoints, overTubes, nvdbTubes, k => portalPin.TryGetValue(k, out var y) ? y : double.NaN);
-                    rawProfiles.Clear();   // the decks again, ending at their joints (DeckOf: JoinAt)
+                    rawProfiles.Clear(); splitY.Clear(); splitsReady = false;   // the decks again, ending at their joints (DeckOf: JoinAt)
                 }
                 if (Over()) { Mark(); yield return null; sw.Restart(); }
             }
@@ -1227,6 +1261,55 @@ namespace Rally.Roads
                 rev = RoadGraph.NodeKey(o.Nodes[o.Nodes.Count - 1]) != k; w = o; chain.Insert(0, (w, rev));
             }
             return chain;
+        }
+
+        /// <summary>
+        /// A split on the bridge: a node where three or more tagged bridge ways end and no other way meets (Oslo 2026-12-20, Ring 3
+        /// Storoveien at Sinsen: one way ends where the trunk and a slip road both start). Graded way by way, the decks ended there up to
+        /// 3.3 m apart and the car met a 70 % ramp; they now all end at the split's one height (BuildSteps: SplitY).
+        /// </summary>
+        internal static bool DeckSplit(long k, Dictionary<long, List<RoadWay>> deckEnds, Dictionary<long, int> nodeCount)
+            => deckEnds.TryGetValue(k, out var l) && l.Count >= 3 && nodeCount.TryGetValue(k, out var c) && c == l.Count;
+
+        /// <summary>Steepest a deck between two splits on the bridge may run (<see cref="SplitHeights"/>).</summary>
+        internal const double SplitGrade = 0.05;
+
+        /// <summary>
+        /// The heights of the splits on the bridge (<see cref="DeckSplit"/>) from each split's own height <paramref name="own"/> (the highest
+        /// deck end there): along every deck chain (<see cref="DeckChain"/>) from one split to another, the lower is raised to the higher
+        /// minus <see cref="SplitGrade"/> × the chain's length, until nothing changes (heights only rise: it ends, in any order).
+        /// </summary>
+        internal static Dictionary<long, double> SplitHeights(Dictionary<long, double> own, Dictionary<long, List<RoadWay>> deckEnds, Dictionary<long, int> nodeCount)
+        {
+            var y = new Dictionary<long, double>(own, LongKeys.Comparer);
+            var edges = new List<(long a, long b, double len)>();
+            var seen = new HashSet<long>(LongKeys.Comparer);
+            foreach (var k in own.Keys)
+                foreach (var w in deckEnds[k])
+                {
+                    if (seen.Contains(w.Id)) continue;
+                    var chain = DeckChain(w, deckEnds, nodeCount);
+                    double len = 0;
+                    foreach (var (cw, _) in chain)
+                    {
+                        seen.Add(cw.Id);
+                        for (int i = 1; i < cw.Nodes.Count; i++) len += math.distance(new double2(cw.Nodes[i].E, cw.Nodes[i].N), new double2(cw.Nodes[i - 1].E, cw.Nodes[i - 1].N));
+                    }
+                    var (f, fr) = chain[0]; var (l, lr) = chain[chain.Count - 1];
+                    long a = RoadGraph.NodeKey(fr ? f.Nodes[f.Nodes.Count - 1] : f.Nodes[0]), b = RoadGraph.NodeKey(lr ? l.Nodes[0] : l.Nodes[l.Nodes.Count - 1]);
+                    if (a != b && y.ContainsKey(a) && y.ContainsKey(b)) edges.Add((a, b, len));
+                }
+            for (bool changed = edges.Count > 0; changed;)
+            {
+                changed = false;
+                foreach (var (a, b, len) in edges)
+                {
+                    double ya = y[a], yb = y[b], d = SplitGrade * len;
+                    if (ya < yb - d - 1e-6) { y[a] = yb - d; changed = true; }
+                    else if (yb < ya - d - 1e-6) { y[b] = ya - d; changed = true; }
+                }
+            }
+            return y;
         }
 
         /// <summary>

@@ -18,6 +18,16 @@ namespace Rally.Gameplay
         /// and <paramref name="yaw"/> (CarSim's sense), facing along the way unless <paramref name="guide"/> (east, north; zero: none)
         /// says the other direction; <paramref name="hit"/> the road taken. False when no car road is that near.
         /// </summary>
+        public const float LevelMargin = 1f;
+
+        /// <summary>
+        /// The height of the road a car put at <paramref name="p"/> stands on where a tube runs under a road on the ground (owner 2026-12-20,
+        /// Tåsentunnelen: a drive link onto Bergrådveien started the car on the tube floor under it): the car road on the ground whose flat
+        /// band (+ <see cref="LevelMargin"/>) holds the point; else NaN, the ground's own answer (a tube floor in a tube, decks as before).
+        /// </summary>
+        public static float Level(RoadGraph roads, Utm33 p)
+            => roads != null && roads.TunnelSegmentCount > 0 && roads.NearestCarRoad(p, 16, RoadLayer.Ground, out var g) ? TubeCover.Level(roads, p, g, LevelMargin) : float.NaN;
+
         public static bool Find(RoadGraph roads, Utm33 p, double radius, double2 guide, out double2 pos, out float yaw, out RoadHit hit)
         {
             pos = default; yaw = 0f; hit = default;

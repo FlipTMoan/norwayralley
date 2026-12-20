@@ -77,7 +77,7 @@ namespace Rally.Gameplay
         {
             if (resume == null) return route.StartPose();
             var xz = FloatingOrigin.ToWorldXZ(resumeUtm);
-            return new RoutePose { XZ = xz, Y = world.HeightAt(xz), Yaw = resumeYaw };
+            return new RoutePose { XZ = xz, Y = world.HeightAtLevel(xz, StartSnap.Level(roads, resumeUtm)), Yaw = resumeYaw };
         }
 
         /// <summary>SpawnCar (in LoadFromQuery) and ResetToStart: the car to the link's <c>at</c> instead of the start line.</summary>

@@ -176,6 +176,37 @@ namespace Rally.World
         public uint Body;
     }
 
+    /// <summary>
+    /// A road on the ground running over a shallow road tube (owner 2026-12-20, Tåsentunnelen, Ring 3, Oslo: Bergrådveien and Kaj Munks
+    /// vei over the tube): what stands at a point over the tube's plan by that road — the car started on it, its street lights, traffic
+    /// signals and speed cameras — belongs to the street's level, not the tube floor that the ground answers there (TileWorld.HeightAt
+    /// with no ReferenceY). Sign posts do the same through SignPlacement.RoadOf.
+    /// </summary>
+    public static class TubeCover
+    {
+        /// <summary>Beyond a road's flat band, how far its lights, signal poles and cameras stand (setbacks, arms, foundations).</summary>
+        public const double PropReach = 10;
+        /// <summary>How far a street's prop's foot may be from the street's graded height and still be on the street's ground (GameController.PropInTunnel).</summary>
+        public const float StreetGround = 1.5f;
+
+        /// <summary>
+        /// The height of <paramref name="ground"/> (a road on the ground near <paramref name="p"/>) where <paramref name="p"/> lies over a
+        /// tube's plan (out to its wall) and the road is within <paramref name="beyondFlat"/> m of its flat band and more than
+        /// <see cref="RoadConstants.PassOver"/> over the tube's road; NaN otherwise (no tube there, or at a mouth where the two are one road).
+        /// </summary>
+        public static float Level(IRoadQuery roads, Utm33 p, in RoadHit ground, double beyondFlat)
+        {
+            if (roads == null || roads.TunnelSegmentCount == 0 || ground.Tunnel || ground.Bridge) return float.NaN;
+            if (ground.Distance > RoadConstants.FlatHalf(ground.Half) + beyondFlat) return float.NaN;
+            if (!roads.Nearest(p, 16, RoadLayer.Tunnel, out var t) || t.Distance > RoadConstants.TunnelHalf(t.Half) + RoadConstants.TunnelWallThick) return float.NaN;
+            return ground.RoadY > t.RoadY + RoadConstants.PassOver ? ground.RoadY : float.NaN;
+        }
+
+        /// <summary><see cref="Level(IRoadQuery, Utm33, in RoadHit, double)"/> for a roadside prop: the nearest road on the ground, <see cref="PropReach"/>.</summary>
+        public static float PropLevel(IRoadQuery roads, Utm33 p)
+            => roads != null && roads.TunnelSegmentCount > 0 && roads.Nearest(p, 30, RoadLayer.Ground, out var g) ? Level(roads, p, g, PropReach) : float.NaN;
+    }
+
     /// <summary>Which roads a nearest-road query looks at: all, only those on the ground (not decks, not tunnels), only bridge decks, only tunnels.</summary>
     public enum RoadLayer : byte { Any, Ground, Deck, Tunnel }
 
@@ -214,6 +245,17 @@ namespace Rally.World
     public interface ICarRoads
     {
         bool NearestCarRoad(Utm33 p, double limit, RoadLayer layer, out RoadHit hit);
+    }
+
+    /// <summary>
+    /// The second-best tube at a point (RoadGraph): at a split inside the mountain the wider tube ranks first by the distance past its flat
+    /// band, and TileWorld asks for the other one to pick the tube at the asker's level (<see cref="TileWorld.TubeAtLevel"/>). Kept apart from
+    /// <see cref="IRoadQuery"/> so the test fakes of that interface need nothing new.
+    /// </summary>
+    public interface ITubeLevels
+    {
+        /// <summary>The nearest tunnel road within <paramref name="limit"/> m that is not way <paramref name="exclude"/>.</summary>
+        bool NearestTubeExcept(Utm33 p, double limit, long exclude, out RoadHit hit);
     }
 
     public interface IDrivableRoads

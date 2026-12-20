@@ -1177,7 +1177,7 @@ namespace Rally.World
 
         /// <summary>
         /// The road tunnel the asker is in at a point: within the tube's plan out to the outside of its walls (a car rubbing the
-        /// wall keeps the floor under its wheels), below its roof (<see cref="ReferenceY"/>; NaN — the car being placed, the
+        /// wall keeps the floor under its wheels), below its wall's top (<see cref="ReferenceY"/>, the car's base; NaN — the car being placed, the
         /// camera, a sign post — counts as inside), and not past a portal (where the road outside at the same height is nearer:
         /// the bisector, as for bridge decks). The mountain over a tunnel is the ground for an asker above the roof.
         /// </summary>
@@ -1191,9 +1191,51 @@ namespace Rally.World
             // A car (ReferenceY set) is in it a metre further, into the rock: a wheel that crossed the 0.6 m wall in one step (100 km/h
             // sideways at 20 fps moves 1.4 m) must still read the floor, or the car is lifted onto the mountain over the wall and the
             // wall's sweep (at the car's height) misses it. Since the tubes follow the road's width (2026-11-25) the walls stand closer.
-            if (!Roads.Nearest(p, 16, RoadLayer.Tunnel, out t) || t.Distance > RoadConstants.TunnelHalf(t.Half) + RoadConstants.TunnelWallThick + (float.IsNaN(ReferenceY) ? 0 : TunnelRockReach)) return false;
-            if (!float.IsNaN(ReferenceY) && ReferenceY > t.RoadY + RoadConstants.TunnelCrown(t.Half) + 1f) return false;
+            if (!Roads.Nearest(p, 16, RoadLayer.Tunnel, out t)) return false;
+            t = TubeAtLevel(p, t);
+            if (t.Distance > RoadConstants.TunnelHalf(t.Half) + RoadConstants.TunnelWallThick + (float.IsNaN(ReferenceY) ? 0 : TunnelRockReach)) return false;
+            // Above the wall's top: no car stands that high in a tube (its base rides the floor), so it is on the ground over it. The crown + 1 m
+            // it was let a car on the thin cover over a portal's first metres (owner 2026-12-20, Tåsentunnelen: the ramp's loop 6 m over a street
+            // tube's floor, under its crown + 1) read the tube's floor and drop through the ground into it.
+            if (!float.IsNaN(ReferenceY) && ReferenceY > t.RoadY + (TubeRules ? RoadConstants.TunnelWall : RoadConstants.TunnelCrown(t.Half) + 1f)) return false;
+            // On a road on the ground (its flat band) a pass-over above the tube's road, at a level nearer the asker's than the tube's floor: on
+            // that road, beside or over the tube under the roof height the tube is drawn with (owner 2026-12-20, Tåsentunnelen: the exit ramp
+            // climbs past a street tube's portal and loops over its first metres 4.5 m over its floor; the car's wheels read the tube, it dropped
+            // into it, and the learner guide held it).
+            if (TubeRules && !float.IsNaN(ReferenceY) && Roads.Nearest(p, 16, RoadLayer.Ground, out var beside) && beside.Distance <= RoadConstants.FlatHalf(beside.Half)
+                && beside.RoadY - t.RoadY > RoadConstants.PassOver && math.abs(ReferenceY - beside.RoadY) < math.abs(ReferenceY - t.RoadY)) return false;
             return !(Roads.Nearest(p, t.Distance, RoadLayer.Ground, out var g) && g.Distance < t.Distance && math.abs(g.RoadY - t.RoadY) < RoadConstants.PassOver);
+        }
+
+        /// <summary>
+        /// The layered-ground rule (owner 2026-12-20: bridges, tunnels and bumps as general rules): an asker with a level (a car: <see cref="ReferenceY"/>)
+        /// stands on the surface under it whose road is nearest its own level - of the tubes whose plan covers the point (<see cref="TubeAtLevel"/>) and
+        /// a road on the ground whose flat band covers it (a pass-over, <see cref="InTunnel"/>) - and never in a tube above that tube's wall top.
+        /// Which surface it is cannot be decided once when the network is built: the same plan point has two floors (a ramp over its main tube, a
+        /// street over a portal), and only the asker's height tells them apart. What is built once is the data it reads: each segment's graded
+        /// level and layer (RoadGraph: ground, deck, tube), the tubes' pieces and rooms (TunnelMesh), and the props placed against them.
+        /// A/B switch (tests, previews): false gives the rule before 2026-12-20 (the nearest tube by the distance past its flat band, inside it up
+        /// to crown + 1 m whatever road runs over it).
+        /// </summary>
+        public static bool TubeRules = true;
+        /// <summary>Metres of centre-line distance one metre of level gap weighs (<see cref="TubeAtLevel"/>): a car stays on its own floor under the
+        /// other tube's line unless it is clearly on that one, so it never jumps up a step it drove beside.</summary>
+        public const float LevelWeight = 2f;
+
+        /// <summary>
+        /// At a split inside the mountain (owner 2026-12-20, Tåsentunnelen: the exit ramp to Bergrådveien climbs out of Ring 3's westbound tube,
+        /// its centre line 1–2 m from the main tube's while 1–5 m higher), the main tube ranked first by the distance past its wider flat band:
+        /// a car on the ramp read the main tube's floor, dropped onto it and ran into its north wall where the ramp leaves it, and stuck there.
+        /// For an asker with a level (<see cref="ReferenceY"/>) the other tube under the point wins when its centre-line distance plus the gap
+        /// between its road and the asker's height (× <see cref="LevelWeight"/>) is less than <paramref name="best"/>'s: the tube the car is on and in. NaN (a sign post, the
+        /// camera, a car being placed): <paramref name="best"/>, as before.
+        /// </summary>
+        public RoadHit TubeAtLevel(Utm33 p, in RoadHit best)
+        {
+            if (!TubeRules || float.IsNaN(ReferenceY) || !(Roads is ITubeLevels tl) || Roads.TunnelSegmentCount < 2) return best;
+            if (!tl.NearestTubeExcept(p, 16, best.Id, out var other) || other.Distance > RoadConstants.TunnelHalf(other.Half)) return best;
+            float Score(in RoadHit h) => (float)h.Distance + LevelWeight * math.abs(ReferenceY - (h.RoadY + RoadConstants.RoadLift));
+            return Score(other) < Score(best) ? other : best;
         }
 
         /// <summary>The tunnel floor at a lateral distance: the ribbon on the carriageway and shoulder, the carved terrace height out to the wall.</summary>

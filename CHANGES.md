@@ -5,6 +5,49 @@ _Updated 2026-12-20 (Unity: window rows by wall height, a window under the gable
 
 
 
+## 2026-12-20 (evening) — Unity: Tåsentunnelen drivable to the finish; no step where a bridge splits on its deck (Ring 3 Storoveien); pace-note arrow; every built route kept on the device
+
+- **Tåsentunnelen drivable to the finish** (owner 2026-12-20: "The tunnel is undrivable"; then "should be coded into a general
+  rule and applied when road network is built"). Six blockers along the reported route, each fixed as a general rule:
+  - **Layered ground** (`TileWorld.TubeRules`, `InTunnel` / `TubeAtLevel`): where two road levels share one plan point (a ramp
+    climbing out of the main tube, a ramp looping 4.5 m over a street tube, thin cover at a portal), the car stands on the
+    surface whose road is nearest its own level, and is never in a tube above that tube's wall top. Decided when the car asks
+    (only its height tells the floors apart); everything it reads is built once with the network.
+  - **Props of a street over a tube** (`TubeCover`, `GameController.PropInTunnel`, `LightPlacement`, `SpeedCameraPlacement`):
+    placed at the street's level, dropped when the foot is in a tube or off the street's ground (Tåsen: props on a tube floor
+    17 → 2, lights inside a tube 1 → 0). At build time.
+  - **No portal structure on another road** (`TunnelMesh.OnOtherRoad`, `PassesPortal`): collar walls and face sides are left
+    out where another road's carriageway runs through them (merging ramps, the other bore of a twin tunnel), never for the
+    tunnel's own onward road (68 of 195 portals around Tåsen, 75 of 231 around Smestad). At build time.
+  - **Road stubs** (`RoadStubs.IsStub`): a short access road is a dead end only if just one of its nodes joins another road;
+    the 55 m parking aisle the route takes off Nordbergveien (OSM 116215229) had been dropped, leaving a ditch. At build time.
+  Steered Editor drive of the reported route at 25 km/h: FINISHED, 0 collisions. Oslo survey with the rule on / off, car in a
+  tube reading another floor: Tåsen 16 / 173, Smestad 248 / 1599 (the rest not explained yet). EditMode +6 tests.
+
+- **No step where a bridge splits on its deck** (owner 2026-12-20: "Huge bump in road" on Ring 3 Storoveien, 59.93927,10.7824;
+  "The fixes carried out for bumps, bridges and tunnels should be coded into a general rule and applied when road network is
+  built"): bridge way 311606466 ends where the trunk and a slip road start, all three bridges; `RoadNetwork.DeckChain` joined
+  decks only where two ways meet, so each was graded alone (105.5 m against 108.9 m: a 3.3 m wall in ~5 m, the car stopped).
+  Rule, while the road network is built (`BuildSteps` → `DeckOf`): every deck at a split on the bridge (3+ bridge ways, nothing
+  else; 199 nationally) ends at one height, the highest of their own (`DeckSplit`, `SplitY`), and between two splits the lower
+  is raised to within 5 % of the chain's length of the higher (`SplitHeights`; heights only rise, so the order does not matter).
+  Storoveien's six ways: worst grade 57–72 % → ≤ 6 %, car step 3.74 m → 0.09 m; Nylandsveien (Oslo S) viaduct at one level
+  7.5–9.7 m over the tracks (was ~3 m), its approach 27044684 now up to 16.6 % (11.8 %); deck steps over 12 %, Oslo 8 km
+  249 → 229 (49 ways fixed, 4 new where a deck meets the ground road more steeply); crossing audit ROAD_ON_ROAD 139 → 112,
+  MISSING_SEP 26 → 23, PIER_ON_ROAD 7 → 8 (Kværnerveien), LOW_HEADROOM 18 → 19 (Sinsen ring ramps under Trondheimsveien:
+  the headroom check measures from natural ground). Editor drive at 70 km/h: through the split steady (before: 10–16 km/h up
+  a 4.9 m wall). `TunnelTests` +2 (both fail on 081bd78); tasks/test_spots.md. Open: at the northbound merge the right wheel
+  track drops off the deck edge (as before).
+- **Pace-note arrow** (owner 2026-12-20: "The textual direction finder should just show an arrow (hard left(-120 degrees), left(-90),
+  soft left(-45) and straight(0 degrees) and similarly to the right with a display of meters straight under arrow. Make sure it
+  does not come on top of menu items"): the box top right draws an arrow at ±45 / ±90 / ±120° (straight on while the next turn
+  is over 400 m away) with the metres under it (`UI/TurnArrow`, `HudFrame.NoteArrow`); the HUD buttons and the quick bar keep
+  clear of it on desktop and phone. Help, unity/README.
+- **Every built route kept on the device** (owner 2026-12-20: "Make sure routes etc are cached on local device when built. This
+  should be indicated in list"; chose "into MY ROUTES"): a route stage from map pins, a National Tourist Route or a shared link
+  goes into MY ROUTES once it is routed (its tourist route name or its two ends) and its 3D world downloads; the row shows the
+  download and the green ✓ when it is all on the device (`GameController.StageLine`). unity/README.
+
 ## 2026-12-20 — Unity: window rows by wall height; no street sign posts inside a tunnel under the street (Tåsentunnelen); seasons in the quick TIME bar; free drive after the finish; route name on the start screen; start-up log filters
 
 Released: unity-web published 2026-12-20 14:47 UTC (build 081bd78; rollback 22c6c02); live drive to a route's finish and on: 0 errors.

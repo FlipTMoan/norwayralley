@@ -372,10 +372,10 @@ namespace Rally.Gameplay
             world.PropColliders = new PropColliderPool();
             signs = new SignLayer(world.Root, world.PropColliders, (p, level) => world.HeightAtLevel(FloatingOrigin.ToWorldXZ(p), level));   // the ground the car drives on, at the post's road's level
             world.GroundChanged += signs.GroundChanged;   // the posts are checked where the ground changed
-            lights = new LightLayer(world.Root, world.PropColliders, p => world.HeightAt(FloatingOrigin.ToWorldXZ(p)), TunnelMaterial());
+            lights = new LightLayer(world.Root, world.PropColliders, PropHeight, TunnelMaterial());
             world.Lights = lights;
             CreateSpeedCameras();   // GameController.SpeedCameras.cs
-            trafficSignals = new SignalLayer(world.Root, world.PropColliders, p => world.HeightAt(FloatingOrigin.ToWorldXZ(p)), TunnelMaterial());
+            trafficSignals = new SignalLayer(world.Root, world.PropColliders, PropHeight, TunnelMaterial());
             world.Signals = trafficSignals;
             verges = new VergeLayer(world.Root, new TileVergeWorld(world, signs, lights));
             world.Trees.TileAdded += key => verges?.Invalidate(key.Bounds);   // the plants keep clear of the new trunks
@@ -873,10 +873,26 @@ namespace Rally.Gameplay
             }
         }
 
+        /// <summary>
+        /// A roadside prop's foot (street light, signal pole, speed camera) inside a road tunnel (TileWorld.TunnelAt): not where a street runs
+        /// over a shallow tube and the foot is the street's (TubeCover, owner 2026-12-20 Tåsentunnelen) and stands on the street's ground. Near a
+        /// portal the ground over the tube is cut open down to its road: a street light kept there stood on Tåsentunnelen's exit ramp.
+        /// </summary>
+        bool PropInTunnel(Utm33 p)
+        {
+            var xz = FloatingOrigin.ToWorldXZ(p);
+            if (!world.TunnelAt(xz, out _)) return false;
+            float level = TubeCover.PropLevel(roads, p);
+            return float.IsNaN(level) || math.abs(world.HeightAtLevel(xz, level) - level) > TubeCover.StreetGround;
+        }
+
+        /// <summary>A roadside prop's ground: the street's over a shallow tube (TubeCover), else TileWorld.HeightAt.</summary>
+        float PropHeight(Utm33 p) => world.HeightAtLevel(FloatingOrigin.ToWorldXZ(p), TubeCover.PropLevel(roads, p));
+
         /// <summary>The tile's NVDB street lights (and posts along lit stretches without registered points) beside its roads, never in a tunnel.</summary>
         void PlaceLights(TileKey key, LightSet set)
         {
-            var posts = LightPlacement.Place(set, roads, key.Bounds, p => world.TunnelAt(FloatingOrigin.ToWorldXZ(p), out _), out var st);
+            var posts = LightPlacement.Place(set, roads, key.Bounds, PropInTunnel, out var st);
             lights.SetTile(key, posts);
             roadside?.LightsChanged(key);   // no snow poles in lit streets
             RallyLog.Info($"overlay: {key} street lights: {st.Real} registered + {st.Filled} along lit stretches; skipped {st.NotOnMast} not on a mast, {st.OffRoad} away from the roads, {st.DeckOrTunnel} on a bridge or in a tunnel, {st.OnRoad} on a road");
@@ -885,7 +901,7 @@ namespace Rally.Gameplay
         /// <summary>The tile's NVDB traffic signals (plants whose centre is in the tile) beside its roads, never in a tunnel.</summary>
         void PlaceSignals(TileKey key, SignalSet set)
         {
-            var plants = SignalPlacement.Place(set, roads, key.Bounds, p => world.TunnelAt(FloatingOrigin.ToWorldXZ(p), out _), out var st);
+            var plants = SignalPlacement.Place(set, roads, key.Bounds, PropInTunnel, out var st);
             trafficSignals.SetTile(key, plants);
             if (overlays.TryGetValue(key, out var od)) od.SignalsDone = true;
             RallyLog.Info($"overlay: {key} traffic signals: {st.Plants} plants ({st.Dark} dark), {st.Poles} poles ({st.Synthesized} made up for plants without points); skipped {st.LaneOnly} lane-signal points/plants, {st.NoRoad} away from the roads, {st.InTunnel} in a tunnel, {st.OnRoad} on a road, {st.Skipped} plants with nothing drawn, {st.Stacked} points stacked at one placeholder spot");
@@ -1521,7 +1537,8 @@ namespace Rally.Gameplay
             car.GearboxChanged += auto => { autoShift = auto; Hud?.SetGearbox(auto); Say("GEARBOX: MANUAL — Q/E to shift, G for automatic", 3f); };
             car.Learner = learner ? learnerProbe ??= LearnerProbe : null;   // GameController.Learner.cs
             car.SetRoute(route);
-            car.MayStand = world.CarMayDrive;   // Place: a car started on a car road is never moved off one (GameController.StartHere.cs)
+            car.MayStand = world.CarMayDrive;
+            car.LevelAt = xz => StartSnap.Level(roads, FloatingOrigin.ToUtm(xz));   // a street over a tube: the street (GameController.StartHere.cs)   // Place: a car started on a car road is never moved off one (GameController.StartHere.cs)
             car.OnWaterEnter += p => world.Wake?.Add(new float2(p.x, p.z), 1f);
             tunnelShade = new TunnelShade(car.gameObject);
         }
@@ -1981,6 +1998,8 @@ namespace Rally.Gameplay
                     var t = turns[next];
                     hud.NoteKind = NoteText(t);
                     hud.NoteDistance = PaceNotes.RoundedDistance(t, q.S);
+                    // The arrow (owner 2026-12-20): the turn's, or straight on while the next turn is more than StraightBeforeM away.
+                    hud.NoteArrow = hud.NoteDistance > StraightBeforeM ? 0f : Rally.UI.TurnArrow.For((int)t.Severity, t.Angle > 0f);
                 }
                 else hud.NoteKind = "";
             }
@@ -1988,6 +2007,9 @@ namespace Rally.Gameplay
             hud.Status = StatusLine();
             Hud.Show(hud);
         }
+
+        /// <summary>The pace-note arrow points straight on until the next turn is this close (metres).</summary>
+        const int StraightBeforeM = 400;
 
         static readonly string[] NoteTexts =
         {
@@ -2347,11 +2369,11 @@ namespace Rally.Gameplay
             if (car != null && world != null)
             {
                 var old = car;
-                float2 keepXz = old.State.Pos.xz; float keepYaw = old.State.Yaw;
+                float2 keepXz = old.State.Pos.xz; float keepYaw = old.State.Yaw, keepY = old.State.Pos.y;
                 old.gameObject.SetActive(false);
                 Destroy(old.gameObject);
                 SpawnCar();
-                if (flow.Paused) car.ResetTo(keepXz, keepYaw);   // paused mid-drive: the new car takes the old one's place
+                if (flow.Paused) car.ResetTo(keepXz, keepYaw, keepY);   // paused mid-drive: the new car takes the old one's place
                 WireCamera();
                 if (session != null) { session.Kind = kindName; if (mySlot >= 0) OnSlot(mySlot); }
             }

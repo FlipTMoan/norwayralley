@@ -63,6 +63,8 @@ namespace Rally.World
         {
             var q = new double2(p.Position.E, p.Position.N);
             if (!roads.Nearest(p.Position, SearchRadius, RoadLayer.Any, out var hit)) return null;
+            // A camera of a street over a shallow tube (not one registered in the tunnel): the street's, not the tube's (TubeCover).
+            if (hit.Tunnel && !p.InTunnel && roads.Nearest(p.Position, SearchRadius, RoadLayer.Ground, out var g) && !float.IsNaN(TubeCover.Level(roads, p.Position, g, TubeCover.PropReach))) hit = g;
             double2 t = math.normalizesafe(hit.Tangent, new double2(1, 0)), left = new double2(-t.y, t.x);
             double side = math.dot(q - hit.Point, left);
             double2 travel;

@@ -788,7 +788,9 @@ Tests: `Tests/EditMode/Vehicle/EngineVoiceTests.cs`.
 ## Road arrow and finish gate
 
 The direction arrow lies on the road ahead of the car (`Runtime/Gameplay/RoadArrow.cs`; it replaced the small arrow in
-the pace-note box, which keeps the metres to the next turn and its kind, e.g. `100 HAIRPIN RIGHT`). It is a flat, unlit,
+the pace-note box: since 2026-12-20 an arrow at the turn's angle, soft 45°, 90° or hard 120° left or right, straight on while
+the next turn is over 400 m away, with the metres under it, `UI/TurnArrow`; on a phone it sits under the clock row, beside the
+HUD buttons, which keep clear of it). It is a flat, unlit,
 semi-transparent yellow arrow (shaft 8 m, head 4.5 m) whose tail is 15 m ahead at rest and up to 30 m at speed
 (`AheadFor`). The chase camera rides at least 1 m over the car's roof (`GameController.WireCamera`: 3.06 m for the
 Ford Ranger, whose 2.06 m roof hid the road for ~40 m from the 2.4 m camera; unchanged for the other cars), and the arrow
@@ -1454,7 +1456,9 @@ so GENERATE drives the route the other way. Arrowheads along the drawn stage lin
 way it is driven (one every ~90 screen pixels, re-placed on zoom and pan). The start screen also has
 SETTINGS (car, tyres, gearbox, sliding 0–3, time, the local cache …, saved in the browser). **MY ROUTES** (the first group of the CHOOSE
 ROUTE screen's route list): a route made from START and FINISH place names is kept when it is generated, a pin route with
-SAVE ROUTE; each row has ⇄ (drive it from its finish to its start: the row's "A → B" turns round; the
+SAVE ROUTE, and since 2026-12-20 every other route stage once it is built (map pins, a National Tourist Route, a shared link:
+under its tourist route name or its two ends; owner: "Make sure routes etc are cached on local device when built"), its 3D world
+downloaded and kept; each row has ⇄ (drive it from its finish to its start: the row's "A → B" turns round; the
 saved line is driven backwards, offline too), DRIVE, RENAME (≤ 60 characters, in the row) and DELETE (YES / NO in the row); a green ✓ before the name marks a route that is fully in the local cache (drives offline; 2026-12-11); a click on the row draws its saved line
 (`{ev:'route', action:'line', id}` → `BrowserDom.MapRouteLine` → `rallyMap.setRouteLine`; a dashed straight line between its
 ends until it comes, or when the cache lost it); it shows how much of

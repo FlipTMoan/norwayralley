@@ -88,6 +88,7 @@ namespace Rally.Editor
             tyreSurvey = Array.IndexOf(args, "-previewTyres") >= 0;   // PreviewTyres.cs
             asphaltSurvey = Array.IndexOf(args, "-previewAsphalt") >= 0;   // PreviewAsphalt.cs: asphalt continuous (2026-12-16)
             signSurvey = Array.IndexOf(args, "-previewSigns") >= 0;
+            if (signSurvey) Rally.Roads.TunnelMesh.Portals = new List<(double e, double n, float y, long way, long cutBy)>();   // PreviewSigns.LayerSurvey: the portals built
             Rally.Roads.Tunnels.NetworkTubes = Array.IndexOf(args, "-previewOldTubes") < 0;   // A/B: every tube way graded alone (before 2026-12-09)
             crossingRadius = Array.IndexOf(args, "-previewCrossings") >= 0 ? (float.TryParse(Arg(args, "-previewCrossings"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var cr) ? cr : 1200f) : 0f;
             signalSurvey = Array.IndexOf(args, "-previewSignals") >= 0; SignalPlacement.ByApproach = Array.IndexOf(args, "-previewSignalsOff") < 0;   // PreviewSignals.cs: one signal head per real one (2026-12-16)

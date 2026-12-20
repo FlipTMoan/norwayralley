@@ -121,7 +121,8 @@ namespace Rally.World
             var u = new Utm33(q.x, q.y);
             if (!roads.Nearest(u, reach, RoadLayer.Ground, out var hit)) { stats.OffRoad++; return null; }
             if ((roads.BridgeSegmentCount > 0 && roads.Nearest(u, hit.Distance, RoadLayer.Deck, out var deck) && deck.Distance < hit.Distance)
-                || (roads.TunnelSegmentCount > 0 && roads.Nearest(u, hit.Distance, RoadLayer.Tunnel, out var tube) && tube.Distance < hit.Distance))
+                || (roads.TunnelSegmentCount > 0 && roads.Nearest(u, hit.Distance, RoadLayer.Tunnel, out var tube) && tube.Distance < hit.Distance
+                    && float.IsNaN(TubeCover.Level(roads, u, hit, TubeCover.PropReach))))   // a street's light over a shallow tube stays (TubeCover)
             { stats.DeckOrTunnel++; return null; }
             double2 t = math.normalizesafe(hit.Tangent, new double2(1, 0)), left = new double2(-t.y, t.x), off = q - hit.Point;
             double side = math.dot(off, left);

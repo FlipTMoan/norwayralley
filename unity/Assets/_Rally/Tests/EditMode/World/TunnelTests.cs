@@ -623,6 +623,92 @@ namespace Rally.Tests.World
         }
 
         /// <summary>
+        /// Oslo, Ring 3 Storoveien at Sinsen (owner 2026-12-20: "Huge bump in road", tasks/test_spots.md): one bridge way ends where the
+        /// trunk and a slip road both start, all three on the bridge. Graded way by way, the deck over the road under it was lifted for
+        /// headroom and the trunk beyond came down to the ground at the shared node: the car met a 70 % ramp in the last metres. Every deck
+        /// at a split on the bridge ends at the split's one height (the highest of their own ends, RoadNetwork.DeckSplit).
+        /// </summary>
+        [Test]
+        public void BridgeSplittingOnTheDeck_OverARoad_NoStepThroughTheSplit_BranchStartsAtTheDeck()
+        {
+            Func<double, double, float> flat = (e, n) => 100f;
+            var under = new RoadWay { Id = 10 }; under.Tags["highway"] = "trunk_link";
+            for (double e = RoadE - 300; e <= RoadE + 300; e += 10) under.Nodes.Add(new Utm33(e + 3, 1000));
+            var south = Way(11, 600, 960, highway: "trunk"); var north = Way(15, 1040, 1400, highway: "trunk");
+            var b1 = Way(12, 960, 990, highway: "trunk"); var b2 = Way(13, 990, 1010, highway: "trunk"); var b3 = Way(14, 1010, 1040, highway: "trunk");
+            // The slip road leaves the split 20° to the east, on the bridge for 80 m, then on the ground.
+            double2 dir = new double2(math.sin(math.radians(20)), math.cos(math.radians(20)));
+            var link = new RoadWay { Id = 16 }; link.Tags["highway"] = "trunk_link";
+            for (double d = 0; d <= 80 + 1e-6; d += 10) link.Nodes.Add(new Utm33(RoadE + dir.x * d, 1010 + dir.y * d));
+            var linkOn = new RoadWay { Id = 17 }; linkOn.Tags["highway"] = "trunk_link";
+            for (double d = 80; d <= 380 + 1e-6; d += 10) linkOn.Nodes.Add(new Utm33(RoadE + dir.x * d, 1010 + dir.y * d));
+            foreach (var b in new[] { b1, b2, b3, link }) { b.Tags["bridge"] = "yes"; b.Tags["layer"] = "1"; }
+            var (world, graph, lines, _) = MakeWorld(flat, under, south, b1, b2, b3, north, link, linkOn);
+            try
+            {
+                Assert.IsTrue(graph.Nearest(new Utm33(RoadE, 1000), 3, RoadLayer.Deck, out var deck) && deck.Id == 13, "the deck way over the ramp");
+                Assert.Greater(deck.RoadY - 100, RoadConstants.PassOver, "the deck passes over the ramp");
+                float prev = float.NaN;
+                for (double n = 961; n <= 1039; n += 1)
+                {
+                    Assert.IsTrue(graph.Nearest(new Utm33(RoadE, n), 1.5, RoadLayer.Deck, out var d), $"the deck at N {n}");
+                    if (!float.IsNaN(prev)) Assert.Less(math.abs(d.RoadY - prev), 0.3f, $"no step along the deck at N {n} (way {d.Id}): {prev:0.00} -> {d.RoadY:0.00}");
+                    prev = d.RoadY;
+                }
+                float split = lines.Find(l => l.Id == 13).Samples[^1].RoadY;
+                Assert.AreEqual(split, lines.Find(l => l.Id == 14).Samples[0].RoadY, 0.05f, "the trunk goes on from the deck's end");
+                var ls = lines.Find(l => l.Id == 16).Samples;
+                Assert.AreEqual(split, ls[0].RoadY, 0.05f, "the slip road starts at the deck's height");
+                for (int i = 1; i < ls.Count; i++)
+                {
+                    float ds = math.max(0.1f, ls[i].S - ls[i - 1].S);
+                    // At the split it runs on level with the deck; further on it comes down to the ground at its far end (an 80 m deck).
+                    Assert.Less(math.abs(ls[i].RoadY - ls[i - 1].RoadY) / ds, ls[i].S <= 20 ? 0.08f : 0.15f, $"the slip road's deck has no ramp at {ls[i].S:0.0} m: {ls[i - 1].RoadY:0.00} -> {ls[i].RoadY:0.00}");
+                }
+            }
+            finally { world.Dispose(); }
+        }
+
+        /// <summary>
+        /// Oslo, Nylandsveien over the tracks at Oslo S (2026-12-20, found surveying the Storoveien report): two splits on the bridge
+        /// 8 m apart, the first at the end of a deck lifted over a road, the second where only low decks meet. Each split at its own
+        /// highest deck end put them 4–6 m apart: the 8 m deck between them was a ramp. A lower split is raised to within
+        /// <see cref="RoadNetwork.SplitGrade"/> of a higher one along the decks between them.
+        /// </summary>
+        [Test]
+        public void TwoSplitsOnTheBridgeCloseTogether_TheShortDeckBetweenThemIsNoRamp()
+        {
+            Func<double, double, float> flat = (e, n) => 100f;
+            var under = new RoadWay { Id = 10 }; under.Tags["highway"] = "trunk_link";
+            for (double e = RoadE - 300; e <= RoadE + 300; e += 10) under.Nodes.Add(new Utm33(e + 3, 1000));
+            var south = Way(11, 600, 960, highway: "trunk"); var north = Way(15, 1100, 1400, highway: "trunk");
+            var b1 = Way(12, 960, 1010, highway: "trunk"); var b2 = Way(13, 1010, 1018, highway: "trunk", step: 8); var b3 = Way(14, 1018, 1100, highway: "trunk");
+            RoadWay Slip(long id, double n0, double side, double from, double to)
+            {
+                var w = new RoadWay { Id = id }; w.Tags["highway"] = "trunk_link";
+                double2 dir = new double2(side * math.sin(math.radians(20)), math.cos(math.radians(20)));
+                for (double d = from; d <= to + 1e-6; d += 10) w.Nodes.Add(new Utm33(RoadE + dir.x * d, n0 + dir.y * d));
+                return w;
+            }
+            var s1 = Slip(16, 1010, 1, 0, 80); var s1On = Slip(17, 1010, 1, 80, 380);
+            var s2 = Slip(18, 1018, -1, 0, 80); var s2On = Slip(19, 1018, -1, 80, 380);
+            foreach (var b in new[] { b1, b2, b3, s1, s2 }) { b.Tags["bridge"] = "yes"; b.Tags["layer"] = "1"; }
+            var (world, graph, lines, _) = MakeWorld(flat, under, south, b1, b2, b3, north, s1, s1On, s2, s2On);
+            try
+            {
+                Assert.IsTrue(graph.Nearest(new Utm33(RoadE, 1000), 3, RoadLayer.Deck, out var deck) && deck.Id == 12, "the deck over the ramp");
+                Assert.Greater(deck.RoadY - 100, RoadConstants.PassOver, "the deck passes over the ramp");
+                float y1 = lines.Find(l => l.Id == 13).Samples[0].RoadY, y2 = lines.Find(l => l.Id == 13).Samples[^1].RoadY;
+                Assert.Less(math.abs(y1 - y2), 8 * 0.08f, $"the 8 m deck between the splits: {y1:0.00} -> {y2:0.00}");
+                Assert.AreEqual(y1, lines.Find(l => l.Id == 12).Samples[^1].RoadY, 0.05f, "the deck over the ramp ends at the first split");
+                Assert.AreEqual(y1, lines.Find(l => l.Id == 16).Samples[0].RoadY, 0.05f, "the first slip road starts there too");
+                Assert.AreEqual(y2, lines.Find(l => l.Id == 14).Samples[0].RoadY, 0.05f, "the deck beyond starts at the second split");
+                Assert.AreEqual(y2, lines.Find(l => l.Id == 18).Samples[0].RoadY, 0.05f, "the second slip road starts there too");
+            }
+            finally { world.Dispose(); }
+        }
+
+        /// <summary>
         /// Lillehammer, a service road under the E6 (owner 2026-12-15: "a problem with the pipe under the road"): the tube's roof is set
         /// <see cref="Tunnels.UnderpassRoof"/> under the E6's natural ground, but the E6 is a smooth trunk that runs 1.5 m under a short
         /// hump of its ground there, and the crown stood through the carriageway. The road over the tube keeps over the crown.
@@ -968,6 +1054,59 @@ namespace Rally.Tests.World
                 Assert.Greater(cap, 0, "a face across the step, facing the wider tube, where its wall meets the narrower one");
             }
             finally { UnityEngine.Object.DestroyImmediate(draw); UnityEngine.Object.DestroyImmediate(solid); }
+        }
+
+        /// <summary>
+        /// Tåsentunnelen (owner 2026-12-20): the exit ramp up to Bergrådveien passes 5 m from a street tube's portal, 4 m over its floor,
+        /// and the portal face's side stood on the ramp's carriageway: the car stuck on it. A portal's collar wall and face side over
+        /// another road's carriageway are left out (no structures on roads); the other side's stay. The tube's own road going on out of the portal as
+        /// another OSM way, even wider than the tube, cuts nothing.
+        /// </summary>
+        [Test]
+        public void APortalsFaceSideOverAnotherRoadIsLeftOut()
+        {
+            FloatingOrigin.Set(new Utm33(0, 0));
+            var tube = new RoadPolyline { Id = 7, Name = "t", Kind = "primary", Lanes = LaneSpec.OfWidth(6f), Paved = true, WayLength = 1000, Samples = new List<RoadSample>() };
+            for (double n = 1000; n <= 1100; n += 5)
+                tube.Samples.Add(new RoadSample { P = new double2(RoadE, n), RoadY = 50, S = (float)(n - 1000), Tunnel = true, Portal = n == 1000, Depth = 20 });
+            tube.Length = 100;
+            float W = RoadConstants.TunnelHalf(tube.Lanes.Half), sideLat = W + TunnelMesh.FaceWidth / 2;
+            var ramp = new RoadPolyline { Id = 8, Name = "r", Kind = "primary_link", Lanes = LaneSpec.OfWidth(6f), Paved = true, WayLength = 200, Samples = new List<RoadSample>() };
+            for (double n = 900; n <= 1100; n += 5)
+                ramp.Samples.Add(new RoadSample { P = new double2(RoadE + sideLat, n), RoadY = 54, S = (float)(n - 900) });
+            ramp.Length = 200;
+            int Near(Mesh m, int side)
+            {
+                int c = 0;
+                foreach (var v in m.vertices)
+                {
+                    float lat = (v.x - (float)RoadE) * side;
+                    if (v.z < 999f && v.z > 996f && lat > W - 0.2f && lat < W + TunnelMesh.FaceWidth + 0.2f) c++;   // south of the portal, past the 0.3 m overlap of the first wall piece
+                }
+                return c;
+            }
+            var origin = new Utm33(0, 0);
+            var d0 = TunnelMesh.Build(new List<RoadPolyline> { tube }, origin, _ => 0f, out var s0);
+            var d1 = TunnelMesh.Build(new List<RoadPolyline> { tube, ramp }, origin, _ => 0f, out var s1);
+            // The tube's own road going on out of the portal as another OSM way, wider than the tube (a way split at the portal node).
+            var onward = new RoadPolyline { Id = 9, Name = "t", Kind = "primary", Lanes = LaneSpec.OfWidth(14f), Paved = true, WayLength = 100, Samples = new List<RoadSample>() };
+            for (double n = 1000; n >= 900; n -= 5) onward.Samples.Add(new RoadSample { P = new double2(RoadE, n), RoadY = 50, S = (float)(1000 - n) });
+            onward.Length = 100;
+            Assert.Greater(RoadConstants.FlatHalf(onward.Lanes.Half), W, "the fixture's onward road is wider than the tube");
+            var d2 = TunnelMesh.Build(new List<RoadPolyline> { tube, onward }, origin, _ => 0f, out var s2);
+            try
+            {
+                Assert.Greater(Near(s0, 1), 0, "without the ramp: the face side and collar wall stand east of the portal");
+                Assert.AreEqual(0, Near(s1, 1), "on the ramp's carriageway: no solid");
+                Assert.AreEqual(Near(s0, -1), Near(s1, -1), "the west side stays");
+                Assert.AreEqual(Near(s0, 1), Near(s2, 1), "the tube's own road going on as another, wider way cuts nothing (east)");
+                Assert.AreEqual(Near(s0, -1), Near(s2, -1), "nor west");
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(d0); UnityEngine.Object.DestroyImmediate(s0); UnityEngine.Object.DestroyImmediate(d1); UnityEngine.Object.DestroyImmediate(s1);
+                UnityEngine.Object.DestroyImmediate(d2); UnityEngine.Object.DestroyImmediate(s2);
+            }
         }
     }
 }

@@ -180,10 +180,14 @@ namespace Rally.Vehicle
 
         /* ---------------- reset (car.js:739) ---------------- */
 
-        /// <summary>car.js:739 reset(pose): stop the car on the ground at a pose. Keeps the sliding mode, auto box and damage.</summary>
-        public static void Reset(ref CarState s, in CarSpec spec, IGround ground, float2 xz, float yaw)
+        /// <summary>
+        /// car.js:739 reset(pose): stop the car on the ground at a pose. Keeps the sliding mode, auto box and damage. <paramref name="level"/>:
+        /// the height of the road it stands on, for a layered ground (a street over a shallow tube, owner 2026-12-20 Tåsentunnelen: the
+        /// street, not the tube floor under it); NaN: the ground's own answer (inside a tube's plan its floor, else the top surface).
+        /// </summary>
+        public static void Reset(ref CarState s, in CarSpec spec, IGround ground, float2 xz, float yaw, float level = float.NaN)
         {
-            s.Pos = new float3(xz.x, ground.HeightAt(xz), xz.y);
+            s.Pos = new float3(xz.x, HeightAtLevel(ground, xz, level), xz.y);
             s.Resets++;
             s.Vel = float2.zero;
             s.GroundVy = 0f;
@@ -222,6 +226,16 @@ namespace Rally.Vehicle
             s.WaterDepth = 0f;
             s.SunkTime = 0f;
             s.WheelSlip = 0f;
+        }
+
+        /// <summary>The ground height at <paramref name="xz"/> as seen from a car at <paramref name="level"/> (NaN: the ground's own answer).</summary>
+        public static float HeightAtLevel(IGround ground, float2 xz, float level)
+        {
+            if (float.IsNaN(level) || !(ground is ILayeredGround layered)) return ground.HeightAt(xz);
+            float was = layered.ReferenceY;
+            layered.ReferenceY = level + 1f;
+            try { return ground.HeightAt(xz); }
+            finally { layered.ReferenceY = was; }
         }
 
         /// <summary>car.js:731 setRoute / reset(): the route's start pose, or the origin without one.</summary>

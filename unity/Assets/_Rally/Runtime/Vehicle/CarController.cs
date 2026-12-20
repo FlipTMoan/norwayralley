@@ -120,6 +120,11 @@ namespace Rally.Vehicle
         /// never moves a car that was placed on such ground onto ground that is not (owner 2026-12-14: start on the road, clear of houses).
         /// </summary>
         [System.NonSerialized] public Func<float2, bool> MayStand;
+        /// <summary>
+        /// The height of the road a car put at a point stands on (GameController: <c>StartSnap.Level</c>): a street running over a tube, not
+        /// the tube floor (owner 2026-12-20, Tåsentunnelen); NaN or unset: the ground's own answer.
+        /// </summary>
+        [System.NonSerialized] public Func<float2, float> LevelAt;
         readonly LearnerGuide guide = new LearnerGuide();
         /// <summary>The learner guide's state (armed, its pull, the kerb's holds), for the debug window.</summary>
         public LearnerGuide Guide => guide;
@@ -174,13 +179,19 @@ namespace Rally.Vehicle
         {
             Route = route;
             guide.Disarm();   // learner mode: on again once the car stands on a road
-            if (Ground != null) { CarSim.Reset(ref state, Spec, Ground, route); Place(); ApplyPose(); }
+            if (Ground == null) return;
+            if (route != null) { var p = route.StartPose(); CarSim.Reset(ref state, Spec, Ground, p.XZ, p.Yaw, LevelAt?.Invoke(p.XZ) ?? float.NaN); }
+            else CarSim.Reset(ref state, Spec, Ground, route);
+            Place(); ApplyPose();
         }
 
-        public void ResetTo(float2 xz, float yaw)
+        public void ResetTo(float2 xz, float yaw) => ResetTo(xz, yaw, LevelAt?.Invoke(xz) ?? float.NaN);
+
+        /// <summary>The car stopped at a pose on the road at <paramref name="level"/> (NaN: the ground's own answer; see <see cref="CarSim.Reset(ref CarState, in CarSpec, IGround, float2, float, float)"/>).</summary>
+        public void ResetTo(float2 xz, float yaw, float level)
         {
             guide.Disarm();
-            CarSim.Reset(ref state, Spec, Ground, xz, yaw);
+            CarSim.Reset(ref state, Spec, Ground, xz, yaw, level);
             Place();
             ApplyPose();
         }
@@ -481,6 +492,7 @@ namespace Rally.Vehicle
             (Ground as ISolidGround)?.RefreshColliders(state.Pos);
             Physics.SyncTransforms();
             var start = state.Pos.xz; float yaw = state.Yaw;
+            float level = state.Pos.y;   // the level the car was put at: a free spot nearby on the same road, not the tube under it
             if (IsFree(start, yaw)) return;
             var along = CarSim.Forward(yaw);
             bool follow = false; float side = 0f, turn = 0f;
@@ -510,7 +522,7 @@ namespace Rally.Vehicle
                 }
                 if (fwd) { ahead = p; aheadDir = dir; } else { back = p; backDir = dir; }
                 if (!Ground.IsLoaded(p) || (keepOn && !MayStand(p)) || !IsFree(p, y)) continue;
-                CarSim.Reset(ref state, Spec, Ground, p, y);
+                CarSim.Reset(ref state, Spec, Ground, p, y, level);
                 placedResets = state.Resets;
                 diag.Placed(start, p);
                 return;

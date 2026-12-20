@@ -34,9 +34,11 @@ namespace Rally.Tests.World
             data.Ways.Add(Way(6, "residential", (400, 100), (400, 130)));         // a short dead-end street: stays (not an access)
             data.Ways.Add(Way(7, "service", (500, 500), (520, 500)));             // alone: out
             data.Ways.Add(Way(8, "service", (5990, 100), (6030, 100)));           // crosses the region's edge: not judged
+            data.Ways.Add(Way(9, "service", (100, 100), (125, 100), (130, 125)));  // 50 m aisle off the street, a dead end, but 10 starts from its middle: stays
+            data.Ways.Add(Way(10, "service", (125, 100), (125, 300)));             // the 200 m car-park road it leads to: stays
             var kept = new List<long>();
             foreach (var w in RoadStubs.Prune(data, Region).Ways) kept.Add(w.Id);
-            CollectionAssert.AreEqual(new long[] { 1, 3, 4, 5, 6, 8 }, kept);
+            CollectionAssert.AreEqual(new long[] { 1, 3, 4, 5, 6, 8, 9, 10 }, kept);
         }
 
         [Test]

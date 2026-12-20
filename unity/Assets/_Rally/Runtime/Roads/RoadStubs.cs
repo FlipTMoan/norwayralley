@@ -6,8 +6,8 @@ using Unity.Mathematics;
 namespace Rally.Roads
 {
     /// <summary>
-    /// Short dead-end accesses left out of the road network: a service road or track under <see cref="MaxLength"/> m with an end
-    /// no other road meets (a driveway, a parking aisle, a field entrance). Drawn, they were stubs leading nowhere, the more so
+    /// Short dead-end accesses left out of the road network: a service road or track under <see cref="MaxLength"/> m that only one of its
+    /// nodes joins to another road (a driveway, a parking aisle, a field entrance). Drawn, they were stubs leading nowhere, the more so
     /// where the houses they serve had not loaded (owner 2026-12-06: "such small stubs of a road may be better removed").
     /// Only ways whose nodes all lie in <c>complete</c> are judged: there the answer holds every way meeting them.
     /// </summary>
@@ -55,6 +55,10 @@ namespace Rally.Roads
             long a = RoadGraph.NodeKey(w.Nodes[0]), z = RoadGraph.NodeKey(w.Nodes[w.Nodes.Count - 1]);
             if (a == z) return false;                                   // a loop
             if (count[a] > 1 && count[z] > 1) return false;              // joined at both ends
+            // Joined at an end and again along it: the link to the road branching there, not a dead end (owner 2026-12-20, Tåsen, Oslo: the 55 m
+            // aisle off Nordbergveien that the longer car-park road starts from mid-way was left out, and OSRM's route turned into a ditch).
+            int joined = 0;
+            foreach (var p in w.Nodes) if (count[RoadGraph.NodeKey(p)] > 1 && ++joined > 1) return false;
             double length = 0;
             for (int i = 0; i < w.Nodes.Count; i++)
             {

@@ -10,6 +10,7 @@ namespace Rally.UI
         public bool Manual;              // manual gearbox: the gear reads "3 M" so a box left in manual is never a mystery
         public float StageTime, PenaltyTime;
         public float DistanceLeft;       // m to the finish (free drive: 0)
+        public float NoteArrow;          // the arrow, degrees: ±45 / ±90 / ±120, 0 straight on, negative left (UI/TurnArrow, owner 2026-12-20)
         public string NoteKind;          // "EASY LEFT", "HAIRPIN RIGHT", "CAUTION", "" (PaceNotes)
         public int NoteDistance;         // m in 50 m steps, 0 = now
         public string Surface;           // ASPHALT / GRAVEL / OFF ROAD / WATER

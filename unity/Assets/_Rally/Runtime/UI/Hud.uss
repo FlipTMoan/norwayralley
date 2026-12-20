@@ -6,9 +6,12 @@
 .penalty { font-size: 18px; color: rgb(255, 80, 60); margin-left: 12px; }
 .redFlash { position: absolute; left: 0; top: 0; right: 0; bottom: 0; background-color: rgba(255, 30, 20, 0.45); opacity: 0; }
 .dist { font-size: 14px; margin-left: 20px; margin-top: 10px; }
-.turnBox { position: absolute; top: 20px; right: 20px; flex-direction: row; align-items: center; padding: 10px 18px; background-color: rgba(0, 0, 0, 0.55); border-radius: 8px; }
-.noteDist { font-size: 36px; }
-.noteKind { font-size: 13px; margin-left: 14px; }
+.turnBox { position: absolute; top: 20px; right: 20px; flex-direction: column; align-items: center; padding: 6px 10px 4px 10px; background-color: rgba(0, 0, 0, 0.55); border-radius: 8px; min-width: 76px; }
+.turnArrow { width: 52px; height: 52px; }   /* the pace note's arrow (UI/TurnArrow), the metres under it */
+.noteDist { font-size: 20px; margin: 0; padding: 0; -unity-text-align: middle-center; }
+.narrow .turnBox { top: 50px; right: 12px; min-width: 64px; padding: 4px 8px 2px 8px; }
+.narrow .turnArrow { width: 42px; height: 42px; }
+.narrow .noteDist { font-size: 16px; }
 .bottom { position: absolute; bottom: 16px; left: 16px; right: 16px; flex-direction: row; align-items: flex-end; }
 .dial { flex-direction: row; align-items: flex-end; }
 .speed { font-size: 48px; }
@@ -79,13 +82,13 @@
 /* In-game log window (LogWindow.cs): F2 or the LOG button. Drawn after the start screen so it stays on top. */
 /* Top buttons (MENU, MAP, ?) and the minimised log bar in one row; under the clock on narrow screens, top-left on the start screen. */
 .hudButtons { position: absolute; top: 12px; left: 230px; flex-direction: row; align-items: center; }
-.narrow .hudButtons { top: 50px; left: 12px; right: 12px; }
+.narrow .hudButtons { top: 50px; left: 12px; right: 92px; }   /* right: room for the pace-note arrow (.narrow .turnBox) */
 .menu .hudButtons { top: 12px; left: 12px; }
 .menu .drivingHud { display: none; }
 .quickBar { position: absolute; top: 44px; left: 230px; flex-direction: row; flex-wrap: wrap; align-items: center; display: none;
-    padding: 4px 6px; background-color: rgba(0, 0, 0, 0.7); border-radius: 4px; max-width: 760px; }
+    padding: 4px 6px; background-color: rgba(0, 0, 0, 0.7); border-radius: 4px; max-width: 760px; right: 116px; }   /* right: never over the pace-note arrow */
 .quickBar.open { display: flex; }
-.narrow .quickBar { top: 112px; left: 12px; right: 12px; }   /* under the clock and the LEARNER badge */
+.narrow .quickBar { top: 132px; left: 12px; right: 12px; }   /* under the clock, the LEARNER badge and the pace-note arrow */   /* under the clock and the LEARNER badge */
 .narrow .quickTitle { display: none; }
 .menu .quickBar { display: none; }
 .quickTitle { font-size: 10px; color: rgb(200, 200, 200); margin: 0 8px 0 2px; -unity-font-style: bold; }
