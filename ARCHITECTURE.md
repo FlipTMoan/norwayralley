@@ -1290,7 +1290,8 @@ confidence; ~4.4 B a building). `BundleSource.OverpassFeatures` puts it on the b
 lists the layer (`BundleSource.MeasuredBuildings`); `MeasuredRoof` reads it. Height priority: measured (confidence ≥ 1) → OSM
 `height` → `building:levels` → the style's guess; a confident roof sets the shape (flat, gable, hip, shed), the pitch and whether
 the ridge runs along or across the long axis, and a measured hip or shed on a box is drawn as one. Window rows (owner 2026-12-17):
-`Facades.StoreyM` gives every house a storey height ≥ 3 m so that no face shows more than floor(height / 3 m) rows (`-previewWindows`).
+`Facades.StoreyM` splits the wall into ceil((h − 1) / 3) storeys (owner 2026-12-20: over 4 m a second row; Rally/House scales windows
+down where a storey is under 2.4 m) and a gable end adds one window under its apex where it fits (`-previewWindows`).
 
 ```mermaid
 flowchart LR
@@ -1587,6 +1588,8 @@ flowchart LR
     MENU[MENU button] -->|MenuClicked| BTM
     BTM -->|map open: close it; help open: close it| BTM
     BTM -->|Countdown / Racing / Finished| TM[ToMenu: ResetToStart + flow.ToMenu → Intro]
+    FIN2[route finish: flow.Finish, then ContinueFree] -->|free drive on from the car,<br/>the stage put aside| FD[Racing, FreeDrive]
+    FD -->|R: ResetToStart restores the stage| CD
     TM --> SS
     SS -->|CHOOSE ROUTE, SETTINGS, SHARE, HELP, rooms| GC[GameController]
     GC -->|START ENGINE| CD[Countdown on the same stage]

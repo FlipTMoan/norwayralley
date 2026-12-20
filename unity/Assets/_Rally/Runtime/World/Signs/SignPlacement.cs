@@ -24,6 +24,9 @@ namespace Rally.World
         public readonly List<PostPlate> Plates = new List<PostPlate>();
         /// <summary>Unit road tangent at the post (the plates of a wide sign span across it on two posts).</summary>
         public double2 RoadTangent;
+        /// <summary>The graded height of the road the post stands by (no lift; NaN: unknown): the post stands at that road's level, on the
+        /// ground over a tube or under a bridge deck when its road is the one on the ground (SignLayer, TileWorld.HeightAtLevel).</summary>
+        public float Level = float.NaN;
     }
 
     /// <summary>
@@ -52,6 +55,13 @@ namespace Rally.World
         /// 6 m apart, pushed 6.8 m off the nearest one, stood in the middle of the other lane — no island is drawn there).
         /// </summary>
         public const double OnOtherRoad = 0.25;
+
+        /// <summary>
+        /// Where another road leaves no room for a post (<see cref="OnOtherRoad"/>): its flat band less that margin; a tube's whole room out to
+        /// its walls (owner 2026-12-20, Tåsentunnelen: the two one-way tubes 8–10 m apart overlap and are one room with no wall between
+        /// them, and a tunnel sign's post set back into one tube's wall stood on the floor of the other, where the car stuck).
+        /// </summary>
+        static double OtherRoadBand(in RoadHit r) => r.Tunnel ? RoadConstants.TunnelHalf(r.Half) : RoadConstants.FlatHalf(r.Half) - OnOtherRoad;
         /// <summary>A made-up speed-limit plate is not put where a real one stands within this distance.</summary>
         public const double SpeedSignSuppress = 40;
 
@@ -131,7 +141,7 @@ namespace Rally.World
                 if (++done % PlatesPerStep == 0) { result.Skipped = skipped; result.OffRoad = offRoad; yield return null; }
                 var d = design(p);
                 if (d == null) { skipped++; continue; }
-                if (!roads.Nearest(p.Position, SearchRadius, out var hit)) { offRoad++; continue; }
+                if (!RoadOf(roads, p, out var hit)) { offRoad++; continue; }
                 double2 q = new double2(p.Position.E, p.Position.N), t = math.normalizesafe(hit.Tangent, new double2(1, 0));
                 double2 off = q - hit.Point;
                 double2 left = new double2(-t.y, t.x);
@@ -160,7 +170,7 @@ namespace Rally.World
                     double dist = math.clamp(math.abs(side), min, min + MaxSetback);
                     var foot = hit.Point + t * math.dot(off, t);
                     var at = new Utm33(foot.x + outward.x * dist, foot.y + outward.y * dist);
-                    if (roads.Nearest(at, RoadConstants.FlatHalf(hit.Half) + MaxSetback, out var under) && under.Distance < RoadConstants.FlatHalf(under.Half) - OnOtherRoad
+                    if (roads.Nearest(at, RoadConstants.FlatHalf(hit.Half) + MaxSetback, out var under) && under.Distance < OtherRoadBand(under)
                         && math.abs(under.RoadY - hit.RoadY) < RoadConstants.PassOver) { skipped++; continue; }   // not a road over or under it
                     var (sx, sy) = CellOf(at);
                     for (long dy = -1; dy <= 1 && post == null; dy++)
@@ -170,7 +180,7 @@ namespace Rally.World
                                     if (math.distance(new double2(o.Position.E, o.Position.N), new double2(at.E, at.N)) < SamePost) { post = o; break; }
                     if (post == null)
                     {
-                        post = new SignPost { Id = p.Id, Position = at, RoadTangent = t };
+                        post = new SignPost { Id = p.Id, Position = at, RoadTangent = t, Level = hit.RoadY };
                         posts.Add(post);
                         if (!standing.TryGetValue((sx, sy), out var own)) standing[(sx, sy)] = own = new List<SignPost>();
                         own.Add(post);
@@ -191,6 +201,34 @@ namespace Rally.World
             result.Posts = posts; result.Skipped = skipped; result.OffRoad = offRoad;
         }
 
+        /// <summary>How far (m) an NVDB plate can stand off where its road's posts go (the OSM line off the real road): <see cref="RoadOf"/>.</summary>
+        public const double LineSlack = 2;
+
+        /// <summary>A plate height at or below this is NVDB's "not measured" (-99999 in its geometry): no height.</summary>
+        public const double MissingHeight = -9999;
+
+        /// <summary>
+        /// The road a plate belongs to where a tube runs under a road on the ground (owner 2026-12-20, Tåsentunnelen, Ring 3, Oslo:
+        /// Bergrådveien and Kaj Munks vei run over the shallow tube; their plates took the tube as their road, or the tube's own plates
+        /// took the street, and posts stood in the tube at its shoulder, where the car stuck). The nearest road within
+        /// <see cref="SearchRadius"/>, unless the other layer's road has its posts there too (<see cref="PostsReach"/>): then the tube when
+        /// the plate's NVDB height puts it more than <see cref="RoadConstants.PassOver"/> under the road on the ground (an emergency exit
+        /// sign, a phone), else the road on the ground (most street plates have no height).
+        /// </summary>
+        public static bool RoadOf(IRoadQuery roads, SignPlate p, out RoadHit hit)
+        {
+            if (!roads.Nearest(p.Position, SearchRadius, out hit)) return false;
+            if (roads.TunnelSegmentCount == 0 || hit.Bridge) return true;
+            RoadHit ground, tube;
+            if (hit.Tunnel) { tube = hit; if (!roads.Nearest(p.Position, SearchRadius, RoadLayer.Ground, out ground) || !PostsReach(ground)) return true; }
+            else { ground = hit; if (!roads.Nearest(p.Position, SearchRadius, RoadLayer.Tunnel, out tube) || !PostsReach(tube)) return true; }
+            hit = p.Height > MissingHeight && p.Height < ground.RoadY - RoadConstants.PassOver ? tube : ground;
+            return true;
+        }
+
+        /// <summary>A plate stands where <paramref name="r"/>'s posts go: within its flat band + <see cref="PostSetback"/> + <see cref="MaxSetback"/> + <see cref="LineSlack"/>.</summary>
+        static bool PostsReach(in RoadHit r) => r.Distance <= RoadConstants.FlatHalf(r.Half) + PostSetback + MaxSetback + LineSlack;
+
         /// <summary>A plate's edge keeps this far from the flat band of the road beside it.</summary>
         public const double PlateClear = 0.4;
 
@@ -205,6 +243,9 @@ namespace Rally.World
             foreach (var pp in post.Plates)
                 reach = math.max(reach, pp.Design.WidthMm / 2000.0 * math.abs(math.dot(math.normalizesafe(pp.Face), post.RoadTangent)));
             if (reach + PlateClear <= PostSetback || !roads.Nearest(post.Position, SearchRadius, out var hit)) return;
+            // The post's own road at its level: a street's post over a tube moves off the street, not off the tube under it.
+            if (!float.IsNaN(post.Level) && math.abs(hit.RoadY - post.Level) >= RoadConstants.PassOver
+                && roads.Nearest(post.Position, SearchRadius, RoadLayer.Ground, out var ground) && math.abs(ground.RoadY - post.Level) < RoadConstants.PassOver) hit = ground;
             double2 q = new double2(post.Position.E, post.Position.N), off = q - hit.Point;
             double gap = math.length(off) - RoadConstants.FlatHalf(hit.Half), need = reach + PlateClear - gap;
             if (need <= 0 || math.length(off) < 1e-3) return;

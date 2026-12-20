@@ -120,7 +120,8 @@ namespace Rally.World
 
         readonly Transform parent;
         readonly PropColliderPool colliders;
-        readonly Func<Utm33, float> ground;
+        /// <summary>The ground at a point and a level (<see cref="SignPost.Level"/>; NaN: whatever is there), as SignMesh.BuildSteps asks it.</summary>
+        readonly Func<Utm33, float, float> ground;
         readonly Dictionary<TileKey, TileSigns> tiles = new Dictionary<TileKey, TileSigns>();
         readonly Dictionary<string, SignAtlas.Face> faceByKey = new Dictionary<string, SignAtlas.Face>();
         readonly List<int> pagesScratch = new List<int>();
@@ -145,6 +146,10 @@ namespace Rally.World
         public int Reseated { get; private set; }
 
         public SignLayer(Transform parent, PropColliderPool colliders, Func<Utm33, float> ground, Shader shader = null)
+            : this(parent, colliders, (p, _) => ground(p), shader) { }
+
+        /// <summary>With the ground at a level (<paramref name="ground"/>(point, level)): a post stands at its road's level (TileWorld.HeightAtLevel).</summary>
+        public SignLayer(Transform parent, PropColliderPool colliders, Func<Utm33, float, float> ground, Shader shader = null)
         {
             this.parent = parent; this.colliders = colliders; this.ground = ground;
             Atlas = new SignAtlas(shader != null ? shader : Resources.Load<Shader>("Signs/Sign"));
@@ -322,7 +327,7 @@ namespace Rally.World
                     var p = new Utm33(o.E + foot.x, o.N + foot.z);
                     if (!box.Contains(p)) continue;
                     checks++;
-                    if (math.abs(ground(p) - foot.y) > ReseatTolerance) { moved = true; break; }
+                    if (math.abs(ground(p, foot.y) - foot.y) > ReseatTolerance) { moved = true; break; }   // at the foot's own level (over a tube or in it)
                 }
                 if (!moved && seatIndex < chunk.Feet.Count) return;   // this frame's checks are spent
                 seatChunk++; seatIndex = 0;   // this chunk is done with (or built again now, reading every foot)

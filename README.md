@@ -105,11 +105,11 @@ always serve it over http. Everything the game needs at runtime is either in
 | `Shift` | Handbrake (drift) |
 | `Q` / `E` | Manual gear down / up (switches the gearbox to manual) |
 | `G` | Toggle automatic / manual gearbox |
-| `R` | Restart the stage |
+| `R` | Restart the stage (Unity: after a route's finish the drive carries on as free drive; `R` restarts the route) |
 | `N` | Scout a new stage |
 | `1` / `2` / `3` | Camera: straight above / chase / driver's seat (`C` cycles) |
 | `M` | Mute sound |
-| `U` / `V` | Unity: time of day (NOW, DAWN, NOON, DUSK, NIGHT) / weather (LIVE, CLEAR … SNOW), the next one (`Shift` back); while driving also the **TIME** and **WEATHER** buttons in the top row |
+| `U` / `V` | Unity: time of day (NOW, DAWN, NOON, DUSK, NIGHT) / weather (LIVE, CLEAR … SNOW), the next one (`Shift` back); while driving also the **TIME** and **WEATHER** buttons in the top row (TIME also shows the season band with its months, as in SETTINGS) |
 | `Y` | Unity: TEAM — while driving a small list of the friends in your room (names, health bars, gaps); on the start screen the TEAM popup (host / join, the room's QR code and join link, who is in the room, their health, LEAVE ROOM). Gamepad d-pad up; on a phone the TEAM chip in the top row |
 | `F10` (or `F3`) | Debug window: coordinates, altitude, heading, ground/road/water state, fps, draw calls, streaming and cache stats. On a phone: tap the speedometer three times quickly, or open the game with `?debug=1` in the address |
 | `Esc` | Close CHOOSE ROUTE, or back to the start screen (MENU) |

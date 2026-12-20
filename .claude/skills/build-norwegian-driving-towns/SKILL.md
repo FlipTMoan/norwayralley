@@ -46,9 +46,10 @@ only because it looks nice: if the data has no stop there, there is no shelter t
 - From the car at 50–80 km/h the driver reads silhouettes: roof pitch and colour, wall colour, eaves, chimney, the
   white trims. Put boards, window bars and plinth in the shader (`House.shader`), not in the mesh. Instance repeated
   furniture (poles, posts, rails) into one mesh per near tile like `SignMesh`, `LightMesh`, `SignalMesh`.
-- Window rows (owner 2026-12-17): at most one row per 3 m of wall height (storeys = floor(height / 3 m), at least 1), on every
-  wall and gable end, measured or guessed: `Facades.StoreyM` sets the storey height Rally/House gets; survey `-previewWindows`
-  (faces over the rule = 0), `MeasuredRoofTests`. Measured heights and roofs (DOM, test bundle) beat OSM height, levels and the
+- Window rows (owner 2026-12-20, replacing 2026-12-17's one row per 3 m): ceil((h − 1) / 3) rows on a wall h m tall (up to 4 m
+  one, 4–7 m two, 7–10 m three), windows scaled down where a storey is under 2.4 m, one window under a gable's apex where it
+  fits, measured or guessed: `Facades.StoreyM` sets the storey height Rally/House gets; survey `-previewWindows`
+  (faces off the rule = 0), `MeasuredRoofTests`. Measured heights and roofs (DOM, test bundle) beat OSM height, levels and the
   guess (`MeasuredRoof`, tasks/plan_20261217_building_heights.md).
 - Every distribution change: check the *rendered share* in an overview shot of a town and a suburb, not only the
   table — geometry fallbacks can override the pick (lessons 2026-12-03).

@@ -124,6 +124,8 @@ namespace Rally.Gameplay
         IRoute route;
         StageRoute stage;
         List<Turn> turns;
+        /// <summary>The route finished and driven on as free drive (<see cref="ContinueFree"/>), for R (ResetToStart) to restore; else null.</summary>
+        (StageRoute stage, IRoute route, List<Turn> turns)? finishedStage;
         RoadWalk walk;
         int firstSample;              // the endless stage enters its first link here (RoadGraphEdges.StartNear)
         /// <summary>An endless stage starts on a road at most this far from the pin, else free drive.</summary>
@@ -368,7 +370,7 @@ namespace Rally.Gameplay
             FrameProbe.Stop(".cw.clipveg", tc); tc = FrameProbe.Start();
             world.TreeColliders = new TreeColliderPool(world.Trees);
             world.PropColliders = new PropColliderPool();
-            signs = new SignLayer(world.Root, world.PropColliders, p => world.HeightAt(FloatingOrigin.ToWorldXZ(p)));   // the ground the car drives on
+            signs = new SignLayer(world.Root, world.PropColliders, (p, level) => world.HeightAtLevel(FloatingOrigin.ToWorldXZ(p), level));   // the ground the car drives on, at the post's road's level
             world.GroundChanged += signs.GroundChanged;   // the posts are checked where the ground changed
             lights = new LightLayer(world.Root, world.PropColliders, p => world.HeightAt(FloatingOrigin.ToWorldXZ(p)), TunnelMaterial());
             world.Lights = lights;
@@ -1605,9 +1607,28 @@ namespace Rally.Gameplay
             flow.Restart();
         }
 
+        /// <summary>
+        /// Right after the finish (every listener has had it: status, top 10, the room's result): free drive on from where the car
+        /// stands (owner 2026-12-20). The route's line and pace notes are put aside; R brings them back (<see cref="ResetToStart"/>).
+        /// </summary>
+        void ContinueFree()
+        {
+            if (flow.Phase != Phase.Finished || flow.Retired || stage == null) return;
+            var s = car.State;
+            finishedStage = (stage, route, turns);
+            stage = null; turns = null;
+            route = new RoadNetworkRoute(roads, new RoutePose { XZ = s.Pos.xz, Y = s.Pos.y, Yaw = s.Yaw });
+            car.SetRoute(route);
+            ResetFreeWildlife();
+            flow.ContinueFree();
+            Say(status + " · FREE DRIVE ON · R RESTARTS THE ROUTE", 10f);
+            RallyLog.Info("finish: free drive on from the finish; R restarts the route");
+        }
+
         /// <summary>The car repaired on the start line and the stage's animals planned again (Restart, ToMenu).</summary>
         void ResetToStart()
         {
+            if (finishedStage is { } f) { stage = f.stage; route = f.route; turns = f.turns; finishedStage = null; flow.BackToStage(); }   // after ContinueFree: the route again
             car.Repair();
             car.SetRoute(route);
             PlaceAtResume();   // a link's at= is this visit's start line (GameController.Share.cs)
@@ -1717,7 +1738,7 @@ namespace Rally.Gameplay
             if (audio != null) audio.InTunnel = world != null && world.CameraInTube;   // CarAudio: deeper and louder in tunnels (owner 2026-12-19)
             UpdateMiniMap();
             UpdateMapCars();         // GameController.MapCars.cs: the car icons on CHOOSE ROUTE while it is open
-            if (flow.Phase == Phase.Intro || flow.Phase == Phase.Loading) UpdateTimeMenu();
+            if (flow.Phase == Phase.Intro || flow.Phase == Phase.Loading) { UpdateTimeMenu(); UpdateStartTitle(); }
             UpdateRoomSky();         // GameController.RoomSky.cs: one time and weather for everyone in a room
             UpdateWinter();          // GameController.Settings.cs: the winter road at the car for the scene's date
             UpdateSettingsMenu();
@@ -1795,7 +1816,7 @@ namespace Rally.Gameplay
             CheckRedLights(s.Pos.xz, s.Speed);
             if (s.WaterDepth > 0.05f && s.Speed > 2f) world.Wake?.Add(s.Pos.xz, 0.3f);
             if (car.Wrecked) flow.Retire();
-            if (stage != null && walk == null && flow.Phase == Phase.Racing && carS >= stage.Length - FinishBefore) flow.Finish();
+            if (stage != null && walk == null && flow.Phase == Phase.Racing && carS >= stage.Length - FinishBefore) { flow.Finish(); ContinueFree(); }
             if (walk != null) Endless(carS);
             if (session != null && !session.Closed) session.SendState(Packet(ref s, carS));
             UpdateOpponents(dt);   // GameController.Opponents.cs: &opp=1, an AI car on the stage (P0, debug)
@@ -2837,6 +2858,7 @@ namespace Rally.Gameplay
             int gen = ++loadGeneration;
             pendingQuery = null;
             flow.Reload();
+            finishedStage = null;
             if (go) flow.StartEngine();
             Teardown();
             // The old world's atlases, meshes and objects are destroyed at the end of this frame (Destroy): build the new one

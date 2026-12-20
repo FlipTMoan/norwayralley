@@ -28,6 +28,8 @@
     #diag .now { flex: 1; min-width: 0; color: #f0ce58; font-weight: bold; }
     #diag button { background: #f0ce58; color: #111; border: 0; border-radius: 4px; padding: 4px 8px; font: inherit; font-weight: bold; }
     #diag button.x { background: rgb(200, 40, 40); color: #fff; }
+    #diag button.f { background: #3a4540; color: #e9e6dc; }   /* the log filters: STEPS ALL WARN ERR, the shown one lit */
+    #diag button.f.on { background: #f0ce58; color: #111; }
     #diag pre { margin: 0; overflow: auto; white-space: pre-wrap; word-break: break-word; flex: 1; -webkit-overflow-scrolling: touch; }
     #diag .prev { color: #ff9a8a; }
   </style>
@@ -41,14 +43,30 @@
       var q = location.search.replace(/([?&])fresh=[^&]*&?/, '$1').replace(/[?&]$/, '');
       try { history.replaceState(history.state, '', location.pathname + q + location.hash); } catch (e) {}
     }
+    var issues = [], nWarn = 0, nErr = 0;   // warnings and errors kept apart for the WARN / ERR filters
     var t0 = Date.now(), lines = [], keys = [], step = 'page opened', stepAt = t0, done = false, gameSteps = false, mem = null, dirty = true, other = 0;
     var keep = /[?&]diag=1/.test(location.search);
     var ios = /iPhone|iPad|iPod/.test(navigator.platform || '') || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
     var prev = null;
     try { prev = JSON.parse(localStorage.getItem('rally.diag') || 'null'); } catch (e) {}
     function sec(t) { return ((t - t0) / 1000).toFixed(1); }
+    // On this machine (localhost) every line also goes, whole, to unity/Tools/serve.py, which writes it to unity/Logs/web/*.log
+    // (owner 2026-12-20: "When running tests on development machine create text file logs which claude can read"). A server
+    // without the endpoint (plain http.server) answers 404 / 501 once and the page stops sending.
+    var local = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname), outbox = [], pageId = Math.random().toString(36).slice(2, 10);
+    function flush(beacon) {
+      if (!local || !outbox.length) return;
+      var body = JSON.stringify({ id: pageId, url: location.href, lines: outbox.splice(0, outbox.length) });
+      if (beacon && navigator.sendBeacon) { navigator.sendBeacon('/__rally/log', new Blob([body], { type: 'application/json' })); return; }
+      var x = new XMLHttpRequest(); x.__rallyLog = true;
+      x.open('POST', '/__rally/log'); x.setRequestHeader('Content-Type', 'application/json');
+      x.onloadend = function () { if (x.status !== 204) local = false; };
+      x.send(body);
+    }
+    if (local) setInterval(function () { flush(false); }, 2000);
     function add(kind, text) {
       text = String(text);
+      if (local) outbox.push(new Date().toISOString().slice(11, 23) + ' ' + sec(Date.now()) + 's ' + kind + ' ' + text);
       if (kind === '>' || kind === 'WARN' || kind === 'GAME') text = text.split('\n')[0];   // a dev build's stack under every log line
       if (text.length > 240) text = text.slice(0, 240) + '…';
       // Kept in localStorage: no coordinate pairs (a start where the player is must not leave its area there; plan_20261214_start_here).
@@ -58,6 +76,10 @@
       if (lines.length > 200) lines.splice(0, lines.length - 200);
       // The steps, downloads, wasm and errors are kept apart, so a flood of log lines cannot push them out.
       if (kind !== '>' && kind !== 'WARN') { keys.push(line); if (keys.length > 400) keys.splice(0, keys.length - 400); }
+      // A warning: console.warn, a game WARN line; an error: console.error, page errors, rejections, failed requests or wasm.
+      var err = kind === 'ERROR' || kind === 'REJECT' || (kind === 'NET' && /^(failed|[45]\d\d) /.test(text)) || /\b(ERR|ERROR|exception)\b/.test(text) && kind !== 'WARN';
+      var warn = !err && (kind === 'WARN' || kind === 'PREV' || /\bWARN\b/.test(text));
+      if (err || warn) { if (err) nErr++; else nWarn++; issues.push((err ? 'E ' : 'W ') + line); if (issues.length > 300) issues.splice(0, issues.length - 300); }
       dirty = true;
     }
     function save() {
@@ -71,6 +93,27 @@
       done: function () { done = true; D.step('game ready'); if (!keep) D.show(false); },
       leave: function (why) { done = true; D.step(why); },
       show: function (on) { var el = document.getElementById('diag'); if (el) el.classList.toggle('on', on !== false); },
+      // The GPU before the engine starts (an iPad stopped at "Texture has out of range width (got 4 max supported 0)", 2026-12-20):
+      // whether this browser opens a WebGL 2 context at all, its GPU and limits; Unity's own context lost or refused is noted too.
+      probeGraphics: function () {
+        try {
+          var pc = document.createElement('canvas'), pg = pc.getContext('webgl2');
+          if (!pg) add('ERROR', 'WebGL 2 probe: no context (the browser refused it: close other tabs, then reload)');
+          else {
+            var ri = pg.getExtension('WEBGL_debug_renderer_info');
+            add('·', 'WebGL 2 probe: ' + (ri ? pg.getParameter(ri.UNMASKED_RENDERER_WEBGL) : pg.getParameter(pg.RENDERER)) + ' · max texture ' + pg.getParameter(pg.MAX_TEXTURE_SIZE)
+              + ' · max renderbuffer ' + pg.getParameter(pg.MAX_RENDERBUFFER_SIZE) + ' · ASTC ' + (pg.getExtension('WEBGL_compressed_texture_astc') ? 'yes' : 'no')
+              + ' · ETC ' + (pg.getExtension('WEBGL_compressed_texture_etc') ? 'yes' : 'no') + ' · S3TC ' + (pg.getExtension('WEBGL_compressed_texture_s3tc') ? 'yes' : 'no') + (pg.isContextLost() ? ' · LOST' : ''));
+            var lc = pg.getExtension('WEBGL_lose_context'); if (lc) lc.loseContext();   // give it back before Unity asks for its own
+          }
+        } catch (e) { add('ERROR', 'WebGL 2 probe failed: ' + e); }
+        var uc = document.getElementById('unity-canvas');
+        if (uc) {
+          uc.addEventListener('webglcontextlost', function () { add('ERROR', 'WebGL context LOST (the browser took the GPU back: memory, or the tab in the background)'); save(); });
+          uc.addEventListener('webglcontextrestored', function () { add('·', 'WebGL context restored'); });
+          uc.addEventListener('webglcontextcreationerror', function (e) { add('ERROR', 'WebGL context creation error: ' + (e.statusMessage || 'no reason given')); save(); });
+        }
+      },
     };
     // Console and errors.
     ['log', 'info', 'warn', 'error'].forEach(function (k) {
@@ -82,7 +125,7 @@
     });
     window.addEventListener('error', function (e) { add('ERROR', (e.message || (e.target && (e.target.src || e.target.href)) || 'error') + (e.filename ? ' @ ' + e.filename.split('/').pop() + ':' + e.lineno : '')); save(); }, true);
     window.addEventListener('unhandledrejection', function (e) { add('REJECT', e.reason && e.reason.stack ? e.reason.stack : e.reason); save(); });
-    window.addEventListener('pagehide', function () { add('·', 'page hidden / closing'); save(); });
+    window.addEventListener('pagehide', function () { add('·', 'page hidden / closing'); save(); flush(true); });
     document.addEventListener('visibilitychange', function () { add('·', 'visibility ' + document.visibilityState); save(); });
     // The wasm memory (its size is the game's heap).
     var W = window.WebAssembly;
@@ -112,6 +155,7 @@
       X.open = function (m, u) { this.__u = String(u); return open.apply(this, arguments); };
       X.send = function () {
         var x = this, u = x.__u || '', t = Date.now();
+        if (x.__rallyLog) return send.apply(this, arguments);
         if (isBuild(u)) add('NET', 'get ' + u.split('/').pop());
         x.addEventListener('loadend', function () {
           var n = (x.response && (x.response.byteLength || x.response.size || (x.response.length))) || 0;
@@ -138,6 +182,12 @@
     add('·', 'build ' + (window.rallyBuild || 'unstamped') + (freshWhy ? ' · reloaded for fresh build files: ' + freshWhy : ''));
     add('·', navigator.userAgent);
     add('·', 'screen ' + screen.width + '×' + screen.height + ' dpr ' + (window.devicePixelRatio || 1) + ' · cores ' + (navigator.hardwareConcurrency || '?') + ' · memory ' + (navigator.deviceMemory ? navigator.deviceMemory + ' GB' : '?') + ' · touch ' + (navigator.maxTouchPoints || 0) + ' · webgpu ' + (navigator.gpu ? 'yes' : 'no'));
+    add('·', 'window ' + innerWidth + '×' + innerHeight + (screen.orientation ? ' ' + screen.orientation.type : '') + ' · language ' + (navigator.language || '?') + ' · time zone ' + ((Intl.DateTimeFormat().resolvedOptions() || {}).timeZone || '?'));
+    var nc = navigator.connection;
+    if (nc) add('·', 'network ' + (nc.effectiveType || '?') + (nc.downlink ? ' ~' + nc.downlink + ' Mbit/s' : '') + (nc.rtt ? ' rtt ' + nc.rtt + ' ms' : '') + (nc.saveData ? ' · DATA SAVER on' : ''));
+    if (performance.memory) add('·', 'JS heap limit ' + Math.round(performance.memory.jsHeapSizeLimit / 1048576) + ' MB');
+    add('·', 'IndexedDB ' + (window.indexedDB ? 'yes' : 'NO (no build cache: every visit downloads the game again)') + ' · cookies ' + (navigator.cookieEnabled ? 'on' : 'off') + (window.isSecureContext ? '' : ' · NOT a secure context'));
+    if (navigator.storage && navigator.storage.estimate) navigator.storage.estimate().then(function (e) { add('·', 'storage used ' + Math.round((e.usage || 0) / 1048576) + ' MB of ' + Math.round((e.quota || 0) / 1048576) + ' MB'); }, function () {});
     var unfinished = prev && !prev.done;
     // Crash-loop guard (iPhone 2026-12-16): a start that never reached "game ready" (iOS killed the tab) must not be followed
     // by an automatic resume of the saved drive, which loads the same big stage again at once.
@@ -148,24 +198,37 @@
     save();
     function build() {
       var el = document.createElement('div'); el.id = 'diag';
-      el.innerHTML = '<div class="bar"><span class="now"></span><button class="all">ALL</button><button class="copy">COPY</button><button class="x">X</button></div>' +
+      el.innerHTML = '<div class="bar"><span class="now"></span><button class="f on" data-v="steps">STEPS</button><button class="f" data-v="all">ALL</button><button class="f" data-v="warn">WARN</button><button class="f" data-v="err">ERR</button><button class="copy">COPY</button><button class="x">X</button></div>' +
         (unfinished ? '<pre class="prev"></pre>' : '') + '<pre class="log"></pre>';
       document.body.appendChild(el);
       if (unfinished) { var p = el.querySelector('.prev'); p.style.maxHeight = '30%'; p.textContent = 'LAST START STOPPED AT: ' + prev.step + ' (' + prev.lastS + ' s' + (prev.mem ? ', heap ' + prev.mem + ' MB' : '') + ')\n' + (prev.steps || prev.lines || []).slice(-25).join('\n'); }
       el.querySelector('.x').onclick = function () { D.show(false); };
       el.querySelector('.copy').onclick = function () {
-        var text = 'Grand Tour Norway start diagnostics · build ' + (window.rallyBuild || 'unstamped') + '\npage start ' + new Date(t0).toISOString() + ' · copied ' + new Date().toISOString() + ' (' + sec(Date.now()) + ' s after the start)\nNOW: ' + step + ' (for ' + ((Date.now() - stepAt) / 1000).toFixed(1) + ' s)\n' + keys.join('\n') + '\n\nLAST LOG LINES:\n' + lines.slice(-60).join('\n') + (unfinished ? '\n\nPREVIOUS START:\n' + prev.step + '\n' + (prev.steps || []).concat(prev.lines || []).join('\n') : '');
+        var text = 'Grand Tour Norway start diagnostics · build ' + (window.rallyBuild || 'unstamped') + '\npage start ' + new Date(t0).toISOString() + ' · copied ' + new Date().toISOString() + ' (' + sec(Date.now()) + ' s after the start)\nNOW: ' + step + ' (for ' + ((Date.now() - stepAt) / 1000).toFixed(1) + ' s)\n' + keys.join('\n') + '\n\nWARNINGS AND ERRORS (' + nWarn + ' / ' + nErr + '):\n' + issues.join('\n') + '\n\nLAST LOG LINES:\n' + lines.slice(-60).join('\n') + (unfinished ? '\n\nPREVIOUS START:\n' + prev.step + '\n' + (prev.steps || []).concat(prev.lines || []).join('\n') : '');
         var b = this; function ok() { b.textContent = 'COPIED'; setTimeout(function () { b.textContent = 'COPY'; }, 1500); }
         function old() { var ta = document.createElement('textarea'); ta.value = text; document.body.appendChild(ta); ta.select(); try { document.execCommand('copy'); ok(); } catch (e) {} ta.remove(); }
         if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(ok, old); else old();
       };
-      var now = el.querySelector('.now'), log = el.querySelector('.log'), all = false;
-      // STEPS (default): the start steps, downloads, wasm, errors; ALL adds every console line.
-      el.querySelector('.all').onclick = function () { all = !all; this.textContent = all ? 'STEPS' : 'ALL'; dirty = true; };
+      var now = el.querySelector('.now'), log = el.querySelector('.log'), view = 'steps';
+      // STEPS (default): the start steps, downloads, wasm, errors; ALL every console line too; WARN warnings and errors; ERR errors only.
+      Array.prototype.forEach.call(el.querySelectorAll('button.f'), function (b) {
+        b.onclick = function () { view = b.getAttribute('data-v'); Array.prototype.forEach.call(el.querySelectorAll('button.f'), function (o) { o.classList.toggle('on', o === b); }); dirty = true; };
+      });
+      function jsHeap() { var m = performance.memory; return m ? ' · JS ' + Math.round(m.usedJSHeapSize / 1048576) + ' of ' + Math.round(m.jsHeapSizeLimit / 1048576) + ' MB' : ''; }
+      function shown() {
+        if (view === 'all') return lines;
+        if (view === 'warn') return issues.length ? issues : ['no warnings or errors'];
+        if (view === 'err') { var e = issues.filter(function (l) { return l.charAt(0) === 'E'; }); return e.length ? e : ['no errors']; }
+        return keys;
+      }
+      var heapLogged = 0;
       setInterval(function () {
-        var heap = mem && mem.buffer ? Math.round(mem.buffer.byteLength / 1048576) + ' MB' : '–';
-        now.textContent = (done ? 'READY' : 'NOW: ' + step) + ' · ' + ((Date.now() - stepAt) / 1000).toFixed(0) + ' s · heap ' + heap + ' · other requests ' + other;
-        if (dirty) { dirty = false; var atEnd = log.scrollTop + log.clientHeight >= log.scrollHeight - 8; log.textContent = (all ? lines : keys).join('\n'); if (atEnd) log.scrollTop = log.scrollHeight; }
+        var heapMb = mem && mem.buffer ? Math.round(mem.buffer.byteLength / 1048576) : 0;
+        // Memory (owner 2026-12-20: "Log should show memory usage"): a line each time the game's heap grows, with the JS heap where told.
+        if (heapMb && heapMb !== heapLogged) { add('MEM', 'game heap ' + heapMb + ' MB' + (heapLogged ? ' (was ' + heapLogged + ' MB)' : '') + jsHeap()); heapLogged = heapMb; }
+        var heap = heapMb ? heapMb + ' MB' + jsHeap() : '–';
+        now.textContent = (done ? 'READY' : 'NOW: ' + step) + ' · ' + ((Date.now() - stepAt) / 1000).toFixed(0) + ' s · heap ' + heap + ' · other requests ' + other + (nWarn ? ' · ' + nWarn + ' warn' : '') + (nErr ? ' · ' + nErr + ' ERR' : '');
+        if (dirty) { dirty = false; var atEnd = log.scrollTop + log.clientHeight >= log.scrollHeight - 8; log.textContent = shown().join('\n'); if (atEnd) log.scrollTop = log.scrollHeight; }
         var ld = document.getElementById('loading');
         if (!done && !gameSteps && ld && ld.classList.contains('hidden')) D.done();   // the splash went before the game said anything: the start is over
         if (!done && Date.now() - stepAt > 60000) D.show(true);   // a stalled start opens it anywhere
@@ -697,6 +760,7 @@
       // Unity's loader asks for a WebGPU adapter itself and starts on WebGL 2 without one (Android phones before Android 12, a
       // blocklisted GPU): say which, so "graphics chosen: webgpu" is not read as what runs (2026-12-19).
       if (api === 'webgpu' && window.rallyDiag) navigator.gpu.requestAdapter().then(function (a) { rallyDiag.note('WebGPU adapter: ' + (a ? 'yes' + (a.info && a.info.vendor ? ' (' + a.info.vendor + ')' : '') : 'none, so Unity starts on WebGL 2')); }, function (e) { rallyDiag.note('WebGPU adapter failed (' + e + '), so Unity starts on WebGL 2'); });
+      if (window.rallyDiag) rallyDiag.probeGraphics();
       console.log('[Rally] graphics: ' + api + (glChoice ? ' (chosen: ' + glChoice + ')' : ' (automatic)'));
       var loaderScript = document.createElement('script');
       loaderScript.src = buildUrl + '/{{{ LOADER_FILENAME }}}';

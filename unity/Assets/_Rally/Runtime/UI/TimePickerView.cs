@@ -61,26 +61,7 @@ namespace Rally.UI
                 q.Add(quick[i]);
             }
 
-            var band = Row(body, RowMonth, "timeSeasons");
-            foreach (Season s in new[] { Season.Winter, Season.Spring, Season.Summer, Season.Autumn })
-            {
-                var group = new VisualElement(); group.AddToClassList("seasonGroup"); group.AddToClassList("season" + s);
-                var head = new VisualElement(); head.AddToClassList("seasonHead");
-                head.Add(new SeasonIcon(s));
-                var name = new Label(TimePicker.Name(s)); name.AddToClassList("seasonName"); head.Add(name);
-                group.Add(head);
-                var cells = new VisualElement(); cells.AddToClassList("seasonMonths");
-                foreach (int m in TimePicker.MonthsOf(s))
-                {
-                    int mm = m;
-                    var b = new Button(() => { Select(RowMonth); PickMonth(mm); }) { text = TimePicker.MonthName(m) };
-                    b.AddToClassList("monthCell");
-                    months[m] = b;
-                    cells.Add(b);
-                }
-                group.Add(cells);
-                band.Add(group);
-            }
+            SeasonBand(Row(body, RowMonth, "timeSeasons"), months, m => { Select(RowMonth); PickMonth(m); });
 
             var day = Row(body, RowDay, "timeDayRow");
             var dayLabel = new Label("DAY"); dayLabel.AddToClassList("timeRowLabel"); day.Add(dayLabel);
@@ -105,6 +86,34 @@ namespace Rally.UI
             }
             time.Add(hours);
             caption = new Label(""); caption.AddToClassList("timeCaption"); time.Add(caption);
+        }
+
+        /// <summary>
+        /// The season band (four season groups, each its icon, name and three month cells) into <paramref name="band"/>; the cells into
+        /// <paramref name="months"/>[1..12]; a cell calls <paramref name="picked"/> with its month. Also the HUD's quick TIME bar
+        /// (GameController.QuickSky.cs, owner 2026-12-20), with short month names.
+        /// </summary>
+        public static void SeasonBand(VisualElement band, Button[] months, Action<int> picked, bool shortNames = false)
+        {
+            foreach (Season s in new[] { Season.Winter, Season.Spring, Season.Summer, Season.Autumn })
+            {
+                var group = new VisualElement(); group.AddToClassList("seasonGroup"); group.AddToClassList("season" + s);
+                var head = new VisualElement(); head.AddToClassList("seasonHead");
+                head.Add(new SeasonIcon(s));
+                var name = new Label(TimePicker.Name(s)); name.AddToClassList("seasonName"); head.Add(name);
+                group.Add(head);
+                var cells = new VisualElement(); cells.AddToClassList("seasonMonths");
+                foreach (int m in TimePicker.MonthsOf(s))
+                {
+                    int mm = m;
+                    var b = new Button(() => picked(mm)) { text = shortNames ? TimePicker.MonthShort(m) : TimePicker.MonthName(m) };
+                    b.AddToClassList("monthCell");
+                    months[m] = b;
+                    cells.Add(b);
+                }
+                group.Add(cells);
+                band.Add(group);
+            }
         }
 
         VisualElement Row(VisualElement body, int index, string cls)

@@ -45,6 +45,11 @@ namespace Rally.World
         /// </summary>
         public static Mesh Build(IReadOnlyList<SignPost> posts, Utm33 origin, Func<Utm33, float> ground, Func<SignDesign, SignAtlas.Face> faceOf,
             List<int> pagesUsed, List<(float3 foot, float height, float radius)> postFeet = null, List<PlateInfo> plates = null)
+            => Build(posts, origin, (p, _) => ground(p), faceOf, pagesUsed, postFeet, plates);
+
+        /// <summary>Build with the ground at a level: <paramref name="ground"/>(point, <see cref="SignPost.Level"/>).</summary>
+        public static Mesh Build(IReadOnlyList<SignPost> posts, Utm33 origin, Func<Utm33, float, float> ground, Func<SignDesign, SignAtlas.Face> faceOf,
+            List<int> pagesUsed, List<(float3 foot, float height, float radius)> postFeet = null, List<PlateInfo> plates = null)
         {
             Mesh mesh = null;
             var steps = BuildSteps(posts, origin, ground, faceOf, pagesUsed, m => mesh = m, postFeet, plates);
@@ -57,9 +62,11 @@ namespace Rally.World
 
         /// <summary>
         /// <see cref="Build"/> in steps of <see cref="PostsPerStep"/> posts per MoveNext (SignLayer runs them while the frame's budget
-        /// lasts); <paramref name="done"/> gets the mesh (null when nothing is drawn) after the last step.
+        /// lasts); <paramref name="done"/> gets the mesh (null when nothing is drawn) after the last step. The ground is asked at the post's
+        /// road's level (<paramref name="ground"/>(point, <see cref="SignPost.Level"/>)): a street's post over a shallow tube stands on the
+        /// street's ground, not on the tube's floor under it (Tåsentunnelen 2026-12-20).
         /// </summary>
-        public static System.Collections.IEnumerator BuildSteps(IReadOnlyList<SignPost> posts, Utm33 origin, Func<Utm33, float> ground, Func<SignDesign, SignAtlas.Face> faceOf,
+        public static System.Collections.IEnumerator BuildSteps(IReadOnlyList<SignPost> posts, Utm33 origin, Func<Utm33, float, float> ground, Func<SignDesign, SignAtlas.Face> faceOf,
             List<int> pagesUsed, Action<Mesh> done, List<(float3 foot, float height, float radius)> postFeet = null, List<PlateInfo> plates = null)
         {
             var b = new Builder();
@@ -79,7 +86,7 @@ namespace Rally.World
                     groups[gi].items.Add((pp, f));
                 }
                 if (groups.Count == 0) continue;
-                float y0 = ground(post.Position);
+                float y0 = ground(post.Position, post.Level);
                 float3 basePos = new float3((float)(post.Position.E - origin.E), y0, (float)(post.Position.N - origin.N));
                 bool markersOnly = true, barrier = true; float widest = 0; double2 wideFace = groups[0].face;
                 foreach (var g in groups)
@@ -146,7 +153,7 @@ namespace Rally.World
                     foreach (var s in new[] { -1f, 1f })
                     {
                         var foot = basePos + right * off * s;
-                        foot.y = ground(new Utm33(origin.E + foot.x, origin.N + foot.z));
+                        foot.y = ground(new Utm33(origin.E + foot.x, origin.N + foot.z), post.Level);
                         Post(b, postPage, foot, basePos.y + postTop - foot.y, radius);
                         postFeet?.Add((foot, basePos.y + postTop - foot.y, radius));
                     }
@@ -155,7 +162,7 @@ namespace Rally.World
                     for (int k = 1; k < gaps; k++)
                     {
                         var foot = basePos + right * (-off + 2 * off * k / gaps);
-                        foot.y = ground(new Utm33(origin.E + foot.x, origin.N + foot.z));
+                        foot.y = ground(new Utm33(origin.E + foot.x, origin.N + foot.z), post.Level);
                         postFeet?.Add((foot, basePos.y + postTop - foot.y, radius));
                     }
                 }

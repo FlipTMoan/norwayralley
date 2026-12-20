@@ -91,6 +91,29 @@ namespace Rally.Gameplay
             return n.Contains("→") ? null : n;
         }
 
+        string startTitleShown = "";
+        float startTitleNext;
+
+        /// <summary>
+        /// The start screen's title: a named route chosen (MY ROUTES or a National Tourist Route, loaded or only picked for START) puts
+        /// its name in place of NORWAY under GRAND TOUR (owner 2026-12-20); anything else shows NORWAY.
+        /// </summary>
+        void UpdateStartTitle()
+        {
+            if (UnityEngine.Time.unscaledTime < startTitleNext) return;   // twice a second: the name lookup builds a string
+            startTitleNext = UnityEngine.Time.unscaledTime + 0.5f;
+            string n = null;
+            if (link.Kind == ShareLinks.Kind.Osrm || link.Kind == ShareLinks.Kind.Demo)
+            {
+                n = RouteNameNow();
+                if (n.Contains("→")) n = null;
+            }
+            n ??= "";
+            if (n == startTitleShown) return;
+            startTitleShown = n;
+            Hud?.SetStartTitle(n);
+        }
+
         void SaveTopTen()
         {
             if (top10.ReadOnly) return;   // a newer game's save: left as it is

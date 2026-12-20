@@ -60,6 +60,7 @@
 .logo { align-items: center; margin-bottom: 14px; }
 .title { font-size: 46px; color: rgb(255, 196, 64); -unity-font-style: bold; letter-spacing: 4px; margin: 0; padding: 0; }
 .titleSub { font-size: 15px; color: rgb(255, 255, 255); letter-spacing: 12px; margin: -2px 0 0 12px; padding: 0; }
+.titleSub.titleRoute { letter-spacing: 3px; margin: 2px 0 0 0; white-space: normal; -unity-text-align: middle-center; max-width: 520px; }   /* a named route's name in place of NORWAY */
 .startInfo { font-size: 12px; color: rgb(255, 255, 255); margin-top: 8px; min-height: 16px; white-space: normal; -unity-text-align: middle-center; max-width: 760px; }
 /* CHOOSE ROUTE (2026-12-08): the one way to the route screen (map, place search, MY ROUTES, national tourist routes). */
 .routeButton { font-size: 15px; padding: 9px 26px; margin: 0 0 10px 0; background-color: rgba(0, 0, 0, 0.55); color: rgb(255, 196, 64); border-width: 2px; border-color: rgb(255, 196, 64); border-radius: 6px; -unity-font-style: bold; }
@@ -91,6 +92,12 @@
 .quickChips { flex-direction: row; flex-wrap: wrap; flex-shrink: 1; }
 .quickChips .logButton { margin: 2px 6px 2px 0; }
 .quickBar .closeX { width: 24px; height: 24px; font-size: 13px; }
+.quickSeasons { width: 100%; flex-direction: row; flex-wrap: wrap; margin-top: 4px; display: none; }   /* TIME: the season band */
+.quickSeasons.open { display: flex; }
+.quickSeasons .seasonGroup { min-width: 160px; padding: 2px 3px; }
+.quickSeasons .seasonIcon { width: 16px; height: 16px; }
+.quickSeasons .seasonName { font-size: 10px; letter-spacing: 1px; }
+.quickSeasons .monthCell { min-height: 26px; font-size: 10px; }
 .logButton { font-size: 10px; padding: 4px 10px; margin: 0 6px 0 0; background-color: rgba(0, 0, 0, 0.55); color: rgb(255, 196, 64); border-width: 1px; border-color: rgb(255, 196, 64); border-radius: 4px; }
 .logButton.on { background-color: rgb(255, 196, 64); color: rgb(20, 20, 20); }
 .logWindow { position: absolute; left: 12px; top: 44px; width: 66%; max-width: 980px; height: 52%; background-color: rgba(8, 10, 14, 0.88); border-width: 1px; border-color: rgba(255, 196, 64, 0.6); border-radius: 6px; padding: 6px; }

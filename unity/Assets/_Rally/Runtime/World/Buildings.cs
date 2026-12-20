@@ -124,8 +124,8 @@ namespace Rally.World
             return "house";
         }
 
-        /// <summary>Editor surveys (PreviewShots -previewWindows): when set, every wall face's ceiling (eaves, or a gable's apex) and storey height.</summary>
-        public static List<(float top, float storey)> WindowFaces;
+        /// <summary>Editor surveys (PreviewShots -previewWindows): when set, every wall face's eaves, ceiling (the eaves, or a gable's apex) and storey height.</summary>
+        public static List<(float eaves, float top, float storey)> WindowFaces;
 
         /// <summary>buildings.js heightFor: the eaves from OSM `height` (× 0.8, OSM heights include the roof) or `building:levels` (× 2.9 m), 40 m cap; false when neither is tagged.</summary>
         static bool TaggedEaves(Dictionary<string, string> tags, out float eaves)
@@ -363,9 +363,8 @@ namespace Rally.World
                 float doorAt = 0.2f + 0.6f * (float)((ulong)poly.Id * 0x9E3779B97F4A7C15UL >> 40) / (1 << 24);
                 float boxRise = box ? RiseOf(parts[0]) : 0;
                 int e1g = box && !hip && !shed ? (ridgeEdge + 1) % 4 : -1, e3g = box && !hip && !shed ? (ridgeEdge + 3) % 4 : -1;   // the box's gable ends
-                // Window rows (owner 2026-12-17): at most one per 3 m of wall height, on the walls and up a gable end (Facades.StoreyM).
-                float roofRise = 0; for (int q = 0; q < parts.Count; q++) roofRise = math.max(roofRise, RiseOf(parts[q]));
-                float storey = Facades.StoreyM(eaves + lip, hip || shed ? 0f : roofRise);
+                // Window rows (owner 2026-12-20): ceil((h − 1) / 3) on the walls, one window under a gable's apex (Facades.StoreyM).
+                float storey = Facades.StoreyM(eaves + lip);
                 // Walls: one quad per edge, normal outward (the ring is CCW so outward = (dy, -dx)); UV0 = metres along it and up
                 // from the ground level h.
                 for (int i = 0; i < ring.Count; i++)
@@ -377,7 +376,7 @@ namespace Rally.World
                     float doorU = i == doorEdge && len > 3f ? math.clamp(doorAt * len, 1.2f, len - 1.2f) : -1;
                     b.P1 = new float4(wallCode, trim, eaves + lip, gableRise);
                     b.P2 = new half4((half)storey, (half)spacing, (half)len, (half)doorU);
-                    WindowFaces?.Add((eaves + lip + gableRise, storey));
+                    WindowFaces?.Add((eaves + lip, eaves + lip + gableRise, storey));
                     face.Clear(); fuv.Clear();
                     face.Add(new float3(a.x, y0, a.y)); face.Add(new float3(d.x, y0, d.y)); face.Add(new float3(d.x, top, d.y)); face.Add(new float3(a.x, top, a.y));
                     fuv.Add(new float2(0, y0 - h)); fuv.Add(new float2(len, y0 - h)); fuv.Add(new float2(len, top - h)); fuv.Add(new float2(0, top - h));
@@ -445,7 +444,7 @@ namespace Rally.World
                         float2 g = math.normalize(new float2(to.y - from.y, -(to.x - from.x)));
                         b.P1 = new float4(wallCode, trim, eaves, rise);
                         b.P2 = new half4((half)storey, (half)spacing, (half)len, (half)(box ? -1f : -2f));
-                        WindowFaces?.Add((eaves + rise, storey));
+                        WindowFaces?.Add((eaves, eaves + rise, storey));
                         face.Clear(); fuv.Clear();
                         face.Add(P(from)); face.Add(P(to)); face.Add(ridge);
                         fuv.Add(new float2(0, eaves)); fuv.Add(new float2(len, eaves)); fuv.Add(new float2(len * 0.5f, eaves + rise));
@@ -468,7 +467,7 @@ namespace Rally.World
                         float2 g = math.normalize(new float2(to.y - from.y, -(to.x - from.x)));
                         b.P1 = new float4(wallCode, trim, eaves, 0);
                         b.P2 = new half4((half)storey, (half)spacing, (half)len, (half)(-2f));
-                        WindowFaces?.Add((eaves, storey));   // the ceiling Rally/House uses here (UV1.z + UV1.w): no windows above the eaves
+                        WindowFaces?.Add((eaves, eaves, storey));   // the ceiling Rally/House uses here (UV1.z + UV1.w): no windows above the eaves
                         face.Clear(); fuv.Clear();
                         face.Add(P(from)); fuv.Add(new float2(0, eaves));
                         face.Add(P(to)); fuv.Add(new float2(len, eaves));

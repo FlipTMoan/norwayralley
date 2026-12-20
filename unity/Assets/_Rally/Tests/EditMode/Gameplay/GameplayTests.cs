@@ -78,6 +78,27 @@ namespace Rally.Tests.Edit.Gameplay
         }
 
         [Test]
+        public void AFinishedRouteCarriesOnAsFreeDriveAndRestartGoesBackToTheRoute()
+        {
+            var g = new GameFlow();
+            var seen = new System.Collections.Generic.List<Phase>();
+            g.PhaseChanged += p => seen.Add(p);
+            g.WorldReady(); g.StartEngine(); g.Update(3.5f); g.Update(60f); g.Finish();
+            Assert.AreEqual(Phase.Finished, g.Phase); Assert.AreEqual(60f, g.StageTime, 1e-3f, "the result is there for the finish's listeners");
+            g.ContinueFree();
+            Assert.AreEqual(Phase.Racing, g.Phase); Assert.IsTrue(g.FreeDrive); Assert.AreEqual(0f, g.StageTime);
+            CollectionAssert.AreEqual(new[] { Phase.Finished, Phase.Racing }, seen.GetRange(seen.Count - 2, 2));
+            g.Finish();
+            Assert.AreEqual(Phase.Racing, g.Phase, "free drive never finishes");
+            g.BackToStage(); g.Restart();
+            Assert.IsFalse(g.FreeDrive); Assert.AreEqual(Phase.Countdown, g.Phase);
+
+            var r = new GameFlow();
+            r.WorldReady(); r.StartEngine(); r.Update(3.5f); r.Retire(); r.ContinueFree();
+            Assert.AreEqual(Phase.Finished, r.Phase, "a retirement stays finished");
+        }
+
+        [Test]
         public void ANewStageForgetsAStartPressedWhileLoading()
         {
             var g = new GameFlow();

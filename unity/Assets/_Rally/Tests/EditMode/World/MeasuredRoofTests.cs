@@ -128,26 +128,31 @@ namespace Rally.Tests.World
         }
 
         [Test]
-        public void WindowRowsNeverExceedOnePer3mOfWall()
+        public void WindowRowsFollowTheWallHeight()
         {
-            for (float e = 1f; e <= 80f; e += 0.05f)
-                for (float r = 0f; r <= 8f; r += 0.25f)
-                {
-                    float s = Facades.StoreyM(e, r);
-                    Assert.GreaterOrEqual(s, 3f);
-                    for (float t = e; t <= e + r + 1e-3f; t += 0.1f)
-                        Assert.LessOrEqual(Facades.Rows(t, s), Facades.MaxRows(t), $"eaves {e} rise {r}: face {t} m, storey {s}");
-                }
-            Assert.AreEqual(3, Facades.Rows(9f, Facades.StoreyM(9f)), "9 m of wall: 3 rows");
-            Assert.AreEqual(1, Facades.Rows(5.8f, Facades.StoreyM(5.8f)), "5.8 m: one row (owner rule)");
-            Assert.AreEqual(2, Facades.Rows(6.5f, Facades.StoreyM(6.5f)));
-            Assert.AreEqual(1, Facades.MaxRows(2.5f), "at least one");
+            // Owner 2026-12-20: "Walls taller than 4 m should have second level windows as well" — ceil((h − 1) / 3).
+            Assert.AreEqual(1, Facades.RowsFor(2.5f), "at least one");
+            Assert.AreEqual(1, Facades.RowsFor(4.0f));
+            Assert.AreEqual(2, Facades.RowsFor(4.1f), "over 4 m: a second row");
+            Assert.AreEqual(2, Facades.RowsFor(5.8f), "a two-storey house");
+            Assert.AreEqual(2, Facades.RowsFor(7.0f));
+            Assert.AreEqual(3, Facades.RowsFor(7.1f));
+            Assert.AreEqual(4, Facades.RowsFor(13.0f));
+            for (float e = 1.5f; e <= 80f; e += 0.01f)
+            {
+                float s = Facades.StoreyM(e);
+                foreach (float w in new[] { Facades.MinWindowM, 1.4f, Facades.MaxWindowM })
+                    Assert.AreEqual(Facades.RowsFor(e), Facades.Rows(e, s, w), $"eaves {e} m, storey {s} m, window {w} m");
+                Assert.LessOrEqual(s, 4.2f, $"eaves {e}: storey {s}");
+            }
+            Assert.AreEqual(1f, Facades.Scale(Facades.StoreyM(5.8f)), 1e-4, "a two-storey house keeps full-size windows");
+            Assert.Less(Facades.Scale(Facades.StoreyM(4.1f)), 0.75f, "two rows on 4.1 m: smaller windows");
         }
 
         [Test]
         public void EveryBuiltFaceKeepsTheWindowRule()
         {
-            var faces = new List<(float top, float storey)>();
+            var faces = new List<(float eaves, float top, float storey)>();
             Buildings.WindowFaces = faces;
             try
             {
@@ -161,8 +166,8 @@ namespace Rally.Tests.World
             finally { Buildings.WindowFaces = null; }
             Assert.Greater(faces.Count, 1000);
             int bad = 0;
-            foreach (var (top, storey) in faces) if (Facades.Rows(top, storey) > Facades.MaxRows(top)) bad++;
-            Assert.AreEqual(0, bad, "faces with more window rows than one per 3 m");
+            foreach (var (eaves, top, storey) in faces) if (Facades.Rows(eaves, storey) != Facades.RowsFor(eaves)) bad++;
+            Assert.AreEqual(0, bad, "walls whose window rows are not ceil((h − 1) / 3)");
         }
     }
 }

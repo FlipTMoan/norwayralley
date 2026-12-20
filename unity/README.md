@@ -133,9 +133,14 @@ before building, so the editor and CI agree. If you want to set them by hand
 The template loads the Unity files with the decompression fallback, so any static server works:
 
 ```bash
-cd unity/Build/Web && python3 -m http.server 8000
-# open http://localhost:8000/
+python3 unity/Tools/serve.py              # serves unity/Build/Web at http://localhost:8000/ (127.0.0.1 only)
+python3 unity/Tools/serve.py DIR --port N # another folder, e.g. one with unity/ and data/ side by side
 ```
+
+`serve.py` is a static server that also keeps the game's log as text (2026-12-20): a page opened from localhost sends every
+start-up and game line, whole and timestamped, every 2 s and when it closes; each page load is written to
+`unity/Logs/web/<date>-<time>-<id>.log` and copied to `unity/Logs/web/latest.log` (git-ignored). `python3 -m http.server`
+works too, without the log files (the page stops sending after the first refused post); the live site sends nothing.
 
 Graphics API: the loader takes WebGPU where the browser offers it, except on Macs with an Intel or AMD GPU (before 2020;
 Chrome's WebGPU is where a 2015 MacBook Pro hung on the loading screen) and on iPhone / iPad (Safari's WebGPU froze the start at ~90 %, 2026-12-13), which get WebGL 2. `?gl=webgl2` forces WebGL 2,
@@ -156,6 +161,14 @@ grows (localStorage `rally.diag`), so after a tab that iOS killed and reloaded i
 attempt before. It opens by itself on iPhone / iPad, after a start that never finished, when a step takes over 60 s, and
 with `?diag=1` (which also keeps it open after the start); elsewhere it stays hidden. The
 console says which one was used (`[Rally] graphics: …`).
+Since 2026-12-20 (owner: "Add more relevant log of startup. Also filterable on warnings and errors"): filter buttons **STEPS**
+(the default: steps, downloads, wasm, errors), **ALL** (every console line too), **WARN** (warnings and errors) and **ERR**
+(errors only), with the counts in the bar (`· 3 warn · 1 ERR`) and a WARNINGS AND ERRORS block in COPY; and more facts at
+the top: window size and orientation, language and time zone, network type and speed (where the browser tells), JS heap limit,
+IndexedDB (the build cache) and storage used of the quota, and a WebGL 2 probe before the engine starts (GPU name, max
+texture and renderbuffer size, ASTC / ETC / S3TC; "no context" as an error), a MEM line each time the game's heap grows (with the JS heap where the browser
+tells; the bar shows both), plus Unity's canvas losing or failing to create
+its WebGL context (an iPad stopped at "Texture has out of range width (got 4 max supported 0)").
 Since 2026-12-19 its first line is the build stamp (`build 008444c 2026-12-19 05:32:10 UTC`, the same stamp stands in a corner of
 the loading screen, under the start screen's credits and in F10); COPY adds the copy time and the seconds since the page start;
 the game's `start:`, `stage:`, `location:`, `stream:` lines and, while a stage load waits, a `load:` line every 5 s (`load: 25 s,
@@ -287,7 +300,8 @@ user clicks start (for current location if no route or spot is chosen, if chosen
   camera's picture without the HUD, ≤ 960 px, a JPEG in the browser's IndexedDB, `ui:lastview`; `Gameplay/LastViewRule`,
   `GameController.LastView.cs`). Before the first drive, or after CLEAR in SETTINGS, a generated picture (a fjord at dusk drawn in
   code for the screen's shape, no download, `World/StartBackdrop`), which also shows for the moment the kept view takes to read. No location is asked and no map data (bundle, terrain, Overpass, NVDB, forecast) is fetched, no world
-  is built. The start screen's info line says what START ENGINE will load.
+  is built. The start screen's info line says what START ENGINE will load; a named route (MY ROUTES or a National Tourist Route)
+  puts its name in place of NORWAY under GRAND TOUR (owner 2026-12-20, `GameController.UpdateStartTitle`).
 - **START ENGINE** (or Enter) loads: the chosen **route** (a link's `route=` / `seed=`, or a route, saved route or tourist route picked
   on CHOOSE ROUTE), the chosen **spot** (`drive=`, `at=`, FREE DRIVE HERE on the map), or with nothing chosen free drive **where you
   are**: the browser is asked then (a permission prompt gets 15 s); refused, outside Norway or no answer → Karl Johans gate, Oslo,
@@ -619,7 +633,10 @@ sent to the room, so friends see the right car. It can only change on the start 
 button goes there from any point of a stage (countdown, racing, finished; route, endless or free drive), where the car,
 gearbox, sliding, route and room can be changed. While driving this is a pause (`GameFlow.Paused`, owner 2026-12-10): the car
 stays where it stood (a new car takes its place) and the clock where it was, and START ENGINE carries on without a countdown;
-`R` restarts the stage from the line, and after the finish START ENGINE starts it again.
+`R` restarts the stage from the line, and after the finish START ENGINE starts it again. At a route's finish the result is shown
+(status line, the route's top 10, the room's result) and the drive carries on as free drive from where the car stands: no clock,
+no pace notes, animals planned round the car (owner 2026-12-20, `GameController.ContinueFree`); `R` brings the route back (MENU
+pauses as in any drive).
 Nothing loads before the first START ENGINE ("Nothing loads before START ENGINE"); after it the start screen stays up while the
 stage loads and the countdown starts by itself once the stage is ready. START ENGINE
 (or Enter) pressed while a stage loads (a new route picked after MENU) is kept the same way: the status line says `ENGINE STARTS
@@ -1386,9 +1403,9 @@ opens at the same spot. In the browser it uses `navigator.clipboard`, else a hid
 | `O` | SETTINGS (gamepad Start): car and tyres, gearbox, sliding, time, camera, debug window, quality (AUTO: all on, one feature off at a time while driving is slow; HIGH, MEDIUM, LOW fixed), sound, pedals |
 
 NATIONAL TOURIST ROUTES on the CHOOSE ROUTE screen (NVDB 777), in the route list after MY ROUTES: SEARCH narrows the list, a click on a row lights it up and draws the route on the map, zoomed to fit (its line comes with the list, a point every 150 m, and its two ends), DRIVE makes a stage from one end to the other (`GameController.LoadTouristRoutes` → `BrowserDom.MapSetTourist`). Each row says which way, e.g. "Balestrand → Fjærland · 112 km of road" (the nearest town or village within 5 km of each end from Kartverket's stedsnavn `/punkt`, asked once per end while the screen is open; else "north end"); **⇄** in the row turns it round (arrows, row text and the status line follow) and DRIVE then starts at the other end. A reversed route is the same `?route=osrm:` link with its ends swapped, so share links, legacy-js and friends rooms need nothing new.
-| `U` / `V` | Time of day (NOW, DAWN, NOON, DUSK, NIGHT) / weather (LIVE, CLEAR, FEW CLOUDS, PARTLY CLOUDY, OVERCAST, FOG, RAIN, SNOW): the next one, `Shift` back; while driving also the **TIME** and **WEATHER** buttons in the top row, which open a bar of chips (red X or `Esc` closes it; the game keeps running). The same choices as SETTINGS: remembered, in the link, the host's in a friends room (2026-12-19, `GameController.QuickSky.cs`) |
+| `U` / `V` | Time of day (NOW, DAWN, NOON, DUSK, NIGHT) / weather (LIVE, CLEAR, FEW CLOUDS, PARTLY CLOUDY, OVERCAST, FOG, RAIN, SNOW): the next one, `Shift` back; while driving also the **TIME** and **WEATHER** buttons in the top row, which open a bar of chips (red X or `Esc` closes it; the game keeps running); TIME also shows SETTINGS → TIME's season band, a month moving the date to the nearest such month with the time of day kept (2026-12-20). The same choices as SETTINGS: remembered, in the link, the host's in a friends room (2026-12-19, `GameController.QuickSky.cs`) |
 | `G` | Automatic / manual gearbox |
-| `R` | Restart the stage |
+| `R` | Restart the stage (after a route's finish, where the drive carries on as free drive, the route again) |
 | `N` | Scout a new endless stage from where the car is |
 | `1` / `2` / `3`, `C` | Camera: above / chase / driver's seat, `C` cycles |
 | Left mouse button, drag | Look around (the chase and overhead cameras swing around the car, the seat turns the head); eases back on release |

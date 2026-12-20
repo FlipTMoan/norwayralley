@@ -37,7 +37,7 @@ namespace Rally.UI
         public event System.Action RecoverClicked, WelcomeHelpClicked;
         /// <summary>The driving HUD's TIME and WEATHER buttons (GameController.QuickSky.cs opens the quick bar).</summary>
         public event System.Action TimeQuickClicked, WeatherQuickClicked;
-        VisualElement quickBar, quickChips;
+        VisualElement quickBar, quickChips, quickSeasons;
         Label quickTitle;
         System.Action<int> quickChosen;
         VisualElement speedSign, welcomeOverlay, welcomeRows;
@@ -112,7 +112,7 @@ namespace Rally.UI
             recoverButton?.RegisterCallback<ClickEvent>(_ => RecoverClicked?.Invoke());
             root.Q<Button>("timeButton")?.RegisterCallback<ClickEvent>(_ => TimeQuickClicked?.Invoke());
             root.Q<Button>("weatherButton")?.RegisterCallback<ClickEvent>(_ => WeatherQuickClicked?.Invoke());
-            quickBar = root.Q("quickBar"); quickChips = root.Q("quickChips"); quickTitle = root.Q<Label>("quickTitle");
+            quickBar = root.Q("quickBar"); quickChips = root.Q("quickChips"); quickSeasons = root.Q("quickSeasons"); quickTitle = root.Q<Label>("quickTitle");
             root.Q<Button>("quickClose")?.RegisterCallback<ClickEvent>(_ => CloseQuick());
             speedSign = root.Q("speedSign"); speedSignText = root.Q<Label>("speedSignText");
             welcomeOverlay = root.Q("welcomeOverlay"); welcomeRows = root.Q("welcomeRows");
@@ -259,6 +259,16 @@ namespace Rally.UI
             if (l == null) return;
             l.text = string.IsNullOrEmpty(name) ? "" : name.ToUpperInvariant();
             l.style.display = string.IsNullOrEmpty(name) ? DisplayStyle.None : DisplayStyle.Flex;
+        }
+
+        /// <summary>The start screen's line under GRAND TOUR: a named route's name, or NORWAY when <paramref name="routeName"/> is empty.</summary>
+        public void SetStartTitle(string routeName)
+        {
+            var l = root?.Q<Label>("titleSub");
+            if (l == null) return;
+            bool named = !string.IsNullOrEmpty(routeName);
+            l.text = named ? routeName.ToUpperInvariant() : "N O R W A Y";
+            l.EnableInClassList("titleRoute", named);
         }
 
         public void SetGearbox(bool automatic) { if (gearboxBtn != null) gearboxBtn.text = automatic ? "GEARBOX: AUTOMATIC" : "GEARBOX: MANUAL (Q/E)"; }
@@ -505,11 +515,18 @@ namespace Rally.UI
         /// <summary>
         /// Opens the quick bar under the driving HUD's buttons: <paramref name="title"/>, one chip per name (the
         /// <paramref name="current"/> one lit); a chip calls <paramref name="chosen"/> with its index and stays open. The game keeps running.
+        /// <paramref name="seasons"/>: builds a second row (TIME's season band) into the bar; null hides it.
         /// </summary>
-        public void OpenQuick(string title, string[] names, int current, System.Action<int> chosen)
+        public void OpenQuick(string title, string[] names, int current, System.Action<int> chosen, System.Action<VisualElement> seasons = null)
         {
             if (quickBar == null) return;
             QuickOpen = title; quickChosen = chosen;
+            if (quickSeasons != null)
+            {
+                quickSeasons.Clear();
+                seasons?.Invoke(quickSeasons);
+                quickSeasons.EnableInClassList("open", seasons != null);
+            }
             if (quickTitle != null) quickTitle.text = title;
             quickChips.Clear();
             for (int i = 0; i < names.Length; i++)

@@ -1268,6 +1268,21 @@ namespace Rally.World
         }
 
         /// <summary>
+        /// <see cref="HeightAt"/> for an asker at a road's level (<paramref name="level"/>: its graded height, no lift; NaN: as HeightAt with
+        /// <see cref="ReferenceY"/> unset): a sign post of a street running over a shallow tube stands on the street's ground, not on the
+        /// tube's floor under it, and one by a road under a bridge on that road, not on the deck (owner 2026-12-20, Tåsentunnelen, Ring 3,
+        /// Oslo: Bergrådveien's and Kaj Munks vei's posts stood in the tube and the car stuck on them). A tube's own post stays in it.
+        /// </summary>
+        public float HeightAtLevel(float2 xz, float level)
+        {
+            if (float.IsNaN(level)) return HeightAt(xz);
+            float was = ReferenceY;
+            ReferenceY = level + 1f;
+            try { return HeightAt(xz); }
+            finally { ReferenceY = was; }
+        }
+
+        /// <summary>
         /// A/B switch (PreviewShots -previewTyres, TyreGroundTests): inside a car park, square or path polygon a road's carriageway drawn higher
         /// over it (the polygon's shoulder ring lying on it) is the car's ground (owner 2026-12-12: "the tyres go through the asphalt"). False: the
         /// polygon everywhere inside it, as before. Always true in the game. (The same rule for two overlapping roads was tried and left out: the

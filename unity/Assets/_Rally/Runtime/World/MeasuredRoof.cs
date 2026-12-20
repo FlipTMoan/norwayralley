@@ -84,46 +84,45 @@ namespace Rally.World
     }
 
     /// <summary>
-    /// Window rows (owner 2026-12-17): at most one row of windows per 3 m of wall height, storeys = floor(height / 3 m), at least 1,
-    /// whether the height was measured or guessed. Rally/House draws a row per storey height (UV2.x) from 0.4 m up while the window
-    /// (sill 0.9 m over its floor, 1.2–1.4 m tall, 0.25 m under the ceiling) fits under the eaves, on a gable end under the roof line;
-    /// <see cref="StoreyM"/> is the storey height that keeps every face of the house within the rule.
+    /// Window rows (owner 2026-12-20, replacing 2026-12-17's "at most one row per 3 m"): a wall <c>h</c> m tall to its eaves gets
+    /// <see cref="RowsFor"/> = ceil((h − 1) / 3) rows, at least 1 — up to 4 m one row, 4–7 m two, 7–10 m three — the wall from the
+    /// plinth (0.4 m) to 0.3 m under the eaves split into that many equal storeys (<see cref="StoreyM"/>). Rally/House draws a row per
+    /// storey (UV2.x) from 0.4 m up while the window fits under the ceiling: sill 0.9 m over its floor, 1.2–1.5 m tall, 0.25 m clear,
+    /// all scaled by <see cref="Scale"/> where a storey is under 2.4 m (two rows on a 4–5 m wall have smaller windows). A gable end
+    /// adds one window centred under the apex where it fits (owner 2026-12-20).
     /// </summary>
     public static class Facades
     {
-        public const float RowM = 3f;
         /// <summary>Off (editor before/after renders only, PreviewShots -previewOldWindows): the old fixed 2.7 m storey.</summary>
         public static bool Rule = true;
-        /// <summary>House.shader WindowSize(style).y: the shortest window (two-pane and divided, 1.2 m) gives the most rows.</summary>
-        public const float MinWindowM = 1.2f;
+        /// <summary>House.shader WindowSize(style).y: the shortest window (two-pane and divided, 1.2 m) and the tallest (office ribbon 1.5 m).</summary>
+        public const float MinWindowM = 1.2f, MaxWindowM = 1.5f;
+        /// <summary>Plinth under the first floor and the band under the eaves no storey uses (m).</summary>
+        public const float PlinthM = 0.4f, EavesBandM = 0.3f;
+        /// <summary>The storey height under which windows, sills and their clearance shrink in proportion (House.shader).</summary>
+        public const float FullStoreyM = 2.4f;
 
-        /// <summary>The rows the rule allows on a face <paramref name="heightM"/> tall: floor(height / 3 m), at least 1.</summary>
-        public static int MaxRows(float heightM) => System.Math.Max(1, (int)System.Math.Floor(heightM / RowM + 1e-4f));
+        /// <summary>The rows a wall <paramref name="heightM"/> tall to its eaves gets: ceil((h − 1) / 3), at least 1.</summary>
+        public static int RowsFor(float heightM) => System.Math.Max(1, (int)System.Math.Ceiling((heightM - 1f) / 3f - 1e-4f));
 
-        /// <summary>Rows Rally/House draws on a face whose ceiling (eaves, or a gable's apex) is <paramref name="topM"/> over the ground level.</summary>
+        /// <summary>House.shader's window scale for a storey: 1 from <see cref="FullStoreyM"/> up, in proportion under it.</summary>
+        public static float Scale(float storeyM) => System.Math.Min(1f, storeyM / FullStoreyM);
+
+        /// <summary>Rows Rally/House draws on a wall whose ceiling is <paramref name="topM"/> over the ground level (the shader's test).</summary>
         public static int Rows(float topM, float storeyM, float windowM = MinWindowM)
         {
+            float k = Scale(storeyM);
             int n = 0;
-            while (n < 200 && 0.4f + n * storeyM + 0.9f + windowM + 0.25f < topM) n++;
+            while (n < 200 && PlinthM + n * storeyM + k * (0.9f + windowM + 0.25f) < topM) n++;
             return n;
         }
 
-        /// <summary>
-        /// The storey height for a house with walls <paramref name="eavesM"/> tall and gable ends rising <paramref name="riseM"/> more:
-        /// the wall height over floor(height / 3 m) storeys (at least 3 m), for the eaves and for the apex, the larger; raised to
-        /// 3 + 0.25 / L m where a face between the two would otherwise get an L + 1-th row under 3 (L + 1) m.
-        /// </summary>
-        public static float StoreyM(float eavesM, float riseM = 0f)
+        /// <summary>The storey height of a house whose walls are <paramref name="eavesM"/> tall: the wall between the plinth and the band
+        /// under the eaves over <see cref="RowsFor"/> rows.</summary>
+        public static float StoreyM(float eavesM)
         {
             if (!Rule) return 2.7f;
-            float S(float w) => System.Math.Max(RowM, w / MaxRows(w));
-            float s = System.Math.Max(S(eavesM), S(eavesM + riseM)), top = eavesM + riseM;
-            for (int L = 1; L <= (int)(top / RowM) + 1; L++)
-            {
-                float lo = 0.4f + 0.9f + MinWindowM + 0.25f + L * s;
-                if (lo < RowM * (L + 1) && top > lo && eavesM < RowM * (L + 1)) s = System.Math.Max(s, RowM + 0.25f / L);
-            }
-            return s;
+            return System.Math.Max(0.5f, (eavesM - PlinthM - EavesBandM) / RowsFor(eavesM));
         }
     }
 }

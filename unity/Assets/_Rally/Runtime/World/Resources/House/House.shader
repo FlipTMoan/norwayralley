@@ -323,7 +323,7 @@ Shader "Rally/House"
                 }
                 else
                 {
-                    float eaves = i.p1.z, rise = i.p1.w, storey = max(i.p2.x, 2.2), spacing = i.p2.y, len = max(i.p2.z, 0.1), door = i.p2.w;
+                    float eaves = i.p1.z, rise = i.p1.w, storey = max(i.p2.x, 0.5), spacing = i.p2.y, len = max(i.p2.z, 0.1), door = i.p2.w;
                     // The ceiling over this point: the eaves, or on a gable end the roof line.
                     float tri = rise > 0 ? rise * (1 - abs(2 * uv.x / len - 1)) : 0;
                     float ceiling = eaves + tri;
@@ -356,7 +356,9 @@ Shader "Rally/House"
                         albedo = lerp(albedo, baseC * 0.12, open * lerp(0.6, 1, near));
                         h *= 1 - open;
                     }
-                    // Windows: a row per storey (sill 0.9 m over the floor), columns spaced along the face, centred.
+                    // Windows: a row per storey (sill 0.9 m over the floor), columns spaced along the face, centred. A storey under
+                    // 2.4 m (World/Facades: ceil((h − 1) / 3) rows on a wall h m tall) shrinks the window, its sill and clearance in
+                    // proportion (Facades.Scale). On a gable end the first row above the walls is one window centred under the apex.
                     float win = 0, frameM = 0, bars = 0; float3 glass = 0;
                     float streak = 0, balcM = 0, balcRail = 0;
                     bool shop = use > 0.5 && use < 1.5, office = use > 1.5 && use < 2.5, balconies = use > 2.5;
@@ -365,19 +367,26 @@ Shader "Rally/House"
                         float3 pl = Panes(wstyle, paneV);
                         float2 ws = WindowSize(wstyle);
                         if (pl.x > 2.5) ws.x = 1.45;
-                        if (office) { ws = float2(spacing - 0.02, 1.6); pl = float3(1, 1, 0.5); }   // ribbon: the bays touch
+                        if (office) { ws = float2(spacing - 0.02, 1.5); pl = float3(1, 1, 0.5); }   // ribbon: the bays touch
+                        float k = min(1, storey / 2.4);   // Facades.Scale
+                        ws *= float2(office ? 1 : sqrt(k), k);
                         float count = max(1, floor((len - 0.8) / spacing));
                         float start = (len - (count - 1) * spacing) * 0.5;
                         float col = clamp(round((uv.x - start) / spacing), 0, count - 1);
                         float cx = start + col * spacing;
                         float level = floor((uv.y - 0.4) / storey);
                         float floorY = 0.4 + level * storey;
-                        float cy = floorY + 0.9 + ws.y * 0.5;
+                        // The gable's triangle (its floor at the top of the walls, Facades.EavesBandM under the eaves): one window under
+                        // the apex in the first row there, none higher.
+                        bool attic = rise > 0 && floorY > eaves - 0.35;
+                        if (attic) { cx = len * 0.5; col = 0; }
+                        float cy = floorY + 0.9 * k + ws.y * 0.5;
                         // The window's top must clear the ceiling at both its sides (gable ends: the roof line).
                         float lx = cx - ws.x * 0.5, rx = cx + ws.x * 0.5;
                         float ceilL = eaves + (rise > 0 ? rise * (1 - abs(2 * lx / len - 1)) : 0), ceilR = eaves + (rise > 0 ? rise * (1 - abs(2 * rx / len - 1)) : 0);
-                        bool fits = level >= 0 && cy + ws.y * 0.5 + 0.25 < min(ceilL, ceilR) && lx > 0.35 && rx < len - 0.35
-                                    && (door > -1.5 || cy - ws.y * 0.5 > eaves + 0.15);   // a roof part's gable (−2): only windows above the eaves
+                        bool fits = level >= 0 && cy + ws.y * 0.5 + 0.25 * k < min(ceilL, ceilR) && lx > 0.35 && rx < len - 0.35
+                                    && (door > -1.5 || cy - ws.y * 0.5 > eaves + 0.15)   // a roof part's gable (−2): only windows above the eaves
+                                    && !(attic && floorY > eaves - 0.35 + storey);   // one row under the apex
                         bool clearOfDoor = door < 0 || level > 0.5 || abs(cx - door) > ws.x * 0.5 + 0.9;
                         if (shop && level < 0.5) fits = false;   // the shop window takes the ground storey
                         // Balconies: every other column (the same on every storey, so they stack) from the first floor up, the

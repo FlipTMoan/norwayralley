@@ -118,6 +118,20 @@ namespace Rally.Gameplay
         public void Sector() { if (Phase == Phase.Racing) Splits.Add(TotalTime); }
         public void Finish() { if (Phase == Phase.Racing && !FreeDrive) Set(Phase.Finished); }
 
+        /// <summary>
+        /// A finished route carries on as free drive (owner 2026-12-20: "when a routes is finished, the driving mode should switch to free
+        /// drive"): racing again with no clock, after the finish's listeners have had the result. A retirement stays finished.
+        /// </summary>
+        public void ContinueFree()
+        {
+            if (Phase != Phase.Finished || Retired) return;
+            FreeDrive = true; StageTime = 0; PenaltyTime = 0;
+            Set(Phase.Racing);
+        }
+
+        /// <summary>R after <see cref="ContinueFree"/>: the route again (the line, its clock).</summary>
+        public void BackToStage() => FreeDrive = false;
+
         /// <summary>An animal/pedestrian hit: time penalty here (none in free drive: no clock), damage through CarController.HitAnimal.</summary>
         public void OnHit(ActorHit hit)
         {
