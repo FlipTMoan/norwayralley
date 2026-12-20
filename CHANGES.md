@@ -7,6 +7,8 @@ _Updated 2026-12-20 (Unity: window rows by wall height, a window under the gable
 
 ## 2026-12-20 (evening) — Unity: Tåsentunnelen drivable to the finish; no step where a bridge splits on its deck (Ring 3 Storoveien); pace-note arrow; every built route kept on the device
 
+Released: unity-web 2026-12-20 19:55 UTC (build 527cfae; rollback 081bd78).
+
 - **Tåsentunnelen drivable to the finish** (owner 2026-12-20: "The tunnel is undrivable"; then "should be coded into a general
   rule and applied when road network is built"). Six blockers along the reported route, each fixed as a general rule:
   - **Layered ground** (`TileWorld.TubeRules`, `InTunnel` / `TubeAtLevel`): where two road levels share one plan point (a ramp
