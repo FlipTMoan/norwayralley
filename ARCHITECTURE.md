@@ -1303,10 +1303,11 @@ flowchart LR
   BB --> F[Facades.StoreyM → Rally/House window rows]
 ```
 
-Building types and facades by use (2026-12-19, TEST bundle only, Oslo county; tasks/plan_20261219_buildings.md D3 + R1):
+Building types and facades by use (2026-12-19, national bundle 2026-12-20; tasks/plan_20261219_buildings.md D3 + R1):
 `bake/bake_building_types.py` joins Kartverket's Matrikkelen – Bygningspunkt (CC BY 4.0) to OSM by `ref:bygningsnr` and writes
-layer `osmt` of the osm cells (bygningstype, næringsgruppe, a units bucket, SEFRAK / listed flags; ~1.4 B a building; Oslo:
-120 461 of ~215 000 footprints). `BundleSource.AddLayerTag` (shared with `osmh`) puts it on the tags as `rally:bt`;
+layer `osmt` of the osm cells (bygningstype, næringsgruppe, a units bucket, SEFRAK / listed flags; ~1.4 B a building; Norway:
+3 752 852 of the bundle's 4 085 573 buildings, 91.9 %, +6.4 MB; then `bake_global.py --tables-only` for the dictionary tables
+and manifest.bin). `BundleSource.AddLayerTag` (shared with `osmh`) puts it on the tags as `rally:bt`;
 `BuildingType` maps the code to the `HouseKind` (`HouseStyles.KindFor`), the floor band of 141–146 to the storeys and SEFRAK or
 listed to the pre-1950 era. `Facade.For` then picks the wall's use for blocks and commercial buildings — a shopfront (register
 32x or a block with retail / food business, OSM `retail`/`commercial`/`shop`), an office's ribbon windows (31x / OSM `office`, from

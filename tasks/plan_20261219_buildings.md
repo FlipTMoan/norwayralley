@@ -58,7 +58,8 @@ URLs: see the research notes in the session, and Geonorge records for FKB-Bygnin
       footprints join (56.5 %: the register has 135 599 buildings, many OSM outlines are garages/sheds without their own number),
       120 461 inside the bundle's cells, ~1.4 B a building (Norway ≈ 6 MB). Codes: 18x outbuildings 39 587, 11x detached 25 010,
       13x terraced 20 921, 12x 14 596, 14x flats 11 258. Game: `BuildingType` (kind, floor band, SEFRAK/listed → pre-1950).
-      National file (590 MB) needs the owner's yes.
+      _National 2026-12-20_ (owner: "Continue w rest of norway"): 4 419 935 register buildings, 3 752 852 of the bundle's
+      4 085 573 typed (91.9 %), +6.4 MB, baked onto the published bundle (rebake1217) and published.
 - [ ] **D4 (later) Roof planes from laser points** where open laser projects exist, for complex roofs the 1 m nDSM fit marks
       `Complex`.
 

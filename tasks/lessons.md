@@ -2240,3 +2240,12 @@ like `float.MaxValue` reach a loop bound, and count steps with an int; when a lo
 - The `'w'` open runs before the inner read, so the file is truncated first and the read gets nothing. CHANGES.md went to 0 bytes;
   rebuilt from `git show HEAD:` + the uncommitted section saved in the scratchpad. Rule: read into a variable on its own line,
   then write; and keep a copy of uncommitted text before a scripted edit of a shared doc.
+
+## 2026-12-20 — the same truncation again: `open(p,'w').write(f(open(p).read()))` emptied the working CHANGES.md
+
+- The fourth time (2026-12-13, 2026-12-14, 2026-12-19 before): `open('CHANGES.md','w')` is evaluated before its argument, so the file is empty when the
+  inner `open(...).read()` runs; an assert inside `f` then raised and left it at 0 bytes. It held another session's uncommitted
+  cemetery section, recovered only because a scratchpad backup of it existed.
+- Rule: never write a file in the same expression that reads it. Read into a variable first (`s = open(p).read()`), transform,
+  then `with open(p, 'w') as f: f.write(s)`; and before touching a file with someone else's uncommitted hunks, copy it to the
+  scratchpad (`cp CHANGES.md $S/backup/CHANGES.$(date +%H%M).md`).

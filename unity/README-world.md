@@ -17,7 +17,7 @@ Tests: `Assets/_Rally/Tests/EditMode/World` (Rally.Tests.Edit).
    Where the bundle has layer `osmh` (2026-12-17, DOM test bundle only) the measured eaves, roof shape, pitch and ridge direction
    (`MeasuredRoof`, tag `rally:dom`) beat OSM `height`, `building:levels` and the guess; the storey height comes from
    `Facades.StoreyM` (owner 2026-12-17: at most one window row per 3 m of wall), guarded by `-previewWindows` and `MeasuredRoofTests`.
-   Where the bundle has layer `osmt` (2026-12-19, Oslo test bundle only) Kartverket's building register type (`BuildingType`,
+   Where the bundle has layer `osmt` (2026-12-19; all of Norway in the bundle from 2026-12-20) Kartverket's building register type (`BuildingType`,
    tag `rally:bt`) picks the house kind, the floor band of blocks of flats and the old era of SEFRAK / listed buildings;
    `Facade.For` gives blocks and commercial buildings a shopfront, office ribbon windows or balconies (Rally/House, wall code
    + 1048576 × use), from OSM tags where there is no register type. Guarded by `BuildingTypeTests`.

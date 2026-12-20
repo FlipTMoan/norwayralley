@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 Official building types from Kartverket's Matrikkelen – Bygningspunkt (Geonorge, CC BY 4.0) → layer "osmt" of the osm cells
-(tasks/plan_20261219_buildings.md, step D3, 2026-12-19; TEST: one county at a time).
+(tasks/plan_20261219_buildings.md, step D3, 2026-12-19; all of Norway from 2026-12-20, 4.7 min).
 
 Joins every OSM building (layer osmb: id = the way id, −id for a relation) to the register through OSM's `ref:bygningsnr` (the
 Kartverket building import, ~95 % of Norway's OSM buildings carry it; a list "a;b" takes the first number the register has).
@@ -20,6 +20,7 @@ Output: a TEST copy of the bundle (--out): hard links of --data, the touched osm
 
 Usage:  python3 -I bake/bake_building_types.py --gdb ~/rally-bake/raw/matrikkel/oslo/Basisdata_03_Oslo_25833_MatrikkelenBygning_FGDB.gdb \\
             --pbf ~/rally-bake/raw/osm/norway-latest.osm.pbf --data ~/rally-bake/data --out ~/rally-bake/work/types-test/data
+        python3 -I bake/bake_global.py --tables-only --out ~/rally-bake/work/types-test/data   (dict tables, manifest.bin)
         python3 -I bake/bake_building_types.py --selftest
 """
 import argparse, csv, json, os, re, subprocess, sys, tempfile, time
@@ -122,6 +123,8 @@ def main():
             if not os.path.exists(path):
                 continue
             layers = gtnd.read_cell(open(path, "rb").read())
+            if "osmb" not in layers:   # a cell without buildings (sea, mountains)
+                continue
             h, objs = gtnd.decode_layer(layers["osmb"], gd)
             rows = []
             for o in objs:
