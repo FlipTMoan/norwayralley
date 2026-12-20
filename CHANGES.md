@@ -7,6 +7,8 @@ _Updated 2026-12-20 (Unity: window rows by wall height, a window under the gable
 
 ## 2026-12-20 — Unity: window rows by wall height; no street sign posts inside a tunnel under the street (Tåsentunnelen); seasons in the quick TIME bar; free drive after the finish; route name on the start screen; start-up log filters
 
+Released: unity-web published 2026-12-20 14:47 UTC (build 081bd78; rollback 22c6c02); live drive to a route's finish and on: 0 errors.
+
 - **Free drive after a route's finish** (owner 2026-12-20: "when a routes is finished, the driving mode should switch to free
   drive"): the finish still shows its result (status line, the route's top 10, the room's result), then the drive carries on as
   free drive from where the car stands: no clock or pace notes, animals planned round the car. `R` restarts the route (the
