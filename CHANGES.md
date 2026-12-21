@@ -7,6 +7,8 @@ _Updated 2026-12-20 (Unity: window rows by wall height, a window under the gable
 
 ## 2026-12-21 — Unity: a free start waits for the roads near the pin; boats, birds and Vigeland statues drawn again; one CLEAR CACHE that keeps MY ROUTES
 
+Released: unity-web 2026-12-21 11:57 UTC (build b090974; rollback 527cfae).
+
 - **A free start never jumps to a far road while nearer roads are still loading** (found driving Tåsen 2026-12-20: snapped 921 m
   off when the pin's own road tile was late). `GameController.SnapFreeStart`: a road found d m away is taken only once every road
   tile within d m is in, and a ring counts as having no road only once its tiles are in; otherwise it waits up to 60 s for them
