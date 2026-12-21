@@ -73,6 +73,7 @@ namespace Rally.Editor
         static BuildReport Build(string outputDir, GraphicsDeviceType[] apis, WebGLExceptionSupport exceptions = WebGLExceptionSupport.ExplicitlyThrownExceptionsOnly)
         {
             ApplyPlayerSettings();
+            WhatsNewAsset.Write();   // Help's WHAT'S NEW from CHANGES.md
             PlayerSettings.WebGL.exceptionSupport = exceptions;
             PlayerSettings.SetGraphicsAPIs(BuildTarget.WebGL, apis);
             var scenes = EditorBuildSettings.scenes.Where(s => s.enabled).Select(s => s.path).ToArray();

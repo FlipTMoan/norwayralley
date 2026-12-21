@@ -12,7 +12,7 @@ namespace Rally.Gameplay
     /// and gardens, gulls on the coast, golden and white-tailed eagles soaring now and then. Scenery only. Made with the sights,
     /// updated and drawn round the camera; the date, the sun at the camera and the weather once a second from the scene clock (a
     /// friends room shares it); the car makes ground flocks take off. NEAR detail range (GameController.PhoneBudget.cs) plans a
-    /// smaller ring and draws fewer. Debug: <c>&amp;birds=0</c> leaves the layer out (frame-time A/B in one build), <c>&amp;birds=N</c>
+    /// smaller ring and draws fewer; QUALITY's full-birds step (Core/QualityLadder) draws half. Debug: <c>&amp;birds=0</c> leaves the layer out (frame-time A/B in one build), <c>&amp;birds=N</c>
     /// multiplies every rate by N (review shots; eagles included).
     /// </summary>
     public sealed partial class GameController
@@ -60,6 +60,7 @@ namespace Rally.Gameplay
                 birdTime = new BirdTime(local, (float)SunPosition.At(ll.Lat, ll.Lon, utc).Apparent, w.PrecipMmH, w.Fog);
                 birds.SetDate(local);
                 birds.Near = world != null && world.Scheduler.Budget < 1f;   // the phone budget / NEAR detail range (GameController.PhoneBudget.cs) shrinks the rings
+                birds.Share = QualityLadder.BirdShare(QualityLadder.Current);   // QUALITY: half the birds from the full-birds step
             }
             double sec = (utc - BirdEpoch).TotalSeconds;
             birds.Update(FloatingOrigin.ToUtm(cameraPos), sec, FloatingOrigin.ToUtm(carPos), car != null ? math.abs(car.State.Speed) : 0f);

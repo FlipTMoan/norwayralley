@@ -9,9 +9,12 @@ namespace Rally.Core
     /// the water's land march 0 ms on a road view and ~11 ms on a water-filled one, SMAA 1–2 ms, dense vegetation 1–2 ms,
     /// each resolution step 6–8 ms, shadows 6–12 ms by day, at 2560×1440 on a GTX 1060; snow detail — glints, the soft blue
     /// snow light, meltwater puddles — 1.5–2.2 ms in a headless Chrome on a snowy view, 2026-12-12). A step <c>n</c> means the first
-    /// <c>n</c> are off.
+    /// <c>n</c> are off. The owner's order of 2026-12-21 adds three steps for the moving things: <see cref="FullTraffic"/> (half the
+    /// traffic, LOD2 boxes beyond 120 m), <see cref="FullBirds"/> (half the birds) and <see cref="FarTraffic"/> (no traffic drawn
+    /// beyond 300 m, AI opponents on one physics slot). Not stored anywhere (QUALITY saves the <see cref="QualityChoice"/> by name),
+    /// so the numbers may change.
     /// </summary>
-    public enum QualityFeature : byte { Ssao, LongShadows, WaterMirror, SnowDetail, Smaa, Vegetation, FullResolution, Resolution85, Shadows }
+    public enum QualityFeature : byte { Ssao, LongShadows, FullTraffic, WaterMirror, SnowDetail, FullBirds, Smaa, Vegetation, FarTraffic, FullResolution, Resolution85, Shadows }
 
     /// <summary>QUALITY in SETTINGS: AUTO (the default: all on, then <see cref="AdaptiveQuality"/> lowers it) or a fixed level.</summary>
     public enum QualityChoice : byte { Auto, High, Medium, Low }
@@ -22,7 +25,7 @@ namespace Rally.Core
     /// </summary>
     public static class QualityLadder
     {
-        public const int Steps = 9;
+        public const int Steps = 12;
         /// <summary>Features off, 0 = all on (<see cref="Steps"/> = all off).</summary>
         public static int Current;
 
@@ -36,7 +39,25 @@ namespace Rally.Core
         /// no meltwater puddles; the patch cover (where the ground is white) is the same on every step.</summary>
         public static float SnowLite(int step) => IsOn(QualityFeature.SnowDetail, step) ? 0f : 1f;
 
-        /// <summary>The steps a fixed level stands for: HIGH all on, MEDIUM the five that barely show off (SSAO, far shadows, water reflection, snow detail, SMAA), LOW all off.</summary>
+        /// <summary>Share of the traffic cap at a step: half once <see cref="QualityFeature.FullTraffic"/> is off.</summary>
+        public static float TrafficShare(int step) => IsOn(QualityFeature.FullTraffic, step) ? 1f : 0.5f;
+        /// <summary>Traffic bodies (LOD0/1) to <paramref name="full"/> m; 120 m once <see cref="QualityFeature.FullTraffic"/> is off (the LOD2 box beyond).</summary>
+        public static float TrafficNearM(float full, int step) => IsOn(QualityFeature.FullTraffic, step) ? full : Math.Min(full, 120f);
+        /// <summary>Traffic drawn to <paramref name="full"/> m; 300 m once <see cref="QualityFeature.FarTraffic"/> is off.</summary>
+        public static float TrafficFarM(float full, int step) => IsOn(QualityFeature.FarTraffic, step) ? full : Math.Min(full, 300f);
+        /// <summary>Traffic spawn ring to <paramref name="full"/> m; 600 m once <see cref="QualityFeature.FarTraffic"/> is off (they show from 300 m).</summary>
+        public static float TrafficReachM(float full, int step) => IsOn(QualityFeature.FarTraffic, step) ? full : Math.Min(full, 600f);
+        /// <summary>Share of the birds drawn at a step: half once <see cref="QualityFeature.FullBirds"/> is off.</summary>
+        public static float BirdShare(int step) => IsOn(QualityFeature.FullBirds, step) ? 1f : 0.5f;
+        /// <summary>
+        /// AI opponents' full-physics slots at a step: <paramref name="full"/> (4 desktop, 1 phone), 1 once <see cref="QualityFeature.FarTraffic"/>
+        /// is off. TODO(opponents P1, tasks/plan_20261218_ai_opponents.md): the opponents code is not merged yet; when it is, it reads
+        /// <c>QualityLadder.OpponentPhysicsSlots(slots, QualityLadder.Current)</c> each frame instead of its fixed slot count.
+        /// </summary>
+        public static int OpponentPhysicsSlots(int full, int step) => IsOn(QualityFeature.FarTraffic, step) ? full : Math.Min(full, 1);
+
+        /// <summary>The steps a fixed level stands for: HIGH all on, MEDIUM the ones that barely show off (SSAO, far shadows, half the traffic,
+        /// water reflection, snow detail, half the birds, SMAA), LOW all off.</summary>
         public static int StepOf(QualityChoice l) => l == QualityChoice.Medium ? (int)QualityFeature.Smaa + 1 : l == QualityChoice.Low ? Steps : 0;
 
         public static QualityChoice? Parse(string s) => s == "auto" ? QualityChoice.Auto : s == "high" ? QualityChoice.High : s == "medium" ? QualityChoice.Medium : s == "low" ? QualityChoice.Low : (QualityChoice?)null;
@@ -53,6 +74,9 @@ namespace Rally.Core
                 case QualityFeature.Smaa: return "SMAA (FXAA instead)";
                 case QualityFeature.LongShadows: return "far shadows (80 m, 2 cascades)";
                 case QualityFeature.Vegetation: return "dense vegetation";
+                case QualityFeature.FullTraffic: return "full traffic (half the cars, boxes beyond 120 m)";
+                case QualityFeature.FullBirds: return "full birds (half the birds)";
+                case QualityFeature.FarTraffic: return "far traffic (none beyond 300 m, opponents 1 physics slot)";
                 case QualityFeature.FullResolution: return "full resolution (85 %)";
                 case QualityFeature.Resolution85: return "85 % resolution (70 %)";
                 default: return "shadows";

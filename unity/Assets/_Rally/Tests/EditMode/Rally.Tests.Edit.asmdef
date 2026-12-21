@@ -9,6 +9,7 @@
     "Rally.Track",
     "Rally.Vehicle",
     "Rally.Opponents",
+    "Rally.Traffic",
     "Rally.Actors",
     "Rally.Gameplay",
     "Unity.Mathematics",

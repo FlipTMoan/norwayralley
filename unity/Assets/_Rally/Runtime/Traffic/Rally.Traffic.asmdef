@@ -1,0 +1,7 @@
+{
+  "name": "Rally.Traffic",
+  "rootNamespace": "Rally.Traffic",
+  "references": [ "Rally.Core", "Rally.Geo", "Rally.World", "Rally.Roads", "Unity.Mathematics" ],
+  "autoReferenced": true,
+  "noEngineReferences": false
+}

@@ -1837,6 +1837,7 @@ namespace Rally.Gameplay
             if (walk != null) Endless(carS);
             if (session != null && !session.Closed) session.SendState(Packet(ref s, carS));
             UpdateOpponents(dt);   // GameController.Opponents.cs: &opp=1, an AI car on the stage (P0, debug)
+            UpdateTraffic(dt);   // GameController.Traffic.cs: road traffic round the player (&traffic=low|normal; off by default for now)
             UpdateCarContact();   // GameController.CarContact.cs: friends' cars are solid, contacts push and damage
             if (Rig != null) Rig.Shake = CameraShake(s.Grounded, s.OnRoad, s.SurfaceKind, s.Speed);
             ShowHud(q);
@@ -2981,6 +2982,8 @@ namespace Rally.Gameplay
             actorViews.Clear();
             actors = null;
             DisposeOpponents();   // GameController.Opponents.cs
+            DisposeTraffic();   // GameController.Traffic.cs
+            trafficAsked = false;
             if (car != null) Destroy(car.gameObject);
             car = null; audio = null; tunnelShade = null;
             signs?.Dispose(); signs = null;

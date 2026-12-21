@@ -98,7 +98,23 @@ namespace Rally.Roads
         public byte RoadClass;          // 0 motorway/trunk, 1 primary, 2 secondary, 3 tertiary, 4 minor, 5 track
         public List<double2> Points;
         public float[] Heights;
+        /// <summary>One-way of this copy (plan_20261212_traffic P0): +1 runs with the way's one-way direction, −1 against it (no vehicle may
+        /// drive it), 0 a two-way road. Roundabout rings and motorways (implied <c>oneway=yes</c>) are one-way.</summary>
+        public sbyte Oneway;
+        /// <summary>A roundabout ring (<see cref="RoadGraph.IsRoundabout"/> or a ring found by shape).</summary>
+        public bool Roundabout;
+        /// <summary>OSM <c>maxspeed</c> in km/h, 0 when untagged (then NVDB's zone, then <see cref="RoadMarkings.DefaultKmh"/>).</summary>
+        public short Kmh;
+        /// <summary>The carriageway half width the ribbon draws (NVDB width, else OSM, else the norm: <see cref="LaneSpec.Half"/>), mean over the link.</summary>
+        public float Half;
+        /// <summary>OSM <c>lanes</c> (all directions), 0 when untagged.</summary>
+        public byte Lanes;
+        /// <summary>Who may drive the link (<see cref="RoadGraph.AccessOf"/>); <see cref="Barred"/> stays the stage walk's rule.</summary>
+        public RoadAccess Access;
     }
+
+    /// <summary>Who may drive a road (plan_20261212_traffic §2.1): traffic uses Public and Motorway, buses also PsvOnly, nobody Private or Closed.</summary>
+    public enum RoadAccess : byte { Public, Motorway, PsvOnly, Private, Closed }
 
     /// <summary>Road metres of one tile (padded, as the ribbon) by material and by where the material came from.</summary>
     public struct SurfaceStats
@@ -489,6 +505,34 @@ namespace Rally.Roads
 
         static readonly string[] ClosedToCarsKeys = { "motor_vehicle", "motorcar", "vehicle" };
 
+        /// <summary>Who may drive a way (<see cref="RoadAccess"/>), beside <see cref="IsBarred"/>: closed to cars with buses allowed is PsvOnly (a
+        /// busway, a bus street), private is Private, pedestrian streets, race tracks and other roads closed to cars are Closed, motorways, trunks,
+        /// their ramps and motor roads are Motorway.</summary>
+        public static RoadAccess AccessOf(Dictionary<string, string> tags)
+        {
+            if (tags == null) return RoadAccess.Public;
+            tags.TryGetValue("highway", out var k);
+            bool Yes(string key) => tags.TryGetValue(key, out var v) && (v == "yes" || v == "designated" || v == "permissive");
+            bool bus = Yes("bus") || Yes("psv");
+            if (k == "busway") return RoadAccess.PsvOnly;
+            if (k == "pedestrian" || k == "raceway") return RoadAccess.Closed;
+            bool priv = false, no = false;
+            if (tags.TryGetValue("access", out var a)) { priv |= a == "private"; no |= a == "no"; }
+            foreach (var key in ClosedToCarsKeys)
+                if (tags.TryGetValue(key, out var v)) { priv |= v == "private"; no |= v == "no"; }
+            if (no || priv) return bus ? RoadAccess.PsvOnly : priv ? RoadAccess.Private : RoadAccess.Closed;
+            if (k == "motorway" || k == "trunk" || k == "motorway_link" || k == "trunk_link" || tags.TryGetValue("motorroad", out var m) && m == "yes") return RoadAccess.Motorway;
+            return RoadAccess.Public;
+        }
+
+        /// <summary>A way's one-way for traffic: <see cref="OnewayOf"/>, a ring along the way, and a motorway one-way unless tagged <c>oneway=no</c>.</summary>
+        public static int TrafficOnewayOf(RoadWay way, bool ring)
+        {
+            if (ring) return 1;
+            int o = OnewayOf(way);
+            return o == 0 && way.Kind == "motorway" && way.Tag("oneway") != "no" ? 1 : o;
+        }
+
         /// <summary>The box to ask NVDB for a tile's surfaces: the padded tile plus the match distance, so every ribbon sample sees its polyline.</summary>
         public static Bounds25833 SurfaceQueryBounds(TileKey key)
         {
@@ -621,7 +665,7 @@ namespace Rally.Roads
                     string name = way.Tags != null && way.Tags.TryGetValue("name", out var nm) ? nm : null;
                     string kind = way.Tags["highway"];
                     // Links per piece (the same links in every tile), the material from this tile's samples.
-                    for (int k = 0, off = 0; k < group.Count; off += group[k].Points.Count - 1, k++) AddLinks(group[k], paved, off, tileLinks);
+                    for (int k = 0, off = 0; k < group.Count; off += group[k].Points.Count - 1, k++) AddLinks(group[k], paved, width, off, tileLinks);
                     FrameProbe.Stop(".grade.links", tr); tr = FrameProbe.Start();
                     float wayLength = pc.WayLength;
                     List<(long, float)> shared = null;
@@ -1269,7 +1313,7 @@ namespace Rally.Roads
         /// way (exactly on their samples) and the piece's ends: the way's ends, or where it crosses into the next region (a node
         /// of the link graph there too, so a walk goes on into the next region's piece).
         /// </summary>
-        void AddLinks(NetPiece g, bool[] pavedAt, int pavedOffset, List<long> tileLinks)
+        void AddLinks(NetPiece g, bool[] pavedAt, float[] widthAt, int pavedOffset, List<long> tileLinks)
         {
             var way = g.Raw;
             string kind = way.Tags["highway"];
@@ -1284,11 +1328,18 @@ namespace Rally.Roads
             Cut(g.EndsWayEnd ? NodeKey(way.Nodes[way.Nodes.Count - 1]) : NodeKey(pn), last, g.EndsWayEnd ? way.Nodes[way.Nodes.Count - 1] : pn);
             bool barred = IsBarred(way.Tags), tunnel = g.Tunnel == TunnelKind.Tube;
             byte cls = ClassOf(kind);
+            bool ring = g.Ring;
+            sbyte oneway = (sbyte)TrafficOnewayOf(way, ring);
+            short kmh = (short)math.clamp(way.Maxspeed, 0, 200);
+            byte lanes = (byte)(way.Tags.TryGetValue("lanes", out var lt) && int.TryParse(lt, out var ln) ? math.clamp(ln, 0, 16) : 0);
+            var access = AccessOf(way.Tags);
             for (int c = 0; c + 1 < cuts.Count; c++)
             {
                 var (a, ia) = cuts[c]; var (b, ib) = cuts[c + 1];
                 if (ib <= ia || a == b) continue;
-                long lk = LinkKey(math.min(a, b), math.max(a, b)) ^ way.Id;
+                // The cut's sample index tells apart links of one way between the same two nodes (the two halves of a roundabout ring with
+                // one arm node besides its start: one key dropped the second half, 2026-12-20 traffic P0); 0 for the first cut, as before.
+                long lk = LinkKey(math.min(a, b), math.max(a, b)) ^ way.Id ^ (ia * unchecked((long)0x9E3779B97F4A7C15UL));
                 if (linkRefs.TryGetValue(lk, out var existing)) { linkRefs[lk] = (existing.fwd, existing.back, existing.refs + 1); tileLinks.Add(lk); continue; }
                 var pts = g.Points.GetRange(ia, ib - ia + 1);
                 var hs = new float[pts.Count];
@@ -1307,10 +1358,15 @@ namespace Rally.Roads
                 int pavedCount = 0;
                 for (int i = ia; i <= ib; i++) if (pavedAt[pavedOffset + i]) pavedCount++;
                 bool paved = pavedCount * 2 >= ib - ia + 1;   // a link carries its majority material
-                var fwd = new RoadLink { Id = way.Id, From = a, To = b, Length = length, Curvature = turn / (length / 100f), Climb = math.abs(hs[hs.Length - 1] - hs[0]) / length, Paved = paved, Barred = barred, Tunnel = tunnel, RoadClass = cls, Points = pts, Heights = hs };
+                float half = 0;
+                for (int i = ia; i <= ib; i++) half += LaneSpec.OfWidth(widthAt[pavedOffset + i]).Half;
+                half /= ib - ia + 1;
+                var fwd = new RoadLink { Id = way.Id, From = a, To = b, Length = length, Curvature = turn / (length / 100f), Climb = math.abs(hs[hs.Length - 1] - hs[0]) / length, Paved = paved, Barred = barred, Tunnel = tunnel, RoadClass = cls, Points = pts, Heights = hs,
+                    Oneway = oneway, Roundabout = ring, Kmh = kmh, Half = half, Lanes = lanes, Access = access };
                 var backPts = new List<double2>(pts); backPts.Reverse();
                 var backHs = (float[])hs.Clone(); System.Array.Reverse(backHs);
-                var back = new RoadLink { Id = way.Id, From = b, To = a, Length = length, Curvature = fwd.Curvature, Climb = fwd.Climb, Paved = paved, Barred = barred, Tunnel = tunnel, RoadClass = cls, Points = backPts, Heights = backHs };
+                var back = new RoadLink { Id = way.Id, From = b, To = a, Length = length, Curvature = fwd.Curvature, Climb = fwd.Climb, Paved = paved, Barred = barred, Tunnel = tunnel, RoadClass = cls, Points = backPts, Heights = backHs,
+                    Oneway = (sbyte)-oneway, Roundabout = ring, Kmh = kmh, Half = half, Lanes = lanes, Access = access };
                 Outgoing(a).Add(fwd); Outgoing(b).Add(back);
                 linkRefs[lk] = (fwd, back, 1);
                 tileLinks.Add(lk);
@@ -1321,6 +1377,8 @@ namespace Rally.Roads
 
         /// <summary>Links leaving a node (both directions of every way through it), or null for an unknown node.</summary>
         public IReadOnlyList<RoadLink> LinksFrom(long node) => links.TryGetValue(node, out var l) ? l : null;
+        /// <summary>Every node with links leaving it (the loaded link graph; Rally.Traffic.TrafficNet snapshots it).</summary>
+        public IReadOnlyCollection<long> LinkNodes => links.Keys;
         public bool TryNodePosition(long node, out Utm33 p) => nodes.TryGetValue(node, out p);
 
         /// <summary>The junction node nearest to a point within <paramref name="limit"/> m, or 0 when none (a walk's start).</summary>

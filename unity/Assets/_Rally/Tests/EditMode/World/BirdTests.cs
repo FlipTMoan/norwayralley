@@ -353,6 +353,21 @@ namespace Rally.Tests.World
         /// Sea south of N 0; land at 10 m north of it; a town of 15 m houses every 25 m in E 0–1024, N 256–1280; a road along N 1500
         /// (half width 3 m); a birch every 30 m in E 1100–1600, N 200–1400.
         /// </summary>
+        // 2026-12-21 QUALITY ladder: the full-birds step draws half the groups (the same half: by seed) and half the cap.
+        [Test]
+        public void HalfTheBirdsFromTheFullBirdsStep()
+        {
+            var groups = new List<BirdGroup>();
+            for (int i = 0; i < 500; i++) BirdRules.PlanCell(i, 5, Village, June, 20f, groups);
+            int kept = 0;
+            foreach (var g in groups) { Assert.IsTrue(BirdRules.Kept(g, 1f)); if (BirdRules.Kept(g, 0.5f)) kept++; }
+            Assert.Greater(groups.Count, 200);
+            Assert.AreEqual(0.5, kept / (double)groups.Count, 0.08, "about half kept");
+            Assert.AreEqual(BirdLayer.MaxDrawn, BirdLayer.DrawCap(false, 1f));
+            Assert.AreEqual(BirdLayer.MaxDrawn / 2, BirdLayer.DrawCap(false, Rally.Core.QualityLadder.BirdShare((int)Rally.Core.QualityFeature.FullBirds + 1)));
+            Assert.AreEqual(BirdLayer.NearMaxDrawn / 2, BirdLayer.DrawCap(true, 0.5f));
+        }
+
         sealed class TestWorld : IBirdWorld
         {
             public readonly List<FootprintBox> Houses = new List<FootprintBox>();

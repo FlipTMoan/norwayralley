@@ -163,6 +163,7 @@ namespace Rally.World
                 cs.SetFloat("_TreeLine", tile.TreeLine); cs.SetFloat("_SnowLine", tile.SnowLine);
                 cs.SetFloat("_EdgeBoost", tile.WallBoost);
                 cs.SetFloat("_Broadleaf", tile.Broadleaf);
+                cs.SetFloat("_Belt", ShrubBelt.Share(VegetationQuality.Current) * tile.BeltScale); cs.SetFloat("_BudgetScale", tile.BudgetScale);
                 cs.SetInt("_Seed", unchecked((int)seed));
                 cs.Dispatch(kScatter, (res + 7) / 8, (res + 7) / 8, 1);
                 // CPU copy for collisions: count first, then exactly that many instances.
@@ -188,6 +189,7 @@ namespace Rally.World
                     Res = res, N = atlas.N, Capacity = Capacity, CellM = tile.Key.CellM, CoverCell = tile.Key.SizeM / res,
                     Density = Density, TreeLine = tile.TreeLine, SnowLine = tile.SnowLine, Scale = Scale, Seed = seed,
                     EdgeBoost = tile.WallBoost, Broadleaf = tile.Broadleaf,
+                    Belt = ShrubBelt.Share(VegetationQuality.Current) * tile.BeltScale, BudgetScale = tile.BudgetScale,
                     Cover = tile.Cover, Heights = tile.Grid.Heights, Mask = tile.Mask,
                     Out = cpuInstances.GetSubArray(slot * Capacity, Capacity), Count = jobCount,
                 };

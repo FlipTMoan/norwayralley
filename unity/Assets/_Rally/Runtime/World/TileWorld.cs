@@ -835,10 +835,25 @@ namespace Rally.World
             float scale = LandcoverSplat.Budget(cover, SplatRes, (i, j) => Roads != null && Roads.AnyNear(key.Origin + new double2((i + 0.5) * 64, (j + 0.5) * 64), 260),
                 VegetationQuality.ForestBudget, Vegetation != null ? Vegetation.Density : 1f,
                 (i, j) => Roads != null && Roads.AnyNear(key.Origin + new double2((i + 0.5) * 64, (j + 0.5) * 64), 48), boost,
-                Vegetation?.WallBudget ?? 0, out float wallScale);
+                Vegetation?.WallBudget ?? 0, out float wallScale, ShrubBeltCells(tile), out float beltScale);
             tile.WallBoost = boost > 1f ? 1f + (boost - 1f) * wallScale : 0f;
+            tile.BudgetScale = scale; tile.BeltScale = beltScale;
+            if (beltScale < 1f) RallyLog.Info($"overlay: {key} shrub belt thinned to {beltScale:P0} (the room the forest leaves in the store)");
             if (boost > 1f) RallyLog.Info($"overlay: {key} forest wall ×{tile.WallBoost:0.00} within {VegetationQuality.EdgeFull:0} m of the roads");
             return scale;
+        }
+
+        /// <summary>
+        /// The mountain shrub belt's expected plants per cover cell (<see cref="ShrubBelt"/>, from the height at the cell's centre) at
+        /// the current VEGETATION level, for the tree budget; null when the level has no belt.
+        /// </summary>
+        static System.Func<int, float> ShrubBeltCells(TerrainTile tile)
+        {
+            float share = ShrubBelt.Share(VegetationQuality.Current);
+            if (share <= 0f || !tile.HasHeights) return null;
+            float cell = tile.Key.SizeM / SplatRes, perCell = ShrubBelt.PerCell(cell) * share;
+            return k => perCell * ShrubBelt.Weight(tile.Grid.SampleCells((k % SplatRes + 0.5f) * cell / tile.Grid.CellM, (k / SplatRes + 0.5f) * cell / tile.Grid.CellM),
+                                                   tile.TreeLine, tile.SnowLine);
         }
 
         /// <summary>

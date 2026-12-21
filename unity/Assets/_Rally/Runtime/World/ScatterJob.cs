@@ -40,6 +40,11 @@ namespace Rally.World
         public float EdgeBoost;
         /// <summary>The tile's broadleaf share (TreeVariety.BroadleafShare, from its bioclimatic zone; 0 = birch only, as before 2026-12-12).</summary>
         public float Broadleaf;
+        /// <summary>
+        /// The mountain shrub belt's density factor (ShrubBelt.Share of the VEGETATION level × the tile's belt scale from LandcoverSplat.Budget;
+        /// 0 = none) and the tile's forest budget scale (the road corridor is where the cover alpha is over ShrubBelt.NearShare × it).
+        /// </summary>
+        public float Belt, BudgetScale;
         public uint Seed;
         [ReadOnly] public NativeArray<Color32> Cover;
         [ReadOnly] public NativeArray<float> Heights;
@@ -134,6 +139,43 @@ namespace Rally.World
         /// <summary>The prototypes' heights at scale 1 (Editor/TreeBuilder Spec.Height), by VegetationSetSO index (Scatter.compute ProtoHeight).</summary>
         public static readonly float[] ProtoHeight = { 22f, 19f, 15f, 6f, 1.4f, 12f };
 
+        /// <summary>
+        /// The mountain shrub belt in one cover cell (Scatter.compute ScatterBelt, line for line): in the road corridor, a clump in
+        /// <see cref="ShrubBelt.ClumpShare"/> of the cells, its plants within <see cref="ShrubBelt.ClumpRadius"/> of a centre,
+        /// each kept with the belt's weight at its own height; 0.5–1 m shrubs and a small mountain birch now and then.
+        /// </summary>
+        void ScatterBelt(uint i, uint j, uint cls, float a, ref int count)
+        {
+            if (!ShrubBelt.Eligible((int)cls) || a <= ShrubBelt.NearShare * BudgetScale) return;
+            if (Rand(i, j, 0xB000u) >= ShrubBelt.ClumpShare) return;
+            float expected = ShrubBelt.PerCell(CoverCell) / ShrubBelt.ClumpShare * Belt * Density;
+            uint n = math.min((uint)math.floor(expected + Rand(i, j, 0xB001u)), (uint)ShrubBelt.MaxPerCell);
+            var centre = (new float2(i, j) + 0.2f + 0.6f * new float2(Rand(i, j, 0xB002u), Rand(i, j, 0xB003u))) * CoverCell;
+            for (uint k = 0; k < n && count < Capacity; k++)
+            {
+                uint key = 0xC000u + k * 8;
+                float ang = Rand(i, j, key) * 6.2831853f, rad = ShrubBelt.ClumpRadius * math.sqrt(Rand(i, j, key + 1));
+                float2 local = math.clamp(centre + new float2(math.cos(ang), math.sin(ang)) * rad, 0f, Res * CoverCell);
+                float h = HeightAt(local);
+                if (h < 1.5f) continue;
+                float hx = HeightAt(local + new float2(2, 0)) - HeightAt(local - new float2(2, 0));
+                float hz = HeightAt(local + new float2(0, 2)) - HeightAt(local - new float2(0, 2));
+                if (math.length(new float2(hx, hz)) / 4f > 0.62f) continue;
+                if (MaskAt(local) > 0.25f) continue;
+                if (Rand(i, j, key + 2) >= ShrubBelt.Weight(h, TreeLine, SnowLine)) continue;
+                bool birch = Rand(i, j, key + 3) < ShrubBelt.BirchShare;
+                float s = Rand(i, j, key + 4);
+                float scale = birch ? (ShrubBelt.BirchMinM + ShrubBelt.BirchRangeM * s) / ProtoHeight[VegetationSetSO.MountainBirch]
+                                    : (ShrubBelt.ShrubMinM + ShrubBelt.ShrubRangeM * s) / ProtoHeight[VegetationSetSO.Shrub];
+                Out[count++] = new TreeInstance
+                {
+                    Pos = new float3(local.x, h, local.y), Scale = scale * Scale, Yaw = Rand(i, j, key + 5) * 6.2831853f,
+                    Species = (uint)(birch ? VegetationSetSO.MountainBirch : VegetationSetSO.Shrub), Tint = Rand(i, j, key + 6),
+                    Snow = math.saturate((h - SnowLine + 150) / 150),
+                };
+            }
+        }
+
         public void Execute()
         {
             int count = 0;
@@ -145,6 +187,7 @@ namespace Rally.World
                     uint species = (uint)cover.r >> 6, hcode = (uint)cover.r & 63u;   // LandcoverSplat: species × 64 + canopy height code
                     float crown = cover.g / 255f;
                     uint cls = (uint)math.round(cover.b / (float)LandcoverSplat.ClassStep);
+                    if (Belt > 0f) ScatterBelt((uint)i, (uint)j, cls, cover.a / 255f, ref count);
                     if (crown <= 0) continue;
                     float expected = crown * TreesPerCell * Density * (cover.a / 255f);   // LandcoverSplat.Budget
                     // The forest wall: denser within 32 m of a road (fading out by 64 m), only where the land is forest.

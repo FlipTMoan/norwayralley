@@ -13,6 +13,7 @@
     "Rally.Presentation",
     "Rally.UI",
     "Rally.Net",
+    "Rally.Traffic",
     "Unity.Mathematics",
     "Unity.Collections",
     "Unity.RenderPipelines.Universal.Runtime",

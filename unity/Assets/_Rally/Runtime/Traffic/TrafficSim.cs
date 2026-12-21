@@ -1,0 +1,535 @@
+using System.Collections.Generic;
+using Rally.Core;
+using Unity.Mathematics;
+
+namespace Rally.Traffic
+{
+    public enum CarState : byte { Driving, Parked, Crashed }
+
+    /// <summary>One traffic vehicle (plan_20261212_traffic §2.5): lane link, distance along it, speed; identity from its seed.</summary>
+    public struct TrafficCar
+    {
+        public bool Alive;
+        public int Id;
+        public int Lane;            // index into TrafficNet.Lanes
+        public int Next;            // planned lane link at the end: −1 not chosen yet, −2 a dead end
+        public int Prev;            // the lane link driven before this one (the pose blends across the node), −1 none
+        public float S, V, A;
+        public byte Type;           // index into VehicleSheet.All
+        public float4 Paint;
+        public float Factor;        // driver factor on the limit (0.95–1.08)
+        public float Headway;       // T, s
+        public CarState State;
+        public sbyte Indicator;     // −1 left, +1 right, 0 off
+        public float TurnV;         // speed through the node into Next (m/s): the turn's curve speed
+        public long HeldNode;       // the junction box held (0: none)
+        public float HitCooldown;
+        /// <summary>In contact with the player at the last step: one event per contact, not one per frame.</summary>
+        public bool Touching;
+        public ulong Seed;
+        public string Plate;
+        // For a rebuilt net: the link and lane number.
+        internal Rally.Roads.RoadLink Link, NextLink;
+        internal int LaneNo, NextLaneNo;
+    }
+
+    /// <summary>The player (or a ghost car) as the sim sees it: a box on the ground plane, EPSG:25833.</summary>
+    public struct TrafficObstacle
+    {
+        public double2 Position;
+        public double2 Velocity;
+        /// <summary>Unit heading (E, N).</summary>
+        public double2 Forward;
+        public float HalfLength, HalfWidth;
+        public float Mass;
+    }
+
+    /// <summary>A contact between the player and a traffic vehicle (once per pair, 2 s cooldown).</summary>
+    public struct TrafficHit
+    {
+        public int Car;
+        /// <summary>Unit normal from the vehicle to the player (E, N).</summary>
+        public double2 Normal;
+        public float ClosingSpeed, Mass;
+    }
+
+    /// <summary>
+    /// Road traffic, pure C# and deterministic (plan_20261212_traffic P1): a spawn ring round the player filled by density per road class and hour
+    /// up to a cap, IDM following on the lane links of a <see cref="TrafficNet"/> under each lane's speed profile, a seeded path choice at every
+    /// node and one junction box lock per node (no rules beyond following and limits yet: P2), dead ends parked, the player as leader and
+    /// obstacle, oriented-box contacts with the player. No Unity objects: the view draws <see cref="Cars"/>.
+    /// </summary>
+    public sealed class TrafficSim
+    {
+        public const int Capacity = 64;
+        public readonly TrafficCar[] Cars = new TrafficCar[Capacity];
+        public TrafficNet Net;
+        /// <summary>Live vehicles at most (TRAFFIC NORMAL 32, LOW 12, OFF 0).</summary>
+        public int Cap = 32;
+        /// <summary>Density scale on the class table (the hour curve, the TRAFFIC level).</summary>
+        public float Density = 1f;
+        public ulong Seed = 0x7AFF1C;
+        /// <summary>Game clock in seconds (the 60 s seeding bucket).</summary>
+        public double Clock;
+        public int LiveCount { get; private set; }
+        public readonly List<TrafficHit> Hits = new List<TrafficHit>();
+
+        // Ring (plan §3.1).
+        public const float SpawnMin = 400f, SpawnBehindMin = 250f, SpawnMax = 1200f, RetireAt = 1500f, RetireBehind = 600f, NoSpawnInView = 250f;
+        /// <summary>The ring's outer radius (≤ <see cref="SpawnMax"/>): smaller on the phone budget and the QUALITY far-traffic step.</summary>
+        public float Reach = SpawnMax;
+        /// <summary>How far out vehicles spawn now: <see cref="Reach"/>, or less where the cap fills nearer (towns).</summary>
+        public float SpawnRadius { get; private set; } = SpawnMax;
+        public const float RetireMargin = 300f, BinM = 50f;
+        readonly float[] bins = new float[(int)(SpawnMax / BinM) + 1];
+        readonly List<float> ringDist = new List<float>();
+        public const float JunctionReach = 12f, JunctionClear = 8f, StopShort = 4f;
+        /// <summary>Vehicles per km and direction at noon by class 0–4 (plan §3.2, from the default ÅDT).</summary>
+        public static readonly float[] KPerKm = { 4f, 1.5f, 0.6f, 0.25f, 0.06f };
+
+        readonly Dictionary<long, (int owner, int inLane, int outLane, int count)> boxes = new Dictionary<long, (int, int, int, int)>();
+        readonly List<int> ring = new List<int>();
+        readonly List<float> ringWeight = new List<float>();
+        float spawnTimer;
+        int nextId = 1, spawned;
+        bool fill = true;
+        RallyRandom rng;
+
+        public TrafficSim(TrafficNet net) { Net = net; rng = new RallyRandom(Seed); }
+
+        /// <summary>Fill the ring at once on the next step (start, teleport, RECOVER): vehicles near the player but out of view too.</summary>
+        public void Refill() { fill = true; spawnTimer = 0; }
+
+        public void Clear()
+        {
+            for (int i = 0; i < Capacity; i++) Cars[i] = default;
+            boxes.Clear(); LiveCount = 0;
+        }
+
+        /// <summary>The weekday hour curve (plan §1.3, % of the day per hour) over the noon share: 0.1 at night to 1.6 in the afternoon peak.</summary>
+        static readonly float[] HourPct = { 0.6f, 0.5f, 0.5f, 0.5f, 0.7f, 1f, 3f, 7f, 8f, 6f, 5.5f, 5.5f, 5.5f, 5.5f, 6f, 8.5f, 9f, 6f, 5f, 4f, 3f, 2.5f, 2f, 1.5f };
+
+        public static float HourFactor(float hour)
+        {
+            var pct = HourPct;
+            int h = (int)math.floor(((hour % 24f) + 24f) % 24f);
+            float f = hour - math.floor(hour);
+            return math.lerp(pct[h], pct[(h + 1) % 24], f) / 5.5f;
+        }
+
+        /// <summary>The lane link a rebuilt net gives each vehicle (by its road link and lane number); vehicles whose link went are retired.</summary>
+        public void Remap()
+        {
+            boxes.Clear();
+            for (int i = 0; i < Capacity; i++)
+            {
+                ref var c = ref Cars[i];
+                if (!c.Alive) continue;
+                c.Lane = Net.Find(c.Link, c.LaneNo);
+                if (c.Lane < 0) { c.Alive = false; continue; }
+                // A dead end may go on now (the next region's roads arrived): choose again.
+                c.Next = c.NextLink != null ? Net.Find(c.NextLink, c.NextLaneNo) : -1;
+                if (c.Next == -1) c.NextLink = null;
+                if (c.State == CarState.Parked) c.State = CarState.Driving;
+                c.HeldNode = 0;
+                c.Prev = -1;
+            }
+            Count();
+        }
+
+        void Count() { int n = 0; for (int i = 0; i < Capacity; i++) if (Cars[i].Alive) n++; LiveCount = n; }
+
+        /// <summary>The vehicle's pose: lane centre and heading (E, N) in EPSG:25833, road height.</summary>
+        public void Pose(int i, out double2 p, out double2 t, out float y)
+        {
+            var c = Cars[i];
+            var type = VehicleSheet.All[c.Type];
+            // Heading from the point half a wheelbase ahead: the front axle leads.
+            p = At(c, c.S);
+            var pa = At(c, c.S + type.Wheelbase * 0.5f);
+            Net.Lanes[c.Lane].Pose(c.S, out _, out t);
+            var d = pa - p; if (math.lengthsq(d) > 1e-6) t = math.normalize(d);
+            y = Net.Lanes[c.Lane].Height(c.S);
+        }
+
+        /// <summary>Metres before and after a node over which the lane centre blends from one lane link into the next (lane centres of two
+        /// links meet a node at different offsets: no sideways jump).</summary>
+        public const float NodeBlend = 6f;
+
+        /// <summary>The lane centre <paramref name="s"/> m along the vehicle's lane, blended across the node into its next or from its previous lane.</summary>
+        double2 At(in TrafficCar c, float s)
+        {
+            var l = Net.Lanes[c.Lane];
+            float len = l.Length;
+            if (s > len && c.Next >= 0) { Net.Lanes[c.Next].Pose(s - len, out var q, out _); return q; }
+            l.Pose(s, out var p, out _);
+            float toEnd = len - s;
+            if (c.Next >= 0 && toEnd < NodeBlend)
+            {
+                Net.Lanes[c.Next].Pose(0f, out var n0, out var t0);
+                var other = n0 - t0 * toEnd;
+                return math.lerp(p, other, 0.5 * (1 - toEnd / NodeBlend));
+            }
+            if (c.Prev >= 0 && c.Prev < Net.Lanes.Count && s < NodeBlend)
+            {
+                var pl = Net.Lanes[c.Prev];
+                pl.Pose(pl.Length, out var e, out var te);
+                var other = e + te * s;
+                return math.lerp(p, other, 0.5 * (1 - s / NodeBlend));
+            }
+            return p;
+        }
+
+        /// <summary>
+        /// One step: spawn and retire round <paramref name="player"/> (<paramref name="viewFwd"/>: the camera's ground heading), follow, choose
+        /// paths, hold junction boxes, move, and test contacts with the obstacles (the player first). <see cref="Hits"/> holds this step's contacts.
+        /// </summary>
+        public void Step(float dt, double2 player, double2 viewFwd, IReadOnlyList<TrafficObstacle> obstacles)
+        {
+            Hits.Clear();
+            Clock += dt;
+            if (Net == null || Net.Lanes.Count == 0) return;
+            spawnTimer -= dt;
+            if (spawnTimer <= 0f) { Ring(player, viewFwd); spawnTimer = 0.5f; }
+            for (int i = 0; i < Capacity; i++) if (Cars[i].Alive) Drive(i, dt, obstacles);
+            for (int i = 0; i < Capacity; i++) if (Cars[i].Alive) Move(i, dt);
+            if (obstacles != null && obstacles.Count > 0) Contacts(obstacles[0]);
+        }
+
+        static bool InView(double2 p, double2 player, double2 viewFwd)
+        {
+            var d = p - player; double len = math.length(d);
+            return len < 1e-3 || math.dot(d / len, viewFwd) > -0.2;
+        }
+
+        void Ring(double2 player, double2 viewFwd)
+        {
+            // Retire far and behind (plan §3.1).
+            for (int i = 0; i < Capacity; i++)
+            {
+                ref var c = ref Cars[i];
+                if (!c.Alive) continue;
+                Net.Lanes[c.Lane].Pose(c.S, out var p, out _);
+                double d = math.distance(p, player);
+                if (d > math.min(RetireAt, SpawnRadius + RetireMargin) || d > RetireBehind && !InView(p, player, viewFwd)) Retire(i);
+            }
+            Count();
+            // A lower cap (QUALITY, TRAFFIC LOW): the farthest go first.
+            while (LiveCount > Cap)
+            {
+                int far = -1; double fd = -1;
+                for (int i = 0; i < Capacity; i++)
+                {
+                    if (!Cars[i].Alive) continue;
+                    Net.Lanes[Cars[i].Lane].Pose(Cars[i].S, out var p, out _);
+                    double d = math.distancesq(p, player);
+                    if (d > fd) { fd = d; far = i; }
+                }
+                Retire(far);
+                LiveCount--;
+            }
+            // The ring's lanes and the target count.
+            ring.Clear(); ringWeight.Clear(); ringDist.Clear();
+            float reach = math.clamp(Reach, SpawnMin + 100f, SpawnMax);
+            System.Array.Clear(bins, 0, bins.Length);
+            float target = 0;
+            for (int j = 0; j < Net.Lanes.Count; j++)
+            {
+                var l = Net.Lanes[j];
+                double d = math.distance(l.Mid, player);
+                if (d > reach + l.Length * 0.5f) continue;
+                float k = KPerKm[math.min((int)l.Link.RoadClass, 4)] / TrafficNet.LanesOf(l.Link) * Density;
+                float w = k * l.Length / 1000f;
+                target += w;
+                bins[math.min((int)(d / BinM), bins.Length - 1)] += w;
+                ring.Add(j); ringWeight.Add(w); ringDist.Add((float)d);
+            }
+            // More road than the cap allows (a town): spawn only as far out as the cap fills at the real density, so the vehicles
+            // are near the player and not thinned over the whole ring (they would rarely come into view).
+            SpawnRadius = reach;
+            if (target > Cap)
+            {
+                float cum = 0;
+                for (int b = 0; b < bins.Length; b++)
+                {
+                    cum += bins[b];
+                    if (cum >= Cap) { SpawnRadius = math.clamp((b + 1) * BinM, math.min(SpawnMin + 200f, reach), reach); break; }
+                }
+                if (SpawnRadius < reach)
+                {
+                    int n = 0; target = 0;
+                    for (int k = 0; k < ring.Count; k++)
+                    {
+                        if (ringDist[k] > SpawnRadius + Net.Lanes[ring[k]].Length * 0.5f) continue;
+                        ring[n] = ring[k]; ringWeight[n] = ringWeight[k]; ringDist[n] = ringDist[k]; target += ringWeight[k]; n++;
+                    }
+                    ring.RemoveRange(n, ring.Count - n); ringWeight.RemoveRange(n, ringWeight.Count - n); ringDist.RemoveRange(n, ringDist.Count - n);
+                }
+            }
+            int want = math.min(Cap, (int)math.round(target));
+            int tries = fill ? 400 : 8;
+            for (int t = 0; t < tries && LiveCount < want; t++) TrySpawn(player, viewFwd, target);
+            fill = false;
+        }
+
+        void TrySpawn(double2 player, double2 viewFwd, float sum)
+        {
+            if (ring.Count == 0) return;
+            float x = rng.NextFloat() * sum;
+            int pick = ring[ring.Count - 1];
+            for (int k = 0; k < ring.Count; k++) { if (x < ringWeight[k]) { pick = ring[k]; break; } x -= ringWeight[k]; }
+            var l = Net.Lanes[pick];
+            float s = rng.NextFloat() * l.Length;
+            l.Pose(s, out var p, out _);
+            double d = math.distance(p, player);
+            bool view = InView(p, player, viewFwd);
+            if (d > SpawnRadius) return;
+            if (view && d < (fill ? NoSpawnInView : SpawnMin)) return;
+            if (!view && d < (fill ? 60f : SpawnBehindMin)) return;
+            for (int i = 0; i < Capacity; i++)
+            {
+                if (!Cars[i].Alive) continue;
+                Net.Lanes[Cars[i].Lane].Pose(Cars[i].S, out var q, out _);
+                if (math.distancesq(p, q) < 30.0 * 30.0) return;   // room to stand: no vehicle within 30 m
+            }
+            int slot = -1;
+            for (int i = 0; i < Capacity; i++) if (!Cars[i].Alive) { slot = i; break; }
+            if (slot < 0) return;
+            // Identity from (link, 60 s game-clock bucket, spawn count): the same road at the same game time gets the same mix (plan §3.3).
+            ulong bucket = (ulong)math.max(0, (long)(Clock / 60.0));
+            ulong seed = Seed ^ ((ulong)l.Link.Id * 0x9E3779B97F4A7C15UL) ^ ((ulong)l.Link.From * 0xC2B2AE3D27D4EB4FUL) ^ (bucket * 0x165667B19E3779F9UL) ^ ((ulong)spawned * 0xD6E8FEB86659FD93UL);
+            var r = new RallyRandom(seed);
+            bool van = r.NextFloat() < 0.16f;   // vans: 16 % of light traffic by vehicle-km (SSB 2025)
+            var group = van ? VehicleSheet.Vans : VehicleSheet.Cars;
+            var type = VehicleSheet.Pick(group, r.NextFloat());
+            int ti = System.Array.IndexOf(VehicleSheet.All, type);
+            float4 paint;
+            if (type.WhiteShare > 0 && r.NextFloat() < type.WhiteShare) paint = new float4(0.93f, 0.93f, 0.92f, 1);
+            else
+            {
+                float u = r.NextFloat(); var cs = VehicleSheet.Colours; var col = cs[cs.Length - 1];
+                foreach (var cc in cs) { if (u < cc.share) { col = cc; break; } u -= cc.share; }
+                paint = new float4(col.r, col.g, col.b, 1);
+            }
+            float limit = Net.KmhOf(l) / 3.6f;
+            float v0 = math.min(limit, Net.Profile(l)[math.min((int)(s / TrafficNet.ProfileStep), Net.Profile(l).Length - 1)]);
+            Cars[slot] = new TrafficCar
+            {
+                Alive = true, Id = nextId++, Lane = pick, Next = -1, Prev = -1, S = s, V = v0 * 0.9f, Type = (byte)ti, Paint = paint,
+                Factor = r.Range(0.95f, 1.08f), Headway = 2f + r.Range(-0.3f, 0.3f), Seed = seed, Plate = VehicleSheet.Plate(r.NextFloat() < type.ElShare, (uint)r.NextU64()),
+                Link = l.Link, LaneNo = l.Lane,
+            };
+            spawned++;
+            LiveCount++;
+        }
+
+        void Retire(int i)
+        {
+            ReleaseBox(i);
+            Cars[i].Alive = false;
+        }
+
+        void ReleaseBox(int i)
+        {
+            ref var c = ref Cars[i];
+            if (c.HeldNode == 0) return;
+            if (boxes.TryGetValue(c.HeldNode, out var b))
+            {
+                if (b.count <= 1) boxes.Remove(c.HeldNode); else boxes[c.HeldNode] = (b.owner == c.Id ? -1 : b.owner, b.inLane, b.outLane, b.count - 1);
+            }
+            c.HeldNode = 0;
+        }
+
+        /// <summary>Distance before a node from which its box is asked for: a firm stop (4 m/s²) to the stop point, at least <see cref="JunctionReach"/>.</summary>
+        public static float BoxReach(float v, float length) => math.max(JunctionReach, v * v / (2f * 4f) + StopShort) + length;
+
+        /// <summary>Take node <paramref name="node"/>'s box for the path (in, out): free, or held for the same path (a vehicle following).</summary>
+        bool TakeBox(int i, long node, int inLane, int outLane)
+        {
+            ref var c = ref Cars[i];
+            if (c.HeldNode == node) return true;
+            if (boxes.TryGetValue(node, out var b))
+            {
+                if (b.inLane != inLane || b.outLane != outLane) return false;
+                boxes[node] = (b.owner, b.inLane, b.outLane, b.count + 1);
+            }
+            else boxes[node] = (c.Id, inLane, outLane, 1);
+            if (c.HeldNode != 0) ReleaseBox(i);
+            c.HeldNode = node;
+            return true;
+        }
+
+        void Choose(int i)
+        {
+            ref var c = ref Cars[i];
+            var l = Net.Lanes[c.Lane];
+            if (l.Next == null || l.Next.Length == 0) { c.Next = -2; return; }
+            l.Pose(l.Length, out _, out var tEnd);
+            var r = new RallyRandom(c.Seed ^ (ulong)(c.Lane + 1) * 0x9E3779B97F4A7C15UL ^ (ulong)Clock);
+            float sum = 0;
+            foreach (int j in l.Next) sum += Weight(l, Net.Lanes[j], tEnd);
+            float x = r.NextFloat() * sum;
+            c.Next = l.Next[l.Next.Length - 1];
+            foreach (int j in l.Next) { float w = Weight(l, Net.Lanes[j], tEnd); if (x < w) { c.Next = j; break; } x -= w; }
+            var nl = Net.Lanes[c.Next];
+            c.NextLink = nl.Link; c.NextLaneNo = nl.Lane;
+            nl.Pose(0f, out _, out var t0);
+            double cross = tEnd.x * t0.y - tEnd.y * t0.x;
+            c.Indicator = (sbyte)(cross > 0.35 ? -1 : cross < -0.35 ? 1 : 0);
+            // The turn through the node: the path blends over 2 × NodeBlend m, so its radius is about that over the turn angle.
+            float turn = (float)math.abs(math.atan2(cross, math.dot(tEnd, t0)));
+            c.TurnV = turn > 0.05f ? Idm.CurveSpeed(2f * NodeBlend / turn) : float.PositiveInfinity;
+        }
+
+        /// <summary>Path weight (plan §2.3): straight on, and the same or a higher class, are favoured.</summary>
+        static float Weight(LaneLink from, LaneLink to, double2 tEnd)
+        {
+            to.Pose(0f, out _, out var t0);
+            float straight = (float)math.max(0, math.dot(tEnd, t0));
+            float cls = to.Link.RoadClass <= from.Link.RoadClass ? 1f : 0.4f;
+            return (0.15f + 2f * straight * straight) * cls;
+        }
+
+        void Drive(int i, float dt, IReadOnlyList<TrafficObstacle> obstacles)
+        {
+            ref var c = ref Cars[i];
+            var type = VehicleSheet.All[c.Type];
+            var l = Net.Lanes[c.Lane];
+            c.HitCooldown = math.max(0f, c.HitCooldown - dt);
+            if (c.State == CarState.Crashed) { c.A = -0.7f * 9.81f; return; }
+            float toEnd = l.Length - c.S;
+            if (c.Next == -1 && toEnd < 80f) Choose(i);
+            // v0: the profile here and the look-ahead brake to every lower point within the braking distance (plan §2.2).
+            var prof = Net.Profile(l);
+            float v0 = prof[math.min((int)(c.S / TrafficNet.ProfileStep), prof.Length - 1)] * c.Factor;
+            float b = type.DecelComfort;
+            float reach = c.V * c.V / (2f * b) + 10f;
+            for (int k = (int)(c.S / TrafficNet.ProfileStep) + 1; k < prof.Length && (k * TrafficNet.ProfileStep - c.S) < reach; k++)
+            {
+                float d = k * TrafficNet.ProfileStep - c.S;
+                v0 = math.min(v0, math.sqrt(prof[k] * prof[k] * c.Factor * c.Factor + 2f * b * math.max(d - 5f, 0f)));
+            }
+            if (c.Next >= 0 && toEnd < reach)
+            {
+                var np = Net.Profile(Net.Lanes[c.Next]);
+                float vIn = math.min(np[0], c.TurnV);   // slow for the turn: through the node at its curve speed
+                v0 = math.min(v0, math.sqrt(vIn * vIn + 2f * b * math.max(toEnd - NodeBlend, 0f)));
+            }
+            if (c.Prev >= 0 && c.S < NodeBlend && c.TurnV < v0) v0 = c.TurnV;   // still in the turn
+            v0 = math.max(v0, 1f);
+            // Leader: the nearest vehicle ahead on this lane or on the planned next one; a stop target at a held box or a dead end.
+            float gap = float.PositiveInfinity, dv = 0f;
+            bool first = true;   // the first in line on this lane before the node
+            for (int j = 0; j < Capacity; j++)
+            {
+                if (j == i || !Cars[j].Alive) continue;
+                ref var o = ref Cars[j];
+                float half = (type.Length + VehicleSheet.All[o.Type].Length) * 0.5f;
+                float g = float.PositiveInfinity;
+                if (o.Lane == c.Lane && o.S > c.S) { g = o.S - c.S - half; first = false; }
+                else if (c.Next >= 0 && o.Lane == c.Next) g = toEnd + o.S - half;
+                if (g < gap) { gap = g; dv = c.V - o.V; }
+            }
+            if (c.Next == -2)
+            {
+                float g = toEnd - type.Length * 0.5f;   // the front stops s0 short of the road's end
+                if (g < gap) { gap = g; dv = c.V; }
+            }
+            else if (c.Next >= 0 && first && toEnd < BoxReach(c.V, type.Length) && !TakeBox(i, l.Link.To, c.Lane, c.Next))
+            {
+                // The box is another path's: stop short of the node. Asked for from where a firm stop (4 m/s²) still makes the line, and only by
+                // the first vehicle in line (a vehicle behind a leader with another path would hold the box its leader waits for).
+                float g = toEnd - StopShort - type.Length * 0.5f;
+                if (g < gap) { gap = g; dv = c.V; }
+            }
+            // The player and ghosts in the lane ahead: leaders (plan §2.6).
+            if (obstacles != null)
+            {
+                Pose(i, out var p, out var t, out _);
+                var n = new double2(-t.y, t.x);
+                foreach (var ob in obstacles)
+                {
+                    var d = ob.Position - p;
+                    double along = math.dot(d, t), lat = math.dot(d, n);
+                    if (along <= 0 || along > 120 || math.abs(lat) > 1.6 + ob.HalfWidth) continue;
+                    float g = (float)along - type.Length * 0.5f - ob.HalfLength;
+                    if (g < gap) { gap = g; dv = c.V - (float)math.dot(ob.Velocity, t); }
+                }
+            }
+            c.A = Idm.Accel(c.V, v0, gap, dv, type.AccelMax, b, 2f, c.Headway, Idm.EmergencyCar);
+            if (c.Next == -2 && c.V < 0.1f && toEnd < type.Length * 0.5f + 4f) c.State = CarState.Parked;
+        }
+
+        void Move(int i, float dt)
+        {
+            ref var c = ref Cars[i];
+            c.V = math.max(0f, c.V + c.A * dt);
+            if (c.State == CarState.Parked) c.V = 0f;
+            c.S += c.V * dt;
+            var l = Net.Lanes[c.Lane];
+            if (c.HeldNode != 0 && c.HeldNode != l.Link.To && c.S > JunctionClear + VehicleSheet.All[c.Type].Length) ReleaseBox(i);
+            if (c.S > l.Length)
+            {
+                if (c.Next >= 0)
+                {
+                    c.S -= l.Length;
+                    c.Prev = c.Lane;
+                    c.Lane = c.Next; c.Next = -1; c.Indicator = 0;   // TurnV kept until the vehicle is clear of the node
+                    var nl = Net.Lanes[c.Lane];
+                    c.Link = nl.Link; c.LaneNo = nl.Lane; c.NextLink = null;
+                }
+                else { c.S = l.Length; c.V = 0f; }
+            }
+        }
+
+        void Contacts(TrafficObstacle player)
+        {
+            for (int i = 0; i < Capacity; i++)
+            {
+                ref var c = ref Cars[i];
+                if (!c.Alive) continue;
+                Pose(i, out var p, out var t, out _);
+                if (math.distancesq(p, player.Position) > 30.0 * 30.0) { c.Touching = false; continue; }
+                var type = VehicleSheet.All[c.Type];
+                bool touching = Obb.Overlap(p, t, type.Length * 0.5f, type.Width * 0.5f, player.Position, player.Forward, player.HalfLength, player.HalfWidth, out var normal);
+                bool start = touching && !c.Touching && c.HitCooldown <= 0f;
+                c.Touching = touching;
+                if (!start) continue;
+                var rel = player.Velocity - t * c.V;
+                float closing = (float)math.max(0, -math.dot(rel, normal));
+                Hits.Add(new TrafficHit { Car = i, Normal = normal, ClosingSpeed = closing, Mass = type.Mass });
+                c.HitCooldown = 2f;
+                c.State = CarState.Crashed;
+                c.Indicator = 0;
+                ReleaseBox(i);
+            }
+        }
+    }
+
+    /// <summary>2D oriented boxes, separating axis test (plan §2.6 contacts).</summary>
+    public static class Obb
+    {
+        /// <summary>True when box A (centre, unit forward, half length, half width) and box B overlap; <paramref name="normal"/> is the axis of
+        /// least overlap, pointing from A to B.</summary>
+        public static bool Overlap(double2 ca, double2 fa, float la, float wa, double2 cb, double2 fb, float lb, float wb, out double2 normal)
+        {
+            double best = double.MaxValue;
+            double2 nrm = default;
+            var d = cb - ca;
+            var sa = new double2(-fa.y, fa.x); var sb = new double2(-fb.y, fb.x);
+            bool hit = Axis(fa) && Axis(sa) && Axis(fb) && Axis(sb);
+            normal = nrm;
+            return hit;
+
+            bool Axis(double2 ax)
+            {
+                double ra = la * math.abs(math.dot(fa, ax)) + wa * math.abs(math.dot(sa, ax));
+                double rb = lb * math.abs(math.dot(fb, ax)) + wb * math.abs(math.dot(sb, ax));
+                double over = ra + rb - math.abs(math.dot(d, ax));
+                if (over <= 0) return false;
+                if (over < best) { best = over; nrm = math.dot(d, ax) >= 0 ? ax : -ax; }
+                return true;
+            }
+        }
+    }
+}

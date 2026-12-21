@@ -11,3 +11,7 @@ __pycache__/
 *.orig
 mono_crash.*
 /*.pid
+
+# Generated from CHANGES.md by unity/Assets/_Rally/Editor/WhatsNewAsset.cs (Help WHAT'S NEW)
+unity/Assets/_Rally/Runtime/UI/Resources/WhatsNew.txt
+unity/Assets/_Rally/Runtime/UI/Resources/WhatsNew.txt.meta

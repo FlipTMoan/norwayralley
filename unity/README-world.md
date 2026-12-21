@@ -1277,6 +1277,18 @@ it only shrubs for 150 m. The cover texture's alpha carries stream.js's tree bud
 of a road, 0.4 elsewhere, all scaled to `VegetationRenderer.Capacity` = 12000 per tile — stream.js's 2600 thinned a closed
 forest to ~10 %). One log line per tile: `overlay: <tile> N trees placed (spruce n, pine n, birch n, mountain birch n, shrub n)`.
 
+**Mountain shrub belt** (2026-12-21, `ShrubBelt`, `ScatterJob.ScatterBelt` / Scatter.compute `ScatterBelt`, the same hash):
+from 100 m under the local tree line to 100 m over it (1000–1200 m in the south, ~350–550 m round Tromsø; 25 m fade at both
+edges) open land, forest and heath carry scattered clumps of shrubs, crown or not: a clump (radius 5 m) in 40 % of the 16 m
+cells, about one plant per 50 m² over the belt, shrubs 0.6–0.8 m before the shader's ±25 % shape variety (0.45–1.0 m drawn),
+about one in 30 a mountain birch 2.4–3.3 m (± 22 %). None on bare rock, bog, water, fields, meadows, built-up land, glaciers,
+within 150 m under the snow line, on road / pad bands or steep faces. Only in the 260 m road corridor (a shrub is drawn to
+350 m). It takes only the room the forest and the wall leave in the tile's instance store (`LandcoverSplat.Budget`'s `belt`
+→ `TerrainTile.BeltScale`, log line `shrub belt thinned to N %`), so it never thins the forest and the store (memory) is
+unchanged; the scatter tells the corridor by the cover alpha against the tile's `BudgetScale`. Throttled with the vegetation: × `ShrubBelt.Share` = 1 on VEGETATION
+HIGH, 0.4 on LOW (QUALITY LOW, or AUTO turning "dense vegetation" off on a slow machine; `RefreshForest` scatters again),
+× the world's tree density.
+
 **Ground**: two RGBA splat atlases (`_SplatAtlas` conifer floor / birch floor / field / rock, `_SplatAtlas2` heath / bog /
 snow / sand), grass = remainder; the shader height-blends the layers by albedo alpha, anti-tiles with a rotated 0.29× second
 sample (more of it with distance), adds slope rock (triplanar), snow above the snow line, glacier ice and the season's snow (`_SnowLineM`, `_SnowSeason`, "Snow line and glaciers", "Winter look"), a low-frequency macro colour variation and

@@ -109,6 +109,17 @@ namespace Rally.World
         /// wall never thins the forest behind it.
         public static float Budget(NativeArray<Color32> cover, int res, System.Func<int, int, bool> nearRoad, int capacity, float density,
                                    System.Func<int, int, bool> edgeRoad, float edgeBoost, int wallCapacity, out float wallScale)
+            => Budget(cover, res, nearRoad, capacity, density, edgeRoad, edgeBoost, wallCapacity, out wallScale, null, out _);
+
+        /// <summary>
+        /// The budget with the mountain shrub belt (<see cref="ShrubBelt"/>): <paramref name="belt"/> gives a cover cell's expected belt
+        /// plants before the density (null = none); only cells in the road corridor count. The belt takes what the forest and the
+        /// wall leave of the store (<paramref name="capacity"/> + <paramref name="wallCapacity"/>), so it never thins the forest:
+        /// <paramref name="beltScale"/> (0..1) shrinks it to fit.
+        /// </summary>
+        public static float Budget(NativeArray<Color32> cover, int res, System.Func<int, int, bool> nearRoad, int capacity, float density,
+                                   System.Func<int, int, bool> edgeRoad, float edgeBoost, int wallCapacity, out float wallScale,
+                                   System.Func<int, float> belt, out float beltScale)
         {
             const int Coarse = 32;
             var near = new bool[Coarse * Coarse];
@@ -119,12 +130,13 @@ namespace Rally.World
                     near[j * Coarse + i] = nearRoad(i, j);
                     edge[j * Coarse + i] = edgeBoost > 1f && edgeRoad != null && edgeRoad(i, j);
                 }
-            float total = 0, wallTotal = 0;
+            float total = 0, wallTotal = 0, beltTotal = 0;
             for (int k = 0; k < res * res; k++)
             {
                 var (_, crown, cls) = Decode(cover[k]);
-                if (crown <= 0 || cls == Field || cls == Pasture || cls == Water || cls == Built || cls == Rock) continue;
                 int sq = CoarseIndex(k, res, Coarse);
+                if (belt != null && near[sq] && ShrubBelt.Eligible(cls)) beltTotal += belt(k) * density;
+                if (crown <= 0 || cls == Field || cls == Pasture || cls == Water || cls == Built || cls == Rock) continue;
                 float t = crown * ScatterTreesPerCell * density * (near[sq] ? 1f : 0.4f);
                 total += t;
                 if (edge[sq] && (cls == Forest || cls == Open)) wallTotal += t * (edgeBoost - 1f) * 0.5f;
@@ -132,6 +144,8 @@ namespace Rally.World
             float scale = total > capacity * 0.92f ? capacity * 0.92f / total : 1f;
             wallTotal *= scale;
             wallScale = wallTotal > wallCapacity * 0.92f ? wallCapacity * 0.92f / wallTotal : 1f;
+            float room = math.max(0f, (capacity + wallCapacity) * 0.92f - total * scale - wallTotal * wallScale);
+            beltScale = beltTotal > room ? room / beltTotal : 1f;
             for (int k = 0; k < res * res; k++)
             {
                 var c = cover[k];

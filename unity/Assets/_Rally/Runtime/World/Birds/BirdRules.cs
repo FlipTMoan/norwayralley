@@ -313,6 +313,9 @@ namespace Rally.World
         /// <summary>A day's number for the seeds (local date).</summary>
         public static ulong Day(DateTime local) => (ulong)(local.Year * 400 + local.DayOfYear);
 
+        /// <summary>Whether a group is drawn at a QUALITY bird share (1 all, 0.5 half): from its seed, so the same half stays.</summary>
+        public static bool Kept(in BirdGroup g, float share) => share >= 1f || ((g.Seed >> 40) & 0xFFFF) < share * 65536f;
+
         /// <summary>The seed of a cell (its grid index) on a day.</summary>
         public static ulong CellSeed(long cx, long cy, ulong day)
         {

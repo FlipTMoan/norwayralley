@@ -119,6 +119,11 @@ namespace Rally.World
         public bool Near;
         /// <summary>The link's <c>&amp;birds=N</c>: N times the rates (review shots); 1 in the game.</summary>
         public float Density = 1f;
+        /// <summary>QUALITY's bird share (QualityLadder.BirdShare): 0.5 draws half the groups (by seed) and half as many birds at most.</summary>
+        public float Share = 1f;
+
+        /// <summary>Birds drawn at most: <see cref="MaxDrawn"/> (NEAR <see cref="NearMaxDrawn"/>) times the share.</summary>
+        public static int DrawCap(bool near, float share) => (int)((near ? NearMaxDrawn : MaxDrawn) * math.clamp(share, 0f, 1f));
         public readonly BirdStats Stats = new BirdStats();
         public int DrawnLast { get; private set; }
         public int BatchesLast { get; private set; }
@@ -542,7 +547,7 @@ namespace Rally.World
             Array.Clear(Stats.Drawn, 0, Stats.Drawn.Length);
             DrawnLast = 0; BatchesLast = 0; EaglesDrawn.Clear();
             if (!dateSet) return;
-            int cap = Near ? NearMaxDrawn : MaxDrawn;
+            int cap = DrawCap(Near, Share);
             float reachScale = Near ? 0.75f : 1f;
             float t = (float)(sceneSeconds % 100000.0);
             var cam = FloatingOrigin.ToUtm(cameraWorld);
@@ -555,7 +560,7 @@ namespace Rally.World
                 {
                     if (n >= cap) break;
                     var sp = g.G.Species;
-                    if (!BirdRules.Out(g.G, time)) continue;
+                    if (!BirdRules.Out(g.G, time) || !BirdRules.Kept(g.G, Share)) continue;
                     float reach = BirdRules.DrawM(sp) * reachScale;
                     float2 ga = FloatingOrigin.ToWorldXZ(new Utm33(g.Anchor.x, g.Anchor.y));
                     float gr = g.Mode == BirdMode.Flying || g.Mode == BirdMode.Hovering ? g.LoopR + 10f : 70f;

@@ -481,24 +481,24 @@ flowchart LR
 ## 5. Phases
 
 ### P0: data and assets groundwork
-- [ ] `RoadLink` gets `Oneway`, `Roundabout`, `Kmh`, `Half`, `Lanes`, `Access` (`RoadGraph.cs:1209`). RoadGraph tests
+- [x] `RoadLink` gets `Oneway`, `Roundabout`, `Kmh`, `Half`, `Lanes`, `Access` (`RoadGraph.cs:1209`). RoadGraph tests
       cover the one-way direction on both link copies, roundabout ring links, a busway as `PsvOnly`, and the E6 as
       `Motorway`, not `Closed`.
-- [ ] `TrafficNet`: directed lane links per loaded region, sliced by `WorkBudget`, released with the region. Tests:
+- [x] `TrafficNet`: directed lane links per loaded region, sliced by `WorkBudget`, released with the region. Tests:
       one-way never offered against direction, a lane offset on the right side (E-N), rebuild on `RoadGraph.Version`.
-- [ ] `VehicleSheet` + `VehicleMesh` + `TrafficTextures` atlas + `TrafficBody.shader`. PreviewShots
+- [ ] (partly: sheet, mesh, shader, lineup done; atlas and review sheet open) `VehicleSheet` + `VehicleMesh` + `TrafficTextures` atlas + `TrafficBody.shader`. PreviewShots
       `-previewTraffic` lineup (all 18 types, side and front, day and dusk). Asset review sheet
       (`build-asset-review-sheets`). Triangle and heap counts logged.
 - Verify: the EditMode suite is green; the lineup has been looked at; no brand cues (owner looks at the sheet).
 - Risk: link field changes touch the stage walk. Mitigation: the walk reads `Barred` as before. Run RoadWalk tests.
 
 ### P1: cars on the road (no rules beyond following and limits)
-- [ ] `Idm`, the speed profile (limit → OSM → class default; curve speed; winter and wet), following, stop at dead ends.
-- [ ] Spawner ring + density by class and hour + seeding + cap; equilibrium fill at start; despawn out of view.
-- [ ] Junctions: path choice + the junction box lock only (no overlap, no priority logic yet); turn signals.
-- [ ] View: C1–C8 + V1–V2, LOD0–2, instanced draws, paint and lamps (headlights always, brake, indicators).
-- [ ] Player and ghosts as leaders and obstacles, OBB contacts, `TrafficHit`, `CarController.HitVehicle`, Crashed state.
-- [ ] TRAFFIC OFF/LOW/NORMAL row (`GameController.Settings` `StepSetting`, `Hud.uxml` row), `&traffic=`,
+- [x] `Idm`, the speed profile (limit → OSM → class default; curve speed; winter and wet), following, stop at dead ends.
+- [x] Spawner ring + density by class and hour + seeding + cap; equilibrium fill at start; despawn out of view.
+- [x] Junctions: path choice + the junction box lock only (no overlap, no priority logic yet); turn signals.
+- [x] (seen in the web build 2026-12-20, E6 by Lillehammer, after the material-asset fix) View: C1–C8 + V1–V2, LOD0–2, instanced draws, paint and lamps (headlights always, brake, indicators).
+- [x] (ghosts: `AddGhostObstacles`, leaders and obstacles, no contacts; two-tab room smoke not run) Player and ghosts as leaders and obstacles, OBB contacts, `TrafficHit`, `CarController.HitVehicle`, Crashed state.
+- [x] (row shown, default OFF; `&traffic=`, `rally.traffic`, unity/README, ARCHITECTURE, CHANGES, Help paragraph) TRAFFIC OFF/LOW/NORMAL row (`GameController.Settings` `StepSetting`, `Hud.uxml` row), `&traffic=`,
       `rally.traffic`, Help text, unity/README "## Traffic", ARCHITECTURE (Traffic row + diagram), CHANGES.
 - Tests:
   - IDM steady following gap within 10 % of s0 + vT.
@@ -587,3 +587,44 @@ flowchart LR
 1. TRAFFIC defaults to OFF on stages. When it is on, damage plus lost time is enough; no extra time penalty.
 2. Yes: add NVDB 540 traffic counts (ÅDT) to the bake and data bundle; one data-bundle republish.
 3. Yes: local, per-client traffic is fine in friends rooms.
+
+## Review (P0 and the first P1 slice, 2026-12-20 night)
+
+Built in a clone (`/home/pc/rally-bake/work/traffic1`), not committed. Skills used: model-rally-cars (silhouette, lamp
+signature, no brands), build-roadside-actor-system (pure sim + events + separate view, Actors untouched),
+optimize-web-frame-time (WorkBudget slices, no per-frame allocation, FrameProbe sections), test-driving-game (tests that fail
+first, lineup pictures), design-driving-hud (the SETTINGS row), author-real-road-stages (stages keep traffic off by default).
+
+- **RoadLink fields** as §2.1 says (`Oneway` per copy: +1 / −1 / 0; rings and motorways one-way; `Access` = `RoadGraph.AccessOf`).
+  `Barred` unchanged. Found and fixed on the way: the two halves of a roundabout ring with one arm node besides its start had one
+  link key, so the second half was missing from the link graph (the ring test failed with 2 links instead of 4 before the fix).
+- **TrafficNet** covers the whole loaded link graph (one net, not one per region: the graph already holds only loaded tiles and
+  drops them with their regions), rebuilt in WorkBudget slices on `RoadGraph.Version` (at most every 3 s in the game), swapped in
+  at the end; vehicles are remapped by (road link, lane).
+- **Assets**: C1–C8 and V1–V2 procedural bodies, ≤ 350 triangles each (LOD0 = LOD1, under LOD1's budget), LOD2 box ≤ 40, one
+  12-sided wheel. Parts are vertex colours; the 512² atlas (plate digits, grille texture, boards) is not built yet.
+- **Sim**: IDM + per-lane profile (limit → NVDB zone hook → class default; curve speed), ring spawn/retire, class density × hour
+  curve, cap, seeded identity, path choice, one box lock per node, dead ends park, the player as leader and obstacle, OBB
+  contacts → `ApplyCarHit` by masses, crashed vehicles stop with hazards. Lane centres blend over 6 m either side of a node.
+- Numbers, pictures and browser checks: see `/tmp/claude-1000/s/870006005099/scratchpad/traffic_status.md` until they are
+  copied here.
+- Open: atlas and review sheet, ghosts as obstacles, the Help text and unhiding the row after the browser checks (E6 Gardermoen,
+  Lillehammer, Jørpeland; day/dusk/night; `?bench&traffic=normal` vs off; heap A/B in Oslo; WebGL 2 and a phone width).
+
+### Review update 2026-12-20 21:40 UTC
+- Browser (own web build, headless Chrome on the GTX 1060, WebGL 2, Lillehammer and E6): 0 errors; 32 vehicles live, lane graph
+  14 k lanes, sim + draw submission 0.15–0.2 ms avg, p95 ≤ 0.7 ms; a player contact is logged once. **Vehicles are not visible**
+  although the nearest is 17 m away: the instanced draw does not show in the web build (lineup in the editor does). First fix tried
+  (RenderParams camera null like the boats) is not built yet. Default stays OFF until a vehicle is seen.
+- First frame of a region's lane-graph build took 23 ms once (sliced build needs a smaller first slice).
+
+### Review update 2026-12-20 22:20 UTC
+- Cause of the invisible vehicles: the body material was made at runtime (`new Material(shader)`); with GraphicsSettings
+  instancing stripping "Strip Unused" the build kept no instancing variants, so RenderMeshInstanced drew nothing (a plain
+  RenderMesh of the same mesh and material showed). Fixed with the asset `Resources/Traffic/TrafficBody.mat` (instancing on).
+  Vehicles now show in the web build (E6 drive: cars, a van passing in the oncoming lane, tail lamps lit). Boats, birds and the
+  Vigeland statues use the same runtime-material pattern (not checked).
+- Spawner: in towns, where the cap fills nearer than 1200 m, vehicles spawn only as far as it fills (SpawnRadius) and retire
+  300 m beyond it. Vehicles slow to the turn's curve speed at nodes (TurnV).
+- Full EditMode suite 1586 / 1585 passed / 1 skipped. Traffic stays OFF by default (owner's call to switch on).
+

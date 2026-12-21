@@ -103,13 +103,53 @@ namespace Rally.Tests.Edit.Core
             Assert.IsNull(QualityLadder.Parse("ultra"));
         }
 
+        // 2026-12-21: the owner's order, first off to last (traffic, birds and the opponents' physics slots joined the ladder).
+        [Test]
+        public void TheLadderIsTheOwnersOrderAndTheFixedLevelsMapOntoIt()
+        {
+            var order = new[]
+            {
+                QualityFeature.Ssao, QualityFeature.LongShadows, QualityFeature.FullTraffic, QualityFeature.WaterMirror, QualityFeature.SnowDetail,
+                QualityFeature.FullBirds, QualityFeature.Smaa, QualityFeature.Vegetation, QualityFeature.FarTraffic, QualityFeature.FullResolution,
+                QualityFeature.Resolution85, QualityFeature.Shadows,
+            };
+            Assert.AreEqual(order.Length, QualityLadder.Steps);
+            Assert.AreEqual(order.Length, System.Enum.GetValues(typeof(QualityFeature)).Length);
+            for (int i = 0; i < order.Length; i++) Assert.AreEqual(i, (int)order[i], $"{order[i]} is step {i + 1}");
+            // MEDIUM: everything through SMAA off (as before, now with half the traffic and birds); LOW: all off.
+            int medium = QualityLadder.StepOf(QualityChoice.Medium);
+            Assert.AreEqual((int)QualityFeature.Smaa + 1, medium);
+            Assert.IsFalse(QualityLadder.IsOn(QualityFeature.FullTraffic, medium));
+            Assert.IsFalse(QualityLadder.IsOn(QualityFeature.FullBirds, medium));
+            Assert.IsTrue(QualityLadder.IsOn(QualityFeature.FarTraffic, medium), "MEDIUM still draws far traffic");
+            Assert.AreEqual(QualityLadder.Steps, QualityLadder.StepOf(QualityChoice.Low));
+            StringAssert.Contains("traffic", QualityLadder.OffList((int)QualityFeature.FullTraffic + 1));
+            StringAssert.Contains("birds", QualityLadder.OffList((int)QualityFeature.FullBirds + 1));
+        }
+
+        [Test]
+        public void EachNewStepThrottlesItsFeatureFromItsStepOn()
+        {
+            for (int step = 0; step <= QualityLadder.Steps; step++)
+            {
+                bool full = step <= (int)QualityFeature.FullTraffic, birds = step <= (int)QualityFeature.FullBirds, far = step <= (int)QualityFeature.FarTraffic;
+                Assert.AreEqual(full ? 1f : 0.5f, QualityLadder.TrafficShare(step), $"traffic share at {step}");
+                Assert.AreEqual(full ? 300f : 120f, QualityLadder.TrafficNearM(300f, step), $"traffic bodies at {step}");
+                Assert.AreEqual(birds ? 1f : 0.5f, QualityLadder.BirdShare(step), $"birds at {step}");
+                Assert.AreEqual(far ? 1000f : 300f, QualityLadder.TrafficFarM(1000f, step), $"traffic drawn at {step}");
+                Assert.AreEqual(far ? 1200f : 600f, QualityLadder.TrafficReachM(1200f, step), $"traffic ring at {step}");
+                Assert.AreEqual(far ? 4 : 1, QualityLadder.OpponentPhysicsSlots(4, step), $"opponent slots at {step}");
+                Assert.AreEqual(1, QualityLadder.OpponentPhysicsSlots(1, step), "a phone keeps its one slot");
+            }
+        }
+
         // 2026-12-12: snow detail (glints, soft blue snow light, meltwater puddles; 1.5–2.2 ms) as an early AUTO step, off below HIGH.
         [Test]
         public void SnowDetailIsAnEarlyStepOffBelowHigh()
         {
             Assert.AreEqual((int)QualityFeature.WaterMirror + 1, (int)QualityFeature.SnowDetail, "next to SSAO and the water reflection");
             Assert.Less((int)QualityFeature.SnowDetail, (int)QualityFeature.Smaa);
-            Assert.AreEqual(9, QualityLadder.Steps);
+            Assert.AreEqual(12, QualityLadder.Steps);
             Assert.AreEqual(0f, QualityLadder.SnowLite(QualityLadder.StepOf(QualityChoice.High)), "HIGH: the full snow");
             Assert.AreEqual(1f, QualityLadder.SnowLite(QualityLadder.StepOf(QualityChoice.Medium)), "MEDIUM: snow detail off");
             Assert.AreEqual(1f, QualityLadder.SnowLite(QualityLadder.StepOf(QualityChoice.Low)));

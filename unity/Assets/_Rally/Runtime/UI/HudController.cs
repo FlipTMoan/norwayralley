@@ -140,6 +140,7 @@ namespace Rally.UI
             root.Q<Button>("learnerBtn")?.RegisterCallback<ClickEvent>(_ => LearnerClicked?.Invoke());
             root.Q<Button>("learnerBadge")?.RegisterCallback<ClickEvent>(_ => LearnerClicked?.Invoke());   // the L plate while driving
             root.Q<Button>("helpClose")?.RegisterCallback<ClickEvent>(_ => HelpVisible = false);
+            FillWhatsNew(root);
             WireSettings();
             WireTopTen();
             WireTeam();
@@ -293,6 +294,20 @@ namespace Rally.UI
         }
 
         VisualElement helpOverlay;
+
+        /// <summary>WHAT'S NEW at the bottom of Help: the last Unity entries of CHANGES.md (<see cref="WhatsNew"/>); hidden when the
+        /// generated Resources/WhatsNew.txt is missing or empty.</summary>
+        static void FillWhatsNew(VisualElement root)
+        {
+            var label = root.Q<Label>("helpWhatsNew");
+            if (label == null) return;
+            string text = Resources.Load<TextAsset>(WhatsNew.ResourceName)?.text?.TrimEnd() ?? "";
+            label.text = text;
+            var show = text.Length > 0 ? DisplayStyle.Flex : DisplayStyle.None;
+            label.style.display = show;
+            var head = root.Q("helpWhatsNewHead");
+            if (head != null) head.style.display = show;
+        }
         bool paused;
         float timeScaleBefore = 1f;
 
