@@ -7,6 +7,8 @@ _Updated 2026-12-21 (Unity: road traffic merged, off by default; the QUALITY lad
 
 ## 2026-12-21 (afternoon) — Unity: shrubs and the odd small birch in the mountain belt round the tree line
 
+Released: unity-web 2026-12-21 14:41 UTC (build dbd8810, with the three sections below it down to the 11:57 release; rollback b090974).
+
 - **Shrubs around the tree line** (owner 2026-12-21: "Up in the mountains 1000m-1200m there should be more rendered shrub
   0.5-1m tall, with the odd small tree here and there"): from 100 m under the local tree line to 100 m over it (1000–1200 m
   in the south, lower in the north) open ground carries scattered clumps of 0.5–1 m shrubs, about one per 50 m², and about
