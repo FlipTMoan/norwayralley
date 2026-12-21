@@ -13,7 +13,7 @@ namespace Rally.Geo
     /// <see cref="ClearUnpinned"/>). When the store reaches its write limit (<see cref="Budget"/>: at most 32 GB, never filling the
     /// disk past 90 %) or refuses a write for lack of room (QuotaExceededError), the cache is <see cref="Full"/>: new answers are
     /// used but not stored, the game keeps playing from the network, and the HUD suggests CLEAR. Entries pinned by a saved route
-    /// (<see cref="Pin"/>) are what CLEAR KEEP MY ROUTES keeps. A hit never touches the network, which is both the speed-up and
+    /// (<see cref="Pin"/>) are what CLEAR CACHE keeps. A hit never touches the network, which is both the speed-up and
     /// the resilience: a place driven once keeps working when a service is down. Parallel asks for one key share one load.
     /// </summary>
     public sealed class GeoCache : IGeoCache
@@ -295,7 +295,7 @@ namespace Rally.Geo
             return new CacheStats(list.Count, sum, budget, pinned, full);
         }
 
-        /// <summary>Mark the stored entry <paramref name="key"/> as used by saved route <paramref name="id"/>: CLEAR KEEP MY ROUTES keeps it. False when it is not stored.</summary>
+        /// <summary>Mark the stored entry <paramref name="key"/> as used by saved route <paramref name="id"/>: CLEAR CACHE keeps it. False when it is not stored.</summary>
         public async Task<bool> Pin(string key, string id)
         {
             if (disabled) return false;
@@ -322,7 +322,7 @@ namespace Rally.Geo
         /// <summary>Keys deleted per store transaction by <see cref="Sweep"/> and <see cref="ClearUnpinned"/>.</summary>
         public const int DeleteBatch = 200;
 
-        /// <summary>The player's CLEAR KEEP MY ROUTES: every entry no saved route pins goes. Returns the entries deleted.</summary>
+        /// <summary>The player's CLEAR CACHE: every entry no saved route pins goes. Returns the entries deleted.</summary>
         public async Task<int> ClearUnpinned()
         {
             var r = await Sweep(e => !e.Pinned, "cleared by the player, MY ROUTES kept");

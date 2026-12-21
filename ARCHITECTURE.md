@@ -1116,7 +1116,7 @@ flowchart LR
   L --> T[RouteTiles.Along<br/>coarse within 4.7 km · fine within 100 m]
   T --> P[RoutePrefetch<br/>≤ 2 requests · yields to driving · per-service pauses]
   P --> V[PinningCache view]
-  V --> C[GeoCache: entry pins = route ids<br/>CLEAR KEEP MY ROUTES keeps pinned]
+  V --> C[GeoCache: entry pins = route ids<br/>CLEAR CACHE keeps pinned]
   P -->|progress| S
   D[DELETE] -->|Unpin: entries become plain entries| C
 ```
@@ -1174,8 +1174,8 @@ flowchart LR
   `OldestRoadsVersionRead` (= `OverpassQuery.RoadsVersion`), bundle files whose `?v=` is not the manifest's folder stamp
   (`BundleSource.IsStale`; no manifest → nothing judged), weather hours older than the last one. `overpass2/3:` (fallback
   reads) and the JS game's keys (`overpass:`, its URLs) stay. Routes whose pins were swept download again.
-- **Clearing** (`GameController.Cache.cs`): footer CLEAR and CLEAR ALL CACHE → `GeoCache.Clear` (+ routes marked cleared);
-  CLEAR CACHE, KEEP MY ROUTES → `GeoCache.ClearUnpinned`. Each needs a second press within 5 s.
+- **Clearing** (`GameController.Cache.cs`): SETTINGS → CLEAR CACHE → `GeoCache.ClearUnpinned` (MY ROUTES' pinned entries
+  stay); it needs a second press within 5 s. No player button calls `GeoCache.Clear` (owner 2026-12-21).
 - **Not this cache:** `rally-bakes` (baked tracks, deleted with their route), Unity's own `UnityCache` for the build files
   (deletes other `productVersion`s, trims to 1 GB by last access; old hash-named builds pile up to that 1 GB), and the JS
   game's `cache.js` (same database), which since 2026-12-11 also evicts nothing: no per-key delete in its backends,

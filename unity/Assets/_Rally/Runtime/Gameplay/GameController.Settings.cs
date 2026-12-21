@@ -58,7 +58,7 @@ namespace Rally.Gameplay
                 case "wheelBtn": wheel.Relearn(); RallyLog.Info("wheel: learn the pedals again (settings)"); break;
                 case "wheelForceBtn": StepWheelForce(dir); break;   // GameController.WheelForce.cs
                 case "wheelConnectBtn": ConnectWheelForce(); break;
-                case "cacheKeepBtn": case "cacheAllBtn": CacheClearPressed(name); break;   // GameController.Cache.cs: press twice
+                case "cacheClearBtn": CacheClearPressed(name); break;   // GameController.Cache.cs: press twice
                 case "top10Btn": case "top10ClearBtn": StepTopTen(name); break;   // GameController.TopTen.cs
             }
             RefreshSettings();

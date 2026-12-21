@@ -220,8 +220,9 @@ Owner: "Make sure cached data stay put on local machine, and are not removed unl
   silently (Chrome grants it to sites used often or bookmarked, so a refusal is asked again next session). Firefox shows a
   permission prompt, so at the session start it is only checked (`persisted()`), and asked at the first SAVE ROUTE. The
   state shows in SETTINGS → LOCAL CACHE, in the debug window (`cache …` line) and, when refused, in MY ROUTES.
-- **Clearing.** SETTINGS → LOCAL CACHE → CLEAR ALL CACHE (press twice) removes everything (the start screen's own CLEAR
-  went on 2026-12-12: one place for it), saved routes' downloads too; CLEAR CACHE, KEEP MY ROUTES removes every entry no saved route pins.
+- **Clearing.** SETTINGS → LOCAL CACHE → CLEAR CACHE (press twice) removes every entry no saved route pins: the fetched map
+  data and the start screen's stored view. MY ROUTES and their downloads stay (since 2026-12-21 there is no button that clears
+  them; DELETE in MY ROUTES removes a route).
   Baked tracks (`rally-bakes`) belong to their routes and are not touched.
 - **Version sweep** (`Geo/Cache/CacheVersions`, once a session, 30 s after the first stage is ready, 200 keys per IndexedDB
   transaction with a pause between): `osmroads{N}:` with N below `CacheVersions.OldestRoadsVersionRead` (=

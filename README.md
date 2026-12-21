@@ -353,8 +353,8 @@ builder still works only inside the loaded world.
   NOT STORED: CACHE FULL. The JS game on the same site keeps the same rule. The game asks the browser to make the
   storage persistent (Chrome, Edge and Safari decide silently at the first
   stage; Firefox, which shows a prompt, is asked at the first SAVE ROUTE).
-  SETTINGS → LOCAL CACHE shows the size and has CLEAR CACHE, KEEP MY ROUTES and
-  CLEAR ALL CACHE (each pressed twice).
+  SETTINGS → LOCAL CACHE shows the size and has CLEAR CACHE (pressed twice): it
+  removes the fetched map data and the stored start-screen view, never MY ROUTES.
 - **Carved roads**: the route is stamped into the shared height field before
   the terrain mesh is rebuilt, so the visible surface, the gravel ribbon and
   the physics agree on where the road is. Roads are terraces cut through the

@@ -5,6 +5,23 @@ _Updated 2026-12-20 (Unity: window rows by wall height, a window under the gable
 
 
 
+## 2026-12-21 — Unity: a free start waits for the roads near the pin; boats, birds and Vigeland statues drawn again; one CLEAR CACHE that keeps MY ROUTES
+
+- **A free start never jumps to a far road while nearer roads are still loading** (found driving Tåsen 2026-12-20: snapped 921 m
+  off when the pin's own road tile was late). `GameController.SnapFreeStart`: a road found d m away is taken only once every road
+  tile within d m is in, and a ring counts as having no road only once its tiles are in; otherwise it waits up to 60 s for them
+  (`NearerRoadsWait`) and looks again. Tåsen (?drive=59.95339,10.7571): 3 m from the pin; with CPU 4x and 12 Mbit/s, it waited
+  for the tiles and stood 3 m from the pin (before: "no road within 4 km", the car at the bare pin). EditMode 1560 / 1559 / 1 skipped.
+- **Boats, birds and the Vigeland statues are drawn again in the web build.** They are drawn instanced from a material made at
+  run time, so the build stripped their shaders' INSTANCING_ON variants (build log: Rally/Boats and Rally/Statues half the
+  variants) and nothing showed. Now `Resources/Boats/Boats.mat` and `Resources/Statues/Statues.mat` (instancing on) are loaded
+  instead; `InstancingMaterialTests` fails when an instanced Rally shader has no such asset, or code makes
+  `new Material(...) { enableInstancing = true }`. Frognerkilen: open water before, the marina with its piers and boats after.
+- **SETTINGS → LOCAL CACHE has one button, CLEAR CACHE** (owner 2026-12-21: one button that deletes fetched data and built
+  scenes, not my routes). Pressed twice, it removes every cache entry no saved route pins: the map data and the start screen's
+  stored view. CLEAR ALL CACHE, the button that also emptied MY ROUTES' downloads, is gone; DELETE in MY ROUTES removes a route.
+  Help, README, unity/README and ARCHITECTURE updated.
+
 ## 2026-12-20 (evening) — Unity: Tåsentunnelen drivable to the finish; no step where a bridge splits on its deck (Ring 3 Storoveien); pace-note arrow; every built route kept on the device
 
 Released: unity-web 2026-12-20 19:55 UTC (build 527cfae; rollback 081bd78).

@@ -48,8 +48,10 @@ namespace Rally.World
         public BoatLayer(HarbourTable table, IBoatWorld world)
         {
             this.table = table; this.world = world;
-            var s = Resources.Load<Shader>("Boats/Boats");
-            material = s != null && s.isSupported ? new Material(s) { name = "Boats", enableInstancing = true } : null;
+            // From the material asset (instancing on), never new Material(shader): a build keeps a shader's instancing variants only when
+            // a material asset with instancing on uses it (GraphicsSettings "Strip Unused"); without them RenderMeshInstanced drew nothing on the web.
+            var m = Resources.Load<Material>("Boats/Boats");
+            material = m != null && m.shader.isSupported ? new Material(m) { name = "Boats" } : null;
             nearFerry = NearFerry;
         }
 

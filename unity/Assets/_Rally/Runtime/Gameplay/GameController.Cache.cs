@@ -8,8 +8,8 @@ namespace Rally.Gameplay
 {
     /// <summary>
     /// The local cache as the player sees it (owner, 2026-12-11: cached data stays on the machine "unless versioning requires it or
-    /// user asks for it"): the line under the start screen, the LOCAL CACHE rows of SETTINGS (CLEAR CACHE, KEEP MY ROUTES and
-    /// CLEAR ALL CACHE, each pressed twice), the debug window's cache line, the browser's persistent-storage answer and the
+    /// user asks for it"): the line under the start screen, the LOCAL CACHE row of SETTINGS (CLEAR CACHE, pressed twice,
+    /// keeps MY ROUTES and their downloads; owner 2026-12-21), the debug window's cache line, the browser's persistent-storage answer and the
     /// version sweep (Geo/Cache/CacheVersions) once a session.
     /// Persistent storage: asked when the first stage's sources are made (the first cache write), so the browser never clears the
     /// store under storage pressure. Chrome, Edge and Safari answer silently (Chrome grants it to sites used often or
@@ -70,7 +70,7 @@ namespace Rally.Gameplay
         }
 
         /// <summary>
-        /// A CLEAR was pressed: a SETTINGS row (<c>cacheAllBtn</c>, <c>cacheKeepBtn</c>).
+        /// CLEAR CACHE (SETTINGS row <c>cacheClearBtn</c>) was pressed.
         /// The first press arms it (the button asks to be pressed again), a second press within <see cref="CacheConfirmS"/> clears.
         /// </summary>
         void CacheClearPressed(string which)
@@ -79,7 +79,7 @@ namespace Rally.Gameplay
             {
                 cacheArmed = null;
                 ShowCacheButtons();
-                if (which == "cacheKeepBtn") ClearCacheKeepRoutes(); else ClearCache();
+                ClearCacheKeepRoutes();
                 return;
             }
             cacheArmed = which;
@@ -97,13 +97,11 @@ namespace Rally.Gameplay
         void ShowCacheButtons()
         {
             if (Hud == null) return;
-            Hud.SetSetting("cacheKeepBtn", cacheArmed == "cacheKeepBtn" ? "PRESS AGAIN: CLEAR, KEEP MY ROUTES" : "CLEAR CACHE, KEEP MY ROUTES",
-                "Local cache: " + (cacheLine.Length > 0 ? cacheLine : "…") + ". Kept until you clear it; only entries of old data versions are removed on their own");
-            Hud.SetSetting("cacheAllBtn", cacheArmed == "cacheAllBtn" ? "PRESS AGAIN: CLEAR ALL" : "CLEAR ALL CACHE",
-                "also MY ROUTES' downloads (DRIVE downloads a route again)");
+            Hud.SetSetting("cacheClearBtn", cacheArmed == "cacheClearBtn" ? "PRESS AGAIN: CLEAR CACHE" : "CLEAR CACHE",
+                "Local cache: " + (cacheLine.Length > 0 ? cacheLine : "…") + ". Kept until you clear it; MY ROUTES and their downloads stay");
         }
 
-        /// <summary>CLEAR CACHE, KEEP MY ROUTES (SETTINGS), confirmed: every entry no saved route pins goes.</summary>
+        /// <summary>CLEAR CACHE (SETTINGS), confirmed: every entry no saved route pins goes (map data, the start-screen view).</summary>
         async void ClearCacheKeepRoutes()
         {
             if (!(cache is GeoCache gc)) return;

@@ -2249,3 +2249,7 @@ like `float.MaxValue` reach a loop bound, and count steps with an int; when a lo
 - Rule: never write a file in the same expression that reads it. Read into a variable first (`s = open(p).read()`), transform,
   then `with open(p, 'w') as f: f.write(s)`; and before touching a file with someone else's uncommitted hunks, copy it to the
   scratchpad (`cp CHANGES.md $S/backup/CHANGES.$(date +%H%M).md`).
+
+## 2026-12-21 — work ran past the owner's 23:00 stop
+- Told agents to keep working after the 21:50 UTC save point because the machine was still on; the owner had set 23:00 CET
+  as the end of the day. Rule: 23:00 CET is a hard stop for all agents, builds and timers; write it into every evening brief.

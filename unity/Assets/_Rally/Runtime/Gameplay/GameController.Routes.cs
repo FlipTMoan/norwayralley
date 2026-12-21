@@ -311,14 +311,6 @@ namespace Rally.Gameplay
             }
         }
 
-        /// <summary>The player emptied the cache (CLEAR): the downloads and their pins are gone; DRIVE downloads a route again.</summary>
-        void OnCacheCleared()
-        {
-            foreach (var d in downloads.Values) d.cancel.Cancel();
-            foreach (var r in routes.Routes) { r.Status = "cleared"; r.FineDone = r.CoarseDone = 0; r.Bytes = 0; }
-            routes.Save();
-        }
-
         void ShowRoutes()
         {
             if (routes == null) return;

@@ -91,6 +91,8 @@ namespace Rally.Gameplay
 
         /// <summary>The search for a start road widens to these radii (m), each after the roads of that area are in.</summary>
         static readonly double[] SnapRadii = { EndlessStartRadius, 2500, 4000 };
+        /// <summary>Seconds a free start waits for road tiles nearer than the road it found (SnapFreeStart).</summary>
+        const float NearerRoadsWait = 60f;
 
         /// <summary>
         /// CreateRoute (free drive): the start on the nearest road a car may use around <see cref="startArea"/>, waiting for the roads of
@@ -103,7 +105,26 @@ namespace Rally.Gameplay
             {
                 if (r > EndlessStartRadius) await WaitUntil(() => gen != loadGeneration || StartRoadsArrived(r), 20f);
                 if (gen != loadGeneration) return null;
-                if (!StartSnap.Find(roads, startArea, r, double2.zero, out var pos, out float yaw, out var hit)) continue;
+                bool found = StartSnap.Find(roads, startArea, r, double2.zero, out var pos, out float yaw, out var hit);
+                if (!found && !StartRoadsArrived(r))
+                {
+                    // "No road within r" holds only once the ring's road tiles are in (a slow phone: none had come yet).
+                    RallyLog.Info(FormattableString.Invariant($"start: no road within {r:0} m yet, but its road tiles are still loading; waiting for them"));
+                    await WaitUntil(() => gen != loadGeneration || StartRoadsArrived(r), NearerRoadsWait);
+                    if (gen != loadGeneration) return null;
+                    found = StartSnap.Find(roads, startArea, r, double2.zero, out pos, out yaw, out hit);
+                }
+                if (!found) continue;
+                // A road d m away is the nearest only once every road tile within d m is in: one still loading may hold a nearer
+                // one (Tåsen 2026-12-20: snapped 921 m off with the pin's own tile late). Wait for those, then look again.
+                double d = math.length(new Utm33(pos.x, pos.y).Minus(startArea));
+                if (!StartRoadsArrived(d))
+                {
+                    RallyLog.Info(FormattableString.Invariant($"start: a road {d:0} m away, but road tiles nearer than that are still loading; waiting for them"));
+                    await WaitUntil(() => gen != loadGeneration || StartRoadsArrived(d), NearerRoadsWait);
+                    if (gen != loadGeneration) return null;
+                    if (!StartSnap.Find(roads, startArea, r, double2.zero, out pos, out yaw, out hit)) continue;
+                }
                 var u = new Utm33(pos.x, pos.y);
                 var xz = FloatingOrigin.ToWorldXZ(u);
                 RallyLog.Info(FormattableString.Invariant($"start: on {RoadWords(hit)}, {math.length(u.Minus(startArea)):0} m from {(hereFix ? "where you are" : "the pin")}"));

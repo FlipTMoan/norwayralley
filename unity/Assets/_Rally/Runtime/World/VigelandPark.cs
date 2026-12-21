@@ -768,8 +768,9 @@ namespace Rally.World
             {
                 if (material == null)
                 {
-                    var s = Resources.Load<Shader>("Statues/Statues");
-                    if (s != null && s.isSupported) material = new Material(s) { name = "Statues", enableInstancing = true };
+                    // The material asset (instancing on), not new Material(shader): see BoatLayer (the build strips unused instancing variants).
+                    var m = Resources.Load<Material>("Statues/Statues");
+                    if (m != null && m.shader.isSupported) material = new Material(m) { name = "Statues" };
                 }
                 return material;
             }

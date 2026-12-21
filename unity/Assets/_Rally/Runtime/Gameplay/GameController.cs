@@ -2717,16 +2717,6 @@ namespace Rally.Gameplay
 
         static RouteProfile Profile(string name) => name == "cycling" ? RouteProfile.Cycling : name == "foot" ? RouteProfile.Foot : RouteProfile.Driving;
 
-        /// <summary>CLEAR (footer) or CLEAR ALL CACHE (SETTINGS), confirmed: every entry goes, MY ROUTES' downloads too.</summary>
-        async void ClearCache()
-        {
-            if (cache == null) return;
-            await cache.Clear();
-            RallyLog.Info("cache: cleared by the player");
-            OnCacheCleared();
-            await RefreshCacheInfo();
-        }
-
         async Task RefreshCacheInfo()
         {
             if (cache == null || Hud == null) return;

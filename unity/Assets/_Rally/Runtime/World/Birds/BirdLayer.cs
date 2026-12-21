@@ -128,8 +128,9 @@ namespace Rally.World
         public BirdLayer(IBirdWorld world)
         {
             this.world = world;
-            var s = Resources.Load<Shader>("Boats/Boats");   // lit vertex colour, instanced, fog: the boats' shader fits the birds as it is
-            material = s != null && s.isSupported ? new Material(s) { name = "Birds", enableInstancing = true } : null;
+            // Lit vertex colour, instanced, fog: the boats' material asset (Rally/Boats, instancing on: see BoatLayer) fits the birds as it is.
+            var m = Resources.Load<Material>("Boats/Boats");
+            material = m != null && m.shader.isSupported ? new Material(m) { name = "Birds" } : null;
             for (int i = 0; i < batches.Length; i++) batches[i] = new List<Matrix4x4>();
             if (offsets == null)
             {

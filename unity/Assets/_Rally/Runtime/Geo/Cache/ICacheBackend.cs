@@ -77,7 +77,7 @@ namespace Rally.Geo
         Task RemovePin(string id);
         Task Delete(string key);
         /// <summary>Delete these keys (absent ones are skipped), in one transaction where the store has them: the version sweep and
-        /// CLEAR KEEP MY ROUTES remove thousands of entries.</summary>
+        /// CLEAR CACHE remove thousands of entries.</summary>
         Task DeleteMany(IReadOnlyList<string> keys);
         Task Clear();
         /// <summary>All entries' key/size/at/kind/pins, oldest first.</summary>

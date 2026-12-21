@@ -47,7 +47,7 @@ namespace Rally.Tests.Edit
                 Assert.IsFalse(start.Contains(n), n + " was a duplicate of a SETTINGS row or the help");
             Assert.IsFalse(Named("startScreen").Descendants().Any(e => ((string)e.Attribute("class") ?? "").Contains("settingValue")), "no SETTINGS row on the start screen");
             var settings = NamesUnder("settingsOverlay");
-            foreach (var n in new[] { "carBtn", "carBtnPicture", "tyresBtn", "timeBtn", "cacheKeepBtn", "cacheAllBtn" })
+            foreach (var n in new[] { "carBtn", "carBtnPicture", "tyresBtn", "timeBtn", "cacheClearBtn" })
                 Assert.IsTrue(settings.Contains(n), n + " in SETTINGS");
         }
 

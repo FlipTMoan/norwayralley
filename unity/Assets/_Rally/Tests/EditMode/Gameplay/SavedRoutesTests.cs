@@ -114,7 +114,7 @@ namespace Rally.Tests.Gameplay
             Assert.AreEqual(0, c.Stats().Sync().PinnedBytes);
             Assert.IsTrue(Has("shared"), "unpinning deletes nothing");
             c.ClearUnpinned().Sync();
-            Assert.IsFalse(Has("shared"), "now a plain entry: CLEAR KEEP MY ROUTES removes it");
+            Assert.IsFalse(Has("shared"), "now a plain entry: CLEAR CACHE removes it");
         }
 
         [Test]
