@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using Rally.Core;
 using Rally.Geo;
@@ -13,11 +14,29 @@ namespace Rally.Net
     {
         public const string MessageType = "top10";
 
-        static Dictionary<string, object> Entry(in TopTenEntry e) => new Dictionary<string, object>
+        static Dictionary<string, object> Entry(in TopTenEntry e)
         {
-            { "name", e.Name }, { "id", e.Player }, { "ms", e.TimeMs }, { "car", e.Car ?? "" }, { "tyres", e.Tyres ?? "" },
-            { "date", e.Date }, { "ver", e.Version ?? "" },
-        };
+            var d = new Dictionary<string, object>
+            {
+                { "name", e.Name }, { "id", e.Player }, { "ms", e.TimeMs }, { "car", e.Car ?? "" }, { "tyres", e.Tyres ?? "" },
+                { "date", e.Date }, { "ver", e.Version ?? "" },
+            };
+            if (e.Splits != null && e.Splits.Length > 0) d["sp"] = new List<object>(Array.ConvertAll(e.Splits, t => (object)t));
+            return d;
+        }
+
+        /// <summary>Split times in order and under the finish time, else null.</summary>
+        static double[] Splits(List<object> l, double ms)
+        {
+            if (l == null || l.Count == 0 || l.Count > StageRecord.Most) return null;
+            var r = new double[l.Count];
+            for (int i = 0; i < r.Length; i++)
+            {
+                if (!(l[i] is double t) || !(t > (i > 0 ? r[i - 1] : 0)) || !(t < ms)) return null;
+                r[i] = t;
+            }
+            return r;
+        }
 
         static TopTenEntry? ReadEntry(object o, bool learner)
         {
@@ -26,6 +45,7 @@ namespace Rally.Net
             {
                 Name = d.Str("name"), Player = d.Str("id"), TimeMs = d.Num("ms", 0), Car = d.Str("car"), Tyres = d.Str("tyres"),
                 Date = d.Num("date", 0), Version = d.Str("ver"), Learner = learner,
+                Splits = Splits(d.Arr("sp"), d.Num("ms", 0)),
             };
         }
 

@@ -48,6 +48,9 @@ namespace Rally.Presentation
         [Header("Overhead")]
         public float OverheadHeight = 60f;
         public float OverheadBack = 25f;
+        const float OverheadClearance = 2f;   // m over the ground, once the view is tilted
+        /// <summary>Degrees the view from above can be tilted by a drag: all the way down to the horizon (owner 2026-12-22, the edge of the scene may show).</summary>
+        public float OverheadTilt => Mathf.Atan2(OverheadHeight, OverheadBack) * Mathf.Rad2Deg;
 
         Vector3 chasePos, lastTarget, vel;
         float chaseYaw, baseFov = -1f;
@@ -99,7 +102,12 @@ namespace Rally.Presentation
                 case Mode.Overhead:
                     transform.position = t.position + (Vector3.up * OverheadHeight - fwd * OverheadBack) * zoom;
                     transform.LookAt(t.position + fwd * 10f);
-                    Orbit(t.position, 0f);
+                    Orbit(t.position, OverheadClearance);
+                    if (lookPitch > 0f && ClearView != null)   // tilted down towards the horizon: not inside a house
+                    {
+                        var pivot = t.position + Vector3.up * ChaseLookUp;
+                        transform.position = ClearView(pivot, transform.position);
+                    }
                     break;
                 case Mode.Chase:
                 {
@@ -167,7 +175,7 @@ namespace Rally.Presentation
                 d *= LookSensitivity;
                 lookYaw = Mathf.Repeat(lookYaw + d.x + 180f, 360f) - 180f;
                 // Drag up looks up in every mode: the seat tilts the head, chase and overhead lower the camera (Orbit keeps it above ground).
-                float max = CurrentMode == Mode.Seat ? 70f : 30f, min = CurrentMode == Mode.Seat ? -60f : -85f;
+                float max = CurrentMode == Mode.Seat ? 70f : CurrentMode == Mode.Overhead ? OverheadTilt : 30f, min = CurrentMode == Mode.Seat ? -60f : -85f;
                 lookPitch = Mathf.Clamp(lookPitch + d.y, min, max);
                 if (CurrentMode == Mode.Seat) lookYaw = Mathf.Clamp(lookYaw, -160f, 160f);
             }

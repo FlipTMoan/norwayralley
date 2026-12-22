@@ -26,6 +26,7 @@ Usage:  python3 -I bake/bake_global.py [--raw ~/rally-bake/raw] [--work ~/rally-
         python3 -I bake/bake_global.py --tables-only [--out …]   (tables and manifest.bin for an existing manifest.json)
         python3 -I bake/bake_global.py --fine-only [--out …]     (after bake_fine.py: the group fine in an existing manifest)
         python3 -I bake/bake_global.py --cover-only [--out …]    (after bake_cover.py: the group cover in an existing manifest)
+        python3 -I bake/bake_global.py --houses-only [--out …]   (after bake_houses.py: the layer osmh of the group osm)
 """
 import argparse, glob, gzip, json, os, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -33,7 +34,7 @@ import gtnd
 import bake_nvdb
 
 GLOBAL_TYPES = (777, 770, 343)
-ATTRIBUTION = ("Terrain: Kartverket DTM 10 and NHM DTM 1 m (CC BY 4.0). Road data: Statens vegvesen NVDB (NLOD). Map data © OpenStreetMap contributors (ODbL); the OSM cells are "
+ATTRIBUTION = ("Terrain: Kartverket DTM 10 and NHM DTM 1 m, house heights NHM DOM (CC BY 4.0). Road data: Statens vegvesen NVDB (NLOD). Map data © OpenStreetMap contributors (ODbL); the OSM cells are "
                "a derived database under the ODbL. Geofabrik extract. Wildlife areas: Landbruksdirektoratet (reindeer herding), "
                "Miljødirektoratet (wild reindeer, carnivore management areas), NLOD. Glaciers: NVE (Norges vassdrags- og energidirektorat), "
                "glacier inventory 2018–19, NLOD. Forest: Skogressurskart SR16 © NIBIO, NLOD.")
@@ -207,6 +208,18 @@ def cover_only(out):
     write_manifest(out, m)
 
 
+def houses_only(out):
+    """After bake_houses.py: layer osmh in the group osm, its source, the dictionary tables, the stamps and manifest.bin; nothing else changes."""
+    m = json.load(open(os.path.join(out, "manifest.json"), encoding="utf-8"))
+    if "osmh" not in m["groups"]["osm"]["layers"]:
+        m["groups"]["osm"]["layers"].append("osmh")
+    m["sources"]["dom"] = "Kartverket NHM DOM - DTM at 2 m (WCS), baked " + time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+    m["dicts"] = write_tables(out, m["groups"])
+    m["stamps"] = stamps(out)
+    m["attribution"] = ATTRIBUTION
+    write_manifest(out, m)
+
+
 def manifest(raw, out):
     groups = {}
     for group in ("nvdb", "osm", "roads", "poi", "shop"):   # poi: bake_poi.py (2026-12-14), OSM scenery points and lines; shop: bake_shops.py (2026-12-21)
@@ -270,12 +283,16 @@ def main():
     ap.add_argument("--tables-only", action="store_true")
     ap.add_argument("--fine-only", action="store_true")
     ap.add_argument("--cover-only", action="store_true")
+    ap.add_argument("--houses-only", action="store_true")
     a = ap.parse_args()
     if a.fine_only:
         fine_only(a.out)
         return
     if a.cover_only:
         cover_only(a.out)
+        return
+    if a.houses_only:
+        houses_only(a.out)
         return
     if a.tables_only:
         tables_only(a.out)

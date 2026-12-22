@@ -192,6 +192,7 @@ def towns(raw):
                         "-where", "place IN ('city','town')", "-select", "name,place", "-lco", "GEOMETRY=AS_XY"], check=True)
     with open(path, encoding="utf-8") as f:
         rows = [(r["name"], r["place"], float(r["Y"]), float(r["X"])) for r in csv.DictReader(f)]
+    rows = [r for r in rows if r[2] < 72]   # not Longyearbyen: the model has no Svalbard ("parameter BBOX is invalid")
     return sorted(rows, key=lambda r: (r[1] != "city", r[0]))
 
 

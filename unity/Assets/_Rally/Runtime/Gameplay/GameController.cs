@@ -259,6 +259,7 @@ namespace Rally.Gameplay
             if (query.Length == 0) query = EditorQuery;   // editor/batch runs only; a link-less web visit starts at DefaultStart (Karl Johans gate)
 #endif
             bench = query.Contains("bench");
+            benchToFinish = query.Contains("benchfinish");
             memLog = query.Contains("memlog");   // GameController.MemLog.cs
             // &noareas / &nopaths: car parks and squares, paths and railway beds left out (A/B of their cost, tasks/road_types_20261211.md).
             noAreas = query.Contains("noareas"); noPaths = query.Contains("nopaths");
@@ -1843,10 +1844,12 @@ namespace Rally.Gameplay
             CheckEntries(s.Pos);   // GameController.Wildlife.cs: the place's, district's and protected area's name on entry
             if (s.WaterDepth > 0.05f && s.Speed > 2f) world.Wake?.Add(s.Pos.xz, 0.3f);
             if (car.Wrecked) flow.Retire();
+            RecordRun(walk != null && race != null ? playerS : carS, dt);   // GameController.FinishCard.cs: the splits
             if (stage != null && walk == null && flow.Phase == Phase.Racing && carS >= stage.Length - FinishBefore) { flow.Finish(); ContinueFree(); }
             if (walk != null && race != null && stage != null && flow.Phase == Phase.Racing && playerS >= race.FinishAt) { flow.Finish(); ContinueFree(); }   // a race on the endless stage: its length (GameController.Opponents.cs)
             if (walk != null && stage != null) Endless(carS);   // stage null: free drive on after a race's finish
             if (session != null && !session.Closed) session.SendState(Packet(ref s, carS));
+            UpdateFinishStop(dt);   // GameController.FinishCard.cs: the smooth stop and the time card
             UpdateOpponents(dt);   // GameController.Opponents.cs: the RACE field on the stage (MODE, &opp=N)
             UpdateTraffic(dt);   // GameController.Traffic.cs: road traffic round the player (&traffic=low|normal; off by default for now)
             UpdateCarContact();   // GameController.CarContact.cs: friends' cars are solid, contacts push and damage
@@ -2301,7 +2304,7 @@ namespace Rally.Gameplay
         readonly FrameStats frames = new FrameStats();
 
         // ?bench: start the engine, let the ScriptedDriver drive 60 s and log the frame times every 10 s (frame-rate checks in the browser).
-        bool bench, noAreas, noPaths;
+        bool bench, benchToFinish, noAreas, noPaths;   // &benchfinish: drives on until the stage's finish
         int probeLogged, benchProbeFrom;
         float benchNext, benchEnd;
         readonly FrameStats benchFrames = new FrameStats();
@@ -2320,7 +2323,7 @@ namespace Rally.Gameplay
             RallyLog.Info($"bench: avg {benchFrames.AvgMs:0.0} ms  p95 {benchFrames.PercentileMs(0.95f):0.0} ms  fps {1000f / math.max(0.01f, benchFrames.AvgMs):0}  "
                 + $"trees {world.Vegetation?.Drawn ?? 0}  tiles {st.CoarseLoaded}+{st.FineLoaded}  {car.State.SpeedKmh:0} km/h");
             benchFrames.Clear();
-            if (now >= benchEnd)
+            if (now >= benchEnd && (!benchToFinish || flow.FreeDrive))
             {
                 bench = false; car.Driver = null;
                 // With ?probe: the whole 60 s (avg, p95, p99, worst) and where the time went (FrameProbe.Totals over the drive).
@@ -2404,6 +2407,7 @@ namespace Rally.Gameplay
         /// </summary>
         void HandleKeys()
         {
+            if (FinishCardKeys()) return;   // the time card at the finish (GameController.FinishCard.cs)
             if (WelcomeKeys()) return;   // the welcome card has the keys while it is up (GameController.Assist.cs)
             var gp = Gamepad.current;
             if (Hud != null && Hud.TimeVisible)

@@ -161,9 +161,10 @@ namespace Rally.Tests.Geo
                 for (int k = 0; k < count[0]; k++)
                     if (trees[k].Species <= 2) (trees[k].Pos.x < 256 ? young : old).Add(trees[k].Scale * ScatterJob.ProtoHeight[trees[k].Species]);
                 Assert.Greater(young.Count, 300); Assert.Greater(old.Count, 300);
-                Assert.AreEqual(5, young.Average(), 0.4, "a young plantation, metres");
-                Assert.AreEqual(20, old.Average(), 1.0, "an old forest, metres");
-                Assert.Greater(old.Max() - old.Min(), 5, "no two the same");
+                Assert.AreEqual(5 * 0.89, young.Average(), 0.4, "a young plantation, metres: the map has the top height, the mean tree is lower");
+                Assert.AreEqual(20 * 0.89, old.Average(), 1.0, "an old forest, metres");
+                Assert.That(old.Min(), Is.InRange(20 * 0.3 - 0.1, 20 * 0.4), "young trees among the old");
+                Assert.That(old.Max(), Is.InRange(20 * 1.25, 20.25 * 1.35 + 0.1), "the tallest (heights come in 0.75 m steps: 20.25)");
             }
             finally { splat.Dispose(); splat2.Dispose(); cover.Dispose(); mask.Dispose(); trees.Dispose(); count.Dispose(); }
         }

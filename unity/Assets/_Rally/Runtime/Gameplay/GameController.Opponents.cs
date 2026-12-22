@@ -442,6 +442,7 @@ namespace Rally.Gameplay
             for (int i = 0; i < n; i++) rows[i] = (race.Character(i).Name, race.FinishTime[i], race.Projected[i], false);
             rows[n] = ("YOU", finishedTime, false, true);
             var (table, place) = RaceResultText(rows);
+            raceResult = RacePlace(race.FinishTime, finishedTime);   // the time card
             Hud?.ShowRace(FormattableString.Invariant($"P{place}/{n + 1} FINISH"), table, true);
             raceResultUntil = Time.unscaledTime + RaceResultSeconds;
             RallyLog.Info("race: result " + table.Replace("\n", " · "));

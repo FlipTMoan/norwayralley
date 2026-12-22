@@ -140,6 +140,13 @@ namespace Rally.World
         public static readonly float[] ProtoHeight = { 22f, 19f, 15f, 6f, 1.4f, 12f };
 
         /// <summary>
+        /// A tree's height as a share of its stand's top height (the map's: the mean of the 100 thickest per hectare), for a random 0-1: 0.3 to 1.35, mean 0.89.
+        /// Fitted to 36 000 tree tops of Kartverket's 1 m surface model round Lillehammer and Oslo (5 / 25 / 50 / 75 / 95 % at about 0.3 / 0.65 / 0.9 / 1.1 / 1.35), 2026-12-22.
+        /// Scatter.compute twin.
+        /// </summary>
+        public static float InStand(float u) => 0.3f + u * (1.42f - 0.37f * u);
+
+        /// <summary>
         /// The mountain shrub belt in one cover cell (Scatter.compute ScatterBelt, line for line): in the road corridor, a clump in
         /// <see cref="ShrubBelt.ClumpShare"/> of the cells, its plants within <see cref="ShrubBelt.ClumpRadius"/> of a centre,
         /// each kept with the belt's weight at its own height; 0.5–1 m shrubs and a small mountain birch now and then.
@@ -219,7 +226,7 @@ namespace Rally.World
                         }
                         float scale = (0.75f + Rand((uint)i, (uint)j, 4 + k * 4) * 0.45f) * (0.85f + crown * 0.25f) * scaleMul * Scale;
                         if (hcode > 0 && proto != VegetationSetSO.MountainBirch && proto != VegetationSetSO.Shrub)   // measured canopy height (Scatter.compute twin)
-                            scale = (0.75f + Rand((uint)i, (uint)j, 4 + k * 4) * 0.45f) / 0.975f * math.clamp(hcode * LandcoverSplat.CanopyStepM / ProtoHeight[proto], 0.15f, 1.8f) * scaleMul * Scale;
+                            scale = InStand(Rand((uint)i, (uint)j, 4 + k * 4)) * math.clamp(hcode * LandcoverSplat.CanopyStepM / ProtoHeight[proto], 0.15f, 1.8f) * scaleMul * Scale;
                         Out[count++] = new TreeInstance
                         {
                             Pos = new float3(local.x, h, local.y), Scale = scale, Yaw = Rand((uint)i, (uint)j, 5 + k * 4) * 6.2831853f,

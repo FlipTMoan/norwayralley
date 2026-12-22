@@ -41,6 +41,7 @@ namespace Rally.Gameplay
             Hud.TopTenRouteClicked += key => ShowRouteTopTen(key, null, true);
             Hud.TopTenBackClicked += ShowTopTenIndex;
             flow.PhaseChanged += OnTopTenPhase;
+            WireFinishCard();
         }
 
         void OnNameTyped(string typed)
@@ -79,7 +80,7 @@ namespace Rally.Gameplay
 
         void OnTopTenPhase(Phase p)
         {
-            if (p == Phase.Finished && !flow.Retired) TopTenFinish();
+            OnFinishCardPhase(p);   // GameController.FinishCard.cs: over the line, TopTenFinish and the time card
             Hud?.SetRouteName(NamedRouteNow());   // upper left while driving (owner 2026-12-16)
         }
 
@@ -144,7 +145,7 @@ namespace Rally.Gameplay
             BrowserDom.LocalSet("rally.top10", TopTenCodec.Save(top10));
         }
 
-        /// <summary>A finished run onto the route's list; the finish screen shows it.</summary>
+        /// <summary>A finished run onto the route's list; the time card's TOP 10 shows it.</summary>
         void TopTenFinish()
         {
             string key = RouteKeyNow();
@@ -155,6 +156,7 @@ namespace Rally.Gameplay
             {
                 Name = playerName, Player = playerId, TimeMs = Math.Round(flow.TotalTime * 1000), Car = car != null ? Garage.Info(car.Kind).Name : "",
                 Tyres = WinterRoads.ToQuery(tyres), Date = NowMs(), Version = Application.version, Learner = flow.LearnerRun,
+                Splits = record.Splits.Length == 0 || Array.Exists(record.Splits, float.IsNaN) ? null : Array.ConvertAll(record.Splits, t => (double)Math.Round(t * 1000)),
             };
             int place = TopTen.Add(route, e);
             SaveTopTen();
@@ -166,7 +168,7 @@ namespace Rally.Gameplay
                 int at = route.Entries.FindIndex(x => x.Player == playerId);
                 summary = place >= 0 ? $"NEW BEST · #{place + 1} OF {route.Entries.Count}" : at >= 0 ? $"NOT YOUR BEST · YOU ARE #{at + 1} OF {route.Entries.Count}" : "NOT IN THE TOP 10";
             }
-            ShowRouteTopTen(key, $"FINISHED {HudController.Clock(flow.TotalTime)} · {summary}", false);
+            finishSummary = $"FINISHED {HudController.Clock(flow.TotalTime)} · {summary}";   // TOP 10 on the time card
             if (!flow.LearnerRun) SendTopTen();
         }
 

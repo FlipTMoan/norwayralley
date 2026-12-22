@@ -1518,6 +1518,15 @@ run by `Vehicle/CarController` around `CarSim.Step` (static `LearnerInput` / `Le
   fps, both sides; letting go; a side road; a dead end; a bend; reversing), `Gameplay/LearnerFlowTests`, `Gameplay/LearnerToggleTests`
   (the run mark on every switch, the default, links, the welcome line, the plates' `off` class), `StartScreenTests`.
 
+## The finish: a smooth stop and the time card (2026-12-22)
+
+Over the line `GameFlow.Finish` and `ContinueFree` run as before; `GameController.FinishCard.cs` then has the input (`CarController.Override`):
+`Vehicle/FinishStop` brakes gently to a stand (about 4 m/s² on dry asphalt, longer on snow, 14 s at most), LEARNER mode's guide keeps the car
+on the road, the player's steering still counts. Then `UI/FinishCardView` shows the time card, laid out at 460 px and scaled as a whole to the
+screen. `Core/StageRecord` takes a split about every 2 km (the stage in equal parts, clock with penalties; none under 3 km, 100 at most), the top speed and the
+metres driven. The gaps are to the best run on the route's list before this one; the splits are saved with each entry (`sp`, older versions
+skip it). In a race the last row is the place in the race. A retirement has no card; an endless race has no list, so no gaps.
+
 ## Route top 10, merged between friends (2026-12-15)
 
 `tasks/plan_20261213_route_top10.md`. A route stage with a fixed start and finish (START / FINISH, a MY ROUTES row, a National
@@ -1604,7 +1613,7 @@ NATIONAL TOURIST ROUTES on the CHOOSE ROUTE screen (NVDB 777), in the route list
 | `R` | Restart the stage (after a route's finish, where the drive carries on as free drive, the route again) |
 | `N` | Scout a new endless stage from where the car is |
 | `1` / `2` / `3`, `C` | Camera: above / chase / driver's seat, `C` cycles |
-| Left mouse button, drag | Look around (the chase and overhead cameras swing around the car, the seat turns the head); eases back on release |
+| Left mouse button, drag | Look around (the chase and overhead cameras swing around the car, the seat turns the head); from above, dragging up tilts the view all the way down to the horizon; eases back on release |
 | Mouse wheel | Zoom the chase and overhead cameras in (up) and out (0.55×–4× the distance, one step per notch, eased); a wheel over a menu scrolls it |
 | `M` | Mute |
 | `Y` | TEAM (owner 2026-12-17): while driving a compact list of the room in the upper left (paint, name, health bar, gap or finish time); the game keeps running and the car keeps every driving key. On the start screen it opens the TEAM popup. Gamepad d-pad up; on a phone the **TEAM 3** chip in the top row. |

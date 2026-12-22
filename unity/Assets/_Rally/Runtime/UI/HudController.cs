@@ -147,6 +147,7 @@ namespace Rally.UI
             FillWhatsNew(root);
             WireSettings();
             WireTopTen();
+            if (root.Q("finishOverlay") is VisualElement fo) FinishView = new FinishCardView(fo);
             WireTeam();
             helpLine = root.Q<Label>("helpLine");
             debugPanel = root.Q("debugPanel"); debugText = root.Q<Label>("debugText");
@@ -341,7 +342,7 @@ namespace Rally.UI
         /// <summary>The help or the settings open: the game is paused (unless a room is open), closing both hands it back.</summary>
         void UpdatePause()
         {
-            bool pause = (HelpVisible || SettingsVisible || WelcomeVisible || TimeVisible || TopTenVisible || TeamVisible) && !KeepRunningUnderHelp;
+            bool pause = (HelpVisible || SettingsVisible || WelcomeVisible || TimeVisible || TopTenVisible || TeamVisible || (FinishView != null && FinishView.Visible)) && !KeepRunningUnderHelp;
             if (pause && !paused) { timeScaleBefore = Time.timeScale; Time.timeScale = 0f; AudioListener.pause = true; paused = true; }
             else if (!pause && paused) { Time.timeScale = timeScaleBefore; AudioListener.pause = false; paused = false; }
         }
@@ -395,6 +396,10 @@ namespace Rally.UI
 
         /// <summary>RECOVER suggested (stuck off the road): the button lit amber.</summary>
         public bool RecoverSuggested { set { recoverButton?.EnableInClassList("on", value); } }
+
+        /// <summary>The time card at the finish (GameController.FinishCard.cs); it pauses the game like the settings.</summary>
+        public FinishCardView FinishView { get; private set; }
+        public void RefreshPause() => UpdatePause();
 
         // ---- TOP 10 (Hud.uxml top10Overlay; GameController.TopTen.cs fills it; plan_20261213_route_top10) ----
 

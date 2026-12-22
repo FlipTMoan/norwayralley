@@ -363,6 +363,47 @@
    on a phone, 2026-12-13). Last in the file and with .menu added so it beats the touch / dial rules above. */
 .menu.touch .logMini, .menu.dialMode.touch .logMini, .menu.dialMode.touch.narrow .logMini { bottom: 4px; }
 
+/* The time card at the finish (UI/FinishCardView.cs, owner 2026-12-22): one size, scaled as a whole to the screen. */
+.finishOverlay { background-color: rgba(0, 0, 0, 0.3); }
+.timeCardHolder { width: 460px; flex-shrink: 0; align-items: center; }
+.timeCard { width: 460px; padding: 14px 18px 12px 18px; background-color: rgba(10, 13, 18, 0.95); border-radius: 10px; border-top-width: 4px; border-color: rgb(255, 196, 64); }
+.tcHead { flex-direction: row; align-items: center; }
+.tcShield { font-size: 17px; -unity-font-style: bold; padding: 3px 9px; margin: 0 10px 0 0; color: rgb(20, 20, 20); background-color: rgb(245, 245, 245); border-width: 2px; border-color: rgb(20, 20, 20); border-radius: 5px; }
+.tcEuropean { color: rgb(255, 255, 255); background-color: rgb(0, 110, 70); border-color: rgb(255, 255, 255); }
+.tcTitle { flex-grow: 1; flex-shrink: 1; font-size: 17px; letter-spacing: 1px; color: rgb(255, 196, 64); white-space: normal; padding: 0; margin: 0; }
+.tcDriverRow { flex-direction: row; align-items: center; margin-top: 8px; }
+.tcDriver { font-size: 14px; -unity-font-style: bold; color: rgb(255, 255, 255); padding: 0; margin: 0 10px 0 0; }
+.tcCar { font-size: 12px; color: rgb(170, 176, 186); padding: 0; margin: 0; }
+.tcResult { flex-direction: row; align-items: flex-end; margin-top: 2px; }
+.tcBig { font-size: 52px; -unity-font-style: bold; color: rgb(255, 255, 255); padding: 0; margin: 0 14px 0 0; }
+.tcSide { margin-bottom: 9px; align-items: flex-start; }
+.tcBigGap { font-size: 20px; padding: 0; margin: 0; }
+.tcNewBest { font-size: 11px; -unity-font-style: bold; letter-spacing: 1px; color: rgb(12, 14, 18); background-color: rgb(120, 220, 130); border-radius: 3px; padding: 2px 7px; margin: 0 0 2px 0; }
+.tcFaster { color: rgb(120, 220, 130); }
+.tcSlower { color: rgb(255, 120, 95); }
+.tcPenalties { font-size: 12px; color: rgb(255, 120, 95); padding: 0; margin: 0 0 4px 0; }
+.tcFacts { flex-direction: row; margin-top: 6px; }
+.tcFact { flex-grow: 1; flex-basis: 0; }
+.tcLabel { font-size: 10px; letter-spacing: 1px; color: rgb(150, 156, 166); padding: 0; margin: 0; -unity-font-style: normal; }
+.tcValue { font-size: 17px; color: rgb(255, 255, 255); padding: 0; margin: 0; }
+.tcList { max-height: 210px; flex-shrink: 0; }
+/* The splits: posts along a road. */
+.tcPost { flex-direction: row; align-items: center; height: 30px; flex-shrink: 0; }
+.tcTop { height: 18px; margin-top: 12px; }
+.tcRoad { width: 26px; height: 100%; align-items: center; justify-content: center; }
+.tcLine { position: absolute; left: 11px; width: 4px; top: 0; bottom: 0; background-color: rgb(84, 90, 100); }
+.tcFirst .tcLine { top: 50%; }
+.tcLast .tcLine { bottom: 50%; }
+.tcDot { width: 12px; height: 12px; border-radius: 6px; background-color: rgb(255, 196, 64); border-width: 2px; border-color: rgb(10, 13, 18); }
+.tcKm { width: 120px; font-size: 14px; color: rgb(200, 204, 212); padding: 0; margin: 0 0 0 6px; }
+.tcTime { width: 130px; font-size: 17px; color: rgb(255, 255, 255); padding: 0; margin: 0; }
+.tcGap { flex-grow: 1; font-size: 15px; padding: 0; margin: 0; }
+.tcPost .tcLabel { font-size: 10px; color: rgb(150, 156, 166); }
+.tcLast { height: 38px; }
+.tcLast .tcDot { width: 16px; height: 16px; border-radius: 8px; background-color: rgb(255, 255, 255); }
+.tcLast .tcTime { font-size: 21px; -unity-font-style: bold; }
+.tcButtons { flex-direction: row; margin: 10px 0 0 -4px; }
+
 /* Route top 10 (plan_20261213_route_top10): the finish screen and SETTINGS > TOP 10 LISTS share one panel. */
 .top10Panel { max-width: 640px; }
 .top10Title { flex-shrink: 1; white-space: normal; }

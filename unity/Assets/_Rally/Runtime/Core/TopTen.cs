@@ -14,6 +14,8 @@ namespace Rally.Core
         public double Date;
         /// <summary>Driven in learner mode: shown with the red L, kept on this device only (never sent to or taken from friends).</summary>
         public bool Learner;
+        /// <summary>The clock (ms) about every 2 km of the route (StageRecord); null: not known (runs before 2026-12-22).</summary>
+        public double[] Splits;
     }
 
     /// <summary>One route's list: its display name, when it was last driven here, the ten best drivers, and this player's best learner run.</summary>

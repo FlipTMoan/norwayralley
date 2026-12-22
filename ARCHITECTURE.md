@@ -1774,6 +1774,8 @@ flowchart LR
     BTM -->|map open: close it; help open: close it| BTM
     BTM -->|Countdown / Racing / Finished| TM[ToMenu: ResetToStart + flow.ToMenu → Intro]
     FIN2[route finish: flow.Finish, then ContinueFree] -->|free drive on from the car,<br/>the stage put aside| FD[Racing, FreeDrive]
+    FD -->|FinishStop: braked to a stand,<br/>the learner guide steers| CARD[FinishCardView: time card, paused]
+    CARD -->|DRIVE ON| FD
     FD -->|R: ResetToStart restores the stage| CD
     TM --> SS
     SS -->|CHOOSE ROUTE, SETTINGS, SHARE, HELP, rooms| GC[GameController]

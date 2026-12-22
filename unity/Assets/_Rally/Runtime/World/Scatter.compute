@@ -27,6 +27,8 @@
 #define BROADLEAF 5         // VegetationSetSO.Broadleaf
 // The prototypes' heights at scale 1 (Editor/TreeBuilder Spec.Height): spruce, pine, birch, mountain birch, shrub, broadleaf.
 float ProtoHeight(int p) { return p == 0 ? 22.0 : p == 1 ? 19.0 : p == 2 ? 15.0 : p == 3 ? 6.0 : p == 4 ? 1.4 : 12.0; }
+// A tree's height as a share of its stand's top height, for a random 0-1 (ScatterJob.InStand twin)
+float InStand(float u) { return 0.3 + u * (1.42 - 0.37 * u); }
 #define RESIDENTIAL_BROADLEAF 0.7   // TreeVariety.ResidentialBroadleaf
 #define UNDERSTOREY 0.12    // TreeVariety.Understorey
 #define BIRCH_CLUMP 0.7     // TreeVariety.BirchClump
@@ -224,7 +226,7 @@ void ScatterTile(uint3 id : SV_DispatchThreadID)
         float scale = (0.75 + Rand(id.x, id.y, 4 + k * 4) * 0.45) * (0.85 + crown * 0.25) * scaleMul * _Scale;
         // The height of the wood (DOM or SR16, LandcoverSplat): the tree's height spread round it; shrubs and mountain birches as before.
         if (hcode > 0 && proto != 3 && proto != 4)
-            scale = (0.75 + Rand(id.x, id.y, 4 + k * 4) * 0.45) / 0.975 * clamp(hcode * 0.75 / ProtoHeight(proto), 0.15, 1.8) * scaleMul * _Scale;
+            scale = InStand(Rand(id.x, id.y, 4 + k * 4)) * clamp(hcode * 0.75 / ProtoHeight(proto), 0.15, 1.8) * scaleMul * _Scale;
         uint idx;
         InterlockedAdd(_Counts[_Slot], 1, idx);
         if (idx >= (uint)_Capacity) return;

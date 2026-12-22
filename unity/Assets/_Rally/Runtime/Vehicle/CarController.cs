@@ -70,6 +70,8 @@ namespace Rally.Vehicle
         public IRoute Route;
         /// <summary>When set, drives instead of the keyboard (PlayMode tests, demos).</summary>
         public ScriptedDriver Driver;
+        /// <summary>Changes the player's input before it drives the car (the smooth stop after the finish); null: as given.</summary>
+        [NonSerialized] public Func<CarState, CarInput, CarInput> Override;
 
         public CarSpec Spec;
         CarState state;
@@ -264,6 +266,7 @@ namespace Rally.Vehicle
             bool learner = Learner != null;
             state.AutoShift = Automatic;
             var input = Driver != null ? Driver.Drive(state, Route) : ReadInput(dt);
+            if (Override != null) input = Override(state, input);
             input.GripMode = learner ? SlideMode.Minimal : Driver != null ? Driver.GripMode : GripMode;
             input.Tyres = Tyres;
             input.Winter = Winter;
