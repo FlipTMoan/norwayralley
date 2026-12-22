@@ -72,6 +72,10 @@ Not released (needs the data bundle group `shop`, `tasks/plan_20261221_shops_fue
 
 ## 2026-12-21 (evening) — Unity: solid traffic cars with a bigger crash box; the LOG bar only while something loads
 
+Released: unity-web 2026-12-22 08:21 UTC (build 4799964, with the ships, fireworks, wildlife and airport sections below; rollback
+dbd8810) and the data bundle 08:03 UTC (`bake/publish_data.sh ~/rally-bake/work/rel3-data`: wildlife/areas.gtwa with protected areas
+and place names; rollback `~/rally-bake/work/types-norge/data`).
+
 - **Traffic cars are solid** (owner: "the crash box for other cars needs to be bigger"): the contact box is 0.2 m larger on every
   side than the body (`TrafficSim.ContactMargin`), and while the boxes overlap the player's car is pushed out and loses its speed
   into the vehicle (`TrafficSim.Pushes`), every step and not only at the first touch. The first contact still gives the bump and
