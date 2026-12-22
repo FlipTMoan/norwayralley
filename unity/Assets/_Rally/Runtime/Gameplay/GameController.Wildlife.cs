@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Threading.Tasks;
 using Rally.Actors;
 using Rally.Core;
+using Rally.Geo;
 using Rally.Track;
 using Rally.Vehicle;
 using Unity.Mathematics;
@@ -15,12 +16,13 @@ namespace Rally.Gameplay
     /// it should splat blood and die on the ground"): the blood (Actors/AnimalBlood), the thud with a wet slap, the bump of
     /// driving into a body lying on the road, and the <c>&amp;moose</c> / <c>&amp;muskox</c> / <c>&amp;reindeer</c> / <c>&amp;bear</c> /
     /// <c>&amp;wolf</c> debug links that put animals standing in the road near the start so a hit can be checked. Also the
-    /// reindeer, bears and wolves of their areas (owner 2026-12-11, Actors/WildlifeRules), planned from the route and the game time.
+    /// reindeer, bears and wolves of their areas (owner 2026-12-11, Actors/WildlifeRules), planned from the route and the game time,
+    /// more of them in protected areas and moose of their own there (owner 2026-12-21, Core/NatureReserve).
     /// </summary>
     public sealed partial class GameController
     {
         AnimalBlood blood;
-        bool debugMoose, debugMuskox, debugReindeer, debugBear, debugWolf, forceRudolph;
+        bool debugMoose, debugMuskox, debugReindeer, debugBear, debugWolf, debugRedDeer, debugRoeDeer, forceRudolph;
         Task wildlifeAreasLoad;
 
         /// <summary>
@@ -36,16 +38,67 @@ namespace Rally.Gameplay
             try
             {
                 var map = WildlifeMap.Parse(bytes);
+                foreach (var named in new[] { "protected", "places", "districts" }) map.SetPieceNames(named, PieceNames(map.Header, named));
                 WildlifeAreas.Data = map;
-                RallyLog.Info($"wildlife: areas from the bundle ({bytes.Length / 1024} kB: herding {map.PieceCount("herding")}, pastures {map.PieceCount("winter")}/{map.PieceCount("summer")}, wild reindeer {map.PieceCount("wild")}, bear {map.PieceCount("bear")}, wolf {map.PieceCount("wolf")} pieces)");
+                RallyLog.Info($"wildlife: areas from the bundle ({bytes.Length / 1024} kB: herding {map.PieceCount("herding")}, pastures {map.PieceCount("winter")}/{map.PieceCount("summer")}, wild reindeer {map.PieceCount("wild")}, bear {map.PieceCount("bear")}, wolf {map.PieceCount("wolf")}, protected areas {map.PieceCount("protected")} pieces)");
             }
             catch (Exception e) { WildlifeAreas.Data = null; RallyLog.Info($"wildlife: areas built-in (bundle file unusable: {e.Message})"); }
         }
 
         /// <summary>
+        /// The name of every piece of a layer from the bundle header: names[layer] holds the distinct names, names[layer + "_piece"]
+        /// the name index of each piece in the file's order (bake/bake_wildlife.py). Null when either is missing (an older bundle).
+        /// </summary>
+        public static string[] PieceNames(string header, string layer)
+        {
+            if (string.IsNullOrEmpty(header)) return null;
+            Dictionary<string, object> names;
+            try { names = Json.ParseObject(header).Obj("names"); }
+            catch (FormatException) { return null; }
+            var labels = names?.Arr(layer);
+            var index = names?.Arr(layer + "_piece");
+            if (labels == null || index == null) return null;
+            var out_ = new string[index.Count];
+            for (int i = 0; i < index.Count; i++)
+                out_[i] = index[i] is double d && d >= 0 && d < labels.Count ? labels[(int)d] as string : null;
+            return out_;
+        }
+
+        readonly EntryNames entries = new EntryNames(3);   // town, city district, protected area
+        float nextEntryCheck;
+        float2 entryCheckAt;
+        bool entryCheckStarted;
+
+        /// <summary>
+        /// Once a second: the place, the city district and the protected area under the car (WildlifeAreas.PlaceName /
+        /// DistrictName / ReserveName); each new entry (EntryWatch: once, settled over 100 m, not on a re-entry within 1 km) on the
+        /// status line for 4 s, town before district before reserve: "LILLEHAMMER", "GRÜNERLØKKA", "FOKSTUMYRA NATURRESERVAT"
+        /// (owner 2026-12-21). Three point-in-polygon tests a second.
+        /// </summary>
+        void CheckEntries(float3 carPos)
+        {
+            if (WildlifeAreas.Data == null) return;
+            if (Time.time >= nextEntryCheck)
+            {
+                nextEntryCheck = Time.time + 1f;
+                float metres = entryCheckStarted ? math.distance(entryCheckAt, carPos.xz) : 0f;
+                if (metres > 500f) metres = 0f;   // a jump (restart, recover, floating-origin rebase) is not driving
+                entryCheckAt = carPos.xz; entryCheckStarted = true;
+                var ll = Proj.ToLatLon(FloatingOrigin.ToUtm(carPos));
+                entries.Step(metres, WildlifeAreas.PlaceName(ll.Lat, ll.Lon), WildlifeAreas.DistrictName(ll.Lat, ll.Lon), WildlifeAreas.ReserveName(ll.Lat, ll.Lon));
+            }
+            if (flow.Phase != Phase.Racing) return;   // the countdown owns the status line: the names wait for the drive
+            string show = entries.Next(Time.time);
+            if (show == null) return;
+            Say(show, EntryNames.ShowSeconds);
+            RallyLog.Info($"place: entering {show}");
+        }
+
+        /// <summary>
         /// Boot: <c>&amp;moose</c> three moose standing in the road at 250, 650 and 1050 m; <c>&amp;muskox</c> a bull in the road beside
         /// a grazing herd; <c>&amp;reindeer</c> a herd of eight standing in the road; <c>&amp;bear</c> a bear in the road;
-        /// <c>&amp;wolf</c> a pair of wolves in the road (from 120 m, 400 m apart, after any moose / muskox); <c>&amp;rudolph</c> every
+        /// <c>&amp;wolf</c> a pair of wolves in the road (from 120 m, 400 m apart, after any moose / muskox); <c>&amp;reddeer</c> four red deer,
+        /// <c>&amp;roedeer</c> two roe deer in the road (2026-12-21); <c>&amp;rudolph</c> every
         /// reindeer with the red nose (and the herd if none asked).
         /// </summary>
         void WildlifeFromLink(string query)
@@ -56,6 +109,8 @@ namespace Rally.Gameplay
             debugReindeer = HasFlag(query, "reindeer") || forceRudolph;
             debugBear = HasFlag(query, "bear");
             debugWolf = HasFlag(query, "wolf");
+            debugRedDeer = HasFlag(query, "reddeer");
+            debugRoeDeer = HasFlag(query, "roedeer");
         }
 
         /// <summary>
@@ -67,6 +122,7 @@ namespace Rally.Gameplay
         {
             // Never in a tunnel (stages and free drive alike).
             actors.Accept = (p, road) => !world.TunnelAt(road.Xz, out _);
+            actors.MaxLive = world.Scheduler.Budget < 1f ? 20 : 40;   // the phone budget / NEAR detail range keeps fewer animals alive
             WildSite SiteAt(float s) => WildSiteOf(at(s));
             var start = SiteAt(s0);
             var utc = Sky != null ? Sky.Utc : DateTime.UtcNow;
@@ -74,20 +130,26 @@ namespace Rally.Gameplay
             var plans = WildlifeRules.Plan(seed, sector, s0, s1, SiteAt, when, ActorDensity);
             if (plans.Count == 0) return;
             add(plans);
-            int reindeer = 0, herds = 0, bears = 0, wolves = 0, noses = 0;
+            int reindeer = 0, herds = 0, bears = 0, wolves = 0, noses = 0, moose = 0, red = 0, roe = 0, deerGroups = 0, grazing = 0;
             foreach (var p in plans)
             {
                 if (p.Kind == ActorKind.Reindeer) { reindeer++; if (p.Member == 0) herds++; if (p.RedNose) noses++; }
                 else if (p.Kind == ActorKind.Bear) bears++;
                 else if (p.Kind == ActorKind.Wolf) wolves++;
+                else if (p.Kind == ActorKind.Moose) moose++;
+                else if (p.Kind == ActorKind.RedDeer || p.Kind == ActorKind.RoeDeer)
+                {
+                    if (p.Kind == ActorKind.RedDeer) red++; else roe++;
+                    if (p.Member == 0) { deerGroups++; if (p.Move == ActorMove.Graze) grazing++; }
+                }
             }
-            RallyLog.Info($"actors: {reindeer} reindeer in {herds} herds{(noses > 0 ? $" ({noses} with a red nose)" : "")}, {bears} bears, {wolves} wolves planned in sector {sector} ({when.Local:yyyy-MM-dd HH:mm}, {WildlifeRules.LightOf(when.SunDeg).ToString().ToLowerInvariant()}, {WildlifeAreas.Source} areas)");
+            RallyLog.Info($"actors: {reindeer} reindeer in {herds} herds{(noses > 0 ? $" ({noses} with a red nose)" : "")}, {bears} bears, {wolves} wolves{(moose > 0 ? $", {moose} moose in protected areas" : "")}, {red} red deer and {roe} roe deer in {deerGroups} groups ({grazing} grazing in view) planned in sector {sector} ({(s1 - s0) / 1000f:0.0} km) ({when.Local:yyyy-MM-dd HH:mm}, {WildlifeRules.LightOf(when.SunDeg).ToString().ToLowerInvariant()}, {WildlifeAreas.Source} areas)");
         }
 
         static WildSite WildSiteOf(RoutePose p)
         {
             var ll = Proj.ToLatLon(FloatingOrigin.ToUtm(p.XZ));
-            return new WildSite(ll.Lat, ll.Lon, p.Y);
+            return new WildSite(ll.Lat, ll.Lon, p.Y, WildlifeAreas.Reserve(ll.Lat, ll.Lon));
         }
 
         static bool HasFlag(string query, string name)
@@ -109,7 +171,7 @@ namespace Rally.Gameplay
             RallyLog.Info($"actors: debug link, {plans.Count} animals standing in the road from {from:0} m");
         }
 
-        bool DebugAnimals => debugMoose || debugMuskox || debugReindeer || debugBear || debugWolf;
+        bool DebugAnimals => debugMoose || debugMuskox || debugReindeer || debugBear || debugWolf || debugRedDeer || debugRoeDeer;
 
         /// <summary>
         /// The debug link's animals along a road <paramref name="roadAt"/> (a stage, or free drive's road ahead of the start), up to
@@ -160,6 +222,8 @@ namespace Rally.Gameplay
             if (debugReindeer) Group(ActorKind.Reindeer, 8, 2.5f);
             if (debugBear) Group(ActorKind.Bear, 1, 0f);
             if (debugWolf) Group(ActorKind.Wolf, 2, 3f);
+            if (debugRedDeer) Group(ActorKind.RedDeer, 4, 3f);
+            if (debugRoeDeer) Group(ActorKind.RoeDeer, 2, 2f);
             from = debugMoose ? 250f : debugMuskox ? sm : first;
             return plans;
         }

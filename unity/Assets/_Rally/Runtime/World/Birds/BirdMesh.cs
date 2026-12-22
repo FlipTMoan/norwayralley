@@ -37,7 +37,23 @@ namespace Rally.World
             BirdSpecies.Swallow => new Plumage { Back = C(0.08f, 0.10f, 0.26f), Belly = C(0.90f, 0.85f, 0.75f), Head = C(0.55f, 0.15f, 0.10f), Wing = C(0.06f, 0.07f, 0.16f), Tip = C(0.05f, 0.06f, 0.12f), Tail = C(0.06f, 0.07f, 0.16f), Beak = C(0.05f, 0.05f, 0.05f) },
             BirdSpecies.Magpie => new Plumage { Back = C(0.05f, 0.05f, 0.06f), Belly = C(0.92f, 0.92f, 0.90f), Head = C(0.04f, 0.04f, 0.05f), Wing = C(0.08f, 0.10f, 0.20f), Tip = C(0.90f, 0.90f, 0.88f), Tail = C(0.06f, 0.13f, 0.11f), Beak = C(0.04f, 0.04f, 0.04f) },
             BirdSpecies.Mallard => new Plumage { Back = C(0.45f, 0.42f, 0.38f), Belly = C(0.70f, 0.70f, 0.68f), Head = C(0.06f, 0.30f, 0.15f), Wing = C(0.45f, 0.42f, 0.38f), Tip = C(0.15f, 0.20f, 0.50f), Tail = C(0.12f, 0.12f, 0.12f), Beak = C(0.85f, 0.75f, 0.20f) },
-            _ => new Plumage { Back = C(0.92f, 0.92f, 0.90f), Belly = C(0.08f, 0.08f, 0.09f), Head = C(0.86f, 0.90f, 0.84f), Wing = C(0.90f, 0.90f, 0.88f), Tip = C(0.08f, 0.08f, 0.09f), Tail = C(0.08f, 0.08f, 0.09f), Beak = C(0.55f, 0.60f, 0.50f) },   // eider drake
+            BirdSpecies.Eider => new Plumage { Back = C(0.92f, 0.92f, 0.90f), Belly = C(0.08f, 0.08f, 0.09f), Head = C(0.86f, 0.90f, 0.84f), Wing = C(0.90f, 0.90f, 0.88f), Tip = C(0.08f, 0.08f, 0.09f), Tail = C(0.08f, 0.08f, 0.09f), Beak = C(0.55f, 0.60f, 0.50f) },   // eider drake
+            // 2026-12-21: greylag goose grey-brown with a pale belly and an orange bill; whooper swan white, yellow and black bill;
+            // grey heron grey, white neck, black flight feathers; oystercatcher black and white, long orange bill; cormorant
+            // black with a white cheek; crane grey, black-and-white head; black grouse cock glossy black, white under the tail;
+            // capercaillie cock slate-grey with brown wings and a green breast; willow ptarmigan reddish brown in summer, white
+            // with a black tail in winter; golden plover gold-spangled back, black face and belly in summer.
+            BirdSpecies.GreylagGoose => new Plumage { Back = C(0.45f, 0.42f, 0.38f), Belly = C(0.72f, 0.70f, 0.66f), Head = C(0.50f, 0.47f, 0.42f), Wing = C(0.52f, 0.52f, 0.52f), Tip = C(0.30f, 0.30f, 0.31f), Tail = C(0.85f, 0.85f, 0.83f), Beak = C(0.92f, 0.55f, 0.25f) },
+            BirdSpecies.WhooperSwan => new Plumage { Back = C(0.95f, 0.95f, 0.94f), Belly = C(0.90f, 0.90f, 0.89f), Head = C(0.96f, 0.96f, 0.95f), Wing = C(0.95f, 0.95f, 0.94f), Tip = C(0.92f, 0.92f, 0.91f), Tail = C(0.93f, 0.93f, 0.92f), Beak = C(0.95f, 0.82f, 0.15f) },
+            BirdSpecies.GreyHeron => new Plumage { Back = C(0.58f, 0.60f, 0.63f), Belly = C(0.85f, 0.85f, 0.85f), Head = C(0.90f, 0.90f, 0.90f), Wing = C(0.55f, 0.57f, 0.60f), Tip = C(0.12f, 0.12f, 0.14f), Tail = C(0.50f, 0.52f, 0.55f), Beak = C(0.88f, 0.75f, 0.30f) },
+            BirdSpecies.Oystercatcher => new Plumage { Back = C(0.05f, 0.05f, 0.06f), Belly = C(0.95f, 0.95f, 0.94f), Head = C(0.04f, 0.04f, 0.05f), Wing = C(0.06f, 0.06f, 0.07f), Tip = C(0.92f, 0.92f, 0.90f), Tail = C(0.06f, 0.06f, 0.07f), Beak = C(0.95f, 0.40f, 0.10f) },
+            BirdSpecies.Cormorant => new Plumage { Back = C(0.12f, 0.12f, 0.11f), Belly = C(0.08f, 0.08f, 0.09f), Head = C(0.10f, 0.10f, 0.11f), Wing = C(0.18f, 0.17f, 0.15f), Tip = C(0.06f, 0.06f, 0.07f), Tail = C(0.06f, 0.06f, 0.07f), Beak = C(0.85f, 0.80f, 0.55f) },
+            BirdSpecies.Crane => new Plumage { Back = C(0.58f, 0.58f, 0.60f), Belly = C(0.62f, 0.62f, 0.64f), Head = C(0.10f, 0.10f, 0.11f), Wing = C(0.56f, 0.56f, 0.58f), Tip = C(0.10f, 0.10f, 0.11f), Tail = C(0.20f, 0.20f, 0.22f), Beak = C(0.55f, 0.52f, 0.40f) },
+            BirdSpecies.BlackGrouse => new Plumage { Back = C(0.06f, 0.06f, 0.10f), Belly = C(0.05f, 0.05f, 0.08f), Head = C(0.06f, 0.06f, 0.10f), Wing = C(0.15f, 0.13f, 0.13f), Tip = C(0.90f, 0.90f, 0.90f), Tail = C(0.05f, 0.05f, 0.07f), Beak = C(0.80f, 0.12f, 0.10f) },
+            BirdSpecies.Capercaillie => new Plumage { Back = C(0.25f, 0.25f, 0.27f), Belly = C(0.12f, 0.22f, 0.18f), Head = C(0.22f, 0.22f, 0.24f), Wing = C(0.36f, 0.24f, 0.14f), Tip = C(0.30f, 0.20f, 0.12f), Tail = C(0.15f, 0.15f, 0.16f), Beak = C(0.85f, 0.85f, 0.75f) },
+            BirdSpecies.Ptarmigan => new Plumage { Back = C(0.50f, 0.33f, 0.18f), Belly = C(0.92f, 0.92f, 0.90f), Head = C(0.55f, 0.30f, 0.15f), Wing = C(0.94f, 0.94f, 0.92f), Tip = C(0.94f, 0.94f, 0.92f), Tail = C(0.10f, 0.10f, 0.10f), Beak = C(0.10f, 0.10f, 0.10f) },
+            BirdSpecies.PtarmiganWhite => new Plumage { Back = C(0.97f, 0.97f, 0.96f), Belly = C(0.95f, 0.95f, 0.94f), Head = C(0.97f, 0.97f, 0.96f), Wing = C(0.97f, 0.97f, 0.96f), Tip = C(0.95f, 0.95f, 0.94f), Tail = C(0.08f, 0.08f, 0.08f), Beak = C(0.10f, 0.10f, 0.10f) },
+            _ => new Plumage { Back = C(0.55f, 0.45f, 0.18f), Belly = C(0.08f, 0.08f, 0.08f), Head = C(0.52f, 0.43f, 0.20f), Wing = C(0.50f, 0.42f, 0.20f), Tip = C(0.25f, 0.22f, 0.15f), Tail = C(0.45f, 0.38f, 0.18f), Beak = C(0.08f, 0.08f, 0.08f) },   // golden plover
         };
 
         static Color C(float r, float g, float b) => new Color(r, g, b);
@@ -55,7 +71,38 @@ namespace Rally.World
             BirdSpecies.Swallow => (0.13f, 0.18f, 0.15f, 0.04f, 0.45f),
             BirdSpecies.Mallard => (0.21f, 0.22f, 0.18f, 0.08f, 0.30f),
             BirdSpecies.Eider => (0.22f, 0.22f, 0.18f, 0.08f, 0.30f),
+            BirdSpecies.GreylagGoose => (0.18f, 0.20f, 0.18f, 0.07f, 0.30f),
+            BirdSpecies.WhooperSwan => (0.17f, 0.18f, 0.17f, 0.07f, 0.30f),
+            BirdSpecies.GreyHeron => (0.11f, 0.14f, 0.24f, 0.16f, 0.10f),
+            BirdSpecies.Crane => (0.13f, 0.16f, 0.22f, 0.14f, 0.12f),
+            BirdSpecies.Cormorant => (0.14f, 0.18f, 0.18f, 0.08f, 0.25f),
+            BirdSpecies.Oystercatcher => (0.16f, 0.18f, 0.15f, 0.05f, 0.35f),
+            BirdSpecies.BlackGrouse or BirdSpecies.Capercaillie => (0.22f, 0.34f, 0.22f, 0.12f, 0.15f),
             _ => (0.19f, 0.22f, 0.26f, 0.12f, 0.20f),
+        };
+
+        /// <summary>Neck of the long-necked birds: length (× body length) and its direction (up, forward) standing / swimming.</summary>
+        static (float len, float up, float fwd) Neck(BirdSpecies s) => s switch
+        {
+            BirdSpecies.WhooperSwan => (0.38f, 0.92f, 0.38f),
+            BirdSpecies.GreylagGoose => (0.24f, 0.82f, 0.57f),
+            BirdSpecies.GreyHeron => (0.30f, 0.85f, 0.52f),
+            BirdSpecies.Crane => (0.30f, 0.90f, 0.43f),
+            BirdSpecies.Cormorant => (0.20f, 0.70f, 0.71f),
+            _ => (0f, 0f, 0f),
+        };
+
+        /// <summary>Leg length (× body length): herons and cranes stand tall, waders a little taller than the rest.</summary>
+        static float Legs(BirdSpecies s) => s switch
+        {
+            BirdSpecies.GreyHeron => 0.40f, BirdSpecies.Crane => 0.42f, BirdSpecies.Oystercatcher => 0.2f, BirdSpecies.GoldenPlover => 0.2f, _ => 0.12f,
+        };
+
+        /// <summary>Bill length (× body length).</summary>
+        static float Bill(BirdSpecies s) => s switch
+        {
+            BirdSpecies.GreyHeron => 0.13f, BirdSpecies.Oystercatcher => 0.17f, BirdSpecies.Crane => 0.10f, BirdSpecies.Cormorant => 0.08f,
+            BirdSpecies.GreylagGoose or BirdSpecies.WhooperSwan => 0.08f, _ => 0f,
         };
 
         /// <summary>Body half-length and the tail's root and tip along z (× length): long tails for the magpie, the wagtail, the swallow.</summary>
@@ -101,6 +148,18 @@ namespace Rally.World
             }
         }
 
+        /// <summary>A four-sided tube from <paramref name="a"/> (half width <paramref name="ra"/>) to <paramref name="b"/> (<paramref name="rb"/>): a neck.</summary>
+        static void Tube(B b, float3 a, float3 e, float ra, float rb, Color col)
+        {
+            float3 d = math.normalizesafe(e - a, new float3(0, 1, 0)), side = new float3(1, 0, 0), up = math.normalizesafe(math.cross(d, side), new float3(0, 0, 1));
+            float3 A(int k, float rr) => (k == 0 ? side : k == 1 ? up : k == 2 ? -side : -up) * rr;
+            for (int k = 0; k < 4; k++)
+            {
+                int k2 = (k + 1) % 4;
+                b.Quad(a + A(k, ra), a + A(k2, ra), e + A(k2, rb), e + A(k, rb), col);
+            }
+        }
+
         /// <summary>The model of a species in a pose.</summary>
         public static Mesh Build(BirdSpecies s, BirdPose pose)
         {
@@ -108,15 +167,24 @@ namespace Rally.World
             var pl = Of(s);
             var (bodyK, tailK, chordK, tipK, sweepK) = Shape(s);
             float L = BirdRules.Length(s), span = BirdRules.Span(s);
-            float r = L * bodyK, legs = L * 0.12f, y = r + legs;
+            float r = L * bodyK, legs = L * Legs(s), y = r + legs;
             // body: the breast forward of the centre, the back toward the tail
             var (bodyZ, tail0, tail1) = Profile(s);
             b.Diamond(new float3(0, y, 0), new float3(r, r, L * bodyZ), pl.Back, pl.Belly);
-            // head and beak (a duck's head stands up on its neck)
+            // head and beak (a duck's head stands up on its neck; long-necked birds get a neck, stretched forward in flight)
             bool duck = BirdRules.Duck(s);
             float rh = r * (duck ? 0.6f : 0.72f), hz = L * bodyZ + rh * 0.1f, hy = y + r * (duck ? 1.0f : 0.55f);
+            var (neckLen, neckUp, neckFwd) = Neck(s);
+            if (neckLen > 0f)
+            {
+                rh = r * 0.5f;
+                if (pose != BirdPose.Folded) { neckUp = s == BirdSpecies.GreyHeron ? 0.6f : 0.12f; neckFwd = s == BirdSpecies.GreyHeron ? 0.5f : 1f; }   // a heron flies with its neck drawn in
+                float3 n0 = new float3(0, y + r * 0.3f, L * bodyZ * 0.8f), n1 = n0 + L * neckLen * math.normalize(new float3(0, neckUp, neckFwd));
+                Tube(b, n0, n1, r * 0.35f, r * 0.22f, (s == BirdSpecies.GreyHeron || (s == BirdSpecies.Crane && pose == BirdPose.Folded)) ? pl.Head : pl.Back);
+                hz = n1.z + rh * 0.3f; hy = n1.y + rh * 0.3f;
+            }
             b.Diamond(new float3(0, hy, hz), new float3(rh, rh, rh), pl.Head, pl.Head);
-            float beak = L * (BirdRules.Eagle(s) ? 0.09f : s == BirdSpecies.Gull || duck ? 0.1f : 0.07f);
+            float beak = L * (Bill(s) > 0f ? Bill(s) : BirdRules.Eagle(s) ? 0.09f : s == BirdSpecies.Gull || duck ? 0.1f : 0.07f);
             float3 bt = new float3(0, hy - rh * 0.2f, hz + rh + beak), b0 = new float3(0, hy + rh * 0.25f, hz + rh * 0.8f), bl = new float3(-rh * 0.35f, hy - rh * 0.25f, hz + rh * 0.8f), br = new float3(rh * 0.35f, hy - rh * 0.25f, hz + rh * 0.8f);
             b.Tri(b0, bt, br, pl.Beak); b.Tri(b0, bl, bt, pl.Beak); b.Tri(bl, br, bt, pl.Beak);
             // tail fan
@@ -128,7 +196,7 @@ namespace Rally.World
                 var leg = new Color(0.2f, 0.17f, 0.15f);
                 for (int sd = -1; sd <= 1; sd += 2)
                 {
-                    float lx = sd * r * 0.35f, w = math.max(0.004f, L * 0.02f);
+                    float lx = sd * r * 0.35f, w = math.max(0.004f, L * (Legs(s) > 0.3f ? 0.012f : 0.02f));
                     b.Quad(new float3(lx - w, 0, 0), new float3(lx + w, 0, 0), new float3(lx + w, y - r * 0.6f, 0), new float3(lx - w, y - r * 0.6f, 0), leg);
                 }
             }

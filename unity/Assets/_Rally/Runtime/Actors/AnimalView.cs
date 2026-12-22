@@ -14,7 +14,7 @@ namespace Rally.Actors
     /// </summary>
     public sealed class AnimalView : MonoBehaviour
     {
-        static readonly Mesh[] meshes = new Mesh[10];   // per kind (ActorKind order): cow, bull
+        static readonly Mesh[] meshes = new Mesh[2 * System.Enum.GetValues(typeof(ActorKind)).Length];   // per kind (ActorKind order): cow, bull
         static Material material, noseMaterial, haloMaterial;
         static Mesh noseMesh, haloMesh;
 
@@ -33,7 +33,8 @@ namespace Rally.Actors
             if (meshes[i] == null) meshes[i] = kind switch
             {
                 ActorKind.Muskox => MuskoxMesh.Build(bull), ActorKind.Reindeer => ReindeerMesh.Build(bull),
-                ActorKind.Bear => BearMesh.Build(bull), ActorKind.Wolf => WolfMesh.Build(bull), _ => MooseMesh.Build(bull),
+                ActorKind.Bear => BearMesh.Build(bull), ActorKind.Wolf => WolfMesh.Build(bull),
+                ActorKind.RoeDeer => DeerMesh.BuildRoe(bull), ActorKind.RedDeer => DeerMesh.BuildRed(bull), _ => MooseMesh.Build(bull),
             };
             return meshes[i];
         }
@@ -47,7 +48,7 @@ namespace Rally.Actors
             var go = new GameObject($"{kind} ({(bull ? "bull" : "cow")})") { layer = layer };
             go.transform.SetParent(parent, false);
             // Cows are smaller; a little size variation per animal.
-            float size = (bull ? 1f : 0.92f) * (0.96f + 0.08f * math.frac(actor.Plan.S * 0.618f + actor.Plan.Member * 0.37f));
+            float size = (bull ? 1f : kind == ActorKind.RedDeer ? 0.88f : 0.92f) * (0.96f + 0.08f * math.frac(actor.Plan.S * 0.618f + actor.Plan.Member * 0.37f));
             go.transform.localScale = Vector3.one * size;
             var view = go.AddComponent<AnimalView>();
             view.Actor = actor;

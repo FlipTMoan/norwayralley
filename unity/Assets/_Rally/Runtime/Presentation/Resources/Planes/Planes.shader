@@ -3,7 +3,9 @@
 // Rally/Stars each is drawn at the far plane along its direction from the camera, so the shape keeps its true angular size and
 // terrain and everything opaque hide it by depth. uv0.x says what a vertex is: 0 body (uv1 = the plane's centre; scaled about it
 // to stay at least ~3 px long), 1 contrail (uv0.y across the band, -1..1), 2 light (normal.xy = the corner; a screen-space
-// Gaussian a few px wide, additive). colour.a < 0: hidden (no quad).
+// Gaussian a few px wide, additive). colour.a < 0: hidden (no quad). uv0.z = 1: a low plane taking off or landing near the camera
+// (tasks/plan_20261221_airport_traffic.md): drawn at its true depth (runway, hills and houses hide it), under the sky's clouds,
+// in the scene's fog, without the horizon fade.
 // Light: the sun as seen from cruise height (it sets ~3.5° later up there, so trails glow after sunset), reddened through the
 // long low path at dawn and dusk (pink-orange trails), the clouds' _SunColor; bodies only by day, lights only show against a dark
 // sky, contrails go dark with the sun. Hidden by the sky's clouds (SkyClouds.hlsl: the lower deck fully, the cirrus partly, so
@@ -19,7 +21,7 @@ Shader "Rally/Planes"
     {
         Tags { "Queue" = "Transparent-498" "RenderType" = "Transparent" "IgnoreProjector" = "True" "RenderPipeline" = "UniversalPipeline" }
         Blend One OneMinusSrcAlpha
-        ZWrite Off
+        ZWrite On   // the low planes' parts sort by depth; the far ones write the far plane's depth, which hides nothing
         ZTest LEqual
         Cull Back
         Pass
@@ -27,6 +29,7 @@ Shader "Rally/Planes"
             HLSLPROGRAM
             #pragma vertex Vert
             #pragma fragment Frag
+            #pragma multi_compile_fog
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
 
             float3 _SunDir, _SunColor;
@@ -37,7 +40,7 @@ Shader "Rally/Planes"
             CBUFFER_END
 
             struct Attributes { float3 positionOS : POSITION; float3 normal : NORMAL; float4 color : COLOR; float4 uv0 : TEXCOORD0; float3 centre : TEXCOORD1; };
-            struct Varyings { float4 positionCS : SV_POSITION; half4 color : COLOR; float3 g : TEXCOORD0; float kind : TEXCOORD1; };
+            struct Varyings { float4 positionCS : SV_POSITION; half4 color : COLOR; float3 g : TEXCOORD0; float kind : TEXCOORD1; float2 fog : TEXCOORD2; };
 
             Varyings Vert(Attributes v)
             {
@@ -51,20 +54,25 @@ Shader "Rally/Planes"
                 float3 p = v.positionOS;
                 if (kind < 0.5) p = v.centre + (p - v.centre) * max(1, _MinPx * pxA * dc / 38.0);
                 float3 dir = normalize(p - cam);
-                float4 cs = mul(UNITY_MATRIX_VP, float4(cam + dir * 50.0, 1));
+                bool nearPlane = v.uv0.z > 0.5;
+                float4 cs = nearPlane ? mul(UNITY_MATRIX_VP, float4(p, 1)) : mul(UNITY_MATRIX_VP, float4(cam + dir * 50.0, 1));
                 float hw = 3.5;   // light sprites: px from the centre to the quad's edge (sigma 0.8 px)
                 if (kind > 1.5) cs.xy += v.normal.xy * hw * 2 / _ScreenParams.xy * cs.w;
+                if (!nearPlane)
+                {
             #if UNITY_REVERSED_Z
-                cs.z = cs.w * 1e-6;
+                    cs.z = cs.w * 1e-6;
             #else
-                cs.z = cs.w * (1 - 1e-6);
+                    cs.z = cs.w * (1 - 1e-6);
             #endif
+                }
+                o.fog = float2(nearPlane ? ComputeFogFactor(cs.z) : 0, nearPlane ? 1 : 0);
                 // The sky's clouds in front: the deck hides everything, the cirrus (at the trails' height) half.
                 float dens, core;
                 float deck = DeckCover(dirC, _CloudScale, dens, core);
                 float ci = CirrusCover(dirC, _CloudScale);
-                float clear = (1 - deck) * (1 - (kind > 0.5 && kind < 1.5 ? 0.45 : 0.6) * ci);
-                float horizon = smoothstep(0.01, 0.08, dirC.y);
+                float clear = nearPlane ? 1 : (1 - deck) * (1 - (kind > 0.5 && kind < 1.5 ? 0.45 : 0.6) * ci);
+                float horizon = nearPlane ? 1 : smoothstep(0.01, 0.08, dirC.y);
                 // The sun from cruise height: up to ~3.5° under the ground's horizon still lights a plane; the low path reddens.
                 float3 sun = SafeNormalize(_SunDir);
                 float sunlit = smoothstep(-0.065, -0.02, sun.y);
@@ -107,10 +115,12 @@ Shader "Rally/Planes"
 
             half4 Frag(Varyings i) : SV_Target
             {
-                if (i.kind > 1.5) return half4(i.color.rgb * exp(-0.5 * dot(i.g.xy, i.g.xy)), 0);   // a light: additive Gaussian
+                float fogI = i.fog.y > 0.5 ? ComputeFogIntensity(i.fog.x) : 1;   // a low plane: the scene's fog (1 = clear)
+                if (i.kind > 1.5) return half4(i.color.rgb * fogI * exp(-0.5 * dot(i.g.xy, i.g.xy)), 0);   // a light: additive Gaussian
                 float a = i.color.a;
                 if (i.kind > 0.5) a *= exp(-2.5 * i.g.x * i.g.x);   // a trail: soft across
-                return half4(i.color.rgb * a, a);
+                float3 rgb = i.fog.y > 0.5 ? MixFog(i.color.rgb, i.fog.x) : i.color.rgb;
+                return half4(rgb * a, a);
             }
             ENDHLSL
         }

@@ -1,7 +1,8 @@
 namespace Rally.Core
 {
     /// <summary>
-    /// When the minimised LOG bar shows (owner 2026-12-09): always outside a run (start screen, loading); while driving
+    /// When the minimised LOG bar shows (owner 2026-12-09): always while loading; on the start screen before START ENGINE
+    /// only when there are warnings to read (owner 2026-12-21: nothing is loading then, see <see cref="ShownBeforeStart"/>); while driving
     /// only when loading falls behind (the road ahead not ready, the car held, or the world well short of loaded) for
     /// <see cref="ShowAfter"/> s, and it goes away again once loading has kept up for <see cref="HideAfter"/> s.
     /// </summary>
@@ -22,6 +23,9 @@ namespace Rally.Core
             if (lagging) return shown || lagFor >= ShowAfter;
             return shown && okFor < HideAfter;
         }
+
+        /// <summary>Waiting for START ENGINE (nothing loading): the bar only when the log has new warnings.</summary>
+        public static bool ShownBeforeStart(int newWarnings) => newWarnings > 0;
 
         public static bool Lagging(float worldFraction, bool roadAheadBehind, bool held) =>
             held || roadAheadBehind || worldFraction < BehindFraction;

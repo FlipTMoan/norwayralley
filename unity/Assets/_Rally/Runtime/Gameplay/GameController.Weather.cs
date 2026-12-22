@@ -39,6 +39,7 @@ namespace Rally.Gameplay
             Sky.MistForced = AirLook.MistByQuery(query);
             PlacePlanes(query);                                // &planes=0|1|live (GameController.Weather.cs)
             PlaceFerries(query);                               // &ferries=0 (GameController.Weather.cs)
+            PlaceFireworks(query);                             // New Year fireworks, &fireworks=0|N (GameController.Fireworks.cs)
             Sky.PrecipForced = Precipitation.FromQuery(query);   // debug: &precip=rain|sleet|snow[,mm/h] makes it fall whatever the weather
             if (!Sky.TryGetComponent<PrecipitationView>(out _)) Sky.gameObject.AddComponent<PrecipitationView>();
             if (Style != null) Sky.BloomIntensity = Style.Bloom ? Style.BloomIntensity : 0f;   // the grade's bloom follows the style's
@@ -51,7 +52,8 @@ namespace Rally.Gameplay
         }
 
         /// <summary>
-        /// Planes in the sky (tasks/plan_20261214_planes.md): generated flights unless the link says <c>&amp;planes=0</c>. "live" is
+        /// Planes in the sky (tasks/plan_20261214_planes.md): generated flights unless the link says <c>&amp;planes=0</c>; near the
+        /// big airports their take-offs and landings on the active runway (tasks/plan_20261221_airport_traffic.md). "live" is
         /// accepted but flies the generated ones: no open flight-data service may be called from this page (licence or CORS).
         /// </summary>
         void PlacePlanes(string query)
@@ -60,12 +62,24 @@ namespace Rally.Gameplay
             var view = Sky.GetComponent<AirTrafficView>();
             if (view == null) view = Sky.gameObject.AddComponent<AirTrafficView>();
             view.Mode = mode;
+            view.Ground = PlaneGround;
             RallyLog.Info(mode switch
             {
                 PlanesMode.Off => "planes: off (from the link)",
                 PlanesMode.Live => "planes: live flight data asked for, but no open source may be called from a browser here (OpenSky licence, no CORS at adsb.lol / adsb.fi, a key at airplanes.live): generated planes",
                 _ => "planes: generated",
             });
+        }
+
+        /// <summary>The drawn ground under a plane on a runway: the near tiles (0 = not loaded: no runway lies at sea level), else the far terrain, else NaN.</summary>
+        float PlaneGround(Utm33 p, out bool curved)
+        {
+            curved = false;
+            if (world == null) return float.NaN;
+            float h = world.CarvedHeightAt(p);
+            if (h > 0.5f) return h;
+            curved = true;
+            return world.Far != null && world.Far.Active ? world.Far.HeightAt(p.E, p.N) : float.NaN;
         }
 
         /// <summary>The ferries to Denmark and Germany on their timetable (tasks/plan_20261216_intl_ferries.md); &amp;ferries=0 hides them.</summary>

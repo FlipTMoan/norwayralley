@@ -105,7 +105,8 @@ namespace Rally.Tests.Edit.Core
                         Assert.That(alt, Is.LessThanOrEqualTo(AirTraffic.FieldM + 30500f * AirTraffic.ClimbPerM), "within 30 km of Gardermoen: climbing or descending");
                         nearChecked++;
                     }
-                    n = AirTraffic.Airborne(t, Proj.ToUtm(new LatLon(61.6, 8.3)), AirTraffic.RadiusM, buf);   // Jotunheimen: far from airports
+                    // Jotunheimen: far from airports (the nearest, Ålesund, ~156 km: within 50 km of here a plane is > 100 km from it).
+                    n = AirTraffic.Airborne(t, Proj.ToUtm(new LatLon(61.6, 8.3)), 50000f, buf);
                     for (int i = 0; i < n; i++)
                     {
                         AirTraffic.Pose(buf[i], t, out _, out float alt, out _, out _);

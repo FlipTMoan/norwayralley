@@ -142,6 +142,14 @@ namespace Rally.Gameplay
                 car.ApplyCarHit(n * dv, new float3(n.x, 0, n.y), hit.ClosingSpeed, mv);
                 RallyLog.Info(FormattableString.Invariant($"traffic: hit {VehicleSheet.All[trafficSim.Cars[hit.Car].Type].Id} at {hit.ClosingSpeed * 3.6f:0} km/h"));
             }
+            // Solid: while the boxes overlap the player is pushed out and keeps no speed into the vehicle (it is never driven through).
+            foreach (var push in trafficSim.Pushes)
+            {
+                var n = (float2)push.Normal;
+                car.PushOut(n * push.Depth);
+                float into = math.dot(car.State.Vel, n);
+                if (into < 0f) car.ApplyCarHit(-n * into, new float3(n.x, 0, n.y), 0f, 0f);   // speedInto 0: no second damage
+            }
             FrameProbe.Stop(".traffic", t0);
             long t1 = FrameProbe.Start();
             trafficView.Shadows = QualitySettings.shadows != ShadowQuality.Disable;

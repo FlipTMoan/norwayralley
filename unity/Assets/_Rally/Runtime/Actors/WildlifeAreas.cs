@@ -1,3 +1,4 @@
+using Rally.Core;
 using Unity.Mathematics;
 
 namespace Rally.Actors
@@ -74,6 +75,45 @@ namespace Rally.Actors
         };
 
         /// <summary>
+        /// Red deer heartland (owner 2026-12-21: "seeing very few red deer"): Western Norway's fjords and coast, where most of the
+        /// ~40 000 red deer shot a year are taken — Ryfylke north of Stavanger, Hardanger, Sunnhordland, Sogn og Fjordane, Sunnmøre,
+        /// Romsdal, Nordmøre and the Trøndelag coast to Namdalen. Hand-drawn (~20 km) from the well-known range, not from a dataset
+        /// (Hjorteviltregisteret's harvest by municipality would refine it); inland edges at the heads of the fjords.
+        /// </summary>
+        public static readonly double2[] RedDeerWest =
+        {
+            L(58.85, 5.45), L(59.3, 4.9), L(60.0, 4.6), L(61.0, 4.5), L(62.0, 4.7), L(62.6, 5.6), L(63.2, 7.0), L(63.7, 8.3), L(64.3, 9.8),
+            L(64.7, 11.0), L(64.2, 11.6), L(63.5, 10.3), L(63.2, 9.6), L(62.7, 8.6), L(62.3, 7.9), L(61.8, 7.5), L(61.1, 7.7), L(60.6, 7.25),
+            L(60.0, 6.9), L(59.5, 6.7), L(59.0, 6.3),
+        };
+
+        /// <summary>
+        /// Red deer share of the heartland rate by place: 1 in <see cref="RedDeerWest"/>, 0.15 elsewhere in southern Norway below 64° N
+        /// (the stock spreading east: Agder, Telemark, Buskerud, Valdres, Trøndelag inland), 0.02 elsewhere in Norway.
+        /// </summary>
+        public static float RedDeerShare(double lat, double lon)
+        {
+            if (!InNorway(lat, lon)) return 0f;
+            if (Inside(RedDeerWest, lat, lon)) return 1f;
+            return lat < 64.0 ? 0.15f : 0.02f;
+        }
+
+        /// <summary>
+        /// Roe deer share by place: 1 in the south and east lowland (south of 61.5° N, east of 7.5° E: Østlandet, Agder's valleys,
+        /// Telemark), 0.6 in Trøndelag and the inner valleys (to 64.5° N), 0.25 on the western coast (red deer country), 0.03 north
+        /// of 66.5° N (a few up the Swedish border), 0.3 between.
+        /// </summary>
+        public static float RoeDeerShare(double lat, double lon)
+        {
+            if (!InNorway(lat, lon)) return 0f;
+            if (lat > 66.5) return 0.03f;
+            if (lat < 61.5 && lon > 7.5) return 1f;
+            if (Inside(RedDeerWest, lat, lon)) return 0.25f;
+            if (lat < 64.5) return 0.6f;
+            return 0.3f;
+        }
+
+        /// <summary>
         /// The bundle's official areas (<see cref="WildlifeMap"/>), set by the game before a stage is planned; null: the hand-drawn
         /// polygons of this class answer. Every client of a friends room reads the same bundle, so the plans stay the same.
         /// </summary>
@@ -127,6 +167,24 @@ namespace Rally.Actors
         {
             1 or 2 or 3 => "winter", 4 or 5 => "spring", 6 or 7 or 8 => "summer", 9 or 10 => "autumn", _ => "autumnwinter",
         };
+
+        /// <summary>The protected area's status-line name at (lat, lon) ("FOKSTUMYRA NATURRESERVAT"), null outside or without the bundle.</summary>
+        public static string ReserveName(double lat, double lon) => Data?.NameAt("protected", lat, lon);
+
+        /// <summary>
+        /// The place's name at (lat, lon) for the status line (owner 2026-12-21: "place names of major places (suburbs in cities)"):
+        /// the town, city or village ("LILLEHAMMER"), and the city district or suburb ("GRÜNERLØKKA"); null outside one or without the
+        /// bundle's places / districts layers (OpenStreetMap place nodes and areas, bake/bake_wildlife.py).
+        /// </summary>
+        public static string PlaceName(double lat, double lon) => Data?.NameAt("places", lat, lon);
+        public static string DistrictName(double lat, double lon) => Data?.NameAt("districts", lat, lon);
+
+        /// <summary>
+        /// The protected area at (lat, lon): the bundle's <c>protected</c> layer (Miljødirektoratet's Naturvernområder by class,
+        /// bake/bake_wildlife.py); <see cref="ReserveKind.None"/> outside one or without the layer (an older bundle: no boost).
+        /// </summary>
+        public static ReserveKind Reserve(double lat, double lon)
+            => Data != null && Data.Contains("protected", lat, lon, out byte tag) ? NatureReserve.FromTag(tag) : ReserveKind.None;
 
         /// <summary>True when (lat, lon) lies in the bundle's pasture of that month's season (false without the bundle).</summary>
         public static bool InSeasonPasture(double lat, double lon, int month) => Data != null && Data.Contains(PastureOf(month), lat, lon);

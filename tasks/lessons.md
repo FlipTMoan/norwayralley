@@ -2253,3 +2253,12 @@ like `float.MaxValue` reach a loop bound, and count steps with an int; when a lo
 ## 2026-12-21 — work ran past the owner's 23:00 stop
 - Told agents to keep working after the 21:50 UTC save point because the machine was still on; the owner had set 23:00 CET
   as the end of the day. Rule: 23:00 CET is a hard stop for all agents, builds and timers; write it into every evening brief.
+
+## 2026-12-21 — new bird species broke an old placement assertion
+- Added geese and swans that sit on lakes; BirdTests still asserted "every water bird but the mallard is on the sea" and failed
+  in the full suite. Rule: when appending species or kinds, grep the tests for the old exceptions (`!= BirdSpecies.Mallard`,
+  `Kind ==`) and turn them into the helper that names the rule (`BirdRules.FreshWater`).
+
+## 2026-12-21 — stopped a server with pkill -f
+- Stopped my own http.server with `pkill -f "http.server 4321"` (it hit only mine, but the rule is never `pkill -f`).
+  Rule: note the PID when starting a helper (`echo $!`) and `kill <pid>`.

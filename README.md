@@ -39,7 +39,9 @@ the game falls back to an estimate or a default when a live service does not ans
 | Verge plants by region; the coast and mountains of the birds beyond the loaded map (2026-12-17) | **Artsdatabanken / Miljødirektoratet** bioclimatic zones and sections | NLOD 2.0 | bundle |
 | Reindeer herding areas and seasonal pastures | **Landbruksdirektoratet** (Reindrift) | NLOD | bundle |
 | Wild reindeer areas, carnivore management areas (bear, wolf) | **Miljødirektoratet** | NLOD 2.0 / NLOD | bundle |
+| Protected areas — national parks, nature reserves, bird sanctuaries, landscape protection areas: more birds and animals there (2026-12-21) | **Miljødirektoratet** Naturbase, Naturvernområder (ArcGIS REST, fetched once) | NLOD 2.0 | bundle (`wildlife/areas.gtwa`, layer `protected`) |
 | Glaciers | **NVE** glacier inventory 2018–19 (Bre2) | NLOD | bundle |
+| Place names on the status line: towns, villages, cities, city districts and suburbs (2026-12-21) | **© OpenStreetMap contributors** (Geofabrik extract, `place=*` nodes and areas, Oslo's bydeler `admin_level=9`) | ODbL | bundle |
 | Norway's land borders and economic zone (route map) | **© OpenStreetMap contributors** (Geofabrik extract) | ODbL | bundle |
 | National outline (JS game map) | **geoBoundaries** | CC BY 4.0 | bundled file |
 | Weather: clouds, fog, temperature | **MET Norway** Locationforecast (api.met.no) | CC BY 4.0 | live (season climate when offline) |
@@ -53,6 +55,7 @@ the game falls back to an estimate or a default when a live service does not ans
 | Ground colour calibration (no imagery in the game): median surface colour per land class, region and month | **Contains modified Copernicus Sentinel data 2023–2025** (Sentinel-2 L2A, read as small windows from Element84 Earth Search), classes from SR16 © NIBIO and © OpenStreetMap contributors | Copernicus open licence (attribution) | offline tool `bake/s2cal/`, nothing shipped |
 | International car ferries: Fjord Line Bergen–Stavanger–Hirtshals–Kristiansand timetable and quays | **Entur** national timetable (Journey Planner v3) | NLOD | live (one small query per day, cached), a bundled table checked 2026-12-16 as fallback |
 | International car ferries: Color Line Oslo–Kiel and Larvik–Hirtshals, DFDS Oslo–Copenhagen sailing times | the operators' published sailing pattern (colorline.com, dfds.com; Larvik times via openferry.com / directferries), not open data, flagged for review | facts, no copied material | in the build (a small reviewed table in code); sea lanes from Kartverket DTM 10 sea cells |
+| Runway ends of the big airports | **© OpenStreetMap contributors** (`aeroway=runway`, 2026-12-21), in `Runtime/Core/AirportTraffic.cs` | ODbL | in the build |
 | Sun and moon positions, moon phase | computed (astronomical formulas) | — | in the game |
 | Friends rooms (signalling only) | public **PeerJS** server | — | live |
 
@@ -529,7 +532,9 @@ does not read the pre-baked map data bundle (the Unity version does; owner 2026-
 - Reindeer, bear and wolf areas (Unity game, data bundle `wildlife/`, `bake/bake_wildlife.py`): *Inneholder data under norsk
   lisens for offentlige data (NLOD) tilgjengeliggjort av Landbruksdirektoratet* (Reindrift – Reinbeiteområde, Årstidsbeite)
   *og Miljødirektoratet* (Villreinområder, NLOD 2.0, "Miljødirektoratet" as the source; Forvaltningsområder for rovdyr, NLOD),
-  downloaded via Geonorge on 2026-12-11; simplified to 250 m.
+  downloaded via Geonorge on 2026-12-11; simplified to 250 m. Protected areas (2026-12-21: more birds and animals in national
+  parks, nature reserves and bird sanctuaries): *Miljødirektoratet*, Naturbase "Naturvernområder" (NLOD 2.0), fetched from
+  kart.miljodirektoratet.no on 2026-12-21, simplified to 50 m (fetch) and 40 m (bake).
 - Glaciers (Unity game, data bundle): *Inneholder data under norsk lisens for offentlige data (NLOD) tilgjengeliggjort av
   NVE* (Norges vassdrags- og energidirektorat), glacier inventory 2018–19 (Bre2).
 - Weather (Unity game): **MET Norway** Locationforecast, CC BY 4.0.

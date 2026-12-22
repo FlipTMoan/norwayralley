@@ -1753,6 +1753,7 @@ namespace Rally.Gameplay
             HandleKeys();
             UpdateLastView(Time.deltaTime);   // GameController.LastView.cs: a picture of the drive for the next start screen
             if (audio != null) audio.InTunnel = world != null && world.CameraInTube;   // CarAudio: deeper and louder in tunnels (owner 2026-12-19)
+            UpdateFireworks();       // GameController.Fireworks.cs: houses, device budget and rumble for the New Year fireworks
             UpdateMiniMap();
             UpdateMapCars();         // GameController.MapCars.cs: the car icons on CHOOSE ROUTE while it is open
             if (flow.Phase == Phase.Intro || flow.Phase == Phase.Loading) { UpdateTimeMenu(); UpdateStartTitle(); }
@@ -1831,6 +1832,7 @@ namespace Rally.Gameplay
             UpdateFreeWildlife(s.Pos, s.Yaw);   // GameController.FreeDrive.cs: the road sectors around a free-driving car
             actors.Update(dt, carS, s.Pos.xz, s.Speed, CarSim.CarRadius, s.Vel, CarSim.Forward(s.Yaw));
             CheckRedLights(s.Pos.xz, s.Speed);
+            CheckEntries(s.Pos);   // GameController.Wildlife.cs: the place's, district's and protected area's name on entry
             if (s.WaterDepth > 0.05f && s.Speed > 2f) world.Wake?.Add(s.Pos.xz, 0.3f);
             if (car.Wrecked) flow.Retire();
             if (stage != null && walk == null && flow.Phase == Phase.Racing && carS >= stage.Length - FinishBefore) { flow.Finish(); ContinueFree(); }
@@ -2092,7 +2094,13 @@ namespace Rally.Gameplay
 
         void ShowProgress()
         {
-            if (world == null || roads == null || fetch == null) { logWindow?.SetProgress(0f, status); return; }
+            if (world == null || roads == null || fetch == null)
+            {
+                logWindow?.SetProgress(0f, status);
+                if (pendingQuery != null) logWindow?.SetWaitingForStart();   // GameController.StartChoice.cs: nothing loads before START
+                else logWindow?.SetDriving(false, false, 0f);                // START pressed: loading, the bar is back
+                return;
+            }
             bool start = flow.Phase == Phase.Loading;
             var c = CountStreaming(world.Scheduler, roads.HasTile, startArea, start ? EndlessStartRadius : 0);
             float f = start ? LoadingFraction(StreamFraction(c), waitingForBuffer, BufferFraction()) : StreamFraction(c);

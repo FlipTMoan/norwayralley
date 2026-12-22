@@ -39,7 +39,7 @@ namespace Rally.Editor
             cam.clearFlags = CameraClearFlags.SolidColor; cam.backgroundColor = new Color(0.72f, 0.8f, 0.88f, 1f);
             cam.fieldOfView = 30f; cam.nearClipPlane = 0.1f; cam.farClipPlane = 100f;
 
-            foreach (var kind in new[] { ActorKind.Moose, ActorKind.Muskox, ActorKind.Reindeer, ActorKind.Bear, ActorKind.Wolf })
+            foreach (var kind in new[] { ActorKind.Moose, ActorKind.Muskox, ActorKind.Reindeer, ActorKind.Bear, ActorKind.Wolf, ActorKind.RedDeer, ActorKind.RoeDeer })
                 foreach (bool bull in new[] { false, true })
                     foreach (var (pose, speed, height, phase, graze) in new[] { ("stand", 0f, 0f, -1f, false), ("walk", ActorSpec.For(kind).WalkSpeed, 0f, -1f, false), ("leap", 8f, 0.9f, 0.5f, false), ("gallop", kind == ActorKind.Muskox ? 6.5f : ActorSpec.For(kind).RunSpeed * 0.7f, 0f, -1f, false), ("graze", 0f, 0f, -1f, true), ("dead", 0f, 0f, -1f, false) })
                     {
@@ -67,8 +67,8 @@ namespace Rally.Editor
                         mr.sharedMaterial = smr.sharedMaterial;
                         UnityEngine.Object.DestroyImmediate(view.gameObject);
                         string name = $"{kind.ToString().ToLowerInvariant()}_{(bull ? "bull" : "cow")}_{pose}";
-                        float scale = moose ? 1f : muskox ? 0.75f : kind == ActorKind.Reindeer ? 0.62f : kind == ActorKind.Bear ? 0.6f : 0.45f;
-                        float midY = moose ? 1.3f : muskox ? 0.8f : kind == ActorKind.Reindeer ? 1.0f : kind == ActorKind.Bear ? 0.6f : 0.5f;
+                        float scale = moose ? 1f : muskox ? 0.75f : kind == ActorKind.Reindeer || kind == ActorKind.RedDeer ? 0.62f : kind == ActorKind.Bear ? 0.6f : 0.45f;
+                        float midY = moose ? 1.3f : muskox ? 0.8f : kind == ActorKind.Reindeer || kind == ActorKind.RedDeer ? 1.0f : kind == ActorKind.Bear ? 0.6f : 0.5f;
                         var c = new Vector3(0f, pose == "dead" ? 0.4f * math.min(1f, scale * 1.4f) : midY + height * 0.5f, moose ? 0.4f : 0.2f);
                         for (int pass = 0; pass < 2; pass++)
                             Shot(cam, c, Quaternion.Euler(4f, 270f, 0f), 11f * scale, 960, 640, $"{dir}/{name}_side.png");

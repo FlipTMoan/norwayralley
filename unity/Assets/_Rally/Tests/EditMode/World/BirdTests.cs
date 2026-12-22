@@ -462,7 +462,7 @@ namespace Rally.Tests.World
                             case BirdMode.Water:
                                 Assert.IsTrue(w.OpenWater(p, out float surf, out bool sea), $"{g.species} on open water");
                                 Assert.AreEqual(surf, g.y[i], 1e-3f, "on the surface");
-                                if (g.species != BirdSpecies.Mallard) Assert.IsTrue(sea, $"{g.species} on the sea");
+                                if (!BirdRules.FreshWater(g.species)) Assert.IsTrue(sea, $"{g.species} on the sea");   // mallards, geese, swans also on lakes
                                 break;
                             case BirdMode.Perched:
                                 Assert.IsTrue(w.Tree(p, 4f, out _, out _, out _, out _), $"{g.species} perched with no tree near");

@@ -72,6 +72,8 @@ namespace Rally.Core
             new Place(60.6, 21.0, false),        // 11 gate Gulf of Bothnia: Helsinki, Stockholm, Asia
             new Place(71.5, 32.0, false),        // 12 gate Barents Sea: Asia across the north
             new Place(69.9761, 23.3717, true),   // 13 ENAT Alta
+            new Place(58.2042, 8.0854, true),    // 14 ENCN Kristiansand Kjevik
+            new Place(62.5625, 6.1197, true),    // 15 ENAL Ålesund Vigra
         };
 
         readonly struct Route
@@ -93,6 +95,10 @@ namespace Rally.Core
             // Overflights at cruise: Helsinki / Stockholm – North America over the mountains of the south, western Europe – Asia
             // across the north, Helsinki – London over the Skagerrak, Stockholm – North America over the inland valleys.
             new Route(11, 10, 0.8f), new Route(8, 12, 0.5f), new Route(11, 8, 0.8f), new Route(6, 10, 0.4f),
+            // Kristiansand and Ålesund (tasks/plan_20261221_airport_traffic.md): roughly 30 and 40 movements a day (estimated)
+            // to and from Oslo, Bergen, Trondheim, Copenhagen and the North Sea gate (Amsterdam, London).
+            new Route(14, 0, 0.45f), new Route(14, 1, 0.25f), new Route(14, 7, 0.2f), new Route(14, 8, 0.12f),
+            new Route(15, 0, 0.7f), new Route(15, 1, 0.25f), new Route(15, 2, 0.12f), new Route(15, 7, 0.12f), new Route(15, 8, 0.12f),
         };
 
         public static int RouteCount => Routes.Length;
@@ -141,7 +147,14 @@ namespace Rally.Core
         /// The flights airborne at <paramref name="t"/> (seconds, <see cref="Seconds"/>) within <paramref name="radiusM"/> of
         /// <paramref name="at"/>, nearest first, at most <c>into.Length</c>. Returns how many it wrote.
         /// </summary>
-        public static int Airborne(double t, Utm33 at, float radiusM, Flight[] into)
+        public static int Airborne(double t, Utm33 at, float radiusM, Flight[] into) => Airborne(t, at, radiusM, into, 0u);
+
+        /// <summary>
+        /// As above, leaving out the part of a flight within <see cref="AirportTraffic.EdgeM"/> of an airport whose bit (by place
+        /// index) is set in <paramref name="drawnAtAirport"/>: there its take-off or landing is drawn instead
+        /// (<see cref="AirportTraffic"/>, from <see cref="EdgeMovements"/>).
+        /// </summary>
+        public static int Airborne(double t, Utm33 at, float radiusM, Flight[] into, uint drawnAtAirport)
         {
             int n = 0;
             for (int r = 0; r < Routes.Length; r++)
@@ -156,22 +169,81 @@ namespace Rally.Core
                     for (long h = h0; h <= h1; h++)
                     {
                         float rate = Routes[r].PerHour * Share(h * Hour + Hour / 2, over);
-                        int k = (int)rate + (U(h, r, dir, 0) < rate - (int)rate ? 1 : 0);
+                        int k = InHour(h, r, dir, rate);
                         for (int i = 0; i < k; i++)
                         {
-                            var f = new Flight
-                            {
-                                Route = (short)r, Back = dir == 1, Depart = h * Hour + U(h, r, dir, 1 + i) * Hour,
-                                Seed = Hash(h, r, dir, 100 + i),
-                            };
+                            var f = Make(h, r, dir, i, over);
                             if (t < f.Depart || (t - f.Depart) * SpeedMs > len) continue;
-                            float lvl = U(h, r, dir, 200 + i);
-                            f.CruiseM = over ? 10400f + 300f * Mathf.Floor(lvl * 7f) : 9000f + 300f * Mathf.Floor(lvl * 7f);
                             Pose(f, t, out var p, out _, out _, out _);
+                            if (drawnAtAirport != 0 && NearDrawnEnd(r, p, drawnAtAirport)) continue;
                             double de = p.E - at.E, dn = p.N - at.N;
                             f.DistM = (float)Math.Sqrt(de * de + dn * dn);
                             if (f.DistM > radiusM) continue;
                             n = Insert(into, n, f);
+                        }
+                    }
+                }
+            }
+            return n;
+        }
+
+        /// <summary>How many flights a route has in an hour and direction (the rate's whole part, one more by chance for the rest).</summary>
+        static int InHour(long h, int r, int dir, float rate) => (int)rate + (U(h, r, dir, 0) < rate - (int)rate ? 1 : 0);
+
+        /// <summary>The <paramref name="i"/>-th flight of a route's hour and direction: take-off time, seed, cruise level.</summary>
+        static Flight Make(long h, int r, int dir, int i, bool over)
+        {
+            var f = new Flight { Route = (short)r, Back = dir == 1, Depart = h * Hour + U(h, r, dir, 1 + i) * Hour, Seed = Hash(h, r, dir, 100 + i) };
+            float lvl = U(h, r, dir, 200 + i);
+            f.CruiseM = over ? 10400f + 300f * Mathf.Floor(lvl * 7f) : 9000f + 300f * Mathf.Floor(lvl * 7f);
+            return f;
+        }
+
+        /// <summary>A point within <see cref="AirportTraffic.EdgeM"/> of one of the route's ends whose bit is set.</summary>
+        static bool NearDrawnEnd(int r, Utm33 p, uint mask)
+        {
+            int a = Routes[r].A, b = Routes[r].B;
+            return (a < 32 && (mask & (1u << a)) != 0 && Places[a].Airport && Near(p, At(a)))
+                || (b < 32 && (mask & (1u << b)) != 0 && Places[b].Airport && Near(p, At(b)));
+            static bool Near(Utm33 p, Utm33 q) { double de = p.E - q.E, dn = p.N - q.N; return de * de + dn * dn < (double)AirportTraffic.EdgeM * AirportTraffic.EdgeM; }
+        }
+
+        /// <summary>
+        /// The generated flights that land at or take off from airport place <paramref name="place"/> with their edge crossing
+        /// (<see cref="AirportTraffic.EdgeM"/> out) within 20 min of <paramref name="t"/>, as movements timed at that crossing
+        /// (<see cref="Movement.T"/>): so the take-off or landing joins the flight's en-route part. Appends from
+        /// <paramref name="n"/>; returns the new count.
+        /// </summary>
+        public static int EdgeMovements(int place, double t, Movement[] into, int n)
+        {
+            int ap = AirportTraffic.OfPlace(place);
+            if (ap < 0) return n;
+            const double Window = 1200;
+            for (int r = 0; r < Routes.Length; r++)
+            {
+                if (Routes[r].A != place && Routes[r].B != place) continue;
+                bool over = !Places[Routes[r].A].Airport && !Places[Routes[r].B].Airport;
+                for (int dir = 0; dir < 2; dir++)
+                {
+                    double len = Ends(r, dir == 1, out _, out _, out _, out _);
+                    if (len <= AirportTraffic.EdgeM) continue;
+                    int start = dir == 1 ? Routes[r].B : Routes[r].A, other = dir == 1 ? Routes[r].A : Routes[r].B;
+                    bool arrive = start != place;
+                    double offset = (arrive ? len - AirportTraffic.EdgeM : AirportTraffic.EdgeM) / SpeedMs;
+                    long h0 = (long)Math.Floor((t - Window - offset) / Hour), h1 = (long)Math.Floor((t + Window - offset) / Hour);
+                    for (long h = h0; h <= h1; h++)
+                    {
+                        int k = InHour(h, r, dir, Routes[r].PerHour * Share(h * Hour + Hour / 2, over));
+                        for (int i = 0; i < k && n < into.Length; i++)
+                        {
+                            var f = Make(h, r, dir, i, over);
+                            double te = f.Depart + offset;
+                            if (Math.Abs(te - t) > Window) continue;
+                            into[n++] = new Movement
+                            {
+                                Airport = (byte)ap, Kind = arrive ? MoveKind.Arrival : MoveKind.Departure, T = te,
+                                BearingDeg = AirportTraffic.BearingTo(ap, At(other)), Scale = other == 10 || other == 12 ? 1.75f : 1f, Seed = f.Seed,
+                            };
                         }
                     }
                 }

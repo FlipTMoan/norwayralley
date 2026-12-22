@@ -1,5 +1,6 @@
 using System;
 using System.Globalization;
+using Rally.Actors;
 using Rally.Core;
 using Rally.Geo;
 using Rally.World;
@@ -9,7 +10,8 @@ namespace Rally.Gameplay
 {
     /// <summary>
     /// Birds (World/Birds, tasks/plan_20261217_birds.md): hooded crows, pigeons in cities, house sparrows and great tits in towns
-    /// and gardens, gulls on the coast, golden and white-tailed eagles soaring now and then. Scenery only. Made with the sights,
+    /// and gardens, gulls on the coast, golden and white-tailed eagles soaring now and then; geese, swans, herons, waders, cranes and
+    /// grouse where and when they really are, and many more of the wild ones in protected areas (2026-12-21). Scenery only. Made with the sights,
     /// updated and drawn round the camera; the date, the sun at the camera and the weather once a second from the scene clock (a
     /// friends room shares it); the car makes ground flocks take off. NEAR detail range (GameController.PhoneBudget.cs) plans a
     /// smaller ring and draws fewer; QUALITY's full-birds step (Core/QualityLadder) draws half. Debug: <c>&amp;birds=0</c> leaves the layer out (frame-time A/B in one build), <c>&amp;birds=N</c>
@@ -19,7 +21,7 @@ namespace Rally.Gameplay
     {
         BirdLayer birds;
         TileBirdWorld birdWorld;
-        float nextBirdScene;
+        float nextBirdScene, nextBirdLog = 60f;
         BirdTime birdTime;
         static readonly DateTime BirdEpoch = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
 
@@ -42,7 +44,8 @@ namespace Rally.Gameplay
             float density = BirdDensity(query);
             if (density <= 0f) { RallyLog.Info("birds: off (&birds=0)"); return; }
             birdWorld = new TileBirdWorld(world);
-            birds = new BirdLayer(birdWorld) { Density = density };
+            // More birds in protected areas (owner 2026-12-21): the wildlife bundle's protected layer, none without it.
+            birds = new BirdLayer(birdWorld) { Density = density, ReserveAt = WildlifeAreas.Reserve };
             if (density != 1f) RallyLog.Info(FormattableString.Invariant($"birds: {density:0.#} times the rates (&birds=)"));
         }
 
@@ -61,6 +64,11 @@ namespace Rally.Gameplay
                 birds.SetDate(local);
                 birds.Near = world != null && world.Scheduler.Budget < 1f;   // the phone budget / NEAR detail range (GameController.PhoneBudget.cs) shrinks the rings
                 birds.Share = QualityLadder.BirdShare(QualityLadder.Current);   // QUALITY: half the birds from the full-birds step
+                if (UnityEngine.Time.unscaledTime >= nextBirdLog)
+                {
+                    nextBirdLog = UnityEngine.Time.unscaledTime + 60f;   // once a minute: what was planned so far (species, reserves)
+                    RallyLog.Info($"birds: {birds.Stats}");
+                }
             }
             double sec = (utc - BirdEpoch).TotalSeconds;
             birds.Update(FloatingOrigin.ToUtm(cameraPos), sec, FloatingOrigin.ToUtm(carPos), car != null ? math.abs(car.State.Speed) : 0f);

@@ -10,7 +10,9 @@ namespace Rally.Actors
     {
         public double Lat, Lon;
         public float Height;
-        public WildSite(double lat, double lon, float height) { Lat = lat; Lon = lon; Height = height; }
+        /// <summary>The protected area there (WildlifeAreas.Reserve), none by default.</summary>
+        public ReserveKind Reserve;
+        public WildSite(double lat, double lon, float height, ReserveKind reserve = ReserveKind.None) { Lat = lat; Lon = lon; Height = height; Reserve = reserve; }
     }
 
     /// <summary>When the sector is planned: the local (Norwegian) date and time, the sun's apparent elevation at the place, and <c>&amp;rudolph</c>.</summary>
@@ -44,9 +46,23 @@ namespace Rally.Actors
         public const float WolfZonePer100Km = 0.02f;         // in the wolf zone: rarer still
         public const float WolfWandererPer100Km = 0.0008f;   // a lone wanderer anywhere else in Norway
         public const float RudolphShare = 0.05f;             // of the reindeer in December
+        /// <summary>
+        /// Moose in national parks and nature reserves below the tree line, before the reserve factor (owner 2026-12-21: "In nature
+        /// reserves etc there should be more birds and wildlife"): a stream of its own beside the moose of the NVDB wildlife
+        /// stretches (SpawnRules), so those stay where they were. ×2 in a national park: about one in a 100 km at dusk.
+        /// </summary>
+        public const float ReserveMoosePer100Km = 0.35f;
+        /// <summary>
+        /// Red and roe deer groups per 100 km at dusk in their heartland (owner 2026-12-21: "seeing very few red deer and other
+        /// mammals"; a 20–30 min drive in red deer country at dusk should show several). Most are seen grazing in the fields and
+        /// at the forest edge beside the road (<see cref="DeerGrazeShare"/>), some step across it. ~2.2 red deer groups per 10 km
+        /// at dusk in Sunnfjord, ~0.8 by day.
+        /// </summary>
+        public const float RedDeerPer100Km = 22f, RoeDeerPer100Km = 14f;
+        public const float DeerGrazeShare = 0.8f, DeerMinGap = 250f;
         public const float DefaultDensity = 2f;              // GameController.ActorDensity's default
 
-        public const float ReindeerMinGap = 400f, BearMinGap = 3000f, WolfMinGap = 3000f;
+        public const float ReindeerMinGap = 400f, BearMinGap = 3000f, WolfMinGap = 3000f, ReserveMooseMinGap = 600f;
 
         // ---- season -------------------------------------------------------------------------------------------------
 
@@ -101,11 +117,36 @@ namespace Rally.Actors
             ActorKind.Reindeer => light == DayLight.Day ? 1f : light == DayLight.Twilight ? 1.2f : 0.7f,
             ActorKind.Bear => light == DayLight.Day ? 0.5f : light == DayLight.Twilight ? 1.5f : 1f,
             ActorKind.Wolf => light == DayLight.Day ? 0.3f : light == DayLight.Twilight ? 1.5f : 1.2f,
+            ActorKind.Moose => light == DayLight.Day ? 0.6f : light == DayLight.Twilight ? 1.6f : 1f,
+            ActorKind.RedDeer => light == DayLight.Day ? 0.35f : light == DayLight.Twilight ? 1f : 0.6f,   // out on the fields at dusk and dawn
+            ActorKind.RoeDeer => light == DayLight.Day ? 0.4f : light == DayLight.Twilight ? 1f : 0.6f,
             _ => 1f,
         };
 
         /// <summary>Wild reindeer keep to the high fjell: full above 900 m, a fifth below 700 m (the tree line in the south is ~900–1100 m).</summary>
         public static float WildReindeerHeight(float metres) => 0.2f + 0.8f * math.saturate((metres - 700f) / 200f);
+
+        /// <summary>The tree line (m) by latitude, as the scenery's (World/LandcoverSplat.TreeLine: 1100 m at 61° N, 75 m less a degree north).</summary>
+        public static float TreeLine(double lat) => math.clamp(1100f - 75f * (float)(lat - 61.0), 300f, 1200f);
+
+        /// <summary>
+        /// Red deer by height and month: full below 400 m; above it 0.6 (to the tree line) in summer, 0.2 from December to March (down
+        /// in the valleys and on the fjord sides in winter), 0.3 above the tree line in summer (the high pastures), none in winter.
+        /// </summary>
+        public static float RedDeerHeight(float metres, double lat, int month)
+        {
+            bool winter = month == 12 || month <= 3;
+            if (metres < 400f) return 1f;
+            if (metres < TreeLine(lat)) return winter ? 0.2f : 0.6f;
+            return winter ? 0f : 0.3f;
+        }
+
+        /// <summary>Roe deer keep to the lowland: full below 500 m, none above 900 m.</summary>
+        public static float RoeDeerHeight(float metres) => 1f - math.saturate((metres - 500f) / 400f);
+
+        /// <summary>Which reserves have the reserve-only moose: the wooded kinds (not seabird islets, not bare landscape areas above the trees).</summary>
+        public static bool ReserveMooseIn(ReserveKind r) => r == ReserveKind.NationalPark || r == ReserveKind.Forest || r == ReserveKind.Reserve
+            || r == ReserveKind.Wetland || r == ReserveKind.Landscape;
 
         /// <summary>Rudolph: in December, the animal's own draw under <see cref="RudolphShare"/> (or always with <c>&amp;rudolph</c>).</summary>
         public static bool Rudolph(float draw, DateTime local, bool forced) => forced || (local.Month == 12 && draw < RudolphShare);
@@ -134,17 +175,27 @@ namespace Rally.Actors
                 case ActorKind.Wolf:
                     area = WildlifeAreas.InWolfZone(at.Lat, at.Lon) ? WolfZonePer100Km : WildlifeAreas.InNorway(at.Lat, at.Lon) ? WolfWandererPer100Km : 0f;
                     break;
+                case ActorKind.Moose:   // the reserve-only stream: wooded reserves below the tree line
+                    area = ReserveMooseIn(at.Reserve) && at.Height < TreeLine(at.Lat) ? ReserveMoosePer100Km : 0f;
+                    break;
+                case ActorKind.RedDeer:
+                    area = RedDeerPer100Km * WildlifeAreas.RedDeerShare(at.Lat, at.Lon) * RedDeerHeight(at.Height, at.Lat, when.Local.Month);
+                    break;
+                case ActorKind.RoeDeer:
+                    area = RoeDeerPer100Km * WildlifeAreas.RoeDeerShare(at.Lat, at.Lon) * RoeDeerHeight(at.Height);
+                    break;
                 default: return 0f;
             }
-            return area * LightFactor(kind, LightOf(when.SunDeg));
+            return area * LightFactor(kind, LightOf(when.SunDeg)) * NatureReserve.Factor(at.Reserve, WildGuild.Mammal);
         }
 
         // ---- planning -----------------------------------------------------------------------------------------------
 
-        static readonly ActorKind[] Kinds = { ActorKind.Reindeer, ActorKind.Bear, ActorKind.Wolf };
+        static readonly ActorKind[] Kinds = { ActorKind.Reindeer, ActorKind.Bear, ActorKind.Wolf, ActorKind.Moose, ActorKind.RedDeer, ActorKind.RoeDeer };
 
         /// <summary>
-        /// The reindeer herds, bears and wolves of a sector. One pass along the route every <see cref="SpawnRules.SampleStep"/> m;
+        /// The reindeer herds, bears and wolves of a sector, and the moose of the reserves (more of everything in a protected area:
+        /// <see cref="NatureReserve.Factor"/> for mammals at the route point). One pass along the route every <see cref="SpawnRules.SampleStep"/> m;
         /// per kind a hazard accumulates at the local rate (<see cref="Per100Km"/> × density / 2) and an encounter falls where it
         /// passes an exponential draw, at least the kind's minimum gap after the last (a Poisson process along the road). Each kind
         /// has its own seeded stream, so adding a kind or an area never moves another kind's animals; the same seed, sector,
@@ -173,10 +224,16 @@ namespace Rally.Actors
                 for (int k = 0; k < n; k++)
                 {
                     acc[k] += Per100Km(Kinds[k], site, when) * perMetre * SpawnRules.SampleStep;
-                    float gap = Kinds[k] == ActorKind.Reindeer ? ReindeerMinGap : Kinds[k] == ActorKind.Bear ? BearMinGap : WolfMinGap;
+                    float gap = Kinds[k] switch
+                    {
+                        ActorKind.Reindeer => ReindeerMinGap, ActorKind.Bear => BearMinGap, ActorKind.Moose => ReserveMooseMinGap,
+                        ActorKind.RedDeer or ActorKind.RoeDeer => DeerMinGap, _ => WolfMinGap,
+                    };
                     if (acc[k] < next[k] || s - prev[k] < gap) continue;
                     if (Kinds[k] == ActorKind.Reindeer) AddReindeer(plans, s, when, ref rng[k]);
                     else if (Kinds[k] == ActorKind.Bear) AddBear(plans, s, ref rng[k]);
+                    else if (Kinds[k] == ActorKind.Moose) plans.Add(SpawnRules.Moose(s, ref rng[k]));
+                    else if (Kinds[k] == ActorKind.RedDeer || Kinds[k] == ActorKind.RoeDeer) AddDeer(plans, Kinds[k], s, when, ref rng[k]);
                     else AddWolves(plans, s, ref rng[k]);
                     acc[k] = 0f; next[k] = Exponential(ref rng[k]); prev[k] = s;
                 }
@@ -214,6 +271,38 @@ namespace Rally.Actors
                     Facing = rng.Range(0f, 2f * math.PI),
                     Bull = rng.NextFloat() < 0.4f,
                     RedNose = Rudolph(rng.NextFloat(), when.Local, when.ForceRudolph),
+                });
+        }
+
+        /// <summary>
+        /// A group of deer. <see cref="DeerGrazeShare"/> graze in the field or at the forest edge 15–70 m off and stand to watch
+        /// the car (a fast one sends them bounding off, away from the road); the rest cross: one by one at a walk (15 %) or bounding
+        /// (5 %), the road's hazard. Red deer: hinds with calves 2–6, a lone stag in the rut (September–October) or 1–3 young
+        /// stags; roe deer: 1–3 (a doe with kids, a buck alone).
+        /// </summary>
+        static void AddDeer(List<SpawnPlan> plans, ActorKind kind, float s, in WildTime when, ref RallyRandom rng)
+        {
+            float r = rng.NextFloat();
+            var move = r < DeerGrazeShare ? ActorMove.Graze : r < DeerGrazeShare + 0.15f ? ActorMove.Walk : ActorMove.Bound;
+            bool red = kind == ActorKind.RedDeer;
+            bool rut = when.Local.Month == 9 || when.Local.Month == 10;
+            float g = rng.NextFloat();
+            bool stags = red && (rut ? g < 0.3f : g < 0.15f);
+            int count = red ? (stags ? (rut ? 1 : rng.Range(1, 4)) : rng.Range(2, 7)) : rng.Range(1, 4);
+            float side = rng.NextFloat() < 0.5f ? 1f : -1f;
+            float off = move == ActorMove.Graze ? rng.Range(15f, 70f) : rng.Range(6f, 18f);
+            float trigger = move == ActorMove.Graze ? rng.Range(150f, 260f) : rng.Range(60f, 150f);
+            for (int m = 0; m < count; m++)
+                plans.Add(new SpawnPlan
+                {
+                    Kind = kind, S = s, Side = side, Herd = off, Member = m,
+                    Offset = math.max(3f, off + (m == 0 ? 0f : rng.Range(-6f, 6f))),
+                    Along = m == 0 ? 0f : rng.Range(-12f, 12f),
+                    SpeedFactor = rng.Range(0.9f, 1.1f), Move = move, Trigger = trigger,
+                    Delay = move == ActorMove.Graze ? 0f : m * rng.Range(0.5f, 1.2f), StandTime = rng.Range(3f, 8f),
+                    Facing = rng.Range(0f, 2f * math.PI), Lane = rng.Range(-0.6f, 0.6f),
+                    // a stag (red) or buck (roe) leads; the others are hinds / does with this year's young
+                    Bull = red ? stags : m == 0 && rng.NextFloat() < 0.4f,
                 });
         }
 

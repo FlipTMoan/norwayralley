@@ -60,6 +60,22 @@ namespace Rally.Actors
             Carriage = 0.06f, Graze = 0.6f,
         };
 
+        /// <summary>Roe deer: a light, high-stepping walk; bounds in leaps when it runs (from the 2026-12-17 mammals clone).</summary>
+        public static readonly Style RoeDeerStyle = new Style
+        {
+            WalkStride = 0.8f, TrotFrom = 1.6f, TrotStride = 1.3f, GallopFrom = 4f, GallopStride = 2.2f,
+            WalkAmp = 0.3f, TrotAmp = 0.42f, GallopAmp = 0.55f, WalkFold = 1.0f, TrotFold = 1.2f, GallopFold = 1.3f,
+            Carriage = 0.04f, Graze = 0.85f,
+        };
+
+        /// <summary>Red deer: a long, easy stride; gallops with the head up (from the 2026-12-17 mammals clone).</summary>
+        public static readonly Style RedDeerStyle = new Style
+        {
+            WalkStride = 1.3f, TrotFrom = 2.0f, TrotStride = 2.0f, GallopFrom = 4.5f, GallopStride = 3.0f,
+            WalkAmp = 0.3f, TrotAmp = 0.42f, GallopAmp = 0.55f, WalkFold = 0.9f, TrotFold = 1.1f, GallopFold = 1.3f,
+            Carriage = 0.05f, Graze = 0.75f,
+        };
+
         static readonly float4 WalkOffset = new float4(0.25f, 0.75f, 0f, 0.5f);      // LF RF LH RH
         static readonly float4 TrotOffset = new float4(0f, 0.5f, 0.5f, 0f);          // LF with RH, RF with LH
         static readonly float4 GallopOffset = new float4(0.55f, 0.65f, 0.05f, 0.15f); // hinds, then fores
@@ -84,7 +100,8 @@ namespace Rally.Actors
 
         public static AnimalGait For(ActorKind kind, uint seed = 1) => new AnimalGait(AnimalRig.For(kind), kind switch
         {
-            ActorKind.Muskox => MuskoxStyle, ActorKind.Reindeer => ReindeerStyle, ActorKind.Bear => BearStyle, ActorKind.Wolf => WolfStyle, _ => MooseStyle,
+            ActorKind.Muskox => MuskoxStyle, ActorKind.Reindeer => ReindeerStyle, ActorKind.Bear => BearStyle, ActorKind.Wolf => WolfStyle,
+            ActorKind.RoeDeer => RoeDeerStyle, ActorKind.RedDeer => RedDeerStyle, _ => MooseStyle,
         }, seed);
 
         float Next() { rand ^= rand << 13; rand ^= rand >> 17; rand ^= rand << 5; return (rand & 0xFFFFFF) / 16777216f; }

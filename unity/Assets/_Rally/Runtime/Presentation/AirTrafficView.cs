@@ -11,7 +11,9 @@ namespace Rally.Presentation
     /// Planes in the sky (tasks/plan_20261214_planes.md): the nearest few generated flights (<see cref="AirTraffic"/>, at most
     /// <see cref="AirTraffic.MaxDrawn"/> within 90 km) as tiny low-poly airliners, their contrails (<see cref="ContrailRule"/>:
     /// cold air at cruise, an open sky, short or long by the moisture aloft, drifting with the wind) and their navigation
-    /// lights at night. Everything is one dynamic mesh with one material (Resources/Planes/Planes.shader), rebuilt in place each
+    /// lights at night; near one of the big airports (<see cref="AirportTraffic"/>, tasks/plan_20261221_airport_traffic.md) up
+    /// to three take-offs and landings of the generated flights on the active runway, low ones drawn at their true depth with
+    /// landing lights. Everything is one dynamic mesh with one material (Resources/Planes/Planes.shader), rebuilt in place each
     /// frame from the scene's clock (<see cref="SkyAndTime.Utc"/>): ≤ 6 × (70 body + 48 trail + 24 light) vertices, no
     /// allocation. The vertices hold true world positions (planes 2–12 km up, up to ~100 km away); the shader projects each to
     /// the far plane along its direction like the stars, so terrain and everything opaque hide them, and hides them behind the
@@ -21,8 +23,17 @@ namespace Rally.Presentation
     public sealed class AirTrafficView : MonoBehaviour
     {
         [Tooltip("Link &planes=0|1|live: none, generated, live (no usable live source: generated)")] public PlanesMode Mode = PlanesMode.Generated;
+        /// <summary>The drawn ground (m above sea level) at a UTM point, NaN where unknown; <c>curved</c>: drawn lowered by the earth's
+        /// curve (the far terrain) rather than flat (the near tiles).</summary>
+        public delegate float GroundAt(Utm33 p, out bool curved);
+        /// <summary>GameController: the near tiles, else the far terrain.</summary>
+        public GroundAt Ground;
 
-        const int Max = AirTraffic.MaxDrawn, TrailPts = 24, TrailV = TrailPts * 2, Lights = 6, LightV = Lights * 4;
+        const int Max = AirTraffic.MaxDrawn + AirportTraffic.MaxMovements, TrailPts = 24, TrailV = TrailPts * 2, Lights = 8, LightV = Lights * 4;
+        /// <summary>A take-off or landing lower than this over the field and inside the far plane is drawn at its true depth (hills, houses hide it).</summary>
+        const float NearAltM = 2000f;
+        /// <summary>Wheels to the fuselage's centre line (m, a narrow-body; scaled with the plane).</summary>
+        const float GearM = 3.2f;
         /// <summary>Trails never thinner on screen than this (px); thinner ones keep their light by a lower alpha.</summary>
         const float MinTrailPx = 1.2f;
 
@@ -34,6 +45,7 @@ namespace Rally.Presentation
             new Vector3(-16.8f, 0.3f, -7f), new Vector3(16.8f, 0.3f, -7f),     // port red, starboard green
             new Vector3(-16.8f, 0.3f, -7.3f), new Vector3(16.8f, 0.3f, -7.3f), // wing-tip strobes
             new Vector3(0f, 2.4f, 1f), new Vector3(0f, 1.6f, -18.6f),         // red beacon on top, white tail light
+            new Vector3(-3.2f, -1.0f, 4.5f), new Vector3(3.2f, -1.0f, 4.5f),   // landing lights at the wing roots
         };
         static readonly Color[] Liveries =
         {
@@ -49,7 +61,10 @@ namespace Rally.Presentation
         Vector3[] pos, nrm, uv1;
         Color[] col;
         Vector4[] uv0;
-        readonly Flight[] flights = new Flight[Max];
+        readonly Flight[] flights = new Flight[AirTraffic.MaxDrawn];
+        readonly Movement[] source = new Movement[96], moves = new Movement[AirportTraffic.MaxMovements];
+        int moveCount, nearAp = -1, flowArr, flowDep;
+        uint drawnAt;
         readonly Vector3[] trail = new Vector3[TrailPts];
         readonly float[] trailAlpha = new float[TrailPts], trailHalf = new float[TrailPts];
         int count;
@@ -57,7 +72,7 @@ namespace Rally.Presentation
         bool failed;
 
         // The last frame, for the debug window.
-        int drawn, trails;
+        int drawn, trails, lowDrawn;
         PlanesMode shownMode;
 
         void OnDisable() => Teardown();
@@ -67,7 +82,7 @@ namespace Rally.Presentation
             if (go != null) Destroy(go);
             if (mesh != null) Destroy(mesh);
             if (mat != null) Destroy(mat);
-            go = null; mesh = null; mat = null; count = 0; nextSearch = 0f;
+            go = null; mesh = null; mat = null; count = 0; moveCount = 0; nextSearch = 0f;
         }
 
         bool Ensure()
@@ -147,18 +162,20 @@ namespace Rally.Presentation
             double t = AirTraffic.Seconds(sky.Utc);
             Vector3 eye = cam.transform.position;
             var eyeUtm = FloatingOrigin.ToUtm(new float3(eye.x, eye.y, eye.z));
+            var w = sky.Weather;
             if (Time.unscaledTime >= nextSearch)
             {
-                count = AirTraffic.Airborne(t, eyeUtm, AirTraffic.RadiusM, flights);
+                SearchAirport(t, eyeUtm, w);
+                count = AirTraffic.Airborne(t, eyeUtm, AirTraffic.RadiusM, flights, drawnAt);
                 nextSearch = Time.unscaledTime + 1f;
             }
-            var w = sky.Weather;
             bool skyOk = ContrailRule.SkyAllows(w);
             float longChance = ContrailRule.LongChance(w);
             var wind = ContrailRule.WindAloft(w);
             float pxAngle = 2f * Mathf.Tan(cam.fieldOfView * 0.5f * Mathf.Deg2Rad) / Mathf.Max(cam.pixelHeight, 1);
             drawn = 0; trails = 0;
-            for (int p = 0; p < Max; p++)
+            float clock = (float)(t % 3600.0), nearReach = 0.9f * cam.farClipPlane;
+            for (int p = 0; p < AirTraffic.MaxDrawn; p++)
             {
                 int b = p * perPlane;
                 if (p >= count || !AirTraffic.Pose(flights[p], t, out var at, out float alt, out float de, out float dn)) { Hide(b); continue; }
@@ -166,10 +183,44 @@ namespace Rally.Presentation
                 var c = World(at, alt, eyeUtm, eye);
                 var fwd = new Vector3(de, 0f, dn);
                 var right = new Vector3(dn, 0f, -de);
-                FillBody(b, c, fwd, right, flights[p].Seed);
+                FillBody(b, c, fwd, Vector3.up, right, flights[p].Seed, 1f, 0f);
                 if (skyOk && FillTrail(b + bodyV, flights[p], t, eyeUtm, eye, wind, longChance, w.TempC, pxAngle)) trails++;
                 else HideRange(b + bodyV, TrailV);
-                FillLights(b + bodyV + TrailV, c, fwd, right, flights[p], (float)(t % 3600.0), eye);
+                FillLights(b + bodyV + TrailV, c, fwd, Vector3.up, right, flights[p].Seed, clock, eye, 0f, 0f);
+            }
+            lowDrawn = 0;
+            for (int j = 0; j < AirportTraffic.MaxMovements; j++)
+            {
+                int b = (AirTraffic.MaxDrawn + j) * perPlane;
+                var m = j < moveCount ? moves[j] : default;
+                int flow = m.Kind == MoveKind.Arrival ? flowArr : flowDep;
+                if (j >= moveCount || !AirportTraffic.Pose(m, flow, t, out var at, out float alt, out float de, out float dn, out float pitch, out bool ground)) { Hide(b); continue; }
+                if (ground && Ground != null)
+                {
+                    float g = Ground(at, out bool curved);
+                    if (!float.IsNaN(g))
+                    {
+                        alt = g;
+                        double ge = at.E - eyeUtm.E, gn = at.N - eyeUtm.N;
+                        if (!curved) alt += (float)((ge * ge + gn * gn) / (2 * AirTraffic.EarthR));   // World() lowers it again: flat near ground stays flat
+                    }
+                }
+                alt += GearM * m.Scale;
+                drawn++; lowDrawn++;
+                var c = World(at, alt, eyeUtm, eye);
+                float pr = pitch * Mathf.Deg2Rad;
+                var flat = new Vector3(de, 0f, dn);
+                var fwd = flat * Mathf.Cos(pr) + Vector3.up * Mathf.Sin(pr);
+                var up = Vector3.up * Mathf.Cos(pr) - flat * Mathf.Sin(pr);
+                var right = new Vector3(dn, 0f, -de);
+                float near = alt - AirportTraffic.FieldElevM(m.Airport) < NearAltM && (c - eye).magnitude < nearReach ? 1f : 0f;
+                FillBody(b, c, fwd, up, right, m.Seed, m.Scale, near);
+                HideRange(b + bodyV, TrailV);   // low and warm: no contrail
+                // Landing lights: on below ~3 km over the field, bright along the beam (towards the viewer), a point by day too.
+                var toEye = (eye - c).normalized;
+                float beam = Mathf.Pow(Mathf.Max(0f, Vector3.Dot(fwd, toEye)), 6f);
+                float landing = alt - AirportTraffic.FieldElevM(m.Airport) < 3000f ? 0.6f + 30f * beam : 0f;
+                FillLights(b + bodyV + TrailV, c, fwd, up, right, m.Seed, clock, eye, landing, near);
             }
             const MeshUpdateFlags keep = MeshUpdateFlags.DontRecalculateBounds | MeshUpdateFlags.DontValidateIndices;
             int n = pos.Length;
@@ -188,20 +239,21 @@ namespace Rally.Presentation
             return new Vector3(eye.x + (float)de, alt - (float)drop, eye.z + (float)dn);
         }
 
-        void FillBody(int b, Vector3 c, Vector3 fwd, Vector3 right, uint seed)
+        /// <summary>The airliner at <paramref name="c"/> along its axes, <paramref name="scale"/> × a narrow-body; <paramref name="near"/> 1: drawn at its true depth.</summary>
+        void FillBody(int b, Vector3 c, Vector3 fwd, Vector3 up, Vector3 right, uint seed, float scale, float near)
         {
             var livery = Liveries[(int)(AirTraffic.U(seed, 3) * Liveries.Length) % Liveries.Length];
             var white = Color.Lerp(new Color(0.93f, 0.93f, 0.94f), new Color(0.80f, 0.81f, 0.83f), AirTraffic.U(seed, 4));
             for (int i = 0; i < bodyV; i++)
             {
                 var v = tplPos[i]; var nn = tplNrm[i];
-                pos[b + i] = c + right * v.x + Vector3.up * v.y + fwd * v.z;
-                nrm[b + i] = right * nn.x + Vector3.up * nn.y + fwd * nn.z;
+                pos[b + i] = c + (right * v.x + up * v.y + fwd * v.z) * scale;
+                nrm[b + i] = right * nn.x + up * nn.y + fwd * nn.z;
                 var tc = tplCol[i];
                 var cc = tc.a > 0.5f ? new Color(white.r * tc.r, white.g * tc.g, white.b * tc.b) : livery;
                 cc.a = 1f;
                 col[b + i] = cc;
-                uv0[b + i] = new Vector4(0f, 0f, 0f, 0f);
+                uv0[b + i] = new Vector4(0f, 0f, near, 0f);
                 uv1[b + i] = c;
             }
         }
@@ -251,26 +303,28 @@ namespace Rally.Presentation
         }
 
         /// <summary>Navigation lights: red port, green starboard, white wing-tip strobes (a double flash every 1.2 s), a red
-        /// beacon (1 Hz), a white tail light; brightness falls with the square of the distance.</summary>
-        void FillLights(int b, Vector3 c, Vector3 fwd, Vector3 right, in Flight f, float clock, Vector3 eye)
+        /// beacon (1 Hz), a white tail light; brightness falls with the square of the distance. Two landing lights at
+        /// <paramref name="landing"/> (0: off).</summary>
+        void FillLights(int b, Vector3 c, Vector3 fwd, Vector3 up, Vector3 right, uint seed, float clock, Vector3 eye, float landing, float near)
         {
             float d = Vector3.Distance(c, eye);
             float k = Mathf.Clamp(12000f * 12000f / (d * d), 0.5f, 3f);   // never fainter than a bright star: the lights must read
-            float phase = AirTraffic.U(f.Seed, 5);
+            float phase = AirTraffic.U(seed, 5);
             float strobeT = Mathf.Repeat(clock / 1.2f + phase, 1f);
             float strobe = strobeT < 0.04f || (strobeT >= 0.13f && strobeT < 0.17f) ? 10f : 0f;
             float beacon = Mathf.Repeat(clock / 1.05f + phase * 3.7f, 1f) < 0.12f ? 3f : 0f;
             for (int l = 0; l < Lights; l++)
             {
                 var lp = LightAt[l];
-                var p = c + right * lp.x + Vector3.up * lp.y + fwd * lp.z;
+                var p = c + right * lp.x + up * lp.y + fwd * lp.z;
                 Color lc = l switch
                 {
                     0 => new Color(1f, 0.06f, 0.04f) * 1.6f,
                     1 => new Color(0.08f, 1f, 0.25f) * 1.6f,
                     2 or 3 => new Color(1f, 1f, 1f) * strobe,
                     4 => new Color(1f, 0.05f, 0.03f) * beacon,
-                    _ => new Color(1f, 0.95f, 0.85f) * 0.8f,
+                    5 => new Color(1f, 0.95f, 0.85f) * 0.8f,
+                    _ => new Color(1f, 0.97f, 0.9f) * landing,
                 };
                 lc *= k;
                 lc.a = lc.maxColorComponent > 1e-4f ? 1f : -1f;
@@ -280,10 +334,35 @@ namespace Rally.Presentation
                     pos[v] = p;
                     nrm[v] = new Vector3(q == 0 || q == 3 ? -1f : 1f, q < 2 ? -1f : 1f, 0f);
                     col[v] = lc;
-                    uv0[v] = new Vector4(2f, 0f, 0f, 0f);
+                    uv0[v] = new Vector4(2f, 0f, near, 0f);
                     uv1[v] = c;
                 }
             }
+        }
+
+        /// <summary>
+        /// Once a second: the big airport within <see cref="AirportTraffic.NearM"/> of the camera, its active runways (into the
+        /// sky's wind), the generated flights' take-offs and landings under way there and the mask that keeps those flights'
+        /// en-route parts from being drawn there twice.
+        /// </summary>
+        void SearchAirport(double t, Utm33 eye, in WeatherState w)
+        {
+            moveCount = 0; drawnAt = 0;
+            nearAp = AirportTraffic.Nearest(eye, AirportTraffic.NearM);
+            if (nearAp < 0) return;
+            for (int rw = 0; rw < AirportTraffic.RunwayCount; rw++)
+            {
+                if (AirportTraffic.RunwayAirport(rw) != nearAp || Ground == null) continue;
+                AirportTraffic.RunwayEnds(rw, out var r1, out var r2);
+                AirportTraffic.SetGround(rw, Ground(r1, out _), Ground(r2, out _));
+            }
+            flowArr = AirportTraffic.Flow(nearAp, MoveKind.Arrival, w.WindFromDeg, w.WindMs, t);
+            flowDep = AirportTraffic.Flow(nearAp, MoveKind.Departure, w.WindFromDeg, w.WindMs, t);
+            int place = AirportTraffic.Place(nearAp);
+            int n = AirTraffic.EdgeMovements(place, t, source, 0);
+            if (place < 32) drawnAt = 1u << place;
+            int cap = Mathf.Min(AirportTraffic.MaxNear(QualityLadder.Current), moves.Length);
+            moveCount = AirportTraffic.Active(nearAp, source, n, t, eye, flowArr, flowDep, moves, cap);
         }
 
         void Hide(int b) => HideRange(b, perPlane);
@@ -299,7 +378,18 @@ namespace Rally.Presentation
             if (shownMode == PlanesMode.Off) return "planes off (&planes=0)\n";
             var sb = new StringBuilder();
             sb.Append(shownMode == PlanesMode.Live ? "planes live → generated (no live source usable from a browser)" : "planes generated");
-            sb.Append(FormattableString.Invariant($": {drawn} drawn, {trails} with trails"));
+            sb.Append(FormattableString.Invariant($": {drawn} drawn ({lowDrawn} taking off / landing), {trails} with trails"));
+            if (nearAp >= 0)
+            {
+                double tt = sky != null ? AirTraffic.Seconds(sky.Utc) : 0;
+                sb.Append(FormattableString.Invariant($" · {AirportTraffic.Iata(nearAp)}, landing {AirportTraffic.Designator(AirportTraffic.RunwayFor(nearAp, MoveKind.Arrival, flowArr), flowArr)}, take-off {AirportTraffic.Designator(AirportTraffic.RunwayFor(nearAp, MoveKind.Departure, flowDep), flowDep)}"));
+                for (int i = 0; i < moveCount; i++)
+                {
+                    var m = moves[i];
+                    double tr = AirportTraffic.RunwayTime(m, m.Kind == MoveKind.Arrival ? flowArr : flowDep);
+                    sb.Append(FormattableString.Invariant($" · {(m.Kind == MoveKind.Arrival ? "lands" : "lifts off")} {(tr - tt) / 60.0:+0.0;-0.0} min, {m.DistM / 1000f:0.0} km"));
+                }
+            }
             var cam = Camera.main;
             if (sky != null && cam != null)
             {

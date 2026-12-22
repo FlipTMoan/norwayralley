@@ -9,7 +9,7 @@ namespace Rally.Actors
     /// possibility to see, run into muskox"), and reindeer, bears and wolves in their own areas (owner 2026-12-11: "Add a
     /// probability for seeing reindeers in the reindeer areas in norway … Similarly bears and wolfs", WildlifeAreas).
     /// </summary>
-    public enum ActorKind : byte { Moose, Muskox, Reindeer, Bear, Wolf }
+    public enum ActorKind : byte { Moose, Muskox, Reindeer, Bear, Wolf, RoeDeer, RedDeer }   // new kinds at the end: the value seeds each kind's planning stream
 
     /// <summary>
     /// Everything a crossing actor needs per kind. Speeds are real-world walking/galloping speeds; the penalty is seconds
@@ -36,13 +36,19 @@ namespace Rally.Actors
         /// <summary>A wolf: ~0.8 m at the shoulder, ~40 kg; trots at ~2.4 m/s (its travelling gait), gallops at ~12 m/s.</summary>
         public static readonly ActorSpec Wolf = new ActorSpec { Kind = ActorKind.Wolf, Radius = 0.55f, WalkSpeed = 2.4f, RunSpeed = 12f, PenaltySeconds = 10f, Mass = 40f };
 
+        /// <summary>A roe deer: ~0.7 m at the shoulder, ~25 kg; walks ~1.2 m/s, bounds away at ~11 m/s (2026-12-21).</summary>
+        public static readonly ActorSpec RoeDeer = new ActorSpec { Kind = ActorKind.RoeDeer, Radius = 0.45f, WalkSpeed = 1.2f, RunSpeed = 11f, PenaltySeconds = 8f, Mass = 25f };
+        /// <summary>A red deer: ~1.2 m at the shoulder, hinds ~80 kg, stags up to ~180 kg; walks ~1.4 m/s, gallops at ~12 m/s (2026-12-21).</summary>
+        public static readonly ActorSpec RedDeer = new ActorSpec { Kind = ActorKind.RedDeer, Radius = 0.7f, WalkSpeed = 1.4f, RunSpeed = 12f, PenaltySeconds = 15f, Mass = 130f };
+
         public static ActorSpec For(ActorKind kind) => kind switch
         {
-            ActorKind.Muskox => Muskox, ActorKind.Reindeer => Reindeer, ActorKind.Bear => Bear, ActorKind.Wolf => Wolf, _ => Moose,
+            ActorKind.Muskox => Muskox, ActorKind.Reindeer => Reindeer, ActorKind.Bear => Bear, ActorKind.Wolf => Wolf,
+            ActorKind.RoeDeer => RoeDeer, ActorKind.RedDeer => RedDeer, _ => Moose,
         };
 
         /// <summary>Moose bound across in leaps; every other kind runs on the ground (gallops across or away).</summary>
-        public bool Leaps => Kind == ActorKind.Moose;
+        public bool Leaps => Kind == ActorKind.Moose || Kind == ActorKind.RoeDeer;
     }
 
     /// <summary>A point on the route the actors use: planar position, heading (rad, car yaw sense) and road half width.</summary>

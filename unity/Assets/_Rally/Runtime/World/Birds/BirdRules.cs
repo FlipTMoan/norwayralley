@@ -11,6 +11,10 @@ namespace Rally.World
         HoodedCrow, Pigeon, Sparrow, Tit, Gull, GoldenEagle, WhiteTailedEagle,
         // owner 2026-12-17: "in summer maybe some kestrel and generally more birdlife passerines, ducks etc"
         Kestrel, Chaffinch, Fieldfare, Wagtail, Swallow, Magpie, Mallard, Eider,
+        // owner 2026-12-21: "In nature reserves etc there should be more birds and wildlife, make sure also to add more suiting
+        // species for both place and time of year" (tasks/plan_20261221_reserve_wildlife.md). The willow ptarmigan is two values:
+        // brown May–October, white November–April (one model each).
+        GreylagGoose, WhooperSwan, GreyHeron, Oystercatcher, Cormorant, Crane, BlackGrouse, Capercaillie, Ptarmigan, PtarmiganWhite, GoldenPlover,
     }
 
     /// <summary>What a group does: on the ground (pecking, flushed by the car), perched in a tree, on the water, looping in the air, soaring high.</summary>
@@ -38,6 +42,8 @@ namespace Rally.World
         public float WaterShare, SeaShare;
         /// <summary>Highest minus lowest ground over an eagle cell (m).</summary>
         public float ReliefM;
+        /// <summary>The protected area at the cell's centre (the wildlife bundle's <c>protected</c> layer; none without it).</summary>
+        public ReserveKind Reserve;
     }
 
     /// <summary>The moment: local date and hour, the sun's apparent elevation (degrees) and the weather that keeps birds down.</summary>
@@ -80,7 +86,7 @@ namespace Rally.World
     /// </summary>
     public static class BirdRules
     {
-        public const int SpeciesCount = 15;
+        public const int SpeciesCount = 26;
         /// <summary>Planning cell (m) and its area (km²); eagle cell (m) and slot (s).</summary>
         public const float Cell = 128f, CellKm2 = Cell * Cell * 1e-6f, EagleCell = 2048f, EagleSlot = 1800f;
         /// <summary>"No sea found" distance (m).</summary>
@@ -96,7 +102,11 @@ namespace Rally.World
             BirdSpecies.HoodedCrow => "hooded crow", BirdSpecies.Pigeon => "pigeon", BirdSpecies.Sparrow => "house sparrow", BirdSpecies.Tit => "great tit",
             BirdSpecies.Gull => "gull", BirdSpecies.GoldenEagle => "golden eagle", BirdSpecies.WhiteTailedEagle => "white-tailed eagle",
             BirdSpecies.Kestrel => "kestrel", BirdSpecies.Chaffinch => "chaffinch", BirdSpecies.Fieldfare => "fieldfare", BirdSpecies.Wagtail => "white wagtail",
-            BirdSpecies.Swallow => "barn swallow", BirdSpecies.Magpie => "magpie", BirdSpecies.Mallard => "mallard", _ => "common eider",
+            BirdSpecies.Swallow => "barn swallow", BirdSpecies.Magpie => "magpie", BirdSpecies.Mallard => "mallard", BirdSpecies.Eider => "common eider",
+            BirdSpecies.GreylagGoose => "greylag goose", BirdSpecies.WhooperSwan => "whooper swan", BirdSpecies.GreyHeron => "grey heron",
+            BirdSpecies.Oystercatcher => "oystercatcher", BirdSpecies.Cormorant => "great cormorant", BirdSpecies.Crane => "common crane",
+            BirdSpecies.BlackGrouse => "black grouse", BirdSpecies.Capercaillie => "capercaillie", BirdSpecies.Ptarmigan => "willow ptarmigan",
+            BirdSpecies.PtarmiganWhite => "willow ptarmigan (winter white)", _ => "golden plover",
         };
 
         /// <summary>Body length and wingspan (m): real sizes.</summary>
@@ -104,33 +114,48 @@ namespace Rally.World
         {
             BirdSpecies.HoodedCrow => 0.47f, BirdSpecies.Pigeon => 0.32f, BirdSpecies.Sparrow => 0.15f, BirdSpecies.Tit => 0.14f, BirdSpecies.Gull => 0.6f,
             BirdSpecies.GoldenEagle => 0.85f, BirdSpecies.WhiteTailedEagle => 0.9f, BirdSpecies.Kestrel => 0.34f, BirdSpecies.Chaffinch => 0.15f,
-            BirdSpecies.Fieldfare => 0.26f, BirdSpecies.Wagtail => 0.18f, BirdSpecies.Swallow => 0.18f, BirdSpecies.Magpie => 0.45f, BirdSpecies.Mallard => 0.58f, _ => 0.6f,
+            BirdSpecies.Fieldfare => 0.26f, BirdSpecies.Wagtail => 0.18f, BirdSpecies.Swallow => 0.18f, BirdSpecies.Magpie => 0.45f, BirdSpecies.Mallard => 0.58f,
+            BirdSpecies.GreylagGoose => 0.82f, BirdSpecies.WhooperSwan => 1.5f, BirdSpecies.GreyHeron => 0.95f, BirdSpecies.Oystercatcher => 0.42f,
+            BirdSpecies.Cormorant => 0.9f, BirdSpecies.Crane => 1.15f, BirdSpecies.BlackGrouse => 0.55f, BirdSpecies.Capercaillie => 0.85f,
+            BirdSpecies.Ptarmigan or BirdSpecies.PtarmiganWhite => 0.38f, BirdSpecies.GoldenPlover => 0.28f, _ => 0.6f,
         };
         public static float Span(BirdSpecies s) => s switch
         {
             BirdSpecies.HoodedCrow => 0.95f, BirdSpecies.Pigeon => 0.65f, BirdSpecies.Sparrow => 0.23f, BirdSpecies.Tit => 0.24f, BirdSpecies.Gull => 1.4f,
             BirdSpecies.GoldenEagle => 2.1f, BirdSpecies.WhiteTailedEagle => 2.3f, BirdSpecies.Kestrel => 0.75f, BirdSpecies.Chaffinch => 0.26f,
-            BirdSpecies.Fieldfare => 0.42f, BirdSpecies.Wagtail => 0.28f, BirdSpecies.Swallow => 0.33f, BirdSpecies.Magpie => 0.56f, BirdSpecies.Mallard => 0.9f, _ => 0.95f,
+            BirdSpecies.Fieldfare => 0.42f, BirdSpecies.Wagtail => 0.28f, BirdSpecies.Swallow => 0.33f, BirdSpecies.Magpie => 0.56f, BirdSpecies.Mallard => 0.9f,
+            BirdSpecies.GreylagGoose => 1.6f, BirdSpecies.WhooperSwan => 2.3f, BirdSpecies.GreyHeron => 1.85f, BirdSpecies.Oystercatcher => 0.83f,
+            BirdSpecies.Cormorant => 1.45f, BirdSpecies.Crane => 2.2f, BirdSpecies.BlackGrouse => 0.85f, BirdSpecies.Capercaillie => 1.2f,
+            BirdSpecies.Ptarmigan or BirdSpecies.PtarmiganWhite => 0.6f, BirdSpecies.GoldenPlover => 0.72f, _ => 0.95f,
         };
         /// <summary>Wing beats per second in flapping flight.</summary>
         public static float FlapHz(BirdSpecies s) => s switch
         {
             BirdSpecies.HoodedCrow => 3.5f, BirdSpecies.Pigeon => 5.5f, BirdSpecies.Sparrow => 12f, BirdSpecies.Tit => 12f, BirdSpecies.Gull => 2.8f,
             BirdSpecies.Kestrel => 6f, BirdSpecies.Chaffinch => 14f, BirdSpecies.Fieldfare => 8f, BirdSpecies.Wagtail => 12f, BirdSpecies.Swallow => 8f,
-            BirdSpecies.Magpie => 5f, BirdSpecies.Mallard => 5f, BirdSpecies.Eider => 5f, _ => 1.8f,
+            BirdSpecies.Magpie => 5f, BirdSpecies.Mallard => 5f, BirdSpecies.Eider => 5f,
+            BirdSpecies.GreylagGoose => 3.5f, BirdSpecies.WhooperSwan => 2.8f, BirdSpecies.GreyHeron => 2.2f, BirdSpecies.Oystercatcher => 5f,
+            BirdSpecies.Cormorant => 3.5f, BirdSpecies.Crane => 2.4f, BirdSpecies.BlackGrouse => 9f, BirdSpecies.Capercaillie => 6f,
+            BirdSpecies.Ptarmigan or BirdSpecies.PtarmiganWhite => 9f, BirdSpecies.GoldenPlover => 6f, _ => 1.8f,
         };
         /// <summary>Distance (m) at which a group on the ground takes off from the car (0: never).</summary>
         public static float FlushM(BirdSpecies s) => s switch
         {
             BirdSpecies.HoodedCrow => 35f, BirdSpecies.Gull => 25f, BirdSpecies.Pigeon => 12f, BirdSpecies.Sparrow => 10f,
-            BirdSpecies.Magpie => 20f, BirdSpecies.Fieldfare => 20f, BirdSpecies.Chaffinch => 8f, BirdSpecies.Wagtail => 8f, _ => 0f,   // ducks paddle on, swallows fly
+            BirdSpecies.Magpie => 20f, BirdSpecies.Fieldfare => 20f, BirdSpecies.Chaffinch => 8f, BirdSpecies.Wagtail => 8f,
+            BirdSpecies.GreylagGoose => 60f, BirdSpecies.GreyHeron => 70f, BirdSpecies.Crane => 90f, BirdSpecies.Oystercatcher => 25f,
+            BirdSpecies.BlackGrouse => 30f, BirdSpecies.Capercaillie => 20f, BirdSpecies.Ptarmigan or BirdSpecies.PtarmiganWhite => 10f, BirdSpecies.GoldenPlover => 15f,
+            _ => 0f,   // ducks, swans and cormorants paddle on, swallows fly
         };
         /// <summary>Drawn out to this (m); eagles far, small birds near (a 14 cm tit is a pixel at 70 m).</summary>
         public static float DrawM(BirdSpecies s) => s switch
         {
             BirdSpecies.Sparrow => 70f, BirdSpecies.Tit => 70f, BirdSpecies.Chaffinch => 60f, BirdSpecies.Wagtail => 70f, BirdSpecies.Fieldfare => 120f,
             BirdSpecies.Swallow => 120f, BirdSpecies.Pigeon => 180f, BirdSpecies.Magpie => 200f, BirdSpecies.HoodedCrow => 250f, BirdSpecies.Mallard => 250f,
-            BirdSpecies.Gull => 350f, BirdSpecies.Eider => 350f, BirdSpecies.Kestrel => 400f, _ => 1200f,
+            BirdSpecies.Gull => 350f, BirdSpecies.Eider => 350f, BirdSpecies.Kestrel => 400f,
+            BirdSpecies.GreylagGoose => 600f, BirdSpecies.WhooperSwan => 500f, BirdSpecies.GreyHeron => 350f, BirdSpecies.Oystercatcher => 200f,
+            BirdSpecies.Cormorant => 350f, BirdSpecies.Crane => 600f, BirdSpecies.BlackGrouse => 200f, BirdSpecies.Capercaillie => 250f,
+            BirdSpecies.Ptarmigan or BirdSpecies.PtarmiganWhite => 120f, BirdSpecies.GoldenPlover => 120f, _ => 1200f,
         };
         /// <summary>The small passerines that rest at night (the night rule); the magpie, a crow, keeps the crows' hours.</summary>
         public static bool Songbird(BirdSpecies s) => s == BirdSpecies.Sparrow || s == BirdSpecies.Tit || s == BirdSpecies.Chaffinch || s == BirdSpecies.Fieldfare
@@ -139,6 +164,35 @@ namespace Rally.World
         /// <summary>Birds of prey: up only with the sun (thermals, hunting by sight).</summary>
         public static bool Raptor(BirdSpecies s) => Eagle(s) || s == BirdSpecies.Kestrel;
         public static bool Duck(BirdSpecies s) => s == BirdSpecies.Mallard || s == BirdSpecies.Eider;
+        /// <summary>Water birds that also sit on lakes and rivers (the others on water keep to the sea).</summary>
+        public static bool FreshWater(BirdSpecies s) => s == BirdSpecies.Mallard || s == BirdSpecies.GreylagGoose || s == BirdSpecies.WhooperSwan;
+        /// <summary>Waders that stand at the water's edge (placed within a few metres of water).</summary>
+        public static bool Shore(BirdSpecies s) => s == BirdSpecies.GreyHeron || s == BirdSpecies.Oystercatcher;
+        /// <summary>Big birds that fly in a V (geese, cranes, swans) when they travel.</summary>
+        public static bool Vee(BirdSpecies s) => s == BirdSpecies.GreylagGoose || s == BirdSpecies.Crane || s == BirdSpecies.WhooperSwan;
+        /// <summary>Long-necked birds (the model gets a neck).</summary>
+        public static bool LongNeck(BirdSpecies s) => s == BirdSpecies.GreylagGoose || s == BirdSpecies.WhooperSwan || s == BirdSpecies.GreyHeron
+            || s == BirdSpecies.Crane || s == BirdSpecies.Cormorant;
+        /// <summary>Grouse: ptarmigan, black grouse, capercaillie (ground birds busiest at dawn and dusk; never in a tree here).</summary>
+        public static bool Grouse(BirdSpecies s) => s == BirdSpecies.BlackGrouse || s == BirdSpecies.Capercaillie || s == BirdSpecies.Ptarmigan || s == BirdSpecies.PtarmiganWhite;
+
+        /// <summary>What a species lives on, for the reserve factors (<see cref="NatureReserve.Factor"/>): the birds of people stay as they are.</summary>
+        public static WildGuild Guild(BirdSpecies s) => s switch
+        {
+            BirdSpecies.HoodedCrow or BirdSpecies.Pigeon or BirdSpecies.Sparrow or BirdSpecies.Magpie or BirdSpecies.Swallow => WildGuild.Town,
+            BirdSpecies.Gull or BirdSpecies.Mallard or BirdSpecies.Eider or BirdSpecies.GreylagGoose or BirdSpecies.WhooperSwan or BirdSpecies.GreyHeron
+                or BirdSpecies.Oystercatcher or BirdSpecies.Cormorant or BirdSpecies.Crane => WildGuild.Water,
+            BirdSpecies.Tit or BirdSpecies.Chaffinch or BirdSpecies.BlackGrouse or BirdSpecies.Capercaillie => WildGuild.Forest,
+            BirdSpecies.GoldenEagle or BirdSpecies.WhiteTailedEagle or BirdSpecies.Kestrel => WildGuild.Raptor,
+            _ => WildGuild.Open,   // fieldfare, wagtail, ptarmigan, golden plover
+        };
+
+        /// <summary>Greylag geese on the move: flocks fly over in spring (15 March – April) and autumn (September – October).</summary>
+        public static bool GooseMigration(DateTime local) => (local.Month == 3 && local.Day >= 15) || local.Month == 4 || local.Month == 9 || local.Month == 10;
+        /// <summary>Cranes on the move: April, and from 20 August through September.</summary>
+        public static bool CraneMigration(DateTime local) => local.Month == 4 || (local.Month == 8 && local.Day >= 20) || local.Month == 9;
+        /// <summary>The willow ptarmigan is white November–April.</summary>
+        public static bool PtarmiganWhiteSeason(DateTime local) => local.Month >= 11 || local.Month <= 4;
 
         /// <summary>
         /// The summer visitors' season (they winter in the south): kestrel and swallow May–September, chaffinch and white wagtail
@@ -152,7 +206,13 @@ namespace Rally.World
                 BirdSpecies.Kestrel or BirdSpecies.Swallow => m >= 5 && m <= 9,
                 BirdSpecies.Chaffinch or BirdSpecies.Wagtail => m >= 4 && m <= 9,
                 BirdSpecies.Fieldfare => m >= 4 && m <= 10,
-                _ => true,
+                BirdSpecies.GreylagGoose => (m == 3 && local.Day >= 15) || (m >= 4 && m <= 10),
+                BirdSpecies.Oystercatcher => m >= 3 && m <= 9,
+                BirdSpecies.Crane => m >= 4 && m <= 9,
+                BirdSpecies.GoldenPlover => m >= 5 && m <= 9,
+                BirdSpecies.Ptarmigan => !PtarmiganWhiteSeason(local),
+                BirdSpecies.PtarmiganWhite => PtarmiganWhiteSeason(local),
+                _ => true,   // whooper swans: by region (Rate), herons, cormorants and grouse all year
             };
         }
 
@@ -246,6 +306,64 @@ namespace Rally.World
                 }
                 case BirdSpecies.Eider:   // the coast all year: rafts on the sea near the shore
                     return 5f * s.SeaShare;
+                case BirdSpecies.GreylagGoose:   // breeds by the coast and lakes to Nordland; grazes the fields near water
+                {
+                    if (!InSeason(sp, local) || s.Lat > 69.5) return 0f;
+                    float fresh = math.max(0f, s.WaterShare - s.SeaShare);
+                    if (h == BirdHabitat.Water) return 1.5f * fresh + 0.8f * s.SeaShare;
+                    if (h != BirdHabitat.Farm) return 0f;
+                    float r = s.SeaM <= 3000f || s.WaterShare > 0f ? 0.5f : 0.1f;
+                    return GooseMigration(local) ? r * 2f : r;
+                }
+                case BirdSpecies.WhooperSwan:   // winters on open water in the south, breeds on northern and mountain lakes
+                {
+                    int m = local.Month;
+                    float fresh = math.max(0f, s.WaterShare - s.SeaShare);
+                    bool north = s.Lat >= 65.0 || s.GroundM > s.TreeLineM - 200f;
+                    if (m >= 11 || m <= 3) return s.Lat < 66.0 ? 1.2f * fresh + 0.5f * s.SeaShare : 0f;
+                    if (m >= 5 && m <= 9) return north ? 0.8f * fresh : 0f;
+                    return 0.5f * fresh + 0.2f * s.SeaShare;   // April, October: on the way
+                }
+                case BirdSpecies.GreyHeron:   // stands at the water's edge: all year on the coast to Nordland, lakes and rivers in summer
+                {
+                    if (s.Lat > 67.5 || h == BirdHabitat.City || h == BirdHabitat.Mountain || h == BirdHabitat.Water) return 0f;
+                    if (s.SeaM <= 300f) return 0.35f;
+                    return s.WaterShare > 0f && local.Month >= 4 && local.Month <= 10 ? 0.3f : 0f;
+                }
+                case BirdSpecies.Oystercatcher:   // shores and coastal fields, March–September
+                {
+                    if (!InSeason(sp, local) || h == BirdHabitat.Water || h == BirdHabitat.City) return 0f;
+                    if (s.SeaM <= 300f) return 1.5f;
+                    if (s.SeaM <= 1500f && h == BirdHabitat.Farm) return 0.8f;
+                    return s.WaterShare > 0f && h != BirdHabitat.Mountain ? 0.2f : 0f;   // some inland by lakes and rivers
+                }
+                case BirdSpecies.Cormorant:   // the sea near the shore all year
+                    return 1.5f * s.SeaShare;
+                case BirdSpecies.Crane:   // bogs and fields in summer; flocks on the fields on the way
+                {
+                    if (!InSeason(sp, local) || s.Lat > 70.0 || s.GroundM > s.TreeLineM + 100f) return 0f;
+                    float r = h switch { BirdHabitat.Open => 0.15f, BirdHabitat.Farm => 0.08f, _ => 0f };
+                    return CraneMigration(local) && h == BirdHabitat.Farm ? r * 3f : r;
+                }
+                case BirdSpecies.BlackGrouse:   // forest edges, bogs and the birch belt below the tree line
+                {
+                    if (s.GroundM > s.TreeLineM + 50f) return 0f;
+                    return h switch { BirdHabitat.Forest => 0.35f, BirdHabitat.Open => 0.45f, BirdHabitat.Farm => 0.08f, _ => 0f };
+                }
+                case BirdSpecies.Capercaillie:   // old coniferous forest
+                    return h == BirdHabitat.Forest && s.Forest >= 0.5f && s.GroundM < s.TreeLineM - 150f ? 0.25f : 0f;
+                case BirdSpecies.Ptarmigan:
+                case BirdSpecies.PtarmiganWhite:   // the mountain birch and the heath above it, all year (white in winter)
+                {
+                    if (!InSeason(sp, local) || s.GroundM < s.TreeLineM - 150f) return 0f;
+                    return h switch { BirdHabitat.Mountain => 1.2f, BirdHabitat.Open => 0.6f, BirdHabitat.Forest => 0.4f, _ => 0f };
+                }
+                case BirdSpecies.GoldenPlover:   // mountain heath in summer, fields in September
+                {
+                    if (!InSeason(sp, local)) return 0f;
+                    if (local.Month == 9) return h == BirdHabitat.Farm ? 0.3f : 0f;
+                    return h == BirdHabitat.Mountain ? 0.6f : 0f;
+                }
                 default: return 0f;   // eagles: EagleChance
             }
         }
@@ -258,6 +376,9 @@ namespace Rally.World
         {
             if ((Songbird(sp) || sp == BirdSpecies.Pigeon) && (localHour >= 23 || localHour < 4)) return 0f;
             if (Raptor(sp)) return sunDeg >= 3f ? 1f : sunDeg >= 0f ? 0.4f : 0f;
+            // grouse (not the ptarmigan), cranes and herons are busiest at dawn and dusk
+            bool dusk = sp == BirdSpecies.BlackGrouse || sp == BirdSpecies.Capercaillie || sp == BirdSpecies.Crane || sp == BirdSpecies.GreyHeron;
+            if (dusk) return sunDeg >= 10f ? 0.7f : sunDeg >= -6f ? 1f : 0f;
             if (sunDeg >= 3f) return 1f;
             if (sunDeg >= -6f) return Songbird(sp) || sp == BirdSpecies.Pigeon ? 0.3f : 0.5f;
             return 0f;
@@ -290,11 +411,37 @@ namespace Rally.World
             BirdSpecies.Magpie => (1, 3),
             BirdSpecies.Mallard => winter ? (4, 15) : (2, 6),
             BirdSpecies.Eider => (3, 15),
-            _ => (1, 1),
+            BirdSpecies.GreylagGoose => (2, 8),
+            BirdSpecies.WhooperSwan => winter ? (4, 14) : (2, 4),
+            BirdSpecies.Oystercatcher => (1, 4),
+            BirdSpecies.Cormorant => (1, 6),
+            BirdSpecies.Crane => (1, 3),
+            BirdSpecies.BlackGrouse => (1, 4),
+            BirdSpecies.Ptarmigan => (2, 6),
+            BirdSpecies.PtarmiganWhite => (3, 12),
+            BirdSpecies.GoldenPlover => (1, 3),
+            _ => (1, 1),   // heron, capercaillie, eagles, kestrel
         };
 
-        static BirdMode ModeOf(BirdSpecies sp, BirdHabitat h, float u) => sp switch
+        /// <summary>
+        /// The size of a group as planned: <see cref="GroupSize"/>, but geese and cranes on the move fly in flocks of 15–50 and
+        /// 10–40, and black grouse cocks gather at the lek in April and May (4–12).
+        /// </summary>
+        static (int min, int max) PlannedSize(BirdSpecies sp, BirdMode mode, in BirdSite s, DateTime local, bool winter)
         {
+            if (mode == BirdMode.Flying && sp == BirdSpecies.GreylagGoose) return (15, 50);
+            if (mode == BirdMode.Flying && sp == BirdSpecies.Crane) return (10, 40);
+            if (sp == BirdSpecies.BlackGrouse && (local.Month == 4 || local.Month == 5)) return (4, 12);
+            return GroupSize(sp, s, winter);
+        }
+
+        static BirdMode ModeOf(BirdSpecies sp, BirdHabitat h, float u, DateTime local) => sp switch
+        {
+            BirdSpecies.GreylagGoose => GooseMigration(local) && u < 0.35f ? BirdMode.Flying : h == BirdHabitat.Water ? BirdMode.Water : BirdMode.Ground,
+            BirdSpecies.Crane => CraneMigration(local) && u < 0.4f ? BirdMode.Flying : BirdMode.Ground,
+            BirdSpecies.WhooperSwan or BirdSpecies.Cormorant => BirdMode.Water,
+            BirdSpecies.GreyHeron or BirdSpecies.BlackGrouse or BirdSpecies.Capercaillie or BirdSpecies.Ptarmigan or BirdSpecies.PtarmiganWhite
+                or BirdSpecies.GoldenPlover or BirdSpecies.Oystercatcher => BirdMode.Ground,
             BirdSpecies.HoodedCrow => u < 0.7f ? BirdMode.Ground : u < 0.85f ? BirdMode.Perched : BirdMode.Flying,
             BirdSpecies.Pigeon => u < 0.85f ? BirdMode.Ground : BirdMode.Flying,
             BirdSpecies.Sparrow => u < 0.5f ? BirdMode.Ground : BirdMode.Perched,
@@ -335,7 +482,8 @@ namespace Rally.World
         }
 
         /// <summary>
-        /// The groups of one cell on a day (<paramref name="density"/>: the debug link's multiplier, 1 in the game). Every species has
+        /// The groups of one cell on a day (<paramref name="density"/>: the debug link's multiplier, 1 in the game; a protected area
+        /// multiplies each species by its guild's <see cref="NatureReserve.Factor"/>). Every species has
         /// its own stream (RallyRandom(cell seed).Fork(species)), so a change to one species' rate leaves the others where they were.
         /// </summary>
         public static void PlanCell(long cx, long cy, in BirdSite site, DateTime local, float density, List<BirdGroup> output)
@@ -347,17 +495,21 @@ namespace Rally.World
             {
                 var sp = (BirdSpecies)k;
                 if (Eagle(sp)) continue;   // PlanEagle
-                float lambda = Rate(sp, site, local) * CellKm2 * density;
+                float lambda = Rate(sp, site, local) * CellKm2 * density * NatureReserve.Factor(site.Reserve, Guild(sp));
                 if (lambda <= 0f) continue;
                 var r = new RallyRandom(seed).Fork((ulong)k + 1);
                 int n = Poisson(ref r, lambda);
-                var (lo, hi) = GroupSize(sp, site, winter);
                 for (int i = 0; i < n; i++)
+                {
+                    var mode = ModeOf(sp, h, r.NextFloat(), local);
+                    float u = r.NextFloat(), v = r.NextFloat();
+                    var (lo, hi) = PlannedSize(sp, mode, site, local, winter);
                     output.Add(new BirdGroup
                     {
-                        Species = sp, Mode = ModeOf(sp, h, r.NextFloat()), U = r.NextFloat(), V = r.NextFloat(),
+                        Species = sp, Mode = mode, U = u, V = v,
                         Count = (byte)r.Range(lo, hi + 1), Wake = r.NextFloat(), Seed = r.NextU64(),
                     });
+                }
             }
         }
 
@@ -388,7 +540,8 @@ namespace Rally.World
             ulong h = CellSeed(cx ^ 0x5EA, cy, (ulong)slot);
             var r = new RallyRandom(h).Fork(0xEA61E);
             float u = r.NextFloat();
-            float pw = SeaEagleChance(site) * density, pg = GoldenEagleChance(site) * density;
+            float rf = NatureReserve.Factor(site.Reserve, WildGuild.Raptor);
+            float pw = SeaEagleChance(site) * density * rf, pg = GoldenEagleChance(site) * density * rf;
             BirdSpecies sp;
             if (u < pw) sp = BirdSpecies.WhiteTailedEagle;
             else if (u < pw + pg) sp = BirdSpecies.GoldenEagle;

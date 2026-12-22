@@ -63,9 +63,20 @@ namespace Rally.Actors
             new[] { new float3(-0.08f, 0.52f, 0.3f), new float3(0.08f, 0.52f, 0.3f), new float3(-0.075f, 0.55f, -0.36f), new float3(0.075f, 0.55f, -0.36f) },
             0.24f, new[] { new float3(-0.055f, 0.85f, 0.585f), new float3(0.055f, 0.85f, 0.585f) }, 0.17f);
 
+        /// <summary>Roe deer: ~0.7 m at the shoulder, slim on long thin legs (hocks at 0.28 m), the neck and head carried high (from the 2026-12-17 mammals clone).</summary>
+        public static readonly AnimalRig RoeDeer = new AnimalRig(new float3(0f, 0.6f, 0f), new float3(0f, 0.68f, 0.28f),
+            new[] { new float3(-0.065f, 0.5f, 0.24f), new float3(0.065f, 0.5f, 0.24f), new float3(-0.065f, 0.53f, -0.27f), new float3(0.065f, 0.53f, -0.27f) },
+            0.28f, new[] { new float3(-0.04f, 0.95f, 0.47f), new float3(0.04f, 0.95f, 0.47f) }, 0.14f);
+
+        /// <summary>Red deer: ~1.2 m at the shoulder, long legs (knees at 0.45 m), the neck carried up (from the 2026-12-17 mammals clone).</summary>
+        public static readonly AnimalRig RedDeer = new AnimalRig(new float3(0f, 1.0f, 0f), new float3(0f, 1.12f, 0.48f),
+            new[] { new float3(-0.13f, 0.85f, 0.42f), new float3(0.13f, 0.85f, 0.42f), new float3(-0.12f, 0.88f, -0.5f), new float3(0.12f, 0.88f, -0.5f) },
+            0.45f, new[] { new float3(-0.07f, 1.56f, 0.8f), new float3(0.07f, 1.56f, 0.8f) }, 0.26f);
+
         public static AnimalRig For(ActorKind kind) => kind switch
         {
-            ActorKind.Muskox => Muskox, ActorKind.Reindeer => Reindeer, ActorKind.Bear => Bear, ActorKind.Wolf => Wolf, _ => Moose,
+            ActorKind.Muskox => Muskox, ActorKind.Reindeer => Reindeer, ActorKind.Bear => Bear, ActorKind.Wolf => Wolf,
+            ActorKind.RoeDeer => RoeDeer, ActorKind.RedDeer => RedDeer, _ => Moose,
         };
 
         public float3 KneePivot(int leg) => new float3(HipPivot[leg].x, KneeHeight, HipPivot[leg].z);

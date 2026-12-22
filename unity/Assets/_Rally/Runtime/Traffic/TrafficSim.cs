@@ -53,6 +53,15 @@ namespace Rally.Traffic
         public float ClosingSpeed, Mass;
     }
 
+    /// <summary>A vehicle the player's car overlaps this step (every step while touching, not only the first): push the player out by
+    /// <see cref="Depth"/> along <see cref="Normal"/> (unit, from the vehicle to the player) so a vehicle is solid (owner 2026-12-21).</summary>
+    public struct TrafficPush
+    {
+        public int Car;
+        public double2 Normal;
+        public float Depth;
+    }
+
     /// <summary>
     /// Road traffic, pure C# and deterministic (plan_20261212_traffic P1): a spawn ring round the player filled by density per road class and hour
     /// up to a cap, IDM following on the lane links of a <see cref="TrafficNet"/> under each lane's speed profile, a seeded path choice at every
@@ -73,6 +82,11 @@ namespace Rally.Traffic
         public double Clock;
         public int LiveCount { get; private set; }
         public readonly List<TrafficHit> Hits = new List<TrafficHit>();
+        /// <summary>This step's overlaps with the player, every step while touching (<see cref="TrafficPush"/>).</summary>
+        public readonly List<TrafficPush> Pushes = new List<TrafficPush>();
+        /// <summary>Added to each half size of a vehicle's contact box (mirrors, bumpers, and a car that never visibly sinks into
+        /// another; owner 2026-12-21: "the crash box for other cars need to be bigger").</summary>
+        public const float ContactMargin = 0.2f;
 
         // Ring (plan §3.1).
         public const float SpawnMin = 400f, SpawnBehindMin = 250f, SpawnMax = 1200f, RetireAt = 1500f, RetireBehind = 600f, NoSpawnInView = 250f;
@@ -187,6 +201,7 @@ namespace Rally.Traffic
         public void Step(float dt, double2 player, double2 viewFwd, IReadOnlyList<TrafficObstacle> obstacles)
         {
             Hits.Clear();
+            Pushes.Clear();
             Clock += dt;
             if (Net == null || Net.Lanes.Count == 0) return;
             spawnTimer -= dt;
@@ -491,7 +506,8 @@ namespace Rally.Traffic
                 Pose(i, out var p, out var t, out _);
                 if (math.distancesq(p, player.Position) > 30.0 * 30.0) { c.Touching = false; continue; }
                 var type = VehicleSheet.All[c.Type];
-                bool touching = Obb.Overlap(p, t, type.Length * 0.5f, type.Width * 0.5f, player.Position, player.Forward, player.HalfLength, player.HalfWidth, out var normal);
+                bool touching = Obb.Overlap(p, t, type.Length * 0.5f + ContactMargin, type.Width * 0.5f + ContactMargin, player.Position, player.Forward, player.HalfLength, player.HalfWidth, out var normal, out double depth);
+                if (touching) Pushes.Add(new TrafficPush { Car = i, Normal = normal, Depth = (float)depth });
                 bool start = touching && !c.Touching && c.HitCooldown <= 0f;
                 c.Touching = touching;
                 if (!start) continue;
@@ -512,6 +528,11 @@ namespace Rally.Traffic
         /// <summary>True when box A (centre, unit forward, half length, half width) and box B overlap; <paramref name="normal"/> is the axis of
         /// least overlap, pointing from A to B.</summary>
         public static bool Overlap(double2 ca, double2 fa, float la, float wa, double2 cb, double2 fb, float lb, float wb, out double2 normal)
+            => Overlap(ca, fa, la, wa, cb, fb, lb, wb, out normal, out _);
+
+        /// <summary><see cref="Overlap(double2, double2, float, float, double2, double2, float, float, out double2)"/> with the overlap
+        /// along <paramref name="normal"/> (<paramref name="depth"/>, m): moving B that far along the normal separates the boxes.</summary>
+        public static bool Overlap(double2 ca, double2 fa, float la, float wa, double2 cb, double2 fb, float lb, float wb, out double2 normal, out double depth)
         {
             double best = double.MaxValue;
             double2 nrm = default;
@@ -519,6 +540,7 @@ namespace Rally.Traffic
             var sa = new double2(-fa.y, fa.x); var sb = new double2(-fb.y, fb.x);
             bool hit = Axis(fa) && Axis(sa) && Axis(fb) && Axis(sb);
             normal = nrm;
+            depth = hit ? best : 0;
             return hit;
 
             bool Axis(double2 ax)

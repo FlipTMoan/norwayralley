@@ -16,13 +16,25 @@ Layers (lat/lon polygons, simplified to TOLERANCE_M in EPSG:25833, clipped to th
             have priority, their breeding areas; tag = the carnivore management region 1-8)
   bearroam  the bear areas grown by BEAR_ROAM_M (bears, males above all, roam out of them; a game choice, not official data)
   wolf      the wolf zone (ulv_forvaltningsomrade, ulvesonen)
+  protected the protected areas (Miljødirektoratet Naturbase "Naturvernområder", tasks/plan_20261221_reserve_wildlife.md), by class:
+            tag S seabird reserve, W wetland / bird sanctuary, N national park, F forest reserve, R other nature reserve,
+            L landscape protection area; one entry per area (not merged), the higher classes first, so where two
+            overlap the lookup's first hit is the higher class. names["protected"] = the areas' status-line labels
+            ("FOKSTUMYRA NATURRESERVAT"), names["protected_piece"] = the label index of every piece in order. Kept as drawn (islets and water
+            included: not clipped to the mainland), simplified to PROTECTED_TOLERANCE_M, pieces under PROTECTED_MIN_AREA_M2 dropped.
+
+  places    place names for the status line (OpenStreetMap, ODbL): tag A mapped town / village / city area, V village node
+            (700 m), T town (2 km), C city (5 km); a node's piece is its circle cut to its Voronoi cell among its class; first
+            hit wins; names as in names["protected"].
+  districts the same for the parts of towns: A mapped city district (admin_level 9/10: Oslo's bydeler) or suburb / quarter
+            area, S suburb or quarter node (1 km).
 
 File: "GTWA", u16 version 1, then deflate-raw of: uvarint length + UTF-8 JSON header ({"names": {"wild": [...]}, "sources": ...}),
 uvarint layer count; per layer: uvarint name length, name, uvarint piece count; per piece: u8 tag, uvarint ring count; per ring:
 uvarint point count, then (lat, lon) as zigzag varint deltas in 1e-4 degrees from the piece's previous point (0, 0 before
-the first). A point is in a layer when it is inside an odd number of one piece's rings (pieces do not overlap).
+the first). A point is in a layer when it is inside an odd number of one piece's rings (pieces do not overlap, except in "protected": the first piece that holds the point counts).
 
-Downloads (bake/README.md lists the URLs): ~/rally-bake/raw/wildlife/<name>/*.zip, unpacked into fresh folders
+Downloads (bake/README.md lists the URLs): ~/rally-bake/raw/wildlife/<name>/*.zip (vern: two ArcGIS REST JSON pages), unpacked into fresh folders
 ~/rally-bake/work/wildlife/<name>/. Untrusted: run with python3 -I; ogr2ogr turns each into GeoJSON in EPSG:25833.
 
 Usage:  python3 -I bake/bake_wildlife.py [--work ~/rally-bake/work/wildlife] [--out ~/rally-bake/data]
@@ -38,6 +50,18 @@ PRE_SIMPLIFY_M = 50       # the raw layers (1.7 M corners) first, so unions and 
 MIN_AREA_M2 = 1e6          # pieces and holes smaller than 1 km² are dropped
 GRID_DEG = (0.5, 1.0)      # pieces are cut into 0.5° lat x 1° lon cells (few corners each, fast to test)
 BEAR_ROAM_M = 30000
+PROTECTED_TOLERANCE_M = 40
+PROTECTED_MIN_AREA_M2 = 2e4   # 0.02 km²: a bird cell is 128 m
+# (tag, test on verneform / verneplan), in priority order
+PROTECTED_CLASSES = [
+    ("S", lambda f, p: p == "VerneplanSjoefugl"),
+    ("W", lambda f, p: p in ("VerneplanVatmark", "VerneplanMyr") or f in ("Dyrefredningsomrade", "Dyrelivsfredning", "BiotopvernVilt",
+                       "PlanteOgDyrefredningsomraade", "PlanteOgDyrelivsfredning") or "Dyrelivsfredning" in f),
+    ("N", lambda f, p: f == "Nasjonalpark"),
+    ("F", lambda f, p: f == "Naturreservat" and p in ("Skogvern", "VerneplanLoevskog")),
+    ("R", lambda f, p: f == "Naturreservat"),
+    ("L", lambda f, p: f.startswith("Landskapsvernomraade")),
+]
 Q = 1e-4                   # degrees per coordinate step
 SEASONS = [("spring", "varbeite"), ("summer", "sommerbeite"), ("autumn", "hostbeite"), ("autumnwinter", "hostvinterbeite"),
            ("winter", "vinterbeite")]
@@ -45,10 +69,10 @@ TO_LL = Transformer.from_crs("EPSG:25833", "EPSG:4326", always_xy=True)
 TO_UTM = Transformer.from_crs("EPSG:4326", "EPSG:25833", always_xy=True)
 
 
-def features(path, tmp, where=None, encoding=None):
-    """The features of a shapefile / GeoJSON as (properties, shapely geometry in EPSG:25833)."""
+def features(path, tmp, where=None, encoding=None, layer=None):
+    """The features of a shapefile / GeoJSON / OSM layer as (properties, shapely geometry in EPSG:25833)."""
     out = os.path.join(tmp, f"{len(os.listdir(tmp))}.geojson")
-    cmd = ["ogr2ogr", "-f", "GeoJSON", "-t_srs", "EPSG:25833", out, path]
+    cmd = ["ogr2ogr", "-f", "GeoJSON", "-t_srs", "EPSG:25833", out, path] + ([layer] if layer else [])
     if where:
         cmd += ["-where", where]
     if encoding:
@@ -166,6 +190,112 @@ def encode(header, layers):
     return b"GTWA" + struct.pack("<H", 1) + z.compress(bytes(body)) + z.flush()
 
 
+def esri_polygon(rings):
+    """An ArcGIS REST polygon (rings of [x, y]: outer rings clockwise, holes anticlockwise) as one valid shapely geometry (even-odd)."""
+    g = None
+    for r in rings:
+        if len(r) < 4:
+            continue
+        p = shapely.make_valid(Polygon(r))
+        g = p if g is None else g.symmetric_difference(p)
+    return shapely.make_valid(g) if g is not None else Polygon()
+
+
+# the reserve's name on the status line when the car drives in (owner 2026-12-21): "FOKSTUMYRA NATURRESERVAT"
+PROTECTED_LABELS = [("Nasjonalpark", "NASJONALPARK"), ("Naturreservat", "NATURRESERVAT"),
+                    ("Landskapsvernomraade", "LANDSKAPSVERNOMRÅDE"), ("Dyrefredningsomrade", "DYREFREDNINGSOMRÅDE"),
+                    ("PlanteOgDyre", "PLANTE- OG DYRELIVSFREDNING"), ("Dyrelivsfredning", "DYRELIVSFREDNING"),
+                    ("Biotopvern", "BIOTOPVERNOMRÅDE")]
+
+
+def protected_label(name, form):
+    """The status-line text of a protected area: its name in capitals and its kind ("FOKSTUMYRA NATURRESERVAT")."""
+    name = (name or "").strip().upper()
+    kind = next((k for f, k in PROTECTED_LABELS if form.startswith(f)), "")
+    return name if not kind or name.endswith(kind) else f"{name} {kind}".strip()
+
+
+def protected(work):
+    """The protected areas, one entry per area: (tag, polygon in EPSG:25833, status-line label), the higher classes first.
+    Areas are kept apart (not merged) so each piece knows its name; where two overlap, the lookup takes the first piece, so the
+    higher class (and its name) wins."""
+    order = {t: i for i, (t, _) in enumerate(PROTECTED_CLASSES)}
+    areas = []
+    for path in sorted(glob.glob(os.path.join(work, "vern", "vern_*.json"))):
+        with open(path, encoding="utf-8") as f:
+            d = json.load(f)
+        for feat in d["features"]:
+            a = feat["attributes"]
+            form, plan = a.get("verneform") or "", a.get("verneplan") or ""
+            if "Svalbard" in form or "JanMayen" in form:
+                continue
+            tag = next((t for t, test in PROTECTED_CLASSES if test(form, plan)), None)
+            if tag is None or not feat.get("geometry"):
+                continue
+            areas.append((order[tag], tag, protected_label(a.get("navn"), form), a.get("naturvernId") or "",
+                          esri_polygon(feat["geometry"]["rings"])))
+    if not areas:
+        sys.exit(f"protected: no areas in {os.path.join(work, 'vern')}")
+    out, count = [], {t: 0 for t, _ in PROTECTED_CLASSES}
+    for _, tag, label, _, g in sorted(areas, key=lambda x: x[:4]):
+        g = shapely.make_valid(g.simplify(PROTECTED_TOLERANCE_M, preserve_topology=True))
+        for p in polys(g):
+            if p.area < PROTECTED_MIN_AREA_M2:
+                continue
+            out.append((ord(tag), Polygon(p.exterior, [h for h in p.interiors if Polygon(h).area >= PROTECTED_MIN_AREA_M2]), label))
+        count[tag] += 1
+    for t, n in count.items():
+        log(f"protected {t}: {n} areas")
+    return out
+
+
+# place names on the status line when the car drives in (owner 2026-12-21: "place names of major places (suburbs in cities)
+# should also be shown"): OSM place nodes by class, each the circle of its class radius cut to its Voronoi cell among the
+# places of its class (so the nearest one within the radius wins), the most local class first; mapped areas before all.
+PLACE_CLASSES = [("S", ("suburb", "quarter"), 1000), ("V", ("village",), 700), ("T", ("town",), 2000), ("C", ("city",), 5000)]  # S: districts
+PLACE_AREAS = ("(boundary='administrative' AND admin_level IN ('9','10')) OR place IN ('suburb','quarter','city','town','village')")
+PLACE_TOLERANCE_M = 25
+
+
+def places(pbf, tmp):
+    """Two layers, (places, districts), each a list of (tag, polygon in EPSG:25833, status-line name in capitals); first hit
+    wins. places: mapped town / village / city areas (A), then the village, town and city nodes; districts: mapped city
+    districts (Oslo's bydeler: admin_level 9/10) and suburb / quarter areas (A), then the suburb and quarter nodes. Two
+    layers, so a suburb does not hide its town (the game names both, the town first). Hamlets, farms, neighbourhoods left out."""
+    from shapely.geometry import MultiPoint
+    from shapely.strtree import STRtree
+    town, district = [], []
+    areas = [(pr, g) for pr, g in features(pbf, tmp, where=PLACE_AREAS, layer="multipolygons") if (pr.get("name") or "").strip()]
+    for pr, g in sorted(areas, key=lambda x: (x[1].area, x[0]["name"])):
+        g = shapely.make_valid(g.simplify(PLACE_TOLERANCE_M, preserve_topology=True))
+        out = town if pr.get("place") in ("city", "town", "village") else district
+        out += [(ord("A"), p, pr["name"].strip().upper()) for p in polys(g) if p.area >= PROTECTED_MIN_AREA_M2]
+    log(f"places: {len(areas)} mapped areas")
+    kinds = [k for _, ks, _ in PLACE_CLASSES for k in ks]
+    nodes = features(pbf, tmp, where="place IN (" + ",".join(f"'{k}'" for k in kinds) + ")", layer="points")
+    for tag, ks, radius in PLACE_CLASSES:
+        pts = sorted([(g, pr["name"].strip()) for pr, g in nodes if pr.get("place") in ks and (pr.get("name") or "").strip()],
+                     key=lambda x: (x[0].x, x[0].y, x[1]))
+        if not pts:
+            continue
+        geoms = [g for g, _ in pts]
+        cells = [None] * len(pts)
+        if len(pts) > 1:
+            tree = STRtree(geoms)
+            for cell in shapely.voronoi_polygons(MultiPoint(geoms), extend_to=MultiPoint(geoms).buffer(radius * 2).envelope).geoms:
+                hit = tree.query(cell, predicate="contains")
+                if len(hit) == 1:
+                    cells[int(hit[0])] = cell
+        out = district if tag == "S" else town
+        for (g, name), cell in zip(pts, cells):
+            c = g.buffer(radius, quad_segs=3)
+            if cell is not None:
+                c = shapely.make_valid(c.intersection(cell))
+            out += [(ord(tag), p, name.upper()) for p in polys(c) if p.area >= PROTECTED_MIN_AREA_M2]
+        log(f"places {tag}: {len(pts)} nodes, radius {radius} m")
+    return town, district
+
+
 def mainland(outline):
     rings = json.load(open(outline))
     ps = []
@@ -181,6 +311,8 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--work", default=os.path.expanduser("~/rally-bake/work/wildlife"))
     ap.add_argument("--out", default=os.path.expanduser("~/rally-bake/data"))
+    ap.add_argument("--osm", default=os.path.expanduser("~/rally-bake/raw/osm/norway-latest.osm.pbf"),
+                    help="Geofabrik norway-latest.osm.pbf, for the place names (layer places)")
     ap.add_argument("--outline", default=os.path.join(here, "..", "unity", "Assets", "WebGLTemplates", "Rally", "norway-outline.json"))
     a = ap.parse_args()
     mask = mainland(a.outline)
@@ -222,16 +354,27 @@ def main():
         wolf = shapely.unary_union([g for _, g in features(one(a.work, "rovdyr-forvaltningsomrader", "ulv_forvaltningsomrade.shp"), tmp,
                                                             encoding="ISO-8859-1")])
         layers.append(("wolf", [(0, p) for p in tidy(wolf, mask)]))
+        layers.append(("protected", protected(a.work)))
+        town, district = places(a.osm, tmp)
+        layers += [("places", town), ("districts", district)]
     out_layers = []
     for name, pieces in layers:
-        cutp = [(tag, c) for tag, p in pieces for c in cut(to_ll(p))]
+        cutp = [(e[0], c, e[2] if len(e) > 2 else None) for e in pieces for c in cut(to_ll(e[1]))]
+        if name in ("protected", "places", "districts"):   # each piece's name: names[name] (unique, sorted), names[name + "_piece"] (index per piece)
+            labels = sorted({lab for _, _, lab in cutp})
+            names[name] = labels
+            at = {lab: i for i, lab in enumerate(labels)}
+            names[name + "_piece"] = [at[lab] for _, _, lab in cutp]
+        cutp = [(tag, c) for tag, c, _ in cutp]
         corners = sum(len(c.exterior.coords) - 1 + sum(len(h.coords) - 1 for h in c.interiors) for _, c in cutp)
-        km2 = sum(p.area for _, p in pieces) / 1e6
+        km2 = sum(e[1].area for e in pieces) / 1e6
         log(f"{name:13s} {len(pieces):5d} polygons {km2:8.0f} km2 -> {len(cutp):5d} pieces, {corners:6d} corners")
         out_layers.append((name, cutp))
     header = {"version": 1, "tolerance_m": TOLERANCE_M, "names": names, "bear_roam_m": BEAR_ROAM_M,
               "sources": "Landbruksdirektoratet (Reindrift: reinbeiteområde, årstidsbeite), NLOD; Miljødirektoratet "
-                         "(Villreinområder, NLOD 2.0; Forvaltningsområder for rovdyr, NLOD)"}
+                         "(Villreinområder, NLOD 2.0; Forvaltningsområder for rovdyr, NLOD; Naturvernområder, NLOD 2.0); "
+                         "place names © OpenStreetMap contributors (ODbL)",
+              "protected_tolerance_m": PROTECTED_TOLERANCE_M}
     data = encode(header, out_layers)
     os.makedirs(os.path.join(a.out, "wildlife"), exist_ok=True)
     path = os.path.join(a.out, "wildlife", "areas.gtwa")

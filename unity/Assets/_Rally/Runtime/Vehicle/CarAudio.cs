@@ -37,6 +37,13 @@ namespace Rally.Vehicle
         CarController car;
         AudioSource wind, gravel, skid, wade, oneShot;
         AudioClip thudClip, splashClip, wetClip;
+        // New Year fireworks (Presentation/FireworksView through GameController): bangs, crackles, cake thumps and the climax rumble.
+        AudioSource fwShot, fwRumble;
+        AudioClip[] fwBangs;
+        AudioClip fwCrackle, fwThump;
+        int fwNext;
+        /// <summary>The fireworks' climax rumble, 0..1 (set each frame by the game).</summary>
+        public float FireworkRumble;
         float[] noise; // the shared 2 s noise bed (audio.js:48)
         readonly List<AudioClip> clips = new List<AudioClip>();   // everything this car made: destroyed with it
 
@@ -73,6 +80,11 @@ namespace Rally.Vehicle
             thudClip = ThudClip();
             splashClip = SplashClip();
             wetClip = WetClip();
+            fwShot = Voice("fireworks", null, false);
+            fwRumble = Voice("fireworks-rumble", NoiseClip(Biquad.Lowpass(110f, 0.7f)), true);
+            fwBangs = new[] { BangClip(0, 1f), BangClip(1, 0.8f), BangClip(2, 1.25f) };
+            fwCrackle = CrackleClip();
+            fwThump = ThumpClip();
             car.Collided += OnCollided;
             voice = EngineVoice.For(car.Kind);
             dice = new RallyRandom(voice.Seed * 31UL + 5UL);
@@ -229,6 +241,9 @@ namespace Rally.Vehicle
             skid.volume = Fade(skid.volume, running && s.Drifting ? Mathf.Min(0.10f, speed * 0.0025f) * master : 0f, 0.05f, dt);
             float depth = s.WaterDepth;
             wade.volume = Fade(wade.volume, depth > 0f ? Mathf.Min(0.16f, speed * 0.006f * Mathf.Min(1f, depth / 0.4f)) * master : 0f, 0.08f, dt);
+            if (FireworkRumble > 0.01f && !fwRumble.isPlaying) fwRumble.Play();
+            fwRumble.volume = Fade(fwRumble.volume, Mathf.Min(0.35f, FireworkRumble * 0.35f) * master, 0.6f, dt);
+            if (FireworkRumble <= 0.01f && fwRumble.volume < 0.002f && fwRumble.isPlaying) fwRumble.Stop();
 
             if (s.Splash > 0f) oneShot.PlayOneShot(splashClip, (0.22f + 0.45f * s.Splash) * master);
         }
@@ -319,6 +334,66 @@ namespace Rally.Vehicle
             float strength = Mathf.Clamp01(speedInto / 15f), m = Muted ? 0f : Master;
             oneShot.PlayOneShot(thudClip, (0.4f + 0.6f * strength) * m);
             if (wet) oneShot.PlayOneShot(wetClip, (0.3f + 0.35f * strength) * m);
+        }
+
+        /// <summary>A firework heard now (already delayed by its distance) at a level 0..1; three bang takes alternate.</summary>
+        public void Firework(FireworkSound kind, float gain)
+        {
+            if (!Started || Muted || fwShot == null) return;
+            var clip = kind == FireworkSound.Crackle ? fwCrackle : kind == FireworkSound.Thump ? fwThump : fwBangs[fwNext++ % fwBangs.Length];
+            fwShot.PlayOneShot(clip, Mathf.Clamp01(gain) * 0.6f * Master);
+        }
+
+        /// <summary>A firework's bang: a sharp crack (band-passed noise, 2 ms attack) over a low boom, with a far echo; <paramref name="pitch"/> varies the takes.</summary>
+        AudioClip BangClip(int take, float pitch)
+        {
+            int n = (int)(Rate * 1.4f);
+            var crack = new float[n]; var boom = new float[n];
+            for (int i = 0; i < n; i++)
+            {
+                float t = (float)i / Rate;
+                float echo = t > 0.35f + 0.1f * take ? 0.25f * Mathf.Exp(-(t - 0.35f - 0.1f * take) * 6f) : 0f;
+                crack[i] = noise[(i * (3 + take)) % noise.Length] * (t < 0.002f ? t / 0.002f : Mathf.Exp(-(t - 0.002f) * 38f));
+                boom[i] = noise[(i * (5 + take)) % noise.Length] * ((t < 0.004f ? t / 0.004f : Mathf.Exp(-(t - 0.004f) * 7f)) + echo);
+            }
+            Biquad.Bandpass(1400f * pitch, 0.8f).Apply(crack);
+            Biquad.Lowpass(180f * pitch, 0.9f).Apply(boom);
+            var data = new float[n];
+            for (int i = 0; i < n; i++) data[i] = Mathf.Clamp(crack[i] * 0.9f + boom[i] * 2.2f, -1f, 1f);
+            return Make("fw-bang" + take, data);
+        }
+
+        /// <summary>A crackle: some forty sharp little pops scattered over ~1.2 s.</summary>
+        AudioClip CrackleClip()
+        {
+            int n = (int)(Rate * 1.3f);
+            var data = new float[n];
+            var rng = new RallyRandom(41);
+            for (int p = 0; p < 40; p++)
+            {
+                int at = (int)(rng.NextFloat() * Rate * 1.15f);
+                float amp = 0.3f + 0.6f * rng.NextFloat();
+                for (int i = 0; i < Rate / 60 && at + i < n; i++)
+                    data[at + i] += noise[(at * 7 + i * 11) % noise.Length] * amp * Mathf.Exp(-i / (Rate * 0.0025f));
+            }
+            Biquad.Bandpass(2600f, 0.7f).Apply(data);
+            for (int i = 0; i < n; i++) data[i] = Mathf.Clamp(data[i] * 2f, -1f, 1f);
+            return Make("fw-crackle", data);
+        }
+
+        /// <summary>A cake's mortar: a short hollow thump.</summary>
+        AudioClip ThumpClip()
+        {
+            int n = (int)(Rate * 0.3f);
+            var data = new float[n];
+            for (int i = 0; i < n; i++)
+            {
+                float t = (float)i / Rate;
+                data[i] = noise[(i * 13) % noise.Length] * (t < 0.003f ? t / 0.003f : Mathf.Exp(-(t - 0.003f) * 22f));
+            }
+            Biquad.Lowpass(320f, 1.4f).Apply(data);
+            for (int i = 0; i < n; i++) data[i] = Mathf.Clamp(data[i] * 2.5f, -1f, 1f);
+            return Make("fw-thump", data);
         }
 
         /// <summary>RBJ cookbook biquad, applied offline so the web build needs no runtime filters.</summary>

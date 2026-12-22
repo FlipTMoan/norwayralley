@@ -142,7 +142,7 @@ namespace Rally.Actors
             }
         }
 
-        static SpawnPlan Moose(float s, ref RallyRandom rng)
+        internal static SpawnPlan Moose(float s, ref RallyRandom rng)
         {
             float r = rng.NextFloat();
             var move = r < 0.3f ? ActorMove.Walk : r < 0.6f ? ActorMove.Bound : r < 0.8f ? ActorMove.LeapAndStand : ActorMove.WalkAndStand;

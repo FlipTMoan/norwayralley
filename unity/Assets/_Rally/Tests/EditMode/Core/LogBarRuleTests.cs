@@ -24,6 +24,13 @@ namespace Rally.Tests.Edit.Core
         }
 
         [Test]
+        public void HiddenWhileWaitingForStartUnlessThereAreWarnings()
+        {
+            Assert.IsFalse(LogBarRule.ShownBeforeStart(0), "nothing is loading before START ENGINE (owner 2026-12-21)");
+            Assert.IsTrue(LogBarRule.ShownBeforeStart(1), "a warning at start-up still shows");
+        }
+
+        [Test]
         public void LaggingMeansTheRoadAheadOrTheWorldIsBehind()
         {
             Assert.IsFalse(LogBarRule.Lagging(1f, false, false));

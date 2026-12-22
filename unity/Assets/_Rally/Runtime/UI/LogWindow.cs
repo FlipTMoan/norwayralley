@@ -52,6 +52,15 @@ namespace Rally.UI
             if (mini != null) mini.style.display = show ? DisplayStyle.Flex : DisplayStyle.None;
         }
 
+        /// <summary>Waiting for START ENGINE: nothing is loading, so the bar shows only with new warnings (<see cref="LogBarRule.ShownBeforeStart"/>).</summary>
+        public void SetWaitingForStart()
+        {
+            bool show = LogBarRule.ShownBeforeStart(newWarnings);
+            if (show == barShown) return;
+            barShown = show;
+            if (mini != null) mini.style.display = show ? DisplayStyle.Flex : DisplayStyle.None;
+        }
+
         /// <summary>The world-loading fraction 0..1 last shown on the minimised bar (for tests and tools).</summary>
         public float Progress { get; private set; }
         /// <summary>True while the full window is open (it starts minimised).</summary>

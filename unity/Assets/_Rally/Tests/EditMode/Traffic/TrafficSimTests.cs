@@ -327,6 +327,39 @@ namespace Rally.Tests.Traffic
         }
 
         [Test]
+        public void OverlapGivesTheDepthThatSeparatesTheBoxes()
+        {
+            var f = new double2(0, 1);
+            Assert.IsTrue(Obb.Overlap(new double2(0, 0), f, 2.4f, 1.0f, new double2(1.5, 0), f, 2.2f, 0.9f, out var n, out double depth));
+            Assert.AreEqual(1.0, n.x, 1e-9, "least overlap sideways, from A to B");
+            Assert.AreEqual(0.4, depth, 1e-6, "1.0 + 0.9 - 1.5");
+            Assert.IsFalse(Obb.Overlap(new double2(0, 0), f, 2.4f, 1.0f, new double2(1.5 + 0.4 + 1e-6, 0), f, 2.2f, 0.9f, out _, out _), "moved by the depth: apart");
+        }
+
+        [Test]
+        public void AVehicleIsSolidWhileTouchingAndItsBoxHasAMargin()
+        {
+            var net = Straight(out _);
+            var sim = new TrafficSim(net) { Density = 0f };
+            int lane = -1;
+            for (int i = 0; i < net.Lanes.Count; i++) if (net.Lanes[i].Link.Points[0].x < 200) lane = i;
+            sim.Cars[0] = new TrafficCar { Alive = true, Id = 1, Lane = lane, Next = -1, Prev = -1, S = 300, V = 0f, Type = 0, Factor = 1, Headway = 2 };
+            sim.Pose(0, out var p, out var t, out _);
+            var side = new double2(-t.y, t.x);
+            var type = VehicleSheet.All[0];
+            // Beside the vehicle, 5 cm closer than the bare body sizes allow: inside the margin, so it pushes.
+            double gap = type.Width * 0.5 + 0.9 - 0.05;
+            var obs = new List<TrafficObstacle> { new TrafficObstacle { Position = p + side * gap, Forward = t, HalfLength = 2.2f, HalfWidth = 0.9f, Mass = 1400 } };
+            for (int k = 0; k < 3; k++)
+            {
+                sim.Step(1f / 30, new double2(0, 0), new double2(1, 0), obs);
+                Assert.AreEqual(1, sim.Pushes.Count, "a push every step while touching, not only on the first");
+                Assert.AreEqual(TrafficSim.ContactMargin + 0.05, sim.Pushes[0].Depth, 0.01);
+                Assert.Greater(math.dot(sim.Pushes[0].Normal, side), 0.99, "out sideways, away from the vehicle");
+            }
+        }
+
+        [Test]
         public void DeadEndsPark()
         {
             var net = Straight(out _);

@@ -26,6 +26,7 @@ namespace Rally.Actors
         sealed class Piece
         {
             public byte Tag;
+            public int Index;   // in the layer, the file's order
             public double MinLat, MinLon, MaxLat, MaxLon;
             public double[][] Rings;   // lat, lon, lat, lon, ... without the closing point
         }
@@ -37,6 +38,7 @@ namespace Rally.Actors
         }
 
         readonly Dictionary<string, Layer> layers = new Dictionary<string, Layer>();
+        readonly Dictionary<string, string[]> pieceNames = new Dictionary<string, string[]>();
 
         /// <summary>The file's JSON header (names of the wild reindeer areas, sources, tolerance), as text.</summary>
         public string Header { get; private set; }
@@ -79,7 +81,7 @@ namespace Rally.Actors
                 for (int p = 0; p < np; p++)
                 {
                     Check(body, at, 1);
-                    var piece = new Piece { Tag = body[at++], MinLat = double.MaxValue, MinLon = double.MaxValue, MaxLat = double.MinValue, MaxLon = double.MinValue };
+                    var piece = new Piece { Tag = body[at++], Index = p, MinLat = double.MaxValue, MinLon = double.MaxValue, MaxLat = double.MinValue, MaxLon = double.MinValue };
                     int nr = (int)UVar(body, ref at);
                     piece.Rings = new double[nr][];
                     long lat = 0, lon = 0;
@@ -115,9 +117,22 @@ namespace Rally.Actors
         static long Key(double deg) => (long)Math.Floor(deg / Cell);
 
         /// <summary>True when (lat, lon) is inside the layer; <paramref name="tag"/> is the piece's tag (0 when outside or no such layer).</summary>
-        public bool Contains(string layer, double lat, double lon, out byte tag)
+        public bool Contains(string layer, double lat, double lon, out byte tag) => Contains(layer, lat, lon, out tag, out _);
+
+        /// <summary>
+        /// The name of every piece of a layer, in the file's order (the header's names["protected"] / names["protected_piece"], read by
+        /// the caller: this assembly has no JSON reader).
+        /// </summary>
+        public void SetPieceNames(string layer, string[] names) => pieceNames[layer] = names;
+
+        /// <summary>The name of the first piece of the layer that holds (lat, lon), null when outside or unnamed.</summary>
+        public string NameAt(string layer, double lat, double lon)
+            => Contains(layer, lat, lon, out _, out int i) && pieceNames.TryGetValue(layer, out var n) && n != null && i < n.Length ? n[i] : null;
+
+        /// <summary>As <see cref="Contains(string, double, double, out byte)"/>; <paramref name="piece"/> is the first holding piece's index (−1 outside).</summary>
+        public bool Contains(string layer, double lat, double lon, out byte tag, out int piece)
         {
-            tag = 0;
+            tag = 0; piece = -1;
             if (!layers.TryGetValue(layer, out var l) || !l.Index.TryGetValue(Key(lat) * 100000 + Key(lon), out var list)) return false;
             foreach (var p in list)
             {
@@ -133,7 +148,7 @@ namespace Rally.Actors
                             && lon < (ring[2 * j + 1] - ring[2 * i + 1]) * (lat - ai) / (aj - ai) + ring[2 * i + 1]) inside = !inside;
                     }
                 }
-                if (inside) { tag = p.Tag; return true; }
+                if (inside) { tag = p.Tag; piece = p.Index; return true; }
             }
             return false;
         }

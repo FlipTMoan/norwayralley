@@ -30,6 +30,13 @@ namespace Rally.Actors
     public sealed class ActorManager
     {
         public const float SpawnAhead = 350f;
+        /// <summary>
+        /// At most this many animals live at once (2026-12-21: deer grazing beside the road made animals common); a plan that comes
+        /// up while the cap is full is dropped. GameController sets a lower cap on the phone budget / NEAR detail range.
+        /// </summary>
+        public int MaxLive = 40;
+        /// <summary>Plans dropped at the cap (log).</summary>
+        public int DroppedAtCap { get; private set; }
         public const float DespawnBehind = 80f;
         public const float NearMissDistance = 3f;
         public const float ScatterRadius = 60f;
@@ -96,6 +103,7 @@ namespace Rally.Actors
                 if (plan.S < carS - 10f) continue;              // already passed (teleport, restart)
                 var road = roadAt(plan.S);
                 if (Accept != null && !Accept(plan, road)) continue;  // not on this kind of road (a tunnel, a town, a motorway)
+                if (live.Count >= MaxLive) { DroppedAtCap++; continue; }
                 Spawn(plan, road);
             }
             if (placed.Count > 0) SpawnPlaced(carXz, math.lengthsq(carVel) > 4f ? math.normalize(carVel) : carForward);
@@ -143,6 +151,7 @@ namespace Rally.Actors
                 if (math.dot(to, forward) < -0.3f * d) continue;   // behind the car: waits in case it turns round
                 placed.RemoveAt(i--);
                 if (Accept != null && !Accept(pl.Plan, pl.Road)) continue;
+                if (live.Count >= MaxLive) { DroppedAtCap++; continue; }
                 loose.Add(Spawn(pl.Plan, pl.Road));
             }
         }
