@@ -4,6 +4,13 @@ _Updated 2026-12-22 (Unity: traffic cars that look like cars; RACE against AI co
 
 ## 2026-12-22 — Unity: traffic cars that look like cars
 
+Released: unity-web 2026-12-22 20:29 UTC (build a154e17, with all sections below down to the previous "Released" line; rollback 679ba13) and
+data-bundle 20:28 UTC (the bundle of 2026-12-22 09:57 UTC + `fine/` terrain + `cover/` forest; manifest.bin md5 c80583af…, rollback d4f6b79c…).
+The site is 944 MB of 1000 MB.
+Checked live: WebGL 2 on the E6 with 0 console errors; WebGPU ran a stage to the time card twice, but its pictures come out black in a hidden
+Chrome (the previous build too), so the look on WebGPU is not checked. Known, older than this release: on WebGPU the start screen's picture of
+the last drive is not read back ("Texture Readback is not supported by WebGPU", `KeepLastView`).
+
 - Owner: "Also the simple cars representing traffic need to be improved, and look more realistic." The ten bodies (eight car types, two
   vans) are new: rounded nose and tail, shoulder crease, raked and bowed screens, open wheel arches with the wheels inside, a crowned roof.
   Same types, same shares, same length / width / height as before (the boxes you collide with). TRAFFIC stays off by default.

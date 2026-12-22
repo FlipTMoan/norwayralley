@@ -2314,3 +2314,9 @@ remote source in its breaker; test each live service blocked (Chrome `--host-res
 - Two light head rests behind a windscreen read as eyes at 10 m. Look at every sheet at driving size, not only close up.
 - The body pictures were fine and the cars in the game were still sunk to the hubs: look at an asset in the running game, on the real road, not
   only on its sheet. A graded road height is not the drawn surface: add RoadLift and SurfaceLift.
+
+## 2026-12-22 — publishing the race / own terrain release
+- The time card came at once after the finish: `CarController.SetRoute` zeroes the speed. Rule: to give a moving car a new route, set `car.Route`.
+- A bake over "all of Norway" stopped at Longyearbyen: Kartverket's height model has no Svalbard. Rule: leave out lat > 72 before asking.
+- `ReadPixels` does not work on WebGPU and only logs an error. Rule: use `AsyncGPUReadback` for anything read back, and test it on both.
+- Pictures of a WebGPU page in hidden Chrome are black for every build. Rule: compare with the previous build before suspecting the new one.
