@@ -45,6 +45,7 @@ namespace Rally.UI
         /// </summary>
         public void SetDriving(bool driving, bool lagging, float dt)
         {
+            if (!driving) lagFor = 0f;   // counted from the start of the drive
             if (lagging) { lagFor += dt; okFor = 0f; } else { okFor += dt; lagFor = 0f; }
             bool show = LogBarRule.Shown(barShown, driving, lagging, lagFor, okFor);
             if (show == barShown) return;

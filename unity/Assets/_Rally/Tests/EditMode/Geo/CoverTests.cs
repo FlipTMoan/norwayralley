@@ -159,7 +159,7 @@ namespace Rally.Tests.Geo
                 }.Run();
                 List<double> young = new List<double>(), old = new List<double>();
                 for (int k = 0; k < count[0]; k++)
-                    if (trees[k].Species <= 2) (trees[k].Pos.x < 256 ? young : old).Add(trees[k].Scale * ScatterJob.ProtoHeight[trees[k].Species]);
+                    if (trees[k].Species == VegetationSetSO.Spruce) (trees[k].Pos.x < 256 ? young : old).Add(trees[k].Scale * ScatterJob.ProtoHeight[trees[k].Species]);
                 Assert.Greater(young.Count, 300); Assert.Greater(old.Count, 300);
                 Assert.AreEqual(5 * 0.89, young.Average(), 0.4, "a young plantation, metres: the map has the top height, the mean tree is lower");
                 Assert.AreEqual(20 * 0.89, old.Average(), 1.0, "an old forest, metres");

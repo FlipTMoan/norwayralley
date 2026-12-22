@@ -225,6 +225,11 @@
 .loadCheckRow { font-size: 12px; color: rgb(220, 230, 220); white-space: normal; margin: 1px 0; }
 .loadCheckRow.missing { color: rgb(255, 120, 100); }
 .loadCheckRow.warn { color: rgb(255, 196, 64); }
+.loadCheck.small { top: 98px; padding: 2px 4px 2px 8px; background-color: rgba(0, 0, 0, 0.55); border-color: rgba(255, 196, 64, 0.5); }   /* one line, under the clock and the L plate */
+.loadCheck.small .helpBar { margin-bottom: 0; }
+.loadCheck.small .loadCheckTitle { font-size: 11px; letter-spacing: 0; margin-bottom: 0; -unity-font-style: normal; }
+.loadCheck.small .loadCheckRows, .loadCheck.small .loadCheckButtons { display: none; }
+.loadCheck.small .closeX { width: 18px; height: 18px; font-size: 10px; }
 .loadCheckButtons { margin-top: 6px; justify-content: flex-start; align-items: center; }
 
 /* SETTINGS (2026-12-09): the one-off settings in one menu (start screen, help, O, gamepad Start); a row is a value button

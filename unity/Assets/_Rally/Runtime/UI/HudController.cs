@@ -927,16 +927,16 @@ namespace Rally.UI
         void OnDisable() { if (paused) { Time.timeScale = timeScaleBefore; AudioListener.pause = false; paused = false; } ShowTeamQr(null); }
 
         /// <summary>RETRY / CLOSE on the load check.</summary>
-        public event System.Action LoadCheckRetry, LoadCheckClosed;
+        public event System.Action LoadCheckRetry, LoadCheckClosed, LoadCheckOpened;
         VisualElement loadCheck;
 
         public bool LoadCheckVisible => loadCheck != null && loadCheck.style.display == DisplayStyle.Flex;
 
         /// <summary>
         /// The load check panel: one line per row, <c>state</c> 0 complete (OK), 1 complete with a warning (CHECK), 2 missing (MISSING), 3 still on its way (IN PROGRESS); RETRY
-        /// shown while <paramref name="canRetry"/>.
+        /// shown while <paramref name="canRetry"/>. <paramref name="small"/>: one line with the first thing missing; a click on it opens the list.
         /// </summary>
-        public void ShowLoadCheck(string title, System.Collections.Generic.IReadOnlyList<(string text, int state)> rows, bool canRetry)
+        public void ShowLoadCheck(string title, System.Collections.Generic.IReadOnlyList<(string text, int state)> rows, bool canRetry, bool small)
         {
             if (loadCheck == null)
             {
@@ -944,9 +944,17 @@ namespace Rally.UI
                 if (loadCheck == null) return;
                 root.Q<Button>("loadCheckRetry")?.RegisterCallback<ClickEvent>(_ => LoadCheckRetry?.Invoke());
                 root.Q<Button>("loadCheckClose")?.RegisterCallback<ClickEvent>(_ => { HideLoadCheck(); LoadCheckClosed?.Invoke(); });
+                root.Q<Label>("loadCheckTitle")?.RegisterCallback<ClickEvent>(_ => { if (loadCheck.ClassListContains("small")) LoadCheckOpened?.Invoke(); });
             }
             loadCheck.style.display = DisplayStyle.Flex;
-            var t = root.Q<Label>("loadCheckTitle"); if (t != null) t.text = title;
+            loadCheck.EnableInClassList("small", small);
+            if (small)
+            {
+                int most = -1;
+                for (int i = 0; i < rows.Count; i++) if (rows[i].state >= 2 && (most < 0 || rows[i].state < rows[most].state)) most = i;   // missing before in progress
+                if (most >= 0) title = (rows[most].state == 2 ? "MISSING  " : "LOADING  ") + rows[most].text;
+            }
+            var t = root.Q<Label>("loadCheckTitle"); if (t != null) { t.text = title; t.tooltip = small ? "Click: everything that has loaded or not (L)" : ""; }
             var list = root.Q("loadCheckRows");
             list.Clear();
             foreach (var (text, state) in rows)

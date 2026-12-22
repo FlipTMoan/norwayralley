@@ -9,6 +9,8 @@ namespace Rally.Core
     public static class LogBarRule
     {
         public const float ShowAfter = 1f, HideAfter = 3f;
+        /// <summary>While driving the bar is up this long at most for one spell of loading behind (owner 2026-12-22).</summary>
+        public const float DrivingMax = 5f;
         /// <summary>World loading under this counts as falling behind while driving.</summary>
         public const float BehindFraction = 0.9f;
 
@@ -20,7 +22,7 @@ namespace Rally.Core
         public static bool Shown(bool shown, bool driving, bool lagging, float lagFor, float okFor)
         {
             if (!driving) return true;
-            if (lagging) return shown || lagFor >= ShowAfter;
+            if (lagging) return lagFor < DrivingMax && (shown || lagFor >= ShowAfter);
             return shown && okFor < HideAfter;
         }
 

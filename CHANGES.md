@@ -18,6 +18,13 @@ _Updated 2026-12-22 (Unity: traffic cars that look like cars; RACE against AI co
   budget, or once QUALITY turns full traffic off, 268-300 within 30 m, then 132-144, a quarter of the picture size and the mirror worked out
   per corner: fewer triangles than before with the wheels counted (460-492 against 576-620 near).
 
+## 2026-12-22 — Unity: the load check is one small line that goes away by itself
+
+- Owner: "The error popup window should not be maximized, just minimized and dissapear when all messages are resolved or after 5 sec when user is
+  driving". What is still missing 30 s after the start now shows as one line under the clock; it goes when all is in, or after 5 s on the move.
+  A click or `L` opens the whole list with RETRY. It used to stay for good, even at ALL LOADED, where a sign plate had no road near.
+- The LOG bar at the bottom follows the same 5 s while driving.
+
 ## 2026-12-22 — Unity: a smooth stop and a time card at the finish
 
 - Owner: "When car is finished with a route it should come to a smooth stop and a card ala the included should be shown" (a rally time
@@ -76,7 +83,8 @@ _Updated 2026-12-22 (Unity: traffic cars that look like cars; RACE against AI co
   tall as an old spruce forest. A bog's pines, mountain birches and shrubs as before.
 - Owner: "Try to look up some images showing trees etc calibrating the method to establish tree height." NIBIO's number is the height of a stand's
   thickest trees, not of the mean tree. Against 36 000 tree tops in Kartverket's 1 m surface model (Lillehammer, Oslo) the mean tree is 0.89 of
-  it and a stand holds everything from 0.3 to 1.35 (`ScatterJob.InStand`; before: 0.77 to 1.23 round the full height). Photos with a
+  it and a stand holds everything from 0.3 to 1.35 (`ScatterJob.InStand`; before: 0.77 to 1.23 round the full height); in 200 000 more from towns all over Norway pines and broadleaf trees stood
+  17 % lower than spruce for the same map height (`LowerCrown`). Photos with a
   known position on Wikimedia Commons, beside the game at the same spots: Nordmarka and Trysil agree in height and mix; the birch scrub at
   Karasjok is lower and denser than the game's.
 - Tests: `CoverTests`. Not published: the map data needs a new upload first; this build also runs on today's data, and today's build on the new data.

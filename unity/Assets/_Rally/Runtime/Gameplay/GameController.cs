@@ -1641,7 +1641,7 @@ namespace Rally.Gameplay
             finishedTime = flow.StageTime + flow.PenaltyTime;   // for the race's result table (GameController.Opponents.cs)
             stage = null; turns = null;
             route = new RoadNetworkRoute(roads, new RoutePose { XZ = s.Pos.xz, Y = s.Pos.y, Yaw = s.Yaw });
-            car.SetRoute(route);
+            car.Route = route;   // not SetRoute: that puts the car down standing still, and it rolls on to its smooth stop (GameController.FinishCard.cs)
             ResetFreeWildlife();
             flow.ContinueFree();
             Say(status + " · FREE DRIVE ON · R RESTARTS THE ROUTE", 10f);
@@ -2177,7 +2177,10 @@ namespace Rally.Gameplay
         bool loadCheckAuto;          // the automatic showing is done for this stage
         float loadCheckSince = -1f, loadCheckHideAt = -1f, nextLoadCheck;
         bool loadCheckWired;
-        bool loadCheckByKey;         // opened with L: stays until closed; an automatic one closes itself once all is in
+        bool loadCheckByKey;         // opened with L or by a click on the small line: full size, stays until closed
+        float loadCheckDriving = -1f; // when the car began to move with the small line up
+        /// <summary>The small line goes after this long on the move, whatever is still missing (owner 2026-12-22); L shows it again.</summary>
+        public const float LoadCheckDrivingS = 5f;
         public const float LoadCheckSettleS = 30f;
 
         List<LoadCheck.Row> LoadRows()
@@ -2187,14 +2190,15 @@ namespace Rally.Gameplay
         }
 
         /// <summary>
-        /// The load check, from ShowProgress: after <see cref="LoadCheckSettleS"/> s with something still missing it opens and is
-        /// refreshed while open; it closes itself as soon as everything is in. When all loads in time it never shows: an ALL LOADED
+        /// The load check, from ShowProgress: after <see cref="LoadCheckSettleS"/> s with something still missing one small line says so (owner
+        /// 2026-12-22: not maximised), refreshed while it is up; a click opens the whole list. The line goes as soon as everything is in, or after
+        /// <see cref="LoadCheckDrivingS"/> s of driving. When all loads in time it never shows: an ALL LOADED
         /// window over the road while driving was only in the way (owner, 2026-12-08). L opens it at any time (stays until closed).
         /// </summary>
         void UpdateLoadCheck(bool loading)
         {
             if (Hud == null) return;
-            if (!loadCheckWired) { loadCheckWired = true; Hud.LoadCheckRetry += RetryLoad; Hud.LoadCheckClosed += () => loadCheckHideAt = -1f; }
+            if (!loadCheckWired) { loadCheckWired = true; Hud.LoadCheckRetry += RetryLoad; Hud.LoadCheckClosed += () => loadCheckHideAt = -1f; Hud.LoadCheckOpened += () => { loadCheckByKey = true; ShowLoadCheck(LoadRows()); }; }
             if (loading) { loadCheckSince = -1f; return; }
             float now = Time.unscaledTime;
             if (!loadCheckAuto)
@@ -2206,13 +2210,18 @@ namespace Rally.Gameplay
                 {
                     loadCheckAuto = true;
                     RallyLog.Info("load check: " + LoadCheck.Text(rows));
-                    if (missing) { loadCheckByKey = false; ShowLoadCheck(rows); }
+                    if (missing) { loadCheckByKey = false; loadCheckDriving = -1f; ShowLoadCheck(rows); }
                     loadCheckHideAt = -1f;
                 }
                 return;
             }
             if (!Hud.LoadCheckVisible) return;
             if (loadCheckHideAt > 0f && now >= loadCheckHideAt) { Hud.HideLoadCheck(); loadCheckHideAt = -1f; return; }
+            if (!loadCheckByKey && flow.Phase == Phase.Racing && car != null && car.State.Speed > 2f)
+            {
+                if (loadCheckDriving < 0f) loadCheckDriving = now;
+                if (now - loadCheckDriving >= LoadCheckDrivingS) { Hud.HideLoadCheck(); return; }
+            }
             if (now >= nextLoadCheck)
             {
                 nextLoadCheck = now + 0.5f;
@@ -2237,8 +2246,8 @@ namespace Rally.Gameplay
                 lines.Add(($"{r.Name} {r.Done}/{r.Total}{(r.Note != null ? " - " + r.Note : "")}", state));
             }
             bool dropped = false; foreach (var d in overlays.Values) if (d.SignsOffRoad > 0) { dropped = true; break; }
-            Hud.ShowLoadCheck(stuck ? "LOAD CHECK - SOME DATA MISSING" : loading ? "LOAD CHECK - STILL LOADING" : "LOAD CHECK - ALL LOADED", lines, stuck || loading || dropped);
-            return !(stuck || loading || dropped);
+            Hud.ShowLoadCheck(stuck ? "LOAD CHECK - SOME DATA MISSING" : loading ? "LOAD CHECK - STILL LOADING" : "LOAD CHECK - ALL LOADED", lines, stuck || loading || dropped, !loadCheckByKey);
+            return !(stuck || loading);   // plates without a road near are a note, nothing to wait for
         }
 
         /// <summary>L: the load check on / off.</summary>

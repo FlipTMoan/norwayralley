@@ -145,6 +145,8 @@ namespace Rally.World
         /// Scatter.compute twin.
         /// </summary>
         public static float InStand(float u) => 0.3f + u * (1.42f - 0.37f * u);
+        /// <summary>Pines and broadleaf trees stand this share of a spruce's height for the same map height (200 000 tree tops in towns from Agder to Finnmark, 2026-12-22).</summary>
+        public const float LowerCrown = 0.83f;
 
         /// <summary>
         /// The mountain shrub belt in one cover cell (Scatter.compute ScatterBelt, line for line): in the road corridor, a clump in
@@ -226,7 +228,7 @@ namespace Rally.World
                         }
                         float scale = (0.75f + Rand((uint)i, (uint)j, 4 + k * 4) * 0.45f) * (0.85f + crown * 0.25f) * scaleMul * Scale;
                         if (hcode > 0 && proto != VegetationSetSO.MountainBirch && proto != VegetationSetSO.Shrub)   // measured canopy height (Scatter.compute twin)
-                            scale = InStand(Rand((uint)i, (uint)j, 4 + k * 4)) * math.clamp(hcode * LandcoverSplat.CanopyStepM / ProtoHeight[proto], 0.15f, 1.8f) * scaleMul * Scale;
+                            scale = InStand(Rand((uint)i, (uint)j, 4 + k * 4)) * (proto == VegetationSetSO.Spruce ? 1f : LowerCrown) * math.clamp(hcode * LandcoverSplat.CanopyStepM / ProtoHeight[proto], 0.15f, 1.8f) * scaleMul * Scale;
                         Out[count++] = new TreeInstance
                         {
                             Pos = new float3(local.x, h, local.y), Scale = scale, Yaw = Rand((uint)i, (uint)j, 5 + k * 4) * 6.2831853f,
