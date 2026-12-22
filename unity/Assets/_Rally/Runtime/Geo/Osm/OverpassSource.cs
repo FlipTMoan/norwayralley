@@ -277,6 +277,9 @@ namespace Rally.Geo
                 // The OSM sights (Geo/Osm/Sights.cs) come from the bundle's poi group only (Overpass is not asked for them); none without it.
                 var objects = await Bundle.SightObjects(LatLonBounds.Of(bounds));
                 if (objects != null) f.Sights = SightParse.From(objects);
+                // Petrol stations, chargers and shops (World/Shops) likewise from the bundle's shop group only; the shops tag their buildings.
+                var shops = await Bundle.ShopObjects(LatLonBounds.Of(bounds));
+                if (shops != null) { f.Shops = ShopParse.From(shops); ShopParse.TagBuildings(f); }
             }
             return f;
         }

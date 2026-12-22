@@ -95,5 +95,47 @@ namespace Rally.Tests.Traffic
                 }
             }
         }
+            [Test]
+        public void LodZeroIsFinerRoundedAndWithinItsBudget()
+        {
+            // Plan §1.4: LOD0 ≤ 1 200 triangles, LOD1 ≤ 350, LOD2 ≤ 40, and each LOD coarser than the one before.
+            foreach (var t in VehicleSheet.All)
+            {
+                var near = VehicleMesh.Near(t); var body = VehicleMesh.Body(t); var far = VehicleMesh.Far(t);
+                try
+                {
+                    int n0 = VehicleMesh.Triangles(near), n1 = VehicleMesh.Triangles(body), n2 = VehicleMesh.Triangles(far);
+                    Assert.LessOrEqual(n0, 1200, t.Id + " LOD0");
+                    Assert.Greater(n0, n1 + 100, t.Id + " LOD0 finer than LOD1");
+                    Assert.Greater(n1, n2, t.Id + " LOD1 finer than LOD2");
+                    var b = near.bounds;
+                    Assert.AreEqual(t.Length, b.size.z, 0.03f, t.Id + " length");
+                    Assert.AreEqual(t.Height, b.max.y, 0.03f, t.Id + " height");
+                    Assert.AreEqual(0f, b.center.z, 0.03f, t.Id + " origin under the middle");
+                    Assert.LessOrEqual(b.size.x, t.Width + 0.25f, t.Id + " width with the mirrors");
+                    Assert.GreaterOrEqual(b.size.x, t.Width, t.Id + " mirrors stand out");
+                    var v = near.vertices; var nn = near.normals; var tri = near.triangles; var col = near.colors;
+                    int glass = 0, smooth = 0;
+                    for (int i = 0; i < tri.Length; i += 3)
+                    {
+                        var c = Vector3.Cross(v[tri[i + 1]] - v[tri[i]], v[tri[i + 2]] - v[tri[i]]);
+                        Assert.Greater(Vector3.Dot(c, nn[tri[i]]), 0f, $"{t.Id} triangle {i / 3} wound against its normal");
+                        if (col[tri[i]].a < 0.5f && col[tri[i]].b - col[tri[i]].r > 0.03f && col[tri[i]].b < 0.2f) glass++;
+                        if (Vector3.Angle(nn[tri[i]], nn[tri[i + 1]]) > 1f) smooth++;
+                    }
+                    Assert.Greater(glass, 8, t.Id + " has windows");
+                    Assert.Greater(smooth, 50, t.Id + " is shaded smooth round the section (vertex normals differ within a face)");
+                }
+                finally { Object.DestroyImmediate(near); Object.DestroyImmediate(body); Object.DestroyImmediate(far); }
+            }
+        }
+
+        [Test]
+        public void LodZeroRangeFollowsThePhoneBudgetAndTheLadder()
+        {
+            Assert.AreEqual(60f, Rally.Gameplay.GameController.TrafficLod0M(false, 0));
+            Assert.AreEqual(30f, Rally.Gameplay.GameController.TrafficLod0M(true, 0), "phone budget");
+            Assert.AreEqual(30f, Rally.Gameplay.GameController.TrafficLod0M(false, (int)Rally.Core.QualityFeature.FullTraffic + 1), "full traffic off");
+        }
     }
 }

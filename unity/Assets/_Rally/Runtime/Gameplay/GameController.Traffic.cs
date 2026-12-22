@@ -25,6 +25,8 @@ namespace Rally.Gameplay
     public sealed partial class GameController
     {
         const float TrafficNetEvery = 3f;
+        /// <summary>Animals within this many metres of the player are obstacles for the traffic (the actors live only near the player).</summary>
+        const float TrafficAnimalReach = 600f;
         TrafficNet trafficNet;
         TrafficSim trafficSim;
         TrafficView trafficView;
@@ -80,6 +82,10 @@ namespace Rally.Gameplay
             return (cap, reach, near, far);
         }
 
+        /// <summary>The LOD0 body range (the rounded body with pillars, wells and mirrors): 60 m (plan §1.4), 30 m on the phone budget or once
+        /// QUALITY turns full traffic off. Pure, for tests.</summary>
+        public static float TrafficLod0M(bool nearBudget, int step) => nearBudget || !QualityLadder.IsOn(QualityFeature.FullTraffic, step) ? 30f : 60f;
+
         TrafficLevel TrafficWanted()
         {
             string query = BrowserDom.UrlParams();
@@ -106,6 +112,7 @@ namespace Rally.Gameplay
             var lim = TrafficLimits(trafficLevel, world != null && world.Scheduler.Budget < 1f, QualityLadder.Current);
             trafficSim.Cap = lim.cap; trafficSim.Reach = lim.reach;
             trafficView.NearM = lim.nearM; trafficView.FarM = lim.farM;
+            trafficView.Lod0M = math.min(TrafficLod0M(world != null && world.Scheduler.Budget < 1f, QualityLadder.Current), lim.nearM);
             // The lane graph: rebuilt in slices when the roads changed; the old one serves meanwhile.
             if (trafficBuild == null && trafficNet.Stale(roads) && Time.unscaledTime - trafficNetAt > TrafficNetEvery)
             {
@@ -130,8 +137,20 @@ namespace Rally.Gameplay
             // Friends' cars (ghosts) are leaders and obstacles too (plan §3.4), never contacts: a friend is not driven through.
             if (session != null && !session.Closed && Ghosts != null) Ghosts.Shown(trafficGhosts); else trafficGhosts.Clear();
             AddGhostObstacles(trafficGhosts, trafficGhostsWas, dt, trafficObstacles);
+            // Animals in the road (plan P2): leaders, so the traffic stops for a moose in its lane; never a contact (only the player is one).
+            if (actors != null)
+                foreach (var animal in actors.Live)
+                {
+                    var u = FloatingOrigin.ToUtm(animal.Pos);
+                    var ap = new double2(u.E, u.N);
+                    if (math.distancesq(ap, new double2(me.E, me.N)) > TrafficAnimalReach * TrafficAnimalReach) continue;
+                    trafficObstacles.Add(new TrafficObstacle { Position = ap, Forward = new double2(0, 1), HalfLength = 1.3f, HalfWidth = 1.3f, Mass = 400f });
+                }
             var hour = Sky != null ? (float)OsloTime.ToLocal(Sky.Utc).TimeOfDay.TotalHours : 12f;
             trafficSim.Density = TrafficSim.HourFactor(hour);
+            // The signals the AI obeys (plan P2): the plants within the ring, on the signals' own clock.
+            trafficSim.Plants.Clear();
+            if (trafficSignals != null) { trafficSignals.PlantsNear(new double2(me.E, me.N), trafficSim.SpawnRadius + 200f, trafficSim.Plants); trafficSim.SignalTime = trafficSignals.Clock(); }
             trafficSim.Step(math.min(dt, 0.05f), new double2(me.E, me.N), view, trafficObstacles);
             foreach (var hit in trafficSim.Hits)
             {

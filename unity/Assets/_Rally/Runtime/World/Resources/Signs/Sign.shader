@@ -1,5 +1,6 @@
 // Road sign plates and posts (World/Signs/SignMesh). Vertex colour alpha 1: the face from the sign atlas (_BaseMap, sRGB,
 // mip-mapped, anisotropic); alpha 0: the vertex colour (galvanised post, aluminium back and rim, brackets).
+// Alpha 0.75 (World/Shops: shop names, a station's pylon and canopy band): a face lit from inside, glowing as windows do after dark.
 // Faces are retroreflective sheeting: a bright lobe back towards the light (the sun behind the viewer lights them up,
 // as headlights do at night) and a little self-light so they read in shade. Metal gets a soft specular. A faint
 // world-space noise keeps every plate from looking factory new. WebGL 2 / WebGPU, target 3.5, one SubShader.
@@ -19,6 +20,7 @@ Shader "Rally/Sign"
     float _Retro, _SelfLight;
     CBUFFER_END
     float _SceneDark;   // global from SkyAndTime: 0 day … ~0.9 night; the sheeting's self-light is daylight it catches
+    float _WindowLights;   // global from SkyAndTime: the share of windows lit (Core/WindowLights); lit signs follow it
     TEXTURE2D(_BaseMap); SAMPLER(sampler_BaseMap);
     struct Attributes { float4 positionOS : POSITION; float3 normalOS : NORMAL; float4 color : COLOR; float2 uv : TEXCOORD0; };
     struct Varyings { float4 positionCS : SV_POSITION; float3 positionWS : TEXCOORD0; float3 normalWS : TEXCOORD1; float2 uv : TEXCOORD2; float4 color : TEXCOORD3; };
@@ -81,6 +83,7 @@ Shader "Rally/Sign"
                     // retroreflection: light returns towards its source, so it is seen when the viewer is near the light's direction
                     float retro = pow(saturate(dot(V, light.direction)), 6) * saturate(dot(n, V) * 2);
                     color += albedo * (light.color * retro * _Retro * shadow + _SelfLight * (1 - _SceneDark));
+                    if (i.color.a < 0.9) color += albedo * saturate(_WindowLights * 1.6) * (i.color.a < 0.8 ? 1.1 : 0.25);   // 0.85: a closed shop, dimly lit   // a lit shop sign or canopy band
                 }
                 else
                 {

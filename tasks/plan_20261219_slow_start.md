@@ -70,3 +70,44 @@ Causes found:
 Unknown: the phone's own numbers (no phone here); whether the live bundle has manifest.bin (the local one does not); how much the
 camera rest gives on a real GPU. The WebGPU fallback: Unity's loader starts WebGL 2 when `requestAdapter()` gives none (the diagnostics
 now note it); "Android 10; K" is Chrome's frozen UA, so the phone's Android version is unknown. ProjectSettings untouched.
+
+## P2 (2026-12-21 evening): slow devices start sooner
+
+Owner 2026-12-21: on slow devices start sooner — a shorter start buffer, the car's speed capped until the road ahead is loaded
+(lifted as loading catches up, said plainly on the HUD); the start point and route identical on every device. Also (data delivery
+"Start buffer without dtm1"): the 1 m terrain need not hold the start, it fades in after.
+
+"Slow device" = DETAIL RANGE NEAR (iPhone / iPad / Android, a start that died, SETTINGS, `&detail=near` / `&budget=phone`). There
+is no separate device score at load time (the AUTO ladder measures frame time only while driving).
+
+- [x] Baseline: NEAR start (`seed=beef;68.0915,13.229&detail=near`), headless Chrome, CPU ×4, 9 Mbit/s, the live build.
+- [x] StartBuffer.Slow: NEAR waits for the lead at `SlowStartSpeed` (60 km/h), at most `SlowMaxBuffer` (1 km), never more than
+      the full buffer. Same route, same start pin, same tiles around the car.
+- [x] 2026-12-22: the short buffer cut to `SlowBuffer` = 300 m (1 km waited out the timeout 450 m from a tile edge).
+- [x] StartBuffer.EarlyCap: on a NEAR start, until the full buffer is ready (or the line, or nothing more is loading), the car is
+      held to the speed the ready road allows (the lead model inverted), at least `SlowStartSpeed`; under the governor's cap
+      too. HUD: "ROAD AHEAD LOADING - MAX 60 KM/H" (not a car fault); the stage clock slows like the governor's.
+- [x] dtm1 after the start (every device): while the start waits, only 1 m tiles within `StartFineRadius` (150 m) of the pin
+      are fetched (TileScheduler.FineHold); the rest are created once the car is placed and fade in (FineFadeSeconds).
+- [x] EditMode tests: buffer by budget, cap lifts when loaded ahead, same start for NEAR / FULL links, FineHold.
+- [x] Help, unity/README, ARCHITECTURE, CHANGES.
+- [x] Browser check before/after (see review): no faster start measured in Oslo; the early cap seen working.
+
+### Review P2 (2026-12-21 21:00 UTC)
+
+Setup: headless Chrome on the GPU, `?gl=webgl2&drive=59.9139,10.7522&detail=near` (Oslo free drive, NEAR), CPU ×4, 9 Mbit/s,
+70 ms, cold profile, the local bundle; START → car placed (`stream: start buffer met / starting after N s`, from START).
+Baseline = work/rel3's build (the release candidate, the same base); the first three were on the live build (dbd8810).
+
+| Run | START → car | requests / MB at the start | note |
+|---|---|---|---|
+| live dbd8810 ×3 (Unity idle) | 200.9, 129.3, 118.9 s | 57 / 16.1 | idle path, 2550 of 3000 m |
+| rel3 ×2 (Unity busy) | 143.2 s; > 195 s (run ended first) | 57 / 16.1 | the free start waited 60 s for a nearer road |
+| this change ×3 (Unity busy) | 145.1, 224.3 (120 s timeout), 146.3 s | 49 / 11.6 | 2 × 1 km met at 2550 m; once only 450 m ready |
+
+Reading: no start-time gain measurable on this machine. The Oslo start is bound by building the 4 start-area tiles (CPU) and
+the free start's road search; ready road comes a 2 km tile at a time, so 1 km is met only when the same tiles the full buffer
+needed are done (the 5–12 s idle wait is saved, within the noise). The 1 m hold works: −8 requests, −4.5 MB (−28 %) before the
+start. The early cap works: `ROAD AHEAD LOADING - MAX 60 KM/H` on the HUD (after_osl3), lifted 19–99 s after the start. One run
+(450 m to the next tile edge) waited the full 120 s for 1 km: a short buffer of ~300 m (the lead margin) would start there — left
+for the owner; it needs a build and a check. Not checked on a real phone.

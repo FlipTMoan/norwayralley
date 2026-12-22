@@ -109,6 +109,8 @@ namespace Rally.Geo
         /// <summary>Outdoor sports areas and floodlight masts (bundle layer osms, 2026-12-17; World/Sports); empty without it.</summary>
         public List<SportArea> Sports = new List<SportArea>();
         public List<Floodlight> Floodlights = new List<Floodlight>();
+        /// <summary>Petrol stations, EV chargers and shops of the bundle's <c>shop</c> group (bake_shops.py, 2026-12-21; World/Shops); empty without it.</summary>
+        public List<ShopPlace> Shops = new List<ShopPlace>();
     }
 
     public interface IFeatureSource

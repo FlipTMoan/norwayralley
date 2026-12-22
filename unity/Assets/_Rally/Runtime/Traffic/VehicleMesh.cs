@@ -13,7 +13,8 @@ namespace Rally.Traffic
     /// <summary>
     /// Procedural low-poly traffic bodies from <see cref="VehicleSheet"/> rows (plan_20261212_traffic §1.4): a side profile lofted through
     /// stations (nose, bonnet, windscreen base, roof, tail by <see cref="TailKind"/>) × an eight-point cross-section with a rounded sill and a
-    /// tumblehome over the belt line; flat shaded. Vertex colour: rgb the part colour, a = 1 where the per-instance paint multiplies it (the
+    /// tumblehome over the belt line; flat shaded (LOD1). LOD0 (<see cref="Near"/>) adds stations and section points, smooth shading, pillars,
+    /// wheel wells and mirrors. Vertex colour: rgb the part colour, a = 1 where the per-instance paint multiplies it (the
     /// body), 0 for glass, trim, lamps and plates. TEXCOORD0.x is the <see cref="LampChannel"/>. Wheels are one shared mesh drawn per wheel.
     /// No badges, no copied grilles: the silhouette and the lamp signature carry the type.
     /// </summary>
@@ -41,6 +42,20 @@ namespace Rally.Traffic
                 int i = V.Count;
                 V.Add(a); V.Add(b); V.Add(c); V.Add(d);
                 for (int k = 0; k < 4; k++) { N.Add(n); C.Add(col); U.Add(new Vector2(lamp, 0)); }
+                T.Add(i); T.Add(i + 1); T.Add(i + 2); T.Add(i); T.Add(i + 2); T.Add(i + 3);
+            }
+
+            /// <summary>A quad a-b-c-d with its own vertex normals (smooth shading across a section), wound to face along <paramref name="outward"/>.</summary>
+            public void Smooth(Vector3 a, Vector3 b, Vector3 c, Vector3 d, Vector3 na, Vector3 nb, Vector3 nc, Vector3 nd, Vector3 outward, Color col)
+            {
+                var n = Vector3.Cross(b - a, d - a);
+                if (n.sqrMagnitude < 1e-12f) n = Vector3.Cross(c - b, d - b);
+                if (n.sqrMagnitude < 1e-12f) return;
+                if (Vector3.Dot(n, outward) < 0) { (b, d) = (d, b); (nb, nd) = (nd, nb); }
+                int i = V.Count;
+                V.Add(a); V.Add(b); V.Add(c); V.Add(d);
+                N.Add(na); N.Add(nb); N.Add(nc); N.Add(nd);
+                for (int k = 0; k < 4; k++) { C.Add(col); U.Add(Vector2.zero); }
                 T.Add(i); T.Add(i + 1); T.Add(i + 2); T.Add(i); T.Add(i + 2); T.Add(i + 3);
             }
 
@@ -158,14 +173,14 @@ namespace Rally.Traffic
             }
             b.Fan(sec[0], Vector3.forward, Paint);
             b.Fan(sec[n - 1], Vector3.back, Paint);
-            FrontDetail(b, t, sec[0], prof[0].x);
-            RearDetail(b, t, sec[n - 1], prof[n - 1].x);
+            FrontDetail(b, t, sec[0][5].x, sec[0][4].y, sec[0][0].y, prof[0].x);
+            RearDetail(b, t, sec[n - 1][5].x, sec[n - 1][4].y, sec[n - 1][0].y, prof[n - 1].x);
             return b.Mesh(t.Id + "_body");
         }
 
-        static void FrontDetail(Builder b, VehicleType t, Vector3[] nose, float z)
+        static void FrontDetail(Builder b, VehicleType t, float w, float top, float sill, float z)
         {
-            float zf = z + 0.006f, w = nose[5].x, top = nose[4].y, sill = nose[0].y;
+            float zf = z + 0.006f;
             float lampY = top - 0.12f;
             if (t.LightBar)
                 b.Face(new Vector3(-w + 0.06f, lampY - 0.035f, zf), new Vector3(w - 0.06f, lampY - 0.035f, zf), new Vector3(w - 0.06f, lampY + 0.035f, zf), new Vector3(-w + 0.06f, lampY + 0.035f, zf), Vector3.forward, HeadLens, LampChannel.Head);
@@ -184,9 +199,9 @@ namespace Rally.Traffic
             Plate(b, (sill + 0.08f + gy0) * 0.5f + 0.02f, zf + 0.002f, 1f);
         }
 
-        static void RearDetail(Builder b, VehicleType t, Vector3[] tail, float z)
+        static void RearDetail(Builder b, VehicleType t, float w, float top, float sill, float z)
         {
-            float zr = z - 0.006f, w = tail[5].x, top = tail[4].y, sill = tail[0].y;
+            float zr = z - 0.006f;
             bool box = t.Tail == TailKind.Box;
             float lampY = box ? sill + 0.75f : top - 0.12f;
             if (t.LightBar)
@@ -216,6 +231,148 @@ namespace Rally.Traffic
             b.Face(new Vector3(-hw, y - hh, z), new Vector3(hw, y - hh, z), new Vector3(hw, y + hh, z), new Vector3(-hw, y + hh, z), n, PlateWhite);
             float xl = facing > 0 ? -hw : hw, xb = facing > 0 ? -hw + 0.045f : hw - 0.045f;
             b.Face(new Vector3(xl, y - hh, z + facing * 0.001f), new Vector3(xb, y - hh, z + facing * 0.001f), new Vector3(xb, y + hh, z + facing * 0.001f), new Vector3(xl, y + hh, z + facing * 0.001f), n, new Color(0.05f, 0.15f, 0.55f, 0));
+        }
+
+        /// <summary>
+        /// The LOD0 profile (closer than <see cref="TrafficView.Lod0M"/>): the LOD1 stations plus a rounded nose (four stations), a bonnet crown
+        /// and a B-pillar pair (<paramref name="pillar"/>: the span between them is painted, the front doors' glass ends there).
+        /// </summary>
+        public static List<float2> FineProfile(VehicleType t, out int screenSpan, out int roofLast, out int glassEnd, out int pillar)
+        {
+            float zf = t.Length * 0.5f, belt = t.BonnetHeight, h = t.Height, bl = t.BonnetLength;
+            var p = new List<float2>
+            {
+                new float2(zf, belt - 0.26f),
+                new float2(zf - 0.05f, belt - 0.14f),
+                new float2(zf - 0.16f, belt - 0.06f),
+                new float2(zf - bl * 0.55f, belt - 0.015f),
+                new float2(zf - bl, belt),
+            };
+            screenSpan = p.Count - 1;
+            float zR0 = zf - bl - t.ScreenRun, zR1 = zR0 - t.RoofLength;
+            float zb = zR0 - (t.Tail == TailKind.Box ? 0.55f : math.min(t.RoofLength * 0.48f, 1.05f));
+            p.Add(new float2(zR0, h - 0.01f));
+            pillar = p.Count;
+            p.Add(new float2(zb + 0.05f, h));
+            p.Add(new float2(zb - 0.05f, h));
+            p.Add(new float2(zR1, h - 0.03f));
+            roofLast = p.Count - 1;
+            // The tail as LOD1 (same stations from the roof's end back).
+            var coarse = Profile(t, out _, out _, out int cRoofLast, out int cGlassEnd);
+            glassEnd = roofLast + (cGlassEnd - cRoofLast);
+            for (int i = cRoofLast + 1; i < coarse.Count; i++) p.Add(coarse[i]);
+            return p;
+        }
+
+        /// <summary>
+        /// LOD0 (≤ 1 200 triangles, plan §1.4): the body lofted through <see cref="FineProfile"/> × a twelve-point section (rounded sill, widest at
+        /// the door, a crease at the belt line, rounded roof edges), shaded smooth round the section; glass with A-, B- and C-pillars in paint;
+        /// dark wheel wells round the wheels, door mirrors, and the LOD1 lamps and plates.
+        /// </summary>
+        public static Mesh Near(VehicleType t)
+        {
+            var b = new Builder();
+            var prof = FineProfile(t, out int screen, out int roofLast, out int glassEnd, out int pillar);
+            float w = t.Width * 0.5f, sill = t.Clearance + 0.05f, belt = t.BonnetHeight;
+            bool van = t.Tail == TailKind.Box, clad = van || t.Tail == TailKind.Bed || t.Clearance >= 0.17f;
+            float tumble = van ? 0.06f : 0.16f;
+            int n = prof.Count;
+            const int P = 12;
+            var sec = new Vector3[n][];
+            var vn = new Vector3[n][];     // smooth section normals per point
+            var en = new Vector3[n][];     // each edge's own section normal
+            var crease = new bool[n];
+            for (int i = 0; i < n; i++)
+            {
+                float z = prof[i].x, top = prof[i].y;
+                bool cabin = top > belt + 0.08f;
+                crease[i] = cabin;
+                float yb = cabin ? belt : top - 0.08f;
+                float taper = i == 0 ? 0.92f : i == 1 ? 0.97f : i == n - 1 ? 0.96f : 1f;
+                var r = new Vector2[6];
+                r[0] = new Vector2(w - 0.07f, sill);
+                r[1] = new Vector2(w - 0.01f, sill + 0.10f);
+                r[2] = new Vector2(w, math.lerp(sill + 0.10f, yb, 0.45f));
+                r[3] = new Vector2(w - 0.02f, yb);
+                if (cabin) { float wt = w - tumble; r[4] = new Vector2(wt, top - 0.07f); r[5] = new Vector2(wt - 0.13f, top); }
+                else { r[4] = new Vector2(w - 0.12f, top - 0.02f); r[5] = new Vector2(w * 0.45f, top); }
+                var s = sec[i] = new Vector3[P];
+                for (int k = 0; k < 6; k++)
+                {
+                    s[k] = new Vector3(-r[k].x * taper, r[k].y, z);
+                    s[P - 1 - k] = new Vector3(r[k].x * taper, r[k].y, z);
+                }
+                float cy = (sill + top) * 0.5f;
+                var e = en[i] = new Vector3[P - 1];
+                for (int k = 0; k + 1 < P; k++)
+                {
+                    var d = s[k + 1] - s[k];
+                    var nn = new Vector3(d.y, -d.x, 0).normalized;
+                    var mid = (s[k] + s[k + 1]) * 0.5f;
+                    if (Vector3.Dot(nn, new Vector3(mid.x, mid.y - cy, 0)) < 0) nn = -nn;
+                    e[k] = nn;
+                }
+                var v = vn[i] = new Vector3[P];
+                v[0] = e[0]; v[P - 1] = e[P - 2];
+                for (int k = 1; k + 1 < P; k++) v[k] = (e[k - 1] + e[k]).normalized;
+            }
+            for (int i = 0; i + 1 < n; i++)
+            {
+                var a = sec[i]; var c = sec[i + 1];
+                bool cabinSpan = i >= screen && i < glassEnd && i != pillar && !(van && i > pillar);
+                bool screenSpan = i == screen, rearSpan = i >= roofLast && i < glassEnd;
+                if (Mathf.Abs(c[0].z - a[0].z) < 1e-5f) continue;
+                for (int e = 0; e + 1 < P; e++)
+                {
+                    Color col = Paint;
+                    if ((e == 3 || e == 7) && cabinSpan) col = Glass;                    // side windows
+                    if (e == 5 && (screenSpan || rearSpan)) col = Glass;                 // windscreen, rear window (pillars either side in paint)
+                    if ((e == 0 || e == 10) && clad) col = Trim;
+                    // The face's slope along the body (its normal's z), with the section's smooth normal across.
+                    var fn = Vector3.Cross(c[e] - a[e], a[e + 1] - a[e]);
+                    var mid = (a[e] + a[e + 1] + c[e] + c[e + 1]) * 0.25f;
+                    var outward = new Vector3(mid.x, mid.y - (sill + belt) * 0.5f, 0);
+                    if (e == 5) outward = Vector3.up;
+                    if (Vector3.Dot(fn, outward) < 0) fn = -fn;
+                    fn.Normalize();
+                    Vector3 N(int st, int k)
+                    {
+                        var sn = (crease[st] && (k == 3 || k == 8)) ? en[st][e] : vn[st][k];
+                        float xy = Mathf.Sqrt(Mathf.Max(0f, 1f - fn.z * fn.z));
+                        return (new Vector3(sn.x, sn.y, 0) * xy + new Vector3(0, 0, fn.z)).normalized;
+                    }
+                    b.Smooth(a[e], a[e + 1], c[e + 1], c[e], N(i, e), N(i, e + 1), N(i + 1, e + 1), N(i + 1, e), outward, col);
+                }
+                b.Face(a[P - 1], a[0], c[0], c[P - 1], Vector3.down, Trim);
+            }
+            b.Fan(sec[0], Vector3.forward, Paint);
+            b.Fan(sec[n - 1], Vector3.back, Paint);
+            FrontDetail(b, t, sec[0][P - 4].x, sec[0][P - 6].y, sec[0][0].y, prof[0].x);
+            RearDetail(b, t, sec[n - 1][P - 4].x, sec[n - 1][P - 6].y, sec[n - 1][0].y, prof[n - 1].x);
+            // Dark wheel wells round each wheel (the tyre stands 3 cm proud of them), so the wheels read as sitting in arches.
+            var centres = new Vector3[4];
+            Wheels(t, centres, out var ws);
+            foreach (var wc in centres)
+            {
+                float side = Mathf.Sign(wc.x), rr = ws.y + 0.06f, x = side * (w + 0.006f);
+                var well = new Vector3[10];
+                well[0] = new Vector3(x, sill, wc.z + rr);
+                for (int k = 0; k < 8; k++) { float ang = math.PI * k / 7f; well[k + 1] = new Vector3(x, wc.y + rr * math.sin(ang), wc.z + rr * math.cos(ang)); }
+                well[9] = new Vector3(x, sill, wc.z - rr);
+                b.Fan(well, new Vector3(side, 0, 0), Trim);
+            }
+            // Door mirrors at the windscreen's base.
+            float zm = t.Length * 0.5f - t.BonnetLength - 0.15f, ym = belt + 0.06f;
+            foreach (float s in new[] { -1f, 1f })
+            {
+                float x0 = s * (w - 0.10f), x1 = s * (w + 0.11f), y0 = ym, y1 = ym + 0.11f, z0 = zm - 0.05f, z1 = zm + 0.03f;
+                b.Face(new Vector3(x0, y0, z1), new Vector3(x1, y0, z1), new Vector3(x1, y1, z1), new Vector3(x0, y1, z1), Vector3.forward, Paint);
+                b.Face(new Vector3(x0, y0, z0), new Vector3(x1, y0, z0), new Vector3(x1, y1, z0), new Vector3(x0, y1, z0), Vector3.back, Trim);
+                b.Face(new Vector3(x1, y0, z0), new Vector3(x1, y0, z1), new Vector3(x1, y1, z1), new Vector3(x1, y1, z0), new Vector3(s, 0, 0), Paint);
+                b.Face(new Vector3(x0, y1, z0), new Vector3(x1, y1, z0), new Vector3(x1, y1, z1), new Vector3(x0, y1, z1), Vector3.up, Paint);
+                b.Face(new Vector3(x0, y0, z0), new Vector3(x1, y0, z0), new Vector3(x1, y0, z1), new Vector3(x0, y0, z1), Vector3.down, Trim);
+            }
+            return b.Mesh(t.Id + "_near");
         }
 
         /// <summary>LOD2 (300–1000 m): a box of the body's size with the lamp quads, ≤ 40 triangles.</summary>

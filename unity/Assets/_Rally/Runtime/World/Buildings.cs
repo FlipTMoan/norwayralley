@@ -52,6 +52,9 @@ namespace Rally.World
         /// <summary>The tile's landmarks (<see cref="Buildings.LandmarkMeshes"/>, plan_20261214_landmarks): their own LODs, not in <see cref="Mesh"/>.</summary>
         public readonly List<StaveChurchPiece> Landmarks = new List<StaveChurchPiece>();
 
+        /// <summary>The name signs of the mapped shops on this tile's shopfronts (<see cref="Buildings.AddShopSign"/>; World/Shops draws them).</summary>
+        public readonly List<ShopFrontSign> ShopSigns = new List<ShopFrontSign>();
+
         /// <summary>The meshes made in code (not freed with their GameObject).</summary>
         public void DestroyMeshes()
         {
@@ -382,6 +385,9 @@ namespace Rally.World
                     fuv.Add(new float2(0, y0 - h)); fuv.Add(new float2(len, y0 - h)); fuv.Add(new float2(len, top - h)); fuv.Add(new float2(0, top - h));
                     b.Face(face, fuv, new float3(outward.x, 0, outward.y), wall, scratch2, scratchTris);
                 }
+                // A mapped shop's name sign (World/Shops, plan_20261221_shops_fuel): on the shopfront's fascia of the wall facing the nearest road.
+                if (use == FacadeUse.ShopFront && Facade.MappedShop(poly.Tags))
+                    AddShopSign(set, poly, ring, origin, roads, h, eaves + lip, storey);
                 float maxRise = 0;
                 undersides.Clear();
                 int chimneyPart = -1; float chimneyArea = 0;

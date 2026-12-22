@@ -20,6 +20,9 @@ namespace Rally.World
         /// <summary>Rally/House's spacing of an office's ribbon window bays (m).</summary>
         public const float OfficeBayM = 1.5f;
 
+        /// <summary>The building holds a mapped shop with a name (its <c>rally:shops</c> tag).</summary>
+        public static bool MappedShop(Dictionary<string, string> tags) => tags != null && tags.TryGetValue(Rally.Geo.ShopParse.ShopTag, out var v) && !string.IsNullOrEmpty(v);
+
         static readonly HashSet<string> ShopBuildings = new HashSet<string> { "retail", "commercial", "supermarket", "kiosk" };
 
         /// <summary>
@@ -28,6 +31,10 @@ namespace Rally.World
         /// </summary>
         public static FacadeUse For(HouseKind kind, HouseEra era, Dictionary<string, string> tags, float eavesM, long osmId)
         {
+            // A shop mapped in OSM (Geo ShopParse.TagBuildings, plan_20261221_shops_fuel) is a shopfront first, over the register's type:
+            // a shop in a house, a terrace or a farmhouse too, when its ground storey is tall enough for one.
+            if (Rule && MappedShop(tags) && eavesM >= ShopEavesM && kind != HouseKind.Barn && kind != HouseKind.Cabin && kind != HouseKind.Shed && kind != HouseKind.Church)
+                return FacadeUse.ShopFront;
             if (!Rule || (kind != HouseKind.SmallApartments && kind != HouseKind.LargeApartments && kind != HouseKind.Commercial)) return FacadeUse.Plain;
             var t = BuildingType.Of(tags);
             string b = tags != null && tags.TryGetValue("building", out var bv) ? bv.ToLowerInvariant() : "yes";

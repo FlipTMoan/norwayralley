@@ -98,6 +98,13 @@ namespace Rally.World
         public float Budget { get; set; } = 1f;
 
         /// <summary>
+        /// Fine (1 m) tiles farther than this from the focus are not created (m, +∞: no hold). The start sets it while it waits so
+        /// the 1 m terrain does not hold up the start: fine tiles go before coarse ones in <see cref="TryDequeue"/>, and the route's
+        /// 16–32 of them came before the road ahead's coarse tiles (GameController.StartFineRadius). Lifted, they load and fade in.
+        /// </summary>
+        public float FineHold { get; set; } = float.PositiveInfinity;
+
+        /// <summary>
         /// Ready tiles are dropped beyond this distance from the car. It must exceed both rings, otherwise a tile
         /// that the lead ring wants (up to LeadDistance + LoadRadius = 7.2 km ahead) is dropped and fetched again
         /// every frame; stream.js used KEEP 5300 m, which thrashes like that at high speed.
@@ -305,6 +312,7 @@ namespace Rally.World
             {
                 var key = wanted[i].Key;
                 if (tiles.TryGetValue(key, out var e)) { if (e.State == TileState.Queued) e.Priority = wanted[i].Value; continue; }
+                if (key.RectDistance(focus) > FineHold) continue;   // the start: only the car's ground at 1 m
                 Create(key, wanted[i].Value);
                 live++;
             }

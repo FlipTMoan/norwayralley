@@ -1,5 +1,7 @@
 using System.Collections.Generic;
 using Rally.Core;
+using Rally.Roads;
+using Rally.World;
 using Unity.Mathematics;
 
 namespace Rally.Traffic
@@ -100,6 +102,27 @@ namespace Rally.Traffic
         public const float JunctionReach = 12f, JunctionClear = 8f, StopShort = 4f;
         /// <summary>Vehicles per km and direction at noon by class 0–4 (plan §3.2, from the default ÅDT).</summary>
         public static readonly float[] KPerKm = { 4f, 1.5f, 0.6f, 0.25f, 0.06f };
+        /// <summary>
+        /// The signal plants near the player and their clock (plan P2, signals): the caller fills them each frame. A vehicle stops at a stop line of
+        /// its direction ahead while the line's group must stop (red, red+amber, a dark plant's red flash; <see cref="SignalCycle.MustStop"/> with
+        /// no grace) and at amber when it can still stop at its comfortable rate; past the line it carries on.
+        /// </summary>
+        public readonly List<TrafficPlant> Plants = new List<TrafficPlant>();
+        public double SignalTime;
+        /// <summary>Stop lines farther ahead than this (m) are not looked at; the front stops this far short of the line.</summary>
+        public const float SignalLook = 120f, SignalShort = 1f;
+
+        /// <summary>Town streets carry this many times the class density (plan §3.2).</summary>
+        public const float TownFactor = 3f;
+
+        /// <summary>
+        /// A town street (plan §3.2): a posted OSM limit of 50 km/h or less off the trunk roads. In Norway 50 is the built-up default and lower limits
+        /// are town and residential streets; rural roads mostly carry no OSM limit (or 60–80), so they keep the class density.
+        /// </summary>
+        public static bool TownStreet(RoadLink l) => l.Kmh > 0 && l.Kmh <= 50 && l.RoadClass >= 1;
+
+        /// <summary>Vehicles per km and direction at noon on a link (all its lanes): the class table, ×<see cref="TownFactor"/> on town streets.</summary>
+        public static float KOf(RoadLink l) => KPerKm[math.min((int)l.RoadClass, 4)] * (TownStreet(l) ? TownFactor : 1f);
 
         readonly Dictionary<long, (int owner, int inLane, int outLane, int count)> boxes = new Dictionary<long, (int, int, int, int)>();
         readonly List<int> ring = new List<int>();
@@ -253,7 +276,7 @@ namespace Rally.Traffic
                 var l = Net.Lanes[j];
                 double d = math.distance(l.Mid, player);
                 if (d > reach + l.Length * 0.5f) continue;
-                float k = KPerKm[math.min((int)l.Link.RoadClass, 4)] / TrafficNet.LanesOf(l.Link) * Density;
+                float k = KOf(l.Link) / TrafficNet.LanesOf(l.Link) * Density;
                 float w = k * l.Length / 1000f;
                 target += w;
                 bins[math.min((int)(d / BinM), bins.Length - 1)] += w;
@@ -445,12 +468,18 @@ namespace Rally.Traffic
                 else if (c.Next >= 0 && o.Lane == c.Next) g = toEnd + o.S - half;
                 if (g < gap) { gap = g; dv = c.V - o.V; }
             }
+            // A signal that says stop: a standing leader at its stop line; a vehicle waiting at it neither holds nor asks for the node's box
+            // (the crossing traffic has green through it).
+            float red = Plants.Count > 0 ? SignalGap(i, type.Length, b) : float.PositiveInfinity;
+            if (red < gap) { gap = red; dv = c.V; }
+            bool waits = red < float.PositiveInfinity && red < toEnd;
+            if (waits && c.HeldNode == l.Link.To) ReleaseBox(i);
             if (c.Next == -2)
             {
                 float g = toEnd - type.Length * 0.5f;   // the front stops s0 short of the road's end
                 if (g < gap) { gap = g; dv = c.V; }
             }
-            else if (c.Next >= 0 && first && toEnd < BoxReach(c.V, type.Length) && !TakeBox(i, l.Link.To, c.Lane, c.Next))
+            else if (!waits && c.Next >= 0 && first && toEnd < BoxReach(c.V, type.Length) && !TakeBox(i, l.Link.To, c.Lane, c.Next))
             {
                 // The box is another path's: stop short of the node. Asked for from where a firm stop (4 m/s²) still makes the line, and only by
                 // the first vehicle in line (a vehicle behind a leader with another path would hold the box its leader waits for).
@@ -473,6 +502,35 @@ namespace Rally.Traffic
             }
             c.A = Idm.Accel(c.V, v0, gap, dv, type.AccelMax, b, 2f, c.Headway, Idm.EmergencyCar);
             if (c.Next == -2 && c.V < 0.1f && toEnd < type.Length * 0.5f + 4f) c.State = CarState.Parked;
+        }
+
+        /// <summary>
+        /// The gap (m, front bumper to <see cref="SignalShort"/> before the line) to the nearest stop line ahead of vehicle <paramref name="i"/> that says
+        /// stop for it now; +∞ when none. Amber stops only a vehicle that still can at <paramref name="decel"/> (else it clears on amber).
+        /// </summary>
+        public float SignalGap(int i, float length, float decel)
+        {
+            ref var c = ref Cars[i];
+            Pose(i, out var p, out var t, out _);
+            float best = float.PositiveInfinity;
+            foreach (var plant in Plants)
+            {
+                if (math.distancesq(plant.Centre, p) > (SignalLook + 60.0) * (SignalLook + 60.0)) continue;
+                foreach (var line in plant.Lines)
+                {
+                    if (math.dot(t, line.Dir) < 0.7) continue;
+                    double ahead = math.dot(line.Point - p, line.Dir);
+                    float front = (float)ahead - length * 0.5f;
+                    if (front < 0f || ahead > SignalLook) continue;   // the nose is over the line: committed
+                    var at = p + line.Dir * ahead;
+                    if (math.abs(math.dot(at - line.Point, new double2(-line.Dir.y, line.Dir.x))) > line.Half) continue;
+                    bool stop = SignalCycle.MustStop(plant, line.Group, SignalTime, 0);
+                    if (!stop && plant.Kind == PlantKind.Cycle && SignalCycle.Vehicle(plant.Offset, line.Group, SignalTime) == SignalState.Amber)
+                        stop = front - SignalShort > c.V * c.V / (2f * decel);
+                    if (stop) best = math.min(best, math.max(front - SignalShort, 0f));
+                }
+            }
+            return best;
         }
 
         void Move(int i, float dt)

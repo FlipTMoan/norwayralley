@@ -111,7 +111,7 @@ def stamps(out):
     """
     import hashlib
     out_stamps = {}
-    for folder in ("nvdb", "osm", "roads", "poi", "dem", "far", "farice", "farwater", "wildlife", "dict", "global"):
+    for folder in ("nvdb", "osm", "roads", "poi", "shop", "dem", "far", "farice", "farwater", "wildlife", "dict", "global"):
         files = sorted(glob.glob(os.path.join(out, folder, "*.*")))
         if not files:
             continue
@@ -125,12 +125,12 @@ def stamps(out):
 
 
 def write_tables(out, groups):
-    """dict/<table>.gtsd: the dictionaries of each group's layers in one table per group (nvdb, osm, roads, poi; the rest, e.g. the
+    """dict/<table>.gtsd: the dictionaries of each group's layers in one table per group (nvdb, osm, roads, poi, shop; the rest, e.g. the
     global file's nvdb777 / nvdb770, in "global"), so a start fetches 3-5 tables instead of ~22 JSON files. The manifest's "dicts"."""
     names = sorted(os.path.basename(f)[:-5] for f in glob.glob(os.path.join(out, "dict", "*.json")))
     tables = {}
     for name in names:
-        table = next((g for g in ("nvdb", "osm", "roads", "poi") if name in groups.get(g, {}).get("layers", [])), "global")
+        table = next((g for g in ("nvdb", "osm", "roads", "poi", "shop") if name in groups.get(g, {}).get("layers", [])), "global")
         tables.setdefault(table, []).append(name)
     for f in glob.glob(os.path.join(out, "dict", "*.gtsd")):
         os.remove(f)
@@ -165,7 +165,7 @@ def tables_only(out):
 
 def manifest(raw, out):
     groups = {}
-    for group in ("nvdb", "osm", "roads", "poi"):   # poi: bake_poi.py (2026-12-14), OSM scenery points and lines
+    for group in ("nvdb", "osm", "roads", "poi", "shop"):   # poi: bake_poi.py (2026-12-14), OSM scenery points and lines; shop: bake_shops.py (2026-12-21)
         files = sorted(glob.glob(os.path.join(out, group, "*.gtnd")))
         if not files:
             continue

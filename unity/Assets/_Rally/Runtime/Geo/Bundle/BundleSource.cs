@@ -103,6 +103,12 @@ namespace Rally.Geo
         /// </summary>
         public const string TypeLayer = "osmt", TypeTag = "rally:bt";
         public static readonly string[] PoiLayers = { "osmf" };
+        /// <summary>
+        /// Petrol stations, EV chargers and shops (bake/bake_shops.py, 2026-12-21, tasks/plan_20261221_shops_fuel.md): group <c>shop</c>, layer
+        /// <c>shop</c>, cells of their own as <see cref="PoiGroup"/>. A bundle without the group answers null (no stations, no shop signs).
+        /// </summary>
+        public const string ShopGroup = "shop";
+        public static readonly string[] ShopLayers = { "shop" };
 
         sealed class Manifest
         {
@@ -718,6 +724,15 @@ namespace Rally.Geo
             var m = await GetManifest();
             if (m == null || !m.Groups.ContainsKey(PoiGroup)) return null;
             var (objects, _) = await Find(PoiGroup, PoiLayers, b);
+            return objects;
+        }
+
+        /// <summary>The <see cref="ShopGroup"/> objects meeting the box, each once; null when the bundle has no such group or cannot answer the box.</summary>
+        public async Task<List<(GtndLayer layer, int k)>> ShopObjects(LatLonBounds b)
+        {
+            var m = await GetManifest();
+            if (m == null || !m.Groups.ContainsKey(ShopGroup)) return null;
+            var (objects, _) = await Find(ShopGroup, ShopLayers, b);
             return objects;
         }
 

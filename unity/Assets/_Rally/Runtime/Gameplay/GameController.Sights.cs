@@ -22,6 +22,7 @@ namespace Rally.Gameplay
             CreateShips();   // GameController.Ships.cs
             CreateBirds();   // GameController.Birds.cs
             CreateSports();   // GameController.Sports.cs
+            CreateShops();   // GameController.Shops.cs
             if (("&" + BrowserDom.UrlParams().TrimStart('?') + "&").Contains("&sights=0&")) { RallyLog.Info("sights: off (&sights=0)"); return; }
             sights = new SightLayer(world.Root, new TileSightWorld(world, signs, lights), world.PropColliders);
         }
@@ -32,6 +33,7 @@ namespace Rally.Gameplay
             UpdateShips(cameraPos);   // GameController.Ships.cs
             UpdateBirds(cameraPos, carPos);   // GameController.Birds.cs
             UpdateSports(cameraPos);   // GameController.Sports.cs
+            UpdateShops(cameraPos, carPos);   // GameController.Shops.cs
             if (sights == null) return;
             long t0 = FrameProbe.Start();
             sights.Update(FloatingOrigin.ToUtm(cameraPos));
@@ -39,7 +41,7 @@ namespace Rally.Gameplay
             FrameProbe.Stop("sights.update", t0);
         }
 
-        void DisposeSights() { sights?.Dispose(); sights = null; DisposeBoats(); DisposeShips(); DisposeBirds(); DisposeSports(); }
+        void DisposeSights() { sights?.Dispose(); sights = null; DisposeBoats(); DisposeShips(); DisposeBirds(); DisposeSports(); DisposeShops(); }
 
         /// <summary>The sights layer (review shots, tests); null when off.</summary>
         public SightLayer Sights => sights;

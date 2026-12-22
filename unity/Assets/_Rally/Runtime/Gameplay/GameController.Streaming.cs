@@ -41,6 +41,14 @@ namespace Rally.Gameplay
         float capSeconds, lowestCap = float.PositiveInfinity, capEntrySpeed, capSince, capClear, lastCheckAt;
         bool capOn, stoppedForLoad;
         readonly List<float> speedProfile = new List<float>();
+        /// <summary>The metres this start waits for: the estimate's buffer, or the short one on a slow device (<see cref="StartBuffer.BufferFor"/>).</summary>
+        double startBuffer;
+        /// <summary>
+        /// A short start (DETAIL RANGE NEAR) holds the car to <see cref="StartBuffer.EarlyCap"/> (m/s, +∞ none) until the full buffer
+        /// is ready, all of the line is, or nothing more is loading; then it is lifted for the stage.
+        /// </summary>
+        bool earlyOn;
+        float earlyCap = float.PositiveInfinity, earlySince;
         double carveMsSeen;
         static double MsSince(long stamp) => (System.Diagnostics.Stopwatch.GetTimestamp() - stamp) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
         readonly HashSet<TileKey> corridorScratch = new HashSet<TileKey>();
@@ -55,6 +63,11 @@ namespace Rally.Gameplay
         const float LeadMargin = 300f;
         /// <summary>Roads must be drawn this far around the car in every direction (its tile and the neighbours it can see first).</summary>
         const float AroundRadius = 300f;
+        /// <summary>
+        /// While the start waits, only the 1 m tiles within this of the start pin load (the car's ground); the route's others are
+        /// fetched once the car is placed and fade in (TileScheduler.FineHold; data delivery "start buffer without dtm1", 2026-12-21).
+        /// </summary>
+        const float StartFineRadius = 150f;
         /// <summary>The start waits at most this long for the buffer (a dead service): then it starts, and the governor covers the rest.</summary>
         const float StartBufferTimeout = 120f;
         /// <summary>Main-thread work per tile assumed until the first tile is measured (ms, a rural tile in the web build).</summary>
@@ -144,8 +157,10 @@ namespace Rally.Gameplay
             var r = rates.RatesFor(DrivingBudgetMs(), metresPerTile, FallbackTileWorkMs);
             estimate = StartBuffer.Estimate(speedProfile, ProfileStep, r, LeadMargin);
             estimate.Buffer = math.min((float)estimate.Buffer, MaxBuffer);
-            if (!estimated) { estimated = true; RallyLog.Info(FormattableString.Invariant($"stream: start buffer {estimate.Buffer / 1000:0.0} km ahead (lead {estimate.MinLead:0} m, stream {Rate(estimate.Rate)} vs car up to {estimate.TopSpeed * 3.6:0} km/h{(estimate.Deficit ? ", slower than the car" : "")}; {metresPerTile:0} m of route per tile; {rates.Describe()})")); }
+            startBuffer = StartBuffer.BufferFor(estimate.Buffer, nearDetail);
+            if (!estimated) { estimated = true; RallyLog.Info(FormattableString.Invariant($"stream: start buffer {estimate.Buffer / 1000:0.0} km ahead (lead {estimate.MinLead:0} m, stream {Rate(estimate.Rate)} vs car up to {estimate.TopSpeed * 3.6:0} km/h{(estimate.Deficit ? ", slower than the car" : "")}{(startBuffer < estimate.Buffer ? FormattableString.Invariant($"; DETAIL RANGE NEAR starts on {startBuffer / 1000:0.0} km, the car held to the road ready ahead until the rest is in") : "")}; {metresPerTile:0} m of route per tile; {rates.Describe()})")); }
             if (flow.Phase != Phase.Racing || car == null) { behind = false; governor.Reset(); lastCheckAt = Time.time; EndCap(); return; }
+            UpdateEarlyCap(r);
 
             // Racing: the lead the car needs at its speed, the governor's cap from the ready road and its growth.
             float v = math.max(car.State.Speed, 10f);
@@ -169,7 +184,7 @@ namespace Rally.Gameplay
         float UpdateGovernor(ref CarState s, float dt)
         {
             float top = TopSpeed();
-            float cap = flow.Phase == Phase.Racing ? governor.Cap : float.PositiveInfinity;
+            float cap = flow.Phase == Phase.Racing ? math.min(governor.Cap, earlyCap) : float.PositiveInfinity;
             s.Governor = cap < top ? math.max(cap, 0.01f) : 0f;
             bool limiting = s.Governor > 0f && StreamGovernor.Limiting(cap, s.Speed, top);
             if (limiting)
@@ -179,7 +194,7 @@ namespace Rally.Gameplay
                 {
                     capOn = true; capSince = Time.unscaledTime; capEntrySpeed = math.max(s.Speed, cap);
                     capFault = StreamGovernor.Fault(StageSeed(), capEpisodes++);
-                    RallyLog.Warn(FormattableString.Invariant($"stream: cap {cap * 3.6f:0} km/h ({StreamGovernor.Faults[capFault]} on the HUD; the cause is loading, not the car) - road ready {AheadLine()}, ground {(float.IsPositiveInfinity(groundAhead) ? "all" : FormattableString.Invariant($"{groundAhead:0} m"))}, road growing {governor.Rate * 3.6f:0} km/h, car {s.Speed * 3.6f:0} km/h; {PendingLine()}"));
+                    RallyLog.Warn(FormattableString.Invariant($"stream: cap {cap * 3.6f:0} km/h ({(earlyOn ? "ROAD AHEAD LOADING, the short start's early cap" : StreamGovernor.Faults[capFault])} on the HUD; the cause is loading, not the car) - road ready {AheadLine()}, ground {(float.IsPositiveInfinity(groundAhead) ? "all" : FormattableString.Invariant($"{groundAhead:0} m"))}, road growing {governor.Rate * 3.6f:0} km/h, car {s.Speed * 3.6f:0} km/h; {PendingLine()}"));
                 }
                 capSeconds += dt;
             }
@@ -202,7 +217,29 @@ namespace Rally.Gameplay
         int StageSeed() => (int)(math.floor(anchor.E) * 31 + math.floor(anchor.N));
 
         /// <summary>The HUD's line while the cap limits the car ("ENGINE HOT - EASING OFF - MAX 70 KM/H"), else null.</summary>
-        string GovernorReason() => capOn && car != null && car.State.Governor > 0f ? StreamGovernor.Reason(capFault, car.State.Governor) : null;
+        string GovernorReason() => capOn && car != null && car.State.Governor > 0f ? (earlyOn ? StartBuffer.EarlyReason(car.State.Governor) : StreamGovernor.Reason(capFault, car.State.Governor)) : null;
+
+        /// <summary>At the car's placement: a short start (less than the full buffer ready) turns the early cap on.</summary>
+        void BeginEarlyCap()
+        {
+            earlyOn = nearDetail && estimated && readyAhead < estimate.Buffer;
+            earlyCap = float.PositiveInfinity; earlySince = Time.realtimeSinceStartup; streamIdleSince = 0f;   // a fresh idle spell lifts it
+            if (earlyOn) RallyLog.Info(FormattableString.Invariant($"stream: short start (DETAIL RANGE NEAR) - {readyAhead:0} m of the {estimate.Buffer:0} m buffer ready: the car is held to the road ready ahead (at least {StartBuffer.SlowStartSpeed * 3.6:0} km/h) until the rest is in"));
+        }
+
+        /// <summary>Four times a second while racing: the early cap from the ready road, lifted once the full buffer, the line or nothing more is loading.</summary>
+        void UpdateEarlyCap(in StartBuffer.Rates r)
+        {
+            if (!earlyOn) return;
+            bool lift = readyAhead >= estimate.Buffer || StreamIdleSeconds >= StartBuffer.IdleStart;
+            if (lift)
+            {
+                earlyOn = false; earlyCap = float.PositiveInfinity; streamIdleSince = 0f;
+                RallyLog.Info(FormattableString.Invariant($"stream: early cap lifted after {Time.realtimeSinceStartup - earlySince:0.0} s ({(float.IsPositiveInfinity(readyAhead) ? "all of the line" : FormattableString.Invariant($"{readyAhead:0} m"))} ready ahead{(readyAhead >= estimate.Buffer ? "" : ", nothing more loading")})"));
+                return;
+            }
+            earlyCap = (float)StartBuffer.EarlyCap(readyAhead, estimate.Buffer, r, LeadMargin);
+        }
 
         /// <summary>"640 m / 19 s (wanted 560 m)": the ready road ahead in metres and seconds at the car's speed, and the governor's horizon.</summary>
         string AheadLine()
@@ -222,15 +259,15 @@ namespace Rally.Gameplay
         string Ahead() => float.IsPositiveInfinity(readyAhead) ? "all of the line" : FormattableString.Invariant($"{readyAhead:0} m");
         static string Rate(double r) => double.IsPositiveInfinity(r) ? "unlimited" : FormattableString.Invariant($"{r * 3.6:0} km/h");
 
-        /// <summary>The start may go: the route's first <see cref="StartBuffer.Result.Buffer"/> metres and the tiles around the car are ready.</summary>
-        bool StartBufferMet() => StartBuffer.Met(estimated, aroundReady, readyAhead, estimate.Buffer, StreamIdleSeconds);
+        /// <summary>The start may go: the route's first <see cref="startBuffer"/> metres and the tiles around the car are ready.</summary>
+        bool StartBufferMet() => StartBuffer.Met(estimated, aroundReady, readyAhead, startBuffer, StreamIdleSeconds);
 
         /// <summary>Since when the stream has had nothing queued, requested or waited for during the start buffer (0: busy).</summary>
         float streamIdleSince;
         float StreamIdleSeconds => streamIdleSince > 0f ? Time.realtimeSinceStartup - streamIdleSince : 0f;
 
         /// <summary>How much of the start buffer is ready, 0..1: the second half of the loading bar ("LOADING 82% · road 1.8 km ahead", LoadingFraction).</summary>
-        float BufferFraction() => !estimated ? 0f : math.saturate((float.IsPositiveInfinity(readyAhead) ? (float)estimate.Buffer : readyAhead) / math.max(1f, (float)estimate.Buffer)) * (aroundReady ? 1f : 0.95f);
+        float BufferFraction() => !estimated ? 0f : math.saturate((float.IsPositiveInfinity(readyAhead) ? (float)startBuffer : readyAhead) / math.max(1f, (float)startBuffer)) * (aroundReady ? 1f : 0.95f);
 
         /// <summary>
         /// The order overlays are applied in: the car's tile and its neighbours first (roads drawn around the car), then the route's
@@ -249,6 +286,6 @@ namespace Rally.Gameplay
         /// <summary>The estimate, the rates and the hold counters in one line (the stream survey, the debug window).</summary>
         public string StreamReport()
             => !estimated ? "no estimate yet" : FormattableString.Invariant(
-                $"buffer {estimate.Buffer:0} m, lead {estimate.MinLead:0} m, stream {Rate(estimate.Rate)} vs car {estimate.TopSpeed * 3.6:0} km/h, ready {Ahead()} ahead{(aroundReady ? "" : " (not around the car)")}, behind {behindCount}× now {behind}; {GovernorReport()}; {rates.Describe()}");
+                $"buffer {estimate.Buffer:0} m{(startBuffer < estimate.Buffer ? FormattableString.Invariant($" (start on {startBuffer:0} m)") : "")}{(earlyOn ? FormattableString.Invariant($", early cap {earlyCap * 3.6f:0} km/h") : "")}, lead {estimate.MinLead:0} m, stream {Rate(estimate.Rate)} vs car {estimate.TopSpeed * 3.6:0} km/h, ready {Ahead()} ahead{(aroundReady ? "" : " (not around the car)")}, behind {behindCount}× now {behind}; {GovernorReport()}; {rates.Describe()}");
     }
 }

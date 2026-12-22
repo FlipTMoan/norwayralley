@@ -486,7 +486,7 @@ flowchart LR
       `Motorway`, not `Closed`.
 - [x] `TrafficNet`: directed lane links per loaded region, sliced by `WorkBudget`, released with the region. Tests:
       one-way never offered against direction, a lane offset on the right side (E-N), rebuild on `RoadGraph.Version`.
-- [ ] (partly: sheet, mesh, shader, lineup done; atlas and review sheet open) `VehicleSheet` + `VehicleMesh` + `TrafficTextures` atlas + `TrafficBody.shader`. PreviewShots
+- [ ] (partly: sheet, mesh, shader, lineup done; LOD0 bodies ≤ 1 200 triangles added 2026-12-21 evening; atlas and review sheet open) `VehicleSheet` + `VehicleMesh` + `TrafficTextures` atlas + `TrafficBody.shader`. PreviewShots
       `-previewTraffic` lineup (all 18 types, side and front, day and dusk). Asset review sheet
       (`build-asset-review-sheets`). Triangle and heap counts logged.
 - Verify: the EditMode suite is green; the lineup has been looked at; no brand cues (owner looks at the sheet).
@@ -525,9 +525,9 @@ flowchart LR
 ### P2: rules (needs `plan_20261212_signal_sync` landed)
 - [ ] `ApproachRules` from `RoadJunctions` kinds + NVDB 202/204/206/208 sign matching + plant stop lines. Conflicts:
       the sign wins over the geometry.
-- [ ] Signals (amber decision, red+amber = stop), stop signs (full stop), give way, priority road, left turn yielding
+- [ ] (partly, 2026-12-21 evening: signals done — stop at red, red+amber and a dark plant's red flash, amber only when the stop is comfortable, no box held while waiting; the rest open) Signals (amber decision, red+amber = stop), stop signs (full stop), give way, priority road, left turn yielding
       to oncoming, høyreregel with the deadlock breaker, roundabouts (yield to the ring, signal at the exit).
-- [ ] Speed bumps (103), signal pedestrian crossings, animals as obstacles, tunnel rules, winter and wet headway.
+- [ ] (partly, 2026-12-21 evening: animals as obstacles done — the live actors within 600 m are leaders) Speed bumps (103), signal pedestrian crossings, animals as obstacles, tunnel rules, winter and wet headway.
 - [ ] The AI yields to the player when the player has right of way, and brakes when the player takes it wrongly.
 - Tests (fixtures from real places, like the signal-sync plan):
   - Trondheim Olav Tryggvasons gate signal chain: no vehicle crosses a line while `MustStop`.
@@ -628,3 +628,17 @@ first, lineup pictures), design-driving-hud (the SETTINGS row), author-real-road
   300 m beyond it. Vehicles slow to the turn's curve speed at nodes (TurnV).
 - Full EditMode suite 1586 / 1585 passed / 1 skipped. Traffic stays OFF by default (owner's call to switch on).
 
+### Review update 2026-12-21 evening (P2 slice: bodies, town density, signals, animals)
+- Built in a clone (`/home/pc/rally-bake/work/traffic2`), not committed. Skills: model-rally-cars, optimize-web-frame-time,
+  test-driving-game, build-norwegian-driving-towns.
+- LOD0 bodies (`VehicleMesh.Near`) 320–364 triangles (budget 1 200), LOD1 124–152, LOD2 18, wheel 64; all meshes 0.5 MB.
+  LOD0 within 60 m (30 m phone / full traffic off). Lineup looked at: smoother shoulders, B-pillars, mirrors, dark wheel wells;
+  still a simple low-poly style.
+- Town streets (OSM limit ≤ 50, class ≥ 1) ×3 density. Signals: stop at red / red+amber / dark red flash, amber only when a
+  comfortable stop is possible, no box held while waiting. Live animals within 600 m are leaders.
+- Full EditMode suite 1663 run, 1660 passed, 0 failed (3 skipped).
+- Browser (own web build, WebGL 2, headless GTX 1060, two runs in parallel so the AUTO ladder dropped to half traffic):
+  Kirkeveien 16:30 day and dark, 0 errors; 32 live within ~10 s of the lane graph, nearest 28–56 m, traffic 0.35–0.8 ms avg,
+  p95 ≤ 2.1 ms. In the pictures only a few cars show (one with lit lamps at a side street); a car in view on the street is
+  not yet the rule. The "E6" point (60.2550, 11.1520) was not on the E6 (live 0–6): no E6 verdict this round.
+- Open: priority / give way / stop signs / roundabouts, a junction fixture for signals in a real town, E6 and phone runs, ON-by-default call.

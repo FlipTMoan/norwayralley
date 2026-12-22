@@ -121,5 +121,55 @@ namespace Rally.Tests.Edit.Gameplay
             Assert.IsFalse(StartBuffer.Met(true, false, 2700, 2700, 60), "never before the start area is ready");
             Assert.IsFalse(StartBuffer.Met(false, true, 2700, 2700, 60), "never before the estimate");
         }
+
+        // Slow devices start sooner (owner 2026-12-21): a short buffer on DETAIL RANGE NEAR, an early cap until the rest is in.
+
+        [Test]
+        public void ASlowDeviceWaitsForAShorterBufferNeverLongerThanTheFullOne()
+        {
+            Assert.AreEqual(2700, StartBuffer.BufferFor(2700, false), 1e-9, "FULL: the whole estimate");
+            Assert.AreEqual(300, StartBuffer.BufferFor(2700, true), 1e-9, "NEAR: 300 m");
+            Assert.AreEqual(200, StartBuffer.BufferFor(200, true), 1e-9, "never more than the full buffer (a short route)");
+        }
+
+        [Test]
+        public void TheEarlyCapRisesWithTheReadyRoadAndLiftsOnceTheFullBufferIsReady()
+        {
+            var r = Rates(5, 1, 3, 700);
+            double atStart = StartBuffer.EarlyCap(StartBuffer.SlowBuffer, 2700, r, 300);
+            Assert.AreEqual(StartBuffer.SlowStartSpeed, atStart, 1e-9, "no more than the short buffer ready: 60 km/h");
+            double later = StartBuffer.EarlyCap(1500, 2700, r, 300);
+            Assert.AreEqual((1500 - 300) / 8.0, later, 1e-9, "the speed whose lead fits the ready road");
+            Assert.Greater(later, atStart);
+            Assert.IsTrue(double.IsPositiveInfinity(StartBuffer.EarlyCap(2700, 2700, r, 300)), "the full buffer ready: lifted");
+            Assert.IsTrue(double.IsPositiveInfinity(StartBuffer.EarlyCap(double.PositiveInfinity, 2700, r, 300)), "all of the line ready: lifted");
+            Assert.AreEqual(StartBuffer.SlowStartSpeed, StartBuffer.EarlyCap(0, 2700, r, 300), 1e-9, "never under 60 km/h (the governor keeps it in the ready road)");
+            Assert.AreEqual(1500, StartBuffer.MinLead(StartBuffer.LeadSpeed(1500, r, 300), r, 300), 1e-9, "LeadSpeed inverts MinLead");
+            Assert.AreEqual("ROAD AHEAD LOADING - MAX 60 KM/H", StartBuffer.EarlyReason(StartBuffer.SlowStartSpeed));
+        }
+
+        [Test]
+        public void TheStartIsTheSameOnEveryDetailRange()
+        {
+            // The detail range (and the phone budget) changes how long the start waits, never where it is: the same link
+            // with and without &detail=near / &budget=phone gives the same route ends, seed and at= spot.
+            foreach (var q in new[] { "?seed=beef;68.0915,13.229", "?route=osrm:59.032,6.065;59.018,6.04;driving", "?drive=59.9139,10.7522&at=59.92,10.75,90" })
+                foreach (var flag in new[] { "&detail=near", "&budget=phone", "&detail=full" })
+                {
+                    var a = ShareLinks.Parse(q); var b = ShareLinks.Parse(q + flag);
+                    Assert.AreEqual(a.HasValue, b.HasValue, q + flag);
+                    if (a.HasValue)
+                    {
+                        Assert.AreEqual(a.Value.Kind, b.Value.Kind, q + flag);
+                        Assert.AreEqual(a.Value.A.Lat, b.Value.A.Lat, 0, q + flag); Assert.AreEqual(a.Value.A.Lon, b.Value.A.Lon, 0, q + flag);
+                        Assert.AreEqual(a.Value.B.Lat, b.Value.B.Lat, 0, q + flag); Assert.AreEqual(a.Value.B.Lon, b.Value.B.Lon, 0, q + flag);
+                        Assert.AreEqual(a.Value.Seed, b.Value.Seed, q + flag);
+                    }
+                    var sa = ShareLinks.ParseState(q).At; var sb = ShareLinks.ParseState(q + flag).At;
+                    Assert.AreEqual(sa.HasValue, sb.HasValue, q + flag);
+                    if (sa.HasValue) { Assert.AreEqual(sa.Value.Pos.Lat, sb.Value.Pos.Lat, 0, q + flag); Assert.AreEqual(sa.Value.Pos.Lon, sb.Value.Pos.Lon, 0, q + flag); Assert.AreEqual(sa.Value.Heading, sb.Value.Heading, q + flag); }
+                    Assert.AreEqual(ShareLinks.StartsHere(q), ShareLinks.StartsHere(q + flag), q + flag);
+                }
+        }
     }
 }

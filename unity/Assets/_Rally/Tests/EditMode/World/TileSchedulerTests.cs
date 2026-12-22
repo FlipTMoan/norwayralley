@@ -208,5 +208,28 @@ namespace Rally.Tests.World
             s.Update(new Utm33(2300 + 20000, 800), double2.zero, null);   // far away: the fine tile is dropped and the hole closes
             Assert.AreEqual(0UL, s.HoleMask(1, 0));
         }
+
+        [Test]
+        public void FineHoldKeepsTheOneMetreTilesToTheStartUntilLifted()
+        {
+            // The start waits without the route's 1 m tiles (data delivery "start buffer without dtm1", 2026-12-21): only those
+            // within the hold of the start pin are wanted; lifted, the route band's tiles come and fade in.
+            var s = new TileScheduler { FineHold = 150f };
+            var focus = new Utm33(5000, 5000);
+            var path = new List<Utm33>();
+            for (int i = 0; i <= 75; i++) path.Add(new Utm33(5000, 5000 + i * 40));
+            s.SetPrefetchPath(path);
+            s.Update(focus, double2.zero, path);
+            int held = 0;
+            foreach (var k in s.Keys) if (k.Kind == TileKind.Fine) { held++; Assert.LessOrEqual(k.RectDistance(focus), 150.0, k.ToString()); }
+            Assert.Greater(held, 0, "the car's own ground at 1 m");
+            Assert.IsTrue(s.Contains(TileKey.At(TileKind.Fine, focus)));
+            Assert.IsTrue(s.Contains(TileKey.At(TileKind.Coarse, new Utm33(5000, 7500))), "the coarse road ahead is not held");
+            s.FineHold = float.PositiveInfinity;
+            s.Update(focus, double2.zero, path);
+            int all = 0;
+            foreach (var k in s.Keys) if (k.Kind == TileKind.Fine) all++;
+            Assert.AreEqual(TileScheduler.RouteFineMaxLive, all, "lifted: the route band");
+        }
     }
 }

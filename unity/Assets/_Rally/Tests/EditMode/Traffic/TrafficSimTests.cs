@@ -25,7 +25,7 @@ namespace Rally.Tests.Traffic
         }
 
         /// <summary>A 5 × 5 street grid, 200 m blocks, from (200, 200) to (1000, 1000).</summary>
-        static TrafficNet Grid(out RoadGraph g, string kind = "secondary")
+        static TrafficNet Grid(out RoadGraph g, string kind = "secondary", string maxspeed = null)
         {
             var d = new RoadGraphData();
             long id = 1;
@@ -35,6 +35,7 @@ namespace Rally.Tests.Traffic
                 for (int m = 0; m < 5; m++) { h.Add(200 + 200 * m); h.Add(200 + 200 * k); v.Add(200 + 200 * k); v.Add(200 + 200 * m); }
                 d.Ways.Add(Way(id++, kind, h.ToArray()));
                 d.Ways.Add(Way(id++, kind, v.ToArray()));
+                if (maxspeed != null) { d.Ways[d.Ways.Count - 1].Tags["maxspeed"] = maxspeed; d.Ways[d.Ways.Count - 2].Tags["maxspeed"] = maxspeed; }
             }
             g = new RoadGraph(); g.SetTile(Key, d, Flat);
             var net = new TrafficNet(); net.Build(g);
@@ -378,6 +379,145 @@ namespace Rally.Tests.Traffic
             Assert.Less(TrafficSim.HourFactor(3f), 0.15f);
             Assert.AreEqual(1f, TrafficSim.HourFactor(12f), 1e-4f);
             Assert.Greater(TrafficSim.HourFactor(16f), 1.5f);
+        }
+            /// <summary>The eastbound lane of <see cref="Straight"/> and a signal plant with one eastbound stop line at E = 1300 (offset 0, group 0).</summary>
+        static (int lane, TrafficPlant plant) SignalOnStraight(TrafficNet net)
+        {
+            int lane = -1;
+            for (int i = 0; i < net.Lanes.Count; i++) if (net.Lanes[i].Link.Points[0].x < 200) lane = i;
+            var plant = new TrafficPlant { Id = 1, Kind = PlantKind.Cycle, Centre = new double2(1310, 500), Offset = 0 };
+            plant.Lines.Add(new StopLine { Point = new double2(1300, 500), Dir = new double2(1, 0), Half = 7, Group = 0 });
+            return (lane, plant);
+        }
+
+        [Test]
+        public void RedStopsBeforeTheLineAndGreenGoes()
+        {
+            var net = Straight(out _, maxspeed: "50");
+            var (lane, plant) = SignalOnStraight(net);
+            var sim = new TrafficSim(net) { Density = 0f };
+            sim.Plants.Add(plant);
+            sim.SignalTime = 22.6;   // group 0 red from 22.5 until 50, red+amber to 51.5, then green
+            Assert.AreEqual(SignalState.Red, SignalCycle.Vehicle(0, 0, sim.SignalTime));
+            sim.Cars[0] = new TrafficCar { Alive = true, Id = 1, Lane = lane, Next = -1, Prev = -1, S = 1000, V = 14f, Type = 0, Factor = 1, Headway = 2 };
+            float half = VehicleSheet.All[0].Length * 0.5f;
+            bool stopped = false; double crossedAt = -1;
+            for (int f = 0; f < 30 * 40; f++)
+            {
+                sim.Step(1f / 30, new double2(1000, 500), new double2(1, 0), null);
+                sim.SignalTime += 1.0 / 30;
+                sim.Pose(0, out var p, out _, out _);
+                double front = p.x + half;
+                if (crossedAt < 0 && front >= 1300) crossedAt = sim.SignalTime;
+                if (sim.Cars[0].V < 0.1f && front < 1300 && front > 1300 - 6) stopped = true;
+            }
+            Assert.IsTrue(stopped, "waited at the line, within 6 m of it");
+            Assert.Greater(crossedAt, 51.5 - 1e-3, "crossed only on green");
+            Assert.Less(crossedAt, 60, "and went when it turned green");
+        }
+
+        [Test]
+        public void AmberStopsOnlyThoseWhoCanStop()
+        {
+            var net = Straight(out _, maxspeed: "50");
+            var (lane, plant) = SignalOnStraight(net);
+            float half = VehicleSheet.All[0].Length * 0.5f;
+            // Amber from 19.5 to 22.5 s (group 0, offset 0): far enough to stop comfortably → stops; too close → clears on amber.
+            foreach (var (gapToLine, expectStop) in new[] { (80f, true), (12f, false) })
+            {
+                var sim = new TrafficSim(net) { Density = 0f };
+                sim.Plants.Add(plant);
+                sim.SignalTime = 19.6;
+                Assert.AreEqual(SignalState.Amber, SignalCycle.Vehicle(0, 0, sim.SignalTime));
+                net.Lanes[lane].Pose(0, out var p0, out _);
+                float s = (float)(1300 - p0.x) - half - gapToLine;
+                sim.Cars[0] = new TrafficCar { Alive = true, Id = 1, Lane = lane, Next = -1, Prev = -1, S = s, V = 13.5f, Type = 0, Factor = 1, Headway = 2 };
+                bool crossedOnRed = false, crossed = false;
+                for (int f = 0; f < 30 * 10; f++)
+                {
+                    sim.Step(1f / 30, new double2(1000, 500), new double2(1, 0), null);
+                    sim.SignalTime += 1.0 / 30;
+                    sim.Pose(0, out var p, out _, out _);
+                    if (!crossed && p.x + half >= 1300) { crossed = true; crossedOnRed = SignalCycle.MustStop(plant, 0, sim.SignalTime, 0); }
+                }
+                Assert.AreEqual(!expectStop, crossed, $"{gapToLine} m from the line at amber");
+                Assert.IsFalse(crossedOnRed, "never over the line on red");
+            }
+        }
+
+        [Test]
+        public void TownStreetsCarryThreeTimesTheClassDensity()
+        {
+            var town = Straight(out _, maxspeed: "50");
+            var rural = Straight(out _, maxspeed: "80");
+            Assert.IsTrue(TrafficSim.TownStreet(town.Lanes[0].Link));
+            Assert.IsFalse(TrafficSim.TownStreet(rural.Lanes[0].Link));
+            Assert.AreEqual(TrafficSim.TownFactor * TrafficSim.KOf(rural.Lanes[0].Link), TrafficSim.KOf(town.Lanes[0].Link), 1e-4f);
+            Assert.IsFalse(TrafficSim.TownStreet(new RoadLink { Kmh = 50, RoadClass = 0 }), "trunk roads keep their own (already high) density");
+            Assert.IsFalse(TrafficSim.TownStreet(new RoadLink { Kmh = 0, RoadClass = 4 }), "an untagged minor road is rural");
+        }
+
+        /// <summary>The mean number of vehicles within <paramref name="radius"/> m of the player over the last half of <paramref name="seconds"/>.</summary>
+        static float MeanNear(TrafficNet net, int cap, float density, float seconds, float reach = TrafficSim.SpawnMax, float radius = 300f)
+        {
+            var sim = new TrafficSim(net) { Density = density, Cap = cap, Reach = reach };
+            var player = new double2(600, 600);
+            double sum = 0; int n = 0;
+            for (int f = 0; f < seconds * 20; f++)
+            {
+                sim.Step(1f / 20, player, new double2(1, 0), null);
+                if (f < seconds * 10) continue;
+                int near = 0;
+                for (int i = 0; i < TrafficSim.Capacity; i++)
+                {
+                    if (!sim.Cars[i].Alive) continue;
+                    sim.Pose(i, out var p, out _, out _);
+                    if (math.distance(p, player) <= radius) near++;
+                }
+                sum += near; n++;
+            }
+            return (float)(sum / n);
+        }
+
+        [Test]
+        public void RushHourTownStreetHasCarsInViewAtEveryLadderStep()
+        {
+            // A town grid of 50 km/h secondary streets at 16:30 on a weekday, the player in the middle. At every QUALITY step, on desktop and
+            // on the phone budget, cars pass within 300 m (a car in view); the town streets are clearly busier than the same grid untagged.
+            var town = Grid(out _, maxspeed: "50");
+            float rush = TrafficSim.HourFactor(16.5f);
+            foreach (bool phone in new[] { false, true })
+                foreach (int step in new[] { 0, (int)Rally.Core.QualityFeature.FullTraffic + 1, Rally.Core.QualityLadder.Steps })
+                {
+                    var lim = Rally.Gameplay.GameController.TrafficLimits(Rally.Gameplay.TrafficLevel.Normal, phone, step);
+                    Assert.GreaterOrEqual(MeanNear(town, lim.cap, rush, 120f, lim.reach), 1.5f, $"phone {phone}, step {step}, cap {lim.cap}");
+                }
+            var rural = Grid(out _);
+            float tn = MeanNear(town, 32, rush, 120f), rn = MeanNear(rural, 32, rush, 120f);
+            Assert.Greater(tn, 1.5f * rn, $"town ×3 (town {tn:0.0}, untagged {rn:0.0} within 300 m)");
+        }
+            [Test]
+        public void MooseInTheLaneStopsTheTrafficWithNoContact()
+        {
+            // Plan P2: an animal standing in the lane is a leader (an obstacle after the player, which alone can be a contact).
+            var net = Straight(out _);
+            var sim = new TrafficSim(net) { Density = 0f };
+            int lane = -1;
+            for (int i = 0; i < net.Lanes.Count; i++) if (net.Lanes[i].Link.Points[0].x < 200) lane = i;
+            sim.Cars[0] = new TrafficCar { Alive = true, Id = 1, Lane = lane, Next = -1, Prev = -1, S = 600, V = 22f, Type = 0, Factor = 1, Headway = 2 };
+            net.Lanes[lane].Pose(750, out var mp, out _);
+            var obs = new List<TrafficObstacle>
+            {
+                new TrafficObstacle { Position = new double2(100, 900), Forward = new double2(1, 0), HalfLength = 2.2f, HalfWidth = 0.9f, Mass = 1400 },
+                new TrafficObstacle { Position = mp, Forward = new double2(0, 1), HalfLength = 1.3f, HalfWidth = 1.3f, Mass = 400 },
+            };
+            for (int f = 0; f < 30 * 30; f++)
+            {
+                sim.Step(1f / 30, new double2(1000, 500), new double2(1, 0), obs);
+                Assert.AreEqual(0, sim.Hits.Count);
+            }
+            Assert.Less(sim.Cars[0].V, 0.1f, "stopped for the moose");
+            Assert.Greater(750 - sim.Cars[0].S, 1.3f + VehicleSheet.All[0].Length * 0.5f, "short of it");
         }
     }
 }

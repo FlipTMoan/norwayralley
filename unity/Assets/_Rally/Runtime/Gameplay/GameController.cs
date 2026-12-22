@@ -2113,7 +2113,7 @@ namespace Rally.Gameplay
             string waits = OverlayFetch.WaitingText(waiting, narrow ? 2 : int.MaxValue);
             // Waiting for the start buffer: how far along the route it reaches and how much of it is ready (GameController.Streaming.cs);
             // before the route exists the start area the route is chosen in; while driving the world and the ready road ahead.
-            string head = (start ? FormattableString.Invariant($"LOADING {Mathf.FloorToInt(f * 100f)}% · ") + (waitingForBuffer ? FormattableString.Invariant($"road {estimate.Buffer / 1000:0.0} km ahead") : "start area")
+            string head = (start ? FormattableString.Invariant($"LOADING {Mathf.FloorToInt(f * 100f)}% · ") + (waitingForBuffer ? FormattableString.Invariant($"road {startBuffer / 1000:0.0} km ahead") : "start area")
                     : $"WORLD {Mathf.FloorToInt(f * 100f)}%")
                 + (!start && estimated && flow.Phase == Phase.Racing ? (float.IsPositiveInfinity(readyAhead) ? " · line ready" : FormattableString.Invariant($" · {readyAhead / 1000:0.0} km ready")) + (capOn ? " · road ahead loading" : behind ? " · catching up" : "") : "");
             string text = head
@@ -2123,7 +2123,7 @@ namespace Rally.Gameplay
             LogLoadProgress(c, waiting, queued);
             // The start buffer may go once nothing more is coming (StartBuffer.Met): every wanted tile ready, no results queued,
             // no requests open, no data type waiting.
-            bool idle = waitingForBuffer && queued == 0 && Http.Open == 0 && waiting.Count == 0 && world.Scheduler.AllReady;
+            bool idle = (waitingForBuffer || earlyOn) && queued == 0 && Http.Open == 0 && waiting.Count == 0 && world.Scheduler.AllReady;
             if (!idle) streamIdleSince = 0f; else if (streamIdleSince == 0f) streamIdleSince = Time.realtimeSinceStartup;
             float now = Time.unscaledTime, dt = lastProgressAt > 0f ? now - lastProgressAt : 0f;
             lastProgressAt = now;
@@ -2903,6 +2903,7 @@ namespace Rally.Gameplay
             FrameProbe.Stop("load.weather", tLoad); tLoad = FrameProbe.Start();
             CreateWorld();
             ApplyPhoneBudget();                    // GameController.PhoneBudget.cs
+            world.Scheduler.FineHold = StartFineRadius;   // 1 m terrain only round the start pin until the car is placed (the rest fades in after)
             FrameProbe.Stop("load.world", tLoad);
             BrowserDom.LoaderText("Fetching terrain…");
             status = "LOADING TERRAIN";
@@ -2930,10 +2931,12 @@ namespace Rally.Gameplay
             waitingForBuffer = false;
             loadWait = null;
             if (gen != loadGeneration) { RallyLog.Info($"stage: {named} superseded by a newer stage"); return; }
-            RallyLog.Info(StartBufferMet() ? (readyAhead >= estimate.Buffer ? $"stream: start buffer met after {Time.realtimeSinceStartup - loadStarted:0.0} s: {StreamReport()}"
-                    : FormattableString.Invariant($"stream: starting after {Time.realtimeSinceStartup - loadStarted:0.0} s with {readyAhead:0} m of the {estimate.Buffer:0} m buffer ready: nothing more was loading for {StreamIdleSeconds:0} s (the soft top speed keeps the car in the ready road): {StreamReport()}")): $"stream: start buffer not met in {StartBufferTimeout:0} s, starting anyway: {StreamReport()}");
+            RallyLog.Info(StartBufferMet() ? (readyAhead >= startBuffer ? $"stream: start buffer met after {Time.realtimeSinceStartup - loadStarted:0.0} s: {StreamReport()}"
+                    : FormattableString.Invariant($"stream: starting after {Time.realtimeSinceStartup - loadStarted:0.0} s with {readyAhead:0} m of the {startBuffer:0} m buffer ready: nothing more was loading for {StreamIdleSeconds:0} s (the soft top speed keeps the car in the ready road): {StreamReport()}")): $"stream: start buffer not met in {StartBufferTimeout:0} s, starting anyway: {StreamReport()}");
+            world.Scheduler.FineHold = float.PositiveInfinity;   // the 1 m tiles of the route now, fading in (StartFineRadius)
             SpawnCar();
             PlaceAtResume();
+            BeginEarlyCap();                       // GameController.Streaming.cs: a short start (NEAR) holds the car to the ready road
             PlaceOnGrid();                         // in a room: our grid slot (GameController.CarContact.cs)
             LogStartSpot();                        // GameController.StartHere.cs: on a car road, clear of houses and solids
             WireSystems();
@@ -3007,7 +3010,7 @@ namespace Rally.Gameplay
             world = null; roads = null; stage = null; route = null; walk = null; edges = null; turns = null;
             stagePoints.Clear(); sectorEnds.Clear(); prefetchPath.Clear(); lastSector = 0; prefetchAt = float.NegativeInfinity;
             estimated = behind = waitingForBuffer = false; carveMsSeen = 0;
-            governor.Reset(); EndCap(); capEpisodes = loadStops = 0; capSeconds = 0f; lowestCap = float.PositiveInfinity; stoppedForLoad = false;   // the rates stay: the next stage starts from them
+            governor.Reset(); EndCap(); earlyOn = false; earlyCap = float.PositiveInfinity; capEpisodes = loadStops = 0; capSeconds = 0f; lowestCap = float.PositiveInfinity; stoppedForLoad = false;   // the rates stay: the next stage starts from them
         }
 
         /// <summary>Our grid slot from the host (join order): the car to it behind the start line (Net/StartGrid, GameController.CarContact.cs).</summary>

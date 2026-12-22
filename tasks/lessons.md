@@ -2262,3 +2262,19 @@ like `float.MaxValue` reach a loop bound, and count steps with an int; when a lo
 ## 2026-12-21 — stopped a server with pkill -f
 - Stopped my own http.server with `pkill -f "http.server 4321"` (it hit only mine, but the rule is never `pkill -f`).
   Rule: note the PID when starting a helper (`echo $!`) and `kill <pid>`.
+
+## 2026-12-21 — slow start: a baseline of other code, and a wait loop that waited on itself
+- Measured the "before" on the live build (dbd8810) while the change sat on tonight's release candidate (rel3: ships, planes,
+  birds, traffic): its free start never waited for roads, both rel3 builds did, so the first comparison flattered nothing and
+  confused much. Rule: the baseline is a build of exactly the base the change sits on (here work/rel3's build), same machine
+  load, runs interleaved.
+- `while pgrep -f "run.py.*after_osl1"; do sleep 5; done` matched its own bash command line and never ended (the next run
+  never started). Rule: wait on the PID saved at start (`kill -0 $(cat x.pid)`), never on `pgrep -f`.
+
+## 2026-12-22 — a hard-linked data copy is written through by open("wb")
+`cp -al` copies of a bundle share inodes. `bake_global.py --tables-only` deletes the `dict/*.gtsd` files first (safe) but opens
+`manifest.json` / `manifest.bin` in place, so the copy's source changed too. Rule: after `cp -al`, replace both manifests with real
+copies before any bake script runs, and md5 the source folder afterwards.
+
+## 2026-12-22 — publish_data.sh zips a fixed list of folders
+A new bundle group must be added to the list in `bake/publish_data.sh`; otherwise the manifest names cells that are not served.

@@ -70,6 +70,41 @@ namespace Rally.Gameplay
         public static double MinLead(double v, in Rates r, double margin) => v * (r.LatencySeconds + r.BuildSeconds) + margin;
 
         /// <summary>
+        /// The speed whose <see cref="MinLead"/> is <paramref name="readyAhead"/> m (m/s, +∞ for all of the line or a stream that
+        /// costs nothing): <see cref="MinLead"/> inverted.
+        /// </summary>
+        public static double LeadSpeed(double readyAhead, in Rates r, double margin)
+        {
+            double per = r.LatencySeconds + r.BuildSeconds;
+            if (double.IsPositiveInfinity(readyAhead) || per <= 0) return double.PositiveInfinity;
+            return Math.Max(0.0, readyAhead - margin) / per;
+        }
+
+        /// <summary>
+        /// A slow device (DETAIL RANGE NEAR: phones, owner 2026-12-21 "start sooner") starts on a short buffer:
+        /// <see cref="SlowBuffer"/> m, never more than the full buffer. The car is then held
+        /// to <see cref="EarlyCap"/> until the rest is in. Same route and start point as every other device; only the wait differs.
+        /// </summary>
+        public const double SlowStartSpeed = 60.0 / 3.6;
+        /// <summary>What a slow device waits for along the route (m). 1 km was tried first (2026-12-21): road gets ready a 2 km tile at a
+        /// time, so a start 450 m from a tile edge waited out the whole timeout.</summary>
+        public const double SlowBuffer = 300.0;
+
+        /// <summary>The metres a start waits for: <paramref name="full"/> (the estimate's buffer), or the short one on a slow device.</summary>
+        public static double BufferFor(double full, bool slow) => slow ? Math.Min(full, SlowBuffer) : full;
+
+        /// <summary>
+        /// The early cap of a short start (m/s, +∞ for none): none once <paramref name="readyAhead"/> reaches the full buffer
+        /// <paramref name="full"/>; before that the speed the ready road allows (<see cref="LeadSpeed"/>), never under
+        /// <see cref="SlowStartSpeed"/> (the governor's own cap still keeps the car within the ready road).
+        /// </summary>
+        public static double EarlyCap(double readyAhead, double full, in Rates r, double margin)
+            => readyAhead >= full ? double.PositiveInfinity : Math.Max(SlowStartSpeed, LeadSpeed(readyAhead, r, margin));
+
+        /// <summary>The HUD's line while the early cap limits the car: "ROAD AHEAD LOADING - MAX 60 KM/H".</summary>
+        public static string EarlyReason(double cap) => FormattableString.Invariant($"ROAD AHEAD LOADING - MAX {Math.Max(0.0, cap) * 3.6:0} KM/H");
+
+        /// <summary>
         /// The start buffer for the speed profile <paramref name="speeds"/> (m/s, one value per <paramref name="step"/> metres from the
         /// start; its length × step is the route, or the horizon of an endless stage) and the measured <paramref name="r"/>.
         /// </summary>

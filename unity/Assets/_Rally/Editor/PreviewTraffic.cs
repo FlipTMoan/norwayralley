@@ -11,7 +11,7 @@ namespace Rally.Editor
 {
     /// <summary>
     /// The traffic lineup (tasks/plan_20261212_traffic.md P0): every roster body (Traffic/VehicleSheet, VehicleMesh, Rally/TrafficBody) side by side
-    /// in one paint each, side-on, front-on, from behind and three-quarter, by day and at dusk with the lamps on (one with brake and an indicator),
+    /// at LOD0 in one paint each, side-on, front-on, from behind and three-quarter, by day and at dusk with the lamps on (one with brake and an indicator),
     /// plus triangles.txt with the triangle counts and the mesh bytes.
     /// <c>DISPLAY=:0 Unity -batchmode -projectPath unity -executeMethod Rally.Editor.PreviewTraffic.Run -trafficOut DIR -quit</c>
     /// </summary>
@@ -44,18 +44,20 @@ namespace Rally.Editor
             var types = VehicleSheet.All;
             var roots = new GameObject[types.Length];
             var mpbs = new MaterialPropertyBlock[types.Length];
-            var log = new StringBuilder("type\tbody_tris\tfar_tris\twheel_tris\tbody_bytes\n");
+            var log = new StringBuilder("type\tlod0_tris\tlod1_tris\tlod2_tris\twheel_tris\tlod0_bytes\n");
             long bytes = 0;
             const float Gap = 3.2f;
             var centres = new Vector3[4];
             for (int i = 0; i < types.Length; i++)
             {
                 var t = types[i];
-                var body = VehicleMesh.Body(t);
+                // The lineup shows LOD0 (what a car closer than 60 m looks like); LOD1 and LOD2 are counted.
+                var body = VehicleMesh.Near(t);
+                var lod1 = VehicleMesh.Body(t);
                 var far = VehicleMesh.Far(t);
                 long b = body.vertexCount * (12 + 12 + 16 + 8) + body.GetIndexCount(0) * 4;
-                bytes += b + far.vertexCount * 48 + far.GetIndexCount(0) * 4;
-                log.Append($"{t.Id}\t{VehicleMesh.Triangles(body)}\t{VehicleMesh.Triangles(far)}\t{VehicleMesh.Triangles(wheel)}\t{b}\n");
+                bytes += b + lod1.vertexCount * 48 + lod1.GetIndexCount(0) * 4 + far.vertexCount * 48 + far.GetIndexCount(0) * 4;
+                log.Append($"{t.Id}\t{VehicleMesh.Triangles(body)}\t{VehicleMesh.Triangles(lod1)}\t{VehicleMesh.Triangles(far)}\t{VehicleMesh.Triangles(wheel)}\t{b}\n");
                 var root = new GameObject(t.Id);
                 root.transform.position = new Vector3((i - (types.Length - 1) * 0.5f) * Gap, 0, 0);
                 root.AddComponent<MeshFilter>().sharedMesh = body;

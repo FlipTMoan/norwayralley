@@ -7,14 +7,15 @@ namespace Rally.Traffic
 {
     /// <summary>
     /// Draws the traffic of a <see cref="TrafficSim"/> (plan_20261212_traffic §1.4): one <c>Graphics.RenderMeshInstanced</c> per (type, LOD) present
-    /// with the per-instance paint and lamps in a MaterialPropertyBlock, plus one draw for every wheel near the camera. LOD0/1 (the body,
-    /// a few hundred triangles) to <see cref="NearM"/>, LOD2 (a box with lamps) to <see cref="FarM"/>, nothing beyond. Headlights (dipped)
+    /// with the per-instance paint and lamps in a MaterialPropertyBlock, plus one draw for every wheel near the camera. LOD0 (the rounded
+    /// body with pillars, wheel wells and mirrors, <see cref="VehicleMesh.Near"/>) to <see cref="Lod0M"/>, LOD1 (the plain body) to
+    /// <see cref="NearM"/>, LOD2 (a box with lamps) to <see cref="FarM"/>, nothing beyond. Headlights (dipped)
     /// always on, brake lights under −0.5 m/s², indicators by the planned turn, hazards when crashed. The sim's EPSG:25833 poses become
     /// world positions through <see cref="FloatingOrigin"/> only here. No per-frame allocation.
     /// </summary>
     public sealed class TrafficView : System.IDisposable
     {
-        public float NearM = 300f, FarM = 1000f;
+        public float Lod0M = 60f, NearM = 300f, FarM = 1000f;
         public bool Shadows = true;
         /// <summary>Draw calls issued last frame (FrameProbe / the probe log).</summary>
         public int Draws { get; private set; }
@@ -23,7 +24,7 @@ namespace Rally.Traffic
         public float Nearest { get; private set; }
 
         readonly Material material;
-        readonly Mesh[] bodies, fars;
+        readonly Mesh[] nears, bodies, fars;
         readonly Mesh wheel;
         readonly Matrix4x4[][] mats;
         readonly Vector4[][] paints, lamps;
@@ -43,10 +44,10 @@ namespace Rally.Traffic
             // with instancing on uses it (GraphicsSettings instancing stripping "Strip Unused"); without them nothing showed on the web.
             material = new Material(Resources.Load<Material>(MaterialPath)) { name = "TrafficBody" };
             var types = VehicleSheet.All;
-            bodies = new Mesh[types.Length]; fars = new Mesh[types.Length];
-            for (int i = 0; i < types.Length; i++) { bodies[i] = VehicleMesh.Body(types[i]); fars[i] = VehicleMesh.Far(types[i]); }
+            nears = new Mesh[types.Length]; bodies = new Mesh[types.Length]; fars = new Mesh[types.Length];
+            for (int i = 0; i < types.Length; i++) { nears[i] = VehicleMesh.Near(types[i]); bodies[i] = VehicleMesh.Body(types[i]); fars[i] = VehicleMesh.Far(types[i]); }
             wheel = VehicleMesh.Wheel();
-            int batches = types.Length * 2;
+            int batches = types.Length * 3;
             mats = new Matrix4x4[batches][]; paints = new Vector4[batches][]; lamps = new Vector4[batches][]; counts = new int[batches];
             mpbs = new MaterialPropertyBlock[batches + 1];
             for (int b = 0; b <= batches; b++) mpbs[b] = new MaterialPropertyBlock();   // one per draw: a queued draw keeps its own block
@@ -86,7 +87,7 @@ namespace Rally.Traffic
                 var type = types[c.Type];
                 var rot = Quaternion.LookRotation(new Vector3((float)t.x, 0, (float)t.y), Vector3.up);
                 bool near = d < NearM;
-                int b = c.Type * 2 + (near ? 0 : 1);
+                int b = c.Type * 3 + (d < Lod0M ? 0 : near ? 1 : 2);
                 mats[b][counts[b]] = Matrix4x4.TRS(w, rot, Vector3.one);
                 paints[b][counts[b]] = new Vector4(c.Paint.x, c.Paint.y, c.Paint.z, 1);
                 lamps[b][counts[b]] = Lamps(c, time);
@@ -106,10 +107,10 @@ namespace Rally.Traffic
             for (int b = 0; b < counts.Length; b++)
             {
                 if (counts[b] == 0) continue;
-                bool near = (b & 1) == 0;
-                rp.shadowCastingMode = near && Shadows ? ShadowCastingMode.On : ShadowCastingMode.Off;
+                int lod = b % 3;
+                rp.shadowCastingMode = lod < 2 && Shadows ? ShadowCastingMode.On : ShadowCastingMode.Off;
                 mpbs[b].SetVectorArray(PaintId, paints[b]); mpbs[b].SetVectorArray(LampsId, lamps[b]); rp.matProps = mpbs[b];
-                Graphics.RenderMeshInstanced(rp, near ? bodies[b >> 1] : fars[b >> 1], 0, mats[b], counts[b]);
+                Graphics.RenderMeshInstanced(rp, (lod == 0 ? nears : lod == 1 ? bodies : fars)[b / 3], 0, mats[b], counts[b]);
                 Draws++;
             }
             if (wheels > 0)
@@ -123,6 +124,7 @@ namespace Rally.Traffic
 
         public void Dispose()
         {
+            foreach (var m in nears) Object.Destroy(m);
             foreach (var m in bodies) Object.Destroy(m);
             foreach (var m in fars) Object.Destroy(m);
             Object.Destroy(wheel);
