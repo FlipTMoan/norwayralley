@@ -24,7 +24,7 @@ import { searchPlaces } from './places.js';
 
 const log = logger('map');
 
-const TILE_URL = 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png';
+const TILE_URL = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
 const ATTRIBUTION = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors';
 
 /** OSM tiles served through the local cache (a blob URL per tile). */
@@ -35,7 +35,8 @@ const CachedTileLayer = L.TileLayer.extend({
     img.setAttribute('role', 'presentation');
     const url = this.getTileUrl(coords);
     cache.fetch(url, async () => {
-      const response = await fetch(url);
+      // The tile servers refuse a request without a referrer (OSM tile usage policy).
+      const response = await fetch(url, { referrerPolicy: 'strict-origin-when-cross-origin' });
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       return response.blob();
     }, { kind: 'tile' }).then((blob) => {

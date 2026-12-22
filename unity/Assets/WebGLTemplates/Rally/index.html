@@ -9,6 +9,7 @@
        API for pages, so the game can be added to the home screen and then opens without Safari's bars; Android / desktop
        Chrome can install it too (manifest display: fullscreen). -->
   <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" type="image/png" href="icon-192.png">
   <link rel="apple-touch-icon" href="icon-180.png">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
@@ -818,6 +819,9 @@
     // { id, name, info, a, b }), then the national tourist routes ({ id, name, info, line, a, b }).
     // 'generate' and 'save' carry names: [start, finish] — the place names picked in the boxes ('' for a clicked pin).
     // and name: the route name typed under the map ('' = none; a name keeps the route in MY ROUTES under it).
+    // OpenStreetMap's tile servers answer "403 Access blocked" to a request that does not say which site it comes from (their tile
+    // usage policy; owner 2026-12-22), so each map image names our origin whatever the page or browser default is.
+    var OSM_TILES = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', OSM_REFERRER = 'strict-origin-when-cross-origin';
     window.rallyMap = (function () {
       var NORWAY = [[57.5, 3.5], [71.4, 31.5]];
       var map = null, pins = [null, null], routeLine = null, routePts = null, worldRect = null, next = 0;
@@ -909,7 +913,7 @@
         if (map) return;
         var bounds = L.latLngBounds(NORWAY);
         map = L.map('map', { minZoom: 4, maxZoom: 18, zoomAnimation: false, fadeAnimation: false, markerZoomAnimation: false, maxBounds: bounds.pad(0.02), maxBoundsViscosity: 1.0 }).setView([64.5, 12], 4);
-        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors', maxZoom: 19, bounds: bounds }).addTo(map);
+        L.tileLayer(OSM_TILES, { referrerPolicy: OSM_REFERRER, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors', maxZoom: 19, bounds: bounds }).addTo(map);
         // Only Norway (owner 2026-12-10): Sweden, Finland, Russia and the sea beyond are greyed out by a mask with Norway as a hole
         // (norway-outline.json, [lat, lon] rings: land, fjords and sea out to the economic zone, land borders within ~150 m; from
         // OSM by bake/make_norway_mask.py, owner 2026-12-11: no grey in the fjords). Close in (zoom > 11) the simplified border
@@ -1440,7 +1444,7 @@
       function ensure() {
         if (map) return;
         map = L.map('mini-map-view', { zoomAnimation: false, fadeAnimation: false, markerZoomAnimation: false }).setView(last || [64.5, 12], last ? 15 : 4);
-        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>', maxZoom: 19 }).addTo(map);
+        L.tileLayer(OSM_TILES, { referrerPolicy: OSM_REFERRER, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>', maxZoom: 19 }).addTo(map);
         car = L.marker(last || [64.5, 12], { interactive: false, keyboard: false, zIndexOffset: 1000, icon: L.divIcon({ className: 'mini-car', iconSize: [22, 22], iconAnchor: [11, 11],
           html: '<svg viewBox="0 0 22 22"><path d="M11 1 L19 20 L11 15.5 L3 20 Z" fill="#f0ce58" stroke="#111614" stroke-width="1.6" stroke-linejoin="round"/></svg>' }) }).addTo(map);
         map.on('dragstart', function () { dragged = Date.now(); setFollow(false); });
