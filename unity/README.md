@@ -549,7 +549,7 @@ cells written by the bakers' own code (`Tests/EditMode/Geo/Fixtures/Bundle/make_
 Kartverket DTM 10 averaged to 20.48 m, `bake/bake_terrain.py`) instead of Kartverket's WCS, which took 18–44 s per tile:
 a tile is now a few milliseconds. The 20 m surface gets a generated detail (gradient noise of 16–40 m, up to ~1.2 m on
 steep slopes, ridged on very steep ground, none on flat ground and at sea level): realistic, not real, the same on every
-visit. The real 1 m terrain (WCS) is loaded only along the route on a stage, 300 m each side of the line ahead; in free
+visit. The real 1 m terrain (the bundle's `data/fine/` where it is baked, `bake/bake_fine.py`, else the WCS) is loaded only along the route on a stage, 300 m each side of the line ahead; in free
 drive it follows the roads near the car as before. A cell the bundle covers without a terrain file and without map data is sea (0) (with map data: not baked yet, WCS); outside
 the bundle (abroad, no bundle) every tile asks the WCS as before. The log shows `tile: DEM 257×257 from the bundle's
 terrain (1 cells) in … ms`. Code: `Runtime/Geo/Dem/BundleDem.cs`, `Runtime/Geo/Bundle/GtdmCell.cs`; tests:

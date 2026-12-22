@@ -73,6 +73,16 @@ namespace Rally.Core
             double lat = phi1 - (n1 * tan / r1) * (d * d / 2 - (5 + 3 * t1 + 10 * c1 - 4 * c1 * c1 - 9 * Ep2) * math.pow(d, 4) / 24
                 + (61 + 90 * t1 + 298 * c1 + 45 * t1 * t1 - 252 * Ep2 - 3 * c1 * c1) * math.pow(d, 6) / 720);
             double lon = Lon0 + (d - (1 + 2 * t1 + c1) * d * d * d / 6 + (5 - 2 * c1 + 28 * t1 - 3 * c1 * c1 + 8 * Ep2 + 24 * t1 * t1) * math.pow(d, 5) / 120) / cos;
+            // The series runs out far from the zone's meridian in the north: 1.4 m off on the west coast, 42 m in Vardø (2026-12-22). ToUtm is
+            // right there, so the answer is corrected by what it says, turned by the grid's angle to north; twice leaves under a millimetre.
+            for (int i = 0; i < 2; i++)
+            {
+                var off = u.Minus(ToUtm(new LatLon(lat * 180.0 / math.PI_DBL, lon * 180.0 / math.PI_DBL)));
+                double s = math.sin(lat), g = math.atan(math.tan(lon - Lon0) * s), w = 1 - E2 * s * s;
+                double east = (off.x * math.cos(g) + off.y * math.sin(g)) / K0, north = (off.y * math.cos(g) - off.x * math.sin(g)) / K0;
+                lat += north * math.pow(w, 1.5) / (A * (1 - E2));
+                lon += east * math.sqrt(w) / (A * math.cos(lat));
+            }
             return new LatLon(lat * 180.0 / math.PI_DBL, lon * 180.0 / math.PI_DBL);
         }
     }

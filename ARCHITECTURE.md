@@ -255,7 +255,16 @@ heights 20.48 m apart, 1 m steps; GTDM version 2 since 2026-12-09: a per-cell le
 varints, deflate, 226 MB for Norway; `GtdmCell` also reads version 1, planar predictor + int16 + deflate, 329 MB, so
 cells cached from an older bundle still work). `BundleSource.DemCell` gives a cell (`GtdmCell`), the sea
 (a covered cell without a file) or null; `Geo/Dem/BundleDem` reads coarse tiles from it bilinearly and adds a generated,
-slope-scaled noise detail in world coordinates, and hands 1 m tiles and whatever the bundle cannot answer to `KartverketDem`.
+slope-scaled noise detail in world coordinates, and hands whatever the bundle cannot answer to `KartverketDem`.
+
+**Fine ground** (2026-12-22): the group `fine` holds the 1 m tiles near the roads, one GTFN file per 2048 m block that has any
+(`bake/bake_fine.py`; up to 8 × 8 tiles, an offset each, so a start asks for 1-4 files). A tile is 129 × 129 samples 2 m apart
+in an error-bounded pyramid (`bake/gtad.py`, `AdaptiveGround`): from 128 m spacing down, each level is predicted from the ones before
+(4-point cubic) and only differences larger than the sample's tolerance are stored, range coded. The tolerance grows with the
+distance to the nearest drivable road (10 cm up to 25 m, 3 m from 267 m on). An edge is predicted from itself and its
+tolerance follows from the world position, so neighbours agree exactly; whole millimetres, so the game's heights are the
+baker's bit for bit. `BundleSource` keeps the last 8 blocks packed; decoded tiles are not kept. `BundleDem.HasFine` lets such a tile pass
+the DTM breaker's pause. The road surface itself does not depend on these tiles (it is graded on the coarse ground, `RoadGround`).
 
 ```mermaid
 flowchart LR
@@ -263,7 +272,9 @@ flowchart LR
   F1[1 m tile] --> BD
   BD -- "cellM ≥ 4 m, every cell in the bundle" --> C[GtdmCell bilinear 20.48 m<br/>+ Detail: noise 40/24/16 m × slope]
   BD -- "sea cell" --> Z[0]
-  BD -- "1 m · abroad · no bundle · failed" --> K[KartverketDem → WCS]
+  BD -- "1 m, tile baked" --> FB[FineBlock: AdaptiveGround 2 m<br/>+ cubic to 1 m]
+  BD -- "1 m not baked · abroad · no bundle · failed" --> K[PausedDem → KartverketDem → WCS]
+  FB -. blocks .-> G
   C -. cells .-> G[BundleSource.DemCell → GeoCache kind bundle]
 ```
 

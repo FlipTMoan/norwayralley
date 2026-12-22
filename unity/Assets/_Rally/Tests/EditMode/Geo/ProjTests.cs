@@ -30,14 +30,17 @@ namespace Rally.Tests.Geo
             Assert.AreEqual(lon, back.Lon, 1e-6);
         }
 
-        /// <summary>Far from 15°E the series loses accuracy (the JS shows the same 1.2e-5° at Preikestolen, ~0.7 m).</summary>
-        [Test]
-        public void RoundTripAtTheWestCoastStaysUnderAMetre()
+        /// <summary>Far from 15°E the inverse series alone was 1.4 m off in Bergen, 26 m in Kirkenes and 42 m in Vardø (2026-12-22).</summary>
+        [TestCase(58.98634, 6.19051)]   // Preikestolen
+        [TestCase(60.39, 5.32)]         // Bergen
+        [TestCase(70.67, 24.63)]        // Havøysund
+        [TestCase(69.7269, 30.0456)]    // Kirkenes
+        [TestCase(70.3705, 31.1107)]    // Vardø
+        public void TheWayBackIsExactFarFromTheMeridianToo(double lat, double lon)
         {
-            var p = new LatLon(58.98634, 6.19051);
-            var back = Proj.ToLatLon(Proj.ToUtm(p));
-            Assert.AreEqual(p.Lat, back.Lat, 1e-5);
-            Assert.AreEqual(p.Lon, back.Lon, 2e-5);
+            var back = Proj.ToLatLon(Proj.ToUtm(new LatLon(lat, lon)));
+            Assert.AreEqual(lat, back.Lat, 1e-7);   // 1 cm
+            Assert.AreEqual(lon, back.Lon, 2e-7);
         }
 
         [Test]

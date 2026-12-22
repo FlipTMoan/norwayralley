@@ -896,7 +896,8 @@ one-way ways that leave Ryfylkevegen at one node in the west and end 8 m apart i
   bundle; `BundleSource.DemCell` loads it through the GeoCache, the last 12 kept decoded). A
   tile is read bilinearly from the cell holding each sample (cells share their edges, so the surface is continuous). A
   covered cell without a file is open sea (0). A tile with a sample in a cell outside the bundle, no bundle, or a failed
-  cell goes to the WCS as before; asks finer than 4 m (the 1 m tiles) always do. ~16 ms per tile in the editor (Mono),
+  cell goes to the WCS as before; so do the 1 m tiles, unless the bundle's `fine` group has them (2026-12-22,
+  `BundleSource.FineTile`, `FineBlock`: decoded in one step, doubled to 1 m in the next, ~4 ms in the editor). ~16 ms per tile in the editor (Mono),
   in 32-row bands within the frame budget.
 - **Generated detail** (`BundleDem.Detail`, tunables as consts there): three octaves of integer-hashed gradient noise in
   world coordinates (40, 24, 16 m; finer would alias on 8 m samples), amplitude from the slope of the 20.48 m surface

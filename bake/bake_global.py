@@ -6,6 +6,7 @@ The bundle's manifest and its Norway-wide file (tasks/plan_20261208_bundled_data
                             group dem = bake_terrain.py's .gtdm cells, group far = its 64 km far tiles, I_J = cell // 8,
                             group farice = bake_farice.py's glacier cover on the far tiles,
                             group farwater = bake_farwater.py's lake cover on the far tiles,
+                            group fine = bake_fine.py's 2 m ground (.gtfn, keys are 2048 m blocks, not cells),
                             group wildlife = bake_wildlife.py's areas file, its one key "areas" not a cell)
                             group poi = bake_poi.py's OSM scenery points and lines (layer osmf, 2026-12-14: viewpoints, wind
                             turbines, masts, towers, lighthouses, dams, waterfalls, cliffs, bus stops; OpenStreetMap, ODbL)
@@ -22,6 +23,7 @@ Run after bake_nvdb.py / bake_osm.py.
 
 Usage:  python3 -I bake/bake_global.py [--raw ~/rally-bake/raw] [--work ~/rally-bake/work] [--out ~/rally-bake/data]
         python3 -I bake/bake_global.py --tables-only [--out …]   (tables and manifest.bin for an existing manifest.json)
+        python3 -I bake/bake_global.py --fine-only [--out …]     (after bake_fine.py: the group fine in an existing manifest)
 """
 import argparse, glob, gzip, json, os, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -29,7 +31,7 @@ import gtnd
 import bake_nvdb
 
 GLOBAL_TYPES = (777, 770, 343)
-ATTRIBUTION = ("Terrain: Kartverket DTM 10 (CC BY 4.0). Road data: Statens vegvesen NVDB (NLOD). Map data © OpenStreetMap contributors (ODbL); the OSM cells are "
+ATTRIBUTION = ("Terrain: Kartverket DTM 10 and NHM DTM 1 m (CC BY 4.0). Road data: Statens vegvesen NVDB (NLOD). Map data © OpenStreetMap contributors (ODbL); the OSM cells are "
                "a derived database under the ODbL. Geofabrik extract. Wildlife areas: Landbruksdirektoratet (reindeer herding), "
                "Miljødirektoratet (wild reindeer, carnivore management areas), NLOD. Glaciers: NVE (Norges vassdrags- og energidirektorat), "
                "glacier inventory 2018–19, NLOD.")
@@ -111,7 +113,7 @@ def stamps(out):
     """
     import hashlib
     out_stamps = {}
-    for folder in ("nvdb", "osm", "roads", "poi", "shop", "dem", "far", "farice", "farwater", "wildlife", "dict", "global"):
+    for folder in ("nvdb", "osm", "roads", "poi", "shop", "dem", "far", "farice", "farwater", "fine", "wildlife", "dict", "global"):
         files = sorted(glob.glob(os.path.join(out, folder, "*.*")))
         if not files:
             continue
@@ -163,6 +165,23 @@ def tables_only(out):
     write_manifest(out, m)
 
 
+def fine_group(out):
+    """The manifest group of bake_fine.py's 2 m ground (fine/<I>_<J>.gtfn, keys are 2048 m blocks, not cells); None without files."""
+    files = sorted(glob.glob(os.path.join(out, "fine", "*.gtfn")))
+    return {"layers": ["fine"], "cells": [os.path.basename(f)[:-5] for f in files]} if files else None
+
+
+def fine_only(out):
+    """The fine group, its stamp and manifest.bin for a bundle whose manifest.json is there (after bake_fine.py): nothing else changes."""
+    m = json.load(open(os.path.join(out, "manifest.json"), encoding="utf-8"))
+    m["groups"].pop("fine", None)
+    if fine_group(out):
+        m["groups"]["fine"] = fine_group(out)
+    m["stamps"] = stamps(out)
+    m["attribution"] = ATTRIBUTION
+    write_manifest(out, m)
+
+
 def manifest(raw, out):
     groups = {}
     for group in ("nvdb", "osm", "roads", "poi", "shop"):   # poi: bake_poi.py (2026-12-14), OSM scenery points and lines; shop: bake_shops.py (2026-12-21)
@@ -187,6 +206,8 @@ def manifest(raw, out):
     farwater = sorted(glob.glob(os.path.join(out, "farwater", "*.gtdm")))   # bake_farwater.py: lake cover on the far tiles' grid (keys are tiles)
     if farwater:
         groups["farwater"] = {"layers": ["farwater"], "cells": [os.path.basename(f)[:-5] for f in farwater]}
+    if fine_group(out):
+        groups["fine"] = fine_group(out)
     if os.path.exists(os.path.join(out, "wildlife", "areas.gtwa")):   # bake_wildlife.py: reindeer, bear and wolf areas (one file)
         groups["wildlife"] = {"layers": ["wildlife"], "cells": ["areas"]}
     sources = {}
@@ -218,7 +239,11 @@ def main():
     ap.add_argument("--work", default=os.path.expanduser("~/rally-bake/work"))
     ap.add_argument("--out", default=os.path.expanduser("~/rally-bake/data"))
     ap.add_argument("--tables-only", action="store_true")
+    ap.add_argument("--fine-only", action="store_true")
     a = ap.parse_args()
+    if a.fine_only:
+        fine_only(a.out)
+        return
     if a.tables_only:
         tables_only(a.out)
         return

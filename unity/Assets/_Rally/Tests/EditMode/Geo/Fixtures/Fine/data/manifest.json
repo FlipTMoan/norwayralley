@@ -1,0 +1,22 @@
+{
+ "format": 2,
+ "cell": 8192,
+ "built": "fixture",
+ "sources": {},
+ "attribution": "test fixture",
+ "covered": [
+  "32_811",
+  "11_843"
+ ],
+ "groups": {
+  "fine": {
+   "layers": [
+    "fine"
+   ],
+   "cells": [
+    "128_3246",
+    "45_3374"
+   ]
+  }
+ }
+}

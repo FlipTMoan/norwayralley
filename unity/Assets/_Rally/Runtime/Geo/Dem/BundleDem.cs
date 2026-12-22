@@ -9,8 +9,9 @@ namespace Rally.Geo
     /// The coarse ground from the bundle's terrain cells (<see cref="BundleSource.DemCell"/>, bake/bake_terrain.py: Kartverket DTM 10
     /// averaged to 20.48 m, 0.5 m steps) instead of Kartverket's WCS, which took 18–44 s per coarse tile (2026-12-08). The 20.48 m
     /// surface is read bilinearly at the asked grid and given a generated detail (<see cref="Detail"/>): realistic, not real, and
-    /// a fraction of the size of a finer model (owner, 2026-12-08: "the 1 m only along the route"). Asks finer than
-    /// <see cref="FinestCellM"/> (the 1 m tiles), and tiles the bundle cannot answer (no bundle, no terrain baked, a cell abroad,
+    /// a fraction of the size of a finer model (owner, 2026-12-08: "the 1 m only along the route"). The 1 m tiles (asks finer than
+    /// <see cref="FinestCellM"/>) come from the bundle's fine ground where it is baked (<see cref="FineBlock"/>, bake/bake_fine.py, 2026-12-22);
+    /// the other 1 m tiles, and coarse tiles the bundle cannot answer (no bundle, no terrain baked, a cell abroad,
     /// a cell that failed) go to <c>inner</c> (KartverketDem) as before. A cell the bundle covers without a terrain file is
     /// open sea: 0, as Kartverket's nodata.
     /// Everything is a function of the world position only (the cells, the slope over a fixed reach, the noise), so a sample on
@@ -18,7 +19,7 @@ namespace Rally.Geo
     /// </summary>
     public sealed class BundleDem : IDemSource
     {
-        /// <summary>Asks with cells finer than this go to the inner source: they want the real 1 m model, not a 20 m one.</summary>
+        /// <summary>Asks with cells finer than this want the real 1 m model, not a 20 m one: the bundle's fine ground, else the inner source.</summary>
         public const float FinestCellM = 4f;
         /// <summary>A tile needing more cells than this (with its slope margin) goes to the inner source (no tile of the game does).</summary>
         public const int MaxCellsPerTile = 16;
@@ -54,7 +55,8 @@ namespace Rally.Geo
 
         public async Task<HeightGrid> Fetch(Bounds25833 bounds, float cellM, CancellationToken ct, ProgressCallback progress = null)
         {
-            if (bundle == null || cellM < FinestCellM) return await inner.Fetch(bounds, cellM, ct, progress);
+            if (bundle == null) return await inner.Fetch(bounds, cellM, ct, progress);
+            if (cellM < FinestCellM) return await Fine(bounds, cellM, ct) ?? await inner.Fetch(bounds, cellM, ct, progress);
             var watch = System.Diagnostics.Stopwatch.StartNew();
             int n = (int)Math.Round(bounds.Width / cellM) + 1;
             int m = Math.Max(1, (int)Math.Round(SlopeReachM / cellM));
@@ -123,6 +125,28 @@ namespace Rally.Geo
             catch { grid.Dispose(); throw; }
             grid.Version++;
             RallyLog.Info($"tile: DEM {n}×{n} from the bundle's terrain ({w * h} cells) in {watch.ElapsedMilliseconds} ms");
+            return grid;
+        }
+
+        /// <summary>Can the bundle answer this 1 m tile without Kartverket (an outage there does not matter then)?</summary>
+        public async Task<bool> HasFine(Bounds25833 bounds) => bundle != null && (await bundle.FineTile(bounds)).block != null;
+
+        /// <summary>A 1 m tile from the bundle's fine ground; null where it is not baked.</summary>
+        async Task<HeightGrid> Fine(Bounds25833 bounds, float cellM, CancellationToken ct)
+        {
+            if (cellM != 1f) return null;
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            var (block, col, row) = await bundle.FineTile(bounds);
+            if (block == null) return null;
+            await WorkBudget.Slice();
+            ct.ThrowIfCancellationRequested();
+            long t0 = FrameProbe.Start();
+            var mm = block.Tile(col, row);
+            FrameProbe.Stop("dem.fine", t0);
+            var grid = new HeightGrid(2 * FineBlock.TileSamples - 1, cellM, bounds.Min);
+            try { await FineBlock.Fill(mm, grid, ct); }
+            catch { grid.Dispose(); throw; }
+            RallyLog.Info($"tile: DEM {grid.N}×{grid.N} from the bundle's fine ground in {watch.ElapsedMilliseconds} ms");
             return grid;
         }
 

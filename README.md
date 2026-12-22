@@ -26,7 +26,7 @@ the game falls back to an estimate or a default when a live service does not ans
 
 | What in the game | Source | Licence | How |
 |---|---|---|---|
-| Terrain heights (1 m along the route, coarser around) | **Kartverket** Nasjonal høydemodell DTM 1 m (WCS) | CC BY 4.0 | bundle (coarse) + live (1 m) |
+| Terrain heights (1 m along the route, coarser around) | **Kartverket** Nasjonal høydemodell DTM 1 m (WCS), DTM 10 (coarse) | CC BY 4.0 | bundle (coarse; the fine ground near the roads where it is baked, `bake/bake_fine.py`) + live (1 m, elsewhere) |
 | Torghatten's ground round the hole (640 × 640 m, 4 m), 2026-12-18 | **Kartverket** Nasjonal høydemodell DTM 1 m (WCS, fetched once) | CC BY 4.0 | in the build (`Resources/Rock/TorghattenGround.bytes`, 51 KB) |
 | Building heights and roof shapes, tree canopy (2026-12-17: TEST bundle only, central Oslo and Lillehammer; not published) | **Kartverket** Nasjonal høydemodell DOM 1 m (surface model) minus DTM 1 m (WCS) | CC BY 4.0 | test bundle (layer `osmh`, group `canopy`) |
 | Building types (house, terrace, block of flats, shop, office, farm, church …), shops on the ground floor, units, SEFRAK and listed flags (2026-12-20: all of Norway, 3.75 million buildings, 91.9 % of the bundle's) | **Kartverket** Matrikkelen – Bygningspunkt (Geonorge), joined to OSM by `ref:bygningsnr` (`bake/bake_building_types.py`) | CC BY 4.0 | bundle |

@@ -11,6 +11,8 @@ Checks the baked bundle (~/rally-bake/data) against its spec (bake/README.md, ta
     every cell is GTDM version bake_terrain.FORMAT (2) with n 401, spacing 20.48, quantum 1; a sample of cells
     re-encoded in versions 1 and 2 decodes to the same heights; no nodata, no spike or pit over 100 m against its 8 neighbours,
     no sea-level sample inland, neighbouring cells equal on their shared edge, every land cell has its file (2026-12-16).
+  - Fine ground (2026-12-22, optional group fine, bake_fine.py): every listed block has its file and the other way round, every tile decodes to
+    0-2470 m, and neighbouring tiles (across blocks too) have the same heights on their shared edge, exactly.
   - Binary tables (2026-12-17, when the manifest lists "dicts"): every dict/<name>.json in exactly one dict/<table>.gtsd that
     decodes to the same values (types too); manifest.bin decodes to manifest.json (covered, every group's cells and fields).
   - Speed cameras (2026-12-17): the share of nvdb162 boxes with a control direction that carry "rally:travel" (baked metering).
@@ -21,7 +23,7 @@ import argparse, collections, glob, gzip, json, os, struct, subprocess, sys
 from concurrent.futures import ProcessPoolExecutor
 import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import gtnd, download_nvdb, bake_nvdb, bake_terrain
+import gtnd, download_nvdb, bake_nvdb, bake_terrain, bake_fine
 
 fails = []
 
@@ -87,6 +89,18 @@ def dem_scan(f):
     pits = int(np.count_nonzero(pits))
     holes = [(int(r) + 1, int(k) + 1) for r, k in np.argwhere((c <= 0.01) & (nb.min(axis=0) > 2))]   # (row, col): main asks the source
     return spikes, pits, holes, nodata, (h[0, :].copy(), h[:, 0].copy(), h[-1, :].copy(), h[:, -1].copy())
+
+
+def fine_block(f):
+    """(ok, highest m, {tile: its four edges in mm}) of one block of the fine ground."""
+    try:
+        i, j = map(int, os.path.basename(f)[:-5].split("_"))
+        tiles = {(i * 8 + c, j * 8 + r): bake_fine.decode_tile(d) for (r, c), d in bake_fine.decode_block(open(f, "rb").read()).items()}
+    except Exception:
+        return False, 0, {}
+    top = max(int(h.max()) for h in tiles.values()) if tiles else 0
+    ok = bool(tiles) and top < 2470000 and all(int(h.min()) >= 0 for h in tiles.values())
+    return ok, top / 1000, {t: (h[0].copy(), h[:, 0].copy(), h[-1].copy(), h[:, -1].copy()) for t, h in tiles.items()}
 
 
 def main():
@@ -166,6 +180,21 @@ def main():
         check(len(poi_cells) == len(m["groups"].get("poi", {}).get("cells", [])), f"poi: manifest lists every cell ({len(poi_cells)} files)")
         check(all("osmf" in gtnd.read_cell(open(f, "rb").read()) for f in poi_cells[::50]), "poi: layer osmf in the cells (sampled)")
         check(os.path.exists(os.path.join(a.data, "dict", "osmf.json")), "osmf: dictionary")
+
+    fine_files = sorted(glob.glob(os.path.join(a.data, "fine", "*.gtfn")))   # bake_fine.py (2026-12-22): optional group
+    if fine_files or "fine" in m["groups"]:
+        listed, files = set(m["groups"].get("fine", {}).get("cells", [])), {os.path.basename(f)[:-5] for f in fine_files}
+        check(files == listed, f"fine: manifest lists every block ({len(files)} files, {len(listed - files)} missing, {len(files - listed)} unlisted)")
+        edges, bad, top = {}, 0, 0
+        with ProcessPoolExecutor() as ex:
+            for ok, high, ed in ex.map(fine_block, fine_files, chunksize=16):
+                bad += not ok
+                top = max(top, high)
+                edges.update(ed)
+        off = sum(not np.array_equal(e[3], edges[(i + 1, j)][1]) for (i, j), e in edges.items() if (i + 1, j) in edges)
+        off += sum(not np.array_equal(e[2], edges[(i, j + 1)][0]) for (i, j), e in edges.items() if (i, j + 1) in edges)
+        check(bad == 0, f"fine: every block decodes to 0-2470 m ({len(edges)} tiles, highest {top:.0f} m, {bad} bad)")
+        check(off == 0, f"fine: neighbouring tiles have the same shared edge ({off} differ)")
 
     # Binary dictionary tables and manifest (2026-12-17)
     if "dicts" in m or os.path.exists(os.path.join(a.data, "manifest.bin")):

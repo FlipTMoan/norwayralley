@@ -44,6 +44,13 @@ namespace Rally.Geo
         public const string FarIceGroup = "farice";
         /// <summary>The lakes on the far tiles' grid (bake/bake_farwater.py, data/farwater/&lt;I&gt;_&lt;J&gt;.gtdm); keys are tiles.</summary>
         public const string FarWaterGroup = "farwater";
+        /// <summary>
+        /// The manifest group of the fine ground (bake/bake_fine.py, data/fine/&lt;I&gt;_&lt;J&gt;.gtfn, <see cref="Geo.FineBlock"/>): Kartverket's 1 m
+        /// model near the roads, coarser away from them, in blocks of 2048 m; keys are blocks. Only where it was baked (towns, airports, tourist routes).
+        /// </summary>
+        public const string FineGroup = "fine";
+        /// <summary>Fine blocks kept, packed (~50 KB each): the 1 m tiles near the car touch at most 2 × 2, a route's a few more.</summary>
+        public const int MaxFineBlocks = 8;
         /// <summary>Read <see cref="FarWaterGroup"/> into <see cref="FarIce"/> (negative = water): off until the data bundle holds it.</summary>
         public static bool FarWaterOn = false;
         /// <summary>
@@ -143,6 +150,8 @@ namespace Rally.Geo
             public readonly LinkedList<string> Order = new LinkedList<string>();
             public readonly Dictionary<string, Task<GtdmCell>> DemCells = new Dictionary<string, Task<GtdmCell>>();
             public readonly LinkedList<string> DemOrder = new LinkedList<string>();
+            public readonly Dictionary<string, Task<FineBlock>> FineBlocks = new Dictionary<string, Task<FineBlock>>();
+            public readonly LinkedList<string> FineOrder = new LinkedList<string>();
             public readonly Dictionary<string, Task<byte[]>> CanopyCells = new Dictionary<string, Task<byte[]>>();
             public readonly LinkedList<string> CanopyOrder = new LinkedList<string>();
         }
@@ -263,7 +272,7 @@ namespace Rally.Geo
                     foreach (var c in g.Arr("cells") ?? new List<object>()) if (c is string s) cells.Add(s);
                     m.Groups[kv.Key] = (layers, cells);
                     if (kv.Key == DemGroup && g.Get("complete") is bool done && done) m.DemComplete = true;
-                    if (kv.Key != FarGroup && kv.Key != FarIceGroup && kv.Key != FarWaterGroup && kv.Key != WildlifeGroup) m.Covered.UnionWith(cells);   // far keys name 64 km tiles, wildlife a file: not cells
+                    if (kv.Key != FarGroup && kv.Key != FarIceGroup && kv.Key != FarWaterGroup && kv.Key != FineGroup && kv.Key != WildlifeGroup) m.Covered.UnionWith(cells);   // far keys name 64 km tiles, fine keys 2 km blocks, wildlife a file: not cells
                 }
             return m;
         }
@@ -461,6 +470,33 @@ namespace Rally.Geo
                 if (state.Failed.Add(path)) RallyLog.Info($"bundle: {path} unusable ({e.Message}); asking Kartverket there");
                 state.DemCells.Remove(path); state.DemOrder.Remove(path);   // asked again next time (a dropped connection)
                 return null;
+            }
+        }
+
+        /// <summary>
+        /// The block of the fine ground (<see cref="FineGroup"/>) that holds the 256 m tile <paramref name="b"/>, and the tile's place in it;
+        /// null when the bundle has not baked that tile (or the ask is no such tile, or the file failed: logged once). Null means "ask Kartverket".
+        /// </summary>
+        public async Task<(FineBlock block, int col, int row)> FineTile(Bounds25833 b)
+        {
+            var m = await GetManifest();
+            if (m == null || !m.Groups.TryGetValue(FineGroup, out var g)) return default;
+            long i = (long)Math.Floor(b.MinE / FineBlock.TileM), j = (long)Math.Floor(b.MinN / FineBlock.TileM);
+            if (b.MinE != i * FineBlock.TileM || b.MinN != j * FineBlock.TileM || b.Width != FineBlock.TileM) return default;
+            long bi = (long)Math.Floor(b.MinE / FineBlock.BlockM), bj = (long)Math.Floor(b.MinN / FineBlock.BlockM);
+            string key = CellKey(bi, bj), path = FineGroup + "/" + key + ".gtfn";
+            if (!g.cells.Contains(key)) return default;
+            try
+            {
+                var block = await Cached(state.FineBlocks, state.FineOrder, MaxFineBlocks, path, m.Built, x => new FineBlock(x));
+                int col = (int)(i - bi * FineBlock.Side), row = (int)(j - bj * FineBlock.Side);
+                return block.Has(col, row) ? (block, col, row) : default;
+            }
+            catch (Exception e)
+            {
+                if (state.Failed.Add(path)) RallyLog.Info($"bundle: {path} unusable ({e.Message}); asking Kartverket there");
+                state.FineBlocks.Remove(path); state.FineOrder.Remove(path);   // asked again next time (a dropped connection)
+                return default;
             }
         }
 
