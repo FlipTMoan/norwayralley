@@ -82,9 +82,12 @@ namespace Rally.Gameplay
             return (cap, reach, near, far);
         }
 
-        /// <summary>The LOD0 body range (the rounded body with pillars, wells and mirrors): 60 m (plan §1.4), 30 m on the phone budget or once
-        /// QUALITY turns full traffic off. Pure, for tests.</summary>
-        public static float TrafficLod0M(bool nearBudget, int step) => nearBudget || !QualityLadder.IsOn(QualityFeature.FullTraffic, step) ? 30f : 60f;
+        /// <summary>The full traffic bodies, wheels and skins (TrafficView.Detailed): not on the phone budget, nor once QUALITY turns full traffic
+        /// off; every level is then one step coarser. Pure, for tests.</summary>
+        public static bool TrafficDetailed(bool nearBudget, int step) => !nearBudget && QualityLadder.IsOn(QualityFeature.FullTraffic, step);
+
+        /// <summary>The nearest body level's range: 60 m (plan §1.4), 30 m without <see cref="TrafficDetailed"/>. Pure, for tests.</summary>
+        public static float TrafficLod0M(bool nearBudget, int step) => TrafficDetailed(nearBudget, step) ? 60f : 30f;
 
         TrafficLevel TrafficWanted()
         {
@@ -112,6 +115,7 @@ namespace Rally.Gameplay
             var lim = TrafficLimits(trafficLevel, world != null && world.Scheduler.Budget < 1f, QualityLadder.Current);
             trafficSim.Cap = lim.cap; trafficSim.Reach = lim.reach;
             trafficView.NearM = lim.nearM; trafficView.FarM = lim.farM;
+            trafficView.Detailed = TrafficDetailed(world != null && world.Scheduler.Budget < 1f, QualityLadder.Current);
             trafficView.Lod0M = math.min(TrafficLod0M(world != null && world.Scheduler.Budget < 1f, QualityLadder.Current), lim.nearM);
             // The lane graph: rebuilt in slices when the roads changed; the old one serves meanwhile.
             if (trafficBuild == null && trafficNet.Stale(roads) && Time.unscaledTime - trafficNetAt > TrafficNetEvery)

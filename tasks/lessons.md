@@ -2305,3 +2305,12 @@ remote source in its breaker; test each live service blocked (Chrome `--host-res
 - The curvature fix first did `max(smoothedKappa, turn)`: the smoothed curvature is signed (+ right) and the turn was
   unsigned, so every left bend became 0 or positive — 17 failures, 100–220 m off the road, a profile faster than before.
   Rule: never take max/min of a signed quantity and a magnitude; compare magnitudes and keep the sign.
+
+## 2026-12-22 — car bodies: Vector3.normalized, filtered masks, and "eyes" in the windscreen
+- `Vector3.normalized` returns zero for vectors shorter than 1e-5: a cross product of two 3 mm edges is one. Scale face normals up before
+  normalizing (a test on normal length found it in one body of ten).
+- A texture with "paint mask" and "shade" as separate channels gave bright outlines round every window on dark paint (mask and shade are mixed
+  apart, their product is not the mix). Rule: store what is added and what is multiplied already weighted (premultiplied).
+- Two light head rests behind a windscreen read as eyes at 10 m. Look at every sheet at driving size, not only close up.
+- The body pictures were fine and the cars in the game were still sunk to the hubs: look at an asset in the running game, on the real road, not
+  only on its sheet. A graded road height is not the drawn surface: add RoadLift and SurfaceLift.

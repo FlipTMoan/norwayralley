@@ -70,6 +70,20 @@ namespace Rally.Tests.Traffic
         }
 
         [Test]
+        public void CarsStandOnTheDrawnRoadNotInIt()
+        {
+            Assert.AreEqual(100f + Rally.Core.RoadConstants.RoadLift + Rally.Core.RoadConstants.RoadRibbonLift + Rally.Core.RoadConstants.RoadCrown, TrafficView.RoadTop(100f), 1e-4f);
+        }
+
+        [Test]
+        public void CarsAreSaltyWhenTheRoadHasItsWinter()
+        {
+            var summer = TrafficView.Dirt(new UnityEngine.Vector4(-3f, 0f, -2f, 0f), 100f); var winter = TrafficView.Dirt(new UnityEngine.Vector4(1f, 0f, 1f, 0f), 100f);
+            Assert.AreEqual(summer, TrafficView.Dirt(UnityEngine.Vector4.zero, 0f), "before the season is known: summer");
+            Assert.Less(summer.w, 0.3f); Assert.Greater(winter.w, 0.6f); Assert.Greater(winter.x, summer.x * 2f, "salt is pale");
+        }
+
+        [Test]
         public void GhostsBecomeObstaclesAfterThePlayerWithTheirSpeed()
         {
             var o = Rally.Core.FloatingOrigin.Origin;

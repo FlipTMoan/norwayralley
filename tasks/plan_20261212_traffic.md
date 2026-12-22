@@ -642,3 +642,17 @@ first, lineup pictures), design-driving-hud (the SETTINGS row), author-real-road
   p95 ≤ 2.1 ms. In the pictures only a few cars show (one with lit lamps at a side street); a car in view on the street is
   not yet the rule. The "E6" point (60.2550, 11.1520) was not on the E6 (live 0–6): no E6 verdict this round.
 - Open: priority / give way / stop signs / roundabouts, a junction fixture for signals in a real town, E6 and phone runs, ON-by-default call.
+
+### Review update 2026-12-22 (bodies; owner: "look more realistic")
+- New: `VehicleShape` (the surface), `VehicleSkin` (one painted texture per type instead of the planned shared atlas: each type is its own
+  draw anyway, and a type that never comes near is never painted), `VehicleMesh` (four levels of one surface), `Rally/TrafficBody` (clear
+  coat, dirt). The imported CC BY cars in `Art/Cars` were not used: they are the player's cars, brands, and far over the budget.
+- Triangles near / body / mid / far: 1 260-1 420 / 268-300 / 132-144 / 30-32, wheel 240 (phone 48).
+- Browser (own web build, WebGL 2, headless GTX 1060, `&bench&probe&traffic=normal`, E6 by Gardermoen 60.15685, 11.15076, old / new, two runs
+  each, nothing else of ours running): desktop HIGH 39.3 and 75.1 / 37.8 and 48.6 ms (the machine's own spread is far larger than the traffic),
+  phone emulation 16.8 and 17.1 / 17.2 and 16.9 ms; drawing the traffic 0.05 / 0.06 ms a frame on the phone path. 0 console errors.
+- One full screen (2 Mpx) of the body shader alone, a GLSL copy without shadows, WebGL timer: before 0.10 ms, new 0.17 ms, `_Plain` 0.10 ms.
+- The E6 point of the earlier rounds (60.2550, 11.1520) is a gravel road. On the E6 itself 32 of 32 are live within seconds, 13-200 m away; stand
+  still in the lane and a queue forms behind you: turn the view with the mouse to look at it.
+- Found there: every car stood 22 cm in the asphalt (`TrafficView.RoadTop`), in all builds before.
+- Open: one plate number per type, no pitch on slopes and no bank in bends (the sim gives a flat pose), no driver, buses and trucks (P3).

@@ -14,6 +14,8 @@ namespace Rally.Traffic
         public float WheelRadius, Clearance;
         /// <summary>Bonnet height at the windscreen base, and the bonnet's length from the nose to the windscreen base.</summary>
         public float BonnetHeight, BonnetLength;
+        /// <summary>How far the bonnet falls from the windscreen base to the nose, and how square the plan's corners are (superellipse exponent: 2.4 round … 6 boxy).</summary>
+        public float NoseDrop = 0.2f, Square = 2.8f;
         /// <summary>Windscreen run (horizontal, base to roof) and the roof's length.</summary>
         public float ScreenRun, RoofLength;
         public TailKind Tail;
@@ -41,29 +43,29 @@ namespace Rally.Traffic
         public static readonly VehicleType[] Cars =
         {
             new VehicleType { Id = "C1", Name = "EV crossover", Length = 4.75f, Width = 1.92f, Height = 1.62f, Wheelbase = 2.89f, FrontOverhang = 0.95f, WheelRadius = 0.36f, Clearance = 0.17f,
-                BonnetHeight = 1.00f, BonnetLength = 1.15f, ScreenRun = 0.95f, RoofLength = 1.45f, Tail = TailKind.Hatch, LightBar = true, ClosedFront = true, Share = 0.28f, ElShare = 1f, Mass = 2000, AccelMax = 2.0f, DecelComfort = 2.0f },
+                BonnetHeight = 1.00f, BonnetLength = 1.22f, NoseDrop = 0.19f, Square = 2.7f, ScreenRun = 0.90f, RoofLength = 1.78f, Tail = TailKind.Hatch, LightBar = true, ClosedFront = true, Share = 0.28f, ElShare = 1f, Mass = 2000, AccelMax = 2.0f, DecelComfort = 2.0f },
             new VehicleType { Id = "C2", Name = "EV fastback saloon", Length = 4.72f, Width = 1.85f, Height = 1.44f, Wheelbase = 2.88f, FrontOverhang = 0.88f, WheelRadius = 0.34f, Clearance = 0.14f,
-                BonnetHeight = 0.88f, BonnetLength = 1.10f, ScreenRun = 1.05f, RoofLength = 1.05f, Tail = TailKind.Fastback, LightBar = true, ClosedFront = true, Share = 0.07f, ElShare = 1f, Mass = 1850, AccelMax = 2.0f, DecelComfort = 2.0f },
+                BonnetHeight = 0.88f, BonnetLength = 1.20f, NoseDrop = 0.18f, Square = 2.6f, ScreenRun = 1.00f, RoofLength = 1.10f, Tail = TailKind.Fastback, LightBar = true, ClosedFront = true, Share = 0.07f, ElShare = 1f, Mass = 1850, AccelMax = 2.0f, DecelComfort = 2.0f },
             new VehicleType { Id = "C3", Name = "Compact hatch", Length = 4.28f, Width = 1.79f, Height = 1.48f, Wheelbase = 2.65f, FrontOverhang = 0.88f, WheelRadius = 0.32f, Clearance = 0.14f,
-                BonnetHeight = 0.92f, BonnetLength = 1.00f, ScreenRun = 0.85f, RoofLength = 1.45f, Tail = TailKind.Hatch, Share = 0.22f, ElShare = 0.45f, Mass = 1350, AccelMax = 1.5f, DecelComfort = 2.0f },
+                BonnetHeight = 0.92f, BonnetLength = 1.14f, NoseDrop = 0.15f, Square = 2.7f, ScreenRun = 0.78f, RoofLength = 1.73f, Tail = TailKind.Hatch, Share = 0.22f, ElShare = 0.45f, Mass = 1350, AccelMax = 1.5f, DecelComfort = 2.0f },
             new VehicleType { Id = "C4", Name = "Estate", Length = 4.80f, Width = 1.85f, Height = 1.48f, Wheelbase = 2.82f, FrontOverhang = 0.92f, WheelRadius = 0.33f, Clearance = 0.15f,
-                BonnetHeight = 0.90f, BonnetLength = 1.15f, ScreenRun = 0.85f, RoofLength = 2.10f, Tail = TailKind.Estate, Share = 0.20f, ElShare = 0.10f, Mass = 1650, AccelMax = 1.5f, DecelComfort = 2.0f },
+                BonnetHeight = 0.90f, BonnetLength = 1.25f, NoseDrop = 0.14f, Square = 2.8f, ScreenRun = 0.80f, RoofLength = 2.30f, Tail = TailKind.Estate, Share = 0.20f, ElShare = 0.10f, Mass = 1650, AccelMax = 1.5f, DecelComfort = 2.0f },
             new VehicleType { Id = "C5", Name = "Mid SUV", Length = 4.65f, Width = 1.88f, Height = 1.68f, Wheelbase = 2.70f, FrontOverhang = 0.93f, WheelRadius = 0.36f, Clearance = 0.19f,
-                BonnetHeight = 1.05f, BonnetLength = 1.15f, ScreenRun = 0.80f, RoofLength = 1.70f, Tail = TailKind.Hatch, Share = 0.13f, ElShare = 0.20f, Mass = 1750, AccelMax = 1.5f, DecelComfort = 2.0f },
+                BonnetHeight = 1.05f, BonnetLength = 1.22f, NoseDrop = 0.12f, Square = 3.0f, ScreenRun = 0.75f, RoofLength = 1.98f, Tail = TailKind.Hatch, Share = 0.13f, ElShare = 0.20f, Mass = 1750, AccelMax = 1.5f, DecelComfort = 2.0f },
             new VehicleType { Id = "C6", Name = "Large 7-seat SUV", Length = 4.95f, Width = 1.95f, Height = 1.78f, Wheelbase = 2.98f, FrontOverhang = 0.95f, WheelRadius = 0.38f, Clearance = 0.21f,
-                BonnetHeight = 1.12f, BonnetLength = 1.20f, ScreenRun = 0.75f, RoofLength = 2.05f, Tail = TailKind.Estate, Share = 0.04f, ElShare = 0.10f, Mass = 2200, AccelMax = 1.5f, DecelComfort = 2.0f },
+                BonnetHeight = 1.12f, BonnetLength = 1.28f, NoseDrop = 0.12f, Square = 3.2f, ScreenRun = 0.72f, RoofLength = 2.50f, Tail = TailKind.Estate, Share = 0.04f, ElShare = 0.10f, Mass = 2200, AccelMax = 1.5f, DecelComfort = 2.0f },
             new VehicleType { Id = "C7", Name = "Double-cab pickup", Length = 5.30f, Width = 1.86f, Height = 1.80f, Wheelbase = 3.10f, FrontOverhang = 0.92f, WheelRadius = 0.38f, Clearance = 0.24f,
-                BonnetHeight = 1.15f, BonnetLength = 1.30f, ScreenRun = 0.70f, RoofLength = 1.45f, Tail = TailKind.Bed, Share = 0.03f, ElShare = 0f, Mass = 2100, AccelMax = 1.3f, DecelComfort = 2.0f },
+                BonnetHeight = 1.15f, BonnetLength = 1.35f, NoseDrop = 0.10f, Square = 3.6f, ScreenRun = 0.66f, RoofLength = 1.44f, Tail = TailKind.Bed, Share = 0.03f, ElShare = 0f, Mass = 2100, AccelMax = 1.3f, DecelComfort = 2.0f },
             new VehicleType { Id = "C8", Name = "Older boxy saloon", Length = 4.70f, Width = 1.75f, Height = 1.45f, Wheelbase = 2.75f, FrontOverhang = 0.90f, WheelRadius = 0.31f, Clearance = 0.15f,
-                BonnetHeight = 0.86f, BonnetLength = 1.20f, ScreenRun = 0.60f, RoofLength = 1.45f, Tail = TailKind.Notch, Share = 0.03f, ElShare = 0f, Mass = 1400, AccelMax = 1.3f, DecelComfort = 2.0f },
+                BonnetHeight = 0.86f, BonnetLength = 1.32f, NoseDrop = 0.08f, Square = 5.5f, ScreenRun = 0.60f, RoofLength = 1.33f, Tail = TailKind.Notch, Share = 0.03f, ElShare = 0f, Mass = 1400, AccelMax = 1.3f, DecelComfort = 2.0f },
         };
 
         public static readonly VehicleType[] Vans =
         {
             new VehicleType { Id = "V1", Name = "Small van", Length = 4.50f, Width = 1.82f, Height = 1.85f, Wheelbase = 2.75f, FrontOverhang = 0.85f, WheelRadius = 0.33f, Clearance = 0.17f,
-                BonnetHeight = 1.05f, BonnetLength = 0.85f, ScreenRun = 0.80f, RoofLength = 2.70f, Tail = TailKind.Box, Share = 0.40f, ElShare = 0.15f, WhiteShare = 0.70f, Mass = 1700, AccelMax = 1.4f, DecelComfort = 2.0f },
+                BonnetHeight = 1.05f, BonnetLength = 1.00f, NoseDrop = 0.19f, Square = 3.0f, ScreenRun = 0.75f, RoofLength = 2.60f, Tail = TailKind.Box, Share = 0.40f, ElShare = 0.15f, WhiteShare = 0.70f, Mass = 1700, AccelMax = 1.4f, DecelComfort = 2.0f },
             new VehicleType { Id = "V2", Name = "Large van, high roof", Length = 5.95f, Width = 2.02f, Height = 2.60f, Wheelbase = 3.66f, FrontOverhang = 1.00f, WheelRadius = 0.35f, Clearance = 0.19f,
-                BonnetHeight = 1.20f, BonnetLength = 0.80f, ScreenRun = 0.75f, RoofLength = 4.25f, Tail = TailKind.Box, Share = 0.60f, ElShare = 0.10f, WhiteShare = 0.75f, Mass = 2600, AccelMax = 1.2f, DecelComfort = 2.0f },
+                BonnetHeight = 1.20f, BonnetLength = 1.05f, NoseDrop = 0.18f, Square = 3.4f, ScreenRun = 0.70f, RoofLength = 4.05f, Tail = TailKind.Box, Share = 0.60f, ElShare = 0.10f, WhiteShare = 0.75f, Mass = 2600, AccelMax = 1.2f, DecelComfort = 2.0f },
         };
 
         /// <summary>Every type built in this phase, cars first (one array: the sim indexes it every frame).</summary>
@@ -76,11 +78,12 @@ namespace Rally.Traffic
             return all;
         }
 
-        /// <summary>Body colours (plan §1.2, typical for Norway; estimate): white 25, grey 20, black 18, silver 12, blue 12, red 6, green 3, other 4.</summary>
+        /// <summary>Body colours (plan §1.2, typical for Norway; estimate): white 25, grey 20, black 18, silver 12, blue 12, red 6, green 3, other 4.
+        /// Linear light, as car paint reflects it (2026-12-22: the greys and blues were far too pale for real paint).</summary>
         public static readonly (float share, float r, float g, float b)[] Colours =
         {
-            (0.25f, 0.93f, 0.93f, 0.92f), (0.20f, 0.42f, 0.44f, 0.46f), (0.18f, 0.05f, 0.05f, 0.06f), (0.12f, 0.70f, 0.71f, 0.72f),
-            (0.12f, 0.12f, 0.22f, 0.45f), (0.06f, 0.55f, 0.06f, 0.06f), (0.03f, 0.10f, 0.28f, 0.16f), (0.04f, 0.55f, 0.42f, 0.28f),
+            (0.25f, 0.74f, 0.74f, 0.72f), (0.20f, 0.105f, 0.112f, 0.12f), (0.18f, 0.012f, 0.012f, 0.014f), (0.12f, 0.40f, 0.41f, 0.42f),
+            (0.12f, 0.018f, 0.045f, 0.135f), (0.06f, 0.34f, 0.014f, 0.012f), (0.03f, 0.018f, 0.06f, 0.036f), (0.04f, 0.30f, 0.235f, 0.16f),
         };
 
         /// <summary>The roster row for a 0..1 draw by share within <paramref name="group"/>.</summary>
