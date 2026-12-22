@@ -266,6 +266,15 @@ tolerance follows from the world position, so neighbours agree exactly; whole mi
 baker's bit for bit. `BundleSource` keeps the last 8 blocks packed; decoded tiles are not kept. `BundleDem.HasFine` lets such a tile pass
 the DTM breaker's pause. The road surface itself does not depend on these tiles (it is graded on the coarse ground, `RoadGround`).
 
+**Forest** (2026-12-22): the group `cover` holds NIBIO's SR16, one GTCV file per 8 km cell with forest (`bake/bake_cover.py`; 16 tiles of
+2048 m, each decoded alone, so nothing big is kept: `BundleSource` holds the last 9 cells packed). Within 100 m of a drivable road the
+raster's 16 m pixels are kept as they are, elsewhere 32 m squares; the crown class is one per 32 m square, at most one class (of ten) from the
+mean of its pixels. The height of the wood (SR16's top height, 2 m classes) is stored at the corners of 64 m squares, the same on a shared tile edge;
+`CoverCell` blends between them into `CoverRaster.TreeHeight`, `LandcoverSplat` puts it in the cover texture's height code, and the scatter varies each tree
+± 23 % round it, seeded by its place (a file without heights: the trees' own sizes). Same range coder as the ground, contexts from the pixels to the west and south, starting chances counted over Norway (`PRIORS`,
+in the baker and in `CoverCell`). `OverlayFetch.BakedCover` is asked first and also while NIBIO is paused; `Sr16Source` asks NIBIO's WMS only where
+the bundle has no cell (abroad, no bundle, a file that failed). A covered cell without a file has no forest (manifest `complete`).
+
 ```mermaid
 flowchart LR
   T[coarse tile 2048 m, 8 m] --> BD{BundleDem}
@@ -436,7 +445,7 @@ web build has one C# thread, so pieces, not jobs):
 
 ```mermaid
 flowchart LR
-  F[fetch task<br/>DEM, then OverlayFetch lanes:<br/>Overpass · SR16 · NVDB surfaces / signs / lights / signals<br/>each with its own pause] -->|decode, resample in 32-row bands;<br/>each type as it lands| Q[results queue]
+  F[fetch task<br/>DEM, then OverlayFetch lanes:<br/>Overpass · SR16 (bundle, then WMS) · NVDB surfaces / signs / lights / signals<br/>each with its own pause] -->|decode, resample in 32-row bands;<br/>each type as it lands| Q[results queue]
   Q -->|while budget lasts| D[OnTileData<br/>stitch · upload · carve]
   Q -->|one step per call| O[overlay steps<br/>grade ways · ribbon · bridges · signs · lights · signals · splat · water · houses in steps · colliders in steps]
   O --> RQ[re-carve queue<br/>nearest tile first]

@@ -219,7 +219,7 @@ namespace Rally.World
                         }
                         float scale = (0.75f + Rand((uint)i, (uint)j, 4 + k * 4) * 0.45f) * (0.85f + crown * 0.25f) * scaleMul * Scale;
                         if (hcode > 0 && proto != VegetationSetSO.MountainBirch && proto != VegetationSetSO.Shrub)   // measured canopy height (Scatter.compute twin)
-                            scale = (0.75f + Rand((uint)i, (uint)j, 4 + k * 4) * 0.45f) / 0.975f * math.clamp(hcode * LandcoverSplat.CanopyStepM / ProtoHeight[proto], 0.35f, 1.8f) * scaleMul * Scale;
+                            scale = (0.75f + Rand((uint)i, (uint)j, 4 + k * 4) * 0.45f) / 0.975f * math.clamp(hcode * LandcoverSplat.CanopyStepM / ProtoHeight[proto], 0.15f, 1.8f) * scaleMul * Scale;
                         Out[count++] = new TreeInstance
                         {
                             Pos = new float3(local.x, h, local.y), Scale = scale, Yaw = Rand((uint)i, (uint)j, 5 + k * 4) * 6.2831853f,

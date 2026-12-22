@@ -200,8 +200,8 @@ For a measurement that the agents' shared Chrome cannot distort, `Rally.Editor.B
 release settings with function names into `Build/WebDev` (for a CPU profile in an own `--headless=new --enable-gpu
 --use-angle=gl` Chrome).
 
-The Leaflet map tiles, PeerJS and the geodata services (Kartverket WCS, NIBIO SR16, Overpass,
-NVDB, OSRM) are fetched live (the map's place search asks Kartverket's stedsnavn API directly, uncached) and cached in IndexedDB (`rally-cache`, the same database the JS game
+The Leaflet map tiles, PeerJS and the geodata services (Kartverket WCS, Overpass,
+NVDB, OSRM; NIBIO SR16 only where the bundle has no forest cell) are fetched live (the map's place search asks Kartverket's stedsnavn API directly, uncached) and cached in IndexedDB (`rally-cache`, the same database the JS game
 uses). In the editor the same cache lives under `Application.persistentDataPath/rally-cache`.
 
 ### Local cache: kept until the player clears it (2026-12-11)
@@ -514,7 +514,7 @@ unity/
       Bundle/                         GtndCell (GTND cell decoder), GtdmCell (terrain cell decoder), BundleSource (map data bundle, asked before NVDB, Overpass and the WCS)
       Dem/                            GeoTiff decoder, KartverketDem (WCS GetCoverage, the 1 m tiles), BundleDem (coarse tiles from the bundle's terrain + generated detail)
       Osm/                            OverpassQuery, OverpassMirrors (race + penalties), OverpassSource (roads + features)
-      Landcover/                      Sr16Colours, Sr16Source (NIBIO WMS)
+      Landcover/                      Sr16Colours, Sr16Source (the bundle's forest, `Bundle/CoverCell`; NIBIO WMS where it has none)
       Signs/                          Wkt, NvdbSource (NVDB v4 types 96 Skiltplate / 105 Fartsgrense / 241 Vegdekke), RoadSurfaces
       Routing/                        OsrmRouter (route / nearest / segmented, 1 km snap)
       Outline/ + Resources/           NorwayOutline (geoBoundaries ADM0 rings)

@@ -16,7 +16,7 @@ look may depend on tile order or what else has loaded (lessons 2026-11-14).
 | Input | Source | Code |
 |---|---|---|
 | Height, slope, exposure | Kartverket DTM: bundle GTDM cells (20.48 m + generated detail) and 1 m WCS tiles along the route | `Geo/Dem/BundleDem.cs`, `KartverketDem.cs`, `World/TerrainTile.cs`, `Clipmap.cs` |
-| Forest species / crown cover | NIBIO SR16 (16 m) | `Geo/Landcover/Sr16Source.cs`, `Sr16Colours.cs`, `World/ScatterJob.cs` (tree line) |
+| Forest species / crown cover | NIBIO SR16 (16 m), bundle group `cover` (`bake/bake_cover.py`) | `Geo/Bundle/CoverCell.cs`, `Geo/Landcover/Sr16Source.cs`, `Sr16Colours.cs`, `World/ScatterJob.cs` (tree line) |
 | Fields, pasture, bog, built-up, water | OSM landuse/natural via Overpass or the bundle | `World/LandcoverSplat.cs` |
 | Verge plants by region | Artsdatabanken bioclimatic zones/sections | `Geo/Bioclimate/Bioclimate.cs`, `World/Verges/VergeRules.cs`, `unity/Tools/bake_bioclimate.py` |
 | The shader | splats, snow line, tree line, fine/coarse blend | `World/Shaders/TerrainClipmap.shader`, `TerrainGround.hlsl`, `World/WorldStyleSO.cs` (`SnowLineOffset`, `TreeLineOffset`, Retro/Realistic presets), textures from `Editor/GroundTextures.cs`, `ProcTex.cs` |

@@ -51,6 +51,13 @@ namespace Rally.Geo
         public const string FineGroup = "fine";
         /// <summary>Fine blocks kept, packed (~50 KB each): the 1 m tiles near the car touch at most 2 × 2, a route's a few more.</summary>
         public const int MaxFineBlocks = 8;
+        /// <summary>
+        /// The manifest group of the forest (bake/bake_cover.py, data/cover/&lt;i&gt;_&lt;j&gt;.gtcv, <see cref="CoverCell"/>): NIBIO's SR16 species and
+        /// crown cover. "complete": every land cell was baked, a covered cell without a file has no forest.
+        /// </summary>
+        public const string CoverGroup = "cover";
+        /// <summary>Forest cells kept, packed (~10 KB each).</summary>
+        public const int MaxCoverCells = 9;
         /// <summary>Read <see cref="FarWaterGroup"/> into <see cref="FarIce"/> (negative = water): off until the data bundle holds it.</summary>
         public static bool FarWaterOn = false;
         /// <summary>
@@ -128,6 +135,8 @@ namespace Rally.Geo
             /// <summary>The terrain group lists every covered cell with land (bake_terrain.py over the whole covered list,
             /// manifest "dem": {"complete": true}): a covered cell without a terrain file is open sea, map data or not.</summary>
             public bool DemComplete;
+            /// <summary>The same for the forest (<see cref="CoverGroup"/>): a covered cell without a file has none.</summary>
+            public bool CoverComplete;
             public readonly Dictionary<string, (HashSet<string> layers, HashSet<string> cells)> Groups = new Dictionary<string, (HashSet<string>, HashSet<string>)>();
             /// <summary>Cells in any group: covered by the bundle. A group without such a cell has nothing there (a mountain cell with
             /// lakes but no roads) and answers empty for it, instead of sending the whole ask to the live service.</summary>
@@ -152,6 +161,8 @@ namespace Rally.Geo
             public readonly LinkedList<string> DemOrder = new LinkedList<string>();
             public readonly Dictionary<string, Task<FineBlock>> FineBlocks = new Dictionary<string, Task<FineBlock>>();
             public readonly LinkedList<string> FineOrder = new LinkedList<string>();
+            public readonly Dictionary<string, Task<CoverCell>> CoverCells = new Dictionary<string, Task<CoverCell>>();
+            public readonly LinkedList<string> CoverOrder = new LinkedList<string>();
             public readonly Dictionary<string, Task<byte[]>> CanopyCells = new Dictionary<string, Task<byte[]>>();
             public readonly LinkedList<string> CanopyOrder = new LinkedList<string>();
         }
@@ -272,6 +283,7 @@ namespace Rally.Geo
                     foreach (var c in g.Arr("cells") ?? new List<object>()) if (c is string s) cells.Add(s);
                     m.Groups[kv.Key] = (layers, cells);
                     if (kv.Key == DemGroup && g.Get("complete") is bool done && done) m.DemComplete = true;
+                    if (kv.Key == CoverGroup && g.Get("complete") is bool all && all) m.CoverComplete = true;
                     if (kv.Key != FarGroup && kv.Key != FarIceGroup && kv.Key != FarWaterGroup && kv.Key != FineGroup && kv.Key != WildlifeGroup) m.Covered.UnionWith(cells);   // far keys name 64 km tiles, fine keys 2 km blocks, wildlife a file: not cells
                 }
             return m;
@@ -497,6 +509,37 @@ namespace Rally.Geo
                 if (state.Failed.Add(path)) RallyLog.Info($"bundle: {path} unusable ({e.Message}); asking Kartverket there");
                 state.FineBlocks.Remove(path); state.FineOrder.Remove(path);   // asked again next time (a dropped connection)
                 return default;
+            }
+        }
+
+        /// <summary>
+        /// The forest (<see cref="CoverGroup"/>) of a coarse tile's bounds, 128² pixels of 16 m; null when the bundle cannot answer: off, no
+        /// forest baked, a cell outside it (abroad), other bounds, or the file failed (logged once). Null means "ask NIBIO".
+        /// </summary>
+        public async Task<CoverRaster> Cover(Bounds25833 b)
+        {
+            const int tile = CoverCell.TileM;
+            var m = await GetManifest();
+            if (m == null || !m.Groups.TryGetValue(CoverGroup, out var g)) return null;
+            if (b.Width != tile || b.Height != tile || b.MinE % tile != 0 || b.MinN % tile != 0) return null;
+            long i = (long)Math.Floor(b.MinE / CellSize), j = (long)Math.Floor(b.MinN / CellSize);
+            string key = CellKey(i, j), path = CoverGroup + "/" + key + ".gtcv";
+            var raster = new CoverRaster(CoverCell.TilePixels, CoverCell.TilePixels, b);
+            if (!g.cells.Contains(key)) return m.CoverComplete && m.Covered.Contains(key) ? raster : null;
+            try
+            {
+                var cell = await Cached(state.CoverCells, state.CoverOrder, MaxCoverCells, path, m.Built, x => new CoverCell(x));
+                await WorkBudget.Slice();
+                long t0 = FrameProbe.Start();
+                cell.Read((int)((b.MinE - i * CellSize) / tile), (int)((b.MinN - j * CellSize) / tile), raster);
+                FrameProbe.Stop("sr16.decode", t0);
+                return raster;
+            }
+            catch (Exception e)
+            {
+                if (state.Failed.Add(path)) RallyLog.Info($"bundle: {path} unusable ({e.Message}); asking NIBIO there");
+                state.CoverCells.Remove(path); state.CoverOrder.Remove(path);   // asked again next time (a dropped connection)
+                return null;
             }
         }
 

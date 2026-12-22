@@ -77,6 +77,8 @@ namespace Rally.Gameplay
         public Func<Bounds25833, CancellationToken, Task<RoadGraphData>> Roads;
         public Func<Bounds25833, CancellationToken, Task<Features>> Features;
         public Func<Bounds25833, CancellationToken, Task<CoverRaster>> Cover;
+        /// <summary>Optional: the forest from the map-data bundle, asked first and also while NIBIO is paused (null: the bundle has none there, <see cref="Cover"/> is asked).</summary>
+        public Func<Bounds25833, Task<CoverRaster>> BakedCover;
         public Func<Bounds25833, CancellationToken, Task<List<RoadSurfaceLine>>> Surfaces;   // optional
         public Func<Bounds25833, CancellationToken, Task<SignSet>> Signs;                     // optional
         public Func<Bounds25833, CancellationToken, Task<LightSet>> Lights;                   // optional
@@ -162,7 +164,7 @@ namespace Rally.Gameplay
             {
                 Lane(key, "OSM roads", Breakers.Overpass, c => Roads(key.Bounds, c), live, v => { d.Roads = v; d.Pending |= OverlayData.Roads; landed(OverlayData.Roads); }, null, ct),
                 Lane(key, "OSM map features", Breakers.Overpass, c => Features(key.Bounds, c), live, v => { d.Features = v; d.Pending |= OverlayData.Features; landed(OverlayData.Features); }, null, ct),
-                Lane(key, "SR16 forest", Breakers.Sr16, c => Cover(key.Bounds, c), live, v => { d.Cover = v; d.Pending |= OverlayData.Cover; landed(OverlayData.Cover); }, null, ct),
+                Lane(key, "SR16 forest", Breakers.Sr16, c => Cover(key.Bounds, c), live, v => { d.Cover = v; d.Pending |= OverlayData.Cover; landed(OverlayData.Cover); }, null, ct, BakedCover != null ? () => BakedCover(key.Bounds) : (Func<Task<CoverRaster>>)null),
             };
             if (Surfaces != null)
                 lanes.Add(Lane(key, "NVDB road surfaces", Breakers.Nvdb, c => Surfaces(SurfaceBounds(key), c), live,
@@ -175,12 +177,12 @@ namespace Rally.Gameplay
             return Task.WhenAll(lanes);
         }
 
-        async Task Lane<T>(TileKey key, string what, CircuitBreaker breaker, Func<CancellationToken, Task<T>> fetch, Func<bool> live, Action<T> got, Action tried, CancellationToken ct) where T : class
+        async Task Lane<T>(TileKey key, string what, CircuitBreaker breaker, Func<CancellationToken, Task<T>> fetch, Func<bool> live, Action<T> got, Action tried, CancellationToken ct, Func<Task<T>> baked = null) where T : class
         {
             for (;;)
             {
-                T value = null;
-                if (!breaker.IsOpen)
+                T value = baked != null ? await baked() : null;
+                if (value == null && !breaker.IsOpen)
                 {
                     try { value = await fetch(ct); }
                     catch (OperationCanceledException) when (ct.IsCancellationRequested) { return; }

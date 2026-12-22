@@ -23,6 +23,8 @@ namespace Rally.Geo
         /// percent 0–100 and the 90th-percentile canopy height in 0.25 m steps; 255 = not measured there.
         /// </summary>
         public byte[] Canopy, CanopyHeight;
+        /// <summary>The top height of the wood in 0.25 m steps, 0 = not known (SR16's SRRHOYDEO from the bundle, <see cref="CoverCell"/>; null without: the trees' own sizes).</summary>
+        public byte[] TreeHeight;
 
         public CoverRaster(int width, int height, Bounds25833 bounds)
         {

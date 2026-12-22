@@ -220,16 +220,17 @@ Verification tools:
 - [ ] Decide hosting with the owner: a second Pages repo (recommended) or 32 m in the main site.
 
 **Phase 1 — SR16 and camera direction into the bundle**
-- [ ] `bake/bake_cover.py` writes `cover/<i>_<j>.gtcv`, and the manifest gets group `cover` + `sources.sr16`.
+- [x] `bake/bake_cover.py` writes `cover/<i>_<j>.gtcv`, and the manifest gets group `cover` + `sources.sr16`.
   - Verify: verify_bundle checks that every land cell has a cover file, it decodes, the classes are within range, and
     random cells match the WMS.
-- [ ] `BundleSource.Cover` + `Sr16Source { Bundle }`: the bundle first, the WMS as fallback.
+- [x] `BundleSource.Cover` + `Sr16Source { Bundle }`: the bundle first, the WMS as fallback.
   - Verify: EditMode test decoding a fixture cell. Oslo cold run: **0 `wms.nibio.no` requests**, overlay latency down.
+  - Done 2026-12-22 (tasks/plan_20261222_heights_on_pages.md, step 2, review): 16 m near the roads, 32 m elsewhere, top height too, 62 MB. Not published.
 - [x] `bake_nvdb.py`: `extra.travel` on 162/823. `NvdbSpeedCameras` skips Meter when it is present.
   - Verify: **0 vegnett requests**. The camera directions in a test equal the live lookup for 20 cameras.
   - Done 2026-12-17 as `extra["rally:travel"]` on 162 (823's line already carries its direction), baked into a test copy only;
     ships with the next data publish. Numbers in the review.
-- [ ] Credits:
+- [x] Credits:
   - README table: SR16 "bundle (+ live fallback)".
   - Credits: unchanged text.
   - Start-screen line in `Hud.uxml`: already has "forest SR16 © NIBIO (NLOD)".

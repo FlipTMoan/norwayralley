@@ -836,7 +836,7 @@ one-way ways that leave Ryfylkevegen at one node in the west and end 8 m apart i
   as in the JS game) and the **view ring** around the car out to the visible horizon + 300 m. The horizon is
   where the fog leaves 2 % of the terrain colour (√ln 50 / fog density ≈ 5.65 km with the default fog), or the
   camera's far clip without fog; the view ring is capped at 7 km. Every coarse tile fetches its overlays (OSM
-  roads and features, NIBIO SR16) right after its heights, so overlays follow the same rings.
+  roads and features, SR16 forest) right after its heights, so overlays follow the same rings.
 - Ready tiles are dropped beyond max(view ring, 2.8 + 4.4 km) + 900 m, so a tile the lead ring wants is never
   dropped and fetched again (the JS keep radius of 5.3 km does that at speed). The coarse atlas holds 96 tiles.
 - Everything fetched lands in the geodata cache (IndexedDB on the web, `persistentDataPath/rally-cache` in the
@@ -1268,6 +1268,9 @@ to be drawn (`GameController.DeferredForRoads`). On the CPU
   signs, tunnels, animals and road marks got no distance fog from it (fixed 2026-12-11).
 
 ## Trees and ground from the overlays (2026-11-19)
+
+**Source**: the bundle's group `cover` (2026-12-22, `BundleSource.Cover`, `CoverCell`; 128 × 128 cells of 16 m per coarse tile, as the WMS gave, and the wood's top height, which sets the trees' size: each tree 0.77-1.23 of it, seeded by its place), NIBIO's WMS
+where the bundle has no cell.
 
 **Mapping** (`LandcoverSplat`, landcover.js `applySr16` / `fillForestDefaults` / `tintByCover`): SR16 `SRRTRESLAG` gives the
 species (spruce → spruce, pine → pine, deciduous → birch) and `SRRKRONEDEK` the crown cover = density, wherever OSM says open,

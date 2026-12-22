@@ -7,6 +7,8 @@ using UnityEngine;
 namespace Rally.Geo
 {
     /// <summary>
+    /// The forest of a tile: from the map-data bundle (<see cref="BundleSource.Cover"/>, NIBIO's SR16 baked by bake/bake_cover.py), and only
+    /// where it has none (abroad, no bundle, a file that failed) from NIBIO's own service:
     /// landcover.js <c>applySr16</c>: two WMS GetMap requests to NIBIO (species and crown cover) in
     /// EPSG:25833 at one pixel per 16 m, decoded into a <see cref="CoverRaster"/> over the requested
     /// bounds. The PNG is decoded with <see cref="ImageConversion.LoadImage"/> on the main thread (the
@@ -22,7 +24,7 @@ namespace Rally.Geo
 
         readonly IGeoCache cache;
         public Sr16Source(IGeoCache cache) { this.cache = cache; }
-        /// <summary>The map-data bundle: its measured canopy (group canopy, DOM − DTM) goes onto each raster where it has cells.</summary>
+        /// <summary>The map-data bundle, asked first; its measured canopy (group canopy, DOM − DTM) goes onto each raster where it has cells.</summary>
         public BundleSource Bundle;
 
         /// <summary>landcover.js <c>sr16Url</c>: BBOX=minE,minN,maxE,maxN at one decimal.</summary>
@@ -36,6 +38,23 @@ namespace Rally.Geo
         public static int Pixels(double spanM) => Mathf.Clamp((int)Math.Round(spanM / CellM), 32, 512);
 
         public async Task<CoverRaster> FetchCover(Bounds25833 bounds, CancellationToken ct)
+        {
+            var raster = await Baked(bounds);
+            if (raster != null) return raster;
+            raster = await Ask(bounds, ct);
+            if (Bundle != null) await Bundle.CanopyInto(raster);
+            return raster;
+        }
+
+        /// <summary>The bundle's forest for the bounds; null where it has none and NIBIO is to be asked.</summary>
+        public async Task<CoverRaster> Baked(Bounds25833 bounds)
+        {
+            var raster = Bundle != null ? await Bundle.Cover(bounds) : null;
+            if (raster != null) await Bundle.CanopyInto(raster);
+            return raster;
+        }
+
+        async Task<CoverRaster> Ask(Bounds25833 bounds, CancellationToken ct)
         {
             int width = Pixels(bounds.Width), height = Pixels(bounds.Height);
             using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -56,7 +75,6 @@ namespace Rally.Geo
                 raster.Crown[k] = (byte)Math.Round(Sr16Colours.ClassifyDensity(d.r, d.g, d.b, d.a) * 255);
             }
             FrameProbe.Stop("sr16.decode", t0);
-            if (Bundle != null) await Bundle.CanopyInto(raster);
             return raster;
         }
 

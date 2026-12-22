@@ -322,7 +322,7 @@ namespace Rally.Gameplay
                 OldTile = async k => (await overpass.OldTile(k.Bounds))?.Roads,
                 HasOldTile = k => overpass.HasOldTile(k.Bounds),
             };
-            landcoverSource = new Sr16Source(cache) { Bundle = bundle };   // + the bundle's measured canopy (BundleSource.CanopyInto)
+            landcoverSource = new Sr16Source(cache) { Bundle = bundle };   // the forest from the bundle, NIBIO only where it has none; + the bundle's measured canopy (BundleSource.CanopyInto)
             router = new OsrmRouter(cache);
             surfaceSource = new NvdbSource(cache) { Bundle = bundle };
             signSource = surfaceSource;
@@ -344,6 +344,7 @@ namespace Rally.Gameplay
                 // Every lane timed into the session's streaming rates (GameController.Streaming.cs); the roads' region answers are timed in RoadRegions' fetch.
                 Roads = roadRegions != null ? roadRegions.ForBounds : Timed<RoadGraphData>(StreamRates.Kind.Roads, roadSource.FetchRoads),
                 Features = Timed<Features>(StreamRates.Kind.Overlay, featureSource.FetchFeatures), Cover = Timed<CoverRaster>(StreamRates.Kind.Overlay, landcoverSource.FetchCover),
+                BakedCover = landcoverSource is Sr16Source sr16 ? sr16.Baked : (Func<Bounds25833, Task<CoverRaster>>)null,
                 Surfaces = surfaceSource != null ? Timed<List<RoadSurfaceLine>>(StreamRates.Kind.Overlay, surfaceSource.FetchSurfaces) : null,
                 Signs = signSource != null ? Timed<SignSet>(StreamRates.Kind.Overlay, signSource.FetchSigns) : null,
                 Lights = lightSource != null ? Timed<LightSet>(StreamRates.Kind.Overlay, lightSource.FetchLights) : null,
@@ -489,7 +490,7 @@ namespace Rally.Gameplay
             overlays[key] = d;
             bool Live() => world != null && world.Tiles.ContainsKey(key) && overlays.TryGetValue(key, out var cur) && cur == d;
             var watch = System.Diagnostics.Stopwatch.StartNew();
-            RallyLog.Info($"overlay: {key} asking OSM roads (road regions {string.Join(" ", RoadRegions.Around(key))}) and map features, NIBIO SR16 forest and NVDB surfaces, signs, lights and traffic signals");
+            RallyLog.Info($"overlay: {key} asking OSM roads (road regions {string.Join(" ", RoadRegions.Around(key))}) and map features, SR16 forest and NVDB surfaces, signs, lights and traffic signals");
             await fetch.Fetch(key, d, Live, what =>
             {
                 if ((what & OverlayData.Roads) != 0) RallyLog.Info($"overlay: {key} roads {d.Roads.Ways.Count} ways (its own and the 8 neighbours' road regions in) after {watch.ElapsedMilliseconds} ms");

@@ -222,9 +222,9 @@ void ScatterTile(uint3 id : SV_DispatchThreadID)
             if (MaskAt(g) <= 0.25 && hg >= 1.5 && abs(hg - h) < 3) { local = g; h = hg; }
         }
         float scale = (0.75 + Rand(id.x, id.y, 4 + k * 4) * 0.45) * (0.85 + crown * 0.25) * scaleMul * _Scale;
-        // Measured canopy height (DOM, LandcoverSplat.Canopy): the tree's height spread round it; shrubs and mountain birches as before.
+        // The height of the wood (DOM or SR16, LandcoverSplat): the tree's height spread round it; shrubs and mountain birches as before.
         if (hcode > 0 && proto != 3 && proto != 4)
-            scale = (0.75 + Rand(id.x, id.y, 4 + k * 4) * 0.45) / 0.975 * clamp(hcode * 0.75 / ProtoHeight(proto), 0.35, 1.8) * scaleMul * _Scale;
+            scale = (0.75 + Rand(id.x, id.y, 4 + k * 4) * 0.45) / 0.975 * clamp(hcode * 0.75 / ProtoHeight(proto), 0.15, 1.8) * scaleMul * _Scale;
         uint idx;
         InterlockedAdd(_Counts[_Slot], 1, idx);
         if (idx >= (uint)_Capacity) return;

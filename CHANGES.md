@@ -30,6 +30,18 @@ _Updated 2026-12-22 (Unity: RACE against AI competitors; petrol stations and sho
 - Not yet: the list on Y, MAP icons, stopping for reds, mistakes, catch-up, sound.
 - Tests: `Tests/EditMode/Opponents/RaceTests`, `OpponentTests`.
 
+## 2026-12-22 — Unity: the forest from our own map data
+
+- Owner: "We want to precompute height data for trees , buildings etc. Good compressed format and leave that on pages." Every 2 km of forest
+  round the car was asked live from NIBIO, two pictures each (~82 requests a start). Species and crown cover of their forest map SR16 now come
+  with our own map data for all of Norway (62 MB, ~11 kB per 8 km): the same 16 m pixels within 100 m of every road, 32 m squares further off,
+  crown cover within one of ten steps (`bake/bake_cover.py`, reader `CoverCell`). NIBIO is asked only where the map data has no cell, and a pause or
+  an outage there no longer holds back any forest in Norway. Saved routes keep the forest the same way.
+- Owner: "smaller wiggles (tree-tops etc) can be created by random perturbations". The trees are now as tall as the stand really is: NIBIO's top height at
+  every 64 m, blended between, and each tree varied at random round it (the same on every device). Before, a young plantation stood as
+  tall as an old spruce forest. A bog's pines, mountain birches and shrubs as before.
+- Tests: `CoverTests`. Not published: the map data needs a new upload first; this build also runs on today's data, and today's build on the new data.
+
 ## 2026-12-22 — Unity: the detailed ground and the map in their right place in eastern Finnmark
 
 - The way back from map metres to latitude and longitude (`Proj.ToLatLon`) was 42 m off in Vardø, 26 m in Kirkenes, 1.4 m in Bergen and a

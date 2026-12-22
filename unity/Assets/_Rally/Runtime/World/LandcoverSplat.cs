@@ -82,6 +82,7 @@ namespace Rally.World
                     byte c = cls[k];
                     var (species, crown) = Trees(c, sr16, dn, leaf[k], i, j, ref c);
                     if (k2 >= 0 && cover.Canopy != null && cover.Canopy[k2] != 255) Canopy(cls[k], cover.Canopy[k2], cover.CanopyHeight[k2], leaf[k], i, j, ref c, ref species, ref crown, out hcode);
+                    if (hcode == 0 && sr16 != SpeciesNone && cover.TreeHeight != null && c != Wetland) hcode = HeightCode(cover.TreeHeight[k2]);   // the stand's height; a bog's pines stay stunted
                     if (leaf[k] == ClearMark) ClearLookout(ref c, ref species, ref crown);   // no trees at a lookout (LandcoverSplat.Sights.cs)
                     float x = (i + 0.5f) * cell, y = (j + 0.5f) * cell;
                     float h = grid.SampleCells(x / grid.CellM, y / grid.CellM);
@@ -195,6 +196,9 @@ namespace Rally.World
         /// <summary>Canopy height code steps (m): R's low 6 bits, 1–63 = 0.75–47 m, 0 = not measured (Scatter.compute / ScatterJob scale).</summary>
         public const float CanopyStepM = 0.75f;
 
+        /// <summary>A height in 0.25 m steps → the scatter's code; 0 stays 0 (not known). The scatter spreads each tree round it at random, seeded by its place.</summary>
+        static int HeightCode(byte height4) => height4 == 0 ? 0 : math.clamp((int)math.round(height4 * 0.25f / CanopyStepM), 1, 63);
+
         /// <summary>
         /// The measured canopy (Kartverket's surface model, bake_canopy.py) over SR16 and OSM in a cell whose OSM class may hold trees
         /// (open land, forest, scrub, grass, bog, gardens): the crown is the measured cover, none under 5 % (fields, clearings and bare
@@ -217,7 +221,7 @@ namespace Rally.World
             if (cv >= 0.3f && (cls == Open || cls == Scrub)) cls = Forest;
             else if (cls == Pasture) cls = Open;   // grass with trees on it (a park): open land, so the scatter plants them
             crown = cv;
-            if (height4 != 255 && height4 > 0) hcode = math.clamp((int)math.round(height4 * 0.25f / CanopyStepM), 1, 63);
+            if (height4 != 255) hcode = HeightCode(height4);
         }
 
         /// <summary>landcover.js fillForestDefaults: 60 % spruce, 20 % pine, 20 % deciduous in 64 m stands.</summary>

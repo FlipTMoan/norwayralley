@@ -35,7 +35,7 @@ the game falls back to an estimate or a default when a live service does not ans
 | Sights: viewpoints and attractions, wind turbines, masts, towers, lighthouses, dams, waterfalls, cliffs, bus stops and shelters | **© OpenStreetMap contributors** (Geofabrik extract of 2026-12-08, bundle group `poi`) | ODbL | bundle |
 | Road widths and surfaces, signs, speed limits, street lights, traffic lights, speed cameras, wildlife danger stretches, National Tourist Routes, central barriers (Rekkverk, Midtdeler) | **Statens vegvesen NVDB** API Les v4 | NLOD | bundle + live (central barriers: bundle only) |
 | Road webcam stills (at speed cameras) | **Statens vegvesen** DATEX II CCTV (open WFS) | NLOD | live |
-| Forest: species and crown cover | **NIBIO** Skogressurskart SR16 (WMS) | NLOD | live, cached |
+| Forest: species, crown cover and top height | **NIBIO** Skogressurskart SR16 (WMS) | NLOD | bundle (`bake/bake_cover.py`, 2026-12-22); live only where the bundle has no cell (the JS game: live) |
 | Verge plants by region; the coast and mountains of the birds beyond the loaded map (2026-12-17) | **Artsdatabanken / Miljødirektoratet** bioclimatic zones and sections | NLOD 2.0 | bundle |
 | Reindeer herding areas and seasonal pastures | **Landbruksdirektoratet** (Reindrift) | NLOD | bundle |
 | Wild reindeer areas, carnivore management areas (bear, wolf) | **Miljødirektoratet** | NLOD 2.0 / NLOD | bundle |

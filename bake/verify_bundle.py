@@ -13,6 +13,8 @@ Checks the baked bundle (~/rally-bake/data) against its spec (bake/README.md, ta
     no sea-level sample inland, neighbouring cells equal on their shared edge, every land cell has its file (2026-12-16).
   - Fine ground (2026-12-22, optional group fine, bake_fine.py): every listed block has its file and the other way round, every tile decodes to
     0-2470 m, and neighbouring tiles (across blocks too) have the same heights on their shared edge, exactly.
+  - Forest (2026-12-22, optional group cover, bake_cover.py): every listed cell has its file and the other way round, DONE and "complete", every
+    tile decodes to species 0-3 and crown 1-10 where wooded, with heights; for a sample, the pixels near the roads are SR16's own (raw/sr16).
   - Binary tables (2026-12-17, when the manifest lists "dicts"): every dict/<name>.json in exactly one dict/<table>.gtsd that
     decodes to the same values (types too); manifest.bin decodes to manifest.json (covered, every group's cells and fields).
   - Speed cameras (2026-12-17): the share of nvdb162 boxes with a control direction that carry "rally:travel" (baked metering).
@@ -23,7 +25,7 @@ import argparse, collections, glob, gzip, json, os, struct, subprocess, sys
 from concurrent.futures import ProcessPoolExecutor
 import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import gtnd, download_nvdb, bake_nvdb, bake_terrain, bake_fine
+import gtnd, download_nvdb, bake_nvdb, bake_terrain, bake_fine, bake_cover
 
 fails = []
 
@@ -101,6 +103,24 @@ def fine_block(f):
     top = max(int(h.max()) for h in tiles.values()) if tiles else 0
     ok = bool(tiles) and top < 2470000 and all(int(h.min()) >= 0 for h in tiles.values())
     return ok, top / 1000, {t: (h[0].copy(), h[:, 0].copy(), h[-1].copy(), h[:, -1].copy()) for t, h in tiles.items()}
+
+
+def cover_cell(job):
+    """(ok, wooded share, share of its pixels with SR16's own species or None without the raw picture) of one forest cell."""
+    f, raw = job
+    try:
+        i, j = map(int, os.path.basename(f)[:-5].split("_"))
+        packed, tall = bake_cover.decode_cell(open(f, "rb").read())
+        tiles = [bake_cover.decode_tile(d, tall) for d in packed]
+        s, c = (np.block([[tiles[r * 4 + k][p] for k in range(4)] for r in range(4)]) for p in (0, 1))
+    except Exception:
+        return False, 0, None
+    ok = tall and bool(s.any()) and s.max() <= 3 and np.array_equal(s > 0, c > 0) and c.max() <= 10
+    path = bake_cover.raw_path(raw, i // 4, j // 4, "SRRTRESLAG") if raw else ""
+    if not os.path.exists(path):
+        return ok, (s > 0).mean(), None
+    want = bake_cover.classify(bake_cover.png(path)[j % 4 * 512:(j % 4 + 1) * 512, i % 4 * 512:(i % 4 + 1) * 512], bake_cover.SPECIES, 89)
+    return ok, (s > 0).mean(), (s == want).mean()
 
 
 def main():
@@ -195,6 +215,19 @@ def main():
         off += sum(not np.array_equal(e[2], edges[(i, j + 1)][0]) for (i, j), e in edges.items() if (i, j + 1) in edges)
         check(bad == 0, f"fine: every block decodes to 0-2470 m ({len(edges)} tiles, highest {top:.0f} m, {bad} bad)")
         check(off == 0, f"fine: neighbouring tiles have the same shared edge ({off} differ)")
+
+    cover_files = sorted(glob.glob(os.path.join(a.data, "cover", "*.gtcv")))   # bake_cover.py (2026-12-22): optional group
+    if cover_files or "cover" in m["groups"]:
+        grp, files = m["groups"].get("cover", {}), {os.path.basename(f)[:-5] for f in cover_files}
+        listed = set(grp.get("cells", []))
+        check(files == listed, f"cover: manifest lists every cell ({len(files)} files, {len(listed - files)} missing, {len(files - listed)} unlisted)")
+        check(grp.get("complete") is True and os.path.exists(os.path.join(a.data, "cover", "DONE")) and "sr16" in m.get("sources", {}), "cover: DONE, complete, SR16 in the sources")
+        check(listed <= set(m["groups"]["dem"]["cells"]) and "NIBIO" in m.get("attribution", ""), "cover: land cells only, NIBIO in the attribution")
+        with ProcessPoolExecutor() as ex:
+            got = list(ex.map(cover_cell, [(f, a.raw if k % 25 == 0 else "") for k, f in enumerate(cover_files)], chunksize=8))
+        check(all(g[0] for g in got), f"cover: every cell decodes ({sum(not g[0] for g in got)} bad; {np.mean([g[1] for g in got]):.0%} wooded)")
+        same = [g[2] for g in got if g[2] is not None]
+        check(not same or np.mean(same) > 0.9 and min(same) > 0.8, f"cover: the species of SR16 ({len(same)} cells, {np.mean(same or [0]):.1%} of the pixels, worst {min(same or [0]):.1%})")
 
     # Binary dictionary tables and manifest (2026-12-17)
     if "dicts" in m or os.path.exists(os.path.join(a.data, "manifest.bin")):

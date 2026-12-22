@@ -11,9 +11,9 @@ tile; ~24 tiles a start. The same tile in our own coding: ~18 kB at 1 m / 10 cm,
 | Layer | Detail | Size | From | Removes for the player |
 |---|---|---|---|---|
 | Terrain `fine` | 2 m / 20 cm, 256 m tiles along the 18 tourist routes, the default start and the town centres | <= 60 MB | Kartverket DTM 1 m, ~2 GB asked at 2 m | the 330-590 kB tiles there |
-| Forest `cover` | 32 m: species + crown cover (SR16) | ~71 MB (55-89, 50 cells) | NIBIO, ~0.3 GB | ~82 requests a start |
+| Forest `cover` | 16 m near the roads, 32 m elsewhere: species + crown cover + top height at 64 m (SR16) | 62 MB (done, below) | NIBIO, 304 MB | ~82 requests a start |
 | Buildings `osmh` | eaves, ridge, roof shape per house | ~12 MB (3.6 B a house, Vestfold) | Kartverket DOM - DTM: ~37 GB, 1.8 M requests, ~5 days | nothing live (guessed heights today) |
-| Tree heights | measured canopy | 150-300 MB at 32 m: does NOT fit; height from SR16's own raster to be looked at in step 2 | | |
+| Tree heights | SR16's own top height, 64 m, in `cover`; each tree varied at random in the game (owner) | ~10 MB, in the line above | NIBIO | |
 
 Sum ~143 MB -> ~972 MB. If a layer comes out bigger, terrain shrinks (fewer routes) - never over 970 MB.
 
@@ -22,7 +22,7 @@ Sum ~143 MB -> ~972 MB. If a layer comes out bigger, terrain shrinks (fewer rout
       (review below). Pilot area: 8 km from Geiranger, 1.5 km round Karl Johans gate.
 - [ ] 1b. The full fetch and bake of `fine` (plan below; the owner's yes covers ~2 GB once he likes the pilot).
 - [ ] 1c. The same coding for the coarse ground instead of `dem` (design below).
-- [ ] 2. Forest: `bake/bake_cover.py` + `Sr16Source` reads the bundle first (data-delivery plan, phase 1). Look for a tree height in SR16.
+- [x] 2. Forest: `bake/bake_cover.py` + `Sr16Source` reads the bundle first (data-delivery plan, phase 1), with SR16's top height (review below). Not published.
 - [ ] 3. Buildings: `bake_building_heights_stream.py` exists. All of Norway needs Kartverket's bulk export or their OK first (its
       quota answer: "Overforbruk over lang tid"); until then county by county, towns first.
 - [ ] 4. Publish data: `bake/site_size.sh` first; the old build must still start on the new bundle.
@@ -81,3 +81,34 @@ would ask Kartverket for its coarse tiles; both groups together do not fit).
 
 **Found on the way.** `Proj.ToLatLon` is off by up to 1.4 m on the west coast and 26-42 m in Kirkenes / Vardø (`ToUtm` is right), so the live 1 m
 tiles there show the ground from beside the road. Baked tiles are right. Not changed here.
+
+
+## Step 2, review: the forest (2026-12-22)
+
+**Fetched**: 482 windows of 4 x 4 cells x 3 layers (`SRRTRESLAG`, `SRRKRONEDEK` at 16 m, `SRRHOYDEO` at 64 m) as palette PNGs: 1 446 requests,
+304 MB, one at a time, no error, no quota answer. Kept in `~/rally-bake/raw/sr16`.
+
+**Coding** (one wooded 33 x 33 km window by Lillehammer, 36 % forest; kB; the last column scaled by today's 71 MB for its 32 m deflate):
+
+| | kB | all Norway |
+|---|---|---|
+| 16 m, deflate | 839 | ~247 MB |
+| 16 m, context range coder: wooded 74, species 96, crown 397 | 568 | ~167 MB |
+| 32 m, every second pixel, deflate | 242 | ~71 MB |
+| 32 m, context range coder | 174 | ~51 MB |
+| 16 m wood + species, crown per 32 m within a class where cheaper | 247 | ~73 MB |
+| **the same within 100 m of any drivable road, all 32 m elsewhere** | 198 | ~58 MB |
+
+Crown cover is the noise: 70 % of the bits at 16 m. The baked whole: 5 506 cells, 61.7 MB (heights included, 16 % of it), 11 kB a cell; against the 16 m map the wooded area is 1.005 and the crown cover
+1.014 times as large, 97.3 % of the pixels have the same species or none. Against 222 tiles as the game got them from the WMS: 98.2 %, within the
+blocks near a road 99.4 % (the WMS itself moves its pixels a little with the window it is asked for).
+
+**Heights**: SR16 has a mean (`SRRHOYDEM`) and a top height (`SRRHOYDEO`) raster, both in 2 m classes to 16 m, then 16-17 and over 17 (the top class is
+drawn as 20 m: SR16's pictures do not say how much taller). Corners of 64 m squares, 2 m classes: ~10 MB.
+
+**In the game** (web build, headless Chrome, WebGL 2): requests to NIBIO a start 82-84 -> 0 at two forest roads, the coast and Oslo; with every service cut
+off all forest tiles still come (only the 24 one-metre ground tiles wait for Kartverket: step 1b). Start at a forest road by Lillehammer, three runs each, NIBIO
+asked for real before: 13.3-13.6 s -> 10.8-11.0 s, the last forest tile 6.5-6.9 s -> 2.3 s after START (the bundle from this machine's disk). The previous
+build starts on the new bundle without errors. Without the heights the forest looks as before; with them, young stands are low. The scatter's lower
+limit for a tree of a given height went from 0.35 to 0.15 of its model (a 3 m plantation stood 8 m tall).
+Site: 829 + 62 = ~891 MB; with `fine` (60 MB) ~951.

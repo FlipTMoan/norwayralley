@@ -7,6 +7,7 @@ The bundle's manifest and its Norway-wide file (tasks/plan_20261208_bundled_data
                             group farice = bake_farice.py's glacier cover on the far tiles,
                             group farwater = bake_farwater.py's lake cover on the far tiles,
                             group fine = bake_fine.py's 2 m ground (.gtfn, keys are 2048 m blocks, not cells),
+                            group cover = bake_cover.py's forest (.gtcv, NIBIO SR16; "complete": a covered cell without a file has none),
                             group wildlife = bake_wildlife.py's areas file, its one key "areas" not a cell)
                             group poi = bake_poi.py's OSM scenery points and lines (layer osmf, 2026-12-14: viewpoints, wind
                             turbines, masts, towers, lighthouses, dams, waterfalls, cliffs, bus stops; OpenStreetMap, ODbL)
@@ -24,6 +25,7 @@ Run after bake_nvdb.py / bake_osm.py.
 Usage:  python3 -I bake/bake_global.py [--raw ~/rally-bake/raw] [--work ~/rally-bake/work] [--out ~/rally-bake/data]
         python3 -I bake/bake_global.py --tables-only [--out …]   (tables and manifest.bin for an existing manifest.json)
         python3 -I bake/bake_global.py --fine-only [--out …]     (after bake_fine.py: the group fine in an existing manifest)
+        python3 -I bake/bake_global.py --cover-only [--out …]    (after bake_cover.py: the group cover in an existing manifest)
 """
 import argparse, glob, gzip, json, os, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -34,7 +36,7 @@ GLOBAL_TYPES = (777, 770, 343)
 ATTRIBUTION = ("Terrain: Kartverket DTM 10 and NHM DTM 1 m (CC BY 4.0). Road data: Statens vegvesen NVDB (NLOD). Map data © OpenStreetMap contributors (ODbL); the OSM cells are "
                "a derived database under the ODbL. Geofabrik extract. Wildlife areas: Landbruksdirektoratet (reindeer herding), "
                "Miljødirektoratet (wild reindeer, carnivore management areas), NLOD. Glaciers: NVE (Norges vassdrags- og energidirektorat), "
-               "glacier inventory 2018–19, NLOD.")
+               "glacier inventory 2018–19, NLOD. Forest: Skogressurskart SR16 © NIBIO, NLOD.")
 
 
 def bake_global(raw, work, out):
@@ -113,7 +115,7 @@ def stamps(out):
     """
     import hashlib
     out_stamps = {}
-    for folder in ("nvdb", "osm", "roads", "poi", "shop", "dem", "far", "farice", "farwater", "fine", "wildlife", "dict", "global"):
+    for folder in ("nvdb", "osm", "roads", "poi", "shop", "dem", "far", "farice", "farwater", "fine", "cover", "wildlife", "dict", "global"):
         files = sorted(glob.glob(os.path.join(out, folder, "*.*")))
         if not files:
             continue
@@ -182,6 +184,29 @@ def fine_only(out):
     write_manifest(out, m)
 
 
+def cover_group(out):
+    """The manifest group of bake_cover.py's forest (cover/<i>_<j>.gtcv); None without files. Complete: its DONE is written after the last window."""
+    files = sorted(glob.glob(os.path.join(out, "cover", "*.gtcv")))
+    return {"layers": ["cover"], "cells": [os.path.basename(f)[:-5] for f in files], "complete": os.path.exists(os.path.join(out, "cover", "DONE"))} if files else None
+
+
+def cover_source(out):
+    return "NIBIO Skogressurskart SR16 (WMS SRRTRESLAG, SRRKRONEDEK, SRRHOYDEO), baked " + open(os.path.join(out, "cover", "DONE")).read().strip()
+
+
+def cover_only(out):
+    """The forest group, its source, stamp and manifest.bin for a bundle whose manifest.json is there (after bake_cover.py): nothing else changes."""
+    m = json.load(open(os.path.join(out, "manifest.json"), encoding="utf-8"))
+    m["groups"].pop("cover", None)
+    if cover_group(out):
+        m["groups"]["cover"] = cover_group(out)
+        if m["groups"]["cover"]["complete"]:
+            m["sources"]["sr16"] = cover_source(out)
+    m["stamps"] = stamps(out)
+    m["attribution"] = ATTRIBUTION
+    write_manifest(out, m)
+
+
 def manifest(raw, out):
     groups = {}
     for group in ("nvdb", "osm", "roads", "poi", "shop"):   # poi: bake_poi.py (2026-12-14), OSM scenery points and lines; shop: bake_shops.py (2026-12-21)
@@ -208,6 +233,8 @@ def manifest(raw, out):
         groups["farwater"] = {"layers": ["farwater"], "cells": [os.path.basename(f)[:-5] for f in farwater]}
     if fine_group(out):
         groups["fine"] = fine_group(out)
+    if cover_group(out):
+        groups["cover"] = cover_group(out)
     if os.path.exists(os.path.join(out, "wildlife", "areas.gtwa")):   # bake_wildlife.py: reindeer, bear and wolf areas (one file)
         groups["wildlife"] = {"layers": ["wildlife"], "cells": ["areas"]}
     sources = {}
@@ -219,6 +246,8 @@ def manifest(raw, out):
         sources["nveglacier"] = "NVE glacier outlines 2018-19 (Bre2 layer 15), " + open(os.path.join(raw, "nve-glacier", "DONE")).read().strip()
     if os.path.isdir(os.path.join(raw, "s2cal")):   # bake/s2cal: ground palette calibration only, no imagery in the bundle
         sources["s2cal"] = "Contains modified Copernicus Sentinel data 2023-2025 (Sentinel-2 L2A, Element84 Earth Search; ground colour calibration only)"
+    if groups.get("cover", {}).get("complete"):
+        sources["sr16"] = cover_source(out)
     pbf = os.path.join(raw, "osm", "norway-latest.osm.pbf")
     if os.path.exists(pbf):
         sources["osm"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(os.path.getmtime(pbf)))
@@ -240,9 +269,13 @@ def main():
     ap.add_argument("--out", default=os.path.expanduser("~/rally-bake/data"))
     ap.add_argument("--tables-only", action="store_true")
     ap.add_argument("--fine-only", action="store_true")
+    ap.add_argument("--cover-only", action="store_true")
     a = ap.parse_args()
     if a.fine_only:
         fine_only(a.out)
+        return
+    if a.cover_only:
+        cover_only(a.out)
         return
     if a.tables_only:
         tables_only(a.out)
