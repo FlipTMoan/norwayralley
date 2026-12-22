@@ -284,7 +284,7 @@ legacy-js reads too; the rest follows in this order (`&` between them):
   as `link: ignored w=sunnyish`; what a link set is logged as `link: car volvo240, manual gearbox, … (for this visit, not
   saved)`. Other keys (`gl=`, `bench`, `probe`, `log=`, `opp=`, `loadview` (the 3D view keeps drawing behind the start picture while the first stage loads: an A/B switch), `moose`, `muskox`, `reindeer`, `bear`, `wolf`, `rudolph`, `xmas=` …) are left alone. `&xmas=1` shows the Christmas
   lights (window candles and stars, lit garden spruces; README-world "Christmas lights") whatever the date, `&xmas=0` hides them.
-  `&opp=1` puts one AI car on a stage (debug, see "AI opponents"). `&planes=0` hides the planes in the sky (`live`: see Weather). `&fireworks=0` hides the New Year fireworks, `&fireworks=N` fires N times as many (Fireworks, see Weather). `&birds=0` hides the birds, `&birds=N` shows N times as many (Birds). `&flag=1` flies the Norwegian flag on the house flagpoles whatever the date and hour, `&flag=0` leaves them bare, `&poles=0`
+  `&mode=race&opp=N&skill=easy|normal|hard` races N AI cars on a stage (see "AI opponents"). `&planes=0` hides the planes in the sky (`live`: see Weather). `&fireworks=0` hides the New Year fireworks, `&fireworks=N` fires N times as many (Fireworks, see Weather). `&birds=0` hides the birds, `&birds=N` shows N times as many (Birds). `&flag=1` flies the Norwegian flag on the house flagpoles whatever the date and hour, `&flag=0` leaves them bare, `&poles=0`
   hides the poles (README-world "Flagpoles and flag days").
 - **Address bar**: checked once a second and replaced (`history.replaceState`) only when the stage or a setting changed —
   never with the car's position, so driving does not touch it. A start without a link (where you are, or Oslo) writes the
@@ -851,25 +851,54 @@ before the first step.
 metres, `end-N`, `bend`, `hairpin`, `tunnel`, `tunnelin`, `bridge`, `side-N` for a view across the line at the finish, or
 `@LAT,LON,YAWDEG`; CAM 1 overhead, 2 chase, 3 seat) and logs the surface the car reads, the arrow and the gate.
 
-## AI opponents (P0, 2026-12-19)
+## AI opponents (P1, merged 2026-12-22; P0 2026-12-19)
 
-Phase P0 of `tasks/plan_20261218_ai_opponents.md`: one AI car follows the stage, so its cost can be measured before the race
-mode (P1) is built. Debug only: add `&opp=1` to a stage link (an OSRM route, a saved or tourist route, `seed=` endless);
-without it nothing changes, and free drive ignores it.
+`tasks/plan_20261218_ai_opponents.md`, Mode A RACE. On the start screen **MODE** switches FREE (the default)
+and RACE; for RACE, **OPPONENTS** sets how many AI cars (1–7, at most 3 on a phone / NEAR detail range) and **SKILL**
+EASY / NORMAL / HARD. Saved in localStorage (`rally.mode`, `rally.opp`, `rally.skill`). A link's `&mode=race|free`,
+`&opp=N`, `&skill=` win for the visit (`&mode=race` alone: 3 cars); SHARE and the address bar carry the choice
+(`&mode=race&opp=N&skill=hard`; FREE, the default, is not written). Any stage: an OSRM route, a saved or tourist route, `seed=` endless.
+- **Endless stage.** It has no end, so a race on it has a length: `&len=` km (1–100, 10 by default) from your grid slot; the
+  race box shows the km left. At the line you finish and drive on free. A field of cars cannot turn round in a dead end, as an
+  endless stage does now and then: for a race up to 32 variants of the seed are tried, then the start road the other way (`StageSeed`), and the race ends 40 m before
+  the first turn back at the latest (`RoadLine.FirstTurnBack`); with under 500 m it is refused. Town starts can give a short race.
+- **Ferries.** A route with a ferry leg (≥ 400 m of the stage line on an NVDB 770 ferry line) is not raced: "RACE: NOT ON
+  ROUTES WITH A FERRY · FREE DRIVE".
+- **Traffic.** No road traffic while a race runs (a closed road: the AI drivers use its whole width); it comes back after the finish.
+- **Rooms.** No race in a friends room yet ("RACE: NOT IN A ROOM YET · FREE DRIVE"; phase P3).
+- **Rules equal for both.** A stuck AI car (4 s free to go without progress) is put back on the road out of your view, after 10 s in view too (+5 s, as RECOVER costs you); an AI car
+  that runs a red light gets your 10 s (it does not stop for reds yet).
 
-- The AI car stands 14 m ahead of the start (the player's start is unchanged) and drives off at GO. It is a garage car of
-  another kind than yours, painted blue, with start number 1 on both doors and the roof.
-- It drives the stage line on its own racing line inside the drawn road, at the speed the bends, the surface, your tyres and
-  the winter road allow, braking in time and slowing for crests (`Runtime/Opponents`: `PathBuffer`, `RacingLine`,
-  `SpeedProfile`, `RaceDriver`, `OpponentCar`).
-- Within 300 m of you, on loaded ground, it runs the same car physics as your car (CarSim); further away (beyond 400 m and
-  out of view) or where the ground is not loaded, a kinematic model calibrated against the physics. Not drawn beyond 600 m.
-- Not yet: contact (you drive through it), sound, name tags, positions, results, more cars (P1).
-- Cost: with `&probe` an `opp:` line every 10 s gives its average and p95 ms per frame, the model, metres off the road,
-  stuck seconds and handovers; `bench: section totals` lists `opp`, `.opp.sim`, `.opp.view`.
-- Tests: `Tests/EditMode/Opponents/OpponentTests` drive it in a bare CarSim on synthetic roads and three real stage lines
-  (`Fixtures/race_routes.txt`, made from local data by `make_race_routes.py`: Fv258 Strynefjellsvegen gravel, Rv7 along
-  Eidfjorden with tunnels, Fv63 Trollstigen).
+- **Field.** N of 12 fictional characters (`Runtime/Opponents/Roster.cs`: name, home place, favourite garage car, one paint,
+  pace, aggression, consistency), picked and ordered by the stage's start (rounded to 10 m), so a shared link gives the same
+  field. Each drives its own garage car (another one when that car is not in the garage) in its paint with its start number.
+- **Grid.** The AI cars take the `Net/StartGrid` slots 0..N−1 ahead of you; you are slot N, last, where the stage put you
+  (your start never moves). They drive off at GO.
+- **Driving.** Each follows its own racing line at the speed the bends, the surface, your tyres and the winter road allow
+  (P0). Among cars (`RaceTraffic`): behind a car in its way it keeps a time headway (0.8 s careful … 0.4 s aggressive); when
+  it is faster by more than 3 km/h, the road is wide enough (half width ≥ 2.6 m), the side has room and no bend within the
+  pass asks it to slow, it moves beside the car, passes, and goes back to its line once clear. Off its line it slows for the
+  tighter inside of a bend. It never moves onto a car already beside it.
+- **The road, not the stage line.** The stage line is simplified and cuts corners (up to 13 m at a hairpin); the AI cars drive the
+  points it was made from (`RoadLine`), their metres stay the stage's. Metres off the road count against the drawn road.
+- **Contact.** You, and the AI cars among themselves, are solid to each other as friends' cars are in a room
+  (`Net/CarContact`): pushed apart by mass shares, a new contact an impact and damage for both (learner mode: the push, no
+  damage). A wrecked AI car is out (DNF); after 5 s standing it is taken off the road.
+- **Place and gaps.** Under the pace-note arrow, top right: your place (`P3/5`) and the gaps to the cars ahead (`NILS +1.8 s`)
+  and behind (`KARI -0.6 s`); on a phone the place and one gap, and the box gives way to the open quick bar.
+- **Physics.** Within 300 m of you on loaded ground the nearest 4 cars (1 on a phone, the P0 cost gate) run the same car
+  physics as yours (CarSim); the rest, and cars beyond 400 m and out of view, the kinematic model. Not drawn beyond 600 m
+  (300 m on a phone) or past the finish. Once QUALITY (AUTO too, during a race) turns far traffic off: 1 physics car, drawn to
+  300 m, shadows within 25 m instead of 60 (`GameController.OpponentLimits`, `ShadowMetres`, `QualityLadder.OpponentPhysicsSlots`).
+- **Not yet**: the list on Y, MAP icons, stopping for reds, mistakes, catch-up, reversing out when stuck, sound.
+- **Survey.** `PreviewShots -previewRace SECONDS` drives like `-previewDrive` and appends `race:` lines to bench.txt: per AI
+  car its metres, metres off the road, stuck seconds, recoveries, handovers, DNF; the totals with AI–AI impacts.
+- Cost: with `&probe` an `opp:` line every 10 s gives the average and p95 ms per frame of all AI cars, how many run physics,
+  the leader's metres, a line per car (place, speed, pedals, the drawn road under it), metres off the road, stuck seconds and handovers; `bench: section totals` lists `opp`, `.opp.sim`,
+  `.opp.view`.
+- Tests: `Tests/EditMode/Opponents/OpponentTests` (P0: the driver in a bare CarSim on synthetic roads and three real stage
+  lines, `Fixtures/race_routes.txt`) and `RaceTests` (roster, grid, following, passing, a field on the bends course, contact,
+  wrecks, place and gaps).
 
 ## Road traffic (P0 and P1, 2026-12-20; merged 2026-12-21, off by default; P2 bodies, town density, signals 2026-12-21 evening)
 

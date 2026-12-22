@@ -2287,6 +2287,21 @@ Keys are read in three places (GameController.HandleKeys, CarController.ReadInpu
 ## 2026-12-22 — publish_data.sh zips a fixed list of folders
 A new bundle group must be added to the list in `bake/publish_data.sh`; otherwise the manifest names cells that are not served.
 
+## 2026-12-22 — "0 m off the road" measured against the wrong line
+The AI cars' off-road count was 0 while they stood in a grass bank against a house: CarSim counts the stage line's own strip as road, and the
+stage line cuts hairpins by up to 13 m. Rule: measure a car against what is drawn (`world.SurfaceAt`, the nearest road), look at the
+picture of every place a log says "stopped", and log the cause per car (cap, pedals, house push) before changing the driver.
+
 ## 2026-12-22 — a circuit breaker belongs on the service, not on the data it gives
 The DTM breaker gated every terrain tile, so an outage at Kartverket stopped the coarse ground that the bundle answers. Rule: wrap the
 remote source in its breaker; test each live service blocked (Chrome `--host-resolver-rules="MAP wcs.geonorge.no 127.0.0.1:9"`).
+
+## 2026-12-20 — AI opponents P1: max() of a signed and an unsigned curvature; a fix tried before the cause was measured
+
+- The AI ran 26–36 m off the road at a sharp town corner. A first fix (shorter pursuit look-ahead) was tried on a guess and did
+  nothing. A test printing the entry speed, the speed and the side where it strayed showed the cause in one run: 59 km/h into
+  an R 4 m corner, running wide on the outside — the speed profile under-read the corner. Rule: before fixing, make the
+  failing test print the numbers that tell the hypotheses apart (inside vs outside, speed vs the profile).
+- The curvature fix first did `max(smoothedKappa, turn)`: the smoothed curvature is signed (+ right) and the turn was
+  unsigned, so every left bend became 0 or positive — 17 failures, 100–220 m off the road, a profile faster than before.
+  Rule: never take max/min of a signed quantity and a magnitude; compare magnitudes and keep the sign.

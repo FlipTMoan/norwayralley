@@ -55,7 +55,13 @@ namespace Rally.Opponents
                 // A 5-tap mean: a polyline's corners read as spikes of curvature otherwise.
                 float sum = 0f; int cnt = 0;
                 for (int k = math.max(a, i - 2); k <= math.min(b - 1, i + 2); k++) { sum += raw[k - a]; cnt++; }
-                float kappa = sum / cnt;
+                float kappa = sum / cnt, turn = Turn(path, i, lo, hi);
+                for (int j = i - 1; j <= i + 1; j += 2)   // over the whole short corner: its sharpest reading 2.5 m either side too
+                {
+                    float tj = Turn(path, j, lo, hi);
+                    if (math.abs(tj) > math.abs(turn)) turn = tj;
+                }
+                if (math.abs(turn) > math.abs(kappa)) kappa = turn;   // never less than the line's real (sharp) turn here; signed, + right
                 path.Kappa(i) = kappa;
                 var sf = path.SurfaceOf(i);
                 var (mu, brk) = Grip(path.Spec, sf, path.Winter, path.Tyres);
@@ -71,6 +77,36 @@ namespace Rally.Opponents
                 path.VLim(i) = math.max(v, 3f);
                 path.BrakeAt(i) = BrakeShare * 21f * brk;
             }
+        }
+
+        /// <summary>A turn between two chords sharper than this (rad, 20°) starts to count in <see cref="Turn"/>.</summary>
+        public const float SharpTurn = 0.35f;
+
+        /// <summary>
+        /// The racing line's real turn at sample i where it is sharp: the angle between the chords to the points 1 and 2 samples
+        /// before and after, over the length they span (rad/m), the larger of the two, weighted in from 20° (<see cref="SharpTurn"/>). The circle stencil (±7.5 m) and its mean read a short tight
+        /// corner (a 90° town corner of R 4 m, 6 m of arc) as R 10 m or more, so the car came in too fast and ran wide
+        /// (browser 2026-12-20, 26–36 m off the road); this reads it as it is. On a smooth bend both equal 1/R. Signed as
+        /// <see cref="Curvature"/> (+ right).
+        /// </summary>
+        public static float Turn(PathBuffer path, int i, int lo, int hi)
+        {
+            float best = 0f;
+            for (int k = 1; k <= 2; k++)
+            {
+                if (i - k < lo || i + k > hi - 1) continue;
+                var p = path.LinePoint(i);
+                var a = p - path.LinePoint(i - k); var b = path.LinePoint(i + k) - p;
+                float la = math.length(a), lb = math.length(b);
+                if (la < 1e-3f || lb < 1e-3f) continue;
+                float ang = math.acos(math.clamp(math.dot(a, b) / (la * lb), -1f, 1f));
+                // The chords' directions are the tangents at their middles, (la + lb) / 2 apart. Only a sharp turn counts (from 20° to
+                // full at 37°): a polyline's small kinks on a country road stay with the smoothed circle (P0's real-stage calibration).
+                float w = math.saturate((ang - SharpTurn) / 0.3f);
+                float t = w * ang / (0.5f * (la + lb));
+                if (t > math.abs(best)) best = (a.x * b.y - a.y * b.x) > 0f ? -t : t;   // Curvature's sign: a left turn (cross > 0) is −
+            }
+            return best;
         }
 
         /// <summary>The braking envelope over [lo, hi): from the end back, never faster than the car can brake down to what comes next.</summary>

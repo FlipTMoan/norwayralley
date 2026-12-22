@@ -218,8 +218,61 @@ namespace Rally.Tests.Edit.Opponents
         {
             Assert.AreEqual(0, GameController.OpponentsFromQuery("?drive=59.9,10.7"));
             Assert.AreEqual(1, GameController.OpponentsFromQuery("?route=osrm:1,2;3,4&opp=1"));
-            Assert.AreEqual(GameController.MaxOpponentsP0, GameController.OpponentsFromQuery("?opp=7"));
+            Assert.AreEqual(5, GameController.OpponentsFromQuery("?opp=5&skill=hard"));
+            Assert.AreEqual(GameController.MaxOpponents, GameController.OpponentsFromQuery("?opp=12"));
+            Assert.AreEqual(GameController.MaxOpponentsPhone, GameController.OpponentsFromQuery("?opp=7", phone: true), "phones race at most 3");
             Assert.AreEqual(0, GameController.OpponentsFromQuery("?opp=0&seed=beef"));
+            Assert.AreEqual(0, GameController.OpponentsFromQuery("?oppx=3"));
+            Assert.AreEqual(GameController.DefaultOpponents, GameController.OpponentsFromQuery("?route=x&mode=race"));
+            Assert.AreEqual(5, GameController.OpponentsFromQuery("?mode=race&opp=5"));
+            Assert.AreEqual(0, GameController.OpponentsFromQuery("?mode=free&opp=5"), "free drive has no race");
+            Assert.AreEqual(Skill.Hard, GameController.SkillFromQuery("?opp=5&skill=hard"));
+            Assert.AreEqual(Skill.Normal, GameController.SkillFromQuery("?opp=5"));
+        }
+
+        [Test]
+        public void TheStartScreensRaceChoiceIsSavedAndALinkWinsForTheVisit()
+        {
+            GameController.RaceChoice("?route=x", null, null, null, out bool on, out int n, out Skill sk);
+            Assert.IsFalse(on, "nothing saved, no link: FREE");
+            Assert.AreEqual(GameController.DefaultOpponents, n);
+            Assert.AreEqual(Skill.Normal, sk);
+            GameController.RaceChoice("?route=x", "race", "5", "hard", out on, out n, out sk);
+            Assert.IsTrue(on); Assert.AreEqual(5, n); Assert.AreEqual(Skill.Hard, sk);
+            GameController.RaceChoice("?route=x&mode=free", "race", "5", "hard", out on, out n, out sk);
+            Assert.IsFalse(on, "the link's FREE wins over the saved RACE"); Assert.AreEqual(5, n, "the saved field stays for later");
+            GameController.RaceChoice("?route=x&opp=2&skill=easy", "free", "5", "hard", out on, out n, out sk);
+            Assert.IsTrue(on); Assert.AreEqual(2, n); Assert.AreEqual(Skill.Easy, sk);
+            GameController.RaceChoice("?route=x", "race", "40", null, out on, out n, out _);
+            Assert.AreEqual(GameController.MaxOpponents, n, "a stored count is clamped");
+            Assert.AreEqual(1, GameController.StepCount(5, 1, GameController.MaxOpponentsPhone), "a phone shows 3 for a saved 5: the next click is 1");
+            Assert.AreEqual(6, GameController.StepCount(5, 1, GameController.MaxOpponents));
+            Assert.AreEqual(1, GameController.StepCount(7, 1, GameController.MaxOpponents));
+            Assert.AreEqual(7, GameController.StepCount(1, -1, GameController.MaxOpponents));
+        }
+
+        [Test]
+        public void AStageWithAFerryLegIsMeasuredForTheRefusal()
+        {
+            var samples = new Rally.Track.RouteSample[801];
+            for (int i = 0; i < samples.Length; i++) samples[i] = new Rally.Track.RouteSample { E = 1000.0 + 2.5 * i, N = 7000000.0, S = 2.5f * i };
+            float ferry = GameController.FerryMetres(samples, u => u.E >= 1500.0 && u.E <= 2100.0);
+            Assert.AreEqual(600f, ferry, 5f);
+            Assert.GreaterOrEqual(ferry, GameController.FerryRefuseMetres, "a crossing refuses the race");
+            Assert.Less(GameController.FerryMetres(samples, u => u.E >= 1500.0 && u.E <= 1560.0), GameController.FerryRefuseMetres, "a road down to a quay does not");
+        }
+
+        [Test]
+        public void ALinkCarriesTheRace()
+        {
+            var link = new ShareLinks.Link(ShareLinks.Kind.Free, new LatLon(60.0, 10.0), default, null, 0);
+            string race = ShareLinks.Compose(link, new ShareLinks.State { Opponents = 4, Skill = Skill.Hard });
+            StringAssert.EndsWith("&mode=race&opp=4&skill=hard", race);
+            StringAssert.DoesNotContain("mode=", ShareLinks.Compose(link, new ShareLinks.State { Opponents = 0, Skill = Skill.Hard }), "FREE is the default: not in the address bar");
+            StringAssert.EndsWith("&mode=race&opp=3", ShareLinks.Compose(link, new ShareLinks.State { Opponents = 3, Skill = Skill.Normal }));
+            Assert.AreEqual(race, ShareLinks.Address("?mode=free&opp=1&skill=easy&probe", race).Replace("&probe", ""), "the address bar replaces a link's race keys");
+            GameController.RaceChoice(race, null, null, null, out bool on, out int n, out Skill sk);
+            Assert.IsTrue(on); Assert.AreEqual(4, n); Assert.AreEqual(Skill.Hard, sk);
         }
     }
 }

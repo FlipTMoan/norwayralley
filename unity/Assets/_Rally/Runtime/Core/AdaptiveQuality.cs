@@ -51,8 +51,7 @@ namespace Rally.Core
         public static float BirdShare(int step) => IsOn(QualityFeature.FullBirds, step) ? 1f : 0.5f;
         /// <summary>
         /// AI opponents' full-physics slots at a step: <paramref name="full"/> (4 desktop, 1 phone), 1 once <see cref="QualityFeature.FarTraffic"/>
-        /// is off. TODO(opponents P1, tasks/plan_20261218_ai_opponents.md): the opponents code is not merged yet; when it is, it reads
-        /// <c>QualityLadder.OpponentPhysicsSlots(slots, QualityLadder.Current)</c> each frame instead of its fixed slot count.
+        /// is off. Read each frame (GameController.OpponentLimits).
         /// </summary>
         public static int OpponentPhysicsSlots(int full, int step) => IsOn(QualityFeature.FarTraffic, step) ? full : Math.Min(full, 1);
 

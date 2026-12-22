@@ -429,12 +429,18 @@ Skills: `author-real-road-stages`, `model-rally-cars`, `test-driving-game`, `opt
 
 Skills: `author-real-road-stages`, `build-car-garage` (roster cars and paints), `design-driving-hud`, `build-mobile-driving`, `tune-driving-cameras` (none needed unless a near car blocks the chase view), `test-driving-game`.
 
-- [ ] Roster (12 characters, Q7), seeded pick, `StartGrid` grid with the player last, countdown.
+- [x] Roster (12 characters, Q7), seeded pick, `StartGrid` grid with the player last, countdown. (2026-12-20)
 - [ ] Neighbour scan, following, passing, blocking, courtesy, TTC avoidance, mistakes, catch-up, recovery, DNF.
-- [ ] Contact: `CarContact` against each AI car (an `OpponentBox` like `PeerBox`), impulses both ways, damage.
+  (2026-12-20: neighbour scan, following, passing, blocking, courtesy, DNF done; TTC is the following cap; mistakes, catch-up open; recovery done, by progress, 2026-12-22.)
+- [x] Contact: `CarContact` against each AI car (an `OpponentBox` like `PeerBox`), impulses both ways, damage. (2026-12-20, `OpponentContact`)
 - [ ] Rules: an AI `RedLightWatch` + stop decision, RECOVER penalty, finish, projected times.
+  (2026-12-20: finish, projected times, RECOVER +5 s and the red-light penalty (+10 s, a `RedLightWatch` per car) done; the AI
+  does not yet stop for a red, it pays for it.)
 - [ ] HUD: position chip, gaps, name tags, list on Y, result table, MODE / OPPONENTS / SKILL rows, `&mode= &opp= &skill=`, MAP icons.
-- [ ] Endless stage with a race length. A ferry route gives the refusal message.
+  (2026-12-20: position chip, gaps, result table (in the race box), name tags, the start screen's MODE / OPPONENTS / SKILL,
+  `&mode= &opp= &skill=` (also in SHARE and the address bar) done; list on Y, MAP icons open.)
+- [x] Endless stage with a race length. A ferry route gives the refusal message. (2026-12-20: `&len=` km, 10 by default, the
+  km left in the race box; a stage with ≥ 400 m on an NVDB 770 ferry line refuses the race.)
 - [ ] Tests:
   - N cars from the grid: no AI–AI overlap at the start or over 10 km (EASY);
   - the pass logic never starts a pass on a narrow road and completes one on a wide straight;
@@ -601,3 +607,50 @@ second on a machine at load ~30, so every frame ran at the 50 ms step cap (6 Car
   costs over 0.4 ms there, phones get 1 physics slot (the numbers above suggest that is likely on mid-range phones).
 - Not looked at: screenshots of the AI car (paint, start numbers) — CDP's screenshot timed out under SwiftShader in every run, and
   PreviewShots needs a GPU. A look at the car is part of the real-device check.
+
+### P1 (built 2026-12-20, brought onto main 679ba13 on 2026-12-22)
+
+Built in the opp1 clone as a patch (not committed), in slices, each with EditMode tests. Off unless the link says `&opp=N`.
+
+- **Slice 1, field and passing.** `Roster` (12 fictional characters: name, home, garage car, paint, pace, aggression,
+  consistency; `Pick(seed, n)` a seeded Fisher–Yates; skill bands of §2.3), `OpponentRace` (the field from the stage's start
+  rounded to 10 m; `StartGrid` slots ahead of the player, who is slot N where the stage put them), `RaceTraffic` (neighbour
+  scan 80 m ahead; following by an IDM-style speed cap with 0.8 … 0.4 s headway; passing when faster by > 3 km/h, half ≥ 2.6 m,
+  room beside and no slower bend within the pass; back to the line once clear), `RaceDriver` (`SpeedCap`, `LatTarget` blended at
+  2 m/s, slower off its line on the inside of a bend). GameController runs N cars (max 7, 3 on NEAR), physics for the nearest
+  4 (1 on NEAR: the P0 gate, ~0.6 ms a car at 30 fps over the 0.4 ms limit), the rest kinematic.
+  Field test (4 cars, EASY, bends course 3.5 m half): 0 frames with two AI cars overlapping, 0 m off the road up to the line,
+  6 order changes (passes). Narrow road (half 2.25 m): it follows, never passes, never touches. Wide (4.5 m): it passes.
+- **Slice 2, contact.** `OpponentContact` (`CarContact` SAT, push by mass share, impulse, damage) for player–AI
+  (GameController) and AI–AI (`OpponentRace.Collide`); a kinematic car takes the hit along its line; wrecked → DNF, off the
+  road after 5 s standing.
+- **Slice 3, HUD.** `RaceSplits` (time at each 25 m mark; the gap is now minus the car ahead's time at your S) and
+  `OpponentRace.Around`; the race box under the pace-note arrow (top right): `P3/5`, `NILS +1.8 s`, `KARI -0.6 s`; on a
+  phone the place and one gap, hidden while the quick bar is open there. At the finish the cars still out are run to the line
+  in the kinematic model (`RunToLine`, shown `~`) and the result table stays in the box for 30 s and goes to the LOG.
+- **Blocking and courtesy.** One move toward an attacker within 10 m behind on a straight (aggression > 0.5, not EASY, never
+  against a learner), held to the end of the straight; a careful driver (aggression < 0.3, EASY/NORMAL) with the player within
+  12 m for 6 s on a straight keeps right and lifts 10 % for 4 s.
+- Tests: `Tests/EditMode/Opponents/RaceTests` (roster determinism, grid, narrow follow, wide pass, field, contact momentum,
+  AI–AI impact once, kinematic hit, wreck, gaps, place on a scripted overtake, blocking one move / learner / EASY, courtesy /
+  HARD, projected finish within 3 % of physics on Strynefjellsvegen, result table order).
+- Later the same evening: `&mode=race` (3 cars) / `&mode=free`; learner 2 m clearance; stuck RECOVER out of view and > 60 m
+  away with +5 s; name tags within 150 m (the nearest name only where cars bunch), kept off the HUD rows and the speedometer.
+- Fixed (22:09): an AI car ran 26–36 m off the road at a sharp town corner (R 4 m, 90°). Measured: 59 km/h in, wide on the
+  outside: the profile's smoothed circle (±7.5 m, 5-tap mean) under-read the short corner. Rule now in `SpeedProfile.Limits`:
+  the curvature is the smoothed circle unless the line's real sharp turn is larger (`Turn`: the angle between the chords to the
+  samples 1 and 2 either side over the length they span; it counts from 20°, full at 37°, so a country road's polyline kinks
+  keep the circle; the sharpest of the sample and its neighbours, so the whole short corner is slow). The repro test is no
+  longer Explicit: 52 km/h in, 0 m off the road; the P0 calibration tests unchanged.
+- Night of 2026-12-20: the start screen's MODE / OPPONENTS / SKILL (saved in `rally.mode`, `rally.opp`, `rally.skill`; a
+  link's keys win for the visit; SHARE and the address bar carry `&mode=race&opp=N&skill=`, or `&mode=free`, dropped 2026-12-22); Help text; the
+  red-light penalty; the endless stage's race length (`&len=`); the ferry refusal; `-previewRace SECONDS` in PreviewShots
+  ("race:" survey lines in bench.txt).
+- 2026-12-22, merge: physics slots and draw range follow the phone budget and `QualityLadder` (`OpponentLimits`); road traffic off
+  during a race (AI lines use the whole road; making both sides avoid each other head-on is left out); FREE not written in the
+  address bar; refused in a friends room; RESTART repairs the field and clears its penalties (it carried DNFs over).
+  Browser runs then showed what the log hid (0 m off the road was measured against the stage's own line): the line cuts hairpins by up
+  to 13 m; now `RoadLine`. Also: braking distance to the car ahead, wide on narrow gravel, result table hidden and your time 0:00,
+  dead ends (`StageSeed`, `RoadEnd`), stuck by progress. Shadows of AI cars only near. Numbers in the race_status of the merge.
+- Open: list on Y, MAP icons, the AI stopping for reds, mistakes, catch-up, reversing out when stuck (today it is
+  RECOVERed), the `-previewRace` survey runs, heap A/B, phone frame time.

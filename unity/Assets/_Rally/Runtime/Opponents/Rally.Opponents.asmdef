@@ -5,6 +5,7 @@
     "Rally.Core",
     "Rally.Track",
     "Rally.Vehicle",
+    "Rally.Net",
     "Unity.Mathematics"
   ],
   "autoReferenced": true

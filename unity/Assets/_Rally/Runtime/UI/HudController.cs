@@ -39,6 +39,7 @@ namespace Rally.UI
         /// <summary>The driving HUD's TIME and WEATHER buttons (GameController.QuickSky.cs opens the quick bar).</summary>
         public event System.Action TimeQuickClicked, WeatherQuickClicked;
         VisualElement quickBar, quickChips, quickSeasons;
+        VisualElement raceBox; Label racePos, raceGaps;
         Label quickTitle;
         System.Action<int> quickChosen;
         VisualElement speedSign, welcomeOverlay, welcomeRows;
@@ -117,6 +118,7 @@ namespace Rally.UI
             recoverButton?.RegisterCallback<ClickEvent>(_ => RecoverClicked?.Invoke());
             root.Q<Button>("timeButton")?.RegisterCallback<ClickEvent>(_ => TimeQuickClicked?.Invoke());
             root.Q<Button>("weatherButton")?.RegisterCallback<ClickEvent>(_ => WeatherQuickClicked?.Invoke());
+            raceBox = root.Q("raceBox"); racePos = root.Q<Label>("racePos"); raceGaps = root.Q<Label>("raceGaps");
             quickBar = root.Q("quickBar"); quickChips = root.Q("quickChips"); quickSeasons = root.Q("quickSeasons"); quickTitle = root.Q<Label>("quickTitle");
             root.Q<Button>("quickClose")?.RegisterCallback<ClickEvent>(_ => CloseQuick());
             speedSign = root.Q("speedSign"); speedSignText = root.Q<Label>("speedSignText");
@@ -757,6 +759,7 @@ namespace Rally.UI
         {
             settingsOverlay = root.Q("settingsOverlay"); tyrePrompt = root.Q("tyrePrompt");
             root.Q<Button>("settingsBtn")?.RegisterCallback<ClickEvent>(_ => SettingsVisible = true);
+            root.Query<Button>(className: "raceStep").ForEach(b => b.RegisterCallback<ClickEvent>(_ => SettingStep?.Invoke(b.name, 1)));   // MODE / OPPONENTS / SKILL
             root.Q<Button>("helpSettings")?.RegisterCallback<ClickEvent>(_ => { HelpVisible = false; SettingsVisible = true; });
             root.Q<Button>("settingsClose")?.RegisterCallback<ClickEvent>(_ => SettingsVisible = false);
             // A click on the dimmed backdrop outside the panel closes it too (owner 2026-12-13).
@@ -860,6 +863,15 @@ namespace Rally.UI
         public void SetSettingShown(string name, bool shown)
         {
             if (root?.Q<Button>(name)?.parent is VisualElement row) row.style.display = shown ? DisplayStyle.Flex : DisplayStyle.None;
+        }
+
+        /// <summary>The start screen's race buttons: MODE always; OPPONENTS and SKILL only for RACE (null hides them).</summary>
+        public void SetRaceChoice(string mode, string opponents, string skill)
+        {
+            if (root == null) return;
+            if (root.Q<Button>("raceModeBtn") is Button m) m.text = mode;
+            foreach (var (name, text) in new[] { ("raceOppBtn", opponents), ("raceSkillBtn", skill) })
+                if (root.Q<Button>(name) is Button b) { b.style.display = text != null ? DisplayStyle.Flex : DisplayStyle.None; if (text != null) b.text = text; }
         }
 
         /// <summary>A settings row's value (its button's text, null keeps it) and the note beside it (label <c>name + "Note"</c>, null keeps it).</summary>
@@ -982,6 +994,54 @@ namespace Rally.UI
 
         /// <summary>Room code / join status shown in the TEAM popup (also mirrored in the HUD status line).</summary>
         public void ShowRoomStatus(string text) { if (roomStatus != null) roomStatus.text = text ?? ""; }
+
+        /// <summary>
+        /// RACE: the place chip ("P3/5") and the gaps under it (null hides the box); after the finish the result table
+        /// (<paramref name="table"/>: every line, also on a phone). On a phone width only the first gap line, and the box gives way
+        /// to the open quick bar (it sits where the quick bar opens).
+        /// </summary>
+        readonly System.Collections.Generic.List<Label> raceTags = new System.Collections.Generic.List<Label>();
+
+        /// <summary>
+        /// RACE name tags over the AI cars: tag <paramref name="i"/> at viewport point (<paramref name="vx"/>, <paramref name="vy"/>)
+        /// (0..1, y up) or hidden (<paramref name="text"/> null). Kept out of the top HUD row and the bottom cluster, so a tag never
+        /// lies on MENU / MAP / ?, the quick bar, the pace-note arrow, the race box, the speedometer or LOG.
+        /// </summary>
+        public void ShowTag(int i, string text, float vx, float vy)
+        {
+            if (hud == null) return;
+            while (raceTags.Count <= i)
+            {
+                var l = new Label { pickingMode = PickingMode.Ignore };
+                l.AddToClassList("raceTag");
+                hud.Add(l);
+                raceTags.Add(l);
+            }
+            var tag = raceTags[i];
+            float w = hud.layout.width, h = hud.layout.height;
+            bool narrow = hud.ClassListContains("narrow");
+            float x = vx * w, y = (1f - vy) * h;
+            float top = narrow ? 190f : 175f, bottom = h - (narrow ? 230f : 150f);
+            bool on = text != null && !menu && !float.IsNaN(w) && y > top && y < bottom && x > 40f && x < w - 40f && !(x < 260f && y > h - 290f);   // not on the speedometer
+            tag.style.display = on ? DisplayStyle.Flex : DisplayStyle.None;
+            if (!on) return;
+            tag.text = text;
+            tag.style.left = x; tag.style.top = y;
+        }
+
+        public void ShowRace(string place, string gaps, bool table = false)
+        {
+            if (raceBox == null) return;
+            bool narrow = hud != null && hud.ClassListContains("narrow");
+            bool on = !string.IsNullOrEmpty(place) && !(narrow && quickBar != null && quickBar.ClassListContains("open"));
+            raceBox.EnableInClassList("on", on);
+            if (!on) return;
+            racePos.text = place;
+            string g = gaps ?? "";
+            if (narrow && !table) { int nl = g.IndexOf('\n'); if (nl >= 0) g = g.Substring(0, nl); }
+            raceGaps.text = g;
+            raceGaps.style.display = g.Length > 0 ? DisplayStyle.Flex : DisplayStyle.None;
+        }
 
         public void Show(in HudFrame f)
         {

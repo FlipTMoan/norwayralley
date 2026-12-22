@@ -47,6 +47,10 @@ namespace Rally.Opponents
         int cursor;      // the stage sample the last lookup found (lookups go forward)
 
         public StageRoute Route => route;
+        /// <summary>The road the stage line was made from: the centre line follows it (null: the stage line itself).</summary>
+        public RoadLine Road;
+        int roadI = -1;      // the sample whose place on the road is known,
+        double roadR;        // and that place (m along the road)
         public float Length => route != null ? route.Length : 0f;
         /// <summary>First and one-past-last built sample.</summary>
         public int Lo => lo;
@@ -58,9 +62,13 @@ namespace Rally.Opponents
 
         public PathBuffer(StageRoute route) { this.route = route; }
 
+        /// <summary>Half the car's width as the corridor keeps it (m); the corridor is ±(half − CarHalf − <see cref="Margin"/>).</summary>
+        public float CarHalf => Spec.Track > 0f ? math.max(Spec.Body.x * 0.5f, Spec.Track * 0.5f + 0.1f) : 0.9f;
+
         /// <summary>The endless stage grows into a new StageRoute with the same start: keep what is built, read the rest from it.</summary>
-        public void SetRoute(StageRoute r)
+        public void SetRoute(StageRoute r, RoadLine road = null)
         {
+            if (road != null) Road = road;
             if (r == route) return;
             route = r;
             last = -1;
@@ -71,7 +79,7 @@ namespace Rally.Opponents
         public void Reset(float s)
         {
             lo = hi = math.max(0, (int)math.floor((s - Behind) / Step));
-            last = -1; cursor = 0; Sectors = 0;
+            last = -1; cursor = 0; Sectors = 0; roadI = -1;
             while (Advance(s)) { }
         }
 
@@ -106,12 +114,17 @@ namespace Rally.Opponents
 
         void Build(int from, int n)
         {
-            var spec = Spec;
-            float carHalf = spec.Track > 0f ? math.max(spec.Body.x * 0.5f, spec.Track * 0.5f + 0.1f) : 0.9f;
+            float carHalf = CarHalf;
             for (int i = from; i < from + n; i++)
             {
                 int r = R(i);
-                Sample(math.min(i * Step, route.Length), out centre[r], out tangent[r], out roadY[r], out var lineSurface);
+                Sample(math.min(i * Step, route.Length), out centre[r], out tangent[r], out roadY[r], out surface[r]);
+            }
+            if (Road != null) FollowRoad(from, n);
+            for (int i = from; i < from + n; i++)
+            {
+                int r = R(i);
+                var lineSurface = surface[r];
                 float h = HalfAt != null ? HalfAt(centre[r]) : 0f;
                 half[r] = h > 0f ? h : route.RoadWidth;
                 var sf = SurfaceAt != null ? SurfaceAt(centre[r]) : lineSurface;
@@ -124,6 +137,54 @@ namespace Rally.Opponents
             RacingLine.Relax(this, a, hi, carHalf + Margin);
             SpeedProfile.Limits(this, math.max(lo, a - 4), hi);
             SpeedProfile.Envelope(this, lo, hi);
+        }
+
+        /// <summary>
+        /// The centre points of samples [from, from + n) moved onto the road (<see cref="RoadLine"/>), rounded a little (two [1 2 1] passes: a
+        /// polyline corner becomes about R 4 m, 1.4 m inside a right angle), and the tangents from them.
+        /// </summary>
+        void FollowRoad(int from, int n)
+        {
+            if (roadI < 0) { roadI = from; roadR = MeetAt(from, 0.0, Road.Length, Road.Length * from * Step / math.max(1f, route.Length), out double r0) ? r0 : from * Step; }
+            int end = from + n - 1, stop = math.min(LastIndex(), end + 160), at = roadI; double r = roadR;
+            for (int i = from; i <= stop; i++)
+            {
+                double ds = (i - at) * Step;
+                if (i <= at || !MeetAt(i, r + 0.5 * ds, r + 2.5 * ds + 30.0, r + ds, out double m)) continue;
+                Place(at, r, i, m, from, end, ref at, ref r);
+                if (i >= end) break;
+            }
+            if (at < end) Place(at, r, end, math.min(Road.Length, r + (end - at) * Step), from, end, ref at, ref r);   // no meeting ahead: on at the stage's pace
+            for (int pass = 0; pass < 2; pass++)
+            {
+                var prev = from > lo ? centre[R(from - 1)] : centre[R(from)];
+                for (int i = from; i < end; i++) { var c = centre[R(i)]; centre[R(i)] = 0.25f * prev + 0.5f * c + 0.25f * centre[R(i + 1)]; prev = c; }
+            }
+            for (int i = from; i <= end; i++)
+            {
+                var d = centre[R(math.min(end, i + 1))] - centre[R(i > lo ? i - 1 : i)];
+                tangent[R(i)] = math.normalizesafe(d, tangent[R(i)]);
+            }
+        }
+
+        bool MeetAt(int i, double from, double to, double expect, out double r)
+        {
+            Sample(math.min(i * Step, route.Length), out var xz, out var dir, out _, out _);
+            var u = FloatingOrigin.ToUtm(xz);
+            return Road.Meet(new double2(u.E, u.N), dir, from, to, expect, out r);
+        }
+
+        /// <summary>Samples a..b lie on the road from ra to rb, evenly; those in [from, end] get their points, and the last of them is remembered.</summary>
+        void Place(int a, double ra, int b, double rb, int from, int end, ref int at, ref double r)
+        {
+            for (int i = math.max(a, from); i <= math.min(b, end); i++)
+            {
+                double ri = math.lerp(ra, rb, b > a ? (double)(i - a) / (b - a) : 0.0);
+                var q = Road.Point(ri);
+                centre[R(i)] = FloatingOrigin.ToWorldXZ(new Utm33(q.x, q.y));
+                roadI = i; roadR = ri;
+            }
+            at = b; r = rb;
         }
 
         /// <summary>The stage line at <paramref name="s"/>: world xz, direction, graded height and the line's surface (linear between samples).</summary>
@@ -196,6 +257,25 @@ namespace Rally.Opponents
             float f = s / Step;
             int i = Clamp((int)math.floor(f)), j = Clamp(i + 1);
             return math.lerp(vMax[R(i)], vMax[R(j)], j > i ? math.saturate(f - i) : 0f);
+        }
+
+        /// <summary>
+        /// Follow a car (the player) along the line: its metre from its last one (<paramref name="s"/>; NaN: a new start, at the stage's
+        /// start when it stands there, else at <paramref name="found"/>). A stage may pass its own start or cross itself (an endless one in a
+        /// town does): the nearest point of the whole line then jumps to another lap, this does not.
+        /// </summary>
+        public float Follow(float2 xz, float s, float found)
+        {
+            if (float.IsNaN(s))
+            {
+                Reset(0f);
+                float s0 = NearestS(xz, 0f, out float d);
+                if (d < 15f) return s0;
+                Reset(found);
+                return NearestS(xz, found, out _);
+            }
+            Advance(s);
+            return NearestS(xz, s, out _);
         }
 
         /// <summary>

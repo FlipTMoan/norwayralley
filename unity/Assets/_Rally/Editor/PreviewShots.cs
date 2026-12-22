@@ -42,6 +42,7 @@ namespace Rally.Editor
         static string outDir, query, carId;
         static bool live, noCompute, bench, roadDebug;
         static float driveSecs, driveKmh;
+        static bool raceSurvey;
         static double nextTrace, exhaustT0;
         static bool exhaust, mud, treeShots, damageShots; static bool houseShots;
         static string lookSpots, poseSpec, carAtSpec;
@@ -117,6 +118,9 @@ namespace Rally.Editor
             if (float.TryParse(Arg(args, "-previewBudgetMs"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var budgetMs)) WorkBudget.BaseMs = WorkBudget.FrameMs = budgetMs;   // A/B of the streaming budget (inf: no slicing)
             seamSpotsFile = Arg(args, "-previewSeamSpots");
             driveSecs = float.TryParse(Arg(args, "-previewDrive"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var ds) ? ds : 0f;
+            // -previewRace SECONDS: the drive with a race survey at its end (AI opponents, the link's &opp=N): per AI car its metres,
+            // metres off the road, stuck seconds, recoveries and handovers, and AI–AI impacts, in bench.txt ("race:" lines).
+            if (float.TryParse(Arg(args, "-previewRace"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var rs)) { driveSecs = rs; raceSurvey = true; }
             if (float.TryParse(Arg(args, "-previewDriveDeadline"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var dd)) driveDeadline = dd;   // s waiting for the drive to start
             if (float.TryParse(Arg(args, "-previewCpuSlow"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var slow)) cpuSlow = slow;
             driveKmh = float.TryParse(Arg(args, "-previewDriveKmh"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var dk) ? dk : 70f;
@@ -143,6 +147,52 @@ namespace Rally.Editor
             EditorApplication.update += Tick;
             EditorApplication.EnterPlaymode();
             Debug.Log($"PreviewShots: playing ({(live ? "live " + query : "fake sources")}), PNGs to {outDir}");
+        }
+
+        /// <summary>-previewRace: the AI cars' survey counters (plan §8.2) to bench.txt and the log.</summary>
+        static void RaceSurvey()
+        {
+            var race = game != null ? game.Race : null;
+            var sb = new System.Text.StringBuilder();
+            if (race == null) sb.AppendLine("race: none (the link has no &opp=N, or no stage)");
+            else
+            {
+                float off = 0f, stuck = 0f; int rec = 0, hand = 0;
+                for (int i = 0; i < race.Cars.Length; i++)
+                {
+                    var c = race.Cars[i];
+                    off += c.OffroadMetres; stuck += c.StuckSeconds; rec += c.Recoveries; hand += c.Handovers;
+                    sb.AppendLine(System.FormattableString.Invariant($"race: {race.Character(i).Name} at {c.S:0} m, off-road {c.OffroadMetres:0.0} m, stuck {c.StuckSeconds:0.0} s, recoveries {c.Recoveries}, handovers {c.Handovers}{(c.Dnf ? ", DNF" : "")}{(c.Finished ? ", finished" : "")}"));
+                }
+                sb.AppendLine(System.FormattableString.Invariant($"race: total off-road {off:0.0} m, stuck {stuck:0.0} s, recoveries {rec}, handovers {hand}, AI-AI impacts {race.Contacts}"));
+            }
+            File.AppendAllText(Path.Combine(outDir, "bench.txt"), sb.ToString());
+            Debug.Log("PreviewShots " + sb.ToString().TrimEnd().Replace("\n", " | "));
+            if (race != null && race.Cars.Length > 0) DumpRaceLine(race.Cars[0].Path);
+        }
+
+        /// <summary>The stage's first 2 km in the EditMode fixture format (OpponentRoads.LoadFixtures: 'p dx dy height surface tunnel', half from the drawn road), every 5 m, for a repro test of a spot the survey flags.</summary>
+        static void DumpRaceLine(Rally.Opponents.PathBuffer path)
+        {
+            var r = path.Route;
+            if (r == null || r.Samples.Length < 2) return;
+            var inv = System.Globalization.CultureInfo.InvariantCulture;
+            var sb = new System.Text.StringBuilder();
+            var o = r.Samples[0];
+            sb.AppendLine($"route survey {r.Name} (stage line from the -previewRace survey; origin {o.E.ToString("0.0", inv)} {o.N.ToString("0.0", inv)})");
+            int k = 0;
+            for (float s = 0f; s <= math.min(2000f, r.Length); s += 5f)
+            {
+                while (k < r.Samples.Length - 2 && r.Samples[k + 1].S < s) k++;
+                var a = r.Samples[k]; var b = r.Samples[k + 1];
+                float t = math.saturate((s - a.S) / math.max(1e-4f, b.S - a.S));
+                double e = a.E + (b.E - a.E) * t, n = a.N + (b.N - a.N) * t;
+                float y = math.lerp(a.HasRoadY ? a.RoadY : a.Y, b.HasRoadY ? b.RoadY : b.Y, t);
+                float h = path.HalfAt != null ? path.HalfAt(FloatingOrigin.ToWorldXZ(new Utm33(e, n))) : 0f;
+                var sf = path.SurfaceAt != null ? path.SurfaceAt(FloatingOrigin.ToWorldXZ(new Utm33(e, n))) : Surface.Asphalt;
+                sb.AppendLine(string.Format(inv, "p {0:0.00} {1:0.00} {2:0.00} {3} 0 {4:0.00}", e - o.E, n - o.N, y, sf == Surface.Gravel ? "G" : "A", h > 0f ? h : r.RoadWidth));
+            }
+            File.WriteAllText(Path.Combine(outDir, "race_line.txt"), sb.ToString());
         }
 
         static string Arg(string[] a, string name) { int i = Array.IndexOf(a, name); return i >= 0 && i + 1 < a.Length ? a[i + 1] : null; }
@@ -356,6 +406,7 @@ namespace Rally.Editor
                             Debug.Log($"PreviewShots trace: {ts.SpeedKmh:0} km/h gear {ts.Gear} rpm {ts.Rpm:0} E {tu.E:0.0} N {tu.N:0.0} y {ts.Pos.y:0.00} ground {world.HeightAt(ts.Pos.xz):0.00} {ts.SurfaceKind} onRoad {ts.OnRoad} grounded {ts.Grounded} water {ts.WaterDepth:0.00} loaded {world.IsLoaded(ts.Pos.xz)} in T{tc.LastInput.Throttle:0.0} B{tc.LastInput.Brake:0.0} S{tc.LastInput.Steer:0.00} frozen {tc.Frozen} phase {game.Phase}");
                         }
                         if (now < waitUntil) return;
+                        if (raceSurvey) RaceSurvey();
                         BenchReport(benchName);
                         benchName = null;
                         if (tyreSurvey) TyreDriveReport();

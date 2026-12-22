@@ -97,6 +97,7 @@ namespace Rally.Gameplay
             var s = new ShareLinks.State
             {
                 Car = Garage.Info(ChosenCar).Id, Tyres = tyres, Weather = weatherMode, Manual = !autoShift, Sliding = sliding, Learner = learner,
+                Opponents = raceOn ? raceCount : 0, Skill = raceSkill,   // the race (GameController.Opponents.cs)
                 Time = Sky != null ? Sky.Choice : (TimeChoice?)null, Camera = Rig != null ? (int)Rig.CurrentMode : (int?)null,
             };
             if (withPosition && car != null && route != null && link.Kind != ShareLinks.Kind.Endless)   // an endless stage cannot start mid-walk (ApplyLinkState)

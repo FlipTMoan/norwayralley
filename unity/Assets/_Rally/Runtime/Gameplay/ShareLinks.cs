@@ -111,13 +111,19 @@ namespace Rally.Gameplay
             public bool? Muted;
             /// <summary>Learner mode (<c>&amp;learner=1|0</c>, 2026-12-15): a friend opening the link drives as the sharer does.</summary>
             public bool? Learner;
+            /// <summary>
+            /// The race (AI opponents P1, 2026-12-20): <c>&amp;mode=race&amp;opp=N</c> for N AI cars (0, free drive, is the default and is not written), and
+            /// <c>&amp;skill=easy|hard</c> (NORMAL left out). A friend opening the link races the same field.
+            /// </summary>
+            public int? Opponents;
+            public Rally.Opponents.Skill? Skill;
             /// <summary>The friends room the sharer is in (<c>&amp;room=CODE</c>, SHARE only, 2026-12-16): the friend joins it on opening the link.</summary>
             public string Room;
         }
 
         static readonly string[] Cameras = { "overhead", "chase", "seat" };
         /// <summary>The keys the game writes (stage and state): an address bar refresh replaces these and keeps every other key (debug flags, gl=, quality=, sound=).</summary>
-        static readonly string[] Written = { "drive", "route", "seed", "at", "car", "tyres", "t", "w", "cam", "gear", "slide", "learner" };
+        static readonly string[] Written = { "drive", "route", "seed", "at", "car", "tyres", "t", "w", "cam", "gear", "slide", "learner", "mode", "opp", "skill" };
 
         /// <summary>
         /// The state params of a query; a value that is not understood is left out (the saved setting stays) and described in
@@ -200,6 +206,8 @@ namespace Rally.Gameplay
             if (s.Manual is bool m) q.Append("&gear=").Append(m ? "manual" : "auto");
             if (s.Sliding is int sl) q.Append("&slide=").Append(sl.ToString(CultureInfo.InvariantCulture));
             if (s.Learner is bool le) q.Append("&learner=").Append(Rally.Core.LearnerGuide.ToStored(le));
+            if (s.Opponents is int op && op > 0) q.Append("&mode=race&opp=").Append(op.ToString(CultureInfo.InvariantCulture));   // FREE is the default: not written
+            if (s.Opponents > 0 && s.Skill is Rally.Opponents.Skill sk && sk != Rally.Opponents.Skill.Normal) q.Append("&skill=").Append(sk.ToString().ToLowerInvariant());
             if (!string.IsNullOrEmpty(s.Room)) q.Append("&room=").Append(s.Room);
             if (s.Quality is QualityChoice ql) q.Append("&quality=").Append(QualityLadder.ToStored(ql));
             if (s.Muted is bool mu) q.Append("&sound=").Append(mu ? "off" : "on");

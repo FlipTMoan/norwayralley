@@ -57,6 +57,7 @@ namespace Rally.Gameplay
             // (the wasm heap keeps that peak). Set once here, before any region; a switch in SETTINGS takes it at the next start.
             RoadNetwork.RegionTiles = near ? NearRegionTiles : 3;
             RallyLog.Info($"detail range: {(near ? "NEAR" : "FULL")} ({why}), road regions {RoadNetwork.RegionTiles} tiles");
+            if (Hud != null) ShowRaceChoice();   // OPPONENTS: at most 3 on this budget (GameController.Opponents.cs)
         }
 
         void ApplyPhoneBudget()

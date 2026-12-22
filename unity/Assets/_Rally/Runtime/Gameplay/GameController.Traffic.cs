@@ -101,7 +101,7 @@ namespace Rally.Gameplay
         void UpdateTraffic(float dt)
         {
             if (!trafficAsked) { trafficLevel = TrafficWanted(); trafficAsked = true; if (trafficLevel != TrafficLevel.Off) RallyLog.Info($"traffic: {trafficLevel} (cap {TrafficCap(trafficLevel)})"); }
-            if (trafficLevel == TrafficLevel.Off || car == null || roads == null) { DisposeTraffic(); return; }
+            if (trafficLevel == TrafficLevel.Off || car == null || roads == null || RaceRunning) { DisposeTraffic(); return; }   // a race runs on a closed road: the AI drivers use its whole width
             long t0 = FrameProbe.Start(), w0 = System.Diagnostics.Stopwatch.GetTimestamp();
             if (trafficNet == null)
             {

@@ -1340,7 +1340,7 @@ namespace Rally.Gameplay
                         Say("NO ROAD NEAR HERE FOR A STAGE — FREE DRIVE", 6f);
                         goto default;
                     }
-                    walk = new RoadWalk(edges, link.Seed, first);
+                    walk = new RoadWalk(edges, StageSeed(ref first), first);   // a race: no dead ends (GameController.Opponents.cs)
                     stagePoints.Clear();
                     walk.ExtendSector();          // never false: the first link is already in it
                     AppendSector();
@@ -1636,6 +1636,7 @@ namespace Rally.Gameplay
             if (flow.Phase != Phase.Finished || flow.Retired || stage == null) return;
             var s = car.State;
             finishedStage = (stage, route, turns);
+            finishedTime = flow.StageTime + flow.PenaltyTime;   // for the race's result table (GameController.Opponents.cs)
             stage = null; turns = null;
             route = new RoadNetworkRoute(roads, new RoutePose { XZ = s.Pos.xz, Y = s.Pos.y, Yaw = s.Yaw });
             car.SetRoute(route);
@@ -1842,9 +1843,10 @@ namespace Rally.Gameplay
             if (s.WaterDepth > 0.05f && s.Speed > 2f) world.Wake?.Add(s.Pos.xz, 0.3f);
             if (car.Wrecked) flow.Retire();
             if (stage != null && walk == null && flow.Phase == Phase.Racing && carS >= stage.Length - FinishBefore) { flow.Finish(); ContinueFree(); }
-            if (walk != null) Endless(carS);
+            if (walk != null && race != null && stage != null && flow.Phase == Phase.Racing && playerS >= race.FinishAt) { flow.Finish(); ContinueFree(); }   // a race on the endless stage: its length (GameController.Opponents.cs)
+            if (walk != null && stage != null) Endless(carS);   // stage null: free drive on after a race's finish
             if (session != null && !session.Closed) session.SendState(Packet(ref s, carS));
-            UpdateOpponents(dt);   // GameController.Opponents.cs: &opp=1, an AI car on the stage (P0, debug)
+            UpdateOpponents(dt);   // GameController.Opponents.cs: the RACE field on the stage (MODE, &opp=N)
             UpdateTraffic(dt);   // GameController.Traffic.cs: road traffic round the player (&traffic=low|normal; off by default for now)
             UpdateCarContact();   // GameController.CarContact.cs: friends' cars are solid, contacts push and damage
             if (Rig != null) Rig.Shake = CameraShake(s.Grounded, s.OnRoad, s.SurfaceKind, s.Speed);

@@ -35,6 +35,7 @@ namespace Rally.Gameplay
             WireLearner();   // GameController.Learner.cs: the start screen's LEARNER: OFF / ON
             WireWheelForce();   // GameController.WheelForce.cs: WHEEL FORCE (G923 force feedback through WebHID)
             WireTopTen();   // GameController.TopTen.cs: NAME, TOP 10 LISTS and the finish screen's list
+            WireRace();   // GameController.Opponents.cs: the start screen's MODE / OPPONENTS / SKILL
         }
 
         /// <summary>A settings row was clicked (+1) or stepped with LEFT / RIGHT (−1 / +1).</summary>
@@ -61,6 +62,7 @@ namespace Rally.Gameplay
                 case "wheelConnectBtn": ConnectWheelForce(); break;
                 case "cacheClearBtn": CacheClearPressed(name); break;   // GameController.Cache.cs: press twice
                 case "top10Btn": case "top10ClearBtn": StepTopTen(name); break;   // GameController.TopTen.cs
+                case "raceModeBtn": case "raceOppBtn": case "raceSkillBtn": StepRace(name, dir); break;   // GameController.Opponents.cs
             }
             RefreshSettings();
         }
@@ -177,11 +179,12 @@ namespace Rally.Gameplay
             Hud.SetSetting("debugBtn", $"DEBUG WINDOW: {(Hud.DebugVisible ? "ON" : "OFF")}", "F10 or F3");
             Hud.SetSetting("qualityBtn", $"QUALITY: {QualityLadder.Name(qualityLevel)}", QualityNote());
             Hud.SetSetting("detailBtn", nearDetail ? "DETAIL RANGE: NEAR (1 KM)" : "DETAIL RANGE: FULL", DetailNote());
-            Hud.SetSetting("trafficBtn", $"TRAFFIC: {trafficLevel.ToString().ToUpperInvariant()}", trafficLevel == TrafficLevel.Off ? "no other cars on the roads" : $"up to {TrafficCap(trafficLevel)} cars and vans round you; your own, not shared in a room");
+            Hud.SetSetting("trafficBtn", $"TRAFFIC: {trafficLevel.ToString().ToUpperInvariant()}", trafficLevel == TrafficLevel.Off ? "no other cars on the roads" : $"up to {TrafficCap(trafficLevel)} cars and vans round you; your own, not shared in a room" + (raceOn ? "; none during a RACE" : ""));
             Hud.SetSetting("soundBtn", $"SOUND: {(muted ? "OFF" : "ON")}", "M");
             Hud.SetSetting("wheelBtn", "STEERING WHEEL: LEARN PEDALS", wheel.Learnt != null ? "pedals learnt; press to learn them again (P)" : "press GAS, then BRAKE when the status line asks (P)");
             ShowWheelForceSetting();   // GameController.WheelForce.cs
             ShowCacheButtons();   // GameController.Cache.cs
+            ShowRaceChoice();   // GameController.Opponents.cs
             ShowStartSettings();
         }
 

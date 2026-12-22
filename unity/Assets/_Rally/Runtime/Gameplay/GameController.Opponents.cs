@@ -6,104 +6,575 @@ using Rally.Geo;
 using Rally.Opponents;
 using Rally.Track;
 using Rally.Vehicle;
+using Rally.World;
 using Unity.Mathematics;
 using UnityEngine;
 
 namespace Rally.Gameplay
 {
     /// <summary>
-    /// AI opponents, phase P0 (tasks/plan_20261218_ai_opponents.md §9): one AI car follows the stage line ahead of the player and
-    /// its cost is measured. Debug only, off unless the link says <c>&amp;opp=1</c>. The car is <see cref="OpponentCar"/> (Rally.Opponents):
-    /// CarSim physics within 300 m of the player on loaded ground, the kinematic model beyond 400 m or where the ground is not loaded.
-    /// Its view is a garage prefab of another kind than the player's, with its own paint and a start number on the doors and roof,
-    /// drawn from the AI car's state by <see cref="CarController.Pose"/>; the prefab's CarController, audio, effects and damage visuals
-    /// are removed (an editor tool looking for "the" CarController finds the player's) and its colliders are off (contact is P1).
+    /// AI opponents (tasks/plan_20261218_ai_opponents.md), Mode A RACE (P1): <c>&amp;opp=N</c> puts N AI cars from the
+    /// roster (<see cref="OpponentRace"/>, picked by the stage's start so a shared link gives the same field) on the grid ahead of the
+    /// player, who starts last; <c>&amp;skill=easy|normal|hard</c> sets their grip use. Off (FREE) by default; the start screen's MODE or a link turns it on. Road traffic is off while a race runs (UpdateTraffic).
+    /// Each car is an <see cref="OpponentCar"/> (Rally.Opponents): CarSim physics within 300 m of the player on loaded ground for the
+    /// nearest <see cref="PhysicsSlots"/> cars, the kinematic model for the rest; they follow and pass each other and the player
+    /// (<see cref="RaceTraffic"/>). Its view is the garage prefab of the character's car (another kind when that car is not in the
+    /// garage), in the character's paint with its start number, drawn from the AI car's state by <see cref="CarController.Pose"/>; the
+    /// prefab's CarController, audio, effects and damage visuals are removed and its colliders are off (contact: <see cref="OpponentContact"/>).
     /// Updated after the player's car with the same frame step (≤ 50 ms, none while paused), before the friends' car contact, inside
     /// FrameProbe "opp" (".opp.sim", ".opp.view"); with <c>?probe</c> the average and p95 per frame are logged every 10 s ("opp:").
     /// </summary>
     public sealed partial class GameController
     {
-        /// <summary>Most AI cars P0 allows (one, for the cost gate).</summary>
-        public const int MaxOpponentsP0 = 1;
-        /// <summary>The AI car starts this far ahead of the player on the stage line (m): two grid gaps, the player's start is unchanged.</summary>
-        const float OpponentStartAhead = 2f * Rally.Net.StartGrid.Gap;
+        /// <summary>Most AI cars on a desktop and on a phone (NEAR detail range), plan §7.2.</summary>
+        public const int MaxOpponents = 7, MaxOpponentsPhone = 3;
+        /// <summary>
+        /// Cars under physics at once on a desktop and on a phone: P0 measured ~0.15–0.2 ms per CarSim substep per car in wasm, so a
+        /// 30 fps phone (4 substeps) pays ~0.6 ms a car, over the 0.4 ms gate: phones get 1 physics slot (plan §9 P0 gate).
+        /// </summary>
+        public const int PhysicsSlotsDesktop = 4, PhysicsSlotsPhone = 1;
         /// <summary>Not drawn beyond this (m).</summary>
-        const float OpponentDrawMetres = 600f;
-        /// <summary>The first AI car's paint (one fixed colour per character comes with the roster in P1) and its start number.</summary>
-        static readonly Color OpponentPaint = new Color(0.05f, 0.33f, 0.75f);
-        const int OpponentNumber = 1;
+        public const float OpponentDrawMetres = 600f;
 
-        OpponentCar opp;
-        GameObject oppView;
-        Transform[] oppPivots, oppSpins;
+        OpponentRace race;
+        GameObject[] oppViews;
+        Transform[][] oppPivots, oppSpins;
+        Renderer[][] oppRenderers;   // the parts that cast a shadow
+        bool[] oppPhysics, oppShadow;
+        float[] oppOffLogged, oppOffNext;
         int oppPlacedResets = -1;
         readonly List<float> oppMs = new List<float>(1024);
         float oppNextLog;
 
-        /// <summary>The link's <c>&amp;opp=N</c>: AI cars wanted, 0 without it, at most <see cref="MaxOpponentsP0"/>. Pure, for tests.</summary>
-        public static int OpponentsFromQuery(string query)
+        /// <summary>
+        /// What the machine allows (the owner's rule: every rendered feature throttled by the machine's performance): the physics slots and
+        /// the draw range on the phone budget (<paramref name="nearBudget"/>) and at a QUALITY step (QualityLadder.FarTraffic off: one slot,
+        /// 300 m). Read each frame, so AUTO works during a race. Pure, for tests.
+        /// </summary>
+        public static (int slots, float draw) OpponentLimits(bool nearBudget, int step) =>
+            (QualityLadder.OpponentPhysicsSlots(nearBudget ? PhysicsSlotsPhone : PhysicsSlotsDesktop, step),
+             QualityLadder.TrafficFarM(nearBudget ? OpponentDrawMetres * 0.5f : OpponentDrawMetres, step));
+
+        /// <summary>Most AI cars on this device.</summary>
+        int OpponentsMax => nearDetail ? MaxOpponentsPhone : MaxOpponents;
+
+        /// <summary>OPPONENTS one step from the count shown (at most <paramref name="max"/>), round from the last to 1. Pure, for tests.</summary>
+        public static int StepCount(int count, int dir, int max) => (math.min(count, max) - 1 + dir + max) % max + 1;
+
+        /// <summary>An AI car casts a shadow this near (m): 60, 25 on a phone or once QUALITY turns far shadows off (a garage car has many parts, drawn again per shadow cascade). Pure, for tests.</summary>
+        public static float ShadowMetres(bool nearBudget, int step) => nearBudget || !QualityLadder.IsOn(QualityFeature.LongShadows, step) ? 25f : 60f;
+
+        int PhysicsSlots => OpponentLimits(nearDetail, QualityLadder.Current).slots;
+        float OpponentDraw => OpponentLimits(nearDetail, QualityLadder.Current).draw;
+
+        /// <summary>In a friends room: no race there until phase P3 (the AI cars would be this player's alone).</summary>
+        bool InRoom => session != null && !session.Closed;
+
+        /// <summary>A race is on: no road traffic then (the stage is a closed road; UpdateTraffic asks).</summary>
+        bool RaceRunning => race != null;
+
+        static string QueryValue(string query, string key)
         {
             foreach (var part in (query ?? "").TrimStart('?').Split('&'))
-                if (part.StartsWith("opp=", StringComparison.Ordinal) && int.TryParse(part.Substring(4), NumberStyles.Integer, CultureInfo.InvariantCulture, out int n))
-                    return math.clamp(n, 0, MaxOpponentsP0);
-            return 0;
+                if (part.StartsWith(key + "=", StringComparison.Ordinal)) return part.Substring(key.Length + 1);
+            return null;
         }
 
-        int OpponentsWanted()
+        /// <summary>The link's <c>&amp;opp=N</c> / <c>&amp;mode=race</c>: AI cars wanted, 0 without them, at most <see cref="MaxOpponents"/> (<see cref="MaxOpponentsPhone"/> on a phone). Pure, for tests.</summary>
+        public static int OpponentsFromQuery(string query, bool phone = false)
+        {
+            string mode = QueryValue(query, "mode");
+            if (mode != null && mode != "race") return 0;   // &mode=free (TAG is P2)
+            if (int.TryParse(QueryValue(query, "opp"), NumberStyles.Integer, CultureInfo.InvariantCulture, out int n))
+                return math.clamp(n, 0, phone ? MaxOpponentsPhone : MaxOpponents);
+            return mode == "race" ? DefaultOpponents : 0;   // &mode=race alone: the default field (owner Q5)
+        }
+
+        /// <summary>RACE without &amp;opp=: 3 AI cars (plan Q5, phones and desktops alike).</summary>
+        public const int DefaultOpponents = 3;
+
+        /// <summary>A stage sample this close to a ferry line (m) is on it; this many metres of them make a ferry leg (a quay's approach is shorter).</summary>
+        public const float FerryClear = 60f, FerryRefuseMetres = 400f;
+
+        /// <summary>Metres of the stage line on a ferry line (<paramref name="onFerry"/>: a point within <see cref="FerryClear"/> of one). Pure, for tests.</summary>
+        public static float FerryMetres(RouteSample[] samples, Func<Utm33, bool> onFerry)
+        {
+            float metres = 0f;
+            for (int i = 1; i < samples.Length; i++)
+            {
+                var a = samples[i - 1]; var b = samples[i];
+                if (onFerry(new Utm33(0.5 * (a.E + b.E), 0.5 * (a.N + b.N)))) metres += b.S - a.S;
+            }
+            return metres;
+        }
+
+        /// <summary>A race on the endless stage without <c>&amp;len=</c>: 10 km (plan_20261218_ai_opponents §2.1).</summary>
+        public const float DefaultRaceKm = 10f;
+
+        /// <summary>The link's <c>&amp;len=</c> race length on the endless stage (km, 1 to 100; <see cref="DefaultRaceKm"/> without it). Pure, for tests.</summary>
+        public static float RaceLengthKm(string query) =>
+            float.TryParse(QueryValue(query, "len"), NumberStyles.Float, CultureInfo.InvariantCulture, out float km) && km > 0f ? math.clamp(km, 1f, 100f) : DefaultRaceKm;
+
+        /// <summary>The link's <c>&amp;skill=</c> (NORMAL without it). Pure, for tests.</summary>
+        public static Skill SkillFromQuery(string query) => Roster.ParseSkill(QueryValue(query, "skill"));
+
+        string OpponentQuery()
         {
             string query = BrowserDom.UrlParams();
 #if UNITY_EDITOR
             if (string.IsNullOrEmpty(query)) query = EditorQuery;   // editor / batch runs (PreviewShots -previewQuery), as Boot
 #endif
-            return OpponentsFromQuery(query);
+            return query;
         }
 
-        /// <summary>The AI car (surveys, tests); null when off.</summary>
-        public OpponentCar Opponent => opp;
+        bool raceOn;
+        int raceCount = DefaultOpponents;
+        Skill raceSkill = Skill.Normal;
+
+        /// <summary>
+        /// The race choice for this visit: a link's <c>&amp;mode=</c> / <c>&amp;opp=</c> / <c>&amp;skill=</c> where it says, else the start
+        /// screen's saved MODE / OPPONENTS / SKILL (localStorage <c>rally.mode</c>, <c>rally.opp</c>, <c>rally.skill</c>). FREE without
+        /// either. <paramref name="count"/> is the field for RACE (1 to <see cref="MaxOpponents"/>), kept while FREE. Pure, for tests.
+        /// </summary>
+        public static void RaceChoice(string query, string storedMode, string storedOpp, string storedSkill, out bool on, out int count, out Skill skill)
+        {
+            count = int.TryParse(storedOpp, NumberStyles.Integer, CultureInfo.InvariantCulture, out int c) ? math.clamp(c, 1, MaxOpponents) : DefaultOpponents;
+            if (QueryValue(query, "mode") != null || QueryValue(query, "opp") != null)
+            {
+                int n = OpponentsFromQuery(query);
+                on = n > 0;
+                if (on) count = n;
+            }
+            else on = storedMode == "race";
+            skill = Roster.ParseSkill(QueryValue(query, "skill") ?? storedSkill);
+        }
+
+        /// <summary>WireSettings: the race choice from the link or the saved one.</summary>
+        void WireRace()
+        {
+            RaceChoice(OpponentQuery(), BrowserDom.LocalGet("rally.mode"), BrowserDom.LocalGet("rally.opp"), BrowserDom.LocalGet("rally.skill"), out raceOn, out raceCount, out raceSkill);
+            if (raceOn) RallyLog.Info($"race: {raceCount} AI cars, {raceSkill.ToString().ToUpperInvariant()}");
+            ShowRaceChoice();   // the settings rows were filled before this (WireLearner)
+        }
+
+        /// <summary>The start screen's MODE / OPPONENTS / SKILL buttons (a click steps +1): saved, a link's keys dropped, the field made again.</summary>
+        void StepRace(string name, int dir)
+        {
+            if (!OnStartScreen) { Say("ESC or MENU: back to the start screen to change the race", 2.5f); return; }
+            if (name == "raceModeBtn") raceOn = !raceOn;
+            else if (name == "raceOppBtn") raceCount = StepCount(raceCount, dir, OpponentsMax);
+            else raceSkill = (Skill)(((int)raceSkill + dir + 3) % 3);
+            BrowserDom.LocalSet("rally.mode", raceOn ? "race" : "free");
+            BrowserDom.LocalSet("rally.opp", raceCount.ToString(CultureInfo.InvariantCulture));
+            BrowserDom.LocalSet("rally.skill", raceSkill.ToString().ToLowerInvariant());
+            string q = BrowserDom.UrlParams();
+            foreach (var k in new[] { "mode", "opp", "skill" }) q = ShareLinks.Without(q, k);   // the address bar follows (UpdateAddress)
+            BrowserDom.UrlReplace(q);
+            DisposeOpponents();   // the next frame on a stage makes the new field
+            RallyLog.Info($"race: {(raceOn ? $"{raceCount} AI cars, {raceSkill.ToString().ToUpperInvariant()}" : "FREE")} (start screen)");
+        }
+
+        /// <summary>RefreshSettings: the start screen's race buttons.</summary>
+        void ShowRaceChoice()
+        {
+            Hud.SetRaceChoice(raceOn ? "MODE: RACE" : "MODE: FREE", raceOn ? $"OPPONENTS: {math.min(raceCount, OpponentsMax)}" : null,
+                raceOn ? "SKILL: " + raceSkill.ToString().ToUpperInvariant() : null);
+        }
+
+        /// <summary>A race on the endless stage needs this much road before it turns back (m).</summary>
+        const float MinRaceMetres = 500f;
+
+        /// <summary>The stage's metre 40 m (and 2 %: the stage cuts corners, its metres are fewer) before the road's first turn back; infinite without one.</summary>
+        static float RoadEndOf(RoadLine road, float stageLength)
+        {
+            double back = road.FirstTurnBack();
+            return back >= road.Length ? float.PositiveInfinity : (float)(0.98 * back * stageLength / road.Length) - 40f;
+        }
+
+        /// <summary>
+        /// The seed of an endless stage: the link's own, but for a race the first of its variants whose first two sectors do not turn back
+        /// on themselves within the race's length (else the one that goes farthest): a free drive may turn round in a dead end, a field of
+        /// cars cannot. When none of them gets far, the start road is tried the other way too (<paramref name="first"/> and firstSample then
+        /// face the other way from the same spot). The same link gives the same stage.
+        /// </summary>
+        ulong StageSeed(ref RoadEdge first)
+        {
+            if (!raceOn || InRoom) return link.Seed;
+            float want = RaceLengthKm(OpponentQuery()) * 1000f * 1.05f + 100f;
+            ulong best = link.Seed; double far = -1;
+            var pts = new List<Utm33>();
+            var ways = new List<(RoadEdge edge, int sample)> { (first, firstSample) };
+            if (edges.Link(first) is { } l)
+            {
+                var back = first; back.From = first.To; back.To = first.From; back.Length = math.max(1f, l.Length - first.Length);
+                if (edges.Link(back) is { } lb) ways.Add((back, math.clamp(l.Points.Count - 1 - firstSample, 0, lb.Points.Count - 2)));
+            }
+            int k = 0, chosen = 0;
+            for (; k < 32 * ways.Count && far < want; k++)
+            {
+                int way = k / 32;
+                if (way == 1 && far >= 0.25 * want) break;   // far enough the usual way
+                ulong seed = link.Seed + (ulong)(k % 32) * 0x9E3779B97F4A7C15ul;
+                var w = new RoadWalk(edges, seed, ways[way].edge);
+                pts.Clear();
+                for (int sector = 0; sector < 2 && w.ExtendSector(); sector++) edges.AppendPoints(w.LastSector, pts, ways[way].sample, null);
+                if (pts.Count < 2) continue;
+                double r = new RoadLine(pts).FirstTurnBack();
+                if (r > far + 1) { far = r; best = seed; chosen = way; }
+            }
+            (first, firstSample) = ways[chosen];
+            RallyLog.Info(FormattableString.Invariant($"race: endless stage {best:x}{(chosen == 1 ? " the other way along the start road" : "")} after {k} tries, {far / 1000:0.0} km before the road turns back"));
+            return best;
+        }
+
+        readonly List<TrafficPlant> oppPlants = new List<TrafficPlant>(8);
+
+        /// <summary>
+        /// The red-light rule for the AI cars (plan §6.2, the rules equal for both): a car that crosses a stop line on red at 1 m/s
+        /// or more gets the player's 10 s (one <see cref="RedLightWatch"/> per car, where the signals are loaded: near the player).
+        /// </summary>
+        void CheckOpponentRedLights()
+        {
+            if (trafficSignals == null || oppWatch == null) return;
+            double clock = trafficSignals.Clock();
+            for (int i = 0; i < race.Cars.Length; i++)
+            {
+                var c = race.Cars[i];
+                var u = FloatingOrigin.ToUtm(c.State.Pos.xz);
+                var now = new double2(u.E, u.N);
+                if (!c.Out && !double.IsNaN(c.LastUtm.x))
+                {
+                    oppPlants.Clear();
+                    trafficSignals.PlantsNear(now, 80, oppPlants);
+                    var plant = oppPlants.Count > 0 ? oppWatch[i].Check(oppPlants, c.LastUtm, now, c.Speed, clock) : null;
+                    if (plant != null)
+                    {
+                        c.RanRedLight();
+                        RallyLog.Info(FormattableString.Invariant($"opp: {race.Character(i).Name} ran a red light at plant {plant.Id} at {c.Speed * 3.6f:0} km/h, +{OpponentCar.RedLightPenalty:0} s"));
+                    }
+                }
+                c.LastUtm = now;
+            }
+        }
+
+        const string RaceNotInRoom = "RACE: NOT IN A ROOM YET · FREE DRIVE";
+        RedLightWatch[] oppWatch;
+        /// <summary>The player's metre in the race, followed along the line (<see cref="PathBuffer.Follow"/>): places, gaps and the finish on an endless stage.</summary>
+        float playerS;
+        PathBuffer playerPath;
+        RoadLine raceRoad;      // the road under the stage line (its points before simplifying), and the stage it is of
+        StageRoute raceRoadOf;
+
+        /// <summary>The race (surveys, tests); null when off.</summary>
+        public OpponentRace Race => race;
+
+        /// <summary>The field's seed: the stage's start rounded to 10 m (the same link gives the same opponents on every device).</summary>
+        static ulong RaceSeed(StageRoute s)
+        {
+            var p = s.Samples[0];
+            return ((ulong)(long)math.round(p.E / 10.0) * 0x9E3779B1ul) ^ ((ulong)(long)math.round(p.N / 10.0) << 20) ^ 0xA1u;
+        }
 
         void UpdateOpponents(float dt)
         {
-            if (stage == null || car == null || world == null) { DisposeOpponents(); return; }
-            if (opp == null)
+            if (stage == null || car == null || world == null)
             {
-                if (oppPlacedResets == -2 || OpponentsWanted() == 0) { oppPlacedResets = -2; return; }   // asked once per stage
-                CreateOpponent();
-                if (opp == null) return;
+                if (race != null && finishedStage != null) { DisposeOpponents(FinishRace()); }   // the player crossed the line this frame (ContinueFree): the table stays
+                else DisposeOpponents();
+                if (raceResultUntil > 0f && Time.unscaledTime > raceResultUntil) { raceResultUntil = 0f; Hud?.ShowRace(null, null); }
+                return;
+            }
+            if (raceResultUntil > 0f) { raceResultUntil = 0f; Hud?.ShowRace(null, null); }   // a new start: the table goes
+            if (race != null && InRoom) { DisposeOpponents(); oppPlacedResets = -2; Say(RaceNotInRoom, 4f); return; }   // joined a room during the race
+            if (race == null)
+            {
+                if (oppPlacedResets == -2) return;   // asked once per stage
+                int n = raceOn ? math.min(raceCount, OpponentsMax) : 0;   // the start screen's MODE / OPPONENTS / SKILL
+                if (n == 0) { oppPlacedResets = -2; return; }
+                if (InRoom) { oppPlacedResets = -2; Say(RaceNotInRoom, 4f); return; }
+                float ferry = boats != null ? FerryMetres(stage.Samples, u => boats.NearFerry(u, FerryClear)) : 0f;
+                if (ferry >= FerryRefuseMetres)
+                {
+                    // The AI drives the stage line; a ferry leg is open water (plan §6.4): no race on such a route (owner Q: refuse, not split).
+                    oppPlacedResets = -2;
+                    Say("RACE: NOT ON ROUTES WITH A FERRY · FREE DRIVE", 6f);
+                    RallyLog.Info(FormattableString.Invariant($"race: refused, {ferry:0} m of the stage on a ferry line (NVDB 770)"));
+                    return;
+                }
+                if (walk != null && RoadEndOf(new RoadLine(stagePoints), stage.Length) - route.Nearest(car.State.Pos.xz, 120f).S < MinRaceMetres)
+                {
+                    oppPlacedResets = -2;
+                    Say("RACE: THE ROAD IS TOO SHORT HERE · FREE DRIVE", 6f);
+                    RallyLog.Info("race: refused, the road turns back too soon");
+                    return;
+                }
+                CreateOpponents(n, raceSkill);
+                if (race == null) { oppPlacedResets = -2; return; }
+                if (walk != null) race.Length = RaceLengthKm(OpponentQuery()) * 1000f;   // the endless stage has no end: the race has a length
             }
             long t0 = FrameProbe.Start(), w0 = System.Diagnostics.Stopwatch.GetTimestamp();
-            opp.Path.SetRoute(stage);   // the endless stage grows into a new StageRoute with the same start
-            opp.Path.Tyres = tyres; opp.Path.Winter = winter;   // the player's tyres and the winter road where the player is (fair, same season)
+            var cars = race.Cars;
             ref var me = ref car.State;
+            if (raceRoadOf != stage) { raceRoadOf = stage; raceRoad = new RoadLine(stagePoints); if (walk != null) race.RoadEnd = RoadEndOf(raceRoad, stage.Length); }   // the endless stage has grown
+            foreach (var c in cars)
+            {
+                c.Path.SetRoute(stage, raceRoad);   // the endless stage grows into a new StageRoute with the same start
+                c.Path.Tyres = tyres; c.Path.Winter = winter;   // the player's tyres and the winter road where the player is (fair, same season)
+            }
             bool racing = flow.Phase == Phase.Racing;
-            if (oppPlacedResets == -1 || (!racing && oppPlacedResets != me.Resets))
+            bool newStart = oppPlacedResets == -1 || (!racing && oppPlacedResets != me.Resets);
+            if (playerPath == null) playerPath = new PathBuffer(stage) { Spec = car.Spec };
+            playerPath.SetRoute(stage, raceRoad);
+            float myS = playerS = playerPath.Follow(me.Pos.xz, newStart ? float.NaN : playerS, route.Nearest(me.Pos.xz, 120f).S);
+            ChoosePhysics(me.Pos.xz);
+            if (newStart)
             {
-                // A new start (stage loaded, RESTART, a resumed drive): ahead of the player on the line.
+                // A new start (stage loaded, RESTART, a resumed drive): the grid ahead of the player, who is last.
                 oppPlacedResets = me.Resets;
-                float s0 = math.min(route.Nearest(me.Pos.xz, 120f).S + OpponentStartAhead, stage.Length);
-                opp.Place(s0, world, true);
-                RallyLog.Info(FormattableString.Invariant($"opp: placed at {s0:0} m of {stage.Length / 1000f:0.0} km ({(opp.Physics ? "physics" : "kinematic")})"));
+                race.PlaceGrid(myS, world, i => oppPhysics[i]);
+                Array.Clear(oppOffLogged, 0, oppOffLogged.Length);   // the cars' counters start again too
+                RallyLog.Info(FormattableString.Invariant($"opp: grid of {cars.Length} ahead of the player at {myS:0} m of {stage.Length / 1000f:0.0} km, pole at {cars[0].S:0} m"));
             }
-            float dist = math.distance(opp.State.Pos.xz, me.Pos.xz);
-            bool loaded = world.IsLoaded(opp.State.Pos.xz);
-            bool seen = false;
-            if (MainCamera != null)
-            {
-                var v = MainCamera.WorldToViewportPoint((Vector3)opp.State.Pos);
-                seen = v.z > 0f && v.z < OpponentDrawMetres && v.x > -0.1f && v.x < 1.1f && v.y > -0.1f && v.y < 1.1f;
-            }
+            // The player as the AI sees them, on the path of the AI car nearest along the line (its window holds them).
+            int near = 0;
+            for (int i = 1; i < cars.Length; i++) if (math.abs(cars[i].S - myS) < math.abs(cars[near].S - myS)) near = i;
+            var body = car.Spec.BodySize;
+            var player = RaceCar.On(cars[near].Path, me.Pos.xz, myS, me.Speed, body.z, body.x);
+            race.LearnerPlayer = car.Learner != null;   // no blocking against a learner
             if (Time.timeScale > 0f)   // the help screen pauses the game: no step (CarSim must not see dt 0)
-                opp.Step(math.min(0.05f, math.max(1e-4f, dt)), world, stage, OpponentCar.WantPhysics(opp.Physics, dist, loaded, seen), !racing);   // the player's car's step (CarController)
+                race.Step(math.min(0.05f, math.max(1e-4f, dt)), world, stage, player, true, i => oppPhysics[i], !racing && flow.Phase != Phase.Finished);   // the player's car's step (CarController); a retired player's rivals race on
+            if (racing) CheckOpponentRedLights();
+            for (int i = 0; i < cars.Length; i++)   // stuck: RECOVER out of view and more than 60 m away (plan §3.7), 5 s as for the player
+            {
+                var c = cars[i];
+                if (!c.WantsRecover || (c.StuckFor < OpponentCar.StuckInViewSeconds && (math.distance(c.State.Pos.xz, me.Pos.xz) < 60f || Seen(c.State.Pos)))) continue;
+                if (math.distance(c.Path.At(c.S + 5f).Line, me.Pos.xz) < 6f) continue;   // the player stands there
+                c.Recover(world);
+                RallyLog.Info(FormattableString.Invariant($"opp: {race.Character(i).Name} stuck at {c.S:0} m: RECOVER, +{OpponentCar.RecoverPenalty:0} s ({c.Recoveries} so far)"));
+            }
+            for (int i = 0; i < cars.Length; i++)   // survey: where a car leaves the road (every 2 s while it adds off-road metres)
+            {
+                var c = cars[i];
+                if (c.OffroadMetres > oppOffLogged[i] + 0.5f && Time.unscaledTime > oppOffNext[i])
+                {
+                    var p = c.Path.At(c.S);
+                    var r = RaceCar.Of(c);
+                    float yawErr = math.degrees(math.atan2(math.sin(c.State.Yaw - p.Yaw), math.cos(c.State.Yaw - p.Yaw)));
+                    RallyLog.Info(FormattableString.Invariant($"opp: {race.Character(i).Name} off the road at {c.S:0} m, {c.Speed * 3.6f:0} km/h (profile {p.Speed * 3.6f:0}, bend {p.Limit * 3.6f:0}, R {1f / math.max(1e-4f, math.abs(p.Kappa)):0} m), {r.Lat:+0.0;-0.0} m from the centre (half {p.Half:0.0}, line {p.Offset:+0.0;-0.0}, shift {c.Driver.Extra:+0.0;-0.0}{(c.Driver.PassOf >= 0 ? ", passing" : "")}{(c.Driver.Blocking ? ", blocking" : "")}), heading {yawErr:+0;-0}° off the road's, {c.State.SurfaceKind}, {(c.Physics ? "physics" : "kinematic")}, {c.OffroadMetres:0} m in all"));
+                    oppOffNext[i] = Time.unscaledTime + 2f;
+                    oppOffLogged[i] = c.OffroadMetres;
+                }
+            }
+            if (flow.Phase != Phase.Loading)
+            {
+                double now = Time.realtimeSinceStartupAsDouble;
+                race.Collide(oppContacts, now);   // AI against AI
+                OpponentPlayerContact(now);
+            }
             FrameProbe.Stop(".opp.sim", t0);
             long tv = FrameProbe.Start();
-            bool show = dist < OpponentDrawMetres;
-            if (oppView.activeSelf != show) oppView.SetActive(show);
-            if (show) CarController.Pose(oppView.transform, oppPivots, oppSpins, opp.Spec, opp.State);
+            for (int i = 0; i < cars.Length; i++)
+            {
+                var c = cars[i];
+                bool show = !c.Out && math.distance(c.State.Pos.xz, me.Pos.xz) < OpponentDraw;   // past the line it leaves the road (P1 slice 3 parks it)
+                if (oppViews[i].activeSelf != show) oppViews[i].SetActive(show);
+                bool shadow = show && math.distance(c.State.Pos.xz, me.Pos.xz) < ShadowMetres(nearDetail, QualityLadder.Current);
+                if (show && oppShadow[i] != shadow)
+                {
+                    oppShadow[i] = shadow;
+                    foreach (var r in oppRenderers[i]) r.shadowCastingMode = shadow ? UnityEngine.Rendering.ShadowCastingMode.On : UnityEngine.Rendering.ShadowCastingMode.Off;
+                }
+                if (show) CarController.Pose(oppViews[i].transform, oppPivots[i], oppSpins[i], c.Spec, c.State);
+                TagPoint(i, c, show && racing, me.Pos);
+            }
+            ShowTags();
+            ShowRaceHud(myS, me.Speed, racing);
             FrameProbe.Stop(".opp.view", tv);
             FrameProbe.Stop("opp", t0);
             if (FrameProbe.Enabled) LogOpponentCost((float)((System.Diagnostics.Stopwatch.GetTimestamp() - w0) * 1000.0 / System.Diagnostics.Stopwatch.Frequency));
         }
 
-        /// <summary>?probe: the AI car's cost per frame (sim + view), average and p95 over the last 10 s, with its model and counters.</summary>
+        readonly Rally.Net.ContactBook oppContacts = new Rally.Net.ContactBook();
+        static readonly string[] OppKeys = { "opp:0", "opp:1", "opp:2", "opp:3", "opp:4", "opp:5", "opp:6" };
+
+        /// <summary>
+        /// The player against each AI car (slice 2): pushed apart by mass shares, a new contact an impact and damage for both, as with
+        /// friends' cars (GameController.CarContact.cs) but both sides owned here. Learner mode: the push, no damage on either side.
+        /// </summary>
+        void OpponentPlayerContact(double now)
+        {
+            ref var s = ref car.State;
+            var me = MyBox(s.Pos.xz, s.Yaw);
+            bool learner = car.Learner != null;
+            for (int i = 0; i < race.Cars.Length; i++)
+            {
+                var c = race.Cars[i];
+                if (c.Out || !oppViews[i].activeSelf || math.abs(c.State.Pos.x - s.Pos.x) > 12f || math.abs(c.State.Pos.z - s.Pos.z) > 12f) continue;
+                var b = OpponentContact.Box(c.State, c.Spec);
+                if (!Rally.Net.CarContact.Overlap(me, b, out _, out _)) continue;
+                bool fresh = oppContacts.Touch(OppKeys[i], now);
+                if (!OpponentContact.Resolve(me, s.Vel, car.Spec.Mass, b, c.State.Vel, c.Spec.Mass, fresh, out var hit)) continue;
+                car.PushOut(hit.PushA);
+                if (hit.New) car.ApplyCarHit(hit.DvA, new float3(hit.Normal.x, 0f, hit.Normal.y), hit.Closing, hit.Mass);
+                else car.ApplyCarHit(hit.DvA, float3.zero, 0f, 0f);
+                c.TakeHit(hit.PushB, hit.DvB, -hit.Normal, hit.Closing, hit.Mass, hit.New && !learner);
+                if (hit.New)
+                    RallyLog.Info(FormattableString.Invariant($"contact: {race.Character(i).Name} at {hit.Closing * 3.6f:0} km/h closing{(learner ? " (learner: no damage)" : "")}, car {100f - car.Damage * 100f:0}%, theirs {100f - c.State.Damage.Total * 100f:0}%{(c.Dnf ? " (DNF)" : "")}"));
+            }
+        }
+
+        string racePlace, raceGaps;
+        float raceResultUntil;
+        /// <summary>The player's time at the line with penalties (ContinueFree sets the clock back to 0 before the table is made).</summary>
+        float finishedTime;
+        /// <summary>The result table stays this long after the finish (s).</summary>
+        const float RaceResultSeconds = 30f;
+
+        /// <summary>
+        /// The player is over the line: the cars still running are projected to the line (kinematic, "~"), the result table goes in
+        /// the race box for <see cref="RaceResultSeconds"/> and in the LOG.
+        /// </summary>
+        bool FinishRace()
+        {
+            race.ProjectRest();
+            int n = race.Cars.Length;
+            var rows = new (string name, float time, bool projected, bool you)[n + 1];
+            for (int i = 0; i < n; i++) rows[i] = (race.Character(i).Name, race.FinishTime[i], race.Projected[i], false);
+            rows[n] = ("YOU", finishedTime, false, true);
+            var (table, place) = RaceResultText(rows);
+            Hud?.ShowRace(FormattableString.Invariant($"P{place}/{n + 1} FINISH"), table, true);
+            raceResultUntil = Time.unscaledTime + RaceResultSeconds;
+            RallyLog.Info("race: result " + table.Replace("\n", " · "));
+            return true;
+        }
+
+        /// <summary>
+        /// The result table: by time, DNF last, one line each ("1 OLA 4:12.30", "2 YOU 4:15.00", "3 KARI ~4:20.10", "4 NILS DNF"),
+        /// and the player's place. Pure, for tests.
+        /// </summary>
+        public static (string table, int place) RaceResultText((string name, float time, bool projected, bool you)[] rows)
+        {
+            var order = new List<int>(rows.Length);
+            for (int i = 0; i < rows.Length; i++) order.Add(i);
+            order.Sort((a, b) =>
+            {
+                float ta = rows[a].time, tb = rows[b].time;
+                if (float.IsNaN(ta) != float.IsNaN(tb)) return float.IsNaN(ta) ? 1 : -1;
+                int c = float.IsNaN(ta) ? 0 : ta.CompareTo(tb);
+                return c != 0 ? c : rows[a].you.CompareTo(rows[b].you);   // a tie goes to the AI car (it was there first)
+            });
+            var lines = new List<string>(rows.Length);
+            int place = rows.Length;
+            for (int k = 0; k < order.Count; k++)
+            {
+                var r = rows[order[k]];
+                if (r.you) place = k + 1;
+                string t = float.IsNaN(r.time) ? "DNF" : (r.projected ? "~" : "") + Rally.UI.HudController.Clock(r.time);
+                lines.Add(FormattableString.Invariant($"{k + 1} {r.name} {t}"));
+            }
+            return (string.Join("\n", lines), place);
+        }
+
+        /// <summary>The place chip and gaps (slice 3): "P3/5", then the car ahead and behind with seconds; hidden outside the race.</summary>
+        void ShowRaceHud(float myS, float mySpeed, bool racing)
+        {
+            if (Hud == null) return;
+            if (!racing) { Hud.ShowRace(null, null); return; }
+            var (place, ahead, ga, behind, gb) = race.Around(myS, mySpeed);
+            int field = 1;
+            foreach (var c in race.Cars) if (!c.Retired) field++;
+            racePlace = RacePlaceText(place, field) + (float.IsPositiveInfinity(race.FinishAt) ? "" : RaceLeftText(race.FinishAt - myS));
+            raceGaps = RaceGapsText(ahead >= 0 ? race.Character(ahead).Name : null, ga, behind >= 0 ? race.Character(behind).Name : null, gb);
+            Hud.ShowRace(racePlace, raceGaps);
+        }
+
+        /// <summary>The endless stage's race: "  6.2 KM" to its finish. Pure, for tests.</summary>
+        public static string RaceLeftText(float metres) => FormattableString.Invariant($"  {math.max(0f, metres) / 1000f:0.0} KM");
+
+        /// <summary>"P3/5". Pure, for tests.</summary>
+        public static string RacePlaceText(int place, int field) => FormattableString.Invariant($"P{place}/{field}");
+
+        /// <summary>"NILS +1.8 s" for the car ahead, then a line "KARI -0.6 s" for the car behind (either may be missing). Pure, for tests.</summary>
+        public static string RaceGapsText(string ahead, float gapAhead, string behind, float gapBehind)
+        {
+            string a = ahead != null ? FormattableString.Invariant($"{ahead} +{gapAhead:0.0} s") : null;
+            string b = behind != null ? FormattableString.Invariant($"{behind} -{gapBehind:0.0} s") : null;
+            return a != null && b != null ? a + "\n" + b : a ?? b ?? "";
+        }
+
+        /// <summary>Name tags within this distance (m), plan §2.4.</summary>
+        const float TagMetres = 150f;
+
+        float3[] tagAt = new float3[MaxOpponents];   // viewport x, y and distance (m); z < 0: no tag
+
+        /// <summary>Where car i's name tag goes: 2 m above it, if it is within <see cref="TagMetres"/> m and the camera sees it.</summary>
+        void TagPoint(int i, OpponentCar c, bool show, float3 me)
+        {
+            tagAt[i] = new float3(0f, 0f, -1f);
+            if (!show || MainCamera == null) return;
+            float d = math.distance(c.State.Pos, me);
+            if (d >= TagMetres) return;
+            var v = MainCamera.WorldToViewportPoint((Vector3)(c.State.VisualPos + new float3(0f, 2f, 0f)));
+            if (v.z > 0f) tagAt[i] = new float3(v.x, v.y, d);
+        }
+
+        void ShowTags()
+        {
+            if (Hud == null) return;
+            int n = race.Cars.Length;
+            HideOverlappingTags(tagAt.AsSpan(0, n), 80f / math.max(1, Screen.width), 20f / math.max(1, Screen.height));
+            for (int i = 0; i < n; i++)
+                if (tagAt[i].z < 0f) Hud.ShowTag(i, null, 0f, 0f);
+                else Hud.ShowTag(i, race.Character(i).Name, tagAt[i].x, tagAt[i].y);
+        }
+
+        /// <summary>
+        /// Tags (viewport x, y, distance; distance &lt; 0 = none) that would lie on a nearer car's tag (within <paramref name="w"/> ×
+        /// <paramref name="h"/> of the viewport) are dropped, so bunched cars show the nearest name only. Pure, for tests.
+        /// </summary>
+        public static void HideOverlappingTags(Span<float3> tags, float w, float h)
+        {
+            for (int i = 0; i < tags.Length; i++)
+            {
+                if (tags[i].z < 0f) continue;
+                for (int j = 0; j < tags.Length; j++)
+                {
+                    if (j == i || tags[j].z < 0f || tags[j].z > tags[i].z || (tags[j].z == tags[i].z && j > i)) continue;
+                    if (math.abs(tags[j].x - tags[i].x) < w && math.abs(tags[j].y - tags[i].y) < h) { tags[i].z = -1f; break; }
+                }
+            }
+        }
+
+        /// <summary>In the camera's view within the draw distance (a margin of 10 % round the frame).</summary>
+        bool Seen(float3 pos)
+        {
+            if (MainCamera == null) return false;
+            var v = MainCamera.WorldToViewportPoint((Vector3)pos);
+            return v.z > 0f && v.z < OpponentDraw && v.x > -0.1f && v.x < 1.1f && v.y > -0.1f && v.y < 1.1f;
+        }
+
+        /// <summary>Which cars run physics this frame: those that want it (near, loaded; never handed over in view), nearest first, up to the tier's slots.</summary>
+        void ChoosePhysics(float2 me)
+        {
+            var cars = race.Cars;
+            int slots = PhysicsSlots;
+            Span<float> dist = stackalloc float[cars.Length];
+            for (int i = 0; i < cars.Length; i++)
+            {
+                var c = cars[i];
+                float d = math.distance(c.State.Pos.xz, me);
+                bool seen = Seen(c.State.Pos);
+                dist[i] = OpponentCar.WantPhysics(c.Physics, d, world.IsLoaded(c.State.Pos.xz), seen) ? d : float.PositiveInfinity;
+            }
+            for (int i = 0; i < cars.Length; i++)
+            {
+                int closer = 0;
+                for (int j = 0; j < cars.Length; j++) if (dist[j] < dist[i] || (dist[j] == dist[i] && j < i)) closer++;
+                oppPhysics[i] = !float.IsPositiveInfinity(dist[i]) && closer < slots;
+            }
+        }
+
+        /// <summary>?probe: the AI cars' cost per frame (sim + view), average and p95 over the last 10 s, with the models and counters.</summary>
         void LogOpponentCost(float ms)
         {
             oppMs.Add(ms);
@@ -113,43 +584,89 @@ namespace Rally.Gameplay
             oppMs.Sort();
             double sum = 0; foreach (var m in oppMs) sum += m;
             float p95 = oppMs[Math.Min(oppMs.Count - 1, (int)Math.Ceiling(0.95 * oppMs.Count) - 1)];
+            int phys = 0; float off = 0f, stuck = 0f; int hand = 0;
+            foreach (var c in race.Cars) { if (c.Physics) phys++; off += c.OffroadMetres; stuck += c.StuckSeconds; hand += c.Handovers; }
             RallyLog.Info(FormattableString.Invariant(
-                $"opp: avg {sum / oppMs.Count:0.000} ms p95 {p95:0.000} ms max {oppMs[oppMs.Count - 1]:0.00} ms over {oppMs.Count} frames, {(opp.Physics ? "physics" : "kinematic")}, ")
-                + FormattableString.Invariant($"{opp.S:0} m {opp.Speed * 3.6f:0} km/h, sectors {opp.Path.Sectors}, off-road {opp.OffroadMetres:0} m, stuck {opp.StuckSeconds:0} s, handovers {opp.Handovers}"));
+                $"opp: avg {sum / oppMs.Count:0.000} ms p95 {p95:0.000} ms max {oppMs[oppMs.Count - 1]:0.00} ms over {oppMs.Count} frames, {race.Cars.Length} cars, {phys} physics, ")
+                + FormattableString.Invariant($"leader {race.Cars[0].S:0} m, off-road {off:0} m, stuck {stuck:0} s, handovers {hand}"));
+            foreach (var c in race.Cars)
+            {
+                var p = c.Path.At(c.S);
+                RallyLog.Info(FormattableString.Invariant($"opp: at {c.S:0} m {c.Speed * 3.6f:0} km/h (profile {p.Speed * 3.6f:0}, cap {c.Driver.SpeedCap * 3.6f:0}), {RaceCar.Of(c).Lat:+0.0;-0.0} m right (half {p.Half:0.0}, line {p.Offset:+0.0;-0.0}), throttle {c.LastInput.Throttle:0.00} brake {c.LastInput.Brake:0.00} steer {c.LastInput.Steer:+0.00;-0.00} slip {c.State.WheelSlip:0.0}, gear {c.State.Gear}, houses {c.HouseSeconds:0.0} s, {(c.State.OnRoad ? "on" : "off")} road (drawn {world.SurfaceAt(c.State.Pos.xz)}, {DrawnRoad(c)}), car {100f - c.State.Damage.Total * 100f:0}%"));
+            }
             oppMs.Clear();
         }
 
-        void CreateOpponent()
+        /// <summary>Where an AI car is against the drawn road (?probe): its place, the nearest road and the stage line's distance from it.</summary>
+        string DrawnRoad(OpponentCar c)
         {
-            var kinds = ChooserKinds();
-            int pick = (Math.Max(0, carIndex) + 1) % Chooser.Length;   // another car than the player's
-            var prefab = Chooser[pick];
-            if (prefab == null) return;
-            opp = new OpponentCar(kinds[pick], stage, 0x0991u);
-            // The corridor from the drawn road where the graph knows it (NVDB width), the surface from the drawn road; the stage's
-            // own (2.25 m half, gravel: the safe side) where they are not loaded yet.
-            opp.Path.HalfAt = xz => roads != null && roads.NearestCarRoad(FloatingOrigin.ToUtm(xz), 4, Rally.World.RoadLayer.Any, out var hit) ? hit.Half : 0f;
-            opp.Path.SurfaceAt = world.SurfaceAt;
-            oppView = OpponentView(prefab, OpponentPaint, OpponentNumber, out oppPivots, out oppSpins);
-            oppPlacedResets = -1;
-            FloatingOrigin.Rebased += OnOpponentRebased;
-            RallyLog.Info($"opp: one AI car ({Garage.Info(kinds[pick]).Id}, number {OpponentNumber}) on the stage, &opp=1 (P0, debug)");
+            var u = FloatingOrigin.ToUtm(c.State.Pos.xz);
+            var ll = Proj.ToLatLon(u);
+            string car = roads != null && roads.Nearest(u, 30, out var h) ? FormattableString.Invariant($"{h.Id} {h.Distance:0.0} m off its centre, half {h.Half:0.0}") : "no road within 30 m";
+            string line = roads != null && roads.Nearest(FloatingOrigin.ToUtm(c.Path.At(c.S).Centre), 30, out var g) ? FormattableString.Invariant($"{g.Distance:0.0}") : "-";
+            return FormattableString.Invariant($"{ll.Lat:0.00000},{ll.Lon:0.00000}, {car}, stage line {line} m off the road");
         }
 
-        void OnOpponentRebased(double2 delta) => opp?.Shift((float2)delta);
+        void CreateOpponents(int n, Skill skill)
+        {
+            var kinds = ChooserKinds();
+            race = new OpponentRace(stage, RaceSeed(stage), n, skill);
+            n = race.Cars.Length;
+            oppWatch = new RedLightWatch[n];
+            for (int i = 0; i < n; i++) oppWatch[i] = new RedLightWatch();
+            oppViews = new GameObject[n]; oppPivots = new Transform[n][]; oppSpins = new Transform[n][]; oppPhysics = new bool[n]; oppShadow = new bool[n]; oppRenderers = new Renderer[n][]; oppOffLogged = new float[n]; oppOffNext = new float[n];
+            var names = new List<string>(n);
+            for (int i = 0; i < n; i++)
+            {
+                var who = race.Character(i);
+                int pick = Array.IndexOf(kinds, who.Car);
+                if (pick < 0 || Chooser[pick] == null) pick = (Math.Max(0, carIndex) + 1 + i) % Chooser.Length;   // not in this garage: another car
+                var c = race.Cars[i];
+                if (kinds[pick] != who.Car)
+                {
+                    // Drive what is drawn.
+                    race.Cars[i] = c = new OpponentCar(kinds[pick], stage, (ulong)(i + 1) * 0x9E37ul);
+                    c.Path.Skill = Roster.GripUse(skill, who.Pace);
+                    c.Path.Margin = who.Aggression > 0.5f ? 0.3f : 0.5f;
+                }
+                // The corridor from the drawn road where the graph knows it (NVDB width), the surface from the drawn road; the stage's
+                // own (2.25 m half, gravel: the safe side) where they are not loaded yet.
+                c.Path.HalfAt = xz => roads != null && roads.NearestCarRoad(FloatingOrigin.ToUtm(xz), 4, Rally.World.RoadLayer.Any, out var hit) ? hit.Half : 0f;
+                c.Path.SurfaceAt = world.SurfaceAt;
+                oppViews[i] = OpponentView(Chooser[pick], new Color(who.Paint.x, who.Paint.y, who.Paint.z), i + 1, out oppPivots[i], out oppSpins[i]);
+                oppRenderers[i] = Array.FindAll(oppViews[i].GetComponentsInChildren<Renderer>(true), r => r.shadowCastingMode != UnityEngine.Rendering.ShadowCastingMode.Off);
+                oppShadow[i] = true;
+                names.Add($"{i + 1} {who.Name} ({Garage.Info(kinds[pick]).Id})");
+            }
+            oppPlacedResets = -1;
+            FloatingOrigin.Rebased += OnOpponentRebased;
+            RallyLog.Info($"opp: race of {n} AI cars, skill {skill}, physics slots {PhysicsSlots}: {string.Join(", ", names)}");
+        }
 
-        void DisposeOpponents()
+        void OnOpponentRebased(double2 delta)
+        {
+            if (race == null) return;
+            foreach (var c in race.Cars) c.Shift((float2)delta);
+            playerPath?.Shift((float2)delta);
+        }
+
+        void DisposeOpponents(bool keepTable = false)
         {
             oppPlacedResets = -1;   // the next stage reads the link again
-            if (opp == null && oppView == null) return;
+            if (race == null && oppViews == null) return;
             FloatingOrigin.Rebased -= OnOpponentRebased;
-            if (oppView != null)
-            {
-                foreach (var r in oppView.GetComponentsInChildren<MeshRenderer>(true))   // the start numbers' own mesh and materials
-                    if (r.name.StartsWith("number ", StringComparison.Ordinal)) { foreach (var m in r.sharedMaterials) Destroy(m); Destroy(r.GetComponent<MeshFilter>().sharedMesh); }
-                Destroy(oppView);
-            }
-            opp = null; oppView = null; oppMs.Clear();
+            if (oppViews != null)
+                foreach (var v in oppViews)
+                {
+                    if (v == null) continue;
+                    foreach (var r in v.GetComponentsInChildren<MeshRenderer>(true))   // the start numbers' own mesh and materials
+                        if (r.name.StartsWith("number ", StringComparison.Ordinal)) { foreach (var m in r.sharedMaterials) Destroy(m); Destroy(r.GetComponent<MeshFilter>().sharedMesh); }
+                    Destroy(v);
+                }
+            if (race != null && Hud != null) for (int i = 0; i < race.Cars.Length; i++) Hud.ShowTag(i, null, 0f, 0f);
+            raceRoad = null; raceRoadOf = null; playerPath = null; playerS = 0f;
+            race = null; oppViews = null; oppMs.Clear();
+            if (!keepTable) Hud?.ShowRace(null, null);
         }
 
         /// <summary>
