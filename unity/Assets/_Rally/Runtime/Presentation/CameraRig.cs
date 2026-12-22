@@ -13,6 +13,9 @@ namespace Rally.Presentation
     {
         public enum Mode { Overhead = 1, Chase = 2, Seat = 3 }
 
+        /// <summary>The player types in a text box: 1 / 2 / 3 and C are text, not cameras.</summary>
+        [System.NonSerialized] public bool KeysOff;
+
         [Tooltip("The car body transform (position = car pos, rotation = yaw with visual pitch/roll).")]
         public Transform Target;
         [Tooltip("Driver's eye offset in car space (CarSpec.eye: x right, y up, z forward).")]
@@ -70,7 +73,7 @@ namespace Rally.Presentation
         void LateUpdate()
         {
             if (Target == null) return;
-            var kb = Keyboard.current;   // Input System, like CarController (the legacy Input class is off in this project)
+            var kb = KeysOff ? null : Keyboard.current;   // Input System, like CarController (the legacy Input class is off in this project)
             if (kb != null)
             {
                 if (kb.cKey.wasPressedThisFrame && !kb.ctrlKey.isPressed) Cycle();   // main.js:1487 C cycles the three cameras (Ctrl+C copies selected debug text)

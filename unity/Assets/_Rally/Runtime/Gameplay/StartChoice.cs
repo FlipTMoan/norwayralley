@@ -37,6 +37,20 @@ namespace Rally.Gameplay
             _ => "START ENGINE LOADS FREE DRIVE WHERE YOU ARE",
         };
 
+        /// <summary>
+        /// The route button's text (owner 2026-12-22): CHOOSE ROUTE until something is chosen, then the chosen route's or place's
+        /// <paramref name="name"/>; without one the place nearest the start (<paramref name="from"/>), and for a route also the one
+        /// nearest its finish (<paramref name="to"/>, null when it has none).
+        /// </summary>
+        public static string ButtonText(Where w, string name, string from, string to)
+        {
+            if (w == Where.Here) return "CHOOSE ROUTE";
+            string text = !string.IsNullOrEmpty(name) ? name
+                : string.IsNullOrEmpty(from) ? "CHOOSE ROUTE"
+                : w == Where.Route && !string.IsNullOrEmpty(to) && to != from ? from + " → " + to : from;
+            return text.ToUpperInvariant();
+        }
+
         /// <summary>The LOG's words (never coordinates).</summary>
         public static string Words(Where w) => w switch
         {

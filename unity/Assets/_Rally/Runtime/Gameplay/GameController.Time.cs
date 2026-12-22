@@ -30,6 +30,7 @@ namespace Rally.Gameplay
                 var t = TimeChoice.Parse(text);
                 if (t == null) { Say("TIME: type a date and hour, e.g. 2026-12-24 15:00 (Norwegian time)", 4f); ShowTime(); return; }
                 ChooseTime(t.Value);
+                if (Hud.QuickOpen == "TIME") MarkQuickTime();
             };
             var view = Hud.TimeView;
             if (view == null) return;

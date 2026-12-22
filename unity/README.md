@@ -303,6 +303,8 @@ user clicks start (for current location if no route or spot is chosen, if chosen
   code for the screen's shape, no download, `World/StartBackdrop`), which also shows for the moment the kept view takes to read. No location is asked and no map data (bundle, terrain, Overpass, NVDB, forecast) is fetched, no world
   is built. The start screen's info line says what START ENGINE will load; a named route (MY ROUTES or a National Tourist Route)
   puts its name in place of NORWAY under GRAND TOUR (owner 2026-12-20, `GameController.UpdateStartTitle`).
+  The CHOOSE ROUTE button says what is chosen (owner 2026-12-22, `StartChoice.ButtonText`): the route's or searched place's name, else
+  the closest village, town or city district (`PlaceNames`, a table in the build from `bake/bake_place_names.py`).
 - **START ENGINE** (or Enter) loads: the chosen **route** (a link's `route=` / `seed=`, or a route, saved route or tourist route picked
   on CHOOSE ROUTE), the chosen **spot** (`drive=`, `at=`, FREE DRIVE HERE on the map), or with nothing chosen free drive **where you
   are**: the browser is asked then (a permission prompt gets 15 s); refused, outside Norway or no answer → Karl Johans gate, Oslo,

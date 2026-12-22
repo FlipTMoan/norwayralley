@@ -111,3 +111,9 @@ needed are done (the 5–12 s idle wait is saved, within the noise). The 1 m hol
 start. The early cap works: `ROAD AHEAD LOADING - MAX 60 KM/H` on the HUD (after_osl3), lifted 19–99 s after the start. One run
 (450 m to the next tile edge) waited the full 120 s for 1 km: a short buffer of ~300 m (the lead margin) would start there — left
 for the owner; it needs a build and a check. Not checked on a real phone.
+
+### 2026-12-22 — what really holds an Oslo start (release 1 vs 2, CPU ×4, 9 Mbit/s, machine otherwise idle)
+- START → engine: release 1 116.6 / 119.9 s, release 2 (300 m buffer) 115.4 / 114.9 s. The buffer is not the limit there.
+- All map data is in after ~40 s. A tile's roads show only once its neighbours are applied too (Showable: junctions across tile
+  edges), and each recarve near the tile holds `roadsCarved` back: four city tiles at ~19 s each, applied one after another.
+- [ ] Next: at the start, apply only roads (not houses, signs, trees) of the four tiles first; the rest after the car is placed.

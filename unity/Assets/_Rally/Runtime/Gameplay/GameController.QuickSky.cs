@@ -7,7 +7,8 @@ namespace Rally.Gameplay
     /// Quick TIME and WEATHER while driving (owner 2026-12-19: "shortcuts for choosing time and weather on the hud"): the HUD's TIME
     /// and WEATHER buttons open a bar of chips (NOW, DAWN, NOON, DUSK, NIGHT; LIVE … SNOW), U and V step through them (Shift back).
     /// TIME also shows SETTINGS → TIME's season band (owner 2026-12-20: "The time quick menu should show also the season selector"):
-    /// a month moves the scene's date to the nearest such month, the time of day kept.
+    /// a month moves the scene's date to the nearest such month, the time of day kept; and a box for a date and time (owner
+    /// 2026-12-22), like SETTINGS → TIME's.
     /// The same choices as SETTINGS → TIME and WEATHER (<see cref="ChooseTime"/>, <see cref="ChooseWeather"/>): remembered, in the
     /// link, refused for a room guest.
     /// </summary>
@@ -50,6 +51,7 @@ namespace Rally.Gameplay
         void MarkQuickTime()
         {
             Hud?.MarkQuick(QuickTimeIndex());
+            ShowTime();   // the date and time box
             int month = Sky != null ? OsloTime.ToLocal(Sky.Utc).Month : 0;
             for (int m = 1; m <= 12; m++) quickMonths[m]?.EnableInClassList("on", m == month);
         }

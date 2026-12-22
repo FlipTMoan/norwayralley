@@ -54,7 +54,7 @@ namespace Rally.UI
         TimePickerView timeView;
         /// <summary>The graphical TIME picker (date and time popup); GameController.Time.cs fills it and takes its picks.</summary>
         public TimePickerView TimeView => timeView;
-        TextField timeField;
+        TextField timeField, quickTimeField;
         string timeShown;
         /// <summary>A date and hour typed in the TIME field of the settings (Enter or leaving it); the TIME button is a <see cref="SettingStep"/>.</summary>
         public event System.Action<string> TimeTyped;
@@ -98,15 +98,18 @@ namespace Rally.UI
                 else if (e.keyCode == KeyCode.Escape) roomCode.Blur();
             });
             gearboxBtn = root.Q<Button>("gearboxBtn"); slideBtn = root.Q<Button>("slideBtn");
-            timeBtn = root.Q<Button>("timeBtn"); timeField = root.Q<TextField>("timeField");
+            timeBtn = root.Q<Button>("timeBtn"); timeField = root.Q<TextField>("timeField"); quickTimeField = root.Q<TextField>("quickTimeField");
             timeView = new TimePickerView(root);
             timeView.Closed += backToSettings => { if (backToSettings) SettingsVisible = true; UpdatePause(); };
-            timeField?.RegisterCallback<KeyDownEvent>(e =>
+            foreach (var f in new[] { timeField, quickTimeField })   // SETTINGS → TIME's box and the quick TIME bar's
             {
-                if (e.keyCode == KeyCode.Return || e.keyCode == KeyCode.KeypadEnter) { SubmitTime(); timeField.Blur(); }
-                else if (e.keyCode == KeyCode.Escape) timeField.Blur();
-            }, TrickleDown.TrickleDown);
-            timeField?.RegisterCallback<FocusOutEvent>(_ => SubmitTime());
+                f?.RegisterCallback<KeyDownEvent>(e =>
+                {
+                    if (e.keyCode == KeyCode.Return || e.keyCode == KeyCode.KeypadEnter) { SubmitTime(f); f.Blur(); }
+                    else if (e.keyCode == KeyCode.Escape) f.Blur();
+                }, TrickleDown.TrickleDown);
+                f?.RegisterCallback<FocusOutEvent>(_ => SubmitTime(f));
+            }
             root.Q<Button>("mapBtn")?.RegisterCallback<ClickEvent>(_ => MapClicked?.Invoke());
             root.Q<Button>("mapButton")?.RegisterCallback<ClickEvent>(_ => MapClicked?.Invoke());
             root.Q<Button>("menuButton")?.RegisterCallback<ClickEvent>(_ => MenuClicked?.Invoke());
@@ -260,9 +263,15 @@ namespace Rally.UI
         {
             var l = root?.Q<Label>("routeName");
             if (l == null) return;
-            l.text = string.IsNullOrEmpty(name) ? "" : name.ToUpperInvariant();
+            l.text = string.IsNullOrEmpty(name) ? "" : Plain(name).ToUpperInvariant();
             l.style.display = string.IsNullOrEmpty(name) ? DisplayStyle.None : DisplayStyle.Flex;
         }
+
+        /// <summary>A route name for the HUD's font, which has no arrow ("Moelv → Brumunddal" showed a gap): a dash.</summary>
+        static string Plain(string s) => s.Replace('→', '-');
+
+        /// <summary>The start screen's route button: CHOOSE ROUTE, or what is chosen (StartChoice.ButtonText).</summary>
+        public void SetRouteButton(string text) { var b = root?.Q<Button>("mapBtn"); if (b != null) b.text = Plain(text); }
 
         /// <summary>The start screen's line under GRAND TOUR: a named route's name, or NORWAY when <paramref name="routeName"/> is empty.</summary>
         public void SetStartTitle(string routeName)
@@ -270,27 +279,29 @@ namespace Rally.UI
             var l = root?.Q<Label>("titleSub");
             if (l == null) return;
             bool named = !string.IsNullOrEmpty(routeName);
-            l.text = named ? routeName.ToUpperInvariant() : "N O R W A Y";
+            l.text = named ? Plain(routeName).ToUpperInvariant() : "N O R W A Y";
             l.EnableInClassList("titleRoute", named);
         }
 
         public void SetGearbox(bool automatic) { if (gearboxBtn != null) gearboxBtn.text = automatic ? "GEARBOX: AUTOMATIC" : "GEARBOX: MANUAL (Q/E)"; }
         public void SetSliding(int level, string name) { if (slideBtn != null) slideBtn.text = $"SLIDING: {level} {name.ToUpperInvariant()}"; }
 
-        /// <summary>The TIME button's text and the date and hour in its field (left alone while the player types in it).</summary>
+        /// <summary>The TIME button's text and the date and hour in the time boxes (left alone while the player types in one).</summary>
         public void SetTime(string button, string field)
         {
             if (timeBtn != null) timeBtn.text = button;
-            if (timeField == null || root?.panel?.focusController?.focusedElement == timeField) return;
+            var focused = root?.panel?.focusController?.focusedElement;
+            if (focused != null && (focused == timeField || focused == quickTimeField)) return;
             timeShown = field;
-            timeField.SetValueWithoutNotify(field);
+            timeField?.SetValueWithoutNotify(field);
+            quickTimeField?.SetValueWithoutNotify(field);
         }
 
-        void SubmitTime()
+        void SubmitTime(TextField f)
         {
-            if (timeField == null || timeField.value == timeShown) return;
-            timeShown = timeField.value;
-            TimeTyped?.Invoke(timeField.value);
+            if (f.value == timeShown) return;
+            timeShown = f.value;
+            TimeTyped?.Invoke(f.value);
         }
 
         VisualElement helpOverlay;
@@ -555,6 +566,7 @@ namespace Rally.UI
             }
             MarkQuick(current);
             quickBar.AddToClassList("open");
+            quickBar.EnableInClassList("time", title == "TIME");
             LightQuickButtons("TIME" == title, "WEATHER" == title);
         }
 

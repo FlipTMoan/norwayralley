@@ -796,7 +796,8 @@
     // ---- Leaflet route picker (map.js), driven from C# through dom.jslib ------------------
     // Events to Unity: SendMessage('Map', 'OnMapEvent', JSON) with
     //   { ev: 'pick', which: 0|1, lat, lon } | { ev: 'generate', start, finish, profile }
-    //   | { ev: 'free', start, profile } | { ev: 'close' } | { ev: 'save', start, finish, profile, names }
+    //   | { ev: 'free', start, profile, name }   (name: the place picked in the START box, '' for a clicked pin)
+    //   | { ev: 'close' } | { ev: 'save', start, finish, profile, names }
     //   | { ev: 'friend', action: 'drive' | 'keep', id, reverse? }   (FRIENDS' ROUTES rows: a room's shared routes)
     //   | { ev: 'route', action: 'drive' | 'rename' | 'delete' | 'line', id, name?, reverse? }   (MY ROUTES rows; 'line' asks
     //     for the saved line of a clicked row, which comes back as rallyMap.setRouteLine(id, [[lat, lon], …]), [] = none)
@@ -948,7 +949,7 @@
             boxes[0].input.classList.remove('ask'); void boxes[0].input.offsetWidth; boxes[0].input.classList.add('ask');
             return;
           }
-          send({ ev: 'free', start: latLon(pins[0].getLatLng()), profile: profileEl.value });
+          send({ ev: 'free', start: latLon(pins[0].getLatLng()), profile: profileEl.value, name: names()[0] });
         };
       }
 

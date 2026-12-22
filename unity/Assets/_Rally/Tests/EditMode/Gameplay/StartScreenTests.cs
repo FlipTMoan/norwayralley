@@ -52,6 +52,14 @@ namespace Rally.Tests.Edit
         }
 
         [Test]
+        public void TheQuickTimeBarHasABoxForADateAndTime()
+        {
+            var box = Named("quickTimeField");
+            Assert.AreEqual("quickBar", (string)box.Parent.Attribute("name"), "beside NOW ... NIGHT (owner 2026-12-22)");
+            Assert.AreEqual("16", (string)box.Attribute("max-length"), "2026-12-24 15:00");
+        }
+
+        [Test]
         public void ElementNamesAreUnique()
         {
             var dup = Doc.Descendants().Select(e => (string)e.Attribute("name")).Where(n => n != null).GroupBy(n => n).Where(g => g.Count() > 1).Select(g => g.Key).ToList();

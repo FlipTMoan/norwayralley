@@ -1751,6 +1751,9 @@ namespace Rally.Gameplay
                 if (counts != null) RallyLog.Info($"cache: {counts}");
             }
             HandleKeys();
+            bool typing = Hud != null && Hud.IsTyping;   // the quick TIME bar's box: the keys are text
+            if (car != null) car.KeysOff = typing;
+            if (Rig != null) Rig.KeysOff = typing;
             UpdateLastView(Time.deltaTime);   // GameController.LastView.cs: a picture of the drive for the next start screen
             if (audio != null) audio.InTunnel = world != null && world.CameraInTube;   // CarAudio: deeper and louder in tunnels (owner 2026-12-19)
             UpdateFireworks();       // GameController.Fireworks.cs: houses, device budget and rumble for the New Year fireworks
@@ -2680,6 +2683,7 @@ namespace Rally.Gameplay
                         if (a == null || b == null) break;
                         if (profileName == "offroad") { BrowserDom.MapStatus("Off-road routing is not in the Unity build yet: pick driving, cycling or foot."); break; }
                         saveAsName = TypedName(e.Str("name")) ?? NamedRoute(e.Arr("names"));     // a typed name, or made from START / FINISH names: kept in MY ROUTES once routed
+                        pickedName = saveAsName; pickedAt = new LatLon(a.Num("lat"), a.Num("lon"));   // the start screen's route button
                         CloseMap();
                         await LoadStage(ShareLinks.Osrm(new LatLon(a.Num("lat"), a.Num("lon")), new LatLon(b.Num("lat"), b.Num("lon")), profileName));
                         break;
@@ -2688,6 +2692,7 @@ namespace Rally.Gameplay
                     {
                         var a = e.Obj("start");
                         if (a == null) break;
+                        pickedName = TypedName(e.Str("name")); pickedAt = new LatLon(a.Num("lat"), a.Num("lon"));
                         CloseMap();
                         await LoadStage(ShareLinks.Drive(new LatLon(a.Num("lat"), a.Num("lon"))));
                         break;

@@ -212,9 +212,16 @@ Shader "Rally/Water"
                 float3 n2 = UnpackNormal(SAMPLE_TEXTURE2D(_NormalMap, sampler_NormalMap, uv2));
                 float3 n = normalize(float3((n1.xy + n2.xy) * _RippleStrength, 1)).xzy;   // tangent z → world y
                 float3 view = normalize(_WorldSpaceCameraPos - i.positionWS);
-                float fresnel = _Reflectivity * (0.02 + 0.98 * pow(1 - saturate(dot(n, view)), _Fresnel));   // Schlick (_Fresnel 5)
+                // The sea is never a mirror (owner 2026-12-22: "it looks like the fjords are frozen"): seen low, from a car, a flat surface
+                // mirrors ~90 % of a pale winter sky and white mountains. Real waves turn towards the eye (mean slope ~0.18), so the open
+                // sea and the fjords mirror about a third, from higher in the sky, and the dark water shows. Lakes stay calm.
+                float sea = _SwellAmp > 0 ? 1 : 0;
+                float ndv = saturate(dot(n, view));
+                ndv = lerp(ndv, sqrt(ndv * ndv + 0.18 * 0.18), sea);
+                float fresnel = _Reflectivity * (0.02 + 0.98 * pow(1 - saturate(ndv), _Fresnel));   // Schlick (_Fresnel 5)
                 float3 reflDir = reflect(-view, n);
-                reflDir.y = abs(reflDir.y);
+                reflDir.y = abs(reflDir.y) + 0.3 * sea;
+                reflDir = normalize(reflDir);
                 Light light = GetMainLight(TransformWorldToShadowCoord(i.positionWS));
                 float3 ambient = SampleSH(float3(0, 1, 0));
                 float lit = 1 - _SceneDark;
@@ -236,6 +243,9 @@ Shader "Rally/Water"
                 [branch] if (fresnel > 0.04 && _RallyNoMirror < 0.5) sky = lerp(Mirror(i.positionWS, rCalm, skyH, skyZ, light, ambient, dither, lowSun), skyOnly, 0.25);
                 if (_Planar > 0.5) sky = SAMPLE_TEXTURE2D(_PlanarTex, sampler_PlanarTex, float2(1 - screenUV.x, screenUV.y) + n.xz * 0.03).rgb;
                 float fade = 1 - exp(-depth / _DepthFade);
+                // The sea over the DTM's 0 m has no mapped depth: it is deep (Water.WaterAt counts it so too), never a view of the bed.
+                float bedY = lerp(_WorldSpaceCameraPos.y, i.positionWS.y, sceneEye / max(waterEye, 1e-3));
+                if (_SwellAmp > 0) fade = max(fade, 1 - smoothstep(0.02, 0.2, bedY));
                 float4 water = lerp(_ShallowColor, _DeepColor, fade);
                 float3 halfDir = normalize(light.direction + view);
                 float spec = pow(saturate(dot(n, halfDir)), 180) * light.shadowAttenuation;

@@ -2276,5 +2276,13 @@ like `float.MaxValue` reach a loop bound, and count steps with an int; when a lo
 `manifest.json` / `manifest.bin` in place, so the copy's source changed too. Rule: after `cp -al`, replace both manifests with real
 copies before any bake script runs, and md5 the source folder afterwards.
 
+## 2026-12-22 — prove a look with a picture before calling its cause found
+"The fjords look frozen": the first fix (snow on the sea bed) was right in the code and changed nothing on screen; at a car's low angle
+the water showed only its reflection. Rule: take the before picture first, and say "found" only when the after picture differs.
+
+## 2026-12-22 — a text box in the driving HUD needs every key reader gated
+Keys are read in three places (GameController.HandleKeys, CarController.ReadInput, CameraRig.LateUpdate); only the first knew
+`Hud.IsTyping`. Rule: type into a new box in the browser and look for what else reacts.
+
 ## 2026-12-22 — publish_data.sh zips a fixed list of folders
 A new bundle group must be added to the list in `bake/publish_data.sh`; otherwise the manifest names cells that are not served.

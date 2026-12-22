@@ -44,6 +44,8 @@ namespace Rally.Vehicle
         public event Action<bool> GearboxChanged;
         [Tooltip("Countdown / finished: the car sits still (main.js frozen input).")]
         public bool Frozen;
+        /// <summary>The player types in a text box (the quick TIME bar's): the keyboard does not drive, a typed space does not jump.</summary>
+        [NonSerialized] public bool KeysOff;
         [Tooltip("Seed of the gravel wander dice, so replays agree.")]
         public uint Seed = 1;
 
@@ -381,7 +383,7 @@ namespace Rally.Vehicle
             var input = new CarInput();
             bool jumpHeld = false;
             float keys = 0f;   // keyboard and touch buttons: on or off, ramped below
-            var kb = Keyboard.current;
+            var kb = KeysOff ? null : Keyboard.current;
             if (kb != null)
             {
                 if (kb.wKey.isPressed || kb.upArrowKey.isPressed) input.Throttle = 1f;

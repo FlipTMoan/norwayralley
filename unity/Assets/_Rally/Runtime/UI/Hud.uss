@@ -66,7 +66,7 @@
 .titleSub.titleRoute { letter-spacing: 3px; margin: 2px 0 0 0; white-space: normal; -unity-text-align: middle-center; max-width: 520px; }   /* a named route's name in place of NORWAY */
 .startInfo { font-size: 12px; color: rgb(255, 255, 255); margin-top: 8px; min-height: 16px; white-space: normal; -unity-text-align: middle-center; max-width: 760px; }
 /* CHOOSE ROUTE (2026-12-08): the one way to the route screen (map, place search, MY ROUTES, national tourist routes). */
-.routeButton { font-size: 15px; padding: 9px 26px; margin: 0 0 10px 0; background-color: rgba(0, 0, 0, 0.55); color: rgb(255, 196, 64); border-width: 2px; border-color: rgb(255, 196, 64); border-radius: 6px; -unity-font-style: bold; }
+.routeButton { font-size: 15px; padding: 9px 26px; margin: 0 0 10px 0; background-color: rgba(0, 0, 0, 0.55); color: rgb(255, 196, 64); border-width: 2px; border-color: rgb(255, 196, 64); border-radius: 6px; -unity-font-style: bold; max-width: 520px; white-space: normal; -unity-text-align: middle-center; }
 .routeButton:hover { background-color: rgba(60, 45, 10, 0.85); }
 .bigButton { font-size: 22px; padding: 12px 36px; margin: 0; background-color: rgb(255, 196, 64); color: rgb(20, 20, 20); border-width: 0; border-radius: 6px; }
 .friendsRow { flex-wrap: wrap; justify-content: center; }
@@ -94,6 +94,13 @@
 .quickTitle { font-size: 10px; color: rgb(200, 200, 200); margin: 0 8px 0 2px; -unity-font-style: bold; }
 .quickChips { flex-direction: row; flex-wrap: wrap; flex-shrink: 1; }
 .quickChips .logButton { margin: 2px 6px 2px 0; }
+/* TIME (owner 2026-12-22): no title, NOW ... NIGHT in one row, then a box for a date and time. */
+.quickTimeField { display: none; width: 132px; font-size: 11px; margin: 0 8px 0 0; }
+#quickTimeField > .unity-text-field__input { background-color: rgba(0, 0, 0, 0.55); color: rgb(255, 196, 64); border-width: 1px; border-color: rgb(255, 196, 64); border-radius: 4px; }
+.quickBar.time .quickTitle { display: none; }
+.quickBar.time .quickTimeField { display: flex; }
+.quickBar.time .quickChips { flex-wrap: nowrap; flex-shrink: 0; }
+.narrow .quickBar.time .quickChips .logButton { padding: 4px 7px; margin-right: 4px; }
 .quickBar .closeX { width: 24px; height: 24px; font-size: 13px; }
 .quickSeasons { width: 100%; flex-direction: row; flex-wrap: wrap; margin-top: 4px; display: none; }   /* TIME: the season band */
 .quickSeasons.open { display: flex; }

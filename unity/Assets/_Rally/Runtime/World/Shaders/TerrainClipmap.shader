@@ -279,12 +279,16 @@ Shader "Rally/TerrainClipmap"
                 // Snow: baked (glaciers, ground above the summer snow line) and above the season's snow line (SnowSeason.hlsl,
                 // Core/SnowLine) with a ragged edge in UTM-anchored noise.
                 float lineSnow = RallyLineSnow(i.positionWS.y, 0.6 * VergeNoise(sq, 97) + 0.4 * VergeNoise(sq, 23), slope);
+                // No snow on the sea bed (owner 2026-12-22: "it looks like the fjords are frozen"): the DTM's sea is flat at 0 m, 0.45 m
+                // under the sea plane, and white snow there shone through the water as ice.
+                float dryLand = smoothstep(0.35, 0.65, i.positionWS.y);
+                lineSnow *= dryLand;
                 w[7] = saturate(s1.b + lineSnow);
                 // Season snow (SnowSeason.hlsl RallySnowPatch, Core/SnowCover; 2026-12-12): all white from cover 0.8, patchy only in
                 // the melt and the first snow, fine-grained and soft-edged, lasting in hollows and on north faces; not on faces
                 // steeper than ~45° (rock stays dark); it covers the other layers. Dormant (brown) grass while the birches are bare.
                 float snowWet;
-                float seasonSnow = RallySnowPatch(RallySnowCover(i.positionWS.y), sq, n, i.sky, dist, snowWet) * saturate((0.45 - slope) * 6);
+                float seasonSnow = RallySnowPatch(RallySnowCover(i.positionWS.y), sq, n, i.sky, dist, snowWet) * saturate((0.45 - slope) * 6) * dryLand;
                 float dormant = RallyLeafless(i.positionWS.y) * (1 - seasonSnow);
                 [unroll] for (int Ls = 1; Ls < 9; Ls++) w[Ls] = Ls == 7 ? max(w[7], seasonSnow) : w[Ls] * (1 - seasonSnow);
                 float others = w[1] + w[2] + w[3] + w[4] + w[5] + w[6] + w[7] + w[8];

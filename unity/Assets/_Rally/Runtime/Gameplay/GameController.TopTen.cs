@@ -102,6 +102,7 @@ namespace Rally.Gameplay
         {
             if (UnityEngine.Time.unscaledTime < startTitleNext) return;   // twice a second: the name lookup builds a string
             startTitleNext = UnityEngine.Time.unscaledTime + 0.5f;
+            ShowRouteButton();
             string n = null;
             if (link.Kind == ShareLinks.Kind.Osrm || link.Kind == ShareLinks.Kind.Demo)
             {
@@ -112,6 +113,28 @@ namespace Rally.Gameplay
             if (n == startTitleShown) return;
             startTitleShown = n;
             Hud?.SetStartTitle(n);
+        }
+
+        /// <summary>The name given on CHOOSE ROUTE to the start picked there (a searched place, a typed or place-made route name), and that start.</summary>
+        string pickedName;
+        LatLon pickedAt;
+        string routeButtonShown;
+
+        /// <summary>The route button says what is chosen (<see cref="StartChoice.ButtonText"/>): its name, else the nearest places'.</summary>
+        void ShowRouteButton()
+        {
+            // A link with only at= (a spot without drive=) leaves link at the default start: its own position counts.
+            var spot = pendingQuery != null && ShareLinks.Parse(pendingQuery) == null ? ShareLinks.ParseState(pendingQuery).At : null;
+            var from = spot?.Pos ?? link.A;
+            bool ends = link.Kind == ShareLinks.Kind.Osrm || link.Kind == ShareLinks.Kind.Demo;
+            var where = startHere ? StartChoice.Where.Here : link.Kind == ShareLinks.Kind.Free ? StartChoice.Where.Spot : StartChoice.Where.Route;
+            string key = FormattableString.Invariant($"{where} {from.Lat} {from.Lon} {link.B.Lat} {link.B.Lon} {pickedName} {routes?.Routes.Count} {touristRoutes?.Count}");
+            if (key == routeButtonShown) return;
+            routeButtonShown = key;
+            string name = ends ? RouteNameNow() : null;
+            if (name != null && name.Contains("→") && name.Contains(link.A.Lat.ToString("0.000", CultureInfo.InvariantCulture))) name = null;   // only its two coordinates
+            if (name == null && pickedName != null && Near(pickedAt, from)) name = pickedName;
+            Hud?.SetRouteButton(StartChoice.ButtonText(where, name, PlaceNames.Nearest(from), ends ? PlaceNames.Nearest(link.B) : null));
         }
 
         void SaveTopTen()
