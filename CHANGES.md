@@ -4,6 +4,9 @@ _Updated 2026-12-22 (Unity: petrol stations and shop signs, slow devices start s
 
 ## 2026-12-22 — Unity: open fjords in winter; quick TIME bar in one row with a date and time box
 
+Released: unity-web 2026-12-22 10:01 UTC (build d9c1f8d, with the four 2026-12-22 sections below; rollback 4799964) and the data
+bundle 09:57 UTC (`bake/publish_data.sh ~/rally-bake/work/rel4-data`: group `shop`; rollback `~/rally-bake/work/rel3-data`).
+
 - **Fjords no longer look frozen** (owner: "it looks like the fjords are frozen"). From a car the sea mirrored ~90 % of the pale
   winter sky and the white mountains, like glass or ice. The open sea and every fjord now reflect like water with waves (mean slope
   0.18: about a third, from higher in the sky), so the dark water shows (`Water.shader`); lakes keep their calm mirror. Also no
@@ -23,7 +26,7 @@ _Updated 2026-12-22 (Unity: petrol stations and shop signs, slow devices start s
 
 ## 2026-12-22 — Unity: petrol stations and shop signs from OSM
 
-Not released (needs the data bundle group `shop`, `tasks/plan_20261221_shops_fuel.md`).
+Data bundle group `shop`, `tasks/plan_20261221_shops_fuel.md`.
 
 - **Shops** (owner 2026-12-21: "Get information about shops and gas stations and render those accordingly"): a building with a
   shop mapped in OpenStreetMap gets a shopfront and a sign with the shop's name on the wall facing the road (at most three a
