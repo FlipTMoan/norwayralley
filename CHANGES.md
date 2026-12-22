@@ -13,6 +13,8 @@ _Updated 2026-12-22 (Unity: petrol stations and shop signs, slow devices start s
 
 ## 2026-12-22 — Unity: no LEARNER button on the start screen
 
+Released: unity-web 2026-12-22 11:22 UTC (build 679ba13, with the two sections below; rollback d9c1f8d). Map data unchanged.
+
 - Owner: "Remove the "Learner" toggle button from the menu page/splash screen". Learner mode is switched on the L plate at the top left
   while driving, as before; it is still on for a new player.
 
