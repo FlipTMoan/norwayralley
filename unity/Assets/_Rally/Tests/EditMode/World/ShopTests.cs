@@ -174,6 +174,34 @@ namespace Rally.Tests.World
         }
 
         [Test]
+        public void AChainIsKnownByItsBrandOrItsOwnName()
+        {
+            string Key(string brand, string name) => ShopBrands.Of(brand, name)?.Key;
+            Assert.AreEqual("Rema 1000", Key("Rema 1000", "Rema 1000 Bogstadveien"));
+            Assert.AreEqual("Circle K", Key(null, "Circle K Bjerke"), "a name only the chain has");
+            Assert.AreEqual("Obs Bygg", Key(null, "Obs Bygg Alnabru"), "the longest name first");
+            Assert.AreEqual("Volkswagen", Key("Volkswagen;Skoda", "Møller Bil"), "the first of several brands");
+            Assert.AreEqual("Extra", Key("Extra", "Coop Extra Vestby"));
+            Assert.IsNull(Key(null, "Extra leker"), "an everyday word is no chain without its OSM brand");
+            Assert.IsNull(Key(null, "Power Yoga"));
+            Assert.IsNull(Key(null, "Esson Frisør"), "whole words only");
+            Assert.IsNull(Key(null, "Agnar Hagen"), "a local shop: the neutral plate");
+            Assert.IsNull(Key(null, null));
+        }
+
+        [Test]
+        public void EveryChainsNameCanBeReadOnItsPlate()
+        {
+            float Lum(UnityEngine.Color c) { var l = c.linear; return 0.2126f * l.r + 0.7152f * l.g + 0.0722f * l.b; }
+            Assert.Greater(ShopBrands.All.Count, 100);
+            foreach (var b in ShopBrands.All)
+            {
+                float p = Lum(b.Plate), t = Lum(b.Letters);
+                Assert.Greater((math.max(p, t) + 0.05f) / (math.min(p, t) + 0.05f), 2.4f, b.Key);
+            }
+        }
+
+        [Test]
         public void ThePylonShowsFuelTypesNotPrices()
         {
             var s = Fuel(At(0, 0), 1);

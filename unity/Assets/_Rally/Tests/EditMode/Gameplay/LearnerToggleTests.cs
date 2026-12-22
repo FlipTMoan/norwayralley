@@ -89,7 +89,7 @@ namespace Rally.Tests.Edit.Gameplay
         public void PlatesAreGrayWhileOffOnBothScreens()
         {
             var root = AssetDatabase.LoadAssetAtPath<VisualTreeAsset>("Assets/_Rally/Runtime/UI/Hud.uxml").CloneTree();
-            foreach (var name in new[] { "learnerBtn", "learnerBadge" })
+            foreach (var name in new[] { "learnerBadge" })
             {
                 var b = root.Q<Button>(name);
                 Assert.IsNotNull(b, name);

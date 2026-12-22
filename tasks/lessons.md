@@ -2286,3 +2286,7 @@ Keys are read in three places (GameController.HandleKeys, CarController.ReadInpu
 
 ## 2026-12-22 — publish_data.sh zips a fixed list of folders
 A new bundle group must be added to the list in `bake/publish_data.sh`; otherwise the manifest names cells that are not served.
+
+## 2026-12-22 — a circuit breaker belongs on the service, not on the data it gives
+The DTM breaker gated every terrain tile, so an outage at Kartverket stopped the coarse ground that the bundle answers. Rule: wrap the
+remote source in its breaker; test each live service blocked (Chrome `--host-resolver-rules="MAP wcs.geonorge.no 127.0.0.1:9"`).

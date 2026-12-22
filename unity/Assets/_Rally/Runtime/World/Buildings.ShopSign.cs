@@ -15,6 +15,8 @@ namespace Rally.World
         public string Names;
         /// <summary>The shops' <c>opening_hours</c>, one per line of <see cref="Names"/> (empty: not mapped).</summary>
         public string Hours;
+        /// <summary>The shops' OSM <c>brand</c>, one per line of <see cref="Names"/> (empty: not mapped).</summary>
+        public string Brands;
         public long Id;
         /// <summary>The fascia's band (m): the sign plate is this tall at most.</summary>
         public float Band;
@@ -64,7 +66,8 @@ namespace Rally.World
             set.ShopSigns.Add(new ShopFrontSign
             {
                 A = new float3(a.x, y, a.y), B = new float3(d.x, y, d.y), Out = new float2(e.y, -e.x),
-                Names = poly.Tags[Rally.Geo.ShopParse.ShopTag], Hours = poly.Tags.TryGetValue(Rally.Geo.ShopParse.HoursTag, out var hv) ? hv : null, Id = poly.Id, Band = 0.37f,
+                Names = poly.Tags[Rally.Geo.ShopParse.ShopTag], Hours = poly.Tags.TryGetValue(Rally.Geo.ShopParse.HoursTag, out var hv) ? hv : null,
+                Brands = poly.Tags.TryGetValue(Rally.Geo.ShopParse.BrandTag, out var bv) ? bv : null, Id = poly.Id, Band = 0.37f,
             });
         }
     }

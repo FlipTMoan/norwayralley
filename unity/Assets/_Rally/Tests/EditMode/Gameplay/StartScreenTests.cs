@@ -29,10 +29,9 @@ namespace Rally.Tests.Edit
         }
 
         [Test]
-        public void LearnerIsSwitchedOnTheStartScreenAndShownWhileDriving()
+        public void LearnerIsSwitchedOnTheLPlateWhileDrivingOnly()
         {
-            Assert.IsTrue(NamesUnder("startScreen").Contains("learnerBtn"), "the L plate next to SETTINGS (owner 2026-12-13, plate 2026-12-15)");
-            Assert.IsFalse(NamesUnder("settingsOverlay").Contains("learnerBtn"), "not a SETTINGS row");
+            Assert.IsFalse(Doc.Descendants().Any(e => (string)e.Attribute("name") == "learnerBtn"), "no LEARNER button on the start screen (owner 2026-12-22)");
             var badge = Named("learnerBadge");
             Assert.IsFalse(NamesUnder("startScreen").Contains("learnerBadge"));
             StringAssert.Contains("drivingHud", (string)badge.Attribute("class"), "hidden on the start screen with the rest of the driving HUD");

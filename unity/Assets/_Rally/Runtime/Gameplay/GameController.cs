@@ -315,7 +315,7 @@ namespace Rally.Gameplay
             }
             if (!bundleMade) { bundleMade = true; bundle = BundleSource.ForGame(cache); }
             var overpass = new OverpassSource(cache, overpassMirrors ??= new OverpassMirrors()) { Bundle = bundle };
-            dem = new BundleDem(bundle, new KartverketDem(cache));   // coarse tiles from the bundle's terrain, the 1 m tiles (and abroad) from the WCS
+            dem = new BundleDem(bundle, new PausedDem(new KartverketDem(cache), () => breakers?.Dtm.RemainingMs ?? 0));   // coarse tiles from the bundle's terrain, the 1 m tiles (and abroad) from the WCS
             roadSource = overpass; featureSource = overpass;
             roadRegions = new RoadRegions(Timed<RoadGraphData>(StreamRates.Kind.Roads, overpass.FetchRoads))   // timed: GameController.Streaming.cs
             {
@@ -419,8 +419,10 @@ namespace Rally.Gameplay
             if (key.Kind == TileKind.Coarse) roadRegions?.Prefetch(key, ct);
             try
             {
-                // The DTM's own pause: a failing elevation service is not asked for every tile the scheduler retries.
-                while (breakers.Dtm.IsOpen) await Task.Delay(TimeSpan.FromMilliseconds(Math.Max(1000, breakers.Dtm.RemainingMs)), ct);
+                // The DTM's own pause: a failing elevation service is not asked for every tile the scheduler retries. A coarse tile comes
+                // from the bundle and does not wait here (2026-12-22: Kartverket answered HTTP 500 and the start hung with every coarse
+                // tile's data in); one that needs Kartverket after all (abroad) waits in PausedDem.
+                while (key.Kind == TileKind.Fine && breakers.Dtm.IsOpen) await Task.Delay(TimeSpan.FromMilliseconds(Math.Max(1000, breakers.Dtm.RemainingMs)), ct);
                 HeightGrid grid;
                 var demKind = key.Kind == TileKind.Coarse ? StreamRates.Kind.Coarse : StreamRates.Kind.Fine;
                 double demAsked = Time.realtimeSinceStartupAsDouble;

@@ -158,7 +158,7 @@
 .carBtnPicture { width: 64px; height: 35px; -unity-background-scale-mode: scale-to-fit; margin-left: 6px; flex-shrink: 0; }
 .toggleButton { font-size: 11px; padding: 7px 12px; margin: 3px; background-color: rgba(0, 0, 0, 0.55); color: rgb(255, 196, 64); border-width: 1px; border-color: rgb(255, 196, 64); border-radius: 4px; }
 .toggleButton.on { background-color: rgb(255, 196, 64); color: rgb(20, 20, 20); }
-/* Learner mode: the L plate toggle (2026-12-15), on the start screen (learnerBtn, beside SETTINGS) and while driving (learnerBadge,
+/* Learner mode: the L plate toggle (2026-12-15), while driving (learnerBadge; not on the start screen since 2026-12-22,
    under the clock; under the MENU / MAP / ? row on narrow screens, bigger on touch). Red L on white with a red border while on,
    gray L and gray border while off (.off on the button). */
 .learnerToggle { flex-direction: row; align-items: center; }
@@ -166,9 +166,6 @@
 .learnerToggle.off .learnerPlate { color: rgb(150, 150, 150); border-color: rgb(150, 150, 150); }
 .learnerToggle .learnerText { font-size: 11px; margin: 0 0 0 6px; padding: 2px 6px; color: rgb(255, 255, 255); background-color: rgba(0, 0, 0, 0.55); border-radius: 3px; letter-spacing: 1px; }
 .learnerToggle.off .learnerText { color: rgb(170, 170, 170); }
-.toggleButton.learnerToggle { padding: 4px 8px; }
-.toggleButton.learnerToggle .learnerText { background-color: rgba(0, 0, 0, 0); padding: 2px 2px; color: rgb(255, 196, 64); }
-.toggleButton.learnerToggle.off .learnerText { color: rgb(170, 170, 170); }
 .learnerBadge { position: absolute; top: 52px; left: 12px; margin: 0; padding: 4px; background-color: rgba(0, 0, 0, 0); border-width: 0; }
 .narrow .learnerBadge { top: 82px; left: 8px; }
 /* The named route being driven (MY ROUTES / National Tourist Route), upper left beside the L plate (owner 2026-12-16). */

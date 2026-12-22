@@ -57,6 +57,26 @@ namespace Rally.Tests.Geo
         }
 
         [Test]
+        public void APausedElevationServiceNeverHoldsBackTheBundlesOwnGround()
+        {
+            // 2026-12-22: Kartverket answered HTTP 500 and the start hung for two minutes with every coarse tile's cells in.
+            double paused = 60000;
+            var service = new FakeDem();
+            var dem = new BundleDem(BundleSource.InDirectory(Data), new PausedDem(service, () => paused));
+            Assert.AreEqual(257 * 257, Fetch(dem, Tile(CellEdgeE, SouthN + 2048)).Length, "the coarse ground comes at once");
+            Assert.AreEqual(0, service.Calls);
+            using (var stop = new CancellationTokenSource())
+            {
+                var fine = dem.Fetch(Tile(CellEdgeE, SouthN + 2048, 256), 1f, stop.Token);
+                Assert.IsFalse(fine.IsCompleted, "a 1 m tile waits for the service");
+                Assert.AreEqual(0, service.Calls, "which is not asked meanwhile");
+                stop.Cancel();
+            }
+            paused = 0;
+            Assert.AreEqual(42f, Fetch(dem, Tile(CellEdgeE, SouthN + 2048, 256), 1f)[0], "asked again after the pause");
+        }
+
+        [Test]
         public void DecoderMatchesBakeTerrainPy()
         {
             var expected = Json.ParseObject(File.ReadAllText(Path.Combine(Dir, "expected.json")));

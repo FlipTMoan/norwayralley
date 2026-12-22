@@ -36,6 +36,8 @@ namespace Rally.Geo
         public const int MaxPerBuilding = 3;
         /// <summary>Building tag beside <see cref="ShopTag"/>: each shop's <c>opening_hours</c> on the same line (empty: not mapped).</summary>
         public const string HoursTag = "rally:shophours";
+        /// <summary>Building tag beside <see cref="ShopTag"/>: each shop's OSM <c>brand</c> on the same line (empty: not mapped); the sign's colours.</summary>
+        public const string BrandTag = "rally:shopbrands";
 
         /// <summary>The places of decoded <c>shop</c> objects (BundleSource.ShopObjects); unknown kinds and empty geometry are left out.</summary>
         public static List<ShopPlace> From(List<(GtndLayer layer, int k)> objects)
@@ -141,9 +143,13 @@ namespace Rally.Geo
                     b.Tags.TryGetValue(HoursTag, out var hv);
                     var hours = names.Count == 0 ? new List<string>() : new List<string>((hv ?? "").Split('\n'));
                     while (hours.Count < names.Count) hours.Add("");
-                    if (!names.Contains(text) && names.Count < MaxPerBuilding) { names.Add(text); hours.Add((s.Hours ?? "").Replace('\n', ' ')); }
+                    b.Tags.TryGetValue(BrandTag, out var bv);
+                    var brands = names.Count == 0 ? new List<string>() : new List<string>((bv ?? "").Split('\n'));
+                    while (brands.Count < names.Count) brands.Add("");
+                    if (!names.Contains(text) && names.Count < MaxPerBuilding) { names.Add(text); hours.Add((s.Hours ?? "").Replace('\n', ' ')); brands.Add((s.Brand ?? "").Replace('\n', ' ')); }
                     b.Tags[ShopTag] = string.Join("\n", names);
                     b.Tags[HoursTag] = string.Join("\n", hours);
+                    b.Tags[BrandTag] = string.Join("\n", brands);
                     n++;
                     break;
                 }

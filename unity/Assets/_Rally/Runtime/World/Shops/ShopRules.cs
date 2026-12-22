@@ -312,19 +312,25 @@ namespace Rally.World
             return true;
         }
 
-        // ---- faces (the road signs' atlas, SignAtlas): generic Norwegian styling, no logos, no brand colours
+        // ---- faces (the road signs' atlas, SignAtlas): a known chain's name in its own colours (ShopBrands), else a neutral plate; no logos
 
         public static readonly Color Plate = new Color(0.10f, 0.11f, 0.12f), Letters = new Color(0.97f, 0.97f, 0.95f), Band = new Color(0.93f, 0.94f, 0.94f), Stripe = new Color(0.30f, 0.33f, 0.36f);
 
-        /// <summary>A shop's name plate: white letters on a dark plate, <paramref name="length"/> × <see cref="SignHeight"/> m, painted at
+        /// <summary>A shop's name plate: the chain's colours (<paramref name="brand"/>, null: white letters on a dark plate), <paramref name="length"/> × <see cref="SignHeight"/> m, painted at
         /// <see cref="FaceScale"/> (a 0.7 m plate is ~56 px tall in the atlas).</summary>
-        public static SignDesign ShopSign(string text, float length)
+        public static SignDesign ShopSign(string text, float length, ShopBrand brand = null)
         {
             float w = length * 1000f * FaceScale, h = SignHeight * 1000f * FaceScale;
             return new SignDesign
             {
-                Key = "shop:" + text, Shape = PlateShape.Rect, WidthMm = Mathf.Round(w / 10f) * 10f, HeightMm = h,
-                Paint = c => { c.Fill(Plate); c.Text(text, c.WidthMm / 2, c.HeightMm / 2, SignCap * 1000f * FaceScale, Letters, true, c.WidthMm - h * 0.6f); },
+                Key = "shop:" + text + (brand != null ? "|" + brand.Key : ""), Shape = PlateShape.Rect, WidthMm = Mathf.Round(w / 10f) * 10f, HeightMm = h,
+                Paint = c =>
+                {
+                    c.Fill(brand?.Plate ?? Plate);
+                    float foot = brand?.Accent != null ? h * 0.12f : 0f;
+                    if (foot > 0f) c.Rect(0, h - foot, c.WidthMm, foot, 0, brand.Accent.Value);
+                    c.Text(text, c.WidthMm / 2, (c.HeightMm - foot) / 2, SignCap * 1000f * FaceScale, brand?.Letters ?? Letters, true, c.WidthMm - h * 0.6f);
+                },
             };
         }
 
@@ -332,17 +338,19 @@ namespace Rally.World
         public static SignDesign PylonFace(ShopPlace s, bool charging)
         {
             string name = s.SignText ?? "";
+            var brand = ShopBrands.Of(s.Brand, s.Name);
             var rows = FuelTypes(s, charging);
             float w = PylonSize.x * 1000f * FaceScale, h = (PylonSize.z - 0.6f) * 1000f * FaceScale;
             return new SignDesign
             {
-                Key = "fuel:" + name + ":" + string.Join(",", rows), Shape = PlateShape.Rect, WidthMm = w, HeightMm = h,
+                Key = "fuel:" + name + ":" + string.Join(",", rows) + (brand != null ? "|" + brand.Key : ""), Shape = PlateShape.Rect, WidthMm = w, HeightMm = h,
                 Paint = c =>
                 {
                     c.Fill(Plate);
                     float band = h * 0.28f;
-                    c.Rect(w * 0.06f, w * 0.06f, w * 0.88f, band, 6f, Band);
-                    if (name.Length > 0) c.Text(name, w / 2, w * 0.06f + band / 2, band * 0.32f, Plate, true, w * 0.8f);
+                    c.Rect(w * 0.06f, w * 0.06f, w * 0.88f, band, 6f, brand?.Plate ?? Band);
+                    if (brand?.Accent != null) c.Rect(w * 0.06f, w * 0.06f + band * 0.86f, w * 0.88f, band * 0.14f, 0, brand.Accent.Value);
+                    if (name.Length > 0) c.Text(name, w / 2, w * 0.06f + band / 2, band * 0.32f, brand?.Letters ?? Plate, true, w * 0.8f);
                     float y = w * 0.06f + band + h * 0.05f, row = (h - y - w * 0.06f) / math.max(3, rows.Count);
                     foreach (var label in rows)
                     {
@@ -353,11 +361,11 @@ namespace Rally.World
             };
         }
 
-        /// <summary>The canopy's lit band: white with a thin grey stripe, stretched along every side.</summary>
-        public static SignDesign CanopyBand() => new SignDesign
+        /// <summary>The canopy's lit band, stretched along every side: the chain's colour with its accent (or letters') stripe, else white with a thin grey one.</summary>
+        public static SignDesign CanopyBand(ShopBrand brand = null) => new SignDesign
         {
-            Key = "fuel:band", Shape = PlateShape.Rect, WidthMm = 400f, HeightMm = 90f,
-            Paint = c => { c.Fill(Band); c.Rect(0, 62f, 400f, 10f, 0, Stripe); },
+            Key = "fuel:band" + (brand != null ? "|" + brand.Key : ""), Shape = PlateShape.Rect, WidthMm = 400f, HeightMm = 90f,
+            Paint = c => { c.Fill(brand?.Plate ?? Band); c.Rect(0, 62f, 400f, brand != null ? 18f : 10f, 0, brand != null ? brand.Accent ?? brand.Letters : Stripe); },
         };
     }
 }

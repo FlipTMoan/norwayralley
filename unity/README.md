@@ -580,6 +580,9 @@ station per 40 m; pumps, posts, pylons and chargers are solid (pooled colliders)
 `Runtime/Geo/Osm/Shops.cs` (`ShopParse`, `TagBuildings`), `Runtime/World/Shops/` (`ShopRules`, `ShopLayer`, `ShopMesh`),
 `Buildings.ShopSign.cs`, `FacadeUse.cs`, `GameController.Shops.cs`; tests `Tests/EditMode/World/ShopTests.cs`.
 
+Known chains (2026-12-22): `World/Shops/ShopBrands.cs` holds 112 chains' plate, letter and accent colours, matched on the OSM
+`brand` or a name only the chain has. Colours only, no logos: names and colours are their owners' trademarks. A new chain is one line.
+
 ## Road signs
 
 Every sign plate in Statens vegvesen's NVDB (Skiltplate, type 96) stands beside the road where it stands in reality,
@@ -1445,7 +1448,7 @@ roofs, snow banks, frozen lakes, falling snow. Tests: `Tests/EditMode/Core/SnowC
 
 Owner: "Add a learner mode where car is forced to stay on roads" (plan `tasks/plan_20261213_learner_mode.md`). Since 2026-12-15 it
 is switched with an **L plate** button: a red bold L on a white square with a red border while on, a gray L and gray border while
-off, labelled LEARNER. One sits in the start screen's row with SETTINGS, SHARE and ? HELP (`learnerBtn`), one on the driving HUD
+off, labelled LEARNER. It sits on the driving HUD (the start screen's button went on 2026-12-22, owner),
 under the clock (`learnerBadge`; under the MENU / MAP / ? row on a narrow screen, 34 px on touch screens), so it can be switched at
 any moment, also while driving (no key). **On for a new player** (nothing in localStorage `rally.learner`); a saved choice and
 `&learner=1|0` win (the link for that visit; SHARE and the address bar carry the current state, see Links). The first-drive welcome
@@ -1582,7 +1585,7 @@ NATIONAL TOURIST ROUTES on the CHOOSE ROUTE screen (NVDB 777), in the route list
 | `F2` | Log window (open / minimise to the LOG bar) |
 | `Esc` | Close the help screen or CHOOSE ROUTE, or back to the start screen (also the **MENU** button); while driving it pauses there and START ENGINE carries on |
 | `Enter` | Start the engine |
-| L plate LEARNER (start screen and driving HUD, click / tap) | red L: on, gray L: off — the car is kept on the roads, slides less, shifts by itself, takes no damage and gets no time penalties (see "Learner mode") |
+| L plate LEARNER (driving HUD, click / tap) | red L: on, gray L: off — the car is kept on the roads, slides less, shifts by itself, takes no damage and gets no time penalties (see "Learner mode") |
 
 The start screen is one centred column (title, the chosen car with the winter tyre notice under it when the start is wintry,
 CHOOSE ROUTE, START ENGINE with the status line under it, one row of the L plate LEARNER, SETTINGS, TEAM, SHARE and ? HELP with a summary line, then the

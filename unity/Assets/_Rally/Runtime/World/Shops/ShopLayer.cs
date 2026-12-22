@@ -136,7 +136,7 @@ namespace Rally.World
     /// the coarse tiles within <see cref="ShopRules.NearRadius"/> × <see cref="RadiusScale"/> of the camera, one tile a frame while the
     /// streaming budget lasts. A station: its mapped canopy (Buildings.Canopy draws it) or a generated one beside the road with a lit band,
     /// pump islands under it, and a price pylon at the road with the station's name; chargers where mapped; and the name of every mapped shop
-    /// on its building's shopfront (<see cref="BuildingSet.ShopSigns"/>). Names are plain text in one neutral style (no logos or brand colours),
+    /// on its building's shopfront (<see cref="BuildingSet.ShopSigns"/>). Names are the game's own lettering, a known chain's in its colours (<see cref="ShopBrands"/>; no logos),
     /// painted into the road signs' atlas (<see cref="SignAtlas"/>). Nothing solid on a road or its shoulder, nothing in a house, nothing twice;
     /// pumps, posts, pylons and chargers near the car get pooled colliders (layer Props).
     /// </summary>
@@ -299,7 +299,6 @@ namespace Rally.World
             int fuelCount = 0;
             foreach (var s in f.Shops) if (s.Kind == ShopKind.Fuel) fuelCount++;
             st.Duplicates += fuelCount - stations.Count;
-            SignAtlas.Face band = null;
             foreach (var s in stations)
             {
                 if (!bounds.Contains(s.Pos)) continue;
@@ -326,7 +325,7 @@ namespace Rally.World
                     var c = Local(canopy.Centre, y0);
                     var size = new float3(canopy.HalfLength * 2, ShopRules.CanopySlab, canopy.HalfDepth * 2);
                     m.Box(c, size, ax, az, Under, true);
-                    band ??= Face(ShopRules.CanopyBand());
+                    var band = Face(ShopRules.CanopyBand(ShopBrands.Of(s.Brand, s.Name)));
                     if (band != null)
                     {
                         var mid = c + up * (ShopRules.CanopySlab / 2);
@@ -416,6 +415,7 @@ namespace Rally.World
             {
                 var names = sg.Names.Split('\n');
                 var hours = (sg.Hours ?? "").Split('\n');
+                var brands = (sg.Brands ?? "").Split('\n');
                 float wall = math.distance(sg.A.xz, sg.B.xz);
                 float part = wall / names.Length;
                 var dir = math.normalizesafe(sg.B - sg.A);
@@ -427,7 +427,7 @@ namespace Rally.World
                     if (len < 1f) continue;
                     var c = sg.A + dir * (part * (i + 0.5f)) + n * 0.06f;
                     m.Box(c - n * 0.06f - new float3(0, ShopRules.SignHeight / 2 + 0.02f, 0), new float3(len + 0.04f, ShopRules.SignHeight + 0.04f, 0.12f), dir, n, Dark);
-                    var face = Face(ShopRules.ShopSign(names[i], len));
+                    var face = Face(ShopRules.ShopSign(names[i], len, ShopBrands.Of(i < brands.Length ? brands[i] : null, names[i])));
                     if (face == null && acquire != null) st.NoFace++;   // the atlas is full: the plate without its name
                     m.Face(face, c + n * 0.003f, n, len, ShopRules.SignHeight, true, Closed(i < hours.Length ? hours[i] : null, local, st));
                     st.Signs++;
@@ -508,7 +508,7 @@ namespace Rally.World
             var name = s.SignText;
             if (name != null)
             {
-                var plate = face(ShopRules.ShopSign(name, ShopRules.SignLength(name, sz.x)));
+                var plate = face(ShopRules.ShopSign(name, ShopRules.SignLength(name, sz.x), ShopBrands.Of(s.Brand, s.Name)));
                 m.Face(plate, front + up * (sz.y - 0.15f) - kz * 0.01f, -kz, ShopRules.SignLength(name, sz.x), ShopRules.SignHeight, true, closed);
             }
             st.Solids.Add(new SightSolid { Shape = PropShape.Box, Pos = foot + up * ((sz.y + 0.3f) / 2), Size = new float3(sz.x, sz.y + 0.3f, sz.z), Yaw = Yaw(kx) });

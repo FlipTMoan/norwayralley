@@ -140,7 +140,6 @@ namespace Rally.UI
             root.Q<Button>("helpButton")?.RegisterCallback<ClickEvent>(_ => HelpVisible = !HelpVisible);
             root.Q<Button>("helpBtn")?.RegisterCallback<ClickEvent>(_ => HelpVisible = true);
             root.Q<Button>("shareBtn")?.RegisterCallback<ClickEvent>(_ => ShareClicked?.Invoke());
-            root.Q<Button>("learnerBtn")?.RegisterCallback<ClickEvent>(_ => LearnerClicked?.Invoke());
             root.Q<Button>("learnerBadge")?.RegisterCallback<ClickEvent>(_ => LearnerClicked?.Invoke());   // the L plate while driving
             root.Q<Button>("helpClose")?.RegisterCallback<ClickEvent>(_ => HelpVisible = false);
             FillWhatsNew(root);
@@ -251,8 +250,7 @@ namespace Rally.UI
         /// <summary>Both L plates under <paramref name="root"/>: class <c>off</c> (gray L and border) while off, none while on (red L, red border).</summary>
         public static void ShowLearner(VisualElement root, bool on)
         {
-            foreach (var name in new[] { "learnerBtn", "learnerBadge" })
-                root.Q<Button>(name)?.EnableInClassList("off", !on);
+            root.Q<Button>("learnerBadge")?.EnableInClassList("off", !on);
         }
 
         /// <summary>A short red flash over the screen (a red light run).</summary>
