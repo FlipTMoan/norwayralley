@@ -142,6 +142,12 @@ start-up and game line, whole and timestamped, every 2 s and when it closes; eac
 `unity/Logs/web/<date>-<time>-<id>.log` and copied to `unity/Logs/web/latest.log` (git-ignored). `python3 -m http.server`
 works too, without the log files (the page stops sending after the first refused post); the live site sends nothing.
 
+**Map services from this machine** (owner 2026-12-22). A page opened through `serve.py` on localhost asks Kartverket (1 m terrain), NIBIO,
+NVDB, Overpass and OSRM through `/__mirror/`: every good answer is kept in `~/rally-bake/raw/mirror/<host>/` (with a `.json` saying what
+it is) and read from there the next time. Use it for all browser tests; `--offline` asks no service at all, `&live=1` in the page's link
+goes past the mirror (a last check of the real services). Weather and ferry times stay live. Put `data` beside `unity` in the served
+folder as a link to the local copy of the bundle, so nothing is loaded from GitHub either.
+
 Graphics API: the loader takes WebGPU where the browser offers it, except on Macs with an Intel or AMD GPU (before 2020;
 Chrome's WebGPU is where a 2015 MacBook Pro hung on the loading screen) and on iPhone / iPad (Safari's WebGPU froze the start at ~90 %, 2026-12-13), which get WebGL 2. `?gl=webgl2` forces WebGL 2,
 `?gl=webgpu` WebGPU, `?gl=auto` goes back to the automatic choice; the choice is remembered (localStorage `rally.gl`). If the

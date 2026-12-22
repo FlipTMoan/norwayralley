@@ -5,6 +5,10 @@ on GitHub Pages, so the Unity game needs the slow public services only where the
 and asks the live services directly.
 Plan and measurements: [tasks/plan_20261208_bundled_data.md](../tasks/plan_20261208_bundled_data.md).
 
+**The site stays under 1 GB** (owner 2026-12-22, and GitHub Pages' limit): `bake/site_size.sh` adds up map data, game (twice: the previous
+build's files stay one publish) and the JS game; `publish_data.sh` and `publish-web.sh` stop before uploading when it is too much, and
+`pages.yml` does not deploy a site over the limit. 2026-12-22: 829 MB.
+
 ## Making it
 
 | Step | Command | Output |

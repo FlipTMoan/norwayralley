@@ -149,10 +149,16 @@
     }
     // Downloads: the build files one by one, other requests counted, every failure.
     function isBuild(u) { return /\/Build\/|\.unityweb|\.wasm|\.data|framework|loader\.js/.test(u); }
+    // On this machine (localhost) the map services are read through unity/Tools/serve.py, which keeps every answer on disk
+    // (owner 2026-12-22: "keep a kartverket data set locally use that for most development avoiding loading from source").
+    // Only where that server says it can (/__mirror/ answers 204); &live=1 asks the services themselves. The live site never does.
+    var mirror = false, MIRRORED = /^https:\/\/(wcs\.geonorge\.no|wms\.nibio\.no|nvdbapiles\.atlas\.vegvesen\.no|ogckart-sn1\.atlas\.vegvesen\.no|routing\.openstreetmap\.de|router\.project-osrm\.org|overpass-api\.de|overpass\.private\.coffee|overpass\.openstreetmap\.fr)\//;
+    function mirrored(u) { return mirror && MIRRORED.test(u) ? '/__mirror/' + u.slice(8) : u; }
+    if (local && window.fetch && !/[?&]live=1/.test(location.search)) window.fetch('/__mirror/').then(function (r) { mirror = r.status === 204; add('·', mirror ? 'map services through the local mirror (serve.py)' : 'no local mirror: live map services'); }, function () {});
     var X = window.XMLHttpRequest && XMLHttpRequest.prototype;
     if (X) {
       var open = X.open, send = X.send;
-      X.open = function (m, u) { this.__u = String(u); return open.apply(this, arguments); };
+      X.open = function (m, u) { this.__u = String(u); var a = [].slice.call(arguments); a[1] = mirrored(this.__u); return open.apply(this, a); };
       X.send = function () {
         var x = this, u = x.__u || '', t = Date.now();
         if (x.__rallyLog) return send.apply(this, arguments);
@@ -171,7 +177,9 @@
       window.fetch = function (r) {
         var u = String(r && r.url || r), t = Date.now();
         if (isBuild(u)) add('NET', 'fetch ' + u.split('/').pop());
-        return of.apply(window, arguments).then(function (res) {
+        var a = [].slice.call(arguments), to = mirrored(u);
+        if (to !== u) a[0] = r && r.url ? new Request(to, r) : to;
+        return of.apply(window, a).then(function (res) {
           if (res.status === 404 && /(^|\/)Build\//.test(u) && window.rallyFresh) setTimeout(function () { rallyFresh('build file missing (404 ' + u.split('/').pop().slice(0, 40) + ')'); }, 0);
           if (isBuild(u) || !res.ok) add('NET', res.status + ' ' + u.split('/').pop().split('?')[0].slice(0, 80) + ' ' + ((Date.now() - t) / 1000).toFixed(1) + ' s');
           else other++;

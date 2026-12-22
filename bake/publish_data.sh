@@ -7,6 +7,7 @@
 set -euo pipefail
 DATA="${1:-$HOME/rally-bake/data}"
 [ -f "$DATA/manifest.json" ] || { echo "no $DATA/manifest.json (run bake/bake_global.py)" >&2; exit 1; }
+bash "$(dirname "$0")/site_size.sh" --data "$DATA"
 tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
 (cd "$DATA" && zip -qr -0 "$tmp/data-bundle.zip" manifest.json dict nvdb osm roads poi global dem far farice farwater wildlife shop 2>/dev/null || (cd "$DATA" && zip -qr -0 "$tmp/data-bundle.zip" .))
 [ ! -f "$DATA/manifest.bin" ] || (cd "$DATA" && zip -q -0 "$tmp/data-bundle.zip" manifest.bin)   # binary manifest (2026-12-17; dict/*.gtsd ride in dict)

@@ -73,6 +73,12 @@ jobs:
           else
             echo "No data-bundle release; the games use the live services."
           fi
+      # GitHub Pages' limit, and the owner's (2026-12-22): a site over 1 GB is not deployed, the one before stays up.
+      - name: The site stays under 1 GB
+        run: |
+          size=$(du -sb legacy-js/dist | cut -f1)
+          echo "Site: $((size / 1000000)) MB of 1000 MB."
+          [ "$size" -lt 1000000000 ]
       - uses: actions/upload-pages-artifact@v3
         with:
           path: legacy-js/dist

@@ -17,6 +17,7 @@ fi
 # index.html behind (2026-12-09: Pages got index.html alone and hung on its loading screen).
 missing=$(grep -o '[0-9a-f]\{32\}\.[a-z.]*' Build/Web/index.html | sort -u | while read -r f; do [ -f "Build/Web/Build/$f" ] || echo "$f"; done)
 [ -n "$(grep -o '[0-9a-f]\{32\}\.loader\.js' Build/Web/index.html)" ] && [ -z "$missing" ] || { echo "Build/Web is incomplete (missing: ${missing:-loader}); rebuild" >&2; exit 1; }
+bash ../bake/site_size.sh --web Build/Web
 tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
 (cd Build/Web && zip -qr "$tmp/unity-web.zip" .)
 # The previous build's files stay one more publish (2026-12-19): every Pages deploy replaces the whole site, and a phone that kept
