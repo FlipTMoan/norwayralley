@@ -152,5 +152,74 @@ namespace Rally.Tests.Edit.Actors
             Assert.Greater(moose, muskox, order);
             Assert.Greater(muskox, Math.Max(bear, wolf), order);
         }
+
+        // ---- 2026-12-23: sheep, lynx and red foxes (tasks/plan_20261217_more_mammals.md) ----
+
+        static readonly WildTime JulyDay = new WildTime(new DateTime(2026, 7, 15, 13, 0, 0), 40.0);
+        static readonly WildTime OctoberDusk = new WildTime(new DateTime(2026, 10, 15, 18, 0, 0), -2.0);
+
+        /// <summary>The stated rate averaged along the route (every 25 m): exact, for kinds too rare to count by planning.</summary>
+        static double MeanPer100Km(Route r, ActorKind kind, WildTime when)
+        {
+            double sum = 0; int n = 0;
+            for (float s = 0; s < r.Length; s += 25f, n++) sum += WildlifeRules.Per100Km(kind, r.Site(s), when);
+            return sum / n;
+        }
+
+        [Test]
+        public void SheepLynxAndFoxesAtRealRates()
+        {
+            Route dovre = R("dovre"), valley = R("gudbrand"), trysil = R("trysil");
+            double sheep = Per100Km(dovre, ActorKind.Sheep, JulyDay, 400), sheepValley = Per100Km(valley, ActorKind.Sheep, JulyDay, 400);
+            double fox = Per100Km(valley, ActorKind.Fox, JulyDusk, 400), foxDay = MeanPer100Km(valley, ActorKind.Fox, JulyDay);
+            double moose = MooseAndMuskox(dovre, 2000).moose / dovre.Km * 100, muskox = MooseAndMuskox(dovre, 2000).herds / dovre.RangeKm * 100;
+            string report = $"per 100 km: sheep flocks on the E6 over Dovrefjell in July {sheep:0.00}, in Gudbrandsdalen {sheepValley:0.00}; fox in Gudbrandsdalen at dusk {fox:0.00}, by day {foxDay:0.00}; moose {moose:0.00}, muskox {muskox:0.00}";
+            TestContext.WriteLine(report);
+            Assert.That(sheep, Is.InRange(2.5, 4.5), "sheep common on the summer fjell: " + report);
+            Assert.Less(sheepValley, sheep, "fewer in the valleys: " + report);
+            Assert.That(fox, Is.InRange(1.7, 2.8), "foxes fairly common at dusk: " + report);
+            Assert.Less(foxDay, 0.5, "seldom by day: " + report);
+            Assert.Greater(sheep, moose, report);
+            foreach (var name in new[] { "dovre", "gudbrand", "vidda", "finnmark", "trysil" })
+                foreach (var when in new[] { JanuaryDay, OctoberDusk })
+                    Assert.AreEqual(0.0, MeanPer100Km(R(name), ActorKind.Sheep, when), $"no sheep out in winter or late autumn ({name})");
+            foreach (var when in new[] { JanuaryDay, JulyDay, JulyDusk })
+            {
+                double lynx = MeanPer100Km(trysil, ActorKind.Lynx, when), bear = MeanPer100Km(trysil, ActorKind.Bear, when), wolf = MeanPer100Km(trysil, ActorKind.Wolf, when);
+                if (when.Local.Month == 7) Assert.Less(lynx, bear, $"lynx {lynx:0.0000} < bear {bear:0.0000} on Rv25 (bears den in winter)");
+                Assert.Less(lynx, wolf, $"lynx {lynx:0.0000} < wolf {wolf:0.0000} on Rv25");
+                Assert.Less(lynx, muskox, "rarer than the muskox in its range");
+                Assert.Greater(lynx, 0.0);
+            }
+        }
+
+        /// <summary>
+        /// Every animal of the older kinds on the five routes, as planned before sheep, lynx and foxes came (counted on main 3c70fa4): kind,
+        /// place, member, side, move and sex, hashed. A new kind has its own stream and must not move another kind's animals.
+        /// </summary>
+        [TestCaseSource(nameof(OlderAnimals))]
+        public void TheOlderAnimalsStandWhereTheyStood(string name, string expected)
+        {
+            var r = R(name);
+            uint h = 2166136261u; int n = 0;
+            foreach (var when in new[] { JanuaryDay, JulyDusk })
+                for (ulong seed = 1; seed <= 20; seed++)
+                    foreach (var p in WildlifeRules.Plan(seed, 0, 0, r.Length, r.Site, when, 8f))
+                    {
+                        if (p.Kind > ActorKind.RedDeer) continue;
+                        n++;
+                        foreach (int x in new[] { (int)p.Kind, Mathf.RoundToInt(p.S), p.Member, p.Side > 0f ? 1 : 0, (int)p.Move, p.Bull ? 1 : 0 }) h = (h ^ (uint)x) * 16777619u;
+                    }
+            Assert.AreEqual(expected, $"{n} {h:x8}");
+        }
+
+        static readonly object[] OlderAnimals =
+        {
+            new object[] { "dovre", "1533 74dd0402" },
+            new object[] { "gudbrand", "8051 36b51327" },
+            new object[] { "vidda", "4930 28c40748" },
+            new object[] { "finnmark", "11108 de6984be" },
+            new object[] { "trysil", "3470 3797c233" },
+        };
     }
 }

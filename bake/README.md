@@ -1,6 +1,6 @@
 # Bundled map data (GTND)
 
-_Updated 2026-12-17 (binary dictionary tables and manifest, speed-camera directions baked)._ Norway's NVDB and OSM data, downloaded once, packed per 8 km cell and served next to the games
+_Updated 2026-12-23 (slimming: `slim_bundle.py`)._ Norway's NVDB and OSM data, downloaded once, packed per 8 km cell and served next to the games
 on GitHub Pages, so the Unity game needs the slow public services only where the bundle has nothing. The JS game stays lightweight
 and asks the live services directly.
 Plan and measurements: [tasks/plan_20261208_bundled_data.md](../tasks/plan_20261208_bundled_data.md).
@@ -39,6 +39,7 @@ build's files stay one publish) and the JS game; `publish_data.sh` and `publish-
 | (2026-12-20, in the published bundle) building types from Kartverket's Matrikkelen – Bygningspunkt (CC BY 4.0, Geonorge FGDB `Basisdata_0000_Norge_25833_MatrikkelenBygning_FGDB.zip`, 590 MB, in `~/rally-bake/raw/matrikkel/`; a county file for trials, e.g. Oslo 25.7 MB) joined to OSM by `ref:bygningsnr` → layer `osmt` (type code, næringsgruppe, units bucket, SEFRAK / listed; ~1.4 B a building; Norway 3.75 M buildings, +6.4 MB) | `python3 -I bake/bake_building_types.py --gdb <.gdb> --data <bundle> --out <new bundle>` (hard links of the bundle, touched cells, dict and manifest real; Norway 4.7 min), then `python3 -I bake/bake_global.py --tables-only --out <new bundle>` (dict tables and manifest.bin) | the new bundle; publish with `bake/publish_data.sh <new bundle>`; tasks/plan_20261219_buildings.md D3 |
 | Global file, manifest | `python3 -I bake/bake_global.py` | `~/rally-bake/data/global/`, `manifest.json`, `manifest.bin`, `dict/*.gtsd` |
 | (not in the bundle) CHOOSE ROUTE map mask: mainland land, fjords and sea out to the economic zone, from the OSM extract's counties and `border_type=eez` ways (2.5 min) | `python3 -I bake/make_norway_mask.py` | `unity/Assets/WebGLTemplates/Rally/norway-outline.json`, 13 KB (needs a Unity build to ship) |
+| **Slimming, last of all** (2026-12-23; needs numpy, pyproj; libdeflate optional): osm, nvdb and roads 459 → 359 MB, nothing the game reads lost; see "Slimming" below | `python3 -I bake/slim_bundle.py --out <bundle copy> [--jobs 2]`, then `python3 -I bake/verify_slim.py --before <bundle> --after <copy>` and `bake/verify_bundle.py --data <copy>` | the copy's `osm/`, `nvdb/`, `roads/`, `dict/`, manifests (4 min on 2 processes) |
 | Publish | `bake/publish_data.sh` | GitHub release `data-bundle` → Pages `/data/` |
 
 Downloaded files are untrusted: the scripts are run with `python3 -I` and keep raw data in `~/rally-bake/raw`.
@@ -108,6 +109,48 @@ level: it runs downhill, and the game draws its centre line instead (2002 of the
 those layers again (the other layers' pieces in `work/pieces-osm` are joined unchanged).
 A cell in `covered` or in any group is covered: a group without it answers empty there (open sea, a mountain without
 roads). Only a cell outside all of them (abroad) sends the ask to the live service.
+
+## Slimming (2026-12-23)
+
+GitHub Pages holds 1 GB and the site had grown to 944 MB. `slim_bundle.py` rewrites a finished bundle's `osm/`, `nvdb/` and `roads/` without
+what no code reads. The format stays GTND version 2: today's game and the build before it (679ba13) read the result as it is.
+
+```bash
+cp -al ~/rally-bake/work/rel5-data ~/rally-bake/work/slim-data        # hard links: the script never writes through one
+python3 -I bake/slim_bundle.py --out ~/rally-bake/work/slim-data
+python3 -I bake/verify_slim.py --before ~/rally-bake/work/rel5-data --after ~/rally-bake/work/slim-data
+taskset -c 0,1 python3 -I bake/verify_bundle.py --data ~/rally-bake/work/slim-data
+```
+
+Run it after every other step (`bake_houses.py` too) and on a copy; running it again changes nothing. A full bake (`bake_nvdb.py`,
+`bake_osm.py`, `bake_global.py` without an option) brings everything back: slim the new bundle again.
+
+| Group | Before | After | |
+|---|---|---|---|
+| `osm/` | 262.7 MB, 6 999 cells | 234.4 MB, 6 998 | |
+| `nvdb/` | 131.5 MB, 5 042 cells | 62.9 MB, 4 726 | 316 cells held nothing but unread types or a line's bounding box |
+| `roads/` | 65.2 MB, 5 067 cells | 61.8 MB, 5 067 | sorted and packed better only |
+| `dict/` | 4.0 MB | 3.2 MB | |
+| whole bundle | 835.0 MB | 733.7 MB | |
+
+- **Left out: NVDB types no code asks for** (`DROPPED_TYPES`): 25 shelters, 48 sidewalks, 60 bridges, 64 ferry quays, 99 / 519 markings, 343 place
+  names per cell (they stay in `global/`), 581 tunnels, 639 / 640 / 825 curvature and gradient. 47 lay-bys, 103 speed bumps and 174
+  crossings are unread too but stay for the traffic plan. The downloads stay in `raw/nvdb/`; a type that gets a reader is taken off the list.
+- **Left out: what the parsers skip**: the names of lakes and rivers, wetland kinds, inner rings (the game draws outer rings only), relations and
+  location values without a reader, widths and surfaces the parser answers null for. Adding a reader for one of them: `DROPPED_TAGS`,
+  `RELATIONS`, `filter_nvdb`.
+- **Cut at the cell edges: waterways, speed limits (105), surfaces (241)**, stored whole in every cell they touch until now. A cut is a point
+  on the edge that both pieces hold; no cut within 3 m of a line's end. Their ids are now numbers from 2^43 on, not OSM's or NVDB's: the
+  game takes no id of these three (`Waterway` has none, `ParseSpeedLimit` and `ParseRoadSurface` drop it).
+- **Lines of several parts taken apart** (105, 241, 838, 583, 291): the game reads an NVDB line only as LINESTRING, so 10 434 speed limits, 6 017
+  surfaces and about 1 500 widths were missing. Not 241 on foot and cycle paths (a road would take the path's surface), and not
+  the 852 lit stretches (86): `LightPlacement` does not keep the posts of two lines apart, and 4 % of theirs would stand within 15 m of another.
+- **`landuse=reservoir` or `basin` on `natural=water`** is dropped (17 lakes and ponds): the game takes `landuse` first and drew no water.
+- **Buildings keep every id, tag and ring.** `osmh` (heights) and `osmt` (types) are keyed by osmb's ids and pass through byte for byte.
+- A cell with nothing left has no file; it stays on the manifest's `covered` list, so the game answers it empty and asks no live service. The
+  manifest's `"slim"` says what was done, so that `verify_bundle.py` does not look for the renumbered objects by id; `verify_slim.py` compares
+  those with the bundle before, in at least 1 000 cells with all of Oslo, Bergen, Trondheim, Stavanger and Tromsø (16 min on 2 processes; all checks passed 2026-12-23).
+- libdeflate (level 12) packs the same deflate format 2 % smaller; without the library zlib is used and the script says so.
 
 ## Glacier outlines (NVE, 2026-12-12)
 

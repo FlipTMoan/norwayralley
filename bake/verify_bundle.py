@@ -6,6 +6,8 @@ Checks the baked bundle (~/rally-bake/data) against its spec (bake/README.md, ta
     every group cell has its file and every file is listed.
   - NVDB: every type of download_nvdb.TYPES is DONE in raw/, and each object downloaded with a geometry is in the
     bundle: in the cells, or for 777 / 770 (GLOBAL_ONLY_TYPES) in global/global.gtnd; 343 in both.
+    A slimmed bundle (slim_bundle.py, manifest "slim"): the types it drops are nowhere; the types it reads the parsers' way or cuts at the
+    cell edges cannot be found by id: verify_slim.py compares them with the bundle it was made from.
   - OSM: layers osmb, osml, osmw, osmp in osm/, roads in roads/; a dictionary for every layer.
   - Terrain: dem/DONE, manifest dem.complete, every covered cell either has a .gtdm or is all sea, every .gtdm decodes;
     every cell is GTDM version bake_terrain.FORMAT (2) with n 401, spacing 20.48, quantum 1; a sample of cells
@@ -149,8 +151,13 @@ def main():
 
     # NVDB: every type downloaded, every object with a geometry baked.
     types = sorted(download_nvdb.TYPES)
+    slim = m.get("slim", {})
+    dropped, changed = set(slim.get("dropped", [])), set(slim.get("read_only", [])) | set(slim.get("cut", []))
     for t in types:
         check(os.path.exists(os.path.join(a.raw, "nvdb", str(t), "DONE")), f"nvdb {t}: downloaded (DONE)")
+        if f"nvdb{t}" in dropped and t != 343:
+            check(f"nvdb{t}" not in m.get("sources", {}) and not os.path.exists(os.path.join(a.data, "dict", f"nvdb{t}.json")), f"nvdb {t}: dropped by slim_bundle.py")
+            continue
         check(f"nvdb{t}" in m.get("sources", {}), f"nvdb {t}: in manifest sources")
     print("reading every NVDB cell …", flush=True)
     in_cells = collections.defaultdict(set)
@@ -158,7 +165,10 @@ def main():
         for name, ids in layer_ids(f).items():
             in_cells[name] |= ids
     in_global = layer_ids(os.path.join(a.data, "global", "global.gtnd"))
+    check(not dropped & in_cells.keys(), f"slim: no dropped type in the cells ({', '.join(sorted(dropped & in_cells.keys())) or 'none'})")
     for t in types:
+        if f"nvdb{t}" in dropped and t != 343:
+            continue
         want = set()
         for p in glob.glob(os.path.join(a.raw, "nvdb", str(t), "*.json.gz")):
             with gzip.open(p, "rb") as fh:
@@ -167,7 +177,11 @@ def main():
                         want.add(o["id"])
         name = f"nvdb{t}"
         where = []
-        if t not in bake_nvdb.GLOBAL_ONLY_TYPES:
+        if name in dropped:   # 343: in global.gtnd only
+            pass
+        elif name in changed:
+            check(len(in_cells.get(name, ())) > 0.5 * len(want), f"{name}: {len(in_cells.get(name, ()))} objects in the cells for {len(want)} downloaded (slimmed: see verify_slim.py)")
+        elif t not in bake_nvdb.GLOBAL_ONLY_TYPES:
             got = in_cells.get(name, set())
             where.append(f"cells {len(got & want)}/{len(want)}")
             check(want <= got, f"{name}: every object with a geometry in the cells ({len(want - got)} missing)")

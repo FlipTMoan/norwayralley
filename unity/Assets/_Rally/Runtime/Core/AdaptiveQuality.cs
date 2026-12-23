@@ -49,6 +49,8 @@ namespace Rally.Core
         public static float TrafficReachM(float full, int step) => IsOn(QualityFeature.FarTraffic, step) ? full : Math.Min(full, 600f);
         /// <summary>Share of the birds drawn at a step: half once <see cref="QualityFeature.FullBirds"/> is off.</summary>
         public static float BirdShare(int step) => IsOn(QualityFeature.FullBirds, step) ? 1f : 0.5f;
+        /// <summary>Share of the cap on live animals at a step: three quarters once <see cref="QualityFeature.FullBirds"/> is off (a herd still looks like one).</summary>
+        public static float AnimalShare(int step) => IsOn(QualityFeature.FullBirds, step) ? 1f : 0.75f;
         /// <summary>
         /// AI opponents' full-physics slots at a step: <paramref name="full"/> (4 desktop, 1 phone), 1 once <see cref="QualityFeature.FarTraffic"/>
         /// is off. Read each frame (GameController.OpponentLimits).

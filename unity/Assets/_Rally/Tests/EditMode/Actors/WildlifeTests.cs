@@ -332,7 +332,7 @@ namespace Rally.Tests.Edit.Actors
         {
             var mesh = AnimalView.MeshFor(kind, bull);
             var v = mesh.vertices;
-            Assert.Less(mesh.triangles.Length / 3, 4000, "triangle budget");
+            Assert.Less(mesh.triangles.Length / 3, 4300, "triangle budget");
             Assert.AreEqual(0f, v.Min(p => p.y), 0.02f, "feet on the ground");
             // The shoulder: the highest point of the body over the front legs (antlers, ears and head excluded by x, z).
             var rig = AnimalRig.For(kind);

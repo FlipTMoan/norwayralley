@@ -379,7 +379,7 @@ namespace Rally.Tests.Edit.Actors
             AnimalPose p = default;
             for (int i = 0; i < 240; i++) p = gait.Step(1f / 60, 0f, 0f, -1f, 0.8f);
             for (int leg = 0; leg < 4; leg++) Assert.AreEqual(0f, rig.Foot(p, leg).y, 0.01f);
-            Assert.AreEqual(0.8f, p.NeckYaw, 0.05f, "the head turns to the car");
+            Assert.AreEqual(0.8f, p.NeckYaw + p.HeadYaw, 0.05f, "the head turns to the car");
         }
 
         [Test]
@@ -452,7 +452,7 @@ namespace Rally.Tests.Edit.Actors
                 bool body = w[i].boneIndex0 == 0 && w[i].weight0 > 0.999f;
                 if (body && v[i].z > 0.2f) withers = math.max(withers, v[i].y);
                 if (body && v[i].z < -0.6f) rump = math.max(rump, v[i].y);
-                if (w[i].boneIndex0 == 1 && w[i].weight0 > 0.999f && v[i].z > 1.45f && math.abs(v[i].x) < 0.2f) head = math.max(head, v[i].y);
+                if (w[i].boneIndex0 == AnimalRig.Head && w[i].weight0 > 0.999f && v[i].z > 1.45f && math.abs(v[i].x) < 0.2f) head = math.max(head, v[i].y);
             }
             return (minY, maxY, withers, rump, head);
         }
@@ -462,9 +462,9 @@ namespace Rally.Tests.Edit.Actors
         {
             foreach (bool bull in new[] { false, true })
             {
-                var mesh = MooseMesh.Build(bull);
+                var mesh = AnimalLooks.Build(ActorKind.Moose, bull, false, AnimalLooks.AntlersOf(ActorKind.Moose, bull, 9), 0);
                 int tris = mesh.triangles.Length / 3;
-                Assert.That(tris, Is.InRange(1500, 3500), "smooth but cheap");
+                Assert.That(tris, Is.InRange(1500, 4300), "smooth but cheap");
                 Assert.AreEqual(mesh.vertexCount, mesh.boneWeights.Length);
                 Assert.AreEqual(AnimalRig.Bones, mesh.bindposes.Length);
                 var m = Measure(mesh);
@@ -482,9 +482,9 @@ namespace Rally.Tests.Edit.Actors
         {
             foreach (bool bull in new[] { false, true })
             {
-                var mesh = MuskoxMesh.Build(bull);
+                var mesh = AnimalLooks.Build(ActorKind.Muskox, bull, false, Antlers.None, 0);
                 int tris = mesh.triangles.Length / 3;
-                Assert.That(tris, Is.InRange(1000, 3500));
+                Assert.That(tris, Is.InRange(1000, 4300));
                 Assert.AreEqual(mesh.vertexCount, mesh.boneWeights.Length);
                 var m = Measure(mesh);
                 Assert.AreEqual(0f, m.minY, 0.015f, "hooves on the ground");

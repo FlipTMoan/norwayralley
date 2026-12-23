@@ -15,7 +15,10 @@ namespace Rally.Actors
     /// thrown along the car's travel, deflected to the side it was struck on, a short hop, a slide to rest, falling onto its
     /// side over <see cref="FallTime"/>; it then lies there (<see cref="Resting"/>) and a car driving into it gets one
     /// <see cref="Bumped"/> per pass. Slower, a nudge: it staggers a step and flees. <see cref="Scatter"/> sends it away from
-    /// a herd member's death.
+    /// a herd member's death. Sheep may rest (<see cref="ActorMove.Rest"/>): lying on the road or the verge from the moment
+    /// they appear, they get up (<see cref="GetUpTime"/>) when the car comes within the trigger; one on the road then stands its
+    /// ground (a fast car does not make it bolt: slow down) and walks off after a while or when the car crawls up, one on the verge
+    /// watches. The shy kinds (<see cref="ActorSpec.Shy"/>) turn back from a fast car rather than cross in front of it.
     /// </summary>
     public sealed class CrossingActor
     {
@@ -31,6 +34,7 @@ namespace Rally.Actors
         public const float SlideFriction = 1f;   // a body tumbling and sliding on the ground (× g)
         public const float FallTime = 0.7f;      // s from the blow to lying on its side
         public const float BumpSpeed = 2f;       // m/s: a car driving into the body faster than this feels it
+        public const float GetUpTime = 1.2f;     // s a resting sheep takes to get up
 
         public readonly ActorSpec Spec;
         public readonly SpawnPlan Plan;
@@ -57,6 +61,8 @@ namespace Rally.Actors
         public float LeapPhase => inLeap ? math.saturate(leapT / leapDur) : -1f;
         /// <summary>Head down in the grass: a muskox herd before it is alerted.</summary>
         public bool Grazing => State == ActorState.Idle && Plan.Move == ActorMove.Graze;
+        /// <summary>1 lying down (a resting sheep before the car comes), falling to 0 as it gets up; 0 on its feet.</summary>
+        public float LiePhase => State == ActorState.Idle && Plan.Move == ActorMove.Rest ? 1f : State == ActorState.Stand ? rise / GetUpTime : 0f;
 
         float2 end, target;
         float2 leapFrom, leapTo;
@@ -64,6 +70,8 @@ namespace Rally.Actors
         bool inLeap, hitOnce, triggered, bumpArmed;
         float2 throwVel;                    // dead: sliding velocity; hit: the stagger push
         float fallT, hopT, hopDur, hopApex, spin;
+        float rise;                         // s left getting up (Rest)
+        bool turnedBack;                    // a shy kind ran back from a fast car
         int after;                          // on arrival: 0 done, 1 stand, 2 big leap into the road, then stand, 3 graze (face the car)
 
         bool Muskox => Spec.Kind == ActorKind.Muskox;
@@ -73,11 +81,19 @@ namespace Rally.Actors
         public CrossingActor(ActorSpec spec, SpawnPlan plan, RoadPoint road)
         {
             Spec = spec; Plan = plan; Road = road;
-            var start = road.Xz + road.Forward * plan.Along + road.Left * plan.Side * (road.HalfWidth + plan.Offset);
-            end = road.Xz + road.Forward * plan.Along - road.Left * plan.Side * (road.HalfWidth + (spec.Kind == ActorKind.Muskox ? 8f : spec.Leaps ? 5f : 6f));
+            var start = WaitsAt(plan, road);
+            end = CrossesTo(spec, plan, road);
             Pos = start;
-            Heading = plan.Move == ActorMove.Graze ? plan.Facing : math.atan2(end.x - start.x, end.y - start.y);
+            Heading = plan.Move == ActorMove.Graze || plan.Move == ActorMove.Rest ? plan.Facing : math.atan2(end.x - start.x, end.y - start.y);
         }
+
+        /// <summary>Where a plan's animal waits: on its verge, or (a sheep resting on the carriageway, Offset 0) at its <see cref="SpawnPlan.Lane"/>.</summary>
+        public static float2 WaitsAt(in SpawnPlan plan, in RoadPoint road) => road.Xz + road.Forward * plan.Along
+            + road.Left * plan.Side * (plan.Move == ActorMove.Rest && plan.Offset <= 0f ? road.HalfWidth * plan.Lane : road.HalfWidth + plan.Offset);
+
+        /// <summary>Where it walks off to, across the road.</summary>
+        public static float2 CrossesTo(ActorSpec spec, in SpawnPlan plan, in RoadPoint road) => road.Xz + road.Forward * plan.Along
+            - road.Left * plan.Side * (road.HalfWidth + (spec.Kind == ActorKind.Muskox ? 8f : spec.Leaps ? 5f : 6f));
 
         float2 Across(float fraction) => Road.Xz + Fwd * Plan.Along + Away * Road.HalfWidth * fraction;   // +1 its own edge, −1 the far edge
 
@@ -101,6 +117,12 @@ namespace Rally.Actors
             if (State == ActorState.Dead) { StepDead(dt, car, carSpeed, carRadius); return false; }
             float dist = math.distance(car, Pos);
             bool panic = dist < PanicDistance && carSpeed > 5f;
+            // Shy kinds still on their own verge turn back from a fast car instead of crossing in front of it.
+            if (Spec.Shy && panic && !turnedBack && State == ActorState.Cross && math.dot(Pos - Road.Xz, Away) > Road.HalfWidth)
+            {
+                turnedBack = true;
+                WalkTo(Pos + Away * 30f, Spec.RunSpeed * Plan.SpeedFactor, 0);
+            }
             switch (State)
             {
                 case ActorState.Idle:
@@ -117,8 +139,15 @@ namespace Rally.Actors
                     break;
                 case ActorState.Stand:
                     Speed = 0;
+                    if (rise > 0f)
+                    {
+                        // Getting up: nothing else until it is on its feet; one that rested on the verge then watches the car.
+                        rise = math.max(0f, rise - dt);
+                        if (rise == 0f && Plan.Offset > 0f) State = ActorState.Graze;
+                        break;
+                    }
                     timer -= dt;
-                    if (panic && dist > 8f) Flee();                                           // bolts from a fast car
+                    if (panic && dist > 8f && Plan.Move != ActorMove.Rest) Flee();            // bolts from a fast car (a sheep just up stays put)
                     else if (timer <= 0 || (carSpeed < 3f && dist < 20f)) WalkTo(end, Spec.WalkSpeed * Plan.SpeedFactor, 0);
                     break;
                 case ActorState.Graze:
@@ -216,6 +245,7 @@ namespace Rally.Actors
                 case ActorMove.LeapAndStand: WalkTo(Across(1f) + Away * 1.5f, TrotSpeed * Plan.SpeedFactor, 2); break;
                 case ActorMove.WalkAndStand: WalkTo(Across(Muskox ? 0f : Spec.Leaps ? -0.3f : Plan.Lane), walk, 1); break;
                 case ActorMove.Graze: WalkTo(BunchPoint(), walk * 1.3f, 3); break;
+                case ActorMove.Rest: State = ActorState.Stand; timer = Plan.StandTime; rise = GetUpTime; Speed = 0f; break;
             }
         }
 

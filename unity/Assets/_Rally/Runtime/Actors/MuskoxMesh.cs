@@ -5,116 +5,80 @@ using static Rally.Actors.AnimalMesh;
 namespace Rally.Actors
 {
     /// <summary>
-    /// The muskox (Ovibos moschatus) of Dovrefjell, built in code (~2k triangles): ~1.4 m at the shoulder (the hair hump to
-    /// ~1.5 m), a hunched profile with the head carried low, the long dark-brown hair hanging as a skirt to ~0.3 m above
-    /// the ground (a ragged hem), the light "saddle" on the back, short legs with pale lower legs showing under the skirt,
-    /// the broad horns that sweep down along the cheeks and curve up and out to the tips, joined on bulls by a heavy boss
-    /// across the forehead (cows: thinner horns, a small boss), a pale muzzle. Skinned to <see cref="AnimalRig.Muskox"/>.
+    /// The muskox (Ovibos moschatus, moskus) of Dovrefjell, built in code: ~1.4 m at the shoulder hump, a long boxy body under a skirt of guard hair
+    /// that hangs to the lower legs, a big head carried low, the horns from a boss across the forehead (broad on bulls) down the
+    /// cheeks and up at the tips. Dark brown, a pale saddle, pale lower legs and muzzle.
     /// </summary>
     public static class MuskoxMesh
     {
-        static readonly Color32 Coat = new Color32(38, 30, 25, 0), Skirt = new Color32(58, 46, 37, 0), Saddle = new Color32(176, 158, 128, 0);
-        static readonly Color32 Pale = new Color32(146, 134, 112, 0), Hoof = new Color32(30, 26, 22, 0), Muzzle = new Color32(96, 86, 76, 0);
-        static readonly Color32 HornBase = new Color32(112, 98, 80, 0), Horn = new Color32(206, 192, 166, 0), HornTip = new Color32(60, 52, 45, 0), Boss = new Color32(156, 140, 116, 0);
+        static readonly Color32 Hair = new Color32(74, 55, 41, 0), Skirt = new Color32(56, 42, 32, 0), Saddle = new Color32(142, 116, 84, 0), Mane = new Color32(88, 65, 48, 0), Pale = new Color32(168, 150, 124, 0),
+            Muzzle = new Color32(132, 116, 98, 0), Boss = new Color32(138, 122, 98, 0), Horn = new Color32(186, 172, 144, 0), Tip = new Color32(36, 30, 25, 0), Dark = new Color32(20, 16, 13, 0);
 
-        static float3 P(float x, float y, float z) => new float3(x, y, z);
-
-        public static Mesh Build(bool bull)
+        public static AnimalMesh Make(bool bull, int lod, out Painter paint)
         {
             var rig = AnimalRig.Muskox;
-            var b = new AnimalMesh { Shag = 1f };
-
-            // Body and the hair skirt in one tube: boxy, deep, the underside hanging to ~0.3 m with a ragged hem.
-            b.Loft(new[]
+            var b = new AnimalMesh(lod, 0.8f);
+            b.Loft(Part.Body, new[]
             {
-                new Ring(P(0, 0.98f, -0.90f), 0.10f, 0.12f, 0.14f),
-                new Ring(P(0, 0.96f, -0.84f), 0.30f, 0.32f, 0.52f, 0f, 0.8f),
-                new Ring(P(0, 0.96f, -0.60f), 0.42f, 0.32f, 0.63f, 0f, 0.75f),
-                new Ring(P(0, 0.98f, -0.20f), 0.45f, 0.40f, 0.66f, 0.02f, 0.7f),
-                new Ring(P(0, 1.00f, 0.20f), 0.46f, 0.43f, 0.67f, 0.08f, 0.7f),
-                new Ring(P(0, 0.98f, 0.50f), 0.42f, 0.43f, 0.63f, 0.08f, 0.75f),
-                new Ring(P(0, 0.92f, 0.72f), 0.32f, 0.32f, 0.54f, 0.02f, 0.8f),
-                new Ring(P(0, 0.88f, 0.84f), 0.14f, 0.16f, 0.2f),
-            }, 16, 3, _ => One(0), BodyColour, true, true, Hem);
-
-            // Neck, the hanging beard and the head carried low, muzzle ~0.5 m off the ground.
-            b.Shag = 0.8f;
-            b.Loft(new[]
+                new Ring(0, 0.92f, -0.92f, 0.08f, 0.10f, 0.14f), new Ring(0, 0.92f, -0.87f, 0.24f, 0.26f, 0.42f), new Ring(0, 0.93f, -0.68f, 0.35f, 0.33f, 0.58f, 0.85f), new Ring(0, 0.95f, -0.32f, 0.40f, 0.35f, 0.62f, 0.82f),
+                new Ring(0, 0.97f, 0.05f, 0.42f, 0.38f, 0.65f, 0.82f), new Ring(0, 0.98f, 0.32f, 0.40f, 0.46f, 0.66f, 0.85f), new Ring(0, 0.97f, 0.54f, 0.35f, 0.45f, 0.62f, 0.9f), new Ring(0, 0.94f, 0.72f, 0.26f, 0.33f, 0.50f), new Ring(0, 0.92f, 0.82f, 0.10f, 0.14f, 0.20f),
+            }, 18, 3, _ => One(0));
+            b.Loft(Part.Head, new[]
             {
-                new Ring(P(0, 0.98f, 0.60f), 0.30f, 0.32f, 0.44f, 0f, 0.8f),
-                new Ring(P(0, 0.92f, 0.80f), 0.24f, 0.26f, 0.40f, 0f, 0.8f),
-                new Ring(P(0, 0.86f, 0.92f), 0.18f, 0.18f, 0.28f),
-                new Ring(P(0, 0.78f, 1.02f), 0.18f, 0.17f, 0.22f),
-                new Ring(P(0, 0.67f, 1.12f), 0.16f, 0.14f, 0.17f),
-                new Ring(P(0, 0.58f, 1.20f), 0.14f, 0.12f, 0.13f),
-                new Ring(P(0, 0.53f, 1.25f), 0.1f, 0.09f, 0.09f),
-            }, 14, 3, p => Two(0, 1, (p.z - 0.62f) / 0.2f), HeadColour, false, true, Hem);
-
-            // Boss across the forehead and the horns: down along the cheeks, then up and out.
-            b.Shag = 0f;
-            float boss = bull ? 1f : 0.55f;
-            b.Loft(new[] { new Ring(P(-0.17f * boss, 1.04f, 0.95f), 0.05f * boss, 0.03f * boss, 0.02f), new Ring(P(0, 1.06f + 0.02f * boss, 0.95f), 0.09f * boss, 0.05f * boss, 0.03f), new Ring(P(0.17f * boss, 1.04f, 0.95f), 0.05f * boss, 0.03f * boss, 0.02f) },
-                8, 3, _ => One(1), (p, s) => Vary(Boss, p, 0.05f));
-            float th = bull ? 1f : 0.6f;
+                new Ring(0, 1.00f, 0.52f, 0.27f, 0.34f, 0.48f), new Ring(0, 0.98f, 0.70f, 0.235f, 0.26f, 0.46f), new Ring(0, 0.95f, 0.84f, 0.185f, 0.18f, 0.36f), new Ring(0, 0.91f, 0.94f, 0.155f, 0.135f, 0.26f),
+                new Ring(0, 0.83f, 1.02f, 0.13f, 0.11f, 0.19f), new Ring(0, 0.72f, 1.10f, 0.105f, 0.095f, 0.14f), new Ring(0, 0.62f, 1.18f, 0.098f, 0.09f, 0.11f), new Ring(0, 0.55f, 1.24f, 0.092f, 0.08f, 0.08f), new Ring(0, 0.515f, 1.275f, 0.05f, 0.045f, 0.045f),
+            }, 14, 3, p => p.z < 0.84f ? Two(0, 1, (p.z - 0.58f) / 0.16f) : Two(1, AnimalRig.Head, (p.z - 0.85f) / 0.08f), 0.24f, capStart: false);
+            b.Bulge(new float3(0f, 1.42f, 0.42f), new float3(0.2f, 0.12f, 0.22f), 0.035f);                       // the hump
+            b.Bulge(new float3(0.3f, 1.1f, 0.42f), new float3(0.2f, 0.25f, 0.2f), 0.02f);
+            b.Bulge(new float3(0.28f, 1.05f, -0.62f), new float3(0.2f, 0.25f, 0.2f), 0.02f);
+            b.Bulge(new float3(0.05f, 0.60f, 1.255f), new float3(0.025f, 0.022f, 0.025f), -0.012f);
+            b.Eye(AnimalRig.Head, new float3(0.115f, 0.86f, 1.045f), 0.018f);
             for (int e = 0; e < 2; e++)
             {
                 float s = e == 0 ? -1f : 1f;
-                b.Loft(new[]
-                {
-                    new Ring(P(s * 0.12f, 1.05f, 0.95f), 0.075f * th, 0.06f * th, 0.06f * th),
-                    new Ring(P(s * 0.22f, 1.00f, 0.96f), 0.07f * th, 0.055f * th, 0.055f * th),
-                    new Ring(P(s * 0.28f, 0.88f, 0.98f), 0.06f * th, 0.05f * th, 0.05f * th),
-                    new Ring(P(s * 0.29f, 0.74f, 1.02f), 0.05f * th, 0.042f * th, 0.042f * th),
-                    new Ring(P(s * 0.34f, 0.70f, 1.10f), 0.04f * th, 0.035f * th, 0.035f * th),
-                    new Ring(P(s * 0.41f, 0.76f, 1.13f), 0.03f * th, 0.027f * th, 0.027f * th),
-                    new Ring(P(s * 0.45f, 0.85f, 1.11f), 0.012f, 0.012f, 0.012f),
-                }, 8, 2, _ => One(1), HornColour, false, true);
+                b.Ear(10 + e, new float3(s * 0.16f, 0.95f, 0.90f), new float3(s * 0.26f, 0.93f, 0.82f), new float3(s * 0.4f, 0f, 0.9f), 0.07f, 0.5f, 0.7f);
             }
-
-            // Short legs; only the pale lower legs show under the skirt.
-            b.Shag = 0.15f;
-            for (int leg = 0; leg < 4; leg++)
+            AnimalLooks.Hooves(b, rig, new AnimalLooks.Limb { Cannon = 0.034f, ForeW = 0.10f, ForeD = 0.14f, ForeUp = 0.1f, HindW = 0.12f, HindD = 0.17f, HindUp = 0.1f, Join = 0f }, 1.15f, 0.8f);
+            float th = bull ? 1f : 0.62f;
+            for (int e = 0; e < 2; e++)
             {
-                float3 hip = rig.HipPivot[leg];
-                float x = hip.x, z = hip.z, kh = rig.KneeHeight;
-                var keys = new[]
+                float s = e == 0 ? -1f : 1f;
+                // The boss is the flattened root of each horn, meeting over the forehead; the horn hugs the cheek and hooks up.
+                b.Loft(Part.Horn, new[]
                 {
-                    new Ring(P(x, hip.y + 0.15f, z), 0.12f, 0.14f, 0.14f), new Ring(P(x, 0.6f, z), 0.09f, 0.11f, 0.11f),
-                    new Ring(P(x, 0.46f, z), 0.07f, 0.08f, 0.08f), new Ring(P(x, kh, z), 0.06f, 0.065f, 0.065f),
-                    new Ring(P(x, kh - 0.08f, z), 0.045f, 0.05f, 0.05f), new Ring(P(x, 0.14f, z + 0.005f), 0.045f, 0.05f, 0.048f),
-                    new Ring(P(x, 0.08f, z + 0.01f), 0.06f, 0.075f, 0.06f), new Ring(P(x, 0f, z + 0.015f), 0.07f, 0.09f, 0.065f),
-                };
-                int up = 2 + leg, lo = 6 + leg;
-                b.Loft(keys, 8, 2, p => p.y > kh + 0.05f ? Two(0, up, (hip.y + 0.12f - p.y) / 0.2f) : Two(up, lo, (kh + 0.05f - p.y) / 0.1f),
-                    (p, s) => p.y < 0.095f ? Hoof : Vary(p.y > 0.4f ? Coat : Pale, p, 0.05f), false, true);
+                    new Ring(new float3(s * (bull ? 0.012f : 0.06f), 1.045f, 0.955f), 0.075f * th) , new Ring(new float3(s * 0.09f, 1.06f, 0.96f), 0.082f * th), new Ring(new float3(s * 0.18f, 1.02f, 0.97f), 0.068f * th),
+                    new Ring(new float3(s * 0.235f, 0.91f, 0.99f), 0.054f * th), new Ring(new float3(s * 0.25f, 0.79f, 1.02f), 0.044f * th), new Ring(new float3(s * 0.29f, 0.715f, 1.08f), 0.035f * th),
+                    new Ring(new float3(s * 0.36f, 0.725f, 1.13f), 0.026f * th), new Ring(new float3(s * 0.41f, 0.80f, 1.14f), 0.016f * th), new Ring(new float3(s * 0.43f, 0.87f, 1.12f), 0.005f),
+                }, 9, 2, _ => One(AnimalRig.Head), round: true);
             }
-            return b.Finish(bull ? "Muskox (bull)" : "Muskox (cow)", rig);
-        }
-
-        /// <summary>The ragged hem of the hair: the lowest vertices hang a little lower or higher, by position.</summary>
-        static float3 Hem(float3 p, float s)
-        {
-            if (s > -0.6f) return p;
-            float h = math.frac(math.sin(p.z * 91.7f + p.x * 47.3f) * 43758.5453f);
-            return p + new float3(0f, -0.06f * h * (-s - 0.6f) / 0.4f, 0f);
-        }
-
-        static Color32 BodyColour(float3 p, float s)
-        {
-            var col = s < 0f ? Mix(Coat, Skirt, -s) : Coat;
-            // The saddle: a light patch over the back between the shoulders and the hips.
-            float edge = math.saturate((p.z + 0.45f) / 0.15f) * math.saturate((0.30f - p.z) / 0.15f);
-            col = Mix(col, Saddle, math.saturate((s - 0.6f) / 0.3f) * edge);
-            return Vary(col, p, 0.1f);
-        }
-
-        static Color32 HeadColour(float3 p, float s) => Vary(Mix(Coat, Muzzle, (p.z - 1.13f) / 0.1f), p, 0.08f);
-
-        static Color32 HornColour(float3 p, float s)
-        {
-            float u = math.saturate((math.abs(p.x) - 0.12f) / 0.35f);
-            var col = u < 0.15f ? Mix(HornBase, Horn, u / 0.15f) : u > 0.8f ? Mix(Horn, HornTip, (u - 0.8f) / 0.2f) : Horn;
-            return Vary(col, p, 0.04f);
+            paint = (in Spot at) =>
+            {
+                if (AnimalLooks.Common(at, out var c)) return c;
+                float3 p = at.P, side = new float3(math.abs(p.x), p.y, p.z);
+                if (at.Part == Part.Horn)
+                {
+                    var h = Mix(Boss, Horn, at.U / 0.35f); h = Mix(h, Tip, Step(0.72f, 0.92f, at.U));
+                    return new Coat { C = Vary(h, p, 0.05f), Shag = 0.1f * (1f - at.U) };
+                }
+                if (at.Part == Part.EarInside) return new Coat { C = Vary(Mane, p, 0.08f), Shag = 0.6f };
+                var col = Mix(Hair, Skirt, Step(0.85f, 0.45f, p.y));
+                float shag = 1f;
+                if (at.Part == Part.Body)
+                {
+                    col = Mix(col, Mane, Step(0.15f, 0.45f, p.z) * Step(0.0f, 0.6f, at.N.y) * 0.7f);
+                    col = Mix(col, Saddle, Step(0.45f, 0.85f, at.N.y) * Step(-0.62f, -0.35f, p.z) * Step(0.24f, 0.02f, p.z));
+                }
+                if (at.Part == Part.Leg) { col = Mix(Skirt, Pale, Step(0.44f, 0.34f, p.y)); shag = 0.25f; }
+                if (at.Part == Part.Head)
+                {
+                    col = Mix(Mane, Hair, Step(0.6f, 0.95f, p.z));
+                    col = Mix(col, Muzzle, Step(1.16f, 1.25f, p.z) * 0.9f);
+                    col = Mix(col, Dark, Near(side, new float3(0.05f, 0.60f, 1.255f), 0.028f) + Near(side, new float3(0.125f, 0.86f, 1.045f), 0.035f) * 0.6f);
+                    shag = 0.9f - 0.65f * Step(1.0f, 1.15f, p.z);
+                }
+                return new Coat { C = Vary(col, p, 0.07f), Shag = shag };
+            };
+            return b;
         }
     }
 }

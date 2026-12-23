@@ -179,6 +179,9 @@ namespace Rally.Actors
         public static string PlaceName(double lat, double lon) => Data?.NameAt("places", lat, lon);
         public static string DistrictName(double lat, double lon) => Data?.NameAt("districts", lat, lon);
 
+        /// <summary>In a town, village or city district of the bundle's layers (false without them).</summary>
+        public static bool InTown(double lat, double lon) => Data != null && (Data.Contains("places", lat, lon) || Data.Contains("districts", lat, lon));
+
         /// <summary>
         /// The protected area at (lat, lon): the bundle's <c>protected</c> layer (Miljødirektoratet's Naturvernområder by class,
         /// bake/bake_wildlife.py); <see cref="ReserveKind.None"/> outside one or without the layer (an older bundle: no boost).

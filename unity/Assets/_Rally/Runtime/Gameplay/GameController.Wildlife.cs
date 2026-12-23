@@ -17,13 +17,15 @@ namespace Rally.Gameplay
     /// driving into a body lying on the road, and the <c>&amp;moose</c> / <c>&amp;muskox</c> / <c>&amp;reindeer</c> / <c>&amp;bear</c> /
     /// <c>&amp;wolf</c> debug links that put animals standing in the road near the start so a hit can be checked. Also the
     /// reindeer, bears and wolves of their areas (owner 2026-12-11, Actors/WildlifeRules), planned from the route and the game time,
-    /// more of them in protected areas and moose of their own there (owner 2026-12-21, Core/NatureReserve).
+    /// more of them in protected areas and moose of their own there (owner 2026-12-21, Core/NatureReserve); sheep, lynx and red foxes
+    /// (owner 2026-12-23: "The mammals would be nice to include"). How many live at once and what the small ones cost: <see cref="LimitAnimals"/>.
     /// </summary>
     public sealed partial class GameController
     {
         AnimalBlood blood;
-        bool debugMoose, debugMuskox, debugReindeer, debugBear, debugWolf, debugRedDeer, debugRoeDeer, forceRudolph;
+        bool debugMoose, debugMuskox, debugReindeer, debugBear, debugWolf, debugRedDeer, debugRoeDeer, debugSheep, debugLynx, debugFox, forceRudolph;
         Task wildlifeAreasLoad;
+        float nextAnimalDate;
 
         /// <summary>
         /// The bundle's official wildlife areas (data/wildlife/areas.gtwa) into <see cref="WildlifeAreas.Data"/>, once, before the first
@@ -98,7 +100,8 @@ namespace Rally.Gameplay
         /// Boot: <c>&amp;moose</c> three moose standing in the road at 250, 650 and 1050 m; <c>&amp;muskox</c> a bull in the road beside
         /// a grazing herd; <c>&amp;reindeer</c> a herd of eight standing in the road; <c>&amp;bear</c> a bear in the road;
         /// <c>&amp;wolf</c> a pair of wolves in the road (from 120 m, 400 m apart, after any moose / muskox); <c>&amp;reddeer</c> four red deer,
-        /// <c>&amp;roedeer</c> two roe deer in the road (2026-12-21); <c>&amp;rudolph</c> every
+        /// <c>&amp;roedeer</c> two roe deer in the road (2026-12-21); <c>&amp;sheep</c> a flock of five lying in the road (they get up when the car is 30 m off),
+        /// <c>&amp;lynx</c>, <c>&amp;fox</c> one standing in the road (2026-12-23); <c>&amp;rudolph</c> every
         /// reindeer with the red nose (and the herd if none asked).
         /// </summary>
         void WildlifeFromLink(string query)
@@ -111,6 +114,47 @@ namespace Rally.Gameplay
             debugWolf = HasFlag(query, "wolf");
             debugRedDeer = HasFlag(query, "reddeer");
             debugRoeDeer = HasFlag(query, "roedeer");
+            debugSheep = HasFlag(query, "sheep");
+            debugLynx = HasFlag(query, "lynx");
+            debugFox = HasFlag(query, "fox");
+        }
+
+        /// <summary>
+        /// Animals by the device and the QUALITY ladder, read every frame: at most 32 alive at once, 16 on the phone budget /
+        /// NEAR detail range (GameController.PhoneBudget.cs), three quarters of either once QUALITY halves the birds; from then on, and on the phone
+        /// budget always, lynx and foxes are drawn nearer only, the small animals have shadows close by only and no animal gets its near mesh (AnimalView.Lite).
+        /// </summary>
+        void LimitAnimals()
+        {
+            bool phone = world.Scheduler.Budget < 1f;
+            float share = QualityLadder.AnimalShare(QualityLadder.Current);
+            actors.MaxLive = ActorManager.LiveCap(phone, share);
+            AnimalView.Lite = phone || share < 1f;
+            if (Sky != null && Time.time >= nextAnimalDate) { nextAnimalDate = Time.time + 1f; AnimalView.Date = OsloTime.ToLocal(Sky.Utc); }   // the season's coat and antlers
+        }
+
+        /// <summary>
+        /// A sheep, lynx or fox only on open ground: not at a bridge (its verge is in the air), and dry and outside every house where it
+        /// waits and, if it crosses, where it goes.
+        /// </summary>
+        bool OpenGround(in SpawnPlan p, in RoadPoint road)
+        {
+            if (world.Roads != null && world.Roads.Nearest(FloatingOrigin.ToUtm(road.Xz), 8, World.RoadLayer.Deck, out _)) return false;
+            bool Free(float2 xz)
+            {
+                if (world.WaterAt(xz).Depth > 0.05f) return false;
+                var u = FloatingOrigin.ToUtm(xz);
+                var houses = world.BuildingsAt(u);
+                if (houses == null) return true;
+                foreach (var b in houses.Boxes)
+                {
+                    var d = (float2)(new double2(u.E, u.N) - b.Centre);
+                    float2 along = CarSim.Forward(b.Yaw);
+                    if (math.abs(math.dot(d, along)) < b.HalfLength + 0.5f && math.abs(d.x * along.y - d.y * along.x) < b.HalfWidth + 0.5f) return false;
+                }
+                return true;
+            }
+            return Free(CrossingActor.WaitsAt(p, road)) && (p.Move == ActorMove.Graze || Free(CrossingActor.CrossesTo(ActorSpec.For(p.Kind), p, road)));
         }
 
         /// <summary>
@@ -120,9 +164,8 @@ namespace Rally.Gameplay
         /// </summary>
         void PlanWildlife(ulong seed, int sector, float s0, float s1, Func<float, RoutePose> at, Action<List<SpawnPlan>> add)
         {
-            // Never in a tunnel (stages and free drive alike).
-            actors.Accept = (p, road) => !world.TunnelAt(road.Xz, out _);
-            actors.MaxLive = world.Scheduler.Budget < 1f ? 20 : 40;   // the phone budget / NEAR detail range keeps fewer animals alive
+            // Never in a tunnel (stages and free drive alike); sheep, lynx and foxes not at a bridge, in water or in a house either.
+            actors.Accept = (p, road) => !world.TunnelAt(road.Xz, out _) && (!ActorSpec.For(p.Kind).Shy || OpenGround(p, road));
             WildSite SiteAt(float s) => WildSiteOf(at(s));
             var start = SiteAt(s0);
             var utc = Sky != null ? Sky.Utc : DateTime.UtcNow;
@@ -130,26 +173,29 @@ namespace Rally.Gameplay
             var plans = WildlifeRules.Plan(seed, sector, s0, s1, SiteAt, when, ActorDensity);
             if (plans.Count == 0) return;
             add(plans);
-            int reindeer = 0, herds = 0, bears = 0, wolves = 0, noses = 0, moose = 0, red = 0, roe = 0, deerGroups = 0, grazing = 0;
+            int reindeer = 0, herds = 0, bears = 0, wolves = 0, noses = 0, moose = 0, red = 0, roe = 0, deerGroups = 0, grazing = 0, sheep = 0, flocks = 0, lynx = 0, foxes = 0;
             foreach (var p in plans)
             {
                 if (p.Kind == ActorKind.Reindeer) { reindeer++; if (p.Member == 0) herds++; if (p.RedNose) noses++; }
                 else if (p.Kind == ActorKind.Bear) bears++;
                 else if (p.Kind == ActorKind.Wolf) wolves++;
                 else if (p.Kind == ActorKind.Moose) moose++;
+                else if (p.Kind == ActorKind.Sheep) { sheep++; if (p.Member == 0) flocks++; }
+                else if (p.Kind == ActorKind.Lynx) lynx++;
+                else if (p.Kind == ActorKind.Fox) foxes++;
                 else if (p.Kind == ActorKind.RedDeer || p.Kind == ActorKind.RoeDeer)
                 {
                     if (p.Kind == ActorKind.RedDeer) red++; else roe++;
                     if (p.Member == 0) { deerGroups++; if (p.Move == ActorMove.Graze) grazing++; }
                 }
             }
-            RallyLog.Info($"actors: {reindeer} reindeer in {herds} herds{(noses > 0 ? $" ({noses} with a red nose)" : "")}, {bears} bears, {wolves} wolves{(moose > 0 ? $", {moose} moose in protected areas" : "")}, {red} red deer and {roe} roe deer in {deerGroups} groups ({grazing} grazing in view) planned in sector {sector} ({(s1 - s0) / 1000f:0.0} km) ({when.Local:yyyy-MM-dd HH:mm}, {WildlifeRules.LightOf(when.SunDeg).ToString().ToLowerInvariant()}, {WildlifeAreas.Source} areas)");
+            RallyLog.Info($"actors: {reindeer} reindeer in {herds} herds{(noses > 0 ? $" ({noses} with a red nose)" : "")}, {bears} bears, {wolves} wolves{(moose > 0 ? $", {moose} moose in protected areas" : "")}, {red} red deer and {roe} roe deer in {deerGroups} groups ({grazing} grazing in view), {sheep} sheep in {flocks} flocks, {lynx} lynx, {foxes} foxes planned in sector {sector} ({(s1 - s0) / 1000f:0.0} km) ({when.Local:yyyy-MM-dd HH:mm}, {WildlifeRules.LightOf(when.SunDeg).ToString().ToLowerInvariant()}, {WildlifeAreas.Source} areas)");
         }
 
         static WildSite WildSiteOf(RoutePose p)
         {
             var ll = Proj.ToLatLon(FloatingOrigin.ToUtm(p.XZ));
-            return new WildSite(ll.Lat, ll.Lon, p.Y, WildlifeAreas.Reserve(ll.Lat, ll.Lon));
+            return new WildSite(ll.Lat, ll.Lon, p.Y, WildlifeAreas.Reserve(ll.Lat, ll.Lon), WildlifeAreas.InTown(ll.Lat, ll.Lon));
         }
 
         static bool HasFlag(string query, string name)
@@ -171,7 +217,7 @@ namespace Rally.Gameplay
             RallyLog.Info($"actors: debug link, {plans.Count} animals standing in the road from {from:0} m");
         }
 
-        bool DebugAnimals => debugMoose || debugMuskox || debugReindeer || debugBear || debugWolf || debugRedDeer || debugRoeDeer;
+        bool DebugAnimals => debugMoose || debugMuskox || debugReindeer || debugBear || debugWolf || debugRedDeer || debugRoeDeer || debugSheep || debugLynx || debugFox;
 
         /// <summary>
         /// The debug link's animals along a road <paramref name="roadAt"/> (a stage, or free drive's road ahead of the start), up to
@@ -224,6 +270,20 @@ namespace Rally.Gameplay
             if (debugWolf) Group(ActorKind.Wolf, 2, 3f);
             if (debugRedDeer) Group(ActorKind.RedDeer, 4, 3f);
             if (debugRoeDeer) Group(ActorKind.RoeDeer, 2, 2f);
+            if (debugSheep)
+            {
+                // A flock resting on the road: they lie there until the car is 30 m off, get up and stand (the hazard to slow for).
+                int flock = plans.Count;
+                Group(ActorKind.Sheep, 5, 2f);
+                for (int i = flock; i < plans.Count; i++)
+                {
+                    var p = plans[i];
+                    p.Move = ActorMove.Rest; p.Offset = 0f; p.SpeedFactor = 1f; p.Trigger = 30f; p.StandTime = 10f; p.Delay = 0.3f * p.Member; p.Bull = p.Member != 2;
+                    plans[i] = p;
+                }
+            }
+            if (debugLynx) Group(ActorKind.Lynx, 1, 0f);
+            if (debugFox) Group(ActorKind.Fox, 1, 0f);
             from = debugMoose ? 250f : debugMuskox ? sm : first;
             return plans;
         }

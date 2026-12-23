@@ -1843,6 +1843,7 @@ namespace Rally.Gameplay
             if (!s.OnRoad && !(capOn && governor.RoadAhead <= 0f)) flow.AddOffroad(s.Speed * dt);   // rolling over road not drawn yet is not off the road   // penalty seconds per km off the road (GameFlow)
 
             UpdateFreeWildlife(s.Pos, s.Yaw);   // GameController.FreeDrive.cs: the road sectors around a free-driving car
+            LimitAnimals();      // GameController.Wildlife.cs: by the device and QUALITY
             actors.Update(dt, carS, s.Pos.xz, s.Speed, CarSim.CarRadius, s.Vel, CarSim.Forward(s.Yaw));
             CheckRedLights(s.Pos.xz, s.Speed);
             CheckEntries(s.Pos);   // GameController.Wildlife.cs: the place's, district's and protected area's name on entry

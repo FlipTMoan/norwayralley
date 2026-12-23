@@ -27,6 +27,7 @@ Usage:  python3 -I bake/bake_global.py [--raw ~/rally-bake/raw] [--work ~/rally-
         python3 -I bake/bake_global.py --fine-only [--out …]     (after bake_fine.py: the group fine in an existing manifest)
         python3 -I bake/bake_global.py --cover-only [--out …]    (after bake_cover.py: the group cover in an existing manifest)
         python3 -I bake/bake_global.py --houses-only [--out …]   (after bake_houses.py: the layer osmh of the group osm)
+        python3 -I bake/bake_global.py --slim-only [--out …]     (slim_bundle.py calls this itself at its end)
 """
 import argparse, glob, gzip, json, os, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -220,6 +221,41 @@ def houses_only(out):
     write_manifest(out, m)
 
 
+def slim_only(out):
+    """
+    After slim_bundle.py: the cells left in nvdb, osm and roads, the layers and dictionaries without the NVDB types it drops, "slim", the
+    stamps and manifest.bin; nothing else changes. A cell with nothing left has no file and goes from its group's list; it stays (or
+    comes) on the covered list, so the games answer it empty instead of asking NVDB or Overpass.
+    """
+    import slim_bundle
+    m = json.load(open(os.path.join(out, "manifest.json"), encoding="utf-8"))
+    covered = set(m["covered"])
+    for group in slim_bundle.GROUPS:
+        g = m["groups"][group]
+        files = {os.path.basename(f)[:-5] for f in glob.glob(os.path.join(out, group, "*.gtnd"))}
+        gone = [c for c in g["cells"] if c not in files]
+        m["covered"] += [c for c in gone if c not in covered]
+        covered.update(gone)
+        g["cells"] = [c for c in g["cells"] if c in files]
+        g["layers"] = [l for l in g["layers"] if l not in slim_bundle.DROPPED_LAYERS]
+        print(f"{group}: {len(g['cells'])} cells, {len(gone)} with nothing left")
+    for name in slim_bundle.DROPPED_LAYERS - {f"nvdb{t}" for t in GLOBAL_TYPES}:   # 343 stays in global.gtnd: its dictionary and source too
+        m["sources"].pop(name, None)
+        if os.path.exists(os.path.join(out, "dict", name + ".json")):
+            os.unlink(os.path.join(out, "dict", name + ".json"))
+    for name, tags in slim_bundle.DROPPED_TAGS.items():
+        path = os.path.join(out, "dict", name + ".json")
+        d = json.load(open(path, encoding="utf-8")) if os.path.exists(path) else {}
+        if tags & d.keys():
+            os.unlink(path)
+            with open(path, "w", encoding="utf-8") as f:
+                json.dump({k: v for k, v in d.items() if k not in tags}, f, ensure_ascii=False, separators=(",", ":"))
+    m["slim"] = slim_bundle.marker()
+    m["dicts"] = write_tables(out, m["groups"])
+    m["stamps"] = stamps(out)
+    write_manifest(out, m)
+
+
 def manifest(raw, out):
     groups = {}
     for group in ("nvdb", "osm", "roads", "poi", "shop"):   # poi: bake_poi.py (2026-12-14), OSM scenery points and lines; shop: bake_shops.py (2026-12-21)
@@ -284,6 +320,7 @@ def main():
     ap.add_argument("--fine-only", action="store_true")
     ap.add_argument("--cover-only", action="store_true")
     ap.add_argument("--houses-only", action="store_true")
+    ap.add_argument("--slim-only", action="store_true")
     a = ap.parse_args()
     if a.fine_only:
         fine_only(a.out)
@@ -293,6 +330,9 @@ def main():
         return
     if a.houses_only:
         houses_only(a.out)
+        return
+    if a.slim_only:
+        slim_only(a.out)
         return
     if a.tables_only:
         tables_only(a.out)

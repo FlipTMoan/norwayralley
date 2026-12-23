@@ -13,6 +13,7 @@ namespace Rally.Actors
         LeapAndStand,   // a moose trots to the edge, leaps into the road and stands there
         WalkAndStand,   // walks into the road and stands there (a muskox bull: in the middle, facing the car)
         Graze,          // a muskox herd grazing by the road: bunches up and faces the car
+        Rest,           // lies on the road or the verge (sheep) and gets up as the car comes: on the road it stands, then walks off
     }
 
     /// <summary>One planned animal: where along the stage it waits, on which side, how far off, and what it will do.</summary>

@@ -248,12 +248,15 @@ def decode_layer(raw, gdicts=None):
     return header, objs
 
 
-def write_cell(path, layers):
-    """layers: [(name, raw bytes)] → a cell file (each layer deflate-raw, level 9)."""
-    blocks = []
-    for name, raw in layers:
-        c = zlib.compressobj(9, zlib.DEFLATED, -15, 9)
-        blocks.append((name.encode(), raw, c.compress(raw) + c.flush()))
+def deflate(raw):
+    """Deflate-raw (zlib level 9) of a layer's bytes."""
+    c = zlib.compressobj(9, zlib.DEFLATED, -15, 9)
+    return c.compress(raw) + c.flush()
+
+
+def write_cell(path, layers, pack=deflate):
+    """layers: [(name, raw bytes)] → a cell file. pack: the deflate-raw packer (slim_bundle.py uses libdeflate's, 2 % smaller)."""
+    blocks = [(name.encode(), raw, pack(raw)) for name, raw in layers]
     out = bytearray(MAGIC + struct.pack("<HH", VERSION, len(blocks)))
     for name, raw, packed in blocks:
         out += struct.pack("<B", len(name)) + name + struct.pack("<II", len(raw), len(packed))

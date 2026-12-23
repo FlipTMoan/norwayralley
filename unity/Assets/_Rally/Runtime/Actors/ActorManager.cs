@@ -31,10 +31,15 @@ namespace Rally.Actors
     {
         public const float SpawnAhead = 350f;
         /// <summary>
-        /// At most this many animals live at once (2026-12-21: deer grazing beside the road made animals common); a plan that comes
-        /// up while the cap is full is dropped. GameController sets a lower cap on the phone budget / NEAR detail range.
+        /// At most this many animals (bodies included) live at once (2026-12-21: deer grazing beside the road made animals common); a
+        /// plan that comes up while the cap is full is dropped. Each is a skinned renderer and a dozen bones: GameController.LimitAnimals
+        /// sets it by the device and the QUALITY ladder (<see cref="LiveCap"/>).
         /// </summary>
-        public int MaxLive = 40;
+        public int MaxLive = DefaultMaxLive;
+        /// <summary>The cap on a full machine and on the phone budget / NEAR detail range (40 and 20 until 2026-12-23).</summary>
+        public const int DefaultMaxLive = 32, PhoneMaxLive = 16;
+        /// <summary>The cap for a device at a QUALITY step's <paramref name="share"/> (QualityLadder.AnimalShare). Pure, for tests.</summary>
+        public static int LiveCap(bool phone, float share) => (int)math.ceil((phone ? PhoneMaxLive : DefaultMaxLive) * share);
         /// <summary>Plans dropped at the cap (log).</summary>
         public int DroppedAtCap { get; private set; }
         public const float DespawnBehind = 80f;
@@ -74,7 +79,8 @@ namespace Rally.Actors
         public void AddPlans(IEnumerable<SpawnPlan> plans)
         {
             pending.AddRange(plans);
-            pending.Sort((a, b) => a.S.CompareTo(b.S));
+            // By distance, a herd by member: under the cap every player drops the same members.
+            pending.Sort((a, b) => a.S != b.S ? a.S.CompareTo(b.S) : a.Kind != b.Kind ? a.Kind.CompareTo(b.Kind) : a.Member.CompareTo(b.Member));
         }
 
         /// <summary>

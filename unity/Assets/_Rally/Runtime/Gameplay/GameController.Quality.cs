@@ -85,7 +85,7 @@ namespace Rally.Gameplay
             {
                 case QualityChoice.Auto: return $"all on, then one feature off at a time while driving runs under ~28 fps · now {QualityLadder.OffList(QualityLadder.Current)}";
                 case QualityChoice.High: return "everything on";
-                case QualityChoice.Medium: return "no ambient occlusion, water reflection or snow detail, shadows to 80 m, half the traffic and birds, FXAA";
+                case QualityChoice.Medium: return "no ambient occlusion, water reflection or snow detail, shadows to 80 m, half the traffic and birds, fewer animals at once, FXAA";
                 default: return "also lighter vegetation, traffic only within 300 m, 70 % resolution, no shadows: for slow machines and phones";
             }
         }

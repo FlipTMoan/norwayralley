@@ -12,7 +12,9 @@ namespace Rally.Actors
         public float Height;
         /// <summary>The protected area there (WildlifeAreas.Reserve), none by default.</summary>
         public ReserveKind Reserve;
-        public WildSite(double lat, double lon, float height, ReserveKind reserve = ReserveKind.None) { Lat = lat; Lon = lon; Height = height; Reserve = reserve; }
+        /// <summary>In a town, village or city district (WildlifeAreas.PlaceName / DistrictName): no loose sheep, no lynx.</summary>
+        public bool Town;
+        public WildSite(double lat, double lon, float height, ReserveKind reserve = ReserveKind.None, bool town = false) { Lat = lat; Lon = lon; Height = height; Reserve = reserve; Town = town; }
     }
 
     /// <summary>When the sector is planned: the local (Norwegian) date and time, the sun's apparent elevation at the place, and <c>&amp;rudolph</c>.</summary>
@@ -33,7 +35,8 @@ namespace Rally.Actors
     /// (<see cref="WildlifeAreas"/>) × the season × the light × the height (wild reindeer) gives encounters per 100 km;
     /// <see cref="Plan"/> places them along a sector deterministically. Only the distribution counts, not the road: a town street or a
     /// motorway inside an area sees them as often as a forest road (owner 2026-12-11: "Animals should stray where they are distributed
-    /// independent of roads"). The rates are per 100 km of road at the default animal density 2.
+    /// independent of roads"). The rates are per 100 km of road at the default animal density 2. Since 2026-12-23 also sheep on the
+    /// summer fjell, lynx and red foxes (tasks/plan_20261217_more_mammals.md).
     /// </summary>
     public static class WildlifeRules
     {
@@ -63,6 +66,60 @@ namespace Rally.Actors
         public const float DefaultDensity = 2f;              // GameController.ActorDensity's default
 
         public const float ReindeerMinGap = 400f, BearMinGap = 3000f, WolfMinGap = 3000f, ReserveMooseMinGap = 600f;
+
+        // Sheep, lynx, red fox (2026-12-23, tasks/plan_20261217_more_mammals.md), per 100 km at factor 1. A sheep encounter is a small flock.
+        public const float SheepFjellPer100Km = 4f;          // on the fjell in summer: a flock every ~25 km, often on the road
+        public const float SheepLowlandShare = 0.2f;         // valley and lowland roads: fenced fields, fewer loose sheep
+        public const float SheepFinnmarkShare = 0.3f;        // reindeer country: few sheep
+        public const float LynxPer100Km = 0.008f;            // in the forest everywhere, the shyest of all: rarer than a bear or a wolf where those live
+        public const float FoxPer100Km = 1.5f;               // everywhere (×1.5 at dusk and at night: ~2.2, about 3 a 2-hour drive)
+        public const float SheepMinGap = 1500f, LynxMinGap = 5000f, FoxMinGap = 800f;
+        /// <summary>A flock lies on, or walks into, the carriageway only where a driver sees it from this far, both ways (<see cref="InSight"/>).</summary>
+        public const float SheepSightM = 100f;
+
+        /// <summary>
+        /// Sheep graze the outfields (utmark) from about 1 June (the release, sleppet) to mid-September, when they are gathered home
+        /// (sanking); none are out from 16 September to the end of May.
+        /// </summary>
+        public static bool SheepOut(DateTime local) => local.Month >= 6 && (local.Month < 9 || (local.Month == 9 && local.Day <= 15));
+
+        /// <summary>
+        /// The share of the fjell rate by height: full on the open fjell and the summer pastures (from 250 m under the tree line), down
+        /// to <see cref="SheepLowlandShare"/> 550 m under it (valley roads between fenced fields).
+        /// </summary>
+        public static float SheepHeight(float metres, double lat) => math.lerp(SheepLowlandShare, 1f, math.saturate((metres - (TreeLine(lat) - 550f)) / 300f));
+
+        /// <summary>Below the tree line (the forest): 1, fading to <paramref name="above"/> over 200 m round it.</summary>
+        public static float Forest(float metres, double lat, float above) => math.lerp(1f, above, math.saturate((metres - (TreeLine(lat) - 100f)) / 200f));
+
+        /// <summary>
+        /// Whether a driver sees something 0.4 m high on the road at <paramref name="s"/> from <see cref="SheepSightM"/> m before it, from
+        /// either side, by the road's own line alone: no bend whose arc leaves the straight view by more than 6 m (a radius of ~200 m)
+        /// and no crest above the line from the driver's eye (1.2 m). About 100 km/h to a stop on dry asphalt.
+        /// </summary>
+        public static bool InSight(Func<float, WildSite> siteAt, float s, float from, float to)
+        {
+            const float step = 20f;
+            var target = siteAt(s);
+            double kx = 111320.0 * math.cos(math.radians(target.Lat)), ky = 111320.0;
+            float2 Flat(in WildSite p) => new float2((float)((p.Lon - target.Lon) * kx), (float)((p.Lat - target.Lat) * ky));
+            for (int dir = -1; dir <= 1; dir += 2)
+            {
+                float reach = math.min(SheepSightM, dir < 0 ? s - from : to - s);
+                if (reach < step * 2f) continue;
+                var eye = siteAt(s + dir * reach);
+                float2 view = Flat(eye);
+                float len = math.max(1f, math.length(view));
+                for (float d = step; d < reach; d += step)
+                {
+                    var p = siteAt(s + dir * d);
+                    float2 q = Flat(p);
+                    if (math.abs(q.x * view.y - q.y * view.x) / len > 6f) return false;
+                    if (p.Height > math.lerp(target.Height + 0.4f, eye.Height + 1.2f, d / reach)) return false;
+                }
+            }
+            return true;
+        }
 
         // ---- season -------------------------------------------------------------------------------------------------
 
@@ -110,13 +167,16 @@ namespace Rally.Actors
 
         /// <summary>
         /// Reindeer: about as likely at any hour (0.7 at night, 1.2 at dusk and dawn). Bears: mostly at dusk and dawn (1.5), less
-        /// by day (0.5). Wolves: dusk, dawn (1.5) and night (1.2), seldom by day (0.3).
+        /// by day (0.5). Wolves: dusk, dawn (1.5) and night (1.2), seldom by day (0.3); lynx the same. Foxes: dusk and night (1.5),
+        /// seldom by day (0.25). Sheep: 1 at any hour (they lie on the warm asphalt in the evening).
         /// </summary>
         public static float LightFactor(ActorKind kind, DayLight light) => kind switch
         {
             ActorKind.Reindeer => light == DayLight.Day ? 1f : light == DayLight.Twilight ? 1.2f : 0.7f,
             ActorKind.Bear => light == DayLight.Day ? 0.5f : light == DayLight.Twilight ? 1.5f : 1f,
             ActorKind.Wolf => light == DayLight.Day ? 0.3f : light == DayLight.Twilight ? 1.5f : 1.2f,
+            ActorKind.Lynx => light == DayLight.Day ? 0.3f : light == DayLight.Twilight ? 1.5f : 1.2f,
+            ActorKind.Fox => light == DayLight.Day ? 0.25f : 1.5f,
             ActorKind.Moose => light == DayLight.Day ? 0.6f : light == DayLight.Twilight ? 1.6f : 1f,
             ActorKind.RedDeer => light == DayLight.Day ? 0.35f : light == DayLight.Twilight ? 1f : 0.6f,   // out on the fields at dusk and dawn
             ActorKind.RoeDeer => light == DayLight.Day ? 0.4f : light == DayLight.Twilight ? 1f : 0.6f,
@@ -184,6 +244,15 @@ namespace Rally.Actors
                 case ActorKind.RoeDeer:
                     area = RoeDeerPer100Km * WildlifeAreas.RoeDeerShare(at.Lat, at.Lon) * RoeDeerHeight(at.Height);
                     break;
+                case ActorKind.Sheep:   // livestock: no reserve factor
+                    return at.Town || !SheepOut(when.Local) || !WildlifeAreas.InNorway(at.Lat, at.Lon) ? 0f
+                        : SheepFjellPer100Km * SheepHeight(at.Height, at.Lat) * (WildlifeAreas.InFinnmark(at.Lat, at.Lon) ? SheepFinnmarkShare : 1f);
+                case ActorKind.Lynx:
+                    area = !at.Town && WildlifeAreas.InNorway(at.Lat, at.Lon) ? LynxPer100Km * Forest(at.Height, at.Lat, 0.2f) : 0f;
+                    break;
+                case ActorKind.Fox:     // towns too
+                    area = WildlifeAreas.InNorway(at.Lat, at.Lon) ? FoxPer100Km * Forest(at.Height, at.Lat, 0.5f) : 0f;
+                    break;
                 default: return 0f;
             }
             return area * LightFactor(kind, LightOf(when.SunDeg)) * NatureReserve.Factor(at.Reserve, WildGuild.Mammal);
@@ -191,10 +260,10 @@ namespace Rally.Actors
 
         // ---- planning -----------------------------------------------------------------------------------------------
 
-        static readonly ActorKind[] Kinds = { ActorKind.Reindeer, ActorKind.Bear, ActorKind.Wolf, ActorKind.Moose, ActorKind.RedDeer, ActorKind.RoeDeer };
+        static readonly ActorKind[] Kinds = { ActorKind.Reindeer, ActorKind.Bear, ActorKind.Wolf, ActorKind.Moose, ActorKind.RedDeer, ActorKind.RoeDeer, ActorKind.Sheep, ActorKind.Lynx, ActorKind.Fox };
 
         /// <summary>
-        /// The reindeer herds, bears and wolves of a sector, and the moose of the reserves (more of everything in a protected area:
+        /// The reindeer herds, bears, wolves, deer, sheep, lynx and foxes of a sector, and the moose of the reserves (more of everything in a protected area:
         /// <see cref="NatureReserve.Factor"/> for mammals at the route point). One pass along the route every <see cref="SpawnRules.SampleStep"/> m;
         /// per kind a hazard accumulates at the local rate (<see cref="Per100Km"/> × density / 2) and an encounter falls where it
         /// passes an exponential draw, at least the kind's minimum gap after the last (a Poisson process along the road). Each kind
@@ -227,13 +296,16 @@ namespace Rally.Actors
                     float gap = Kinds[k] switch
                     {
                         ActorKind.Reindeer => ReindeerMinGap, ActorKind.Bear => BearMinGap, ActorKind.Moose => ReserveMooseMinGap,
-                        ActorKind.RedDeer or ActorKind.RoeDeer => DeerMinGap, _ => WolfMinGap,
+                        ActorKind.RedDeer or ActorKind.RoeDeer => DeerMinGap,
+                        ActorKind.Sheep => SheepMinGap, ActorKind.Lynx => LynxMinGap, ActorKind.Fox => FoxMinGap, _ => WolfMinGap,
                     };
                     if (acc[k] < next[k] || s - prev[k] < gap) continue;
                     if (Kinds[k] == ActorKind.Reindeer) AddReindeer(plans, s, when, ref rng[k]);
                     else if (Kinds[k] == ActorKind.Bear) AddBear(plans, s, ref rng[k]);
                     else if (Kinds[k] == ActorKind.Moose) plans.Add(SpawnRules.Moose(s, ref rng[k]));
                     else if (Kinds[k] == ActorKind.RedDeer || Kinds[k] == ActorKind.RoeDeer) AddDeer(plans, Kinds[k], s, when, ref rng[k]);
+                    else if (Kinds[k] == ActorKind.Sheep) AddSheep(plans, s, InSight(siteAt, s, sectorStart, sectorEnd), ref rng[k]);
+                    else if (Kinds[k] == ActorKind.Lynx || Kinds[k] == ActorKind.Fox) AddLoner(plans, Kinds[k], s, ref rng[k]);
                     else AddWolves(plans, s, ref rng[k]);
                     acc[k] = 0f; next[k] = Exponential(ref rng[k]); prev[k] = s;
                 }
@@ -341,6 +413,65 @@ namespace Rally.Actors
                     Delay = m * rng.Range(0.5f, 1.5f), StandTime = rng.Range(3f, 6f), Facing = rng.Range(0f, 2f * math.PI),
                     Bull = m == 0,
                 });
+        }
+
+        /// <summary>
+        /// A flock of 2–7 sheep (ewes with bells and their lambs; <see cref="SpawnPlan.Bull"/> = a grown sheep, false = a lamb). 45 %
+        /// rest: half of them (at least one) lie on the carriageway, the others on the verge 1.5–6 m off, and they get up one after
+        /// another when the car is 25–60 m away and stand there 4–12 s (a crawling car makes them walk off; a fast one does not scare
+        /// them off the road). 30 % stroll from the verge's edge (0.5–2 m off) into the road when the car is 250–340 m away and stand
+        /// there 8–20 s. 25 % graze on the verge 3–15 m off. Always seen from the moment they appear (350 m ahead): a hazard to slow
+        /// for, never a surprise. Where the road's line hides them (<paramref name="inSight"/> false, a bend or a crest) none is on the
+        /// road: a resting flock lies on the verge, a strolling one grazes there.
+        /// </summary>
+        static void AddSheep(List<SpawnPlan> plans, float s, bool inSight, ref RallyRandom rng)
+        {
+            float r = rng.NextFloat();
+            var move = r < 0.45f ? ActorMove.Rest : r < 0.75f ? ActorMove.WalkAndStand : ActorMove.Graze;
+            int count = rng.Range(2, 8);
+            float side = rng.NextFloat() < 0.5f ? 1f : -1f;
+            float herd = move == ActorMove.Graze ? rng.Range(6f, 15f) : move == ActorMove.Rest ? rng.Range(1.5f, 6f) : rng.Range(0.5f, 2f);
+            float trigger = move == ActorMove.Rest ? rng.Range(25f, 60f) : move == ActorMove.WalkAndStand ? rng.Range(250f, 340f) : rng.Range(120f, 200f);
+            int onRoad = inSight ? math.max(1, count / 2) : 0;
+            if (!inSight && move == ActorMove.WalkAndStand) { move = ActorMove.Graze; herd += 6f; }
+            for (int m = 0; m < count; m++)
+            {
+                float off = herd + (move == ActorMove.WalkAndStand ? rng.Range(-0.5f, 0.5f) : rng.Range(-1.5f, 1.5f));
+                plans.Add(new SpawnPlan
+                {
+                    Kind = ActorKind.Sheep, S = s, Side = side, Herd = herd, Member = m,
+                    Offset = move == ActorMove.Rest && m < onRoad ? 0f : math.max(move == ActorMove.WalkAndStand ? 0.5f : 1f, off),
+                    Along = m == 0 ? 0f : rng.Range(-8f, 8f),
+                    Lane = rng.Range(-0.8f, 0.8f),
+                    SpeedFactor = rng.Range(0.85f, 1.15f), Move = move, Trigger = trigger,
+                    Delay = move == ActorMove.Graze ? 0f : rng.Range(0f, 1.5f),
+                    StandTime = move == ActorMove.Rest ? rng.Range(4f, 12f) : rng.Range(8f, 20f),
+                    Facing = rng.Range(0f, 2f * math.PI),
+                    Bull = m == 0 || rng.NextFloat() < 0.5f,
+                });
+            }
+        }
+
+        /// <summary>
+        /// A lynx or a fox, alone. Lynx: 60 % prowls across, 25 % bounds across, 15 % sits at the verge 10–30 m off and watches; from
+        /// 60–150 m. Fox: 55 % gallops across (from 40–130 m), 35 % trots across (from 60–150 m), 10 % sits mousing at the verge 6–25 m
+        /// off. Both turn back from a fast car rather than cross in its last 25 m (<see cref="ActorSpec.Shy"/>).
+        /// </summary>
+        static void AddLoner(List<SpawnPlan> plans, ActorKind kind, float s, ref RallyRandom rng)
+        {
+            bool fox = kind == ActorKind.Fox;
+            float r = rng.NextFloat();
+            var move = fox ? (r < 0.55f ? ActorMove.Bound : r < 0.9f ? ActorMove.Walk : ActorMove.Graze)
+                           : (r < 0.6f ? ActorMove.Walk : r < 0.85f ? ActorMove.Bound : ActorMove.Graze);
+            float off = move == ActorMove.Graze ? (fox ? rng.Range(6f, 25f) : rng.Range(10f, 30f)) : (fox ? rng.Range(3f, 10f) : rng.Range(5f, 15f));
+            plans.Add(new SpawnPlan
+            {
+                Kind = kind, S = s, Side = rng.NextFloat() < 0.5f ? 1f : -1f, Offset = off, Herd = off,
+                SpeedFactor = rng.Range(0.9f, 1.1f), Move = move,
+                Trigger = move == ActorMove.Graze ? rng.Range(80f, 200f) : fox && move == ActorMove.Bound ? rng.Range(40f, 130f) : rng.Range(60f, 150f),
+                StandTime = rng.Range(3f, 6f), Facing = rng.Range(0f, 2f * math.PI),
+                Bull = rng.NextFloat() < 0.5f,
+            });
         }
     }
 }

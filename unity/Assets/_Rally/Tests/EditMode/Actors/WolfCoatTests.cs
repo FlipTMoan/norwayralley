@@ -32,11 +32,11 @@ namespace Rally.Tests.Edit.Actors
         [Test]
         public void OnlyTheWolfIsGrizzled()
         {
-            var wolf = WolfMesh.Build(true);
+            var wolf = AnimalLooks.Build(ActorKind.Wolf, true, false, Antlers.None, 0);
             int grizzled = 0;
             foreach (var c in wolf.colors32) if (c.a > 100) grizzled++;
             Assert.Greater(grizzled, wolf.vertexCount / 5, "a good part of the wolf's coat");
-            var moose = MooseMesh.Build(true);
+            var moose = AnimalLooks.Build(ActorKind.Moose, true, false, Antlers.Hard, 0);
             foreach (var c in moose.colors32) Assert.AreEqual(0, c.a, "the moose's coat is plain");
             Object.DestroyImmediate(wolf); Object.DestroyImmediate(moose);
         }
