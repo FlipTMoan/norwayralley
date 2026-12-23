@@ -12,14 +12,14 @@ namespace Rally.Editor
     /// <summary>
     /// <c>-executeMethod Rally.Editor.PreviewShots.RunTeam -previewOut DIR [-previewTeamTag TAG]</c> (with a display): the HUD alone
     /// (Hud.uxml, RallyPanel's scaling) rendered into a texture, no world: the TEAM popup out of a room, connecting, as host and as
-    /// guest (with the join card's QR code), waiting for the host's yes, the host with two who knock, the start screen in a room, the driving TEAM list and the card about a knock, at desktop 1280×800, phone portrait 720×1600 and 780×1688 and phone
+    /// guest (with the join card's QR code), waiting for the host's yes, the host with two who knock, the start screen in a room, the driving TEAM list the card about a knock and an invite card, at desktop 1280×800, phone portrait 720×1600 and 780×1688 and phone
     /// landscape 1688×780 (390×844 at DPR 2). Writes DIR/team_TAG_STATE_WxH.png and DIR/team_TAG_boxes.txt (where the red X,
     /// the QR code and the buttons are, in panel pixels; the X must be inside the screen).
     /// </summary>
     public static partial class PreviewShots
     {
         static readonly (int w, int h)[] TeamSizes = { (1280, 800), (720, 1600), (780, 1688), (1688, 780) };
-        static readonly string[] TeamStates = { "out", "joining", "host", "guest", "start", "mini", "waiting", "knock", "card", "weather" };   // weather: the driving HUD's WEATHER bar with its WIND row
+        static readonly string[] TeamStates = { "out", "joining", "host", "guest", "start", "mini", "waiting", "knock", "card", "invite", "weather" };   // weather: the driving HUD's WEATHER bar with its WIND row
         static string teamTag;
         static int teamSize, teamState, teamFrames;
         static GameObject teamGo;
@@ -107,14 +107,14 @@ namespace Rally.Editor
                 Line("Ingrid", "Porsche 911", "", "P2 · 3.12 km", "", 64, 0x2F6FD6, true, false, true),
             };
 
-        const string TeamLink = "https://example.github.io/norwayralley/unity/?room=KQ7M";
+        const string TeamLink = "https://example.github.io/norwayralley/unity/?room=K7PXQ2";
 
         /// <summary>One state of the TEAM UI through the HUD's own API (as GameController.Team.cs drives it).</summary>
         static void TeamApply()
         {
             TeamResize();
             string state = TeamStates[teamState];
-            bool room = state != "out" && state != "joining" && state != "waiting";
+            bool room = state != "out" && state != "joining" && state != "waiting" && state != "invite";
             bool host = state == "host" || state == "start" || state == "mini" || state == "knock" || state == "card" || state == "weather";
             bool asks = state == "knock" || state == "card";
             teamHud.ShowStartScreen(state != "mini" && state != "card" && state != "weather");
@@ -123,16 +123,17 @@ namespace Rally.Editor
                     row => teamHud.QuickChoice(row, "WIND", Rally.Core.WindChoice.Names, 1, i => i));
             else teamHud.CloseQuick();
             teamHud.SetTeamButton(room ? (asks ? "TEAM 3 · 2 ASKS" : host ? "TEAM 3" : "TEAM 2") : "TEAM", room);
-            teamHud.TeamVisible = state != "start" && state != "mini" && state != "card" && state != "weather";
+            teamHud.TeamVisible = state != "start" && state != "mini" && state != "card" && state != "invite" && state != "weather";
+            if (state == "invite") teamHud.Ask("ELG-42 INVITES YOU", "Rv7 Hardangervidda\n2 of 8 players\n\nYou drive as REV-17 in the car you have chosen (SETTINGS changes both).", "JOIN", "NOT NOW", _ => { }); else teamHud.AnswerAsk(false);
             teamHud.TeamMiniVisible = state == "mini";
             teamHud.ShowKnock(state == "card" ? "p1" : null, "GAUPE-71 WANTS TO JOIN (+1)");
-            teamHud.ShowRoomStatus(state == "out" ? "Room KQ7Q was not found." : state == "joining" ? "" : "Ingrid joined (2 in the room).");
+            teamHud.ShowRoomStatus(state == "out" ? "Room KQ7Q was not found." : state == "joining" ? "" : state == "waiting" ? "Waiting for the host to let you in…" : "Ingrid joined (2 in the room).");
             var v = new HudController.TeamView
             {
-                Code = room ? "KQ7M" : null, Link = room ? TeamLink : null,
-                Heading = state == "joining" ? "CONNECTING TO ROOM KQ7M…" : state == "waiting" ? "ROOM KQ7M · WAITING FOR THE HOST TO LET YOU IN…" : !room ? "" : host ? "PLAYERS · 3 · YOU HOST" : "PLAYERS · 2 · GUEST",
+                Code = room ? "K7PXQ2" : null, Link = room ? TeamLink : null,
+                Heading = state == "joining" ? "CONNECTING TO ROOM K7PXQ2…" : state == "waiting" ? "ROOM K7PXQ2 · WAITING FOR THE HOST TO LET YOU IN…" : !room ? "" : host ? "PLAYERS · 3 · YOU HOST" : "PLAYERS · 2 · GUEST",
                 HostJoin = state == "out", JoinCard = room, Players = room, Leave = state != "out", Status = !room,
-                Tools = host, HostStage = host, Locked = false, Share = TeamSizes[teamSize].h > TeamSizes[teamSize].w,
+                Tools = host, HostStage = host, NewLink = host, Locked = false, Share = TeamSizes[teamSize].h > TeamSizes[teamSize].w,
                 Knocks = asks ? new List<(string, string)> { ("p1", "GAUPE-71 WANTS TO JOIN · Volvo 240 Turbo"), ("p2", "Kari-Nordmann-12 WANTS TO JOIN · MV6 '83 Group B") } : null,
             };
             teamHud.ShowTeam(v, room ? TeamLines(host) : new List<HudController.TeamLine>());
@@ -146,7 +147,7 @@ namespace Rally.Editor
         static bool TeamLeakCheck()
         {
             static int Textures() => Resources.FindObjectsOfTypeAll<Texture2D>().Length;
-            var withQr = new HudController.TeamView { Code = "KQ7M", Link = TeamLink, Heading = "PLAYERS · 3 · YOU HOST", JoinCard = true, Players = true, Leave = true };
+            var withQr = new HudController.TeamView { Code = "K7PXQ2", Link = TeamLink, Heading = "PLAYERS · 3 · YOU HOST", JoinCard = true, Players = true, Leave = true };
             var noQr = withQr; noQr.JoinCard = false; noQr.Link = null;
             void Cycles(HudController.TeamView v)
             {

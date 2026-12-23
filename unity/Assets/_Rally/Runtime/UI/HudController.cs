@@ -532,6 +532,8 @@ namespace Rally.UI
             public bool HostJoin, JoinCard, Players, Leave, Status;
             /// <summary>The host's tools, and how they stand.</summary>
             public bool Tools, Locked, HostStage;
+            /// <summary>The invite link can be renewed (a room on the room server).</summary>
+            public bool NewLink;
             /// <summary>The link goes to the phone's share sheet (else COPY LINK).</summary>
             public bool Share;
             /// <summary>Who waits for the host's yes: id and text.</summary>
@@ -540,8 +542,9 @@ namespace Rally.UI
         /// <summary>The host's LET IN (true) or NO to a knock's id; REMOVE a player's key (pressed twice).</summary>
         public event System.Action<string, bool> TeamAnswered;
         public event System.Action<string> TeamRemoveClicked;
-        public event System.Action TeamLockClicked, TeamHostStageClicked, KnockLaterClicked;
-        VisualElement teamKnocks, teamTools, knockCard;
+        public event System.Action TeamLockClicked, TeamHostStageClicked, TeamNewLinkClicked, KnockLaterClicked;
+        VisualElement teamKnocks, teamTools, knockCard, askOverlay;
+        System.Action<bool> asked;
         Label knockWho;
         Button teamLock, teamHostStage, teamCopyLink;
         string knocksShown = "", knockId, removeKey;
@@ -573,6 +576,11 @@ namespace Rally.UI
             teamOverlay?.RegisterCallback<ClickEvent>(e => { if (e.target == teamOverlay) TeamVisible = false; });
             root.Q<Button>("teamCopyCode")?.RegisterCallback<ClickEvent>(_ => TeamCopyCodeClicked?.Invoke());
             teamKnocks = root.Q("teamKnocks"); teamTools = root.Q("teamTools"); teamLock = root.Q<Button>("teamLock"); teamHostStage = root.Q<Button>("teamHostStage");
+            root.Q<Button>("teamNewLink")?.RegisterCallback<ClickEvent>(_ => TeamNewLinkClicked?.Invoke());
+            askOverlay = root.Q("askOverlay");
+            root.Q<Button>("askYes")?.RegisterCallback<ClickEvent>(_ => AnswerAsk(true));
+            root.Q<Button>("askNo")?.RegisterCallback<ClickEvent>(_ => AnswerAsk(false));
+            root.Q<Button>("askClose")?.RegisterCallback<ClickEvent>(_ => AnswerAsk(false));
             teamLock?.RegisterCallback<ClickEvent>(_ => TeamLockClicked?.Invoke());
             teamHostStage?.RegisterCallback<ClickEvent>(_ => TeamHostStageClicked?.Invoke());
             knockCard = root.Q("knockCard"); knockWho = root.Q<Label>("knockWho");
@@ -713,7 +721,7 @@ namespace Rally.UI
             if (teamCode != null) teamCode.text = v.Code ?? "";
             if (teamLink != null) teamLink.text = v.Link ?? "";
             if (teamRole != null) teamRole.text = v.Heading ?? "";
-            Shown(teamTools, v.Tools);
+            Shown(teamTools, v.Tools); Shown(root.Q("teamNewLink"), v.NewLink);
             if (teamLock != null) { teamLock.text = v.Locked ? "ROOM LOCKED · UNLOCK" : "LOCK ROOM"; teamLock.EnableInClassList("on", v.Locked); }
             if (teamHostStage != null) { teamHostStage.text = v.HostStage ? "ONLY I CHOOSE THE STAGE" : "ANYONE CHOOSES THE STAGE"; teamHostStage.EnableInClassList("on", v.HostStage); }
             if (teamCopyLink != null) teamCopyLink.text = v.Share ? "SEND INVITE" : "COPY LINK";
@@ -756,6 +764,28 @@ namespace Rally.UI
                 }
                 teamKnocks.Add(row);
             }
+        }
+
+        public bool AskVisible => askOverlay != null && askOverlay.style.display == DisplayStyle.Flex;
+
+        /// <summary>One question over everything; X, Esc and <paramref name="no"/> answer false. A second one answers the first with false.</summary>
+        public void Ask(string title, string text, string yes, string no, System.Action<bool> answer)
+        {
+            if (AskVisible) AnswerAsk(false);
+            if (askOverlay == null) { answer(false); return; }
+            asked = answer;
+            root.Q<Label>("askTitle").text = title; root.Q<Label>("askText").text = text;
+            root.Q<Button>("askYes").text = yes; root.Q<Button>("askNo").text = no;
+            Shown(askOverlay, true);
+            Rally.Core.TouchInput.Release();
+        }
+
+        public void AnswerAsk(bool yes)
+        {
+            if (!AskVisible) return;
+            Shown(askOverlay, false);
+            var a = asked; asked = null;
+            a?.Invoke(yes);
         }
 
         /// <summary>The small card for a knock, on the start screen and while driving; null takes it away.</summary>

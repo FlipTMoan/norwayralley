@@ -1710,7 +1710,18 @@ stateDiagram-v2
 ```
 
 Every message, on both sides: `peer.jslib` (≤ 64 KB) → `Json` (≤ 100 levels) → `MessageGuard` (host) → `MessageCheck.Clean` → `Session`. While
-knocking only the heartbeat is answered. The WebRTC connection exists before the answer (IP addresses are visible); the room server of step 3 changes that.
+knocking only the heartbeat is answered. Without a room server the WebRTC connection exists before the answer (IP addresses are visible). With one:
+
+```mermaid
+flowchart LR
+  F[room.jslib find<br/>?server=, server.json] -->|welcome in 2 s| SRV[(room server)]
+  F -->|none| PJS[PeerJS room, door above]
+  G[newcomer: knock / join] --> SRV -->|knock| H[host: LET IN]
+  H --> SRV -->|in + came| CALL[newcomer calls the host<br/>offer, answer, candidates through the server]
+  CALL --> CONN[RallyPeer.conns: '' and ctl<br/>as with PeerJS] --> S[Session, MessageCheck, driving]
+  SRV -->|left| X[hang up]
+  SS[sessionStorage rally.place] -->|reload, lost line: back| SRV
+```
 
 ### Unity friends' cars: lag (2026-12-23, `tasks/plan_20261223_internet_multiplayer.md` step 1)
 
@@ -1730,7 +1741,7 @@ Nothing of the player's own car depends on it. The error and the jumps are measu
 
 ### Room server (`server/`, 2026-12-23, step 3a of `tasks/plan_20261223_internet_multiplayer.md`)
 
-Built and tested, **not used by the released game yet**: rooms still go through PeerJS (`peer.jslib`). Node, one dependency (`ws`), settings from
+Built and tested, **not used by the released game yet**; the next web build uses it when it finds one ("Unity rooms: the door") and PeerJS (`peer.jslib`) otherwise. Node, one dependency (`ws`), settings from
 environment variables only, so this PC, the LAN and later a rented machine run the same code. No driving data passes through it.
 
 ```mermaid

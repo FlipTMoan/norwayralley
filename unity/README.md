@@ -475,7 +475,7 @@ Safer rooms (2026-12-23, step 2 of the internet plan; `Net/Session` "Coming in",
   `{t:'wait'}` and answers to its heartbeats, nothing else, and nothing it sends is read. LET IN sends `hello` with a random `pass`; a rejoin shows it (PeerJS metadata) and comes
   straight back into its slot, also into a locked room. Otherwise `{t:'no', why}` (`refused`, `no-answer` after 2 min, `locked`, `full` at 8 players, `removed`,
   `messages`) and the line is closed half a second later. After a NO the same browser is refused unasked for a minute.
-- **What this cannot do before the room server (step 3):** WebRTC is connected before the host is asked, so both sides can learn the other's IP address, and the public
+- **What this cannot do without a room server (next section):** WebRTC is connected before the host is asked, so both sides can learn the other's IP address, and the public
   PeerJS server can be asked for codes by any program. The host's yes protects the room, not the address.
 - **REMOVE** (in the guest's row, press twice) keeps out the browser's id (`rally.playerId`, in the metadata) and the name for as long as the room lives. Both can be changed by
   somebody who clears the browser's data: that person knocks like a stranger.
@@ -488,8 +488,25 @@ Safer rooms (2026-12-23, step 2 of the internet plan; `Net/Session` "Coming in",
 - **Stages** from others are parsed as a share link and written anew (`GameController.OnRoomRoute`): no setting, room or address comes with them.
 - **Names** in rooms: letters of any alphabet, digits, dash, at most 16 (`RoomCodes.CleanName`). Names and route names lose `<` and `>`, which labels read as tags.
 - **SEND INVITE** on a touch device with `navigator.share` (link and stage name); refused by the browser: the link is copied. On a PC COPY LINK.
-- Leaflet and PeerJS from the CDN carry integrity hashes; `DoorTests` checks that no script tag to another host is without one.
+- Leaflet and PeerJS come with the page (`WebGLTemplates/Rally/lib`); `DoorTests` checks that a script tag to another host would carry an integrity hash.
 - Older builds and the JS game join a new room as before but see an empty room until the yes; a new game joins an older host, who lets everybody in, as before.
+
+The room server (2026-12-23, step 3 of the internet plan; `Net/Session.Server`, `Plugins/WebGL/room.jslib`, [server/PROTOCOL.md](../server/PROTOCOL.md),
+to run it: [server/README.md](../server/README.md)):
+
+- **Finding it** (`RallyRoom.find`): `?server=` in the address (localhost and private number addresses at once, any other after the player's yes to the named host), else
+  `server.json` beside the page (`{"v":1,"url":"wss://…/ws"}`; the room server answers it for a game it hands out). No answer in 2 s: PeerJS, as above. A code that server does not
+  know is tried on PeerJS too (an older build's room).
+- **Coming in**: `knock` with a code or `join` with an invite ticket. The server asks the host; only then does the newcomer call the host with a WebRTC offer through the server. The
+  host accepts a direct connection only from an id the server named as a member, under the server's name for it.
+- **Same channels, same messages**: `room.jslib` dresses its two data channels as PeerJS connections in `RallyPeer.conns`, so everything after the door is unchanged, `MessageCheck` too.
+- **Invite link**: `<page>#invite=<ticket>`; the ticket leaves the address bar at once. The card (`HudController.Ask`) comes before anything connects.
+- **Place**: room, id and secret in `sessionStorage` (`rally.place`, this tab only). After a reload `back`; after a lost line to the server the same, after 1, 2, 4 … 30 s, while driving
+  goes on over the direct connection. `away` never hangs up, `left` does.
+- **Versions**: `Session.GameProtocol`; raise it when old and new builds can no longer drive together.
+- **Plain http**: Player settings "Allow downloads over HTTP" is on (`insecureHttpOption` 2), or a game handed out by `npm run lan` could not load its map data. An https page can still
+  not use plain http or `ws:` (the browser's rule), except on localhost.
+- Not there yet: the relay (step 3b), everyone to everyone (step 4), the friends list (step 5).
 
 Lag (2026-12-23, step 1 of the internet plan; `Net/GhostTrack`, `Net/StatePacket`): a state packet also carries `at` (send time, ms on
 the host's clock), `q` (sequence number), `vx`/`vz` (velocity over the ground) and `w` (yaw rate). A guest leaves `at` out until its first

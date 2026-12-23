@@ -1,6 +1,6 @@
 # Room server protocol, version 1
 
-_Updated 2026-12-23. The released game does not use this yet; the Unity client is to be written from this page. A small client that
+_Updated 2026-12-23. The released game does not use this yet; the next web build does (`Plugins/WebGL/room.jslib`, `Net/Session.Server.cs`). A small client that
 works is in `test/page/client.js`, the search for the server in `test/page/find-server.js`; both are run by the tests._
 
 The server knows who is in a room, lets people in, and passes the WebRTC handshake on. Everything about driving (positions, routes, start,

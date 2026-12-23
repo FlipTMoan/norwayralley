@@ -475,6 +475,9 @@
 .narrow .teamLink, .narrow .teamScanNote { -unity-text-align: upper-center; }
 .narrow .teamCardButtons { justify-content: center; }
 .teamRows { margin: 2px 0 6px 0; }
+.askPanel { max-width: 480px; }
+.askTitle { flex-shrink: 1; white-space: normal; }
+.askText { font-size: 14px; white-space: normal; margin: 6px 0 12px 0; }
 .teamAction.on { background-color: rgb(120, 85, 10); color: rgb(255, 235, 180); }
 .teamKnocks { margin: 0; }
 .teamKnock { flex-direction: row; flex-wrap: wrap; align-items: center; padding: 6px 10px; margin: 2px 0 6px 0; background-color: rgba(255, 196, 64, 0.16); border-width: 1px;

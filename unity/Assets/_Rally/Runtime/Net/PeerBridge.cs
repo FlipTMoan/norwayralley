@@ -10,7 +10,7 @@ namespace Rally.Net
     /// <summary>One event from peer.jslib: <c>{ ev, id?, label?, code?, host?, type?, message?, metadata?, msg?, local?, remote? }</c>.</summary>
     public sealed class PeerEvent
     {
-        public string Ev;              // open | error | connection | conn-open | data | close | disconnected | path
+        public string Ev;              // open | error | connection | conn-open | data | close | disconnected | path | server (room.jslib: Type, Msg)
         public string Id;              // peer id ('nrr-CODE' for a host seen from a guest)
         public string Label;           // "" = state channel, "ctl" = reliable channel
         public string Code;
@@ -47,6 +47,15 @@ namespace Rally.Net
         [DllImport("__Internal")] static extern void RallyPeerBroadcast(string json, string exceptId, string label);
         [DllImport("__Internal")] static extern void RallyPeerDisconnect(string id);
         [DllImport("__Internal")] static extern void RallyPeerClose();
+        [DllImport("__Internal")] static extern void RallyRoomConnect(int game);
+        [DllImport("__Internal")] static extern void RallyRoomAllow(int yes);
+        [DllImport("__Internal")] static extern int RallyRoomSend(string json);
+        [DllImport("__Internal")] static extern void RallyRoomCall(string id);
+        [DllImport("__Internal")] static extern void RallyRoomClose();
+        [DllImport("__Internal")] static extern string RallyTakeInvite();
+        [DllImport("__Internal")] static extern string RallySessionGet(string key);
+        [DllImport("__Internal")] static extern void RallySessionSet(string key, string value);
+        [DllImport("__Internal")] static extern void RallyReloadFresh();
         public static bool Available => RallyPeerAvailable() != 0;
 #else
         static bool warned;
@@ -58,6 +67,17 @@ namespace Rally.Net
         static void RallyPeerBroadcast(string json, string exceptId, string label) => Warn();
         static void RallyPeerDisconnect(string id) => Warn();
         static void RallyPeerClose() => Warn();
+        static void RallyRoomConnect(int game) => Event?.Invoke(new PeerEvent { Ev = "server", Type = "none", Label = "" });
+        static void RallyRoomAllow(int yes) { }
+        static int RallyRoomSend(string json) { RoomSent?.Invoke(json); return 0; }
+        static void RallyRoomCall(string id) { }
+        static void RallyRoomClose() { }
+        static string RallyTakeInvite() => null;
+        static string RallySessionGet(string key) => null;
+        static void RallySessionSet(string key, string value) { }
+        static void RallyReloadFresh() { }
+        /// <summary>Tests: what would go to the room server.</summary>
+        public static event Action<string> RoomSent;
         public static bool Available => false;
 #endif
 
@@ -87,6 +107,19 @@ namespace Rally.Net
         public static void Broadcast(Dictionary<string, object> msg, string exceptId, string label = "") => RallyPeerBroadcast(Json.Stringify(msg), exceptId ?? "", label ?? "");
         public static void Disconnect(string id) => RallyPeerDisconnect(id);
         public static void Close() => RallyPeerClose();
+
+        // The room server (room.jslib, Session.Server.cs).
+        public static void RoomConnect(int game) => RallyRoomConnect(game);
+        public static void RoomAllow(bool yes) => RallyRoomAllow(yes ? 1 : 0);
+        public static bool RoomSend(Dictionary<string, object> msg) => RallyRoomSend(Json.Stringify(msg)) != 0;
+        public static void RoomCall(string id) => RallyRoomCall(id);
+        public static void RoomClose() => RallyRoomClose();
+        /// <summary>The ticket of the invite link this page was opened with, once; null for none.</summary>
+        public static string TakeInvite() => RallyTakeInvite();
+        /// <summary>This tab's storage, which a reload keeps and another tab does not see.</summary>
+        public static string SessionGet(string key) => RallySessionGet(key);
+        public static void SessionSet(string key, string value) => RallySessionSet(key, value ?? "");
+        public static void ReloadFresh() => RallyReloadFresh();
 
         void Update() => Tick?.Invoke(NowMs);
 

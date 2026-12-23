@@ -1,7 +1,7 @@
 # Room server for Grand Tour Norway
 
-_Updated 2026-12-23. Step 3a of the internet plan: runs on this PC and on the home network. **The released game does not use it yet**; it
-still opens its rooms through the public PeerJS server. Messages: [PROTOCOL.md](PROTOCOL.md)._
+_Updated 2026-12-23. Step 3a of the internet plan: runs on this PC and on the home network. **The released game does not use it yet**; the
+next web build does (Unity client: `unity/README.md` "The room server"). Messages: [PROTOCOL.md](PROTOCOL.md)._
 
 It opens rooms, lets friends in by link or by knocking with a code, and passes the WebRTC handshake on. Driving goes directly between the browsers. About 800 lines of
 JavaScript; needs Node 22 or newer and one package (`ws`).
@@ -26,12 +26,11 @@ A firewall on the PC must let the port (8790) in.
 
 ### Limits of a home network without HTTPS
 
-- **The web build must allow plain http.** Unity refuses it by default (`insecureHttpOption: 0` in ProjectSettings), except on localhost. Tested
-  2026-12-23: today's build shows its start screen over the LAN, but then loads neither car files nor map data. With "Allow downloads over HTTP: Always
-  allowed" in the Player settings it should; that build has not been made yet.
+- **The web build must allow plain http.** Since 2026-12-23 the project does (`insecureHttpOption: 2`, "Always allowed"). An older build shows its start
+  screen over the LAN, but then loads neither car files nor map data.
 - The game on GitHub Pages (https) cannot use a plain server on the LAN; that is why the server hands out the game.
 - The browser gives such a page no WebGPU (the picture uses WebGL 2), no position and no key storage; the friends list of step 5 will be off.
-- Without internet: the page still asks a CDN for Leaflet and PeerJS, so the route map is missing, and weather and some road data are not there.
+- Without internet: Leaflet and PeerJS come with the page, but the route map has no picture (its tiles are OpenStreetMap's), and weather and some road data are not there.
 - Browsers hide their LAN address behind a `.local` name. Two devices find each other only when the Wi-Fi passes multicast on; a guest network often does not.
 
 ## Settings

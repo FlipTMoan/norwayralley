@@ -43,6 +43,7 @@ namespace Rally.Gameplay
             flow.Resume(s.stageTime, s.penaltyTime);
             if (s.damage != null && s.damage.Length == 14) car.State.Damage = DamageFrom(s.damage);
             if (!string.IsNullOrEmpty(s.room) && session == null) JoinRoom(s.room);
+            if (session != null && session.IsHost && !session.Closed) session.SendRoute(RoomRoute());   // our own room, taken up again
             Say("RESUMED WHERE YOU LEFT OFF: START ENGINE TO DRIVE ON", 8f);
         }
 

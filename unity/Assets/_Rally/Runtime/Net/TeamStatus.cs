@@ -44,7 +44,7 @@ namespace Rally.Net
         /// <summary>The start screen's button: TEAM, or TEAM 3 in a room of three (TEAM while still connecting), TEAM 3 · 1 ASKS while somebody knocks.</summary>
         public static string ButtonText(Session s) => StateOf(s) is RoomState.Host or RoomState.Guest ? $"TEAM {s.PlayerCount}" + (s.Knocks.Count > 0 ? $" · {s.Knocks.Count} ASKS" : "") : "TEAM";
 
-        public static bool InRoom(Session s) => s != null && !s.Closed && !string.IsNullOrEmpty(s.Code);
+        public static bool InRoom(Session s) => s != null && !s.Closed && (!string.IsNullOrEmpty(s.Code) || s.ViaServer);
 
         /// <summary>
         /// Where the player stands (room UI tidy-up 2026-12-18): OUT of a room, JOINING (a guest whose host has not answered or not said yes yet, or
@@ -70,8 +70,9 @@ namespace Rally.Net
         public static string Heading(Session s) => StateOf(s) switch
         {
             RoomState.Host => $"PLAYERS · {s.PlayerCount} · YOU HOST",
-            RoomState.Guest => $"PLAYERS · {s.PlayerCount} · GUEST",
-            RoomState.Joining => s.Waiting ? $"ROOM {s.Code} · WAITING FOR THE HOST TO LET YOU IN…" : $"CONNECTING TO ROOM {s.Code}…",
+            RoomState.Guest => $"PLAYERS · {s.PlayerCount} · GUEST" + (s.HostAway ? " · HOST IS AWAY" : ""),
+            RoomState.Joining => s.HostAway ? "THE HOST IS AWAY · WAITING…"
+                : s.Waiting ? (s.Code != null ? $"ROOM {s.Code} · " : "") + "WAITING FOR THE HOST TO LET YOU IN…" : $"CONNECTING TO {(s.Code != null ? "ROOM " + s.Code : "THE ROOM")}…",
             _ => "",
         };
 
@@ -83,6 +84,15 @@ namespace Rally.Net
             "locked" => "The room is locked.",
             "full" => "The room is full.",
             "removed" => "The host removed you from this room.",
+            "no-room" => "There is no room with this code.",
+            "no-ticket" => "This invite has ended. Ask for a new link.",
+            "no-place" => "The room does not know you any more: come in again by link or code.",
+            "wait" => "Too many tries. Wait a minute and try again.",
+            "other-version" => "You and the host have different versions of the game: reload the page, both of you.",
+            "busy" => "Too many are waiting at this room. Try again in a minute.",
+            "host-left" => "The host closed the room.",
+            "host-gone" => "The host was away for too long: the room is closed.",
+            "elsewhere" => "You are in this room in another tab.",
             "messages" => "The host's game could not read what this game sent. Reload the page to get the newest version.",
             _ => "The host closed the connection.",
         };

@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using Rally.Core;
 using Rally.Geo;
@@ -44,7 +45,7 @@ namespace Rally.Gameplay
                 if (!Joined) return;
                 if (BrowserDom.Share("Grand Tour Norway", InviteText(), RoomLink())) return;
                 BrowserDom.ClipboardWrite(RoomLink());
-                Say($"LINK COPIED: OPENING IT JOINS ROOM {session.Code}", 4f);
+                Say(session.Ticket != null ? "INVITE LINK COPIED: WHO OPENS IT CAN COME IN" : $"LINK COPIED: OPENING IT JOINS ROOM {session.Code}", 4f);
             };
             Hud.TeamLeaveClicked += LeaveRoom;
             Hud.TeamChipClicked += ToggleTeam;
@@ -58,6 +59,7 @@ namespace Rally.Gameplay
                 BrowserDom.LocalSet("rally.hostStage", session.HostPicksStage ? "1" : "0");
                 teamNext = 0f;
             };
+            Hud.TeamNewLinkClicked += () => { session?.RenewLink(); Say("NEW INVITE LINK: THE OLD ONE NO LONGER WORKS", 4f); teamNext = 0f; };
             Hud.KnockLaterClicked += () => { knockUntil = 0f; teamNext = 0f; };
         }
 
@@ -66,6 +68,12 @@ namespace Rally.Gameplay
         {
             session.PlayerId = playerId;
             if (host) session.SetHostPicksStage(BrowserDom.LocalGet("rally.hostStage") != "0");
+            session.AskServer += name => Hud.Ask("ANOTHER ROOM SERVER", $"This link wants to use the room server at\n{name}\nUse it? Only if you know whose it is.", "YES", "NO", PeerBridge.RoomAllow);
+            session.OtherVersion += ours =>
+            {
+                if (ours) Hud.Ask("A NEW VERSION IS OUT", "Reload the page to drive with the others.", "RELOAD", "LATER", yes => { if (yes) PeerBridge.ReloadFresh(); });
+                else Say("THE HOST HAS AN OLDER VERSION: ASK THEM TO RELOAD THE PAGE", 6f);
+            };
             session.Knocked += k => { knockUntil = Time.unscaledTime + KnockSeconds; teamNext = 0f; RallyLog.Info($"friends: {k.Name} knocks"); };
             session.Refused += why =>
             {
@@ -74,6 +82,64 @@ namespace Rally.Gameplay
                 ShowRoom(words);
                 Say(words, 6f);
             };
+        }
+
+        /// <summary>Boot: this tab was in a room before a reload (its place is in sessionStorage), or the page was opened by an invite link.</summary>
+        void ArriveInRoom()
+        {
+            string ticket = PeerBridge.TakeInvite(), place = PeerBridge.SessionGet(Session.PlaceKey);
+            if (ticket != null) OpenInvite(ticket);
+            else if (!string.IsNullOrEmpty(place)) ReturnToRoom(place);
+        }
+
+        async void ReturnToRoom(string place)
+        {
+            Session s = null;
+            try
+            {
+                NewSession(Session.PlaceIsHosts(place));
+                s = session;
+                s.IsHost = Session.PlaceIsHosts(place);
+                if (!await s.Return(place)) throw new Exception("the room server does not answer");
+                RallyLog.Info("friends: back in the room after a reload");
+                if (s.IsHost && world != null && !s.Closed) s.SendRoute(RoomRoute());
+            }
+            catch (Exception e)
+            {
+                RallyLog.Info("friends: not back in the room: " + e.Message);
+                PeerBridge.SessionSet(Session.PlaceKey, "");
+                if (s != null && s == session && !s.Closed) { s.Close(); RoomOver(); }
+            }
+        }
+
+        /// <summary>The invite card: who, which stage, how many; nothing is connected before JOIN.</summary>
+        async void OpenInvite(string ticket)
+        {
+            Session s = null;
+            try
+            {
+                NewSession(false);
+                s = session;
+                var card = await s.Look(ticket);
+                if (s != session || s.Closed) return;
+                if (card == null) throw new Exception("The room server does not answer. Ask your friend for the room code.");
+                var c = card.Value;
+                string text = (c.Stage.Length > 0 ? c.Stage + "\n" : "") + $"{c.Players} of {c.Max} players" + (c.HostAway ? "\nThe host is away just now." : "") + (c.Locked ? "\nThe room is locked." : "")
+                    + $"\n\nYou drive as {playerName} in the car you have chosen (SETTINGS changes both).";
+                Hud.Ask($"{c.Host} INVITES YOU", text, "JOIN", "NOT NOW", async yes =>
+                {
+                    if (!yes) { s.Close(); RoomOver(); return; }
+                    try { await s.JoinInvite(ticket); }
+                    catch (Exception e) { InviteFailed(s, e.Message); }
+                });
+            }
+            catch (Exception e) { InviteFailed(s, e.Message); }
+        }
+
+        void InviteFailed(Session s, string why)
+        {
+            RoomFailed(s, why);
+            if (s == session) { s.Close(); RoomOver(); Hud.Ask("NO ROOM", why, "DRIVE ALONE", "CLOSE", _ => { }); }
         }
 
         static string KnockText(Knock k) => $"{k.Name} WANTS TO JOIN";
@@ -93,7 +159,11 @@ namespace Rally.Gameplay
         bool Joined => TeamStatus.StateOf(session) is RoomState.Host or RoomState.Guest;
 
         /// <summary>The join link that COPY LINK copies and the QR code shows: this page and the room code, nothing else.</summary>
-        string RoomLink() => ShareLinks.RoomLink(roomPage ??= BrowserDom.PageInfo().Split('\t')[0], session.Code);
+        string RoomLink()
+        {
+            roomPage ??= BrowserDom.PageInfo().Split('\t')[0];
+            return session.Ticket != null ? ShareLinks.InviteLink(roomPage, BrowserDom.UrlParams(), session.Ticket) : string.IsNullOrEmpty(session.Code) ? null : ShareLinks.RoomLink(roomPage, session.Code);
+        }
         string roomPage;
 
         /// <summary>Y, gamepad d-pad up, the TEAM chip: the popup on the start screen, the compact list while driving (TeamStatus.Toggle).</summary>
@@ -144,7 +214,7 @@ namespace Rally.Gameplay
             var view = new HudController.TeamView
             {
                 Code = room ? session.Code : null, Heading = TeamStatus.Heading(session), Link = room ? RoomLink() : null,
-                HostJoin = shown.hostJoin, JoinCard = shown.joinCard, Players = shown.players, Leave = shown.leave, Status = shown.status,
+                HostJoin = shown.hostJoin, JoinCard = shown.joinCard && RoomLink() != null, NewLink = room && session.Ticket != null, Players = shown.players, Leave = shown.leave, Status = shown.status,
                 Tools = state == RoomState.Host, Locked = room && session.Locked, HostStage = room && session.HostPicksStage, Share = BrowserDom.CanShare,
                 Knocks = knocks?.ConvertAll(k => (k.Id, KnockText(k) + " · " + Garage.Info(Garage.Parse(k.Kind)).Name)),
             };

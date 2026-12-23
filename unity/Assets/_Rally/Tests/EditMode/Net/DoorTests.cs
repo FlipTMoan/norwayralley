@@ -302,11 +302,15 @@ namespace Rally.Tests.Net
         }
 
         [Test]
-        public void ScriptsFromElsewhereRunOnlyWithTheHashTheyHadWhenWePinnedThem()
+        public void TheMapAndRoomScriptsComeWithThePageAndAnyFromElsewhereNeedsAHash()
         {
             string html = File.ReadAllText("Assets/WebGLTemplates/Rally/index.html");
             var tags = Regex.Matches(html, "<(script|link)[^>]*(src|href)=\"https?://[^>]*>").Cast<Match>().Select(m => m.Value).Where(t => t.StartsWith("<script") || t.Contains("stylesheet")).ToList();
-            Assert.GreaterOrEqual(tags.Count, 3);
+            foreach (var f in new[] { "lib/leaflet.min.css", "lib/leaflet.min.js", "lib/peerjs.min.js" })
+            {
+                StringAssert.Contains("\"" + f + "\"", html, "a home network without internet has them too");
+                Assert.IsTrue(File.Exists("Assets/WebGLTemplates/Rally/" + f), f);
+            }
             foreach (var t in tags) StringAssert.IsMatch("integrity=\"sha(384|512)-[A-Za-z0-9+/=]{64,}\"", t);
         }
     }

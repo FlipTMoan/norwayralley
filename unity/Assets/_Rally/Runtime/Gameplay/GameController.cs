@@ -222,6 +222,7 @@ namespace Rally.Gameplay
             var mapGo = new GameObject("Map");                     // the name the template's SendMessage targets
             mapGo.AddComponent<MapEvents>().Handler = OnMapEvent;
             flow.PhaseChanged += p => Hud?.ShowStartScreen(p == Phase.Intro || p == Phase.Loading);
+            ArriveInRoom();   // GameController.Team.cs: our place after a reload, or an invite link
             try { await Boot(); }
             catch (OperationCanceledException) { }
             catch (Exception e) { RallyLog.Error("boot failed: " + e); status = "LOAD FAILED: " + e.Message; }
@@ -2470,6 +2471,11 @@ namespace Rally.Gameplay
                 if ((tk != null && !Hud.IsTyping && tk.escapeKey.wasPressedThisFrame) || (gp != null && gp.startButton.wasPressedThisFrame)) Hud.TimeView.Close();
                 return;
             }
+            if (Hud != null && Hud.AskVisible)
+            {
+                if (Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame || gp != null && gp.buttonEast.wasPressedThisFrame) Hud.AnswerAsk(false);
+                return;
+            }
             if (Hud != null && Hud.TopTenVisible)
             {
                 // The top 10 panel (the finish screen, SETTINGS > TOP 10 LISTS): Esc or gamepad B close it (GameController.TopTen.cs).
@@ -2865,7 +2871,7 @@ namespace Rally.Gameplay
             session?.Close();
             mySlot = -1;
             session = new Session(playerName, kindName);
-            session.Status += m => { Say(m, 5f); ShowRoom(m); };
+            session.Status += m => { Say(m, 5f); ShowRoom(m); RallyLog.Info("friends: " + m); };
             session.Error += m => Say(m, 6f);
             session.SlotAssigned += OnSlot;
             session.Route += OnRoomRoute;
@@ -2900,10 +2906,11 @@ namespace Rally.Gameplay
             _ => ShareLinks.Drive(link.A),
         };
 
-        Dictionary<string, object> RoomRoute() => new Dictionary<string, object>
+        Dictionary<string, object> RoomRoute()
         {
-            { "kind", link.Kind.ToString().ToLowerInvariant() }, { "query", CurrentQuery() }, { "seed", (double)link.Seed },
-        };
+            session?.SetStageName(link.Kind == ShareLinks.Kind.Osrm ? RouteNameNow() : link.Kind == ShareLinks.Kind.Endless ? "An endless stage" : "Free drive");   // for the invite card
+            return new Dictionary<string, object> { { "kind", link.Kind.ToString().ToLowerInvariant() }, { "query", CurrentQuery() }, { "seed", (double)link.Seed } };
+        }
 
         /// <summary>A stage arrived over the room: load it; the host also relays a guest's pick to everyone else and starts the countdown together.</summary>
         async void OnRoomRoute(Dictionary<string, object> r, string from)

@@ -220,6 +220,17 @@ namespace Rally.Gameplay
         }
 
         /// <summary>
+        /// An invite to a room on the room server: the ticket stands after the #, so it reaches no web server. A page opened with
+        /// <c>?server=</c> hands that on, and nothing else of <paramref name="query"/>.
+        /// </summary>
+        public static string InviteLink(string page, string query, string ticket)
+        {
+            string server = "";
+            foreach (var part in (query ?? "").TrimStart('?').Split('&')) if (part.StartsWith("server=", StringComparison.Ordinal)) server = "?" + part;
+            return (page ?? "") + server + "#invite=" + ticket;
+        }
+
+        /// <summary>
         /// The TEAM popup's join link and QR code (2026-12-18): the page and the room code, nothing else — no stage, no position, no
         /// car or settings (the room sends the host's stage, time and weather; the guest keeps their own car). COPY LINK copies it.
         /// </summary>
