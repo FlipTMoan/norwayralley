@@ -1496,6 +1496,8 @@ which reads per-instance SH arrays under instancing.
   the understorey; not on bogs), and in residential land at least 70 % of the garden birches (the "round blobs" in towns were
   birch LODs). Autumn: aspen gold-orange, and per tree a share turning red (aspen, rowan). +4 buckets (24); an empty bucket is
   not drawn. The log line counts `broadleaf n`.
+- **Birch leaf masses** (2026-12-23, `FoliageAtlas.Birch`): each card is a few forking twigs ending in puffs of small leaves (it was one long twig with leaves on both
+  sides: a fern at 40 m); bare cards have side twigs every 20 texels and 15 % mean cover far away (30 and 8 % before), the bare impostor 32 % (20 %).
 - **Birches airy and in groups**: in the scatter a birch is drawn 70 % of the way toward a clump centre in its 16 m cell
   (2–4 together; not onto a road or a slope); in the shader a birch lacks up to 30 % of its leaf clusters all year (per tree),
   so its crown shows sky.

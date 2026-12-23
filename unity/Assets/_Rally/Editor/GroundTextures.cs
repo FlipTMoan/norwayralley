@@ -151,16 +151,21 @@ namespace Rally.Editor
             return c;
         }
 
-        /// <summary>Birch woodland floor: grass with fallen leaves (yellow-brown blobs), small herbs.</summary>
+        /// <summary>
+        /// Birch woodland floor: bilberry and crowberry in fresh and dark green, grass between, moss and a little brown litter, mixed finely (a patch one can pick out would show the tiling).
+        /// (Until 2026-12-23 grass with one yellow-brown leaf in most cells of a 90 × 90 grid: from the road an even pattern of orange dots.)
+        /// </summary>
         static Color BirchFloor(float u, float v, out float h)
         {
-            var c = Grass(u, v, out float gh, new Color(0.33f, 0.40f, 0.17f), new Color(0.42f, 0.40f, 0.20f), 31);
-            ProcTex.Worley(u, v, 90, 32, out float f1, out _, out float id);
-            float litter = S(0.1f, 0.55f, ProcTex.Fbm(u, v, 8, 3, 33) * 0.5f + 0.5f);
-            float leaf = f1 < 0.35f && id < 0.75f ? 1f : 0f;
-            var leafC = Lerp(new Color(0.48f, 0.38f, 0.17f), new Color(0.32f, 0.22f, 0.12f), id);
-            c = Lerp(c, leafC, leaf * litter);
-            h = Mathf.Lerp(gh, 0.45f + (0.35f - f1) * 0.6f, leaf * litter);
+            var c = Grass(u, v, out float gh, new Color(0.35f, 0.39f, 0.17f), new Color(0.43f, 0.40f, 0.20f), 31);
+            float leaves = ProcTex.Fbm(u, v, 96, 3, 32) * 0.5f + 0.5f, fine = ProcTex.Fbm(u, v, 200, 2, 34) * 0.5f + 0.5f;
+            float berry = S(-0.25f, 0.3f, ProcTex.Fbm(u, v, 18, 4, 33));
+            float kind = S(-0.35f, 0.4f, ProcTex.Fbm(u, v, 30, 3, 35));
+            var shrub = Lerp(new Color(0.35f, 0.42f, 0.16f), new Color(0.30f, 0.32f, 0.15f), kind);
+            c = Lerp(c, ProcTex.Mul(shrub, 0.62f + leaves * 0.5f + fine * 0.25f), berry * 0.8f);
+            float litter = S(0.05f, 0.5f, ProcTex.Fbm(u, v, 40, 3, 36));
+            c = Lerp(c, ProcTex.Mul(new Color(0.45f, 0.33f, 0.18f), 0.75f + fine * 0.5f), litter * 0.7f);
+            h = Mathf.Lerp(gh * 0.7f, 0.35f + leaves * 0.6f, berry);
             return c;
         }
 

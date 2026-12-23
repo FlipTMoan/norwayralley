@@ -135,7 +135,7 @@ Shader "Rally/Tree"
 
     // Bare twigs on a deciduous foliage card, drawn in the card's own texture space (TreeBuilder cards: u from the twig's base
     // to its tip, an atlas cell of 512 x 256 texels across; FoliageAtlas.Birch lays its sprays out the same way): a main twig
-    // along the middle, thinning to the tip, and side twigs at 40 degrees every 30 texels on alternate sides, shorter toward
+    // along the middle, thinning to the tip, and side twigs at 40 degrees every 20 texels (30 until 2026-12-23) on alternate sides, shorter toward
     // the tip, a few missing. Returns the share of the pixel they cover (fp = texels per pixel): sharp lines close up, the
     // twigs' density far away (the caller dithers it into a fine haze, the purple-brown of a bare birch crown).
     float TwigCover(float2 uv, float fp)
@@ -146,19 +146,20 @@ Shader "Rally/Tree"
         float twig = p.x > 3 && p.x < 508 ? LineCover(ay, lerp(2.4, 1.0, saturate(uv.x)), fp) : 0;
         const float cotA = 1.19, sinA = 0.643;
         float x0 = p.x - ay * cotA;                    // where a twig through this texel leaves the main twig
-        float k = round((x0 - 30 - 30 * side) / 60);
-        float xb = 30 + 30 * side + 60 * k;
+        float k = round((x0 - 20 - 20 * side) / 40);
+        float xb = 20 + 20 * side + 40 * k;
         float h = Hash21(float2(k, side + cell * 2) + 0.37);
         float len = (60 + 55 * h) * (1 - 0.35 * xb / 512), along = ay / sinA;
         if (xb > 15 && xb < 470 && h > 0.12 && along < len)
             twig = max(twig, LineCover(abs(x0 - xb) * sinA, lerp(1.5, 0.7, along / len), fp));
-        // Far away many twigs share a pixel: their mean density inside the spray's outline.
-        return max(twig, 0.08 * saturate((fp - 10) / 30) * (ay < 70 * (1 - 0.3 * uv.x) ? 1 : 0));
+        // Far away many twigs share a pixel: their mean density inside the spray's outline. 15 % a card (8 % until 2026-12-23: a bare birch wood
+        // was a stand of poles); half a dozen cards lie behind each other, so the crown is a haze one sees the hill through.
+        return max(twig, 0.15 * saturate((fp - 6) / 18) * (ay < 85 * (1 - 0.3 * uv.x) ? 1 : 0));
     }
 
     // Season (LeafSeason.hlsl RallyLeafOff, Core/TreeWinter): a deciduous tree loses its leaves through leaf fall (a fixed
     // per-texel pattern, so they go one by one) and is bare in winter, the calendar's or wherever snow lies, whichever comes
-    // first; where a leaf is gone the card shows its twigs (TwigCover) and the impostor a fine dithered haze of them (20 %: airy, not a filled ball). Called
+    // first; where a leaf is gone the card shows its twigs (TwigCover) and the impostor a fine dithered haze of them (32 %: airy, not a filled ball). Called
     // by the colour and the shadow / depth passes alike, so every pass cuts the same texels. Clips what is neither leaf, bark
     // nor twig; returns 1 for a twig pixel, 0 otherwise. fp: texels per pixel of the card's texture.
     float SeasonCut(Varyings i, float2 uv, float alpha, float3 impostorRgb, float fp)
@@ -172,7 +173,7 @@ Shader "Rally/Tree"
             bool gone = LeafPart(i, impostorRgb) > 0.5 && (Hash21(floor(uv * 96)) < bare || Hash21(floor(uv * (_Billboard > 0.5 ? 96 : 14)) + 0.71) < airy);
             if (alpha < _Cutoff || gone)
             {
-                float cover = bare <= 0 ? 0 : _Billboard > 0.5 ? (gone && alpha >= _Cutoff ? 0.2 : 0) : i.color.b > 0.5 ? TwigCover(i.uv, fp) * saturate(bare * 2) : 0;
+                float cover = bare <= 0 ? 0 : _Billboard > 0.5 ? (gone && alpha >= _Cutoff ? 0.32 : 0) : i.color.b > 0.5 ? TwigCover(i.uv, fp) * saturate(bare * 2) : 0;
                 twig = cover > RallyDither(i.positionCS.yx + 11.3) ? 1 : 0;   // not the LOD fade's dither
                 clip(twig - 0.5);
             }

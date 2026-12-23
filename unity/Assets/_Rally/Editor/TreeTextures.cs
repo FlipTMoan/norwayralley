@@ -185,77 +185,49 @@ namespace Rally.Editor
         }
 
         /// <summary>
-        /// Birch twig sprays, two variants (512 × 256 each): a thin dark twig with many side twigs that fan out and
-        /// droop, each set with short shoots carrying 2–3 small ovate leaves, plus leaf clusters at the twig tips. A
-        /// shaded back layer behind the front leaves, so a card reads as a leaf mass (~30 % cover) rather than a line
-        /// of single leaves (it was ~12 %, which left the crowns see-through and thin).
+        /// Birch leaf masses, two variants (512 × 256 each): from the card's base three to four thin twigs fan out and fork, each ending
+        /// in its own puff of small leaves, so a card is a ragged cloud of foliage with sky in it. Until 2026-12-23 it was one long twig with
+        /// leaves on both sides: on the 2 m cards of the middle LOD that read as a fern or a palm frond.
         /// </summary>
         public static void Birch(Canvas c, Random r)
         {
             // Summer birch is olive green, not lime (2026-12-10, trees_verge_realism phase 1: was 0.30/0.46/0.14 … 0.58/0.66/0.30).
-            var l0 = new Color(0.26f, 0.38f, 0.13f); var l1 = new Color(0.42f, 0.53f, 0.19f); var l2 = new Color(0.50f, 0.57f, 0.26f);
+            var l0 = new Color(0.24f, 0.36f, 0.13f); var l1 = new Color(0.40f, 0.51f, 0.19f); var l2 = new Color(0.50f, 0.57f, 0.26f);
             var twigC = new Color(0.22f, 0.16f, 0.14f);
             for (int cell = 0; cell < 2; cell++)
             {
                 float oy = cell * 256 + 128;
-                float curve = R(r, -20, 20);
-                Vector2 P(float u) => new Vector2(3 + u * 505, oy + Mathf.Sin(u * 3.0f) * curve);
-                var twigs = new System.Collections.Generic.List<(Vector2 a, Vector2 b, float w)>();
-                for (int i = 0; i < 12; i++) twigs.Add((P(i / 12f), P((i + 1) / 12f), 2.4f - 1.0f * i / 12f));
-                int s = 1;
-                for (float u = 0.05f; u < 0.9f; u += R(r, 0.045f, 0.075f))
+                bool In(Vector2 p) => p.x > 5 && p.x < 507 && p.y > oy - 122 && p.y < oy + 122;
+                var puffs = new System.Collections.Generic.List<(Vector2 at, float radius)>();
+                void Fork(Vector2 a, float deg, float len, float w, int depth)
                 {
-                    var a = P(u);
-                    s = -s;                                                              // alternate sides
-                    var d = Rot(Vector2.right, s * R(r, 22, 55));
-                    float len = R(r, 70, 125) * (1 - 0.35f * u);
-                    var b = a + d * len; b.y = Mathf.Clamp(b.y, oy - 100, oy + 100);
-                    twigs.Add((a, b, 1.6f));
-                    if (r.NextDouble() < 0.6)                                            // a twiglet off the side twig
-                    {
-                        var m = Vector2.Lerp(a, b, R(r, 0.35f, 0.6f));
-                        var e = m + Rot((b - a).normalized, -s * R(r, 20, 45)) * len * R(r, 0.3f, 0.5f);
-                        e.y = Mathf.Clamp(e.y, oy - 105, oy + 105);
-                        twigs.Add((m, e, 1.2f));
-                    }
+                    var b = a + Rot(Vector2.right, deg) * len;
+                    b.x = Mathf.Min(b.x, 480); b.y = Mathf.Clamp(b.y, oy - 100, oy + 100);
+                    c.Stroke(a, b, w, w * 0.6f, twigC, 0.5f);
+                    if (depth == 0) { puffs.Add((b, R(r, 26, 46))); return; }
+                    puffs.Add((Vector2.Lerp(a, b, R(r, 0.55f, 0.9f)), R(r, 20, 34)));
+                    int n = 2 + (r.NextDouble() < 0.5 ? 1 : 0);
+                    for (int k = 0; k < n; k++) Fork(Vector2.Lerp(a, b, n == 1 ? 1 : 0.55f + 0.45f * k / (n - 1)), deg * 0.6f + (k - (n - 1) * 0.5f) * R(r, 38, 62) + R(r, -10, 10), len * R(r, 0.55f, 0.8f), w * 0.65f, depth - 1);
                 }
-                foreach (var (a, b, w) in twigs) c.Stroke(a, b, w, w * 0.6f, twigC, 0.5f);
-                // Back layer: darker, shaded leaves filling between the twigs (the inside of the spray).
-                for (int k = 0; k < 32; k++)
-                {
-                    var (a, b, _) = twigs[r.Next(twigs.Count)];
-                    var at = Vector2.Lerp(a, b, (float)r.NextDouble()) + new Vector2(R(r, -6, 6), R(r, -14, 14));
-                    var ld = Rot(Vector2.right, R(r, -150, 150));
-                    float size = R(r, 17, 25);
-                    var tip = at + ld * size;
-                    if (tip.y < oy - 124 || tip.y > oy + 124 || tip.x > 508 || at.x < 6) continue;
-                    c.Leaf(at, ld, size, size * R(r, 0.6f, 0.75f), ProcTex.Mul(Color.Lerp(l0, l1, (float)r.NextDouble() * 0.6f), 0.88f), 0.6f);
-                }
-                // Front layer: short shoots of 2–3 leaves along every twig, a cluster at each tip.
-                foreach (var (a, b, _) in twigs)
-                {
-                    float len = Vector2.Distance(a, b);
-                    var d = (b - a).normalized;
-                    for (float t = R(r, 3, 8); t < len + 4; t += R(r, 8, 13))
+                int stems = 3 + cell;
+                for (int k = 0; k < stems; k++) Fork(new Vector2(3, oy), (k - (stems - 1) * 0.5f) * 21f + R(r, -7, 7), R(r, 175, 250) * (k == 0 || k == stems - 1 ? 0.8f : 1f), 2.6f, 2);
+                // The puffs: shaded leaves at the back, lit ones in front, thinning out to a ragged edge.
+                for (int layer = 0; layer < 2; layer++)
+                    foreach (var (at, radius) in puffs)
                     {
-                        bool tipCluster = t >= len;
-                        var at = a + d * Mathf.Min(t, len);
-                        int n = tipCluster ? 3 + r.Next(2) : 2 + (r.NextDouble() < 0.35 ? 1 : 0);
-                        float baseAng = R(r, -180, 180);
-                        for (int q = 0; q < n; q++)
+                        int leaves = (int)(radius * radius * (layer == 0 ? 0.016f : 0.026f));
+                        for (int q = 0; q < leaves; q++)
                         {
-                            var ld = tipCluster ? Rot(d, (q - (n - 1) * 0.5f) * 38f + R(r, -10, 10))
-                                                : Rot(d, (r.NextDouble() < 0.5 ? -1 : 1) * R(r, 35, 115) + (q == 2 ? baseAng * 0.2f : 0));
-                            var pet = at + ld * R(r, 3, 6);
-                            c.Stroke(at, pet, 1.2f, 1f, twigC, 0.4f);
-                            float size = R(r, 17, 26);
-                            var col = r.NextDouble() < 0.15 ? l2 : Color.Lerp(l0, l1, (float)r.NextDouble());
-                            var tip = pet + ld * size;
-                            if (tip.y < oy - 126 || tip.y > oy + 126 || tip.x > 509 || tip.x < 4) continue;
-                            c.Leaf(pet, ld, size, size * R(r, 0.6f, 0.75f), col, 1f);
+                            float ang = R(r, 0, 360), d = radius * Mathf.Pow((float)r.NextDouble(), 0.6f) * (layer == 0 ? 0.9f : 1.15f);
+                            var pet = at + Rot(Vector2.right, ang) * d;
+                            var ld = Rot(Vector2.right, ang * 0.5f + R(r, -110, 110));
+                            float size = R(r, 11, 17);
+                            if (!In(pet) || !In(pet + ld * size)) continue;
+                            float light = Mathf.Clamp01(0.35f + 0.5f * (pet.y - at.y) / radius + R(r, -0.25f, 0.35f));
+                            var col = layer == 0 ? ProcTex.Mul(Color.Lerp(l0, l1, light * 0.5f), 0.82f) : r.NextDouble() < 0.1 ? l2 : Color.Lerp(l0, l1, light);
+                            c.Leaf(pet, ld, size, size * R(r, 0.62f, 0.8f), col, layer == 0 ? 0.6f : 1f);
                         }
                     }
-                }
             }
         }
 
