@@ -108,6 +108,7 @@ namespace Rally.Gameplay
             {
                 var st = world.GetStats();
                 sb.Append($"detail {(nearDetail ? "NEAR" : "FULL")}   tiles {st.CoarseLoaded} coarse + {st.FineLoaded} fine, {st.Pending} pending, {st.Bytes / 1048576} MB heights");
+                if (breakers?.Paused() is { Length: > 0 } paused) sb.Append("   ").Append(paused);   // "NVDB paused 42 s"
             }
             double heap = BrowserDom.HeapBytes();
             sb.Append(heap > 0 ? FormattableString.Invariant($"   wasm heap {heap / 1048576:0} MB\n") : "\n");

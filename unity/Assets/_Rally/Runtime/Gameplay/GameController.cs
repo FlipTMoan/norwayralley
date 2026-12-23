@@ -163,8 +163,7 @@ namespace Rally.Gameplay
         // HUD
         HudFrame hud;
         string status = "", transient = "";
-        float transientUntil, statsTimer;
-        string statsText = "";
+        float transientUntil;
 
         /// <summary>One fetched tile waiting for its frame. Apply returns false to try again next frame (a fine tile under the car).</summary>
         sealed class TileResult
@@ -2038,18 +2037,9 @@ namespace Rally.Gameplay
 
         static string NoteText(in Turn t) => NoteTexts[(int)t.Severity + (t.Angle > 0f ? 0 : 3)];
 
-        /// <summary>The status line: phase first, a transient message next, then the stream statistics (streamStats() of the JS).</summary>
+        /// <summary>The status line: phase first, a transient message next, else empty.</summary>
         string StatusLine()
         {
-            statsTimer -= Time.deltaTime;
-            if (statsTimer <= 0f)
-            {
-                statsTimer = 0.5f;
-                var st = world.GetStats();
-                statsText = $"tiles {st.CoarseLoaded}+{st.FineLoaded} (+{st.Pending}) {st.Bytes / 1048576} MB";
-                string paused = breakers?.Paused();
-                if (!string.IsNullOrEmpty(paused)) statsText += " · " + paused;
-            }
             switch (flow.Phase)
             {
                 case Phase.Loading: return flow.StartWanted ? (status.Length > 0 ? "ENGINE STARTS WHEN READY · " + status : "ENGINE STARTS WHEN READY") : status;   // the tile numbers are on the LOG bar
@@ -2059,7 +2049,7 @@ namespace Rally.Gameplay
             }
             if (car != null && car.State.WrongWay) return "WRONG WAY";
             if (Time.time < transientUntil) return transient;
-            return statsText;
+            return "";   // driving: nothing (the tile numbers stand in the debug window, F10; owner 2026-12-23)
         }
 
         // ---- the LOG bar's world-loading progress (LogWindow.SetProgress) ----

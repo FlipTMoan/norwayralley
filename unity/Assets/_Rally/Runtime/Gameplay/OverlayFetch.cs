@@ -54,7 +54,7 @@ namespace Rally.Gameplay
 
         public string NameOf(CircuitBreaker b) => b == Overpass ? "Overpass" : b == Nvdb ? "NVDB" : b == Sr16 ? "SR16" : b == Dtm ? "DTM" : "?";
 
-        /// <summary>The paused services for the HUD, e.g. "NVDB paused 42 s"; empty when none is.</summary>
+        /// <summary>The paused services for the debug window, e.g. "NVDB paused 42 s"; empty when none is.</summary>
         public string Paused()
         {
             var sb = new StringBuilder();
