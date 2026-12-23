@@ -907,8 +907,8 @@ one-way ways that leave Ryfylkevegen at one node in the west and end 8 m apart i
   grades the roads on exactly the ground the world shows. Baked tracks of the old ground are not reused
   (`TrackBake.Generator` 2).
 - **Which 1 m tiles are asked for** (2026-12-23, `GameController.FineGround.cs`, `TileScheduler.FineAllowed`): those the bundle's `fine` group
-  holds, always; one it lacks only on a stage within `FineBand` (100 m) of the line, or in free drive while the tile under the car is not in
-  it either (a road nobody baked). Other wanted tiles are skipped, their places go to tiles further ahead, and the coarse ground stays.
+  holds, no others. Wanted tiles it lacks are skipped, their places go to tiles further ahead, and the bundle's 8 m ground stays; Kartverket
+  is asked for 1 m tiles only when the game runs without a bundle.
 - **1 m tiles** come from the bundle's `fine` group or the WCS. On a stage (`TileScheduler.SetPrefetchPath`, the line from the car 2.5 km+ ahead): every
   fine tile within `RouteFineBand` 300 m (rectangle distance) of the line, by metres along it to where the band first
   reaches the tile (ties by key, so the held set never flips), `RouteFineMaxLive` 32 held (every slice of the fine atlas,

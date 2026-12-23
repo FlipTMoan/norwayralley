@@ -1804,7 +1804,6 @@ namespace Rally.Gameplay
             if (MainCamera != null) world.Scheduler.SetHorizon(TileScheduler.HorizonFor(RenderSettings.fog ? RenderSettings.fogDensity : 0f,
                 world.Far != null && world.Far.Active ? math.min(MainCamera.farClipPlane, world.Far.NearReach) : MainCamera.farClipPlane));
             long tWorld = FrameProbe.Start();
-            fineFocus = FloatingOrigin.ToUtm(carPos.xz);
             world.Update(carPos, velocity, MainCamera, dt);
             FrameProbe.Stop("world.update", tWorld);
             if (car != null) tunnelShade?.Update(world, carPos);

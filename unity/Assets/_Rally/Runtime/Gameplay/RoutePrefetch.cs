@@ -20,8 +20,6 @@ namespace Rally.Gameplay
     {
         public readonly List<TileKey> Coarse = new List<TileKey>(), Fine = new List<TileKey>();
         public int Count => Coarse.Count + Fine.Count;
-        /// <summary>The fine tiles within <see cref="TileScheduler.FineBand"/> of the line: always fetched; the others only from the map data (GameController.FineGround.cs).</summary>
-        public readonly HashSet<TileKey> Beside = new HashSet<TileKey>();
 
         /// <summary>Line points every this many metres at most for the fine band (well under the 300 m band).</summary>
         public const double FineStep = 20, CoarseStep = 200;
@@ -54,9 +52,7 @@ namespace Rally.Gameplay
                     for (int i = i0; i <= i1; i++)
                     {
                         var k = new TileKey(TileKind.Fine, i, j);
-                        double off = k.RectDistance(p);
-                        if (off <= TileScheduler.FineBand) t.Beside.Add(k);
-                        if (off <= B && seen.Add(k)) t.Fine.Add(k);
+                        if (k.RectDistance(p) <= B && seen.Add(k)) t.Fine.Add(k);
                     }
             }
             return t;
@@ -252,8 +248,8 @@ namespace Rally.Gameplay
                 {
                     ct.ThrowIfCancellationRequested();
                     var key = mine.Count > 0 ? mine.Dequeue() : other.Dequeue();
-                    // 1 m ground away from the road that the map data lacks: driving does not ask for it either.
-                    bool ok = key.Kind == TileKind.Fine && src.FineHeld != null && !tiles.Beside.Contains(key) && !await src.FineHeld(key) || await Tile(key, src, ct);
+                    // 1 m ground the map data lacks: driving does not ask for it either (GameController.FineGround.cs).
+                    bool ok = key.Kind == TileKind.Fine && src.FineHeld != null && !await src.FineHeld(key) || await Tile(key, src, ct);
                     if (!ok) failed++;
                     else
                     {

@@ -346,7 +346,7 @@ namespace Rally.Gameplay
             var cameras = new NvdbSpeedCameras(c) { Bundle = baked };
             return new PrefetchSources
             {
-                FineHeld = key => demSource.HasFine(key.Bounds),
+                FineHeld = baked != null ? key => demSource.HasFine(key.Bounds) : null,
                 Dem = async (key, ct) =>
                 {
                     var grid = await demSource.Fetch(key.Bounds, key.CellM, ct);

@@ -26,6 +26,7 @@ Usage:  python3 -I bake/bake_global.py [--raw ~/rally-bake/raw] [--work ~/rally-
         python3 -I bake/bake_global.py --tables-only [--out …]   (tables and manifest.bin for an existing manifest.json)
         python3 -I bake/bake_global.py --fine-only [--out …]     (after bake_fine.py: the group fine in an existing manifest)
         python3 -I bake/bake_global.py --cover-only [--out …]    (after bake_cover.py: the group cover in an existing manifest)
+        python3 -I bake/bake_global.py --dem-only [--out …]   (after bake_terrain.py --cells …: more terrain cells)
         python3 -I bake/bake_global.py --houses-only [--out …]   (after bake_houses.py: the layer osmh of the group osm)
         python3 -I bake/bake_global.py --slim-only [--out …]     (slim_bundle.py calls this itself at its end)
 """
@@ -209,6 +210,18 @@ def cover_only(out):
     write_manifest(out, m)
 
 
+def dem_only(out):
+    """After bake_terrain.py --cells … (and --far) into an existing bundle: the group dem / far's cells, the stamps and manifest.bin; nothing else
+    changes. The islands outside the covered list (Værøy, Røst, Træna, Utsira …) have roads and houses, and the reader counts a cell with map
+    data as covered: without a terrain file they were drawn as sea at 0 m with their roads on viaducts (2026-12-23)."""
+    m = json.load(open(os.path.join(out, "manifest.json"), encoding="utf-8"))
+    for g in ("dem", "far"):
+        m["groups"][g]["cells"] = [os.path.basename(f)[:-5] for f in sorted(glob.glob(os.path.join(out, g, "*.gtdm")))]
+    m["covered"] = sorted(set(m["covered"]) | set(m["groups"]["dem"]["cells"]))
+    m["stamps"] = stamps(out)
+    write_manifest(out, m)
+
+
 def houses_only(out):
     """After bake_houses.py: layer osmh in the group osm, its source, the dictionary tables, the stamps and manifest.bin; nothing else changes."""
     m = json.load(open(os.path.join(out, "manifest.json"), encoding="utf-8"))
@@ -320,6 +333,7 @@ def main():
     ap.add_argument("--fine-only", action="store_true")
     ap.add_argument("--cover-only", action="store_true")
     ap.add_argument("--houses-only", action="store_true")
+    ap.add_argument("--dem-only", action="store_true")
     ap.add_argument("--slim-only", action="store_true")
     a = ap.parse_args()
     if a.fine_only:
@@ -327,6 +341,9 @@ def main():
         return
     if a.cover_only:
         cover_only(a.out)
+        return
+    if a.dem_only:
+        dem_only(a.out)
         return
     if a.houses_only:
         houses_only(a.out)

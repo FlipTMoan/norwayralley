@@ -204,7 +204,7 @@ namespace Rally.Tests.World
             var path = new List<Utm33>();
             for (int i = 0; i <= 75; i++) path.Add(new Utm33(5000, 5000 + i * 40));
             s.SetPrefetchPath(path);
-            s.FineAllowed = k => s.BesideRoute(k);   // nothing in the map data: only the road being driven
+            s.FineAllowed = k => k.RectDistance(new Utm33(5000, math.clamp(k.J * 256.0 + 128, 5000, 8000))) <= TileScheduler.FineBand;   // the map data holds 100 m beside the road
             s.Update(focus, double2.zero, null);
             int farthest = 0;
             foreach (var k in s.Keys)
