@@ -27,9 +27,12 @@ namespace Rally.World
             public float Lean, CrownBase, Stretch, Flatten;
             /// <summary>Share of leaf clusters a birch may lack (airy crowns, per tree up to this); autumn red share (broadleaf: aspen, rowan).</summary>
             public float Airy, AutumnRed;
+            /// <summary>Small trees wider for their height: crown width × scale^−this (1 to 2; ForestCover.Width), and how much wider far
+            /// crowns are drawn (this share more from 700 m, none under 150 m: the woods are thinned out there, TreeLod.Keep, and still close on a hillside).</summary>
+            public float Spread, Far;
             public Vector4 A => new Vector4(HeightVar, WidthVar, OneSided, Droop);
             public Vector4 B => new Vector4(Lean, CrownBase, Stretch, Flatten);
-            public Vector4 C => new Vector4(Airy, AutumnRed, 0, 0);
+            public Vector4 C => new Vector4(Airy, AutumnRed, Spread, Far);
         }
 
         /// <summary>
@@ -39,12 +42,12 @@ namespace Rally.World
         /// </summary>
         public static readonly Shape[] Shapes =
         {
-            new Shape { HeightVar = 0.16f, WidthVar = 0.22f, OneSided = 0.25f, Droop = 0.7f, Lean = 0.015f },                                        // spruce
-            new Shape { HeightVar = 0.12f, WidthVar = 0.25f, OneSided = 0.35f, Lean = 0.04f, CrownBase = 0.62f, Stretch = 0.32f, Flatten = 0.32f },  // pine
-            new Shape { HeightVar = 0.15f, WidthVar = 0.25f, OneSided = 0.3f, Droop = 0.45f, Lean = 0.05f, Airy = 0.3f },                            // birch
-            new Shape { HeightVar = 0.22f, WidthVar = 0.3f, OneSided = 0.35f, Droop = 0.2f, Lean = 0.08f, Airy = 0.2f },                             // mountain birch
+            new Shape { HeightVar = 0.16f, WidthVar = 0.22f, OneSided = 0.25f, Droop = 0.7f, Lean = 0.015f, Spread = 0.35f, Far = 0.7f },                                        // spruce
+            new Shape { HeightVar = 0.12f, WidthVar = 0.25f, OneSided = 0.35f, Lean = 0.04f, CrownBase = 0.62f, Stretch = 0.32f, Flatten = 0.32f, Spread = 0.2f, Far = 0.6f },  // pine
+            new Shape { HeightVar = 0.15f, WidthVar = 0.25f, OneSided = 0.3f, Droop = 0.45f, Lean = 0.05f, Airy = 0.3f, Spread = 0.3f, Far = 0.7f },                            // birch
+            new Shape { HeightVar = 0.22f, WidthVar = 0.3f, OneSided = 0.35f, Droop = 0.2f, Lean = 0.08f, Airy = 0.2f, Spread = 0.5f, Far = 0.7f },                             // mountain birch
             new Shape { HeightVar = 0.25f, WidthVar = 0.3f, OneSided = 0.2f },                                                                       // shrub
-            new Shape { HeightVar = 0.15f, WidthVar = 0.3f, OneSided = 0.3f, Droop = 0.25f, Lean = 0.03f, Airy = 0.1f, AutumnRed = 0.85f },          // broadleaf
+            new Shape { HeightVar = 0.15f, WidthVar = 0.3f, OneSided = 0.3f, Droop = 0.25f, Lean = 0.03f, Airy = 0.1f, AutumnRed = 0.85f, Spread = 0.2f, Far = 0.6f },          // broadleaf
         };
 
         /// <summary>Tallest a tree of a prototype gets over its mesh height × scale (the cull boxes must hold it).</summary>
@@ -97,7 +100,7 @@ namespace Rally.World
         public const float ResidentialBroadleaf = 0.7f;
         /// <summary>Rowan under conifers: this × the tile's share of the conifers become a broadleaf (rowan) tree.</summary>
         public const float Understorey = 0.12f;
-        /// <summary>Birches gather toward a clump centre in their 16 m cell by this share of the way (groups of 2–4).</summary>
+        /// <summary>Birches gather toward a clump centre in their 16 m cell by this share of the way (groups of 2–4), less under a closed crown (× 1 − 0.6 crown: a dense wood has no gaps between its groups).</summary>
         public const float BirchClump = 0.7f;
 
         /// <summary>

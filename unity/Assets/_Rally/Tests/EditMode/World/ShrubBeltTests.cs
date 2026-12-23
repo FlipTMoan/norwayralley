@@ -17,7 +17,7 @@ namespace Rally.Tests.World
 
         /// <summary>A 512 m square of one cover class at a height given per grid column (x), scattered with the belt on.</summary>
         static List<TreeInstance> Scatter(byte cls, System.Func<int, float> heightAtColumn, float belt = 1f, float density = 1f, float snowLine = SnowLine,
-                                          System.Func<int, int, byte> alpha = null, float budgetScale = 1f, bool road = false)
+                                          System.Func<int, int, bool> near = null, bool road = false)
         {
             var cover = new NativeArray<Color32>(Res * Res, Allocator.TempJob);
             var heights = new NativeArray<float>(N * N, Allocator.TempJob);
@@ -26,7 +26,7 @@ namespace Rally.Tests.World
             var count = new NativeArray<int>(1, Allocator.TempJob);
             for (int j = 0; j < Res; j++)
                 for (int i = 0; i < Res; i++)
-                    cover[j * Res + i] = new Color32(0, 0, (byte)(cls * LandcoverSplat.ClassStep), alpha != null ? alpha(i, j) : (byte)255);
+                    cover[j * Res + i] = new Color32(0, 0, (byte)(cls * LandcoverSplat.ClassStep + (near == null || near(i, j) ? LandcoverSplat.NearFlag : 0)), 255);
             for (int j = 0; j < N; j++)
                 for (int i = 0; i < N; i++)
                 {
@@ -36,7 +36,7 @@ namespace Rally.Tests.World
             new ScatterJob
             {
                 Res = Res, N = N, Capacity = outp.Length, CellM = 8f, CoverCell = 16f, Density = density, TreeLine = TreeLine, SnowLine = snowLine,
-                Scale = 1f, Seed = 11, Belt = belt, BudgetScale = budgetScale, Cover = cover, Heights = heights, Mask = mask, Out = outp, Count = count,
+                Scale = 1f, Seed = 11, Belt = belt, Cover = cover, Heights = heights, Mask = mask, Out = outp, Count = count,
             }.Run();
             var list = new List<TreeInstance>();
             for (int k = 0; k < count[0]; k++) list.Add(outp[k]);
@@ -135,25 +135,25 @@ namespace Rally.Tests.World
         {
             var cover = new NativeArray<Color32>(Res * Res, Allocator.Temp);
             for (int k = 0; k < cover.Length; k++) cover[k] = new Color32(0, 0, LandcoverSplat.Open * LandcoverSplat.ClassStep, 255);
-            const int capacity = 800, wall = 200;
+            const int budget = 200, room = 300;
             float perCell = ShrubBelt.PerCell(16f);
-            float scale = LandcoverSplat.Budget(cover, Res, (i, j) => i < 16, capacity, 1f, null, 0f, wall, out _, k => perCell, out float beltScale);
-            Assert.AreEqual(1f, scale, "no forest here: nothing to thin");
-            Assert.Less(beltScale, 1f, "a 256 × 512 m corridor of belt holds ~2600 plants: thinned to the store (800 + 200)");
-            var alpha = new byte[Res * Res];
-            for (int k = 0; k < cover.Length; k++) alpha[k] = cover[k].a;
-            var plants = Scatter(LandcoverSplat.Open, Flat, belt: beltScale, alpha: (i, j) => alpha[j * Res + i], budgetScale: scale);
-            TestContext.WriteLine($"belt scale {beltScale:0.00}: {plants.Count} plants (store {capacity + wall})");
-            Assert.LessOrEqual(plants.Count, capacity + wall, "the budget holds");
-            Assert.Greater(plants.Count, (capacity + wall) * 0.6f, "and is used");
-            foreach (var t in plants) Assert.Less(t.Pos.x, 256f + ShrubBelt.ClumpRadius, "none outside the road corridor (a 1 m shrub is not drawn past 350 m)");
+            var road = LandcoverSplat.RoadDistance((i, j) => i == 0);
+            float fits = LandcoverSplat.Budget(cover, Res, road, null, budget, 1f, room, k => perCell, out float beltScale);
+            Assert.AreEqual(1f, fits, "no forest here: nothing to thin");
+            Assert.Less(beltScale, 1f, "the corridor (four of the 64 m squares, 4 cells of this small raster) holds ~650 plants, more than the store: thinned to it");
+            var near = new bool[Res * Res];
+            for (int k = 0; k < cover.Length; k++) near[k] = LandcoverSplat.Near(cover[k]);
+            var plants = Scatter(LandcoverSplat.Open, Flat, belt: beltScale, near: (i, j) => near[j * Res + i]);
+            TestContext.WriteLine($"belt scale {beltScale:0.00}: {plants.Count} plants (store {room})");
+            Assert.LessOrEqual(plants.Count, room * 1.05f, "the budget holds");
+            Assert.Greater(plants.Count, room * 0.6f, "and is used");
 
             // A closed forest that fills the forest budget: the belt never thins it, it gets only what is left.
-            for (int k = 0; k < cover.Length; k++) cover[k] = new Color32(64, 255, LandcoverSplat.Forest * LandcoverSplat.ClassStep, 255);
-            float plain = LandcoverSplat.Budget(cover, Res, (i, j) => i < 16, capacity, 1f, null, 0f, wall, out _);
-            float withBelt = LandcoverSplat.Budget(cover, Res, (i, j) => i < 16, capacity, 1f, null, 0f, wall, out _, k => perCell, out float leftOver);
-            Assert.AreEqual(plain, withBelt, 1e-6f, "the forest's scale is the same with the belt");
-            Assert.Less(leftOver, 0.1f, "the belt gets the wall's unused room only");
+            for (int k = 0; k < cover.Length; k++) cover[k] = new Color32(64 + 20, 255, LandcoverSplat.Forest * LandcoverSplat.ClassStep, 255);
+            float plain = LandcoverSplat.Budget(cover, Res, road, null, budget, 1f, room, null, out _);
+            float withBelt = LandcoverSplat.Budget(cover, Res, road, null, budget, 1f, room, k => perCell, out float leftOver);
+            Assert.AreEqual(plain, withBelt, 1e-6f, "the forest is the same with the belt");
+            Assert.Less(leftOver, 0.2f, "the belt gets what the forest leaves of the store");
             cover.Dispose();
         }
     }

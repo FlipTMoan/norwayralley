@@ -98,6 +98,8 @@ namespace Rally.Editor
             boatSurvey = Array.IndexOf(args, "-previewBoats") >= 0;   // PreviewBoats.cs: boats off land, roads, ferry lines and each other (2026-12-16)
             BirdArgs(args);   // PreviewBirds.cs: birds where they belong, their cost, close-ups (2026-12-17)
             SportsArgs(args);   // PreviewSports.cs: sports areas drawn, none on a road (2026-12-17)
+            scenerySpec = Arg(args, "-previewScenery");   // PreviewForest.cs
+            forestSurvey = Array.IndexOf(args, "-previewForest") >= 0;   // PreviewForest.cs: the drawn crowns against the forest map (2026-12-23)
             cemeterySurvey = Array.IndexOf(args, "-previewCemetery") >= 0;   // PreviewCemetery.cs: headstones and trees off roads, paths, houses (2026-12-17)
             pitSurvey = Array.IndexOf(args, "-previewPits") >= 0;   // PreviewPits.cs: no holes in the ground (2026-12-15)
             snowSurvey = Array.IndexOf(args, "-previewSnow") >= 0; snowShots = Array.IndexOf(args, "-previewSnowShots") >= 0; if (snowSurvey) SnowStart(); if (Array.IndexOf(args, "-previewDipped") >= 0) Rally.Vehicle.CarEffects.HighBeamAllowed = false;   // PreviewSnow.cs: car never under drawn snow (2026-12-15)
@@ -229,6 +231,7 @@ namespace Rally.Editor
                         if (world.Trees.Count > 0 && treesSince == 0) treesSince = now;
                         bool settled = treesSince > 0 && now - treesSince > (live ? 25 : 4);
                         if (!settled && now - started < (live ? 200 : 40)) return;
+                        if (forestSurvey && !ForestReady(now)) return;
                         Debug.Log($"PreviewShots: {world.Trees.Count} trees indexed, shooting");
                         if (roadDebug) RoadReport();
                         if (hairpinProbe != null) { HairpinProbe(); Finish(0); return; }   // -previewHairpin: the take-off probe only
@@ -244,6 +247,7 @@ namespace Rally.Editor
                         if (windLevels != null) { WindPlan(); step = 80; return; }   // -previewWind: the water and trees in each wind (PreviewWind.cs)
                         if (birdSurvey) { BirdAudit(); return; }   // -previewBirds (PreviewBirds.cs): the survey, then its own shots
                         if (sportsSurvey) { SportsAudit(); if (lookSpots == null && poseSpec == null && carAtSpec == null) { Finish(0); return; } }   // -previewSports (PreviewSports.cs)
+                        if (forestSurvey) { ForestAudit(); if (!bench && scenerySpec == null && lookSpots == null && poseSpec == null && carAtSpec == null) { Finish(0); return; } }   // -previewForest
                         if (cemeterySurvey) { CemeteryAudit(); if (lookSpots == null && poseSpec == null && carAtSpec == null) { Finish(0); return; } }   // -previewCemetery
                         if (pitSurvey) { PitAudit(); if (lookSpots == null && poseSpec == null && carAtSpec == null) { Finish(0); return; } }   // -previewPits
                         if (snowSurvey) { SnowAudit(); if (!snowShots && lookSpots == null && poseSpec == null && carAtSpec == null) { Finish(0); return; } }   // -previewSnow [-previewSnowShots]
@@ -497,6 +501,7 @@ namespace Rally.Editor
             float2 hillDir = HillDir(c, fwd);
             if (stageSpec != null) { StageShots(rig); game.StartEngine(); return; }
             if (timesSpec != null) { TimeShots(rig, c, fwd); return; }
+            if (scenerySpec != null) { SceneryShots(rig, c, fwd, hillDir); return; }
             if (damageShots) { DamageShots(); return; }
             if (allSurvey) { AllStep2(); Finish(0); return; }   // -previewAll (PreviewAll.cs)
             if (signalSurvey) { SignalAudit(); if (lookSpots == null && poseSpec == null && carAtSpec == null) { Finish(0); return; } }   // PreviewSignals.cs

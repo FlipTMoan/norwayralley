@@ -13,8 +13,8 @@ namespace Rally.World
     /// tintByCover) and terrain.js terrainColor, turned into weights for the clipmap's ground layers:
     ///   Splat  R conifer floor, G birch floor, B field, A rock
     ///   Splat2 R heath, G bog, B snow, A sand/gravel — meadow grass is 1 − sum of all eight in the shader
-    ///   Cover  R species × 64 (0 none, 1 spruce, 2 pine, 3 deciduous), G crown 0..255, B cover class × 25,
-    ///          A scatter weight (<see cref="Budget"/>: the tile's tree budget and the road corridor; 255 until set)
+    ///   Cover  R species × 64 (0 none, 1 spruce, 2 pine, 3 deciduous), G crown 0..255, B cover class × 25 (+ <see cref="NearFlag"/>),
+    ///          A the cell's trees (<see cref="ForestCover.Code"/>: all the map asks for until <see cref="Budget"/> fits them to the tile)
     /// The layer numbers (<see cref="LayerGrass"/> … <see cref="LayerSand"/>) are the slices of the terrain albedo and
     /// normal arrays, so Rally/TerrainClipmap, Editor/GroundTextures and this class must agree on them.
     ///
@@ -87,82 +87,109 @@ namespace Rally.World
                     float x = (i + 0.5f) * cell, y = (j + 0.5f) * cell;
                     float h = grid.SampleCells(x / grid.CellM, y / grid.CellM);
                     float slope = SlopeAt(grid, x, y);
-                    if (h > treeLine) crown *= math.saturate(1f - (h - treeLine) / 100f);   // the forest thins out to the tree line
+                    if (h > treeLine && hcode == 0) crown *= math.saturate(1f - (h - treeLine) / 100f);   // the forest thins out to the tree line; a wood the map has a height for is there
                     bool shore = c != Water && (h < 2f || NextToWater(cls, res, i, j));
                     var w = Weights(c, species, crown, h, slope, treeLine, snowLine, shore);
                     splat[k] = new Color32(B(w.c0.x), B(w.c0.y), B(w.c0.z), B(w.c0.w));
                     splat2[k] = new Color32(B(w.c1.x), B(w.c1.y), B(w.c1.z), B(w.c1.w));
-                    coverOut[k] = new Color32((byte)(species * 64 + hcode), B(crown), (byte)(c * ClassStep), 255);   // R: species × 64 + canopy height code
+                    coverOut[k] = new Color32((byte)(species * 64 + hcode), B(crown), (byte)(c * ClassStep), ForestCover.Code(ForestCover.PerCell(species, crown, c, hcode, treeLine - h)));   // R: species × 64 + canopy height code
                 }
             cls.Dispose(); pri.Dispose(); leaf.Dispose();
         }
 
-        /// <summary>
-        /// stream.js scatterChunk's budget: expected trees per cell = crown × TREES_PER_CELL × density, weighted 1 within
-        /// 260 m of a road and 0.4 elsewhere (detail where the car is), all scaled down together when the tile would hold
-        /// more than <paramref name="capacity"/>. The product goes into the cover texture's alpha, which the scatter
-        /// multiplies in, so a dense forest thins out evenly instead of the instance store filling up row by row.
-        /// <paramref name="nearRoad"/> answers for the 32 × 32 grid of 64 m squares (stream.js COARSE).
-        /// </summary>
-        /// With a forest wall (<paramref name="edgeBoost"/> > 1, VEGETATION HIGH) the squares that <paramref name="edgeRoad"/> says
-        /// have a road within reach estimate the wall's extra trees (about half the square in the 32–64 m band) after the
-        /// forest's scale; <paramref name="wallScale"/> (0..1) shrinks the wall to fit <paramref name="wallCapacity"/>, so the
-        /// wall never thins the forest behind it.
-        public static float Budget(NativeArray<Color32> cover, int res, System.Func<int, int, bool> nearRoad, int capacity, float density,
-                                   System.Func<int, int, bool> edgeRoad, float edgeBoost, int wallCapacity, out float wallScale)
-            => Budget(cover, res, nearRoad, capacity, density, edgeRoad, edgeBoost, wallCapacity, out wallScale, null, out _);
+        /// <summary>The road grid of <see cref="RoadDistance"/>: 64 m squares, this many beyond the tile on each side.</summary>
+        public const int Coarse = 32, CoarsePad = 8;
 
         /// <summary>
-        /// The budget with the mountain shrub belt (<see cref="ShrubBelt"/>): <paramref name="belt"/> gives a cover cell's expected belt
-        /// plants before the density (null = none); only cells in the road corridor count. The belt takes what the forest and the
-        /// wall leave of the store (<paramref name="capacity"/> + <paramref name="wallCapacity"/>), so it never thins the forest:
-        /// <paramref name="beltScale"/> (0..1) shrinks it to fit.
+        /// Metres to the nearest road over the tile's 64 m squares and <see cref="CoarsePad"/> squares round it (row by row from the padded
+        /// south-west corner), at most 512: <paramref name="road"/> says whether a road passes within 48 m of a square's centre (squares
+        /// from −CoarsePad to Coarse + CoarsePad − 1), a two-pass chamfer does the rest.
         /// </summary>
-        public static float Budget(NativeArray<Color32> cover, int res, System.Func<int, int, bool> nearRoad, int capacity, float density,
-                                   System.Func<int, int, bool> edgeRoad, float edgeBoost, int wallCapacity, out float wallScale,
-                                   System.Func<int, float> belt, out float beltScale)
+        public static float[] RoadDistance(System.Func<int, int, bool> road)
         {
-            const int Coarse = 32;
-            var near = new bool[Coarse * Coarse];
-            var edge = new bool[Coarse * Coarse];
-            for (int j = 0; j < Coarse; j++)
-                for (int i = 0; i < Coarse; i++)
+            const int n = Coarse + 2 * CoarsePad;
+            var d = new float[n * n];
+            for (int j = 0; j < n; j++) for (int i = 0; i < n; i++) d[j * n + i] = road(i - CoarsePad, j - CoarsePad) ? 0f : 512f;
+            const float A = 64f, D = 90.5f;
+            for (int j = 0; j < n; j++)
+                for (int i = 0; i < n; i++)
                 {
-                    near[j * Coarse + i] = nearRoad(i, j);
-                    edge[j * Coarse + i] = edgeBoost > 1f && edgeRoad != null && edgeRoad(i, j);
+                    float v = d[j * n + i];
+                    if (i > 0) v = math.min(v, d[j * n + i - 1] + A);
+                    if (j > 0) { v = math.min(v, d[(j - 1) * n + i] + A); if (i > 0) v = math.min(v, d[(j - 1) * n + i - 1] + D); if (i < n - 1) v = math.min(v, d[(j - 1) * n + i + 1] + D); }
+                    d[j * n + i] = v;
                 }
-            float total = 0, wallTotal = 0, beltTotal = 0;
-            for (int k = 0; k < res * res; k++)
-            {
-                var (_, crown, cls) = Decode(cover[k]);
-                int sq = CoarseIndex(k, res, Coarse);
-                if (belt != null && near[sq] && ShrubBelt.Eligible(cls)) beltTotal += belt(k) * density;
-                if (crown <= 0 || cls == Field || cls == Pasture || cls == Water || cls == Built || cls == Rock) continue;
-                float t = crown * ScatterTreesPerCell * density * (near[sq] ? 1f : 0.4f);
-                total += t;
-                if (edge[sq] && (cls == Forest || cls == Open)) wallTotal += t * (edgeBoost - 1f) * 0.5f;
-            }
-            float scale = total > capacity * 0.92f ? capacity * 0.92f / total : 1f;
-            wallTotal *= scale;
-            wallScale = wallTotal > wallCapacity * 0.92f ? wallCapacity * 0.92f / wallTotal : 1f;
-            float room = math.max(0f, (capacity + wallCapacity) * 0.92f - total * scale - wallTotal * wallScale);
-            beltScale = beltTotal > room ? room / beltTotal : 1f;
-            for (int k = 0; k < res * res; k++)
-            {
-                var c = cover[k];
-                c.a = B((near[CoarseIndex(k, res, Coarse)] ? 1f : 0.4f) * scale);
-                cover[k] = c;
-            }
-            return scale;
+            for (int j = n - 1; j >= 0; j--)
+                for (int i = n - 1; i >= 0; i--)
+                {
+                    float v = d[j * n + i];
+                    if (i < n - 1) v = math.min(v, d[j * n + i + 1] + A);
+                    if (j < n - 1) { v = math.min(v, d[(j + 1) * n + i] + A); if (i < n - 1) v = math.min(v, d[(j + 1) * n + i + 1] + D); if (i > 0) v = math.min(v, d[(j + 1) * n + i - 1] + D); }
+                    d[j * n + i] = v;
+                }
+            return d;
         }
 
-        /// <summary>The budget without a forest wall.</summary>
-        public static float Budget(NativeArray<Color32> cover, int res, System.Func<int, int, bool> nearRoad, int capacity, float density)
-            => Budget(cover, res, nearRoad, capacity, density, null, 0f, 0, out _);
+        /// <summary><see cref="RoadDistance"/> at a cover cell, bilinear between the squares' centres: no 64 m steps in the wood.</summary>
+        public static float RoadDistanceAt(float[] road, int k, int res)
+        {
+            const int n = Coarse + 2 * CoarsePad;
+            float x = (k % res + 0.5f) * Coarse / res - 0.5f + CoarsePad, y = (k / res + 0.5f) * Coarse / res - 0.5f + CoarsePad;
+            int i = (int)x, j = (int)y; float tx = x - i, ty = y - j;
+            return math.lerp(math.lerp(road[j * n + i], road[j * n + i + 1], tx), math.lerp(road[(j + 1) * n + i], road[(j + 1) * n + i + 1], tx), ty);
+        }
 
-        /// <summary>stream.js TREES_PER_CELL (ScatterJob.TreesPerCell; World cannot see the job's constant from here without a cycle).</summary>
-        const float ScatterTreesPerCell = 4.5f;
-        static int CoarseIndex(int k, int res, int coarse) { int i = k % res, j = k / res; return (j * coarse / res) * coarse + i * coarse / res; }
+        /// <summary>
+        /// The tile's trees, cell by cell, into the cover texture's alpha (<see cref="ForestCover.Code"/>): what the forest map asks for
+        /// (<see cref="ForestCover.PerCell"/>; <paramref name="belowTreeLine"/>: a cell's metres under the tree line) × min(1, k ×
+        /// <see cref="ForestCover.Falloff"/> of its distance from the road), k as large as <paramref name="budget"/> allows: the whole
+        /// wood where it fits, else full along the road and slowly thinner behind. Cells in the shrub belt's corridor get
+        /// <see cref="NearFlag"/>. <paramref name="belt"/> gives a cell's expected belt plants before the density (null = none);
+        /// they take what the forest leaves of <paramref name="room"/>, at least room − budget (<paramref name="beltScale"/>, 0..1).
+        /// Returns the share of the asked trees that fit.
+        /// </summary>
+        public static float Budget(NativeArray<Color32> cover, int res, float[] road, System.Func<int, float> belowTreeLine, int budget, float density,
+                                   int room, System.Func<int, float> belt, out float beltScale)
+        {
+            int n = res * res;
+            const int Bins = 65; const float BinM = 8f;   // 0..512 m from the road: the search for k sums the bins, not the cells
+            var want = new float[n]; var bin = new byte[n]; var inBin = new float[Bins];
+            float total = 0, beltTotal = 0;
+            for (int k = 0; k < n; k++)
+            {
+                var c = cover[k];
+                var (species, crown, cls) = Decode(c);
+                float d = RoadDistanceAt(road, k, res);
+                bool near = d < ShrubBelt.Corridor;
+                c.b = (byte)(cls * ClassStep + (near ? NearFlag : 0));
+                cover[k] = c;
+                if (belt != null && near && ShrubBelt.Eligible(cls)) beltTotal += belt(k) * density;
+                if (crown <= 0 || cls == Field || cls == Pasture || cls == Water || cls == Built || cls == Rock || cls == Glacier) continue;
+                want[k] = ForestCover.PerCell(species, crown, cls, c.r & 63, belowTreeLine != null ? belowTreeLine(k) : 1000f) * density;
+                bin[k] = (byte)(d / BinM);
+                inBin[bin[k]] += want[k];
+                total += want[k];
+            }
+            float Share(int b, float x) => math.min(1f, x * ForestCover.Falloff((b + 0.5f) * BinM));
+            float scale = 1e6f, placed = total;
+            if (total > budget)
+            {
+                float lo = 0f, hi = 100f;
+                for (int it = 0; it < 24; it++)
+                {
+                    scale = (lo + hi) / 2; placed = 0;
+                    for (int b = 0; b < Bins; b++) placed += inBin[b] * Share(b, scale);
+                    if (placed > budget) hi = scale; else lo = scale;
+                }
+            }
+            beltScale = beltTotal > 0 ? math.min(1f, math.max(0f, room - placed) / beltTotal) : 1f;
+            for (int k = 0; k < n; k++) { var c = cover[k]; c.a = ForestCover.Code(density > 0 ? want[k] * Share(bin[k], scale) / density : 0f); cover[k] = c; }
+            return total > 0 ? placed / total : 1f;
+        }
+
+        /// <summary>In the cover texture's class channel: the cell is within ShrubBelt.Corridor of a road (class × 25 + this still rounds to the class).</summary>
+        public const int NearFlag = 10;
+        public static bool Near(Color32 c) => c.b % ClassStep == NearFlag;
 
         static byte B(float v) => (byte)math.round(math.saturate(v) * 255f);
 
@@ -244,6 +271,7 @@ namespace Rally.World
                 case Forest:
                     float floor = 0.55f + 0.45f * crown;
                     if (species == SpeciesDeciduous) birch = floor; else conifer = floor;
+                    rock *= 1f - 0.85f * crown;   // a wood stands on soil: Norwegian valley sides are wooded well past the 29° where open slopes turn to rock
                     break;
                 case Field: field = 0.9f; break;
                 case Wetland: bog = 0.85f; break;

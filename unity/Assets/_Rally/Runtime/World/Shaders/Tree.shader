@@ -51,7 +51,7 @@ Shader "Rally/Tree"
         _AutumnColor ("Autumn leaf colour (VegetationRenderer)", Color) = (0.78, 0.6, 0.16, 1)
         _TreeShape ("Shape: height var, width var, one-sided, droop m (TreeVariety)", Vector) = (0, 0, 0, 0)
         _TreeShape2 ("Shape: lean, crown base, stem stretch, crown flatten (TreeVariety)", Vector) = (0, 0, 0, 0)
-        _TreeShape3 ("Shape: airy leaf share, autumn red share (TreeVariety)", Vector) = (0, 0, 0, 0)
+        _TreeShape3 ("Shape: airy leaf share, autumn red share, small-tree spread, far width (TreeVariety)", Vector) = (0, 0, 0, 0)
     }
     HLSLINCLUDE
     #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
@@ -186,7 +186,7 @@ Shader "Rally/Tree"
     // bare stem under a compressed, flat crown or a young one's lower crown (TreeVariety.Remap); height ×; crown width × (the foot
     // keeps its girth); on the 3D LODs a one-sided crown reaching toward its open side and branch droop on the flexible tips
     // (flex = vertex green). Returns the object-space point (unscaled) and the lean toward the open side (added after the yaw).
-    float3 TreeShape(float3 p, float flex, float3 pos, bool billboard, out float3 lean)
+    float3 TreeShape(float3 p, float flex, float3 pos, float scale, bool billboard, out float3 lean)
     {
         float2 q = pos.xz + _VergeOrigin.xy;
         q -= floor(q / 8192) * 8192;
@@ -199,7 +199,10 @@ Shader "Rally/Tree"
             p.y = p.y < cb ? p.y * (1 + _TreeShape2.z * age) : cb * (1 + _TreeShape2.z * age) + (p.y - cb) * (1 - _TreeShape2.w * age);
         }
         p.y *= 1 + _TreeShape.x * (2 * h1 - 1);
-        p.xz *= lerp(1, 1 + _TreeShape.y * (2 * h2 - 1), billboard ? 1 : saturate(p.y / (0.25 * H)));   // the impostor's quad: all of it
+        // Wider: this tree's own share, a small tree for its height (ForestCover.Width), a far one (a wood thinned to its budget still closes).
+        float wide = (1 + _TreeShape.y * (2 * h2 - 1)) * clamp(pow(max(scale, 0.05), -_TreeShape3.z), 1, 2)
+                   * (1 + _TreeShape3.w * smoothstep(150, 700, distance(pos, _WorldSpaceCameraPos)));
+        p.xz *= lerp(1, wide, billboard ? 1 : saturate(p.y / (0.25 * H)));   // the impostor's quad: all of it
         float a = h3 * 6.2831853;
         float2 dir = float2(cos(a), sin(a));
         if (!billboard)
@@ -228,13 +231,15 @@ Shader "Rally/Tree"
         #endif
         tintSnow.zw = RallyStandNoise(pos.xz) * 2 - 1;
         // TreeLod.KeepRange: the share of the dither this bucket keeps at the tree's distance (the cull's distance, same position).
-        float d = distance(pos, _WorldSpaceCameraPos);
+        // TreeLod.LodDistance: the switches go by the distance over the tree's size, the impostor's fade-out by the distance itself.
+        float d = distance(pos, _WorldSpaceCameraPos), dl = d / clamp(scale, 0.45, 1);
         float bandLo = max(8.0, 0.1 * _LodFade.x), bandHi = max(8.0, 0.1 * _LodFade.y);
-        fade = float4(_LodFade.x < 0 ? 0 : saturate((_LodFade.x - d) / bandLo), saturate((_LodFade.y - d) / bandHi), 0, 0);
+        fade = float4(_LodFade.x < 0 ? 0 : saturate((_LodFade.x - dl) / bandLo), saturate((_LodFade.y - (_Billboard > 0.5 ? d : dl)) / bandHi), 0, 0);
+        fade.y *= saturate((lerp(1.05, 0.3, saturate((d - 150) / 550)) - frac(yaw * (8 / 6.2831853))) / 0.05);   // TreeLod.Keep: a far tree dissolves at its own distance
         uvB = v.uv;
         float s, c; sincos(yaw, s, c);
         float3 lean;
-        float3 local = TreeShape(v.positionOS, v.color.g, pos, _Billboard > 0.5, lean) * scale;
+        float3 local = TreeShape(v.positionOS, v.color.g, pos, scale, _Billboard > 0.5, lean) * scale;
         float3 n = v.normalOS;
         float3 tg = v.tangentOS.xyz;
         uv = v.uv;
@@ -455,6 +460,8 @@ Shader "Rally/Tree"
             #pragma fragment Frag
             #pragma multi_compile _ _RALLY_INDIRECT
             #pragma multi_compile_instancing
+            // One matrix per tree, not two (TRS with one scale; nothing here reads the inverse): half the instance data and the batches on WebGL 2 (2026-12-23).
+            #pragma instancing_options assumeuniformscaling nolightprobe nolightmap nolodfade
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
             #pragma multi_compile _ _SHADOWS_SOFT
             #pragma multi_compile_fog
@@ -474,6 +481,7 @@ Shader "Rally/Tree"
             #pragma fragment ClipFrag
             #pragma multi_compile _ _RALLY_INDIRECT
             #pragma multi_compile_instancing
+            #pragma instancing_options assumeuniformscaling nolightprobe nolightmap nolodfade
             ENDHLSL
         }
         Pass
@@ -488,6 +496,7 @@ Shader "Rally/Tree"
             #pragma fragment ClipFrag
             #pragma multi_compile _ _RALLY_INDIRECT
             #pragma multi_compile_instancing
+            #pragma instancing_options assumeuniformscaling nolightprobe nolightmap nolodfade
             ENDHLSL
         }
     }
@@ -506,6 +515,7 @@ Shader "Rally/Tree"
             #pragma vertex Vert
             #pragma fragment Frag
             #pragma multi_compile_instancing
+            #pragma instancing_options assumeuniformscaling nolightprobe nolightmap nolodfade
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
             #pragma multi_compile _ _SHADOWS_SOFT
             #pragma multi_compile_fog
@@ -523,6 +533,7 @@ Shader "Rally/Tree"
             #pragma vertex ShadowVert
             #pragma fragment ClipFrag
             #pragma multi_compile_instancing
+            #pragma instancing_options assumeuniformscaling nolightprobe nolightmap nolodfade
             ENDHLSL
         }
         Pass
@@ -535,6 +546,7 @@ Shader "Rally/Tree"
             #pragma vertex Vert
             #pragma fragment ClipFrag
             #pragma multi_compile_instancing
+            #pragma instancing_options assumeuniformscaling nolightprobe nolightmap nolodfade
             ENDHLSL
         }
     }

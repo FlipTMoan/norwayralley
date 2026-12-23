@@ -8,88 +8,157 @@ using TreeInstance = Rally.World.TreeInstance;
 
 namespace Rally.Tests.World
 {
-    /// <summary>Phase 2 of tasks/trees_verge_realism_20261210.md: the VEGETATION level, the forest wall along roads, the forest floor and flowering.</summary>
+    /// <summary>Phase 2 of tasks/trees_verge_realism_20261210.md: the VEGETATION level, the forest floor and flowering; the woods as dense as the map has them (ForestCover, LandcoverSplat.Budget; plan_20261223_scenery_refresh).</summary>
     public class ForestEdgeTests
     {
         [Test]
-        public void LowKeepsThePhase1ForestAndHighFitsTheStore()
+        public void TheTreeBudgetFollowsTheDeviceAndTheVegetationLevel()
         {
-            Assert.AreEqual(0, VegetationQuality.WallBudget(VegetationLevel.Low, true), "LOW keeps the phase-1 forest");
-            foreach (bool gpu in new[] { true, false })
-                Assert.LessOrEqual(VegetationQuality.ForestBudget + VegetationQuality.WallBudget(VegetationLevel.High, gpu), VegetationRenderer.CapacityFor(gpu));
+            foreach (bool phone in new[] { true, false })
+            {
+                Assert.AreEqual(12000, VegetationQuality.ForestBudget(VegetationLevel.Low, phone), "LOW: as it always was");
+                Assert.LessOrEqual(VegetationQuality.ForestBudget(VegetationLevel.High, phone) + 1000, VegetationQuality.Room(phone), "room for the belt and placed trees");
+            }
+            Assert.AreEqual(16000, VegetationQuality.ForestBudget(VegetationLevel.High, true), "phones: the forest and the wall they had");
+            Assert.Greater(VegetationQuality.ForestBudget(VegetationLevel.High, false), 16000);
+            Assert.Less(VegetationRenderer.Tiles * VegetationQuality.Room(false), 96 * 20000 / 5, "the store of the tiles near the car is under a fifth of the one for every tile");
             Assert.AreEqual(0f, VegetationQuality.FloorReach(VegetationLevel.Low));
         }
 
-        [Test]
-        public void TheWallIsFullNearTheRoadFadesOutAndIsOffOnLow()
-        {
-            float b = VegetationQuality.EdgeBoost(VegetationLevel.High);
-            Assert.Greater(b, 1f);
-            Assert.AreEqual(b, VegetationQuality.EdgeMultiplier(5f, b), 1e-5f);
-            Assert.AreEqual(b, VegetationQuality.EdgeMultiplier(VegetationQuality.EdgeFull, b), 1e-5f);
-            Assert.AreEqual((b + 1) / 2, VegetationQuality.EdgeMultiplier((VegetationQuality.EdgeFull + VegetationQuality.EdgeEnd) / 2, b), 1e-5f);
-            Assert.AreEqual(1f, VegetationQuality.EdgeMultiplier(VegetationQuality.EdgeEnd, b), 1e-5f);
-            Assert.AreEqual(1f, VegetationQuality.EdgeMultiplier(5f, VegetationQuality.EdgeBoost(VegetationLevel.Low)), 1e-5f);
-        }
+        [TestCase(0.95f, 0.80f)]
+        [TestCase(0.75f, 0.55f)]
+        [TestCase(0.45f, 0.31f)]
+        [TestCase(0.25f, 0.15f)]
+        public void TheCrownMapReadsAsTheCoverTheSurfaceModelMeasures(float map, float measured) => Assert.AreEqual(measured, ForestCover.Cover(map), 0.05f);
 
-        /// <summary>A 256 m square of closed spruce forest with a road band along x = 128 m (mask cells), scattered at the given wall boost.</summary>
-        static (int near, int far, int total) Scatter(float boost)
+        const int Res = 32, N = 65;   // 512 m: 32 cover cells of 16 m, a 65 × 65 height / mask grid of 8 m
+
+        /// <summary>A flat 512 m wood of one stand, scattered at its full density: the trees, and the share of the ground under their crowns.</summary>
+        static (TreeInstance[] trees, float cover) Wood(int species, float crown, float topM, float height, float treeLine, bool road = false, TreeBlock[] blocks = null)
         {
-            const int res = 16, n = 33;   // 16 cover cells of 16 m; a 33 × 33 height / mask grid of 8 m
-            var cover = new NativeArray<Color32>(res * res, Allocator.TempJob);
-            var heights = new NativeArray<float>(n * n, Allocator.TempJob);
-            var mask = new NativeArray<byte>(n * n, Allocator.TempJob);
-            var outp = new NativeArray<TreeInstance>(20000, Allocator.TempJob);
+            var cover = new NativeArray<Color32>(Res * Res, Allocator.TempJob);
+            var heights = new NativeArray<float>(N * N, Allocator.TempJob);
+            var mask = new NativeArray<byte>(N * N, Allocator.TempJob);
+            var outp = new NativeArray<TreeInstance>(40000, Allocator.TempJob);
             var count = new NativeArray<int>(1, Allocator.TempJob);
-            for (int k = 0; k < cover.Length; k++) cover[k] = new Color32(LandcoverSplat.SpeciesSpruce * 64, 255, LandcoverSplat.Forest * LandcoverSplat.ClassStep, 255);
-            for (int k = 0; k < heights.Length; k++) heights[k] = 200f;
-            for (int j = 0; j < n; j++) mask[j * n + 16] = 255;   // the road: the column at x = 128 m
-            var job = new ScatterJob
+            var runs = new NativeArray<TreeBlock>(TreeBlock.PerTile, Allocator.TempJob);
+            int hcode = (int)math.round(topM / LandcoverSplat.CanopyStepM);
+            byte a = ForestCover.Code(ForestCover.PerCell(species, crown, LandcoverSplat.Forest, hcode, treeLine - height));
+            for (int k = 0; k < cover.Length; k++) cover[k] = new Color32((byte)(species * 64 + hcode), (byte)math.round(crown * 255), LandcoverSplat.Forest * LandcoverSplat.ClassStep, a);
+            for (int k = 0; k < heights.Length; k++) heights[k] = height;
+            if (road) for (int j = 0; j < N; j++) mask[j * N + 32] = 255;   // the column at x = 256 m
+            new ScatterJob
             {
-                Res = res, N = n, Capacity = outp.Length, CellM = 8f, CoverCell = 16f, Density = 1f, TreeLine = 1000f, SnowLine = 1300f, Scale = 1f, Seed = 7,
-                EdgeBoost = boost, Cover = cover, Heights = heights, Mask = mask, Out = outp, Count = count,
-            };
-            job.Run();
-            int near = 0, far = 0;
-            for (int i = 0; i < count[0]; i++)
+                Res = Res, N = N, Capacity = outp.Length, CellM = 8f, CoverCell = 16f, Density = 1f, TreeLine = treeLine, SnowLine = 2200f, Scale = 1f, Seed = 7,
+                Cover = cover, Heights = heights, Mask = mask, Out = outp, Count = count, Blocks = runs,
+            }.Run();
+            var trees = outp.GetSubArray(0, count[0]).ToArray();
+            if (blocks != null) runs.CopyTo(blocks);
+            cover.Dispose(); heights.Dispose(); mask.Dispose(); outp.Dispose(); count.Dispose(); runs.Dispose();
+            var hit = new bool[512 * 512];
+            foreach (var t in trees)
             {
-                float d = math.abs(outp[i].Pos.x - 128f);
-                if (d < 32f) near++; else if (d > 80f) far++;
+                float r = math.sqrt(ForestCover.CrownArea[t.Species] / math.PI) * t.Scale * ForestCover.Width(t.Scale, TreeVariety.Shapes[t.Species].Spread);
+                for (int y = math.max(0, (int)(t.Pos.z - r)); y <= math.min(511, (int)(t.Pos.z + r)); y++)
+                    for (int x = math.max(0, (int)(t.Pos.x - r)); x <= math.min(511, (int)(t.Pos.x + r)); x++)
+                        if (math.distancesq(new float2(x + 0.5f, y + 0.5f), t.Pos.xz) <= r * r) hit[y * 512 + x] = true;
             }
-            var result = (near, far, count[0]);
-            var field = ScatterJob.EdgeField(mask, n, 8f, Allocator.Temp);
-            Assert.Greater(ScatterJob.EdgeAt(field, n, 8f, new float2(8, 8)), VegetationQuality.EdgeEnd, "120 m from the road: beyond the wall");
-            Assert.AreEqual(16f, ScatterJob.EdgeAt(field, n, 8f, new float2(144, 100)), 0.01f, "16 m from the road");
-            Assert.AreEqual(0f, ScatterJob.EdgeAt(field, n, 8f, new float2(128, 40)), 0.01f, "on it");
-            field.Dispose();
-            cover.Dispose(); heights.Dispose(); mask.Dispose(); outp.Dispose(); count.Dispose();
-            return result;
+            int n = 0; foreach (bool h in hit) if (h) n++;
+            return (trees, n / (512f * 512f));
         }
 
-        [Test]
-        public void TheScatterPutsAWallOfTreesAlongTheRoadOnHighOnly()
+        [TestCase(LandcoverSplat.SpeciesSpruce, 0.75f, 18f, 200f)]
+        [TestCase(LandcoverSplat.SpeciesPine, 0.55f, 16f, 200f)]
+        [TestCase(LandcoverSplat.SpeciesDeciduous, 0.65f, 12f, 200f)]
+        [TestCase(LandcoverSplat.SpeciesDeciduous, 0.58f, 6f, 950f)]    // Venabygd, Drivdalen: mountain birch 100 m under the tree line
+        [TestCase(LandcoverSplat.SpeciesDeciduous, 0.45f, 3f, 1000f)]   // scrub: low and dense
+        [TestCase(LandcoverSplat.SpeciesSpruce, 0.25f, 12f, 200f)]
+        public void AWoodCoversTheGroundTheMapSays(int species, float crown, float top, float height)
         {
-            var low = Scatter(0f);
-            var high = Scatter(VegetationQuality.EdgeBoost(VegetationLevel.High));
-            // Same area on both sides: the band within 32 m (64 m wide) vs beyond 80 m (2 × 48 m wide).
-            Assert.Greater(high.near, 2 * low.near, $"the wall: {high.near} trees within 32 m on HIGH, {low.near} on LOW");
-            Assert.AreEqual(low.far, high.far, "the forest behind the wall is the same");
-            Assert.Greater(high.near / 64f, 2f * high.far / 96f, "denser at the road than in the stand");
+            var (trees, cover) = Wood(species, crown, top, height, 1050f);
+            float asked = math.lerp(ForestCover.Cover(crown), crown, ForestCover.Scrub(species, 1050f - height));
+            TestContext.WriteLine($"map crown {crown:0.00}: asked {asked:0.00}, drawn {cover:0.00}, {trees.Length / 26.2f:0} trees/ha");
+            Assert.AreEqual(asked, cover, math.max(0.05f, asked * 0.2f));
         }
 
         [Test]
-        public void TheBudgetCountsTheWallAndKeepsTheTileInsideIt()
+        public void ScrubAtTheTreeLineIsLowAndDenseAndAMappedWoodStandsAboveTheRuleOfThumbLine()
+        {
+            var (scrub, _) = Wood(LandcoverSplat.SpeciesDeciduous, 0.45f, 3f, 1000f, 1050f);
+            var (wood, _) = Wood(LandcoverSplat.SpeciesDeciduous, 0.45f, 7.5f, 1000f, 1050f);
+            Assert.Greater(scrub.Length, wood.Length * 2, "smaller birches, more of them");
+            var (above, _) = Wood(LandcoverSplat.SpeciesDeciduous, 0.45f, 4.5f, 1100f, 1050f);
+            Assert.Greater(above.Length, 1000, "a wood the map has a height for is there, whatever the latitude's tree line says");
+            foreach (var t in above) Assert.AreEqual((uint)VegetationSetSO.MountainBirch, t.Species);
+        }
+
+        [Test]
+        public void BirchScrubIsLowerThanTheMapSaysNearTheTreeLineOnly()
+        {
+            Assert.AreEqual(1f, ForestCover.Scrub(LandcoverSplat.SpeciesDeciduous, 300f)); Assert.AreEqual(0f, ForestCover.Scrub(LandcoverSplat.SpeciesDeciduous, 600f));
+            Assert.AreEqual(0f, ForestCover.Scrub(LandcoverSplat.SpeciesPine, 100f), "the pines of Karasjok are as tall as the map says");
+            var (trees, _) = Wood(LandcoverSplat.SpeciesDeciduous, 0.45f, 7.5f, 170f, 465f);   // Karasjok: 170 m, tree line 465 m
+            float mean = 0; int birches = 0;
+            foreach (var t in trees) if (t.Species == VegetationSetSO.MountainBirch) { mean += t.Scale * ScatterJob.ProtoHeight[t.Species]; birches++; }
+            Assert.Greater(birches, trees.Length * 0.8f, "many-stemmed birches");
+            Assert.AreEqual(7.5f * 0.7f * 0.89f, mean / birches, 0.4f, "map top 7.5 m: tops of 5.3 m, the mean tree 4.7 m");
+        }
+
+        [Test]
+        public void NoTreeOnTheRoadAndBirchesAlongIt()
+        {
+            var (trees, _) = Wood(LandcoverSplat.SpeciesSpruce, 0.8f, 15f, 200f, 1050f, road: true);
+            int at = 0, atBirch = 0, far = 0, farBirch = 0;
+            foreach (var t in trees)
+            {
+                float d = math.abs(t.Pos.x - 256f);
+                Assert.Greater(d, 3f, "not on the road band");
+                bool birch = t.Species == VegetationSetSO.Birch;
+                if (d < 14f) { at++; if (birch) atBirch++; } else if (d > 60f) { far++; if (birch) farBirch++; }
+            }
+            Assert.Greater(atBirch / (float)at, 1.6f * farBirch / far, "a birch fringe");
+        }
+
+        [Test]
+        public void EveryBlockHoldsItsOwnRunOfTrees()
+        {
+            var blocks = new TreeBlock[TreeBlock.PerTile];
+            var (trees, _) = Wood(LandcoverSplat.SpeciesPine, 0.6f, 14f, 200f, 1050f, blocks: blocks);
+            int sum = 0;
+            for (int b = 0; b < 17; b++)   // 4 × 4 blocks of this small tile, then the placed trees' block
+            {
+                Assert.AreEqual(sum, blocks[b].Start); sum += blocks[b].Count;
+                for (int k = blocks[b].Start; k < blocks[b].Start + blocks[b].Count; k++)
+                    Assert.IsTrue(math.all(trees[k].Pos >= blocks[b].Lo) && math.all(trees[k].Pos <= blocks[b].Hi) && (int)(trees[k].Pos.x / 128f) + 4 * (int)(trees[k].Pos.z / 128f) == b);
+            }
+            Assert.AreEqual(trees.Length, sum);
+        }
+
+        [Test]
+        public void TheBudgetFillsFromTheRoadOutwardWithoutAStep()
         {
             const int res = 128;
             var cover = new NativeArray<Color32>(res * res, Allocator.Temp);
-            for (int k = 0; k < cover.Length; k++) cover[k] = new Color32(LandcoverSplat.SpeciesSpruce * 64, 255, LandcoverSplat.Forest * LandcoverSplat.ClassStep, 255);
-            float plain = LandcoverSplat.Budget(cover, res, (i, j) => true, 12000, 1f);
-            float wall = LandcoverSplat.Budget(cover, res, (i, j) => true, 12000, 1f, (i, j) => i == 16, 3f, 8000, out float roomy);
-            Assert.AreEqual(plain, wall, 1e-6f, "the wall never thins the forest behind it");
-            Assert.AreEqual(1f, roomy, 1e-6f, "one road's wall fits an 8000-tree wall budget");
-            LandcoverSplat.Budget(cover, res, (i, j) => true, 12000, 1f, (i, j) => true, 3f, 1000, out float tight);
-            Assert.Less(tight, 0.5f, "a wall along every square is shrunk to its budget");
-            Assert.Greater(tight, 0f);
+            void Closed() { for (int k = 0; k < cover.Length; k++) cover[k] = new Color32(LandcoverSplat.SpeciesSpruce * 64 + 20, 217, LandcoverSplat.Forest * LandcoverSplat.ClassStep, 255); }
+            float Sum() { float s = 0; for (int k = 0; k < cover.Length; k++) s += ForestCover.Trees(cover[k].a / 255f); return s; }
+            Closed();
+            var road = LandcoverSplat.RoadDistance((i, j) => i == 16);
+            float fits = LandcoverSplat.Budget(cover, res, road, null, 28000, 1f, 30800, null, out _);
+            Assert.Less(fits, 0.5f, "a closed wood asks for far more than a tile holds");
+            Assert.AreEqual(28000, Sum(), 900, "the budget is used, not passed");
+            float last = float.MaxValue;
+            Assert.Greater(ForestCover.Trees(cover[64 * res + 66].a / 255f), 2f * ForestCover.Trees(cover[64 * res + 100].a / 255f), "denser at the road than 540 m behind it");
+            for (int i = 66; i < res; i++)
+            {
+                float t = ForestCover.Trees(cover[64 * res + i].a / 255f);
+                Assert.LessOrEqual(t, last * 1.03f, "never denser further off");
+                if (last < 1e9f) Assert.Greater(t, last * 0.8f, "no step between two cells");
+                last = t;
+            }
+            Assert.IsTrue(LandcoverSplat.Near(cover[64 * res + 70])); Assert.IsFalse(LandcoverSplat.Near(cover[64 * res + 100]), "the shrub belt's corridor");
+            Assert.AreEqual(LandcoverSplat.Forest, LandcoverSplat.Decode(cover[64 * res + 70]).cls, "the class reads the same with the flag");
+            Closed();
+            Assert.AreEqual(1f, LandcoverSplat.Budget(cover, res, road, null, 1000000, 1f, 1100000, null, out _), 1e-5f, "all of it where it fits");
             cover.Dispose();
         }
 

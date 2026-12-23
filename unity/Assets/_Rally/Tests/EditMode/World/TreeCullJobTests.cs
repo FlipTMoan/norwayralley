@@ -15,7 +15,7 @@ namespace Rally.Tests.World
         {
             const int cap = 8, lods = 4, maxVisible = 4, species = 1;
             var inst = new NativeArray<TreeInstance>(cap, Allocator.TempJob);
-            var counts = new NativeArray<int>(1, Allocator.TempJob);
+            var blocks = new NativeArray<TreeBlock>(TreeBlock.PerTile, Allocator.TempJob);
             var origins = new NativeArray<float4>(1, Allocator.TempJob);
             var tiles = new NativeArray<int>(1, Allocator.TempJob);
             var planes = new NativeArray<float4>(6, Allocator.TempJob);
@@ -25,7 +25,7 @@ namespace Rally.Tests.World
             // Tile origin (100, 0): trees at local z 10 (LOD 0), 60 (LOD 1), 150 (LOD 2), 400 (impostor), 2000 (out of range), z −50 (behind).
             float[] z = { 10, 60, 150, 400, 2000, -50 };
             for (int i = 0; i < z.Length; i++) inst[i] = new TreeInstance { Pos = new float3(-100, 0, z[i]), Scale = 1, Yaw = 0.5f };
-            counts[0] = z.Length; origins[0] = new float4(100, 0, 0, 0); tiles[0] = 0;
+            blocks[3] = new TreeBlock { Start = 0, Count = z.Length, Lo = new float3(-100, 0, -50), Hi = new float3(0, 0, 2000) }; origins[0] = new float4(100, 0, 0, 0); tiles[0] = 0;
             lod[0] = new float4(40, 100, 300, 900);
             // A wide frustum looking along +z from the origin: only the near plane z > 0 matters.
             planes[0] = new float4(0, 0, 1, 0);
@@ -33,7 +33,7 @@ namespace Rally.Tests.World
             var job = new TreeCullJob
             {
                 Capacity = cap, MaxVisible = maxVisible, Lods = lods, TileCount = 1, CamPos = float3.zero,
-                Instances = inst, Counts = counts, Origins = origins, Tiles = tiles, Planes = planes, ProtoLod = lod,
+                Instances = inst, Blocks = blocks, Origins = origins, Tiles = tiles, Planes = planes, ProtoLod = lod,
                 BucketCounts = bucketCounts, Matrices = matrices,
             };
             job.Run();
@@ -43,7 +43,32 @@ namespace Rally.Tests.World
             Assert.AreEqual(0f, m.m03, 1e-4f);
             var expected = Matrix4x4.TRS(new Vector3(0, 0, 60), Quaternion.Euler(0, math.degrees(0.5f), 0), Vector3.one);
             for (int i = 0; i < 16; i++) Assert.AreEqual(expected[i], m[i], 1e-4f);
-            inst.Dispose(); counts.Dispose(); origins.Dispose(); tiles.Dispose(); planes.Dispose(); lod.Dispose(); bucketCounts.Dispose(); matrices.Dispose();
+            inst.Dispose(); blocks.Dispose(); origins.Dispose(); tiles.Dispose(); planes.Dispose(); lod.Dispose(); bucketCounts.Dispose(); matrices.Dispose();
+        }
+
+        [Test]
+        public void ABlockOutOfRangeOrBehindTheCameraIsSkippedWhole()
+        {
+            // The boxes say where the trees are; a box that lies puts them out of the draw although their own places are in view.
+            Assert.AreEqual(1, Drawn(new float3(0, 0, 50)));
+            Assert.AreEqual(0, Drawn(new float3(0, 0, 1000)), "beyond the draw distance");
+            Assert.AreEqual(0, Drawn(new float3(0, 0, -100)), "behind");
+            Assert.AreEqual(1, Drawn(new float3(0, 0, -8)), "a crown can reach in");
+        }
+
+        static int Drawn(float3 at)
+        {
+            var inst = new NativeArray<TreeInstance>(1, Allocator.TempJob); inst[0] = new TreeInstance { Pos = new float3(0, 0, 50), Scale = 1 };
+            var blocks = new NativeArray<TreeBlock>(TreeBlock.PerTile, Allocator.TempJob); blocks[0] = new TreeBlock { Start = 0, Count = 1, Lo = at, Hi = at };
+            var origins = new NativeArray<float4>(1, Allocator.TempJob); var tiles = new NativeArray<int>(1, Allocator.TempJob);
+            var planes = new NativeArray<float4>(6, Allocator.TempJob); var lod = new NativeArray<float4>(1, Allocator.TempJob); lod[0] = new float4(40, 100, 300, 900);
+            var bucketCounts = new NativeArray<int>(4, Allocator.TempJob); var matrices = new NativeArray<Matrix4x4>(16, Allocator.TempJob);
+            planes[0] = new float4(0, 0, 1, 0);
+            for (int p = 1; p < 6; p++) planes[p] = new float4(0, 1, 0, 1e5f);
+            new TreeCullJob { Capacity = 1, MaxVisible = 4, Lods = 4, TileCount = 1, Instances = inst, Blocks = blocks, Origins = origins, Tiles = tiles, Planes = planes, ProtoLod = lod, BucketCounts = bucketCounts, Matrices = matrices }.Run();
+            int n = 0; foreach (int c in bucketCounts) n += c;
+            inst.Dispose(); blocks.Dispose(); origins.Dispose(); tiles.Dispose(); planes.Dispose(); lod.Dispose(); bucketCounts.Dispose(); matrices.Dispose();
+            return n;
         }
 
         /// <summary>Runs the job over trees at the given distances along +z (one species, LOD switches 40 / 100 / 300, draw distance 900).</summary>
@@ -51,7 +76,7 @@ namespace Rally.Tests.World
         {
             const int lods = 4, maxVisible = 8;
             var inst = new NativeArray<TreeInstance>(z.Length, Allocator.TempJob);
-            var counts = new NativeArray<int>(1, Allocator.TempJob);
+            var blocks = new NativeArray<TreeBlock>(TreeBlock.PerTile, Allocator.TempJob);
             var origins = new NativeArray<float4>(1, Allocator.TempJob);
             var tiles = new NativeArray<int>(1, Allocator.TempJob);
             var planes = new NativeArray<float4>(6, Allocator.TempJob);
@@ -59,18 +84,18 @@ namespace Rally.Tests.World
             var bucketCounts = new NativeArray<int>(lods, Allocator.TempJob);
             var matrices = new NativeArray<Matrix4x4>(lods * maxVisible, Allocator.TempJob);
             for (int i = 0; i < z.Length; i++) inst[i] = new TreeInstance { Pos = new float3(0, 0, z[i]), Scale = 1 };
-            counts[0] = z.Length;
+            blocks[3] = new TreeBlock { Start = 0, Count = z.Length, Lo = new float3(-100, 0, -50), Hi = new float3(0, 0, 2000) };
             lod[0] = new float4(40, 100, 300, 900);
             planes[0] = new float4(0, 0, 1, 0);
             for (int p = 1; p < 6; p++) planes[p] = new float4(0, 1, 0, 1e5f);
             new TreeCullJob
             {
                 Capacity = z.Length, MaxVisible = maxVisible, Lods = lods, TileCount = 1, CamPos = float3.zero,
-                Instances = inst, Counts = counts, Origins = origins, Tiles = tiles, Planes = planes, ProtoLod = lod,
+                Instances = inst, Blocks = blocks, Origins = origins, Tiles = tiles, Planes = planes, ProtoLod = lod,
                 BucketCounts = bucketCounts, Matrices = matrices,
             }.Run();
             var result = bucketCounts.ToArray();
-            inst.Dispose(); counts.Dispose(); origins.Dispose(); tiles.Dispose(); planes.Dispose(); lod.Dispose(); bucketCounts.Dispose(); matrices.Dispose();
+            inst.Dispose(); blocks.Dispose(); origins.Dispose(); tiles.Dispose(); planes.Dispose(); lod.Dispose(); bucketCounts.Dispose(); matrices.Dispose();
             return result;
         }
 
@@ -85,6 +110,26 @@ namespace Rally.Tests.World
             CollectionAssert.AreEqual(new[] { 0, 0, 1, 1 }, Bin(280), "2 → impostor band");
             CollectionAssert.AreEqual(new[] { 0, 0, 0, 1 }, Bin(850), "impostor fading out");
             CollectionAssert.AreEqual(new[] { 0, 0, 0, 0 }, Bin(901), "beyond the draw distance");
+        }
+
+        [Test]
+        public void FarWoodsAreDrawnInFewerTreesFromNoneMissingAt150M()
+        {
+            var rnd = new Unity.Mathematics.Random(3);
+            int Kept(float d) { int k = 0; for (int i = 0; i < 4000; i++) if (TreeLod.Draw(rnd.NextFloat(0, 2 * math.PI)) < TreeLod.Keep(d)) k++; return k; }
+            Assert.AreEqual(4000, Kept(100f)); Assert.AreEqual(4000, Kept(150f), "none missing up to 150 m");
+            Assert.AreEqual(0.3f, Kept(700f) / 4000f, 0.03f); Assert.AreEqual(0.3f, Kept(1000f) / 4000f, 0.03f);
+            float last = 2f;
+            for (float d = 0; d <= 1000f; d += 10f) { float k = TreeLod.Keep(d); Assert.LessOrEqual(k, last); Assert.Less(last - k, last > 1.5f ? 2f : 0.02f, "no step"); last = k; }
+            Assert.AreEqual(TreeLod.Draw(4f), TreeLod.Draw(4f - 2 * math.PI), 1e-3f, "the shader reads the yaw back as -pi..pi");
+        }
+
+        [Test]
+        public void ASmallTreeSwitchesCloserUp()
+        {
+            Assert.AreEqual(100f, TreeLod.LodDistance(100f, 1.4f), 1e-4f, "a big tree: as before");
+            Assert.AreEqual(200f, TreeLod.LodDistance(100f, 0.5f), 1e-4f);
+            Assert.AreEqual(100f / 0.45f, TreeLod.LodDistance(100f, 0.1f), 1e-3f, "at most to 45 % of the distance");
         }
 
         [Test]

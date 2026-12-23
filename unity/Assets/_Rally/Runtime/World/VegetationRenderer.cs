@@ -11,7 +11,7 @@ namespace Rally.World
     /// <summary>
     /// Draws every live tile's trees with RenderMeshIndirect, one draw per (species, LOD) bucket (a tree near a LOD switch is in
     /// both buckets and dissolves from one into the other: <see cref="TreeLod"/>):
-    /// instances live in a GPU store (one slot per atlas slice, TREE_BUDGET each), Scatter.compute fills a
+    /// instances live in a GPU store (<see cref="Tiles"/> slots, one per tile near the car), Scatter.compute fills a
     /// slot when a tile's land cover and carve are in, and per frame its Cull kernel frustum-tests,
     /// LOD-sorts and writes the visible list plus the indirect args. The CPU never touches instances
     /// except for the one readback per tile that feeds <see cref="TreeIndex"/> for collisions.
@@ -21,18 +21,17 @@ namespace Rally.World
     public sealed class VegetationRenderer : System.IDisposable
     {
         /// <summary>
-        /// Instances per 2 km tile. stream.js had TREE_BUDGET 2600, which thins a closed Norwegian forest to ~10 % and
-        /// reads as parkland; 12000 with the same budget rule (LandcoverSplat.Budget: road corridor first) keeps the
-        /// hillsides wooded. Since the forest wall along the roads (2026-12-10, VEGETATION HIGH) the store holds 20 000 a
-        /// tile on compute GPUs and 16 000 on WebGL 2 (the CPU cull loops them): the forest's own 12 000
-        /// (<see cref="VegetationQuality.ForestBudget"/>) and the wall's <see cref="VegetationQuality.WallBudget"/>. The CPU path
-        /// culls whole tiles first, so only the few tiles in view are looped per frame.
+        /// The tiles that hold trees: those within <see cref="Reach"/> of the car (at most nine; trees are drawn to 1 km) and a few just
+        /// left behind. Until 2026-12-23 every coarse tile out to 7 km had a place (96 × 20 000 instances, 61 MB on the GPU): the same
+        /// memory now holds far denser woods and still shrinks to 12 MB.
         /// </summary>
-        public const int CapacityGpu = 20000, CapacityCpu = 16000;
-        public static int CapacityFor(bool gpu) => gpu ? CapacityGpu : CapacityCpu;
+        public const int Tiles = 12;
+        /// <summary>Trees are scattered this far ahead of the car (m to the tile): beyond every draw distance, with time to spare at speed.</summary>
+        public const float Reach = 1300f;
+        /// <summary>Instances per tile (VegetationQuality.Room of the device).</summary>
         public readonly int Capacity;
-        /// <summary>Extra trees per tile for the forest wall at the current VEGETATION level (TileWorld → LandcoverSplat.Budget).</summary>
-        public int WallBudget => VegetationQuality.WallBudget(VegetationQuality.Current, gpu);
+        /// <summary>Trees the forest of a tile may have at the current VEGETATION level (TileWorld → LandcoverSplat.Budget).</summary>
+        public int Budget => VegetationQuality.ForestBudget(VegetationQuality.Current, phone);
         public bool Gpu => gpu;
         public const int MaxVisible = 8192;      // per (species, LOD) bucket per frame
         public const int Buckets = VegetationSetSO.SpeciesCount * VegetationSetSO.Lods;
@@ -44,7 +43,7 @@ namespace Rally.World
         readonly ComputeShader cs;
         readonly TileAtlas atlas;
         readonly TreeIndex index;
-        readonly bool gpu;
+        readonly bool gpu, phone;
         readonly int slots, kScatter, kClear, kCull, kArgs, kAppend = -1, kCopy;
         readonly TerrainTile[] bySlot;
         readonly GraphicsBuffer instances, counts, tileOrigins, visible, drawCounts, args;
@@ -61,6 +60,7 @@ namespace Rally.World
         NativeArray<float4> extraCpu;
         // CPU path
         NativeArray<TreeInstance> cpuInstances;
+        NativeArray<TreeBlock> cpuBlocks;
         NativeArray<int> cpuCounts, jobCount;
         NativeArray<Matrix4x4> matrices;   // Buckets × MaxVisible, binned once per frame by TreeCullJob
         NativeArray<int> bucketCounts, cullTiles;
@@ -74,13 +74,14 @@ namespace Rally.World
         /// <summary>Broadleaf autumn: aspen gold-orange (Rally/Tree turns a per-tree share of it red: aspen and rowan, TreeVariety AutumnRed).</summary>
         static readonly Color BroadleafAutumn = new Color(0.88f, 0.52f, 0.08f);
 
-        public VegetationRenderer(VegetationSetSO set, ComputeShader scatterShader, TileAtlas coarseAtlas, TreeIndex treeIndex)
+        /// <param name="phoneBudget">DETAIL RANGE NEAR at the start: the phone's tree budget and store.</param>
+        public VegetationRenderer(VegetationSetSO set, ComputeShader scatterShader, TileAtlas coarseAtlas, TreeIndex treeIndex, bool phoneBudget = false)
         {
             this.set = set; cs = scatterShader; atlas = coarseAtlas; index = treeIndex;
-            slots = atlas.Slices;
+            slots = Tiles; phone = phoneBudget;
             bySlot = new TerrainTile[slots];
             gpu = GpuCaps.Compute && cs != null;
-            Capacity = CapacityFor(gpu);
+            Capacity = VegetationQuality.Room(phone);
             originsCpu = new NativeArray<float4>(slots, Allocator.Persistent);
             zero = new NativeArray<uint>(1, Allocator.Persistent);
             for (int b = 0; b < Buckets; b++)
@@ -128,6 +129,7 @@ namespace Rally.World
             else
             {
                 cpuInstances = new NativeArray<TreeInstance>(slots * Capacity, Allocator.Persistent);
+                cpuBlocks = new NativeArray<TreeBlock>(slots * TreeBlock.PerTile, Allocator.Persistent);
                 cpuCounts = new NativeArray<int>(slots, Allocator.Persistent);
                 jobCount = new NativeArray<int>(1, Allocator.Persistent);
                 matrices = new NativeArray<Matrix4x4>(Buckets * MaxVisible, Allocator.Persistent);
@@ -154,7 +156,9 @@ namespace Rally.World
         public void ScatterTile(TerrainTile tile, List<float4> extra = null)
         {
             if (tile.Key.Kind != TileKind.Coarse || !tile.HasHeights) return;
-            int slot = tile.Slice;
+            int slot = SlotOf(tile);
+            if (slot < 0) slot = SlotOf(null);
+            if (slot < 0) return;   // MakeRoom comes first
             bySlot[slot] = tile;
             uint seed = ScatterJob.Hash3(new uint3((uint)tile.Key.I, (uint)tile.Key.J, 7u));
             int res = atlas.SplatRes;
@@ -166,13 +170,12 @@ namespace Rally.World
                 cs.SetTexture(kScatter, "_MaskCoarse", atlas.Mask);
                 cs.SetBuffer(kScatter, "_Instances", instances);
                 cs.SetBuffer(kScatter, "_Counts", counts);
-                cs.SetInt("_Slot", slot); cs.SetInt("_Capacity", Capacity); cs.SetInt("_Res", res); cs.SetInt("_N", atlas.N);
+                cs.SetInt("_Slot", slot); cs.SetInt("_Slice", tile.Slice); cs.SetInt("_Capacity", Capacity); cs.SetInt("_Res", res); cs.SetInt("_N", atlas.N);
                 cs.SetFloat("_CellM", tile.Key.CellM); cs.SetFloat("_CoverCell", tile.Key.SizeM / res);
                 cs.SetFloat("_Density", Density); cs.SetFloat("_Scale", Scale);
                 cs.SetFloat("_TreeLine", tile.TreeLine); cs.SetFloat("_SnowLine", tile.SnowLine);
-                cs.SetFloat("_EdgeBoost", tile.WallBoost);
                 cs.SetFloat("_Broadleaf", tile.Broadleaf);
-                cs.SetFloat("_Belt", ShrubBelt.Share(VegetationQuality.Current) * tile.BeltScale); cs.SetFloat("_BudgetScale", tile.BudgetScale);
+                cs.SetFloat("_Belt", ShrubBelt.Share(VegetationQuality.Current) * tile.BeltScale);
                 cs.SetInt("_Seed", unchecked((int)seed));
                 cs.Dispatch(kScatter, (res + 7) / 8, (res + 7) / 8, 1);
                 if (extra != null && extra.Count > 0 && kAppend >= 0)
@@ -213,11 +216,10 @@ namespace Rally.World
                 {
                     Res = res, N = atlas.N, Capacity = Capacity, CellM = tile.Key.CellM, CoverCell = tile.Key.SizeM / res,
                     Density = Density, TreeLine = tile.TreeLine, SnowLine = tile.SnowLine, Scale = Scale, Seed = seed,
-                    EdgeBoost = tile.WallBoost, Broadleaf = tile.Broadleaf,
-                    Belt = ShrubBelt.Share(VegetationQuality.Current) * tile.BeltScale, BudgetScale = tile.BudgetScale,
+                    Broadleaf = tile.Broadleaf, Belt = ShrubBelt.Share(VegetationQuality.Current) * tile.BeltScale,
                     Cover = tile.Cover, Heights = tile.Grid.Heights, Mask = tile.Mask,
                     Out = cpuInstances.GetSubArray(slot * Capacity, Capacity), Count = jobCount,
-                    Extra = extraCpu, ExtraCount = extraCount,
+                    Extra = extraCpu, ExtraCount = extraCount, Blocks = cpuBlocks.GetSubArray(slot * TreeBlock.PerTile, TreeBlock.PerTile),
                 };
                 job.Run();
                 cpuCounts[slot] = jobCount[0];
@@ -239,10 +241,23 @@ namespace Rally.World
             return sb.ToString();
         }
 
+        int SlotOf(TerrainTile tile) => System.Array.IndexOf(bySlot, tile);
+
+        /// <summary>A place in the store for <paramref name="tile"/>: null when it has one or one is free, else the tile farthest from
+        /// <paramref name="focus"/>, whose trees are dropped.</summary>
+        public TerrainTile MakeRoom(TerrainTile tile, Utm33 focus)
+        {
+            if (SlotOf(tile) >= 0 || SlotOf(null) >= 0) return null;
+            TerrainTile far = null; double best = -1;
+            foreach (var t in bySlot) { double d = t.Key.RectDistance(focus); if (d > best) { best = d; far = t; } }
+            ClearTile(far);
+            return far;
+        }
+
         public void ClearTile(TerrainTile tile)
         {
-            int slot = tile.Slice;
-            if (bySlot[slot] != tile) return;
+            int slot = SlotOf(tile);
+            if (slot < 0) return;
             bySlot[slot] = null;
             index.RemoveTile(tile.Key);
             if (gpu) counts.SetData(zero, 0, slot, 1); else cpuCounts[slot] = 0;
@@ -320,7 +335,7 @@ namespace Rally.World
                 new TreeCullJob
                 {
                     Capacity = Capacity, MaxVisible = MaxVisible, Lods = VegetationSetSO.Lods, TileCount = tileCount, CamPos = camPos,
-                    Instances = cpuInstances, Counts = cpuCounts, Origins = originsCpu, Tiles = cullTiles, Planes = cullPlanes, ProtoLod = cullLod,
+                    Instances = cpuInstances, Blocks = cpuBlocks, Origins = originsCpu, Tiles = cullTiles, Planes = cullPlanes, ProtoLod = cullLod,
                     BucketCounts = bucketCounts, Matrices = matrices,
                 }.Run();
                 Shader.SetGlobalFloat(SnowLineId, snowLine);
@@ -368,7 +383,7 @@ namespace Rally.World
         {
             originsCpu.Dispose(); zero.Dispose(); tileOrigins?.Dispose(); extraBuffer?.Dispose(); tileCopy?.Dispose(); if (extraCpu.IsCreated) extraCpu.Dispose();
             instances?.Dispose(); counts?.Dispose(); visible?.Dispose(); drawCounts?.Dispose(); args?.Dispose();
-            if (cpuInstances.IsCreated) { cpuInstances.Dispose(); cpuCounts.Dispose(); jobCount.Dispose(); matrices.Dispose(); bucketCounts.Dispose(); cullTiles.Dispose(); cullPlanes.Dispose(); cullLod.Dispose(); }
+            if (cpuInstances.IsCreated) { cpuInstances.Dispose(); cpuBlocks.Dispose(); cpuCounts.Dispose(); jobCount.Dispose(); matrices.Dispose(); bucketCounts.Dispose(); cullTiles.Dispose(); cullPlanes.Dispose(); cullLod.Dispose(); }
             foreach (var m in materials) if (m != null) RallyObjects.Destroy(m);
         }
     }

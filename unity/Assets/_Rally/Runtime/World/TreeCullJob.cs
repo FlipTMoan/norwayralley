@@ -18,6 +18,22 @@ namespace Rally.World
 
         public static float Band(float edge) => math.max(MinBand, BandShare * edge);
 
+        /// <summary>
+        /// The distance a tree's LOD goes by: a small tree shows its detail from closer up, so a half-size birch switches at half the
+        /// distance (2026-12-23: the woods' many small trees cost no more triangles than the few big ones did). The draw distance stays.
+        /// </summary>
+        public static float LodDistance(float d, float scale) => d / math.clamp(scale, 0.45f, 1f);
+
+        /// <summary>
+        /// Far woods in fewer, wider trees (2026-12-23): past 150 m a tree is drawn only while <see cref="Draw"/> of it is under this, 1 (and
+        /// the fade's 0.05) falling to 0.3 at 700 m, where the crowns are <see cref="TreeVariety.Shape.Far"/> wider. Each tree dissolves at its own
+        /// distance, so there is no ring and no pop. Four trees in five drawn are out there.
+        /// </summary>
+        public static float Keep(float d) => math.lerp(1f + KeepBand, 0.3f, math.saturate((d - 150f) / 550f));
+        public const float KeepBand = 0.05f;
+        /// <summary>A tree's own 0..1 for <see cref="Keep"/>, from its yaw: the one random number all three twins have.</summary>
+        public static float Draw(float yaw) => math.frac(yaw * (8f / 6.2831853f));
+
         /// <summary>0 near … 3 the impostor, from the switch distances (xyz) of <see cref="VegetationSetSO.LodFor"/>.</summary>
         public static int Lod(float d, float4 ld) => d < ld.x ? 0 : d < ld.y ? 1 : d < ld.z ? 2 : 3;
 
@@ -53,7 +69,7 @@ namespace Rally.World
         public int Capacity, MaxVisible, Lods, TileCount;
         public float3 CamPos;
         [ReadOnly] public NativeArray<TreeInstance> Instances;   // slots × Capacity
-        [ReadOnly] public NativeArray<int> Counts;               // per slot
+        [ReadOnly] public NativeArray<TreeBlock> Blocks;         // slots × TreeBlock.PerTile
         [ReadOnly] public NativeArray<float4> Origins;           // per slot: world xz of the tile origin
         [ReadOnly] public NativeArray<int> Tiles;                // the slots to visit (TileCount of them)
         [ReadOnly] public NativeArray<float4> Planes;            // 6 frustum planes, xyz normal (inward), w distance
@@ -64,27 +80,36 @@ namespace Rally.World
         public void Execute()
         {
             for (int b = 0; b < BucketCounts.Length; b++) BucketCounts[b] = 0;
+            float reach = 0;
+            for (int p = 0; p < ProtoLod.Length; p++) reach = math.max(reach, ProtoLod[p].w);
             for (int ti = 0; ti < TileCount; ti++)
             {
                 int s = Tiles[ti];
                 float2 o = Origins[s].xy;
-                int baseIdx = s * Capacity, n = Counts[s];
-                for (int k = 0; k < n; k++)
+                int baseIdx = s * Capacity;
+                for (int bi = 0; bi < TreeBlock.PerTile; bi++)
+                {
+                var block = Blocks[s * TreeBlock.PerTile + bi];
+                if (block.Count == 0) continue;
+                float3 lo = block.Lo + new float3(o.x - 12, 0, o.y - 12), hi = block.Hi + new float3(o.x + 12, 45, o.y + 12);   // the crowns round their feet
+                if (math.distancesq(math.clamp(CamPos, lo, hi), CamPos) > reach * reach || !InFrustum((lo + hi) / 2, (hi - lo) / 2)) continue;
+                for (int k = block.Start; k < block.Start + block.Count; k++)
                 {
                     var t = Instances[baseIdx + k];
                     var world = new float3(t.Pos.x + o.x, t.Pos.y, t.Pos.z + o.y);
                     float d2 = math.distancesq(world, CamPos);
                     var ld = ProtoLod[(int)t.Species];
-                    if (d2 > ld.w * ld.w) continue;
-                    float d = math.sqrt(d2);
+                    if (d2 > ld.w * ld.w || d2 > 22500f && TreeLod.Draw(t.Yaw) >= TreeLod.Keep(math.sqrt(d2))) continue;
+                    float d = TreeLod.LodDistance(math.sqrt(d2), t.Scale);
                     int lod = TreeLod.Lod(d, ld);
                     int b = (int)t.Species * Lods + lod;
                     bool fade = TreeLod.InFadeBand(d, ld, lod);   // also drawn by the next LOD, dithered (Tree.shader _LodFade)
                     if (BucketCounts[b] >= MaxVisible && (!fade || BucketCounts[b + 1] >= MaxVisible)) continue;
-                    if (!InFrustum(world + new float3(0, 13 * t.Scale, 0), new float3(9, 15, 9) * t.Scale)) continue;   // up to 28 m × scale: the tallest shapes (TreeVariety)
+                    if (!InFrustum(world + new float3(0, 13 * t.Scale, 0), new float3(13, 15, 13) * t.Scale)) continue;   // up to 28 m × scale: the tallest shapes, the widest far crowns (TreeVariety)
                     var m = float4x4.TRS(world, quaternion.RotateY(t.Yaw), new float3(t.Scale));
                     if (BucketCounts[b] < MaxVisible) Matrices[b * MaxVisible + BucketCounts[b]++] = m;
                     if (fade && BucketCounts[b + 1] < MaxVisible) Matrices[(b + 1) * MaxVisible + BucketCounts[b + 1]++] = m;
+                }
                 }
             }
         }

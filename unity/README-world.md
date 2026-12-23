@@ -1327,13 +1327,38 @@ to be drawn (`GameController.DeferredForRoads`). On the CPU
 where the bundle has no cell.
 
 **Mapping** (`LandcoverSplat`, landcover.js `applySr16` / `fillForestDefaults` / `tintByCover`): SR16 `SRRTRESLAG` gives the
-species (spruce → spruce, pine → pine, deciduous → birch) and `SRRKRONEDEK` the crown cover = density, wherever OSM says open,
+species (spruce → spruce, pine → pine, deciduous → birch) and `SRRKRONEDEK` the crown cover (how many trees that makes: "As dense as the map" below), wherever OSM says open,
 forest or scrub; OSM `forest`/`wood` fills SR16 gaps (species from `leaf_type` or a 64 m stand hash 60/20/20, crown 0.55).
 No trees on fields, meadows, water, built-up land, bare rock/scree, roads (carve mask); residential gets a thin scatter of
 garden trees, bogs a few stunted pines, heath shrubs; toward the tree line conifers and birch become mountain birch, above
-it only shrubs for 150 m. The cover texture's alpha carries stream.js's tree budget (`LandcoverSplat.Budget`: 1 within 260 m
-of a road, 0.4 elsewhere, all scaled to `VegetationRenderer.Capacity` = 12000 per tile — stream.js's 2600 thinned a closed
-forest to ~10 %). One log line per tile: `overlay: <tile> N trees placed (spruce n, pine n, birch n, mountain birch n, shrub n)`.
+it only shrubs for 150 m. The tree line is a rule by latitude; where the map has a wood with a stand height it wins: small mountain birches grow there too.
+One log line per tile: `overlay: <tile> N trees placed (spruce n, pine n, birch n, mountain birch n, shrub n)`.
+
+**As dense as the map** (2026-12-23, `World/ForestCover`, `LandcoverSplat.Budget`; `tasks/plan_20261223_scenery_refresh.md`):
+- **Trees per 16 m cell** = −ln(1 − cover) × 256 m² / one tree's crown area. Cover = crown × (0.6 + 0.25 × crown), the share of the ground
+  Kartverket's 1 m surface model has under crowns where the map says that crown (0.95 → 0.80, 0.45 → 0.31). The crown area is the
+  mesh's from above (`CrownArea`) at the stand's height, so a low wood gets more trees than a tall one; at most 24. It was 4.5 × crown for any size.
+- **The tile's budget** (`VegetationQuality.ForestBudget`: 28 000, 16 000 with DETAIL RANGE NEAR (phones), 12 000 on LOW)
+  is filled from the road outward: a cell gets min(1, k / (1 + d / 120 m)) of its trees, d its distance to the nearest road (`RoadDistance`:
+  64 m squares, a chamfer, bilinear, so no steps), k as large as fits. Before: 12 000, 1 within 260 m of a road and 0.4 beyond, plus a wall of
+  three times the trees within 32 m. The count is the cover texture's alpha (`ForestCover.Code`); both scatters only read it.
+- **Only tiles near the car hold trees** (`VegetationRenderer.Tiles` = 12, `Reach` = 1300 m to the tile; `TileWorld.ScatterNext` takes the nearest
+  waiting tile, `MakeRoom` gives up the farthest). It was a place for each of the 96 coarse slices: 61 MB of instances on the GPU, 49 MB in
+  the wasm heap, and a collision index of up to 470 000 trees. Now 12 MB on either path (phones 7).
+- **The CPU cull goes by blocks** (`TreeBlock`: the scatter writes the trees 128 m square by square; `TreeCullJob` skips a square out of range or view).
+- **LOD by size** (`TreeLod.LodDistance`): a tree of scale 0.5 switches at half the distance (at most down to 45 %), so many small trees cost about the
+  triangles the few big ones did.
+- **Shape** (`Rally/Tree TreeShape`): a small tree is wider for its height (× scale^−`Spread`, at most 2), crowns are drawn up to 70 % wider from 700 m (`Far`).
+- **Far woods in fewer trees** (`TreeLod.Keep` / `Draw`): from 150 m on each tree dissolves at its own distance (drawn from its yaw, the same in the CPU cull,
+  the compute cull and the shader), down to 30 % of them at 700 m, where the crowns are the wider ones above. No ring, no pop.
+- **Cheaper to draw**: the impostor quads end at the tree's top (a frame is twice as tall as wide, a mountain birch fills 43 % of it), and the instanced passes
+  take one matrix per tree (`assumeuniformscaling`: half the instance data and batches on WebGL 2).
+- **Slopes**: trees stand on ground up to 1.1 (48°) where the class is forest (0.62 = 32° elsewhere; it was 0.62 everywhere and left valley sides
+  bare), and the baked rock layer gives way to the forest floor under crowns.
+- **Mountain birch** takes the map's stand height (1.5–8 m) or 2.5 m at the tree line to 7 m 250 m under it. **Birch scrub** (`ForestCover.Scrub`: within 300 m of the
+  tree line, fading out by 600 m): the stand 0.7 × the map's height and as closed as its crown figure, many-stemmed where that is under 6.5 m (measured round Karasjok). Birch groups are looser in a dense wood.
+- Survey: `PreviewShots -previewForest -previewNoCompute` (`Editor/PreviewForest.cs`) writes each tile's scatter, `bake/forest_survey.py DIR` compares the drawn
+  crowns with the map and the surface model; `-previewScenery "SUMMER;WINTER"` takes the same five views in both seasons.
 
 **Mountain shrub belt** (2026-12-21, `ShrubBelt`, `ScatterJob.ScatterBelt` / Scatter.compute `ScatterBelt`, the same hash):
 from 100 m under the local tree line to 100 m over it (1000–1200 m in the south, ~350–550 m round Tromsø; 25 m fade at both
@@ -1341,9 +1366,9 @@ edges) open land, forest and heath carry scattered clumps of shrubs, crown or no
 cells, about one plant per 50 m² over the belt, shrubs 0.6–0.8 m before the shader's ±25 % shape variety (0.45–1.0 m drawn),
 about one in 30 a mountain birch 2.4–3.3 m (± 22 %). None on bare rock, bog, water, fields, meadows, built-up land, glaciers,
 within 150 m under the snow line, on road / pad bands or steep faces. Only in the 260 m road corridor (a shrub is drawn to
-350 m). It takes only the room the forest and the wall leave in the tile's instance store (`LandcoverSplat.Budget`'s `belt`
-→ `TerrainTile.BeltScale`, log line `shrub belt thinned to N %`), so it never thins the forest and the store (memory) is
-unchanged; the scatter tells the corridor by the cover alpha against the tile's `BudgetScale`. Throttled with the vegetation: × `ShrubBelt.Share` = 1 on VEGETATION
+350 m). It takes only the room the forest leaves in the tile's instance store, at least a tenth of it (`LandcoverSplat.Budget`'s `belt`
+→ `TerrainTile.BeltScale`, log line `shrub belt thinned to N %`), so it never thins the forest; the corridor is a flag in the cover texture's
+class channel (`LandcoverSplat.NearFlag`). Throttled with the vegetation: × `ShrubBelt.Share` = 1 on VEGETATION
 HIGH, 0.4 on LOW (QUALITY LOW, or AUTO turning "dense vegetation" off on a slow machine; `RefreshForest` scatters again),
 × the world's tree density.
 
@@ -1393,18 +1418,12 @@ pair from 12 / 30 / 100 / 350 m at the LOD the renderer would pick). `TreeCrownT
 **Forest (2026-12-10, `tasks/trees_verge_realism_20261210.md` phase 2):**
 - **Vegetation level** (`World/VegetationQuality`; since 2026-12-10 the "dense vegetation" step of QUALITY in SETTINGS,
   `GameController.Quality`, `Core/QualityLadder`, which replaced the VEGETATION row and its touch-screen default).
-  HIGH: the forest wall, the forest floor, the grass sward and the plants bending from the car; LOW: the phase-1 forest
-  (12 000-tree budget, no wall), verges to 12 m. A change applies at once (`TileWorld.RefreshForest`: budget and scatter
+  HIGH: the full tree budget, the forest floor, the grass sward and the plants bending from the car; LOW: the phase-1 forest
+  (12 000-tree budget), verges to 12 m. A change applies at once (`TileWorld.RefreshForest`: budget and scatter
   again per loaded tile; `VergeLayer.InvalidateAll`). SMAA / FXAA is its own QUALITY step now.
-- **Forest wall along the roads** (T2): the scatter finds each 16 m cell's distance to the nearest road or pad band (CPU
-  path: a 3-4 chamfer distance over the tile's 8 m mask grid, `ScatterJob.EdgeField`; GPU: rings every 8 m in 12
-  directions out to 64 m in `Scatter.compute`, the same to within a cell) and multiplies the cell's trees by
-  3 within 32 m, fading to ×1 at 64 m (`VegetationQuality.EdgeMultiplier`), on forest and open land only; up to 24 trees a
-  cell (was 8); within 16 m 30 % of the conifers become birch (a fringe). The forest keeps its own 12 000-tree budget on
-  both levels; the wall has a second budget of 8 000 trees a tile on compute GPUs and 4 000 on WebGL 2
-  (`VegetationQuality.WallBudget`; the store holds 20 000 / 16 000, `VegetationRenderer.CapacityFor`): `LandcoverSplat.Budget`
-  estimates the wall in the 64 m squares with a road within 48 m and shrinks the tile's multiplier to fit
-  (`TerrainTile.WallBoost`, logged as `overlay: … forest wall ×n`), so the wall never thins the forest behind it.
+- **Birch fringe along the roads** (T2; the wall of three times the trees within 32 m went on 2026-12-23, when the wood itself got its density): within
+  16 m of a road or pad band 30 % of the conifers become birch (CPU: a 3-4 chamfer distance over the tile's 8 m mask grid, `ScatterJob.EdgeField`; GPU: two rings
+  of 12 directions, `AtRoad` in `Scatter.compute`), on forest and open land only.
 - **Crown occlusion** (F): `TreeBuilder.MeshBuilder.CrownAo` darkens foliage deep inside the crown (radius over the slice's
   hull, 12 height slices) and a little toward its bottom, in the vertex AO the shader and the impostor bake use.
 - **Ground under the trees**: the terrain is darker by up to 24 % under closed crowns (the cover texture's crown, already

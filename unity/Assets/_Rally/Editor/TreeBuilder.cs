@@ -98,7 +98,7 @@ namespace Rally.Editor
                 if (canBake)
                 {
                     var (alb, nrm, w) = BakeImpostor(bakeMesh, p.Material, sp, dir);
-                    p.Billboard = SaveMesh($"{dir}/{sp.File}_impostor.asset", Quad(w, w * FrameH / FrameW, sp.File + "_impostor"));
+                    p.Billboard = SaveMesh($"{dir}/{sp.File}_impostor.asset", Quad(w, w * FrameH / FrameW, sp.File + "_impostor", bakeMesh.bounds.max.y * 1.04f));
                     p.BillboardMaterial = TreeMaterial($"{dir}/{sp.File}_billboard.mat", sp, tx, true, alb, nrm);
                     info.Add("impostor baked");
                 }
@@ -168,15 +168,18 @@ namespace Rally.Editor
         /// TreeVariety.Remap), and a quad cut into rows bends with it, so the impostor keeps the 3D tree's shape (2026-12-12).</summary>
         public const int QuadRows = 8;
 
-        /// <summary>The impostor quad: x −w/2..w/2, y 0..h in <see cref="QuadRows"/> rows, uv 0..1 (the shader picks the atlas frame).</summary>
-        static Mesh Quad(float w, float h, string name)
+        /// <summary>The impostor quad: x −w/2..w/2, y 0..h in <see cref="QuadRows"/> rows, uv 0..1 (the shader picks the atlas frame), cut off at
+        /// <paramref name="top"/>: a frame is twice as tall as wide, a mountain birch fills the lower 43 % of it, and thousands of far quads
+        /// shaded the empty rest (2026-12-23).</summary>
+        static Mesh Quad(float w, float h, string name, float top = float.MaxValue)
         {
+            float share = Mathf.Min(1f, top / h);
             var mesh = new Mesh { name = name };
             var v = new List<Vector3>(); var uv = new List<Vector2>(); var nrm = new List<Vector3>(); var tg = new List<Vector4>(); var col = new List<Color>();
             var tri = new List<int>();
             for (int row = 0; row <= QuadRows; row++)
             {
-                float t = row / (float)QuadRows;
+                float t = share * row / QuadRows;
                 v.Add(new Vector3(-w / 2, h * t, 0)); v.Add(new Vector3(w / 2, h * t, 0));
                 uv.Add(new Vector2(0, t)); uv.Add(new Vector2(1, t));
                 for (int k = 0; k < 2; k++) { nrm.Add(Vector3.forward); tg.Add(new Vector4(1, 0, 0, 1)); col.Add(Color.white); }

@@ -7,9 +7,9 @@ namespace Rally.World
 
     /// <summary>
     /// The expensive parts of the trees and verges, one step of QUALITY (tasks/trees_verge_realism_20261210.md, phase 2):
-    /// HIGH draws the dense forest wall along the roads (<see cref="EdgeBoost"/>, a bigger tree budget per tile), the forest
+    /// HIGH draws the woods as dense as the map has them as far as a bigger tree budget per tile goes (<see cref="ForestBudget"/>), the forest
     /// floor and scrub mantle 12–40 m into the forest (<see cref="FloorReach"/>), the grass sward and the plants bending away
-    /// from the car; LOW keeps the phase-1 forest (the 12 000-tree budget, no edge wall) and the verges to 12 m. Pure;
+    /// from the car; LOW keeps the 12 000-tree budget and the verges to 12 m. Pure;
     /// <see cref="Current"/> follows QUALITY (GameController.Quality, Core/QualityLadder <c>Vegetation</c>), read by TileWorld,
     /// VegetationRenderer and VergeLayer.
     /// </summary>
@@ -17,22 +17,18 @@ namespace Rally.World
     {
         public static VegetationLevel Current = VegetationLevel.High;
 
-        /// <summary>Trees per tile the forest itself is budgeted to (the phase-1 forest, the same on both levels): the wall never thins it.</summary>
-        public const int ForestBudget = 12000;
-
-        /// <summary>Extra trees per tile for the forest wall (the instance store holds <see cref="ForestBudget"/> + this, <see cref="VegetationRenderer.CapacityFor"/>).</summary>
-        public static int WallBudget(VegetationLevel l, bool gpu) => l == VegetationLevel.Low ? 0 : gpu ? 8000 : 4000;
-
         /// <summary>
-        /// The forest wall: trees per 16 m cell within <see cref="EdgeFull"/> m of a road or pad band, × this over the forest's
-        /// own density, fading to ×1 at <see cref="EdgeEnd"/> m (Scatter.compute / ScatterJob). 0 on LOW (no wall).
+        /// Trees a 2 km tile may hold: LOW the 12 000 it always had; HIGH 16 000 on the phone budget (DETAIL RANGE NEAR; the 12 000 and the
+        /// 4 000 of the wall before 2026-12-23), else 28 000, the same on WebGPU and WebGL 2 (40 000 cost 5 to 9 % of a frame in the mountain birch). Only
+        /// the tiles within the trees' draw distance hold trees (VegetationRenderer.Tiles), so the store is smaller than it was.
         /// </summary>
-        public static float EdgeBoost(VegetationLevel l) => l == VegetationLevel.Low ? 0f : 3f;
-        public const float EdgeFull = 32f, EdgeEnd = 64f;
+        public static int ForestBudget(VegetationLevel l, bool phone) => l == VegetationLevel.Low ? 12000 : phone ? 16000 : 28000;
 
-        /// <summary>×-multiplier on a cell's expected trees at a distance from the nearest road / pad band (1 = the forest's own density).</summary>
-        public static float EdgeMultiplier(float distance, float boost)
-            => boost <= 1f ? 1f : math.lerp(boost, 1f, math.saturate((distance - EdgeFull) / (EdgeEnd - EdgeFull)));
+        /// <summary>The instance store per tile: the largest budget, a tenth for the shrub belt and 1 000 for placed trees and the scatter's chance.</summary>
+        public static int Room(bool phone) => ForestBudget(VegetationLevel.High, phone) * 11 / 10;
+
+        /// <summary>How far from a road band the edge field reaches (m, ScatterJob.EdgeField), and the birch fringe of a wood along it.</summary>
+        public const float EdgeEnd = 64f, Fringe = 16f;
 
         /// <summary>How far into the forest the verge builds the forest floor and scrub mantle (metres past the shoulder edge); 0 = none.</summary>
         public static float FloorReach(VegetationLevel l) => l == VegetationLevel.Low ? 0f : 40f;

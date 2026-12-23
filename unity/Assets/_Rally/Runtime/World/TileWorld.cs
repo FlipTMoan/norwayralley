@@ -375,7 +375,7 @@ namespace Rally.World
             RecarveQueued(focus);
             FrameProbe.Stop(".recarve", t0);
             t0 = FrameProbe.Start();
-            ScatterNext();
+            ScatterNext(focus);
             FrameProbe.Stop(".scatter", t0);
             tp = FrameProbe.Start();
             AdvanceFades(dt);
@@ -820,7 +820,7 @@ namespace Rally.World
         {
             var key = tile.Key;
             float budget = TreeBudget(tile, coverScratch);
-            if (budget < 1f) RallyLog.Info($"overlay: {key} forest thinned to {budget:P0} of the land-cover density (tree budget {VegetationQuality.ForestBudget} per tile)");
+            if (budget < 1f) RallyLog.Info($"overlay: {key} forest thinned to {budget:P0} of the land-cover density, from the road outward (tree budget {Vegetation?.Budget ?? 0} per tile)");
             CoarseAtlas.UploadSlice(CoarseAtlas.Splat, splatScratch, tile.Slice);
             CoarseAtlas.UploadSlice(CoarseAtlas.Splat2, splat2Scratch, tile.Slice);
             CoarseAtlas.UploadSlice(CoarseAtlas.Cover, coverScratch, tile.Slice);
@@ -830,22 +830,19 @@ namespace Rally.World
         }
 
         /// <summary>
-        /// The tree budget into the cover's alpha (LandcoverSplat.Budget): the road corridor (260 m) first; at VEGETATION HIGH
-        /// the forest wall's extra trees, estimated in the 64 m squares with a road within 48 m of their centre, get their own
-        /// budget: the tile's <see cref="TerrainTile.WallBoost"/> is the wall multiplier shrunk to fit it.
+        /// The tile's trees into the cover's alpha (LandcoverSplat.Budget): what the forest map asks for, full along the roads and as far
+        /// behind them as the tile's budget goes. Returns the share that fits.
         /// </summary>
         float TreeBudget(TerrainTile tile, NativeArray<Color32> cover)
         {
             var key = tile.Key;
-            float boost = VegetationQuality.EdgeBoost(VegetationQuality.Current);
-            float scale = LandcoverSplat.Budget(cover, SplatRes, (i, j) => Roads != null && Roads.AnyNear(key.Origin + new double2((i + 0.5) * 64, (j + 0.5) * 64), 260),
-                VegetationQuality.ForestBudget, Vegetation != null ? Vegetation.Density : 1f,
-                (i, j) => Roads != null && Roads.AnyNear(key.Origin + new double2((i + 0.5) * 64, (j + 0.5) * 64), 48), boost,
-                Vegetation?.WallBudget ?? 0, out float wallScale, ShrubBeltCells(tile), out float beltScale);
-            tile.WallBoost = boost > 1f ? 1f + (boost - 1f) * wallScale : 0f;
-            tile.BudgetScale = scale; tile.BeltScale = beltScale;
+            var road = LandcoverSplat.RoadDistance((i, j) => Roads != null && Roads.AnyNear(key.Origin + new double2((i + 0.5) * 64, (j + 0.5) * 64), 48));
+            float cell = tile.Key.SizeM / SplatRes;
+            float scale = LandcoverSplat.Budget(cover, SplatRes, road, k => tile.TreeLine - tile.Grid.SampleCells((k % SplatRes + 0.5f) * cell / tile.Grid.CellM, (k / SplatRes + 0.5f) * cell / tile.Grid.CellM),
+                Vegetation?.Budget ?? VegetationQuality.ForestBudget(VegetationQuality.Current, false), Vegetation != null ? Vegetation.Density : 1f,
+                Vegetation?.Capacity ?? VegetationQuality.Room(false), ShrubBeltCells(tile), out float beltScale);
+            tile.BeltScale = beltScale;
             if (beltScale < 1f) RallyLog.Info($"overlay: {key} shrub belt thinned to {beltScale:P0} (the room the forest leaves in the store)");
-            if (boost > 1f) RallyLog.Info($"overlay: {key} forest wall ×{tile.WallBoost:0.00} within {VegetationQuality.EdgeFull:0} m of the roads");
             return scale;
         }
 
@@ -1056,12 +1053,24 @@ namespace Rally.World
             return !done;
         }
 
-        /// <summary>Scatter the forest of the oldest queued tile (see <see cref="scatterQueue"/>).</summary>
-        public void ScatterNext()
+        /// <summary>
+        /// Scatter the forest of the nearest queued tile within <see cref="VegetationRenderer.Reach"/> (see <see cref="scatterQueue"/>).
+        /// Tiles further off wait in the queue (no tree is drawn there); when the store is full the farthest tile gives its place up and
+        /// waits again (2026-12-23: 40 tiles of trees were held for the 4 to 9 within the draw distance).
+        /// </summary>
+        public void ScatterNext(Utm33 focus)
         {
-            if (scatterQueue.Count == 0) return;
-            var tile = scatterQueue[0];
-            scatterQueue.RemoveAt(0);
+            int best = -1; double near = VegetationRenderer.Reach;
+            for (int i = 0; i < scatterQueue.Count; i++)
+            {
+                double d = scatterQueue[i].Key.RectDistance(focus);
+                if (d < near) { near = d; best = i; }
+            }
+            if (best < 0) return;
+            var tile = scatterQueue[best];
+            scatterQueue.RemoveAt(best);
+            var given = Vegetation?.MakeRoom(tile, focus);
+            if (given != null) scatterQueue.Add(given);
             if (Tiles.TryGetValue(tile.Key, out var live) && live == tile) Vegetation?.ScatterTile(tile, CemeteryTrees(tile));   // + the cemetery trees (TileWorld.Cemeteries.cs)
         }
 

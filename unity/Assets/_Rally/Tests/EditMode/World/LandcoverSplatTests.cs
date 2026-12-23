@@ -205,24 +205,6 @@ namespace Rally.Tests.World
         }
 
         [Test]
-        public void BudgetThinsTheForestEvenlyAndKeepsTheRoadCorridorDense()
-        {
-            using var t = Build(100f);
-            for (int k = 0; k < Res * Res; k++) t.Cover[k] = new Color32(64, 255, LandcoverSplat.Forest * LandcoverSplat.ClassStep, 255);   // closed spruce forest
-            const int capacity = 600;
-            float scale = LandcoverSplat.Budget(t.Cover, Res, (i, j) => i < 16, capacity, 1f);   // a road along the west half
-            Assert.Less(scale, 1f);
-            Scatter(t, LandcoverSplat.TreeLine(59.65), out var strips, capacity * 4);
-            int west = 0, east = 0;
-            for (int s = 0; s < 4; s++) west += strips[s].total;
-            for (int s = 4; s < 8; s++) east += strips[s].total;
-            Assert.LessOrEqual(west + east, capacity, "the budget holds");
-            Assert.Greater(west + east, capacity * 0.75f, "and is used");
-            Assert.AreEqual(2.5f, west / (float)east, 0.5f, "stream.js: 1 near the road, 0.4 elsewhere");
-            for (int s = 4; s < 8; s++) Assert.Greater(strips[s].total, 20, $"strip {s}: thinned evenly, not cut off");
-        }
-
-        [Test]
         public void BroadleafJoinsTheBirchesWithTheTilesShareAndBirchesStandInGroups()
         {
             using var t = Build(100f);

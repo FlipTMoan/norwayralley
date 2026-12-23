@@ -1467,7 +1467,7 @@ and stop at 600 m) → full traffic (half the TRAFFIC cap, bodies to 120 m and t
 glints, soft blue light and the meltwater puddles; plain-lit snow instead, the same white patches; 1.5–2.2 ms on a snowy view in a
 headless Chrome before the full-cover early-out, within noise after it; nothing without snow; `_RallySnowLite`) → full birds (half
 the bird groups, the same half by seed, and half the drawn cap) → SMAA (FXAA instead, 1–2 ms) →
-dense vegetation (forest wall, forest floor, grass sward, plants bending from the car, 1–2 ms) → far traffic (no traffic drawn
+dense vegetation (the full tree budget, forest floor, grass sward, plants bending from the car, 1–2 ms) → far traffic (no traffic drawn
 beyond 300 m, the spawn ring within 600 m; AI opponents down to one physics slot, `QualityLadder.OpponentPhysicsSlots`, read once
 the opponents are merged) → resolution 85 % → 70 % (6–8
 ms each) → shadows (6–12 ms by day). Slow means the median frame of 6 s of driving

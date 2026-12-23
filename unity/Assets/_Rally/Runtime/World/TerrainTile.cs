@@ -26,11 +26,7 @@ namespace Rally.World
         public float TreeLine, SnowLine;
         /// <summary>Share of deciduous stands that are broadleaf (aspen, grey alder, rowan) here: TreeVariety.BroadleafShare of the tile's bioclimatic zone.</summary>
         public float Broadleaf;
-        /// <summary>The forest wall's multiplier for this tile's scatter (VegetationQuality.EdgeBoost scaled into the tile's wall budget; 0 = none).</summary>
-        public float WallBoost;
-        /// <summary>The tile's tree budget scale (LandcoverSplat.Budget; 1 = nothing thinned): the shrub belt tells the road corridor by it.</summary>
-        public float BudgetScale = 1f;
-        /// <summary>The mountain shrub belt's scale (LandcoverSplat.Budget: what the forest and the wall leave of the store; 1 = full).</summary>
+        /// <summary>The mountain shrub belt's scale (LandcoverSplat.Budget: what the forest leaves of the store; 1 = full).</summary>
         public float BeltScale = 1f;
         public bool HasHeights, CpuInSync = true;
         /// <summary>Restored from a baked record (TileWorld.OnTileBaked): its carve came with it, so TileWorld never carves it again.</summary>

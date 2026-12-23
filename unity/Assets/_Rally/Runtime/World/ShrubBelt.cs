@@ -32,8 +32,8 @@ namespace Rally.World
         public const float ShrubMinM = 0.6f, ShrubRangeM = 0.2f, BirchMinM = 2.4f, BirchRangeM = 0.9f;
         /// <summary>None where the snow on the plants would start (ScatterJob's Snow: 150 m under the snow line).</summary>
         public const float SnowClear = 150f;
-        /// <summary>A cell is in the road corridor when its budget weight (cover alpha) is over this × the tile's budget scale (1 near, 0.4 far).</summary>
-        public const float NearShare = 0.7f;
+        /// <summary>The belt grows within this of a road (m; LandcoverSplat.Near): a 1 m shrub is drawn to 350 m.</summary>
+        public const float Corridor = 260f;
 
         /// <summary>The belt's share at a VEGETATION level: HIGH all, LOW (QUALITY LOW, or AUTO on a slow machine) 40 %.</summary>
         public static float Share(VegetationLevel l) => l == VegetationLevel.Low ? 0.4f : 1f;
