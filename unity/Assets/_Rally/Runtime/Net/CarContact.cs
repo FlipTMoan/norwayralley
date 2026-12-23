@@ -84,17 +84,22 @@ namespace Rally.Net
     /// <summary>
     /// One impact per contact per car: a contact with a peer starts when it was not in contact for <see cref="CarContact.Cooldown"/>
     /// s; either the own overlap test or the peer's bump starts it, whichever comes first, and the other is then ignored (both
-    /// sides detecting at once each take their own share once, so the pair stays symmetric).
+    /// sides detecting at once each take their own share once, so the pair stays symmetric). A bump says when its contact was, so one
+    /// that is on the way for longer than the cooldown is still known as the contact already taken; and until the other car's answer to a
+    /// crash can be here (a round trip) its packets still show it on collision course, which is that crash and not another.
     /// </summary>
     public sealed class ContactBook
     {
         readonly Dictionary<string, double> last = new Dictionary<string, double>();
 
         /// <summary>A contact with <paramref name="peer"/> is seen at <paramref name="nowS"/>; true when it is a new one (impact).</summary>
-        public bool Touch(string peer, double nowS)
+        /// <param name="roundTripS">twice the time the peer's packets are on the way</param>
+        /// <param name="atS">a bump: when the other side saw the contact (at or before <paramref name="nowS"/>)</param>
+        public bool Touch(string peer, double nowS, double roundTripS = 0, double? atS = null)
         {
-            bool fresh = !last.TryGetValue(peer, out var t) || nowS - t > CarContact.Cooldown;
-            last[peer] = nowS;
+            double at = Math.Min(atS ?? nowS, nowS);
+            bool known = last.TryGetValue(peer, out var t), fresh = !known || at - t > CarContact.Cooldown + roundTripS;
+            last[peer] = fresh ? nowS : Math.Max(t, at);
             return fresh;
         }
 
@@ -105,7 +110,8 @@ namespace Rally.Net
     /// <summary>
     /// The <c>bump</c> message: <c>{t:'bump', to, nx, nz, v, j, m}</c> — the impulse <c>j</c> (N·s) the receiver takes along the unit
     /// normal (nx, nz) in the room's wire frame (x east, z south), the closing speed <c>v</c> (m/s) and the sender's mass <c>m</c>
-    /// (kg) for the damage. The host fills <c>from</c> when relaying to <c>to</c>. Old clients ignore the type.
+    /// (kg) for the damage, <c>at</c> when it happened (ms on the host's clock, left out while a guest does not know that clock). The host
+    /// fills <c>from</c> when relaying to <c>to</c>. Old clients ignore the type.
     /// </summary>
     public struct Bump
     {
@@ -116,6 +122,8 @@ namespace Rally.Net
 
         public string To, From;
         public double Nx, Nz, V, J, M;
+        /// <summary>When the contact was: on the wire ms on the host's clock, in <see cref="Session.BumpReceived"/> on our own; null when unknown.</summary>
+        public double? AtMs;
 
         public Dictionary<string, object> Encode()
         {
@@ -125,6 +133,7 @@ namespace Rally.Net
                 { "nx", Math.Round(Nx, 3) }, { "nz", Math.Round(Nz, 3) }, { "v", Math.Round(V, 2) }, { "j", Math.Round(J, 0) }, { "m", Math.Round(M, 0) },
             };
             if (From != null) m["from"] = From;
+            if (AtMs.HasValue) m["at"] = Math.Round(AtMs.Value);
             return m;
         }
 
@@ -139,7 +148,7 @@ namespace Rally.Net
             if (v < 0 || v > MaxSpeed || j < 0 || j > MaxImpulse || mass < MinMass || mass > MaxMass) return null;
             string to = m.Str("to"), from = m.Str("from");
             if (to == null || to.Length > 64 || (from != null && from.Length > 64)) return null;
-            return new Bump { To = to, From = from, Nx = nx / l, Nz = nz / l, V = v, J = j, M = mass };
+            return new Bump { To = to, From = from, Nx = nx / l, Nz = nz / l, V = v, J = j, M = mass, AtMs = m.Get("at") is double at && Finite(at) ? at : (double?)null };
         }
 
         static bool Finite(double d) => !double.IsNaN(d) && !double.IsInfinity(d);

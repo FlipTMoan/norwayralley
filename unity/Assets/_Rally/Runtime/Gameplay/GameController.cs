@@ -3124,6 +3124,7 @@ namespace Rally.Gameplay
             myPacket = new StatePacket
             {
                 X = d.x, Y = s.VisualPos.y, Z = -d.y, Yaw = math.PI - s.Yaw, Pitch = s.Pitch, Roll = s.Roll, Speed = s.Speed, Kind = kindName, Name = session.Name,
+                Vx = s.Vel.x, Vz = -s.Vel.y, YawRate = -s.YawVel,   // for the others' guess of where we are by the time it arrives (GhostTrack)
                 // TEAM (GameController.Team.cs): health, metres along a stage with a finish, learner mode
                 Health = Mathf.RoundToInt((1f - Mathf.Clamp01(car.Damage)) * 100f),
                 StageM = stage != null && walk == null ? (int)math.max(0f, carS) : (int?)null,
@@ -3136,6 +3137,12 @@ namespace Rally.Gameplay
         (Vector3 position, Quaternion rotation) WireToWorld(GhostPose p)
         {
             var w = FloatingOrigin.ToWorld(anchor + new double2(p.X, -p.Z), (float)p.Y);
+            if (p.Predicted && world != null)
+            {
+                float2 from = FloatingOrigin.ToWorldXZ(anchor + new double2(p.FromX, -p.FromZ));
+                if (world.IsLoaded(w.xz) && world.IsLoaded(from))
+                    w.y = (float)GhostTrack.OnGround(p.Y, world.HeightAtLevel(w.xz, (float)p.Y - 1f), p.FromY, world.HeightAtLevel(from, (float)p.FromY - 1f));   // the layer (deck, tube) the car itself would read
+            }
             return ((Vector3)w, Quaternion.Euler((float)(p.Pitch * Mathf.Rad2Deg), (float)((math.PI - p.Yaw) * Mathf.Rad2Deg), (float)(p.Roll * Mathf.Rad2Deg)));
         }
 

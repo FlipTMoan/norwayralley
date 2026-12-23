@@ -6,7 +6,7 @@ namespace Rally.Net
 {
     /// <summary>
     /// Draws the other players as cars: one instance of the prefab for their car kind (<see cref="Prefabs"/>) per peer, placed
-    /// every frame from the peer's <see cref="GhostTrack"/> (120 ms behind, interpolated). The wire
+    /// every frame from the peer's <see cref="GhostTrack"/> (where the car is now, predicted from its newest packet). The wire
     /// frame is the JS local projection (x east, y up, z south, yaw 0 = south, π/2 = east); the World
     /// layer sets <see cref="ToWorld"/> to map it into the current floating-origin frame — the default
     /// only flips z and yaw, which is right when the room anchor is the scene origin. A peer not heard

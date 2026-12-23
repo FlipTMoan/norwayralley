@@ -11,15 +11,17 @@ namespace Rally.Gameplay
     /// <summary>
     /// Friends' cars on one road (owner 2026-12-15, tasks/plan_20261215_car_contact.md): the starting grid (Net/StartGrid, the host's
     /// join order) for every start in a room, RECOVER never onto another car, and car-to-car contact (Net/CarContact): the other car
-    /// is solid at its drawn ghost pose, our car is pushed out by its mass share, a new contact gives both cars an impulse and damage
+    /// is solid where it is drawn (GhostTrack: where it is now), our car is pushed out by its mass share, a new contact gives both cars an impulse and damage
     /// (learner mode: the push, no damage), and the other car's owner gets a <c>bump</c> so it takes the equal and opposite share.
     /// </summary>
     public sealed partial class GameController
     {
         readonly ContactBook carContacts = new ContactBook();
 
-        /// <summary>A peer's car is solid only while its packets are fresh (a frozen ghost of a lost player is not a wall).</summary>
-        const double ContactFreshMs = 1000;
+        /// <summary>A peer's car is solid only while its newest packet is this fresh, counted from when it was sent: a car guessed further ahead, or a frozen one of a lost player, is not a wall.</summary>
+        const double ContactFreshMs = 300;
+        /// <summary>RECOVER keeps off a friend's car heard from this recently.</summary>
+        const double SpotFreshMs = 1000;
 
         /// <summary>ResetToStart and OnSlot in a room: the car from the start pose (or the link's at=) to its grid slot, following the road back.</summary>
         void PlaceOnGrid()
@@ -56,17 +58,17 @@ namespace Rally.Gameplay
             return math.dot(t, guide) < 0 ? -t : t;
         }
 
-        /// <summary>A peer's car as a box at its drawn pose, its velocity and mass; false when it is not drawn or not fresh.</summary>
-        bool PeerBox(PeerInfo peer, double nowMs, out CarBox box, out float2 vel, out float mass)
+        /// <summary>A peer's car as a box at its drawn pose, its velocity and mass; false when it is not drawn or its newest packet is older than <paramref name="freshMs"/>.</summary>
+        bool PeerBox(PeerInfo peer, double nowMs, double freshMs, out CarBox box, out float2 vel, out float mass)
         {
             box = default; vel = default; mass = 0f;
-            if (nowMs - peer.Track.LastSeen > ContactFreshMs || !peer.Track.TrySample(nowMs, out var pose)) return false;
+            if (peer.Track.AgeMs(nowMs) > freshMs || !peer.Track.TrySample(nowMs, out var pose)) return false;
             var spec = CarSpec.For(Garage.Parse(peer.Kind));
             var (pos, _) = WireToWorld(pose);
             float yaw = (float)(math.PI - pose.Yaw);
             var fwd = CarSim.Forward(yaw);
             box = new CarBox(new float2(pos.x, pos.z) + fwd * spec.BodyZ, yaw, spec.BodySize.x, spec.BodySize.z);
-            vel = fwd * (float)pose.Speed;
+            vel = new float2((float)pose.Vx, (float)-pose.Vz);   // the wire frame is x east, z south
             mass = spec.Mass;
             return true;
         }
@@ -81,9 +83,11 @@ namespace Rally.Gameplay
             var me = MyBox(xz, yaw);
             me.HalfLength += 0.5f; me.HalfWidth += 0.3f;
             foreach (var kv in session.Peers)
-                if (PeerBox(kv.Value, now, out var b, out _, out _) && CarContact.Overlap(me, b, out _, out _)) return true;
+                if (PeerBox(kv.Value, now, SpotFreshMs, out var b, out _, out _) && CarContact.Overlap(me, b, out _, out _)) return true;
             return false;
         }
+
+        static double RoundTripS(PeerInfo peer) => peer == null ? 0 : 2 * peer.Track.TravelMs / 1000;
 
         /// <summary>Update, after the car moved: push out of friends' cars; a new contact is an impact for both (the bump tells the other).</summary>
         void UpdateCarContact()
@@ -95,13 +99,13 @@ namespace Rally.Gameplay
             foreach (var kv in session.Peers)
             {
                 ref var s = ref car.State;
-                if (!PeerBox(kv.Value, now, out var other, out var vOther, out float mOther)) continue;
+                if (!PeerBox(kv.Value, now, ContactFreshMs, out var other, out var vOther, out float mOther)) continue;
                 if (!CarContact.Overlap(MyBox(s.Pos.xz, s.Yaw), other, out var n, out float depth)) continue;
                 float share = CarContact.PushShare(myMass, mOther);
                 car.PushOut(n * math.min(depth * share, CarContact.MaxPushPerFrame));
                 var j = CarContact.Impulse(n, s.Vel, vOther, myMass, mOther, out float closing);
                 float jl = math.length(j);
-                if (carContacts.Touch(kv.Key, now / 1000))
+                if (carContacts.Touch(kv.Key, now / 1000, RoundTripS(kv.Value)))
                 {
                     if (jl <= 0f) continue;
                     car.ApplyCarHit(j / myMass, new float3(n.x, 0f, n.y), closing, CarContact.DamageMass(myMass, mOther));
@@ -117,12 +121,14 @@ namespace Rally.Gameplay
         void OnBump(string from, Bump b)
         {
             if (car == null || flow.Phase == Phase.Loading) return;
-            if (!carContacts.Touch(from, Time.realtimeSinceStartupAsDouble)) return;   // we already took this contact ourselves
+            PeerInfo peer = null;
+            session?.Peers.TryGetValue(from, out peer);
+            if (!carContacts.Touch(from, Time.realtimeSinceStartupAsDouble, RoundTripS(peer), b.AtMs / 1000)) return;   // we already took this contact ourselves
             var n = new float2((float)b.Nx, (float)-b.Nz);
             float myMass = car.Spec.Mass;
             float dv = math.min((float)b.J / myMass, CarContact.MaxDeltaV);
             car.ApplyCarHit(n * dv, new float3(n.x, 0f, n.y), (float)b.V, CarContact.DamageMass(myMass, (float)b.M));
-            string name = session != null && session.Peers.TryGetValue(from, out var p) ? p.Name : from;
+            string name = peer?.Name ?? from;
             RallyLog.Info(FormattableString.Invariant($"contact: {name} hit us at {b.V * 3.6:0} km/h closing, dv {dv:0.0} m/s{(car.Learner != null ? " (learner: no damage)" : "")}, car {100f - car.Damage * 100f:0}%"));
         }
     }

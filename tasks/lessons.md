@@ -2344,6 +2344,15 @@ remote source in its breaker; test each live service blocked (Chrome `--host-res
 - A bird of 18 cm is about 4 pixels at 15 m: colour alone does not show the season. Put it where it stands out (on snow, on the crown's outside, in a flock on
   the wing), not at a false size.
 
+## 2026-12-23 — lag of friends' cars: measure the line, not the feeling
+- The clock between two players blended every heartbeat reply in with 20 %: one reply sent again (200 ms late) shifted it by 20 ms = 0.7 m at 139 km/h, on
+  a line that was otherwise perfect. Rule: from round trips take the fast ones and drop the slow ones; never average them all.
+- My first crash test passed on the old code too, so it proved nothing. A scan over delays and speeds found the lines where one crash counted twice, and
+  that the late "bump" was only half of it: until the other side's answer is back, its packets still show the collision course. Rule: see a new test fail
+  on the old rule before trusting it, and look for the setting where it does.
+- Runtime and the EditMode tests compile outside Unity in 12 s with Unity's own Roslyn and .NET runtime; tests that touch no engine call run there. Rule: tune pure
+  code that way and keep the Unity slot for the whole suite.
+
 ## 2026-12-23 — tunnels from NVDB
 - A registered portal point (NVDB 69) is not where the road goes into the ground: of 223 points 8 m or more inside an OSM tube, 132 were a tube that starts
   at OSM's end anyway or the middle of a built portal. Rule: move a mouth only where two registered things agree (the tube's line ends, a portal stands there).

@@ -54,7 +54,7 @@ namespace Rally.Net
     /// host tells joiners which stage everyone is driving.
     ///
     /// Wire format (shared with the JS game, which ignores unknown <c>t</c>): state channel <c>s</c>
-    /// (80 ms, unreliable) and <c>bump</c> {to, nx, nz, v, j, m} (car contact, CarContact; the host relays it to <c>to</c> only); ctl channel (reliable, ordered, <c>seq</c> + <c>ack</c>) <c>hello</c>
+    /// (80 ms, unreliable) and <c>bump</c> {to, nx, nz, v, j, m, at} (car contact, CarContact; the host relays it to <c>to</c> only); ctl channel (reliable, ordered, <c>seq</c> + <c>ack</c>) <c>hello</c>
     /// {slot, peers, host}, <c>join</c> {id, name, kind, slot}, <c>leave</c> {id}, <c>route</c>
     /// {route:{kind, query, seed}}, <c>go</c> {atMs}, <c>result</c> {name, timeMs, penaltyMs},
     /// <c>board</c> {results}, <c>hb</c> {ts} / <c>hbr</c> {ts, at}, <c>sky</c> (host to Unity guests: the room's time and weather,
@@ -122,6 +122,7 @@ namespace Rally.Net
         readonly Dictionary<string, double> lastBumpIn = new Dictionary<string, double>();
         int nextSlot = 1;
         double lastSent = double.NegativeInfinity;
+        int stateSeq;
         double rejoinAt = double.PositiveInfinity;
         bool listening, rejoining;
 
@@ -359,7 +360,7 @@ namespace Rally.Net
                 if (Peers.TryGetValue(id, out var peer))
                 {
                     state.PingMs = null;   // a guest's own pg is not trusted: only the host measures it
-                    peer.Track.Push(state, now());
+                    if (!peer.Track.Push(state, now(), ToOwnClock(state.SentMs))) return;   // overtaken by a newer one, or a copy: not for the others either
                     if (!string.IsNullOrEmpty(state.Kind)) peer.Kind = state.Kind;
                     peer.Apply(state);
                 }
@@ -435,7 +436,7 @@ namespace Rally.Net
                     string id = state.From ?? HostKey;
                     if (!Peers.TryGetValue(id, out var peer))
                         Peers[id] = peer = new PeerInfo { Name = state.Name ?? id, Kind = state.Kind ?? "porsche", Slot = -1 };
-                    peer.Track.Push(state, now());
+                    if (!peer.Track.Push(state, now(), ToOwnClock(state.SentMs))) break;
                     if (!string.IsNullOrEmpty(state.Kind)) peer.Kind = state.Kind;
                     if (id == HostKey) state.PingMs = null;   // our own measured ping to the host stays
                     peer.Apply(state);
@@ -485,6 +486,10 @@ namespace Rally.Net
          *  Sending                                                          *
          * ---------------------------------------------------------------- */
 
+        /// <summary>Our time on the host's clock, which every send time is in; null for a guest that has no heartbeat reply yet.</summary>
+        double? ToHostClock(double localMs) => IsHost ? localMs : Clock.Samples > 0 ? Clock.ToHost(localMs) : (double?)null;
+        double? ToOwnClock(double? hostMs) => IsHost ? hostMs : Clock.Samples > 0 && hostMs.HasValue ? Clock.ToLocal(hostMs.Value) : (double?)null;
+
         string WireId(string key) => key == HostKey ? hostId : key;
 
         /// <summary>A roster/control message: sequenced on the ctl channel when the peer has one (queued while it is closed), else plain on the state channel (JS peer).</summary>
@@ -516,6 +521,8 @@ namespace Rally.Net
             double t = nowMs ?? now();
             if (t - lastSent < StateRateMs) return false;
             lastSent = t;
+            state.Seq = ++stateSeq;
+            state.SentMs = ToHostClock(t);
             if (IsHost) { state.From = HostKey; var m = state.Encode(); foreach (var id in conns) transport.Send(id, m, ""); }
             else if (hostId != null) transport.Send(hostId, state.Encode(), "");
             return true;
@@ -542,6 +549,7 @@ namespace Rally.Net
             if (Closed || peerKey == null) return;
             b.To = peerKey;
             b.From = null;
+            b.AtMs = ToHostClock(now());
             if (IsHost) { if (conns.Contains(peerKey)) { b.From = HostKey; transport.Send(peerKey, b.Encode(), ""); } }
             else if (hostId != null) transport.Send(hostId, b.Encode(), "");
         }
@@ -557,6 +565,7 @@ namespace Rally.Net
         void ReceiveBump(string from, Bump b)
         {
             if ((IsHost ? !conns.Contains(from) : !Peers.ContainsKey(from)) || !AcceptBump(from)) return;
+            b.AtMs = ToOwnClock(b.AtMs);
             BumpReceived?.Invoke(from, b);
         }
 
