@@ -110,7 +110,7 @@ def lining(P,door,quarter,screen,rear,roof_x,floor,ends,gap=.02,k=9):
     for s in(-1,1):
         edges=[along(e,k) for e in(*door,*quarter)]; df,dr,qf,qr=[side(s,e) for e in edges]; pillar=np.array([ahead(s*x,y,gap) for x,y in along(screen,k)]); tail=np.array([up(s*x,z) for x,z in along(rear,k)])
         L+=[panel(df,pillar,2),panel(pillar,[ahead(s*x,y) for x,y in along(screen,k)]),panel(dr,qf,2),panel(qr,tail,2),panel(tail,[up(s*x,z,0) for x,z in along(rear,k)])]
-        top=np.array([rows[r][-1 if s>0 else 0] for r in range(len(rows))]); line=along([edges[0][0],edges[3][0]],k); L.append(panel(side(s,line),along(top,k),2))          # over the windows
+        top=np.array([rows[r][-1 if s>0 else 0] for r in range(len(rows))]); top=np.concatenate([np.stack([top[:-1],(top[:-1]+top[1:])/2],1).reshape(-1,3),top[-1:]]); L.append(panel(side(s,along([edges[0][0],edges[3][0]],len(top))),top,2))          # over the windows
         for f,r in((0,1),(2,3)):
             loop=np.concatenate([edges[f],along([edges[f][-1],edges[r][-1]],k)[1:-1],edges[r][::-1],along([edges[r][0],edges[f][0]],k)[1:]]); L.append(panel(side(s,loop),side(s,loop,-.004)))     # the opening's edge, out to the glass
         belt=edges[0][-1][1]; zs=np.linspace(ends[0],ends[1],14); rows_=[side(s,[(z,y) for z in zs]) for y in np.linspace(belt,floor,8)]; 
