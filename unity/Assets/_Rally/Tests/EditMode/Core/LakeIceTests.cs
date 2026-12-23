@@ -14,7 +14,7 @@ namespace Rally.Tests.Edit.Core
         {
             // A small lake by Oslo (59.9° N, 150 m, inland).
             Assert.IsFalse(LakeIce.Frozen(new DateTime(2026, 11, 20), 59.9, 150f, false), "late November: not safe yet");
-            Assert.IsTrue(LakeIce.Frozen(new DateTime(2026, 12, 28), 59.9, 150f, false), "after Christmas: ice");
+            Assert.IsTrue(LakeIce.Frozen(new DateTime(2026, 12, 8), 59.9, 150f, false), "the first frost month: ice");
             Assert.IsTrue(LakeIce.Frozen(D(2, 15), 59.9, 150f, false), "February: ice");
             Assert.IsTrue(LakeIce.Frozen(D(4, 10), 59.9, 150f, false), "early April: still ice");
             Assert.IsFalse(LakeIce.Frozen(D(5, 1), 59.9, 150f, false), "May: open water");
@@ -40,6 +40,26 @@ namespace Rally.Tests.Edit.Core
             Assert.IsFalse(LakeIce.Frozen(D(3, 20), 60.4, 20f, true), "nor in late March");
             Assert.IsTrue(LakeIce.Frozen(D(2, 15), 60.4, 20f, true), "a few weeks in February");
             Assert.IsTrue(LakeIce.Frozen(new DateTime(2026, 12, 28), 60.4, 20f, false), "the same lake inland would be frozen");
+        }
+
+        [Test]
+        public void TheIceIsBareTheFirstMonthAndThenUnderSnow()
+        {
+            float Share(DateTime date, double lat, float h, bool coast) => LakeIce.SnowShare(LakeIce.AgeFromParams(LakeIce.AgeParams(date, lat, coast), h));
+            // By Oslo the ice comes in the first days of December.
+            Assert.AreEqual(0f, Share(new DateTime(2026, 12, 8), 59.9, 150f, false), "new ice: bare");
+            Assert.AreEqual(0f, Share(new DateTime(2026, 12, 26), 59.9, 150f, false), "three weeks: bare");
+            Assert.AreEqual(1f, Share(D(1, 25), 59.9, 150f, false), "late January: the snow lies on it");
+            // In the mountains it all comes earlier.
+            Assert.AreEqual(0f, Share(new DateTime(2026, 11, 5), 61.5, 1000f, false));
+            Assert.AreEqual(1f, Share(new DateTime(2026, 12, 20), 61.5, 1000f, false));
+            foreach (bool coast in new[] { false, true })
+                for (int day = -100; day <= 100; day += 9)
+                {
+                    var date = new DateTime(2027, 1, 1).AddDays(day);
+                    float age = LakeIce.AgeFromParams(LakeIce.AgeParams(date, 62, coast), 300f);
+                    Assert.AreEqual(LakeIce.DaysFromNewYear(date) - LakeIce.FreezeDay(62, 300f, coast), age, 0.01f, "days since FreezeDay");
+                }
         }
 
         [Test]

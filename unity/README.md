@@ -1469,10 +1469,11 @@ Tests: `Tests/EditMode/Core/WinterRoadsTests.cs`, `Tests/EditMode/Vehicle/TyreTe
 
 **Frozen lakes** (2026-12-11, `tasks/plan_20261211_lake_ice.md`): in winter the lakes carry ice you can drive on. Before, every
 lake was water (wading, then the car sank and was fished out). When (`Core/LakeIce.cs`, the same kind of climate guess as the
-winter road; the forecast's air temperature is not used): safe ice from 27 December to 10 April at 59° N and sea level inland,
-each end 3 days further out per degree north and 4.5 days per 100 m up, 45 days shorter at each end on the oceanic coast
-(O2/O3), never before 13 September or after 29 June: small lakes round Oslo mid-December to mid-April, mountain lakes at 1000 m
-early November to late May, inner Finnmark mid-November to mid-May, the west coast a few weeks in February. Never the sea, the
+winter road; the forecast's air temperature is not used): ice from 13 December to 10 April at 59° N and sea level inland,
+each end 3 days further out per degree north and 4.5 days per 100 m up, 59 / 45 days shorter on the oceanic coast
+(O2/O3), never before 13 September or after 29 June: small lakes round Oslo early December to mid-April, mountain lakes at 1000 m
+late October to late May, inner Finnmark early November to mid-May. The first 26 days the ice is bare, then the season's snow settles on it
+until day 46 (`LakeIce.SnowShare`, 2026-12-23), for the eye and the tyres alike; the west coast a few weeks in February. Never the sea, the
 fjords, rivers, flowing-water areas (river/stream/canal/rapids) or lakes at 1 m or lower (brackish). For one date the rule is
 "lake level ≥ a height", worked out once a second with the snow (`GameController.LakeIce.cs`) and logged as
 `lake ice: lakes from 450 m up frozen (…)`. A frozen lake is solid 0.15 m under the drawn water level (`Water.IceDrop`, so the

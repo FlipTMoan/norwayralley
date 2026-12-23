@@ -1018,8 +1018,8 @@ freeze (`Water.CanFreeze`: not mapped as flowing water, level above 1 m) at or a
 `WaterAt` dry, `SurfaceAt` `Ice` or `SnowyIce` (ground snow ≥ 0.5 at the lake's level). The point-in-lake answer is cached
 per lake with the point's distance to the outline (`WaterBodies.Lake.Contains`; a piece of Mjøsa has thousands of points and
 the car asks ~100 heights a frame). The lake mesh carries the flag in UV.x (1 = can freeze); `Rally/Water` lowers a frozen
-lake by IceDrop and draws snow with wind-swept streaks of bare blue-grey ice from the season's snow at its height
-(`_SnowSeason`), lit like the ground, with no waves, foam or reflection march. Rivers and the sea never freeze. Known
+lake by IceDrop and draws bare blue-grey ice the first month after the lake froze (`_LakeIce.zw`, `LakeIce.AgeParams`), then snow with
+wind-swept streaks of ice from the season's snow at its height (`_SnowSeason`), lit like the ground, with no waves, foam or reflection march. Rivers and the sea never freeze. Known
 limits: one freeze rule for every lake size (Mjøsa freezes over later than a pond, and some winters not at all); the bare
 streaks are drawn only, the tyres get the lake's one surface; islands still count as lake (ice) where the parser dropped
 them; the streak pattern is in floating-origin space and shifts at a rebase. Frozen lakes get no steam fog / frost smoke

@@ -10,21 +10,23 @@ namespace Rally.Gameplay
     /// Frozen lakes (tasks/plan_20261211_lake_ice.md): once a second, with the snow season (GameController.Snow), which lakes carry
     /// ice for the scene's date at the car's latitude and coast (Core/LakeIce: the lowest frozen lake level), handed to the world
     /// (TileWorld.SetLakeIce: solid, dry, Ice or SnowyIce under the tyres) and to the water shader (global <c>_LakeIce</c>: x the
-    /// same height, y = 1 once set; a lake drawn with UV.x = 1 turns to snow and wind-swept ice).
+    /// same height, y = 1 once set, zw the ice's age, LakeIce.AgeParams: bare the first month, then snow settles; a lake drawn with UV.x = 1 turns to snow and wind-swept ice).
     /// </summary>
     public sealed partial class GameController
     {
         static readonly int LakeIceId = Shader.PropertyToID("_LakeIce");
         float lakeIceFrom = float.NaN;
+        float2 lakeIceAge = float.NaN;
         string lakeIceLogged;
 
         void SetLakeIce(DateTime date, double lat, bool coastal)
         {
             float from = LakeIce.MinFrozenHeight(date, lat, coastal);
-            world?.SetLakeIce(from, snowSeasonTarget);
-            if (from.Equals(lakeIceFrom)) return;
-            lakeIceFrom = from;
-            Shader.SetGlobalVector(LakeIceId, new Vector4(Mathf.Clamp(from, -1e5f, 1e5f), 1f, 0f, 0f));
+            var age = LakeIce.AgeParams(date, lat, coastal);
+            world?.SetLakeIce(from, snowSeasonTarget, age);
+            if (from.Equals(lakeIceFrom) && age.Equals(lakeIceAge)) return;
+            lakeIceFrom = from; lakeIceAge = age;
+            Shader.SetGlobalVector(LakeIceId, new Vector4(Mathf.Clamp(from, -1e5f, 1e5f), 1f, age.x, age.y));
             // Logged when it changes by 50 m or more (the latitude moves it a little every second while driving).
             string what = float.IsPositiveInfinity(from) ? "no lake frozen" : float.IsNegativeInfinity(from) || from <= 0f ? "every lake frozen"
                 : FormattableString.Invariant($"lakes from {Mathf.Round(from / 50f) * 50f:0} m up frozen");

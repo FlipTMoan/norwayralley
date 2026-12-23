@@ -1377,9 +1377,10 @@ namespace Rally.World
         /// <summary>
         /// Which lakes are frozen (GameController.Snow, once a second): those at or above <paramref name="minFrozenHeight"/> m
         /// (Core/LakeIce.MinFrozenHeight; +∞ none), and the season's snow window (SnowCover.ShaderParams) that says whether the
-        /// ice lies under snow. A frozen lake is solid at its level (less <see cref="Water.IceDrop"/>), dry, and Ice or SnowyIce.
+        /// ice lies under snow, with the ice's age (LakeIce.AgeParams; the first month it is bare). A frozen lake is solid at its level (less <see cref="Water.IceDrop"/>), dry, and Ice or SnowyIce.
         /// </summary>
-        public void SetLakeIce(float minFrozenHeight, float4 snowParams) { lakeIceFrom = minFrozenHeight; lakeSnow = snowParams; }
+        public void SetLakeIce(float minFrozenHeight, float4 snowParams, float2? age = null) { lakeIceFrom = minFrozenHeight; lakeSnow = snowParams; lakeAge = age ?? new float2(1000f, 1000f); }
+        float2 lakeAge = new float2(1000f, 1000f);
         /// <summary>The lowest frozen lake level set by <see cref="SetLakeIce"/> (+∞: none); GroundFogField rebuilds when it moves.</summary>
         public float LakeIceFrom => lakeIceFrom;
 
@@ -1420,7 +1421,7 @@ namespace Rally.World
             if (OnDeck(p, out var b)) return b.Surface;
             if (Roads is IJunctionSurfaces js && js.JunctionSurfaceAt(p, out _, out var js0)) return js0;
             if (GroundRoad(p, 24, out var q) && q.Distance <= q.Half + RoadConstants.ShoulderOf(q.Half)) return q.Surface;
-            if (FrozenLake(p, out float level)) return SnowCover.CoverFromParams(lakeSnow, level) >= 0.5f ? Surface.SnowyIce : Surface.Ice;
+            if (FrozenLake(p, out float level)) return SnowCover.CoverFromParams(lakeSnow, level) * LakeIce.SnowShare(LakeIce.AgeFromParams(lakeAge, level)) >= 0.5f ? Surface.SnowyIce : Surface.Ice;
             return WaterAt(xz).Depth > 0.3f ? Surface.Water : Surface.Offroad;
         }
 

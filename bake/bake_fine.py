@@ -20,6 +20,10 @@ Tiles come from groups, in this order, until --budget-mb of bundle or --fetch-mb
 TileScheduler.FineBand: it draws no others in a free drive):
   towns (OSM place=city|town: within 1500 / 700 m of the centre, Karl Johans gate first), airports (the 8 of Core/AirportTraffic.cs, 1200 m), routes
   (the 18 National Tourist Routes, NVDB 777 in the bundle's global file), main (motorway and trunk of the roads cells).
+  --wide instead (owner, 2026-12-23: no live 1 m tiles along the tourist routes): every tile the game asks for on the 18 routes that --out does not
+  have yet: 300 m each side of the line (a stage: TileScheduler.RouteFineBand, + 40 m: the route line and the driven road are not the same
+  line) and the tiles nearest to a car on it among those by any drivable road (a free drive: held()). The routes in the order
+  of WIDE_ORDER, so that --max-mb leaves out the last ones; the tiles in --out stay as they are, byte for byte.
   --pilot instead: Geiranger-Trollstigen's first 8 km near Geiranger, +-300 m, and 1500 m round Karl Johans gate.
 
 Download: windows of up to 8 x 8 tiles of a block at 2 m as NetCDF (native EPSG:25833 grid; GeoTIFF is padded to whole 128 px blocks), gzip on the
@@ -28,6 +32,7 @@ answers are kept in raw/dtm2/<i>_<j>_<w>x<h>.nc.gz (the south-west tile and the 
 
 Usage:  python3 -I bake/bake_fine.py --plan [--pilot] [--budget-mb 60] [--fetch-mb 2000]      tiles, files, MB, hours; downloads nothing
         python3 -I bake/bake_fine.py --pilot --max-mb 40 --out <bundle copy>
+        python3 -I bake/bake_fine.py --wide [--plan | --max-mb 1150] --out <bundle copy with fine/>
         python3 -I bake/bake_fine.py --self-test
 Then bake_global.py --fine-only --out <bundle copy>.
 """
@@ -43,6 +48,9 @@ TOP, LATTICE = 64, 16            # samples: the pyramid's first spacing, the cla
 NEAR_M, NEAR_TOL, TOL_PER_M, FAR_TOL, WATER_TOL = 25.0, 100, 12, 3000, 300   # m, mm
 PAD = 150                        # samples round a block whose roads count: FAR_TOL is reached within them
 BAND = 100.0          # TileScheduler.FineBand
+ROUTE_BAND, LIVE, KEEP = 340.0, 28, 940.0   # RouteFineBand, FineMaxLive and FineKeep, each with a margin
+WIDE_ORDER = ("Geiranger - Trollstigen", "Lofoten", "Atlanterhavsvegen", "Hardanger", "Sognefjellet", "Valdresflye", "Aurlandsfjellet", "Senja", "Rondane", "Gamle Strynefjellsvegen",
+              "Hardangervidda", "Ryfylke", "Gaularfjellet", "Helgelandskysten", "Jæren", "Andøya", "Varanger", "Havøysund")
 KJ = (59.9139, 10.7522)
 GEIRANGER = (62.1040, 7.2010)
 AIRPORTS = (("OSL", 60.1939, 11.1004), ("BGO", 60.2934, 5.2181), ("TRD", 63.4578, 10.9240), ("SVG", 58.8767, 5.6378),
@@ -52,7 +60,7 @@ WCS = ("https://wcs.geonorge.no/skwms1/wcs.hoyde-dtm-nhm-25833?service=WCS&versi
        "&CRS=EPSG:25833&BBOX={x0},{y0},{x1},{y1}&WIDTH={w}&HEIGHT={h}&FORMAT=NetCDF")
 UA = "map-bake/1.0"
 # For --plan, measured on the pilot (2026-12-22): bytes of a packed tile per group, wire bytes and seconds of a fetched tile.
-TILE_BYTES = {"towns": 1700, "airports": 900, "routes": 1900, "main": 1800}
+TILE_BYTES = {"towns": 1700, "airports": 900, "routes": 1900, "main": 1800, "wide": 650}
 WIRE_BYTES, WINDOW_S = 51000, 0.6
 
 
@@ -163,8 +171,9 @@ def along(lines, r, step=20.0):
         return []
     p = np.concatenate(pts)
     found = []
-    for di in (-1, 0, 1):
-        for dj in (-1, 0, 1):   # (r is under a tile's width)
+    k = int(r // TILE) + 1
+    for di in range(-k, k + 1):
+        for dj in range(-k, k + 1):
             t = np.floor(p / TILE).astype(np.int64) + (di, dj)
             d = np.maximum(np.maximum(t * TILE - p, p - (t + 1) * TILE), 0)
             ok = (d ** 2).sum(1) <= r * r
@@ -172,6 +181,29 @@ def along(lines, r, step=20.0):
     f = np.concatenate(found)
     f = f[np.argsort(f[:, 0], kind="stable")]
     return list(dict.fromkeys(map(tuple, f[:, 1:].tolist())))
+
+
+def held(lines, roads, step=40.0):
+    """The tiles a free drive along the lines holds (TileScheduler.WantedNearRoads, TileWorld.GatherRoadPoints): the road points in the 48 m
+    cells within 550 m of the led point (3.5 s ahead: standing, 80 and 108 km/h, either way), the tiles in the 100 m square round each, of those
+    within KEEP of the car the LIVE nearest."""
+    p = np.concatenate([np.zeros((0, 2))] + [a + (b - a) * np.linspace(0, 1, int(np.hypot(*(b - a)) // 5) + 2)[:, None] for l in roads for a, b in zip(l, l[1:])])
+    at, sides = np.floor(p / 48).astype(np.int64), [np.floor((p + d) / TILE).astype(np.int64) for d in (-BAND, BAND)]
+    by = collections.defaultdict(list)   # 48 m cell: the tiles its road points ask for
+    for c, r, i, j in np.unique(np.concatenate([np.column_stack([at, a[:, 0], b[:, 1]]) for a in sides for b in sides]), axis=0).tolist():
+        by[(c, r)].append((i, j))
+    out, R = {}, math.ceil(550 / 48)
+    for l in lines:
+        l = np.asarray(l, np.float64)[:, :2]
+        for a, b in zip(l, l[1:]):
+            m = np.hypot(*(b - a))
+            for car in a + (b - a) * np.linspace(0, 1, max(1, math.ceil(m / step)) + 1)[:, None]:
+                for lead in (0.0, 77.0, -77.0, 105.0, -105.0):
+                    c, r = np.floor((car + (b - a) / max(m, 1e-9) * lead) / 48).astype(int).tolist()
+                    t = np.array(list({t for x in range(c - R, c + R + 1) for y in range(r - R, r + R + 1) for t in by.get((x, y), ())})).reshape(-1, 2)
+                    d = np.hypot(*np.maximum(np.maximum(t * TILE - car, car - (t + 1) * TILE), 0).T)
+                    out.update(dict.fromkeys(map(tuple, t[[k for k in np.argsort(d, kind="stable")[:LIVE] if d[k] <= KEEP]].tolist())))
+    return list(out)
 
 
 def routes(data):
@@ -242,6 +274,11 @@ class Roads:
                 near[c] = set(along([l for _, l in self.cell(*c).values()], BAND))
         return [t for t in tiles if t in near[(t[0] * TILE // CELL, t[1] * TILE // CELL)]]
 
+    def beside(self, lines):
+        """Every drivable line in the cells round the lines."""
+        cells = {(i // 32 + di, j // 32 + dj) for i, j in along(lines, BAND) for di in (-1, 0, 1) for dj in (-1, 0, 1)}   # (32 tiles a cell)
+        return [l for _, l in {k: v for c in sorted(cells) for k, v in self.cell(*c).items()}.values()]
+
     def main(self):
         """The motorways, then the trunk roads."""
         out = {}
@@ -274,6 +311,18 @@ def tile_groups(a):
     out += [("towns", name, near(*utm(la, lo), CITY_M if place == "city" else TOWN_M)) for name, place, la, lo in towns(a.raw)]
     out += [("airports", name, near(*utm(la, lo), AIRPORT_M)) for name, la, lo in AIRPORTS]
     out += [("routes", name, along(ls, BAND)) for name, ls in routes(a.data).items()]
+    return out
+
+
+def wide_groups(a, roads):
+    """[("wide", route, [tiles])] of --wide, without the tiles --out has."""
+    baked = {(bi * SIDE + c, bj * SIDE + r) for f in glob.glob(os.path.join(a.out, "fine", "*.gtfn"))
+             for bi, bj in [map(int, os.path.basename(f)[:-5].split("_"))] for r, c in decode_block(open(f, "rb").read())}
+    rank = {name: k for k, name in enumerate(WIDE_ORDER)}
+    out = []
+    for name, ls in sorted(routes(a.data).items(), key=lambda r: rank.get(r[0], len(rank))):
+        ts = dict.fromkeys(along(ls, ROUTE_BAND) + held(ls, roads.beside(ls)))
+        out.append(("wide", name, [t for t in ts if t not in baked]))
     return out
 
 
@@ -393,17 +442,22 @@ def kept(raw):
 
 # ---- main ---------------------------------------------------------------------------------------------------------------
 
-def report(tiles, rows, missing, pause):
+def report(tiles, rows, missing, pause, parts=None):
+    """Prints the plan; the windows to fetch, those of the first of `parts` (lists of tiles) first."""
     count = collections.Counter(tiles.values())
     print(f"{'group':<10}{'places':>7}{'tiles':>8}{'covered':>9}{'MB in the bundle':>18}")
-    for g in ("towns", "airports", "routes", "main"):
+    for g in ("towns", "airports", "routes", "main", "wide"):
         rs = [r for r in rows if r[0] == g]
         if rs:
             print(f"{g:<10}{sum(r[3] > 0 for r in rs):>4}/{len(rs):<3}{count[g]:>7}{sum(r[3] for r in rs) / max(1, sum(r[4] for r in rs)):>9.0%}{count[g] * TILE_BYTES[g] / 1e6:>14.1f}")
     for g, name, new, have, of in rows:
-        if g in ("routes", "airports"):
+        if g in ("routes", "airports", "wide"):
             print(f"   {g:<9} {name:<28}{have:>6} of {of:<6}{have / max(1, of):>5.0%}")
-    ws = windows(missing)
+    ws, left = [], dict.fromkeys(missing)
+    for part in parts or [missing]:
+        ws += windows([t for t in part if t in left])
+        for t in part:
+            left.pop(t, None)
     blocks = {(i // SIDE, j // SIDE) for i, j in tiles}
     print(f"total: {len(tiles)} tiles in {len(blocks)} files, ~{sum(count[g] * TILE_BYTES[g] for g in count) / 1e6:.1f} MB in the bundle")
     print(f"to fetch: {len(missing)} tiles in {len(ws)} requests, ~{len(missing) * WIRE_BYTES / 1e6:.0f} MB on the wire "
@@ -418,6 +472,7 @@ def main():
     ap.add_argument("--out", default=os.path.expanduser("~/rally-bake/data"))
     ap.add_argument("--plan", action="store_true", help="print sizes only")
     ap.add_argument("--pilot", action="store_true")
+    ap.add_argument("--wide", action="store_true", help="what the game asks for on the tourist routes and --out does not have")
     ap.add_argument("--budget-mb", type=float, default=60)
     ap.add_argument("--fetch-mb", type=float, default=2000, help="most MB to download for the whole list (the owner's yes, 2026-12-22)")
     ap.add_argument("--max-mb", type=float, default=0, help="stop after this many MB on the wire (needed to download)")
@@ -425,13 +480,13 @@ def main():
     a = ap.parse_args()
     a.data = a.data or a.out
     roads = Roads(a.data)
-    groups = tile_groups(a)
-    if not a.pilot:
+    groups = wide_groups(a, roads) if a.wide else tile_groups(a)
+    if not a.pilot and not a.wide:
         groups = [(g, name, roads.drivable(ts)) for g, name, ts in groups]
-    more = None if a.pilot else lambda: [("main", "motorway and trunk", along(roads.main(), BAND))]
+    more = None if a.pilot or a.wide else lambda: [("main", "motorway and trunk", along(roads.main(), BAND))]
     tiles, rows = take(groups, a.budget_mb * 1e6, more, int(a.fetch_mb * 1e6 / WIRE_BYTES))
     have = kept(a.raw)
-    ws = report(tiles, rows, [t for t in tiles if t not in have], a.pause)
+    ws = report(tiles, rows, [t for t in tiles if t not in have], a.pause, [ts for _, _, ts in groups] if a.wide else None)
     if a.plan:
         return
     cap, wire, t0 = a.max_mb * 1e6, 0, time.time()
@@ -506,6 +561,9 @@ def self_test():
     assert sorted(cover) == sorted(tiles) and len(ws) == 4, ws
     assert all(i // 8 == (i + w - 1) // 8 and j // 8 == (j + h - 1) // 8 for i, j, w, h in ws)
     assert set(near(128, 128, 100)) == {(0, 0)} and set(along([[(128, 128), (400, 128)]], 100)) == {(0, 0), (1, 0)} and len(near(256, 256, 10)) == 4
+    assert set(along([[(128, 128), (129, 128)]], 300)) == {(i, j) for i in range(-1, 2) for j in range(-1, 2)}
+    road = [np.array([(128.0, 128.0), (9000.0, 128.0)])]
+    assert set(held([[(4000, 128), (4060, 128)]], road)) == {(i, 0) for i in range(12, 19)}, "a road through one row of tiles: 3895 - 583 - 100 m to 4165 + 587 + 100 m"
     got, rows = take([("towns", "a", [(0, 0), (1, 0)]), ("routes", "b", [(1, 0), (2, 0), (3, 0)])], 2 * TILE_BYTES["towns"] + TILE_BYTES["routes"])
     assert list(got) == [(0, 0), (1, 0), (2, 0)] and rows[1][2:] == (1, 2, 3)
     print("bake_fine ok")

@@ -107,6 +107,8 @@ namespace Rally.Tests.World
 
                 world.SetLakeIce(200f, new float4(10f, 0f, 10f, 0f));   // the season's snow everywhere
                 Assert.AreEqual(Surface.SnowyIce, world.SurfaceAt(onLake));
+                world.SetLakeIce(200f, new float4(10f, 0f, 10f, 0f), new float2(5f, 100f));
+                Assert.AreEqual(Surface.Ice, world.SurfaceAt(onLake), "the first month the ice is bare whatever the snow on land");
 
                 world.SetLakeIce(float.PositiveInfinity, float4.zero);   // spring: open again
                 Assert.Greater(world.WaterAt(onLake).Depth, 0.3f);

@@ -62,7 +62,7 @@ Shader "Rally/Water"
             float4 _WakeWindow;    // (originX, originZ, size, 0) set by WaterWake
             float _SceneDark;      // 0 day … ~0.9 night (SkyAndTime): the baked sky reflection and the water's own glow fade with the light
             float _RallyNoMirror;  // 1 once QUALITY turns the water reflection off (GameController.Quality): sky only, no land march
-            float4 _LakeIce;       // x: lowest frozen lake level (m), y: 1 once set (GameController.LakeIce); unset = no ice
+            float4 _LakeIce;       // x: lowest frozen lake level (m), y: 1 once set (GameController.LakeIce); unset = no ice; z, w: the ice's age (LakeIce.AgeParams)
             CBUFFER_START(UnityPerMaterial)
             float4 _ShallowColor, _DeepColor, _Ripple1, _Ripple2, _FoamColor, _NormalMap_ST;
             float _DepthFade, _RippleStrength, _Fresnel, _Reflectivity, _FoamDepth, _Flow, _FlowSpeed, _SwellAmp, _SwellLength, _Planar;
@@ -169,13 +169,14 @@ Shader "Rally/Water"
             }
 
             // A frozen lake: snow drifts with wind-swept streaks of bare blue-grey ice (more of them the less snow the season has
-            // at this height: all bare ice without snow), lit like the ground, the bare ice glossy; fades where the shore rises above it.
+            // at this height: all bare ice without snow, and the first month after the lake froze), lit like the ground, the bare ice glossy; fades where the shore rises above it.
             half4 IceFrag(Varyings i, float depth)
             {
                 float2 p = i.positionWS.xz;
                 float2 w = float2(p.x * 0.8 + p.y * 0.6, p.y * 0.8 - p.x * 0.6);   // streaks along the prevailing south-westerly
                 float n = ValueNoise(float2(w.x / 70, w.y / 16)) * 0.55 + ValueNoise(float2(w.x / 26, w.y / 6) + 17.3) * 0.3 + ValueNoise(p / 3) * 0.15;
-                float snow = RallySnowCover(i.positionWS.y);
+                float age = min(_LakeIce.w, _LakeIce.z + 0.045 * max(0, i.positionWS.y));   // days, LakeIce.AgeFromParams (DaysPer100m)
+                float snow = RallySnowCover(i.positionWS.y) * smoothstep(26, 46, age);          // LakeIce.SnowShare
                 float edge = lerp(1.1, 0.36, snow);                 // bare where the streak noise is under it
                 float bare = 1 - smoothstep(edge - 0.05, edge + 0.05, n);
                 float fine = ValueNoise(p * 0.9);
