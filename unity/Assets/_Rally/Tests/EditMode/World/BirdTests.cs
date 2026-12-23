@@ -645,7 +645,7 @@ namespace Rally.Tests.World
                 species++;
                 Assert.IsTrue(no.Add(n.ToLowerInvariant()), $"{s}: {n} is another's"); Assert.IsTrue(en.Add(e.ToLowerInvariant()), $"{s}: {e} is another's");
             }
-            Assert.AreEqual(117, species);
+            Assert.AreEqual(150, species);
         }
 
         // --- models ---------------------------------------------------------------------------------------------------------
@@ -770,6 +770,7 @@ namespace Rally.Tests.World
             yield return ("Varanger heath", At(Site(ground: 60, sea: 1500), 70.4, 30.5)); yield return ("Lofoten village", At(Site(ground: 5, sea: 100, houses: 3, around: 20, share: 0.06f), 68.15, 14.2));
             yield return ("Jæren shore", At(Site(ground: 5, sea: 100), 58.75, 5.55)); yield return ("Lofoten shore", At(Site(ground: 5, sea: 100), 68.15, 14.2)); yield return ("Oslofjord sea", At(Sea, 59.7, 10.6)); yield return ("Runde sea", At(Sea, 62.42, 5.6));
             yield return ("Oslo by the fjord", At(Site(ground: 10, sea: 800, houses: 12, around: 90, share: 0.35f), 59.91, 10.75)); yield return ("Hedmark lake", At(Lake, 60.8, 11.2)); yield return ("Dovre bog", At(Site(ground: 950), 62.3, 9.6));
+            yield return ("Valdres brook", At(Site(forest: 0.5f, wet: 0.2f, seaShare: 0f), 61.5, 9)); yield return ("Karasjok river", At(Site(ground: 150, forest: 0.5f, wet: 0.3f, seaShare: 0f), 69.47, 25.5)); yield return ("Salten lake", At(Lake, 67.3, 14.8)); yield return ("Varanger sea", At(Sea, 70.1, 30));
             yield return ("Innherred farm", At(Site(ground: 30, sea: 2500, field: true, houses: 1, around: 3), 63.75, 11.35)); yield return ("Vestfold town", At(Site(ground: 30, sea: 1000, houses: 4, around: 25, share: 0.08f), 59.3, 10.4));
             yield return ("Dovre fell", At(Site(ground: 1250), 62.3, 9.6)); yield return ("Vestfold farm", At(Site(ground: 60, field: true, houses: 1, around: 3), 59.3, 10.2)); yield return ("Helgeland farm", At(Site(ground: 10, sea: 800, field: true, houses: 1, around: 3), 66, 12.5));
         }
@@ -881,7 +882,18 @@ namespace Rally.Tests.World
             Assert.Greater(Rate(BirdSpecies.Rook, innherred, 5), 0f); foreach (var s in new[] { lowFarm, At(Farm, 61, 8), At(Farm, 69, 18) }) Assert.AreEqual(0f, Rate(BirdSpecies.Rook, s, 5), "rooks in their few districts only");
             Assert.Greater(Rate(BirdSpecies.Skylark, lowFarm, 5), 0f); Assert.AreEqual(0f, Rate(BirdSpecies.Skylark, lowFarm, 12)); Assert.AreEqual(0f, Rate(BirdSpecies.Skylark, east, 5));
             Assert.Greater(Rate(BirdSpecies.LaplandBunting, fell, 6, 20), 0f); Assert.AreEqual(0f, Rate(BirdSpecies.LaplandBunting, fell, 1));
-            // the owl is out at dusk, not by day and not in the dark
+            // winter visitors of the north's sea
+            foreach (var sp in new[] { BirdSpecies.KingEider, BirdSpecies.GlaucousGull }) { Assert.Greater(Rate(sp, At(Sea, 70.1, 30), 1), 0f, $"{sp} in Varanger"); Assert.AreEqual(0f, Rate(sp, At(Sea, 70.1, 30), 7)); Assert.AreEqual(0f, Rate(sp, fjord, 1), $"{sp} far south"); }
+            Assert.Greater(Rate(BirdSpecies.LittleAuk, lofoten, 12), 0f); Assert.AreEqual(0f, Rate(BirdSpecies.LittleAuk, lofoten, 6)); Assert.AreEqual(0f, Rate(BirdSpecies.Fulmar, fjord, 6), "none in the Oslofjord"); Assert.Greater(Rate(BirdSpecies.Fulmar, stad, 6), 0f);
+            // lakes, bogs, farmland
+            BirdSite pond = At(Site(ground: 130, sea: 30000, water: true, wet: 1f, seaShare: 0f), 60.8, 11.1), northLake = At(Site(ground: 100, sea: 30000, water: true, wet: 1f, seaShare: 0f), 67.3, 14.8), bog = At(Site(ground: 950), 62.3, 9.6);
+            foreach (var sp in new[] { BirdSpecies.GreatCrestedGrebe, BirdSpecies.Coot, BirdSpecies.Moorhen }) { Assert.Greater(Rate(sp, pond, 6), 0f, $"{sp}"); Assert.AreEqual(0f, Rate(sp, northLake, 6), $"{sp} north"); Assert.AreEqual(0f, Rate(sp, fjord, 6), $"{sp} on the sea"); }
+            Assert.Greater(Rate(BirdSpecies.SlavonianGrebe, northLake, 6), 0f); Assert.AreEqual(0f, Rate(BirdSpecies.SlavonianGrebe, pond, 6));
+            foreach (var sp in new[] { BirdSpecies.ReedBunting, BirdSpecies.Snipe, BirdSpecies.Whinchat, BirdSpecies.YellowWagtail, BirdSpecies.ShortEaredOwl }) { Assert.Greater(Rate(sp, bog, 6, 20), 0f, $"{sp} on the bog"); Assert.AreEqual(0f, Rate(sp, bog, 1)); }
+            Assert.AreEqual(0f, Rate(BirdSpecies.YellowWagtail, At(Farm, 60.5, 5.5), 6), "not in the west"); Assert.Greater(Rate(BirdSpecies.TreeSparrow, lowFarm, 1), 0f); Assert.AreEqual(0f, Rate(BirdSpecies.TreeSparrow, At(Farm, 69, 18), 1));
+            BirdSite brook = At(Site(forest: 0.5f, wet: 0.2f, seaShare: 0f), 61.5, 9); Assert.Greater(Rate(BirdSpecies.GreyWagtail, brook, 6), 0f); Assert.AreEqual(0f, Rate(BirdSpecies.GreyWagtail, brook, 1)); Assert.Greater(Rate(BirdSpecies.Dipper, brook, 6), Rate(BirdSpecies.GreyWagtail, brook, 6));
+            // the woodcock displays in the dusk, the owl is out then too: neither by day, neither in the dark
+            Assert.AreEqual(0f, BirdRules.Activity(BirdSpecies.Woodcock, 20f, 12)); Assert.AreEqual(1f, BirdRules.Activity(BirdSpecies.Woodcock, -3f, 22)); Assert.AreEqual(0f, BirdRules.Activity(BirdSpecies.Woodcock, -20f, 1));
             Assert.AreEqual(0f, BirdRules.Activity(BirdSpecies.TawnyOwl, 20f, 12)); Assert.AreEqual(1f, BirdRules.Activity(BirdSpecies.TawnyOwl, -5f, 21)); Assert.AreEqual(0f, BirdRules.Activity(BirdSpecies.TawnyOwl, -20f, 1));
         }
 

@@ -2624,6 +2624,27 @@ screen-wide, one path for WebGPU and WebGL 2.
   0.05 in Oslo), kittiwake (gannet 0.12 by its cliffs), eider (merganser 0.09, velvet scoter 0.08 in winter, black guillemot 0.02–0.1, guillemot 0.05 in winter, 0.2 by its cliffs), mallard (tufted duck 0.14, wigeon 0.06–0.16, goosander
   0.12, mute swan 0.1), whooper swan (mute swan 0.4), greylag goose (Canada goose 0.25, barnacle goose 0.4–0.45), oystercatcher (redshank 0.18, turnstone 0.04–0.14, shelduck 0.1), black-throated diver (red-throated 0.3–0.6), golden
   plover (dotterel 0.13, long-tailed skua 0.12), kestrel (rough-legged buzzard 0.55 on the fell, common buzzard 0.4 on the south's farms), raven (goshawk 0.12 in woods), fieldfare (ring ouzel 0.08–0.1 round the tree line).
+  The 51 after them (`Razorbill` … `SpottedFlycatcher`, `tasks/plan_20261223_more_birds.md`; 150 species in all) share in the same way, some of them with hosts that shared nothing before:
+
+  | host | shares its groups with (full numbers) |
+  |---|---|
+  | eider | razorbill 0.04 in winter, 0.12 by its cliffs; common scoter 0.05 / 0.01; winter: little auk 0.02–0.05, king eider to 0.12 (68–70° N), great northern diver 0.03 (Skagerrak 0.01) |
+  | herring gull | lesser black-backed gull 0.1 in summer (north of 64° 0.03), glaucous gull 0.05 in winter from 69°, fulmar 0.01–0.04 over the outer sea, dunlin 0.04 on shores from late July to September |
+  | cormorant / Arctic tern / kittiwake | shag 0.4 (Skagerrak 0.1) / common tern 0.45–0.65 to 60.5°, none from 67°, Arctic skua 0.12 from 63.5° / fulmar 0.08 by the cliffs |
+  | mallard | lakes: teal 0.14; to 200 m a.s.l. in the south great crested grebe 0.1, coot 0.12, moorhen 0.05; 63.5–69° Slavonian grebe 0.08; fell and north red-necked phalarope 0.12 |
+  | oystercatcher / greylag goose | ringed plover 0.12 / brent goose 0.3 on the west coast 18–31 May and 3–26 September |
+  | willow ptarmigan (both dresses) / golden plover | rock ptarmigan to 0.4, from 100 m over the tree line, Lapland bunting 0.12 (summer) / dunlin 0.12 |
+  | redwing on bogs | reed bunting 0.3, snipe 0.15, whinchat 0.15, yellow wagtail 0.12 (not in the west); woods: woodcock 0.03 |
+  | black grouse, capercaillie | hazel grouse 0.35 in dense spruce, not in the west; woodcock 0.15 |
+  | crow | rook 0.25 on farms round the inner Trondheimsfjord and Hedmarken, nutcracker 0.1, tawny owl 0.08, green woodpecker 0.06 (woods, south), great grey shrike 0.04 on northern bogs |
+  | sparrow / magpie / pigeon | tree sparrow 0.2, goldfinch 0.05 / collared dove 0.03–0.06 within 3 km of the sea, sparrowhawk 0.015 / collared dove 0.04 |
+  | chaffinch / great tit | blackcap 0.04–0.06, spotted flycatcher 0.05, linnet 0.06 on farms / crested tit 0.045, treecreeper 0.02, long-tailed tit 0.01–0.02 |
+  | fieldfare / wagtail / swallow | farms: skylark 0.1, whinchat 0.04 / skylark 0.1, rock pipit 0.3 on open shores, yellow wagtail 0.05 / sand martin 0.1, over lakes 0.2 |
+  | raven / kestrel | sparrowhawk 0.15–0.3, peregrine 0.05, coast 0.12 / short-eared owl 0.2 |
+  | dipper / common sandpiper / curlew | grey wagtail 0.35 / greenshank to 0.25 in the north and up / whimbrel 0.05 (62°) to 0.6 (67°) |
+
+  `Activity`: the woodcock and the tawny owl are out at dusk and dawn only (sun 2° to −8°, 1° to −10°). `OnTrunk`: the treecreeper sits on the bark and climbs. `BirdNames.Of`: the Norwegian and English
+  name of every species (`SpeciesOf`: the white ptarmigan and the hens are models of one).
   The common sandpiper and the dipper alone have rates of their own (0.4 and 0.2 per km² at the edge of fresh water; the sandpiper also at the sea's). The total of a place and month is what it was, to the group; a group that
   stays the host's is where it was. `Rate` gives the rate of a species with what it gives and takes. Before a bird has come and after it has left, the group is the host's.
 - Draw calls: on the coast +1–2.4 on average for the two more gulls (Vardø in June 9 → 11.4), +0–0.9 elsewhere. NEAR (the phone budget) draws the common gull with the
@@ -2650,5 +2671,6 @@ screen-wide, one path for WebGPU and WebGL 2.
 - `BirdModels` (the new species, and the mallard and eider again, drake and hen: their old heads floated off the body; colours are given as seen on the screen and turned to linear light, which the shader reads): six-sided rounded body and head painted ring by ring, bill, crest, forked / wedged / streamer tail, three-panel wings with
   their own under side: 106–142 vertices, 132–168 triangles, about 6 kB, built on first use. `MaxMeshes` 64 models in memory (before: up to 104,
   never dropped), the ones longest out of sight go first. Sheets: `Rally.Editor.PreviewBirdModels.Run -birdOut DIR`.
+- `BuildMs`: once 0.7 ms of a frame has gone into building new models, the rest wait for the next frames (a flock appears a frame or two later), so arriving in a new place is no hitch.
 - Cost: same cap (160, NEAR 70, half with QUALITY's full-birds step), same material; a flock of another kind is one draw call per pose. Simulated
   over 600 places each: +0–1 draw call on average (sea towns 6.5 → 7.5 in June), 95 % under 13, by a bird cliff 6 → 9.

@@ -898,6 +898,8 @@ in June and January, groups per km² near the older total, off roads, clear of r
 
 The 25 common birds (2026-12-23, evening; `tasks/plan_20261223_common_birds.md`) add no groups: `PlanCell` plans the older species (`HostRate`) and `KinFor` turns a seeded share of
 their groups into the birds that live beside them (`Kinship`, `Share`), so totals, places and the older birds' streams stay. `Rate` = the host's rate less what it gives, plus what a bird takes.
+The 33 typical birds and the 51 after them (`tasks/plan_20261223_more_birds.md`; 150 species) join the same way. `BirdNames` has the Norwegian and English name of each. `BirdLayer.MeshOf` builds a model when it
+is first drawn, at most about 0.7 ms a frame, and keeps 64.
 
 ### Unity road look: snow poles, snowbanks, winter and wet asphalt (2026-12-12)
 

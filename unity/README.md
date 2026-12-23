@@ -1093,6 +1093,15 @@ buzzard (fjellvåk), long-tailed skua (fjelljo), dotterel (boltit), ring ouzel (
 (grankorsnebb), jay (nøtteskrike), Siberian jay (lavskrike), hawk owl (haukugle), goshawk (hønsehauk), nuthatch (spettmeis), cuckoo (gjøk); farmland and the south — common buzzard
 (musvåk), redshank (rødstilk), mute swan (knoppsvane), Canada goose (kanadagås), barnacle goose (hvitkinngås). They share the groups of the older species, so there are no more birds than before.
 
+**51 more, 150 species** (owner 2026-12-23: "make 50 more species", "Make it 150 species"): coast — razorbill (alke), shag (toppskarv), common scoter (svartand), fulmar (havhest), common tern
+(makrellterne), lesser black-backed gull (sildemåke), Arctic skua (tyvjo), ringed plover (sandlo), rock pipit (skjærpiplerke), dunlin (myrsnipe), brent goose (ringgås), in winter little auk (alkekonge),
+king eider (praktærfugl), glaucous gull (polarmåke), great northern diver (islom); lakes and brooks — teal (krikkand), great crested grebe (toppdykker), Slavonian grebe (horndykker), coot (sothøne),
+moorhen (sivhøne), red-necked phalarope (svømmesnipe), grey wagtail (vintererle), greenshank (gluttsnipe), sand martin (sandsvale); fell and bog — rock ptarmigan (fjellrype), Lapland bunting (lappspurv),
+short-eared owl (jordugle), snipe (enkeltbekkasin), whimbrel (småspove), reed bunting (sivspurv), yellow wagtail (gulerle), whinchat (buskskvett), great grey shrike (varsler); woods — hazel grouse (jerpe),
+treecreeper (trekryper), nutcracker (nøttekråke), crested tit (toppmeis), long-tailed tit (stjertmeis), green woodpecker (grønnspett), blackcap (munk), spotted flycatcher (grå fluesnapper), and at dusk
+woodcock (rugde) and tawny owl (kattugle); farms and gardens — skylark (sanglerke), rook (kornkråke), collared dove (tyrkerdue), tree sparrow (pilfink), goldfinch (stillits), linnet (tornirisk),
+sparrowhawk (spurvehauk), peregrine (vandrefalk, coast). Again no more birds than before. Names: `World/Birds/BirdNames.cs`.
+
 **Nature reserves** (owner 2026-12-21: "In nature reserves etc there should be more birds and wildlife"): Miljødirektoratet's
 protected areas (Naturvernområder, in the wildlife bundle's `protected` layer) raise the wild birds by class — up to 5× the water
 birds in wetlands, bird sanctuaries and seabird reserves, 3× the forest birds in forest reserves, 2–2.5× in national parks,

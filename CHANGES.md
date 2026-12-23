@@ -20,6 +20,23 @@ _Updated 2026-12-24 (Unity: a failed route load says so and can be tried again, 
   iPhone still freezes, memory is the first suspect (about 1.06 GB of game memory at the Oslo start); the diagnostics' COPY will tell.
 - Tests: `OsrmTests`, `StartChoiceTests`, `CameraRigTests`.
 
+## 2026-12-23 (late evening) — Unity: 51 more birds, 150 species
+
+Not released.
+
+- Owner: "If the birds are not too resource hungry make 50 more species", "Make it 150 species". On the sea and shore razorbill, shag, common scoter, fulmar, common tern, lesser black-backed gull,
+  Arctic skua, ringed plover, rock pipit, dunlin, brent goose, and in winter little auk, king eider, glaucous gull, great northern diver; on lakes and brooks teal, great crested and Slavonian grebe,
+  coot, moorhen, red-necked phalarope, grey wagtail, greenshank, sand martin; on fell and bog rock ptarmigan, Lapland bunting, short-eared owl, snipe, whimbrel, reed bunting, yellow wagtail, whinchat,
+  great grey shrike; in the woods hazel grouse, treecreeper, nutcracker, crested and long-tailed tit, green woodpecker, blackcap, spotted flycatcher, woodcock and tawny owl (these two at dusk only);
+  by farms and gardens skylark, rook, collared dove, tree sparrow, goldfinch, linnet, sparrowhawk, and the peregrine by the coast.
+- As many birds as before, and as good as no more to draw: they share the groups of the older species; at most half a draw call more on average (by a bird cliff).
+- Skylarks hang high over their field, treecreepers climb the trunk, phalaropes spin on the water. The rock ptarmigan is white in winter.
+- Driving into a new place builds the birds' models over some frames instead of all in one.
+- Every species has its Norwegian and English name in one table (`BirdNames`), for a click on a bird later.
+- Tests: `BirdTests`. Plan: `tasks/plan_20261223_more_birds.md`.
+
+## 2026-12-23 — Unity: birches that look like birches, summer and winter
+
 ## 2026-12-24 — Unity: no water in the Oslo tunnels
 
 Released: unity-web 2026-12-24 09:51 UTC (build d76ff73, with every section below down to the trees on WebGPU; rollback 0522c75), live 09:53 UTC. Map data unchanged

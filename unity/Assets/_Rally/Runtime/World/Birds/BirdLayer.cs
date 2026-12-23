@@ -369,7 +369,7 @@ namespace Rally.World
 
         static float Scatter(BirdSpecies s) => s switch
         {
-            BirdSpecies.Pigeon => 4f, _ when BirdRules.IsGull(s) => 5f, BirdSpecies.CommonScoter => 8f, BirdSpecies.Rook or BirdSpecies.Razorbill or BirdSpecies.Shag or BirdSpecies.Teal => 5f, BirdSpecies.Dunlin => 3f,
+            BirdSpecies.Pigeon => 4f, _ when BirdRules.IsGull(s) => 5f, BirdSpecies.CommonScoter => 8f, BirdSpecies.Rook or BirdSpecies.Razorbill or BirdSpecies.Shag or BirdSpecies.Teal => 5f, BirdSpecies.Dunlin => 3f, BirdSpecies.KingEider or BirdSpecies.BrentGoose => 7f, BirdSpecies.LittleAuk or BirdSpecies.Coot => 4f,
             BirdSpecies.BarnacleGoose or BirdSpecies.VelvetScoter => 8f, BirdSpecies.CanadaGoose or BirdSpecies.Guillemot or BirdSpecies.TuftedDuck or BirdSpecies.Wigeon or BirdSpecies.Merganser or BirdSpecies.Goosander or BirdSpecies.MuteSwan => 5f,
             BirdSpecies.PurpleSandpiper => 2.5f, BirdSpecies.HoodedCrow => 3f,
             BirdSpecies.Raven or BirdSpecies.Goldeneye or BirdSpecies.Curlew or BirdSpecies.WoodPigeon or BirdSpecies.MeadowPipit => 4f, BirdSpecies.SnowBunting or BirdSpecies.Jackdaw or BirdSpecies.Brambling or BirdSpecies.Starling or BirdSpecies.Puffin => 5f,
@@ -383,6 +383,14 @@ namespace Rally.World
             BirdSpecies.PinkFootedGoose => (250f, 450f, 60f, 130f, 17f),
             BirdSpecies.ArcticTern or BirdSpecies.CommonTern => (15f, 40f, 5f, 11f, 6f),
             BirdSpecies.Razorbill => (70f, 160f, 5f, 9f, 17f),
+            BirdSpecies.Fulmar => (60f, 160f, 5f, 10f, 13f),
+            BirdSpecies.ArcticSkua => (40f, 110f, 6f, 20f, 13f),
+            BirdSpecies.SandMartin => (15f, 40f, 3f, 12f, 11f),
+            BirdSpecies.ShortEaredOwl => (40f, 90f, 4f, 10f, 6f),   // quartering low, slow beats
+            BirdSpecies.Peregrine => (60f, 150f, 30f, 70f, 16f),
+            BirdSpecies.Woodcock => (80f, 180f, 16f, 24f, 8f),
+            BirdSpecies.Snipe => (40f, 90f, 25f, 45f, 14f),
+            BirdSpecies.Goldfinch or BirdSpecies.Linnet or BirdSpecies.LongTailedTit => (20f, 45f, 6f, 14f, 9f),
             BirdSpecies.Rook => (30f, 80f, 12f, 30f, 11f),
             BirdSpecies.Sparrowhawk => (40f, 90f, 10f, 35f, 11f),
             BirdSpecies.Puffin => (70f, 160f, 5f, 9f, 17f),
@@ -515,14 +523,14 @@ namespace Rally.World
         /// </summary>
         static float OnCrown(BirdSpecies s, float crown, float height, ref float up)
         {
-            float low = s == BirdSpecies.Raven || s == BirdSpecies.HawkOwl || s == BirdSpecies.Cuckoo || s == BirdSpecies.Goshawk ? 0.97f : s == BirdSpecies.Waxwing || s == BirdSpecies.Starling ? 0.74f : 0.55f;
+            float low = s == BirdSpecies.Raven || s == BirdSpecies.HawkOwl || s == BirdSpecies.Cuckoo || s == BirdSpecies.Goshawk || s == BirdSpecies.GreatGreyShrike || s == BirdSpecies.Whinchat || s == BirdSpecies.ReedBunting ? 0.97f : s == BirdSpecies.Waxwing || s == BirdSpecies.Starling ? 0.74f : 0.55f;
             up = math.lerp(low, 0.98f, up);
             float k = (up - 0.5f) / 0.5f;
             return crown * (crown > 0.2f * height ? 0.3f * math.sqrt(1f - k * k) : 0.8f * (1f - up) / 0.4f);   // well in from the dome: the drawn birches are thin, and a bird past the last twig hangs in the air; TileBirdWorld.Tree: 0.24 × the height for a broadleaf tree, 0.14–0.16 for a conifer
         }
 
         /// <summary>How far a cloud's birds are from the flock's middle (m): starlings close, terns well apart.</summary>
-        static float Spread(BirdSpecies s, int count) => (s == BirdSpecies.Starling || s == BirdSpecies.Waxwing || s == BirdSpecies.Siskin || s == BirdSpecies.Redpoll || s == BirdSpecies.Brambling || s == BirdSpecies.Crossbill ? 1.1f : BirdRules.Tern(s) ? 5f : 3f) * math.pow(count, 1f / 3f);
+        static float Spread(BirdSpecies s, int count) => (s == BirdSpecies.Starling || s == BirdSpecies.Waxwing || s == BirdSpecies.Siskin || s == BirdSpecies.Redpoll || s == BirdSpecies.Brambling || s == BirdSpecies.Crossbill || s == BirdSpecies.Goldfinch || s == BirdSpecies.Linnet || s == BirdSpecies.LongTailedTit ? 1.1f : BirdRules.Tern(s) ? 5f : 3f) * math.pow(count, 1f / 3f);
 
         /// <summary>
         /// Lifts a flying group's loop over everything it crosses: roofs (every house on the ring), ground and bridge decks (a height every
@@ -669,9 +677,9 @@ namespace Rally.World
                 BirdSpecies.Sparrow => (8f, 16f, 2.5f, 1.6f),
                 _ when BirdRules.IsGull(sp) => (30f, 60f, 10f, 4f),
                 BirdSpecies.MeadowPipit or BirdSpecies.Robin or BirdSpecies.Dunnock or BirdSpecies.Wren or BirdSpecies.Bluethroat or BirdSpecies.Wheatear or BirdSpecies.Redstart
-                    or BirdSpecies.Yellowhammer or BirdSpecies.Greenfinch or BirdSpecies.Brambling or BirdSpecies.LaplandBunting or BirdSpecies.Skylark => (10f, 25f, 2.5f, 1.8f),
-                BirdSpecies.CommonSandpiper or BirdSpecies.Dipper or BirdSpecies.PurpleSandpiper or BirdSpecies.Turnstone or BirdSpecies.Dunlin => (20f, 50f, 0.8f, 3f),   // low over the edge on stiff wings
-                BirdSpecies.GreylagGoose or BirdSpecies.GreyHeron or BirdSpecies.Crane or BirdSpecies.PinkFootedGoose or BirdSpecies.Raven or BirdSpecies.Curlew or BirdSpecies.CanadaGoose or BirdSpecies.BarnacleGoose or BirdSpecies.Shelduck => (60f, 120f, 12f, 6f),   // slow, heavy wing beats away
+                    or BirdSpecies.Yellowhammer or BirdSpecies.Greenfinch or BirdSpecies.Brambling or BirdSpecies.LaplandBunting or BirdSpecies.Skylark or BirdSpecies.RockPipit or BirdSpecies.GreyWagtail or BirdSpecies.YellowWagtail or BirdSpecies.ReedBunting or BirdSpecies.TreeSparrow or BirdSpecies.Goldfinch or BirdSpecies.Linnet or BirdSpecies.Whinchat => (10f, 25f, 2.5f, 1.8f),
+                BirdSpecies.CommonSandpiper or BirdSpecies.Dipper or BirdSpecies.PurpleSandpiper or BirdSpecies.Turnstone or BirdSpecies.Dunlin or BirdSpecies.RingedPlover => (20f, 50f, 0.8f, 3f),   // low over the edge on stiff wings
+                BirdSpecies.GreylagGoose or BirdSpecies.GreyHeron or BirdSpecies.Crane or BirdSpecies.PinkFootedGoose or BirdSpecies.Raven or BirdSpecies.Curlew or BirdSpecies.CanadaGoose or BirdSpecies.BarnacleGoose or BirdSpecies.Shelduck or BirdSpecies.BrentGoose or BirdSpecies.Whimbrel => (60f, 120f, 12f, 6f),   // slow, heavy wing beats away
                 _ when BirdRules.Grouse(sp) => (40f, 90f, 5f, 3.5f),   // a low whirring burst
                 _ => (30f, 60f, 8f, 4f),
             };
@@ -764,6 +772,7 @@ namespace Rally.World
                             var model = BirdRules.ModelOf(sp, k, g.G.Seed, date); float scale = 1f;
                             if (Near && sp == BirdSpecies.CommonGull) { model = BirdSpecies.Gull; scale = 0.75f; }
                             else if (Near && sp == BirdSpecies.LesserBlackBackedGull) { model = BirdSpecies.GreatBlackBackedGull; scale = 0.8f; }
+                            else if (Near && sp == BirdSpecies.GlaucousGull) model = BirdSpecies.Gull;
                             Add(model, pose, pos, rot, scale); n++;
                         }
                     }
