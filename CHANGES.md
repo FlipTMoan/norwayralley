@@ -4,6 +4,11 @@ _Updated 2026-12-23 (Unity: sheep, lynx and red foxes, new looks for all mammals
 
 ## 2026-12-23 (evening) — Unity: the 25 most common birds that were missing
 
+Released: unity-web 2026-12-23 17:39 UTC (build 35d17d4, with every section below down to the sheep, lynx and foxes; rollback 95d4c2a) and
+map data 17:38 UTC (manifest.bin md5 ad2f2e7e…; before: c80583af…): live 17:41 UTC. The site is about 872 MB of 1000 MB. Checked live on WebGL 2:
+Rv7 in Hallingdal and Værøy, no console errors, no terrain asked from Kartverket. Not checked: a real phone, friends rooms, the look on
+WebGPU, the new birds close up in the web build.
+
 - Owner: "the birds look great, add 25 most common missing birds to the collection". Willow warbler, brambling, meadow pipit, robin, blackbird, siskin, redpoll,
   song thrush, goldcrest, willow tit, blue tit, dunnock, wren, pied flycatcher, wheatear, bluethroat, wood pigeon, redstart, greenfinch, house martin, common gull,
   common sandpiper, yellowhammer, jackdaw, great black-backed gull. Ranked from general knowledge of Norwegian numbers, not from a register.
