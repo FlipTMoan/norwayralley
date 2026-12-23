@@ -69,6 +69,9 @@ namespace Rally.World
             var leaf = new NativeArray<byte>(res * res, Allocator.Temp, NativeArrayOptions.ClearMemory);   // OSM leaf_type hint
             if (features != null) Rasterize(features.Areas, grid.Origin, cell, res, cls, pri, leaf);    // water and wetland polygons are Areas too
             if (features != null) RasterizeSights(features.Sights, grid.Origin, cell, res, cls, pri, leaf);   // cliffs, lookouts (LandcoverSplat.Sights.cs)
+            var by = new NativeArray<byte>(res * res, Allocator.Temp, NativeArrayOptions.ClearMemory);
+            Surroundings(cover, features, grid, cell, res, cls, by);   // trees outside the mapped forest (LandcoverSplat.Outside.cs)
+            int e0 = (int)math.floor(grid.Origin.E / cell), n0 = (int)math.floor(grid.Origin.N / cell);
             for (int j = 0; j < res; j++)
                 for (int i = 0; i < res; i++)
                 {
@@ -88,13 +91,25 @@ namespace Rally.World
                     float h = grid.SampleCells(x / grid.CellM, y / grid.CellM);
                     float slope = SlopeAt(grid, x, y);
                     if (h > treeLine && hcode == 0) crown *= math.saturate(1f - (h - treeLine) / 100f);   // the forest thins out to the tree line; a wood the map has a height for is there
+                    byte scatter = c;
+                    if (sr16 == SpeciesNone && hcode == 0 && leaf[k] != ClearMark && (c == Residential || crown <= 0f && (c == Open || c == Built)))
+                    {
+                        crown = OutsideTrees(c, by[k], treeLine - h, e0 + i, n0 + j);
+                        if (crown > 0f)
+                        {
+                            float g = Hash(e0 + i, n0 + j, 11);
+                            species = g < 0.75f ? SpeciesDeciduous : g < 0.9f ? SpeciesSpruce : SpeciesPine;
+                            hcode = HeightCode((byte)math.min(255f, OutsideTop(treeLine - h, e0 + i, n0 + j) * 4f));
+                            if (c == Built) scatter = Open;   // the ground stays the yard's, the scatter may plant
+                        }
+                    }
                     bool shore = c != Water && (h < 2f || NextToWater(cls, res, i, j));
                     var w = Weights(c, species, crown, h, slope, treeLine, snowLine, shore);
                     splat[k] = new Color32(B(w.c0.x), B(w.c0.y), B(w.c0.z), B(w.c0.w));
                     splat2[k] = new Color32(B(w.c1.x), B(w.c1.y), B(w.c1.z), B(w.c1.w));
-                    coverOut[k] = new Color32((byte)(species * 64 + hcode), B(crown), (byte)(c * ClassStep), ForestCover.Code(ForestCover.PerCell(species, crown, c, hcode, treeLine - h)));   // R: species × 64 + canopy height code
+                    coverOut[k] = new Color32((byte)(species * 64 + hcode), B(crown), (byte)(scatter * ClassStep), ForestCover.Code(ForestCover.PerCell(species, crown, scatter, hcode, treeLine - h)));   // R: species × 64 + canopy height code
                 }
-            cls.Dispose(); pri.Dispose(); leaf.Dispose();
+            cls.Dispose(); pri.Dispose(); leaf.Dispose(); by.Dispose();
         }
 
         /// <summary>The road grid of <see cref="RoadDistance"/>: 64 m squares, this many beyond the tile on each side.</summary>

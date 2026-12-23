@@ -1329,8 +1329,7 @@ where the bundle has no cell.
 **Mapping** (`LandcoverSplat`, landcover.js `applySr16` / `fillForestDefaults` / `tintByCover`): SR16 `SRRTRESLAG` gives the
 species (spruce → spruce, pine → pine, deciduous → birch) and `SRRKRONEDEK` the crown cover (how many trees that makes: "As dense as the map" below), wherever OSM says open,
 forest or scrub; OSM `forest`/`wood` fills SR16 gaps (species from `leaf_type` or a 64 m stand hash 60/20/20, crown 0.55).
-No trees on fields, meadows, water, built-up land, bare rock/scree, roads (carve mask); residential gets a thin scatter of
-garden trees, bogs a few stunted pines, heath shrubs; toward the tree line conifers and birch become mountain birch, above
+No trees on fields, meadows, water, bare rock/scree, roads (carve mask); residential and built-up land get garden trees ("Trees outside the mapped forest"), bogs a few stunted pines, heath shrubs; toward the tree line conifers and birch become mountain birch, above
 it only shrubs for 150 m. The tree line is a rule by latitude; where the map has a wood with a stand height it wins: small mountain birches grow there too.
 One log line per tile: `overlay: <tile> N trees placed (spruce n, pine n, birch n, mountain birch n, shrub n)`.
 
@@ -1359,6 +1358,13 @@ One log line per tile: `overlay: <tile> N trees placed (spruce n, pine n, birch 
   tree line, fading out by 600 m): the stand 0.7 × the map's height and as closed as its crown figure, many-stemmed where that is under 6.5 m (measured round Karasjok). Birch groups are looser in a dense wood.
 - Survey: `PreviewShots -previewForest -previewNoCompute` (`Editor/PreviewForest.cs`) writes each tile's scatter, `bake/forest_survey.py DIR` compares the drawn
   crowns with the map and the surface model; `-previewScenery "SUMMER;WINTER"` takes the same five views in both seasons.
+
+**Trees outside the mapped forest** (2026-12-23, `LandcoverSplat.Outside.cs`): the forest map leaves gardens, cabin plots, stream banks and the
+strips beside woods and roads empty; the surface model has trees over about 14.5 % of open ground beside a wood or a house, 12.5 % beside water,
+15.5 % of residential and 9 % of built-up land (`OutsideCover`; open ground with nothing near gets 2 %, not the 4.5 % measured along roads, since many fields have no polygon in OSM; "beside" = within one 16 m cell, `Surroundings`: SR16 and OSM woods, building corners, water and
+open waterways). `OutsideTrees` gives that share of the cells a crown of 0.5 by a noise fixed in UTM (48 m groups), 75 % deciduous (broadleaf in towns), 15 % spruce, 10 % pine, 8–19 m
+high in the lowland, lower toward the tree line and none above it (`OutsideTop`). A built-up cell with trees keeps its yard's ground but is open land to the
+scatter. Fields, meadows, bogs, heath, rock and water get none. Roads, house pads and slopes keep them away as they do every tree.
 
 **Mountain shrub belt** (2026-12-21, `ShrubBelt`, `ScatterJob.ScatterBelt` / Scatter.compute `ScatterBelt`, the same hash):
 from 100 m under the local tree line to 100 m over it (1000–1200 m in the south, ~350–550 m round Tromsø; 25 m fade at both

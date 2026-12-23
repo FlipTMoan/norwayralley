@@ -148,10 +148,10 @@ namespace Rally.Tests.World
             Assert.AreEqual(0.55f, birch.crown, 0.01f, "fillForestDefaults crown");
             var res = LandcoverSplat.Decode(t.At(t.Cover, SResidential));
             Assert.AreEqual(LandcoverSplat.Residential, res.cls);
-            Assert.Greater(res.crown, 0f); Assert.Less(res.crown, 0.15f, "residential: a sparse scatter of garden trees");
+            Assert.That(res.crown, Is.EqualTo(0f).Or.EqualTo(LandcoverSplat.OutsideCrown).Within(0.01f), "residential: a garden with trees or one without (OutsideTreesTests has the share)");
             Assert.AreEqual(0f, LandcoverSplat.Decode(t.At(t.Cover, SRock)).crown, "no trees on bare rock");
             Assert.AreEqual(0f, LandcoverSplat.Decode(t.At(t.Cover, SWater)).crown, "no trees in water");
-            Assert.AreEqual(0f, LandcoverSplat.Decode(t.At(t.Cover, SShore)).crown, "open ground without SR16 stays open");
+            Assert.That(LandcoverSplat.Decode(t.At(t.Cover, SShore)).crown, Is.EqualTo(0f).Or.EqualTo(LandcoverSplat.OutsideCrown).Within(0.01f), "open ground without SR16: open, or a group of trees by the water");
         }
 
         [Test]
@@ -189,14 +189,15 @@ namespace Rally.Tests.World
         {
             using var t = Build(100f);
             var counts = Scatter(t, LandcoverSplat.TreeLine(59.65), out var byStrip);
-            foreach (int s in new[] { SField, SRock, SWater, SShore })
+            foreach (int s in new[] { SField, SRock, SWater })
                 Assert.AreEqual(0, byStrip[s].total, $"no trees in strip {s}");
             Assert.Greater(byStrip[SPineSr16].total, 100, "pine forest at 0.75 crown: ~3.4 trees per 16 m cell");
             Assert.Greater(byStrip[SPineSr16].perSpecies[VegetationSetSO.Pine], byStrip[SPineSr16].total * 0.8f, "mostly pine, a few birches mixed in");
             Assert.Greater(byStrip[SBirchOsm].perSpecies[VegetationSetSO.Birch], byStrip[SBirchOsm].total * 0.8f, "mostly birch");
             Assert.AreEqual(byStrip[SBog].total, byStrip[SBog].perSpecies[VegetationSetSO.Pine], "bogs: pine only");
             Assert.Less(byStrip[SBog].total, byStrip[SPineSr16].total / 4, "bogs are sparse");
-            Assert.Less(byStrip[SResidential].total, byStrip[SBirchOsm].total / 4, "residential is sparse");
+            Assert.Less(byStrip[SResidential].total, byStrip[SBirchOsm].total * 0.8f, "residential has fewer trees than a wood");
+            Assert.That(byStrip[SShore].total, Is.InRange(1, byStrip[SBirchOsm].total / 2), "a few groups along the water (unmapped open land)");
             Assert.AreEqual(0, counts[VegetationSetSO.MountainBirch] + counts[VegetationSetSO.Shrub], "no mountain species at 100 m");
 
             using var high = Build(LandcoverSplat.TreeLine(59.65) - 60f);
