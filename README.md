@@ -71,6 +71,10 @@ seNorge snow depth (live), NIBIO AR5 and NiN nature types (fields, bogs, heath),
   animals and pedestrians, endless stages). See [unity/README.md](unity/README.md).
   Plan: `tasks/plan_20261116_unity.md`. Car models: `unity/docs/car-models.md`.
 
+- `server/` — the room server for driving together over the internet and at home (2026-12-23, step 3a of
+  `tasks/plan_20261223_internet_multiplayer.md`): rooms, invite links, knocking. Runs on this PC or the home network.
+  **The released game does not use it yet.** See [server/README.md](server/README.md).
+
 ## Run it
 
 ```bash
@@ -482,6 +486,9 @@ connection is browser to browser (WebRTC data channels) with only the
 handshake brokered by the public PeerJS server, so it works across the
 internet and on one Wi-Fi or phone hotspot. Browsers cannot link phones
 over Bluetooth from a web page, which is why rooms work this way.
+
+A room server of our own, with invite links and a host who says yes or no at the door, is built and tested in
+[server/](server/README.md) (2026-12-23), but no released game uses it yet: rooms still go through PeerJS as above.
 
 ## Map data: forests, fields, water, houses and road signs
 

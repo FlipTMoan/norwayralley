@@ -10,6 +10,7 @@ import WebSocket from 'ws';
 import { startServer } from './helpers.js';
 
 const PORT = 8247, DEBUG_PORT = 9471;
+const HOST = process.env.TEST_HOST ?? 'localhost';   // this PC's LAN address: the same without the freedoms a browser gives localhost
 const chromePath = [process.env.CHROME, '/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser'].find((p) => p && existsSync(p));
 
 async function openPage(url) {
@@ -35,7 +36,7 @@ async function openPage(url) {
 }
 
 test('two browser pages meet through the server and then talk directly', { skip: !chromePath && 'no Chrome here', timeout: 60_000 }, async () => {
-  const server = await startServer(PORT, { GAME_DIR: fileURLToPath(new URL('./page', import.meta.url)) });
+  const server = await startServer(PORT, { ...(process.env.TEST_HOST && { HOST }), GAME_DIR: fileURLToPath(new URL('./page', import.meta.url)) });
   const profile = mkdtempSync(path.join(tmpdir(), 'rooms-chrome-'));
   const chrome = spawn(chromePath, ['--headless=new', `--remote-debugging-port=${DEBUG_PORT}`, `--user-data-dir=${profile}`, '--no-first-run', '--disable-gpu', '--disable-background-networking', 'about:blank'], { stdio: 'ignore' });
   try {
@@ -47,7 +48,7 @@ test('two browser pages meet through the server and then talk directly', { skip:
       await me.open();
       window.until = async (f) => { for (let i = 0; i < 200; i++) { if (f()) return; await new Promise((r) => setTimeout(r, 50)); } throw new Error('waited too long: ' + f); };
       window.channel = () => [...me.links.values()][0]?.channel;`;
-    const host = await openPage(`http://localhost:${PORT}/unity/`), guest = await openPage(`http://localhost:${PORT}/unity/`);
+    const host = await openPage(`http://${HOST}:${PORT}/unity/`), guest = await openPage(`http://${HOST}:${PORT}/unity/`);
     await host(start);
     await guest(start);
     const code = await host(`me.send({ t: 'create', name: 'ELG-42', car: 'porsche', stage: 'Rv7' }); return (await me.next('in')).code;`);

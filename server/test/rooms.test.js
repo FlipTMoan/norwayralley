@@ -1,6 +1,6 @@
 // What friends do: open a room, come in by link or by knocking, shake hands, get lost and come back.
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, before, test } from 'node:test';
@@ -214,5 +214,9 @@ test('a clean stop says "back in a moment" and the rooms are there again after i
     const late = await second.player();
     await late.ask({ t: 'join', ticket: room.ticket, ...GUEST }, 'in');
     await second.stop();
+    writeFileSync(SAVE_FILE, '{broken');
+    const third = await startServer(8242, { SAVE_FILE });
+    assert.equal(third.app.rooms.size, 0);
+    await third.stop();
   } finally { rmSync(dir, { recursive: true }); }
 });

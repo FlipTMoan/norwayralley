@@ -23,10 +23,13 @@ export function makeApp(config, { now = Date.now, log = defaultLog } = {}) {
   let stopping = false;
 
   if (config.saveFile && existsSync(config.saveFile)) {
-    const saved = JSON.parse(readFileSync(config.saveFile, 'utf8'));
+    const text = readFileSync(config.saveFile, 'utf8');
     rmSync(config.saveFile);
-    if (saved.v === PROTOCOL) rooms.load(saved.rooms);
-    log(`${rooms.size} rooms taken over from before the restart`);
+    try {
+      const saved = JSON.parse(text);
+      if (saved.v === PROTOCOL) rooms.load(saved.rooms);
+      log(`${rooms.size} rooms taken over from before the restart`);
+    } catch { log('SAVE_FILE could not be read: starting without the old rooms'); }
   }
 
   // ---- HTTP ---------------------------------------------------------------------------------------------------------------
@@ -53,7 +56,7 @@ export function makeApp(config, { now = Date.now, log = defaultLog } = {}) {
 
   http.on('upgrade', (req, socket, head) => {
     socket.on('error', () => socket.destroy());
-    const refuse = (status) => socket.end(`HTTP/1.1 ${status}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`);
+    const refuse = (status) => socket.end(`HTTP/1.1 ${status}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`, () => socket.destroy());
     if (req.url.split('?')[0] !== '/ws') return refuse('404 Not Found');
     if (!originAllowed(req.headers.origin)) return refuse('403 Forbidden');
     if (stopping || conns.size >= config.maxConnections) return refuse('503 Service Unavailable');

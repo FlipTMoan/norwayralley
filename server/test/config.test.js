@@ -32,9 +32,9 @@ test('behind a front only the named pages may connect', () => {
 
 test('everything that is wrong is said at once, in plain words, without showing secrets', () => {
   assert.throws(() => readConfig({
-    PORT: '99999', PUBLIC_URL: 'rooms.example.org/x', TRUSTED_FRONT: 'caddy', GAME_DIR: '/nowhere', RELAY: 'coturn', RELAY_SECRET: 'short', SERVER_MARK: 'A!', MAX_PLAYERS: '9', STUN_URLS: 'http://x',
+    PORT: '99999', PUBLIC_URL: 'rooms.example.org/x', TRUSTED_FRONT: 'caddy', GAME_DIR: '/nowhere', RELAY: 'coturn', RELAY_SECRET: 'short', SERVER_MARK: 'A!', MAX_PLAYERS: '9', STUN_URLS: 'http://x', SAVE_FILE: '/nowhere/rooms.json',
   }), (e) => {
-    for (const name of ['PORT', 'PUBLIC_URL', 'TRUSTED_FRONT', 'GAME_DIR', 'RELAY_URLS', 'RELAY_SECRET', 'SERVER_MARK', 'MAX_PLAYERS', 'STUN_URLS']) assert.ok(e.message.includes(name), name);
+    for (const name of ['PORT', 'PUBLIC_URL', 'TRUSTED_FRONT', 'GAME_DIR', 'RELAY_URLS', 'RELAY_SECRET', 'SERVER_MARK', 'MAX_PLAYERS', 'STUN_URLS', 'SAVE_FILE']) assert.ok(e.message.includes(name), name);
     assert.equal(e.message.includes('short'), false);
     return true;
   });

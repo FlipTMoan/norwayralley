@@ -76,10 +76,13 @@ export function readConfig(env, { lan = false, cards = networkInterfaces() } = {
   const gameDir = folder('GAME_DIR', lan ? built : null, 'index.html', 'the web build of the game (unity/Build/Web)');
   const dataDir = folder('DATA_DIR', null, 'manifest.json', 'the map data folder');
 
+  const saveFile = text('SAVE_FILE') ? path.resolve(text('SAVE_FILE')) : null;
+  if (saveFile && !existsSync(path.dirname(saveFile))) wrong.push(`SAVE_FILE: the folder ${path.dirname(saveFile)} does not exist.`);
+
   const config = {
     host, port, lan, origins, anyLocalOrigin: local, front, relay, mark, gameDir, dataDir,
     url: own,
-    saveFile: text('SAVE_FILE') ? path.resolve(text('SAVE_FILE')) : null,
+    saveFile,
     maxRooms: number('MAX_ROOMS', 200, 1, 10000),
     maxPlayers: number('MAX_PLAYERS', 8, 2, 8),
     maxConnections: number('MAX_CONNECTIONS', 1000, 1, 100000),
