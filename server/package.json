@@ -1,0 +1,19 @@
+{
+  "name": "grand-tour-rooms",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Room server for Grand Tour Norway: rooms, knocking, invite links and the WebRTC handshake. No driving data.",
+  "main": "index.js",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "node index.js",
+    "lan": "node index.js --lan",
+    "test": "node --test \"test/*.test.js\""
+  },
+  "dependencies": {
+    "ws": "^8.23.4"
+  }
+}

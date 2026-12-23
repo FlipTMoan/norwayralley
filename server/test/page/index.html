@@ -1,0 +1,9 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Room server test page</title>
+<p>Used by test/browser.test.js. client.js and find-server.js show the smallest client that works.</p>
+<script type="module">
+  import { findServer } from './find-server.js';
+  import { RoomClient } from './client.js';
+  Object.assign(window, { findServer, RoomClient, ready: true });
+</script>
