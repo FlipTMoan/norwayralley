@@ -50,8 +50,10 @@ namespace Rally.Editor
             if (nibeOff || Array.IndexOf(args, "-previewSplitHalvesOff") >= 0) Rally.Roads.RoadWidths.SplitPartners = false;
             if (nibeOff || Array.IndexOf(args, "-previewPortalGradeOff") >= 0) Rally.Roads.Tunnels.MaxGradeBetweenPortals = false;
             if (nibeOff || Array.IndexOf(args, "-previewSharedMouthOff") >= 0) Rally.Roads.RoadNetwork.SharedMouthOnNode = false;
-            // NVDB's tube shapes off (before 2026-12-23).
+            // NVDB's tube data off (before 2026-12-23): the shapes, the portals at the surveyed mouths, or only those the ground had moved further in.
             if (Array.IndexOf(args, "-previewTubeShapesOff") >= 0) Rally.Geo.TubeTags.Shapes = false;
+            if (Array.IndexOf(args, "-previewTubeMouthsOff") >= 0) Rally.Geo.TubeTags.Mouths = false;
+            if (Array.IndexOf(args, "-previewOutToSurveyOff") >= 0) Rally.Roads.RoadNetwork.OutToSurvey = false;
             if (allSurvey) { signalSurvey = true; asphaltSurvey = true; }   // both run after the overlays are in (step 50 → Plan)
         }
 

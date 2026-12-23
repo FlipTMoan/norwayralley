@@ -14,7 +14,8 @@ namespace Rally.Tests.World
 {
     /// <summary>
     /// What NVDB registers of a road tunnel (67 Tunnelløp) on the OSM tube ways (Geo/TubeTags; owner 2026-12-23: "Does veivesenet have tunnel
-    /// info? Is this used in getting things right?", "For tunnels do 1 2 and 3"): the name and length shown on entering, and the inside's width and shape.
+    /// info? Is this used in getting things right?", "For tunnels do 1 2 and 3"): the name and length shown on entering, the inside's width and shape, and
+    /// where the tube begins.
     /// </summary>
     public class TubeDataTests
     {
@@ -449,5 +450,65 @@ namespace Rally.Tests.World
             finally { foreach (var m in new[] { draw, solid }) if (m != null) UnityEngine.Object.DestroyImmediate(m); }
         }
 
+        // ---- The mouth in the right place ---------------------------------------------------------------------------------------
+
+        static NvdbTubeRun Surveyed(double n0, double n1, double portal0, float built = 0)
+        {
+            var r = Run(1, "Rygghogtunnelen", (float)(n1 - n0), n0, n1);
+            r.Portals.Add((new List<double3> { new double3(RoadE, portal0, 50) }, built));
+            r.Portals.Add((new List<double3> { new double3(RoadE, n1, 50) }, 0));
+            return r;
+        }
+
+        [Test]
+        public void TheSurveyedMouth_OnlyWhereTheTubesLineAndItsPortalAgree()
+        {
+            var w = Way(2, 760, 1240, "yes");
+            Assert.AreEqual(25, TubeTags.MouthIn(w, Surveyed(785, 1240, 785), false), 1e-6);
+            Assert.AreEqual(0, TubeTags.MouthIn(w, Surveyed(785, 1240, 785), true), 1e-6, "the other end stands where OSM has it");
+            Assert.AreEqual(-1, TubeTags.MouthIn(w, Surveyed(760, 1240, 820), false), "a portal point 60 m in on a tube that starts at OSM's end is no mouth");
+            Assert.AreEqual(0, TubeTags.MouthIn(w, Surveyed(785, 1240, 785, built: 25), false), "25 m of built portal: it begins where OSM has it");
+            Assert.AreEqual(-1, TubeTags.MouthIn(w, Run(1, "x", 480, 760, 1240), false), "no portal registered");
+            Assert.AreEqual(-1, TubeTags.MouthOf(w.Tags, false)); w.Tags[TubeTags.MouthTag] = "-1;25";
+            Assert.AreEqual(-1, TubeTags.MouthOf(w.Tags, false)); Assert.AreEqual(25, TubeTags.MouthOf(w.Tags, true));
+        }
+
+        /// <summary>N of the drawn portal at the tube's south end.</summary>
+        static double SouthPortal(Func<Utm33, float> ground, NvdbTubeRun run)
+        {
+            var d = new RoadGraphData();
+            d.Ways.AddRange(new[] { Way(1, 400, 760), Way(2, 760, 1240, "yes"), Way(3, 1240, 1600) });
+            if (run != null) d.TubeRuns.Add(run);
+            TubeTags.Apply(d);
+            var (world, _, lines, _) = Build(d, ground);
+            world.Dispose();
+            double at = double.MaxValue;
+            foreach (var l in lines) foreach (var q in l.Samples) if (q.Portal) at = math.min(at, q.P.y);
+            return at;
+        }
+
+        [Test]
+        public void ThePortalGoesInToTheSurveyedMouth_NotUnderAMountain()
+        {
+            // A lid under a rise the ground rule never finds (at most 9 m over the road, under two tube heights).
+            static float Low(Utm33 p) => 50 + 9 * math.saturate((float)(p.N - 775) / 40f) * math.saturate((float)(1225 - p.N) / 40f);
+            Assert.AreEqual(760, SouthPortal(Low, null), 0.1, "OSM's end");
+            Assert.AreEqual(785, SouthPortal(Low, Surveyed(785, 1240, 785)), 0.1);
+            // The same survey under a cliff: 40 m of rock from the OSM end on would be dug out.
+            static float Cliff(Utm33 p) => p.N <= 765 ? 50 : p.N >= 1235 ? 50 : 90;
+            Assert.LessOrEqual(SouthPortal(Cliff, Surveyed(785, 1240, 785)), 771, "at the cliff");
+        }
+
+        [Test]
+        public void ThePortalComesOutTowardsTheSurveyedMouth_WhileTheGroundCoversTheCrown()
+        {
+            static float Slope(Utm33 p) => 50 + 0.3f * math.clamp((float)(p.N - 760), 0f, 200f) * math.saturate((float)(1240 - p.N) / 60f);
+            double byGround = SouthPortal(Slope, null), surveyed = SouthPortal(Slope, Surveyed(760, 1240, 760));
+            Assert.Greater(byGround - 760, 25, "two tube heights of ground stand well inside");
+            Assert.Less(surveyed, byGround - 5, "out towards the surveyed mouth");
+            Assert.Greater(surveyed, 765, "but not into the open: the ground covers the crown first some way in");
+            try { RoadNetwork.OutToSurvey = false; Assert.AreEqual(byGround, SouthPortal(Slope, Surveyed(760, 1240, 760)), 0.1); }
+            finally { RoadNetwork.OutToSurvey = true; }
+        }
     }
 }

@@ -992,8 +992,9 @@ flowchart LR
   SEG --> H[TileWorld.UpdateTunnelHoles → _TunnelA/_TunnelB<br/>TerrainClipmap TunnelClip discards]
   SEG --> Q[TileWorld.TunnelAt / HeightAt<br/>floor while ReferenceY below the roof]
   Q --> CAR[CarController · CameraRig.KeepInTunnel]
-  N[NVDB 67 tubes · 69 portals<br/>of the region's bundle answer] --> TT["Geo/TubeTags.Apply: tags on the tube ways<br/>rally:tunnel name|length · rally:tube width;roof (2026-12-23)"]
+  N[NVDB 67 tubes · 69 portals<br/>of the region's bundle answer] --> TT["Geo/TubeTags.Apply: tags on the tube ways<br/>rally:tunnel name|length · rally:tube width;roof · rally:mouth from;to (2026-12-23)"]
   TT -->|LaneSpec.Tube, TubeShape| SEG
+  TT -->|RoadNetwork.PortalAt| T
   TT -->|TileWorld.TunnelWayAt → RoadGraph.TagOf → EntryNames| HUD[status line]
 ```
 

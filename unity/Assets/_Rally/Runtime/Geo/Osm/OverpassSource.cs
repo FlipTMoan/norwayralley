@@ -206,6 +206,11 @@ namespace Rally.Geo
                     foreach (var line in WktLines(o.Obj("geometri")?.Str("wkt")))
                     {
                         if (line.Count == 0) continue;
+                        double built = double.NaN;
+                        if (o.Arr("egenskaper") is List<object> props)
+                            foreach (var e in props) if (e is Dictionary<string, object> d && d.Get("id") is double id && id == 3097 && d.Get("verdi") is double m) built = m;
+                        foreach (var id in NvdbSource.Related(o, "foreldre", 67))
+                            foreach (var r in roads.TubeRuns) if (r.Id == id) r.Portals.Add((line, double.IsNaN(built) ? 0f : (float)built));
                         roads.TubePortals.Add(new Utm33(line[0].x, line[0].y));
                         // The middle of the line across the mouth, at its mean height (NVDB −999999: unknown, NaN).
                         double sx = 0, sy = 0, sz = 0; int nz = 0;

@@ -818,8 +818,8 @@ namespace Rally.Roads
                             // The drawn portal where the mountain begins (PortalAt): the stretch outside is an open road in a cut at the floor's height.
                             // A portal node two tube ways share (one tube's halves splitting at the mouth) keeps its portal on the node (SharedMouthOnNode).
                             bool Shared(long k) => SharedMouthOnNode && kindUse.TryGetValue(k, out var ku) && ku.tube > 1;
-                            if (startEnd && !piece.JointStart && !Shared(RoadGraph.NodeKey(way.Nodes[0]))) piece.OpenStart = PortalAt(samples, arc, fx, Gc, spec, false, data?.TubePortals);
-                            if (endEnd && !piece.JointEnd && !Shared(RoadGraph.NodeKey(way.Nodes[nn - 1]))) piece.OpenEnd = PortalAt(samples, arc, fx, Gc, spec, true, data?.TubePortals);
+                            if (startEnd && !piece.JointStart && !Shared(RoadGraph.NodeKey(way.Nodes[0]))) piece.OpenStart = PortalAt(samples, arc, fx, Gc, spec, false, TubeTags.MouthOf(way.Tags, false));
+                            if (endEnd && !piece.JointEnd && !Shared(RoadGraph.NodeKey(way.Nodes[nn - 1]))) piece.OpenEnd = PortalAt(samples, arc, fx, Gc, spec, true, TubeTags.MouthOf(way.Tags, true));
                             if (piece.OpenStart + piece.OpenEnd > n - 3) piece.OpenStart = piece.OpenEnd = 0;
                         }
                         if (tagged)
@@ -1388,35 +1388,50 @@ namespace Rally.Roads
         public const double PortalCoverCrowns = 1;
         /// <summary>A drawn portal moves at most this far (m) in from the way's end; at least <see cref="PortalKeepTube"/> m of tube stays.</summary>
         public const double PortalShiftMax = 60, PortalKeepTube = 20;
+        /// <summary>Less than this (m) in from OSM's end the surveyed mouth and OSM's are the same.</summary>
+        public const double PortalInMin = 8;
 
         /// <summary>
-        /// How many samples from a tube piece's end (<paramref name="fromEnd"/>: its last end) are drawn as an open road before the portal:
-        /// an NVDB 69 portal point within 4 m of the tube 3–<see cref="PortalShiftMax"/> m in, else the first sample whose ground stands a
-        /// tube height (<see cref="PortalCoverCrowns"/>) over the crown, if within <see cref="PortalShiftMax"/> m; 0 keeps the OSM end.
-        /// Åtunnelen, E10 in Lofoten (owner 2026-12-16: "needs to be more aligned with the mountain"): the OSM tube starts 10–30 m before
-        /// the slope, and the portal stood proud of it with the tube under 1–2 m of ground. The floor heights are kept (fixed), so the
-        /// opened stretch is a cut down to the road.
+        /// How many samples from a tube piece's end (<paramref name="fromEnd"/>: its last end) are drawn as an open road before the portal; 0 keeps the OSM end.
+        /// The ground's answer: the first sample whose ground stands a tube height (<see cref="PortalCoverCrowns"/>) over the crown, if within
+        /// <see cref="PortalShiftMax"/> m. Åtunnelen, E10 in Lofoten (owner 2026-12-16: "needs to be more aligned with the mountain"): the OSM tube
+        /// starts 10–30 m before the slope, and the portal stood proud of it with the tube under 1–2 m of ground. The floor heights are kept
+        /// (fixed), so the opened stretch is a cut down to the road.
+        /// <para>Where NVDB says where the tube begins (<paramref name="surveyed"/> m in, −1 unknown; TubeTags.MouthIn; owner 2026-12-23, the entrances in
+        /// the right place): further in than that, the portal goes there when the ground had no answer (a mountain in the 20 m DTM where NVDB has open road
+        /// would be dug out: a pit). Further out (<see cref="OutToSurvey"/>), it goes out to there, but only as far as the crown stays under the ground.</para>
         /// </summary>
-        static int PortalAt(List<double2> pts, double[] arc, double[] floor, Func<double2, double> ground, LaneSpec spec, bool fromEnd, List<Utm33> nvdbPortals)
+        static int PortalAt(List<double2> pts, double[] arc, double[] floor, Func<double2, double> ground, LaneSpec spec, bool fromEnd, double surveyed)
         {
             int n = pts.Count;
             if (n < 3) return 0;
             double total = arc[n - 1] - arc[0];
             if (total < PortalKeepTube + 3) return 0;
-            double crown = RoadConstants.TunnelCrown(spec.Half, new TubeShape(spec.Tube.Half, 0)), need = crown * (1 + PortalCoverCrowns);
+            // Where the mountain begins is asked with the arch's height for a box too: a lid is built in the open, and with its own lower roof 40-50 m at either
+            // end of a 130 m one lay open under 8 m of ground (Skjæringen Mariero, Stavanger 2026-12-23).
+            double need = RoadConstants.TunnelCrown(spec.Half, new TubeShape(spec.Tube.Half, 0)) * (1 + PortalCoverCrowns), under = RoadConstants.TunnelCrown(spec.Half, spec.Tube) + RoadConstants.TunnelRoofThick(spec.Tube);
             int At(int k) => fromEnd ? n - 1 - k : k;
             double Along(int k) => fromEnd ? arc[n - 1] - arc[At(k)] : arc[At(k)] - arc[0];
-            if (nvdbPortals != null && nvdbPortals.Count > 0)
-                for (int k = 1; k < n && Along(k) <= PortalShiftMax && total - Along(k) >= PortalKeepTube; k++)
-                {
-                    if (Along(k) < 3) continue;
-                    foreach (var q in nvdbPortals) if (math.distance(new double2(q.E, q.N), pts[At(k)]) < 4) return k;
-                }
-            if (ground(pts[At(0)]) - floor[At(0)] >= need) return 0;   // already in the mountain
-            for (int k = 1; k < n && Along(k) <= PortalShiftMax && total - Along(k) >= PortalKeepTube; k++)
-                if (ground(pts[At(k)]) - floor[At(k)] >= need) return k;
-            return 0;
+            double Over(int k) => ground(pts[At(k)]) - floor[At(k)];
+            int byGround = 0;
+            if (Over(0) < need)   // else already in the mountain
+                for (int k = 1; k < n && byGround == 0 && Along(k) <= PortalShiftMax && total - Along(k) >= PortalKeepTube; k++)
+                    if (Over(k) >= need) byGround = k;
+            if (surveyed < 0) return byGround;
+            int mouth = 0;
+            while (mouth + 1 < n && math.abs(Along(mouth + 1) - surveyed) < math.abs(Along(mouth) - surveyed)) mouth++;
+            if (mouth > byGround && byGround == 0)
+            {
+                if (surveyed < PortalInMin || total - Along(mouth) < PortalKeepTube) return 0;
+                for (int k = 0; k <= mouth; k++) if (Over(k) >= need) return 0;
+                return mouth;
+            }
+            if (OutToSurvey) while (byGround > mouth && Over(byGround - 1) >= under) byGround--;
+            return byGround;
         }
+
+        /// <summary>A portal the ground moved further in than NVDB's comes back out towards it while the ground covers the crown. A/B switch for previews and tests.</summary>
+        public static bool OutToSurvey = true;
 
         /// <summary>How far the ground on both sides must stand over the crossing road's ground for an untagged road to pass over it (m).</summary>
         public const double DryBank = 3;

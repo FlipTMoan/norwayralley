@@ -64,6 +64,14 @@ Not released.
 - Found on the way: the water had no ripple picture at all, every lake, river and fjord was a flat mirror whatever the settings said; flags
   flickered when a gust came. Rivers now show their current.
 
+## 2026-12-23 — Unity: tunnel entrances where Statens vegvesen has them
+
+- Owner: "For tunnels do 1 2 and 3" (3: the entrances). A registered portal point alone turned out not to be the mouth: it often lies far under the
+  mountain or in the middle of a built portal. Where the registered tube ends and a portal stands at the same place, the game now follows them.
+- 12 entrances go 10–45 m further in, where the map has the tunnel begin too early (Halsnøytunnelen, Botnatunnelen).
+- 1 119 entrances come out again, 13 m on average: our own rule had put them deeper into the hillside than they are, behind a cut that is not there.
+  They come out only as far as the ground covers the tunnel's roof.
+
 ## 2026-12-23 — Unity: tunnels in their real size and shape
 
 - Owner: "Does veivesenet have tunnel info? Is this used in getting things right?" and "For tunnels do 1 2 and 3". It has (NVDB 67 Tunnelløp and 69

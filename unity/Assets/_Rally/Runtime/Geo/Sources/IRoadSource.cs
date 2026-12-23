@@ -67,6 +67,9 @@ namespace Rally.Geo
         /// <summary>Its cross-section: the profile (1977: "T8,5", "Rektangulært tverrsnitt"; null unknown) and a rectangular one's width wall to wall (3897) and height (10883), 0 unknown.</summary>
         public string Profile;
         public float BoxWidth, BoxHeight;
+        /// <summary>Its Tunnelportaler (NVDB 69): the point (or the points of the line) registered, and the length (3097, m; 0 unknown) of the built portal from the tube's
+        /// start to the rock. A portal's point may lie anywhere along that structure.</summary>
+        public List<(List<Unity.Mathematics.double3> points, float built)> Portals = new List<(List<Unity.Mathematics.double3>, float)>();
         public List<Unity.Mathematics.double3> Points = new List<Unity.Mathematics.double3>();
         Unity.Mathematics.double2 min, max; bool boxed;
         /// <summary>The line's box in plan.</summary>

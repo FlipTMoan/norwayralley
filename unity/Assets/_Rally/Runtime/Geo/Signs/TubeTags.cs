@@ -13,10 +13,11 @@ namespace Rally.Geo
     /// regions, where NVDB's own lines did not (RoadStubs.Prune). <see cref="NameTag"/>: the tunnel's name and length, "Lærdalstunnelen|24509".
     /// <see cref="ShapeTag"/>: its inside, "width;roof" in metres (<see cref="TubeShape"/>): "8.5;0" a rock tube of profile T8,5, "10;4.9" a
     /// concrete box 10 m wide, "0;4.9" a box as wide as the road asks for. A tube without it is drawn by the road's width, arched.
+    /// <see cref="MouthTag"/>: how far (m) in from the way's start and end the surveyed tube begins, "0;25", −1 not known (<see cref="MouthIn"/>).
     /// </summary>
     public static class TubeTags
     {
-        public const string NameTag = "rally:tunnel", ShapeTag = "rally:tube";
+        public const string NameTag = "rally:tunnel", ShapeTag = "rally:tube", MouthTag = "rally:mouth";
         /// <summary>A way takes the run that lies within this distance (m) and <see cref="MaxTurnDeg"/> of its direction along most of it …</summary>
         public const double Reach = 8, MaxTurnDeg = 30;
         /// <summary>… when at least this share of the way has a run beside it.</summary>
@@ -29,8 +30,8 @@ namespace Rally.Geo
         public const float BoxRoof = RoadConstants.OverpassClearance, MinRoof = 4.5f, MaxRoof = 6f;
         /// <summary>A tube network shorter than this (m) is an underpass (Rally.Roads.Tunnels.UnderpassMax).</summary>
         public const double UnderpassMax = 60;
-        /// <summary>A/B switch for previews and tests: false leaves every tube as wide as its road asks for, arched (before 2026-12-23).</summary>
-        public static bool Shapes = true;
+        /// <summary>A/B switches for previews and tests: false leaves every tube as wide as its road asks for, arched; every OSM tube as long as OSM has it (before 2026-12-23).</summary>
+        public static bool Shapes = true, Mouths = true;
 
         /// <summary>
         /// An OSM <c>tunnel</c> value that means a tube through the ground. Not: a culvert, a passage through a building, <c>covered</c> (a roof over
@@ -64,6 +65,11 @@ namespace Rally.Geo
                 var name = CleanName(run.Name);
                 if (name != null && longest[(run.Tunnel, name)] is var len && len >= MinNamed)
                     w.Tags[NameTag] = OwnName(name, w.Name) + "|" + len.ToString("0", CultureInfo.InvariantCulture);
+                if (Mouths)
+                {
+                    double from = MouthIn(w, run, false), to = MouthIn(w, run, true);
+                    if (from >= 0 || to >= 0) w.Tags[MouthTag] = FormattableString.Invariant($"{from:0};{to:0}");
+                }
                 string o = w.Tag("oneway");
                 if (o == "yes" || o == "1" || o == "true" || o == "-1") { ways.TryGetValue(run.Id, out var both); ways[run.Id] = both | (along == (o != "-1") ? 1 : 2); }
             }
@@ -79,6 +85,54 @@ namespace Rally.Geo
                 if (run != null && ways.TryGetValue(run.Id, out var sides) && sides == 3 && w.Tag("oneway") is string one && one != "no") width = 0f;
                 if (width > 0f || roof > 0f) w.Tags[ShapeTag] = FormattableString.Invariant($"{width:0.##};{roof:0.##}");
             }
+        }
+
+        /// <summary>The tube's start and a portal's point agree within this (m).</summary>
+        public const double MouthAgree = 8;
+
+        /// <summary>
+        /// How far (m) in from a way's start (<paramref name="atEnd"/>: its end) NVDB has the tube begin; −1 where it does not say so clearly. NVDB's own two answers must agree: the
+        /// tube's line (67) ends there and a portal (69) stands there. The portal alone is no mouth: of the 223 more than 8 m inside an OSM tube, 89 lie on a tube
+        /// that starts at OSM's end, and 43 are the far or middle point of a built portal as long as the distance (its length, 3097), under 15–65 m of rock.
+        /// </summary>
+        public static double MouthIn(RoadWay w, NvdbTubeRun run, bool atEnd)
+        {
+            var line = new List<double2>(w.Nodes.Count);
+            foreach (var p in w.Nodes) line.Add(new double2(p.E, p.N));
+            if (atEnd) line.Reverse();
+            // Along the line from its first point to the foot of q, NaN more than Reach beside it.
+            double Along(double2 q)
+            {
+                double best = Reach, at = double.NaN, s = 0;
+                for (int i = 0; i + 1 < line.Count; i++)
+                {
+                    double2 a = line[i], ab = line[i + 1] - a; double l2 = math.lengthsq(ab);
+                    if (l2 < 1e-9) continue;
+                    double t = math.saturate(math.dot(q - a, ab) / l2), d = math.distance(q, a + ab * t);
+                    if (d < best) { best = d; at = s + t * math.sqrt(l2); }
+                    s += math.sqrt(l2);
+                }
+                return at;
+            }
+            double2 e0 = run.Points[0].xy, e1 = run.Points[run.Points.Count - 1].xy, start = math.distancesq(e0, line[0]) < math.distancesq(e1, line[0]) ? e0 : e1;
+            double tube = Along(start);
+            if (double.IsNaN(tube)) return -1;
+            foreach (var (points, built) in run.Portals)
+            {
+                double2 near = points[0].xy;
+                foreach (var q in points) if (math.distancesq(q.xy, start) < math.distancesq(near, start)) near = q.xy;
+                double at = Along(near);
+                if (math.abs(at - tube) <= MouthAgree) return built >= 0.6 * at ? 0 : math.min(at, tube);
+            }
+            return -1;
+        }
+
+        /// <summary>The two numbers of a way's <see cref="MouthTag"/>, −1 without one.</summary>
+        public static double MouthOf(Dictionary<string, string> tags, bool atEnd)
+        {
+            if (tags == null || !tags.TryGetValue(MouthTag, out var v)) return -1;
+            int semi = v.IndexOf(';');
+            return double.Parse(atEnd ? v.Substring(semi + 1) : v.Substring(0, semi), CultureInfo.InvariantCulture);
         }
 
         /// <summary>A run's registered inside: the width between its walls (0 unknown) and a box's roof (0 a rock tube's arch). The profile's number

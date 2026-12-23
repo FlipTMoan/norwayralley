@@ -544,6 +544,16 @@ A way takes the run within 8 m and 30° beside most of it; walkers' tunnels (GS-
   rock 5:1 near a portal) they stood as loose blocks (Nygård); they need a vertical cut in the carve first.
 - A tube across a region border in one tile kept neither its depth (daylight inside) nor its joints (a portal drawn in the rock): `RoadGraph.Joined`.
 - A/B: `TubeTags.Shapes`, `-previewTubeShapesOff`.
+- **Where the tube begins** (`rally:mouth`, "0;25": metres in from the way's ends, `TubeTags.MouthIn`): only where the tube's line (67) ends and one of its portals
+  (69) stands at one place (≤ 8 m apart). A 69 point alone is no mouth: of the 223 lying more than 8 m inside an OSM tube, 89 belong to a tube
+  that starts at OSM's end, and 43 are a point on a built portal as long as that (3097), many under 15–65 m of rock.
+  NVDB says so clearly at 1 474 of the 2 800 mouths of registered tubes. `RoadNetwork.PortalAt` then:
+  - puts the portal in at the surveyed mouth where the ground had no answer and nothing over two tube heights would be dug out on the way: 12 portals
+    (Halsnøytunnelen 25 m, Botnatunnelen 45 m). 46 more have 12–65 m of the 20 m DTM's mountain there and stay at OSM's end;
+  - brings a portal that the ground rule of 2026-12-16 had moved further into the mountain back out towards the surveyed mouth, while the ground covers
+    the crown (`OutToSurvey`): 1 119 portals, 13 m on average. The drawn portals so stand 13 m from the surveyed mouth instead of 26.
+  - The survey's PORTAL_OFF_COVER measures the distance to the ground rule's own point, so it rises with the second rule: that is what it does.
+  - A/B: `TubeTags.Mouths` / `-previewTubeMouthsOff`; the second rule alone `RoadNetwork.OutToSurvey` / `-previewOutToSurveyOff`.
 
 ### Tunnels (2026-11-20)
 `Roads/Tunnels.cs`, `Roads/TunnelMesh.cs`, `Resources/Tunnel/Tunnel.shader`; car / camera side in `TileWorld` and `CameraRig`.
@@ -563,8 +573,8 @@ A way takes the run within 8 m and 30° beside most of it; walkers' tunnels (GS-
   takes the run's height within 8 m / 30° (stacked tubes: the run nearest the previous sample's height); the rest of the floor is shifted by
   the interpolated difference; a vertex inside a run (> 15 m from a free run end, > 30 m from an NVDB 69 portal) is never a portal. Tube
   networks of only service / track ways ≥ 60 m with no NVDB run are left out (`Tunnels.DroppedTubes`: mines, private systems). Railways and
-  paths over a tube count as crossings for `UnderpassRoof`. Boxes (F3, F4): see "Tunnels as Statens vegvesen has them". Not done yet: the
-  portal moved to NVDB 69 (F5), the 12 % sanity rule (F6). In the bundle of 2026-12-22, 1 531 of the 1 563 runs have heights, but `RoadStubs.Prune` still drops the runs, so the floors
+  paths over a tube count as crossings for `UnderpassRoof`. Boxes and portals (F3–F5): see "Tunnels as Statens vegvesen has them". Not done: the
+  12 % sanity rule (F6). In the bundle of 2026-12-22, 1 531 of the 1 563 runs have heights, but `RoadStubs.Prune` still drops the runs, so the floors
   follow them only in regions where nothing is pruned.
 - **Solids and duplicates** (2026-12-14): `Bridges.MarkSpans` moves piers off roads / rails / paths under the span (`PierOn`, `PierShift`,
   `PierEndGap`); `PowerLines.OffRoads` slides poles off road flat bands, `SharedPole` 3 m merges two lines' poles; `LightPlacement.SameMast`
