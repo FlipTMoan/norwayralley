@@ -111,34 +111,8 @@ namespace Rally.World
         /// <summary>White-tailed eagles: sea within this (m), ground under <see cref="SeaEagleMaxGround"/>; golden eagles: ground or relief.</summary>
         public const float SeaEagleSea = 2500f, SeaEagleMaxGround = 600f, GoldenGround = 300f, GoldenRelief = 250f;
 
-        public static string Name(BirdSpecies s) => s switch
-        {
-            BirdSpecies.HoodedCrow => "hooded crow", BirdSpecies.Pigeon => "pigeon", BirdSpecies.Sparrow => "house sparrow", BirdSpecies.Tit => "great tit",
-            BirdSpecies.Gull => "herring gull", BirdSpecies.GoldenEagle => "golden eagle", BirdSpecies.WhiteTailedEagle => "white-tailed eagle",
-            BirdSpecies.Kestrel => "kestrel", BirdSpecies.Chaffinch => "chaffinch", BirdSpecies.Fieldfare => "fieldfare", BirdSpecies.Wagtail => "white wagtail",
-            BirdSpecies.Swallow => "barn swallow", BirdSpecies.Magpie => "magpie", BirdSpecies.Mallard => "mallard", BirdSpecies.Eider => "common eider",
-            BirdSpecies.GreylagGoose => "greylag goose", BirdSpecies.WhooperSwan => "whooper swan", BirdSpecies.GreyHeron => "grey heron",
-            BirdSpecies.Oystercatcher => "oystercatcher", BirdSpecies.Cormorant => "great cormorant", BirdSpecies.Crane => "common crane",
-            BirdSpecies.BlackGrouse => "black grouse", BirdSpecies.Capercaillie => "capercaillie", BirdSpecies.Ptarmigan => "willow ptarmigan",
-            BirdSpecies.PtarmiganWhite => "willow ptarmigan (winter white)",
-            BirdSpecies.Raven => "raven", BirdSpecies.Bullfinch => "bullfinch", BirdSpecies.Waxwing => "bohemian waxwing", BirdSpecies.SnowBunting => "snow bunting",
-            BirdSpecies.LongTailedDuck => "long-tailed duck", BirdSpecies.Goldeneye => "goldeneye", BirdSpecies.ArcticTern => "arctic tern", BirdSpecies.Puffin => "puffin",
-            BirdSpecies.Kittiwake => "kittiwake", BirdSpecies.Starling => "starling", BirdSpecies.Lapwing => "lapwing", BirdSpecies.Curlew => "curlew",
-            BirdSpecies.Redwing => "redwing", BirdSpecies.Swift => "common swift", BirdSpecies.BlackThroatedDiver => "black-throated diver",
-            BirdSpecies.PinkFootedGoose => "pink-footed goose", BirdSpecies.MallardHen => "mallard hen", BirdSpecies.EiderHen => "eider hen",
-            BirdSpecies.WillowWarbler => "willow warbler", BirdSpecies.Brambling => "brambling", BirdSpecies.MeadowPipit => "meadow pipit", BirdSpecies.Robin => "robin", BirdSpecies.Blackbird => "blackbird", BirdSpecies.Siskin => "siskin",
-            BirdSpecies.Redpoll => "redpoll", BirdSpecies.SongThrush => "song thrush", BirdSpecies.Goldcrest => "goldcrest", BirdSpecies.WillowTit => "willow tit", BirdSpecies.BlueTit => "blue tit", BirdSpecies.Dunnock => "dunnock",
-            BirdSpecies.Wren => "wren", BirdSpecies.PiedFlycatcher => "pied flycatcher", BirdSpecies.Wheatear => "wheatear", BirdSpecies.Bluethroat => "bluethroat", BirdSpecies.WoodPigeon => "wood pigeon", BirdSpecies.Redstart => "redstart",
-            BirdSpecies.Greenfinch => "greenfinch", BirdSpecies.HouseMartin => "house martin", BirdSpecies.CommonGull => "common gull", BirdSpecies.CommonSandpiper => "common sandpiper", BirdSpecies.Yellowhammer => "yellowhammer", BirdSpecies.Jackdaw => "jackdaw",
-            BirdSpecies.GreatBlackBackedGull => "great black-backed gull",
-            BirdSpecies.Guillemot => "common guillemot", BirdSpecies.BlackGuillemot => "black guillemot", BirdSpecies.Gannet => "northern gannet", BirdSpecies.PurpleSandpiper => "purple sandpiper", BirdSpecies.Turnstone => "turnstone", BirdSpecies.Merganser => "red-breasted merganser",
-            BirdSpecies.VelvetScoter => "velvet scoter", BirdSpecies.Shelduck => "shelduck", BirdSpecies.BarnacleGoose => "barnacle goose", BirdSpecies.CanadaGoose => "canada goose", BirdSpecies.MuteSwan => "mute swan", BirdSpecies.Dipper => "dipper",
-            BirdSpecies.Osprey => "osprey", BirdSpecies.Goosander => "goosander", BirdSpecies.RedThroatedDiver => "red-throated diver", BirdSpecies.TuftedDuck => "tufted duck", BirdSpecies.Wigeon => "wigeon", BirdSpecies.BlackHeadedGull => "black-headed gull",
-            BirdSpecies.RingOuzel => "ring ouzel", BirdSpecies.RoughLeggedBuzzard => "rough-legged buzzard", BirdSpecies.LongTailedSkua => "long-tailed skua", BirdSpecies.Dotterel => "dotterel", BirdSpecies.BlackWoodpecker => "black woodpecker", BirdSpecies.SpottedWoodpecker => "great spotted woodpecker",
-            BirdSpecies.Crossbill => "crossbill", BirdSpecies.SiberianJay => "siberian jay", BirdSpecies.Jay => "jay", BirdSpecies.Goshawk => "goshawk", BirdSpecies.HawkOwl => "hawk owl", BirdSpecies.Nuthatch => "nuthatch",
-            BirdSpecies.CommonBuzzard => "common buzzard", BirdSpecies.Cuckoo => "cuckoo", BirdSpecies.Redshank => "redshank",
-            _ => "golden plover",
-        };
+        /// <summary>The English name (<see cref="BirdNames"/>), for the log and the survey; the model values say which they are.</summary>
+        public static string Name(BirdSpecies s) => BirdNames.Of(s).en + (s == BirdSpecies.PtarmiganWhite ? " (winter white)" : s == BirdSpecies.MallardHen || s == BirdSpecies.EiderHen ? " hen" : "");
 
         /// <summary>Body length and wingspan (m): real sizes.</summary>
         public static float Length(BirdSpecies s) => s switch

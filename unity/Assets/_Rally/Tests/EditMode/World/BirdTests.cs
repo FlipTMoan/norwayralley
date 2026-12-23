@@ -630,6 +630,24 @@ namespace Rally.Tests.World
             finally { layer.Dispose(); }
         }
 
+        // --- names ----------------------------------------------------------------------------------------------------------
+
+        [Test]
+        public void EverySpeciesHasItsOwnNames()
+        {
+            Assert.AreEqual(BirdRules.SpeciesCount, Enum.GetValues(typeof(BirdSpecies)).Length);
+            var no = new HashSet<string>(); var en = new HashSet<string>(); int species = 0;
+            foreach (BirdSpecies s in Enum.GetValues(typeof(BirdSpecies)))
+            {
+                var (n, e) = BirdNames.Of(s);
+                Assert.IsFalse(string.IsNullOrWhiteSpace(n) || string.IsNullOrWhiteSpace(e), $"{s} has no name");
+                if (BirdNames.SpeciesOf(s) != s) { Assert.AreEqual(BirdNames.Of(BirdNames.SpeciesOf(s)), (n, e), $"{s} is one species with {BirdNames.SpeciesOf(s)}"); continue; }
+                species++;
+                Assert.IsTrue(no.Add(n.ToLowerInvariant()), $"{s}: {n} is another's"); Assert.IsTrue(en.Add(e.ToLowerInvariant()), $"{s}: {e} is another's");
+            }
+            Assert.AreEqual(99, species);
+        }
+
         // --- models ---------------------------------------------------------------------------------------------------------
 
         [Test]
