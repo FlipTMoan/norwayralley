@@ -1067,6 +1067,13 @@ fluesnapper), wheatear (steinskvett), bluethroat (blåstrupe), wood pigeon (ring
 that live beside them. Chaffinches give way to bramblings and redpolls toward the tree line and the north, great tits to willow tits; meadow pipits, wheatears
 and, at the tree line, bluethroats are the fell's small birds.
 
+**Typical birds** (owner 2026-12-23: "Keep adding typical norwegian bird species..."): coast — guillemot (lomvi), black guillemot (teist), gannet (havsule), red-breasted merganser
+(siland), velvet scoter (sjøorre), shelduck (gravand), turnstone (steinvender), purple sandpiper (fjæreplytt, winter); lakes and rivers — the dipper (fossekall, the national bird, all year at
+running water), osprey (fiskeørn), goosander (laksand), red-throated diver (smålom), tufted duck (toppand), wigeon (brunnakke), black-headed gull (hettemåke); fell — rough-legged
+buzzard (fjellvåk), long-tailed skua (fjelljo), dotterel (boltit), ring ouzel (ringtrost); woods — black woodpecker (svartspett), great spotted woodpecker (flaggspett), crossbill
+(grankorsnebb), jay (nøtteskrike), Siberian jay (lavskrike), hawk owl (haukugle), goshawk (hønsehauk), nuthatch (spettmeis), cuckoo (gjøk); farmland and the south — common buzzard
+(musvåk), redshank (rødstilk), mute swan (knoppsvane), Canada goose (kanadagås), barnacle goose (hvitkinngås). They share the groups of the older species, so there are no more birds than before.
+
 **Nature reserves** (owner 2026-12-21: "In nature reserves etc there should be more birds and wildlife"): Miljødirektoratet's
 protected areas (Naturvernområder, in the wildlife bundle's `protected` layer) raise the wild birds by class — up to 5× the water
 birds in wetlands, bird sanctuaries and seabird reserves, 3× the forest birds in forest reserves, 2–2.5× in national parks,

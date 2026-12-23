@@ -2568,7 +2568,12 @@ screen-wide, one path for WebGPU and WebGL 2.
   | house sparrow / crow / city pigeon | yellowhammer 0.12 on farms / jackdaw 0.12–0.15 to Trøndelag / wood pigeon 0.12 |
   | herring gull (`Gull`) | by the sea: common gull 0.38 (winter 0.04–0.12), great black-backed gull 0.12; inland all common gulls |
 
-  The common sandpiper alone has a rate of its own (0.4 per km² at the edge of water). The total of a place and month is what it was, to the group; a group that
+  The 33 typical birds after them (`Guillemot` … `Redshank`, `tasks/plan_20261223_typical_birds.md`) share in the same way: crow (jay 0.28, Siberian jay 0.3, black woodpecker 0.12, hawk owl 0.06, cuckoo 0.05–0.06, osprey over
+  lakes 0.1), great tit (great spotted woodpecker 0.03, crossbill, nuthatch 0.04), herring gull (black-headed gull 0.07–0.12, inland 0.4 of the common gulls; purple sandpiper 0.035 on winter shores; gannet; barnacle goose
+  0.05 in Oslo), kittiwake (gannet 0.12 by its cliffs), eider (merganser 0.09, velvet scoter 0.08 in winter, black guillemot 0.02–0.1, guillemot 0.05 in winter, 0.2 by its cliffs), mallard (tufted duck 0.14, wigeon 0.06–0.16, goosander
+  0.12, mute swan 0.1), whooper swan (mute swan 0.4), greylag goose (Canada goose 0.25, barnacle goose 0.4–0.45), oystercatcher (redshank 0.18, turnstone 0.04–0.14, shelduck 0.1), black-throated diver (red-throated 0.3–0.6), golden
+  plover (dotterel 0.13, long-tailed skua 0.12), kestrel (rough-legged buzzard 0.55 on the fell, common buzzard 0.4 on the south's farms), raven (goshawk 0.12 in woods), fieldfare (ring ouzel 0.08–0.1 round the tree line).
+  The common sandpiper and the dipper alone have rates of their own (0.4 and 0.2 per km² at the edge of fresh water; the sandpiper also at the sea's). The total of a place and month is what it was, to the group; a group that
   stays the host's is where it was. `Rate` gives the rate of a species with what it gives and takes. Before a bird has come and after it has left, the group is the host's.
 - Draw calls: on the coast +1–2.4 on average for the two more gulls (Vardø in June 9 → 11.4), +0–0.9 elsewhere. NEAR (the phone budget) draws the common gull with the
   herring gull's model at 0.75 of its size.
