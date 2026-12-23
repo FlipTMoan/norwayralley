@@ -101,6 +101,32 @@ phone; the car against a tree on WebGPU (its list of trees was compared with Web
   where they should be, but the car drove through them, could hit ones that were not there, and roadside plants did not keep clear of the trunks. Reading a part of a GPU buffer
   ignored where the part begins; each square is now read from a buffer of its own. WebGL 2 was never affected.
 
+## 2026-12-23 — Unity: birches that look like birches, summer and winter
+
+- Third part of the owner's scenery refresh. The birches' leaf picture was one long twig, which read as a fern or a palm frond on every hillside; it is now a ragged
+  cloud of small leaves. In winter their crowns show as a haze of twigs, denser than before but still thin.
+- The birch-wood ground had an even grid of orange dots; it is now bilberry, grass and moss mixed finely, with the same average colour.
+
+## 2026-12-23 — Unity: trees in gardens, along streams and round the cabins
+
+- Second part of the owner's scenery refresh. The forest map leaves towns, gardens, cabin plots and stream banks empty, so towns had no tree at all. They now have as
+  many as Kartverket's surface model measures there on average, in groups, more beside houses, woods and water; fields and meadows stay open.
+- Where each tree stands is drawn by a rule, not measured: a garden has the right number of trees, not its own. Tests: `OutsideTreesTests`.
+
+## 2026-12-23 — Unity: woods as dense as the map has them, mountain birch up to the tree line
+
+`tasks/plan_20261223_scenery_refresh.md`.
+
+- Owner: "Do a general scenery refresh, eg there are too few trees around lat 61.63435 lon 10.05274" (Venabygd), and "too few trees at lat
+  62.35137 lon 9.63204 as well" (Drivdalen). The forest map had both woods; the game drew 5-10 % of the ground under trees where the
+  map says 50-60 %. Four causes: the same few trees per area whatever their size, a budget of 12 000 trees per 2 km square, no trees on slopes steeper than
+  32°, and none above a tree line guessed from the latitude.
+- Now the number of trees follows the map's crown cover and the height of the wood, checked against Kartverket's surface model, on valley sides up to 48° and
+  as high as the map has wood. Low scrub near the tree line is low and dense. The woods thin out slowly behind the road instead of in a step.
+- About twice the trees for less memory: only the squares near the car hold trees, small trees use simpler models closer up, and woods over 150 m off are drawn with fewer, wider trees. Phones and QUALITY LOW
+  keep the number of trees they had.
+- Tests: `ForestEdgeTests`, `ShrubBeltTests`, `TreeCullJobTests`; survey `-previewForest` with `bake/forest_survey.py`.
+
 ## 2026-12-23 (evening) — Unity: Renault 5 Turbo, Audi Quattro S1, Ferrari Testarossa and Lancia Stratos in the garage
 
 Released: unity-web 2026-12-23 20:46 UTC (build 0522c75, with every section below down to the tunnel's name; rollback 35d17d4), live 20:48 UTC. Map

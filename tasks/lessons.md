@@ -2379,6 +2379,7 @@ remote source in its breaker; test each live service blocked (Chrome `--host-res
 - Memory was held for 96 tiles where 9 can be seen. Look at who needs the data before making it smaller per item.
 - When a queue helper is killed, its Unity keeps running without the lock: find it by its project path and stop it too.
 
+
 ## 2026-12-23 — 51 more birds: check every nth thing by its own turn, not by a shared counter
 - `loopChecks++ % 8` over a fixed round of flying groups never reaches some of them when their number shares a factor with 8 (Vardø: gulls through a roof). Rule: spread work by the
   thing's own number plus the round, so each one's turn comes.
