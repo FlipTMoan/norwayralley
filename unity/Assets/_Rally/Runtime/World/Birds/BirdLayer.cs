@@ -127,7 +127,7 @@ namespace Rally.World
         readonly List<Matrix4x4>[] batches = new List<Matrix4x4>[BirdRules.SpeciesCount * BirdMesh.Poses];
         static int2[] offsets;
         DateTime date; bool dateSet;
-        int resnap, loopChecks;
+        int resnap;
         float nextForced;
 
         /// <summary>NEAR detail range (the phone budget): a smaller plan radius, fewer birds, shorter reach for all but the eagles.</summary>
@@ -277,7 +277,7 @@ namespace Rally.World
                 case BirdMode.Perched:
                     return !(world.Tree(new Utm33(g.Anchor.x, g.Anchor.y), 0.5f, out _, out float gy, out float th, out _) && math.abs(gy - g.AnchorY) < 0.3f && math.abs(th - g.LoopH) < 0.5f);
                 case BirdMode.Flying:
-                    return loopChecks++ % 8 == 0 && !ClearLoop(g);   // lifts the loop where something higher has landed; up to 96 heights, so not every round
+                    return ((resnap / math.max(1, cells.Count) + (int)(g.G.Seed & 7)) & 7) == 0 && !ClearLoop(g);   // lifts the loop where something higher has landed; up to 96 heights, so each group every eighth round
                 case BirdMode.Ground:
                 case BirdMode.Water:
                     foreach (var m in g.M)

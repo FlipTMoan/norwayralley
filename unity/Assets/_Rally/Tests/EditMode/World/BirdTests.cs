@@ -482,6 +482,11 @@ namespace Rally.Tests.World
                                 break;
                             case BirdMode.Perched:
                                 Assert.IsTrue(w.Tree(p, 4f, out _, out _, out _, out _), $"{g.species} perched with no tree near");
+                                if (BirdRules.OnTrunk(g.species))   // the treecreeper: on the bark under the crown
+                                {
+                                    Assert.IsTrue(w.Tree(p, 0.3f, out _, out _, out _, out _), $"{g.species} on the trunk"); Assert.That(g.y[i] - 10f, Is.InRange(0.05f * TestWorld.TreeH, 0.4f * TestWorld.TreeH), "on the trunk");
+                                    break;
+                                }
                                 Assert.That(g.y[i] - 10f, Is.InRange(0.4f * TestWorld.TreeH, (BirdRules.OnTheCrown(g.species) ? 1f : 0.9f) * TestWorld.TreeH), "in the crown");
                                 break;
                         }

@@ -785,7 +785,7 @@ namespace Rally.World
                 case BirdSpecies.LaplandBunting:   // damp heath over the birches, most in the north
                     return here * (fell ? 0.12f : open && s.GroundM > s.TreeLineM - 100f ? 0.1f : 0f);
                 case BirdSpecies.HazelGrouse:   // dense damp spruce, not in the west
-                    return forest && s.Forest >= 0.5f && s.SeaM >= FarSea && !(s.Lon < 7.5 && s.Lat < 62.5) ? 0.35f : 0f;
+                    return forest && s.Forest >= 0.5f && s.GroundM < s.TreeLineM - 150f && s.SeaM >= FarSea && !(s.Lon < 7.5 && s.Lat < 62.5) ? 0.35f : 0f;
                 case BirdSpecies.CollaredDove:   // gardens and silos along the southern coast to Trøndelag
                     return s.SeaM > 3000f || s.GroundM > 200f ? 0f : South(s, 63.6f, 65f) * (city ? 0.04f : town ? 0.06f : farm ? 0.03f : 0f);
                 case BirdSpecies.Rook:   // its few districts: the inner Trondheimsfjord and Hedmarken
@@ -840,10 +840,10 @@ namespace Rally.World
                 case BirdSpecies.TreeSparrow: return s.GroundM > 400f ? 0f : South(s, 62f, 64.6f) * (farm ? 0.2f : town ? 0.05f : 0f);
                 case BirdSpecies.Goldfinch: return s.GroundM > 400f ? 0f : South(s, 62f, 64.6f) * (farm ? 0.05f : town ? 0.04f : 0f);
                 case BirdSpecies.Linnet: return s.GroundM > 400f ? 0f : here * South(s, 60.6f, 63.5f) * (farm ? 0.06f : 0f);
-                case BirdSpecies.Blackcap: return here * South(s, 64f, 67f) * (forest ? 0.04f * (1f - b) : town ? 0.06f : 0f);
+                case BirdSpecies.Blackcap: return here * South(s, 64f, 67f) * (1f - b) * (forest ? 0.04f : town ? 0.06f : 0f);   // not in the birch belt (Dovre survey)
                 case BirdSpecies.SpottedFlycatcher: return here * (forest ? math.lerp(0.05f, 0.015f, b) : town ? 0.03f : 0f);
                 case BirdSpecies.CrestedTit: return forest && s.Forest >= 0.5f ? 0.045f * South(s, 63.5f, 65.5f) * (1f - 0.5f * b) : 0f;   // pine and spruce
-                case BirdSpecies.LongTailedTit: return South(s, 66f, 69f) * (forest ? 0.02f : town ? 0.01f : 0f);
+                case BirdSpecies.LongTailedTit: return South(s, 66f, 69f) * (1f - 0.7f * b) * (forest ? 0.02f : town ? 0.01f : 0f);
                 default: return 0f;
             }
         }
@@ -1302,8 +1302,7 @@ namespace Rally.World
             BirdSpecies.GreatGreyShrike or BirdSpecies.CrestedTit or BirdSpecies.Blackcap or BirdSpecies.SpottedFlycatcher => BirdMode.Perched,
             BirdSpecies.Razorbill => u < 0.75f ? BirdMode.Water : BirdMode.Flying,
             BirdSpecies.CommonTern => BirdMode.Flying,
-            BirdSpecies.RockPtarmigan or BirdSpecies.Dunlin or BirdSpecies.LaplandBunting => BirdMode.Ground,
-            BirdSpecies.HazelGrouse => u < 0.6f ? BirdMode.Ground : BirdMode.Perched,
+            BirdSpecies.RockPtarmigan or BirdSpecies.HazelGrouse or BirdSpecies.Dunlin or BirdSpecies.LaplandBunting => BirdMode.Ground,
             BirdSpecies.CollaredDove => u < 0.4f ? BirdMode.Ground : u < 0.85f ? BirdMode.Perched : BirdMode.Flying,
             BirdSpecies.Rook => u < 0.7f ? BirdMode.Ground : BirdMode.Flying,
             BirdSpecies.Sparrowhawk => u < 0.25f ? BirdMode.Perched : BirdMode.Flying,

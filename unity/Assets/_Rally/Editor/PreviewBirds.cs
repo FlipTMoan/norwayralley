@@ -42,6 +42,7 @@ namespace Rally.Editor
             double sec = (utc - new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc)).TotalSeconds;
             var focus = FloatingOrigin.ToUtm(c);
             layer.Update(focus, sec, focus, 0f, timed: false);   // every ready cell now
+            for (int i = 8 * layer.CellCount; i > 0; i--) layer.Update(focus, sec, focus, 0f, timed: false);   // and the layer's own look at what the map has changed since, as some seconds of driving give it
 
             // independent checks against the tile world
             var tw = new TileBirdWorld(world);
