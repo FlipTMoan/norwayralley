@@ -38,6 +38,7 @@ namespace Rally.Editor
             windLevels = spec == null ? null : Array.ConvertAll(spec.Split(','), s => float.Parse(s, CultureInfo.InvariantCulture));
             windBench = Array.IndexOf(args, "-previewWindBench") >= 0;
             windOldShader = Arg(args, "-previewWindOld");
+            troutShots = Array.IndexOf(args, "-previewTrout") >= 0;   // PreviewTrout.cs
         }
 
         static void WindGlobals(ScriptableRenderContext _, Camera c)
@@ -125,6 +126,7 @@ namespace Rally.Editor
                     windSteps.Enqueue(() => WindCompare(name, windFirst, WindGrab(name + "_b")));
                     if (windBench) windSteps.Enqueue(() => WindTime(name));
                 }
+            if (haveShore) TroutPlan(shore, dir, level);   // PreviewTrout.cs
             windSteps.Enqueue(() => { try { WindShaders(); } catch (Exception e) { windReport.AppendLine("shaders: " + e); } });
             windSteps.Enqueue(() =>
             {

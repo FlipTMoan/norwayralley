@@ -2519,6 +2519,16 @@ screen-wide, one path for WebGPU and WebGL 2.
   when it has no rate, the species of 2026-12-23 on a road, a flying loop through ground, bridge or roof, waxwings not in a broadleaf tree,
   eagles in the wrong place = 0; CPU, draw calls, memory) and close-ups `40_birds_*`, and `41_birds_*_15m` as the driver sees them.
 
+### Trout (2026-12-23, `tasks/plan_20261223_wind_and_trout.md`)
+
+- `World/Trout/TroutRules` (pure): `Activity` 0..1 = light (1 round sunset and sunrise, 0.12 at a high sun, more under cloud, 0.15 in the dark) × still
+  (1 to 2.5 m/s of mean wind, 0 from 8) × dry (0 from 3 mm/h) × season (May to mid-September full, none November to March) × mild air; `Rise`: per 50 m
+  cell and 12 s of the scene's clock a seeded chance (0.1 × activity), a place, a time, a size (22–45 cm), one in six a leap; `Pose`: the leap's arc, turn and bend.
+- `TroutLayer`: asks the cells within 150 m of the camera (90 m and no drops once QUALITY has the water's reflection off), then the lake
+  (`Water.FrozenLakeAt` from 30 m up: any lake, never the sea, a river or ice); hands the four strongest rings to the water shader
+  (`_TroutRings`, nothing evaluated without one) and draws fish and drops instanced with the boats' material. `TroutMesh`: brown trout in code, ~200 triangles.
+- Checks: `TroutTests`; `-previewWind … -previewTrout` shoots a leap frame by frame. Debug: `&trout=0`, a line in the debug window.
+
 ### The seasons' birds (2026-12-23, `tasks/plan_20261223_seasonal_birds.md`)
 
 - Sixteen species at the end of `BirdSpecies` (own seeded streams, so the older ones' plans do not move) and two models that are never
