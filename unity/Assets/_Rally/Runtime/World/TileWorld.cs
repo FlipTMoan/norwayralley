@@ -1257,6 +1257,14 @@ namespace Rally.World
         /// <summary>The tunnel floor at a lateral distance: the ribbon on the carriageway and shoulder, the carved terrace height out to the wall.</summary>
         static float TunnelFloor(in RoadHit t) => t.RoadY + RoadConstants.RoadLift + math.max(RoadConstants.SurfaceLift((float)t.Distance, t.Half), RoadConstants.CarveLift);
 
+        /// <summary>The OSM way of the road tunnel at a point (<see cref="InTunnel"/>).</summary>
+        public bool TunnelWayAt(float2 xz, out long way)
+        {
+            bool inside = InTunnel(FloatingOrigin.ToUtm(xz), out var t);
+            way = inside ? t.Id : 0;
+            return inside;
+        }
+
         /// <summary>ILayeredGround.TunnelAt: see <see cref="InTunnel"/>; heights and the centre point in world space.</summary>
         public bool TunnelAt(float2 xz, out TunnelSpot spot)
         {

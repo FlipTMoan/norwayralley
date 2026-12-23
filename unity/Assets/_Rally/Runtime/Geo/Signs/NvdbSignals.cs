@@ -68,7 +68,7 @@ namespace Rally.Geo
         }
 
         /// <summary>The ids of the related objects of <paramref name="typeId"/> under relasjoner.<paramref name="side"/> (barn / foreldre).</summary>
-        static IEnumerable<long> Related(Dictionary<string, object> obj, string side, int typeId)
+        internal static IEnumerable<long> Related(Dictionary<string, object> obj, string side, int typeId)
         {
             var rels = obj.Obj("relasjoner")?.Arr(side);
             if (rels == null) yield break;

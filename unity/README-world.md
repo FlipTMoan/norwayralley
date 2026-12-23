@@ -510,6 +510,17 @@ one-way ways that leave Ryfylkevegen at one node in the west and end 8 m apart i
     8 m over NVDB's lamps (58.6 m against 50.1 m: the cap only limits the climb; NVDB heights at every portal remain the owner's call,
     tasks/todo.md since 2026-12-18).
 
+### Tunnels as Statens vegvesen has them (2026-12-23)
+Owner: "Does veivesenet have tunnel info? Is this used in getting things right?" → "For tunnels do 1 2 and 3". NVDB 67 Tunnelløp (1 563 tubes) and 69
+Tunnelportal (2 187) were in the bundle, but `RoadStubs.Prune` dropped them from nearly every region. `Geo/Signs/TubeTags.Apply` now writes what they say
+onto the OSM tube ways when a region's roads come in (as the measured houses, `rally:dom`); the tags pass the prune, the tiles and the neighbour regions.
+A way takes the run within 8 m and 30° beside most of it; walkers' tunnels (GS-, sykkeltunnel) are left out.
+- **Name and length** (`rally:tunnel`, "Lærdalstunnelen|24509"): 1081 without what names one tube of several ("hovedløp", "løp mot Bergen", "pårampe",
+  "nordgående", `CleanName`); where only the place is left ("Opera Ekeberg") and the OSM way has the tunnel's name, that. Length 1317, the longest tube of
+  that name under one Tunnel (581); the line's own where it cannot be (Fåbergtunnelen: 2.9). Shown on the status line for 4 s on entering, once per visit
+  (`EntryNames`, first of its kinds, no 100 m to settle), from 100 m. Named: 1 723 of 4 496 tube ways, 1 429 of 1 800 km. A name on the status line now
+  waits while another message is there (a penalty, a room's).
+
 ### Tunnels (2026-11-20)
 `Roads/Tunnels.cs`, `Roads/TunnelMesh.cs`, `Resources/Tunnel/Tunnel.shader`; car / camera side in `TileWorld` and `CameraRig`.
 - **Which ways:** `tunnel=yes` (any value but `no`, `culvert`, `building_passage`, `avalanche_protector`) is a tube end to
@@ -529,7 +540,8 @@ one-way ways that leave Ryfylkevegen at one node in the west and end 8 m apart i
   the interpolated difference; a vertex inside a run (> 15 m from a free run end, > 30 m from an NVDB 69 portal) is never a portal. Tube
   networks of only service / track ways ≥ 60 m with no NVDB run are left out (`Tunnels.DroppedTubes`: mines, private systems). Railways and
   paths over a tube count as crossings for `UnderpassRoof`. Not done yet: box-culvert / trough shapes (F3/F4 meshes), portal moved to NVDB 69
-  (F5), the 12 % sanity rule (F6).
+  (F5), the 12 % sanity rule (F6). In the bundle of 2026-12-22, 1 531 of the 1 563 runs have heights, but `RoadStubs.Prune` still drops the runs, so the floors
+  follow them only in regions where nothing is pruned.
 - **Solids and duplicates** (2026-12-14): `Bridges.MarkSpans` moves piers off roads / rails / paths under the span (`PierOn`, `PierShift`,
   `PierEndGap`); `PowerLines.OffRoads` slides poles off road flat bands, `SharedPole` 3 m merges two lines' poles; `LightPlacement.SameMast`
   3 m, `SignPlacement.SamePost` 1 m (+ same plate once), `SignalPlacement.SamePole` 1.5 m / `SynthClear` 5 m, one head per kind and facing on a pole, a stack of points with more than `MaxPoleHeads` 4 vehicle heads at one spot is NVDB's placeholder and the plant gets one pole per arm (2026-12-16, Smestad; `-previewSignals`); at a junction (3+ incoming streets, `SignalPlacement.Approaches`) one vehicle pole per incoming street on its right at the stop line, a median one on a wide one-way approach, pedestrian poles by the stop lines, none on exit-only arms (`PerApproach`, `OnApproach` 15 m); NVDB's far-side pole across the junction facing an approach is kept, at most one, never made up (`FarSide`, `FarApart` 8 m; owner 2026-12-17); two vehicle poles < 8 m apart beside the same road, same side, same facing are one (`MergeSameApproach`, 2026-12-18); `RoadNetwork.DuplicateWays`

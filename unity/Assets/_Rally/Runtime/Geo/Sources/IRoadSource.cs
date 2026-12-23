@@ -57,12 +57,24 @@ namespace Rally.Geo
         public List<Unity.Mathematics.double3> TubePortalMids = new List<Unity.Mathematics.double3>();
     }
 
-    /// <summary>One NVDB 67 Tunnelløp: its id, its type (property 1130: Berg, Lokk, Løsmasse, …) and its centre line with heights (E, N, Z).</summary>
+    /// <summary>One NVDB 67 Tunnelløp: its id, its type (property 1130: Berg, Lokk, Løsmasse, …) and its centre line with heights (E, N, Z);
+    /// its name (1081) and length in metres (1317, <see cref="TubeTags.LengthOf"/>), and the Tunnel (581) it is a tube of (0 none), for <see cref="TubeTags"/>.</summary>
     public sealed class NvdbTubeRun
     {
-        public long Id;
-        public string Type;
+        public long Id, Tunnel;
+        public string Type, Name;
+        public float Length;
         public List<Unity.Mathematics.double3> Points = new List<Unity.Mathematics.double3>();
+        Unity.Mathematics.double2 min, max; bool boxed;
+        /// <summary>The line's box in plan.</summary>
+        public Unity.Mathematics.double2 Min { get { Box(); return min; } }
+        public Unity.Mathematics.double2 Max { get { Box(); return max; } }
+        void Box()
+        {
+            if (boxed) return;
+            boxed = true; min = double.PositiveInfinity; max = double.NegativeInfinity;
+            foreach (var p in Points) { min = Unity.Mathematics.math.min(min, p.xy); max = Unity.Mathematics.math.max(max, p.xy); }
+        }
     }
 
     public interface IRoadSource

@@ -182,11 +182,21 @@ namespace Rally.Geo
             if (runs != null)
                 foreach (var o in runs)
                 {
-                    string type = null;
+                    string type = null, name = null; double length = 0;
                     if (o.Arr("egenskaper") is List<object> props)
-                        foreach (var e in props) if (e is Dictionary<string, object> d && d.Get("id") is double id && id == 1130) type = d.Get("verdi") as string;
-                    foreach (var line in WktLines(o.Obj("geometri")?.Str("wkt")))
-                        if (line.Count >= 2) roads.TubeRuns.Add(new NvdbTubeRun { Id = (long)(double)o.Get("id"), Type = type, Points = line });
+                        foreach (var e in props)
+                            if (e is Dictionary<string, object> d && d.Get("id") is double id)
+                            {
+                                if (id == 1130) type = d.Get("verdi") as string;
+                                else if (id == 1081) name = d.Get("verdi") as string;
+                                else if (id == 1317 && d.Get("verdi") is double m) length = m;
+                            }
+                    long tunnel = 0;
+                    foreach (var id in NvdbSource.Related(o, "foreldre", 581)) { tunnel = id; break; }
+                    var lines = WktLines(o.Obj("geometri")?.Str("wkt"));
+                    float m1317 = TubeTags.LengthOf(length, lines);
+                    foreach (var line in lines)
+                        if (line.Count >= 2) roads.TubeRuns.Add(new NvdbTubeRun { Id = (long)(double)o.Get("id"), Type = type, Points = line, Name = name, Length = m1317, Tunnel = tunnel });
                 }
             var portals = await Bundle.NvdbObjects(69, bounds);
             if (portals != null)
@@ -200,6 +210,7 @@ namespace Rally.Geo
                         foreach (var q in line) { sx += q.x; sy += q.y; if (!double.IsNaN(q.z) && q.z > -1000 && q.z < 3000) { sz += q.z; nz++; } }
                         roads.TubePortalMids.Add(new Unity.Mathematics.double3(sx / line.Count, sy / line.Count, nz > 0 ? sz / nz : double.NaN));
                     }
+            TubeTags.Apply(roads);
         }
 
         /// <summary>The coordinate lists of a POINT / LINESTRING / MULTILINESTRING WKT (with or without Z; no height: NaN).</summary>

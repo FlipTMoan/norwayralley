@@ -2344,6 +2344,16 @@ remote source in its breaker; test each live service blocked (Chrome `--host-res
 - A bird of 18 cm is about 4 pixels at 15 m: colour alone does not show the season. Put it where it stands out (on snow, on the crown's outside, in a flock on
   the wing), not at a false size.
 
+## 2026-12-23 — tunnels from NVDB
+- A registered portal point (NVDB 69) is not where the road goes into the ground: of 223 points 8 m or more inside an OSM tube, 132 were a tube that starts
+  at OSM's end anyway or the middle of a built portal. Rule: move a mouth only where two registered things agree (the tube's line ends, a portal stands there).
+- One size used for two questions: with a box's own low roof the rule "where does the mountain begin" opened 43 and 53 m of a 130 m lid. Rule: when a constant
+  becomes a per-road value, look at every place that reads it and ask which question it answers there.
+- TUBE_GAP rose from 30 to 55 in Oslo and a first picture "showed no hole". The next picture, taken where the count was densest, did. Rule: when a survey gets
+  worse, dump the triangles at one of its points before calling it noise.
+- Surveys of one build differ from run to run (Kristiansand, tiles without roads at the edge: pits 40 000 to 93 000). Rule: run the baseline twice before comparing.
+- `serve.py` without `--offline` fetches what the mirror lacks. Rule: tests that must not download start it with `--offline --mirror` on a folder of their own.
+
 ## 2026-12-23 — wind: a texture nobody had set, and speed × time
 - Every water was a plane mirror for a month because the shader's ripple map was never assigned (Unity's default "bump" is flat) while its strength was tuned. Rule: when a
   look does not react to its setting, look at the material's textures first; and prefer a global set by code over a slot in an asset.

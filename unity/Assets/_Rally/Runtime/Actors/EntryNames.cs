@@ -15,6 +15,10 @@ namespace Rally.Actors
         /// <summary>A change of area counts once it has held this far (border hysteresis).</summary>
         public const float SettleM = 100f;
 
+        readonly float settleM;
+        /// <param name="settleM">A change counts once it has held this far: <see cref="SettleM"/>; 0 for a tunnel, whose mouths are sharp.</param>
+        public EntryWatch(float settleM = SettleM) { this.settleM = settleM; }
+
         string inside, left, pending;
         bool hasPending;
         double odometer, leftAt = double.NegativeInfinity, pendingSince;
@@ -25,7 +29,7 @@ namespace Rally.Actors
             odometer += metres;
             if (name == inside) { hasPending = false; return null; }
             if (!hasPending || name != pending) { hasPending = true; pending = name; pendingSince = odometer; }
-            if (inside != null && odometer - pendingSince < SettleM) return null;   // leaving an area settles; from nowhere into one: at once
+            if (inside != null && odometer - pendingSince < settleM) return null;   // leaving an area settles; from nowhere into one: at once
             hasPending = false;
             if (inside != null) { left = inside; leftAt = pendingSince; }   // where the car went out
             inside = name;
@@ -37,7 +41,7 @@ namespace Rally.Actors
     /// <summary>
     /// The names shown on the status line on entry (owner 2026-12-21: the protected area's name, "FOKSTUMYRA NATURRESERVAT", and
     /// "place names of major places (suburbs in cities)", "GRÜNERLØKKA", "SANDVIKA"): one <see cref="EntryWatch"/> per kind of
-    /// area, in priority order (the game: town, city district, protected area); entries at the same time are shown in that order,
+    /// area, in priority order (the game: road tunnel, town, city district, protected area); entries at the same time are shown in that order,
     /// each for <see cref="ShowSeconds"/>. The caller looks the names up about once a second (<see cref="Step"/>) and asks every
     /// frame for the next one to show (<see cref="Next"/>).
     /// </summary>
@@ -50,10 +54,11 @@ namespace Rally.Actors
         readonly Queue<string> waiting = new Queue<string>();
         float freeAt = float.NegativeInfinity;
 
-        public EntryNames(int kindCount)
+        /// <param name="sharp">So many of the first kinds have sharp ends (a tunnel): a change counts at once.</param>
+        public EntryNames(int kindCount, int sharp = 0)
         {
             kinds = new EntryWatch[kindCount];
-            for (int i = 0; i < kindCount; i++) kinds[i] = new EntryWatch();
+            for (int i = 0; i < kindCount; i++) kinds[i] = new EntryWatch(i < sharp ? 0f : EntryWatch.SettleM);
         }
 
         /// <summary>The name under the car of each kind (null outside), in priority order, after <paramref name="metres"/> of driving: new entries join the queue.</summary>

@@ -156,12 +156,16 @@ namespace Rally.Gameplay
         }
 
         /// <summary>The car is inside a road tube at its own height (TileWorld.TunnelAt as the car sees it).</summary>
-        bool CarInTube(float3 pos)
+        bool CarInTube(float3 pos) => CarInTube(pos, out _);
+
+        /// <summary>As above, with the OSM way of the tube.</summary>
+        bool CarInTube(float3 pos, out long way)
         {
+            way = 0;
             if (world == null) return false;
             float was = world.ReferenceY;
             world.ReferenceY = pos.y;
-            try { return world.TunnelAt(pos.xz, out _); }
+            try { return world.TunnelWayAt(pos.xz, out way); }
             finally { world.ReferenceY = was; }
         }
     }

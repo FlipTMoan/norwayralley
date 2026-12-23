@@ -66,20 +66,19 @@ namespace Rally.Gameplay
             return out_;
         }
 
-        readonly EntryNames entries = new EntryNames(3);   // town, city district, protected area
+        readonly EntryNames entries = new EntryNames(4, sharp: 1);   // road tunnel, town, city district, protected area
         float nextEntryCheck;
         float2 entryCheckAt;
         bool entryCheckStarted;
 
         /// <summary>
-        /// Once a second: the place, the city district and the protected area under the car (WildlifeAreas.PlaceName /
-        /// DistrictName / ReserveName); each new entry (EntryWatch: once, settled over 100 m, not on a re-entry within 1 km) on the
+        /// Once a second: the road tunnel round the car (TunnelNow: "LÆRDALSTUNNELEN 24.5 KM", owner 2026-12-23), the place, the city
+        /// district and the protected area under it (WildlifeAreas.PlaceName / DistrictName / ReserveName); each new entry (EntryWatch: once, settled over 100 m, not on a re-entry within 1 km) on the
         /// status line for 4 s, town before district before reserve: "LILLEHAMMER", "GRÜNERLØKKA", "FOKSTUMYRA NATURRESERVAT"
-        /// (owner 2026-12-21). Three point-in-polygon tests a second.
+        /// (owner 2026-12-21). Three point-in-polygon tests a second. A name waits while the line shows another message (a penalty, the room's).
         /// </summary>
         void CheckEntries(float3 carPos)
         {
-            if (WildlifeAreas.Data == null) return;
             if (Time.time >= nextEntryCheck)
             {
                 nextEntryCheck = Time.time + 1f;
@@ -87,13 +86,21 @@ namespace Rally.Gameplay
                 if (metres > 500f) metres = 0f;   // a jump (restart, recover, floating-origin rebase) is not driving
                 entryCheckAt = carPos.xz; entryCheckStarted = true;
                 var ll = Proj.ToLatLon(FloatingOrigin.ToUtm(carPos));
-                entries.Step(metres, WildlifeAreas.PlaceName(ll.Lat, ll.Lon), WildlifeAreas.DistrictName(ll.Lat, ll.Lon), WildlifeAreas.ReserveName(ll.Lat, ll.Lon));
+                entries.Step(metres, TunnelNow(carPos), WildlifeAreas.PlaceName(ll.Lat, ll.Lon), WildlifeAreas.DistrictName(ll.Lat, ll.Lon), WildlifeAreas.ReserveName(ll.Lat, ll.Lon));
             }
             if (flow.Phase != Phase.Racing) return;   // the countdown owns the status line: the names wait for the drive
+            if (Time.time < transientUntil) return;
             string show = entries.Next(Time.time);
             if (show == null) return;
             Say(show, EntryNames.ShowSeconds);
             RallyLog.Info($"place: entering {show}");
+        }
+
+        /// <summary>The name and length of the road tunnel the car is in, as NVDB has them (Geo/TubeTags); null outside and in an underpass or a tunnel with no name.</summary>
+        string TunnelNow(float3 carPos)
+        {
+            if (roads == null || !CarInTube(carPos, out long way)) return null;
+            return TubeTags.Sign(roads.TagOf(way, TubeTags.NameTag));
         }
 
         /// <summary>

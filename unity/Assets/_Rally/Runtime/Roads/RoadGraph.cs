@@ -1844,6 +1844,9 @@ namespace Rally.Roads
             return kind != "pedestrian" && kind != "busway";
         }
 
+        /// <summary>A loaded way's tag; null without it.</summary>
+        public string TagOf(long way, string key) => piecesByWay.TryGetValue(way, out var l) && l.Count > 0 ? l[0].Raw?.Tag(key) : null;
+
         /// <summary>IDrivableRoads: a town street (<see cref="IsStreet"/>; a way not loaded is not).</summary>
         public bool StreetWay(long way) => piecesByWay.TryGetValue(way, out var l) && l.Count > 0 && IsStreet(l[0].Raw);
 

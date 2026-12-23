@@ -851,7 +851,7 @@ lookup's first hit wins). Two more layers, `places` (towns, villages, cities) an
 OSM place areas and nodes (class radius cut by Voronoi). Each piece's name is in the header, read by `GameController.PieceNames`
 into `WildlifeMap.SetPieceNames`; `GameController.CheckEntries` looks up the three names once a second and `Actors/EntryNames`
 (an `EntryWatch` per layer: once per entry, 100 m to settle, no repeat within 1 km) puts each new one on the status line for 4 s,
-town, district, reserve in that order. The pure factors live
+road tunnel (2026-12-23, `Geo/TubeTags`; no metres to settle), town, district, reserve in that order. The pure factors live
 in `Rally.Core.NatureReserve` so both the birds (Rally.World, which cannot see Rally.Actors) and the road animals use them.
 
 ```mermaid
@@ -992,6 +992,8 @@ flowchart LR
   SEG --> H[TileWorld.UpdateTunnelHoles → _TunnelA/_TunnelB<br/>TerrainClipmap TunnelClip discards]
   SEG --> Q[TileWorld.TunnelAt / HeightAt<br/>floor while ReferenceY below the roof]
   Q --> CAR[CarController · CameraRig.KeepInTunnel]
+  N[NVDB 67 tubes · 69 portals<br/>of the region's bundle answer] --> TT["Geo/TubeTags.Apply: tags on the tube ways<br/>rally:tunnel name|length (2026-12-23)"]
+  TT -->|TileWorld.TunnelWayAt → RoadGraph.TagOf → EntryNames| HUD[status line]
 ```
 
 ### Unity junctions from shared OSM nodes (2026-11-23; fillets, junction polygons and N302 markings: P2)

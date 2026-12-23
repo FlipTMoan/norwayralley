@@ -64,6 +64,13 @@ Not released.
 - Found on the way: the water had no ripple picture at all, every lake, river and fjord was a flat mirror whatever the settings said; flags
   flickered when a gust came. Rivers now show their current.
 
+## 2026-12-23 — Unity: a tunnel says its name
+
+- Owner: "Does veivesenet have tunnel info? Is this used in getting things right?" and "For tunnels do 1 2 and 3". Driving into a road tunnel of 100 m or
+  more shows its name and length on the status line for 4 seconds, as a nature reserve does: LÆRDALSTUNNELEN 24.5 KM. Once per visit; a ramp tells the
+  main tunnel's length; nothing where Statens vegvesen has no name.
+- Names on the status line (tunnels, places, reserves) wait while another message is there: a penalty, a room's.
+
 ## 2026-12-23 (evening) — Unity: the 25 most common birds that were missing
 
 Released: unity-web 2026-12-23 17:39 UTC (build 35d17d4, with every section below down to the sheep, lynx and foxes; rollback 95d4c2a) and
