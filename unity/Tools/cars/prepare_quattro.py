@@ -45,8 +45,9 @@ def main(src,out):
     win|=shell&(np.abs(c[:,0])<.5)&(c[:,2]<-.99)&(c[:,2]>-1.62)&(c[:,1]>.88)&(fn[:,1]>.25)&(px.sum(1)<600)
     lamp=(np.abs(c[:,0])>.6)&(c[:,1]>.58)&(c[:,1]<.92)&(fn[:,2]<-.5)&(c[:,2]<-1.7)&(px.sum(1)<420)&(np.ptp(px,1)<60); print('windows',win.sum(),'tail lamps',lamp.sum())
     P+=[dict(car,f=car['f'][win],m='glass'),dict(car,f=car['f'][lamp],m='tail')]; car['f']=car['f'][~win&~lamp]
-    P=C.visible(P,[],(0,.6,0),LENGTH); P=C.reduce(P,int(sys.argv[3]) if len(sys.argv)>3 else 33000,lambda p:.02 if p['m']=='glass' else 1. if p['grp']=='car' else .5)
-    P+=C.lining(P,('body',),lambda c:(np.abs(c[:,0])<.78)&(((c[:,1]>.88)&(c[:,2]<.8)&(c[:,2]>-1.02)&(c[:,1]<1.4))|((c[:,1]>.3)&(c[:,2]<.65)&(c[:,2]>-.7)&(np.abs(c[:,0])>.5))),target=5000)
+    P=C.visible(P,[],(0,.6,0),LENGTH); P=C.reduce(P,int(sys.argv[3]) if len(sys.argv)>3 else 36500,lambda p:.02 if p['m']=='glass' else 1. if p['grp']=='car' else .5)
+    P+=C.lining(P,door=([(.07,1.165),(.575,.885)],[(-.425,1.165),(-.395,.885)]),quarter=([(-.60,1.155),(-.53,.885)],[(-.855,1.155),(-.975,.885)]),
+        screen=[(.455,1.165),(.52,1.04),(.585,.9)],rear=[(.45,-1.0),(.49,-1.2),(.52,-1.42)],roof_x=.46,floor=.25,ends=(.77,-.75))
     P+=C.cabin(EYE,.62,.25,.42,.88,-1.0,deep=.35,shell=P); 
     P+=[C.plate(P,.4,True),C.plate(P,.52,False)]
     os.makedirs(out,exist_ok=True); C.write(P,out+'/audi_quattro_s1','Audi Quattro S1 by TonyWony, CC BY 4.0, modified (wheels separated, simplified, sponsor and maker lettering removed; glass, cabin and number plates added)',dict(C.NAMES,body='Paint'))

@@ -83,23 +83,44 @@ def reduce(P,target,weight):
                 d=p['n'][pick[k]]@fn[t]; j=np.argmax(d); c=pick[k][j]; U[t,k]=p['uv'][c]; dd=p['n'][C[k]]@fn[t]; q=np.argmax(np.abs(dd)); N[t,k]=p['n'][C[k][q]]*np.sign(dd[q]) if abs(dd[q])>.6 else fn[t]
         out.append(dict(p,v=w[f].reshape(-1,3),n=N.reshape(-1,3),uv=U.reshape(-1,2),f=np.arange(3*len(f)).reshape(-1,3)))
     return out
-def lining(P,mats,test,m='cabin',depth=.025,target=1500):
-    """the shell's inside: the panels that pass `test`(centroids) once more, a little inwards and facing in (coarser than the outside)"""
-    out=[]
-    Q=[]
-    for p in P:
-        if p['m'] in mats and p['grp']=='car':
-            k=test(p['v'][p['f']].mean(1))
-            if k.any(): Q.append(dict(p,f=p['f'][k],uv=np.zeros_like(p['uv'])))
-    P=reduce(Q,target,lambda p:1.); test=lambda c:np.ones(len(c),bool)
-    for p in P:
-        if p['m'] not in mats or p['grp']!='car': continue
-        c=p['v'][p['f']].mean(1); k=test(c)
-        if not k.any(): continue
-        w,inv=qem.weld(p['v'],1e-3); g=inv[p['f'][k]]; fn,ar=tri_normals(p['v'],p['f'][k]); vn=np.zeros_like(w)
-        for j in range(3): np.add.at(vn,g[:,j],fn*ar[:,None])
-        vn/=np.linalg.norm(vn,axis=1)[:,None]+1e-12; v=(w-vn*depth)[g].reshape(-1,3); out.append(part(v,np.arange(len(v)).reshape(-1,3)[:,::-1],m))
-    return out
+def panel(a,b,k=1,m='cabin'):
+    """a smooth panel between two rows of points, cut k times across, facing the middle of the cabin"""
+    a=np.asarray(a,float); b=np.asarray(b,float); n=len(a); v=np.concatenate([a+(b-a)*t for t in np.linspace(0,1,k+1)]); f=np.array([t for r in range(k) for i in range(n-1) for t in((r*n+i,r*n+i+1,r*n+n+i+1),(r*n+i,r*n+n+i+1,r*n+n+i))])
+    fn,ar=tri_normals(v,f); f=f[ar>1e-8]; fn,ar=tri_normals(v,f); away=((np.array((0,.75,-.1))-v[f].mean(1))*fn).sum(1)<0; f[away]=f[away][:,::-1]; fn[away]*=-1; vn=np.zeros_like(v)
+    for q in range(3): np.add.at(vn,f[:,q],fn*ar[:,None])
+    return part(v,f,m,n=vn/(np.linalg.norm(vn,axis=1)[:,None]+1e-12))
+def along(line,k):
+    """k points spread evenly along a polyline"""
+    line=np.asarray(line,float); d=np.r_[0,np.cumsum(np.linalg.norm(np.diff(line,axis=0),axis=1))]; t=np.linspace(0,d[-1],k); return np.stack([np.interp(t,d,line[:,q]) for q in range(line.shape[1])],1)
+def lining(P,door,quarter,screen,rear,roof_x,floor,ends,gap=.02,k=9):
+    """
+    The shell's inside in panels with straight edges, laid `gap` inside the bodywork. door / quarter: the window openings as (front edge, rear
+    edge), each a (z, y) line from the top down; screen: the windscreen's side as (x, y) from the top down, its first y is the header's; rear: the
+    rear screen's side as (x, z) from the top down; roof_x: half the flat of the roof; ends: (front, rear) of the door panel, z.
+    """
+    up=lambda x,z,g=gap:(x,.8+hit(P,(x,.8,z),(0,1,0))-g,z); ahead=lambda x,y,g=0.:np.array((x,y,hit(P,(x,y,0),(0,0,1))))+g*np.array((0,-.5,-.85)); L=[]
+    side=lambda s,line,g=gap:np.array([(s*(.25+hit(P,(s*.25,y,z),(s,0,0))-g),y,z) for z,y in line])
+    xs=np.linspace(-screen[0][0],screen[0][0],k); head=[ahead(x,screen[0][1],gap) for x in xs]; zr=rear[0][1]; back=[up(x*rear[0][0]/screen[0][0],zr) for x in xs]
+    rows=[head]+[[up(x/screen[0][0]*(roof_x if t<1 else rear[0][0]),head[0][2]+(zr-head[0][2])*t) for x in xs] for t in(.12,.35,.6,.85,1)]
+    for r in rows[1:]:
+        for q in(0,-1): r[q]=(r[q][0],r[q][1]-.028,r[q][2])                                # under the rain gutter
+    L+=[panel(a,b) for a,b in zip(rows,rows[1:])]+[panel(head,[ahead(x,screen[0][1]) for x in xs]),panel(back,[up(x*rear[0][0]/screen[0][0],zr,0) for x in xs])]
+    xs=np.linspace(-screen[-1][0],screen[-1][0],k); base=[ahead(x,screen[-1][1],gap) for x in xs]; L+=[panel(base,[(x,y-.14,z) for x,y,z in base]),panel(base,[ahead(x,screen[-1][1]) for x in xs])]         # from the foot of the windscreen down behind the dashboard
+    zs=np.linspace(ends[0],ends[1],14); carpet=[[(x,max(floor+.012,.7-hit(P,(x,.7,z),(0,-1,0))+.015),z) for z in zs] for x in np.linspace(-.66,.66,9)]; L+=[panel(a,b) for a,b in zip(carpet,carpet[1:])]
+    for s in(-1,1):
+        edges=[along(e,k) for e in(*door,*quarter)]; df,dr,qf,qr=[side(s,e) for e in edges]; pillar=np.array([ahead(s*x,y,gap) for x,y in along(screen,k)]); tail=np.array([up(s*x,z) for x,z in along(rear,k)])
+        L+=[panel(df,pillar,2),panel(pillar,[ahead(s*x,y) for x,y in along(screen,k)]),panel(dr,qf,2),panel(qr,tail,2),panel(tail,[up(s*x,z,0) for x,z in along(rear,k)])]
+        top=np.array([rows[r][-1 if s>0 else 0] for r in range(len(rows))]); line=along([edges[0][0],edges[3][0]],k); L.append(panel(side(s,line),along(top,k),2))          # over the windows
+        for f,r in((0,1),(2,3)):
+            loop=np.concatenate([edges[f],along([edges[f][-1],edges[r][-1]],k)[1:-1],edges[r][::-1],along([edges[r][0],edges[f][0]],k)[1:]]); L.append(panel(side(s,loop),side(s,loop,-.004)))     # the opening's edge, out to the glass
+        belt=edges[0][-1][1]; zs=np.linspace(ends[0],ends[1],14); rows_=[side(s,[(z,y) for z in zs]) for y in np.linspace(belt,floor,8)]; 
+        for a,b in zip(rows_,rows_[1:]):                                             # below the door's middle the wall goes straight down: the sill outside steps out
+            if b[0,1]<.6: b[:,0]=s*np.minimum(abs(b[:,0]),abs(a[:,0]))
+        L+=[panel(a,b) for a,b in zip(rows_,rows_[1:])]+[panel(rows_[-1],[(s*.4,floor,z) for z in zs])]
+        front=np.array([q[1] for q in rows_]); L.append(panel(front,front*(.6,1,1)))                                                                 # the corner to the bulkhead
+        foot=pillar[-1]; L.append(panel(side(s,[(z,belt) for z in np.linspace(edges[0][-1][0],ends[0],k)]),along([foot,foot-(0,.14,0)],k),2))       # and between the pillar's foot and the door
+        zs=np.linspace(ends[1],edges[3][-1][0]-.02,6); L.append(panel(side(s,[(z,belt) for z in zs]),side(s,[(z,belt-.2) for z in zs]),3))
+    return L
 def box(c,s,m,rx=0.,taper=1.):
     """a box (centre, size), turned about x by rx degrees, its top narrowed by taper"""
     q=np.array([[x,y,z] for x in(-1,1) for y in(-1,1) for z in(-1,1)],float)*np.array(s)/2; q[q[:,1]>0]*=[taper,1,taper]; a=np.radians(rx); q=np.stack([q[:,0],q[:,1]*np.cos(a)-q[:,2]*np.sin(a),q[:,1]*np.sin(a)+q[:,2]*np.cos(a)],1)+c
