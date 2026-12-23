@@ -2580,6 +2580,17 @@ screen-wide, one path for WebGPU and WebGL 2.
   (`_TroutRings`, nothing evaluated without one) and draws fish and drops instanced with the boats' material. `TroutMesh`: brown trout in code, ~200 triangles.
 - Checks: `TroutTests`; `-previewWind … -previewTrout` shoots a leap frame by frame. Debug: `&trout=0`, a line in the debug window.
 
+### Names on a click (2026-12-23, `tasks/plan_20261223_sea_mammals_and_names.md`)
+
+- `Core/ClickTap`: a click is a press on the view let go within 0.4 s and 1.5 % (finger 4 %) of the screen's shorter side; a press over a control
+  (`HudController.IsOverUi`) is the control's. One slot per finger, so a finger on GAS does not disturb a tap by another.
+- `Core/AnimalPick`: every animal layer implements `IAnimalNames.Offer(pick)` and offers the animals it draws now, each with a function that says where it is
+  later. Score = pixels outside its outline / reach + metres / 300. Asked on a click only. **A new layer joins in `GameController.AnimalLayers`.**
+- `BirdLayer.Names.cs` poses the birds once more to answer and keeps no list per frame; names from `BirdNames.Of`. `Actors/AnimalNames` has the
+  mammals' names. The trout answers for the fish and its rings.
+- `GameController.AnimalNames.cs`: in sight = drawn ground along the line, `TileWorld.ClearView` for houses, at most 30 m of wood; the label is
+  `HudController.ShowAnimal` (`.animalTag`), 4 s. The log says `animal: NAME, N m away`.
+
 ### The seasons' birds (2026-12-23, `tasks/plan_20261223_seasonal_birds.md`)
 
 - Sixteen species at the end of `BirdSpecies` (own seeded streams, so the older ones' plans do not move) and two models that are never

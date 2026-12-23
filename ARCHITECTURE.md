@@ -824,6 +824,18 @@ flowchart LR
   R[World/WaterRipples 128² texture] --> W
 ```
 
+### Unity names of animals on a click (2026-12-23, `tasks/plan_20261223_sea_mammals_and_names.md`)
+
+```mermaid
+flowchart LR
+  P[mouse or finger press] --> C["Core/ClickTap<br/>short, still, not on a control"]
+  C -->|click| K[Core/AnimalPick]
+  B[BirdLayer] -->|IAnimalNames.Offer| K
+  T[TroutLayer] -->|Offer| K
+  A[Actors/AnimalNames] -->|Offer| K
+  K -->|best score in sight| L["HudController.ShowAnimal<br/>4 s, follows the animal"]
+```
+
 ### Unity birds: crows, pigeons, sparrows, tits, gulls, eagles, kestrels, summer passerines and ducks (2026-12-17)
 
 Scenery only (`Runtime/World/Birds`, `tasks/plan_20261217_birds.md`), apart from the road actors (`Runtime/Actors`): no

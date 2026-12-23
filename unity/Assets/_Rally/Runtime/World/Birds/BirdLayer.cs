@@ -71,7 +71,7 @@ namespace Rally.World
     /// nearest cells first, each species within its own reach. Scenery only: no colliders, no GameObjects. Positions follow from the
     /// cell, the day and the scene clock, so a friends room sees the same birds; the take-offs are each player's own.
     /// </summary>
-    public sealed class BirdLayer : IDisposable
+    public sealed partial class BirdLayer : IDisposable
     {
         public const float PlanRadius = 480f, NearPlanRadius = 350f, Drop = 200f;
         public const int MaxDrawn = 160, NearMaxDrawn = 70;
@@ -744,6 +744,7 @@ namespace Rally.World
             foreach (var l in batches) l.Clear();
             Array.Clear(Stats.Drawn, 0, Stats.Drawn.Length);
             DrawnLast = 0; BatchesLast = 0; EaglesDrawn.Clear();
+            lastEye = cameraWorld; lastSeconds = sceneSeconds; lastTime = time;
             if (!dateSet) return;
             int cap = DrawCap(Near, Share);
             float reachScale = Near ? 0.75f : 1f;
@@ -774,6 +775,7 @@ namespace Rally.World
                             else if (Near && sp == BirdSpecies.LesserBlackBackedGull) { model = BirdSpecies.GreatBlackBackedGull; scale = 0.8f; }
                             else if (Near && sp == BirdSpecies.GlaucousGull) model = BirdSpecies.Gull;
                             Add(model, pose, pos, rot, scale); n++;
+                            if (asked != null) Offer(g, k, pos);
                         }
                     }
                 }
@@ -798,6 +800,7 @@ namespace Rally.World
                     float heading = ang + (w > 0 ? math.PI * 0.5f : -math.PI * 0.5f);
                     var rot = quaternion.Euler(0f, heading, w > 0 ? -math.radians(18f) : math.radians(18f));   // banked into the circle (clockwise from above = a right turn)
                     Add(e.Plan.Species, BirdPose.Glide, pos, rot); n++; EaglesDrawn.Add(pos);
+                    if (asked != null) OfferEagle(e.Plan.Species, pos);
                 }
             }
             DrawnLast = n;

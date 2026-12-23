@@ -222,6 +222,10 @@ namespace Rally.Actors
             skin.sharedMesh = MeshFor(kind, bull, winter, antlers, lod);
         }
 
+        /// <summary>For the name on a click (AnimalNames): whether it is drawn, and the middle of its body.</summary>
+        public bool Drawn => skin != null && skin.enabled;
+        public float3 Middle => (float3)transform.position + new float3(0f, Actor.Spec.Radius + Actor.Height, 0f);
+
         /// <summary>For the editor's pictures: the mesh of one level, whatever the distance.</summary>
         public void ShowLod(int level) { warmed = 2; lod = level; skin.sharedMesh = MeshFor(Actor.Spec.Kind, bull, winter, antlers, level); }
 

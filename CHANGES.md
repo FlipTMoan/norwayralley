@@ -20,6 +20,17 @@ _Updated 2026-12-24 (Unity: a failed route load says so and can be tried again, 
   iPhone still freezes, memory is the first suspect (about 1.06 GB of game memory at the Oslo start); the diagnostics' COPY will tell.
 - Tests: `OsrmTests`, `StartChoiceTests`, `CameraRigTests`.
 
+## 2026-12-23 — Unity: click an animal to see its name
+
+Not released.
+
+- Owner: "the user should be able to click on birds and mammals and see their name". A click or a tap on or near a bird, a mammal by the road or a leaping
+  trout shows its name in Norwegian and English ("Fossekall · White-throated dipper") over it for four seconds, following it. A new click replaces it; a click on nothing does nothing.
+- Birds are a few pixels wide, so the click may miss by 4.5 % of the screen's shorter side, a finger by 11 %. The nearer animal wins unless the
+  click is clearly on the farther one. Animals behind a hill, a house or more than 30 m of wood do not answer.
+- Dragging still turns the camera, and buttons, menus and pedals keep their presses. Only the player who clicks sees the name.
+- Tests: `AnimalPickTests`.
+
 ## 2026-12-23 (late evening) — Unity: 51 more birds, 150 species
 
 Not released.

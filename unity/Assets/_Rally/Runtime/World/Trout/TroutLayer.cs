@@ -13,7 +13,7 @@ namespace Rally.World
     /// the boats' material (instanced, at most a few). Cells within <see cref="Reach"/> m are asked once per slot of the scene's clock; only
     /// the few that have a rise look up the lake.
     /// </summary>
-    public sealed class TroutLayer : IDisposable
+    public sealed class TroutLayer : IDisposable, IAnimalNames
     {
         /// <summary>Rises are looked for this far from the camera; at low QUALITY (the water's reflection off) <see cref="LowReach"/>, without drops.</summary>
         public const float Reach = 150f, LowReach = 90f;
@@ -29,7 +29,7 @@ namespace Rally.World
         readonly Vector4[] rings = new Vector4[MaxRings];
         readonly List<Matrix4x4>[] poses = { new List<Matrix4x4>(4), new List<Matrix4x4>(4), new List<Matrix4x4>(4) };
         readonly List<Matrix4x4> drops = new List<Matrix4x4>(64);
-        double checkedTo = double.NaN, rateUntil = double.NaN;
+        double checkedTo = double.NaN, rateUntil = double.NaN, drawnAt;
         float rate = 1f;
         static readonly int RingsId = Shader.PropertyToID("_TroutRings"), CountId = Shader.PropertyToID("_TroutRingCount");
 
@@ -93,6 +93,7 @@ namespace Rally.World
         public void Draw(float3 eye, double now, bool low, Camera camera = null)
         {
             int n = 0;
+            drawnAt = now;
             foreach (var l in poses) l.Clear();
             drops.Clear();
             foreach (var a in active)
@@ -132,6 +133,28 @@ namespace Rally.World
             if (drops.Count == 0) return;
             if (drop == null) drop = TroutMesh.Drop();
             Graphics.RenderMeshInstanced(rp, drop, 0, drops);
+        }
+
+        /// <summary>A click on a leaping fish or its rings (Core/AnimalPick).</summary>
+        public void Offer(AnimalPick pick)
+        {
+            foreach (var a in active)
+            {
+                if (!(At(a) is float3 at) || !pick.Near(at, 0.8f, out float score)) continue;
+                pick.Take(score, "ørret", "brown trout", at, () => At(a));
+            }
+        }
+
+        /// <summary>Where a rise is now: the fish in the air, then its rings; null before it and once they are gone.</summary>
+        float3? At(Active a)
+        {
+            float t = (float)(drawnAt - a.R.T);
+            if (t < 0f || t > 5.5f) return null;
+            var p = FloatingOrigin.ToWorld(a.R.At, a.Y);
+            if (TroutRules.Pose(a.R, t, out var at, out _, out _)) return p + at;
+            if (!a.R.Leap) return p;
+            math.sincos(a.R.Heading, out float s, out float c);
+            return p + new float3(s, 0, c) * (1.3f * TroutRules.AirTime(a.R));
         }
 
         void AddRing(ref int n, float2 at, float t, float size)

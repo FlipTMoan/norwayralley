@@ -1060,6 +1060,30 @@ namespace Rally.UI
             tag.style.left = x; tag.style.top = y;
         }
 
+        Label animalTag;
+
+        /// <summary>The name of a clicked animal just over it (viewport point 0..1, y up), kept inside the screen; null hides it. Takes no clicks.</summary>
+        public void ShowAnimal(string text, Vector2 at, float alpha)
+        {
+            if (hud == null) return;
+            if (animalTag == null)
+            {
+                if (text == null) return;
+                animalTag = new Label { pickingMode = PickingMode.Ignore };
+                animalTag.AddToClassList("animalTag");
+                hud.Insert(0, animalTag);   // under the buttons and the instruments
+            }
+            float w = hud.layout.width, h = hud.layout.height;
+            bool on = text != null && !menu && !float.IsNaN(w) && at.x > 0f && at.x < 1f && at.y > 0f && at.y < 1f;
+            animalTag.style.display = on ? DisplayStyle.Flex : DisplayStyle.None;
+            if (!on) return;
+            animalTag.text = text;
+            float half = float.IsNaN(animalTag.layout.width) ? 90f : animalTag.layout.width * 0.5f + 4f;
+            animalTag.style.left = Mathf.Clamp(at.x * w, half, Mathf.Max(half, w - half));
+            animalTag.style.top = Mathf.Max((1f - at.y) * h - 16f, 34f);
+            animalTag.style.opacity = alpha;
+        }
+
         public void ShowRace(string place, string gaps, bool table = false)
         {
             if (raceBox == null) return;
