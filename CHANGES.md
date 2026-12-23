@@ -4,6 +4,10 @@ _Updated 2026-12-23 (Unity: cemeteries; a smaller first download, cars as files 
 
 ## 2026-12-23 — Unity: cemeteries with trees, rows of headstones and walks
 
+Released: unity-web 2026-12-23 11:26 UTC (build 95d4c2a, with the two sections below; rollback a154e17). Map data unchanged (manifest.bin md5
+c80583af…). The site is 947 MB of 1000 MB. Checked live on WebGL 2: the E6 in the Ford Ranger and a RACE with three competitors, no console
+errors; Kartverket was asked for two tiles in the race (the start pin lies beside the baked ground), none on the E6. Not checked: a real phone, friends rooms, the look on WebGPU.
+
 - Owner: "Include cemeteries" (built 2026-12-17 after "The graveyard next to 59.93383 10.70085 has no trees and looks strange", Vestre
   gravlund, Oslo). A cemetery was an empty meadow. Now it is mown grass with avenues of lime, maple and birch between the grave fields,
   a row of trees inside the boundary, and rows of low headstones in granite and marble, with snow on their tops in winter; none on a
