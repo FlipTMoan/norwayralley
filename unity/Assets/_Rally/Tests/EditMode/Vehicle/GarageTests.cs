@@ -133,20 +133,23 @@ namespace Rally.Tests.Edit.Vehicle
         }
 
         [Test]
-        public void TheAventadorsTailLampsLightUpAndItIsLightEnoughForThePhones()
+        public void TheNewCarsTailLampsLightUpAndTheyAreLightEnoughForThePhones()
         {
-            var go = Instantiate(CarKind.AventadorSvj, out _);
-            Assert.IsNotNull(go);
-            try
+            foreach (var k in new[] { CarKind.AventadorSvj, CarKind.Renault5, CarKind.QuattroS1, CarKind.Testarossa, CarKind.Stratos })
             {
-                var lamps = go.GetComponent<CarEffects>().BrakeLights;
-                Assert.IsNotNull(lamps, "brake lamps wired");
-                Assert.IsTrue(lamps.sharedMaterials.Any(m => m.IsKeywordEnabled("_EMISSION")), "and able to glow");
-                long tris = go.GetComponentsInChildren<MeshFilter>(true).Sum(f => Enumerable.Range(0, f.sharedMesh.subMeshCount).Sum(s => (long)f.sharedMesh.GetIndexCount(s)) / 3);
-                TestContext.WriteLine($"Aventador SVJ {tris} triangles");
-                Assert.Less(tris, 42000, "triangles, wheels and cabin included");
+                var go = Instantiate(k, out _);
+                Assert.IsNotNull(go, k.ToString());
+                try
+                {
+                    var lamps = go.GetComponent<CarEffects>().BrakeLights;
+                    Assert.IsNotNull(lamps, $"{k} brake lamps wired");
+                    Assert.IsTrue(lamps.sharedMaterials.Any(m => m.IsKeywordEnabled("_EMISSION")), $"{k}: and able to glow");
+                    long tris = go.GetComponentsInChildren<MeshFilter>(true).Sum(f => Enumerable.Range(0, f.sharedMesh.subMeshCount).Sum(s => (long)f.sharedMesh.GetIndexCount(s)) / 3);
+                    TestContext.WriteLine($"{k} {tris} triangles");
+                    Assert.Less(tris, 42000, $"{k} triangles, wheels and cabin included");
+                }
+                finally { Object.DestroyImmediate(go); }
             }
-            finally { Object.DestroyImmediate(go); }
         }
 
         [Test]

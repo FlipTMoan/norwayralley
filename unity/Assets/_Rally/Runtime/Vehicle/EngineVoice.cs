@@ -1,7 +1,7 @@
 namespace Rally.Vehicle
 {
     /// <summary>How the cylinders are laid out and fire: sets the firing angles and the pulse pattern.</summary>
-    public enum EngineLayout : byte { FlatSix, InlineFour, VSixNinety, CrossPlaneV8, VwFlatFour, InlineFiveDiesel, VTwelve }
+    public enum EngineLayout : byte { FlatSix, InlineFour, VSixNinety, CrossPlaneV8, VwFlatFour, InlineFiveDiesel, VTwelve, InlineFive, FlatTwelve, VSixDino }
 
     /// <summary>The turbo's extra sounds: none, a blow-off valve "pssh", the 930's wastegate / surge flutter, a diesel whistle.</summary>
     public enum TurboSound : byte { None, BlowOff, Wastegate, Diesel }
@@ -83,6 +83,14 @@ namespace Rally.Vehicle
         // 60° V12 1-12-4-9-2-11-6-7-3-10-5-8: even firing every 60°, the banks in turn. Each bank is a straight-six on its own pipe (its
         // 3rd order), both together the 6th; one bank a little weaker lets the 3rd through.
         static readonly float[] V12Gain = { 1f, 0.87f, 0.99f, 0.86f, 1.01f, 0.88f, 1f, 0.86f, 0.98f, 0.87f, 1.01f, 0.88f };
+
+        // Flat-twelve (a 180° V12, opposite rods on one pin): even firing every 60°, the banks' long matched headers nearly equal -> smooth.
+        static readonly float[] Flat12Gain = { 1f, 0.95f, 0.99f, 0.94f, 1f, 0.96f, 0.99f, 0.95f, 1f, 0.94f, 0.99f, 0.96f };
+        // Dino 65° V6: the crank pins are offset, so it fires evenly every 120°; one short pipe per bank -> the 1.5-order snarl.
+        static readonly float[] DinoGain = { 1f, 0.8f, 0.98f, 0.82f, 1.02f, 0.79f };
+
+        // The rally five on its short open pipe: the pulses differ more, so the warble is louder than the Ranger's.
+        static readonly float[] OpenFiveGain = { 1f, 0.76f, 0.97f, 0.7f, 0.88f };
 
         public static readonly EngineVoice Porsche = new EngineVoice
         {
@@ -168,6 +176,44 @@ namespace Rally.Vehicle
             Clatter = 0.12f, ClatterHz = 5600f, WhineOrder = 17f, Whine = 0.05f, Jitter = 0.025f, Overrun = 0.7f, Pops = 0.9f, Seed = 770,
         };
 
+        public static readonly EngineVoice Renault5 = new EngineVoice
+        {
+            Kind = CarKind.Renault5, Engine = "1.4 l turbo inline-four behind the seats: buzzy, nothing, then boost; blow-off on lift-off",
+            Layout = EngineLayout.InlineFour, Cylinders = 4, IdleRpm = 950f, RedlineRpm = 6500f,
+            FiringDeg = Even(4), PulseGain = FourGain,
+            BodyHz = 165f, BodyQ = 1.2f, RaspHz = 1500f, RaspQ = 2.0f, Rasp = 0.6f, Intake = 0.15f, IntakeHz = 2000f,
+            Clatter = 0.22f, ClatterHz = 3800f, Jitter = 0.05f, Overrun = 0.45f,
+            Turbo = TurboSound.BlowOff, TurboHz = 1800f, TurboGain = 0.65f, Pops = 0.3f, Seed = 5,
+        };
+
+        public static readonly EngineVoice QuattroS1 = new EngineVoice
+        {
+            Kind = CarKind.QuattroS1, Engine = "2.1 l turbo inline-five on an open pipe: the five's warble, a loud turbo whistle, bangs when the throttle is lifted",
+            Layout = EngineLayout.InlineFive, Cylinders = 5, IdleRpm = 1100f, RedlineRpm = 8000f,
+            FiringDeg = Even(5), PulseGain = OpenFiveGain,
+            BodyHz = 185f, BodyQ = 1.1f, RaspHz = 1200f, RaspQ = 1.4f, Rasp = 0.75f, Intake = 0.2f, IntakeHz = 2300f,
+            Clatter = 0.14f, ClatterHz = 4600f, WhineOrder = 13f, Whine = 0.05f, Jitter = 0.06f, Overrun = 0.85f,
+            Turbo = TurboSound.Wastegate, TurboHz = 2500f, TurboGain = 0.75f, Pops = 0.95f, Seed = 485,
+        };
+
+        public static readonly EngineVoice Testarossa = new EngineVoice
+        {
+            Kind = CarKind.Testarossa, Engine = "4.9 l flat-twelve: deep, round and turbine-smooth",
+            Layout = EngineLayout.FlatTwelve, Cylinders = 12, IdleRpm = 900f, RedlineRpm = 6800f,
+            FiringDeg = Even(12), PulseGain = Flat12Gain,
+            BodyHz = 260f, BodyQ = 0.7f, RaspHz = 900f, RaspQ = 1.0f, Rasp = 0.12f, Intake = 0.2f, IntakeHz = 1100f,
+            Clatter = 0.08f, ClatterHz = 4000f, Jitter = 0.02f, Overrun = 0.25f, Seed = 512,
+        };
+
+        public static readonly EngineVoice Stratos = new EngineVoice
+        {
+            Kind = CarKind.Stratos, Engine = "2.4 l Dino 65° V6 on three twin-choke carburettors: a hard metallic howl over loud intakes",
+            Layout = EngineLayout.VSixDino, Cylinders = 6, IdleRpm = 1000f, RedlineRpm = 8000f,
+            FiringDeg = Even(6), PulseGain = DinoGain,
+            BodyHz = 230f, BodyQ = 1.1f, RaspHz = 1800f, RaspQ = 1.6f, Rasp = 0.62f, Intake = 0.55f, IntakeHz = 2600f,
+            Clatter = 0.2f, ClatterHz = 4800f, Jitter = 0.05f, Overrun = 0.6f, Pops = 0.5f, Seed = 246,
+        };
+
         public static readonly EngineVoice Buggy = new EngineVoice
         {
             Kind = CarKind.Buggy, Engine = "the JS game's Formula Offroad: big cross-plane V8 burble",
@@ -189,6 +235,10 @@ namespace Rally.Vehicle
                 case CarKind.Baja: return Baja;
                 case CarKind.Type736: return Type736;
                 case CarKind.AventadorSvj: return AventadorSvj;
+                case CarKind.Renault5: return Renault5;
+                case CarKind.QuattroS1: return QuattroS1;
+                case CarKind.Testarossa: return Testarossa;
+                case CarKind.Stratos: return Stratos;
                 case CarKind.Buggy: return Buggy;
                 default: return Porsche;
             }

@@ -1,0 +1,9 @@
+Renault 5 Turbo Low Poly by Cosmo (Cosmo_312)
+Licence: CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)
+Source: https://sketchfab.com/3d-models/renault-5-turbo-low-poly-145b026b63194f0d9a729857a5a402ce
+
+Modified for this game by unity/Tools/cars/prepare_renault5.py: scaled, the logo left out, the black windows made glass, a lining,
+a plain cabin, dials and invented number plates of our own added.
+
+Attribution line for CREDITS.md and the start screen:
+Renault 5 Turbo Low Poly by Cosmo (Cosmo_312), CC BY 4.0, modified

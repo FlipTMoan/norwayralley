@@ -17,6 +17,10 @@ Only CC0 or CC BY models go here (the files are public in this repo); see
 | `off-road-4x4-racer-with-4-different-skins/` | Off Road 4X4 racer, Baja Bug (FBX, skin TXTR4) | CC BY 4.0 | Off Road 4X4 racer by duanesmind, CC BY 4.0 |
 | `buggy-type-736/` | Buggy type 736, Skoda 736 beach buggy (FBX, PBR) | CC BY 4.0 | Buggy type 736 by Andre_rmntc, CC BY 4.0 |
 | `lamborghini-aventador-svj/` | Lamborghini Aventador SVJ LowPoly (GLB, 145 k triangles, simplified to an OBJ of 39.5 k by `unity/Tools/cars/simplify_aventador.py`; badges and lettering removed, our own number plate and dials) | CC BY 4.0 | Lamborghini Aventador SVJ LowPoly by Nieve5677, CC BY 4.0, modified |
+| `renault-5-turbo/` | Renault 5 Turbo Low Poly (GLB, 15.7 k triangles; `prepare_renault5.py`: logo out, glass, cabin and plates added) | CC BY 4.0 | Renault 5 Turbo Low Poly by Cosmo (Cosmo_312), CC BY 4.0, modified |
+| `audi-quattro-s1/` | Audi Quattro S1 (GLB, 46.6 k triangles, one mesh; `prepare_quattro.py`: wheels separated, 38.5 k with the cabin, sponsor and maker lettering painted over, cabin added) | CC BY 4.0 | Audi Quattro S1 by TonyWony, CC BY 4.0, modified |
+| `ferrari-testarossa/` | Ferrari Testarossa 84 Low Poly (GLB, 31.2 k triangles; `prepare_testarossa.py`: hidden parts, badges and lettering out, 23 k) | CC BY 4.0 | Ferrari Testarossa 84 Low Poly by kekomag, CC BY 4.0, modified |
+| `lancia-stratos/` | Lancia Stratos HF - Rally - Alitalia Livery (GLB, 115.6 k triangles; `prepare_stratos.py`: wheels separated, 38 k, names and logos painted over) | CC BY 4.0 | Lancia Stratos HF - Rally - Alitalia Livery by James Slater, CC BY 4.0, modified |
 
 Each folder has a `LICENSE.txt` with the same line. Archives (`*.zip`,
 `*.rar`) are gitignored: unpack, commit the model files only.

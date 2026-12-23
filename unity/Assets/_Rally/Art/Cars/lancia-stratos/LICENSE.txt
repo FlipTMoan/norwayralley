@@ -1,0 +1,9 @@
+Lancia Stratos HF - Rally - Alitalia Livery by James Slater
+Licence: CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)
+Source: https://sketchfab.com/3d-models/lancia-stratos-hf-rally-alitalia-livery-76dfbe905346419d817fa03d1e46e547
+
+Modified for this game by unity/Tools/cars/prepare_stratos.py: 115 600 to 38 000 triangles (hidden parts first), wheels separated, airline,
+sponsor, maker, event and driver names painted over, invented number plates of our own added.
+
+Attribution line for CREDITS.md and the start screen:
+Lancia Stratos HF - Rally - Alitalia Livery by James Slater, CC BY 4.0, modified

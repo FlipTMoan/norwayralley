@@ -87,6 +87,13 @@ https://sketchfab.com/3d-models/lamborghini-aventador-svj-lowpoly-8e3c36f5ecab42
 The page says nothing about how it was made. No sign of a game in names or metadata, but part names cut at ten characters suggest it
 once passed through the .3ds format, as shop models often do: take it out if a claim ever comes.
 
+Also since 2026-12-23, prepared by the scripts beside it (all CC BY 4.0, no sign of a game in the files):
+Renault 5 Turbo Low Poly by Cosmo, https://sketchfab.com/3d-models/renault-5-turbo-low-poly-145b026b63194f0d9a729857a5a402ce ;
+Audi Quattro S1 by TonyWony, https://sketchfab.com/3d-models/audi-quattro-s1-402697365eaa41a68a543b71d0e0bfa8 ;
+Ferrari Testarossa 84 Low Poly by kekomag, https://sketchfab.com/3d-models/ferrari-testarossa-84-low-poly-1786b089bfbb40ea9ecd9dc4f4e73127 ;
+Lancia Stratos HF - Rally - Alitalia Livery by James Slater, https://sketchfab.com/3d-models/lancia-stratos-hf-rally-alitalia-livery-76dfbe905346419d817fa03d1e46e547 .
+Not used: Lancia Stratos by Jorma Rysky (unfinished), "1988 Ferrari Testarossa" (non-commercial licence, part names of a commercial game).
+
 ## Import notes
 
 - Put models under `unity/Assets/_Rally/Art/Cars/<name>/` with the licence

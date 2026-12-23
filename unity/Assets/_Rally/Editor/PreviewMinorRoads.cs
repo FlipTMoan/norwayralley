@@ -50,7 +50,7 @@ namespace Rally.Editor
                 per[key] = c + 1; pick.Add(k);
             }
             foreach (var kv in lengthBy) sb.Append(FormattableString.Invariant($"graph class {kv.Key / 2} {(kv.Key % 2 == 1 ? "paved" : "gravel")}: {kv.Value / 1000:0.0} km\n"));
-            var cars = new[] { CarKind.Porsche, CarKind.Carrera, CarKind.Turbo930, CarKind.Volvo240, CarKind.Mv6, CarKind.Ranger, CarKind.Baja, CarKind.Type736, CarKind.AventadorSvj, CarKind.Buggy };
+            var cars = new[] { CarKind.Porsche, CarKind.Carrera, CarKind.Turbo930, CarKind.Volvo240, CarKind.Mv6, CarKind.Ranger, CarKind.Baja, CarKind.Type736, CarKind.AventadorSvj, CarKind.Renault5, CarKind.QuattroS1, CarKind.Testarossa, CarKind.Stratos, CarKind.Buggy };
             var layered = world as ILayeredGround;
             foreach (var k in pick)
             {

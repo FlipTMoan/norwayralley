@@ -27,7 +27,7 @@ namespace Rally.Editor
     /// each) and over a 60 s ScriptedDriver drive: frame time avg / p95, batches, SetPass calls, triangles, tree instances
     /// drawn and GC bytes per frame, written to DIR/bench.txt. <c>-previewDrive SECONDS [-previewDriveKmh K]</c> skips the shots
     /// and only drives (a trace line per second, the car's <c>collision:</c> lines in the log); <c>-previewCar ID</c> picks the car (Garage ids:
-    /// porsche, carrera, turbo930, volvo240, mv6, ranger, baja, type736, aventadorsvj), and a drive saves its last chase frame; <c>-previewExhaust</c> adds
+    /// porsche, carrera, turbo930, volvo240, mv6, ranger, baja, type736, aventadorsvj, renault5, quattros1, testarossa, stratos), and a drive saves its last chase frame; <c>-previewExhaust</c> adds
     /// exhaust shots at idle and under full throttle; <c>-previewMud</c> skips the shots and instead launches the car from rest
     /// off road, on gravel, on asphalt and in shallow water near the start (side and chase frames 0.9 s and 2 m in, wheelspin and mud); <c>-previewRoadDebug</c> also logs the edge fit and water-on-road survey.
     /// <c>-previewTrees</c> adds the nearest birch and mountain birch from 30 m and 100 m, the densest birch stand near the car at eye

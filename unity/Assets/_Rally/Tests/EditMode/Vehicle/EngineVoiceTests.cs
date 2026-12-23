@@ -108,6 +108,9 @@ namespace Rally.Tests.Edit.Vehicle
             Assert.AreEqual(EngineLayout.VSixNinety, EngineVoice.Mv6.Layout);
             Assert.AreEqual(EngineLayout.VwFlatFour, EngineVoice.Baja.Layout);
             Assert.AreEqual(EngineLayout.VTwelve, EngineVoice.AventadorSvj.Layout);
+            Assert.AreEqual(EngineLayout.InlineFive, EngineVoice.QuattroS1.Layout);
+            Assert.AreEqual(EngineLayout.FlatTwelve, EngineVoice.Testarossa.Layout);
+            Assert.AreEqual(EngineLayout.VSixDino, EngineVoice.Stratos.Layout);
         }
 
         [Test]
@@ -144,7 +147,7 @@ namespace Rally.Tests.Edit.Vehicle
         [Test]
         public void TheFiringOrderIsWhatYouHear()
         {
-            foreach (var v in new[] { EngineVoice.Carrera, EngineVoice.Volvo240, EngineVoice.Ranger })
+            foreach (var v in new[] { EngineVoice.Carrera, EngineVoice.Volvo240, EngineVoice.Ranger, EngineVoice.Renault5, EngineVoice.QuattroS1, EngineVoice.Testarossa, EngineVoice.Stratos })
             {
                 var layers = EngineSynth.BakeAll(v);
                 const float rpm = 3000f;
@@ -171,6 +174,21 @@ namespace Rally.Tests.Edit.Vehicle
                 foreach (var o in new[] { 0.5f, 1f, 1.5f, 2f, 3f, 4.5f, 9f, 12f, 18f }) Assert.Less(Dft(x, o * turn), sixth, $"order {o} at {rpm}");
                 foreach (var o in new[] { 0.5f, 1.5f, 2f, 4.5f }) Assert.Less(Dft(x, o * turn), third, $"the banks' third order over order {o} at {rpm}");
             }
+        }
+
+        /// <summary>Two twelves, one firing order: the flat-twelve has to stay deep and round where the Lamborghini screams.</summary>
+        [Test]
+        public void TheFlatTwelveIsRounderThanTheV12()
+        {
+            float Centroid(EngineVoice v)
+            {
+                float rpm = v.RedlineRpm * 0.9f, turn = rpm / 60f; double e = 0, ef = 0;
+                var x = EngineSynth.RenderSweep(v, EngineSynth.BakeAll(v), rpm, rpm, 1f, 1f, false);
+                for (int o = 1; o * turn < 6000f; o++) { double a = Dft(x, o * turn); e += a * a; ef += a * a * o * turn; }
+                return (float)(ef / e);
+            }
+            float flat = Centroid(EngineVoice.Testarossa), vee = Centroid(EngineVoice.AventadorSvj);
+            Assert.Less(flat, vee * 0.7f, $"Testarossa {flat:F0} Hz, Aventador {vee:F0} Hz");
         }
 
         [Test]

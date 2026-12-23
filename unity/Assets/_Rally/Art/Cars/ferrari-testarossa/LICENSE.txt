@@ -1,0 +1,9 @@
+Ferrari Testarossa 84 Low Poly by kekomag
+Licence: CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)
+Source: https://sketchfab.com/3d-models/ferrari-testarossa-84-low-poly-1786b089bfbb40ea9ecd9dc4f4e73127
+
+Modified for this game by unity/Tools/cars/prepare_testarossa.py: hidden parts removed (31 200 to 23 400 triangles), badges and lettering left
+out, dials and invented number plates of our own added. (The file names the same account as kekis69.)
+
+Attribution line for CREDITS.md and the start screen:
+Ferrari Testarossa 84 Low Poly by kekomag, CC BY 4.0, modified

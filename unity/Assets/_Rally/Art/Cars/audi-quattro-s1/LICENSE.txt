@@ -1,0 +1,9 @@
+Audi Quattro S1 by TonyWony
+Licence: CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)
+Source: https://sketchfab.com/3d-models/audi-quattro-s1-402697365eaa41a68a543b71d0e0bfa8
+
+Modified for this game by unity/Tools/cars/prepare_quattro.py: 46 600 to 38 500 triangles (cabin included), wheels separated, sponsor and maker lettering
+painted over and the rings left out, the black windows made glass, a plain cabin, dials and invented number plates of our own added.
+
+Attribution line for CREDITS.md and the start screen:
+Audi Quattro S1 by TonyWony, CC BY 4.0, modified

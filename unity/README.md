@@ -686,11 +686,15 @@ ROUTE, a saved or tourist route, a room's stage) does, and the car, tyres, time 
 | Baja Bug | 236 | 850 | RWD | 5 | the buggy: 0.77 m tyres, long travel, 100 km/h off road | duanesmind ("Off Road 4X4 racer") |
 | Buggy Type 736 | 94 | 700 | RWD | 4 | Skoda 736 beach buggy: small and slow, 125 km/h | Andre_rmntc |
 | Aventador SVJ | 1200 | 1700 | 4WD | 7 | V12, 350 km/h, quickest on asphalt; low and stiff: poor on gravel, 30 km/h off road | Nieve5677 (simplified) |
+| Renault 5 Turbo | 249 | 970 | RWD | 5 | mid-engined, short, turbo lag 1.4 s | Cosmo (cabin added) |
+| Audi Quattro S1 | 748 | 1090 | 4WD | 5 | Group B five-cylinder, turbo lag 0.9 s, planted on gravel | TonyWony (simplified, cabin added) |
+| Ferrari Testarossa | 607 | 1500 | RWD | 5 | flat-twelve, 290 km/h, low: 40 km/h off road | kekomag (simplified) |
+| Lancia Stratos HF | 436 | 980 | RWD | 5 | Dino V6, very short wheelbase, quick to turn | James Slater (simplified) |
 
-Top speed on flat asphalt is the real car's (`CarSpec.TopSpeed`: 225 / 245 / 260 / 195 / 210 / 175 / 160 / 125 / 350 km/h):
+Top speed on flat asphalt is the real car's (`CarSpec.TopSpeed`: 225 / 245 / 260 / 195 / 210 / 175 / 160 / 125 / 350 / 200 / 220 / 290 / 230 km/h):
 `CarSpec.Aero` scales the air drag per car so full power balances it there (car.js's one drag for every car held the
 911 to ~175 km/h). Off the road each car has its own limit (`CarSpec.OffroadMax`: 911s 45–50 km/h as in car.js, Volvo
-50, MV6 75, 736 70, Ranger 90, Baja Bug 100, Aventador 30). Gravel roads and tracks are limited to 120 km/h (`CarSim.GravelMaxSpeed`:
+50, MV6 75, 736 70, Ranger 90, Baja Bug 100, Aventador 30, Renault 50, Quattro 75, Testarossa 40, Stratos 60). Gravel roads and tracks are limited to 120 km/h (`CarSim.GravelMaxSpeed`:
 no drive above it, a faster car is eased back; asphalt is limited only by the car). A car counts as on the road while a
 wheel is on any drawn road (carriageway + shoulder + half the track from the centre line), not only within the one-lane
 stage line (see CHANGES: the 50 km/h bug, and the minor-road slowdown of 2026-11-20). `PreviewShots -previewMinor` drives
@@ -805,6 +809,10 @@ layout its character, and fixed formants per car (exhaust body and rasp, intake,
 | Baja Bug | VW air-cooled flat-four on short pipes: uneven "putt", valve clatter, fan whine | 850–6 000 | 28 / 133 | |
 | Buggy Type 736 | Skoda 1000 MB rear inline-four, 1 litre: thin and busy | 850–5 500 | 28 / 133 | |
 | Aventador SVJ | 6.5 l 60° V12, even firing every 60°: clean scream (6th order over the banks' 3rd), metallic rasp, intake howl | 900–8 700 | 90 / 400 | crackle on lift-off high in the revs, faint gear whine |
+| Renault 5 Turbo | 1.4 l turbo inline-four, buzzy | 950–6 500 | 32 / 133 | turbo whistle, blow-off "pssh", a few pops |
+| Audi Quattro S1 | 2.1 l turbo inline-five, open pipe: warble (each pulse a little different) | 1 100–8 000 | 46 / 167 | loud turbo whistle, wastegate flutter, bangs on lift-off |
+| Ferrari Testarossa | 4.9 l flat-twelve, even firing: deep, round, smooth | 900–6 800 | 90 / 400 | |
+| Lancia Stratos HF | 2.4 l Dino 65° V6, even firing (offset pins), three carburettors: metallic howl, loud intake | 1 000–8 000 | 50 / 200 | pops on lift-off |
 | Formula Offroad (JS buggy) | cross-plane V8 burble | 800–7 000 | 53 / 267 | a few pops |
 
 How it plays in the web player (no runtime filters there): when a car is spawned, 4 rpm points (idle to 0.9 × redline)

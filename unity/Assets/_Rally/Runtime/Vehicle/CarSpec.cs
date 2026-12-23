@@ -5,7 +5,7 @@ using Unity.Mathematics;
 namespace Rally.Vehicle
 {
     /// <summary>The garage. Values are stored nowhere but appended only, so old numbers keep their meaning.</summary>
-    public enum CarKind : byte { Porsche, Buggy, Carrera, Turbo930, Volvo240, Ranger, Mv6, Baja, Type736, AventadorSvj }
+    public enum CarKind : byte { Porsche, Buggy, Carrera, Turbo930, Volvo240, Ranger, Mv6, Baja, Type736, AventadorSvj, Renault5, QuattroS1, Testarossa, Stratos }
 
     /// <summary>Which wheels are driven: what the start screen says; the traction share itself is <see cref="CarSpec.DriveLoad"/>.</summary>
     public enum DriveType : byte { Rear, All }
@@ -219,6 +219,10 @@ namespace Rally.Vehicle
                 case CarKind.Baja: return Baja;
                 case CarKind.Type736: return Type736;
                 case CarKind.AventadorSvj: return AventadorSvj;
+                case CarKind.Renault5: return Renault5;
+                case CarKind.QuattroS1: return QuattroS1;
+                case CarKind.Testarossa: return Testarossa;
+                case CarKind.Stratos: return Stratos;
                 default: return Porsche;
             }
         }
@@ -339,6 +343,67 @@ namespace Rally.Vehicle
             GripAsphalt = 1.06f, GripGravel = 0.85f, GripOffroad = 0.7f, TopSpeed = 350f, OffroadMax = 30f / 3.6f, Spin = 1.00f, MaxClimb = 25f, Planted = Planted.None,
             Drive = DriveType.All, Body = new float3(2.1f, 1.04f, 4.94f), BodyZ = 0.29f,
             Eye = new float3(-0.49f, 0.95f, 0.33f), Shadow = new float2(3.0f, 5.2f), Paint = 0xf0b020,
+        });
+
+        /// <summary>
+        /// Renault 5 Turbo (1980): 1.4 l turbo four behind the seats, 160 PS, 970 kg, rear drive, five gears (53/90/128/166/208 km/h at
+        /// 6 500 rpm), a big turbo that comes late and then all at once.
+        /// </summary>
+        public static readonly CarSpec Renault5 = WithAero(new CarSpec
+        {
+            Key = CarKind.Renault5, Mass = 970f, Wheelbase = 2.445f, Track = 1.36f, WheelRadius = 0.283f, FrontAxle = 1.271f,
+            TravelDown = 0.15f, TravelUp = 0.2f, SpringK = 180f, SpringD = 14f, Jump = 4.0f,
+            Gears = GearList(-3.4f, 3.4f, 2.0f, 1.4f, 1.08f, 0.86f), FinalDrive = 3.87f, Idle = 950f, Redline = 6500f,
+            Torque = 520f, Power = 186000f, Upshift = 6200f, Downshift = 3500f, DriveLoad = 0.62f,
+            GripAsphalt = 1.02f, GripGravel = 1.05f, GripOffroad = 0.95f, TopSpeed = 200f, OffroadMax = 50f / 3.6f, Spin = 1.00f, MaxClimb = 32f, Planted = Planted.None,
+            Drive = DriveType.Rear, TurboLag = 1.4f, Body = new float3(1.72f, 1.22f, 3.66f), BodyZ = 0.035f,
+            Eye = new float3(-0.34f, 1.07f, -0.13f), Shadow = new float2(2.7f, 4.1f), Paint = 0xc81818,
+        });
+
+        /// <summary>
+        /// Audi Sport quattro S1 (1985, Group B): 2.1 l turbo inline-five, about 480 PS, 1 090 kg, four-wheel drive, five short gears
+        /// (67/106/146/187/233 km/h at 8 000 rpm).
+        /// </summary>
+        public static readonly CarSpec QuattroS1 = WithAero(new CarSpec
+        {
+            Key = CarKind.QuattroS1, Mass = 1090f, Wheelbase = 2.228f, Track = 1.393f, WheelRadius = 0.302f, FrontAxle = 1.13f,
+            TravelDown = 0.18f, TravelUp = 0.25f, SpringK = 170f, SpringD = 14f, Jump = 4.2f,
+            Gears = GearList(-3.5f, 3.5f, 2.2f, 1.6f, 1.25f, 1.0f), FinalDrive = 3.9f, Idle = 1100f, Redline = 8000f,
+            Torque = 1150f, Power = 558000f, Upshift = 7600f, Downshift = 4500f, DriveLoad = 1.0f,
+            GripAsphalt = 1f, GripGravel = 1.12f, GripOffroad = 1.1f, TopSpeed = 220f, OffroadMax = 75f / 3.6f, Spin = 0.85f, MaxClimb = 45f,
+            Planted = new Planted { Has = true, Lateral = 1.1f, Kick = 0.6f, Loose = 0.8f, Wander = 0.7f, Yaw = 0.95f, Response = 1.1f },
+            Drive = DriveType.All, TurboLag = 0.9f, Body = new float3(1.75f, 1.25f, 4.24f), BodyZ = 0f,
+            Eye = new float3(-0.35f, 1.05f, -0.22f), Shadow = new float2(2.7f, 4.6f), Paint = 0xf0f0ec,
+        });
+
+        /// <summary>
+        /// Ferrari Testarossa (1984): 4.9 l flat-twelve behind the seats, 390 PS, about 1 500 kg, rear drive, five long gears
+        /// (80/125/170/226/300 km/h at 6 800 rpm); low, so 40 km/h off the road.
+        /// </summary>
+        public static readonly CarSpec Testarossa = WithAero(new CarSpec
+        {
+            Key = CarKind.Testarossa, Mass = 1500f, Wheelbase = 2.507f, Track = 1.604f, WheelRadius = 0.296f, FrontAxle = 1.379f,
+            TravelDown = 0.11f, TravelUp = 0.14f, SpringK = 205f, SpringD = 16f, Jump = 3.7f,
+            Gears = GearList(-2.96f, 2.96f, 1.9f, 1.39f, 1.05f, 0.79f), FinalDrive = 3.2f, Idle = 900f, Redline = 6800f,
+            Torque = 1130f, Power = 453000f, Upshift = 6500f, Downshift = 3700f, DriveLoad = 0.62f,
+            GripAsphalt = 1.05f, GripGravel = 0.92f, GripOffroad = 0.8f, TopSpeed = 290f, OffroadMax = 40f / 3.6f, Spin = 1.00f, MaxClimb = 28f, Planted = Planted.None,
+            Drive = DriveType.Rear, Body = new float3(1.95f, 1.03f, 4.485f), BodyZ = 0.25f,
+            Eye = new float3(-0.43f, 0.94f, 0.13f), Shadow = new float2(2.9f, 4.9f), Paint = 0xc81414,
+        });
+
+        /// <summary>
+        /// Lancia Stratos HF in rally trim (1977): 2.4 l Dino V6 behind the seats, about 280 PS, 980 kg, rear drive, five close gears
+        /// (70/107/145/187/236 km/h at 8 000 rpm); the shortest wheelbase but the MV6's, so it turns in at once.
+        /// </summary>
+        public static readonly CarSpec Stratos = WithAero(new CarSpec
+        {
+            Key = CarKind.Stratos, Mass = 980f, Wheelbase = 2.116f, Track = 1.474f, WheelRadius = 0.298f, FrontAxle = 1.164f,
+            TravelDown = 0.16f, TravelUp = 0.22f, SpringK = 175f, SpringD = 14f, Jump = 4.1f,
+            Gears = GearList(-3.2f, 3.2f, 2.1f, 1.55f, 1.2f, 0.95f), FinalDrive = 4.0f, Idle = 1000f, Redline = 8000f,
+            Torque = 700f, Power = 325000f, Upshift = 7700f, Downshift = 4600f, DriveLoad = 0.64f,
+            GripAsphalt = 1.02f, GripGravel = 1.1f, GripOffroad = 1f, TopSpeed = 230f, OffroadMax = 60f / 3.6f, Spin = 0.95f, MaxClimb = 34f, Planted = Planted.None,
+            Drive = DriveType.Rear, Body = new float3(1.81f, 1.1f, 3.71f), BodyZ = 0.146f,
+            Eye = new float3(-0.33f, 0.93f, 0.096f), Shadow = new float2(2.8f, 4.1f), Paint = 0xf0f0f0,
         });
     }
 }

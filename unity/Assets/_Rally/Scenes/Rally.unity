@@ -208,6 +208,10 @@ MonoBehaviour:
   - {fileID: 6991031635662600091, guid: 78c90dd7e28146a99bf8129a642c944b, type: 3}
   - {fileID: 2122518026193580394, guid: a479c9240d541eb42a3ddbd5aba6fe9a, type: 3}
   - {fileID: 733712640708926554, guid: 1def3b17d27e0e41c95f21fc46e5d92f, type: 3}
+  - {fileID: 8375469278286157806, guid: f49bf08de24f99082ad3fde3889ab657, type: 3}
+  - {fileID: 1784429323199897717, guid: 7667620f4def44ba18334e675480f186, type: 3}
+  - {fileID: 6702536926584763447, guid: 01be60c73d4de532c97a88797dca1f44, type: 3}
+  - {fileID: 9076039533746816150, guid: 75a57e83e13007a30b067f19e7523563, type: 3}
   TarmacMaterial: {fileID: 2100000, guid: 071ef06444af8925988a21102d79902c, type: 2}
   GravelMaterial: {fileID: 2100000, guid: cd24da5164fa0460da8ed1ac150788ce, type: 2}
   MainCamera: {fileID: 1782157438}
@@ -282,6 +286,14 @@ MonoBehaviour:
     Prefab: {fileID: 2122518026193580394, guid: a479c9240d541eb42a3ddbd5aba6fe9a, type: 3}
   - Kind: aventadorsvj
     Prefab: {fileID: 733712640708926554, guid: 1def3b17d27e0e41c95f21fc46e5d92f, type: 3}
+  - Kind: renault5
+    Prefab: {fileID: 8375469278286157806, guid: f49bf08de24f99082ad3fde3889ab657, type: 3}
+  - Kind: quattros1
+    Prefab: {fileID: 1784429323199897717, guid: 7667620f4def44ba18334e675480f186, type: 3}
+  - Kind: testarossa
+    Prefab: {fileID: 6702536926584763447, guid: 01be60c73d4de532c97a88797dca1f44, type: 3}
+  - Kind: stratos
+    Prefab: {fileID: 9076039533746816150, guid: 75a57e83e13007a30b067f19e7523563, type: 3}
   - Kind: buggy
     Prefab: {fileID: 6991031635662600091, guid: 78c90dd7e28146a99bf8129a642c944b, type: 3}
   StaleSeconds: 5

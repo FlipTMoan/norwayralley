@@ -27,11 +27,16 @@ namespace Rally.Vehicle
             new CarInfo { Kind = CarKind.Baja, Id = "baja", Name = "Baja Bug", Credit = "Off Road 4X4 racer by duanesmind, CC BY 4.0" },
             new CarInfo { Kind = CarKind.Type736, Id = "type736", Name = "Buggy Type 736", Credit = "Buggy type 736 by Andre_rmntc, CC BY 4.0" },
             new CarInfo { Kind = CarKind.AventadorSvj, Id = "aventadorsvj", Name = "Aventador SVJ", Credit = "Lamborghini Aventador SVJ LowPoly by Nieve5677, CC BY 4.0, modified (simplified, badges removed)" },
+            new CarInfo { Kind = CarKind.Renault5, Id = "renault5", Name = "Renault 5 Turbo", Credit = "Renault 5 Turbo Low Poly by Cosmo (Cosmo_312), CC BY 4.0, modified (logo removed, cabin added)" },
+            new CarInfo { Kind = CarKind.QuattroS1, Id = "quattros1", Name = "Audi Quattro S1", Credit = "Audi Quattro S1 by TonyWony, CC BY 4.0, modified (simplified, lettering removed, cabin added)" },
+            new CarInfo { Kind = CarKind.Testarossa, Id = "testarossa", Name = "Ferrari Testarossa", Credit = "Ferrari Testarossa 84 Low Poly by kekomag, CC BY 4.0, modified (simplified, badges removed)" },
+            new CarInfo { Kind = CarKind.Stratos, Id = "stratos", Name = "Lancia Stratos HF", Credit = "Lancia Stratos HF - Rally - Alitalia Livery by James Slater, CC BY 4.0, modified (simplified, names removed)" },
             new CarInfo { Kind = CarKind.Buggy, Id = "buggy", Name = "Formula Offroad", Credit = "" },   // the JS game's buggy: physics only, no model
         };
 
         /// <summary>Chooser order (the JS-only Formula Offroad is not offered).</summary>
-        public static readonly CarKind[] Choosable = { CarKind.Porsche, CarKind.Carrera, CarKind.Turbo930, CarKind.Volvo240, CarKind.Mv6, CarKind.Ranger, CarKind.Baja, CarKind.Type736, CarKind.AventadorSvj };
+        public static readonly CarKind[] Choosable = { CarKind.Porsche, CarKind.Carrera, CarKind.Turbo930, CarKind.Volvo240, CarKind.Mv6, CarKind.Ranger, CarKind.Baja, CarKind.Type736, CarKind.AventadorSvj,
+            CarKind.Renault5, CarKind.QuattroS1, CarKind.Testarossa, CarKind.Stratos };
 
         public static CarInfo Info(CarKind kind)
         {

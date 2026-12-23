@@ -550,8 +550,9 @@ does not read the pre-baked map data bundle (the Unity version does; owner 2026-
 - Car models in the Unity build (Sketchfab, CC BY 4.0): Porsche 911 by WoTiger (Philipp Busse); Porsche 911 3.2 Carrera
   Coupe by cepela; Porsche 911 (930) Turbo 1975 by Lexyc16, improved by Wolf Hal (WolfGames36); Volvo 240 styled sedan by
   Libau Media; Placeholder MV6 '83 by Daniel Zhabotinsky; Ford Ranger Offroad by CursedCrown; Off Road 4X4 racer (Baja Bug)
-  by duanesmind; Buggy type 736 by Andre_rmntc; Lamborghini Aventador SVJ LowPoly by Nieve5677 (simplified,
-  badges removed) (all scaled, re-rigged, recoloured).
+  by duanesmind; Buggy type 736 by Andre_rmntc; Lamborghini Aventador SVJ LowPoly by Nieve5677; Renault 5 Turbo Low
+  Poly by Cosmo (Cosmo_312); Audi Quattro S1 by TonyWony; Ferrari Testarossa 84 Low Poly by kekomag; Lancia Stratos HF - Rally -
+  Alitalia Livery by James Slater (the last five simplified, badges, names and sponsors removed) (all scaled, re-rigged, recoloured).
 - Loading-screen engine sound (Unity build): two excerpts of "Porsche 911 GT2 - engine and exhaust sound" by
   **timur_kiev_carspotter**, Wikimedia Commons, CC BY 3.0 (cut, mono, normalised; `unity/Assets/WebGLTemplates/Rally/engine-sound-credits.txt`).
 - Stave churches (Unity game, `unity/Assets/_Rally/Runtime/World/StaveChurchTable.cs`): measurements and descriptions from

@@ -56,6 +56,16 @@ namespace Rally.Editor
         static string Folder(CarKind k) => $"{SettingsDir}/{k}";
         public static string PrefabPath(CarKind k) => k == CarKind.Porsche ? PorschePrefab : $"{PrefabsDir}/Car_{k}.prefab";
 
+        static readonly string[] FourWheels = { "Wheel_FL", "Wheel_FR", "Wheel_RL", "Wheel_RR" };
+        /// <summary>What the cars made by unity/Tools/cars share; a car adds its own colours.</summary>
+        static readonly Dictionary<string, (Color, float, float)> Common = new Dictionary<string, (Color, float, float)>
+        {
+            { "glass", (new Color(0.02f, 0.025f, 0.03f, 0.35f), 0f, 0.9f) }, { "gloss", (new Color(0.02f, 0.02f, 0.022f), 0f, 0.6f) }, { "trim", (new Color(0.035f, 0.035f, 0.038f), 0f, 0.3f) },
+            { "metal", (new Color(0.62f, 0.62f, 0.64f), 0.5f, 0.6f) }, { "tyre", (new Color(0.04f, 0.04f, 0.042f), 0f, 0.15f) }, { "tail", (new Color(0.55f, 0.02f, 0.02f), 0f, 0.7f) },
+            { "amber", (new Color(0.95f, 0.4f, 0.03f), 0f, 0.6f) }, { "lamp", (new Color(0.95f, 0.9f, 0.65f), 0f, 0.8f) }, { "foglamp", (new Color(0.9f, 0.9f, 0.86f), 0f, 0.8f) },
+            { "print", (Color.white, 0f, 0.3f) }, { "cabin", (new Color(0.07f, 0.07f, 0.075f), 0f, 0.2f) }, { "cabin2", (new Color(0.3f, 0.23f, 0.16f), 0f, 0.25f) },
+        };
+
         static readonly Model[] Models =
         {
             new Model
@@ -145,10 +155,44 @@ namespace Rally.Editor
                     { "cabin", (new Color(0.09f, 0.09f, 0.095f), 0f, 0.2f) }, { "cabin2", (new Color(0.2f, 0.17f, 0.15f), 0f, 0.25f) },
                 }),
             },
+            // Renault 5 Turbo by Cosmo (tools: prepare_renault5.py; its windows were black, the cabin is ours).
+            new Model
+            {
+                Kind = CarKind.Renault5, Fbx = Art + "renault-5-turbo/source/renault_5_turbo.obj", Length = 3.66f, Yaw = 0f, Wheels = FourWheels,
+                Body = r => r.name == "Paint", Pipes = new[] { new Vector3(-0.43f, 0.24f, -1.75f) },
+                Textures = m => Paint(m, Art + "renault-5-turbo/textures/", new Dictionary<string, (Color, float, float)>(Common)
+                {
+                    { "shell", (new Color(0.78f, 0.03f, 0.03f), 0f, 0.65f) }, { "bumper", (new Color(0.42f, 0.05f, 0.035f), 0f, 0.35f) }, { "rim", (new Color(0.8f, 0.8f, 0.82f), 0.3f, 0.6f) },
+                }),
+            },
+            // Audi Quattro S1 by TonyWony (prepare_quattro.py: wheels taken off the one mesh, lettering painted over, our cabin).
+            new Model
+            {
+                Kind = CarKind.QuattroS1, Fbx = Art + "audi-quattro-s1/source/audi_quattro_s1.obj", Length = 4.24f, Yaw = 0f, Wheels = FourWheels,
+                Body = r => r.name == "Paint", Pipes = new[] { new Vector3(-0.32f, 0.22f, -1.95f) },
+                Textures = m => Paint(m, Art + "audi-quattro-s1/textures/", new Dictionary<string, (Color, float, float)>(Common) { { "body", (Color.white, 0f, 0.5f) } }),
+            },
+            // Ferrari Testarossa by kekomag (prepare_testarossa.py).
+            new Model
+            {
+                Kind = CarKind.Testarossa, Fbx = Art + "ferrari-testarossa/source/testarossa.obj", Length = 4.485f, Yaw = 0f, Wheels = FourWheels,
+                Body = r => r.name == "Paint", Pipes = new[] { new Vector3(-0.55f, 0.28f, -1.95f), new Vector3(0.55f, 0.28f, -1.95f) },
+                Textures = m => Paint(m, Art + "ferrari-testarossa/textures/", new Dictionary<string, (Color, float, float)>(Common)
+                {
+                    { "paint", (new Color(0.72f, 0.02f, 0.02f), 0f, 0.75f) }, { "rim", (new Color(0.62f, 0.62f, 0.64f), 0.5f, 0.55f) },
+                }),
+            },
+            // Lancia Stratos by James Slater (prepare_stratos.py: wheels taken off, names painted over).
+            new Model
+            {
+                Kind = CarKind.Stratos, Fbx = Art + "lancia-stratos/source/lancia_stratos.obj", Length = 3.71f, Yaw = 0f, Wheels = FourWheels,
+                Body = r => r.name == "Paint", Pipes = new[] { new Vector3(-0.42f, 0.26f, -1.55f), new Vector3(0.42f, 0.26f, -1.55f) },
+                Textures = m => Paint(m, Art + "lancia-stratos/textures/", new Dictionary<string, (Color, float, float)>(Common) { { "body", (Color.white, 0f, 0.6f) }, { "mech", (Color.white, 0f, 0.3f) } }),
+            },
         };
 
         /// <summary>
-        /// The colours of a model made for the garage by unity/Tools/cars (no textures but print.png: number plate and dials):
+        /// The colours of a model made for the garage by unity/Tools/cars (one picture per textured material: print.png is the number plate and dials):
         /// (colour, metallic, smoothness, alpha) by material name. Thin parts are drawn from both sides, tail lamps can light up.
         /// </summary>
         static void Paint(Material m, string dir, Dictionary<string, (Color c, float metal, float smooth)> looks)
@@ -157,7 +201,8 @@ namespace Rally.Editor
             m.SetColor("_BaseColor", c); m.SetFloat("_Metallic", metal); m.SetFloat("_Smoothness", smooth);
             if (c.a < 1f) Transparent(m, c.a);
             else if (m.name != "paint") m.SetFloat("_Cull", (float)CullMode.Off);
-            if (m.name == "print") m.SetTexture("_BaseMap", AssetDatabase.LoadAssetAtPath<Texture2D>(dir + "print.png"));
+            var tex = AssetDatabase.LoadAssetAtPath<Texture2D>(dir + m.name + ".png");   // print, and the liveries: body, mech
+            if (tex != null) m.SetTexture("_BaseMap", tex);
             if (m.name == "tail") { m.EnableKeyword("_EMISSION"); m.SetColor("_EmissionColor", Color.black); m.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeEmissive; }
         }
 
