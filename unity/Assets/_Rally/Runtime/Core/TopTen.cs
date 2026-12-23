@@ -53,7 +53,7 @@ namespace Rally.Core
         {
             if (name == null) return null;
             var sb = new System.Text.StringBuilder();
-            foreach (char c in name.Trim()) if (!char.IsControl(c)) sb.Append(c);
+            foreach (char c in name.Trim()) if (!char.IsControl(c) && c != '<' && c != '>') sb.Append(c);   // no tags: labels read them
             string s = sb.ToString().Trim();
             if (s.Length > MaxName) s = s.Substring(0, MaxName).TrimEnd();
             return s.Length > 0 ? s : null;

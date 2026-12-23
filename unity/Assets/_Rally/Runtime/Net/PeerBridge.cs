@@ -20,6 +20,8 @@ namespace Rally.Net
         public string Local, Remote;   // 'path': selected candidate addresses
         public Dictionary<string, object> Metadata;
         public Dictionary<string, object> Msg;
+        /// <summary>'data': the message's length as JSON; one over MessageCheck.MaxBytesLong comes without <see cref="Msg"/>.</summary>
+        public int Bytes;
     }
 
     /// <summary>
@@ -72,8 +74,14 @@ namespace Rally.Net
         public static double NowMs => Time.realtimeSinceStartupAsDouble * 1000;
 
         public static void Host(string code) => RallyPeerHost(code, IceConfig.ToJson());
-        public static void Join(string code, string name, string kind)
-            => RallyPeerJoin(code, Json.Stringify(new Dictionary<string, object> { { "name", name }, { "kind", kind }, { "ctl", true } }), IceConfig.ToJson());
+        /// <param name="player">this browser's own random id</param><param name="pass">from the host's hello, on a rejoin</param>
+        public static void Join(string code, string name, string kind, string player = null, string pass = null)
+        {
+            var about = new Dictionary<string, object> { { "name", name }, { "kind", kind }, { "ctl", true } };
+            if (player != null) about["player"] = player;
+            if (pass != null) about["pass"] = pass;
+            RallyPeerJoin(code, Json.Stringify(about), IceConfig.ToJson());
+        }
         public static bool Send(string id, Dictionary<string, object> msg, string label = "") => RallyPeerSend(id, Json.Stringify(msg), label ?? "") != 0;
         public static bool IsOpen(string id, string label = "") => RallyPeerIsOpen(id, label ?? "") != 0;
         public static void Broadcast(Dictionary<string, object> msg, string exceptId, string label = "") => RallyPeerBroadcast(Json.Stringify(msg), exceptId ?? "", label ?? "");
@@ -93,12 +101,12 @@ namespace Rally.Net
                 {
                     Ev = o.Str("ev"), Id = o.Str("id"), Label = o.Str("label") ?? "", Code = o.Str("code"), Host = o.Get("host") is bool b && b,
                     Type = o.Str("type"), Message = o.Str("message"), Local = o.Str("local"), Remote = o.Str("remote"),
-                    Metadata = o.Obj("metadata"), Msg = o.Obj("msg"),
+                    Metadata = o.Obj("metadata"), Msg = o.Obj("msg"), Bytes = (int)o.Num("bytes", 0),
                 };
             }
             catch (Exception ex)
             {
-                RallyLog.Warn($"friends: bad peer event ({ex.Message}): {json}");
+                RallyLog.Warn($"friends: bad peer event ({ex.Message}): {(json.Length > 200 ? json.Substring(0, 200) + "…" : json)}");
                 return;
             }
             Event?.Invoke(e);

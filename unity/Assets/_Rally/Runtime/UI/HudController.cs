@@ -519,6 +519,8 @@ namespace Rally.UI
             public int Health;
             public Color Paint;
             public bool Me, Host, Learner;
+            /// <summary>The player's key when the host may REMOVE them, else null.</summary>
+            public string Removable;
         }
         /// <summary>
         /// What the TEAM popup shows (Rally.Net.TeamStatus.Sections and Heading): the host / join row, the join card (QR, code, link),
@@ -528,7 +530,24 @@ namespace Rally.UI
         {
             public string Code, Heading, Link;
             public bool HostJoin, JoinCard, Players, Leave, Status;
+            /// <summary>The host's tools, and how they stand.</summary>
+            public bool Tools, Locked, HostStage;
+            /// <summary>The link goes to the phone's share sheet (else COPY LINK).</summary>
+            public bool Share;
+            /// <summary>Who waits for the host's yes: id and text.</summary>
+            public System.Collections.Generic.IReadOnlyList<(string id, string text)> Knocks;
         }
+        /// <summary>The host's LET IN (true) or NO to a knock's id; REMOVE a player's key (pressed twice).</summary>
+        public event System.Action<string, bool> TeamAnswered;
+        public event System.Action<string> TeamRemoveClicked;
+        public event System.Action TeamLockClicked, TeamHostStageClicked, KnockLaterClicked;
+        VisualElement teamKnocks, teamTools, knockCard;
+        Label knockWho;
+        Button teamLock, teamHostStage, teamCopyLink;
+        string knocksShown = "", knockId, removeKey;
+        float removeUntil;
+        /// <summary>A press on a row: its REMOVE button must live until the release, so the rows are not built again meanwhile.</summary>
+        bool rowsHeld;
         /// <summary>COPY CODE, COPY LINK (the join link) and LEAVE ROOM in the TEAM popup; the TEAM chip while driving.</summary>
         public event System.Action TeamCopyCodeClicked, TeamCopyLinkClicked, TeamLeaveClicked, TeamChipClicked;
         VisualElement teamOverlay, teamMini, teamOut, teamCard, teamQr, teamRows, teamMiniRows;
@@ -553,7 +572,18 @@ namespace Rally.UI
             // A click on the dimmed backdrop outside the panel closes it, as SETTINGS.
             teamOverlay?.RegisterCallback<ClickEvent>(e => { if (e.target == teamOverlay) TeamVisible = false; });
             root.Q<Button>("teamCopyCode")?.RegisterCallback<ClickEvent>(_ => TeamCopyCodeClicked?.Invoke());
-            root.Q<Button>("teamCopyLink")?.RegisterCallback<ClickEvent>(_ => TeamCopyLinkClicked?.Invoke());
+            teamKnocks = root.Q("teamKnocks"); teamTools = root.Q("teamTools"); teamLock = root.Q<Button>("teamLock"); teamHostStage = root.Q<Button>("teamHostStage");
+            teamLock?.RegisterCallback<ClickEvent>(_ => TeamLockClicked?.Invoke());
+            teamHostStage?.RegisterCallback<ClickEvent>(_ => TeamHostStageClicked?.Invoke());
+            knockCard = root.Q("knockCard"); knockWho = root.Q<Label>("knockWho");
+            root.Q<Button>("knockYes")?.RegisterCallback<ClickEvent>(_ => { if (knockId != null) TeamAnswered?.Invoke(knockId, true); });
+            root.Q<Button>("knockNo")?.RegisterCallback<ClickEvent>(_ => { if (knockId != null) TeamAnswered?.Invoke(knockId, false); });
+            root.Q<Button>("knockClose")?.RegisterCallback<ClickEvent>(_ => KnockLaterClicked?.Invoke());
+            teamRows?.RegisterCallback<PointerDownEvent>(_ => rowsHeld = true, TrickleDown.TrickleDown);
+            root.RegisterCallback<PointerUpEvent>(_ => rowsHeld = false, TrickleDown.TrickleDown);
+            root.RegisterCallback<PointerCancelEvent>(_ => rowsHeld = false, TrickleDown.TrickleDown);
+            teamCopyLink = root.Q<Button>("teamCopyLink");
+            teamCopyLink?.RegisterCallback<ClickEvent>(_ => TeamCopyLinkClicked?.Invoke());
             teamLeave?.RegisterCallback<ClickEvent>(_ => TeamLeaveClicked?.Invoke());
             ShowTeamChrome();
         }
@@ -683,8 +713,13 @@ namespace Rally.UI
             if (teamCode != null) teamCode.text = v.Code ?? "";
             if (teamLink != null) teamLink.text = v.Link ?? "";
             if (teamRole != null) teamRole.text = v.Heading ?? "";
+            Shown(teamTools, v.Tools);
+            if (teamLock != null) { teamLock.text = v.Locked ? "ROOM LOCKED · UNLOCK" : "LOCK ROOM"; teamLock.EnableInClassList("on", v.Locked); }
+            if (teamHostStage != null) { teamHostStage.text = v.HostStage ? "ONLY I CHOOSE THE STAGE" : "ANYONE CHOOSES THE STAGE"; teamHostStage.EnableInClassList("on", v.HostStage); }
+            if (teamCopyLink != null) teamCopyLink.text = v.Share ? "SEND INVITE" : "COPY LINK";
+            ShowKnocks(v.Knocks);
             ShowTeamQr(TeamVisible && v.JoinCard ? v.Link : null);
-            if (TeamVisible && teamRows != null)
+            if (TeamVisible && teamRows != null && !rowsHeld)
             {
                 teamRows.Clear();
                 foreach (var l in lines) teamRows.Add(TeamRowElement(l));
@@ -695,6 +730,47 @@ namespace Rally.UI
                 if (!v.Players) teamMiniRows.Add(MiniText(v.HostJoin ? "Not in a room: TEAM on the start screen (Esc) hosts or joins one." : v.Heading));
                 foreach (var l in lines) teamMiniRows.Add(TeamMiniElement(l));
             }
+        }
+
+        void ShowKnocks(System.Collections.Generic.IReadOnlyList<(string id, string text)> knocks)
+        {
+            if (teamKnocks == null) return;
+            string ids = "";
+            if (knocks != null) foreach (var k in knocks) ids += k.id + " ";
+            Shown(teamKnocks, ids.Length > 0);
+            if (ids == knocksShown) return;   // the buttons must live through a press
+            knocksShown = ids;
+            teamKnocks.Clear();
+            if (knocks == null) return;
+            foreach (var k in knocks)
+            {
+                var row = new VisualElement(); row.AddToClassList("teamKnock");
+                row.Add(TeamText(k.text, "teamName"));
+                string id = k.id;
+                foreach (bool yes in new[] { true, false })
+                {
+                    var b = new Button { text = yes ? "LET IN" : "NO" };
+                    b.AddToClassList("teamAction"); b.EnableInClassList("primary", yes);
+                    b.RegisterCallback<ClickEvent>(_ => TeamAnswered?.Invoke(id, yes));
+                    row.Add(b);
+                }
+                teamKnocks.Add(row);
+            }
+        }
+
+        /// <summary>The small card for a knock, on the start screen and while driving; null takes it away.</summary>
+        public void ShowKnock(string id, string text)
+        {
+            knockId = id;
+            if (knockWho != null) knockWho.text = text ?? "";
+            Shown(knockCard, id != null);
+        }
+
+        /// <summary>REMOVE takes two presses within 4 s: the first turns it into SURE?.</summary>
+        void PressRemove(string key)
+        {
+            if (removeKey == key && Time.unscaledTime < removeUntil) { removeKey = null; TeamRemoveClicked?.Invoke(key); return; }
+            removeKey = key; removeUntil = Time.unscaledTime + 4f;
         }
 
         /// <summary>The join card's QR code for <paramref name="link"/> (null frees it); made again only when the link changes.</summary>
@@ -751,7 +827,7 @@ namespace Rally.UI
             return t;
         }
 
-        static VisualElement TeamRowElement(in TeamLine l)
+        VisualElement TeamRowElement(in TeamLine l)
         {
             var row = new VisualElement(); row.AddToClassList("teamRow"); row.EnableInClassList("mine", l.Me);
             var paint = new VisualElement(); paint.AddToClassList("teamPaint"); paint.style.backgroundColor = l.Paint; row.Add(paint);
@@ -770,6 +846,14 @@ namespace Rally.UI
             if (!string.IsNullOrEmpty(l.Finish)) where.Add(TeamText(l.Finish, "teamFinish"));
             if (!string.IsNullOrEmpty(l.Place)) where.Add(TeamText(l.Place, "teamWhereText"));
             if (!string.IsNullOrEmpty(l.Gap)) where.Add(TeamText(l.Gap, "teamWhereText"));
+            if (l.Removable is string key)
+            {
+                bool sure = removeKey == key && Time.unscaledTime < removeUntil;
+                var b = new Button { text = sure ? "SURE?" : "REMOVE", tooltip = "Out of the room, and not back into it" };
+                b.AddToClassList("teamAction"); b.AddToClassList("teamRemove"); b.EnableInClassList("on", sure);
+                b.RegisterCallback<ClickEvent>(_ => PressRemove(key));
+                where.Add(b);
+            }
             row.Add(where);
             return row;
         }

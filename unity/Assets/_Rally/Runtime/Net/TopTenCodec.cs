@@ -109,7 +109,7 @@ namespace Rally.Net
         {
             string key = msg.Str("key");
             if (string.IsNullOrEmpty(key) || key.Length > 80) return null;
-            string name = msg.Str("name")?.Trim();
+            string name = msg.Str("name")?.Replace('<', ' ').Replace('>', ' ').Trim();   // no tags: labels read them
             if (name != null && name.Length > 80) name = name.Substring(0, 80);
             return (key, name, ReadEntries(msg.Arr("entries")));
         }

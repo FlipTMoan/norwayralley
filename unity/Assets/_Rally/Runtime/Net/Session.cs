@@ -41,8 +41,19 @@ namespace Rally.Net
         internal readonly List<Pending> Unacked = new List<Pending>();
         internal readonly Queue<Dictionary<string, object>> Queued = new Queue<Dictionary<string, object>>();
         internal double NextHeartbeatAt;
+        /// <summary>Host: what this player shows to come straight back after a lost line, and the browser's own id (null from older builds).</summary>
+        internal string Pass, Player;
 
         internal sealed class Pending { public int Seq; public Dictionary<string, object> Msg; public double SentAt; public int Tries; }
+    }
+
+    /// <summary>Somebody who opened the room's link or typed its code and waits for the host's yes.</summary>
+    public sealed class Knock
+    {
+        public string Id, Name, Kind;
+        internal bool Ctl;
+        internal string Player;
+        internal double At;
     }
 
     /// <summary>
@@ -58,7 +69,13 @@ namespace Rally.Net
     /// {slot, peers, host}, <c>join</c> {id, name, kind, slot}, <c>leave</c> {id}, <c>route</c>
     /// {route:{kind, query, seed}}, <c>go</c> {atMs}, <c>result</c> {name, timeMs, penaltyMs},
     /// <c>board</c> {results}, <c>hb</c> {ts} / <c>hbr</c> {ts, at}, <c>sky</c> (host to Unity guests: the room's time and weather,
-    /// <see cref="RoomSky"/>). A peer without a ctl channel (JS)
+    /// <see cref="RoomSky"/>).
+    ///
+    /// Coming in (2026-12-23): a new connection is a <see cref="Knock"/> until the host says yes (<see cref="LetIn"/>): it gets <c>wait</c> {} and
+    /// answers to its heartbeats, nothing else, and nothing it sends is read. Then <c>hello</c> (with <c>pass</c>, which brings it straight back after
+    /// a lost line, and <c>hs</c> 1 while only the host picks the stage; <c>rules</c> {hs} when that changes) or <c>no</c> {why} and the line is
+    /// closed. An older build or the JS game just sees an empty room until the hello. Every message goes through <see cref="MessageCheck"/>.
+    /// A peer without a ctl channel (JS)
     /// gets hello/join/leave/route on the state channel, unsequenced, as the JS does. Transport and
     /// clock are injectable so the whole relay runs in EditMode tests without a network.
     /// </summary>
@@ -73,8 +90,19 @@ namespace Rally.Net
         public const double RejoinMaxBackoffMs = 60000;
         const double JoinTimeoutMs = 12000;
         const string HostKey = "host";
+        /// <summary>The host and seven guests: the grid's paints.</summary>
+        public const int MaxPlayers = 8;
+        public const int MaxKnocks = 8;
+        /// <summary>A knock the host does not answer ends after this; after a NO the same player is not asked about again for <see cref="AskAgainMs"/>.</summary>
+        public const double KnockMs = 120000, AskAgainMs = 60000;
+        /// <summary>Between the last word to somebody and closing the line, so that it arrives.</summary>
+        const double LastWordMs = 500;
 
-        public string Name;
+        string name;
+        /// <summary>Our name as the room shows it (<see cref="RoomCodes.CleanName"/>).</summary>
+        public string Name { get => name; set => name = RoomCodes.CleanName(value) ?? name ?? RoomCodes.MakeCallsign(); }
+        /// <summary>This browser's own random id: a removed player's is not let in again.</summary>
+        public string PlayerId;
         public string Kind;
         public string Code { get; private set; }
         public bool IsHost { get; set; }
@@ -91,6 +119,14 @@ namespace Rally.Net
         public int PlayerCount => Peers.Count + 1;
         /// <summary>Guest: host clock alignment from the heartbeat replies.</summary>
         public ClockSync Clock;
+        /// <summary>Host: who waits for a yes, first come first.</summary>
+        public readonly List<Knock> Knocks = new List<Knock>();
+        /// <summary>Host: nobody new may even knock (who is in may come back after a lost line).</summary>
+        public bool Locked;
+        /// <summary>Only the host picks the stage: the host's setting (<see cref="SetHostPicksStage"/>), on a guest what the host said.</summary>
+        public bool HostPicksStage { get; private set; }
+        /// <summary>Guest: connected, and the host has been asked.</summary>
+        public bool Waiting { get; private set; }
         /// <summary>Guest: non-zero while a rejoin is scheduled (ms of backoff).</summary>
         public double RejoinBackoffMs { get; private set; }
 
@@ -114,11 +150,22 @@ namespace Rally.Net
         /// <summary>Guest: the host's time and weather arrived (<c>sky</c>, RoomSky; <see cref="RoomSky.ReceivedAtMs"/> set). Old clients ignore the type.</summary>
         public event Action<RoomSky> SkyReceived;
 
+        /// <summary>Host: somebody new knocks.</summary>
+        public event Action<Knock> Knocked;
+        /// <summary>Guest: not let in, or removed (TeamStatus.WhyNot has the words). The session is closed.</summary>
+        public event Action<string> Refused;
+
         readonly IPeerTransport transport;
         readonly Func<double> now;
         readonly HashSet<string> conns = new HashSet<string>();  // host: guest ids with the state channel open; guest: the host id
         readonly Dictionary<string, (int slot, double at)> rememberedSlots = new Dictionary<string, (int, double)>();
         string hostId;                                            // guest: 'nrr-CODE'
+        string myPass;                                            // guest: from the host's hello
+        readonly Dictionary<string, MessageGuard> guards = new Dictionary<string, MessageGuard>();   // host, by connection
+        readonly HashSet<string> removed = new HashSet<string>();  // host: players and names that may not come back
+        readonly Dictionary<string, double> saidNo = new Dictionary<string, double>();
+        readonly Dictionary<string, (string id, string name)> passes = new Dictionary<string, (string, string)>();
+        readonly Dictionary<string, double> closing = new Dictionary<string, double>();
         readonly Dictionary<string, double> lastBumpIn = new Dictionary<string, double>();
         int nextSlot = 1;
         double lastSent = double.NegativeInfinity;
@@ -128,7 +175,7 @@ namespace Rally.Net
 
         public Session(string name = null, string kind = "porsche", IPeerTransport transport = null, Func<double> nowMs = null)
         {
-            Name = name ?? RoomCodes.MakeCallsign();
+            Name = name;
             Kind = kind;
             this.transport = transport ?? new JslibTransport();
             now = nowMs ?? (() => PeerBridge.NowMs);
@@ -165,12 +212,12 @@ namespace Rally.Net
         public async Task<string> Join(string codeText)
         {
             string code = RoomCodes.NormaliseCode(codeText);
-            if (code.Length < 4) throw new Exception("Enter the 4-letter room code.");
+            if (code.Length < RoomCodes.MinCodeLength) throw new Exception("Enter the room code.");
             IsHost = false;
             Code = code;
             hostId = RoomCodes.RoomPrefix + code;
             Listen();
-            var opened = await Handshake(() => PeerBridge.Join(code, Name, Kind), e =>
+            var opened = await Handshake(() => PeerBridge.Join(code, Name, Kind, PlayerId, myPass), e =>
                 e.Ev == "open" ? "ok" : e.Ev == "error" ? e.Message ?? "failed" : null, JoinTimeoutMs);
             if (opened != "ok") throw new Exception(opened ?? "No answer from the signalling server (is the internet reachable?).");
             var connected = await Handshake(null, e =>
@@ -178,7 +225,7 @@ namespace Rally.Net
                 : e.Ev == "error" ? (e.Type == "peer-unavailable" ? $"Room {code} was not found." : e.Message ?? "failed") : null, JoinTimeoutMs);
             if (connected != "ok")
                 throw new Exception(connected ?? $"No room {code} answered. Check the code and that the host is still on the start screen or driving.");
-            Status?.Invoke($"Joined room {code}.");
+            Status?.Invoke($"Connected to room {code}.");
             return code;
         }
 
@@ -211,15 +258,14 @@ namespace Rally.Net
             switch (e.Ev)
             {
                 case "conn-open":
-                    if (IsHost) { if (e.Label == PeerBridge.Ctl) OpenCtl(e.Id); else AcceptGuest(e.Id, e.Metadata?.Str("name"), e.Metadata?.Str("kind"), e.Metadata?.Get("ctl") is bool c && c); }
+                    if (IsHost) { if (e.Label == PeerBridge.Ctl) { if (conns.Contains(e.Id)) OpenCtl(e.Id); } else KnockOn(e.Id, e.Metadata?.Str("name"), e.Metadata?.Str("kind"), e.Metadata?.Get("ctl") is bool c && c, e.Metadata?.Str("player"), e.Metadata?.Str("pass")); }
                     else if (e.Id == hostId) { if (e.Label == PeerBridge.Ctl) OpenCtl(HostKey); else HostConnected(e.Id); }
                     break;
                 case "data":
-                    if (e.Msg == null) break;
-                    if (IsHost) OnHostData(e.Id, e.Msg); else OnGuestData(e.Msg);
+                    if (IsHost) OnHostData(e.Id, e.Msg, e.Bytes); else OnGuestData(e.Msg, e.Bytes);
                     break;
                 case "close":
-                    if (IsHost) { if (e.Label == "") DropPeer(e.Id, "left"); else if (Peers.TryGetValue(e.Id, out var p)) p.HasCtl = false; }
+                    if (IsHost) { if (e.Label == "") { Knocks.RemoveAll(k => k.Id == e.Id); guards.Remove(e.Id); closing.Remove(e.Id); DropPeer(e.Id, "left"); } else if (Peers.TryGetValue(e.Id, out var p)) p.HasCtl = false; }
                     else if (e.Id == hostId) { DropPeer(HostKey, "left"); ScheduleRejoin(); }
                     break;
                 case "path":
@@ -243,13 +289,105 @@ namespace Rally.Net
          * ---------------------------------------------------------------- */
 
         /// <summary>
+        /// Host: a new connection. One that shows a pass was let in before and lost the line: straight back in. One that was removed, a locked or a
+        /// full room: refused at once. Everybody else waits for <see cref="LetIn"/> or <see cref="Refuse"/>.
+        /// </summary>
+        public void KnockOn(string id, string name, string kind, bool ctl = false, string player = null, string pass = null)
+        {
+            if (!RoomCodes.IsId(id) || conns.Contains(id) || closing.ContainsKey(id)) return;
+            var k = new Knock { Id = id, Name = RoomCodes.CleanName(name) ?? "guest", Kind = RoomCodes.CleanKind(kind) ?? "porsche", Ctl = ctl, Player = RoomCodes.IsId(player) ? player : null, At = now() };
+            if (pass != null && passes.TryGetValue(pass, out var was))
+            {
+                DropPeer(was.id, "left");   // the old line may not have timed out yet
+                k.Name = was.name;
+                Accept(k, pass);
+                return;
+            }
+            string no = removed.Contains(k.Name) || (k.Player != null && removed.Contains(k.Player)) ? "removed"
+                : Locked ? "locked" : PlayerCount >= MaxPlayers ? "full"
+                : saidNo.TryGetValue(k.Player ?? k.Name, out var at) && now() - at < AskAgainMs ? "refused" : null;
+            if (no == null) Knocks.RemoveAll(o => o.Player != null && o.Player == k.Player);   // the same browser again
+            if (no == null && Knocks.Count >= MaxKnocks) no = "full";
+            if (no != null) { SayNo(id, no); return; }
+            Knocks.Add(k);
+            transport.Send(id, new Dictionary<string, object> { { "t", "wait" } }, "");
+            Knocked?.Invoke(k);
+        }
+
+        /// <summary>Host: LET IN.</summary>
+        public void LetIn(string id)
+        {
+            var k = Knocks.Find(o => o.Id == id);
+            if (k == null) return;
+            Knocks.Remove(k);
+            if (PlayerCount >= MaxPlayers) { SayNo(id, "full"); return; }
+            Accept(k, Guid.NewGuid().ToString("N"));
+        }
+
+        void Accept(Knock k, string pass)
+        {
+            var peer = GetOrAddPeer(k.Id);
+            peer.Pass = pass; peer.Player = k.Player;
+            passes[pass] = (k.Id, k.Name);
+            AcceptGuest(k.Id, k.Name, k.Kind, k.Ctl);
+        }
+
+        /// <summary>Host: NO.</summary>
+        public void Refuse(string id, string why = "refused")
+        {
+            var k = Knocks.Find(o => o.Id == id);
+            if (k == null) return;
+            Knocks.Remove(k);
+            if (why == "refused") saidNo[k.Player ?? k.Name] = now();
+            SayNo(id, why);
+        }
+
+        /// <summary>Host: REMOVE a player, who may not come back into this room: neither this browser nor this name.</summary>
+        public void Remove(string id)
+        {
+            if (!IsHost || !conns.Contains(id) || !Peers.TryGetValue(id, out var p)) return;
+            if (p.Player != null) removed.Add(p.Player);
+            if (p.Name != null) removed.Add(p.Name);
+            Shut(id, "removed");
+        }
+
+        /// <summary>Out of the room, with the reason; its pass is void.</summary>
+        void Shut(string id, string why)
+        {
+            if (Peers.TryGetValue(id, out var p))
+            {
+                if (p.Pass != null) passes.Remove(p.Pass);
+                DropPeer(id, why);
+                if (p.Name != null) rememberedSlots.Remove(p.Name);
+            }
+            SayNo(id, why);
+        }
+
+        void SayNo(string id, string why)
+        {
+            var no = new Dictionary<string, object> { { "t", "no" }, { "why", why } };
+            transport.Send(id, no, "");
+            if (transport.IsOpen(id, PeerBridge.Ctl)) transport.Send(id, no, PeerBridge.Ctl);   // the sure one, once it is open
+            closing[id] = now() + LastWordMs;
+        }
+
+        /// <summary>Host: whether guests may pick the stage too.</summary>
+        public void SetHostPicksStage(bool on)
+        {
+            if (HostPicksStage == on) return;
+            HostPicksStage = on;
+            if (IsHost) BroadcastCtl(new Dictionary<string, object> { { "t", "rules" }, { "hs", on ? 1.0 : 0.0 } }, null);
+        }
+
+        /// <summary>
         /// multiplayer.js <c>acceptGuest</c> on the state channel's 'open': roster, slot (a callsign seen in
         /// the last 2 minutes gets its old slot back), hello, current stage, join broadcast.
         /// </summary>
         public void AcceptGuest(string id, string name, string kind, bool ctl = false)
         {
             conns.Add(id);
-            name ??= "guest";
+            name = RoomCodes.CleanName(name) ?? "guest";
+            kind = RoomCodes.CleanKind(kind);
             int slot;
             if (rememberedSlots.TryGetValue(name, out var r) && now() - r.at < RememberSlotMs) slot = r.slot;
             else slot = nextSlot++;
@@ -262,11 +400,14 @@ namespace Rally.Net
             var others = new List<object>();
             foreach (var kv in Peers)
                 if (kv.Key != id) others.Add(new Dictionary<string, object> { { "id", kv.Key }, { "name", kv.Value.Name }, { "kind", kv.Value.Kind }, { "slot", (double)kv.Value.Slot } });
-            SendCtl(id, new Dictionary<string, object>
+            var hello = new Dictionary<string, object>
             {
                 { "t", "hello" }, { "slot", (double)slot }, { "peers", others },
                 { "host", new Dictionary<string, object> { { "name", Name }, { "kind", Kind }, { "slot", 0.0 } } },
-            });
+            };
+            if (peer.Pass != null) hello["pass"] = peer.Pass;
+            if (HostPicksStage) hello["hs"] = 1.0;
+            SendCtl(id, hello);
             if (RouteMessage != null) SendCtl(id, RouteMessage);
             if (Sky != null && peer.HasCtl) SendCtl(id, Sky.At(now()).Encode());   // the scene's moment as of now, not as of the last change
             if (Results.Count > 0) SendCtl(id, BoardMessage());
@@ -312,7 +453,7 @@ namespace Rally.Net
             if (IsHost)
             {
                 BroadcastCtl(new Dictionary<string, object> { { "t", "leave" }, { "id", id } }, null);
-                Status?.Invoke(reason == "timeout" ? $"{name ?? "A player"} lost (no answer for {TimeoutMs / 1000:0} s)." : $"{name ?? "A player"} left.");
+                Status?.Invoke(reason == "timeout" ? $"{name ?? "A player"} lost (no answer for {TimeoutMs / 1000:0} s)." : reason == "removed" ? $"{name ?? "A player"} was removed." : $"{name ?? "A player"} left.");
             }
             else Status?.Invoke(reason == "timeout" ? "Lost the host; reconnecting…" : "The host left the room.");
         }
@@ -337,7 +478,7 @@ namespace Rally.Net
             if (t == "hbr")
             {
                 peer.PingMs = Math.Max(0, now() - msg.Num("ts", 0));   // TEAM: the round trip of this heartbeat
-                if (!IsHost) Clock.OnReply(msg.Num("ts", 0), msg.Num("at", 0), now());
+                if (!IsHost && msg.Get("at") is double at) Clock.OnReply(msg.Num("ts", 0), at, now());
                 return true;
             }
             if (msg.Get("seq") is double d)
@@ -350,8 +491,30 @@ namespace Rally.Net
             return false;
         }
 
-        public void OnHostData(string id, Dictionary<string, object> msg)
+        /// <summary>What a guest sent, <paramref name="bytes"/> long as JSON (0: not known). Three faults in a minute, or a flood, and it is out.</summary>
+        public void OnHostData(string id, Dictionary<string, object> msg, int bytes = 0)
         {
+            if (closing.ContainsKey(id)) return;
+            if (!guards.TryGetValue(id, out var guard)) guards[id] = guard = new MessageGuard();
+            bool few = guard.Take(now());
+            msg = few ? MessageCheck.Clean(msg, bytes) : null;
+            if (few && msg == null) guard.Strike(now());
+            if (guard.Out(now()))
+            {
+                RallyLog.Warn($"friends: {(Peers.TryGetValue(id, out var bad) ? bad.Name : id)} sent wrong messages or far too many: disconnected");
+                Knocks.RemoveAll(k => k.Id == id);
+                Shut(id, "messages");
+                return;
+            }
+            if (msg == null) return;
+            if (!conns.Contains(id))
+            {
+                // Still at the door: its game would give up after 5 s without an answer. Nothing else is read.
+                if (msg.Str("t") != "hb" || !Knocks.Exists(k => k.Id == id)) return;
+                transport.Send(id, new Dictionary<string, object> { { "t", "hbr" }, { "ts", msg.Num("ts") }, { "at", now() } }, PeerBridge.Ctl);
+                transport.Send(id, new Dictionary<string, object> { { "t", "wait" } }, PeerBridge.Ctl);   // the first one can get lost
+                return;
+            }
             if (Reliable(id, msg)) return;
             string t = msg.Str("t");
             if (t == "s")
@@ -381,12 +544,21 @@ namespace Rally.Net
             }
             else if (t == "route" && msg.Obj("route") != null)
             {
+                if (HostPicksStage)
+                {
+                    if (RouteMessage != null) SendCtl(id, RouteMessage);   // an older build or the JS game loaded its own: back to ours
+                    return;
+                }
                 // A guest picked a new stage: the host drives it too and passes it on (the game calls SendRoute(route, id) after applying it).
                 Route?.Invoke(msg.Obj("route"), id);
             }
             else if (t == "result")
             {
-                AddResult(new StageResult { Name = msg.Str("name") ?? (Peers.TryGetValue(id, out var p) ? p.Name : id), TimeMs = msg.Num("timeMs", 0), PenaltyMs = msg.Num("penaltyMs", 0) });
+                // Under its own name: what it says it is called now (the name can change in a room), but never somebody else's.
+                string own = Peers.TryGetValue(id, out var p) ? p.Name : id, said = msg.Str("name");
+                bool taken = said == Name;
+                foreach (var o in Peers) if (o.Key != id && o.Value.Name == said) taken = true;
+                AddResult(new StageResult { Name = said == null || taken ? own : said, TimeMs = msg.Num("timeMs", 0), PenaltyMs = msg.Num("penaltyMs", 0) });
                 BroadcastCtl(BoardMessage(), null);
             }
             else if (t == TopTenCodec.MessageType || t == RouteShare.MessageType)
@@ -398,13 +570,32 @@ namespace Rally.Net
             }
         }
 
-        public void OnGuestData(Dictionary<string, object> msg)
+        public void OnGuestData(Dictionary<string, object> msg, int bytes = 0)
         {
-            if (Reliable(HostKey, msg)) return;
+            msg = MessageCheck.Clean(msg, bytes);
+            if (msg == null || Reliable(HostKey, msg)) return;
             switch (msg.Str("t"))
             {
+                case "wait":
+                    if (Waiting) break;
+                    Waiting = true;
+                    Status?.Invoke("Waiting for the host to let you in…");
+                    break;
+                case "no":
+                {
+                    string why = msg.Str("why") ?? "";
+                    Close();
+                    Refused?.Invoke(why);
+                    break;
+                }
+                case "rules":
+                    HostPicksStage = msg.Num("hs", 0) > 0.5;
+                    break;
                 case "hello":
                 {
+                    Waiting = false;
+                    myPass = msg.Str("pass");
+                    HostPicksStage = msg.Num("hs", 0) > 0.5;
                     Slot = (int)msg.Num("slot", 0);
                     var host = msg.Obj("host");
                     var h = GetOrAddPeer(HostKey);
@@ -449,8 +640,12 @@ namespace Rally.Net
                     Route?.Invoke(msg.Obj("route"), null);
                     break;
                 case "go":
-                    Go?.Invoke(Clock.ToLocal(msg.Num("atMs", now())));
+                {
+                    // The host's clock not measured yet, or a time that cannot be meant: at once.
+                    double at = Clock.Samples > 0 ? Clock.ToLocal(msg.Num("atMs", 0)) : now();
+                    Go?.Invoke(Math.Abs(at - now()) < 60000 ? at : now());
                     break;
+                }
                 case RoomSky.MessageType:
                 {
                     var sky = RoomSky.Decode(msg);
@@ -519,7 +714,7 @@ namespace Rally.Net
         public bool SendState(StatePacket state, double? nowMs = null)
         {
             double t = nowMs ?? now();
-            if (t - lastSent < StateRateMs) return false;
+            if (Waiting || t - lastSent < StateRateMs) return false;
             lastSent = t;
             state.Seq = ++stateSeq;
             state.SentMs = ToHostClock(t);
@@ -537,7 +732,7 @@ namespace Rally.Net
         {
             var message = new Dictionary<string, object> { { "t", "route" }, { "route", route } };
             if (IsHost) { RouteMessage = message; Results.Clear(); ResultsChanged?.Invoke(); BroadcastCtl(message, exceptId); }
-            else if (hostId != null) SendCtl(HostKey, message);
+            else if (hostId != null && !HostPicksStage && !Waiting) SendCtl(HostKey, message);
         }
 
         /// <summary>
@@ -644,6 +839,8 @@ namespace Rally.Net
         public void Tick(double nowMs)
         {
             if (Closed) return;
+            foreach (var kv in new List<KeyValuePair<string, double>>(closing)) if (nowMs >= kv.Value) { closing.Remove(kv.Key); guards.Remove(kv.Key); transport.Disconnect(kv.Key); }
+            foreach (var k in Knocks.FindAll(k => nowMs - k.At > KnockMs)) Refuse(k.Id, "no-answer");
             foreach (var key in new List<string>(Peers.Keys))
             {
                 var peer = Peers[key];
@@ -700,8 +897,11 @@ namespace Rally.Net
             Closed = true;
             if (listening) { PeerBridge.Event -= OnBridgeEvent; PeerBridge.Tick -= Tick; listening = false; }
             foreach (var id in conns) { try { transport.Disconnect(id); } catch { /* already gone */ } }
+            foreach (var k in Knocks) transport.Disconnect(k.Id);
             conns.Clear();
             Peers.Clear();
+            Knocks.Clear();
+            Waiting = false;
             try { transport.Close(); } catch { /* ignore */ }
             Code = null;
         }

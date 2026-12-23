@@ -17,6 +17,8 @@ namespace Rally.Geo
         [DllImport("__Internal")] static extern string RallyLocalGet(string key);
         [DllImport("__Internal")] static extern void RallyLocalSet(string key, string value);
         [DllImport("__Internal")] static extern void RallyClipboardWrite(string text);
+        [DllImport("__Internal")] static extern int RallyCanShare();
+        [DllImport("__Internal")] static extern void RallyShare(string title, string text, string url);
         [DllImport("__Internal")] static extern void RallySetTitle(string title);
         [DllImport("__Internal")] static extern void RallyMapOpen(string optionsJson);
         [DllImport("__Internal")] static extern void RallyMapClose();
@@ -48,6 +50,15 @@ namespace Rally.Geo
         public static string LocalGet(string key) => RallyLocalGet(key);
         public static void LocalSet(string key, string value) => RallyLocalSet(key, value ?? "");
         public static void ClipboardWrite(string text) => RallyClipboardWrite(text ?? "");
+        /// <summary>A phone or tablet with a share sheet (navigator.share); a PC copies instead.</summary>
+        public static bool CanShare => RallyCanShare() != 0;
+        /// <summary>Open the share sheet with a text and a link; false where there is none. When the browser refuses it, the page copies the link.</summary>
+        public static bool Share(string title, string text, string url)
+        {
+            if (!CanShare) return false;
+            RallyShare(title ?? "", text ?? "", url ?? "");
+            return true;
+        }
         public static void SetTitle(string title) => RallySetTitle(title ?? "");
         public static void MapOpen(string optionsJson) => RallyMapOpen(optionsJson ?? "{}");
         public static void MapClose() => RallyMapClose();
@@ -100,6 +111,8 @@ namespace Rally.Geo
         public static string LocalGet(string key) => local.TryGetValue(key, out var v) ? v : null;
         public static void LocalSet(string key, string value) => local[key] = value;
         public static void ClipboardWrite(string text) => UnityEngine.GUIUtility.systemCopyBuffer = text;
+        public static bool CanShare => false;
+        public static bool Share(string title, string text, string url) => false;
         public static void SetTitle(string title) { }
         public static void MapOpen(string optionsJson) { }
         public static void MapClose() { }

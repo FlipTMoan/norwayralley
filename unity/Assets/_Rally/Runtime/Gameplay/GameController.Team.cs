@@ -14,6 +14,8 @@ namespace Rally.Gameplay
     /// code, COPY CODE, COPY LINK), one row per player (paint, name, car, connection and ping, place and gap, HEALTH, learner, finish)
     /// and LEAVE ROOM; Y, gamepad d-pad up or the TEAM chip show a compact list while driving. The join link is the page and
     /// <c>?room=CODE</c> only (ShareLinks.RoomLink): no stage, position or settings.
+    /// The host is asked about everybody who comes (Session.Knocks): a small card for <see cref="KnockSeconds"/> s and LET IN / NO in the popup; REMOVE (twice),
+    /// LOCK ROOM and ONLY I CHOOSE THE STAGE (2026-12-23). On a phone the link goes to the share sheet.
     /// Health, stage metres and learner ride on the state packets (StatePacket hp / sd / ln, pg from the host), so nothing new is sent
     /// apart from a few bytes in a packet that already goes out every 80 ms.
     /// </summary>
@@ -21,6 +23,9 @@ namespace Rally.Gameplay
     {
         const float TeamRefreshSeconds = 0.25f;
         float teamNext;
+        /// <summary>How long the card about a knock stays; the TEAM button and popup keep the question.</summary>
+        const float KnockSeconds = 15f;
+        float knockUntil;
         /// <summary>Our last state packet (GameController.Packet): position, health, stage metres and learner for our own TEAM row.</summary>
         StatePacket myPacket;
         bool myPacketSet;
@@ -37,11 +42,51 @@ namespace Rally.Gameplay
             Hud.TeamCopyLinkClicked += () =>
             {
                 if (!Joined) return;
+                if (BrowserDom.Share("Grand Tour Norway", InviteText(), RoomLink())) return;
                 BrowserDom.ClipboardWrite(RoomLink());
                 Say($"LINK COPIED: OPENING IT JOINS ROOM {session.Code}", 4f);
             };
             Hud.TeamLeaveClicked += LeaveRoom;
             Hud.TeamChipClicked += ToggleTeam;
+            Hud.TeamAnswered += (id, yes) => { if (yes) session?.LetIn(id); else session?.Refuse(id); teamNext = 0f; };
+            Hud.TeamRemoveClicked += key => { session?.Remove(key); teamNext = 0f; };
+            Hud.TeamLockClicked += () => { if (session != null) session.Locked = !session.Locked; teamNext = 0f; };
+            Hud.TeamHostStageClicked += () =>
+            {
+                if (session == null) return;
+                session.SetHostPicksStage(!session.HostPicksStage);
+                BrowserDom.LocalSet("rally.hostStage", session.HostPicksStage ? "1" : "0");
+                teamNext = 0f;
+            };
+            Hud.KnockLaterClicked += () => { knockUntil = 0f; teamNext = 0f; };
+        }
+
+        /// <summary>NewSession: the host's saved rule and the question about a newcomer; a guest's way out when the host says no.</summary>
+        void WireDoor(bool host)
+        {
+            session.PlayerId = playerId;
+            if (host) session.SetHostPicksStage(BrowserDom.LocalGet("rally.hostStage") != "0");
+            session.Knocked += k => { knockUntil = Time.unscaledTime + KnockSeconds; teamNext = 0f; RallyLog.Info($"friends: {k.Name} knocks"); };
+            session.Refused += why =>
+            {
+                RoomOver();
+                string words = TeamStatus.WhyNot(why);
+                ShowRoom(words);
+                Say(words, 6f);
+            };
+        }
+
+        static string KnockText(Knock k) => $"{k.Name} WANTS TO JOIN";
+
+        /// <summary>What goes with the link in the share sheet: "Drive with me: Rv7 Hardangervidda".</summary>
+        string InviteText() => "Drive with me in Grand Tour Norway" + (stage != null && link.Kind == ShareLinks.Kind.Osrm ? ": " + RouteNameNow() : "");
+
+        /// <summary>A guest in a room where only the host picks: say so instead of loading another stage.</summary>
+        bool HostsStageOnly()
+        {
+            if (session == null || session.Closed || session.IsHost || !session.HostPicksStage) return false;
+            Say("THE HOST CHOOSES THE STAGE IN THIS ROOM", 4f);
+            return true;
         }
 
         /// <summary>In the room (host, or a guest the host has answered): the code and the join link are real.</summary>
@@ -67,13 +112,19 @@ namespace Rally.Gameplay
             if (session == null || session.Closed) return;
             string code = session.Code;
             session.Close();
+            RoomOver();
+            ShowRoom("");
+            Say($"LEFT ROOM {code}", 3f);
+            RallyLog.Info($"friends: left room {code}");
+        }
+
+        /// <summary>The session is closed: everything the room gave us goes.</summary>
+        void RoomOver()
+        {
             LeaveRoomSky();   // a guest gets its own time and weather back (GameController.RoomSky.cs)
             carContacts.Clear();
             friendRoutes.Clear(); ShowFriendRoutes();
             mySlot = -1;
-            ShowRoom("");
-            Say($"LEFT ROOM {code}", 3f);
-            RallyLog.Info($"friends: left room {code}");
             teamNext = 0f;
         }
 
@@ -85,12 +136,17 @@ namespace Rally.Gameplay
             var state = TeamStatus.StateOf(session);
             bool room = state is RoomState.Host or RoomState.Guest;
             Hud.SetTeamButton(TeamStatus.ButtonText(session), room);
+            var knocks = room ? session.Knocks : null;
+            bool card = knocks != null && knocks.Count > 0 && Time.unscaledTime < knockUntil && !Hud.TeamVisible;
+            Hud.ShowKnock(card ? knocks[0].Id : null, card ? KnockText(knocks[0]) + (knocks.Count > 1 ? $" (+{knocks.Count - 1})" : "") : null);
             if (!Hud.TeamVisible && !Hud.TeamMiniVisible) return;
             var shown = TeamStatus.Sections(state);
             var view = new HudController.TeamView
             {
                 Code = room ? session.Code : null, Heading = TeamStatus.Heading(session), Link = room ? RoomLink() : null,
                 HostJoin = shown.hostJoin, JoinCard = shown.joinCard, Players = shown.players, Leave = shown.leave, Status = shown.status,
+                Tools = state == RoomState.Host, Locked = room && session.Locked, HostStage = room && session.HostPicksStage, Share = BrowserDom.CanShare,
+                Knocks = knocks?.ConvertAll(k => (k.Id, KnockText(k) + " · " + Garage.Info(Garage.Parse(k.Kind)).Name)),
             };
             var lines = new List<HudController.TeamLine>();
             if (room)
@@ -112,6 +168,7 @@ namespace Rally.Gameplay
                         Name = r.Name ?? "?", Car = Garage.Info(Garage.Parse(r.Kind)).Name, Connection = TeamStatus.Connection(r),
                         Place = TeamStatus.Place(rows, i), Gap = TeamStatus.Gap(r, rows[meIndex]), Finish = TeamStatus.Time(r.FinishMs),
                         Health = r.Health, Paint = Paint(r.Paint), Me = r.Me, Host = r.Host, Learner = r.Learner,
+                        Removable = session.IsHost && !r.Me ? r.Key : null,
                     });
                 }
             }

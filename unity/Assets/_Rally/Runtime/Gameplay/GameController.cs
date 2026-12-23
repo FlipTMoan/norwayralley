@@ -2641,6 +2641,7 @@ namespace Rally.Gameplay
         /// <summary>Load a stage the player picked here (map, scout): address bar updated so the link can be shared, the room follows.</summary>
         async Task LoadStage(string query)
         {
+            if (HostsStageOnly()) return;   // GameController.Team.cs
             if (ChooseForStart(query)) return;   // nothing loaded yet: START ENGINE loads it (GameController.StartChoice.cs)
             try
             {
@@ -2832,7 +2833,7 @@ namespace Rally.Gameplay
             catch (Exception e) { RoomFailed(s, e.Message); }
         }
 
-        /// <summary>Friends panel: join a room by its 4-letter code; the grid slot moves the car back on the start line.</summary>
+        /// <summary>Friends panel: join a room by its code; the grid slot moves the car back on the start line.</summary>
         public async void JoinRoom(string code)
         {
             Session s = null;
@@ -2876,6 +2877,7 @@ namespace Rally.Gameplay
             session.RoutesReceived += OnRoutesReceived;   // GameController.RouteShare.cs
             session.BumpReceived += OnBump;               // GameController.CarContact.cs
             session.SkyReceived += OnRoomSky;             // GameController.RoomSky.cs: a guest takes the host's time and weather
+            WireDoor(host);                               // GameController.Team.cs: knock, LET IN / NO, REMOVE
             carContacts.Clear();
             session.PeerJoin += (id, name) => SendMyRoutes();
             friendRoutes.Clear(); ShowFriendRoutes();
@@ -2888,7 +2890,9 @@ namespace Rally.Gameplay
         void ShowRoom(string text) => Hud?.ShowRoomStatus(text);
 
         /// <summary>The share-link query of the stage we are on: what a guest needs to rebuild the identical stage.</summary>
-        string CurrentQuery() => link.Kind switch
+        string CurrentQuery() => QueryOf(link);
+
+        static string QueryOf(in ShareLinks.Link link) => link.Kind switch
         {
             ShareLinks.Kind.Osrm => ShareLinks.Osrm(link.A, link.B, link.Profile),
             ShareLinks.Kind.Demo => ShareLinks.Demo(link.A, link.B),
@@ -2904,8 +2908,9 @@ namespace Rally.Gameplay
         /// <summary>A stage arrived over the room: load it; the host also relays a guest's pick to everyone else and starts the countdown together.</summary>
         async void OnRoomRoute(Dictionary<string, object> r, string from)
         {
-            string query = r.Str("query");
-            if (string.IsNullOrEmpty(query)) { Say("The other player's game sent a stage this build cannot load", 6f); return; }
+            // Only the stage is taken from what came: read as a share link and written anew, so no setting, room or address comes with it.
+            string query = ShareLinks.Parse(r.Str("query")) is ShareLinks.Link asked ? QueryOf(asked) : null;
+            if (query == null) { Say("The other player's game sent a stage this build cannot load", 6f); return; }
             try
             {
                 await LoadFromQuery(query);

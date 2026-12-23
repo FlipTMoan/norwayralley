@@ -1,6 +1,6 @@
 /*
  * PeerJS bridge for the Rally.Net layer: the same rooms as multiplayer.js, so a JS client and a
- * Unity client can share one. Room id = 'nrr-' + 4-letter code on the public PeerJS signalling
+ * Unity client can share one. Room id = 'nrr-' + the room code on the public PeerJS signalling
  * server (signalling needs the internet; the data path itself is a direct WebRTC channel, which on
  * one LAN uses host candidates and never leaves the network — see RallyPeer.path). Two channels per
  * peer: the PeerJS default (unreliable, unordered, JSON) for the 80 ms state packets, exactly the JS
@@ -14,6 +14,7 @@ mergeInto(LibraryManager.library, {
   $RallyPeer: {
     ROOM_PREFIX: 'nrr-',
     CTL: 'ctl',
+    MAX_BYTES: 65536, // MessageCheck.MaxBytesLong
     peer: null,
     conns: {},        // peer id → { state: DataConnection, ctl: DataConnection }
     timers: {},       // peer id → path stats interval
@@ -33,17 +34,24 @@ mergeInto(LibraryManager.library, {
     slot: function (id) {
       return RallyPeer.conns[id] || (RallyPeer.conns[id] = { state: null, ctl: null });
     },
+    /** What a guest says about itself when it connects (name, car), when it is of a sane size. */
+    small: function (metadata) {
+      try { return metadata && JSON.stringify(metadata).length <= 1024 ? metadata : null; } catch (e) { return null; }
+    },
     labelOf: function (conn) { return conn.label === RallyPeer.CTL ? RallyPeer.CTL : ''; },
     wire: function (conn) {
       var label = RallyPeer.labelOf(conn);
       conn.on('open', function () {
         var s = RallyPeer.slot(conn.peer);
         if (label) s.ctl = conn; else s.state = conn;
-        RallyPeer.emit({ ev: 'conn-open', id: conn.peer, label: label, metadata: conn.metadata || null });
+        RallyPeer.emit({ ev: 'conn-open', id: conn.peer, label: label, metadata: RallyPeer.small(conn.metadata) });
         if (!label) RallyPeer.watchPath(conn);
       });
       conn.on('data', function (msg) {
-        RallyPeer.emit({ ev: 'data', id: conn.peer, label: label, msg: msg });
+        // From somebody we may not know: too long a message is not even copied into the game, which only hears how long it was.
+        var bytes = 0;
+        try { bytes = (JSON.stringify(msg) || '').length; } catch (e) { bytes = RallyPeer.MAX_BYTES + 1; }
+        RallyPeer.emit({ ev: 'data', id: conn.peer, label: label, bytes: bytes, msg: bytes > RallyPeer.MAX_BYTES ? null : msg });
       });
       var drop = function (err) {
         var s = RallyPeer.conns[conn.peer];
@@ -135,7 +143,7 @@ mergeInto(LibraryManager.library, {
     peer.on('open', function (id) { if (RallyPeer.peer === peer) RallyPeer.emit({ ev: 'open', id: id, code: code, host: true }); });
     peer.on('error', function (err) { if (RallyPeer.peer === peer) RallyPeer.emit({ ev: 'error', type: err && err.type, message: err && (err.message || String(err)) }); });
     peer.on('connection', function (conn) {
-      RallyPeer.emit({ ev: 'connection', id: conn.peer, label: RallyPeer.labelOf(conn), metadata: conn.metadata || null });
+      RallyPeer.emit({ ev: 'connection', id: conn.peer, label: RallyPeer.labelOf(conn), metadata: RallyPeer.small(conn.metadata) });
       RallyPeer.wire(conn);
     });
     peer.on('disconnected', function () {

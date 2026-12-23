@@ -475,6 +475,17 @@
 .narrow .teamLink, .narrow .teamScanNote { -unity-text-align: upper-center; }
 .narrow .teamCardButtons { justify-content: center; }
 .teamRows { margin: 2px 0 6px 0; }
+.teamAction.on { background-color: rgb(120, 85, 10); color: rgb(255, 235, 180); }
+.teamKnocks { margin: 0; }
+.teamKnock { flex-direction: row; flex-wrap: wrap; align-items: center; padding: 6px 10px; margin: 2px 0 6px 0; background-color: rgba(255, 196, 64, 0.16); border-width: 1px;
+  border-color: rgb(255, 196, 64); border-radius: 6px; }
+.teamKnock .teamName { flex-grow: 1; margin: 0 10px 0 0; white-space: normal; }
+.teamAction.teamRemove { font-size: 10px; min-height: 28px; padding: 0 8px; margin: 3px 0 0 0; border-color: rgb(235, 90, 70); color: rgb(255, 140, 120); }
+.teamAction.teamRemove.on { background-color: rgb(170, 40, 30); color: rgb(255, 255, 255); }
+.knockCard { position: absolute; left: 12px; top: 100px; width: 260px; padding: 6px 8px; background-color: rgba(0, 0, 0, 0.8); border-width: 1px; border-color: rgb(255, 196, 64);
+  border-radius: 6px; display: none; }
+.narrow .knockCard { top: 132px; left: 8px; width: 230px; }
+.knockWho { flex-grow: 1; flex-shrink: 1; font-size: 13px; color: rgb(255, 255, 255); -unity-font-style: bold; white-space: normal; margin: 0; padding: 0; }
 .teamRow { flex-direction: row; align-items: center; padding: 4px; border-bottom-width: 1px; border-color: rgba(255, 255, 255, 0.08); }
 .teamRow.mine { background-color: rgba(255, 196, 64, 0.16); }
 .teamPaint { width: 14px; height: 30px; border-radius: 3px; margin-right: 8px; flex-shrink: 0; border-width: 1px; border-color: rgba(0, 0, 0, 0.6); }

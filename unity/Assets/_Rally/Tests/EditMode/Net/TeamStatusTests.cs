@@ -190,7 +190,7 @@ namespace Rally.Tests.Net
             Assert.IsFalse(Doc.Descendants().Any(e => (string)e.Attribute("name") == "friends"), "the always-visible DRIVE WITH FRIENDS panel is gone");
 
             var team = NamesUnder("teamOverlay").ToList();
-            foreach (var n in new[] { "hostButton", "roomCode", "joinButton", "roomStatus", "teamCode", "teamCopyCode", "teamCopyLink", "teamRole", "teamRows", "teamLeave" })
+            foreach (var n in new[] { "hostButton", "roomCode", "joinButton", "roomStatus", "teamCode", "teamCopyCode", "teamCopyLink", "teamRole", "teamRows", "teamLeave", "teamKnocks", "teamLock", "teamHostStage" })
                 CollectionAssert.Contains(team, n);
             // The join card (2026-12-18): the QR code beside the code, the link text and the two COPY buttons; out of a room HOST / JOIN.
             var card = NamesUnder("teamCard").ToList();
@@ -212,6 +212,11 @@ namespace Rally.Tests.Net
             var mini = Named("teamMini");
             Assert.IsTrue(mini.DescendantsAndSelf().All(e => (string)e.Attribute("picking-mode") == "Ignore"));
             CollectionAssert.Contains(NamesUnder("hudButtons").ToList(), "teamButton", "the TEAM chip: the touch way to the overlay");
+
+            // The card about a knock (2026-12-23): LET IN, NO, and a red X that is not a no.
+            var card2 = NamesUnder("knockCard").ToList();
+            foreach (var n in new[] { "knockWho", "knockYes", "knockNo", "knockClose" }) CollectionAssert.Contains(card2, n);
+            StringAssert.Contains("closeX", (string)Named("knockClose").Attribute("class"));
 
             // The key is in the help and on the help line.
             Assert.IsTrue(Doc.Descendants().Any(e => (string)e.Attribute("text") == "Y" && ((string)e.Attribute("class") ?? "").Contains("helpKey")));

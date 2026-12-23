@@ -328,7 +328,9 @@ builder still works only inside the loaded world.
   decimated) chosen by distance to the car, with vertical skirts hiding LOD
   seams. The car still drives on the full-resolution height field, and all LOD
   geometry is built up front so switching detail never causes a hitch.
-- **Rooms**: host or join with a 4-letter code; everyone drives the same
+- **Rooms**: host or join with a room code (Unity game: 6 characters, the host
+  lets each player in and can remove one, lock the room and keep the choice of
+  stage to itself; JS game: 4 letters); everyone drives the same
   stage. Whoever picks a new stage, loads a saved route, scouts with N or
   starts a free drive, the whole room follows (guests hand their pick to the
   host, who relays it), and late joiners get the current stage on arrival.

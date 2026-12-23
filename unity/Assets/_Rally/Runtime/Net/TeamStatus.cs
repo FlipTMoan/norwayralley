@@ -41,13 +41,13 @@ namespace Rally.Net
         /// <summary>Silent longer than this: SLOW; longer than <see cref="Session.TimeoutMs"/>: NO SIGNAL.</summary>
         public const double SlowMs = 2000;
 
-        /// <summary>The start screen's button: TEAM, or TEAM 3 in a room of three (TEAM while still connecting).</summary>
-        public static string ButtonText(Session s) => StateOf(s) is RoomState.Host or RoomState.Guest ? $"TEAM {s.PlayerCount}" : "TEAM";
+        /// <summary>The start screen's button: TEAM, or TEAM 3 in a room of three (TEAM while still connecting), TEAM 3 · 1 ASKS while somebody knocks.</summary>
+        public static string ButtonText(Session s) => StateOf(s) is RoomState.Host or RoomState.Guest ? $"TEAM {s.PlayerCount}" + (s.Knocks.Count > 0 ? $" · {s.Knocks.Count} ASKS" : "") : "TEAM";
 
         public static bool InRoom(Session s) => s != null && !s.Closed && !string.IsNullOrEmpty(s.Code);
 
         /// <summary>
-        /// Where the player stands (room UI tidy-up 2026-12-18): OUT of a room, JOINING (a guest whose host has not answered yet, or
+        /// Where the player stands (room UI tidy-up 2026-12-18): OUT of a room, JOINING (a guest whose host has not answered or not said yes yet, or
         /// who lost the host and is reconnecting), HOST or GUEST. A guest's code is set before the host answers, so "has a code" is
         /// not "is in the room".
         /// </summary>
@@ -55,7 +55,7 @@ namespace Rally.Net
         {
             if (!InRoom(s)) return RoomState.Out;
             if (s.IsHost) return RoomState.Host;
-            return s.Peers.ContainsKey("host") ? RoomState.Guest : RoomState.Joining;
+            return s.Peers.ContainsKey("host") && !s.Waiting ? RoomState.Guest : RoomState.Joining;
         }
 
         /// <summary>What the TEAM popup shows in each state: the host / join row, the join card (QR, code, link), the player rows, LEAVE ROOM, the status line.</summary>
@@ -71,8 +71,20 @@ namespace Rally.Net
         {
             RoomState.Host => $"PLAYERS · {s.PlayerCount} · YOU HOST",
             RoomState.Guest => $"PLAYERS · {s.PlayerCount} · GUEST",
-            RoomState.Joining => $"CONNECTING TO ROOM {s.Code}…",
+            RoomState.Joining => s.Waiting ? $"ROOM {s.Code} · WAITING FOR THE HOST TO LET YOU IN…" : $"CONNECTING TO ROOM {s.Code}…",
             _ => "",
+        };
+
+        /// <summary>Why a guest is not (or no longer) in the room, from the host's <c>no</c>.</summary>
+        public static string WhyNot(string why) => why switch
+        {
+            "refused" => "The host said no.",
+            "no-answer" => "The host did not answer.",
+            "locked" => "The room is locked.",
+            "full" => "The room is full.",
+            "removed" => "The host removed you from this room.",
+            "messages" => "The host's game could not read what this game sent. Reload the page to get the newest version.",
+            _ => "The host closed the connection.",
         };
 
         /// <summary>

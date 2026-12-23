@@ -127,9 +127,13 @@ namespace Rally.Geo
         {
             readonly string s;
             public int Pos;
-            public Parser(string text) { s = text; Pos = 0; }
+            public Parser(string text) { s = text; Pos = 0; depth = 0; }
 
             public void SkipWs() { while (Pos < s.Length && (s[Pos] == ' ' || s[Pos] == '\n' || s[Pos] == '\r' || s[Pos] == '\t')) Pos++; }
+
+            int depth;
+            /// <summary>Text from outside could nest until the stack ends, which no catch survives.</summary>
+            void Deeper() { if (++depth > 100) throw new FormatException($"JSON: nested too deep at {Pos}"); }
 
             char Peek() => Pos < s.Length ? s[Pos] : '\0';
 
@@ -137,8 +141,8 @@ namespace Rally.Geo
             {
                 switch (Peek())
                 {
-                    case '{': return Object();
-                    case '[': return Array();
+                    case '{': { Deeper(); var o = Object(); depth--; return o; }
+                    case '[': { Deeper(); var a = Array(); depth--; return a; }
                     case '"': return String();
                     case 't': Expect("true"); return true;
                     case 'f': Expect("false"); return false;

@@ -77,6 +77,21 @@ mergeInto(LibraryManager.library, {
     fallback();
   },
 
+  /** A touch device whose browser has the system's share sheet (on a PC COPY LINK is the quicker way). */
+  RallyCanShare: function () {
+    return navigator.share && window.matchMedia && window.matchMedia('(pointer: coarse)').matches ? 1 : 0;
+  },
+
+  /** The share sheet (SMS, Messenger, …); called like RallyClipboardWrite within the tap's activation. Refused: the link is copied; closed by the player: nothing. */
+  RallyShare: function (titlePtr, textPtr, urlPtr) {
+    var data = { title: UTF8ToString(titlePtr), text: UTF8ToString(textPtr), url: UTF8ToString(urlPtr) };
+    var copy = function (e) {
+      if (e && e.name === 'AbortError') return;
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(data.url).catch(function () {});
+    };
+    try { navigator.share(data).catch(copy); } catch (e) { copy(e); }
+  },
+
   /**
    * The debug window's fixed facts, once per visit: "page\tbuild\tuserAgent" (page = origin + path, no query; build =
    * window.rallyBuild, which BuildWeb writes into index.html).

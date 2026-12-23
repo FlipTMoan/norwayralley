@@ -15,10 +15,20 @@ namespace Rally.Net
 
         static readonly Random random = new Random();
 
-        /// <summary>multiplayer.js <c>makeRoomCode</c>; <paramref name="random01"/> is injectable for tests.</summary>
-        public static string MakeRoomCode(int length = 4, Func<double> random01 = null)
+        /// <summary>New rooms (a billion codes; it was 4, a million). JOIN takes the old 4 too: the old game's rooms and older builds'.</summary>
+        public const int CodeLength = 6, MinCodeLength = 4;
+        /// <summary>The longest name a room shows.</summary>
+        public const int MaxName = 16;
+
+        /// <summary>multiplayer.js <c>makeRoomCode</c>, not guessable from the clock; <paramref name="random01"/> is injectable for tests.</summary>
+        public static string MakeRoomCode(int length = CodeLength, Func<double> random01 = null)
         {
-            random01 ??= random.NextDouble;
+            if (random01 == null)
+            {
+                var dice = Guid.NewGuid().ToByteArray();   // the browser's strong random numbers (bytes 0-5: no version bits), 32 characters = 5 bits each
+                int k = 0;
+                random01 = () => (dice[k++ % 6] & 31) / 32.0;
+            }
             var sb = new StringBuilder(length);
             for (int i = 0; i < length; i++) sb.Append(CodeChars[(int)Math.Floor(random01() * CodeChars.Length)]);
             return sb.ToString();
@@ -35,6 +45,40 @@ namespace Rally.Net
                 if (sb.Length == 6) break;
             }
             return sb.ToString();
+        }
+
+        /// <summary>
+        /// A player's name as a room shows it: letters of any alphabet, digits and dashes, at most <see cref="MaxName"/>; spaces, dots and the like
+        /// become one dash, everything else (tags, control characters) goes. Null when nothing is left.
+        /// </summary>
+        public static string CleanName(string name)
+        {
+            if (name == null) return null;
+            var sb = new StringBuilder();
+            for (int i = 0; i < name.Length && i < 200 && sb.Length < MaxName; i++)
+            {
+                char c = name[i];
+                if (char.IsLetterOrDigit(c)) sb.Append(c);
+                else if (sb.Length > 0 && sb[sb.Length - 1] != '-' && (c == '-' || c == '_' || c == '.' || char.IsWhiteSpace(c))) sb.Append('-');
+            }
+            string s = sb.ToString().TrimEnd('-');
+            return s.Length > 0 ? s : null;
+        }
+
+        /// <summary>A car or route kind on the wire (a-z, 0-9, at most 24), null when it is anything else.</summary>
+        public static string CleanKind(string kind)
+        {
+            if (string.IsNullOrEmpty(kind) || kind.Length > 24) return null;
+            foreach (char c in kind) if (!(c >= 'a' && c <= 'z' || c >= '0' && c <= '9')) return null;
+            return kind;
+        }
+
+        /// <summary>A peer id, a pass or a reason: letters, digits, dash and underscore, at most 64.</summary>
+        public static bool IsId(string id)
+        {
+            if (string.IsNullOrEmpty(id) || id.Length > 64) return false;
+            foreach (char c in id) if (!(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '-' || c == '_')) return false;
+            return true;
         }
 
         /// <summary>multiplayer.js <c>makeCallsign</c>: "ELG-42".</summary>

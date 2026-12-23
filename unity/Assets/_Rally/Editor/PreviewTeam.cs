@@ -12,14 +12,14 @@ namespace Rally.Editor
     /// <summary>
     /// <c>-executeMethod Rally.Editor.PreviewShots.RunTeam -previewOut DIR [-previewTeamTag TAG]</c> (with a display): the HUD alone
     /// (Hud.uxml, RallyPanel's scaling) rendered into a texture, no world: the TEAM popup out of a room, connecting, as host and as
-    /// guest (with the join card's QR code), the start screen in a room and the driving TEAM list, at desktop 1280×800, phone portrait 720×1600 and 780×1688 and phone
+    /// guest (with the join card's QR code), waiting for the host's yes, the host with two who knock, the start screen in a room, the driving TEAM list and the card about a knock, at desktop 1280×800, phone portrait 720×1600 and 780×1688 and phone
     /// landscape 1688×780 (390×844 at DPR 2). Writes DIR/team_TAG_STATE_WxH.png and DIR/team_TAG_boxes.txt (where the red X,
     /// the QR code and the buttons are, in panel pixels; the X must be inside the screen).
     /// </summary>
     public static partial class PreviewShots
     {
         static readonly (int w, int h)[] TeamSizes = { (1280, 800), (720, 1600), (780, 1688), (1688, 780) };
-        static readonly string[] TeamStates = { "out", "joining", "host", "guest", "start", "mini", "weather" };   // weather: the driving HUD's WEATHER bar with its WIND row
+        static readonly string[] TeamStates = { "out", "joining", "host", "guest", "start", "mini", "waiting", "knock", "card", "weather" };   // weather: the driving HUD's WEATHER bar with its WIND row
         static string teamTag;
         static int teamSize, teamState, teamFrames;
         static GameObject teamGo;
@@ -87,10 +87,10 @@ namespace Rally.Editor
             if (old != null) { old.Release(); UnityEngine.Object.DestroyImmediate(old); }
         }
 
-        static HudController.TeamLine Line(string name, string car, string conn, string place, string gap, int health, int paint, bool me, bool host, bool learner = false, string finish = "")
+        static HudController.TeamLine Line(string name, string car, string conn, string place, string gap, int health, int paint, bool me, bool host, bool learner = false, string finish = "", string removable = null)
             => new HudController.TeamLine
             {
-                Name = name, Car = car, Connection = conn, Place = place, Gap = gap, Finish = finish, Health = health, Me = me, Host = host, Learner = learner,
+                Name = name, Car = car, Connection = conn, Place = place, Gap = gap, Finish = finish, Health = health, Me = me, Host = host, Learner = learner, Removable = removable,
                 Paint = new Color(((paint >> 16) & 255) / 255f, ((paint >> 8) & 255) / 255f, (paint & 255) / 255f),
             };
 
@@ -98,8 +98,8 @@ namespace Rally.Editor
             ? new List<HudController.TeamLine>
             {
                 Line("Filip", "Volvo 240 Turbo", "", "P1 · 3.40 km", "", 92, 0xFFC440, true, true),
-                Line("Ingrid", "Porsche 911", "LAN direct · 48 ms", "P2 · 3.12 km", "-280 m", 64, 0x2F6FD6, false, false, true),
-                Line("Ola Nordmann", "Ford Ranger Offroad", "relayed · SLOW", "P3 · 2.05 km", "-1.4 km", 31, 0x3BB54A, false, false),
+                Line("Ingrid", "Porsche 911", "LAN direct · 48 ms", "P2 · 3.12 km", "-280 m", 64, 0x2F6FD6, false, false, true, "", "a"),
+                Line("Ola-Nordmann", "Ford Ranger Offroad", "relayed · SLOW", "P3 · 2.05 km", "-1.4 km", 31, 0x3BB54A, false, false, false, "", "b"),
             }
             : new List<HudController.TeamLine>
             {
@@ -114,22 +114,26 @@ namespace Rally.Editor
         {
             TeamResize();
             string state = TeamStates[teamState];
-            bool room = state != "out" && state != "joining";
-            bool host = state == "host" || state == "start" || state == "mini" || state == "weather";
-            teamHud.ShowStartScreen(state != "mini" && state != "weather");
+            bool room = state != "out" && state != "joining" && state != "waiting";
+            bool host = state == "host" || state == "start" || state == "mini" || state == "knock" || state == "card" || state == "weather";
+            bool asks = state == "knock" || state == "card";
+            teamHud.ShowStartScreen(state != "mini" && state != "card" && state != "weather");
             if (state == "weather")
                 teamHud.OpenQuick("WEATHER", new[] { "LIVE", "CLEAR", "FEW CLOUDS", "PARTLY CLOUDY", "OVERCAST", "FOG", "RAIN", "SNOW" }, 0, _ => { },
                     row => teamHud.QuickChoice(row, "WIND", Rally.Core.WindChoice.Names, 1, i => i));
             else teamHud.CloseQuick();
-            teamHud.SetTeamButton(room ? (host ? "TEAM 3" : "TEAM 2") : "TEAM", room);
-            teamHud.TeamVisible = state == "out" || state == "joining" || state == "host" || state == "guest";
+            teamHud.SetTeamButton(room ? (asks ? "TEAM 3 · 2 ASKS" : host ? "TEAM 3" : "TEAM 2") : "TEAM", room);
+            teamHud.TeamVisible = state != "start" && state != "mini" && state != "card" && state != "weather";
             teamHud.TeamMiniVisible = state == "mini";
+            teamHud.ShowKnock(state == "card" ? "p1" : null, "GAUPE-71 WANTS TO JOIN (+1)");
             teamHud.ShowRoomStatus(state == "out" ? "Room KQ7Q was not found." : state == "joining" ? "" : "Ingrid joined (2 in the room).");
             var v = new HudController.TeamView
             {
                 Code = room ? "KQ7M" : null, Link = room ? TeamLink : null,
-                Heading = state == "joining" ? "CONNECTING TO ROOM KQ7M…" : !room ? "" : host ? "PLAYERS · 3 · YOU HOST" : "PLAYERS · 2 · GUEST",
+                Heading = state == "joining" ? "CONNECTING TO ROOM KQ7M…" : state == "waiting" ? "ROOM KQ7M · WAITING FOR THE HOST TO LET YOU IN…" : !room ? "" : host ? "PLAYERS · 3 · YOU HOST" : "PLAYERS · 2 · GUEST",
                 HostJoin = state == "out", JoinCard = room, Players = room, Leave = state != "out", Status = !room,
+                Tools = host, HostStage = host, Locked = false, Share = TeamSizes[teamSize].h > TeamSizes[teamSize].w,
+                Knocks = asks ? new List<(string, string)> { ("p1", "GAUPE-71 WANTS TO JOIN · Volvo 240 Turbo"), ("p2", "Kari-Nordmann-12 WANTS TO JOIN · MV6 '83 Group B") } : null,
             };
             teamHud.ShowTeam(v, room ? TeamLines(host) : new List<HudController.TeamLine>());
         }

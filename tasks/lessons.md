@@ -2352,6 +2352,9 @@ remote source in its breaker; test each live service blocked (Chrome `--host-res
   on the old rule before trusting it, and look for the setting where it does.
 - Runtime and the EditMode tests compile outside Unity in 12 s with Unity's own Roslyn and .NET runtime; tests that touch no engine call run there. Rule: tune pure
   code that way and keep the Unity slot for the whole suite.
+- A script that waits 10 s for a lock, gives up and tries the other lock loses its place in the queue every time: 25 minutes without a turn. Rule: stand in both
+  queues at once and let the first slot run (net1-runs/chain.sh).
+- Rows of a list that is built anew four times a second swallow clicks: the button pressed is gone at the release. Rule: do not rebuild while a pointer is down in it.
 
 ## 2026-12-23 — tunnels from NVDB
 - A registered portal point (NVDB 69) is not where the road goes into the ground: of 223 points 8 m or more inside an OSM tube, 132 were a tube that starts

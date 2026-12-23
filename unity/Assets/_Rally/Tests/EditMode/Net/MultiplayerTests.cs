@@ -27,7 +27,7 @@ namespace Rally.Tests.Net
             for (int i = 0; i < 50; i++)
             {
                 var code = RoomCodes.MakeRoomCode();
-                Assert.AreEqual(4, code.Length);
+                Assert.AreEqual(6, code.Length);
                 Assert.IsTrue(code.All(c => RoomCodes.CodeChars.IndexOf(c) >= 0), code);
             }
             Assert.AreEqual("ABCO", RoomCodes.NormaliseCode(" ab-c0 "));
