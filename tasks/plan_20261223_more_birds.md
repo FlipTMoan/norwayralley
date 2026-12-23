@@ -9,7 +9,7 @@ two flocks that were one kind are two kinds now. Counted before (99 species) and
 
 | | before (99 species) | after (150) | gate |
 |---|---|---|---|
-| Birds and groups per km² | – | the same groups; birds within a few per cent, mostly fewer | the same |
+| Birds and groups per km² | – | the same groups; birds within a tenth, mostly a little fewer | the same |
 | Draw cap, birds | 160, phone 70, half with QUALITY's full-birds step | the same | the same |
 | Models kept in memory | at most 64 | at most 64 | 64 |
 | Mesh memory | 5.5 KB a model, 64 kept: 0.35 MB (all 510: 2.7 MB) | the same for 64 (all 765 would be about 4.2 MB) | 0.35 MB |
@@ -292,13 +292,14 @@ Trøndelag:
 ## Review
 - EditMode suite on the final code: 1 913 tests, 1 910 passed, 0 failed, 3 skipped (they need map data that is not on this machine's old bundle, or a probe, as before).
 - `-previewBirds` in the editor on `rel4-data`, June: Vardø and Oslo harbour at normal rates, Hamar ×10, Dovrefjell ×12: all fault counts 0. These four ran just before the last small changes of the rules
-  (hazel grouse, blackcap and long-tailed tit out of the birch belt). The places of last time still to do with 150 species: Oslo, Hamar, Dovrefjell and Runde in January, Vardø in November, Runde in June.
+  (hazel grouse, blackcap and long-tailed tit out of the birch belt). On the final code, ×8: Oslo in January, Vardø in November, Runde in June (376 loops in the air): all 0.
+  Of last time's places still to do with 150 species: Hamar, Dovrefjell and Runde in January, Oslo and Vardø in June at ×8.
 - With the 99 species the same survey found two gulls flying through something at Vardø (1.1 and 1.8 m): of the flying groups only every eighth check was done, so with 8 or 16 groups about some never had theirs.
   Each group has its turn now; the survey gives the layer the eight rounds that some seconds of driving give it, so what a loop meets in the first seconds after the map changes is not counted.
-- Draw calls in the running game: Vardø 7 → 8, Oslo 10 → 11 at the same place and time.
+- Draw calls in the running game: Vardø 7 → 8, Oslo 10 → 11 at the same place and time; with the cap full (160 birds, ×8) 13 at Vardø, 16 at Oslo and at Runde.
 - Sheets of all 51 with the game's material, looked at. Seen in the running game: rock pipit, Arctic skua, great crested grebe, moorhen, teal, rook, sand martin, hazel grouse, long-tailed tit, spotted flycatcher, blackcap,
-  lesser black-backed gull. The others on their sheets only, their rules tested.
+  lesser black-backed gull, common tern, shag; in winter razorbill, common scoter, goldfinch, collared dove, glaucous gull, great northern diver. The others on their sheets only, their rules tested.
 - Known: small birds in a tree in leaf are hard to see since the trees became denser, and one can sit in a gap between the branches; flocks of ducks among the new ones are drakes only.
 - **Open: frame time** old against new (the gate of 2 %). Other work on the machine moved it by half: at Vardø 78 ms with birds, 118 ms without them a few minutes later. By the counts (as many birds, at most half a
   draw call more on average, pose time no higher) it should not show, but that is an inference, not a measurement. To do alone on the machine: `job.sh bench` in birds5-runs, 99 against 150.
-- Not checked: a web build, WebGPU, a phone; the skylark's song flight, the treecreeper on its trunk, the spinning phalarope, the woodcock and the owl at dusk in the running game; the winter birds in the running game.
+- Not checked: a web build, WebGPU, a phone; the skylark's song flight, the treecreeper on its trunk, the spinning phalarope, the woodcock and the owl at dusk in the running game.

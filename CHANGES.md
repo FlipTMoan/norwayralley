@@ -32,6 +32,7 @@ Not released.
 - As many birds as before, and as good as no more to draw: they share the groups of the older species; at most half a draw call more on average (by a bird cliff).
 - Skylarks hang high over their field, treecreepers climb the trunk, phalaropes spin on the water. The rock ptarmigan is white in winter.
 - Driving into a new place builds the birds' models over some frames instead of all in one.
+- Flying birds no longer go on through a roof that came up after them: every flock's path is looked at again in its turn (some never were).
 - Every species has its Norwegian and English name in one table (`BirdNames`), for a click on a bird later.
 - Tests: `BirdTests`. Plan: `tasks/plan_20261223_more_birds.md`.
 
