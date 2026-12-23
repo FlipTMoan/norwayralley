@@ -29,7 +29,12 @@ if gh release download unity-web --pattern unity-web.zip --dir "$tmp/prev" >/dev
   for f in $(grep -o '[0-9a-f]\{32\}\.[a-z.]*' "$tmp/prev/index.html" | sort -u); do
     [ -f "Build/Web/Build/$f" ] || [ ! -f "$tmp/prev/Build/$f" ] || cp "$tmp/prev/Build/$f" "$tmp/keep/Build/"
   done
-  [ -z "$(ls -A "$tmp/keep/Build")" ] || { (cd "$tmp/keep" && zip -qr "$tmp/unity-web.zip" Build); echo "kept the previous build's files: $(ls "$tmp/keep/Build" | tr '\n' ' ')"; }
+  # The previous build's car files (cars/files.txt names its own, 2026-12-23): a page still open on it fetches a car when one is chosen.
+  if unzip -qo "$tmp/prev/unity-web.zip" 'cars/*' -d "$tmp/prev" 2>/dev/null; then
+    mkdir -p "$tmp/keep/Build" "$tmp/keep/cars"
+    while read -r f; do [ -f "Build/Web/cars/$f" ] || cp "$tmp/prev/cars/$f" "$tmp/keep/cars/"; done < "$tmp/prev/cars/files.txt"
+  fi
+  [ -z "$(ls -A "$tmp/keep/Build")" ] || { (cd "$tmp/keep" && zip -qr "$tmp/unity-web.zip" .); echo "kept the previous build's files: $(ls "$tmp/keep/Build" | tr '\n' ' ')"; }
 fi
 commit=$(git rev-parse --short HEAD)
 notes="Unity web build of $commit, made locally $(date -u +%Y-%m-%dT%H:%MZ). Pages serves it at /norwayralley/unity/."

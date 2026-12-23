@@ -194,6 +194,8 @@ namespace Rally.Gameplay
 
         async void Start()
         {
+            carFiles = CarFiles.FromBuild();   // before the settings menu, which asks for the chosen car
+            if (carFiles != null && Ghosts != null) Ghosts.Fetch = GhostPrefab;
             if (Hud != null)
             {
                 Hud.StartClicked += StartEngine;
@@ -359,6 +361,7 @@ namespace Rally.Gameplay
         {
             long tc = FrameProbe.Start();
             world = new TileWorld(CarveShader, Style);
+            WireFineGround();   // GameController.FineGround.cs
             FrameProbe.Stop(".cw.tileworld", tc); tc = FrameProbe.Start();
             roads = new RoadGraph { Shown = k => roadsShown.Contains(k) };
             world.Roads = roads;
@@ -1523,7 +1526,7 @@ namespace Rally.Gameplay
         /// <summary>The car prefab on the start line, driving on the world's ground, colliding with the world's layers.</summary>
         void SpawnCar()
         {
-            car = Instantiate(ChosenPrefab).GetComponent<CarController>();
+            car = Instantiate(PrefabOf(carIndex)).GetComponent<CarController>();
             if (car == null) throw new Exception("CarPrefab has no CarController");
             audio = car.GetComponent<CarAudio>();
             kindName = Garage.Info(car.Kind).Id;
@@ -1801,6 +1804,7 @@ namespace Rally.Gameplay
             if (MainCamera != null) world.Scheduler.SetHorizon(TileScheduler.HorizonFor(RenderSettings.fog ? RenderSettings.fogDensity : 0f,
                 world.Far != null && world.Far.Active ? math.min(MainCamera.farClipPlane, world.Far.NearReach) : MainCamera.farClipPlane));
             long tWorld = FrameProbe.Start();
+            fineFocus = FloatingOrigin.ToUtm(carPos.xz);
             world.Update(carPos, velocity, MainCamera, dt);
             FrameProbe.Stop("world.update", tWorld);
             if (car != null) tunnelShade?.Update(world, carPos);
@@ -2368,13 +2372,50 @@ namespace Rally.Gameplay
 
         int carIndex;
 
-        /// <summary>The chooser's prefabs: CarPrefabs, or the single CarPrefab of an older scene.</summary>
-        GameObject[] Chooser => CarPrefabs != null && CarPrefabs.Length > 0 ? CarPrefabs : new[] { CarPrefab };
-        GameObject ChosenPrefab => Chooser[math.clamp(carIndex, 0, Chooser.Length - 1)];
-        CarKind[] ChooserKinds() => Array.ConvertAll(Chooser, p => p != null && p.TryGetComponent<CarController>(out var c) ? c.Kind : CarKind.Porsche);
+        /// <summary>The web build's cars, fetched when they are driven; null in the editor, where the scene has the prefabs.</summary>
+        CarFiles carFiles;
+
+        /// <summary>The scene's prefabs: CarPrefabs, or the single CarPrefab of an older scene.</summary>
+        GameObject[] ScenePrefabs => CarPrefabs != null && CarPrefabs.Length > 0 ? CarPrefabs : new[] { CarPrefab };
+        CarKind[] ChooserKinds() => carFiles != null ? carFiles.Kinds
+            : Array.ConvertAll(ScenePrefabs, p => p != null && p.TryGetComponent<CarController>(out var c) ? c.Kind : CarKind.Porsche);
+
+        /// <summary>Car <paramref name="i"/> of the chooser, null while its file is not here.</summary>
+        GameObject PrefabOf(int i) => carFiles != null ? carFiles.Ready(ChooserKinds()[i]) : ScenePrefabs[i];
+
+        /// <summary>The chosen car's file is here, also when the choice changes meanwhile.</summary>
+        async Task ChosenCarFile()
+        {
+            while (PrefabOf(carIndex) == null) await carFiles.Get(ChosenCar);
+        }
+
+        /// <summary>A friend's car: its prefab once the file is here (GhostCarView asks every frame), the 911 for an unknown kind.</summary>
+        GameObject GhostPrefab(string wire)
+        {
+            var kind = Garage.Parse(wire);
+            if (kind == CarKind.Buggy) kind = CarKind.Baja;   // the JS game's buggy has no model of its own
+            return WantCar(kind) ? carFiles.Ready(kind) : null;
+        }
+
+        readonly Dictionary<CarKind, float> carAsked = new Dictionary<CarKind, float>();
+        const float CarAgainS = 20f;
+
+        /// <summary>True when the car's file is here; else it is asked for, again 20 s after a download that failed.</summary>
+        bool WantCar(CarKind kind)
+        {
+            if (carFiles == null || carFiles.Ready(kind) != null) return true;
+            if (!carAsked.TryGetValue(kind, out float at) || Time.unscaledTime - at > CarAgainS) { carAsked[kind] = Time.unscaledTime; _ = FetchCar(kind); }
+            return false;
+        }
+
+        async Task FetchCar(CarKind kind)
+        {
+            try { await carFiles.Get(kind); }
+            catch (Exception e) { RallyLog.Warn($"car file: {kind}: {e.Message}"); }
+        }
 
         /// <summary>The car the player has chosen (for tests and tools).</summary>
-        public CarKind ChosenCar => ChooserKinds()[math.clamp(carIndex, 0, Chooser.Length - 1)];
+        public CarKind ChosenCar => ChooserKinds()[math.clamp(carIndex, 0, ChooserKinds().Length - 1)];
 
         /// <summary>The chosen car on the start screen's panel and beside SETTINGS > CAR: picture, name, stats.</summary>
         void ShowCar()
@@ -2390,24 +2431,35 @@ namespace Rally.Gameplay
         public void ChooseCar(int index)
         {
             if (flow.Phase != Phase.Loading && flow.Phase != Phase.Intro) { Say("ESC or MENU: back to the start screen to change the car", 2.5f); return; }
-            int n = Chooser.Length;
+            int n = ChooserKinds().Length;
             carIndex = ((index % n) + n) % n;
             var kind = ChosenCar;
             BrowserDom.LocalSet("rally.car", Garage.Info(kind).Id);
             ShowCar();
             if (car != null && car.Kind == kind) return;
-            if (car != null && world != null)
-            {
-                var old = car;
-                float2 keepXz = old.State.Pos.xz; float keepYaw = old.State.Yaw, keepY = old.State.Pos.y;
-                old.gameObject.SetActive(false);
-                Destroy(old.gameObject);
-                SpawnCar();
-                if (flow.Paused) car.ResetTo(keepXz, keepYaw, keepY);   // paused mid-drive: the new car takes the old one's place
-                WireCamera();
-                if (session != null) { session.Kind = kindName; if (mySlot >= 0) OnSlot(mySlot); }
-            }
+            if (car != null && world != null) _ = SwapCar(kind);
             RallyLog.Info($"car: {Garage.Info(kind).Name}");
+        }
+
+        /// <summary>The chosen car takes the place of the one on the line: at once, or when its file is here.</summary>
+        async Task SwapCar(CarKind kind)
+        {
+            if (PrefabOf(carIndex) == null)
+            {
+                Say($"{Garage.Info(kind).Name}: LOADING", 3f);
+                await FetchCar(kind);
+                if (this == null || kind != ChosenCar || car == null || car.Kind == kind || world == null) return;
+                if (PrefabOf(carIndex) == null) { Say($"{Garage.Info(kind).Name} DID NOT LOAD · TRY AGAIN", 5f); return; }
+                if (flow.Phase != Phase.Loading && flow.Phase != Phase.Intro) return;   // driving already: the next start has it
+            }
+            var old = car;
+            float2 keepXz = old.State.Pos.xz; float keepYaw = old.State.Yaw, keepY = old.State.Pos.y;
+            old.gameObject.SetActive(false);
+            Destroy(old.gameObject);
+            SpawnCar();
+            if (flow.Paused) car.ResetTo(keepXz, keepYaw, keepY);   // paused mid-drive: the new car takes the old one's place
+            WireCamera();
+            if (session != null) { session.Kind = kindName; if (mySlot >= 0) OnSlot(mySlot); }
         }
 
         /// <summary>
@@ -2915,6 +2967,7 @@ namespace Rally.Gameplay
             anchor = Proj.ToUtm(link.A);
             startHere = here || ShareLinks.StartsHere(query); hereFix = here; hereSettled = false;   // GameController.StartHere.cs
             ApplyLinkState(query);                 // GameController.Share.cs: car, gearbox, sliding, camera, sound and at= from the link (this visit only)
+            WantCar(ChosenCar);                    // the car's file on its way while the world loads
             FloatingOrigin.Set(startArea);         // the start pin (or the link's at=) is the scene origin until the car has driven 2 km
             PlaceSun(query);                       // the real sun at the start point for the TIME choice (GameController.Time.cs)
             var linkTyres = WinterRoads.FromQuery(query);   // a link's tyres win over the saved choice (like its time)
@@ -2958,6 +3011,12 @@ namespace Rally.Gameplay
             RallyLog.Info(StartBufferMet() ? (readyAhead >= startBuffer ? $"stream: start buffer met after {Time.realtimeSinceStartup - loadStarted:0.0} s: {StreamReport()}"
                     : FormattableString.Invariant($"stream: starting after {Time.realtimeSinceStartup - loadStarted:0.0} s with {readyAhead:0} m of the {startBuffer:0} m buffer ready: nothing more was loading for {StreamIdleSeconds:0} s (the soft top speed keeps the car in the ready road): {StreamReport()}")): $"stream: start buffer not met in {StartBufferTimeout:0} s, starting anyway: {StreamReport()}");
             world.Scheduler.FineHold = float.PositiveInfinity;   // the 1 m tiles of the route now, fading in (StartFineRadius)
+            loadWait = "the car";
+            await ChosenCarFile();
+            float carsAsked = Time.realtimeSinceStartup;
+            await WaitUntil(() => gen != loadGeneration || OpponentCarsHere() || Time.realtimeSinceStartup - carsAsked > OpponentCarsWaitS);
+            loadWait = null;
+            if (gen != loadGeneration) { RallyLog.Info($"stage: {named} superseded by a newer stage"); return; }
             SpawnCar();
             PlaceAtResume();
             BeginEarlyCap();                       // GameController.Streaming.cs: a short start (NEAR) holds the car to the ready road

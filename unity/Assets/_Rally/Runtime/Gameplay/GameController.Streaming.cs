@@ -93,7 +93,7 @@ namespace Rally.Gameplay
         /// <summary>The top speed (m/s) of the car, or of the chosen one before it is placed.</summary>
         float TopSpeed()
         {
-            var spec = car != null ? car.Spec : CarSpec.For(ChosenPrefab != null && ChosenPrefab.TryGetComponent<CarController>(out var c) ? c.Kind : CarKind.Porsche);
+            var spec = car != null ? car.Spec : CarSpec.For(ChosenCar);
             return math.min(spec.TopSpeed, spec.GearTopSpeed) / 3.6f;
         }
 

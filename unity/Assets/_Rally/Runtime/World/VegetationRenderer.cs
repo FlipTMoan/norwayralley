@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using Rally.Core;
 using Unity.Collections;
 using Unity.Jobs;
@@ -44,7 +45,7 @@ namespace Rally.World
         readonly TileAtlas atlas;
         readonly TreeIndex index;
         readonly bool gpu;
-        readonly int slots, kScatter, kClear, kCull, kArgs;
+        readonly int slots, kScatter, kClear, kCull, kArgs, kAppend = -1;
         readonly TerrainTile[] bySlot;
         readonly GraphicsBuffer instances, counts, tileOrigins, visible, drawCounts, args;
         readonly Material[] materials = new Material[Buckets];
@@ -55,6 +56,9 @@ namespace Rally.World
         readonly Vector4[] protoLod = new Vector4[VegetationSetSO.SpeciesCount];
         NativeArray<float4> originsCpu;
         NativeArray<uint> zero;
+        // Placed trees appended after a tile's scatter (cemetery avenues): grown on demand, GPU buffer or CPU copy.
+        GraphicsBuffer extraBuffer;
+        NativeArray<float4> extraCpu;
         // CPU path
         NativeArray<TreeInstance> cpuInstances;
         NativeArray<int> cpuCounts, jobCount;
@@ -101,6 +105,7 @@ namespace Rally.World
             if (gpu)
             {
                 kScatter = cs.FindKernel("ScatterTile"); kClear = cs.FindKernel("ClearCounts"); kCull = cs.FindKernel("Cull"); kArgs = cs.FindKernel("WriteArgs");
+                if (cs.HasKernel("AppendTrees")) kAppend = cs.FindKernel("AppendTrees");
                 tileOrigins = new GraphicsBuffer(GraphicsBuffer.Target.Structured, slots, 16);
                 instances = new GraphicsBuffer(GraphicsBuffer.Target.Structured, slots * Capacity, TreeInstance.Stride);
                 counts = new GraphicsBuffer(GraphicsBuffer.Target.Structured, slots, 4);
@@ -141,8 +146,12 @@ namespace Rally.World
             return lod == 3 ? proto.Billboard : (proto.Lods != null && lod < proto.Lods.Length ? proto.Lods[lod] : null);
         }
 
-        /// <summary>Generate a coarse tile's trees (after its carve: the mask keeps them off roads and pads).</summary>
-        public void ScatterTile(TerrainTile tile)
+        /// <summary>
+        /// Generate a coarse tile's trees (after its carve: the mask keeps them off roads and pads), then append <paramref name="extra"/>
+        /// (tile-local x, z, scale, prototype; may be null): trees placed by a rule rather than the land cover, the cemetery avenues
+        /// (Cemeteries), on the ground and off the mask like the rest.
+        /// </summary>
+        public void ScatterTile(TerrainTile tile, List<float4> extra = null)
         {
             if (tile.Key.Kind != TileKind.Coarse || !tile.HasHeights) return;
             int slot = tile.Slice;
@@ -166,6 +175,18 @@ namespace Rally.World
                 cs.SetFloat("_Belt", ShrubBelt.Share(VegetationQuality.Current) * tile.BeltScale); cs.SetFloat("_BudgetScale", tile.BudgetScale);
                 cs.SetInt("_Seed", unchecked((int)seed));
                 cs.Dispatch(kScatter, (res + 7) / 8, (res + 7) / 8, 1);
+                if (extra != null && extra.Count > 0 && kAppend >= 0)
+                {
+                    if (extraBuffer == null || extraBuffer.count < extra.Count) { extraBuffer?.Dispose(); extraBuffer = new GraphicsBuffer(GraphicsBuffer.Target.Structured, math.ceilpow2(math.max(64, extra.Count)), 16); }
+                    extraBuffer.SetData(extra);
+                    cs.SetTexture(kAppend, "_HeightsCoarse", atlas.Heights);
+                    cs.SetTexture(kAppend, "_MaskCoarse", atlas.Mask);
+                    cs.SetBuffer(kAppend, "_Instances", instances);
+                    cs.SetBuffer(kAppend, "_Counts", counts);
+                    cs.SetBuffer(kAppend, "_Extra", extraBuffer);
+                    cs.SetInt("_ExtraCount", extra.Count);
+                    cs.Dispatch(kAppend, (extra.Count + 63) / 64, 1, 1);
+                }
                 // CPU copy for collisions: count first, then exactly that many instances.
                 var key = tile.Key; var origin = tile.Key.Origin;
                 AsyncGPUReadback.Request(counts, 4, slot * 4, c =>
@@ -184,6 +205,9 @@ namespace Rally.World
             else
             {
                 if (!tile.Cover.IsCreated) return;
+                int extraCount = extra?.Count ?? 0;
+                if (!extraCpu.IsCreated || extraCpu.Length < math.max(1, extraCount)) { if (extraCpu.IsCreated) extraCpu.Dispose(); extraCpu = new NativeArray<float4>(math.ceilpow2(math.max(64, extraCount)), Allocator.Persistent); }
+                for (int e = 0; e < extraCount; e++) extraCpu[e] = extra[e];
                 var job = new ScatterJob
                 {
                     Res = res, N = atlas.N, Capacity = Capacity, CellM = tile.Key.CellM, CoverCell = tile.Key.SizeM / res,
@@ -192,6 +216,7 @@ namespace Rally.World
                     Belt = ShrubBelt.Share(VegetationQuality.Current) * tile.BeltScale, BudgetScale = tile.BudgetScale,
                     Cover = tile.Cover, Heights = tile.Grid.Heights, Mask = tile.Mask,
                     Out = cpuInstances.GetSubArray(slot * Capacity, Capacity), Count = jobCount,
+                    Extra = extraCpu, ExtraCount = extraCount,
                 };
                 job.Run();
                 cpuCounts[slot] = jobCount[0];
@@ -340,7 +365,7 @@ namespace Rally.World
 
         public void Dispose()
         {
-            originsCpu.Dispose(); zero.Dispose(); tileOrigins?.Dispose();
+            originsCpu.Dispose(); zero.Dispose(); tileOrigins?.Dispose(); extraBuffer?.Dispose(); if (extraCpu.IsCreated) extraCpu.Dispose();
             instances?.Dispose(); counts?.Dispose(); visible?.Dispose(); drawCounts?.Dispose(); args?.Dispose();
             if (cpuInstances.IsCreated) { cpuInstances.Dispose(); cpuCounts.Dispose(); jobCount.Dispose(); matrices.Dispose(); bucketCounts.Dispose(); cullTiles.Dispose(); cullPlanes.Dispose(); cullLod.Dispose(); }
             foreach (var m in materials) if (m != null) RallyObjects.Destroy(m);

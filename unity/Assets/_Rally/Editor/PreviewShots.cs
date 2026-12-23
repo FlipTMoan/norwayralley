@@ -98,6 +98,7 @@ namespace Rally.Editor
             boatSurvey = Array.IndexOf(args, "-previewBoats") >= 0;   // PreviewBoats.cs: boats off land, roads, ferry lines and each other (2026-12-16)
             BirdArgs(args);   // PreviewBirds.cs: birds where they belong, their cost, close-ups (2026-12-17)
             SportsArgs(args);   // PreviewSports.cs: sports areas drawn, none on a road (2026-12-17)
+            cemeterySurvey = Array.IndexOf(args, "-previewCemetery") >= 0;   // PreviewCemetery.cs: headstones and trees off roads, paths, houses (2026-12-17)
             pitSurvey = Array.IndexOf(args, "-previewPits") >= 0;   // PreviewPits.cs: no holes in the ground (2026-12-15)
             snowSurvey = Array.IndexOf(args, "-previewSnow") >= 0; snowShots = Array.IndexOf(args, "-previewSnowShots") >= 0; if (snowSurvey) SnowStart(); if (Array.IndexOf(args, "-previewDipped") >= 0) Rally.Vehicle.CarEffects.HighBeamAllowed = false;   // PreviewSnow.cs: car never under drawn snow (2026-12-15)
             contSpotsFile = Arg(args, "-previewContSpots");
@@ -240,6 +241,7 @@ namespace Rally.Editor
                         if (boatSurvey) { BoatAudit(); if (lookSpots == null && poseSpec == null && carAtSpec == null) { Finish(0); return; } }   // -previewBoats
                         if (birdSurvey) { BirdAudit(); return; }   // -previewBirds (PreviewBirds.cs): the survey, then its own shots
                         if (sportsSurvey) { SportsAudit(); if (lookSpots == null && poseSpec == null && carAtSpec == null) { Finish(0); return; } }   // -previewSports (PreviewSports.cs)
+                        if (cemeterySurvey) { CemeteryAudit(); if (lookSpots == null && poseSpec == null && carAtSpec == null) { Finish(0); return; } }   // -previewCemetery
                         if (pitSurvey) { PitAudit(); if (lookSpots == null && poseSpec == null && carAtSpec == null) { Finish(0); return; } }   // -previewPits
                         if (snowSurvey) { SnowAudit(); if (!snowShots && lookSpots == null && poseSpec == null && carAtSpec == null) { Finish(0); return; } }   // -previewSnow [-previewSnowShots]
                         if (crossingRadius > 0) { CrossingReport(); if (lookSpots == null && poseSpec == null && carAtSpec == null) { Finish(0); return; } }   // -previewCrossings: the crossing survey (PreviewCrossings.cs)

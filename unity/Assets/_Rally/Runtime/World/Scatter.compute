@@ -14,6 +14,7 @@
 #pragma kernel ClearCounts
 #pragma kernel Cull
 #pragma kernel WriteArgs
+#pragma kernel AppendTrees
 
 #define TREES_PER_CELL 4.5
 #define MAX_PER_CELL 24      // ScatterJob.MaxPerCell (the forest wall along the roads)
@@ -77,6 +78,8 @@ int _Slot, _Capacity, _Slots, _MaxVisible, _Res, _N;
 float _CellM, _CoverCell, _Density, _TreeLine, _SnowLine, _Scale, _EdgeBoost, _Broadleaf;   // _Broadleaf: the tile's TreeVariety.BroadleafShare
 float _Belt, _BudgetScale;   // ShrubBelt.Share of the VEGETATION level x the tile's belt scale (0 = none); the tile's forest budget scale (road corridor test)
 uint _Seed;
+StructuredBuffer<float4> _Extra;          // AppendTrees: tile-local x, z, scale, prototype (Cemeteries' avenues)
+int _ExtraCount;
 
 // pcg3d-style integer hash, identical in ScatterJob.cs: the same cell gives the same trees on every client.
 uint Hash3(uint3 v)
@@ -240,6 +243,28 @@ void ScatterTile(uint3 id : SV_DispatchThreadID)
         t.snow = saturate((h - _SnowLine + 150) / 150);
         _Instances[_Slot * _Capacity + idx] = t;
     }
+}
+
+// The tile's placed trees (VegetationRenderer.ScatterTile extra: cemetery avenues), after the scatter: on the ground, not on a
+// road band or pad, with the scatter's snow. ScatterJob.AppendExtra is the CPU twin.
+[numthreads(64, 1, 1)]
+void AppendTrees(uint3 id : SV_DispatchThreadID)
+{
+    if (id.x >= (uint)_ExtraCount) return;
+    float4 e = _Extra[id.x];
+    float h = HeightAt(e.xy);
+    if (h < 1.5 || MaskAt(e.xy) > 0.25) return;
+    uint idx;
+    InterlockedAdd(_Counts[_Slot], 1, idx);
+    if (idx >= (uint)_Capacity) return;
+    TreeInstance t;
+    t.pos = float3(e.x, h, e.y);
+    t.scale = e.z * _Scale;
+    t.yaw = Rand(id.x, 0x7000u, 1) * 6.2831853;
+    t.species = (uint)e.w;
+    t.tint = Rand(id.x, 0x7000u, 2);
+    t.snow = saturate((h - _SnowLine + 150) / 150);
+    _Instances[_Slot * _Capacity + idx] = t;
 }
 
 [numthreads(32, 1, 1)]

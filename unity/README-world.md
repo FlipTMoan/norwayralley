@@ -906,7 +906,10 @@ one-way ways that leave Ryfylkevegen at one node in the west and end 8 m apart i
   function of the world position, so tile edges are identical (no stitch needed between bundle tiles) and `RoadGround`
   grades the roads on exactly the ground the world shows. Baked tracks of the old ground are not reused
   (`TrackBake.Generator` 2).
-- **1 m tiles** stay on the WCS. On a stage (`TileScheduler.SetPrefetchPath`, the line from the car 2.5 km+ ahead): every
+- **Which 1 m tiles are asked for** (2026-12-23, `GameController.FineGround.cs`, `TileScheduler.FineAllowed`): those the bundle's `fine` group
+  holds, always; one it lacks only on a stage within `FineBand` (100 m) of the line, or in free drive while the tile under the car is not in
+  it either (a road nobody baked). Other wanted tiles are skipped, their places go to tiles further ahead, and the coarse ground stays.
+- **1 m tiles** come from the bundle's `fine` group or the WCS. On a stage (`TileScheduler.SetPrefetchPath`, the line from the car 2.5 km+ ahead): every
   fine tile within `RouteFineBand` 300 m (rectangle distance) of the line, by metres along it to where the band first
   reaches the tile (ties by key, so the held set never flips), `RouteFineMaxLive` 32 held (every slice of the fine atlas,
   already allocated: a 600 m band is 3–5 tiles across, so 24 reached only ~1 km ahead, 32 reach ~1.5–2 km), and every
@@ -1859,6 +1862,27 @@ the carve and scatter run on the main thread (Burst, one tile per frame).
   draws its own poles and the spans that start at them (each once). Fade 1.8–2.4 km. Built in steps too (`PowerLines.Steps`, then the pole and wire meshes a step each), in the same 1.5 ms.
 - **Wires** (`Rally/Wire`): ribbons expanded in the vertex shader to at least 0.7 px with alpha = real width / drawn width (no
   shimmer); a span whose end has no ground loaded collapses.
+
+### Cemeteries: trees, headstones, walks (2026-12-17, `tasks/plan_20261217_cemeteries.md`)
+- Every `landuse=cemetery` and `amenity=grave_yard` (`OverpassSource` reads a churchyard as kind `cemetery`) stays mown grass in the
+  land cover (Pasture: no wild scatter, no boulders, `SceneryBuilder.InCemetery`); what stands on it comes from
+  `World/Scenery/Cemeteries` and the outline alone, so every tile, cell and client agrees. Frame: rows along the outline's longest
+  edge; grave fields 30 × 22 m between 5 m walks.
+- **Trees** (`Cemeteries.Trees`, `TileWorld.CemeteryTrees`): avenues on every second cross walk and every third long walk, every
+  9 m both sides, one species an avenue; a row 2.5 m inside the boundary every 11 m; a large single tree in 30 % of the fields.
+  Rows are lime / maple (65 %) or birch; now and then a single spruce. Off the roads (2.5 m beyond the shoulder), mapped paths (1.5 m) and houses
+  (3 m). They go into the tile's tree store after the scatter (`VegetationRenderer.ScatterTile(tile, extra)`: `Scatter.compute`
+  `AppendTrees`, `ScatterJob.Extra` on WebGL 2): on the ground, off the carve mask, culled, LODed, solid and seasonal like every tree.
+- **Headstones** (`Cemeteries.Stones`, the scenery cells' "headstones" step): rows facing along the fields, 1.8 m plots, 3.2 m rows,
+  85 % taken, a quarter family stones; 4 m inside the outline, 1.6 m from trunks, never on a walk, 1 m beyond a road's shoulder,
+  0.6 m off a mapped path, 1.5 m from houses, trunks and posts, not in water or on slopes over 0.4. `SceneryLayer.DrawStones`
+  draws them as one 32-vertex slab instanced from per-cell matrices (only cells within 300 m, ≤ 1 500 a cell, ≤ 8 000 drawn,
+  3 000 on the phone budget or with QUALITY's dense vegetation off, 1 500 with both; nearest first, shadows within 140 m but not on
+  the phone budget or without far shadows); `Rally/Headstones` puts each on the drawn ground, colours it by a hash of its size (grey and
+  dark granite, black, red granite, pale marble), sinks it into the ground from 210 to 300 m, snow on its top by the season.
+- The map data holds 642 of Norway's 2 397 cemeteries (`landuse=cemetery` outlines) and none of their OSM footways; the owner is content
+  with those (2026-12-23). The walks between the fields are left open grass. The chapel is a building of the map like any other.
+- Survey: `PreviewShots -previewCemetery` (stones and trees on a road, a path, in a house; stones outside the outline: all 0).
 
 ## Wildlife danger stretches, moose and muskox (2026-12-08, 2026-12-09)
 

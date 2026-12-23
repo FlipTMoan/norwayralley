@@ -197,6 +197,30 @@ namespace Rally.Tests.World
         }
 
         [Test]
+        public void FineTilesThatAreNotAllowedLeaveTheirPlaceToOthersAndComeOnceTheyAre()
+        {
+            var s = new TileScheduler();
+            var focus = new Utm33(5000, 5000);
+            var path = new List<Utm33>();
+            for (int i = 0; i <= 75; i++) path.Add(new Utm33(5000, 5000 + i * 40));
+            s.SetPrefetchPath(path);
+            s.FineAllowed = k => s.BesideRoute(k);   // nothing in the map data: only the road being driven
+            s.Update(focus, double2.zero, null);
+            int farthest = 0;
+            foreach (var k in s.Keys)
+            {
+                if (k.Kind != TileKind.Fine) continue;
+                farthest = math.max(farthest, k.J * 256);
+                Assert.LessOrEqual(math.abs(k.I * 256.0 + 128 - 5000), 128 + TileScheduler.FineBand, "within 100 m of the line: " + k);
+            }
+            Assert.GreaterOrEqual(farthest - 5000, 2700, "the tiles left out give their places to the road further ahead (the whole 3 km path)");
+            Assert.IsFalse(s.Contains(TileKey.At(TileKind.Fine, new Utm33(5280, 5100))), "280 m beside the line and not in the map data");
+            s.FineAllowed = null;
+            s.Update(focus, double2.zero, null);
+            Assert.IsTrue(s.Contains(TileKey.At(TileKind.Fine, new Utm33(5280, 5100))), "asked every frame: it comes once it is allowed");
+        }
+
+        [Test]
         public void HoleMaskMarksReadyFineTilesInTheirCoarseTile()
         {
             var s = new TileScheduler();

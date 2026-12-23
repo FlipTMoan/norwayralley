@@ -275,6 +275,19 @@ namespace Rally.Gameplay
             return ((ulong)(long)math.round(p.E / 10.0) * 0x9E3779B1ul) ^ ((ulong)(long)math.round(p.N / 10.0) << 20) ^ 0xA1u;
         }
 
+        const float OpponentCarsWaitS = 30f;
+        float oppCarsAsked = -1f;
+
+        /// <summary>The files of the cars this stage's race drives are here (they are asked for); true without a race.</summary>
+        bool OpponentCarsHere()
+        {
+            int n = raceOn && !InRoom ? math.min(raceCount, OpponentsMax) : 0;
+            if (n == 0 || stage == null || carFiles == null) return true;
+            bool all = true;
+            foreach (int i in Roster.Pick(RaceSeed(stage), n)) if (Roster.All[i].Car != CarKind.Buggy) all &= WantCar(Roster.All[i].Car);
+            return all;
+        }
+
         void UpdateOpponents(float dt)
         {
             if (stage == null || car == null || world == null)
@@ -308,6 +321,13 @@ namespace Rally.Gameplay
                     RallyLog.Info("race: refused, the road turns back too soon");
                     return;
                 }
+                // RACE switched on with the world already here: the cars' files first (a car that does not come is replaced by one that did).
+                if (!OpponentCarsHere())
+                {
+                    if (oppCarsAsked < 0f) oppCarsAsked = Time.unscaledTime;
+                    if (Time.unscaledTime - oppCarsAsked < OpponentCarsWaitS) return;
+                }
+                oppCarsAsked = -1f;
                 CreateOpponents(n, raceSkill);
                 if (race == null) { oppPlacedResets = -2; return; }
                 if (walk != null) race.Length = RaceLengthKm(OpponentQuery()) * 1000f;   // the endless stage has no end: the race has a length
@@ -621,7 +641,8 @@ namespace Rally.Gameplay
             {
                 var who = race.Character(i);
                 int pick = Array.IndexOf(kinds, who.Car);
-                if (pick < 0 || Chooser[pick] == null) pick = (Math.Max(0, carIndex) + 1 + i) % Chooser.Length;   // not in this garage: another car
+                if (pick < 0 || PrefabOf(pick) == null)   // not in this garage or not loaded: another car, at worst the player's
+                    for (int k = 1; k <= kinds.Length; k++) if (PrefabOf(pick = (Math.Max(0, carIndex) + i + k) % kinds.Length) != null) break;
                 var c = race.Cars[i];
                 if (kinds[pick] != who.Car)
                 {
@@ -634,7 +655,7 @@ namespace Rally.Gameplay
                 // own (2.25 m half, gravel: the safe side) where they are not loaded yet.
                 c.Path.HalfAt = xz => roads != null && roads.NearestCarRoad(FloatingOrigin.ToUtm(xz), 4, Rally.World.RoadLayer.Any, out var hit) ? hit.Half : 0f;
                 c.Path.SurfaceAt = world.SurfaceAt;
-                oppViews[i] = OpponentView(Chooser[pick], new Color(who.Paint.x, who.Paint.y, who.Paint.z), i + 1, out oppPivots[i], out oppSpins[i]);
+                oppViews[i] = OpponentView(PrefabOf(pick), new Color(who.Paint.x, who.Paint.y, who.Paint.z), i + 1, out oppPivots[i], out oppSpins[i]);
                 oppRenderers[i] = Array.FindAll(oppViews[i].GetComponentsInChildren<Renderer>(true), r => r.shadowCastingMode != UnityEngine.Rendering.ShadowCastingMode.Off);
                 oppShadow[i] = true;
                 names.Add($"{i + 1} {who.Name} ({Garage.Info(kinds[pick]).Id})");

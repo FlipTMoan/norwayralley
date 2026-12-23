@@ -53,6 +53,7 @@ namespace Rally.Gameplay
             var rt = RenderTexture.GetTemporary(tw, th, 24, RenderTextureFormat.ARGB32);
             var target = MainCamera.targetTexture;
             var active = RenderTexture.active;
+            if (SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.WebGPU) { ReadLastView(rt, target, why); return; }   // no ReadPixels there
             byte[] jpg;
             try
             {
@@ -74,6 +75,27 @@ namespace Rally.Gameplay
             }
             double ms = (System.Diagnostics.Stopwatch.GetTimestamp() - t0) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
             _ = StoreLastView(jpg, FormattableString.Invariant($"{tw}×{th}, {jpg.Length / 1024} KB, {ms:0} ms, {why}"));
+        }
+
+        /// <summary>WebGPU hands a texture back some frames later only (ReadPixels logs an error and gives nothing).</summary>
+        void ReadLastView(RenderTexture rt, RenderTexture target, string why)
+        {
+            lastViewStoring = true;
+            try { MainCamera.targetTexture = rt; MainCamera.Render(); }
+            finally { MainCamera.targetTexture = target; }
+            int w = rt.width, h = rt.height;
+            UnityEngine.Rendering.AsyncGPUReadback.Request(rt, 0, TextureFormat.RGBA32, r =>
+            {
+                RenderTexture.ReleaseTemporary(rt);
+                lastViewStoring = false;
+                if (r.hasError) { RallyLog.Warn("last view: not read back"); return; }
+                if (this == null) return;
+                var tex = new Texture2D(w, h, TextureFormat.RGBA32, false);
+                tex.LoadRawTextureData(r.GetData<byte>());
+                byte[] jpg = tex.EncodeToJPG(80);
+                Destroy(tex);
+                _ = StoreLastView(jpg, FormattableString.Invariant($"{w}×{h}, {jpg.Length / 1024} KB, {why}"));
+            });
         }
 
         async Task StoreLastView(byte[] jpg, string what)

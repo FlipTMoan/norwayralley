@@ -1056,7 +1056,7 @@ namespace Rally.World
             if (scatterQueue.Count == 0) return;
             var tile = scatterQueue[0];
             scatterQueue.RemoveAt(0);
-            if (Tiles.TryGetValue(tile.Key, out var live) && live == tile) Vegetation?.ScatterTile(tile);
+            if (Tiles.TryGetValue(tile.Key, out var live) && live == tile) Vegetation?.ScatterTile(tile, CemeteryTrees(tile));   // + the cemetery trees (TileWorld.Cemeteries.cs)
         }
 
         /// <summary>Queue every ready tile overlapping the box for a carve (<see cref="recarveQueue"/>).</summary>
@@ -1290,7 +1290,7 @@ namespace Rally.World
                 float bd = (float)b.Distance;
                 if (bd <= b.Half + RoadConstants.ShoulderOf(b.Half)) return b.RoadY + RoadConstants.RoadLift + RoadConstants.SurfaceLift(bd, b.Half);
                 // Past the deck's carriageway (its slab edge, the round end past its last sample) a ground road's carriageway at the deck's height
-                // wins: the street crossing at a bridge end (Storgata at Nybrua, Oslo, 2026-12-17: the slab top stood 0.2–0.37 m over it).
+                // wins: the street crossing at a bridge end (Oslo, Schweigaards gate 59.9083,10.7558, 2026-12-17: the slab top stood 0.39 m over it).
                 if (CarRoadWins && Roads.Nearest(p, 24, RoadLayer.Ground, out var g) && g.Distance <= g.Half && math.abs(g.RoadY - b.RoadY) < RoadConstants.PassOver)
                     return CarriagewayTop(g, g.RoadY + RoadConstants.RoadLift);
                 return RoadConstants.DeckTop(b.RoadY) + math.max(0f, RoadConstants.SurfaceLift(bd, b.Half) - RoadConstants.CarveLift);

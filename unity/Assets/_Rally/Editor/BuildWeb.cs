@@ -85,9 +85,12 @@ namespace Rally.Editor
                 locationPathName = outputDir,
                 target = BuildTarget.WebGL,
                 options = BuildOptions.None,
+                assetBundleManifestPath = CarBundles.Manifest,   // what only the cars use is not stripped from the player
             };
-            var report = BuildPipeline.BuildPlayer(options);
-            if (report.summary.result == BuildResult.Succeeded) StampBuild(outputDir);
+            BuildReport report;
+            try { CarBundles.Make(); report = BuildPipeline.BuildPlayer(options); }
+            finally { CarBundles.Done(); }
+            if (report.summary.result == BuildResult.Succeeded) { CarBundles.CopyTo(outputDir); StampBuild(outputDir); }
             Debug.Log($"Web build: {report.summary.result}, {report.summary.totalSize / 1048576} MB in {report.summary.totalTime.TotalSeconds:F0} s → {outputDir}");
             return report;
         }

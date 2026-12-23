@@ -120,6 +120,17 @@ namespace Rally.World
         /// </summary>
         public static float HorizonFor(float fogDensity, float farClip) => fogDensity > 0f ? math.min(farClip, 1.978f / fogDensity) : farClip;
 
+        /// <summary>
+        /// Whether a wanted fine tile may be created now (null: every one). The game says no to tiles its own map data does not hold when they
+        /// lie away from the road being driven, so Kartverket is not asked for them; the coarse ground (8 m) is there (owner 2026-12-23,
+        /// GameController.FineGround.cs). Asked every frame, not kept: the answer may change as the car moves.
+        /// </summary>
+        public Func<TileKey, bool> FineAllowed;
+
+        /// <summary>On a stage: the fine tile lies within <see cref="FineBand"/> of the route line (the road being driven).</summary>
+        public bool BesideRoute(TileKey fine) => routeBeside.Contains(fine);
+        public bool OnRoute => prefetch.Count > 0;
+
         sealed class Entry { public TileKey Key; public TileState State; public double Priority; }
 
         readonly Dictionary<TileKey, Entry> tiles = new Dictionary<TileKey, Entry>();
@@ -140,6 +151,7 @@ namespace Rally.World
         readonly List<Utm33> prefetch = new List<Utm33>();
         readonly List<KeyValuePair<TileKey, double>> routeFine = new List<KeyValuePair<TileKey, double>>();
         readonly Dictionary<TileKey, double> routeFineAlong = new Dictionary<TileKey, double>();
+        readonly HashSet<TileKey> routeBeside = new HashSet<TileKey>();
         bool routeFineDirty;
         readonly HashSet<TileKey> prefetchKeys = new HashSet<TileKey>();
         /// <summary>Metres along the prefetch path to where it first enters each coarse tile of its corridor (the tile and its 8 neighbours).</summary>
@@ -297,7 +309,8 @@ namespace Rally.World
             List<KeyValuePair<TileKey, double>> wanted = route ? RouteFine() : wantedSorted;
             if (!route) WantedNearRoads(focus, roadPoints, pointsStamp);
             keepFine.Clear();
-            for (int i = 0; i < wanted.Count && i < maxLive; i++) keepFine.Add(wanted[i].Key);
+            for (int i = 0; i < wanted.Count && keepFine.Count < maxLive; i++)
+                if (FineAllowed == null || FineAllowed(wanted[i].Key)) keepFine.Add(wanted[i].Key);
 
             scratch.Clear();
             int live = 0;
@@ -311,6 +324,7 @@ namespace Rally.World
             for (int i = 0; i < wanted.Count && live < maxLive; i++)
             {
                 var key = wanted[i].Key;
+                if (!keepFine.Contains(key)) continue;
                 if (tiles.TryGetValue(key, out var e)) { if (e.State == TileState.Queued) e.Priority = wanted[i].Value; continue; }
                 if (key.RectDistance(focus) > FineHold) continue;   // the start: only the car's ground at 1 m
                 Create(key, wanted[i].Value);
@@ -326,7 +340,7 @@ namespace Rally.World
         {
             if (!routeFineDirty) return routeFine;
             routeFineDirty = false;
-            routeFine.Clear(); routeFineAlong.Clear();
+            routeFine.Clear(); routeFineAlong.Clear(); routeBeside.Clear();
             double along = 0;
             for (int n = 0; n < prefetch.Count; n++)
             {
@@ -345,7 +359,9 @@ namespace Rally.World
                         for (int ti = i0; ti <= i1; ti++)
                         {
                             var key = new TileKey(TileKind.Fine, ti, tj);
-                            if (!routeFineAlong.ContainsKey(key) && key.RectDistance(p) <= RouteFineBand) routeFineAlong.Add(key, at);
+                            double off = key.RectDistance(p);
+                            if (off <= FineBand) routeBeside.Add(key);
+                            if (off <= RouteFineBand && !routeFineAlong.ContainsKey(key)) routeFineAlong.Add(key, at);
                         }
                 }
                 along += len;

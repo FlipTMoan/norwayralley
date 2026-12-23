@@ -65,6 +65,7 @@ namespace Rally.Gameplay
             if (world != null) world.Scheduler.Budget = nearDetail ? NearScale : 1f;
             if (roads != null) roads.KeepIdle = nearDetail ? 0 : RoadGraph.KeepNetworks;
             if (signs != null) { signs.RadiusScale = nearDetail ? SignScale : 1; signs.ChunkRadius = nearDetail ? SignChunkRadius : 0; }
+            if (scenery != null) scenery.PhoneBudget = nearDetail;   // fewer headstones (Cemeteries.DrawBudget)
             RibbonMesh.KeepScratch = nearDetail ? 1 : 2;   // NEAR: one scratch reused by one build at a time (not a new one grown per tile)
             RibbonMesh.MaxActiveBuilds = nearDetail ? 1 : 0;
             // NEAR: at most this much managed garbage per frame from the streaming (WorkBudget.FrameAllocBytes; the start's heap peak).

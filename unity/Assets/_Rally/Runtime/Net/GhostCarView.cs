@@ -19,6 +19,8 @@ namespace Rally.Net
         [Tooltip("One entry per car kind; the first entry is drawn for a kind that is not listed (an older or newer build's car).")]
         public KindPrefab[] Prefabs = new KindPrefab[0];
         public float StaleSeconds = 5f;
+        /// <summary>The web build, where <see cref="Prefabs"/> is empty: the prefab for a wire kind, null while its file is on the way (asked every frame).</summary>
+        [NonSerialized] public Func<string, GameObject> Fetch;
         [NonSerialized] public Session Session;
         /// <summary>Wire pose → world position and rotation (set by the World layer).</summary>
         [NonSerialized] public Func<GhostPose, (Vector3 position, Quaternion rotation)> ToWorld = DefaultToWorld;
@@ -90,11 +92,11 @@ namespace Rally.Net
                     into.Add((kv.Value.Go.transform.position, kv.Value.Go.transform.forward, RoomCodes.PaintForSlot(peer.Slot < 0 ? 0 : peer.Slot)));
         }
 
-        /// <summary>The prefab for a wire kind; the first entry for an unknown one; null with no entries.</summary>
+        /// <summary>The prefab for a wire kind; the first entry for an unknown one; with no entries what <see cref="Fetch"/> has.</summary>
         public GameObject PrefabFor(string kind)
         {
             foreach (var e in Prefabs) if (e.Prefab != null && string.Equals(e.Kind, kind, StringComparison.OrdinalIgnoreCase)) return e.Prefab;
-            return Prefabs.Length > 0 ? Prefabs[0].Prefab : null;
+            return Prefabs.Length > 0 ? Prefabs[0].Prefab : Fetch?.Invoke(kind);
         }
 
         void OnDestroy() { foreach (var g in ghosts.Values) if (g.Go != null) Destroy(g.Go); ghosts.Clear(); }

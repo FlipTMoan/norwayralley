@@ -26,6 +26,12 @@ namespace Rally.World
         Features FeaturesAt(Utm33 p);
     }
 
+    /// <summary>The mapped paths (RoadGraphData.Paths) of the coarse tile under a point, for a world that knows them (the cemeteries' stones keep off them).</summary>
+    public interface IPathWorld
+    {
+        List<RoadWay> PathsAt(Utm33 p);
+    }
+
     public struct Boulder { public float2 Pos; public float Radius, Yaw, Squash, Stretch, Rank; public uint Seed; public Color32 Tint; public bool Moss; }
     public struct FencePost { public float2 Pos; public float Height, Lean; public uint Seed; }
     /// <summary>A wire between two attachment points (cell- or tile-local xz, height over the ground at each end's root).</summary>
@@ -42,9 +48,11 @@ namespace Rally.World
         public readonly List<VergePlant> Reeds = new List<VergePlant>();
         public readonly List<ShoreVertex> ShoreVerts = new List<ShoreVertex>();
         public readonly List<int> ShoreIdx = new List<int>();
+        /// <summary>Cemetery headstones (Cemeteries.Stones; positions EPSG:25833), drawn instanced by SceneryLayer.</summary>
+        public readonly List<Cemeteries.Stone> Stones = new List<Cemeteries.Stone>();
         public float MinY = float.PositiveInfinity, MaxY = float.NegativeInfinity;
-        public void Clear() { Boulders.Clear(); Posts.Clear(); Wires.Clear(); Reeds.Clear(); ShoreVerts.Clear(); ShoreIdx.Clear(); MinY = float.PositiveInfinity; MaxY = float.NegativeInfinity; }
-        public bool Empty => Boulders.Count == 0 && Posts.Count == 0 && Wires.Count == 0 && Reeds.Count == 0 && ShoreIdx.Count == 0;
+        public void Clear() { Boulders.Clear(); Posts.Clear(); Wires.Clear(); Reeds.Clear(); ShoreVerts.Clear(); ShoreIdx.Clear(); Stones.Clear(); MinY = float.PositiveInfinity; MaxY = float.NegativeInfinity; }
+        public bool Empty => Boulders.Count == 0 && Posts.Count == 0 && Wires.Count == 0 && Reeds.Count == 0 && ShoreIdx.Count == 0 && Stones.Count == 0;
     }
 
     /// <summary>
@@ -74,6 +82,9 @@ namespace Rally.World
             public Color32[] Weights;
             public readonly HashSet<long> PostKeys = new HashSet<long>();
             public readonly HashSet<(long, long, long, long)> EdgeKeys = new HashSet<(long, long, long, long)>();
+            public readonly List<Cemeteries.Plot> Plots = new List<Cemeteries.Plot>();
+            public readonly List<Cemeteries.PathSeg> Paths = new List<Cemeteries.PathSeg>();
+            public readonly List<Cemeteries.Tree> Trees = new List<Cemeteries.Tree>();
             public int BucketN;
             public Scratch(float size = SceneryLayer.CellM)
             {
@@ -170,13 +181,84 @@ namespace Rally.World
             w.Houses(new Bounds25833(origin.E - 60, origin.N - 60, origin.E + size + 60, origin.N + size + 60), s.Houses);
             var centre = new Utm33(origin.E + size / 2, origin.N + size / 2);
             ctx.TreeLine = w.TreeLine(centre);
+            // The cemeteries reaching into the cell (their stones, and no boulders there) and the mapped paths near them.
+            s.Plots.Clear(); s.Paths.Clear();
+            var cellLo = new double2(origin.E, origin.N);
+            Cemeteries.Near(w.FeaturesAt(centre)?.Areas, cellLo, cellLo + size, s.Plots);
+            if (s.Plots.Count > 0) ChapelsToo(w, origin, size, s.Houses);
+            if (s.Plots.Count > 0 && w is IPathWorld pw) Cemeteries.PathSegs(pw.PathsAt(centre), cellLo - 8, cellLo + size + 8, s.Paths);
 
             yield return null;
             Phase = "shore"; if (s.Shores.Count > 0 || ctx.Sea) { var e = BuildShore(ctx, o); while (e.MoveNext()) yield return null; }
             Phase = "boulders"; { var e = BuildBoulders(ctx, o); while (e.MoveNext()) yield return null; }
             if (s.Shores.Count > 0) { var e = BuildReeds(ctx, o); while (e.MoveNext()) yield return null; }
             Phase = "fences"; { var e = BuildFences(ctx, o, w.FeaturesAt(centre)); while (e.MoveNext()) yield return null; }
+            Phase = "headstones"; if (s.Plots.Count > 0) { var e = BuildStones(ctx, o); while (e.MoveNext()) yield return null; }
         }
+
+        static readonly List<FootprintBox> tileHouses = new List<FootprintBox>();
+
+        /// <summary>
+        /// For a cemetery's cell: every house whose box reaches the cell, from all the coarse tiles the cell's surroundings touch. The plain
+        /// list has the centres within 60 m in the cell's own tile: stones stood in the new chapel of Vestre gravlund, whose centre lies
+        /// in the next tile (2026-12-23).
+        /// </summary>
+        static void ChapelsToo(ISceneryWorld w, Utm33 origin, float size, List<FootprintBox> output)
+        {
+            const double Reach = 60, T = TileScheduler.CoarseSize;
+            output.Clear();
+            for (double n = math.floor((origin.N - Reach) / T) * T; n < origin.N + size + Reach; n += T)
+                for (double e = math.floor((origin.E - Reach) / T) * T; e < origin.E + size + Reach; e += T)
+                {
+                    tileHouses.Clear();
+                    w.Houses(new Bounds25833(e, n, e + T, n + T), tileHouses);
+                    foreach (var b in tileHouses)
+                    {
+                        double r = b.HalfLength + b.HalfWidth + 5;
+                        if (b.Centre.x > origin.E - r && b.Centre.x < origin.E + size + r && b.Centre.y > origin.N - r && b.Centre.y < origin.N + size + r) output.Add(b);
+                    }
+                }
+        }
+
+        /// <summary>Whether a cell-local point lies in one of the cell's cemeteries (no boulders there: a mown lawn).</summary>
+        static bool InCemetery(Ctx c, float2 p)
+        {
+            var q = new double2(c.Origin.E + p.x, c.Origin.N + p.y);
+            foreach (var pl in c.S.Plots) if (Cemeteries.Inside(pl, q)) return true;
+            return false;
+        }
+
+        /// <summary>
+        /// The headstones of the cell's cemeteries (Cemeteries.Stones), in strips of <see cref="StoneStrip"/> m a step: off the drawn road
+        /// and shoulder by <see cref="Cemeteries.StoneRoadClearM"/>, mapped paths by <see cref="Cemeteries.StonePathClearM"/>, houses,
+        /// trunks and posts by <see cref="Cemeteries.StoneHouseClearM"/>, never in water or on a slope over 0.4; at most
+        /// <see cref="Cemeteries.MaxStonesPerCell"/> a cell.
+        /// </summary>
+        static IEnumerator BuildStones(Ctx c, SceneryCellData o)
+        {
+            var s = c.S;
+            for (float y0 = 0; y0 < c.Size; y0 += StoneStrip)
+            {
+                foreach (var pl in s.Plots)
+                {
+                    var lo = new double2(c.Origin.E, c.Origin.N + y0);
+                    var hi = new double2(c.Origin.E + c.Size, c.Origin.N + math.min(c.Size, y0 + StoneStrip));
+                    Cemeteries.Stones(pl, lo, hi, q =>
+                    {
+                        var p = new float2((float)(q.x - c.Origin.E), (float)(q.y - c.Origin.N));
+                        if (RoadEdge(c, p) < Cemeteries.StoneRoadClearM || Cemeteries.PathEdge(s.Paths, q) < Cemeteries.StonePathClearM) return true;
+                        if (Obstructed(c, p, Cemeteries.StoneHouseClearM)) return true;
+                        Height(c, p, out float slope);
+                        if (slope > 0.4f) return true;
+                        var (_, _, cls) = LandcoverSplat.Decode(c.W.Cover(new Utm33(q.x, q.y)));
+                        return cls == LandcoverSplat.Water;
+                    }, o.Stones, Cemeteries.MaxStonesPerCell - o.Stones.Count, s.Trees);
+                }
+                yield return null;
+            }
+        }
+
+        const float StoneStrip = 16f;
 
         sealed class Ctx
         {
@@ -355,6 +437,7 @@ namespace Rally.World
                     var (_, crown, cls) = LandcoverSplat.Decode(c.W.Cover(u33));
                     var shore = ShoreAt(c, p, h, slope, out bool sea, out float hRel, out _);
                     if (u >= SceneryRules.BoulderChance(cls, slope, h, c.TreeLine, shore.y)) continue;
+                    if (c.S.Plots.Count > 0 && InCemetery(c, p)) continue;   // a cemetery is a mown lawn
                     float r = SceneryRules.BoulderRadius(VergeRules.Rand(g, 104), VergeRules.Rand(g, 105), cls, shore.y);
                     if (!float.IsNaN(hRel) && hRel < -0.4f * r) continue;            // under the lake
                     if (sea && h - Water.SeaLevel < -0.3f * r) continue;            // under the sea

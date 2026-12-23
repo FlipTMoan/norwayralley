@@ -2320,3 +2320,17 @@ remote source in its breaker; test each live service blocked (Chrome `--host-res
 - A bake over "all of Norway" stopped at Longyearbyen: Kartverket's height model has no Svalbard. Rule: leave out lat > 72 before asking.
 - `ReadPixels` does not work on WebGPU and only logs an error. Rule: use `AsyncGPUReadback` for anything read back, and test it on both.
 - Pictures of a WebGPU page in hidden Chrome are black for every build. Rule: compare with the previous build before suspecting the new one.
+
+## 2026-12-23 — cars as files of their own, cemeteries taken in, two Unity instances
+- The chooser had only the Porsche in the web build: the settings menu asked for the chosen car before the car list was read, and the answer
+  was cached. Rule: do not cache a list derived from something that is set later; set it first in Start. Only the browser run with
+  `&car=volvo240` showed it; the editor uses the scene's prefabs. Drive every car in the built page after touching the garage.
+- `new Material(shader) { enableInstancing = true }` again (headstones): invisible on the web. InstancingMaterialTests caught it; run the whole
+  suite when code from an older clone is merged, not only its own tests.
+- A list "of the cell's tile" misses what lies over the tile's edge: stones stood in a chapel whose centre is in the next tile. Rule: ask every
+  coarse tile the cell's surroundings touch.
+- A new container field in a job breaks every other user of the job (13 tests): mark an optional one NativeDisableContainerSafetyRestriction.
+- Two Unity batch instances run side by side when each has its own project folder and Library (~/rally-bake/unity.lock and unity2.lock are two
+  slots; 4 cores are the limit, not memory). One start crashed at once (exit 139, before the project opened) and went well the second time.
+- I ran another helper's script (`bash chain.sh --help`) to see what it does. Rule: read a script with `cat`; never start one to learn about it.
+

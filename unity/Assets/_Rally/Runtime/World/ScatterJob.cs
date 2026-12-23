@@ -51,6 +51,10 @@ namespace Rally.World
         [ReadOnly] public NativeArray<byte> Mask;
         public NativeArray<TreeInstance> Out;
         public NativeArray<int> Count;   // length 1
+        /// <summary>Placed trees appended after the scatter (tile-local x, z, scale, prototype; the first <see cref="ExtraCount"/>):
+        /// cemetery avenues (Cemeteries). Scatter.compute AppendTrees is the GPU twin. May be left out (no extra trees).</summary>
+        [ReadOnly, Unity.Collections.LowLevel.Unsafe.NativeDisableContainerSafetyRestriction] public NativeArray<float4> Extra;
+        public int ExtraCount;
 
         public static uint Hash3(uint3 v)
         {
@@ -236,6 +240,17 @@ namespace Rally.World
                         };
                     }
                 }
+            for (int e = 0; e < ExtraCount && count < Capacity; e++)
+            {
+                var x = Extra[e];
+                float h = HeightAt(x.xy);
+                if (h < 1.5f || MaskAt(x.xy) > 0.25f) continue;
+                Out[count++] = new TreeInstance
+                {
+                    Pos = new float3(x.x, h, x.y), Scale = x.z * Scale, Yaw = Rand((uint)e, 0x7000u, 1) * 6.2831853f,
+                    Species = (uint)x.w, Tint = Rand((uint)e, 0x7000u, 2), Snow = math.saturate((h - SnowLine + 150) / 150),
+                };
+            }
             Count[0] = count;
             if (edgeField.IsCreated) edgeField.Dispose();
         }

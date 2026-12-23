@@ -18,3 +18,5 @@
 *.VC.db
 .vs/
 .idea/
+# The web build's list of car files (Editor/CarBundles writes it for the build and removes it)
+/Assets/_Rally/Runtime/Gameplay/Resources/CarFiles.txt*

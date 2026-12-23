@@ -12,13 +12,17 @@ namespace Rally.Gameplay
     public sealed partial class GameController
     {
         SceneryLayer scenery;
+        /// <summary>The near scenery (the cemetery survey of PreviewShots reads its headstones); null when off.</summary>
+        public SceneryLayer Scenery => scenery;
 
         void CreateScenery()
         {
             scenery?.Dispose();
             scenery = null;
+            // The mapped paths of a coarse tile (its overlay's roads): the cemetery trees and stones keep off them.
+            world.PathsAt = p => overlays.TryGetValue(TileKey.At(TileKind.Coarse, p), out var d) ? d.Roads?.Paths : null;
             if (("&" + BrowserDom.UrlParams().TrimStart('?') + "&").Contains("&scenery=0&")) { RallyLog.Info("scenery: off (&scenery=0)"); CreateSights(); return; }
-            scenery = new SceneryLayer(world.Root, new TileSceneryWorld(world, signs, lights));
+            scenery = new SceneryLayer(world.Root, new TileSceneryWorld(world, signs, lights)) { PhoneBudget = nearDetail };
             world.Trees.TileAdded += key => scenery?.Invalidate(key.Bounds);   // boulders keep clear of the new trunks
             CreateSights();   // GameController.Sights.cs
         }
