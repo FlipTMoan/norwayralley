@@ -138,7 +138,9 @@ namespace Rally.Gameplay
         void InviteFailed(Session s, string why)
         {
             RoomFailed(s, why);
-            if (s == session) { s.Close(); RoomOver(); Hud.Ask("NO ROOM", why, "DRIVE ALONE", "CLOSE", _ => { }); }
+            if (s != session) return;
+            s.Close(); RoomOver();
+            if (!Hud.AskVisible) Hud.Ask("NO ROOM", why, "DRIVE ALONE", "CLOSE", _ => { });   // RELOAD for a newer version is already asked
         }
 
         static string KnockText(Knock k) => $"{k.Name} WANTS TO JOIN";
