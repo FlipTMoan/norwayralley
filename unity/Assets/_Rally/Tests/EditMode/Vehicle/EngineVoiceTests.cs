@@ -61,8 +61,8 @@ namespace Rally.Tests.Edit.Vehicle
                 var v = EngineVoice.For(k);
                 Assert.That(v.IdleRpm, Is.InRange(600f, 1200f), $"{k} idle rpm");
                 Assert.That(v.RedlineRpm, Is.InRange(4000f, 9500f), $"{k} redline rpm");
-                Assert.That(v.FiringHz(v.IdleRpm), Is.InRange(20f, 80f), $"{k} firing at idle");
-                Assert.That(v.FiringHz(v.RedlineRpm), Is.InRange(150f, 650f), $"{k} firing at the redline");
+                Assert.That(v.FiringHz(v.IdleRpm), Is.InRange(20f, 95f), $"{k} firing at idle");
+                Assert.That(v.FiringHz(v.RedlineRpm), Is.InRange(150f, 900f), $"{k} firing at the redline");
                 // The sim's range maps onto the sounding range (the JS 911 revs to 12 000 in the game, sounds to 7 200).
                 var spec = CarSpec.For(k);
                 Assert.AreEqual(v.IdleRpm, v.SoundRpm(spec.Idle, spec.Idle, spec.Redline), 0.5f, k.ToString());
@@ -107,6 +107,7 @@ namespace Rally.Tests.Edit.Vehicle
             Assert.AreEqual(EngineLayout.InlineFour, EngineVoice.Volvo240.Layout);
             Assert.AreEqual(EngineLayout.VSixNinety, EngineVoice.Mv6.Layout);
             Assert.AreEqual(EngineLayout.VwFlatFour, EngineVoice.Baja.Layout);
+            Assert.AreEqual(EngineLayout.VTwelve, EngineVoice.AventadorSvj.Layout);
         }
 
         [Test]
@@ -153,6 +154,22 @@ namespace Rally.Tests.Edit.Vehicle
                 for (int k = 1; half * k < 1500f; k++) best = Math.Max(best, Dft(x, half * k));
                 Assert.GreaterOrEqual(atFire, 0.5f * best, $"{v.Kind}: the firing frequency is among the strongest partials");
                 Assert.Less(Dft(x, fire * 1.23f), 0.2f * atFire, $"{v.Kind}: between the orders it is quiet");
+            }
+        }
+
+        [Test]
+        public void TheV12FiresEvery60DegreesAndScreamsOnItsSixthOrder()
+        {
+            var v = EngineVoice.AventadorSvj;
+            for (int i = 0; i < 12; i++) Assert.AreEqual(i * 60f, v.FiringDeg[i], 1e-3f, "even firing");
+            Assert.Greater(v.Pops, 0.5f, "crackle on lift-off");
+            var layers = EngineSynth.BakeAll(v);
+            foreach (var rpm in new[] { 4000f, 6500f, 8500f })
+            {
+                var x = EngineSynth.RenderSweep(v, layers, rpm, rpm, 1f, 1f, false);
+                float turn = rpm / 60f, sixth = Dft(x, 6f * turn), third = Dft(x, 3f * turn);
+                foreach (var o in new[] { 0.5f, 1f, 1.5f, 2f, 3f, 4.5f, 9f, 12f, 18f }) Assert.Less(Dft(x, o * turn), sixth, $"order {o} at {rpm}");
+                foreach (var o in new[] { 0.5f, 1.5f, 2f, 4.5f }) Assert.Less(Dft(x, o * turn), third, $"the banks' third order over order {o} at {rpm}");
             }
         }
 

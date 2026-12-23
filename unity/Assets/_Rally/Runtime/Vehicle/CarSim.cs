@@ -77,6 +77,8 @@ namespace Rally.Vehicle
 
         /// <summary>Damage: the speed an engine at damage 1 could still reach is nil; healthy it is above any gear (m/s).</summary>
         public const float DamageSpeedCapHealthy = 80f;
+        /// <summary>The speed (m/s) a sick engine runs out of breath at; a car faster than 80 m/s starts from its own top speed (the Aventador was held at 288 km/h).</summary>
+        public static float DamageSpeedCap(in CarSpec spec, float engineDamage) => math.max(DamageSpeedCapHealthy, spec.TopSpeed * 1.1f / 3.6f) * (1f - engineDamage);
         /// <summary>Gravel roads (tracks included): no car drives faster than this (m/s); asphalt is limited only by the car itself.</summary>
         public const float GravelMaxSpeed = 120f / 3.6f;
         /// <summary>Damage: engine damage from which the engine misfires (short power cuts, CarState.Misfire).</summary>
@@ -274,13 +276,13 @@ namespace Rally.Vehicle
             if (s.WaterDepth > 0.3f) return "WATER - DRAG";
             if (Rough(s)) return FormattableString.Invariant($"OFF ROAD - MAX {spec.OffroadMax * 3.6f:0} KM/H");
             int flats = s.Damage.FlatCount;
-            if (flats > 0 && FlatSpeedCap(s.Damage) < DamageSpeedCapHealthy * (1f - s.Damage.Engine))
+            if (flats > 0 && FlatSpeedCap(s.Damage) < DamageSpeedCap(spec, s.Damage.Engine))
                 return FormattableString.Invariant($"{(flats == 1 ? "FLAT TYRE" : $"{flats} FLAT TYRES")} - MAX {FlatSpeedCap(s.Damage) * 3.6f:0} KM/H - PULLS");
             if (s.Damage.Engine >= 0.1f)
             {
                 string hot = s.Damage.Radiator > 0f ? " - OVERHEATING" : "";
                 string misfire = s.Damage.Engine >= MisfireFrom ? " - MISFIRING" : "";
-                return FormattableString.Invariant($"ENGINE DAMAGED - POWER -{60f * s.Damage.Engine:0}% - MAX {DamageSpeedCapHealthy * (1f - s.Damage.Engine) * 3.6f:0} KM/H{misfire}{hot}");
+                return FormattableString.Invariant($"ENGINE DAMAGED - POWER -{60f * s.Damage.Engine:0}% - MAX {DamageSpeedCap(spec, s.Damage.Engine) * 3.6f:0} KM/H{misfire}{hot}");
             }
             if (s.Damage.Radiator > 0f) return "RADIATOR LEAKING - ENGINE OVERHEATS";
             if (s.SurfaceKind == Surface.Gravel && kmh >= GravelMaxSpeed * 3.6f - 5f) return FormattableString.Invariant($"GRAVEL - MAX {GravelMaxSpeed * 3.6f:0} KM/H");
@@ -564,7 +566,7 @@ namespace Rally.Vehicle
                 // Off the road the ground takes the power: no drive past the car's rough-ground speed (car.js:1031, 50 km/h there).
                 if (Rough(s) && math.abs(vF) >= spec.OffroadMax && Sign(driveAccel) == Sign(vF)) driveAccel = 0f;
                 // Damage: a sick engine runs out of breath early.
-                float damageCap = DamageSpeedCapHealthy * (1f - s.Damage.Engine);
+                float damageCap = DamageSpeedCap(spec, s.Damage.Engine);
                 if (math.abs(vF) >= damageCap && Sign(driveAccel) == Sign(vF)) driveAccel = 0f;
                 // Damage: flat tyres — a rim cannot be driven fast, and it drags.
                 if (math.abs(vF) >= FlatSpeedCap(s.Damage) && Sign(driveAccel) == Sign(vF)) driveAccel = 0f;

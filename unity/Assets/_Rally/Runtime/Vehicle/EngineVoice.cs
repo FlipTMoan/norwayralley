@@ -1,7 +1,7 @@
 namespace Rally.Vehicle
 {
     /// <summary>How the cylinders are laid out and fire: sets the firing angles and the pulse pattern.</summary>
-    public enum EngineLayout : byte { FlatSix, InlineFour, VSixNinety, CrossPlaneV8, VwFlatFour, InlineFiveDiesel }
+    public enum EngineLayout : byte { FlatSix, InlineFour, VSixNinety, CrossPlaneV8, VwFlatFour, InlineFiveDiesel, VTwelve }
 
     /// <summary>The turbo's extra sounds: none, a blow-off valve "pssh", the 930's wastegate / surge flutter, a diesel whistle.</summary>
     public enum TurboSound : byte { None, BlowOff, Wastegate, Diesel }
@@ -80,6 +80,10 @@ namespace Rally.Vehicle
         // Inline-five 1-2-4-5-3: 144° apart, each pulse a little different -> the five's warble.
         static readonly float[] FiveGain = { 1f, 0.86f, 0.97f, 0.83f, 0.93f };
 
+        // 60° V12 1-12-4-9-2-11-6-7-3-10-5-8: even firing every 60°, the banks in turn. Each bank is a straight-six on its own pipe (its
+        // 3rd order), both together the 6th; one bank a little weaker lets the 3rd through.
+        static readonly float[] V12Gain = { 1f, 0.87f, 0.99f, 0.86f, 1.01f, 0.88f, 1f, 0.86f, 0.98f, 0.87f, 1.01f, 0.88f };
+
         public static readonly EngineVoice Porsche = new EngineVoice
         {
             Kind = CarKind.Porsche, Engine = "early air-cooled 911 flat-six on carburettors: hard-edged, loud intake howl",
@@ -155,6 +159,15 @@ namespace Rally.Vehicle
             Clatter = 0.3f, ClatterHz = 4500f, Jitter = 0.05f, Overrun = 0.35f, Seed = 736,
         };
 
+        public static readonly EngineVoice AventadorSvj = new EngineVoice
+        {
+            Kind = CarKind.AventadorSvj, Engine = "6.5 l 60° V12, high open pipes: a clean scream, hard metallic rasp, intake howl, crackle on lift-off",
+            Layout = EngineLayout.VTwelve, Cylinders = 12, IdleRpm = 900f, RedlineRpm = 8700f,
+            FiringDeg = Even(12), PulseGain = V12Gain,
+            BodyHz = 480f, BodyQ = 0.8f, RaspHz = 2500f, RaspQ = 1.2f, Rasp = 0.36f, Intake = 0.4f, IntakeHz = 3000f,
+            Clatter = 0.12f, ClatterHz = 5600f, WhineOrder = 17f, Whine = 0.05f, Jitter = 0.025f, Overrun = 0.7f, Pops = 0.9f, Seed = 770,
+        };
+
         public static readonly EngineVoice Buggy = new EngineVoice
         {
             Kind = CarKind.Buggy, Engine = "the JS game's Formula Offroad: big cross-plane V8 burble",
@@ -175,6 +188,7 @@ namespace Rally.Vehicle
                 case CarKind.Ranger: return Ranger;
                 case CarKind.Baja: return Baja;
                 case CarKind.Type736: return Type736;
+                case CarKind.AventadorSvj: return AventadorSvj;
                 case CarKind.Buggy: return Buggy;
                 default: return Porsche;
             }

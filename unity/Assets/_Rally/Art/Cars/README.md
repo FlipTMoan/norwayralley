@@ -16,6 +16,7 @@ Only CC0 or CC BY models go here (the files are public in this repo); see
 | `ford-ranger-offroad/` | Ford Ranger Offroad (FBX, 62 k faces) | CC BY 4.0 | Ford Ranger Offroad by CursedCrown, CC BY 4.0 |
 | `off-road-4x4-racer-with-4-different-skins/` | Off Road 4X4 racer, Baja Bug (FBX, skin TXTR4) | CC BY 4.0 | Off Road 4X4 racer by duanesmind, CC BY 4.0 |
 | `buggy-type-736/` | Buggy type 736, Skoda 736 beach buggy (FBX, PBR) | CC BY 4.0 | Buggy type 736 by Andre_rmntc, CC BY 4.0 |
+| `lamborghini-aventador-svj/` | Lamborghini Aventador SVJ LowPoly (GLB, 145 k triangles, simplified to an OBJ of 39.5 k by `unity/Tools/cars/simplify_aventador.py`; badges and lettering removed, our own number plate and dials) | CC BY 4.0 | Lamborghini Aventador SVJ LowPoly by Nieve5677, CC BY 4.0, modified |
 
 Each folder has a `LICENSE.txt` with the same line. Archives (`*.zip`,
 `*.rar`) are gitignored: unpack, commit the model files only.

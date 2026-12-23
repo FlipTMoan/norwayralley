@@ -1,0 +1,10 @@
+Lamborghini Aventador SVJ LowPoly by Nieve5677
+Licence: CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)
+Source: https://sketchfab.com/3d-models/lamborghini-aventador-svj-lowpoly-8e3c36f5ecab4241b75dbede139f4fc5
+
+Modified for this game by unity/Tools/cars/simplify_aventador.py: reduced from 145 000 to 39 500 triangles (hidden parts
+removed, edges collapsed), parts merged by material, tyres brought to one radius, badges, lettering and decals removed; the
+number plate and the dials (textures/print.png) are our own, the plate number is invented.
+
+Attribution line for CREDITS.md and the start screen:
+Lamborghini Aventador SVJ LowPoly by Nieve5677, CC BY 4.0, modified (simplified, badges removed)

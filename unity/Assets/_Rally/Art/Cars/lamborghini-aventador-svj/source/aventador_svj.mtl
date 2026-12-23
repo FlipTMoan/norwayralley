@@ -1,0 +1,44 @@
+newmtl tail
+Kd .45 .0 .0
+
+newmtl cabin
+Kd .05 .05 .055
+
+newmtl cabin2
+Kd .09 .085 .085
+
+newmtl red
+Kd .6 .06 .01
+
+newmtl trim
+Kd .02 .02 .02
+
+newmtl glass
+Kd .02 .02 .02
+d 0.4
+
+newmtl lens
+Kd .02 .02 .02
+d 0.4
+
+newmtl paint
+Kd .98 .645 .056
+
+newmtl print
+Kd 1 1 1
+
+newmtl amber
+Kd .8 .25 0
+
+newmtl carbon
+Kd .02 .02 .02
+
+newmtl gloss
+Kd .02 .02 .02
+
+newmtl metal
+Kd .6 .6 .6
+
+newmtl tyre
+Kd .02 .02 .02
+

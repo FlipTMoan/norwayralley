@@ -81,6 +81,12 @@ Lionsharp Studios, 241 k tris, CC BY 4.0, only with heavy decimation.
 Not found under CC0/CC BY: Saab 96, a clean Ford Escort Mk2, a 1980s Toyota
 Celica.
 
+**In the garage since 2026-12-23:** Lamborghini Aventador SVJ LowPoly by Nieve5677, CC BY 4.0, 145 k triangles, simplified to 39.5 k
+(`unity/Tools/cars/simplify_aventador.py`).
+https://sketchfab.com/3d-models/lamborghini-aventador-svj-lowpoly-8e3c36f5ecab4241b75dbede139f4fc5
+The page says nothing about how it was made. No sign of a game in names or metadata, but part names cut at ten characters suggest it
+once passed through the .3ds format, as shop models often do: take it out if a claim ever comes.
+
 ## Import notes
 
 - Put models under `unity/Assets/_Rally/Art/Cars/<name>/` with the licence

@@ -27,7 +27,7 @@ namespace Rally.Tests.Edit.Vehicle
                 Assert.AreEqual(k, s.Key, n);
                 Assert.That(s.Mass, Is.InRange(700f, 2600f), n);
                 Assert.That(s.WheelRadius, Is.InRange(0.24f, 0.55f), n);
-                Assert.That(s.GearCount - 1, Is.InRange(4, 6), n + " forward gears");
+                Assert.That(s.GearCount - 1, Is.InRange(4, 7), n + " forward gears");
                 Assert.Less(s.Gears[0], 0f, n + " reverse");
                 for (int g = 2; g < s.GearCount; g++) Assert.Less(s.Gears[g], s.Gears[g - 1], $"{n} gear {g}");
                 Assert.IsTrue(s.Idle < s.Downshift && s.Downshift < s.Upshift && s.Upshift < s.Redline, n + " rpm points");
@@ -104,6 +104,49 @@ namespace Rally.Tests.Edit.Vehicle
             var porsche = new TestCar(Worlds.FlatRoad(), CarKind.Porsche);
             for (int i = 0; i < 60; i++) porsche.Update(1f / 60f, TestCar.Input(1f));
             Assert.AreEqual(0f, porsche.S.Boost, "no turbo on the original 911");
+        }
+
+        /// <summary>0–100 km/h (s), 100–0 (m) and what it does off the road: the V12 supercar is quickest on asphalt and worst off it.</summary>
+        [Test]
+        public void TheAventadorIsQuickestOnAsphaltAndPoorestOffIt()
+        {
+            float To100(CarKind k)
+            {
+                var car = new TestCar(Worlds.FlatRoad(Surface.Asphalt), k);
+                float t = 0f;
+                while (car.S.SpeedKmh < 100f && t < 25f) { car.Update(1f / 60f, TestCar.Input(1f)); t += 1f / 60f; }
+                return t;
+            }
+            float svj = To100(CarKind.AventadorSvj);
+            var fast = new TestCar(Worlds.FlatRoad(Surface.Asphalt), CarKind.AventadorSvj);
+            for (int i = 0; i < 60 * 25 && fast.S.SpeedKmh < 100f; i++) fast.Update(1f / 60f, TestCar.Input(1f));
+            float z0 = fast.S.Pos.z, stop = 0f;
+            while (fast.S.Speed > 0.3f && stop < 10f) { fast.Update(1f / 60f, TestCar.Input(0f, 1f)); stop += 1f / 60f; }
+            TestContext.WriteLine($"Aventador SVJ 0-100 {svj:F2} s, 100-0 {fast.S.Pos.z - z0:F1} m in {stop:F2} s");
+            Assert.That(svj, Is.InRange(2.4f, 3.2f), "the real car 2.8 s");
+            foreach (var k in Kinds)
+            {
+                if (k == CarKind.AventadorSvj) continue;
+                Assert.LessOrEqual(svj, To100(k) + 0.05f, $"not slower than {k}");
+                Assert.Less(CarSpec.AventadorSvj.OffroadMax, CarSpec.For(k).OffroadMax, $"off the road slower than {k}");
+            }
+        }
+
+        [Test]
+        public void TheAventadorsTailLampsLightUpAndItIsLightEnoughForThePhones()
+        {
+            var go = Instantiate(CarKind.AventadorSvj, out _);
+            Assert.IsNotNull(go);
+            try
+            {
+                var lamps = go.GetComponent<CarEffects>().BrakeLights;
+                Assert.IsNotNull(lamps, "brake lamps wired");
+                Assert.IsTrue(lamps.sharedMaterials.Any(m => m.IsKeywordEnabled("_EMISSION")), "and able to glow");
+                long tris = go.GetComponentsInChildren<MeshFilter>(true).Sum(f => Enumerable.Range(0, f.sharedMesh.subMeshCount).Sum(s => (long)f.sharedMesh.GetIndexCount(s)) / 3);
+                TestContext.WriteLine($"Aventador SVJ {tris} triangles");
+                Assert.Less(tris, 42000, "triangles, wheels and cabin included");
+            }
+            finally { Object.DestroyImmediate(go); }
         }
 
         [Test]

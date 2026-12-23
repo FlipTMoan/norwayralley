@@ -129,7 +129,37 @@ namespace Rally.Editor
                     { "interior", ("interior_Base_Color.png", "interior_Normal_OpenGL.png") }, { "Glass", ("Glass_Base_Color.png", null) },
                 }),
             },
+            // Lamborghini Aventador SVJ by Nieve5677, simplified by unity/Tools/cars/simplify_aventador.py.
+            new Model
+            {
+                Kind = CarKind.AventadorSvj, Fbx = Art + "lamborghini-aventador-svj/source/aventador_svj.obj", Length = 4.94f, Yaw = 0f,
+                Wheels = new[] { "Wheel_FL", "Wheel_FR", "Wheel_RL", "Wheel_RR" },
+                Body = r => r.name == "Paint",
+                Pipes = new[] { new Vector3(-0.283f, 0.606f, -2.07f), new Vector3(0.283f, 0.606f, -2.07f) },
+                Textures = m => Paint(m, Art + "lamborghini-aventador-svj/textures/", new Dictionary<string, (Color, float, float)>
+                {
+                    { "paint", (new Color(0.98f, 0.72f, 0.05f), 0.1f, 0.75f) }, { "glass", (new Color(0.02f, 0.025f, 0.03f, 0.45f), 0f, 0.9f) }, { "lens", (new Color(0.8f, 0.85f, 0.9f, 0.18f), 0f, 0.9f) },
+                    { "gloss", (new Color(0.02f, 0.02f, 0.022f), 0f, 0.35f) }, { "trim", (new Color(0.035f, 0.035f, 0.038f), 0f, 0.25f) }, { "carbon", (new Color(0.05f, 0.05f, 0.055f), 0f, 0.4f) },
+                    { "metal", (new Color(0.62f, 0.62f, 0.64f), 0.6f, 0.6f) }, { "tyre", (new Color(0.04f, 0.04f, 0.042f), 0f, 0.15f) }, { "red", (new Color(0.72f, 0.09f, 0.03f), 0f, 0.55f) },
+                    { "tail", (new Color(0.55f, 0.02f, 0.02f), 0f, 0.7f) }, { "amber", (new Color(0.95f, 0.4f, 0.03f), 0f, 0.6f) }, { "print", (Color.white, 0f, 0.3f) },
+                    { "cabin", (new Color(0.09f, 0.09f, 0.095f), 0f, 0.2f) }, { "cabin2", (new Color(0.2f, 0.17f, 0.15f), 0f, 0.25f) },
+                }),
+            },
         };
+
+        /// <summary>
+        /// The colours of a model made for the garage by unity/Tools/cars (no textures but print.png: number plate and dials):
+        /// (colour, metallic, smoothness, alpha) by material name. Thin parts are drawn from both sides, tail lamps can light up.
+        /// </summary>
+        static void Paint(Material m, string dir, Dictionary<string, (Color c, float metal, float smooth)> looks)
+        {
+            var (c, metal, smooth) = looks[m.name];
+            m.SetColor("_BaseColor", c); m.SetFloat("_Metallic", metal); m.SetFloat("_Smoothness", smooth);
+            if (c.a < 1f) Transparent(m, c.a);
+            else if (m.name != "paint") m.SetFloat("_Cull", (float)CullMode.Off);
+            if (m.name == "print") m.SetTexture("_BaseMap", AssetDatabase.LoadAssetAtPath<Texture2D>(dir + "print.png"));
+            if (m.name == "tail") { m.EnableKeyword("_EMISSION"); m.SetColor("_EmissionColor", Color.black); m.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeEmissive; }
+        }
 
         /// <summary>Every choosable car in start-screen order (the original 911 first): Garage.Choosable.</summary>
         static CarKind[] Order => Garage.Choosable;
@@ -282,6 +312,7 @@ namespace Rally.Editor
             var dmg = root.AddComponent<CarDamageVisual>();
             dmg.Body = bodyRenderer;
             var fx = root.AddComponent<CarEffects>(); fx.DamageVisual = dmg;
+            fx.BrakeLights = root.GetComponentsInChildren<Renderer>(true).FirstOrDefault(r => r.name == "BrakeLights");
             root.AddComponent<CarAudio>();
             string path = PrefabPath(def.Kind);
             Debug.Log($"CarGarageBuilder {def.Kind}: saving {path} (body '{(bodyRenderer ? bodyRenderer.name : "none")}' from {bodyParts.Count} part(s), {root.GetComponentsInChildren<Renderer>(true).Length} renderers)");

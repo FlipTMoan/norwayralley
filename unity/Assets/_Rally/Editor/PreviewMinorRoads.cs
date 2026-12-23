@@ -50,7 +50,7 @@ namespace Rally.Editor
                 per[key] = c + 1; pick.Add(k);
             }
             foreach (var kv in lengthBy) sb.Append(FormattableString.Invariant($"graph class {kv.Key / 2} {(kv.Key % 2 == 1 ? "paved" : "gravel")}: {kv.Value / 1000:0.0} km\n"));
-            var cars = new[] { CarKind.Porsche, CarKind.Carrera, CarKind.Turbo930, CarKind.Volvo240, CarKind.Mv6, CarKind.Ranger, CarKind.Baja, CarKind.Type736, CarKind.Buggy };
+            var cars = new[] { CarKind.Porsche, CarKind.Carrera, CarKind.Turbo930, CarKind.Volvo240, CarKind.Mv6, CarKind.Ranger, CarKind.Baja, CarKind.Type736, CarKind.AventadorSvj, CarKind.Buggy };
             var layered = world as ILayeredGround;
             foreach (var k in pick)
             {
@@ -136,7 +136,7 @@ namespace Rally.Editor
                         var gs = world.SurfaceAt(s.Pos.xz);
                         if (gs == Surface.Asphalt || gs == Surface.Gravel) worldRoad++;
                         if (!s.OnRoad && s.Speed >= spec.OffroadMax - 0.3f) offCap++;
-                        if (s.Speed >= CarSim.DamageSpeedCapHealthy * (1f - s.Damage.Engine) - 0.3f) dmgCap++;
+                        if (s.Speed >= CarSim.DamageSpeedCap(spec, s.Damage.Engine) - 0.3f) dmgCap++;
                         vmax = math.max(vmax, s.SpeedKmh);
                         if (slow == null && t > 8f && s.SpeedKmh < 30f && vSafe * 3.6f > 60f && input.Throttle > 0f)
                         { var u = FloatingOrigin.ToUtm(s.Pos); slow = FormattableString.Invariant($"  SLOW at t {t:0.0} E {u.E:0} N {u.N:0}: {s.SpeedKmh:0} km/h gear {s.Gear} rpm {s.Rpm:0} onRoad {s.OnRoad} {s.SurfaceKind} water {s.WaterDepth:0.00} grounded {s.Grounded} slip {s.WheelSlip:0.0} dist {best:0.0}"); }

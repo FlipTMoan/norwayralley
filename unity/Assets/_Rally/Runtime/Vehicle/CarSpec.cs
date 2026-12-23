@@ -5,7 +5,7 @@ using Unity.Mathematics;
 namespace Rally.Vehicle
 {
     /// <summary>The garage. Values are stored nowhere but appended only, so old numbers keep their meaning.</summary>
-    public enum CarKind : byte { Porsche, Buggy, Carrera, Turbo930, Volvo240, Ranger, Mv6, Baja, Type736 }
+    public enum CarKind : byte { Porsche, Buggy, Carrera, Turbo930, Volvo240, Ranger, Mv6, Baja, Type736, AventadorSvj }
 
     /// <summary>Which wheels are driven: what the start screen says; the traction share itself is <see cref="CarSpec.DriveLoad"/>.</summary>
     public enum DriveType : byte { Rear, All }
@@ -114,7 +114,7 @@ namespace Rally.Vehicle
         public float TravelDown, TravelUp;
         public float SpringK, SpringD, Jump;
         /// <summary>Gear ratios, index 0 = reverse, 1.. = forward.</summary>
-        public FixedList32Bytes<float> Gears;
+        public FixedList64Bytes<float> Gears;
         public float FinalDrive, Idle, Redline, Torque, Power, Upshift, Downshift, DriveLoad;
         public float GripAsphalt, GripGravel, GripOffroad;
         public float MaxClimb;
@@ -156,12 +156,13 @@ namespace Rally.Vehicle
         }
         public float3 BodySize => Body;
 
-        static FixedList32Bytes<float> GearList(float g0, float g1, float g2, float g3, float g4, float g5 = float.NaN, float g6 = float.NaN)
+        static FixedList64Bytes<float> GearList(float g0, float g1, float g2, float g3, float g4, float g5 = float.NaN, float g6 = float.NaN, float g7 = float.NaN)
         {
-            var l = new FixedList32Bytes<float>();
+            var l = new FixedList64Bytes<float>();
             l.Add(g0); l.Add(g1); l.Add(g2); l.Add(g3); l.Add(g4);
             if (!float.IsNaN(g5)) l.Add(g5);
             if (!float.IsNaN(g6)) l.Add(g6);
+            if (!float.IsNaN(g7)) l.Add(g7);
             return l;
         }
 
@@ -217,6 +218,7 @@ namespace Rally.Vehicle
                 case CarKind.Mv6: return Mv6;
                 case CarKind.Baja: return Baja;
                 case CarKind.Type736: return Type736;
+                case CarKind.AventadorSvj: return AventadorSvj;
                 default: return Porsche;
             }
         }
@@ -321,6 +323,22 @@ namespace Rally.Vehicle
             GripAsphalt = 0.95f, GripGravel = 1.1f, GripOffroad = 1.15f, TopSpeed = 125f, OffroadMax = 70f / 3.6f, Spin = 0.65f, MaxClimb = 40f, Planted = Planted.None,
             Drive = DriveType.Rear, Body = new float3(1.55f, 1.26f, 3.3f), BodyZ = -0.09f,
             Eye = new float3(-0.3f, 1.15f, -0.25f), Shadow = new float2(2.4f, 3.8f), Paint = 0xd8a020,
+        });
+
+        /// <summary>
+        /// Lamborghini Aventador SVJ (2019): 6.5 l V12 behind the seats, 770 PS at 8 500 rpm and 720 Nm, four-wheel drive, seven gears
+        /// (100/150/200/250/295/335/370 km/h at 8 700 rpm), 1 700 kg with its fluids. 11 cm of ground clearance and stiff, short springs on
+        /// wide road tyres: quickest of all on asphalt, poor on gravel and hopeless off the road (30 km/h).
+        /// </summary>
+        public static readonly CarSpec AventadorSvj = WithAero(new CarSpec
+        {
+            Key = CarKind.AventadorSvj, Mass = 1700f, Wheelbase = 2.72f, Track = 1.67f, WheelRadius = 0.35f, FrontAxle = 1.55f,
+            TravelDown = 0.08f, TravelUp = 0.1f, SpringK = 240f, SpringD = 18f, Jump = 3.4f,
+            Gears = GearList(-3.6f, 3.51f, 2.34f, 1.755f, 1.404f, 1.19f, 1.048f, 0.945f), FinalDrive = 3.27f, Idle = 900f, Redline = 8700f,
+            Torque = 1650f, Power = 895000f, Upshift = 8450f, Downshift = 4300f, DriveLoad = 1.0f,
+            GripAsphalt = 1.06f, GripGravel = 0.85f, GripOffroad = 0.7f, TopSpeed = 350f, OffroadMax = 30f / 3.6f, Spin = 1.00f, MaxClimb = 25f, Planted = Planted.None,
+            Drive = DriveType.All, Body = new float3(2.1f, 1.04f, 4.94f), BodyZ = 0.29f,
+            Eye = new float3(-0.49f, 0.95f, 0.33f), Shadow = new float2(3.0f, 5.2f), Paint = 0xf0b020,
         });
     }
 }

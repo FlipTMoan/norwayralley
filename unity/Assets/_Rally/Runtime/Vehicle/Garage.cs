@@ -26,11 +26,12 @@ namespace Rally.Vehicle
             new CarInfo { Kind = CarKind.Ranger, Id = "ranger", Name = "Ford Ranger Offroad", Credit = "Ford Ranger Offroad by CursedCrown, CC BY 4.0" },
             new CarInfo { Kind = CarKind.Baja, Id = "baja", Name = "Baja Bug", Credit = "Off Road 4X4 racer by duanesmind, CC BY 4.0" },
             new CarInfo { Kind = CarKind.Type736, Id = "type736", Name = "Buggy Type 736", Credit = "Buggy type 736 by Andre_rmntc, CC BY 4.0" },
+            new CarInfo { Kind = CarKind.AventadorSvj, Id = "aventadorsvj", Name = "Aventador SVJ", Credit = "Lamborghini Aventador SVJ LowPoly by Nieve5677, CC BY 4.0, modified (simplified, badges removed)" },
             new CarInfo { Kind = CarKind.Buggy, Id = "buggy", Name = "Formula Offroad", Credit = "" },   // the JS game's buggy: physics only, no model
         };
 
         /// <summary>Chooser order (the JS-only Formula Offroad is not offered).</summary>
-        public static readonly CarKind[] Choosable = { CarKind.Porsche, CarKind.Carrera, CarKind.Turbo930, CarKind.Volvo240, CarKind.Mv6, CarKind.Ranger, CarKind.Baja, CarKind.Type736 };
+        public static readonly CarKind[] Choosable = { CarKind.Porsche, CarKind.Carrera, CarKind.Turbo930, CarKind.Volvo240, CarKind.Mv6, CarKind.Ranger, CarKind.Baja, CarKind.Type736, CarKind.AventadorSvj };
 
         public static CarInfo Info(CarKind kind)
         {

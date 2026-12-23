@@ -20,8 +20,14 @@ namespace Rally.Tests.Play
     {
         const string ScenePath = "Assets/_Rally/Scenes/Rally.unity";
 
+        /// <summary>The other scene tests meet the game as a new player does.</summary>
+        [TearDown]
+        public void ForgetSettings() { BrowserDom.LocalSet(WelcomeCard.StorageKey, null); BrowserDom.LocalSet("rally.learner", null); }
+
         static IEnumerator Boot(System.Action<GameController> got)
         {
+            BrowserDom.LocalSet(WelcomeCard.StorageKey, "1");   // the first drive's card pauses the game, and with it the countdown
+            BrowserDom.LocalSet("rally.learner", "0");         // learner mode, on for new players, takes no damage
             SceneManager.LoadScene(ScenePath);
             yield return null;
             var game = Object.FindAnyObjectByType<GameController>();
@@ -32,7 +38,7 @@ namespace Rally.Tests.Play
             got(game);
         }
 
-        [UnityTest]
+        [UnityTest, Timeout(600000)]   // seven seconds and more for each of the cars; the default limit is 180 s
         public IEnumerator EveryCarIsChosenDrivesAndTakesDamage()
         {
             using var watch = new LogWatch();

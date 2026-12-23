@@ -685,11 +685,12 @@ ROUTE, a saved or tourist route, a room's stage) does, and the car, tyres, time 
 | Ford Ranger Offroad | 316 | 2100 | 4WD | 6 | long travel, 1 m tyres, climbs 60° | CursedCrown |
 | Baja Bug | 236 | 850 | RWD | 5 | the buggy: 0.77 m tyres, long travel, 100 km/h off road | duanesmind ("Off Road 4X4 racer") |
 | Buggy Type 736 | 94 | 700 | RWD | 4 | Skoda 736 beach buggy: small and slow, 125 km/h | Andre_rmntc |
+| Aventador SVJ | 1200 | 1700 | 4WD | 7 | V12, 350 km/h, quickest on asphalt; low and stiff: poor on gravel, 30 km/h off road | Nieve5677 (simplified) |
 
-Top speed on flat asphalt is the real car's (`CarSpec.TopSpeed`: 225 / 245 / 260 / 195 / 210 / 175 / 160 / 125 km/h):
+Top speed on flat asphalt is the real car's (`CarSpec.TopSpeed`: 225 / 245 / 260 / 195 / 210 / 175 / 160 / 125 / 350 km/h):
 `CarSpec.Aero` scales the air drag per car so full power balances it there (car.js's one drag for every car held the
 911 to ~175 km/h). Off the road each car has its own limit (`CarSpec.OffroadMax`: 911s 45–50 km/h as in car.js, Volvo
-50, MV6 75, 736 70, Ranger 90, Baja Bug 100). Gravel roads and tracks are limited to 120 km/h (`CarSim.GravelMaxSpeed`:
+50, MV6 75, 736 70, Ranger 90, Baja Bug 100, Aventador 30). Gravel roads and tracks are limited to 120 km/h (`CarSim.GravelMaxSpeed`:
 no drive above it, a faster car is eased back; asphalt is limited only by the car). A car counts as on the road while a
 wheel is on any drawn road (carriageway + shoulder + half the track from the centre line), not only within the one-lane
 stage line (see CHANGES: the 50 km/h bug, and the minor-road slowdown of 2026-11-20). `PreviewShots -previewMinor` drives
@@ -803,6 +804,7 @@ layout its character, and fixed formants per car (exhaust body and rasp, intake,
 | Ford Ranger Offroad | 3.2 l inline-five turbo-diesel: low warble, knock | 750–4 500 | 31 / 167 | soft turbo whistle (throttle × revs) |
 | Baja Bug | VW air-cooled flat-four on short pipes: uneven "putt", valve clatter, fan whine | 850–6 000 | 28 / 133 | |
 | Buggy Type 736 | Skoda 1000 MB rear inline-four, 1 litre: thin and busy | 850–5 500 | 28 / 133 | |
+| Aventador SVJ | 6.5 l 60° V12, even firing every 60°: clean scream (6th order over the banks' 3rd), metallic rasp, intake howl | 900–8 700 | 90 / 400 | crackle on lift-off high in the revs, faint gear whine |
 | Formula Offroad (JS buggy) | cross-plane V8 burble | 800–7 000 | 53 / 267 | a few pops |
 
 How it plays in the web player (no runtime filters there): when a car is spawned, 4 rpm points (idle to 0.9 × redline)
