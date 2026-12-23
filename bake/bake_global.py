@@ -217,7 +217,10 @@ def dem_only(out):
     m = json.load(open(os.path.join(out, "manifest.json"), encoding="utf-8"))
     for g in ("dem", "far"):
         m["groups"][g]["cells"] = [os.path.basename(f)[:-5] for f in sorted(glob.glob(os.path.join(out, g, "*.gtdm")))]
-    m["covered"] = sorted(set(m["covered"]) | set(m["groups"]["dem"]["cells"]))
+    covered = set(m["covered"])
+    new = {tuple(map(int, c.split("_"))) for c in m["groups"]["dem"]["cells"] if c not in covered}
+    # And the sea round them (2 cells, 16 km: the view and the road regions reach that far): a cell off the list is asked live, and the start waits for it.
+    m["covered"] = sorted(covered | {f"{i + di}_{j + dj}" for i, j in new for di in range(-2, 3) for dj in range(-2, 3)})
     m["stamps"] = stamps(out)
     write_manifest(out, m)
 
