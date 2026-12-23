@@ -2369,6 +2369,22 @@ remote source in its breaker; test each live service blocked (Chrome `--host-res
 - **Rule:** look at a new or changed shader in the web build, not only in the editor. In shaders take the fog from `unity_FogParams` / `_AtmoFog`, not from the keywords.
 - Still so: SightGlow, PoleGlow, VesselGlow and ShipGlow use `ComputeFogIntensity`, so their lights are weaker on the web than designed (a street lamp's glow 30 %).
 
+## 2026-12-23 — scenery refresh: trees were counted per area, not per crown; and an editor bench that said "faster"
+- The editor bench said the denser woods cost nothing (11.6 → 8.6 ms); Chrome with WebGL 2 took 25 % longer in all three pairs of drives. Rule: a rendering change
+  is measured in the web build on both graphics paths before anyone is told its cost, old and new builds in turn, several pairs.
+- On a machine shared with other jobs frame time alone says little (the same build took 24 and 53 ms). CPU time of the page and the GPU process per frame
+  is steadier, but still moved by 20 % between runs: report the pairs, not one number.
+- A budget that thins "evenly" hides the fault it causes: `forest thinned to N %` was logged for every tile for a month. Rule: check a density against what it stands
+  for (the map, the surface model) by distance from the road, not against itself.
+- Memory was held for 96 tiles where 9 can be seen. Look at who needs the data before making it smaller per item.
+- When a queue helper is killed, its Unity keeps running without the lock: find it by its project path and stop it too.
+
+## 2026-12-23 — 51 more birds: check every nth thing by its own turn, not by a shared counter
+- `loopChecks++ % 8` over a fixed round of flying groups never reaches some of them when their number shares a factor with 8 (Vardø: gulls through a roof). Rule: spread work by the
+  thing's own number plus the round, so each one's turn comes.
+- Shares of one host may not add up to more than 1 (the willow ptarmigan on the fell had nothing left): after adding a species, run the exclusivity and rates-against-plans tests before Unity.
+- Frame times taken while other builds run say nothing (birds on 78 ms, off 118 ms): count draw calls and pose time, and leave the frame-time gate open instead of quoting a number.
+
 ## 2026-12-24 — A part of a GPU buffer read back on WebGPU comes from its start
 
 - `AsyncGPUReadback.Request(buffer, size, offset, …)` ignored the offset on WebGPU: every tile got the first tile's trees, with no error. Rule: copy the

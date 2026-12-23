@@ -13,8 +13,9 @@ two flocks that were one kind are two kinds now. Counted before (99 species) and
 | Draw cap, birds | 160, phone 70, half with QUALITY's full-birds step | the same | the same |
 | Models kept in memory | at most 64 | at most 64 | 64 |
 | Mesh memory | 5.5 KB a model, 64 kept: 0.35 MB (all 510: 2.7 MB) | the same for 64 (all 765 would be about 4.2 MB) | 0.35 MB |
-| Building a model when a species first appears | 0.5–0.7 ms on average on a very busy machine, all of a new place in one frame | not measured yet; no more is started in a frame after 0.7 ms | no hitch over 2 ms |
-| Update and pose, a frame in the editor | 0.13 ms (Oslo, 37 birds, 10 draw calls), 0.35 ms (Vardø, 29 birds, 7 draw calls) | not measured yet | within noise |
+| Building a model when a species first appears | 0.5–0.7 ms on average on a very busy machine, all of a new place in one frame | 0.12–0.16 ms on average for all 765 on a quieter machine; single ones to 0.9 ms in the best run, 3–6 ms in others, another model each time (the machine, not the model); nothing new is started in a frame after 0.7 ms | no hitch over 2 ms |
+| Update and pose, a frame in the editor | Oslo 0.13 ms (37 birds, 10 draw calls), Vardø 0.35 ms (29 birds, 7 draw calls), on a very busy machine | Oslo 0.09 ms (37 birds, 11 draw calls), Vardø 0.09 ms (29 birds, 8 draw calls), on a quieter one | not slower |
+| Frame time | not measurable today: 78 ms with birds and 118 ms without at Vardø, other work on the machine | not measured | 2 %: **open** |
 
 Draw calls a frame of all birds at normal rates (simulated, 600 stands each; mean, and in brackets the 95th percentile):
 
@@ -69,7 +70,7 @@ wood sandpiper, pine grosbeak, pheasant (next in line); eagle owl, gyrfalcon, le
 - [x] Models in `BirdModels`, 106–154 vertices
 - [x] A new place builds its models over some frames: no more once 0.7 ms has been spent in a frame (`BirdLayer.BuildMs`)
 - [x] NEAR (phones): the lesser black-backed gull is drawn as a small great black-backed one, the glaucous gull as a herring gull, no draw calls of their own
-- [ ] Unity: suite, sheets, survey, pictures
+- [x] Unity: suite, sheets, survey, pictures
 
 ## Totals per km², before → after
 25 places × 12 months, on the 15th: groups are the same everywhere (at most 0.000 apart). Birds change with the flock sizes:
@@ -96,7 +97,7 @@ wood sandpiper, pine grosbeak, pheasant (next in line); eagle owl, gyrfalcon, le
 | Finnmark coast, sea (Vardø) | 21.2 → 21.2 | 30.0 → 30.0 | 21.1 → 21.1 | 138 → 132 | 167 → 161 | 135 → 133 |
 | Finnmark coast, inland birch (Karasjok) | 2.6 → 2.6 | 18.9 → 18.9 | 2.8 → 2.8 | 6 → 6 | 38 → 38 | 9 → 9 |
 | Dovrefjell, mountain | 1.4 → 1.4 | 2.9 → 2.9 | 1.4 → 1.4 | 9 → 9 | 7 → 6 | 6 → 6 |
-| Dovrefjell, birch forest | 2.9 → 2.9 | 19.2 → 19.2 | 4.7 → 4.7 | 10 → 10 | 36 → 37 | 11 → 12 |
+| Dovrefjell, birch forest | 2.9 → 2.9 | 19.2 → 19.2 | 4.7 → 4.7 | 10 → 10 | 36 → 36 | 11 → 11 |
 | Dovrefjell, bog | 2.8 → 2.8 | 9.9 → 9.9 | 4.3 → 4.3 | 10 → 10 | 22 → 21 | 17 → 17 |
 | Dovrefjell, lake | 6.2 → 6.2 | 9.2 → 9.2 | 5.6 → 5.6 | 51 → 51 | 38 → 39 | 21 → 21 |
 | Trøndelag, farm | 13.0 → 13.0 | 36.3 → 36.3 | 19.0 → 19.0 | 52 → 59 | 112 → 114 | 95 → 99 |
@@ -289,5 +290,15 @@ Trøndelag:
 | spotted flycatcher |  |  |  |  |  | ● | ● | ● |  |  |  |  |
 
 ## Review
-- Outside Unity: everything compiles; the 33 tests of `BirdTests` that need no engine pass (rates against plans, groups as before, seasons, places, names).
-- Not done yet: the suite, sheets, survey and pictures in Unity.
+- EditMode suite on the final code: 1 913 tests, 1 910 passed, 0 failed, 3 skipped (they need map data that is not on this machine's old bundle, or a probe, as before).
+- `-previewBirds` in the editor on `rel4-data`, June: Vardø and Oslo harbour at normal rates, Hamar ×10, Dovrefjell ×12: all fault counts 0. These four ran just before the last small changes of the rules
+  (hazel grouse, blackcap and long-tailed tit out of the birch belt). The places of last time still to do with 150 species: Oslo, Hamar, Dovrefjell and Runde in January, Vardø in November, Runde in June.
+- With the 99 species the same survey found two gulls flying through something at Vardø (1.1 and 1.8 m): of the flying groups only every eighth check was done, so with 8 or 16 groups about some never had theirs.
+  Each group has its turn now; the survey gives the layer the eight rounds that some seconds of driving give it, so what a loop meets in the first seconds after the map changes is not counted.
+- Draw calls in the running game: Vardø 7 → 8, Oslo 10 → 11 at the same place and time.
+- Sheets of all 51 with the game's material, looked at. Seen in the running game: rock pipit, Arctic skua, great crested grebe, moorhen, teal, rook, sand martin, hazel grouse, long-tailed tit, spotted flycatcher, blackcap,
+  lesser black-backed gull. The others on their sheets only, their rules tested.
+- Known: small birds in a tree in leaf are hard to see since the trees became denser, and one can sit in a gap between the branches; flocks of ducks among the new ones are drakes only.
+- **Open: frame time** old against new (the gate of 2 %). Other work on the machine moved it by half: at Vardø 78 ms with birds, 118 ms without them a few minutes later. By the counts (as many birds, at most half a
+  draw call more on average, pose time no higher) it should not show, but that is an inference, not a measurement. To do alone on the machine: `job.sh bench` in birds5-runs, 99 against 150.
+- Not checked: a web build, WebGPU, a phone; the skylark's song flight, the treecreeper on its trunk, the spinning phalarope, the woodcock and the owl at dusk in the running game; the winter birds in the running game.
