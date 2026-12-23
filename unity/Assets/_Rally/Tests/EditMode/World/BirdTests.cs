@@ -143,7 +143,7 @@ namespace Rally.Tests.World
         [Test]
         public void WinterHasResidentsOnlyAndFewerSmallBirdsInTheWoods()
         {
-            Assert.IsTrue(BirdRules.Winter(January)); Assert.IsFalse(BirdRules.Winter(June));
+            Assert.IsTrue(BirdRules.Winter(Village, January)); Assert.IsFalse(BirdRules.Winter(Village, June));
             foreach (var sp in new[] { BirdSpecies.HoodedCrow, BirdSpecies.Pigeon, BirdSpecies.Sparrow, BirdSpecies.Tit })
                 Assert.Greater(BirdRules.Rate(sp, City, January), 0f, $"{sp} stays in winter");
             Assert.Less(BirdRules.Rate(BirdSpecies.Tit, Forest, January), BirdRules.Rate(BirdSpecies.Tit, Forest, June), "fewer tits in the winter woods");
@@ -159,7 +159,7 @@ namespace Rally.Tests.World
             var farm = Site(field: true, houses: 1, around: 2);
             Assert.Greater(BirdRules.Rate(BirdSpecies.Kestrel, farm, June), 0f, "farmland in June");
             Assert.Greater(BirdRules.Rate(BirdSpecies.Kestrel, Mountain, June), 0f, "moorland in June");
-            foreach (var m in new[] { 1, 2, 3, 4, 10, 11, 12 })
+            foreach (var m in new[] { 1, 2, 3, 10, 11, 12 })   // the first arrive in April (2026-12-23: by latitude and height)
                 Assert.AreEqual(0f, BirdRules.Rate(BirdSpecies.Kestrel, farm, new DateTime(2026, m, 15)), $"kestrel in month {m}");
             Assert.AreEqual(0f, BirdRules.Rate(BirdSpecies.Kestrel, City, June), "not over the city");
             Assert.AreEqual(0f, BirdRules.Rate(BirdSpecies.Kestrel, Forest, June), "not over the closed forest");
@@ -373,7 +373,7 @@ namespace Rally.Tests.World
             public readonly List<FootprintBox> Houses = new List<FootprintBox>();
             public readonly List<double2> Trees = new List<double2>();
             public const float TreeH = 12f, RoadN = 1500f, RoadHalf = 3f;
-            public bool AllRoad, LakeFrozen;
+            public bool AllRoad, LakeFrozen, Conifers;
             /// <summary>A lake (surface 10.4 m) in E 2200–2600, N 200–600.</summary>
             public static bool InLake(Utm33 p) => p.E > 2200 && p.E < 2600 && p.N > 200 && p.N < 600;
             public TestWorld()
@@ -382,14 +382,16 @@ namespace Rally.Tests.World
                 for (double n = 200; n < 1400; n += 30) for (double e = 1100; e < 1600; e += 30) Trees.Add(new double2(e, n));
             }
             public bool Ready(Utm33 p) => true;
-            public float Top(Utm33 p) => p.N < 0 ? 0f : 10f;
-            public float Natural(Utm33 p) => p.N < 0 ? 0f : 10f;
-            public int Sea(Utm33 p) => p.N < 0 ? 1 : 0;
+            /// <summary>The heights have not come: all is sea.</summary>
+            public bool Flooded;
+            public float Top(Utm33 p) => p.N < 0 || Flooded ? 0f : 10f;
+            public float Natural(Utm33 p) => p.N < 0 || Flooded ? 0f : 10f;
+            public int Sea(Utm33 p) => p.N < 0 || Flooded ? 1 : 0;
             public int Alpine(Utm33 p) => 0;
-            public bool Wet(Utm33 p) => p.N < 0 || InLake(p);
+            public bool Wet(Utm33 p) => p.N < 0 || Flooded || InLake(p);
             public bool OpenWater(Utm33 p, out float surface, out bool sea)
             {
-                sea = p.N < 0; surface = sea ? Rally.World.Water.SeaLevel : 10.4f;
+                sea = p.N < 0 || Flooded; surface = sea ? Rally.World.Water.SeaLevel : 10.4f;
                 return sea || (InLake(p) && !LakeFrozen);
             }
             public float TreeLine(Utm33 p) => 900f;
@@ -406,6 +408,18 @@ namespace Rally.Tests.World
                 foreach (var h in Houses) if (math.abs(p.E - h.Centre.x) < h.HalfLength + margin && math.abs(p.N - h.Centre.y) < h.HalfWidth + margin) return true;
                 return false;
             }
+            public float RoofsOnRing(Utm33 c, float radius, float half)
+            {
+                float top = float.MinValue;
+                foreach (var h in Houses) if (math.abs(math.distance(h.Centre, new double2(c.E, c.N)) - radius) <= half + math.length(new float2(h.HalfLength, h.HalfWidth))) top = math.max(top, 10f + h.Height);
+                return top;
+            }
+            public float Roof(Utm33 p)
+            {
+                foreach (var h in Houses) if (math.abs(p.E - h.Centre.x) < h.HalfLength + 1 && math.abs(p.N - h.Centre.y) < h.HalfWidth + 1) return 10f + h.Height;
+                return float.NaN;
+            }
+            public bool OnRoad(Utm33 p) => AllRoad || math.abs(p.N - RoadN) <= RoadHalf + 1.5f;
             public bool OnCarriageway(Utm33 p, out double2 toVerge, out float metres)
             {
                 double d = AllRoad ? 0.5 : p.N - RoadN;
@@ -413,9 +427,10 @@ namespace Rally.Tests.World
                 metres = (float)(RoadHalf - math.abs(d)) + 2f;
                 return math.abs(d) <= RoadHalf;
             }
-            public bool Tree(Utm33 p, float radius, out double2 trunk, out float groundY, out float height, out float crown)
+            public bool Tree(Utm33 p, float radius, out double2 trunk, out float groundY, out float height, out float crown, bool broadleaf = false)
             {
                 trunk = default; groundY = 10f; height = TreeH; crown = TreeH * 0.24f;
+                if (broadleaf && Conifers) return false;
                 double best = (double)radius * radius; bool found = false;
                 foreach (var t in Trees) { double d = math.distancesq(t, new double2(p.E, p.N)); if (d <= best) { best = d; trunk = t; found = true; } }
                 return found;
@@ -466,7 +481,7 @@ namespace Rally.Tests.World
                                 break;
                             case BirdMode.Perched:
                                 Assert.IsTrue(w.Tree(p, 4f, out _, out _, out _, out _), $"{g.species} perched with no tree near");
-                                Assert.That(g.y[i] - 10f, Is.InRange(0.4f * TestWorld.TreeH, 0.9f * TestWorld.TreeH), "in the crown");
+                                Assert.That(g.y[i] - 10f, Is.InRange(0.4f * TestWorld.TreeH, (BirdRules.OnTheCrown(g.species) ? 1f : 0.9f) * TestWorld.TreeH), "in the crown");
                                 break;
                         }
                         if (g.species == BirdSpecies.Tit) Assert.AreEqual(BirdMode.Perched, g.mode, "tits keep to the trees");
@@ -634,6 +649,230 @@ namespace Rally.Tests.World
                     }
                     finally { UnityEngine.Object.DestroyImmediate(m); }
                 }
+        }
+
+        // --- the seasons' birds (2026-12-23: "Maybe also add more bird species reflecting seasonal changes") -------------------
+
+        static DateTime On(int month, int day) => new DateTime(2026, month, day, 12, 0, 0);
+        static BirdSite At(BirdSite s, double lat, double lon) { s.Lat = lat; s.Lon = lon; s.TreeLineM = LandcoverSplat.TreeLine(lat); return s; }
+        static float Rate(BirdSpecies sp, BirdSite s, int month, int day = 15) => BirdRules.Rate(sp, s, On(month, day));
+        static DateTime FirstDay(BirdSpecies sp, BirdSite s) { for (var d = On(1, 1); d.Year == 2026; d = d.AddDays(1)) if (BirdRules.Rate(sp, s, d) > 0f) return d; return DateTime.MaxValue; }
+        static DateTime LastDay(BirdSpecies sp, BirdSite s) { for (var d = On(12, 31); d.Year == 2026; d = d.AddDays(-1)) if (BirdRules.Rate(sp, s, d) > 0f) return d; return DateTime.MinValue; }
+
+        [Test]
+        public void SummerVisitorsComeLaterAndLeaveEarlierToTheNorthAndUpTheFell()
+        {
+            foreach (var sp in new[] { BirdSpecies.Swallow, BirdSpecies.Chaffinch, BirdSpecies.Wagtail, BirdSpecies.Fieldfare, BirdSpecies.Starling, BirdSpecies.Redwing })
+            {
+                BirdSite south = At(Farm, 59.5, 10.8), north = At(Farm, 69, 18), up = At(Site(ground: 600, houses: 2, around: 4, field: true), 59.9, 9);
+                TestContext.WriteLine($"{sp}: Østfold {FirstDay(sp, south):d MMM} – {LastDay(sp, south):d MMM}, Troms {FirstDay(sp, north):d MMM} – {LastDay(sp, north):d MMM}, 600 m {FirstDay(sp, up):d MMM} – {LastDay(sp, up):d MMM}");
+                Assert.That((FirstDay(sp, north) - FirstDay(sp, south)).TotalDays, Is.InRange(14, 35), $"{sp}: spring in Troms");
+                Assert.Greater(LastDay(sp, south), LastDay(sp, north), $"{sp}: autumn in Troms");
+                Assert.Greater(FirstDay(sp, up), FirstDay(sp, south), $"{sp}: spring at 600 m");
+                foreach (var s in new[] { south, north, up }) Assert.AreEqual(1f, BirdRules.Season(sp, s, On(6, 25)), $"{sp}: full numbers at midsummer");
+            }
+            Assert.Less(Rate(BirdSpecies.Swallow, At(Farm, 59.9, 10.8), 5, 3), 0.5f * Rate(BirdSpecies.Swallow, At(Farm, 59.9, 10.8), 6), "only the first swallows in early May");
+            // the winter rules last longer in the north and on the fell
+            Assert.IsFalse(BirdRules.Winter(At(Village, 59.9, 10.8), On(4, 15))); Assert.IsTrue(BirdRules.Winter(At(Village, 69.6, 19), On(4, 15)));
+            // the ptarmigan is one bird: white or brown, never both, never neither
+            for (var d = On(1, 1); d.Year == 2026; d = d.AddDays(1))
+                Assert.AreNotEqual(BirdRules.Rate(BirdSpecies.Ptarmigan, Mountain, d) > 0f, BirdRules.Rate(BirdSpecies.PtarmiganWhite, Mountain, d) > 0f, $"{d:d MMM}");
+        }
+
+        [Test]
+        public void TheNewBirdsWhereAndWhenTheyAre()
+        {
+            BirdSite oslo = At(Village, 59.95, 10.8), osloCity = At(City, 59.91, 10.75), troms = At(Village, 69.65, 18.96), jaeren = At(Site(ground: 30, sea: 2500, houses: 1, around: 3, field: true), 58.75, 5.65);
+            // winter: bullfinches at the feeders, waxwings in the rowans (the north first, empty by New Year), long-tailed ducks on the sea
+            Assert.Greater(Rate(BirdSpecies.Bullfinch, oslo, 1), 5f * Rate(BirdSpecies.Bullfinch, oslo, 6), "bullfinches in the gardens in winter");
+            Assert.Greater(Rate(BirdSpecies.Waxwing, oslo, 12, 23), 0.3f, "waxwings in Oslo before Christmas");
+            Assert.AreEqual(0f, Rate(BirdSpecies.Waxwing, oslo, 6)); Assert.AreEqual(0f, Rate(BirdSpecies.Waxwing, oslo, 9));
+            Assert.Greater(Rate(BirdSpecies.Waxwing, troms, 10, 5), Rate(BirdSpecies.Waxwing, oslo, 10, 5), "the north has them first");
+            Assert.Less(Rate(BirdSpecies.Waxwing, troms, 12, 23), 0.1f, "and is eaten empty by Christmas");
+            BirdSite lofoten = At(Sea, 68.15, 14.2);
+            Assert.Greater(Rate(BirdSpecies.LongTailedDuck, lofoten, 1), Rate(BirdSpecies.LongTailedDuck, At(Sea, 58.75, 5.5), 1), "more long-tailed ducks in the north");
+            Assert.AreEqual(0f, Rate(BirdSpecies.LongTailedDuck, lofoten, 7)); Assert.AreEqual(0f, Rate(BirdSpecies.LongTailedDuck, Lake, 1), "on the sea only");
+            Assert.Greater(Rate(BirdSpecies.Goldeneye, Lake, 6), 0f); Assert.AreEqual(0f, Rate(BirdSpecies.Goldeneye, lofoten, 6)); Assert.Greater(Rate(BirdSpecies.Goldeneye, lofoten, 1), 0f, "goldeneyes on the fjords in winter");
+            // the coast's summer
+            Assert.Greater(Rate(BirdSpecies.ArcticTern, lofoten, 6), 0f); Assert.AreEqual(0f, Rate(BirdSpecies.ArcticTern, lofoten, 4)); Assert.AreEqual(0f, Rate(BirdSpecies.ArcticTern, lofoten, 9));
+            BirdSite runde = At(Sea, 62.40, 5.62), vardo = At(Sea, 70.37, 31.1);
+            foreach (var s in new[] { runde, vardo })
+            {
+                Assert.Greater(Rate(BirdSpecies.Puffin, s, 6), 1f, "puffins on the sea by their cliff");
+                Assert.AreEqual(0f, Rate(BirdSpecies.Puffin, s, 1)); Assert.AreEqual(0f, Rate(BirdSpecies.Puffin, s, 9)); Assert.Greater(Rate(BirdSpecies.Kittiwake, s, 6), 1f);
+            }
+            foreach (var s in new[] { At(Sea, 59.88, 10.7), At(Sea, 60.4, 5.2), At(Sea, 63.45, 10.4), lofoten }) Assert.AreEqual(0f, Rate(BirdSpecies.Puffin, s, 6), $"no puffins far from the cliffs ({s.Lat}, {s.Lon})");
+            Assert.AreEqual(0f, Rate(BirdSpecies.Kittiwake, At(Site(sea: 100, ground: 10, forest: 0.6f), 63.77, 11.42), 6), "no kittiwakes over a wood by the fjord (Levanger survey)");
+            // farmland and towns
+            Assert.Greater(Rate(BirdSpecies.Starling, jaeren, 1), 0f, "starlings winter on Jæren"); Assert.AreEqual(0f, Rate(BirdSpecies.Starling, At(Farm, 60.1, 11.2), 1));
+            Assert.Greater(Rate(BirdSpecies.Lapwing, jaeren, 4), 2f * Rate(BirdSpecies.Lapwing, At(Farm, 60.1, 11.2), 4), "Jæren is the lapwings' country");
+            Assert.Greater(Rate(BirdSpecies.Swift, osloCity, 6), 0f); Assert.AreEqual(0f, Rate(BirdSpecies.Swift, osloCity, 5, 5)); Assert.AreEqual(0f, Rate(BirdSpecies.Swift, osloCity, 9)); Assert.AreEqual(0f, Rate(BirdSpecies.Swift, Forest, 6));
+            Assert.Greater(Rate(BirdSpecies.BlackThroatedDiver, Lake, 6), 0f); Assert.AreEqual(0f, Rate(BirdSpecies.BlackThroatedDiver, lofoten, 6)); Assert.AreEqual(0f, Rate(BirdSpecies.BlackThroatedDiver, Lake, 1));
+            BirdSite inner = At(Site(ground: 30, sea: 2500, houses: 1, around: 3, field: true), 63.75, 11.35);
+            Assert.Greater(Rate(BirdSpecies.PinkFootedGoose, inner, 5, 1), 0.3f); Assert.Greater(Rate(BirdSpecies.PinkFootedGoose, inner, 9, 25), 0.3f); Assert.AreEqual(0f, Rate(BirdSpecies.PinkFootedGoose, inner, 7)); Assert.AreEqual(0f, Rate(BirdSpecies.PinkFootedGoose, At(Farm, 60.1, 11.2), 5, 1));
+            // snow buntings: the fell in summer, the lowland on the way, later in spring to the north
+            BirdSite dovre = At(Site(ground: 1300), 62.3, 9.6), varanger = At(Site(ground: 60, sea: 1500), 70.3, 30.5);
+            Assert.Greater(Rate(BirdSpecies.SnowBunting, dovre, 6), 0f); Assert.AreEqual(0f, Rate(BirdSpecies.SnowBunting, dovre, 1));
+            Assert.Greater(Rate(BirdSpecies.SnowBunting, jaeren, 3, 20), 0f); Assert.AreEqual(0f, Rate(BirdSpecies.SnowBunting, varanger, 3, 20)); Assert.Greater(Rate(BirdSpecies.SnowBunting, varanger, 4, 25), 0f); Assert.AreEqual(0f, Rate(BirdSpecies.SnowBunting, jaeren, 7));
+            for (int m = 1; m <= 12; m++) Assert.Greater(Rate(BirdSpecies.Raven, Forest, m), 0f, "ravens all year");
+            for (int m = 1; m <= 12; m++) foreach (var s in new[] { oslo, lofoten, Lake, Forest }) Assert.AreEqual(0f, Rate(BirdSpecies.MallardHen, s, m) + Rate(BirdSpecies.EiderHen, s, m), "the hens are models, not groups of their own");
+        }
+
+        /// <summary>The plans of the species before 2026-12-23 in high summer and midwinter: number of groups and a hash of all they are.</summary>
+        [TestCase(6, 20, 2311, 0xFEF159BCD5960841UL)]
+        [TestCase(1, 15, 1265, 0xE52C831E4987ED5EUL)]
+        public void TheOldSpeciesAreWhereTheyWereInHighSummerAndMidwinter(int month, int day, int count, ulong hash)
+        {
+            var sites = new[] { Village, Farm, Forest, Mountain, Site(), Sea, Site(ground: 120, water: true, wet: 1f, seaShare: 0f), Site(lat: 59.91, ground: 10, sea: 800, houses: 12, around: 90, share: 0.35f) };
+            ulong x = 1469598103934665603UL; int n = 0;
+            var groups = new List<BirdGroup>();
+            for (int k = 0; k < sites.Length; k++)
+                for (int i = 0; i < 300; i++)
+                {
+                    groups.Clear();
+                    BirdRules.PlanCell(i, k, sites[k], new DateTime(2026, month, day), 3f, groups);
+                    foreach (var g in groups)
+                    {
+                        if (g.Species >= BirdSpecies.Raven) continue;
+                        n++;
+                        foreach (ulong v in new[] { (ulong)g.Species, (ulong)g.Mode, g.Count, (ulong)math.asuint(g.U), (ulong)math.asuint(g.V), (ulong)math.asuint(g.Wake), g.Seed }) { x ^= v; x *= 1099511628211UL; }
+                    }
+                }
+            Assert.AreEqual(count, n, "groups"); Assert.AreEqual(hash, x, "species, modes, places, sizes and seeds");
+        }
+
+        [Test]
+        public void MoreSpeciesNotMoreBirds()
+        {
+            // groups per km² of all species against the old species alone, at an ordinary place (no bird cliff)
+            foreach (var (name, s) in new[] { ("city", City), ("village", Village), ("farm", Farm), ("forest", Forest), ("open", Site()), ("mountain", Mountain), ("sea", Sea), ("lake", Lake) })
+                foreach (int m in new[] { 1, 6 })
+                {
+                    float old = 0f, all = 0f;
+                    for (int k = 0; k < BirdRules.SpeciesCount; k++) { float r = Rate((BirdSpecies)k, s, m); all += r; if (k < (int)BirdSpecies.Raven) old += r; }
+                    TestContext.WriteLine($"{name}, month {m}: {old:0.0} → {all:0.0} groups per km²");
+                    Assert.LessOrEqual(all, old * 1.12f + 0.4f, $"{name} in month {m}");
+                }
+            Assert.AreEqual(160, BirdLayer.MaxDrawn); Assert.AreEqual(70, BirdLayer.NearMaxDrawn);
+        }
+
+        [Test]
+        public void HensAmongTheDrakesAndAllBrownInLateSummer()
+        {
+            foreach (var (sp, hen) in new[] { (BirdSpecies.Mallard, BirdSpecies.MallardHen), (BirdSpecies.Eider, BirdSpecies.EiderHen) })
+            {
+                int hens = 0;
+                for (int i = 0; i < 10; i++) { if (BirdRules.ModelOf(sp, i, 3, January) == hen) hens++; Assert.AreEqual(hen, BirdRules.ModelOf(sp, i, 3, On(8, 15)), "drakes in eclipse"); }
+                Assert.AreEqual(5, hens, $"half the {sp}s in January");
+            }
+            Assert.AreEqual(BirdSpecies.Gull, BirdRules.ModelOf(BirdSpecies.Gull, 1, 3, January));
+        }
+
+        [Test]
+        public void TheNewBirdsKeepOffRoadsAndClearOfRoofs()
+        {
+            int ground = 0, loops = 0;
+            foreach (var (day, lat) in new[] { (On(6, 15), 0), (On(12, 15), 0), (On(10, 10), 0) })
+                foreach (var f in new[] { new Utm33(500, 700), new Utm33(500, 50), new Utm33(3000, 1500), new Utm33(2400, 400) })
+                {
+                    var w = new TestWorld();
+                    var layer = new BirdLayer(w) { Density = 40f };
+                    try
+                    {
+                        layer.SetDate(day);
+                        layer.Update(f, 1000, new Utm33(-99999, -99999), 0f, timed: false);
+                        var groups = new List<(BirdSpecies species, BirdMode mode, double2 anchor, BirdHabitat habitat, BirdSite site, double2[] pos, float[] y)>();
+                        layer.Groups(groups);
+                        foreach (var g in groups)
+                            if (g.mode == BirdMode.Ground && BirdRules.KeepsOffRoads(g.species))
+                                foreach (var p in g.pos) { ground++; Assert.IsFalse(w.OnRoad(new Utm33(p.x, p.y)), $"{g.species} on the road"); }
+                        var fly = new List<(BirdSpecies species, double2 anchor, float anchorY, float radius, float height, float spread)>();
+                        layer.Loops(fly);
+                        foreach (var l in fly)
+                        {
+                            loops++;
+                            for (int i = 0; i < 24; i++)
+                            {
+                                float a = i * math.PI / 12f;
+                                var p = new Utm33(l.anchor.x + l.radius * math.sin(a), l.anchor.y + l.radius * math.cos(a));
+                                float roof = w.Roof(p);
+                                if (!float.IsNaN(roof)) Assert.Greater(l.anchorY + l.height, roof + 2f, $"{l.species} flies through a house");
+                                if (BirdRules.OverWater(l.species)) Assert.IsTrue(w.Wet(p), $"{l.species} keeps over the water");
+                            }
+                        }
+                    }
+                    finally { layer.Dispose(); }
+                }
+            Assert.Greater(ground, 20); Assert.Greater(loops, 50);
+        }
+
+        /// <summary>A tile's trees are scattered again when its houses and roads land: no bird is left sitting in the air (Oslo survey 2026-12-23).</summary>
+        [Test]
+        public void PerchedBirdsMoveWhenTheirTreeIsGone()
+        {
+            var w = new TestWorld();
+            var layer = new BirdLayer(w) { Density = 30f };
+            try
+            {
+                var focus = new Utm33(1300, 800);
+                Plan(layer, focus);
+                for (int i = 0; i < w.Trees.Count; i++) w.Trees[i] += new double2(11, 7);
+                w.Trees.RemoveRange(0, w.Trees.Count / 2);
+                for (int i = 0; i < layer.CellCount; i++) layer.Update(focus, 1000, new Utm33(-99999, -99999), 0f, timed: false);
+                var groups = new List<(BirdSpecies species, BirdMode mode, double2 anchor, BirdHabitat habitat, BirdSite site, double2[] pos, float[] y)>();
+                layer.Groups(groups);
+                int perched = 0;
+                foreach (var g in groups)
+                    if (g.mode == BirdMode.Perched) { perched++; Assert.IsTrue(w.Tree(new Utm33(g.anchor.x, g.anchor.y), 0.1f, out _, out _, out _, out _), $"{g.species} sits where a tree was"); }
+                Assert.Greater(perched, 20);
+            }
+            finally { layer.Dispose(); }
+        }
+
+        /// <summary>Cells planned as sea before the real heights came are planned again as the land they are (Værøy survey 2026-12-23).</summary>
+        [Test]
+        public void CellsPlannedBeforeTheHeightsCameArePlannedAgain()
+        {
+            var w = new TestWorld { Flooded = true };
+            BirdLayer late = new BirdLayer(w) { Density = 20f }, right = new BirdLayer(new TestWorld()) { Density = 20f };
+            try
+            {
+                var focus = new Utm33(3500, 2500);
+                Plan(late, focus);
+                Assert.Greater(late.Stats.Groups[(int)BirdSpecies.Eider], 0, "planned as sea");
+                w.Flooded = false;
+                for (int i = 0; i < 4 * late.CellCount; i++) late.Update(focus, 1000, new Utm33(-99999, -99999), 0f, timed: false);
+                List<string> Keys(List<(BirdSpecies species, BirdMode mode, double2 anchor, BirdHabitat habitat, BirdSite site, double2[] pos, float[] y)> l)
+                { var k = new List<string>(); foreach (var g in l) k.Add($"{g.species} {g.habitat} {g.anchor.x:0.0},{g.anchor.y:0.0}"); k.Sort(StringComparer.Ordinal); return k; }
+                var a = new List<(BirdSpecies species, BirdMode mode, double2 anchor, BirdHabitat habitat, BirdSite site, double2[] pos, float[] y)>();
+                late.Groups(a);
+                var b = Plan(right, focus);
+                Assert.Greater(b.Count, 20);
+                CollectionAssert.AreEqual(Keys(b), Keys(a), "as if the heights had been there at once");
+            }
+            finally { late.Dispose(); right.Dispose(); }
+        }
+
+        [Test]
+        public void WaxwingsSitInBroadleafTreesOnly()
+        {
+            foreach (bool conifers in new[] { false, true })
+            {
+                var layer = new BirdLayer(new TestWorld { Conifers = conifers }) { Density = 50f };
+                try
+                {
+                    layer.SetDate(On(12, 1));
+                    layer.Update(new Utm33(1060, 760), 1000, new Utm33(-99999, -99999), 0f, timed: false);
+                    var groups = new List<(BirdSpecies species, BirdMode mode, double2 anchor, BirdHabitat habitat, BirdSite site, double2[] pos, float[] y)>();
+                    layer.Groups(groups);
+                    int perched = groups.FindAll(g => g.species == BirdSpecies.Waxwing && g.mode == BirdMode.Perched).Count;
+                    if (conifers) Assert.AreEqual(0, perched, "no berries in a spruce");
+                    else Assert.Greater(perched, 0, "a flock in the birches by the town");
+                    Assert.IsTrue(groups.Exists(g => g.species == BirdSpecies.Waxwing && g.mode == BirdMode.Flying), "a flock on the wing");
+                    Assert.Greater(layer.Stats.Groups[(int)BirdSpecies.Bullfinch], 0, "bullfinches in either");
+                }
+                finally { layer.Dispose(); }
+            }
         }
 
         [Test]

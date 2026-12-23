@@ -2436,7 +2436,7 @@ screen-wide, one path for WebGPU and WebGL 2.
   the scene clock; made and updated with the sights.
 - Guards: `BoatTests` (14); `-previewBoats` survey (boats.txt).
 
-## Birds: crows, pigeons, sparrows, tits, gulls, eagles, kestrels, summer passerines and ducks (2026-12-17, `tasks/plan_20261217_birds.md`)
+## Birds: crows, pigeons, sparrows, tits, gulls, eagles, kestrels, summer passerines and ducks (2026-12-17, `tasks/plan_20261217_birds.md`; 2026-12-23: the seasons' birds, below)
 
 - `World/Birds/BirdRules` (pure): a 128 m cell's `BirdSite` (houses in the cell and footprint share of the 3×3 cells, OSM
   fields, crown cover, height, tree line, distance to the sea, water) → `BirdHabitat` (City: share ≥ 20 % and ≥ 20 houses
@@ -2460,7 +2460,7 @@ screen-wide, one path for WebGPU and WebGL 2.
   | common eider (3–15) | per km² of the cell's sea 5 |
 
   Crows ×1.5 within 300 m of the sea; winter (Nov–Mar): tits in the woods ×0.5, in gardens ×1.2, sparrows ×0.9, inland gulls 0,
-  crows ×0.7 in groups of 1–5, inland north of 66° ×0.3; the summer visitors (`InSeason`) are gone. Ducks sit on open water only
+  crows ×0.7 in groups of 1–5, inland north of 66° ×0.3; the summer visitors are gone (`Season`; the months in this table are the south's lowland, see below). Ducks sit on open water only
   (`IBirdWorld.OpenWater`: the sea, or a lake / river at least 0.3 m deep that `TileWorld.FrozenLake` does not freeze). `Activity`: 0 under −6° sun, 0.3–0.5 in twilight, songbirds and pigeons 0 from 23 to 04 local;
   `WeatherFactor`: > 2 mm/h halves them, fog or rain keeps eagles down. Eagles per 2 km cell and 30 min slot of the scene clock:
   white-tailed (sea ≤ 2.5 km, ground < 600 m) 0.02 north of 63°, 0.012 in the west, 0.004 further south, ×0.3 over a city;
@@ -2474,7 +2474,7 @@ screen-wide, one path for WebGPU and WebGL 2.
   the ground over a tunnel —, perched in the nearest real tree's crown from the TreeIndex, gulls on the sea at its level, flocks
   looping 12–30 m over their cell); ground flocks within `FlushM` of a moving car take off away from it and land 8–60 m on
   (clear of houses and water), half the crows on a carriageway hop to the verge. Draws with `Graphics.RenderMeshInstanced` per
-  species and wing pose (`BirdMesh`: original low-poly models, 60–90 vertices, real sizes, long tails for magpie, wagtail and swallow, a duck's raised head; folded, up, glide, down; built on first use) with the
+  species and wing pose (`BirdMesh`: original low-poly models, 60–90 vertices, real sizes, long tails for magpie, wagtail and swallow; folded, up, glide, down; built on first use) with the
   boats' shader `Rally/Boats`, no shadows, no GameObjects or colliders; at most 160 birds (NEAR 70), each species within its
   reach (sparrow / tit 70 m, pigeon 180 m, crow 250 m, gull 350 m, eagles 1.2 km; NEAR ×0.75 but the eagles).
   `TileBirdWorld`: houses binned once per tile into 128 m cells (count, footprint area, box indices for the in-house test), the
@@ -2482,6 +2482,54 @@ screen-wide, one path for WebGPU and WebGL 2.
   bioclimate grid (an unmapped cell beside an oceanic one), alpine zones for the eagles' mountains.
 - `GameController.Birds.cs`: date, sun at the camera and weather once a second from the scene clock; made, updated and disposed
   with the sights; NEAR from the phone budget (`world.Scheduler.Budget < 1`). `&birds=0` off, `&birds=N` rates ×N.
-- Guards: `BirdTests` (24); `-previewBirds` survey (birds.txt: in a house, in water, off the drawn ground, perched without a
-  tree, pigeons outside a city, sparrows without houses, gulls where they have no rate, ducks / gulls not on open water, out of season, eagles in the wrong place = 0; CPU,
-  draw calls, memory) and close-ups `40_birds_*`.
+- Guards: `BirdTests`; `-previewBirds` survey (birds.txt: in a house, in water, off the drawn ground, perched without a
+  tree, pigeons outside a city, sparrows without houses, gulls where they have no rate, ducks / gulls not on open water, a species where or
+  when it has no rate, the species of 2026-12-23 on a road, a flying loop through ground, bridge or roof, waxwings not in a broadleaf tree,
+  eagles in the wrong place = 0; CPU, draw calls, memory) and close-ups `40_birds_*`, and `41_birds_*_15m` as the driver sees them.
+
+### The seasons' birds (2026-12-23, `tasks/plan_20261223_seasonal_birds.md`)
+
+- Sixteen species at the end of `BirdSpecies` (own seeded streams, so the older ones' plans do not move) and two models that are never
+  planned, `MallardHen` and `EiderHen` (`ModelOf`: half of a flock; all of it while the drakes moult, July to late September / mid
+  October). Rates in groups per km² at full numbers:
+
+  | | City | Town | Farm | Forest | Open | Mountain | Water / shore | When (59.5° N, sea level) |
+  |---|---|---|---|---|---|---|---|---|
+  | raven (1–2) | – | 0.05 | 0.1 | 0.1 | 0.15 | 0.1 | sea 0.05 | all year |
+  | bullfinch (1–2, winter 2–6), 45 % on the ground | 0.4 | 1.2 | 0.5 | 0.25 | – | – | – | the winter rules; summer: forest 0.25, town 0.1 |
+  | waxwing (10–35), in broadleaf trees, 40 % wheeling | 0.6 | 0.6 | 0.08 | – | – | – | – | 15 Oct–5 Nov … 5 Jan–20 Feb, the north 2 days earlier per degree and gone 6 |
+  | snow bunting (8–30; fell 1–2) | – | – | 0.35 | – | 0.2 | 0.3 | – | lowland 7 Mar–20 Apr, 5 Oct–4 Dec, ×1.5 near the sea; fell in summer |
+  | long-tailed duck (4–18) | – | – | – | – | – | – | sea 0.4 (60°) to 1.4 (66°) | 10 Oct–5 Nov … 10 Apr–10 May |
+  | goldeneye (1–4, winter 3–10) | – | – | – | – | – | – | fresh 0.6; sea 0.5 in winter | all year |
+  | arctic tern (2–7), in the air | – | shore 0.4 (60°) to 1.2 (64°) | same | same | same | same | same; northern and fell lakes 0.15 | 1–14 May … 28 Jul–25 Aug |
+  | puffin (3–12) | – | – | – | – | – | – | sea 4 within 5 km of its cliffs, 0 from 20 km | 1–20 Apr … 28 Jul–20 Aug |
+  | kittiwake (3–12) | at sea ≤ 300 m: 2.5 within 5 km of its cliffs and towns, else 0.2 over the sea north of 62° | | | | | | | 25 Feb–25 Mar … 10 Aug–10 Sep |
+  | starling (1–4, flocks 12–40 from July at ×0.4) | 0.3 | 0.8 | 1.2 | – | 0.1 | – | – | 8–30 Mar … 25 Sep–31 Oct; Jæren ×1.3, 0.3 of them all winter |
+  | lapwing (1–4, from July 4–15) | – | – | 0.08, coast 0.15, Jæren 0.6 | – | – | – | – | 8–28 Mar … 20 Jul–25 Sep |
+  | curlew (1–2) | – | – | 0.1, coast 0.2 | – | coast 0.15 | – | – | 1–18 Apr … 10 Jul–5 Sep |
+  | redwing (1–3, leaving 5–20 at ×0.5) | – | 0.5 | 0.5 | 1.2 | 0.5 | – | – | 1–20 Apr … 22 Sep–1 Nov |
+  | swift (3–10), in the air | 1.2 | 0.6 | 0.05 | – | – | – | – | 12–25 May … 30 Jul–22 Aug; ×0.2 north of 66°, none from 69.5° |
+  | black-throated diver (1–2) | – | – | – | – | – | – | lakes over 100 m a.s.l. 0.2 | 20 Apr–8 May … 1 Sep–5 Oct |
+  | pink-footed goose (20–50), 40 % in a V | – | – | inner Trondheimsfjord 0.6, Vesterålen 0.4, west coast 0.15 | – | – | – | – | 12 Apr–20 May, 9 Sep–22 Oct; Vesterålen 2–28 May; west coast 19 Sep–6 Nov |
+
+- `Season(species, site, date)` (0–1, multiplies the rate) replaces the month table `InSeason`: `Stays` has the first arrivals, full
+  numbers, first to leave and last gone at 59.5° N, shifted 2–3 days per degree north and per 100 m up (spring later, autumn earlier; the
+  west coast south of Stad a week early in spring). It is exactly 1 in high summer: `TheOldSpeciesAreWhereTheyWereInHighSummerAndMidwinter`
+  holds the older species' plans to the bit. Changed seasons of older species: kestrel, swallow, chaffinch, wagtail, fieldfare, greylag
+  goose, oystercatcher, crane, golden plover (also flocks on fields in spring), the ptarmigan's white dress (to about 2 May and from 29 October at
+  1000 m), `Winter` by place (November–March in the south's lowland, to 10 October–30 April), fieldfares in flocks of 5–20 while they leave.
+- `Passage`: arrival to some weeks past full numbers, and the departure; geese and cranes then fly over in a V.
+- Placement: the new species never stand on a road or deck (`IBirdWorld.OnRoad`) nor land there; perched waxwings only in a broadleaf tree
+  (`Tree(…, broadleaf)`), none without one; perched birds in the outer crown (`OnTheCrown`), not hidden in it; divers on lakes only; `ClearLoop` lifts every flying loop, the
+  older species' too, over the ground, bridge decks and roofs it crosses, and terns and puffins fly only where their loop is open water.
+- `Resnap` (a cell a frame) places a group again when the map under it has changed since it was planned (`Stale`): a tile scatters its trees
+  anew when its houses and roads land, water and houses come in late; birds were left in the air, in water and flying through roofs
+  (Oslo: 80 perched birds without a tree at ×8 rates; Vardø: 6 in water). A cell whose own water or height (> 20 m) has changed is planned
+  again (Værøy was planned as open sea and stayed without land birds).
+- `Draught`: how deep a model swims; ducks, diver, puffin and kittiwake have no legs (they showed through the water).
+- Flight: `Cloud` species (starling, waxwing, tern, kittiwake, swift, lapwing) each go their own way about the flock's middle; terns drop to the water.
+- `BirdModels` (the new species, and the mallard and eider again, drake and hen: their old heads floated off the body; colours are given as seen on the screen and turned to linear light, which the shader reads): six-sided rounded body and head painted ring by ring, bill, crest, forked / wedged / streamer tail, three-panel wings with
+  their own under side: 106–142 vertices, 132–168 triangles, about 6 kB, built on first use. `MaxMeshes` 64 models in memory (before: up to 104,
+  never dropped), the ones longest out of sight go first. Sheets: `Rally.Editor.PreviewBirdModels.Run -birdOut DIR`.
+- Cost: same cap (160, NEAR 70, half with QUALITY's full-birds step), same material; a flock of another kind is one draw call per pose. Simulated
+  over 600 places each: +0–1 draw call on average (sea towns 6.5 → 7.5 in June), 95 % under 13, by a bird cliff 6 → 9.

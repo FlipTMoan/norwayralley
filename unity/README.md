@@ -1041,6 +1041,22 @@ August–September, in flocks on the fields and in the air; **black grouse** (or
 lek at dawn in April–May — and **capercaillie** (storfugl) in the coniferous forest, both busiest at dawn and dusk; **willow
 ptarmigan** (lirype) in the mountain birch and on the heath, white November–April; **golden plovers** (heilo) on the summer heath.
 
+**The seasons' birds** (owner 2026-12-23: "Maybe also add more bird species reflecting seasonal changes"): sixteen more species.
+In winter **bullfinches** (dompap) sit in the garden trees and pick seeds on the snow, flocks of 10–35 **waxwings** (sidensvans) sit in the towns' broadleaf trees or wheel over them
+(the game's stand-in for their rowans; from late September in Finnmark, from the middle of October in Oslo, gone when the berries are:
+the north by Christmas, the south during February), **long-tailed ducks** (havelle) on the sea and **goldeneyes** (kvinand) on
+fjords and open rivers. Spring brings **starlings** (stær), **lapwings** (vipe) and **curlews** (storspove) to the fields, Jæren
+first, **redwings** (rødvingetrost) to the birch woods, **snow buntings** (snøspurv) in flocks on the fields on their way to the high fell,
+and **pink-footed geese** (kortnebbgås) to the inner Trondheimsfjord (mid April – mid May, and again from mid September). In summer **arctic
+terns** (rødnebbterne) hover and dip over the shore water, **swifts** (tårnseiler) race over the towns' roofs, **black-throated divers**
+(storlom) lie on forest and mountain lakes, and **puffins** (lunde) and **kittiwakes** (krykkje) are at sea by their known
+cliffs (Runde, Røst, Værøy, Bleiksøya, Gjesværstappan, Hornøya … and the kittiwake towns such as Tromsø, Vardø, Ålesund). From July
+starlings, then fieldfares and redwings, gather in flocks. **Ravens** (ravn) are about all year outside the cities. The summer birds now
+come and go by place: a swallow is in Oslo at the end of April and in Finnmark three to four weeks later, later too on the fell, and
+leaves earlier there; inland the residents' winter lasts to the end of April in the far north. Mallard and eider flocks are half brown hens, all brown
+when the drakes moult in late summer. More species, not more birds: the same cap, and groups per km² within about a tenth of before,
+fewer in April, September and October in the north, more by the bird cliffs.
+
 **Nature reserves** (owner 2026-12-21: "In nature reserves etc there should be more birds and wildlife"): Miljødirektoratet's
 protected areas (Naturvernområder, in the wildlife bundle's `protected` layer) raise the wild birds by class — up to 5× the water
 birds in wetlands, bird sanctuaries and seabird reserves, 3× the forest birds in forest reserves, 2–2.5× in national parks,
@@ -1058,8 +1074,8 @@ re-entry within 1 km. The names are in the bundle header (`names.<layer>`, `name
 
 The places come from the map: houses and their footprints (towns and cities), OSM landuse (fields, meadow), the forest map,
 the ground's height and tree line, the sea; the time from the game clock: no birds in the dark, no songbirds or pigeons from
-23 to 04 even under the midnight sun, fewer in twilight and heavy rain, no eagles in fog. In winter (November–March) only the
-residents are about (all of these species stay), fewer small birds in the woods and more at the feeders in the gardens,
+23 to 04 even under the midnight sun, fewer in twilight and heavy rain, no eagles in fog. In winter (November–March, longer in the north and
+on the fell) the residents and the winter visitors are about, fewer small birds in the woods and more at the feeders in the gardens,
 no gulls inland. Crows and gulls take off from the car at 25–35 m, pigeons and sparrows at 10–12 m, and land again further on;
 a crow on the road may just hop off to the verge; geese, herons and cranes lift off at 60–90 m, grouse burst up at 10–30 m. The birds of a place are the same on every visit on the same day and for
 every friend in a room; who takes off is each player's own. Ducks and swallows do not take off. NEAR detail range plans a smaller ring and draws fewer birds.

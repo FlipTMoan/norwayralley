@@ -31,10 +31,14 @@ namespace Rally.World
         /// <summary>Houses with their centre in the 128 m cell (cx, cy) and their footprint area (m²); false while unknown.</summary>
         bool HouseCell(long cx, long cy, out int count, out float area);
         bool InHouse(Utm33 p, float margin);
+        /// <summary>The highest roof (m a.s.l.) of the houses that touch a ring of a radius and half width round a point; float.MinValue without any.</summary>
+        float RoofsOnRing(Utm33 centre, float radius, float half);
+        /// <summary>On a road or a bridge deck, its shoulders included.</summary>
+        bool OnRoad(Utm33 p);
         /// <summary>On a road's carriageway: the unit vector toward the nearer verge and the metres to just past it.</summary>
         bool OnCarriageway(Utm33 p, out double2 toVerge, out float metres);
-        /// <summary>The nearest real tree within <paramref name="radius"/>: trunk (EPSG:25833), ground, height and crown radius at ~60 % of its height.</summary>
-        bool Tree(Utm33 p, float radius, out double2 trunk, out float groundY, out float height, out float crown);
+        /// <summary>The nearest real tree within <paramref name="radius"/>: trunk (EPSG:25833), ground, height and crown radius at ~60 % of its height; <paramref name="broadleaf"/>: only a broadleaf tree.</summary>
+        bool Tree(Utm33 p, float radius, out double2 trunk, out float groundY, out float height, out float crown, bool broadleaf = false);
     }
 
     /// <summary>Counts for the log, the survey and the tests.</summary>
@@ -71,6 +75,8 @@ namespace Rally.World
     {
         public const float PlanRadius = 480f, NearPlanRadius = 350f, Drop = 200f;
         public const int MaxDrawn = 160, NearMaxDrawn = 70;
+        /// <summary>Models (species × pose) kept in memory at most: the ones longest out of sight go first and are built again when needed.</summary>
+        public const int MaxMeshes = 64;
 
         struct Member
         {
@@ -113,10 +119,12 @@ namespace Rally.World
         readonly List<long> drop = new List<long>();
         readonly List<BirdGroup> planned = new List<BirdGroup>();
         readonly Mesh[] meshes = new Mesh[BirdRules.SpeciesCount * 4];
+        readonly int[] meshUsed = new int[BirdRules.SpeciesCount * 4];
+        int meshCount, drawCount;
         readonly List<Matrix4x4>[] batches = new List<Matrix4x4>[BirdRules.SpeciesCount * 4];
         static int2[] offsets;
         DateTime date; bool dateSet;
-        int resnap;
+        int resnap, loopChecks;
         float nextForced;
 
         /// <summary>NEAR detail range (the phone budget): a smaller plan radius, fewer birds, shorter reach for all but the eagles.</summary>
@@ -168,7 +176,7 @@ namespace Rally.World
             if (dateSet && local.Date == date) return;
             date = local.Date; dateSet = true;
             cells.Clear();
-            RallyLog.Info($"birds: {date:yyyy-MM-dd} ({(BirdRules.Winter(date) ? "winter: residents only, fewer in the woods, no gulls inland" : "summer")})");
+            RallyLog.Info($"birds: {date:yyyy-MM-dd} (arrivals, departures and winter by the place's latitude and height)");
         }
 
         /// <summary>
@@ -210,7 +218,9 @@ namespace Rally.World
 
         /// <summary>
         /// One cell a frame, round the ring: the ground birds back onto the drawn top, which changes after they were placed when a
-        /// road is graded or a carve lands later (Lofoten survey 2026-12-17: a crow 0.22 m in the air).
+        /// road is graded or a carve lands later (Lofoten survey 2026-12-17: a crow 0.22 m in the air); groups where the map has changed
+        /// since (<see cref="Stale"/>: a tile's trees are scattered again when its houses and roads land, water comes in; Oslo and Vardø surveys
+        /// 2026-12-23) are placed again.
         /// </summary>
         void Resnap()
         {
@@ -219,8 +229,24 @@ namespace Rally.World
             foreach (var c in cells.Values)
             {
                 if (k++ != pick) continue;
-                foreach (var g in c.Groups)
+                var mid = new Utm33((c.Cx + 0.5) * BirdRules.Cell, (c.Cy + 0.5) * BirdRules.Cell);
+                float ground = world.Natural(mid);
+                if (!float.IsNaN(ground) && (world.Wet(mid) != c.Site.Water || math.abs(ground - c.Site.GroundM) > 20f))
                 {
+                    // planned before the real heights or the water were in (Værøy 2026-12-23: a whole island planned as open sea): from the start
+                    seaCache.Remove(Key(CellOf(mid.E, 512f), CellOf(mid.N, 512f)));
+                    cells.Remove(Key(c.Cx, c.Cy));
+                    break;
+                }
+                for (int gi = c.Groups.Count - 1; gi >= 0; gi--)
+                {
+                    var g = c.Groups[gi];
+                    if (Stale(g))
+                    {
+                        var again = Place(c, g.G);
+                        if (again != null) c.Groups[gi] = again; else c.Groups.RemoveAt(gi);
+                        continue;
+                    }
                     if (g.Mode != BirdMode.Ground) continue;
                     for (int i = 0; i < g.M.Length; i++)
                     {
@@ -231,6 +257,32 @@ namespace Rally.World
                     }
                 }
                 break;
+            }
+        }
+
+        /// <summary>Open water of the kind a species swims on: gulls and eiders the sea, mallards and geese lakes too, divers lakes only.</summary>
+        bool Swims(BirdSpecies s, Utm33 p, out float surface)
+            => world.OpenWater(p, out surface, out bool sea) && (sea ? !BirdRules.LakeOnly(s) : BirdRules.FreshWater(s));
+
+        /// <summary>The map under a placed group has changed: its tree gone, water, a house or a road where it stands, land where it swims, no way clear for its loop.</summary>
+        bool Stale(Group g)
+        {
+            switch (g.Mode)
+            {
+                case BirdMode.Perched:
+                    return !(world.Tree(new Utm33(g.Anchor.x, g.Anchor.y), 0.5f, out _, out float gy, out float th, out _) && math.abs(gy - g.AnchorY) < 0.3f && math.abs(th - g.LoopH) < 0.5f);
+                case BirdMode.Flying:
+                    return loopChecks++ % 8 == 0 && !ClearLoop(g);   // lifts the loop where something higher has landed; up to 96 heights, so not every round
+                case BirdMode.Ground:
+                case BirdMode.Water:
+                    foreach (var m in g.M)
+                    {
+                        if (m.FlushT >= 0f || m.Gone || m.From.x != 0.0) continue;   // it took off: a gull may have settled on the sea
+                        var p = new Utm33(m.Pos.x, m.Pos.y);
+                        if (g.Mode == BirdMode.Water ? !Swims(g.G.Species, p, out float surf) || math.abs(surf - m.Y) > 0.05f : world.Wet(p) || world.InHouse(p, 0f) || (BirdRules.KeepsOffRoads(g.G.Species) && world.OnRoad(p))) return true;
+                    }
+                    return false;
+                default: return false;
             }
         }
 
@@ -280,7 +332,7 @@ namespace Rally.World
             site = new BirdSite
             {
                 WaterShare = wet / 9f, SeaShare = math.min(sea, wet) / 9f, Reserve = ReserveAt != null ? ReserveAt(ll.Lat, ll.Lon) : ReserveKind.None,
-                Lat = ll.Lat, GroundM = g, TreeLineM = world.TreeLine(c), SeaM = SeaDistance(c), Forest = forest,
+                Lat = ll.Lat, Lon = ll.Lon, GroundM = g, TreeLineM = world.TreeLine(c), SeaM = SeaDistance(c), Forest = forest,
                 Houses = houses, HousesAround = around, BuiltShare = area / (9f * BirdRules.Cell * BirdRules.Cell), Field = field, Water = world.Wet(c),
             };
             return true;
@@ -310,7 +362,29 @@ namespace Rally.World
             return d;
         }
 
-        static float Scatter(BirdSpecies s) => s switch { BirdSpecies.Pigeon => 4f, BirdSpecies.Gull => 5f, BirdSpecies.HoodedCrow => 3f, _ => 1.8f };
+        static float Scatter(BirdSpecies s) => s switch
+        {
+            BirdSpecies.Pigeon => 4f, BirdSpecies.Gull => 5f, BirdSpecies.HoodedCrow => 3f,
+            BirdSpecies.Raven or BirdSpecies.Goldeneye or BirdSpecies.Curlew => 4f, BirdSpecies.SnowBunting or BirdSpecies.Starling or BirdSpecies.Puffin => 5f,
+            BirdSpecies.LongTailedDuck or BirdSpecies.Lapwing => 7f, BirdSpecies.PinkFootedGoose => 12f, _ => 1.8f,
+        };
+
+        /// <summary>A flying group's loop: radius and height over the ground or water (m, ranges) and speed (m/s).</summary>
+        static (float r0, float r1, float h0, float h1, float v) Flight(BirdSpecies s) => s switch
+        {
+            BirdSpecies.Swallow => (15f, 40f, 2f, 8f, 12f),   // low, fast and tight over the fields and the water
+            BirdSpecies.PinkFootedGoose => (250f, 450f, 60f, 130f, 17f),
+            BirdSpecies.ArcticTern => (15f, 40f, 5f, 11f, 6f),
+            BirdSpecies.Puffin => (70f, 160f, 5f, 9f, 17f),
+            BirdSpecies.Kittiwake => (30f, 90f, 8f, 25f, 10f),
+            BirdSpecies.Swift => (35f, 80f, 12f, 30f, 17f),
+            BirdSpecies.Starling => (35f, 80f, 14f, 30f, 14f),
+            BirdSpecies.Waxwing => (25f, 60f, 10f, 20f, 12f),
+            BirdSpecies.Lapwing => (20f, 45f, 7f, 16f, 9f),
+            BirdSpecies.Raven => (60f, 140f, 20f, 60f, 11f),
+            _ when BirdRules.Vee(s) => (250f, 450f, 40f, 110f, 15f),   // geese and cranes on the move: a wide, high sweep
+            _ => (30f, 90f, 12f, 30f, s == BirdSpecies.Gull ? 8f : s == BirdSpecies.Pigeon ? 13f : 11f),
+        };
 
         Group Place(Cell cell, in BirdGroup g)
         {
@@ -318,7 +392,7 @@ namespace Rally.World
             var origin = new double2(cell.Cx * (double)BirdRules.Cell, cell.Cy * (double)BirdRules.Cell);
             var mode = g.Mode;
             bool shore = BirdRules.Shore(g.Species);
-            for (int attempt = 0; attempt < (shore ? 10 : 4); attempt++)
+            for (int attempt = 0; attempt < (shore || BirdRules.OverWater(g.Species) ? 10 : 4); attempt++)
             {
                 double2 a = origin + (attempt == 0 ? new double2(g.U, g.V) : new double2(r.NextFloat(), r.NextFloat())) * BirdRules.Cell;
                 var at = new Utm33(a.x, a.y);
@@ -327,7 +401,7 @@ namespace Rally.World
                 {
                     case BirdMode.Water:
                     {
-                        if (!world.OpenWater(at, out float surf, out bool sea) || (!sea && !BirdRules.FreshWater(g.Species))) continue;   // gulls and eiders on the sea
+                        if (!Swims(g.Species, at, out float surf)) continue;
                         grp.AnchorY = surf;
                         break;
                     }
@@ -343,35 +417,37 @@ namespace Rally.World
                         float y = world.Natural(at);
                         if (float.IsNaN(y)) continue;
                         grp.AnchorY = math.max(y, Water.SeaLevel);
-                        bool swallow = g.Species == BirdSpecies.Swallow;   // low, fast and tight over the fields and the water
-                        bool vee = BirdRules.Vee(g.Species);   // geese and cranes on the move: a wide, high sweep
-                        grp.LoopR = swallow ? r.Range(15f, 40f) : vee ? r.Range(250f, 450f) : r.Range(30f, 90f);
-                        grp.LoopH = swallow ? r.Range(2f, 8f) : vee ? r.Range(40f, 110f) : r.Range(12f, 30f);
-                        float v = g.Species == BirdSpecies.Gull ? 8f : g.Species == BirdSpecies.Pigeon ? 13f : swallow ? 12f : vee ? 15f : 11f;
+                        if (BirdRules.OverWater(g.Species) && (!world.OpenWater(at, out _, out bool salt) || (!salt && g.Species == BirdSpecies.Puffin))) continue;
+                        var (r0, r1, h0, h1, v) = Flight(g.Species);
+                        grp.LoopR = r.Range(r0, r1);
+                        grp.LoopH = r.Range(h0, h1);
                         grp.LoopW = (r.NextFloat() < 0.5f ? -1f : 1f) * v / grp.LoopR;
+                        if (!ClearLoop(grp)) continue;
                         break;
                     }
                     case BirdMode.Perched:
-                        if (!world.Tree(at, 30f, out var trunk, out float gy, out float th, out float crown) || th < 2.5f)
+                        if (!world.Tree(at, 30f, out var trunk, out float gy, out float th, out float crown, g.Species == BirdSpecies.Waxwing) || th < (g.Species == BirdSpecies.Waxwing ? 5f : 2.5f))   // a flock of waxwings needs a broadleaf tree (their rowan) with room
                         {
-                            if (g.Species == BirdSpecies.Tit) continue;   // tits keep to the trees
+                            if (BirdRules.TreesOnly(g.Species)) continue;   // tits and waxwings keep to the trees
                             mode = BirdMode.Ground; attempt--; continue;   // sparrows and crows feed on the ground instead
                         }
-                        grp.Anchor = trunk; grp.AnchorY = gy;
+                        grp.Anchor = trunk; grp.AnchorY = gy; grp.LoopH = th;   // the tree, for Resnap
                         grp.M = new Member[g.Count];
                         for (int i = 0; i < g.Count; i++)
                         {
                             float ang = r.Range(0f, 2f * math.PI);
-                            float out_ = crown * r.Range(0.6f, 0.95f);
+                            float out_ = crown * r.Range(0.6f, 0.95f), up = 0f;
+                            if (BirdRules.OnTheCrown(g.Species)) { up = r.NextFloat(); out_ = OnCrown(g.Species, crown, th, ref up); }
                             grp.M[i] = new Member
                             {
-                                Pos = trunk + out_ * new double2(math.sin(ang), math.cos(ang)), Y = gy + th * r.Range(0.45f, 0.85f),
+                                Pos = trunk + out_ * new double2(math.sin(ang), math.cos(ang)), Y = gy + th * (up > 0f ? up : r.Range(0.45f, 0.85f)),
                                 Yaw = r.Range(0f, 2f * math.PI), Phase = r.Range(0f, 100f), FlushT = -1f,
                             };
                         }
                         return grp;
                     default:   // ground
                         if (world.Wet(at) || world.InHouse(at, 1f) || float.IsNaN(world.Top(at))) continue;
+                        if (BirdRules.KeepsOffRoads(g.Species) && world.OnRoad(at)) continue;
                         if (shore && !NearWater(at)) continue;   // herons and oystercatchers at the water's edge
                         grp.AnchorY = world.Top(at);
                         break;
@@ -387,13 +463,13 @@ namespace Rally.World
                     if (mode == BirdMode.Ground)
                     {
                         var mp = new Utm33(m.Pos.x, m.Pos.y);
-                        if (world.Wet(mp) || world.InHouse(mp, 0.3f)) continue;
+                        if (world.Wet(mp) || world.InHouse(mp, 0.3f) || (BirdRules.KeepsOffRoads(g.Species) && world.OnRoad(mp))) continue;
                         m.Y = world.Top(mp);
                         if (float.IsNaN(m.Y)) continue;
                     }
                     else if (mode == BirdMode.Water)
                     {
-                        if (!world.OpenWater(new Utm33(m.Pos.x, m.Pos.y), out float surf, out bool sea) || (!sea && !BirdRules.FreshWater(g.Species))) continue;
+                        if (!Swims(g.Species, new Utm33(m.Pos.x, m.Pos.y), out float surf)) continue;
                         m.Y = surf;
                     }
                     else { m.Y = grp.AnchorY; m.Phase = i * 0.07f; }   // a flock flies together, a little apart
@@ -404,6 +480,49 @@ namespace Rally.World
                 return grp;
             }
             return null;
+        }
+
+        /// <summary>
+        /// A place on the outside of a crown, where the bird is seen: from <paramref name="up"/> (0..1) its height as a share of the tree's
+        /// (waxwings and starlings in the top, a raven on the tip, bullfinches and redwings lower too), and the crown's radius there (a cone for
+        /// spruce and pine, a dome for a broadleaf tree).
+        /// </summary>
+        static float OnCrown(BirdSpecies s, float crown, float height, ref float up)
+        {
+            float low = s == BirdSpecies.Raven ? 0.97f : s == BirdSpecies.Waxwing || s == BirdSpecies.Starling ? 0.74f : 0.55f;
+            up = math.lerp(low, 0.98f, up);
+            float k = (up - 0.5f) / 0.5f;
+            return crown * (crown > 0.2f * height ? 0.45f * math.sqrt(1f - k * k) : 0.8f * (1f - up) / 0.4f);   // well in from the dome: the drawn birches are thin, and a bird past the last twig hangs in the air; TileBirdWorld.Tree: 0.24 × the height for a broadleaf tree, 0.14–0.16 for a conifer
+        }
+
+        /// <summary>How far a cloud's birds are from the flock's middle (m): starlings close, terns well apart.</summary>
+        static float Spread(BirdSpecies s, int count) => (s == BirdSpecies.Starling || s == BirdSpecies.Waxwing ? 1.1f : s == BirdSpecies.ArcticTern ? 5f : 3f) * math.pow(count, 1f / 3f);
+
+        /// <summary>
+        /// Lifts a flying group's loop over everything it crosses: roofs (every house on the ring), ground and bridge decks (a height every
+        /// 8 m, for a cloud every 12 m on the ring's inner and outer edge, at most 96). Puffins and terns, low over the sea, are not lifted: false
+        /// where their loop leaves the open water or meets a bridge, so another place is tried.
+        /// </summary>
+        bool ClearLoop(Group g)
+        {
+            var sp = g.G.Species;
+            float spread = BirdRules.Cloud(sp) ? Spread(sp, g.G.Count) : 0f;
+            float top = world.RoofsOnRing(new Utm33(g.Anchor.x, g.Anchor.y), g.LoopR, spread + 1f);
+            int points = math.clamp((int)(2f * math.PI * g.LoopR / (spread > 0f ? 12f : 8f)), 12, 96);
+            for (int k = spread > 0f ? -1 : 1; k <= 1; k += 2)
+                for (int i = 0; i < points; i++)
+                {
+                    float a = i * (2f * math.PI / points), rad = g.LoopR + k * spread;
+                    var p = new Utm33(g.Anchor.x + rad * math.sin(a), g.Anchor.y + rad * math.cos(a));
+                    if (BirdRules.OverWater(sp) && !world.OpenWater(p, out _, out _)) return false;
+                    float y = world.Top(p);
+                    if (!float.IsNaN(y)) top = math.max(top, y);
+                }
+            if (BirdRules.OverWater(sp)) return top < g.AnchorY + 2f;
+            float down = 3.5f + 0.5f * spread;   // the birds' own ups and downs about the loop (PoseMember)
+            if (BirdRules.Vee(sp)) down = 15f;   // a long V, and ground between the points
+            g.LoopH = math.max(g.LoopH, top + down + 1f - g.AnchorY);
+            return true;
         }
 
         /// <summary>Water within ~12 m of a point (the four sides at 6 and 12 m).</summary>
@@ -523,7 +642,7 @@ namespace Rally.World
                 BirdSpecies.Pigeon => (15f, 30f, 4f, 3f),
                 BirdSpecies.Sparrow => (8f, 16f, 2.5f, 1.6f),
                 BirdSpecies.Gull => (30f, 60f, 10f, 4f),
-                BirdSpecies.GreylagGoose or BirdSpecies.GreyHeron or BirdSpecies.Crane => (60f, 120f, 12f, 6f),   // slow, heavy wing beats away
+                BirdSpecies.GreylagGoose or BirdSpecies.GreyHeron or BirdSpecies.Crane or BirdSpecies.PinkFootedGoose or BirdSpecies.Raven or BirdSpecies.Curlew => (60f, 120f, 12f, 6f),   // slow, heavy wing beats away
                 BirdSpecies.BlackGrouse or BirdSpecies.Capercaillie or BirdSpecies.Ptarmigan or BirdSpecies.PtarmiganWhite => (40f, 90f, 5f, 3.5f),   // a low whirring burst
                 _ => (30f, 60f, 8f, 4f),
             };
@@ -534,8 +653,8 @@ namespace Rally.World
                 var dir = new double2(away.x * math.cos(ang) - away.y * math.sin(ang), away.x * math.sin(ang) + away.y * math.cos(ang));
                 var to = m.Pos + dir * r.Range(lo, hi) * (1f + 0.5f * t);
                 var tp = new Utm33(to.x, to.y);
-                if (sp == BirdSpecies.Gull && world.OpenWater(tp, out float surf, out bool sea) && sea) { m.To = to; m.ToY = surf - BirdRules.Length(sp) * 0.17f; Stats.Flushes++; return; }   // settles on the sea
-                if (world.Wet(tp) || world.InHouse(tp, 0.5f)) continue;
+                if (sp == BirdSpecies.Gull && world.OpenWater(tp, out float surf, out bool sea) && sea) { m.To = to; m.ToY = surf - BirdRules.Length(sp) * BirdRules.Draught(sp); Stats.Flushes++; return; }   // settles on the sea
+                if (world.Wet(tp) || world.InHouse(tp, 0.5f) || (BirdRules.KeepsOffRoads(sp) && world.OnRoad(tp))) continue;
                 float y = world.Top(tp);
                 if (float.IsNaN(y)) continue;
                 m.To = to; m.ToY = y; Stats.Flushes++;
@@ -549,8 +668,16 @@ namespace Rally.World
 
         Mesh MeshOf(int slot)
         {
-            if (meshes[slot] == null) meshes[slot] = BirdMesh.Build((BirdSpecies)(slot / 4), (BirdPose)(slot % 4));
-            return meshes[slot];
+            meshUsed[slot] = drawCount;
+            if (meshes[slot] != null) return meshes[slot];
+            if (meshCount >= MaxMeshes)
+            {
+                int old = -1;
+                for (int i = 0; i < meshes.Length; i++) if (meshes[i] != null && (old < 0 || meshUsed[i] < meshUsed[old])) old = i;
+                if (meshUsed[old] < drawCount - 1) { RallyObjects.Destroy(meshes[old]); meshes[old] = null; meshCount--; }   // not one of this frame's or the last's
+            }
+            meshCount++;
+            return meshes[slot] = BirdMesh.Build((BirdSpecies)(slot / 4), (BirdPose)(slot % 4));
         }
 
         static BirdPose FlapPose(BirdSpecies s, float t, float phase, bool glides)
@@ -599,7 +726,7 @@ namespace Rally.World
                         if (PoseMember(g, ref g.M[k], t, out var pos, out var rot, out var pose)
                             && math.distancesq(pos.xz, cameraWorld.xz) <= reach * reach)
                         {
-                            Add(sp, pose, pos, rot); n++;
+                            Add(BirdRules.ModelOf(sp, k, g.G.Seed, date), pose, pos, rot); n++;
                         }
                     }
                 }
@@ -634,6 +761,7 @@ namespace Rally.World
                 worldBounds = new Bounds(cameraWorld, Vector3.one * 3000f),
                 lightProbeUsage = LightProbeUsage.Off, reflectionProbeUsage = ReflectionProbeUsage.Off,
             };
+            drawCount++;
             for (int s = 0; s < batches.Length; s++)
             {
                 int count = batches[s].Count;
@@ -683,6 +811,16 @@ namespace Rally.World
                     pose = FlapPose(sp, t, i * 0.13f, false);
                     return true;
                 }
+                case BirdMode.Flying when BirdRules.Cloud(sp):
+                {
+                    var p = CloudAt(g, m, t, out float y);
+                    var q = CloudAt(g, m, t + 0.1f, out float y1);
+                    pos = FloatingOrigin.ToWorld(new Utm33(p.x, p.y), y);
+                    var d = (float2)(q - p);
+                    rot = quaternion.Euler(-math.clamp(math.atan2(y1 - y, math.length(d)), -0.7f, 0.5f), math.atan2(d.x, d.y), g.LoopW > 0 ? -math.radians(20f) : math.radians(20f));
+                    pose = FlapPose(sp, t, m.Phase * 5f, BirdRules.Glides(sp));
+                    return true;
+                }
                 case BirdMode.Flying:
                 {
                     float ang = g.LoopW * t + m.Phase * math.sign(g.LoopW) * -1f + BirdRules.Unit(g.G.Seed) * 6.283f;
@@ -690,7 +828,7 @@ namespace Rally.World
                     pos = FloatingOrigin.ToWorld(new Utm33(p.x, p.y), g.AnchorY + g.LoopH + m.Lift + 1.5f * math.sin(0.4f * t + m.Phase * 9f));
                     float heading = ang + (g.LoopW > 0 ? math.PI * 0.5f : -math.PI * 0.5f);
                     rot = quaternion.Euler(0f, heading, g.LoopW > 0 ? -math.radians(15f) : math.radians(15f));   // banked into the loop
-                    pose = FlapPose(sp, t, m.Phase * 3f, sp == BirdSpecies.Gull || sp == BirdSpecies.HoodedCrow);
+                    pose = FlapPose(sp, t, m.Phase * 3f, BirdRules.Glides(sp));
                     return true;
                 }
                 case BirdMode.Hovering:
@@ -706,7 +844,7 @@ namespace Rally.World
                     return true;
                 }
                 case BirdMode.Water:
-                    pos = FloatingOrigin.ToWorld(new Utm33(m.Pos.x, m.Pos.y), m.Y - BirdRules.Length(sp) * 0.17f + 0.03f * math.sin(1.3f * t + m.Phase));
+                    pos = FloatingOrigin.ToWorld(new Utm33(m.Pos.x, m.Pos.y), m.Y - BirdRules.Length(sp) * BirdRules.Draught(sp) + 0.03f * math.sin(1.3f * t + m.Phase));
                     rot = quaternion.RotateY(m.Yaw + 0.3f * math.sin(0.07f * t + m.Phase));
                     return true;
                 case BirdMode.Perched:
@@ -732,6 +870,41 @@ namespace Rally.World
             }
         }
 
+        /// <summary>A bird of a loose flock: the flock's middle on the loop, and the bird's own slow path about it; terns drop to just over the water now and then.</summary>
+        static double2 CloudAt(Group g, in Member m, float t, out float y)
+        {
+            var sp = g.G.Species;
+            float ang = g.LoopW * t + BirdRules.Unit(g.G.Seed) * 6.283f, spread = Spread(sp, g.M.Length), i = m.Phase / 0.07f;
+            float a = 6.283f * math.frac(i * 0.618f), b = 6.283f * math.frac(i * 0.755f), c = 6.283f * math.frac(i * 0.57f);
+            float w = sp == BirdSpecies.Starling || sp == BirdSpecies.Waxwing ? 0.5f : 0.35f;
+            y = g.AnchorY + g.LoopH + 0.5f * spread * math.sin(w * 1.3f * t + c) + 0.25f * m.Lift;
+            if (sp == BirdSpecies.ArcticTern)
+            {
+                float dive = math.frac(t / 9f + i * 0.37f);
+                if (dive < 0.2f) y = math.lerp(y, g.AnchorY + 0.4f, math.sin(math.PI * dive / 0.2f));
+                y = math.max(y, g.AnchorY + 0.4f);
+            }
+            return g.Anchor + g.LoopR * new double2(math.sin(ang), math.cos(ang)) + (double2)(spread * new float2(math.sin(w * t + a), math.sin(w * 1.17f * t + b)));
+        }
+
+        /// <summary>One of the birds of a species drawn last frame (review shots).</summary>
+        public bool DrawnAt(BirdSpecies s, out Matrix4x4 at)
+        {
+            for (int p = 0; p < 4; p++) if (batches[(int)s * 4 + p].Count > 0) { at = batches[(int)s * 4 + p][0]; return true; }
+            at = default;
+            return false;
+        }
+        /// <summary>Speed in the air (m/s) of a flying group.</summary>
+        public static float Speed(BirdSpecies s) => Flight(s).v;
+
+        /// <summary>Every flying group's loop (survey): anchor, its height, radius, height over the anchor.</summary>
+        public void Loops(List<(BirdSpecies species, double2 anchor, float anchorY, float radius, float height, float spread)> output)
+        {
+            foreach (var c in cells.Values)
+                foreach (var g in c.Groups)
+                    if (g.Mode == BirdMode.Flying) output.Add((g.G.Species, g.Anchor, g.AnchorY, g.LoopR, g.LoopH, BirdRules.Cloud(g.G.Species) ? Spread(g.G.Species, g.M.Length) : 0f));
+        }
+
         /// <summary>Every group placed now (survey, tests): species, mode, anchor (EPSG:25833), members' positions and heights.</summary>
         public void Groups(List<(BirdSpecies species, BirdMode mode, double2 anchor, BirdHabitat habitat, BirdSite site, double2[] pos, float[] y)> output)
         {
@@ -750,6 +923,7 @@ namespace Rally.World
         public void Dispose()
         {
             for (int i = 0; i < meshes.Length; i++) if (meshes[i] != null) { RallyObjects.Destroy(meshes[i]); meshes[i] = null; }
+            meshCount = 0;
             if (material != null) RallyObjects.Destroy(material);
             cells.Clear(); eagles.Clear(); seaCache.Clear();
         }
@@ -870,27 +1044,76 @@ namespace Rally.World
             return true;
         }
 
+        static bool Inside(in FootprintBox b, Utm33 p, float margin)
+        {
+            double2 d = new double2(p.E, p.N) - b.Centre;
+            float s = math.sin(b.Yaw), c = math.cos(b.Yaw);
+            double along = d.x * s + d.y * c, across = d.x * c - d.y * s;
+            return math.abs(along) < b.HalfLength + margin && math.abs(across) < b.HalfWidth + margin;
+        }
+
         public bool InHouse(Utm33 p, float margin)
         {
             var set = world.BuildingsAt(p);
             if (set == null) return false;
             var g = GridOf(set);
             long cx = (long)math.floor(p.E / BirdRules.Cell), cy = (long)math.floor(p.N / BirdRules.Cell);
-            var q = new double2(p.E, p.N);
             for (int j = -1; j <= 1; j++)
                 for (int i = -1; i <= 1; i++)
                 {
                     if (!g.Cells.TryGetValue(Key(cx + i, cy + j), out var l)) continue;
+                    foreach (int bi in l) if (Inside(set.Boxes[bi], p, margin)) return true;
+                }
+            return false;
+        }
+
+        public float RoofsOnRing(Utm33 centre, float radius, float half)
+        {
+            float top = float.MinValue;
+            long cx = (long)math.floor(centre.E / BirdRules.Cell), cy = (long)math.floor(centre.N / BirdRules.Cell);
+            int n = (int)math.ceil((radius + half) / BirdRules.Cell) + 1;
+            var c = new double2(centre.E, centre.N);
+            for (int j = -n; j <= n; j++)
+                for (int i = -n; i <= n; i++)
+                {
+                    var set = world.BuildingsAt(new Utm33((cx + i + 0.5) * BirdRules.Cell, (cy + j + 0.5) * BirdRules.Cell));
+                    if (set == null || !GridOf(set).Cells.TryGetValue(Key(cx + i, cy + j), out var l)) continue;
                     foreach (int bi in l)
                     {
                         var b = set.Boxes[bi];
-                        double2 d = q - b.Centre;
-                        float s = math.sin(b.Yaw), c = math.cos(b.Yaw);
-                        double along = d.x * s + d.y * c, across = d.x * c - d.y * s;
-                        if (math.abs(along) < b.HalfLength + margin && math.abs(across) < b.HalfWidth + margin) return true;
+                        if (math.abs(math.distance(b.Centre, c) - radius) > half + math.length(new float2(b.HalfLength, b.HalfWidth))) continue;
+                        top = math.max(top, world.BaseHeightAt(new Utm33(b.Centre.x, b.Centre.y)) + b.Height);
                     }
                 }
-            return false;
+            return top;
+        }
+
+        /// <summary>The roof's height a.s.l. of a house at (or within 1 m of) a point, NaN where there is none (the survey's own check).</summary>
+        public float Roof(Utm33 p)
+        {
+            var set = world.BuildingsAt(p);
+            if (set == null) return float.NaN;
+            var g = GridOf(set);
+            long cx = (long)math.floor(p.E / BirdRules.Cell), cy = (long)math.floor(p.N / BirdRules.Cell);
+            float top = float.NaN;
+            for (int j = -1; j <= 1; j++)
+                for (int i = -1; i <= 1; i++)
+                    if (g.Cells.TryGetValue(Key(cx + i, cy + j), out var l))
+                        foreach (int bi in l)
+                        {
+                            var b = set.Boxes[bi];
+                            if (!Inside(b, p, 1f)) continue;
+                            float y = world.BaseHeightAt(new Utm33(b.Centre.x, b.Centre.y)) + b.Height;
+                            if (float.IsNaN(top) || y > top) top = y;
+                        }
+            return top;
+        }
+
+        public bool OnRoad(Utm33 p)
+        {
+            if (world.Roads == null) return false;
+            return On(RoadLayer.Ground) || On(RoadLayer.Deck);
+            bool On(RoadLayer layer) => world.Roads.Nearest(p, 15, layer, out var hit) && hit.Distance <= hit.Half + RoadConstants.ShoulderOf(hit.Half) + 0.5f;
         }
 
         public bool OnCarriageway(Utm33 p, out double2 toVerge, out float metres)
@@ -903,7 +1126,7 @@ namespace Rally.World
             return true;
         }
 
-        public bool Tree(Utm33 p, float radius, out double2 trunk, out float groundY, out float height, out float crown)
+        public bool Tree(Utm33 p, float radius, out double2 trunk, out float groundY, out float height, out float crown, bool broadleaf = false)
         {
             trunk = default; groundY = height = crown = 0f;
             if (!trees.IsCreated) trees = new NativeList<TreeHit>(64, Allocator.Persistent);
@@ -913,6 +1136,7 @@ namespace Rally.World
             var q = new double2(p.E, p.N);
             foreach (var t in trees)
             {
+                if (broadleaf && t.Species < 2) continue;   // 0 spruce, 1 pine
                 double d = math.distancesq(t.Position, q);
                 if (d < best || (d == best && t.Position.x < trunk.x)) { best = d; trunk = t.Position; groundY = t.GroundY; height = t.Height; crown = t.Height * (t.Species == 0 ? 0.16f : t.Species == 1 ? 0.14f : 0.24f); }   // crown radius at ~60 % of the height: spruce, pine, broadleaf (TreeHit.Radius is the trunk's)
             }

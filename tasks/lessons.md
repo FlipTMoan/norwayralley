@@ -2334,3 +2334,12 @@ remote source in its breaker; test each live service blocked (Chrome `--host-res
   slots; 4 cores are the limit, not memory). One start crashed at once (exit 139, before the project opened) and went well the second time.
 - I ran another helper's script (`bash chain.sh --help`) to see what it does. Rule: read a script with `cat`; never start one to learn about it.
 
+## 2026-12-23 — more bird species: late map data, linear colours, and what a survey must look at
+- Birds were placed once, when a cell's map data was "ready", and stayed there when the tile's trees, houses, water or heights changed after:
+  80 perched birds with no tree in Oslo, 6 in water in Vardø, Værøy planned as open sea. Rule: a layer that places things from the map while it
+  is still loading must check again that the ground under them is still what it was, and plan again when it is not.
+- Vertex colours reach `Rally/Boats` as linear light. Colours picked by eye are sRGB: a brown came out buff. Rule: convert (^2.2), and judge a
+  model in a sunny picture of the game, not only on its sheet.
+- A path checked at 24 points missed the narrow houses between them. Rule: test each house against the path, not points of the path against houses.
+- A bird of 18 cm is about 4 pixels at 15 m: colour alone does not show the season. Put it where it stands out (on snow, on the crown's outside, in a flock on
+  the wing), not at a false size.

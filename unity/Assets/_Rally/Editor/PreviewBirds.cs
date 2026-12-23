@@ -49,7 +49,7 @@ namespace Rally.Editor
             layer.Groups(groups);
             var birds = new int[BirdRules.SpeciesCount]; var gcount = new int[BirdRules.SpeciesCount];
             var habitats = new int[7];
-            int inHouse = 0, inWater = 0, offGround = 0, noTree = 0, pigeonOut = 0, sparrowOut = 0, gullInland = 0, offWater = 0, outOfSeason = 0;
+            int inHouse = 0, inWater = 0, offGround = 0, noTree = 0, pigeonOut = 0, sparrowOut = 0, gullInland = 0, offWater = 0, outOfSeason = 0, onRoad = 0, through = 0, waxwingNoLeaf = 0;
             var bad = new List<string>();
             foreach (var g in groups)
             {
@@ -57,7 +57,7 @@ namespace Rally.Editor
                 if (g.species == BirdSpecies.Pigeon && g.habitat != BirdHabitat.City) pigeonOut++;
                 if (g.species == BirdSpecies.Sparrow && !BirdRules.BuiltUp(g.site)) sparrowOut++;
                 if (g.species == BirdSpecies.Gull && BirdRules.Rate(BirdSpecies.Gull, g.site, local) <= 0f) gullInland++;
-                if (!BirdRules.InSeason(g.species, local)) outOfSeason++;
+                if (BirdRules.Rate(g.species, g.site, local) <= 0f) { outOfSeason++; bad.Add($"none here now: {g.species} at {BoatLL(new Utm33(g.anchor.x, g.anchor.y))}"); }
                 for (int i = 0; i < g.pos.Length; i++)
                 {
                     var p = new Utm33(g.pos[i].x, g.pos[i].y);
@@ -65,14 +65,31 @@ namespace Rally.Editor
                     if (g.mode == BirdMode.Ground)
                     {
                         if (tw.InHouse(p, 0f)) { inHouse++; bad.Add($"in a house: {g.species} at {where}"); }
+                        if (BirdRules.KeepsOffRoads(g.species) && tw.OnRoad(p)) { onRoad++; bad.Add($"on a road: {g.species} at {where}"); }
                         if (tw.Wet(p)) { inWater++; bad.Add($"in water: {g.species} at {where}"); }
                         float top = tw.Top(p);
                         if (!float.IsNaN(top) && math.abs(top - g.y[i]) > 0.15f) { offGround++; bad.Add(FormattableString.Invariant($"off the ground by {g.y[i] - top:0.00} m: {g.species} at {where}")); }
                     }
                     else if (g.mode == BirdMode.Perched && !tw.Tree(p, 6f, out _, out _, out _, out _)) { noTree++; bad.Add($"perched with no tree: {g.species} at {where}"); }
-                    else if (g.mode == BirdMode.Water && (!tw.OpenWater(p, out float surf, out bool sea) || math.abs(surf - g.y[i]) > 0.05f || (!sea && g.species != BirdSpecies.Mallard)))
+                    else if (g.mode == BirdMode.Perched && g.species == BirdSpecies.Waxwing && !tw.Tree(p, 6f, out _, out _, out _, out _, broadleaf: true)) { waxwingNoLeaf++; bad.Add($"waxwing not in a broadleaf tree at {where}"); }
+                    else if (g.mode == BirdMode.Water && (!tw.OpenWater(p, out float surf, out bool sea) || math.abs(surf - g.y[i]) > 0.05f || (!sea && !BirdRules.FreshWater(g.species)) || (sea && BirdRules.LakeOnly(g.species))))
                     { offWater++; bad.Add($"not on open water: {g.species} at {where}"); }
                 }
+            }
+            // flying: the lowest a flock gets on its loop against the ground, bridges and roofs there, every 3 degrees
+            var loops = new List<(BirdSpecies species, double2 anchor, float anchorY, float radius, float height, float spread)>();
+            layer.Loops(loops);
+            foreach (var l in loops)
+            {
+                float low = l.anchorY + (BirdRules.OverWater(l.species) ? 0.4f : l.height - (BirdRules.Vee(l.species) ? 0.6f : l.spread > 0f ? 0.5f * l.spread + 0.5f : 3.5f)), worst = 0f;
+                for (int i = 0; i < 120; i++)
+                {
+                    float a = i * math.PI / 60f;
+                    var p = new Utm33(l.anchor.x + l.radius * math.sin(a), l.anchor.y + l.radius * math.cos(a));
+                    foreach (float y in new[] { tw.Top(p), tw.Natural(p), tw.Roof(p) }) if (!float.IsNaN(y)) worst = math.max(worst, y - (BirdRules.OverWater(l.species) ? low + 1.6f : low));   // decks and roofs over the water
+                    if (BirdRules.OverWater(l.species) && !tw.Wet(p)) worst = math.max(worst, 1f);   // terns and puffins, low: never over land
+                }
+                if (worst > 0.05f) { through++; bad.Add(FormattableString.Invariant($"flies {worst:0.0} m into something: {l.species} round {BoatLL(new Utm33(l.anchor.x, l.anchor.y))}")); }
             }
             var eagleList = new List<(long cx, long cy, EaglePlan plan, BirdSite site)>();
             layer.Eagles(eagleList);
@@ -108,7 +125,7 @@ namespace Rally.Editor
             sb.AppendLine($"cells {layer.CellCount}; habitats: city {habitats[0]}, town {habitats[1]}, farm {habitats[2]}, forest {habitats[3]}, open {habitats[4]}, mountain {habitats[5]}, water {habitats[6]} (groups)");
             for (int k = 0; k < BirdRules.SpeciesCount; k++) if (!BirdRules.Eagle((BirdSpecies)k)) sb.AppendLine($"  {BirdRules.Name((BirdSpecies)k)}: {gcount[k]} groups, {birds[k]} birds");
             foreach (var e in eagleList) sb.AppendLine(FormattableString.Invariant($"  eagle: {BirdRules.Name(e.plan.Species)} in 2 km cell {e.cx},{e.cy} (sea {e.site.SeaM:0} m, ground {e.site.GroundM:0} m, relief {e.site.ReliefM:0} m, lat {e.site.Lat:0.00}){(e.plan.Pair ? ", a pair" : "")}"));
-            sb.AppendLine($"survey: in_house {inHouse}, in_water {inWater}, off_ground {offGround}, perched_no_tree {noTree}, pigeon_outside_city {pigeonOut}, sparrow_not_built_up {sparrowOut}, gull_where_none {gullInland}, duck_or_gull_not_on_open_water {offWater}, out_of_season {outOfSeason}, eagle_wrong_place {eagleWrong}");
+            sb.AppendLine($"survey: in_house {inHouse}, in_water {inWater}, off_ground {offGround}, perched_no_tree {noTree}, pigeon_outside_city {pigeonOut}, sparrow_not_built_up {sparrowOut}, gull_where_none {gullInland}, duck_or_gull_not_on_open_water {offWater}, not_here_or_not_now {outOfSeason}, new_species_on_road {onRoad}, flying_through {through} of {loops.Count}, waxwing_not_in_broadleaf {waxwingNoLeaf}, eagle_wrong_place {eagleWrong}");
             sb.AppendLine(FormattableString.Invariant($"cost: update+pose {poseMs:0.000} ms/frame (editor, {frames} frames), drawn {drawn} birds in {batches} draw calls; plan from nothing {planMs:0.0} ms for {cells} cells; managed {(m1 - m0) / 1024.0:0} KB for the planned cells; meshes {meshBytes / 1024.0:0.0} KB ({BirdRules.SpeciesCount * 4} when all are built)"));
             foreach (var b in bad) sb.AppendLine(b);
             File.WriteAllText(file, sb.ToString());
@@ -134,11 +151,36 @@ namespace Rally.Editor
                     double d = math.distancesq(g.pos[0], new double2(focus.E, focus.N));
                     if (d < best) { best = d; at = g.pos[0]; atY = g.y[0]; mode = g.mode; }
                 }
+                if (best == double.MaxValue && BirdRules.KeepsOffRoads(sp) && loops.Exists(l => l.species == sp))   // only in the air: over to its loop, then beside a bird
+                {
+                    var l = loops.Find(q => q.species == sp);
+                    float2 lxz = FloatingOrigin.ToWorldXZ(new Utm33(l.anchor.x, l.anchor.y));
+                    float ly = l.anchorY + l.height;
+                    shots.Enqueue(($"40_birds_{sp}_flock", () => { cam.transform.position = new Vector3(lxz.x, ly - l.height * 0.8f, lxz.y); cam.transform.rotation = Quaternion.LookRotation(new Vector3(0.5f, 0.4f, 0.5f)); }));
+                    shots.Enqueue(($"40_birds_{sp}", () =>
+                    {
+                        if (!layer.DrawnAt(sp, out var m)) { Debug.Log($"[birds] {BirdRules.Name(sp)} not drawn"); return; }
+                        Vector3 p = m.GetPosition(), go = m.MultiplyVector(Vector3.forward), to = p + go * (BirdLayer.Speed(sp) * 0.6f);   // where it is when the frame is read
+                        cam.transform.position = to + Vector3.Cross(Vector3.up, go).normalized * math.max(2.5f, BirdRules.Span(sp) * 6f) + Vector3.down * 0.6f;
+                        cam.transform.rotation = Quaternion.LookRotation(to - cam.transform.position, Vector3.up);
+                    }));
+                    continue;
+                }
                 if (best == double.MaxValue) { Debug.Log($"[birds] no {BirdRules.Name(sp)} to shoot"); continue; }
                 float2 axz = FloatingOrigin.ToWorldXZ(new Utm33(at.x, at.y));
                 float dist = math.max(1.6f, BirdRules.Length(sp) * 9f);
-                float2 from = axz - math.normalizesafe(axz - c.xz, new float2(0, 1)) * dist;
+                float2 from = ClearView(tw, axz, dist);
                 float y = atY;
+                if (BirdRules.KeepsOffRoads(sp))   // as the driver sees it: from 15 m, 1.4 m over the ground, no zoom
+                {
+                    float2 off = ClearView(tw, axz, 15f);
+                    shots.Enqueue(($"41_birds_{sp}_15m", () =>
+                    {
+                        var p = new Vector3(off.x, math.max(world.HeightAt(off), y - 8f) + 1.4f, off.y);
+                        cam.transform.position = p;
+                        cam.transform.rotation = Quaternion.LookRotation(new Vector3(axz.x, y, axz.y) - p, Vector3.up);
+                    }));
+                }
                 shots.Enqueue(($"40_birds_{sp}", () =>
                 {
                     float eye = math.max(world.HeightAt(from) + 0.5f, y + (mode == BirdMode.Perched ? -0.3f : 0.8f));
@@ -158,6 +200,27 @@ namespace Rally.Editor
                     cam.transform.rotation = Quaternion.LookRotation(new Vector3(e.x, e.y, e.z) - p, Vector3.up);
                 }));
             step = 2;
+        }
+
+        /// <summary>A camera place <paramref name="dist"/> m from a bird with no tree or house between, the sun behind it where it can be.</summary>
+        static float2 ClearView(TileBirdWorld tw, float2 bird, float dist)
+        {
+            float2 sun = RenderSettings.sun != null ? math.normalizesafe(((float3)RenderSettings.sun.transform.forward).xz, new float2(0, 1)) : new float2(0, 1);
+            float2 best = bird - sun * dist; float score = float.MinValue;
+            for (int i = 0; i < 24; i++)
+            {
+                float a = i * math.PI / 12f;
+                float2 d = new float2(math.sin(a), math.cos(a));
+                float s = -math.dot(d, sun);
+                for (float r = math.min(4.5f, dist); r <= dist + 0.1f; r += 1.5f)
+                {
+                    var p = FloatingOrigin.ToUtm(bird + d * r);
+                    if (tw.InHouse(p, 1f)) s -= 3f;
+                    if (dist > 5f && tw.Tree(p, 3f, out _, out _, out _, out _)) s -= 1f;
+                }
+                if (s > score) { score = s; best = bird + d * dist; }
+            }
+            return best;
         }
     }
 }

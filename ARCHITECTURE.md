@@ -860,6 +860,25 @@ herons and oystercatchers placed within 12 m of water, swans and geese also on f
 `RoeDeerShare`, 80 % `ActorMove.Graze` beside the road. Sheep, lynx and red foxes (2026-12-23, `ActorKind` 7–9: `SheepMesh`, `LynxMesh`, `FoxMesh`) use the same path, with `ActorMove.Rest` (lying on the road), `ActorSpec.Shy` (turning back), `WildlifeRules.InSight` and `GameController.OpenGround`; `GameController.LimitAnimals` sets `ActorManager.MaxLive` (32 / 16 on the phone budget × `QualityLadder.AnimalShare`) and `AnimalView.Lite`. Since 2026-12-23 all mammals are built by `AnimalLooks` (seasonal coat, antlers by month, three levels of detail) from `AnimalMesh`'s filleted tubes, with the head on its own bone (`AnimalRig.Head`) and feet that do not slide (`AnimalGait`). Budget: the reserve raises the plans, the draw cap (160 / NEAR 70) stays; `BirdLayer.Density`
 stays the one multiplier for the quality ladder. Guards: `ReserveWildlifeTests`, `BirdTests`.
 
+#### The seasons' birds (2026-12-23)
+
+`tasks/plan_20261223_seasonal_birds.md`. Sixteen species appended (raven, bullfinch, waxwing, snow bunting, long-tailed duck, goldeneye,
+arctic tern, puffin, kittiwake, starling, lapwing, curlew, redwing, swift, black-throated diver, pink-footed goose), and arrival and departure
+by latitude and height instead of by month.
+
+```mermaid
+flowchart LR
+  S[BirdSite: lat, lon, height, sea, houses, cover] --> SE["Season(species, site, date) 0–1<br/>Stays: arrival / departure ramps, days per degree and per 100 m"]
+  S --> RA["Rate: groups per km² by habitat<br/>bird cliffs, Jæren, Trondheimsfjord by position"]
+  SE --> PC[PlanCell: Poisson, own stream per species]
+  RA --> PC
+  PC --> PL["BirdLayer.Place<br/>off roads and decks · broadleaf trees for waxwings<br/>ClearLoop: over ground, decks, roofs; terns and puffins over open water"]
+  PL --> DR["Draw: ModelOf (hens, eclipse) · Cloud flight<br/>cap 160 / 70 · BirdModels, at most 64 meshes kept"]
+```
+
+Rates and dates: unity/README-world.md, "The seasons' birds". Guards: `BirdTests` (seasons by place, the older species' plans unchanged to the bit
+in June and January, groups per km² near the older total, off roads, clear of roofs), `-previewBirds`.
+
 ### Unity road look: snow poles, snowbanks, winter and wet asphalt (2026-12-12)
 
 ```mermaid
