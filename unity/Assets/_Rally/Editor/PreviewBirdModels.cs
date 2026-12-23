@@ -8,7 +8,7 @@ using UnityEngine.Rendering;
 namespace Rally.Editor
 {
     /// <summary>
-    /// Review sheets of the bird models of 2026-12-23 (World/Birds/BirdModels): one picture per species
+    /// Review sheets of all bird models (World/Birds/BirdModels): one picture per species
     /// with the game's own material: side, three-quarter, from above and from below in flight, wings up, and as large as on the
     /// screen at 15 m (1080 lines, 60 degrees).
     /// <c>DISPLAY=:0 Unity -batchmode -projectPath unity -executeMethod Rally.Editor.PreviewBirdModels.Run -birdOut DIR</c>
@@ -34,7 +34,6 @@ namespace Rally.Editor
             const int S = 320;
             foreach (BirdSpecies s in Enum.GetValues(typeof(BirdSpecies)))
             {
-                if (!BirdRules.Modelled(s)) continue;
                 var sheet = new Texture2D(S * 6, S, TextureFormat.RGB24, false);
                 float body = BirdRules.Length(s) * 0.62f, wing = BirdRules.Span(s) * 0.56f;
                 var views = new[] { (BirdPose.Folded, 4f, 270f, body), (BirdPose.Folded, 12f, 215f, body), (BirdPose.Glide, 60f, 215f, wing), (BirdPose.Glide, -45f, 240f, wing), (BirdPose.Up, 6f, 270f, wing), (BirdPose.Folded, 4f, 250f, 0f) };

@@ -1057,6 +1057,15 @@ leaves earlier there; inland the residents' winter lasts to the end of April in 
 when the drakes moult in late summer. More species, not more birds: the same cap, and groups per km² within about a tenth of before,
 fewer in April, September and October in the north, more by the bird cliffs.
 
+**The common birds** (owner 2026-12-23: "the birds look great, add 25 most common missing birds to the collection"): willow warbler (løvsanger),
+brambling (bjørkefink), meadow pipit (heipiplerke), robin (rødstrupe), blackbird (svarttrost), siskin (grønnsisik), redpoll (gråsisik), song thrush
+(måltrost), goldcrest (fuglekonge), willow tit (granmeis), blue tit (blåmeis), dunnock (jernspurv), wren (gjerdesmett), pied flycatcher (svarthvit
+fluesnapper), wheatear (steinskvett), bluethroat (blåstrupe), wood pigeon (ringdue), redstart (rødstjert), greenfinch (grønnfink), house martin
+(taksvale), common gull (fiskemåke), common sandpiper (strandsnipe), yellowhammer (gulspurv), jackdaw (kaie) and great black-backed gull (svartbak); the
+"gull" of before is the herring gull (gråmåke) now. No more birds than before: some of the chaffinches, tits, fieldfares, gulls and crows are now the birds
+that live beside them. Chaffinches give way to bramblings and redpolls toward the tree line and the north, great tits to willow tits; meadow pipits, wheatears
+and, at the tree line, bluethroats are the fell's small birds.
+
 **Nature reserves** (owner 2026-12-21: "In nature reserves etc there should be more birds and wildlife"): Miljødirektoratet's
 protected areas (Naturvernområder, in the wildlife bundle's `protected` layer) raise the wild birds by class — up to 5× the water
 birds in wetlands, bird sanctuaries and seabird reserves, 3× the forest birds in forest reserves, 2–2.5× in national parks,

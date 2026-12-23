@@ -2474,7 +2474,7 @@ screen-wide, one path for WebGPU and WebGL 2.
   the ground over a tunnel —, perched in the nearest real tree's crown from the TreeIndex, gulls on the sea at its level, flocks
   looping 12–30 m over their cell); ground flocks within `FlushM` of a moving car take off away from it and land 8–60 m on
   (clear of houses and water), half the crows on a carriageway hop to the verge. Draws with `Graphics.RenderMeshInstanced` per
-  species and wing pose (`BirdMesh`: original low-poly models, 60–90 vertices, real sizes, long tails for magpie, wagtail and swallow; folded, up, glide, down; built on first use) with the
+  species and wing pose (`BirdModels`: original low-poly models, 106–154 vertices, real sizes; folded, up, glide, down; built on first use) with the
   boats' shader `Rally/Boats`, no shadows, no GameObjects or colliders; at most 160 birds (NEAR 70), each species within its
   reach (sparrow / tit 70 m, pigeon 180 m, crow 250 m, gull 350 m, eagles 1.2 km; NEAR ×0.75 but the eagles).
   `TileBirdWorld`: houses binned once per tile into 128 m cells (count, footprint area, box indices for the in-house test), the
@@ -2512,6 +2512,27 @@ screen-wide, one path for WebGPU and WebGL 2.
   | black-throated diver (1–2) | – | – | – | – | – | – | lakes over 100 m a.s.l. 0.2 | 20 Apr–8 May … 1 Sep–5 Oct |
   | pink-footed goose (20–50), 40 % in a V | – | – | inner Trondheimsfjord 0.6, Vesterålen 0.4, west coast 0.15 | – | – | – | – | 12 Apr–20 May, 9 Sep–22 Oct; Vesterålen 2–28 May; west coast 19 Sep–6 Nov |
 
+- **The 25 common birds** (2026-12-23, evening, `tasks/plan_20261223_common_birds.md`; values after `EiderHen`) are not planned beside the others but share their
+  groups: `PlanCell` plans the hosts as before (`HostRate`), then `KinFor` turns a seeded share of a host's groups (`Share`: by habitat, latitude, height, season)
+  into its neighbours, in the same place, with their own mode and flock size (`Kinship`):
+
+  | host | shares its groups with (share at full numbers, south) |
+  |---|---|
+  | chaffinch | forest: willow warbler 0.26, robin 0.09, siskin 0.07, pied flycatcher 0.05, dunnock, wren, redstart 0.04, redpoll 0.02; gardens: willow warbler 0.18, robin 0.14, greenfinch 0.08, pied flycatcher 0.07; farms: willow warbler 0.25, yellowhammer 0.08. Toward the tree line and the north (`Boreal`): willow warbler 0.34, brambling 0.25, redpoll 0.13, bluethroat 0.05 |
+  | great tit | gardens: blue tit 0.32, greenfinch 0.08; forest: willow tit 0.35 (north 0.7), goldcrest 0.22 (conifers), blue tit 0.1; winter also flocks of siskins and redpolls 0.015–0.06, blackbird 0.05 |
+  | fieldfare | gardens: blackbird 0.4, wood pigeon 0.1; forest: blackbird 0.25, wood pigeon 0.15, song thrush 0.12; farms: wood pigeon 0.15, blackbird 0.12, bramblings in autumn 0.15; heath and bog: meadow pipit 0.4, wheatear 0.12, bluethroat 0.15 (tree line, north); fell: meadow pipit 0.6, wheatear 0.28 |
+  | redwing | song thrush 0.35 in the forest, 0.2 elsewhere |
+  | wagtail / swallow / brown ptarmigan | meadow pipit 0.15 and wheatear 0.2 on the coast / house martin 0.6 in towns, 0.2 on farms / meadow pipit 0.35 |
+  | house sparrow / crow / city pigeon | yellowhammer 0.12 on farms / jackdaw 0.12–0.15 to Trøndelag / wood pigeon 0.12 |
+  | herring gull (`Gull`) | by the sea: common gull 0.38 (winter 0.04–0.12), great black-backed gull 0.12; inland all common gulls |
+
+  The common sandpiper alone has a rate of its own (0.4 per km² at the edge of water). The total of a place and month is what it was, to the group; a group that
+  stays the host's is where it was. `Rate` gives the rate of a species with what it gives and takes. Before a bird has come and after it has left, the group is the host's.
+- Draw calls: on the coast +1–2.4 on average for the two more gulls (Vardø in June 9 → 11.4), +0–0.9 elsewhere. NEAR (the phone budget) draws the common gull with the
+  herring gull's model at 0.75 of its size.
+- All species have the rounded `BirdModels` since the evening of 2026-12-23 (owner: "go for the new bird look"); `BirdMesh` only turns them into meshes. Sizes, rates, seeds and
+  behaviour of the older species did not change. New in the build: a bent neck (`NeckBow`), legs trailing in flight (`Trail`: heron, crane), a cocked tail, a wing bar.
+- `BirdPose.Afloat`: gulls, geese, swans and cormorants on the water are drawn without legs.
 - `Season(species, site, date)` (0–1, multiplies the rate) replaces the month table `InSeason`: `Stays` has the first arrivals, full
   numbers, first to leave and last gone at 59.5° N, shifted 2–3 days per degree north and per 100 m up (spring later, autumn earlier; the
   west coast south of Stad a week early in spring). It is exactly 1 in high summer: `TheOldSpeciesAreWhereTheyWereInHighSummerAndMidwinter`

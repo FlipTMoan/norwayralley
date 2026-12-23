@@ -104,8 +104,9 @@ namespace Rally.Tests.World
             var inlandTown = Village;
             Assert.Greater(BirdRules.Rate(BirdSpecies.Gull, shore, June), 5f * BirdRules.Rate(BirdSpecies.Gull, inlandTown, June), "coast first");
             Assert.Greater(BirdRules.Rate(BirdSpecies.Gull, shore, January), 0f, "coastal gulls stay all year");
-            Assert.Greater(BirdRules.Rate(BirdSpecies.Gull, inlandTown, June), 0f, "common gulls inland in summer");
-            Assert.AreEqual(0f, BirdRules.Rate(BirdSpecies.Gull, inlandTown, January), "no gulls inland in winter (migrants gone)");
+            Assert.Greater(BirdRules.Rate(BirdSpecies.CommonGull, inlandTown, June), 0f, "common gulls inland in summer");
+            Assert.AreEqual(0f, BirdRules.Rate(BirdSpecies.Gull, inlandTown, June), "not herring gulls");
+            Assert.AreEqual(0f, BirdRules.Rate(BirdSpecies.CommonGull, inlandTown, January), "no gulls inland in winter (migrants gone)");
             Assert.AreEqual(0f, BirdRules.Rate(BirdSpecies.Gull, Forest, June), "none in the woods");
         }
 
@@ -270,7 +271,7 @@ namespace Rally.Tests.World
             TestContext.WriteLine($"10 km farmland: {kestrels:0.0} kestrels, {fieldfares:0.0} fieldfares; 10 km forest: {chaffinches:0.0} chaffinches; per km² of lake {mallards:0.0} mallards, of sea {eiders:0.0} eiders");
             Assert.That(kestrels, Is.InRange(0.2, 3.0), "kestrels are uncommon");
             Assert.That(fieldfares, Is.InRange(15.0, 120.0), "fieldfares on the fields in summer");
-            Assert.That(chaffinches, Is.InRange(10.0, 60.0), "chaffinches in the woods");
+            Assert.That(chaffinches, Is.InRange(6.0, 30.0), "chaffinches in the woods (they share them with warblers, robins and others since 2026-12-23)");
             Assert.That(mallards, Is.InRange(5.0, 40.0), "mallards per km² of lake");
             Assert.That(eiders, Is.InRange(10.0, 100.0), "eiders per km² of coastal sea");
         }
@@ -635,7 +636,7 @@ namespace Rally.Tests.World
         public void ModelsAreSmallAndTrueToSize()
         {
             for (int k = 0; k < BirdRules.SpeciesCount; k++)
-                for (int p = 0; p < 4; p++)
+                for (int p = 0; p < BirdMesh.Poses; p++)
                 {
                     var sp = (BirdSpecies)k; var pose = (BirdPose)p;
                     var m = BirdMesh.Build(sp, pose);
@@ -730,7 +731,7 @@ namespace Rally.Tests.World
                 for (int i = 0; i < 300; i++)
                 {
                     groups.Clear();
-                    BirdRules.PlanCell(i, k, sites[k], new DateTime(2026, month, day), 3f, groups);
+                    BirdRules.PlanCell(i, k, sites[k], new DateTime(2026, month, day), 3f, groups, shared: false);
                     foreach (var g in groups)
                     {
                         if (g.Species >= BirdSpecies.Raven) continue;
@@ -741,6 +742,81 @@ namespace Rally.Tests.World
             Assert.AreEqual(count, n, "groups"); Assert.AreEqual(hash, x, "species, modes, places, sizes and seeds");
         }
 
+        // --- the common birds (2026-12-23, evening: "add 25 most common missing birds to the collection") ----------------------
+
+        static IEnumerable<(string name, BirdSite site)> Places()
+        {
+            yield return ("city", City); yield return ("village", Village); yield return ("farm", Farm); yield return ("forest", Forest); yield return ("open", Site());
+            yield return ("mountain", Mountain); yield return ("sea", Sea); yield return ("lake", Lake);
+            yield return ("Dovre birch", At(Site(ground: 900, forest: 0.5f), 62.2, 9.55)); yield return ("Karasjok", At(Site(ground: 150, forest: 0.5f), 69.47, 25.5));
+            yield return ("Varanger heath", At(Site(ground: 60, sea: 1500), 70.4, 30.5)); yield return ("Lofoten village", At(Site(ground: 5, sea: 100, houses: 3, around: 20, share: 0.06f), 68.15, 14.2));
+        }
+
+        /// <summary>The 25 take over some of the older species' groups: as many groups as before, in the same places; the others are untouched.</summary>
+        [Test]
+        public void CommonBirdsShareTheGroupsThereWere()
+        {
+            var a = new List<BirdGroup>(); var b = new List<BirdGroup>();
+            var seen = new HashSet<BirdSpecies>();
+            foreach (var (name, s) in Places())
+                foreach (var day in new[] { On(1, 15), On(4, 25), On(6, 20), On(10, 5) })
+                    for (int i = 0; i < 400; i++)
+                    {
+                        a.Clear(); b.Clear();
+                        BirdRules.PlanCell(i, 3, s, day, 4f, a, shared: false); BirdRules.PlanCell(i, 3, s, day, 4f, b);
+                        Assert.AreEqual(a.Count, b.Count, name);
+                        for (int k = 0; k < a.Count; k++)
+                        {
+                            Assert.AreEqual(a[k].Seed, b[k].Seed); Assert.AreEqual(a[k].U, b[k].U); Assert.AreEqual(a[k].V, b[k].V); Assert.AreEqual(a[k].Wake, b[k].Wake);
+                            if (BirdRules.Common(b[k].Species)) seen.Add(b[k].Species);
+                            else { Assert.AreEqual(a[k].Species, b[k].Species); Assert.AreEqual(a[k].Count, b[k].Count); Assert.AreEqual(a[k].Mode, b[k].Mode); }
+                        }
+                    }
+            for (var sp = BirdSpecies.WillowWarbler; sp <= BirdSpecies.GreatBlackBackedGull; sp++)
+                if (sp != BirdSpecies.CommonSandpiper) Assert.IsTrue(seen.Contains(sp), $"{sp} is planned somewhere");
+            Assert.AreEqual(25, BirdSpecies.GreatBlackBackedGull - BirdSpecies.WillowWarbler + 1);
+        }
+
+        /// <summary>The rates the survey and the tables read are what the plans do.</summary>
+        [Test]
+        public void RatesOfTheCommonBirdsMatchThePlans()
+        {
+            var groups = new List<BirdGroup>();
+            foreach (var (name, s) in Places())
+                foreach (var day in new[] { On(1, 15), On(6, 20) })
+                {
+                    groups.Clear();
+                    const int cells = 3000; const float density = 4f;
+                    for (int i = 0; i < cells; i++) BirdRules.PlanCell(i, 5, s, day, density, groups);
+                    var n = new int[BirdRules.SpeciesCount];
+                    foreach (var g in groups) n[(int)g.Species]++;
+                    for (int k = 0; k < BirdRules.SpeciesCount; k++)
+                    {
+                        if (BirdRules.Eagle((BirdSpecies)k)) continue;
+                        double want = BirdRules.Rate((BirdSpecies)k, s, day) * BirdRules.CellKm2 * density * cells;
+                        Assert.That(n[k], Is.InRange(want - 5 * Math.Sqrt(want) - 1, want + 5 * Math.Sqrt(want) + 1), $"{(BirdSpecies)k} at {name} on {day:d MMM}");
+                    }
+                }
+        }
+
+        [Test]
+        public void TheCommonBirdsWhereAndWhenTheyAre()
+        {
+            BirdSite southWood = At(Forest, 60, 10.7), northWood = At(Site(ground: 150, forest: 0.5f), 69.47, 25.5), town = At(Village, 59.95, 10.8), fell = At(Site(ground: 1200), 62.3, 9.6), farm = At(Farm, 60.1, 11.2);
+            Assert.Greater(Rate(BirdSpecies.WillowWarbler, southWood, 6), 2f); Assert.AreEqual(0f, Rate(BirdSpecies.WillowWarbler, southWood, 4)); Assert.AreEqual(0f, Rate(BirdSpecies.WillowWarbler, southWood, 10));
+            Assert.Greater(Rate(BirdSpecies.Chaffinch, southWood, 6), Rate(BirdSpecies.Chaffinch, northWood, 6), "chaffinches in the south"); Assert.AreEqual(0f, Rate(BirdSpecies.Brambling, southWood, 6)); Assert.Greater(Rate(BirdSpecies.Brambling, northWood, 6), 1.5f, "bramblings in the north");
+            Assert.Greater(Rate(BirdSpecies.Brambling, farm, 10, 1), 0f, "flocks on the fields in autumn");
+            Assert.Greater(Rate(BirdSpecies.MeadowPipit, fell, 6), Rate(BirdSpecies.Fieldfare, fell, 6), "the fell's bird"); Assert.AreEqual(0f, Rate(BirdSpecies.MeadowPipit, fell, 1)); Assert.Greater(Rate(BirdSpecies.Wheatear, fell, 6), 0f);
+            Assert.Greater(Rate(BirdSpecies.Bluethroat, At(Site(ground: 950), 62.3, 9.6), 6), 0f, "bluethroats at the tree line"); Assert.AreEqual(0f, Rate(BirdSpecies.Bluethroat, southWood, 6));
+            foreach (int m in new[] { 1, 6 }) { Assert.Greater(Rate(BirdSpecies.BlueTit, town, m), 1f, "blue tits all year"); Assert.Greater(Rate(BirdSpecies.Goldcrest, southWood, m), 0f); Assert.Greater(Rate(BirdSpecies.Yellowhammer, farm, m), 0f); }
+            Assert.AreEqual(0f, Rate(BirdSpecies.BlueTit, northWood, 6), "no blue tits in inner Finnmark"); Assert.Greater(Rate(BirdSpecies.WillowTit, northWood, 1), Rate(BirdSpecies.Tit, northWood, 1), "willow tits there");
+            Assert.Greater(Rate(BirdSpecies.Blackbird, town, 6), Rate(BirdSpecies.Blackbird, town, 1)); Assert.Greater(Rate(BirdSpecies.Blackbird, town, 1), 0f, "some blackbirds winter in the south's towns");
+            Assert.Greater(Rate(BirdSpecies.HouseMartin, town, 7), 0f); Assert.AreEqual(0f, Rate(BirdSpecies.HouseMartin, town, 10)); Assert.AreEqual(0f, Rate(BirdSpecies.Jackdaw, At(Village, 69.65, 18.96), 6), "no jackdaws in Tromsø");
+            Assert.Greater(Rate(BirdSpecies.Gull, Sea, 6), Rate(BirdSpecies.GreatBlackBackedGull, Sea, 6)); Assert.Less(Rate(BirdSpecies.CommonGull, Sea, 1), Rate(BirdSpecies.CommonGull, Sea, 6), "common gulls leave");
+            var river = Site(forest: 0.5f, wet: 0.2f, seaShare: 0f);
+            Assert.Greater(Rate(BirdSpecies.CommonSandpiper, river, 6), 0f); Assert.AreEqual(0f, Rate(BirdSpecies.CommonSandpiper, river, 10)); Assert.AreEqual(0f, Rate(BirdSpecies.CommonSandpiper, Forest, 6), "by water only");
+        }
+
         [Test]
         public void MoreSpeciesNotMoreBirds()
         {
@@ -749,7 +825,7 @@ namespace Rally.Tests.World
                 foreach (int m in new[] { 1, 6 })
                 {
                     float old = 0f, all = 0f;
-                    for (int k = 0; k < BirdRules.SpeciesCount; k++) { float r = Rate((BirdSpecies)k, s, m); all += r; if (k < (int)BirdSpecies.Raven) old += r; }
+                    for (int k = 0; k < BirdRules.SpeciesCount; k++) { float r = Rate((BirdSpecies)k, s, m); all += r; if (k < (int)BirdSpecies.Raven || BirdRules.Common((BirdSpecies)k)) old += r; }
                     TestContext.WriteLine($"{name}, month {m}: {old:0.0} → {all:0.0} groups per km²");
                     Assert.LessOrEqual(all, old * 1.12f + 0.4f, $"{name} in month {m}");
                 }
@@ -873,6 +949,27 @@ namespace Rally.Tests.World
                 }
                 finally { layer.Dispose(); }
             }
+        }
+
+        /// <summary>
+        /// Rally/Boats turns the normal of a face seen from behind, so a face wound against its normals is lit from the wrong side: the gulls had one black wing
+        /// (Vardø picture 2026-12-23).
+        /// </summary>
+        [Test]
+        public void FacesAreWoundTheWayTheirNormalsPoint()
+        {
+            var p = new List<Vector3>(); var n = new List<Vector3>(); var c = new List<Color>(); var t = new List<int>();
+            for (int k = 0; k < BirdRules.SpeciesCount; k++)
+                for (int pose = 0; pose < BirdMesh.Poses; pose++)
+                {
+                    p.Clear(); n.Clear(); c.Clear(); t.Clear();
+                    BirdModels.Build((BirdSpecies)k, (BirdPose)pose, p, n, c, t);
+                    for (int i = 0; i < t.Count; i += 3)
+                    {
+                        var face = Vector3.Cross(1000f * (p[t[i + 1]] - p[t[i]]), 1000f * (p[t[i + 2]] - p[t[i]]));
+                        Assert.GreaterOrEqual(Vector3.Dot(face, n[t[i]] + n[t[i + 1]] + n[t[i + 2]]), -1e-3f, $"{(BirdSpecies)k} {(BirdPose)pose}, triangle {i / 3}");
+                    }
+                }
         }
 
         [Test]

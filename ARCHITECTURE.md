@@ -879,6 +879,9 @@ flowchart LR
 Rates and dates: unity/README-world.md, "The seasons' birds". Guards: `BirdTests` (seasons by place, the older species' plans unchanged to the bit
 in June and January, groups per km² near the older total, off roads, clear of roofs), `-previewBirds`.
 
+The 25 common birds (2026-12-23, evening; `tasks/plan_20261223_common_birds.md`) add no groups: `PlanCell` plans the older species (`HostRate`) and `KinFor` turns a seeded share of
+their groups into the birds that live beside them (`Kinship`, `Share`), so totals, places and the older birds' streams stay. `Rate` = the host's rate less what it gives, plus what a bird takes.
+
 ### Unity road look: snow poles, snowbanks, winter and wet asphalt (2026-12-12)
 
 ```mermaid

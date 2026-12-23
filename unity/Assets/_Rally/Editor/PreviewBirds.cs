@@ -56,7 +56,7 @@ namespace Rally.Editor
                 gcount[(int)g.species]++; birds[(int)g.species] += g.pos.Length; habitats[(int)g.habitat]++;
                 if (g.species == BirdSpecies.Pigeon && g.habitat != BirdHabitat.City) pigeonOut++;
                 if (g.species == BirdSpecies.Sparrow && !BirdRules.BuiltUp(g.site)) sparrowOut++;
-                if (g.species == BirdSpecies.Gull && BirdRules.Rate(BirdSpecies.Gull, g.site, local) <= 0f) gullInland++;
+                if (BirdRules.IsGull(g.species) && BirdRules.Rate(g.species, g.site, local) <= 0f) gullInland++;
                 if (BirdRules.Rate(g.species, g.site, local) <= 0f) { outOfSeason++; bad.Add($"none here now: {g.species} at {BoatLL(new Utm33(g.anchor.x, g.anchor.y))}"); }
                 for (int i = 0; i < g.pos.Length; i++)
                 {
@@ -118,7 +118,7 @@ namespace Rally.Editor
             int cells = fresh.CellCount;
             fresh.Dispose();
             long meshBytes = 0;
-            for (int k = 0; k < BirdRules.SpeciesCount; k++) for (int p = 0; p < 4; p++) { var m = BirdMesh.Build((BirdSpecies)k, (BirdPose)p); meshBytes += m.vertexCount * 40L + m.GetIndexCount(0) * 2L; UnityEngine.Object.DestroyImmediate(m); }
+            for (int k = 0; k < BirdRules.SpeciesCount; k++) for (int p = 0; p < BirdMesh.Poses; p++) { var m = BirdMesh.Build((BirdSpecies)k, (BirdPose)p); meshBytes += m.vertexCount * 40L + m.GetIndexCount(0) * 2L; UnityEngine.Object.DestroyImmediate(m); }
 
             sb.AppendLine(FormattableString.Invariant($"birds at {ll.Lat:0.0000},{ll.Lon:0.0000}, {local:yyyy-MM-dd HH:mm} local, sun {time.SunDeg:0.0} deg, rain {time.PrecipMmH:0.0} mm/h, fog {time.Fog:0.00}, density x{layer.Density:0.#}, {(layer.Near ? "NEAR" : "FULL")}"));
             sb.AppendLine("layer: " + layer.Stats);
@@ -126,7 +126,7 @@ namespace Rally.Editor
             for (int k = 0; k < BirdRules.SpeciesCount; k++) if (!BirdRules.Eagle((BirdSpecies)k)) sb.AppendLine($"  {BirdRules.Name((BirdSpecies)k)}: {gcount[k]} groups, {birds[k]} birds");
             foreach (var e in eagleList) sb.AppendLine(FormattableString.Invariant($"  eagle: {BirdRules.Name(e.plan.Species)} in 2 km cell {e.cx},{e.cy} (sea {e.site.SeaM:0} m, ground {e.site.GroundM:0} m, relief {e.site.ReliefM:0} m, lat {e.site.Lat:0.00}){(e.plan.Pair ? ", a pair" : "")}"));
             sb.AppendLine($"survey: in_house {inHouse}, in_water {inWater}, off_ground {offGround}, perched_no_tree {noTree}, pigeon_outside_city {pigeonOut}, sparrow_not_built_up {sparrowOut}, gull_where_none {gullInland}, duck_or_gull_not_on_open_water {offWater}, not_here_or_not_now {outOfSeason}, new_species_on_road {onRoad}, flying_through {through} of {loops.Count}, waxwing_not_in_broadleaf {waxwingNoLeaf}, eagle_wrong_place {eagleWrong}");
-            sb.AppendLine(FormattableString.Invariant($"cost: update+pose {poseMs:0.000} ms/frame (editor, {frames} frames), drawn {drawn} birds in {batches} draw calls; plan from nothing {planMs:0.0} ms for {cells} cells; managed {(m1 - m0) / 1024.0:0} KB for the planned cells; meshes {meshBytes / 1024.0:0.0} KB ({BirdRules.SpeciesCount * 4} when all are built)"));
+            sb.AppendLine(FormattableString.Invariant($"cost: update+pose {poseMs:0.000} ms/frame (editor, {frames} frames), drawn {drawn} birds in {batches} draw calls; plan from nothing {planMs:0.0} ms for {cells} cells; managed {(m1 - m0) / 1024.0:0} KB for the planned cells; meshes {meshBytes / 1024.0:0.0} KB ({BirdRules.SpeciesCount * BirdMesh.Poses} when all are built)"));
             foreach (var b in bad) sb.AppendLine(b);
             File.WriteAllText(file, sb.ToString());
             Debug.Log("[birds] " + sb.ToString().Split('\n')[1] + " / " + sb.ToString().Split('\n')[sb.ToString().Split('\n').Length > 9 ? 2 : 1]);
