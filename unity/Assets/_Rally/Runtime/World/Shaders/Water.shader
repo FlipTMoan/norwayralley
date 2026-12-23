@@ -163,7 +163,10 @@ Shader "Rally/Water"
                 // Lit as a slope that faces the water: bright with the sun behind the viewer, dark against a low sun.
                 float3 lit = land * (light.color * saturate(dot(normalize(float3(-r.x, 0.9, -r.z)), light.direction)) + ambient);
                 lit = lerp(lit, unity_FogColor.rgb, 1 - exp(-th / 40000));   // the air on the way (the air pass sees only as far as the water)
-                return lerp(unity_FogColor.rgb, lit, ComputeFogIntensity(ComputeFogFactorZ0ToFar(th * 0.5)));
+                // The fog by hand (exp²), not URP's ComputeFogIntensity: the web build strips the fog keywords (the scene file has no fog, WorldStyleSO turns it on
+                // at run time), and without them that returns 0: every mirrored mountain was a flat fog grey in the browser (2026-12-23).
+                float fz = unity_FogParams.x * th * 0.5;
+                return lerp(unity_FogColor.rgb, lit, exp2(-fz * fz));
             }
 
             // The low sun's glow in the reflected sky (2026-12-12, tasks/plan_20261212_shores.md): at a low sun the sky near it is far
@@ -181,9 +184,9 @@ Shader "Rally/Water"
                 float w = saturate(_SkyDay) * (1 - saturate(_Clouds.z));
                 [branch] if (_AtmoParams.w < 0.5 || w <= 0) return old;
                 float3 sun = SafeNormalize(_SunDir), col = AtmoSkyView(normalize(float3(r.x, max(r.y, 0.004), r.z)), sun) * _AtmoParams.z;
-                float3 tuned = col * float3(0.56, 0.60, 0.66);
+                float3 tuned = col * float3(0.61, 0.67, 0.67);
                 float lum = dot(tuned, float3(0.2126, 0.7152, 0.0722));
-                tuned = max(lum + (tuned - lum) * lerp(0.55, 1.2, saturate(lum * 1.5)), 0);   // the dark upper sky less blue than the sky itself: a bright sky pales on its way to the screen, its darker mirror does not
+                tuned = max(lum + (tuned - lum) * lerp(0.5, 0.95, saturate(lum * 1.5)), 0);   // the dark upper sky less blue than the sky itself: a bright sky pales on its way to the screen, its darker mirror does not
                 col = lerp(col, tuned, smoothstep(-0.05, 0.25, sun.y) * (1 - 0.8 * saturate(_Clouds.x)));
                 return lerp(old, col, w);
             }

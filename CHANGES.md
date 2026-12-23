@@ -18,7 +18,7 @@ Not released.
 
 - Owner: "Mountain lakes should have the odd trout jumping now and then." On lakes inland that are free of ice a trout breaks the surface now and
   then, with rings widening on the water; about one in six leaps clear, turns and falls back with a small splash. Most at dusk and dawn on calm, mild
-  evenings (one every 10-20 seconds in view along a lake), few at midday, none in strong wind, heavy rain, snowfall or from November to March. The
+  evenings (about one a minute in view along a lake), few at midday, none in strong wind, heavy rain, snowfall or from November to March. The
   same fish for everyone in a room. Scenery only; `&trout=0` in a link hides them.
 
 ## 2026-12-23 — Unity: wind on the lakes, still water and still trees in a calm
@@ -34,6 +34,8 @@ Not released.
   date: calm nights and mornings inland, a breeze on clear afternoons, more on the coast, the fell and in rain, hardly any in fog, with lulls and
   gusts over minutes. The same for everyone in a room.
 - New row **WIND: AUTO / CALM / BREEZE / STRONG** under WEATHER (the button while driving, and SETTINGS); saved, in the link (`&wind=calm`), and the host's in a room.
+- Mountains mirrored in the water were a flat pale grey in every browser (never in the editor): the web build strips the fog keywords, and the
+  mirror took "no fog" for "all fog". Now they have their own colours. Water on clear days a little lighter and greener.
 - Found on the way: the water had no ripple picture at all, every lake, river and fjord was a flat mirror whatever the settings said; flags
   flickered when a gust came. Rivers now show their current.
 

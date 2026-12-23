@@ -31,7 +31,7 @@ namespace Rally.Tests.World
         [Test]
         public void ARiseNowAndThenAndALeapMoreRarely()
         {
-            foreach (var (activity, lo, hi) in new[] { (1f, 4.0, 11.0), (0.15f, 0.4, 2.0) })
+            foreach (var (activity, lo, hi) in new[] { (1f, 1.0, 3.0), (0.15f, 0.1, 0.6) })
             {
                 int rises = 0, leaps = 0;
                 for (long s = 0; s < 3000; s++)
@@ -49,7 +49,7 @@ namespace Rally.Tests.World
         public void SeededPerCellAndTimeInsideThem()
         {
             var seen = new HashSet<double>();
-            for (long s = 100; s < 1100; s++)
+            for (long s = 100; s < 4100; s++)
             {
                 if (!TroutRules.Rise(5200, 135000, s, 1f, out var r)) continue;
                 Assert.IsTrue(TroutRules.Rise(5200, 135000, s, 1f, out var again)); Assert.AreEqual(r.T, again.T); Assert.AreEqual(r.At.E, again.At.E);

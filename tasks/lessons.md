@@ -2351,3 +2351,10 @@ remote source in its breaker; test each live service blocked (Chrome `--host-res
   the CPU, or keep the speed constant and change the amplitude.
 - The same shader sum in numpy (40 s a sheet) settled wave sizes and whitecaps while the Unity slots were taken; Unity then needed small corrections only.
 - `ps | grep name | xargs kill` matched the shell that ran it. Rule: kill by the PID kept at start.
+
+## 2026-12-23 — The web build has no fog keywords: `ComputeFogIntensity` is 0 there, 1 in the editor
+
+- The mirrored mountains were right in every editor picture and flat fog grey in the browser. `Rally.unity` has `m_Fog: 0` and `WorldStyleSO` turns fog on at run
+  time, so Unity's automatic stripping drops FOG_EXP2 from the web build; URP's `ComputeFogIntensity` then returns 0 ("all fog") and `MixFog` does nothing.
+- **Rule:** look at a new or changed shader in the web build, not only in the editor. In shaders take the fog from `unity_FogParams` / `_AtmoFog`, not from the keywords.
+- Still so: SightGlow, PoleGlow, VesselGlow and ShipGlow use `ComputeFogIntensity`, so their lights are weaker on the web than designed (a street lamp's glow 30 %).
