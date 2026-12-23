@@ -807,6 +807,23 @@ clear of every road shoulder end to end (2026-12-15). One bus-stop sign a stop s
 NVDB 512 post within 25 m on its side, stop nodes on one side within 12 m share one sign (the shelter at the `shelter=yes` node), and
 the layer rebuilds the near tiles' sights when NVDB 512 signs are placed next to them (`SightLayer.Invalidate`).
 
+### Unity wind (2026-12-23, `tasks/plan_20261223_wind_and_trout.md`)
+
+One wind for everything that moves with it; details in unity/README-world.md, "Gust wind" and "Wind on the water".
+
+```mermaid
+flowchart LR
+  MET[MET forecast wind] --> A
+  M["Core/WindModel<br/>place, height, coast, hour, date, sky"] --> A
+  C["WIND: AUTO / CALM / BREEZE / STRONG<br/>setting, &wind=, room sky wi"] --> A
+  A[SkyAndTime.Weather: mean wind] --> V["GameController.Vegetation<br/>× lulls over minutes, drift added up"]
+  A --> O[clouds, rain, ground fog, boats, ships, runways]
+  V --> G["_RallyWind, _RallyWindDrift<br/>Foliage.hlsl RallyGust: gusts of 64 m and 16 m"]
+  G --> T[Rally/Tree, Rally/Verge, Rally/Flagpole]
+  G --> W["Rally/Water: × lake size × lee<br/>mirror, cat's paws, waves, whitecaps"]
+  R[World/WaterRipples 128² texture] --> W
+```
+
 ### Unity birds: crows, pigeons, sparrows, tits, gulls, eagles, kestrels, summer passerines and ducks (2026-12-17)
 
 Scenery only (`Runtime/World/Birds`, `tasks/plan_20261217_birds.md`), apart from the road actors (`Runtime/Actors`): no

@@ -18,20 +18,29 @@ namespace Rally.Gameplay
     public sealed partial class GameController
     {
         WeatherMode weatherMode;
+        /// <summary>WIND under WEATHER (Core/WindModel): AUTO, CALM, BREEZE, STRONG.</summary>
+        WindMode windMode;
         MetForecast metForecast;
         ForecastStatus forecastStatus;
         string forecastUrl;
 
         /// <summary>LoadSettings: the saved choice (a link's <c>w</c> overrides it per stage, <see cref="PlaceWeather"/>).</summary>
-        void LoadWeatherSetting() => weatherMode = WeatherChoice.Parse(BrowserDom.LocalGet("rally.weather")) ?? WeatherMode.Live;
+        void LoadWeatherSetting()
+        {
+            weatherMode = WeatherChoice.Parse(BrowserDom.LocalGet("rally.weather")) ?? WeatherMode.Live;
+            windMode = WindChoice.Parse(BrowserDom.LocalGet("rally.wind")) ?? WindMode.Auto;
+        }
 
         /// <summary>LoadFromQuery, after PlaceSun and CreateSources (the forecast goes through the session cache): a link's <c>w</c> wins over the current choice (not saved, like its tyres); the forecast of the new start.</summary>
         void PlaceWeather(string query)
         {
             var w = WeatherChoice.FromQuery(query);
             if (w != null) weatherMode = w.Value;
+            // A link from the game always says w=; without wind= it means AUTO, not this player's saved wind.
+            if (ShareLinks.ParseState(query).Wind is WindMode wi) windMode = wi; else if (w != null) windMode = WindMode.Auto;
             if (Sky == null) return;
             Sky.WeatherMode = weatherMode;
+            Sky.WindMode = windMode;
             Sky.ForceAurora = Aurora.ForcedByQuery(query);   // debug: &aurora=1 makes tonight an active aurora night
             PlaceGroundFog(query);                           // debug: &fog=0..1 forces the ground fog (GameController.GroundFog.cs)
             if (Style != null) Sky.DayFogDensity = Style.FogDensity;
@@ -118,6 +127,43 @@ namespace Rally.Gameplay
             if (Sky != null) Sky.WeatherMode = m;
             EnsureForecast();
             RallyLog.Info($"weather: {WeatherChoice.Name(m)} chosen");
+        }
+
+        /// <summary>The player's wind: saved, in the address bar, drawn at once (eased over ~2 s) on water, trees and flags.</summary>
+        void ChooseWind(WindMode m)
+        {
+            if (RefuseSkyChange()) return;
+            windMode = m;
+            BrowserDom.LocalSet("rally.wind", WindChoice.ToQuery(m));
+            if (Sky != null) Sky.WindMode = m;
+            RallyLog.Info($"wind: {WindChoice.Name(m)} chosen");
+        }
+
+        /// <summary>Once a second (UpdateWinter): where the wind blows. The coast's exposure and the fell's ease in over ~20 s of driving.</summary>
+        WindPlace PlaceWind(Utm33 utm, LatLon ll, float height, bool coast)
+        {
+            float line = world != null ? world.TreeLineAt(utm) : float.PositiveInfinity;
+            float fell = float.IsInfinity(line) || float.IsNaN(line) ? 0f : Unity.Mathematics.math.smoothstep(-100f, 150f, height - line);
+            float c = coast ? 1f - Unity.Mathematics.math.saturate(height / 600f) * 0.6f : 0f;
+            var was = Sky.WindPlace;
+            bool same = Math.Abs(was.Lat - ll.Lat) + Math.Abs(was.Lon - ll.Lon) < 0.05 && was.Height != 0f;   // the first answer, or a jump: at once
+            float k = same ? 0.05f : 1f;
+            return new WindPlace { Lat = ll.Lat, Lon = ll.Lon, Height = height == 0f ? 0.01f : height, Fell = was.Fell + (fell - was.Fell) * k, Coast = was.Coast + (c - was.Coast) * k };
+        }
+
+        /// <summary>"3.2 m/s now, light breeze (mean 3.8 from 240°, WIND AUTO: MET Norway)" for the debug window.</summary>
+        string WindDebug()
+        {
+            var w = Sky.Weather;
+            string by = windMode != WindMode.Auto ? "" : w.Source == WeatherSource.Forecast ? ": MET Norway" : FormattableString.Invariant($": model, coast {Sky.WindPlace.Coast:0.0} fell {Sky.WindPlace.Fell:0.0}");
+            return FormattableString.Invariant($"wind {windNow:0.0} m/s now, {WindModel.Beaufort(windNow)} (mean {w.WindMs:0.0} from {w.WindFromDeg:0}°, WIND {WindChoice.Name(windMode)}{by})");
+        }
+
+        string WindNote()
+        {
+            if (SkyFromHost) return "set by the host of the room";
+            string now = Sky != null ? FormattableString.Invariant($"{Sky.Weather.WindMs:0} m/s now, {WindModel.Beaufort(Sky.Weather.WindMs)}") : "";
+            return windMode == WindMode.Auto ? now + (Sky != null && Sky.Weather.Source == WeatherSource.Forecast ? " (MET Norway)" : " (from the place, the hour and the weather)") : now;
         }
 
         /// <summary>A query with the weather choice, LIVE adds nothing (the debug window's "here" link; the address bar is GameController.Share.cs).</summary>

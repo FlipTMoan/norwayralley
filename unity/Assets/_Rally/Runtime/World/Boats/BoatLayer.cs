@@ -230,10 +230,10 @@ namespace Rally.World
                     if (boat.Afloat)
                     {
                         float ph = boat.Phase;
-                        float bob = 0.05f * (0.5f + wind) * math.sin(1.3f * t + ph);
-                        float roll = (1.2f + 4f * wind) * math.sin(0.9f * t + ph * 1.7f);
-                        float pitch = (0.6f + 1.5f * wind) * math.sin(1.1f * t + ph * 2.3f);
-                        float swing = (1f + 3f * wind) * math.sin(0.15f * t + ph * 3.1f);
+                        float bob = 0.05f * (0.1f + 1.4f * wind) * math.sin(1.3f * t + ph);
+                        float roll = (0.25f + 5f * wind) * math.sin(0.9f * t + ph * 1.7f);
+                        float pitch = (0.12f + 2f * wind) * math.sin(1.1f * t + ph * 2.3f);
+                        float swing = (0.3f + 3.7f * wind) * math.sin(0.15f * t + ph * 3.1f);
                         if (boat.State != BoatState.OnLand && boat.Kind != BoatKind.FishingBoat) swing *= 1.5f;
                         p.y += bob;
                         Add(key, Matrix4x4.TRS(p, Quaternion.Euler(pitch, math.degrees(boat.Yaw) + swing, roll), Vector3.one));

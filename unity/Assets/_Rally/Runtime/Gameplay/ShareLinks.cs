@@ -104,6 +104,8 @@ namespace Rally.Gameplay
             public Tyres? Tyres;
             public TimeChoice? Time;
             public WeatherMode? Weather;
+            /// <summary>WIND (<c>&amp;wind=calm|breeze|strong</c>; AUTO, the default, is not written).</summary>
+            public WindMode? Wind;
             public int? Camera;
             public bool? Manual;
             public int? Sliding;
@@ -123,7 +125,7 @@ namespace Rally.Gameplay
 
         static readonly string[] Cameras = { "overhead", "chase", "seat" };
         /// <summary>The keys the game writes (stage and state): an address bar refresh replaces these and keeps every other key (debug flags, gl=, quality=, sound=).</summary>
-        static readonly string[] Written = { "drive", "route", "seed", "at", "car", "tyres", "t", "w", "cam", "gear", "slide", "learner", "mode", "opp", "skill" };
+        static readonly string[] Written = { "drive", "route", "seed", "at", "car", "tyres", "t", "w", "wind", "cam", "gear", "slide", "learner", "mode", "opp", "skill" };
 
         /// <summary>
         /// The state params of a query; a value that is not understood is left out (the saved setting stays) and described in
@@ -149,6 +151,7 @@ namespace Rally.Gameplay
                     case "tyres": s.Tyres = WinterRoads.ParseTyres(v); ok = s.Tyres != null; break;
                     case "t": s.Time = TimeChoice.Parse(val); ok = s.Time != null; break;
                     case "w": s.Weather = WeatherChoice.Parse(v); ok = s.Weather != null; break;
+                    case "wind": s.Wind = WindChoice.Parse(v); ok = s.Wind != null; break;
                     case "cam": { int i = Array.IndexOf(Cameras, v); if (i >= 0) s.Camera = i + 1; else ok = false; break; }
                     case "gear": if (v == "auto" || v == "manual") s.Manual = v == "manual"; else ok = false; break;
                     case "slide":
@@ -202,6 +205,7 @@ namespace Rally.Gameplay
             var time = s.Time?.ToQuery();
             if (time != null) q.Append("&t=").Append(time);
             if (s.Weather is WeatherMode w) q.Append("&w=").Append(WeatherChoice.ToQuery(w));
+            if (s.Wind is WindMode wi && wi != WindMode.Auto) q.Append("&wind=").Append(WindChoice.ToQuery(wi));
             if (s.Camera is int c && c != 2 && c >= 1 && c <= 3) q.Append("&cam=").Append(Cameras[c - 1]);
             if (s.Manual is bool m) q.Append("&gear=").Append(m ? "manual" : "auto");
             if (s.Sliding is int sl) q.Append("&slide=").Append(sl.ToString(CultureInfo.InvariantCulture));

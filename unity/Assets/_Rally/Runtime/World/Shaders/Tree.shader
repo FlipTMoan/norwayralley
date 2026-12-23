@@ -272,13 +272,14 @@ Shader "Rally/Tree"
         // gust passes through a stand instead of every tree swaying in step.
         float phase = _Time.y * _WindSpeed + pos.x * 0.11 + pos.z * 0.13;
         float bend = saturate(v.positionOS.y / max(_TreeHeight, 1));
-        float amp = RallyWindAmp(pos.xz);
+        float2 wind = RallyTreeWind(pos.xz, _Deciduous > 0.5 ? RallyLeafOff(pos.y, 0) : 0);   // still in a calm; leaves before branches before trunks
+        float amp = wind.x;
         float2 wdir = RallyWindDir(), wside = float2(-wdir.y, wdir.x);
         float2 sway = (wdir * (0.63 + 0.5 * sin(phase)) + wside * 0.35 * cos(phase * 0.7)) * amp;
         local.xz += sway * _Wind * bend * bend * scale;
         float flex = _Billboard > 0.5 ? 0 : v.color.g;
         float fl = _Time.y * _WindSpeed * 3.1 + dot(v.positionOS, float3(1.7, 0.9, 1.3)) + pos.x * 0.37;
-        local += float3(sin(fl), sin(fl * 1.3) * 0.5, cos(fl * 0.9)) * _Flutter * flex * scale * (0.5 + 0.5 * amp);
+        local += float3(sin(fl), sin(fl * 1.3) * 0.5, cos(fl * 0.9)) * _Flutter * flex * scale * wind.y;
         positionWS = pos + local;
         positionWS.y += RallyEdgeShift(pos.xz);
         normalWS = n;

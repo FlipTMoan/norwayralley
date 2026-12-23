@@ -548,7 +548,7 @@ namespace Rally.UI
         /// <summary>
         /// Opens the quick bar under the driving HUD's buttons: <paramref name="title"/>, one chip per name (the
         /// <paramref name="current"/> one lit); a chip calls <paramref name="chosen"/> with its index and stays open. The game keeps running.
-        /// <paramref name="seasons"/>: builds a second row (TIME's season band) into the bar; null hides it.
+        /// <paramref name="seasons"/>: builds a second row (TIME's season band, WEATHER's WIND) into the bar; null hides it.
         /// </summary>
         public void OpenQuick(string title, string[] names, int current, System.Action<int> chosen, System.Action<VisualElement> seasons = null)
         {
@@ -573,6 +573,24 @@ namespace Rally.UI
             quickBar.AddToClassList("open");
             quickBar.EnableInClassList("time", title == "TIME");
             LightQuickButtons("TIME" == title, "WEATHER" == title);
+        }
+
+        /// <summary>A labelled row of chips in the quick bar's second row (WEATHER's WIND); a chip calls <paramref name="chosen"/>, which returns the one to light.</summary>
+        public void QuickChoice(VisualElement row, string label, string[] names, int current, System.Func<int, int> chosen)
+        {
+            var title = new Label(label);
+            title.AddToClassList("quickTitle"); title.AddToClassList("quickRowTitle");
+            row.Add(title);
+            var chips = new Button[names.Length];
+            void Light(int on) { for (int i = 0; i < chips.Length; i++) chips[i].EnableInClassList("on", i == on); }
+            for (int i = 0; i < names.Length; i++)
+            {
+                int k = i;
+                chips[i] = new Button(() => Light(chosen(k))) { text = names[i] };
+                chips[i].AddToClassList("logButton");
+                row.Add(chips[i]);
+            }
+            Light(current);
         }
 
         /// <summary>Lights the chip at <paramref name="current"/> (-1: none).</summary>

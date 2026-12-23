@@ -19,7 +19,7 @@ namespace Rally.Editor
     public static partial class PreviewShots
     {
         static readonly (int w, int h)[] TeamSizes = { (1280, 800), (720, 1600), (780, 1688), (1688, 780) };
-        static readonly string[] TeamStates = { "out", "joining", "host", "guest", "start", "mini" };
+        static readonly string[] TeamStates = { "out", "joining", "host", "guest", "start", "mini", "weather" };   // weather: the driving HUD's WEATHER bar with its WIND row
         static string teamTag;
         static int teamSize, teamState, teamFrames;
         static GameObject teamGo;
@@ -115,8 +115,12 @@ namespace Rally.Editor
             TeamResize();
             string state = TeamStates[teamState];
             bool room = state != "out" && state != "joining";
-            bool host = state == "host" || state == "start" || state == "mini";
-            teamHud.ShowStartScreen(state != "mini");
+            bool host = state == "host" || state == "start" || state == "mini" || state == "weather";
+            teamHud.ShowStartScreen(state != "mini" && state != "weather");
+            if (state == "weather")
+                teamHud.OpenQuick("WEATHER", new[] { "LIVE", "CLEAR", "FEW CLOUDS", "PARTLY CLOUDY", "OVERCAST", "FOG", "RAIN", "SNOW" }, 0, _ => { },
+                    row => teamHud.QuickChoice(row, "WIND", Rally.Core.WindChoice.Names, 1, i => i));
+            else teamHud.CloseQuick();
             teamHud.SetTeamButton(room ? (host ? "TEAM 3" : "TEAM 2") : "TEAM", room);
             teamHud.TeamVisible = state == "out" || state == "joining" || state == "host" || state == "guest";
             teamHud.TeamMiniVisible = state == "mini";
@@ -185,7 +189,7 @@ namespace Rally.Editor
             UnityEngine.Object.DestroyImmediate(tex);
             var root = teamGo.GetComponent<UIDocument>().rootVisualElement;
             teamBoxes.Append($"{state} {w}x{h} panel {root.layout.width:0}x{root.layout.height:0}:");
-            foreach (var n in new[] { "teamClose", "teamCopyCode", "teamCopyLink", "teamLeave", "teamQr", "hostButton", "joinButton", "roomCode", "teamBtn", "teamMini" })
+            foreach (var n in new[] { "teamClose", "teamCopyCode", "teamCopyLink", "teamLeave", "teamQr", "hostButton", "joinButton", "roomCode", "teamBtn", "teamMini", "quickClose", "quickSeasons" })
             {
                 var e = root.Q(n);
                 if (e == null || e.resolvedStyle.display == DisplayStyle.None || float.IsNaN(e.worldBound.width) || e.worldBound.width <= 0) continue;

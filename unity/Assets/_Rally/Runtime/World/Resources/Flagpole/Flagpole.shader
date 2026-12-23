@@ -4,7 +4,7 @@
 // UV0 = (u, v, part: 0 pole / 1 knob / 2 flag, height over the ground); UV1 = (foot x, z tile-local, seed 0..1, flag length m).
 // The flag's vertices all sit at the pole's top; the vertex shader lays the cloth out from (u, v): u from the hoist (at the pole) to
 // the fly, v from the top down, 22:16. It flies downwind in the gust field (Foliage.hlsl RallyGust, _RallyWind): in a breeze nearly
-// level, in a calm drooping ~40° (never limp: folded along the pole it reads as no flag); a travelling wave from the hoist to the fly. With the global _FlagUp = 0 (no flag day, or outside
+// level, in a calm hanging still ~40° down (never limp: folded along the pole it reads as no flag); a travelling wave from the hoist to the fly. With the global _FlagUp = 0 (no flag day, or outside
 // the flag hours) it collapses to a point: the pole is bare. The cross is drawn from u, v (6:1:2:1:12 lengthwise, 6:1:2:1:6 across),
 // anti-aliased by its screen-space width. Target 3.5 (WebGL 2 / WebGPU).
 Shader "Rally/Flagpole"
@@ -42,18 +42,19 @@ Shader "Rally/Flagpole"
             float L = v.root.w, Hf = L * (16.0 / 22.0), u = v.uv.x, w = v.uv.y, seed = v.root.z;
             float3 top = float3(rootWS.x, positionWS.y, rootWS.z);
             float2 wd = RallyWindDir();
-            float strength = _RallyWind.w > 0 ? _RallyWind.w : 0.3;
-            float gust = RallyGust(rootWS.xz);
-            float lift = saturate(0.45 + 0.8 * strength * (0.5 + gust));          // 0.45 calm … 1 a fresh breeze (level); never quite limp, or
+            float u10 = _RallyWind.z > 0 ? RallyWindLocal(RallyGust(rootWS.xz)) : 4;   // the wind at the pole (m/s)
+            float move = smoothstep(0.6, 3.5, u10);                                // the cloth hangs still in a calm
+            float lift = saturate(0.45 + 0.55 * saturate((u10 - 0.6) / 7));        // 0.45 calm … 1 a fresh breeze (level); never quite limp, or
                                                                                    // the cloth folds to a sliver along the pole and reads as no flag
             float ang = (1 - lift) * 1.25;                                         // the fly's droop below level (rad)
             float3 fly = float3(wd.x * cos(ang), -sin(ang), wd.y * cos(ang));
             float3 side = normalize(float3(-wd.y, 0, wd.x));
-            float speed = 3 + 6 * lift;
-            float k = 6.5, phase = u * k + w * 1.2 - _Time.y * speed + seed * 6.283;
-            float amp = L * (0.04 + 0.07 * lift) * (0.25 + u);                     // the wave grows toward the fly
-            float wave = sin(phase) * amp, dWave = cos(phase) * amp * k + sin(phase) * L * (0.04 + 0.07 * lift);
-            float3 q = top + float3(0, -w * Hf, 0) + fly * (u * L * (1 - 0.06 * (1 + sin(phase)) * lift)) + side * wave;
+            float k = 6.5, phase = u * k + w * 1.2 - _Time.y * 7 + seed * 6.283;   // one speed: speed x time would jump with every gust
+            float fold = u * 9 + w * 2 + seed * 9;                                  // the slack cloth's standing folds
+            float amp = L * (0.04 + 0.07 * lift) * move * (0.25 + u);                     // the wave grows toward the fly
+            float slack = 0.035 * L * (1 - move);
+            float wave = sin(phase) * amp + sin(fold) * slack, dWave = cos(phase) * amp * k + sin(phase) * L * (0.04 + 0.07 * lift) * move + cos(fold) * slack * 9;
+            float3 q = top + float3(0, -w * Hf, 0) + fly * (u * L * (1 - 0.06 * (1 + sin(phase) * move) * lift)) + side * wave;
             q.y -= u * u * (1 - lift) * 0.15 * L;                                    // the slack fly sags a little more
             float3 du = fly * L + side * dWave, dv = float3(0, -Hf, 0) + side * cos(phase) * amp * 1.2;
             float up = step(0.5, _FlagUp);

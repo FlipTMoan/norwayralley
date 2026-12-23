@@ -222,7 +222,7 @@ namespace Rally.Tests.Net
         {
             var full = MetLike(new DateTime(2026, 12, 17, 13, 0, 0, DateTimeKind.Utc));
             var sky = HostSky(TimeChoice.Parse("2026-12-17T14:30").Value, Scene, 12_345.5, WeatherMode.Live, full);
-            sky.ForceAurora = true; sky.Precip = (PrecipKind.Sleet, 3.5f); sky.Mist = 0.4f; sky.GroundFog = 0.7f;
+            sky.ForceAurora = true; sky.Precip = (PrecipKind.Sleet, 3.5f); sky.Mist = 0.4f; sky.GroundFog = 0.7f; sky.Wind = WindMode.Breeze;
             string json = Json.Stringify(sky.Encode());
             Assert.Less(json.Length, 16000, "the whole forecast (91 steps of full-precision values) fits one ctl message");
             var back = RoomSky.Decode(Json.ParseObject(json));
@@ -233,6 +233,7 @@ namespace Rally.Tests.Net
             Assert.AreEqual(ForecastStatus.Ready, back.Status);
             Assert.IsTrue(back.ForceAurora);
             Assert.AreEqual((PrecipKind.Sleet, 3.5f), back.Precip);
+            Assert.AreEqual(WindMode.Breeze, back.Wind, "the host's WIND choice");
             Assert.AreEqual(0.4f, back.Mist.Value, 1e-6);
             Assert.AreEqual(0.7f, back.GroundFog.Value, 1e-6);
             Assert.AreEqual(sky.Forecast.Steps.Count, back.Forecast.Steps.Count);
@@ -250,6 +251,7 @@ namespace Rally.Tests.Net
             Assert.IsNull(climate.Forecast);
             Assert.IsFalse(climate.ForceAurora);
             Assert.IsNull(climate.Precip);
+            Assert.AreEqual(WindMode.Auto, climate.Wind, "none sent (an older host too): AUTO");
             Assert.IsNull(climate.Mist);
             var nan = new Forecast();
             var w = WeatherState.Layers(0.5f, 0, 0, 0, WeatherSource.Forecast);

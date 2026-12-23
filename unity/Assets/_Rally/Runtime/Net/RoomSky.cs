@@ -35,7 +35,7 @@ namespace Rally.Net
     /// and weather (sun, moon, stars, aurora night, clouds, fog, rain and snow, snow cover, winter road, lit windows) is a pure
     /// function of these and the start point, so a guest that takes them draws the host's sky. The ctl message
     /// <c>{ t: 'sky', utc, at, tc, w, fs, fc: [[utcMs, cloud, low, mid, high, fog, mm/h, phase, °C, humidity, wind, from], …],
-    /// au, pk, pm, mf, gf }</c>: the scene was at <c>utc</c> (ms since 1970, UTC) when the host's clock read <c>at</c>, and runs
+    /// wi, au, pk, pm, mf, gf }</c>: the scene was at <c>utc</c> (ms since 1970, UTC) when the host's clock read <c>at</c>, and runs
     /// on in real time. Old clients ignore the type.
     /// </summary>
     public sealed class RoomSky
@@ -52,6 +52,8 @@ namespace Rally.Net
         public DateTime SceneUtc;
         public double HostAtMs;
         public WeatherMode Weather;
+        /// <summary>The WIND choice (<c>wi</c>, sent when not AUTO; an old host sends none: AUTO).</summary>
+        public WindMode Wind;
         public ForecastStatus Status;
         /// <summary>LIVE: the host's forecast (null: none, the season's climate).</summary>
         public Forecast Forecast;
@@ -113,6 +115,7 @@ namespace Rally.Net
                 }
                 m["fc"] = steps;
             }
+            if (Wind != WindMode.Auto) m["wi"] = WindChoice.ToQuery(Wind);
             if (ForceAurora) m["au"] = true;
             if (Precip != null) { m["pk"] = (double)Precip.Value.kind; m["pm"] = R(Precip.Value.mmH); }
             if (Mist != null) m["mf"] = R(Mist.Value);
@@ -130,6 +133,7 @@ namespace Rally.Net
                 SceneUtc = Epoch.AddMilliseconds(utc), HostAtMs = at,
                 Choice = TimeChoice.Parse(m.Str("tc")) ?? TimeChoice.Now,
                 Weather = WeatherChoice.Parse(m.Str("w")) ?? WeatherMode.Live,
+                Wind = WindChoice.Parse(m.Str("wi")) ?? WindMode.Auto,
                 ForceAurora = m.Get("au") is bool au && au,
             };
             double fs = m.Num("fs", 0);

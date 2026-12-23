@@ -267,6 +267,7 @@ legacy-js reads too; the rest follows in this order (`&` between them):
 | `tyres=` | summer, winter, studded | always |
 | `t=` | dawn, noon, midday, dusk, night, or `2026-12-24T15:00` (Norwegian time); NOW = no `t` | when not NOW |
 | `w=` | live, clear, few, partly, overcast, fog | always |
+| `wind=` | calm, breeze, strong; AUTO = no `wind` | when not AUTO |
 | `cam=` | overhead, chase, seat | when not chase |
 | `gear=` | auto, manual | always |
 | `slide=` | 0-3 (minimal, normal, medium, loose) | always |
@@ -405,10 +406,10 @@ finish sends `{t:'result', name, timeMs, penaltyMs}`; the host keeps the leaderb
 `{t:'top10', key, name, entries}` (see "Route top 10, merged between friends").
 
 One sky for the room (owner 2026-12-17: "all who join a room have the same weather and time"; `Net/RoomSky.cs`,
-`GameController.RoomSky.cs`): the host sends `{t:'sky', utc, at, tc, w, fs, fc, au, pk, pm, mf, gf}` on `ctl` to every Unity guest
+`GameController.RoomSky.cs`): the host sends `{t:'sky', utc, at, tc, w, wi, fs, fc, au, pk, pm, mf, gf}` on `ctl` to every Unity guest
 — the scene was at `utc` (ms since 1970) when the host's clock read `at`, the TIME choice `tc` (for the labels), the WEATHER choice
 `w`, the forecast status `fs` and, for LIVE, the host's MET forecast `fc` from 2 h before the scene's time on (≤ 100 steps, values as
-the host has them, ~6 KB), plus the link's forced aurora / precipitation / mist / ground fog. It goes out whenever the choice, the
+the host has them, ~6 KB), the WIND choice `wi` when it is not AUTO, plus the link's forced aurora / precipitation / mist / ground fog. It goes out whenever the choice, the
 start point, the forecast or the stage changes (checked twice a second), and to every late joiner and rejoin re-anchored to the
 host's now. A guest pins its sky to it (`SkyAndTime.Pin`) and keeps the scene's clock on the host's through the heartbeat's
 `ClockSync` (before the first reply: as if the message took no time), re-pinning when it drifts by more than 0.5 s; the host keeps
@@ -1288,6 +1289,10 @@ The sky's clouds, the light and the fog follow the weather (plan_20261209_season
   (×0.15), ambient and fog greyer, the exposure a little lower (overcast dusk turns the headlight beams on earlier); forecast
   fog (and low cloud a little) thickens the fog up to ×3.25, and the tile horizon follows the fog. The clouds take the sun's
   colour at dawn and dusk and go dark at night; they drift with the forecast wind.
+- **Wind** (2026-12-23, `tasks/plan_20261223_wind_and_trout.md`): **WIND** under WEATHER is AUTO, CALM (0.2 m/s), BREEZE (5) or STRONG (12); saved
+  (`rally.wind`), in the link as `&wind=calm`, the host's in a room. AUTO is MET Norway's wind on a LIVE forecast; under a chosen sky, or outside the
+  forecast, a wind from the place, height, hour, date and weather (`Core/WindModel`). It moves the water (mirror, cat's paws, ripples, whitecaps),
+  leaves, branches, verges, flags, boats, rain, clouds and fog. The debug window (F10) shows it. How it works: README-world.md "Gust wind" and "Wind on the water".
 - **Rain, sleet and snow** (2026-12-15, `tasks/plan_20261215_precipitation.md`): when the forecast (or RAIN / SNOW) has
   precipitation it falls around the camera — thin streaks of rain that slant with the forecast wind and towards the car at
   speed, drifting flakes of snow, both for sleet. The kind comes from MET's `symbol_code` (rain, sleet, snow, showers, light /
@@ -1377,7 +1382,7 @@ the road is like at that date and place), **DISPLAY** (camera, SPEEDOMETER, debu
 wheel's pedals; a short keys list). Every row is a button: click it, or pick it with ↑ ↓ (W / S, d-pad) and change it
 with ← → / Enter / Space (d-pad, A); `O`, `Esc`, gamepad B, the red X in the upper right corner (always in view, also on a phone) or a click outside the panel close it. It pauses the game like the help. The keys that
 did these before (G, M, C, 1–3, P, F10) still work, and the choices are saved where they always were
-(localStorage `rally.gearbox`, `rally.sliding`, `rally.muted`, `rally.car`, now also `rally.tyres` and `rally.weather`); the car and the tyres
+(localStorage `rally.gearbox`, `rally.sliding`, `rally.muted`, `rally.car`, now also `rally.tyres`, `rally.weather` and `rally.wind`); the car and the tyres
 change on the start screen only (open SETTINGS there). Each function has one place (owner 2026-12-12): car, tyres, TIME
 and the cache are SETTINGS rows only; the start screen shows the chosen car, CHOOSE ROUTE and START ENGINE, with SETTINGS,
 SHARE, ? HELP and a one-line summary of the settings under them.

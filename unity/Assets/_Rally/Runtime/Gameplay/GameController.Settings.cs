@@ -49,6 +49,7 @@ namespace Rally.Gameplay
                 case "slideBtn": CycleSliding(dir); break;
                 case "timeBtn": if (!RefuseSkyChange()) Hud.ShowTimePicker(); break;   // a room guest: the host's (GameController.RoomSky.cs)   // the date and time popup (GameController.Time.cs)
                 case "weatherBtn": ChooseWeather(WeatherChoice.Next(weatherMode, dir)); break;
+                case "windBtn": ChooseWind(WindChoice.Next(windMode, dir)); break;
                 case "cameraBtn": if (Rig != null) Rig.CurrentMode = (CameraRig.Mode)((((int)Rig.CurrentMode - 1 + dir) % 3 + 3) % 3 + 1); break;
                 case "speedoBtn": Hud.SpeedoDial = !Hud.SpeedoDial; BrowserDom.LocalSet("rally.speedo", SpeedDial.ToStored(Hud.SpeedoDial)); break;   // a device preference: not in links
                 case "steerBtn": StepSteer(); break;   // GameController.Tilt.cs
@@ -96,6 +97,7 @@ namespace Rally.Gameplay
             var ll = Proj.ToLatLon(utm);
             Bioclimate.At(utm, out _, out var section);
             bool coast = section == BioSection.O2 || section == BioSection.O3;
+            if (Sky != null) Sky.WindPlace = PlaceWind(utm, ll, p.y, coast);   // GameController.Weather.cs
             winterDate = OsloTime.ToLocal(Sky != null ? Sky.Utc : DateTime.UtcNow).Date;
             winterLat = ll.Lat; winterHeight = p.y; winterCoast = coast;   // the TIME picker's snow word (GameController.Time.cs)
             var w = WinterRoads.At(winterDate, ll.Lat, p.y, coast, WinterClassAt(p, ll.Lat));   // the road's maintenance class (GameController.RoadsideWinter)
@@ -172,6 +174,7 @@ namespace Rally.Gameplay
             ShowTime();
             Hud.SetSetting("timeBtn", null, SkyFromHost ? "set by the host of the room: everyone in it has the same date and time" : "opens the date and time picker: season, month, day and hour");
             Hud.SetSetting("weatherBtn", "WEATHER: " + (Sky != null ? WeatherChoice.Summary(weatherMode, forecastStatus, Sky.WeatherTarget) : WeatherChoice.Name(weatherMode)), WeatherNote());
+            Hud.SetSetting("windBtn", "WIND: " + WindChoice.Name(windMode), WindNote());
             Hud.SetSetting("roadInfo", null, FormattableString.Invariant($"Road: {(winter == WinterRoad.Bare ? "BARE" : "WINTER ROAD, " + WinterRoads.Name(winter))} on {winterDate:yyyy-MM-dd} at {winterLat:0.0}° N (from the date, latitude, height and coast; the ground's snow and bare birches follow the same model)"));
             Hud.SetSetting("cameraBtn", $"CAMERA: {(Rig != null ? Rig.CurrentMode.ToString().ToUpperInvariant() : "CHASE")}", "C cycles, 1 overhead, 2 chase, 3 seat");
             Hud.SetSetting("speedoBtn", $"SPEEDOMETER: {SpeedDial.Name(Hud.SpeedoDial)}", Hud.SpeedoDial ? "round dial: needle, engine speed as the inner arc, km/h and gear inside" : "the number, the gear and an rpm bar");

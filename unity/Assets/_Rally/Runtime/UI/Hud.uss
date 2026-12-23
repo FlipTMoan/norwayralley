@@ -114,6 +114,8 @@
 .quickBar .closeX { width: 24px; height: 24px; font-size: 13px; }
 .quickSeasons { width: 100%; flex-direction: row; flex-wrap: wrap; margin-top: 4px; display: none; }   /* TIME: the season band */
 .quickSeasons.open { display: flex; }
+.quickSeasons .logButton { margin: 2px 6px 2px 0; }   /* WEATHER: the WIND row */
+.quickRowTitle, .narrow .quickRowTitle { display: flex; align-self: center; }
 .quickSeasons .seasonGroup { min-width: 160px; padding: 2px 3px; }
 .quickSeasons .seasonIcon { width: 16px; height: 16px; }
 .quickSeasons .seasonName { font-size: 10px; letter-spacing: 1px; }

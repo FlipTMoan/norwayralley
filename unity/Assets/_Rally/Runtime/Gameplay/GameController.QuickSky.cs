@@ -9,6 +9,7 @@ namespace Rally.Gameplay
     /// TIME also shows SETTINGS → TIME's season band (owner 2026-12-20: "The time quick menu should show also the season selector"):
     /// a month moves the scene's date to the nearest such month, the time of day kept; and a box for a date and time (owner
     /// 2026-12-22), like SETTINGS → TIME's.
+    /// WEATHER shows a second row, WIND: AUTO, CALM, BREEZE, STRONG (2026-12-23).
     /// The same choices as SETTINGS → TIME and WEATHER (<see cref="ChooseTime"/>, <see cref="ChooseWeather"/>): remembered, in the
     /// link, refused for a room guest.
     /// </summary>
@@ -42,7 +43,11 @@ namespace Rally.Gameplay
                               band => UI.TimePickerView.SeasonBand(band, quickMonths, QuickMonth, true));
                 MarkQuickTime();
             }
-            else Hud.OpenQuick("WEATHER", QuickWeatherNames, (int)weatherMode, i => { ChooseWeather((WeatherMode)i); Hud.MarkQuick((int)weatherMode); });
+            else
+            {
+                Hud.OpenQuick("WEATHER", QuickWeatherNames, (int)weatherMode, i => { ChooseWeather((WeatherMode)i); Hud.MarkQuick((int)weatherMode); },
+                              row => Hud.QuickChoice(row, "WIND", WindChoice.Names, (int)windMode, i => { ChooseWind((WindMode)i); return (int)windMode; }));
+            }
         }
 
         int QuickTimeIndex() => Sky != null ? Array.IndexOf(TimePicker.QuickModes, Sky.Choice.Mode) : -1;

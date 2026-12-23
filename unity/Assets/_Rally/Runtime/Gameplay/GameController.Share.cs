@@ -96,7 +96,7 @@ namespace Rally.Gameplay
         {
             var s = new ShareLinks.State
             {
-                Car = Garage.Info(ChosenCar).Id, Tyres = tyres, Weather = weatherMode, Manual = !autoShift, Sliding = sliding, Learner = learner,
+                Car = Garage.Info(ChosenCar).Id, Tyres = tyres, Weather = weatherMode, Wind = windMode, Manual = !autoShift, Sliding = sliding, Learner = learner,
                 Opponents = raceOn ? raceCount : 0, Skill = raceSkill,   // the race (GameController.Opponents.cs)
                 Time = Sky != null ? Sky.Choice : (TimeChoice?)null, Camera = Rig != null ? (int)Rig.CurrentMode : (int?)null,
             };

@@ -208,6 +208,7 @@ namespace Rally.World
             Scheduler.Created += OnCreated;
             Scheduler.Disposed += OnDisposed;
             FloatingOrigin.Rebased += OnRebased;
+            WaterRipples.Bind();
             if (style != null && style.SeaMaterial != null)
             {
                 sea = new GameObject("Sea") { layer = RallyLayers.Water };

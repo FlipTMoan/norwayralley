@@ -806,8 +806,17 @@ namespace Rally.World
         [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
         struct Vertex { public float3 Pos; public float3 Normal; public float2 UV; }
 
+        /// <summary>A lake's size (m, the side of a square as large; the waves' room to grow and the whitecaps, Rally/Water): a piece of a wide lake counts as 3 km.</summary>
+        public static float SizeM(WaterBodies.Lake lake)
+        {
+            if (lake.Wide) return 3000f;
+            double a = 0;
+            for (int i = 0, j = lake.Ring.Count - 1; i < lake.Ring.Count; j = i++) a += (double)lake.Ring[j].x * lake.Ring[i].y - (double)lake.Ring[i].x * lake.Ring[j].y;
+            return (float)math.sqrt(math.abs(a) / 2);
+        }
+
         /// <summary>One mesh for a tile's lakes (ear-clipped, flat at their level; UV.x = 1 where the lake <see cref="CanFreeze"/>, for the
-        /// shader's ice) and one for its rivers (5-row ribbons, UV u across, v along for flow).</summary>
+        /// shader's ice; UV.y = <see cref="SizeM"/>, for its waves) and one for its rivers (5-row ribbons, UV u across, v along for flow).</summary>
         public static void BuildMeshes(WaterBodies bodies, Func<Utm33, float> ground, out Mesh lakes, out Mesh rivers)
         {
             lakes = null; rivers = null;
@@ -819,7 +828,7 @@ namespace Rally.World
                 tris.Clear();
                 Geometry2D.EarClip(lake.Ring, tris);
                 int b = verts.Count;
-                var flag = new float2(CanFreeze(lake) ? 1f : 0f, 0f);   // the lake shader ripples in world space: UV only carries the flag
+                var flag = new float2(CanFreeze(lake) ? 1f : 0f, SizeM(lake));   // the lake shader ripples in world space: UV only carries the flag and the size
                 foreach (var p in lake.Ring) verts.Add(new Vertex { Pos = new float3(p.x, lake.Level, p.y), Normal = new float3(0, 1, 0), UV = flag });
                 for (int t = 0; t < tris.Count; t += 3) { idx.Add(b + tris[t]); idx.Add(b + tris[t + 2]); idx.Add(b + tris[t + 1]); }   // flip: Unity's y-up left-handed winding
             }

@@ -131,6 +131,7 @@ namespace Rally.Editor
             ProfileArgs(args);   // PreviewProfile.cs
             PairArgs(args);   // PreviewPairs.cs
             EmbankArgs(args);   // PreviewEmbank.cs
+            WindArgs(args);   // PreviewWind.cs
             GpuCaps.ForceNoCompute = noCompute;   // the WebGL 2 path: CPU scatter, RenderMeshInstanced
             outDir = Arg(args, "-previewOut") ?? Path.GetFullPath("Logs/preview");
             query = Arg(args, "-previewQuery") ?? (live ? "?drive=59.65,6.35" : null);
@@ -240,6 +241,7 @@ namespace Rally.Editor
                         if (floatSurvey) { FloatAudit(); if (!pitSurvey && lookSpots == null && poseSpec == null && carAtSpec == null) { Finish(0); return; } }   // -previewFloat
                         if (windowSurvey) { WindowAudit(); if (!boatSurvey && !pitSurvey && lookSpots == null && poseSpec == null && carAtSpec == null) { Finish(0); return; } }   // -previewWindows
                         if (boatSurvey) { BoatAudit(); if (lookSpots == null && poseSpec == null && carAtSpec == null) { Finish(0); return; } }   // -previewBoats
+                        if (windLevels != null) { WindPlan(); step = 80; return; }   // -previewWind: the water and trees in each wind (PreviewWind.cs)
                         if (birdSurvey) { BirdAudit(); return; }   // -previewBirds (PreviewBirds.cs): the survey, then its own shots
                         if (sportsSurvey) { SportsAudit(); if (lookSpots == null && poseSpec == null && carAtSpec == null) { Finish(0); return; } }   // -previewSports (PreviewSports.cs)
                         if (cemeterySurvey) { CemeteryAudit(); if (lookSpots == null && poseSpec == null && carAtSpec == null) { Finish(0); return; } }   // -previewCemetery
@@ -285,6 +287,9 @@ namespace Rally.Editor
                         if (!bench) { Finish(0); return; }
                         BenchPlan();
                         step = 10;
+                        return;
+                    case 80:   // -previewWind (PreviewWind.cs)
+                        WindTick(now);
                         return;
                     case 70:   // -previewBrake (PreviewBrake.cs)
                         BrakeTick(now);

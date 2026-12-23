@@ -1380,12 +1380,16 @@ pair from 12 / 30 / 100 / 350 m at the LOD the renderer would pick). `TreeCrownT
   terrain's valley / coastal haze (landscape item 8).
 
 **Life and close-up (2026-12-10, `tasks/trees_verge_realism_20261210.md` phase 3):**
-- **Gust wind** (`World/WindField`, `Foliage.hlsl RallyGust`, global `_RallyWind` set every frame by `GameController.Vegetation`
-  from the weather's wind — MET Norway on LIVE, the season's climate otherwise): direction and strength (calm under 1 m/s,
-  full at 12 m/s) and gusts as UTM-fixed value noise (64 m and 16 m) drifting downwind at the wind speed. Trees lean
-  downwind and swing around the lean (main bend) with the branch tips fluttering (detail bend), both scaled by the gust at
-  the tree; verge plants use the same field, so a gust rolls across the verge and into the stand. Without the global (editor
-  previews) the old fixed sway.
+- **Gust wind** (`World/WindField`, `Foliage.hlsl RallyGust`, globals `_RallyWind` and `_RallyWindDrift` set every frame by
+  `GameController.Vegetation`; 2026-12-23, `tasks/plan_20261223_wind_and_trout.md`): the mean wind is the weather's (`SkyAndTime`:
+  MET Norway on a LIVE forecast, the WIND choice, else `Core/WindModel` from the place, height over the tree line, coast, hour, date
+  and sky), times `WindModel.Lull` (0.4–1.6 over half a minute to a few minutes, the same for everyone), times the gust field: UTM-fixed value
+  noise (64 m and 16 m) drifting downwind. The drift is added up frame by frame (`_RallyWindDrift`): speed × time made the whole field jump
+  with every change of the wind. At a tree u = wind × (0.45 + 1.1 × gust): leaves and branch tips flutter from 0.8 m/s (all of it at 6),
+  trunk and branches lean and swing with u² (hardly at 3, 1.6 × the sway at 12), a bare broadleaf tree half / a third of it; verge plants from
+  0.8 m/s; flags hang still in folds in a calm and wave from 0.6 (`Resources/Flagpole`). Under ~0.5 m/s mean nothing moves at all
+  (`WindAndGrassTests.NothingMovesInACalm…`). Without the global (editor previews) the old fixed sway. `Boats`: rocking follows
+  `WindField.Strength` (0 up to 1 m/s).
 - **Plants bend away from the car** (HIGH): `_RallyCar` is a capsule axle to axle, 1.6 m round; verge plants inside it lean
   away and are pressed down (herbs fully, bushes a third), and stand up again as the car leaves (no state: the bend follows
   the capsule).
@@ -1589,6 +1593,34 @@ Shader-only changes (no new pass, no new texture; gameplay ground unchanged):
   toward a bog), rare 10–20 m stony patches (grey stones of ~0.5 m in bare soil within 140 m, a soil tint beyond), and tussocks:
   a 1 m + 0.5 m value-noise bump field in the detail normal (analytic gradient, `VergeNoiseGrad`, within 90 m) with lighter
   tops and darker hollows. All in UTM-anchored noise (no texture, nothing moves on a rebase).
+
+### Wind on the water (2026-12-23, `tasks/plan_20261223_wind_and_trout.md`)
+
+`Rally/Water` until then named a ripple normal map that no material had (Unity's flat `bump`): every water was a plane mirror, which is why
+the sea needed its own fixed roughness (2026-12-22). Now:
+
+- **Ripples**: one 128 × 128 RGBA texture with mips (87 KB) made in code at start (`World/WaterRipples`): a seamless sum of 40 waves spread round
+  downwind; slopes along and across the wind and the height, of unit variance. Sampled in the wind's frame at 1.7, 8.3 and 43 m a tile,
+  each running downwind at its waves' speed.
+- **The wind at a pixel** (`WaterWind`): the trees' gust field × the lake's size (UV.y of the lake mesh, `Water.SizeM`: a 100 m tarn gets 2/3) ×
+  the lee: the ground at four distances upwind (40–270 m, moved a little by the gust) on the 8 m tiles, land 8 m higher for its trees, shelters to
+  ~15 times its height, down to a quarter.
+- **Roughness** `sigma` (the spread of the slopes, after Cox and Munk 1954: 0.055 + 0.0165 u, from u ≈ 1.3–2.6 m/s): below it the patch is a mirror, so in
+  light air the gust field draws cat's paws. Rough water reflects less (N·V widened by sigma: a third at a low angle instead of 90 %) and higher
+  in the sky, mirrors the land softer (a wider cone in the march) and spreads the sun's disc into glitter. The sea never goes under u = 2.2.
+- **Whitecaps** from u ≈ 6.5 (Monahan and O'Muircheartaigh 1980: about 0.5 % at 8 m/s, 2 % at 12) on lakes wider than ~300 m and the sea, where the
+  crests of the two larger wave tiles meet.
+- **A calm lake** skips all of it (one uniform test): a flat mirror with millimetre-high undulations.
+- **The mirror**: from 30 m out the march adds the woods to the 8 m ground where the cover texture has crowns (tops of 6–15 m; read only when the ray is
+  within a tree's height of the ground) and goes on over the far terrain past the loaded tiles, to ~9 km. A ridge between two samples is found by halving the
+  step (still water only). By day under an open sky the sky comes from the atmosphere's table (`WaterSky`) with the broken deck's clouds
+  (`WaterClouds`) instead of one gradient from the fog colour.
+- **Depth**: a lake's bed is the height model's water surface lowered by 0.5 m (`Water.LowerBeds`), so that deep counts as unknown = deep (as the sea's did).
+- **Rivers** keep their flow: the same ripples running along the ribbon, whatever the wind.
+- **Cost**: as the old water within 0.4 ms in every wind (GTX 1060, 1080p, a view full of water; the plan's review): the reflection march is the dear part and gets
+  shorter on rough water (steps × 2.1 instead of × 1.72).
+- Known limits: waves are drawn in the shading only (no moving geometry on lakes, no breakers at the shore); the lee does not know each tree; the
+  gusts' places are each player's own, the wind's strength and direction are the room's.
 
 ## WebGL 2 (no compute) path
 

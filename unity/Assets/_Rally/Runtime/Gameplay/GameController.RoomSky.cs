@@ -41,6 +41,7 @@ namespace Rally.Gameplay
             if (own == null || Sky == null) return;
             weatherMode = own.Weather;
             Sky.WeatherMode = own.Weather;
+            windMode = Sky.WindMode = own.Wind;
             Sky.Forecast = own.Forecast;
             forecastStatus = own.Status;
             Sky.ForceAurora = own.ForceAurora; Sky.PrecipForced = own.Precip; Sky.MistForced = own.Mist; groundFogForced = own.GroundFog;
@@ -55,7 +56,7 @@ namespace Rally.Gameplay
         /// <summary>Our sky now, before the host's first one replaces it.</summary>
         RoomSky OwnSky() => new RoomSky
         {
-            Choice = Sky.Choice, SceneUtc = Sky.Utc, Weather = weatherMode, Status = forecastStatus, Forecast = Sky.Forecast,
+            Choice = Sky.Choice, SceneUtc = Sky.Utc, Weather = weatherMode, Wind = windMode, Status = forecastStatus, Forecast = Sky.Forecast,
             ForceAurora = Sky.ForceAurora, Precip = Sky.PrecipForced, Mist = Sky.MistForced, GroundFog = groundFogForced,
         };
 
@@ -76,6 +77,7 @@ namespace Rally.Gameplay
             var s = roomSky;
             weatherMode = s.Weather;   // not saved: the guest's own choice comes back when it leaves the room
             Sky.WeatherMode = s.Weather;
+            windMode = Sky.WindMode = s.Wind;
             Sky.Forecast = s.Forecast;
             forecastStatus = s.Status;
             forecastUrl = null;        // a forecast of our own still on its way is dropped (LoadForecast)
@@ -95,7 +97,7 @@ namespace Rally.Gameplay
             nextRoomSky = Time.unscaledTime + 0.5f;
             if (!session.IsHost) { if (roomSky != null) FollowClock(roomSky.Choice, roomSky.UtcAtLocal(PeerBridge.NowMs, session.Clock)); return; }
             if (world == null || (hereFix && !hereSettled)) return;   // the room's stage is not set yet (NewSession / LoadHere send the route)
-            var key = (Sky.Choice, Sky.LatitudeDeg, Sky.LongitudeDeg, loadGeneration, weatherMode, forecastStatus, Sky.Forecast, Sky.ForceAurora, Sky.PrecipForced, Sky.MistForced, groundFogForced);
+            var key = (Sky.Choice, Sky.LatitudeDeg, Sky.LongitudeDeg, loadGeneration, weatherMode, windMode, forecastStatus, Sky.Forecast, Sky.ForceAurora, Sky.PrecipForced, Sky.MistForced, groundFogForced);
             if (roomSky != null && key.Equals(roomSkyKey))
             {
                 FollowClock(Sky.Choice, roomSky.UtcAtHost(PeerBridge.NowMs));   // the room's clock runs in real time, also while the host pauses
@@ -104,7 +106,7 @@ namespace Rally.Gameplay
             roomSkyKey = key;
             roomSky = new RoomSky
             {
-                Choice = Sky.Choice, SceneUtc = Sky.Utc, HostAtMs = PeerBridge.NowMs, Weather = weatherMode, Status = forecastStatus,
+                Choice = Sky.Choice, SceneUtc = Sky.Utc, HostAtMs = PeerBridge.NowMs, Weather = weatherMode, Wind = windMode, Status = forecastStatus,
                 Forecast = RoomSky.Slice(Sky.Forecast, Sky.Utc), ForceAurora = Sky.ForceAurora, Precip = Sky.PrecipForced, Mist = Sky.MistForced, GroundFog = groundFogForced,
             };
             session.SendSky(roomSky);

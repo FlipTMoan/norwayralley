@@ -2343,3 +2343,11 @@ remote source in its breaker; test each live service blocked (Chrome `--host-res
 - A path checked at 24 points missed the narrow houses between them. Rule: test each house against the path, not points of the path against houses.
 - A bird of 18 cm is about 4 pixels at 15 m: colour alone does not show the season. Put it where it stands out (on snow, on the crown's outside, in a flock on
   the wing), not at a false size.
+
+## 2026-12-23 — wind: a texture nobody had set, and speed × time
+- Every water was a plane mirror for a month because the shader's ripple map was never assigned (Unity's default "bump" is flat) while its strength was tuned. Rule: when a
+  look does not react to its setting, look at the material's textures first; and prefer a global set by code over a slot in an asset.
+- A pattern moved by `speed * _Time.y` jumps when the speed changes (the gusts, the flags): after ten minutes a change of 1 m/s is 600 m. Rule: add the drift up on
+  the CPU, or keep the speed constant and change the amplitude.
+- The same shader sum in numpy (40 s a sheet) settled wave sizes and whitecaps while the Unity slots were taken; Unity then needed small corrections only.
+- `ps | grep name | xargs kill` matched the shell that ran it. Rule: kill by the PID kept at start.

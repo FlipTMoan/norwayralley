@@ -41,6 +41,9 @@ namespace Rally.Presentation
         [Tooltip("Fog density of the style in clear weather (GameController sets it from the world style); 0 leaves the fog density alone")] public float DayFogDensity;
         [Header("Weather")]
         [Tooltip("The player's choice (WEATHER setting, link &w=); LIVE uses the forecast when one covers the scene's time")] public WeatherMode WeatherMode = WeatherMode.Live;
+        [Tooltip("The WIND choice (link &wind=); AUTO: the forecast's wind on LIVE, else Core/WindModel")] public WindMode WindMode;
+        /// <summary>Where the wind blows (GameController.UpdateWinter: the car's place, height, tree line and coast).</summary>
+        public WindPlace WindPlace;
         [Tooltip("Editor preview when not playing (LIVE previews the season's climate)")] public WeatherMode EditorWeather = WeatherMode.Partly;
         [Tooltip("Debug (link &aurora=1): an active aurora night wherever it is dark and clear")] public bool ForceAurora;
         [Header("Air and grade")]
@@ -104,6 +107,7 @@ namespace Rally.Presentation
         public void Place(double lat, double lon)
         {
             LatitudeDeg = (float)lat; LongitudeDeg = (float)lon;
+            WindPlace = new WindPlace { Lat = lat, Lon = lon };
             weatherShown = false;   // a new stage starts with its weather, not eased from the last one
             Choose(Choice);
         }
@@ -163,6 +167,7 @@ namespace Rally.Presentation
             var palette = new DayPalette { AmbientSky = AmbientSky, AmbientEquator = AmbientEquator, AmbientGround = AmbientGround, Fog = DayFog };
             var target = WeatherChoice.Resolve(Application.isPlaying ? WeatherMode : EditorWeather, Forecast, utc, LatitudeDeg);
             if (PrecipForced != null) target = Precipitation.Force(target, PrecipForced.Value.kind, PrecipForced.Value.mmH);
+            if (Application.isPlaying) WindModel.Apply(ref target, WindMode, WindPlace, utc);
             WeatherTarget = target;
             // A new answer or choice eases in over ~2 s rather than jumping (the first state of a stage is taken at once).
             var shown = weatherShown && Application.isPlaying ? WeatherState.Lerp(Weather, target, 1f - Mathf.Exp(-Time.unscaledDeltaTime / 0.7f)) : target;

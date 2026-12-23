@@ -49,6 +49,9 @@ namespace Rally.Tests.Edit.Gameplay
             foreach (var c in Garage.All) Assert.AreEqual(c.Id, RoundTrip(new ShareLinks.State { Car = c.Id }, out _).Car);
             foreach (Tyres t in Enum.GetValues(typeof(Tyres))) Assert.AreEqual(t, RoundTrip(new ShareLinks.State { Tyres = t }, out _).Tyres);
             foreach (WeatherMode w in Enum.GetValues(typeof(WeatherMode))) Assert.AreEqual(w, RoundTrip(new ShareLinks.State { Weather = w }, out _).Weather);
+            foreach (WindMode w in new[] { WindMode.Calm, WindMode.Breeze, WindMode.Strong }) Assert.AreEqual(w, RoundTrip(new ShareLinks.State { Wind = w }, out _).Wind);
+            Assert.IsNull(RoundTrip(new ShareLinks.State { Weather = WeatherMode.Clear, Wind = WindMode.Auto }, out var plain).Wind);
+            StringAssert.DoesNotContain("wind=", plain, "AUTO is not written");
             foreach (TimeMode m in new[] { TimeMode.Dawn, TimeMode.Noon, TimeMode.Midday, TimeMode.Dusk, TimeMode.Night })
                 Assert.AreEqual(m, RoundTrip(new ShareLinks.State { Time = new TimeChoice(m) }, out _).Time.Value.Mode);
             foreach (int cam in new[] { 1, 3 }) Assert.AreEqual(cam, RoundTrip(new ShareLinks.State { Camera = cam }, out _).Camera);

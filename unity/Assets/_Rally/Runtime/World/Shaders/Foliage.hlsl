@@ -44,18 +44,29 @@ float2 RallyStandNoise(float2 worldXZ)
     return float2(RallyPeriodicNoise(q, 512), RallyPeriodicNoise(q + 1733, 256));
 }
 
-// The gust field (World/WindField.cs twin): _RallyWind = (toward x, z, speed m/s, strength 0..1; 0 = unset, the old fixed
-// sway). Gusts are value noise fixed in UTM (64 m and 16 m) drifting downwind, so a gust crosses verge and trees alike.
-float4 _RallyWind;
+// The gust field (World/WindField.cs twin): _RallyWind = (toward x, z, speed m/s now, strength 0..1; speed 0 = unset, the old fixed
+// sway). Gusts are value noise fixed in UTM (64 m and 16 m) drifting downwind (_RallyWindDrift.xy, metres added up frame by frame:
+// speed x time would jump with every change of the wind), so a gust crosses water, verge and trees alike.
+float4 _RallyWind, _RallyWindDrift;
 float RallyGust(float2 worldXZ)
 {
-    float2 q = worldXZ + _VergeOrigin.xy - _RallyWind.xy * (_RallyWind.z * _Time.y);
+    float2 q = worldXZ + _VergeOrigin.xy - _RallyWindDrift.xy;
     q -= floor(q / 8192) * 8192;
     return saturate(0.7 * RallyPeriodicNoise(q, 64) + 0.3 * RallyPeriodicNoise(q, 16));
 }
-// Sway amplitude (×) and direction at a place: unset → 1 and the old fixed lean.
-float RallyWindAmp(float2 worldXZ) { return _RallyWind.w > 0 ? _RallyWind.w * (0.4 + 1.2 * RallyGust(worldXZ)) * 1.6 : 1; }
-float2 RallyWindDir() { return _RallyWind.w > 0 ? _RallyWind.xy : float2(0.948, 0.316); }
+float RallyWindLocal(float gust) { return _RallyWind.z * (0.45 + 1.1 * gust); }
+float RallyWindLeaf(float u) { return smoothstep(0.8, 6, u); }
+float RallyWindBend(float u) { return 1.6 * min(u * u / 144, 1.6) * smoothstep(0.8, 2, u); }
+// Verge plants' sway amplitude (x) and the wind's direction at a place: unset -> 1 and the old fixed lean. Still in a calm.
+float RallyWindAmp(float2 worldXZ) { return _RallyWind.z > 0 ? 1.6 * min(max(RallyWindLocal(RallyGust(worldXZ)) - 0.8, 0) / 10, 1.4) : 1; }
+float2 RallyWindDir() { return _RallyWind.z > 0 ? _RallyWind.xy : float2(0.948, 0.316); }
+// A tree: x the bend of trunk and branches (the wind's pressure), y the flutter of its leaves; a bare crown catches less of both.
+float2 RallyTreeWind(float2 worldXZ, float bare)
+{
+    if (_RallyWind.z <= 0) return 1;
+    float u = RallyWindLocal(RallyGust(worldXZ));
+    return float2(RallyWindBend(u) * (1 - 0.5 * bare), RallyWindLeaf(u) * (1 - 0.7 * bare));
+}
 
 // The car (GameController.Vegetation): a capsule from _RallyCar[0].xyz to _RallyCar[1].xyz, radius _RallyCar[0].w (0 = none),
 // that verge plants bend away from and are pressed down under.

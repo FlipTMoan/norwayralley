@@ -91,7 +91,7 @@ namespace Rally.Gameplay
                 sb.Append(FormattableString.Invariant($"scene {OsloTime.ToLocal(Sky.Utc):yyyy-MM-dd HH:mm} Oslo ({Sky.Choice.Mode})   {SceneTime.PhaseName(st.Phase)}, sun {st.Sun.Apparent:0.0}° az {st.Sun.Azimuth:0}°\n"));
                 sb.Append(FormattableString.Invariant($"season snow {SnowCover.CoverFromParams(snowSeasonTarget, height) * 100f:0} %   birches {(leafSeasonTarget.z > 0.5f ? "autumn" : "fresh")} {LeafSeason.ColourFromParams(leafSeasonTarget, height) * 100f:0} %, bare {LeafSeason.BareFromParams(leafSeasonTarget, height) * 100f:0} %\n"));
                 sb.Append("weather ").Append(WeatherChoice.Summary(weatherMode, forecastStatus, w));
-                sb.Append(FormattableString.Invariant($"   wind {(float.IsNaN(w.WindMs) ? 0f : w.WindMs):0} m/s from {w.WindFromDeg:0}°{(w.PrecipMmH > 0.05f ? $"   {w.PrecipMmH:0.0} mm/h" : "")}\n"));
+                sb.Append(FormattableString.Invariant($"{(w.PrecipMmH > 0.05f ? $"   {w.PrecipMmH:0.0} mm/h" : "")}\n")).Append(WindDebug()).Append('\n');   // GameController.Weather.cs
                 sb.Append(GroundFogDebug());   // GameController.GroundFog.cs
                 sb.Append(PlanesDebug());      // GameController.Weather.cs
                 sb.Append(FireworksDebug());   // GameController.Fireworks.cs
