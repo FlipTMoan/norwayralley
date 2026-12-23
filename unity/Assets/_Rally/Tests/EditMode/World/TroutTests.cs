@@ -31,7 +31,7 @@ namespace Rally.Tests.World
         [Test]
         public void ARiseNowAndThenAndALeapMoreRarely()
         {
-            foreach (var (activity, lo, hi) in new[] { (1f, 1.0, 3.0), (0.15f, 0.1, 0.6) })
+            foreach (var (activity, lo, hi) in new[] { (5f, 6.0, 14.0), (1f, 1.0, 3.0), (0.15f, 0.1, 0.6) })
             {
                 int rises = 0, leaps = 0;
                 for (long s = 0; s < 3000; s++)
@@ -43,6 +43,14 @@ namespace Rally.Tests.World
                 Assert.That(perMinute, Is.InRange(lo, hi));
                 Assert.That(leaps / (double)rises, Is.InRange(0.08, 0.26));
             }
+        }
+
+        [Test]
+        public void TheRateIsDrawnFromOneToFiveAMinute()
+        {
+            float lo = 9f, hi = 0f;
+            for (int i = 0; i < 500; i++) { float r = TroutLayer.PerMinute(); lo = math.min(lo, r); hi = math.max(hi, r); }
+            Assert.That(lo, Is.InRange(1f, 1.3f)); Assert.That(hi, Is.InRange(4.7f, 5f));
         }
 
         [Test]

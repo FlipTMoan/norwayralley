@@ -43,8 +43,8 @@ Not released.
 
 - Owner: "Mountain lakes should have the odd trout jumping now and then." On lakes inland that are free of ice a trout breaks the surface now and
   then, with rings widening on the water; about one in six leaps clear, turns and falls back with a small splash. Most at dusk and dawn on calm, mild
-  evenings (about one a minute in view along a lake), few at midday, none in strong wind, heavy rain, snowfall or from November to March. The
-  same fish for everyone in a room. Scenery only; `&trout=0` in a link hides them.
+  evenings (1 to 5 a minute in view along a lake, drawn at random every minute: owner "random from 1 to 5 a minute"), few at midday, none in strong wind, heavy rain, snowfall or from November to March. The
+  same fish for everyone in a room, though one player may see more of them than another. Scenery only; `&trout=0` in a link hides them.
 
 ## 2026-12-23 — Unity: wind on the lakes, still water and still trees in a calm
 

@@ -20,13 +20,13 @@ namespace Rally.World
     /// When and where trout rise (tasks/plan_20261223_wind_and_trout.md; owner 2026-12-23: "Mountain lakes should have the odd trout jumping
     /// now and then"): most at dusk and dawn on calm, mild evenings, few at midday (a little more under cloud), none in strong wind, heavy rain,
     /// snowfall or winter (ice is the layer's to check). Per 50 m cell of lake and 12 s of the scene's clock a seeded chance, so two players at
-    /// one lake see the same fish. At the best of times ~1 rise a hectare in two minutes: from a car along a lake about one a minute in view, on an ordinary
-    /// afternoon one in some minutes; one in six leaps. Pure (TroutTests).
+    /// one lake see the same fish. At the best of times 1 to 5 a minute in view from a car along a lake, drawn anew every minute (TroutLayer.PerMinute, owner 2026-12-23),
+    /// on an ordinary afternoon a tenth to a fifth of that; one in six leaps. Pure (TroutTests).
     /// </summary>
     public static class TroutRules
     {
         public const float CellM = 50f, SlotS = 12f, LeapShare = 1f / 6f;
-        /// <summary>The chance of a rise in a cell in a slot at full activity (0.5 per hectare and minute; 2 looked like a fish farm).</summary>
+        /// <summary>The chance of a rise in a cell in a slot at full activity, for about one a minute in view (0.5 per hectare and minute).</summary>
         public const float PeakChance = 0.025f;
         /// <summary>A leap: up to 0.7 m over the water; the time from breaking the surface to falling back.</summary>
         public const float Gravity = 9.81f;
@@ -49,7 +49,7 @@ namespace Rally.World
         static ulong Mix(ulong h) { h ^= h >> 32; h *= 0xD6E8FEB86659FD93UL; h ^= h >> 32; h *= 0xD6E8FEB86659FD93UL; return h ^ (h >> 32); }
         static float Unit(ulong h, int k) => (Mix(h + (ulong)k * 0x9E3779B97F4A7C15UL) >> 40) / 16777216f;
 
-        /// <summary>The rise of a cell in a slot of the scene's clock, or false.</summary>
+        /// <summary>The rise of a cell in a slot of the scene's clock, or false. <paramref name="activity"/>: 0..1 × the minute's rate (1..5).</summary>
         public static bool Rise(long cx, long cy, long slot, float activity, out TroutRise r)
         {
             r = default;

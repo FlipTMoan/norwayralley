@@ -29,8 +29,13 @@ namespace Rally.World
         readonly Vector4[] rings = new Vector4[MaxRings];
         readonly List<Matrix4x4>[] poses = { new List<Matrix4x4>(4), new List<Matrix4x4>(4), new List<Matrix4x4>(4) };
         readonly List<Matrix4x4> drops = new List<Matrix4x4>(64);
-        double checkedTo = double.NaN;
+        double checkedTo = double.NaN, rateUntil = double.NaN;
+        float rate = 1f;
         static readonly int RingsId = Shader.PropertyToID("_TroutRings"), CountId = Shader.PropertyToID("_TroutRingCount");
+
+        /// <summary>How many rises a minute in view at full activity: drawn at random for every minute (owner 2026-12-23: "random from 1 to 5 a
+        /// minute"). By each player's own game; in a room the player with the lower rate sees a part of the same fish (the chance is a threshold).</summary>
+        public static float PerMinute() => UnityEngine.Random.Range(1f, 5f);
 
         /// <summary>Rises and leaps so far, for the debug window.</summary>
         public int Rises, Leaps;
@@ -48,11 +53,12 @@ namespace Rally.World
         public void Update(Utm33 eye, double t, float activity, bool low)
         {
             const double ahead = 0.4;
-            if (double.IsNaN(checkedTo) || Math.Abs(t - checkedTo) > 5) { checkedTo = t; active.Clear(); }   // the first time, or the clock was moved
+            if (double.IsNaN(checkedTo) || Math.Abs(t - checkedTo) > 5) { checkedTo = t; rateUntil = t; active.Clear(); }   // the first time, or the clock was moved
+            if (t >= rateUntil) { rate = PerMinute(); rateUntil = t + 60; }
             if (t + ahead * 0.5 > checkedTo)
             {
                 double to = t + ahead;
-                if (activity > 0.005f) Plan(eye, checkedTo, to, activity, low ? LowReach : Reach);
+                if (activity > 0.005f) Plan(eye, checkedTo, to, activity * rate, low ? LowReach : Reach);
                 checkedTo = to;
             }
             for (int i = active.Count - 1; i >= 0; i--) if (t - active[i].R.T > 7) active.RemoveAt(i);
