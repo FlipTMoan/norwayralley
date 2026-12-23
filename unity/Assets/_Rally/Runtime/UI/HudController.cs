@@ -549,8 +549,8 @@ namespace Rally.UI
         Button teamLock, teamHostStage, teamCopyLink;
         string knocksShown = "", knockId, removeKey;
         float removeUntil;
-        /// <summary>A press on a row: its REMOVE button must live until the release, so the rows are not built again meanwhile.</summary>
-        bool rowsHeld;
+        /// <summary>A press on a row: its REMOVE button must live until the click, so the rows are not built again meanwhile (the release is not heard here: the button has captured the pointer).</summary>
+        float rowsHeldUntil;
         /// <summary>COPY CODE, COPY LINK (the join link) and LEAVE ROOM in the TEAM popup; the TEAM chip while driving.</summary>
         public event System.Action TeamCopyCodeClicked, TeamCopyLinkClicked, TeamLeaveClicked, TeamChipClicked;
         VisualElement teamOverlay, teamMini, teamOut, teamCard, teamQr, teamRows, teamMiniRows;
@@ -587,9 +587,7 @@ namespace Rally.UI
             root.Q<Button>("knockYes")?.RegisterCallback<ClickEvent>(_ => { if (knockId != null) TeamAnswered?.Invoke(knockId, true); });
             root.Q<Button>("knockNo")?.RegisterCallback<ClickEvent>(_ => { if (knockId != null) TeamAnswered?.Invoke(knockId, false); });
             root.Q<Button>("knockClose")?.RegisterCallback<ClickEvent>(_ => KnockLaterClicked?.Invoke());
-            teamRows?.RegisterCallback<PointerDownEvent>(_ => rowsHeld = true, TrickleDown.TrickleDown);
-            root.RegisterCallback<PointerUpEvent>(_ => rowsHeld = false, TrickleDown.TrickleDown);
-            root.RegisterCallback<PointerCancelEvent>(_ => rowsHeld = false, TrickleDown.TrickleDown);
+            teamRows?.RegisterCallback<PointerDownEvent>(_ => rowsHeldUntil = Time.unscaledTime + 1.5f, TrickleDown.TrickleDown);
             teamCopyLink = root.Q<Button>("teamCopyLink");
             teamCopyLink?.RegisterCallback<ClickEvent>(_ => TeamCopyLinkClicked?.Invoke());
             teamLeave?.RegisterCallback<ClickEvent>(_ => TeamLeaveClicked?.Invoke());
@@ -727,7 +725,7 @@ namespace Rally.UI
             if (teamCopyLink != null) teamCopyLink.text = v.Share ? "SEND INVITE" : "COPY LINK";
             ShowKnocks(v.Knocks);
             ShowTeamQr(TeamVisible && v.JoinCard ? v.Link : null);
-            if (TeamVisible && teamRows != null && !rowsHeld)
+            if (TeamVisible && teamRows != null && Time.unscaledTime >= rowsHeldUntil)
             {
                 teamRows.Clear();
                 foreach (var l in lines) teamRows.Add(TeamRowElement(l));
@@ -799,6 +797,7 @@ namespace Rally.UI
         /// <summary>REMOVE takes two presses within 4 s: the first turns it into SURE?.</summary>
         void PressRemove(string key)
         {
+            rowsHeldUntil = 0f;
             if (removeKey == key && Time.unscaledTime < removeUntil) { removeKey = null; TeamRemoveClicked?.Invoke(key); return; }
             removeKey = key; removeUntil = Time.unscaledTime + 4f;
         }

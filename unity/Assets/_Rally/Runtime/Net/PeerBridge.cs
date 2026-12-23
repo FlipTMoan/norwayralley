@@ -56,6 +56,7 @@ namespace Rally.Net
         [DllImport("__Internal")] static extern string RallySessionGet(string key);
         [DllImport("__Internal")] static extern void RallySessionSet(string key, string value);
         [DllImport("__Internal")] static extern void RallyReloadFresh();
+        [DllImport("__Internal")] static extern void RallyRandomBytes(byte[] into, int n);
         public static bool Available => RallyPeerAvailable() != 0;
 #else
         static bool warned;
@@ -70,14 +71,16 @@ namespace Rally.Net
         static void RallyRoomConnect(int game) => Event?.Invoke(new PeerEvent { Ev = "server", Type = "none", Label = "" });
         static void RallyRoomAllow(int yes) { }
         static int RallyRoomSend(string json) { RoomSent?.Invoke(json); return 0; }
-        static void RallyRoomCall(string id) { }
+        static void RallyRoomCall(string id) => RoomCalled?.Invoke(id);
         static void RallyRoomClose() { }
         static string RallyTakeInvite() => null;
         static string RallySessionGet(string key) => null;
         static void RallySessionSet(string key, string value) { }
         static void RallyReloadFresh() { }
+        static void RallyRandomBytes(byte[] into, int n) { using var r = System.Security.Cryptography.RandomNumberGenerator.Create(); r.GetBytes(into); }
         /// <summary>Tests: what would go to the room server.</summary>
         public static event Action<string> RoomSent;
+        public static event Action<string> RoomCalled;
         public static bool Available => false;
 #endif
 
@@ -120,6 +123,9 @@ namespace Rally.Net
         public static string SessionGet(string key) => RallySessionGet(key);
         public static void SessionSet(string key, string value) => RallySessionSet(key, value ?? "");
         public static void ReloadFresh() => RallyReloadFresh();
+
+        /// <summary>Random bytes nobody can guess (the browser's crypto), for codes and passes.</summary>
+        public static byte[] RandomBytes(int n) { var b = new byte[n]; RallyRandomBytes(b, n); return b; }
 
         void Update() => Tick?.Invoke(NowMs);
 

@@ -99,7 +99,6 @@ namespace Rally.Gameplay
             {
                 NewSession(Session.PlaceIsHosts(place));
                 s = session;
-                s.IsHost = Session.PlaceIsHosts(place);
                 if (!await s.Return(place)) throw new Exception("the room server does not answer");
                 RallyLog.Info("friends: back in the room after a reload");
                 if (s.IsHost && world != null && !s.Closed) s.SendRoute(RoomRoute());

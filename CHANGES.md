@@ -12,6 +12,8 @@ _Updated 2026-12-23 (room server in `server/`; Unity: safer friends' rooms; frie
 - A reload, or a phone that dropped the page, comes back into the same room and place, the host too; the others see HOST IS AWAY for up to 10 minutes.
 - Players with different versions that cannot drive together are told who must reload, with a RELOAD button.
 - The map and room scripts (Leaflet, PeerJS) come with the page: a home network without internet has them, and no CDN is used for scripts any more.
+- Fixed on the way, found with two browsers: a room hosted from a stage that was already loaded never told its guests which stage (older than today); the player rows
+  in TEAM stood still after a press on REMOVE.
 - The web build may load over plain http, which a home network without certificates needs. On an https page the browser still blocks that.
 - Tests: `ServerRoomTests`. Protocol: `server/PROTOCOL.md`.
 

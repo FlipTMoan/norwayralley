@@ -337,7 +337,7 @@ namespace Rally.Net
             if (k.Server) { AnswerKnock(k, true); return; }
             Knocks.Remove(k);
             if (PlayerCount >= MaxPlayers) { SayNo(id, "full"); return; }
-            Accept(k, Guid.NewGuid().ToString("N"));
+            Accept(k, BitConverter.ToString(PeerBridge.RandomBytes(16)).Replace("-", ""));
         }
 
         void Accept(Knock k, string pass)
@@ -415,7 +415,7 @@ namespace Rally.Net
             if (ctl) peer.HasCtl = true;   // a Unity guest announces its ctl channel: hello waits in the queue until it opens
             peer.Name = name; peer.Kind = kind ?? "porsche"; peer.Slot = slot; peer.LastHeard = now();
             PeerJoin?.Invoke(id, name);
-            Status?.Invoke($"{name} joined ({conns.Count} in the room).");
+            Status?.Invoke($"{name} joined ({PlayerCount} in the room).");
             var others = new List<object>();
             foreach (var kv in Peers)
                 if (kv.Key != id) others.Add(new Dictionary<string, object> { { "id", kv.Key }, { "name", kv.Value.Name }, { "kind", kv.Value.Kind }, { "slot", (double)kv.Value.Slot } });
@@ -474,7 +474,7 @@ namespace Rally.Net
                 BroadcastCtl(new Dictionary<string, object> { { "t", "leave" }, { "id", id } }, null);
                 Status?.Invoke(reason == "timeout" ? $"{name ?? "A player"} lost (no answer for {TimeoutMs / 1000:0} s)." : reason == "removed" ? $"{name ?? "A player"} was removed." : $"{name ?? "A player"} left.");
             }
-            else Status?.Invoke(reason == "timeout" ? "Lost the host; reconnecting…" : "The host left the room.");
+            else Status?.Invoke(reason == "timeout" ? "Lost the host; reconnecting…" : ViaServer ? "No line to the host." : "The host left the room.");
         }
 
         /* ---------------------------------------------------------------- *
@@ -886,6 +886,7 @@ namespace Rally.Net
         void ScheduleRejoin()
         {
             if (Closed || IsHost || (Code == null && !ViaServer)) return;
+            if (ViaServer && HostAway) { Status?.Invoke("The host is away, the room waits for up to ten minutes."); return; }   // called again at 'here'
             RejoinBackoffMs = RejoinBackoffMs <= 0 ? 1000 : Math.Min(RejoinBackoffMs * 2, RejoinMaxBackoffMs);
             rejoinAt = now() + RejoinBackoffMs;
             Status?.Invoke($"Reconnecting to {(Code != null ? "room " + Code : "the room")} in {RejoinBackoffMs / 1000:0} s…");

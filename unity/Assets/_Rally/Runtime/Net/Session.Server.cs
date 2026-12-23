@@ -192,7 +192,9 @@ namespace Rally.Net
                     bool away = m.Str("t") == "away";
                     if (id != hostId || IsHost) break;
                     HostAway = away;
-                    if (!away && !conns.Contains(hostId)) rejoinAt = now();   // it reloaded: call it again
+                    if (Peers.ContainsKey(HostKey)) break;   // the direct connection goes on
+                    if (away) { rejoinAt = double.PositiveInfinity; Status?.Invoke("The host is away, the room waits for up to ten minutes."); }
+                    else { RejoinBackoffMs = 0; rejoinAt = now(); }   // it reloaded: call it again
                     break;
                 }
                 case "knock":
@@ -245,6 +247,7 @@ namespace Rally.Net
                     Add(c);
                     if (c.Str("id") == host && !IsHost) HostAway = c.Get("away") is bool a && a;
                 }
+            if (members.TryGetValue(myId, out var me)) Name = me.Name;   // after a reload: what the others know us as
             if (IsHost && stageName.Length > 0) PeerBridge.RoomSend(Msg("set", ("stage", stageName)));
             KeepPlace();
         }

@@ -217,6 +217,8 @@ mergeInto(LibraryManager.library, {
     var v = UTF8ToString(valuePtr), k = UTF8ToString(keyPtr);
     try { if (v) window.sessionStorage.setItem(k, v); else window.sessionStorage.removeItem(k); } catch (e) {}
   },
+  /** Bytes nobody can guess, for room codes and passes (works on a plain http page too). */
+  RallyRandomBytes: function (ptr, n) { var b = new Uint8Array(n); crypto.getRandomValues(b); HEAPU8.set(b, ptr); },
   /** The page again with the newest files (index.html's rallyFresh). */
   RallyReloadFresh: function () { if (window.rallyReloadFresh) window.rallyReloadFresh(); else location.reload(); },
 });

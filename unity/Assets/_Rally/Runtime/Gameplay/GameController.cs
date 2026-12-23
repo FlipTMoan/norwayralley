@@ -2870,7 +2870,7 @@ namespace Rally.Gameplay
             LeaveRoomSky();   // GameController.RoomSky.cs
             session?.Close();
             mySlot = -1;
-            session = new Session(playerName, kindName);
+            session = new Session(playerName, kindName) { IsHost = host };   // before SendRoute below: a room hosted from a loaded stage keeps it for its guests
             session.Status += m => { Say(m, 5f); ShowRoom(m); RallyLog.Info("friends: " + m); };
             session.Error += m => Say(m, 6f);
             session.SlotAssigned += OnSlot;

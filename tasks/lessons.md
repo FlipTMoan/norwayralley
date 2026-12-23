@@ -2355,6 +2355,11 @@ remote source in its breaker; test each live service blocked (Chrome `--host-res
 - A script that waits 10 s for a lock, gives up and tries the other lock loses its place in the queue every time: 25 minutes without a turn. Rule: stand in both
   queues at once and let the first slot run (net1-runs/chain.sh).
 - Rows of a list that is built anew four times a second swallow clicks: the button pressed is gone at the release. Rule: do not rebuild while a pointer is down in it.
+- Tried with two real browsers, five faults showed that 1,850 tests had not: the stage was sent before the session knew it was the host (sent to nobody, silently);
+  a release that a button had captured never reached the handler on the root; `conn-open` came twice on the answering side; a random callsign changed over a
+  reload; the guest knocked at an empty house because `DropPeer("host")` removes another key than the connection was filed under. Rule: a room change is not done before two browsers have
+  hosted, joined, reloaded each side, removed, and lost the server. The script is short (net1-runs/two.py).
+- A comment said `Guid.NewGuid` takes the browser's strong random numbers. Counting the calls to `crypto.getRandomValues` said otherwise. Rule: a claim about security is measured or left out.
 
 ## 2026-12-23 — tunnels from NVDB
 - A registered portal point (NVDB 69) is not where the road goes into the ground: of 223 points 8 m or more inside an OSM tube, 132 were a tube that starts

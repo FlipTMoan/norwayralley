@@ -25,9 +25,9 @@ namespace Rally.Net
         {
             if (random01 == null)
             {
-                var dice = Guid.NewGuid().ToByteArray();   // the browser's strong random numbers (bytes 0-5: no version bits), 32 characters = 5 bits each
+                var dice = PeerBridge.RandomBytes(length);   // 32 characters = 5 bits each
                 int k = 0;
-                random01 = () => (dice[k++ % 6] & 31) / 32.0;
+                random01 = () => (dice[k++] & 31) / 32.0;
             }
             var sb = new StringBuilder(length);
             for (int i = 0; i < length; i++) sb.Append(CodeChars[(int)Math.Floor(random01() * CodeChars.Length)]);

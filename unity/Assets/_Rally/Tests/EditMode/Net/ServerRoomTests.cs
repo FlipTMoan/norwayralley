@@ -80,10 +80,11 @@ namespace Rally.Tests.Net
         public void AGuestComesInKeepsItsPlaceOverALostLineAndHearsWhyARoomEnds()
         {
             double now = 1000; var wire = new Wire();
-            var guest = new Session("REV-17", "mv6", wire, () => now);
+            var guest = new Session("NEW-99", "mv6", wire, () => now);   // a reload gave a new random callsign
             guest.OnServer(M("{'t':'waiting','hostAway':false}"));
             Assert.IsTrue(guest.Waiting);
             guest.OnServer(M(GuestIn));
+            Assert.AreEqual("REV-17", guest.Name);
             Assert.IsFalse(guest.IsHost); Assert.IsFalse(guest.Waiting); Assert.AreEqual(RoomState.Joining, TeamStatus.StateOf(guest), "until the host's car can be heard");
             StringAssert.Contains("CONNECTING", TeamStatus.Heading(guest));
             guest.OnBridgeEvent(Open("H")); guest.OnBridgeEvent(Open("H", "ctl"));
@@ -91,6 +92,15 @@ namespace Rally.Tests.Net
             guest.OnServer(M("{'t':'away','id':'H'}")); StringAssert.Contains("HOST IS AWAY", TeamStatus.Heading(guest));
             Assert.IsTrue(guest.Peers.ContainsKey("host"), "driving goes on"); Assert.IsEmpty(wire.Closed);
             guest.OnServer(M("{'t':'here','id':'H'}")); Assert.IsFalse(guest.HostAway);
+
+            // The host reloads: its connection ends, the server says away and here. No knocking at an empty house, and a call as soon as it is back.
+            var heardS = new List<string>(); guest.Status += heardS.Add;
+            guest.OnServer(M("{'t':'away','id':'H'}")); guest.OnBridgeEvent(new PeerEvent { Ev = "close", Id = "H", Label = "" });
+            now += 60000; guest.Tick(now); Assert.IsFalse(heardS.Any(x => x.Contains("Reconnecting")), string.Join(" ", heardS));
+            int calls = 0; Action<string> called = _ => calls++; PeerBridge.RoomCalled += called;
+            guest.OnServer(M("{'t':'here','id':'H'}")); guest.Tick(now); PeerBridge.RoomCalled -= called;
+            Assert.AreEqual(1, calls);
+            guest.OnBridgeEvent(Open("H")); Assert.AreEqual(RoomState.Guest, TeamStatus.StateOf(guest));
 
             // The line drops: we say who we are when it is back. Driving never stopped.
             guest.OnBridgeEvent(new PeerEvent { Ev = "server", Type = "lost", Label = "" });
