@@ -4,6 +4,11 @@ _Updated 2026-12-23 (Unity: five more cars: Lamborghini Aventador SVJ, Renault 5
 
 ## 2026-12-23 (evening) — Unity: Renault 5 Turbo, Audi Quattro S1, Ferrari Testarossa and Lancia Stratos in the garage
 
+Released: unity-web 2026-12-23 20:46 UTC (build 0522c75, with every section below down to the tunnel's name; rollback 35d17d4), live 20:48 UTC. Map
+data unchanged (manifest.bin md5 ad2f2e7e…). The site is about 882 MB of 1000 MB. Checked live on WebGL 2: the Aventador at Vangsmjøse and the Stratos at
+Eiksund, no console errors, no terrain asked from Kartverket. Central Oslo needs 2.3-2.8 GB of memory, as the version before it. Left out: the denser forest
+(slow at times on WebGPU). Not checked: a real phone, friends rooms, the look on WebGPU.
+
 - Owner: "make sure to include all cars in ~Downloads\cars simplify if seen necessary". Four more cars, all CC BY 4.0: Renault 5 Turbo by Cosmo,
   Audi Quattro S1 by TonyWony, Ferrari Testarossa by kekomag, Lancia Stratos HF by James Slater. The garage has 13 cars. The "1988 Ferrari Testarossa"
   in the folder is not used (non-commercial licence, part names of a commercial game), nor the unfinished Stratos.
@@ -28,8 +33,6 @@ _Updated 2026-12-23 (Unity: five more cars: Lamborghini Aventador SVJ, Renault 5
 - Tests: `GarageTests`, `EngineVoiceTests`, `TopSpeedTests`.
 
 ## 2026-12-23 (night) — Unity: 33 more birds typical of Norway
-
-Not released.
 
 - Owner: "Keep adding typical norwegian bird species...". The collection is 99 species now. On the coast guillemot, black guillemot, gannet, merganser, velvet scoter, shelduck, turnstone, and the winter
   shores' purple sandpipers; on lakes and rivers the dipper (the national bird), osprey, goosander, red-throated diver, tufted duck, wigeon, black-headed gull; on the fell rough-legged buzzard,
