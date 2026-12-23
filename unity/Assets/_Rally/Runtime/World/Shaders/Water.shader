@@ -161,11 +161,15 @@ Shader "Rally/Water"
                 return near > 0 ? lerp(sky, MirrorLand(bestT, bestH, p.y, light, ambient), near) : sky;
             }
 
+            // For the ice's snow: the hash of whole numbers that does not blow a rounding error up (with Hash21 the same corner came out
+            // differently from the two cells beside it on some drivers: snow patches with ruler-straight edges, 2026-12-23).
+            float HashCell(float2 c) { float3 q = frac(c.xyx * 0.1031); q += dot(q, q.yzx + 33.33); return frac((q.x + q.y) * q.z); }
+
             float ValueNoise(float2 p)
             {
                 float2 c = floor(p), f = frac(p);
                 f = f * f * (3 - 2 * f);
-                return lerp(lerp(Hash21(c), Hash21(c + float2(1, 0)), f.x), lerp(Hash21(c + float2(0, 1)), Hash21(c + 1), f.x), f.y);
+                return lerp(lerp(HashCell(c), HashCell(c + float2(1, 0)), f.x), lerp(HashCell(c + float2(0, 1)), HashCell(c + 1), f.x), f.y);
             }
 
             // A frozen lake: snow drifts with wind-swept streaks of bare blue-grey ice (more of them the less snow the season has

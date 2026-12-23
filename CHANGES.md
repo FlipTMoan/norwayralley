@@ -12,6 +12,7 @@ _Updated 2026-12-23 (Unity: sheep, lynx and red foxes, new looks for all mammals
   than before (round Oslo in the first days of December, at 1000 m in late October, inner Finnmark in early November). The first four weeks the ice
   is bare, dark and glossy; then snow settles on it over three weeks, with wind-swept streaks of ice as before. The tyres feel what is drawn
   (`LAKE ICE`, then `SNOW ON LAKE ICE`). The oceanic coast keeps its few weeks in February.
+- Streams are no longer drawn on through the lakes they feed (grey bands across the ice), and the snow patches have no ruler-straight edges.
 
 ## 2026-12-23 — Unity: no terrain from Kartverket while driving; the outer islands have their ground
 

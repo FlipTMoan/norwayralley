@@ -141,6 +141,7 @@ namespace Rally.World
             float size = key.SizeM;
             float2 lo = new float2(-TileMargin), hi = new float2(size + TileMargin);
             var pts = new List<float2>(64);
+            var still = new List<WaterBodies.Lake>();   // every lake outline that reaches the tile, also those a neighbour builds: no stream drawn through them
             foreach (var area in features.Areas)
             {
                 if (!area.IsWater || area.Rings == null || area.Rings.Count == 0 || area.Rings[0].Count < 3) continue;
@@ -151,6 +152,12 @@ namespace Rally.World
                 if (ring.Count < 3) continue;
                 float area2 = Geometry2D.SignedArea2(ring);
                 if (math.abs(area2) < MinLakeArea) continue;
+                if (!Flowing(area) && !area.Sloped)
+                {
+                    var o = new WaterBodies.Lake { Ring = ring, Min = new float2(float.MaxValue), Max = new float2(float.MinValue) };
+                    foreach (var p in ring) { o.Min = math.min(o.Min, p); o.Max = math.max(o.Max, p); }
+                    if (o.Max.x > lo.x && o.Min.x < hi.x && o.Max.y > lo.y && o.Min.y < hi.y) still.Add(o);
+                }
                 // A river area down a valley (baked rally:sloped, or no flat level fits here): its own sloped surface, not a 9 m
                 // centre line (Gudbrandsdalslågen at Øyer was a thin stream in a 150 m bed, 2026-12-15).
                 if (area.Sloped || float.IsNaN(area.Level) && Flowing(area) && RunsDownhill(ring, origin, ground)) { AddSloped(bodies, area, ring, size, origin, ground, levels); continue; }
@@ -180,7 +187,8 @@ namespace Rally.World
                 foreach (var clipped in ClipPolyline(pts, lo, hi))
                     foreach (var cut in CutUnderRoads(clipped, half, origin, roads))
                         foreach (var piece in OutsideFlowing(Resample(cut, RiverStep), bodies.Lakes))
-                            bodies.Rivers.Add(new WaterBodies.River { Points = piece, Half = half, Depth = math.min(0.7f, math.max(0.2f, half * 0.12f)) });
+                            foreach (var open in OutsideLakes(piece, still))
+                                bodies.Rivers.Add(new WaterBodies.River { Points = open, Half = half, Depth = math.min(0.7f, math.max(0.2f, half * 0.12f)) });
             }
             KeepUnderRoads(bodies, roads);
             return bodies;
@@ -356,6 +364,32 @@ namespace Rally.World
                 if (wet) { cur = null; continue; }
                 if (cur == null) { cur = new List<float2>(); o.Add(cur); }
                 cur.Add(p);
+            }
+            o.RemoveAll(r => r.Count < 2);
+            return o;
+        }
+
+        /// <summary>
+        /// The runs of a centre line outside every lake, each with its first point inside (the ribbon ends under the lake's water). OSM draws a
+        /// stream on through the lakes it feeds; on the ice those lines lay as grey bands across the lake (2026-12-23).
+        /// </summary>
+        public static List<List<float2>> OutsideLakes(List<float2> pts, List<WaterBodies.Lake> lakes)
+        {
+            var o = new List<List<float2>>();
+            List<float2> cur = null;
+            bool wasIn = false;
+            for (int i = 0; i < pts.Count; i++)
+            {
+                bool inside = false;
+                foreach (var lake in lakes)
+                    if (math.all(pts[i] >= lake.Min) && math.all(pts[i] <= lake.Max) && lake.Contains(pts[i])) { inside = true; break; }
+                if (!inside)
+                {
+                    if (cur == null) { cur = new List<float2>(); o.Add(cur); if (wasIn) cur.Add(pts[i - 1]); }
+                    cur.Add(pts[i]);
+                }
+                else if (cur != null) { cur.Add(pts[i]); cur = null; }
+                wasIn = inside;
             }
             o.RemoveAll(r => r.Count < 2);
             return o;

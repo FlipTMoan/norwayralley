@@ -34,6 +34,19 @@ namespace Rally.Tests.World
         static Utm33 At(double x, double y) => new Utm33(100 * S + x, 3000 * S + y);
 
         [Test]
+        public void AStreamStopsAtTheShoreAndGoesOnBehindTheLake()
+        {
+            var lake = new WaterBodies.Lake { Ring = new List<float2> { new float2(100, 0), new float2(200, 0), new float2(200, 100), new float2(100, 100) }, Min = new float2(100, 0), Max = new float2(200, 100) };
+            var line = new List<float2>();
+            for (int x = 0; x <= 300; x += 6) line.Add(new float2(x + 1, 50));
+            var parts = Water.OutsideLakes(line, new List<WaterBodies.Lake> { lake });
+            Assert.AreEqual(2, parts.Count);
+            Assert.AreEqual(103f, parts[0][parts[0].Count - 1].x, 6f, "one step into the water");
+            Assert.AreEqual(199f, parts[1][0].x, 6f);
+            Assert.AreEqual(1, Water.OutsideLakes(line, new List<WaterBodies.Lake>()).Count, "no lake: one line");
+        }
+
+        [Test]
         public void OnlyStillLakesAboveTheSeaFreeze()
         {
             var near = new List<WaterBodies> { Build(Square(1, 300f)) };
