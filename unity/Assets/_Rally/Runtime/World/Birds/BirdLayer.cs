@@ -77,6 +77,8 @@ namespace Rally.World
         public const int MaxDrawn = 160, NearMaxDrawn = 70;
         /// <summary>Models (species × pose) kept in memory at most: the ones longest out of sight go first and are built again when needed.</summary>
         public const int MaxMeshes = 64;
+        /// <summary>Building new models stops for the frame after this long (ms); the rest follow in the next frames, so a new place is no hitch.</summary>
+        public const double BuildMs = 0.7;
 
         struct Member
         {
@@ -121,6 +123,7 @@ namespace Rally.World
         readonly Mesh[] meshes = new Mesh[BirdRules.SpeciesCount * BirdMesh.Poses];
         readonly int[] meshUsed = new int[BirdRules.SpeciesCount * BirdMesh.Poses];
         int meshCount, drawCount;
+        double buildMs;
         readonly List<Matrix4x4>[] batches = new List<Matrix4x4>[BirdRules.SpeciesCount * BirdMesh.Poses];
         static int2[] offsets;
         DateTime date; bool dateSet;
@@ -169,6 +172,8 @@ namespace Rally.World
         static long CellOf(double v, float size) => (long)math.floor(v / size);
 
         public int CellCount => cells.Count;
+        /// <summary>Models (species × pose) in memory now.</summary>
+        public int ModelCount => meshCount;
 
         /// <summary>The scene's local date: a new day plans every cell again (the day is in the seeds).</summary>
         public void SetDate(DateTime local)
@@ -364,7 +369,7 @@ namespace Rally.World
 
         static float Scatter(BirdSpecies s) => s switch
         {
-            BirdSpecies.Pigeon => 4f, BirdSpecies.Gull or BirdSpecies.CommonGull or BirdSpecies.GreatBlackBackedGull or BirdSpecies.BlackHeadedGull => 5f,
+            BirdSpecies.Pigeon => 4f, _ when BirdRules.IsGull(s) => 5f, BirdSpecies.CommonScoter => 8f, BirdSpecies.Rook or BirdSpecies.Razorbill or BirdSpecies.Shag or BirdSpecies.Teal => 5f, BirdSpecies.Dunlin => 3f,
             BirdSpecies.BarnacleGoose or BirdSpecies.VelvetScoter => 8f, BirdSpecies.CanadaGoose or BirdSpecies.Guillemot or BirdSpecies.TuftedDuck or BirdSpecies.Wigeon or BirdSpecies.Merganser or BirdSpecies.Goosander or BirdSpecies.MuteSwan => 5f,
             BirdSpecies.PurpleSandpiper => 2.5f, BirdSpecies.HoodedCrow => 3f,
             BirdSpecies.Raven or BirdSpecies.Goldeneye or BirdSpecies.Curlew or BirdSpecies.WoodPigeon or BirdSpecies.MeadowPipit => 4f, BirdSpecies.SnowBunting or BirdSpecies.Jackdaw or BirdSpecies.Brambling or BirdSpecies.Starling or BirdSpecies.Puffin => 5f,
@@ -376,7 +381,10 @@ namespace Rally.World
         {
             BirdSpecies.Swallow => (15f, 40f, 2f, 8f, 12f),   // low, fast and tight over the fields and the water
             BirdSpecies.PinkFootedGoose => (250f, 450f, 60f, 130f, 17f),
-            BirdSpecies.ArcticTern => (15f, 40f, 5f, 11f, 6f),
+            BirdSpecies.ArcticTern or BirdSpecies.CommonTern => (15f, 40f, 5f, 11f, 6f),
+            BirdSpecies.Razorbill => (70f, 160f, 5f, 9f, 17f),
+            BirdSpecies.Rook => (30f, 80f, 12f, 30f, 11f),
+            BirdSpecies.Sparrowhawk => (40f, 90f, 10f, 35f, 11f),
             BirdSpecies.Puffin => (70f, 160f, 5f, 9f, 17f),
             BirdSpecies.Kittiwake => (30f, 90f, 8f, 25f, 10f),
             BirdSpecies.Swift => (35f, 80f, 12f, 30f, 17f),
@@ -421,6 +429,7 @@ namespace Rally.World
                         float y = world.Natural(at);
                         if (float.IsNaN(y) || world.Wet(at) || world.InHouse(at, 5f)) continue;   // over open ground
                         grp.AnchorY = y; grp.LoopR = 40f; grp.LoopH = r.Range(12f, 25f);
+                        if (g.Species == BirdSpecies.Skylark) { grp.LoopR = 12f; grp.LoopH += 14f; }   // sings high over its field
                         break;
                     }
                     case BirdMode.Flying:
@@ -449,6 +458,12 @@ namespace Rally.World
                             float ang = r.Range(0f, 2f * math.PI);
                             float out_ = crown * r.Range(0.6f, 0.95f), up = 0f;
                             if (BirdRules.OnTheCrown(g.Species)) { up = r.NextFloat(); out_ = OnCrown(g.Species, crown, th, ref up); }
+                            if (BirdRules.OnTrunk(g.Species))
+                            {
+                                out_ = 0.016f * th;   // the bark at that height
+                                grp.M[i] = new Member { Pos = trunk + out_ * new double2(math.sin(ang), math.cos(ang)), Y = gy + th * math.lerp(0.1f, 0.35f, up), Yaw = ang + math.PI, Phase = r.Range(0f, 100f), FlushT = -1f };
+                                continue;
+                            }
                             grp.M[i] = new Member
                             {
                                 Pos = trunk + out_ * new double2(math.sin(ang), math.cos(ang)), Y = gy + th * (up > 0f ? up : r.Range(0.45f, 0.85f)),
@@ -507,7 +522,7 @@ namespace Rally.World
         }
 
         /// <summary>How far a cloud's birds are from the flock's middle (m): starlings close, terns well apart.</summary>
-        static float Spread(BirdSpecies s, int count) => (s == BirdSpecies.Starling || s == BirdSpecies.Waxwing || s == BirdSpecies.Siskin || s == BirdSpecies.Redpoll || s == BirdSpecies.Brambling || s == BirdSpecies.Crossbill ? 1.1f : s == BirdSpecies.ArcticTern ? 5f : 3f) * math.pow(count, 1f / 3f);
+        static float Spread(BirdSpecies s, int count) => (s == BirdSpecies.Starling || s == BirdSpecies.Waxwing || s == BirdSpecies.Siskin || s == BirdSpecies.Redpoll || s == BirdSpecies.Brambling || s == BirdSpecies.Crossbill ? 1.1f : BirdRules.Tern(s) ? 5f : 3f) * math.pow(count, 1f / 3f);
 
         /// <summary>
         /// Lifts a flying group's loop over everything it crosses: roofs (every house on the ring), ground and bridge decks (a height every
@@ -652,12 +667,12 @@ namespace Rally.World
             {
                 BirdSpecies.Pigeon => (15f, 30f, 4f, 3f),
                 BirdSpecies.Sparrow => (8f, 16f, 2.5f, 1.6f),
-                BirdSpecies.Gull or BirdSpecies.CommonGull or BirdSpecies.GreatBlackBackedGull or BirdSpecies.BlackHeadedGull => (30f, 60f, 10f, 4f),
+                _ when BirdRules.IsGull(sp) => (30f, 60f, 10f, 4f),
                 BirdSpecies.MeadowPipit or BirdSpecies.Robin or BirdSpecies.Dunnock or BirdSpecies.Wren or BirdSpecies.Bluethroat or BirdSpecies.Wheatear or BirdSpecies.Redstart
-                    or BirdSpecies.Yellowhammer or BirdSpecies.Greenfinch or BirdSpecies.Brambling => (10f, 25f, 2.5f, 1.8f),
-                BirdSpecies.CommonSandpiper or BirdSpecies.Dipper or BirdSpecies.PurpleSandpiper or BirdSpecies.Turnstone => (20f, 50f, 0.8f, 3f),   // low over the edge on stiff wings
+                    or BirdSpecies.Yellowhammer or BirdSpecies.Greenfinch or BirdSpecies.Brambling or BirdSpecies.LaplandBunting or BirdSpecies.Skylark => (10f, 25f, 2.5f, 1.8f),
+                BirdSpecies.CommonSandpiper or BirdSpecies.Dipper or BirdSpecies.PurpleSandpiper or BirdSpecies.Turnstone or BirdSpecies.Dunlin => (20f, 50f, 0.8f, 3f),   // low over the edge on stiff wings
                 BirdSpecies.GreylagGoose or BirdSpecies.GreyHeron or BirdSpecies.Crane or BirdSpecies.PinkFootedGoose or BirdSpecies.Raven or BirdSpecies.Curlew or BirdSpecies.CanadaGoose or BirdSpecies.BarnacleGoose or BirdSpecies.Shelduck => (60f, 120f, 12f, 6f),   // slow, heavy wing beats away
-                BirdSpecies.BlackGrouse or BirdSpecies.Capercaillie or BirdSpecies.Ptarmigan or BirdSpecies.PtarmiganWhite => (40f, 90f, 5f, 3.5f),   // a low whirring burst
+                _ when BirdRules.Grouse(sp) => (40f, 90f, 5f, 3.5f),   // a low whirring burst
                 _ => (30f, 60f, 8f, 4f),
             };
             m.Dur = dur * r.Range(0.85f, 1.15f); m.Lift = lift * r.Range(0.8f, 1.2f);
@@ -680,10 +695,13 @@ namespace Rally.World
 
         static int Slot(BirdSpecies s, BirdPose p) => (int)s * BirdMesh.Poses + (int)p;
 
+        /// <summary>A slot's model, built when it is first needed; null when this frame has built enough (<see cref="BuildMs"/>).</summary>
         Mesh MeshOf(int slot)
         {
             meshUsed[slot] = drawCount;
             if (meshes[slot] != null) return meshes[slot];
+            if (buildMs >= BuildMs) return null;
+            long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
             if (meshCount >= MaxMeshes)
             {
                 int old = -1;
@@ -691,7 +709,9 @@ namespace Rally.World
                 if (meshUsed[old] < drawCount - 1) { RallyObjects.Destroy(meshes[old]); meshes[old] = null; meshCount--; }   // not one of this frame's or the last's
             }
             meshCount++;
-            return meshes[slot] = BirdMesh.Build((BirdSpecies)(slot / BirdMesh.Poses), (BirdPose)(slot % BirdMesh.Poses));
+            meshes[slot] = BirdMesh.Build((BirdSpecies)(slot / BirdMesh.Poses), (BirdPose)(slot % BirdMesh.Poses));
+            buildMs += (System.Diagnostics.Stopwatch.GetTimestamp() - t0) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
+            return meshes[slot];
         }
 
         static BirdPose FlapPose(BirdSpecies s, float t, float phase, bool glides)
@@ -740,9 +760,11 @@ namespace Rally.World
                         if (PoseMember(g, ref g.M[k], t, out var pos, out var rot, out var pose)
                             && math.distancesq(pos.xz, cameraWorld.xz) <= reach * reach)
                         {
-                            // a phone draws the common gull as a small herring gull: no draw calls of its own
-                            bool shrink = Near && sp == BirdSpecies.CommonGull;
-                            Add(shrink ? BirdSpecies.Gull : BirdRules.ModelOf(sp, k, g.G.Seed, date), pose, pos, rot, shrink ? 0.75f : 1f); n++;
+                            // a phone draws the common gull as a small herring gull and the lesser black-backed as a small great one: no draw calls of their own
+                            var model = BirdRules.ModelOf(sp, k, g.G.Seed, date); float scale = 1f;
+                            if (Near && sp == BirdSpecies.CommonGull) { model = BirdSpecies.Gull; scale = 0.75f; }
+                            else if (Near && sp == BirdSpecies.LesserBlackBackedGull) { model = BirdSpecies.GreatBlackBackedGull; scale = 0.8f; }
+                            Add(model, pose, pos, rot, scale); n++;
                         }
                     }
                 }
@@ -777,13 +799,14 @@ namespace Rally.World
                 worldBounds = new Bounds(cameraWorld, Vector3.one * 3000f),
                 lightProbeUsage = LightProbeUsage.Off, reflectionProbeUsage = ReflectionProbeUsage.Off,
             };
-            drawCount++;
+            drawCount++; buildMs = 0;
             for (int s = 0; s < batches.Length; s++)
             {
                 int count = batches[s].Count;
                 if (count == 0) continue;
-                Graphics.RenderMeshInstanced(rp, MeshOf(s), 0, batches[s], count);
                 BatchesLast++;
+                var mesh = MeshOf(s);
+                if (mesh != null) Graphics.RenderMeshInstanced(rp, mesh, 0, batches[s], count);
             }
         }
 
@@ -861,11 +884,18 @@ namespace Rally.World
                 }
                 case BirdMode.Water:
                     pos = FloatingOrigin.ToWorld(new Utm33(m.Pos.x, m.Pos.y), m.Y - BirdRules.Length(sp) * BirdRules.Draught(sp) + 0.03f * math.sin(1.3f * t + m.Phase));
-                    rot = quaternion.RotateY(m.Yaw + 0.3f * math.sin(0.07f * t + m.Phase));
+                    rot = quaternion.RotateY(sp == BirdSpecies.RedNeckedPhalarope ? m.Yaw + 2.5f * t : m.Yaw + 0.3f * math.sin(0.07f * t + m.Phase));   // a phalarope spins to stir up its food
                     if (BirdRules.Wades(sp)) pose = BirdPose.Afloat;
                     return true;
                 case BirdMode.Perched:
                 {
+                    if (BirdRules.OnTrunk(sp))   // breast to the bark, up the trunk in short hops
+                    {
+                        float at = t * 0.12f + m.Phase, up = 0.35f * (math.floor(8f * math.frac(at)) / 8f - 0.5f);
+                        pos = FloatingOrigin.ToWorld(new Utm33(m.Pos.x, m.Pos.y), m.Y + up);
+                        rot = math.mul(quaternion.RotateY(m.Yaw), quaternion.RotateX(-math.radians(72f)));
+                        return true;
+                    }
                     float look = math.floor(t * 0.7f + m.Phase);   // the head turns in jerks: a new heading every ~1.4 s
                     rot = quaternion.RotateY(m.Yaw + 0.8f * (BirdRules.Unit(BirdRules.Hash((ulong)look, g.G.Seed)) - 0.5f));
                     pos = FloatingOrigin.ToWorld(new Utm33(m.Pos.x, m.Pos.y), m.Y);
@@ -895,7 +925,7 @@ namespace Rally.World
             float a = 6.283f * math.frac(i * 0.618f), b = 6.283f * math.frac(i * 0.755f), c = 6.283f * math.frac(i * 0.57f);
             float w = sp == BirdSpecies.Starling || sp == BirdSpecies.Waxwing ? 0.5f : 0.35f;
             y = g.AnchorY + g.LoopH + 0.5f * spread * math.sin(w * 1.3f * t + c) + 0.25f * m.Lift;
-            if (sp == BirdSpecies.ArcticTern)
+            if (BirdRules.Tern(sp))
             {
                 float dive = math.frac(t / 9f + i * 0.37f);
                 if (dive < 0.2f) y = math.lerp(y, g.AnchorY + 0.4f, math.sin(math.PI * dive / 0.2f));

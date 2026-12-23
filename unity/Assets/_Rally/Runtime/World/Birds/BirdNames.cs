@@ -116,6 +116,25 @@ namespace Rally.World
             BirdSpecies.CommonBuzzard => ("musvåk", "common buzzard"),
             BirdSpecies.Cuckoo => ("gjøk", "cuckoo"),
             BirdSpecies.Redshank => ("rødstilk", "redshank"),
+            // 51 more
+            BirdSpecies.Razorbill => ("alke", "razorbill"),
+            BirdSpecies.Shag => ("toppskarv", "European shag"),
+            BirdSpecies.CommonScoter => ("svartand", "common scoter"),
+            BirdSpecies.Teal => ("krikkand", "teal"),
+            BirdSpecies.CommonTern => ("makrellterne", "common tern"),
+            BirdSpecies.LesserBlackBackedGull => ("sildemåke", "lesser black-backed gull"),
+            BirdSpecies.RockPtarmigan => ("fjellrype", "rock ptarmigan"),
+            BirdSpecies.HazelGrouse => ("jerpe", "hazel grouse"),
+            BirdSpecies.Dunlin => ("myrsnipe", "dunlin"),
+            BirdSpecies.CollaredDove => ("tyrkerdue", "collared dove"),
+            BirdSpecies.Rook => ("kornkråke", "rook"),
+            BirdSpecies.Sparrowhawk => ("spurvehauk", "sparrowhawk"),
+            BirdSpecies.TawnyOwl => ("kattugle", "tawny owl"),
+            BirdSpecies.Treecreeper => ("trekryper", "treecreeper"),
+            BirdSpecies.Nutcracker => ("nøttekråke", "nutcracker"),
+            BirdSpecies.LaplandBunting => ("lappspurv", "Lapland bunting"),
+            BirdSpecies.RedNeckedPhalarope => ("svømmesnipe", "red-necked phalarope"),
+            BirdSpecies.Skylark => ("sanglerke", "skylark"),
             _ => (null, null),   // BirdTests.EverySpeciesHasItsOwnNames
         };
     }

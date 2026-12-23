@@ -29,6 +29,9 @@ namespace Rally.World
         Guillemot, BlackGuillemot, Gannet, PurpleSandpiper, Turnstone, Merganser, VelvetScoter, Shelduck, BarnacleGoose, CanadaGoose, MuteSwan, Dipper,
         Osprey, Goosander, RedThroatedDiver, TuftedDuck, Wigeon, BlackHeadedGull, RingOuzel, RoughLeggedBuzzard, LongTailedSkua, Dotterel, BlackWoodpecker, SpottedWoodpecker,
         Crossbill, SiberianJay, Jay, Goshawk, HawkOwl, Nuthatch, CommonBuzzard, Cuckoo, Redshank,
+        // owner 2026-12-23: "If the birds are not too resource hungry make 50 more species", "Make it 150 species" (tasks/plan_20261223_more_birds.md); shares again
+        Razorbill, Shag, CommonScoter, Teal, CommonTern, LesserBlackBackedGull, RockPtarmigan, HazelGrouse, Dunlin, CollaredDove, Rook, Sparrowhawk, TawnyOwl,
+        Treecreeper, Nutcracker, LaplandBunting, RedNeckedPhalarope, Skylark,
     }
 
     /// <summary>What a group does: on the ground (pecking, flushed by the car), perched in a tree, on the water, looping in the air, soaring high.</summary>
@@ -100,7 +103,7 @@ namespace Rally.World
     /// </summary>
     public static class BirdRules
     {
-        public const int SpeciesCount = 102;
+        public const int SpeciesCount = 120;
         /// <summary>Planning cell (m) and its area (km²); eagle cell (m) and slot (s).</summary>
         public const float Cell = 128f, CellKm2 = Cell * Cell * 1e-6f, EagleCell = 2048f, EagleSlot = 1800f;
         /// <summary>"No sea found" distance (m).</summary>
@@ -138,6 +141,7 @@ namespace Rally.World
             BirdSpecies.RingOuzel => 0.25f, BirdSpecies.RoughLeggedBuzzard => 0.57f, BirdSpecies.LongTailedSkua => 0.5f, BirdSpecies.Dotterel => 0.215f, BirdSpecies.BlackWoodpecker => 0.48f, BirdSpecies.SpottedWoodpecker => 0.24f,
             BirdSpecies.Crossbill => 0.165f, BirdSpecies.SiberianJay => 0.29f, BirdSpecies.Jay => 0.34f, BirdSpecies.Goshawk => 0.58f, BirdSpecies.HawkOwl => 0.38f, BirdSpecies.Nuthatch => 0.14f,
             BirdSpecies.CommonBuzzard => 0.54f, BirdSpecies.Cuckoo => 0.34f, BirdSpecies.Redshank => 0.28f,
+            BirdSpecies.Razorbill => 0.39f, BirdSpecies.Shag => 0.72f, BirdSpecies.CommonScoter => 0.49f, BirdSpecies.Teal => 0.36f, BirdSpecies.CommonTern => 0.34f, BirdSpecies.LesserBlackBackedGull => 0.54f, BirdSpecies.RockPtarmigan => 0.35f, BirdSpecies.HazelGrouse => 0.36f, BirdSpecies.Dunlin => 0.19f, BirdSpecies.CollaredDove => 0.32f, BirdSpecies.Rook => 0.45f, BirdSpecies.Sparrowhawk => 0.35f, BirdSpecies.TawnyOwl => 0.38f, BirdSpecies.Treecreeper => 0.125f, BirdSpecies.Nutcracker => 0.33f, BirdSpecies.LaplandBunting => 0.155f, BirdSpecies.RedNeckedPhalarope => 0.18f, BirdSpecies.Skylark => 0.175f,
             _ => 0.6f,
         };
         public static float Span(BirdSpecies s) => s switch
@@ -163,6 +167,7 @@ namespace Rally.World
             BirdSpecies.RingOuzel => 0.4f, BirdSpecies.RoughLeggedBuzzard => 1.38f, BirdSpecies.LongTailedSkua => 1.1f, BirdSpecies.Dotterel => 0.6f, BirdSpecies.BlackWoodpecker => 0.7f, BirdSpecies.SpottedWoodpecker => 0.38f,
             BirdSpecies.Crossbill => 0.29f, BirdSpecies.SiberianJay => 0.43f, BirdSpecies.Jay => 0.55f, BirdSpecies.Goshawk => 1.1f, BirdSpecies.HawkOwl => 0.76f, BirdSpecies.Nuthatch => 0.25f,
             BirdSpecies.CommonBuzzard => 1.24f, BirdSpecies.Cuckoo => 0.58f, BirdSpecies.Redshank => 0.62f,
+            BirdSpecies.Razorbill => 0.66f, BirdSpecies.Shag => 1.0f, BirdSpecies.CommonScoter => 0.84f, BirdSpecies.Teal => 0.6f, BirdSpecies.CommonTern => 0.8f, BirdSpecies.LesserBlackBackedGull => 1.3f, BirdSpecies.RockPtarmigan => 0.57f, BirdSpecies.HazelGrouse => 0.51f, BirdSpecies.Dunlin => 0.4f, BirdSpecies.CollaredDove => 0.51f, BirdSpecies.Rook => 0.9f, BirdSpecies.Sparrowhawk => 0.68f, BirdSpecies.TawnyOwl => 0.99f, BirdSpecies.Treecreeper => 0.19f, BirdSpecies.Nutcracker => 0.53f, BirdSpecies.LaplandBunting => 0.27f, BirdSpecies.RedNeckedPhalarope => 0.36f, BirdSpecies.Skylark => 0.33f,
             _ => 0.95f,
         };
         /// <summary>Wing beats per second in flapping flight.</summary>
@@ -185,6 +190,7 @@ namespace Rally.World
             BirdSpecies.RingOuzel => 9f, BirdSpecies.RoughLeggedBuzzard => 2.8f, BirdSpecies.LongTailedSkua => 3.2f, BirdSpecies.Dotterel => 6f, BirdSpecies.BlackWoodpecker => 4f, BirdSpecies.SpottedWoodpecker => 7f,
             BirdSpecies.Crossbill => 12f, BirdSpecies.SiberianJay => 5f, BirdSpecies.Jay => 4.5f, BirdSpecies.Goshawk => 3.4f, BirdSpecies.HawkOwl => 4f, BirdSpecies.Nuthatch => 12f,
             BirdSpecies.CommonBuzzard => 2.8f, BirdSpecies.Cuckoo => 4f, BirdSpecies.Redshank => 6f,
+            BirdSpecies.Razorbill => 9f, BirdSpecies.Shag => 4f, BirdSpecies.CommonScoter => 7f, BirdSpecies.Teal => 9f, BirdSpecies.CommonTern => 3.2f, BirdSpecies.LesserBlackBackedGull => 2.7f, BirdSpecies.RockPtarmigan => 9f, BirdSpecies.HazelGrouse => 10f, BirdSpecies.Dunlin => 9f, BirdSpecies.CollaredDove => 5.5f, BirdSpecies.Rook => 3.6f, BirdSpecies.Sparrowhawk => 5f, BirdSpecies.TawnyOwl => 3f, BirdSpecies.Treecreeper => 13f, BirdSpecies.Nutcracker => 4.5f, BirdSpecies.LaplandBunting => 12f, BirdSpecies.RedNeckedPhalarope => 9f, BirdSpecies.Skylark => 9f,
             _ when Common(s) => 13f, _ => 1.8f,
         };
         /// <summary>Distance (m) at which a group on the ground takes off from the car (0: never).</summary>
@@ -200,6 +206,7 @@ namespace Rally.World
             BirdSpecies.Blackbird or BirdSpecies.SongThrush or BirdSpecies.Wheatear => 12f, BirdSpecies.HouseMartin => 0f,
             BirdSpecies.PurpleSandpiper => 15f, BirdSpecies.Turnstone => 18f, BirdSpecies.Shelduck => 45f, BirdSpecies.BarnacleGoose => 45f, BirdSpecies.CanadaGoose => 40f, BirdSpecies.Dipper => 18f,
             BirdSpecies.BlackHeadedGull => 22f, BirdSpecies.RingOuzel => 25f, BirdSpecies.LongTailedSkua => 40f, BirdSpecies.Dotterel => 12f, BirdSpecies.Jay => 25f, BirdSpecies.Redshank => 40f,
+            BirdSpecies.LesserBlackBackedGull => 28f, BirdSpecies.RockPtarmigan => 8f, BirdSpecies.HazelGrouse => 15f, BirdSpecies.Dunlin => 15f, BirdSpecies.CollaredDove => 12f, BirdSpecies.Rook => 30f, BirdSpecies.Nutcracker => 25f, BirdSpecies.LaplandBunting => 10f, BirdSpecies.Skylark => 12f,
             _ when Common(s) => 8f,
             _ => 0f,   // ducks, divers, swans and cormorants paddle on, swallows, swifts and terns fly
         };
@@ -223,6 +230,7 @@ namespace Rally.World
             BirdSpecies.RingOuzel => 110f, BirdSpecies.RoughLeggedBuzzard => 700f, BirdSpecies.LongTailedSkua => 350f, BirdSpecies.Dotterel => 110f, BirdSpecies.BlackWoodpecker => 220f, BirdSpecies.SpottedWoodpecker => 120f,
             BirdSpecies.Crossbill => 90f, BirdSpecies.SiberianJay => 140f, BirdSpecies.Jay => 180f, BirdSpecies.Goshawk => 450f, BirdSpecies.HawkOwl => 250f, BirdSpecies.Nuthatch => 70f,
             BirdSpecies.CommonBuzzard => 650f, BirdSpecies.Cuckoo => 220f, BirdSpecies.Redshank => 180f,
+            BirdSpecies.Razorbill => 240f, BirdSpecies.Shag => 320f, BirdSpecies.CommonScoter => 280f, BirdSpecies.Teal => 220f, BirdSpecies.CommonTern => 240f, BirdSpecies.LesserBlackBackedGull => 360f, BirdSpecies.RockPtarmigan => 120f, BirdSpecies.HazelGrouse => 110f, BirdSpecies.Dunlin => 100f, BirdSpecies.CollaredDove => 160f, BirdSpecies.Rook => 250f, BirdSpecies.Sparrowhawk => 300f, BirdSpecies.TawnyOwl => 150f, BirdSpecies.Treecreeper => 60f, BirdSpecies.Nutcracker => 170f, BirdSpecies.LaplandBunting => 80f, BirdSpecies.RedNeckedPhalarope => 100f, BirdSpecies.Skylark => 130f,
             _ when Common(s) => 70f,
             _ => 1200f,
         };
@@ -231,43 +239,58 @@ namespace Rally.World
             || s == BirdSpecies.Wagtail || s == BirdSpecies.Swallow || s == BirdSpecies.Bullfinch || s == BirdSpecies.Waxwing || s == BirdSpecies.SnowBunting
             || s == BirdSpecies.Starling || s == BirdSpecies.Redwing || s == BirdSpecies.Swift
             || (Common(s) && !IsGull(s) && s != BirdSpecies.WoodPigeon && s != BirdSpecies.CommonSandpiper && s != BirdSpecies.Jackdaw)
-            || s == BirdSpecies.Dipper || s == BirdSpecies.RingOuzel || s == BirdSpecies.Crossbill || s == BirdSpecies.Nuthatch || s == BirdSpecies.SpottedWoodpecker;
+            || s == BirdSpecies.Dipper || s == BirdSpecies.RingOuzel || s == BirdSpecies.Crossbill || s == BirdSpecies.Nuthatch || s == BirdSpecies.SpottedWoodpecker
+            || s == BirdSpecies.Treecreeper || s == BirdSpecies.LaplandBunting || s == BirdSpecies.Skylark;
         /// <summary>The 25 common birds of 2026-12-23 (evening): planned as shares of the older species' groups (<see cref="Share"/>).</summary>
         public static bool Common(BirdSpecies s) => s >= BirdSpecies.WillowWarbler && s <= BirdSpecies.GreatBlackBackedGull;
         /// <summary>Birds that share the groups of others: the common ones and the typical ones after them.</summary>
         public static bool Shares(BirdSpecies s) => s >= BirdSpecies.WillowWarbler;
         /// <summary>The gulls but the kittiwake: herring (Gull), common, great black-backed and black-headed gull.</summary>
-        public static bool IsGull(BirdSpecies s) => s == BirdSpecies.Gull || s == BirdSpecies.CommonGull || s == BirdSpecies.GreatBlackBackedGull || s == BirdSpecies.BlackHeadedGull;
+        public static bool IsGull(BirdSpecies s) => s == BirdSpecies.Gull || s == BirdSpecies.CommonGull || s == BirdSpecies.GreatBlackBackedGull || s == BirdSpecies.BlackHeadedGull
+            || s == BirdSpecies.LesserBlackBackedGull;
         public static bool Eagle(BirdSpecies s) => s == BirdSpecies.GoldenEagle || s == BirdSpecies.WhiteTailedEagle;
         /// <summary>Birds of prey: up only with the sun (thermals, hunting by sight).</summary>
-        public static bool Raptor(BirdSpecies s) => Eagle(s) || s == BirdSpecies.Kestrel || s == BirdSpecies.Osprey || s == BirdSpecies.Goshawk || s == BirdSpecies.CommonBuzzard || s == BirdSpecies.RoughLeggedBuzzard;
-        public static bool Duck(BirdSpecies s) => s == BirdSpecies.Merganser || s == BirdSpecies.Goosander || s == BirdSpecies.VelvetScoter || s == BirdSpecies.TuftedDuck || s == BirdSpecies.Wigeon || s == BirdSpecies.Mallard || s == BirdSpecies.Eider || s == BirdSpecies.LongTailedDuck || s == BirdSpecies.Goldeneye;
+        public static bool Raptor(BirdSpecies s) => Eagle(s) || s == BirdSpecies.Kestrel || s == BirdSpecies.Osprey || s == BirdSpecies.Goshawk || s == BirdSpecies.CommonBuzzard || s == BirdSpecies.RoughLeggedBuzzard
+            || s == BirdSpecies.Sparrowhawk;
+        public static bool Duck(BirdSpecies s) => s == BirdSpecies.Merganser || s == BirdSpecies.Goosander || s == BirdSpecies.VelvetScoter || s == BirdSpecies.TuftedDuck || s == BirdSpecies.Wigeon || s == BirdSpecies.Mallard || s == BirdSpecies.Eider || s == BirdSpecies.LongTailedDuck || s == BirdSpecies.Goldeneye
+            || s == BirdSpecies.CommonScoter || s == BirdSpecies.Teal;
         /// <summary>Water birds that also sit on lakes and rivers (the others on water keep to the sea).</summary>
         public static bool FreshWater(BirdSpecies s) => s == BirdSpecies.Mallard || s == BirdSpecies.GreylagGoose || s == BirdSpecies.WhooperSwan
             || s == BirdSpecies.Goldeneye || s == BirdSpecies.BlackThroatedDiver || s == BirdSpecies.RedThroatedDiver || s == BirdSpecies.Goosander || s == BirdSpecies.TuftedDuck
-            || s == BirdSpecies.Wigeon || s == BirdSpecies.MuteSwan || s == BirdSpecies.CanadaGoose || s == BirdSpecies.BarnacleGoose || s == BirdSpecies.BlackHeadedGull || s == BirdSpecies.CommonGull;
+            || s == BirdSpecies.Wigeon || s == BirdSpecies.MuteSwan || s == BirdSpecies.CanadaGoose || s == BirdSpecies.BarnacleGoose || s == BirdSpecies.BlackHeadedGull || s == BirdSpecies.CommonGull
+            || s == BirdSpecies.Teal || s == BirdSpecies.RedNeckedPhalarope;
         /// <summary>The diver keeps to lakes here (it is only drawn in the breeding season).</summary>
-        public static bool LakeOnly(BirdSpecies s) => s == BirdSpecies.BlackThroatedDiver || s == BirdSpecies.RedThroatedDiver;
+        public static bool LakeOnly(BirdSpecies s) => s == BirdSpecies.BlackThroatedDiver || s == BirdSpecies.RedThroatedDiver
+            || s == BirdSpecies.RedNeckedPhalarope;
+        /// <summary>The terns: they hang over the shallows and drop to the water.</summary>
+        public static bool Tern(BirdSpecies s) => s == BirdSpecies.ArcticTern || s == BirdSpecies.CommonTern;
+        /// <summary>Birds that climb the trunk: placed on it, breast to the bark, not on the crown.</summary>
+        public static bool OnTrunk(BirdSpecies s) => s == BirdSpecies.Treecreeper;
         /// <summary>Flying birds that keep over open water (their loop never crosses land or a bridge).</summary>
-        public static bool OverWater(BirdSpecies s) => s == BirdSpecies.ArcticTern || s == BirdSpecies.Puffin || s == BirdSpecies.Gannet || s == BirdSpecies.Guillemot;
+        public static bool OverWater(BirdSpecies s) => s == BirdSpecies.ArcticTern || s == BirdSpecies.Puffin || s == BirdSpecies.Gannet || s == BirdSpecies.Guillemot
+            || s == BirdSpecies.CommonTern || s == BirdSpecies.Razorbill;
         /// <summary>Flocks that fly as a loose cloud, each bird on its own path about the middle (the others follow each other round the loop).</summary>
         public static bool Cloud(BirdSpecies s) => s == BirdSpecies.ArcticTern || s == BirdSpecies.Kittiwake || s == BirdSpecies.Starling || s == BirdSpecies.Swift || s == BirdSpecies.Lapwing
-            || s == BirdSpecies.Waxwing || s == BirdSpecies.Brambling || s == BirdSpecies.Siskin || s == BirdSpecies.Redpoll || s == BirdSpecies.Jackdaw || s == BirdSpecies.HouseMartin || s == BirdSpecies.Crossbill || s == BirdSpecies.LongTailedSkua || s == BirdSpecies.Redshank;
+            || s == BirdSpecies.Waxwing || s == BirdSpecies.Brambling || s == BirdSpecies.Siskin || s == BirdSpecies.Redpoll || s == BirdSpecies.Jackdaw || s == BirdSpecies.HouseMartin || s == BirdSpecies.Crossbill || s == BirdSpecies.LongTailedSkua || s == BirdSpecies.Redshank
+            || s == BirdSpecies.CommonTern;
         /// <summary>Birds that glide between wing beats.</summary>
         public static bool Glides(BirdSpecies s) => IsGull(s) || (Raptor(s) && s != BirdSpecies.Kestrel) || s == BirdSpecies.Gannet || s == BirdSpecies.LongTailedSkua || s == BirdSpecies.HouseMartin || s == BirdSpecies.HoodedCrow || s == BirdSpecies.Raven || s == BirdSpecies.Kittiwake || s == BirdSpecies.Swift;
         /// <summary>Birds that only perch in trees here (the others feed on the ground where there is no tree).</summary>
         public static bool TreesOnly(BirdSpecies s) => s == BirdSpecies.Tit || s == BirdSpecies.Waxwing || s == BirdSpecies.BlueTit || s == BirdSpecies.WillowTit
             || s == BirdSpecies.Goldcrest || s == BirdSpecies.WillowWarbler || s == BirdSpecies.PiedFlycatcher
-            || s == BirdSpecies.BlackWoodpecker || s == BirdSpecies.SpottedWoodpecker || s == BirdSpecies.Crossbill || s == BirdSpecies.SiberianJay || s == BirdSpecies.HawkOwl || s == BirdSpecies.Nuthatch || s == BirdSpecies.Cuckoo;
+            || s == BirdSpecies.BlackWoodpecker || s == BirdSpecies.SpottedWoodpecker || s == BirdSpecies.Crossbill || s == BirdSpecies.SiberianJay || s == BirdSpecies.HawkOwl || s == BirdSpecies.Nuthatch || s == BirdSpecies.Cuckoo
+            || s == BirdSpecies.Treecreeper || s == BirdSpecies.TawnyOwl;
         /// <summary>The species of 2026-12-23: they are never placed on a road or a bridge (crows, pigeons, wagtails of before may be).</summary>
         public static bool KeepsOffRoads(BirdSpecies s) => s >= BirdSpecies.Raven;
         /// <summary>The perching birds of 2026-12-23 sit on the outside of the crown, where they are seen (the older ones in it).</summary>
         public static bool OnTheCrown(BirdSpecies s) => s >= BirdSpecies.Raven;
         /// <summary>Birds that only swim or fly here: their models have no legs (seen through the water), the body starts at y 0.</summary>
         public static bool Swimmer(BirdSpecies s) => Duck(s) || s == BirdSpecies.Puffin || s == BirdSpecies.Kittiwake || s == BirdSpecies.BlackThroatedDiver || s == BirdSpecies.MallardHen || s == BirdSpecies.EiderHen
-            || s == BirdSpecies.Guillemot || s == BirdSpecies.BlackGuillemot || s == BirdSpecies.RedThroatedDiver;
+            || s == BirdSpecies.Guillemot || s == BirdSpecies.BlackGuillemot || s == BirdSpecies.RedThroatedDiver
+            || s == BirdSpecies.Razorbill || s == BirdSpecies.RedNeckedPhalarope;
         /// <summary>Birds that both stand and swim: their floating pose has no legs (BirdPose.Afloat).</summary>
-        public static bool Wades(BirdSpecies s) => IsGull(s) || s == BirdSpecies.GreylagGoose || s == BirdSpecies.WhooperSwan || s == BirdSpecies.Cormorant || s == BirdSpecies.MuteSwan || s == BirdSpecies.CanadaGoose || s == BirdSpecies.BarnacleGoose || s == BirdSpecies.Shelduck;
+        public static bool Wades(BirdSpecies s) => IsGull(s) || s == BirdSpecies.GreylagGoose || s == BirdSpecies.WhooperSwan || s == BirdSpecies.Cormorant || s == BirdSpecies.MuteSwan || s == BirdSpecies.CanadaGoose || s == BirdSpecies.BarnacleGoose || s == BirdSpecies.Shelduck
+            || s == BirdSpecies.Shag;
         /// <summary>How deep a model sits in the water (× body length, from y 0).</summary>
         public static float Draught(BirdSpecies s) => s == BirdSpecies.BlackThroatedDiver || s == BirdSpecies.RedThroatedDiver ? 0.075f : Swimmer(s) ? 0.055f : 0.17f;
         /// <summary>Waders that stand at the water's edge (placed within a few metres of water).</summary>
@@ -279,7 +302,8 @@ namespace Rally.World
         public static bool LongNeck(BirdSpecies s) => s == BirdSpecies.GreylagGoose || s == BirdSpecies.WhooperSwan || s == BirdSpecies.GreyHeron
             || s == BirdSpecies.Crane || s == BirdSpecies.Cormorant;
         /// <summary>Grouse: ptarmigan, black grouse, capercaillie (ground birds busiest at dawn and dusk; never in a tree here).</summary>
-        public static bool Grouse(BirdSpecies s) => s == BirdSpecies.BlackGrouse || s == BirdSpecies.Capercaillie || s == BirdSpecies.Ptarmigan || s == BirdSpecies.PtarmiganWhite;
+        public static bool Grouse(BirdSpecies s) => s == BirdSpecies.BlackGrouse || s == BirdSpecies.Capercaillie || s == BirdSpecies.Ptarmigan || s == BirdSpecies.PtarmiganWhite
+            || s == BirdSpecies.RockPtarmigan || s == BirdSpecies.HazelGrouse;
 
         /// <summary>What a species lives on, for the reserve factors (<see cref="NatureReserve.Factor"/>): the birds of people stay as they are.</summary>
         public static WildGuild Guild(BirdSpecies s) => s switch   // of the common birds only the sandpiper is planned by itself: the others have their group's factor
@@ -364,6 +388,13 @@ namespace Rally.World
             { BirdSpecies.Redshank, new Stay(false, (4, 1), (4, 20), (7, 15), (9, 10), 2f, 1.5f, 0f, 0f) },
             { BirdSpecies.Turnstone, new Stay(false, (4, 25), (5, 10), (8, 1), (9, 20), 1f, 0f, 0f, 0f) },
             { BirdSpecies.PurpleSandpiper, new Stay(true, (4, 20), (5, 15), (9, 25), (10, 25), 0.5f, 0f, 1f, 0f) },
+            // 51 more (2026-12-23, late): sparrowhawk, shag, scoter, dove, rook, hazel grouse, ptarmigan, owl, treecreeper and nutcracker stay
+            { BirdSpecies.Teal, new Stay(false, (3, 25), (4, 20), (9, 20), (11, 5), 2f, 2f, 1f, 1f) },
+            { BirdSpecies.CommonTern, new Stay(false, (4, 25), (5, 8), (8, 1), (9, 5), 1.5f, 1.5f, 0f, 0f) },
+            { BirdSpecies.LesserBlackBackedGull, new Stay(false, (3, 15), (4, 10), (8, 10), (9, 25), 2.5f, 0f, 0.5f, 0f) },
+            { BirdSpecies.LaplandBunting, new Stay(false, (4, 28), (5, 15), (8, 15), (9, 15), 1.2f, 0.8f, 1f, 0.5f) },
+            { BirdSpecies.RedNeckedPhalarope, new Stay(false, (5, 16), (5, 28), (7, 20), (8, 18), 0.8f, 0.5f, 0f, 0f) },
+            { BirdSpecies.Skylark, new Stay(false, (3, 5), (3, 30), (9, 10), (10, 15), 3f, 3f, 2f, 1f) },
             { BirdSpecies.CommonSandpiper, new Stay(false, (4, 28), (5, 12), (7, 20), (8, 28), 1.6f, 1.5f, 0f, 0.5f) },
             // the snow bunting on the fell (its passage through the lowland: SnowBuntingPassage)
             { BirdSpecies.SnowBunting, new Stay(false, (4, 5), (4, 28), (8, 25), (9, 25), 1.5f, 1f, 1f, 0.5f) },
@@ -480,6 +511,7 @@ namespace Rally.World
         /// </summary>
         public static BirdSpecies ModelOf(BirdSpecies sp, int member, ulong seed, DateTime local)
         {
+            if (sp == BirdSpecies.RockPtarmigan) return local.DayOfYear < 135 || local.DayOfYear >= 290 ? BirdSpecies.PtarmiganWhite : sp;   // white as the willow ptarmigan in winter, a little longer
             if (sp != BirdSpecies.Mallard && sp != BirdSpecies.Eider) return sp;
             bool eclipse = local.Month >= 7 && local.DayOfYear < (sp == BirdSpecies.Mallard ? 265 : 288);
             bool hen = eclipse || ((member + (int)(seed & 1)) & 1) == 1;
@@ -514,29 +546,35 @@ namespace Rally.World
         // Who shares whose groups: the common birds of 2026-12-23 (evening) under the older species they live beside.
         static readonly (BirdSpecies host, BirdSpecies[] kin)[] Kinship =
         {
-            (BirdSpecies.HoodedCrow, new[] { BirdSpecies.Jackdaw, BirdSpecies.Jay, BirdSpecies.SiberianJay, BirdSpecies.BlackWoodpecker, BirdSpecies.HawkOwl, BirdSpecies.Cuckoo, BirdSpecies.Osprey }),
-            (BirdSpecies.Pigeon, new[] { BirdSpecies.WoodPigeon }),
+            (BirdSpecies.HoodedCrow, new[] { BirdSpecies.Jackdaw, BirdSpecies.Jay, BirdSpecies.SiberianJay, BirdSpecies.BlackWoodpecker, BirdSpecies.HawkOwl, BirdSpecies.Cuckoo, BirdSpecies.Osprey, BirdSpecies.Rook, BirdSpecies.Nutcracker, BirdSpecies.TawnyOwl }),
+            (BirdSpecies.Pigeon, new[] { BirdSpecies.WoodPigeon, BirdSpecies.CollaredDove }),
             (BirdSpecies.Sparrow, new[] { BirdSpecies.Yellowhammer, BirdSpecies.Greenfinch }),
             (BirdSpecies.Tit, new[] { BirdSpecies.BlueTit, BirdSpecies.WillowTit, BirdSpecies.Goldcrest, BirdSpecies.Greenfinch, BirdSpecies.Siskin, BirdSpecies.Redpoll, BirdSpecies.Blackbird, BirdSpecies.Wren,
-                BirdSpecies.SpottedWoodpecker, BirdSpecies.Crossbill, BirdSpecies.Nuthatch }),
-            (BirdSpecies.Gull, new[] { BirdSpecies.CommonGull, BirdSpecies.GreatBlackBackedGull, BirdSpecies.BlackHeadedGull, BirdSpecies.Gannet, BirdSpecies.PurpleSandpiper, BirdSpecies.BarnacleGoose }),
+                BirdSpecies.SpottedWoodpecker, BirdSpecies.Crossbill, BirdSpecies.Nuthatch, BirdSpecies.Treecreeper }),
+            (BirdSpecies.Gull, new[] { BirdSpecies.CommonGull, BirdSpecies.GreatBlackBackedGull, BirdSpecies.BlackHeadedGull, BirdSpecies.Gannet, BirdSpecies.PurpleSandpiper, BirdSpecies.BarnacleGoose, BirdSpecies.LesserBlackBackedGull, BirdSpecies.Dunlin }),
             (BirdSpecies.Kittiwake, new[] { BirdSpecies.Gannet }),
-            (BirdSpecies.Eider, new[] { BirdSpecies.Merganser, BirdSpecies.VelvetScoter, BirdSpecies.Guillemot, BirdSpecies.BlackGuillemot }),
-            (BirdSpecies.Mallard, new[] { BirdSpecies.TuftedDuck, BirdSpecies.Wigeon, BirdSpecies.Goosander, BirdSpecies.MuteSwan }),
+            (BirdSpecies.Eider, new[] { BirdSpecies.Merganser, BirdSpecies.VelvetScoter, BirdSpecies.Guillemot, BirdSpecies.BlackGuillemot, BirdSpecies.Razorbill, BirdSpecies.CommonScoter }),
+            (BirdSpecies.Mallard, new[] { BirdSpecies.TuftedDuck, BirdSpecies.Wigeon, BirdSpecies.Goosander, BirdSpecies.MuteSwan, BirdSpecies.Teal, BirdSpecies.RedNeckedPhalarope }),
             (BirdSpecies.WhooperSwan, new[] { BirdSpecies.MuteSwan }),
             (BirdSpecies.GreylagGoose, new[] { BirdSpecies.CanadaGoose, BirdSpecies.BarnacleGoose }),
             (BirdSpecies.Oystercatcher, new[] { BirdSpecies.Redshank, BirdSpecies.Turnstone, BirdSpecies.Shelduck }),
             (BirdSpecies.BlackThroatedDiver, new[] { BirdSpecies.RedThroatedDiver }),
-            (BirdSpecies.GoldenPlover, new[] { BirdSpecies.Dotterel, BirdSpecies.LongTailedSkua }),
+            (BirdSpecies.GoldenPlover, new[] { BirdSpecies.Dotterel, BirdSpecies.LongTailedSkua, BirdSpecies.Dunlin }),
             (BirdSpecies.Kestrel, new[] { BirdSpecies.RoughLeggedBuzzard, BirdSpecies.CommonBuzzard }),
-            (BirdSpecies.Raven, new[] { BirdSpecies.Goshawk }),
+            (BirdSpecies.Raven, new[] { BirdSpecies.Goshawk, BirdSpecies.Sparrowhawk }),
             (BirdSpecies.Chaffinch, new[] { BirdSpecies.WillowWarbler, BirdSpecies.Brambling, BirdSpecies.Robin, BirdSpecies.Siskin, BirdSpecies.Redpoll, BirdSpecies.Dunnock, BirdSpecies.Wren,
                 BirdSpecies.PiedFlycatcher, BirdSpecies.Redstart, BirdSpecies.Bluethroat, BirdSpecies.Greenfinch, BirdSpecies.Yellowhammer }),
-            (BirdSpecies.Fieldfare, new[] { BirdSpecies.Blackbird, BirdSpecies.SongThrush, BirdSpecies.WoodPigeon, BirdSpecies.MeadowPipit, BirdSpecies.Wheatear, BirdSpecies.Bluethroat, BirdSpecies.Brambling, BirdSpecies.RingOuzel }),
+            (BirdSpecies.Fieldfare, new[] { BirdSpecies.Blackbird, BirdSpecies.SongThrush, BirdSpecies.WoodPigeon, BirdSpecies.MeadowPipit, BirdSpecies.Wheatear, BirdSpecies.Bluethroat, BirdSpecies.Brambling, BirdSpecies.RingOuzel, BirdSpecies.Skylark }),
             (BirdSpecies.Redwing, new[] { BirdSpecies.SongThrush, BirdSpecies.Blackbird }),
-            (BirdSpecies.Wagtail, new[] { BirdSpecies.MeadowPipit, BirdSpecies.Wheatear }),
+            (BirdSpecies.Wagtail, new[] { BirdSpecies.MeadowPipit, BirdSpecies.Wheatear, BirdSpecies.Skylark }),
             (BirdSpecies.Swallow, new[] { BirdSpecies.HouseMartin }),
-            (BirdSpecies.Ptarmigan, new[] { BirdSpecies.MeadowPipit }),
+            (BirdSpecies.Cormorant, new[] { BirdSpecies.Shag }),
+            (BirdSpecies.ArcticTern, new[] { BirdSpecies.CommonTern }),
+            (BirdSpecies.PtarmiganWhite, new[] { BirdSpecies.RockPtarmigan }),
+            (BirdSpecies.BlackGrouse, new[] { BirdSpecies.HazelGrouse }),
+            (BirdSpecies.Capercaillie, new[] { BirdSpecies.HazelGrouse }),
+            (BirdSpecies.Magpie, new[] { BirdSpecies.CollaredDove, BirdSpecies.Sparrowhawk }),
+            (BirdSpecies.Ptarmigan, new[] { BirdSpecies.MeadowPipit, BirdSpecies.RockPtarmigan, BirdSpecies.LaplandBunting }),
         };
         static readonly BirdSpecies[][] KinOf = KinTable();
         static BirdSpecies[][] KinTable() { var t = new BirdSpecies[SpeciesCount][]; foreach (var (host, kin) in Kinship) t[(int)host] = kin; return t; }
@@ -674,10 +712,48 @@ namespace Rally.World
                 case BirdSpecies.Goshawk: return forest ? 0.12f : 0f;
                 case BirdSpecies.RingOuzel:   // stony slopes at and over the tree line, and the outer coast's hills
                     return here * (fell && s.GroundM < s.TreeLineM + 350f ? 0.1f : open && s.GroundM > s.TreeLineM - 200f ? 0.08f : 0f);
+
+                // 51 more (2026-12-23, late)
+                case BirdSpecies.Razorbill:   // with the guillemots: by the cliffs in spring and summer, along the coast in winter
+                    return winter ? 0.04f : local.Month > 8 ? 0f : 0.12f * math.max(NearOne(s, PuffinCliffs, 20f), 0.6f * NearOne(s, KittiwakeCliffs, 12f));
+                case BirdSpecies.CommonScoter: return winter ? 0.05f : 0.01f;
+                case BirdSpecies.Shag:   // the outer coast from Rogaland north; few on the Skagerrak
+                    return s.Lon > 7.5 && s.Lat < 60.2 ? 0.1f : 0.4f;
+                case BirdSpecies.Teal: return here * (s.SeaShare > 0.3f ? 0f : 0.14f);
+                case BirdSpecies.RedNeckedPhalarope:   // pools and small lakes of the fell and the north
+                    return here * (s.SeaShare == 0f ? 0.12f * math.saturate((b - 0.5f) * 3f) : 0f);
+                case BirdSpecies.CommonTern:   // the south's tern, on the lakes too; the Arctic tern takes over northward
+                    return here * South(s, 60.5f, 67f) * (s.Lon > 9.0 ? 0.65f : 0.45f);
+                case BirdSpecies.LesserBlackBackedGull:   // the Skagerrak and the west coast in summer, a few in Trøndelag and on Helgeland
+                    return s.SeaM > 1500f ? 0f : here * math.lerp(0.03f, 0.1f, South(s, 62.5f, 64f)) * South(s, 67f, 69f);
+                case BirdSpecies.Dunlin:   // flocks on the shores from late July to September; pairs on the high bogs
+                    if (host == BirdSpecies.GoldenPlover) return fell && s.Lat > 60 ? 0.12f : 0f;
+                    return open && s.SeaM <= 300f ? 0.04f * math.min(Ramp(local.DayOfYear, 200f, 212f), 1f - Ramp(local.DayOfYear, 262f, 285f)) : 0f;
+                case BirdSpecies.RockPtarmigan:   // above the willows, up to the snow
+                    return fell ? 0.4f * math.saturate((s.GroundM - s.TreeLineM - 100f) / 200f) : 0f;
+                case BirdSpecies.LaplandBunting:   // damp heath over the birches, most in the north
+                    return here * (fell ? 0.12f : open && s.GroundM > s.TreeLineM - 100f ? 0.1f : 0f);
+                case BirdSpecies.HazelGrouse:   // dense damp spruce, not in the west
+                    return forest && s.Forest >= 0.5f && s.SeaM >= FarSea && !(s.Lon < 7.5 && s.Lat < 62.5) ? 0.35f : 0f;
+                case BirdSpecies.CollaredDove:   // gardens and silos along the southern coast to Trøndelag
+                    return s.SeaM > 3000f || s.GroundM > 200f ? 0f : South(s, 63.6f, 65f) * (city ? 0.04f : town ? 0.06f : farm ? 0.03f : 0f);
+                case BirdSpecies.Rook:   // its few districts: the inner Trondheimsfjord and Hedmarken
+                    return RookLand(s) ? (farm ? 0.25f : town ? 0.12f : 0f) : 0f;
+                case BirdSpecies.Sparrowhawk:   // after the small birds: woods, farms, and the gardens with feeders
+                    return South(s, 68f, 70.5f) * (host == BirdSpecies.Magpie ? (town || farm ? 0.015f : 0f) : town || farm ? 0.3f : forest ? 0.15f : 0f);
+                case BirdSpecies.TawnyOwl:   // old broadleaf trees of the lowland, out at dusk only (Activity)
+                    return s.GroundM < 400f ? South(s, 62.8f, 64.6f) * (forest ? 0.08f : farm ? 0.012f : town ? 0.006f : 0f) : 0f;
+                case BirdSpecies.Treecreeper: return forest && s.Forest >= 0.4f ? 0.02f * South(s, 65f, 68.5f) : 0f;
+                case BirdSpecies.Nutcracker:   // spruce by hazel: the south-east and the fjords of the west
+                    return South(s, 63.5f, 65f) * (s.GroundM < 700f ? 1f : 0f) * (forest ? 0.1f : town ? 0.015f : 0f);
+                case BirdSpecies.Skylark:   // open fields of the lowland, singing over them
+                    return here * (farm && s.GroundM < 500f ? 0.1f * South(s, 64.5f, 67f) : 0f);
                 default: return 0f;
             }
         }
 
+        /// <summary>The districts with rooks, from general knowledge: round the inner Trondheimsfjord and Hedmarken by Mjøsa.</summary>
+        static bool RookLand(in BirdSite s) => s.GroundM < 350f && (s.Lat > 63.1 && s.Lat < 64.1 && s.Lon > 9.8 && s.Lon < 12.0 || s.Lat > 60.6 && s.Lat < 61.0 && s.Lon > 10.7 && s.Lon < 11.5);
         static bool OsloFjord(in BirdSite s) => s.Lat > 58.9 && s.Lat < 60.05 && s.Lon > 10.2 && s.Lon < 11.2;
         // the gannets' cliffs, from general knowledge
         static readonly (double lat, double lon)[] GannetCliffs = { (62.41, 5.59), /* Runde */ (69.15, 15.65), /* Vesterålen */ (71.14, 25.34), /* Gjesværstappan */ (70.55, 30.35), /* Syltefjord */ };
@@ -952,6 +1028,7 @@ namespace Rally.World
         public static float Activity(BirdSpecies sp, float sunDeg, int localHour)
         {
             if ((Songbird(sp) || sp == BirdSpecies.Pigeon) && (localHour >= 23 || localHour < 4)) return 0f;
+            if (sp == BirdSpecies.TawnyOwl) return sunDeg <= 1f && sunDeg >= -10f ? 1f : 0f;   // by day it sleeps against a trunk; after dark it is not seen
             if (Raptor(sp)) return sunDeg >= 3f ? 1f : sunDeg >= 0f ? 0.4f : 0f;
             // grouse (not the ptarmigan), cranes and herons are busiest at dawn and dusk
             bool dusk = sp == BirdSpecies.BlackGrouse || sp == BirdSpecies.Capercaillie || sp == BirdSpecies.Crane || sp == BirdSpecies.GreyHeron;
@@ -1020,6 +1097,9 @@ namespace Rally.World
             BirdSpecies.Wigeon => (2, 10), BirdSpecies.BlackHeadedGull => (2, 12), BirdSpecies.LongTailedSkua => (1, 3), BirdSpecies.Dotterel => (1, 3), BirdSpecies.Crossbill => (3, 10),
             BirdSpecies.SiberianJay => (1, 4), BirdSpecies.Jay => (1, 2), BirdSpecies.Redshank => (1, 2),
             BirdSpecies.CommonGull => (1, 8),
+            BirdSpecies.Razorbill => (1, 8), BirdSpecies.Shag => (1, 5), BirdSpecies.CommonScoter => winter ? (6, 25) : (2, 8), BirdSpecies.Teal => (2, 8), BirdSpecies.CommonTern => (2, 6),
+            BirdSpecies.LesserBlackBackedGull => (1, 4), BirdSpecies.RockPtarmigan => winter ? (3, 10) : (1, 4), BirdSpecies.HazelGrouse => (1, 2), BirdSpecies.Dunlin => HabitatOf(s) == BirdHabitat.Mountain ? (1, 2) : (8, 30),
+            BirdSpecies.CollaredDove => (1, 3), BirdSpecies.Rook => winter ? (5, 20) : (3, 12), BirdSpecies.Nutcracker => (1, 2), BirdSpecies.LaplandBunting => (1, 2), BirdSpecies.RedNeckedPhalarope => (1, 4),
             BirdSpecies.GreatBlackBackedGull => (1, 3),
             BirdSpecies.WoodPigeon => (1, 3),
             BirdSpecies.HouseMartin => (3, 8),
@@ -1064,7 +1144,7 @@ namespace Rally.World
             BirdSpecies.Sparrow => u < 0.5f ? BirdMode.Ground : BirdMode.Perched,
             BirdSpecies.Tit => BirdMode.Perched,
             BirdSpecies.Gull when h == BirdHabitat.Forest => BirdMode.Flying,   // over a wood by the sea, not down in it
-            BirdSpecies.Gull or BirdSpecies.CommonGull or BirdSpecies.GreatBlackBackedGull or BirdSpecies.BlackHeadedGull => h == BirdHabitat.Forest ? BirdMode.Flying : h == BirdHabitat.Water ? (u < 0.5f ? BirdMode.Water : BirdMode.Flying) : (u < 0.4f ? BirdMode.Ground : BirdMode.Flying),
+            BirdSpecies.Gull or BirdSpecies.CommonGull or BirdSpecies.GreatBlackBackedGull or BirdSpecies.BlackHeadedGull or BirdSpecies.LesserBlackBackedGull => h == BirdHabitat.Forest ? BirdMode.Flying : h == BirdHabitat.Water ? (u < 0.5f ? BirdMode.Water : BirdMode.Flying) : (u < 0.4f ? BirdMode.Ground : BirdMode.Flying),
             BirdSpecies.Kestrel => BirdMode.Hovering,
             BirdSpecies.Chaffinch => u < 0.3f ? BirdMode.Ground : BirdMode.Perched,
             BirdSpecies.Fieldfare => u < 0.7f ? BirdMode.Ground : BirdMode.Perched,
@@ -1108,6 +1188,17 @@ namespace Rally.World
             BirdSpecies.Jay => u < 0.3f ? BirdMode.Ground : u < 0.8f ? BirdMode.Perched : BirdMode.Flying,
             BirdSpecies.Crossbill or BirdSpecies.Cuckoo => u < 0.65f ? BirdMode.Perched : BirdMode.Flying,
             BirdSpecies.BlackWoodpecker or BirdSpecies.SpottedWoodpecker or BirdSpecies.SiberianJay or BirdSpecies.HawkOwl or BirdSpecies.Nuthatch => BirdMode.Perched,
+            BirdSpecies.Shag or BirdSpecies.CommonScoter or BirdSpecies.Teal or BirdSpecies.RedNeckedPhalarope => BirdMode.Water,
+            BirdSpecies.Razorbill => u < 0.75f ? BirdMode.Water : BirdMode.Flying,
+            BirdSpecies.CommonTern => BirdMode.Flying,
+            BirdSpecies.RockPtarmigan or BirdSpecies.Dunlin or BirdSpecies.LaplandBunting => BirdMode.Ground,
+            BirdSpecies.HazelGrouse => u < 0.6f ? BirdMode.Ground : BirdMode.Perched,
+            BirdSpecies.CollaredDove => u < 0.4f ? BirdMode.Ground : u < 0.85f ? BirdMode.Perched : BirdMode.Flying,
+            BirdSpecies.Rook => u < 0.7f ? BirdMode.Ground : BirdMode.Flying,
+            BirdSpecies.Sparrowhawk => u < 0.25f ? BirdMode.Perched : BirdMode.Flying,
+            BirdSpecies.TawnyOwl or BirdSpecies.Treecreeper => BirdMode.Perched,
+            BirdSpecies.Nutcracker => u < 0.25f ? BirdMode.Ground : u < 0.8f ? BirdMode.Perched : BirdMode.Flying,
+            BirdSpecies.Skylark => u < 0.55f ? BirdMode.Hovering : BirdMode.Ground,   // the song flight, high over the field
             _ => BirdMode.Soaring,
         };
 

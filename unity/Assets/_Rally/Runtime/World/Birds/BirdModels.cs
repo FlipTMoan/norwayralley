@@ -920,6 +920,184 @@ namespace Rally.World
                         BelowTip = C(0.5f, 0.46f, 0.42f),
                     };
                 }
+                case BirdSpecies.Razorbill:
+                {
+                    Color ink = C(0.06f, 0.06f, 0.07f);
+                    return new Form
+                    {
+                        B = 0.32f, W = 0.16f, H = 0.15f, Z = -0.07f, Pitch = 3f, Head = 0.092f, Neck = 0.088f, HeadAt = new float2(-0.01f, 0.13f), HeadFly = new float2(0.08f, 0.02f),
+                        Bill = 0.105f, BillDeep = 0.044f, BillWide = 0.013f, BillDown = 0.015f, BillSteps = 2, TailZ = -0.5f, TailW = 0.045f, TailMid = 0.03f, TailUp = 0.06f, Legs = 0.1f,
+                        Chord = 0.15f, Wrist = 0.135f, Tip = 0.05f, Sweep = 0.1f,
+                        Rump = new Coat(ink, ink, white, white), Back = new Coat(ink, ink, white, white), Breast = new Coat(ink, ink, white, white), Front = new Coat(ink, ink, white, white), NeckCoat = new Coat(ink), Crown = new Coat(ink), Face = new Coat(ink),
+                        BillBase = ink, BillTip = ink, Tail = ink, Inner = ink, Outer = ink, WingTip = ink, Below = white, BelowTip = C(0.4f, 0.4f, 0.41f), Bar = white, Mark = white, MarkAt = new float2(0.85f, 0.1f), MarkSize = 0.2f,
+                    };
+                }
+                case BirdSpecies.Shag:
+                {
+                    Color bottle = C(0.05f, 0.12f, 0.10f), gloss = C(0.08f, 0.16f, 0.14f), yellow = C(0.95f, 0.82f, 0.25f);
+                    return new Form
+                    {
+                        B = 0.3f, W = 0.1f, H = 0.09f, Z = -0.12f, Pitch = 12f, Head = 0.045f, Neck = 0.034f, HeadAt = new float2(0.02f, 0.27f), HeadFly = new float2(0.18f, 0.03f), NeckBow = 0.02f,
+                        Bill = 0.09f, BillDeep = 0.014f, BillWide = 0.011f, BillDown = 0.012f, TailZ = -0.5f, TailW = 0.045f, TailMid = 0.03f, Legs = 0.11f, Leg = bottle, CrestBack = -0.055f, CrestUp = 0.055f, Crest = bottle,
+                        Chord = 0.18f, Wrist = 0.165f, Tip = 0.07f, Sweep = 0.09f,
+                        Rump = new Coat(bottle), Back = new Coat(gloss, gloss, bottle, bottle), Breast = new Coat(gloss, gloss, bottle, bottle), Front = new Coat(bottle), NeckCoat = new Coat(bottle), Crown = new Coat(bottle), Face = new Coat(bottle, bottle, yellow, yellow),
+                        BillBase = yellow, BillTip = C(0.3f, 0.28f, 0.22f), Tail = bottle, Inner = gloss, Outer = bottle, WingTip = bottle,
+                    };
+                }
+                case BirdSpecies.CommonScoter:
+                {
+                    Color ink = C(0.05f, 0.05f, 0.055f), quill = C(0.24f, 0.23f, 0.23f);
+                    return new Form
+                    {
+                        B = 0.32f, W = 0.165f, H = 0.14f, Z = -0.05f, Pitch = 3f, Head = 0.085f, Neck = 0.06f, HeadAt = new float2(-0.02f, 0.15f), HeadFly = new float2(0.09f, 0.02f),
+                        Bill = 0.09f, BillDeep = 0.036f, BillWide = 0.022f, BillDown = 0.022f, TailZ = -0.53f, TailW = 0.04f, TailMid = 0.04f, TailUp = 0.07f, Legs = 0.1f,
+                        Chord = 0.18f, Wrist = 0.16f, Tip = 0.05f, Sweep = 0.12f,
+                        Rump = new Coat(ink), Back = new Coat(ink), Breast = new Coat(ink), Front = new Coat(ink), NeckCoat = new Coat(ink), Crown = new Coat(ink), Face = new Coat(ink),
+                        BillBase = ink, BillTip = C(0.95f, 0.72f, 0.12f), Tail = ink, Inner = ink, Outer = quill, WingTip = quill,
+                    };
+                }
+                case BirdSpecies.Teal:
+                {
+                    Color chestnut = C(0.50f, 0.24f, 0.12f), green = C(0.04f, 0.36f, 0.20f), pearl = C(0.60f, 0.60f, 0.61f), butter = C(0.93f, 0.82f, 0.42f), fawn = C(0.80f, 0.74f, 0.62f);
+                    return new Form
+                    {
+                        B = 0.32f, W = 0.155f, H = 0.135f, Z = -0.06f, Pitch = 3f, Head = 0.095f, Neck = 0.066f, HeadAt = new float2(-0.02f, 0.16f), HeadFly = new float2(0.09f, 0.03f),
+                        Bill = 0.085f, BillDeep = 0.02f, BillWide = 0.022f, BillDown = 0.01f, TailZ = -0.48f, TailW = 0.055f, Legs = 0.1f,
+                        Chord = 0.18f, Wrist = 0.155f, Tip = 0.04f, Sweep = 0.13f,
+                        Rump = new Coat(black, black, butter, butter), Back = new Coat(pearl, pearl, pearl, white), Breast = new Coat(pearl, pearl, pearl, white), Front = new Coat(fawn), NeckCoat = new Coat(chestnut), Crown = new Coat(chestnut, green, chestnut, chestnut), Face = new Coat(chestnut),
+                        BillBase = black, BillTip = black, Tail = C(0.35f, 0.33f, 0.31f), Inner = C(0.44f, 0.42f, 0.40f), Outer = C(0.36f, 0.34f, 0.32f), WingTip = C(0.32f, 0.30f, 0.28f), Band = green, Bar = white, Below = white, BelowTip = C(0.5f, 0.48f, 0.46f),
+                        Mark = green, MarkAt = new float2(-0.1f, 0.18f), MarkSize = 0.5f,
+                    };
+                }
+                case BirdSpecies.CommonTern:
+                {
+                    Color grey = C(0.66f, 0.69f, 0.73f), orange = C(0.92f, 0.28f, 0.08f);
+                    return new Form
+                    {
+                        B = 0.23f, W = 0.088f, H = 0.088f, Z = 0.08f, Pitch = 0f, Head = 0.07f, Neck = 0.06f, HeadAt = new float2(0.01f, 0.055f), HeadFly = new float2(0.06f, 0.015f),
+                        Bill = 0.12f, BillDeep = 0.016f, BillWide = 0.012f, BillDown = 0.01f, TailZ = -0.33f, TailW = 0.09f, TailMid = -0.14f, Streamer = 0.13f, Legs = 0.09f, Leg = orange,
+                        Chord = 0.145f, Wrist = 0.13f, Tip = 0.025f, WristAt = 0.42f, TipAt = 0.68f, Sweep = 0.15f,
+                        Rump = new Coat(white), Back = new Coat(grey, grey, white, white), Breast = new Coat(grey, grey, white, white), Front = new Coat(grey, white, white, white),
+                        NeckCoat = new Coat(black, white, white, white), Crown = new Coat(black, black, white, white), Face = new Coat(black, black, white, white),
+                        BillBase = orange, BillTip = black, Tail = white, Inner = grey, Outer = grey, WingTip = C(0.26f, 0.27f, 0.30f), Below = white, BelowTip = C(0.3f, 0.3f, 0.33f),
+                    };
+                }
+                case BirdSpecies.LesserBlackBackedGull: return GullForm(C(0.26f, 0.28f, 0.32f), C(0.95f, 0.78f, 0.15f), 0.85f);
+                case BirdSpecies.RockPtarmigan:
+                {
+                    Color stone = C(0.46f, 0.44f, 0.41f), pale = C(0.62f, 0.59f, 0.55f), red = C(0.88f, 0.12f, 0.08f);
+                    return new Form
+                    {
+                        B = 0.31f, W = 0.175f, H = 0.17f, Pitch = 8f, Head = 0.09f, Neck = 0.085f, HeadAt = new float2(-0.01f, 0.14f), HeadFly = new float2(0.07f, 0.02f),
+                        Bill = 0.038f, BillDeep = 0.02f, BillWide = 0.018f, BillDown = 0.01f, TailZ = -0.48f, TailW = 0.11f, Legs = 0.09f, Leg = white,
+                        Chord = 0.25f, Wrist = 0.24f, Tip = 0.1f, Sweep = 0.08f,
+                        Rump = new Coat(stone, stone, white, white), Back = new Coat(stone, pale, white, white), Breast = new Coat(stone, pale, stone, white), Front = new Coat(stone, stone, pale, pale), NeckCoat = new Coat(stone), Crown = new Coat(stone), Face = new Coat(stone, stone, pale, pale),
+                        BillBase = black, BillTip = black, Tail = black, Inner = pale, Outer = white, WingTip = white, Mark = red, MarkAt = new float2(0.25f, 0.6f), MarkSize = 0.3f,
+                    };
+                }
+                case BirdSpecies.HazelGrouse:
+                {
+                    Color ash = C(0.50f, 0.48f, 0.46f), rust = C(0.56f, 0.34f, 0.20f), spot = C(0.80f, 0.75f, 0.68f), wing = C(0.46f, 0.37f, 0.28f);
+                    return new Form
+                    {
+                        B = 0.29f, W = 0.16f, H = 0.16f, Z = 0.01f, Pitch = 14f, Head = 0.085f, Neck = 0.08f, HeadAt = new float2(0f, 0.14f), HeadFly = new float2(0.07f, 0.02f),
+                        Bill = 0.04f, BillDeep = 0.022f, BillWide = 0.018f, BillDown = 0.012f, TailZ = -0.5f, TailW = 0.12f, TailMid = 0.03f, TailBand = 0.06f, TailEnd = black, Legs = 0.1f, Leg = C(0.55f, 0.50f, 0.45f),
+                        CrestBack = 0.02f, CrestUp = 0.05f, Crest = ash, Chord = 0.26f, Wrist = 0.25f, Tip = 0.11f, Sweep = 0.06f,
+                        Rump = new Coat(ash, ash, spot, spot), Back = new Coat(ash, ash, rust, spot), Breast = new Coat(ash, rust, spot, spot), Front = new Coat(rust, rust, spot, spot), NeckCoat = new Coat(ash, ash, black, black), Crown = new Coat(ash, ash, white, black), Face = new Coat(ash, ash, black, black),
+                        BillBase = black, BillTip = black, Tail = ash, Inner = wing, Outer = wing, WingTip = C(0.40f, 0.33f, 0.26f), Bar = spot, Mark = C(0.85f, 0.15f, 0.10f), MarkAt = new float2(0.25f, 0.5f), MarkSize = 0.18f,
+                    };
+                }
+                case BirdSpecies.Dunlin:
+                {
+                    Color chestnut = C(0.60f, 0.35f, 0.18f), pale = C(0.80f, 0.75f, 0.68f), quill = C(0.33f, 0.28f, 0.24f);
+                    return new Form
+                    {
+                        B = 0.27f, W = 0.125f, H = 0.125f, Z = -0.03f, Pitch = 5f, Head = 0.085f, Neck = 0.068f, HeadAt = new float2(0.02f, 0.09f), HeadFly = new float2(0.05f, 0.02f),
+                        Bill = 0.17f, BillDeep = 0.013f, BillWide = 0.01f, BillDown = 0.035f, BillSteps = 3, TailZ = -0.45f, TailW = 0.05f, Legs = 0.17f, Leg = black,
+                        Chord = 0.18f, Wrist = 0.165f, Tip = 0.045f, Sweep = 0.13f,
+                        Rump = new Coat(quill, white, white, white), Back = new Coat(chestnut, chestnut, black, black), Breast = new Coat(chestnut, chestnut, black, black), Front = new Coat(chestnut, pale, pale, pale), NeckCoat = new Coat(chestnut, pale, pale, pale), Crown = new Coat(chestnut, pale, pale, pale), Face = new Coat(chestnut, pale, pale, white),
+                        BillBase = black, BillTip = black, Tail = quill, Inner = chestnut, Outer = quill, WingTip = quill, Band = white, Below = white, BelowTip = C(0.55f, 0.52f, 0.49f),
+                    };
+                }
+                case BirdSpecies.CollaredDove:
+                {
+                    Color fawn = C(0.78f, 0.70f, 0.64f), rose = C(0.84f, 0.76f, 0.73f), quill = C(0.30f, 0.27f, 0.26f), smoke = C(0.62f, 0.62f, 0.66f);
+                    return new Form
+                    {
+                        B = 0.27f, W = 0.125f, H = 0.125f, Z = 0.02f, Pitch = 12f, Head = 0.072f, Neck = 0.062f, HeadAt = new float2(0f, 0.11f), HeadFly = new float2(0.06f, 0.02f),
+                        Bill = 0.05f, BillDeep = 0.013f, BillWide = 0.011f, TailZ = -0.52f, TailW = 0.09f, TailBand = 0.11f, TailEnd = white, Legs = 0.08f, Leg = C(0.75f, 0.25f, 0.28f),
+                        Chord = 0.23f, Wrist = 0.2f, Tip = 0.07f, WristAt = 0.44f, Sweep = 0.13f,
+                        Rump = new Coat(smoke, fawn, smoke, smoke), Back = new Coat(fawn, fawn, rose, rose), Breast = new Coat(fawn, fawn, rose, rose), Front = new Coat(rose), NeckCoat = new Coat(black, rose, rose, rose), Crown = new Coat(rose), Face = new Coat(rose),
+                        BillBase = quill, BillTip = quill, Tail = C(0.60f, 0.54f, 0.50f), Inner = fawn, Outer = smoke, WingTip = quill, Below = C(0.86f, 0.84f, 0.84f), BelowTip = C(0.5f, 0.47f, 0.46f), Bar = smoke,
+                    };
+                }
+                case BirdSpecies.Rook:
+                {
+                    Color violet = C(0.09f, 0.07f, 0.13f), coal = C(0.06f, 0.06f, 0.07f), bone = C(0.74f, 0.71f, 0.66f);
+                    return new Form
+                    {
+                        B = 0.27f, W = 0.13f, H = 0.14f, Pitch = 16f, Head = 0.085f, Neck = 0.075f, HeadAt = new float2(0.03f, 0.1f), HeadFly = new float2(0.08f, 0.02f),
+                        Bill = 0.13f, BillDeep = 0.026f, BillWide = 0.017f, BillDown = 0.012f, TailZ = -0.46f, TailW = 0.08f, TailMid = 0.05f, Legs = 0.13f, Leg = coal, CrestBack = -0.05f, CrestUp = 0.035f, Crest = violet,
+                        Chord = 0.22f, Wrist = 0.21f, Tip = 0.09f, WristAt = 0.45f, TipAt = 0.78f, Sweep = 0.1f, FingerTips = true,
+                        Rump = new Coat(violet), Back = new Coat(violet), Breast = new Coat(violet), Front = new Coat(violet), NeckCoat = new Coat(violet), Crown = new Coat(violet), Face = new Coat(violet, bone, bone, bone),
+                        BillBase = bone, BillTip = C(0.42f, 0.40f, 0.38f), Tail = coal, Inner = violet, Outer = coal, WingTip = coal,
+                    };
+                }
+                case BirdSpecies.Sparrowhawk:
+                {
+                    Color slate = C(0.34f, 0.40f, 0.50f), rufous = C(0.82f, 0.52f, 0.34f), bars = C(0.86f, 0.70f, 0.58f), yellow = C(0.95f, 0.80f, 0.22f);
+                    return new Form
+                    {
+                        B = 0.23f, W = 0.1f, H = 0.105f, Z = 0.08f, Pitch = 26f, Head = 0.075f, Neck = 0.07f, HeadAt = new float2(-0.02f, 0.085f), HeadFly = new float2(0.04f, 0.02f),
+                        Bill = 0.04f, BillDeep = 0.022f, BillWide = 0.015f, BillDown = 0.02f, TailZ = -0.55f, TailW = 0.065f, TailBand = 0.06f, TailEnd = C(0.18f, 0.20f, 0.25f), Legs = 0.16f, Leg = yellow,
+                        Chord = 0.23f, Wrist = 0.23f, Tip = 0.13f, WristAt = 0.44f, TipAt = 0.8f, Sweep = 0.05f,
+                        Rump = new Coat(slate, slate, white, white), Back = new Coat(slate, slate, bars, bars), Breast = new Coat(slate, slate, rufous, bars), Front = new Coat(slate, rufous, rufous, rufous), NeckCoat = new Coat(slate, slate, rufous, rufous), Crown = new Coat(slate, slate, rufous, rufous), Face = new Coat(slate, rufous, rufous, bars),
+                        BillBase = yellow, BillTip = black, Tail = C(0.42f, 0.46f, 0.54f), Inner = slate, Outer = slate, WingTip = C(0.26f, 0.30f, 0.38f), Below = bars, BelowTip = C(0.60f, 0.52f, 0.47f), Mark = yellow, MarkAt = new float2(0.5f, 0.2f), MarkSize = 0.15f,
+                    };
+                }
+                case BirdSpecies.TawnyOwl:
+                {
+                    Color brown = C(0.42f, 0.29f, 0.18f), buff = C(0.74f, 0.62f, 0.47f), disc = C(0.66f, 0.55f, 0.43f);
+                    return new Form
+                    {
+                        B = 0.31f, W = 0.17f, H = 0.17f, Z = 0f, Pitch = 27f, Head = 0.16f, Neck = 0.15f, HeadAt = new float2(-0.09f, 0.1f), HeadFly = new float2(-0.01f, 0.01f),
+                        Bill = 0.03f, BillDeep = 0.022f, BillWide = 0.016f, BillDown = 0.025f, TailZ = -0.54f, TailW = 0.075f, Legs = 0.08f, Leg = buff,
+                        Chord = 0.22f, Wrist = 0.22f, Tip = 0.13f, WristAt = 0.48f, TipAt = 0.8f, Sweep = 0.04f,
+                        Rump = new Coat(brown, brown, buff, buff), Back = new Coat(brown, brown, buff, buff), Breast = new Coat(brown, brown, buff, buff), Front = new Coat(brown, buff, buff, buff), NeckCoat = new Coat(brown, brown, brown, buff), Crown = new Coat(brown), Face = new Coat(brown, disc, disc, buff),
+                        BillBase = C(0.85f, 0.76f, 0.45f), BillTip = C(0.75f, 0.66f, 0.38f), Tail = brown, Inner = brown, Outer = C(0.50f, 0.37f, 0.25f), WingTip = C(0.36f, 0.26f, 0.17f), Below = buff, BelowTip = C(0.52f, 0.42f, 0.32f), Bar = buff,
+                        Mark = C(0.03f, 0.03f, 0.04f), MarkAt = new float2(0.72f, 0.12f), MarkSize = 0.2f,
+                    };
+                }
+                case BirdSpecies.Treecreeper:
+                    return Small(C(0.50f, 0.37f, 0.23f), C(0.90f, 0.87f, 0.81f), white, white, C(0.46f, 0.34f, 0.21f), white, C(0.42f, 0.31f, 0.20f), C(0.56f, 0.40f, 0.24f), C(0.25f, 0.20f, 0.16f), f => { f.W = 0.115f; f.H = 0.105f; f.Pitch = 4f; f.Head = 0.1f; f.HeadAt = new float2(0.01f, 0.05f); f.Bill = 0.12f; f.BillDeep = 0.013f; f.BillWide = 0.01f; f.BillDown = 0.035f; f.BillSteps = 3; f.TailZ = -0.54f; f.TailW = 0.045f; f.TailMid = 0.04f; f.Legs = 0.045f; f.Band = C(0.88f, 0.76f, 0.55f); f.Bar = C(0.88f, 0.76f, 0.55f); f.Crown = new Coat(C(0.46f, 0.34f, 0.21f), C(0.46f, 0.34f, 0.21f), white, white); f.Face = new Coat(C(0.46f, 0.34f, 0.21f), C(0.46f, 0.34f, 0.21f), white, white); });
+                case BirdSpecies.Nutcracker:
+                {
+                    Color choco = C(0.33f, 0.22f, 0.14f), speck = C(0.66f, 0.57f, 0.47f), cap = C(0.15f, 0.10f, 0.07f), ink = C(0.07f, 0.07f, 0.09f);
+                    return new Form
+                    {
+                        B = 0.27f, W = 0.13f, H = 0.13f, Z = 0f, Pitch = 18f, Head = 0.09f, Neck = 0.08f, HeadAt = new float2(0.01f, 0.09f), HeadFly = new float2(0.06f, 0.02f),
+                        Bill = 0.125f, BillDeep = 0.026f, BillWide = 0.017f, BillDown = 0.008f, TailZ = -0.45f, TailW = 0.08f, TailBand = 0.06f, TailEnd = white, Legs = 0.13f, Leg = ink,
+                        Chord = 0.25f, Wrist = 0.24f, Tip = 0.12f, Sweep = 0.06f,
+                        Rump = new Coat(choco, choco, white, white), Back = new Coat(choco, speck, choco, speck), Breast = new Coat(speck, choco, speck, choco), Front = new Coat(choco, speck, choco, speck), NeckCoat = new Coat(choco, speck, choco, speck), Crown = new Coat(cap, cap, speck, speck), Face = new Coat(cap, speck, choco, speck),
+                        BillBase = ink, BillTip = ink, Tail = ink, Inner = ink, Outer = ink, WingTip = ink,
+                    };
+                }
+                case BirdSpecies.LaplandBunting:
+                    return Small(C(0.50f, 0.35f, 0.21f), C(0.84f, 0.77f, 0.66f), black, white, black, black, C(0.44f, 0.27f, 0.16f), C(0.24f, 0.18f, 0.14f), C(0.95f, 0.78f, 0.22f), f => { f.Pitch = 8f; f.BillDeep = 0.03f; f.BillWide = 0.026f; f.NeckCoat = new Coat(C(0.74f, 0.36f, 0.13f), C(0.74f, 0.36f, 0.13f), black, black); f.Mark = C(0.95f, 0.90f, 0.76f); f.MarkAt = new float2(-0.4f, 0.05f); f.MarkSize = 0.38f; f.Bar = white; f.Legs = 0.12f; f.TailMid = -0.03f; });
+                case BirdSpecies.RedNeckedPhalarope:
+                {
+                    Color slate = C(0.29f, 0.31f, 0.35f), rust = C(0.80f, 0.32f, 0.12f), buff = C(0.80f, 0.62f, 0.38f);
+                    return new Form
+                    {
+                        B = 0.29f, W = 0.135f, H = 0.11f, Z = -0.06f, Pitch = 2f, Head = 0.085f, Neck = 0.05f, HeadAt = new float2(-0.01f, 0.18f), HeadFly = new float2(0.07f, 0.03f),
+                        Bill = 0.13f, BillDeep = 0.009f, BillWide = 0.008f, TailZ = -0.45f, TailW = 0.045f, Legs = 0.1f,
+                        Chord = 0.19f, Wrist = 0.17f, Tip = 0.045f, Sweep = 0.13f,
+                        Rump = new Coat(slate, slate, white, white), Back = new Coat(slate, buff, slate, white), Breast = new Coat(slate, buff, slate, white), Front = new Coat(slate), NeckCoat = new Coat(slate, rust, rust, rust), Crown = new Coat(slate, slate, slate, white), Face = new Coat(slate, slate, white, white),
+                        BillBase = black, BillTip = black, Tail = slate, Inner = slate, Outer = slate, WingTip = slate, Band = white, Below = white, BelowTip = C(0.5f, 0.5f, 0.52f),
+                    };
+                }
+                case BirdSpecies.Skylark:
+                    return Small(C(0.52f, 0.41f, 0.27f), C(0.84f, 0.76f, 0.60f), C(0.80f, 0.68f, 0.48f), C(0.94f, 0.91f, 0.85f), C(0.50f, 0.39f, 0.25f), C(0.76f, 0.65f, 0.48f), C(0.46f, 0.35f, 0.23f), C(0.28f, 0.21f, 0.15f), C(0.60f, 0.50f, 0.40f), f => { f.Pitch = 13f; f.CrestUp = 0.055f; f.CrestBack = 0.03f; f.Crest = C(0.50f, 0.39f, 0.25f); f.Chord = 0.28f; f.Wrist = 0.25f; f.TailZ = -0.49f; f.Legs = 0.13f; f.Leg = C(0.75f, 0.55f, 0.42f); f.Band = C(0.68f, 0.58f, 0.44f); f.Below = C(0.80f, 0.74f, 0.64f); f.BelowTip = C(0.55f, 0.47f, 0.38f); f.W = 0.125f; f.H = 0.13f; });
                 default:   // pink-footed goose
                 {
                     Color cocoa = C(0.22f, 0.15f, 0.11f), fawn = C(0.60f, 0.50f, 0.42f), blue = C(0.52f, 0.54f, 0.56f), pink = C(0.90f, 0.45f, 0.48f);

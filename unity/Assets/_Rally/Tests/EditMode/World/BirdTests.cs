@@ -645,7 +645,7 @@ namespace Rally.Tests.World
                 species++;
                 Assert.IsTrue(no.Add(n.ToLowerInvariant()), $"{s}: {n} is another's"); Assert.IsTrue(en.Add(e.ToLowerInvariant()), $"{s}: {e} is another's");
             }
-            Assert.AreEqual(99, species);
+            Assert.AreEqual(117, species);
         }
 
         // --- models ---------------------------------------------------------------------------------------------------------
@@ -770,6 +770,7 @@ namespace Rally.Tests.World
             yield return ("Varanger heath", At(Site(ground: 60, sea: 1500), 70.4, 30.5)); yield return ("Lofoten village", At(Site(ground: 5, sea: 100, houses: 3, around: 20, share: 0.06f), 68.15, 14.2));
             yield return ("Jæren shore", At(Site(ground: 5, sea: 100), 58.75, 5.55)); yield return ("Lofoten shore", At(Site(ground: 5, sea: 100), 68.15, 14.2)); yield return ("Oslofjord sea", At(Sea, 59.7, 10.6)); yield return ("Runde sea", At(Sea, 62.42, 5.6));
             yield return ("Oslo by the fjord", At(Site(ground: 10, sea: 800, houses: 12, around: 90, share: 0.35f), 59.91, 10.75)); yield return ("Hedmark lake", At(Lake, 60.8, 11.2)); yield return ("Dovre bog", At(Site(ground: 950), 62.3, 9.6));
+            yield return ("Innherred farm", At(Site(ground: 30, sea: 2500, field: true, houses: 1, around: 3), 63.75, 11.35)); yield return ("Vestfold town", At(Site(ground: 30, sea: 1000, houses: 4, around: 25, share: 0.08f), 59.3, 10.4));
             yield return ("Dovre fell", At(Site(ground: 1250), 62.3, 9.6)); yield return ("Vestfold farm", At(Site(ground: 60, field: true, houses: 1, around: 3), 59.3, 10.2)); yield return ("Helgeland farm", At(Site(ground: 10, sea: 800, field: true, houses: 1, around: 3), 66, 12.5));
         }
 
@@ -850,6 +851,56 @@ namespace Rally.Tests.World
             foreach (var sp in new[] { BirdSpecies.RoughLeggedBuzzard, BirdSpecies.LongTailedSkua, BirdSpecies.Dotterel }) { Assert.Greater(Rate(sp, fell, 6, 20), 0f, $"{sp} on the fell"); Assert.AreEqual(0f, Rate(sp, fell, 1)); Assert.AreEqual(0f, Rate(sp, At(Farm, 59.3, 10.2), 6)); }
             Assert.Greater(Rate(BirdSpecies.BarnacleGoose, At(Site(ground: 10, sea: 800, houses: 12, around: 90, share: 0.35f), 59.91, 10.75), 6), 0f, "barnacle geese in Oslo's parks");
             Assert.AreEqual(0f, Rate(BirdSpecies.MuteSwan, At(Sea, 68.15, 14.2), 6)); Assert.Greater(Rate(BirdSpecies.MuteSwan, fjord, 6), 0f); Assert.Greater(Rate(BirdSpecies.Osprey, At(Lake, 60.8, 11.2), 6), 0f); Assert.AreEqual(0f, Rate(BirdSpecies.Osprey, At(Lake, 60.8, 11.2), 12));
+        }
+
+        // --- 51 more (2026-12-23, late: "make 50 more species", "Make it 150 species") -----------------------------------------
+
+        [Test]
+        public void EveryOneOfTheNewestBirdsHasItsPlaceAndSeason()
+        {
+            for (var sp = BirdSpecies.Razorbill; (int)sp < BirdRules.SpeciesCount; sp++)
+            {
+                float best = 0f; string where = "";
+                foreach (var (name, s) in Places()) for (int m = 1; m <= 12; m++) { float r = Rate(sp, s, m); if (r > best) { best = r; where = $"{name}, month {m}"; } }
+                TestContext.WriteLine($"{sp}: {best:0.000} per km² at {where}");
+                Assert.Greater(best, 0.004f, $"{sp} is somewhere"); Assert.Less(best, 1.6f, $"{sp} is nowhere a crowd");
+            }
+        }
+
+        [Test]
+        public void TheNewestBirdsWhereAndWhenTheyAre()
+        {
+            BirdSite fell = At(Site(ground: 1300), 62.3, 9.6), lowFarm = At(Farm, 59.3, 10.2), innherred = At(Site(ground: 30, sea: 2500, field: true, houses: 1, around: 3), 63.75, 11.35), west = At(Site(forest: 0.7f, sea: 1000), 60.5, 5.5), east = At(Forest, 60.5, 11);
+            BirdSite skagerrak = At(Sea, 58.9, 9.6), fjord = At(Sea, 59.7, 10.6), lofoten = At(Sea, 68.15, 14.2), stad = At(Sea, 62.1, 5.2);
+            Assert.Greater(Rate(BirdSpecies.CommonTern, At(Site(ground: 5, sea: 100, wet: 0.3f), 59.7, 10.6), 6), 0f); Assert.AreEqual(0f, Rate(BirdSpecies.CommonTern, lofoten, 6), "the Arctic tern's north"); Assert.AreEqual(0f, Rate(BirdSpecies.CommonTern, fjord, 12));
+            Assert.Greater(Rate(BirdSpecies.LesserBlackBackedGull, skagerrak, 6), 3f * Rate(BirdSpecies.LesserBlackBackedGull, lofoten, 6), "the south's gull"); Assert.AreEqual(0f, Rate(BirdSpecies.LesserBlackBackedGull, skagerrak, 1), "winters in Africa");
+            Assert.Greater(Rate(BirdSpecies.Shag, stad, 1), Rate(BirdSpecies.Shag, fjord, 1), "the outer coast's");
+            Assert.Greater(Rate(BirdSpecies.RockPtarmigan, fell, 7), 0f); Assert.Greater(Rate(BirdSpecies.RockPtarmigan, fell, 1), 0f); Assert.AreEqual(0f, Rate(BirdSpecies.RockPtarmigan, At(Site(ground: 1010), 62.3, 9.6), 7), "not down among the willows");
+            Assert.AreEqual(BirdSpecies.PtarmiganWhite, BirdRules.ModelOf(BirdSpecies.RockPtarmigan, 0, 3, January)); Assert.AreEqual(BirdSpecies.RockPtarmigan, BirdRules.ModelOf(BirdSpecies.RockPtarmigan, 0, 3, June));
+            Assert.Greater(Rate(BirdSpecies.HazelGrouse, east, 1), 0f); Assert.AreEqual(0f, Rate(BirdSpecies.HazelGrouse, west, 1));
+            Assert.Greater(Rate(BirdSpecies.Rook, innherred, 5), 0f); foreach (var s in new[] { lowFarm, At(Farm, 61, 8), At(Farm, 69, 18) }) Assert.AreEqual(0f, Rate(BirdSpecies.Rook, s, 5), "rooks in their few districts only");
+            Assert.Greater(Rate(BirdSpecies.Skylark, lowFarm, 5), 0f); Assert.AreEqual(0f, Rate(BirdSpecies.Skylark, lowFarm, 12)); Assert.AreEqual(0f, Rate(BirdSpecies.Skylark, east, 5));
+            Assert.Greater(Rate(BirdSpecies.LaplandBunting, fell, 6, 20), 0f); Assert.AreEqual(0f, Rate(BirdSpecies.LaplandBunting, fell, 1));
+            // the owl is out at dusk, not by day and not in the dark
+            Assert.AreEqual(0f, BirdRules.Activity(BirdSpecies.TawnyOwl, 20f, 12)); Assert.AreEqual(1f, BirdRules.Activity(BirdSpecies.TawnyOwl, -5f, 21)); Assert.AreEqual(0f, BirdRules.Activity(BirdSpecies.TawnyOwl, -20f, 1));
+        }
+
+        /// <summary>A new place asks for many models at once: they are built over some frames, and all come.</summary>
+        [Test]
+        public void ModelsAreBuiltOverSomeFrames()
+        {
+            var layer = new BirdLayer(new TestWorld()) { Density = 30f };
+            try
+            {
+                var focus = new Utm33(1050, 700);
+                Plan(layer, focus);
+                var cam = FloatingOrigin.ToWorld(focus, 12f);
+                int wanted = 0;
+                for (int i = 0; i < 80; i++) { layer.Draw(cam, 1000, new BirdTime(June, 40f)); wanted = layer.BatchesLast; }
+                if (wanted == 0) Assert.Ignore("no birds' material here");
+                Assert.Greater(wanted, 5); Assert.AreEqual(wanted, layer.ModelCount, "every model asked for is there");
+            }
+            finally { layer.Dispose(); }
         }
 
         /// <summary>Gulls fly over a wood by the sea, they do not stand in it (Levanger survey 2026-12-23).</summary>
