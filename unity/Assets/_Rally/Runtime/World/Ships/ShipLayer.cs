@@ -84,6 +84,17 @@ namespace Rally.World
             if (Time.unscaledTime >= nextTrim) { nextTrim = Time.unscaledTime + 30f; traffic.Trim(eye, 70000); }
         }
 
+        /// <summary>A vessel (where the last search had it) within <paramref name="r"/> m and its half length.</summary>
+        public bool VesselNear(Utm33 p, float r)
+        {
+            for (int i = 0; i < count; i++)
+            {
+                double dx = found[i].Pos.E - p.E, dy = found[i].Pos.N - p.N, far = r + found[i].LengthM * 0.5;
+                if (!hidden[i] && dx * dx + dy * dy < far * far) return true;
+            }
+            return false;
+        }
+
         static void Add(Dictionary<int, List<Matrix4x4>> d, int key, in Matrix4x4 m)
         {
             if (!d.TryGetValue(key, out var l)) d[key] = l = new List<Matrix4x4>();

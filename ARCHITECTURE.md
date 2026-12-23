@@ -824,6 +824,22 @@ flowchart LR
   R[World/WaterRipples 128² texture] --> W
 ```
 
+### Unity sea mammals (2026-12-23, `tasks/plan_20261223_sea_mammals_and_names.md`)
+
+```mermaid
+flowchart LR
+  C[scene clock, 10 min slots] --> V["SeaMammalRules.Visit<br/>1 km cell, species, month, region"]
+  F[FarTerrain heights] --> W{"SeaMammalLayer.Clear<br/>open sea, off the shore"}
+  L[ferry lines, harbours] --> W
+  V --> W --> G[groups of the slot]
+  T["loaded tiles, bridge decks, boats"] -->|hide| G
+  T -->|low rock| H[seals on skerries]
+  G --> P["SeaMammalRules.Pose<br/>roll, fluke, breach, head, blow"]
+  P --> D["Rally/Boats material, instanced"]
+  H --> D
+  D -->|IAnimalNames.Offer| N[name on a click]
+```
+
 ### Unity names of animals on a click (2026-12-23, `tasks/plan_20261223_sea_mammals_and_names.md`)
 
 ```mermaid
@@ -833,6 +849,7 @@ flowchart LR
   B[BirdLayer] -->|IAnimalNames.Offer| K
   T[TroutLayer] -->|Offer| K
   A[Actors/AnimalNames] -->|Offer| K
+  S[SeaMammalLayer] -->|Offer| K
   K -->|best score in sight| L["HudController.ShowAnimal<br/>4 s, follows the animal"]
 ```
 

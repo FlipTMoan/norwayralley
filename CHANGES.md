@@ -20,6 +20,24 @@ _Updated 2026-12-24 (Unity: a failed route load says so and can be tried again, 
   iPhone still freezes, memory is the first suspect (about 1.06 GB of game memory at the Oslo start); the diagnostics' COPY will tell.
 - Tests: `OsrmTests`, `StartChoiceTests`, `CameraRigTests`.
 
+## 2026-12-23 — Unity: whales, dolphins, porpoises and seals along the coast
+
+Not released.
+
+- Owner: "Also add whales, and orcas etc". Ten species in the sea and the fjords, never in lakes: killer whale, humpback, minke, sperm, fin and pilot whale, white-beaked
+  dolphin, harbour porpoise, harbour seal and grey seal. They blow, roll and vanish; humpbacks and sperm whales lift their flukes before a long dive, a leap is rare.
+  Seals show their heads in the water or lie on low skerries.
+- Each where and when it is known from: killer whales and humpbacks after the herring in the fjords of northern Troms from mid-October to January, sperm
+  whales off Andenes and Vesterålen, minke whales from May to September, porpoises and seals along the whole coast all year.
+- The places and months are from general knowledge, and the numbers are chosen for a drive, not counted: along an open coast road about two or three
+  sightings an hour, mostly porpoises and seals, and about seven whales an hour at Skjervøy in December. Real numbers would show a driver almost nothing.
+- They come as near to land as each may, since that is where the roads are, and are drawn up to 1.7 times larger with the distance: at its true size a whale 600 m
+  off is half a pixel high. Close by they have their true size.
+- They keep off ferry lines, harbours, bridges and boats. Fewer show from 8 m/s of wind and none over 11 m/s, nor in the dark. A click shows the name.
+- Slow devices and phones: a shorter reach, half the animals, simpler models. No sound yet. `&whales=0` leaves them out, `&whales=20` shows many, `&whales=review` puts
+  one group of every kind near the car.
+- Tests: `SeaMammalTests`.
+
 ## 2026-12-23 — Unity: click an animal to see its name
 
 Not released.

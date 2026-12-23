@@ -2580,6 +2580,20 @@ screen-wide, one path for WebGPU and WebGL 2.
   (`_TroutRings`, nothing evaluated without one) and draws fish and drops instanced with the boats' material. `TroutMesh`: brown trout in code, ~200 triangles.
 - Checks: `TroutTests`; `-previewWind … -previewTrout` shoots a leap frame by frame. Debug: `&trout=0`, a line in the debug window.
 
+### Sea mammals (2026-12-23, `tasks/plan_20261223_sea_mammals_and_names.md`)
+
+- `SeaMammalRules` (pure): a group per 1 km cell, species and 10 min slot of the scene's clock, by a seeded chance (`Rate`: latitude, longitude,
+  month); `Pose` gives every member's place, act (roll, fluke, breach, head) and the age of its last breath from the clock alone, so a room agrees. Every
+  surfacing lies whole inside the slot. Regions and rates are general knowledge set for a drive; change them in `Rate`.
+- `SeaMammalLayer`: asks the 5 × 5 km of cells round the camera, two a frame. A group needs clear sea along its course (`Clear`: the species' distance to the shore,
+  250 m to ferry lines and harbours), judged by the far heights, which every player has. The loaded tiles, bridge decks and boats only hide a group (`Blocked`). The game
+  knows no sea depth: the distance to land stands for it. Skerries for seals come from the loaded tiles (`Skerry`: rock 0.55–2.6 m high, sea on 7 of 8 sides 70 m out).
+- Of eight tries in a cell the clear one nearest to land is taken (`Shore`), and an animal is drawn larger with the distance (`SeaMammalRules.Seen`: true size to 20 body
+  lengths, 1.7 times from 100), or no driver would see one.
+- Drawn with the boats' instanced material, one batch a model, no shadows; blow and white water are flecks in one small mesh each. The water shader is
+  not touched; `Swell` repeats its vertex swell on the CPU, **so change both together**.
+- `&whales=0` off, `&whales=N` N times the rates, `&whales=review` one group of every kind on the nearest open water. The debug window and the log list the groups.
+
 ### Names on a click (2026-12-23, `tasks/plan_20261223_sea_mammals_and_names.md`)
 
 - `Core/ClickTap`: a click is a press on the view let go within 0.4 s and 1.5 % (finger 4 %) of the screen's shorter side; a press over a control
