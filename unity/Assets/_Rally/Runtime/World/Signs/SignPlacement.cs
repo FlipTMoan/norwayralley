@@ -61,7 +61,7 @@ namespace Rally.World
         /// its walls (owner 2026-12-20, Tåsentunnelen: the two one-way tubes 8–10 m apart overlap and are one room with no wall between
         /// them, and a tunnel sign's post set back into one tube's wall stood on the floor of the other, where the car stuck).
         /// </summary>
-        static double OtherRoadBand(in RoadHit r) => r.Tunnel ? RoadConstants.TunnelHalf(r.Half) : RoadConstants.FlatHalf(r.Half) - OnOtherRoad;
+        static double OtherRoadBand(in RoadHit r) => r.Tunnel ? r.TubeHalf : RoadConstants.FlatHalf(r.Half) - OnOtherRoad;
         /// <summary>A made-up speed-limit plate is not put where a real one stands within this distance.</summary>
         public const double SpeedSignSuppress = 40;
 
@@ -166,7 +166,7 @@ namespace Rally.World
                 var face = FaceDirection(p.Facing, p.Side, t, side, -outward);
                 if (post == null)
                 {
-                    double min = RoadConstants.FlatHalf(hit.Half) + PostSetback;
+                    double min = hit.FittingBand + PostSetback;
                     double dist = math.clamp(math.abs(side), min, min + MaxSetback);
                     var foot = hit.Point + t * math.dot(off, t);
                     var at = new Utm33(foot.x + outward.x * dist, foot.y + outward.y * dist);
@@ -247,7 +247,7 @@ namespace Rally.World
             if (!float.IsNaN(post.Level) && math.abs(hit.RoadY - post.Level) >= RoadConstants.PassOver
                 && roads.Nearest(post.Position, SearchRadius, RoadLayer.Ground, out var ground) && math.abs(ground.RoadY - post.Level) < RoadConstants.PassOver) hit = ground;
             double2 q = new double2(post.Position.E, post.Position.N), off = q - hit.Point;
-            double gap = math.length(off) - RoadConstants.FlatHalf(hit.Half), need = reach + PlateClear - gap;
+            double gap = math.length(off) - hit.FittingBand, need = reach + PlateClear - gap;
             if (need <= 0 || math.length(off) < 1e-3) return;
             var to = q + math.normalize(off) * math.min(need, MaxSetback);
             var at = new Utm33(to.x, to.y);

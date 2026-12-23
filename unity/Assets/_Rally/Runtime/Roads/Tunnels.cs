@@ -56,7 +56,7 @@ namespace Rally.Roads
         public static RoadWay Opened(RoadWay w)
         {
             var c = new RoadWay { Id = w.Id, Tags = new Dictionary<string, string>(w.Tags), Nodes = w.Nodes };
-            c.Tags.Remove("tunnel"); c.Tags.Remove("layer");
+            c.Tags.Remove("tunnel"); c.Tags.Remove("layer"); c.Tags.Remove(TubeTags.ShapeTag);
             return c;
         }
 
@@ -74,14 +74,8 @@ namespace Rally.Roads
         public static TunnelKind KindOf(Dictionary<string, string> tags)
         {
             if (tags == null || !tags.TryGetValue("tunnel", out var t) || string.IsNullOrEmpty(t)) return TunnelKind.None;
-            switch (t)
-            {
-                // covered: a roof over a road in the open (a canopy, a building over a yard; Ringebu 2026-12-15, a service road under a
-                // roof drawn as a tube in the open) — an open road like building_passage.
-                case "no": case "culvert": case "building_passage": case "covered": return TunnelKind.None;
-                case "avalanche_protector": return TunnelKind.Gallery;
-                default: return TunnelKind.Tube;
-            }
+            if (t == "avalanche_protector") return TunnelKind.Gallery;
+            return TubeTags.IsTube(t) ? TunnelKind.Tube : TunnelKind.None;
         }
 
         /// <summary>A/B switch for previews and tests: false grades every tube way alone, its two ends portals (before 2026-12-09).</summary>
@@ -139,6 +133,7 @@ namespace Rally.Roads
                 foreach (var p in w.Nodes) { long k = RoadGraph.NodeKey(p); use[k] = use.TryGetValue(k, out var c) ? c + 1 : 1; }
             }
             if (tubes.Count == 0) return result;
+            var underpass = TubeTags.ShortNetworks(tubes);
             // Samples: vertices first (one per node key), then each segment's inner samples.
             var vertexOf = new Dictionary<long, int>(LongKeys.Comparer);
             var pos = new List<double2>(); var isPortal = new List<bool>(); var isVertex = new List<bool>(); var portalY = new List<double>();
@@ -150,14 +145,18 @@ namespace Rally.Roads
             int Sample(double2 p) { pos.Add(p); isPortal.Add(false); isVertex.Add(false); portalY.Add(double.PositiveInfinity); adj.Add(new List<(int, double)>(2)); crown.Add(0); return pos.Count - 1; }
             var segments = new List<(int a, int b, double len)>();
             var wayParts = new List<(RoadWay way, List<int> idx, List<double> st)>();
-            foreach (var w in tubes)
+            for (int ti = 0; ti < tubes.Count; ti++)
             {
+                var w = tubes[ti];
                 int n = w.Nodes.Count;
                 var raw = new List<double2>(n); foreach (var p in w.Nodes) raw.Add(new double2(p.E, p.N));
                 var rawSt = new double[n];
                 for (int i = 1; i < n; i++) rawSt[i] = rawSt[i - 1] + math.distance(raw[i], raw[i - 1]);
                 var idx = new List<int>(); var st = new List<double>();
-                double tubeCrown = RoadConstants.TunnelCrown(ProfileGrader.LaneSpecFor(w.Tags).Value.Half);
+                var spec = ProfileGrader.LaneSpecFor(w.Tags).Value;
+                // A long box (a lid, an immersed tube) runs as deep as the arch its road would have: its real floor lies deeper still, and with the 2-3 m less of
+                // a flat roof the ramps of Bjørvika came up to other roads' levels (2026-12-23). An underpass takes no more depth than its box needs.
+                double tubeCrown = RoadConstants.TunnelCrown(spec.Half, spec.Tube.Box && !underpass[ti] ? default : spec.Tube);
                 int prev = 0;
                 for (int i = 1; i < n; i++)
                 {
@@ -449,7 +448,7 @@ namespace Rally.Roads
         }
 
         /// <summary>A tube network shorter than this (m) is an underpass (tasks/plan_20261214_tunnels_audit.md RC1).</summary>
-        public const double UnderpassMax = 60;
+        public const double UnderpassMax = TubeTags.UnderpassMax;
 
         /// <summary>Lazy Jacobi sweeps of <see cref="VerticalCurves"/>: a kink is rounded over about ±5 m × √(sweeps / 2) ≈ ±25 m (a Gaussian σ), a corner of 8 % to an R ≈ 800 m vertical curve.</summary>
         public const int CurveSweeps = 50;

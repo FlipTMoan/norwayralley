@@ -634,8 +634,8 @@ namespace Rally.World
             foreach (var t in pieces)
             {
                 float2 a = (float2)(t.A - o), b = (float2)(t.B - o);
-                float wall = RoadConstants.TunnelHalf(t.Half) + RoadConstants.TunnelWallThick + 1f;
-                float top = math.max(t.Ya, t.Yb) + RoadConstants.TunnelCrown(t.Half) + TileWorld.ThinRock;
+                float wall = RoadConstants.TunnelHalf(t.Half, t.Tube) + RoadConstants.TunnelWallThick + 1f;
+                float top = math.max(t.Ya, t.Yb) + RoadConstants.TunnelCrown(t.Half, t.Tube) + TileWorld.ThinRock;
                 if (low < top && RingSegmentDistance(ring, a, b) <= wall) return true;
                 for (int end = 0; end < 2; end++)
                 {

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Text.RegularExpressions;
+using Rally.Core;
 using Unity.Mathematics;
 
 namespace Rally.Geo
@@ -10,10 +11,12 @@ namespace Rally.Geo
     /// What NVDB 67 Tunnelløp registers for the tube an OSM way runs through, written onto the way as a tag when the road answer comes in
     /// (OverpassSource.FetchRoads; owner 2026-12-23): the tag follows the way through the stub prune, the tiles and the neighbouring
     /// regions, where NVDB's own lines did not (RoadStubs.Prune). <see cref="NameTag"/>: the tunnel's name and length, "Lærdalstunnelen|24509".
+    /// <see cref="ShapeTag"/>: its inside, "width;roof" in metres (<see cref="TubeShape"/>): "8.5;0" a rock tube of profile T8,5, "10;4.9" a
+    /// concrete box 10 m wide, "0;4.9" a box as wide as the road asks for. A tube without it is drawn by the road's width, arched.
     /// </summary>
     public static class TubeTags
     {
-        public const string NameTag = "rally:tunnel";
+        public const string NameTag = "rally:tunnel", ShapeTag = "rally:tube";
         /// <summary>A way takes the run that lies within this distance (m) and <see cref="MaxTurnDeg"/> of its direction along most of it …</summary>
         public const double Reach = 8, MaxTurnDeg = 30;
         /// <summary>… when at least this share of the way has a run beside it.</summary>
@@ -21,10 +24,18 @@ namespace Rally.Geo
         /// <summary>A shorter tunnel (m) is not named: an underpass.</summary>
         public const float MinNamed = 100f;
 
+        /// <summary>A box's roof (m over the road) where none is registered: the headroom N100 asks (RoadConstants.OverpassClearance); a registered
+        /// one (10883) within <see cref="MinRoof"/>..<see cref="MaxRoof"/>.</summary>
+        public const float BoxRoof = RoadConstants.OverpassClearance, MinRoof = 4.5f, MaxRoof = 6f;
+        /// <summary>A tube network shorter than this (m) is an underpass (Rally.Roads.Tunnels.UnderpassMax).</summary>
+        public const double UnderpassMax = 60;
+        /// <summary>A/B switch for previews and tests: false leaves every tube as wide as its road asks for, arched (before 2026-12-23).</summary>
+        public static bool Shapes = true;
+
         /// <summary>
         /// An OSM <c>tunnel</c> value that means a tube through the ground. Not: a culvert, a passage through a building, <c>covered</c> (a roof over
         /// a road in the open: a canopy, a building over a yard; Ringebu 2026-12-15, a service road under a roof drawn as a tube in the open),
-        /// an avalanche gallery (as Rally.Roads.Tunnels.KindOf).
+        /// an avalanche gallery (Rally.Roads.TunnelKind.Gallery).
         /// </summary>
         public static bool IsTube(string tunnel)
             => !string.IsNullOrEmpty(tunnel) && tunnel != "no" && tunnel != "culvert" && tunnel != "building_passage" && tunnel != "covered" && tunnel != "avalanche_protector";
@@ -42,23 +53,84 @@ namespace Rally.Geo
                 float m = r.Length;
                 if (!longest.TryGetValue((r.Tunnel, name), out var l) || m > l) longest[(r.Tunnel, name)] = m;
             }
-            foreach (var w in roads.Ways)
+            var tubes = roads.Ways.FindAll(w => IsTube(w.Tag("tunnel")) && w.Nodes.Count >= 2);
+            var runOf = new NvdbTubeRun[tubes.Count];
+            var ways = new Dictionary<long, int>();   // per run: 1 a one-way way along it, 2 one against it
+            for (int i = 0; i < tubes.Count; i++)
             {
-                if (!IsTube(w.Tag("tunnel")) || w.Nodes.Count < 2) continue;
-                var run = RunAlong(w, runs);
+                var w = tubes[i];
+                var run = runOf[i] = RunAlong(w, runs, out bool along);
                 if (run == null) continue;
                 var name = CleanName(run.Name);
                 if (name != null && longest[(run.Tunnel, name)] is var len && len >= MinNamed)
                     w.Tags[NameTag] = OwnName(name, w.Name) + "|" + len.ToString("0", CultureInfo.InvariantCulture);
+                string o = w.Tag("oneway");
+                if (o == "yes" || o == "1" || o == "true" || o == "-1") { ways.TryGetValue(run.Id, out var both); ways[run.Id] = both | (along == (o != "-1") ? 1 : 2); }
+            }
+            if (!Shapes) return;
+            var shortNet = ShortNetworks(tubes);
+            for (int i = 0; i < tubes.Count; i++)
+            {
+                var w = tubes[i]; var run = runOf[i];
+                float width = 0f, roof = 0f;
+                if (run != null) (width, roof) = ShapeOf(run);
+                else if (shortNet[i]) roof = BoxRoof;   // an underpass nobody registered: a concrete culvert (owner 2026-12-14)
+                // OSM's two one-way halves of one tube (Nibetunnelen, 2026-12-19) run beside its centre: neither has the whole width round it.
+                if (run != null && ways.TryGetValue(run.Id, out var sides) && sides == 3 && w.Tag("oneway") is string one && one != "no") width = 0f;
+                if (width > 0f || roof > 0f) w.Tags[ShapeTag] = FormattableString.Invariant($"{width:0.##};{roof:0.##}");
             }
         }
 
-        /// <summary>The run beside most of the way (by length), null when less than <see cref="MinShare"/> of it has one.</summary>
-        public static NvdbTubeRun RunAlong(RoadWay w, List<NvdbTubeRun> runs)
+        /// <summary>A run's registered inside: the width between its walls (0 unknown) and a box's roof (0 a rock tube's arch). The profile's number
+        /// (1977: "T8,5") is the tube's whole width at the road (N500); a "Rektangulært tverrsnitt" has its width (3897) and height (10883) apart.</summary>
+        public static (float width, float roof) ShapeOf(NvdbTubeRun r)
         {
+            float width = 0f;
+            bool rect = r.Profile != null && r.Profile.StartsWith("Rekt");
+            if (rect) { if (r.BoxWidth >= 3f && r.BoxWidth <= 2f * RoadConstants.MaxHalf) width = r.BoxWidth; }
+            else if (r.Profile != null && r.Profile.StartsWith("T") && float.TryParse(r.Profile.Substring(1).Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out var t)) width = t;
+            bool box = rect || r.Type == "Lokk" || r.Type == "Senketunnel";
+            return (width, !box ? 0f : r.BoxHeight >= MinRoof && r.BoxHeight <= MaxRoof ? r.BoxHeight : BoxRoof);
+        }
+
+        /// <summary>The inside a way's <see cref="ShapeTag"/> gives a road <paramref name="paved"/> m wide (<see cref="TubeShape.Round"/>); the default without one.</summary>
+        public static TubeShape ShapeOf(Dictionary<string, string> tags, ref float paved)
+        {
+            if (tags == null || !tags.TryGetValue(ShapeTag, out var v)) return default;
+            int semi = v.IndexOf(';');
+            return TubeShape.Round(ref paved, float.Parse(v.Substring(0, semi), CultureInfo.InvariantCulture), float.Parse(v.Substring(semi + 1), CultureInfo.InvariantCulture));
+        }
+
+        /// <summary>Per tube way: the tube ways joined to it by shared nodes are together shorter than <see cref="UnderpassMax"/>.</summary>
+        public static bool[] ShortNetworks(List<RoadWay> tubes)
+        {
+            var net = new int[tubes.Count]; var length = new double[tubes.Count];
+            int Find(int i) { while (net[i] != i) i = net[i] = net[net[i]]; return i; }
+            var at = new Dictionary<(long, long), int>();
+            for (int i = 0; i < tubes.Count; i++)
+            {
+                net[i] = i;
+                foreach (var p in tubes[i].Nodes)
+                {
+                    var k = ((long)math.round(p.E * 100), (long)math.round(p.N * 100));
+                    if (at.TryGetValue(k, out var j)) net[Find(i)] = Find(j); else at[k] = i;
+                }
+            }
+            for (int i = 0; i < tubes.Count; i++)
+                for (int k = 0; k + 1 < tubes[i].Nodes.Count; k++)
+                    length[Find(i)] += math.distance(new double2(tubes[i].Nodes[k].E, tubes[i].Nodes[k].N), new double2(tubes[i].Nodes[k + 1].E, tubes[i].Nodes[k + 1].N));
+            var result = new bool[tubes.Count];
+            for (int i = 0; i < tubes.Count; i++) result[i] = length[Find(i)] < UnderpassMax;
+            return result;
+        }
+
+        /// <summary>The run beside most of the way (by length), null when less than <see cref="MinShare"/> of it has one; <paramref name="along"/>: the way runs its way, not against it.</summary>
+        public static NvdbTubeRun RunAlong(RoadWay w, List<NvdbTubeRun> runs, out bool along)
+        {
+            along = true;
             if (runs.Count == 0) return null;
             double cos = math.cos(math.radians(MaxTurnDeg)), total = 0, matched = 0;
-            var by = new Dictionary<long, (NvdbTubeRun run, double m)>();   // per object: a tube's line may come in several parts
+            var by = new Dictionary<long, (NvdbTubeRun run, double m, double sense)>();   // per object: a tube's line may come in several parts
             for (int i = 0; i + 1 < w.Nodes.Count; i++)
             {
                 double2 a = new double2(w.Nodes[i].E, w.Nodes[i].N), ab = new double2(w.Nodes[i + 1].E, w.Nodes[i + 1].N) - a;
@@ -68,19 +140,20 @@ namespace Rally.Geo
                 for (int k = 0; k < n; k++)
                 {
                     total += len / n;
-                    var best = Nearest(a + ab * ((k + 0.5) / n), ab / len, runs, cos);
+                    var best = Nearest(a + ab * ((k + 0.5) / n), ab / len, runs, cos, out double sense);
                     if (best == null) continue;
-                    matched += len / n; by.TryGetValue(best.Id, out var s); by[best.Id] = (best, s.m + len / n);
+                    matched += len / n; by.TryGetValue(best.Id, out var s); by[best.Id] = (best, s.m + len / n, s.sense + sense * len / n);
                 }
             }
             if (matched < MinShare * total) return null;
             NvdbTubeRun most = null; double m = 0;
-            foreach (var kv in by) if (kv.Value.m > m || kv.Value.m == m && kv.Key < most.Id) (most, m) = kv.Value;
+            foreach (var kv in by) if (kv.Value.m > m || kv.Value.m == m && kv.Key < most.Id) { (most, m, _) = kv.Value; along = kv.Value.sense >= 0; }
             return most;
         }
 
-        static NvdbTubeRun Nearest(double2 p, double2 dir, List<NvdbTubeRun> runs, double cos)
+        static NvdbTubeRun Nearest(double2 p, double2 dir, List<NvdbTubeRun> runs, double cos, out double sense)
         {
+            sense = 0;
             NvdbTubeRun best = null; double bestD = Reach;
             foreach (var r in runs)
             {
@@ -91,7 +164,7 @@ namespace Rally.Geo
                     double l2 = math.lengthsq(ab);
                     if (l2 < 1e-6 || math.abs(math.dot(ab, dir)) < cos * math.sqrt(l2)) continue;
                     double d = math.distance(p, a + ab * math.saturate(math.dot(p - a, ab) / l2));
-                    if (d < bestD) { bestD = d; best = r; }
+                    if (d < bestD) { bestD = d; best = r; sense = math.sign(math.dot(ab, dir)); }
                 }
             }
             return best;

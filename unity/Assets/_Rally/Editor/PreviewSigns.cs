@@ -270,7 +270,7 @@ namespace Rally.Editor
                 {
                     double2 ab = pc.B - pc.A; double len = math.length(ab); if (len < 0.1) continue;
                     double2 t = ab / len, nrm = new double2(-t.y, t.x);
-                    float reach = RoadConstants.TunnelHalf(pc.Half) + RoadConstants.TunnelWallThick;
+                    float reach = RoadConstants.TunnelHalf(pc.Half, pc.Tube) + RoadConstants.TunnelWallThick;
                     for (double s = 0; s <= len; s += 2)
                     {
                         float y = math.lerp(pc.Ya, pc.Yb, (float)(s / len));

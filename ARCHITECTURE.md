@@ -992,9 +992,13 @@ flowchart LR
   SEG --> H[TileWorld.UpdateTunnelHoles → _TunnelA/_TunnelB<br/>TerrainClipmap TunnelClip discards]
   SEG --> Q[TileWorld.TunnelAt / HeightAt<br/>floor while ReferenceY below the roof]
   Q --> CAR[CarController · CameraRig.KeepInTunnel]
-  N[NVDB 67 tubes · 69 portals<br/>of the region's bundle answer] --> TT["Geo/TubeTags.Apply: tags on the tube ways<br/>rally:tunnel name|length (2026-12-23)"]
+  N[NVDB 67 tubes · 69 portals<br/>of the region's bundle answer] --> TT["Geo/TubeTags.Apply: tags on the tube ways<br/>rally:tunnel name|length · rally:tube width;roof (2026-12-23)"]
+  TT -->|LaneSpec.Tube, TubeShape| SEG
   TT -->|TileWorld.TunnelWayAt → RoadGraph.TagOf → EntryNames| HUD[status line]
 ```
+
+`TubeTags` is the only reader of NVDB's tube shapes and names; `RoadConstants.TunnelHalf / TunnelCrown / TunnelRoofAt` take the `TubeShape` beside the
+carriageway's half width, so mesh, colliders, terrain holes, carve, camera and car agree. Details: unity/README-world.md "Tunnels as Statens vegvesen has them".
 
 ### Unity junctions from shared OSM nodes (2026-11-23; fillets, junction polygons and N302 markings: P2)
 `RoadGraph` marks the shared nodes on each run; the ribbon builds a junction table from the runs alone (same in every

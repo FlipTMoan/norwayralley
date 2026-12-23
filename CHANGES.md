@@ -64,6 +64,23 @@ Not released.
 - Found on the way: the water had no ripple picture at all, every lake, river and fjord was a flat mirror whatever the settings said; flags
   flickered when a gust came. Rivers now show their current.
 
+## 2026-12-23 — Unity: tunnels in their real size and shape
+
+- Owner: "Does veivesenet have tunnel info? Is this used in getting things right?" and "For tunnels do 1 2 and 3". It has (NVDB 67 Tunnelløp and 69
+  Tunnelportal, already in the bundle), but the game used only some portal heights.
+- A tube is now as wide as its registered profile: a T8,5 is 8.5 m from wall to wall, not 11 m. 1 141 of 1 563 registered tubes have a width; the rest go
+  by the road's width as before. The road gives way to the walls: 3.2 m lanes and a metre to the wall in a T8,5, and it narrows to the mouth
+  over the last metres outside. Where the road is registered over a metre wider than the profile (a lay-by, a third lane) the tube follows it.
+- Rectangular tunnels, lids and immersed tunnels (135 registered) and some 1 700 short underpasses are concrete boxes: straight walls, a flat roof, a
+  square frame with a low parapet. Rock tunnels keep the arch.
+- The walls you hit are the ones you see; signs on tunnel walls moved in with them. At underground splits and where a tunnel widens, no wall's end
+  stands in a lane any more.
+- Found with it: a tunnel crossing the border of two road regions was lit as if by a portal, and could have a portal in the rock, in the border's tile.
+- Looking for the reason of one bad count showed older faults, mended here: under Bjørvika the whole roof was missing where a ramp runs over the tunnel, cracks
+  opened between tube pieces on the outside of a bend, and the upper tube's edge hung from the lower one's roof.
+- 13 places surveyed before and after. Walls on the road, summed over four of them: Oslo 48-54 to 9, Ekeberg 42-44 to 7, Hundvåg 14 to 6, Hardanger 11 to 1.
+  Holes in a tunnel's roof or wall: Oslo 30-34 to 3, Ekeberg 26 to 3, Hardanger 14 to 6. Still there: some openings where Bjørvika's ramps part from the main tunnel.
+
 ## 2026-12-23 — Unity: a tunnel says its name
 
 - Owner: "Does veivesenet have tunnel info? Is this used in getting things right?" and "For tunnels do 1 2 and 3". Driving into a road tunnel of 100 m or

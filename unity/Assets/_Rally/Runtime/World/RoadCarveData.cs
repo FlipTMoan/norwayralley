@@ -140,13 +140,15 @@ namespace Rally.World
     public readonly struct LaneSpec
     {
         public readonly float Half, Cut;
-        public LaneSpec(float half, float cut) { Half = half; Cut = cut; }
+        /// <summary>The tube round it where NVDB registers one; on the last metres before its portal too, so the shoulder ends at the mouth's wall.</summary>
+        public readonly TubeShape Tube;
+        public LaneSpec(float half, float cut, TubeShape tube = default) { Half = half; Cut = cut; Tube = tube; }
         /// <summary>The spec of a paved width in metres: half of it (clamped to RoadConstants.MinHalf..MaxHalf) and its cut-through
         /// (<see cref="RoadConstants.CutOf"/>).</summary>
-        public static LaneSpec OfWidth(float paved)
+        public static LaneSpec OfWidth(float paved, TubeShape tube = default)
         {
             float half = math.clamp(paved * 0.5f, RoadConstants.MinHalf, RoadConstants.MaxHalf);
-            return new LaneSpec(half, RoadConstants.CutOf(half));
+            return new LaneSpec(half, RoadConstants.CutOf(half), tube);
         }
         /// <summary>The paved width (twice <see cref="Half"/>).</summary>
         public float Width => 2f * Half;
@@ -161,6 +163,7 @@ namespace Rally.World
         public double2 Tangent;     // unit, along the way
         public float RoadY;         // graded carriageway height, without ROAD_LIFT
         public float Half, Cut;     // lane spec
+        public TubeShape Tube;      // and its tube (LaneSpec.Tube)
         public Surface Surface;
         /// <summary>+1 on the side of the left normal (−tz, tx), −1 on the other: the carve's side rule.</summary>
         public int Side;
@@ -174,6 +177,12 @@ namespace Rally.World
         public float Bank;
         /// <summary>The road body the segment is carved with (CarveSegment.Flags of a road: Core/RoadBody's bits); 0: none (the old profile).</summary>
         public uint Body;
+        /// <summary>The drivable half width: carriageway and shoulder, up to a registered tube's wall.</summary>
+        public float Flat => RoadConstants.FlatHalf(Half, Tube);
+        /// <summary>In a tube, or by its portal: the wall face from the centre line.</summary>
+        public float TubeHalf => RoadConstants.TunnelHalf(Half, Tube);
+        /// <summary>The band signs and cameras are set back from: the flat band, in a tube its wall (RoadConstants.FittingBand).</summary>
+        public float FittingBand => Tunnel ? RoadConstants.FittingBand(Half, Tube) : RoadConstants.FlatHalf(Half);
     }
 
     /// <summary>
@@ -198,7 +207,7 @@ namespace Rally.World
         {
             if (roads == null || roads.TunnelSegmentCount == 0 || ground.Tunnel || ground.Bridge) return float.NaN;
             if (ground.Distance > RoadConstants.FlatHalf(ground.Half) + beyondFlat) return float.NaN;
-            if (!roads.Nearest(p, 16, RoadLayer.Tunnel, out var t) || t.Distance > RoadConstants.TunnelHalf(t.Half) + RoadConstants.TunnelWallThick) return float.NaN;
+            if (!roads.Nearest(p, 16, RoadLayer.Tunnel, out var t) || t.Distance > t.TubeHalf + RoadConstants.TunnelWallThick) return float.NaN;
             return ground.RoadY > t.RoadY + RoadConstants.PassOver ? ground.RoadY : float.NaN;
         }
 
@@ -216,6 +225,7 @@ namespace Rally.World
         public double2 A, B;
         public float Ya, Yb;     // graded road heights, no lift
         public float Half;       // carriageway half width
+        public TubeShape Tube;   // its registered inside (LaneSpec.Tube)
         public bool PortalA, PortalB;   // that end is a portal (a way end), not the middle of a tube
     }
 

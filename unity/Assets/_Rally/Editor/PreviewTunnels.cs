@@ -98,7 +98,7 @@ namespace Rally.Editor
                         bool aUp = hA > hB; var up = aUp ? A : B; var dn = aUp ? B : A; string sUp = aUp ? sA : sB, sDn = aUp ? sB : sA; double hUp = math.max(hA, hB), hDn = math.min(hA, hB);
                         string kind;
                         if (sep && dh < RoadConstants.PassOver) kind = "MISSING_SEP";
-                        else if (sep && sDn == "tube" && sUp != "tube" && hUp - (hDn + RoadConstants.TunnelCrown(dn.Spec.Half)) < 0.3) kind = "CROWN";
+                        else if (sep && sDn == "tube" && sUp != "tube" && hUp - (hDn + RoadConstants.TunnelCrown(dn.Spec.Half, dn.Spec.Tube)) < 0.3) kind = "CROWN";
                         else if (sep && sUp == "deck" && sDn != "tube" && dh < RoadConstants.OverpassClearance - 0.4) kind = "LOW_HEADROOM";
                         else if (sep) kind = "ok_sep";
                         else if (dh < 0.3) kind = "ok_grade";
@@ -304,7 +304,7 @@ namespace Rally.Editor
             foreach (var T in pieces)
             {
                 if (T.Heights == null || T.Tunnel != TunnelKind.Tube) continue;
-                float outer = RoadConstants.TunnelHalf(T.Spec.Half) + RoadConstants.TunnelWallThick, crown = RoadConstants.TunnelCrown(T.Spec.Half) + RoadConstants.TunnelWallThick;
+                float outer = RoadConstants.TunnelHalf(T.Spec.Half, T.Spec.Tube) + RoadConstants.TunnelWallThick, crown = RoadConstants.TunnelCrown(T.Spec.Half, T.Spec.Tube) + RoadConstants.TunnelWallThick;
                 var tl = T.Min - outer - 12; var th2 = T.Max + outer + 12;
                 foreach (var tr in treeList)
                 {
@@ -340,6 +340,8 @@ namespace Rally.Editor
                     foreach (var dir in new[] { Vector3.up, (Vector3.up + side).normalized, (Vector3.up - side).normalized, side, -side })
                         if (!Physics.Raycast(o, dir, 20f, 1 << ProbeLayer))
                         {
+                            // PhysX misses long thin faces of the cooked mesh now and then: the triangles themselves decide (2026-12-23).
+                            if (TubeFaces(probes).Hit(o, dir, 20f)) { counts["tube_gap_physics_only"] = counts.TryGetValue("tube_gap_physics_only", out var po) ? po + 1 : 1; continue; }
                             // Sideways into another tube (a branch or a split: one room): an opening, not a gap.
                             if (dir.y < 0.1f)
                             {
@@ -358,6 +360,7 @@ namespace Rally.Editor
                 }
             }
             Physics.queriesHitBackfaces = back;
+            WallsOnRoad(c2, R, sb, counts);
             // Portals (2026-12-16): a drawn portal more than 10 m from where the ground first covers the crown by a tube height
             // (PORTAL_OFF_COVER, within 60 m of the portal), and metres of drawn tube whose crown stands out of the ground (tube_open_m).
             double openM = 0;
@@ -366,7 +369,7 @@ namespace Rally.Editor
             {
                 if (T.Heights == null || T.Tunnel != TunnelKind.Tube || T.Depth == null) continue;
                 int n = T.Points.Count, os = fOS != null ? (int)fOS.GetValue(T) : 0, oe = fOE != null ? (int)fOE.GetValue(T) : 0;
-                double crown = RoadConstants.TunnelCrown(T.Spec.Half);
+                double crown = RoadConstants.TunnelCrown(T.Spec.Half, T.Spec.Tube);
                 double Cover(int i) => Nat(T.Points[i]) - (T.Heights[i] + crown);
                 for (int i = os; i + 1 <= n - 1 - oe; i++)
                     if (math.distance(T.Points[i], c2) <= R && Cover(i) < 0 && Cover(i + 1) < 0) openM += math.distance(T.Points[i], T.Points[i + 1]);
@@ -391,6 +394,94 @@ namespace Rally.Editor
             var line = new StringBuilder(FormattableString.Invariant($"road_crossings {total} (no junction node within 25 m, within {R:0} m):"));
             foreach (var kv in counts) line.Append($" {kv.Key} {kv.Value}");
             return line.Append('\n').ToString();
+        }
+
+        /// <summary>The drawn tunnel meshes' triangles in 8 m squares, for exact rays (TUBE_GAP).</summary>
+        sealed class FaceGrid
+        {
+            const float Cell = 8f, Tol = 1e-4f;   // a ray up the middle runs along the roof's ridge, the edge of two triangles
+            readonly Dictionary<(int, int), List<Vector3>> cells = new Dictionary<(int, int), List<Vector3>>();
+            public FaceGrid(List<GameObject> probes)
+            {
+                foreach (var go in probes)
+                {
+                    var mesh = go.GetComponent<MeshCollider>().sharedMesh; var v = mesh.vertices; var m = go.transform.localToWorldMatrix;
+                    for (int i = 0; i < v.Length; i++) v[i] = m.MultiplyPoint3x4(v[i]);
+                    var t = mesh.triangles;
+                    for (int i = 0; i < t.Length; i += 3)
+                    {
+                        var c = (v[t[i]] + v[t[i + 1]] + v[t[i + 2]]) / 3; var key = ((int)math.floor(c.x / Cell), (int)math.floor(c.z / Cell));
+                        if (!cells.TryGetValue(key, out var l)) cells[key] = l = new List<Vector3>();
+                        l.Add(v[t[i]]); l.Add(v[t[i + 1]]); l.Add(v[t[i + 2]]);
+                    }
+                }
+            }
+            public bool Hit(Vector3 o, Vector3 dir, float reach)
+            {
+                int cx = (int)math.floor(o.x / Cell), cz = (int)math.floor(o.z / Cell), r = (int)math.ceil(reach / Cell);
+                for (int x = cx - r; x <= cx + r; x++)
+                    for (int z = cz - r; z <= cz + r; z++)
+                    {
+                        if (!cells.TryGetValue((x, z), out var l)) continue;
+                        for (int i = 0; i < l.Count; i += 3)
+                        {
+                            Vector3 e1 = l[i + 1] - l[i], e2 = l[i + 2] - l[i], h = Vector3.Cross(dir, e2); float det = Vector3.Dot(e1, h);
+                            if (math.abs(det) < 1e-9f) continue;
+                            var s = o - l[i]; float u = Vector3.Dot(s, h) / det; if (u < -Tol || u > 1 + Tol) continue;
+                            var q = Vector3.Cross(s, e1); float w = Vector3.Dot(dir, q) / det; if (w < -Tol || u + w > 1 + Tol) continue;
+                            float t = Vector3.Dot(e2, q) / det; if (t > 0.01f && t < reach) return true;
+                        }
+                    }
+                return false;
+            }
+        }
+        static FaceGrid tubeFaces; static List<GameObject> tubeFacesOf;
+        static FaceGrid TubeFaces(List<GameObject> probes) { if (tubeFacesOf != probes) { tubeFaces = new FaceGrid(probes); tubeFacesOf = probes; } return tubeFaces; }
+
+        /// <summary>
+        /// WALL_ON_ROAD (2026-12-23): a car (1.9 × 1.3 × 4 m) at either edge and in the middle of the carriageway, every 2.5 m of every tube within
+        /// <paramref name="R"/> m and 10 m out of its portals, touches a tunnel's collider (wall, collar, portal frame).
+        /// </summary>
+        static void WallsOnRoad(double2 c2, double R, StringBuilder sb, SortedDictionary<string, int> counts)
+        {
+            Physics.SyncTransforms();
+            var tubes = new List<TunnelPiece>();
+            world.Roads.TunnelSegmentsNear(new Utm33(c2.x, c2.y), R, tubes);
+            int asked = 0; counts["WALL_ON_ROAD"] = 0;
+            void Ask(double2 p, double2 t, float y, float half, long way)
+            {
+                var xz = FloatingOrigin.ToWorldXZ(new Utm33(p.x, p.y));
+                for (int side = -1; side <= 1; side++)
+                {
+                    float lat = side * math.max(0f, half - 0.95f);
+                    var c = new Vector3(xz.x - (float)t.y * lat, y + 1f, xz.y + (float)t.x * lat);
+                    asked++;
+                    foreach (var h in Physics.OverlapBox(c, new Vector3(0.95f, 0.65f, 2f), Quaternion.LookRotation(new Vector3((float)t.x, 0, (float)t.y)), 1 << RallyLayers.Buildings))
+                    {
+                        if (!h.gameObject.name.StartsWith("Tunnels")) continue;
+                        counts["WALL_ON_ROAD"]++;
+                        var from = new Vector3(xz.x, y + 1f, xz.y); var right = new Vector3((float)-t.y, 0, (float)t.x);
+                        float Ray(Vector3 d) => Physics.Raycast(from, d, out var rh, 12f, 1 << RallyLayers.Buildings) ? rh.distance : -1;
+                        sb.Append(FormattableString.Invariant($"WALL_ON_ROAD {LL(p)} {way} - - {y:0.00} - - - {half:0.00} {side} {Ray(right):0.0},{Ray(-right):0.0} {h.gameObject.name.Replace(' ', '_')}\n"));
+                        return;
+                    }
+                }
+            }
+            foreach (var q in tubes)
+            {
+                double len = math.distance(q.A, q.B); if (len < 0.1) continue;
+                var t = (q.B - q.A) / len;
+                world.Roads.Nearest(new Utm33((q.A.x + q.B.x) / 2, (q.A.y + q.B.y) / 2), 5, RoadLayer.Tunnel, out var own);
+                for (double s = 0; s < len; s += 2.5) Ask(q.A + t * s, t, math.lerp(q.Ya, q.Yb, (float)(s / len)), q.Half, own.Id);
+                for (int e = 0; e < 2; e++)
+                {
+                    if (!(e == 0 ? q.PortalA : q.PortalB)) continue;
+                    var p = e == 0 ? q.A : q.B; var o = e == 0 ? -t : t; float y = e == 0 ? q.Ya : q.Yb;
+                    for (double d = 1; d <= 10; d += 1.5)
+                        if (world.Roads.Nearest(new Utm33(p.x + o.x * d, p.y + o.y * d), 3, RoadLayer.Ground, out var g) && math.abs(g.RoadY - y) < 1.5f) Ask(g.Point, g.Tangent, g.RoadY, g.Half, g.Id);
+                }
+            }
+            counts["wall_probes"] = asked;
         }
 
         static void TunnelAudit()
@@ -459,8 +550,8 @@ namespace Rally.Editor
             foreach (var pc in tubes)
             {
                 bool tube = pc.Tunnel == TunnelKind.Tube;
-                float half = pc.Spec.Half, top = RoadConstants.TunnelCrown(half) + RoadConstants.TunnelWallThick;
-                float side = RoadConstants.TunnelHalf(half) + RoadConstants.TunnelWallThick;
+                float half = pc.Spec.Half, top = RoadConstants.TunnelCrown(half, pc.Spec.Tube) + RoadConstants.TunnelWallThick;
+                float side = RoadConstants.TunnelHalf(half, pc.Spec.Tube) + RoadConstants.TunnelWallThick;
                 int n = pc.Points.Count;
                 double L = 0, Lin = 0, open = 0, thin = 0, openC = 0, floatR = 0, wallsOpen = 0, worst = double.PositiveInfinity; double2 worstP = pc.Points[0];
                 for (int i = 0; i + 1 < n; i++)
@@ -598,11 +689,11 @@ namespace Rally.Editor
                                     if (shared) break;
                                 }
                             if (shared) continue;
-                            float half = T.Spec.Half, top = RoadConstants.TunnelCrown(half) + RoadConstants.TunnelWallThick;
+                            float half = T.Spec.Half, top = RoadConstants.TunnelCrown(half, T.Spec.Tube) + RoadConstants.TunnelWallThick;
                             double fl = math.lerp(T.Heights[i], T.Heights[i + 1], t), oh = math.lerp(O.Heights[j], O.Heights[j + 1], u);
                             float dep = T.Depth != null ? math.lerp(T.Depth[i], T.Depth[i + 1], (float)t) : -1;
                             string state = O.Tunnel == TunnelKind.Tube ? "tube" : O.Tunnel == TunnelKind.Gallery ? "gallery" : O.Bridge[j] ? "deck" : "ground";
-                            double clear = oh >= fl ? oh - (fl + top) : fl - (oh + RoadConstants.TunnelCrown(O.Spec.Half));
+                            double clear = oh >= fl ? oh - (fl + top) : fl - (oh + RoadConstants.TunnelCrown(O.Spec.Half, O.Spec.Tube));
                             string kind = oh >= fl + top - 0.3 ? (oh - (fl + top) < 1 ? "over-thin" : "over") : oh <= fl - 4.5 ? "under" : "THROUGH";
                             var dbn = math.normalizesafe(db);
                             var ra = FloatingOrigin.ToWorldXZ(new Utm33(at.x - dbn.x * 10, at.y - dbn.y * 10)); var rb2 = FloatingOrigin.ToWorldXZ(new Utm33(at.x + dbn.x * 10, at.y + dbn.y * 10));

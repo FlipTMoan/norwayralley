@@ -73,7 +73,7 @@ namespace Rally.World
             else travel = double2.zero;
             bool both = travel.Equals(double2.zero);
             double2 right = both ? (side >= 0 ? left : -left) : new double2(travel.y, -travel.x);
-            double min = RoadConstants.FlatHalf(hit.Half) + FromEdge;
+            double min = hit.FittingBand + FromEdge;
             double dist = math.clamp(math.abs(side), min, min + MaxSetback);
             var foot = hit.Point + right * dist;
             var footU = new Utm33(foot.x, foot.y);

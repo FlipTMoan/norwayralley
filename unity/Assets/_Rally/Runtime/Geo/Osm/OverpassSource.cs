@@ -172,6 +172,7 @@ namespace Rally.Geo
             long t0 = FrameProbe.Start();
             var roads = Parse(Json.Parse(json) as List<object>).Roads;
             FrameProbe.Stop("osm.parse.roads", t0);
+            TubeTags.Apply(roads);   // no NVDB lines live: the underpasses' boxes
             return roads;
         }
 
@@ -182,21 +183,22 @@ namespace Rally.Geo
             if (runs != null)
                 foreach (var o in runs)
                 {
-                    string type = null, name = null; double length = 0;
+                    string type = null, name = null, profile = null; double length = 0, width = 0, height = 0;
                     if (o.Arr("egenskaper") is List<object> props)
                         foreach (var e in props)
                             if (e is Dictionary<string, object> d && d.Get("id") is double id)
                             {
                                 if (id == 1130) type = d.Get("verdi") as string;
                                 else if (id == 1081) name = d.Get("verdi") as string;
-                                else if (id == 1317 && d.Get("verdi") is double m) length = m;
+                                else if (id == 1977) profile = d.Get("verdi") as string;
+                                else if (d.Get("verdi") is double m) { if (id == 1317) length = m; else if (id == 3897) width = m; else if (id == 10883) height = m; }
                             }
                     long tunnel = 0;
                     foreach (var id in NvdbSource.Related(o, "foreldre", 581)) { tunnel = id; break; }
                     var lines = WktLines(o.Obj("geometri")?.Str("wkt"));
                     float m1317 = TubeTags.LengthOf(length, lines);
                     foreach (var line in lines)
-                        if (line.Count >= 2) roads.TubeRuns.Add(new NvdbTubeRun { Id = (long)(double)o.Get("id"), Type = type, Points = line, Name = name, Length = m1317, Tunnel = tunnel });
+                        if (line.Count >= 2) roads.TubeRuns.Add(new NvdbTubeRun { Id = (long)(double)o.Get("id"), Type = type, Points = line, Name = name, Length = m1317, Tunnel = tunnel, Profile = profile, BoxWidth = (float)width, BoxHeight = (float)height });
                 }
             var portals = await Bundle.NvdbObjects(69, bounds);
             if (portals != null)

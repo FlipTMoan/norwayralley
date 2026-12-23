@@ -8,12 +8,13 @@ using Rally.Roads;
 using Rally.World;
 using Unity.Collections;
 using Unity.Mathematics;
+using UnityEngine;
 
 namespace Rally.Tests.World
 {
     /// <summary>
     /// What NVDB registers of a road tunnel (67 Tunnelløp) on the OSM tube ways (Geo/TubeTags; owner 2026-12-23: "Does veivesenet have tunnel
-    /// info? Is this used in getting things right?", "For tunnels do 1 2 and 3"): the name and length shown on entering.
+    /// info? Is this used in getting things right?", "For tunnels do 1 2 and 3"): the name and length shown on entering, and the inside's width and shape.
     /// </summary>
     public class TubeDataTests
     {
@@ -157,6 +158,295 @@ namespace Rally.Tests.World
             Assert.IsNull(e.Next(30f), "a gap in the roof is no new entry");
             e.Step(20f, "B 300 M", "OSLO", null, null);
             Assert.AreEqual("B 300 M", e.Next(40f), "straight into another tunnel: at once, no 100 m to settle");
+        }
+
+        // ---- Size and shape ---------------------------------------------------------------------------------------------------
+
+        static TubeShape Shape(RoadWay w, ref float paved) => TubeTags.ShapeOf(w.Tags, ref paved);
+
+        [Test]
+        public void TheRegisteredProfileIsTheTubesWidth_AndTheRoadGivesWay()
+        {
+            float paved = 7f;
+            var t = TubeShape.Round(ref paved, 8.5f, 0f);
+            Assert.AreEqual(4.25f, t.Half, 1e-4f); Assert.AreEqual(7f, paved); Assert.IsFalse(t.Box);
+            paved = 9f;
+            t = TubeShape.Round(ref paved, 8.5f, 0f);
+            Assert.AreEqual(4.25f, t.Half, 1e-4f); Assert.AreEqual(7.7f, paved, 1e-4f, "drawn as wide as the tube lets it");
+            Assert.AreEqual(3.2f, paved / 2 - RoadConstants.EdgeInset(paved / 2), 0.05f, "a T8,5's lanes are 3.2 m, a metre from the wall (N500)");
+            paved = 12f;
+            t = TubeShape.Round(ref paved, 8.5f, 0f);
+            Assert.AreEqual(12f, paved); Assert.AreEqual(6.6f, t.Half, 1e-4f, "the profile is the smallest cross-section: a third lane has a wider tube");
+            paved = 5f;
+            Assert.AreEqual(new TubeShape(0f, 4.9f), TubeShape.Round(ref paved, 15.5f, 4.9f), "a ramp in the hall round its main tube: by its road");
+            Assert.AreEqual(RoadConstants.TunnelHalf(3.5f), RoadConstants.TunnelHalf(3.5f, default), "not registered: by the road, as before");
+            Assert.AreEqual(4.2f + 0.45f * 4.25f, RoadConstants.TunnelCrown(3.5f, new TubeShape(4.25f, 0)), 1e-3f);
+            Assert.AreEqual(4.9f, RoadConstants.TunnelRoofAt(4f, 3.5f, new TubeShape(4.25f, 4.9f)), 1e-3f, "a box's roof is flat to the wall");
+        }
+
+        [Test]
+        public void ARunsShape_ProfileNumber_Rectangle_AndLid()
+        {
+            static (float, float) S(string profile, string type = "Berg", float w = 0, float h = 0) => TubeTags.ShapeOf(new NvdbTubeRun { Profile = profile, Type = type, BoxWidth = w, BoxHeight = h });
+            Assert.AreEqual((8.5f, 0f), S("T8,5"));
+            Assert.AreEqual((14f, 0f), S("T14", w: 9.5f), "3897 is a rectangle's width only");
+            Assert.AreEqual((0f, 0f), S(null));
+            Assert.AreEqual((10f, 5f), S("Rektangulært tverrsnitt", w: 10f, h: 5f));
+            Assert.AreEqual((0f, TubeTags.BoxRoof), S("Rektangulært tverrsnitt", h: 3.3f), "no width registered, a height no lorry gets under");
+            Assert.AreEqual((9.5f, TubeTags.BoxRoof), S("T9,5", "Lokk"));
+            Assert.AreEqual((0f, TubeTags.BoxRoof), S(null, "Senketunnel"));
+        }
+
+        [Test]
+        public void TubesNobodyRegistered_ShortOnesAreBoxes_LongOnesAsBefore_AndTwoHalvesOfOneTubeKeepTheirOwnWidth()
+        {
+            var d = new RoadGraphData();
+            var under = Way(1, 0, 30, "yes"); var a = Way(2, 100, 140, "yes"); var b = Way(3, 140, 180, "yes"); var gallery = Way(6, 300, 330, "avalanche_protector");
+            var east = Way(4, 700, 1000, "yes", e: RoadE - 2); var west = Way(5, 700, 1000, "yes", e: RoadE + 2);
+            west.Nodes.Reverse(); east.Tags["oneway"] = west.Tags["oneway"] = "yes";
+            d.Ways.AddRange(new[] { under, a, b, gallery, east, west });
+            var run = Run(1, "Todeltunnelen", 300, 700, 1000); run.Profile = "T8"; run.Type = "Berg";
+            d.TubeRuns.Add(run);
+            TubeTags.Apply(d);
+            Assert.AreEqual("0;4.9", under.Tag(TubeTags.ShapeTag), "an underpass");
+            Assert.IsNull(a.Tag(TubeTags.ShapeTag), "80 m in two ways"); Assert.IsNull(b.Tag(TubeTags.ShapeTag));
+            Assert.IsNull(gallery.Tag(TubeTags.ShapeTag));
+            Assert.IsNull(east.Tag(TubeTags.ShapeTag), "each half beside the tube's centre"); Assert.IsNull(west.Tag(TubeTags.ShapeTag));
+            Assert.AreEqual("Todeltunnelen|300", east.Tag(TubeTags.NameTag));
+        }
+
+        /// <summary>The ridge's tube with profile <paramref name="profile"/> round a road tagged <paramref name="width"/> m, the same road outside.</summary>
+        static (TileWorld world, RoadGraph graph, List<RoadPolyline> lines, TileKey key) RidgeTube(string profile, string type, string width)
+        {
+            var d = new RoadGraphData();
+            d.Ways.AddRange(new[] { Way(1, 400, 760), Way(2, 760, 1240, "yes"), Way(3, 1240, 1600) });
+            foreach (var w in d.Ways) w.Tags["width"] = width;
+            var run = Run(1, "Rygghogtunnelen", 480, 760, 1240); run.Profile = profile; run.Type = type;
+            d.TubeRuns.Add(run);
+            TubeTags.Apply(d);
+            return Build(d, Ridge);
+        }
+
+        [TestCase("T8,5", "Berg", "10", 5.6f, Description = "a road more than a metre wider than the profile: the tube follows it")]
+        [TestCase("T8,5", "Berg", "9", 4.25f)]
+        [TestCase("T5", "Berg", "5.5", 2.5f)]
+        [TestCase("T9,5", "Lokk", "7", 4.75f)]
+        public void WallsStandWhereTheCarHitsThem_NoneOnTheRoad_TheRoadNeverWiderThanTheTube(string profile, string type, string width, float wall)
+        {
+            var (world, graph, lines, key) = RidgeTube(profile, type, width);
+            Mesh draw = null, solid = null, ribbon = null;
+            try
+            {
+                draw = TunnelMesh.Build(lines, key.Origin, p => world.BaseHeightAt(p), out solid);
+                ribbon = RibbonMesh.Build(lines, key.Origin);
+                Assert.IsTrue(world.TunnelAt(new float2((float)RoadE, 1000), out var spot));
+                Assert.AreEqual(wall, spot.Half, 1e-3f);
+                Assert.IsTrue(graph.Nearest(new Utm33(RoadE, 1000), 3, RoadLayer.Tunnel, out var mid));
+                Assert.LessOrEqual(mid.Half + TubeShape.Edge, wall + 1e-3f, "room between the carriageway and the wall");
+                double p0 = double.MaxValue, p1 = 0;   // the drawn portals (RoadNetwork.PortalAt may move them in)
+                foreach (var l in lines) foreach (var q in l.Samples) if (q.Portal) { p0 = math.min(p0, q.P.y); p1 = math.max(p1, q.P.y); }
+                float x0 = (float)(RoadE - key.Origin.E), n0 = (float)(p0 - key.Origin.N), n1 = (float)(p1 - key.Origin.N);
+                // Drawn and solid walls: nothing nearer the centre line than the wall face, up to a car's roof, in the tube and by its mouths.
+                float drawn = float.MaxValue, hard = float.MaxValue;
+                foreach (var v in draw.vertices)
+                    if (v.y > spot.Floor + 0.3f && v.y < spot.Floor + 3f) drawn = math.min(drawn, math.abs(v.x - x0));
+                foreach (var v in solid.vertices) hard = math.min(hard, math.abs(v.x - x0));
+                Assert.AreEqual(wall, hard, 0.01f, "the car hits the wall that is drawn");
+                foreach (var v in draw.vertices) if (math.abs(math.abs(v.x - x0) - wall) < 0.01f) { drawn = math.min(drawn, wall); break; }
+                Assert.AreEqual(wall, drawn, 0.01f);
+                // The ribbon: inside the tube never past the wall's face (tucked into it), and outside never over the portal's collar and frame.
+                float inTube = 0, byPortal = 0, open = 0;
+                foreach (var v in ribbon.vertices)
+                {
+                    float lat = math.abs(v.x - x0);
+                    if (v.z > n0 + 0.5f && v.z < n1 - 0.5f) inTube = math.max(inTube, lat);
+                    else if (v.z > n0 - TunnelMesh.CollarLength && v.z < n0 || v.z > n1 && v.z < n1 + TunnelMesh.CollarLength) byPortal = math.max(byPortal, lat);
+                    else if (v.z < n0 - 60) open = math.max(open, lat);
+                }
+                Assert.LessOrEqual(inTube, wall + 0.06f); Assert.LessOrEqual(byPortal, wall + 0.06f);
+                Assert.Greater(open, float.Parse(width, System.Globalization.CultureInfo.InvariantCulture) / 2 + 0.7f, "the road outside keeps its width and shoulder");
+                // A car (0.95 m to a side) along the carriageway's edges, 30 m out to 30 m in: on the road's own surface, no step, no wall.
+                foreach (int side in new[] { -1, 1 })
+                {
+                    float last = float.NaN;
+                    for (float n = (float)p0 - 30.2f; n <= p0 + 30; n += 0.5f)
+                    {
+                        Assert.IsTrue(graph.Nearest(new Utm33(RoadE, n), 3, out var road));
+                        float lat = road.Half - 0.95f;
+                        Assert.Less(lat + 0.95f, wall + (n > p0 - TunnelMesh.CollarLength ? 0f : 99f), $"the wall at N {n}");
+                        world.ReferenceY = road.RoadY + 0.5f;
+                        var xz = new float2((float)RoadE + side * lat, n);
+                        float y = world.HeightAt(xz);
+                        Assert.IsTrue(world.CarMayDrive(xz), $"N {n}");
+                        world.ReferenceY = float.NaN;
+                        if (!float.IsNaN(last)) Assert.AreEqual(last, y, 0.08f, $"no step at N {n}");
+                        last = y;
+                    }
+                }
+            }
+            finally { world.Dispose(); foreach (var m in new[] { draw, solid, ribbon }) if (m != null) UnityEngine.Object.DestroyImmediate(m); }
+        }
+
+        [Test]
+        public void WhereTheRoadIsWiderThanTheProfile_TheWallsOpenAndCloseGently()
+        {
+            // A 40 m lay-by (NVDB 838: 12 m) in a T8,5 whose road is 7 m.
+            var d = new RoadGraphData();
+            d.Ways.AddRange(new[] { Way(1, 400, 760), Way(2, 760, 1240, "yes"), Way(3, 1240, 1600) });
+            var run = Run(1, "Rygghogtunnelen", 480, 760, 1240); run.Profile = "T8,5"; run.Type = "Berg";
+            d.TubeRuns.Add(run);
+            TubeTags.Apply(d);
+            RoadSurfaceLine Wide(double n0, double n1, float w) => new RoadSurfaceLine { Width = w, WidthType = 838, BothWays = true, Points = new List<Utm33> { new Utm33(RoadE, n0), new Utm33(RoadE, n1) } };
+            var (world, _, lines, _) = Build(d, Ridge, new List<RoadSurfaceLine> { Wide(400, 980, 7), Wide(980, 1020, 12), Wide(1020, 1600, 7) });
+            world.Dispose();
+            var half = new SortedDictionary<double, LaneSpec>();
+            foreach (var l in lines) if (l.Id == 2) foreach (var q in l.Samples) if (q.Tunnel && (!half.TryGetValue(q.P.y, out var had) || l.Lanes.Tube.Half > had.Tube.Half)) half[q.P.y] = l.Lanes;
+            float widest = 0, last = 0;
+            foreach (var kv in half)
+            {
+                widest = math.max(widest, kv.Value.Tube.Half);
+                Assert.LessOrEqual(kv.Value.Half + TubeShape.Edge, kv.Value.Tube.Half + 0.01f, $"room beside the road at N {kv.Key}");
+                if (last > 0) Assert.LessOrEqual(math.abs(kv.Value.Tube.Half - last), 0.51f, $"no wall's end in the lane at N {kv.Key}");
+                last = kv.Value.Tube.Half;
+            }
+            Assert.Greater(widest, 5f, "the lay-by has room");
+            Assert.AreEqual(4.25f, last, 1e-3f, "a T8,5 again at the end");
+        }
+
+        [Test]
+        public void ALidIsABox_FlatRoof_ToTheWalls()
+        {
+            var (world, _, lines, key) = RidgeTube("Rektangulært tverrsnitt", "Lokk", "7");
+            Mesh draw = null, solid = null;
+            try
+            {
+                Assert.IsTrue(world.TunnelAt(new float2((float)RoadE + 3, 1000), out var spot));
+                Assert.AreEqual(TubeTags.BoxRoof, spot.Roof - (spot.Crown - TubeTags.BoxRoof), 1e-3f, "as high at the wall as in the middle");
+                draw = TunnelMesh.Build(lines, key.Origin, p => world.BaseHeightAt(p), out solid);
+                float x0 = (float)(RoadE - key.Origin.E), z0 = (float)(1000 - key.Origin.N), inside = float.MaxValue;
+                foreach (var v in draw.vertices)
+                    if (math.abs(v.z - z0) < 40 && math.abs(v.x - x0) < spot.Half - 0.1f && v.y > spot.Floor + 1) inside = math.min(inside, v.y - (spot.Crown - TubeTags.BoxRoof));
+                Assert.Greater(inside, TubeTags.BoxRoof - 0.2f, "nothing hangs under the flat roof but the lamps");
+            }
+            finally { world.Dispose(); foreach (var m in new[] { draw, solid }) if (m != null) UnityEngine.Object.DestroyImmediate(m); }
+        }
+
+        [Test]
+        public void ALidsMouthsStayAtItsEnds_ThoughItsRoofIsLow()
+        {
+            // 11 m of ground over the road: two box heights, but not two of an arch (Skjæringen Mariero, Stavanger: 43 and 53 m of a 130 m lid lay open).
+            static float Rise(Utm33 p) => 50 + 11 * math.saturate((float)(p.N - 760) / 40f) * math.saturate((float)(1240 - p.N) / 40f);
+            var d = new RoadGraphData();
+            d.Ways.AddRange(new[] { Way(1, 400, 760), Way(2, 760, 1240, "yes"), Way(3, 1240, 1600) });
+            var run = Run(1, "Rygghoglokket", 480, 760, 1240); run.Profile = "Rektangulært tverrsnitt"; run.Type = "Lokk";
+            d.TubeRuns.Add(run);
+            TubeTags.Apply(d);
+            var (world, _, lines, _) = Build(d, Rise);
+            world.Dispose();
+            double p0 = double.MaxValue, p1 = 0;
+            foreach (var l in lines) foreach (var q in l.Samples) if (q.Portal) { p0 = math.min(p0, q.P.y); p1 = math.max(p1, q.P.y); }
+            Assert.AreEqual(760, p0, 0.1); Assert.AreEqual(1240, p1, 0.1);
+        }
+
+        [Test]
+        public void AnUnderpassUnderARoad_IsAFlatBoxUnderItsSurface()
+        {
+            // A 20 m underpass through a 7 m high embankment that carries a road over it (Nygård, E18, in small).
+            static float Bank(Utm33 p) => 50 + 7 * math.saturate((float)(14 - math.abs(p.N - RidgeN)) / 7f);
+            var d = new RoadGraphData();
+            d.Ways.AddRange(new[] { Way(1, 700, 990, highway: "service"), Way(2, 990, 1010, "yes", "service"), Way(3, 1010, 1300, highway: "service") });
+            var over = new RoadWay { Id = 4 }; over.Tags["highway"] = "trunk";
+            for (int e = 800; e <= 1400; e += 10) over.Nodes.Add(new Utm33(e, RidgeN));
+            d.Ways.Add(over);
+            TubeTags.Apply(d);
+            var (world, graph, lines, key) = Build(d, Bank);
+            Mesh draw = null, solid = null;
+            try
+            {
+                Assert.IsTrue(graph.Nearest(new Utm33(RoadE, RidgeN), 5, RoadLayer.Tunnel, out var tube));
+                Assert.IsTrue(tube.Tube.Box);
+                Assert.IsTrue(graph.Nearest(new Utm33(RoadE + 20, RidgeN), 5, RoadLayer.Ground, out var road) && road.Id == 4);
+                Assert.IsTrue(graph.Nearest(new Utm33(RoadE, RidgeN), 5, RoadLayer.Ground, out var above) && above.Id == 4);
+                Assert.GreaterOrEqual(above.RoadY - tube.RoadY, TubeTags.BoxRoof + Tunnels.UnderpassRoof - 0.05f, "the slab and the road's surface over the box");
+                draw = TunnelMesh.Build(lines, key.Origin, p => world.BaseHeightAt(p), out solid);
+                // Over the road's own band nothing of the box, drawn or solid, comes through its surface.
+                float z0 = (float)(RidgeN - key.Origin.N), band = RoadConstants.FlatHalf(above.Half);
+                foreach (var m in new[] { draw, solid })
+                    foreach (var v in m.vertices)
+                        if (math.abs(v.z - z0) <= band) Assert.Less(v.y, above.RoadY, "under the road it carries");
+            }
+            finally { world.Dispose(); foreach (var m in new[] { draw, solid }) if (m != null) UnityEngine.Object.DestroyImmediate(m); }
+        }
+
+        /// <summary>A run of a flat-roofed tube through the points (x, height, z), deep in the mountain, its walls <paramref name="half"/> m out.</summary>
+        static RoadPolyline BoxRun(long id, float half, params double3[] at)
+        {
+            var l = new List<RoadSample>(); double s = 0;
+            for (int i = 0; i < at.Length; i++) { if (i > 0) s += math.distance(at[i].xz, at[i - 1].xz); l.Add(new RoadSample { P = at[i].xz, RoadY = (float)at[i].y, S = (float)s, Tunnel = true, Depth = 300 }); }
+            return new RoadPolyline { Id = id, Kind = "secondary", Paved = true, Lanes = new LaneSpec(half - 0.4f, 1, new TubeShape(half, TubeTags.BoxRoof)), Samples = l, Length = (float)s };
+        }
+
+        /// <summary>How far a ray goes to a tube's drawn inside, infinity through a hole.</summary>
+        static float Hit(Mesh mesh, float3 o, float3 dir)
+        {
+            var v = mesh.vertices; var t = mesh.triangles; float best = float.PositiveInfinity;
+            for (int i = 0; i < t.Length; i += 3)
+            {
+                float3 a = v[t[i]], e1 = (float3)v[t[i + 1]] - a, e2 = (float3)v[t[i + 2]] - a, h = math.cross(dir, e2), q = math.cross(o - a, e1);
+                float det = math.dot(e1, h); if (math.abs(det) < 1e-9f) continue;
+                float u = math.dot(o - a, h) / det, w = math.dot(dir, q) / det, d = math.dot(e2, q) / det;
+                if (u >= 0 && w >= 0 && u + w <= 1 && d > 0) best = math.min(best, d);
+            }
+            return best;
+        }
+
+        [Test]
+        public void WhereATubesWidthSteps_InABend_NoCrackOpensBetweenTheRuns()
+        {
+            // Bjørvika 2026-12-23: a run each 5 m, each run's end square to its own last metres; on the outside of the bend the sky showed between them.
+            static double3 On(double deg) => new double3(500 - 60 * math.cos(math.radians(deg)), 0, 500 + 60 * math.sin(math.radians(deg)));
+            var lines = new List<RoadPolyline> { BoxRun(1, 4f, On(0), On(5), On(10)), BoxRun(1, 4.25f, On(10), On(15)), BoxRun(1, 4.5f, On(15), On(20), On(25)) };
+            Mesh draw = null, solid = null;
+            try
+            {
+                draw = TunnelMesh.Build(lines, new Utm33(0, 0), _ => 200, out solid);
+                foreach (double deg in new[] { 10.0, 15.0 })
+                    for (int mm = -100; mm <= 100; mm += 10)
+                    {
+                        double3 c = On(deg + math.degrees(mm / 1000.0 / 60)), outward = math.normalize(On(deg) - new double3(500, 0, 500));
+                        var o = (float3)c + new float3(0, 2.5f, 0);
+                        foreach (int side in new[] { -1, 1 })
+                        {
+                            Assert.Less(Hit(draw, o, (float3)outward * side), 5f, $"a wall {mm} mm from the joint at {deg} degrees, side {side}");
+                            Assert.Less(Hit(draw, o, math.normalize((float3)outward * side + new float3(0, 0.6f, 0))), 6f, $"a roof {mm} mm from the joint at {deg} degrees, side {side}");
+                        }
+                    }
+            }
+            finally { foreach (var m in new[] { draw, solid }) if (m != null) UnityEngine.Object.DestroyImmediate(m); }
+        }
+
+        [TestCase(6f, Description = "the lower roof (4.9 m) is under the upper floor, not in the upper room")]
+        [TestCase(4.5f, Description = "the lower roof would stand in the upper lane: it goes down under it")]
+        public void ARoofUnderTheNextTubesRoad_IsThere_AndNotOnThatRoad(float higher)
+        {
+            RoadPolyline Straight(long id, double x, double y) => BoxRun(id, 5f, new double3(x, y, 400), new double3(x, y, 450), new double3(x, y, 500));
+            var lines = new List<RoadPolyline> { Straight(1, 500, 0), Straight(2, 505, higher) };
+            Mesh draw = null, solid = null;
+            try
+            {
+                draw = TunnelMesh.Build(lines, new Utm33(0, 0), _ => 200, out solid);
+                float up = higher + RoadConstants.RoadLift;
+                for (float x = 495.5f; x <= 504.5f; x += 1f)
+                {
+                    float roof = 1 + Hit(draw, new float3(x, 1, 430.3f), new float3(0, 1, 0));
+                    Assert.That(roof, Is.InRange(math.min(TubeTags.BoxRoof, up) - 0.2f, TubeTags.BoxRoof + 0.01f), $"the lower tube's roof at x {x}");
+                    if (x > 500) Assert.Less(roof, up, $"under the upper road at x {x}");
+                }
+                for (float x = 501f; x <= 509f; x += 1f)
+                    Assert.AreEqual(1, Hit(draw, new float3(x, up + 1, 430.3f), new float3(0, -1, 0)), 0.1f, $"nothing on the upper road at x {x}");
+                foreach (var v in solid.vertices) if (v.x > 500.7f && v.x < 509.3f && v.y > up) Assert.Fail($"a wall on the upper road at {v}");
+            }
+            finally { foreach (var m in new[] { draw, solid }) if (m != null) UnityEngine.Object.DestroyImmediate(m); }
         }
 
     }

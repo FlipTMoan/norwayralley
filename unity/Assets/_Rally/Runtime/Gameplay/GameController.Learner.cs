@@ -88,7 +88,7 @@ namespace Rally.Gameplay
             string road = "no road within 30 m";
             if (roads != null && roads.Nearest(u, 30, out var h))
             {
-                float edge = h.Half + RoadConstants.ShoulderOf(h.Half);
+                float edge = h.Flat;
                 road = FormattableString.Invariant($"road {h.Id} {roads.KindOf(h.Id) ?? "?"} offset {h.Distance:0.00} m edge {edge:0.00} m margin {edge - h.Distance:0.00} m");
             }
             int on = 0;

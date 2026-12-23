@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using Rally.Core;
+using Rally.Geo;
 using Rally.World;
 using Unity.Mathematics;
 
@@ -28,12 +30,14 @@ namespace Rally.Roads
         /// <summary>
         /// A way's own lane spec before NVDB (roads.js laneSpec had two fixed classes): its OSM <c>width</c> tag, else the norm width for
         /// its class, lanes and one-way (<see cref="RoadWidths.OfTags"/>). RoadGraph overrides it per sample where NVDB registers a width.
-        /// Null for a kind the game ignores.
+        /// Null for a kind the game ignores. A tube way has its registered inside round it (Geo/TubeTags).
         /// </summary>
         public static LaneSpec? LaneSpecFor(Dictionary<string, string> tags)
         {
             if (tags == null || !tags.TryGetValue("highway", out var kind) || !RoadKinds.Contains(kind)) return null;
-            return LaneSpec.OfWidth(RoadWidths.Quantize(RoadWidths.OfTags(tags, out _)));
+            float paved = RoadWidths.Quantize(RoadWidths.OfTags(tags, out _));
+            var tube = TubeTags.ShapeOf(tags, ref paved);
+            return LaneSpec.OfWidth(paved, tube);
         }
 
         /// <summary>roads.js isPaved: the `surface` tag decides; untagged tracks are gravel, everything else tarmac.</summary>

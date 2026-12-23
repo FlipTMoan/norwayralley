@@ -582,7 +582,7 @@ namespace Rally.Tests.World
                     Assert.LessOrEqual(roof, r.RoadY - Tunnels.UnderpassRoof + 0.05, $"the tube's crown under the E18 at N {n}: floor {t.RoadY:0.00}, E18 {r.RoadY:0.00}");
                     Assert.AreEqual(102.0, r.RoadY, 0.3, "the E18 keeps its level on the embankment (+ its mound)");
                 }
-                float southEnd = lines.Find(l => l.Id == 21).Samples[^1].RoadY, tubeStart = lines.Find(l => l.Id == 22).Samples[0].RoadY;
+                float southEnd = lines.FindLast(l => l.Id == 21).Samples[^1].RoadY, tubeStart = lines.Find(l => l.Id == 22).Samples[0].RoadY;
                 float northStart = lines.Find(l => l.Id == 23).Samples[0].RoadY, tubeEnd = lines.Find(l => l.Id == 22).Samples[^1].RoadY;
                 Assert.AreEqual(tubeStart, southEnd, 0.01f, "the south approach meets the portal");
                 Assert.AreEqual(tubeEnd, northStart, 0.01f, "the north approach meets the portal");

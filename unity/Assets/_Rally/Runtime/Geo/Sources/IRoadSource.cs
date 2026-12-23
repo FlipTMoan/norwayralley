@@ -64,6 +64,9 @@ namespace Rally.Geo
         public long Id, Tunnel;
         public string Type, Name;
         public float Length;
+        /// <summary>Its cross-section: the profile (1977: "T8,5", "Rektangulært tverrsnitt"; null unknown) and a rectangular one's width wall to wall (3897) and height (10883), 0 unknown.</summary>
+        public string Profile;
+        public float BoxWidth, BoxHeight;
         public List<Unity.Mathematics.double3> Points = new List<Unity.Mathematics.double3>();
         Unity.Mathematics.double2 min, max; bool boxed;
         /// <summary>The line's box in plan.</summary>

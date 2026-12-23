@@ -132,17 +132,26 @@ namespace Rally.Core
         /// portal and outside (a negative or NaN depth: not in a tube), falling linearly to 0 at <see cref="TunnelDaylightReach"/>.
         /// </summary>
         public static float TunnelDaylight(float depth) => float.IsNaN(depth) ? 1f : 1f - math.saturate(depth / TunnelDaylightReach);
-        /// <summary>Half width of a tunnel's inside (to the wall face) for a carriageway half width.</summary>
-        public static float TunnelHalf(float half) => FlatHalf(half) + TunnelSideRoom;
-        /// <summary>Height of the tunnel roof's crown above the graded road (no lift).</summary>
-        public static float TunnelCrown(float half) => TunnelWall + TunnelArch * TunnelHalf(half);
+        /// <summary>Half width of a tunnel's inside (to the wall face): the registered one (<see cref="TubeShape"/>), else from the carriageway half width.</summary>
+        public static float TunnelHalf(float half, TubeShape tube = default) => tube.Half > 0f ? tube.Half : FlatHalf(half) + TunnelSideRoom;
+        /// <summary>Height of the tunnel roof's crown (a box's flat roof) above the graded road (no lift).</summary>
+        public static float TunnelCrown(float half, TubeShape tube = default) => tube.Box ? tube.Roof : TunnelWall + TunnelArch * TunnelHalf(half, tube);
+        /// <summary>How thick the roof is drawn over its inside: a box's slab lies under the road it carries (Tunnels.UnderpassRoof 0.6 m over the inside).</summary>
+        public static float TunnelRoofThick(TubeShape tube) => tube.Box ? 0.4f : TunnelWallThick;
+        /// <summary>
+        /// A road's drivable half width: carriageway and shoulder, up to the wall where a registered tube (<paramref name="tube"/>) is narrower.
+        /// </summary>
+        public static float FlatHalf(float half, TubeShape tube) => tube.Half > 0f ? math.min(FlatHalf(half), tube.Half) : FlatHalf(half);
+        /// <summary>The band a tunnel's fittings (signs, cameras) are set back from: <see cref="TunnelSideRoom"/> inside the wall, so they hang on the wall as wide as the tube is.</summary>
+        public static float FittingBand(float half, TubeShape tube) => TunnelHalf(half, tube) - TunnelSideRoom;
         /// <summary>
         /// The roof's inside height above the graded road at <paramref name="d"/> m from the centre line: the wall up to
-        /// <see cref="TunnelWall"/>, then an elliptic arch to the crown.
+        /// <see cref="TunnelWall"/>, then an elliptic arch to the crown; a box's flat roof.
         /// </summary>
-        public static float TunnelRoofAt(float d, float half)
+        public static float TunnelRoofAt(float d, float half, TubeShape tube = default)
         {
-            float w = TunnelHalf(half), t = math.saturate(math.abs(d) / w);
+            if (tube.Box) return tube.Roof;
+            float w = TunnelHalf(half, tube), t = math.saturate(math.abs(d) / w);
             return TunnelWall + TunnelArch * w * math.sqrt(math.max(0f, 1f - t * t));
         }
         /// <summary>Half width of the flat part: carriageway plus shoulder (corridor.js:38 flatHalf).</summary>

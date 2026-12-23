@@ -50,6 +50,8 @@ namespace Rally.Editor
             if (nibeOff || Array.IndexOf(args, "-previewSplitHalvesOff") >= 0) Rally.Roads.RoadWidths.SplitPartners = false;
             if (nibeOff || Array.IndexOf(args, "-previewPortalGradeOff") >= 0) Rally.Roads.Tunnels.MaxGradeBetweenPortals = false;
             if (nibeOff || Array.IndexOf(args, "-previewSharedMouthOff") >= 0) Rally.Roads.RoadNetwork.SharedMouthOnNode = false;
+            // NVDB's tube shapes off (before 2026-12-23).
+            if (Array.IndexOf(args, "-previewTubeShapesOff") >= 0) Rally.Geo.TubeTags.Shapes = false;
             if (allSurvey) { signalSurvey = true; asphaltSurvey = true; }   // both run after the overlays are in (step 50 → Plan)
         }
 

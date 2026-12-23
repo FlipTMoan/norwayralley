@@ -489,13 +489,14 @@ namespace Rally.Roads
                 var st = strips[si];
                 var line = st.Line; var smp = st.Smp;
                 float half = line.Lanes.Half, shoulder = RoadConstants.ShoulderOf(half), along = AlongScale(line.WayLength);
+                wWall = line.Lanes.Tube.Half > 0f ? line.Lanes.Tube.Half + WallTuck : float.PositiveInfinity;
                 var idx = line.Paved ? tarmac : gravel;
                 for (int k = 0; k < Rows; k++)
                 {
                     float offset = k <= 2 ? -(k == 2 ? half : half + shoulder) : (k == 3 ? half : half + shoulder);
                     bool skirt = k == 0 || k == 5;
                     rowOff[k] = offset; rowSign[k] = math.sign(offset); rowOut[k] = skirt ? SkirtOut : 0; rowDrop[k] = skirt ? SkirtDrop : 0;
-                    rowLift[k] = RoadConstants.SurfaceLift(math.abs(offset), half);
+                    rowLift[k] = RoadConstants.SurfaceLift(math.min(math.abs(offset), wWall), half);
                     rowU[k] = k == 0 ? -1 : k == 1 ? -shoulder / (2 * half) : k == 2 ? 0 : k == 3 ? 1 : k == 4 ? 1 + shoulder / (2 * half) : 2;
                 }
                 // N302 markings (RoadMarkings): the centre line by the limit and the sight, none on one-way roads and rings.
@@ -759,6 +760,7 @@ namespace Rally.Roads
                 {
                     float o = (rowOff[k] + rowSign[k] * taper) * q.Scale + rowSign[k] * (q.Flare + rowOut[k]);
                     if (clamp) o = o > 0 ? math.min(o, foldPos[i]) : math.max(o, -foldNeg[i]);   // no fold in a hairpin
+                    o = math.clamp(o, -wWall, wWall);   // never wider than the tube
                     p = q.P + q.N * o;
                     if (q.Clip)
                     {
@@ -782,6 +784,9 @@ namespace Rally.Roads
 
         /// <summary>The build's strips and segment grid while its stations are written (<see cref="MakeMesh"/>), and the strip being written.</summary>
         static List<Strip> wStrips; static int wSi, wSeg, wNear;
+        /// <summary>The strip being written lies in a registered tube (<see cref="LaneSpec.Tube"/>): its rows end at the wall, just inside its face.</summary>
+        static float wWall = float.PositiveInfinity;
+        const float WallTuck = 0.05f;
 
         /// <summary>UV3.y's range (m): how far a shoulder lies inside another carriageway, ± this.</summary>
         public const float CoverClamp = 2f;

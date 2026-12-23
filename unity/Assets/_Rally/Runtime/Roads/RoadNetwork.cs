@@ -818,8 +818,8 @@ namespace Rally.Roads
                             // The drawn portal where the mountain begins (PortalAt): the stretch outside is an open road in a cut at the floor's height.
                             // A portal node two tube ways share (one tube's halves splitting at the mouth) keeps its portal on the node (SharedMouthOnNode).
                             bool Shared(long k) => SharedMouthOnNode && kindUse.TryGetValue(k, out var ku) && ku.tube > 1;
-                            if (startEnd && !piece.JointStart && !Shared(RoadGraph.NodeKey(way.Nodes[0]))) piece.OpenStart = PortalAt(samples, arc, fx, Gc, spec.Half, false, data?.TubePortals);
-                            if (endEnd && !piece.JointEnd && !Shared(RoadGraph.NodeKey(way.Nodes[nn - 1]))) piece.OpenEnd = PortalAt(samples, arc, fx, Gc, spec.Half, true, data?.TubePortals);
+                            if (startEnd && !piece.JointStart && !Shared(RoadGraph.NodeKey(way.Nodes[0]))) piece.OpenStart = PortalAt(samples, arc, fx, Gc, spec, false, data?.TubePortals);
+                            if (endEnd && !piece.JointEnd && !Shared(RoadGraph.NodeKey(way.Nodes[nn - 1]))) piece.OpenEnd = PortalAt(samples, arc, fx, Gc, spec, true, data?.TubePortals);
                             if (piece.OpenStart + piece.OpenEnd > n - 3) piece.OpenStart = piece.OpenEnd = 0;
                         }
                         if (tagged)
@@ -1325,7 +1325,7 @@ namespace Rally.Roads
             {
                 var t = net.Pieces[ti];
                 if (t.Tunnel != TunnelKind.Tube || t.Points.Count < 2) continue;
-                double reach = RoadConstants.TunnelHalf(t.Spec.Half) + RoadConstants.TunnelWallThick, crown = RoadConstants.TunnelCrown(t.Spec.Half) + Tunnels.UnderpassRoof;
+                double reach = RoadConstants.TunnelHalf(t.Spec.Half, t.Spec.Tube) + RoadConstants.TunnelWallThick, crown = RoadConstants.TunnelCrown(t.Spec.Half, t.Spec.Tube) + Tunnels.UnderpassRoof;
                 var tubeNodes = new HashSet<long>(LongKeys.Comparer);
                 foreach (var p in t.Raw.Nodes) tubeNodes.Add(RoadGraph.NodeKey(p));
                 double len = 0; for (int i = 1; i < t.Points.Count; i++) len += math.distance(t.Points[i], t.Points[i - 1]);
@@ -1397,13 +1397,13 @@ namespace Rally.Roads
         /// the slope, and the portal stood proud of it with the tube under 1–2 m of ground. The floor heights are kept (fixed), so the
         /// opened stretch is a cut down to the road.
         /// </summary>
-        static int PortalAt(List<double2> pts, double[] arc, double[] floor, Func<double2, double> ground, float half, bool fromEnd, List<Utm33> nvdbPortals)
+        static int PortalAt(List<double2> pts, double[] arc, double[] floor, Func<double2, double> ground, LaneSpec spec, bool fromEnd, List<Utm33> nvdbPortals)
         {
             int n = pts.Count;
             if (n < 3) return 0;
             double total = arc[n - 1] - arc[0];
             if (total < PortalKeepTube + 3) return 0;
-            double crown = RoadConstants.TunnelCrown(half), need = crown * (1 + PortalCoverCrowns);
+            double crown = RoadConstants.TunnelCrown(spec.Half, new TubeShape(spec.Tube.Half, 0)), need = crown * (1 + PortalCoverCrowns);
             int At(int k) => fromEnd ? n - 1 - k : k;
             double Along(int k) => fromEnd ? arc[n - 1] - arc[At(k)] : arc[At(k)] - arc[0];
             if (nvdbPortals != null && nvdbPortals.Count > 0)

@@ -520,6 +520,30 @@ A way takes the run within 8 m and 30° beside most of it; walkers' tunnels (GS-
   that name under one Tunnel (581); the line's own where it cannot be (Fåbergtunnelen: 2.9). Shown on the status line for 4 s on entering, once per visit
   (`EntryNames`, first of its kinds, no 100 m to settle), from 100 m. Named: 1 723 of 4 496 tube ways, 1 429 of 1 800 km. A name on the status line now
   waits while another message is there (a penalty, a room's).
+- **Size** (`rally:tube`, "8.5;0"): 1977 Tunnelprofil is the tube's whole width at the road (N500; T8,5 = 8.5 m), 3897 a rectangle's. `LaneSpec.Tube` /
+  `RoadHit.Tube` / `TunnelPiece.Tube` (`Core/TubeShape`, 4 bytes) carry it to everything that asked `RoadConstants.TunnelHalf` with the road's half width:
+  mesh, colliders, terrain holes, carve, camera, car's ground, houses, signs. Registered tubes were 9.5–12 m wide before (T8,5: 11.1 m in the middle).
+  - *The road gives way:* the carriageway ends 0.4 m before the wall (a T8,5 so has 3.2 m lanes and a metre to the wall, as N500), the shoulder at it.
+    Where NVDB's road is more than 1 m wider than the profile (its smallest cross-section), the tube follows the road. The road outside narrows to the
+    mouth (`RoadGraph.Mouth`: 0.2 m per metre, as wide as the tube for the last 5 m), so portal frames never stand on a shoulder.
+  - *No wall's end in a lane:* a tube's walls open and close at most 0.05 m per metre (`Widen`), also where it goes on as a narrower tube way (`Onward`), and
+    run on from piece to piece without a step (`TunnelMesh.Joint`); at
+    splits `TubeRooms` rounds the wedge outside a bend, a wall's last bit under 0.6 m is not built, and where two tubes are nearer than a wall is thick
+    its solid is thin. `-previewTunnels` counts WALL_ON_ROAD: a car at either edge and in the middle of the carriageway, every 2.5 m of every tube and 10 m
+    out of its portals, that touches a tunnel's collider.
+  - *No crack or hole in a tube's inside* (a wall that closes in is a run every 5 m, so joints are many): two runs that go on into each other end on one line
+    (`TunnelMesh.Onward`; each square to itself, a crack opened on the outside of a bend); a flat roof under the next tube's floor is drawn (it counted as
+    inside that tube), and the upper tube's shell ends at its floor instead of hanging from the lower one's ceiling. TUBE_GAP asks the drawn triangles where
+    PhysX misses.
+  - *Height:* the arch springs at 4.2 m and rises 0.45 × the half width as before; its area is the registered one (1367, medians: T5,5
+    28.4 m² against 29.4, T8,5 48.5 against 49.7, T9,5 55.8 against 53.6).
+  - *One tube as two one-way halves* (Nibetunnelen) and tubes with no profile (≈ 395 of 1 563) keep the width from the road.
+- **Boxes:** "Rektangulært tverrsnitt", Lokk and Senketunnel (135 tubes), and every tube network under 60 m that NVDB does not have (1 700 underpasses):
+  vertical walls, a flat roof at 10883's height or 4.9 m, a 0.4 m slab, a portal frame 0.8 m over the roof. An underpass so needs 1–2 m less depth under
+  its road; a long box keeps the floor the arch gave it (`Tunnels.NetworkProfiles`: raised with the roof, Bjørvika's ramps met other roads' levels). The terrain is cut open only to the slab's top, so grass lies on it. No trough walls: tried, but beside the game's sloped cuts (soil 1:2,
+  rock 5:1 near a portal) they stood as loose blocks (Nygård); they need a vertical cut in the carve first.
+- A tube across a region border in one tile kept neither its depth (daylight inside) nor its joints (a portal drawn in the rock): `RoadGraph.Joined`.
+- A/B: `TubeTags.Shapes`, `-previewTubeShapesOff`.
 
 ### Tunnels (2026-11-20)
 `Roads/Tunnels.cs`, `Roads/TunnelMesh.cs`, `Resources/Tunnel/Tunnel.shader`; car / camera side in `TileWorld` and `CameraRig`.
@@ -539,8 +563,8 @@ A way takes the run within 8 m and 30° beside most of it; walkers' tunnels (GS-
   takes the run's height within 8 m / 30° (stacked tubes: the run nearest the previous sample's height); the rest of the floor is shifted by
   the interpolated difference; a vertex inside a run (> 15 m from a free run end, > 30 m from an NVDB 69 portal) is never a portal. Tube
   networks of only service / track ways ≥ 60 m with no NVDB run are left out (`Tunnels.DroppedTubes`: mines, private systems). Railways and
-  paths over a tube count as crossings for `UnderpassRoof`. Not done yet: box-culvert / trough shapes (F3/F4 meshes), portal moved to NVDB 69
-  (F5), the 12 % sanity rule (F6). In the bundle of 2026-12-22, 1 531 of the 1 563 runs have heights, but `RoadStubs.Prune` still drops the runs, so the floors
+  paths over a tube count as crossings for `UnderpassRoof`. Boxes (F3, F4): see "Tunnels as Statens vegvesen has them". Not done yet: the
+  portal moved to NVDB 69 (F5), the 12 % sanity rule (F6). In the bundle of 2026-12-22, 1 531 of the 1 563 runs have heights, but `RoadStubs.Prune` still drops the runs, so the floors
   follow them only in regions where nothing is pruned.
 - **Solids and duplicates** (2026-12-14): `Bridges.MarkSpans` moves piers off roads / rails / paths under the span (`PierOn`, `PierShift`,
   `PierEndGap`); `PowerLines.OffRoads` slides poles off road flat bands, `SharedPole` 3 m merges two lines' poles; `LightPlacement.SameMast`
