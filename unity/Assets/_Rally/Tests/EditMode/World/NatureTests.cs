@@ -15,7 +15,7 @@ namespace Rally.Tests
         [Test]
         public void Falls_TableRunsDownhill_WithTheirRealDrop()
         {
-            Assert.AreEqual(13, NatureSites.Falls.Length);
+            Assert.AreEqual(15, NatureSites.Falls.Length);
             foreach (var f in NatureSites.Falls)
                 foreach (var s in f.Strands)
                 {

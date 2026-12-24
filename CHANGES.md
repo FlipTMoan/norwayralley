@@ -6,8 +6,8 @@ _Updated 2026-12-24 (Unity: great waterfalls, sharp cliffs, lookouts and VIEW; m
 
 - Owner: "The top 50 tourist destinations should be implemented with nice 3d rendering." The nature sites (plan `tasks/plan_20261223_tourist_sites.md`, packages 2 and 3
   and the whirlpools of package 6):
-- **13 named waterfalls** with their real line, height and width: Låtefossen (both arms to the bridge on Rv13), Vøringsfossen, De syv søstre, Friaren, Brudesløret,
-  Stigfossen, Kjosfossen, Steinsdalsfossen, Langfossen, Vettisfossen, Mardalsfossen, Tvindefossen, Skjervsfossen. White water that speeds up as it falls, free
+- **15 named waterfalls** with their real line, height and width: Låtefossen (both arms to the bridge on Rv13), Vøringsfossen, De syv søstre, Friaren, Brudesløret,
+  Stigfossen, Kjosfossen, Steinsdalsfossen, Langfossen, Vettisfossen, Mardalsfossen, Tvindefossen, Skjervsfossen, Stalheimsfossen, Sivlefossen. White water that speeds up as it falls, free
   veils off the cliffs, mist where it lands (with a rainbow opposite the sun), wet rock beside it. Fullest in May and June, thin in late winter, blue-white ice
   in hard frost; Vøringsfossen and Mardalsfossen run full only in their regulated season. You hear them come nearer. By Låtefossen, Langfossen and Stigfossen the
   spray wets the road and rains on the car.
