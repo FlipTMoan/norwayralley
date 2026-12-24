@@ -96,7 +96,7 @@ Shader "Rally/Water"
                     float4 a = _DryTubeA[k], b = _DryTubeB[k];
                     float2 ab = a.zw - a.xy, rel = pw.xz - a.xy;
                     float len = max(length(ab), 1e-3), t = dot(rel, ab) / len;
-                    if (t < -0.5 || t > len + 0.5 || abs(rel.x * ab.y - rel.y * ab.x) > b.z * len) continue;
+                    if (t < -2.5 || t > len + 2.5 || abs(rel.x * ab.y - rel.y * ab.x) > b.z * len) continue;
                     float over = pw.y - lerp(b.x, b.y, saturate(t / len));
                     if (over > -1 && over < b.w) discard;
                 }

@@ -48,6 +48,22 @@ namespace Rally.Tests.Edit
         }
 
         [Test]
+        public void NoWedgeOfSeaIsLeftAtTheWallOnTheOutsideOfABend()
+        {
+            // 59.90667, 10.74151: a thin blue line on the wall, where two straight runs meet at an angle.
+            var runs = new List<DryTubes.Run>();
+            var tube = Tube(400, s => new double2(150 * math.sin(s / 150), 150 - 150 * math.cos(s / 150)), s => -3); DryTubes.Join(tube, runs);
+            float inner = RoadConstants.TunnelHalf(3.5f);
+            foreach (var p in tube)
+                for (int side = -1; side <= 1; side += 2)
+                    for (double u = 0; u <= 1; u += 0.1)
+                    {
+                        double2 d = math.normalize(p.B - p.A), q = math.lerp(p.A, p.B, u) + new double2(-d.y, d.x) * side * (inner + 0.3);
+                        Assert.IsTrue(runs.Exists(r => DryTubes.Inside(r, q, Water.SeaLevel)), $"water at the wall, {q - O}");
+                    }
+        }
+
+        [Test]
         public void TheSeaBesideAndOverATubeStays()
         {
             var runs = new List<DryTubes.Run>();
@@ -90,7 +106,7 @@ namespace Rally.Tests.Edit
         {
             string s = File.ReadAllText("Assets/_Rally/Runtime/World/Shaders/Water.shader");
             Assert.AreEqual(DryTubes.Max.ToString(), Regex.Match(s, @"#define MAX_DRY_TUBES (\d+)").Groups[1].Value);
-            StringAssert.Contains("t < -0.5 || t > len + 0.5", s); Assert.AreEqual(0.5f, DryTubes.Overlap);
+            StringAssert.Contains("t < -2.5 || t > len + 2.5", s); Assert.AreEqual(2.5f, DryTubes.Overlap);
             StringAssert.Contains("over > -1 && over < b.w", s); Assert.AreEqual(1f, DryTubes.Margin);
             StringAssert.Contains("DryTubeClip(i.positionWS);", s);
         }

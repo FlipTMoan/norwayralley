@@ -100,8 +100,8 @@ namespace Rally.World
             return y > floor - Margin && y < floor + r.Top;
         }
 
-        /// <summary>A run reaches this far past its ends (m), so nothing shows between two that meet at an angle.</summary>
-        public const float Overlap = 0.5f;
+        /// <summary>A run reaches this far past its ends (m), so nothing shows between two that meet at an angle: on the outside of a bend, 8 m from the line, too.</summary>
+        public const float Overlap = 2.5f;
 
         /// <summary>The runs around the camera, worked out and sent to the shaders.</summary>
         public void Update(IRoadQuery roads, float3 camera, Func<Utm33, float> ground)
