@@ -30,6 +30,10 @@ start, the welcome card, the drive) and in an ordinary window, no console errors
 
 ## 2026-12-24 — Unity: whales, dolphins, porpoises and seals along the coast
 
+Released: unity-web 2026-12-24 11:13 UTC (build 02362a0, with the arrows, the names and the 51 birds below; rollback 6ba9ca0), live 11:15 UTC. Map data unchanged. Checked
+in the browser before: whales surface and blow at Atlanterhavsvegen, a click names a willow ptarmigan, frame time as before within the noise (Vardø, Atlanterhavsvegen),
+memory at an iPhone's size in Oslo as before (1.05 GB); live: a phone-size start and a drive, no console errors. Not checked: a real phone; most of the new birds only on model sheets.
+
 Not released.
 
 - Owner: "Also add whales, and orcas etc". Ten species in the sea and the fjords, never in lakes: killer whale, humpback, minke, sperm, fin and pilot whale, white-beaked
