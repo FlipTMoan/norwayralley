@@ -2374,6 +2374,18 @@ remote source in its breaker; test each live service blocked (Chrome `--host-res
 - `AsyncGPUReadback.Request(buffer, size, offset, …)` ignored the offset on WebGPU: every tile got the first tile's trees, with no error. Rule: copy the
   part into a buffer of its own in a compute pass and read all of that one. Check a read-back in a real browser by comparing two different tiles.
 
+## 2026-12-24 — "ROUTING" for ever: an error path that only logged, and a first picture nobody had looked at
+
+- `LoadStage` caught the route's exception and logged it; the wait name, the status line and the START state stayed as if it were still loading. The `load:` lines went
+  on, so the log looked like a hang. Rule: a load has three ends (ready, superseded, failed), and the failed one resets the same state as the ready one and offers a
+  next step. "requests open 0, waiting for X" means: look for an exception before looking for a hang.
+- A message through `Say` is not shown while loading (`StatusLine` returns the load's own status). Rule: check that an error text is visible in the phase it happens in.
+- The first drive in a fresh browser is paused by the welcome card, so anything eased with `deltaTime` stands where it was. Rule: look at the first picture of a fresh
+  profile, before the card is closed, and place a camera at once when it gets a new target.
+- iPhone Safari ignores `user-scalable=no` and zooms in on a focused field under 16 px (Unity's own phone text box too), and a canvas with
+  `touch-action: none` leaves no way to zoom out. Rule: `maximum-scale=1`, `touch-action` on `html`, 16 px fields; size the canvas with CSS, not from `innerWidth`.
+- With the monitor off, WebKitGTK draws one frame every 2 s. Rule: drive `requestAnimationFrame` from a timer in such a test (`xset q` tells the monitor's state).
+
 ## 2026-12-24 — A survey that leaves something out hides that fault
 
 - `WetRoad` (water over a road) skipped tunnels and the sea, both on purpose, so 2.5 km of flooded tunnel in Oslo never showed in any survey, and the car's own water test

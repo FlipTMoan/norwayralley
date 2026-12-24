@@ -45,7 +45,7 @@ the game falls back to an estimate or a default when a live service does not ans
 | Norway's land borders and economic zone (route map) | **© OpenStreetMap contributors** (Geofabrik extract) | ODbL | bundle |
 | National outline (JS game map) | **geoBoundaries** | CC BY 4.0 | bundled file |
 | Weather: clouds, fog, temperature | **MET Norway** Locationforecast (api.met.no) | CC BY 4.0 | live (season climate when offline) |
-| Routes between START and FINISH | **OSRM** (router.project-osrm.org; foot / bike: routing.openstreetmap.de) on OpenStreetMap data | ODbL data | live |
+| Routes between START and FINISH | **OSRM** (router.project-osrm.org, in the Unity game routing.openstreetmap.de when it does not answer; foot / bike: routing.openstreetmap.de) on OpenStreetMap data | ODbL data | live |
 | Route map tiles (CHOOSE ROUTE) | **OpenStreetMap** tile server, drawn with Leaflet | ODbL / CC BY-SA tiles | live |
 | Stars | **Yale Bright Star Catalogue**, 5th ed. (Hoffleit & Warren 1991, NASA HEASARC) | public, credited | in the build |
 | Marinas, harbours, slipways and their piers, berth capacity (boats, 2026-12-16) | **© OpenStreetMap contributors** (extract of 2026-12-07, `bake/bake_harbours.py`) | ODbL | in the build (`Resources/Boats/Harbours.bytes`) |

@@ -180,6 +180,9 @@ the loading screen, under the start screen's credits and in F10); COPY adds the 
 the game's `start:`, `stage:`, `location:`, `stream:` lines and, while a stage load waits, a `load:` line every 5 s (`load: 25 s,
 waiting for the roads of the start tiles; terrain 4/4, roads 1/4, roads 3; 0 queued; requests open 2, done 41 (6.3 MB)`) stay
 with the steps. The stage load after START ENGINE counts as an unfinished start until the game is ready (the crash guard).
+Since 2026-12-24 a start counts as finished only 20 s after the game is ready, or when the player leaves the page: a tab the phone kills just after
+that is reported at the next start too. New lines: `VIEW` when it changes (the canvas on the page and its buffer in pixels, the window, Safari's
+zoom), `STALL` when the page stood still for more than 1.5 s; COPY starts with the view now and the longest stall. A lost WebGL context opens the window.
 
 Stale page (2026-12-19): a phone may keep an index.html of an older deploy. Before the big files index.html fetches `version.json`
 (written beside it by `BuildWeb`, fetched uncached, 2.5 s at most) and, when it names another build, reloads once with `?fresh=…`
@@ -319,6 +322,10 @@ user clicks start (for current location if no route or spot is chosen, if chosen
   with one LOG line (`location: answered after 2.1 s - not shared - starting in Oslo`). The countdown starts once the start is ready.
 - A choice on CHOOSE ROUTE before anything loaded waits for START too (status line `START ENGINE LOADS THE CHOSEN ROUTE`); once a world
   is loaded (MENU while driving) a new choice loads at once, as before.
+- **A load that fails** (2026-12-24: the route server did not answer and the start screen said ROUTING for ever): the line under START ENGINE says
+  `LOAD FAILED: … · START ENGINE TRIES AGAIN` (`GameController.LoadFailed`, `StartChoice.Failed`) and the choice waits for START again. A driving
+  route is asked of a second server when the first gives no answer in 8 s (`OsrmRouter.Ask`). The browser's store (IndexedDB) gets 8 s
+  for each answer; after a missed one the game goes on without stored data for 30 s (`idb.jslib`, `once`).
 - **At once, without START**: a drive the phone dropped and the game carries on (`rally.resume`), `?bench`, `&qsweep`, editor / batch
   runs (PreviewShots, PlayMode tests). A friends room's stage loads when the host sends it (START as a guest only says "go").
 - SHARE before anything loaded says `NOTHING TO SHARE YET`. LOG: `start: waiting for START ENGINE, nothing loaded yet (it loads …)`,
