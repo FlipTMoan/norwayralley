@@ -2385,6 +2385,8 @@ remote source in its breaker; test each live service blocked (Chrome `--host-res
 - iPhone Safari ignores `user-scalable=no` and zooms in on a focused field under 16 px (Unity's own phone text box too), and a canvas with
   `touch-action: none` leaves no way to zoom out. Rule: `maximum-scale=1`, `touch-action` on `html`, 16 px fields; size the canvas with CSS, not from `innerWidth`.
 - With the monitor off, WebKitGTK draws one frame every 2 s. Rule: drive `requestAnimationFrame` from a timer in such a test (`xset q` tells the monitor's state).
+- My first deadline on the browser's store called a write failed after 8 s and then refused the store for 30 s. A route download queues more writes than that: the web
+  run logged 300 "put failed" for writes that did land. Rule: a deadline ends the waiting, not the work, and it is tried under the heaviest real load.
 
 ## 2026-12-24 — A survey that leaves something out hides that fault
 

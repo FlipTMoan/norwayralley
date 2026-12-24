@@ -8,10 +8,11 @@ _Updated 2026-12-24 (Unity: a failed route load says so and can be tried again; 
   error that only the log showed; the screen went on saying ROUTING and START ENGINE did nothing. Now the line under START ENGINE says
   `LOAD FAILED: … · START ENGINE TRIES AGAIN`, and START does. Seen before and after with the server's answer replaced by an error.
 - A driving route is asked of a second server (routing.openstreetmap.de, the same roads) when the first does not answer within 8 s.
-- A browser store that stops answering can no longer hold a load: each question gets 8 s, then the game goes on from the network. Precaution, not a fault seen.
+- A browser store that stops answering can no longer hold a load: the game waits 8 s for an answer, then goes on from the network. With a
+  store made to stay silent the version before this one waited for ever at the first map square; whether a phone's store ever did is not known.
 - Owner, iPhone: "it freezes at start also it seems like the size of view is totally off giving a zoomed in view of part of screen". One cause found, on every
-  device: the first drive opens paused behind the welcome card, and the camera had not been put behind the car yet, so a wheel or a wall filled the screen.
-  The camera now starts behind the car.
+  device: the first drive opens paused behind the welcome card, and neither the car nor the camera had been put in place yet, so a wheel or a wall filled the screen.
+  Both are now in place in the first picture.
 - iPhone: the page can no longer be zoomed by a double tap, a pinch or a text field (the game took every touch, so a zoomed page stayed zoomed), and
   the canvas follows the window by its style sheet instead of by copied sizes.
 - The start diagnostics tell the canvas and window sizes, the zoom and how long the page stood still, and also report a tab the phone killed within 20 s of the start.

@@ -324,8 +324,9 @@ user clicks start (for current location if no route or spot is chosen, if chosen
   is loaded (MENU while driving) a new choice loads at once, as before.
 - **A load that fails** (2026-12-24: the route server did not answer and the start screen said ROUTING for ever): the line under START ENGINE says
   `LOAD FAILED: … · START ENGINE TRIES AGAIN` (`GameController.LoadFailed`, `StartChoice.Failed`) and the choice waits for START again. A driving
-  route is asked of a second server when the first gives no answer in 8 s (`OsrmRouter.Ask`). The browser's store (IndexedDB) gets 8 s
-  for each answer; after a missed one the game goes on without stored data for 30 s (`idb.jslib`, `once`).
+  route is asked of a second server when the first gives no answer in 8 s (`OsrmRouter.Ask`). A read from the browser's
+  store (IndexedDB) and the end of a write are waited for 8 s at most, 1 s once a read was missed and until the store answers again; a
+  slow write goes on by itself (`idb.jslib`, `once`).
 - **At once, without START**: a drive the phone dropped and the game carries on (`rally.resume`), `?bench`, `&qsweep`, editor / batch
   runs (PreviewShots, PlayMode tests). A friends room's stage loads when the host sends it (START as a guest only says "go").
 - SHARE before anything loaded says `NOTHING TO SHARE YET`. LOG: `start: waiting for START ENGINE, nothing loaded yet (it loads …)`,
