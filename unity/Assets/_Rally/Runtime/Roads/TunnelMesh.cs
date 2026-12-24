@@ -587,8 +587,13 @@ namespace Rally.Roads
         }
 
         public static long OtherRoadAt(List<RoadPolyline> lines, int self, double2 o, float3 q, float below, float above, float3 portal)
+            => OtherRoadAt(OtherRoadsNear(lines, self, o, portal, math.distance(q.xz, portal.xz) + 1f), o, q, below, above);
+
+        /// <summary>The pieces of the other roads that <see cref="OtherRoadAt"/> looks at for points within <paramref name="radius"/> m of a portal: found once a
+        /// portal, not once a corner of its walls (27 portals in an Oslo tile, each corner against 16 000 samples, 2026-12-24).</summary>
+        static List<(RoadSample a, RoadSample b, double reach, long id)> OtherRoadsNear(List<RoadPolyline> lines, int self, double2 o, float3 portal, float radius)
         {
-            var p = new double2(q.x + o.x, q.z + o.y);
+            var near = new List<(RoadSample, RoadSample, double, long)>();
             var pp = new double2(portal.x + o.x, portal.z + o.y);
             long way = lines[self].Id;
             for (int li = 0; li < lines.Count; li++)
@@ -596,17 +601,30 @@ namespace Rally.Roads
                 var line = lines[li];
                 if (li == self || line.Id == way || line.Samples == null || line.Samples.Count < 2) continue;
                 var s = line.Samples;
-                if (PassesPortal(s, pp, portal.y)) continue;
                 double reach = RoadConstants.FlatHalf(line.Lanes.Half);
+                int first = near.Count;
                 for (int i = 0; i + 1 < s.Count; i++)
                 {
                     if (s[i].Tunnel || s[i + 1].Tunnel) continue;
                     double2 a = s[i].P, ab = s[i + 1].P - a;
-                    double l2 = math.max(1e-6, math.lengthsq(ab)), f = math.saturate(math.dot(p - a, ab) / l2);
-                    if (math.distance(p, a + ab * f) > reach) continue;
-                    float y = math.lerp(s[i].RoadY, s[i + 1].RoadY, (float)f);
-                    if (y >= q.y - below && y <= q.y + above) return line.Id;
+                    double l2 = math.max(1e-6, math.lengthsq(ab)), f = math.saturate(math.dot(pp - a, ab) / l2);
+                    if (math.distance(pp, a + ab * f) <= reach + radius) near.Add((s[i], s[i + 1], reach, line.Id));
                 }
+                if (near.Count > first && PassesPortal(s, pp, portal.y)) near.RemoveRange(first, near.Count - first);
+            }
+            return near;
+        }
+
+        static long OtherRoadAt(List<(RoadSample a, RoadSample b, double reach, long id)> others, double2 o, float3 q, float below, float above)
+        {
+            var p = new double2(q.x + o.x, q.z + o.y);
+            foreach (var (sa, sb, reach, id) in others)
+            {
+                double2 a = sa.P, ab = sb.P - a;
+                double l2 = math.max(1e-6, math.lengthsq(ab)), f = math.saturate(math.dot(p - a, ab) / l2);
+                if (math.distance(p, a + ab * f) > reach) continue;
+                float y = math.lerp(sa.RoadY, sb.RoadY, (float)f);
+                if (y >= q.y - below && y <= q.y + above) return id;
             }
             return 0;
         }
@@ -837,9 +855,10 @@ namespace Rally.Roads
                     // Bergrådveien passes 5 m from a street tube's portal, 4.5 m over its floor, and the car stuck on the face's side): left out,
                     // as the walls in another tube's room (no structures on roads). Collar walls are asked at RoadLift + 1 over the floor.
                     long cutBy = 0;
+                    var others = OtherRoadsNear(lines, li, o, pa, CollarLength + W + FaceWidth + 2f);
                     Func<float3, bool> otherRoad = q =>
                     {
-                        long by = OtherRoadAt(lines, li, o, q, 2f, crown, pa);
+                        long by = OtherRoadAt(others, o, q, 2f, crown);
                         if (by == 0) return false;
                         cutBy = by; return true;
                     };
@@ -886,7 +905,7 @@ namespace Rally.Roads
                         for (int cz = 0; cz < 2 && !inRoom && !onRoad; cz++)
                             for (int cx = 0; cx < 2 && !inRoom && !onRoad; cx++)
                             {
-                                long by = OtherRoadAt(lines, li, o, pb - t * cz + n * -side * (W + FaceWidth * cx) + up * bottom, 0f, top - bottom, pa);
+                                long by = OtherRoadAt(others, o, pb - t * cz + n * -side * (W + FaceWidth * cx) + up * bottom, 0f, top - bottom);
                                 if (by != 0) { onRoad = true; cutBy = by; }
                             }
                         if (inRoom || onRoad) continue;

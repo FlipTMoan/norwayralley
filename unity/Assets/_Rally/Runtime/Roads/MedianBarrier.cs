@@ -41,6 +41,63 @@ namespace Rally.Roads
         public static bool BarrierRoad(IReadOnlyDictionary<string, string> tags)
             => tags != null && (tags.TryGetValue("highway", out var h) && h == "motorway" || tags.TryGetValue("motorroad", out var m) && m == "yes");
 
+        /// <summary>
+        /// The tile's road pieces in 32 m cells, each in every cell within its reach of it, in the order of the lines: a point's lookup reads one cell
+        /// instead of every sample of the tile (an Oslo tile has 16 000 and thousands of barrier points: 1.6 s in one frame, 2026-12-24).
+        /// </summary>
+        sealed class Near
+        {
+            const double Cell = 32;
+            static readonly List<(int line, int k)> none = new List<(int, int)>();
+            readonly Dictionary<long, List<(int line, int k)>> cells = new Dictionary<long, List<(int, int)>>(LongKeys.Comparer);
+
+            public Near(List<RoadPolyline> lines, System.Func<RoadPolyline, double> reach)
+            {
+                for (int li = 0; li < lines.Count; li++)
+                {
+                    var s = lines[li].Samples; double r = s != null ? reach(lines[li]) : -1;
+                    if (r < 0) continue;
+                    for (int k = 0; k + 1 < s.Count; k++)
+                    {
+                        double2 lo = math.min(s[k].P, s[k + 1].P) - r, hi = math.max(s[k].P, s[k + 1].P) + r;
+                        for (int x = (int)math.floor(lo.x / Cell); x <= (int)math.floor(hi.x / Cell); x++)
+                            for (int y = (int)math.floor(lo.y / Cell); y <= (int)math.floor(hi.y / Cell); y++)
+                            {
+                                if (!cells.TryGetValue(Key(x, y), out var l)) cells[Key(x, y)] = l = new List<(int, int)>(8);
+                                l.Add((li, k));
+                            }
+                    }
+                }
+            }
+
+            static long Key(int x, int y) => ((long)x << 32) ^ (uint)y;
+            /// <summary>The pieces that may be within their reach of <paramref name="p"/>, by line and then along it.</summary>
+            public List<(int line, int k)> At(double2 p) => cells.TryGetValue(Key((int)math.floor(p.x / Cell), (int)math.floor(p.y / Cell)), out var l) ? l : none;
+        }
+
+        /// <summary>The lookups of one tile's barriers (<see cref="Near"/>): the road a registered point is on, its paired carriageway, other roads near.</summary>
+        sealed class Lookup
+        {
+            public readonly Near Host, Pair, Other;
+            readonly Dictionary<long, bool> paired = new Dictionary<long, bool>(LongKeys.Comparer);
+            readonly List<RoadPolyline> lines;
+            public Lookup(List<RoadPolyline> lines)
+            {
+                this.lines = lines;
+                Host = new Near(lines, l => l.Roundabout ? -1 : DataReach);
+                Pair = new Near(lines, l => l.Oneway == 0 ? -1 : RoadNetwork.PairMaxGap);
+                Other = new Near(lines, l => l.Lanes.Half + CrossingClear);
+            }
+
+            /// <summary><see cref="RoadNetwork.PairedWays"/> of two lines, compared once.</summary>
+            public bool Paired(int a, int b)
+            {
+                long key = ((long)a << 32) | (uint)b;
+                if (!paired.TryGetValue(key, out bool p)) paired[key] = p = RoadNetwork.PairedWays(lines[a].Tags, lines[b].Tags);
+                return p;
+            }
+        }
+
         /// <summary>The barrier line: chains of (plan point, height) midway between paired carriageways, one chain per stretch.</summary>
         public static List<List<(double2 p, float y)>> Lines(List<RoadPolyline> lines)
         {
@@ -113,6 +170,7 @@ namespace Rally.Roads
         public static List<List<(double2 p, float y)>> FromData(List<RoadPolyline> lines, IReadOnlyList<RoadSurfaceLine> rails, out List<int> kinds)
         {
             var result = new List<List<(double2, float)>>(); kinds = new List<int>();
+            var near = new Lookup(lines);
             double minCos = math.cos(math.radians(RoadNetwork.PairMaxTurnDeg));
             foreach (var rail in rails)
             {
@@ -125,7 +183,7 @@ namespace Rally.Roads
                     for (int k = s == 0 ? 0 : 1; k <= steps; k++)
                     {
                         var q = math.lerp(a0, a1, k / (double)steps);
-                        bool ok = Why(lines, q, minCos, out var at, out float y) == Reason.Drawn;
+                        bool ok = Why(lines, near, q, minCos, out var at, out float y) == Reason.Drawn;
                         if (!ok) { chain = null; continue; }
                         if (chain != null && math.distance(chain[chain.Count - 1].Item1, at) > MaxLink) chain = null;
                         if (chain == null) { chain = new List<(double2, float)>(); result.Add(chain); kinds.Add(rail.Rail); }
@@ -142,45 +200,55 @@ namespace Rally.Roads
         public enum Reason { Drawn, NoRoad, Layered, NoPair, NoRoom, CrossRoad }
 
         /// <summary>Where a registered barrier point stands (<paramref name="at"/>, <paramref name="y"/>), or why it is not drawn.</summary>
-        public static Reason Why(List<RoadPolyline> lines, double2 q, double minCos, out double2 at, out float y)
+        public static Reason Why(List<RoadPolyline> lines, double2 q, double minCos, out double2 at, out float y) => Why(lines, new Lookup(lines), q, minCos, out at, out y);
+
+        static Reason Why(List<RoadPolyline> lines, Lookup near, double2 q, double minCos, out double2 at, out float y)
         {
-            var r = Place(lines, q, minCos, out at, out y, out var host, out var other);
-            if (r == Reason.Drawn && OtherRoadNear(lines, host, other ?? host, at)) return Reason.CrossRoad;
+            var r = Place(lines, near, q, minCos, out at, out y, out var host, out var other);
+            if (r == Reason.Drawn && OtherRoadNear(lines, near, host, other ?? host, at)) return Reason.CrossRoad;
             return r;
         }
 
-        static Reason Place(List<RoadPolyline> lines, double2 q, double minCos, out double2 at, out float y, out RoadPolyline host, out RoadPolyline other)
+        static bool OtherRoadNear(List<RoadPolyline> lines, Lookup near, RoadPolyline a, RoadPolyline b, double2 p)
+        {
+            foreach (var (li, k) in near.Other.At(p))
+            {
+                var o = lines[li];
+                if (o.Id == a.Id || o.Id == b.Id) continue;
+                var s0 = o.Samples[k].P; var ab = o.Samples[k + 1].P - s0;
+                double l2 = math.lengthsq(ab);
+                double t = l2 < 1e-9 ? 0 : math.saturate(math.dot(p - s0, ab) / l2);
+                if (math.distance(p, s0 + ab * t) <= o.Lanes.Half + CrossingClear) return true;
+            }
+            return false;
+        }
+
+        static Reason Place(List<RoadPolyline> lines, Lookup near, double2 q, double minCos, out double2 at, out float y, out RoadPolyline host, out RoadPolyline other)
         {
             at = q; y = 0; host = null; other = null;
-            double best = DataReach; double2 foot = default; float fy = 0; int fk = 0; bool layered = false, deck = false;
-            foreach (var l in lines)
+            double best = DataReach; double2 foot = default; float fy = 0; int fk = 0, hi = 0; bool layered = false, deck = false;
+            foreach (var (li, k) in near.Host.At(q))
             {
-                if (l.Samples == null || l.Roundabout) continue;
-                for (int k = 0; k + 1 < l.Samples.Count; k++)
-                {
-                    var a = l.Samples[k]; var b = l.Samples[k + 1]; var ab = b.P - a.P; double l2 = math.lengthsq(ab); if (l2 < 1e-9) continue;
-                    double t = math.saturate(math.dot(q - a.P, ab) / l2); var c = a.P + ab * t; double d = math.distance(c, q);
-                    if (d < best) { best = d; host = l; foot = c; fy = math.lerp(a.RoadY, b.RoadY, (float)t); fk = k; layered = a.Tunnel || b.Tunnel; deck = a.Bridge || b.Bridge; }
-                }
+                var l = lines[li];
+                var a = l.Samples[k]; var b = l.Samples[k + 1]; var ab = b.P - a.P; double l2 = math.lengthsq(ab); if (l2 < 1e-9) continue;
+                double t = math.saturate(math.dot(q - a.P, ab) / l2); var c = a.P + ab * t; double d = math.distance(c, q);
+                if (d < best) { best = d; host = l; hi = li; foot = c; fy = math.lerp(a.RoadY, b.RoadY, (float)t); fk = k; layered = a.Tunnel || b.Tunnel; deck = a.Bridge || b.Bridge; }
             }
             if (host == null) return Reason.NoRoad;
             if (layered) return Reason.Layered;
             if (host.Oneway == 0) { at = foot; y = fy; return Reason.Drawn; }   // also on a deck: one deck for both directions
             if (deck) return Reason.Layered;   // twin decks: each has its own rails   // one way for both directions: the barrier between them, on the centre line
             // A carriageway: midway to its pair.
-            var pts = new List<double2>(host.Samples.Count); foreach (var s in host.Samples) pts.Add(s.P);
-            var dir = RoadNetwork.TrafficDir(pts, fk, host.Oneway);
+            var dir = math.normalizesafe(host.Samples[math.min(fk + 1, host.Samples.Count - 1)].P - host.Samples[math.max(fk - 1, 0)].P) * host.Oneway;   // RoadNetwork.TrafficDir
             double bd = RoadNetwork.PairMaxGap; double2 of = default; float oy = 0;
-            foreach (var m in lines)
+            foreach (var (li, k) in near.Pair.At(foot))
             {
-                if (m == host || m.Id == host.Id || m.Oneway == 0 || m.Samples == null || !RoadNetwork.PairedWays(host.Tags, m.Tags)) continue;
-                for (int k = 0; k + 1 < m.Samples.Count; k++)
-                {
-                    var a = m.Samples[k]; var b = m.Samples[k + 1]; var ab = b.P - a.P; double l2 = math.lengthsq(ab); if (l2 < 1e-9) continue;
-                    if (math.dot(dir, ab / math.sqrt(l2) * m.Oneway) > -minCos) continue;
-                    double t = math.saturate(math.dot(foot - a.P, ab) / l2); var c = a.P + ab * t; double d = math.distance(c, foot);
-                    if (d < bd) { bd = d; other = m; of = c; oy = math.lerp(a.RoadY, b.RoadY, (float)t); if (a.Bridge || b.Bridge || a.Tunnel || b.Tunnel) layered = true; }
-                }
+                var m = lines[li];
+                if (m == host || m.Id == host.Id) continue;
+                var a = m.Samples[k]; var b = m.Samples[k + 1]; var ab = b.P - a.P; double l2 = math.lengthsq(ab); if (l2 < 1e-9) continue;
+                if (math.dot(dir, ab / math.sqrt(l2) * m.Oneway) > -minCos) continue;
+                double t = math.saturate(math.dot(foot - a.P, ab) / l2); var c = a.P + ab * t; double d = math.distance(c, foot);
+                if (d < bd && near.Paired(hi, li)) { bd = d; other = m; of = c; oy = math.lerp(a.RoadY, b.RoadY, (float)t); if (a.Bridge || b.Bridge || a.Tunnel || b.Tunnel) layered = true; }
             }
             if (other == null) return Reason.NoPair;
             if (layered) return Reason.Layered;

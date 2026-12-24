@@ -27,11 +27,11 @@ namespace Rally.Gameplay
             var go = new GameObject("Median " + key) { layer = RallyLayers.Buildings, isStatic = true };
             go.transform.SetParent(world.Root, false);
             go.transform.position = FloatingOrigin.ToWorld(key.Origin, 0);
+            if (solid != null) go.AddComponent<MeshCollider>().sharedMesh = solid;   // before the filter: beside one it would first cook the drawn mesh
             go.AddComponent<MeshFilter>().sharedMesh = draw;
             var mr = go.AddComponent<MeshRenderer>();
             mr.sharedMaterial = world.Style != null ? world.Style.BuildingMaterial : null;
             mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On; mr.receiveShadows = true;
-            if (solid != null) go.AddComponent<MeshCollider>().sharedMesh = solid;
             medianObjects[key] = (go, draw, solid);
             go.SetActive(roadsCarved.Contains(key));
             RallyLog.Info(FormattableString.Invariant($"overlay: {key} median barrier: {metres:0} m"));

@@ -40,7 +40,7 @@ namespace Rally.Roads
             if (Tag(a, "oneway") is not ("yes" or "1" or "true" or "-1") || Tag(b, "oneway") is not ("yes" or "1" or "true" or "-1")) return false;
             if (Tag(a, "junction") is "roundabout" or "circular" || Tag(b, "junction") is "roundabout" or "circular") return false;
             string ha = Tag(a, "highway"), hb = Tag(b, "highway");
-            if (ha == null || hb == null || ha.EndsWith("_link") || hb.EndsWith("_link") || RoadGraph.ClassOf(ha) != RoadGraph.ClassOf(hb)) return false;
+            if (ha == null || hb == null || ha.EndsWith("_link", System.StringComparison.Ordinal) || hb.EndsWith("_link", System.StringComparison.Ordinal) || RoadGraph.ClassOf(ha) != RoadGraph.ClassOf(hb)) return false;
             if ((Tag(a, "layer") ?? "0") != (Tag(b, "layer") ?? "0")) return false;   // stacked: one over the other, not side by side
             string ra = Tag(a, "ref")?.Replace(" ", ""), rb = Tag(b, "ref")?.Replace(" ", "");
             if (ra != null || rb != null) return ra == rb;

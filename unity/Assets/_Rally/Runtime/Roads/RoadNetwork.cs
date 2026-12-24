@@ -132,7 +132,7 @@ namespace Rally.Roads
             const double cell = 25;
             var grid = new Dictionary<(int, int), List<(RoadWay w, int i)>>();
             var len = new Dictionary<long, double>(LongKeys.Comparer);
-            bool Eligible(RoadWay w) => w?.Nodes != null && w.Nodes.Count >= 2 && ProfileGrader.LaneSpecFor(w.Tags) != null && !(w.Tag("highway")?.EndsWith("_link") ?? false);
+            bool Eligible(RoadWay w) => w?.Nodes != null && w.Nodes.Count >= 2 && ProfileGrader.LaneSpecFor(w.Tags) != null && !(w.Tag("highway")?.EndsWith("_link", System.StringComparison.Ordinal) ?? false);
             foreach (var w in ways)
             {
                 if (!Eligible(w)) continue;
@@ -225,7 +225,7 @@ namespace Rally.Roads
         /// <summary><c>turn:lanes*</c> or <c>placement*</c> tags: a way mapped lane by lane, where lanes split off and merge in.</summary>
         static bool LaneTags(RoadWay w)
         {
-            foreach (var k in w.Tags.Keys) if (k.StartsWith("turn:lanes") || k.StartsWith("placement")) return true;
+            foreach (var k in w.Tags.Keys) if (k.StartsWith("turn:lanes", System.StringComparison.Ordinal) || k.StartsWith("placement", System.StringComparison.Ordinal)) return true;
             return false;
         }
 

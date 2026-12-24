@@ -52,59 +52,83 @@ namespace Rally.Roads
         public static Mesh Build(List<RoadPolyline> lines, Utm33 origin, Bounds25833 own, OpenFn open, out float metres)
         {
             if (Legacy) return BuildPieces(lines, origin, own, open, out metres);
-            metres = 0;
-            if (lines == null) return null;
+            (Mesh mesh, float metres) r = default;
+            for (var steps = BuildSteps(lines, origin, own, open, (m, d) => r = (m, d)); steps.MoveNext();) { }
+            metres = r.metres;
+            return r.mesh;
+        }
+
+        /// <summary><see cref="Build"/> in steps of a few streets (48 km of kerbs in an Oslo tile were one frame of 0.8 s, 2026-12-24).</summary>
+        public static System.Collections.IEnumerator BuildSteps(List<RoadPolyline> lines, Utm33 origin, Bounds25833 own, OpenFn open, System.Action<Mesh, float> done)
+        {
+            float metres = 0;
+            if (lines == null) { done(null, 0); yield break; }
             var b = new BridgeMesh.Buf();
             var o = new double2(origin.E, origin.N);
             var run = new List<Station>(64);
+            int sinceStep = 0;
             foreach (var line in lines)
             {
                 if (!Kerbed(line)) continue;
-                var s = line.Samples; float half = line.Lanes.Half, flat = RoadConstants.FlatHalf(half);
-                for (int side = -1; side <= 1; side += 2)
-                {
-                    double inner = side * half, outer = side * (half + RoadConstants.KerbWidth);
-                    float Y(float y, float bank, double off) => y + RoadConstants.RoadLift + RoadConstants.BankHeight(bank, (float)off, flat) + RoadConstants.SurfaceLift((float)math.abs(off), half);
-                    Station At(RoadSample sa, RoadSample sc, double f, double2 n)
-                    {
-                        float y = math.lerp(sa.RoadY, sc.RoadY, (float)f), bank = math.lerp(sa.Bank, sc.Bank, (float)f);
-                        return new Station { P = math.lerp(sa.P, sc.P, f) - o, N = n, Inner = Y(y, bank, inner), Outer = Y(y, bank, outer) };
-                    }
-                    run.Clear(); curWay = line.Id; curOrigin = o;
-                    for (int i = 0; i + 1 < s.Count; i++)
-                    {
-                        RoadSample sa = s[i], sc = s[i + 1];
-                        double2 t = sc.P - sa.P; double len = math.length(t);
-                        if (Skip(sa) || Skip(sc) || len < 1e-3) { Flush(b, run, inner, outer, side); continue; }
-                        t /= len; var n = new double2(-t.y, t.x);
-                        int pieces = (int)math.ceil(len / Step);
-                        bool joined = run.Count > 0;   // the strip goes on from the last segment: one station at the sample, its normal the mean
-                        for (int k = 0; k < pieces; k++)
-                        {
-                            double f0 = k / (double)pieces, f1 = (k + 1) / (double)pieces;
-                            double2 a = math.lerp(sa.P, sc.P, f0), c = math.lerp(sa.P, sc.P, f1);
-                            bool draw = RibbonMesh.Owns(own, (a + c) * 0.5) && !Opens(open, a, c, n * (inner + outer) * 0.5, line.Id);
-                            if (!draw) { Flush(b, run, inner, outer, side); joined = false; continue; }
-                            if (run.Count == 0) run.Add(At(sa, sc, f0, n));
-                            else if (k == 0 && joined) { var last = run[run.Count - 1]; last.N = math.normalizesafe(last.N + n); run[run.Count - 1] = last; }
-                            // A station where the strip may break or bend: at the segment's end, or before a piece that is open.
-                            bool end = k == pieces - 1;
-                            if (!end)
-                            {
-                                double f2 = (k + 2) / (double)pieces;
-                                double2 c2 = math.lerp(sa.P, sc.P, f2);
-                                end = !RibbonMesh.Owns(own, (c + c2) * 0.5) || Opens(open, c, c2, n * (inner + outer) * 0.5, line.Id);
-                                if (end) { run.Add(At(sa, sc, f1, n)); metres += (float)(len / pieces); Flush(b, run, inner, outer, side); joined = false; k++; continue; }
-                            }
-                            if (end) run.Add(At(sa, sc, f1, n));
-                            metres += (float)(len / pieces);
-                        }
-                    }
-                    Flush(b, run, inner, outer, side);
-                }
+                metres += Line(b, line, o, own, open, run);
+                sinceStep += line.Samples.Count;
+                if (sinceStep < SamplesPerStep) continue;
+                sinceStep = 0;
+                yield return null;
             }
             metres *= 0.5f;   // both sides counted: metres of street kerbed
-            return b.V.Count == 0 ? null : BridgeMesh.ToMesh(b, null, "Kerbs");
+            done(b.V.Count == 0 ? null : BridgeMesh.ToMesh(b, null, "Kerbs"), metres);
+        }
+
+        /// <summary>Road samples (5 m) per step of <see cref="BuildSteps"/>: about 5 ms on a desktop.</summary>
+        const int SamplesPerStep = 60;
+
+        /// <summary>Both sides of one street; the metres drawn, each side counted.</summary>
+        static float Line(BridgeMesh.Buf b, RoadPolyline line, double2 o, Bounds25833 own, OpenFn open, List<Station> run)
+        {
+            float metres = 0;
+            var s = line.Samples; float half = line.Lanes.Half, flat = RoadConstants.FlatHalf(half);
+            for (int side = -1; side <= 1; side += 2)
+            {
+                double inner = side * half, outer = side * (half + RoadConstants.KerbWidth);
+                float Y(float y, float bank, double off) => y + RoadConstants.RoadLift + RoadConstants.BankHeight(bank, (float)off, flat) + RoadConstants.SurfaceLift((float)math.abs(off), half);
+                Station At(RoadSample sa, RoadSample sc, double f, double2 n)
+                {
+                    float y = math.lerp(sa.RoadY, sc.RoadY, (float)f), bank = math.lerp(sa.Bank, sc.Bank, (float)f);
+                    return new Station { P = math.lerp(sa.P, sc.P, f) - o, N = n, Inner = Y(y, bank, inner), Outer = Y(y, bank, outer) };
+                }
+                run.Clear(); curWay = line.Id; curOrigin = o;
+                for (int i = 0; i + 1 < s.Count; i++)
+                {
+                    RoadSample sa = s[i], sc = s[i + 1];
+                    double2 t = sc.P - sa.P; double len = math.length(t);
+                    if (Skip(sa) || Skip(sc) || len < 1e-3) { Flush(b, run, inner, outer, side); continue; }
+                    t /= len; var n = new double2(-t.y, t.x);
+                    int pieces = (int)math.ceil(len / Step);
+                    bool Drawn(int k)
+                    {
+                        double2 a = math.lerp(sa.P, sc.P, k / (double)pieces), c = math.lerp(sa.P, sc.P, (k + 1) / (double)pieces);
+                        return RibbonMesh.Owns(own, (a + c) * 0.5) && !Opens(open, a, c, n * (inner + outer) * 0.5, line.Id);
+                    }
+                    bool joined = run.Count > 0;   // the strip goes on from the last segment: one station at the sample, its normal the mean
+                    bool draw = Drawn(0);
+                    for (int k = 0; k < pieces; k++)
+                    {
+                        bool next = k + 1 < pieces && Drawn(k + 1);   // each piece is looked up once
+                        if (!draw) { Flush(b, run, inner, outer, side); joined = false; draw = next; continue; }
+                        if (run.Count == 0) run.Add(At(sa, sc, k / (double)pieces, n));
+                        else if (k == 0 && joined) { var last = run[run.Count - 1]; last.N = math.normalizesafe(last.N + n); run[run.Count - 1] = last; }
+                        // A station where the strip may break or bend: at the segment's end, or before a piece that is open.
+                        bool end = k == pieces - 1;
+                        if (end || !next) run.Add(At(sa, sc, (k + 1) / (double)pieces, n));
+                        metres += (float)(len / pieces);
+                        if (!end && !next) { Flush(b, run, inner, outer, side); joined = false; }
+                        draw = next;
+                    }
+                }
+                Flush(b, run, inner, outer, side);
+            }
+            return metres;
         }
 
         static long curWay; static double2 curOrigin;

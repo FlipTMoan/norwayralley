@@ -35,7 +35,7 @@ namespace Rally.Gameplay
             ShowLastView();   // GameController.LastView.cs: the previous drive's view replaces it once read (owner 2026-12-19)
             // The opaque picture covers the screen until the world is ready: the main camera rests meanwhile, so a stage load after
             // START gets the frames the hidden world's rendering took (&loadview keeps it on: an A/B switch).
-            if (Hud != null && MainCamera != null && !pendingQuery.Contains("loadview")) MainCamera.enabled = false;
+            if (Hud != null && MainCamera != null && !pendingQuery.Contains("loadview")) { MainCamera.enabled = false; cameraRests = true; }
             RallyLog.Info($"start: waiting for START ENGINE, nothing loaded yet (it loads {StartChoice.Words(where)})");
             BrowserDom.LoaderText("Ready: press START ENGINE");
             BrowserDom.LoaderHide();
@@ -120,10 +120,49 @@ namespace Rally.Gameplay
             catch (Exception e) { RallyLog.Error("start: the stage failed: " + e); }
         }
 
+        /// <summary>The main camera rests behind the picture (not with &amp;loadview).</summary>
+        bool cameraRests;
+        int hiddenDraws, worldMask;
+        float nextHidden;
+        /// <summary>Seconds between two pictures drawn behind the start picture.</summary>
+        const float HiddenEveryS = 0.7f;
+
+        /// <summary>
+        /// DETAIL RANGE NEAR, every frame: while the picture covers the screen the resting camera draws the growing world now and then. WebGL makes
+        /// each shader at its first use, and with a camera that rested all through the load that was every one of them in the first picture:
+        /// 2.6 s on a desktop, a frozen game on a phone (2026-12-24). The first drawing is the empty sky (post-processing alone), then the
+        /// world as far as it is in.
+        /// </summary>
+        void DrawBehindPicture()
+        {
+            if (!cameraRests || backdrop == null || MainCamera == null || !nearDetail) return;
+            bool draw = world != null && world.IsLoaded(Unity.Mathematics.float2.zero) && Time.unscaledTime >= nextHidden;
+            if (draw)
+            {
+                if (hiddenDraws == 0) { Style?.ApplyAntialiasing(MainCamera); worldMask = MainCamera.cullingMask; }
+                MainCamera.cullingMask = hiddenDraws == 0 ? 0 : worldMask;
+                hiddenDraws++;
+                nextHidden = Time.unscaledTime + HiddenEveryS;
+            }
+            MainCamera.enabled = draw;
+        }
+
+        /// <summary>The car stands: one more picture behind the start picture, with the car in it, before that goes.</summary>
+        async Task DrawnWithTheCar()
+        {
+            if (hiddenDraws == 0) return;
+            int before = hiddenDraws;
+            nextHidden = 0f;
+            await WaitUntil(() => hiddenDraws > before, 5f);
+            await Task.Yield();
+        }
+
         /// <summary>The world is ready: the picture goes (the start screen now lies over the world).</summary>
         void DropBackdrop()
         {
             if (backdrop == null) return;
+            if (hiddenDraws > 0 && MainCamera != null) MainCamera.cullingMask = worldMask;
+            cameraRests = false;
             if (MainCamera != null && !MainCamera.enabled)
             {
                 MainCamera.enabled = true;

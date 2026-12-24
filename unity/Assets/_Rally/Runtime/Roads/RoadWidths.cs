@@ -90,7 +90,7 @@ namespace Rally.Roads
                 while (i < s.Length && (char.IsDigit(s[i]) || s[i] == '.')) i++;
                 if (i == 0 || !float.TryParse(s.Substring(0, i), NumberStyles.Float, CultureInfo.InvariantCulture, out var w)) continue;
                 var unit = s.Substring(i).Trim();
-                if (unit.StartsWith("'") || unit.StartsWith("ft")) w *= 0.3048f;
+                if (unit.StartsWith("'", System.StringComparison.Ordinal) || unit.StartsWith("ft", System.StringComparison.Ordinal)) w *= 0.3048f;
                 if (w >= 2f && w <= 40f) return w;
             }
             return null;

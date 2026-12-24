@@ -739,9 +739,16 @@ namespace Rally.Gameplay
                         yield return null;
                         if (!world.Tiles.ContainsKey(key)) yield break;
                     }
-                    t0 = FrameProbe.Start();
-                    BuildBridges(key, lines, tubes, tubeWalls);
-                    FrameProbe.Stop(".ov.bridges", t0);
+                    // Tunnels, central barriers and bridges a frame apart (one frame of 3.4 s for an Oslo tile, 2026-12-24).
+                    for (int part = 0; part < 3; part++)
+                    {
+                        t0 = FrameProbe.Start();
+                        if (part == 0) ShowTunnels(key, lines, tubes, tubeWalls); else if (part == 1) BuildMedians(key, lines); else BuildBridges(key, lines);
+                        FrameProbe.Stop(part == 0 ? ".ov.tunnels" : part == 1 ? ".ov.medians" : ".ov.bridges", t0);
+                        if (part == 2) break;
+                        yield return null;
+                        if (!world.Tiles.ContainsKey(key)) yield break;
+                    }
                     if (!d.RoadsIn) rates.TileDone();   // one more tile with its roads drawn: the work per tile (StreamRates, GameController.Streaming.cs)
                     d.RoadsIn = true;
                     // Rivers built before these roads are cut under them (implied culverts, Water.CutUnderRoads).
@@ -1120,7 +1127,7 @@ namespace Rally.Gameplay
                 yield return null;
             }
             if (world == null || !world.Tiles.ContainsKey(key)) { if (mesh != null) Destroy(mesh); yield break; }
-            DropRibbon(key);
+            long tp = FrameProbe.Start();
             // Its junction polygons are the car's ground and are carved (their kerbs): again now if the tile's carve is out already.
             roads.SetJunctionSurfaces(key, RibbonMesh.LastJunctionSurfaces);
             if (RibbonMesh.LastJunctionSurfaces.Count > 0 && roadsShown.Contains(key))
@@ -1128,9 +1135,31 @@ namespace Rally.Gameplay
                 var kb = key.Bounds;
                 world.QueueRecarveWithin(new Bounds25833(kb.MinE - 20, kb.MinN - 20, kb.MaxE + 20, kb.MaxN + 20));
             }
+            FrameProbe.Stop(".rb.junctions", tp);
             if (areas != null && areas.Count > 0 || lineAreas != null && lineAreas.Count > 0)
                 RallyLog.Info($"overlay: {key} areas: {RibbonMesh.LastAreas} car parks and squares drawn, {RibbonMesh.LastAreasSkipped} left out (too big or reaching past the tile's roads), {areasDropped} over the dense-tile budget; {RibbonMesh.LastLineParts} path / railway-bed polygons from {lineAreas?.Count ?? 0} lines ({lineMetres / 1000:0.0} km{(lineAreas == null && lineMetres > 0 ? ", too many: left out" : "")}); "
                     + FormattableString.Invariant($"areas {RibbonMesh.LastAreaMs:0} ms (longest {RibbonMesh.LastAreaMaxMs:0.0}), paths and beds {RibbonMesh.LastLineMs:0} ms (longest {RibbonMesh.LastLineMaxMs:0.0}); vertices {RibbonMesh.LastAreaVerts} + {RibbonMesh.LastLineVerts}"));
+            // The rails and the kerbs before the swap, in steps: the old ribbon stays until everything of the new one is made.
+            Mesh rails = null, kerbs = null;
+            if (mesh != null)
+            {
+                yield return null;
+                tp = FrameProbe.Start();
+                rails = RailsOf(key, od?.Roads?.Rails);
+                FrameProbe.Stop(".rb.rails", tp);
+                for (var ks = KerbMesh.BuildSteps(lines, key.Origin, key.Bounds, (p, way) => KerbMesh.OpenAt(roads, roads, p, way), (m, metres) => { kerbs = m; KerbsMade(key, m, metres); }); ;)
+                {
+                    tp = FrameProbe.Start();
+                    bool more = ks.MoveNext();
+                    FrameProbe.Stop(".rb.kerbs", tp);
+                    if (!more) break;
+                    yield return null;
+                    if (world != null && world.Tiles.ContainsKey(key)) continue;
+                    foreach (var m in new[] { mesh, rails, kerbs }) if (m != null) Destroy(m);
+                    yield break;
+                }
+            }
+            DropRibbon(key, true);
             if (mesh == null) yield break;
             var go = new GameObject("Ribbon " + key);
             go.transform.SetParent(world.Root, false);
@@ -1138,36 +1167,36 @@ namespace Rally.Gameplay
             go.AddComponent<MeshFilter>().sharedMesh = mesh;
             go.AddComponent<MeshRenderer>().sharedMaterials = new[] { TarmacMaterial, GravelMaterial };
             ribbons[key] = go;
-            BuildRails(key, go, od?.Roads?.Rails);
-            BuildKerbs(key, go, lines);
+            AddToRibbon(go, "Tracks", rails);
+            AddToRibbon(go, "Kerbs", kerbs);
+            tp = FrameProbe.Start();
             SetRoadside(key, go, lines, limits != null ? p => SignPlacement.KmhAt(limits, new Utm33(p.x, p.y)) : (Func<double2, int>)null);   // GameController.RoadsideWinter.cs: snow poles and banks
+            FrameProbe.Stop(".rb.roadside", tp);
             go.SetActive(roadsCarved.Contains(key));   // a regraded tile stays shown; a new one waits for ShowRoads
         }
 
-        /// <summary>The tile's tracks (RailMesh: rails in the streets, on their beds, across level crossings), a child of its ribbon: shown, hidden and dropped with it.</summary>
-        void BuildRails(TileKey key, GameObject ribbon, List<RoadWay> rails)
+        /// <summary>The tile's tracks (RailMesh: rails in the streets, on their beds, across level crossings); null without any.</summary>
+        Mesh RailsOf(TileKey key, List<RoadWay> rails)
         {
-            if (rails == null || rails.Count == 0 || roads == null) return;
+            if (rails == null || rails.Count == 0 || roads == null) return null;
             var mesh = RailMesh.Build(rails, key.Origin, key.Bounds, (double2 p, out bool street) => RailMesh.SurfaceY(roads, p, out street), out float metres);
             RallyLog.Info(FormattableString.Invariant($"overlay: {key} tracks: {metres:0} m ({rails.Count} track ways)"));
-            if (mesh == null) return;
-            var go = new GameObject("Tracks");
-            go.transform.SetParent(ribbon.transform, false);
-            go.AddComponent<MeshFilter>().sharedMesh = mesh;
-            var mr = go.AddComponent<MeshRenderer>();
-            mr.sharedMaterial = world.Style != null ? world.Style.BuildingMaterial : null;
-            mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; mr.receiveShadows = true;
+            return mesh;
         }
 
-        /// <summary>The tile's kerbs along town streets (KerbMesh, owner 2026-12-17), a child of its ribbon: shown, hidden and dropped with it.</summary>
-        void BuildKerbs(TileKey key, GameObject ribbon, List<RoadPolyline> lines)
+        /// <summary>The tile's kerbs along town streets are made (KerbMesh, owner 2026-12-17).</summary>
+        static void KerbsMade(TileKey key, Mesh mesh, float metres)
         {
-            if (lines == null || roads == null) return;
-            var mesh = KerbMesh.Build(lines, key.Origin, key.Bounds, (p, way) => KerbMesh.OpenAt(roads, roads, p, way), out float metres);
             if (mesh == null) return;
-            mesh.UploadMeshData(true);   // drawn only (no collider, nothing reads it back): no CPU copy kept
             RallyLog.Info(FormattableString.Invariant($"overlay: {key} kerbs: {metres:0} m of town street, {mesh.vertexCount} vertices"));
-            var go = new GameObject("Kerbs");
+        }
+
+        /// <summary>A mesh in the house material as a child of the tile's ribbon: shown, hidden and dropped with it.</summary>
+        void AddToRibbon(GameObject ribbon, string name, Mesh mesh)
+        {
+            if (mesh == null) return;
+            if (!Application.isEditor) mesh.UploadMeshData(true);   // only drawn: no copy kept in the heap
+            var go = new GameObject(name);
             go.transform.SetParent(ribbon.transform, false);
             go.AddComponent<MeshFilter>().sharedMesh = mesh;
             var mr = go.AddComponent<MeshRenderer>();
@@ -1201,32 +1230,32 @@ namespace Rally.Gameplay
 
         /// <summary>The tile's ribbon object and its mesh: a Mesh made in code outlives its GameObject until destroyed itself (no
         /// UnloadUnusedAssets runs in the game), and every regrade and unloaded tile leaked a town tile's megabytes (WebGL OOM, 2026-11-23).</summary>
-        void DropRibbon(TileKey key)
+        /// <param name="keepSurfaces">its junction polygons are the new ribbon's already</param>
+        void DropRibbon(TileKey key, bool keepSurfaces = false)
         {
             roadside?.RemoveTile(key);   // its poles and banks are children of the ribbon
-            roads?.SetJunctionSurfaces(key, null);
+            if (!keepSurfaces) roads?.SetJunctionSurfaces(key, null);
             if (!ribbons.TryGetValue(key, out var go)) return;
             if (go != null) foreach (var mf in go.GetComponentsInChildren<MeshFilter>(true)) Destroy(mf.sharedMesh);   // the ribbon and its tram rails
             Destroy(go);
             ribbons.Remove(key);
         }
 
-        /// <summary>Deck, rails and piers of the tile's bridge spans: house material (vertex colours, shadows), rails and piers solid on layer Buildings. Its tunnels too (<see cref="ShowTunnels"/>).</summary>
-        void BuildBridges(TileKey key, List<RoadPolyline> lines, Mesh tubes, Mesh tubeWalls)
+        /// <summary>Deck, rails and piers of the tile's bridge spans: house material (vertex colours, shadows), rails and piers solid on layer Buildings.</summary>
+        void BuildBridges(TileKey key, List<RoadPolyline> lines)
         {
-            DropBridges(key);
-            ShowTunnels(key, lines, tubes, tubeWalls);
-            BuildMedians(key, lines);
+            DropBridge(key);
             var draw = BridgeMesh.Build(lines, key.Origin, p => world.BaseHeightAt(p), out var solid, key.Bounds);
             if (draw == null) return;
+            if (!Application.isEditor) draw.UploadMeshData(true);   // only drawn (the solids are their own mesh): no copy kept in the heap
             var go = new GameObject("Bridges " + key) { layer = RallyLayers.Buildings, isStatic = true };
             go.transform.SetParent(world.Root, false);
             go.transform.position = FloatingOrigin.ToWorld(key.Origin, 0);
+            if (solid != null) go.AddComponent<MeshCollider>().sharedMesh = solid;   // before the filter: beside one it would first cook the drawn mesh
             go.AddComponent<MeshFilter>().sharedMesh = draw;
             var mr = go.AddComponent<MeshRenderer>();
             mr.sharedMaterial = world.Style != null ? world.Style.BuildingMaterial : null;
             mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On; mr.receiveShadows = true;
-            if (solid != null) go.AddComponent<MeshCollider>().sharedMesh = solid;
             bridgeObjects[key] = (go, draw, solid);
             go.SetActive(roadsCarved.Contains(key));
             var spans = new System.Text.StringBuilder();
@@ -1244,15 +1273,17 @@ namespace Rally.Gameplay
         /// <summary>Tubes, portals, lamps and avalanche galleries of the tile's runs (TunnelMesh, Rally/Tunnel shader); walls and portal faces solid on layer Buildings.</summary>
         void ShowTunnels(TileKey key, List<RoadPolyline> lines, Mesh draw, Mesh solid)
         {
+            DropTunnels(key);
             if (draw == null) return;
+            if (!Application.isEditor) draw.UploadMeshData(true);
             var go = new GameObject("Tunnels " + key) { layer = RallyLayers.Buildings, isStatic = true };
             go.transform.SetParent(world.Root, false);
             go.transform.position = FloatingOrigin.ToWorld(key.Origin, 0);
+            if (solid != null) go.AddComponent<MeshCollider>().sharedMesh = solid;   // before the filter: beside one it would first cook the drawn mesh
             go.AddComponent<MeshFilter>().sharedMesh = draw;
             var mr = go.AddComponent<MeshRenderer>();
             mr.sharedMaterials = draw.subMeshCount > 1 ? new[] { TubeMaterial(), TunnelMaterial() } : new[] { TubeMaterial() };   // tubes, galleries
             mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On; mr.receiveShadows = true;
-            if (solid != null) go.AddComponent<MeshCollider>().sharedMesh = solid;
             tunnelObjects[key] = (go, draw, solid);
             go.SetActive(roadsCarved.Contains(key));
             int portals = 0, tube = 0, gallery = 0;
@@ -1296,11 +1327,19 @@ namespace Rally.Gameplay
         void DropBridges(TileKey key)
         {
             DropMedians(key);
-            if (tunnelObjects.TryGetValue(key, out var tn))
-            {
-                Destroy(tn.go); Destroy(tn.draw); if (tn.solid != null) Destroy(tn.solid);
-                tunnelObjects.Remove(key);
-            }
+            DropTunnels(key);
+            DropBridge(key);
+        }
+
+        void DropTunnels(TileKey key)
+        {
+            if (!tunnelObjects.TryGetValue(key, out var tn)) return;
+            Destroy(tn.go); Destroy(tn.draw); if (tn.solid != null) Destroy(tn.solid);
+            tunnelObjects.Remove(key);
+        }
+
+        void DropBridge(TileKey key)
+        {
             if (!bridgeObjects.TryGetValue(key, out var b)) return;
             Destroy(b.go); Destroy(b.draw); if (b.solid != null) Destroy(b.solid);
             bridgeObjects.Remove(key);
@@ -1786,6 +1825,7 @@ namespace Rally.Gameplay
             UpdateAddress();         // GameController.Share.cs: the address bar to the stage and settings, once a second
             ResumeTick();            // GameController.Resume.cs: the drive saved for a reload after the phone dropped the tab
             MemLogTick();            // GameController.MemLog.cs: &memlog, the heap and live objects every 10 s
+            WebHeap.Tell();
             UpdateTeam();            // GameController.Team.cs: the TEAM button's count, the popup and overlay rows
             frames.Record(Time.unscaledDeltaTime);
             if (bench) Bench();
@@ -1838,6 +1878,7 @@ namespace Rally.Gameplay
             // This frame's streaming work for the rates (tile results, the world's queues, signs, verges): GameController.Streaming.cs.
             rates.Frame(Time.unscaledDeltaTime * 1000.0, MsSince(tStream));
             rates.RoadWork(world.CarveMs - carveMsSeen); carveMsSeen = world.CarveMs;
+            DrawBehindPicture();     // GameController.StartChoice.cs
             if (car == null) { long tPre = FrameProbe.Start(); UpdateStreamBeforeCar(); ParkCamera(); ShowHud(RouteQuery.None(float2.zero)); FrameProbe.Stop("precar", tPre); return; }
 
             if (flow.Phase == Phase.Intro && Keyboard.current != null && Keyboard.current.enterKey.wasPressedThisFrame && (Hud == null || (!Hud.IsTyping && !Hud.SettingsVisible && !Hud.TimeVisible && !Hud.TeamVisible))) StartEngine();
@@ -3050,6 +3091,8 @@ namespace Rally.Gameplay
             PlaceOnGrid();                         // in a room: our grid slot (GameController.CarContact.cs)
             LogStartSpot();                        // GameController.StartHere.cs: on a car road, clear of houses and solids
             WireSystems();
+            await DrawnWithTheCar();               // GameController.StartChoice.cs
+            if (gen != loadGeneration) { RallyLog.Info($"stage: {named} superseded by a newer stage"); return; }
             BrowserDom.LoaderHide();
             DropBackdrop();   // GameController.StartChoice.cs
             status = "";

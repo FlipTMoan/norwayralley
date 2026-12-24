@@ -103,7 +103,7 @@ namespace Rally.Roads
             {
                 var q = gaps[gi];
                 if (!Owns(own, q.At) || merged != null && merged.Contains(gi)) continue;   // a merged cluster's outline paves it
-                if (nv + 4 > verts.Length) { System.Array.Resize(ref verts, verts.Length * 2); scratchVerts = verts; }
+                if (nv + 4 > verts.Length) { System.Array.Resize(ref verts, More(verts.Length, nv + 4)); scratchVerts = verts; }
                 int b = nv;
                 var vs = verts; int k = nv;
                 void V(double2 p, float y, float v)

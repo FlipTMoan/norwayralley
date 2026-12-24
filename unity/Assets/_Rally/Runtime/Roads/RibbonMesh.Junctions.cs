@@ -1894,7 +1894,7 @@ namespace Rally.Roads
         static void Emit(JPoly p, float layer, Bounds25833? own, Utm33 origin, ref Vertex[] verts, ref int nv, IndexBuffer tarmac, IndexBuffer gravel, float tag = 0)
         {
             if (!Owns(own, p.At)) return;
-            if (nv + p.VN > verts.Length) { System.Array.Resize(ref verts, math.max(verts.Length * 2, nv + p.VN)); scratchVerts = verts; }
+            if (nv + p.VN > verts.Length) { System.Array.Resize(ref verts, More(verts.Length, nv + p.VN)); scratchVerts = verts; }
             int b = nv;
             for (int i = 0; i < p.VN; i++)
             {
