@@ -1,18 +1,20 @@
-// -previewInside (Editor/PreviewInside.cs): a depth target as raw numbers in a float texture. Editor only.
+// -previewInside (Editor/PreviewInside.cs): the camera's depth as raw numbers in a float texture. Editor only.
 Shader "Hidden/Rally/PreviewDepth"
 {
     SubShader
     {
+        Tags { "RenderPipeline" = "UniversalPipeline" }
         Pass
         {
             ZTest Always ZWrite Off Cull Off
-            CGPROGRAM
-            #pragma vertex vert_img
-            #pragma fragment frag
-            #include "UnityCG.cginc"
-            UNITY_DECLARE_DEPTH_TEXTURE(_PreviewDepth);
-            float4 frag(v2f_img i) : SV_Target { return SAMPLE_DEPTH_TEXTURE(_PreviewDepth, i.uv).r; }
-            ENDCG
+            HLSLPROGRAM
+            #pragma target 3.5
+            #pragma vertex Vert
+            #pragma fragment Frag
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+            #include "Packages/com.unity.render-pipelines.core/Runtime/Utilities/Blit.hlsl"
+            float4 Frag(Varyings i) : SV_Target { return SAMPLE_TEXTURE2D_X_LOD(_BlitTexture, sampler_PointClamp, i.texcoord, 0).r; }
+            ENDHLSL
         }
     }
 }

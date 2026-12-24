@@ -11,6 +11,9 @@ using Rally.Roads;
 using Rally.World;
 using Unity.Mathematics;
 using UnityEngine;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.RenderGraphModule;
+using UnityEngine.Rendering.Universal;
 
 namespace Rally.Editor
 {
@@ -96,8 +99,25 @@ namespace Rally.Editor
         static List<GameObject> inTunnels;
         static Dictionary<string, List<Renderer>> inKinds;
         static readonly Queue<(string name, float3 p, float yaw)> inPoses = new Queue<(string, float3, float)>();
-        static RenderTexture inDepth, inRaw, inColour, inBig;
-        static Material inBlit;
+        static RenderTexture inRaw, inColour, inBig;
+        static DepthGrab inGrab;
+
+        /// <summary>The survey camera's depth after the opaque passes, copied into a float texture.</summary>
+        sealed class DepthGrab : ScriptableRenderPass
+        {
+            public RTHandle To; public Material Blit;
+            public DepthGrab() { renderPassEvent = RenderPassEvent.AfterRenderingTransparents; ConfigureInput(ScriptableRenderPassInput.Depth); }
+            sealed class Data { public TextureHandle From; public Material Blit; }
+            public override void RecordRenderGraph(RenderGraph graph, ContextContainer frame)
+            {
+                var res = frame.Get<UniversalResourceData>();
+                using var b = graph.AddRasterRenderPass<Data>("PreviewInside depth", out var d);
+                d.From = res.cameraDepthTexture; d.Blit = Blit;
+                b.UseTexture(d.From); b.SetRenderAttachment(graph.ImportTexture(To), 0); b.AllowPassCulling(false);
+                b.SetRenderFunc((Data x, RasterGraphContext c) => Blitter.BlitTexture(c.cmd, x.From, new Vector4(1, 1, 0, 0), x.Blit, 0));
+            }
+        }
+        static void EnqueueGrab(ScriptableRenderContext _, Camera c) { if (c == cam) c.GetUniversalAdditionalCameraData().scriptableRenderer.EnqueuePass(inGrab); }
         static int inAt = -1, inSkipped, inSteps, inSections;
         static bool inRan; static float inFarWas;
         static readonly StringBuilder inOut = new StringBuilder();
@@ -169,11 +189,11 @@ namespace Rally.Editor
                         k = from.TryGetValue(p.B, out var next) ? next : -1;
                     }
                 }
-            inDepth = new RenderTexture(InsideW, InsideH, 32, RenderTextureFormat.Depth) { filterMode = FilterMode.Point };
             inRaw = new RenderTexture(InsideW, InsideH, 0, RenderTextureFormat.RFloat) { filterMode = FilterMode.Point };
             inColour = new RenderTexture(InsideW, InsideH, 24, RenderTextureFormat.ARGB32);
             inBig = new RenderTexture(W, H, 24, RenderTextureFormat.ARGB32) { antiAliasing = 4 };
-            inBlit = new Material(Shader.Find("Hidden/Rally/PreviewDepth"));
+            inGrab = new DepthGrab { To = RTHandles.Alloc(inRaw), Blit = new Material(Shader.Find("Hidden/Rally/PreviewDepth")) };
+            if (blur == null && game.Style != null && game.Style.PostProfile != null && game.Style.PostProfile.TryGet<MotionBlur>(out var mb)) { blur = mb; blurWasActive = mb.active; mb.active = false; }
             if (insideAt != null)
                 foreach (var line in File.ReadAllLines(insideAt))
                 {
@@ -279,8 +299,9 @@ namespace Rally.Editor
 
         static float[] Depth(int mask, float near, float far)
         {
-            cam.cullingMask = mask; cam.targetTexture = inDepth; cam.Render(); cam.targetTexture = null;
-            inBlit.SetTexture("_PreviewDepth", inDepth); Graphics.Blit(null, inRaw, inBlit);
+            cam.cullingMask = mask; cam.targetTexture = inColour;
+            RenderPipelineManager.beginCameraRendering += EnqueueGrab;
+            try { cam.Render(); } finally { RenderPipelineManager.beginCameraRendering -= EnqueueGrab; cam.targetTexture = null; }
             var was = RenderTexture.active; RenderTexture.active = inRaw;
             var tex = new Texture2D(InsideW, InsideH, TextureFormat.RFloat, false); tex.ReadPixels(new Rect(0, 0, InsideW, InsideH), 0, 0);
             RenderTexture.active = was;
@@ -302,7 +323,7 @@ namespace Rally.Editor
 
         static void InsideMeasure(InView v)
         {
-            var post = UnityEngine.Rendering.Universal.CameraExtensions.GetUniversalAdditionalCameraData(cam);
+            var post = cam.GetUniversalAdditionalCameraData();
             bool postWas = post.renderPostProcessing; float farWas = cam.farClipPlane; int maskWas = cam.cullingMask;
             var flagsWas = cam.clearFlags; var backWas = cam.backgroundColor;
             post.renderPostProcessing = false; cam.farClipPlane = v.Far; cam.clearFlags = CameraClearFlags.SolidColor; cam.backgroundColor = Color.magenta;
@@ -436,7 +457,7 @@ namespace Rally.Editor
                         var now = new float[11]; cuts[i]++;
                         for (int side = 0; side < 2; side++)
                             for (int h = 0; h < 3; h++) now[side * 3 + h] = faces.Near(o + new float3(0, h == 0 ? 0.4f : h == 1 ? 1.4f : 3f, 0), side == 0 ? n : -n, W0 + 0.6f);
-                        for (int u = 0; u < 5; u++) now[6 + u] = faces.Near(o + n * ((u - 2) * 0.35f * W0) + new float3(0, 2f, 0), new float3(0, 1, 0), 8f);
+                        for (int u = 0; u < 5; u++) now[6 + u] = faces.Near(o + n * (u == 2 ? 0.5f : (u - 2) * 0.35f * W0) + new float3(0, 2f, 0), new float3(0, 1, 0), 8f);
                         if (was != null)
                             for (int r = 0; r < 11; r++)
                             {
