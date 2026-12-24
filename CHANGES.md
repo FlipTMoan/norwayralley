@@ -20,6 +20,11 @@ _Updated 2026-12-24 (Unity: a failed route load says so and can be tried again, 
   iPhone still freezes, memory is the first suspect (about 1.06 GB of game memory at the Oslo start); the diagnostics' COPY will tell.
 - Tests: `OsrmTests`, `StartChoiceTests`, `CameraRigTests`.
 
+## 2026-12-24 — Unity: arrows on the phones' steering buttons
+
+- The two steering buttons on phones were empty circles: the web build's font has no arrow signs. The arrows are drawn now, and the Help names the map's buttons in words
+  instead of signs it could not show. Test: `StartScreenTests`.
+
 ## 2026-12-24 — Unity: whales, dolphins, porpoises and seals along the coast
 
 Not released.

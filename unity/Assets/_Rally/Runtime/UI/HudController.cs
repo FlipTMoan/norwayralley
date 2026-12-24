@@ -157,6 +157,7 @@ namespace Rally.UI
             touchControls = root.Q("touchControls");
             Touch("touchLeft", v => Rally.Core.TouchInput.Left = v);
             Touch("touchRight", v => Rally.Core.TouchInput.Right = v);
+            DrawArrow(root.Q("touchLeft"), -1); DrawArrow(root.Q("touchRight"), 1);
             Touch("touchBrake", v => Rally.Core.TouchInput.Brake = v);
             Touch("touchThrottle", v => Rally.Core.TouchInput.Throttle = v);
             Touch("touchDrift", v => Rally.Core.TouchInput.Handbrake = v);
@@ -178,6 +179,21 @@ namespace Rally.UI
             speedDial?.RegisterCallback(tap);
             if (speed != null) speed.pickingMode = PickingMode.Position;
             ShowStartScreen(true);   // the UXML opens on the start screen; the game's first phase (Loading) keeps it
+        }
+
+        /// <summary>A steering button's arrow, drawn: the web build's only font has no arrow signs, and the buttons stood empty (2026-12-24).</summary>
+        static void DrawArrow(VisualElement button, int side)
+        {
+            if (button == null) return;
+            button.generateVisualContent += ctx =>
+            {
+                var c = button.contentRect.center; float r = Mathf.Min(button.contentRect.width, button.contentRect.height) * 0.22f;
+                var p = ctx.painter2D;
+                p.fillColor = button.resolvedStyle.color;
+                p.BeginPath();
+                p.MoveTo(c + new Vector2(side * r * 1.1f, 0)); p.LineTo(c + new Vector2(-side * r * 0.8f, -r)); p.LineTo(c + new Vector2(-side * r * 0.8f, r));
+                p.ClosePath(); p.Fill();
+            };
         }
 
         /// <summary>

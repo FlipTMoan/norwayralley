@@ -18,6 +18,16 @@ namespace Rally.Tests.Edit
         static HashSet<string> NamesUnder(string name) => new HashSet<string>(Named(name).Descendants().Select(e => (string)e.Attribute("name")).Where(n => n != null));
 
         [Test]
+        public void TheHudHasNoSignItsFontCannotDraw()
+        {
+            // The web build has one font (Liberation Sans) and no system fonts: arrows and rings come out as nothing (the phones' steering buttons stood empty).
+            string uxml = System.Text.RegularExpressions.Regex.Replace(System.IO.File.ReadAllText("Assets/_Rally/Runtime/UI/Hud.uxml"), "<!--.*?-->", "", System.Text.RegularExpressions.RegexOptions.Singleline);
+            foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(uxml, "text=\"([^\"]*)\""))
+                foreach (char c in m.Groups[1].Value)
+                    Assert.IsTrue(c < 0x180 || "\u2013\u2014\u2018\u2019\u201c\u201d\u2022\u2026\u2212".IndexOf(c) >= 0, $"U+{(int)c:X4} in \"{m.Groups[1].Value}\"");
+        }
+
+        [Test]
         public void StartScreenShowsTheCarAndKeepsTheMainActions()
         {
             var start = NamesUnder("startScreen");
