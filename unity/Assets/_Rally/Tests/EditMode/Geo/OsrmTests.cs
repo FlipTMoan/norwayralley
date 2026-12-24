@@ -67,6 +67,45 @@ namespace Rally.Tests.Geo
             var ex = Assert.Throws<RouteException>(() => new OsrmRouter(cache).Route(Pts[0], Pts[1], RouteProfile.Driving, default).Sync());
             StringAssert.Contains("same road or trail", ex.Message);
         }
+
+        const string TwoPoints = "{\"code\":\"Ok\",\"routes\":[{\"distance\":15000,\"duration\":900,\"geometry\":{\"coordinates\":[[6,59],[6.2,59.1]]}}],\"waypoints\":[{\"distance\":12},{\"distance\":40}]}";
+
+        [Test]
+        public void ASilentRouteServerIsFollowedByTheSecondOne()
+        {
+            foreach (var fault in new System.Exception[] { new HttpException("HTTP 504", 504), new HttpException("HTTP 429", 429), new HttpException("timeout", 0, true), new System.OperationCanceledException() })
+            {
+                var asked = new List<string>();
+                var router = new OsrmRouter(new RecordingCache(), (url, ms, ct) =>
+                {
+                    asked.Add(url);
+                    return asked.Count == 1 ? System.Threading.Tasks.Task.FromException<string>(fault) : System.Threading.Tasks.Task.FromResult(TwoPoints);
+                });
+                Assert.AreEqual(2, router.Route(Pts[0], Pts[1], RouteProfile.Driving, default).Sync().Coordinates.Count, fault.Message);
+                StringAssert.StartsWith("https://router.project-osrm.org/route/v1/driving/6,59;", asked[0]);
+                StringAssert.StartsWith("https://routing.openstreetmap.de/routed-car/route/v1/driving/6,59;", asked[1]);
+            }
+        }
+
+        [Test]
+        public void BothRouteServersSilentEndInAMessage()
+        {
+            int asked = 0;
+            var router = new OsrmRouter(new RecordingCache(), (url, ms, ct) => { asked++; return System.Threading.Tasks.Task.FromException<string>(new HttpException("no connection")); });
+            var ex = Assert.Throws<RouteException>(() => router.Route(Pts[0], Pts[1], RouteProfile.Driving, default).Sync());
+            StringAssert.Contains("could not be reached", ex.Message);
+            Assert.AreEqual(2, asked);
+        }
+
+        [Test]
+        public void AnAnswerOfNoRouteIsNotAskedTwice()
+        {
+            int asked = 0;
+            var router = new OsrmRouter(new RecordingCache(), (url, ms, ct) => { asked++; return System.Threading.Tasks.Task.FromException<string>(new HttpException("HTTP 400", 400)); });
+            Assert.Throws<RouteException>(() => router.Route(Pts[0], Pts[1], RouteProfile.Driving, default).Sync());
+            Assert.AreEqual(1, asked);
+            Assert.IsNull(OsrmRouter.SecondUrl(OsrmRouter.NearestUrl(RouteProfile.Foot, Pts[0])), "foot and bike have one server");
+        }
     }
 
     /// <summary>A cache whose entries are pre-filled, so a client can be driven without a network.</summary>

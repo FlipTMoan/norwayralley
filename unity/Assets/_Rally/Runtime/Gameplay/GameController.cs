@@ -2943,6 +2943,17 @@ namespace Rally.Gameplay
         /// <param name="go">START ENGINE was pressed for this load (GameController.StartChoice.cs): the countdown starts once it is ready</param>
         public async Task LoadFromQuery(string query, bool here = false, bool go = false)
         {
+            int gen = loadGeneration + 1;   // LoadWorld's
+            try { await LoadWorld(query, here, go); }
+            catch (Exception e) when (gen == loadGeneration && !(e is OperationCanceledException))
+            {
+                LoadFailed(here ? StartChoice.WithoutSpot(query) : query, e);   // GameController.StartChoice.cs
+                throw;
+            }
+        }
+
+        async Task LoadWorld(string query, bool here, bool go)
+        {
             string named = here ? "free drive where you are" : query;   // a located start never puts its coordinates in the LOG
             RallyLog.Info($"stage: loading {named}");
             loadStarted = Time.realtimeSinceStartup;

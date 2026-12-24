@@ -69,6 +69,16 @@ namespace Rally.Tests.Edit.Gameplay
         }
 
         [Test]
+        public void AFailedLoadSaysWhyAndKeepsAFixOutOfTheNextTry()
+        {
+            Assert.AreEqual("LOAD FAILED: OSRM did not answer (HTTP 504) · START ENGINE TRIES AGAIN", StartChoice.Failed(new System.Exception("OSRM did not answer (HTTP 504).")));
+            Assert.AreEqual("", StartChoice.WithoutSpot(ShareLinks.Drive(new LatLon(61.1, 9.2))));
+            string rest = StartChoice.WithoutSpot(ShareLinks.Drive(new LatLon(61.1, 9.2)) + "&car=volvo&t=night");
+            Assert.AreEqual("car=volvo&t=night", rest);
+            Assert.AreEqual(StartChoice.Where.Here, StartChoice.Of(rest), "START asks where the player is again");
+        }
+
+        [Test]
         public void ThePromptSaysWhatStartLoads()
         {
             StringAssert.Contains("ROUTE", StartChoice.Prompt(StartChoice.Where.Route));

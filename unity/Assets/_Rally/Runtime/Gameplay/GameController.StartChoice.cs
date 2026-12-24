@@ -70,14 +70,34 @@ namespace Rally.Gameplay
             if (pendingQuery != null) pendingQuery = ShareLinks.With(pendingQuery, key, value);
         }
 
+        /// <summary>
+        /// A stage load ended in an error (the route servers silent, no road by a pin): the start screen says so and START ENGINE loads
+        /// the same choice again. Until 2026-12-24 the load only stopped: "ROUTING" stayed on the screen for ever and START ENGINE waited for it.
+        /// </summary>
+        void LoadFailed(string query, Exception e)
+        {
+            loadWait = null;
+            waitingForBuffer = false;
+            flow.Reload();   // forgets a START ENGINE pressed while it loaded
+            Pend(query);
+            retryLoad = true;
+            status = StartChoice.Failed(e);
+            BrowserDom.LoaderText(status);
+        }
+
+        /// <summary>The last load failed: START ENGINE tries it again, in a friends room too.</summary>
+        bool retryLoad;
+
         /// <summary>START ENGINE with nothing loaded: load the choice (asking where the player is first when nothing was chosen), then drive.</summary>
         async void LoadChosenStart()
         {
             string query = pendingQuery;
             pendingQuery = null;
+            bool retry = retryLoad;
+            retryLoad = false;
             var where = StartChoice.Of(query);
             RallyLog.Info($"start: START ENGINE pressed, loading {StartChoice.Words(where)}");
-            if (session != null && !session.Closed && !session.IsHost)
+            if (session != null && !session.Closed && !session.IsHost && !retry)
             {
                 RallyLog.Info("start: in a friends room, its stage loads when the host sends it");
                 flow.StartEngine();
@@ -97,7 +117,7 @@ namespace Rally.Gameplay
                 if (session != null && !session.Closed && session.IsHost && world != null && !(hereFix && !hereSettled)) session.SendRoute(RoomRoute());
             }
             catch (OperationCanceledException) { }
-            catch (Exception e) { RallyLog.Error("start: the stage failed: " + e); status = "LOAD FAILED: " + e.Message; }
+            catch (Exception e) { RallyLog.Error("start: the stage failed: " + e); }
         }
 
         /// <summary>The world is ready: the picture goes (the start screen now lies over the world).</summary>

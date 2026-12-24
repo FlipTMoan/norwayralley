@@ -10,6 +10,38 @@ mergeInto(LibraryManager.library, {
   $RallyIdb: {
     db: null,
     opening: null,
+    /** A browser's store can stop answering (Safari's open after a restart, a long walk or write in front, a full disk): the game never
+     *  waits longer than this for one answer, and then leaves the store alone for a while. The network answers meanwhile. */
+    DEADLINE_MS: 8000,
+    REST_MS: 30000,
+    restUntil: 0,
+    /** fn(value) at most once: with the answer, or with `late` when none came within DEADLINE_MS (at once while the store rests). */
+    once: function (what, late, fn) {
+      var open = true, timer = 0, rest = Date.now() < RallyIdb.restUntil;
+      var finish = function (value) {
+        if (!open) return false;
+        open = false;
+        clearTimeout(timer);
+        fn(value);
+        return true;
+      };
+      var arm = function (ms) {
+        var due = Date.now() + ms;
+        timer = setTimeout(function () {
+          if (!open) return;
+          // The page itself stood still (a long frame): the answer may be waiting behind this timer, so give it a moment.
+          if (!rest && Date.now() > due + 1000) { arm(2000); return; }
+          if (!rest && Date.now() >= RallyIdb.restUntil) {
+            RallyIdb.restUntil = Date.now() + RallyIdb.REST_MS;
+            console.warn('rally-cache: no answer to ' + what + ' in ' + RallyIdb.DEADLINE_MS / 1000 + ' s; going on without the stored data for ' + RallyIdb.REST_MS / 1000 + ' s');
+          }
+          finish(late);
+        }, ms);
+      };
+      arm(rest ? 0 : RallyIdb.DEADLINE_MS);
+      finish.open = function () { return open; };
+      return finish;
+    },
     open: function () {
       if (RallyIdb.opening) return RallyIdb.opening;
       RallyIdb.opening = new Promise(function (resolve) {
@@ -63,28 +95,28 @@ mergeInto(LibraryManager.library, {
 
   RallyIdbOpen__deps: ['$RallyIdb'],
   RallyIdbOpen: function (id, cb) {
-    RallyIdb.open().then(function (db) { RallyIdb.bool(cb, id, !!db); });
+    var answer = RallyIdb.once('open', false, function (ok) { RallyIdb.bool(cb, id, ok); });
+    RallyIdb.open().then(function (db) { answer(!!db); });
   },
 
   RallyIdbGet__deps: ['$RallyIdb'],
   RallyIdbGet: function (id, keyPtr, cb) {
     var key = UTF8ToString(keyPtr);
-    var miss = function () {
-      {{{ makeDynCall('viiiiiidd', 'cb') }}}(id, 0, 0, 0, 0, 0, 0, 0);
-    };
+    var answer = RallyIdb.once('get', null, function (v) {
+      if (!v) { {{{ makeDynCall('viiiiiidd', 'cb') }}}(id, 0, 0, 0, 0, 0, 0, 0); return; }
+      var ptr = _malloc(Math.max(1, v.bytes.length)) >>> 0;   // unsigned: the heap may be past 2 GB
+      HEAPU8.set(v.bytes, ptr);
+      var kind = RallyIdb.cstr(v.hit.kind || 'data');
+      {{{ makeDynCall('viiiiiidd', 'cb') }}}(id, 1, ptr, v.bytes.length, v.isText, kind, v.hit.size || 0, v.hit.at || 0);
+      _free(kind);
+    });
     RallyIdb.open().then(function (db) {
-      if (!db) { miss(); return; }
+      if (!db || !answer.open()) { answer(null); return; }
       return RallyIdb.request(RallyIdb.store('readonly').get(key)).then(function (hit) {
-        if (!hit) { miss(); return; }
-        return RallyIdb.toBytes(hit.value).then(function (v) {
-          var ptr = _malloc(Math.max(1, v.bytes.length)) >>> 0;   // unsigned: the heap may be past 2 GB
-          HEAPU8.set(v.bytes, ptr);
-          var kind = RallyIdb.cstr(hit.kind || 'data');
-          {{{ makeDynCall('viiiiiidd', 'cb') }}}(id, 1, ptr, v.bytes.length, v.isText, kind, hit.size || 0, hit.at || 0);
-          _free(kind);
-        });
+        if (!hit) { answer(null); return; }
+        return RallyIdb.toBytes(hit.value).then(function (v) { v.hit = hit; answer(v); });
       });
-    }).catch(function (e) { console.warn('rally-cache get failed', e); miss(); });
+    }).catch(function (e) { console.warn('rally-cache get failed', e); answer(null); });
   },
 
   RallyIdbPut__deps: ['$RallyIdb'],
@@ -104,13 +136,12 @@ mergeInto(LibraryManager.library, {
     }
     // Answers 1 stored, 2 no room (quota), 0 failed. Only the transaction's end counts: a full store lets the put request
     // succeed and aborts the commit with QuotaExceededError.
-    var answered = false;
+    var once = RallyIdb.once('put', 0, function (result) { {{{ makeDynCall('vii', 'cb') }}}(id, result); });
     var answer = function (result, e) {
-      if (answered) return;
-      answered = true;
+      if (!once.open()) return;
       if (result === 2) console.warn('rally-cache: storage full, the record was not stored', e);
       else if (result === 0) console.warn('rally-cache put failed', e);
-      {{{ makeDynCall('vii', 'cb') }}}(id, result);
+      once(result);
     };
     var failed = function (e) { answer(RallyIdb.isQuota(e) ? 2 : 0, e); };
     RallyIdb.open().then(function (db) {
@@ -158,17 +189,18 @@ mergeInto(LibraryManager.library, {
   RallyIdbAddPin__deps: ['$RallyIdb'],
   RallyIdbAddPin: function (id, keyPtr, pinPtr, cb) {
     var key = UTF8ToString(keyPtr), pin = UTF8ToString(pinPtr);
+    var answer = RallyIdb.once('pin', false, function (ok) { RallyIdb.bool(cb, id, ok); });
     RallyIdb.open().then(function (db) {
-      if (!db) { RallyIdb.bool(cb, id, false); return; }
+      if (!db) { answer(false); return; }
       var store = RallyIdb.store('readwrite');
       return RallyIdb.request(store.get(key)).then(function (rec) {
-        if (!rec) { RallyIdb.bool(cb, id, false); return; }
+        if (!rec) { answer(false); return; }
         var pins = rec.pins || [];
-        if (pins.indexOf(pin) >= 0) { RallyIdb.bool(cb, id, true); return; }
+        if (pins.indexOf(pin) >= 0) { answer(true); return; }
         rec.pins = pins.concat([pin]);
-        return RallyIdb.request(store.put(rec)).then(function () { RallyIdb.bool(cb, id, true); });
+        return RallyIdb.request(store.put(rec)).then(function () { answer(true); });
       });
-    }).catch(function (e) { console.warn('rally-cache pin failed', e); RallyIdb.bool(cb, id, false); });
+    }).catch(function (e) { console.warn('rally-cache pin failed', e); answer(false); });
   },
 
   /** Take saved route `pin` off every record (nothing is deleted). */

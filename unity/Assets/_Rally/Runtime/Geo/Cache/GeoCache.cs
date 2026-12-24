@@ -226,7 +226,7 @@ namespace Rally.Geo
                 if (bytes < 0) { _ = CountLater(); return value; }   // the walk includes this entry
                 bytes += size;
                 // The disk fills with other things too: measure again every few minutes and every 256 MB we write.
-                if (writtenSinceCheck >= RecheckBytes || now() - lastRoomCheck >= RecheckMs) await RefreshBudget();
+                if (writtenSinceCheck >= RecheckBytes || now() - lastRoomCheck >= RecheckMs) _ = RefreshBudget();   // never between an answer and its caller
             }
             catch (CacheFullException e) { MarkFull(e.Message, true); }   // once: later answers skip the store until there is room
             catch (Exception e)

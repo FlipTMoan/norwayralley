@@ -14,13 +14,14 @@ namespace Rally.Geo
     /// then the <c>/route</c> request carries the radius too, and OSRM's <c>NoSegment</c> becomes the
     /// friendly "no road within 1 km" message. Long routes are asked in ~4 km hops
     /// (<see cref="RouteSegmented"/>) because the public servers time out or degrade long routes.
+    /// A driving question the first server does not answer goes to a second one (<see cref="Ask"/>).
     /// </summary>
     public sealed class OsrmRouter : IRouter
     {
         public const double SnapRadius = 1000;
         public const double MaxStageLength = 30000;   // metres of merged master track
         public const double SegmentLength = 4000;     // metres of straight line per request
-        public const int RouteTimeoutMs = 12000, NearestTimeoutMs = 8000;
+        public const int RouteTimeoutMs = 8000, NearestTimeoutMs = 8000;   // per server
 
         public static string Endpoint(RouteProfile p) => p switch
         {
@@ -29,10 +30,45 @@ namespace Rally.Geo
             _ => "https://router.project-osrm.org/route/v1/driving",
         };
 
+        /// <summary>The second server for driving, with the same API and the same OpenStreetMap roads (2026-12-24: the first one did not
+        /// answer and the stage never loaded).</summary>
+        const string DrivingHost = "https://router.project-osrm.org/", SecondDrivingHost = "https://routing.openstreetmap.de/routed-car/";
+
+        /// <summary>The same question to the second server, or null when there is none for this profile.</summary>
+        public static string SecondUrl(string url) => url.StartsWith(DrivingHost, StringComparison.Ordinal) ? SecondDrivingHost + url.Substring(DrivingHost.Length) : null;
+
         public static string ProfileName(RouteProfile p) => p switch { RouteProfile.Foot => "foot", RouteProfile.Cycling => "cycling", _ => "driving" };
 
         readonly CachedSource<string> cache;
-        public OsrmRouter(IGeoCache cache) { this.cache = CachedSource<string>.Text(cache, "osrm"); }
+        readonly Func<string, int, CancellationToken, Task<string>> get;
+        /// <param name="get">The GET (tests pass a fake; default <see cref="Http.GetText"/>).</param>
+        public OsrmRouter(IGeoCache cache, Func<string, int, CancellationToken, Task<string>> get = null)
+        {
+            this.cache = CachedSource<string>.Text(cache, "osrm");
+            this.get = get ?? ((url, ms, ct) => Http.GetText(url, ms, ct));
+        }
+
+        /// <summary>
+        /// One question: the first server, then the second when the first gave no answer (unreachable, too slow, or an HTTP error that is
+        /// the server's own: OSRM says "no route" as HTTP 400 and the second would say the same). Always ends: each GET has its timeout.
+        /// </summary>
+        async Task<string> Ask(string url, int timeoutMs, CancellationToken ct)
+        {
+            string second = SecondUrl(url);
+            try { return await GetOnce(url, timeoutMs, ct); }
+            catch (Exception e) when (second != null && !ct.IsCancellationRequested && !(e is HttpException h && h.Status >= 400 && h.Status < 500 && h.Status != 429))
+            {
+                RallyLog.Warn($"route: {Http.Short(url)} did not answer ({e.Message}); asking the second route server");
+                return await GetOnce(second, timeoutMs, ct);
+            }
+        }
+
+        async Task<string> GetOnce(string url, int timeoutMs, CancellationToken ct)
+        {
+            using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            cts.CancelAfter(timeoutMs);
+            return await get(url, timeoutMs, cts.Token);
+        }
 
         static string Num(double v) => v.ToString("R", CultureInfo.InvariantCulture);
 
@@ -78,14 +114,12 @@ namespace Rally.Geo
         public async Task<NearestResult?> Nearest(LatLon p, RouteProfile profile, double radiusM, CancellationToken ct)
         {
             string url = NearestUrl(profile, p);
-            using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            cts.CancelAfter(NearestTimeoutMs);
             string text;
             try
             {
                 text = await cache.Get(url, async () =>
                 {
-                    try { return await Http.GetText(url, NearestTimeoutMs, cts.Token); }
+                    try { return await Ask(url, NearestTimeoutMs, ct); }
                     catch (HttpException e) when (e.Status > 0) { throw new RouteException($"OSRM did not answer (HTTP {e.Status})."); }
                 });
             }
@@ -104,9 +138,7 @@ namespace Rally.Geo
             {
                 text = await cache.Get(url, async () =>
                 {
-                    using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-                    cts.CancelAfter(RouteTimeoutMs);
-                    try { return await Http.GetText(url, RouteTimeoutMs, cts.Token); }
+                    try { return await Ask(url, RouteTimeoutMs, ct); }
                     catch (HttpException e) when (e.Status > 0) { throw new RouteException($"OSRM did not answer (HTTP {e.Status})."); }
                     catch (OperationCanceledException) when (!ct.IsCancellationRequested) { throw new RouteException("OSRM took too long to answer. Choose off-road routing, or try again."); }
                     catch (Exception e) when (!(e is OperationCanceledException)) { throw new RouteException("OSRM could not be reached. Check the connection, or choose off-road routing."); }

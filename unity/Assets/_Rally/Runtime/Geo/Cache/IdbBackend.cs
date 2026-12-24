@@ -109,7 +109,7 @@ namespace Rally.Geo
 
         public Task<bool> Available()
         {
-            if (available != null) return available;
+            if (available != null && !(available.IsCompleted && !available.Result)) return available;   // no: asked again (it may only have been slow)
             var tcs = new TaskCompletionSource<bool>();
             RallyIdbOpen(Register(tcs), OnBool);
             available = tcs.Task;

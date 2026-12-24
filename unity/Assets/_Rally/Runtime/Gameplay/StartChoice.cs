@@ -37,6 +37,13 @@ namespace Rally.Gameplay
             _ => "START ENGINE LOADS FREE DRIVE WHERE YOU ARE",
         };
 
+        /// <summary>A located start's query (<c>?drive=…</c> first, GameController.LoadHere) without the fix: a second try asks where the player is
+        /// again, and the coordinates stay out of the link.</summary>
+        public static string WithoutSpot(string query) => query.IndexOf('&') is var i && i >= 0 ? query.Substring(i + 1) : "";
+
+        /// <summary>The start screen's line after a load that failed; START ENGINE loads the same choice again (GameController.StartChoice.cs).</summary>
+        public static string Failed(System.Exception e) => $"LOAD FAILED: {e.Message.TrimEnd('.', ' ')} · START ENGINE TRIES AGAIN";
+
         /// <summary>
         /// The route button's text (owner 2026-12-22): CHOOSE ROUTE until something is chosen, then the chosen route's or place's
         /// <paramref name="name"/>; without one the place nearest the start (<paramref name="from"/>), and for a route also the one
