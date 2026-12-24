@@ -326,7 +326,13 @@ namespace Rally.Vehicle
                 if (s.Gear != Reverse)
                 {
                     if (s.RoadRpm > spec.Upshift && throttle > 0.25f && s.Gear < spec.GearCount - 1) Shift(ref s, spec, s.Gear + 1);
-                    else if (s.RoadRpm < spec.Downshift && s.Gear > 1) Shift(ref s, spec, s.Gear - 1);
+                    else if (s.RoadRpm < (input.Cruise ? 0.6f : 1f) * spec.Downshift && s.Gear > 1) Shift(ref s, spec, s.Gear - 1);
+                    // Holding a speed needs little gas, under which the box never shifted up (a held 70 km/h howled in first): up while the next gear still
+                    // turns easily, lower than in a race, and down again when full gas is not enough (a hill).
+                    else if (input.Cruise && throttle < 0.6f && s.Gear < spec.GearCount - 1
+                             && s.RoadRpm * math.abs(spec.GearRatio(s.Gear + 1) / spec.GearRatio(s.Gear)) > spec.Downshift * 0.8f) Shift(ref s, spec, s.Gear + 1);
+                    else if (input.Cruise && throttle >= 0.98f && s.Gear > 1
+                             && s.RoadRpm * math.abs(spec.GearRatio(s.Gear - 1) / spec.GearRatio(s.Gear)) < spec.Upshift * 0.8f) Shift(ref s, spec, s.Gear - 1);
                 }
             }
             else if (!s.AutoShift)
@@ -451,7 +457,7 @@ namespace Rally.Vehicle
                 s.Throttle = 0f;
                 s.WheelSlip = 0f;
                 s.RollLoad = 0f; s.RollLoadVel = 0f;
-                s.Drifting = false;
+                s.Drifting = false; s.TyreLimit = 0f;
                 s.Crash = 0f;
                 UpdateVisual(ref s, spec, ground, dt);
                 return;
@@ -682,7 +688,7 @@ namespace Rally.Vehicle
                 // jumps between the tyres and the rear lets go: the higher the sliding level, the more (GripMode.Unsettle, Rear,
                 // RearCurve). The handbrake and a slide still recovering take the rear only.
                 float wDyn = vF > 0f ? math.smoothstep(DynFrom, DynFull, vF) : 0f;
-                float latDyn = 0f, yawDyn = 0f;
+                float latDyn = 0f, yawDyn = 0f, limit1 = 0f;
                 if (wDyn > 0f)
                 {
                     float a = spec.FrontAxle, b = spec.Wheelbase - spec.FrontAxle;
@@ -708,9 +714,11 @@ namespace Rally.Vehicle
                     // Catching the slide (levels 0–2, not on the handbrake): once the rear is past its peak the yaw is eased towards the
                     // rate the path is turning at, as a driver would with a quick counter-steer.
                     float peak = math.tan(math.PI / (2f * rearC)) / stiffR;
+                    limit1 = wDyn * math.max(math.abs(alphaF) * stiff / math.tan(math.PI / (2f * FrontCurve)), math.abs(alphaR) / peak);
                     float over = sliding ? 0f : math.saturate((math.abs(alphaR) - peak) / peak);
                     yawDyn -= gm.Assist * pl.Response * over * (s.YawVel - latDyn / vF);
                 }
+                s.TyreLimit = Damp(s.TyreLimit, limit1, 15f, h);
                 // The body's roll follows the cornering like a damped spring (≈ 1.4 Hz): it lags a sudden turn, then overshoots.
                 float ay = math.lerp(latLow, latDyn, wDyn);
                 s.RollLoadVel += (RollW * RollW * (ay / 9.81f - s.RollLoad) - 2f * RollZeta * RollW * s.RollLoadVel) * h;
@@ -758,7 +766,7 @@ namespace Rally.Vehicle
             else
             {
                 // Airborne: keep the engine spinning, allow a little yaw authority (car.js:1133).
-                s.Drifting = false;
+                s.Drifting = false; s.TyreLimit = 0f;
                 s.WheelSlip = Damp(s.WheelSlip, 0f, 3f, h);
                 s.RollLoad = Damp(s.RollLoad, 0f, 3f, h); s.RollLoadVel = 0f;   // unloaded wheels: the body settles
                 s.YawVel = Damp(s.YawVel, s.YawVel * 0.985f, 0.3f, h);

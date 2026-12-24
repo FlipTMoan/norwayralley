@@ -9,7 +9,7 @@ namespace Rally.Gameplay
     /// TIME also shows SETTINGS → TIME's season band (owner 2026-12-20: "The time quick menu should show also the season selector"):
     /// a month moves the scene's date to the nearest such month, the time of day kept; and a box for a date and time (owner
     /// 2026-12-22), like SETTINGS → TIME's.
-    /// WEATHER shows a second row, WIND: AUTO, CALM, BREEZE, STRONG (2026-12-23).
+    /// WEATHER shows a second row, WIND: AUTO, CALM, BREEZE, STRONG (2026-12-23), and NORTHERN LIGHTS: AUTO, ON, OFF (2026-12-24).
     /// The same choices as SETTINGS → TIME and WEATHER (<see cref="ChooseTime"/>, <see cref="ChooseWeather"/>): remembered, in the
     /// link, refused for a room guest.
     /// </summary>
@@ -46,7 +46,11 @@ namespace Rally.Gameplay
             else
             {
                 Hud.OpenQuick("WEATHER", QuickWeatherNames, (int)weatherMode, i => { ChooseWeather((WeatherMode)i); Hud.MarkQuick((int)weatherMode); },
-                              row => Hud.QuickChoice(row, "WIND", WindChoice.Names, (int)windMode, i => { ChooseWind((WindMode)i); return (int)windMode; }));
+                              row =>
+                              {
+                                  Hud.QuickChoice(row, "WIND", WindChoice.Names, (int)windMode, i => { ChooseWind((WindMode)i); return (int)windMode; });
+                                  Hud.QuickChoice(row, "NORTHERN LIGHTS", Aurora.Names, Aurora.Index(auroraChoice), i => { ChooseAurora(Aurora.FromIndex(i)); return Aurora.Index(auroraChoice); });
+                              });
             }
         }
 

@@ -272,6 +272,7 @@ legacy-js reads too; the rest follows in this order (`&` between them):
 | `t=` | dawn, noon, midday, dusk, night, or `2026-12-24T15:00` (Norwegian time); NOW = no `t` | when not NOW |
 | `w=` | live, clear, few, partly, overcast, fog | always |
 | `wind=` | calm, breeze, strong; AUTO = no `wind` | when not AUTO |
+| `aurora=` | 1, 0: NORTHERN LIGHTS ON / OFF | when not AUTO |
 | `cam=` | overhead, chase, seat | when not chase |
 | `gear=` | auto, manual | always |
 | `slide=` | 0-3 (minimal, normal, medium, loose) | always |
@@ -419,7 +420,7 @@ One sky for the room (owner 2026-12-17: "all who join a room have the same weath
 `GameController.RoomSky.cs`): the host sends `{t:'sky', utc, at, tc, w, wi, fs, fc, au, pk, pm, mf, gf}` on `ctl` to every Unity guest
 — the scene was at `utc` (ms since 1970) when the host's clock read `at`, the TIME choice `tc` (for the labels), the WEATHER choice
 `w`, the forecast status `fs` and, for LIVE, the host's MET forecast `fc` from 2 h before the scene's time on (≤ 100 steps, values as
-the host has them, ~6 KB), the WIND choice `wi` when it is not AUTO, plus the link's forced aurora / precipitation / mist / ground fog. It goes out whenever the choice, the
+the host has them, ~6 KB), the WIND choice `wi` and the NORTHERN LIGHTS choice `au` when they are not AUTO, plus the link's forced precipitation / mist / ground fog. It goes out whenever the choice, the
 start point, the forecast or the stage changes (checked twice a second), and to every late joiner and rejoin re-anchored to the
 host's now. A guest pins its sky to it (`SkyAndTime.Pin`) and keeps the scene's clock on the host's through the heartbeat's
 `ClockSync` (before the first reply: as if the message took no time), re-pinning when it drifts by more than 0.5 s; the host keeps
@@ -974,11 +975,10 @@ EASY / NORMAL / HARD. Saved in localStorage (`rally.mode`, `rally.opp`, `rally.s
   lines, `Fixtures/race_routes.txt`) and `RaceTests` (roster, grid, following, passing, a field on the bends course, contact,
   wrecks, place and gaps).
 
-## Road traffic (P0 and P1, 2026-12-20; merged 2026-12-21, off by default; P2 bodies, town density, signals 2026-12-21 evening)
+## Road traffic (P0 and P1, 2026-12-20; merged 2026-12-21, NORMAL by default since 2026-12-24; P2 bodies, town density, signals 2026-12-21 evening)
 
-`tasks/plan_20261212_traffic.md`: computer-driven cars and vans on the loaded roads round you. **Off by default** (seen working in the
-web build 2026-12-20; the default is the owner's call); add `&traffic=low` (up to 12) or `&traffic=normal` (up to 32) to a link to try it, or set
-localStorage `rally.traffic`. SETTINGS > TRAFFIC: OFF / LOW / NORMAL (remembered; Help has a TRAFFIC paragraph). Traffic is local
+`tasks/plan_20261212_traffic.md`: computer-driven cars and vans on the loaded roads round you. **NORMAL (up to 32) by default** (owner 2026-12-24;
+off in batch-mode surveys and tests unless the link asks); `&traffic=off|low|normal` in a link wins, then the player's own choice, localStorage `rally.traffic`. SETTINGS > TRAFFIC: OFF / LOW / NORMAL (remembered; Help has a TRAFFIC paragraph). Traffic is local
 to your browser: friends in a room see their own.
 
 - Roads: `RoadLink` carries `Oneway` (+1 with / −1 against the way's one-way; roundabout rings and motorways are one-way),
@@ -1352,7 +1352,7 @@ where they stand at that hour and place, turning through the night, and the moon
 when it is bright; north of Trondheim, on dark, clear nights from September to March, there is a chance of the northern lights:
 most nights around Tromsø and in Finnmark, about two in five at Bodø, rarely in northern Trøndelag, never at Trondheim or further
 south — green curtains with the odd red top, low in the north or overhead in the far north, slowly folding, brighter in bursts
-around 23:00, hidden by cloud; `&aurora=1` in a link forces an active night for testing), a post exposure keeps the night dark but
+around 23:00, hidden by cloud; **NORTHERN LIGHTS** under WEATHER: AUTO, ON (every dark, clear night, everywhere) or OFF; saved in `rally.aurora`, link `&aurora=1|0`, 2026-12-24), a post exposure keeps the night dark but
 readable, and by day the exposure adapts like an eye or a camera (2026-12-14): an overcast day or civil twilight is lifted up
 to about 2.7 stops, a clear day not at all, the night rule unchanged, and the dipped headlights (always on, as Norwegian law asks) light the road about 90 m ahead once it is dark; when it
 is properly dark the high beam (langlys) comes on by itself and lights the road about 200 m ahead, fading out beyond (B turns it
@@ -1743,6 +1743,7 @@ opens at the same spot. In the browser it uses `navigator.clipboard`, else a hid
 | `A` `D` / `←` `→` | Steer |
 | `Space` | Jump |
 | `Shift` | Handbrake (drift) |
+| `X` | Hold the present speed (from 20 km/h), as a car's cruise control; with the gas down, the speed when the gas is let up; again, gas, brake or handbrake ends it. Gamepad: press the left stick. Touch: tap **GAS** twice; tap, press on and let go holds the speed at the release. The speedometer shows `HOLD 80` in green (`Vehicle/SpeedHold`, 2026-12-24) |
 | `Q` / `E` | Gear down / up (switches the gearbox to manual) |
 | `P` | Learn the steering wheel's pedals again (GAS, then BRAKE, when the status line asks) |
 | `O` | SETTINGS (gamepad Start): car and tyres, gearbox, sliding, time, camera, debug window, quality (AUTO: all on, one feature off at a time while driving is slow; HIGH, MEDIUM, LOW fixed), sound, pedals |
@@ -1821,7 +1822,7 @@ is a standard pad and goes through the Gamepad path. In the editor only standard
 
 - `tourist/routes.json` (18 routes: name, length, map line, stages with their ends' names), `tourist/<route>-<stage>.txt` (one driving line each way, polyline6, 2 to 52 kB, fetched only for
   the route chosen) and `Resources/TouristRoutes.txt` (ids, names and ends for C#: `Gameplay/TouristStages.cs`) are made by `bake/make_tourist_routes.py` from NVDB 777 and OSRM. The
-  driving lines follow the tourist road itself (97 to 100 % of each; the router's own way took the E6 past Helgelandskysten, the E39 past Jæren and the tunnel under Aurlandsfjellet). A route
+  driving lines follow the tourist road itself (96 to 100 % of each; the router's own way took the E6 past Helgelandskysten, the E39 past Jæren and the tunnel under Aurlandsfjellet). A route
   with ferries has a stage between each two quays, chosen in its row; side roads of 5 km and more are stages too. `StageLine` finds a tourist stage by the ends in the link, so share links,
   rooms and TOP 10 need nothing new; when its file does not come, the route server is asked as for any other route.
 - `sights.json` is written by hand, one line a sight: `look` says whether it has a 3D look of its own, `see` and `r` where the stamp is given, `start` where DRIVE THERE puts the car.

@@ -2402,7 +2402,7 @@ Log lines: `free drive: N road sectors planned ahead (… km, … animals)`, the
       bearing to the geomagnetic pole (80.8° N 72.7° W, IGRF 2025; ≈ −25° from Tromsø).
     - *Seen*: × darkness (0 with the sun above −8°, nautical twilight being too bright; 1 below −14°, where the sky shader's
       night is complete, `_SkyDay` 0) × clear sky (1 − smoothstep(0.2, 0.85, CloudLook.Blocking): partly cloudy ~0.9,
-      overcast 0). `&aurora=1` (GameController.Weather → `SkyAndTime.ForceAurora`) forces an active night with the biggest
+      overcast 0). NORTHERN LIGHTS: ON (`&aurora=1`, GameController.Weather → `SkyAndTime.ForceAurora`; OFF is `0`) gives an active night with the biggest
       oval (darkness and cloud still apply); the stage log says `aurora: chance 0.56 tonight, active`.
     - *Light*: `SceneLook.Evaluate(…, aurora)` adds (0.004, 0.018, 0.009) × strength² to the sky ambient (half to the horizon,
       a fifth from the ground): nothing at normal activity, a faint green on snow in a strong burst. SkyAndTime also rebuilds

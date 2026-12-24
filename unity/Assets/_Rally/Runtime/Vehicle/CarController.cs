@@ -103,7 +103,9 @@ namespace Rally.Vehicle
         public const float FootprintDeep = 0.5f;
         /// <summary>A spin faster than this per frame (rad) is swept in steps, so a corner does not swing through a trunk or post.</summary>
         public const float YawStep = 15f * Mathf.Deg2Rad;
-        bool jumpLatch;
+        bool jumpLatch, holdKey, holdTaps;
+        /// <summary>Holding the speed (two taps on GAS, X, the left stick pressed).</summary>
+        public readonly SpeedHold Hold = new SpeedHold();
         /// <summary>The keys' and touch buttons' steering, ramped (<see cref="RampKeySteer"/>).</summary>
         float keySteer;
         /// <summary>Set by the game: a steering wheel the browser does not map as a standard pad (the PlayStation/PC G923).</summary>
@@ -183,6 +185,7 @@ namespace Rally.Vehicle
         {
             Route = route;
             guide.Disarm();   // learner mode: on again once the car stands on a road
+            Hold.Off();
             if (Ground == null) return;
             if (route != null) { var p = route.StartPose(); CarSim.Reset(ref state, Spec, Ground, p.XZ, p.Yaw, LevelAt?.Invoke(p.XZ) ?? float.NaN); }
             else CarSim.Reset(ref state, Spec, Ground, route);
@@ -195,6 +198,7 @@ namespace Rally.Vehicle
         public void ResetTo(float2 xz, float yaw, float level)
         {
             guide.Disarm();
+            Hold.Off();
             CarSim.Reset(ref state, Spec, Ground, xz, yaw, level);
             Place();
             ApplyPose();
@@ -267,11 +271,12 @@ namespace Rally.Vehicle
             bool learner = Learner != null;
             state.AutoShift = Automatic;
             var input = Driver != null ? Driver.Drive(state, Route) : ReadInput(dt);
-            if (Override != null) input = Override(state, input);
+            input.Frozen = Frozen;
+            if (Driver == null) input = Hold.Apply(state, input, holdTaps || holdKey, holdKey, dt);
+            if (Override != null) { input = Override(state, input); input.Frozen = Frozen; }
             input.GripMode = learner ? SlideMode.Minimal : Driver != null ? Driver.GripMode : GripMode;
             input.Tyres = Tyres;
             input.Winter = Winter;
-            input.Frozen = Frozen;
             int gearBefore = state.Gear;
             var before = state.Pos.xz;
             float yawBefore = state.Yaw;
@@ -295,7 +300,7 @@ namespace Rally.Vehicle
             // at the next simulation step with autoSyncTransforms off: sync first, or the car tests stale positions.
             long solidsT0 = System.Diagnostics.Stopwatch.GetTimestamp();
             Physics.SyncTransforms();
-            if (state.Resets != resetsBefore) { guide.Disarm(); Place(); }   // the sim fished the car out of deep water (CarSim sink recovery)
+            if (state.Resets != resetsBefore) { guide.Disarm(); Hold.Off(); Place(); }   // the sim fished the car out of deep water (CarSim sink recovery)
             else
             {
                 SweepYaw(before, yawBefore, visBefore, rotBefore);
@@ -430,6 +435,8 @@ namespace Rally.Vehicle
                     WheelPrompt = w.Prompt;
                 }
             }
+            holdKey = kb != null && kb.xKey.wasPressedThisFrame || gp != null && gp.leftStickButton.wasPressedThisFrame;
+            holdTaps = Hold.Taps(TouchInput.Throttle, dt);
             if (TouchInput.Throttle) input.Throttle = 1f;
             if (TouchInput.Brake) input.Brake = 1f;
             if (TouchInput.Left) keys -= 1f;

@@ -65,7 +65,7 @@ namespace Rally.Tests.Edit.Gameplay
             // Every setting of the start screen tells the pending link (GameController.SettingChosen).
             string code = "";
             foreach (var f in System.IO.Directory.GetFiles("Assets/_Rally/Runtime/Gameplay", "GameController*.cs")) code += System.IO.File.ReadAllText(f);
-            foreach (var key in new[] { "car", "gear", "slide", "tyres", "w", "wind", "t", "cam", "sound" }) StringAssert.Contains($"SettingChosen(\"{key}\"", code);
+            foreach (var key in new[] { "car", "gear", "slide", "tyres", "w", "wind", "aurora", "t", "cam", "sound" }) StringAssert.Contains($"SettingChosen(\"{key}\"", code);
         }
 
         [Test]

@@ -11,7 +11,7 @@ namespace Rally.UI
     [RequireComponent(typeof(UIDocument))]
     public sealed class HudController : MonoBehaviour
     {
-        Label speed, gear, clock, penalty, noteDist, surface, status, distLeft;
+        Label speed, speedUnit, gear, clock, penalty, noteDist, surface, status, distLeft;
         TurnArrow turnArrow;
         Label healthText, healthParts, slowReason, roadHint;
         VisualElement rpmBar, damageBar, turnBox, startScreen, redFlash;
@@ -82,6 +82,7 @@ namespace Rally.UI
         void OnEnable()
         {
             root = GetComponent<UIDocument>().rootVisualElement;
+            speedUnit = root.Q<Label>("speedUnit");
             speed = root.Q<Label>("speed"); gear = root.Q<Label>("gear"); clock = root.Q<Label>("clock");
             penalty = root.Q<Label>("penalty"); noteDist = root.Q<Label>("noteDist");
             surface = root.Q<Label>("surface"); status = root.Q<Label>("status"); distLeft = root.Q<Label>("distLeft");
@@ -1227,13 +1228,27 @@ namespace Rally.UI
             raceGaps.style.display = g.Length > 0 ? DisplayStyle.Flex : DisplayStyle.None;
         }
 
+        int holdShown = -1;
+        /// <summary>The speed held on the speedometer (green, "HOLD 80") and on the touch GAS button.</summary>
+        void ShowHold(float kmh)
+        {
+            int v = Mathf.RoundToInt(kmh);
+            if (v == holdShown) return;
+            holdShown = v;
+            hud?.EnableInClassList("holding", v > 0);
+            if (speedUnit != null) speedUnit.text = v > 0 ? $"HOLD {v}" : "km/h";
+            foreach (var n in new[] { "touchThrottle", "tiltGas" })
+                if (root.Q<Button>(n) is Button b) b.text = v > 0 ? $"HOLD\n{v}" : "GAS";
+        }
+
         public void Show(in HudFrame f)
         {
             speed.text = ((int)f.SpeedKmh).ToString();
             gear.text = (f.Gear == 0 ? "R" : f.Gear.ToString()) + (f.Manual ? " M" : "");
             rpmBar.style.width = Length.Percent(Mathf.Clamp01(f.Rpm / f.Redline) * 100f);
             rpmBar.EnableInClassList("redline", f.Rpm > f.Redline * 0.92f);
-            if (SpeedoDial) speedDial.Set(f.SpeedKmh, f.Redline > 0f ? f.Rpm / f.Redline : 0f, gear.text, f.TopSpeed);
+            ShowHold(f.HoldKmh);
+            if (SpeedoDial) speedDial.Set(f.SpeedKmh, f.Redline > 0f ? f.Rpm / f.Redline : 0f, gear.text, f.TopSpeed, f.HoldKmh);
             clock.text = Clock(f.StageTime + f.PenaltyTime);
             penalty.text = f.PenaltyTime > 0 ? $"+{f.PenaltyTime:0}s" : "";
             bool note = !string.IsNullOrEmpty(f.NoteKind) && !menu;
