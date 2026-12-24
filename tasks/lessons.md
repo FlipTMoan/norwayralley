@@ -2481,3 +2481,10 @@ remote source in its breaker; test each live service blocked (Chrome `--host-res
   changes between two releases is a file of the page, not a request.
 - A probe of a slow start by section showed snow banks built three times over while the neighbours' roads came in (3.9 of 22 s). Rule: what is thrown away when a neighbour arrives waits
   until the neighbours are in.
+
+## 2026-12-24 (evening)
+- **A release script must be tried on a change that removes files.** `git checkout SHA --pathspec-from-file` refuses the whole list when one file is gone in SHA: main had moved, the files had not. Now removed files are handled apart
+  and the script stops before anything moves when one of them has uncommitted work.
+- **"It is not mine" needs every place, not one.** The tunnel steps at region borders were old at Vallavik, but three in Oslo came from the same day's floor rules. Compare both regions' heights at ALL borders before a tunnel release (392 places,
+  `-previewInside` borders).
+- **What a player does while pressing the gas:** a feature asked for with a double tap was tested from a pause only. Test controls from the state people are in: driving.
