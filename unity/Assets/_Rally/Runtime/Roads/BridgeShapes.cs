@@ -239,6 +239,8 @@ namespace Rally.Roads
                 {
                     var p = At(run, t); float g = w.Ground != null ? w.Ground(p.xz) : float.NaN;
                     if (t > 1 && float.IsNaN(g)) break;   // no ground known: at the deck's height
+                    float on = b.Station(b.Origin + new double2(p.x, p.z), out float off);
+                    if (on > 0 && on < b.Length && off < w.Half + 3 && p.y < w.Top(on) - 0.8f) { stop = t; break; }   // at the deck's edge
                     if (g > p.y || t * run > side && p.y < edge + 7.5f) { stop = t; break; }   // the hillside; or low over the road behind the bridge, where the hill has not come up to it
                 }
                 var e = At(run, stop);

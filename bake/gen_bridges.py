@@ -249,7 +249,7 @@ for b, ws in match:
                 fits = [t for t, e in ((wa - 8, wa - 8 + span), (wb + 8, wb + 8 - span)) if -8 <= e <= L + 8 and 0 < t < L]
                 if fits: lone = max(fits, key=lambda t: t if t == wa - 8 else L - t)
         def supports(cc):
-            if nt == 1: return [L * 0.12 + 5 if kn.get("end") else lone + cc - c0 if lone else (cc - span / 2 if cc - span / 2 > L - cc - span / 2 else cc + span / 2)]
+            if nt == 1: return [L * 0.88 - 5 if kn.get("end") else lone + cc - c0 if lone else (cc - span / 2 if cc - span / 2 > L - cc - span / 2 else cc + span / 2)]
             if nt == 2: return [cc - span / 2, cc + span / 2]
             t0 = cc - span * (nt - 1) / 2; return [t0 + span * j for j in range(nt)]
         if k in (SUSPENSION, CABLE, BOX, ARCH):
@@ -271,7 +271,7 @@ for b, ws in match:
         if name == "Tromsøbrua": gap = 25
         ends = [(0, sup[0]), (sup[-1], L)]
         if nt == 1 and k == CABLE:   # no pier in the span a single pylon carries
-            left = lone is not None and lone == wb + 8
+            left = kn.get("end") or lone is not None and lone == wb + 8
             ends = [(0, max(0, sup[0] - span)), (sup[0], L)] if left else [(0, sup[0]), (min(L, sup[0] + span), L)]
         for a, e in ends:
             lo, hi = a, e
