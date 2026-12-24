@@ -2425,6 +2425,7 @@ namespace Rally.Gameplay
             carIndex = ((index % n) + n) % n;
             var kind = ChosenCar;
             BrowserDom.LocalSet("rally.car", Garage.Info(kind).Id);
+            SettingChosen("car");   // GameController.StartChoice.cs
             ShowCar();
             if (car != null && car.Kind == kind) return;
             if (car != null && world != null) _ = SwapCar(kind);
@@ -2577,6 +2578,7 @@ namespace Rally.Gameplay
             autoShift = !autoShift;
             if (car != null) car.AutoShift = autoShift;
             BrowserDom.LocalSet("rally.gearbox", autoShift ? "auto" : "manual");   // only the setting changed: a link's others stay unsaved
+            SettingChosen("gear");
             Hud?.SetGearbox(autoShift);
             Say((autoShift ? "GEARBOX: AUTOMATIC" : "GEARBOX: MANUAL — Q/E to shift") + (learner && !autoShift ? " (AFTER LEARNER)" : ""), 2.5f);
         }
@@ -2587,6 +2589,7 @@ namespace Rally.Gameplay
             sliding = ((sliding + dir) % n + n) % n;
             if (car != null) car.GripMode = (SlideMode)sliding;
             BrowserDom.LocalSet("rally.sliding", sliding.ToString());
+            SettingChosen("slide");
             Hud?.SetSliding(sliding, GripMode.SlideLevels[sliding]);
         }
 
@@ -2596,6 +2599,7 @@ namespace Rally.Gameplay
             AudioListener.volume = muted ? 0f : 1f;
             BrowserDom.LocalSet("rally.muted", muted ? "1" : "0");
             BrowserDom.UrlReplace(ShareLinks.Without(BrowserDom.UrlParams(), "sound"));   // a link's sound= no longer holds
+            SettingChosen("sound");
             Say(muted ? "SOUND OFF (M)" : "SOUND ON", 1.5f);
         }
 

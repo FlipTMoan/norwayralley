@@ -990,6 +990,7 @@ flowchart LR
   SEG --> C[CollectCarveSegments<br/>TunnelOnly · DeckOnly: layer claims<br/>beat ground roads only within PassOver,<br/>a deck never has ground above it]
   SEG --> TM[TunnelMesh: tube · lamps · portals · galleries<br/>+ wall MeshCollider<br/>TubeRooms: overlapping tubes one room,<br/>mouth 12 m never ground-clipped (2026-12-12)]
   SEG --> H[TileWorld.UpdateTunnelHoles → _TunnelA/_TunnelB<br/>TerrainClipmap TunnelClip discards]
+  SEG --> DT[DryTubes → _DryTubeA/_DryTubeB<br/>Water.shader discards water in a tube]
   SEG --> Q[TileWorld.TunnelAt / HeightAt<br/>floor while ReferenceY below the roof]
   Q --> CAR[CarController · CameraRig.KeepInTunnel]
   N[NVDB 67 tubes · 69 portals<br/>of the region's bundle answer] --> TT["Geo/TubeTags.Apply: tags on the tube ways<br/>rally:tunnel name|length · rally:tube width;roof · rally:mouth from;to (2026-12-23)"]

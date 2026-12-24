@@ -257,6 +257,13 @@ namespace Rally.Gameplay
             return parts.Count == 0 ? "" : "?" + string.Join("&", parts);
         }
 
+        /// <summary>The query with <paramref name="key"/> set to <paramref name="value"/>, or without the key for null.</summary>
+        public static string With(string query, string key, string value)
+        {
+            string q = Without(query, key);
+            return value == null ? q : q + (q.Length > 0 ? "&" : "?") + key + "=" + value;
+        }
+
         /// <summary>The car's yaw (radians clockwise from UTM grid north) for a true-north heading at <paramref name="p"/>.</summary>
         public static float GridYaw(LatLon p, double headingDeg)
         {

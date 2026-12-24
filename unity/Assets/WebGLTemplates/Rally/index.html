@@ -33,6 +33,12 @@
     #diag button.f.on { background: #f0ce58; color: #111; }
     #diag pre { margin: 0; overflow: auto; white-space: pre-wrap; word-break: break-word; flex: 1; -webkit-overflow-scrolling: touch; }
     #diag .prev { color: #ff9a8a; }
+    /* A phone upright: the state on lines of its own under the buttons, not squeezed into a column beside them (owner 2026-12-24). */
+    @media (max-width: 700px) {
+      #diag .bar { flex-wrap: wrap; }
+      #diag .now { order: 1; flex: 1 0 100%; }
+      #diag button.x { margin-left: auto; }
+    }
   </style>
   <script>
   (function () {

@@ -124,6 +124,7 @@ namespace Rally.Gameplay
             if (RefuseSkyChange()) return;   // a room guest: the host's (GameController.RoomSky.cs)
             weatherMode = m;
             BrowserDom.LocalSet("rally.weather", WeatherChoice.ToQuery(m));   // the address bar follows (UpdateAddress, GameController.Share.cs)
+            SettingChosen("w");
             if (Sky != null) Sky.WeatherMode = m;
             EnsureForecast();
             RallyLog.Info($"weather: {WeatherChoice.Name(m)} chosen");
@@ -135,6 +136,7 @@ namespace Rally.Gameplay
             if (RefuseSkyChange()) return;
             windMode = m;
             BrowserDom.LocalSet("rally.wind", WindChoice.ToQuery(m));
+            SettingChosen("wind", WindChoice.ToQuery(m));   // a w= without wind= would mean AUTO (PlaceWeather)
             if (Sky != null) Sky.WindMode = m;
             RallyLog.Info($"wind: {WindChoice.Name(m)} chosen");
         }

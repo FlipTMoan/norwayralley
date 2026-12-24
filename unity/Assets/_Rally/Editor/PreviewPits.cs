@@ -31,6 +31,70 @@ namespace Rally.Editor
         static readonly System.Collections.Generic.List<string> wetList = new System.Collections.Generic.List<string>();
         static readonly System.Collections.Generic.List<WaterBodies> wetNear = new System.Collections.Generic.List<WaterBodies>(9);
 
+        /// <summary>The drawn lakes and rivers at a point (not the car's wading depth): a lake at its level, a river ribbon on the natural ground + SurfaceLift.</summary>
+        static void DrawnWater(Utm33 p, System.Action<float> level)
+        {
+            wetNear.Clear();
+            for (int dj = -1; dj <= 1; dj++)
+                for (int di = -1; di <= 1; di++)
+                {
+                    var b = world.WaterBodiesAt(p + new double2(di * TileScheduler.CoarseSize, dj * TileScheduler.CoarseSize));
+                    if (b != null && !wetNear.Contains(b)) wetNear.Add(b);
+                }
+            foreach (var bodies in wetNear)
+            {
+                var q = new float2((float)(p.E - bodies.Origin.E), (float)(p.N - bodies.Origin.N));
+                foreach (var lake in bodies.Lakes) if (lake.Contains(q)) level(lake.LevelAt(q));
+                foreach (var river in bodies.Rivers)
+                    if (river.InBox(q) && Geometry2D.PolylineDist2(q, river.Points) <= river.Half * river.Half) level(river.TopAt(q, world.BaseHeightAt(p)));
+            }
+        }
+
+        /// <summary>
+        /// Water drawn inside a road tube (owner 2026-12-24, Oslo: "some are flooded w water"): the sea plane, a lake or a river standing between the tube's
+        /// floor and its crown. Metres of centre line per way and water; <paramref name="cleared"/> asks whether the game leaves the water out there.
+        /// </summary>
+        static string WetTubes(System.Collections.Generic.List<Rally.Roads.NetPiece> tubes, System.Func<Utm33, float, bool> cleared, StringBuilder sb)
+        {
+            double sea = 0, fresh = 0, left = 0;
+            foreach (var pc in tubes)
+            {
+                if (pc.Tunnel != Rally.Roads.TunnelKind.Tube) continue;
+                float crown = RoadConstants.TunnelCrown(pc.Spec.Half, pc.Spec.Tube);
+                double wsea = 0, wfresh = 0; float lo = float.PositiveInfinity; double2 at = pc.Points[0];
+                for (int i = 0; i + 1 < pc.Points.Count; i++)
+                {
+                    double seg = math.distance(pc.Points[i], pc.Points[i + 1]);
+                    int k = math.max(1, (int)math.ceil(seg));
+                    for (int j = 0; j < k; j++)
+                    {
+                        double u = (j + 0.5) / k; var q = math.lerp(pc.Points[i], pc.Points[i + 1], u);
+                        float floor = (float)math.lerp(pc.Heights[i], pc.Heights[i + 1], u) + RoadConstants.RoadLift;
+                        lo = math.min(lo, floor);
+                        var p = new Utm33(q.x, q.y);
+                        bool In(float y) => y > floor && y < floor + crown;
+                        void Count(float y, bool salt)
+                        {
+                            if (!In(y)) return;
+                            if (salt) wsea += seg / k; else wfresh += seg / k;
+                            if (wsea + wfresh <= seg / k + 1e-6) at = q;
+                            if (cleared(p, y)) return;
+                            left += seg / k;
+                            sb.Append(FormattableString.Invariant($"  not cleared {LL(q)} way {pc.Way} water {y:0.00} floor {floor:0.00} crown {crown:0.0}\n"));
+                        }
+                        Count(Water.SeaLevel, true);
+                        float top = float.NaN;
+                        DrawnWater(p, y => { if (In(y)) top = y; });
+                        if (!float.IsNaN(top)) Count(top, false);
+                    }
+                }
+                sea += wsea; fresh += wfresh;
+                if (wsea + wfresh > 0)
+                    sb.Append(FormattableString.Invariant($"{pc.Way} \"{(pc.Raw?.Tags != null && pc.Raw.Tags.TryGetValue("name", out var nm) ? nm : "-")}\" sea {wsea:0} fresh {wfresh:0} lowest {lo:0.0} first {LL(at)}\n"));
+            }
+            return FormattableString.Invariant($"water in tubes: sea {sea:0} m, lakes and rivers {fresh:0} m, not cleared {left:0} m");
+        }
+
         /// <summary>
         /// On a road's carriageway or shoulder (ground layer): the lakes and rivers of the 3 × 3 coarse tiles around it (Water.WaterAt
         /// against the road surface, no sea) — counted where their surface stands over the road surface less <see cref="WetTol"/>.
@@ -41,23 +105,8 @@ namespace Rally.Editor
             if (roads == null || !roads.Nearest(p, 12, RoadLayer.Ground, out var g) || g.Distance > g.Half + RoadConstants.ShoulderOf(g.Half)) return;
             if (world.TunnelAt(FloatingOrigin.ToWorldXZ(p), out _)) return;
             float road = g.RoadY + RoadConstants.RoadLift;
-            wetNear.Clear();
-            for (int dj = -1; dj <= 1; dj++)
-                for (int di = -1; di <= 1; di++)
-                {
-                    var b = world.WaterBodiesAt(p + new double2(di * TileScheduler.CoarseSize, dj * TileScheduler.CoarseSize));
-                    if (b != null && !wetNear.Contains(b)) wetNear.Add(b);
-                }
-            if (wetNear.Count == 0) return;
-            // The drawn surfaces (not the car's wading depth): a lake at its level, a river ribbon on the natural ground + SurfaceLift.
             float top = float.NegativeInfinity;
-            foreach (var bodies in wetNear)
-            {
-                var q = new float2((float)(p.E - bodies.Origin.E), (float)(p.N - bodies.Origin.N));
-                foreach (var lake in bodies.Lakes) if (lake.Contains(q)) top = math.max(top, lake.LevelAt(q));
-                foreach (var river in bodies.Rivers)
-                    if (river.InBox(q) && Geometry2D.PolylineDist2(q, river.Points) <= river.Half * river.Half) top = math.max(top, river.TopAt(q, world.BaseHeightAt(p)));
-            }
+            DrawnWater(p, y => top = math.max(top, y));
             if (float.IsNegativeInfinity(top)) return;
             var w = new WaterSample(1f, top);
             float over = w.SurfaceY - road;

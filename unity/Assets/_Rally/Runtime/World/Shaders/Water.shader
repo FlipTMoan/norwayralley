@@ -16,6 +16,7 @@
 // gusts, with small waves running downwind; from ~8 m/s whitecaps on wide water. The wind on the water is the gust's, less on small lakes
 // (UV.y = the lake's size in m) and in the lee of the shore upwind. Rough water mirrors less and higher sky (sigma = the slopes' spread, Cox
 // and Munk 1954), so its reflection march is shorter. The sea always keeps a light roughness. _TroutRings: rings of rising trout (TroutLayer).
+// 2026-12-24: no water inside road tubes that dive under its level (DryTubeClip, World/DryTubes).
 // Until then the materials had no ripple map at all (Unity's flat "bump"): every water was a plane mirror.
 // Target 3.5: nothing here needs more, and 4.5 would mean GLES 3.1, which WebGL 2 does not have.
 Shader "Rally/Water"
@@ -78,6 +79,28 @@ Shader "Rally/Water"
 
             float4 _TroutRings[4];   // xz, radius (m), strength 0..1 (0 = none)
             float _TroutRingCount;
+
+            // Road tubes a water surface would stand in (World/DryTubes: the sea's plane runs on under the land, Operatunnelen dives through it): no water inside them.
+            // _DryTubeA = a straight run's ends (world xz), _DryTubeB = (floor at A, floor at B, half width, top over the floor). As DryTubes.Inside.
+            #define MAX_DRY_TUBES 48
+            float4 _DryTubeA[MAX_DRY_TUBES];
+            float4 _DryTubeB[MAX_DRY_TUBES];
+            float4 _DryTubeBox;    // xz bounds of all runs: most pixels skip the loop
+            float _DryTubeCount;
+            void DryTubeClip(float3 pw)
+            {
+                int count = (int)_DryTubeCount;
+                if (count == 0 || pw.x < _DryTubeBox.x || pw.z < _DryTubeBox.y || pw.x > _DryTubeBox.z || pw.z > _DryTubeBox.w) return;
+                for (int k = 0; k < count; k++)
+                {
+                    float4 a = _DryTubeA[k], b = _DryTubeB[k];
+                    float2 ab = a.zw - a.xy, rel = pw.xz - a.xy;
+                    float len = max(length(ab), 1e-3), t = dot(rel, ab) / len;
+                    if (t < -0.5 || t > len + 0.5 || abs(rel.x * ab.y - rel.y * ab.x) > b.z * len) continue;
+                    float over = pw.y - lerp(b.x, b.y, saturate(t / len));
+                    if (over > -1 && over < b.w) discard;
+                }
+            }
 
             struct Attributes { float3 positionOS : POSITION; float2 uv : TEXCOORD0; };
             struct Varyings
@@ -353,6 +376,7 @@ Shader "Rally/Water"
 
             half4 Frag(Varyings i) : SV_Target
             {
+                DryTubeClip(i.positionWS);
                 float2 screenUV = i.screenPos.xy / i.screenPos.w;
                 // Water depth from the scene depth under this pixel (the ground drawn before the transparents).
                 float sceneEye = LinearEyeDepth(SampleSceneDepth(screenUV), _ZBufferParams);

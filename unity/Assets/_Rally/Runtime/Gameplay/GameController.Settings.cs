@@ -50,7 +50,7 @@ namespace Rally.Gameplay
                 case "timeBtn": if (!RefuseSkyChange()) Hud.ShowTimePicker(); break;   // a room guest: the host's (GameController.RoomSky.cs)   // the date and time popup (GameController.Time.cs)
                 case "weatherBtn": ChooseWeather(WeatherChoice.Next(weatherMode, dir)); break;
                 case "windBtn": ChooseWind(WindChoice.Next(windMode, dir)); break;
-                case "cameraBtn": if (Rig != null) Rig.CurrentMode = (CameraRig.Mode)((((int)Rig.CurrentMode - 1 + dir) % 3 + 3) % 3 + 1); break;
+                case "cameraBtn": if (Rig != null) Rig.CurrentMode = (CameraRig.Mode)((((int)Rig.CurrentMode - 1 + dir) % 3 + 3) % 3 + 1); SettingChosen("cam"); break;
                 case "speedoBtn": Hud.SpeedoDial = !Hud.SpeedoDial; BrowserDom.LocalSet("rally.speedo", SpeedDial.ToStored(Hud.SpeedoDial)); break;   // a device preference: not in links
                 case "steerBtn": StepSteer(); break;   // GameController.Tilt.cs
                 case "debugBtn": Hud.DebugVisible = !Hud.DebugVisible; break;
@@ -76,6 +76,7 @@ namespace Rally.Gameplay
             if (!OnStartScreen) { Say("ESC or MENU: back to the start screen to change the tyres", 2.5f); return; }
             tyres = t;
             BrowserDom.LocalSet("rally.tyres", WinterRoads.ToQuery(t));   // the address bar follows (UpdateAddress, GameController.Share.cs)
+            SettingChosen("tyres");
             if (car != null) car.Tyres = t;
             RallyLog.Info($"tyres: {WinterRoads.Name(t)} (road {WinterRoads.Name(winter)})");
             ShowStartSettings();

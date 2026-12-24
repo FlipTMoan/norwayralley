@@ -58,6 +58,7 @@ namespace Rally.Gameplay
         {
             if (Sky == null || RefuseSkyChange()) return;   // a room guest: the host's (GameController.RoomSky.cs)
             Sky.Choose(t);   // the address bar follows (UpdateAddress, GameController.Share.cs)
+            SettingChosen("t");
             EnsureForecast();   // a time within the forecast's reach may need it now (GameController.Weather.cs)
             nextWinter = 0f;    // the snow, leaves and winter road for the new date from the next frame (UpdateWinter)
             ShowTime();

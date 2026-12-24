@@ -61,6 +61,15 @@ namespace Rally.Gameplay
             status = StartChoice.Prompt(StartChoice.Of(query));
         }
 
+        /// <summary>
+        /// A setting changed on the start screen before anything loaded: START loads the link again, whose old value must not come back (owner 2026-12-24:
+        /// a Renault 5 in the address bar stayed the car whatever was chosen). The key goes from the pending link; <paramref name="value"/> puts the new one in.
+        /// </summary>
+        void SettingChosen(string key, string value = null)
+        {
+            if (pendingQuery != null) pendingQuery = ShareLinks.With(pendingQuery, key, value);
+        }
+
         /// <summary>START ENGINE with nothing loaded: load the choice (asking where the player is first when nothing was chosen), then drive.</summary>
         async void LoadChosenStart()
         {

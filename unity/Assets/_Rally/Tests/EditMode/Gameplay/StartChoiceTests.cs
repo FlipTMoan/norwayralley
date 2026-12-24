@@ -51,6 +51,24 @@ namespace Rally.Tests.Edit.Gameplay
         }
 
         [Test]
+        public void ASettingChangedOnTheStartScreenIsNotTakenBackByTheLink()
+        {
+            const string link = "?drive=61.1153,10.4662&car=renault5&tyres=summer&w=clear&gl=webgl2";
+            string q = ShareLinks.With(link, "car", null);
+            Assert.IsNull(ShareLinks.ParseState(q).Car, "the link's car is gone, the chosen one stays");
+            Assert.AreEqual(Tyres.Summer, ShareLinks.ParseState(q).Tyres, "the link's other settings stay");
+            Assert.AreEqual(StartChoice.Where.Spot, StartChoice.Of(q));
+            StringAssert.Contains("gl=webgl2", q);
+            Assert.AreEqual(WindMode.Strong, ShareLinks.ParseState(ShareLinks.With(link, "wind", WindChoice.ToQuery(WindMode.Strong))).Wind, "wind: said, as w= alone means AUTO");
+            Assert.AreEqual("?car=porsche", ShareLinks.With("", "car", "porsche"));
+            Assert.AreEqual("", ShareLinks.With("?car=porsche", "car", null));
+            // Every setting of the start screen tells the pending link (GameController.SettingChosen).
+            string code = "";
+            foreach (var f in System.IO.Directory.GetFiles("Assets/_Rally/Runtime/Gameplay", "GameController*.cs")) code += System.IO.File.ReadAllText(f);
+            foreach (var key in new[] { "car", "gear", "slide", "tyres", "w", "wind", "t", "cam", "sound" }) StringAssert.Contains($"SettingChosen(\"{key}\"", code);
+        }
+
+        [Test]
         public void ThePromptSaysWhatStartLoads()
         {
             StringAssert.Contains("ROUTE", StartChoice.Prompt(StartChoice.Where.Route));

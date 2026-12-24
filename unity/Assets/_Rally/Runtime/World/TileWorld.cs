@@ -428,6 +428,8 @@ namespace Rally.World
         float3 tunnelHoleCam = new float3(float.MaxValue);
         float tunnelHoleTime = -1f;
         int tunnelHoleCount = -1, tunnelHoleSegs = -1;
+        /// <summary>The tubes the drawn water is left out of (<see cref="DryTubes"/>), renewed with the holes.</summary>
+        public readonly DryTubes Dry = new DryTubes();
         /// <summary>The holes cut now (bench / tests).</summary>
         public int TunnelHoleCount => math.max(0, tunnelHoleCount);
 
@@ -448,6 +450,7 @@ namespace Rally.World
             if (inTube != camInTube) { camInTube = inTube; Shader.SetGlobalFloat(TunnelCamInsideId, inTube ? 1f : 0f); tunnelHoleSegs = -1; }
             if (segCount == tunnelHoleSegs && math.distancesq(camera, tunnelHoleCam) < 400f && now - tunnelHoleTime < 0.5f) return;
             tunnelHoleSegs = segCount; tunnelHoleCam = camera; tunnelHoleTime = now;
+            Dry.Update(Roads, camera, BaseHeightAt);   // no water in the tubes (Rally/Water)
             tunnelHoles.Clear();
             if (segCount > 0)
             {

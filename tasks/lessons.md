@@ -2373,3 +2373,13 @@ remote source in its breaker; test each live service blocked (Chrome `--host-res
 
 - `AsyncGPUReadback.Request(buffer, size, offset, …)` ignored the offset on WebGPU: every tile got the first tile's trees, with no error. Rule: copy the
   part into a buffer of its own in a compute pass and read all of that one. Check a read-back in a real browser by comparing two different tiles.
+
+## 2026-12-24 — A survey that leaves something out hides that fault
+
+- `WetRoad` (water over a road) skipped tunnels and the sea, both on purpose, so 2.5 km of flooded tunnel in Oslo never showed in any survey, and the car's own water test
+  said "dry". Rule: when a survey leaves out a case, count that case in a survey of its own, and test what is DRAWN, not what the car feels.
+
+## 2026-12-24 — One value read twice: the page's address and the player's choice
+
+- The start screen applied the link's settings, the player changed one, and START applied the same link again. Rule: where a value can be set by a link and by the player, the
+  later one wins; test "link says A, player picks B, START" for every setting, with a reload in between.

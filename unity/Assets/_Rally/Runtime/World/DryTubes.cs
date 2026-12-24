@@ -1,0 +1,151 @@
+using System;
+using System.Collections.Generic;
+using Rally.Core;
+using Unity.Mathematics;
+using UnityEngine;
+
+namespace Rally.World
+{
+    /// <summary>
+    /// No water inside road tubes (owner 2026-12-24, Oslo: "some are flooded w water"). The sea is one flat plane at <see cref="Water.SeaLevel"/> that
+    /// follows the car, and lakes are flat polygons: a tunnel that dives under that level (Operatunnelen, Bjørvika to −15 m) had it standing across the tube.
+    /// The car was dry (TileWorld.WaterAt), only the drawing was wrong. The tubes near the camera that a water surface can cut are sent to Rally/Water, which
+    /// leaves its pixels inside them out. The 5 m pieces are joined to long straight runs, so a few cover a whole tunnel.
+    /// </summary>
+    public sealed class DryTubes
+    {
+        /// <summary>The most runs sent, nearest first (MAX_DRY_TUBES in Water.shader), the pieces looked at around the camera, and how often.</summary>
+        public const int Max = 48;
+        public const double Radius = 500;
+        /// <summary>A water surface this near under a tube's floor or over its crown counts as in it (m: the swell, a lake against the DTM).</summary>
+        public const float Margin = 1f;
+        /// <summary>Pieces are one run while every joint lies within this of its straight line (m, sideways and up).</summary>
+        const float RunSide = 0.4f, RunUp = 0.2f;
+
+        /// <summary>A straight run of tube: its ends, the floor (road surface) at both, the half width to the outside of the walls, the height to the top of the roof.</summary>
+        public struct Run { public double2 A, B; public float Ya, Yb, Half, Top; }
+
+        static readonly int CountId = Shader.PropertyToID("_DryTubeCount"), AId = Shader.PropertyToID("_DryTubeA"), BId = Shader.PropertyToID("_DryTubeB"), BoxId = Shader.PropertyToID("_DryTubeBox");
+        readonly Vector4[] a = new Vector4[Max], b = new Vector4[Max];
+        readonly List<TunnelPiece> pieces = new List<TunnelPiece>(256), wet = new List<TunnelPiece>(256);
+        readonly List<Run> runs = new List<Run>(64), some = new List<Run>(64);
+        readonly HashSet<double4> seen = new HashSet<double4>();   // a piece across a bucket's edge comes twice
+        int count = -1;
+
+        public IReadOnlyList<Run> Runs => runs;
+
+        /// <summary>Can water at <paramref name="level"/> stand in this piece: the sea, or a lake or river, which lie on the natural ground there.</summary>
+        public static bool Wet(in TunnelPiece p, float level)
+            => level > math.min(p.Ya, p.Yb) - Margin && level < math.max(p.Ya, p.Yb) + RoadConstants.TunnelCrown(p.Half, p.Tube) + Margin;
+
+        /// <summary>The pieces joined end to end to straight runs; every piece is in one run.</summary>
+        public static void Join(List<TunnelPiece> pieces, List<Run> output)
+        {
+            output.Clear();
+            var from = new Dictionary<double2, int>(pieces.Count);
+            var into = new HashSet<double2>();
+            for (int i = 0; i < pieces.Count; i++) { from[pieces[i].A] = i; into.Add(pieces[i].B); }
+            var used = new bool[pieces.Count];
+            var mids = new List<double3>(64);
+            for (int pass = 0; pass < 2; pass++)   // the chains' first pieces, then what is left (rings, forks)
+                for (int i = 0; i < pieces.Count; i++)
+                {
+                    if (used[i] || (pass == 0 && into.Contains(pieces[i].A))) continue;
+                    int k = i;
+                    while (k >= 0 && !used[k])
+                    {
+                        var p = pieces[k]; used[k] = true; mids.Clear();
+                        var run = new Run { A = p.A, B = p.B, Ya = p.Ya, Yb = p.Yb, Half = RoadConstants.TunnelHalf(p.Half, p.Tube) + RoadConstants.TunnelWallThick, Top = RoadConstants.TunnelCrown(p.Half, p.Tube) + RoadConstants.TunnelRoofThick(p.Tube) };
+                        int next = -1;
+                        while (from.TryGetValue(run.B, out next) && !used[next])
+                        {
+                            var q = pieces[next];
+                            if (math.abs(q.Ya - run.Yb) > 0.05f || !Straight(run, q, mids)) break;
+                            mids.Add(new double3(run.B, run.Yb));
+                            run.B = q.B; run.Yb = q.Yb; used[next] = true;
+                            run.Half = math.max(run.Half, RoadConstants.TunnelHalf(q.Half, q.Tube) + RoadConstants.TunnelWallThick);
+                            run.Top = math.max(run.Top, RoadConstants.TunnelCrown(q.Half, q.Tube) + RoadConstants.TunnelRoofThick(q.Tube));
+                            next = -1;
+                        }
+                        output.Add(run);
+                        k = next >= 0 && next < pieces.Count && !used[next] ? next : -1;   // go on where the run bent
+                    }
+                }
+        }
+
+        static bool Straight(Run run, TunnelPiece q, List<double3> mids)
+        {
+            double2 d = q.B - run.A; double len = math.length(d);
+            if (len < 1e-3) return false;
+            d /= len;
+            bool On(double2 p, double y)
+            {
+                double2 r = p - run.A; double t = math.dot(r, d);
+                return t > -0.1 && t < len + 0.1 && math.abs(r.x * d.y - r.y * d.x) <= RunSide && math.abs(math.lerp(run.Ya, q.Yb, t / len) - y) <= RunUp;
+            }
+            if (!On(run.B, run.Yb)) return false;
+            foreach (var m in mids) if (!On(m.xy, m.z)) return false;
+            return true;
+        }
+
+        /// <summary>Is a water surface at <paramref name="y"/> left out at this point (the shader's test)?</summary>
+        public static bool Inside(in Run r, double2 p, float y)
+        {
+            double2 ab = r.B - r.A; double len = math.max(math.length(ab), 1e-3); double2 d = ab / len, q = p - r.A;
+            double t = math.dot(q, d);
+            if (t < -Overlap || t > len + Overlap || math.abs(q.x * d.y - q.y * d.x) > r.Half) return false;
+            float floor = (float)math.lerp(r.Ya, r.Yb, math.saturate(t / len));
+            return y > floor - Margin && y < floor + r.Top;
+        }
+
+        /// <summary>A run reaches this far past its ends (m), so nothing shows between two that meet at an angle.</summary>
+        public const float Overlap = 0.5f;
+
+        /// <summary>The runs around the camera, worked out and sent to the shaders.</summary>
+        public void Update(IRoadQuery roads, float3 camera, Func<Utm33, float> ground)
+        {
+            pieces.Clear(); runs.Clear(); seen.Clear();
+            if (roads != null && roads.TunnelSegmentCount > 0)
+            {
+                roads.TunnelSegmentsNear(FloatingOrigin.ToUtm(camera), Radius, pieces);
+                var cam = FloatingOrigin.ToUtm(camera); var c = new double2(cam.E, cam.N);
+                for (int fresh = 0; fresh < 2; fresh++)   // the sea's first: a lake seldom stands in a tube
+                {
+                    wet.Clear();
+                    foreach (var p in pieces)
+                    {
+                        var m = (p.A + p.B) / 2;
+                        if (Wet(p, fresh == 0 ? Water.SeaLevel : ground(new Utm33(m.x, m.y))) && seen.Add(new double4(p.A, p.B))) wet.Add(p);
+                    }
+                    if (wet.Count == 0) continue;
+                    Join(wet, some);
+                    some.Sort((x, y) => Dist(x, c).CompareTo(Dist(y, c)));
+                    runs.AddRange(some);
+                }
+            }
+            int n = math.min(Max, runs.Count);
+            if (n == 0 && count == 0) return;
+            count = n;
+            var box = new Vector4(float.MaxValue, float.MaxValue, float.MinValue, float.MinValue);
+            for (int i = 0; i < n; i++)
+            {
+                var r = runs[i];
+                var p = FloatingOrigin.ToWorldXZ(new Utm33(r.A.x, r.A.y)); var q = FloatingOrigin.ToWorldXZ(new Utm33(r.B.x, r.B.y));
+                a[i] = new Vector4(p.x, p.y, q.x, q.y); b[i] = new Vector4(r.Ya, r.Yb, r.Half, r.Top);
+                float g = r.Half + Overlap;
+                box.x = math.min(box.x, math.min(p.x, q.x) - g); box.y = math.min(box.y, math.min(p.y, q.y) - g);
+                box.z = math.max(box.z, math.max(p.x, q.x) + g); box.w = math.max(box.w, math.max(p.y, q.y) + g);
+            }
+            Shader.SetGlobalVectorArray(AId, a);
+            Shader.SetGlobalVectorArray(BId, b);
+            Shader.SetGlobalFloat(CountId, n);
+            Shader.SetGlobalVector(BoxId, box);
+        }
+
+        static double Dist(in Run r, double2 c)
+        {
+            double2 ab = r.B - r.A; double l2 = math.lengthsq(ab);
+            return math.distancesq(c, r.A + (l2 > 1e-9 ? math.saturate(math.dot(c - r.A, ab) / l2) : 0) * ab);
+        }
+    }
+}

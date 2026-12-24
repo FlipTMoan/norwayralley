@@ -27,6 +27,7 @@ namespace Rally.Editor
     public static partial class PreviewShots
     {
         static float tunnelRadius;
+        static int dryMost;   // the most DryTubes runs around one point of the survey
         const float MouthZone = 12f;
 
         static string LL(double2 p) { var ll = Proj.ToLatLon(new Utm33(p.x, p.y)); return FormattableString.Invariant($"{ll.Lat:0.000000},{ll.Lon:0.000000}"); }
@@ -540,6 +541,19 @@ namespace Rally.Editor
 
             var tubes = new List<NetPiece>();
             foreach (var pc in pieces) if (pc.Tunnel != TunnelKind.None && pc.Heights != null) tubes.Add(pc);
+            // What the game would send with the camera in the tube, 2 m over its floor (DryTubes.Update), renewed every 100 m.
+            var dry = new DryTubes(); var dryAt = new double3(double.MaxValue);
+            bool Cleared(Utm33 p, float y)
+            {
+                if (math.distance(dryAt.xy, new double2(p.E, p.N)) > 100) { dryAt = new double3(p.E, p.N, y); dry.Update(world.Roads, FloatingOrigin.ToWorld(p, y + 2), world.BaseHeightAt); dryMost = math.max(dryMost, dry.Runs.Count); }
+                for (int i = 0; i < math.min(DryTubes.Max, dry.Runs.Count); i++) if (DryTubes.Inside(dry.Runs[i], new double2(p.E, p.N), y)) return true;
+                return false;
+            }
+            var wsb = new StringBuilder("# way name sea_m fresh_m lowest first\n");
+            string wet = WetTubes(tubes, Cleared, wsb);
+            wet += FormattableString.Invariant($", most runs at once {dryMost} of {DryTubes.Max}");
+            wsb.Append(wet).Append('\n'); File.WriteAllText(Path.Combine(outDir, "wettubes.txt"), wsb.ToString());
+            Debug.Log("PreviewShots " + wet);
             var tsb = new StringBuilder(FormattableString.Invariant($"# tunnel pieces within {R:0} m of {LL(c2)} ({tubes.Count} of {pieces.Count} pieces; colliders built: {AnyTunnelCollider})\n# way kind name highway layer len len_in open_nat thin_nat open_carved float_ribbon walls_open_mouth worst_cover worst_ll near_car\n"));
             var psb = new StringBuilder("# portal: way name ll dist_car floor top nat0 nat5 nat10 nat20 rock_at side_open_m approach_carved(-6m) car_step_max car_dgrade_max(5m) car_vs_drawn_max mouth_ray outside_way\n");
             var csb = new StringBuilder("# crossing: dist_car tube other other_highway other_state other_layer tube_layer ll depth floor top other_h clearance kind ray_hit\n");

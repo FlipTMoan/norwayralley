@@ -278,7 +278,8 @@ legacy-js reads too; the rest follows in this order (`&` between them):
 | `wheelflip=` | 1, 0: turn the wheel force's direction round (stored in `rally.wheelforce.flip`) | never (read only) |
 
 - **Precedence**: a link's params apply for that visit and win over the saved settings (localStorage `rally.*`), which they
-  never overwrite; a change in SETTINGS is the player's own and is saved as before (and only that setting is saved).
+  never overwrite; a change in SETTINGS is the player's own and is saved as before (and only that setting is saved). Changed before START ENGINE it also
+  leaves the link START is about to load (`GameController.SettingChosen`, 2026-12-24), or the link's old car came back.
   `quality=`, `sound=` and `steer=` are this device's preferences: read from a link, never written into one, and dropped
   from the address bar once changed in SETTINGS. `learner=` is written (SHARE and the address bar), so a friend drives the link as
   the sharer does; a click on the L plate saves the new choice. A value the game does not understand is ignored (the saved setting stays) and logged
