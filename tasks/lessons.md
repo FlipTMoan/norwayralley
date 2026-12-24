@@ -2435,6 +2435,8 @@ remote source in its breaker; test each live service blocked (Chrome `--host-res
 - After that survey said 5 bad views of 484 at Vålerenga, the first drive in the browser stopped dead in the tunnel: a house on the hill pushed the car, by its footprint in plan view. The fault was old and
   in the log ("pushed 0.46 m out of a house footprint"). Rule: drive through before calling a road or a tunnel done, read the drive's log for collisions, and sweep the car's own box against EVERY
   collider and push rule, not only the ones the change is about.
+- A value that is set for one caller and cleared after it (`ReferenceY` during the car's step) is empty for every other: the camera asked without a level and got the other tunnel. Rule: when a query depends on
+  who asks, look up every caller, and what each gets when nobody has said.
 - Twice I explained the sand-coloured patch without measuring its height, and "fixed" the wrong thing; the survey after it showed the same 3 views. Rule: a fix counts only when the same picture has changed.
 - The mesh code ran outside Unity on the real tubes (a dump of the pieces and a stub for `ToMesh`): seconds instead of a quarter of an hour per try. Rule: when a loop through Unity takes minutes,
   first find the part that needs no Unity.

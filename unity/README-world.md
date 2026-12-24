@@ -565,13 +565,14 @@ Owner: "With regards to tunnels, make sure the inside is smooth an tubelike and 
 - **Exact cuts** (`TunnelMesh.Patch.Cut`, `TubeRooms.Depth`): tubes that part or meet are one open room, and each face is cut along the line where it enters the other room. Before, a face
   with one corner in its own rock was drawn whole and hung into the lane, and one with all corners in the other room's rock margin left a hole. `Cut` asks every 0.7 m and finds the line by halving;
   `TubeRooms.Near` keeps it to the pieces that need it (about 1 ms each), and `BuildSteps` spreads them over frames.
-- **One wall between two tubes** (`TubeWalls`): from where the carriageways are `NoseGap` (1 m) apart one 40 cm wall stands half way between them, from its nose on, until each has its own full width.
+- **One wall between two tubes** (`TubeWalls`): from where the carriageways are `NoseGap` (0.9 m) apart one 40 cm wall stands half way between them, from its nose on, until each has its own full width.
   `RoadPolyline.Walls` holds the walls per sample for the mesh, the solids, the rooms and the ribbon.
-  Where the two floors part by more than 20 cm before there is a metre, it begins at 0.6 m (`NoseGapLedge`): one floor lay over the other road's edge line (Vålerenga, 59.90133, 10.78442).
+  It begins before the two floors part (`FloorGap`, 1 m) and stands 30 cm clear of either lane (`Clear`): one floor lay over the other road's edge line (Vålerenga, 59.90133, 10.78442).
 - **Flat from wall to wall** (`RoadConstants.TubeLift`): in a tube the road has no shoulder slope, drawn or under the wheels, from 5 m inside the portal on. With it a wide road behind a narrow one
   began with a 6–12 cm edge across the tube (Vålerenga, 59.90130, 10.78329). Between two roads that part the asphalt meets half way (`TubeWalls`, the negative walls).
 - **Houses act on their own level only** (`TileWorld.OffTheGround`): `FootprintPush` and `ClearView` know houses in plan view, without height. For a car in a tube or up on a deck they are off: a house on the
   hill pushed the car in the tunnel under it to a stop and pulled its camera into the car (Vålerenga, 59.90122, 10.78373). The houses' wall colliders stay.
+  Without a level (`ReferenceY` NaN) the rules hold, so the chase camera asks at the car's height (`CameraRig.Level`): where two tubes cross it was held under the other one's roof (Vålerenga, 59.90163, 10.78256).
 - **Closed ends** (`Cap`): where a run ends and the tube does not go on as wide, or at a nose, the cross-section is closed but for the rooms that go on there. It replaces the rings of 2026-12-09 and
   2026-12-12 (2.5 m wide whatever stood behind them).
 - **Widths:** a rock tube's registered profile is the tube, whatever width NVDB has for the road (`TubeShape.Hall` is for boxes); a stretch of one lane in a wide tube has the road on either side of it

@@ -33,6 +33,18 @@ is let up); traffic costs a phone about 11 MB; HOLD by X and by two taps; northe
 - Not on gravel, grass, snow or ice: there hard braking crunches louder. Quieter in the driver's seat.
 - A real car's tyres: two loops cut from "Chrysler LHS tire squeal 04" by audible-edge (freesound.org, CC0) with `unity/Tools/tyre_loops.py`. Tests: `TyreSquealTests`.
 
+## 2026-12-24 — Unity: tunnels: no edge across the asphalt, no jumps of the camera
+
+- **In a tunnel the road is flat from wall to wall.** It fell off towards the wall like a shoulder outdoors, and where a wide road goes on behind a narrow one that made an edge across the tunnel
+  (Vålerenga, 59.90130, 10.78329). There was also a slit in the wall; both are gone.
+- Where a ramp leaves the main road the wall between them begins before the two floors part, 30 cm clear of either lane: no sand-coloured ledge beside the lane any more (59.90133, 10.78442). A small one is
+  left at 59.90131, 10.78076.
+- **The camera** went for a moment into the roof where two tunnels cross (59.90163, 10.78256) and into the car at every tunnel entrance. It now keeps to the tunnel the car is in, and stays outside until the car has
+  drawn it in.
+- The survey `-previewInside` now also drives a car's box along every lane and counts anything that would stop it, steps in the road's surface and steps in the car's ground. Vålerenga: 4 of 484 views with a fault (5 before),
+  walls too close to a lane in 1 (3 before), nothing stops the car.
+- Tests: `TubeInsideTests`, `TubeDataTests`, `CameraRigTests`.
+
 ## 2026-12-24 — Unity: nothing invisible stops the car in a tunnel under houses
 
 - Found by the drives at Vålerenga (59.90122, 10.78373), older than today: the rule that keeps cars out of houses looked at the map from above only, so a house on the hill
