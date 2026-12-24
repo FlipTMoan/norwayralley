@@ -881,6 +881,13 @@ namespace Rally.World
             if (idx.Count > 0) rivers = ToMesh(verts, idx, "Rivers");
         }
 
+        /// <summary>A cell of a sloped river whose corners differ by more than 3 m: falling water, not a surface.</summary>
+        static bool Steep(WaterBodies.Lake lake, float2 at)
+        {
+            float a = lake.LevelAt(at), b = lake.LevelAt(at + new float2(SlopeStep, 0)), c = lake.LevelAt(at + new float2(0, SlopeStep)), d = lake.LevelAt(at + SlopeStep);
+            return math.max(math.max(a, b), math.max(c, d)) - math.min(math.min(a, b), math.min(c, d)) > 3f;
+        }
+
         /// <summary>The pieces of a ribbon's line outside the named waterfalls' beds (two points at least each).</summary>
         static List<List<float2>> OutsideFalls(List<float2> pts, List<(float2 a, float2 b, float half)> falls)
         {
@@ -911,7 +918,8 @@ namespace Rally.World
                 for (int i = 0; i + 1 < lake.SurfW; i++)
                 {
                     double x0 = lake.SurfLo.x + i * SlopeStep;
-                    if (bodies.Falls.Count > 0 && WaterBodies.InFall(bodies.Falls, new float2((float)(x0 + SlopeStep / 2), (float)(y0 + SlopeStep / 2)), SlopeStep * 0.6f)) continue;   // the fall's own water
+                    if (bodies.Falls.Count > 0 && WaterBodies.InFall(bodies.Falls, new float2((float)(x0 + SlopeStep / 2), (float)(y0 + SlopeStep / 2)), SlopeStep * 0.6f)
+                        && Steep(lake, new float2((float)x0, (float)y0))) continue;   // the fall's own water; the pool at its foot stays
                     foreach (var cell in Clipper.RectClip(new RectD(x0, y0, x0 + SlopeStep, y0 + SlopeStep), row))
                     {
                         piece.Clear();

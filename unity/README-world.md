@@ -1624,7 +1624,7 @@ height map holds are built in code: Preikestolen's pulpit, Trolltunga, Kjeragbol
 **Depth pull**: clipmap rings far from the camera are off the true ground by tens of metres. Falls and cliffs keep their place on the
 screen but give their depth as if 3–3.5 % of the distance nearer, so the terrain's rounded edge does not cover them.
 
-**Lookouts** (`NatureSites.Lookouts`, `LookoutBuild`): walks and platforms from OSM's lines with railings, on posts, solid within 60 m
+**Lookouts** (`NatureSites.Lookouts`, `LookoutBuild`): walks and platforms from OSM's lines with railings, on posts, solid within 30 m
 of the car, each piece left out where it would reach a road's shoulder; three buildings by their OSM footprint, which the houses then leave out
 (`DrawsHouse`). `NatureLayer.SurveyLookouts` counts solids on roads: must be 0.
 

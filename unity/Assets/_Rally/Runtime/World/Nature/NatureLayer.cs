@@ -16,7 +16,7 @@ namespace Rally.World
     /// </summary>
     public sealed class NatureLayer : IDisposable
     {
-        public const float FallRange = 8000f, RockRange = 9000f, LookoutRange = 2500f, ColliderRange = 60f, Drop = 500f, RebuildEvery = 1.5f;
+        public const float FallRange = 8000f, RockRange = 9000f, LookoutRange = 2500f, ColliderRange = 30f, Drop = 500f, RebuildEvery = 1.5f;
 
         sealed class Fall
         {
@@ -67,6 +67,9 @@ namespace Rally.World
         readonly List<Look> looks = new List<Look>();
         readonly LookoutBuild lookBuild = new LookoutBuild();
         float nextColliders;
+        /// <summary>The pool's boxes are shared with the roads' fences: the nearest this many.</summary>
+        const int MaxSolids = 20;
+        readonly List<(float d, Look l, SightSolid s, float3 at)> nearSolids = new List<(float, Look, SightSolid, float3)>();
         readonly List<Fall> falls = new List<Fall>();
         readonly FallMesh mesh = new FallMesh();
         static readonly int FlowId = Shader.PropertyToID("_FallFlow");
@@ -86,6 +89,8 @@ namespace Rally.World
 
         /// <summary>1, or less on phones and when QUALITY drops the vegetation: fewer rows and less mist (built again when it changes).</summary>
         public float Detail = 1f;
+        /// <summary>Debug: every fall's water and ice (0 … 1), whatever the date (&amp;fall=WATER,ICE).</summary>
+        public float2? Fixed;
         /// <summary>The spray at the car, 0 … 1 (rain on the road and the windscreen), and how loud the nearest fall is at the camera, 0 … 1.</summary>
         public float Spray { get; private set; }
         public float Loud { get; private set; }
@@ -148,6 +153,7 @@ namespace Rally.World
                 if (d > FallRange && f.Go == null) continue;
                 f.Flow = FallFlow.Now(localDate, weather.PrecipMmH, f.Spec.FromDay, f.Spec.ToDay);
                 f.Ice = FallFlow.Ice(localDate, weather.TempC, f.Spec.Strands[0].HeightAt(0));
+                if (Fixed is float2 x) { f.Flow = x.x; f.Ice = x.y; }
                 if (f.Mat != null) f.Mat.SetVector(FlowId, new Vector4(f.Flow, f.Ice, 0, 0));
                 if (Time.realtimeSinceStartup >= f.NextCheck && d < buildD) { build = f; buildD = d; }
                 if (f.Go == null) continue;
@@ -231,6 +237,7 @@ namespace Rally.World
             }
             if (Time.realtimeSinceStartup < nextColliders || world.PropColliders == null) return;
             nextColliders = Time.realtimeSinceStartup + 0.25f;
+            nearSolids.Clear();
             foreach (var l in looks)
             {
                 foreach (int h in l.Handles) world.PropColliders.Release(h);
@@ -241,11 +248,17 @@ namespace Rally.World
                 foreach (var s in l.Solids)
                 {
                     var w = o + s.Pos;
-                    if (math.distance(w.xz, p) > ColliderRange) continue;
-                    int h = world.PropColliders.Acquire(s.Shape, w, quaternion.RotateY(s.Yaw), s.Size);
-                    if (h == 0) return;
-                    l.Handles.Add(h);
+                    float d = math.distance(w.xz, p);
+                    if (d <= ColliderRange) nearSolids.Add((d, l, s, w));
                 }
+            }
+            nearSolids.Sort((x, y) => x.d.CompareTo(y.d));
+            for (int i = 0; i < math.min(MaxSolids, nearSolids.Count); i++)
+            {
+                var (_, l, s, w) = nearSolids[i];
+                int h = world.PropColliders.Acquire(s.Shape, w, quaternion.RotateY(s.Yaw), s.Size);
+                if (h == 0) return;
+                l.Handles.Add(h);
             }
         }
 

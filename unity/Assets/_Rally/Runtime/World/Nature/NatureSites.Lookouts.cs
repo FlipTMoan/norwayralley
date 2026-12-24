@@ -54,7 +54,7 @@ namespace Rally.World
                 new WalkSpec { Style = WalkStyle.Corten, Width = 3.4f, EndWidth = 5.5f, Line = new[] { 62.4550183, 7.6671123, 0.9, 62.4550500, 7.6671550, Level, 62.4551150, 7.6672350, Level } },
                 new WalkSpec { Style = WalkStyle.Corten, Width = 2.4f, EndWidth = 3.6f, Line = new[] { 62.4550183, 7.6671123, 0.9, 62.4550262, 7.6670263, Level, 62.4550380, 7.6669000, Level } },
                 new WalkSpec { Style = WalkStyle.Corten, Width = 2.2f, End = false, Left = false, Right = false, Line = new[]
-                    { 62.4546958, 7.6663968, 0.4, 62.4545399, 7.6667914, 0.25, 62.4543991, 7.6675102, 0.25, 62.4543780, 7.6682250, 0.25, 62.4544084, 7.6685737, 0.25, 62.4545170, 7.6690659, 0.25, 62.4545460, 7.6704651, 0.25, 62.4545861, 7.6709422, 0.25, 62.4546817, 7.6715067, 0.3 } },
+                    { 62.4546958, 7.6663968, 0.07, 62.4545399, 7.6667914, 0.07, 62.4543991, 7.6675102, 0.07, 62.4543780, 7.6682250, 0.07, 62.4544084, 7.6685737, 0.07, 62.4545170, 7.6690659, 0.07, 62.4545460, 7.6704651, 0.07, 62.4545861, 7.6709422, 0.07, 62.4546817, 7.6715067, 0.07 } },
                 // The lower platform by the edge.
                 new WalkSpec { Style = WalkStyle.Corten, Width = 3f, EndWidth = 5f, Line = new[] { 62.4549400, 7.6724100, 0.4, 62.4549968, 7.6723600, Level, 62.4550700, 7.6722700, Level } },
             } },
@@ -76,9 +76,7 @@ namespace Rally.World
             {
                 // The step bridge over the river above the fall: 47 m, 99 steps, 16 m higher on the Fossli side.
                 new WalkSpec { Style = WalkStyle.Steel, Width = 1.8f, End = false, Steps = true, Line = new[] { 60.4261960, 7.2512300, 0.8, 60.4261653, 7.2516833, Nan, 60.4261860, 7.2521300, 0.8 } },
-                // The platforms along the rim at Fossli.
-                new WalkSpec { Style = WalkStyle.Steel, Width = 2.2f, End = false, Left = true, Right = false, Line = new[]
-                    { 60.4275861, 7.2536400, 0.3, 60.4278510, 7.2536500, 0.3, 60.4280586, 7.2534200, 0.3 } },
+                // The platforms out from the rim at Fossli.
                 new WalkSpec { Style = WalkStyle.Steel, Width = 3f, EndWidth = 5f, Line = new[] { 60.4278400, 7.2536600, 0.5, 60.4278500, 7.2535000, Level, 60.4278600, 7.2533600, Level } },
                 new WalkSpec { Style = WalkStyle.Steel, Width = 3f, EndWidth = 4.4f, Line = new[] { 60.4269500, 7.2530000, 0.3, 60.4269700, 7.2528400, Level, 60.4269900, 7.2526800, Level } },
             } },

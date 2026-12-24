@@ -8,7 +8,7 @@ namespace Rally.Gameplay
 {
     /// <summary>
     /// The nature sites (World/Nature, owner 2026-12-24): the named waterfalls with their water, ice and sound by the scene's date and
-    /// weather, and their spray on the road and the windscreen. Debug: <c>&amp;nature=0</c> leaves the layer out (frame-time A/B in one build).
+    /// weather, and their spray on the road and the windscreen. Debug: <c>&amp;nature=0</c> leaves the layer out (frame-time A/B in one build), <c>&amp;fall=WATER,ICE</c> (0 … 1 each) holds every fall there.
     /// </summary>
     public sealed partial class GameController
     {
@@ -21,6 +21,12 @@ namespace Rally.Gameplay
             DisposeNature();
             if (("&" + BrowserDom.UrlParams().TrimStart('?') + "&").Contains("&nature=0&")) { RallyLog.Info("nature: off (&nature=0)"); return; }
             nature = new NatureLayer(world.Root, world);
+            foreach (var part in BrowserDom.UrlParams().TrimStart('?').Split('&'))
+            {
+                var v = part.StartsWith("fall=", System.StringComparison.Ordinal) ? part.Substring(5).Split(',') : null;
+                var inv = System.Globalization.CultureInfo.InvariantCulture;
+                if (v != null && v.Length == 2 && float.TryParse(v[0], System.Globalization.NumberStyles.Float, inv, out float water) && float.TryParse(v[1], System.Globalization.NumberStyles.Float, inv, out float ice)) nature.Fixed = new float2(water, ice);
+            }
         }
 
         void UpdateNature(float3 cameraPos, float3 carPos)

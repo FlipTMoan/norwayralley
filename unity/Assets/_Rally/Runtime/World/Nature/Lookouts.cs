@@ -53,8 +53,8 @@ namespace Rally.World
         public Func<Utm33, float> Ground;
         public IRoadQuery Roads;
 
-        public static readonly Color ConcreteC = new Color(0.52f, 0.515f, 0.50f, 0), TimberC = new Color(0.40f, 0.335f, 0.26f, 0), CortenC = new Color(0.29f, 0.135f, 0.065f, 0),
-            SteelC = new Color(0.36f, 0.38f, 0.39f, 0), GlassC = new Color(0.17f, 0.23f, 0.26f, 0), RailC = new Color(0.24f, 0.25f, 0.26f, 0);
+        public static readonly Color ConcreteC = new Color(0.30f, 0.295f, 0.285f, 0), TimberC = new Color(0.23f, 0.18f, 0.13f, 0), CortenC = new Color(0.29f, 0.135f, 0.065f, 0),
+            SteelC = new Color(0.17f, 0.18f, 0.19f, 0), GlassC = new Color(0.055f, 0.08f, 0.095f, 0), RailC = new Color(0.09f, 0.095f, 0.10f, 0);
 
         /// <summary>The steepest a walk falls or climbs (m per m).</summary>
         public const float MaxGrade = 0.12f;
@@ -153,9 +153,19 @@ namespace Rally.World
                         if (mid.y - g < 14f) Mesh.Prism(new float3(f.x, g - 0.6f, f.z), 0.13f, 0.13f, mid.y - g + 0.6f - thick, 6, w.Style == WalkStyle.Concrete ? ConcreteC : rail, 0, false);
                     }
                 }
-                if (over < 4f) Solids.Add(new SightSolid { Shape = PropShape.Box, Pos = new float3(mid.x, mid.y + 0.35f, mid.z), Size = new float3(2 * math.max(ha, hb), 1.5f + math.max(0f, over), len), Yaw = math.atan2(b.x - a.x, b.z - a.z) });
+                if (over < 4f)
+                {
+                    // Solid as it is seen: the deck up to its top (a path flush with the ground is driven over), and each railing.
+                    float yaw = math.atan2(b.x - a.x, b.z - a.z), wide = 2 * math.max(ha, hb);
+                    if (over > 0.15f) Solids.Add(new SightSolid { Shape = PropShape.Box, Pos = new float3(mid.x, mid.y - (over + 0.4f) / 2, mid.z), Size = new float3(wide, over + 0.4f, len), Yaw = yaw });
+                    if (w.Left) RailBox((al + bl) / 2, len, yaw);
+                    if (w.Right) RailBox((ar + br) / 2, len, yaw);
+                    if (w.End && i + 2 == q.Count) RailBox((bl + br) / 2, wide, yaw + math.PI / 2);
+                }
             }
         }
+
+        void RailBox(float3 foot, float length, float yaw) => Solids.Add(new SightSolid { Shape = PropShape.Box, Pos = foot + new float3(0, 0.55f, 0), Size = new float3(0.14f, 1.15f, length), Yaw = yaw });
 
         /// <summary>A level slab between four corners (in plan; clockwise seen from above).</summary>
         void Slab(float3 a, float3 b, float3 c, float3 d, float y, float thick, Color col)
