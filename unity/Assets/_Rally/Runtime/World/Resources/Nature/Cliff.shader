@@ -2,17 +2,21 @@
 // edges off. Vertex colour: r heath and moss, g light in the hollows, a how solid: thinned out with a dither towards the square's edge and
 // on gentle ground, where the terrain is right itself. The colour comes from noise in the mesh's own metres: grey gneiss and granite with
 // rust, dark water stains and joints running down the steep faces, ledges across. Snow lies on what is flat (SnowSeason.hlsl). As Rally/Fall,
-// the depth is pulled towards the camera by _Pull × distance (+ 0.5 m), so the terrain's rounded edge stays behind it. WebGL 2 / WebGPU, target 3.5.
+// the depth is pulled towards the camera by _Pull × distance (+ ~2 m), so the terrain's rounded edge stays behind it. WebGL 2 / WebGPU, target 3.5.
 Shader "Rally/Cliff"
 {
-    Properties { _Pull ("Depth pull per metre", Float) = 0.03 }
+    Properties
+    {
+        _Pull ("Depth pull per metre", Float) = 0.03
+        _ShadowLift ("Shadows looked up this far towards the sun (m)", Float) = 9
+    }
     HLSLINCLUDE
     #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
     #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
     #include "../../Shaders/SnowSeason.hlsl"
     #include "../../Shaders/Foliage.hlsl"
     CBUFFER_START(UnityPerMaterial)
-    float _Pull;
+    float _Pull, _ShadowLift;
     CBUFFER_END
     struct Attributes { float3 positionOS : POSITION; float3 normalOS : NORMAL; float4 color : COLOR; };
     struct Varyings { float4 positionCS : SV_POSITION; float3 positionWS : TEXCOORD0; float3 normalWS : TEXCOORD1; float4 color : TEXCOORD2; float3 local : TEXCOORD3; };
@@ -33,11 +37,16 @@ Shader "Rally/Cliff"
         o.positionCS = TransformWorldToHClip(o.positionWS);
         float3 toCam = _WorldSpaceCameraPos - o.positionWS;
         float dist = max(length(toCam), 0.01);
-        float4 near = TransformWorldToHClip(o.positionWS + toCam / dist * min(_Pull * (17 + dist), dist * 0.3));
+        float4 near = TransformWorldToHClip(o.positionWS + toCam / dist * min(_Pull * (75 + dist), dist * 0.3));
         o.positionCS.z = near.z / near.w * o.positionCS.w;
         return o;
     }
-    void Thin(float a, float4 positionCS) { clip(a - 0.02 - 0.96 * InterleavedGradientNoise(positionCS.xy, 0)); }
+    // Solid where a is 1; between, broken up in patches of some 40 m and a dither.
+    void Thin(float a, float4 positionCS, float3 local)
+    {
+        if (a < 0.995) a = saturate(a * 2.2 - 1.2 * Noise(local.xz * 0.025 + local.y * 0.01));
+        clip(a - 0.02 - 0.96 * InterleavedGradientNoise(positionCS.xy, 0));
+    }
     ENDHLSL
     SubShader
     {
@@ -58,25 +67,29 @@ Shader "Rally/Cliff"
             float Relief(float2 f, float steep, float fine)
             {
                 float broad = Noise(f * float2(0.045, 0.012)), joints = Noise(f * float2(0.21, 0.035) + 7.7), ledges = Noise(f * float2(0.03, 0.16) + 3.1);
-                float h = broad * 0.45 + joints * 0.35 * steep + ledges * 0.35;
-                if (fine > 0.01) h += fine * (Noise(f * float2(1.1, 0.35)) * 0.16 + Noise(f * 2.9) * 0.07);
+                float h = broad * 0.45 + joints * 0.35 * steep + ledges * 0.24;
+                if (fine > 0.01) h += fine * ((Noise(f * float2(1.1, 0.35)) - 0.5) * 0.22 + (Noise(f * 2.9) - 0.5) * 0.12 + (Noise(f * 9.7) - 0.5) * 0.10);
                 return h;
             }
             half4 Frag(Varyings i) : SV_Target
             {
-                Thin(i.color.a, i.positionCS);
+                Thin(i.color.a, i.positionCS, i.local);
                 float3 n = normalize(i.normalWS), p = i.local;
-                float dist = distance(i.positionWS, _WorldSpaceCameraPos), steep = smoothstep(0.75, 0.35, n.y), fine = saturate(1.2 - dist / 250);
+                float dist = distance(i.positionWS, _WorldSpaceCameraPos), steep = smoothstep(0.75, 0.35, n.y), fine = saturate(1.2 - dist / 250), calm = saturate(dist / 1800);
                 // Coordinates on the face: along the slope's contour and up it; on flat rock x and z.
                 float2 along = normalize(float2(-n.z, n.x) + float2(1e-4, 0));
                 along = floor(along * 2 + 0.5) / 2;   // eight directions: the pattern does not swim over a round face
                 float2 f = lerp(p.xz, float2(dot(p.xz, along), p.y), step(0.5, steep));
-                float h = Relief(f, steep, fine), e = lerp(2.5, 0.35, fine);
+                f += (float2(Noise(f * 0.017 + 5.1), Noise(f * 0.023 + 27.9)) - 0.5) * float2(34, 26) * (1 - 0.7 * fine);   // joints and ledges wander: no plaid
+                float h = Relief(f, steep, fine), e = lerp(2.5, 0.12, fine);
                 float hx = Relief(f + float2(e, 0), steep, fine) - h, hy = Relief(f + float2(0, e), steep, fine) - h;
                 float3 t = normalize(float3(-n.z, 0, n.x) + float3(1e-4, 0, 0)), b = cross(t, n);
-                float bump = lerp(5.0, 1.1, fine);
+                float bump = lerp(lerp(5.0, 2.0, calm), 0.45, fine);
+                float grain = fine > 0.01 ? clamp((h - Relief(f, steep, 0)) * 1.6, -0.2, 0.2) : 0;
+                h -= grain / 1.6;
+                h = lerp(h, 0.55 + (h - 0.55) * 0.45, calm);   // far away the joints are finer than the screen's points
                 float3 nb = normalize(n - (t * hx + (b.y > 0 ? b : -b) * hy) * bump / e);
-                float3 rock = lerp(float3(0.135, 0.132, 0.128), float3(0.33, 0.315, 0.29), smoothstep(0.30, 0.95, h));
+                float3 rock = lerp(float3(0.115, 0.115, 0.112), float3(0.285, 0.275, 0.255), smoothstep(0.30, 0.95, h)) * (1 + 0.22 * i.color.b) * (1 + grain);
                 float rust = smoothstep(0.55, 0.85, Noise(f * float2(0.07, 0.015) + 21.3)) * steep;
                 rock = lerp(rock, rock * float3(1.25, 0.98, 0.74), rust * 0.7);
                 float stain = smoothstep(0.62, 0.9, Noise(f * float2(0.33, 0.012) + 51.7)) * steep;
@@ -84,10 +97,13 @@ Shader "Rally/Cliff"
                 float3 heath = lerp(float3(0.085, 0.105, 0.040), float3(0.150, 0.115, 0.060), 0.65 * RallyLeafless(i.positionWS.y) + 0.35 * Noise(p.xz * 0.06));
                 float moss = i.color.r * smoothstep(0.30, 0.55, Noise(p.xz * 0.11) + 0.35 * i.color.r);
                 float3 albedo = lerp(rock, heath, moss * 0.9);
+                // Grass and birches hold on to the ledges and gullies of a high wall.
+                float ledge = steep * smoothstep(0.56, 0.80, Noise(f * float2(0.018, 0.055) + 91.1)) * saturate(1 - i.positionWS.y / 1100) * (1 - i.color.b);
+                albedo = lerp(albedo, heath * 0.8, ledge * 0.75);
                 float snow = RallySnowCover(i.positionWS.y) * smoothstep(0.50, 0.72, n.y + (h - 0.6) * 0.55);
                 albedo = lerp(albedo, float3(0.80, 0.83, 0.88), snow);
                 nb = normalize(lerp(nb, n, max(snow, moss) * 0.7));
-                Light light = GetMainLight(TransformWorldToShadowCoord(i.positionWS));
+                Light light = GetMainLight(TransformWorldToShadowCoord(i.positionWS + (GetMainLight().direction + n * 0.4) * _ShadowLift));   // (the terrain's rounded edge stands over the rock in places and would blot it)
                 float3 color = albedo * (light.color * saturate(dot(nb, light.direction)) * light.shadowAttenuation + SampleSH(nb) * (0.45 + 0.55 * i.color.g));
                 color = MixFog(color, ComputeFogFactor(TransformWorldToHClip(i.positionWS).z));
                 color = RallyHeightFog(color, i.positionWS);
@@ -128,7 +144,7 @@ Shader "Rally/Cliff"
             #pragma target 3.5
             #pragma vertex Vert
             #pragma fragment DepthFrag
-            half4 DepthFrag(Varyings i) : SV_Target { Thin(i.color.a, i.positionCS); return 0; }
+            half4 DepthFrag(Varyings i) : SV_Target { Thin(i.color.a, i.positionCS, i.local); return 0; }
             ENDHLSL
         }
         Pass
@@ -140,7 +156,7 @@ Shader "Rally/Cliff"
             #pragma target 3.5
             #pragma vertex Vert
             #pragma fragment DepthNormalsFrag
-            half4 DepthNormalsFrag(Varyings i) : SV_Target { Thin(i.color.a, i.positionCS); return half4(normalize(i.normalWS), 0); }
+            half4 DepthNormalsFrag(Varyings i) : SV_Target { Thin(i.color.a, i.positionCS, i.local); return half4(normalize(i.normalWS), 0); }
             ENDHLSL
         }
     }

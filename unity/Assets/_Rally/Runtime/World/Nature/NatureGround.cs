@@ -35,13 +35,16 @@ namespace Rally.World
 
         static float[] Unpack(byte[] b, int n)
         {
-            using var z = new BufferedStream(new DeflateStream(new MemoryStream(b), CompressionMode.Decompress), 8192);
+            var raws = new MemoryStream(n * n * 2);
+            using (var z = new DeflateStream(new MemoryStream(b), CompressionMode.Decompress)) z.CopyTo(raws);
+            var d = raws.GetBuffer();
+            int at = 0;
             var v = new int[n * n];
             var h = new float[n * n];
             for (int k = 0; k < v.Length; k++)
             {
                 int raw = 0, shift = 0, x;
-                do { x = z.ReadByte(); if (x < 0) throw new EndOfStreamException("Nature/Ground"); raw |= (x & 127) << shift; shift += 7; } while (x > 127);
+                do { x = d[at++]; raw |= (x & 127) << shift; shift += 7; } while (x > 127);
                 int row = k / n, col = k % n;
                 int left = col > 0 ? v[k - 1] : 0, down = row > 0 ? v[k - n] : 0, dl = col > 0 && row > 0 ? v[k - n - 1] : 0;
                 v[k] = ((raw >> 1) ^ -(raw & 1)) + left + down - dl;
@@ -64,6 +67,15 @@ namespace Rally.World
             int c = math.min((int)fx, N - 2), r = math.min((int)fy, N - 2);
             float u = (float)(fx - c), v = (float)(fy - r);
             return math.lerp(math.lerp(H[r * N + c], H[r * N + c + 1], u), math.lerp(H[(r + 1) * N + c], H[(r + 1) * N + c + 1], u), v);
+        }
+
+        /// <summary>The square with every second sample (phones: a quarter of the work).</summary>
+        public NatureGround Halved()
+        {
+            int n = (N + 1) / 2;
+            var o = new NatureGround { Name = Name, E0 = E0, N0 = N0, Cell = Cell * 2, N = n, H = new float[n * n] };
+            for (int r = 0; r < n; r++) for (int c = 0; c < n; c++) o.H[r * n + c] = H[r * 2 * N + c * 2];
+            return o;
         }
 
         /// <summary>The squares of a Ground.bytes file (the format: bake_nature.py write_ground); empty if it is not one.</summary>

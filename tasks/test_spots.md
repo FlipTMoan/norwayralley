@@ -141,3 +141,13 @@ Examples of a class, mountain birch valleys near the tree line. Survey: `-previe
 |---|---|---|---|---|---|
 | 61.63435, 10.05274 | Venabygd / Ringebufjellet, 942 m | "Too few trees": map crown 0.61 beyond 260 m from the road, drawn 0.05 of the ground | Trees per cell from the map's crown cover and the stand's height (`ForestCover`), the tile's budget filled from the road outward | `ForestEdgeTests.AWoodCoversTheGroundTheMapSays`, `TheBudgetFillsFromTheRoadOutwardWithoutAStep` | fixed in scenery step 1; bare ground round the cabins is outside the forest map (step 2) |
 | 62.35137, 9.63204 | Drivdalen, E6 | "Too few trees as well": map crown 0.55, drawn 0.06; valley sides over 32° and woods above the latitude's tree line had none | Forest class up to 48°, small mountain birches wherever the map has a wood with a height | `ForestEdgeTests.ScrubAtTheTreeLine…` | fixed in scenery step 1 |
+
+## Nature sites (2026-12-24)
+
+Look checks: `PreviewShots.Run -previewLive -previewViews NAME` (`Editor/PreviewNature.cs`); the log line "lookout solids N, on roads 0" must hold.
+
+| Lat, lon | Place | What was wrong | General rule | Guarded by | Status |
+|---|---|---|---|---|---|
+| 59.94785, 6.58402 (camera 59.94815, 6.58392 at 199 m a.s.l.) | Låtefossen, Rv13 | Drawn as nothing (not in the poi data); calm green river surface up the fall | A named fall has its own bed: no calm water, ribbon or trees in it; water fills the bed, does not climb its walls | `NatureTests`; view LÅTEFOSSEN | fixed |
+| 58.98757, 6.18871 | Preikestolen | The edge was a rounded slope; first try: black blots where the terrain's coarse shadow fell on the new rock | Drawn cliffs look up their shadow some metres towards the sun, and give their depth nearer than they are | view PREIKESTOLEN | fixed |
+| 62.08988, 7.22280 | Flydalsjuvet | A walk dived over the edge where one map point lay outside it | A walk falls at most 12 % (`LookoutBuild.MaxGrade`) | view FLYDALSJUVET | fixed |

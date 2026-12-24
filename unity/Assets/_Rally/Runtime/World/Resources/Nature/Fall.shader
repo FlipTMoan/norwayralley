@@ -109,7 +109,8 @@ Shader "Rally/Fall"
                     float reach = lerp(0.35, 1.0, sqrt(flow));
                     float side = 1 - smoothstep(reach * 0.55, reach, edge + (s - 0.5) * 0.35);
                     float body = smoothstep(0.62 - 0.62 * flow, 0.95 - 0.55 * flow, s + 0.12 * white);
-                    float water = side * lerp(0.55, saturate(0.25 + body), white);
+                    float thread = saturate(0.45 + 0.9 * Noise(float2(q.x * 0.35, q.y * 0.375) + 57.1, PERIOD * 0.75) + 0.5 * (s - 0.5));   // seen from afar: denser and thinner pulses falling
+                    float water = side * lerp(0.55, saturate(0.25 + body) * lerp(1, thread, i.color.g * 0.8), white);
                     // Relief: lit from the left where the streak rises, clumps of foam between bluish hollows.
                     float s2 = Noise((q + float2(0.35, 0.12)) * float2(0.55, 1), PERIOD * 2) * 0.55 + Noise((q + float2(0.35, 0.12)) * float2(1.7, 2) + 3.7, PERIOD * 4) * 0.45;
                     float clump = Noise(q * float2(0.21, 0.5) + 17.3, PERIOD);
@@ -132,7 +133,7 @@ Shader "Rally/Fall"
                 else if (i.uv.z < 1.5)
                 {
                     float2 c = i.uv.xy * 2 - 1;
-                    float r = dot(c, c), nn = Noise(i.uv.xy * 3.1 + float2(i.uv.w * 57, -t * 0.5), PERIOD) * 0.6 + Noise(i.uv.xy * 7.3 + float2(i.uv.w * 23, -t), PERIOD) * 0.4;
+                    float r = dot(c, c), nn = Noise(i.uv.xy * 3.1 + float2(i.uv.w * 57, -t * 0.5), PERIOD * 0.5) * 0.6 + Noise(i.uv.xy * 7.3 + float2(i.uv.w * 23, -t), PERIOD) * 0.4;
                     a = saturate(1 - r) * saturate(0.15 + 1.25 * nn - 0.35 * r) * i.color.a * 0.60;
                     a *= smoothstep(0.05, 0.9, flow) * (1 - 0.85 * ice) * smoothstep(0.8, 6, dist);
                     float3 dir = normalize(i.positionWS - _WorldSpaceCameraPos);

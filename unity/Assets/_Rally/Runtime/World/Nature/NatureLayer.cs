@@ -46,7 +46,9 @@ namespace Rally.World
         sealed class Rock
         {
             public RockSpec Spec;
-            public NatureGround Ground;
+            public NatureGround Ground, Drawn;
+            public float[] Errors;
+            public double ErrorsMs;
             public GameObject Go;
             public Mesh Cliff, Shape;
             public int Vertices, Triangles;
@@ -99,7 +101,7 @@ namespace Rally.World
             {
                 cliff = new Material(s) { name = "Cliffs" };
                 near = new Material(s) { name = "Cliff shapes" };
-                near.SetFloat("_Pull", 0.012f);
+                near.SetFloat("_Pull", 0.012f); near.SetFloat("_ShadowLift", 0.5f);
             }
             var sightShader = Resources.Load<Shader>("Sights/Sights");
             if (sightShader != null && sightShader.isSupported) sight = new Material(sightShader) { name = "Lookouts" };
@@ -159,7 +161,19 @@ namespace Rally.World
             {
                 double d = math.distance(k.Ground.Centre, c);
                 if (k.Go != null && d > RockRange + Drop) Release(k);
-                else if (k.Go == null && d < RockRange && WorkBudget.Left) { Build(k); break; }
+                else if (k.Go == null && d < RockRange && WorkBudget.Left)
+                {
+                    // Two steps, a frame each: the network's errors, then the mesh.
+                    if (k.Errors == null)
+                    {
+                        k.Drawn = Detail < 0.6f ? k.Ground.Halved() : k.Ground;
+                        long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
+                        k.Errors = CliffMesh.Errors(k.Drawn.H, k.Drawn.N);
+                        k.ErrorsMs = Ms(t0);
+                    }
+                    else Build(k);
+                    break;
+                }
             }
         }
 
@@ -282,7 +296,8 @@ namespace Rally.World
             k.Go.transform.SetParent(parent, false);
             k.Go.transform.position = FloatingOrigin.ToWorld(new Utm33(o.x, o.y), 0);
             rockMesh.Clear();
-            rockMesh.Ground(k.Ground, o, k.Spec.Error / math.clamp(Detail, 0.4f, 1f));
+            rockMesh.Ground(k.Drawn, o, k.Spec.Error / math.clamp(Detail, 0.4f, 1f), k.Errors);
+            k.Errors = null; k.Drawn = null;
             k.Vertices = rockMesh.Vertices; k.Triangles = rockMesh.Triangles;
             k.Cliff = rockMesh.Finish("Cliffs " + k.Spec.Name);
             Part("cliffs", k.Cliff, cliff, ShadowCastingMode.Off);
@@ -296,7 +311,7 @@ namespace Rally.World
             }
             rockMesh.Clear();
             FrameProbe.Stop(".nature.rock", t0);
-            RallyLog.Info(FormattableString.Invariant($"nature: {k.Spec.Name}: cliffs {k.Vertices} vertices, {k.Triangles} triangles, {Ms(t1):0.0} ms"));
+            RallyLog.Info(FormattableString.Invariant($"nature: {k.Spec.Name}: cliffs {k.Vertices} vertices, {k.Triangles} triangles, {k.ErrorsMs:0.0} + {Ms(t1):0.0} ms"));
 
             void Part(string name, Mesh m, Material mat, ShadowCastingMode shadows)
             {

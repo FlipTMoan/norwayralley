@@ -27,7 +27,7 @@ namespace Rally.World
             // The pulpit: a flat square sheer to the south and the east, the higher rock behind it in the terrain. Frame: E −5470, N 6572080.
             new RockSpec { Name = "Preikestolen", Error = 2f, Shapes = (m, g) => m.Pulpit(new[] { new float2(-22, -72), new float2(10, -76), new float2(35, -14), new float2(31, 10), new float2(4, 20), new float2(-20, 10) }, 604.6f, 405f) },
             // The tongue points north-west out over the lake, 14 m out of the edge at 1180 m. Frame: E 42700, N 6694820.
-            new RockSpec { Name = "Trolltunga", Error = 2f, Shapes = (m, g) => m.Tongue(new float3(12, 1181.2f, -8), new float2(-0.77f, 0.64f), 15f, 9f, 5.5f) },
+            new RockSpec { Name = "Trolltunga", Error = 2f, Shapes = (m, g) => m.Tongue(new float3(12, 1181.2f, -8), new float2(-0.77f, 0.64f), 16f, 10f, 8f) },
             // Two walls 2.3 m apart and the boulder between them, over the drop to the fjord (north-west). Frame: E 18290, N 6574300.
             new RockSpec { Name = "Kjerag", Error = 2f, Shapes = Kjeragbolten },
             // The pinnacles of Trolltindane between Trollryggen and Store Trolltind (Brudefølget), which 10 m heights level out.
@@ -70,9 +70,9 @@ namespace Rally.World
             float2 d = BoltDir, s = new float2(d.y, -d.x);
             float2 P(float along, float across) => BoltAt + d * along + s * across;
             // The walls reach from the ledges on the plateau's side to where the cleft opens over the fjord; worn at the top.
-            m.Pulpit(new[] { P(-6, -CleftHalf - 8), P(-7, -CleftHalf), P(5.5f, -CleftHalf), P(7, -CleftHalf - 6) }, BoltTop + 2.2f, BoltTop - 70, 0.35f, 1.6f);
-            m.Pulpit(new[] { P(-7, CleftHalf), P(-6, CleftHalf + 9), P(6, CleftHalf + 8), P(6.5f, CleftHalf) }, BoltTop + 3.4f, BoltTop - 70, 0.35f, 1.8f);
-            m.Boulder(new float3(BoltAt.x, BoltTop - 1.35f, BoltAt.y), new float3(1.3f, 1.4f, 1.5f), math.atan2(d.x, d.y));
+            m.Pulpit(new[] { P(-6, -CleftHalf - 8), P(-7, -CleftHalf), P(5.5f, -CleftHalf), P(7, -CleftHalf - 6) }, BoltTop + 2.2f, BoltTop - 70, 0.7f, 2.2f);
+            m.Pulpit(new[] { P(-7, CleftHalf), P(-6, CleftHalf + 9), P(6, CleftHalf + 8), P(6.5f, CleftHalf) }, BoltTop + 3.4f, BoltTop - 70, 0.7f, 2.6f);
+            m.Boulder(new float3(BoltAt.x, BoltTop - 1.35f, BoltAt.y), new float3(1.35f, 1.45f, 1.6f), math.atan2(d.x, d.y), 0.3f);
         }
     }
 }

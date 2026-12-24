@@ -10,7 +10,7 @@ namespace Rally.World
     /// <summary>
     /// Rock for Rally/Cliff at the sharp cliffs: a <see cref="NatureGround"/> square as triangles no further than a given error from its heights (a
     /// right-triangulated irregular network: large ones on the plateau, small ones along the edges), and the shapes no height map holds
-    /// (<see cref="Pulpit"/>, <see cref="Tongue"/>, <see cref="Boulder"/>). Vertex colour: r heath and moss (0 bare rock), g light in the hollows, a how
+    /// (<see cref="Pulpit"/>, <see cref="Tongue"/>, <see cref="Boulder"/>). Vertex colour: r heath and moss (0 bare rock), g light in the hollows, b 1 on the built shapes (paler rock), a how
     /// solid (the shader thins the square out with a dither towards its edge and on gentle ground, where the terrain itself is right).
     /// </summary>
     public sealed class CliffMesh
@@ -24,6 +24,9 @@ namespace Rally.World
         public IReadOnlyList<Vector3> Normals => nrm;
         public IReadOnlyList<int> Indices => idx;
         public void Clear() { pos.Clear(); nrm.Clear(); col.Clear(); idx.Clear(); }
+
+        /// <summary>The drawn rock thins out over this far (m) from the square's edge.</summary>
+        public const float FadeM = 190f;
 
         /// <summary>The errors of the network: for each sample the largest height error of leaving it (and all under it) out.</summary>
         public static float[] Errors(float[] h, int size)
@@ -55,11 +58,11 @@ namespace Rally.World
             return e;
         }
 
-        /// <summary>The square <paramref name="g"/> in the frame of <paramref name="origin"/>, at most <paramref name="maxError"/> m off its heights.</summary>
-        public void Ground(NatureGround g, double2 origin, float maxError)
+        /// <summary>The square <paramref name="g"/> in the frame of <paramref name="origin"/>, at most <paramref name="maxError"/> m off its heights (<paramref name="errors"/>: <see cref="Errors"/> worked out before).</summary>
+        public void Ground(NatureGround g, double2 origin, float maxError, float[] errors = null)
         {
             int size = g.N, tile = size - 1;
-            var e = Errors(g.H, size);
+            var e = errors ?? Errors(g.H, size);
             var at = new int[size * size];   // vertex + 1
             var off = (float2)(new double2(g.E0, g.N0) - origin);
             float H(int x, int y) => g.H[math.clamp(y, 0, tile) * size + math.clamp(x, 0, tile)];
@@ -77,7 +80,7 @@ namespace Rally.World
                         steep = math.max(steep, math.abs(H(x + i + 1, y + j) - H(x + i, y + j)) + math.abs(H(x + i, y + j + 1) - H(x + i, y + j)));
                     }
                 float slope = math.length(d), edge = math.min(math.min(x, y), math.min(tile - x, tile - y)) * g.Cell;
-                float solid = math.smoothstep(0.75f, 1.25f, steep / g.Cell) * math.smoothstep(0f, NatureGround.Blend, edge);
+                float solid = math.smoothstep(0.75f, 1.25f, steep / g.Cell) * math.smoothstep(0f, FadeM, edge);
                 float moss = 1f - math.smoothstep(0.45f, 1.0f, slope);
                 float light = math.saturate(0.8f - (mean - H(x, y)) / (g.Cell * 3f));
                 pos.Add(new Vector3(off.x + x * g.Cell, H(x, y), off.y + y * g.Cell));
@@ -144,7 +147,7 @@ namespace Rally.World
             if (math.lengthsq(n) < 1e-8f) return;
             n = math.normalize(n);
             if (math.dot(n, (a + b + c) / 3f - inside) < 0f) { (b, c) = (c, b); n = -n; }
-            var k = new Color32(B(moss * math.smoothstep(0.75f, 0.95f, n.y)), 215, 0, 255);
+            var k = new Color32(B(moss * math.smoothstep(0.75f, 0.95f, n.y)), 225, 255, 255);
             foreach (var v in new[] { a, b, c }) { idx.Add(pos.Count); pos.Add(v); nrm.Add(n); col.Add(k); }
         }
 
@@ -156,7 +159,7 @@ namespace Rally.World
             for (int i = 0; i < outline.Length; i++)
             {
                 float2 a = outline[i], b = outline[(i + 1) % outline.Length];
-                int n = math.max(1, (int)math.round(math.distance(a, b) / 4f));
+                int n = math.max(1, (int)math.round(math.distance(a, b) / (worn > 0f ? 1.8f : 4f)));
                 for (int k = 0; k < n; k++) ring.Add(math.lerp(a, b, k / (float)n));
             }
             var rings = new List<float3[]>();
@@ -223,7 +226,7 @@ namespace Rally.World
         {
             float sn = math.sin(yaw), cs = math.cos(yaw);
             var rings = new List<float3[]>();
-            const int n = 8, m = 12;
+            const int n = 10, m = 16;
             for (int k = 0; k < n; k++)
             {
                 float v = math.lerp(-1f, 1f, k / (float)(n - 1)), y = v > 0 ? 0.92f * v : v;
