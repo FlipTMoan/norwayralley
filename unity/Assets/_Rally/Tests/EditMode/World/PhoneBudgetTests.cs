@@ -35,6 +35,34 @@ namespace Rally.Tests.World
             Assert.Less(phoneD * 2, fullD, $"driving: phone {phoneD} vs full {fullD}");
         }
 
+        /// <summary>The most tiles of either kind alive at once on a winding 40 km stage driven at 180 km/h.</summary>
+        static (int coarse, int fine) MostAlive(float budget)
+        {
+            var s = new TileScheduler { Budget = budget };
+            s.SetHorizon(7000f);
+            int coarse = 0, fine = 0, mostC = 0, mostF = 0;
+            s.Created += k => { if (k.Kind == TileKind.Coarse) mostC = math.max(mostC, ++coarse); else mostF = math.max(mostF, ++fine); };
+            s.Disposed += k => { if (k.Kind == TileKind.Coarse) coarse--; else fine--; };
+            var line = new List<Utm33>(); double a = 0.3; var at = new Utm33(0, 0);
+            for (int i = 0; i < 1000; i++) { line.Add(at); a += 0.25 * math.sin(i * 0.037) + 0.1 * math.sin(i * 0.21); at = new Utm33(at.E + 40 * math.cos(a), at.N + 40 * math.sin(a)); }
+            for (int i = 0; i + 1 < line.Count; i++)
+            {
+                if (i % 5 == 0) s.SetPrefetchPath(line.GetRange(i, math.min(150, line.Count - i)));   // 6 km ahead, renewed every 200 m
+                s.Update(line[i], (line[i + 1].Minus(line[i])) * (50.0 / 40), null);
+                while (s.TryDequeue(out var k)) s.MarkReady(k);
+            }
+            return (mostC, mostF);
+        }
+
+        [TestCase(GameController.NearScale)]
+        [TestCase(GameController.SmallWorldScale)]
+        public void TheRingsFitTheSmallerTextureArrays(float budget)
+        {
+            var (coarse, fine) = MostAlive(budget);
+            Assert.LessOrEqual(coarse, GameController.NearCoarseSlices, "coarse tiles alive at once");
+            Assert.LessOrEqual(fine, GameController.NearFineSlices, "fine tiles alive at once");
+        }
+
         [Test]
         public void DetailRangeChoice()
         {

@@ -360,7 +360,7 @@ namespace Rally.Gameplay
         void CreateWorld()
         {
             long tc = FrameProbe.Start();
-            world = new TileWorld(CarveShader, Style);
+            world = nearDetail ? new TileWorld(CarveShader, Style, NearCoarseSlices, NearFineSlices) : new TileWorld(CarveShader, Style);
             WireFineGround();   // GameController.FineGround.cs
             FrameProbe.Stop(".cw.tileworld", tc); tc = FrameProbe.Start();
             roads = new RoadGraph { Shown = k => roadsShown.Contains(k) };

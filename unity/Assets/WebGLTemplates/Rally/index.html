@@ -180,8 +180,10 @@
       ['instantiate', 'instantiateStreaming', 'compile', 'compileStreaming'].forEach(function (k) {
         var f = W[k]; if (!f) return;
         W[k] = function () {
-          var t = Date.now(); D.step('wasm ' + k);
+          var t = Date.now(), bytes = arguments[0]; D.step('wasm ' + k);
           return f.apply(W, arguments).then(function (r) {
+            // The unpacked wasm (~50 MB) stays named by Unity's module for ever: its buffer is given back now that the engine has its own copy.
+            try { if (k === 'instantiate' && bytes && bytes.buffer && bytes.byteLength > 1e6) structuredClone(bytes.buffer, { transfer: [bytes.buffer] }); } catch (e) {}
             add('·', 'wasm ' + k + ' done in ' + ((Date.now() - t) / 1000).toFixed(1) + ' s');
             var ex = r && (r.instance || r).exports; if (ex) for (var n in ex) if (ex[n] instanceof OrigMem) { watchMemory(ex[n]); add('MEM', 'game heap ' + heapText()); }
             save(); return r;

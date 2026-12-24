@@ -623,26 +623,23 @@ namespace Rally.Roads
                 }
             if (nv == 0 || tarmac.N + gravel.N == 0) { result.Value = null; yield break; }
             if (Over()) { scratchVerts = verts; yield return true; verts = scratchVerts; }
-            var data = Mesh.AllocateWritableMeshData(1);
-            var md = data[0];
-            md.SetVertexBufferParams(nv,
+            // Straight into the mesh: a writable mesh data first was a second copy of the tile's ~23 MB in the wasm heap, which keeps its peak.
+            var mesh = new Mesh { name = "RoadRibbon" };
+            mesh.SetVertexBufferParams(nv,
                 new VertexAttributeDescriptor(VertexAttribute.Position, VertexAttributeFormat.Float32, 3),
                 new VertexAttributeDescriptor(VertexAttribute.Normal, VertexAttributeFormat.Float32, 3),
                 new VertexAttributeDescriptor(VertexAttribute.TexCoord0, VertexAttributeFormat.Float32, 2),
                 new VertexAttributeDescriptor(VertexAttribute.TexCoord1, VertexAttributeFormat.Float32, 2),
                 new VertexAttributeDescriptor(VertexAttribute.TexCoord2, VertexAttributeFormat.Float32, 2),
                 new VertexAttributeDescriptor(VertexAttribute.TexCoord3, VertexAttributeFormat.Float32, 2));
-            NativeArray<Vertex>.Copy(verts, 0, md.GetVertexData<Vertex>(), 0, nv);
-            md.SetIndexBufferParams(tarmac.N + gravel.N, IndexFormat.UInt32);
-            var ib = md.GetIndexData<uint>();
-            // NativeArray.Copy rejects a destination index at the end even for no elements: a tile with only one material.
-            if (tarmac.N > 0) NativeArray<uint>.Copy(tarmac.A, 0, ib, 0, tarmac.N);
-            if (gravel.N > 0) NativeArray<uint>.Copy(gravel.A, 0, ib, tarmac.N, gravel.N);
-            md.subMeshCount = 2;
-            md.SetSubMesh(0, new SubMeshDescriptor(0, tarmac.N), MeshUpdateFlags.DontRecalculateBounds);
-            md.SetSubMesh(1, new SubMeshDescriptor(tarmac.N, gravel.N), MeshUpdateFlags.DontRecalculateBounds);
-            var mesh = new Mesh { name = "RoadRibbon" };
-            Mesh.ApplyAndDisposeWritableMeshData(data, mesh);
+            const MeshUpdateFlags quiet = MeshUpdateFlags.DontRecalculateBounds | MeshUpdateFlags.DontValidateIndices;
+            mesh.SetVertexBufferData(verts, 0, 0, nv, 0, quiet);
+            mesh.SetIndexBufferParams(tarmac.N + gravel.N, IndexFormat.UInt32);
+            if (tarmac.N > 0) mesh.SetIndexBufferData(tarmac.A, 0, 0, tarmac.N, quiet);
+            if (gravel.N > 0) mesh.SetIndexBufferData(gravel.A, 0, tarmac.N, gravel.N, quiet);
+            mesh.subMeshCount = 2;
+            mesh.SetSubMesh(0, new SubMeshDescriptor(0, tarmac.N), quiet);
+            mesh.SetSubMesh(1, new SubMeshDescriptor(tarmac.N, gravel.N), quiet);
             mesh.RecalculateNormals();
             if (flat.Count > 0)
             {

@@ -20,6 +20,10 @@ namespace Rally.Gameplay
     public sealed partial class GameController
     {
         public const float NearScale = 0.15f;
+        /// <summary>A world made in NEAR has texture arrays for this many coarse and fine tiles (TileWorld: 96 and 32, 54 MB of GPU memory more).</summary>
+        public const int NearCoarseSlices = 48, NearFineSlices = 16;
+        /// <summary>FULL chosen in SETTINGS in a world made in NEAR: the rings its arrays hold; the whole range at the next start.</summary>
+        public const float SmallWorldScale = 0.5f;
         /// <summary>NEAR: coarse tiles per road region side (RoadNetwork.RegionTiles).</summary>
         public const int NearRegionTiles = 1;
         /// <summary>NEAR: managed MB the streaming may allocate per frame (WorkBudget.FrameAllocBytes).</summary>
@@ -71,7 +75,7 @@ namespace Rally.Gameplay
 
         void ApplyPhoneBudget()
         {
-            if (world != null) world.Scheduler.Budget = nearDetail ? NearScale : 1f;
+            if (world != null) world.Scheduler.Budget = nearDetail ? NearScale : world.CoarseAtlas.Slices < TileWorld.CoarseSlices ? SmallWorldScale : 1f;
             if (roads != null) roads.KeepIdle = nearDetail ? 0 : RoadGraph.KeepNetworks;
             if (signs != null) { signs.RadiusScale = nearDetail ? SignScale : 1; signs.ChunkRadius = nearDetail ? SignChunkRadius : 0; }
             if (scenery != null) scenery.PhoneBudget = nearDetail;   // fewer headstones (Cemeteries.DrawBudget)
@@ -93,7 +97,8 @@ namespace Rally.Gameplay
             signs?.DropAll();
             ApplyPhoneBudget();
             RallyLog.Info($"detail range: {(nearDetail ? "NEAR" : "FULL")} (settings)");
-            Say(nearDetail ? "DETAIL RANGE: NEAR - ROADS, HOUSES AND SIGNS WITHIN ABOUT 1 KM" : "DETAIL RANGE: FULL - LOADING THE WORLD OUT TO THE HORIZON", 4f);
+            Say(nearDetail ? "DETAIL RANGE: NEAR - ROADS, HOUSES AND SIGNS WITHIN ABOUT 1 KM" : world != null && world.CoarseAtlas.Slices < TileWorld.CoarseSlices
+                ? "DETAIL RANGE: FULL - HALF THE WAY TO THE HORIZON NOW, ALL OF IT FROM THE NEXT START" : "DETAIL RANGE: FULL - LOADING THE WORLD OUT TO THE HORIZON", 4f);
         }
 
         string DetailNote() => nearDetail

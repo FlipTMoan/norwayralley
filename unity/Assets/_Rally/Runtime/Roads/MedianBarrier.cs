@@ -103,9 +103,12 @@ namespace Rally.Roads
         {
             var result = new List<List<(double2, float)>>();
             double minCos = math.cos(math.radians(RoadNetwork.PairMaxTurnDeg));
-            foreach (var L in lines)
+            Lookup near = null;   // made at the first motorway
+            for (int li = 0; li < lines.Count; li++)
             {
+                var L = lines[li];
                 if (L.Oneway == 0 || L.Roundabout || L.Samples == null || L.Samples.Count < 2 || !BarrierRoad(L.Tags)) continue;
+                near ??= new Lookup(lines);
                 var pts = new List<double2>(L.Samples.Count); foreach (var q in L.Samples) pts.Add(q.P);
                 List<(double2, float)> chain = null;
                 for (int i = 0; i < pts.Count; i++)
@@ -113,25 +116,23 @@ namespace Rally.Roads
                     var q = L.Samples[i];
                     var dir = RoadNetwork.TrafficDir(pts, i, L.Oneway);
                     RoadPolyline best = null; double bestD = double.PositiveInfinity; double2 foot = default; float footY = 0; bool footLayered = false;
-                    foreach (var M in lines)
+                    foreach (var (mi, k) in near.Pair.At(q.P))   // a carriageway farther than PairMaxGap is no pair anyway
                     {
-                        if (M == L || M.Id == L.Id || M.Oneway == 0 || M.Samples == null || !RoadNetwork.PairedWays(L.Tags, M.Tags)) continue;
-                        for (int k = 0; k + 1 < M.Samples.Count; k++)
-                        {
-                            var a = M.Samples[k]; var b = M.Samples[k + 1]; var ab = b.P - a.P;
-                            double l2 = math.lengthsq(ab); if (l2 < 1e-9) continue;
-                            if (math.dot(dir, ab / math.sqrt(l2) * M.Oneway) > -minCos) continue;
-                            double tRaw = math.dot(q.P - a.P, ab) / l2;
-                            if (tRaw < -0.01 || tRaw > 1.01) continue;
-                            double t = math.saturate(tRaw); var c = a.P + ab * t; double d = math.distance(c, q.P);
-                            if (d < bestD) { bestD = d; best = M; foot = c; footY = math.lerp(a.RoadY, b.RoadY, (float)t); footLayered = a.Bridge || b.Bridge || a.Tunnel || b.Tunnel; }
-                        }
+                        var M = lines[mi];
+                        if (mi == li || M.Id == L.Id || !near.Paired(li, mi)) continue;
+                        var a = M.Samples[k]; var b = M.Samples[k + 1]; var ab = b.P - a.P;
+                        double l2 = math.lengthsq(ab); if (l2 < 1e-9) continue;
+                        if (math.dot(dir, ab / math.sqrt(l2) * M.Oneway) > -minCos) continue;
+                        double tRaw = math.dot(q.P - a.P, ab) / l2;
+                        if (tRaw < -0.01 || tRaw > 1.01) continue;
+                        double t = math.saturate(tRaw); var c = a.P + ab * t; double d = math.distance(c, q.P);
+                        if (d < bestD) { bestD = d; best = M; foot = c; footY = math.lerp(a.RoadY, b.RoadY, (float)t); footLayered = a.Bridge || b.Bridge || a.Tunnel || b.Tunnel; }
                     }
                     bool ok = best != null && bestD <= RoadNetwork.PairMaxGap && L.Id < best.Id   // one barrier per pair: the lower way id draws it
                         && !q.Bridge && !q.Tunnel && !footLayered
                         && bestD - L.Lanes.Half - best.Lanes.Half >= 2 * MinClear;
                     var mid = (q.P + foot) / 2;
-                    if (ok && OtherRoadNear(lines, L, best, mid)) ok = false;
+                    if (ok && OtherRoadNear(lines, near, L, best, mid)) ok = false;
                     if (!ok) { chain = null; continue; }
                     float y = (q.RoadY + footY) / 2;
                     if (chain != null && math.distance(chain[chain.Count - 1].Item1, mid) > MaxLink) chain = null;
@@ -141,23 +142,6 @@ namespace Rally.Roads
             }
             result.RemoveAll(c => c.Count < 2);
             return result;
-        }
-
-        static bool OtherRoadNear(List<RoadPolyline> lines, RoadPolyline a, RoadPolyline b, double2 p)
-        {
-            foreach (var o in lines)
-            {
-                if (o.Id == a.Id || o.Id == b.Id || o.Samples == null) continue;
-                double reach = o.Lanes.Half + CrossingClear;
-                for (int k = 0; k + 1 < o.Samples.Count; k++)
-                {
-                    var s0 = o.Samples[k].P; var ab = o.Samples[k + 1].P - s0;
-                    double l2 = math.lengthsq(ab);
-                    double t = l2 < 1e-9 ? 0 : math.saturate(math.dot(p - s0, ab) / l2);
-                    if (math.distance(p, s0 + ab * t) <= reach) return true;
-                }
-            }
-            return false;
         }
 
         /// <summary>

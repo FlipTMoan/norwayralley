@@ -150,10 +150,14 @@ namespace Rally.Tests.World
 
         static bool Close(Color a, Color b) => math.abs(a.r - b.r) + math.abs(a.g - b.g) + math.abs(a.b - b.b) < 0.15f;
 
-        [Test]
-        public void EveryPlateMapsItsOwnAtlasCellAtItsSize()
+        [TestCase(1f)]
+        [TestCase(SignAtlas.PhoneDensity)]
+        public void EveryPlateMapsItsOwnAtlasCellAtItsSize(float density)
         {
+            SignAtlas.Density = density;
             using var atlas = new SignAtlas(null);
+            SignAtlas.Density = 1f;   // read when an atlas is made
+            float pxPerMm = SignAtlas.PxPerMm * density;
             // Liten first: the order in which a shared cell drew the larger plates across their neighbours (Hitra, 2026-11-23)
             var items = new List<(string id, SignDesign d, SignAtlas.Face f)>();
             foreach (var size in Sizes)
@@ -186,8 +190,8 @@ namespace Rally.Tests.World
                     fails.Add($"{id}: face UV {u0:0},{v0:0}–{u1:0},{v1:0} px leaves its cell {cell}");
                 // the face's texels per mm are the painter's in both directions: the aspect is kept
                 float sx = (u1 - u0) / ((x1 - x0) * 1000f), sy = (v1 - v0) / ((y1 - y0) * 1000f);
-                if (math.abs(sx - SignAtlas.PxPerMm) > 0.003f || math.abs(sy - SignAtlas.PxPerMm) > 0.003f)
-                    fails.Add($"{id}: {sx:0.000} × {sy:0.000} px per mm on the plate, painted at {SignAtlas.PxPerMm}");
+                if (math.abs(sx - pxPerMm) > 0.003f || math.abs(sy - pxPerMm) > 0.003f)
+                    fails.Add($"{id}: {sx:0.000} × {sy:0.000} px per mm on the plate, painted at {pxPerMm}");
                 if (math.abs(f.Design.WidthMm - d.WidthMm) > 0.5f || math.abs(f.Design.HeightMm - d.HeightMm) > 0.5f)
                     fails.Add($"{id}: {d.WidthMm:0}×{d.HeightMm:0} mm plate on a cell painted for {f.Design.WidthMm:0}×{f.Design.HeightMm:0} mm");
             }

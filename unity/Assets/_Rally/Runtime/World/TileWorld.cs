@@ -191,12 +191,14 @@ namespace Rally.World
             return new Stats { CoarseLoaded = c, FineLoaded = f, Pending = p, Bytes = n * Tiles.Count };
         }
 
-        public TileWorld(ComputeShader carveShader, WorldStyleSO style)
+        /// <param name="coarseSlices">coarse tiles the texture arrays have room for (0.8 MB of GPU memory each), <paramref name="fineSlices"/> likewise: fewer on phones
+        /// (GameController.PhoneBudget.cs)</param>
+        public TileWorld(ComputeShader carveShader, WorldStyleSO style, int coarseSlices = CoarseSlices, int fineSlices = FineSlices)
         {
             Style = style;
             bool compute = GpuCaps.Compute && carveShader != null;
-            CoarseAtlas = new TileAtlas(TileScheduler.Samples, CoarseSlices, SplatRes, compute);
-            FineAtlas = new TileAtlas(TileScheduler.Samples, FineSlices, 0, compute);
+            CoarseAtlas = new TileAtlas(TileScheduler.Samples, coarseSlices, SplatRes, compute);
+            FineAtlas = new TileAtlas(TileScheduler.Samples, fineSlices, 0, compute);
             carver = Carvers.Create(carveShader);
             Binding = new TerrainBinding(CoarseAtlas, FineAtlas);
             Binding.Bind();

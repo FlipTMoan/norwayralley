@@ -36,6 +36,7 @@ namespace Rally.Gameplay
                 }
             }
             if (BrowserDom.UrlParams().Contains("memlog=roads")) return;
+            if (BrowserDom.UrlParams().Contains("memlog=parts")) { CensusParts(); return; }
             byType = new Dictionary<string, long>();
             var seen = new HashSet<object>(RefEq.Instance);
             var sizes = new List<(string, long)>();
@@ -98,6 +99,22 @@ namespace Rally.Gameplay
                 }
                 byType = null;
             }
+        }
+
+        /// <summary><c>&amp;memlog=parts</c>: what the game's own stores hold, in this order (a thing two of them hold counts for the first).</summary>
+        void CensusParts()
+        {
+            var seen = new HashSet<object>(RefEq.Instance);
+            if (roads != null) Walk(roads, seen);
+            foreach (var name in new[] { "bundle", "roadRegions", "overlays", "results", "activeOverlay", "signs", "lights", "trafficSignals", "sights", "shops", "sports", "scenery", "verges", "boats", "ships", "birds", "roadGround", "world", "fetch", "cache" })
+            {
+                var f = typeof(GameController).GetField(name, BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+                if (f == null) { RallyLog.Info($"mem: parts {name}: no such field"); continue; }
+                byType = new Dictionary<string, long>();
+                long n = Walk(f.GetValue(this), seen);
+                RallyLog.Info($"mem: parts {name} {n / 1048576.0:0.0} MB: " + string.Join(" ", byType.OrderByDescending(x => x.Value).Take(10).Select(x => $"{x.Key}:{x.Value / 1048576.0:0.0}")));
+            }
+            byType = null;
         }
 
         /// <summary>Managed bytes per field summed over <paramref name="objs"/> (each object counted once, first field wins), with the top types of each.</summary>
@@ -218,7 +235,7 @@ namespace Rally.Gameplay
             var top = meshes.GroupBy(m => System.Text.RegularExpressions.Regex.Replace(m.name ?? "", @"[\d\-_ ]+$", ""))
                 .Select(g => (g.Key, n: g.Count(), v: g.Sum(m => (long)m.vertexCount))).OrderByDescending(t => t.v).Take(8)
                 .Select(t => $"{t.Key}:{t.n}/{t.v / 1000}k");
-            if (++memTicks == 12 && (BrowserDom.UrlParams().Contains("memlog=census") || BrowserDom.UrlParams().Contains("memlog=roads"))) { try { Census(); } catch (System.Exception e) { RallyLog.Warn("mem: census failed: " + e.Message); } }
+            if (++memTicks == 12 && (BrowserDom.UrlParams().Contains("memlog=census") || BrowserDom.UrlParams().Contains("memlog=parts") || BrowserDom.UrlParams().Contains("memlog=roads"))) { try { Census(); } catch (System.Exception e) { RallyLog.Warn("mem: census failed: " + e.Message); } }
             var texTop = Resources.FindObjectsOfTypeAll<Texture>().Select(t => (t.name, b: Profiler.GetRuntimeMemorySizeLong(t))).OrderByDescending(t => t.b).Take(8).Select(t => $"{t.name}:{t.b >> 20}MB");
             var meshTop = meshes.GroupBy(m => System.Text.RegularExpressions.Regex.Replace(m.name ?? "", @"[\d\-_ ,()]+$", "")).Select(g => (g.Key, b: g.Sum(m => Profiler.GetRuntimeMemorySizeLong(m)))).OrderByDescending(t => t.b).Take(8).Select(t => $"{t.Key}:{t.b >> 20}MB");
             if (memTicks % 3 == 0)
