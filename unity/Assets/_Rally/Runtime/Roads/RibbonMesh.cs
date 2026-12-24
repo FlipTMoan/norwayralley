@@ -523,12 +523,13 @@ namespace Rally.Roads
                     wLeft = wRight = 0f;
                     if (smp[seg].Tunnel && smp[math.min(seg + 1, smp.Count - 1)].Tunnel || q.S <= smp[seg].S + 1e-3f && smp[seg].Tunnel)
                     {
-                        // At the wall it shares with the next tube, or its own; where the two are one room the shoulder is a road's own.
+                        // Into the wall it shares with the next tube, or its own; where the two are one room the shoulder is a road's own, and never short of half way to the other road.
                         float2 w = behind;
                         if (line.Walls != null)
                         {
                             int to = math.min(seg + 1, smp.Count - 1); float2 a = line.Walls[seg], b = line.Walls[to]; float ds = smp[to].S - smp[seg].S;
-                            float2 free = math.min(tubeWall, half + shoulder); a = math.select(math.min(a + WallTuck, behind), free, a < 0f); b = math.select(math.min(b + WallTuck, behind), free, b < 0f);
+                            float free = math.min(tubeWall, half + shoulder);
+                            float2 Reach(float2 wall) => math.min(behind, math.select(wall + TubeWalls.HalfWall, math.max(free, -wall), wall < 0f)); a = Reach(a); b = Reach(b);
                             w = math.min(behind, math.lerp(a, b, ds > 1e-3f ? math.saturate((q.S - smp[seg].S) / ds) : 0f));
                         }
                         wLeft = w.x; wRight = w.y;

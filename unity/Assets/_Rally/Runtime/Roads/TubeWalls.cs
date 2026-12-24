@@ -18,7 +18,8 @@ namespace Rally.Roads
         public const float HalfWall = 0.2f;
         /// <summary>In <see cref="RoadPolyline.Walls"/>: the tube's own wall.</summary>
         public const float Own = float.PositiveInfinity;
-        /// <summary>In <see cref="RoadPolyline.Walls"/>: no wall on this side, the tube is one room with the next one.</summary>
+        /// <summary>In <see cref="RoadPolyline.Walls"/>: no wall on this side, the tube is one room with the next one (any negative value: minus how far out, m, the
+        /// two roads meet half way: <see cref="RibbonMesh"/>'s asphalt leaves no bare floor between them).</summary>
         public const float Open = -1f;
 
         /// <summary>A/B switch for previews and tests: false leaves every tube its own width.</summary>
@@ -135,7 +136,7 @@ namespace Rally.Roads
                                 continue;
                             }
                             double gap = math.abs(d) - half - oHalf;
-                            float wall = gap < NoseGap ? Open : half + (float)gap / 2 - HalfWall; if (wall >= W) continue;
+                            float wall = gap < NoseGap ? -math.max(half + (float)gap / 2 + HalfWall, 0.01f) : half + (float)gap / 2 - HalfWall; if (wall >= W) continue;
                             if (d > 0) sides.x = math.min(sides.x, wall); else sides.y = math.min(sides.y, wall);
                         }
                     }

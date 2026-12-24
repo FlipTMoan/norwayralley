@@ -309,6 +309,32 @@ namespace Rally.Tests.World
 
         // ---- The walls of a tube without a registered width (RoadGraph.OpenOut) ---------------------------------------------------
 
+        /// <summary>Where a ramp leaves the main road there is asphalt between the two all the way to the wall that begins there (Vålerenga: a sand-coloured patch of bare floor).</summary>
+        [Test]
+        public void BetweenTwoRoadsThatPart_AsphaltUntilTheWallBegins([Values(0.1, 0.2, 0.35)] double apart)
+        {
+            var lines = new List<RoadPolyline>
+            {
+                Line(1, s => new double3(500, 0, 350 + s), 50, 4f), Line(2, s => new double3(500, 0, 400 + s), 100, 4f), Line(3, s => new double3(500 + apart * s, 0, 400 + s), 100, 2f),
+            };
+            With(lines, (draw, shut) =>
+            {
+                var road = RibbonMesh.Build(lines, new Utm33(0, 0)); var down = new float3(0, -1, 0); int bare = 0, seen = 0; var sb = new System.Text.StringBuilder();
+                try
+                {
+                    for (float z = 402; z < 480; z += 1.3f)
+                        for (float x = 500; x <= 500 + (float)apart * (z - 400); x += 0.07f)
+                        {
+                            var o = new float3(x, 1.5f, z); float floor = Hit(draw, o, down, out _, true);
+                            if (float.IsInfinity(floor) || floor < 1.2f) continue;   // in the wall
+                            seen++; if (Hit(road, o, down, out _) > floor && bare++ < 5) sb.Append($"x {x} z {z}\n");
+                        }
+                }
+                finally { UnityEngine.Object.DestroyImmediate(road); }
+                Assert.Greater(seen, 300); Assert.AreEqual(0, bare, sb.ToString());
+            });
+        }
+
         [Test]
         public void TheRoadReachesTheWalls_NoRaggedShoulder_NoSkirt()
         {
