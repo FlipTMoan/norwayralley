@@ -199,7 +199,8 @@ namespace Rally.Tests.World
                     var (wlo, whi) = BirdRules.GroupSize(sp, s, true);
                     jan += BirdRules.Rate(sp, s, January) * (wlo + whi) * 0.5;
                 }
-                Assert.Greater(jun, jan * 1.2, $"{name}: June {jun:0} vs January {jan:0} birds per km²");
+                Assert.Greater(jun, jan * 1.19,   /* 1.2 until the hawks and owls of 2026-12-24 came to the villages in winter */
+                    $"{name}: June {jun:0.0} vs January {jan:0.0} birds per km²");
             }
         }
 
@@ -650,7 +651,30 @@ namespace Rally.Tests.World
                 species++;
                 Assert.IsTrue(no.Add(n.ToLowerInvariant()), $"{s}: {n} is another's"); Assert.IsTrue(en.Add(e.ToLowerInvariant()), $"{s}: {e} is another's");
             }
-            Assert.AreEqual(150, species);
+            Assert.AreEqual(156, species);
+        }
+
+        // --- more birds of prey (2026-12-24: "Add more raptors. Hawk an pygmy owls at daytime in winter") ----------------------
+
+        [Test]
+        public void HawksAndPygmyOwlsHuntByDayInWinter()
+        {
+            BirdSite wood = At(Forest, 60.5, 11), farm = At(Farm, 60.8, 11), village = At(Village, 59.95, 10.8), north = At(Forest, 67.3, 15), fell = At(Site(ground: 1300), 62.3, 9.6), jaeren = At(Site(ground: 20, sea: 800, field: true, houses: 1, around: 3), 58.75, 5.6);
+            foreach (var sp in new[] { BirdSpecies.PygmyOwl, BirdSpecies.Sparrowhawk, BirdSpecies.Goshawk })
+            {
+                foreach (var s in new[] { wood, farm, village }) Assert.Greater(Rate(sp, s, 1), 0.03f, $"{sp} in winter");
+                foreach (var s in new[] { farm, village }) Assert.Greater(Rate(sp, s, 1), 1.5f * Rate(sp, s, 7), $"{sp}: nearer people in winter");
+                Assert.AreEqual(1f, BirdRules.Activity(sp, 6f, 12), "at noon in January in Oslo"); Assert.Greater(BirdRules.Activity(sp, -3f, 12), 0.5f, "and in the north's blue noon"); Assert.AreEqual(0f, BirdRules.Activity(sp, -12f, 20), "not at night");
+            }
+            Assert.Greater(Rate(BirdSpecies.PygmyOwl, north, 1), 0f); Assert.AreEqual(0f, Rate(BirdSpecies.PygmyOwl, fell, 1));
+            Assert.Greater(Rate(BirdSpecies.Gyrfalcon, fell, 1), 0f); Assert.Greater(Rate(BirdSpecies.HenHarrier, fell, 6, 20), 0f); Assert.AreEqual(0f, Rate(BirdSpecies.HenHarrier, fell, 1)); Assert.Greater(Rate(BirdSpecies.Merlin, fell, 6), 0f); Assert.Greater(Rate(BirdSpecies.Merlin, jaeren, 1), 0f);
+            Assert.Greater(Rate(BirdSpecies.Hobby, farm, 7), 0f); Assert.AreEqual(0f, Rate(BirdSpecies.Hobby, farm, 1)); Assert.Greater(Rate(BirdSpecies.GreatGreyOwl, At(Forest, 61.2, 12), 1), 0f); Assert.AreEqual(0f, Rate(BirdSpecies.GreatGreyOwl, At(Forest, 60.5, 7), 1));
+            // seen from the car: within 300 m of 10 km of road (6 km²)
+            foreach (var (name, s, m) in new[] { ("wood, January", wood, 1), ("farms, January", farm, 1), ("farms, June", farm, 6), ("fell, June", fell, 6) })
+            {
+                float all = 0f; for (int k = 0; k < BirdRules.SpeciesCount; k++) if (BirdRules.Raptor((BirdSpecies)k) && !BirdRules.Eagle((BirdSpecies)k) || BirdRules.WinterHunter((BirdSpecies)k)) all += Rate((BirdSpecies)k, s, m);
+                TestContext.WriteLine($"{name}: {6f * all:0.0} birds of prey along 10 km"); Assert.That(6f * all, Is.InRange(1.5f, 9f), name);
+            }
         }
 
         // --- models ---------------------------------------------------------------------------------------------------------
@@ -771,6 +795,7 @@ namespace Rally.Tests.World
         {
             yield return ("city", City); yield return ("village", Village); yield return ("farm", Farm); yield return ("forest", Forest); yield return ("open", Site());
             yield return ("mountain", Mountain); yield return ("sea", Sea); yield return ("lake", Lake);
+            yield return ("Finnskogen", At(Site(ground: 300, forest: 0.7f), 60.7, 12.3));
             yield return ("Dovre birch", At(Site(ground: 900, forest: 0.5f), 62.2, 9.55)); yield return ("Karasjok", At(Site(ground: 150, forest: 0.5f), 69.47, 25.5));
             yield return ("Varanger heath", At(Site(ground: 60, sea: 1500), 70.4, 30.5)); yield return ("Lofoten village", At(Site(ground: 5, sea: 100, houses: 3, around: 20, share: 0.06f), 68.15, 14.2));
             yield return ("Jæren shore", At(Site(ground: 5, sea: 100), 58.75, 5.55)); yield return ("Lofoten shore", At(Site(ground: 5, sea: 100), 68.15, 14.2)); yield return ("Oslofjord sea", At(Sea, 59.7, 10.6)); yield return ("Runde sea", At(Sea, 62.42, 5.6));

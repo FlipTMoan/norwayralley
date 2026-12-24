@@ -168,6 +168,12 @@ namespace Rally.World
             BirdSpecies.GreenWoodpecker => ("grønnspett", "green woodpecker"),
             BirdSpecies.Blackcap => ("munk", "blackcap"),
             BirdSpecies.SpottedFlycatcher => ("grå fluesnapper", "spotted flycatcher"),
+            BirdSpecies.PygmyOwl => ("spurveugle", "pygmy owl"),
+            BirdSpecies.GreatGreyOwl => ("lappugle", "great grey owl"),
+            BirdSpecies.HenHarrier => ("myrhauk", "hen harrier"),
+            BirdSpecies.Merlin => ("dvergfalk", "merlin"),
+            BirdSpecies.Gyrfalcon => ("jaktfalk", "gyrfalcon"),
+            BirdSpecies.Hobby => ("lerkefalk", "hobby"),
             _ => (null, null),   // BirdTests.EverySpeciesHasItsOwnNames
         };
     }

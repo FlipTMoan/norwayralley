@@ -800,6 +800,78 @@ namespace Rally.World
                         Inner = brown, Outer = brown, WingTip = dusk, Below = pale, BelowTip = dusk,
                     };
                 }
+                case BirdSpecies.PygmyOwl:   // no bigger than a starling, a round head and a short tail
+                {
+                    Color brown = C(0.36f, 0.28f, 0.21f), bars = C(0.86f, 0.82f, 0.74f), yellow = C(0.97f, 0.84f, 0.2f);
+                    return new Form
+                    {
+                        B = 0.33f, W = 0.19f, H = 0.19f, Z = 0.06f, Pitch = 34f, Head = 0.18f, Neck = 0.17f, HeadAt = new float2(-0.07f, 0.1f), HeadFly = new float2(0f, 0.01f),
+                        Bill = 0.035f, BillDeep = 0.025f, BillWide = 0.02f, BillDown = 0.022f, TailZ = -0.52f, TailW = 0.075f, TailBand = 0.05f, TailEnd = white, Legs = 0.14f, Leg = bars,
+                        Chord = 0.24f, Wrist = 0.24f, Tip = 0.12f, Sweep = 0.06f, Rump = new Coat(brown, brown, bars, bars), Back = new Coat(brown, brown, bars, bars), Breast = new Coat(brown, brown, bars, bars), Front = new Coat(brown, brown, bars, white),
+                        NeckCoat = new Coat(brown, brown, white, bars), Crown = new Coat(brown, brown, brown, white), Face = new Coat(brown, bars, bars, white), BillBase = yellow, BillTip = C(0.85f, 0.74f, 0.25f), Tail = brown,
+                        Inner = brown, Outer = brown, WingTip = C(0.27f, 0.21f, 0.16f), Below = bars, BelowTip = C(0.5f, 0.45f, 0.4f), Mark = yellow, MarkAt = new float2(0.72f, 0.15f), MarkSize = 0.17f,
+                    };
+                }
+                case BirdSpecies.GreatGreyOwl:   // a huge round face in grey rings
+                {
+                    Color grey = C(0.5f, 0.49f, 0.47f), soot = C(0.33f, 0.32f, 0.31f), ash = C(0.72f, 0.7f, 0.67f), yellow = C(0.96f, 0.84f, 0.25f);
+                    return new Form
+                    {
+                        B = 0.27f, W = 0.16f, H = 0.16f, Z = 0.06f, Pitch = 32f, Head = 0.17f, Neck = 0.15f, HeadAt = new float2(-0.05f, 0.1f), HeadFly = new float2(0f, 0.01f),
+                        Bill = 0.03f, BillDeep = 0.02f, BillWide = 0.016f, BillDown = 0.02f, TailZ = -0.54f, TailW = 0.075f, TailBand = 0.06f, TailEnd = soot, Legs = 0.15f, Leg = grey,
+                        Chord = 0.25f, Wrist = 0.25f, Tip = 0.14f, Sweep = 0.05f, FingerTips = true, Rump = new Coat(grey, grey, ash, ash), Back = new Coat(soot, grey, ash, ash), Breast = new Coat(soot, grey, ash, ash), Front = new Coat(grey, grey, ash, ash),
+                        NeckCoat = new Coat(soot, grey, grey, white), Crown = new Coat(soot, grey, soot, grey), Face = new Coat(soot, ash, ash, white), BillBase = yellow, BillTip = yellow, Tail = grey,
+                        Inner = grey, Outer = C(0.62f, 0.57f, 0.48f), WingTip = soot, Below = ash, BelowTip = soot, Mark = yellow, MarkAt = new float2(0.78f, 0.12f), MarkSize = 0.1f,
+                    };
+                }
+                case BirdSpecies.HenHarrier:   // the male: pale grey with black wing tips
+                {
+                    Color pale = C(0.66f, 0.69f, 0.74f), coal = C(0.1f, 0.1f, 0.11f), yellow = C(0.95f, 0.82f, 0.25f);
+                    return new Form
+                    {
+                        B = 0.25f, W = 0.1f, H = 0.105f, Z = 0.07f, Pitch = 18f, Head = 0.085f, Neck = 0.08f, HeadAt = new float2(-0.02f, 0.07f), HeadFly = new float2(0.03f, 0.01f),
+                        Bill = 0.04f, BillDeep = 0.022f, BillWide = 0.015f, BillDown = 0.022f, TailZ = -0.55f, TailW = 0.06f, TailBand = 0.04f, TailEnd = C(0.5f, 0.53f, 0.58f), Legs = 0.17f, Leg = yellow,
+                        Chord = 0.18f, Wrist = 0.18f, Tip = 0.09f, WristAt = 0.46f, TipAt = 0.8f, Sweep = 0.05f, FingerTips = true,
+                        Rump = new Coat(white, white, white, white), Back = new Coat(pale, pale, white, white), Breast = new Coat(pale, pale, white, white), Front = new Coat(pale, pale, pale, white), NeckCoat = new Coat(pale), Crown = new Coat(pale), Face = new Coat(pale),
+                        BillBase = yellow, BillTip = coal, Tail = pale, Inner = pale, Outer = pale, WingTip = coal, Below = white, BelowTip = coal,
+                    };
+                }
+                case BirdSpecies.Merlin:
+                {
+                    Color blue = C(0.4f, 0.47f, 0.58f), rust = C(0.8f, 0.58f, 0.38f), coal = C(0.14f, 0.15f, 0.18f), yellow = C(0.95f, 0.8f, 0.22f);
+                    return new Form
+                    {
+                        B = 0.27f, W = 0.13f, H = 0.13f, Z = 0.04f, Pitch = 22f, Head = 0.1f, Neck = 0.095f, HeadAt = new float2(-0.03f, 0.08f), HeadFly = new float2(0.03f, 0.01f),
+                        Bill = 0.045f, BillDeep = 0.028f, BillWide = 0.019f, BillDown = 0.025f, TailZ = -0.52f, TailW = 0.065f, TailBand = 0.08f, TailEnd = coal, Legs = 0.12f, Leg = yellow,
+                        Chord = 0.18f, Wrist = 0.17f, Tip = 0.03f, WristAt = 0.38f, TipAt = 0.74f, Sweep = 0.15f,
+                        Rump = new Coat(blue, blue, rust, rust), Back = new Coat(blue, blue, rust, rust), Breast = new Coat(blue, blue, rust, rust), Front = new Coat(blue, rust, rust, rust), NeckCoat = new Coat(blue, rust, rust, white), Crown = new Coat(blue, blue, blue, white), Face = new Coat(blue, blue, rust, white),
+                        BillBase = yellow, BillTip = coal, Tail = blue, Inner = blue, Outer = C(0.3f, 0.35f, 0.43f), WingTip = coal, Below = C(0.82f, 0.72f, 0.6f), BelowTip = C(0.45f, 0.42f, 0.42f),
+                    };
+                }
+                case BirdSpecies.Gyrfalcon:   // the grey bird of the fells, heavy and broad-winged for a falcon
+                {
+                    Color ash = C(0.5f, 0.52f, 0.55f), bars = C(0.86f, 0.86f, 0.85f), soot = C(0.27f, 0.29f, 0.32f), yellow = C(0.93f, 0.8f, 0.3f);
+                    return new Form
+                    {
+                        B = 0.29f, W = 0.14f, H = 0.14f, Z = 0.03f, Pitch = 22f, Head = 0.09f, Neck = 0.09f, HeadAt = new float2(-0.01f, 0.08f), HeadFly = new float2(0.04f, 0.01f),
+                        Bill = 0.045f, BillDeep = 0.028f, BillWide = 0.02f, BillDown = 0.026f, TailZ = -0.53f, TailW = 0.075f, TailBand = 0.04f, TailEnd = bars, Legs = 0.1f, Leg = yellow,
+                        Chord = 0.2f, Wrist = 0.19f, Tip = 0.05f, WristAt = 0.4f, TipAt = 0.76f, Sweep = 0.12f,
+                        Rump = new Coat(ash, ash, bars, bars), Back = new Coat(ash, ash, bars, bars), Breast = new Coat(ash, ash, bars, bars), Front = new Coat(ash, bars, bars, bars), NeckCoat = new Coat(ash, ash, bars, white), Crown = new Coat(ash, ash, ash, bars), Face = new Coat(ash, ash, soot, bars),
+                        BillBase = yellow, BillTip = soot, Tail = ash, Inner = ash, Outer = C(0.42f, 0.44f, 0.47f), WingTip = soot, Below = bars, BelowTip = C(0.55f, 0.55f, 0.56f),
+                    };
+                }
+                case BirdSpecies.Hobby:   // a swift's wings, a moustache, rust-red trousers
+                {
+                    Color slate = C(0.25f, 0.29f, 0.35f), hood = C(0.12f, 0.13f, 0.16f), bars = C(0.75f, 0.71f, 0.64f), rust = C(0.72f, 0.33f, 0.2f), yellow = C(0.95f, 0.8f, 0.22f);
+                    return new Form
+                    {
+                        B = 0.26f, W = 0.115f, H = 0.115f, Z = 0.04f, Pitch = 24f, Head = 0.09f, Neck = 0.085f, HeadAt = new float2(-0.02f, 0.08f), HeadFly = new float2(0.03f, 0.01f),
+                        Bill = 0.04f, BillDeep = 0.026f, BillWide = 0.018f, BillDown = 0.024f, TailZ = -0.51f, TailW = 0.055f, Legs = 0.11f, Leg = yellow,
+                        Chord = 0.15f, Wrist = 0.14f, Tip = 0.02f, WristAt = 0.34f, TipAt = 0.72f, Sweep = 0.22f,
+                        Rump = new Coat(slate, slate, rust, rust), Back = new Coat(slate, slate, bars, bars), Breast = new Coat(slate, slate, bars, bars), Front = new Coat(slate, bars, bars, bars), NeckCoat = new Coat(hood, hood, white, white), Crown = new Coat(hood, hood, white, white), Face = new Coat(hood, white, hood, white),
+                        BillBase = yellow, BillTip = hood, Tail = slate, Inner = slate, Outer = C(0.19f, 0.22f, 0.27f), WingTip = hood, Below = bars, BelowTip = C(0.42f, 0.41f, 0.42f),
+                    };
+                }
                 case BirdSpecies.Goshawk:
                 {
                     Color slate = C(0.4f, 0.43f, 0.48f), bars = C(0.78f, 0.78f, 0.78f);

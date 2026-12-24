@@ -1147,6 +1147,9 @@ buzzard (fjellvåk), long-tailed skua (fjelljo), dotterel (boltit), ring ouzel (
 (grankorsnebb), jay (nøtteskrike), Siberian jay (lavskrike), hawk owl (haukugle), goshawk (hønsehauk), nuthatch (spettmeis), cuckoo (gjøk); farmland and the south — common buzzard
 (musvåk), redshank (rødstilk), mute swan (knoppsvane), Canada goose (kanadagås), barnacle goose (hvitkinngås). They share the groups of the older species, so there are no more birds than before.
 
+**Birds of prey, 156 species** (owner 2026-12-24): pygmy owl (spurveugle), great grey owl (lappugle), hen harrier (myrhauk), merlin (dvergfalk), gyrfalcon (jaktfalk), hobby (lerkefalk). They, goshawk,
+sparrowhawk, hawk owl, peregrine and the buzzards have rates of their own (`BirdRules.HostRate`); `WinterHunter` species are out by day and in the blue light all winter.
+
 **51 more, 150 species** (owner 2026-12-23: "make 50 more species", "Make it 150 species"): coast — razorbill (alke), shag (toppskarv), common scoter (svartand), fulmar (havhest), common tern
 (makrellterne), lesser black-backed gull (sildemåke), Arctic skua (tyvjo), ringed plover (sandlo), rock pipit (skjærpiplerke), dunlin (myrsnipe), brent goose (ringgås), in winter little auk (alkekonge),
 king eider (praktærfugl), glaucous gull (polarmåke), great northern diver (islom); lakes and brooks — teal (krikkand), great crested grebe (toppdykker), Slavonian grebe (horndykker), coot (sothøne),
