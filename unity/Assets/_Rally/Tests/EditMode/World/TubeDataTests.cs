@@ -242,6 +242,12 @@ namespace Rally.Tests.World
                 var at = new float2((float)RoadE, (float)RidgeN); var car = new Vector3(at.x, 0, at.y); Assert.IsTrue(world.TunnelAt(at, out var tube));
                 world.ReferenceY = Ridge(new Utm33(RoadE, RidgeN)) + 0.5f;
                 Assert.IsTrue(world.FootprintPush(at, 0f, 2f, 0.9f, 0.5f, out _), "a car on the hill, in the house");
+                world.ReferenceY = float.NaN;
+                Assert.IsTrue(world.FootprintPush(at, 0f, 2f, 0.9f, 0.5f, out _), "no level known (a car being placed): the house counts");
+                // On a street over the tunnel, 12 m north of the house's middle: the camera behind the car stays out of the house (its wall is 5 m from the middle).
+                float street = Ridge(new Utm33(RoadE, RidgeN + 12)); world.ReferenceY = street;
+                var kept = world.ClearView(new Vector3(at.x, street + 1.2f, at.y + 12), new Vector3(at.x, street + 2f, at.y + 2));
+                Assert.Greater(kept.z, at.y + 4.9f, "the camera of a car on the street over the tunnel is not in the house");
                 world.ReferenceY = tube.Floor + 0.2f; car.y = tube.Floor;
                 Assert.IsFalse(world.FootprintPush(at, 0f, 2f, 0.9f, 0.5f, out var push), $"in the tunnel under it: pushed {push}");
                 Vector3 eye = car + new Vector3(0, 3f, -7f);
