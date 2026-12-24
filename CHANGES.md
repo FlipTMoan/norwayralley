@@ -4,6 +4,11 @@ _Updated 2026-12-24 (Unity: room links ask first; safer friends' rooms, friends'
 
 ## 2026-12-24 — Unity: room links ask first; faults found by a security review of the rooms
 
+Released: unity-web 2026-12-24 15:00 UTC (build 78768b4, with every rooms section below; rollback 8bd1da9), live 15:03 UTC. Map data unchanged. The released site has no room server:
+rooms go through PeerJS as before. Checked in the browser: the question on a room link (no connection before JOIN), NOT NOW and the drive after it, the route map with its scripts
+from our own folder; live: a phone-size start and a drive, no console errors. Two browsers in one room were tried on the build before the merge with the forest. Not checked: real phones,
+two different homes.
+
 - **A link or QR code to a room (`?room=CODE`) now asks first**: "JOIN ROOM K7PXQ2?", JOIN / NOT NOW. Until today, also in the released version, opening such a link joined at once and
   sent your name, your player id, your top 10 and all your saved routes, with where they start and end. Nothing connects and nothing is sent before JOIN now.
 - Both cards, the TEAM window and the Help say plainly that the players in a room see each other's name, car, top 10 and saved routes. Routes and top 10 go out only when you have pressed JOIN and
