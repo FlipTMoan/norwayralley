@@ -57,8 +57,8 @@ namespace Rally.Net
         public ForecastStatus Status;
         /// <summary>LIVE: the host's forecast (null: none, the season's climate).</summary>
         public Forecast Forecast;
-        /// <summary>The link's debug overrides (&amp;aurora=1, &amp;precip=, &amp;mist=, &amp;fog=).</summary>
-        public bool ForceAurora;
+        /// <summary>The NORTHERN LIGHTS choice (null AUTO, not sent) and the link's debug overrides (&amp;precip=, &amp;mist=, &amp;fog=).</summary>
+        public bool? ForceAurora;
         public (PrecipKind kind, float mmH)? Precip;
         public float? Mist, GroundFog;
         /// <summary>Guest: the local clock (ms) when it arrived (stands in for the host's clock until a heartbeat has aligned it).</summary>
@@ -116,7 +116,7 @@ namespace Rally.Net
                 m["fc"] = steps;
             }
             if (Wind != WindMode.Auto) m["wi"] = WindChoice.ToQuery(Wind);
-            if (ForceAurora) m["au"] = true;
+            if (ForceAurora != null) m["au"] = ForceAurora.Value;
             if (Precip != null) { m["pk"] = (double)Precip.Value.kind; m["pm"] = R(Precip.Value.mmH); }
             if (Mist != null) m["mf"] = R(Mist.Value);
             if (GroundFog != null) m["gf"] = R(GroundFog.Value);
@@ -134,7 +134,7 @@ namespace Rally.Net
                 Choice = TimeChoice.Parse(m.Str("tc")) ?? TimeChoice.Now,
                 Weather = WeatherChoice.Parse(m.Str("w")) ?? WeatherMode.Live,
                 Wind = WindChoice.Parse(m.Str("wi")) ?? WindMode.Auto,
-                ForceAurora = m.Get("au") is bool au && au,
+                ForceAurora = m.Get("au") is bool au ? au : (bool?)null,
             };
             double fs = m.Num("fs", 0);
             s.Status = fs >= 0 && fs <= (double)ForecastStatus.Failed ? (ForecastStatus)(int)fs : ForecastStatus.None;

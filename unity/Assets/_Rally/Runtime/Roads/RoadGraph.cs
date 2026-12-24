@@ -647,7 +647,7 @@ namespace Rally.Roads
                     var pc = e == 0 ? group[0] : group[group.Count - 1];
                     if (pc.Tunnel != TunnelKind.Tube || !TubeTags.Shapes || !(e == 0 ? pc.StartsWayEnd && pc.OpenStart == 0 : pc.EndsWayEnd && pc.OpenEnd == 0)) continue;
                     long node = NodeKey(e == 0 ? pc.Raw.Nodes[0] : pc.Raw.Nodes[pc.Raw.Nodes.Count - 1]);
-                    var mouth = MouthOf(pc, e == 0 ? 0 : pc.Points.Count - 1, widthIndex, splitLines);
+                    var mouth = MouthOf(pc, e == 0 ? 0 : pc.Points.Count - 1, widthIndex, splitLines, beside);
                     if (e == 0 ? pc.JointStart : pc.JointEnd)
                     {
                         if (!tubeEnds.TryGetValue(node, out var l)) tubeEnds[node] = l = new List<(long, double2, float)>(2);
@@ -682,7 +682,7 @@ namespace Rally.Roads
                     // A busway (bus and tram lanes) keeps its own width: NVDB registers the whole street's cross section on its line (Henrik Ibsens
                     // gate, Oslo: 18 m on the tram and bus lanes between the two carriageways, drawn over both; owner 2026-12-17).
                     var width = RoadWidths.PerSample(pc.Points, BuswayOwnWidth && way.Tag("highway") == "busway" ? null : widthIndex, ownWidth, ownWidthSource, RoadWidths.IsOneway(way.Tags), widthSource, split: IsRoundabout(way) ? null : splitLines, reach: pc.Tunnel == TunnelKind.Tube ? RoadWidths.TubeReach : RoadWidthIndex.MaxDist);
-                    if (TubeWalls.On && pc.Tunnel == TunnelKind.Tube && pc.Heights != null && beside.Count > pc.Points.Count) LeaveRoom(pc, width, ownWidth, beside);
+                    LeaveRoom(pc, width, ownWidth, beside, 0);
                     AbsorbShortRuns(width, MinWidthRun);
                     // In a registered tube the road gives way to the walls (TubeShape.Round), and before its mouth it narrows to it.
                     var tubeAt = new TubeShape[n];
@@ -837,13 +837,14 @@ namespace Rally.Roads
         /// Beside another tube a road is no wider than leaves room for the wall between the two (<see cref="TubeWalls.NoseGap"/>), but never narrower than its own class and
         /// lanes ask for (OSM): after a split NVDB's width is still both roads' (owner 2026-12-24; Bjørvikatunnelen, two of 12.5 m with 11 m between their middles).
         /// </summary>
-        static void LeaveRoom(NetPiece pc, float[] width, float own, TubeWalls.Pieces beside)
+        static void LeaveRoom(NetPiece pc, float[] width, float own, TubeWalls.Pieces beside, int from, int each = 1)
         {
+            if (!TubeWalls.On || pc.Tunnel != TunnelKind.Tube || pc.Heights == null || beside.Count <= pc.Points.Count) return;
             for (int i = 0; i < width.Length; i++)
             {
                 if (width[i] <= own) continue;
-                var t = math.normalizesafe(pc.Points[math.min(i + 1, width.Length - 1)] - pc.Points[math.max(i - 1, 0)]);
-                double most = beside.Apart(pc.Way, pc.Points[i], t, pc.Heights[i]) - TubeWalls.NoseGap - 0.01;
+                int k = from + i * each; var t = math.normalizesafe(pc.Points[math.min(k + 1, pc.Points.Count - 1)] - pc.Points[math.max(k - 1, 0)]);
+                double most = beside.Apart(pc.Way, pc.Points[k], t, pc.Heights[k]) - TubeWalls.NoseGap - 0.01;
                 if (most < width[i]) width[i] = math.max(own, math.floor((float)math.max(0, most) / RoadWidths.Quantum) * RoadWidths.Quantum);
             }
         }
@@ -901,13 +902,14 @@ namespace Rally.Roads
         }
 
         /// <summary>The widest a road may be drawn at a tube's portal (sample <paramref name="at"/> of its piece), and the tube's inside there.</summary>
-        static (float paved, TubeShape tube) MouthOf(NetPiece pc, int at, RoadWidthIndex index, HashSet<RoadSurfaceLine> split)
+        static (float paved, TubeShape tube) MouthOf(NetPiece pc, int at, RoadWidthIndex index, HashSet<RoadSurfaceLine> split, TubeWalls.Pieces beside)
         {
             // As the run is drawn there, from its first samples in.
             int k = math.min(4 * MinWidthRun, pc.Points.Count);
             var pts = pc.Points.GetRange(at == 0 ? 0 : pc.Points.Count - k, k);
             float own = RoadWidths.Quantize(RoadWidths.OfTags(pc.Raw.Tags, out var src));
             var w = RoadWidths.PerSample(pts, index, own, src, RoadWidths.IsOneway(pc.Raw.Tags), new WidthSource[k], split: split, reach: RoadWidths.TubeReach);
+            LeaveRoom(pc, w, own, beside, at == 0 ? 0 : pc.Points.Count - k);
             AbsorbShortRuns(w, MinWidthRun);
             float paved = w[at == 0 ? 0 : k - 1];
             var tube = TubeTags.ShapeOf(pc.Raw.Tags, ref paved);
@@ -918,6 +920,7 @@ namespace Rally.Roads
                 var some = new List<double2>(); int each = math.max(1, pc.Points.Count / 16);
                 for (int i = 0; i < pc.Points.Count; i += each) some.Add(pc.Points[at == 0 ? i : pc.Points.Count - 1 - i]);
                 w = RoadWidths.PerSample(some, index, own, src, RoadWidths.IsOneway(pc.Raw.Tags), new WidthSource[some.Count], split: split, reach: RoadWidths.TubeReach);
+                LeaveRoom(pc, w, own, beside, at == 0 ? 0 : pc.Points.Count - 1, at == 0 ? each : -each);
                 int round = 0; (float paved, TubeShape tube) first = default;
                 for (int i = 0; i < w.Length; i++) { float pv = w[i]; var sh = TubeTags.ShapeOf(pc.Raw.Tags, ref pv); if (sh.Half <= 0f) continue; if (round++ == 0) first = (pv, sh); }
                 if (round * 2 >= w.Length) return first;

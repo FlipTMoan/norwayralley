@@ -565,8 +565,14 @@ Owner: "With regards to tunnels, make sure the inside is smooth an tubelike and 
 - **Exact cuts** (`TunnelMesh.Patch.Cut`, `TubeRooms.Depth`): tubes that part or meet are one open room, and each face is cut along the line where it enters the other room. Before, a face
   with one corner in its own rock was drawn whole and hung into the lane, and one with all corners in the other room's rock margin left a hole. `Cut` asks every 0.7 m and finds the line by halving;
   `TubeRooms.Near` keeps it to the pieces that need it (about 1 ms each), and `BuildSteps` spreads them over frames.
-- **One wall between two tubes** (`TubeWalls`): from where the carriageways are `NoseGap` (1 m) apart one 40 cm wall stands half way between them, from its nose on, until each has its own full width.
+- **One wall between two tubes** (`TubeWalls`): from where the carriageways are `NoseGap` (0.9 m) apart one 40 cm wall stands half way between them, from its nose on, until each has its own full width.
   `RoadPolyline.Walls` holds the walls per sample for the mesh, the solids, the rooms and the ribbon.
+  It begins before the two floors part (`FloorGap`, 1 m) and stands 30 cm clear of either lane (`Clear`): one floor lay over the other road's edge line (Vålerenga, 59.90133, 10.78442).
+- **Flat from wall to wall** (`RoadConstants.TubeLift`): in a tube the road has no shoulder slope, drawn or under the wheels, from 5 m inside the portal on. With it a wide road behind a narrow one
+  began with a 6–12 cm edge across the tube (Vålerenga, 59.90130, 10.78329). Between two roads that part the asphalt meets half way (`TubeWalls`, the negative walls).
+- **Houses act on their own level only** (`TileWorld.OffTheGround`): `FootprintPush` and `ClearView` know houses in plan view, without height. For a car in a tube or up on a deck they are off: a house on the
+  hill pushed the car in the tunnel under it to a stop and pulled its camera into the car (Vålerenga, 59.90122, 10.78373). The houses' wall colliders stay.
+  Without a level (`ReferenceY` NaN) the rules hold, so the chase camera asks at the car's height (`CameraRig.Level`): where two tubes cross it was held under the other one's roof (Vålerenga, 59.90163, 10.78256).
 - **Closed ends** (`Cap`): where a run ends and the tube does not go on as wide, or at a nose, the cross-section is closed but for the rooms that go on there. It replaces the rings of 2026-12-09 and
   2026-12-12 (2.5 m wide whatever stood behind them).
 - **Widths:** a rock tube's registered profile is the tube, whatever width NVDB has for the road (`TubeShape.Hall` is for boxes); a stretch of one lane in a wide tube has the road on either side of it
@@ -582,7 +588,9 @@ Owner: "With regards to tunnels, make sure the inside is smooth an tubelike and 
 - **No shell deep in the rock:** the outside of a tube is built only near portals and where the rock over it is thinner than `TileWorld.ThinRock`.
 - **Survey** `-previewInside [R]` (`Editor/PreviewInside.cs`, inside.txt): the camera stands in every tube every 20 m, both ways, sees 50 m and never past a portal, and each view is rendered as the
   tubes alone, tubes and roads, and everything. HOLE (a ray leaves the tubes' common room), WALL_IN (a tunnel face over a carriageway), ROAD_IN (a ribbon over its road), FOREIGN (anything else,
-  by kind) must be 0; STEP is a wall or roof that jumps more than 8 cm in half a metre. `-previewInsideAt FILE` takes the same pictures again. Tests: `TubeInsideTests`.
+  by kind) must be 0; STEP is a wall or roof that jumps more than 8 cm in half a metre. The line's CAR part drives a car's box along both
+  lane edges and the middle of every tube, every metre, with houses' and trees' colliders loaded round it: STOP (any collider in its way, or the house rule) must be 0; BUMP is a step in its ground, EDGE one in
+  the drawn asphalt. `-previewInsideAt FILE` takes the same pictures again. Tests: `TubeInsideTests`.
 
 ### Tunnels (2026-11-20)
 `Roads/Tunnels.cs`, `Roads/TunnelMesh.cs`, `Resources/Tunnel/Tunnel.shader`; car / camera side in `TileWorld` and `CameraRig`.
@@ -1628,7 +1636,7 @@ screen but give their depth as if 3–3.5 % of the distance nearer, so the terra
 of the car, each piece left out where it would reach a road's shoulder; three buildings by their OSM footprint, which the houses then leave out
 (`DrawsHouse`). `NatureLayer.SurveyLookouts` counts solids on roads: must be 0.
 
-**VIEW** (`NatureSites.Views`, `GameController.View.cs`): the car stands in a bay and no stage clock runs: the VIEW button or X glides the camera over the
+**VIEW** (`NatureSites.Views`, `GameController.View.cs`): the car stands in a bay and no stage clock runs: the VIEW button or I glides the camera over the
 edge for 11 s; every key or tap returns. Views further than 450 m (Preikestolen, Trolltunga, Kjeragbolten, Besseggen) are cut to through black while the
 world streams round them. Pictures: `PreviewShots.Run -previewViews NAME,NAME|ALL -previewSnaps "name|lat,lon,m a.s.l.|lat,lon,m a.s.l."`.
 
@@ -2435,7 +2443,7 @@ Log lines: `free drive: N road sectors planned ahead (… km, … animals)`, the
       bearing to the geomagnetic pole (80.8° N 72.7° W, IGRF 2025; ≈ −25° from Tromsø).
     - *Seen*: × darkness (0 with the sun above −8°, nautical twilight being too bright; 1 below −14°, where the sky shader's
       night is complete, `_SkyDay` 0) × clear sky (1 − smoothstep(0.2, 0.85, CloudLook.Blocking): partly cloudy ~0.9,
-      overcast 0). `&aurora=1` (GameController.Weather → `SkyAndTime.ForceAurora`) forces an active night with the biggest
+      overcast 0). NORTHERN LIGHTS: ON (`&aurora=1`, GameController.Weather → `SkyAndTime.ForceAurora`; OFF is `0`) gives an active night with the biggest
       oval (darkness and cloud still apply); the stage log says `aurora: chance 0.56 tonight, active`.
     - *Light*: `SceneLook.Evaluate(…, aurora)` adds (0.004, 0.018, 0.009) × strength² to the sky ambient (half to the horizon,
       a fifth from the ground): nothing at normal activity, a faint green on snow in a strong burst. SkyAndTime also rebuilds

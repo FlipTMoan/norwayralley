@@ -25,7 +25,11 @@ Chrome on the PC at 414×726, dpr 2, as an iPhone, WebGL 2, NEAR; the heap is wh
 | + decode in pieces, tile buffers, meshes without a copy | 916 | 442 | 339 / 438 | | 3.9 s (first picture) |
 | + kerbs, tunnels, barriers in steps, small heap steps | 811 | 432 | 240 / 342 | | none over 1 s |
 | + Unity's own allocator, terrain arrays of 48 + 16 tiles | 685 | 421 | 195 / 218 | 449 MB | none over 1 s |
-| + first hidden pictures a layer each (final) | 688 | 432 | 196 / 219 | 455 MB | none over 1 s |
+| + first hidden pictures a layer each | 688–798 (9 runs) | 424–533 | 196 / 219 | 455–476 MB | none over 1 s |
+| + a collection after every 16 MB instead of 32 (final) | 640–693 (6 runs) | 374–427 | 196 / 219 | | one of 1.3 s in 6 runs, on a busy machine |
+
+One run says little: the same build gave 688 and 798 MB. On a busy machine (load 25–70), turn about with 149810a, the build before this work: that one 1000, 1049, 1125 MB,
+engine started after 50–53 s, eight or nine frames over 1 s in each start (longest 3.1–3.3 s); final, six runs, 640–693 MB, 50–54 s. Collecting after 8 MB: 655–706 MB, 53–57 s.
 
 Same build: country road (58.9105, 6.0772) 299 MB, Atlanterhavsvegen 326 MB (live: 516 MB). Start screen about 120 MB (188).
 The peak is at the end of the Oslo load, not in the page's start. A 60 s drive from there (70 km/h) adds next to nothing: managed 445 MB, native 219 MB, longest

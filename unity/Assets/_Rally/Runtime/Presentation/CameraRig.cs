@@ -63,6 +63,11 @@ namespace Rally.Presentation
         public Rally.Core.TunnelQuery Tunnel;
         /// <summary>Set by the world (TileWorld.ClearView): the chase eye moved in front of a house between it and the car.</summary>
         public System.Func<Vector3, Vector3, Vector3> ClearView;
+        /// <summary>
+        /// Set by the world (ILayeredGround.ReferenceY; gives the value it had): the height the three questions above are asked at, the car's. Without it, where two tubes cross,
+        /// the camera got the other one and was held under that one's roof (Vålerenga, 59.90163, 10.78256; 2026-12-24).
+        /// </summary>
+        public System.Func<float, float> Level;
         /// <summary>Set by the game (HudController.IsOverUi): a press that starts on a button or menu does not turn the view.</summary>
         public System.Func<Vector2, bool> OverUi;
 
@@ -77,6 +82,13 @@ namespace Rally.Presentation
         void LateUpdate()
         {
             if (Target == null) return;
+            float was = Level != null ? Level(Target.position.y) : float.NaN;
+            try { Follow(); }
+            finally { Level?.Invoke(was); }
+        }
+
+        void Follow()
+        {
             var kb = KeysOff ? null : Keyboard.current;   // Input System, like CarController (the legacy Input class is off in this project)
             if (kb != null)
             {
@@ -268,7 +280,9 @@ namespace Rally.Presentation
         void KeepInTunnel(Vector3 car)
         {
             if (Tunnel == null || !Tunnel(new float2(car.x, car.z), out var carSpot) || car.y > carSpot.Crown) return;
-            for (int i = 0; i < 8 && !Tunnel(new float2(chasePos.x, chasePos.z), out _); i++) chasePos = Vector3.Lerp(chasePos, car, 0.35f);
+            // Out of the rock, towards the car. In the open behind the portal it stays where it is: pulled in, it sat in the car at every tunnel's mouth.
+            bool InRock(float2 p) => !Tunnel(p, out _) && (GroundHeight == null || GroundHeight(p) > chasePos.y);
+            for (int i = 0; i < 8 && InRock(new float2(chasePos.x, chasePos.z)); i++) chasePos = Vector3.Lerp(chasePos, car, 0.35f);
             if (!Tunnel(new float2(chasePos.x, chasePos.z), out var spot)) return;
             float room = spot.Half - 0.5f;
             if (math.abs(spot.Lateral) > room)

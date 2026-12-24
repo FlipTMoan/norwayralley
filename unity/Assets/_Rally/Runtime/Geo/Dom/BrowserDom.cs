@@ -26,7 +26,6 @@ namespace Rally.Geo
         [DllImport("__Internal")] static extern void RallyMapSetPin(int which, double lat, double lon);
         [DllImport("__Internal")] static extern void RallyMapSetRoute(string json);
         [DllImport("__Internal")] static extern void RallyMapSetRoutes(string json, string note);
-        [DllImport("__Internal")] static extern void RallyMapSetTourist(string json);
         [DllImport("__Internal")] static extern void RallyMapSetFriends(string json);
         [DllImport("__Internal")] static extern void RallyMapRouteLine(string id, string json);
         [DllImport("__Internal")] static extern void RallyMapSetCars(string json);
@@ -67,8 +66,6 @@ namespace Rally.Geo
         public static void MapSetRoute(string json) => RallyMapSetRoute(json ?? "[]");
         /// <summary>MY ROUTES on the route screen: [{ id, name, info }] JSON and a note line.</summary>
         public static void MapSetRoutes(string json, string note) => RallyMapSetRoutes(json ?? "[]", note ?? "");
-        /// <summary>NATIONAL TOURIST ROUTES on the route screen: [{ id, name, info }] JSON.</summary>
-        public static void MapSetTourist(string json) => RallyMapSetTourist(json ?? "[]");
         /// <summary>FRIENDS' ROUTES on the route screen (a room's shared MY ROUTES): [{ id, name, info, a, b }] JSON.</summary>
         public static void MapSetFriends(string json) => RallyMapSetFriends(json ?? "[]");
         /// <summary>A MY ROUTES row's saved line, asked for by a click on the row: [[lat, lon], …] JSON ("[]" = not in the cache).</summary>
@@ -120,7 +117,6 @@ namespace Rally.Geo
         public static void MapSetPin(int which, double lat, double lon) { }
         public static void MapSetRoute(string json) { }
         public static void MapSetRoutes(string json, string note) { }
-        public static void MapSetTourist(string json) { }
         public static void MapSetFriends(string json) { }
         public static void MapRouteLine(string id, string json) { }
         public static void MapSetCars(string json) { }

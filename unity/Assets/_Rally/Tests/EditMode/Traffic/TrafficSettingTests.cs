@@ -15,6 +15,7 @@ namespace Rally.Tests.Traffic
             Assert.AreEqual(TrafficLevel.Low, GameController.TrafficFromQuery("traffic=low&x=1"));
             Assert.AreEqual(TrafficLevel.Off, GameController.TrafficFromQuery("?traffic=off"));
             Assert.IsNull(GameController.TrafficFromQuery("?traffic=lots"));
+            Assert.AreEqual(TrafficLevel.Normal, GameController.TrafficDefault, "owner 2026-12-24");
             Assert.AreEqual(32, GameController.TrafficCap(TrafficLevel.Normal));
             Assert.AreEqual(12, GameController.TrafficCap(TrafficLevel.Low));
             Assert.AreEqual(0, GameController.TrafficCap(TrafficLevel.Off));

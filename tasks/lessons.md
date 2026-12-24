@@ -2432,6 +2432,12 @@ remote source in its breaker; test each live service blocked (Chrome `--host-res
 - `TUBE_GAP` and `WALL_ON_ROAD` asked the mesh at a few directions from the centre line; nobody rendered the driver's view. One picture every 20 m, compared pixel by pixel with the room the tube
   should be, showed faults in 115 of 391 views at Festningstunnelen. Rule: for "does it look right inside X", render from inside X and compare with the ideal shape.
 - Cutting two meshes against each other face by face (drawn whole or left out) always leaves either slivers or holes. Rule: cut along the line, and give both sides the same function to cut by.
+- After that survey said 5 bad views of 484 at Vålerenga, the first drive in the browser stopped dead in the tunnel: a house on the hill pushed the car, by its footprint in plan view. The fault was old and
+  in the log ("pushed 0.46 m out of a house footprint"). Rule: drive through before calling a road or a tunnel done, read the drive's log for collisions, and sweep the car's own box against EVERY
+  collider and push rule, not only the ones the change is about.
+- A value that is set for one caller and cleared after it (`ReferenceY` during the car's step) is empty for every other: the camera asked without a level and got the other tunnel. Rule: when a query depends on
+  who asks, look up every caller, and what each gets when nobody has said.
+- Twice I explained the sand-coloured patch without measuring its height, and "fixed" the wrong thing; the survey after it showed the same 3 views. Rule: a fix counts only when the same picture has changed.
 - The mesh code ran outside Unity on the real tubes (a dump of the pieces and a stub for `ToMesh`): seconds instead of a quarter of an hour per try. Rule: when a loop through Unity takes minutes,
   first find the part that needs no Unity.
 
@@ -2475,3 +2481,12 @@ remote source in its breaker; test each live service blocked (Chrome `--host-res
   against the quick-compiled runtime and drawing them with a z-buffer in Python: walks that dived over an edge, a restaurant with 15 m walls, a camera behind a wall.
 - An expectation in a test about real terrain was a guess ("the fjord is 300 m east"): it failed twice. Look the height up in the source first.
 - A coarse terrain that stands over a finer drawn rock throws its shadow on it in blots: look the shadow up some metres towards the light.
+
+## 2026-12-24 — National tourist routes: the router's fastest way was not the route
+
+- DRIVE on a tourist route asked the router from end to end. Nobody had compared the answer with the route: Jæren went by the E39 (0 % on the tourist road), Aurlandsfjellet through the
+  tunnel under it (1 %), Helgelandskysten by the E6 (10 %). Rule: when a road is meant, ask through points on it and measure the share of the answer that lies on it.
+- The list hung on something unrelated (the NVDB source, made only when a stage loads since 2026-12-19), with a 60 s limit, so a change elsewhere could hide it for good. Rule: what never
+  changes between two releases is a file of the page, not a request.
+- A probe of a slow start by section showed snow banks built three times over while the neighbours' roads came in (3.9 of 22 s). Rule: what is thrown away when a neighbour arrives waits
+  until the neighbours are in.

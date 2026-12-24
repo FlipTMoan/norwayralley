@@ -4,6 +4,7 @@ namespace Rally.UI
     public struct HudFrame
     {
         public float SpeedKmh;
+        public float HoldKmh;            // the speed held (Vehicle/SpeedHold), 0 when none
         public float Rpm, Redline;
         public float TopSpeed;           // km/h, the car's (CarSpec.TopSpeed): the analogue dial's scale
         public int Gear;                 // 0 = R, 1..n

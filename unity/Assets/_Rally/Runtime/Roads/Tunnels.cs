@@ -541,7 +541,7 @@ namespace Rally.Roads
                                     if (len < 1e-3 || math.abs(math.dot(q, dir)) < 0.7 * len) continue;
                                     double t = math.dot(p - pos[a], q) / (len * len); if (t < -0.02 || t > 1.02) continue;
                                     t = math.saturate(t); double d = math.distance(p, pos[a] + q * t);
-                                    if (d < best && d < half + other + TubeWalls.NoseGap) { best = d; y = math.lerp(h[a], h[b], t); }
+                                    if (d < best && d < half + other + TubeWalls.FloorGap) { best = d; y = math.lerp(h[a], h[b], t); }
                                 }
                     return y;
                 }

@@ -8,7 +8,7 @@ namespace Rally.Gameplay
 {
     /// <summary>
     /// VIEW (owner 2026-12-24): standing in the parking bay of a lookout (<see cref="NatureSites.Views"/>) with no stage clock running, a VIEW button
-    /// and the X key show; the camera glides out over the edge for <see cref="GlideSeconds"/> and comes back. Sites one would have to walk to are
+    /// and the I key show; the camera glides out over the edge for <see cref="GlideSeconds"/> and comes back. Sites one would have to walk to are
     /// cut to through a short fade once their ground is in. Any key, tap or gamepad button returns at once. Debug: <c>&amp;view=NAME</c>
     /// offers that view wherever the car stands.
     /// </summary>
@@ -47,13 +47,13 @@ namespace Rally.Gameplay
 
         bool ClockRuns => stage != null && (flow.Phase == Phase.Racing || flow.Phase == Phase.Countdown);
 
-        /// <summary>HandleKeys: X opens the offered view; while one is shown every key returns (and does nothing else).</summary>
+        /// <summary>HandleKeys: I opens the offered view; while one is shown every key returns (and does nothing else).</summary>
         bool ViewKeys()
         {
             var kb = Keyboard.current;
             if (viewing == null)
             {
-                if (viewOffered != null && kb != null && kb.xKey.wasPressedThisFrame && (Hud == null || (!Hud.IsTyping && !Hud.HelpVisible && !Hud.SettingsVisible && !Hud.TimeVisible && !Hud.TeamVisible && !Hud.AskVisible))) { StartView(); return true; }
+                if (viewOffered != null && kb != null && kb.iKey.wasPressedThisFrame && (Hud == null || (!Hud.IsTyping && !Hud.HelpVisible && !Hud.SettingsVisible && !Hud.TimeVisible && !Hud.TeamVisible && !Hud.AskVisible))) { StartView(); return true; }
                 return false;
             }
             if (Time.frameCount == viewOpenedFrame) return true;

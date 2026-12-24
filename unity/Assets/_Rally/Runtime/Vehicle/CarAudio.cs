@@ -35,7 +35,9 @@ namespace Rally.Vehicle
         public bool InTunnel;
 
         CarController car;
-        AudioSource wind, gravel, skid, wade, oneShot;
+        AudioSource wind, gravel, skid, screech, sing, wade, oneShot;
+        bool biting;   // TyreSqueal.Biting
+        float knock;   // seconds until the next knock of a rolling car may sound
         AudioClip thudClip, splashClip, wetClip;
         // New Year fireworks (Presentation/FireworksView through GameController): bangs, crackles, cake thumps and the climax rumble.
         AudioSource fwShot, fwRumble;
@@ -78,6 +80,8 @@ namespace Rally.Vehicle
             wind = Voice("wind", NoiseClip(Biquad.Bandpass(900f, 0.6f)), true);     // audio.js:74
             gravel = Voice("gravel", NoiseClip(Biquad.Lowpass(340f, 1.2f)), true);  // audio.js:75
             skid = Voice("skid", NoiseClip(Biquad.Bandpass(1500f, 3.5f)), true);    // audio.js:76
+            screech = TyreVoice("squeal_brake");
+            sing = TyreVoice("squeal_limit");
             wade = Voice("wade", NoiseClip(Biquad.Lowpass(420f, 0.9f)), true);      // audio.js:77
             oneShot = Voice("oneshot", null, false);
             thudClip = ThudClip();
@@ -93,6 +97,9 @@ namespace Rally.Vehicle
             dice = new RallyRandom(voice.Seed * 31UL + 5UL);
             StartCoroutine(BakeEngine());
         }
+
+        /// <summary>A loop of a real car's tyres (Resources/Tyres, raw: a compressed clip has a gap where it loops in the web player).</summary>
+        AudioSource TyreVoice(string file) => Voice(file, Make(file, TyreSqueal.Samples(Resources.Load<TextAsset>("Tyres/" + file).bytes)), true);
 
         void OnDestroy()
         {
@@ -223,7 +230,7 @@ namespace Rally.Vehicle
         void Update()
         {
             if (!Started) return;
-            if (!wind.isPlaying) { wind.Play(); gravel.Play(); skid.Play(); wade.Play(); }
+            if (!wind.isPlaying) { wind.Play(); gravel.Play(); skid.Play(); screech.Play(); sing.Play(); wade.Play(); }
             ref var s = ref car.State;
             float dt = Time.deltaTime;
             float master = Muted ? 0f : Master;
@@ -240,7 +247,20 @@ namespace Rally.Vehicle
             bool ice = CarSim.IsLakeIce(s.SurfaceKind), snowIce = s.SurfaceKind == Surface.SnowyIce;
             float rumble = !running ? 0f : ice ? (snowIce ? 0.6f : 0.45f) : !s.OnRoad ? 1f : s.SurfaceKind == Surface.Gravel ? 0.5f : 0f;
             gravel.pitch = Fade(gravel.pitch, ice ? (snowIce ? 1.8f : 3.2f) : 1f, 0.2f, dt);
-            gravel.volume = Fade(gravel.volume, Mathf.Min(0.11f, speed * 0.0032f) * rumble * master, 0.09f, dt);
+            // The pedal that slows the car (in reverse the gas does), and what it does under the tyres: a screech on bare asphalt, more crunch on loose ground.
+            var pedals = car.LastInput;
+            float brake = s.Gear == CarSim.Reverse ? pedals.Throttle : pedals.Brake;
+            bool bare = s.OnRoad && s.SurfaceKind == Surface.Asphalt && pedals.Winter == WinterRoad.Bare && s.WaterDepth <= 0f;
+            biting = running && bare && s.Grounded && TyreSqueal.Biting(biting, brake, speed);
+            bool grip = running && bare && s.Grounded;
+            float loud = grip ? TyreSqueal.Braking(biting, pedals.Handbrake, s.TyreLimit, s.WheelSlip, speed) : 0f, hum = grip ? TyreSqueal.Limit(s.TyreLimit, speed) : 0f;
+            if (!bare) rumble *= 1f + 0.8f * brake * Mathf.Clamp01(speed / 15f);
+            float tyres = 0.75f * master * (1f - 0.25f * cabinW);   // the loops are quiet (RMS 0.2)
+            screech.volume = Fade(screech.volume, loud * tyres, loud * tyres > screech.volume ? 0.04f : 0.09f, dt);
+            sing.volume = Fade(sing.volume, hum * tyres, hum * tyres > sing.volume ? 0.05f : 0.12f, dt);
+            screech.pitch = Fade(screech.pitch, 0.92f + 0.12f * Mathf.Clamp01(speed / 40f), 0.15f, dt);
+            sing.pitch = Fade(sing.pitch, 1f + 0.05f * Mathf.Clamp(s.TyreLimit - 1f, -0.5f, 1f), 0.15f, dt);
+            gravel.volume = Fade(gravel.volume, Mathf.Min(0.16f, speed * 0.0032f * rumble) * master, 0.09f, dt);
             skid.volume = Fade(skid.volume, running && s.Drifting ? Mathf.Min(0.10f, speed * 0.0025f) * master : 0f, 0.05f, dt);
             float depth = s.WaterDepth;
             wade.volume = Fade(wade.volume, depth > 0f ? Mathf.Min(0.16f, speed * 0.006f * Mathf.Min(1f, depth / 0.4f)) * master : 0f, 0.08f, dt);
@@ -255,6 +275,10 @@ namespace Rally.Vehicle
                 fallRoar.pitch = 0.75f + 0.25f * FallRoar;
                 if (fallRoar.volume > 0.002f) { if (!fallRoar.isPlaying) fallRoar.Play(); } else if (fallRoar.isPlaying) fallRoar.Stop();
             }
+
+            // Thrown over by a crash (CarTumble): every knock of a corner or the roof on the road.
+            knock -= dt;
+            if (s.Tumbling && s.LandingImpact > 0.15f && knock <= 0f) { oneShot.PlayOneShot(thudClip, (0.25f + 0.5f * s.LandingImpact) * master); knock = 0.12f; }
 
             if (s.Splash > 0f) oneShot.PlayOneShot(splashClip, (0.22f + 0.45f * s.Splash) * master);
         }
