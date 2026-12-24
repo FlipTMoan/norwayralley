@@ -53,6 +53,8 @@ namespace Rally.World
         public float2[] Footprint;
         public LandmarkPart[] Parts = new LandmarkPart[0];
         public LandmarkWall[] Walls = new LandmarkWall[0];
+        /// <summary>The same landmark with other walls (<see cref="Buildings.OpenAtRoads"/>).</summary>
+        public LandmarkSpec With(LandmarkWall[] walls) { var s = (LandmarkSpec)MemberwiseClone(); s.Walls = walls; return s; }
         public LandmarkShape Shape;
         public float[] Args = new float[0];
         /// <summary>Other OSM buildings (way ids) inside it that would draw a house in it.</summary>
