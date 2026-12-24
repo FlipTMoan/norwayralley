@@ -171,13 +171,6 @@ mergeInto(LibraryManager.library, {
     if (window.rallyMap && window.rallyMap.setRoutes) window.rallyMap.setRoutes(rows, UTF8ToString(notePtr));
   },
 
-  /** NATIONAL TOURIST ROUTES in the route screen: [{ id, name, info }] JSON; DRIVE comes back as { ev: 'tourist', id }. */
-  RallyMapSetTourist: function (jsonPtr) {
-    var rows = [];
-    try { rows = JSON.parse(UTF8ToString(jsonPtr) || '[]'); } catch (e) { rows = []; }
-    if (window.rallyMap && window.rallyMap.setTourist) window.rallyMap.setTourist(rows);
-  },
-
   /** FRIENDS' ROUTES in the route screen (MY ROUTES shared in a room): [{ id, name, info, a, b }] JSON; DRIVE / KEEP come back as { ev: 'friend', action, id, reverse }. */
   RallyMapSetFriends: function (jsonPtr) {
     var rows = [];

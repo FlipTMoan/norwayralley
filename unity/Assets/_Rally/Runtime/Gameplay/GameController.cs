@@ -218,7 +218,6 @@ namespace Rally.Gameplay
             LoadSettings();
             ShowCar();
             InitRoutes();
-            LoadTouristRoutes();
             var mapGo = new GameObject("Map");                     // the name the template's SendMessage targets
             mapGo.AddComponent<MapEvents>().Handler = OnMapEvent;
             flow.PhaseChanged += p => Hud?.ShowStartScreen(p == Phase.Intro || p == Phase.Loading);
@@ -1816,6 +1815,7 @@ namespace Rally.Gameplay
             if (audio != null) audio.InTunnel = world != null && world.CameraInTube;   // CarAudio: deeper and louder in tunnels (owner 2026-12-19)
             UpdateFireworks();       // GameController.Fireworks.cs: houses, device budget and rumble for the New Year fireworks
             UpdateMiniMap();
+            UpdateSightStamps();     // GameController.SightStamps.cs: 50 SIGHTS, a stamp for one within sight
             UpdateMapCars();         // GameController.MapCars.cs: the car icons on CHOOSE ROUTE while it is open
             if (flow.Phase == Phase.Intro || flow.Phase == Phase.Loading) { UpdateTimeMenu(); UpdateStartTitle(); }
             UpdateRoomSky();         // GameController.RoomSky.cs: one time and weather for everyone in a room
@@ -2842,6 +2842,15 @@ namespace Rally.Gameplay
                         break;
                     }
                     case "tourist": CloseMap(); DriveTouristRoute(e.Str("id"), e.Get("reverse") is true); break;
+                    case "sight":   // DRIVE THERE on one of the 50 sights: a spot (drive= and at=) on the road to it
+                    {
+                        string query = e.Str("query");
+                        if (ShareLinks.ParseState(query).At is not ShareLinks.Spot at) break;
+                        pickedName = "to " + e.Str("name"); pickedAt = at.Pos;
+                        CloseMap();
+                        await LoadStage(query);
+                        break;
+                    }
                     case "friend": await FriendRouteAction(e.Str("action"), e.Str("id"), e.Get("reverse") is true); break;   // GameController.RouteShare.cs
                     case "swap": (pinRoads[0], pinRoads[1]) = (pinRoads[1], pinRoads[0]); break;   // ⇄ swapped START and FINISH
                     case "close": mapOpen = false; break;
@@ -3055,6 +3064,7 @@ namespace Rally.Gameplay
             status = "LOADING TERRAIN";
             // A newer load (a route picked on the map, a room stage) may start while this one waits: only the newest goes
             // on, else both placed a car at the start (two cars drawn, 2026-11-22). loadWait names the wait for the load lines (LogLoadProgress).
+            roadsideWaits = true;                  // GameController.RoadsideWinter.cs
             loadWait = "the ground at the start";
             await WaitUntil(() => gen != loadGeneration || world.IsLoaded(float2.zero));   // the car waits only here (CONVENTIONS / stream.js)
             if (gen != loadGeneration) { RallyLog.Info($"stage: {named} superseded by a newer stage"); return; }
@@ -3080,10 +3090,13 @@ namespace Rally.Gameplay
             RallyLog.Info(StartBufferMet() ? (readyAhead >= startBuffer ? $"stream: start buffer met after {Time.realtimeSinceStartup - loadStarted:0.0} s: {StreamReport()}"
                     : FormattableString.Invariant($"stream: starting after {Time.realtimeSinceStartup - loadStarted:0.0} s with {readyAhead:0} m of the {startBuffer:0} m buffer ready: nothing more was loading for {StreamIdleSeconds:0} s (the soft top speed keeps the car in the ready road): {StreamReport()}")): $"stream: start buffer not met in {StartBufferTimeout:0} s, starting anyway: {StreamReport()}");
             world.Scheduler.FineHold = float.PositiveInfinity;   // the 1 m tiles of the route now, fading in (StartFineRadius)
+            roadsideWaits = false;
             loadWait = "the car";
             await ChosenCarFile();
             float carsAsked = Time.realtimeSinceStartup;
             await WaitUntil(() => gen != loadGeneration || OpponentCarsHere() || Time.realtimeSinceStartup - carsAsked > OpponentCarsWaitS);
+            loadWait = "the snow banks at the start";
+            await WaitUntil(() => gen != loadGeneration || roadside == null || !roadside.Lacks(startArea, 50), 5f);
             loadWait = null;
             if (gen != loadGeneration) { RallyLog.Info($"stage: {named} superseded by a newer stage"); return; }
             SpawnCar();

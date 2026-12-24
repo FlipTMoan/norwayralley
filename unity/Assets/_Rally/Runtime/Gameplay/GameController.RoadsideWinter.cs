@@ -113,6 +113,12 @@ namespace Rally.Gameplay
             Roadside.Invalidate(key);   // the neighbours' banks and poles again, now with this tile's junctions and car parks
         }
 
+        /// <summary>
+        /// The start is loading its roads: each neighbour tile that comes in has the banks and poles built again (<see cref="RoadsideWinterLayer.Invalidate"/>),
+        /// 3.9 s of a 22 s winter start (2026-12-24). They are built once, when the roads round the start are in (LoadWorld).
+        /// </summary>
+        bool roadsideWaits;
+
         /// <summary>Every frame (Update, after the lights): the season once a second, the eased globals, the nearest pole or bank mesh.</summary>
         void UpdateRoadside(float3 carPos)
         {
@@ -147,7 +153,7 @@ namespace Rally.Gameplay
                 Shader.SetGlobalVector(RoadWinterId, (Vector4)roadWinter);
                 Shader.SetGlobalVector(RoadWeatherId, (Vector4)roadWeather);
             }
-            roadside?.Update(FloatingOrigin.ToUtm(carPos));
+            if (!roadsideWaits) roadside?.Update(FloatingOrigin.ToUtm(carPos));
             SetPoleBeam();
         }
 
