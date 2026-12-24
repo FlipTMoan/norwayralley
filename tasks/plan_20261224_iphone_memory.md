@@ -25,9 +25,15 @@ Chrome on the PC at 414×726, dpr 2, as an iPhone, WebGL 2, NEAR; the heap is wh
 | + decode in pieces, tile buffers, meshes without a copy | 916 | 442 | 339 / 438 | | 3.9 s (first picture) |
 | + kerbs, tunnels, barriers in steps, small heap steps | 811 | 432 | 240 / 342 | | none over 1 s |
 | + Unity's own allocator, terrain arrays of 48 + 16 tiles | 685 | 421 | 195 / 218 | 449 MB | none over 1 s |
+| + first hidden pictures a layer each (final) | 688 | 432 | 196 / 219 | 455 MB | none over 1 s |
 
 Same build: country road (58.9105, 6.0772) 299 MB, Atlanterhavsvegen 326 MB (live: 516 MB). Start screen about 120 MB (188).
-The peak is at the end of the Oslo load, not in the page's start.
+The peak is at the end of the Oslo load, not in the page's start. A 60 s drive from there (70 km/h) adds next to nothing: managed 445 MB, native 219 MB, longest
+frame 215 ms.
+
+Processor slowed ×4, Oslo: longest frame after START 7.8 s (live), none over 1 s (final); before START, while the engine itself starts, 2.9 s (live 4.7 s; Unity's own start).
+WebKitGTK 2.52 with fast memory off, Oslo: one growth of 0.2–0.6 s; web process at most 2301 MB at a heap of 651 MB (live 3264 MB, stalls to 10.7 s); longest
+frame after START 1.7 s. About 0.45 GB of that process is the browser's own for the 51 MB of wasm and JS, before any world is loaded.
 
 ## Review
 - Unity's allocator (ProjectSettings/MemorySettings.asset, WebGL) holds for desktops too: the default one reserves 32–64 MB at a time. Desktop FULL at Oslo,

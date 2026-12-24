@@ -91,11 +91,11 @@ two different homes.
 - Owner, iPhone (iOS 18.0.1, Chrome, a phone with 3 to 4 GB): "The loading goes, but it freezes at start". Three things found that stand the page still or
   use the memory up. Which of them stopped this phone is **not known**: none of this was tried on a real iPhone.
 - **The game's memory grew in 21 steps at the Oslo start.** Where Safari's engine (all browsers on an iPhone use it) cannot reserve 4 GB of addresses it copies the whole memory at each
-  step. The same engine on Linux, set to work that way, needed 3.3 GB for a game of 0.9 GB. On iPhone and iPad the memory is now taken once, at the start.
-- **The Oslo start used about 1.1 GB of game memory on a phone; now @OSLO@.** Map data is read a little at a time, buffers are made for the map squares a phone holds and not
+  step. The same engine on Linux, set to work that way, needed 3.3 GB for a game of 0.9 GB (now 2.3 GB, the browser and graphics driver included). On iPhone and iPad the memory is now taken once, at the start.
+- **The Oslo start used about 1.1 GB of game memory on a phone; now 690 MB (300 to 330 in the country).** Map data is read a little at a time, buffers are made for the map squares a phone holds and not
   for a desktop's 96, meshes that are only drawn keep no second copy, and the web player uses Unity's own memory allocator. Sign faces on phones are painted at 70 % of the
   size, still sharper than a phone shows them from the car. The roads, kerbs, tunnels and signs built are the same, compared square by square.
-- **The longest standstill after START was 2 to 3.4 s on a desktop, several times that on a phone; now @STALL@.** Kerbs, tunnel entrances and barriers are built in
+- **The longest standstill after START was 2 to 3.4 s on this PC and 7.8 s with its processor slowed four times (Oslo); now under 1 s in both.** Kerbs, tunnel entrances and barriers are built in
   steps and look only at the roads near them. The first picture no longer has to make every shader at once: on phones the world is drawn now and then behind
   the start picture while it loads.
 - FULL chosen in SETTINGS on a phone reaches half the way to the horizon at once and all of it from the next start.

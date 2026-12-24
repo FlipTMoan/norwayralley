@@ -98,7 +98,7 @@ namespace Rally.Gameplay
             ApplyPhoneBudget();
             RallyLog.Info($"detail range: {(nearDetail ? "NEAR" : "FULL")} (settings)");
             Say(nearDetail ? "DETAIL RANGE: NEAR - ROADS, HOUSES AND SIGNS WITHIN ABOUT 1 KM" : world != null && world.CoarseAtlas.Slices < TileWorld.CoarseSlices
-                ? "DETAIL RANGE: FULL - HALF THE WAY TO THE HORIZON NOW, ALL OF IT FROM THE NEXT START" : "DETAIL RANGE: FULL - LOADING THE WORLD OUT TO THE HORIZON", 4f);
+                ? "DETAIL RANGE: FULL - HALF NOW, THE REST AT THE NEXT START" : "DETAIL RANGE: FULL - LOADING THE WORLD OUT TO THE HORIZON", 4f);
         }
 
         string DetailNote() => nearDetail
