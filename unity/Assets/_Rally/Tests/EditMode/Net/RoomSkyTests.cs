@@ -231,7 +231,9 @@ namespace Rally.Tests.Net
             Assert.AreEqual(sky.Choice, back.Choice);
             Assert.AreEqual(WeatherMode.Live, back.Weather);
             Assert.AreEqual(ForecastStatus.Ready, back.Status);
-            Assert.IsTrue(back.ForceAurora);
+            Assert.AreEqual(true, back.ForceAurora);
+            sky.ForceAurora = false; Assert.AreEqual(false, RoomSky.Decode(Json.ParseObject(Json.Stringify(sky.Encode()))).ForceAurora, "OFF");
+            sky.ForceAurora = true;
             Assert.AreEqual((PrecipKind.Sleet, 3.5f), back.Precip);
             Assert.AreEqual(WindMode.Breeze, back.Wind, "the host's WIND choice");
             Assert.AreEqual(0.4f, back.Mist.Value, 1e-6);
@@ -249,7 +251,7 @@ namespace Rally.Tests.Net
 
             var climate = RoomSky.Decode(Json.ParseObject(Json.Stringify(HostSky(TimeChoice.Now, Scene, 0, WeatherMode.Live, null).Encode())));
             Assert.IsNull(climate.Forecast);
-            Assert.IsFalse(climate.ForceAurora);
+            Assert.IsNull(climate.ForceAurora);
             Assert.IsNull(climate.Precip);
             Assert.AreEqual(WindMode.Auto, climate.Wind, "none sent (an older host too): AUTO");
             Assert.IsNull(climate.Mist);

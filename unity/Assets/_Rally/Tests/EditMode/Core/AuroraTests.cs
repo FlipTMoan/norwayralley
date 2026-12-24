@@ -93,9 +93,12 @@ namespace Rally.Tests.Edit.Core
         {
             var t = Utc(2026, 1, 17, 21);
             var tromso = Aurora.For(t, TromsoLat, TromsoLon, -30f, 0f);
+            float strongest = 9999f;   // a big storm, as nature sends one some nights in ten years of winters
+            for (int d = 0; d < 1500; d++) { var a = Aurora.For(Utc(2026, 1, 1, 22).AddDays(d), 63.9, 10.75, -30f, 0f); if (a.NightActive) strongest = Mathf.Min(strongest, a.NorthKm); }
             var oslo = Aurora.For(t, 59.91, 10.75, -30f, 0f, 0, force: true);
             Assert.That(tromso.NorthKm, Is.InRange(-400f, 300f), "near overhead at Tromsø");
-            Assert.That(oslo.NorthKm, Is.InRange(400f, 1000f), "a big storm seen low in the north from Oslo");
+            Assert.That(strongest, Is.InRange(200f, 1000f), "by themselves in the north from Trøndelag");
+            Assert.That(oslo.NorthKm, Is.InRange(0f, Aurora.ChosenNorthKm), "chosen ON: high in the sky in Oslo too");
             Assert.That(tromso.PoleAzimuthDeg, Is.InRange(-35f, -15f), "magnetic north is north-north-west");
         }
 
@@ -108,7 +111,26 @@ namespace Rally.Tests.Edit.Core
             Assert.That(Aurora.For(t, 59.91, 10.75, -20f, 1f, 0, force: true).Strength, Is.EqualTo(0f));
             Assert.That(Aurora.ForcedByQuery("?drive=69.6,18.9&aurora=1"), Is.True);
             Assert.That(Aurora.ForcedByQuery("?drive=69.6,18.9&aurora=0"), Is.False);
-            Assert.That(Aurora.ForcedByQuery(null), Is.False);
+            Assert.That(Aurora.ForcedByQuery(null), Is.Null);
+            Assert.That(Aurora.ForcedByQuery("?w=clear"), Is.Null);
+        }
+
+        [Test]
+        public void Chosen_OnLastsAllNight_OffIsOff_AutoIsNature()
+        {
+            // Owner 2026-12-24: "In weather selector allow toggle for northern lights".
+            for (int h = 17; h < 31; h++)
+            {
+                var t = Utc(2026, 12, 20, 0).AddHours(h);
+                Assert.That(Aurora.For(t, 59.91, 10.75, -20f, 0f, 0, true).Strength, Is.GreaterThanOrEqualTo(Aurora.ChosenActivity), $"ON, hour {h}");
+                Assert.That(Aurora.For(t, TromsoLat, TromsoLon, -20f, 0f, 0, false).Strength, Is.EqualTo(0f), $"OFF, hour {h}");
+                Assert.That(Aurora.For(t, TromsoLat, TromsoLon, -20f, 0f, 0, null).Strength, Is.EqualTo(Aurora.For(t, TromsoLat, TromsoLon, -20f, 0f).Strength));
+            }
+            for (int i = 0; i < 3; i++) Assert.That(Aurora.Index(Aurora.FromIndex(i)), Is.EqualTo(i));
+            foreach (var c in new bool?[] { true, false }) Assert.That(Aurora.Parse(Aurora.ToQuery(c)), Is.EqualTo(c));
+            Assert.That(Aurora.Hidden(5f, 0f), Does.Contain("DARK"));
+            Assert.That(Aurora.Hidden(-20f, 1f), Does.Contain("CLEAR"));
+            Assert.That(Aurora.Hidden(-20f, 0f), Is.Null);
         }
 
         [Test]

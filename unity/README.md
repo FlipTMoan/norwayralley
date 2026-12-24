@@ -272,6 +272,7 @@ legacy-js reads too; the rest follows in this order (`&` between them):
 | `t=` | dawn, noon, midday, dusk, night, or `2026-12-24T15:00` (Norwegian time); NOW = no `t` | when not NOW |
 | `w=` | live, clear, few, partly, overcast, fog | always |
 | `wind=` | calm, breeze, strong; AUTO = no `wind` | when not AUTO |
+| `aurora=` | 1, 0: NORTHERN LIGHTS ON / OFF | when not AUTO |
 | `cam=` | overhead, chase, seat | when not chase |
 | `gear=` | auto, manual | always |
 | `slide=` | 0-3 (minimal, normal, medium, loose) | always |
@@ -419,7 +420,7 @@ One sky for the room (owner 2026-12-17: "all who join a room have the same weath
 `GameController.RoomSky.cs`): the host sends `{t:'sky', utc, at, tc, w, wi, fs, fc, au, pk, pm, mf, gf}` on `ctl` to every Unity guest
 — the scene was at `utc` (ms since 1970) when the host's clock read `at`, the TIME choice `tc` (for the labels), the WEATHER choice
 `w`, the forecast status `fs` and, for LIVE, the host's MET forecast `fc` from 2 h before the scene's time on (≤ 100 steps, values as
-the host has them, ~6 KB), the WIND choice `wi` when it is not AUTO, plus the link's forced aurora / precipitation / mist / ground fog. It goes out whenever the choice, the
+the host has them, ~6 KB), the WIND choice `wi` and the NORTHERN LIGHTS choice `au` when they are not AUTO, plus the link's forced precipitation / mist / ground fog. It goes out whenever the choice, the
 start point, the forecast or the stage changes (checked twice a second), and to every late joiner and rejoin re-anchored to the
 host's now. A guest pins its sky to it (`SkyAndTime.Pin`) and keeps the scene's clock on the host's through the heartbeat's
 `ClockSync` (before the first reply: as if the message took no time), re-pinning when it drifts by more than 0.5 s; the host keeps
@@ -1352,7 +1353,7 @@ where they stand at that hour and place, turning through the night, and the moon
 when it is bright; north of Trondheim, on dark, clear nights from September to March, there is a chance of the northern lights:
 most nights around Tromsø and in Finnmark, about two in five at Bodø, rarely in northern Trøndelag, never at Trondheim or further
 south — green curtains with the odd red top, low in the north or overhead in the far north, slowly folding, brighter in bursts
-around 23:00, hidden by cloud; `&aurora=1` in a link forces an active night for testing), a post exposure keeps the night dark but
+around 23:00, hidden by cloud; **NORTHERN LIGHTS** under WEATHER: AUTO, ON (every dark, clear night, everywhere) or OFF; saved in `rally.aurora`, link `&aurora=1|0`, 2026-12-24), a post exposure keeps the night dark but
 readable, and by day the exposure adapts like an eye or a camera (2026-12-14): an overcast day or civil twilight is lifted up
 to about 2.7 stops, a clear day not at all, the night rule unchanged, and the dipped headlights (always on, as Norwegian law asks) light the road about 90 m ahead once it is dark; when it
 is properly dark the high beam (langlys) comes on by itself and lights the road about 200 m ahead, fading out beyond (B turns it

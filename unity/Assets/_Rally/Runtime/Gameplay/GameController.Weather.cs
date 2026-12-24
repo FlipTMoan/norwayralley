@@ -20,6 +20,8 @@ namespace Rally.Gameplay
         WeatherMode weatherMode;
         /// <summary>WIND under WEATHER (Core/WindModel): AUTO, CALM, BREEZE, STRONG.</summary>
         WindMode windMode;
+        /// <summary>NORTHERN LIGHTS under WEATHER (Core/Aurora): null AUTO, true ON, false OFF.</summary>
+        bool? auroraChoice;
         MetForecast metForecast;
         ForecastStatus forecastStatus;
         string forecastUrl;
@@ -29,6 +31,7 @@ namespace Rally.Gameplay
         {
             weatherMode = WeatherChoice.Parse(BrowserDom.LocalGet("rally.weather")) ?? WeatherMode.Live;
             windMode = WindChoice.Parse(BrowserDom.LocalGet("rally.wind")) ?? WindMode.Auto;
+            auroraChoice = Aurora.Parse(BrowserDom.LocalGet("rally.aurora"));
         }
 
         /// <summary>LoadFromQuery, after PlaceSun and CreateSources (the forecast goes through the session cache): a link's <c>w</c> wins over the current choice (not saved, like its tyres); the forecast of the new start.</summary>
@@ -38,10 +41,11 @@ namespace Rally.Gameplay
             if (w != null) weatherMode = w.Value;
             // A link from the game always says w=; without wind= it means AUTO, not this player's saved wind.
             if (ShareLinks.ParseState(query).Wind is WindMode wi) windMode = wi; else if (w != null) windMode = WindMode.Auto;
+            if (Aurora.ForcedByQuery(query) is bool au0) auroraChoice = au0; else if (w != null) auroraChoice = null;   // as the wind
             if (Sky == null) return;
             Sky.WeatherMode = weatherMode;
             Sky.WindMode = windMode;
-            Sky.ForceAurora = Aurora.ForcedByQuery(query);   // debug: &aurora=1 makes tonight an active aurora night
+            Sky.ForceAurora = auroraChoice;
             PlaceGroundFog(query);                           // debug: &fog=0..1 forces the ground fog (GameController.GroundFog.cs)
             if (Style != null) Sky.DayFogDensity = Style.FogDensity;
             Sky.AirOff = AirLook.OffByQuery(query);            // debug: &atmo=0 draws the old sky and fog (A/B), &mist=0..1 forces the slope mist
@@ -56,7 +60,7 @@ namespace Rally.Gameplay
             EnsureForecast();
             RallyLog.Info($"weather: {WeatherChoice.Name(weatherMode)}{(w != null ? " (from the link)" : "")}");
             var au = Aurora.For(Sky.Utc, Sky.LatitudeDeg, Sky.LongitudeDeg, -90f, 0f, 0, Sky.ForceAurora);
-            RallyLog.Info($"aurora: chance {au.Chance:0.00} tonight, {(au.NightActive ? "active" : "quiet")}{(Sky.ForceAurora ? " (forced by the link)" : "")}");
+            RallyLog.Info($"aurora: chance {au.Chance:0.00} tonight, {(au.NightActive ? "active" : "quiet")}{(Sky.ForceAurora != null ? " (chosen)" : "")}");
             ApplyRoomSky();   // a room guest: the host's time, weather and forecast over all of the above (GameController.RoomSky.cs)
         }
 
@@ -128,6 +132,19 @@ namespace Rally.Gameplay
             if (Sky != null) Sky.WeatherMode = m;
             EnsureForecast();
             RallyLog.Info($"weather: {WeatherChoice.Name(m)} chosen");
+        }
+
+        /// <summary>The player's northern lights: saved, in the address bar, drawn at once; says what they still need to be seen.</summary>
+        void ChooseAurora(bool? on)
+        {
+            if (RefuseSkyChange()) return;
+            auroraChoice = on;
+            BrowserDom.LocalSet("rally.aurora", Aurora.ToQuery(on) ?? "auto");
+            SettingChosen("aurora", Aurora.ToQuery(on));
+            if (Sky != null) Sky.ForceAurora = on;
+            string hidden = on == true && Sky != null ? Aurora.Hidden((float)Sky.State.Sun.Apparent, Sky.State.Clouds.Blocking) : null;
+            if (hidden != null) Say("NORTHERN LIGHTS SHOW " + hidden, 4f);
+            RallyLog.Info($"northern lights: {Aurora.Names[Aurora.Index(on)]} chosen{(hidden != null ? ", seen " + hidden.ToLowerInvariant() : "")}");
         }
 
         /// <summary>The player's wind: saved, in the address bar, drawn at once (eased over ~2 s) on water, trees and flags.</summary>

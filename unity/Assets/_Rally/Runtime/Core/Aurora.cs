@@ -51,7 +51,7 @@ namespace Rally.Core
 
         static readonly DateTime Epoch = new DateTime(2000, 1, 1, 0, 0, 0, DateTimeKind.Utc);
 
-        public static AuroraState For(DateTime utc, double lat, double lon, float sunElevationDeg, float cloudCover, int seed = 0, bool force = false)
+        public static AuroraState For(DateTime utc, double lat, double lon, float sunElevationDeg, float cloudCover, int seed = 0, bool? force = null)
         {
             var a = new AuroraState();
             if (double.IsNaN(lat) || double.IsInfinity(lat)) lat = 0;
@@ -73,9 +73,9 @@ namespace Rally.Core
 
             float u = U(night, seed, 1);
             float margin;
-            if (force) { u = 0f; margin = 1f; }
+            if (force == true) { u = 0f; margin = 1f; }
             else margin = Mathf.Clamp01((a.Chance - u) / 0.12f);
-            a.NightActive = force || u < a.Chance;
+            a.NightActive = force ?? u < a.Chance;
 
             // Through the night: a swell towards magnetic midnight and three substorm bursts.
             float dm = (hoursSinceNoon - MagneticMidnight) / 3f;
@@ -90,12 +90,13 @@ namespace Rally.Core
                 burst = Mathf.Max(burst, amp * b);
             }
             a.Activity = a.NightActive ? Mathf.Clamp01(margin * (0.3f + 0.35f * env + 0.75f * burst)) : 0f;
+            if (force == true) a.Activity = Mathf.Max(a.Activity, ChosenActivity);   // chosen: the whole dark night, not only near midnight
 
             // The oval: north of Tromsø (70.5°) at a quiet night's edge, overhead there on a middling one (69.5°), over Helgeland on the
             // biggest (66.5°), and a little further south in a burst.
             float q = 1f - u;
             float ovalLat = 72f - 5.5f * q * q - 0.7f * burst;
-            a.NorthKm = Mathf.Clamp((ovalLat - (float)lat) * 111.2f, -1500f, 1500f);
+            a.NorthKm = Mathf.Clamp((ovalLat - (float)lat) * 111.2f, -1500f, force == true ? ChosenNorthKm : 1500f);
 
             float el = float.IsNaN(sunElevationDeg) ? 90f : sunElevationDeg;
             float dark = 1f - Smooth(DarkFullDeg, DarkStartDeg, el);
@@ -105,14 +106,29 @@ namespace Rally.Core
             return a;
         }
 
-        /// <summary>The debug link switch <c>&amp;aurora=1</c>: an active night wherever it is dark and clear.</summary>
-        public static bool ForcedByQuery(string query)
+        /// <summary>NORTHERN LIGHTS: ON (owner 2026-12-24: "In weather selector allow toggle for northern lights"): at least this strong all night, and in the south as in a great
+        /// storm, no farther north than this (km), so they stand high in the sky in Oslo too.</summary>
+        public const float ChosenActivity = 0.7f, ChosenNorthKm = 250f;
+
+        /// <summary>The choice under WEATHER: AUTO (null: by place, season and night, as in nature), ON, OFF; localStorage <c>rally.aurora</c>, link <c>&amp;aurora=1|0</c>.</summary>
+        public static readonly string[] Names = { "AUTO", "ON", "OFF" };
+        public static int Index(bool? choice) => choice == null ? 0 : choice.Value ? 1 : 2;
+        public static bool? FromIndex(int i) => i == 1 ? true : i == 2 ? false : (bool?)null;
+        public static string ToQuery(bool? choice) => choice == null ? null : choice.Value ? "1" : "0";
+        public static bool? Parse(string text) => text switch { "1" => true, "on" => true, "0" => false, "off" => false, _ => null };
+
+        /// <summary>A link's <c>&amp;aurora=1</c> (ON) or <c>0</c> (OFF); null when it does not say.</summary>
+        public static bool? ForcedByQuery(string query)
         {
-            if (string.IsNullOrEmpty(query)) return false;
-            foreach (var part in query.TrimStart('?').Split('&'))
-                if (part == "aurora=1" || part == "aurora=on" || part == "aurora") return true;
-            return false;
+            foreach (var part in (query ?? "").TrimStart('?').Split('&'))
+                if (part == "aurora") return true;
+                else if (part.StartsWith("aurora=", StringComparison.Ordinal)) return Parse(part.Substring(7).ToLowerInvariant());
+            return null;
         }
+
+        /// <summary>Why ON shows nothing here and now: the sun, then the clouds; null when they show.</summary>
+        public static string Hidden(float sunElevationDeg, float cloudCover)
+            => sunElevationDeg > DarkStartDeg ? "WHEN IT IS DARK (TIME: NIGHT, NOT IN THE LIGHT SUMMER)" : cloudCover > 0.5f ? "UNDER A CLEAR SKY (WEATHER: CLEAR)" : null;
 
         /// <summary>Great-circle bearing to the geomagnetic north pole, degrees clockwise from north (Tromsø ≈ −25°).</summary>
         public static float PoleBearing(double lat, double lon)
