@@ -116,7 +116,7 @@ is let up); traffic costs a phone about 11 MB; HOLD by X and by two taps; northe
 - A deck mapped in several pieces no longer stands on a wall in the fjord where two pieces meet (Hardangerbrua, 222 m from its north end).
 - **Not exact:** tower heights are from sources for Hardangerbrua, Askøybrua, Skarnsundbrua, Helgelandsbrua and Grenlandsbrua; elsewhere a rule by the span. Where the main span stands along the bridge is worked out
   from the water and the road's crest, not surveyed. Whether a truss stands beside or under the road is read from the type number. About 45 short bridges have too few surveyed heights: their road is as before.
-- **Not checked yet:** driving over them in the browser, the frame time, phones, winter, and the red lights lit.
+- **Not checked yet:** driving over them in the browser, the frame time, phones, and the red lights lit.
 
 ## 2026-12-24 — Unity: much less memory at the start, and no long standstills (phones)
 
