@@ -975,11 +975,10 @@ EASY / NORMAL / HARD. Saved in localStorage (`rally.mode`, `rally.opp`, `rally.s
   lines, `Fixtures/race_routes.txt`) and `RaceTests` (roster, grid, following, passing, a field on the bends course, contact,
   wrecks, place and gaps).
 
-## Road traffic (P0 and P1, 2026-12-20; merged 2026-12-21, off by default; P2 bodies, town density, signals 2026-12-21 evening)
+## Road traffic (P0 and P1, 2026-12-20; merged 2026-12-21, NORMAL by default since 2026-12-24; P2 bodies, town density, signals 2026-12-21 evening)
 
-`tasks/plan_20261212_traffic.md`: computer-driven cars and vans on the loaded roads round you. **Off by default** (seen working in the
-web build 2026-12-20; the default is the owner's call); add `&traffic=low` (up to 12) or `&traffic=normal` (up to 32) to a link to try it, or set
-localStorage `rally.traffic`. SETTINGS > TRAFFIC: OFF / LOW / NORMAL (remembered; Help has a TRAFFIC paragraph). Traffic is local
+`tasks/plan_20261212_traffic.md`: computer-driven cars and vans on the loaded roads round you. **NORMAL (up to 32) by default** (owner 2026-12-24;
+off in batch-mode surveys and tests unless the link asks); `&traffic=off|low|normal` in a link wins, then the player's own choice, localStorage `rally.traffic`. SETTINGS > TRAFFIC: OFF / LOW / NORMAL (remembered; Help has a TRAFFIC paragraph). Traffic is local
 to your browser: friends in a room see their own.
 
 - Roads: `RoadLink` carries `Oneway` (+1 with / −1 against the way's one-way; roundabout rings and motorways are one-way),

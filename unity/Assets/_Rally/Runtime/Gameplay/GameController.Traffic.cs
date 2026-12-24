@@ -15,8 +15,8 @@ namespace Rally.Gameplay
 
     /// <summary>
     /// Road traffic, phase P1 (tasks/plan_20261212_traffic.md): computer-driven cars and vans on the loaded roads round the player
-    /// (Rally.Traffic: TrafficNet lane links, TrafficSim IDM following and the junction box lock, TrafficView instanced bodies). Off by default
-    /// until the browser checks pass; <c>&amp;traffic=low|normal</c> in the link (or localStorage <c>rally.traffic</c>) turns it on. Traffic is
+    /// (Rally.Traffic: TrafficNet lane links, TrafficSim IDM following and the junction box lock, TrafficView instanced bodies). NORMAL by default
+    /// (owner 2026-12-24); <c>&amp;traffic=off|low|normal</c> in the link, or the player's own choice (localStorage <c>rally.traffic</c>), wins. Traffic is
     /// local to this client (not sent to a friends room). The lane graph is rebuilt in WorkBudget slices when the road graph changed (at most
     /// every <see cref="TrafficNetEvery"/> s); the sim steps after the player's car, the player is its leader and obstacle, and a contact
     /// pushes and damages the player's car by the masses (<see cref="CarController.ApplyCarHit"/>). FrameProbe ".traffic" and
@@ -32,7 +32,9 @@ namespace Rally.Gameplay
         TrafficView trafficView;
         IEnumerator trafficBuild;
         float trafficNetAt = -999f;
-        TrafficLevel trafficLevel = TrafficLevel.Off;
+        /// <summary>Owner 2026-12-24: "Default should be traffic normal".</summary>
+        public const TrafficLevel TrafficDefault = TrafficLevel.Normal;
+        TrafficLevel trafficLevel = TrafficDefault;
         bool trafficAsked;
         readonly List<TrafficObstacle> trafficObstacles = new List<TrafficObstacle>(4);
         readonly List<(Vector3 pos, Vector3 fwd, int paint)> trafficGhosts = new List<(Vector3, Vector3, int)>();
@@ -94,8 +96,9 @@ namespace Rally.Gameplay
             string query = BrowserDom.UrlParams();
 #if UNITY_EDITOR
             if (string.IsNullOrEmpty(query)) query = EditorQuery;
+            if (Application.isBatchMode) return TrafficFromQuery(query) ?? TrafficLevel.Off;   // surveys, pictures and tests of the world: other cars only when asked for
 #endif
-            return TrafficFromQuery(query) ?? ParseTraffic(BrowserDom.LocalGet("rally.traffic")) ?? TrafficLevel.Off;
+            return TrafficFromQuery(query) ?? ParseTraffic(BrowserDom.LocalGet("rally.traffic")) ?? TrafficDefault;
         }
 
         /// <summary>The traffic sim (surveys, tests); null when off.</summary>
