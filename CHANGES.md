@@ -67,8 +67,6 @@ Not released.
 
 
 
-## 2026-12-23 — Unity: birches that look like birches, summer and winter
-
 ## 2026-12-24 — Unity: no water in the Oslo tunnels
 
 Released: unity-web 2026-12-24 09:51 UTC (build d76ff73, with every section below down to the trees on WebGPU; rollback 0522c75), live 09:53 UTC. Map data unchanged
