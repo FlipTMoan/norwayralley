@@ -567,6 +567,11 @@ Owner: "With regards to tunnels, make sure the inside is smooth an tubelike and 
   `TubeRooms.Near` keeps it to the pieces that need it (about 1 ms each), and `BuildSteps` spreads them over frames.
 - **One wall between two tubes** (`TubeWalls`): from where the carriageways are `NoseGap` (1 m) apart one 40 cm wall stands half way between them, from its nose on, until each has its own full width.
   `RoadPolyline.Walls` holds the walls per sample for the mesh, the solids, the rooms and the ribbon.
+  Where the two floors part by more than 20 cm before there is a metre, it begins at 0.6 m (`NoseGapLedge`): one floor lay over the other road's edge line (Vålerenga, 59.90133, 10.78442).
+- **Flat from wall to wall** (`RoadConstants.TubeLift`): in a tube the road has no shoulder slope, drawn or under the wheels, from 5 m inside the portal on. With it a wide road behind a narrow one
+  began with a 6–12 cm edge across the tube (Vålerenga, 59.90130, 10.78329). Between two roads that part the asphalt meets half way (`TubeWalls`, the negative walls).
+- **Houses act on their own level only** (`TileWorld.OffTheGround`): `FootprintPush` and `ClearView` know houses in plan view, without height. For a car in a tube or up on a deck they are off: a house on the
+  hill pushed the car in the tunnel under it to a stop and pulled its camera into the car (Vålerenga, 59.90122, 10.78373). The houses' wall colliders stay.
 - **Closed ends** (`Cap`): where a run ends and the tube does not go on as wide, or at a nose, the cross-section is closed but for the rooms that go on there. It replaces the rings of 2026-12-09 and
   2026-12-12 (2.5 m wide whatever stood behind them).
 - **Widths:** a rock tube's registered profile is the tube, whatever width NVDB has for the road (`TubeShape.Hall` is for boxes); a stretch of one lane in a wide tube has the road on either side of it
@@ -582,7 +587,9 @@ Owner: "With regards to tunnels, make sure the inside is smooth an tubelike and 
 - **No shell deep in the rock:** the outside of a tube is built only near portals and where the rock over it is thinner than `TileWorld.ThinRock`.
 - **Survey** `-previewInside [R]` (`Editor/PreviewInside.cs`, inside.txt): the camera stands in every tube every 20 m, both ways, sees 50 m and never past a portal, and each view is rendered as the
   tubes alone, tubes and roads, and everything. HOLE (a ray leaves the tubes' common room), WALL_IN (a tunnel face over a carriageway), ROAD_IN (a ribbon over its road), FOREIGN (anything else,
-  by kind) must be 0; STEP is a wall or roof that jumps more than 8 cm in half a metre. `-previewInsideAt FILE` takes the same pictures again. Tests: `TubeInsideTests`.
+  by kind) must be 0; STEP is a wall or roof that jumps more than 8 cm in half a metre. The line's CAR part drives a car's box along both
+  lane edges and the middle of every tube, every metre, with houses' and trees' colliders loaded round it: STOP (any collider in its way, or the house rule) must be 0; BUMP is a step in its ground, EDGE one in
+  the drawn asphalt. `-previewInsideAt FILE` takes the same pictures again. Tests: `TubeInsideTests`.
 
 ### Tunnels (2026-11-20)
 `Roads/Tunnels.cs`, `Roads/TunnelMesh.cs`, `Resources/Tunnel/Tunnel.shader`; car / camera side in `TileWorld` and `CameraRig`.

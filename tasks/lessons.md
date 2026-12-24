@@ -2432,6 +2432,10 @@ remote source in its breaker; test each live service blocked (Chrome `--host-res
 - `TUBE_GAP` and `WALL_ON_ROAD` asked the mesh at a few directions from the centre line; nobody rendered the driver's view. One picture every 20 m, compared pixel by pixel with the room the tube
   should be, showed faults in 115 of 391 views at Festningstunnelen. Rule: for "does it look right inside X", render from inside X and compare with the ideal shape.
 - Cutting two meshes against each other face by face (drawn whole or left out) always leaves either slivers or holes. Rule: cut along the line, and give both sides the same function to cut by.
+- After that survey said 5 bad views of 484 at Vålerenga, the first drive in the browser stopped dead in the tunnel: a house on the hill pushed the car, by its footprint in plan view. The fault was old and
+  in the log ("pushed 0.46 m out of a house footprint"). Rule: drive through before calling a road or a tunnel done, read the drive's log for collisions, and sweep the car's own box against EVERY
+  collider and push rule, not only the ones the change is about.
+- Twice I explained the sand-coloured patch without measuring its height, and "fixed" the wrong thing; the survey after it showed the same 3 views. Rule: a fix counts only when the same picture has changed.
 - The mesh code ran outside Unity on the real tubes (a dump of the pieces and a stub for `ToMesh`): seconds instead of a quarter of an hour per try. Rule: when a loop through Unity takes minutes,
   first find the part that needs no Unity.
 

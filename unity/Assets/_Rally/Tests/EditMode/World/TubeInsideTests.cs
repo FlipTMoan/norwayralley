@@ -218,19 +218,15 @@ namespace Rally.Tests.World
             Assert.IsFalse(math.any(math.abs(walls[0] - (4.25f - TubeWalls.HalfWall)) < 0.05f), $"none yet where the 6 m road ends: {walls[0]}");
         }
 
-        /// <summary>Where the floors part before there is a metre between the lanes the wall begins there: no ledge of one floor over the other road's edge (Vålerenga, 59.90133, 10.78442).</summary>
+        /// <summary>The wall between two tubes stands before their floors part, and 30 cm clear of either lane (Vålerenga, 59.90133, 10.78442: a ledge of one floor over the other road's edge).</summary>
         [Test]
-        public void WhereTheFloorsPart_TheWallBeginsAtOnce([Values(false, true)] bool part)
+        public void TheWallBeginsBeforeTheFloorsPart_ClearOfBothLanes([Values(0.92f, 0.96f, 1.2f, 1.8f)] float gap)
         {
-            // Two 3 m roads 6.8 m apart: 0.8 m between the lanes. From 50 m on the one climbs away.
-            var lines = new List<RoadPolyline> { Line(1, s => new double3(500, 0, 400 + s), 100), Line(2, s => new double3(506.8, part ? math.max(0, s - 50) * 0.08 : 0, 400 + s), 100) };
+            Assert.Less(TubeWalls.NoseGap, TubeWalls.FloorGap);
+            var lines = new List<RoadPolyline> { Line(1, s => new double3(500, 0, 400 + s), 100), Line(2, s => new double3(500 + 2 * Half + gap, 0, 400 + s), 100) };
             TubeWalls.Set(lines);
-            for (int li = 0; li < 2; li++)
-            {
-                float2 before = lines[li].Walls[5], there = lines[li].Walls[10];   // 25 m and 50 m
-                Assert.IsTrue(math.any(before < 0f), "one room while the floor is one");
-                Assert.AreEqual(part, math.all(there >= 0f), $"line {li + 1} at the last level sample: {there}");
-            }
+            float a = math.cmin(lines[0].Walls[10]), b = math.cmin(lines[1].Walls[10]);
+            Assert.GreaterOrEqual(math.min(a, b), Half + 0.3f - 0.001f, "clear of the lanes"); Assert.GreaterOrEqual(2 * Half + gap - a - b, 0.3f - 0.001f, "a wall, not a sheet");
         }
 
         // ---- The floors where tubes part (Tunnels.ShareFloors) -------------------------------------------------------------------

@@ -1270,6 +1270,8 @@ namespace Rally.World
         {
             if (!TubeRules || float.IsNaN(ReferenceY) || !(Roads is ITubeLevels tl) || Roads.TunnelSegmentCount < 2) return best;
             if (!tl.NearestTubeExcept(p, 16, best.Id, out var other) || other.Distance > other.TubeHalf) return best;
+            // In its own lane, at its own level, a car is on that road, however near the other's centre line is (Vålerenga, 59.90134, 10.78073: 47 cm up and down again).
+            if (best.Distance <= best.Half && other.Distance > other.Half && math.abs(ReferenceY - (best.RoadY + RoadConstants.RoadLift)) < 0.7f) return best;
             float Score(in RoadHit h) => (float)h.Distance + LevelWeight * math.abs(ReferenceY - (h.RoadY + RoadConstants.RoadLift));
             return Score(other) < Score(best) ? other : best;
         }
