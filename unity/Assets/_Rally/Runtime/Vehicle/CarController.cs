@@ -260,7 +260,8 @@ namespace Rally.Vehicle
 
         void Update()
         {
-            if (Ground == null || Time.timeScale == 0f) return;   // paused (the help screen)
+            if (Ground == null) return;
+            if (Time.timeScale == 0f) { ApplyPose(); return; }   // paused (the help screen); a car placed in this frame (the first drive's welcome card) still stands on its spot
             float dt = math.min(0.05f, math.max(0.0001f, Time.deltaTime)); // main.js:2137
             if (Shield > 0f) Shield -= dt;
             bool learner = Learner != null;

@@ -62,7 +62,7 @@
     function over() { return done && (left || Date.now() - stepAt > 20000); }
     // What the player sees of the canvas: its size on the page and in pixels, the window, Safari's zoom. Noted when it changes.
     var viewSeen = '', stallMax = 0, stallAt = 0, tick = 0;
-    function view() {
+    function viewLine() {
       var c = document.getElementById('unity-canvas'), v = window.visualViewport;
       if (!c) return '';
       var r = c.getBoundingClientRect(), n = Math.round;
@@ -76,7 +76,7 @@
         if (gap > stallMax) { stallMax = gap; stallAt = now; }
         add('STALL', 'the page stood still for ' + (gap / 1000).toFixed(1) + ' s (longest ' + (stallMax / 1000).toFixed(1) + ' s)');
       }
-      var s = view(); if (s !== viewSeen) { viewSeen = s; add('VIEW', s); }
+      var s = viewLine(); if (s !== viewSeen) { viewSeen = s; add('VIEW', s); }
     }
     var prev = null;
     try { prev = JSON.parse(localStorage.getItem('rally.diag') || 'null'); } catch (e) {}
@@ -243,7 +243,7 @@
       if (unfinished) { var p = el.querySelector('.prev'); p.style.maxHeight = '30%'; p.textContent = 'LAST START STOPPED AT: ' + prev.step + ' (' + prev.lastS + ' s' + (prev.mem ? ', heap ' + prev.mem + ' MB' : '') + ')\n' + (prev.steps || prev.lines || []).slice(-25).join('\n'); }
       el.querySelector('.x').onclick = function () { D.show(false); };
       el.querySelector('.copy').onclick = function () {
-        var text = 'Grand Tour Norway start diagnostics · build ' + (window.rallyBuild || 'unstamped') + '\npage start ' + new Date(t0).toISOString() + ' · copied ' + new Date().toISOString() + ' (' + sec(Date.now()) + ' s after the start)\nNOW: ' + step + ' (for ' + ((Date.now() - stepAt) / 1000).toFixed(1) + ' s)\nVIEW: ' + view() + '\nLONGEST STALL: ' + (stallMax ? (stallMax / 1000).toFixed(1) + ' s, at ' + sec(stallAt) + ' s' : 'none over 1.5 s') + '\n' + keys.join('\n') + '\n\nWARNINGS AND ERRORS (' + nWarn + ' / ' + nErr + '):\n' + issues.join('\n') + '\n\nLAST LOG LINES:\n' + lines.slice(-60).join('\n') + (unfinished ? '\n\nPREVIOUS START:\n' + prev.step + '\n' + (prev.steps || []).concat(prev.lines || []).join('\n') : '');
+        var text = 'Grand Tour Norway start diagnostics · build ' + (window.rallyBuild || 'unstamped') + '\npage start ' + new Date(t0).toISOString() + ' · copied ' + new Date().toISOString() + ' (' + sec(Date.now()) + ' s after the start)\nNOW: ' + step + ' (for ' + ((Date.now() - stepAt) / 1000).toFixed(1) + ' s)\nVIEW: ' + viewLine() + '\nLONGEST STALL: ' + (stallMax ? (stallMax / 1000).toFixed(1) + ' s, at ' + sec(stallAt) + ' s' : 'none over 1.5 s') + '\n' + keys.join('\n') + '\n\nWARNINGS AND ERRORS (' + nWarn + ' / ' + nErr + '):\n' + issues.join('\n') + '\n\nLAST LOG LINES:\n' + lines.slice(-60).join('\n') + (unfinished ? '\n\nPREVIOUS START:\n' + prev.step + '\n' + (prev.steps || []).concat(prev.lines || []).join('\n') : '');
         var b = this; function ok() { b.textContent = 'COPIED'; setTimeout(function () { b.textContent = 'COPY'; }, 1500); }
         function old() { var ta = document.createElement('textarea'); ta.value = text; document.body.appendChild(ta); ta.select(); try { document.execCommand('copy'); ok(); } catch (e) {} ta.remove(); }
         if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(ok, old); else old();
