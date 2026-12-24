@@ -48,6 +48,8 @@ namespace Rally.UI
         int signShown = -1;
         /// <summary>A roadside repair button: 1 CHANGE WHEEL, 2 PATCH RADIATOR (T / F on a keyboard).</summary>
         public event System.Action<int> RepairClicked;
+        /// <summary>The VIEW button at a lookout (GameController.View).</summary>
+        public event System.Action ViewClicked;
         VisualElement repairPanel, repairTrack, repairBar, repairWork;
         Button repairWheel, repairRadiator;
         Label repairInfo;
@@ -133,6 +135,8 @@ namespace Rally.UI
             root.Q("repairIcon")?.Add(new ToolsIcon());
             ToolButton(repairWheel); ToolButton(repairRadiator);
             repairWheel?.RegisterCallback<ClickEvent>(_ => RepairClicked?.Invoke(1));
+            var viewBtn = root.Q<Button>("viewButton");
+            if (viewBtn != null) { viewBtn.RegisterCallback<ClickEvent>(_ => ViewClicked?.Invoke()); }
             repairRadiator?.RegisterCallback<ClickEvent>(_ => RepairClicked?.Invoke(2));
             hud = root.Q("hud");
             // The start column is at least as tall as the view: centred when it fits, scrolls when it does not (phones).
@@ -409,6 +413,29 @@ namespace Rally.UI
             }
             speedSign.EnableInClassList("pulse", over && kmh > 0 && ((int)(Time.unscaledTime / 0.6f) & 1) == 0);
         }
+
+        /// <summary>The VIEW button of the lookout the car stands at (its name), null: none.</summary>
+        public void SetView(string name)
+        {
+            var b = root?.Q<Button>("viewButton");
+            if (b == null) return;
+            bool touch = Rally.Geo.BrowserDom.TouchUi();
+            b.text = name == null ? "" : touch ? $"VIEW: {name}" : $"VIEW: {name} (X)";
+            b.style.display = name == null ? DisplayStyle.None : DisplayStyle.Flex;
+        }
+
+        /// <summary>A view is shown: the driving HUD away, the place's name at the foot of the picture.</summary>
+        public void SetViewing(bool on, string name)
+        {
+            if (hud != null) hud.style.visibility = on ? Visibility.Hidden : StyleKeyword.Null;
+            if (touchControls != null) touchControls.style.visibility = on ? Visibility.Hidden : StyleKeyword.Null;
+            var l = root?.Q<Label>("viewName");
+            if (l != null) { l.text = name ?? ""; l.style.display = on ? DisplayStyle.Flex : DisplayStyle.None; }
+            if (!on) SetViewFade(0f);
+        }
+
+        /// <summary>Black over the picture, 0 … 1 (a cut to a far lookout).</summary>
+        public void SetViewFade(float v) { var f = root?.Q("viewFade"); if (f != null) f.style.opacity = v; }
 
         /// <summary>RECOVER suggested (stuck off the road): the button lit amber.</summary>
         public bool RecoverSuggested { set { recoverButton?.EnableInClassList("on", value); } }

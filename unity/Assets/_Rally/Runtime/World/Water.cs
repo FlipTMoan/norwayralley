@@ -86,6 +86,17 @@ namespace Rally.World
         }
         public readonly List<Lake> Lakes = new List<Lake>();
         public readonly List<River> Rivers = new List<River>();
+        /// <summary>The named waterfalls' beds here (tile-local; World/Nature draws their water): no calm surface or ribbon in them.</summary>
+        public readonly List<(float2 a, float2 b, float half)> Falls = new List<(float2, float2, float)>();
+        public static bool InFall(List<(float2 a, float2 b, float half)> falls, float2 p, float grow = 0f)
+        {
+            foreach (var (a, b, half) in falls)
+            {
+                float2 ab = b - a;
+                if (math.distance(p, a + ab * math.saturate(math.dot(p - a, ab) / math.max(math.dot(ab, ab), 1e-6f))) <= half + grow) return true;
+            }
+            return false;
+        }
         public Utm33 Origin;
         public int Count => Lakes.Count + Rivers.Count;
     }
@@ -139,6 +150,9 @@ namespace Rally.World
             if (features == null) return bodies;
             var origin = key.Origin;
             float size = key.SizeM;
+            var beds = new List<(Utm33 a, Utm33 b, float half)>();
+            NatureSites.Beds(key.Bounds, beds);
+            foreach (var (a, b, half) in beds) bodies.Falls.Add((Local(a, origin), Local(b, origin), half));   // (the calm surface's 16 m cells: any that touches a bed goes)
             float2 lo = new float2(-TileMargin), hi = new float2(size + TileMargin);
             var pts = new List<float2>(64);
             var still = new List<WaterBodies.Lake>();   // every lake outline that reaches the tile, also those a neighbour builds: no stream drawn through them
@@ -187,8 +201,9 @@ namespace Rally.World
                 foreach (var clipped in ClipPolyline(pts, lo, hi))
                     foreach (var cut in CutUnderRoads(clipped, half, origin, roads))
                         foreach (var piece in OutsideFlowing(Resample(cut, RiverStep), bodies.Lakes))
-                            foreach (var open in OutsideLakes(piece, still))
-                                bodies.Rivers.Add(new WaterBodies.River { Points = open, Half = half, Depth = math.min(0.7f, math.max(0.2f, half * 0.12f)) });
+                            foreach (var above in OutsideLakes(piece, still))
+                                foreach (var open in OutsideFalls(above, bodies.Falls))
+                                    bodies.Rivers.Add(new WaterBodies.River { Points = open, Half = half, Depth = math.min(0.7f, math.max(0.2f, half * 0.12f)) });
             }
             KeepUnderRoads(bodies, roads);
             return bodies;
@@ -824,7 +839,7 @@ namespace Rally.World
             var tris = new List<int>();
             foreach (var lake in bodies.Lakes)
             {
-                if (lake.Surface != null) { SlopedMesh(lake, verts, idx, tris); continue; }
+                if (lake.Surface != null) { SlopedMesh(bodies, lake, verts, idx, tris); continue; }
                 tris.Clear();
                 Geometry2D.EarClip(lake.Ring, tris);
                 int b = verts.Count;
@@ -866,8 +881,24 @@ namespace Rally.World
             if (idx.Count > 0) rivers = ToMesh(verts, idx, "Rivers");
         }
 
+        /// <summary>The pieces of a ribbon's line outside the named waterfalls' beds (two points at least each).</summary>
+        static List<List<float2>> OutsideFalls(List<float2> pts, List<(float2 a, float2 b, float half)> falls)
+        {
+            var o = new List<List<float2>>();
+            if (falls.Count == 0) { o.Add(pts); return o; }
+            var run = new List<float2>();
+            foreach (var p in pts)
+            {
+                if (!WaterBodies.InFall(falls, p)) { run.Add(p); continue; }
+                if (run.Count > 1) o.Add(run);
+                run = new List<float2>();
+            }
+            if (run.Count > 1) o.Add(run);
+            return o;
+        }
+
         /// <summary>A sloped river area's mesh: its outline cut into <see cref="SlopeStep"/> cells (rows first), each piece ear-clipped, every vertex at <see cref="WaterBodies.Lake.LevelAt"/>.</summary>
-        static void SlopedMesh(WaterBodies.Lake lake, List<Vertex> verts, List<int> idx, List<int> tris)
+        static void SlopedMesh(WaterBodies bodies, WaterBodies.Lake lake, List<Vertex> verts, List<int> idx, List<int> tris)
         {
             var path = new PathD(lake.Ring.Count);
             foreach (var p in lake.Ring) path.Add(new PointD(p.x, p.y));
@@ -880,6 +911,7 @@ namespace Rally.World
                 for (int i = 0; i + 1 < lake.SurfW; i++)
                 {
                     double x0 = lake.SurfLo.x + i * SlopeStep;
+                    if (bodies.Falls.Count > 0 && WaterBodies.InFall(bodies.Falls, new float2((float)(x0 + SlopeStep / 2), (float)(y0 + SlopeStep / 2)), SlopeStep * 0.6f)) continue;   // the fall's own water
                     foreach (var cell in Clipper.RectClip(new RectD(x0, y0, x0 + SlopeStep, y0 + SlopeStep), row))
                     {
                         piece.Clear();

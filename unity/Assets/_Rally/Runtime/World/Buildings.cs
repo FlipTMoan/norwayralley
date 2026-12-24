@@ -245,6 +245,7 @@ namespace Rally.World
                 if (set.Count >= MaxPerTile && !nearRoad && Landmarks.For(Landmarks.TypeOf(poly.Tags), poly.Id) == null) continue;   // a landmark is never dropped
                 if (watch.Elapsed.TotalMilliseconds > stepMs) { yield return null; watch.Restart(); }
                 if (poly.Polygon == null || poly.Polygon.Count < 3) continue;
+                if (NatureSites.DrawsHouse(poly.Id)) continue;   // a lookout's own building (World/Nature)
                 ring.Clear();
                 foreach (var p in poly.Polygon) ring.Add(new float2((float)(p.E - origin.E), (float)(p.N - origin.N)));
                 if (math.all(ring[0] == ring[ring.Count - 1])) ring.RemoveAt(ring.Count - 1);

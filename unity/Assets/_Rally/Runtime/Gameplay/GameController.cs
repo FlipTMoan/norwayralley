@@ -207,6 +207,7 @@ namespace Rally.Gameplay
                 Hud.ShareClicked += Share;   // GameController.Share.cs
                 Hud.MenuClicked += BackToMenu;
                 Hud.RepairClicked += k => TryRepair((RepairKind)k);
+                Hud.ViewClicked += StartView;   // GameController.View.cs
                 WireAssist();     // GameController.Assist.cs: RECOVER, the welcome card
                 logWindow = Hud.GetComponent<Rally.UI.LogWindow>();
                 WireTimeMenu();   // GameController.Time.cs
@@ -1853,7 +1854,7 @@ namespace Rally.Gameplay
             if (MainCamera != null) world.Scheduler.SetHorizon(TileScheduler.HorizonFor(RenderSettings.fog ? RenderSettings.fogDensity : 0f,
                 world.Far != null && world.Far.Active ? math.min(MainCamera.farClipPlane, world.Far.NearReach) : MainCamera.farClipPlane));
             long tWorld = FrameProbe.Start();
-            world.Update(carPos, velocity, MainCamera, dt);
+            world.Update(StreamFocus(carPos), velocity, MainCamera, dt);
             FrameProbe.Stop("world.update", tWorld);
             if (car != null) tunnelShade?.Update(world, carPos);
             long tSigns = FrameProbe.Start();
@@ -1913,6 +1914,7 @@ namespace Rally.Gameplay
             UpdateAssist(ref s, q, dt);   // GameController.Assist.cs: speed sign, stuck hint
             UpdateMarkers(carS, dt);
             LogLearner();   // GameController.Learner.cs: &learnerlog
+            UpdateView();   // GameController.View.cs: a lookout's VIEW
         }
 
         /// <summary>
@@ -2511,6 +2513,7 @@ namespace Rally.Gameplay
         /// </summary>
         void HandleKeys()
         {
+            if (ViewKeys()) return;   // a lookout's VIEW has every key while it is up (GameController.View.cs)
             if (FinishCardKeys()) return;   // the time card at the finish (GameController.FinishCard.cs)
             if (WelcomeKeys()) return;   // the welcome card has the keys while it is up (GameController.Assist.cs)
             var gp = Gamepad.current;

@@ -657,6 +657,7 @@ namespace Rally.World
             tile.SetBase(dtm, b =>
             {
                 if (key.Kind == TileKind.Coarse) Torghatten.OverrideGround(key.Origin, TileScheduler.CoarseCell, TileScheduler.Samples, b);   // the 1 m DTM's cliffs round the hole
+                if (key.Kind == TileKind.Coarse) NatureGround.Override(key.Origin, TileScheduler.CoarseCell, TileScheduler.Samples, b);   // the sharp cliffs' ground (World/Nature)
                 Stitch(key, b);
             });
             LowerLakeBedsIn(tile);   // lakes the tiles around already built; carved below or with the features

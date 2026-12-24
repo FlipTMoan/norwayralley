@@ -318,6 +318,7 @@ namespace Rally.World
             {
                 var p = s.Points[0];
                 if (!bounds.Contains(p)) return;
+                if (NatureSites.FallAt(p) != null) return;   // a named fall: World/Nature draws it
                 float2 dir;
                 if (s.IsLine) { var e = s.Points[s.Points.Count - 1]; dir = math.normalizesafe(new float2((float)(e.E - p.E), (float)(e.N - p.N))); }
                 else if (!float.IsNaN(s.Dir)) { float a = math.radians(s.Dir); dir = new float2(math.sin(a), math.cos(a)); }

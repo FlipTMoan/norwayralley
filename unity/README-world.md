@@ -1602,6 +1602,39 @@ Since 2026-12-18 (`tasks/plan_20261218_torghatten_dtm1.md`) the coarse tiles rou
 from that ground: the cliffs stand 100 m SW and 72 m NE of the centre, and the floor rises from 124 m to 145 m. From the 16 m ring
 on (~250 m), Rally/Rock draws the whole tube, because those rings smear the sharp cliffs by tens of metres.
 
+### Nature sites: named waterfalls, sharp cliffs, lookouts, VIEW (2026-12-24, `World/Nature/`, `tasks/plan_20261223_tourist_sites.md`)
+`NatureLayer` draws what lies round the camera from three tables of `NatureSites`; `GameController.Nature.cs` runs it, `&nature=0` leaves it out.
+
+**Falls** (`NatureSites.Data.g.cs`, `bake/bake_nature.py`): 13 falls, 27 arms: OSM's river line cut between two heights, moved up to 8 m to the
+lowest ground (2 m heights where we have them, else DTM 10), with its width at the lip and foot (by eye from photographs). `FallMesh`
+drapes the water on the drawn ground, column by column. Where the rock falls away faster than water can, it leaves the rock on a
+parabola (`Leap`), so a cliff gets a free veil and a slope a cascade, with no word about it in the table. UV0.y holds the seconds the
+water has travelled: `Rally/Fall`'s streaks speed up and stretch as it falls. Mist stands where the water lands and over the white
+parts, with a rainbow opposite the sun; the rock beside it is wet. A mesh is built again when the ground under it changes (coarse, then
+fine tiles). No water runs over a road on the ground; under a bridge it runs on. `Core/FallFlow` gives the water (May–June 1, late winter
+~0.16, more in rain; Vøringsfossen and Mardalsfossen only in their regulated season) and the ice (hard frost in the cold months). The
+nearest fall sounds (`CarAudio.FallRoar`), and at Låtefossen, Langfossen and Stigfossen its spray wets the road (`_RoadWeather.x`) and rains on the car
+(`Precipitation.WithSpray`), never in frost. The simple falls of `SightLayer`, calm river surfaces, stream ribbons and trees keep out of their beds.
+
+**Cliffs** (`NatureSites.Rocks`): eight squares of DTM 10 (`Resources/Nature/Ground.bytes`, 185 KB) where the bundle's 20 m heights round
+the edges off. The coarse tiles take them (`NatureGround.Override`, as Torghatten's), and `CliffMesh` draws the steep parts as rock of
+their own (`Rally/Cliff`, a right-triangulated network within 2–4 m of the heights), so an edge stays sharp from the fjord. Shapes no
+height map holds are built in code: Preikestolen's pulpit, Trolltunga, Kjeragbolten between its walls. No square may hold a road (the bake checks).
+
+**Depth pull**: clipmap rings far from the camera are off the true ground by tens of metres. Falls and cliffs keep their place on the
+screen but give their depth as if 3–3.5 % of the distance nearer, so the terrain's rounded edge does not cover them.
+
+**Lookouts** (`NatureSites.Lookouts`, `LookoutBuild`): walks and platforms from OSM's lines with railings, on posts, solid within 60 m
+of the car, each piece left out where it would reach a road's shoulder; three buildings by their OSM footprint, which the houses then leave out
+(`DrawsHouse`). `NatureLayer.SurveyLookouts` counts solids on roads: must be 0.
+
+**VIEW** (`NatureSites.Views`, `GameController.View.cs`): the car stands in a bay and no stage clock runs: the VIEW button or X glides the camera over the
+edge for 11 s; every key or tap returns. Views further than 450 m (Preikestolen, Trolltunga, Kjeragbolten, Besseggen) are cut to through black while the
+world streams round them. Pictures: `PreviewShots.Run -previewViews NAME,NAME|ALL -previewSnaps "name|lat,lon,m a.s.l.|lat,lon,m a.s.l."`.
+
+**Saltstraumen** (`Maelstrom`, `Core/Tide`): whirlpools and foam streaks on the strait that follow the moon's half-day tide and its springs and neaps. The
+rhythm is real, the hours are not from a tide table (perhaps an hour off).
+
 ### Flagpoles and flag days (2026-12-12, `tasks/plan_20261212_flagpoles.md`)
 About one detached house, farmhouse or cabin in ten has a flagpole in the yard; on Norway's official flag days the flag flies.
 - **Who** (`World/Flagpoles.WantsPole`): 10 % of `HouseKind` Detached, Farmhouse and Cabin by a salted hash of the OSM id
