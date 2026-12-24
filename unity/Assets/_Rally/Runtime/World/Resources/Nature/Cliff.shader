@@ -80,7 +80,7 @@ Shader "Rally/Cliff"
                 float2 along = normalize(float2(-n.z, n.x) + float2(1e-4, 0));
                 along = floor(along * 2 + 0.5) / 2;   // eight directions: the pattern does not swim over a round face
                 float2 f = lerp(p.xz, float2(dot(p.xz, along), p.y), step(0.5, steep));
-                f += (float2(Noise(f * 0.017 + 5.1), Noise(f * 0.023 + 27.9)) - 0.5) * float2(34, 26) * (1 - 0.7 * fine);   // joints and ledges wander: no plaid
+                f += (float2(Noise(f * 0.017 + 5.1), Noise(f * 0.023 + 27.9)) - 0.5) * float2(11, 9) * (1 - 0.7 * fine);   // joints and ledges wander: no plaid
                 float h = Relief(f, steep, fine), e = lerp(2.5, 0.12, fine);
                 float hx = Relief(f + float2(e, 0), steep, fine) - h, hy = Relief(f + float2(0, e), steep, fine) - h;
                 float3 t = normalize(float3(-n.z, 0, n.x) + float3(1e-4, 0, 0)), b = cross(t, n);
