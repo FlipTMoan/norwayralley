@@ -8,14 +8,14 @@ span; the axis is OSM's bridge way (the game's road runs on it), the road's heig
 smooth curve. Tower and arch heights: KNOWN where a source gave them, else a rule by the span. Piers and towers are moved along the bridge off
 roads, railways, paths and houses (OSM).
 
-Input (in WORK, made once from local downloads; nothing is fetched): nvdb60.json, zpts.json, osm/bridges.json, match.json, obst_lines.json,
-obst_houses.json.   Usage: python3 bake/gen_bridges.py WORK
+Input (in WORK, made by bake/bridges_input.py from local downloads; nothing is fetched): nvdb60.json, zpts.json, osm/bridges.json, match.json, obst_lines.json,
+obst_houses.json.   Usage: python3 -I bake/gen_bridges.py WORK
 """
 import json, math, os, re, subprocess, sys
 import numpy as np
 WORK = sys.argv[1]
-sys.path.insert(0, WORK)
-from utm import utm33
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from bridges_utm import utm33
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "../unity/Assets/_Rally/Runtime/Roads/BridgeTable.g.cs")
 SUSPENSION, CABLE, BOX, ARCH, TRUSS, PORTAL = range(6)
 load = lambda n: json.load(open(os.path.join(WORK, n)))
