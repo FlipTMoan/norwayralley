@@ -110,7 +110,7 @@ phone; the car against a tree on WebGPU (its list of trees was compared with Web
 ## 2026-12-23 — Unity: trees in gardens, along streams and round the cabins
 
 - Second part of the owner's scenery refresh. The forest map leaves towns, gardens, cabin plots and stream banks empty, so towns had no tree at all. They now have as
-  many as Kartverket's surface model measures there on average, in groups, more beside houses, woods and water; fields and meadows stay open.
+  many as Kartverket's surface model measures there on average, in groups, more beside houses, woods and water; fields, meadows and the ground near the tree line stay open.
 - Where each tree stands is drawn by a rule, not measured: a garden has the right number of trees, not its own. Tests: `OutsideTreesTests`.
 
 ## 2026-12-23 — Unity: woods as dense as the map has them, mountain birch up to the tree line
@@ -123,7 +123,7 @@ phone; the car against a tree on WebGPU (its list of trees was compared with Web
   32°, and none above a tree line guessed from the latitude.
 - Now the number of trees follows the map's crown cover and the height of the wood, checked against Kartverket's surface model, on valley sides up to 48° and
   as high as the map has wood. Low scrub near the tree line is low and dense. The woods thin out slowly behind the road instead of in a step.
-- About twice the trees for less memory: only the squares near the car hold trees, small trees use simpler models closer up, and woods over 150 m off are drawn with fewer, wider trees. Phones and QUALITY LOW
+- About twice the trees for less memory: only the squares near the car hold trees, small trees use simpler models closer up, and woods over 120 m off are drawn with fewer, wider trees. Phones and QUALITY LOW
   keep the number of trees they had.
 - Tests: `ForestEdgeTests`, `ShrubBeltTests`, `TreeCullJobTests`; survey `-previewForest` with `bake/forest_survey.py`.
 

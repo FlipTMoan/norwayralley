@@ -36,4 +36,36 @@ average, and the surface model is only on this machine for land near roads we ba
 
 ## Review
 
-REVIEW
+State 2026-12-23 evening: not released. Patches 1-3 are merged in worktree merge2 (fd26e79); patch 4 (below) is not proven yet.
+
+Ground under crowns over 2.5 m, before / patches 1-3 (28 000 trees a tile; simulated with the game's own scatter code on the real tiles) / map crown:
+
+| | 12-32 m from the road | over 260 m |
+|---|---|---|
+| Venabygd | 0.26 / 0.33 / 0.51 | 0.05 / 0.15 / 0.61 |
+| Drivdalen | 0.14 / 0.34 / 0.56 | 0.03 / 0.17 / 0.46 |
+| Elverum | 0.33 / 0.36 / 0.68 (measured there 0.59) | 0.06 / 0.12 / 0.68 |
+
+So the woods are two to six times denser away from the road but still well under the map. With 40 000 trees a tile Elverum met the measured cover near the road
+(0.61 of 0.61), but the frame limit was passed. The pictures in scen1-runs/after2 are from that version: fuller than what patches 1-3 draw.
+
+Frame cost (CPU per frame, page + GPU process, new against old, each pair, %; machine shared, pairs differ by 15 points or more):
+- WebGL 2: Venabygd -2, -17; Hallingdal -7, -16; Trysil -20, -15; Drivdalen +6, +9, -13, +3, +3.
+- WebGPU: Drivdalen -5, -6, +1; Venabygd -4, 0, +98, +42, -9, +78, +5. **The slow runs are a fault of patches 1-3**: the car's tile was planted again up to
+  23 times while its neighbours loaded, and each planting rebuilt all verge plants near the car (4.0 s of work in a 60 s drive instead of 1.3).
+- An early editor bench said the change was free. It was wrong; see tasks/lessons.md.
+
+Patch 4: a tile planted at most every 1.5 s, the index and the verge told only when the trees changed; far woods 16 % fewer trees drawn; trees outside the
+mapped forest stop 100 m under the tree line (Venabu: none there in the surface model, houses or not); the WebGPU read-back repaired (below).
+
+With patch 4 before the read-back repair, WebGPU, old against new, CPU per frame: Venabygd +16 % (old first), +29 % (new first); Drivdalen +13, -8; Hallingdal -20, -17. Not
+within the limit at Venabygd. All WebGPU pairs above are flawed: both builds had wrong lists of trees (next paragraph), the new one the car's 24 000 trees again in
+every tile. Measure again, against the old build with webgpu-tree-readback.patch.
+
+**Fault in the live game too**: on WebGPU every tile's list of trees was the first tile's, because the read-back ignored its offset. The trees are planted per tile on the GPU
+(not seen in the browser: headless Chrome gives black pictures there), but collisions and the plants use the wrong list. Own patch, without the scenery: webgpu-tree-readback.patch.
+
+Known limits: winter birches still thin; Lofoten gets about 0.04 trees on open ground where 0.02-0.03 is measured; which garden has a tree is drawn by lot;
+at Venabygd the open ground by the road stays bare, as the map has it (no surface model there to check).
+
+Not verified: phones; the read-back repair in a browser; patch 4's frame time after it, on both paths; WebGL 2 pairs for patch 4; the after pictures of most of the 12 places.

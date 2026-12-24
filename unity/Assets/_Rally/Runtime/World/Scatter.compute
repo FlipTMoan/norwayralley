@@ -289,7 +289,7 @@ void Cull(uint3 id : SV_DispatchThreadID)
     float3 world = t.pos + float3(_TileOrigins[slot].x, 0, _TileOrigins[slot].y);
     float d = distance(world, _CameraPos);
     float4 ld = _ProtoLod[min(t.species, (uint)(SPECIES - 1))];
-    if (d > ld.w || frac(t.yaw * (8.0 / 6.2831853)) >= lerp(1.05, 0.3, saturate((d - 150.0) / 550.0))) return;   // TreeLod.Draw / Keep: far woods in fewer, wider trees
+    if (d > ld.w || frac(t.yaw * (8.0 / 6.2831853)) >= lerp(1.05, 0.15, saturate((d - 120.0) / 580.0))) return;   // TreeLod.Draw / Keep: far woods in fewer, wider trees
     d /= clamp(t.scale, 0.45, 1.0);                           // TreeLod.LodDistance: a small tree switches closer up
     float radius = 16 * t.scale;                              // a 22 m spruce, up to ~27 m with its shape (TreeVariety): sphere around its middle
     [unroll] for (int p = 0; p < 6; p++)

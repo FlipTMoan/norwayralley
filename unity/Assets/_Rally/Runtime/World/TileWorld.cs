@@ -1056,7 +1056,8 @@ namespace Rally.World
         /// <summary>
         /// Scatter the forest of the nearest queued tile within <see cref="VegetationRenderer.Reach"/> (see <see cref="scatterQueue"/>).
         /// Tiles further off wait in the queue (no tree is drawn there); when the store is full the farthest tile gives its place up and
-        /// waits again (2026-12-23: 40 tiles of trees were held for the 4 to 9 within the draw distance).
+        /// waits again (2026-12-23: 40 tiles of trees were held for the 4 to 9 within the draw distance). A tile just planted waits
+        /// <see cref="VegetationRenderer.Settle"/>, so the carves that follow each other while its neighbours load collapse into one.
         /// </summary>
         public void ScatterNext(Utm33 focus)
         {
@@ -1064,7 +1065,7 @@ namespace Rally.World
             for (int i = 0; i < scatterQueue.Count; i++)
             {
                 double d = scatterQueue[i].Key.RectDistance(focus);
-                if (d < near) { near = d; best = i; }
+                if (d < near && (Vegetation == null || Vegetation.Settled(scatterQueue[i]))) { near = d; best = i; }
             }
             if (best < 0) return;
             var tile = scatterQueue[best];

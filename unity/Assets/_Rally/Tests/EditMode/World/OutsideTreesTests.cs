@@ -38,7 +38,8 @@ namespace Rally.Tests.World
             foreach (byte cls in new[] { LandcoverSplat.Field, LandcoverSplat.Pasture, LandcoverSplat.Wetland, LandcoverSplat.Water, LandcoverSplat.Rock, LandcoverSplat.Glacier, LandcoverSplat.Scrub })
                 Assert.AreEqual(0f, Share(cls, all, 500f), $"class {cls}");
             Assert.AreEqual(0f, Share(LandcoverSplat.Open, all, -1f), "over the tree line");
-            Assert.Less(Share(LandcoverSplat.Open, all, 20f), Share(LandcoverSplat.Open, all, 200f) * 0.5f, "thinning out up to it");
+            Assert.AreEqual(0f, Share(LandcoverSplat.Open, all, 100f), "nor just under it: the map is right there (Venabu)");
+            Assert.Less(Share(LandcoverSplat.Open, all, 150f), Share(LandcoverSplat.Open, all, 250f) * 0.5f, "thinning out up to it");
             Assert.Less(LandcoverSplat.OutsideTop(10f, 5, 5), 5f, "low there");
         }
 

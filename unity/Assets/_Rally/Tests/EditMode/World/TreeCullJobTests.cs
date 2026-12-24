@@ -113,12 +113,12 @@ namespace Rally.Tests.World
         }
 
         [Test]
-        public void FarWoodsAreDrawnInFewerTreesFromNoneMissingAt150M()
+        public void FarWoodsAreDrawnInFewerTreesFromNoneMissingAt120M()
         {
             var rnd = new Unity.Mathematics.Random(3);
             int Kept(float d) { int k = 0; for (int i = 0; i < 4000; i++) if (TreeLod.Draw(rnd.NextFloat(0, 2 * math.PI)) < TreeLod.Keep(d)) k++; return k; }
-            Assert.AreEqual(4000, Kept(100f)); Assert.AreEqual(4000, Kept(150f), "none missing up to 150 m");
-            Assert.AreEqual(0.3f, Kept(700f) / 4000f, 0.03f); Assert.AreEqual(0.3f, Kept(1000f) / 4000f, 0.03f);
+            Assert.AreEqual(4000, Kept(100f)); Assert.AreEqual(4000, Kept(120f), "none missing up to 120 m");
+            Assert.AreEqual(0.15f, Kept(700f) / 4000f, 0.03f); Assert.AreEqual(0.15f, Kept(1000f) / 4000f, 0.03f);
             float last = 2f;
             for (float d = 0; d <= 1000f; d += 10f) { float k = TreeLod.Keep(d); Assert.LessOrEqual(k, last); Assert.Less(last - k, last > 1.5f ? 2f : 0.02f, "no step"); last = k; }
             Assert.AreEqual(TreeLod.Draw(4f), TreeLod.Draw(4f - 2 * math.PI), 1e-3f, "the shader reads the yaw back as -pi..pi");

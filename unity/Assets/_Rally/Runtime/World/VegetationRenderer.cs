@@ -28,6 +28,33 @@ namespace Rally.World
         public const int Tiles = 12;
         /// <summary>Trees are scattered this far ahead of the car (m to the tile): beyond every draw distance, with time to spare at speed.</summary>
         public const float Reach = 1300f;
+        /// <summary>Seconds between two plantings of the same tile.</summary>
+        public const float Settle = 1.5f;
+        readonly float[] plantedAt = new float[Tiles];
+        readonly uint[] planted = new uint[Tiles];   // TreeSum of what the index has
+        /// <summary>The tile has no trees yet, or was planted at least <see cref="Settle"/> seconds ago.</summary>
+        public bool Settled(TerrainTile tile) { int s = SlotOf(tile); return s < 0 || Time.realtimeSinceStartup - plantedAt[s] >= Settle; }
+
+        /// <summary>A sum over the trees that does not depend on their order (the compute path appends in any): the same trees, the same sum.</summary>
+        public static uint TreeSum(NativeArray<TreeInstance> trees, int n)
+        {
+            uint h = (uint)n + 1u;
+            for (int i = 0; i < n; i++) { var t = trees[i]; h += ScatterJob.Hash3(math.asuint(t.Pos) + t.Species) + math.asuint(t.Scale); }
+            return h;
+        }
+
+        /// <summary>
+        /// The tile's trees into the index — only when they changed: TreeIndex.AddTile makes the verge build every plant near the car again
+        /// (three times the verge's work in a drive on WebGPU, 2026-12-23), and most carves move no tree.
+        /// </summary>
+        bool Index(int slot, TileKey key, Rally.Core.Utm33 origin, NativeArray<TreeInstance> trees, int n)
+        {
+            uint sum = TreeSum(trees, n);
+            if (sum == planted[slot]) return false;
+            planted[slot] = sum;
+            index.AddTile(key, origin, trees, n, set);
+            return true;
+        }
         /// <summary>Instances per tile (VegetationQuality.Room of the device).</summary>
         public readonly int Capacity;
         /// <summary>Trees the forest of a tile may have at the current VEGETATION level (TileWorld → LandcoverSplat.Budget).</summary>
@@ -159,7 +186,8 @@ namespace Rally.World
             int slot = SlotOf(tile);
             if (slot < 0) slot = SlotOf(null);
             if (slot < 0) return;   // MakeRoom comes first
-            bySlot[slot] = tile;
+            if (bySlot[slot] != tile) planted[slot] = 0;
+            bySlot[slot] = tile; plantedAt[slot] = Time.realtimeSinceStartup;
             uint seed = ScatterJob.Hash3(new uint3((uint)tile.Key.I, (uint)tile.Key.J, 7u));
             int res = atlas.SplatRes;
             if (gpu)
@@ -201,9 +229,8 @@ namespace Rally.World
                     if (r.hasError) { Rally.Core.RallyLog.Warn($"trees: {key} not read back: no collisions with them"); return; }
                     var trees = r.GetData<TreeInstance>();
                     int n = math.min((int)trees[Capacity].Species, Capacity);
-                    if (n == 0) { index.RemoveTile(key); return; }
-                    index.AddTile(key, origin, trees, n, set);
-                    Rally.Core.RallyLog.Info($"overlay: {key} {n} trees placed ({SpeciesCounts(trees, n)}; GPU scatter)");
+                    if (n == 0) { index.RemoveTile(key); planted[slot] = 0; return; }
+                    if (Index(slot, key, origin, trees, n)) Rally.Core.RallyLog.Info($"overlay: {key} {n} trees placed ({SpeciesCounts(trees, n)}; GPU scatter)");
                 });
             }
             else
@@ -223,8 +250,7 @@ namespace Rally.World
                 };
                 job.Run();
                 cpuCounts[slot] = jobCount[0];
-                index.AddTile(tile.Key, tile.Key.Origin, cpuInstances.GetSubArray(slot * Capacity, Capacity), jobCount[0], set);
-                Rally.Core.RallyLog.Info($"overlay: {tile.Key} {jobCount[0]} trees placed ({SpeciesCounts(cpuInstances.GetSubArray(slot * Capacity, Capacity), jobCount[0])}; CPU scatter)");
+                if (Index(slot, tile.Key, tile.Key.Origin, cpuInstances.GetSubArray(slot * Capacity, Capacity), jobCount[0])) Rally.Core.RallyLog.Info($"overlay: {tile.Key} {jobCount[0]} trees placed ({SpeciesCounts(cpuInstances.GetSubArray(slot * Capacity, Capacity), jobCount[0])}; CPU scatter)");
             }
         }
 
@@ -258,7 +284,7 @@ namespace Rally.World
         {
             int slot = SlotOf(tile);
             if (slot < 0) return;
-            bySlot[slot] = null;
+            bySlot[slot] = null; planted[slot] = 0;
             index.RemoveTile(tile.Key);
             if (gpu) counts.SetData(zero, 0, slot, 1); else cpuCounts[slot] = 0;
         }

@@ -236,7 +236,7 @@ Shader "Rally/Tree"
         float d = distance(pos, _WorldSpaceCameraPos), dl = d / clamp(scale, 0.45, 1);
         float bandLo = max(8.0, 0.1 * _LodFade.x), bandHi = max(8.0, 0.1 * _LodFade.y);
         fade = float4(_LodFade.x < 0 ? 0 : saturate((_LodFade.x - dl) / bandLo), saturate((_LodFade.y - (_Billboard > 0.5 ? d : dl)) / bandHi), 0, 0);
-        fade.y *= saturate((lerp(1.05, 0.3, saturate((d - 150) / 550)) - frac(yaw * (8 / 6.2831853))) / 0.05);   // TreeLod.Keep: a far tree dissolves at its own distance
+        fade.y *= saturate((lerp(1.05, 0.15, saturate((d - 120) / 580)) - frac(yaw * (8 / 6.2831853))) / 0.05);   // TreeLod.Keep: a far tree dissolves at its own distance
         uvB = v.uv;
         float s, c; sincos(yaw, s, c);
         float3 lean;

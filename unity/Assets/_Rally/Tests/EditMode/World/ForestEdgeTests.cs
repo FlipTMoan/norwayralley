@@ -120,6 +120,19 @@ namespace Rally.Tests.World
         }
 
         [Test]
+        public void TheSameTreesInAnyOrderHaveTheSameSumAndOneMovedTreeAnother()
+        {
+            var (trees, _) = Wood(LandcoverSplat.SpeciesPine, 0.6f, 14f, 200f, 1050f);
+            uint Sum(TreeInstance[] t) { var a = new NativeArray<TreeInstance>(t, Allocator.Temp); uint h = VegetationRenderer.TreeSum(a, t.Length); a.Dispose(); return h; }
+            uint sum = Sum(trees);
+            var turned = (TreeInstance[])trees.Clone(); System.Array.Reverse(turned);
+            Assert.AreEqual(sum, Sum(turned), "the compute path appends in any order");
+            turned[5].Pos.y += 0.1f;
+            Assert.AreNotEqual(sum, Sum(turned), "a tree on carved ground is a change");
+            Assert.AreNotEqual(0u, Sum(new TreeInstance[0]), "no trees is not the same as not known yet");
+        }
+
+        [Test]
         public void EveryBlockHoldsItsOwnRunOfTrees()
         {
             var blocks = new TreeBlock[TreeBlock.PerTile];

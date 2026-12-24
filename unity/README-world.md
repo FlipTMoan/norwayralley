@@ -1344,12 +1344,16 @@ One log line per tile: `overlay: <tile> N trees placed (spruce n, pine n, birch 
 - **Only tiles near the car hold trees** (`VegetationRenderer.Tiles` = 12, `Reach` = 1300 m to the tile; `TileWorld.ScatterNext` takes the nearest
   waiting tile, `MakeRoom` gives up the farthest). It was a place for each of the 96 coarse slices: 61 MB of instances on the GPU, 49 MB in
   the wasm heap, and a collision index of up to 470 000 trees. Now 12 MB on either path (phones 7).
+- **Planted once, not at every carve**: a tile is planted at most every 1.5 s (`VegetationRenderer.Settle`), and the tree index, and through it the verge, hears of it only when
+  the trees changed (`TreeSum`): the car's tile was planted up to 23 times while its neighbours loaded, and each time the verge built all plants near the car again.
+- **Read back from a buffer of its own** (`CopyTile` in Scatter.compute): on WebGPU a read-back of part of a buffer ignored its offset, so every tile's list of trees was the first
+  tile's (collisions, plants clear of the trunks, the log line). The tile and its count are copied to `tileCopy` and read from the start.
 - **The CPU cull goes by blocks** (`TreeBlock`: the scatter writes the trees 128 m square by square; `TreeCullJob` skips a square out of range or view).
 - **LOD by size** (`TreeLod.LodDistance`): a tree of scale 0.5 switches at half the distance (at most down to 45 %), so many small trees cost about the
   triangles the few big ones did.
 - **Shape** (`Rally/Tree TreeShape`): a small tree is wider for its height (× scale^−`Spread`, at most 2), crowns are drawn up to 70 % wider from 700 m (`Far`).
-- **Far woods in fewer trees** (`TreeLod.Keep` / `Draw`): from 150 m on each tree dissolves at its own distance (drawn from its yaw, the same in the CPU cull,
-  the compute cull and the shader), down to 30 % of them at 700 m, where the crowns are the wider ones above. No ring, no pop.
+- **Far woods in fewer trees** (`TreeLod.Keep` / `Draw`): from 120 m on each tree dissolves at its own distance (drawn from its yaw, the same in the CPU cull,
+  the compute cull and the shader), down to 15 % of them at 700 m, where the crowns are the wider ones above. No ring, no pop.
 - **Cheaper to draw**: the impostor quads end at the tree's top (a frame is twice as tall as wide, a mountain birch fills 43 % of it), and the instanced passes
   take one matrix per tree (`assumeuniformscaling`: half the instance data and batches on WebGL 2).
 - **Slopes**: trees stand on ground up to 1.1 (48°) where the class is forest (0.62 = 32° elsewhere; it was 0.62 everywhere and left valley sides
@@ -1363,7 +1367,7 @@ One log line per tile: `overlay: <tile> N trees placed (spruce n, pine n, birch 
 strips beside woods and roads empty; the surface model has trees over about 14.5 % of open ground beside a wood or a house, 12.5 % beside water,
 15.5 % of residential and 9 % of built-up land (`OutsideCover`; open ground with nothing near gets 2 %, not the 4.5 % measured along roads, since many fields have no polygon in OSM; "beside" = within one 16 m cell, `Surroundings`: SR16 and OSM woods, building corners, water and
 open waterways). `OutsideTrees` gives that share of the cells a crown of 0.5 by a noise fixed in UTM (48 m groups), 75 % deciduous (broadleaf in towns), 15 % spruce, 10 % pine, 8–19 m
-high in the lowland, lower toward the tree line and none above it (`OutsideTop`). A built-up cell with trees keeps its yard's ground but is open land to the
+high in the lowland, lower toward the tree line, none from 100 m under it (`OutsideTop`). A built-up cell with trees keeps its yard's ground but is open land to the
 scatter. Fields, meadows, bogs, heath, rock and water get none. Roads, house pads and slopes keep them away as they do every tree.
 
 **Mountain shrub belt** (2026-12-21, `ShrubBelt`, `ScatterJob.ScatterBelt` / Scatter.compute `ScatterBelt`, the same hash):

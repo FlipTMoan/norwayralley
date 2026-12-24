@@ -24,13 +24,14 @@ namespace Rally.World
         /// The share of the ground under trees outside the mapped forest, by the cell's class and what is beside it, measured on 1 m surface
         /// model minus ground (bake/forest_survey.py): open ground beside a wood or a house 0.145, beside
         /// water 0.125 (together they add up); residential land 0.155; built-up land 0.09. Open ground with nothing near measured 0.045 along roads, but
-        /// many fields have no polygon in OSM (Jæren), so it gets 0.02. Nothing at the tree line, fading in over the 80 m under it.
+        /// many fields have no polygon in OSM (Jæren), so it gets 0.02. Nothing within 100 m under the tree line (Venabu: the
+        /// map has no wood on the open ground there and the surface model not one tree, houses or not), all of it from 250 m (Karasjok, 300 m under, has it).
         /// </summary>
         public static float OutsideCover(byte cls, byte by, float belowTreeLine)
         {
             float t = cls == Open ? 0.02f + ((by & ByForest) != 0 ? 0.125f : 0f) + ((by & ByHouse) != 0 ? 0.125f : 0f) + ((by & ByWater) != 0 ? 0.105f : 0f)
                     : cls == Residential ? 0.155f : cls == Built ? 0.09f : 0f;
-            return t * math.saturate(belowTreeLine / 80f);
+            return t * math.saturate((belowTreeLine - 100f) / 150f);
         }
 
         /// <summary>The crown of an unmapped cell: <see cref="OutsideCrown"/> in the share of the cells that gives <see cref="OutsideCover"/>, by a noise over the map's cells (<paramref name="ci"/>, <paramref name="cj"/>: UTM / 16 m).</summary>

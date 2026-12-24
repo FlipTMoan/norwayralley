@@ -25,11 +25,11 @@ namespace Rally.World
         public static float LodDistance(float d, float scale) => d / math.clamp(scale, 0.45f, 1f);
 
         /// <summary>
-        /// Far woods in fewer, wider trees (2026-12-23): past 150 m a tree is drawn only while <see cref="Draw"/> of it is under this, 1 (and
-        /// the fade's 0.05) falling to 0.3 at 700 m, where the crowns are <see cref="TreeVariety.Shape.Far"/> wider. Each tree dissolves at its own
+        /// Far woods in fewer, wider trees (2026-12-23): past 120 m a tree is drawn only while <see cref="Draw"/> of it is under this, 1 (and
+        /// the fade's 0.05) falling to 0.15 at 700 m, where the crowns are <see cref="TreeVariety.Shape.Far"/> wider. Each tree dissolves at its own
         /// distance, so there is no ring and no pop. Four trees in five drawn are out there.
         /// </summary>
-        public static float Keep(float d) => math.lerp(1f + KeepBand, 0.3f, math.saturate((d - 150f) / 550f));
+        public static float Keep(float d) => math.lerp(1f + KeepBand, 0.15f, math.saturate((d - 120f) / 580f));
         public const float KeepBand = 0.05f;
         /// <summary>A tree's own 0..1 for <see cref="Keep"/>, from its yaw: the one random number all three twins have.</summary>
         public static float Draw(float yaw) => math.frac(yaw * (8f / 6.2831853f));
@@ -99,7 +99,7 @@ namespace Rally.World
                     var world = new float3(t.Pos.x + o.x, t.Pos.y, t.Pos.z + o.y);
                     float d2 = math.distancesq(world, CamPos);
                     var ld = ProtoLod[(int)t.Species];
-                    if (d2 > ld.w * ld.w || d2 > 22500f && TreeLod.Draw(t.Yaw) >= TreeLod.Keep(math.sqrt(d2))) continue;
+                    if (d2 > ld.w * ld.w || d2 > 14400f && TreeLod.Draw(t.Yaw) >= TreeLod.Keep(math.sqrt(d2))) continue;
                     float d = TreeLod.LodDistance(math.sqrt(d2), t.Scale);
                     int lod = TreeLod.Lod(d, ld);
                     int b = (int)t.Species * Lods + lod;
