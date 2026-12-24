@@ -61,7 +61,7 @@ namespace Rally.Editor
                                 var set = world.BuildingsAt(U(p));
                                 if (set != null) foreach (var x in set.Boxes)
                                 {
-                                    var d = (float2)(new double2(U(p).E, U(p).N) - x.Centre); float cs = math.cos(x.Yaw), sn = math.sin(x.Yaw);
+                                    var d = (float2)(new double2(U(p).E, U(p).N) - x.Centre); float cs = math.sin(x.Yaw), sn = math.cos(x.Yaw);   // the long axis, yaw from north
                                     if (math.abs(d.x * cs + d.y * sn) < x.HalfLength && math.abs(-d.x * sn + d.y * cs) < x.HalfWidth) { house = true; footHouse++; sb.AppendLine($"  foot_in_house {b.Name}: {At(p)}"); break; }
                                 }
                             }
