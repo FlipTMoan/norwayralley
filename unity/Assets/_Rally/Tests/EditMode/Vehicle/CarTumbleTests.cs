@@ -72,5 +72,16 @@ namespace Rally.Tests.Edit.Vehicle
         {
             for (ulong seed = 1; seed <= 10; seed++) { var c = Crash(CarKind.Porsche, 40f, 25f, new float2(0, 1), seed); Assert.IsTrue(c.OnWheels); Assert.Less(c.High, 0.5f); Assert.Greater(c.LeastUp, 0.7f, $"{seed}"); }
         }
+
+        /// <summary>The wall rule at a touch and at a crash (2026-12-24: a car leaning on the wall of Bjørvikatunnelen stood at 6 km/h with the gas down).</summary>
+        [Test]
+        public void ACarLeaningOnAWallDrivesOn_AHitStillCosts()
+        {
+            var s = new CarState(); var n = new float2(-1f, 0f);
+            for (int i = 0; i < 60 * 8; i++) { s.Vel += new float2(1.5f, 4f) * Dt; CarSim.ApplyWallHit(ref s, n, 0f); }   // gas, and a slight push into the wall on the right
+            Assert.Greater(s.Vel.y, 50f / 3.6f, "it gets up to speed along the wall"); Assert.Less(math.abs(s.Vel.x), 0.5f);
+            s.Vel = new float2(10f, 20f); Assert.AreEqual(10f, CarSim.ApplyWallHit(ref s, n, 0f), 1e-3f);
+            Assert.AreEqual(20f * CarSim.WallScrape, s.Vel.y, 1e-3f); Assert.AreEqual(-10f * CarSim.WallBounce * CarSim.WallScrape, s.Vel.x, 1e-3f);
+        }
     }
 }
