@@ -68,7 +68,7 @@ namespace Rally.Geo
         [MonoPInvokeCallback(typeof(BoolCallback))]
         static void OnBool(int id, int ok) => Take<bool>(id)?.TrySetResult(ok != 0);
 
-        /// <summary>RallyIdbPut's answer: 1 stored, 2 refused for lack of room (QuotaExceededError), 0 failed otherwise.</summary>
+        /// <summary>RallyIdbPut's answer: 1 stored, 2 refused for lack of room (QuotaExceededError), 3 still being written when the deadline passed, 0 failed otherwise.</summary>
         [MonoPInvokeCallback(typeof(BoolCallback))]
         static void OnPut(int id, int result) => Take<int>(id)?.TrySetResult(result);
 
@@ -139,7 +139,7 @@ namespace Rally.Geo
             RallyIdbPut(Register(tcs), e.Key, e.Kind ?? "data", e.Value, e.Value.Length, e.IsText ? 1 : 0, e.Size, e.At, OnPut);
             int result = await tcs.Task;
             if (result == 2) throw new CacheFullException("browser storage full (QuotaExceededError)");
-            if (result != 1) throw new InvalidOperationException("IndexedDB put failed");
+            if (result == 0) throw new InvalidOperationException("IndexedDB put failed");
         }
 
         public async Task Delete(string key)

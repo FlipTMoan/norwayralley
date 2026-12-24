@@ -172,7 +172,7 @@ namespace Rally.Gameplay
                 string key = SavedRouteList.GeometryKey(r.Id);
                 var text = Encoding.UTF8.GetBytes(Polyline.Encode(line));
                 await gc.Fetch(key, () => Task.FromResult(text), "route");
-                await gc.Pin(key, r.Id);
+                _ = gc.Pin(key, r.Id);   // the drive does not wait for the store's queue
             }
             RallyLog.Info($"routes: saved \"{r.Name}\" ({r.LengthM / 1000:0.0} km, {line.Count} points)");
             if (first) AskPersistence();
