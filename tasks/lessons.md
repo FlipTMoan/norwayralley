@@ -2466,3 +2466,12 @@ remote source in its breaker; test each live service blocked (Chrome `--host-res
 
 - `DeviceOrientationEvent.requestPermission()` REJECTS when the event was no real tap (the touchend of a drag) and RESOLVES 'denied' when the player says no. The code took both as a
   refusal, so one drag before START switched tilt off for the visit. Rule: keep "not now" and "no" apart for every permission, and test the page script with both answers.
+
+## 2026-12-24 — nature sites: two slots on one project, and shapes looked at without Unity
+- Four queued jobs of one project each waited for "whichever slot opens first". The second slot opened while the first still ran the same project: Unity refused
+  ("another Unity instance is running with this project open") and all four ended in seconds, their place in the queue gone. Rule: one waiting job per project
+  folder, or a second clone for the second slot.
+- Waiting for a Unity slot took 20 to 40 minutes on a shared PC. Most faults in shapes were found meanwhile by building the meshes in a small .NET program
+  against the quick-compiled runtime and drawing them with a z-buffer in Python: walks that dived over an edge, a restaurant with 15 m walls, a camera behind a wall.
+- An expectation in a test about real terrain was a guess ("the fjord is 300 m east"): it failed twice. Look the height up in the source first.
+- A coarse terrain that stands over a finer drawn rock throws its shadow on it in blots: look the shadow up some metres towards the light.
