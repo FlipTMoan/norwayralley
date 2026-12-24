@@ -101,19 +101,19 @@ phone; the car against a tree on WebGPU (its list of trees was compared with Web
   where they should be, but the car drove through them, could hit ones that were not there, and roadside plants did not keep clear of the trunks. Reading a part of a GPU buffer
   ignored where the part begins; each square is now read from a buffer of its own. WebGL 2 was never affected.
 
-## 2026-12-23 — Unity: birches that look like birches, summer and winter
+## 2026-12-24 — Unity: birches that look like birches, summer and winter
 
 - Third part of the owner's scenery refresh. The birches' leaf picture was one long twig, which read as a fern or a palm frond on every hillside; it is now a ragged
   cloud of small leaves. In winter their crowns show as a haze of twigs, denser than before but still thin.
 - The birch-wood ground had an even grid of orange dots; it is now bilberry, grass and moss mixed finely, with the same average colour.
 
-## 2026-12-23 — Unity: trees in gardens, along streams and round the cabins
+## 2026-12-24 — Unity: trees in gardens, along streams and round the cabins
 
 - Second part of the owner's scenery refresh. The forest map leaves towns, gardens, cabin plots and stream banks empty, so towns had no tree at all. They now have as
   many as Kartverket's surface model measures there on average, in groups, more beside houses, woods and water; fields, meadows and the ground near the tree line stay open.
 - Where each tree stands is drawn by a rule, not measured: a garden has the right number of trees, not its own. Tests: `OutsideTreesTests`.
 
-## 2026-12-23 — Unity: woods as dense as the map has them, mountain birch up to the tree line
+## 2026-12-24 — Unity: woods as dense as the map has them, mountain birch up to the tree line
 
 `tasks/plan_20261223_scenery_refresh.md`.
 

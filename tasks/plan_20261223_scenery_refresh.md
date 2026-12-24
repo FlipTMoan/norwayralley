@@ -36,7 +36,9 @@ average, and the surface model is only on this machine for land near roads we ba
 
 ## Review
 
-State 2026-12-23 evening: not released. Patches 1-3 are merged in worktree merge2 (fd26e79); patch 4 (below) is not proven yet.
+Released 2026-12-24 with all four patches. Frame time against the version before (four pairs a place, the order turned, machine shared; geometric mean of the average
+frame): WebGPU Venabygd +2.6 %, Drivdalen +0.6 %, Hallingdal -19 %; WebGL 2 +4.4, +5.0, -1.1 % (single pairs up to 39 % apart). Game memory 6 to 15 % lower at three places.
+What follows was written on the evening of 2026-12-23, before patch 4 was proven.
 
 Ground under crowns over 2.5 m, before / patches 1-3 (28 000 trees a tile; simulated with the game's own scatter code on the real tiles) / map crown:
 
