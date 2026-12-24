@@ -497,12 +497,14 @@ namespace Rally.Editor
                             inStops++; kinds[stop] = kinds.TryGetValue(stop, out int had) ? had + 1 : 1; Say("STOP", p, $"{stop} side {side}");
                         }
                     // Along five lines, on into the next piece: the ground (in the lanes) and the drawn asphalt (to the walls) rise with the road, no more.
+                    world.Roads.Nearest(new Utm33((q.A.x + q.B.x) / 2, (q.A.y + q.B.y) / 2), 4, RoadLayer.Tunnel, out var own);
                     for (int l = -2; l <= 2; l++)
                     {
                         float lat = l == 0 ? 0f : math.sign(l) * (math.abs(l) == 1 ? math.max(0f, q.Half - 0.3f) : W0 - 0.25f), g0 = float.NaN, d0 = float.NaN; bool lane = math.abs(l) < 2;
                         for (double s = -0.3; s < len + 0.3; s += 0.3)
                         {
-                            var p = q.A + t * s + n * lat; float y = q.Ya + rise * (float)s; var w = FloatingOrigin.ToWorld(new Utm33(p.x, p.y), y); world.ReferenceY = y + 0.5f;
+                            var p = q.A + t * s + n * lat; float y = q.Ya + rise * (float)s; var w = FloatingOrigin.ToWorld(new Utm33(p.x, p.y), y); world.ReferenceY = y + RoadConstants.RoadLift + RoadConstants.SurfaceLift(0f, q.Half);   // the car's base
+                            if (s > 0 && s < len && world.TunnelWayAt(w.xz, out long there) && there != own.Id) { g0 = d0 = float.NaN; continue; }   // behind the wall between two tubes: the other one
                             float down = faces.Near(new Vector3(w.x, y + 1.6f, w.z), Vector3.down, 2.6f), d = 1.6f - down;   // over the graded road
                             if (lane)
                             {
