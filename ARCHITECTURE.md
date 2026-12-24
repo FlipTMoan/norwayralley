@@ -439,7 +439,7 @@ decoded and parsed per frame (`CachedSource.Get`, the old Overpass tiles). `Play
 
 Phones (2026-12-24, `tasks/plan_20261224_iphone_memory.md`). On iPhone and iPad `Core/WebHeap` grows the memory once, at the start, to 1280 MB
 (`heap.jslib`): where WebKit cannot reserve 4 GB of addresses every growth is a new block and a full copy, so the 21 small steps of an Oslo start needed twice the memory and stood the page
-still each time. Untouched pages take no real memory. DETAIL RANGE NEAR also sets the managed heap to grow by a sixteenth instead of a third
+still each time. Untouched pages take no real memory. DETAIL RANGE NEAR also sets the managed heap to grow by a sixteenth instead of a third and to collect after every 16 MB
 (`WebHeap.SmallSteps`), paints sign faces at 0.7 of the size (`SignAtlas.Density`), and lets the resting main camera draw behind the start picture every 0.7 s
 (`GameController.DrawBehindPicture`, the first ones a layer at a time), so WebGL makes the shaders bit by bit and not all in the first picture, and gives the terrain
 texture arrays room for 48 coarse and 16 fine tiles (`NearCoarseSlices`; 96 and 32 else). The web player uses Unity's own allocator, not mimalloc, which reserves
