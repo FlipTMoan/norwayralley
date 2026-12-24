@@ -151,8 +151,10 @@ namespace Rally.Roads
             var y = new double[n];
             for (int i = 0; i < n; i++) y[i] = b.RoadY(b.Station(pts[i], out _));
             double c0 = h[0] - y[0], c1 = h[n - 1] - y[n - 1], most = math.max(0.5, EndGrade * 0.45 * total / 1.5);   // a fade is 1.5 × its mean grade at its steepest
-            if (!pin0) c0 = math.clamp(c0, -most, most);
-            if (!pin1) c1 = math.clamp(c1, -most, most);
+            // The axis is the whole chain of OSM's bridge ways: an end inside it is a joint whose other way this region's answer lacks. The survey's height there, as that way's region has it.
+            bool Joint(double2 p) { float s = b.Station(p, out _); return s > 20 && s < b.Length - 20; }
+            if (!pin0) c0 = Joint(pts[0]) ? 0 : math.clamp(c0, -most, most);
+            if (!pin1) c1 = Joint(pts[n - 1]) ? 0 : math.clamp(c1, -most, most);
             double r0 = math.clamp(math.abs(c0) * EndRun, 20, 0.45 * total), r1 = math.clamp(math.abs(c1) * EndRun, 20, 0.45 * total);
             for (int i = 0; i < n; i++) h[i] = y[i] + c0 * Fade((st[i] - st[0]) / r0) + c1 * Fade((st[n - 1] - st[i]) / r1);
         }

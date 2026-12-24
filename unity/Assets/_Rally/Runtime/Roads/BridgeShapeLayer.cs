@@ -36,7 +36,18 @@ namespace Rally.Roads
         readonly Dictionary<BridgeSpec, Item> items = new Dictionary<BridgeSpec, Item>();
         readonly List<BridgeSpec> drop = new List<BridgeSpec>();
         /// <summary>Both radii times this (phones, the quality ladder).</summary>
-        public float RadiusScale = 1;
+        public float RadiusScale
+        {
+            get => radiusScale;
+            set
+            {
+                if (value == radiusScale) return;
+                radiusScale = value;   // hangers and truss bars are gone where the far shape takes over
+                if (web != null) foreach (var m in web) m.SetVector("_Fade", Fade(value));
+            }
+        }
+        float radiusScale = 1;
+        static Vector4 Fade(float scale) => new Vector4(NearRadius * scale * 0.7f, NearRadius * scale, 0, 0);
         public int Vertices { get; private set; }
         public int Drawn => items.Count;
 
@@ -45,7 +56,7 @@ namespace Rally.Roads
         {
             this.parent = parent; this.ground = ground;
             solid = Make("Sights/Sights", "Bridges"); glow = Make("Sights/SightGlow", "Bridge glow");
-            main = Bars("Bridge cables", new Vector4(60000, 64000, 0, 0)); web = Bars("Bridge hangers", new Vector4(NearRadius * 0.7f, NearRadius, 0, 0));
+            main = Bars("Bridge cables", new Vector4(60000, 64000, 0, 0)); web = Bars("Bridge hangers", Fade(1));
         }
         /// <summary>Rally/Cable twice: opaque where a bar is a pixel or more wide, blended where it is thinner.</summary>
         static Material[] Bars(string name, Vector4 fade)

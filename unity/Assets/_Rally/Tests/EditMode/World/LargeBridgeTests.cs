@@ -61,6 +61,19 @@ namespace Rally.Tests.World
             }
         }
 
+        /// <summary>A bridge mapped as two ways, each graded alone (two regions): one height at the joint.</summary>
+        [Test]
+        public void Crown_MeetsAtAJoint()
+        {
+            var b = Named("Hardangerbrua"); double Part(float s0, float s1, bool last)
+            {
+                int n = 60; var pts = new List<double2>(); var st = new double[n + 1]; var h = new double[n + 1];
+                for (int i = 0; i <= n; i++) { float s = math.lerp(s0, s1, (float)i / n); pts.Add(b.Origin + (double2)b.At(s, out _)); st[i] = s - s0; }
+                BridgeTable.Crown(pts, st, h); return last ? h[n] : h[0];
+            }
+            Assert.AreEqual(Part(0, 222, true), Part(222, b.Length, false), 1e-3); Assert.AreEqual(b.RoadY(222), Part(0, 222, true), 1e-3);
+        }
+
         [Test]
         public void OrdinaryBridge_IsLeftAlone()
         {
