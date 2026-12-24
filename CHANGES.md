@@ -18,6 +18,9 @@ Not published yet (data folder rel10-data, `verify_bundle.py` ALL OK). Not looke
 
 ## 2026-12-24 — Unity: turf roofs and brown cabins in the mountains, red farms with a white main house
 
+Released: unity-web 2026-12-24 (build 0d20495; rollback a766a46), live 22:40:49 UTC, with the wall fix and the birds of prey below. Map data unchanged. Suite 2,035 passed, 0 failed, 3 skipped. Driven in the browser at Beitostølen
+and in the tunnel at 59.8998 N 10.7573 E (90 km/h along the wall), then the live site on a phone-size screen and a desktop one: no errors. The mountain houses and the birds were looked at in editor pictures only; no real phone tried.
+
 - Owner: "Up in the mountains it is common to have grass on roofs. Also paint is mostly browns", "Farms and sætrer have red colors w main house white".
 - **In the mountains** (from 450 m under the tree line and up, full 150 m under it): three of four cabins have a turf roof, most are stained brown, tarred or bare timber, many of logs; other houses there turn
   browner too, with turf on some. **On farms, everywhere:** nine of ten barns are red, four of five main houses white. **Seter houses** are white or red, most with turf.
