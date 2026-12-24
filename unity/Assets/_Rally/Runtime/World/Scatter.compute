@@ -15,6 +15,7 @@
 #pragma kernel Cull
 #pragma kernel WriteArgs
 #pragma kernel AppendTrees
+#pragma kernel CopyTile
 
 #define TREES_PER_CELL 4.5
 #define MAX_PER_CELL 24      // ScatterJob.MaxPerCell (the forest wall along the roads)
@@ -265,6 +266,18 @@ void AppendTrees(uint3 id : SV_DispatchThreadID)
     t.tint = Rand(id.x, 0x7000u, 2);
     t.snow = saturate((h - _SnowLine + 150) / 150);
     _Instances[_Slot * _Capacity + idx] = t;
+}
+
+// One tile's trees and, after them, their number (species of the last element) into a buffer of their own, which the CPU reads from its start: on WebGPU a
+// read-back of a part of a buffer ignored its offset and gave every tile the first tile's trees (VegetationRenderer.ScatterTile, 2026-12-23).
+RWStructuredBuffer<TreeInstance> _TileCopy;
+[numthreads(64, 1, 1)]
+void CopyTile(uint3 id : SV_DispatchThreadID)
+{
+    if (id.x > (uint)_Capacity) return;
+    TreeInstance t = _Instances[_Slot * _Capacity + min(id.x, (uint)_Capacity - 1)];
+    if (id.x == (uint)_Capacity) t.species = _Counts[_Slot];
+    _TileCopy[id.x] = t;
 }
 
 [numthreads(32, 1, 1)]

@@ -45,7 +45,7 @@ namespace Rally.World
         readonly TileAtlas atlas;
         readonly TreeIndex index;
         readonly bool gpu;
-        readonly int slots, kScatter, kClear, kCull, kArgs, kAppend = -1;
+        readonly int slots, kScatter, kClear, kCull, kArgs, kAppend = -1, kCopy;
         readonly TerrainTile[] bySlot;
         readonly GraphicsBuffer instances, counts, tileOrigins, visible, drawCounts, args;
         readonly Material[] materials = new Material[Buckets];
@@ -57,7 +57,7 @@ namespace Rally.World
         NativeArray<float4> originsCpu;
         NativeArray<uint> zero;
         // Placed trees appended after a tile's scatter (cemetery avenues): grown on demand, GPU buffer or CPU copy.
-        GraphicsBuffer extraBuffer;
+        GraphicsBuffer extraBuffer, tileCopy;
         NativeArray<float4> extraCpu;
         // CPU path
         NativeArray<TreeInstance> cpuInstances;
@@ -104,7 +104,7 @@ namespace Rally.World
             }
             if (gpu)
             {
-                kScatter = cs.FindKernel("ScatterTile"); kClear = cs.FindKernel("ClearCounts"); kCull = cs.FindKernel("Cull"); kArgs = cs.FindKernel("WriteArgs");
+                kScatter = cs.FindKernel("ScatterTile"); kClear = cs.FindKernel("ClearCounts"); kCull = cs.FindKernel("Cull"); kArgs = cs.FindKernel("WriteArgs"); kCopy = cs.FindKernel("CopyTile");
                 if (cs.HasKernel("AppendTrees")) kAppend = cs.FindKernel("AppendTrees");
                 tileOrigins = new GraphicsBuffer(GraphicsBuffer.Target.Structured, slots, 16);
                 instances = new GraphicsBuffer(GraphicsBuffer.Target.Structured, slots * Capacity, TreeInstance.Stride);
@@ -187,19 +187,20 @@ namespace Rally.World
                     cs.SetInt("_ExtraCount", extra.Count);
                     cs.Dispatch(kAppend, (extra.Count + 63) / 64, 1, 1);
                 }
-                // CPU copy for collisions: count first, then exactly that many instances.
+                // CPU copy for collisions: the tile's trees and their number, from a buffer of their own (Scatter.compute CopyTile).
+                tileCopy ??= new GraphicsBuffer(GraphicsBuffer.Target.Structured, Capacity + 1, TreeInstance.Stride);
+                cs.SetBuffer(kCopy, "_Instances", instances); cs.SetBuffer(kCopy, "_Counts", counts); cs.SetBuffer(kCopy, "_TileCopy", tileCopy);
+                cs.Dispatch(kCopy, (Capacity + 64) / 64, 1, 1);
                 var key = tile.Key; var origin = tile.Key.Origin;
-                AsyncGPUReadback.Request(counts, 4, slot * 4, c =>
+                AsyncGPUReadback.Request(tileCopy, r =>
                 {
-                    if (c.hasError || bySlot[slot] != tile) return;
-                    int n = math.min((int)c.GetData<uint>()[0], Capacity);
+                    if (bySlot[slot] != tile) return;
+                    if (r.hasError) { Rally.Core.RallyLog.Warn($"trees: {key} not read back: no collisions with them"); return; }
+                    var trees = r.GetData<TreeInstance>();
+                    int n = math.min((int)trees[Capacity].Species, Capacity);
                     if (n == 0) { index.RemoveTile(key); return; }
-                    AsyncGPUReadback.Request(instances, n * TreeInstance.Stride, slot * Capacity * TreeInstance.Stride, r =>
-                    {
-                        if (r.hasError || bySlot[slot] != tile) return;
-                        index.AddTile(key, origin, r.GetData<TreeInstance>(), n, set);
-                        Rally.Core.RallyLog.Info($"overlay: {key} {n} trees placed ({SpeciesCounts(r.GetData<TreeInstance>(), n)}; GPU scatter)");
-                    });
+                    index.AddTile(key, origin, trees, n, set);
+                    Rally.Core.RallyLog.Info($"overlay: {key} {n} trees placed ({SpeciesCounts(trees, n)}; GPU scatter)");
                 });
             }
             else
@@ -365,7 +366,7 @@ namespace Rally.World
 
         public void Dispose()
         {
-            originsCpu.Dispose(); zero.Dispose(); tileOrigins?.Dispose(); extraBuffer?.Dispose(); if (extraCpu.IsCreated) extraCpu.Dispose();
+            originsCpu.Dispose(); zero.Dispose(); tileOrigins?.Dispose(); extraBuffer?.Dispose(); tileCopy?.Dispose(); if (extraCpu.IsCreated) extraCpu.Dispose();
             instances?.Dispose(); counts?.Dispose(); visible?.Dispose(); drawCounts?.Dispose(); args?.Dispose();
             if (cpuInstances.IsCreated) { cpuInstances.Dispose(); cpuCounts.Dispose(); jobCount.Dispose(); matrices.Dispose(); bucketCounts.Dispose(); cullTiles.Dispose(); cullPlanes.Dispose(); cullLod.Dispose(); }
             foreach (var m in materials) if (m != null) RallyObjects.Destroy(m);

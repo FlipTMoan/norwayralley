@@ -2368,3 +2368,8 @@ remote source in its breaker; test each live service blocked (Chrome `--host-res
   time, so Unity's automatic stripping drops FOG_EXP2 from the web build; URP's `ComputeFogIntensity` then returns 0 ("all fog") and `MixFog` does nothing.
 - **Rule:** look at a new or changed shader in the web build, not only in the editor. In shaders take the fog from `unity_FogParams` / `_AtmoFog`, not from the keywords.
 - Still so: SightGlow, PoleGlow, VesselGlow and ShipGlow use `ComputeFogIntensity`, so their lights are weaker on the web than designed (a street lamp's glow 30 %).
+
+## 2026-12-24 — A part of a GPU buffer read back on WebGPU comes from its start
+
+- `AsyncGPUReadback.Request(buffer, size, offset, …)` ignored the offset on WebGPU: every tile got the first tile's trees, with no error. Rule: copy the
+  part into a buffer of its own in a compute pass and read all of that one. Check a read-back in a real browser by comparing two different tiles.
