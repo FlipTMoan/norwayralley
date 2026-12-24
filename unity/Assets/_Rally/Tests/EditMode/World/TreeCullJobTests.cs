@@ -24,7 +24,7 @@ namespace Rally.Tests.World
             var matrices = new NativeArray<Matrix4x4>(species * lods * maxVisible, Allocator.TempJob);
             // Tile origin (100, 0): trees at local z 10 (LOD 0), 60 (LOD 1), 150 (LOD 2), 400 (impostor), 2000 (out of range), z −50 (behind).
             float[] z = { 10, 60, 150, 400, 2000, -50 };
-            for (int i = 0; i < z.Length; i++) inst[i] = new TreeInstance { Pos = new float3(-100, 0, z[i]), Scale = 1, Yaw = 0.5f };
+            for (int i = 0; i < z.Length; i++) inst[i] = new TreeInstance { Pos = new float3(-100, 0, z[i]), Scale = 1, Yaw = 0.3f };
             blocks[3] = new TreeBlock { Start = 0, Count = z.Length, Lo = new float3(-100, 0, -50), Hi = new float3(0, 0, 2000) }; origins[0] = new float4(100, 0, 0, 0); tiles[0] = 0;
             lod[0] = new float4(40, 100, 300, 900);
             // A wide frustum looking along +z from the origin: only the near plane z > 0 matters.
@@ -41,7 +41,7 @@ namespace Rally.Tests.World
             var m = matrices[1 * maxVisible];   // LOD 1: the tree at z 60
             Assert.AreEqual(60f, m.m23, 1e-4f);
             Assert.AreEqual(0f, m.m03, 1e-4f);
-            var expected = Matrix4x4.TRS(new Vector3(0, 0, 60), Quaternion.Euler(0, math.degrees(0.5f), 0), Vector3.one);
+            var expected = Matrix4x4.TRS(new Vector3(0, 0, 60), Quaternion.Euler(0, math.degrees(0.3f), 0), Vector3.one);
             for (int i = 0; i < 16; i++) Assert.AreEqual(expected[i], m[i], 1e-4f);
             inst.Dispose(); blocks.Dispose(); origins.Dispose(); tiles.Dispose(); planes.Dispose(); lod.Dispose(); bucketCounts.Dispose(); matrices.Dispose();
         }
