@@ -364,11 +364,10 @@
     #map-head .title { color: #f0ce58; font-weight: bold; }
     #map-head .sub { flex: 1; min-width: 0; letter-spacing: 0; font-size: 12px; color: #a9b3ad; }
     #map-head button { margin-left: auto; background: #26302b; color: #e9e6dc; border: 1px solid #3a463f; border-radius: 4px; padding: 6px 12px; cursor: pointer; }
-    /* CHOOSE ROUTE (2026-12-08): the map with the place search and its buttons on the left, MY ROUTES and the national tourist
-       routes in a side column; under 760 px one scrolling column (search, map, buttons, lists). */
+    /* CHOOSE ROUTE (2026-12-08): the map with the place search and its buttons on the left, the lists under their tabs
+       in a side column; under 760 px one scrolling column (search, map, buttons, lists). */
     #map-body { flex: 1; min-height: 0; display: flex; gap: 14px; padding: 0 16px; }
     #map-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-    #map-side[hidden] { display: none; }
     #map-side { flex: none; width: 420px; display: flex; flex-direction: column; gap: 10px; min-height: 0; overflow-y: auto; padding-bottom: 10px; }
     #map-search { display: flex; flex-wrap: wrap; gap: 8px 16px; padding: 0 0 8px; font-size: 13px; }
     .place { flex: 1 1 260px; display: flex; align-items: center; gap: 8px; min-width: 0; }
@@ -384,17 +383,28 @@
     .place li[aria-selected="true"], .place li:hover { background: #26302b; color: var(--pin); }
     @media (pointer: coarse) { .place input { font-size: 16px; } .place li { padding: 10px; } }
     .map-list { font-size: 12px; }
-    .map-list[hidden] { display: none; }
-    /* MY ROUTES under the map (owner 2026-12-09): searchable, scrolls on its own. */
     #map-list-search, #map-name { box-sizing: border-box; background: #26302b; color: #e9e6dc; border: 1px solid #3a463f; border-radius: 4px; padding: 6px 10px; font: inherit; font-size: 13px; }
-    #map-list-search { width: 100%; margin-bottom: 6px; }
+    #map-list-search { flex: none; width: 100%; margin-bottom: 6px; }
     #map-list-search:focus, #map-name:focus { outline: none; border-color: #f0ce58; }
     #map-name { flex: 1 1 220px; min-width: 0; }
-    /* One route list right of the map (2026-12-11): MY ROUTES, then NATIONAL TOURIST ROUTES, as group rows in one table. */
+    /* Right of the map one list at a time, under its tab (owner 2026-12-24): MY ROUTES (with FRIENDS' ROUTES), NATIONAL TOURIST ROUTES, 50 SIGHTS. */
+    #map-tabs { flex: none; display: flex; gap: 4px; }
+    #map-tabs button { flex: 1 1 0; min-height: 40px; border-radius: 4px 4px 0 0; border-bottom: 2px solid transparent; color: #a9b3ad; letter-spacing: .08em; line-height: 1.25; }
+    #map-tabs button.wide { flex-grow: 1.5; }
+    #map-tabs button[aria-selected="true"] { background: #111614; color: #f0ce58; border-color: #f0ce58; font-weight: bold; }
+    #map-list :focus-visible { outline: 2px solid #f0ce58; outline-offset: -2px; }
+    #map-list-note { flex: none; display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; color: #a9b3ad; padding: 7px 2px; }
+    #map-list-note .count { color: #f0ce58; }
+    #map-list-note button { padding: 2px 8px; }
     #map-list { flex: 1 1 auto; min-height: 200px; display: flex; flex-direction: column; }
+    #map-panel { flex: 1; min-height: 0; display: flex; flex-direction: column; }
     #map-list ul { flex: 1; min-height: 0; background: #111614; }   /* solid: the start screen behind does not show through */
     #map-list .empty { padding: 6px 8px; color: #a9b3ad; }
     #map-list .text { flex-basis: 200px; }
+    #map-list li.sight .info { white-space: normal; }
+    #map-list li .stamp { color: #6cc070; }
+    #map-list li .plain { color: #87918b; }
+    #map-list select { flex: 1 1 100%; min-width: 0; box-sizing: border-box; background: #26302b; color: #e9e6dc; border: 1px solid #3a463f; border-radius: 4px; padding: 4px 6px; font: inherit; }
     #map-list li.mine > .text { flex-basis: 100%; }   /* an own route's four buttons go on a line of their own, kept right */
     #map-list li > .text + button, #map-list li > .text + .ask { margin-left: auto; }
     #map-list li.group { position: sticky; top: 0; z-index: 1; gap: 4px 10px; padding: 7px 8px 5px; background: #161c19; letter-spacing: .2em; color: #f0ce58; font-size: 11px; }
@@ -402,10 +412,7 @@
     #map-list li[data-key]:hover { background: #222b26; }
     #map-list li.selected { background: #3a3320; box-shadow: inset 3px 0 0 #f08a3c; }
     #map-list li.selected .name { color: #f6b26b; }
-    .map-list .head { display: flex; gap: 10px; align-items: baseline; letter-spacing: .2em; color: #f0ce58; font-size: 11px; margin-bottom: 4px; }
     .map-list .note { letter-spacing: 0; color: #d3a24a; }
-    .map-list .head { flex-wrap: wrap; }
-    .map-list .head > span:first-child { flex: none; white-space: nowrap; }
     .map-list ul { list-style: none; margin: 0; padding: 0; overflow-y: auto; border: 1px solid #3a463f; border-radius: 4px; }
     .map-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding: 5px 8px; border-bottom: 1px solid #26302b; }
     .map-list li:last-child { border-bottom: 0; }
@@ -427,11 +434,22 @@
       #map-overlay.open { overflow-y: auto; }
       #map-head .sub { display: none; }
       #map-body { flex: none; flex-direction: column; }
-      #map { flex: none; height: 55vh; }
+      #map { flex: none; height: 40vh; }   /* the tabs under it still show */
       #map-side { width: auto; overflow: visible; }
       #map-list { min-height: 0; }
       #map-list ul { flex: none; max-height: 50vh; }
     }
+    @media (min-width: 761px) and (max-height: 480px) {   /* a phone on its side: the map keeps a useful height and its column scrolls */
+      #map-main { overflow-y: auto; }
+      #map { flex: 1 0 200px; }
+      .place { flex-basis: 150px; }
+      .place label { min-width: 0; letter-spacing: .05em; font-size: 11px; }
+      #map-side { width: 380px; }
+    }
+    @media (pointer: coarse) { #map-list-search, #map-name, #map-list select, .map-list li input { font-size: 16px; } .map-list button { min-height: 34px; } #map-tabs button { min-height: 44px; } }
+    .sight-pin { width: 14px; height: 14px; box-sizing: border-box; border-radius: 50%; border: 2px solid #111614; background: #f0ce58; }
+    .sight-pin.seen { background: #6cc070; }
+    .sight-pin.on { background: #d34a31; box-shadow: 0 0 0 3px #f0ce58; }
     .route-pin span { display: inline-block; width: 26px; height: 26px; line-height: 26px; text-align: center; border-radius: 50% 50% 50% 0; transform: rotate(-45deg); background: var(--pin); color: #111614; font-weight: bold; }
     .route-pin span { transform: rotate(-45deg); }
     /* Direction arrows along a drawn route (2026-12-11): small rotated SVG heads, spaced in screen pixels, re-placed on zoom/pan. */
@@ -474,7 +492,7 @@
   <div id="map-overlay" role="dialog" aria-label="Choose route">
     <div id="map-head">
       <span class="title">CHOOSE ROUTE</span>
-      <span class="sub">Search START and FINISH or click them on the map, or DRIVE a route from the list</span>
+      <span class="sub">Search START and FINISH or click them on the map, or DRIVE a route or to a sight from the list</span>
       <button id="map-close" title="Close (Esc)">✕</button>
     </div>
     <div id="map-body">
@@ -505,11 +523,18 @@
       <div id="map-status">Search a place name above or click the map to set the START point, then the FINISH — each pin snaps to the nearest road within 1 km — or FREE DRIVE from the start.</div>
     </div>
     </div>
-    <div id="map-side" hidden>
-    <div id="map-list" class="map-list" hidden>
-      <div class="head"><span>ROUTES</span></div>
-      <input id="map-list-search" type="search" placeholder="Search the routes…" autocomplete="off" spellcheck="false" enterkeyhint="search" aria-label="Search the routes">
+    <div id="map-side">
+    <div id="map-list" class="map-list">
+      <div id="map-tabs" role="tablist" aria-label="Routes and sights">
+        <button id="map-tab-mine" role="tab" aria-controls="map-panel">MY ROUTES</button>
+        <button id="map-tab-tourist" class="wide" role="tab" aria-controls="map-panel">NATIONAL TOURIST ROUTES</button>
+        <button id="map-tab-sight" role="tab" aria-controls="map-panel">50 SIGHTS</button>
+      </div>
+      <div id="map-panel" role="tabpanel">
+      <div id="map-list-note" aria-live="polite"></div>
+      <input id="map-list-search" type="search" autocomplete="off" spellcheck="false" enterkeyhint="search">
       <ul id="map-list-rows"></ul>
+      </div>
     </div>
     </div>
     </div>
@@ -831,6 +856,7 @@
           unityInstance = instance; started = true;
           try { sessionStorage.removeItem('rally.fresh'); } catch (e) {}   // a later update in this tab may reload again
           window.rallyDiag && rallyDiag.step('engine started, game booting');
+          window.rallyMap && rallyMap.loadLists();   // small files of this page, so CHOOSE ROUTE has its lists when it opens
           if (window.rallyOpeningEnd) window.rallyOpeningEnd(); else document.getElementById('loading').classList.add('hidden');
         }).catch(function (message) {
           // A 404 page where the wasm should be ("expected magic word 00 61 73 6d, found 3c 21 44 4f" = "<!DO"): a stale page.
@@ -853,13 +879,14 @@
     //   | { ev: 'friend', action: 'drive' | 'keep', id, reverse? }   (FRIENDS' ROUTES rows: a room's shared routes)
     //   | { ev: 'route', action: 'drive' | 'rename' | 'delete' | 'line', id, name?, reverse? }   (MY ROUTES rows; 'line' asks
     //     for the saved line of a clicked row, which comes back as rallyMap.setRouteLine(id, [[lat, lon], …]), [] = none)
-    //   | { ev: 'tourist', id, reverse? }   (DRIVE on a national tourist route)
+    //   | { ev: 'tourist', id, reverse? }   (DRIVE on a national tourist route's stage: id "<route>-<stage number>", TouristStages.cs)
+    //   | { ev: 'sight', name, query }   (DRIVE THERE: query is the ?drive=…&at=… link of the sight's start)
     //   | { ev: 'swap' }   (⇄ swapped the START and FINISH pins and boxes; C# swaps the roads they snapped to)
     // reverse: true (⇄ on a row) drives the route from its finish to its start; missing = as saved. Unity turns it into the
     // same ?route=osrm: link with the ends swapped, so share links and rooms need no new field.
     // Arrows along the drawn route and the selected tourist route point the way it will be driven.
-    // One screen (CHOOSE ROUTE) holds the map, the place search and one route list right of the map: MY ROUTES (rows
-    // { id, name, info, a, b }), then the national tourist routes ({ id, name, info, line, a, b }).
+    // One screen (CHOOSE ROUTE) holds the map, the place search and one list right of the map at a time, under its tab: MY ROUTES (rows
+    // { id, name, info, a, b } from C#), the national tourist routes (tourist/routes.json) and the 50 sights (sights.json): page files.
     // 'generate' and 'save' carry names: [start, finish] — the place names picked in the boxes ('' for a clicked pin).
     // and name: the route name typed under the map ('' = none; a name keeps the route in MY ROUTES under it).
     // OpenStreetMap's tile servers answer "403 Access blocked" to a request that does not say which site it comes from (their tile
@@ -1155,42 +1182,83 @@
         }, true);
       });
 
-      // ---- ROUTES: one list right of the map (owner 2026-12-11) ------------------------------------------------------
-      // MY ROUTES (kept by C# in localStorage rally.routes; setRoutes) first, then the NATIONAL TOURIST ROUTES (NVDB 777;
-      // setTourist), in one table with one search box. Every row has ⇄ (drive it the other way) and DRIVE; own routes also
-      // RENAME and DELETE, asked in the row itself (no browser dialogs). A progress update only rewrites the info lines.
-      var listEl = document.getElementById('map-list'), listRows = document.getElementById('map-list-rows');
-      var listSearch = document.getElementById('map-list-search'), sideEl = document.getElementById('map-side');
-      var routes = [], routesNote = '', tourist = [], friends = [], editing = null, asking = null, renameInput = null;
-      // Keyed 'mine:<id>' / 'tourist:<id>': ⇄ state, the selected row and its line; own routes' saved lines by id (setRouteLine).
+      // ---- The lists right of the map, one tab each (owner 2026-12-24) -------------------------------------------------
+      // MY ROUTES (kept by C# in localStorage rally.routes; setRoutes) with FRIENDS' ROUTES under it; the NATIONAL TOURIST ROUTES and
+      // the 50 SIGHTS come from files beside this page, so they show without the game, the map data or any other server. The search
+      // looks in the tab in view and says when another tab has matches. Own routes also RENAME and DELETE, asked in the row itself
+      // (no browser dialogs). A progress update only rewrites the info lines.
+      var listRows = document.getElementById('map-list-rows'), listSearch = document.getElementById('map-list-search');
+      var sideEl = document.getElementById('map-side'), noteEl = document.getElementById('map-list-note'), panelEl = document.getElementById('map-panel');
+      var routes = [], routesNote = '', friends = [], editing = null, asking = null, renameInput = null;
+      var TABS = ['mine', 'tourist', 'sight'], TITLES = { mine: 'MY ROUTES', tourist: 'NATIONAL TOURIST ROUTES', sight: '50 SIGHTS' };
+      var tabEls = TABS.map(function (t) { return document.getElementById('map-tab-' + t); });
+      var tab = null, files = { tourist: null, sight: null }, failed = {}, stageOf = {}, stageLines = {};
+      // Keyed '<kind>:<id>': ⇄ state, the selected row and its line; own routes' saved lines by id (setRouteLine).
       var rev = {}, sel = null, selLine = null, routeLines = {};
+      function stored(key) { try { return localStorage.getItem(key); } catch (e) { return null; } }
+      // The last tab on this device; on a first visit the player's own routes when there are some, else the tourist routes.
+      function firstTab() { var t = stored('rally.routeTab'); return TABS.indexOf(t) >= 0 ? t : routes.length ? 'mine' : 'tourist'; }
+      function load(kind, file) {
+        if (files[kind]) return;
+        failed[kind] = false;
+        fetch(file).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+          .then(function (list) { files[kind] = list; }, function () { failed[kind] = true; }).then(function () { if (tab) drawList(); });
+      }
+      function loadLists() { load('tourist', 'tourist/routes.json'); load('sight', 'sights.json'); }
+      function showTab(t, focus) {
+        tab = t;
+        try { localStorage.setItem('rally.routeTab', t); } catch (e) {}
+        tabEls.forEach(function (b, i) { var on = TABS[i] === t; b.setAttribute('aria-selected', on ? 'true' : 'false'); b.tabIndex = on ? 0 : -1; if (on && focus) b.focus({ preventScroll: true }); });
+        panelEl.setAttribute('aria-labelledby', 'map-tab-' + t);
+        listSearch.placeholder = { mine: 'Search your routes…', tourist: 'Search the tourist routes…', sight: 'Search the sights…' }[t];
+        listSearch.setAttribute('aria-label', listSearch.placeholder.replace('…', ''));
+        drawList();
+        listRows.scrollTop = 0;
+      }
+      tabEls.forEach(function (b, i) { b.addEventListener('click', function () { showTab(TABS[i], true); }); });
       function rowKey(kind, r) { return kind + ':' + r.id; }
-      function current(kind, r) { return (kind === 'mine' ? routes : kind === 'friend' ? friends : tourist).filter(function (x) { return x.id === r.id; })[0] || r; }
+      function rowsOf(kind) { return kind === 'mine' ? routes : kind === 'friend' ? friends : files[kind] || []; }
+      function current(kind, r) { return rowsOf(kind).filter(function (x) { return x.id === r.id; })[0] || r; }
+      // A tourist route's drive: the whole route, or the one chosen of a route with ferries or side roads.
+      function stageNo(r) {
+        if (!(r.id in stageOf)) {   // its longest main road first
+          var best = 0;
+          r.stages.forEach(function (s, i) { if (!s.side && s.km > r.stages[best].km) best = i; });
+          stageOf[r.id] = best;
+        }
+        return stageOf[r.id];
+      }
+      function stage(r) { return r.stages[stageNo(r)]; }
+      function stageId(r) { return r.id + '-' + (stageNo(r) + 1); }
       function routeButton(text, cls, fn) {
         var b = document.createElement('button');
         b.textContent = text; if (cls) b.className = cls;
         b.addEventListener('click', fn);
         return b;
       }
-      // Each route runs between its ends a and b (C#); ⇄ drives it b → a. The row says which way: an own route named "X → Y"
-      // by its name, else by the nearest town or village to each end (Kartverket stedsnavn, asked once per end while the
-      // screen is open), else a compass end.
+      // Each route runs between its ends a and b; ⇄ drives it b → a. The row says which way: a tourist route by its stage's place names,
+      // an own route named "X → Y" by its name, else by the nearest town or village to each end (Kartverket stedsnavn, asked once per
+      // end while the screen is open), else a compass end.
       var endNames = {}, endQueue = null;
       function endKey(p) { return p[0] + ',' + p[1]; }
       function compassEnd(p, other) {
         var deg = Math.atan2((p[1] - other[1]) * Math.cos(p[0] * Math.PI / 180), p[0] - other[0]) * 180 / Math.PI;
         return ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'][Math.round((deg + 360) / 45) % 8] + ' end';
       }
-      function namedEnds(kind, r) { var p = kind !== 'tourist' ? r.name.split(' → ') : []; return p.length === 2 ? p : null; }
-      function ends(kind, r) { return r.a && r.b ? (rev[rowKey(kind, r)] ? [r.b, r.a] : [r.a, r.b]) : null; }
+      function namedEnds(kind, r) { var p = kind === 'tourist' ? [stage(r).an, stage(r).bn] : r.name.split(' → '); return p.length === 2 ? p : null; }
+      function ends(kind, r) { var s = kind === 'tourist' ? stage(r) : r; return s.a && s.b ? (rev[rowKey(kind, r)] ? [s.b, s.a] : [s.a, s.b]) : null; }
       function endName(p, other) { return endNames[endKey(p)] || compassEnd(p, other); }
       function dirText(kind, r) {
         var n = namedEnds(kind, r), back = rev[rowKey(kind, r)];
-        if (n) return back ? n[1] + ' → ' + n[0] : r.name;
+        if (n) return back ? n[1] + ' → ' + n[0] : n[0] + ' → ' + n[1];
         var e = ends(kind, r);
         return e ? endName(e[0], e[1]) + ' → ' + endName(e[1], e[0]) : '';
       }
-      function infoText(kind, r) { var d = dirText(kind, r); return (d && d !== r.name ? d + ' · ' : '') + r.info; }   // "A → B" named: the name says it
+      function infoText(kind, r) {
+        if (kind === 'tourist' && r.stages.length > 1) return r.km + ' km in all, choose which part to drive:';
+        var d = dirText(kind, r);
+        return (d && d !== r.name ? d + ' · ' : '') + (kind === 'tourist' ? stage(r).km + ' km' : r.info);
+      }   // "A → B" named: the name says it
       function rowStatus(kind, r) {
         var d = dirText(kind, r);
         if (d) statusEl.textContent = (d === r.name ? d : r.name + ': ' + d) + '. DRIVE starts at ' + d.split(' → ')[0] + '; ⇄ drives it the other way.';
@@ -1208,9 +1276,9 @@
           return best ? best.name : '';
         }, function () { return ''; }).then(function (name) { clearTimeout(timer); return name; });
       }
-      // Every row's [kind, route] in list order.
+      // The rows whose ends' names are asked for: [kind, route].
       function allRows() {
-        return routes.map(function (r) { return ['mine', r]; }).concat(friends.map(function (r) { return ['friend', r]; }), tourist.map(function (r) { return ['tourist', r]; }));
+        return routes.map(function (r) { return ['mine', r]; }).concat(friends.map(function (r) { return ['friend', r]; }));
       }
       function resolveEnds() {
         if (endQueue || !overlay.classList.contains('open')) return;
@@ -1240,20 +1308,16 @@
           if (rowKey(kr[0], r) === sel) rowStatus(kr[0], r);
         });
       }
-      // The parts in driving order, each oriented, chained from the start end (NVDB keeps its own part order and direction).
-      function drivenParts(parts, start) {
-        var left = parts.filter(function (p) { return p.length > 1; }).slice(), out = [], at = L.latLng(start);
-        while (left.length) {
-          var bi = 0, flip = false, bd = Infinity;
-          left.forEach(function (p, i) {
-            var d0 = at.distanceTo(p[0]), d1 = at.distanceTo(p[p.length - 1]);
-            if (d0 < bd) { bd = d0; bi = i; flip = false; }
-            if (d1 < bd) { bd = d1; bi = i; flip = true; }
-          });
-          var part = left.splice(bi, 1)[0];
-          if (flip) part = part.slice().reverse();
-          out.push(part);
-          at = L.latLng(part[part.length - 1]);
+      // Polyline6 (Geo/Routing/Polyline.cs) as [[lat, lon], …].
+      function decode(text) {
+        var out = [], i = 0, at = [0, 0];
+        while (i < text.length) {
+          for (var k = 0; k < 2; k++) {
+            var z = 0, shift = 0, c;
+            do { c = text.charCodeAt(i++) - 63; z |= (c & 31) << shift; shift += 5; } while (c >= 32);
+            at[k] += z & 1 ? ~(z >> 1) : z >> 1;
+          }
+          out.push([at[0] / 1e6, at[1] / 1e6]);
         }
         return out;
       }
@@ -1264,35 +1328,92 @@
       function showRoute(kind, r, keepView) {
         sel = rowKey(kind, r);
         Array.prototype.forEach.call(listRows.children, function (li) { li.classList.toggle('selected', li.dataset.key === sel); });
-        rowStatus(kind, r);
+        if (kind === 'sight') statusEl.textContent = r.name + ': ' + r.text + '. DRIVE THERE starts ' + r.km + ' km before it.'; else rowStatus(kind, r);
         if (kind === 'mine' && !(r.id in routeLines)) send({ ev: 'route', action: 'line', id: r.id });
         drawSel(kind, r, keepView);
       }
+      function fitPad() { var p = Math.min(30, map.getSize().y / 8); return [p, p]; }
       function drawSel(kind, r, keepView) {
         if (!map) return;
         selLine = dropLine(selLine);
-        var e = ends(kind, r), line = kind === 'mine' ? routeLines[r.id] : r.line;
-        var parts = !line || !line.length ? null : kind === 'mine' ? (line.length > 1 ? [line] : null) : line;
-        if (parts) selLine = arrowLine(e ? drivenParts(parts, e[0]) : parts, [
-          L.polyline(parts, { color: '#2a1a08', weight: 9, opacity: 0.55, interactive: false }),
-          L.polyline(parts, { color: '#f08a3c', weight: 5, interactive: false })
-        ], '#f08a3c');
+        if (kind === 'sight') { drawSight(r, keepView); return; }
+        var e = ends(kind, r), k = kind === 'tourist' ? stageId(r) : '', back = !!rev[rowKey(kind, r)], line = kind === 'mine' ? routeLines[r.id] : null;
+        if (kind === 'mine' && back && line) line = line.slice().reverse();
+        if (kind === 'tourist') {
+          line = stageLines[k] && stageLines[k][back ? 1 : 0];
+          if (!(k in stageLines)) {   // the drive's own line, the file DRIVE uses too
+            stageLines[k] = null;
+            fetch('tourist/' + k + '.txt').then(function (f) { if (!f.ok) throw new Error(); return f.text(); }).then(function (text) {
+              stageLines[k] = text.split('\n').slice(0, 2).map(decode);
+              if (sel === rowKey(kind, r) && stageId(r) === k) drawSel(kind, r, keepView);
+            }).catch(function () { delete stageLines[k]; });
+          }
+        }
+        var whole = kind === 'tourist' ? [L.polyline(r.line, { color: '#f08a3c', weight: 3, opacity: 0.6, interactive: false })] : [];
+        if (line && line.length > 1) selLine = arrowLine([line], whole.concat([
+          L.polyline(line, { color: '#2a1a08', weight: 9, opacity: 0.55, interactive: false }),
+          L.polyline(line, { color: '#f08a3c', weight: 5, interactive: false })
+        ]), '#f08a3c');
+        else if (whole.length) selLine = arrowLine([], whole, '#f08a3c');
         else if (e) selLine = arrowLine([e], [L.polyline(e, { color: '#f08a3c', weight: 3, dashArray: '8 8', interactive: false })], '#f08a3c');
         else return;
         if (e) e.forEach(function (p, i) {
           selLine.group.addLayer(L.circleMarker(p, { radius: 6, color: '#111614', weight: 2, fillColor: i ? '#d34a31' : '#f0ce58', fillOpacity: 1, interactive: false }));
         });
-        if (!keepView) map.fitBounds(selLine.line.getBounds(), { padding: [30, 30], maxZoom: 12 });
+        if (!keepView) map.fitBounds(selLine.line.getBounds(), { padding: fitPad(), maxZoom: 12 });
       }
-      function groupRow(title, note) {
-        var li = document.createElement('li'); li.className = 'group';
-        var t = document.createElement('span'); t.textContent = title; li.appendChild(t);
-        if (note !== null) { var n = document.createElement('span'); n.className = 'note'; n.id = 'map-routes-note'; n.textContent = note; li.appendChild(n); }
+      // ---- 50 SIGHTS: a pin each while their tab is in view; a stamp (localStorage rally.sights, C# GameController.SightStamps.cs) when
+      // the car has been within sight of one.
+      var sightPins = null;
+      function stamps() { try { return JSON.parse(stored('rally.sights')).s || {}; } catch (e) { return {}; } }
+      function drawPins() {
+        if (!map) return;
+        if (sightPins) sightPins.remove();
+        sightPins = null;
+        if (tab !== 'sight') return;
+        var got = stamps();
+        sightPins = L.layerGroup(rowsOf('sight').map(function (r) {
+          var on = sel === rowKey('sight', r);
+          return L.marker(r.pin, { title: r.name, alt: r.name, keyboard: false, zIndexOffset: on ? 500 : 0, icon: L.divIcon({ className: 'sight-pin' + (got[r.id] ? ' seen' : '') + (on ? ' on' : ''), iconSize: [14, 14] }) })
+            .on('click', function () { showRoute('sight', r, true); var li = rowLi('sight', r); if (li) { rowFocus(li); li.scrollIntoView({ block: 'nearest' }); } });
+        })).addTo(map);
+      }
+      function drawSight(r, keepView) {
+        var from = r.start.slice(0, 2);
+        selLine = arrowLine([[from, r.see]], [L.polyline([from, r.see], { color: '#f08a3c', weight: 3, dashArray: '8 8', interactive: false })], '#f08a3c');
+        selLine.group.addLayer(L.circleMarker(from, { radius: 6, color: '#111614', weight: 2, fillColor: '#f0ce58', fillOpacity: 1, interactive: false }));
+        if (!keepView) map.fitBounds(L.latLngBounds([from, r.see, r.pin]), { padding: fitPad(), maxZoom: 14 });
+        drawPins();
+      }
+      function groupRow(title) {
+        var li = document.createElement('li'); li.className = 'group'; li.textContent = title;
         listRows.appendChild(li);
+      }
+      function span(cls, text, title) { var n = document.createElement('span'); n.className = cls; n.textContent = text; if (title) n.title = title; return n; }
+      // Up and down go from row to row; only the row in use takes part in Tab, so the list is one stop and not a hundred.
+      function rowFocus(li, focus) {
+        Array.prototype.forEach.call(listRows.querySelectorAll('li[data-key]'), function (x) {
+          x.tabIndex = x === li ? 0 : -1;
+          Array.prototype.forEach.call(x.querySelectorAll('button, select'), function (b) { b.tabIndex = x === li ? 0 : -1; });
+        });
+        if (focus && li) li.focus();
+      }
+      function stagePicker(r, changed) {
+        var pick = document.createElement('select'), back = rev[rowKey('tourist', r)];
+        pick.setAttribute('aria-label', 'Which part of ' + r.name);
+        [[false, 'Main road, one drive between each two ferries'], [true, 'Side roads and other ways']].forEach(function (g) {
+          var group = document.createElement('optgroup');
+          group.label = g[0] || r.stages.filter(function (s) { return !s.side; }).length > 1 ? g[1] : 'Main road';
+          r.stages.forEach(function (s, i) { if (!!s.side === g[0]) group.appendChild(new Option((back ? s.bn + ' → ' + s.an : s.an + ' → ' + s.bn) + ' · ' + s.km + ' km', i, false, i === stageNo(r))); });
+          if (group.children.length) pick.appendChild(group);
+        });
+        pick.addEventListener('change', function () { stageOf[r.id] = +pick.value; changed(); });
+        return pick;
       }
       function row(kind, r) {
         var k = rowKey(kind, r), mine = kind === 'mine', li = document.createElement('li');
         li.dataset.key = k;
+        if (kind === 'sight') li.className = 'sight';
         if (mine) li.classList.add('mine');
         if (k === sel) li.classList.add('selected');
         var text = document.createElement('div'); text.className = 'text';
@@ -1305,9 +1426,21 @@
           if (mine && r.cached) { var ok = document.createElement('span'); ok.className = 'cached'; ok.textContent = '\u2713 '; ok.title = 'Fully downloaded: drives offline'; name.insertBefore(ok, name.firstChild); name.title = r.name + ' (fully downloaded: drives offline)'; }
           text.appendChild(name);
         }
-        var info = document.createElement('div'); info.className = 'info'; info.textContent = infoText(kind, r);
+        var info = document.createElement('div'); info.className = 'info'; info.textContent = kind === 'sight' ? r.text : infoText(kind, r);
         text.appendChild(info);
         li.appendChild(text);
+        if (kind === 'sight') {
+          var got = stamps()[r.id];
+          if (got) name.insertBefore(span('stamp', '\u2713 '), name.firstChild);
+          if (got || !r.look) {
+            var more = document.createElement('div'); more.className = 'info'; text.appendChild(more);
+            if (got) more.appendChild(span('stamp', 'Seen ' + got.d + (got.c ? ', ' + got.c : '')));
+            if (!r.look) more.appendChild(span('plain', (got ? ' \u00b7 ' : '') + 'no special look yet', 'The road, the ground and the houses are the real place; what people come to see has no 3D model of its own yet'));
+          }
+          li.appendChild(routeButton('DRIVE THERE', 'primary', function () {
+            send({ ev: 'sight', name: r.name, query: '?drive=' + r.start[0] + ',' + r.start[1] + '&at=' + r.start.join(',') });
+          }));
+        } else
         if (mine && editing === r.id) {
           li.appendChild(routeButton('OK', 'primary', commitRename));
           li.appendChild(routeButton('CANCEL', '', cancelRename));
@@ -1317,10 +1450,11 @@
           li.appendChild(routeButton('YES, DELETE', 'danger', function () { asking = null; send({ ev: 'route', action: 'delete', id: r.id }); }));
           li.appendChild(routeButton('NO', '', function () { asking = null; drawList(); }));
         } else {
-          if (r.a && r.b) {
+          if (ends(kind, r)) {
             var revBtn = routeButton('⇄', 'rev' + (rev[k] ? ' on' : ''), function () {
               rev[k] = !rev[k];
-              var c = current(kind, r);
+              var c = current(kind, r), old = li.querySelector('select');
+              if (old) old.replaceWith(stagePicker(r, picked));
               revBtn.classList.toggle('on', !!rev[k]); revBtn.setAttribute('aria-pressed', rev[k] ? 'true' : 'false');
               info.textContent = infoText(kind, c);
               showRoute(kind, c, sel === k);
@@ -1329,8 +1463,9 @@
             li.appendChild(revBtn);
           }
           li.appendChild(routeButton('DRIVE', 'primary', function () {
-            send(mine ? { ev: 'route', action: 'drive', id: r.id, reverse: !!rev[k] } : kind === 'friend' ? { ev: 'friend', action: 'drive', id: r.id, reverse: !!rev[k] } : { ev: 'tourist', id: r.id, reverse: !!rev[k] });
+            send(mine ? { ev: 'route', action: 'drive', id: r.id, reverse: !!rev[k] } : kind === 'friend' ? { ev: 'friend', action: 'drive', id: r.id, reverse: !!rev[k] } : { ev: 'tourist', id: stageId(r), reverse: !!rev[k] });
           }));
+          if (kind === 'tourist' && r.stages.length > 1) li.appendChild(stagePicker(r, picked));
           // A friend's route (shared in the room): KEEP saves it into MY ROUTES, where it then shows instead.
           if (kind === 'friend') li.appendChild(routeButton('KEEP', '', function () { send({ ev: 'friend', action: 'keep', id: r.id }); })).title = 'Keep this route in MY ROUTES';
           if (mine) {
@@ -1338,27 +1473,46 @@
             li.appendChild(routeButton('DELETE', 'danger', function () { asking = r.id; editing = null; drawList(); }));
           }
         }
-        li.addEventListener('click', function (e) { if (!e.target.closest('button, input')) showRoute(kind, current(kind, r)); });
+        function picked() { info.textContent = infoText(kind, r); showRoute(kind, r); }
+        li.addEventListener('click', function (e) { rowFocus(li); if (!e.target.closest('button, input, select')) showRoute(kind, current(kind, r)); });
         return li;
       }
+      function matches(kind, q) {
+        return rowsOf(kind).filter(function (r) {
+          var text = kind === 'sight' ? r.name + ' ' + r.region + ' ' + r.text
+            : kind === 'tourist' ? r.name + ' ' + r.stages.map(function (s) { return s.an + ' ' + s.bn; }).join(' ') : r.name + ' ' + dirText(kind, r);
+          return !q || text.toLowerCase().indexOf(q) >= 0 || (kind === 'mine' && r.id === editing);
+        });
+      }
+      function tabMatches(t, q) { return matches(t, q).length + (t === 'mine' ? matches('friend', q).length : 0); }
       function drawList() {
+        var focused = listRows.contains(document.activeElement) && document.activeElement.closest('li').dataset.key;
         listRows.textContent = '';
         renameInput = null;
-        listEl.hidden = !routes.length && !tourist.length && !friends.length;
-        var q = listSearch.value.trim().toLowerCase();
-        function match(kind) {
-          return function (r) { return !q || r.name.toLowerCase().indexOf(q) >= 0 || dirText(kind, r).toLowerCase().indexOf(q) >= 0 || (kind === 'mine' && r.id === editing); };
+        var q = listSearch.value.trim().toLowerCase(), kind = tab, list = matches(kind, q), region = null;
+        function add(kind) { return function (r) { listRows.appendChild(row(kind, r)); }; }
+        if (kind === 'sight') list.forEach(function (r) { if (r.region !== region) groupRow(region = r.region); add(kind)(r); });
+        else list.forEach(add(kind));
+        if (kind === 'mine') { var fr = matches('friend', q); if (fr.length) groupRow('FRIENDS\u2019 ROUTES'); fr.forEach(add('friend')); }
+        if (!listRows.children.length) {
+          var none = document.createElement('li'); none.className = 'empty'; listRows.appendChild(none);
+          none.textContent = q ? 'Nothing here matches “' + listSearch.value.trim() + '”.'
+            : kind === 'mine' ? 'No routes of your own yet. Set START and FINISH and press GENERATE ROUTE, or drive one from the other tabs: it is kept here.'
+            : failed[kind] ? 'The list did not load. Close this screen and open it again.' : 'Loading…';
         }
-        var mine = routes.filter(match('mine')), fr = friends.filter(match('friend')), tour = tourist.filter(match('tourist'));
-        if (mine.length) groupRow('MY ROUTES', routesNote);
-        mine.forEach(function (r) { listRows.appendChild(row('mine', r)); });
-        if (fr.length) groupRow('FRIENDS\u2019 ROUTES', null);
-        fr.forEach(function (r) { listRows.appendChild(row('friend', r)); });
-        if (tour.length) groupRow('NATIONAL TOURIST ROUTES', null);
-        tour.forEach(function (r) { listRows.appendChild(row('tourist', r)); });
-        if (!listEl.hidden && !mine.length && !fr.length && !tour.length) {
-          var none = document.createElement('li'); none.className = 'empty'; none.textContent = 'No route matches “' + listSearch.value.trim() + '”.'; listRows.appendChild(none);
-        }
+        // The line over the list: how far the 50 sights are seen, the note on own routes' downloads, and matches under another tab.
+        noteEl.textContent = '';
+        if (kind === 'sight' && files.sight) { var got = stamps(); noteEl.appendChild(span('count', files.sight.filter(function (r) { return got[r.id]; }).length + ' of ' + files.sight.length + ' seen')); noteEl.appendChild(span('', 'Drive within sight of one for its stamp.')); }
+        if (kind === 'tourist' && files.tourist) noteEl.appendChild(span('', files.tourist.length + ' routes along the real roads, both ways.'));
+        if (kind === 'mine' && routesNote) noteEl.appendChild(span('note', routesNote));
+        if (q) TABS.forEach(function (t) {
+          var n = t === kind ? 0 : tabMatches(t, q);
+          if (n) noteEl.appendChild(routeButton(n + (n === 1 ? ' match' : ' matches') + ' in ' + TITLES[t], '', function () { showTab(t, true); }));
+        });
+        noteEl.hidden = !noteEl.children.length;
+        var at = focused && listRows.querySelector('li[data-key="' + CSS.escape(focused) + '"]');
+        rowFocus(at || listRows.querySelector('li.selected') || listRows.querySelector('li[data-key]'), !!at);
+        drawPins();
       }
       function commitRename() {
         var id = editing, name = renameInput ? renameInput.value.trim() : '';
@@ -1379,13 +1533,24 @@
           if (type === 'keydown') renameKey(e);
         }, true);
       });
-      // No routes at all (offline, nothing saved yet): no side column, the map takes the width.
-      function updateSide() {
-        var was = sideEl.hidden;
-        sideEl.hidden = listEl.hidden;
-        if (map && was !== sideEl.hidden) map.invalidateSize();
-      }
       listSearch.addEventListener('input', drawList);
+      // The keys of this screen's tabs, rows and buttons belong to it too: Tab, Enter and Space everywhere, the arrows, Home and End in the
+      // tabs (left and right choose one) and in the list (up and down go from row to row, Enter shows it on the map).
+      ['keydown', 'keypress', 'keyup'].forEach(function (type) {
+        window.addEventListener(type, function (e) {
+          var t = e.target, inSide = sideEl.contains(t), move = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1, Home: -99, End: 99 }[e.key];
+          if (!overlay.contains(t) || t.matches('input') || !(['Tab', 'Enter', ' '].indexOf(e.key) >= 0 || (inSide && (move || /^Page/.test(e.key))))) return;
+          e.stopImmediatePropagation();
+          if (type !== 'keydown' || !inSide) return;
+          var i = tabEls.indexOf(t), li = t.closest('li[data-key]');
+          if (i >= 0 && move) { e.preventDefault(); showTab(TABS[Math.abs(move) === 99 ? (move < 0 ? 0 : 2) : (i + move + 3) % 3], true); }
+          else if (li && move && !t.matches('select') && /Up|Down|Home|End/.test(e.key)) {
+            e.preventDefault();
+            var rows = Array.prototype.slice.call(listRows.querySelectorAll('li[data-key]'));
+            rowFocus(rows[Math.max(0, Math.min(rows.length - 1, rows.indexOf(li) + move))], true);
+          } else if (t === li && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); li.click(); }
+        }, true);
+      });
       // The route-name box and the route search are typed into like the place boxes: their keys never reach the game.
       // Enter in the name box saves the route; Esc clears a box, then closes the screen.
       ['keydown', 'keypress', 'keyup'].forEach(function (type) {
@@ -1403,23 +1568,17 @@
       });
 
       var api = {
+        loadLists: loadLists,
         // FRIENDS' ROUTES: the room's shared MY ROUTES (C# GameController.RouteShare.cs); DRIVE / KEEP send { ev: 'friend' }.
         setFriends: function (list) {
           friends = list || [];
           if (sel && sel.indexOf('friend:') === 0 && !friends.some(function (r) { return 'friend:' + r.id === sel; })) { sel = null; selLine = dropLine(selLine); }
-          drawList();
-          updateSide();
-          resolveEnds();
-        },
-        setTourist: function (list) {
-          tourist = list || [];
-          drawList();
-          updateSide();
+          if (tab === 'mine') drawList();
           resolveEnds();
         },
         setRoutes: function (list, note) {
           list = list || [];
-          routesNote = note || '';
+          var noteWas = routesNote; routesNote = note || '';
           var same = list.length === routes.length && list.every(function (r, i) { return r.id === routes[i].id && r.name === routes[i].name && !!r.cached === !!routes[i].cached; });   // ✓ appears: redraw
           routes = list;
           var has = function (id) { return list.some(function (r) { return r.id === id; }); };
@@ -1429,9 +1588,8 @@
           if (same) {
             // progress only: keep the rows (and a rename being typed), rewrite the info lines of the rows shown
             list.forEach(function (r) { var li = rowLi('mine', r), info = li && li.querySelector('.info'); if (info) info.textContent = infoText('mine', r); });
-            var noteEl = document.getElementById('map-routes-note'); if (noteEl) noteEl.textContent = routesNote;
-          } else drawList();
-          updateSide();
+          }
+          if (tab === 'mine' && (!same || (routesNote !== noteWas && !editing))) drawList();
           resolveEnds();
         },
         // The saved line of an own route (asked for by a click on its row), [[lat, lon], …] in saved order; [] = not in the cache.
@@ -1459,7 +1617,8 @@
           }
           next = pins[0] && !pins[1] ? 1 : 0;
           buttons();
-          updateSide();
+          loadLists();
+          showTab(tab || firstTab(), true);
           resolveEnds();
           setTimeout(function () { map.invalidateSize(); if (carMe) centreOnCar(); else if (pins[0] && !options.world) map.setView(pins[0].getLatLng(), Math.max(map.getZoom(), 11)); }, 50);
         },

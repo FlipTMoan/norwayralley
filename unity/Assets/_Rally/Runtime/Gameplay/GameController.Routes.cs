@@ -34,42 +34,7 @@ namespace Rally.Gameplay
         /// <summary>The download of a saved route still running, or null (for tests and tools).</summary>
         public Task DownloadOf(string id) => downloads.TryGetValue(id, out var d) ? d.run : null;
 
-        List<NvdbSource.TouristRoute> touristRoutes;
-
-        /// <summary>
-        /// NATIONAL TOURIST ROUTES on the route screen (CHOOSE ROUTE; NVDB 777, the bundle's global file or one NVDB request): loaded once, as soon
-        /// as the first stage has its NVDB source; DRIVE makes a stage from one end of the route to the other (OSRM, like a route
-        /// from place names). Offline or with NVDB down the list stays hidden.
-        /// </summary>
-        async void LoadTouristRoutes()
-        {
-            // Frames, not Task.Delay: that needs a timer thread, and the web build has none (the list never came, 2026-12-08).
-            float giveUp = Time.realtimeSinceStartup + 60f;
-            while (surfaceSource == null && Time.realtimeSinceStartup < giveUp) await Task.Yield();
-            if (surfaceSource == null) return;
-            try
-            {
-                using var cts = new CancellationTokenSource(NvdbSource.TimeoutMs * 3);
-                touristRoutes = await surfaceSource.FetchTouristRoutes(cts.Token);
-                var rows = new List<object>();
-                foreach (var r in touristRoutes)
-                    rows.Add(new Dictionary<string, object> { { "id", r.Id.ToString(System.Globalization.CultureInfo.InvariantCulture) }, { "name", r.Name }, { "info", FormattableString.Invariant($"{r.LengthKm:0} km of road") }, { "line", TouristLine(r) },
-                        { "a", Point(r.A) }, { "b", Point(r.B) } });   // the stage's ends: DRIVE goes a → b, ⇄ b → a
-                BrowserDom.MapSetTourist(Json.Stringify(rows));
-                RallyLog.Info($"routes: {touristRoutes.Count} national tourist routes");
-            }
-            catch (Exception e) { RallyLog.Info($"routes: national tourist routes unavailable ({e.Message})"); }
-        }
-
         static List<object> Point(LatLon p) => new List<object> { Math.Round(p.Lat, 5), Math.Round(p.Lon, 5) };
-
-        /// <summary>A tourist route's parts as [[[lat, lon], …], …] (5 decimals, about 1 m) for the route screen: a click on its row shows it on the map.</summary>
-        static List<object> TouristLine(NvdbSource.TouristRoute r)
-        {
-            var parts = new List<object>();
-            foreach (var part in r.Line ?? new List<List<LatLon>>()) parts.Add(LinePoints(part));
-            return parts;
-        }
 
         /// <summary>A line as [[lat, lon], …] (5 decimals, about 1 m) for the route screen; null gives an empty list.</summary>
         public static List<object> LinePoints(IReadOnlyList<LatLon> line)
@@ -79,13 +44,29 @@ namespace Rally.Gameplay
             return pts;
         }
 
-        /// <summary>DRIVE on a tourist route: from its end a to b, or from b to a when <paramref name="reverse"/> (⇄ on the route screen).</summary>
+        /// <summary>DRIVE on a tourist route's stage (<see cref="TouristStages"/>): from its end a to b, or from b to a when <paramref name="reverse"/> (⇄ on the route screen).</summary>
         async void DriveTouristRoute(string id, bool reverse)
         {
-            var r = touristRoutes?.Find(t => t.Id.ToString(System.Globalization.CultureInfo.InvariantCulture) == id);
-            if (r == null) return;
-            RallyLog.Info($"routes: national tourist route \"{r.Name}\" ({r.LengthKm:0} km){(reverse ? " driven the other way" : "")}");
-            await LoadStage(ShareLinks.Osrm(r.A, r.B, "driving", reverse));
+            var s = TouristStages.Get(id);
+            if (s == null) { RallyLog.Warn($"routes: no national tourist route {id}"); return; }
+            RallyLog.Info($"routes: national tourist route \"{s.Name}\"{(reverse ? " driven the other way" : "")}");
+            await LoadStage(ShareLinks.Osrm(s.A, s.B, "driving", reverse));
+        }
+
+        /// <summary>A small file beside the page; in the editor the web template's.</summary>
+        async Task<string> PageText(string path) => Application.isEditor ? System.IO.File.ReadAllText(System.IO.Path.Combine(Application.dataPath, "WebGLTemplates/Rally", path))
+            : await Http.GetText(new Uri(new Uri(Application.absoluteURL), path).AbsoluteUri, 8000, cts.Token);
+
+        /// <summary>A tourist stage's own line from its file; null when it does not come (StageLine asks the router then).</summary>
+        async Task<List<LatLon>> TouristLine(TouristStages.Stage s, bool reversed)
+        {
+            try
+            {
+                var line = TouristStages.Line(await PageText("tourist/" + s.Id + ".txt"), reversed);
+                if (line != null) RallyLog.Info($"routes: \"{s.Name}\" drives its own line{(reversed ? " back" : "")} ({line.Count} points, no router)");
+                return line;
+            }
+            catch (Exception e) when (!cts.IsCancellationRequested) { RallyLog.Warn($"routes: the line of \"{s.Name}\" did not come ({e.Message}); asking the route server"); return null; }
         }
 
         void InitRoutes()
@@ -124,8 +105,8 @@ namespace Rally.Gameplay
         }
 
         /// <summary>
-        /// The OSRM stage's line: a saved route's stored line when the link is one (no router, so it works offline), else
-        /// OSRM; every other OSRM stage is saved to MY ROUTES here once it is routed (its place names, tourist route name or two ends).
+        /// The OSRM stage's line: a saved route's stored line when the link is one (no router, so it works offline), a National Tourist
+        /// Route's own line (<see cref="TouristLine"/>), else OSRM; every other OSRM stage is saved to MY ROUTES here once it is routed (its place names, tourist route name or two ends).
         /// </summary>
         async Task<List<LatLon>> StageLine()
         {
@@ -139,7 +120,9 @@ namespace Rally.Gameplay
                 if (reversed) line?.Reverse();   // ⇄: the same road from the other end
                 if (line != null && line.Count >= 2) { RallyLog.Info($"routes: \"{saved.Name}\" drives its saved line{(reversed ? " the other way" : "")} ({line.Count} points, no router)"); return line; }
             }
-            var result = await router.Route(link.A, link.B, Profile(link.Profile), cts.Token);
+            var tourist = link.Kind == ShareLinks.Kind.Osrm && link.Profile == "driving" ? TouristStages.Between(link.A, link.B, out reversed) : null;
+            var own = tourist != null ? await TouristLine(tourist, reversed) : null;
+            var result = own != null ? new RouteResult { Coordinates = own, DistanceM = LineLength(own) } : await router.Route(link.A, link.B, Profile(link.Profile), cts.Token);
             // Every built route is kept on the device (owner 2026-12-20: "Make sure routes etc are cached on local device when built.
             // This should be indicated in list"; chose "into MY ROUTES"): one from map pins, a National Tourist Route or a shared link
             // goes into MY ROUTES under its tourist route name or its two ends, and its 3D world downloads; the row shows cached %.

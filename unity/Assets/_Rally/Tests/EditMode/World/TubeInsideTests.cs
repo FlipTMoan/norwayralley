@@ -218,6 +218,17 @@ namespace Rally.Tests.World
             Assert.IsFalse(math.any(math.abs(walls[0] - (4.25f - TubeWalls.HalfWall)) < 0.05f), $"none yet where the 6 m road ends: {walls[0]}");
         }
 
+        /// <summary>The wall between two tubes stands before their floors part, and 30 cm clear of either lane (Vålerenga, 59.90133, 10.78442: a ledge of one floor over the other road's edge).</summary>
+        [Test]
+        public void TheWallBeginsBeforeTheFloorsPart_ClearOfBothLanes([Values(0.92f, 0.96f, 1.2f, 1.8f)] float gap)
+        {
+            Assert.Less(TubeWalls.NoseGap, TubeWalls.FloorGap);
+            var lines = new List<RoadPolyline> { Line(1, s => new double3(500, 0, 400 + s), 100), Line(2, s => new double3(500 + 2 * Half + gap, 0, 400 + s), 100) };
+            TubeWalls.Set(lines);
+            float a = math.cmin(lines[0].Walls[10]), b = math.cmin(lines[1].Walls[10]);
+            Assert.GreaterOrEqual(math.min(a, b), Half + 0.3f - 0.001f, "clear of the lanes"); Assert.GreaterOrEqual(2 * Half + gap - a - b, 0.3f - 0.001f, "a wall, not a sheet");
+        }
+
         // ---- The floors where tubes part (Tunnels.ShareFloors) -------------------------------------------------------------------
 
         static RoadWay Way(long id, string kind, string tunnel, params double[] xy)
@@ -345,6 +356,7 @@ namespace Rally.Tests.World
                 float W = RoadConstants.TunnelHalf(Half), low = float.MaxValue; int at = 0;
                 foreach (var v in mesh.vertices)
                 {
+                    Assert.AreEqual(RoadConstants.RoadLift + RoadConstants.SurfaceLift(0, Half), v.y, 0.001f, "flat from wall to wall: no edge where a wider road goes on");
                     float lat = math.abs(v.x - 500); low = math.min(low, v.y);
                     Assert.Less(lat, W + 0.35f, "no further than behind the wall (60 cm thick)");
                     if (lat > W) at++;

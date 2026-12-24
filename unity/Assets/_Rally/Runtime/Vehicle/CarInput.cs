@@ -18,6 +18,8 @@ namespace Rally.Vehicle
         public bool ShiftDown;
         /// <summary>main.js:2147 frozen: countdown / finished — the car sits still on the ground.</summary>
         public bool Frozen;
+        /// <summary>The gas is the speed hold's (SpeedHold): the automatic box may shift up on a light foot.</summary>
+        public bool Cruise;
         public SlideMode GripMode;
         /// <summary>The tyres and the winter road under them (TyreGrip); the defaults, summer tyres on a bare road, are the summer physics.</summary>
         public Rally.Core.Tyres Tyres;

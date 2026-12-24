@@ -6,7 +6,7 @@ namespace Rally.Core
 {
     /// <summary>
     /// The web build's memory, which can only grow (tasks/plan_20261224_iphone_memory.md): one growth at the start on iPhone and iPad
-    /// instead of ~25 that copy everything. Nothing outside the web build.
+    /// instead of some 20 that copy everything. Nothing outside the web build.
     /// </summary>
     public static class WebHeap
     {
@@ -33,10 +33,10 @@ namespace Rally.Core
         /// <summary>
         /// The managed heap in small steps (DETAIL RANGE NEAR). The web player collects only between frames; an allocation that finds no room within one
         /// grows the heap by a third of its size (the collector's GC_free_space_divisor 3), and it never shrinks: 4 MB asked for at the Oslo
-        /// start made 326 MB into 438 (2026-12-24). A sixteenth here; the divisor also sets how often it collects, so that is set apart:
-        /// after 32 MB, about what it was.
+        /// start made 326 MB into 438 (2026-12-24). A sixteenth here, and it collects after every 16 MB: with 32, about what it was, the same start took
+        /// 688 to 798 MB from run to run, with 16 640 to 693 in the same time; 8 MB saves no more and starts later.
         /// </summary>
-        public static void SmallSteps() { GC_set_free_space_divisor(16); GC_set_min_bytes_allocd(32u << 20); }
+        public static void SmallSteps() { GC_set_free_space_divisor(16); GC_set_min_bytes_allocd(16u << 20); }
 
         static float nextTell;
         /// <summary>Every frame: once a second the page's start diagnostics hear how much is used.</summary>

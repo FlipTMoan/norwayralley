@@ -67,12 +67,7 @@ namespace Rally.Gameplay
         {
             if (link.Kind == ShareLinks.Kind.Osrm && routes?.FindEitherWay(link.A, link.B, link.Profile, out bool reversed) is SavedRoute saved)
                 return reversed ? saved.Name + " (reversed)" : saved.Name;
-            if (touristRoutes != null)
-                foreach (var t in touristRoutes)
-                {
-                    if (Near(t.A, link.A) && Near(t.B, link.B)) return t.Name;
-                    if (Near(t.B, link.A) && Near(t.A, link.B)) return t.Name + " (reversed)";
-                }
+            if (TouristStages.Between(link.A, link.B, out bool back) is TouristStages.Stage t) return back ? t.Name + " (reversed)" : t.Name;
             return string.Format(CultureInfo.InvariantCulture, "{0:0.000}, {1:0.000} → {2:0.000}, {3:0.000}", link.A.Lat, link.A.Lon, link.B.Lat, link.B.Lon);
         }
 
@@ -129,7 +124,7 @@ namespace Rally.Gameplay
             var from = spot?.Pos ?? link.A;
             bool ends = link.Kind == ShareLinks.Kind.Osrm || link.Kind == ShareLinks.Kind.Demo;
             var where = startHere ? StartChoice.Where.Here : link.Kind == ShareLinks.Kind.Free ? StartChoice.Where.Spot : StartChoice.Where.Route;
-            string key = FormattableString.Invariant($"{where} {from.Lat} {from.Lon} {link.B.Lat} {link.B.Lon} {pickedName} {routes?.Routes.Count} {touristRoutes?.Count}");
+            string key = FormattableString.Invariant($"{where} {from.Lat} {from.Lon} {link.B.Lat} {link.B.Lon} {pickedName} {routes?.Routes.Count}");
             if (key == routeButtonShown) return;
             routeButtonShown = key;
             string name = ends ? RouteNameNow() : null;

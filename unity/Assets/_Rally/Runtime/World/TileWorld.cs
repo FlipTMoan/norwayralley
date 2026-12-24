@@ -1270,12 +1270,14 @@ namespace Rally.World
         {
             if (!TubeRules || float.IsNaN(ReferenceY) || !(Roads is ITubeLevels tl) || Roads.TunnelSegmentCount < 2) return best;
             if (!tl.NearestTubeExcept(p, 16, best.Id, out var other) || other.Distance > other.TubeHalf) return best;
+            // In its own lane, at its own level, a car is on that road, however near the other's centre line is (Vålerenga, 59.90134, 10.78073: 47 cm up and down again).
+            if (best.Distance <= best.Half && other.Distance > other.Half && math.abs(ReferenceY - (best.RoadY + RoadConstants.RoadLift)) < 0.7f) return best;
             float Score(in RoadHit h) => (float)h.Distance + LevelWeight * math.abs(ReferenceY - (h.RoadY + RoadConstants.RoadLift));
             return Score(other) < Score(best) ? other : best;
         }
 
         /// <summary>The tunnel floor at a lateral distance: the ribbon on the carriageway and shoulder, the carved terrace height out to the wall.</summary>
-        static float TunnelFloor(in RoadHit t) => t.RoadY + RoadConstants.RoadLift + math.max(RoadConstants.SurfaceLift((float)t.Distance, t.Half), RoadConstants.CarveLift);
+        static float TunnelFloor(in RoadHit t) => t.RoadY + RoadConstants.RoadLift + math.max(RoadConstants.TubeLift((float)t.Distance, t.Half, t.Depth), RoadConstants.CarveLift);
 
         /// <summary>The OSM way of the road tunnel at a point (<see cref="InTunnel"/>).</summary>
         public bool TunnelWayAt(float2 xz, out long way)
@@ -1506,6 +1508,13 @@ namespace Rally.World
         readonly List<TerrainTile> footprintTiles = new List<TerrainTile>(4);
 
         /// <summary>
+        /// The asker (<see cref="ReferenceY"/>; NaN: no) is in a road tube or up on a deck: the houses there stand on the hill over it or on the ground under it, and what is
+        /// known of them in plan view (their footprints) is not in its way. Until 2026-12-24 a house on the hill pushed the car in the tunnel under it to a stop and
+        /// pulled its camera into the car (Vålerenga, 59.90122, 10.78373). The walls themselves are colliders, where they stand.
+        /// </summary>
+        bool OffTheGround(Utm33 p) => !float.IsNaN(ReferenceY) && (InTunnel(p, out _) || OnDeck(p, out _));
+
+        /// <summary>
         /// <see cref="ISolidGround.FootprintPush"/> over the houses of the coarse tiles within 50 m of the car (a house belongs to
         /// the tile holding its centroid and is at most 90 m long): each house the car is deeper in than
         /// <paramref name="minDepth"/> pushes it out of its outline box (<see cref="Footprints"/>); a few passes, since one push
@@ -1515,6 +1524,7 @@ namespace Rally.World
         {
             push = 0f;
             var u = FloatingOrigin.ToUtm(centre);
+            if (OffTheGround(u)) return false;
             footprintTiles.Clear();
             for (int i = 0; i < 4; i++)
             {
@@ -1542,6 +1552,7 @@ namespace Rally.World
         {
             var a = FloatingOrigin.ToUtm(new float2(pivot.x, pivot.z));
             var b = FloatingOrigin.ToUtm(new float2(eye.x, eye.z));
+            if (OffTheGround(a)) return eye;
             footprintTiles.Clear();
             for (int i = 0; i < 2; i++)
             {

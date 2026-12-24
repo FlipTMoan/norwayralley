@@ -533,6 +533,8 @@ namespace Rally.Roads
                             w = math.min(behind, math.lerp(a, b, ds > 1e-3f ? math.saturate((q.S - smp[seg].S) / ds) : 0f));
                         }
                         wLeft = w.x; wRight = w.y;
+                        int on = math.min(seg + 1, smp.Count - 1); float run = smp[on].S - smp[seg].S;
+                        wDeep = math.saturate((run > 1e-3f ? math.lerp(smp[seg].Depth, smp[on].Depth, math.saturate((q.S - smp[seg].S) / run)) : smp[seg].Depth) / 5f);
                     }
                     bool shortSight = smp[seg].ShortSight || smp[math.min(seg + 1, smp.Count - 1)].ShortSight;
                     int code = RoadMarkings.RibbonCode(RoadMarkings.Centre(kmh, shortSight, oneway), wide) | st.Line.Style;
@@ -787,7 +789,7 @@ namespace Rally.Roads
                     }
                     // Skirts: from the shoulder edge out and down into the ground. A banked bend tilts the rows (held level past the edge).
                     float edgeO = (half + RoadConstants.ShoulderOf(half) + taper) * q.Scale + q.Flare;
-                    y = q.Y + RoadConstants.RoadLift + rowLift[k] - (wLeft > 0f ? 0f : rowDrop[k]) + RoadConstants.BankHeight(q.B, o, edgeO);
+                    y = q.Y + RoadConstants.RoadLift + (wLeft > 0f ? math.lerp(rowLift[k], rowLift[2], wDeep) : rowLift[k] - rowDrop[k]) + RoadConstants.BankHeight(q.B, o, edgeO);
                 }
                 ref var vx = ref verts[nv++];
                 vx.Pos = new float3((float)(p.x - origin.E), y, (float)(p.y - origin.N));
@@ -806,6 +808,8 @@ namespace Rally.Roads
         const float WallTuck = 0.05f;
         /// <summary>The station being written is in a tube: where its shoulders end to the left and the right, just behind the walls (0: outside).</summary>
         static float wLeft, wRight;
+        /// <summary>… and how far it is flat from wall to wall there (0 at the portal, 1 within 5 m: <see cref="RoadConstants.TubeLift"/>).</summary>
+        static float wDeep;
 
         /// <summary>UV3.y's range (m): how far a shoulder lies inside another carriageway, ± this.</summary>
         public const float CoverClamp = 2f;

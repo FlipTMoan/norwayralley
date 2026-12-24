@@ -45,7 +45,8 @@ namespace Rally.Presentation
         /// <summary>Where the wind blows (GameController.UpdateWinter: the car's place, height, tree line and coast).</summary>
         public WindPlace WindPlace;
         [Tooltip("Editor preview when not playing (LIVE previews the season's climate)")] public WeatherMode EditorWeather = WeatherMode.Partly;
-        [Tooltip("Debug (link &aurora=1): an active aurora night wherever it is dark and clear")] public bool ForceAurora;
+        /// <summary>NORTHERN LIGHTS under WEATHER: null AUTO, true ON, false OFF (link &amp;aurora=).</summary>
+        [NonSerialized] public bool? ForceAurora;
         [Header("Air and grade")]
         [Tooltip("Debug (link &atmo=0): the old sky and fog, no aerial perspective, cloud shadows or mist")] public bool AirOff;
         [Tooltip("Link &mist=0..1: forces the slope mist (null: the weather decides)")] public float? MistForced;

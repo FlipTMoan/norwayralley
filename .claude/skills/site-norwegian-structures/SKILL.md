@@ -50,6 +50,8 @@ surface detail.
   the centre line. In a tube the road is one asphalt from wall to wall. Tubes that part are one open room on one floor while the lanes touch, then one
   wall stands between them (`TubeWalls`); every face is cut along the line where it enters another tube's room. Tubes that cross keep a roof and a road
   between them (`Tunnels.KeepApart`). A floor that is moved is passed on behind the next joint: no cliff. Guarded by `TubeInsideTests`.
+  A rule that knows things in plan view only (house footprints) must ask which level the car is on: houses on the hill stopped the car in the tunnel under them. In a tube the
+  road is flat from wall to wall. Drive every changed tunnel once in the browser: the survey of what is drawn did not see what stops a car.
 - **Tunnels and avalanche galleries (rasoverbygg)**: tubes graded straight between portals, the mountain stays
   (`Roads/Tunnels.cs`, `TunnelMesh.cs`, `Resources/Tunnel/Tunnel.shader` `_GroundClip`); galleries are roofed roads with
   an open side of pillars toward the valley. Portals: concrete collar, often a lit sign with the tunnel name and length.

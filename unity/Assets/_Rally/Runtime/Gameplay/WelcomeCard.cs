@@ -45,12 +45,12 @@ namespace Rally.Gameplay
         {
             InputKind.Touch when tilt => new[]
             {
-                ("Gas", "GAS, the big circle on the right"), ("Brake, reverse", "BRAKE, the big circle on the left"), ("Steer", "tilt the phone like a wheel; a tap on the speedometer centres it"),
+                ("Gas", "GAS, the big circle on the right"), ("Hold the speed", "tap GAS twice; GAS or BRAKE ends it"), ("Brake, reverse", "BRAKE, the big circle on the left"), ("Steer", "tilt the phone like a wheel; a tap on the speedometer centres it"),
                 ("Handbrake (drift)", "DRIFT, beside BRAKE"), ("Recover to the road", "RECOVER, top row"), ("Help", "the ? button"),
             },
             InputKind.Gamepad => new[]
             {
-                ("Gas / brake, reverse", "right / left trigger"), ("Steer", "left stick"), ("Handbrake (drift)", "B"),
+                ("Gas / brake, reverse", "right / left trigger"), ("Hold the speed", "press the left stick"), ("Steer", "left stick"), ("Handbrake (drift)", "B"),
                 ("Gears", "automatic; RB / LB shift by hand"), ("Recover to the road", "View (Back)"), ("Settings", "Start"),
             },
             InputKind.Wheel => new[]
@@ -61,12 +61,12 @@ namespace Rally.Gameplay
             },
             InputKind.Touch => new[]
             {
-                ("Gas / brake, reverse", "GAS / BRAKE, bottom right"), ("Steer", "the arrows, bottom left"), ("Handbrake (drift)", "DRIFT"),
+                ("Gas / brake, reverse", "GAS / BRAKE, bottom right"), ("Hold the speed", "tap GAS twice; GAS or BRAKE ends it"), ("Steer", "the arrows, bottom left"), ("Handbrake (drift)", "DRIFT"),
                 ("Look around", "drag the view"), ("Recover to the road", "RECOVER, top row"), ("Help", "the ? button"),
             },
             _ => new[]
             {
-                ("Gas / brake, reverse", "W / S or Up / Down"), ("Steer", "A / D or Left / Right"), ("Handbrake (drift)", "Shift"),
+                ("Gas / brake, reverse", "W / S or Up / Down"), ("Hold the speed", "X; gas or brake ends it"), ("Steer", "A / D or Left / Right"), ("Handbrake (drift)", "Shift"),
                 ("Gears", "automatic; Q / E shift by hand"), ("Recover to the road", "Backspace"), ("Camera / look", "C, or drag with the mouse"),
                 ("Help / menu", "H / Esc"),
             },

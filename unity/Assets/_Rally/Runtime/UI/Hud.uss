@@ -199,6 +199,8 @@
 .touchControls { position: absolute; left: 12px; right: 12px; bottom: 70px; flex-direction: row; justify-content: space-between; display: none; }
 .touchSide { flex-direction: row; }
 .touchButton { width: 84px; height: 84px; margin: 6px; font-size: 16px; background-color: rgba(0, 0, 0, 0.45); color: rgb(255, 196, 64); border-width: 2px; border-color: rgba(255, 196, 64, 0.7); border-radius: 42px; }
+.holding #speedUnit, .holding .speedDialUnit { color: rgb(110, 230, 120); -unity-font-style: bold; }
+.holding #touchThrottle, .holding #tiltGas { color: rgb(110, 230, 120); border-color: rgb(110, 230, 120); }
 .touchButton.held { background-color: rgba(255, 196, 64, 0.55); color: rgb(20, 20, 20); }
 /* Tilt steering (SETTINGS > STEERING: TILT, .tilt on the HUD root; owner 2026-12-13): no steer buttons; a big BRAKE circle at
    the left edge with DRIFT beside it, a big GAS circle at the right edge; the middle stays free for the dial. */

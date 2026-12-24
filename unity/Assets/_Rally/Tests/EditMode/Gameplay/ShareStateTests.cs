@@ -52,6 +52,8 @@ namespace Rally.Tests.Edit.Gameplay
             foreach (WindMode w in new[] { WindMode.Calm, WindMode.Breeze, WindMode.Strong }) Assert.AreEqual(w, RoundTrip(new ShareLinks.State { Wind = w }, out _).Wind);
             Assert.IsNull(RoundTrip(new ShareLinks.State { Weather = WeatherMode.Clear, Wind = WindMode.Auto }, out var plain).Wind);
             StringAssert.DoesNotContain("wind=", plain, "AUTO is not written");
+            foreach (bool on in new[] { true, false }) Assert.AreEqual(on, RoundTrip(new ShareLinks.State { Aurora = on }, out _).Aurora);
+            StringAssert.DoesNotContain("aurora=", plain);
             foreach (TimeMode m in new[] { TimeMode.Dawn, TimeMode.Noon, TimeMode.Midday, TimeMode.Dusk, TimeMode.Night })
                 Assert.AreEqual(m, RoundTrip(new ShareLinks.State { Time = new TimeChoice(m) }, out _).Time.Value.Mode);
             foreach (int cam in new[] { 1, 3 }) Assert.AreEqual(cam, RoundTrip(new ShareLinks.State { Camera = cam }, out _).Camera);

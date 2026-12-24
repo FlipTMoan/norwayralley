@@ -128,6 +128,7 @@ namespace Rally.Editor
         static void EnqueueGrab(ScriptableRenderContext _, Camera c) { if (c == cam) c.GetUniversalAdditionalCameraData().scriptableRenderer.EnqueuePass(inGrab); }
         static int inAt = -1, inSkipped, inSteps, inSections;
         static bool inRan; static float inFarWas;
+        static int inStops, inBumps, inEdges, inDriven; static string inStopKinds = "";
         static int[] inNext; static long inTris; static int inOverlays, inSteep;
         static readonly StringBuilder inOut = new StringBuilder();
         static StringBuilder inStepList = new StringBuilder();
@@ -182,6 +183,7 @@ namespace Rally.Editor
                 l.Add(r);
             }
             StepSurvey(at);
+            CarSurvey(at);
             var from = new Dictionary<double2, int>(); var into = new HashSet<double2>();
             for (int i = 0; i < inPieces.Count; i++) { from[inPieces[i].A] = i; into.Add(inPieces[i].B); }
             var used = new bool[inPieces.Count];
@@ -460,6 +462,64 @@ namespace Rally.Editor
             finally { post.renderPostProcessing = postWas; cam.farClipPlane = farWas; cam.cullingMask = maskWas; cam.clearFlags = flagsWas; cam.backgroundColor = backWas; }
         }
 
+        /// <summary>
+        /// What a car meets in every tube (owner 2026-12-24, Vålerenga: a car stopped by something unseen, that a survey of what is drawn does not find): its box at both
+        /// edges and in the middle of the carriageway, every metre. STOP: any collider in its way, whosever it is, with houses' and trees' colliders loaded round it as round a
+        /// car, or a house that pushes it (the footprint rule). BUMP: a step in the ground its wheels ride on. EDGE: a step in the asphalt that is drawn, out to the walls.
+        /// </summary>
+        static void CarSurvey(Utm33 at)
+        {
+            var car = UnityEngine.Object.FindAnyObjectByType<Rally.Vehicle.CarController>();
+            var c = new double2(at.E, at.N); float was = world.ReferenceY; var kinds = new SortedDictionary<string, int>(); var said = new HashSet<string>(); var last = new float3(1e9f);
+            var road = new List<GameObject>(); var made = new List<GameObject>();
+            foreach (var r in UnityEngine.Object.FindObjectsByType<MeshRenderer>(FindObjectsSortMode.None))
+                if (r.enabled && r.sharedMaterial != null && r.sharedMaterial.shader.name == "Rally/Road" && r.GetComponent<MeshFilter>()?.sharedMesh is Mesh m && m.isReadable)
+                { var g = new GameObject("RoadProbe"); g.transform.SetParent(r.transform, false); var mc = g.AddComponent<MeshCollider>(); mc.enabled = false; mc.sharedMesh = m; road.Add(g); made.Add(g); }
+            var faces = new FaceGrid(road);
+            void Say(string what, double2 p, string more) { if (said.Add(what + (long)(p.x / 5) + "," + (long)(p.y / 5))) inStepList.Append(FormattableString.Invariant($"{what} {LL(p)} {p.x:0.0} {p.y:0.0} {more}\n")); }
+            try
+            {
+                foreach (var q in inPieces)
+                {
+                    double len = math.distance(q.A, q.B); if (len < 0.3 || math.distance(q.A, c) > insideRadius) continue;
+                    var t = (q.B - q.A) / len; var n = new double2(-t.y, t.x); float W0 = RoadConstants.TunnelHalf(q.Half, q.Tube), yaw = (float)math.atan2(t.x, t.y), rise = (q.Yb - q.Ya) / (float)len;
+                    var here = FloatingOrigin.ToWorld(new Utm33(q.A.x, q.A.y), q.Ya);
+                    if (math.distance(here, last) > 25) { last = here; world.RefreshColliders(here); world.UpdateHouseColliders(here, true); Physics.SyncTransforms(); }
+                    for (int side = -1; side <= 1; side++)
+                        for (double s = 0; s < len; s += 1)
+                        {
+                            var p = q.A + t * s + n * (side * math.max(0f, q.Half - 1f)); float y = q.Ya + rise * (float)s; var w = FloatingOrigin.ToWorld(new Utm33(p.x, p.y), y); inDriven++;
+                            world.ReferenceY = y + 0.5f; string stop = null;
+                            if (world.FootprintPush(w.xz, yaw, 2.1f, 0.9f, 0.5f, out _)) stop = "house_rule";
+                            foreach (var h in Physics.OverlapBox(new Vector3(w.x, y + 1f, w.z), new Vector3(0.9f, 0.6f, 2f), Quaternion.Euler(-math.degrees(math.atan(rise)), math.degrees(yaw), 0), RallyLayers.SolidMask, QueryTriggerInteraction.Ignore))
+                                if (car == null || !h.transform.IsChildOf(car.transform)) stop = h.gameObject.name.Split('(')[0].Trim().Replace(' ', '_');
+                            if (stop == null) continue;
+                            inStops++; kinds[stop] = kinds.TryGetValue(stop, out int had) ? had + 1 : 1; Say("STOP", p, $"{stop} side {side}");
+                        }
+                    // Along five lines, on into the next piece: the ground (in the lanes) and the drawn asphalt (to the walls) rise with the road, no more.
+                    for (int l = -2; l <= 2; l++)
+                    {
+                        float lat = l == 0 ? 0f : math.sign(l) * (math.abs(l) == 1 ? math.max(0f, q.Half - 0.3f) : W0 - 0.25f), g0 = float.NaN, d0 = float.NaN; bool lane = math.abs(l) < 2;
+                        for (double s = -0.3; s < len + 0.3; s += 0.3)
+                        {
+                            var p = q.A + t * s + n * lat; float y = q.Ya + rise * (float)s; var w = FloatingOrigin.ToWorld(new Utm33(p.x, p.y), y); world.ReferenceY = y + 0.5f;
+                            float down = faces.Near(new Vector3(w.x, y + 1.6f, w.z), Vector3.down, 2.6f), d = 1.6f - down;   // over the graded road
+                            if (lane)
+                            {
+                                float g = world.HeightAt(w.xz) - y;
+                                if (!float.IsNaN(g0) && math.abs(g - g0) > 0.06f) { inBumps++; Say("BUMP", p, FormattableString.Invariant($"{g0:0.00} {g:0.00} line {l}")); }
+                                g0 = g;
+                            }
+                            if (!float.IsNaN(d0) && (float.IsNaN(d) ? lane : math.abs(d - d0) > 0.06f)) { inEdges++; Say("EDGE", p, FormattableString.Invariant($"{d0:0.00} {d:0.00} line {l}")); }
+                            if (!float.IsNaN(d) || lane) d0 = d;
+                        }
+                    }
+                }
+            }
+            finally { world.ReferenceY = was; foreach (var g in made) UnityEngine.Object.DestroyImmediate(g); }
+            var ks = new StringBuilder(); foreach (var kv in kinds) ks.Append($" {kv.Key} {kv.Value}"); inStopKinds = ks.ToString().Trim();
+        }
+
         /// <summary>The drawn inside every half metre along every piece: rays across (0.4, 1.4 and 3 m up), and up at five places over the road. A step is a
         /// jump between two neighbours that both lie near the tube's own wall or roof (an opening into another tube is none).</summary>
         static void StepSurvey(Utm33 at)
@@ -541,7 +601,7 @@ namespace Rally.Editor
                 inOut.Append(FormattableString.Invariant($"v{i} {LL(v.P)} {v.Way} {v.RoadY:0.0} {v.Far:0} {(v.Mouth ? "mouth" : "deep")} | {v.Hole} {v.WallIn} {v.SideIn} {v.RoadIn} {v.Foreign} {v.Glass} of {v.Asked} | {v.Kinds} | {At(v.HoleAt, v)} {At(v.InAt, v)} {At(v.ForeignAt, v)}\n"));
             }
             var ks = new StringBuilder(); foreach (var kv in kinds) ks.Append($" {kv.Key} {kv.Value}");
-            string sum = $"inside: views {inViews.Count} (within 60 m of a portal {mouths}, not drawn {inSkipped}) bad {bad} FOREIGN {foreign} [{ks.ToString().Trim()}] HOLE {holes} WALL_IN {walls} ROAD_IN {roads} (SIDE_IN {sides}) bad_pixels {share} STEP {inSteps} of {inSections} sections, STEEP {inSteep}, tunnel triangles {inTris}\n";
+            string sum = $"inside: views {inViews.Count} (within 60 m of a portal {mouths}, not drawn {inSkipped}) bad {bad} FOREIGN {foreign} [{ks.ToString().Trim()}] HOLE {holes} WALL_IN {walls} ROAD_IN {roads} (SIDE_IN {sides}) bad_pixels {share} STEP {inSteps} of {inSections} sections, STEEP {inSteep}, tunnel triangles {inTris} | CAR: STOP {inStops} [{inStopKinds}] BUMP {inBumps} EDGE {inEdges} of {inDriven}\n";
             File.WriteAllText(Path.Combine(outDir, "inside.txt"), sum + inOut + inStepList);
             File.WriteAllText(Path.Combine(outDir, "inside_views.txt"), vb.ToString());
             Debug.Log("PreviewShots " + sum);

@@ -38,7 +38,7 @@ namespace Rally.Tests.World
             => new NvdbTubeRun { Id = id, Tunnel = tunnel, Name = name, Length = length, Points = new List<double3> { new double3(e, n0, 50), new double3(e, n1, 50) } };
 
         /// <summary>One coarse tile over <paramref name="ground"/> with the answer's roads on it, as GameController builds it (CPU path).</summary>
-        static (TileWorld world, RoadGraph graph, List<RoadPolyline> lines, TileKey key) Build(RoadGraphData data, Func<Utm33, float> ground, List<RoadSurfaceLine> surfaces = null)
+        static (TileWorld world, RoadGraph graph, List<RoadPolyline> lines, TileKey key) Build(RoadGraphData data, Func<Utm33, float> ground, List<RoadSurfaceLine> surfaces = null, Features features = null)
         {
             FloatingOrigin.Set(new Utm33(0, 0));
             var world = new TileWorld(null, null); var graph = new RoadGraph(); world.Roads = graph;
@@ -48,7 +48,7 @@ namespace Rally.Tests.World
             const int N = TileScheduler.Samples;
             var dtm = new NativeArray<float>(N * N, Allocator.Temp);
             for (int row = 0; row < N; row++) for (int col = 0; col < N; col++) dtm[row * N + col] = ground(new Utm33(key.Origin.E + col * key.CellM, key.Origin.N + row * key.CellM));
-            world.OnTileData(key, dtm, null, null, 60.0);
+            world.OnTileData(key, dtm, null, features, 60.0);
             dtm.Dispose();
             var lines = graph.SetTile(key, data, ground, surfaces);
             world.RecarveWithin(key.Bounds);
@@ -226,6 +226,34 @@ namespace Rally.Tests.World
             d.TubeRuns.Add(run);
             TubeTags.Apply(d);
             return Build(d, Ridge);
+        }
+
+        /// <summary>Owner 2026-12-24 (Vålerenga, 59.90122, 10.78373): a car in a tunnel was stopped dead by the footprint of a house on the hill over it, and its camera
+        /// pulled into the car. On the ground the house still pushes.</summary>
+        [Test]
+        public void AHouseOnTheHill_DoesNotStopTheCarInTheTunnelUnderIt()
+        {
+            var house = new Building { Id = 7 }; house.Tags["building"] = "house";
+            foreach (var (e, n) in new[] { (-6.0, -5.0), (6.0, -5.0), (6.0, 5.0), (-6.0, 5.0) }) house.Polygon.Add(new Utm33(RoadE + e, RidgeN + n));
+            var d = new RoadGraphData(); d.Ways.AddRange(new[] { Way(1, 400, 760), Way(2, 760, 1240, "yes"), Way(3, 1240, 1600) });
+            var (world, _, _, _) = Build(d, Ridge, null, new Features { Buildings = new List<Building> { house } });
+            try
+            {
+                var at = new float2((float)RoadE, (float)RidgeN); var car = new Vector3(at.x, 0, at.y); Assert.IsTrue(world.TunnelAt(at, out var tube));
+                world.ReferenceY = Ridge(new Utm33(RoadE, RidgeN)) + 0.5f;
+                Assert.IsTrue(world.FootprintPush(at, 0f, 2f, 0.9f, 0.5f, out _), "a car on the hill, in the house");
+                world.ReferenceY = float.NaN;
+                Assert.IsTrue(world.FootprintPush(at, 0f, 2f, 0.9f, 0.5f, out _), "no level known (a car being placed): the house counts");
+                // On a street over the tunnel, 12 m north of the house's middle: the camera behind the car stays out of the house (its wall is 5 m from the middle).
+                float street = Ridge(new Utm33(RoadE, RidgeN + 12)); world.ReferenceY = street;
+                var kept = world.ClearView(new Vector3(at.x, street + 1.2f, at.y + 12), new Vector3(at.x, street + 2f, at.y + 2));
+                Assert.Greater(kept.z, at.y + 4.9f, "the camera of a car on the street over the tunnel is not in the house");
+                world.ReferenceY = tube.Floor + 0.2f; car.y = tube.Floor;
+                Assert.IsFalse(world.FootprintPush(at, 0f, 2f, 0.9f, 0.5f, out var push), $"in the tunnel under it: pushed {push}");
+                Vector3 eye = car + new Vector3(0, 3f, -7f);
+                Assert.AreEqual(eye, world.ClearView(car + Vector3.up * 1.2f, eye), "the camera stays behind the car");
+            }
+            finally { world.Dispose(); }
         }
 
         [TestCase("T8,5", "Berg", "10", 5.6f, Description = "a road more than a metre wider than the profile: the tube follows it")]

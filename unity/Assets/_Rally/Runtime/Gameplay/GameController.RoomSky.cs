@@ -44,7 +44,7 @@ namespace Rally.Gameplay
             windMode = Sky.WindMode = own.Wind;
             Sky.Forecast = own.Forecast;
             forecastStatus = own.Status;
-            Sky.ForceAurora = own.ForceAurora; Sky.PrecipForced = own.Precip; Sky.MistForced = own.Mist; groundFogForced = own.GroundFog;
+            auroraChoice = Sky.ForceAurora = own.ForceAurora; Sky.PrecipForced = own.Precip; Sky.MistForced = own.Mist; groundFogForced = own.GroundFog;
             Sky.Choose(own.Choice);   // our own TIME choice, resolved now (NOW is now again)
             forecastUrl = null;
             EnsureForecast();          // a fresh forecast for our own choice and place
@@ -81,7 +81,7 @@ namespace Rally.Gameplay
             Sky.Forecast = s.Forecast;
             forecastStatus = s.Status;
             forecastUrl = null;        // a forecast of our own still on its way is dropped (LoadForecast)
-            Sky.ForceAurora = s.ForceAurora;
+            auroraChoice = Sky.ForceAurora = s.ForceAurora;
             Sky.PrecipForced = s.Precip;
             Sky.MistForced = s.Mist;
             groundFogForced = s.GroundFog;
