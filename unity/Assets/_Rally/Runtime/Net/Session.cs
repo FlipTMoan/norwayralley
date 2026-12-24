@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading.Tasks;
 using Rally.Core;
 using Rally.Geo;
@@ -77,6 +78,7 @@ namespace Rally.Net
     /// answers to its heartbeats, nothing else, and nothing it sends is read. Then <c>hello</c> (with <c>pass</c>, which brings it straight back after
     /// a lost line, and <c>hs</c> 1 while only the host picks the stage; <c>rules</c> {hs} when that changes) or <c>no</c> {why} and the line is
     /// closed. An older build or the JS game just sees an empty room until the hello. Every message goes through <see cref="MessageCheck"/>.
+    /// A guest listens to the host only, and says nothing about its routes and top 10 before the hello.
     /// A peer without a ctl channel (JS)
     /// gets hello/join/leave/route on the state channel, unsequenced, as the JS does. Transport and
     /// clock are injectable so the whole relay runs in EditMode tests without a network.
@@ -90,7 +92,8 @@ namespace Rally.Net
         public const int MaxUnacked = 64;
         public const double RememberSlotMs = 120000;
         public const double RejoinMaxBackoffMs = 60000;
-        const double JoinTimeoutMs = 12000;
+        /// <summary>No wait is without an end: a connection, an answer from a server, a question to the player.</summary>
+        const double JoinTimeoutMs = 12000, AnswerMs = 15000, QuestionMs = 600000;
         const string HostKey = "host";
         /// <summary>The host and seven guests: the grid's paints.</summary>
         public const int MaxPlayers = 8;
@@ -124,7 +127,7 @@ namespace Rally.Net
         /// <summary>Host: who waits for a yes, first come first.</summary>
         public readonly List<Knock> Knocks = new List<Knock>();
         /// <summary>Host: nobody new may even knock (who is in may come back after a lost line).</summary>
-        public bool Locked { get => locked; set { locked = value; if (ViaServer) PeerBridge.RoomSend(Msg("set", ("locked", value))); } }
+        public bool Locked { get => locked; set { locked = value; if (ViaServer) { PeerBridge.RoomSend(Msg("set", ("locked", value))); KeepPlace(); } } }
         bool locked;
         /// <summary>Only the host picks the stage: the host's setting (<see cref="SetHostPicksStage"/>), on a guest what the host said.</summary>
         public bool HostPicksStage { get; private set; }
@@ -175,6 +178,8 @@ namespace Rally.Net
         int stateSeq;
         double rejoinAt = double.PositiveInfinity;
         bool listening, rejoining;
+        /// <summary>Guest: the host said hello, so both have said yes.</summary>
+        bool admitted;
 
         public Session(string name = null, string kind = "porsche", IPeerTransport transport = null, Func<double> nowMs = null)
         {
@@ -204,9 +209,9 @@ namespace Rally.Net
             {
                 string code = RoomCodes.MakeRoomCode();
                 var outcome = await Handshake(() => PeerBridge.Host(code), e =>
-                    e.Ev == "open" ? "ok" : e.Ev == "error" ? (e.Type == "unavailable-id" ? "retry" : e.Message ?? "failed") : null, double.PositiveInfinity);
+                    e.Ev == "open" ? "ok" : e.Ev == "error" ? (e.Type == "unavailable-id" ? "retry" : e.Message ?? "failed") : null, AnswerMs);
                 if (outcome == "ok") Code = code;
-                else if (outcome != "retry") throw new Exception($"Could not open a room: {outcome}");
+                else if (outcome != "retry") throw new Exception($"Could not open a room: {outcome ?? "no answer from the signalling server (is the internet reachable?)"}");
             }
             if (Code == null) throw new Exception("Could not find a free room code.");
             Status?.Invoke($"Room {Code} open. Friends: JOIN with this code.");
@@ -219,7 +224,7 @@ namespace Rally.Net
             string code = RoomCodes.NormaliseCode(codeText);
             if (code.Length < RoomCodes.MinCodeLength) throw new Exception("Enter the room code.");
             IsHost = false;
-            if (await KnockOnServer(code)) return code;   // Session.Server.cs; else a PeerJS room
+            if (!rejoining && await KnockOnServer(code)) return code;   // Session.Server.cs; else a PeerJS room, and one of those is come back to there
             if (Closed) throw new Exception("Left before the host answered.");
             Code = code;
             hostId = RoomCodes.RoomPrefix + code;
@@ -236,24 +241,37 @@ namespace Rally.Net
             return code;
         }
 
-        async Task<string> Handshake(Action start, Func<PeerEvent, string> classify, double timeoutMs)
+        /// <summary>
+        /// Start something and wait for the event that <paramref name="classify"/> knows; null after <paramref name="timeoutMs"/>, counted on the frames
+        /// (a page that stands still while it loads has not waited: the answer may be queued behind it). An event for which
+        /// <paramref name="longer"/> says more than 0 gives that much from then on ("the host has been asked").
+        /// </summary>
+        async Task<string> Handshake(Action start, Func<PeerEvent, string> classify, double timeoutMs, Func<PeerEvent, double> longer = null)
         {
             var tcs = new TaskCompletionSource<string>();
+            double left = timeoutMs, last = double.NaN;
             void OnEvent(PeerEvent e)
             {
                 if (Closed) { tcs.TrySetException(new Exception("The room was left.")); return; }   // these are another session's events
                 var r = classify(e);
                 if (r != null) tcs.TrySetResult(r);
+                else if (longer != null && longer(e) is double more && more > 0) left = more;
+            }
+            void OnTick(double t)
+            {
+                if (Closed) { tcs.TrySetException(new Exception("The room was left.")); return; }
+                if (!double.IsNaN(last)) left -= Math.Min(t - last, 250);
+                last = t;
+                if (left <= 0) tcs.TrySetResult(null);
             }
             PeerBridge.Event += OnEvent;
+            PeerBridge.Tick += OnTick;
             try
             {
                 start?.Invoke();
-                if (double.IsInfinity(timeoutMs)) return await tcs.Task;
-                var done = await Task.WhenAny(tcs.Task, Task.Delay(TimeSpan.FromMilliseconds(timeoutMs)));
-                return done == tcs.Task ? tcs.Task.Result : null;
+                return await tcs.Task;
             }
-            finally { PeerBridge.Event -= OnEvent; }
+            finally { PeerBridge.Event -= OnEvent; PeerBridge.Tick -= OnTick; }
         }
 
         void Listen()
@@ -275,9 +293,10 @@ namespace Rally.Net
                     if (IsHost && ViaServer && e.Label == "") MemberConnected(e.Id);
                     else if (IsHost) { if (e.Label == PeerBridge.Ctl) { if (conns.Contains(e.Id)) OpenCtl(e.Id); } else KnockOn(e.Id, e.Metadata?.Str("name"), e.Metadata?.Str("kind"), e.Metadata?.Get("ctl") is bool c && c, e.Metadata?.Str("player"), e.Metadata?.Str("pass")); }
                     else if (e.Id == hostId) { if (e.Label == PeerBridge.Ctl) OpenCtl(HostKey); else HostConnected(e.Id); }
+                    else transport.Disconnect(e.Id);   // a guest is connected to nobody but the host
                     break;
                 case "data":
-                    if (IsHost) OnHostData(e.Id, e.Msg, e.Bytes); else OnGuestData(e.Msg, e.Bytes);
+                    if (IsHost) OnHostData(e.Id, e.Msg, e.Bytes); else if (e.Id == hostId) OnGuestData(e.Msg, e.Bytes);   // what the host says decides over us: only the host says it
                     break;
                 case "close":
                     if (IsHost) { if (e.Label == "") { Knocks.RemoveAll(k => k.Id == e.Id); guards.Remove(e.Id); closing.Remove(e.Id); DropPeer(e.Id, "left"); } else if (Peers.TryGetValue(e.Id, out var p)) p.HasCtl = false; }
@@ -286,6 +305,7 @@ namespace Rally.Net
                 case "path":
                 {
                     string key = IsHost ? e.Id : HostKey;
+                    if (!IsHost && e.Id != hostId) break;
                     if (!Peers.TryGetValue(key, out var peer)) break;
                     var kind = e.Type == "host" ? PathKind.Lan : e.Type == "relay" ? PathKind.Relay : e.Type == null ? PathKind.Unknown : PathKind.Internet;
                     peer.Path = kind;
@@ -309,7 +329,8 @@ namespace Rally.Net
         /// </summary>
         public void KnockOn(string id, string name, string kind, bool ctl = false, string player = null, string pass = null)
         {
-            if (!RoomCodes.IsId(id) || conns.Contains(id) || closing.ContainsKey(id)) return;
+            if (conns.Contains(id) || closing.ContainsKey(id)) return;
+            if (!RoomCodes.IsId(id) || id == HostKey) { transport.Disconnect(id); return; }   // a guest who calls itself "host" would speak for us
             var k = new Knock { Id = id, Name = RoomCodes.CleanName(name) ?? "guest", Kind = RoomCodes.CleanKind(kind) ?? "porsche", Ctl = ctl, Player = RoomCodes.IsId(player) ? player : null, At = now() };
             if (pass != null && passes.TryGetValue(pass, out var was))
             {
@@ -366,7 +387,7 @@ namespace Rally.Net
             if (p.Player != null) removed.Add(p.Player);
             if (p.Name != null) removed.Add(p.Name);
             Shut(id, "removed");
-            if (ViaServer) { members.Remove(id); PeerBridge.RoomSend(Msg("remove", ("id", id))); }   // not back in from its address, and a new link
+            if (ViaServer) RemoveMember(id, true);   // not back in from its address, and a new link
         }
 
         /// <summary>Out of the room, with the reason; its pass is void.</summary>
@@ -379,7 +400,7 @@ namespace Rally.Net
                 if (p.Name != null) rememberedSlots.Remove(p.Name);
             }
             SayNo(id, why);
-            if (ViaServer && why == "messages") { members.Remove(id); PeerBridge.RoomSend(Msg("remove", ("id", id), ("ban", false))); }
+            if (ViaServer && why == "messages") RemoveMember(id, false);
         }
 
         void SayNo(string id, string why)
@@ -465,6 +486,7 @@ namespace Rally.Net
         {
             if (!conns.Contains(id) && !Peers.ContainsKey(id)) return;
             conns.Remove(id);
+            if (!IsHost && id == HostKey) admitted = false;
             string name = Peers.TryGetValue(id, out var p) ? p.Name : null;
             if (IsHost && p != null && name != null) rememberedSlots[name] = (p.Slot, now());
             Peers.Remove(id);
@@ -574,10 +596,12 @@ namespace Rally.Net
             else if (t == "result")
             {
                 // Under its own name: what it says it is called now (the name can change in a room), but never somebody else's.
-                string own = Peers.TryGetValue(id, out var p) ? p.Name : id, said = msg.Str("name");
-                bool taken = said == Name;
+                string own = Peers.TryGetValue(id, out var p) ? p.Name : id, said = msg.Str("name"), key = p?.Pass ?? id;
+                bool taken = said == Name || Results.Exists(r => r.Name == said && r.From != key);
                 foreach (var o in Peers) if (o.Key != id && o.Value.Name == said) taken = true;
-                AddResult(new StageResult { Name = said == null || taken ? own : said, TimeMs = msg.Num("timeMs", 0), PenaltyMs = msg.Num("penaltyMs", 0) });
+                // Back on a new line without a pass (an older build): the row it had is the one under its roster name.
+                Results.RemoveAll(r => r.Name == own && r.From != key && r.From != HostKey && !conns.Contains(r.From) && !Peers.Values.Any(o => o.Pass == r.From));
+                AddResult(new StageResult { From = key, Name = said == null || taken ? own : said, TimeMs = msg.Num("timeMs", 0), PenaltyMs = msg.Num("penaltyMs", 0) });
                 BroadcastCtl(BoardMessage(), null);
             }
             else if (t == TopTenCodec.MessageType || t == RouteShare.MessageType)
@@ -613,6 +637,7 @@ namespace Rally.Net
                 case "hello":
                 {
                     Waiting = false;
+                    admitted = true;
                     myPass = msg.Str("pass");
                     HostPicksStage = msg.Num("hs", 0) > 0.5;
                     Slot = (int)msg.Num("slot", 0);
@@ -806,7 +831,7 @@ namespace Rally.Net
         /// <summary>My finish: the host adds it to the board and broadcasts; a guest sends it to the host.</summary>
         public void SendResult(double timeMs, double penaltyMs)
         {
-            if (IsHost) { AddResult(new StageResult { Name = Name, TimeMs = timeMs, PenaltyMs = penaltyMs }); BroadcastCtl(BoardMessage(), null); }
+            if (IsHost) { AddResult(new StageResult { From = HostKey, Name = Name, TimeMs = timeMs, PenaltyMs = penaltyMs }); BroadcastCtl(BoardMessage(), null); }
             else SendCtl(HostKey, new Dictionary<string, object> { { "t", "result" }, { "name", Name }, { "timeMs", timeMs }, { "penaltyMs", penaltyMs } });
         }
 
@@ -815,7 +840,7 @@ namespace Rally.Net
         {
             if (Closed) return;
             if (IsHost) BroadcastCtl(message, null);
-            else SendCtl(HostKey, message);
+            else if (admitted) SendCtl(HostKey, message);   // before the hello the host has not let us in: it goes out then (PeerJoin)
         }
 
         /// <summary>Our MY ROUTES (<see cref="RouteShare.Message"/>) to everyone in the room, the same way as <see cref="SendTopTen"/>.</summary>
@@ -823,7 +848,7 @@ namespace Rally.Net
 
         void AddResult(StageResult r)
         {
-            Results.RemoveAll(x => x.Name == r.Name);
+            Results.RemoveAll(x => x.From == r.From);   // one row per connection: names are free to change, and would fill the board
             Results.Add(r);
             Results.Sort((a, b) => a.TotalMs.CompareTo(b.TotalMs));
             ResultsChanged?.Invoke();

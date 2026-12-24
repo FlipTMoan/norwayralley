@@ -45,7 +45,7 @@ namespace Rally.Gameplay
                 if (!Joined) return;
                 if (BrowserDom.Share("Grand Tour Norway", InviteText(), RoomLink())) return;
                 BrowserDom.ClipboardWrite(RoomLink());
-                Say(session.Ticket != null ? "INVITE LINK COPIED: WHO OPENS IT CAN COME IN" : $"LINK COPIED: OPENING IT JOINS ROOM {session.Code}", 4f);
+                Say(session.Ticket != null ? "INVITE LINK COPIED: WHO OPENS IT CAN COME IN" : $"LINK COPIED: WHO OPENS IT CAN JOIN ROOM {session.Code}", 4f);
             };
             Hud.TeamLeaveClicked += LeaveRoom;
             Hud.TeamChipClicked += ToggleTeam;
@@ -88,8 +88,24 @@ namespace Rally.Gameplay
         void ArriveInRoom()
         {
             string ticket = PeerBridge.TakeInvite(), place = PeerBridge.SessionGet(Session.PlaceKey);
-            if (ticket != null) OpenInvite(ticket);
-            else if (!string.IsNullOrEmpty(place)) ReturnToRoom(place);
+            if (ticket != null) { OpenInvite(ticket); return; }
+            if (string.IsNullOrEmpty(place)) return;
+            var room = ShareLinks.ParseState(BrowserDom.UrlParams()).Room;
+            if (room != null && room != Session.PlaceCode(place)) return;   // this tab has opened a link to another room since: that one is asked about
+            ReturnToRoom(place);
+        }
+
+        /// <summary>What joining shows the others: on both cards, so that nobody shares it without having read it.</summary>
+        public const string RoomSees = "The players in the room see your name, your car, your top 10 and all your saved routes (MY ROUTES, with where they start and end).";
+        string roomAsked;
+
+        /// <summary>A link with <c>room=CODE</c>: JOIN / NOT NOW, once per page. Nothing connects and nothing is sent before JOIN.</summary>
+        void AskRoom(string code)
+        {
+            if (Hud == null || session != null && !session.Closed || roomAsked == code || resumed != null && resumed.room == code) return;   // in the room already, or a dropped drive in it carries on (ApplyResume)
+            roomAsked = code;
+            Hud.Ask($"JOIN ROOM {code}?", $"This link opens a friends' room.\n{RoomSees}\n\nYou drive as {playerName} in the car you have chosen (SETTINGS changes both).", "JOIN", "NOT NOW",
+                yes => { if (yes) { JoinRoom(code); Hud.TeamVisible = true; } });   // TEAM says that the host is being asked
         }
 
         async void ReturnToRoom(string place)
@@ -124,7 +140,7 @@ namespace Rally.Gameplay
                 if (card == null) throw new Exception("The room server does not answer. Ask your friend for the room code.");
                 var c = card.Value;
                 string text = (c.Stage.Length > 0 ? c.Stage + "\n" : "") + $"{c.Players} of {c.Max} players" + (c.HostAway ? "\nThe host is away just now." : "") + (c.Locked ? "\nThe room is locked." : "")
-                    + $"\n\nYou drive as {playerName} in the car you have chosen (SETTINGS changes both).";
+                    + $"\n\n{RoomSees}\n\nYou drive as {playerName} in the car you have chosen (SETTINGS changes both).";
                 Hud.Ask($"{c.Host} INVITES YOU", text, "JOIN", "NOT NOW", async yes =>
                 {
                     if (!yes) { s.Close(); RoomOver(); return; }

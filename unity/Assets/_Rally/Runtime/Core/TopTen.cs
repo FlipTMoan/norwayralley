@@ -49,15 +49,10 @@ namespace Rally.Core
         }
 
         /// <summary>A name as stored and shown: trimmed, printable, at most <see cref="MaxName"/> characters (null when nothing is left).</summary>
-        public static string CleanName(string name)
-        {
-            if (name == null) return null;
-            var sb = new System.Text.StringBuilder();
-            foreach (char c in name.Trim()) if (!char.IsControl(c) && c != '<' && c != '>') sb.Append(c);   // no tags: labels read them
-            string s = sb.ToString().Trim();
-            if (s.Length > MaxName) s = s.Substring(0, MaxName).TrimEnd();
-            return s.Length > 0 ? s : null;
-        }
+        public static string CleanName(string name) => PlainText.Clean(name, MaxName, false);
+
+        /// <summary>The year 2100 in ms since 1970.</summary>
+        const double MaxDate = 4.1e12;
 
         /// <summary>A run that may go on a list: a time over zero and no faster than <see cref="MaxKmh"/> over <paramref name="routeM"/> (0: unknown), a printable name, a player id.</summary>
         public static bool Valid(in TopTenEntry e, double routeM = 0)
@@ -65,6 +60,7 @@ namespace Rally.Core
             if (!(e.TimeMs > 0) || double.IsInfinity(e.TimeMs)) return false;
             if (routeM > 0 && e.TimeMs < routeM / (MaxKmh / 3.6) * 1000) return false;
             if (string.IsNullOrEmpty(e.Player) || e.Player.Length > 40) return false;
+            if (!(Math.Abs(e.Date) <= MaxDate)) return false;   // NaN too: the list could not be shown
             return e.Name != null && CleanName(e.Name) == e.Name;
         }
 

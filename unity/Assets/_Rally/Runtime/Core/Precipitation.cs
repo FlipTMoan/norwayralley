@@ -97,7 +97,7 @@ namespace Rally.Core
                 var k = KindOfSymbol(v[0]);
                 if (k == PrecipKind.None) return null;
                 float mm = k == PrecipKind.Rain ? 2f : 1f;
-                if (v.Length > 1 && float.TryParse(v[1], NumberStyles.Float, CultureInfo.InvariantCulture, out float f) && f > 0f) mm = f;
+                if (v.Length > 1 && float.TryParse(v[1], NumberStyles.Float, CultureInfo.InvariantCulture, out float f) && f > 0f && f <= 500f) mm = f;
                 return (k, mm);
             }
             return null;

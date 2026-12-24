@@ -47,7 +47,8 @@ namespace Rally.Net
         [DllImport("__Internal")] static extern void RallyPeerBroadcast(string json, string exceptId, string label);
         [DllImport("__Internal")] static extern void RallyPeerDisconnect(string id);
         [DllImport("__Internal")] static extern void RallyPeerClose();
-        [DllImport("__Internal")] static extern void RallyRoomConnect(int game);
+        [DllImport("__Internal")] static extern void RallyRoomConnect(int game, string only);
+        [DllImport("__Internal")] static extern string RallyRoomUrl();
         [DllImport("__Internal")] static extern void RallyRoomAllow(int yes);
         [DllImport("__Internal")] static extern int RallyRoomSend(string json);
         [DllImport("__Internal")] static extern void RallyRoomCall(string id);
@@ -62,23 +63,27 @@ namespace Rally.Net
         static bool warned;
         static void Warn() { if (!warned) { warned = true; RallyLog.Info("friends: PeerJS rooms only work in the web build; no-op here"); } }
         static void RallyPeerHost(string code, string iceJson) => Warn();
-        static void RallyPeerJoin(string code, string metadataJson, string iceJson) => Warn();
+        static void RallyPeerJoin(string code, string metadataJson, string iceJson) { if (Joined != null) Joined(code); else Warn(); }
         static int RallyPeerSend(string id, string json, string label) { Warn(); return 0; }
         static int RallyPeerIsOpen(string id, string label) => 0;
         static void RallyPeerBroadcast(string json, string exceptId, string label) => Warn();
         static void RallyPeerDisconnect(string id) => Warn();
         static void RallyPeerClose() => Warn();
-        static void RallyRoomConnect(int game) => Event?.Invoke(new PeerEvent { Ev = "server", Type = "none", Label = "" });
+        static void RallyRoomConnect(int game, string only) { if (RoomConnected != null) RoomConnected(only); else Raise(new PeerEvent { Ev = "server", Type = "none", Label = "" }); }
+        static string RallyRoomUrl() => "ws://test/ws";
         static void RallyRoomAllow(int yes) { }
         static int RallyRoomSend(string json) { RoomSent?.Invoke(json); return 0; }
         static void RallyRoomCall(string id) => RoomCalled?.Invoke(id);
         static void RallyRoomClose() { }
         static string RallyTakeInvite() => null;
         static string RallySessionGet(string key) => null;
-        static void RallySessionSet(string key, string value) { }
+        static void RallySessionSet(string key, string value) => Stored?.Invoke(value);
         static void RallyReloadFresh() { }
         static void RallyRandomBytes(byte[] into, int n) { using var r = System.Security.Cryptography.RandomNumberGenerator.Create(); r.GetBytes(into); }
-        /// <summary>Tests: what would go to the room server.</summary>
+        /// <summary>Tests: what the page would be asked to do, and what it would report.</summary>
+        public static event Action<string> RoomConnected, Joined, Stored;
+        public static void Raise(PeerEvent e) => Event?.Invoke(e);
+        public static void RaiseTick(double ms) => Tick?.Invoke(ms);
         public static event Action<string> RoomSent;
         public static event Action<string> RoomCalled;
         public static bool Available => false;
@@ -112,7 +117,10 @@ namespace Rally.Net
         public static void Close() => RallyPeerClose();
 
         // The room server (room.jslib, Session.Server.cs).
-        public static void RoomConnect(int game) => RallyRoomConnect(game);
+        /// <param name="only">connect to this address or to none (null: whichever is found)</param>
+        public static void RoomConnect(int game, string only = null) => RallyRoomConnect(game, only ?? "");
+        /// <summary>The address of the room server that answered, null for none.</summary>
+        public static string RoomUrl => RallyRoomUrl();
         public static void RoomAllow(bool yes) => RallyRoomAllow(yes ? 1 : 0);
         public static bool RoomSend(Dictionary<string, object> msg) => RallyRoomSend(Json.Stringify(msg)) != 0;
         public static void RoomCall(string id) => RallyRoomCall(id);
@@ -145,7 +153,8 @@ namespace Rally.Net
             }
             catch (Exception ex)
             {
-                RallyLog.Warn($"friends: bad peer event ({ex.Message}): {(json.Length > 200 ? json.Substring(0, 200) + "…" : json)}");
+                // room.jslib and peer.jslib hand on only what can be read, so this is a mistake of ours; the text itself may be a stranger's and stays out of the log.
+                RallyLog.Warn($"friends: a peer event of {json.Length} characters could not be read ({ex.GetType().Name})");
                 return;
             }
             Event?.Invoke(e);

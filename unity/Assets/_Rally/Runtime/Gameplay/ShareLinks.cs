@@ -301,7 +301,7 @@ namespace Rally.Gameplay
             if (parts.Length != 2) return null;
             if (!double.TryParse(parts[0].Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var lat)) return null;
             if (!double.TryParse(parts[1].Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var lon)) return null;
-            if (Math.Abs(lat) > 90 || Math.Abs(lon) > 180) return null;
+            if (!(Math.Abs(lat) <= 90 && Math.Abs(lon) <= 180)) return null;   // written so that NaN fails too
             return new LatLon(lat, lon);
         }
     }

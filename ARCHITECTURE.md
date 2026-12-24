@@ -1709,7 +1709,7 @@ stateDiagram-v2
   Refused --> [*]: no + why, closed after 0.5 s
 ```
 
-Every message, on both sides: `peer.jslib` (≤ 64 KB) → `Json` (≤ 100 levels) → `MessageGuard` (host) → `MessageCheck.Clean` → `Session`. While
+Before all this the player presses JOIN (a typed code, or the card a link opens); top 10 and saved routes go out after the `hello`. Every message, on both sides: `RallyPeer.hear` (≤ 64 KB, ≤ 20 levels, else a fault) → `Json` → `MessageGuard` (host) → `MessageCheck.Clean` → `Session`. While
 knocking only the heartbeat is answered. Without a room server the WebRTC connection exists before the answer (IP addresses are visible). With one:
 
 ```mermaid

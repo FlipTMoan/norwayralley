@@ -13,6 +13,7 @@
  */
 mergeInto(LibraryManager.library, {
   $RallyRoom__deps: ['$RallyPeer'],
+  $RallyRoom__postset: 'RallyRoom.links = RallyPeer.map();',   // see RallyPeer__postset
   $RallyRoom: {
     WAIT_MS: 2000,       // no answer within this: today's way
     MAX_QUEUED: 4096,    // bytes of car states waiting on a slow line: more of them would only be old when they arrive
@@ -21,7 +22,9 @@ mergeInto(LibraryManager.library, {
     game: 0,
     ice: [],
     iceTimer: 0,
-    links: {},           // member id → { pc, early: [candidates before the description], ends: [the two channels] }
+    me: null,            // our member id and the host's, from the server's 'in'
+    host: null,
+    links: null,         // member id → { pc, early: [candidates before the description], ends: [the two channels] }
     emit: function (type, more) { RallyPeer.emit(Object.assign({ ev: 'server', type: type }, more || {})); },
 
     /** This PC or the home network, by number only: any other name can lead anywhere. */
@@ -40,23 +43,29 @@ mergeInto(LibraryManager.library, {
         return /^wss?:$/.test(url.protocol) && !url.username && !url.password ? url : null;
       } catch (e) { return null; }
     },
-    /** ?server= (private addresses at once, others after the player's yes), else server.json beside the page. */
-    find: function () {
+    /**
+     * ?server= (private addresses at once, others after the player's yes), else server.json beside the page. With `only`, that address or none:
+     * the player used it before in this tab, and what the game wants to say (its place in a room) is for that server alone.
+     */
+    find: function (only) {
+      var use = function (href) { if (!only || href === only) RallyRoom.open(href); else RallyRoom.emit('none'); };
       var asked = new URLSearchParams(location.search).get('server');
       if (asked) {
         var url = RallyRoom.socketUrl(asked);
         if (!url) return RallyRoom.emit('none');
-        if (RallyRoom.isPrivate(url.hostname)) return RallyRoom.open(url.href);
+        if (only || RallyRoom.isPrivate(url.hostname)) return use(url.href);
         RallyRoom.asking = url.href;
         return RallyRoom.emit('ask', { message: url.host });
       }
-      var stop = typeof AbortController === 'function' ? new AbortController() : null;
-      var timer = setTimeout(function () { if (stop) stop.abort(); }, RallyRoom.WAIT_MS);
-      fetch('server.json', { cache: 'no-cache', signal: stop ? stop.signal : undefined }).then(function (r) { return r.ok ? r.json() : null; }).then(function (named) {
+      var timer = setTimeout(function () { answer(null); }, RallyRoom.WAIT_MS);
+      var answer = function (named) {
+        if (!timer) return;
         clearTimeout(timer);
+        timer = 0;
         var url = named && named.v === 1 && typeof named.url === 'string' ? RallyRoom.socketUrl(named.url) : null;
-        if (url) RallyRoom.open(url.href); else RallyRoom.emit('none');
-      }).catch(function () { clearTimeout(timer); RallyRoom.emit('none'); });
+        if (url) use(url.href); else RallyRoom.emit('none');
+      };
+      fetch('server.json', { cache: 'no-cache' }).then(function (r) { return r.ok ? r.json() : null; }).then(answer, function () { answer(null); });
     },
     open: function (href) {
       var known = RallyRoom.url === href, greeted = false, ws;
@@ -80,6 +89,7 @@ mergeInto(LibraryManager.library, {
         try { msg = JSON.parse(e.data); } catch (x) { return; }
         if (msg.t === 'welcome') { greeted = true; clearTimeout(timer); RallyRoom.url = href; }
         if (msg.t === 'reload') { clearTimeout(timer); RallyRoom.ws = null; }   // it closes the line itself
+        if (msg.t === 'in') { RallyRoom.me = msg.you; RallyRoom.host = msg.host; }
         if ((msg.t === 'in' || msg.t === 'ice') && msg.ice) RallyRoom.setIce(msg.ice);
         if (msg.t === 'signal') return RallyRoom.signal(msg);
         if (msg.t !== 'pong') RallyRoom.emit('msg', { msg: msg });
@@ -129,7 +139,7 @@ mergeInto(LibraryManager.library, {
         if (RallyRoom.links[id] !== link) return;
         var bytes = typeof e.data === 'string' ? e.data.length : RallyPeer.MAX_BYTES + 1, msg = null;
         if (bytes <= RallyPeer.MAX_BYTES) { try { msg = JSON.parse(e.data); } catch (x) {} }
-        RallyPeer.emit({ ev: 'data', id: id, label: label, bytes: bytes, msg: msg && typeof msg === 'object' ? msg : null });
+        RallyPeer.hear(id, label, msg, bytes);
       };
       dc.onclose = function () { RallyRoom.hangUp(id, link); };
       if (dc.readyState === 'open') dc.onopen();
@@ -152,6 +162,7 @@ mergeInto(LibraryManager.library, {
         if (link.pc.remoteDescription) link.pc.addIceCandidate(c).catch(function () {}); else link.early.push(c);
         return;
       }
+      if (m.kind === 'offer' && RallyRoom.me !== RallyRoom.host && id !== RallyRoom.host) return;   // everybody calls the host; whoever calls a guest wants to pass for it
       if (m.kind === 'offer') { RallyRoom.hangUp(id); link = RallyRoom.link(id); } else link = RallyRoom.links[id];   // a new call replaces the old connection
       if (!link) return;
       var pc = link.pc;
@@ -175,17 +186,21 @@ mergeInto(LibraryManager.library, {
       Object.keys(RallyRoom.links).forEach(function (id) { RallyRoom.links[id].ends.forEach(function (c) { c.told = false; }); RallyRoom.hangUp(id); });
       clearTimeout(RallyRoom.iceTimer);
       var ws = RallyRoom.ws;
-      RallyRoom.ws = null; RallyRoom.url = null;
+      RallyRoom.ws = null; RallyRoom.url = null; RallyRoom.me = null; RallyRoom.host = null;
       if (ws) { try { ws.close(); } catch (e) {} }
     },
   },
 
   /** Find the server and say hello with our game protocol number; or, when one was found already, connect to it again. */
   RallyRoomConnect__deps: ['$RallyRoom'],
-  RallyRoomConnect: function (game) {
+  RallyRoomConnect: function (game, onlyPtr) {
+    var only = UTF8ToString(onlyPtr);
     RallyRoom.game = game;
-    if (RallyRoom.url) RallyRoom.open(RallyRoom.url); else RallyRoom.find();
+    if (RallyRoom.url && (!only || RallyRoom.url === only)) RallyRoom.open(RallyRoom.url); else RallyRoom.find(only);
   },
+  /** The address of the server that answered (kept with our place), or null. */
+  RallyRoomUrl__deps: ['$RallyRoom', '$RallyDom'],
+  RallyRoomUrl: function () { return RallyRoom.url ? RallyDom.cstr(RallyRoom.url) : 0; },
   RallyRoomAllow__deps: ['$RallyRoom'],
   RallyRoomAllow: function (yes) {
     var href = RallyRoom.asking;
@@ -218,7 +233,7 @@ mergeInto(LibraryManager.library, {
     try { if (v) window.sessionStorage.setItem(k, v); else window.sessionStorage.removeItem(k); } catch (e) {}
   },
   /** Bytes nobody can guess, for room codes and passes (works on a plain http page too). */
-  RallyRandomBytes: function (ptr, n) { var b = new Uint8Array(n); crypto.getRandomValues(b); HEAPU8.set(b, ptr); },
+  RallyRandomBytes: function (ptr, n) { var b = new Uint8Array(n); crypto.getRandomValues(b); HEAPU8.set(b, ptr >>> 0); },   // unsigned: the heap may be past 2 GB
   /** The page again with the newest files (index.html's rallyFresh). */
   RallyReloadFresh: function () { if (window.rallyReloadFresh) window.rallyReloadFresh(); else location.reload(); },
 });

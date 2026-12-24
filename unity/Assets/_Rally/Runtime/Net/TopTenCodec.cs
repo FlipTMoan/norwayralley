@@ -43,8 +43,8 @@ namespace Rally.Net
             if (!(o is Dictionary<string, object> d)) return null;
             return new TopTenEntry
             {
-                Name = d.Str("name"), Player = d.Str("id"), TimeMs = d.Num("ms", 0), Car = d.Str("car"), Tyres = d.Str("tyres"),
-                Date = d.Num("date", 0), Version = d.Str("ver"), Learner = learner,
+                Name = TopTen.CleanName(d.Str("name")), Player = d.Str("id"), TimeMs = d.Num("ms", 0), Car = PlainText.Clean(d.Str("car"), 40, false), Tyres = PlainText.Clean(d.Str("tyres"), 24, false),
+                Date = d.Num("date", 0), Version = PlainText.Clean(d.Str("ver"), 40, false), Learner = learner,
                 Splits = Splits(d.Arr("sp"), d.Num("ms", 0)),
             };
         }
@@ -109,8 +109,7 @@ namespace Rally.Net
         {
             string key = msg.Str("key");
             if (string.IsNullOrEmpty(key) || key.Length > 80) return null;
-            string name = msg.Str("name")?.Replace('<', ' ').Replace('>', ' ').Trim();   // no tags: labels read them
-            if (name != null && name.Length > 80) name = name.Substring(0, 80);
+            string name = PlainText.Clean(msg.Str("name"), 80, true);
             return (key, name, ReadEntries(msg.Arr("entries")));
         }
     }

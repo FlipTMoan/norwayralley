@@ -124,7 +124,7 @@ namespace Rally.Editor
             else teamHud.CloseQuick();
             teamHud.SetTeamButton(room ? (asks ? "TEAM 3 · 2 ASKS" : host ? "TEAM 3" : "TEAM 2") : "TEAM", room);
             teamHud.TeamVisible = state != "start" && state != "mini" && state != "card" && state != "invite" && state != "weather";
-            if (state == "invite") teamHud.Ask("ELG-42 INVITES YOU", "Rv7 Hardangervidda\n2 of 8 players\n\nYou drive as REV-17 in the car you have chosen (SETTINGS changes both).", "JOIN", "NOT NOW", _ => { }); else teamHud.AnswerAsk(false);
+            if (state == "invite") teamHud.Ask("ELG-42 INVITES YOU", "Rv7 Hardangervidda\n2 of 8 players\n\n" + Rally.Gameplay.GameController.RoomSees + "\n\nYou drive as REV-17 in the car you have chosen (SETTINGS changes both).", "JOIN", "NOT NOW", _ => { }); else teamHud.AnswerAsk(false);
             teamHud.TeamMiniVisible = state == "mini";
             teamHud.ShowKnock(state == "card" ? "p1" : null, "GAUPE-71 WANTS TO JOIN (+1)");
             teamHud.ShowRoomStatus(state == "out" ? "Room KQ7Q was not found." : state == "joining" ? "" : state == "waiting" ? "Waiting for the host to let you in…" : "Ingrid joined (2 in the room).");

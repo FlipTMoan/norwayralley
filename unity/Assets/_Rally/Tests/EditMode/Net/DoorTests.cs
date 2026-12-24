@@ -37,7 +37,9 @@ namespace Rally.Tests.Net
         [Test]
         public void WhatOurOwnGameAndTheOldOnesSendComesThroughWhole()
         {
-            var sky = new RoomSky { SceneUtc = new DateTime(2026, 12, 23, 12, 0, 0, DateTimeKind.Utc), HostAtMs = 1234.5, Choice = TimeChoice.Now, Weather = WeatherMode.Live };
+            var sky = new RoomSky { SceneUtc = new DateTime(2026, 12, 23, 12, 0, 0, DateTimeKind.Utc), HostAtMs = 1234.5, Choice = TimeChoice.Now, Weather = WeatherMode.Live,
+                Wind = (WindMode)Enum.GetValues(typeof(WindMode)).GetValue(1), ForceAurora = true, Precip = (PrecipKind.Rain, 2f), Mist = 0.5f, GroundFog = 0.25f };   // every optional field set: one the reader does not know would be lost without a word
+            Assert.AreNotEqual(WindMode.Auto, sky.Wind);
             var route = new SharedRoute { Name = "Home", Profile = "driving", A = new LatLon(60.1, 10.1), B = new LatLon(60.2, 10.2), LengthM = 12000 };
             var messages = new List<Dictionary<string, object>>
             {
@@ -270,7 +272,83 @@ namespace Rally.Tests.Net
             foreach (var name in new[] { "B", "HOST" }) { host.OnHostData("a", M("{\"t\":\"result\",\"name\":\"" + name + "\",\"timeMs\":1000}")); CollectionAssert.AreEqual(new[] { "A" }, host.Results.Select(r => r.Name)); }
         }
 
+        [Test]
+        public void OneConnectionHasOneRowOnTheBoardWhateverItCallsItself()
+        {
+            var (host, wire, _, _) = Room();
+            host.KnockOn("a", "A", "mv6", true, "p1"); host.LetIn("a"); host.AcceptGuest("b", "B", "mv6");
+            void Result(string id, string name, int ms) => host.OnHostData(id, M("{\"t\":\"result\",\"name\":\"" + name + "\",\"timeMs\":" + ms + "}"));
+            for (int i = 0; i < 100; i++) Result("a", "N" + i, 1000 + i);
+            CollectionAssert.AreEqual(new[] { "N99" }, host.Results.Select(r => r.Name));
+            Result("b", "B", 5000); host.SendResult(3000, 0);
+            CollectionAssert.AreEqual(new[] { "N99", "HOST", "B" }, host.Results.Select(r => r.Name));
+
+            // Back on a new line with its pass: still the same row. B left; nobody can write over its row by taking its name.
+            string pass = wire.Last("a", "hello").Str("pass");
+            host.KnockOn("a2", "A", "mv6", true, "p1", pass); host.DropPeer("b");
+            Result("a2", "A", 900); Result("a2", "B", 800);
+            CollectionAssert.AreEqual(new[] { "A 800", "HOST 3000", "B 5000" }, host.Results.Select(r => r.Name + " " + r.TimeMs));
+            host.AcceptGuest("b2", "B", "mv6"); Result("b2", "B", 4000);   // an older build has no pass: let in again under its name, its row is its own
+            CollectionAssert.AreEqual(new[] { "A 800", "HOST 3000", "B 4000" }, host.Results.Select(r => r.Name + " " + r.TimeMs));
+        }
+
+        [Test]
+        public void ReadableOrNotWrongMessagesCountBeforeTheYesToo()
+        {
+            var (host, wire, now, to) = Room();
+            host.KnockOn("a", "A", "mv6", true, "p1");
+            for (int i = 0; i < 3; i++) host.OnBridgeEvent(new PeerEvent { Ev = "data", Id = "a", Label = "", Bytes = 9000 });   // what the page could not read comes without the message
+            Assert.IsEmpty(host.Knocks); Assert.AreEqual("messages", wire.Last("a", "no")?.Str("why"));
+            to(now() + 600); CollectionAssert.Contains(wire.Closed, "a");
+        }
+
+        [Test]
+        public void WhatAStrangerSentIsNotWrittenToTheLog()
+        {
+            var go = new UnityEngine.GameObject("test");
+            try { go.AddComponent<PeerBridge>().OnPeerEvent("{\"ev\":\"data\",\"msg\":SECRET-TEXT"); }
+            finally { UnityEngine.Object.DestroyImmediate(go); }
+            StringAssert.DoesNotContain("SECRET", RallyLog.Dump()); StringAssert.Contains("could not be read", RallyLog.Dump());
+        }
+
+        [Test]
+        public void NobodyCanCallThemselvesTheHost()
+        {
+            var (host, wire, _, _) = Room();
+            host.KnockOn("host", "A", "mv6", true, "p1");
+            Assert.IsEmpty(host.Knocks); CollectionAssert.Contains(wire.Closed, "host"); Assert.IsEmpty(wire.Out);
+        }
+
         // ---- the guest ----
+
+        [Test]
+        public void AGuestListensToTheHostAndNobodyElse()
+        {
+            var wire = new Wire(); var guest = new Session("G", "mv6", wire, () => 0);
+            guest.SetHostConnection("nrr-ABCDEF", ctl: true);
+            string why = null; guest.Refused += w => why = w; int routes = 0; guest.Route += (_, __) => routes++;
+            void Data(string id, string json) => guest.OnBridgeEvent(new PeerEvent { Ev = "data", Id = id, Label = "ctl", Msg = M(json) });
+            guest.OnBridgeEvent(new PeerEvent { Ev = "conn-open", Id = "other", Label = "" });
+            CollectionAssert.Contains(wire.Closed, "other");
+            Data("other", "{\"t\":\"hello\",\"slot\":5,\"host\":{\"name\":\"X\"}}"); Data("other", "{\"t\":\"route\",\"route\":{\"kind\":\"free\",\"query\":\"?drive=60,7\"}}"); Data("other", "{\"t\":\"no\",\"why\":\"removed\"}");
+            Assert.AreEqual(0, guest.Slot); Assert.AreEqual(0, routes); Assert.IsNull(why); Assert.IsFalse(guest.Closed);
+            Data("nrr-ABCDEF", "{\"t\":\"hello\",\"slot\":5}"); Assert.AreEqual(5, guest.Slot);
+        }
+
+        [Test]
+        public void RoutesAndTopTenGoOutOnlyWhenBothHaveSaidYes()
+        {
+            var wire = new Wire(); var guest = new Session("G", "mv6", wire, () => 0);
+            var mine = RouteShare.Message("me", "G", new[] { new SharedRoute { Name = "Home", Profile = "driving", A = new LatLon(60.1, 10.1), B = new LatLon(60.2, 10.2), LengthM = 12000 } });
+            guest.PeerJoin += (_, __) => guest.SendRoutes(mine);
+            guest.SetHostConnection("nrr-ABCDEF", ctl: true);
+            guest.SendRoutes(mine); guest.OnGuestData(M("{\"t\":\"wait\"}")); guest.SendRoutes(mine); guest.SendTopTen(M("{\"t\":\"top10\",\"key\":\"k\"}"));
+            Assert.IsEmpty(wire.Out, "nothing about us while the host has not answered, not even queued");
+            guest.OnGuestData(M("{\"t\":\"hello\",\"slot\":1}"));
+            Assert.AreEqual(1, wire.Types("nrr-ABCDEF").Count(t => t == "routes"));
+            guest.DropPeer("host"); wire.Out.Clear(); guest.SetHostConnection("nrr-ABCDEF", ctl: true); guest.SendRoutes(mine);
+            Assert.IsEmpty(wire.Out, "a new line: the host says hello again first");
+        }
 
         [Test]
         public void AGuestWaitsAtTheDoorComesInOrHearsWhyNot()

@@ -2431,3 +2431,14 @@ remote source in its breaker; test each live service blocked (Chrome `--host-res
 
 - The start screen applied the link's settings, the player changed one, and START applied the same link again. Rule: where a value can be set by a link and by the player, the
   later one wins; test "link says A, player picks B, START" for every setting, with a reload in between.
+
+## 2026-12-24 — friends' rooms: what a security review found that my tests and two browsers had not
+
+- My tests asked "does the right player get in", the review asked "what can a wrong one do": a guest who calls another guest, a peer named `host` or `__proto__`, text that is no JSON (it
+  threw before my counting), a link that names another server while the tab keeps a secret. Rule: for every message and every link write down who can send it and what the
+  worst one does, and make that a test (`server/test/jslib.test.js` plays the page and the attacker without a browser).
+- A link that acts at once is an action by whoever wrote the link. Rule: a link may prepare something and ask; it never sends the player's data by itself.
+- What is sent while the line is down is lost without a word (REMOVE, LOCK). Rule: keep the wish until the other side confirms it, and say it again after `back`.
+- The reader that lets only known fields through dropped the wind choice another branch had added to the same message (`wi`): no conflict, no error. Rule: test such a reader with every
+  optional field set, and look at what both sides added after a merge.
+- A map with a prototype-free `{}` cannot be written in a jslib: the linker writes objects out as literals. Rule: make it at run time (`$Name__postset`) and look for it in the built framework.

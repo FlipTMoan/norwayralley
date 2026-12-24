@@ -344,7 +344,9 @@ builder still works only inside the loaded world.
   road match for the whole stage; a guest's TIME and WEATHER rows say set by
   the host (Unity, 2026-12-17). In the Unity game the TEAM popup shows a QR
   code of the room's join link to everyone in the room: a friend scans it
-  with a phone camera, or opens the link (COPY LINK), or types the code. The
+  with a phone camera, or opens the link (COPY LINK), or types the code. A
+  link asks JOIN / NOT NOW first (2026-12-24): players in a room see each
+  other's name, car, top 10 and saved routes. The
   join link is the game's page and `?room=CODE`, nothing else (no stage,
   position or settings), and the QR code is made in the game, never by a web
   service (2026-12-18).

@@ -143,6 +143,20 @@ namespace Rally.Tests.Edit.Gameplay
         }
     
         [Test]
+        public void ANumberThatIsNoneIsNoPlace()
+        {
+            foreach (var bad in new[] { "NaN,NaN", "NaN,6", "59,NaN", "Infinity,6", "59,-Infinity", "91,6", "59,181", "1e400,6" })
+            {
+                Assert.IsNull(ShareLinks.ParsePair(bad), bad); Assert.IsNull(ShareLinks.Parse("?drive=" + bad), bad); Assert.IsNull(ShareLinks.ParseSpot(bad), bad);
+                Assert.IsNull(ShareLinks.Parse("?route=osrm:59.1,6.1;" + bad + ";driving"), bad); Assert.IsNull(ShareLinks.Parse("?seed=1f;" + bad), bad);
+            }
+            Assert.IsNull(ShareLinks.ParseSpot("59,6,NaN"));
+            // "NaN" is a number to one runtime and none to another: off or the default, never NaN.
+            foreach (float d in new[] { Fireworks.DensityByQuery("?fireworks=NaN"), GameController.BirdDensity("?birds=NaN"), GameController.WhaleDensity("?whales=NaN") }) Assert.IsTrue(d == 0f || d == 1f, d.ToString());
+            Assert.AreEqual(2f, Precipitation.FromQuery("?precip=rain,Infinity").Value.mmH);
+        }
+
+        [Test]
         public void RoomCode_RidesOnTheShareLink_AndReadsBack()
         {
             var link = ShareLinks.Parse(ShareLinks.Drive(new LatLon(61.115, 10.466))).Value;

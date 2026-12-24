@@ -61,6 +61,9 @@ sequenceDiagram
 With a code it is `knock` instead of `join`: the guest gets `waiting`, the host `knock` and sends `answer`. Nobody can send a `signal`, see an address or
 get relay passwords before they are in.
 
+**A guest answers an offer from the `host` only** (as long as nobody else calls anybody): the server passes on any member's `signal`, and who is connected as the host is
+believed.
+
 **Who calls whom:** the one who comes in makes the offers, those already there only answer. In today's star shape a guest calls only `host`; with everyone to
 everyone (plan step 4) it calls every member that is not `away`.
 
@@ -124,6 +127,8 @@ for this room. Either way the link is renewed.
   `ice` again after that long and use it for new connections.
 - `ticket` and `secret` come once; the server keeps only hashes. Keep `room`, `you`, `secret` (host: also `ticket`) in `sessionStorage`, so that a reload
   or a phone that dropped the page can come `back`. A host who lost the ticket asks for a new `link`.
+- Keep the server's address with them and offer them to that address only: the next link may name another server.
+- `remove` and `set` sent while the line was down are lost. The host says them again after `back`, for every member it had removed that is still in `members`.
 - Take the host from `host`, not from "the first one": step 4 lets it change.
 
 ### `why` in `no`

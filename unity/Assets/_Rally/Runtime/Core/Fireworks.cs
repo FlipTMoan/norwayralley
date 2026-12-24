@@ -366,7 +366,7 @@ namespace Rally.Core
                     string v = Uri.UnescapeDataString(part.Substring(10)).Trim().ToLowerInvariant();
                     if (v == "off" || v == "no") return 0f;
                     if (float.TryParse(v, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float n))
-                        return n <= 0f ? 0f : Mathf.Clamp(n, 0.1f, 50f);
+                        return !(n > 0f) ? 0f : Mathf.Clamp(n, 0.1f, 50f);   // NaN: none
                 }
             return 1f;
         }

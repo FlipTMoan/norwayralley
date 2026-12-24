@@ -32,15 +32,7 @@ namespace Rally.Net
         static List<object> Point(LatLon p) => new List<object> { Math.Round(p.Lat, 5), Math.Round(p.Lon, 5) };
 
         /// <summary>A route name as shown: trimmed, no control characters, at most <see cref="MaxName"/> characters (null when nothing is left).</summary>
-        public static string CleanName(string name)
-        {
-            if (name == null) return null;
-            var sb = new System.Text.StringBuilder();
-            foreach (char c in name) sb.Append(char.IsControl(c) || c == '<' || c == '>' ? ' ' : c);   // no tags: labels read them
-            string s = sb.ToString().Trim();
-            if (s.Length > MaxName) s = s.Substring(0, MaxName).TrimEnd();
-            return s.Length > 0 ? s : null;
-        }
+        public static string CleanName(string name) => PlainText.Clean(name, MaxName, true);
 
         /// <summary>A route that may be shown and kept: a name, a known profile, both ends in Norway and apart, a sane length.</summary>
         public static bool Valid(SharedRoute r) =>

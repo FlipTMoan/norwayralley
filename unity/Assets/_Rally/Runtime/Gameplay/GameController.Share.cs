@@ -51,7 +51,7 @@ namespace Rally.Gameplay
                 if (link.Kind == ShareLinks.Kind.Endless) ignored.Add("at= (an endless stage is built from its start as it is driven)");
                 else { resume = at; said.Add(FormattableString.Invariant($"car at {at.Pos.Lat:0.00000},{at.Pos.Lon:0.00000}{(at.Heading is double h ? $" heading {h:0}°" : "")}")); }
             }
-            if (s.Room != null && session == null) { said.Add("room " + s.Room); JoinRoom(s.Room); }   // a SHARE link from a friend in a room
+            if (s.Room != null) { said.Add("room " + s.Room); AskRoom(s.Room); }   // a SHARE or room link from a friend: asked first (GameController.Team.cs)
             startArea = resume != null ? Proj.ToUtm(resume.Value.Pos) : anchor;
             linkRead = true;
             if (said.Count > 0) RallyLog.Info("link: " + string.Join(", ", said) + " (for this visit, not saved)");
@@ -132,7 +132,7 @@ namespace Rally.Gameplay
             if (session != null && !string.IsNullOrEmpty(session.Code)) s.Room = session.Code;   // in a room: the friend joins it from the link
             string url = page + ShareLinks.Compose(l, s);
             BrowserDom.ClipboardWrite(url);
-            if (s.Room != null) Say($"LINK COPIED WITH ROOM {s.Room}: A FRIEND OPENING IT JOINS YOU", 4f); else
+            if (s.Room != null) Say($"LINK COPIED WITH ROOM {s.Room}: A FRIEND OPENING IT CAN JOIN YOU", 4f); else
             Say(s.At != null ? "LINK COPIED: THIS ROUTE, CAR AND SETTINGS, STARTING WHERE THE CAR STANDS" : "LINK COPIED: THIS ROUTE, CAR AND SETTINGS", 4f);
             RallyLog.Info(hereFix ? "share: link copied (where the car stands)" : "share: " + url);   // a located visit keeps its spot out of the LOG
         }

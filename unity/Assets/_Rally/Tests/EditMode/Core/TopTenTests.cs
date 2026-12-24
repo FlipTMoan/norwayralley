@@ -14,6 +14,19 @@ namespace Rally.Tests.Core
             new TopTenEntry { Name = name ?? id.ToUpperInvariant(), Player = id, TimeMs = ms, Date = date, Car = "Volvo 240 Turbo", Tyres = "summer", Version = "t", Learner = learner };
 
         [Test]
+        public void AFriendsListWithADateThatIsNoneOrTagsInItCannotBreakThePanel()
+        {
+            string Entry(string date, string car) => "{\"name\":\"Kari\",\"id\":\"p\",\"ms\":60000,\"car\":\"" + car + "\",\"date\":" + date + "}";
+            foreach (var date in new[] { "\"NaN\"", "1e300", "-9e15", "\"Infinity\"" })
+            {
+                var e = Rally.Net.TopTenCodec.Read(Rally.Geo.Json.ParseObject("{\"t\":\"top10\",\"key\":\"k\",\"entries\":[" + Entry(date, "porsche") + "]}")).Value.Entries;
+                Assert.IsFalse(e.Exists(x => TopTen.Valid(x)), date);
+            }
+            var ok = Rally.Net.TopTenCodec.Read(Rally.Geo.Json.ParseObject("{\"t\":\"top10\",\"key\":\"k\",\"name\":\"<b>Rv7\",\"entries\":[" + Entry("1766500000000", "<size=900>" + new string('x', 500)) + "]}")).Value;
+            Assert.IsTrue(TopTen.Valid(ok.Entries[0])); Assert.LessOrEqual(ok.Entries[0].Car.Length, 40); StringAssert.DoesNotContain("<", ok.Entries[0].Car + ok.Name);
+        }
+
+        [Test]
         public void RouteKeyIsStableAndTheWayDrivenCounts()
         {
             string k = TopTen.RouteKey("driving", 61.115, 10.466, 60.795, 10.691);

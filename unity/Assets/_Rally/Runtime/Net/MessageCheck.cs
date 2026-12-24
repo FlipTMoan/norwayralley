@@ -115,7 +115,7 @@ namespace Rally.Net
                 case RoomSky.MessageType:
                     r.Need("utc", -4.1e12, 4.1e12); r.Need("at", -Clock, Clock); r.May("fs", 0, 100); r.May("pk", 0, 100);
                     r.May("pm", 0, 1000); r.May("mf", -1e6, 1e6); r.May("gf", -1e6, 1e6);
-                    r.Copy("tc", "w", "fc", "au");
+                    r.Copy("tc", "w", "wi", "fc", "au");
                     foreach (var o in m.Arr("fc") ?? new List<object>())
                         if (o is List<object> step)
                             for (int i = 1; i < step.Count; i++) if (step[i] is double d && !(Math.Abs(d) <= 5000)) return null;

@@ -66,8 +66,8 @@ is not a browser can claim any origin. The limit per address does not stop someb
 
 ## Tests
 
-`npm test`: about 3 s, ports 8241-8247 and 9471. Rooms, attacks (plan §8), files, settings, and two real Chrome pages that meet and talk directly
-(skipped without Chrome). `TEST_HOST=192.168.x.y npm test` runs the Chrome part over the LAN address.
+`npm test`: about 3 s, ports 8241-8247 and 9471. Rooms, attacks (plan §8), files, settings, and two real Chrome pages that meet and talk directly, and
+the game's own page scripts against hostile peers (`jslib.test.js`, no Unity needed). The Chrome part is skipped without Chrome; `TEST_HOST=192.168.x.y npm test` runs the Chrome part over the LAN address.
 
 | File | What |
 |---|---|

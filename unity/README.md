@@ -477,11 +477,13 @@ Safer rooms (2026-12-23, step 2 of the internet plan; `Net/Session` "Coming in",
   `messages`) and the line is closed half a second later. After a NO the same browser is refused unasked for a minute.
 - **What this cannot do without a room server (next section):** WebRTC is connected before the host is asked, so both sides can learn the other's IP address, and the public
   PeerJS server can be asked for codes by any program. The host's yes protects the room, not the address.
+- **A link asks first** (2026-12-24, `GameController.AskRoom`): `?room=CODE` shows JOIN / NOT NOW on the same card as an invite, once per page; nothing connects before JOIN.
+  A guest sends its top 10 and MY ROUTES only after the host's `hello` (`Session.SendTopTen`), so both have said yes. A reload in the same tab (resume) is not asked again.
 - **REMOVE** (in the guest's row, press twice) keeps out the browser's id (`rally.playerId`, in the metadata) and the name for as long as the room lives. Both can be changed by
   somebody who clears the browser's data: that person knocks like a stranger.
 - **LOCK ROOM**: new knocks are refused. **ONLY I CHOOSE THE STAGE** (default on, kept in `rally.hostStage`): `hs` in `hello` and `{t:'rules', hs}`; a guest's game says so
   instead of loading another stage, and an older build that sends one gets the host's stage back.
-- **One reader** for everything received, `MessageCheck.Clean`: known type, at most 4 KB (64 KB for routes, lists and the sky; `peer.jslib` does not even pass a longer one on),
+- **One reader** for everything received, `MessageCheck.Clean`: known type, at most 4 KB (64 KB for routes, lists and the sky; `RallyPeer.hear` hands on only an object of that size nested at most 20 deep, anything else as a fault without its text),
   needed fields there, numbers finite and possible, ids and names of allowed characters. It returns a new message with only the known fields, which is what the host passes on.
   Unknown types are ignored without fault, so newer builds can add some. `MessageGuard`: 60 a second in the long run with a reserve of 1,200 (a page that stood still
   while loading gets everything at once); three faults in a minute disconnect. `Json` stops at 100 levels of nesting.
@@ -501,7 +503,8 @@ to run it: [server/README.md](../server/README.md)):
   host accepts a direct connection only from an id the server named as a member, under the server's name for it.
 - **Same channels, same messages**: `room.jslib` dresses its two data channels as PeerJS connections in `RallyPeer.conns`, so everything after the door is unchanged, `MessageCheck` too.
 - **Invite link**: `<page>#invite=<ticket>`; the ticket leaves the address bar at once. The card (`HudController.Ask`) comes before anything connects.
-- **Place**: room, id and secret in `sessionStorage` (`rally.place`, this tab only). After a reload `back`; after a lost line to the server the same, after 1, 2, 4 … 30 s, while driving
+- **Who may speak**: a guest hears its host only (`Session.OnBridgeEvent`) and answers a WebRTC call from the host only (`RallyRoom.signal`).
+- **Place**: the server's address, room, id and secret in `sessionStorage` (`rally.place`, this tab only); it is offered to that address and no other (`RallyRoomConnect(game, only)`). The host's place also keeps the lock and the removed players the server has not confirmed: they are said again at `back`. After a reload `back`; after a lost line to the server the same, after 1, 2, 4 … 30 s, while driving
   goes on over the direct connection. `away` never hangs up, `left` does.
 - **Versions**: `Session.GameProtocol`; raise it when old and new builds can no longer drive together.
 - **Plain http**: Player settings "Allow downloads over HTTP" is on (`insecureHttpOption` 2), or a game handed out by `npm run lan` could not load its map data. An https page can still

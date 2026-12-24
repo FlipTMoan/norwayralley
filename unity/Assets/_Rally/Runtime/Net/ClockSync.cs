@@ -44,6 +44,8 @@ namespace Rally.Net
     public struct StageResult
     {
         public string Name;
+        /// <summary>Host: whose it is (a connection's key): one row each, whatever it calls itself.</summary>
+        internal string From;
         public double TimeMs, PenaltyMs;
         public double TotalMs => TimeMs + PenaltyMs;
     }

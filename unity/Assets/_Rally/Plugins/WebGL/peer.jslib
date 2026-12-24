@@ -11,14 +11,19 @@
  *   { ev: 'open'|'error'|'connection'|'conn-open'|'data'|'close'|'disconnected'|'path', id, label, ... }.
  */
 mergeInto(LibraryManager.library, {
+  // The linker writes the objects below out as literals, so a map without a prototype can only be made when the game runs.
+  $RallyPeer__postset: 'RallyPeer.conns = RallyPeer.map(); RallyPeer.timers = RallyPeer.map(); RallyPeer.lastPath = RallyPeer.map();',
   $RallyPeer: {
     ROOM_PREFIX: 'nrr-',
     CTL: 'ctl',
     MAX_BYTES: 65536, // MessageCheck.MaxBytesLong
     peer: null,
-    conns: {},        // peer id → { state: DataConnection, ctl: DataConnection }
-    timers: {},       // peer id → path stats interval
-    lastPath: {},     // peer id → last reported candidate type
+    MAX_DEPTH: 20,    // of lists and objects in each other; our own messages have five
+    // Maps by peer id, made in RallyPeer__postset: without a prototype, since a peer chooses its own id ("__proto__").
+    conns: null,      // peer id → { state: DataConnection, ctl: DataConnection }
+    timers: null,     // peer id → path stats interval
+    lastPath: null,   // peer id → last reported candidate type
+    map: function () { return Object.create(null); },
     emit: function (payload) {
       try { SendMessage('Net', 'OnPeerEvent', JSON.stringify(payload)); }
       catch (e) { console.warn('peer event lost', e); }
@@ -36,7 +41,21 @@ mergeInto(LibraryManager.library, {
     },
     /** What a guest says about itself when it connects (name, car), when it is of a sane size. */
     small: function (metadata) {
-      try { return metadata && JSON.stringify(metadata).length <= 1024 ? metadata : null; } catch (e) { return null; }
+      try { return metadata && JSON.stringify(metadata).length <= 1024 && !RallyPeer.deep(metadata, 5) ? metadata : null; } catch (e) { return null; }
+    },
+    deep: function (v, left) {
+      if (!v || typeof v !== 'object') return false;
+      if (left <= 0) return true;
+      for (var k in v) if (RallyPeer.deep(v[k], left - 1)) return true;
+      return false;
+    },
+    /**
+     * A message from somebody we may not know. What the game cannot read (not JSON, no object, too long, nested too deep) is not handed on: it
+     * hears only that something of that length came, and counts it as a fault of the sender.
+     */
+    hear: function (id, label, msg, bytes) {
+      var fine = bytes <= RallyPeer.MAX_BYTES && msg && typeof msg === 'object' && !RallyPeer.deep(msg, RallyPeer.MAX_DEPTH);
+      RallyPeer.emit({ ev: 'data', id: id, label: label, bytes: bytes, msg: fine ? msg : null });
     },
     labelOf: function (conn) { return conn.label === RallyPeer.CTL ? RallyPeer.CTL : ''; },
     wire: function (conn) {
@@ -48,11 +67,16 @@ mergeInto(LibraryManager.library, {
         if (!label) RallyPeer.watchPath(conn);
       });
       conn.on('data', function (msg) {
-        // From somebody we may not know: too long a message is not even copied into the game, which only hears how long it was.
         var bytes = 0;
         try { bytes = (JSON.stringify(msg) || '').length; } catch (e) { bytes = RallyPeer.MAX_BYTES + 1; }
-        RallyPeer.emit({ ev: 'data', id: conn.peer, label: label, bytes: bytes, msg: bytes > RallyPeer.MAX_BYTES ? null : msg });
+        RallyPeer.hear(conn.peer, label, msg, bytes);
       });
+      // PeerJS 1.5.4 parses in here and throws at what is not JSON, before any 'data': that sender would never be counted.
+      var parse = conn._handleDataMessage;
+      if (parse) conn._handleDataMessage = function (e) {
+        try { parse.call(conn, e); }
+        catch (x) { RallyPeer.hear(conn.peer, label, null, e && e.data && (e.data.byteLength || e.data.length) || 0); }
+      };
       var drop = function (err) {
         var s = RallyPeer.conns[conn.peer];
         if (s) {
@@ -112,7 +136,7 @@ mergeInto(LibraryManager.library, {
         try { if (s.ctl) s.ctl.close(); } catch (e) {}
         RallyPeer.unwatch(id);
       });
-      RallyPeer.conns = {};
+      RallyPeer.conns = RallyPeer.map();
       // Forget the peer before destroying it (2026-12-18): destroy() fires 'disconnected', whose handler would otherwise still see
       // it as ours and reconnect() it, re-opening the signalling socket (WebSocket … id=null … 400) and, for a host, its room id.
       var old = RallyPeer.peer;
@@ -143,6 +167,7 @@ mergeInto(LibraryManager.library, {
     peer.on('open', function (id) { if (RallyPeer.peer === peer) RallyPeer.emit({ ev: 'open', id: id, code: code, host: true }); });
     peer.on('error', function (err) { if (RallyPeer.peer === peer) RallyPeer.emit({ ev: 'error', type: err && err.type, message: err && (err.message || String(err)) }); });
     peer.on('connection', function (conn) {
+      if (conn.serialization !== 'json') { conn.close(); return; }   // the caller chooses it: the others unpack pieces in memory before we see anything
       RallyPeer.emit({ ev: 'connection', id: conn.peer, label: RallyPeer.labelOf(conn), metadata: RallyPeer.small(conn.metadata) });
       RallyPeer.wire(conn);
     });

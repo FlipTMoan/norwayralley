@@ -26,7 +26,7 @@ namespace Rally.Gameplay
         void WaitForStart(string query)
         {
             Pend(query ?? "");
-            ApplyLinkState(pendingQuery);   // GameController.Share.cs: the link's car, gearbox, sliding, camera, sound on the start screen; a room link joins now
+            ApplyLinkState(pendingQuery);   // GameController.Share.cs: the link's car, gearbox, sliding, camera, sound on the start screen; a room link asks now
             var where = StartChoice.Of(pendingQuery);
             int w = Mathf.Max(64, Screen.width), h = Mathf.Max(64, Screen.height);
             float scale = Mathf.Min(1f, StartBackdrop.MaxSide / (float)Mathf.Max(w, h));

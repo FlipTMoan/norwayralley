@@ -90,6 +90,7 @@ namespace Rally.Net
             "wait" => "Too many tries. Wait a minute and try again.",
             "other-version" => "You and the host have different versions of the game: reload the page, both of you.",
             "busy" => "Too many are waiting at this room. Try again in a minute.",
+            "bad-message" => "The room server does not understand this version of the game: reload the page.",
             "host-left" => "The host closed the room.",
             "host-gone" => "The host was away for too long: the room is closed.",
             "elsewhere" => "You are in this room in another tab.",

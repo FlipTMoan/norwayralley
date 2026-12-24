@@ -25,7 +25,7 @@ namespace Rally.Gameplay
         {
             foreach (var part in (query ?? "").TrimStart('?').Split('&'))
                 if (part.StartsWith("whales=", StringComparison.Ordinal) && float.TryParse(part.Substring(7), NumberStyles.Float, CultureInfo.InvariantCulture, out float n))
-                    return n <= 0f ? 0f : math.clamp(n, 0.1f, 100f);
+                    return !(n > 0f) ? 0f : math.clamp(n, 0.1f, 100f);
             return 1f;
         }
 
