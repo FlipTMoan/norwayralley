@@ -150,6 +150,11 @@ memory at an iPhone's size in Oslo as before (1.05 GB); live: a phone-size start
 
 ## 2026-12-24 — Unity: road tunnels smooth and tube-like inside
 
+Released: unity-web 2026-12-24 15:58 UTC (build 149810a; rollback 78768b4), live 16:01 UTC. Map data unchanged. Checked in the browser: Festningstunnelen to the end of the run,
+Svartdalstunnelen and on to Vålerenga; frame time in Festningstunnelen as before (four runs, busy machine); live: a phone-size start and a drive, no console errors. **Known and
+older than this release:** at 59.90122, 10.78373 (Vålerenga) something invisible can stop the car: a house on the hill over the tunnel pushes it (the house rule has no height);
+an edge in the asphalt at 59.90130, 10.78329 and about 5 m without asphalt beside the lane at 59.90133, 10.78442. Next release.
+
 - Owner: "make sure the inside is smooth an tubelike and no other graphics elements intersect the walls and space inside", and about 59.90167, 10.78250 (Vålerenga):
   "does not look nice, asphalt must go all the way to walls, and other features intersection".
 - **Asphalt from wall to wall.** The sand-coloured, wavy strips along both walls were the road's own gravel shoulder. In a tunnel there is no gravel, no ragged edge and no bank any more.
