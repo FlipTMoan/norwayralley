@@ -20,7 +20,11 @@ _Updated 2026-12-24 (Unity: great waterfalls, sharp cliffs, lookouts and VIEW; a
 - **Saltstraumen**: whirlpools and foam that follow the moon's tide and vanish when it turns (the rhythm is real; the hours can be off by about one).
 - The list 50 SIGHTS now says "no special look yet" at 14 of the 50 (27 before).
 - `&nature=0` leaves all of it out.
-@@CHECKED@@
+- Looked at beside photographs, summer day, in the editor's pictures: Låtefossen, Vøringsfossen, Preikestolen, Kjeragbolten, Trolltunga, Besseggen, Trollveggen, Trollstigen, Flydalsjuvet,
+  Ørnesvingen. In the web build (WebGL 2): Låtefossen from the road and its VIEW. **Not looked at**: the falls not named here up close, a phone, the sound by ear.
+- Known: the widths of the falls and the walks' shapes are by eye; Ørnesvingen's walk is cut short where it would touch the road; De syv søstre can hardly be seen from Ørnesvingen; the step bridge at Vøringsfossen was only
+  drawn outside the game. NEAR detail (phones) has the ground only about 1 km round the car: far falls stand on the coarse far ground there.
+- Tests: `NatureTests`.
 
 ## 2026-12-24 — Unity: a hard crash throws the car into the air and over
 

@@ -354,7 +354,7 @@ namespace Rally.World
                 foreach (var l in f.Landings)
                 {
                     float dist = (float)math.distance(car, f.Origin + new double2(l.x, l.z));
-                    wet = math.max(wet, math.saturate(1.35f - dist / (f.Spec.SprayM * (0.45f + 0.55f * f.Flow))) * math.saturate(l.w / 14f));
+                    wet = math.max(wet, math.saturate(1.35f - dist / (f.Spec.SprayM * (0.45f + 0.55f * f.Flow))) * math.saturate(l.w / 7f));
                 }
             Spray = math.max(Spray, wet * math.smoothstep(0.15f, 0.8f, alive));
             if (d > 2500) return;

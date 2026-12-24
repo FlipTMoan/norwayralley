@@ -103,12 +103,12 @@ namespace Rally.Core
             return null;
         }
 
-        /// <summary>The weather at a waterfall's foot: <paramref name="spray"/> 0 … 1 adds up to 5 mm/h of drops to what falls (nothing in frost).</summary>
+        /// <summary>The weather at a waterfall's foot: <paramref name="spray"/> 0 … 1 adds up to 8 mm/h of drops to what falls (nothing in frost).</summary>
         public static WeatherState WithSpray(WeatherState w, float spray)
         {
             if (!(spray > 0.02f) || w.TempC < 0f) return w;
             if (Kind(w) == PrecipKind.None) { w.Phase = PrecipKind.Rain; w.PrecipMmH = 0f; if (!(w.TempC >= 2f)) w.TempC = 8f; }
-            w.PrecipMmH += 5f * spray * spray;
+            w.PrecipMmH += 8f * spray * spray;
             return w;
         }
 
