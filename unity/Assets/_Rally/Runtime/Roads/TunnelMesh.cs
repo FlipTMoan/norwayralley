@@ -144,23 +144,33 @@ namespace Rally.Roads
                 b.I.Add(k); b.I.Add(flip ? k + 2 : k + 1); b.I.Add(flip ? k + 1 : k + 2); b.I.Add(k); b.I.Add(flip ? k + 3 : k + 2); b.I.Add(flip ? k + 2 : k + 3);
             }
 
-            /// <summary>The part of the face outside the other tubes' rooms (<paramref name="ledge"/>: the part inside them), cut along the line where they meet; asked
-            /// every <paramref name="cell"/> m (a nose is 40 cm wide).</summary>
+            /// <summary>
+            /// The part of the face outside the other tubes' rooms (<paramref name="ledge"/>: the part inside them), cut along the line where they meet; asked
+            /// every <paramref name="cell"/> m, a coarse one's double along the tube (a nose is 40 cm wide), or once where the whole face lies further from any wall than it is big.
+            /// </summary>
             public void Cut(BridgeMesh.Buf b, TubeRooms rooms, in TubeRooms.Self self, bool ledge, float3 probe, float cell = 0.7f)
             {
-                int nu = math.clamp((int)math.ceil(math.max(math.distance(A, B), math.distance(D, C)) / cell), 1, 24), nv = math.clamp((int)math.ceil(math.max(math.distance(A, D), math.distance(B, C)) / cell), 1, 24);
-                var pos = new float3[(nu + 1) * (nv + 1)]; var keep = new bool[pos.Length]; int kept = 0; bool low = false;
+                if (!rooms.Above)
+                {
+                    // The depth changes at most 2 m a metre (the arch near its spring), but for the jump where a wall between two tubes begins.
+                    float3 p = At(new float2(0.5f, 0.5f)); float r = math.sqrt(math.max(math.max(math.distancesq(p, A), math.distancesq(p, B)), math.max(math.distancesq(p, C), math.distancesq(p, D))));
+                    float far = rooms.Depth(p + probe, self) - CutInside;
+                    if (math.abs(far) > 2f * r + rooms.Jump) { if (far > 0f == ledge) Whole(b); return; }
+                }
+                int nu = math.clamp((int)math.ceil(math.max(math.distance(A, B), math.distance(D, C)) / cell), 1, 24), nv = math.clamp((int)math.ceil(math.max(math.distance(A, D), math.distance(B, C)) / math.max(cell, cell * cell * 2.5f)), 1, 24);
+                int points = (nu + 1) * (nv + 1), kept = 0; bool low = false;
+                if (scratchPos.Length < points) { scratchPos = new float3[points]; scratchKeep = new bool[points]; }
+                var pos = scratchPos; var keep = scratchKeep;
                 for (int v = 0; v <= nv; v++)
                     for (int u = 0; u <= nu; u++)
                     {
                         int k = v * (nu + 1) + u; var q = new float2((float)u / nu, (float)v / nv);
-                        pos[k] = Placed(rooms, self, q, ledge, out bool l); low |= l;
+                        pos[k] = Placed(rooms, self, q, ledge, ref low);
                         if (keep[k] = rooms.Depth(pos[k] + probe, self) > CutInside == ledge) kept++;
                     }
                 if (kept == 0) return;
-                if (kept == pos.Length && !low) { Whole(b); return; }
-                bool flip = Flipped;
-                var ring = new float2[8]; var at = new float3[8];
+                if (kept == points && !low) { Whole(b); return; }
+                bool flip = Flipped, dropped = false;
                 for (int u = 0; u < nu; u++)
                 {
                     int from = -1;   // whole cells one after the other along the tube are one quad
@@ -168,7 +178,11 @@ namespace Rally.Roads
                     {
                         int c0 = v * (nu + 1) + u; bool whole = v < nv && !low && keep[c0] && keep[c0 + 1] && keep[c0 + nu + 1] && keep[c0 + nu + 2];
                         if (whole) { if (from < 0) from = v; continue; }
-                        if (from >= 0) { Cells(b, u, from, v, nu, nv, pos, flip); from = -1; }
+                        if (from >= 0)
+                        {
+                            for (int e = 0; e < 4; e++) { int i = u + (e == 1 || e == 2 ? 1 : 0), j = e >= 2 ? v : from; ring[e] = new float2((float)i / nu, (float)j / nv); at[e] = pos[j * (nu + 1) + i]; }
+                            Fan(b, 4, flip); from = -1;
+                        }
                         if (v == nv) break;
                         int n = 0;
                         for (int e = 0; e < 4; e++)
@@ -179,34 +193,30 @@ namespace Rally.Roads
                             if (keep[ki]) { ring[n] = qi; at[n++] = pos[ki]; }
                             if (keep[ki] == keep[kj]) continue;
                             float2 lo = keep[ki] ? qi : qj, hi = keep[ki] ? qj : qi;   // lo on the kept side
-                            for (int h = 0; h < 6; h++) { var mid = (lo + hi) / 2; if (rooms.Depth(Placed(rooms, self, mid, ledge, out _) + probe, self) > CutInside == ledge) lo = mid; else hi = mid; }
-                            ring[n] = lo; at[n++] = Placed(rooms, self, lo, ledge, out _);
+                            for (int h = 0; h < 6; h++) { var mid = (lo + hi) / 2; if (rooms.Depth(Placed(rooms, self, mid, ledge, ref dropped) + probe, self) > CutInside == ledge) lo = mid; else hi = mid; }
+                            ring[n] = lo; at[n++] = Placed(rooms, self, lo, ledge, ref dropped);
                         }
-                        if (n < 3) continue;
-                        int k0 = b.V.Count;
-                        for (int k = 0; k < n; k++) b.V.Add(Vertex(ring[k], at[k]));
-                        for (int k = 1; k + 1 < n; k++) { b.I.Add(k0); b.I.Add(k0 + (flip ? k + 1 : k)); b.I.Add(k0 + (flip ? k : k + 1)); }
+                        if (n >= 3) Fan(b, n, flip);
                     }
                 }
             }
 
-            /// <summary>One quad over a column of whole cells.</summary>
-            void Cells(BridgeMesh.Buf b, int u, int v0, int v1, int nu, int nv, float3[] pos, bool flip)
+            // Scratch of the one face being cut (tile meshes are built on the main thread, a face at a time).
+            static float3[] scratchPos = new float3[64]; static bool[] scratchKeep = new bool[64];
+            static readonly float2[] ring = new float2[8]; static readonly float3[] at = new float3[8];
+
+            void Fan(BridgeMesh.Buf b, int n, bool flip)
             {
-                int k = b.V.Count;
-                for (int e = 0; e < 4; e++)
-                {
-                    int i = u + (e == 1 || e == 2 ? 1 : 0), j = e >= 2 ? v1 : v0;
-                    b.V.Add(Vertex(new float2((float)i / nu, (float)j / nv), pos[j * (nu + 1) + i]));
-                }
-                b.I.Add(k); b.I.Add(flip ? k + 2 : k + 1); b.I.Add(flip ? k + 1 : k + 2); b.I.Add(k); b.I.Add(flip ? k + 3 : k + 2); b.I.Add(flip ? k + 2 : k + 3);
+                int k0 = b.V.Count;
+                for (int k = 0; k < n; k++) b.V.Add(Vertex(ring[k], at[k]));
+                for (int k = 1; k + 1 < n; k++) { b.I.Add(k0); b.I.Add(k0 + (flip ? k + 1 : k)); b.I.Add(k0 + (flip ? k : k + 1)); }
             }
 
-            float3 Placed(TubeRooms rooms, in TubeRooms.Self self, float2 q, bool ledge, out bool low)
+            float3 Placed(TubeRooms rooms, in TubeRooms.Self self, float2 q, bool ledge, ref bool low)
             {
-                var p = At(q); low = false;
-                if (ledge) return p;
-                float y = rooms.UnderFloor(p, self.Line, math.lerp(RoadA, RoadD, q.y)); low = y < p.y; p.y = y;
+                var p = At(q);
+                if (ledge || !rooms.Above) return p;
+                float y = rooms.UnderFloor(p, self.Line, math.lerp(RoadA, RoadD, q.y)); low |= y < p.y; p.y = y;
                 return p;
             }
         }
@@ -328,8 +338,13 @@ namespace Rally.Roads
             readonly Dictionary<long, List<int>> cells = new Dictionary<long, List<int>>();
             /// <summary>Per piece: where it goes on at its first point and at its last one, the normal of the plane between the two, into this piece (zero: an open end).</summary>
             readonly List<(float2 before, float2 after)> joints = new List<(float2, float2)>();
+            /// <summary>The pieces as <see cref="Depth"/> reads them: worked out once and read in place, it is asked a million times in Oslo.</summary>
+            struct Piece { public float2 A, B, Dir, Before, After; public float Len, Y, Climb, L, LClimb, R, RClimb, Widest, ArchA, ArchClimb, Roof; public int Line; public bool OpenA, OpenB; }
+            Piece[] pieces;
             /// <summary>The pieces <see cref="Near"/> found last: all that <see cref="Depth"/> and <see cref="UnderFloor"/> ask while a piece is cut (null: by place).</summary>
             List<int> found;
+            /// <summary>Of those: does one lie over the piece (its roof then ends under that road); how much a wall between two tubes moves in where it begins.</summary>
+            internal bool Above = true; internal float Jump;
             List<int> At(float3 q) => found ?? (cells.TryGetValue(CellKey((int)math.floor(q.x / Cell), (int)math.floor(q.z / Cell)), out var l) ? l : None);
             static readonly List<int> None = new List<int>();
             static long CellKey(int x, int z) => ((long)x << 32) ^ (uint)z;
@@ -358,33 +373,42 @@ namespace Rally.Roads
                 }
                 joints.Clear();
                 foreach (var (a, b, _, _, _) in segs) { var d = math.normalizesafe((b - a).xz); joints.Add((Plane(a, d), Plane(b, -d))); }
+                pieces = new Piece[segs.Count];
+                for (int k = 0; k < pieces.Length; k++)
+                {
+                    var (a, b, sa, sb, ln) = segs[k]; float len = math.max(1e-3f, math.distance(a.xz, b.xz));
+                    pieces[k] = new Piece
+                    {
+                        A = a.xz, B = b.xz, Dir = (b - a).xz / len, Before = joints[k].before, After = joints[k].after, OpenA = math.all(joints[k].before == 0f), OpenB = math.all(joints[k].after == 0f), Len = len, Line = ln,
+                        Y = a.y, Climb = (b.y - a.y) / len, L = sa.L, LClimb = (sb.L - sa.L) / len, R = sa.R, RClimb = (sb.R - sa.R) / len, Widest = math.max(sa.W, sb.W),
+                        ArchA = RoadConstants.TunnelArch * sa.W, ArchClimb = RoadConstants.TunnelArch * (sb.W - sa.W) / len, Roof = sa.Box ? sa.Lanes.Tube.Roof : 0f,
+                    };
+                }
             }
 
             /// <summary>
             /// How far (m) <paramref name="q"/> is inside the open room of the tubes of other runs, from the nearest wall, roof or road of the one it is deepest
-            /// in, as they are drawn; at most ±1. Under another tube's road is not in its room.
+            /// in, as they are drawn. Under another tube's road is not in its room.
             /// </summary>
             public float Depth(float3 q, in Self self)
             {
-                float best = -1f;
-                foreach (int k in At(q))
+                float best = -99f; float2 at = q.xz; var ask = At(q);
+                for (int n = 0; n < ask.Count; n++)
                 {
-                    var (a, b, sa, sb, ln) = segs[k];
-                    if (ln == self.Line || ln == self.Before || ln == self.After) continue;
-                    float2 ab = (b - a).xz; float len = math.length(ab);
-                    if (len < 1e-3f) continue;
-                    ab /= len;
-                    float along = math.dot((q - a).xz, ab), left = (q.z - a.z) * ab.x - (q.x - a.x) * ab.y, lat = math.abs(left), end = 1f;
-                    if (math.max(sa.W, sb.W) - lat <= best) continue;
-                    var (before, after) = joints[k];
+                    ref readonly var p = ref pieces[ask[n]];
+                    if (p.Line == self.Line || p.Line == self.Before || p.Line == self.After) continue;
+                    float2 o = at - p.A; float left = o.y * p.Dir.x - o.x * p.Dir.y, lat = math.abs(left);
+                    if (p.Widest - lat <= best) continue;
+                    float along = math.dot(o, p.Dir), d = 99f;
                     // Where the tube goes on the two pieces share the plane between them (a hair over it: no gap in the room), an open end is square.
-                    if (math.all(before == 0f)) end = math.min(end, along); else if (math.dot((q - a).xz, before) is var pastA && pastA < -0.005f) end = pastA;
-                    if (math.all(after == 0f)) end = math.min(end, len - along); else if (math.dot((q - b).xz, after) is var pastB && pastB < -0.005f) end = math.min(end, pastB);
-                    float t = math.saturate(along / len), W = left > 0f ? math.lerp(sa.L, sb.L, t) : math.lerp(sa.R, sb.R, t), y = math.lerp(a.y, b.y, t);
-                    float d = math.min(end, math.min(W - lat, q.y - (y + RoadConstants.RoadLift)));
+                    if (p.OpenA) d = along; else { float past = math.dot(o, p.Before); if (past < -0.005f) d = past; }
+                    if (p.OpenB) d = math.min(d, p.Len - along); else { float past = math.dot(at - p.B, p.After); if (past < -0.005f) d = math.min(d, past); }
                     if (d <= best) continue;
-                    d = math.min(d, math.lerp(RoofDrawn(math.min(lat, W), W, sa), RoofDrawn(math.min(lat, W), W, sb), t) - (q.y - y));
-                    if (d > best && q.y > y + RoadAbove) d = math.min(d, UnderFloor(new float3(q.x, q.y + 1f, q.z), ln, y) - q.y);   // its roof ends under a road above it
+                    float t = math.clamp(along, 0f, p.Len), W = left > 0f ? p.L + p.LClimb * t : p.R + p.RClimb * t, y = p.Y + p.Climb * t, over = q.y - y;
+                    d = math.min(d, math.min(W - lat, over - RoadConstants.RoadLift));
+                    if (d <= best) continue;
+                    d = math.min(d, (p.Roof > 0f ? p.Roof : RoofDrawn(math.min(lat, W) / W, p.ArchA + p.ArchClimb * t)) - over);
+                    if (d > best && over > RoadAbove && Above) d = math.min(d, UnderFloor(new float3(q.x, q.y + 1f, q.z), p.Line, y) - q.y);   // its roof ends under a road above it
                     best = math.max(best, d);
                 }
                 return best;
@@ -393,19 +417,18 @@ namespace Rally.Roads
             static readonly float[] ArchCos = new float[ArchSteps / 2 + 1], ArchSin = new float[ArchSteps / 2 + 1];
             static TubeRooms() { for (int k = 0; k < ArchCos.Length; k++) math.sincos(math.PI * k / ArchSteps, out ArchSin[k], out ArchCos[k]); }
 
-            /// <summary>The roof as drawn, over the graded road, <paramref name="lat"/> m towards a wall <paramref name="W"/> m away: the arch in <see cref="ArchSteps"/> straight pieces.</summary>
-            static float RoofDrawn(float lat, float W, in Section c)
+            /// <summary>An arch as drawn, over the graded road, at <paramref name="x"/> of the way from the middle to a wall: <see cref="ArchSteps"/> straight pieces, <paramref name="rise"/> m high.</summary>
+            static float RoofDrawn(float x, float rise)
             {
-                if (c.Box) return c.Lanes.Tube.Roof;
-                float x = lat / W; int k = 0; while (k + 1 < ArchSteps / 2 && x < ArchCos[k + 1]) k++;
-                return RoadConstants.TunnelWall + RoadConstants.TunnelArch * c.W * math.lerp(ArchSin[k], ArchSin[k + 1], math.saturate((ArchCos[k] - x) / (ArchCos[k] - ArchCos[k + 1])));
+                int k = 0; while (k + 1 < ArchSteps / 2 && x < ArchCos[k + 1]) k++;
+                return RoadConstants.TunnelWall + rise * math.lerp(ArchSin[k], ArchSin[k + 1], math.saturate((ArchCos[k] - x) / (ArchCos[k] - ArchCos[k + 1])));
             }
 
             /// <summary>Does another run's tube come within reach of a piece (<paramref name="sa"/>, <paramref name="sb"/> its ends), not with their one wall between the
             /// two? From here on only those that do are asked.</summary>
             internal bool Near(float3 a, float3 b, in Section sa, in Section sb, in Self self, float more = 0f)
             {
-                (found ??= new List<int>()).Clear();
+                (found ??= new List<int>()).Clear(); Above = false; Jump = 0f;
                 float half = math.max(sa.W, sb.W) + RoadConstants.TunnelWallThick + more;
                 float2 lo = math.min(a.xz, b.xz) - half, hi = math.max(a.xz, b.xz) + half;
                 // How far the tube reaches on the side where the other piece's middle lies.
@@ -425,7 +448,11 @@ namespace Rally.Roads
                             float top = 8f + RoadConstants.TunnelRoofThick(sc.Lanes.Tube);
                             if (math.min(a.y, b.y) - 2f > math.max(c.y, d.y) + top || math.min(c.y, d.y) - 2f > math.max(a.y, b.y) + top) continue;
                             double apart = Bridges.SegmentDistance((double2)a.xz, (double2)b.xz, (double2)c.xz, (double2)d.xz);
-                            if (apart < Reach(a, b, sa, sb, (c + d) / 2) + Reach(c, d, sc, sd, (a + b) / 2) + more + (math.min(c.y, d.y) > math.min(a.y, b.y) + RoadAbove ? UnderSlope : 0f) - CutInside) found.Add(k);
+                            if (apart < Reach(a, b, sa, sb, (c + d) / 2) + Reach(c, d, sc, sd, (a + b) / 2) + more + (math.min(c.y, d.y) > math.min(a.y, b.y) + RoadAbove ? UnderSlope : 0f) - CutInside)
+                            {
+                                found.Add(k); Above |= math.max(c.y, d.y) > math.min(a.y, b.y) + RoadAbove;
+                                Jump = math.max(Jump, math.max(sc.W, sd.W) - math.min(math.min(sc.L, sc.R), math.min(sd.L, sd.R)));
+                            }
                         }
                     }
                 return found.Count > 0;
@@ -516,7 +543,7 @@ namespace Rally.Roads
                 LaneSpec first = Joint(lines, li, Onward(ends, s[0], s[1].P).line), last = Joint(lines, li, Onward(ends, s[n - 1], s[n - 2].P).line);
                 float3 P(int i) => new float3((float)(s[i].P.x - o.x), s[i].RoadY, (float)(s[i].P.y - o.y));
                 for (int i = 0; i + 1 < s.Count; i++)
-                    if (s[i].Tunnel && s[i + 1].Tunnel) { var (wa, wb) = TubeWalls.Of(lines[li], i, float.PositiveInfinity); rooms.Add(P(i), P(i + 1), new Section(i == 0 ? first : lanes, wa), new Section(i + 2 == n ? last : lanes, wb), li); }
+                    if (s[i].Tunnel && s[i + 1].Tunnel) { var (wa, wb) = TubeWalls.Of(lines[li], i); rooms.Add(P(i), P(i + 1), new Section(i == 0 ? first : lanes, wa), new Section(i + 2 == n ? last : lanes, wb), li); }
                 for (int e = 0; e < 2; e++)
                 {
                     int i = e == 0 ? 0 : s.Count - 1, j = e == 0 ? 1 : s.Count - 2;
@@ -585,7 +612,7 @@ namespace Rally.Roads
         }
 
         /// <summary>The walls at a portal sample, as the tube piece from sample <paramref name="piece"/> on has them there.</summary>
-        static float2 MouthWalls(RoadPolyline line, int at, int piece) { var (a, b) = TubeWalls.Of(line, piece, float.PositiveInfinity); return at == piece ? a : b; }
+        static float2 MouthWalls(RoadPolyline line, int at, int piece) { var (a, b) = TubeWalls.Of(line, piece); return at == piece ? a : b; }
 
         static (long, long) EndKey(double2 p) => ((long)math.round(p.x * 100), (long)math.round(p.y * 100));
 
@@ -630,15 +657,15 @@ namespace Rally.Roads
         }
 
         /// <summary>
-        /// The tube at a run's end: where it goes on as a run in a registered tube of another width (RoadGraph.Widen's steps), both runs' pieces end at
-        /// the narrower one's walls, so the walls run on without a step.
+        /// The tube at a run's end: where it goes on as a run of another width (RoadGraph.Widen's and OpenOut's steps), both runs' pieces end at the wider one's
+        /// walls, so the walls run on without a step and never stand in a lane.
         /// </summary>
         static LaneSpec Joint(List<RoadPolyline> lines, int li, int on)
         {
             var lanes = lines[li].Lanes;
-            if (on < 0 || lanes.Tube.Half <= 0f) return lanes;
-            var next = lines[on].Lanes.Tube;
-            return next.Half > 0f && next.Half < lanes.Tube.Half ? new LaneSpec(lanes.Half, lanes.Cut, new TubeShape(next.Half, lanes.Tube.Roof)) : lanes;
+            if (on < 0) return lanes;
+            float next = RoadConstants.TunnelHalf(lines[on].Lanes.Half, lines[on].Lanes.Tube);
+            return next > RoadConstants.TunnelHalf(lanes.Half, lanes.Tube) ? new LaneSpec(lanes.Half, lanes.Cut, new TubeShape(next, lanes.Tube.Roof)) : lanes;
         }
 
         /// <summary>
@@ -710,7 +737,7 @@ namespace Rally.Roads
                             float3 q = (k < 3 ? pa : pb) + (k < 3 ? na : nb) * ((k % 3 - 1) * (W + th));
                             shell = ground(new Utm33(origin.E + q.x, origin.N + q.z)) < q.y + crown + TileWorld.ThinRock;
                         }
-                        int v0 = draw.V.Count; var (wa, wb) = TubeWalls.Of(line, i, float.PositiveInfinity);
+                        int v0 = draw.V.Count; var (wa, wb) = TubeWalls.Of(line, i);
                         Tube(draw, solid, new Section(i == 0 ? first : lanes, wa), new Section(i + 2 == s.Count ? last : lanes, wb), pa, pb, na, nb, Tunnels.InsideWeight(s[i]), Tunnels.InsideWeight(s[i + 1]), rooms, me, hide, shell);
                         // A lamp where the distance along the way passes a multiple of LampSpacing.
                         if (math.floor(s[i].S / LampSpacing) != math.floor(s[i + 1].S / LampSpacing))
@@ -776,7 +803,17 @@ namespace Rally.Roads
                 {
                     int i = e == 0 ? 0 : s.Count - 1, j = e == 0 ? 1 : s.Count - 2;
                     if (!s[i].Tunnel || !s[j].Tunnel || s[i].Portal || !RibbonMesh.Owns(own, s[i].P)) continue;
-                    Cap(i, j, new Section(e == 0 ? first : last, MouthWalls(line, i, e == 0 ? 0 : j)), new TubeRooms.Self { Line = li, Before = -1, After = -1 }, null, line.Walls != null ? TubeWalls.HalfWall : 0.5f);
+                    var here = new Section(e == 0 ? first : last, MouthWalls(line, i, e == 0 ? 0 : j)); Section? next = null; int on = e == 0 ? on0.line : on1.line;
+                    if (on >= 0)
+                    {
+                        // Where it goes on as one tube only what the next run's cross-section leaves open: nothing, but for a nose or another roof.
+                        var l = lines[on]; int m = l.Samples.Count; bool atStart = math.distancesq(l.Samples[0].P, s[i].P) < math.distancesq(l.Samples[m - 1].P, s[i].P);
+                        var there = new Section(Joint(lines, on, li), MouthWalls(l, atStart ? 0 : m - 1, atStart ? 0 : m - 2));
+                        if (atStart == (e == 0)) there = there.Turned();
+                        if (there.Box == here.Box && math.abs(there.L - here.L) + math.abs(there.R - here.R) + math.abs(there.Lanes.Tube.Roof - here.Lanes.Tube.Roof) < 0.05f) continue;
+                        if (there.Box == here.Box) next = there;
+                    }
+                    Cap(i, j, here, new TubeRooms.Self { Line = li, Before = -1, After = -1 }, next, next != null ? TubeWalls.HalfWall : 0.5f);
                 }
                 for (int i = 1; rooms != null && line.Walls != null && i + 1 < s.Count; i++)
                 {

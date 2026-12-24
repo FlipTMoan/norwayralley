@@ -526,7 +526,7 @@ namespace Rally.Roads
                         float2 w = tubeWall;
                         if (line.Walls != null)
                         {
-                            int to = math.min(seg + 1, smp.Count - 1); float2 a = line.Walls[seg], b = line.Walls[to]; float ds = smp[to].S - smp[seg].S;
+                            int to = math.min(seg + 1, smp.Count - 1); float2 a = math.min(line.Walls[seg], tubeWall), b = math.min(line.Walls[to], tubeWall); float ds = smp[to].S - smp[seg].S;
                             float2 free = math.min(tubeWall, half + shoulder); a = math.select(a + WallTuck, free, a < 0f); b = math.select(b + WallTuck, free, b < 0f);
                             w = math.min(tubeWall, math.lerp(a, b, ds > 1e-3f ? math.saturate((q.S - smp[seg].S) / ds) : 0f));
                         }

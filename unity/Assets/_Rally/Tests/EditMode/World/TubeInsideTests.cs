@@ -168,15 +168,15 @@ namespace Rally.Tests.World
         }
 
         [Test]
-        public void ARunThatGoesOnNarrower_IsClosedAroundIt_NotAcrossIt()
+        public void ARunThatGoesOnNarrower_OpensOutToTheWiderOne_NothingAcross()
         {
             var lines = new List<RoadPolyline> { Line(1, s => new double3(500, 0, 300 + s), 50, 4.5f), Line(1, s => new double3(500, 0, 350 + s), 50, 3f) };
             With(lines, (draw, shut) =>
             {
                 var along = new float3(0, 0, 1);
                 Assert.Greater(Hit(draw, new float3(500, 1.5f, 330), along, out _), 60f, "open down the middle");
-                Assert.AreEqual(20f, Hit(draw, new float3(500 + RoadConstants.TunnelHalf(3f) + 0.3f, 1.5f, 330), along, out _), 0.1f, "closed beside the narrower one");
-                Assert.AreEqual(20f, Hit(draw, new float3(500, RoadConstants.TunnelCrown(3f) + 0.2f, 330), along, out _), 0.1f, "and over it");
+                foreach (var from in new[] { new float3(500 + RoadConstants.TunnelHalf(3f) + 0.3f, 1.5f, 330), new float3(500, RoadConstants.TunnelCrown(3f) + 0.2f, 330) })
+                    Assert.That(Hit(draw, from, along, out _), Is.InRange(20.2f, 25f), "the wall and the roof come in over the narrower one's first piece: no face across, no hole");
             });
         }
 
@@ -231,6 +231,24 @@ namespace Rally.Tests.World
             Assert.Greater(ramp - main, RoadConstants.TunnelCrown(3.5f) + Tunnels.UnderpassRoof, "the ramp's road lies over the main tube's roof");
             Assert.AreEqual(60, pr[1].h[0], 0.01, "its portals stay");
             for (int i = 1; i < pr[1].st.Length; i++) Assert.Less(math.abs(pr[1].h[i] - pr[1].h[i - 1]) / (pr[1].st[i] - pr[1].st[i - 1]), 0.09, $"the grade at {pr[1].st[i]}");
+        }
+
+        [Test]
+        public void WhereTheLowerTubesPortalIsNear_TheUpperOneRises()
+        {
+            // Vålerenga (59.90167, 10.78250): the lower tube crosses 50 m from its portal and gets 4 m deeper at most.
+            var ways = new List<RoadWay>
+            {
+                Way(1, "tertiary", "yes", 500, 0, 500, 400), Way(2, "trunk_link", "yes", 200, 50, 800, 50),
+                Way(3, "tertiary", null, 500, -100, 500, 0), Way(4, "tertiary", null, 500, 400, 500, 500), Way(5, "trunk_link", null, 100, 50, 200, 50), Way(6, "trunk_link", null, 800, 50, 900, 50),
+            };
+            ways[0].Tags["layer"] = "-2"; ways[1].Tags["layer"] = "-1";
+            bool Open(long k) { for (int i = 2; i < 6; i++) foreach (var q in ways[i].Nodes) if (RoadGraph.NodeKey(q) == k) return true; return false; }
+            var pr = Tunnels.NetworkProfiles(ways, Open, p => math.abs(p.N - 200) > 195 && math.abs(p.E - 500) < 30 && math.abs(p.N - 50) > 40 || p.E < 215 || p.E > 785 ? 40f : 90f, -500, new HashSet<long>());
+            double At((double[] st, double[] h, double[] depth) p, double s) { int i = 0; while (i + 2 < p.st.Length && p.st[i + 1] < s) i++; return math.lerp(p.h[i], p.h[i + 1], math.saturate((s - p.st[i]) / (p.st[i + 1] - p.st[i]))); }
+            Assert.Greater(At(pr[2], 300) - At(pr[1], 50), RoadConstants.TunnelCrown(3.5f) + Tunnels.UnderpassRoof, "a roof and a road between them");
+            Assert.Greater(At(pr[2], 300), 41, "the upper one took its share");
+            Assert.Greater(At(pr[1], 50), 40 - 50 * 0.08 - 0.3, "the lower one no steeper than 8 % from its portal");
         }
 
         // ---- The walls of a tube without a registered width (RoadGraph.OpenOut) ---------------------------------------------------

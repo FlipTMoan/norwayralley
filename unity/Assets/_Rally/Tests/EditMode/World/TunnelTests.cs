@@ -1043,15 +1043,16 @@ namespace Rally.Tests.World
             {
                 float wn = RoadConstants.TunnelHalf(narrow.Lanes.Half), ww = RoadConstants.TunnelHalf(wide.Lanes.Half);
                 Assert.Greater(ww, wn + 0.5f, "the fixture narrows");
-                var verts = draw.vertices; var normals = draw.normals; var colours = new List<UnityEngine.Color32>(); draw.GetColors(colours);
-                int cap = 0;
+                // Since 2026-12-24 the narrower one opens out to the wider one's walls over its first piece: a wall there, lamp-lit, and no face across.
+                var verts = draw.vertices; var colours = new List<UnityEngine.Color32>(); draw.GetColors(colours);
+                int wall = 0;
                 for (int i = 0; i < verts.Length; i++)
                 {
                     float lat = math.abs(verts[i].x - (float)RoadE);
-                    if (math.abs(verts[i].z - 1000f) > 0.01f || lat < wn - 0.01f || lat > ww + 0.01f || verts[i].y > 50 + RoadConstants.TunnelWall) continue;
-                    if (normals[i].z < -0.9f) { cap++; Assert.GreaterOrEqual(colours[i].a, 229, "the cap is lamp-lit"); }
+                    if (math.abs(verts[i].z - 1000f) > 0.05f || verts[i].y > 50 + RoadConstants.TunnelWall || verts[i].y < 51 || lat > ww + 0.1f) continue;
+                    wall++; Assert.AreEqual(ww, lat, 0.05f, "both runs meet at the wider one's wall"); Assert.GreaterOrEqual(colours[i].a, 229, "lamp-lit");
                 }
-                Assert.Greater(cap, 0, "a face across the step, facing the wider tube, where its wall meets the narrower one");
+                Assert.Greater(wall, 0, "the walls run on through the joint");
             }
             finally { UnityEngine.Object.DestroyImmediate(draw); UnityEngine.Object.DestroyImmediate(solid); }
         }

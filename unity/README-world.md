@@ -569,11 +569,16 @@ Owner: "With regards to tunnels, make sure the inside is smooth an tubelike and 
   `RoadPolyline.Walls` holds the walls per sample for the mesh, the solids, the rooms and the ribbon.
 - **Closed ends** (`Cap`): where a run ends and the tube does not go on as wide, or at a nose, the cross-section is closed but for the rooms that go on there. It replaces the rings of 2026-12-09 and
   2026-12-12 (2.5 m wide whatever stood behind them).
-- **Widths** (`RoadGraph.FillIn`, `OpenOut`): one lane for a stretch of a wide registered tube (Festningstunnelen, 80 m of 4 m in a T12) has the walls and road of the tube on either side of it; a
-  tube without a registered width opens out to a wider neighbour at 0.05 m per metre instead of stepping.
+- **Widths:** a rock tube's registered profile is the tube, whatever width NVDB has for the road (`TubeShape.Hall` is for boxes); a stretch of one lane in a wide tube has the road on either side of it
+  (`RoadGraph.FillIn`, Festningstunnelen). Where a tube goes on as a wider one, the narrower part opens out to it at 0.05 m per metre (`OpenOut`, `TunnelMesh.Joint`); before, the wider one closed in,
+  with its lanes. A tube's road takes no NVDB width more than 5 m from it (`RoadWidths.TubeReach`), and beside another tube it is no wider than leaves room for the wall, but as wide as its own class and
+  lanes ask for (`LeaveRoom`).
 - **Floors** (`Tunnels.ShareFloors`, `KeepApart`): while the lanes of two parting tubes touch they have one floor, the more important road's; then the other climbs or dives at 3 %. Tubes that cross
-  without a junction keep a roof and a road between them: the lower one (OSM `layer`, else as they lie) goes down as deep as 8 % from the portals reaches. A/B `Tunnels.LevelSplits`.
+  without a junction keep a roof and a road between them: the lower one (OSM `layer`, else as they lie) goes down as deep as 8 % from the portals reaches, and what is still missing
+  the upper one rises, as far as that grade and the ground over it allow. A/B `Tunnels.LevelSplits`.
 - **The terrain** is cut from 0.35 m under the road in a tube, not from 0.25 m over it (`TileWorld.UpdateTunnelHoles`): ground a hand's breadth over the road showed as grass on it.
+- **Decks, piers, signs:** a bridge deck over a tube is no thicker than there is room over its roof, and piers and abutments end on it (`BridgeMesh.RoofUnder`); a tunnel sign whose post would stand
+  in the next tube's room is left out (`SignPlacement`).
 - **No shell deep in the rock:** the outside of a tube is built only near portals and where the rock over it is thinner than `TileWorld.ThinRock`.
 - **Survey** `-previewInside [R]` (`Editor/PreviewInside.cs`, inside.txt): the camera stands in every tube every 20 m, both ways, sees 50 m and never past a portal, and each view is rendered as the
   tubes alone, tubes and roads, and everything. HOLE (a ray leaves the tubes' common room), WALL_IN (a tunnel face over a carriageway), ROAD_IN (a ribbon over its road), FOREIGN (anything else,

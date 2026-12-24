@@ -84,6 +84,7 @@ namespace Rally.Tests.World
         /// <summary>The coarse tile at the tunnel with its roads graded and NVDB's widths; its tunnel mesh and solids. The switches set as given while building.</summary>
         static Built Build(bool partners = true, bool gradeCap = true, bool sharedMouth = true)
         {
+            bool w0 = TubeWalls.On; TubeWalls.On = partners;   // (room for the wall between two tubes narrows them too, since 2026-12-24)
             bool p0 = RoadWidths.SplitPartners, g0 = Tunnels.MaxGradeBetweenPortals, m0 = RoadNetwork.SharedMouthOnNode;
             RoadWidths.SplitPartners = partners; Tunnels.MaxGradeBetweenPortals = gradeCap; RoadNetwork.SharedMouthOnNode = sharedMouth;
             try
@@ -106,7 +107,7 @@ namespace Rally.Tests.World
                 var draw = TunnelMesh.Build(lines, key.Origin, p => world.BaseHeightAt(p), out var solid, key.Bounds);
                 return new Built { World = world, Lines = lines, Key = key, Draw = draw, Solid = solid, Grids = new List<HeightGrid>(grids.Values) };
             }
-            finally { RoadWidths.SplitPartners = p0; Tunnels.MaxGradeBetweenPortals = g0; RoadNetwork.SharedMouthOnNode = m0; }
+            finally { TubeWalls.On = w0; RoadWidths.SplitPartners = p0; Tunnels.MaxGradeBetweenPortals = g0; RoadNetwork.SharedMouthOnNode = m0; }
         }
 
         static List<RoadSample> TubeSamples(List<RoadPolyline> lines, long way)

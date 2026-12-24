@@ -16,15 +16,53 @@ namespace Rally.Roads
         public const float NoseGap = 1f;
         /// <summary>That wall's face stands this far (m) from the middle between the two carriageways.</summary>
         public const float HalfWall = 0.2f;
+        /// <summary>In <see cref="RoadPolyline.Walls"/>: the tube's own wall.</summary>
+        public const float Own = float.PositiveInfinity;
         /// <summary>In <see cref="RoadPolyline.Walls"/>: no wall on this side, the tube is one room with the next one.</summary>
         public const float Open = -1f;
 
         /// <summary>A/B switch for previews and tests: false leaves every tube its own width.</summary>
         public static bool On = true;
 
+        /// <summary>The tube pieces round a tile, to ask how far off the next tube runs (<see cref="RoadGraph"/>: no road is wider than leaves room for the wall).</summary>
+        public sealed class Pieces
+        {
+            const double Cell = 25;
+            readonly Dictionary<int2, List<(long way, double3 a, double3 b)>> cells = new Dictionary<int2, List<(long, double3, double3)>>();
+            public int Count { get; private set; }
+
+            public void Add(long way, double2 a, double ya, double2 b, double yb)
+            {
+                var c = (int2)math.floor((a + b) / 2 / Cell);
+                if (!cells.TryGetValue(c, out var l)) cells[c] = l = new List<(long, double3, double3)>(8);
+                l.Add((way, new double3(a, ya), new double3(b, yb))); Count++;
+            }
+
+            /// <summary>How far (m) the centre line of the nearest other tube beside <paramref name="p"/> is, running along <paramref name="t"/> at its level; +∞ for none.</summary>
+            public double Apart(long way, double2 p, double2 t, double y)
+            {
+                double best = double.PositiveInfinity; var c = (int2)math.floor(p / Cell);
+                for (int dx = -1; dx <= 1; dx++)
+                    for (int dy = -1; dy <= 1; dy++)
+                    {
+                        if (!cells.TryGetValue(c + new int2(dx, dy), out var l)) continue;
+                        foreach (var (w, a, b) in l)
+                        {
+                            if (w == way) continue;
+                            double2 ab = b.xy - a.xy; double along = math.dot(ab, t);
+                            if (math.abs(along) < 0.7 * math.length(ab) || math.abs(along) < 1e-6) continue;
+                            double u = math.dot(p - a.xy, t) / along;
+                            if (u < 0 || u > 1 || math.abs(math.lerp(a.z, b.z, u) - y) > 5) continue;
+                            best = math.min(best, math.distance(a.xy + ab * u, p));
+                        }
+                    }
+                return best;
+            }
+        }
+
         /// <summary>
-        /// Every tube run's walls per sample (<see cref="RoadPolyline.Walls"/>: metres from the centre line to the left and the right face, or
-        /// <see cref="Open"/>), null where no other tube comes near.
+        /// Every tube run's walls per sample (<see cref="RoadPolyline.Walls"/>: metres from the centre line to the left and the right face,
+        /// <see cref="Own"/> or <see cref="Open"/>), null where no other tube comes near.
         /// </summary>
         public static void Set(List<RoadPolyline> lines)
         {
@@ -54,8 +92,8 @@ namespace Rally.Roads
                     if (!s[i].Tunnel || !(i > 0 && s[i - 1].Tunnel || i + 1 < s.Count && s[i + 1].Tunnel)) continue;
                     var t = math.normalizesafe(s[math.min(i + 1, s.Count - 1)].P - s[math.max(i - 1, 0)].P);
                     var side = Sides(lines, grid, li, s[i].P, t, s[i].RoadY, W);
-                    if (math.all(side == W) && walls == null) continue;
-                    if (walls == null) { walls = new float2[s.Count]; for (int k = 0; k < walls.Length; k++) walls[k] = W; }
+                    if (math.all(side == Own) && walls == null) continue;
+                    if (walls == null) { walls = new float2[s.Count]; for (int k = 0; k < walls.Length; k++) walls[k] = Own; }
                     walls[i] = side;
                 }
                 line.Walls = walls;
@@ -63,7 +101,7 @@ namespace Rally.Roads
 
             float2 Sides(List<RoadPolyline> all, Dictionary<int2, List<int2>> at, int self, double2 p, double2 t, float y, float W)
             {
-                var sides = new float2(W, W); var n = new double2(-t.y, t.x); float half = all[self].Lanes.Half, crown = RoadConstants.TunnelCrown(half, all[self].Lanes.Tube);
+                var sides = new float2(Own, Own); var n = new double2(-t.y, t.x); float half = all[self].Lanes.Half, crown = RoadConstants.TunnelCrown(half, all[self].Lanes.Tube);
                 var c = (int2)math.floor(p / cell);
                 for (int dx = -1; dx <= 1; dx++)
                     for (int dy = -1; dy <= 1; dy++)
@@ -87,7 +125,7 @@ namespace Rally.Roads
                                 continue;
                             }
                             double gap = math.abs(d) - half - oHalf;
-                            float wall = gap < NoseGap ? Open : (float)math.min(W, half + gap / 2 - HalfWall);
+                            float wall = gap < NoseGap ? Open : half + (float)gap / 2 - HalfWall; if (wall >= W) continue;
                             if (d > 0) sides.x = math.min(sides.x, wall); else sides.y = math.min(sides.y, wall);
                         }
                     }
@@ -95,12 +133,12 @@ namespace Rally.Roads
             }
         }
 
-        /// <summary>A run's walls between samples <paramref name="i"/> and i + 1, at the first and the second: to the left (x) and the right (y); the tube's own width where it is open to the next tube.</summary>
-        public static (float2 a, float2 b) Of(RoadPolyline line, int i, float W)
+        /// <summary>A run's walls between samples <paramref name="i"/> and i + 1, at the first and the second: to the left (x) and the right (y); <see cref="Own"/> also where it is open to the next tube.</summary>
+        public static (float2 a, float2 b) Of(RoadPolyline line, int i)
         {
-            if (line.Walls == null) return (W, W);
+            if (line.Walls == null) return (Own, Own);
             float2 a = line.Walls[i], b = line.Walls[i + 1]; var open = a < 0f | b < 0f;
-            return (math.select(a, W, open), math.select(b, W, open));
+            return (math.select(a, Own, open), math.select(b, Own, open));
         }
     }
 }

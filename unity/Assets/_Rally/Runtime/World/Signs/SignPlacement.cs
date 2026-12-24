@@ -172,6 +172,9 @@ namespace Rally.World
                     var at = new Utm33(foot.x + outward.x * dist, foot.y + outward.y * dist);
                     if (roads.Nearest(at, RoadConstants.FlatHalf(hit.Half) + MaxSetback, out var under) && under.Distance < OtherRoadBand(under)
                         && math.abs(under.RoadY - hit.RoadY) < RoadConstants.PassOver) { skipped++; continue; }   // not a road over or under it
+                    // A tube's posts stand behind its wall face; where the next tube's room begins there (one hall, or their one wall), not in that (2026-12-24).
+                    if (hit.Tunnel && roads is ITubeLevels tubes && tubes.NearestTubeExcept(at, SearchRadius, hit.Id, out var beside) && beside.Distance < beside.TubeHalf + 0.2
+                        && hit.RoadY < beside.RoadY + RoadConstants.TunnelCrown(beside.Half, beside.Tube) && hit.RoadY + 4f > beside.RoadY) { skipped++; continue; }
                     var (sx, sy) = CellOf(at);
                     for (long dy = -1; dy <= 1 && post == null; dy++)
                         for (long dx = -1; dx <= 1 && post == null; dx++)

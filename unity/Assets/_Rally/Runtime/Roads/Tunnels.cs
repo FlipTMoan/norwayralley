@@ -304,7 +304,7 @@ namespace Rally.Roads
                     for (int i = 0; i < total; i++) if (e[i] < h[i]) { h[i] = math.max(minY, e[i]); if (isPortal[i]) portalY[i] = h[i]; }
                 }
             }
-            if (NetworkTubes && LevelSplits) KeepApart(wayParts, pos, adj, isPortal, portalY, h);
+            if (NetworkTubes && LevelSplits) KeepApart(wayParts, pos, adj, isPortal, portalY, ground, h);
             h = VerticalCurves(adj, isPortal, h);
             if (NetworkTubes && LevelSplits) ShareFloors(wayParts, pos, adj, isPortal, h);
             // Distance along the tubes to the nearest portal (Dijkstra from every portal).
@@ -410,10 +410,11 @@ namespace Rally.Roads
 
         /// <summary>
         /// Two tubes that cross without a junction (a ramp over the main tube) keep a roof and a road between them (<see cref="UnderpassRoof"/> and the roof's
-        /// thickness): the lower one, by OSM's layer, else the one that lies lower now, goes down as deep as <see cref="SubseaGrade"/> from the portals reaches. Before
+        /// thickness): the lower one, by OSM's layer, else the one that lies lower now, goes down as deep as <see cref="SubseaGrade"/> from the portals reaches; what is
+        /// still missing (a portal near by: Vålerenga's ramps, 59.90167, 10.78250) the upper one rises, as far as that grade and the ground over it allow. Before
         /// 2026-12-24 they kept what the straight lines between their portals gave (1–3 m at Vestbanen in Oslo) and ran through each other's rooms.
         /// </summary>
-        static void KeepApart(List<(RoadWay way, List<int> idx, List<double> st)> wayParts, List<double2> pos, List<List<(int to, double len)>> adj, List<bool> isPortal, List<double> portalY, double[] h)
+        static void KeepApart(List<(RoadWay way, List<int> idx, List<double> st)> wayParts, List<double2> pos, List<List<(int to, double len)>> adj, List<bool> isPortal, List<double> portalY, Func<Utm33, float> ground, double[] h)
         {
             const double cell = 40;
             var grid = new Dictionary<int2, List<int2>>(); int parts = wayParts.Count;
@@ -424,7 +425,7 @@ namespace Rally.Roads
                     if (!grid.TryGetValue(c, out var l)) grid[c] = l = new List<int2>(4);
                     l.Add(new int2(w, i));
                 }
-            var crossings = new List<(int low, int at, int high)>();
+            var crossings = new List<(int low, int lowAt, int high, int highAt)>();
             int Layer(RoadWay w) => w.Tags.TryGetValue("layer", out var v) && int.TryParse(v, out var n) ? n : -1;
             foreach (var kv in grid)
                 foreach (var a in kv.Value)
@@ -445,39 +446,52 @@ namespace Rally.Roads
                                 if (junction) continue;
                                 int la = Layer(wayParts[a.x].way), lb = Layer(wayParts[b.x].way);
                                 bool aLow = la != lb ? la < lb : math.lerp(h[ia[a.y]], h[ia[a.y + 1]], u) <= math.lerp(h[ib[b.y]], h[ib[b.y + 1]], v);
-                                crossings.Add(aLow ? (a.x, a.y, b.x) : (b.x, b.y, a.x));
+                                crossings.Add(aLow ? (a.x, a.y, b.x, b.y) : (b.x, b.y, a.x, a.y));
                             }
                         }
             if (crossings.Count == 0) return;
-            crossings.Sort((x, y) => { var p = pos[wayParts[x.low].idx[x.at]]; var q = pos[wayParts[y.low].idx[y.at]]; int c = p.x.CompareTo(q.x); return c != 0 ? c : p.y.CompareTo(q.y); });
+            crossings.Sort((x, y) => { var p = pos[wayParts[x.low].idx[x.lowAt]]; var q = pos[wayParts[y.low].idx[y.lowAt]]; int c = p.x.CompareTo(q.x); return c != 0 ? c : p.y.CompareTo(q.y); });
             var reach = new double[h.Length];
             for (int i = 0; i < reach.Length; i++) reach[i] = isPortal[i] ? -portalY[i] : double.PositiveInfinity;
             reach = Spread(adj, reach, SubseaGrade);   // −(as low as the descent from the portals gets)
-            for (int round = 0; round < 3; round++)    // one lowered may cross over a third
+            // The samples of one way beside the other one of a crossing, from it outwards, with the other's floor there.
+            IEnumerable<(int k, double y)> Beside(int way, int at, int other, double reachM)
             {
-                var cap = new double[h.Length]; for (int i = 0; i < cap.Length; i++) cap[i] = double.PositiveInfinity;
-                bool any = false;
-                foreach (var (low, at, high) in crossings)
-                {
-                    var il = wayParts[low].idx; var ih = wayParts[high].idx; var tl = TubeOf(wayParts[low].way); var th = TubeOf(wayParts[high].way);
-                    double room = tl.crown + RoadConstants.TunnelWallThick + UnderpassRoof, beside = tl.wall + th.wall + RoadConstants.TunnelWallThick;
-                    for (int step = -1; step <= 1; step += 2)
-                        for (int k = step < 0 ? at : at + 1; k >= 0 && k < il.Count; k += step)
+                var il = wayParts[way].idx; var ih = wayParts[other].idx;
+                for (int step = -1; step <= 1; step += 2)
+                    for (int k = step < 0 ? at : at + 1; k >= 0 && k < il.Count; k += step)
+                    {
+                        double best = double.MaxValue, y = 0; double2 p = pos[il[k]];
+                        for (int j = 0; j + 1 < ih.Count; j++)
                         {
-                            double best = double.MaxValue, y = 0; double2 p = pos[il[k]];
-                            for (int j = 0; j + 1 < ih.Count; j++)
-                            {
-                                double2 a = pos[ih[j]], ab = pos[ih[j + 1]] - a; double f = math.saturate(math.dot(p - a, ab) / math.max(1e-9, math.lengthsq(ab))), d = math.distance(p, a + ab * f);
-                                if (d < best) { best = d; y = math.lerp(h[ih[j]], h[ih[j + 1]], f); }
-                            }
-                            if (best > beside) break;
-                            double want = math.max(y - room, -reach[il[k]]);
-                            if (want < h[il[k]] - 0.05) { cap[il[k]] = math.min(cap[il[k]], want - SagRound); any = true; }
+                            double2 a = pos[ih[j]], ab = pos[ih[j + 1]] - a; double f = math.saturate(math.dot(p - a, ab) / math.max(1e-9, math.lengthsq(ab))), d = math.distance(p, a + ab * f);
+                            if (d < best) { best = d; y = math.lerp(h[ih[j]], h[ih[j + 1]], f); }
                         }
+                        if (best > reachM) break;
+                        yield return (il[k], y);
+                    }
+            }
+            var up = new double[h.Length];
+            for (int i = 0; i < up.Length; i++) up[i] = isPortal[i] ? portalY[i] : double.PositiveInfinity;
+            up = Spread(adj, up, SubseaGrade);         // as high as the climb from the portals gets
+            for (int round = 0; round < 4; round++)    // one moved may cross a third; the upper ones only once the lower ones are as deep as they get
+            {
+                bool raise = round >= 2, any = false;
+                var cap = new double[h.Length]; for (int i = 0; i < cap.Length; i++) cap[i] = double.PositiveInfinity;
+                foreach (var (low, lowAt, high, highAt) in crossings)
+                {
+                    var tl = TubeOf(wayParts[low].way); var th = TubeOf(wayParts[high].way);
+                    double room = tl.crown + RoadConstants.TunnelWallThick + UnderpassRoof, beside = tl.wall + th.wall + RoadConstants.TunnelWallThick;
+                    foreach (var (k, y) in raise ? Beside(high, highAt, low, beside) : Beside(low, lowAt, high, beside))
+                    {
+                        double want = raise ? math.min(math.min(y + room, up[k]), ground(new Utm33(pos[k].x, pos[k].y)) - th.crown - UnderpassRoof) : math.max(y - room, -reach[k]);
+                        if (raise ? want <= h[k] + 0.05 : want >= h[k] - 0.05) continue;
+                        cap[k] = math.min(cap[k], (raise ? -want : want) - SagRound); any = true;
+                    }
                 }
-                if (!any) break;
+                if (!any) continue;
                 var e = Spread(adj, cap, SubseaGrade);
-                for (int i = 0; i < h.Length; i++) if (!isPortal[i]) h[i] = math.min(h[i], math.max(e[i], -reach[i]));
+                for (int i = 0; i < h.Length; i++) if (!isPortal[i]) h[i] = raise ? math.max(h[i], math.min(-e[i], up[i])) : math.min(h[i], math.max(e[i], -reach[i]));
             }
         }
 
@@ -496,21 +510,23 @@ namespace Rally.Roads
             const double cell = 25;
             var order = new List<int>(); for (int w = 0; w < wayParts.Count; w++) order.Add(w);
             double Length(int w) { var st = wayParts[w].st; return math.round(st[st.Count - 1] - st[0]); }
+            int Rank(int w) => 2 * RoadGraph.ClassOf(wayParts[w].way.Kind) + (wayParts[w].way.Kind.EndsWith("_link") ? 1 : 0);
             order.Sort((a, b) =>
             {
-                var wa = wayParts[a].way; var wb = wayParts[b].way;
-                int c = RoadGraph.ClassOf(wa.Kind).CompareTo(RoadGraph.ClassOf(wb.Kind));
-                if (c == 0) c = wa.Kind.EndsWith("_link").CompareTo(wb.Kind.EndsWith("_link"));
+                int c = Rank(a).CompareTo(Rank(b));
                 if (c == 0) c = Length(b).CompareTo(Length(a));
-                return c != 0 ? c : wa.Id.CompareTo(wb.Id);
+                return c != 0 ? c : wayParts[a].way.Id.CompareTo(wayParts[b].way.Id);
             });
             var toPortal = new double[h.Length]; for (int i = 0; i < h.Length; i++) toPortal[i] = isPortal[i] ? 0 : double.PositiveInfinity;
             toPortal = Spread(adj, toPortal, 1);
             var done = new Dictionary<int2, List<(int a, int b, double half)>>();
             var state = new byte[h.Length];   // 1: a more important road's, 2: beside one, on its floor
             var off = new double[h.Length];
-            foreach (int w in order)
+            while (order.Count > 0)
             {
+                // Of the most important ones left first one that joins a road that is done: what it moves is passed on to the ways behind it, not stopped at them.
+                int next = 0; for (int i = 0; i < order.Count && Rank(order[i]) == Rank(order[0]); i++) if (wayParts[order[i]].idx.Exists(k => state[k] != 0)) { next = i; break; }
+                int w = order[next]; order.RemoveAt(next);
                 var idx = wayParts[w].idx; double half = TubeOf(wayParts[w].way).half;
                 double Beside(int k)   // the more important road's floor beside sample k, NaN where there is room for a wall
                 {
@@ -530,7 +546,8 @@ namespace Rally.Roads
                     return y;
                 }
                 for (int i = 0; i < idx.Count; i++) off[idx[i]] = 0;
-                var changed = new Queue<int>();
+                var changed = new Queue<int>(); var st = wayParts[w].st; var fixedAt = new List<int>(); for (int i = 0; i < idx.Count; i++) if (state[idx[i]] != 0) fixedAt.Add(i);
+                var began = new HashSet<int>();
                 for (int e = 0; e < idx.Count; e++)
                 {
                     if (state[idx[e]] == 0) continue;   // a joint with a road that is done
@@ -539,20 +556,25 @@ namespace Rally.Roads
                         {
                             double y = Beside(k);
                             if (double.IsNaN(y)) break;
-                            off[idx[k]] = y - h[idx[k]]; h[idx[k]] = y; state[idx[k]] = 2; changed.Enqueue(idx[k]);
+                            // A portal stays, and another joint that is done; no more than 6 % is added to the road from either.
+                            double o = y - h[idx[k]], free = toPortal[idx[k]];
+                            foreach (int f in fixedAt) if (f != e) free = math.min(free, math.abs(st[f] - st[k]));
+                            o = math.sign(o) * math.min(math.abs(o), 2 * SplitGrade * free);
+                            off[idx[k]] = o; h[idx[k]] += o; state[idx[k]] = 2; changed.Enqueue(idx[k]); began.Add(e);
                         }
                 }
                 // From there back to its own floor, over the ways that go on from it, and never at a portal.
-                var add = new Dictionary<int, double>();
+                var add = new Dictionary<int, double>(); var holds = new Dictionary<int, double>();   // (on this way: as far as the next joint that is done allows)
+                for (int k = 0; k < idx.Count; k++) foreach (int f in fixedAt) if (!began.Contains(f)) holds[idx[k]] = math.min(holds.TryGetValue(idx[k], out var had) ? had : double.PositiveInfinity, math.abs(st[f] - st[k]));
                 while (changed.Count > 0)
                 {
-                    int i = changed.Dequeue(); double o = add.TryGetValue(i, out var had) ? had : off[i];
+                    int i = changed.Dequeue(); double from = add.TryGetValue(i, out var got) ? got : off[i];
                     foreach (var (to, len) in adj[i])
                     {
                         if (state[to] != 0) continue;
-                        double left = math.min(math.abs(o) - SplitGrade * len, 2 * SplitGrade * toPortal[to]);
+                        double left = math.min(math.abs(from) - SplitGrade * len, 2 * SplitGrade * math.min(toPortal[to], holds.TryGetValue(to, out var room) ? room : double.PositiveInfinity));
                         if (left <= 0.01 || add.TryGetValue(to, out var was) && math.abs(was) >= left - 1e-6) continue;
-                        add[to] = math.sign(o) * left; changed.Enqueue(to);
+                        add[to] = math.sign(from) * left; changed.Enqueue(to);
                     }
                 }
                 foreach (var kv in add) h[kv.Key] += kv.Value;

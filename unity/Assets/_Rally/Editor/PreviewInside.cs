@@ -23,7 +23,8 @@ namespace Rally.Editor
     /// road every <see cref="InsideStep"/> m of every tube, both ways, and sees <see cref="InsideFar"/> m far at most and never past a portal. Each view is
     /// rendered as the tunnel meshes alone, those and the road ribbons, and everything, depth and colour, and every third pixel is asked:
     /// <list type="bullet">
-    /// <item>HOLE: its ray leaves the tubes' common room (the registered cross-sections, one room where they overlap) through a wall, floor or roof;</item>
+    /// <item>HOLE: its ray leaves the tubes' common room (the registered cross-sections, one room where they overlap) by more than <see cref="InsideOut"/> m (a wall that opens out
+    /// is drawn up to 0.25 m further than its 5 m piece says) through a wall, floor or roof;</item>
     /// <item>WALL_IN: a tunnel face stands over a carriageway (its width and <see cref="InsideTol"/> m, 0.5 to 4 m up); SIDE_IN: elsewhere in the clear space, more
     /// than <see cref="InsideTol"/> m from every wall, roof and floor (the nose between two tubes counts here); ROAD_IN: a ribbon more than that over its road;</item>
     /// <item>FOREIGN: something that is neither tunnel nor ribbon is seen in front of them (or tints them); which, by leaving out one kind at a time.</item>
@@ -34,7 +35,7 @@ namespace Rally.Editor
     /// </summary>
     public static partial class PreviewShots
     {
-        const float InsideStep = 20f, InsideFar = 50f, InsideTol = 0.3f, InsideJump = 0.08f;
+        const float InsideStep = 20f, InsideFar = 50f, InsideTol = 0.3f, InsideOut = 0.5f, InsideJump = 0.08f;
         const int InsideW = 480, InsideH = 270, InsidePick = 3, InsideFew = 6;
         const int TubeLayer = 31, RibbonLayer = 30;
         static float insideRadius;
@@ -126,7 +127,7 @@ namespace Rally.Editor
         static void EnqueueGrab(ScriptableRenderContext _, Camera c) { if (c == cam) c.GetUniversalAdditionalCameraData().scriptableRenderer.EnqueuePass(inGrab); }
         static int inAt = -1, inSkipped, inSteps, inSections;
         static bool inRan; static float inFarWas;
-        static int[] inNext; static long inTris;
+        static int[] inNext; static long inTris; static int inOverlays;
         static readonly StringBuilder inOut = new StringBuilder();
         static StringBuilder inStepList = new StringBuilder();
 
@@ -206,7 +207,15 @@ namespace Rally.Editor
                 {
                     var f = line.Split(' '); if (f.Length < 5 || f[0].StartsWith("#")) continue;
                     var iv = CultureInfo.InvariantCulture;
-                    inPoses.Enqueue((f[0], FloatingOrigin.ToWorld(new Utm33(double.Parse(f[1], iv), double.Parse(f[2], iv)), float.Parse(f[3], iv)), float.Parse(f[4], iv)));
+                    var at0 = new double2(double.Parse(f[1], iv), double.Parse(f[2], iv)); float y = float.Parse(f[3], iv), yaw = float.Parse(f[4], iv); double best = 30;
+                    // On the floor of the tube that lies there in this direction now (its height may have changed since the file was written).
+                    foreach (var p in inPieces)
+                    {
+                        double2 ab = p.B - p.A; double l2 = math.lengthsq(ab), t = math.saturate(math.dot(at0 - p.A, ab) / l2), d = math.distance(at0, p.A + ab * t);
+                        math.sincos(math.radians(yaw), out float sx, out float cz); if (d > 2 || math.abs(math.dot(ab, new double2(sx, cz))) < 0.9 * math.sqrt(l2)) continue;
+                        float fy = math.lerp(p.Ya, p.Yb, (float)t) + RoadConstants.RoadLift + 1.4f; double score = d + 0.1 * math.abs(fy - float.Parse(f[3], iv)); if (score < best) { best = score; y = fy; }
+                    }
+                    inPoses.Enqueue((f[0], FloatingOrigin.ToWorld(new Utm33(at0.x, at0.y), y), yaw));
                 }
             Debug.Log($"PreviewShots inside: {inPieces.Count} pieces, {inViews.Count} views, {inSkipped} not drawn");
         }
@@ -278,7 +287,7 @@ namespace Rally.Editor
                             inWorst.Add(v); inPoses.Enqueue(($"{kind}{n++}", EyeOf(v), math.degrees(math.atan2(v.Dir.x, v.Dir.y))));
                         }
                     }
-                    if (insideAt == null) { Worst("foreign", v => v.Foreign + v.Glass, 4); Worst("hole", v => v.Hole, 4); Worst("wall", v => v.WallIn, 3); Worst("road", v => v.RoadIn, 3); }
+                    { Worst("foreign", v => v.Foreign + v.Glass, 4); Worst("hole", v => v.Hole, 4); Worst("wall", v => v.WallIn, 3); Worst("road", v => v.RoadIn, 3); }
                     inPosed = false;
                 }
                 if (inPosed)
@@ -367,7 +376,7 @@ namespace Rally.Editor
                         {
                             bool last = s >= reach; float3 q = eye + dir * math.min(s, reach);
                             c = room.Clear(q, out bool lane, out float over);
-                            if (c < -InsideTol)
+                            if (c < -InsideOut)
                             {
                                 if (room.Out(q)) gone = true; else { hole = true; at = q; }
                                 break;
@@ -396,6 +405,16 @@ namespace Rally.Editor
                     if (g == 4) { v.SideIn++; v.InAt = where[k]; }
                     if ((kind[k] & 16) != 0) { v.Foreign++; if (g == 0) v.ForeignAt = where[k]; }
                     if ((kind[k] & 32) != 0) v.Glass++;
+                }
+                if (v.Hole + v.WallIn + v.RoadIn + v.Foreign + v.Glass >= InsideFew && inOverlays++ < 60)
+                {   // DIR/ov_vN.jpg: the view with its faults (hole red, wall yellow, road blue, foreign green, beside the lane grey)
+                    var ov = new Texture2D(InsideW, InsideH, TextureFormat.RGB24, false); var px = (Color32[])cA.Clone();
+                    for (int k = 0; k < px.Length; k++)
+                    {
+                        int i = math.min(nx - 1, k % InsideW / InsidePick), j = math.min(ny - 1, k / InsideW / InsidePick); byte f = kind[j * nx + i]; int g = f & 15;
+                        px[k] = (Color32)Color.Lerp((Color)px[k] * 1.6f, (f & 48) != 0 ? Color.green : g == 1 ? Color.red : g == 2 ? Color.yellow : g == 3 ? Color.blue : g == 4 ? Color.white : Color.black, f == 0 ? 0f : g == 4 ? 0.15f : 0.6f);
+                    }
+                    ov.SetPixels32(px); ov.Apply(); File.WriteAllBytes(Path.Combine(outDir, $"ov_v{inAt}.jpg"), ov.EncodeToJPG(85)); UnityEngine.Object.DestroyImmediate(ov);
                 }
                 if (v.Foreign + v.Glass < InsideFew) return;
                 // Which: one kind of object left out at a time; what no renderer makes is drawn instanced (the terrain, by its height, or the rest).

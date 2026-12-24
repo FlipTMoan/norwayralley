@@ -224,7 +224,7 @@ namespace Rally.Editor
                         if (!EditorApplication.isPlaying) return;
                         if (started == 0) started = now;
                         game = UnityEngine.Object.FindAnyObjectByType<GameController>();
-                        if (game == null || game.Phase != Phase.Intro) { if (now - started > 240) Fail("the stage did not load in 240 s"); return; }
+                        if (game == null || game.Phase != Phase.Intro) { if (now - started > 480) Fail("the stage did not load in 480 s"); return; }
                         world = (TileWorld)typeof(GameController).GetField("world", BindingFlags.NonPublic | BindingFlags.Instance).GetValue(game);
                         step = 1; treesSince = 0;
                         return;

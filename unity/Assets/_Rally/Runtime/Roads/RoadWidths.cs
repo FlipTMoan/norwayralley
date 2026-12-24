@@ -115,6 +115,10 @@ namespace Rally.Roads
         public static float FromNvdb(RoadSurfaceLine line, bool oneway, double distance, float own = float.PositiveInfinity, HashSet<RoadSurfaceLine> split = null)
             => oneway && line.BothWays && (distance >= SplitOffset || line.Width >= SplitRatio * own || split != null && split.Contains(line)) ? line.Width * 0.5f : line.Width;
 
+        /// <summary>A way in a tube takes no width line further than this (m) from it: that is the next tube's road (a ramp beside Bjørvika's main tubes got their 12.5 m;
+        /// 2026-12-24). OSM's two halves of one tube lie up to 4 m off its line.</summary>
+        public const double TubeReach = 5;
+
         /// <summary>A/B switch for previews and tests: false leaves out <see cref="SplitLines"/> (each one-way half judged by its distance and width alone).</summary>
         public static bool SplitPartners = true;
 
@@ -153,7 +157,7 @@ namespace Rally.Roads
         /// "width" of a 10 m stretch at an island), then the widths are rounded (<see cref="Quantum"/>). <paramref name="source"/> per sample.
         /// </summary>
         public static float[] PerSample(IReadOnlyList<double2> points, RoadWidthIndex index, float own, WidthSource ownSource, bool oneway,
-            WidthSource[] source, int window = 2, HashSet<RoadSurfaceLine> split = null)
+            WidthSource[] source, int window = 2, HashSet<RoadSurfaceLine> split = null, double reach = RoadWidthIndex.MaxDist)
         {
             int n = points.Count;
             var raw = new float[n];
@@ -162,7 +166,7 @@ namespace Rally.Roads
                 raw[i] = own; source[i] = ownSource;
                 if (index == null || n < 2) continue;
                 var dir = math.normalizesafe(points[math.min(i + 1, n - 1)] - points[math.max(i - 1, 0)]);
-                var line = index.Nearest(points[i], dir, out var d);
+                var line = index.Nearest(points[i], dir, out var d, reach);
                 if (line == null) continue;
                 raw[i] = FromNvdb(line, oneway, d, own, split); source[i] = WidthSource.Nvdb;
             }

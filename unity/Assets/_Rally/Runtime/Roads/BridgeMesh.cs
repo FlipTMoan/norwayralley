@@ -115,6 +115,25 @@ namespace Rally.Roads
                 }
                 return false;
             }
+            // The road tubes in the tile: a deck over one is no thicker than there is room over its roof, and no pier or abutment goes down into it (owner
+            // 2026-12-24, "no other graphics elements intersect the walls and space inside": Lysaker's decks hung 0.5 m into the tubes under them).
+            var tubes = new List<(float2 a, float2 b, float ya, float yb, float half, float top)>();
+            foreach (var l in lines)
+                for (int i = 0; l.Samples != null && i + 1 < l.Samples.Count; i++)
+                    if (l.Samples[i].Tunnel && l.Samples[i + 1].Tunnel)
+                        tubes.Add(((float2)(l.Samples[i].P - o), (float2)(l.Samples[i + 1].P - o), l.Samples[i].RoadY, l.Samples[i + 1].RoadY, RoadConstants.TunnelHalf(l.Lanes.Half, l.Lanes.Tube) + RoadConstants.TunnelWallThick,
+                            RoadConstants.TunnelCrown(l.Lanes.Half, l.Lanes.Tube) + RoadConstants.TunnelRoofThick(l.Lanes.Tube)));
+            // The highest tube roof under a level (its road at least PassOver under it) within reach of p; −∞ for none.
+            float RoofUnder(float2 p, float reach, float level)
+            {
+                float top = float.NegativeInfinity;
+                foreach (var (a, b, ya, yb, half, crown) in tubes)
+                {
+                    var ab = b - a; float t = math.saturate(math.dot(p - a, ab) / math.max(1e-6f, math.lengthsq(ab)));
+                    if (math.distance(p, a + ab * t) < half + reach && math.lerp(ya, yb, t) < level - RoadConstants.PassOver) top = math.max(top, math.lerp(ya, yb, t) + crown);
+                }
+                return top;
+            }
             for (int lineIndex = 0; lineIndex < lines.Count; lineIndex++)
             {
                 var line = lines[lineIndex];
@@ -126,6 +145,7 @@ namespace Rally.Roads
                     if (!RibbonMesh.Owns(own, s[(sp.I0 + sp.I1) / 2].P)) continue;
                     float2 L(int i) => (float2)(s[i].P - o);
                     float Top(int i) => RoadConstants.DeckTop(s[i].RoadY);
+                    float Under(int i) => tubes.Count == 0 ? Top(i) - RoadConstants.DeckThickness : math.clamp(RoofUnder(L(i), W, Top(i)), Top(i) - RoadConstants.DeckThickness, Top(i) - 0.1f);
                     float2 Tangent(int i)
                     {
                         float2 d = L(math.min(sp.I1, i + 1)) - L(math.max(sp.I0, i - 1));
@@ -142,7 +162,7 @@ namespace Rally.Roads
                         float2 seg = math.normalizesafe(pb - pa);
                         float3 left = new float3(-seg.y, 0, seg.x);
                         draw.Quad(V(pa - na, ya), V(pb - nb, yb), V(pb + nb, yb), V(pa + na, ya), up, Concrete);
-                        float da = ya - RoadConstants.DeckThickness, db = yb - RoadConstants.DeckThickness;
+                        float da = Under(i), db = Under(i + 1);
                         draw.Quad(V(pa - na, da), V(pb - nb, db), V(pb + nb, db), V(pa + na, da), -up, ConcreteDark);
                         draw.Quad(V(pa + na, da), V(pb + nb, db), V(pb + nb, yb), V(pa + na, ya), left, Concrete);
                         draw.Quad(V(pa - na, da), V(pb - nb, db), V(pb - nb, yb), V(pa - na, ya), -left, Concrete);
@@ -176,7 +196,7 @@ namespace Rally.Roads
                         int i = end == 0 ? sp.I0 : sp.I1;
                         if (Cut(i)) continue;
                         float2 p = L(i), t = Tangent(i), n = new float2(-t.y, t.x) * W;
-                        float y = Top(i), d = y - RoadConstants.DeckThickness;
+                        float y = Top(i), d = Under(i);
                         float3 outward = new float3(t.x, 0, t.y) * (end == 0 ? -1 : 1);
                         draw.Quad(new float3(p.x - n.x, d, p.y - n.y), new float3(p.x + n.x, d, p.y + n.y), new float3(p.x + n.x, y, p.y + n.y), new float3(p.x - n.x, y, p.y - n.y), outward, Concrete);
                     }
@@ -187,9 +207,10 @@ namespace Rally.Roads
                         if (isEnd && Cut(i)) continue;
                         if (!s[i].Pier && !isEnd) continue;
                         float2 p = L(i), t = Tangent(i), n = new float2(-t.y, t.x) * W;
-                        float bottom = Top(i) - RoadConstants.DeckThickness;
+                        float bottom = Under(i);
                         Utm33 U(float2 q) => new Utm33(origin.E + q.x, origin.N + q.y);
                         float g = math.min(ground(U(p)), math.min(ground(U(p + n)), ground(U(p - n)))) - 1f;
+                        if (tubes.Count > 0) g = math.max(g, RoofUnder(p, W, Top(i)));
                         if (bottom - g < 0.3f) continue;
                         float hl = isEnd ? 0.5f : 0.7f, hw = isEnd ? W : W * 0.55f;
                         var axis = s[i].PierAxis;

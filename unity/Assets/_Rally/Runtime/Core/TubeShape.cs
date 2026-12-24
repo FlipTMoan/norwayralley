@@ -29,13 +29,14 @@ namespace Rally.Core
         /// </summary>
         public const float Slack = 1f;
         /// <summary>A width more than this (m) over the road's is a hall round several roads (a ramp beside its main tube in Bjørvika, 15.5 m; Stabekklokket, 20.5 m over both
-        /// carriageways): not the room round this one, which keeps the width its road asks for.</summary>
+        /// carriageways): not the room round this one, which keeps the width its road asks for. Boxes only: a rock tube's profile (T12) is the tube, also where NVDB's road
+        /// has one lane's width for a stretch or most of the way (Festningstunnelen; 2026-12-24).</summary>
         public const float Hall = 7f;
 
         /// <summary>The tube of <paramref name="width"/> (m wall to wall, 0 not registered) round a road <paramref name="paved"/> m wide, which gives way to it (<see cref="Slack"/>).</summary>
         public static TubeShape Round(ref float paved, float width, float roof)
         {
-            if (width <= 0f || width > paved + Hall) return new TubeShape(0f, roof);
+            if (width <= 0f || roof > 0f && width > paved + Hall) return new TubeShape(0f, roof);
             if (paved > width + Slack) return new TubeShape(paved * 0.5f + WideEdge, roof);
             paved = math.min(paved, width - 2f * Edge);
             return new TubeShape(width * 0.5f, roof);

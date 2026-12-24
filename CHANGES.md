@@ -148,6 +148,20 @@ memory at an iPhone's size in Oslo as before (1.05 GB); live: a phone-size start
 
 
 
+## 2026-12-24 — Unity: road tunnels smooth and tube-like inside
+
+- Owner: "make sure the inside is smooth an tubelike and no other graphics elements intersect the walls and space inside", and about 59.90167, 10.78250 (Vålerenga):
+  "does not look nice, asphalt must go all the way to walls, and other features intersection".
+- **Asphalt from wall to wall.** The sand-coloured, wavy strips along both walls were the road's own gravel shoulder. In a tunnel there is no gravel, no ragged edge and no bank any more.
+- **Round and smooth walls**, with a soft change from the light walls to the darker roof, in bends and where one tunnel way goes on as another.
+- **Where a ramp leaves the main tube** the two are one open room as long as the lanes touch, on one floor, and then one wall stands between them. Before, walls, roofs and floors of the two stuck
+  into each other, with holes to the sky and ledges along the lanes.
+- **Tunnels that cross** (Vestbanen, Vålerenga, Bjørvika in Oslo) keep a roof and a road between them. They ran through each other with 1 to 3 m between the roads.
+- **Widths:** no sudden narrow stretch or step; a ramp beside a main tube no longer gets the main road's width.
+- **Nothing else inside:** no grass on the road where the ground lies at the road's level, no bridge deck or pier hanging down into a tunnel under it, no sign of one tube standing in the next.
+- The survey `-previewInside` looks from the driver's height every 20 m, both ways, and counts what does not belong there: @@COUNTS@@
+- Tests: `TubeInsideTests`.
+
 ## 2026-12-24 — Unity: no water in the Oslo tunnels
 
 Released: unity-web 2026-12-24 09:51 UTC (build d76ff73, with every section below down to the trees on WebGPU; rollback 0522c75), live 09:53 UTC. Map data unchanged
