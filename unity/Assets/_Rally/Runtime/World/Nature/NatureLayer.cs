@@ -154,7 +154,7 @@ namespace Rally.World
                 f.Flow = FallFlow.Now(localDate, weather.PrecipMmH, f.Spec.FromDay, f.Spec.ToDay);
                 f.Ice = FallFlow.Ice(localDate, weather.TempC, f.Spec.Strands[0].HeightAt(0));
                 if (Fixed is float2 x) { f.Flow = x.x; f.Ice = x.y; }
-                if (f.Mat != null) f.Mat.SetVector(FlowId, new Vector4(f.Flow, f.Ice, 0, 0));
+                if (f.Mat != null) f.Mat.SetVector(FlowId, new Vector4(f.Flow, f.Ice, 0, Detail < 0.8f ? 1 : 0));
                 if (Time.realtimeSinceStartup >= f.NextCheck && d < buildD) { build = f; buildD = d; }
                 if (f.Go == null) continue;
                 Near(f, at, c, d);
@@ -388,7 +388,7 @@ namespace Rally.World
                 f.Go.transform.SetParent(parent, false);
                 f.Go.AddComponent<MeshFilter>();
                 f.Mat = new Material(fallShader) { name = "Fall " + f.Spec.Name };
-                f.Mat.SetVector(FlowId, new Vector4(f.Flow, f.Ice, 0, 0));
+                f.Mat.SetVector(FlowId, new Vector4(f.Flow, f.Ice, 0, Detail < 0.8f ? 1 : 0));
                 var r = f.Go.AddComponent<MeshRenderer>();
                 r.sharedMaterial = f.Mat; r.shadowCastingMode = ShadowCastingMode.Off; r.receiveShadows = true;
                 r.lightProbeUsage = LightProbeUsage.Off; r.reflectionProbeUsage = ReflectionProbeUsage.Off;

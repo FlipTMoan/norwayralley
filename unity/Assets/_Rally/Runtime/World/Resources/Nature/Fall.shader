@@ -7,7 +7,7 @@
 //   2 the wet rock beside and under the water: dark, a little glossy.
 //   3 a whirlpool on the sea (Saltstraumen, World/Nature/Maelstrom): UV0.xy −1..1 from its middle; 4 foam streaks on the current: UV0.x metres
 //     across, UV0.y metres along; both by x (the current's strength), z its direction (1 or −1).
-// _FallFlow (NatureLayer from Core/FallFlow.cs): x water 0..1, y ice 0..1, z the current's direction. In hard frost the sheet turns to blue-white
+// _FallFlow (NatureLayer from Core/FallFlow.cs): x water 0..1, y ice 0..1, z the current's direction, w 1 on phones and at low QUALITY: fewer noises a point. In hard frost the sheet turns to blue-white
 // ice columns and the mist dies. The coarse terrain rings far from the camera are off the true ground by tens of metres: the depth (not
 // the place on the screen) is pulled towards the camera by a share of the distance, so the fall stays on the drawn hillside.
 // No depth write, no textures. WebGL 2 / WebGPU, target 3.5.
@@ -103,23 +103,29 @@ Shader "Rally/Fall"
                     float2 q = float2(i.uv.x * i.color.b * 60 + wide, i.uv.y * 2 - t * 2);
                     float s = Noise(q * float2(0.55, 1), PERIOD * 2) * 0.55 + Noise(q * float2(1.7, 2) + 3.7, PERIOD * 4) * 0.45;
                     float fine = saturate(1 - dist / 500);
-                    s = lerp(s, s * 0.6 + 0.4 * Noise(q * float2(4.9, 3) + 9.1, PERIOD * 6), fine);
+                    if (_FallFlow.w < 0.5 && fine > 0) s = lerp(s, s * 0.6 + 0.4 * Noise(q * float2(4.9, 3) + 9.1, PERIOD * 6), fine);
                     // Less water: the sheet narrows and breaks into threads.
                     float edge = abs(i.uv.x * 2 - 1);
                     float reach = lerp(0.35, 1.0, sqrt(flow));
                     float side = 1 - smoothstep(reach * 0.55, reach, edge + (s - 0.5) * 0.35);
                     float body = smoothstep(0.62 - 0.62 * flow, 0.95 - 0.55 * flow, s + 0.12 * white);
-                    float thread = saturate(0.45 + 0.9 * Noise(float2(q.x * 0.35, q.y * 0.375) + 57.1, PERIOD * 0.75) + 0.5 * (s - 0.5));   // seen from afar: denser and thinner pulses falling
+                    float thread = 1;
+                    if (i.color.g > 0.02) thread = saturate(0.45 + 0.9 * Noise(float2(q.x * 0.35, q.y * 0.375) + 57.1, PERIOD * 0.75) + 0.5 * (s - 0.5));   // seen from afar: denser and thinner pulses falling
                     float water = side * lerp(0.55, saturate(0.25 + body) * lerp(1, thread, i.color.g * 0.8), white);
                     // Relief: lit from the left where the streak rises, clumps of foam between bluish hollows.
-                    float s2 = Noise((q + float2(0.35, 0.12)) * float2(0.55, 1), PERIOD * 2) * 0.55 + Noise((q + float2(0.35, 0.12)) * float2(1.7, 2) + 3.7, PERIOD * 4) * 0.45;
-                    float clump = Noise(q * float2(0.21, 0.5) + 17.3, PERIOD);
+                    float s2 = s - 0.05, clump = 0.5;
+                    if (_FallFlow.w < 0.5)
+                    {
+                        s2 = Noise((q + float2(0.35, 0.12)) * float2(0.55, 1), PERIOD * 2) * 0.55 + Noise((q + float2(0.35, 0.12)) * float2(1.7, 2) + 3.7, PERIOD * 4) * 0.45;
+                        clump = Noise(q * float2(0.21, 0.5) + 17.3, PERIOD);
+                    }
                     float relief = saturate(0.30 + 1.15 * s * s + 0.55 * (s - s2) + 0.40 * (clump - 0.5));
                     float3 foam = lerp(float3(0.36, 0.46, 0.52), float3(0.93, 0.95, 0.96), relief), dark = float3(0.10, 0.16, 0.17) + 0.35 * smoothstep(0.55, 0.85, s);
                     float3 albedo = lerp(dark, foam, saturate(white * 1.25));
                     // Ice: standing columns that do not move, bluish in the hollows.
                     float2 c = float2(i.uv.x * i.color.b * 34 + wide, i.uv.y * 0.6);
-                    float col = Noise(c, 64) * 0.65 + Noise(c * float2(2.7, 1.6) + 5, 64) * 0.35;
+                    float col = 0.5;
+                    if (ice > 0.001) col = Noise(c, 64) * 0.65 + Noise(c * float2(2.7, 1.6) + 5, 64) * 0.35;
                     float iceA = ice * (1 - smoothstep(0.75, 1.05, edge + (col - 0.5) * 0.4)) * saturate(0.55 + white);
                     float3 iceRgb = lerp(float3(0.42, 0.60, 0.70), float3(0.86, 0.91, 0.95), smoothstep(0.25, 0.7, col));
                     water *= lerp(1, 0.35, ice);
@@ -133,7 +139,8 @@ Shader "Rally/Fall"
                 else if (i.uv.z < 1.5)
                 {
                     float2 c = i.uv.xy * 2 - 1;
-                    float r = dot(c, c), nn = Noise(i.uv.xy * 3.1 + float2(i.uv.w * 57, -t * 0.5), PERIOD * 0.5) * 0.6 + Noise(i.uv.xy * 7.3 + float2(i.uv.w * 23, -t), PERIOD) * 0.4;
+                    float r = dot(c, c), nn = Noise(i.uv.xy * 3.1 + float2(i.uv.w * 57, -t * 0.5), PERIOD * 0.5) * 0.6 + 0.2;
+                    if (_FallFlow.w < 0.5) nn += Noise(i.uv.xy * 7.3 + float2(i.uv.w * 23, -t), PERIOD) * 0.4 - 0.2;
                     a = saturate(1 - r) * saturate(0.15 + 1.25 * nn - 0.35 * r) * i.color.a * 0.60;
                     a *= smoothstep(0.05, 0.9, flow) * (1 - 0.85 * ice) * smoothstep(0.8, 6, dist);
                     float3 dir = normalize(i.positionWS - _WorldSpaceCameraPos);
