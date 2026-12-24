@@ -159,7 +159,7 @@ memory at an iPhone's size in Oslo as before (1.05 GB); live: a phone-size start
 - **Tunnels that cross** (Vestbanen, Vålerenga, Bjørvika in Oslo) keep a roof and a road between them. They ran through each other with 1 to 3 m between the roads.
 - **Widths:** no sudden narrow stretch or step; a ramp beside a main tube no longer gets the main road's width.
 - **Nothing else inside:** no grass on the road where the ground lies at the road's level, no bridge deck or pier hanging down into a tunnel under it, no sign of one tube standing in the next.
-- The survey `-previewInside` looks from the driver's height every 20 m, both ways, and counts what does not belong there: @@COUNTS@@
+- The survey `-previewInside` looks from the driver's height every 20 m, both ways, and counts what does not belong there: round Vålerenga (59.90167, 10.78250) 104 of 486 views before, 5 of 484 now; Festningstunnelen 115 before, 5 of 391 now. No holes, no wall in a lane there.
 - Tests: `TubeInsideTests`.
 
 ## 2026-12-24 — Unity: no water in the Oslo tunnels
