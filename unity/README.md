@@ -1826,4 +1826,4 @@ is a standard pad and goes through the Gamepad path. In the editor only standard
   with ferries has a stage between each two quays, chosen in its row; side roads of 5 km and more are stages too. `StageLine` finds a tourist stage by the ends in the link, so share links,
   rooms and TOP 10 need nothing new; when its file does not come, the route server is asked as for any other route.
 - `sights.json` is written by hand, one line a sight: `look` says whether it has a 3D look of its own, `see` and `r` where the stamp is given, `start` where DRIVE THERE puts the car.
-  `bake/check_sights.py` checks every start and the road to the sight. Stamps: `Gameplay/SightStamps.cs`, localStorage `rally.sights` (`{"v":1,"s":{"bryggen":{"d":"2026-12-24","c":"Porsche 911"}}}`).
+  `bake/check_sights.py` checks every start (in its lane: other cars drive) and the road to the sight; `--look ID,ID` marks sights that got their 3D look. Stamps: `Gameplay/SightStamps.cs`, localStorage `rally.sights` (`{"v":1,"s":{"bryggen":{"d":"2026-12-24","c":"Porsche 911"}}}`).

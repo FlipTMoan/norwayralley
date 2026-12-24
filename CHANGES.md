@@ -23,7 +23,8 @@ _Updated 2026-12-24 (Unity: tourist routes at once under their own tab, 50 sight
 - Checked in the web build: Atlanterhavsvegen, Hardanger's first drive, Atlanterhavsvegen from MY ROUTES saved with the old build (its old line, offline), DRIVE THERE to Låtefossen with its
   stamp, a winter start (the same picture as before). The page alone at 1280×800, 393×852, 414×896 and 852×393. Not tried: a real phone; the other tourist drives and sights in the game.
 - A tourist route saved in MY ROUTES before today keeps its old line; delete it and drive the route again for the right one. TOP 10 lists of the old lines stay under their old ends.
-- Tests: `TouristStagesTests`. Every start was checked against OSRM and the map's roads (`bake/check_sights.py`: 50 of 50, no ferry, no closed road, not in a tunnel).
+- Tests: `TouristStagesTests`. Every start was checked against OSRM and the map's roads (`bake/check_sights.py`: 50 of 50, no ferry, no closed road, not in a
+  tunnel, in the right-hand lane now that other cars drive).
 
 ## 2026-12-24 — Unity: holding the speed catches more of what you do
 
