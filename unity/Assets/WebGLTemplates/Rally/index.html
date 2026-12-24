@@ -3,7 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover, user-scalable=no">
+  <!-- iPhone Safari ignores user-scalable=no: maximum-scale=1 keeps it from zooming in on a text field, touch-action (html, below) from
+       double-tap and pinch zoom. A zoomed page stayed so: the canvas takes every touch, so nothing could zoom it out (2026-12-24). -->
   <meta name="theme-color" content="#111614">
   <!-- Home-screen app (owner 2026-12-13: "On mobile the app should maximise the view"): iPhone Safari has no full-screen
        API for pages, so the game can be added to the home screen and then opens without Safari's bars; Android / desktop
@@ -54,6 +56,28 @@
     var t0 = Date.now(), lines = [], keys = [], step = 'page opened', stepAt = t0, done = false, gameSteps = false, mem = null, dirty = true, other = 0;
     var keep = /[?&]diag=1/.test(location.search);
     var ios = /iPhone|iPad|iPod/.test(navigator.platform || '') || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    // A phone that kills the tab does it without a word, often seconds after "game ready": a start counts as finished only 20 s after it,
+    // or when the player left the page (saved with the record, for the next start).
+    var left = false;
+    function over() { return done && (left || Date.now() - stepAt > 20000); }
+    // What the player sees of the canvas: its size on the page and in pixels, the window, Safari's zoom. Noted when it changes.
+    var viewSeen = '', stallMax = 0, stallAt = 0, tick = 0;
+    function view() {
+      var c = document.getElementById('unity-canvas'), v = window.visualViewport;
+      if (!c) return '';
+      var r = c.getBoundingClientRect(), n = Math.round;
+      return 'canvas ' + n(r.width) + '×' + n(r.height) + ' at ' + n(r.left) + ',' + n(r.top) + ', buffer ' + c.width + '×' + c.height + ' · window ' + innerWidth + '×' + innerHeight
+        + ' · layout ' + document.documentElement.clientWidth + '×' + document.documentElement.clientHeight
+        + (v ? ' · visible ' + n(v.width) + '×' + n(v.height) + ' at ' + n(v.offsetLeft) + ',' + n(v.offsetTop) + ', zoom ' + v.scale.toFixed(2) : '') + ' · dpr ' + (window.devicePixelRatio || 1);
+    }
+    function watch() {
+      var now = Date.now(), gap = tick ? now - tick - 1000 : 0; tick = now;
+      if (gap > 1500 && document.visibilityState === 'visible') {
+        if (gap > stallMax) { stallMax = gap; stallAt = now; }
+        add('STALL', 'the page stood still for ' + (gap / 1000).toFixed(1) + ' s (longest ' + (stallMax / 1000).toFixed(1) + ' s)');
+      }
+      var s = view(); if (s !== viewSeen) { viewSeen = s; add('VIEW', s); }
+    }
     var prev = null;
     try { prev = JSON.parse(localStorage.getItem('rally.diag') || 'null'); } catch (e) {}
     function sec(t) { return ((t - t0) / 1000).toFixed(1); }
@@ -90,7 +114,7 @@
       dirty = true;
     }
     function save() {
-      try { localStorage.setItem('rally.diag', JSON.stringify({ at: new Date(t0).toISOString(), step: step, stepS: sec(stepAt), lastS: sec(Date.now()), done: done, mem: mem && mem.buffer ? Math.round(mem.buffer.byteLength / 1048576) : null, steps: keys.slice(-120), lines: lines.slice(-30) })); } catch (e) {}
+      try { localStorage.setItem('rally.diag', JSON.stringify({ at: new Date(t0).toISOString(), step: step, stepS: sec(stepAt), lastS: sec(Date.now()), done: over(), mem: mem && mem.buffer ? Math.round(mem.buffer.byteLength / 1048576) : null, steps: keys.slice(-120), lines: lines.slice(-30) })); } catch (e) {}
     }
     var D = window.rallyDiag = {
       // A game step (dom.jslib RallyLoaderText) opens the start again: the stage load after START ENGINE (owner 2026-12-19) counts
@@ -98,7 +122,7 @@
       step: function (name) { if (/^game: /.test(name)) { gameSteps = true; done = false; } step = name; stepAt = Date.now(); add('STEP', name); save(); },
       note: function (text) { add('·', text); },
       done: function () { done = true; D.step('game ready'); if (!keep) D.show(false); },
-      leave: function (why) { done = true; D.step(why); },
+      leave: function (why) { done = left = true; D.step(why); },
       show: function (on) { var el = document.getElementById('diag'); if (el) el.classList.toggle('on', on !== false); },
       // The GPU before the engine starts (an iPad stopped at "Texture has out of range width (got 4 max supported 0)", 2026-12-20):
       // whether this browser opens a WebGL 2 context at all, its GPU and limits; Unity's own context lost or refused is noted too.
@@ -116,7 +140,7 @@
         } catch (e) { add('ERROR', 'WebGL 2 probe failed: ' + e); }
         var uc = document.getElementById('unity-canvas');
         if (uc) {
-          uc.addEventListener('webglcontextlost', function () { add('ERROR', 'WebGL context LOST (the browser took the GPU back: memory, or the tab in the background)'); save(); });
+          uc.addEventListener('webglcontextlost', function () { add('ERROR', 'WebGL context LOST (the browser took the GPU back: memory, or the tab in the background): the picture stands still until the page is reloaded'); save(); D.show(true); });
           uc.addEventListener('webglcontextrestored', function () { add('·', 'WebGL context restored'); });
           uc.addEventListener('webglcontextcreationerror', function (e) { add('ERROR', 'WebGL context creation error: ' + (e.statusMessage || 'no reason given')); save(); });
         }
@@ -132,8 +156,8 @@
     });
     window.addEventListener('error', function (e) { add('ERROR', (e.message || (e.target && (e.target.src || e.target.href)) || 'error') + (e.filename ? ' @ ' + e.filename.split('/').pop() + ':' + e.lineno : '')); save(); }, true);
     window.addEventListener('unhandledrejection', function (e) { add('REJECT', e.reason && e.reason.stack ? e.reason.stack : e.reason); save(); });
-    window.addEventListener('pagehide', function () { add('·', 'page hidden / closing'); save(); flush(true); });
-    document.addEventListener('visibilitychange', function () { add('·', 'visibility ' + document.visibilityState); save(); });
+    window.addEventListener('pagehide', function () { left = true; add('·', 'page hidden / closing'); save(); flush(true); });
+    document.addEventListener('visibilitychange', function () { left = document.visibilityState === 'hidden'; tick = 0; add('·', 'visibility ' + document.visibilityState); save(); });
     // The wasm memory (its size is the game's heap).
     var W = window.WebAssembly;
     if (W) {
@@ -219,7 +243,7 @@
       if (unfinished) { var p = el.querySelector('.prev'); p.style.maxHeight = '30%'; p.textContent = 'LAST START STOPPED AT: ' + prev.step + ' (' + prev.lastS + ' s' + (prev.mem ? ', heap ' + prev.mem + ' MB' : '') + ')\n' + (prev.steps || prev.lines || []).slice(-25).join('\n'); }
       el.querySelector('.x').onclick = function () { D.show(false); };
       el.querySelector('.copy').onclick = function () {
-        var text = 'Grand Tour Norway start diagnostics · build ' + (window.rallyBuild || 'unstamped') + '\npage start ' + new Date(t0).toISOString() + ' · copied ' + new Date().toISOString() + ' (' + sec(Date.now()) + ' s after the start)\nNOW: ' + step + ' (for ' + ((Date.now() - stepAt) / 1000).toFixed(1) + ' s)\n' + keys.join('\n') + '\n\nWARNINGS AND ERRORS (' + nWarn + ' / ' + nErr + '):\n' + issues.join('\n') + '\n\nLAST LOG LINES:\n' + lines.slice(-60).join('\n') + (unfinished ? '\n\nPREVIOUS START:\n' + prev.step + '\n' + (prev.steps || []).concat(prev.lines || []).join('\n') : '');
+        var text = 'Grand Tour Norway start diagnostics · build ' + (window.rallyBuild || 'unstamped') + '\npage start ' + new Date(t0).toISOString() + ' · copied ' + new Date().toISOString() + ' (' + sec(Date.now()) + ' s after the start)\nNOW: ' + step + ' (for ' + ((Date.now() - stepAt) / 1000).toFixed(1) + ' s)\nVIEW: ' + view() + '\nLONGEST STALL: ' + (stallMax ? (stallMax / 1000).toFixed(1) + ' s, at ' + sec(stallAt) + ' s' : 'none over 1.5 s') + '\n' + keys.join('\n') + '\n\nWARNINGS AND ERRORS (' + nWarn + ' / ' + nErr + '):\n' + issues.join('\n') + '\n\nLAST LOG LINES:\n' + lines.slice(-60).join('\n') + (unfinished ? '\n\nPREVIOUS START:\n' + prev.step + '\n' + (prev.steps || []).concat(prev.lines || []).join('\n') : '');
         var b = this; function ok() { b.textContent = 'COPIED'; setTimeout(function () { b.textContent = 'COPY'; }, 1500); }
         function old() { var ta = document.createElement('textarea'); ta.value = text; document.body.appendChild(ta); ta.select(); try { document.execCommand('copy'); ok(); } catch (e) {} ta.remove(); }
         if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(ok, old); else old();
@@ -238,6 +262,7 @@
       }
       var heapLogged = 0;
       setInterval(function () {
+        watch();
         var heapMb = mem && mem.buffer ? Math.round(mem.buffer.byteLength / 1048576) : 0;
         // Memory (owner 2026-12-20: "Log should show memory usage"): a line each time the game's heap grows, with the JS heap where told.
         if (heapMb && heapMb !== heapLogged) { add('MEM', 'game heap ' + heapMb + ' MB' + (heapLogged ? ' (was ' + heapLogged + ' MB)' : '') + jsHeap()); heapLogged = heapMb; }
@@ -261,6 +286,8 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.4/peerjs.min.js" crossorigin=""></script>
   <style>
     html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: #111614; color: #e9e6dc; font-family: "Segoe UI", Arial, Helvetica, sans-serif; }
+    html { touch-action: pan-x pan-y; }   /* scrolling only, no zoom, for every element (the canvas takes all touches itself) */
+    @media (pointer: coarse) { input, select, textarea { font-size: 16px !important; } }   /* iPhone zooms in on a focused field under 16 px, Unity's own text box too */
     #unity-container { position: fixed; inset: 0; }
     #unity-canvas { width: 100%; height: 100%; display: block; background: #111614; touch-action: none; }
     #loading { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; background: #111614; z-index: 20; transition: opacity .4s; }
@@ -627,19 +654,14 @@
       devicePixelRatio: Math.min(window.devicePixelRatio || 1, /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1) ? 1.5 : 2),
     };
 
-    // Full-window canvas that follows the window (and phone rotation).
-    function fitCanvas() {
-      canvas.style.width = window.innerWidth + 'px';
-      canvas.style.height = window.innerHeight + 'px';
-    }
-    window.addEventListener('resize', fitCanvas);
+    // The canvas fills the window by its style sheet alone (#unity-canvas in the fixed #unity-container). Sizes copied from innerWidth /
+    // innerHeight are not safe on iPhone: Safari can give the zoomed size there, and the old one right after a rotation (2026-12-24).
 
     // A phone may drop a hidden tab's memory and reload it on return (owner 2026-12-16): the game saves the drive now
     // (GameController.Resume.cs). pagehide / visibilitychange only, never unload, so the back/forward cache may keep the page.
     function saveDrive() { if (unityInstance) try { unityInstance.SendMessage('Map', 'OnMapEvent', '{"ev":"hide"}'); } catch (e) {} }
     document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'hidden') saveDrive(); });
     window.addEventListener('pagehide', saveDrive);
-    window.addEventListener('orientationchange', fitCanvas);
 
     // ---- Full screen on phones (owner 2026-12-13) ----------------------------------------------
     // A page may only go full screen inside a tap, and Unity sees a tap a frame too late, so a capture listener goes full
@@ -682,7 +704,6 @@
         if (ld && ld.classList.contains('hidden')) { clearInterval(wait); showHint(); }
       }, 1000);
     })();
-    fitCanvas();
 
     // Graphics API (owner 2026-12-10: a 2015 MacBook Pro hung on the loading screen). Unity's loader takes WebGPU whenever
     // the browser offers it; on Macs with an Intel or AMD GPU (pre-2020) Chrome's WebGPU is where such starts stall, so they
