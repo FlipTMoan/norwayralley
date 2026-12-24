@@ -78,6 +78,17 @@
       }
       var s = viewLine(); if (s !== viewSeen) { viewSeen = s; add('VIEW', s); }
     }
+    // The game's memory in MB: its size, and what is used of it (Core/WebHeap.cs tells, once a second). How often it grew and how long that took:
+    // where the browser copies the whole memory for it (iPhone), each time is a standstill and needs the memory twice.
+    var grows = 0, growMs = 0, growMax = 0;
+    function heapMB() { var size = mem && mem.buffer ? Math.round(mem.buffer.byteLength / 1048576) : 0; return { size: size, used: Math.min(size, window.rallyHeapUsed || size) }; }
+    function heapText() { var h = heapMB(); return h.size ? h.used + ' MB' + (h.used < h.size ? ' of ' + h.size : '') + (grows ? ', grew ' + grows + '× in ' + (growMs / 1000).toFixed(1) + ' s (longest ' + (growMax / 1000).toFixed(2) + ' s)' : '') : '–'; }
+    function watchMemory(m) {
+      if (mem === m) return;
+      mem = m;
+      var grow = m.grow;
+      try { m.grow = function (pages) { var t = performance.now(); try { return grow.call(m, pages); } finally { t = performance.now() - t; grows++; growMs += t; growMax = Math.max(growMax, t); } }; } catch (e) {}
+    }
     var prev = null;
     try { prev = JSON.parse(localStorage.getItem('rally.diag') || 'null'); } catch (e) {}
     function sec(t) { return ((t - t0) / 1000).toFixed(1); }
@@ -114,7 +125,7 @@
       dirty = true;
     }
     function save() {
-      try { localStorage.setItem('rally.diag', JSON.stringify({ at: new Date(t0).toISOString(), step: step, stepS: sec(stepAt), lastS: sec(Date.now()), done: over(), mem: mem && mem.buffer ? Math.round(mem.buffer.byteLength / 1048576) : null, steps: keys.slice(-120), lines: lines.slice(-30) })); } catch (e) {}
+      try { localStorage.setItem('rally.diag', JSON.stringify({ at: new Date(t0).toISOString(), step: step, stepS: sec(stepAt), lastS: sec(Date.now()), done: over(), mem: heapMB().used || null, steps: keys.slice(-120), lines: lines.slice(-30) })); } catch (e) {}
     }
     var D = window.rallyDiag = {
       // A game step (dom.jslib RallyLoaderText) opens the start again: the stage load after START ENGINE (owner 2026-12-19) counts
@@ -163,7 +174,7 @@
     if (W) {
       var OrigMem = W.Memory;
       try {
-        W.Memory = function (d) { var m = new OrigMem(d); mem = m; add('·', 'wasm memory created ' + (d && d.initial ? Math.round(d.initial * 64 / 1024) + ' MB' : '') + (d && d.maximum ? ', max ' + Math.round(d.maximum * 64 / 1024) + ' MB' : '')); return m; };
+        W.Memory = function (d) { var m = new OrigMem(d); watchMemory(m); add('·', 'wasm memory created ' + (d && d.initial ? Math.round(d.initial * 64 / 1024) + ' MB' : '') + (d && d.maximum ? ', max ' + Math.round(d.maximum * 64 / 1024) + ' MB' : '')); return m; };
         W.Memory.prototype = OrigMem.prototype;
       } catch (e) {}
       ['instantiate', 'instantiateStreaming', 'compile', 'compileStreaming'].forEach(function (k) {
@@ -172,7 +183,7 @@
           var t = Date.now(); D.step('wasm ' + k);
           return f.apply(W, arguments).then(function (r) {
             add('·', 'wasm ' + k + ' done in ' + ((Date.now() - t) / 1000).toFixed(1) + ' s');
-            var ex = r && (r.instance || r).exports; if (ex) for (var n in ex) if (ex[n] instanceof OrigMem) mem = ex[n];
+            var ex = r && (r.instance || r).exports; if (ex) for (var n in ex) if (ex[n] instanceof OrigMem) { watchMemory(ex[n]); add('MEM', 'game heap ' + heapText()); }
             save(); return r;
           }, function (err) { add('ERROR', 'wasm ' + k + ' failed: ' + err); save(); throw err; });
         };
@@ -243,7 +254,7 @@
       if (unfinished) { var p = el.querySelector('.prev'); p.style.maxHeight = '30%'; p.textContent = 'LAST START STOPPED AT: ' + prev.step + ' (' + prev.lastS + ' s' + (prev.mem ? ', heap ' + prev.mem + ' MB' : '') + ')\n' + (prev.steps || prev.lines || []).slice(-25).join('\n'); }
       el.querySelector('.x').onclick = function () { D.show(false); };
       el.querySelector('.copy').onclick = function () {
-        var text = 'Grand Tour Norway start diagnostics · build ' + (window.rallyBuild || 'unstamped') + '\npage start ' + new Date(t0).toISOString() + ' · copied ' + new Date().toISOString() + ' (' + sec(Date.now()) + ' s after the start)\nNOW: ' + step + ' (for ' + ((Date.now() - stepAt) / 1000).toFixed(1) + ' s)\nVIEW: ' + viewLine() + '\nLONGEST STALL: ' + (stallMax ? (stallMax / 1000).toFixed(1) + ' s, at ' + sec(stallAt) + ' s' : 'none over 1.5 s') + '\n' + keys.join('\n') + '\n\nWARNINGS AND ERRORS (' + nWarn + ' / ' + nErr + '):\n' + issues.join('\n') + '\n\nLAST LOG LINES:\n' + lines.slice(-60).join('\n') + (unfinished ? '\n\nPREVIOUS START:\n' + prev.step + '\n' + (prev.steps || []).concat(prev.lines || []).join('\n') : '');
+        var text = 'Grand Tour Norway start diagnostics · build ' + (window.rallyBuild || 'unstamped') + '\npage start ' + new Date(t0).toISOString() + ' · copied ' + new Date().toISOString() + ' (' + sec(Date.now()) + ' s after the start)\nNOW: ' + step + ' (for ' + ((Date.now() - stepAt) / 1000).toFixed(1) + ' s)\nVIEW: ' + viewLine() + '\nGAME MEMORY: ' + heapText() + '\nLONGEST STALL: ' + (stallMax ? (stallMax / 1000).toFixed(1) + ' s, at ' + sec(stallAt) + ' s' : 'none over 1.5 s') + '\n' + keys.join('\n') + '\n\nWARNINGS AND ERRORS (' + nWarn + ' / ' + nErr + '):\n' + issues.join('\n') + '\n\nLAST LOG LINES:\n' + lines.slice(-60).join('\n') + (unfinished ? '\n\nPREVIOUS START:\n' + prev.step + '\n' + (prev.steps || []).concat(prev.lines || []).join('\n') : '');
         var b = this; function ok() { b.textContent = 'COPIED'; setTimeout(function () { b.textContent = 'COPY'; }, 1500); }
         function old() { var ta = document.createElement('textarea'); ta.value = text; document.body.appendChild(ta); ta.select(); try { document.execCommand('copy'); ok(); } catch (e) {} ta.remove(); }
         if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(ok, old); else old();
@@ -263,10 +274,10 @@
       var heapLogged = 0;
       setInterval(function () {
         watch();
-        var heapMb = mem && mem.buffer ? Math.round(mem.buffer.byteLength / 1048576) : 0;
+        var heapMb = heapMB().used;
         // Memory (owner 2026-12-20: "Log should show memory usage"): a line each time the game's heap grows, with the JS heap where told.
-        if (heapMb && heapMb !== heapLogged) { add('MEM', 'game heap ' + heapMb + ' MB' + (heapLogged ? ' (was ' + heapLogged + ' MB)' : '') + jsHeap()); heapLogged = heapMb; }
-        var heap = heapMb ? heapMb + ' MB' + jsHeap() : '–';
+        if (heapMb && Math.abs(heapMb - heapLogged) >= 16) { add('MEM', 'game heap ' + heapText() + (heapLogged ? ' (was ' + heapLogged + ' MB)' : '') + jsHeap()); heapLogged = heapMb; }
+        var heap = (heapMb ? heapMb + ' MB' : '–') + jsHeap();
         now.textContent = (done ? 'READY' : 'NOW: ' + step) + ' · ' + ((Date.now() - stepAt) / 1000).toFixed(0) + ' s · heap ' + heap + ' · other requests ' + other + (nWarn ? ' · ' + nWarn + ' warn' : '') + (nErr ? ' · ' + nErr + ' ERR' : '');
         if (dirty) { dirty = false; var atEnd = log.scrollTop + log.clientHeight >= log.scrollHeight - 8; log.textContent = shown().join('\n'); if (atEnd) log.scrollTop = log.scrollHeight; }
         var ld = document.getElementById('loading');

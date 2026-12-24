@@ -189,6 +189,15 @@ namespace Rally.Gameplay
             return total;
         }
 
+        /// <summary>A mesh's vertex and index bytes (its copy in the wasm heap while it is readable).</summary>
+        static long Bytes(Mesh m)
+        {
+            long n = 0;
+            for (int s = 0; s < m.vertexBufferCount; s++) n += (long)m.vertexCount * m.GetVertexBufferStride(s);
+            for (int s = 0; s < m.subMeshCount; s++) n += (long)m.GetIndexCount(s) * (m.indexFormat == UnityEngine.Rendering.IndexFormat.UInt32 ? 4 : 2);
+            return n;
+        }
+
         void MemLogTick()
         {
             if (!memLog || Time.unscaledTime < nextMemLog) return;
@@ -199,7 +208,7 @@ namespace Rally.Gameplay
             {
                 nextMemLog = Time.unscaledTime + 2f;
                 var secs = FrameProbe.Allocated.OrderByDescending(kv => kv.Value).Take(10).Select(kv => $"{kv.Key}:{kv.Value >> 20}MB");
-                RallyLog.Info($"mem2: t {Time.unscaledTime:0} mono {Profiler.GetMonoUsedSizeLong() >> 20}/{Profiler.GetMonoHeapSizeLong() >> 20} MB wasm {BrowserDom.HeapBytes() / 1048576:0} MB | {string.Join(" ", secs)}");
+                RallyLog.Info($"mem2: t {Time.unscaledTime:0} native {Profiler.GetTotalAllocatedMemoryLong() >> 20}/{Profiler.GetTotalReservedMemoryLong() >> 20} top {WebHeap.UsedMB} mono {Profiler.GetMonoUsedSizeLong() >> 20}/{Profiler.GetMonoHeapSizeLong() >> 20} MB wasm {BrowserDom.HeapBytes() / 1048576:0} MB gc {System.GC.CollectionCount(0)} | {string.Join(" ", secs)}");
                 FrameProbe.Allocated.Clear();
                 return;
             }
@@ -212,6 +221,16 @@ namespace Rally.Gameplay
             if (++memTicks == 12 && (BrowserDom.UrlParams().Contains("memlog=census") || BrowserDom.UrlParams().Contains("memlog=roads"))) { try { Census(); } catch (System.Exception e) { RallyLog.Warn("mem: census failed: " + e.Message); } }
             var texTop = Resources.FindObjectsOfTypeAll<Texture>().Select(t => (t.name, b: Profiler.GetRuntimeMemorySizeLong(t))).OrderByDescending(t => t.b).Take(8).Select(t => $"{t.name}:{t.b >> 20}MB");
             var meshTop = meshes.GroupBy(m => System.Text.RegularExpressions.Regex.Replace(m.name ?? "", @"[\d\-_ ,()]+$", "")).Select(g => (g.Key, b: g.Sum(m => Profiler.GetRuntimeMemorySizeLong(m)))).OrderByDescending(t => t.b).Take(8).Select(t => $"{t.Key}:{t.b >> 20}MB");
+            if (memTicks % 3 == 0)
+            {
+                string Top(System.Collections.Generic.IEnumerable<(string, long)> x) => string.Join(" ", x.OrderByDescending(t => t.Item2).Take(14).Select(t => $"{t.Item1}:{t.Item2 / 1048576.0:0.0}"));
+                var rm = meshes.Where(m => m.isReadable).Select(m => (System.Text.RegularExpressions.Regex.Replace(m.name ?? "", @"[\d\-_ ,()]+$", ""), b: Bytes(m)));
+                var rt = Resources.FindObjectsOfTypeAll<Texture2D>().Where(t => t.isReadable).Select(t => (t.name, (long)t.width * t.height * 4));
+                RallyLog.Info($"mem: readable meshes {rm.Sum(t => t.b) >> 20} MB: {Top(rm.GroupBy(t => t.Item1).Select(g => (g.Key + "x" + g.Count(), g.Sum(t => t.b))))} | readable textures {rt.Sum(t => t.Item2) >> 20} MB: {Top(rt)} | clips {Resources.FindObjectsOfTypeAll<AudioClip>().Sum(c => (long)c.samples * c.channels * 4) >> 20} MB as PCM | gc {System.GC.CollectionCount(0)} top {WebHeap.UsedMB} MB");
+            }
+            if (memTicks % 6 == 1) RallyLog.Info("mem: native by type " + string.Join(" ", Resources.FindObjectsOfTypeAll<Object>().GroupBy(o => o.GetType().Name)
+                .Select(g => (g.Key, n: g.Count(), b: g.Sum(o => Profiler.GetRuntimeMemorySizeLong(o)))).OrderByDescending(t => t.b).Take(16).Select(t => $"{t.Key}x{t.n}:{t.b / 1048576.0:0.0}"))
+                + " | shaders " + string.Join(" ", Resources.FindObjectsOfTypeAll<Shader>().Select(o => (o.name, b: Profiler.GetRuntimeMemorySizeLong(o))).OrderByDescending(t => t.b).Take(12).Select(t => $"{t.name}:{t.b / 1048576.0:0.0}")));
             if (memTicks % 6 == 0) RallyLog.Info("mem: sizes tex " + string.Join(" ", texTop) + " | mesh " + string.Join(" ", meshTop));
             RallyLog.Info($"mem: t {Time.unscaledTime:0} native {Profiler.GetTotalAllocatedMemoryLong() >> 20} MB reserved {Profiler.GetTotalReservedMemoryLong() >> 20} MB mono {Profiler.GetMonoUsedSizeLong() >> 20}/{Profiler.GetMonoHeapSizeLong() >> 20} MB gc {System.GC.GetTotalMemory(false) >> 20} MB wasm {BrowserDom.HeapBytes() / 1048576:0} MB"
                 + $" | meshes {meshes.Length} ({verts / 1000}k verts) tex {Resources.FindObjectsOfTypeAll<Texture>().Length} mat {Resources.FindObjectsOfTypeAll<Material>().Length} go {Resources.FindObjectsOfTypeAll<GameObject>().Length}"
