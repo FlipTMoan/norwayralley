@@ -20,7 +20,7 @@ namespace Rally.Vehicle
         float target, push, lost;
         float pressed, released = float.PositiveInfinity;   // s since the button went down / came up
         int taps;
-        bool wasDown;
+        bool wasDown, armed;   // armed: the key was pressed with a foot on the gas
 
         public bool On { get; private set; }
         /// <summary>The speed held (km/h), 0 when none.</summary>
@@ -36,7 +36,7 @@ namespace Rally.Vehicle
             if (!down && wasDown)
             {
                 ask = taps == 1;
-                taps = ask ? 2 : pressed <= TapS && taps == 0 ? 1 : 2;   // 2: spent, until a pause
+                taps = ask ? 2 : pressed > TapS ? 0 : taps == 0 ? 1 : 2;   // 2: spent, until a pause; a long press before the two taps does not count
                 released = 0f;
             }
             if (down) pressed += dt; else released += dt;
@@ -46,13 +46,17 @@ namespace Rally.Vehicle
 
         /// <summary>
         /// One frame, on the player's own input: <paramref name="ask"/> starts to hold the present speed (or, from a key, ends it when it is on), any pedal of the player's
-        /// ends it, and while it is on the gas is set (a little brake downhill). <paramref name="key"/>: asked by a key or stick, which toggles.
+        /// ends it, and while it is on the gas is set (a little brake downhill). <paramref name="key"/>: asked by a key or stick, which toggles; pressed with the gas down it holds the
+        /// speed the car has when the gas is let up, as in a real car.
         /// </summary>
         public CarInput Apply(in CarState s, CarInput input, bool ask, bool key, float dt)
         {
+            if (ask && key && !On && input.Throttle > 0.1f) armed = !armed;
+            if (input.Brake > 0.1f || input.Handbrake || input.Frozen) armed = false;
+            if (armed && input.Throttle <= 0.1f) { armed = false; ask = true; key = false; }
             bool pedal = input.Throttle > 0.1f || input.Brake > 0.1f || input.Handbrake;
             if (On && (pedal || ask && key || s.Gear == CarSim.Reverse || !s.OnRoad && s.Grounded || input.Frozen)) { Off(); if (key) return input; }
-            if (ask && !On && !input.Handbrake && input.Brake <= 0.1f && s.VF >= MinSpeed) { On = true; target = s.VF; push = 0.15f; lost = 0f; }
+            if (ask && !On && input.Throttle <= 0.1f && !input.Handbrake && input.Brake <= 0.1f && s.VF >= MinSpeed) { On = true; target = s.VF; push = 0.15f; lost = 0f; }
             if (!On) return input;
             float miss = target - s.VF;
             lost = s.VF < target * LostShare ? lost + dt : 0f;

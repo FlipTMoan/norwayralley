@@ -28,6 +28,7 @@ namespace Rally.Tests.Edit.Vehicle
         {
             Assert.AreEqual(1, Asked((0.1f, 0.15f), (0.1f, 1f)), "tap tap");
             Assert.AreEqual(1, Asked((3f, 0.5f), (0.1f, 0.15f), (0.1f, 1f)), "after driving on");
+            Assert.AreEqual(1, Asked((3f, 0.1f), (0.1f, 0.1f), (0.1f, 1f)), "straight from driving on, without a pause");
             Assert.AreEqual(1, Asked((0.1f, 0.15f), (4f, 1f)), "tap, press on to the speed wanted, let go");
             Assert.AreEqual(0, Asked((0.1f, 1f)), "one tap");
             Assert.AreEqual(0, Asked((3f, 0.1f), (2f, 1f)), "a short lift in a bend");
@@ -65,6 +66,19 @@ namespace Rally.Tests.Edit.Vehicle
                     Assert.LessOrEqual(shifts, 5, $"{k}, slope {slope}: the box settles");
                     if (slope == 0f) Assert.Less(car.S.RoadRpm, car.Spec.Upshift * 0.85f, $"{k}: no howling in a low gear (gear {gear})");
                 }
+        }
+
+        [Test]
+        public void TheKeyWithTheGasDownHoldsTheSpeedWhenTheGasIsLetUp()
+        {
+            var car = At(CarKind.Porsche, 60f, 0f, out var h); h.Off();
+            var gas = new CarInput { Throttle = 1f };
+            Assert.AreEqual(1f, h.Apply(car.S, gas, true, true, Dt).Throttle); Assert.IsFalse(h.On, "the foot is still on the gas");
+            for (int i = 0; i < 60; i++) car.Update(Dt, h.Apply(car.S, gas, false, false, Dt));
+            float kmh = car.S.SpeedKmh; h.Apply(car.S, new CarInput(), false, false, Dt);
+            Assert.IsTrue(h.On); Assert.AreEqual(kmh, h.Kmh, 0.5f);
+            h.Off(); h.Apply(car.S, gas, true, true, Dt); h.Apply(car.S, new CarInput { Brake = 1f }, false, false, Dt); h.Apply(car.S, new CarInput(), false, false, Dt);
+            Assert.IsFalse(h.On, "the brake says no");
         }
 
         [Test]
