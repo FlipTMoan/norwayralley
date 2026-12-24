@@ -37,6 +37,7 @@ namespace Rally.Vehicle
         CarController car;
         AudioSource wind, gravel, skid, screech, sing, wade, oneShot;
         bool biting;   // TyreSqueal.Biting
+        float knock;   // seconds until the next knock of a rolling car may sound
         AudioClip thudClip, splashClip, wetClip;
         // New Year fireworks (Presentation/FireworksView through GameController): bangs, crackles, cake thumps and the climax rumble.
         AudioSource fwShot, fwRumble;
@@ -263,6 +264,10 @@ namespace Rally.Vehicle
             if (FireworkRumble > 0.01f && !fwRumble.isPlaying) fwRumble.Play();
             fwRumble.volume = Fade(fwRumble.volume, Mathf.Min(0.35f, FireworkRumble * 0.35f) * master, 0.6f, dt);
             if (FireworkRumble <= 0.01f && fwRumble.volume < 0.002f && fwRumble.isPlaying) fwRumble.Stop();
+
+            // Thrown over by a crash (CarTumble): every knock of a corner or the roof on the road.
+            knock -= dt;
+            if (s.Tumbling && s.LandingImpact > 0.15f && knock <= 0f) { oneShot.PlayOneShot(thudClip, (0.25f + 0.5f * s.LandingImpact) * master); knock = 0.12f; }
 
             if (s.Splash > 0f) oneShot.PlayOneShot(splashClip, (0.22f + 0.45f * s.Splash) * master);
         }

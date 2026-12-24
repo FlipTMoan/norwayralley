@@ -102,6 +102,14 @@ namespace Rally.Vehicle
         public float4 WheelY;
         public float ShadowOpacity;
 
+        // A hard crash's flight and roll (CarTumble): while Tumbling, VisualRotation is the body's real attitude and Pos its underside's middle.
+        public bool Tumbling;
+        /// <summary>The body's turn (rad/s, world axes).</summary>
+        public float3 Spin;
+        /// <summary>Seconds since it began, seconds it has lain still, how far it is set back up (0 not yet .. 1), and how high it may rise (m).</summary>
+        public float TumbleFor, TumbleStill, Righting, TumbleRoof;
+        public quaternion TumbleFrom;
+
         public Utm33 Utm => FloatingOrigin.ToUtm(Pos);
         public float SpeedKmh => Speed * 3.6f;
 

@@ -228,6 +228,7 @@ namespace Rally.Vehicle
             s.WaterDepth = 0f;
             s.SunkTime = 0f;
             s.WheelSlip = 0f;
+            s.Tumbling = false;
         }
 
         /// <summary>The ground height at <paramref name="xz"/> as seen from a car at <paramref name="level"/> (NaN: the ground's own answer).</summary>
@@ -448,6 +449,7 @@ namespace Rally.Vehicle
 
             if (input.Frozen)
             {
+                s.Tumbling = false;
                 s.Vel = float2.zero;
                 s.VF = 0f; s.VR = 0f; s.Speed = 0f;
                 s.YawVel = 0f; s.VerticalVel = 0f;
@@ -465,6 +467,12 @@ namespace Rally.Vehicle
 
             s.HandbrakeOn = input.Handbrake;
             s.Crash = 0f;
+            if (s.Tumbling)   // thrown over by a crash: the rigid box until it is back on its wheels
+            {
+                CarTumble.Step(ref s, spec, ground, walls, dt);
+                if (!s.Tumbling) UpdateVisual(ref s, spec, ground, dt);
+                return;
+            }
             int steps = math.clamp((int)math.ceil(dt / SubstepDt), 1, MaxSubsteps);
             float h = dt / steps;
             var surface = TyreGrip.Apply(SurfaceModel.For(s.SurfaceKind), s.SurfaceKind, input.Winter, input.Tyres);   // winter road and tyres

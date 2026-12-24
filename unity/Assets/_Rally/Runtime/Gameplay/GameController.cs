@@ -1812,6 +1812,7 @@ namespace Rally.Gameplay
             if (car != null) car.KeysOff = typing;
             if (Rig != null) Rig.KeysOff = typing;
             UpdateLastView(Time.deltaTime);   // GameController.LastView.cs: a picture of the drive for the next start screen
+            if (car != null) car.Headroom = world != null && world.CameraInTube ? 1.2f : 50f;   // a crash in a tunnel throws no car through its roof (CarTumble)
             if (audio != null) audio.InTunnel = world != null && world.CameraInTube;   // CarAudio: deeper and louder in tunnels (owner 2026-12-19)
             UpdateFireworks();       // GameController.Fireworks.cs: houses, device budget and rumble for the New Year fireworks
             UpdateMiniMap();

@@ -221,7 +221,14 @@ namespace Rally.Vehicle
         /// this one) with the mass the damage model gets; learner mode and the recovery shield take the push but no damage.
         /// </summary>
         public void ApplyCarHit(float2 deltaV, float3 normalWorld, float speedInto, float mass)
-            => CarHit(ref state, deltaV, normalWorld, speedInto, mass, Unhurt);
+        {
+            CarHit(ref state, deltaV, normalWorld, speedInto, mass, Unhurt);
+            // Hard enough, and it flies and rolls, in learner mode too (owner 2026-12-24); not just after a RECOVER.
+            if (Shield <= 0f && CarTumble.TryStart(ref state, Spec, normalWorld.xz, math.length(deltaV), speedInto, Headroom)) { guide.Disarm(); Hold.Off(); }
+        }
+
+        /// <summary>How high the car may be thrown (m): the room over it in a tunnel, set by the game.</summary>
+        [System.NonSerialized] public float Headroom = 50f;
 
         /// <summary><see cref="ApplyCarHit"/> on a bare state (EditMode tests); <paramref name="unhurt"/>: learner mode or the shield.</summary>
         public static void CarHit(ref CarState s, float2 deltaV, float3 normalWorld, float speedInto, float mass, bool unhurt)
@@ -291,11 +298,13 @@ namespace Rally.Vehicle
             // car's own height set, so on a bridge the deck answers and under it the river bed.
             var damageKept = state.Damage;
             LearnerCar guideBefore = default;
-            if (learner && !input.Frozen) input = LearnerInput(guide, ref state, Spec, input, Learner, dt, out guideBefore);
+            if (learner && !input.Frozen && !state.Tumbling) input = LearnerInput(guide, ref state, Spec, input, Learner, dt, out guideBefore);
             else if (!learner) guide.Disarm();
             lastInput = input;
+            bool tumbled = state.Tumbling;
             CarSim.Step(ref state, Spec, input, Ground, Route, ReadOnlySpan<WallBox>.Empty, dt);
-            if (learner && !input.Frozen && state.Resets == resetsBefore) LearnerKerb(guide, ref state, Spec, guideBefore, Learner, dt);
+            if (tumbled && !state.Tumbling) Shield = math.max(Shield, 1.5f);   // back on its wheels: a moment to get out of the way
+            if (learner && !input.Frozen && !tumbled && state.Resets == resetsBefore) LearnerKerb(guide, ref state, Spec, guideBefore, Learner, dt);
             // Colliders moved this frame (the tree pool, a FloatingOrigin rebase of the tile roots) reach PhysX queries only
             // at the next simulation step with autoSyncTransforms off: sync first, or the car tests stale positions.
             long solidsT0 = System.Diagnostics.Stopwatch.GetTimestamp();
