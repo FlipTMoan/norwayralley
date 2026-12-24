@@ -21,9 +21,13 @@ _Updated 2026-12-24 (Unity: great waterfalls, sharp cliffs, lookouts and VIEW; a
 - The list 50 SIGHTS now says "no special look yet" at 14 of the 50 (27 before).
 - `&nature=0` leaves all of it out.
 - Looked at beside photographs, summer day, in the editor's pictures: Låtefossen, Vøringsfossen, Preikestolen, Kjeragbolten, Trolltunga, Besseggen, Trollveggen, Trollstigen, Flydalsjuvet,
-  Ørnesvingen. In the web build (WebGL 2): Låtefossen from the road and its VIEW. **Not looked at**: the falls not named here up close, a phone, the sound by ear.
-- Known: the widths of the falls and the walks' shapes are by eye; Ørnesvingen's walk is cut short where it would touch the road; De syv søstre can hardly be seen from Ørnesvingen; the step bridge at Vøringsfossen was only
-  drawn outside the game. NEAR detail (phones) has the ground only about 1 km round the car: far falls stand on the coarse far ground there.
+  Ørnesvingen, Bergsbotn, Tungeneset, Saltstraumen; in hard frost Låtefossen only. In the web build (WebGL 2): Låtefossen from the road and its VIEW, started with the key. **Not looked at**: a phone,
+  WebGPU, the falls not named here up close, Snøhetta and Stalheim, the sound by ear.
+- Frame time standing by Låtefossen in the web build, with against without (this PC, other work running): phone settings three pairs, the same within 1 %; desktop six pairs, the graphics card
+  3 % more, the wall time too uneven to say (24 % less to 26 % more a pair). The sites' own work is 0.1 ms a frame at most. About 0.2 to 0.3 MB more to download.
+- Known: the widths of the falls and the walks' shapes are by eye; Ørnesvingen's walk is cut short where it would touch the road; De syv søstre can hardly be seen from Ørnesvingen; the
+  whirlpools of Saltstraumen are small; after a far VIEW the picture stays black until the ground under the car is back. NEAR detail (phones) has the ground only about 1 km round the car: far falls
+  stand on the coarse far ground there.
 - Tests: `NatureTests`.
 
 ## 2026-12-24 — Unity: a hard crash throws the car into the air and over
