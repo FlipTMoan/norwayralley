@@ -111,11 +111,12 @@ is let up); traffic costs a phone about 11 MB; HOLD by X and by two taps; northe
   every other large road bridge of the same kinds. A bridge was a flat slab on piers; now 359 decks have the structure Statens vegvesen registers for them (NVDB: kind, main span, width):
   suspension bridges (Hardangerbrua, Askøybrua, Hålogalandsbrua, Lysefjordbrua ...), cable-stayed ones (Skarnsundbrua, Helgelandsbrua ...), girders that are deeper
   over the piers (Tromsøbrua, Saltstraumen, Stolmabrua, Storseisundbrua ...), arches (Svinesund new and old, Fredrikstad, Skodjebrua ...), trusses, and Gamle Bybro with its red gates.
-- **The road on them has its surveyed height.** Tromsøbrua lay flat a few metres over the sound; it now rises to 40 m. Storseisundbrua on Atlanterhavsvegen climbs, bends and drops. The bridge ends stay where they were.
+- **The road on them has its surveyed height.** Tromsøbrua lay flat a few metres over the sound; it now rises to 40 m. Storseisundbrua on Atlanterhavsvegen climbs, bends and drops. Most bridge ends stay where they were; on some short bridges, and where two carriageways share one structure, the ends move to the surveyed height or towards it.
 - They show from 9 km, with red lights on the high towers after dark. Towers and piers are solid, stand beside the road, and off the roads, railways and houses below.
 - A deck mapped in several pieces no longer stands on a wall in the fjord where two pieces meet (Hardangerbrua, 222 m from its north end).
 - **Not exact:** tower heights are from sources for Hardangerbrua, Askøybrua, Skarnsundbrua, Helgelandsbrua and Grenlandsbrua; elsewhere a rule by the span. Where the main span stands along the bridge is worked out
   from the water and the road's crest, not surveyed. Whether a truss stands beside or under the road is read from the type number. About 45 short bridges have too few surveyed heights: their road is as before.
+- **Not checked yet:** driving over them in the browser, the frame time, phones, winter, and the red lights lit.
 
 ## 2026-12-24 — Unity: much less memory at the start, and no long standstills (phones)
 
