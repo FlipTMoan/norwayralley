@@ -54,7 +54,7 @@ namespace Rally.Tests.Edit
             var tube = Tube(100, s => new double2(s, 0), s => -3); DryTubes.Join(tube, runs);
             Assert.AreEqual(1, runs.Count, "a straight, level tube is one run");
             Assert.IsTrue(DryTubes.Inside(runs[0], O + new double2(50, 0), Water.SeaLevel));
-            Assert.IsFalse(DryTubes.Inside(runs[0], O + new double2(50, 9), Water.SeaLevel), "beside it");
+            Assert.IsFalse(DryTubes.Inside(runs[0], O + new double2(50, 12), Water.SeaLevel), "beside it");
             Assert.IsFalse(DryTubes.Inside(runs[0], O + new double2(-4, 0), Water.SeaLevel), "in front of it");
             Assert.IsFalse(DryTubes.Wet(new TunnelPiece { A = O, B = O + new double2(5, 0), Ya = -40, Yb = -40, Half = 3.5f }, Water.SeaLevel), "the fjord over a deep tube is not in it");
         }

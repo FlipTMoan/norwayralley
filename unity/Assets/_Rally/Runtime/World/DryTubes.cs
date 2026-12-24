@@ -19,10 +19,12 @@ namespace Rally.World
         public const double Radius = 500;
         /// <summary>A water surface this near under a tube's floor or over its crown counts as in it (m: the swell, a lake against the DTM).</summary>
         public const float Margin = 1f;
+        /// <summary>A run is this much wider and higher than the tube inside (m): its wall, and what a tube that changes width differs from its piece; only rock is there.</summary>
+        const float Rock = RoadConstants.TunnelWallThick + 1f;
         /// <summary>Pieces are one run while every joint lies within this of its straight line (m, sideways and up).</summary>
         const float RunSide = 0.4f, RunUp = 0.2f;
 
-        /// <summary>A straight run of tube: its ends, the floor (road surface) at both, the half width to the outside of the walls, the height to the top of the roof.</summary>
+        /// <summary>A straight run of tube: its ends, the floor (road surface) at both, the half width and the height into the rock.</summary>
         public struct Run { public double2 A, B; public float Ya, Yb, Half, Top; }
 
         static readonly int CountId = Shader.PropertyToID("_DryTubeCount"), AId = Shader.PropertyToID("_DryTubeA"), BId = Shader.PropertyToID("_DryTubeB"), BoxId = Shader.PropertyToID("_DryTubeBox");
@@ -55,7 +57,7 @@ namespace Rally.World
                     while (k >= 0 && !used[k])
                     {
                         var p = pieces[k]; used[k] = true; mids.Clear();
-                        var run = new Run { A = p.A, B = p.B, Ya = p.Ya, Yb = p.Yb, Half = RoadConstants.TunnelHalf(p.Half, p.Tube) + RoadConstants.TunnelWallThick, Top = RoadConstants.TunnelCrown(p.Half, p.Tube) + RoadConstants.TunnelRoofThick(p.Tube) };
+                        var run = new Run { A = p.A, B = p.B, Ya = p.Ya, Yb = p.Yb, Half = RoadConstants.TunnelHalf(p.Half, p.Tube) + Rock, Top = RoadConstants.TunnelCrown(p.Half, p.Tube) + Rock };
                         int next = -1;
                         while (from.TryGetValue(run.B, out next) && !used[next])
                         {
@@ -63,8 +65,8 @@ namespace Rally.World
                             if (math.abs(q.Ya - run.Yb) > 0.05f || !Straight(run, q, mids)) break;
                             mids.Add(new double3(run.B, run.Yb));
                             run.B = q.B; run.Yb = q.Yb; used[next] = true;
-                            run.Half = math.max(run.Half, RoadConstants.TunnelHalf(q.Half, q.Tube) + RoadConstants.TunnelWallThick);
-                            run.Top = math.max(run.Top, RoadConstants.TunnelCrown(q.Half, q.Tube) + RoadConstants.TunnelRoofThick(q.Tube));
+                            run.Half = math.max(run.Half, RoadConstants.TunnelHalf(q.Half, q.Tube) + Rock);
+                            run.Top = math.max(run.Top, RoadConstants.TunnelCrown(q.Half, q.Tube) + Rock);
                             next = -1;
                         }
                         output.Add(run);

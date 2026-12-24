@@ -72,7 +72,9 @@ namespace Rally.Editor
                         float floor = (float)math.lerp(pc.Heights[i], pc.Heights[i + 1], u) + RoadConstants.RoadLift;
                         lo = math.min(lo, floor);
                         var p = new Utm33(q.x, q.y);
-                        bool In(float y) => y > floor && y < floor + crown;
+                        // The tube is drawn as wide as the road is there, not as the piece's widest.
+                        float roof = world.Roads.Nearest(p, 16, RoadLayer.Tunnel, out var hit) && hit.Id == pc.Way ? RoadConstants.TunnelCrown(hit.Half, hit.Tube) : crown;
+                        bool In(float y) => y > floor && y < floor + roof;
                         void Count(float y, bool salt)
                         {
                             if (!In(y)) return;
@@ -80,7 +82,7 @@ namespace Rally.Editor
                             if (wsea + wfresh <= seg / k + 1e-6) at = q;
                             if (cleared(p, y)) return;
                             left += seg / k;
-                            sb.Append(FormattableString.Invariant($"  not cleared {LL(q)} way {pc.Way} water {y:0.00} floor {floor:0.00} crown {crown:0.0}\n"));
+                            sb.Append(FormattableString.Invariant($"  not cleared {LL(q)} way {pc.Way} water {y:0.00} floor {floor:0.00} crown {roof:0.0}\n"));
                         }
                         Count(Water.SeaLevel, true);
                         float top = float.NaN;

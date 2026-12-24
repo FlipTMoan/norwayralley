@@ -642,7 +642,7 @@ A way takes the run within 8 m and 30° beside most of it; walkers' tunnels (GS-
 - **No water inside** (2026-12-24, owner: "fix the tunnels in oslo , some are flooded w water"): the sea is one plane at 0.45 m under the camera, lakes are flat
   polygons, so a tube that dives under that level had it standing across the road (2.5 km of Operatunnelen and Bjørvikatunnelen; the car was dry, `TileWorld.WaterAt`).
   With the terrain holes `World/DryTubes` joins the 5 m pieces within 500 m that a water level can cut (the sea's first, then natural ground between floor and roof)
-  to straight runs and sends the 48 nearest as `_DryTubeA/_DryTubeB`; `Water.shader DryTubeClip` discards water inside them (only pixels in their bounding box run the
+  to straight runs and sends the 48 nearest (1 m into the rock) as `_DryTubeA/_DryTubeB`; `Water.shader DryTubeClip` discards water inside them (only pixels in their bounding box run the
   loop). Survey: `-previewTunnels`, `wettubes.txt` ("not cleared" must be 0 m).
 - **Terrain holes:** the clipmap is one height per point, so it runs down across a portal. `TileWorld.UpdateTunnelHoles`
   sends up to 48 tube pieces near the camera (where the rock over them is less than a cell's height above the crown, plus
