@@ -218,7 +218,6 @@ namespace Rally.Gameplay
             LoadSettings();
             ShowCar();
             InitRoutes();
-            LoadTouristRoutes();
             var mapGo = new GameObject("Map");                     // the name the template's SendMessage targets
             mapGo.AddComponent<MapEvents>().Handler = OnMapEvent;
             flow.PhaseChanged += p => Hud?.ShowStartScreen(p == Phase.Intro || p == Phase.Loading);
@@ -1815,6 +1814,7 @@ namespace Rally.Gameplay
             if (audio != null) audio.InTunnel = world != null && world.CameraInTube;   // CarAudio: deeper and louder in tunnels (owner 2026-12-19)
             UpdateFireworks();       // GameController.Fireworks.cs: houses, device budget and rumble for the New Year fireworks
             UpdateMiniMap();
+            UpdateSightStamps();     // GameController.SightStamps.cs: 50 SIGHTS, a stamp for one within sight
             UpdateMapCars();         // GameController.MapCars.cs: the car icons on CHOOSE ROUTE while it is open
             if (flow.Phase == Phase.Intro || flow.Phase == Phase.Loading) { UpdateTimeMenu(); UpdateStartTitle(); }
             UpdateRoomSky();         // GameController.RoomSky.cs: one time and weather for everyone in a room
@@ -2841,6 +2841,15 @@ namespace Rally.Gameplay
                         break;
                     }
                     case "tourist": CloseMap(); DriveTouristRoute(e.Str("id"), e.Get("reverse") is true); break;
+                    case "sight":   // DRIVE THERE on one of the 50 sights: a spot (drive= and at=) on the road to it
+                    {
+                        string query = e.Str("query");
+                        if (ShareLinks.ParseState(query).At is not ShareLinks.Spot at) break;
+                        pickedName = "to " + e.Str("name"); pickedAt = at.Pos;
+                        CloseMap();
+                        await LoadStage(query);
+                        break;
+                    }
                     case "friend": await FriendRouteAction(e.Str("action"), e.Str("id"), e.Get("reverse") is true); break;   // GameController.RouteShare.cs
                     case "swap": (pinRoads[0], pinRoads[1]) = (pinRoads[1], pinRoads[0]); break;   // ⇄ swapped START and FINISH
                     case "close": mapOpen = false; break;

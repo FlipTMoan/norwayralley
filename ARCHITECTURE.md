@@ -1293,8 +1293,8 @@ do not reach the game; Esc closes the list, then the map.
 
 Every way to pick a stage is on one screen, in both games. Unity: the web template's overlay (`#map-overlay`,
 `window.rallyMap`) holds the Leaflet map with the START / FINISH place search and its buttons, and a side column (under
-the map below 760 px, the overlay then scrolls) with one route list (`#map-list`, since 2026-12-11): MY ROUTES first, then
-the NATIONAL TOURIST ROUTES, as group rows of one table with one SEARCH box (name or direction).
+the map below 760 px, the overlay then scrolls) with three lists under tabs (`#map-tabs`, `showTab`, since 2026-12-24): MY ROUTES with
+FRIENDS' ROUTES, the NATIONAL TOURIST ROUTES and the 50 SIGHTS, with one SEARCH box.
 The UI Toolkit start screen only has the CHOOSE ROUTE button (`mapBtn`); the HUD's MAP button opens the same screen.
 JS: `#mapPicker` (map.js) has the START / FINISH place search above the map (`places.js`, Kartverket stedsnavn, the
 same ranking as the Unity template) and the tourist list beside it; the start screen's `#routeBtn` and the minimap open
@@ -1310,19 +1310,27 @@ event (`{ev:'route', action:'drive', id, reverse}`, `{ev:'tourist', id, reverse}
 `ShareLinks.Osrm(a, b, profile, reverse)` turns that into the ordinary `?route=osrm:` link with the ends swapped, so the
 start pose, finish gate, checkpoints, pace notes, seeding, the address bar and a room's `RoomRoute` query all follow from
 the link with no new field. `StageLine` asks `SavedRouteList.FindEitherWay`: a route saved the other way drives its stored
-line reversed (offline too). Tourist rows carry their ends (`a`, `b`); the template names them with the nearest settlement
-from Kartverket stedsnavn `/punkt` and draws arrowheads (`arrowLine` / `placeArrows`: rotated SVG divIcons every 90 screen
-px, re-placed on `moveend`) along the stage line and along the tourist line's parts chained from the start end (`drivenParts`).
+line reversed (offline too). Own routes not named "A → B" get the nearest settlement of each end
+from Kartverket stedsnavn `/punkt` (tourist stages carry their names); the template draws arrowheads (`arrowLine` / `placeArrows`: rotated SVG divIcons every 90 screen
+px, re-placed on `moveend`) along the stage line and the selected route.
 
-One route list (2026-12-11, Unity): the rows of both kinds are built by one `row(kind, r)` in the template, keyed
-`mine:<id>` / `tourist:<id>` for the ⇄ state and the selection. Every row has its name, its direction ("A → B": an own
+The rows (Unity) of every kind are built by one `row(kind, r)` in the template, keyed
+`mine:<id>` / `friend:<id>` / `tourist:<id>` / `sight:<id>` for the ⇄ state and the selection. Every row has its name, its direction ("A → B": an own
 route named that way by its name, else the nearest settlements of its ends), its info, ⇄ and DRIVE; own rows add RENAME
-and DELETE. A click on any row selects it and draws its line (`drawSel`, the same `arrowLine` / `drivenParts`, plus a
+and DELETE. A click on any row selects it and draws its line (`drawSel`, the same `arrowLine`, plus a
 yellow start and red finish dot), fit to view. Own rows carry their ends (`GameController.RouteRow`: id, name, info, a, b);
 their line is not in the rows (it can be thousands of points and the rows are resent on every download progress) but is
 asked for on the first click with `{ev:'route', action:'line', id}`: `ShowSavedLine` reads the cached polyline
 (`SavedLine`) and answers through `BrowserDom.MapRouteLine(id, json)` → `rallyMap.setRouteLine`; `[]` (the cache lost it)
 leaves the dashed straight line drawn between the ends while it waited.
+
+Tourist routes and sights (2026-12-24): both lists are files beside the page, so neither the data bundle nor NVDB nor a router is
+asked to show them. `bake/make_tourist_routes.py` cuts each NVDB 777 route into stages between its ferries and asks OSRM once through a
+point every 5 km of it; `tourist/routes.json` feeds the page, `Resources/TouristRoutes.txt` C# (`TouristStages`: id → name and ends), and
+`tourist/<id>.txt` holds a stage's line both ways. A tourist stage is still an ordinary `?route=osrm:` link: `StageLine` recognises its
+ends (`TouristStages.Between`) and reads the file (`TouristLine`) before it would ask the router. `sights.json` holds the 50 sights; DRIVE
+THERE sends `{ev:'sight', name, query}` with a `?drive=…&at=…` link. While driving `UpdateSightStamps` compares the car with each sight's
+`see` point once a second (`SightStamps`) and writes localStorage `rally.sights`, which the page reads when it draws the list and pins.
 
 The car on the route screen (2026-12-17): `GameController.OpenMap` puts `cars` into the open options while a stage or drive
 runs (`GameController.MapCars.cs`: the car's in-game position and heading from `car.State`, friends from
@@ -1336,13 +1344,17 @@ flowchart LR
   BTN[start screen CHOOSE ROUTE<br/>HUD MAP / JS minimap] --> OV
   subgraph OV[route screen]
     MAP[map + place search<br/>GENERATE / FREE DRIVE / SAVE]
-    subgraph LIST[one route list right of the map: SEARCH, row click draws the line]
+    subgraph LIST[lists right of the map under tabs: SEARCH, row click draws the line]
       MY[MY ROUTES rows<br/>⇄ / DRIVE / RENAME / DELETE]
-      TR[NATIONAL TOURIST ROUTES rows<br/>⇄ / DRIVE]
+      TR[NATIONAL TOURIST ROUTES rows<br/>⇄ / which stage / DRIVE]
+      SI[50 SIGHTS rows and pins<br/>DRIVE THERE]
     end
   end
   SR[SavedRouteList<br/>ShowRoutes → RouteRow] -->|MapSetRoutes → rallyMap.setRoutes| MY
-  NV[NVDB 777<br/>LoadTouristRoutes / tourist.js] -->|MapSetTourist → rallyMap.setTourist<br/>JS: mapPicker.setTouristRoutes| TR
+  NV[NVDB 777 + OSRM, once<br/>bake/make_tourist_routes.py] -->|tourist/routes.json<br/>JS: tourist.js → setTouristRoutes| TR
+  SJ[sights.json] --> SI
+  ST2[SightStamps<br/>localStorage rally.sights] --> SI
+  SI -->|ev sight → drive= and at=| FD[free drive before the sight]
   TR -->|ev tourist, reverse? → DriveTouristRoute<br/>JS: onTourist| ST[OSRM stage, screen closes<br/>reverse = link ends swapped]
   MY -->|ev route, action drive, reverse?| ST
   MY -->|ev route, action line| SL[ShowSavedLine<br/>cached polyline]

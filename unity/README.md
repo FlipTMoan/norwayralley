@@ -587,7 +587,7 @@ unity/
   Assets/_Rally/Plugins/WebGL/        idb.jslib (IndexedDB), dom.jslib (URL, localStorage, clipboard, map overlay), peer.jslib (PeerJS rooms)
   Assets/_Rally/Editor/BuildWeb.cs    the web build + Player Settings
   Assets/_Rally/Tests/EditMode/       pure tests (Rally.Tests.Edit)
-  Assets/WebGLTemplates/Rally/        index.html: loader, canvas, CHOOSE ROUTE overlay (Leaflet map greyed beyond Norway's land borders and economic zone, fjords and coast not greyed: norway-outline.json from OSM, ODbL, made by `bake/make_norway_mask.py`; place search, one route list: MY ROUTES, tourist routes), PeerJS, attribution footer
+  Assets/WebGLTemplates/Rally/        index.html: loader, canvas, CHOOSE ROUTE overlay (Leaflet map greyed beyond Norway's land borders and economic zone, fjords and coast not greyed: norway-outline.json from OSM, ODbL, made by `bake/make_norway_mask.py`; place search, tabs: MY ROUTES, tourist routes), PeerJS, attribution footer
   ProjectSettings/TagManager.asset    layers 8 Buildings, 9 Trees, 10 Props, 11 Water, 12 Actors, 13 Car; tags Car, Actor
 ```
 
@@ -1747,7 +1747,7 @@ opens at the same spot. In the browser it uses `navigator.clipboard`, else a hid
 | `P` | Learn the steering wheel's pedals again (GAS, then BRAKE, when the status line asks) |
 | `O` | SETTINGS (gamepad Start): car and tyres, gearbox, sliding, time, camera, debug window, quality (AUTO: all on, one feature off at a time while driving is slow; HIGH, MEDIUM, LOW fixed), sound, pedals |
 
-NATIONAL TOURIST ROUTES on the CHOOSE ROUTE screen (NVDB 777), in the route list after MY ROUTES: SEARCH narrows the list, a click on a row lights it up and draws the route on the map, zoomed to fit (its line comes with the list, a point every 150 m, and its two ends), DRIVE makes a stage from one end to the other (`GameController.LoadTouristRoutes` → `BrowserDom.MapSetTourist`). Each row says which way, e.g. "Balestrand → Fjærland · 112 km of road" (the nearest town or village within 5 km of each end from Kartverket's stedsnavn `/punkt`, asked once per end while the screen is open; else "north end"); **⇄** in the row turns it round (arrows, row text and the status line follow) and DRIVE then starts at the other end. A reversed route is the same `?route=osrm:` link with its ends swapped, so share links, legacy-js and friends rooms need nothing new.
+NATIONAL TOURIST ROUTES and 50 SIGHTS on the CHOOSE ROUTE screen: see "Tourist routes and sights" below.
 | `U` / `V` | Time of day (NOW, DAWN, NOON, DUSK, NIGHT) / weather (LIVE, CLEAR, FEW CLOUDS, PARTLY CLOUDY, OVERCAST, FOG, RAIN, SNOW): the next one, `Shift` back; while driving also the **TIME** and **WEATHER** buttons in the top row, which open a bar of chips (red X or `Esc` closes it; the game keeps running); TIME also shows SETTINGS → TIME's season band, a month moving the date to the nearest such month with the time of day kept (2026-12-20). The same choices as SETTINGS: remembered, in the link, the host's in a friends room (2026-12-19, `GameController.QuickSky.cs`) |
 | `G` | Automatic / manual gearbox |
 | `R` | Restart the stage (after a route's finish, where the drive carries on as free drive, the route again) |
@@ -1783,7 +1783,7 @@ The touch controls (BRAKE, GAS, DRIFT and the steering circles) show only on tou
 
 Mouse and touch: **MENU** (top row) goes back to the start screen; **CHOOSE ROUTE** on the start screen (and the **MAP**
 button while driving) opens the route screen in the web build: one screen with the Leaflet map and its place search,
-one route list right of the map (under it below 760 px; one SEARCH box, scrolls on its own): MY ROUTES first, then the NATIONAL TOURIST ROUTES, every row with its name, which way it goes ("A → B"), its length, **⇄** and **DRIVE**, and a click on a row draws that route on the map with arrows the way DRIVE goes and a yellow start and red finish dot; the start screen no longer lists routes
+three lists right of the map (under it below 760 px), one at a time under its tab (2026-12-24): MY ROUTES (with FRIENDS' ROUTES), NATIONAL TOURIST ROUTES and 50 SIGHTS, with one SEARCH box that looks in the tab in view and says when another tab has matches. The last tab is remembered (`rally.routeTab`); a first visit opens on MY ROUTES when there are some, else on the tourist routes. Every route has its name, which way it goes ("A → B"), its length, **⇄** and **DRIVE**, and a click on a row draws that route on the map with arrows the way DRIVE goes and a yellow start and red finish dot; the start screen no longer lists routes
 itself. Opened while driving (a stage or free drive running, or paused on the start screen mid-drive) the map centres on the
 car: a small magenta car seen from above, turned the way it faces, with a white edge; in a friends room the friends' cars are
 smaller icons in their paint. They follow twice a second while the screen is open (`GameController.MapCars.cs` →
@@ -1797,8 +1797,8 @@ GENERATE ROUTE and FREE DRIVE HERE (from the S pin; without one it asks for a ST
 **⇄** between the START and FINISH boxes swaps them (pins and place names; a drawn stage line between them turns round),
 so GENERATE drives the route the other way. Arrowheads along the drawn stage line and the selected route point the
 way it is driven (one every ~90 screen pixels, re-placed on zoom and pan). The start screen also has
-SETTINGS (car, tyres, gearbox, sliding 0–3, time, the local cache …, saved in the browser). **MY ROUTES** (the first group of the CHOOSE
-ROUTE screen's route list): a route made from START and FINISH place names is kept when it is generated, a pin route with
+SETTINGS (car, tyres, gearbox, sliding 0–3, time, the local cache …, saved in the browser). **MY ROUTES** (the first tab of the CHOOSE
+ROUTE screen): a route made from START and FINISH place names is kept when it is generated, a pin route with
 SAVE ROUTE, and since 2026-12-20 every other route stage once it is built (map pins, a National Tourist Route, a shared link:
 under its tourist route name or its two ends; owner: "Make sure routes etc are cached on local device when built"), its 3D world
 downloaded and kept; each row has ⇄ (drive it from its finish to its start: the row's "A → B" turns round; the
@@ -1816,3 +1816,13 @@ browser by `Plugins/WebGL/pad.jslib` / `BrowserPad` because the Input System doe
 steers, the pedals are learnt on first use (the status line asks for GAS, then BRAKE; `P` again), paddles shift, cross
 handbrake, triangle jump; what was learnt is shared with the JS game (localStorage `rally.wheel.<id>`). The Xbox G923
 is a standard pad and goes through the Gamepad path. In the editor only standard pads work. Off-road routing on the map is not in the Unity build yet.
+
+**Tourist routes and sights** (2026-12-24). Both lists are files of the page, loaded when the game has started, so the tabs show at once and need no map data or other server:
+
+- `tourist/routes.json` (18 routes: name, length, map line, stages with their ends' names), `tourist/<route>-<stage>.txt` (one driving line each way, polyline6, 5 to 50 kB, fetched only for
+  the route chosen) and `Resources/TouristRoutes.txt` (ids, names and ends for C#: `Gameplay/TouristStages.cs`) are made by `bake/make_tourist_routes.py` from NVDB 777 and OSRM. The
+  driving lines follow the tourist road itself (97 to 100 % of each; the router's own way took the E6 past Helgelandskysten, the E39 past Jæren and the tunnel under Aurlandsfjellet). A route
+  with ferries has a stage between each two quays, chosen in its row; side roads of 5 km and more are stages too. `StageLine` finds a tourist stage by the ends in the link, so share links,
+  rooms and TOP 10 need nothing new; when its file does not come, the route server is asked as for any other route.
+- `sights.json` is written by hand, one line a sight: `look` says whether it has a 3D look of its own, `see` and `r` where the stamp is given, `start` where DRIVE THERE puts the car.
+  `bake/check_sights.py` checks every start and the road to the sight. Stamps: `Gameplay/SightStamps.cs`, localStorage `rally.sights` (`{"v":1,"s":{"bryggen":{"d":"2026-12-24","c":"Porsche 911"}}}`).

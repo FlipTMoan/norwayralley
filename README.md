@@ -33,7 +33,7 @@ the game falls back to an estimate or a default when a live service does not ans
 | Place names (route search, postcards later) | **Kartverket** stedsnavn (Sentralt stedsnavnregister) | CC BY 4.0 | bundle + live search |
 | Roads, streets, tracks, bridges, tunnels, buildings, water, land use, railways | **© OpenStreetMap contributors** (Overpass API mirrors) | ODbL | bundle + live |
 | Sights: viewpoints and attractions, wind turbines, masts, towers, lighthouses, dams, waterfalls, cliffs, bus stops and shelters | **© OpenStreetMap contributors** (Geofabrik extract of 2026-12-08, bundle group `poi`) | ODbL | bundle |
-| Road widths and surfaces, signs, speed limits, street lights, traffic lights, speed cameras, wildlife danger stretches, National Tourist Routes, central barriers (Rekkverk, Midtdeler) | **Statens vegvesen NVDB** API Les v4 | NLOD | bundle + live (central barriers: bundle only) |
+| Road widths and surfaces, signs, speed limits, street lights, traffic lights, speed cameras, wildlife danger stretches, National Tourist Routes (Unity: made in advance, `bake/make_tourist_routes.py`), central barriers (Rekkverk, Midtdeler) | **Statens vegvesen NVDB** API Les v4 | NLOD | bundle + live (central barriers: bundle only) |
 | Road webcam stills (at speed cameras) | **Statens vegvesen** DATEX II CCTV (open WFS) | NLOD | live |
 | Forest: species, crown cover and top height | **NIBIO** Skogressurskart SR16 (WMS) | NLOD | bundle (`bake/bake_cover.py`, 2026-12-22); live only where the bundle has no cell (the JS game: live) |
 | Verge plants by region; the coast and mountains of the birds beyond the loaded map (2026-12-17) | **Artsdatabanken / Miljødirektoratet** bioclimatic zones and sections | NLOD 2.0 | bundle |
@@ -46,6 +46,7 @@ the game falls back to an estimate or a default when a live service does not ans
 | National outline (JS game map) | **geoBoundaries** | CC BY 4.0 | bundled file |
 | Weather: clouds, fog, temperature | **MET Norway** Locationforecast (api.met.no) | CC BY 4.0 | live (season climate when offline) |
 | Routes between START and FINISH | **OSRM** (router.project-osrm.org, in the Unity game routing.openstreetmap.de when it does not answer; foot / bike: routing.openstreetmap.de) on OpenStreetMap data | ODbL data | live |
+| The National Tourist Routes' driving lines and the starts of the 50 sights (2026-12-24, Unity) | **OSRM** on **© OpenStreetMap contributors** data, asked once along **Statens vegvesen NVDB** 777 and 770; end names **Kartverket** stedsnavn; the sights' facts Wikipedia, their places OpenStreetMap | ODbL, NLOD, CC BY 4.0 | in the web page (`tourist/`, `sights.json`) |
 | Route map tiles (CHOOSE ROUTE) | **OpenStreetMap** tile server, drawn with Leaflet | ODbL / CC BY-SA tiles | live |
 | Stars | **Yale Bright Star Catalogue**, 5th ed. (Hoffleit & Warren 1991, NASA HEASARC) | public, credited | in the build |
 | Marinas, harbours, slipways and their piers, berth capacity (boats, 2026-12-16) | **© OpenStreetMap contributors** (extract of 2026-12-07, `bake/bake_harbours.py`) | ODbL | in the build (`Resources/Boats/Harbours.bytes`) |
