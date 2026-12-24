@@ -9,7 +9,7 @@ _Updated 2026-12-24 (Unity: traffic is on from the start; the tyres screech; no 
 
 ## 2026-12-24 — Unity: other cars on the roads from the start
 
-Released: unity-web 2026-12-24 (build 6cca845, with the five entries below down to "hold the speed"; rollback 09203ae), live  UTC. Map data unchanged. Full suite on 364d97f 2,016 passed, 0 failed;
+Released: unity-web 2026-12-24 (build 6cca845, with the five entries below down to "hold the speed"; rollback 09203ae), live 18:05 UTC. Map data unchanged. Full suite on 364d97f 2,016 passed, 0 failed;
 on this build the car, traffic, help and change log tests, 258 passed. Checked in the browser: the game's own sound recorded while braking from 119 km/h (loud until the car is slow, quiet at once when the brake
 is let up); traffic costs a phone about 11 MB; HOLD by X and by two taps; northern lights ON over Tromsø; Vålerenga driven through at 70 km/h without a stop. Known: the camera still meets a roof lamp at 59.90163, 10.78256.
 
