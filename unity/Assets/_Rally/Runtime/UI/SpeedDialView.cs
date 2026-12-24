@@ -17,7 +17,7 @@ namespace Rally.UI
         static readonly Color Face = new Color(0.055f, 0.06f, 0.075f, 0.86f), Bezel = new Color(0.68f, 0.70f, 0.74f),
             Rim = new Color(0.24f, 0.25f, 0.28f), Tick = new Color(0.93f, 0.93f, 0.93f), Track = new Color(1f, 1f, 1f, 0.13f),
             RedZone = new Color(0.95f, 0.2f, 0.15f, 0.65f), Amber = new Color(1f, 0.77f, 0.25f), Hot = new Color(1f, 0.24f, 0.16f),
-            Needle = new Color(0.93f, 0.16f, 0.11f), Hub = new Color(0.12f, 0.125f, 0.14f), HubRing = new Color(0.5f, 0.52f, 0.55f),
+            Needle = new Color(0.93f, 0.16f, 0.11f), Held = new Color(0.43f, 0.9f, 0.47f), Hub = new Color(0.12f, 0.125f, 0.14f), HubRing = new Color(0.5f, 0.52f, 0.55f),
             GearBack = new Color(0f, 0f, 0f, 0.55f), GearEdge = new Color(1f, 0.77f, 0.25f, 0.6f);
 
         readonly VisualElement needle;
@@ -25,7 +25,7 @@ namespace Rally.UI
         readonly List<Label> numbers = new List<Label>();
         int max = 240, builtMax = -1;
         bool compact, builtCompact;
-        float targetKmh, targetRpm, shownKmh = float.NaN, shownRpm = float.NaN, drawnAngle = float.NaN, drawnRpm = float.NaN;
+        float hold, targetKmh, targetRpm, shownKmh = float.NaN, shownRpm = float.NaN, drawnAngle = float.NaN, drawnRpm = float.NaN;
 
         public SpeedDialView()
         {
@@ -49,8 +49,14 @@ namespace Rally.UI
         }
 
         /// <summary>One frame: speed (km/h), engine speed as a share of the redline, the gear text, the car's top speed for the scale.</summary>
-        public void Set(float kmh, float rpmShare, string gearText, float topSpeedKmh)
+        public void Set(float kmh, float rpmShare, string gearText, float topSpeedKmh, float holdKmh = 0f)
         {
+            if (Mathf.Abs(holdKmh - hold) > 0.05f)
+            {
+                hold = holdKmh;
+                unit.text = hold > 0f ? $"HOLD {Mathf.RoundToInt(hold)}" : "km/h";
+                needle.MarkDirtyRepaint();
+            }
             int m = SpeedDial.ScaleMax(topSpeedKmh);
             if (m != max) { max = m; Layout(); MarkDirtyRepaint(); }
             targetKmh = Mathf.Abs(kmh);
@@ -188,6 +194,13 @@ namespace Rally.UI
                 p.strokeColor = shownRpm > 0.92f ? Hot : Amber;
                 ArcPath(p, c, R * 0.5f, SpeedDial.StartDeg, SpeedDial.StartDeg + SpeedDial.SweepDeg * shownRpm);
                 p.Stroke();
+            }
+
+            if (hold > 0f)   // the speed held: a green mark across the ticks
+            {
+                float h = SpeedDial.AngleDeg(hold, max);
+                p.lineCap = LineCap.Butt; p.lineWidth = Mathf.Max(3f, R * 0.055f); p.strokeColor = Held;
+                p.BeginPath(); p.MoveTo(Point(c, h, R * 0.76f)); p.LineTo(Point(c, h, R * 0.93f)); p.Stroke();
             }
 
             // The needle: a tapered blade from a short tail through the hub to just inside the ticks.

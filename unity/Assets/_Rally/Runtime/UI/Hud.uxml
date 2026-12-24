@@ -26,7 +26,7 @@
       <ui:VisualElement name="speedSign" class="speedSign" picking-mode="Ignore"><ui:VisualElement class="speedSignRing" picking-mode="Ignore"><ui:Label name="speedSignText" text="80" class="speedSignText" picking-mode="Ignore" /></ui:VisualElement></ui:VisualElement>
       <ui:VisualElement name="digitalSpeedo" class="dial digitalSpeedo">
         <ui:Label name="speed" text="0" class="speed" />
-        <ui:Label text="km/h" class="unit" />
+        <ui:Label name="speedUnit" text="km/h" class="unit" />
         <ui:Label name="gear" text="1" class="gear" />
         <ui:VisualElement class="rpm"><ui:VisualElement name="rpmBar" class="rpmBar" /></ui:VisualElement>
       </ui:VisualElement>
@@ -104,7 +104,7 @@
         <ui:Label name="debugText" text="" class="debugText" />
       </ui:ScrollView>
     </ui:VisualElement>
-    <ui:Label name="helpLine" text="H help · WASD drive · SPACE jump · SHIFT drift · Q/E gear · G auto/manual · R restart · BACKSPACE recover · N new stage · Y team · U time · V weather · ESC menu · 1/2/3 C camera · drag look · wheel zoom · P wheel pedals · F10 debug · F9 copy debug · F2 log · M mute" class="helpLine drivingHud" />
+    <ui:Label name="helpLine" text="H help · WASD drive · SPACE jump · SHIFT drift · X hold speed · Q/E gear · G auto/manual · R restart · BACKSPACE recover · N new stage · Y team · U time · V weather · ESC menu · 1/2/3 C camera · drag look · wheel zoom · P wheel pedals · F10 debug · F9 copy debug · F2 log · M mute" class="helpLine drivingHud" />
     <ui:VisualElement name="touchControls" class="touchControls" picking-mode="Ignore">
       <ui:VisualElement class="touchSide" picking-mode="Ignore">
         <ui:Button name="touchLeft" class="touchButton buttonsPad" />
@@ -184,6 +184,7 @@
           <ui:VisualElement class="helpRow"><ui:Label text="" class="helpCell helpCellHead helpCol0" /><ui:Label text="KEYBOARD" class="helpCell helpCellHead helpCol1" /><ui:Label text="GAMEPAD" class="helpCell helpCellHead helpCol2" /><ui:Label text="TOUCH" class="helpCell helpCellHead helpCol3" /></ui:VisualElement>
           <ui:VisualElement class="helpRow"><ui:Label text="Throttle" class="helpCell helpCol0" /><ui:Label text="W / Up" class="helpCell helpCol1" /><ui:Label text="right trigger" class="helpCell helpCol2" /><ui:Label text="GAS" class="helpCell helpCol3" /></ui:VisualElement>
           <ui:VisualElement class="helpRow"><ui:Label text="Brake, reverse (hold)" class="helpCell helpCol0" /><ui:Label text="S / Down" class="helpCell helpCol1" /><ui:Label text="left trigger" class="helpCell helpCol2" /><ui:Label text="BRAKE" class="helpCell helpCol3" /></ui:VisualElement>
+          <ui:VisualElement class="helpRow"><ui:Label text="Hold the speed" class="helpCell helpCol0" /><ui:Label text="X" class="helpCell helpCol1" /><ui:Label text="press the left stick" class="helpCell helpCol2" /><ui:Label text="tap GAS twice" class="helpCell helpCol3" /></ui:VisualElement>
           <ui:VisualElement class="helpRow"><ui:Label text="Steer" class="helpCell helpCol0" /><ui:Label text="A D / Left Right" class="helpCell helpCol1" /><ui:Label text="left stick" class="helpCell helpCol2" /><ui:Label text="LEFT / RIGHT, or tilt (TILT)" class="helpCell helpCol3" /></ui:VisualElement>
           <ui:VisualElement class="helpRow"><ui:Label text="Handbrake (drift)" class="helpCell helpCol0" /><ui:Label text="Shift" class="helpCell helpCol1" /><ui:Label text="B (east)" class="helpCell helpCol2" /><ui:Label text="DRIFT" class="helpCell helpCol3" /></ui:VisualElement>
           <ui:VisualElement class="helpRow"><ui:Label text="Jump" class="helpCell helpCol0" /><ui:Label text="Space" class="helpCell helpCol1" /><ui:Label text="A (south)" class="helpCell helpCol2" /><ui:Label text="-" class="helpCell helpCol3" /></ui:VisualElement>

@@ -326,7 +326,13 @@ namespace Rally.Vehicle
                 if (s.Gear != Reverse)
                 {
                     if (s.RoadRpm > spec.Upshift && throttle > 0.25f && s.Gear < spec.GearCount - 1) Shift(ref s, spec, s.Gear + 1);
-                    else if (s.RoadRpm < spec.Downshift && s.Gear > 1) Shift(ref s, spec, s.Gear - 1);
+                    else if (s.RoadRpm < (input.Cruise ? 0.6f : 1f) * spec.Downshift && s.Gear > 1) Shift(ref s, spec, s.Gear - 1);
+                    // Holding a speed needs little gas, under which the box never shifted up (a held 70 km/h howled in first): up while the next gear still
+                    // turns easily, lower than in a race, and down again when full gas is not enough (a hill).
+                    else if (input.Cruise && throttle < 0.6f && s.Gear < spec.GearCount - 1
+                             && s.RoadRpm * math.abs(spec.GearRatio(s.Gear + 1) / spec.GearRatio(s.Gear)) > spec.Downshift * 0.8f) Shift(ref s, spec, s.Gear + 1);
+                    else if (input.Cruise && throttle >= 0.98f && s.Gear > 1
+                             && s.RoadRpm * math.abs(spec.GearRatio(s.Gear - 1) / spec.GearRatio(s.Gear)) < spec.Upshift * 0.8f) Shift(ref s, spec, s.Gear - 1);
                 }
             }
             else if (!s.AutoShift)
