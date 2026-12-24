@@ -416,6 +416,8 @@ namespace Rally.World
         /// bilinear over up to 8 m cells, so it dips into the tube there); no house stands on it (World.Buildings.InTunnel).
         /// </summary>
         public const float ThinRock = 1f + RoadConstants.TunnelWall * 2;
+        /// <summary>In a tube the terrain is cut from this far (m) under the level it is cut from outside a portal (TunnelClip: 0.25 m over the road).</summary>
+        const float UnderFloor = 0.6f;
         static readonly int TunnelCamInsideId = Shader.PropertyToID("_TunnelCamInside");
         bool camInTube;
         /// <summary>Is the camera inside a tube now (in its plan, between its floor and a metre over its crown)?</summary>
@@ -464,7 +466,8 @@ namespace Rally.World
                 {
                     float inside = RoadConstants.TunnelHalf(piece.Half, piece.Tube), crown = RoadConstants.TunnelCrown(piece.Half, piece.Tube), half = inside + RoadConstants.TunnelWallThick;
                     // Up to a metre over an arch, between whose shoulders the terrain would show; a box's slab closes the hole itself, and the ground stays on it.
-                    float cut = piece.Tube.Box ? crown + RoadConstants.TunnelRoofThick(piece.Tube) : crown + 1f;
+                    // From under the road: it goes from wall to wall there, and the ground a hand's breadth over it showed as grass on it (2026-12-24).
+                    float cut = (piece.Tube.Box ? crown + RoadConstants.TunnelRoofThick(piece.Tube) : crown + 1f) + UnderFloor;
                     double2 dir = math.normalizesafe(piece.B - piece.A), nrm = new double2(-dir.y, dir.x), mid = (piece.A + piece.B) / 2;
                     float top = math.max(piece.Ya, piece.Yb) + crown;
                     float G(double2 q) => BaseHeightAt(new Utm33(q.x, q.y));
@@ -478,9 +481,9 @@ namespace Rally.World
                     if (low < top + ThinRock)
                     {
                         if (camInTube)
-                            tunnelHoles.Add((d, new Vector4(a.x, a.y, b.x, b.y), new Vector4(piece.Ya + RoadConstants.RoadLift, piece.Yb + RoadConstants.RoadLift, half, cut)));
+                            tunnelHoles.Add((d, new Vector4(a.x, a.y, b.x, b.y), new Vector4(piece.Ya + RoadConstants.RoadLift - UnderFloor, piece.Yb + RoadConstants.RoadLift - UnderFloor, half, cut)));
                         else if (NearPortal(piece.A) || NearPortal(piece.B))   // outside: only the mouths
-                            tunnelHoles.Add((d, new Vector4(a.x, a.y, b.x, b.y), new Vector4(piece.Ya + RoadConstants.RoadLift, piece.Yb + RoadConstants.RoadLift, half, cut)));
+                            tunnelHoles.Add((d, new Vector4(a.x, a.y, b.x, b.y), new Vector4(piece.Ya + RoadConstants.RoadLift - UnderFloor, piece.Yb + RoadConstants.RoadLift - UnderFloor, half, cut)));
                     }
                     // Out of a portal the terrain's step from the approach's carve to the rock is up to an 8 m cell wide on the coarse
                     // grid: cut it over the road (the inside width, flat at the portal's floor) out to PortalHoleOut.
@@ -490,7 +493,7 @@ namespace Rally.World
                         float2 p = end == 0 ? a : b, outward = math.normalizesafe(end == 0 ? a - b : b - a);
                         float2 q = p + outward * PortalHoleOut;
                         float y = (end == 0 ? piece.Ya : piece.Yb) + RoadConstants.RoadLift;
-                        tunnelHoles.Add((d, new Vector4(p.x, p.y, q.x, q.y), new Vector4(y, y, inside, cut)));
+                        tunnelHoles.Add((d, new Vector4(p.x, p.y, q.x, q.y), new Vector4(y, y, inside, cut - UnderFloor)));
                     }
                 }
                 tunnelHoles.Sort((x, y) => x.d.CompareTo(y.d));

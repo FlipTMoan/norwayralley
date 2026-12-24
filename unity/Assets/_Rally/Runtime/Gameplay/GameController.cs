@@ -729,8 +729,18 @@ namespace Rally.Gameplay
                         if (!world.Tiles.ContainsKey(key)) yield break;
                         if (!more) break;
                     }
+                    Mesh tubes = null, tubeWalls = null;
+                    for (var tb = TunnelMesh.BuildSteps(lines, key.Origin, p => world.BaseHeightAt(p), key.Bounds, (drawn, solid) => { tubes = drawn; tubeWalls = solid; }); ;)
+                    {
+                        t0 = FrameProbe.Start();
+                        bool more = tb.MoveNext();
+                        FrameProbe.Stop(".ov.tunnels", t0);
+                        if (!more) break;
+                        yield return null;
+                        if (!world.Tiles.ContainsKey(key)) yield break;
+                    }
                     t0 = FrameProbe.Start();
-                    BuildBridges(key, lines);
+                    BuildBridges(key, lines, tubes, tubeWalls);
                     FrameProbe.Stop(".ov.bridges", t0);
                     if (!d.RoadsIn) rates.TileDone();   // one more tile with its roads drawn: the work per tile (StreamRates, GameController.Streaming.cs)
                     d.RoadsIn = true;
@@ -1201,11 +1211,11 @@ namespace Rally.Gameplay
             ribbons.Remove(key);
         }
 
-        /// <summary>Deck, rails and piers of the tile's bridge spans: house material (vertex colours, shadows), rails and piers solid on layer Buildings. Its tunnels too (<see cref="BuildTunnels"/>).</summary>
-        void BuildBridges(TileKey key, List<RoadPolyline> lines)
+        /// <summary>Deck, rails and piers of the tile's bridge spans: house material (vertex colours, shadows), rails and piers solid on layer Buildings. Its tunnels too (<see cref="ShowTunnels"/>).</summary>
+        void BuildBridges(TileKey key, List<RoadPolyline> lines, Mesh tubes, Mesh tubeWalls)
         {
             DropBridges(key);
-            BuildTunnels(key, lines);
+            ShowTunnels(key, lines, tubes, tubeWalls);
             BuildMedians(key, lines);
             var draw = BridgeMesh.Build(lines, key.Origin, p => world.BaseHeightAt(p), out var solid, key.Bounds);
             if (draw == null) return;
@@ -1232,9 +1242,8 @@ namespace Rally.Gameplay
         }
 
         /// <summary>Tubes, portals, lamps and avalanche galleries of the tile's runs (TunnelMesh, Rally/Tunnel shader); walls and portal faces solid on layer Buildings.</summary>
-        void BuildTunnels(TileKey key, List<RoadPolyline> lines)
+        void ShowTunnels(TileKey key, List<RoadPolyline> lines, Mesh draw, Mesh solid)
         {
-            var draw = TunnelMesh.Build(lines, key.Origin, p => world.BaseHeightAt(p), out var solid, key.Bounds);
             if (draw == null) return;
             var go = new GameObject("Tunnels " + key) { layer = RallyLayers.Buildings, isStatic = true };
             go.transform.SetParent(world.Root, false);

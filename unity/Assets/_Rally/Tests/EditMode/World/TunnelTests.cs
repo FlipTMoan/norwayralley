@@ -1048,7 +1048,7 @@ namespace Rally.Tests.World
                 for (int i = 0; i < verts.Length; i++)
                 {
                     float lat = math.abs(verts[i].x - (float)RoadE);
-                    if (math.abs(verts[i].z - 1000f) > 0.01f || lat < wn - 0.01f || lat > wn + TunnelMesh.CapWidth + 0.01f || verts[i].y > 50 + RoadConstants.TunnelWall) continue;
+                    if (math.abs(verts[i].z - 1000f) > 0.01f || lat < wn - 0.01f || lat > ww + 0.01f || verts[i].y > 50 + RoadConstants.TunnelWall) continue;
                     if (normals[i].z < -0.9f) { cap++; Assert.GreaterOrEqual(colours[i].a, 229, "the cap is lamp-lit"); }
                 }
                 Assert.Greater(cap, 0, "a face across the step, facing the wider tube, where its wall meets the narrower one");

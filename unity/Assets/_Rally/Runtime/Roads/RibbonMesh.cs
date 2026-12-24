@@ -489,7 +489,8 @@ namespace Rally.Roads
                 var st = strips[si];
                 var line = st.Line; var smp = st.Smp;
                 float half = line.Lanes.Half, shoulder = RoadConstants.ShoulderOf(half), along = AlongScale(line.WayLength);
-                wWall = line.Lanes.Tube.Half > 0f ? line.Lanes.Tube.Half + WallTuck : float.PositiveInfinity;
+                float tubeWall = RoadConstants.TunnelHalf(half, line.Lanes.Tube) + WallTuck;
+                wWall = line.Lanes.Tube.Half > 0f ? tubeWall : float.PositiveInfinity;
                 var idx = line.Paved ? tarmac : gravel;
                 for (int k = 0; k < Rows; k++)
                 {
@@ -518,6 +519,18 @@ namespace Rally.Roads
                     var q = stations[i];
                     while (seg + 2 < smp.Count && smp[seg + 1].S <= q.S + 1e-4f) seg++;
                     wSeg = seg;
+                    wLeft = wRight = 0f;
+                    if (smp[seg].Tunnel && smp[math.min(seg + 1, smp.Count - 1)].Tunnel || q.S <= smp[seg].S + 1e-3f && smp[seg].Tunnel)
+                    {
+                        // At the wall it shares with the next tube, or its own; where the two are one room the shoulder is a road's own.
+                        float2 w = tubeWall;
+                        if (line.Walls != null)
+                        {
+                            int to = math.min(seg + 1, smp.Count - 1); float2 a = line.Walls[seg], b = line.Walls[to]; float ds = smp[to].S - smp[seg].S;
+                            w = math.select(math.min(tubeWall, math.lerp(a, b, ds > 1e-3f ? math.saturate((q.S - smp[seg].S) / ds) : 0f) + WallTuck), math.min(tubeWall, half + shoulder), a < 0f | b < 0f);
+                        }
+                        wLeft = w.x; wRight = w.y;
+                    }
                     bool shortSight = smp[seg].ShortSight || smp[math.min(seg + 1, smp.Count - 1)].ShortSight;
                     int code = RoadMarkings.RibbonCode(RoadMarkings.Centre(kmh, shortSight, oneway), wide) | st.Line.Style;
                     // Where the line changes the station is written twice, so each quad has one code (Rally/Road interpolates UV1).
@@ -761,6 +774,7 @@ namespace Rally.Roads
                     float o = (rowOff[k] + rowSign[k] * taper) * q.Scale + rowSign[k] * (q.Flare + rowOut[k]);
                     if (clamp) o = o > 0 ? math.min(o, foldPos[i]) : math.max(o, -foldNeg[i]);   // no fold in a hairpin
                     o = math.clamp(o, -wWall, wWall);   // never wider than the tube
+                    if (wLeft > 0f && k != 2 && k != 3) o = (k > 3 ? wLeft : -wRight) * q.Scale;   // inside it the shoulder goes to the wall: one straight line at its foot
                     p = q.P + q.N * o;
                     if (q.Clip)
                     {
@@ -770,7 +784,7 @@ namespace Rally.Roads
                     }
                     // Skirts: from the shoulder edge out and down into the ground. A banked bend tilts the rows (held level past the edge).
                     float edgeO = (half + RoadConstants.ShoulderOf(half) + taper) * q.Scale + q.Flare;
-                    y = q.Y + RoadConstants.RoadLift + rowLift[k] - rowDrop[k] + RoadConstants.BankHeight(q.B, o, edgeO);
+                    y = q.Y + RoadConstants.RoadLift + rowLift[k] - (wLeft > 0f ? 0f : rowDrop[k]) + RoadConstants.BankHeight(q.B, o, edgeO);
                 }
                 ref var vx = ref verts[nv++];
                 vx.Pos = new float3((float)(p.x - origin.E), y, (float)(p.y - origin.N));
@@ -787,6 +801,8 @@ namespace Rally.Roads
         /// <summary>The strip being written lies in a registered tube (<see cref="LaneSpec.Tube"/>): its rows end at the wall, just inside its face.</summary>
         static float wWall = float.PositiveInfinity;
         const float WallTuck = 0.05f;
+        /// <summary>The station being written is in a tube: where its shoulders end to the left and the right, just behind the walls (0: outside).</summary>
+        static float wLeft, wRight;
 
         /// <summary>UV3.y's range (m): how far a shoulder lies inside another carriageway, ± this.</summary>
         public const float CoverClamp = 2f;

@@ -305,6 +305,7 @@ namespace Rally.Roads
                 }
             }
             h = VerticalCurves(adj, isPortal, h);
+            if (NetworkTubes && LevelSplits) ShareFloors(wayParts, pos, adj, isPortal, h);
             // Distance along the tubes to the nearest portal (Dijkstra from every portal).
             var zero = new double[total];
             for (int i = 0; i < total; i++) zero[i] = isPortal[i] ? 0 : double.PositiveInfinity;
@@ -392,6 +393,95 @@ namespace Rally.Roads
                 }
             }
             for (int i = 0; i < total; i++) if (!isPortal[i]) h[i] += src[i] == 0 ? val[i] : c2[i];
+        }
+
+        /// <summary>A/B switch for previews and tests: false lets each tube at a split climb or dive from the shared node on (before 2026-12-24).</summary>
+        public static bool LevelSplits = true;
+        /// <summary>The grade (m per metre) at which a tube comes back from a split's common floor to its own.</summary>
+        public const double SplitGrade = 0.03;
+
+        /// <summary>
+        /// Where two tubes part (or meet) underground their carriageways lie side by side in one open room until there is a wall's width between them
+        /// (<see cref="TubeWalls.NoseGap"/>): so far they have one floor, the more important road's (the class, then the longer way, then the lower id), and
+        /// only then does the other climb or dive, at <see cref="SplitGrade"/> from it. Before 2026-12-24 a ramp left the main road's floor at the node: a
+        /// metres-high ledge along the lanes (Operatunnelen's ramps at Vestbanen, 2.7 m apart with the lanes side by side). Way by way, the important first; the
+        /// stretch side by side begins at a joint with the other road, over as many ways as it takes: tubes that only cross are left alone.
+        /// </summary>
+        static void ShareFloors(List<(RoadWay way, List<int> idx, List<double> st)> wayParts, List<double2> pos, List<List<(int to, double len)>> adj, List<bool> isPortal, double[] h)
+        {
+            const double cell = 25;
+            var order = new List<int>(); for (int w = 0; w < wayParts.Count; w++) order.Add(w);
+            double Length(int w) { var st = wayParts[w].st; return math.round(st[st.Count - 1] - st[0]); }
+            order.Sort((a, b) =>
+            {
+                var wa = wayParts[a].way; var wb = wayParts[b].way;
+                int c = RoadGraph.ClassOf(wa.Kind).CompareTo(RoadGraph.ClassOf(wb.Kind));
+                if (c == 0) c = wa.Kind.EndsWith("_link").CompareTo(wb.Kind.EndsWith("_link"));
+                if (c == 0) c = Length(b).CompareTo(Length(a));
+                return c != 0 ? c : wa.Id.CompareTo(wb.Id);
+            });
+            // The carriageway's half width: up to the registered walls, as it is drawn where NVDB's road is as wide.
+            double HalfOf(RoadWay w) { var spec = ProfileGrader.LaneSpecFor(w.Tags).Value; float paved = 2f * spec.Half; return math.max(spec.Half, TubeTags.ShapeOf(w.Tags, ref paved).Half - TubeShape.Edge); }
+            var toPortal = new double[h.Length]; for (int i = 0; i < h.Length; i++) toPortal[i] = isPortal[i] ? 0 : double.PositiveInfinity;
+            toPortal = Spread(adj, toPortal, 1);
+            var done = new Dictionary<int2, List<(int a, int b, double half)>>();
+            var state = new byte[h.Length];   // 1: a more important road's, 2: beside one, on its floor
+            var off = new double[h.Length];
+            foreach (int w in order)
+            {
+                var idx = wayParts[w].idx; double half = HalfOf(wayParts[w].way);
+                double Beside(int k)   // the more important road's floor beside sample k, NaN where there is room for a wall
+                {
+                    double2 p = pos[idx[k]], dir = math.normalizesafe(pos[idx[math.min(k + 1, idx.Count - 1)]] - pos[idx[math.max(k - 1, 0)]]);
+                    double best = double.MaxValue, y = double.NaN; var c = (int2)math.floor(p / cell);
+                    for (int dx = -1; dx <= 1; dx++)
+                        for (int dy = -1; dy <= 1; dy++)
+                            if (done.TryGetValue(c + new int2(dx, dy), out var l))
+                                foreach (var (a, b, other) in l)
+                                {
+                                    double2 q = pos[b] - pos[a]; double len = math.length(q);
+                                    if (len < 1e-3 || math.abs(math.dot(q, dir)) < 0.7 * len) continue;
+                                    double t = math.dot(p - pos[a], q) / (len * len); if (t < -0.02 || t > 1.02) continue;
+                                    t = math.saturate(t); double d = math.distance(p, pos[a] + q * t);
+                                    if (d < best && d < half + other + TubeWalls.NoseGap) { best = d; y = math.lerp(h[a], h[b], t); }
+                                }
+                    return y;
+                }
+                for (int i = 0; i < idx.Count; i++) off[idx[i]] = 0;
+                var changed = new Queue<int>();
+                for (int e = 0; e < idx.Count; e++)
+                {
+                    if (state[idx[e]] == 0) continue;   // a joint with a road that is done
+                    for (int step = -1; step <= 1; step += 2)
+                        for (int k = e + step; k >= 0 && k < idx.Count && state[idx[k]] == 0 && !isPortal[idx[k]]; k += step)
+                        {
+                            double y = Beside(k);
+                            if (double.IsNaN(y)) break;
+                            off[idx[k]] = y - h[idx[k]]; h[idx[k]] = y; state[idx[k]] = 2; changed.Enqueue(idx[k]);
+                        }
+                }
+                // From there back to its own floor, over the ways that go on from it, and never at a portal.
+                var add = new Dictionary<int, double>();
+                while (changed.Count > 0)
+                {
+                    int i = changed.Dequeue(); double o = add.TryGetValue(i, out var had) ? had : off[i];
+                    foreach (var (to, len) in adj[i])
+                    {
+                        if (state[to] != 0) continue;
+                        double left = math.min(math.abs(o) - SplitGrade * len, 2 * SplitGrade * toPortal[to]);
+                        if (left <= 0.01 || add.TryGetValue(to, out var was) && math.abs(was) >= left - 1e-6) continue;
+                        add[to] = math.sign(o) * left; changed.Enqueue(to);
+                    }
+                }
+                foreach (var kv in add) h[kv.Key] += kv.Value;
+                for (int i = 0; i < idx.Count; i++) if (state[idx[i]] == 0) state[idx[i]] = 1;
+                for (int i = 0; i + 1 < idx.Count; i++)
+                {
+                    var c = (int2)math.floor((pos[idx[i]] + pos[idx[i + 1]]) / 2 / cell);
+                    if (!done.TryGetValue(c, out var l)) done[c] = l = new List<(int, int, double)>();
+                    l.Add((idx[i], idx[i + 1], half));
+                }
+            }
         }
 
         /// <summary>For every sample the value of the nearest source (src 0) along the graph (Dijkstra); 0 where none is reached.</summary>

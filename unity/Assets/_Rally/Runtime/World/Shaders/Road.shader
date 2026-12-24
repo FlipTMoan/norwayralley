@@ -99,6 +99,8 @@ Shader "Rally/Road"
     // mouth narrows like the side road's kerb fillet (RibbonMesh.MouthKeep), so the shoulder left out is always under an old mouth's flare.
     // Mode 3 and up (RibbonMesh.EdgeOnlyMode): only the edge line takes the mouth, the shoulder stays.
     float InMouth(Varyings i, float e) { if (Junction(i)) return 0; float mode; float m = MouthAt(i, mode); return mode > 2.5 ? 0 : step(abs(m), 1 - 0.36 * sqrt(clamp(e, 0, 1.6))); }
+    // In a road tunnel the surface is one from wall to wall: no gravel, no ragged edge, no skirt (owner 2026-12-24).
+    bool InTube(Varyings i) { return i.inside > 0.002; }
     // The ragged outer edge of the shoulder: 1 = keep. Skirts (|across| past the shoulder) are kept; in a mouth nothing past
     // the carriageway edge is.
     float EdgeKeep(Varyings i)
@@ -108,7 +110,7 @@ Shader "Rally/Road"
         bool kerbed = fmod(round(i.mark.x), 1024) > 511.5 && fmod(round(i.mark.x), 32) < 15.5;   // RoadMarkings.KerbBit: the pavement ends straight
         // A shoulder lying on another road's carriageway (UV3.y = metres inside it, RibbonMesh.CoverDepth): that road's surface is there.
         if (!Junction(i) && across > i.halfW + 0.02 && i.cover > 0) return -1;
-        if (across > outer + 0.01 || kerbed) return 1;
+        if (across > outer + 0.01 || kerbed || InTube(i)) return 1;
         float ragged = VNoise(i.positionWS.xz * 2.3) * 0.65 + VNoise(i.positionWS.xz * 7.1) * 0.35;
         return ragged - saturate((across - (outer - 0.45)) / 0.45) + 0.02;
     }
@@ -283,7 +285,7 @@ Shader "Rally/Road"
                     float stoneAmt = saturate(1 - (dist - 5) / 20) * (1 - rut * 0.7) * stoneSeen;
                     if (stoneAmt > 0.01) albedo = Stones(wxz, albedo, stoneAmt, macroH);
                     // Verge: dust and grass creeping onto the shoulder.
-                    float verge = smoothstep(i.halfW + 0.3, outer, side) * (0.5 + 0.5 * VNoise(wxz * 1.3));
+                    float verge = InTube(i) ? 0 : smoothstep(i.halfW + 0.3, outer, side) * (0.5 + 0.5 * VNoise(wxz * 1.3));
                     albedo = lerp(albedo, float3(0.30, 0.31, 0.19) * (0.8 + 0.4 * VNoise(wxz * 3.7)), verge * 0.7);
                     strength = lerp(1.0, 0.45, rut) * lerp(1, 1.3, ridge);
                 }
@@ -292,11 +294,11 @@ Shader "Rally/Road"
                     // Asphalt to a ragged edge ±0.12 m about the carriageway edge (the carriageway is the paved width: RoadWidths), gravel
                     // shoulder beyond.
                     float edgeA = kerbed ? i.halfW : i.halfW - 0.125 + 0.25 * VNoise(float2(along * 0.9, across > 0 ? 2 : 8));   // a kerbed street: a straight edge
-                    float onAsphalt = 1 - smoothstep(edgeA - 0.03, edgeA + 0.03, side);
+                    float onAsphalt = InTube(i) ? 1 : 1 - smoothstep(edgeA - 0.03, edgeA + 0.03, side);
                     onCarriage = onAsphalt;
                     // Ravelling near the edge: aggregate lost in spots, darker binder holes.
                     // (none in a mouth: the surface goes on past the edge there)
-                    float ravel = kerbed ? 0 : smoothstep(edgeA - 0.6, edgeA, side) * smoothstep(0.55, 0.75, VNoise(wxz * 3.3)) * (1 - InMouth(i, 0));
+                    float ravel = kerbed || InTube(i) ? 0 : smoothstep(edgeA - 0.6, edgeA, side) * smoothstep(0.55, 0.75, VNoise(wxz * 3.3)) * (1 - InMouth(i, 0));
                     float track = plain ? 0 : Soft(trackX, 0.22, 0.25);
                     tyre = track;
                     float oil = jn || plain ? 0 : Soft(side - lane, 0.3, 0.3) * (TwoLane(i.halfW) ? 1 : 0.6);
@@ -453,7 +455,7 @@ Shader "Rally/Road"
                 wet *= 1 - snowy;
                 albedo *= lerp(1, gravel ? 0.7 : 0.55, wet);
                 // Skirts: the embankment face hanging under the shoulder, earth-coloured (white under snow).
-                float skirt = step(outer + 0.01, side);
+                float skirt = InTube(i) ? 0 : step(outer + 0.01, side);
                 albedo = lerp(albedo, float3(0.25, 0.23, 0.17), skirt);
                 albedo = lerp(albedo, snowC, skirt * groundSnow);
                 wet *= 1 - skirt;

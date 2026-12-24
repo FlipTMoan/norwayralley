@@ -41,6 +41,8 @@ namespace Rally.Roads
         public bool Paved;
         public Surface Surface => Paved ? Surface.Asphalt : Surface.Gravel;
         public List<RoadSample> Samples;
+        /// <summary>Per sample: a tube's walls to the left and the right where another tube runs beside it (<see cref="TubeWalls"/>); null: its own width.</summary>
+        public float2[] Walls;
         public float Length;
         /// <summary>Length of the whole OSM way (a run is the piece inside one tile; RoadSample.S counts from the way's start).</summary>
         public float WayLength;
@@ -634,7 +636,7 @@ namespace Rally.Roads
             // The tubes' mouths: a road outside that is wider than the tube narrows to it before the portal (Mouth).
             var mouths = new Dictionary<long, (float paved, TubeShape tube)>(LongKeys.Comparer);
             // Where tube ways meet in the rock: each one's wall there, and which way it goes on (Onward).
-            var tubeEnds = new Dictionary<long, List<(long way, double2 dir, float wall)>>(LongKeys.Comparer);
+            var tubeEnds = new Dictionary<long, List<(long way, double2 dir, float wall, bool registered)>>(LongKeys.Comparer);
             foreach (var group in groups)
                 for (int e = 0; e < 2; e++)
                 {
@@ -644,8 +646,8 @@ namespace Rally.Roads
                     var mouth = MouthOf(pc, e == 0 ? 0 : pc.Points.Count - 1, widthIndex, splitLines);
                     if (e == 0 ? pc.JointStart : pc.JointEnd)
                     {
-                        if (!tubeEnds.TryGetValue(node, out var l)) tubeEnds[node] = l = new List<(long, double2, float)>(2);
-                        l.Add((pc.Way, IntoWay(pc, e == 0), mouth.tube.Half));
+                        if (!tubeEnds.TryGetValue(node, out var l)) tubeEnds[node] = l = new List<(long, double2, float, bool)>(2);
+                        l.Add((pc.Way, IntoWay(pc, e == 0), mouth.tube.Half, Registered(pc.Raw, mouth.paved)));
                     }
                     else if (!mouths.ContainsKey(node)) mouths[node] = mouth;
                 }
@@ -680,9 +682,11 @@ namespace Rally.Roads
                     // In a registered tube the road gives way to the walls (TubeShape.Round), and before its mouth it narrows to it.
                     var tubeAt = new TubeShape[n];
                     bool InTube(int i) => pc.Tunnel == TunnelKind.Tube && i >= pc.OpenStart && i <= n - 1 - pc.OpenEnd;
-                    if (pc.Tunnel == TunnelKind.Tube && way.Tags.ContainsKey(TubeTags.ShapeTag))
+                    if (pc.Tunnel == TunnelKind.Tube && TubeTags.Shapes)
                     {
                         for (int i = 0; i < n; i++) if (InTube(i)) tubeAt[i] = TubeTags.ShapeOf(way.Tags, ref width[i]);
+                        FillIn(width, tubeAt, InTube);
+                        OpenOut(pc, width, tubeAt, InTube, tubeEnds);
                         // Where the tube follows a wider road (a lay-by, a third lane) or goes on as a narrower one, its walls open and close gently: no
                         // wall's end in the lane.
                         for (int e = 0; e < 2; e++)
@@ -805,6 +809,7 @@ namespace Rally.Roads
                     if (!WorkBudget.Left) { yield return null; if (!byTile.TryGetValue(key, out var now) || now != owned) yield break; }
                 }
             }
+            TubeWalls.Set(lines);
             if (byTile.TryGetValue(key, out var mine) && mine == owned) complete.Add(key);
         }
 
@@ -821,15 +826,66 @@ namespace Rally.Roads
 
         /// <summary>The wall (m from the centre line) of the tube a tube way goes on as past its end at <paramref name="node"/>: the widest that leaves
         /// it roughly straight on (a ramp leaving there is narrower); 0: none.</summary>
-        static float Onward(Dictionary<long, List<(long way, double2 dir, float wall)>> ends, long node, long way, double2 into)
+        static float Onward(Dictionary<long, List<(long way, double2 dir, float wall, bool registered)>> ends, long node, long way, double2 into)
         {
             float wall = 0f;
-            if (ends.TryGetValue(node, out var l)) foreach (var (w, dir, half) in l) if (w != way && math.dot(dir, into) < -0.7) wall = math.max(wall, half);
+            if (ends.TryGetValue(node, out var l)) foreach (var (w, dir, half, _) in l) if (w != way && math.dot(dir, into) < -0.7) wall = math.max(wall, half);
             return wall;
         }
 
         /// <summary>A tube's walls move apart at most this much (m) per metre along it: under <see cref="TubeShape.Edge"/> from one 5 m sample to the next.</summary>
         public const float WallFlare = 0.05f;
+
+        /// <summary>
+        /// A registered width is the tube's along most of its way or a hall's round several roads (<see cref="TubeShape.Hall"/>), not one here and the other there: where
+        /// NVDB's road is registered as one lane for a stretch of a wide tube (Festningstunnelen, 80 m of 4 m in a T12), the walls closed in to it and opened
+        /// again. That stretch has the walls and the road of the tube on either side of it.
+        /// </summary>
+        static void FillIn(float[] width, TubeShape[] tubeAt, Func<int, bool> inTube)
+        {
+            int round = 0, all = 0;
+            for (int i = 0; i < width.Length; i++) if (inTube(i)) { all++; if (tubeAt[i].Half > 0f) round++; }
+            if (round == all || round * 2 < all) return;
+            for (int i = 0; i < width.Length; i++)
+            {
+                if (!inTube(i) || tubeAt[i].Half > 0f) continue;
+                int a = i - 1, b = i; while (b < width.Length && inTube(b) && tubeAt[b].Half <= 0f) b++;
+                bool before = a >= 0 && inTube(a), after = b < width.Length && inTube(b);
+                var tube = before && (!after || tubeAt[a].Half <= tubeAt[b].Half) ? tubeAt[a] : tubeAt[b]; float paved = math.min(before ? width[a] : float.MaxValue, after ? width[b] : float.MaxValue);
+                for (; i < b; i++) { tubeAt[i] = tube; width[i] = paved; }
+            }
+        }
+
+        /// <summary>NVDB registers this tube way's width round a road <paramref name="paved"/> m wide (<see cref="TubeTags.ShapeOf"/>).</summary>
+        static bool Registered(RoadWay way, float paved) => TubeTags.ShapeOf(way.Tags, ref paved).Half > 0f;
+
+        /// <summary>
+        /// The walls of a tube with no registered width go by its road's; where the road's width changes, or the tube goes on as a wider one without a
+        /// registered width, the narrower part opens out to the wider one's walls at <see cref="WallFlare"/> (owner 2026-12-24: smooth and tubelike): no
+        /// step in the wall, and none in a lane. Beside registered walls that are nearer it closes in to them (<see cref="Widen"/>).
+        /// </summary>
+        static void OpenOut(NetPiece pc, float[] width, TubeShape[] tubeAt, Func<int, bool> inTube, Dictionary<long, List<(long way, double2 dir, float wall, bool registered)>> ends)
+        {
+            int n = width.Length; var wall = new float[n]; var own = new float[n]; bool any = false, close = false;
+            bool Free(int i) => own[i] > 0f && tubeAt[i].Half <= 0f;
+            for (int i = 0; i < n; i++) { wall[i] = own[i] = inTube(i) ? RoadConstants.TunnelHalf(LaneSpec.OfWidth(width[i]).Half, tubeAt[i]) : 0f; any |= Free(i); }
+            if (!any) return;
+            for (int e = 0; e < 2; e++)
+            {
+                int at = e == 0 ? 0 : n - 1;
+                if (!Free(at) || !(e == 0 ? pc.JointStart : pc.JointEnd) || !ends.TryGetValue(NodeKey(pc.Raw.Nodes[e == 0 ? 0 : pc.Raw.Nodes.Count - 1]), out var l)) continue;
+                var into = IntoWay(pc, e == 0);
+                foreach (var (w, dir, half, registered) in l)
+                {
+                    if (w == pc.Way || math.dot(dir, into) > -0.7) continue;
+                    if (registered) close |= half < wall[at];
+                    else wall[at] = math.max(wall[at], half);
+                }
+            }
+            for (int i = 1; i < n; i++) if (Free(i) && Free(i - 1)) wall[i] = math.max(wall[i], wall[i - 1] - WallFlare * math.abs(pc.S[i] - pc.S[i - 1])); else close |= own[i] > 0f && own[i - 1] > 0f && Free(i) != Free(i - 1);
+            for (int i = n - 2; i >= 0; i--) if (Free(i) && Free(i + 1)) wall[i] = math.max(wall[i], wall[i + 1] - WallFlare * math.abs(pc.S[i] - pc.S[i + 1]));
+            for (int i = 0; i < n; i++) if (Free(i) && (close || wall[i] > own[i] + 0.01f)) tubeAt[i] = new TubeShape(wall[i], tubeAt[i].Roof);
+        }
 
         /// <summary>A tube at sample <paramref name="i"/> wider than <see cref="WallFlare"/> from its neighbour <paramref name="from"/> allows: narrower, and its road with it.</summary>
         static void Widen(float[] s, float[] width, TubeShape[] tubeAt, int from, int i)
@@ -852,6 +908,16 @@ namespace Rally.Roads
             float paved = w[at == 0 ? 0 : k - 1];
             var tube = TubeTags.ShapeOf(pc.Raw.Tags, ref paved);
             if (tube.Half > 0f) return (paved, tube);
+            if (Registered(pc.Raw, 99f) && pc.Points.Count > k)
+            {
+                // One lane just here: the tube is what it is along most of the way (FillIn).
+                var some = new List<double2>(); int each = math.max(1, pc.Points.Count / 16);
+                for (int i = 0; i < pc.Points.Count; i += each) some.Add(pc.Points[at == 0 ? i : pc.Points.Count - 1 - i]);
+                w = RoadWidths.PerSample(some, index, own, src, RoadWidths.IsOneway(pc.Raw.Tags), new WidthSource[some.Count], split: split);
+                int round = 0; (float paved, TubeShape tube) first = default;
+                for (int i = 0; i < w.Length; i++) { float pv = w[i]; var sh = TubeTags.ShapeOf(pc.Raw.Tags, ref pv); if (sh.Half <= 0f) continue; if (round++ == 0) first = (pv, sh); }
+                if (round * 2 >= w.Length) return first;
+            }
             float wall = RoadConstants.TunnelHalf(LaneSpec.OfWidth(paved).Half);   // not registered: the room the tube's own road asks for
             return (2f * (wall - TubeShape.Edge), new TubeShape(wall, tube.Roof));
         }

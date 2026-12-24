@@ -24,7 +24,8 @@ namespace Rally.Editor
     /// rendered as the tunnel meshes alone, those and the road ribbons, and everything, depth and colour, and every third pixel is asked:
     /// <list type="bullet">
     /// <item>HOLE: its ray leaves the tubes' common room (the registered cross-sections, one room where they overlap) through a wall, floor or roof;</item>
-    /// <item>WALL_IN / ROAD_IN: a tunnel face or a ribbon stands in the clear space (more than <see cref="InsideTol"/> m from every wall, roof and floor);</item>
+    /// <item>WALL_IN: a tunnel face stands over a carriageway (its width and <see cref="InsideTol"/> m, 0.5 to 4 m up); SIDE_IN: elsewhere in the clear space, more
+    /// than <see cref="InsideTol"/> m from every wall, roof and floor (the nose between two tubes counts here); ROAD_IN: a ribbon more than that over its road;</item>
     /// <item>FOREIGN: something that is neither tunnel nor ribbon is seen in front of them (or tints them); which, by leaving out one kind at a time.</item>
     /// </list>
     /// And the drawn faces themselves, by exact rays every half metre along every tube: STEP, the wall or roof jumps by more than
@@ -44,7 +45,7 @@ namespace Rally.Editor
         sealed class InView
         {
             public double2 P; public float2 Dir; public float RoadY, Far; public long Way; public bool Mouth;
-            public int Hole, WallIn, RoadIn, Foreign, Glass, Asked; public string Kinds = ""; public float3 HoleAt, InAt, ForeignAt;
+            public int Hole, WallIn, SideIn, RoadIn, Foreign, Glass, Asked; public string Kinds = ""; public float3 HoleAt, InAt, ForeignAt;
         }
 
         struct RoomPiece { public float2 A, B; public float Ya, Yb, W, Half; public TubeShape Tube; public bool PortalA, PortalB; }
@@ -56,9 +57,11 @@ namespace Rally.Editor
             public readonly List<(float2 p, float2 o, float y, float w)> Portals = new List<(float2, float2, float, float)>();
 
             /// <summary>How far (m) a point is inside the room, from the nearest wall, roof or floor of the tube it is deepest in; negative outside.</summary>
-            public float Clear(float3 q)
+            public float Clear(float3 q) => Clear(q, out _, out _);
+            /// <summary><paramref name="lane"/>: over a carriageway, 0.5 to 4 m up; <paramref name="over"/>: how far over the nearest road under it, a bank and its shoulder allowed for.</summary>
+            public float Clear(float3 q, out bool lane, out float over)
             {
-                float best = -99f;
+                float best = -99f; lane = false; over = 99f;
                 foreach (var r in Pieces)
                 {
                     float2 ab = r.B - r.A; float l2 = math.lengthsq(ab); if (l2 < 1e-6f) continue;
@@ -77,6 +80,9 @@ namespace Rally.Editor
                         float up = math.lerp(o.Ya, o.Yb, u) + RoadConstants.RoadLift - floor;
                         if (up > TunnelMesh.TubeRooms.RoadAbove && up < roof && math.distance(q.xz, o.A + cd * u) < o.W + RoadConstants.TunnelWallThick) roof = up - 0.15f;
                     }
+                    float h = q.y - floor;
+                    if (lat < r.Half + InsideTol && h > 0.5f && h < math.min(roof - 0.4f, 4f)) lane = true;
+                    if (h > -0.3f && lat < r.W) over = math.min(over, h - 0.06f * lat);
                     best = math.max(best, math.min(r.W - lat, math.min(roof - (q.y - floor), q.y - floor)));
                 }
                 return best;
@@ -120,6 +126,7 @@ namespace Rally.Editor
         static void EnqueueGrab(ScriptableRenderContext _, Camera c) { if (c == cam) c.GetUniversalAdditionalCameraData().scriptableRenderer.EnqueuePass(inGrab); }
         static int inAt = -1, inSkipped, inSteps, inSections;
         static bool inRan; static float inFarWas;
+        static int[] inNext; static long inTris;
         static readonly StringBuilder inOut = new StringBuilder();
         static StringBuilder inStepList = new StringBuilder();
 
@@ -166,7 +173,7 @@ namespace Rally.Editor
             {
                 var go = r.gameObject;
                 if (go.transform.IsChildOf(car.transform)) continue;
-                if (go.name.StartsWith("Tunnels ")) { go.layer = TubeLayer; inTunnels.Add(go); continue; }
+                if (go.name.StartsWith("Tunnels ")) { go.layer = TubeLayer; inTunnels.Add(go); inTris += go.GetComponent<MeshFilter>().sharedMesh.GetIndexCount(0) / 3; continue; }
                 if (go.name.StartsWith("Ribbon ")) { go.layer = RibbonLayer; continue; }
                 string kind = go.transform.parent != null && go.transform.parent.name.StartsWith("Ribbon ") ? go.name.Split(' ')[0] : RootName(go.transform);
                 if (!inKinds.TryGetValue(kind, out var l)) inKinds[kind] = l = new List<Renderer>();
@@ -355,16 +362,21 @@ namespace Rally.Editor
                         float3 ray = fwd + right * ((2f * (px + 0.5f) / InsideW - 1f) * th * asp) + up * ((2f * (py + 0.5f) / InsideH - 1f) * th);   // one metre deep
                         float z = dR[k], len = math.length(ray), reach = z * len; float3 dir = ray / len;
                         bool sky = z > far * 0.995f, gone = false, hole = false; float3 at = eye;
-                        for (float s = 0.8f; ; s += 0.75f)
+                        float c = 0f;
+                        for (float s = 0.8f; ; s += math.max(0.75f, 0.9f * c))
                         {
                             bool last = s >= reach; float3 q = eye + dir * math.min(s, reach);
-                            float c = room.Clear(q);
+                            c = room.Clear(q, out bool lane, out float over);
                             if (c < -InsideTol)
                             {
                                 if (room.Out(q)) gone = true; else { hole = true; at = q; }
                                 break;
                             }
-                            if (last) { if (!sky && c > InsideTol + 0.06f * math.abs(q.y - eye.y + 1.4f < 0.8f ? 3f : 0f)) { kind[j * nx + i] = (byte)(dT[k] <= z * 1.001f + 0.005f ? 2 : 3); where[j * nx + i] = q; } break; }
+                            if (last)
+                            {
+                                if (!sky) { bool tube = dT[k] <= z * 1.001f + 0.005f; int o2 = j * nx + i; if (tube ? c > InsideTol : over > InsideTol && over < 90f && c > InsideTol) { kind[o2] = (byte)(!tube ? 3 : lane ? 2 : 4); where[o2] = q; } }
+                                break;
+                            }
                         }
                         if (hole) { kind[j * nx + i] = 1; where[j * nx + i] = at; }
                         // Something else in front, or over it (glass, water, light).
@@ -381,6 +393,7 @@ namespace Rally.Editor
                     if (g == 1) { v.Hole++; v.HoleAt = where[k]; }
                     if (g == 2) { v.WallIn++; v.InAt = where[k]; }
                     if (g == 3) { v.RoadIn++; v.InAt = where[k]; }
+                    if (g == 4) { v.SideIn++; v.InAt = where[k]; }
                     if ((kind[k] & 16) != 0) { v.Foreign++; if (g == 0) v.ForeignAt = where[k]; }
                     if ((kind[k] & 32) != 0) v.Glass++;
                 }
@@ -434,16 +447,29 @@ namespace Rally.Editor
             var probes = new List<GameObject>();
             foreach (var go in inTunnels) { var p = new GameObject("TubeProbe"); p.transform.SetParent(go.transform, false); p.AddComponent<MeshCollider>().sharedMesh = go.GetComponent<MeshFilter>().sharedMesh; probes.Add(p); }
             var faces = new FaceGrid(probes);
-            var c = new double2(at.E, at.N); var from = new Dictionary<double2, int>();
-            for (int i = 0; i < inPieces.Count; i++) from[inPieces[i].A] = i;
+            var c = new double2(at.E, at.N);
+            inNext = new int[inPieces.Count];
+            {   // the piece a tube goes on as: the straightest from its end
+                var starts = new Dictionary<double2, List<int>>();
+                for (int i = 0; i < inPieces.Count; i++) { if (!starts.TryGetValue(inPieces[i].A, out var l)) starts[inPieces[i].A] = l = new List<int>(1); l.Add(i); }
+                for (int i = 0; i < inPieces.Count; i++)
+                {
+                    inNext[i] = -1; double top = 0.7; var d = math.normalize(inPieces[i].B - inPieces[i].A);
+                    if (starts.TryGetValue(inPieces[i].B, out var l)) foreach (int k in l) { double c1 = math.dot(d, math.normalize(inPieces[k].B - inPieces[k].A)); if (c1 > top) { top = c1; inNext[i] = k; } }
+                }
+            }
+            var dump = new StringBuilder("# way Ae An Be Bn Ya Yb half tubehalf roof portalA portalB\n");
+            foreach (var p in inPieces)
+                dump.Append(FormattableString.Invariant($"{(world.Roads.Nearest(new Utm33((p.A.x + p.B.x) / 2, (p.A.y + p.B.y) / 2), 4, RoadLayer.Tunnel, out var dh) ? dh.Id : 0)} {p.A.x:0.00} {p.A.y:0.00} {p.B.x:0.00} {p.B.y:0.00} {p.Ya:0.00} {p.Yb:0.00} {p.Half:0.00} {RoadConstants.TunnelHalf(p.Half, p.Tube):0.00} {p.Tube.Roof:0.0} {(p.PortalA ? 1 : 0)} {(p.PortalB ? 1 : 0)}\n"));
+            File.WriteAllText(Path.Combine(outDir, "inside_pieces.txt"), dump.ToString());
             var lines = new string[inPieces.Count]; int[] hits = new int[inPieces.Count], cuts = new int[inPieces.Count];
             // Coordinates on the main thread: FloatingOrigin is not asked from the workers.
             var A = new float3[inPieces.Count]; var B = new float3[inPieces.Count]; var ll = new string[inPieces.Count];
-            for (int i = 0; i < inPieces.Count; i++) { var p = inPieces[i]; A[i] = FloatingOrigin.ToWorld(new Utm33(p.A.x, p.A.y), p.Ya); B[i] = FloatingOrigin.ToWorld(new Utm33(p.B.x, p.B.y), p.Yb); ll[i] = LL(p.A); }
+            for (int i = 0; i < inPieces.Count; i++) { var p = inPieces[i]; A[i] = FloatingOrigin.ToWorld(new Utm33(p.A.x, p.A.y), p.Ya); B[i] = FloatingOrigin.ToWorld(new Utm33(p.B.x, p.B.y), p.Yb); ll[i] = LL(p.A) + " " + (world.Roads.Nearest(new Utm33((p.A.x + p.B.x) / 2, (p.A.y + p.B.y) / 2), 4, RoadLayer.Tunnel, out var rh) ? rh.Id : 0); }
             Parallel.For(0, inPieces.Count, i =>
             {
                 var p = inPieces[i]; if (math.distance(p.A, c) > insideRadius) return;
-                bool has = from.TryGetValue(p.B, out int nx) && nx != i;
+                int nx = inNext[i]; bool has = nx >= 0;
                 float[] was = null; float wasW = 0;
                 foreach (int k in has ? new[] { i, nx } : new[] { i })
                 {
@@ -478,23 +504,23 @@ namespace Rally.Editor
 
         static void InsideReport()
         {
-            int foreign = 0, holes = 0, walls = 0, roads = 0, mouths = 0, bad = 0, share = 0; var kinds = new SortedDictionary<string, int>();
+            int foreign = 0, holes = 0, walls = 0, sides = 0, roads = 0, mouths = 0, bad = 0, share = 0; var kinds = new SortedDictionary<string, int>();
             var vb = new StringBuilder("# name e n y yaw: the views (-previewInsideAt)\n");
-            inOut.Append("# view ll way roadY far mouth | hole wall_in road_in foreign glass of asked | kinds | hole_at in_at foreign_at (lat,lon,height over road)\n");
+            inOut.Append("# view ll way roadY far mouth | hole wall_in side_in road_in foreign glass of asked | kinds | hole_at in_at foreign_at (lat,lon,height over road)\n");
             string At(float3 q, InView v) => math.all(q == 0) ? "-" : FormattableString.Invariant($"{LL(new double2(FloatingOrigin.ToUtm(q.xz).E, FloatingOrigin.ToUtm(q.xz).N))},{q.y - v.RoadY:0.0}");
             for (int i = 0; i < inViews.Count; i++)
             {
                 var v = inViews[i]; if (v.Mouth) mouths++;
                 vb.Append(FormattableString.Invariant($"v{i} {v.P.x:0.00} {v.P.y:0.00} {v.RoadY + RoadConstants.RoadLift + 1.4f:0.00} {math.degrees(math.atan2(v.Dir.x, v.Dir.y)):0.0}\n"));
-                bool f = v.Foreign + v.Glass >= InsideFew, h = v.Hole >= InsideFew, w = v.WallIn >= InsideFew, r = v.RoadIn >= InsideFew;
-                if (f) foreign++; if (h) holes++; if (w) walls++; if (r) roads++;
-                if (!(f || h || w || r)) continue;
-                bad++; share += v.Hole + v.WallIn + v.RoadIn + v.Foreign + v.Glass;
+                bool f = v.Foreign + v.Glass >= InsideFew, h = v.Hole >= InsideFew, w = v.WallIn >= InsideFew, r = v.RoadIn >= InsideFew, sd = v.SideIn >= InsideFew;
+                if (f) foreign++; if (h) holes++; if (w) walls++; if (r) roads++; if (sd) sides++;
+                if (!(f || h || w || r || sd)) continue;
+                if (f || h || w || r) bad++; share += v.Hole + v.WallIn + v.RoadIn + v.Foreign + v.Glass;
                 foreach (var k in v.Kinds.Split(' ')) if (f && k.Length > 0) { var n = k.Split(':')[0]; kinds[n] = kinds.TryGetValue(n, out var c) ? c + 1 : 1; }
-                inOut.Append(FormattableString.Invariant($"v{i} {LL(v.P)} {v.Way} {v.RoadY:0.0} {v.Far:0} {(v.Mouth ? "mouth" : "deep")} | {v.Hole} {v.WallIn} {v.RoadIn} {v.Foreign} {v.Glass} of {v.Asked} | {v.Kinds} | {At(v.HoleAt, v)} {At(v.InAt, v)} {At(v.ForeignAt, v)}\n"));
+                inOut.Append(FormattableString.Invariant($"v{i} {LL(v.P)} {v.Way} {v.RoadY:0.0} {v.Far:0} {(v.Mouth ? "mouth" : "deep")} | {v.Hole} {v.WallIn} {v.SideIn} {v.RoadIn} {v.Foreign} {v.Glass} of {v.Asked} | {v.Kinds} | {At(v.HoleAt, v)} {At(v.InAt, v)} {At(v.ForeignAt, v)}\n"));
             }
             var ks = new StringBuilder(); foreach (var kv in kinds) ks.Append($" {kv.Key} {kv.Value}");
-            string sum = $"inside: views {inViews.Count} (within 60 m of a portal {mouths}, not drawn {inSkipped}) bad {bad} FOREIGN {foreign} [{ks.ToString().Trim()}] HOLE {holes} WALL_IN {walls} ROAD_IN {roads} bad_pixels {share} STEP {inSteps} of {inSections} sections\n";
+            string sum = $"inside: views {inViews.Count} (within 60 m of a portal {mouths}, not drawn {inSkipped}) bad {bad} FOREIGN {foreign} [{ks.ToString().Trim()}] HOLE {holes} WALL_IN {walls} ROAD_IN {roads} (SIDE_IN {sides}) bad_pixels {share} STEP {inSteps} of {inSections} sections, tunnel triangles {inTris}\n";
             File.WriteAllText(Path.Combine(outDir, "inside.txt"), sum + inOut + inStepList);
             File.WriteAllText(Path.Combine(outDir, "inside_views.txt"), vb.ToString());
             Debug.Log("PreviewShots " + sum);
