@@ -1515,7 +1515,7 @@ namespace Rally.Roads
                 return gg;
             }
             Bridges.ApplyProfile(pts, st, h, spans, wetAt, Under);
-            BridgeTable.Crown(pts, st, h);   // a large bridge: the road's surveyed vertical curve, its ends as they are (2026-12-24)
+            BridgeTable.Crown(pts, st, h, !double.IsNaN(y0), !double.IsNaN(y1));   // a large bridge: the road's surveyed vertical curve, its ends as they are (2026-12-24)
             Bridges.KeepHeadroom(st, h, under);   // over the roads passing under it (2026-12-09)
             return (st, h);
         }

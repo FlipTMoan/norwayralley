@@ -116,7 +116,8 @@ namespace Rally.Roads
                 }
                 void Section(float s, Span<float2> q)
                 {
-                    float t = Top(s), d = math.max(1.1f, depth(s)), h = Half - 0.06f;
+                    Deck(s, out _, out _, out float t, out float slab);
+                    float d = math.max(1.1f, depth(s)), h = slab > 0 && Half < slab + 0.35f ? slab - 0.35f : Half - 0.06f;   // well inside a slab that is drawn: 6 cm flickered at 1 km
                     q[0] = new float2(h, t - 0.5f); q[1] = new float2(h, t - 0.94f); q[2] = new float2(h * web, t - 1.15f); q[3] = new float2(h * web * 0.94f, t - d);
                 }
             }

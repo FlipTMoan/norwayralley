@@ -50,7 +50,8 @@ namespace Rally.Tests.World
                 double e0 = b.RoadY(0) - 2, e1 = b.RoadY(b.Length) + 1.5; for (int i = 0; i <= n; i++) h[i] = math.lerp(e0, e1, (double)i / n);
                 if (BridgeTable.Of(pts) != b) { Assert.AreEqual(b.Kind, BridgeTable.Of(pts)?.Kind ?? b.Kind, b.Name); continue; }   // two bridges side by side: the other one's line
                 BridgeTable.Crown(pts, st, h);
-                Assert.AreEqual(e0, h[0], 1e-6, b.Name); Assert.AreEqual(e1, h[n], 1e-6, b.Name);
+                if (b.Length > 140) { Assert.AreEqual(e0, h[0], 1e-6, b.Name); Assert.AreEqual(e1, h[n], 1e-6, b.Name); }
+                else { Assert.That(h[0], Is.InRange(e0 - 1e-6, b.RoadY(0) + 1e-3), b.Name + ": moved towards the survey only"); Assert.That(h[n], Is.InRange(b.RoadY(b.Length) - 1e-3, e1 + 1e-6), b.Name); }
                 Assert.AreEqual(b.RoadY((float)st[n / 2]), h[n / 2], b.Length > 180 ? 0.02 : 1.5, b.Name + ": the survey in the middle");
                 for (int i = 1; i < n; i++)
                 {

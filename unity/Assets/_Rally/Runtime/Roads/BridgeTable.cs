@@ -134,21 +134,25 @@ namespace Rally.Roads
         }
 
         /// <summary>Metres of run per metre of difference where a deck leaves its old end height for the surveyed curve (<see cref="Crown"/>).</summary>
-        public const float EndRun = 40;
+        public const float EndRun = 40, EndGrade = 0.05f;
 
         /// <summary>
         /// The road's surveyed heights on a large bridge: <paramref name="h"/> (the deck graded from its two ends as before) becomes the survey's
         /// curve; each end keeps the height it had (the road beyond it does not move) and the difference to the survey fades out along the deck
-        /// over <see cref="EndRun"/> m a metre, at most 45 % of it. Nothing for other bridges.
+        /// over <see cref="EndRun"/> m a metre, at most 45 % of it. An end whose old height would need more than <see cref="EndGrade"/> on top of the
+        /// survey's grade for that is moved to what the run allows (Gamle Bybro's east end: the 20 m DTM reads the river there, 5.8 m under the
+        /// surveyed road on a 94 m bridge), unless it is pinned to a tunnel mouth or a split. Nothing for other bridges.
         /// </summary>
-        public static void Crown(IReadOnlyList<double2> pts, double[] st, double[] h)
+        public static void Crown(IReadOnlyList<double2> pts, double[] st, double[] h, bool pin0 = false, bool pin1 = false)
         {
             var b = Of(pts);
             if (b == null) return;
             int n = h.Length; double total = st[n - 1] - st[0];
             var y = new double[n];
             for (int i = 0; i < n; i++) y[i] = b.RoadY(b.Station(pts[i], out _));
-            double c0 = h[0] - y[0], c1 = h[n - 1] - y[n - 1];
+            double c0 = h[0] - y[0], c1 = h[n - 1] - y[n - 1], most = math.max(0.5, EndGrade * 0.45 * total / 1.5);   // a fade is 1.5 × its mean grade at its steepest
+            if (!pin0) c0 = math.clamp(c0, -most, most);
+            if (!pin1) c1 = math.clamp(c1, -most, most);
             double r0 = math.clamp(math.abs(c0) * EndRun, 20, 0.45 * total), r1 = math.clamp(math.abs(c1) * EndRun, 20, 0.45 * total);
             for (int i = 0; i < n; i++) h[i] = y[i] + c0 * Fade((st[i] - st[0]) / r0) + c1 * Fade((st[n - 1] - st[i]) / r1);
         }
