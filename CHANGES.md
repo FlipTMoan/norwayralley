@@ -4,6 +4,9 @@ _Updated 2026-12-24 (Unity: a hard crash throws the car over; tourist routes at 
 
 ## 2026-12-24 — Unity: a hard crash throws the car into the air and over
 
+Released: unity-web 2026-12-24 (build a766a46; rollback 9497641), live 20:06:36 UTC. Map data unchanged. Suite 2,031 passed, 0 failed. Checked in the browser with LEARNER on and traffic NORMAL: head-on at 241 km/h between the two and
+into a van at 204 km/h; the car went up and over both times, no damage, and drove on. Not tried: a crash in a tunnel or with a friend's car in the game (the tunnel only in the tests).
+
 - Owner: "Even in learner mode when car crashes w other cars it might fly into the air and roll over if crashing at high speed". A crash with another car (traffic, a RACE driver, a friend) from about 60 km/h
   between the two can lift the car off the road, spin it and roll it onto its side or roof; the harder, the higher (about 2 m at 180 km/h between them). No two are alike: one hops, the next goes over.
 - Whoever lands on the wheels drives on. A car on its side or roof slides to a stop and is turned back onto its wheels after a second; RECOVER works at any time. LEARNER still takes no damage.
