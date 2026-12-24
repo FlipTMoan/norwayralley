@@ -95,12 +95,14 @@ namespace Rally.World
                 else { T.Add(a); T.Add(c); T.Add(b); }
             }
             public void Quad(int a, int b, int c, int d, float3 n) { Tri(a, b, c, n); Tri(a, c, d, n); }
-            public Mesh ToMesh(string name)
+            /// <param name="changes">its colours are set again later (the lamps): it keeps its copy in the heap</param>
+            public Mesh ToMesh(string name, bool changes = false)
             {
                 var mesh = new Mesh { name = name, indexFormat = V.Count > 65000 ? IndexFormat.UInt32 : IndexFormat.UInt16 };
                 mesh.SetVertices(V); mesh.SetNormals(N); mesh.SetColors(C);
                 mesh.SetTriangles(T, 0, false);
                 mesh.RecalculateBounds();
+                if (!changes && !UnityEngine.Application.isEditor) mesh.UploadMeshData(true);   // only drawn: no copy kept in the heap
                 return mesh;
             }
         }
@@ -164,7 +166,7 @@ namespace Rally.World
                     }
                 }
             if (body.V.Count == 0) return (null, null);
-            return (body.ToMesh("Signals"), glass.ToMesh("Signal lamps"));
+            return (body.ToMesh("Signals"), glass.ToMesh("Signal lamps", true));
         }
 
         static float3 Flat(double2 d) => math.normalizesafe(new float3((float)d.x, 0, (float)d.y), new float3(1, 0, 0));

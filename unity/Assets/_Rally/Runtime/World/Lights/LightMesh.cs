@@ -81,6 +81,7 @@ namespace Rally.World
             mesh.SetVertices(b.V); mesh.SetNormals(b.N); mesh.SetColors(b.C); mesh.SetUVs(0, b.U);
             mesh.SetTriangles(b.T, 0, false);
             mesh.RecalculateBounds();
+            if (!Application.isEditor) mesh.UploadMeshData(true);   // only drawn: no copy kept in the heap
             return mesh;
         }
 
@@ -134,6 +135,7 @@ namespace Rally.World
             mesh.SetVertices(v); mesh.SetUVs(0, uv);
             mesh.SetTriangles(t, 0, false);
             mesh.RecalculateBounds();
+            if (!Application.isEditor) mesh.UploadMeshData(true);
             return mesh;
         }
 

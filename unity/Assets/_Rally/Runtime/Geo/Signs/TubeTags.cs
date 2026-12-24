@@ -140,9 +140,9 @@ namespace Rally.Geo
         public static (float width, float roof) ShapeOf(NvdbTubeRun r)
         {
             float width = 0f;
-            bool rect = r.Profile != null && r.Profile.StartsWith("Rekt");
+            bool rect = r.Profile != null && r.Profile.StartsWith("Rekt", System.StringComparison.Ordinal);
             if (rect) { if (r.BoxWidth >= 3f && r.BoxWidth <= 2f * RoadConstants.MaxHalf) width = r.BoxWidth; }
-            else if (r.Profile != null && r.Profile.StartsWith("T") && float.TryParse(r.Profile.Substring(1).Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out var t)) width = t;
+            else if (r.Profile != null && r.Profile.StartsWith("T", System.StringComparison.Ordinal) && float.TryParse(r.Profile.Substring(1).Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out var t)) width = t;
             bool box = rect || r.Type == "Lokk" || r.Type == "Senketunnel";
             return (width, !box ? 0f : r.BoxHeight >= MinRoof && r.BoxHeight <= MaxRoof ? r.BoxHeight : BoxRoof);
         }

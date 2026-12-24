@@ -155,7 +155,6 @@ namespace Rally.World
             }
             else
             {
-                cpuInstances = new NativeArray<TreeInstance>(slots * Capacity, Allocator.Persistent);
                 cpuBlocks = new NativeArray<TreeBlock>(slots * TreeBlock.PerTile, Allocator.Persistent);
                 cpuCounts = new NativeArray<int>(slots, Allocator.Persistent);
                 jobCount = new NativeArray<int>(1, Allocator.Persistent);
@@ -236,6 +235,7 @@ namespace Rally.World
             else
             {
                 if (!tile.Cover.IsCreated) return;
+                HoldSlot(slot);
                 int extraCount = extra?.Count ?? 0;
                 if (!extraCpu.IsCreated || extraCpu.Length < math.max(1, extraCount)) { if (extraCpu.IsCreated) extraCpu.Dispose(); extraCpu = new NativeArray<float4>(math.ceilpow2(math.max(64, extraCount)), Allocator.Persistent); }
                 for (int e = 0; e < extraCount; e++) extraCpu[e] = extra[e];
@@ -252,6 +252,19 @@ namespace Rally.World
                 cpuCounts[slot] = jobCount[0];
                 if (Index(slot, tile.Key, tile.Key.Origin, cpuInstances.GetSubArray(slot * Capacity, Capacity), jobCount[0])) Rally.Core.RallyLog.Info($"overlay: {tile.Key} {jobCount[0]} trees placed ({SpeciesCounts(cpuInstances.GetSubArray(slot * Capacity, Capacity), jobCount[0])}; CPU scatter)");
             }
+        }
+
+        /// <summary>
+        /// Room for the trees of <paramref name="slot"/>, four tiles at a time: a tile takes the first free slot, so the live tiles are the first ones
+        /// and the rest of the store is never made (half a megabyte of web heap a tile on a phone, 2026-12-24).
+        /// </summary>
+        void HoldSlot(int slot)
+        {
+            int have = cpuInstances.IsCreated ? cpuInstances.Length / Capacity : 0;
+            if (slot < have) return;
+            var more = new NativeArray<TreeInstance>(math.min(slots, (slot / 4 + 1) * 4) * Capacity, Allocator.Persistent, NativeArrayOptions.UninitializedMemory);
+            if (have > 0) { NativeArray<TreeInstance>.Copy(cpuInstances, more, cpuInstances.Length); cpuInstances.Dispose(); }
+            cpuInstances = more;
         }
 
         static readonly string[] SpeciesNames = { "spruce", "pine", "birch", "mountain birch", "shrub", "broadleaf" };
@@ -358,6 +371,7 @@ namespace Rally.World
                     if (math.sqrt(tb.SqrDistance(camPos)) > DrawDistance || !GeometryUtility.TestPlanesAABB(planes, tb)) continue;
                     cullTiles[tileCount++] = s;
                 }
+                if (!cpuInstances.IsCreated) return;   // no tile's trees yet
                 new TreeCullJob
                 {
                     Capacity = Capacity, MaxVisible = MaxVisible, Lods = VegetationSetSO.Lods, TileCount = tileCount, CamPos = camPos,
@@ -409,7 +423,8 @@ namespace Rally.World
         {
             originsCpu.Dispose(); zero.Dispose(); tileOrigins?.Dispose(); extraBuffer?.Dispose(); tileCopy?.Dispose(); if (extraCpu.IsCreated) extraCpu.Dispose();
             instances?.Dispose(); counts?.Dispose(); visible?.Dispose(); drawCounts?.Dispose(); args?.Dispose();
-            if (cpuInstances.IsCreated) { cpuInstances.Dispose(); cpuBlocks.Dispose(); cpuCounts.Dispose(); jobCount.Dispose(); matrices.Dispose(); bucketCounts.Dispose(); cullTiles.Dispose(); cullPlanes.Dispose(); cullLod.Dispose(); }
+            if (cpuInstances.IsCreated) cpuInstances.Dispose();
+            if (cpuCounts.IsCreated) { cpuBlocks.Dispose(); cpuCounts.Dispose(); jobCount.Dispose(); matrices.Dispose(); bucketCounts.Dispose(); cullTiles.Dispose(); cullPlanes.Dispose(); cullLod.Dispose(); }
             foreach (var m in materials) if (m != null) RallyObjects.Destroy(m);
         }
     }

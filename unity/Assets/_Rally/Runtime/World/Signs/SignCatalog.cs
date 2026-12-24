@@ -194,8 +194,8 @@ namespace Rally.World
                 case 570:
                 {
                     // tunnel emergency exit: 570.1 a square at the exit, 570.2 a wide arrow plate with the distance
-                    bool left = sub.EndsWith("V");
-                    if (sub.StartsWith("1")) return Square($"570.1{(left ? "V" : "H")}", 600 * k, c => EmergencyExit(c, left));
+                    bool left = sub.EndsWith("V", System.StringComparison.Ordinal);
+                    if (sub.StartsWith("1", System.StringComparison.Ordinal)) return Square($"570.1{(left ? "V" : "H")}", 600 * k, c => EmergencyExit(c, left));
                     string dist = Distance(p.Text);
                     return new SignDesign { Key = $"570.2{(left ? "V" : "H")}|{dist}", Shape = left ? PlateShape.ArrowLeft : PlateShape.ArrowRight, WidthMm = 1000 * k, HeightMm = 300 * k, CornerMm = 15 * k, Paint = c => ExitDistance(c, left, dist) };
                 }
@@ -204,13 +204,13 @@ namespace Rally.World
                 {
                     var lines = DestinationLines(p.Text);
                     if (lines.Count == 0) return null;
-                    return TableSign(code + "|" + p.Text, lines, sub.StartsWith("H") ? 1 : sub.StartsWith("V") ? -1 : 0);
+                    return TableSign(code + "|" + p.Text, lines, sub.StartsWith("H", System.StringComparison.Ordinal) ? 1 : sub.StartsWith("V", System.StringComparison.Ordinal) ? -1 : 0);
                 }
                 case 713:
                 {
                     var lines = DestinationLines(p.Text);
                     if (lines.Count == 0) return null;
-                    bool left = sub.StartsWith("V");
+                    bool left = sub.StartsWith("V", System.StringComparison.Ordinal);
                     return DirectionSign(code + "|" + p.Text, lines, left);
                 }
                 case 723: return RouteShield(code, p.Label, p.Text);
@@ -240,13 +240,13 @@ namespace Rally.World
                 }
                 case 902: case 904:
                 {
-                    bool left = side.StartsWith("V");
+                    bool left = side.StartsWith("V", System.StringComparison.Ordinal);
                     float w = (n == 902 ? 500 : 400) * k, h = (n == 902 ? 700 : 400) * k;
                     return new SignDesign { Key = $"{n}{(left ? "V" : "H")}", Shape = PlateShape.Rect, WidthMm = w, HeightMm = h, CornerMm = 15 * k, Paint = c => Chevron(c, left, n == 902) };
                 }
                 case 906:
                 {
-                    bool left = side.StartsWith("V") && !side.Contains("H"), both = side.Contains("V") && side.Contains("H");
+                    bool left = side.StartsWith("V", System.StringComparison.Ordinal) && !side.Contains("H"), both = side.Contains("V") && side.Contains("H");
                     string v = both ? "VH" : left ? "V" : "H";
                     return new SignDesign { Key = "906" + v, Shape = PlateShape.Rect, WidthMm = 300 * k, HeightMm = 1000 * k, CornerMm = 10 * k, Paint = c => ObstacleMarker(c, v) };
                 }
@@ -789,7 +789,7 @@ namespace Rally.World
             c.Fill(Red);
             var outer = new[] { new float2(w / 2, 0), new float2(0, h), new float2(w, h) };
             c.Polygon(SignCanvas.Inset(outer, w * 0.075f), White, w * 0.02f);
-            bool left = sub.StartsWith("2");
+            bool left = sub.StartsWith("2", System.StringComparison.Ordinal);
             var f = TriangleFrame(c, left && (code == 100 || code == 102));
             var B = Black;
             switch (code)
@@ -1022,7 +1022,7 @@ namespace Rally.World
 
         static (Color bg, Color fg) ShieldColours(string code, string number)
         {
-            if (code == "723.1" || code == "723.2" || (number != null && number.StartsWith("E"))) return (Green, White);
+            if (code == "723.1" || code == "723.2" || (number != null && number.StartsWith("E", System.StringComparison.Ordinal))) return (Green, White);
             if (code == "723.11" || code == "723.12") return (Green, White);   // riksveg
             return (White, Black);                                              // fylkesveg (723.15 / 723.16) and others
         }

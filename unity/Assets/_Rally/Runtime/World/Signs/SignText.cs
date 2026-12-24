@@ -50,7 +50,7 @@ namespace Rally.World
                     if (c == '@')
                     {
                         FlushRun();
-                        if (token.StartsWith("723"))
+                        if (token.StartsWith("723", System.StringComparison.Ordinal))
                         {
                             FlushShield();
                             int sp = 0;
@@ -105,14 +105,14 @@ namespace Rally.World
 
         /// <summary>723.1x / 723.2x carry a road number; 723.3x and up are route symbols (tourist route …) without one.</summary>
         static bool Numbered(string code)
-            => code != null && code.StartsWith("723.") && code.Length >= 5 && (code[4] == '1' || code[4] == '2');
+            => code != null && code.StartsWith("723.", System.StringComparison.Ordinal) && code.Length >= 5 && (code[4] == '1' || code[4] == '2');
 
         /// <summary>Length of a leading road number: "E 134", "E6", "285", "Rv7" → its characters; 0 when none.</summary>
         static int RoadNumberLength(string s)
         {
             int i = 0;
             if (i < s.Length && (s[i] == 'E' || s[i] == 'e')) { i++; if (i < s.Length && s[i] == 'v') i++; }
-            else if (s.StartsWith("Rv") || s.StartsWith("Fv")) i = 2;
+            else if (s.StartsWith("Rv", System.StringComparison.Ordinal) || s.StartsWith("Fv", System.StringComparison.Ordinal)) i = 2;
             while (i < s.Length && s[i] == ' ') i++;
             int digits = 0;
             while (i < s.Length && char.IsDigit(s[i])) { i++; digits++; }
@@ -128,9 +128,9 @@ namespace Rally.World
         static string Road(string s)
         {
             s = s.Trim();
-            if (s.StartsWith("Ev")) s = "E" + s.Substring(2);
-            else if (s.StartsWith("e")) s = "E" + s.Substring(1);
-            else if (s.StartsWith("Rv") || s.StartsWith("Fv")) s = s.Substring(2);
+            if (s.StartsWith("Ev", System.StringComparison.Ordinal)) s = "E" + s.Substring(2);
+            else if (s.StartsWith("e", System.StringComparison.Ordinal)) s = "E" + s.Substring(1);
+            else if (s.StartsWith("Rv", System.StringComparison.Ordinal) || s.StartsWith("Fv", System.StringComparison.Ordinal)) s = s.Substring(2);
             return s.Trim();
         }
     }

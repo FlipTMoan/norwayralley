@@ -37,7 +37,7 @@ namespace Rally.Geo
         /// <summary>Height from the NVDB geometry, NaN when absent.</summary>
         public double Height = double.NaN;
         /// <summary>Speed in km/h for 362/366 plates, 0 otherwise.</summary>
-        public int SpeedKmh => (Number != null && (Number.StartsWith("362.") || Number.StartsWith("366."))
+        public int SpeedKmh => (Number != null && (Number.StartsWith("362.", System.StringComparison.Ordinal) || Number.StartsWith("366.", System.StringComparison.Ordinal))
             && int.TryParse(Number.Substring(4), out var v)) ? v : 0;
     }
 

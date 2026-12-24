@@ -72,11 +72,10 @@ namespace Rally.Geo
             try
             {
                 var tally = new BundleSource.Tally();
-                var plates = FetchObjects(TypeSignPlate, bounds, cts.Token, tally: tally);
-                var limits = FetchObjects(TypeSpeedLimit, bounds, cts.Token, tally: tally);
                 var set = new SignSet();
-                foreach (var o in await plates) { var p = ParseSignPlate(o); if (p != null) set.Plates.Add(p); }
-                foreach (var o in await limits) { var l = ParseSpeedLimit(o); if (l != null) set.SpeedLimits.Add(l); }
+                await Task.WhenAll(
+                    FetchEach(TypeSignPlate, bounds, cts.Token, o => { var p = ParseSignPlate(o); if (p != null) set.Plates.Add(p); }, tally: tally),
+                    FetchEach(TypeSpeedLimit, bounds, cts.Token, o => { var l = ParseSpeedLimit(o); if (l != null) set.SpeedLimits.Add(l); }, tally: tally));
                 tally.Log("signs", bounds);
                 return set;
             }
@@ -102,14 +101,15 @@ namespace Rally.Geo
             try
             {
                 var tally = new BundleSource.Tally();
-                var surfaces = FetchObjects(TypeRoadSurface, bounds, cts.Token, tally: tally);
-                var computed = FetchObjects(TypeWidthComputed, bounds, cts.Token, tally: tally);
-                var historic = FetchObjects(TypeWidthHistoric, bounds, cts.Token, tally: tally);
+                List<RoadSurfaceLine> surfaces = new List<RoadSurfaceLine>(), computed = new List<RoadSurfaceLine>(), historic = new List<RoadSurfaceLine>();
+                var all = Task.WhenAll(
+                    FetchEach(TypeRoadSurface, bounds, cts.Token, o => { var l = ParseRoadSurface(o); if (l != null) surfaces.Add(l); }, tally: tally),
+                    FetchEach(TypeWidthComputed, bounds, cts.Token, o => { var l = ParseRoadWidth(o, TypeWidthComputed); if (l != null) computed.Add(l); }, tally: tally),
+                    FetchEach(TypeWidthHistoric, bounds, cts.Token, o => { var l = ParseRoadWidth(o, TypeWidthHistoric); if (l != null) historic.Add(l); }, tally: tally));
                 // Central barriers from the bundle only (never the live API: type 5 is every guard rail in Norway); a bundle without them: null.
                 var rails = Bundle != null ? Bundle.NvdbObjects(TypeRail, bounds) : null;
-                foreach (var o in await surfaces) { var l = ParseRoadSurface(o); if (l != null) lines.Add(l); }
-                foreach (var o in await computed) { var l = ParseRoadWidth(o, TypeWidthComputed); if (l != null) lines.Add(l); }
-                foreach (var o in await historic) { var l = ParseRoadWidth(o, TypeWidthHistoric); if (l != null) lines.Add(l); }
+                await all;
+                lines.AddRange(surfaces); lines.AddRange(computed); lines.AddRange(historic);
                 var railObjects = rails != null ? await rails : null;
                 if (railObjects != null)
                 {
@@ -138,13 +138,13 @@ namespace Rally.Geo
             try
             {
                 var tally = new BundleSource.Tally();
-                var points = FetchObjects(TypeLightPoint, bounds, cts.Token, LightInclude, tally);
-                var masts = FetchObjects(TypeLightMast, bounds, cts.Token, LightInclude, tally);
-                var stretches = FetchObjects(TypeLightStretch, bounds, cts.Token, LightInclude, tally);
                 var set = new LightSet();
-                foreach (var o in await points) { var p = ParseLightPoint(o); if (p != null) set.Points.Add(p); }
+                var points = FetchEach(TypeLightPoint, bounds, cts.Token, o => { var p = ParseLightPoint(o); if (p != null) set.Points.Add(p); }, LightInclude, tally);
+                var masts = FetchObjects(TypeLightMast, bounds, cts.Token, LightInclude, tally);
+                var stretches = FetchEach(TypeLightStretch, bounds, cts.Token, o => { var l = ParseLightStretch(o); if (l != null) set.Stretches.Add(l); }, LightInclude, tally);
+                await points;
                 JoinMasts(set.Points, await masts);
-                foreach (var o in await stretches) { var l = ParseLightStretch(o); if (l != null) set.Stretches.Add(l); }
+                await stretches;
                 tally.Log("lights", bounds);
                 return set;
             }
@@ -157,23 +157,29 @@ namespace Rally.Geo
 
         async Task<List<Dictionary<string, object>>> FetchObjects(int typeId, Bounds25833 b, CancellationToken ct, string include = null, BundleSource.Tally tally = null)
         {
+            var objects = new List<Dictionary<string, object>>();
+            await FetchEach(typeId, b, ct, objects.Add, include, tally);
+            return objects;
+        }
+
+        /// <summary>The objects handed to <paramref name="use"/> one by one, from the bundle (built and parsed a few at a time) or page by page from NVDB.</summary>
+        async Task FetchEach(int typeId, Bounds25833 b, CancellationToken ct, Action<Dictionary<string, object>> use, string include = null, BundleSource.Tally tally = null)
+        {
             if (Bundle != null)
             {
-                var baked = await Bundle.NvdbObjects(typeId, b);
-                if (baked != null) { tally?.Add(typeId, baked.Count); return baked; }
+                int baked = await Bundle.NvdbEach(typeId, b, use);
+                if (baked >= 0) { tally?.Add(typeId, baked); return; }
             }
             string url = include != null ? FirstPageUrl(typeId, b, include) : FirstPageUrl(typeId, b);
-            var objects = new List<Dictionary<string, object>>();
             for (int page = 0; page < MaxPages && url != null; page++)
             {
                 var text = await cache.Get(url, () => Http.GetText(url, TimeoutMs, ct, Headers));
                 var data = Json.ParseObject(text);
                 var batch = data.Arr("objekter");
                 if (batch == null || batch.Count == 0) break;
-                foreach (var o in batch) if (o is Dictionary<string, object> d) objects.Add(d);
+                foreach (var o in batch) if (o is Dictionary<string, object> d) use(d);
                 url = data.Obj("metadata")?.Obj("neste")?.Str("href");
             }
-            return objects;
         }
 
         /// <summary>signs.js <c>signNumberFromVerdi</c>: "362.50 - Fartsgrense 50 km/t" → "362.50"; "729" → "729".</summary>
@@ -211,7 +217,7 @@ namespace Rally.Geo
             var rest = verdi.TrimStart();
             if (number != null && rest.StartsWith(number)) rest = rest.Substring(number.Length);
             rest = rest.TrimStart();
-            if (rest.StartsWith("-") || rest.StartsWith("–")) rest = rest.Substring(1);
+            if (rest.StartsWith("-", System.StringComparison.Ordinal) || rest.StartsWith("–", System.StringComparison.Ordinal)) rest = rest.Substring(1);
             rest = rest.Trim();
             return rest.Length > 0 ? rest : null;
         }
@@ -358,9 +364,9 @@ namespace Rally.Geo
         public static SignFacing Facing(string verdi)
         {
             var v = (verdi ?? "").ToLowerInvariant();
-            if (v.StartsWith("tosidig")) return SignFacing.Both;
-            if (v.StartsWith("parallelt mot")) return SignFacing.TowardRoad;
-            if (v.StartsWith("parallelt fra")) return SignFacing.AwayFromRoad;
+            if (v.StartsWith("tosidig", System.StringComparison.Ordinal)) return SignFacing.Both;
+            if (v.StartsWith("parallelt mot", System.StringComparison.Ordinal)) return SignFacing.TowardRoad;
+            if (v.StartsWith("parallelt fra", System.StringComparison.Ordinal)) return SignFacing.AwayFromRoad;
             if (v.Contains("trafikk mot")) return SignFacing.Against;
             if (v.Contains("trafikk i")) return SignFacing.With;
             return SignFacing.Unknown;
@@ -384,7 +390,7 @@ namespace Rally.Geo
                 Id = obj.Long("id"),
                 Number = number,
                 Code = CodeOf(verdi),
-                Size = size.StartsWith("liten") ? SignSize.Small : size.StartsWith("stor") ? SignSize.Large : SignSize.Medium,
+                Size = size.StartsWith("liten", System.StringComparison.Ordinal) ? SignSize.Small : size.StartsWith("stor", System.StringComparison.Ordinal) ? SignSize.Large : SignSize.Medium,
                 Label = LabelOf(verdi, number),
                 Text = Property(obj, PropText),
                 Facing = Facing(Property(obj, PropFacing)),
@@ -427,7 +433,7 @@ namespace Rally.Geo
             var geometry = Wkt.Parse(obj.Obj("geometri")?.Str("wkt"));
             if (geometry == null || geometry.Type != "LINESTRING" || geometry.Points.Count < 2) return null;
             string kind = Property(obj, PropRailType);
-            return new RoadSurfaceLine { Rail = kind != null && kind.StartsWith("Betong") ? RoadSurfaceLine.RailConcrete : RoadSurfaceLine.RailSteel, Points = geometry.Points };
+            return new RoadSurfaceLine { Rail = kind != null && kind.StartsWith("Betong", System.StringComparison.Ordinal) ? RoadSurfaceLine.RailConcrete : RoadSurfaceLine.RailSteel, Points = geometry.Points };
         }
 
         public static RoadSurfaceLine ParseRoadWidth(Dictionary<string, object> obj, int type)

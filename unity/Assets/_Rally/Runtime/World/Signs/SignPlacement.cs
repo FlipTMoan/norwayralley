@@ -91,8 +91,8 @@ namespace Rally.World
         {
             var c = p.Code ?? p.Number ?? "";
             if (c.Length == 0 || !char.IsDigit(c[0])) return 11;
-            if (c.StartsWith("729")) return 0;
-            if (c.StartsWith("202") || c.StartsWith("204")) return 2;
+            if (c.StartsWith("729", System.StringComparison.Ordinal)) return 0;
+            if (c.StartsWith("202", System.StringComparison.Ordinal) || c.StartsWith("204", System.StringComparison.Ordinal)) return 2;
             switch (c[0]) { case '1': return 1; case '3': return 3; case '2': return 4; case '4': return 5; case '5': return 6; case '6': return 7; case '7': return 8; case '9': return 10; default: return 9; }
         }
 

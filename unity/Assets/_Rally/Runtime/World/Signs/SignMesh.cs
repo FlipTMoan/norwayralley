@@ -92,7 +92,7 @@ namespace Rally.World
                 foreach (var g in groups)
                     foreach (var it in g.items)
                     {
-                        if (!it.p.Design.Key.StartsWith("90")) markersOnly = false;
+                        if (!it.p.Design.Key.StartsWith("90", System.StringComparison.Ordinal)) markersOnly = false;
                         if (it.p.Design.Key != "930") barrier = false;
                         if (it.p.Design.WidthMm > widest) { widest = it.p.Design.WidthMm; wideFace = g.face; }
                     }
@@ -181,6 +181,7 @@ namespace Rally.World
             for (int i = 0; i < keys.Count; i++) mesh.SetTriangles(b.Tris[keys[i]], i, false);
             mesh.RecalculateBounds();
             pagesUsed.Clear(); pagesUsed.AddRange(keys);
+            if (!Application.isEditor) mesh.UploadMeshData(true);   // only drawn: no copy kept in the heap
             done(mesh);
         }
 

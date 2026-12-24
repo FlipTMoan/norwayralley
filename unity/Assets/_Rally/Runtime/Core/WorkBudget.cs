@@ -65,6 +65,15 @@ namespace Rally.Core
         /// <summary>True while this frame's budget lasts (always true before the first <see cref="BeginFrame"/>: tests, tools).</summary>
         public static bool Left => start == 0 || (SpentMs < FrameMs && (FrameAllocBytes <= 0 || AllocatedBytes < FrameAllocBytes));
 
+        /// <summary>
+        /// Await between pieces of an async step that makes much garbage (a map answer rebuilt from the bundle): goes on next frame once this
+        /// one has allocated <see cref="FrameAllocBytes"/>, so a collection comes in between. No limit set (every desktop): goes on at once.
+        /// </summary>
+        public static async Task SliceBytes()
+        {
+            while (start != 0 && FrameAllocBytes > 0 && AllocatedBytes >= FrameAllocBytes) await Task.Yield();
+        }
+
         /// <summary>Await between pieces of an async step: continues at once while the budget lasts, else next frame.</summary>
         public static async Task Slice()
         {

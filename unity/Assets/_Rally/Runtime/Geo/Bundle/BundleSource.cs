@@ -438,7 +438,10 @@ namespace Rally.Geo
                         var name = layerNames[n];
                         if (!cell.Has(name)) continue;
                         var dict = dicts[n] != null ? await dicts[n] : null;
+                        await WorkBudget.SliceBytes();
+                        long t0 = FrameProbe.Start();
                         var layer = cell.Decode(name, dict);
+                        FrameProbe.Stop("bundle.decode", t0);
                         if (layer.Crs != crs) throw new InvalidDataException($"layer {name} in EPSG:{layer.Crs}, expected {crs}");
                         result.Add(layer);
                     }
@@ -663,15 +666,34 @@ namespace Rally.Geo
         /// </summary>
         public async Task<List<Dictionary<string, object>>> NvdbObjects(int type, Bounds25833 b)
         {
+            var list = new List<Dictionary<string, object>>();
+            return await NvdbEach(type, b, list.Add) >= 0 ? list : null;
+        }
+
+        /// <summary>
+        /// The objects of <see cref="NvdbObjects"/> handed to <paramref name="use"/> one by one, so an object is garbage as soon as it is parsed
+        /// (a town tile's answer as a whole was tens of MB, and the start asks for four tiles' at once); their count, −1: ask NVDB.
+        /// </summary>
+        public async Task<int> NvdbEach(int type, Bounds25833 b, Action<Dictionary<string, object>> use)
+        {
             var layers = await Layers("nvdb", new[] { "nvdb" + type.ToString(CultureInfo.InvariantCulture) }, "25833", b.MinE, b.MinN, b.MaxE, b.MaxN);
-            if (layers == null) return null;
+            if (layers == null) return -1;
             var found = new SortedDictionary<long, (GtndLayer layer, int k)>();
             foreach (var l in layers)
                 for (int k = 0; k < l.Count; k++)
                     if (l.Meets(k, b.MinE, b.MinN, b.MaxE, b.MaxN) && !found.ContainsKey(l.Ids[k])) found[l.Ids[k]] = (l, k);
-            var list = new List<Dictionary<string, object>>(found.Count);
-            foreach (var f in found.Values) list.Add(NvdbObject(f.layer, f.k));
-            return list;
+            int n = 0;
+            long t0 = FrameProbe.Start();
+            foreach (var f in found.Values)
+            {
+                use(NvdbObject(f.layer, f.k));
+                if (++n % 32 != 0) continue;
+                FrameProbe.Stop("bundle.nvdb", t0);
+                await WorkBudget.SliceBytes();
+                t0 = FrameProbe.Start();
+            }
+            FrameProbe.Stop("bundle.nvdb", t0);
+            return n;
         }
 
         /// <summary>
@@ -703,7 +725,17 @@ namespace Rally.Geo
             var names = new List<string>(FeatureLayers);
             if (m != null && m.Groups.TryGetValue("osm", out var g)) foreach (var x in FeatureExtraLayers) if (g.layers.Contains(x)) names.Add(x);
             var (objects, counts) = await Find("osm", names.ToArray(), b);
-            var elements = Elements(objects, false);
+            var elements = objects != null ? new List<object>(objects.Count) : null;
+            long t0 = FrameProbe.Start();
+            for (int i = 0; elements != null && i < objects.Count; i++)
+            {
+                elements.Add(OsmElement(objects[i].layer, objects[i].k, false));
+                if (i % 64 != 63) continue;
+                FrameProbe.Stop("bundle.osm", t0);
+                await WorkBudget.SliceBytes();
+                t0 = FrameProbe.Start();
+            }
+            FrameProbe.Stop("bundle.osm", t0);
             if (elements != null && MeasuredBuildings) counts += await AddLayerTag(elements, b, MeasuredLayer, new[] { "e", "r", "s", "a", "p", "c" }, MeasuredTag);
             if (elements != null) counts += await AddLayerTag(elements, b, TypeLayer, new[] { "t", "g", "u", "f" }, TypeTag);
             return (elements, counts);

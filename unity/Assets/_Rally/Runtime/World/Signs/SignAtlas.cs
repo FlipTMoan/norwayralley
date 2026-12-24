@@ -19,6 +19,12 @@ namespace Rally.World
         public const int PageSize = 2048, Gutter = 6, MaxPages = 12;   // 12 (owner 2026-12-10: towns filled 6): ~22 MB GPU + ~22 MB CPU copy per page, made only when needed
         /// <summary>Face resolution: 0.32 px per mm (a 900 mm warning triangle is 288 px wide).</summary>
         public const float PxPerMm = 0.32f;
+        /// <summary>Share of <see cref="PxPerMm"/> the next atlas paints with: 1, or <see cref="PhoneDensity"/> under the phone memory budget
+        /// (GameController.PhoneBudget.cs). Set before the world is made.</summary>
+        public static float Density = 1f;
+        /// <summary>0.22 px per mm: a 900 mm warning triangle is 200 px, more than a phone shows of it from the car; half the pages (21 MB each, twice).</summary>
+        public const float PhoneDensity = 0.7f;
+        readonly float px = PxPerMm * Density;
 
         public sealed class Face
         {
@@ -90,7 +96,7 @@ namespace Rally.World
 
         bool Allocate(Face f)
         {
-            int w = Mathf.CeilToInt(f.Design.WidthMm * PxPerMm) + 2 * Gutter, h = Mathf.CeilToInt(f.Design.HeightMm * PxPerMm) + 2 * Gutter;
+            int w = Mathf.CeilToInt(f.Design.WidthMm * px) + 2 * Gutter, h = Mathf.CeilToInt(f.Design.HeightMm * px) + 2 * Gutter;
             w = Mathf.Min(w, PageSize); h = Mathf.Min(h, PageSize);
             for (int i = 0; i < pages.Count; i++) if (pages[i] != null && Pack(pages[i], i, f, w, h)) return true;
             // A page whose faces nobody uses any more makes room before a new page is made.
@@ -114,9 +120,9 @@ namespace Rally.World
             };
             // Grey where no face is: one row filled, then copied into the rest in doubling blocks, in place (a 16 MB managed array
             // and SetPixels32 per page were ~50 ms each; a town's first tile made six pages in one 834 ms frame, 2026-11-30).
-            var px = tex.GetPixelData<Color32>(0);
-            for (int i = 0; i < PageSize; i++) px[i] = new Color32(200, 200, 200, 255);
-            for (int done = PageSize; done < px.Length; done *= 2) Unity.Collections.NativeArray<Color32>.Copy(px, 0, px, done, System.Math.Min(done, px.Length - done));
+            var texels = tex.GetPixelData<Color32>(0);
+            for (int i = 0; i < PageSize; i++) texels[i] = new Color32(200, 200, 200, 255);
+            for (int done = PageSize; done < texels.Length; done *= 2) Unity.Collections.NativeArray<Color32>.Copy(texels, 0, texels, done, System.Math.Min(done, texels.Length - done));
             var mat = shader != null ? new Material(shader) { name = "SignPlates" } : null;
             if (mat != null) mat.SetTexture("_BaseMap", tex);
             return new Page { Texture = tex, Material = mat, Dirty = true };
@@ -131,7 +137,7 @@ namespace Rally.World
             pages[i] = null;
         }
 
-        static bool Pack(Page p, int index, Face f, int w, int h)
+        bool Pack(Page p, int index, Face f, int w, int h)
         {
             for (int s = 0; s < p.Shelves.Count; s++)
             {
@@ -150,13 +156,13 @@ namespace Rally.World
             return true;
         }
 
-        static void Place(Page p, int index, Face f, int x, int y, int w, int h)
+        void Place(Page p, int index, Face f, int x, int y, int w, int h)
         {
             f.Page = index;
             f.Cell = new RectInt(x, y, w, h);
             // canvas row 0 (plate top) is written to the cell's top row: v(mm y) = (top − Gutter − y·px) / size
             f.UvOrigin = new Vector2((x + Gutter) / (float)PageSize, (y + h - Gutter) / (float)PageSize);
-            f.UvPerMm = new Vector2(PxPerMm / PageSize, -PxPerMm / PageSize);
+            f.UvPerMm = new Vector2(px / PageSize, -px / PageSize);
             p.Faces.Add(f);
         }
 
@@ -172,7 +178,7 @@ namespace Rally.World
                     var f = toPaint.Dequeue();
                     if (!Live(f)) continue;
                     painting = f; paintRow = 0;
-                    canvas = new SignCanvas(f.Design.WidthMm, f.Design.HeightMm, PxPerMm, Gutter);
+                    canvas = new SignCanvas(f.Design.WidthMm, f.Design.HeightMm, px, Gutter);
                 }
                 if (!Live(painting)) { painting = null; canvas = null; continue; }   // its page was freed meanwhile
                 PaintBand();
@@ -205,17 +211,17 @@ namespace Rally.World
         {
             var page = pages[f.Page];
             int w = Mathf.Min(c.Width, f.Cell.width), h = Mathf.Min(c.Height, f.Cell.height);
-            var px = new Color32[f.Cell.width * f.Cell.height];
+            var pixels = new Color32[f.Cell.width * f.Cell.height];
             for (int row = 0; row < h; row++)
             {
                 int dst = (f.Cell.height - 1 - row) * f.Cell.width;
                 for (int col = 0; col < w; col++)
                 {
                     var v = c.Pixels[row * c.Width + col];
-                    px[dst + col] = new Color32((byte)(Mathf.Clamp01(v.r) * 255f + 0.5f), (byte)(Mathf.Clamp01(v.g) * 255f + 0.5f), (byte)(Mathf.Clamp01(v.b) * 255f + 0.5f), 255);
+                    pixels[dst + col] = new Color32((byte)(Mathf.Clamp01(v.r) * 255f + 0.5f), (byte)(Mathf.Clamp01(v.g) * 255f + 0.5f), (byte)(Mathf.Clamp01(v.b) * 255f + 0.5f), 255);
                 }
             }
-            page.Texture.SetPixels32(f.Cell.x, f.Cell.y, f.Cell.width, f.Cell.height, px);
+            page.Texture.SetPixels32(f.Cell.x, f.Cell.y, f.Cell.width, f.Cell.height, pixels);
             page.Dirty = true;
             f.Painted = true;
             Painted++;
