@@ -12,6 +12,7 @@
     "Rally.Traffic",
     "Rally.Actors",
     "Rally.Gameplay",
+    "Rally.Presentation",
     "Unity.Mathematics",
     "Unity.Collections",
     "UnityEngine.TestRunner",

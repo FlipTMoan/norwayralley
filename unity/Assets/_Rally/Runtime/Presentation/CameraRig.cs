@@ -113,10 +113,16 @@ namespace Rally.Presentation
                 case Mode.Chase:
                 {
                     // Yaw follows with a damped rate so a spin reads as a spin, not a cut (main.js chase camera).
-                    // A new car: behind it at once. The first drive opens paused (the welcome card, deltaTime 0), and the camera stood where
-                    // it was, a wheel or a wall filling the screen (iPhone 2026-12-24: "a zoomed in view of part of screen").
-                    float k = placedBehind == t ? 1f - Mathf.Exp(-ChaseDamp * Time.deltaTime) : 1f;
-                    if (Time.deltaTime > 0f) placedBehind = t;   // paused: the car may still be put on its spot
+                    // A new car: behind it at once, its placing not read as speed (the look-ahead). The first drive opens paused (the welcome card,
+                    // time stands still), and the camera stood where it was, a wheel or a wall filling the screen (iPhone 2026-12-24: "a zoomed in
+                    // view of part of screen"). While paused the car may still be put on its spot.
+                    float k = 1f - Mathf.Exp(-ChaseDamp * Time.deltaTime);
+                    if (placedBehind != t)
+                    {
+                        k = 1f;
+                        vel = Vector3.zero;
+                        if (Time.timeScale > 0f) placedBehind = t;
+                    }
                     chaseYaw += Mathf.DeltaAngle(chaseYaw * Mathf.Rad2Deg, yaw * Mathf.Rad2Deg) * Mathf.Deg2Rad * k;
                     var back = new Vector3(Mathf.Sin(chaseYaw), 0, Mathf.Cos(chaseYaw));
                     var want = t.position - back * (ChaseBack * zoom) + Vector3.up * (ChaseUp * zoom);
