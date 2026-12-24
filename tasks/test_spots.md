@@ -1,6 +1,6 @@
 # Test spots: owner reports turned into general rules
 
-Updated 2026-12-23. Every spot the owner reports is fixed as a rule for its whole class. That rule is then checked here and at
+Updated 2026-12-24. Every spot the owner reports is fixed as a rule for its whole class. That rule is then checked here and at
 similar spots, using the survey across the standard areas. After any change to that kind of object, re-check the spots of
 the same kind. Agents add a row when they take a spot report.
 
@@ -143,3 +143,14 @@ Examples of a class, mountain birch valleys near the tree line. Survey: `-previe
 |---|---|---|---|---|---|
 | 61.63435, 10.05274 | Venabygd / Ringebufjellet, 942 m | "Too few trees": map crown 0.61 beyond 260 m from the road, drawn 0.05 of the ground | Trees per cell from the map's crown cover and the stand's height (`ForestCover`), the tile's budget filled from the road outward | `ForestEdgeTests.AWoodCoversTheGroundTheMapSays`, `TheBudgetFillsFromTheRoadOutwardWithoutAStep` | fixed in scenery step 1; bare ground round the cabins is outside the forest map (step 2) |
 | 62.35137, 9.63204 | Drivdalen, E6 | "Too few trees as well": map crown 0.55, drawn 0.06; valley sides over 32° and woods above the latitude's tree line had none | Forest class up to 48°, small mountain birches wherever the map has a wood with a height | `ForestEdgeTests.ScrubAtTheTreeLine…` | fixed in scenery step 1 |
+
+## Ground heights (2026-12-24)
+
+Found by comparing the coarse ground (`dem/`, Kartverket DTM 10 2021) with the fine tiles (`fine/`, Kartverket's 1 m model). Survey: `bake/repair_ground.py --plan` on a bundle (about 1 h).
+
+| Lat, lon | Place | What was wrong | General rule | Guarded by | Status |
+|---|---|---|---|---|---|
+| 60.03246, 6.56069 | lake at 87 m | `dem/` had a hill up to 293 m standing in the lake (in DTM 10 itself, 337 m) | A hill in a lake or river that the other model lacks, or that DTM 10 drew with walls and straight faces, goes down to the water | `repair_ground.py --self-test`, `--plan` finds none | fixed in the data (rel10) |
+| 61.37598, 10.27122 | Losna by the E6 | `dem/` was right (181 m); the 1 m tile had a slope up to 254 m over the lake | the same, in `fine/` | the same | fixed in the data (rel10) |
+| 60.53506, 9.15570 | Hallingdalselva by road 7 | `dem/` was right (152 m); the 1 m tile had a hill of 190 m over the river | the same | the same | fixed in the data (rel10) |
+| 60.14503, 11.39563 | pit by the E16 | `dem/` had a pit of 142 m, filled in since (173 m) | Where the two models differ by more than 6 m over 60 m or more on land, `dem/` takes the 1 m model | the same | fixed in the data (rel10) |

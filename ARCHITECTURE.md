@@ -260,6 +260,8 @@ varints, deflate, 226 MB for Norway; `GtdmCell` also reads version 1, planar pre
 cells cached from an older bundle still work). `BundleSource.DemCell` gives a cell (`GtdmCell`), the sea
 (a covered cell without a file) or null; `Geo/Dem/BundleDem` reads coarse tiles from it bilinearly and adds a generated,
 slope-scaled noise detail in world coordinates, and hands whatever the bundle cannot answer to `KartverketDem`.
+`bake/repair_ground.py` (2026-12-24) runs over both ground groups after their bakes: false hills in lakes and rivers go down to the water in `dem` and `fine`,
+and `dem` takes the 1 m model where the ground has changed since DTM 10.
 
 **Fine ground** (2026-12-22): the group `fine` holds the 1 m tiles near the roads, one GTFN file per 2048 m block that has any
 (`bake/bake_fine.py`; up to 8 × 8 tiles, an offset each, so a start asks for 1-4 files). A tile is 129 × 129 samples 2 m apart
