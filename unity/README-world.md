@@ -412,7 +412,8 @@ Package 1 of `tasks/plan_20261223_tourist_sites.md` (owner: "The top 50 tourist 
 - **The road on them** (`BridgeTable.Crown`, one line in `RoadNetwork.DeckProfile`): the surveyed heights (NVDB 60, 825, 640; a C2 cubic B-spline), so ribbon, carve,
   car ground and structure have one source. The deck's ends keep the height they had: the difference fades out over 40 m a metre, at most 45 % of the deck; an end
   that would need over 5 % extra grade for that is moved to what the run allows (short bridges whose end node the 20 m DTM reads in the river: Gamle Bybro, 5.8 m). A split
-  inside a large bridge takes the survey (`InsideY`). About 45 short ones have too few surveyed points (`Form & 256`): their road stays as graded.
+  inside a large bridge takes the survey (`InsideY`). Two carriageways on one structure (Svinesund) both take the survey at the ends; a deck chain that goes on
+  past the bridge comes up to it there (over 40 m a metre, as far as the chain is long). About 45 short ones have too few surveyed points (`Form & 256`): their road stays as graded.
 - **Structures** (`Roads/BridgeShapes.cs`, pure geometry on a `DeckAt`): portal or A towers, main cables as parabolas with the low point 2.4 m over the deck, backstays, hangers;
   pylons with fans of stays; girders span/18 deep over the piers and span/45 in the middle; arches under, half through or over the deck, trussed or solid, network hangers,
   masonry vaults; lattices under and trusses beside the deck; Gamle Bybro's two red gates. Tower tops: `KNOWN`, else span/10 over the road at midspan. Towers stand by the shore where the

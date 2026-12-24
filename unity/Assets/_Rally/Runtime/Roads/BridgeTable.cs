@@ -155,19 +155,28 @@ namespace Rally.Roads
             int n = h.Length; double total = st[i1] - st[i0];
             var y = new double[n];
             for (int i = i0; i <= i1; i++) y[i] = b.RoadY(b.Station(pts[i], out _));
-            pin0 |= i0 > 0; pin1 |= i1 < n - 1;   // the deck goes on past the bridge: as it is there
-            double c0 = h[i0] - y[i0], c1 = h[i1] - y[i1], most = math.max(0.5, EndGrade * 0.45 * total / 1.5);   // a fade is 1.5 × its mean grade at its steepest
-            // The axis is the whole chain of OSM's bridge ways: an end inside it is a joint whose other way this region's answer lacks. The survey's height there, as that way's region has it.
-            bool Joint(double2 p) { float s = b.Station(p, out _); return s > 20 && s < b.Length - 20; }
-            if (!pin0) c0 = Joint(pts[0]) ? 0 : math.clamp(c0, -most, most);
-            if (!pin1) c1 = Joint(pts[n - 1]) ? 0 : math.clamp(c1, -most, most);
-            double r0 = math.clamp(math.abs(c0) * EndRun, 20, 0.45 * total), r1 = math.clamp(math.abs(c1) * EndRun, 20, 0.45 * total);
-            for (int i = i0; i <= i1; i++)
+            double Most(double run) => math.max(0.5, EndGrade * run / 1.5);   // a fade is 1.5 × its mean grade at its steepest
+            double c0 = h[i0] - y[i0], c1 = h[i1] - y[i1], most = Most(0.45 * total);
+            // A deck that goes on past the bridge (Svinesund's viaduct, 250 m) comes to the survey's height there, as far as its own length allows.
+            double Beyond(int at, int end, double c)
             {
-                double at = y[i] + c0 * Fade((st[i] - st[i0]) / r0) + c1 * Fade((st[i1] - st[i]) / r1);
-                double old = math.max(i0 > 0 ? Fade((st[i] - st[i0]) / 60) : 0, i1 < n - 1 ? Fade((st[i1] - st[i]) / 60) : 0);   // no kink where the deck goes on
-                h[i] = math.lerp(at, h[i], old);
+                int d = end > at ? 1 : -1; double rest = math.abs(st[end] - st[at]), lift = math.clamp(-c, -Most(rest), Most(rest)), run = math.min(rest, math.max(20, math.abs(lift) * EndRun));
+                for (int i = at + d; i != end + d; i += d) h[i] += lift * Fade(math.abs(st[i] - st[at]) / run);
+                return c + lift;
             }
+            // The axis is the whole chain of OSM's bridge ways: an end inside it is a joint whose other way this region's answer lacks. The survey's height there, as that way's region has it.
+            // Two carriageways on one structure: both at the survey, or its one deck stood over the lower of them.
+            bool Survey(double2 p) { float s = b.Station(p, out _); return b.Sep > 0 || s > 20 && s < b.Length - 20; }
+            if (i0 > 0) c0 = Beyond(i0, 0, c0); else if (!pin0) c0 = Survey(pts[0]) ? 0 : math.clamp(c0, -most, most);
+            if (i1 < n - 1) c1 = Beyond(i1, n - 1, c1); else if (!pin1) c1 = Survey(pts[n - 1]) ? 0 : math.clamp(c1, -most, most);
+            double r0 = math.clamp(math.abs(c0) * EndRun, 20, 0.45 * total), r1 = math.clamp(math.abs(c1) * EndRun, 20, 0.45 * total);
+            for (int i = i0; i <= i1; i++) h[i] = y[i] + c0 * Fade((st[i] - st[i0]) / r0) + c1 * Fade((st[i1] - st[i]) / r1);
+            for (int pass = 0; pass < 12; pass++)   // no kink where the deck goes on
+                foreach (int m in new[] { i0, i1 })
+                {
+                    double was = h[math.max(0, m - 7)];
+                    for (int i = math.max(1, m - 6); m > 0 && m < n - 1 && i <= math.min(n - 2, m + 6); i++) { double own = h[i]; h[i] = (was + 2 * own + h[i + 1]) / 4; was = own; }
+                }
         }
         static double Fade(double t) { t = 1 - math.saturate(t); return t * t * (3 - 2 * t); }
 
