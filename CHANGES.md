@@ -65,6 +65,8 @@ Not released.
 - Every species has its Norwegian and English name in one table (`BirdNames`), for a click on a bird later.
 - Tests: `BirdTests`. Plan: `tasks/plan_20261223_more_birds.md`.
 
+
+
 ## 2026-12-23 — Unity: birches that look like birches, summer and winter
 
 ## 2026-12-24 — Unity: no water in the Oslo tunnels
