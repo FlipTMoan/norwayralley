@@ -417,8 +417,11 @@ namespace Rally.Editor
                     }
                 }
             }
-            public bool Hit(Vector3 o, Vector3 dir, float reach)
+            public bool Hit(Vector3 o, Vector3 dir, float reach) => !float.IsNaN(Near(o, dir, reach));
+            /// <summary>The nearest face along the ray (m), NaN for none within <paramref name="reach"/>.</summary>
+            public float Near(Vector3 o, Vector3 dir, float reach)
             {
+                float best = float.NaN;
                 int cx = (int)math.floor(o.x / Cell), cz = (int)math.floor(o.z / Cell), r = (int)math.ceil(reach / Cell);
                 for (int x = cx - r; x <= cx + r; x++)
                     for (int z = cz - r; z <= cz + r; z++)
@@ -430,10 +433,10 @@ namespace Rally.Editor
                             if (math.abs(det) < 1e-9f) continue;
                             var s = o - l[i]; float u = Vector3.Dot(s, h) / det; if (u < -Tol || u > 1 + Tol) continue;
                             var q = Vector3.Cross(s, e1); float w = Vector3.Dot(dir, q) / det; if (w < -Tol || u + w > 1 + Tol) continue;
-                            float t = Vector3.Dot(e2, q) / det; if (t > 0.01f && t < reach) return true;
+                            float t = Vector3.Dot(e2, q) / det; if (t > 0.01f && t < reach) best = reach = t;
                         }
                     }
-                return false;
+                return best;
             }
         }
         static FaceGrid tubeFaces; static List<GameObject> tubeFacesOf;

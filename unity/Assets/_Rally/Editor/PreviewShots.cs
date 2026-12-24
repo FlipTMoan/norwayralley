@@ -134,6 +134,7 @@ namespace Rally.Editor
             PairArgs(args);   // PreviewPairs.cs
             EmbankArgs(args);   // PreviewEmbank.cs
             WindArgs(args);   // PreviewWind.cs
+            InsideArgs(args);   // PreviewInside.cs
             GpuCaps.ForceNoCompute = noCompute;   // the WebGL 2 path: CPU scatter, RenderMeshInstanced
             outDir = Arg(args, "-previewOut") ?? Path.GetFullPath("Logs/preview");
             query = Arg(args, "-previewQuery") ?? (live ? "?drive=59.65,6.35" : null);
@@ -237,6 +238,7 @@ namespace Rally.Editor
                         if (hairpinProbe != null) { HairpinProbe(); Finish(0); return; }   // -previewHairpin: the take-off probe only
                         if (minorSurvey) { MinorRoadReport(); Finish(0); return; }   // -previewMinor: the speed survey only
                         if (allSurvey) { AllStep1(); step = 50; return; }   // -previewAll: every survey, one summary (PreviewAll.cs)
+                        if (insideRadius > 0) { step = 90; return; }   // -previewInside: what is drawn inside the tubes, once the overlays are in (PreviewInside.cs)
                         if (tunnelRadius > 0) { TunnelAudit(); if (crossingRadius <= 0 && lookSpots == null && poseSpec == null && carAtSpec == null) { Finish(0); return; } }   // -previewTunnels (PreviewTunnels.cs)
                         else if (solidRadius > 0 || dupeRadius > 0) { ObjectAudits(); if (lookSpots == null && poseSpec == null && carAtSpec == null) { Finish(0); return; } }   // -previewSolids / -previewDupes
                         if (kerbSurvey) { KerbAudit(); if (!edgeSurvey && !floatSurvey && !boatSurvey && !pitSurvey && lookSpots == null && poseSpec == null && carAtSpec == null) { Finish(0); return; } }   // -previewKerbs (PreviewKerbs.cs)
@@ -291,6 +293,9 @@ namespace Rally.Editor
                         if (!bench) { Finish(0); return; }
                         BenchPlan();
                         step = 10;
+                        return;
+                    case 90:   // -previewInside (PreviewInside.cs)
+                        InsideTick(now);
                         return;
                     case 80:   // -previewWind (PreviewWind.cs)
                         WindTick(now);
