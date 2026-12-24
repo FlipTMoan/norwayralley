@@ -18,7 +18,7 @@ namespace Rally.World
             new double2(483190, 7457600), new double2(483200, 7457400), new double2(483330, 7457240), new double2(483470, 7457080), new double2(483520, 7456900), new double2(483650, 7456780), new double2(483900, 7456650),
         };
         public static readonly double2 Centre = new double2(483450, 7457080);
-        public const float Range = 3500f, Half = 70f, Lift = 0.12f;
+        public const float Range = 3500f, Half = 70f, Lift = Water.SeaLevel + 0.2f;
         public const int Whirls = 18;
 
         static double2 At(float s, out float2 dir)

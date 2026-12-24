@@ -198,7 +198,7 @@ namespace Rally.World
             {
                 if (float.IsNaN(Ground(Maelstrom.Centre)) || !WorkBudget.Left) return;
                 straitMesh = Maelstrom.Build(p => !(Ground(p) > 0.4f));
-                straitMat = new Material(fallShader) { name = "Saltstraumen" };
+                straitMat = new Material(fallShader) { name = "Saltstraumen", renderQueue = 3010 };   // after the sea (Transparent, no depth)
                 straits = new GameObject("Saltstraumen");
                 straits.transform.SetParent(parent, false);
                 straits.transform.position = FloatingOrigin.ToWorld(new Utm33(Maelstrom.Centre.x, Maelstrom.Centre.y), 0);
