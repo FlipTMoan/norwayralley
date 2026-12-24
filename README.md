@@ -566,6 +566,8 @@ does not read the pre-baked map data bundle (the Unity version does; owner 2026-
   Alitalia Livery by James Slater (the last five simplified, badges, names and sponsors removed) (all scaled, re-rigged, recoloured).
 - Loading-screen engine sound (Unity build): two excerpts of "Porsche 911 GT2 - engine and exhaust sound" by
   **timur_kiev_carspotter**, Wikimedia Commons, CC BY 3.0 (cut, mono, normalised; `unity/Assets/WebGLTemplates/Rally/engine-sound-credits.txt`).
+- Tyre screech (Unity game): two loops cut from "Chrysler LHS tire squeal 04 (04-25-2009).wav" by **audible-edge**, freesound.org/s/71739, CC0
+  (`unity/Tools/tyre_loops.py`).
 - Stave churches (Unity game, `unity/Assets/_Rally/Runtime/World/StaveChurchTable.cs`): measurements and descriptions from
   **Store norske leksikon** (snl.no), **Wikipedia** and **Norges kirker** (NIKU, norgeskirker.no); footprints © OpenStreetMap
   contributors (ODbL). Measured drawings (public domain, Riksantikvaren / Fortidsminneforeningen archives via Wikimedia Commons)

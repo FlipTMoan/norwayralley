@@ -4,11 +4,11 @@ _Updated 2026-12-24 (Unity: the tyres screech; no invisible stops in tunnels und
 
 ## 2026-12-24 — Unity: the tyres screech
 
-- Owner: "When braking at high speed there should be screeching sounds", "Screeching when starting to lose control". Hard braking from about 50 km/h up screeches on bare asphalt until the car
-  is slow. In a bend the tyres start to sing just before the grip runs out and get louder as the car lets go, front or rear: a warning you can drive by. Locked rear wheels
-  and spinning wheels screech too.
+- Owner: "When braking at high speed there should be screeching sounds", "Screeching when starting to lose control", "it should make the sound until speed goes down or user releases
+  brake button". Hard braking begun over 60 km/h on bare asphalt screeches until the car is slow or the brake is let up. In a bend the tyres start to sing just before the grip runs out
+  and get louder as the car lets go, front or rear: a warning to drive by. Locked rear wheels and spinning wheels screech too.
 - Not on gravel, grass, snow or ice: there hard braking crunches louder. Quieter in the driver's seat.
-- The sound is made by the game (no recording). Tests: `TyreSquealTests`.
+- A real car's tyres: two loops cut from "Chrysler LHS tire squeal 04" by audible-edge (freesound.org, CC0) with `unity/Tools/tyre_loops.py`. Tests: `TyreSquealTests`.
 
 ## 2026-12-24 — Unity: nothing invisible stops the car in a tunnel under houses
 
