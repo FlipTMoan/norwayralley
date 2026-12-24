@@ -1,0 +1,133 @@
+using System;
+using System.Collections.Generic;
+using NUnit.Framework;
+using Rally.Core;
+using Rally.Roads;
+using Unity.Mathematics;
+
+namespace Rally.Tests.World
+{
+    /// <summary>The large bridges (Roads/BridgeTable, BridgeShapes): the table, the road's curve on them, and that nothing of a structure is in the car's space.</summary>
+    public class LargeBridgeTests
+    {
+        const float Half = 5.6f;   // an ordinary two-lane deck's half width
+
+        static BridgeSpec Named(string name) { foreach (var b in BridgeTable.All) if (b.Name == name) return b; throw new Exception("no " + name); }
+
+        static DeckAt Survey(BridgeSpec b, float half) => (float s, out float2 p, out float2 dir, out float top, out float h) =>
+        { p = b.At(s, out dir); top = RoadConstants.DeckTop(b.RoadY(s)); h = half; };
+
+        [Test]
+        public void Table_HoldsTheNamedBridges_WithSensibleMeasures()
+        {
+            foreach (var n in new[] { "Hardangerbrua", "Askøybrua", "Osterøybrua", "Lysefjordbrua", "Hålogalandsbrua", "Rombaksbrua", "Dalsfjordbrua", "Gjemnessundbrua", "Skarnsundbrua",
+                "Helgelandsbrua", "Tromsøbrua", "Sandnessundbrua", "Saltstraumbrua", "Stolmabrua", "Raftsundet bru", "Norddalsfjord", "Storseisundbrua", "Svinesundsbrua", "Gamle Bybro", "Varoddbrua" }) Named(n);
+            foreach (var b in BridgeTable.All)
+            {
+                float max = 0; for (float s = 0; s + 5 < b.Length; s += 5) max = math.max(max, math.abs(b.RoadY(s + 5) - b.RoadY(s)) / 5);
+                Assert.Less(max, 0.12f, b.Name + ": grade");
+                for (int i = 0; i < b.Supports.Length; i++) { Assert.GreaterOrEqual(b.Supports[i], 0, b.Name); Assert.LessOrEqual(b.Supports[i], b.Length, b.Name); if (i > 0) Assert.Greater(b.Supports[i], b.Supports[i - 1], b.Name); }
+                if (b.Kind <= BridgeKind.CableStayed) for (int i = 0; i < b.Supports.Length; i++) Assert.Greater(b.Tops[i], b.RoadY(b.Supports[i]) + 6, b.Name + ": tower over the road");
+            }
+        }
+
+        [Test]
+        public void Storseisundbrua_RisesAndBends()
+        {
+            var b = Named("Storseisundbrua"); float top = 0; for (float s = 0; s < b.Length; s += 2) top = math.max(top, b.RoadY(s));
+            Assert.That(top, Is.InRange(26f, 31f)); Assert.Less(b.RoadY(0), top - 5); Assert.Less(b.RoadY(b.Length), top - 5);
+            b.At(0, out var d0); b.At(b.Length, out var d1);
+            Assert.Greater(math.degrees(math.acos(math.clamp(math.dot(d0, d1), -1, 1))), 10, "a bend sideways");
+        }
+
+        [Test]
+        public void Crown_KeepsTheEnds_AndIsSmooth()
+        {
+            foreach (var b in BridgeTable.All)
+            {
+                int n = math.max(3, (int)(b.Length / 5)); var pts = new List<double2>(); var st = new double[n + 1]; var h = new double[n + 1];
+                for (int i = 0; i <= n; i++) { float s = b.Length * i / n; var p = b.At(s, out var d); pts.Add(b.Origin + (double2)(p + new float2(-d.y, d.x) * (b.Sep / 2 + 1))); st[i] = s; }
+                double e0 = b.RoadY(0) - 2, e1 = b.RoadY(b.Length) + 1.5; for (int i = 0; i <= n; i++) h[i] = math.lerp(e0, e1, (double)i / n);
+                if (BridgeTable.Of(pts) != b) { Assert.AreEqual(b.Kind, BridgeTable.Of(pts)?.Kind ?? b.Kind, b.Name); continue; }   // two bridges side by side: the other one's line
+                BridgeTable.Crown(pts, st, h);
+                Assert.AreEqual(e0, h[0], 1e-6, b.Name); Assert.AreEqual(e1, h[n], 1e-6, b.Name);
+                Assert.AreEqual(b.RoadY((float)st[n / 2]), h[n / 2], b.Length > 180 ? 0.02 : 1.5, b.Name + ": the survey in the middle");
+                for (int i = 1; i < n; i++)
+                {
+                    double g0 = (h[i] - h[i - 1]) / (st[i] - st[i - 1]), g1 = (h[i + 1] - h[i]) / (st[i + 1] - st[i]);
+                    if (b.Length > 100) Assert.Less(math.abs(g1 - g0), 0.03, b.Name + ": kink at " + st[i]);
+                }
+            }
+        }
+
+        [Test]
+        public void OrdinaryBridge_IsLeftAlone()
+        {
+            var b = Named("Tromsøbrua"); b.At(b.Length / 2, out var d); var mid = b.Origin + (double2)b.At(b.Length / 2, out _);
+            var across = new List<double2>(); var away = new List<double2>();
+            for (int i = -10; i <= 10; i++) { across.Add(mid + (double2)(new float2(-d.y, d.x) * (i * 5f))); away.Add(mid + new double2(500 + i * 5, 900)); }
+            Assert.IsNull(BridgeTable.Of(across), "a road crossing under it"); Assert.IsNull(BridgeTable.Of(away));
+        }
+
+        /// <summary>No tower, beam, cable, hanger or bar inside the carriageway's room (the slab's rails in, 0.2 to 4.9 m over the road), on any bridge.</summary>
+        [Test]
+        public void NothingInTheCarsSpace()
+        {
+            var bad = new List<string>();
+            foreach (var b in BridgeTable.All)
+                foreach (float half in new[] { math.max(4f, b.Half - 1), 7f })
+                {
+                    if (b.Sep > 0 && half < 7) continue;
+                    var parts = BridgeShapes.Build(b, Survey(b, half), null, true);
+                    bool In(float3 p)
+                    {
+                        float s = b.Station(b.Origin + new double2(p.x, p.z), out float off); if (s < 0 || s > b.Length) return false;
+                        float y = p.y - RoadConstants.DeckTop(b.RoadY(s));
+                        if (b.Sep > 0) off = math.abs(off - b.Sep / 2) + (half - 5.2f);
+                        return off < half - 0.15f && y > 0.2f && y < 4.9f;
+                    }
+                    bool hit = false;
+                    foreach (var list in new[] { parts.Main, parts.Web }) foreach (var r in list) { int n = (int)math.ceil(math.distance(r.A, r.B)); for (int i = 0; i <= n && !hit; i++) hit = In(math.lerp(r.A, r.B, (float)i / math.max(1, n))); }
+                    if (hit) { bad.Add(b.Name + " bar"); hit = false; }
+                    foreach (var (c, h, dir) in parts.Feet)
+                        for (int i = -4; i <= 4 && !hit; i++) for (int j = -4; j <= 4 && !hit; j++) for (int k = -6; k <= 6 && !hit; k++)
+                        { var q = c.xz + dir * (h.x * i / 4) + new float2(-dir.y, dir.x) * (h.z * j / 4); hit = In(new float3(q.x, c.y + h.y * k / 6, q.y)); }
+                    if (hit) bad.Add(b.Name + " leg");
+                    foreach (var t in parts.Solid.Corners()) if (In(t)) { bad.Add(b.Name + " solid"); break; }
+                }
+            Assert.IsEmpty(bad, string.Join(", ", bad));
+        }
+
+        /// <summary>The faces look outward (their light depends on it): at the girder's edges, under it, and round the legs.</summary>
+        [Test]
+        public void Faces_LookOutward()
+        {
+            foreach (var name in new[] { "Storseisundbrua", "Skodjebrua", "Hardangerbrua" })
+            {
+                var b = Named(name); var c = new List<float3>(BridgeShapes.Build(b, Survey(b, Half), null, true).Solid.Corners()); int inward = 0, seen = 0;
+                for (int i = 0; i + 2 < c.Count; i += 3)
+                {
+                    var n = math.normalizesafe(math.cross(c[i + 1] - c[i], c[i + 2] - c[i])); var m = (c[i] + c[i + 1] + c[i + 2]) / 3;
+                    float s = b.Station(b.Origin + new double2(m.x, m.z), out _); if (s < 1 || s > b.Length - 1) continue;
+                    var p = b.At(s, out var d); float off = math.dot(m.xz - p, new float2(-d.y, d.x)), side = math.dot(n.xz, new float2(-d.y, d.x)), y = m.y - RoadConstants.DeckTop(b.RoadY(s));
+                    if (y > -0.4f || y < -8 || math.abs(off) < 2.2f) continue;
+                    if (math.abs(side) > 0.9f && y > -1) { seen++; if (side * off < 0) inward++; }
+                }
+                Assert.Greater(seen, 10, name); Assert.AreEqual(0, inward, name);
+            }
+        }
+
+        [Test]
+        public void FarShape_IsLight_AndAsTallAsTheNearOne()
+        {
+            foreach (var b in BridgeTable.All)
+            {
+                var far = BridgeShapes.Build(b, Survey(b, Half), null, false); var near = BridgeShapes.Build(b, Survey(b, Half), null, true);
+                int tf = far.Solid.Vertices / 3 + 2 * (far.Main.Count + far.Web.Count), tn = near.Solid.Vertices / 3 + 2 * (near.Main.Count + near.Web.Count);
+                Assert.Less(tf, 1300, b.Name + ": far"); Assert.Less(tn, 7000, b.Name + ": near");
+                float Top(BridgeParts p) { float y = -99; foreach (var c in p.Solid.Corners()) y = math.max(y, c.y); foreach (var m in p.Main) y = math.max(y, math.max(m.A.y, m.B.y)); return y; }
+                Assert.AreEqual(Top(near), Top(far), 0.6f, b.Name);
+            }
+        }
+    }
+}

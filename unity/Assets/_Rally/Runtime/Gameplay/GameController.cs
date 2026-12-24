@@ -1245,6 +1245,7 @@ namespace Rally.Gameplay
         void BuildBridges(TileKey key, List<RoadPolyline> lines)
         {
             DropBridge(key);
+            bridgeShapes?.SetDeck(key, lines);   // GameController.BridgeShapes.cs: the large bridges' structures stand on these decks
             var draw = BridgeMesh.Build(lines, key.Origin, p => world.BaseHeightAt(p), out var solid, key.Bounds);
             if (draw == null) return;
             if (!Application.isEditor) draw.UploadMeshData(true);   // only drawn (the solids are their own mesh): no copy kept in the heap
@@ -1340,6 +1341,7 @@ namespace Rally.Gameplay
 
         void DropBridge(TileKey key)
         {
+            bridgeShapes?.SetDeck(key, null);
             if (!bridgeObjects.TryGetValue(key, out var b)) return;
             Destroy(b.go); Destroy(b.draw); if (b.solid != null) Destroy(b.solid);
             bridgeObjects.Remove(key);

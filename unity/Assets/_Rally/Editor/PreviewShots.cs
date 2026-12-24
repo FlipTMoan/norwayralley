@@ -97,6 +97,7 @@ namespace Rally.Editor
             floatSurvey = Array.IndexOf(args, "-previewFloat") >= 0; floatAt = Arg(args, "-previewFloatAt");   // PreviewFloat.cs: no house hanging in the air (2026-12-16)
             boatSurvey = Array.IndexOf(args, "-previewBoats") >= 0;   // PreviewBoats.cs: boats off land, roads, ferry lines and each other (2026-12-16)
             BirdArgs(args);   // PreviewBirds.cs: birds where they belong, their cost, close-ups (2026-12-17)
+            BridgeArgs(args);   // PreviewBridges.cs: large bridges: feet, towers and cables off every road, rail and house (2026-12-24)
             SportsArgs(args);   // PreviewSports.cs: sports areas drawn, none on a road (2026-12-17)
             scenerySpec = Arg(args, "-previewScenery");   // PreviewForest.cs
             forestSurvey = Array.IndexOf(args, "-previewForest") >= 0;   // PreviewForest.cs: the drawn crowns against the forest map (2026-12-23)
@@ -248,6 +249,7 @@ namespace Rally.Editor
                         if (boatSurvey) { BoatAudit(); if (lookSpots == null && poseSpec == null && carAtSpec == null) { Finish(0); return; } }   // -previewBoats
                         if (windLevels != null) { WindPlan(); step = 80; return; }   // -previewWind: the water and trees in each wind (PreviewWind.cs)
                         if (birdSurvey) { BirdAudit(); return; }   // -previewBirds (PreviewBirds.cs): the survey, then its own shots
+                        if (bridgeSurvey) { BridgeAudit(); if (lookSpots == null && poseSpec == null && carAtSpec == null) { Finish(0); return; } }   // -previewBridges (PreviewBridges.cs)
                         if (sportsSurvey) { SportsAudit(); if (lookSpots == null && poseSpec == null && carAtSpec == null) { Finish(0); return; } }   // -previewSports (PreviewSports.cs)
                         if (forestSurvey) { ForestAudit(); if (!bench && scenerySpec == null && lookSpots == null && poseSpec == null && carAtSpec == null) { Finish(0); return; } }   // -previewForest
                         if (cemeterySurvey) { CemeteryAudit(); if (lookSpots == null && poseSpec == null && carAtSpec == null) { Finish(0); return; } }   // -previewCemetery

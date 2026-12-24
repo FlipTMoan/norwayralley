@@ -401,8 +401,26 @@ Port of `legacy-js/src/bridges.js` (`Roads/Bridges.cs`, `Roads/BridgeMesh.cs`).
   1.0 m → 6.6 / 8.6 / 8.8 m. `TunnelTests.OverpassBridge_OnFlatGround_…`.
 - Known limits: a way is graded once, with the water known then (its own tile's OSM water and tiles already built);
   `HeightAt` without a reference height answers the deck (a camera or sign under a bridge sees the deck); a road under an
-  overpass is carved under the deck (layer rule, see Tunnels); the deck is
-  concrete whatever `bridge:structure` says; pace notes do not call bridges.
+  overpass is carved under the deck (layer rule, see Tunnels); an ordinary deck is
+  concrete whatever its real material (large ones: "Large bridges"); pace notes do not call bridges.
+
+### Large bridges (2026-12-24)
+Package 1 of `tasks/plan_20261223_tourist_sites.md` (owner: "The top 50 tourist destinations should be implemented with nice 3d rendering").
+- **Which:** `Roads/BridgeTable.g.cs`, made by `bake/gen_bridges.py WORK` from NVDB 60 (Bru) and OSM: suspension and cable-stayed bridges from 60 m main span, arches and
+  trusses from 40 m, haunched box girders from 100 m: 368 decks. OSM's `bridge:structure` is not in the bundle; NVDB's Byggverkstype gives the kind for all of them.
+  `KNOWN` in the script holds what differs from the rules, each with its source. Any other bridge stays as it was.
+- **The road on them** (`BridgeTable.Crown`, one line in `RoadNetwork.DeckProfile`): the surveyed heights (NVDB 60, 825, 640; a C2 cubic B-spline), so ribbon, carve,
+  car ground and structure have one source. The deck's ends keep the height they had: the difference fades out over 40 m a metre, at most 45 % of the deck. A split
+  inside a large bridge takes the survey (`InsideY`). About 45 short ones have too few surveyed points (`Form & 256`): their road stays as graded.
+- **Structures** (`Roads/BridgeShapes.cs`, pure geometry on a `DeckAt`): portal or A towers, main cables as parabolas with the low point 2.4 m over the deck, backstays, hangers;
+  pylons with fans of stays; girders span/18 deep over the piers and span/45 in the middle; arches under, half through or over the deck, trussed or solid, network hangers,
+  masonry vaults; lattices under and trusses beside the deck; Gamle Bybro's two red gates. Tower tops: `KNOWN`, else span/10 over the road at midspan. Towers stand by the shore where the
+  main span is as wide as the water (Kartverket DTM 10), else about the road's crest. Everything stands outside the slab BridgeMesh draws; bracing over the road from 5.6 m.
+- **Drawn** (`Roads/BridgeShapeLayer.cs`): from 9 km as a far shape made from the table alone (no tile needed), the full one within 1.8 km, built again on the drawn deck when its tiles are in
+  (`SetDeck`). Solids use Rally/Sights, cables and bars Rally/Cable (`Roads/Resources/Bridges`): camera-facing, at least a pixel wide, alpha = real over drawn width, after the water. Towers over 60 m carry the red
+  lights of Rally/SightGlow. Radii × 0.6 on phones' NEAR detail, × 0.7 when AUTO QUALITY has turned vegetation down. Legs and piers near the car are one MeshCollider, the drawn boxes.
+- **Piers** are the table's for these decks (`RoadNetwork` clears `Pier`), moved along the bridge off roads, railways, paths and houses.
+- **A/B and survey:** `&bridges=0`; `PreviewShots -previewBridges` (bridges.txt: `foot_on_road`, `foot_in_house`, `in_car_space` = 0), `-previewBridgesOff`. Tests: `LargeBridgeTests`.
 
 ### Structure joins: bridge → connector → tunnel (2026-12-18)
 Owner at Hardangerbrua (Rv 13, OSM 71221277 + 718438249): "Tunnel has opening high above bridge" at both ends, and "the bridge

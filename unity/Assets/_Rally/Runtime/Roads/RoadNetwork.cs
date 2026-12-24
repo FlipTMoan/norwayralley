@@ -678,7 +678,9 @@ namespace Rally.Roads
                 double EndAt(Utm33 p)
                 {
                     double y = JoinAt(p); long k = RoadGraph.NodeKey(p);
-                    return double.IsNaN(y) && splits && DeckSplit(k, deckEnds, nodeCount) ? SplitY(k) : y;
+                    if (!double.IsNaN(y)) return y;
+                    if (!splits) return BridgeTable.InsideY(new double2(p.E, p.N));   // a split on a large bridge: its surveyed height
+                    return DeckSplit(k, deckEnds, nodeCount) ? SplitY(k) : y;
                 }
                 var chain = DeckChain(way, deckEnds, nodeCount);
                 if (chain.Count < 2) return DeckProfile(raw, ground, wet, UnderPasses(way, raw), EndAt(way.Nodes[0]), EndAt(way.Nodes[way.Nodes.Count - 1]));
@@ -826,6 +828,7 @@ namespace Rally.Roads
                         {
                             var core = new bool[n]; for (int i = 0; i < n; i++) core[i] = true;
                             Bridges.MarkSpans(arc, core, piece.Bridge, piece.Pier, PierBlocked(way, samples, spec.Half, piece.Min, piece.Max, out var lines));
+                            if (BridgeTable.Of(samples) != null) Array.Clear(piece.Pier, 0, n);   // a large bridge: its towers and piers are BridgeShapes'
                             piece.PierAxis = PierAxes(samples, piece.Pier, lines);
                             for (int i = 0; i < n; i++) piece.Bridge[i] = true;
                         }
@@ -1512,6 +1515,7 @@ namespace Rally.Roads
                 return gg;
             }
             Bridges.ApplyProfile(pts, st, h, spans, wetAt, Under);
+            BridgeTable.Crown(pts, st, h);   // a large bridge: the road's surveyed vertical curve, its ends as they are (2026-12-24)
             Bridges.KeepHeadroom(st, h, under);   // over the roads passing under it (2026-12-09)
             return (st, h);
         }

@@ -115,6 +115,15 @@ namespace Rally.Roads
                 }
                 return false;
             }
+            bool DeckGoesOn(int me, double2 p)
+            {
+                for (int li = 0; li < lines.Count; li++)
+                {
+                    var ss = lines[li].Samples; if (li == me || ss == null || ss.Count < 2) continue;
+                    if (ss[0].Bridge && ss[1].Bridge && math.distance(ss[0].P, p) < 0.5 || ss[ss.Count - 1].Bridge && ss[ss.Count - 2].Bridge && math.distance(ss[ss.Count - 1].P, p) < 0.5) return true;
+                }
+                return false;
+            }
             // The road tubes in the tile: a deck over one is no thicker than there is room over its roof, and no pier or abutment goes down into it (owner
             // 2026-12-24, "no other graphics elements intersect the walls and space inside": Lysaker's decks hung 0.5 m into the tubes under them).
             var tubes = new List<(float2 a, float2 b, float ya, float yb, float half, float top)>();
@@ -190,7 +199,9 @@ namespace Rally.Roads
                     // A span end where the run is only cut (a tile or a lane-width change inside the deck: the deck goes on in the next run)
                     // gets no end face and no abutment wall: they stood across the road under the deck (Lillehammer 2026-12-16, the E6 under
                     // Gudbrandsdalsvegen's deck).
-                    bool Cut(int i) => (i == 0 || i == s.Count - 1) && !s[i].WayEnd;
+                    // Nor does an end where the next way's deck begins (a deck split into OSM ways stood on a wall in the fjord at every split:
+                    // Hardangerbrua 2026-12-24, 222 m from its north end).
+                    bool Cut(int i) => (i == 0 || i == s.Count - 1) && (!s[i].WayEnd || DeckGoesOn(lineIndex, s[i].P));
                     for (int end = 0; end < 2; end++)
                     {
                         int i = end == 0 ? sp.I0 : sp.I1;
