@@ -49,6 +49,37 @@ namespace Rally.Tests.World
                 }
         }
 
+        // Owner 2026-12-24: "Up in the mountains it is common to have grass on roofs. Also paint is mostly browns", "Farms and sætrer have red colors w main house white".
+        static (float turf, float brown, float red, float white) Shares(HouseKind kind, string type, float ground, float treeLine = 1100f)
+        {
+            int n = 4000, turf = 0, brown = 0, red = 0, white = 0;
+            var tags = new Dictionary<string, string> { { "building", "yes" } }; if (type != null) tags[BuildingType.Tag] = type;
+            for (int i = 0; i < n; i++)
+            {
+                long id = 1000003L * (i + 1); var s = HouseStyles.For(id, tags, kind, HouseRegion.Ostlandet, 10f, 80f); var again = s;
+                HouseStyles.Rural(ref s, id, tags, ground, treeLine); HouseStyles.Rural(ref again, id, tags, ground, treeLine); Assert.AreEqual(s, again, "the same house every time");
+                if (s.Roof == HouseStyles.Turf) turf++; if (s.Wall == HouseStyles.Brown || s.Wall == HouseStyles.Wood || s.Wall == HouseStyles.Black) brown++; if (s.Wall == HouseStyles.Red) red++; if (s.Wall == HouseStyles.White) white++;
+                Assert.IsFalse(s.Roof == HouseStyles.Turf && (s.Shape == RoofShape.Flat || s.PitchDeg > 40), "no turf on a flat or steep roof");
+            }
+            return ((float)turf / n, (float)brown / n, (float)red / n, (float)white / n);
+        }
+
+        [Test]
+        public void TurfRoofsAndBrownsInTheMountains_RedFarmsWithAWhiteMainHouse()
+        {
+            var cabin = Shares(HouseKind.Cabin, "161 - 1 0", 1000f); Assert.That(cabin.turf, Is.InRange(0.65f, 0.9f), "mountain cabins"); Assert.Greater(cabin.brown, 0.75f);
+            var home = Shares(HouseKind.Detached, "111 - 1 0", 1000f); Assert.That(home.turf, Is.InRange(0.15f, 0.4f)); Assert.Greater(home.brown, 0.25f);
+            var town = Shares(HouseKind.Detached, "111 - 1 0", 150f); Assert.AreEqual(0f, town.turf, "none in the lowland"); Assert.Less(town.brown, 0.15f, "as before");
+            Assert.AreEqual(0f, Shares(HouseKind.Detached, "111 - 1 0", 90f, 500f).turf, "nor in Tromsø, near the tree line as it is");
+            foreach (float ground in new[] { 150f, 900f })
+            {
+                var farm = Shares(HouseKind.Farmhouse, "113 - 1 0", ground); Assert.That(farm.white, Is.InRange(0.74f, 0.9f), "the main house");
+                var barn = Shares(HouseKind.Barn, "241 - 0 0", ground); Assert.Greater(barn.red, 0.85f, "the barns"); Assert.Greater(barn.red + barn.brown + barn.white, 0.95f);
+            }
+            var seter = Shares(HouseKind.Cabin, "171 - 0 0", 900f); Assert.That(seter.white, Is.InRange(0.42f, 0.58f)); Assert.Greater(seter.red, 0.25f); Assert.Greater(seter.turf, 0.5f);
+            var rorbu = Shares(HouseKind.Cabin, "171 - 0 0", 4f); var before = Shares(HouseKind.Cabin, null, 4f); Assert.AreEqual(before.white, rorbu.white, 0.02f, "a rorbu is no seter");
+        }
+
         [Test]
         public void EraFollowsTheStockWhenUntagged()
         {
