@@ -4,6 +4,9 @@ _Updated 2026-12-24 (Unity: a failed route load says so and can be tried again, 
 
 ## 2026-12-24 — Unity: a route that cannot be loaded says so; the first picture on a phone; no page zoom on iPhone
 
+Released: unity-web 2026-12-24 10:44 UTC (build 6ba9ca0; rollback d76ff73), live 10:46 UTC. Map data unchanged. Checked live at an upright phone's size in Chrome (first
+start, the welcome card, the drive) and in an ordinary window, no console errors. Not checked: a real iPhone or Android phone.
+
 - Owner, Android phone: "ENGINE STARTS WHEN READY · ROUTING" for over 80 s on Atlanterhavsvegen. When the route server gave no answer the load ended in an
   error that only the log showed; the screen went on saying ROUTING and START ENGINE did nothing. Now the line under START ENGINE says
   `LOAD FAILED: … · START ENGINE TRIES AGAIN`, and START does. Seen before and after with the server's answer replaced by an error.
