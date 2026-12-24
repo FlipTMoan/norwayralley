@@ -214,6 +214,25 @@ namespace Rally.Tests.World
             var far = At(290); Assert.AreEqual(far.plain, far.ramp, 0.3, "its own floor again further on");
         }
 
+        [Test]
+        public void ARampThatCrossesTheMainTubeUnderground_KeepsARoofAndARoadBetweenThem()
+        {
+            // Vestbanen: the main tube 60 m to 60 m level, the ramp over it from a portal at 58 m, no shared node.
+            var ways = new List<RoadWay>
+            {
+                Way(1, "trunk", "yes", 500, 0, 500, 900), Way(2, "trunk_link", "yes", 300, 380, 420, 420, 580, 470, 700, 480),
+                Way(3, "trunk", null, 500, -100, 500, 0), Way(4, "trunk", null, 500, 900, 500, 1000), Way(5, "trunk_link", null, 700, 480, 740, 480), Way(6, "trunk_link", null, 260, 380, 300, 380),
+            };
+            ways[0].Tags["layer"] = "-2"; ways[1].Tags["layer"] = "-1";
+            bool Open(long k) { for (int i = 2; i < 6; i++) foreach (var q in ways[i].Nodes) if (RoadGraph.NodeKey(q) == k) return true; return false; }
+            var pr = Tunnels.NetworkProfiles(ways, Open, p => p.N < 20 || p.N > 880 ? 60f : p.E < 310 || p.E > 690 ? 58f : 63f, -500, new HashSet<long>());
+            double At((double[] st, double[] h, double[] depth) p, double s) { int i = 0; while (i + 2 < p.st.Length && p.st[i + 1] < s) i++; return math.lerp(p.h[i], p.h[i + 1], math.saturate((s - p.st[i]) / (p.st[i + 1] - p.st[i]))); }
+            double main = At(pr[1], 445), ramp = At(pr[2], math.distance(new double2(300, 380), new double2(420, 420)) + math.distance(new double2(420, 420), new double2(500, 445)));
+            Assert.Greater(ramp - main, RoadConstants.TunnelCrown(3.5f) + Tunnels.UnderpassRoof, "the ramp's road lies over the main tube's roof");
+            Assert.AreEqual(60, pr[1].h[0], 0.01, "its portals stay");
+            for (int i = 1; i < pr[1].st.Length; i++) Assert.Less(math.abs(pr[1].h[i] - pr[1].h[i - 1]) / (pr[1].st[i] - pr[1].st[i - 1]), 0.09, $"the grade at {pr[1].st[i]}");
+        }
+
         // ---- The walls of a tube without a registered width (RoadGraph.OpenOut) ---------------------------------------------------
 
         [Test]

@@ -304,6 +304,7 @@ namespace Rally.Roads
                     for (int i = 0; i < total; i++) if (e[i] < h[i]) { h[i] = math.max(minY, e[i]); if (isPortal[i]) portalY[i] = h[i]; }
                 }
             }
+            if (NetworkTubes && LevelSplits) KeepApart(wayParts, pos, adj, isPortal, portalY, h);
             h = VerticalCurves(adj, isPortal, h);
             if (NetworkTubes && LevelSplits) ShareFloors(wayParts, pos, adj, isPortal, h);
             // Distance along the tubes to the nearest portal (Dijkstra from every portal).
@@ -395,10 +396,93 @@ namespace Rally.Roads
             for (int i = 0; i < total; i++) if (!isPortal[i]) h[i] += src[i] == 0 ? val[i] : c2[i];
         }
 
-        /// <summary>A/B switch for previews and tests: false lets each tube at a split climb or dive from the shared node on (before 2026-12-24).</summary>
+        /// <summary>A/B switch for previews and tests: false lets each tube at a split climb or dive from the shared node on and leaves tubes that cross where they are (before 2026-12-24).</summary>
         public static bool LevelSplits = true;
         /// <summary>The grade (m per metre) at which a tube comes back from a split's common floor to its own.</summary>
         public const double SplitGrade = 0.03;
+
+        /// <summary>The carriageway's half width in a tube way: up to the registered walls, as it is drawn where NVDB's road is as wide; and the tube's walls and crown.</summary>
+        static (double half, double wall, double crown) TubeOf(RoadWay w)
+        {
+            var spec = ProfileGrader.LaneSpecFor(w.Tags).Value; float paved = 2f * spec.Half; var tube = TubeTags.ShapeOf(w.Tags, ref paved);
+            return (math.max(spec.Half, tube.Half - TubeShape.Edge), RoadConstants.TunnelHalf(spec.Half, tube), RoadConstants.TunnelCrown(spec.Half, tube));
+        }
+
+        /// <summary>
+        /// Two tubes that cross without a junction (a ramp over the main tube) keep a roof and a road between them (<see cref="UnderpassRoof"/> and the roof's
+        /// thickness): the lower one, by OSM's layer, else the one that lies lower now, goes down as deep as <see cref="SubseaGrade"/> from the portals reaches. Before
+        /// 2026-12-24 they kept what the straight lines between their portals gave (1–3 m at Vestbanen in Oslo) and ran through each other's rooms.
+        /// </summary>
+        static void KeepApart(List<(RoadWay way, List<int> idx, List<double> st)> wayParts, List<double2> pos, List<List<(int to, double len)>> adj, List<bool> isPortal, List<double> portalY, double[] h)
+        {
+            const double cell = 40;
+            var grid = new Dictionary<int2, List<int2>>(); int parts = wayParts.Count;
+            for (int w = 0; w < parts; w++)
+                for (int i = 0; i + 1 < wayParts[w].idx.Count; i++)
+                {
+                    var c = (int2)math.floor((pos[wayParts[w].idx[i]] + pos[wayParts[w].idx[i + 1]]) / 2 / cell);
+                    if (!grid.TryGetValue(c, out var l)) grid[c] = l = new List<int2>(4);
+                    l.Add(new int2(w, i));
+                }
+            var crossings = new List<(int low, int at, int high)>();
+            int Layer(RoadWay w) => w.Tags.TryGetValue("layer", out var v) && int.TryParse(v, out var n) ? n : -1;
+            foreach (var kv in grid)
+                foreach (var a in kv.Value)
+                    for (int dx = -1; dx <= 1; dx++)
+                        for (int dy = -1; dy <= 1; dy++)
+                        {
+                            if (!grid.TryGetValue(kv.Key + new int2(dx, dy), out var near)) continue;
+                            foreach (var b in near)
+                            {
+                                if (b.x <= a.x) continue;
+                                var ia = wayParts[a.x].idx; var ib = wayParts[b.x].idx;
+                                double2 p = pos[ia[a.y]], r = pos[ia[a.y + 1]] - p, q = pos[ib[b.y]], t = pos[ib[b.y + 1]] - q, d = q - p; double den = r.x * t.y - r.y * t.x;
+                                if (math.abs(den) < 1e-9) continue;
+                                double u = (d.x * t.y - d.y * t.x) / den, v = (d.x * r.y - d.y * r.x) / den;
+                                if (u < 0 || u > 1 || v < 0 || v > 1) continue;
+                                bool junction = false; double2 at = p + r * u;   // a vertex of both ways within 25 m
+                                for (int k = math.max(0, a.y - 6); k < math.min(ia.Count, a.y + 7) && !junction; k++) junction = math.distance(pos[ia[k]], at) < 25 && ib.Contains(ia[k]);
+                                if (junction) continue;
+                                int la = Layer(wayParts[a.x].way), lb = Layer(wayParts[b.x].way);
+                                bool aLow = la != lb ? la < lb : math.lerp(h[ia[a.y]], h[ia[a.y + 1]], u) <= math.lerp(h[ib[b.y]], h[ib[b.y + 1]], v);
+                                crossings.Add(aLow ? (a.x, a.y, b.x) : (b.x, b.y, a.x));
+                            }
+                        }
+            if (crossings.Count == 0) return;
+            crossings.Sort((x, y) => { var p = pos[wayParts[x.low].idx[x.at]]; var q = pos[wayParts[y.low].idx[y.at]]; int c = p.x.CompareTo(q.x); return c != 0 ? c : p.y.CompareTo(q.y); });
+            var reach = new double[h.Length];
+            for (int i = 0; i < reach.Length; i++) reach[i] = isPortal[i] ? -portalY[i] : double.PositiveInfinity;
+            reach = Spread(adj, reach, SubseaGrade);   // −(as low as the descent from the portals gets)
+            for (int round = 0; round < 3; round++)    // one lowered may cross over a third
+            {
+                var cap = new double[h.Length]; for (int i = 0; i < cap.Length; i++) cap[i] = double.PositiveInfinity;
+                bool any = false;
+                foreach (var (low, at, high) in crossings)
+                {
+                    var il = wayParts[low].idx; var ih = wayParts[high].idx; var tl = TubeOf(wayParts[low].way); var th = TubeOf(wayParts[high].way);
+                    double room = tl.crown + RoadConstants.TunnelWallThick + UnderpassRoof, beside = tl.wall + th.wall + RoadConstants.TunnelWallThick;
+                    for (int step = -1; step <= 1; step += 2)
+                        for (int k = step < 0 ? at : at + 1; k >= 0 && k < il.Count; k += step)
+                        {
+                            double best = double.MaxValue, y = 0; double2 p = pos[il[k]];
+                            for (int j = 0; j + 1 < ih.Count; j++)
+                            {
+                                double2 a = pos[ih[j]], ab = pos[ih[j + 1]] - a; double f = math.saturate(math.dot(p - a, ab) / math.max(1e-9, math.lengthsq(ab))), d = math.distance(p, a + ab * f);
+                                if (d < best) { best = d; y = math.lerp(h[ih[j]], h[ih[j + 1]], f); }
+                            }
+                            if (best > beside) break;
+                            double want = math.max(y - room, -reach[il[k]]);
+                            if (want < h[il[k]] - 0.05) { cap[il[k]] = math.min(cap[il[k]], want - SagRound); any = true; }
+                        }
+                }
+                if (!any) break;
+                var e = Spread(adj, cap, SubseaGrade);
+                for (int i = 0; i < h.Length; i++) if (!isPortal[i]) h[i] = math.min(h[i], math.max(e[i], -reach[i]));
+            }
+        }
+
+        /// <summary><see cref="VerticalCurves"/> rounds the bottom of a dip up by about this much (m).</summary>
+        const double SagRound = 1.2;
 
         /// <summary>
         /// Where two tubes part (or meet) underground their carriageways lie side by side in one open room until there is a wall's width between them
@@ -420,8 +504,6 @@ namespace Rally.Roads
                 if (c == 0) c = Length(b).CompareTo(Length(a));
                 return c != 0 ? c : wa.Id.CompareTo(wb.Id);
             });
-            // The carriageway's half width: up to the registered walls, as it is drawn where NVDB's road is as wide.
-            double HalfOf(RoadWay w) { var spec = ProfileGrader.LaneSpecFor(w.Tags).Value; float paved = 2f * spec.Half; return math.max(spec.Half, TubeTags.ShapeOf(w.Tags, ref paved).Half - TubeShape.Edge); }
             var toPortal = new double[h.Length]; for (int i = 0; i < h.Length; i++) toPortal[i] = isPortal[i] ? 0 : double.PositiveInfinity;
             toPortal = Spread(adj, toPortal, 1);
             var done = new Dictionary<int2, List<(int a, int b, double half)>>();
@@ -429,7 +511,7 @@ namespace Rally.Roads
             var off = new double[h.Length];
             foreach (int w in order)
             {
-                var idx = wayParts[w].idx; double half = HalfOf(wayParts[w].way);
+                var idx = wayParts[w].idx; double half = TubeOf(wayParts[w].way).half;
                 double Beside(int k)   // the more important road's floor beside sample k, NaN where there is room for a wall
                 {
                     double2 p = pos[idx[k]], dir = math.normalizesafe(pos[idx[math.min(k + 1, idx.Count - 1)]] - pos[idx[math.max(k - 1, 0)]]);

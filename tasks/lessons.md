@@ -2427,6 +2427,14 @@ remote source in its breaker; test each live service blocked (Chrome `--host-res
 - `WetRoad` (water over a road) skipped tunnels and the sea, both on purpose, so 2.5 km of flooded tunnel in Oslo never showed in any survey, and the car's own water test
   said "dry". Rule: when a survey leaves out a case, count that case in a survey of its own, and test what is DRAWN, not what the car feels.
 
+## 2026-12-24 — A survey of counts said "0 gaps" while the tubes were full of ledges, slivers and holes
+
+- `TUBE_GAP` and `WALL_ON_ROAD` asked the mesh at a few directions from the centre line; nobody rendered the driver's view. One picture every 20 m, compared pixel by pixel with the room the tube
+  should be, showed faults in 115 of 391 views at Festningstunnelen. Rule: for "does it look right inside X", render from inside X and compare with the ideal shape.
+- Cutting two meshes against each other face by face (drawn whole or left out) always leaves either slivers or holes. Rule: cut along the line, and give both sides the same function to cut by.
+- The mesh code ran outside Unity on the real tubes (a dump of the pieces and a stub for `ToMesh`): seconds instead of a quarter of an hour per try. Rule: when a loop through Unity takes minutes,
+  first find the part that needs no Unity.
+
 ## 2026-12-24 — One value read twice: the page's address and the player's choice
 
 - The start screen applied the link's settings, the player changed one, and START applied the same link again. Rule: where a value can be set by a link and by the player, the
