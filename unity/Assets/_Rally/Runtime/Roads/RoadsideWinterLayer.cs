@@ -187,6 +187,15 @@ namespace Rally.Roads
             if (best != null) Build(best, bestPoles, false);
         }
 
+        /// <summary>Whether a tile within <paramref name="radius"/> m of <paramref name="at"/> still lacks poles or banks it should have.</summary>
+        public bool Lacks(Utm33 at, double radius)
+        {
+            foreach (var t in tiles.Values)
+                if (t.Parent != null && t.Key.RectDistance(at) <= radius && ((poleSeason && !t.PoleP.Built && t.Poles.Count > 0)
+                    || (!t.BankP.Built && t.Banks.Count > 1 && CoverAt(t.MaxY) >= MinBankCover))) return true;
+            return false;
+        }
+
         /// <summary>Builds everything wanted in range now (tests, the preview tool).</summary>
         public void BuildAll(Utm33 car)
         {

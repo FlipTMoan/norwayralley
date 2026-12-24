@@ -2466,3 +2466,12 @@ remote source in its breaker; test each live service blocked (Chrome `--host-res
 
 - `DeviceOrientationEvent.requestPermission()` REJECTS when the event was no real tap (the touchend of a drag) and RESOLVES 'denied' when the player says no. The code took both as a
   refusal, so one drag before START switched tilt off for the visit. Rule: keep "not now" and "no" apart for every permission, and test the page script with both answers.
+
+## 2026-12-24 — National tourist routes: the router's fastest way was not the route
+
+- DRIVE on a tourist route asked the router from end to end. Nobody had compared the answer with the route: Jæren went by the E39 (0 % on the tourist road), Aurlandsfjellet through the
+  tunnel under it (1 %), Helgelandskysten by the E6 (10 %). Rule: when a road is meant, ask through points on it and measure the share of the answer that lies on it.
+- The list hung on something unrelated (the NVDB source, made only when a stage loads since 2026-12-19), with a 60 s limit, so a change elsewhere could hide it for good. Rule: what never
+  changes between two releases is a file of the page, not a request.
+- A probe of a slow start by section showed snow banks built three times over while the neighbours' roads came in (3.9 of 22 s). Rule: what is thrown away when a neighbour arrives waits
+  until the neighbours are in.
