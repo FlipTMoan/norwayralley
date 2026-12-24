@@ -82,11 +82,27 @@ namespace Rally.Tests.Edit.Core
         }
 
         [Test]
-        public void SettingDefaultsToButtonsAndLinkParamIsRead()
+        public void TiltIsTheDefaultOnPhonesAndAChoiceAlwaysWins()
         {
-            Assert.IsFalse(TiltSteer.Parse(null));
-            Assert.IsFalse(TiltSteer.Parse("buttons"));
-            Assert.IsTrue(TiltSteer.Parse(TiltSteer.ToStored(true)));
+            Assert.IsTrue(TiltSteer.Parse(null, true), "a phone without a choice (owner 2026-12-24)");
+            Assert.IsTrue(TiltSteer.Parse("", true));
+            Assert.IsFalse(TiltSteer.Parse(null, false), "a PC with a touch screen");
+            foreach (bool phone in new[] { true, false })
+            {
+                Assert.IsFalse(TiltSteer.Parse(TiltSteer.ToStored(false), phone));
+                Assert.IsTrue(TiltSteer.Parse(TiltSteer.ToStored(true), phone));
+            }
+            const string iphone = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/159.0.8154.57 Mobile/15E148 Safari/604.1";
+            Assert.AreEqual("iOS", Rally.Gameplay.GameController.PhoneOf(iphone, true));
+            Assert.AreEqual("iOS", Rally.Gameplay.GameController.PhoneOf("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)", true), "an iPad");
+            Assert.IsNull(Rally.Gameplay.GameController.PhoneOf("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)", false), "a Mac");
+            Assert.AreEqual("Android", Rally.Gameplay.GameController.PhoneOf("Mozilla/5.0 (Linux; Android 14; SM-S911B)", true));
+            Assert.IsNull(Rally.Gameplay.GameController.PhoneOf("Mozilla/5.0 (Windows NT 10.0; Win64; x64)", true));
+        }
+
+        [Test]
+        public void LinkParamIsRead()
+        {
             Assert.AreEqual("TILT", TiltSteer.Name(true));
             Assert.AreEqual(true, TiltSteer.FromQuery("drive=60,10&steer=tilt"));
             Assert.AreEqual(false, TiltSteer.FromQuery("?steer=buttons&t=2026-01-15T12:00"));

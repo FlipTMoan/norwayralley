@@ -40,18 +40,25 @@ namespace Rally.Gameplay
             if (safe) return (true, "the last start stopped");
             if (stored == "near") return (true, "settings");
             if (stored == "full") return (false, "settings");
-            if (userAgent.Contains("iPhone") || userAgent.Contains("iPad") || userAgent.Contains("iPod") || (userAgent.Contains("Macintosh") && touch)) return (true, "iOS");
             // Android phones and tablets too (2026-12-19: a Samsung phone in FULL on an 85 km stage held 48 coarse tiles and a
             // 2959 MB wasm heap; tasks/plan_20261219_android_heap.md).
-            if (userAgent.Contains("Android")) return (true, "Android");
-            return (false, "default");
+            return PhoneOf(userAgent, touch) is string os ? (true, os) : (false, "default");
         }
+
+        /// <summary>"iOS" or "Android" for a phone or tablet, else null (iPadOS says it is a Mac, but has touch).</summary>
+        public static string PhoneOf(string userAgent, bool touch)
+        {
+            userAgent ??= "";
+            if (userAgent.Contains("iPhone") || userAgent.Contains("iPad") || userAgent.Contains("iPod") || (userAgent.Contains("Macintosh") && touch)) return "iOS";
+            return userAgent.Contains("Android") ? "Android" : null;
+        }
+
+        static string UserAgent() => BrowserDom.PageInfo().Split('\t') is var p && p.Length > 2 ? p[2] : "";
 
         void ChoosePhoneBudget(string query)
         {
             safeStart = BrowserDom.LocalGet("rally.safeStart") == "1";
-            string ua = BrowserDom.PageInfo().Split('\t') is var p && p.Length > 2 ? p[2] : "";
-            var (near, why) = DetailFor(query, ua, BrowserDom.TouchUi(), safeStart, BrowserDom.LocalGet(DetailKey));
+            var (near, why) = DetailFor(query, UserAgent(), BrowserDom.TouchUi(), safeStart, BrowserDom.LocalGet(DetailKey));
             nearDetail = near;
             // NEAR: road regions of 1 coarse tile (≈ 2 km) instead of 3 (≈ 6 km): the start decodes and builds ~1/4 of the roads
             // (the wasm heap keeps that peak). Set once here, before any region; a switch in SETTINGS takes it at the next start.

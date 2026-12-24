@@ -1486,13 +1486,13 @@ quick taps on either open the debug window on a phone.
 
 **STEERING** (CONTROLS, owner 2026-12-13, `tasks/plan_20261213_tilt_steering.md`; localStorage `rally.steer`, `&steer=` read
 only — a device preference): shown only on a touch screen whose motion sensor has answered (or that asks for motion access,
-iPhone). **BUTTONS** (the default) are the ◀ ▶ arrows. **TILT** steers by tilting the phone like a steering wheel, in portrait
+iPhone). **TILT** is the default on phones and tablets (owner 2026-12-24: "let tilt be default on mobile"), **BUTTONS**, the ◀ ▶ arrows, elsewhere; a saved choice wins. TILT steers by tilting the phone like a steering wheel, in portrait
 and in either landscape (the screen's rotation is taken into account): the roll of the screen's horizontal axis, 2° deadzone,
 full lock at 25°, smoothed over ~33 ms (`Core/TiltSteer`). The way the phone is held at GO is straight ahead; a tap on the
 speedometer (dial or digits) centres it again. The thumb buttons become two big circles, **BRAKE** at the left edge with
 **DRIFT** beside it and **GAS** at the right edge; the dial stays in the free middle. On an iPhone the next tap after TILT is
-chosen (or after a load with TILT saved, e.g. START ENGINE) asks for motion access. Refused, or no sensor reading at all within 3 s:
-back to BUTTONS for this visit, said in the LOG (`steering: TILT off, back to BUTTONS - …`). The debug window shows a `tilt`
+chosen (or the first tap on the page, e.g. START ENGINE) asks for motion access; a tap Safari does not count (the end of a drag) is asked again. Refused, or no
+sensor reading at all within 3 s: the buttons, until a reading comes, said in the LOG (`steering: TILT off, back to BUTTONS - …`). The debug window shows a `tilt`
 line (sensor state, beta / gamma, screen angle, roll, neutral, steer). Android browsers send the sensor only on https (the
 published game), not over a plain-http LAN copy.
 

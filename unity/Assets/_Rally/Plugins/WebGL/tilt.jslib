@@ -4,7 +4,8 @@
  * of nulls (desktop Chrome) proves it has none. iOS 13+ sends nothing until DeviceOrientationEvent.requestPermission() is
  * granted inside a user gesture, and Unity handles taps a frame later, outside the gesture: so when TILT is wanted and no
  * reading has come, the request is made by a capture listener on the next touchend / click (choosing TILT, or START ENGINE
- * with TILT stored). Chrome has requestPermission too but sends readings without it, so it is never asked there. Pointers are unsigned (>>> 0): the heap may pass 2 GB.
+ * with TILT, the default on phones). A tap that Safari does not take for one (the end of a drag) rejects the request: then the next tap asks again.
+ * Chrome has requestPermission too but sends readings without it, so it is never asked there. Pointers are unsigned (>>> 0): the heap may pass 2 GB.
  */
 mergeInto(LibraryManager.library, {
   /** The shared state, created on first use, with the listener. */
@@ -32,17 +33,20 @@ mergeInto(LibraryManager.library, {
   RallyTiltWant__deps: ['$RallyTilt'],
   RallyTiltWant: function () {
     var t = RallyTilt();
-    if (!t.ask || t.seen || t.denied || t.armed) return;
-    t.waiting = true; t.armed = true;
+    if (!t.ask || t.seen || t.armed) return;
+    var tries = 0, arm = function (on) {
+      t.armed = on;
+      ['touchend', 'click'].forEach(function (e) { window[on ? 'addEventListener' : 'removeEventListener'](e, ask, true); });
+    };
     var ask = function () {
-      window.removeEventListener('touchend', ask, true); window.removeEventListener('click', ask, true);
-      t.armed = false;
+      arm(false);
       if (t.seen) { t.waiting = false; return; }
       DeviceOrientationEvent.requestPermission().then(function (r) {
-        t.waiting = false; if (r !== 'granted') t.denied = true;
-      }, function () { t.waiting = false; t.denied = true; });
+        t.waiting = false; t.denied = r !== 'granted';
+      }, function () { if (++tries < 20) arm(true); else { t.waiting = false; t.denied = true; } });
     };
-    window.addEventListener('touchend', ask, true); window.addEventListener('click', ask, true);
+    t.waiting = true; t.denied = false;
+    arm(true);
   },
 
   /**

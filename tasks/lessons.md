@@ -2450,3 +2450,8 @@ remote source in its breaker; test each live service blocked (Chrome `--host-res
 - The reader that lets only known fields through dropped the wind choice another branch had added to the same message (`wi`): no conflict, no error. Rule: test such a reader with every
   optional field set, and look at what both sides added after a merge.
 - A map with a prototype-free `{}` cannot be written in a jslib: the linker writes objects out as literals. Rule: make it at run time (`$Name__postset`) and look for it in the built framework.
+
+## 2026-12-24 — iPhone: a rejected request is not a refusal
+
+- `DeviceOrientationEvent.requestPermission()` REJECTS when the event was no real tap (the touchend of a drag) and RESOLVES 'denied' when the player says no. The code took both as a
+  refusal, so one drag before START switched tilt off for the visit. Rule: keep "not now" and "no" apart for every permission, and test the page script with both answers.

@@ -58,8 +58,9 @@ namespace Rally.Core
             return shown;
         }
 
-        /// <summary>The SETTINGS choice (localStorage <c>rally.steer</c>): true = TILT; anything else is BUTTONS, the default.</summary>
-        public static bool Parse(string stored) => stored == "tilt";
+        /// <summary>The SETTINGS choice (localStorage <c>rally.steer</c>): true = TILT, false = BUTTONS; without one TILT on a phone or tablet (owner 2026-12-24:
+        /// "let tilt be default on mobile"), BUTTONS elsewhere.</summary>
+        public static bool Parse(string stored, bool phone) => stored == "tilt" || phone && stored != "buttons";
         public static string ToStored(bool tilt) => tilt ? "tilt" : "buttons";
         public static string Name(bool tilt) => tilt ? "TILT" : "BUTTONS";
 
