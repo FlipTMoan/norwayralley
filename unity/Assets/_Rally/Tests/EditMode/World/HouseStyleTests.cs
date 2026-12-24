@@ -58,7 +58,7 @@ namespace Rally.Tests.World
             {
                 long id = 1000003L * (i + 1); var s = HouseStyles.For(id, tags, kind, HouseRegion.Ostlandet, 10f, 80f); var again = s;
                 HouseStyles.Rural(ref s, id, tags, ground, treeLine); HouseStyles.Rural(ref again, id, tags, ground, treeLine); Assert.AreEqual(s, again, "the same house every time");
-                if (s.Roof == HouseStyles.Turf) turf++; if (s.Wall == HouseStyles.Brown || s.Wall == HouseStyles.Wood || s.Wall == HouseStyles.Black) brown++; if (s.Wall == HouseStyles.Red) red++; if (s.Wall == HouseStyles.White) white++;
+                if (s.Roof == HouseStyles.Turf) turf++; if (s.Wall == HouseStyles.Brown || s.Wall == HouseStyles.WarmBrown || s.Wall == HouseStyles.Wood || s.Wall == HouseStyles.Black) brown++; if (s.Wall == HouseStyles.Red) red++; if (s.Wall == HouseStyles.White) white++;
                 Assert.IsFalse(s.Roof == HouseStyles.Turf && (s.Shape == RoofShape.Flat || s.PitchDeg > 40), "no turf on a flat or steep roof");
             }
             return ((float)turf / n, (float)brown / n, (float)red / n, (float)white / n);
