@@ -117,8 +117,8 @@ for e, n, z in load("zpts.json"): Zp.setdefault((int(e // 50), int(n // 50)), []
 def grid(items, cell=100):
     g = {}
     for a, b, h in items:
-        for x in range(int(min(a[0], b[0]) // cell), int(max(a[0], b[0]) // cell) + 1):
-            for y in range(int(min(a[1], b[1]) // cell), int(max(a[1], b[1]) // cell) + 1): g.setdefault((x, y), []).append((a, b, h))
+        for x in range(int((min(a[0], b[0]) - 12) // cell), int((max(a[0], b[0]) + 12) // cell) + 1):
+            for y in range(int((min(a[1], b[1]) - 12) // cell), int((max(a[1], b[1]) + 12) // cell) + 1): g.setdefault((x, y), []).append((a, b, h))
     return g
 HALF = {"motorway": 7, "trunk": 6.5, "primary": 6, "secondary": 5.5, "tertiary": 5, "rail": 3, "footway": 2, "path": 1.5, "cycleway": 2, "steps": 1.5}
 lines = grid([(a, b, HALF.get(k, 4)) for k, p in load("obst_lines.json") if k != "proposed" for a, b in zip(p, p[1:])])
@@ -253,9 +253,9 @@ for b, ws in match:
             if nt == 2: return [cc - span / 2, cc + span / 2]
             t0 = cc - span * (nt - 1) / 2; return [t0 + span * j for j in range(nt)]
         if k in (SUSPENSION, CABLE, BOX, ARCH):
-            for q in range(0, int(max(1, min(0.22 * span, 45)) // 2) + 1):
+            for shrink, q in [(f, q) for f in (0, 0.03, 0.06) for q in range(0, int(max(1, min(0.22 * span, 45)) // 2) + 1)]:   # the main span moved, then a little shorter
                 for g in (1, -1):
-                    cc = c0 + 2 * q * g; ss = supports(cc)
+                    cc = c0 + 2 * q * g; ss = supports(cc); ss = [s + (cc - s) * shrink for s in ss] if nt == 2 else ss
                     if ss[0] < 0.5 or ss[-1] > L - 0.5: continue
                     legs = k in (SUSPENSION, CABLE) or k == ARCH and 530 <= c < 540 and not sep
                     if all(clear(ax, s, half + 1.5 if legs else 1 if sep and k == ARCH else half * (0.6 if k == BOX else 0.95), 0.8 if sep and k == ARCH else r, legs) and (not legs or clear(ax, s, half + (2.4 if k == ARCH else 3.5), r, True)) for s in ss): sup = ss; break
