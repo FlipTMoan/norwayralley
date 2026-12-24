@@ -181,7 +181,8 @@ the game's `start:`, `stage:`, `location:`, `stream:` lines and, while a stage l
 waiting for the roads of the start tiles; terrain 4/4, roads 1/4, roads 3; 0 queued; requests open 2, done 41 (6.3 MB)`) stay
 with the steps. The stage load after START ENGINE counts as an unfinished start until the game is ready (the crash guard).
 Since 2026-12-24 a start counts as finished only 20 s after the game is ready, or when the player leaves the page: a tab the phone kills just after
-that is reported at the next start too. New lines: `VIEW` when it changes (the canvas on the page and its buffer in pixels, the window, Safari's
+that is reported at the next start too. The heap is what the game uses of its memory, not the size (on iPhone the memory is reserved at once), and COPY's line
+`GAME MEMORY` also tells how often it grew and how long that took: growths of more than a few milliseconds mean the browser copied it all. New lines: `VIEW` when it changes (the canvas on the page and its buffer in pixels, the window, Safari's
 zoom), `STALL` when the page stood still for more than 1.5 s; COPY starts with the view now and the longest stall. A lost WebGL context opens the window.
 
 Stale page (2026-12-19): a phone may keep an index.html of an older deploy. Before the big files index.html fetches `version.json`

@@ -2451,6 +2451,17 @@ remote source in its breaker; test each live service blocked (Chrome `--host-res
   optional field set, and look at what both sides added after a merge.
 - A map with a prototype-free `{}` cannot be written in a jslib: the linker writes objects out as literals. Rule: make it at run time (`$Name__postset`) and look for it in the built framework.
 
+## 2026-12-24 — iPhone memory: the size of the heap was half the story
+- WebKit's `Memory::grow` copies the whole wasm memory where it has no 4 GB address reservation. `JSC_useWasmFastMemory=false` shows it in WebKitGTK on this PC: the live
+  build peaked at 3.3 GB for a heap of 0.9 GB. Rule: measure the browser process with that switch, not only `memory.buffer.byteLength` in Chrome.
+- `GC.Collect()` inside a frame does nothing in the web player (it runs between frames), so "a full collection frees nothing" in the notes of 2026-12-16 and -17 was
+  never measured. Rule: read the managed heap again some frames later.
+- A frame probe with a coarse name hid the culprit: `.ov.ribbon` 0.8 s was the kerbs, `.ov.bridges` 3.4 s was the median barrier and the portals. Rule: a section
+  over 100 ms gets sections inside it before anybody optimises.
+- `AddComponent<MeshCollider>()` beside a MeshFilter first cooks the drawn mesh. Rule: add the collider first, or give it an object of its own.
+- `x.EndsWith("_link")` without `StringComparison.Ordinal` compares by culture, some microseconds each in the web player. Rule: Ordinal, always, in road and sign code.
+- A camera that rests during the load saves frames and moves every shader compile into the first picture. Rule: look at the longest frame, not only at the load time.
+
 ## 2026-12-24 — iPhone: a rejected request is not a refusal
 
 - `DeviceOrientationEvent.requestPermission()` REJECTS when the event was no real tap (the touchend of a drag) and RESOLVES 'denied' when the player says no. The code took both as a

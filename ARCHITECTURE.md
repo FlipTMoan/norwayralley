@@ -437,6 +437,14 @@ old world's texture arrays are gone before the new ones are allocated; and a cac
 together, are metered (`Geo/Http/ParseBudget`): at most 8 IndexedDB reads in flight (`IdbBackend.Get`) and 8 MB of JSON
 decoded and parsed per frame (`CachedSource.Get`, the old Overpass tiles). `PlayMode MemoryTests` guards the first two; `Editor/MemoryProbe` logs memory over repeated stage loads.
 
+Phones (2026-12-24, `tasks/plan_20261224_iphone_memory.md`). On iPhone and iPad `Core/WebHeap` grows the memory once, at the start, to 1280 MB
+(`heap.jslib`): where WebKit cannot reserve 4 GB of addresses every growth is a new block and a full copy, so 25 small steps needed twice the memory and stood the page
+still each time. Untouched pages take no real memory. DETAIL RANGE NEAR also sets the managed heap to grow by a sixteenth instead of a third
+(`WebHeap.SmallSteps`), paints sign faces at 0.7 of the size (`SignAtlas.Density`), and lets the resting main camera draw behind the start picture every 0.7 s
+(`GameController.DrawBehindPicture`), so WebGL makes the shaders bit by bit and not all in the first picture. Everywhere: a map answer from the bundle is rebuilt and
+parsed object by object (`BundleSource.NvdbEach`, `WorkBudget.SliceBytes`), the forest's CPU buffer holds only the tiles that live, meshes that are only
+drawn keep no copy in the heap, and the kerbs, tunnels, barriers and bridges of a tile are built in steps. `&memlog` logs the heap (`&memlog=parts`: what each store holds).
+
 ### Unity streaming: tile seams and the frame budget (2026-11-20)
 
 Every tile is its own Kartverket request, so neighbours disagreed on their common edge (coarse 0.75 m on average, up to
