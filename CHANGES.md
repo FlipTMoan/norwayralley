@@ -34,8 +34,6 @@ Released: unity-web 2026-12-24 11:13 UTC (build 02362a0, with the arrows, the na
 in the browser before: whales surface and blow at Atlanterhavsvegen, a click names a willow ptarmigan, frame time as before within the noise (Vardø, Atlanterhavsvegen),
 memory at an iPhone's size in Oslo as before (1.05 GB); live: a phone-size start and a drive, no console errors. Not checked: a real phone; most of the new birds only on model sheets.
 
-Not released.
-
 - Owner: "Also add whales, and orcas etc". Ten species in the sea and the fjords, never in lakes: killer whale, humpback, minke, sperm, fin and pilot whale, white-beaked
   dolphin, harbour porpoise, harbour seal and grey seal. They blow, roll and vanish; humpbacks and sperm whales lift their flukes before a long dive, a leap is rare.
   Seals show their heads in the water or lie on low skerries.
@@ -52,8 +50,6 @@ Not released.
 
 ## 2026-12-24 — Unity: click an animal to see its name
 
-Not released.
-
 - Owner: "the user should be able to click on birds and mammals and see their name". A click or a tap on or near a bird, a mammal by the road or a leaping
   trout shows its name in Norwegian and English ("Fossekall · White-throated dipper") over it for four seconds, following it. A new click replaces it; a click on nothing does nothing.
 - Birds are a few pixels wide, so the click may miss by 4.5 % of the screen's shorter side, a finger by 11 %. The nearer animal wins unless the
@@ -62,8 +58,6 @@ Not released.
 - Tests: `AnimalPickTests`.
 
 ## 2026-12-24 — Unity: 51 more birds, 150 species
-
-Not released.
 
 - Owner: "If the birds are not too resource hungry make 50 more species", "Make it 150 species". On the sea and shore razorbill, shag, common scoter, fulmar, common tern, lesser black-backed gull,
   Arctic skua, ringed plover, rock pipit, dunlin, brent goose, and in winter little auk, king eider, glaucous gull, great northern diver; on lakes and brooks teal, great crested and Slavonian grebe,
