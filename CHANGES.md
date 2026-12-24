@@ -17,7 +17,11 @@ _Updated 2026-12-24 (Unity: tourist routes at once under their own tab, 50 sight
 - **50 SIGHTS**: name, what one sees, a pin on the map and DRIVE THERE, which starts 1 to 3 km before the sight, facing it. Coming within sight of one, on any drive, gives a stamp with the date
   and the car; the tab counts them. Kept on the device; no points. Sights without a 3D look of their own say so ("no special look yet", 27 of 50).
 - A winter start is quicker: snow banks were built again for every neighbouring map square that came in; now once, when the roads round the start are in.
-- @@MEASURE@@
+- Measured on this PC in the web build, other work running (middle of three runs, before → after): CHOOSE ROUTE to the list 0.5 → 0.09 s, with a 20 Mbit/s line 1.2 → 0.09 s (one run); START ENGINE to
+  the drive for Hardanger on a winter day 18.7 → 16.2 s, for Atlanterhavsvegen 13.6 → 13.5 s. The route server's answer, 0.4 to 3 s and up to 16 s when it is slow, comes on top of the
+  times before and is gone now. The rest is the ground and the roads at the start, as for any drive.
+- Checked in the web build: Atlanterhavsvegen, Hardanger's first drive, Atlanterhavsvegen from MY ROUTES saved with the old build (its old line, offline), DRIVE THERE to Låtefossen with its
+  stamp, a winter start (the same picture as before). The page alone at 1280×800, 393×852, 414×896 and 852×393. Not tried: a real phone; the other tourist drives and sights in the game.
 - A tourist route saved in MY ROUTES before today keeps its old line; delete it and drive the route again for the right one. TOP 10 lists of the old lines stay under their old ends.
 - Tests: `TouristStagesTests`. Every start was checked against OSRM and the map's roads (`bake/check_sights.py`: 50 of 50, no ferry, no closed road, not in a tunnel).
 

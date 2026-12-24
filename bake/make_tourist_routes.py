@@ -261,7 +261,8 @@ def main():
         f.write("[\n" + ",\n".join(json.dumps(r, ensure_ascii=False, separators=(",", ":")) for r in routes) + "\n]\n")
     for r in routes:
         for n, s in enumerate(r["stages"], 1):
-            title = r["name"] if len(r["stages"]) == 1 else "%s: %s – %s" % (r["name"], s["an"], s["bn"])
+            # (a hyphen: the game's font has no dash)
+            title = r["name"] if len(r["stages"]) == 1 else "%s: %s - %s" % (r["name"], s["an"], s["bn"])
             table.append("\t".join([r["id"] + "-" + str(n), title, *("%.5f" % v for v in s["a"] + s["b"])]))
     with open(os.path.join(UNITY, "_Rally", "Runtime", "Gameplay", "Resources", "TouristRoutes.txt"), "w", encoding="utf-8", newline="\n") as f:
         f.write("# The National Tourist Routes' stages: id, name, start and finish (lat, lon), tab separated. Made by bake/make_tourist_routes.py.\n")
