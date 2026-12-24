@@ -26,7 +26,8 @@ namespace Rally.Editor
     /// <item>HOLE: its ray leaves the tubes' common room (the registered cross-sections, one room where they overlap) by more than <see cref="InsideOut"/> m (a wall that opens out
     /// is drawn up to 0.25 m further than its 5 m piece says) through a wall, floor or roof;</item>
     /// <item>WALL_IN: a tunnel face stands over a carriageway (its width and <see cref="InsideTol"/> m, 0.5 to 4 m up); SIDE_IN: elsewhere in the clear space, more
-    /// than <see cref="InsideTol"/> m from every wall, roof and floor (the nose between two tubes counts here); ROAD_IN: a ribbon more than that over its road;</item>
+    /// than <see cref="InsideTol"/> m from every wall, roof and floor (the nose between two tubes counts here); ROAD_IN: a ribbon more than that over its road (0.8 m at 50 m, where a
+    /// pixel is seen at a grazing angle);</item>
     /// <item>FOREIGN: something that is neither tunnel nor ribbon is seen in front of them (or tints them); which, by leaving out one kind at a time.</item>
     /// </list>
     /// And the drawn faces themselves, by exact rays every half metre along every tube: STEP, the wall or roof jumps by more than
@@ -383,7 +384,7 @@ namespace Rally.Editor
                             }
                             if (last)
                             {
-                                if (!sky) { bool tube = dT[k] <= z * 1.001f + 0.005f; int o2 = j * nx + i; if (tube ? c > InsideTol : over > InsideTol && over < 90f && c > InsideTol) { kind[o2] = (byte)(!tube ? 3 : lane ? 2 : 4); where[o2] = q; } }
+                                if (!sky) { bool tube = dT[k] <= z * 1.001f + 0.005f; int o2 = j * nx + i; if (tube ? c > InsideTol : over > InsideTol + 0.02f * math.max(0f, reach - 25f) && over < 90f && c > InsideTol) { kind[o2] = (byte)(!tube ? 3 : lane ? 2 : 4); where[o2] = q; } }
                                 break;
                             }
                         }

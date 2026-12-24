@@ -484,7 +484,7 @@ namespace Rally.Roads
                     double room = tl.crown + RoadConstants.TunnelWallThick + UnderpassRoof, beside = tl.wall + th.wall + RoadConstants.TunnelWallThick;
                     foreach (var (k, y) in raise ? Beside(high, highAt, low, beside) : Beside(low, lowAt, high, beside))
                     {
-                        double want = raise ? math.min(math.min(y + room, up[k]), ground(new Utm33(pos[k].x, pos[k].y)) - th.crown - UnderpassRoof) : math.max(y - room, -reach[k]);
+                        double want = raise ? math.min(math.min(y + SagRound + room, up[k]), ground(new Utm33(pos[k].x, pos[k].y)) - th.crown - UnderpassRoof) : math.max(y - room, -reach[k]);
                         if (raise ? want <= h[k] + 0.05 : want >= h[k] - 0.05) continue;
                         cap[k] = math.min(cap[k], (raise ? -want : want) - SagRound); any = true;
                     }
@@ -496,7 +496,7 @@ namespace Rally.Roads
         }
 
         /// <summary><see cref="VerticalCurves"/> rounds the bottom of a dip up by about this much (m).</summary>
-        const double SagRound = 1.2;
+        const double SagRound = 1.4;
 
         /// <summary>
         /// Where two tubes part (or meet) underground their carriageways lie side by side in one open room until there is a wall's width between them

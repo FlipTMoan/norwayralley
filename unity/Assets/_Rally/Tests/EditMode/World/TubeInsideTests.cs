@@ -264,7 +264,7 @@ namespace Rally.Tests.World
                 foreach (var v in mesh.vertices)
                 {
                     float lat = math.abs(v.x - 500); low = math.min(low, v.y);
-                    Assert.Less(lat, W + 0.1f, "not past the wall");
+                    Assert.Less(lat, W + 0.35f, "no further than behind the wall (60 cm thick)");
                     if (lat > W) at++;
                 }
                 Assert.Greater(at, 40, "the shoulder ends at the wall, just behind its face");

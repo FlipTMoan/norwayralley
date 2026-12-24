@@ -116,8 +116,8 @@ namespace Rally.Roads
             => oneway && line.BothWays && (distance >= SplitOffset || line.Width >= SplitRatio * own || split != null && split.Contains(line)) ? line.Width * 0.5f : line.Width;
 
         /// <summary>A way in a tube takes no width line further than this (m) from it: that is the next tube's road (a ramp beside Bjørvika's main tubes got their 12.5 m;
-        /// 2026-12-24). OSM's two halves of one tube lie up to 4 m off its line.</summary>
-        public const double TubeReach = 5;
+        /// 2026-12-24). OSM's two halves of one tube lie up to 6 m off its line (Nibetunnelen).</summary>
+        public const double TubeReach = 7;
 
         /// <summary>A/B switch for previews and tests: false leaves out <see cref="SplitLines"/> (each one-way half judged by its distance and width alone).</summary>
         public static bool SplitPartners = true;

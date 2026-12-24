@@ -571,7 +571,7 @@ Owner: "With regards to tunnels, make sure the inside is smooth an tubelike and 
   2026-12-12 (2.5 m wide whatever stood behind them).
 - **Widths:** a rock tube's registered profile is the tube, whatever width NVDB has for the road (`TubeShape.Hall` is for boxes); a stretch of one lane in a wide tube has the road on either side of it
   (`RoadGraph.FillIn`, Festningstunnelen). Where a tube goes on as a wider one, the narrower part opens out to it at 0.05 m per metre (`OpenOut`, `TunnelMesh.Joint`); before, the wider one closed in,
-  with its lanes. A tube's road takes no NVDB width more than 5 m from it (`RoadWidths.TubeReach`), and beside another tube it is no wider than leaves room for the wall, but as wide as its own class and
+  with its lanes. A tube's road takes no NVDB width more than 7 m from it (`RoadWidths.TubeReach`), and beside another tube it is no wider than leaves room for the wall, but as wide as its own class and
   lanes ask for (`LeaveRoom`).
 - **Floors** (`Tunnels.ShareFloors`, `KeepApart`): while the lanes of two parting tubes touch they have one floor, the more important road's; then the other climbs or dives at 3 %. Tubes that cross
   without a junction keep a roof and a road between them: the lower one (OSM `layer`, else as they lie) goes down as deep as 8 % from the portals reaches, and what is still missing
