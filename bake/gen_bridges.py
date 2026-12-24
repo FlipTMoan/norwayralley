@@ -13,6 +13,8 @@ obst_houses.json.   Usage: python3 -I bake/gen_bridges.py WORK
 """
 import json, math, os, re, subprocess, sys
 import numpy as np
+from shapely.geometry import Point, Polygon
+from shapely.strtree import STRtree
 WORK = sys.argv[1]
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from bridges_utm import utm33
@@ -119,17 +121,20 @@ def grid(items, cell=100):
             for y in range(int(min(a[1], b[1]) // cell), int(max(a[1], b[1]) // cell) + 1): g.setdefault((x, y), []).append((a, b, h))
     return g
 HALF = {"motorway": 7, "trunk": 6.5, "primary": 6, "secondary": 5.5, "tertiary": 5, "rail": 3, "footway": 2, "path": 1.5, "cycleway": 2, "steps": 1.5}
-lines = grid([(a, b, HALF.get(k, 4)) for k, p in load("obst_lines.json") for a, b in zip(p, p[1:])] + [(a, b, 0.5) for p in load("obst_houses.json") for a, b in zip(p, p[1:])])
+lines = grid([(a, b, HALF.get(k, 4)) for k, p in load("obst_lines.json") if k != "proposed" for a, b in zip(p, p[1:])])
+houses = [Polygon(p).buffer(0) for p in load("obst_houses.json") if len(p) > 3]; house_tree = STRtree(houses)
 def segd(p, a, b):
     dx, dy = b[0] - a[0], b[1] - a[1]; l = dx * dx + dy * dy; t = 0 if l == 0 else max(0, min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l))
     return math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy)
+TOUCH = 1.5   # a road this near the axis' end is the one that runs on to the bridge (two carriageways: half their distance more)
 def clear(ax, s, half, r, legs=False):
     """Whether a foot of radius r stands free at station s, on the axis and out to ±half (legs: at ±half only). The road that runs on to the bridge is no obstacle."""
     (x, y), d = at(ax, s)
     for k in (-2, 2) if legs else range(-2, 3):
         o = half * k / 2; q = (x - d[1] * o, y + d[0] * o)
         for a, b, h in lines.get((int(q[0] // 100), int(q[1] // 100)), ()):
-            if segd(q, a, b) < h + r and min(segd(e, a, b) for e in (ax[0], ax[-1])) > 1.5: return False
+            if segd(q, a, b) < h + r and (h < 4 or min(segd(e, a, b) for e in (ax[0], ax[-1])) > TOUCH): return False
+        if len(house_tree.query(Point(q).buffer(r + 0.5), predicate="intersects")): return False
     return True
 def free(ax, s, half, r, reach, lo, hi):
     for k in range(0, int(reach / 2) + 1):
@@ -228,6 +233,7 @@ for b, ws in match:
         span = kn.get("span", span); span = min(span, L - 4) if k not in (SUSPENSION, CABLE) else min(span, L - 2)
         width = b["w"] or 8
         half = max(width / 2, sep / 2 + 5.7) if sep else max(width / 2 / (1 if len(chains) == 1 or k != BOX else 2 if width > 17 else 1), (width - 1.5) * 0.625 + 0.85 if width < 14 else 0)
+        TOUCH = 1.5 + sep / 2
         # The main span's middle: the crest of the road, if it has one, else the middle.
         i = int(np.argmax(H)); crest = i / 100 * L
         c0 = crest if 0.25 < i / 100 < 0.75 and H[i] - max(min(H[0], H[-1]), H[i] - 9) > 0.8 else L / 2
@@ -247,11 +253,12 @@ for b, ws in match:
             if nt == 2: return [cc - span / 2, cc + span / 2]
             t0 = cc - span * (nt - 1) / 2; return [t0 + span * j for j in range(nt)]
         if k in (SUSPENSION, CABLE, BOX, ARCH):
-            for q in range(0, int(max(1, min(0.18 * span, 40)) // 2) + 1):
+            for q in range(0, int(max(1, min(0.22 * span, 45)) // 2) + 1):
                 for g in (1, -1):
                     cc = c0 + 2 * q * g; ss = supports(cc)
                     if ss[0] < 0.5 or ss[-1] > L - 0.5: continue
-                    if k == ARCH or all(clear(ax, s, half + 1.5 if k != BOX else half * 0.6, r, k != BOX) for s in ss): sup = ss; break
+                    legs = k in (SUSPENSION, CABLE) or k == ARCH and 530 <= c < 540 and not sep
+                    if all(clear(ax, s, half + 1.5 if legs else 1 if sep and k == ARCH else half * (0.6 if k == BOX else 0.95), 0.8 if sep and k == ARCH else r, legs) and (not legs or clear(ax, s, half + (2.4 if k == ARCH else 3.5), r, True)) for s in ss): sup = ss; break
                 if sup: break
             if not sup: skipped.append((name, "no free place for a tower or main pier: stays an ordinary bridge")); continue
         elif k == TRUSS:
@@ -280,7 +287,13 @@ for b, ws in match:
             for j in range(1, m):
                 p = free(ax, lo + (hi - lo) * j / m, half * 0.6, r, gap * 0.3, 6, L - 6)
                 if p is not None: piers.append(p)
-        if k == TRUSS: sup = [min(s, L - 0.1) for s in sup] if sup[0] >= 0 else [0, L - 0.1]
+        if k == TRUSS:
+            sup = [min(s, L - 0.1) for s in sup] if sup[0] >= 0 else [0, L - 0.1]
+            for g in sorted(range(-10, 11), key=abs):   # moved along until no pier stands on something
+                ss = [s + g * 0.015 * span for s in sup]
+                if ss[0] >= 0 and ss[-1] <= L - 0.1 and all(s < 4 or s > L - 4 or clear(ax, s, half * 0.95, 1.2) for s in ss): break
+            else: skipped.append((name, "no free place for its piers: stays an ordinary bridge")); continue
+            sup = ss
         piers = sorted(p for p in piers if all(abs(p - s) > 8 for s in sup))
         # Tower tops: known, else sag = span / 10 over the road at midspan (suspension), 0.21 of the span over the road (two pylons).
         zat = lambda s: spline(step, cz, s)

@@ -5,7 +5,7 @@ _Updated 2026-12-24 (Unity: much less memory and no long standstills at the star
 ## 2026-12-24 — Unity: Norway's large bridges with their towers, cables, arches and trusses
 
 - Owner: "The top 50 tourist destinations should be implemented with nice 3d rendering." Package 1 of `tasks/plan_20261223_tourist_sites.md`: the famous bridges and
-  every other large road bridge of the same kinds. A bridge was a flat slab on piers; now 368 decks have the structure Statens vegvesen registers for them (NVDB: kind, main span, width):
+  every other large road bridge of the same kinds. A bridge was a flat slab on piers; now 355 decks have the structure Statens vegvesen registers for them (NVDB: kind, main span, width):
   suspension bridges (Hardangerbrua, Askøybrua, Hålogalandsbrua, Lysefjordbrua ...), cable-stayed ones (Skarnsundbrua, Helgelandsbrua ...), girders that are deeper
   over the piers (Tromsøbrua, Saltstraumen, Stolmabrua, Storseisundbrua ...), arches (Svinesund new and old, Fredrikstad, Skodjebrua ...), trusses, and Gamle Bybro with its red gates.
 - **The road on them has its surveyed height.** Tromsøbrua lay flat a few metres over the sound; it now rises to 40 m. Storseisundbrua on Atlanterhavsvegen climbs, bends and drops. The bridge ends stay where they were.

@@ -407,7 +407,7 @@ Port of `legacy-js/src/bridges.js` (`Roads/Bridges.cs`, `Roads/BridgeMesh.cs`).
 ### Large bridges (2026-12-24)
 Package 1 of `tasks/plan_20261223_tourist_sites.md` (owner: "The top 50 tourist destinations should be implemented with nice 3d rendering").
 - **Which:** `Roads/BridgeTable.g.cs`, made by `bake/gen_bridges.py WORK` from NVDB 60 (Bru) and OSM: suspension and cable-stayed bridges from 60 m main span, arches and
-  trusses from 40 m, haunched box girders from 100 m: 368 decks. OSM's `bridge:structure` is not in the bundle; NVDB's Byggverkstype gives the kind for all of them.
+  trusses from 40 m, haunched box girders from 100 m: 355 decks. OSM's `bridge:structure` is not in the bundle; NVDB's Byggverkstype gives the kind for all of them.
   `KNOWN` in the script holds what differs from the rules, each with its source. Any other bridge stays as it was.
 - **The road on them** (`BridgeTable.Crown`, one line in `RoadNetwork.DeckProfile`): the surveyed heights (NVDB 60, 825, 640; a C2 cubic B-spline), so ribbon, carve,
   car ground and structure have one source. The deck's ends keep the height they had: the difference fades out over 40 m a metre, at most 45 % of the deck; an end
