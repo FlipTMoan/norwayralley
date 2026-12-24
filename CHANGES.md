@@ -20,7 +20,7 @@ _Updated 2026-12-24 (Unity: a failed route load says so and can be tried again, 
   iPhone still freezes, memory is the first suspect (about 1.06 GB of game memory at the Oslo start); the diagnostics' COPY will tell.
 - Tests: `OsrmTests`, `StartChoiceTests`, `CameraRigTests`.
 
-## 2026-12-23 — Unity: whales, dolphins, porpoises and seals along the coast
+## 2026-12-24 — Unity: whales, dolphins, porpoises and seals along the coast
 
 Not released.
 
@@ -38,7 +38,7 @@ Not released.
   one group of every kind near the car.
 - Tests: `SeaMammalTests`.
 
-## 2026-12-23 — Unity: click an animal to see its name
+## 2026-12-24 — Unity: click an animal to see its name
 
 Not released.
 
@@ -49,7 +49,7 @@ Not released.
 - Dragging still turns the camera, and buttons, menus and pedals keep their presses. Only the player who clicks sees the name.
 - Tests: `AnimalPickTests`.
 
-## 2026-12-23 (late evening) — Unity: 51 more birds, 150 species
+## 2026-12-24 — Unity: 51 more birds, 150 species
 
 Not released.
 
