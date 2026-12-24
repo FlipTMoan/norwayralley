@@ -103,6 +103,10 @@ phone; the car against a tree on WebGPU (its list of trees was compared with Web
 
 ## 2026-12-24 — Unity: birches that look like birches, summer and winter
 
+Released: unity-web 2026-12-24 13:42 UTC (build 8bd1da9, with the garden trees and the woods below; rollback 02362a0), live 13:45 UTC. Map data unchanged. Frame time against the
+version before, four pairs a place on a shared machine: WebGPU +2.6 % (Venabygd), +0.6 % (Drivdalen), -19 % (Hallingdal); WebGL 2 +4.4, +5.0, -1.1 %. Game memory 6 to 15 %
+lower at three places, Oslo as before. Live: a phone-size start and a drive, no console errors. Not checked: a real phone; the look on WebGPU.
+
 - Third part of the owner's scenery refresh. The birches' leaf picture was one long twig, which read as a fern or a palm frond on every hillside; it is now a ragged
   cloud of small leaves. In winter their crowns show as a haze of twigs, denser than before but still thin.
 - The birch-wood ground had an even grid of orange dots; it is now bilberry, grass and moss mixed finely, with the same average colour.
