@@ -4,6 +4,11 @@ _Updated 2026-12-24 (Unity: tourist routes at once under their own tab, 50 sight
 
 ## 2026-12-24 — Unity: the tourist routes at once and under their own tab, 50 sights to drive to
 
+Released: unity-web 2026-12-24 (build 9497641, "+": the sights' starts of 01fcb03; with the three entries below down to "holding the speed"; rollback 6cca845), live 19:42 UTC. Map data unchanged. Suite 2,028 passed,
+0 failed. Checked in the browser: the three tabs on a phone's size, Hardanger's first drive, Låtefossen with its stamp, HOLD straight from driving on and by X with the gas down, Vålerenga at 70 km/h with the camera
+behind the car all the way. **Known faults, fix under way:** where a tunnel crosses the border of a map region its road can jump: 37 of 355 such places by more than 10 cm, 23 by more than 1 m (Rossåstunnelen 12 m,
+Vallaviktunnelen 4 m, seen: the car is thrown out; old). A ramp in Bjørvikatunnelen (59.89936, 10.75726, 4.5 m) is blocked since today's build 149810a. Route stages start on the middle line.
+
 - Owner: "The national tourist routes takes some time to load. Also I would like them to be under it's own tab. The top 50 tourist destinations should be implemented with nice 3d
   rendering." This is the route screen's part; the sights' 3D looks come one by one.
 - **The 18 tourist routes show when CHOOSE ROUTE opens.** They are a small file of the page now. Until today the game first had to load the map data's index and the routes' whole
