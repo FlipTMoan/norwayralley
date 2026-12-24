@@ -67,6 +67,9 @@ namespace Rally.Vehicle
         public float4 WheelCompression;
         /// <summary>Wheelspin: the driven wheels' surface speed minus the ground speed (m/s, signed like the drive). CarSim.SlipTarget.</summary>
         public float WheelSlip;
+        /// <summary>How near the harder worked axle is to letting go sideways: its slip angle against the one of most grip (1: the limit, more: sliding). The tyres squeal from
+        /// a little under it (TyreSqueal).</summary>
+        public float TyreLimit;
 
         // Drivetrain state.
         public int Gear;

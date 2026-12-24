@@ -35,7 +35,7 @@ namespace Rally.Vehicle
         public bool InTunnel;
 
         CarController car;
-        AudioSource wind, gravel, skid, wade, oneShot;
+        AudioSource wind, gravel, skid, squeal, wade, oneShot;
         AudioClip thudClip, splashClip, wetClip;
         // New Year fireworks (Presentation/FireworksView through GameController): bangs, crackles, cake thumps and the climax rumble.
         AudioSource fwShot, fwRumble;
@@ -75,6 +75,7 @@ namespace Rally.Vehicle
             wind = Voice("wind", NoiseClip(Biquad.Bandpass(900f, 0.6f)), true);     // audio.js:74
             gravel = Voice("gravel", NoiseClip(Biquad.Lowpass(340f, 1.2f)), true);  // audio.js:75
             skid = Voice("skid", NoiseClip(Biquad.Bandpass(1500f, 3.5f)), true);    // audio.js:76
+            squeal = Voice("squeal", Make("squeal", TyreSqueal.Loop(Rate, noise)), true);
             wade = Voice("wade", NoiseClip(Biquad.Lowpass(420f, 0.9f)), true);      // audio.js:77
             oneShot = Voice("oneshot", null, false);
             thudClip = ThudClip();
@@ -220,7 +221,7 @@ namespace Rally.Vehicle
         void Update()
         {
             if (!Started) return;
-            if (!wind.isPlaying) { wind.Play(); gravel.Play(); skid.Play(); wade.Play(); }
+            if (!wind.isPlaying) { wind.Play(); gravel.Play(); skid.Play(); squeal.Play(); wade.Play(); }
             ref var s = ref car.State;
             float dt = Time.deltaTime;
             float master = Muted ? 0f : Master;
@@ -237,7 +238,15 @@ namespace Rally.Vehicle
             bool ice = CarSim.IsLakeIce(s.SurfaceKind), snowIce = s.SurfaceKind == Surface.SnowyIce;
             float rumble = !running ? 0f : ice ? (snowIce ? 0.6f : 0.45f) : !s.OnRoad ? 1f : s.SurfaceKind == Surface.Gravel ? 0.5f : 0f;
             gravel.pitch = Fade(gravel.pitch, ice ? (snowIce ? 1.8f : 3.2f) : 1f, 0.2f, dt);
-            gravel.volume = Fade(gravel.volume, Mathf.Min(0.11f, speed * 0.0032f) * rumble * master, 0.09f, dt);
+            // The pedal that slows the car (in reverse the gas does), and what it does under the tyres: a screech on bare asphalt, more crunch on loose ground.
+            var pedals = car.LastInput;
+            float brake = s.Gear == CarSim.Reverse ? pedals.Throttle : pedals.Brake;
+            bool bare = s.OnRoad && s.SurfaceKind == Surface.Asphalt && pedals.Winter == WinterRoad.Bare && s.WaterDepth <= 0f;
+            float screech = running ? TyreSqueal.Level(brake, pedals.Handbrake, s.TyreLimit, s.WheelSlip, speed, bare, s.Grounded) : 0f;
+            if (!bare) rumble *= 1f + 0.8f * brake * Mathf.Clamp01(speed / 15f);
+            squeal.volume = Fade(squeal.volume, 0.15f * screech * master * (1f - 0.25f * cabinW), screech > 0f ? 0.05f : 0.09f, dt);
+            squeal.pitch = Fade(squeal.pitch, TyreSqueal.Pitch(speed, screech), 0.12f, dt);
+            gravel.volume = Fade(gravel.volume, Mathf.Min(0.16f, speed * 0.0032f * rumble) * master, 0.09f, dt);
             skid.volume = Fade(skid.volume, running && s.Drifting ? Mathf.Min(0.10f, speed * 0.0025f) * master : 0f, 0.05f, dt);
             float depth = s.WaterDepth;
             wade.volume = Fade(wade.volume, depth > 0f ? Mathf.Min(0.16f, speed * 0.006f * Mathf.Min(1f, depth / 0.4f)) * master : 0f, 0.08f, dt);
