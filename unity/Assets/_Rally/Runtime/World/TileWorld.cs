@@ -1506,6 +1506,13 @@ namespace Rally.World
         readonly List<TerrainTile> footprintTiles = new List<TerrainTile>(4);
 
         /// <summary>
+        /// The asker (<see cref="ReferenceY"/>) is in a road tube or up on a deck: the houses there stand on the hill over it or on the ground under it, and what is
+        /// known of them in plan view (their footprints) is not in its way. Until 2026-12-24 a house on the hill pushed the car in the tunnel under it to a stop and
+        /// pulled its camera into the car (Vålerenga, 59.90122, 10.78373). The walls themselves are colliders, where they stand.
+        /// </summary>
+        bool OffTheGround(Utm33 p) => InTunnel(p, out _) || OnDeck(p, out _);
+
+        /// <summary>
         /// <see cref="ISolidGround.FootprintPush"/> over the houses of the coarse tiles within 50 m of the car (a house belongs to
         /// the tile holding its centroid and is at most 90 m long): each house the car is deeper in than
         /// <paramref name="minDepth"/> pushes it out of its outline box (<see cref="Footprints"/>); a few passes, since one push
@@ -1515,6 +1522,7 @@ namespace Rally.World
         {
             push = 0f;
             var u = FloatingOrigin.ToUtm(centre);
+            if (OffTheGround(u)) return false;
             footprintTiles.Clear();
             for (int i = 0; i < 4; i++)
             {
@@ -1542,6 +1550,7 @@ namespace Rally.World
         {
             var a = FloatingOrigin.ToUtm(new float2(pivot.x, pivot.z));
             var b = FloatingOrigin.ToUtm(new float2(eye.x, eye.z));
+            if (OffTheGround(a)) return eye;
             footprintTiles.Clear();
             for (int i = 0; i < 2; i++)
             {
