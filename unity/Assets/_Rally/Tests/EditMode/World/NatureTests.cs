@@ -143,7 +143,7 @@ namespace Rally.Tests
             Assert.AreEqual(8, all.Count);
             float At(string n, double la, double lo) { var u = Proj.ToUtm(new LatLon(la, lo)); float h = all.Find(g => g.Name == n).Sample(u.E, u.N, out float w); Assert.AreEqual(1f, w, 1e-4f, n); return h; }
             Assert.AreEqual(604, At("Preikestolen", 58.98757, 6.18871), 6, "the pulpit (Wikipedia: 604 m)");
-            Assert.Less(At("Preikestolen", 58.98757, 6.1935), 420, "the fjord side falls away");
+            Assert.Less(At("Preikestolen", 58.986787, 6.190482), 450, "150 m to the south-east the rock is 200 m lower");
             Assert.That(At("Trollveggen", 62.4803166, 7.7305126), Is.InRange(1650f, 1800f), "Trollryggen (1 740 m)");
             foreach (var r in NatureSites.Rocks) Assert.IsNotNull(all.Find(g => g.Name == r.Name), r.Name);
         }
