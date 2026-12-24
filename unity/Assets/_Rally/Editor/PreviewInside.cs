@@ -31,7 +31,7 @@ namespace Rally.Editor
     /// <item>FOREIGN: something that is neither tunnel nor ribbon is seen in front of them (or tints them); which, by leaving out one kind at a time.</item>
     /// </list>
     /// And the drawn faces themselves, by exact rays every half metre along every tube: STEP, the wall or roof jumps by more than
-    /// <see cref="InsideJump"/> m. DIR/inside.txt, the worst views as pictures; <c>-previewInsideAt FILE</c> ("name e n y yaw" lines, as inside_views.txt
+    /// <see cref="InsideJump"/> m; STEEP, a 5 m piece of tube steeper than 15 %. DIR/inside.txt, the worst views as pictures; <c>-previewInsideAt FILE</c> ("name e n y yaw" lines, as inside_views.txt
     /// has them) takes the same pictures again.
     /// </summary>
     public static partial class PreviewShots
@@ -128,7 +128,7 @@ namespace Rally.Editor
         static void EnqueueGrab(ScriptableRenderContext _, Camera c) { if (c == cam) c.GetUniversalAdditionalCameraData().scriptableRenderer.EnqueuePass(inGrab); }
         static int inAt = -1, inSkipped, inSteps, inSections;
         static bool inRan; static float inFarWas;
-        static int[] inNext; static long inTris; static int inOverlays;
+        static int[] inNext; static long inTris; static int inOverlays, inSteep;
         static readonly StringBuilder inOut = new StringBuilder();
         static StringBuilder inStepList = new StringBuilder();
 
@@ -482,6 +482,7 @@ namespace Rally.Editor
             foreach (var p in inPieces)
                 dump.Append(FormattableString.Invariant($"{(world.Roads.Nearest(new Utm33((p.A.x + p.B.x) / 2, (p.A.y + p.B.y) / 2), 4, RoadLayer.Tunnel, out var dh) ? dh.Id : 0)} {p.A.x:0.00} {p.A.y:0.00} {p.B.x:0.00} {p.B.y:0.00} {p.Ya:0.00} {p.Yb:0.00} {p.Half:0.00} {RoadConstants.TunnelHalf(p.Half, p.Tube):0.00} {p.Tube.Roof:0.0} {(p.PortalA ? 1 : 0)} {(p.PortalB ? 1 : 0)}\n"));
             File.WriteAllText(Path.Combine(outDir, "inside_pieces.txt"), dump.ToString());
+            foreach (var p in inPieces) if (math.distance(p.A, p.B) > 1.5 && math.abs(p.Yb - p.Ya) > 0.15f * (float)math.distance(p.A, p.B)) { inSteep++; inStepList.Append(FormattableString.Invariant($"STEEP {LL(p.A)} {p.Ya:0.0} {p.Yb:0.0} in {math.distance(p.A, p.B):0.0} m\n")); }
             var lines = new string[inPieces.Count]; int[] hits = new int[inPieces.Count], cuts = new int[inPieces.Count];
             // Coordinates on the main thread: FloatingOrigin is not asked from the workers.
             var A = new float3[inPieces.Count]; var B = new float3[inPieces.Count]; var ll = new string[inPieces.Count];
@@ -540,7 +541,7 @@ namespace Rally.Editor
                 inOut.Append(FormattableString.Invariant($"v{i} {LL(v.P)} {v.Way} {v.RoadY:0.0} {v.Far:0} {(v.Mouth ? "mouth" : "deep")} | {v.Hole} {v.WallIn} {v.SideIn} {v.RoadIn} {v.Foreign} {v.Glass} of {v.Asked} | {v.Kinds} | {At(v.HoleAt, v)} {At(v.InAt, v)} {At(v.ForeignAt, v)}\n"));
             }
             var ks = new StringBuilder(); foreach (var kv in kinds) ks.Append($" {kv.Key} {kv.Value}");
-            string sum = $"inside: views {inViews.Count} (within 60 m of a portal {mouths}, not drawn {inSkipped}) bad {bad} FOREIGN {foreign} [{ks.ToString().Trim()}] HOLE {holes} WALL_IN {walls} ROAD_IN {roads} (SIDE_IN {sides}) bad_pixels {share} STEP {inSteps} of {inSections} sections, tunnel triangles {inTris}\n";
+            string sum = $"inside: views {inViews.Count} (within 60 m of a portal {mouths}, not drawn {inSkipped}) bad {bad} FOREIGN {foreign} [{ks.ToString().Trim()}] HOLE {holes} WALL_IN {walls} ROAD_IN {roads} (SIDE_IN {sides}) bad_pixels {share} STEP {inSteps} of {inSections} sections, STEEP {inSteep}, tunnel triangles {inTris}\n";
             File.WriteAllText(Path.Combine(outDir, "inside.txt"), sum + inOut + inStepList);
             File.WriteAllText(Path.Combine(outDir, "inside_views.txt"), vb.ToString());
             Debug.Log("PreviewShots " + sum);

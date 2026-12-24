@@ -215,6 +215,24 @@ namespace Rally.Tests.World
         }
 
         [Test]
+        public void AFloorMovedAtASplit_IsPassedOnBehindTheNextJoint_NoCliff()
+        {
+            // Vålerenga 2026-12-24 (OSM 195878109, 247947661): the ramp beside the main tube goes down with it, and on to its portal in a second, longer way.
+            var ways = new List<RoadWay>
+            {
+                Way(1, "trunk", "yes", 500, 0, 500, 300), Way(2, "trunk", "yes", 500, 300, 500, 900),
+                Way(3, "tertiary", "yes", 500, 300, 501, 330, 504, 360, 507, 390), Way(4, "tertiary", "yes", 507, 390, 530, 440, 560, 480, 600, 530),
+                Way(5, "trunk", null, 500, -100, 500, 0), Way(6, "trunk", null, 500, 900, 500, 1000), Way(7, "tertiary", null, 600, 530, 640, 560),
+            };
+            bool Open(long k) { for (int i = 4; i < 7; i++) foreach (var q in ways[i].Nodes) if (RoadGraph.NodeKey(q) == k) return true; return false; }
+            var pr = Tunnels.NetworkProfiles(ways, Open, p => p.E > 590 ? 72f : p.N < 20 ? 80f : p.N > 880 ? 20f : 200f, -500, new HashSet<long>());
+            foreach (var (id, p) in pr)
+                for (int i = 1; i < p.st.Length; i++)
+                    if (p.st[i] - p.st[i - 1] > 1) Assert.Less(math.abs(p.h[i] - p.h[i - 1]) / (p.st[i] - p.st[i - 1]), 0.18, $"way {id} at {p.st[i]:0} m: {p.h[i - 1]:0.0} to {p.h[i]:0.0}");
+            Assert.AreEqual(pr[3].h[pr[3].h.Length - 1], pr[4].h[0], 1e-6, "the ramp's two ways meet");
+        }
+
+        [Test]
         public void ARampThatCrossesTheMainTubeUnderground_KeepsARoofAndARoadBetweenThem()
         {
             // Vestbanen: the main tube 60 m to 60 m level, the ramp over it from a portal at 58 m, no shared node.
