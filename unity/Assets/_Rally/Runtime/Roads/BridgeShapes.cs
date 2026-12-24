@@ -355,10 +355,10 @@ namespace Rally.Roads
         {
             var b = w.B; int pos = b.Form & 3; bool ribTruss = (b.Form & 4) != 0, network = (b.Form & 8) != 0, single = (b.Form & 16) != 0, stone = b.Colour == 0x8c8a82;
             float s0 = b.Supports[0], s1 = b.Supports[1], span = s1 - s0, mid = (s0 + s1) / 2, road = w.Top(mid), girder = math.clamp(span / 90, 1.2f, 2.2f);
-            float rd = math.clamp(span / (pos == 2 ? 90 : 65), 0.45f, 2.1f), rw = single ? 2.4f : rd * 0.8f;   // the rib's half depth and width
+            float rd = math.clamp(span / (pos == 2 ? 90 : 65), 0.45f, 2.1f), rw = single ? 1.5f : rd * 0.8f;   // the rib's half depth and width
             float crown = pos == 0 ? road - girder - rd * 0.5f : b.Tops[0] - rd;
             float low = math.max(w.Foot(s0, 0), w.Foot(s1, 0)) + 2.5f;
-            float spring = pos == 2 ? math.min(w.Top(s0), w.Top(s1)) - 0.6f : pos == 0 ? math.max(low, crown - span / 4.2f) : math.max(low, road - (crown - road) * 1.1f);
+            float spring = pos == 2 ? math.min(w.Top(s0), w.Top(s1)) - 0.6f : pos == 0 ? math.max(low, crown - span / 4.2f) : math.max(1, road - (crown - road) * 1.1f);   // half through: the rib comes out of the hillside
             float off = single ? 0 : pos == 0 ? w.Half * 0.62f : w.Half + Side + rw + 0.15f;
             float Y(float u) => spring + (crown - spring) * 4 * u * (1 - u);
             int n = w.Near ? 28 : 16; Color32 c = Rgb(b.Colour);
@@ -399,7 +399,7 @@ namespace Rally.Roads
                 float u = (float)i / m, s = math.lerp(s0, s1, u), y = Y(u) - (ribTruss ? deep : 0), t = w.Top(s);
                 for (int k = -1; k <= 1; k += 2)
                 {
-                    float o = k * off, edge = single ? k * 2.9f : k * (w.Half + Side);
+                    float o = k * off, edge = single ? k * 1.2f : k * (w.Half + Side);
                     if (y > t + 1.5f)
                     {
                         if (!w.Near) continue;
@@ -414,7 +414,7 @@ namespace Rally.Roads
             foreach (float s in b.Supports)
             {
                 float top = pos == 2 ? w.Top(s) - girder : spring;
-                if (pos != 2) for (int k = -1; k <= 1; k += 2) { w.Leg(s, k * off, w.Foot(s, k * off), k * off, spring + 0.5f, new float2(rw + 0.8f, rd + 1.4f), new float2(rw + 0.4f, rd + 0.8f), w.Col); if (single) break; }
+                if (pos != 2) for (int k = -1; k <= 1; k += 2) { w.Leg(s, k * off, math.min(w.Foot(s, k * off), spring - 3), k * off, spring + 0.5f, new float2(rw + 0.8f, rd + 1.4f), new float2(rw + 0.4f, rd + 0.8f), w.Col); if (single) break; }
                 if (s > 6 && s < b.Length - 6 || pos == 2) { float y0 = w.Foot(s, 0); if (w.Top(s) - girder - y0 > 2.4f) w.Leg(s, 0, y0, 0, w.Top(s) - girder + 0.1f, new float2(w.Half * (pos == 2 ? 0.95f : 0.5f), 0.8f), new float2(w.Half * (pos == 2 ? 0.95f : 0.5f), 0.7f), w.Col); }
             }
             w.Girder(0, b.Length, _ => girder, 0.72f, w.Near ? 15 : 40, w.Col);

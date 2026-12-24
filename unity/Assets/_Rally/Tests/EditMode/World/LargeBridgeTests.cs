@@ -49,7 +49,8 @@ namespace Rally.Tests.World
                 for (int i = 0; i <= n; i++) { float s = b.Length * i / n; var p = b.At(s, out var d); pts.Add(b.Origin + (double2)(p + new float2(-d.y, d.x) * (b.Sep / 2 + 1))); st[i] = s; }
                 double e0 = b.RoadY(0) - 2, e1 = b.RoadY(b.Length) + 1.5; for (int i = 0; i <= n; i++) h[i] = math.lerp(e0, e1, (double)i / n);
                 if (BridgeTable.Of(pts) != b) { Assert.AreEqual(b.Kind, BridgeTable.Of(pts)?.Kind ?? b.Kind, b.Name); continue; }   // two bridges side by side: the other one's line
-                BridgeTable.Crown(pts, st, h);
+                var graded = (double[])h.Clone(); BridgeTable.Crown(pts, st, h);
+                if ((b.Form & 256) != 0) { CollectionAssert.AreEqual(graded, h, b.Name + ": no survey, as graded"); continue; }
                 if (b.Length > 140) { Assert.AreEqual(e0, h[0], 1e-6, b.Name); Assert.AreEqual(e1, h[n], 1e-6, b.Name); }
                 else { Assert.That(h[0], Is.InRange(e0 - 1e-6, b.RoadY(0) + 1e-3), b.Name + ": moved towards the survey only"); Assert.That(h[n], Is.InRange(b.RoadY(b.Length) - 1e-3, e1 + 1e-6), b.Name); }
                 Assert.AreEqual(b.RoadY((float)st[n / 2]), h[n / 2], b.Length > 180 ? 0.02 : 1.5, b.Name + ": the survey in the middle");
@@ -72,6 +73,17 @@ namespace Rally.Tests.World
                 BridgeTable.Crown(pts, st, h); return last ? h[n] : h[0];
             }
             Assert.AreEqual(Part(0, 222, true), Part(222, b.Length, false), 1e-3); Assert.AreEqual(b.RoadY(222), Part(0, 222, true), 1e-3);
+        }
+
+        /// <summary>A chain of decks that goes on past the bridge at both ends (Svinesund): the survey on the bridge, the rest as graded, no step.</summary>
+        [Test]
+        public void Crown_InALongerDeck()
+        {
+            var b = Named("Svinesundsbrua"); var pts = new List<double2>(); int n = 140; var st = new double[n + 1]; var h = new double[n + 1];
+            for (int i = 0; i <= n; i++) { float s = -200 + i * 5f; var p = b.At(s, out var d); pts.Add(b.Origin + (double2)(p + new float2(-d.y, d.x) * (b.Sep / 2))); st[i] = i * 5; h[i] = 53; }
+            Assert.AreSame(b, BridgeTable.Of(pts, out int i0, out int i1)); BridgeTable.Crown(pts, st, h);
+            Assert.AreEqual(53, h[i0 - 1], 1e-9); Assert.AreEqual(53, h[i1 + 1], 1e-9); Assert.AreEqual(b.RoadY(b.Length / 2), h[(i0 + i1) / 2], 0.3);
+            for (int i = 1; i <= n; i++) Assert.Less(math.abs(h[i] - h[i - 1]), 0.6, "at " + st[i]);
         }
 
         [Test]

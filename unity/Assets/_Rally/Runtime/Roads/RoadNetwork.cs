@@ -828,7 +828,7 @@ namespace Rally.Roads
                         {
                             var core = new bool[n]; for (int i = 0; i < n; i++) core[i] = true;
                             Bridges.MarkSpans(arc, core, piece.Bridge, piece.Pier, PierBlocked(way, samples, spec.Half, piece.Min, piece.Max, out var lines));
-                            if (BridgeTable.Of(samples) != null) Array.Clear(piece.Pier, 0, n);   // a large bridge: its towers and piers are BridgeShapes'
+                            if (BridgeTable.Of(samples, out int b0, out int b1) != null) Array.Clear(piece.Pier, b0, b1 - b0 + 1);   // a large bridge: its towers and piers are BridgeShapes'
                             piece.PierAxis = PierAxes(samples, piece.Pier, lines);
                             for (int i = 0; i < n; i++) piece.Bridge[i] = true;
                         }

@@ -87,7 +87,7 @@ namespace Rally.Roads
                     float half = RoadConstants.DeckHalf(line.Lanes.Half);
                     for (int i = 0; i < pts.Count; i++)
                     {
-                        float s = b.Station(pts[i], out _);
+                        float s = b.Station(pts[i], out _); if (s < -2 || s > b.Length + 2) continue;
                         l.Add(new Station { S = s, P = (float2)(pts[i] - b.Origin), Top = RoadConstants.DeckTop(line.Samples[sp.I0 + i].RoadY), Half = half });
                     }
                     if (!it.Dirty) { it.Dirty = true; it.NotBefore = Time.realtimeSinceStartup + (it.Built ? 1.5f : 0); }   // its other tiles come right after: built once

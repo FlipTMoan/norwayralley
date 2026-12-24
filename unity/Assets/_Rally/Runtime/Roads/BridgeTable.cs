@@ -17,7 +17,7 @@ namespace Rally.Roads
         public readonly BridgeKind Kind;
         /// <summary>Suspension: 1 A-shaped towers, 2 a stiffening truss. Cable-stayed: 1 A-shaped pylons. Box: 1 twin-legged main piers (Tromsø).
         /// Arch: 0 under the deck, 1 half through, 2 the deck hangs in it; + 4 a trussed rib, + 8 crossing hangers (network arch), + 16 one rib
-        /// between two carriageways. Truss: 1 the road runs through it, 0 on top of it.</summary>
+        /// between two carriageways. Truss: 1 the road runs through it, 0 on top of it. + 256 on any: too few surveyed heights, the road stays as graded.</summary>
         public readonly int Form;
         /// <summary>Main span, half the structure's width, the gap between two carriageways' axes (0: one deck), the axis' length (m).</summary>
         public readonly float Span, Half, Sep, Length;
@@ -109,26 +109,31 @@ namespace Rally.Roads
         }
 
         /// <summary>
-        /// The bridge a deck line runs on: most of its points on the axis and at least half the bridge or half the line covered; null for an
-        /// ordinary bridge (or a slip road's deck beside a large one).
+        /// The bridge a deck line runs on: most of its points on the axis, or most of the axis under it (a chain of decks that goes on past the
+        /// bridge: Svinesund's approaches, 2026-12-24); null for an ordinary bridge (or a slip road's deck beside a large one).
         /// </summary>
-        public static BridgeSpec Of(IReadOnlyList<double2> pts)
+        public static BridgeSpec Of(IReadOnlyList<double2> pts) => Of(pts, out _, out _);
+
+        /// <param name="i0">the first and <paramref name="i1"/> the last of the points on the bridge</param>
+        public static BridgeSpec Of(IReadOnlyList<double2> pts, out int i0, out int i1)
         {
+            i0 = 0; i1 = pts.Count - 1;
             if (!On || pts.Count < 2) return null;
-            var l = Near(pts[pts.Count / 2]);
-            if (l == null) return null;
+            var l = new List<BridgeSpec>();
+            for (int k = 0; k <= 4; k++) { var at = Near(pts[(pts.Count - 1) * k / 4]); if (at != null) foreach (var b in at) if (!l.Contains(b)) l.Add(b); }
             BridgeSpec best = null; float bestOff = float.MaxValue;
             foreach (var b in l)
             {
-                int on = 0; float sum = 0, lo = float.MaxValue, hi = float.MinValue;
-                foreach (var p in pts)
+                int on = 0, first = -1, last = -1; float sum = 0, lo = float.MaxValue, hi = float.MinValue;
+                for (int i = 0; i < pts.Count; i++)
                 {
-                    float s = b.Station(p, out float off); off = math.abs(off - b.Sep / 2);
-                    if (off > AxisReach || s < -25 || s > b.Length + 25) continue;
-                    on++; sum += off; lo = math.min(lo, s); hi = math.max(hi, s);
+                    float s = b.Station(pts[i], out float off); off = math.abs(off - b.Sep / 2);
+                    if (off > AxisReach || s < -2 || s > b.Length + 2) continue;
+                    if (first < 0) first = i;
+                    last = i; on++; sum += off; lo = math.min(lo, s); hi = math.max(hi, s);
                 }
-                if (on < 0.8f * pts.Count || on < 2) continue;
-                if (sum / on < bestOff && hi - lo > 8) { bestOff = sum / on; best = b; }
+                if (on < 2 || hi - lo <= 8 || on < 0.8f * pts.Count && hi - lo < 0.8f * b.Length) continue;
+                if (sum / on < bestOff) { bestOff = sum / on; best = b; i0 = first; i1 = last; }
             }
             return best;
         }
@@ -145,18 +150,24 @@ namespace Rally.Roads
         /// </summary>
         public static void Crown(IReadOnlyList<double2> pts, double[] st, double[] h, bool pin0 = false, bool pin1 = false)
         {
-            var b = Of(pts);
-            if (b == null) return;
-            int n = h.Length; double total = st[n - 1] - st[0];
+            var b = Of(pts, out int i0, out int i1);
+            if (b == null || (b.Form & 256) != 0) return;
+            int n = h.Length; double total = st[i1] - st[i0];
             var y = new double[n];
-            for (int i = 0; i < n; i++) y[i] = b.RoadY(b.Station(pts[i], out _));
-            double c0 = h[0] - y[0], c1 = h[n - 1] - y[n - 1], most = math.max(0.5, EndGrade * 0.45 * total / 1.5);   // a fade is 1.5 × its mean grade at its steepest
+            for (int i = i0; i <= i1; i++) y[i] = b.RoadY(b.Station(pts[i], out _));
+            pin0 |= i0 > 0; pin1 |= i1 < n - 1;   // the deck goes on past the bridge: as it is there
+            double c0 = h[i0] - y[i0], c1 = h[i1] - y[i1], most = math.max(0.5, EndGrade * 0.45 * total / 1.5);   // a fade is 1.5 × its mean grade at its steepest
             // The axis is the whole chain of OSM's bridge ways: an end inside it is a joint whose other way this region's answer lacks. The survey's height there, as that way's region has it.
             bool Joint(double2 p) { float s = b.Station(p, out _); return s > 20 && s < b.Length - 20; }
             if (!pin0) c0 = Joint(pts[0]) ? 0 : math.clamp(c0, -most, most);
             if (!pin1) c1 = Joint(pts[n - 1]) ? 0 : math.clamp(c1, -most, most);
             double r0 = math.clamp(math.abs(c0) * EndRun, 20, 0.45 * total), r1 = math.clamp(math.abs(c1) * EndRun, 20, 0.45 * total);
-            for (int i = 0; i < n; i++) h[i] = y[i] + c0 * Fade((st[i] - st[0]) / r0) + c1 * Fade((st[n - 1] - st[i]) / r1);
+            for (int i = i0; i <= i1; i++)
+            {
+                double at = y[i] + c0 * Fade((st[i] - st[i0]) / r0) + c1 * Fade((st[i1] - st[i]) / r1);
+                double old = math.max(i0 > 0 ? Fade((st[i] - st[i0]) / 60) : 0, i1 < n - 1 ? Fade((st[i1] - st[i]) / 60) : 0);   // no kink where the deck goes on
+                h[i] = math.lerp(at, h[i], old);
+            }
         }
         static double Fade(double t) { t = 1 - math.saturate(t); return t * t * (3 - 2 * t); }
 
@@ -165,7 +176,7 @@ namespace Rally.Roads
         {
             var l = On ? Near(p) : null;
             if (l != null)
-                foreach (var b in l) { float s = b.Station(p, out float off); if (off < AxisReach + b.Sep / 2 && s > 20 && s < b.Length - 20) return b.RoadY(s); }
+                foreach (var b in l) { if ((b.Form & 256) != 0) continue; float s = b.Station(p, out float off); if (off < AxisReach + b.Sep / 2 && s > 20 && s < b.Length - 20) return b.RoadY(s); }
             return double.NaN;
         }
     }
