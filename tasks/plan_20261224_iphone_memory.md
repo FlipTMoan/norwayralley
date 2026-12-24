@@ -5,7 +5,7 @@ Owner's iPhone: 414×896 @2, iOS 18.0.1, Chrome for iOS (WKWebView), WebGL 2: an
 ## What was found
 - [x] **Each growth of the wasm memory can cost the whole memory again.** WebKit grows it in place only where it could reserve 4 GB of addresses ("fast memory"); else
   `Memory::grow` makes a new block, copies, frees (WasmMemory.cpp, MemoryMode::BoundsChecking). Test page in WebKitGTK 2.52 with fast memory off: growing 256 → 768 MB
-  in 32 MB steps peaked at 1721 MB and each step took 0.5–1.4 s; one growth at the start: 987 MB. The game grew ~25 times. Live build 6ba9ca0 at the Oslo start, same
+  in 32 MB steps peaked at 1721 MB and each step took 0.5–1.4 s; one growth at the start: 987 MB. The game grew 21 times. Live build 6ba9ca0 at the Oslo start, same
   setting: 3264 MB at the peak for a heap of 935 MB. Whether an iPhone XR runs in that mode is **not proven** (its address space is small, so likely);
   the start diagnostics now time every growth.
 - [x] One frame of the ribbon step made 48 km of kerbs (0.8–1.1 s and ~130 MB of garbage), one of the bridge step 3.4 s (barrier points and portal walls each
@@ -17,4 +17,22 @@ Owner's iPhone: 414×896 @2, iOS 18.0.1, Chrome for iOS (WKWebView), WebGL 2: an
   NEAR; alone it did nothing while single arrays of 29 MB were asked for (the ribbon's scratch vertices, doubled).
 
 ## Measurements
-(see the table in the review below)
+Chrome on the PC at 414×726, dpr 2, as an iPhone, WebGL 2, NEAR; the heap is what the game really used (sbrk), not what was reserved.
+
+| Oslo start | heap top | managed, reserved | native, used / reserved | GPU peak (counted) | longest frame after START |
+|---|---|---|---|---|---|
+| live 6ba9ca0 | 1092 MB | 586 MB | 363 / 438 MB | 553 MB | 2.2–3.4 s |
+| + decode in pieces, tile buffers, meshes without a copy | 916 | 442 | 339 / 438 | | 3.9 s (first picture) |
+| + kerbs, tunnels, barriers in steps, small heap steps | 811 | 432 | 240 / 342 | | none over 1 s |
+| + Unity's own allocator, terrain arrays of 48 + 16 tiles | 685 | 421 | 195 / 218 | 449 MB | none over 1 s |
+
+Same build: country road (58.9105, 6.0772) 299 MB, Atlanterhavsvegen 326 MB (live: 516 MB). Start screen about 120 MB (188).
+The peak is at the end of the Oslo load, not in the page's start.
+
+## Review
+- Unity's allocator (ProjectSettings/MemorySettings.asset, WebGL) holds for desktops too: the default one reserves 32–64 MB at a time. Desktop FULL at Oslo,
+  one or two runs a side on a busy machine: 341 MB reserved against 470, frame times inside the noise (131–179 ms before, 149 ms after). Worth a look at the next bench.
+- `GC.Collect()` inside a frame does nothing in the web player: Boehm runs between frames only. The older note that a full collection frees nothing measured that.
+- An iPhone was not at hand. What to ask for: COPY after a freeze. GAME MEMORY tells the use, the growths and their time; STALL lines the long frames.
+- Left: 420 MB managed heap at Oslo with 150–180 MB reachable; the rest is garbage and holes from the load. The next step would be fewer short-lived arrays in the
+  overlay build.

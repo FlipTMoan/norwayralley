@@ -64,6 +64,18 @@ namespace Rally.Tests.World
         }
 
         [Test]
+        public void TheFirstHiddenPicturesHoldLittleAndTheLaterOnesAll()
+        {
+            const int world = ~0;
+            Assert.AreEqual(0, GameController.HiddenMask(0, world), "the sky alone");
+            int seen = 0;
+            for (int n = 1; n <= 4; n++) { int m = GameController.HiddenMask(n, world); Assert.AreEqual(1, math.countbits(m), $"picture {n}: one layer"); seen |= m; }
+            Assert.AreEqual(4, math.countbits(seen), "a new layer every time");
+            Assert.AreEqual(world, GameController.HiddenMask(5, world));
+            Assert.AreEqual(0, GameController.HiddenMask(4, 0), "a layer the camera leaves out stays out");
+        }
+
+        [Test]
         public void DetailRangeChoice()
         {
             const string iphone = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0_1 like Mac OS X) AppleWebKit/605.1.15 CriOS/159.0 Mobile Safari/604.1";
