@@ -994,7 +994,7 @@ to your browser: friends in a room see their own.
   plates with a leading 0 that no real car has), `TrafficView` (one instanced draw per type and LOD plus the wheels,
   `Rally/TrafficBody` through the material asset `Resources/Traffic/TrafficBody.mat`: a build keeps a shader's instancing
   variants only for a material asset with instancing on, so a `new Material(shader)` drew nothing on the web).
-- A contact with a vehicle pushes and damages your car by the masses (`CarController.ApplyCarHit`); the vehicle stops with
+- A contact with a vehicle pushes and damages your car by the masses (`CarController.ApplyCarHit`), from 60 km/h between them it can fly and roll over, LEARNER too (`Vehicle/CarTumble`, 2026-12-24); the vehicle stops with
   its hazard lights on.
 - Throttled by the machine (`GameController.TrafficLimits`): the phone budget / NEAR detail range halves the cap (NORMAL 16,
   LOW 6) and keeps the ring and the drawing within 700 m; QUALITY's full-traffic step halves the cap again and draws the
