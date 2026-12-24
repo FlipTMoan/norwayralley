@@ -14,6 +14,8 @@ namespace Rally.Roads
     {
         /// <summary>The nose: the wall between two tubes begins where their carriageways are this far (m) apart.</summary>
         public const float NoseGap = 1f;
+        /// <summary>Where their floors part by more than <see cref="Ledge"/> m at the next sample it begins this near already: no ledge of one floor beside the other road's lane.</summary>
+        public const float NoseGapLedge = 0.6f, Ledge = 0.2f;
         /// <summary>That wall's face stands this far (m) from the middle between the two carriageways.</summary>
         public const float HalfWall = 0.2f;
         /// <summary>In <see cref="RoadPolyline.Walls"/>: the tube's own wall.</summary>
@@ -102,7 +104,7 @@ namespace Rally.Roads
                 {
                     if (!s[i].Tunnel || !(i > 0 && s[i - 1].Tunnel || i + 1 < s.Count && s[i + 1].Tunnel)) continue;
                     var t = math.normalizesafe(s[math.min(i + 1, s.Count - 1)].P - s[math.max(i - 1, 0)].P);
-                    var side = Sides(lines, grid, li, s[i].P, t, s[i].RoadY, W, HalfAt(line, i));
+                    var side = Sides(lines, grid, li, i, t, W, HalfAt(line, i));
                     if (math.all(side == Own) && walls == null) continue;
                     if (walls == null) { walls = new float2[s.Count]; for (int k = 0; k < walls.Length; k++) walls[k] = Own; }
                     walls[i] = side;
@@ -110,8 +112,18 @@ namespace Rally.Roads
                 line.Walls = walls;
             }
 
-            float2 Sides(List<RoadPolyline> all, Dictionary<int2, List<int2>> at, int self, double2 p, double2 t, float y, float W, float half)
+            // The road's height d m along from sample i.
+            float YAlong(List<RoadSample> s, int i, double d)
             {
+                while (d < 0 && i > 0 && s[i - 1].Tunnel) { i--; d += math.distance(s[i].P, s[i + 1].P); }
+                double len = math.distance(s[i].P, s[i + 1].P);
+                while (d > len && i + 2 < s.Count && s[i + 2].Tunnel) { d -= len; i++; len = math.distance(s[i].P, s[i + 1].P); }
+                return math.lerp(s[i].RoadY, s[i + 1].RoadY, (float)math.clamp(d / math.max(len, 1e-3), 0, 1));
+            }
+
+            float2 Sides(List<RoadPolyline> all, Dictionary<int2, List<int2>> at, int self, int i, double2 t, float W, float half)
+            {
+                var s = all[self].Samples; double2 p = s[i].P; float y = s[i].RoadY;
                 var sides = new float2(Own, Own); var n = new double2(-t.y, t.x); float crown = RoadConstants.TunnelCrown(all[self].Lanes.Half, all[self].Lanes.Tube);
                 var c = (int2)math.floor(p / cell);
                 for (int dx = -1; dx <= 1; dx++)
@@ -135,8 +147,9 @@ namespace Rally.Roads
                                 if (u > 0.02 && u < 0.98) sides = Open;   // the same line for a few metres past the node; at an end the tube goes on
                                 continue;
                             }
-                            double gap = math.abs(d) - half - oHalf;
-                            float wall = gap < NoseGap ? -math.max(half + (float)gap / 2 + HalfWall, 0.01f) : half + (float)gap / 2 - HalfWall; if (wall >= W) continue;
+                            double gap = math.abs(d) - half - oHalf; bool parts = false; double way = math.sign(math.dot(ab, t));
+                            for (int k = math.max(i - 1, 0); k <= math.min(i + 1, s.Count - 1); k++) parts |= s[k].Tunnel && math.abs(YAlong(o.Samples, q.y, u * len + way * math.dot(s[k].P - p, t)) - s[k].RoadY) > Ledge;
+                            float wall = gap < (parts ? NoseGapLedge : NoseGap) ? -math.max(half + (float)gap / 2 + HalfWall, 0.01f) : half + (float)gap / 2 - HalfWall; if (wall >= W) continue;
                             if (d > 0) sides.x = math.min(sides.x, wall); else sides.y = math.min(sides.y, wall);
                         }
                     }

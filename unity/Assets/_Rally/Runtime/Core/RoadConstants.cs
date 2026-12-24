@@ -229,5 +229,11 @@ namespace Rally.Core
             if (distance <= half + sh) return math.lerp(top, RoadRibbonLift, (distance - half) / sh);
             return math.lerp(RoadRibbonLift, 0f, math.clamp((distance - half - sh) / 0.6f, 0f, 1f));
         }
+
+        /// <summary>
+        /// <see cref="SurfaceLift"/> in a road tube, <paramref name="depth"/> m from its nearest portal: flat from wall to wall within a few metres of it (owner 2026-12-24,
+        /// "asphalt must go all the way to walls"). With the shoulder's slope a wide road behind a narrow one began with an edge across the tube (Vålerenga, 59.90130, 10.78329).
+        /// </summary>
+        public static float TubeLift(float distance, float half, float depth) => math.lerp(SurfaceLift(distance, half), SurfaceLift(0f, half), math.saturate(depth / 5f));
     }
 }
