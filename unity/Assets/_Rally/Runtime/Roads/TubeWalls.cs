@@ -68,11 +68,14 @@ namespace Rally.Roads
         {
             const double cell = 20;
             var grid = new Dictionary<int2, List<int2>>();
+            var widest = new Dictionary<int2, float>();   // per run end: the widest road that meets there (a nose does not stand where the wider one tapers off)
+            int2 End(double2 p) => (int2)math.round(p * 20);
             for (int li = 0; li < lines.Count; li++)
             {
                 lines[li].Walls = null;
                 var s = lines[li].Samples;
                 if (!On || s == null) continue;
+                foreach (int e in new[] { 0, s.Count - 1 }) if (s[e].Tunnel) { var k = End(s[e].P); widest[k] = math.max(widest.TryGetValue(k, out float w) ? w : 0f, lines[li].Lanes.Half); }
                 for (int i = 0; i + 1 < s.Count; i++)
                 {
                     if (!s[i].Tunnel || !s[i + 1].Tunnel) continue;
@@ -82,6 +85,13 @@ namespace Rally.Roads
                 }
             }
             if (grid.Count == 0) return;
+            float HalfAt(RoadPolyline line, int i)
+            {
+                var s = line.Samples; float half = line.Lanes.Half;
+                if (i <= 1 && math.abs(s[i].S - s[0].S) < 5.5f && widest.TryGetValue(End(s[0].P), out float a)) half = math.max(half, a);
+                if (i >= s.Count - 2 && math.abs(s[s.Count - 1].S - s[i].S) < 5.5f && widest.TryGetValue(End(s[s.Count - 1].P), out float b)) half = math.max(half, b);
+                return half;
+            }
             for (int li = 0; li < lines.Count; li++)
             {
                 var line = lines[li]; var s = line.Samples;
@@ -91,7 +101,7 @@ namespace Rally.Roads
                 {
                     if (!s[i].Tunnel || !(i > 0 && s[i - 1].Tunnel || i + 1 < s.Count && s[i + 1].Tunnel)) continue;
                     var t = math.normalizesafe(s[math.min(i + 1, s.Count - 1)].P - s[math.max(i - 1, 0)].P);
-                    var side = Sides(lines, grid, li, s[i].P, t, s[i].RoadY, W);
+                    var side = Sides(lines, grid, li, s[i].P, t, s[i].RoadY, W, HalfAt(line, i));
                     if (math.all(side == Own) && walls == null) continue;
                     if (walls == null) { walls = new float2[s.Count]; for (int k = 0; k < walls.Length; k++) walls[k] = Own; }
                     walls[i] = side;
@@ -99,9 +109,9 @@ namespace Rally.Roads
                 line.Walls = walls;
             }
 
-            float2 Sides(List<RoadPolyline> all, Dictionary<int2, List<int2>> at, int self, double2 p, double2 t, float y, float W)
+            float2 Sides(List<RoadPolyline> all, Dictionary<int2, List<int2>> at, int self, double2 p, double2 t, float y, float W, float half)
             {
-                var sides = new float2(Own, Own); var n = new double2(-t.y, t.x); float half = all[self].Lanes.Half, crown = RoadConstants.TunnelCrown(half, all[self].Lanes.Tube);
+                var sides = new float2(Own, Own); var n = new double2(-t.y, t.x); float crown = RoadConstants.TunnelCrown(all[self].Lanes.Half, all[self].Lanes.Tube);
                 var c = (int2)math.floor(p / cell);
                 for (int dx = -1; dx <= 1; dx++)
                     for (int dy = -1; dy <= 1; dy++)
@@ -117,7 +127,7 @@ namespace Rally.Roads
                             double u = math.dot(p - a.P, t) / math.dot(ab, t);
                             if (u < 0 || u > 1) continue;
                             double d = math.dot(a.P + ab * u - p, n);
-                            float oy = math.lerp(a.RoadY, b.RoadY, (float)u), oHalf = o.Lanes.Half;
+                            float oy = math.lerp(a.RoadY, b.RoadY, (float)u), oHalf = math.max(HalfAt(o, q.y), HalfAt(o, q.y + 1));
                             if (oy > y + crown || y > oy + RoadConstants.TunnelCrown(oHalf, o.Lanes.Tube)) continue;   // one over the other
                             if (math.abs(d) < 0.5)
                             {

@@ -713,7 +713,8 @@ namespace Rally.Roads
                 {
                     // At a run's end the tube goes on in the next run: one normal for both, or a crack opened between them on the outside of a bend.
                     double2 p0 = i > 0 ? s[i - 1].P : on0.next, p1 = i + 1 < s.Count ? s[i + 1].P : on1.next;
-                    double2 d = p1 - p0;
+                    // Half way between the two directions (not the chord of two pieces of different lengths): both pieces' walls end in one line.
+                    double2 d = math.normalizesafe(p1 - s[i].P) + math.normalizesafe(s[i].P - p0);
                     var t = math.normalizesafe((float2)d, new float2(0, 1));
                     return new float3(-t.y, 0, t.x);
                 }

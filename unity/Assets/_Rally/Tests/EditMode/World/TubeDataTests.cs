@@ -255,7 +255,7 @@ namespace Rally.Tests.World
                 Assert.AreEqual(wall, hard, 0.01f, "the car hits the wall that is drawn");
                 foreach (var v in draw.vertices) if (math.abs(math.abs(v.x - x0) - wall) < 0.01f) { drawn = math.min(drawn, wall); break; }
                 Assert.AreEqual(wall, drawn, 0.01f);
-                // The ribbon: inside the tube never past the wall's face (tucked into it), and outside never over the portal's collar and frame.
+                // The ribbon: inside the tube it ends behind the wall's face, and outside never over the portal's collar and frame.
                 float inTube = 0, byPortal = 0, open = 0;
                 foreach (var v in ribbon.vertices)
                 {
@@ -264,7 +264,11 @@ namespace Rally.Tests.World
                     else if (v.z > n0 - TunnelMesh.CollarLength && v.z < n0 || v.z > n1 && v.z < n1 + TunnelMesh.CollarLength) byPortal = math.max(byPortal, lat);
                     else if (v.z < n0 - 60) open = math.max(open, lat);
                 }
-                Assert.LessOrEqual(inTube, wall + 0.06f); Assert.LessOrEqual(byPortal, wall + 0.06f);
+                // (owner 2026-12-24: asphalt all the way to the walls) It ends hidden in the rock behind the face, never as high as the car, and never short of the wall.
+                Assert.LessOrEqual(inTube, wall + 5f * RoadGraph.WallFlare + 0.06f); Assert.LessOrEqual(byPortal, wall + 5f * RoadGraph.WallFlare + 0.06f);
+                Assert.GreaterOrEqual(inTube, wall - 0.001f, "asphalt to the wall");
+                foreach (var v in ribbon.vertices)
+                    if (v.z > n0 + 0.5f && v.z < n1 - 0.5f && math.abs(v.x - x0) > wall) Assert.Less(v.y, spot.Floor + 0.3f, "nothing of the road stands up behind the wall");
                 Assert.Greater(open, float.Parse(width, System.Globalization.CultureInfo.InvariantCulture) / 2 + 0.7f, "the road outside keeps its width and shoulder");
                 // A car (0.95 m to a side) along the carriageway's edges, 30 m out to 30 m in: on the road's own surface, no step, no wall.
                 foreach (int side in new[] { -1, 1 })

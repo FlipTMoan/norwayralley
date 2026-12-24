@@ -180,6 +180,44 @@ namespace Rally.Tests.World
             });
         }
 
+        /// <summary>Two runs of one tube whose pieces at the joint are not equally long meet in one line on the outside of the bend (Bjørvikatunnelen: a 10 cm slit to the sea).</summary>
+        [Test]
+        public void ABendAtARunsEnd_PiecesOfOtherLengths_NoSlit()
+        {
+            math.sincos(math.radians(12), out double sn, out double cs);
+            var after = Line(2, s => new double3(500 + s * sn, 0, 500 + s * cs), 40);
+            after.Samples.Insert(1, new RoadSample { P = new double2(500 + 0.8 * sn, 500 + 0.8 * cs), RoadY = 0, S = 0.8f, Tunnel = true, Depth = 300 });
+            var lines = new List<RoadPolyline> { Line(1, s => new double3(500, 0, 460 + s), 40), after };
+            With(lines, (draw, shut) =>
+            {
+                var rooms = TunnelMesh.Rooms(lines, default); int holes = 0;
+                foreach (float z in new[] { 488f, 492f, 496f, 499f })
+                    for (int k = 0; k < 720; k++)
+                        foreach (float up in new[] { 0f, 0.4f, 1f })
+                        {
+                            float w = math.PI * 2 * k / 720;
+                            if (Leaves(draw, rooms, new float3(500.02f, 1.5f, z), math.normalize(new float3(math.cos(w), up, math.sin(w))), 0)) holes++;
+                        }
+                Assert.AreEqual(0, holes);
+            });
+        }
+
+        /// <summary>The wall between two tubes begins clear of the wider road that tapers off at the joint, not of the narrower one's own lane (Festningstunnelen).</summary>
+        [Test]
+        public void AWallBetweenTwoTubes_DoesNotStandInTheWiderRoadThatTapersOff()
+        {
+            // The other tube 8.5 m to the side: room for a wall between two 3 m roads, none between a 6 m road and a 3 m one.
+            var lines = new List<RoadPolyline>
+            {
+                Line(1, s => new double3(500, 0, 400 + s), 50, 6f), Line(1, s => new double3(500, 0, 450 + s), 50, 3f), Line(2, s => new double3(508.5, 0, 400 + s), 100, 3f),
+            };
+            TubeWalls.Set(lines);
+            var walls = lines[1].Walls; Assert.IsNotNull(walls);
+            float2 far = walls[6];
+            Assert.IsTrue(math.any(math.abs(far - (4.25f - TubeWalls.HalfWall)) < 0.05f), $"further on the wall stands half way: {far}");
+            Assert.IsFalse(math.any(math.abs(walls[0] - (4.25f - TubeWalls.HalfWall)) < 0.05f), $"none yet where the 6 m road ends: {walls[0]}");
+        }
+
         // ---- The floors where tubes part (Tunnels.ShareFloors) -------------------------------------------------------------------
 
         static RoadWay Way(long id, string kind, string tunnel, params double[] xy)

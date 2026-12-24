@@ -45,6 +45,11 @@ surface detail.
   tube network plus 10 % of the distance between them (`Tunnels.MaxGradeBetweenPortals`; the 20 m DTM reads the hill over a mouth; dead
   ends and underpasses under 60 m are left out). NVDB's tunnel lamps (87) carry
   the road's height through a tube: check a tube's floor against them. Guarded by `NibeTunnelTests`; A/B `-previewSplitTubeOff`.
+- **Tubes smooth inside** (owner 2026-12-24: "make sure the inside is smooth an tubelike and no other graphics elements intersect the walls and
+  space inside", "asphalt must go all the way to walls"): look from the driver's height, every 20 m, both ways (`-previewInside`), not at counts from
+  the centre line. In a tube the road is one asphalt from wall to wall. Tubes that part are one open room on one floor while the lanes touch, then one
+  wall stands between them (`TubeWalls`); every face is cut along the line where it enters another tube's room. Tubes that cross keep a roof and a road
+  between them (`Tunnels.KeepApart`). A floor that is moved is passed on behind the next joint: no cliff. Guarded by `TubeInsideTests`.
 - **Tunnels and avalanche galleries (rasoverbygg)**: tubes graded straight between portals, the mountain stays
   (`Roads/Tunnels.cs`, `TunnelMesh.cs`, `Resources/Tunnel/Tunnel.shader` `_GroundClip`); galleries are roofed roads with
   an open side of pillars toward the valley. Portals: concrete collar, often a lit sign with the tunnel name and length.
