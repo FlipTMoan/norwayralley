@@ -40,6 +40,10 @@ _Updated 2026-12-24 (Unity: traffic is on from the start; the tyres screech; no 
 
 ## 2026-12-24 — Unity: much less memory at the start, and no long standstills (phones)
 
+Released: unity-web 2026-12-24 16:58 UTC (build 09203ae, with the tilt steering below; rollback 149810a), live 17:01 UTC. Map data unchanged. Checked in the browser as an iPhone
+(414 × 896, a played motion sensor): the question comes with the first tap, the TILT buttons show, 702 MB of game memory at the Oslo start (1,092 before); live: a phone-size start and
+a drive, no console errors. **Not tried on a real iPhone.**
+
 - Owner, iPhone (iOS 18.0.1, Chrome, a phone with 3 to 4 GB): "The loading goes, but it freezes at start". Three things found that stand the page still or
   use the memory up. Which of them stopped this phone is **not known**: none of this was tried on a real iPhone.
 - **The game's memory grew in 21 steps at the Oslo start.** Where Safari's engine (all browsers on an iPhone use it) cannot reserve 4 GB of addresses it copies the whole memory at each
