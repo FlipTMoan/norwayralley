@@ -228,7 +228,8 @@ for b, ws in match:
         S, Z = S1, Z1
         if res > 2.6 or grade > 0.1 or not survey:   # no curve to trust: a straight line for the shape's measures, the road stays as graded
             if L > 200 or os.environ.get('V'): print('  nosurvey', name, 'res %.1f grade %.3f n %d gap %.0f of %.0f' % (res, grade, len(S), span_, L), [(round(x), round(z, 1)) for x, z in zip(S, Z)][::max(1, len(S) // 12)])
-            survey = False; p = np.polyfit(S, Z, 1) if len(S) > 2 and np.ptp(S) > 0.5 * L else [0, float(np.median(Z))]
+            survey = False; up = Z > Z.max() - 12; S, Z = S[up], Z[up]   # (Kvellandsbrua: the road in the valley under it)
+            p = np.polyfit(S, Z, 1) if len(S) > 2 and np.ptp(S) > 0.5 * L else [0, float(np.median(Z))]
             if abs(p[0]) > 0.06: p = [0, float(np.median(Z))]
             step, cz = L / 2, np.array([p[0] * L / 2 * k + p[1] for k in (-1, 0, 1, 2, 3)]); res = 0; grade = abs(p[0])
         H = [spline(step, cz, s) for s in np.linspace(0, L, 101)]

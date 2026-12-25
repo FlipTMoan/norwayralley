@@ -168,7 +168,7 @@ namespace Rally.Roads
                 return c + lift;
             }
             double c0 = i0 > 0 ? Beyond(i0, 0) : pin0 ? h[0] - y[0] : 0, c1 = i1 < n - 1 ? Beyond(i1, n - 1) : pin1 ? h[n - 1] - y[n - 1] : 0;
-            double r0 = math.clamp(math.abs(c0) * EndRun, 20, 0.45 * total), r1 = math.clamp(math.abs(c1) * EndRun, 20, 0.45 * total);
+            double r0 = math.min(0.45 * total, math.max(80, math.abs(c0) * EndRun)), r1 = math.min(0.45 * total, math.max(80, math.abs(c1) * EndRun));
             for (int i = i0; i <= i1; i++) h[i] = y[i] + c0 * Fade((st[i] - st[i0]) / r0) + c1 * Fade((st[i1] - st[i]) / r1);
             for (int pass = 0; pass < 12; pass++)   // no kink where the deck goes on
                 foreach (int m in new[] { i0, i1 })
