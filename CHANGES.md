@@ -11,6 +11,8 @@ _Updated 2026-12-25 (Unity: MY BIRDS; a short Help; RECOVER repairs the car and 
 - **MY BIRDS** (SETTINGS, or a click on the bird's name label): all species in six groups with a tick, how often, first when and last where; ALL / SEEN / NOT SEEN and a
   search. A click on a species shows its sightings: place and note to type in, SHOW ON MAP, DRIVE THERE, DELETE. A species can be ticked by hand. DELETE ALL asks first.
 - Kept in this browser only (at most 1,000 sightings), not sent to friends. CLEAR CACHE keeps it. The Help said no position is ever stored: corrected, these places are.
+- Suite 2,058 passed, 0 failed, 3 skipped. Driven in the web build on a PC screen and a phone-size one, June and January: click, edit, delete, reload, a new build, CLEAR CACHE, a broken save,
+  storage refused. Not checked: a real phone, a friends' room, frame time.
 
 ## 2026-12-25 — Unity: a short Help
 
