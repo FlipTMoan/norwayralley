@@ -260,6 +260,8 @@ varints, deflate, 226 MB for Norway; `GtdmCell` also reads version 1, planar pre
 cells cached from an older bundle still work). `BundleSource.DemCell` gives a cell (`GtdmCell`), the sea
 (a covered cell without a file) or null; `Geo/Dem/BundleDem` reads coarse tiles from it bilinearly and adds a generated,
 slope-scaled noise detail in world coordinates, and hands whatever the bundle cannot answer to `KartverketDem`.
+`bake/repair_ground.py` (2026-12-24) runs over both ground groups after their bakes: false hills in lakes and rivers go down to the water in `dem` and `fine`,
+and `dem` takes the 1 m model where the ground has changed since DTM 10.
 
 **Fine ground** (2026-12-22): the group `fine` holds the 1 m tiles near the roads, one GTFN file per 2048 m block that has any
 (`bake/bake_fine.py`; up to 8 × 8 tiles, an offset each, so a start asks for 1-4 files). A tile is 129 × 129 samples 2 m apart
@@ -937,7 +939,7 @@ in June and January, groups per km² near the older total, off roads, clear of r
 
 The 25 common birds (2026-12-23, evening; `tasks/plan_20261223_common_birds.md`) add no groups: `PlanCell` plans the older species (`HostRate`) and `KinFor` turns a seeded share of
 their groups into the birds that live beside them (`Kinship`, `Share`), so totals, places and the older birds' streams stay. `Rate` = the host's rate less what it gives, plus what a bird takes.
-The 33 typical birds and the 51 after them (`tasks/plan_20261223_more_birds.md`; 150 species) join the same way. `BirdNames` has the Norwegian and English name of each. `BirdLayer.MeshOf` builds a model when it
+The 33 typical birds and the 51 after them (`tasks/plan_20261223_more_birds.md`; 150 species) join the same way. The six birds of prey of 2026-12-24 (156 species) and the older hawks, buzzards and falcons are planned by themselves. `BirdNames` has the Norwegian and English name of each. `BirdLayer.MeshOf` builds a model when it
 is first drawn, at most about 0.7 ms a frame, and keeps 64.
 
 ### Unity road look: snow poles, snowbanks, winter and wet asphalt (2026-12-12)

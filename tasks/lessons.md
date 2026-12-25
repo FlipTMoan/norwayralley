@@ -2446,6 +2446,18 @@ remote source in its breaker; test each live service blocked (Chrome `--host-res
 - The start screen applied the link's settings, the player changed one, and START applied the same link again. Rule: where a value can be set by a link and by the player, the
   later one wins; test "link says A, player picks B, START" for every setting, with a reload in between.
 
+## 2026-12-24 — False hills in the height models: which of two sources is wrong
+
+- Two of the four "wrong old heights in dem/" I reported the day before were right in `dem/`: the 1 m model had a 60 m slope drawn over the lake Losna and one over
+  Hallingdalselva. I had taken the finer and newer source for the true one. Rule: when two sources differ, ask a third (here the map's water areas) before naming the wrong one.
+- DTM 10 2021 has about 400 hills standing in lakes and rivers, up to 453 m high, drawn over gaps between two laser surveys: straight faces, a wall between two pixels.
+  The seam, spike and pit checks passed them all: a slab hundreds of metres wide is no spike. Rule: check ground against what the map says is there (water is level).
+- A rule tried on the sea "found" 7 200 false hills: all islands, because closed coastline rings are polygons and were missing from the lines I read. Looking at 60 of them
+  as pictures showed it in a minute. Rule: draw the finds of every new rule (top, border and random ones) before it may change data; use a place where every find must be real as its false alarm rate.
+- The first repair put hills in drawn-down reservoirs to the shore's level (up to 17 m over the water) and half a river to the level below its lock. Both showed only in
+  "what changed most" and "level against the water round it". Rule: after a repair, list the largest changes, not only the spots that were wrong.
+- A slab 3 km long was cut off at my 1.5 km window and left a new cliff. Rule: a repair needs a second run that finds nothing.
+
 ## 2026-12-24 — friends' rooms: what a security review found that my tests and two browsers had not
 
 - My tests asked "does the right player get in", the review asked "what can a wrong one do": a guest who calls another guest, a peer named `host` or `__proto__`, text that is no JSON (it

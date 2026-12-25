@@ -24,6 +24,8 @@ TileScheduler.FineBand: it draws no others in a free drive):
   have yet: 300 m each side of the line (a stage: TileScheduler.RouteFineBand, + 40 m: the route line and the driven road are not the same
   line) and the tiles nearest to a car on it among those by any drivable road (a free drive: held()). The routes in the order
   of WIDE_ORDER, so that --max-mb leaves out the last ones; the tiles in --out stay as they are, byte for byte.
+  --main instead (owner, 2026-12-23): the tiles within 100 m of every motorway and trunk road that --out does not have yet, by road number in the
+  order of MAIN_ORDER (the other numbers by length), slip roads last. Every run bakes what it fetched, so a small --max-mb gives usable parts.
   --pilot instead: Geiranger-Trollstigen's first 8 km near Geiranger, +-300 m, and 1500 m round Karl Johans gate.
 
 Download: windows of up to 8 x 8 tiles of a block at 2 m as NetCDF (native EPSG:25833 grid; GeoTIFF is padded to whole 128 px blocks), gzip on the
@@ -33,6 +35,7 @@ answers are kept in raw/dtm2/<i>_<j>_<w>x<h>.nc.gz (the south-west tile and the 
 Usage:  python3 -I bake/bake_fine.py --plan [--pilot] [--budget-mb 60] [--fetch-mb 2000]      tiles, files, MB, hours; downloads nothing
         python3 -I bake/bake_fine.py --pilot --max-mb 40 --out <bundle copy>
         python3 -I bake/bake_fine.py --wide [--plan | --max-mb 1150] --out <bundle copy with fine/>
+        python3 -I bake/bake_fine.py --main [--plan | --max-mb 150] --budget-mb 90 --fetch-mb 3200 --out <bundle copy with fine/>
         python3 -I bake/bake_fine.py --self-test
 Then bake_global.py --fine-only --out <bundle copy>.
 """
@@ -60,7 +63,9 @@ WCS = ("https://wcs.geonorge.no/skwms1/wcs.hoyde-dtm-nhm-25833?service=WCS&versi
        "&CRS=EPSG:25833&BBOX={x0},{y0},{x1},{y1}&WIDTH={w}&HEIGHT={h}&FORMAT=NetCDF")
 UA = "map-bake/1.0"
 # For --plan, measured on the pilot (2026-12-22): bytes of a packed tile per group, wire bytes and seconds of a fetched tile.
-TILE_BYTES = {"towns": 1700, "airports": 900, "routes": 1900, "main": 1800, "wide": 650}
+MAIN_ORDER = ("E 6", "E 18", "E 39", "E 16", "E 8", "E 10", "E 134", "E 136", "7", "3", "13", "15")
+FIRST = ("7", 60.39, 8.80, 60.71, 9.60)   # before them all: road 7 through Hallingdal, Flå - Gol (number, south, west, north, east)
+TILE_BYTES = {"towns": 1700, "airports": 900, "routes": 1900, "main": 1600, "wide": 650}
 WIRE_BYTES, WINDOW_S = 51000, 0.6
 
 
@@ -237,7 +242,7 @@ class Roads:
     """The bundle's roads cells as lines in EPSG:25833, read when asked for."""
     def __init__(self, data):
         from pyproj import Transformer
-        self.data, self.cells = data, {}
+        self.data, self.cells, self.refs = data, {}, {}   # refs: the road numbers by way id
         self.to_utm = Transformer.from_crs("EPSG:4326", "EPSG:25833", always_xy=True).transform   # the OSM layers are in lon / lat
         self.dicts = {"roads": json.load(open(os.path.join(data, "dict", "roads.json"), encoding="utf-8"))}
 
@@ -250,6 +255,7 @@ class Roads:
                 for o in gtnd.decode_layer(raw["roads"], self.dicts)[1]:
                     hw = (o.attrs or {}).get("highway")
                     if hw in DRIVABLE:
+                        self.refs[o.id] = (o.attrs.get("ref") or "").split(";")
                         for k, (_, pts) in enumerate(o.parts):
                             out[(o.id, k)] = (hw, np.column_stack(self.to_utm([p[0] for p in pts], [p[1] for p in pts])))
             if len(self.cells) >= keep:
@@ -314,10 +320,67 @@ def tile_groups(a):
     return out
 
 
+def baked_tiles(out):
+    return {(bi * SIDE + c, bj * SIDE + r) for f in glob.glob(os.path.join(out, "fine", "*.gtfn"))
+            for bi, bj in [map(int, os.path.basename(f)[:-5].split("_"))] for r, c in decode_block(open(f, "rb").read())}
+
+
+def on_land(data, tiles):
+    """The tiles where the bundle's coarse ground is above 0 somewhere: not those abroad (the roads cells reach over the border, Kartverket's models do
+    not: a tile there would be a hole at 0 m) nor on open sea."""
+    import bake_terrain
+    cells, out = {}, set()
+    for i, j in tiles:
+        cells.setdefault((i * TILE // CELL, j * TILE // CELL), []).append((i, j))
+    for (ci, cj), ts in cells.items():
+        f = os.path.join(data, "dem", f"{ci}_{cj}.gtdm")
+        if os.path.exists(f):
+            h = bake_terrain.decode(open(f, "rb").read())
+            out |= {(i, j) for i, j in ts for c, r in [((i * TILE - ci * CELL) / 20.48, (j * TILE - cj * CELL) / 20.48)]
+                    if h[int(r):math.ceil(r + 12.5) + 1, int(c):math.ceil(c + 12.5) + 1].any()}
+    return [t for t in tiles if t in out]
+
+
+def no_ground(data, tiles):
+    """Of {tile: heights in mm} those the 1 m model does not cover (over the border): 0 at more than 5 % of the points where the coarse ground is over 15 m."""
+    import bake_terrain
+    cells, out = {}, set()
+    for (i, j), mm in tiles.items():
+        c = (i * TILE // CELL, j * TILE // CELL)
+        if (mm[::8, ::8] == 0).mean() > 0.05:
+            if c not in cells:
+                f = os.path.join(data, "dem", f"{c[0]}_{c[1]}.gtdm")
+                cells[c] = bake_terrain.decode(open(f, "rb").read()) if os.path.exists(f) else np.zeros((401, 401))
+            x, y = (np.round((k * TILE - q * CELL + np.arange(0, TILE + 1, 16)) / 20.48).astype(int) for k, q in zip((i, j), c))
+            if ((mm[::8, ::8] == 0) & (cells[c][np.ix_(y, x)] > 15)).mean() > 0.05:
+                out.add((i, j))
+    return out
+
+
+def main_groups(a, roads):
+    """[("main", road number, [tiles])] of --main, without the tiles --out has."""
+    number, south, west, north, east = FIRST
+    e, n = zip(utm(south, west), utm(south, east), utm(north, west), utm(north, east))
+    named, slip = collections.defaultdict(dict), {}
+    for f in sorted(glob.glob(os.path.join(a.data, "roads", "*.gtnd"))):
+        for k, (hw, l) in roads.cell(*map(int, os.path.basename(f)[:-5].split("_"))).items():
+            if hw in MAIN:
+                refs = roads.refs[k[0]]
+                ref = min(refs, key=lambda x: MAIN_ORDER.index(x) if x in MAIN_ORDER else len(MAIN_ORDER))
+                mid = l[len(l) // 2]
+                named["first" if number in refs and min(e) < mid[0] < max(e) and min(n) < mid[1] < max(n) else ref][k] = l
+            elif hw.replace("_link", "") in MAIN:
+                slip[k] = l
+    size = {ref: sum(np.hypot(*np.diff(l, axis=0).T).sum() for l in ls.values()) for ref, ls in named.items()}
+    order = ["first", *MAIN_ORDER] + sorted(set(named) - {"first", *MAIN_ORDER}, key=lambda ref: -size[ref])
+    have = baked_tiles(a.out)
+    return [("main", f"road {name or 'without number'}" if name != "first" else f"road {number}, the first part", on_land(a.data, [t for t in along(ls.values(), BAND) if t not in have]))
+            for name, ls in [(ref, named[ref]) for ref in order if ref in named] + [("slip roads", slip)]]
+
+
 def wide_groups(a, roads):
     """[("wide", route, [tiles])] of --wide, without the tiles --out has."""
-    baked = {(bi * SIDE + c, bj * SIDE + r) for f in glob.glob(os.path.join(a.out, "fine", "*.gtfn"))
-             for bi, bj in [map(int, os.path.basename(f)[:-5].split("_"))] for r, c in decode_block(open(f, "rb").read())}
+    baked = baked_tiles(a.out)
     rank = {name: k for k, name in enumerate(WIDE_ORDER)}
     out = []
     for name, ls in sorted(routes(a.data).items(), key=lambda r: rank.get(r[0], len(rank))):
@@ -451,7 +514,7 @@ def report(tiles, rows, missing, pause, parts=None):
         if rs:
             print(f"{g:<10}{sum(r[3] > 0 for r in rs):>4}/{len(rs):<3}{count[g]:>7}{sum(r[3] for r in rs) / max(1, sum(r[4] for r in rs)):>9.0%}{count[g] * TILE_BYTES[g] / 1e6:>14.1f}")
     for g, name, new, have, of in rows:
-        if g in ("routes", "airports", "wide"):
+        if g in ("routes", "airports", "wide", "main") and of:
             print(f"   {g:<9} {name:<28}{have:>6} of {of:<6}{have / max(1, of):>5.0%}")
     ws, left = [], dict.fromkeys(missing)
     for part in parts or [missing]:
@@ -473,6 +536,7 @@ def main():
     ap.add_argument("--plan", action="store_true", help="print sizes only")
     ap.add_argument("--pilot", action="store_true")
     ap.add_argument("--wide", action="store_true", help="what the game asks for on the tourist routes and --out does not have")
+    ap.add_argument("--main", action="store_true", help="what --out does not have along all motorways and trunk roads")
     ap.add_argument("--budget-mb", type=float, default=60)
     ap.add_argument("--fetch-mb", type=float, default=2000, help="most MB to download for the whole list (the owner's yes, 2026-12-22)")
     ap.add_argument("--max-mb", type=float, default=0, help="stop after this many MB on the wire (needed to download)")
@@ -480,13 +544,14 @@ def main():
     a = ap.parse_args()
     a.data = a.data or a.out
     roads = Roads(a.data)
-    groups = wide_groups(a, roads) if a.wide else tile_groups(a)
-    if not a.pilot and not a.wide:
+    more_of = a.wide or a.main   # adds to --out
+    groups = wide_groups(a, roads) if a.wide else main_groups(a, roads) if a.main else tile_groups(a)
+    if not a.pilot and not more_of:
         groups = [(g, name, roads.drivable(ts)) for g, name, ts in groups]
-    more = None if a.pilot or a.wide else lambda: [("main", "motorway and trunk", along(roads.main(), BAND))]
+    more = None if a.pilot or more_of else lambda: [("main", "motorway and trunk", along(roads.main(), BAND))]
     tiles, rows = take(groups, a.budget_mb * 1e6, more, int(a.fetch_mb * 1e6 / WIRE_BYTES))
     have = kept(a.raw)
-    ws = report(tiles, rows, [t for t in tiles if t not in have], a.pause, [ts for _, _, ts in groups] if a.wide else None)
+    ws = report(tiles, rows, [t for t in tiles if t not in have], a.pause, [ts for _, _, ts in groups] if more_of else None)
     if a.plan:
         return
     cap, wire, t0 = a.max_mb * 1e6, 0, time.time()
@@ -515,6 +580,11 @@ def main():
         for i, j in files[(f, (i0, j0, w, h))]:
             r, c = (j - j0) * 128, (i - i0) * 128
             heights[(i // SIDE, j // SIDE)][(i, j)] = v[r:r + N, c:c + N]
+    if more_of:
+        void = {t for ts in heights.values() for t in no_ground(a.data, ts)}
+        print(f"not baked, no 1 m ground there: {len(void)} tiles {sorted(void)[:5]}")
+        heights = {b: {t: mm for t, mm in ts.items() if t not in void} for b, ts in heights.items()}
+        heights = {b: ts for b, ts in heights.items() if ts}
     packed, sizes = {}, collections.defaultdict(list)
     for (bi, bj), ts in sorted(heights.items()):
         tol = road_tolerance(roads.near_block(bi, bj), bi, bj)
@@ -564,6 +634,7 @@ def self_test():
     assert set(along([[(128, 128), (129, 128)]], 300)) == {(i, j) for i in range(-1, 2) for j in range(-1, 2)}
     road = [np.array([(128.0, 128.0), (9000.0, 128.0)])]
     assert set(held([[(4000, 128), (4060, 128)]], road)) == {(i, 0) for i in range(12, 19)}, "a road through one row of tiles: 3895 - 583 - 100 m to 4165 + 587 + 100 m"
+    assert no_ground("/nonexistent", {(0, 0): h[:, :N] * 0}) == set(), "open sea has ground: 0 m"
     got, rows = take([("towns", "a", [(0, 0), (1, 0)]), ("routes", "b", [(1, 0), (2, 0), (3, 0)])], 2 * TILE_BYTES["towns"] + TILE_BYTES["routes"])
     assert list(got) == [(0, 0), (1, 0), (2, 0)] and rows[1][2:] == (1, 2, 3)
     print("bake_fine ok")
