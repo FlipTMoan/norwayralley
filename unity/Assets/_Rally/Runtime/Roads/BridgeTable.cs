@@ -214,12 +214,12 @@ namespace Rally.Roads
             return double.NaN;
         }
 
-        /// <summary>The surveyed road height at a node inside a large bridge (a split of its deck there), else NaN.</summary>
-        public static double InsideY(double2 p)
+        /// <summary>The surveyed road height at a node inside a large bridge (a split of its deck there), over <paramref name="margin"/> m from its ends, else NaN.</summary>
+        public static double InsideY(double2 p, float margin = 20)
         {
             var l = On ? Near(p) : null;
             if (l != null)
-                foreach (var b in l) { if ((b.Form & 256) != 0) continue; float s = b.Station(p, out float off); if (off < AxisReach + b.Sep / 2 && s > 20 && s < b.Length - 20) return b.RoadY(s); }
+                foreach (var b in l) { if ((b.Form & 256) != 0) continue; float s = b.Station(p, out float off); if (off < AxisReach + b.Sep / 2 && s > margin && s < b.Length - margin) return b.RoadY(s); }
             return double.NaN;
         }
     }
