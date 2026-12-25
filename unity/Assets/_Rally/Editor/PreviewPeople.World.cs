@@ -3,6 +3,7 @@ using System.Linq;
 using Rally.Actors;
 using Rally.Core;
 using Rally.Geo;
+using Rally.World;
 using Unity.Mathematics;
 using UnityEngine;
 
@@ -60,7 +61,10 @@ namespace Rally.Editor
                             Look(at + ahead * 9f + side * 4f, 1.6f, at + ahead * 4f - side * 1.5f, 0.6f);
                             Debug.Log($"PreviewShots people: {hit.Kind} struck {struck}");
                         }
-                        if (hit != null) Debug.Log($"PreviewShots people: hit shot {k}: {hit.State} {hit.T:0.0} s");
+                        if (hit == null) return;
+                        float2 lies = At(hit);
+                        float drawn = Clipmap.DrawnHeight(lies, 2f, q => world.CarvedHeightAt(FloatingOrigin.ToUtm(q)), q => world.CarveMaskAt(FloatingOrigin.ToUtm(q)));
+                        Debug.Log($"PreviewShots people: hit shot {k}: {hit.State} {hit.T:0.0} s, ground {world.HeightAtLevel(lies, hit.Level):0.00}, terrain drawn {drawn:0.00}, road level {hit.Level:0.00}");
                     }));
                 }
             }
