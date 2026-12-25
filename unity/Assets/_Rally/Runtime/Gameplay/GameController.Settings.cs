@@ -21,6 +21,7 @@ namespace Rally.Gameplay
     public sealed partial class GameController
     {
         Tyres tyres;
+        bool jumpOn;
         WinterRoad winter;
         float nextWinter, nextSettings;
         double winterLat;
@@ -54,6 +55,7 @@ namespace Rally.Gameplay
                 case "auroraBtn": ChooseAurora(Aurora.FromIndex((Aurora.Index(auroraChoice) + dir + 3) % 3)); break;
                 case "cameraBtn": if (Rig != null) Rig.CurrentMode = (CameraRig.Mode)((((int)Rig.CurrentMode - 1 + dir) % 3 + 3) % 3 + 1); SettingChosen("cam"); break;
                 case "speedoBtn": Hud.SpeedoDial = !Hud.SpeedoDial; BrowserDom.LocalSet("rally.speedo", SpeedDial.ToStored(Hud.SpeedoDial)); break;   // a device preference: not in links
+                case "jumpBtn": jumpOn = !jumpOn; if (car != null) car.JumpOn = jumpOn; BrowserDom.LocalSet("rally.jump", jumpOn ? "1" : "0"); break;   // a device preference: not in links
                 case "steerBtn": StepSteer(); break;   // GameController.Tilt.cs
                 case "debugBtn": Hud.DebugVisible = !Hud.DebugVisible; break;
                 case "qualityBtn": StepQuality(dir); break;   // GameController.Quality.cs
@@ -186,6 +188,7 @@ namespace Rally.Gameplay
             Hud.SetSetting("cameraBtn", $"CAMERA: {(Rig != null ? Rig.CurrentMode.ToString().ToUpperInvariant() : "CHASE")}", "C cycles, 1 overhead, 2 chase, 3 seat");
             Hud.SetSetting("speedoBtn", $"SPEEDOMETER: {SpeedDial.Name(Hud.SpeedoDial)}", Hud.SpeedoDial ? "round dial: needle, engine speed as the inner arc, km/h and gear inside" : "the number, the gear and an rpm bar");
             ShowSteerSetting();   // GameController.Tilt.cs
+            Hud.SetSetting("jumpBtn", $"JUMP: {(jumpOn ? "ON" : "OFF")}", jumpOn ? "Space, gamepad A or triangle on a wheel makes the car jump" : "the car does not jump on Space");
             Hud.SetSetting("debugBtn", $"DEBUG WINDOW: {(Hud.DebugVisible ? "ON" : "OFF")}", "F10 or F3");
             Hud.SetSetting("qualityBtn", $"QUALITY: {QualityLadder.Name(qualityLevel)}", QualityNote());
             Hud.SetSetting("detailBtn", nearDetail ? "DETAIL RANGE: NEAR (1 KM)" : "DETAIL RANGE: FULL", DetailNote());

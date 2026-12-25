@@ -104,7 +104,7 @@
         <ui:Label name="debugText" text="" class="debugText" />
       </ui:ScrollView>
     </ui:VisualElement>
-    <ui:Label name="helpLine" text="H help · WASD drive · SPACE jump · SHIFT drift · X hold speed · Q/E gear · G auto/manual · R recover (repaired, to the start) · BACKSPACE back to the road · N new stage · Y team · U time · V weather · ESC menu · 1/2/3 C camera · drag look · wheel zoom · P wheel pedals · F10 debug · F9 copy debug · F2 log · M mute" class="helpLine drivingHud" />
+    <ui:Label name="helpLine" text="H help · WASD drive · SHIFT drift · X hold speed · Q/E gear · G auto/manual · R recover (repaired, to the start) · BACKSPACE back to the road · N new stage · Y team · U time · V weather · ESC menu · 1/2/3 C camera · drag look · wheel zoom · P wheel pedals · F10 debug · F9 copy debug · F2 log · M mute" class="helpLine drivingHud" />
     <ui:VisualElement name="touchControls" class="touchControls" picking-mode="Ignore">
       <ui:VisualElement class="touchSide" picking-mode="Ignore">
         <ui:Button name="touchLeft" class="touchButton buttonsPad" />
@@ -190,7 +190,7 @@
           <ui:VisualElement class="helpRow"><ui:Label text="Handbrake (drift)" class="helpCell helpCol0" /><ui:Label text="Shift" class="helpCell helpCol1" /><ui:Label text="B" class="helpCell helpCol2" /></ui:VisualElement>
           <ui:VisualElement class="helpRow"><ui:Label text="Stop / start the engine, standing" class="helpCell helpCol0" /><ui:Label text="Shift" class="helpCell helpCol1" /><ui:Label text="B" class="helpCell helpCol2" /></ui:VisualElement>
           <ui:VisualElement class="helpRow"><ui:Label text="Hold the speed" class="helpCell helpCol0" /><ui:Label text="X" class="helpCell helpCol1" /><ui:Label text="press the left stick" class="helpCell helpCol2" /></ui:VisualElement>
-          <ui:VisualElement class="helpRow"><ui:Label text="Jump" class="helpCell helpCol0" /><ui:Label text="Space" class="helpCell helpCol1" /><ui:Label text="A" class="helpCell helpCol2" /></ui:VisualElement>
+          <ui:VisualElement class="helpRow"><ui:Label text="Jump (JUMP: ON in SETTINGS)" class="helpCell helpCol0" /><ui:Label text="Space" class="helpCell helpCol1" /><ui:Label text="A" class="helpCell helpCol2" /></ui:VisualElement>
           <ui:VisualElement class="helpRow"><ui:Label text="Gear up / down" class="helpCell helpCol0" /><ui:Label text="E / Q" class="helpCell helpCol1" /><ui:Label text="RB / LB" class="helpCell helpCol2" /></ui:VisualElement>
           <ui:VisualElement class="helpRow"><ui:Label text="Gearbox automatic / manual" class="helpCell helpCol0" /><ui:Label text="G" class="helpCell helpCol1" /><ui:Label text="-" class="helpCell helpCol2" /></ui:VisualElement>
           <ui:VisualElement class="helpRow"><ui:Label text="RECOVER: repaired, at the start" class="helpCell helpCol0" /><ui:Label text="R" class="helpCell helpCol1" /><ui:Label text="-" class="helpCell helpCol2" /></ui:VisualElement>
@@ -312,6 +312,7 @@
           <ui:VisualElement class="settingRow"><ui:Button name="soundBtn" text="SOUND: ON" class="toggleButton settingValue" /><ui:Label name="soundBtnNote" text="M" class="settingNote" /></ui:VisualElement>
           <ui:Label text="CONTROLS" class="helpHead" />
           <ui:VisualElement class="settingRow"><ui:Button name="steerBtn" text="STEERING: BUTTONS" tooltip="Touch screens with a motion sensor: BUTTONS (the arrow buttons) or TILT (tilt the phone like a wheel; big BRAKE left and GAS right; a tap on the speedometer centres it)" class="toggleButton settingValue" /><ui:Label name="steerBtnNote" text="" class="settingNote" /></ui:VisualElement>
+          <ui:VisualElement class="settingRow"><ui:Button name="jumpBtn" text="JUMP: OFF" tooltip="Jump: ON lets Space, gamepad A or triangle on a steering wheel make the car jump; OFF is the default" class="toggleButton settingValue" /><ui:Label name="jumpBtnNote" text="" class="settingNote" /></ui:VisualElement>
           <ui:VisualElement class="settingRow"><ui:Button name="wheelBtn" text="STEERING WHEEL: LEARN PEDALS" class="toggleButton settingValue" /><ui:Label name="wheelBtnNote" text="" class="settingNote" /></ui:VisualElement>
           <ui:VisualElement class="settingRow"><ui:Button name="wheelForceBtn" text="WHEEL FORCE: NORMAL" tooltip="Steering wheel force feedback (Logitech G923 PlayStation/PC, Chrome or Edge on a computer): OFF, LIGHT, NORMAL or STRONG. The wheel centres firmer with speed, pulls back in bends, goes light in a slide, shakes on gravel and knocks on hits" class="toggleButton settingValue" /><ui:Label name="wheelForceBtnNote" text="" class="settingNote" /></ui:VisualElement>
           <ui:VisualElement class="settingRow"><ui:Button name="wheelConnectBtn" text="CONNECT WHEEL FORCE" tooltip="Opens the browser's device list once: pick the G923; the game remembers it on this computer" class="toggleButton settingValue" /><ui:Label name="wheelConnectBtnNote" text="" class="settingNote" /></ui:VisualElement>
@@ -322,7 +323,7 @@
           <ui:VisualElement class="settingRow"><ui:Button name="birdsBtn" text="MY BIRDS" tooltip="The birds you have clicked: a checklist with places, dates and notes" class="toggleButton settingValue" /><ui:Label name="birdsBtnNote" text="" class="settingNote" /></ui:VisualElement>
           <ui:Label text="LOCAL CACHE" class="helpHead" />
           <ui:VisualElement class="settingRow"><ui:Button name="cacheClearBtn" text="CLEAR CACHE" tooltip="Remove the downloaded map data and the stored start-screen view; MY ROUTES with their downloads and MY BIRDS stay (press twice)" class="toggleButton settingValue" /><ui:Label name="cacheClearBtnNote" text="" class="settingNote" /></ui:VisualElement>
-          <ui:Label text="Keys: WASD / arrows drive · SPACE jump · SHIFT handbrake · Q/E gears · G gearbox · C camera · M sound · O settings · Y team · H help · R recover · Backspace back to the road · Esc start screen. Gamepad: triggers, left stick, A jump, B handbrake, RB/LB gears, View back to the road, Start settings. The full list is in the help (H)." class="settingNote settingInfo" />
+          <ui:Label text="Keys: WASD / arrows drive · SHIFT handbrake · Q/E gears · G gearbox · C camera · M sound · O settings · Y team · H help · R recover · Backspace back to the road · Esc start screen. Gamepad: triggers, left stick, B handbrake, RB/LB gears, View back to the road, Start settings. The full list is in the help (H)." class="settingNote settingInfo" />
         </ui:ScrollView>
       </ui:VisualElement>
     </ui:VisualElement>

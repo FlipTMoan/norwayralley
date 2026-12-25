@@ -12,6 +12,18 @@ namespace Rally.Tests.Edit
     /// </summary>
     public class StartScreenTests
     {
+        /// <summary>JUMP is a setting, off by default (owner 2026-12-26): a new car does not jump, and the key lines do not offer it.</summary>
+        [Test]
+        public void JumpIsASettingAndOffByDefault()
+        {
+            var go = new UnityEngine.GameObject("jump");
+            try { Assert.IsFalse(go.AddComponent<Rally.Vehicle.CarController>().JumpOn); }
+            finally { UnityEngine.Object.DestroyImmediate(go); }
+            Assert.AreEqual("JUMP: OFF", (string)Named("jumpBtn").Attribute("text"));
+            CollectionAssert.Contains(NamesUnder("settingsScroll"), "jumpBtn");
+            StringAssert.DoesNotContain("jump", (string)Named("helpLine").Attribute("text"));
+        }
+
         static XElement doc;
         static XElement Doc => doc ??= XDocument.Load("Assets/_Rally/Runtime/UI/Hud.uxml").Root;
         static XElement Named(string name) => Doc.Descendants().First(e => (string)e.Attribute("name") == name);

@@ -1583,6 +1583,7 @@ namespace Rally.Gameplay
             car.Ground = world;
             car.Frozen = true;
             car.AutoShift = autoShift;
+            car.JumpOn = jumpOn;
             car.GripMode = (SlideMode)sliding;
             car.Tyres = tyres;
             car.Winter = winter;
@@ -2417,6 +2418,7 @@ namespace Rally.Gameplay
             int.TryParse(BrowserDom.LocalGet("rally.sliding") ?? "0", out sliding);
             sliding = math.clamp(sliding, 0, GripMode.SlideLevels.Length - 1);
             muted = BrowserDom.LocalGet("rally.muted") == "1";
+            jumpOn = BrowserDom.LocalGet("rally.jump") == "1";   // SETTINGS > JUMP: off by default
             tyres = WinterRoads.ParseTyres(BrowserDom.LocalGet("rally.tyres")) ?? Tyres.Summer;
             LoadWeatherSetting();
             LoadQualitySetting();   // GameController.Quality.cs

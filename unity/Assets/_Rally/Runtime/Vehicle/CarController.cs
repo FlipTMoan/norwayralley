@@ -40,6 +40,8 @@ namespace Rally.Vehicle
         public Tyres Tyres;
         public WinterRoad Winter;
         public bool AutoShift = true;
+        /// <summary>SETTINGS > JUMP (off by default, owner 2026-12-26): Space, gamepad A and the wheel's triangle jump only with it on.</summary>
+        public bool JumpOn;
         /// <summary>Raised when Q/E switched the box to manual (false) so the HUD can say so; G toggles via GameController.</summary>
         public event Action<bool> GearboxChanged;
         [Tooltip("Countdown / finished: the car sits still (main.js frozen input).")]
@@ -417,7 +419,7 @@ namespace Rally.Vehicle
             return current + math.clamp(target - current, -step, step);
         }
 
-        /// <summary>Keyboard (WASD / arrows, Shift handbrake, Space jump, Q/E manual gears), gamepad and steering wheel (WheelInput, P relearns the pedals), main.js:1467.</summary>
+        /// <summary>Keyboard (WASD / arrows, Shift handbrake, Space jump (SETTINGS > JUMP), Q/E manual gears), gamepad and steering wheel (WheelInput, P relearns the pedals), main.js:1467.</summary>
         CarInput ReadInput(float dt)
         {
             var input = new CarInput();
@@ -482,7 +484,7 @@ namespace Rally.Vehicle
             if ((input.ShiftUp || input.ShiftDown) && AutoShift) { AutoShift = false; state.AutoShift = false; GearboxChanged?.Invoke(false); }
             // In the Unity frame +x is the car's right, so no negation of the keys (main.js:1575 needed one).
             input.Steer = math.clamp(input.Steer, -1f, 1f);
-            input.Jump = jumpHeld && !jumpLatch; // main.js:1580 — one jump per press
+            input.Jump = JumpOn && jumpHeld && !jumpLatch; // main.js:1580 — one jump per press
             jumpLatch = jumpHeld;
             return input;
         }
