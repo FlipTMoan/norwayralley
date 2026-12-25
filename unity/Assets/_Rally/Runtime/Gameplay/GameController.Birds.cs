@@ -86,7 +86,9 @@ namespace Rally.Gameplay
             choir ??= new BirdChoir();
             choir.Near = birds.Near;
             float ear = BirdSong.Ear(car.EngineOff, math.abs(car.State.Speed), audio.InTunnel);
+            long t0 = FrameProbe.Start();
             choir.Update(birds, ear, cameraPos, Camera.main != null ? (quaternion)Camera.main.transform.rotation : quaternion.identity, sec, birdTime, Sky.Weather.Cloud, Sky.Weather.WindMs, UnityEngine.Time.deltaTime);
+            FrameProbe.Stop("birds.song", t0);
         }
 
         void DisposeBirds() { choir?.Dispose(); choir = null; birds?.Dispose(); birds = null; birdWorld?.Dispose(); birdWorld = null; }

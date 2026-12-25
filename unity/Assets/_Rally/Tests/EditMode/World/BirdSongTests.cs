@@ -249,6 +249,9 @@ namespace Rally.Tests.World
                 var there = new HashSet<string>();
                 for (int k = 0; k < layer.Stats.Groups.Length; k++) if (layer.Stats.Groups[k] > 0) there.Add(BirdSong.SoundOf((BirdSpecies)k).ToString());
                 foreach (var name in asked) Assert.IsTrue(there.Contains(name.Split('_')[0]), name + ": only birds that are there");
+                var watch = System.Diagnostics.Stopwatch.StartNew();
+                for (int i = 0; i < 2000; i++, t += 0.05) choir.Update(layer, 1f, ear, quaternion.identity, t, time, 0.2f, 2f, 0.05f);
+                Debug.Log(FormattableString.Invariant($"birdsong: {watch.Elapsed.TotalMilliseconds / 2000:0.0000} ms a frame, {singers.Count} birds in hearing"));
                 Run(0f, 4f);
                 Assert.AreEqual(0, choir.Sounding, "driving off");
                 Run(0f, 25f);
