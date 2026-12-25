@@ -14,6 +14,7 @@ _Updated 2026-12-25 (Unity: a short Help; RECOVER repairs the car and goes to th
 - **RECOVER** (the button, and `R`): all damage repaired, the car at the start, the clock at zero. Until now the button put the car on the nearest road and kept the damage.
 - The old function is now **TO ROAD**: `Backspace`, gamepad View, and a button that shows only while the car is stuck off the road or in water (a car in a ditch far into a route
   need not begin again). As before: damage kept, +5 s on a stage.
+- Fixed on the way: in free drive the start was kept in scene metres, and the scene's origin moves every 2 km: `R` after a longer drive put the car in a field. Test: `StartSnapTests`.
 
 ## 2026-12-24 — Map data: false hills out of the lakes, new ground where roads were built, 1 m ground along more main roads
 
