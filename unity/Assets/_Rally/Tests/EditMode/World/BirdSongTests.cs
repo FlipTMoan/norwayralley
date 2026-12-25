@@ -213,6 +213,34 @@ namespace Rally.Tests.World
                     Assert.IsTrue(Resources.Load<TextAsset>($"Birdsong/{BirdSong.SoundOf(s)}_song") != null || Resources.Load<TextAsset>($"Birdsong/{BirdSong.SoundOf(s)}_call") != null, $"{s} has a sound");
         }
 
+        /// <summary>The placed birds alone left a May morning silent for over a minute (web build, by Hamar): their fellows in the leaves sing too, of the same species only.</summary>
+        [Test]
+        public void AMayMorningIsFullOfSong()
+        {
+            FloatingOrigin.Set(new Utm33(1000, 700));
+            int all = 0, winter = 0;
+            for (int d = 0; d < 12; d++)
+            {
+                all += Heard(new BirdTime(new DateTime(2026, 5, 15 + d, 5, 30, 0), 8f)); winter += Heard(new BirdTime(new DateTime(2026, 1, 15 + d, 11, 0, 0), 5f));
+            }
+            Debug.Log($"birds in hearing where town and wood meet: May {all / 12f:0.0}, January {winter / 12f:0.0}");
+            Assert.That(all / 12f, Is.InRange(5f, 60f)); Assert.Less(winter, all);
+
+            int Heard(BirdTime time)
+            {
+                var layer = new BirdLayer(new BirdTests.TestWorld());
+                try
+                {
+                    var here = new Utm33(1000, 700); var ear = new float3(0f, 12f, 0f); var singers = new List<BirdLayer.Singer>();
+                    layer.SetDate(time.Local); layer.Update(here, 1000, here, 0f, false); layer.Draw(ear, 1000, time, null, false);
+                    layer.Singers(ear, singers);
+                    foreach (var s in singers) Assert.Greater(layer.Stats.Groups[(int)s.Species], 0, $"{s.Species} is placed near by");
+                    return singers.Count;
+                }
+                finally { layer.Dispose(); }
+            }
+        }
+
         [Test]
         public void TheBirdsNearAreHeardAndFadeWhenDriving()
         {
