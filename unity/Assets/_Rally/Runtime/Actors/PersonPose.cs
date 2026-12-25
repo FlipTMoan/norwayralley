@@ -81,14 +81,22 @@ namespace Rally.Actors
             return p;
         }
 
-        /// <summary>Rolling out onto the verge, <paramref name="u"/> 0..1: tucked, one turn over.</summary>
+        /// <summary>
+        /// Knocked over onto the verge, <paramref name="u"/> 0..1: down on his back in the first third, then rolling once over along the ground, away from the road (his right:
+        /// a walker faces the traffic on the left edge, a cyclist rides on the right). Never head over heels (owner 2026-12-25: "The pedestrian is upside down?").
+        /// </summary>
         public static PersonPose Tumbling(float u)
         {
-            var p = Rest();
-            float tuck = math.sin(math.PI * math.saturate(u));
-            p.Lift = new float3(0f, math.lerp(0f, LyingY, math.smoothstep(0f, 1f, u)), 0f);
-            p.Body = quaternion.RotateX(math.lerp(0f, 1.5f * math.PI, math.smoothstep(0f, 1f, u)));   // over once, down on his back
-            for (int s = 0; s < 2; s++) { p.Leg[s] = new float2(-1.3f * tuck - 0.1f * s, 1.5f * tuck + 0.15f * s); p.Arm[s] = new float2(-1.1f * tuck - 0.3f, -1.1f * tuck); }
+            var p = Rest(); var end = Sitting(0f);
+            u = math.saturate(u);
+            float down = math.smoothstep(0f, 0.35f, u), roll = 2f * math.PI * math.smoothstep(0.25f, 0.95f, u), rest = math.smoothstep(0.75f, 1f, u);
+            p.Lift = new float3(0f, LyingY * down + 0.12f * math.abs(math.sin(roll)), 0f);   // on his side he is a little higher
+            p.Body = math.mul(quaternion.RotateX(-0.5f * math.PI * down), quaternion.RotateY(roll));
+            for (int s = 0; s < 2; s++)
+            {
+                p.Leg[s] = math.lerp(new float2(-0.35f, 0.6f + 0.2f * s) * down, end.Leg[s], rest);   // knees a little bent, arms close
+                p.Arm[s] = math.lerp(new float2(-0.5f, -1.2f) * down, end.Arm[s], rest);
+            }
             return p;
         }
 

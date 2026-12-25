@@ -286,6 +286,24 @@ namespace Rally.Tests.Edit.Actors
             for (float t = 0; t < 4f; t += Dt) Assert.IsFalse(o.Step(Dt, new List<RoadUser> { Car(-0.4, -20 + 20 * t, 20, player: false) }));
         }
 
+        /// <summary>Owner 2026-12-25, about a picture of the fall: "The pedestrian is upside down?" Down on his back and over along the ground, never on his head.</summary>
+        [Test]
+        public void NobodyFallsHeadOverHeels()
+        {
+            var last = PersonPose.Tumbling(0f);
+            for (float u = 0f; u <= 1f; u += 0.01f)
+            {
+                var p = PersonPose.Tumbling(u);
+                Assert.Greater(math.mul(p.Body, new float3(0f, 1f, 0f)).y, -0.02f, $"{u:0.00}: the head no lower than the hips");
+                Assert.Greater(math.abs(math.dot(p.Body.value, last.Body.value)), 0.99f, $"{u:0.00}: no jump");
+                last = p;
+            }
+            var end = PersonPose.Tumbling(1f); var lying = PersonPose.Sitting(0f);
+            Assert.Greater(math.abs(math.dot(end.Body.value, lying.Body.value)), 0.9999f, "ends as he lies"); Assert.AreEqual(lying.Lift.y, end.Lift.y, 0.01f);
+            var side = math.mul(PersonPose.Tumbling(0.42f).Body, new float3(0f, 0f, 1f));
+            Assert.Greater(side.x, 0.3f, "over to the right, away from the road");
+        }
+
         // ---- the clock ----
 
         [Test]
