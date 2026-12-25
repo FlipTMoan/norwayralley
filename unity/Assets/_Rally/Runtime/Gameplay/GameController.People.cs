@@ -134,7 +134,7 @@ namespace Rally.Gameplay
         void BringOut(double2 me, float draw, int cap)
         {
             if (roads == null || freeSectors == null || Sky == null) return;
-            peopleRoads ??= new PeopleRoads { Free = PersonFree, Paths = p => world.PathsAt?.Invoke(p), Kmh = KmhFor };
+            peopleRoads ??= new PeopleRoads { Free = PersonFree, Ground = (p, y) => world.HeightAtLevel(PersonToWorld(p), y), Paths = p => world.PathsAt?.Invoke(p), Kmh = KmhFor };
             peopleRoads.Roads = roads;
             if (PeopleTest && !peopleTestDone && freeSectors.Current != null) { peopleTestDone = true; TestPeople(); }
             bool waiting = flow.Phase != Phase.Racing;
@@ -172,11 +172,11 @@ namespace Rally.Gameplay
 
         /// <summary>
         /// The ways of both kinds every 60 m of every planned small road, both directions (-previewPeople): how many there are, and the points where somebody would
-        /// stand in a house or water, off the road's ground by more than 0.6 m, or on another road's carriageway away from its junction. All but the first must be 0.
+        /// stand in a house or water, off the road's ground by more than 0.4 m, or on another road's carriageway away from its junction. All but the first must be 0.
         /// </summary>
         public string SurveyPeople()
         {
-            int asked = 0, ways = 0, points = 0, inHouse = 0, offGround = 0, onRoad = 0; float metres = 0f; var worst = "";
+            int asked = 0, ways = 0, points = 0, inHouse = 0, offGround = 0, onRoad = 0; float metres = 0f; string worst = "", roadWorst = "";
             foreach (var sec in freeSectors.Planned.Values)
                 foreach (PersonKind kind in Enum.GetValues(typeof(PersonKind)))
                     for (float s = sec.S0; s < sec.S1; s += 60f)
@@ -192,13 +192,13 @@ namespace Rally.Gameplay
                             {
                                 points++;
                                 var xz = PersonToWorld(path.P[i]);
-                                float off = world.HeightAtLevel(xz, path.Y[i]) - path.Y[i];
+                                float off = world.HeightAtLevel(xz, path.Y[i]) - path.Y[i] - RoadConstants.RoadRibbonLift;
                                 if (!PersonFree(path.P[i])) inHouse++;
-                                if (math.abs(off) > 0.6f) { offGround++; if (worst.Length < 400) worst += FormattableString.Invariant($" [{off:0.0} m at {Proj.ToLatLon(new Utm33(path.P[i].x, path.P[i].y)).Lat:0.00000},{Proj.ToLatLon(new Utm33(path.P[i].x, path.P[i].y)).Lon:0.00000}]"); }
-                                if (kind == PersonKind.Walker && roads.Nearest(new Utm33(path.P[i].x, path.P[i].y), 6, World.RoadLayer.Ground, out var h) && h.Distance < h.Half - 0.6 && math.abs(math.dot(h.Tangent, new double2(-path.Out[i].y, path.Out[i].x))) > 0.9) onRoad++;
+                                if (math.abs(off) > 0.4f) { offGround++; if (worst.Length < 400) worst += FormattableString.Invariant($" [{off:0.0} m at {Proj.ToLatLon(new Utm33(path.P[i].x, path.P[i].y)).Lat:0.00000},{Proj.ToLatLon(new Utm33(path.P[i].x, path.P[i].y)).Lon:0.00000}]"); }
+                                if (kind == PersonKind.Walker && roads.Nearest(new Utm33(path.P[i].x, path.P[i].y), 6, World.RoadLayer.Ground, out var h) && h.Distance < h.Half - 0.6 && math.abs(math.dot(h.Tangent, new double2(-path.Out[i].y, path.Out[i].x))) > 0.9 && math.abs(h.RoadY - path.Y[i]) < 1.5f) { onRoad++; if (roadWorst.Length < 400) roadWorst += FormattableString.Invariant($" ({Proj.ToLatLon(new Utm33(path.P[i].x, path.P[i].y)).Lat:0.00000},{Proj.ToLatLon(new Utm33(path.P[i].x, path.P[i].y)).Lon:0.00000} on {h.Id})"); }
                             }
                         }
-            return FormattableString.Invariant($"people survey: {ways} ways of {asked} asked ({metres / 1000f:0.0} km, {points} points): {inHouse} in a house or water, {offGround} off the ground, {onRoad} on a parallel carriageway{worst}");
+            return FormattableString.Invariant($"people survey: {ways} ways of {asked} asked ({metres / 1000f:0.0} km, {points} points): {inHouse} in a house or water, {offGround} off the ground, {onRoad} on a parallel carriageway{worst}{roadWorst}");
         }
 
         /// <summary>&amp;people=near / lane: along the road straight on from the start.</summary>

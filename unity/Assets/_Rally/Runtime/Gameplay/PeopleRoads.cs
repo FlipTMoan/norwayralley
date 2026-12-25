@@ -20,6 +20,10 @@ namespace Rally.Gameplay
         public RoadGraph Roads;
         /// <summary>No house and no water at a point.</summary>
         public Func<double2, bool> Free = _ => true;
+        /// <summary>The ground the car drives on at a point, for somebody on a road at a graded height.</summary>
+        public Func<double2, float, float> Ground = (_, y) => y + RoadConstants.RoadRibbonLift;
+        /// <summary>The ground where he goes is his road's own: within this of its (banked) surface (m).</summary>
+        public const float OwnGround = 0.35f;
         /// <summary>The mapped foot and cycle ways of the map tile at a point.</summary>
         public Func<Utm33, List<RoadWay>> Paths = _ => null;
         /// <summary>The limit (km/h) on a link at a point.</summary>
@@ -114,26 +118,41 @@ namespace Rally.Gameplay
                 var c = pts[i].P;
                 var t = math.normalizesafe(pts[math.min(i + 1, pts.Count - 1)].P - pts[math.max(i - 1, 0)].P, new double2(0, 1));
                 var side = cyc ? new double2(t.y, -t.x) : new double2(-t.y, t.x);
-                float half = pts[i].L.Half;
-                if (Roads.Nearest(new Utm33(c.x, c.y), 3, out var hit)) { if (hit.Tunnel) break; if (hit.Id == pts[i].L.Id) half = hit.Half; }
+                float half = pts[i].L.Half, bank = 0f; bool deck = false;
+                if (Roads.Nearest(new Utm33(c.x, c.y), 3, out var hit))
+                {
+                    if (hit.Tunnel) break;
+                    deck = hit.Bridge;
+                    if (hit.Id == pts[i].L.Id) { half = hit.Half; bank = hit.Bank * (float)math.dot(side, new double2(-hit.Tangent.y, hit.Tangent.x)); }
+                }
                 if (!anywhere && i % 5 == start % 5 && HasOwnWay(c, t, half)) break;
+                // Where the road goes on in a wider way, that one's edge; on the carriageway of another road alongside he does not go.
+                if (Roads.Nearest(new Utm33(c.x + side.x * (half + 0.3), c.y + side.y * (half + 0.3)), 8, RoadLayer.Any, pts[i].L.Id, out var other)
+                    && other.Distance < other.Half - 0.3 && math.abs(math.dot(other.Tangent, t)) > 0.9 && math.abs(other.RoadY - pts[i].Y) < 1.5f)
+                {
+                    if (pts[math.max(i - 6, 0)].L.Id != other.Id && pts[math.min(i + 6, pts.Count - 1)].L.Id != other.Id) break;
+                    half = math.max(half, other.Half);
+                }
                 float flat = RoadConstants.FlatHalf(half);
                 bool kerb = pts[i].L.Paved && Roads.StreetWay(pts[i].L.Id);
                 // Where he goes, and how far out he can step from there: the walker inside the shoulder, the cyclist onto it (not over a kerb).
                 float lat = cyc ? half - math.min(0.5f, 0.25f * half) : kerb ? half + RoadConstants.KerbWidth + 0.35f : half + 0.3f;
                 float reach = cyc ? kerb ? half - 0.3f : flat - 0.3f : flat - 0.2f;
+                if (deck) { lat = math.min(lat, half + 0.15f); reach = lat; }   // a bridge's edge beam and rail stand at the shoulder's end
                 if (!float.IsNaN(inLane)) { lat = inLane; reach = inLane; }
-                if (!Free(c + side * lat))
+                float Surface(float d) => pts[i].Y + RoadConstants.BankHeight(bank, d, flat);
+                bool Good(float d) { var q = c + side * d; return Free(q) && math.abs(Ground(q, Surface(d)) - Surface(d) - RoadConstants.RoadRibbonLift) < OwnGround; }
+                if (!Good(lat))
                 {
                     if (cyc) break;
-                    lat = reach = half - 0.35f;   // a house on the shoulder: he takes the carriageway's edge
-                    if (!Free(c + side * lat)) break;
+                    lat = reach = half - 0.35f;   // a house on the shoulder, or none: he takes the carriageway's edge
+                    if (!Good(lat)) break;
                 }
-                if (reach > lat && !Free(c + side * reach)) reach = lat;
+                if (reach > lat && !Good(reach)) reach = lat;
                 var at = c + side * lat;
                 float step = p.Count > 0 ? (float)math.distance(at, p[p.Count - 1]) : 0f;
                 if (p.Count > 0 && (step < 0.5f || math.dot(at - p[p.Count - 1], t) <= 0)) continue;   // the inside of a tight bend folds back
-                p.Add(at); o.Add(side); cum.Add(p.Count > 1 ? cum[cum.Count - 1] + step : 0f); y.Add(pts[i].Y); room.Add(math.max(0f, reach - lat)); verge.Add(math.max(0f, flat - lat));
+                p.Add(at); o.Add(side); cum.Add(p.Count > 1 ? cum[cum.Count - 1] + step : 0f); y.Add(Surface(lat)); room.Add(math.max(0f, reach - lat)); verge.Add(math.max(0f, flat - lat));
             }
             if (p.Count < 2 || cum[cum.Count - 1] < (anywhere ? 20f : cyc ? CycleLeast : WalkLeast)) return null;
             return new RoadPath { P = p.ToArray(), Out = o.ToArray(), S = cum.ToArray(), Y = y.ToArray(), Room = room.ToArray(), Verge = verge.ToArray() };
