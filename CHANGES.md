@@ -38,7 +38,7 @@ _Updated 2026-12-25 (Unity: great waterfalls, sharp cliffs, lookouts and VIEW; s
 - **Steep water is white**: streaks of foam from about 20°. Until now a stream down a cliff mirrored the sky like a strip of glass. The steep part of a mapped river area (Låtefossen) falls as white water too; it lay over the falls as
   green plates. In deep winter the steep parts stand as ice.
 - **The map's waterfalls** follow their stream's own line, narrow at the lip and wider at the foot, and are drawn only where the ground really drops (3 m and more). They fade in from 1.5 km.
-- Boulders and fences up to 300 m away stand on the drawn ground as well. Trees do not yet: on far hillsides some still stand a little over or in the ground.
+- Not changed: boulders and trees stand on the true ground, so on far hillsides some still stand a little over or in the ground.
 - Measured in the running game (`PreviewShots.Run -previewFalls`, the graphics card's own heights read back): Rv13 by Låtefossen, stream points more than 0.5 m over the drawn ground within 300 m: 92.3 % before, 0.9 % now (at most 0.9 m);
   further off 12.6 % before, 0 now. Trollstigen 13.8 % before, 0 further off. On a side slope the uphill half of a stream still lies in the ground, so it looks narrower there.
 
@@ -47,7 +47,9 @@ _Updated 2026-12-25 (Unity: great waterfalls, sharp cliffs, lookouts and VIEW; s
 - Owner, by Låtefossen: "Also the landscape has glitches where rendered to higher detail in front of car."
 - The landscape is drawn in seven squares round the camera, each half as fine as the one inside it. They moved on in steps, and at each step a strip of hillside 60, 120, 250 … m ahead took its finer shape in one frame.
   Now each square goes over to the next one little by little before it ends. Nothing within 48 m of the camera goes over, so the ground at the car is as before.
-- `&morph=0` in the address turns this off, to compare.
+- **Slits between the squares are closed**: where two of them met on a steep hillside the sky could show through. The outermost square also goes over to the far mountains' own shape at 4 km, where such a slit could open.
+- On phones (DETAIL RANGE NEAR) only the edges of the squares meet: no slits, but a strip of hillside still changes shape at once. Going over was too dear there.
+- To compare, in the address: `&morph=0` as before, `&morph=edge` only the edges, `&morph=full` all of it.
 - Measured by the same survey: on 500 m of Rv13 by Låtefossen the ground ahead jumped more than 0.5 m in 72 of 500 one-metre steps (up to 12.9 m), now in none (at most 0.2 m a metre). By calculation none in seven other valleys either; at Vøringsfossen the
   ground still moves up to 0.6 m for each metre driven, but evenly, not in one frame.
 

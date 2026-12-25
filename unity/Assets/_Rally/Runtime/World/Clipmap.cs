@@ -75,8 +75,16 @@ namespace Rally.World
         readonly MaterialPropertyBlock[] props;
         readonly Material material;
         static readonly int LevelId = Shader.PropertyToID("_Level"), ViewId = Shader.PropertyToID("_ClipView"), MorphOffId = Shader.PropertyToID("_ClipMorphOff");
-        /// <summary>&amp;morph=0 (comparing pictures and frame time): the rings end abruptly, as before 2026-12-25.</summary>
-        public static bool MorphOff;
+        /// <summary>
+        /// How the rings meet. Full: they go over to each other little by little. Rims: only their edges meet, so no sky shows between them, but a strip of hillside still takes its finer
+        /// shape in one frame; for phones (DETAIL RANGE NEAR), where going over took a fifth more of the graphics card's time. Off: as before 2026-12-25, to compare.
+        /// </summary>
+        public enum MorphMode { Full, Off, Rims }
+        public static MorphMode Rings;
+        /// <summary>&amp;morph=0, edge or full in the address; null: by the device.</summary>
+        public static MorphMode? Asked;
+        public static MorphMode? AskedBy(string query) => query == null ? null : query.Contains("morph=0") ? MorphMode.Off : query.Contains("morph=edge") ? MorphMode.Rims : query.Contains("morph=full") ? MorphMode.Full : (MorphMode?)null;
+        public static MorphMode RingsFor(bool near) => Asked ?? (near ? MorphMode.Rims : MorphMode.Full);
 
         /// <param name="levels">7 levels × 64 cells × 2 m: the outermost ring reaches 4096 m, the load radius.</param>
         public Clipmap(Material terrainMaterial, int levels = 7, int cells = 64, float baseCell = 2f)
@@ -116,13 +124,13 @@ namespace Rally.World
         }
 
         /// <summary>
-        /// Tells the shaders which rings draw the near ground (DrawnGround.hlsl: the rings' morph, streams, falls and boulders on the drawn ground). Only the near ground's clipmap
+        /// Tells the shaders which rings draw the near ground (DrawnGround.hlsl: the rings' morph, streams and falls on the drawn ground). Only the near ground's clipmap
         /// (TileWorld): the far mountains are a Clipmap too, and when its Render set this the streams were laid on 256 m triangles, up to 280 m off (2026-12-25).
         /// </summary>
         public void ShareView(float3 cameraPos)
         {
             Shader.SetGlobalVector(ViewId, new Vector4(cameraPos.x, cameraPos.z, BaseCell, Levels));
-            Shader.SetGlobalFloat(MorphOffId, MorphOff ? 1f : 0f);
+            Shader.SetGlobalFloat(MorphOffId, (float)Rings);
         }
 
         /// <summary>A level's origin (world XZ, the centre of its grid): the camera snapped to twice the level's cell.</summary>

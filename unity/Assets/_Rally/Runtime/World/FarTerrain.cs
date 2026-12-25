@@ -278,7 +278,7 @@ namespace Rally.World
             if (near != null)
             {
                 var o = Clipmap.LevelOrigin(cam.xz, near.OuterCell);
-                float h = near.HalfSize;
+                float h = near.HalfSize - 16f;   // a strip in common: the two meet in the same surface there, but their vertices do not, and single pixels of sky showed
                 material.SetVector(NearId, new Vector4(o.x - h, o.y - h, o.x + h, o.y + h));
             }
             else material.SetVector(NearId, new Vector4(1, 1, -1, -1));

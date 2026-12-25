@@ -1682,9 +1682,11 @@ rhythm is real, the hours are not from a tide table (perhaps an hour off).
 ### The drawn ground: rings that go over, streams and falls that lie on it (2026-12-25)
 The clipmap draws the ground in seven rings (cells 2 … 128 m). Their origins move on in steps of two cells, so a strip of ground at each ring's edge changed from the coarse to the fine shape in one frame (up to 15 m by Låtefossen,
 146–198 of 1000 m driven with a jump over 0.5 m in steep valleys). Since 2026-12-25 a ring's outer vertices go over to the next ring's surface: `ClipMorph` 0 at 24 cells from the camera, 1 at 29.5
-(a ring reaches at least 30); nothing within 48 m of the camera goes over, so the ground at the car is the 2 m ring as before. `&morph=0` turns it off to compare. At a vertex the next ring's surface is the mean of two of its vertices (`ClipParentStep`). `Shaders/DrawnGround.hlsl` holds this and `DrawnGround(xz)`: the height the
-rings draw at any point, for what must lie on the ground. Users: streams and rivers (Rally/Water, `_Flow`), the map's waterfalls (Rally/Waterfall), boulders and fences (Rally/Props). Not yet the trees. CPU twins:
-`Clipmap.Morph`, `Clipmap.DrawnAt`; survey `-previewFalls`.
+(a ring reaches at least 30); nothing within 48 m of the camera goes over, so the ground at the car is the 2 m ring as before. Phones (NEAR) get `MorphMode.Rims`: only the edge vertices meet the outside ring (no slits; strips still jump). `&morph=0`, `edge`, `full` in the address choose, to compare. At a vertex the next ring's surface is the mean of two of its vertices (`ClipParentStep`). `Shaders/DrawnGround.hlsl` holds this and `DrawnGround(xz)`: the height the
+rings draw at any point, for what must lie on the ground. Users: streams and rivers (Rally/Water, `_Flow`), the map's waterfalls (Rally/Waterfall). Not the boulders (too dear on phones) nor the trees. CPU twins:
+`Clipmap.Morph`, `Clipmap.DrawnAt`; survey `-previewFalls`. The outermost ring goes over to the far terrain's 256 m triangles (`FarSurface`). Cost: the outside ring is worked out in full (13 to 25 samples a vertex) only on the ring's edge, by a road and in the 2 m ring, elsewhere
+with 2 samples, 4 more for the normal; in the shadow pass a vertex over 300 m away takes 1 to 3.
+Only the near ground's clipmap may say which rings there are (`Clipmap.ShareView`).
 **Streams**: `Water.BuildMeshes` still lays the ribbons on the tile's base heights (bounds, triggers); the vertex shader sets the height again: flat across, but no higher than the ground on the downhill side, never over
 its cap under a road (the vertex normal carries the way from the middle and the cap). Drawn to 1.3 km (rivers from 5 m wide: 3.5 km). Where it is steeper than ~20° the water turns white. A 16 m cell of a sloped river area
 that falls more than 24° is drawn with the streams (`SteepCell`).
