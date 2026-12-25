@@ -824,7 +824,7 @@ namespace Rally.World
             var tris = new List<int>();
             foreach (var lake in bodies.Lakes)
             {
-                if (lake.Surface != null) { SlopedMesh(lake, verts, idx, tris); continue; }
+                if (lake.Surface != null) { SlopedMesh(lake, verts, idx, tris, steep: false); continue; }
                 tris.Clear();
                 Geometry2D.EarClip(lake.Ring, tris);
                 int b = verts.Count;
@@ -834,28 +834,29 @@ namespace Rally.World
             }
             if (idx.Count > 0) lakes = ToMesh(verts, idx, "Lakes");
             verts.Clear(); idx.Clear();
+            foreach (var lake in bodies.Lakes) if (lake.Surface != null) SlopedMesh(lake, verts, idx, tris, steep: true);
             foreach (var river in bodies.Rivers)
             {
-                var pts = river.Points;
-                int b = verts.Count;
+                Stations(river, bodies.Origin, ground);
+                int b = verts.Count, count = station.Count;
                 float s = 0;
-                for (int i = 0; i < pts.Count; i++)
+                for (int i = 0; i < count; i++)
                 {
-                    float2 prev = pts[math.max(0, i - 1)], next = pts[math.min(pts.Count - 1, i + 1)];
+                    float2 at = station[i].xy, prev = station[math.max(0, i - 1)].xy, next = station[math.min(count - 1, i + 1)].xy;
                     float2 t = next - prev; float tl = math.length(t); t = tl > 1e-6f ? t / tl : new float2(0, 1);
                     float2 n = new float2(-t.y, t.x);
-                    if (i > 0) s += math.distance(pts[i], pts[i - 1]);
-                    float y = ground(bodies.Origin + (double2)pts[i]) + SurfaceLift;
-                    if (river.Cap != null) y = math.min(y, river.Cap[i]);   // under a road beside it (KeepUnderRoads)
+                    if (i > 0) s += math.distance(at, prev);
+                    float cap = station[i].w, y = math.min(station[i].z + SurfaceLift, cap);   // under a road beside it (KeepUnderRoads)
                     // skirt L, bank L, centre, bank R, skirt R: the skirts hang down so the ribbon never shows daylight on a slope.
                     for (int r = 0; r < 5; r++)
                     {
                         float off = r == 0 ? -(river.Half + SkirtOut) : r == 1 ? -river.Half : r == 2 ? 0 : r == 3 ? river.Half : river.Half + SkirtOut;
                         float drop = r == 0 || r == 4 ? SkirtDrop : 0;
-                        var p = pts[i] + n * off;
-                        verts.Add(new Vertex { Pos = new float3(p.x, y - drop, p.y), Normal = new float3(0, 1, 0), UV = new float2(r / 4f, s / (2 * river.Half)) });
+                        var p = at + n * off;
+                        // Rally/Water lays it on the drawn ground again (Normal: from the middle to this vertex, and the highest it may stand).
+                        verts.Add(new Vertex { Pos = new float3(p.x, y - drop, p.y), Normal = new float3(n.x * off, cap, n.y * off), UV = new float2(r / 4f, s / (2 * river.Half)) });
                     }
-                    if (i < pts.Count - 1)
+                    if (i < count - 1)
                         for (int r = 0; r < 4; r++)
                         {
                             int a = b + i * 5 + r, c = a + 5;
@@ -863,24 +864,53 @@ namespace Rally.World
                         }
                 }
             }
-            if (idx.Count > 0) rivers = ToMesh(verts, idx, "Rivers");
+            if (idx.Count > 0)
+            {
+                rivers = ToMesh(verts, idx, "Rivers");
+                var b = rivers.bounds; b.Expand(new Vector3(0, 120, 0)); rivers.bounds = b;   // the drawn ground may lie tens of metres off the heights used here
+            }
         }
 
+        static readonly List<float4> station = new List<float4>(256);
+        /// <summary>A ribbon's stations (x, y, ground, cap) into <see cref="station"/>: its points, and one half way between two where it falls more than 0.3 (rock steps between them).</summary>
+        static void Stations(WaterBodies.River river, Utm33 origin, Func<Utm33, float> ground)
+        {
+            station.Clear();
+            for (int i = 0; i < river.Points.Count; i++)
+            {
+                var p = river.Points[i];
+                float h = ground(origin + (double2)p), free = river.Half >= 2.5f ? RiverCap : NoCap, cap = river.Cap != null ? math.min(river.Cap[i], free) : free;
+                if (i > 0)
+                {
+                    var l = station[station.Count - 1];
+                    if (math.abs(h - l.z) > 0.3f * math.distance(p, l.xy)) { var m = (p + l.xy) / 2; station.Add(new float4(m, ground(origin + (double2)m), math.min(cap, l.w))); }
+                }
+                station.Add(new float4(p, h, cap));
+            }
+        }
+        const float NoCap = 1e5f;
+        /// <summary>The same for a river (half width from 2.5 m): Rally/Water draws it further off than a stream.</summary>
+        const float RiverCap = 2e5f;
+
         /// <summary>A sloped river area's mesh: its outline cut into <see cref="SlopeStep"/> cells (rows first), each piece ear-clipped, every vertex at <see cref="WaterBodies.Lake.LevelAt"/>.</summary>
-        static void SlopedMesh(WaterBodies.Lake lake, List<Vertex> verts, List<int> idx, List<int> tris)
+        static void SlopedMesh(WaterBodies.Lake lake, List<Vertex> verts, List<int> idx, List<int> tris, bool steep)
         {
             var path = new PathD(lake.Ring.Count);
             foreach (var p in lake.Ring) path.Add(new PointD(p.x, p.y));
             var piece = new List<float2>();
-            for (int j = 0; j + 1 < lake.SurfH; j++)
+            float step = steep ? SlopeStep / 4 : SlopeStep;   // steep: every 4 m, laid on the drawn ground by the shader
+            int per = steep ? 4 : 1;
+            for (int j = 0; j < (lake.SurfH - 1) * per; j++)
             {
-                double y0 = lake.SurfLo.y + j * SlopeStep;
-                var row = Clipper.RectClip(new RectD(lake.SurfLo.x, y0, lake.SurfLo.x + (lake.SurfW - 1) * SlopeStep, y0 + SlopeStep), path);
-                if (row.Count == 0) continue;
-                for (int i = 0; i + 1 < lake.SurfW; i++)
+                double y0 = lake.SurfLo.y + j * step;
+                PathsD row = null;
+                for (int i = 0; i < (lake.SurfW - 1) * per; i++)
                 {
-                    double x0 = lake.SurfLo.x + i * SlopeStep;
-                    foreach (var cell in Clipper.RectClip(new RectD(x0, y0, x0 + SlopeStep, y0 + SlopeStep), row))
+                    if (SteepCell(lake, i / per, j / per) != steep) continue;
+                    if (row == null) row = Clipper.RectClip(new RectD(lake.SurfLo.x, y0, lake.SurfLo.x + (lake.SurfW - 1) * SlopeStep, y0 + step), path);
+                    if (row.Count == 0) break;
+                    double x0 = lake.SurfLo.x + i * step;
+                    foreach (var cell in Clipper.RectClip(new RectD(x0, y0, x0 + step, y0 + step), row))
                     {
                         piece.Clear();
                         foreach (var q in cell) piece.Add(new float2((float)q.x, (float)q.y));
@@ -888,11 +918,30 @@ namespace Rally.World
                         tris.Clear();
                         Geometry2D.EarClip(piece, tris);
                         int b = verts.Count;
-                        foreach (var p in piece) verts.Add(new Vertex { Pos = new float3(p.x, lake.LevelAt(p), p.y), Normal = new float3(0, 1, 0), UV = float2.zero });
+                        foreach (var p in piece)
+                        {
+                            float y = lake.LevelAt(p);
+                            verts.Add(steep ? new Vertex { Pos = new float3(p.x, y, p.y), Normal = new float3(0, RiverCap, 0), UV = new float2(AreaUv, -y / 3f) }
+                                : new Vertex { Pos = new float3(p.x, y, p.y), Normal = new float3(0, 1, 0), UV = float2.zero });
+                        }
                         for (int t = 0; t < tris.Count; t += 3) { idx.Add(b + tris[t]); idx.Add(b + tris[t + 2]); idx.Add(b + tris[t + 1]); }
                     }
                 }
             }
+        }
+
+        /// <summary>UV.x of a river area's steep water in the rivers' mesh (Rally/Water: white water with no banks of its own).</summary>
+        const float AreaUv = 2.5f;
+
+        /// <summary>
+        /// A <see cref="SlopeStep"/> cell of a sloped river falling more than 24°: no surface but falling water (Låtefossen's river area lay over its falls as
+        /// green plates, metres over the rock, 2026-12-25). Drawn with the streams, on the ground and white.
+        /// </summary>
+        static bool SteepCell(WaterBodies.Lake lake, int i, int j)
+        {
+            int k = j * lake.SurfW + i;
+            float a = lake.Surface[k], b = lake.Surface[k + 1], c = lake.Surface[k + lake.SurfW], d = lake.Surface[k + lake.SurfW + 1];
+            return math.max(math.max(a, b), math.max(c, d)) - math.min(math.min(a, b), math.min(c, d)) > 0.45f * SlopeStep;
         }
 
         static Mesh ToMesh(List<Vertex> verts, List<int> idx, string name)

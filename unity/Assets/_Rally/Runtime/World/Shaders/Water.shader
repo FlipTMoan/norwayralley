@@ -58,6 +58,7 @@ Shader "Rally/Water"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareDepthTexture.hlsl"
             #include "TerrainGround.hlsl"
+            #include "DrawnGround.hlsl"
             #include "SnowSeason.hlsl"
             #include "Foliage.hlsl"
             #include "SkyClouds.hlsl"
@@ -102,7 +103,7 @@ Shader "Rally/Water"
                 }
             }
 
-            struct Attributes { float3 positionOS : POSITION; float2 uv : TEXCOORD0; };
+            struct Attributes { float3 positionOS : POSITION; float3 normalOS : NORMAL; float2 uv : TEXCOORD0; };
             struct Varyings
             {
                 float4 positionCS : SV_POSITION;
@@ -118,6 +119,23 @@ Shader "Rally/Water"
             {
                 Varyings o;
                 float3 ws = TransformObjectToWorld(v.positionOS);
+                float fade = 0;
+                if (_Flow > 0.5)
+                {
+                    // A stream lies on the ground that is drawn (DrawnGround.hlsl), not on the tile's 8 m heights it was laid out on: beside a road the 1 m ground stood metres
+                    // lower, and far away the rings' long triangles do (2026-12-25, Rv13 by Låtefossen: "waterfalls in the air"). Flat across, but on the downhill side
+                    // no higher than the ground there. normalOS: xz from the stream's middle to this vertex, y the highest it may stand (under a road beside it).
+                    // Only near enough to be seen: a stream 2.4 m wide to 1.3 km, a river to 3.5 km (Water.RiverCap); past that nothing is drawn, nor worked out.
+                    float reach = v.normalOS.y > 1.5e5 ? 3500 : 1300, away = distance(ws.xz, _WorldSpaceCameraPos.xz);
+                    fade = saturate((reach - away) / (0.15 * reach)) - 1;
+                    [branch] if (away < reach)
+                    {
+                        float f1, f2;
+                        float mid = DrawnGround(ws.xz - v.normalOS.xz, f1), here = DrawnGround(ws.xz, f2);
+                        if (min(f1, f2) > 0.5) ws.y = min(min(mid, here) + 0.12, v.normalOS.y);   // Water.SurfaceLift
+                    }
+                    if (v.uv.x < 0.1 || (v.uv.x > 0.9 && v.uv.x < 2)) ws.y -= 0.6;   // the skirts: Water.SkirtDrop
+                }
                 if (_SwellAmp > 0)
                 {
                     // Two long crossing swells: the fjord heaves slowly, the ripples ride on top.
@@ -127,8 +145,18 @@ Shader "Rally/Water"
                 // Frozen: a lake that can freeze (UV.x), at or above the lowest frozen level; the ice lies IceDrop under the level.
                 o.ice = _Flow < 0.5 && _SwellAmp <= 0 && _LakeIce.y > 0.5 && v.uv.x > 0.5 && ws.y >= _LakeIce.x ? 1 : 0;
                 ws.y -= 0.15 * o.ice;   // Water.IceDrop
+                o.ice += fade;          // a stream: 0 … −1, how far it has faded out
                 o.positionWS = ws;
                 o.positionCS = TransformWorldToHClip(ws);
+                if (_Flow > 0.5)
+                {
+                    // The ground between two of its points may bulge a little over it: its depth (not its place on the screen) a little nearer the camera (4 m at most: water behind a far ridge must not show through it).
+                    float3 toCam = _WorldSpaceCameraPos - ws;
+                    float dist = max(length(toCam), 0.01);
+                    float4 near = TransformWorldToHClip(ws + toCam / dist * min(min(0.25 + 0.012 * dist, 4), 0.3 * dist));
+                    o.positionCS.z = near.z / near.w * o.positionCS.w;
+                    if (fade <= -1) o.positionCS = float4(2, 2, 2, 1);   // off the screen
+                }
                 o.uv = v.uv;
                 o.screenPos = ComputeScreenPos(o.positionCS);
                 return o;
@@ -374,6 +402,8 @@ Shader "Rally/Water"
                 return half4(color, saturate(depth / 0.1));
             }
 
+            float FallStreak(float2 q) { return ValueNoise(q) * 0.6 + ValueNoise(q * float2(2.3, 2) + 5.1) * 0.4; }
+
             half4 Frag(Varyings i) : SV_Target
             {
                 DryTubeClip(i.positionWS);
@@ -441,7 +471,7 @@ Shader "Rally/Water"
                     sky = lerp(lerp(up, land.rgb, land.a), skyOnly, 0.35 * ruffled);
                 }
                 if (_Planar > 0.5) sky = SAMPLE_TEXTURE2D(_PlanarTex, sampler_PlanarTex, float2(1 - screenUV.x, screenUV.y) + n.xz * 0.03).rgb;
-                float fade = 1 - exp(-depth / _DepthFade);
+                float fade = 1 - exp(-(_Flow > 0.5 ? max(0, sceneEye + TransformWorldToView(i.positionWS).z) : depth) / _DepthFade);   // (a stream's own depth is pulled nearer: Vert)
                 // The sea over the DTM's 0 m has no mapped depth: it is deep (Water.WaterAt counts it so too), never a view of the bed.
                 float bedY = lerp(_WorldSpaceCameraPos.y, i.positionWS.y, sceneEye / max(waterEye, 1e-3));
                 if (_SwellAmp > 0) fade = max(fade, 1 - smoothstep(0.02, 0.2, bedY));
@@ -462,6 +492,30 @@ Shader "Rally/Water"
                 float foam = saturate(shore + caps + wake * (0.7 + 0.3 * noise));
                 color = lerp(color, _FoamColor.rgb * lit, foam);
                 float alpha = saturate(lerp(water.a, 1, max(fresnel, foam)) * saturate(depth / 0.15));   // vanish at the water line
+                [branch] if (_Flow > 0.5)
+                {
+                    // Steep water is white: from about 20° streaks of foam, from 45° a fall (a stream down a cliff mirrored the sky like a strip of glass).
+                    float3 face = cross(ddy(i.positionWS), ddx(i.positionWS));
+                    float steep = 1 - abs(face.y) / max(length(face), 1e-6);
+                    bool area = i.uv.x > 2;   // a river area's steep part (Water.AreaUv): no banks
+                    float fall = smoothstep(0.05, 0.28, steep) * (area ? 1 : smoothstep(0.24, 0.36, i.uv.x) * smoothstep(0.76, 0.64, i.uv.x));
+                    // Streaks run down the slope: along the stream's own line, or on a river area straight down, laid from the side its rock faces.
+                    float2 still = area ? float2(i.positionWS.x * 1.3, -i.positionWS.y * 1.2) : float2(i.uv.x * 9, i.uv.y * 0.9), run = float2(0, frac(_Time.y / 64) * 64 * 1.75);
+                    float streak = FallStreak(still - run);
+                    [branch] if (area) streak = lerp(streak, FallStreak(float2(i.positionWS.z * 1.3, still.y) - run), smoothstep(0.35, 0.65, abs(face.x) / max(abs(face.x) + abs(face.z), 1e-6)));
+                    float white = fall * lerp(smoothstep(0.35, 0.85, streak), 1, 0.35 + 0.5 * saturate(2 * steep));
+                    float3 falling = float3(0.80, 0.86, 0.89) * (0.6 + 0.4 * streak);
+                    // Deep winter (the snow lies closed): the steep parts stand as ice, bluish in its hollows; what runs flat stays open, as the car finds it.
+                    float frozen = smoothstep(0.75, 1, RallySnowCover(i.positionWS.y));
+                    [branch] if (frozen > 0)
+                    {
+                        float column = ValueNoise(still * float2(1.6, 0.35) + 31.7);
+                        falling = lerp(falling, lerp(float3(0.42, 0.59, 0.68), float3(0.84, 0.90, 0.94), smoothstep(0.2, 0.75, column)), frozen);
+                        white = lerp(white, fall, frozen);
+                    }
+                    color = lerp(color, falling * (ambient + light.color * light.shadowAttenuation * 0.5), white);
+                    alpha = max(alpha * (1 - smoothstep(0.05, 0.28, steep)), white * 0.95) * (1 + i.ice);
+                }
                 color = MixFog(color, ComputeFogFactor(TransformWorldToHClip(i.positionWS).z));
                 return half4(color, alpha);
             }

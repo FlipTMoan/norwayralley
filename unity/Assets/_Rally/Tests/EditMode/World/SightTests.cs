@@ -315,6 +315,38 @@ namespace Rally.Tests.World
         }
 
         [Test]
+        public void AWaterfallFollowsItsStream_EveryPointOnItsOwnGround()
+        {
+            // A cliff band falling 30 m to the east between 300 and 330 m, leaning to the north; the stream comes in from the west and turns along it.
+            float G(Utm33 u) { double x = u.E - Key.Origin.E, y = u.N - Key.Origin.N; return (float)(-math.clamp(x - 300, 0, 30) - y * 0.3); }
+            var fall = Point(SightKind.Waterfall, At(312, 303), 5);
+            var way = new Waterway { Kind = "stream", Points = new List<Utm33> { At(200, 300), At(300, 300), At(315, 306), At(330, 300), At(420, 300) } };
+            var line = SightRules.FallLine(fall, new List<Waterway> { way }, G, out float width);
+            Assert.IsNotNull(line);
+            Assert.AreEqual(Water.RiverWidth(way), width, 1e-4f);
+            Assert.Greater(G(line[0]) - G(line[line.Count - 1]), 20f, "the whole drop");
+            foreach (var p in line)
+            {
+                double best = 1e9;
+                for (int i = 1; i < way.Points.Count; i++)
+                {
+                    double2 a = new double2(way.Points[i - 1].E, way.Points[i - 1].N), b = new double2(way.Points[i].E, way.Points[i].N), q = new double2(p.E, p.N);
+                    best = math.min(best, math.distance(q, a + (b - a) * math.saturate(math.dot(q - a, b - a) / math.lengthsq(b - a))));
+                }
+                Assert.Less(best, 0.01, "on the stream");
+            }
+            way.Points.Reverse();
+            var again = SightRules.FallLine(fall, new List<Waterway> { way }, G, out _);
+            Assert.Less(G(again[again.Count - 1]), G(again[0]) - 20f, "mapped the other way round: still downhill");
+            Assert.IsNull(SightRules.FallLine(fall, new List<Waterway> { way }, u => (float)(-(u.E - Key.Origin.E) * 0.1), out _), "no real drop, no fall");
+            var m = new WaterfallMesh();
+            var pts = new List<float3>(); foreach (var u in line) pts.Add(new float3((float)(u.E - Key.Origin.E), G(u), (float)(u.N - Key.Origin.N)));
+            m.Strip(pts, 2, 5, 0.3f, q => G(At(q.x, q.y)));
+            Assert.AreEqual(line.Count * WaterfallMesh.Columns, m.Vertices);
+            foreach (var v in m.Positions) Assert.AreEqual(G(At(v.x, v.z)), v.y, 0.01f, "each point across on its own ground");
+        }
+
+        [Test]
         public void TallOnlyTilesSkipTheNearThings()
         {
             var w = new World();
