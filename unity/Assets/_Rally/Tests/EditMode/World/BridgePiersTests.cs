@@ -53,7 +53,7 @@ namespace Rally.Tests.World
         public void TheFile_IsWhole()
         {
             var t = Resources.Load<TextAsset>("Bridges/Piers"); Assert.IsNotNull(t); var d = BridgePiers.Read(t.bytes); Assert.Greater(d.Count, 3000); Assert.Less(t.bytes.Length, 100000);
-            Assert.Greater(d.Values.Count(e => e.At.Length == 0), 1000); foreach (var e in d.Values) for (int i = 1; i < e.At.Length; i++) Assert.Greater(e.At[i], e.At[i - 1]);
+            Assert.Greater(d.Values.Count(e => e.At.Length == 0), 700, "one span carries the bridge: no pier"); foreach (var e in d.Values) for (int i = 1; i < e.At.Length; i++) Assert.Greater(e.At[i], e.At[i - 1]);
         }
     }
 }

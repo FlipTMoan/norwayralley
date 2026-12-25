@@ -187,7 +187,8 @@ for j, (b, c, pts, L) in enumerate(jobs):
     if L <= 24: continue
     before = max(1, int(L // 30))
     if not b["span"]: stat["no longest span"] += 1; continue
-    M = min(b["span"], L); n = max(0, math.ceil(max(L, min(b["L"], L * 1.15)) / M - 0.05) - 1) if L > 0.7 * b["L"] else max(0, math.ceil(L / M - 0.05) - 1)
+    M = min(b["span"], L); n = max(0, math.ceil((min(b["L"], L * 1.15) if L > 0.7 * b["L"] else L) / M - 0.05) - 1)
+    if L > b["L"]: M = min(L, M * L / b["L"])   # drawn longer than the register has it: the same number of spans, each as much longer
     cross, passes = crossings(j, pts, L)
     at = [s for s in layout(L, M, n, cross) if min(s, L - s) > 0.1 * M]; o = 0;   # (the way is shorter than the register's bridge: that pier is the abutment)
     stat["bridges"] += 1; stat["piers before"] += before; stat["piers after"] += len(at)

@@ -10,7 +10,7 @@ _Updated 2026-12-25 (Unity: Norway's bridges as they are built; no power poles i
   Fredrikstad, Skodjebrua ...), trusses, the floating Nordhordlandsbrua and Bergsøysundbrua on their pontoons, and Gamle Bybro with its red gates. They show from 9 km, with red lights on the high towers after dark.
 - **The road on them has its surveyed height.** Tromsøbrua lay flat a few metres over the sound; it now rises to 40 m. Storseisundbrua on Atlanterhavsvegen climbs, bends and drops, 9 % at the steepest as the real one. The roads up to them rise to meet them.
 - **Piers where the bridges have them.** Every bridge over 24 m stood on a pier about every 30 m. Now the register's longest span decides for 3 700 more bridges: none under a bridge of one span, more where the real spans are short, and the longest span over
-  the water, railway or road. Of about 4 100 registered bridges in the game nearly 2 000 had a pier inside their longest span; now none. Long spans have a girder under the deck.
+  the water, railway or road. Of about 4 100 registered bridges in the game some 2 200 had a pier inside their longest span; now none. Long spans have a girder under the deck.
 - **Power lines cross fjords in one span.** Towers stood in the water between the real ones on the shores (Hardangerfjorden). Wires keep clear of bridge decks.
 - Towers, cables and girders keep out of the room over every road, ramp and lane, and towers and piers stand off the roads, railways and houses in the map.
 - A deck mapped in several pieces no longer stands on a wall in the fjord where two pieces meet (Hardangerbrua, 222 m from its north end).

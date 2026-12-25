@@ -426,15 +426,15 @@ Package 1 of `tasks/plan_20261223_tourist_sites.md` (owner: "The top 50 tourist 
   (`SetDeck`). Solids use Rally/Sights, cables and bars Rally/Cable (`Roads/Resources/Bridges`): camera-facing, at least a pixel wide, alpha = real over drawn width, after the water. Towers over 60 m carry the red
   lights of Rally/SightGlow. Radii × 0.6 on phones' NEAR detail, × 0.7 when AUTO QUALITY has turned vegetation down. Legs and piers near the car are one MeshCollider, the drawn boxes.
 - **A/B and survey:** `&bridges=0`; `PreviewShots -previewBridges` (bridges.txt: `foot_on_road`, `foot_in_house`, `in_car_space` = 0), `-previewBridgeSet cables|all|NAMES` (the same for the table's bridges all over
-  the country from the bundle, 12 minutes for all, with grades of decks and approaches), `-previewBridgesOff`. Tests: `LargeBridgeTests`.
+  the country from the bundle, 25 minutes for all, with grades of decks and approaches), `-previewBridgesOff`. Tests: `LargeBridgeTests`.
 
 ### Piers of ordinary bridges (2026-12-25)
 Owner: "this bridge is a suspension bridge so no pilars underneath. Try to work this out for other bridges in norway". `Bridges.MarkSpans` put a pier about every 30 m under every deck over 24 m.
-- `bake/gen_bridge_piers.py WORK` → `Roads/Resources/Bridges/Piers.bytes` (37 kB, 4 085 OSM ways): NVDB 60's length and longest span ("Lengste spenn") give the number, ceil(length / longest span − 0.05) − 1,
+- `bake/gen_bridge_piers.py WORK` → `Roads/Resources/Bridges/Piers.bytes` (35 kB, 4 085 OSM ways): NVDB 60's length and longest span ("Lengste spenn") give the number, ceil(length / longest span − 0.05) − 1,
   none where one span carries the bridge; the longest span lies over the water, railway or road it crosses (OSM; the sea from DTM 10). Ways OSM alone tags suspension, arch or cable-stayed: none.
 - `Roads/BridgePiers.cs`: places are metres from the way's first node, so every region and tile that holds a part of the deck has the same ones. A pier on a road, railway or path below moves along or goes, as before. No facts: the old rule. In the bake the side spans' piers step out of what passes under them (at most 1.1 × the longest span apart), and one within a tenth of a span of the deck's end is the abutment: none.
 - A long span has a girder under its slab (span / 22, at most 3.5 m), no deeper than the room over what is below.
-- Of the 4 086 registered bridges the game draws, 1 976 had a pier inside their longest span, now none (`piers.json`, the 360 included).
+- Of the 4 085 registered bridges with a longest span that the game draws, some 2 200 had a pier inside it, now none (`piers.json`, the 360 included). The number of spans is the register's also where the map draws the bridge longer.
 
 ### Structure joins: bridge → connector → tunnel (2026-12-18)
 Owner at Hardangerbrua (Rv 13, OSM 71221277 + 718438249): "Tunnel has opening high above bridge" at both ends, and "the bridge
