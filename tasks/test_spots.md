@@ -169,3 +169,12 @@ Survey: `-previewPeople` with `&people=near` (people.txt): the ways of both kind
 |---|---|---|---|---|---|
 | 61.11916, 10.45843 | by a bridge, Lillehammer | the walker's shoulder was 2.8 m over the ground (the road below the bridge) | the ground where somebody goes is his road's own banked surface within 0.35 m, else he takes the carriageway's edge or stops | the survey | fixed |
 | 58.14200, 7.99673 | Kristiansand | the shoulder lay on another road's carriageway alongside | nobody goes on a neighbouring carriageway; where the road goes on in a wider way he follows that one's edge | the survey | fixed |
+## Farms (2026-12-25)
+
+Pastures and fields by the road, for `-previewFarm` and `&farm=` (`unity/README-world.md`, "Farms: pastures, spring work, harvest"). Survey: on a road, in a house, in water, overlaps, trees in a field, out of the fence: all 0.
+
+| Lat, lon | Place | What is there |
+|---|---|---|
+| 60.6470, 10.8162 | Toten, south of Lena | cattle beside the road, 36 fields within 900 m, mostly grain |
+| 58.6785, 5.6213 | Jæren, Nærbø | two herds, mostly grass |
+| 63.8195, 11.4455 | Verdal | small fields, two herds |

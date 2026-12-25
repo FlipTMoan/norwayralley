@@ -34,6 +34,9 @@ namespace Rally.World
         List<RoadWay> PathsAt(Utm33 p);
     }
 
+    /// <summary>Worked fields and pastures (World/Farm), for a world that knows them: no boulders there.</summary>
+    public interface IFarmedLand { bool Farmed(Utm33 p); }
+
     public struct Boulder { public float2 Pos; public float Radius, Yaw, Squash, Stretch, Rank; public uint Seed; public Color32 Tint; public bool Moss; }
     public struct FencePost { public float2 Pos; public float Height, Lean; public uint Seed; }
     /// <summary>A wire between two attachment points (cell- or tile-local xz, height over the ground at each end's root).</summary>
@@ -440,6 +443,7 @@ namespace Rally.World
                     var shore = ShoreAt(c, p, h, slope, out bool sea, out float hRel, out _);
                     if (u >= SceneryRules.BoulderChance(cls, slope, h, c.TreeLine, shore.y)) continue;
                     if (c.S.Plots.Count > 0 && InCemetery(c, p)) continue;   // a cemetery is a mown lawn
+                    if (c.W is IFarmedLand farm && farm.Farmed(u33)) continue;
                     float r = SceneryRules.BoulderRadius(VergeRules.Rand(g, 104), VergeRules.Rand(g, 105), cls, shore.y);
                     if (!float.IsNaN(hRel) && hRel < -0.4f * r) continue;            // under the lake
                     if (sea && h - Water.SeaLevel < -0.3f * r) continue;            // under the sea

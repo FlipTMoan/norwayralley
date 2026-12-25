@@ -151,6 +151,20 @@ Tests, editor pictures (summer, winter, night) and drives in the web build on a 
   The gas starts the engine too. With it off: no engine sound, no exhaust, the rev needle at zero, the car held by its handbrake, and the view stays where it is turned; it eases back when the engine
   starts. A new start, RECOVER and the start screen have the engine running. The birds' voices are a change of their own. Tests: `EngineSwitchTests`.
 
+## 2026-12-25 — Unity: cows and horses in their pastures, ploughing in spring, harvest in autumn
+
+Not published yet.
+
+- Owner: "In April may just after snow dissapears one should see tractors on some fields plowing. In September on should see them harvesting. Cows, horses should be in enclosed areas near farms."
+- **Pastures** beside some farms, with posts and wires, netting, tape or wooden rails and a gate: Norwegian Red, black and white and beef cattle from May to October; fjord horses, Dole horses and warmbloods all
+  year. They graze, walk, lie down and look up when a car passes. A click shows the name.
+- **Spring work** on some fields from the day the game's snow is gone at that place, for about four weeks: ploughing with a reversible plough, dark soil behind it, gulls and crows after it, then harrowing.
+- **Harvest** from late August into October: a combine in golden grain, stubble and straw rows behind it, a tractor waiting with the trailer, straw bales; on grass the last silage, white bales.
+- By day in dry weather, a few until ten with their lights on, seldom on Sundays. Friends in a room see the same field and the same machine (map and clock decide, nothing is sent).
+- Fields are OSM farmland, or, as most Norwegian fields are not in OSM, open land near a farm building of the register. Which districts grow grain is general knowledge in a table, not data.
+- New: `World/Farm`, `Actors/Livestock*`, `&farm=` in the link. Tests: `FarmTests`; survey `-previewFarm`: 0 on roads, in houses, in water, out of a fence at Toten, Jæren and Verdal, and 0 over 72 tiles of the raw map.
+- Not checked: frame time (waits for a quiet PC; two rough pairs in the web build on a busy one, 75 and 72 ms a frame with and without farms, are within the noise), a real phone, a room with two players.
+
 ## 2026-12-25 — Unity: a route starts in the right-hand lane
 
 - A route driven alone (START and FINISH, MY ROUTES, tourist routes, endless) began on the road's middle line, in the way of the traffic that is on by default. It now begins in the right-hand lane

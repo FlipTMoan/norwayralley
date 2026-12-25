@@ -2541,3 +2541,7 @@ remote source in its breaker; test each live service blocked (Chrome `--host-res
 - **Silence is not yet a fault, and not yet proof either.** Before "fixing" a quiet place count what should be heard there (rate × area × range) and let the game log the same numbers.
 - **Two clocks drift apart when frames get long.** The traffic took at most 0.05 s a frame, the lights ran on the real clock: at 10 frames a second 41 of 50 greens came with a car still coming out of the one lane into the other way's green, though an hour of
   simulation at a steady step had none. Rule: what must agree with a real clock takes the whole frame, in steps; try such a thing in a slow browser too.
+- **Most Norwegian fields are not in OSM.** Round Lena (Toten) and Verdal next to no `farmland` is mapped, round Brumunddal nearly all of it is. Look at three places in the data (`farm1-runs/survey`: counts and a drawn map) before
+  building on a layer; here the register's farm buildings and "open land with no trees and no other name" carry the fields, OSM farmland only sharpens them.
+- **Count how often a rare thing is met before drawing it.** Fields worked at real speeds, each on one day of a month, gave 0.1–0.3 machines per 4 km² at a moment: nobody would have seen one. A count over
+  real tiles by week (`survey/Season.cs`) cost a minute and set the widths, passes and pauses.

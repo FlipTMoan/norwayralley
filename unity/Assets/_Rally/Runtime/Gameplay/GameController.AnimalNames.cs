@@ -29,6 +29,8 @@ namespace Rally.Gameplay
             if (birds != null) yield return birds;
             if (trout != null) yield return trout;
             if (seaMammals != null) yield return seaMammals;
+            if (livestock != null) yield return livestock;
+            if (farms != null) yield return farms;
             yield return new AnimalNames(actorViews.Values);
         }
 

@@ -913,6 +913,26 @@ flowchart LR
 The plan of a cell depends on the cell, the scene's date and the rates only, so a friends room sees the same birds; the time of
 day and the weather only decide which planned groups are about (`BirdRules.Out`). Guards: `BirdTests`, `-previewBirds`.
 
+#### Farms: pastures, spring work, harvest (2026-12-25)
+
+`tasks/plan_20261225_farm_life.md`, `Runtime/World/Farm`, `Runtime/Actors/Livestock*`. Nothing is sent in a room: the map gives the farms, the clock the rest.
+
+```mermaid
+flowchart LR
+  F[OSM areas, buildings with register codes,<br/>ways, waterways, power lines] --> P
+  C[coarse tile: land cover, forest, heights] --> P[FarmPlanner<br/>8 m mask, once a tile, 1 ms a frame]
+  P --> PD[Paddock: 4 corners, gate, herd size]
+  P --> FF[FarmField: 48 rows with two ends]
+  FF --> FY["FieldYear(field, crop, year, place)<br/>jobs by snow, height, latitude"]
+  CL[scene clock, rain, sun] --> FY --> FP["FieldPath(seconds driven)<br/>place, heading, tool"]
+  FP --> G["Field.shader / Crop.shader<br/>one shared grid, uniforms a field"]
+  FP --> M[machines, bales, gulls: RenderMeshInstanced]
+  PD --> FE[fence mesh, Rally/Props and Rally/Wire]
+  PD --> H["HerdMotion(clock)"] --> LV[LivestockLayer: pooled skinned views, 18 / phone 8]
+  LV --> N[names on a click]
+  M & LV --> S[PropColliderPool boxes near the car]
+```
+
 #### Protected areas: more birds and wildlife, species by place and season (2026-12-21)
 
 `tasks/plan_20261221_reserve_wildlife.md`. Miljødirektoratet's Naturvernområder are baked by `bake/bake_wildlife.py` into the
