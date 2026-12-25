@@ -74,6 +74,7 @@ namespace Rally.Tests.World
             Assert.AreEqual(1f, BirdSong.Gain(0f, 150f));
             for (float d = 0; d < 150f; d += 10f) Assert.Greater(BirdSong.Gain(d, 150f), BirdSong.Gain(d + 10f, 150f));
             Assert.AreEqual(0f, BirdSong.Gain(150f, 150f)); Assert.AreEqual(0f, BirdSong.Gain(400f, 150f));
+            Assert.That(OwlSong.Gain(1500f, 2200f), Is.InRange(0.15f, 0.3f), "soft but heard"); Assert.AreEqual(0f, OwlSong.Gain(2200f, 2200f));
             foreach (var far in new[] { BirdSpecies.Crane, BirdSpecies.BlackThroatedDiver, BirdSpecies.Cuckoo, BirdSpecies.WhiteTailedEagle })
                 Assert.Greater(BirdSong.Voice(far).Range, 2.5f * BirdSong.Usual, $"{far} carries far");
         }

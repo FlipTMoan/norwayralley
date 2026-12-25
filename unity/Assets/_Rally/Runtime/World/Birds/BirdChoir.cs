@@ -21,7 +21,8 @@ namespace Rally.World
             public AudioSource Source;
             public ulong Seed;
             public Func<float3> Where;
-            public float Range, Loud, Left;
+            public float Range, Left;
+            public bool Owl;
         }
 
         /// <summary>
@@ -105,7 +106,7 @@ namespace Rally.World
                 var clip = Take(kind + (song ? "_song" : "_call")) ?? Take(kind + (song ? "_call" : "_song"));
                 if (clip == null) continue;
                 var bird = s;
-                Play(s.Seed, () => birds.Where(bird), v.Range, 1f, clip, at, turn);
+                Play(s.Seed, () => birds.Where(bird), v.Range, false, clip, at, turn);
                 return;   // one new sound a tick: at most one is read and unpacked in a frame
             }
         }
@@ -126,7 +127,7 @@ namespace Rally.World
                     if (math.distance(FloatingOrigin.ToWorld(p, y), at) >= range) continue;
                     var clip = Take(o.Kind + "_song");
                     if (clip == null) continue;
-                    Play(o.Seed + (ulong)k, () => FloatingOrigin.ToWorld(p, y), range, 0.8f, clip, at, turn);
+                    Play(o.Seed + (ulong)k, () => FloatingOrigin.ToWorld(p, y), range, true, clip, at, turn);
                     return true;
                 }
             }
@@ -135,7 +136,7 @@ namespace Rally.World
 
         bool Calling(ulong seed) { foreach (var v in voices) if (v.Left > 0f && v.Seed == seed) return true; return false; }
 
-        void Play(ulong seed, Func<float3> where, float range, float loud, Clip clip, float3 at, quaternion turn)
+        void Play(ulong seed, Func<float3> where, float range, bool owl, Clip clip, float3 at, quaternion turn)
         {
             Voice free = null;
             foreach (var v in voices) if (v.Left <= 0f) { free = v; break; }
@@ -148,7 +149,7 @@ namespace Rally.World
                 src.rolloffMode = AudioRolloffMode.Linear; src.minDistance = 100f; src.maxDistance = 200f;   // it sits a metre from the ear: no falling off of the engine's own
                 voices.Add(free = new Voice { Source = src });
             }
-            free.Seed = seed; free.Where = where; free.Range = range; free.Loud = loud;
+            free.Seed = seed; free.Where = where; free.Range = range; free.Owl = owl;
             free.Source.clip = clip.Audio;
             free.Source.pitch = clip.Speed * (0.98f + 0.04f * BirdRules.Unit(BirdRules.Hash(seed, 3)));   // two of a kind are not the same bird
             free.Left = clip.Audio.length / free.Source.pitch + 0.1f;
@@ -161,7 +162,8 @@ namespace Rally.World
         {
             var bird = v.Where();
             v.Source.transform.position = at + math.mul(turn, Heard(math.mul(math.conjugate(turn), bird - at)));
-            v.Source.volume = Master * level * v.Loud * BirdSong.Gain(math.distance(bird, at), v.Range);
+            float d = math.distance(bird, at);
+            v.Source.volume = Master * level * (v.Owl ? OwlSong.Gain(d, v.Range) : BirdSong.Gain(d, v.Range));
         }
 
         /// <summary>The direction (1 m, as the listener is turned) a bird is played from: never wholly in one ear.</summary>

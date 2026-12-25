@@ -77,6 +77,9 @@ namespace Rally.World
         public static float Calm(float cloud, float precipMmH, float fog, float windMs)
             => precipMmH > 0.05f || fog > 0.5f ? 0f : (1f - math.smoothstep(0.35f, 0.6f, BirdSong.Known(cloud))) * (1f - math.smoothstep(3f, 4.5f, BirdSong.Known(windMs)));
 
+        /// <summary>Loudness by distance: on a still night it falls more slowly than by day, so an owl a kilometre and a half off is soft but heard (in the web build it was some 25 dB under the birds of a morning).</summary>
+        public static float Gain(float distance, float range) => 0.6f * math.saturate(1f - distance / range);
+
         /// <summary>Whether it is in one of its singing stretches; <paramref name="share"/> (season, hours, weather) makes them fewer.</summary>
         public static bool Singing(ulong seed, double seconds, float share)
         {
