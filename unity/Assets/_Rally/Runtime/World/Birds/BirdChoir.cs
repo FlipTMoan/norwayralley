@@ -95,7 +95,7 @@ namespace Rally.World
         /// <summary>The owls of a clear, still night: one at a time, far off, now and then one that answers it.</summary>
         bool Hoot(BirdLayer birds, float3 at, quaternion turn, double from, double to, in BirdTime time, float calm)
         {
-            if (calm <= 0f || time.SunDeg > 2f) return false;
+            if (calm <= 0f || time.SunDeg > 2f || Sounding >= (Near ? NearMaxVoices : MaxVoices)) return false;
             birds.Owls(FloatingOrigin.ToUtm(at), time.Local, owls);
             foreach (var o in owls)
             {
