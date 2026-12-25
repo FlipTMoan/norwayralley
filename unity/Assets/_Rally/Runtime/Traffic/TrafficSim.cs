@@ -464,6 +464,14 @@ namespace Rally.Traffic
         /// <summary>Distance before a node from which its box is asked for: a firm stop (4 m/s²) to the stop point, at least <see cref="JunctionReach"/>.</summary>
         public static float BoxReach(float v, float length) => math.max(JunctionReach, v * v / (2f * 4f) + StopShort) + length;
 
+        /// <summary>Room to stand past the junction: not driven into while the queue beyond it reaches back there (2026-12-25; the queue at a site's lights did).</summary>
+        bool ExitFree(int lane, float length)
+        {
+            for (int j = 0; j < Capacity; j++)
+                if (Cars[j].Alive && Cars[j].Lane == lane && Cars[j].V < 1.5f && Cars[j].S - VehicleSheet.All[Cars[j].Type].Length * 0.5f < JunctionClear + 1.5f * length + 2f) return false;
+            return true;
+        }
+
         /// <summary>The same stretch of road the other way.</summary>
         bool Back(int a, int b) { var x = Net.Lanes[a].Link; var y = Net.Lanes[b].Link; return x.Id == y.Id && x.From == y.To && x.To == y.From; }
 
@@ -579,7 +587,7 @@ namespace Rally.Traffic
                 float g = toEnd - type.Length * 0.5f;   // the front stops s0 short of the road's end
                 if (g < gap) { gap = g; dv = c.V; }
             }
-            else if (!waits && c.Next >= 0 && first && toEnd < BoxReach(c.V, type.Length) && !TakeBox(i, l.Link.To, c.Lane, c.Next))
+            else if (!waits && c.Next >= 0 && first && toEnd < BoxReach(c.V, type.Length) && (c.HeldNode != l.Link.To && !ExitFree(c.Next, type.Length) || !TakeBox(i, l.Link.To, c.Lane, c.Next)))
             {
                 // The box is another path's: stop short of the node. Asked for from where a firm stop (4 m/s²) still makes the line, and only by
                 // the first vehicle in line (a vehicle behind a leader with another path would hold the box its leader waits for).

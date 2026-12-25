@@ -87,13 +87,13 @@ namespace Rally.Tests.Traffic
         {
             // the queue at the red stands over a junction 36 m behind the line
             var g = RoadworksTests.Graph(null, RoadworksTests.Way(1, "primary", "80", "6.5", 50, 1000, 500, 1000, 905, 1000), RoadworksTests.Way(3, "primary", "80", "6.5", 905, 1000, 1500, 1000, 2000, 1000),
-                RoadworksTests.Way(2, "tertiary", "60", "6.5", 905, 1000, 905, 1400, 905, 1900));
+                RoadworksTests.Way(2, "tertiary", "60", "6.5", 905, 1000, 905, 1400, 905, 2040));
             var w = RoadworksTests.Site(g);
             var net = new TrafficNet(); net.Build(g);
             var sim = new TrafficSim(net) { Density = 6f };
             sim.Works.Add(w); sim.Plants.Add(w.LightA); sim.Plants.Add(w.LightB);
             var n = new Counts();
-            for (int f = 0; f < 3600 * 15; f++) { sim.SignalTime = f / 15.0; sim.Step(1f / 15, new double2(1000, 1500), new double2(0, 1), null); if (f % 4 == 0) Watch(sim, w, n, f / 15.0); }
+            for (int f = 0; f < 3600 * 15; f++) { sim.SignalTime = f / 15.0; sim.Step(1f / 15, new double2(1000, 700), new double2(0, -1), null); if (f % 4 == 0) Watch(sim, w, n, f / 15.0); }
             System.Console.WriteLine($"side road: east {n.East}, west {n.West} in 1 h, longest wait east {n.EmptiestEast:0} s, west {n.EmptiestWest:0} s, met {n.Met}");
             Assert.Less(3600 - n.LastEast, 400, "still going at the hour's end"); Assert.Less(3600 - n.LastWest, 400);
             Assert.AreEqual(0, n.Met); Assert.Greater(n.East, 40); Assert.Greater(n.West, 40); Assert.Less(n.EmptiestEast, 600); Assert.Less(n.EmptiestWest, 600);
