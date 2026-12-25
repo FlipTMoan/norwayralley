@@ -1,5 +1,6 @@
 using Rally.Core;
 using System.Collections.Generic;
+using System.Linq;
 using NUnit.Framework;
 using Rally.Gameplay;
 using Rally.Net;
@@ -151,6 +152,35 @@ namespace Rally.Tests.Edit.Opponents
             Assert.IsFalse(still.New, "a lasting contact is no second impact");
             Assert.IsFalse(OpponentContact.Resolve(a, default, 1300f, new CarBox(new float2(0f, 4.5f), 0f, 1.8f, 4.2f), default, 1100f, true, out _), "apart");
         }
+
+        /// <summary>A cyclist at the right edge and a walker coming at the cars on it (owner 2026-12-25): the AI drivers never touch them and get by where the road is wide enough.</summary>
+        [Test]
+        public void AIDriversPassTheOddCyclistAndWalker([Values(3f, 4f)] float half, [Values(true, false)] bool physics)
+        {
+            var road = Make("straight", Course((900f, 0f)), half, null, _ => Rally.Core.Surface.Asphalt);
+            var race = new OpponentRace(road.Route, 9ul, 3, Skill.Hard);
+            race.PlaceGrid(40f, road.Ground, _ => physics);
+            var player = new RaceCar { S = 20f, HalfLength = 2f, HalfWidth = 0.9f };
+            race.PeopleCount = 2;
+            float cyc = 250f, walk = 520f, near = 99f;
+            for (float t = 0f; t < 60f && race.Cars.Any(c => c.S < 700f); t += Dt)
+            {
+                cyc += RoadPersonCycle * Dt; walk -= 1.4f * Dt;
+                race.People[0] = new RaceCar { S = cyc, Lat = half - 0.5f, Speed = RoadPersonCycle, HalfLength = 0.9f, HalfWidth = 0.3f };
+                race.People[1] = new RaceCar { S = walk, Lat = half + 0.3f, Speed = -1.4f, HalfLength = 0.25f, HalfWidth = 0.3f };
+                race.Step(Dt, road.Ground, road.Route, player, true, _ => physics, false);
+                foreach (var c in race.Cars)
+                    for (int k = 0; k < 2; k++)
+                    {
+                        var a = RaceCar.Of(c); var p = race.People[k];
+                        if (math.abs(a.S - p.S) < a.HalfLength + p.HalfLength) near = math.min(near, math.abs(a.Lat - p.Lat) - a.HalfWidth - p.HalfWidth);
+                    }
+            }
+            TestContext.WriteLine($"half {half} physics {physics}: nearest {near:0.00} m, cars at {string.Join(", ", race.Cars.Select(c => c.S.ToString("0")))} m");
+            Assert.Greater(near, 0f, "nobody is touched");
+            Assert.IsTrue(race.Cars.All(c => c.S > 700f), "all of them got by");
+        }
+        const float RoadPersonCycle = 5f;
 
         [Test]
         public void TwoAICarsThatTouchBothTakeTheImpactAndTheDamageOnce()

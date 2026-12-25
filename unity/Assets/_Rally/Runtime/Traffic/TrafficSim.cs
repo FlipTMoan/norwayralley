@@ -28,6 +28,8 @@ namespace Rally.Traffic
         public float HitCooldown;
         /// <summary>Seconds it has stood after a contact between the lights of a roadworks site, where it would block the one lane for good.</summary>
         public float StoodInWorks;
+        /// <summary>Going round somebody at the road's edge: m left of the lane's centre now, where it wants to be, and the crab angle's tangent.</summary>
+        public float Dodge, DodgeTo, DodgeSlip;
         /// <summary>In contact with the player at the last step: one event per contact, not one per frame.</summary>
         public bool Touching;
         public ulong Seed;
@@ -46,6 +48,13 @@ namespace Rally.Traffic
         public double2 Forward;
         public float HalfLength, HalfWidth;
         public float Mass;
+    }
+
+    /// <summary>A cyclist or a walker along the road (Actors/RoadPerson), EPSG:25833: never a contact, but slowed for and passed with room.</summary>
+    public struct TrafficPerson
+    {
+        public double2 Position, Velocity;
+        public float HalfLength;
     }
 
     /// <summary>A contact between the player and a traffic vehicle (once per pair, 2 s cooldown).</summary>
@@ -170,6 +179,12 @@ namespace Rally.Traffic
             if (front >= 0f && front <= SignalLook && k < inLane.Count && (inLane[k] & (with ? 2 : 1)) != 0) gap = math.min(gap, math.max(front - SignalShort, 0f));
         }
 
+        /// <summary>The people along the road near the player (owner 2026-12-25), filled by the caller each frame.</summary>
+        public readonly List<TrafficPerson> People = new List<TrafficPerson>();
+        /// <summary>Looked at this far ahead (m); the clear metres beside them a vehicle wants and the least it passes with; how fast it moves over
+        /// (m/s) and how much faster than them it goes by (m/s).</summary>
+        public const float PeopleLook = 70f, PassRoom = 1.2f, PassRoomLeast = 0.6f, DodgeRate = 1.3f, PassBy = 8f;
+
         /// <summary>Town streets carry this many times the class density (plan §3.2).</summary>
         public const float TownFactor = 3f;
 
@@ -244,6 +259,12 @@ namespace Rally.Traffic
             var pa = At(c, c.S + type.Wheelbase * 0.5f);
             Net.Lanes[c.Lane].Pose(c.S, out _, out t);
             var d = pa - p; if (math.lengthsq(d) > 1e-6) t = math.normalize(d);
+            if (c.Dodge != 0f || c.DodgeSlip != 0f)
+            {
+                var left = new double2(-t.y, t.x);
+                p += left * c.Dodge;
+                t = math.normalize(t + left * c.DodgeSlip);
+            }
             y = Net.Lanes[c.Lane].Height(c.S);
         }
 
@@ -574,8 +595,98 @@ namespace Rally.Traffic
                     if (g < gap) { gap = g; dv = c.V - (float)math.dot(ob.Velocity, t); }
                 }
             }
+            GoRound(i, ref v0, ref gap, ref dv, obstacles);
             c.A = Idm.Accel(c.V, v0, gap, dv, type.AccelMax, b, 2f, c.Headway, Idm.EmergencyCar);
             if (c.Next == -2 && c.V < 0.1f && toEnd < type.Length * 0.5f + 4f) c.State = CarState.Parked;
+        }
+
+        /// <summary>
+        /// Somebody at the road's edge ahead (<see cref="People"/>): the vehicle moves over to pass with <see cref="PassRoom"/> (at least
+        /// <see cref="PassRoomLeast"/> on a narrow road) and goes by slowly, over the middle only while nobody comes the other way; until it is beside its
+        /// way round it follows them like a slow vehicle, so it never touches them. Behind them it goes back into its lane.
+        /// </summary>
+        void GoRound(int i, ref float v0, ref float gap, ref float dv, IReadOnlyList<TrafficObstacle> obstacles)
+        {
+            ref var c = ref Cars[i];
+            c.DodgeTo = 0f;
+            if (People.Count == 0) return;
+            var type = VehicleSheet.All[c.Type];
+            var l = Net.Lanes[c.Lane];
+            float len = type.Length * 0.5f, wide = type.Width * 0.5f, toEnd = l.Length - c.S;
+            Pose(i, out var me, out _, out _);
+            foreach (var person in People)
+            {
+                if (math.distancesq(person.Position, me) > PeopleLook * PeopleLook) continue;
+                // Where he is along this lane's link (or the next one) and left of its centre line.
+                var on = l; float from = 0f;
+                if (!Along(l, person.Position, out float s, out float lat))
+                {
+                    if (c.Next < 0) continue;
+                    on = Net.Lanes[c.Next]; from = l.Length;
+                    if (!Along(on, person.Position, out s, out lat)) continue;
+                }
+                float ahead = from + s - c.S, clear = ahead - len - person.HalfLength;   // m to him
+                if (ahead < -(len + person.HalfLength + 1.5f)) continue;
+                float half = on.Link.Half > 0 ? on.Link.Half : 3f;
+                if (lat > 0f && on.Offset < 0f) continue;   // on the other side of the road: the other lane's
+                on.Pose(s, out _, out var t);
+                float his = (float)math.dot(person.Velocity, t);
+                float need = lat + 0.3f + wide - on.Offset;   // the lane shift at which the bodies would just touch
+                float most = half + 0.2f - wide - on.Offset;  // as far over as the road goes
+                float to = math.min(need + PassRoom, most);
+                if (to <= 0f) continue;                       // passes with room from its lane
+                bool over = on.Offset + to + wide > 0.1f && on.Link.Oneway == 0;
+                bool beside = clear < 0f, may = to >= need + PassRoomLeast && (beside || !over || MiddleFree(i, math.max(clear, 0f), his, obstacles));
+                if (may && clear < 45f) c.DodgeTo = math.max(c.DodgeTo, to);
+                else if (beside) c.DodgeTo = math.max(c.DodgeTo, c.Dodge);
+                if (beside || c.Dodge >= need + 0.8f * PassRoomLeast)
+                {
+                    if (clear < 20f) v0 = math.min(v0, math.max(his, 0f) + PassBy);
+                    continue;
+                }
+                if (clear < gap) { gap = math.max(clear, 0.1f); dv = c.V - math.max(his, 0f); }
+            }
+        }
+
+        /// <summary>A point's place on a lane's link: m along it and m left of its centre line; false past its ends or further than its road and shoulder from it.</summary>
+        static bool Along(LaneLink l, double2 p, out float s, out float lat)
+        {
+            var pts = l.Link.Points;
+            double best = double.PositiveInfinity; s = lat = 0f;
+            for (int k = 0; k + 1 < pts.Count; k++)
+            {
+                var ab = pts[k + 1] - pts[k]; double len2 = math.lengthsq(ab);
+                if (len2 < 1e-6) continue;
+                double f = math.dot(p - pts[k], ab) / len2;
+                if (f < 0 && k == 0 || f > 1 && k == pts.Count - 2) continue;
+                f = math.saturate(f);
+                double d = math.distancesq(p, pts[k] + ab * f);
+                if (d >= best) continue;
+                best = d; s = math.lerp(l.S[k], l.S[k + 1], (float)f); lat = (float)((ab.x * (p.y - pts[k].y) - ab.y * (p.x - pts[k].x)) / math.sqrt(len2));
+            }
+            float reach = (l.Link.Half > 0 ? l.Link.Half : 3f) + 2f;
+            return best < reach * reach;
+        }
+
+        /// <summary>Nobody comes the other way, stands there or overtakes for as long as passing somebody <paramref name="clear"/> m ahead takes.</summary>
+        bool MiddleFree(int i, float clear, float his, IReadOnlyList<TrafficObstacle> obstacles)
+        {
+            ref var c = ref Cars[i];
+            Pose(i, out var p, out var t, out _);
+            float mine = math.max(c.V, 5f), time = (clear + 15f) / math.max(mine - his, 3f), reach = time * mine + 10f;
+            bool In(double2 q, double2 v)
+            {
+                var d = q - p; double along = math.dot(d, t), across = math.dot(d, new double2(-t.y, t.x)), go = math.dot(v, t);
+                return along > -8 && along < reach + math.max(0, -go) * time && across > 0.8 && across < 8 && (go < 1 || along < 8);
+            }
+            for (int j = 0; j < Capacity; j++)
+            {
+                if (j == i || !Cars[j].Alive) continue;
+                Pose(j, out var q, out var tq, out _);
+                if (In(q, tq * Cars[j].V)) return false;
+            }
+            if (obstacles != null) foreach (var o in obstacles) if (In(o.Position, o.Velocity)) return false;
+            return true;
         }
 
         /// <summary>
@@ -613,6 +724,10 @@ namespace Rally.Traffic
             c.V = math.max(0f, c.V + c.A * dt);
             if (c.State == CarState.Parked) c.V = 0f;
             c.S += c.V * dt;
+            float over = math.clamp(c.DodgeTo - c.Dodge, -DodgeRate * dt, DodgeRate * dt) * math.saturate(c.V / 3f);
+            c.Dodge += over;
+            c.DodgeSlip += (math.clamp(over / math.max(dt * c.V, 1e-3f), -0.2f, 0.2f) - c.DodgeSlip) * math.saturate(6f * dt);
+            if (c.Dodge == 0f && math.abs(c.DodgeSlip) < 1e-3f) c.DodgeSlip = 0f;
             var l = Net.Lanes[c.Lane];
             if (c.HeldNode != 0 && c.HeldNode != l.Link.To && c.S > JunctionClear + VehicleSheet.All[c.Type].Length) ReleaseBox(i);
             if (c.S > l.Length)

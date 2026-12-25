@@ -37,6 +37,9 @@ namespace Rally.Roads
         Material looseMaterial;
         Mesh boardMesh, coneMesh;
         float time;
+        /// <summary>A shovel along +z, its grip at the origin (the crew's; destroyed with the site).</summary>
+        public Mesh Shovel { get { if (shovel == null) own.Add(shovel = RoadworksMesh.Shovel()); return shovel; } }
+        Mesh shovel;
         /// <summary>Set when the ground under it changed: the owner builds it again.</summary>
         public bool Stale;
         /// <summary>Boards and cones knocked over so far, and the speed (m/s) of the last knock (0: none since it was read).</summary>

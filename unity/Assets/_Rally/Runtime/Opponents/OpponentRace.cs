@@ -26,7 +26,7 @@ namespace Rally.Opponents
         public const float LearnerClearance = 2f;
         RaceCar[] seen;
         /// <summary>The S a finished car is seen at: behind everyone, so no car follows it.</summary>
-        const float Gone = -1e9f;
+        public const float Gone = -1e9f;
 
         public OpponentRace(StageRoute route, ulong seed, int n, Skill skill)
         {
@@ -40,7 +40,7 @@ namespace Rally.Opponents
                 Cars[i].Path.Skill = Roster.GripUse(skill, c.Pace);
                 Cars[i].Path.Margin = c.Aggression > 0.5f ? 0.3f : 0.5f;   // §3.2: an aggressive driver uses more of the road
             }
-            seen = new RaceCar[Cars.Length + 1];
+            seen = new RaceCar[Cars.Length + 1 + MaxPeople];
             Splits = new RaceSplits(Cars.Length + 1);
             Splits.Clear();
             FinishTime = new float[Cars.Length];
@@ -117,6 +117,14 @@ namespace Rally.Opponents
         }
 
         /// <summary>
+        /// The cyclists and walkers along the stage near the player (owner 2026-12-25), on the line like cars: followed and passed with the same rules. Filled by
+        /// the caller each frame; everybody keeps his place in the list (a pass under way knows whom it passes), S = <see cref="Gone"/> when he is away.
+        /// </summary>
+        public const int MaxPeople = 8;
+        public readonly RaceCar[] People = new RaceCar[MaxPeople];
+        public int PeopleCount;
+
+        /// <summary>
         /// One frame: each car sees the others and <paramref name="player"/> (when <paramref name="hasPlayer"/>), decides, then steps;
         /// <paramref name="physics"/>(i) says which model car i wants; <paramref name="frozen"/>: the countdown.
         /// </summary>
@@ -135,6 +143,7 @@ namespace Rally.Opponents
                 if (LearnerPlayer) { seen[count].HalfWidth += LearnerClearance; seen[count].HalfLength += LearnerClearance; }   // §5.7: 2 m clear of a learner
                 count++;
             }
+            if (hasPlayer) for (int k = 0; k < PeopleCount; k++) seen[count++] = People[k];
             var span = new ReadOnlySpan<RaceCar>(seen, 0, count);
             for (int i = 0; i < n; i++)
                 if (!frozen) RaceTraffic.Decide(Cars[i], span, i, Character(i).Aggression,

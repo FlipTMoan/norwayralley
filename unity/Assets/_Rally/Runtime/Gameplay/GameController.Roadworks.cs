@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Globalization;
+using Rally.Actors;
 using Rally.Core;
 using Rally.Geo;
 using Rally.Net;
@@ -33,7 +34,9 @@ namespace Rally.Gameplay
             public float StageS; public bool StageWith;
             public StageRoute StageOf;
             public bool[] Gone;
+            public readonly List<Worker> Crew = new List<Worker>(4);
         }
+        sealed class Worker { public RoadPerson Person; public PersonView View; public Transform Tool; }
         /// <summary>A site is taken up only when its place is this far from the car (a site never appears round a car, or right before it).</summary>
         const double WorksPutUpClear = 250;
 
@@ -197,6 +200,7 @@ namespace Rally.Gameplay
             var w = works[i];
             foreach (var k in w.SignKeys) signs?.RemoveTile(k);
             foreach (var k in w.LightKeys) trafficSignals?.RemoveTile(k);
+            SendHome(w);
             w.View?.Dispose();
             works.RemoveAt(i);
         }
@@ -223,6 +227,7 @@ namespace Rally.Gameplay
                 bool nearBudget = world.Scheduler.Budget < 1f, full = QualityLadder.IsOn(QualityFeature.FullTraffic);
                 var (all, small) = RoadworksView.Ranges(nearBudget, full);
                 bool crew = Sky != null && RoadworksRules.CrewAtWork(OsloTime.ToLocal(Sky.Utc));
+                float share = QualityLadder.AnimalShare(QualityLadder.Current), people = PeopleRules.DrawM(nearBudget, share);
                 WorksCars();
                 foreach (var w in works)
                 {
@@ -232,6 +237,10 @@ namespace Rally.Gameplay
                     if (w.View == null) continue;
                     bool shadows = QualitySettings.shadows != ShadowQuality.Disable && (nearBudget ? d < 80f : QualityLadder.IsOn(QualityFeature.LongShadows) || d < 120f);
                     w.View.Update(dt, d, all, small, shadows, crew, worksCars);
+                    if (car == null) continue;
+                    if (w.Crew.Count == 0) { if (crew && d < people + 80f && d > (flow.Phase == Phase.Racing ? people - 40f : 0f)) BringCrew(w, nearBudget || share < 1f, people); }
+                    else if (d > people + 200f || !crew && d > people) SendHome(w);   // nobody vanishes before the driver's eyes
+                    StepCrew(w, dt);
                     if (w.View.LastKnock <= 0f) continue;
                     if (audio != null) audio.Impact(math.min(3f, w.View.LastKnock * 0.15f), false);
                     RallyLog.Info(FormattableString.Invariant($"roadworks: a board or cone knocked over at {w.View.LastKnock * 3.6f:0} km/h ({w.View.Knocked} at this site)"));
@@ -239,6 +248,73 @@ namespace Rally.Gameplay
                 }
             }
             FrameProbe.Stop(".works", t0);
+        }
+
+        /// <summary>
+        /// The crew (GameController.People's figures, hit rule and all): two dig at the open strip, one points for the digger, one walks; on a short
+        /// site or a weak machine two. They stand in the closed lane and past it, never in the free one.
+        /// </summary>
+        void BringCrew(Works w, bool few, float draw)
+        {
+            var s = w.Site;
+            PersonView.Lite = few;
+            PersonView.SetDrawM(draw);
+            bool cold = OsloTime.ToLocal(Sky.Utc).Month is >= 11 or <= 3;
+            foreach (var c in RoadworksCrew.Places(s, few ? 2 : 4))
+            {
+                var person = new RoadPerson(new PersonPlan { Kind = PersonKind.Walker, SpeedFactor = 0.7f, Forward = true }, RoadworksCrew.Path(s, c), 0f, PersonFree) { Work = c.Work };
+                var view = PersonView.Create(person, PersonLook.Worker((uint)(s.Seed >> 8) + (uint)w.Crew.Count * 5u, cold), world.Root, PersonToWorld, world.HeightAtLevel, RallyLayers.Actors);
+                Transform tool = null;
+                if (c.Work == PersonWork.Dig)
+                {
+                    tool = new GameObject("Shovel").transform;
+                    tool.SetParent(view.Body, false);
+                    tool.gameObject.AddComponent<MeshFilter>().sharedMesh = w.View.Shovel;
+                    tool.gameObject.AddComponent<MeshRenderer>().sharedMaterial = TunnelMaterial();
+                }
+                w.Crew.Add(new Worker { Person = person, View = view, Tool = tool });
+            }
+            RallyLog.Info($"roadworks: a crew of {w.Crew.Count} at work");
+        }
+
+        readonly List<RoadUser> crewSees = new List<RoadUser>(1);
+
+        void StepCrew(Works w, float dt)
+        {
+            if (w.Crew.Count == 0) return;
+            crewSees.Clear();
+            ref var s = ref car.State;
+            crewSees.Add(new RoadUser { Position = worksCars[0].Position, Velocity = s.Vel, Forward = worksCars[0].Forward, HalfLength = worksCars[0].HalfLength, HalfWidth = worksCars[0].HalfWidth, Y = s.Pos.y, Player = true });
+            foreach (var c in w.Crew)
+            {
+                if (dt > 0f && c.Person.Step(dt, crewSees))
+                {
+                    OnPersonHit(c.Person);   // GameController.People.cs: +60 s, the car's knock; he rolls onto the verge and gets up
+                    Say("HIT A ROAD WORKER" + (flow.FreeDrive || learner ? "" : FormattableString.Invariant($"  +{GameFlow.PersonHitPenaltySeconds:0} s")), 4f);
+                }
+                if (c.Tool == null) continue;
+                bool digs = c.Person.OnFeet && c.Person.Speed < 0.05f && c.View.Shown;
+                if (c.Tool.gameObject.activeSelf != digs) c.Tool.gameObject.SetActive(digs);
+                if (!digs) continue;
+                var (grip, blade) = PersonPose.Shovel(c.Person.T);
+                c.Tool.localPosition = grip;
+                c.Tool.localRotation = Quaternion.LookRotation(blade - grip, Vector3.up);
+            }
+        }
+
+        void SendHome(Works w)
+        {
+            foreach (var c in w.Crew) if (c.View != null) Destroy(c.View.gameObject);
+            w.Crew.Clear();
+        }
+
+        /// <summary>A walker's or cyclist's way that would lead through a site: he is not out today.</summary>
+        bool PathInWorks(RoadPath path)
+        {
+            foreach (var w in works)
+                foreach (var p in path.P)
+                    if (w.Site.Project(p, out float s, out _) && s > w.Site.LineA - 5f && s < w.Site.LineB + 5f) return true;
+            return false;
         }
 
         /// <summary>The cars that may run into boards and cones: the player's and the race cars near it.</summary>

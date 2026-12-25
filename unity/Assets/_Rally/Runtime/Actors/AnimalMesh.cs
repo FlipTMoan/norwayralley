@@ -25,7 +25,7 @@ namespace Rally.Actors
             public Ring(float3 c, float r) { C = c; W = Top = Bot = r; Square = 1f; }
         }
 
-        public enum Part : byte { Body, Head, Leg, Hoof, Ear, EarInside, Tail, Horn, Eye }
+        public enum Part : byte { Body, Head, Leg, Hoof, Ear, EarInside, Tail, Horn, Eye, Mane, Pack, Tape }   // the last three: people (PersonMesh)
 
         /// <summary>What the painter sees of a vertex: rest position and normal, the part, 0..1 along its tube, −1 (underside / back) .. 1 (top / front) round it, the leg's number.</summary>
         public struct Spot { public float3 P, N; public Part Part; public float U, S; public int Leg; }

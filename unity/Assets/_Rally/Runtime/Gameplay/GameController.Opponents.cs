@@ -360,6 +360,7 @@ namespace Rally.Gameplay
             for (int i = 1; i < cars.Length; i++) if (math.abs(cars[i].S - myS) < math.abs(cars[near].S - myS)) near = i;
             var body = car.Spec.BodySize;
             var player = RaceCar.On(cars[near].Path, me.Pos.xz, myS, me.Speed, body.z, body.x);
+            SeePeople(cars[near].Path);   // GameController.People.cs: the AI drivers pass cyclists and pedestrians like slow cars
             race.LearnerPlayer = car.Learner != null;   // no blocking against a learner
             if (Time.timeScale > 0f)   // the help screen pauses the game: no step (CarSim must not see dt 0)
                 race.Step(math.min(0.05f, math.max(1e-4f, dt)), world, stage, player, true, i => oppPhysics[i], !racing && flow.Phase != Phase.Finished);   // the player's car's step (CarController); a retired player's rivals race on

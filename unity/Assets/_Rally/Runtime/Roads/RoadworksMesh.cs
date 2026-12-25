@@ -252,6 +252,15 @@ namespace Rally.Roads
             return b.ToMesh("Excavator stick");
         }
 
+        /// <summary>A round-point shovel 1.22 m long along +z from its grip.</summary>
+        public static Mesh Shovel()
+        {
+            var b = new Builder(); var f = Frame.Local; var wood = C(0.55f, 0.4f, 0.24f);
+            b.Tube(f.P(-0.06f, 0, 0), f.P(0.06f, 0, 0), 0.016f, 5, wood); b.Tube(f.P(0, 0, 0), f.P(0, 0, 0.95f), 0.016f, 5, wood);
+            b.Box(f.At(0, 0, 1.08f), 0.2f, 0.015f, 0.28f, Steel);
+            return b.ToMesh("Shovel");
+        }
+
         /// <summary>The warning trailer's frame; its two barrier boards are faces of the sign atlas (<see cref="PanelBoards"/>).</summary>
         static void PanelFrame(Builder b, Frame f, float w)
         {

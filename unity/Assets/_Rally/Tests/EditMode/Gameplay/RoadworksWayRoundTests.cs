@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using NUnit.Framework;
+using Rally.Actors;
 using Rally.Core;
 using Rally.Gameplay;
 using Rally.Opponents;
@@ -124,6 +125,52 @@ namespace Rally.Tests.Edit.Gameplay
             }
         }
         static double2 Origin() { var u = FloatingOrigin.ToUtm(float2.zero); return new double2(u.E, u.N); }
+
+        [Test]
+        public void TheCrewStandsInTheClosedLaneAndARunOverWorkerGetsUpClearOfTheRoad()
+        {
+            foreach (float length in new[] { 40f, 60f, 85f, 120f })
+                foreach (var way in new[] { new double2(1, 0), new double2(-1, 0) })
+                {
+                    var s = Site(length, way);
+                    var solids = s.Solids();
+                    var places = RoadworksCrew.Places(s, 4);
+                    Assert.GreaterOrEqual(places.Count, 2); Assert.LessOrEqual(places.Count, 4); Assert.AreEqual(2, RoadworksCrew.Places(s, 2).Count);
+                    foreach (var c in places)
+                    {
+                        var path = RoadworksCrew.Path(s, c);
+                        var person = new RoadPerson(new PersonPlan { Kind = PersonKind.Walker, SpeedFactor = 0.7f }, path) { Work = c.Work };
+                        for (int i = 0; i < 60 * 30; i++)
+                        {
+                            Assert.IsFalse(person.Step(1f / 30f, new List<RoadUser>()));
+                            Assert.IsTrue(s.Project(person.Pos, out float at, out float lat));
+                            Assert.Greater(lat - RoadPerson.HalfWidth, s.FreeEdge + RoadworksSite.LooseIn, $"{c.Work} at {at:0} m of {length}: out of the free lane");
+                            Assert.IsTrue(at > 0f && at < length, $"{c.Work} at {at:0.0}");
+                            foreach (var b in solids) Assert.IsFalse(math.abs(b.S - at) < b.HalfLength && math.abs(b.Lat - lat) < b.HalfWidth, $"{c.Work} at {at:0.0} stands in {b.Kind} ({length} m)");
+                        }
+                        // the player's car through the closed lane at 50 km/h: one hit, he lands past the road's edge and stands up again
+                        s.Project(person.Pos, out float s0, out float l0);
+                        var car = new RoadUser { Forward = s.Tangent(s0), Velocity = s.Tangent(s0) * 13.9, HalfLength = 2.2f, HalfWidth = 0.9f, Y = person.Level, Player = true };
+                        int hits = 0;
+                        for (int i = 0; i < 60 * 12; i++) { s.Project(person.Pos, out _, out float li); car.Position = s.At(s0 - 10f + i * 13.9f / 60f, hits == 0 ? li : l0); if (person.Step(1f / 60f, new List<RoadUser> { car })) hits++; }
+                        Assert.AreEqual(1, hits); Assert.AreEqual(PersonState.Stand, person.State);
+                        s.Project(person.Pos, out _, out float lies); Assert.Greater(lies, s.Half + s.Shoulder, "clear of the road");
+                    }
+                }
+        }
+
+        [Test]
+        public void DiggingBothHandsHoldTheShovel()
+        {
+            for (float t = 0f; t < 3.4f; t += 0.1f)
+            {
+                var p = PersonPose.Working(PersonWork.Dig, t, 0f);
+                var (grip, blade) = PersonPose.Shovel(t);
+                Assert.AreEqual(PersonPose.ShovelLength, math.distance(grip, blade), 1e-3f);
+                Assert.Greater(blade.y, -0.05f, $"the blade bites into the gravel, no more, at {t:0.0}"); Assert.Less(blade.y, 1.1f);
+                foreach (var a in new[] { p.Arm[0], p.Arm[1] }) Assert.IsTrue(math.all(math.isfinite(a)));
+            }
+        }
 
         [Test]
         public void TheTestLink()
