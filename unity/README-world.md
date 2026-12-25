@@ -223,9 +223,9 @@ section of `.claude/skills/check-road-surface-norms`).
   a point read from the tile holding it. Water for the bridge rule: the DTM's sea only.
 - Gone: `EaseOntoNodes`, `EaseOntoJunctions`, `FollowAtNodes`, regrade / dirty tiles / `Rebuild`, `known` / held ground,
   the roads' wait for the neighbours' DTMs. Tubes no longer follow the road: the road meets the tube at its portal height.
-- **Tubes over regions** (2026-12-09): before a region's network is built, `GameController` reads the answers of the regions its
-  tubes reach into (`Tunnels.MissingTubeRegions` / `AddTubeContext`, at most `Tunnels.ContextRegions` = 8 more) and passes their
-  tubes and the roads at their nodes as `tubeContext`, so both regions of a tube that crosses a border solve the same tube network.
+- **Tubes over regions** (2026-12-09, once for all of them since 2026-12-25): before a region's network is built, `Gameplay.NeighbourTubes` reads the answers of the regions its tubes reach into, those that
+  their tubes reach into and so on (at most `Tunnels.ContextRegions` = 8 more), and passes their tubes and the roads at their nodes as `tubeContext`, with what the regions agree on about the tubes
+  (`Roads.SharedTubes`, see "One floor across a region's border").
 - Known limits: untagged water crossings see only the sea; a tube network reaching more than 8 other regions, or a region whose
   answer failed, is solved from what was read (its loose ends are portals, and two regions may then disagree at the border);
   a tagged bridge sees only the roads under it that its region's answer holds; a node exactly on a region border is pinned on
@@ -622,6 +622,17 @@ Owner: "With regards to tunnels, make sure the inside is smooth an tubelike and 
 - **Decks, piers, signs:** a bridge deck over a tube is no thicker than there is room over its roof, and piers and abutments end on it (`BridgeMesh.RoofUnder`); a tunnel sign whose post would stand
   in the next tube's room is left out (`SignPlacement`).
 - **No shell deep in the rock:** the outside of a tube is built only near portals and where the rock over it is thinner than `TileWorld.ThinRock`.
+- **One floor across a region's border** (`Roads.SharedTubes`, `Gameplay.NeighbourTubes`; 2026-12-25): a tube network is worked out by every road region it passes, each for the pieces it draws. From its own
+  answer alone each got another floor: it knew other bridges, other roads over the tube and other NVDB lines. So a network (tubes joined, or within `Tunnels.ContextNear` = 30 m) that lies in more than one
+  region is **shared** when all its regions are known, and these are worked out once, for all of them: the registered profile, mouth and name (`TubeTags.Apply` over NVDB's lines together, `RoadGraphData.TaggedFrom`: `TubeRuns` is empty once `RoadStubs` has pruned an answer), the roads, railways
+  and paths over each tube, which are drawn open, and the portals the bridges hold (`StructureJoins`): **the region a portal lies in decides**, for the tube, the bridge's end and the road between.
+  A region uses this and not its own word, also about itself: that is why neither side nor the loading order shows. New input to `Tunnels.NetworkProfiles` must go through `SharedTubes` or the context.
+  Only roads near those tubes are looked at, and every loop yields after 4 ms (`Pause`); the log says "about shared tubes: … ms in … pieces, longest … ms".
+  `ShareFloors` follows a neighbour's floor only while that goes on steadily (`FloorGoesOn`): between two others a tube took the 4 m from one to the other in one step.
+  Limit: a network over more than 9 regions, or with a region whose answer failed, is not shared: each region is on its own there, as before.
+  Surveys: `-previewTubeNets FILE` (regions "I J") builds each region as the game does and writes the heights, width and shape of every tube piece it draws and 40 m each way of every portal, inside and outside; the same
+  height and shape must come from both sides of a border (`borders`), a mouth must meet its road, and `-previewTubeOrder SEED` shuffles the regions: nothing may change. A run that was stopped goes on where it was. `-previewTubeBorders FILE` compares chosen
+  crossings. Test: `TubeBorderTests`.
 - **Survey** `-previewInside [R]` (`Editor/PreviewInside.cs`, inside.txt): the camera stands in every tube every 20 m, both ways, sees 50 m and never past a portal, and each view is rendered as the
   tubes alone, tubes and roads, and everything. HOLE (a ray leaves the tubes' common room), WALL_IN (a tunnel face over a carriageway), ROAD_IN (a ribbon over its road), FOREIGN (anything else,
   by kind) must be 0; STEP is a wall or roof that jumps more than 8 cm in half a metre. The line's CAR part drives a car's box along both
@@ -639,10 +650,9 @@ Owner: "With regards to tunnels, make sure the inside is smooth an tubelike and 
 - **Underpasses** (2026-12-14, Nygård on the E18 at Gjerstad, owner: "the tunnel ... is laid too high and blocks the crossing road"): a road crossing
   over a tube without a shared node at its ends (`Bridges.UnderPasses` on the tube's line) keeps the tube's crown `Tunnels.UnderpassRoof` (0.6 m)
   under that road's ground there, reached at 8 % from it, portals included (the DTM bridges an underpass, so the ground at its portals is the
-  embankment); the approaches come down to the portals in the network fit. Limit: a crossing road that only the other region's answer holds is
-  not seen by a region whose part of the tube it does not cross.
+  embankment); the approaches come down to the portals in the network fit. A crossing road that only another region's answer holds counts too (`SharedTubes.Over`).
 - **NVDB wins** (2026-12-14, `Tunnels.NetworkProfiles` + `NvdbTubes`, audit tasks/plan_20261214_tunnels_audit.md): with NVDB 67 Tunnelløp
-  heights in the bundle (`RoadGraphData.TubeRuns`, `TubePortals` from NVDB 69; merged across regions in `AddTubeContext`), each tube sample
+  heights in the bundle (`RoadGraphData.TubeRuns`, `TubePortals` from NVDB 69; put together across regions in `SharedTubes`), each tube sample
   takes the run's height within 8 m / 30° (stacked tubes: the run nearest the previous sample's height); the rest of the floor is shifted by
   the interpolated difference; a vertex inside a run (> 15 m from a free run end, > 30 m from an NVDB 69 portal) is never a portal. Tube
   networks of only service / track ways ≥ 60 m with no NVDB run are left out (`Tunnels.DroppedTubes`: mines, private systems). Railways and
