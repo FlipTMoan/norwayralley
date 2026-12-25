@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using Rally.Geo;
 using Rally.Core;
@@ -123,6 +124,15 @@ namespace Rally.Roads
         public static Dictionary<long, (double[] st, double[] h, double[] depth)> NetworkProfiles(IEnumerable<RoadWay> ways, Func<long, bool> open, Func<Utm33, float> ground, double minY, HashSet<long> joints,
             IReadOnlyDictionary<long, List<(double s, double ground, double reach)>> over = null, NvdbTubes nvdb = null, Func<long, double> pin = null)
         {
+            Dictionary<long, (double[], double[], double[])> got = null;
+            for (var steps = NetworkProfilesSteps(ways, open, ground, minY, joints, over, nvdb, pin, () => false, r => got = r); steps.MoveNext();) { }
+            return got;
+        }
+
+        /// <summary><see cref="NetworkProfiles"/> in pieces: it yields where <paramref name="pause"/> says the frame has had enough (a city's tubes at once take tens of ms).</summary>
+        public static IEnumerator NetworkProfilesSteps(IEnumerable<RoadWay> ways, Func<long, bool> open, Func<Utm33, float> ground, double minY, HashSet<long> joints,
+            IReadOnlyDictionary<long, List<(double s, double ground, double reach)>> over, NvdbTubes nvdb, Func<long, double> pin, Func<bool> pause, Action<Dictionary<long, (double[] st, double[] h, double[] depth)>> done)
+        {
             var result = new Dictionary<long, (double[], double[], double[])>(LongKeys.Comparer);
             var tubes = new List<RoadWay>(); var seen = new HashSet<long>(LongKeys.Comparer);
             var use = new Dictionary<long, int>(LongKeys.Comparer);
@@ -132,7 +142,7 @@ namespace Rally.Roads
                 tubes.Add(w);
                 foreach (var p in w.Nodes) { long k = RoadGraph.NodeKey(p); use[k] = use.TryGetValue(k, out var c) ? c + 1 : 1; }
             }
-            if (tubes.Count == 0) return result;
+            if (tubes.Count == 0) { done(result); yield break; }
             var underpass = TubeTags.ShortNetworks(tubes);
             // Samples: vertices first (one per node key), then each segment's inner samples.
             var vertexOf = new Dictionary<long, int>(LongKeys.Comparer);
@@ -199,6 +209,7 @@ namespace Rally.Roads
                     prev = i;
                 }
                 wayParts.Add((w, idx, st));
+                if (pause()) yield return null;
             }
             int total = pos.Count;
             var verts = new List<int>(vertexOf.Values);
@@ -242,6 +253,7 @@ namespace Rally.Roads
                     change = math.max(change, math.abs(next - hv[v])); hv[v] = next;
                 }
                 if (change < 1e-9) break;
+                if (pause()) yield return null;
             }
             foreach (var kv in vertexOf) if (!isPortal[kv.Value]) joints.Add(kv.Key);
             // The straight lines between vertex heights, sample by sample.
@@ -261,6 +273,7 @@ namespace Rally.Roads
                 var src = new double[total];
                 for (int i = 0; i < total; i++) src[i] = isPortal[i] ? -portalY[i] : double.PositiveInfinity;
                 var c = Spread(adj, src, SubseaGrade);                     // −reach
+                if (pause()) yield return null;
                 for (int i = 0; i < total; i++)
                 {
                     if (isPortal[i]) { src[i] = double.PositiveInfinity; continue; }
@@ -271,6 +284,7 @@ namespace Rally.Roads
                 var e = Spread(adj, src, SubseaGrade);
                 for (int i = 0; i < total; i++) if (!isPortal[i]) h[i] = math.min(h[i], e[i]);
             }
+            if (pause()) yield return null;
             // F1 (owner 2026-12-14, "NVDB wins"): where NVDB 67 has the tube, its surveyed road height is the floor; between and beyond
             // the matched samples the model is shifted by the interpolated difference (portals held), so the floor joins it smoothly.
             if (NetworkTubes && nvdb != null && nvdb.Runs.Count > 0) ApplyNvdb(nvdb, wayParts, pos, isPortal, portalY, ground, h, adj);
@@ -304,9 +318,15 @@ namespace Rally.Roads
                     for (int i = 0; i < total; i++) if (e[i] < h[i]) { h[i] = math.max(minY, e[i]); if (isPortal[i]) portalY[i] = h[i]; }
                 }
             }
-            if (NetworkTubes && LevelSplits) KeepApart(wayParts, pos, adj, isPortal, portalY, ground, h);
-            h = VerticalCurves(adj, isPortal, h);
-            if (NetworkTubes && LevelSplits) ShareFloors(wayParts, pos, adj, isPortal, h);
+            void Tell(string at) { if (Trace != null) foreach (var (w, idx, st) in wayParts) Trace(at + " " + w.Id + " " + string.Join(" ", idx.ConvertAll(k => h[k].ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) + (isPortal[k] ? "P" : "")))); }
+            Tell("line");
+            if (NetworkTubes && LevelSplits) for (var steps = KeepApart(wayParts, pos, adj, isPortal, portalY, ground, h, pause); steps.MoveNext();) yield return null;
+            // Round the kinks (VerticalCurves).
+            var spare = new double[total];
+            for (int sweep = 0; sweep < CurveSweeps; sweep++) { VerticalCurves(adj, isPortal, h, spare); (h, spare) = (spare, h); if (pause()) yield return null; }
+            Tell("apart");
+            if (NetworkTubes && LevelSplits) for (var steps = ShareFloors(wayParts, pos, adj, isPortal, h, pause); steps.MoveNext();) yield return null;
+            Tell("share");
             // Distance along the tubes to the nearest portal (Dijkstra from every portal).
             var zero = new double[total];
             for (int i = 0; i < total; i++) zero[i] = isPortal[i] ? 0 : double.PositiveInfinity;
@@ -317,7 +337,7 @@ namespace Rally.Roads
                 for (int i = 0; i < idx.Count; i++) { hy[i] = h[idx[i]]; dy[i] = depth[idx[i]]; }
                 result[way.Id] = (st.ToArray(), hy, dy);
             }
-            return result;
+            done(result);
         }
 
         /// <summary>A tube sample takes an NVDB 67 run's height when the run passes within this distance (m) …</summary>
@@ -398,6 +418,8 @@ namespace Rally.Roads
 
         /// <summary>A/B switch for previews and tests: false lets each tube at a split climb or dive from the shared node on and leaves tubes that cross where they are (before 2026-12-24).</summary>
         public static bool LevelSplits = true;
+        /// <summary>Told what the floor rules decide, way by way (<c>-previewTubeBorders</c>, to compare two regions); null in the game.</summary>
+        public static Action<string> Trace;
         /// <summary>The grade (m per metre) at which a tube comes back from a split's common floor to its own.</summary>
         public const double SplitGrade = 0.03;
 
@@ -414,7 +436,7 @@ namespace Rally.Roads
         /// still missing (a portal near by: Vålerenga's ramps, 59.90167, 10.78250) the upper one rises, as far as that grade and the ground over it allow. Before
         /// 2026-12-24 they kept what the straight lines between their portals gave (1–3 m at Vestbanen in Oslo) and ran through each other's rooms.
         /// </summary>
-        static void KeepApart(List<(RoadWay way, List<int> idx, List<double> st)> wayParts, List<double2> pos, List<List<(int to, double len)>> adj, List<bool> isPortal, List<double> portalY, Func<Utm33, float> ground, double[] h)
+        static IEnumerator KeepApart(List<(RoadWay way, List<int> idx, List<double> st)> wayParts, List<double2> pos, List<List<(int to, double len)>> adj, List<bool> isPortal, List<double> portalY, Func<Utm33, float> ground, double[] h, Func<bool> pause)
         {
             const double cell = 40;
             var grid = new Dictionary<int2, List<int2>>(); int parts = wayParts.Count;
@@ -428,6 +450,8 @@ namespace Rally.Roads
             var crossings = new List<(int low, int lowAt, int high, int highAt)>();
             int Layer(RoadWay w) => w.Tags.TryGetValue("layer", out var v) && int.TryParse(v, out var n) ? n : -1;
             foreach (var kv in grid)
+            {
+                if (pause()) yield return null;
                 foreach (var a in kv.Value)
                     for (int dx = -1; dx <= 1; dx++)
                         for (int dy = -1; dy <= 1; dy++)
@@ -449,7 +473,9 @@ namespace Rally.Roads
                                 crossings.Add(aLow ? (a.x, a.y, b.x, b.y) : (b.x, b.y, a.x, a.y));
                             }
                         }
-            if (crossings.Count == 0) return;
+            }
+            if (Trace != null) foreach (var (low, lowAt, high, highAt) in crossings) Trace(FormattableString.Invariant($"cross low {wayParts[low].way.Id} {h[wayParts[low].idx[lowAt]]:0.00} high {wayParts[high].way.Id} {h[wayParts[high].idx[highAt]]:0.00} at {pos[wayParts[low].idx[lowAt]].x:0} {pos[wayParts[low].idx[lowAt]].y:0}"));
+            if (crossings.Count == 0) yield break;
             crossings.Sort((x, y) => { var p = pos[wayParts[x.low].idx[x.lowAt]]; var q = pos[wayParts[y.low].idx[y.lowAt]]; int c = p.x.CompareTo(q.x); return c != 0 ? c : p.y.CompareTo(q.y); });
             var reach = new double[h.Length];
             for (int i = 0; i < reach.Length; i++) reach[i] = isPortal[i] ? -portalY[i] : double.PositiveInfinity;
@@ -480,6 +506,7 @@ namespace Rally.Roads
                 var cap = new double[h.Length]; for (int i = 0; i < cap.Length; i++) cap[i] = double.PositiveInfinity;
                 foreach (var (low, lowAt, high, highAt) in crossings)
                 {
+                    if (pause()) yield return null;
                     var tl = TubeOf(wayParts[low].way); var th = TubeOf(wayParts[high].way);
                     double room = tl.crown + RoadConstants.TunnelWallThick + UnderpassRoof, beside = tl.wall + th.wall + RoadConstants.TunnelWallThick;
                     foreach (var (k, y) in raise ? Beside(high, highAt, low, beside) : Beside(low, lowAt, high, beside))
@@ -498,6 +525,9 @@ namespace Rally.Roads
         /// <summary><see cref="VerticalCurves"/> rounds the bottom of a dip up by about this much (m).</summary>
         const double SagRound = 1.4;
 
+        /// <summary>A floor followed by <see cref="ShareFloors"/> climbs or falls at most this much (m per m) from one sample to the next: more is another road's.</summary>
+        const double FloorGoesOn = 0.12;
+
         /// <summary>
         /// Where two tubes part (or meet) underground their carriageways lie side by side in one open room until there is a wall's width between them
         /// (<see cref="TubeWalls.NoseGap"/>): so far they have one floor, the more important road's (the class, then the longer way, then the lower id), and
@@ -505,7 +535,7 @@ namespace Rally.Roads
         /// metres-high ledge along the lanes (Operatunnelen's ramps at Vestbanen, 2.7 m apart with the lanes side by side). Way by way, the important first; the
         /// stretch side by side begins at a joint with the other road, over as many ways as it takes: tubes that only cross are left alone.
         /// </summary>
-        static void ShareFloors(List<(RoadWay way, List<int> idx, List<double> st)> wayParts, List<double2> pos, List<List<(int to, double len)>> adj, List<bool> isPortal, double[] h)
+        static IEnumerator ShareFloors(List<(RoadWay way, List<int> idx, List<double> st)> wayParts, List<double2> pos, List<List<(int to, double len)>> adj, List<bool> isPortal, double[] h, Func<bool> pause)
         {
             const double cell = 25;
             var order = new List<int>(); for (int w = 0; w < wayParts.Count; w++) order.Add(w);
@@ -527,6 +557,7 @@ namespace Rally.Roads
                 // Of the most important ones left first one that joins a road that is done: what it moves is passed on to the ways behind it, not stopped at them.
                 int next = 0; for (int i = 0; i < order.Count && Rank(order[i]) == Rank(order[0]); i++) if (wayParts[order[i]].idx.Exists(k => state[k] != 0)) { next = i; break; }
                 int w = order[next]; order.RemoveAt(next);
+                Trace?.Invoke($"take {wayParts[w].way.Id}");
                 var idx = wayParts[w].idx; double half = TubeOf(wayParts[w].way).half;
                 double Beside(int k)   // the more important road's floor beside sample k, NaN where there is room for a wall
                 {
@@ -552,16 +583,23 @@ namespace Rally.Roads
                 {
                     if (state[idx[e]] == 0) continue;   // a joint with a road that is done
                     for (int step = -1; step <= 1; step += 2)
+                    {
+                        double floor = h[idx[e]];   // the floor it follows, from the joint on
                         for (int k = e + step; k >= 0 && k < idx.Count && state[idx[k]] == 0 && !isPortal[idx[k]]; k += step)
                         {
                             double y = Beside(k);
-                            if (double.IsNaN(y)) break;
+                            // The road beside it is another one all at once, on another floor (a tube between two others): not that one's too. Following it made a 4 m step in the middle of
+                            // a tube (Operatunnelen, 59.90335, 10.75863; 2026-12-24).
+                            if (double.IsNaN(y) || math.abs(y - floor) > FloorGoesOn * math.abs(st[k] - st[k - step]) + 0.1) break;
+                            floor = y;
                             // A portal stays, and another joint that is done; no more than 6 % is added to the road from either.
                             double o = y - h[idx[k]], free = toPortal[idx[k]];
                             foreach (int f in fixedAt) if (f != e) free = math.min(free, math.abs(st[f] - st[k]));
                             o = math.sign(o) * math.min(math.abs(o), 2 * SplitGrade * free);
+                            Trace?.Invoke(FormattableString.Invariant($"shift {wayParts[w].way.Id} {k} beside {y:0.00} by {o:0.00} free {free:0}"));
                             off[idx[k]] = o; h[idx[k]] += o; state[idx[k]] = 2; changed.Enqueue(idx[k]); began.Add(e);
                         }
+                    }
                 }
                 // From there back to its own floor, over the ways that go on from it, and never at a portal.
                 var add = new Dictionary<int, double>(); var holds = new Dictionary<int, double>();   // (on this way: as far as the next joint that is done allows)
@@ -585,6 +623,7 @@ namespace Rally.Roads
                     if (!done.TryGetValue(c, out var l)) done[c] = l = new List<(int, int, double)>();
                     l.Add((idx[i], idx[i + 1], half));
                 }
+                if (pause()) yield return null;
             }
         }
 
@@ -651,26 +690,19 @@ namespace Rally.Roads
         /// Round the floor's kinks into vertical curves (2026-12-10, a portal survey: every portal had a V just inside it, Lærdalstunnelen
         /// 8 % down for 25 m and 8 % up again, Vallaviktunnelen 1 m deep 12 m in: the cover rule above wants <see cref="TubeCover"/> of rock
         /// over the crown, which a portal's thin rock never has, and the 8 % cones meet in kinks that throw a car at the speed limit).
-        /// Weighted-mean sweeps along the tube graph (weights 1 / length) with the portals held: a straight line between vertices and the
+        /// Weighted-mean sweeps (this is one, <see cref="CurveSweeps"/> of them) along the tube graph (weights 1 / length) with the portals held: a straight line between vertices and the
         /// harmonic joints are left as they are, only the kinks of the dives are rounded, so the floor leaves a portal on the line the
         /// road arrives on and dips under a fjord or a street in curves.
         /// </summary>
-        static double[] VerticalCurves(List<List<(int to, double len)>> adj, List<bool> isPortal, double[] h)
+        static void VerticalCurves(List<List<(int to, double len)>> adj, List<bool> isPortal, double[] h, double[] next)
         {
-            int n = h.Length;
-            var cur = (double[])h.Clone(); var next = new double[n];
-            for (int sweep = 0; sweep < CurveSweeps; sweep++)
+            for (int i = 0; i < h.Length; i++)
             {
-                for (int i = 0; i < n; i++)
-                {
-                    if (isPortal[i] || adj[i].Count == 0) { next[i] = cur[i]; continue; }
-                    double sw = 0, sh = 0;
-                    foreach (var (to, len) in adj[i]) { double w = 1 / math.max(len, 0.5); sw += w; sh += w * cur[to]; }
-                    next[i] = 0.5 * cur[i] + 0.5 * sh / sw;
-                }
-                (cur, next) = (next, cur);
+                if (isPortal[i] || adj[i].Count == 0) { next[i] = h[i]; continue; }
+                double sw = 0, sh = 0;
+                foreach (var (to, len) in adj[i]) { double w = 1 / math.max(len, 0.5); sw += w; sh += w * h[to]; }
+                next[i] = 0.5 * h[i] + 0.5 * sh / sw;
             }
-            return cur;
         }
 
         /// <summary>min over sources j of (src_j + grade × d(j, x)) for every sample x, d the distance along the graph (Dijkstra).</summary>
@@ -710,62 +742,19 @@ namespace Rally.Roads
             }
             return d;
         }
-            /// <summary>At most this many other regions are read for the tubes a region's tubes go on into (<see cref="MissingTubeRegions"/>).</summary>
+        /// <summary>At most this many other regions are read for the tubes a region's tubes go on into (Gameplay.NeighbourTubes).</summary>
         public const int ContextRegions = 8;
 
-        /// <summary>
-        /// The regions (other than those in <paramref name="have"/>) holding a node of a tube of <paramref name="data"/> (a region's
-        /// answer) or of <paramref name="context"/>: a tube that goes on into another region may meet more tubes there, and its floor
-        /// (<see cref="NetworkProfiles"/>) is the same whichever region works it out only when both see the whole tube network.
-        /// </summary>
-        public static List<RegionKey> MissingTubeRegions(RoadGraphData data, IReadOnlyList<RoadWay> context, HashSet<RegionKey> have)
-        {
-            var list = new List<RegionKey>();
-            void Scan(RoadWay w)
-            {
-                if (w?.Nodes == null || KindOf(w.Tags) != TunnelKind.Tube) return;
-                foreach (var p in w.Nodes) { var k = RegionKey.Of(new double2(p.E, p.N)); if (!have.Contains(k) && !list.Contains(k)) list.Add(k); }
-            }
-            if (data?.Ways != null) foreach (var w in data.Ways) Scan(w);
-            if (context != null) foreach (var w in context) Scan(w);
-            list.Sort();
-            return list;
-        }
+        /// <summary>A tube this near (m) another one can move its floor: they cross, or one runs beside the other's crossing.</summary>
+        public const double ContextNear = 30;
 
-        /// <summary>
-        /// From another region's answer <paramref name="other"/>: the tube ways connected (through shared nodes) to the tubes of
-        /// <paramref name="data"/> and <paramref name="context"/>, and every road meeting one of their nodes (portals), into <paramref name="context"/>.
-        /// </summary>
-        public static void AddTubeContext(RoadGraphData other, RoadGraphData data, List<RoadWay> context)
+        /// <summary>The distance between two segments in plan.</summary>
+        public static double Apart(double2 a, double2 b, double2 p, double2 q)
         {
-            if (other?.Ways == null) return;
-            var nodes = new HashSet<long>(LongKeys.Comparer); var have = new HashSet<long>(LongKeys.Comparer);
-            void Take(RoadWay w) { have.Add(w.Id); if (KindOf(w.Tags) == TunnelKind.Tube) foreach (var p in w.Nodes) nodes.Add(RoadGraph.NodeKey(p)); }
-            if (data?.Ways != null) foreach (var w in data.Ways) if (w?.Nodes != null) Take(w);
-            foreach (var w in context) Take(w);
-            bool Touches(RoadWay w) { foreach (var p in w.Nodes) if (nodes.Contains(RoadGraph.NodeKey(p))) return true; return false; }
-            for (bool grew = true; grew;)
-            {
-                grew = false;
-                foreach (var w in other.Ways)
-                    if (w?.Nodes != null && w.Nodes.Count >= 2 && !have.Contains(w.Id) && KindOf(w.Tags) == TunnelKind.Tube && Touches(w)) { context.Add(w); Take(w); grew = true; }
-            }
-            foreach (var w in other.Ways)
-                if (w?.Nodes != null && w.Nodes.Count >= 2 && !have.Contains(w.Id) && Touches(w)) { context.Add(w); have.Add(w.Id); }
-            // The other region's NVDB tube runs and portals too (the same floor whichever region works the network out); by id, sorted.
-            if (data != null && other.TubeRuns != null && other.TubeRuns.Count > 0)
-            {
-                var ids = new HashSet<(long, double, double)>();
-                foreach (var r in data.TubeRuns) ids.Add((r.Id, r.Points[0].x, r.Points[0].y));
-                foreach (var r in other.TubeRuns) if (ids.Add((r.Id, r.Points[0].x, r.Points[0].y))) data.TubeRuns.Add(r);
-                data.TubeRuns.Sort((a, b) => a.Id != b.Id ? a.Id.CompareTo(b.Id) : a.Points[0].x.CompareTo(b.Points[0].x));
-                var have69 = new HashSet<(double, double)>();
-                foreach (var p in data.TubePortals) have69.Add((p.E, p.N));
-                foreach (var p in other.TubePortals) if (have69.Add((p.E, p.N))) data.TubePortals.Add(p);
-                var haveMid = new HashSet<(double, double)>();
-                foreach (var p in data.TubePortalMids) haveMid.Add((p.x, p.y));
-                foreach (var p in other.TubePortalMids) if (haveMid.Add((p.x, p.y))) data.TubePortalMids.Add(p);
-            }
+            double Cross(double2 u, double2 v) => u.x * v.y - u.y * v.x;
+            if (Cross(b - a, p - a) * Cross(b - a, q - a) < 0 && Cross(q - p, a - p) * Cross(q - p, b - p) < 0) return 0;
+            double To(double2 x, double2 s, double2 e) { var d = e - s; return math.distance(x, s + d * math.saturate(math.dot(x - s, d) / math.max(1e-9, math.lengthsq(d)))); }
+            return math.min(math.min(To(a, p, q), To(b, p, q)), math.min(To(p, a, b), To(q, a, b)));
         }
     }
 }

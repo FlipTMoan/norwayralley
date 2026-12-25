@@ -129,6 +129,13 @@ namespace Rally.Roads
         public static List<(long dup, long of)> DuplicateWays(List<RoadWay> ways)
         {
             var result = new List<(long, long)>();
+            for (var steps = DuplicateWaysSteps(ways, () => false, result); steps.MoveNext();) { }
+            return result;
+        }
+
+        /// <summary><see cref="DuplicateWays"/> in pieces: it yields where <paramref name="pause"/> says so (a town region at once took 100–480 ms).</summary>
+        static IEnumerator DuplicateWaysSteps(List<RoadWay> ways, Func<bool> pause, List<(long, long)> result)
+        {
             const double cell = 25;
             var grid = new Dictionary<(int, int), List<(RoadWay w, int i)>>();
             var len = new Dictionary<long, double>(LongKeys.Comparer);
@@ -150,9 +157,11 @@ namespace Rally.Roads
                         }
                 }
                 len[w.Id] = l;
+                if (pause()) yield return null;
             }
             foreach (var w in ways)
             {
+                if (pause()) yield return null;
                 if (!Eligible(w) || len[w.Id] <= DuplicateMinRun || IsBusWay(w)) continue;
                 var pts = new List<double2>(w.Nodes.Count); foreach (var p in w.Nodes) pts.Add(new double2(p.E, p.N));
                 var samples = ProfileGrader.ResampleEven(pts, DuplicateStep);
@@ -198,7 +207,6 @@ namespace Rally.Roads
                     if ((sw == 0 || (endHit.TryGetValue(kv.Key, out var eh) ? eh : 0) == 3)   // a one-way with an end off the band diverges / merges
                         && kv.Value > DuplicateShare * samples.Count && kv.Value * len[w.Id] / samples.Count > DuplicateMinRun) { result.Add((w.Id, kv.Key)); break; }
             }
-            return result;
         }
 
         /// <summary>
@@ -399,9 +407,12 @@ namespace Rally.Roads
         /// Build the region's network in steps of at most <paramref name="stepMs"/> (and within the frame's streaming budget).
         /// <paramref name="data"/>: the region's answer (every way that intersects it, whole); <paramref name="ground"/>: the natural
         /// ground anywhere the region's pieces, their border windows and its tubes reach; <paramref name="wet"/> (optional): the
-        /// water for bridges found from the map.
+        /// water for bridges found from the map. <paramref name="tubeContext"/>: the tubes its tubes go on into in other regions, and the roads at their
+        /// nodes; <paramref name="shared"/>: what the regions agree on about them. <paramref name="pinsOnly"/>: only this region's word on the shared
+        /// portals that lie in it goes into <paramref name="shared"/>, no network.
         /// </summary>
-        public static IEnumerator BuildSteps(RegionKey key, RoadGraphData data, Func<Utm33, float> ground, Func<double2, bool> wet, Action<RoadNetwork> done, double stepMs = 4, IReadOnlyList<RoadWay> tubeContext = null)
+        public static IEnumerator BuildSteps(RegionKey key, RoadGraphData data, Func<Utm33, float> ground, Func<double2, bool> wet, Action<RoadNetwork> done, double stepMs = 4, IReadOnlyList<RoadWay> tubeContext = null,
+            SharedTubes shared = null, bool pinsOnly = false)
         {
             var net = new RoadNetwork(key);
             var sw = Stopwatch.StartNew();
@@ -425,17 +436,22 @@ namespace Rally.Roads
             var drivable = new List<RoadWay>();
             // NVDB 67 / 69 (the bundle): tube floors and portals where NVDB has the tube (Tunnels.NetworkProfiles, F1 / F2); mines and
             // private service tunnel systems are left out (Tunnels.DroppedTubes, owner 2026-12-14).
-            var nvdbTubes = data?.TubeRuns != null && data.TubeRuns.Count > 0 || data?.TubePortalMids != null && data.TubePortalMids.Count > 0
+            var nvdbTubes = shared != null ? shared.Nvdb : data?.TubeRuns != null && data.TubeRuns.Count > 0 || data?.TubePortalMids != null && data.TubePortalMids.Count > 0
                 ? new NvdbTubes(data.TubeRuns, data.TubePortals, data.TubePortalMids) : null;
             net.NvdbPortals = nvdbTubes?.PortalHeights;
             var droppedTubes = Tunnels.DroppedTubes(tubeContext != null ? System.Linq.Enumerable.Concat(ways, tubeContext) : ways, nvdbTubes);
             if (droppedTubes.Count > 0) RallyLog.Info($"roads: region {key} leaves out {droppedTubes.Count} service / track tube ways (mines, private tunnel systems)");
-            foreach (var (dup, of) in DuplicateWays(ways))
+            var twice = new List<(long dup, long of)>();
+            for (var steps = DuplicateWaysSteps(ways, Over, twice); steps.MoveNext();) { Mark(); yield return null; sw.Restart(); }
+            foreach (var (dup, of) in twice)
             {
                 droppedTubes.Add(dup);
                 RallyLog.Info($"roads: way {dup} lies on way {of} (mapped twice in OSM): drawn once");
             }
-            var openUnder = OpenUnderpasses(ways, droppedTubes, data?.Rails, data?.Paths, ground);
+            var known = droppedTubes; if (shared != null) { known = new HashSet<long>(droppedTubes, LongKeys.Comparer); known.UnionWith(shared.Ways); }
+            var openUnder = OpenUnderpasses(ways, known, data?.Rails, data?.Paths, ground);
+            if (shared != null) openUnder.UnionWith(shared.Opened);
+            if (Over()) { Mark(); yield return null; sw.Restart(); }
             if (openUnder.Count > 0) RallyLog.Info($"roads: region {key} draws {openUnder.Count} underpass ways under a railway or path open (no room for a tube without a trench)");
             foreach (var way in ways)
             {
@@ -452,10 +468,10 @@ namespace Rally.Roads
             net.NodeCount = nodeCount;
             if (Over()) { Mark(); yield return null; sw.Restart(); }
             net.PublicJunctions = new HashSet<long>(LongKeys.Comparer);
-            for (var pj = RoadGraph.PublicJunctionsSteps(ways, net.PublicJunctions, Over); pj.MoveNext();) { Mark(); yield return null; sw.Restart(); }
+            if (!pinsOnly) for (var pj = RoadGraph.PublicJunctionsSteps(ways, net.PublicJunctions, Over); pj.MoveNext();) { Mark(); yield return null; sw.Restart(); }
             if (Over()) { Mark(); yield return null; sw.Restart(); }
             var rings = new Dictionary<long, (double2 c, double r)>(LongKeys.Comparer);
-            for (var rs = RoadGraph.FindRingsSteps(ways, wayEnds, rings, Over); rs.MoveNext();) { Mark(); yield return null; sw.Restart(); }
+            if (!pinsOnly) for (var rs = RoadGraph.FindRingsSteps(ways, wayEnds, rings, Over); rs.MoveNext();) { Mark(); yield return null; sw.Restart(); }
             if (Over()) { Mark(); yield return null; sw.Restart(); }
             var portalNodes = new HashSet<long>(LongKeys.Comparer);
             foreach (var way in drivable)
@@ -477,7 +493,7 @@ namespace Rally.Roads
                 foreach (var w in tubeContext)
                 {
                     if (w?.Nodes == null || w.Nodes.Count < 2 || ProfileGrader.LaneSpecFor(w.Tags) == null || droppedTubes.Contains(w.Id)) continue;
-                    if (Tunnels.KindOf(w.Tags) == TunnelKind.Tube) { tubeWays.Add(w); continue; }
+                    if (Tunnels.KindOf(w.Tags) == TunnelKind.Tube && !openUnder.Contains(w.Id)) { tubeWays.Add(w); continue; }
                     foreach (var p in w.Nodes) { long k = RoadGraph.NodeKey(p); ctxOther[k] = ctxOther.TryGetValue(k, out var c) ? c + 1 : 1; }
                 }
             // A node is open to the outside when a way that is no tube passes it (region ways: all ways there minus the tube ways).
@@ -493,13 +509,7 @@ namespace Rally.Roads
                 {
                     var way = drivable[wi];
                     if (Tunnels.KindOf(way.Tags) == TunnelKind.Tube || Bridges.IsBridgeTag(way.Tags)) continue;
-                    for (int i = 0; i + 1 < way.Nodes.Count; i++)
-                        for (int gx = (int)math.floor(math.min(way.Nodes[i].E, way.Nodes[i + 1].E) / UnderCell); gx <= (int)math.floor(math.max(way.Nodes[i].E, way.Nodes[i + 1].E) / UnderCell); gx++)
-                            for (int gy = (int)math.floor(math.min(way.Nodes[i].N, way.Nodes[i + 1].N) / UnderCell); gy <= (int)math.floor(math.max(way.Nodes[i].N, way.Nodes[i + 1].N) / UnderCell); gy++)
-                            {
-                                if (!underGrid.TryGetValue((gx, gy), out var l)) underGrid[(gx, gy)] = l = new List<(RoadWay, int)>(4);
-                                l.Add((way, i));
-                            }
+                    IntoGrid(underGrid, way);
                     if ((wi & 255) == 255 && Over()) { Mark(); yield return null; sw.Restart(); }
                 }
             var rawProfiles = new Dictionary<long, (double[] st, double[] h)>(LongKeys.Comparer);
@@ -517,28 +527,22 @@ namespace Rally.Roads
             Dictionary<long, List<(double s, double ground, double reach)>> overTubes = null;
             foreach (var tw in tubeWays)
             {
-                var line = new List<double2>(tw.Nodes.Count);
-                foreach (var p in tw.Nodes) line.Add(new double2(p.E, p.N));
-                var l = UnderPasses(tw, line);
-                // Railways and paths over an underpass too (RC7): they are not in the road network.
-                var above = LinesAcross(tw, data?.Rails, data?.Paths);
-                if (above.Count > 0)
-                {
-                    var rawSt = new double[line.Count];
-                    for (int i = 1; i < line.Count; i++) rawSt[i] = rawSt[i - 1] + math.distance(line[i], line[i - 1]);
-                    var extra = Bridges.UnderPasses(line, rawSt, new HashSet<long> { RoadGraph.NodeKey(tw.Nodes[0]), RoadGraph.NodeKey(tw.Nodes[tw.Nodes.Count - 1]) }, above, ground);
-                    if (extra.Count > 0) { l ??= new List<(double, double, double)>(); l.AddRange(extra); }
-                }
+                List<(double, double, double)> l;
+                if (shared == null || !shared.Ways.Contains(tw.Id)) l = RoadsOver(tw, underGrid, data?.Rails, data?.Paths, ground); else shared.Over.TryGetValue(tw.Id, out l);
                 if (l != null && l.Count > 0) (overTubes ??= new Dictionary<long, List<(double, double, double)>>(LongKeys.Comparer))[tw.Id] = l;
+                if (Over()) { Mark(); yield return null; sw.Restart(); }
             }
             // Structure joins (owner 2026-12-18, Hardangerbrua): a deck that runs into a tunnel mouth, directly or over a short connector,
             // meets the portal at one height (StructureJoins); the tube's portal, the deck's end and the connector all take it.
             // The tubes as their own rules grade them first: a joint is decided only where that portal and the deck's end are far apart.
-            var tubeProfiles = Tunnels.NetworkProfiles(tubeWays, Open, ground, RoadGraph.MinGradeGround, tubeJoints, overTubes, nvdbTubes);
+            var byTube = StructureJoinsOn && deckEnds.Count > 0 && tubeWays.Count > 0 ? DecksByTubes(ways, tubeContext) : new HashSet<RoadWay>();
+            Dictionary<long, (double[] st, double[] h, double[] depth)> tubeProfiles = null;
+            if (byTube.Count > 0)
+                for (var steps = Tunnels.NetworkProfilesSteps(tubeWays, Open, ground, RoadGraph.MinGradeGround, tubeJoints, overTubes, nvdbTubes, null, Over, r => tubeProfiles = r); steps.MoveNext();) { Mark(); yield return null; sw.Restart(); }
             var portalY = new Dictionary<long, double>(LongKeys.Comparer);
             foreach (var tw in tubeWays)
             {
-                if (!tubeProfiles.TryGetValue(tw.Id, out var tp) || tp.h.Length == 0) continue;
+                if (tubeProfiles == null || !tubeProfiles.TryGetValue(tw.Id, out var tp) || tp.h.Length == 0) continue;
                 long k0 = RoadGraph.NodeKey(tw.Nodes[0]), k1 = RoadGraph.NodeKey(tw.Nodes[tw.Nodes.Count - 1]);
                 if (!tubeJoints.Contains(k0)) portalY[k0] = tp.h[0];
                 if (!tubeJoints.Contains(k1)) portalY[k1] = tp.h[tp.h.Length - 1];
@@ -720,29 +724,56 @@ namespace Rally.Roads
             // Structure joins, judged on the heights the old rules give: the tube's portal unpinned (above) and the deck's end as graded (an
             // overpass's deck ends stand on its headroom ramps, not on the ground: Brynstunnelen, Oslo 2026-12-18, pinned from the ground
             // its deck ends dropped 2 m and the deck's last metres fell 23–29 %).
-            if (StructureJoinsOn && deckEnds.Count > 0 && portalY.Count > 0)
+            var pins = new Dictionary<long, double>(LongKeys.Comparer);
+            if (byTube.Count > 0 && portalY.Count > 0)
             {
+                var joinEnds = new List<long>();   // the ends of the decks by a tube's mouth
+                foreach (var kv in deckEnds) if (kv.Value.Exists(byTube.Contains)) joinEnds.Add(kv.Key);
                 var deckEndY = new Dictionary<long, double>(LongKeys.Comparer);
-                foreach (var kv in deckEnds)
-                    foreach (var dw in kv.Value)
+                foreach (long de in joinEnds)
+                {
+                    foreach (var dw in deckEnds[de])
                     {
-                        if (deckEndY.ContainsKey(kv.Key)) break;
+                        if (deckEndY.ContainsKey(de)) break;
                         var rawLine = new List<double2>(dw.Nodes.Count);
                         foreach (var p in dw.Nodes) rawLine.Add(new double2(p.E, p.N));
                         var prof = DeckOf(dw, rawLine);
-                        if (prof.h != null && prof.h.Length > 0) deckEndY[kv.Key] = RoadGraph.NodeKey(dw.Nodes[0]) == kv.Key ? prof.h[0] : prof.h[prof.h.Length - 1];
+                        if (prof.h != null && prof.h.Length > 0) deckEndY[de] = RoadGraph.NodeKey(dw.Nodes[0]) == de ? prof.h[0] : prof.h[prof.h.Length - 1];
                     }
-                var (jy, cy, portalPin) = StructureJoins(deckEnds.Keys, wayEnds, nodeCount, ground, nvdbTubes, k => portalY.TryGetValue(k, out var y) ? y : double.NaN,
-                    k => deckEndY.TryGetValue(k, out var y) ? y : double.NaN);
-                if (portalPin.Count > 0)
-                {
-                    foreach (var kv in jy) joinY[kv.Key] = kv.Value;
-                    foreach (var kv in cy) connectorY[kv.Key] = kv.Value;
-                    tubeJoints.Clear();
-                    tubeProfiles = Tunnels.NetworkProfiles(tubeWays, Open, ground, RoadGraph.MinGradeGround, tubeJoints, overTubes, nvdbTubes, k => portalPin.TryGetValue(k, out var y) ? y : double.NaN);
-                    rawProfiles.Clear(); splitY.Clear(); splitsReady = false;   // the decks again, ending at their joints (DeckOf: JoinAt)
+                    if (Over()) { Mark(); yield return null; sw.Restart(); }
                 }
-                if (Over()) { Mark(); yield return null; sw.Restart(); }
+                var portalAt = new Dictionary<long, Utm33>(LongKeys.Comparer); var endOf = new Dictionary<long, long>(LongKeys.Comparer); var linkOf = new Dictionary<long, long>(LongKeys.Comparer);
+                var (jy, cy, portalPin) = StructureJoins(joinEnds, wayEnds, nodeCount, ground, nvdbTubes, k => portalY.TryGetValue(k, out var y) ? y : double.NaN,
+                    k => deckEndY.TryGetValue(k, out var y) ? y : double.NaN, portalAt, endOf, linkOf);
+                if (pinsOnly)
+                {
+                    bool Mine(long pk) => shared.EndNodes.Contains(pk) && key.Contains(new double2(portalAt[pk].E, portalAt[pk].N));
+                    foreach (var kv in portalPin) if (Mine(kv.Key)) shared.Pins[kv.Key] = kv.Value;
+                    foreach (var kv in jy) if (Mine(endOf[kv.Key])) shared.Ends[kv.Key] = kv.Value;
+                    foreach (var kv in cy) if (Mine(linkOf[kv.Key])) shared.Links[kv.Key] = kv.Value;
+                }
+                bool Own(long pk) => shared == null || !shared.EndNodes.Contains(pk);
+                foreach (var kv in portalPin) if (Own(kv.Key)) pins[kv.Key] = kv.Value;
+                foreach (var kv in jy) if (Own(endOf[kv.Key])) joinY[kv.Key] = kv.Value;
+                foreach (var kv in cy) if (Own(linkOf[kv.Key])) connectorY[kv.Key] = kv.Value;
+            }
+            if (pinsOnly) yield break;
+            if (shared != null)
+            {
+                foreach (var kv in shared.Pins) pins[kv.Key] = kv.Value;
+                foreach (var kv in shared.Ends) joinY[kv.Key] = kv.Value;
+                foreach (var kv in shared.Links) connectorY[kv.Key] = kv.Value;
+            }
+            if (joinY.Count > 0) { rawProfiles.Clear(); splitY.Clear(); splitsReady = false; }   // the decks again, ending at their joints (DeckOf: JoinAt)
+            if (Tunnels.Trace != null)
+            {
+                foreach (var kv in pins) Tunnels.Trace(FormattableString.Invariant($"pin {kv.Key} {kv.Value:0.00}"));
+                if (overTubes != null) foreach (var kv in overTubes) { var l = kv.Value.ConvertAll(c => FormattableString.Invariant($"{c.s:0.0}/{c.ground:0.00}/{c.reach:0.0}")); l.Sort(StringComparer.Ordinal); Tunnels.Trace($"over {kv.Key} {string.Join(" ", l)}"); }
+            }
+            if (tubeProfiles == null || pins.Count > 0)
+            {
+                tubeJoints.Clear();
+                for (var steps = Tunnels.NetworkProfilesSteps(tubeWays, Open, ground, RoadGraph.MinGradeGround, tubeJoints, overTubes, nvdbTubes, k => pins.TryGetValue(k, out var y) ? y : double.NaN, Over, r => tubeProfiles = r); steps.MoveNext();) { Mark(); yield return null; sw.Restart(); }
             }
             var anchors = new List<(int raw, int plan)>();
             foreach (var way in drivable)
@@ -1183,7 +1214,7 @@ namespace Rally.Roads
         /// </summary>
         internal static (Dictionary<long, double> joinY, Dictionary<long, double> connectorY, Dictionary<long, double> portalPin) StructureJoins(IEnumerable<long> deckEnds,
             Dictionary<long, List<(RoadWay way, bool start)>> wayEnds, Dictionary<long, int> nodeCount, Func<Utm33, float> ground, NvdbTubes nvdb,
-            Func<long, double> portalHeight = null, Func<long, double> deckEndHeight = null)
+            Func<long, double> portalHeight = null, Func<long, double> deckEndHeight = null, Dictionary<long, Utm33> portalAt = null, Dictionary<long, long> endOf = null, Dictionary<long, long> linkOf = null)
         {
             var joinY = new Dictionary<long, double>(LongKeys.Comparer); var connectorY = new Dictionary<long, double>(LongKeys.Comparer);
             var portalPin = new Dictionary<long, double>(LongKeys.Comparer);
@@ -1232,8 +1263,66 @@ namespace Rally.Roads
                 }
                 joinY[end] = y;
                 foreach (long w in path) connectorY[w] = y;
+                if (portalAt != null) { portalAt[pk] = portal.Value; endOf[end] = pk; foreach (long w in path) linkOf[w] = pk; }
             }
             return (joinY, connectorY, portalPin);
+        }
+
+        /// <summary>A way's segments into the <see cref="UnderCell"/> cells their boxes touch.</summary>
+        internal static void IntoGrid(Dictionary<(int, int), List<(RoadWay, int)>> grid, RoadWay way)
+        {
+            for (int i = 0; i + 1 < way.Nodes.Count; i++)
+                for (int gx = (int)math.floor(math.min(way.Nodes[i].E, way.Nodes[i + 1].E) / UnderCell); gx <= (int)math.floor(math.max(way.Nodes[i].E, way.Nodes[i + 1].E) / UnderCell); gx++)
+                    for (int gy = (int)math.floor(math.min(way.Nodes[i].N, way.Nodes[i + 1].N) / UnderCell); gy <= (int)math.floor(math.max(way.Nodes[i].N, way.Nodes[i + 1].N) / UnderCell); gy++)
+                    {
+                        if (!grid.TryGetValue((gx, gy), out var l)) grid[(gx, gy)] = l = new List<(RoadWay, int)>(4);
+                        l.Add((way, i));
+                    }
+        }
+
+        /// <summary>The roads of <paramref name="grid"/> (<see cref="IntoGrid"/>), the railways and the paths over a tube without a node in common at its ends (Tunnels.NetworkProfiles keeps its
+        /// roof under them): its station, the ground there and the reach; null for none.</summary>
+        internal static List<(double s, double ground, double reach)> RoadsOver(RoadWay tube, Dictionary<(int, int), List<(RoadWay, int)>> grid, List<RoadWay> rails, List<RoadWay> paths, Func<Utm33, float> ground)
+        {
+            var line = new List<double2>(tube.Nodes.Count); foreach (var p in tube.Nodes) line.Add(new double2(p.E, p.N));
+            var st = new double[line.Count]; for (int i = 1; i < line.Count; i++) st[i] = st[i - 1] + math.distance(line[i], line[i - 1]);
+            var ends = new HashSet<long> { RoadGraph.NodeKey(tube.Nodes[0]), RoadGraph.NodeKey(tube.Nodes[tube.Nodes.Count - 1]) };
+            List<(double, double, double)> l = null;
+            if (grid != null)
+            {
+                var near = new List<(RoadWay, int)>();
+                for (int i = 0; i + 1 < line.Count; i++)
+                    for (int gx = (int)math.floor(math.min(line[i].x, line[i + 1].x) / UnderCell); gx <= (int)math.floor(math.max(line[i].x, line[i + 1].x) / UnderCell); gx++)
+                        for (int gy = (int)math.floor(math.min(line[i].y, line[i + 1].y) / UnderCell); gy <= (int)math.floor(math.max(line[i].y, line[i + 1].y) / UnderCell); gy++)
+                            if (grid.TryGetValue((gx, gy), out var at)) near.AddRange(at);
+                l = Bridges.UnderPasses(line, st, ends, near, ground, 0f);
+            }
+            // Railways and paths over an underpass too (RC7): they are not in the road network.
+            var above = LinesAcross(tube, rails, paths);
+            if (above.Count > 0)
+            {
+                var extra = Bridges.UnderPasses(line, st, ends, above, ground);
+                if (extra.Count > 0) { l ??= new List<(double, double, double)>(); l.AddRange(extra); }
+            }
+            return l;
+        }
+
+        /// <summary>The bridge ways of <paramref name="ways"/> that can meet a tube over a short link (an end within <see cref="JoinReach"/> of a tube's end), with the ways their decks go on in.</summary>
+        internal static HashSet<RoadWay> DecksByTubes(IReadOnlyList<RoadWay> ways, IReadOnlyList<RoadWay> tubeContext)
+        {
+            var ends = new List<double2>(); double2 P(RoadWay w, bool start) { var p = w.Nodes[start ? 0 : w.Nodes.Count - 1]; return new double2(p.E, p.N); }
+            foreach (var l in new[] { ways, tubeContext })
+                if (l != null) foreach (var w in l) if (w?.Nodes != null && w.Nodes.Count > 1 && Tunnels.KindOf(w.Tags) == TunnelKind.Tube) { ends.Add(P(w, true)); ends.Add(P(w, false)); }
+            var decks = new List<RoadWay>(); foreach (var w in ways) if (w?.Nodes != null && w.Nodes.Count > 1 && Tunnels.KindOf(w.Tags) != TunnelKind.Tube && Bridges.IsBridgeTag(w.Tags)) decks.Add(w);
+            var found = new HashSet<RoadWay>(); var nodes = new HashSet<long>(LongKeys.Comparer);
+            void Take(RoadWay w) { found.Add(w); foreach (bool e in new[] { true, false }) nodes.Add(RoadGraph.NodeKey(w.Nodes[e ? 0 : w.Nodes.Count - 1])); }
+            foreach (var w in decks) if (ends.Exists(e => math.distance(e, P(w, true)) <= JoinReach || math.distance(e, P(w, false)) <= JoinReach)) Take(w);
+            for (bool grew = true; grew;)
+            {
+                grew = false;
+                foreach (var w in decks) if (!found.Contains(w) && (nodes.Contains(RoadGraph.NodeKey(w.Nodes[0])) || nodes.Contains(RoadGraph.NodeKey(w.Nodes[w.Nodes.Count - 1])))) { Take(w); grew = true; }
+            }
+            return found;
         }
 
         /// <summary>

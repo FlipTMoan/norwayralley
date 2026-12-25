@@ -119,6 +119,7 @@ namespace Rally.Gameplay
         FlatGround naturalGround;            // the uncarved DTM as an IGround, for StageRoute.AssignRoadY
         /// <summary>The raw coarse DTM the region road networks are fitted on (RoadNetwork): not the world's tiles, so no load order shows.</summary>
         RoadGround roadGround;
+        readonly NeighbourTubes neighbourTubes = new NeighbourTubes();
 
         // Track
         IRoute route;
@@ -632,29 +633,19 @@ namespace Rally.Gameplay
                         }
                         // No region answer (the fake sources, an area cached before road regions): the tile's own ways.
                         regionData ??= d.Roads;
-                        // Tubes that go on into other regions: those regions' tubes too (and the roads at their nodes), so a tube split
-                        // into ways is one tube with the same floor whichever region works it out (Tunnels.NetworkProfiles).
-                        List<RoadWay> tubeContext = null;
+                        // Tubes that go on into other regions: those regions' tubes too, the roads at their nodes and what their bridges say (NeighbourTubes),
+                        // so a tube split into ways is one tube with the same floor whichever region works it out (Tunnels.NetworkProfiles).
+                        List<RoadWay> tubeContext = null; SharedTubes sharedTubes = null;
                         if (roadRegions != null && regionData != null)
-                        {
-                            var haveRegions = new HashSet<RegionKey> { r };
-                            for (var missing = Tunnels.MissingTubeRegions(regionData, tubeContext, haveRegions); missing.Count > 0 && haveRegions.Count <= Tunnels.ContextRegions; missing = Tunnels.MissingTubeRegions(regionData, tubeContext, haveRegions))
-                                foreach (var m in missing)
-                                {
-                                    if (haveRegions.Count > Tunnels.ContextRegions) break;
-                                    haveRegions.Add(m);
-                                    var other = roadRegions.Region(new RoadRegions.Key(m.I, m.J), cts.Token);
-                                    while (!other.IsCompleted)
-                                    {
-                                        FrameProbe.Stop(".ov.roads", t0);
-                                        yield return WaitingForData;
-                                        if (!world.Tiles.ContainsKey(key)) yield break;
-                                        t0 = FrameProbe.Start();
-                                    }
-                                    if (other.Status == System.Threading.Tasks.TaskStatus.RanToCompletion && other.Result != null)
-                                        Tunnels.AddTubeContext(other.Result, regionData, tubeContext ??= new List<RoadWay>());
-                                }
-                        }
+                            for (var around = neighbourTubes.Steps(r, regionData, roadRegions, roadGround, WaitingForData, (c, s) => { tubeContext = c; sharedTubes = s; }); ;)
+                            {
+                                bool more = around.MoveNext();
+                                FrameProbe.Stop(".ov.roads", t0);
+                                if (!more) break;
+                                yield return around.Current;
+                                if (!world.Tiles.ContainsKey(key)) yield break;
+                                t0 = FrameProbe.Start();
+                            }
                         var groundTiles = RoadGraph.GroundTilesFor(r, regionData, tubeContext);
                         var netWatch = System.Diagnostics.Stopwatch.StartNew();
                         while (!roadGround.Ready(groundTiles, cts.Token))
@@ -669,7 +660,7 @@ namespace Rally.Gameplay
                         try
                         {
                             var sea = new WaterProbe(null, roadGround.HeightAt);
-                            for (var build = roads.EnsureNetworkSteps(r, () => regionData, roadGround.HeightAt, sea.Wet, tubeContext); ;)
+                            for (var build = roads.EnsureNetworkSteps(r, () => regionData, roadGround.HeightAt, sea.Wet, tubeContext, sharedTubes); ;)
                             {
                                 bool more = build.MoveNext();
                                 FrameProbe.Stop(".ov.network", t0);

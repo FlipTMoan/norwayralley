@@ -44,6 +44,7 @@ namespace Rally.Geo
         /// <summary>The tags on every road way through a tunnel in <paramref name="roads"/>, from its <see cref="RoadGraphData.TubeRuns"/>.</summary>
         public static void Apply(RoadGraphData roads)
         {
+            roads.TaggedFrom = roads.TubeRuns;
             var runs = roads.TubeRuns.FindAll(r => r.Name == null || !ForWalkers.IsMatch(r.Name));
             // One tunnel's tubes and ramps (one parent, one name once cleaned) show the length of the longest: the tunnel's.
             var longest = new Dictionary<(long, string), float>();
@@ -86,6 +87,9 @@ namespace Rally.Geo
                 if (width > 0f || roof > 0f) w.Tags[ShapeTag] = FormattableString.Invariant($"{width:0.##};{roof:0.##}");
             }
         }
+
+        /// <summary>The tags <see cref="Apply"/> gives.</summary>
+        public static readonly string[] Own = { NameTag, ShapeTag, MouthTag };
 
         /// <summary>The tube's start and a portal's point agree within this (m).</summary>
         public const double MouthAgree = 8;
