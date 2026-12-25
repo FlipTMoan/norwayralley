@@ -1081,7 +1081,7 @@ Owner: "We need to add the odd bicyclist and pedestrians along smaller roads. If
 - **Clothes:** adults, twelve sets for each kind; winter jackets, hats and scarves in winter, a helmet on five of six cyclists, reflective vests in the dark (and on some by day), a lamp and a rear light on the bicycle.
 - **Switch:** SETTINGS > TRAFFIC (OFF none, LOW half as many). **Friends** in a room meet the same people starting from the same places that day (they come from the road and the game's date); how far each has walked or ridden, and
   who has been hit, is each player's own.
-- **Links:** `&people=0` nobody, `&people=5` five times as many at any hour, `&people=near` two cyclists and a pair of walkers just ahead of the start, `&people=lane` a cyclist and a walker in the middle of the lane, to try a hit.
+- **Links:** `&people=0` nobody, `&people=5` five times as many at any hour, `&people=near` two cyclists and a pair of walkers just ahead of the start, `&people=lane` a cyclist and a walker in the way near the middle of the road, to try a hit.
 
 ## Birds (2026-12-17)
 

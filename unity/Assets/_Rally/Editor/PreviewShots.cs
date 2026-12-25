@@ -107,6 +107,7 @@ namespace Rally.Editor
             joinSpotsFile = Arg(args, "-previewJoinSpots");
             AllArgs(args);   // PreviewAll.cs: -previewTunnels / -previewSolids / -previewDupes / -previewAll (2026-12-16)
             TramArgs(args);   // PreviewTrams.cs: tracks never block a car (2026-12-17)
+            peopleShots = Array.IndexOf(args, "-previewPeople") >= 0;   // PreviewPeople.World.cs: cyclists and walkers by the road, and the survey of their ways (2026-12-25)
             MammalArgs(args);   // PreviewMammals.cs: the animals beside a real road (2026-12-23)
             BrakeArgs(args);   // PreviewBrake.cs: the brake works on every bridge deck (2026-12-17)
             if (continuity || asphaltSurvey) HookJunctions();
@@ -521,6 +522,7 @@ namespace Rally.Editor
             if (embankSurvey) { EmbankReport(); return; }
             if (signSurvey) { SignReport(); return; }
             if (houseShots) { HouseShots(c); return; }
+            if (peopleShots) { PeopleShots(c, fwd); return; }   // -previewPeople
             if (mammalShots != null) { MammalShots(c, fwd); return; }   // -previewMammals (PreviewMammals.cs)
             shots.Enqueue(("02_hillside", () => Look(c.xz - hillDir * 30, 4, c.xz + hillDir * 600, 0.45f)));
             shots.Enqueue(("03_overview", () => Look(c.xz - hillDir * 250, 120, c.xz + hillDir * 300, 0f)));

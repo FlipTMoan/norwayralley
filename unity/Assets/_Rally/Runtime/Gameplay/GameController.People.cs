@@ -21,7 +21,7 @@ namespace Rally.Gameplay
     /// <see cref="PersonView"/>. A hit costs <see cref="GameFlow.PersonHitPenaltySeconds"/>, a little speed and a dent; nothing of the animals' blood is used here.
     /// They follow SETTINGS &gt; TRAFFIC (OFF: none, LOW: half as many). A friends room meets the same people at the same places; how far each has
     /// got is each player's own. <c>&amp;people=0</c> none, <c>&amp;people=N</c> N times as many whatever the hour; <c>&amp;people=near</c> four just ahead of the start on
-    /// their edge of the road, <c>&amp;people=lane</c> a cyclist and a walker in the middle of the lane there (to try a hit).
+    /// their edge of the road, <c>&amp;people=lane</c> a cyclist and a walker near the middle of the road there, in the car's way (to try a hit).
     /// </summary>
     public sealed partial class GameController
     {
@@ -79,7 +79,7 @@ namespace Rally.Gameplay
         }
 
         /// <summary>TRAFFIC changed: everybody away and the roads round the car planned again.</summary>
-        void ReplanPeople()
+        public void ReplanPeople()
         {
             ClearPeople();
             if (freeSectors == null) return;
@@ -170,6 +170,37 @@ namespace Rally.Gameplay
             RallyLog.Info(FormattableString.Invariant($"people: a {(plan.Kind == PersonKind.Cyclist ? "cyclist" : plan.Pair ? "pair of walkers" : "walker")} comes out {math.distance(path.P[0], new double2(u.E, u.N)):0} m away, {path.Length:0} m of road to go ({people.Count} about)"));
         }
 
+        /// <summary>
+        /// The ways of both kinds every 60 m of every planned small road, both directions (-previewPeople): how many there are, and the points where somebody would
+        /// stand in a house or water, off the road's ground by more than 0.6 m, or on another road's carriageway away from its junction. All but the first must be 0.
+        /// </summary>
+        public string SurveyPeople()
+        {
+            int asked = 0, ways = 0, points = 0, inHouse = 0, offGround = 0, onRoad = 0; float metres = 0f; var worst = "";
+            foreach (var sec in freeSectors.Planned.Values)
+                foreach (PersonKind kind in Enum.GetValues(typeof(PersonKind)))
+                    for (float s = sec.S0; s < sec.S1; s += 60f)
+                        for (int way = 0; way < 2; way++)
+                        {
+                            var l = way == 0 ? sec.Link : PeopleRoads.Reverse(roads, sec.Link);
+                            if (l == null || !peopleRoads.Allowed(kind, l)) continue;
+                            asked++;
+                            var path = peopleRoads.Build(kind, l, way == 0 ? s : l.Length - s);
+                            if (path == null) continue;
+                            ways++; metres += path.Length;
+                            for (int i = 0; i < path.P.Length; i++)
+                            {
+                                points++;
+                                var xz = PersonToWorld(path.P[i]);
+                                float off = world.HeightAtLevel(xz, path.Y[i]) - path.Y[i];
+                                if (!PersonFree(path.P[i])) inHouse++;
+                                if (math.abs(off) > 0.6f) { offGround++; if (worst.Length < 400) worst += FormattableString.Invariant($" [{off:0.0} m at {Proj.ToLatLon(new Utm33(path.P[i].x, path.P[i].y)).Lat:0.00000},{Proj.ToLatLon(new Utm33(path.P[i].x, path.P[i].y)).Lon:0.00000}]"); }
+                                if (kind == PersonKind.Walker && roads.Nearest(new Utm33(path.P[i].x, path.P[i].y), 6, World.RoadLayer.Ground, out var h) && h.Distance < h.Half - 0.6 && math.abs(math.dot(h.Tangent, new double2(-path.Out[i].y, path.Out[i].x))) > 0.9) onRoad++;
+                            }
+                        }
+            return FormattableString.Invariant($"people survey: {ways} ways of {asked} asked ({metres / 1000f:0.0} km, {points} points): {inHouse} in a house or water, {offGround} off the ground, {onRoad} on a parallel carriageway{worst}");
+        }
+
         /// <summary>&amp;people=near / lane: along the road straight on from the start.</summary>
         void TestPeople()
         {
@@ -190,7 +221,7 @@ namespace Rally.Gameplay
                 }
                 if (!away) { s = l.Length - s; l = PeopleRoads.Reverse(roads, l); }
                 if (l == null) return;
-                var path = peopleRoads.Build(kind, l, s, anywhere: true, inLane: inLane ? 0.5f * l.Half : float.NaN);
+                var path = peopleRoads.Build(kind, l, s, anywhere: true, inLane: inLane ? 0.5f : float.NaN);
                 if (path != null) ComeOut(new PersonPlan { Kind = kind, SpeedFactor = inLane ? 0.4f : 1f, Look = (uint)ahead, Pair = pair }, path);
             }
             if (peopleLink == "lane") { Put(PersonKind.Cyclist, 90f, true, true); Put(PersonKind.Walker, 260f, false, true); return; }

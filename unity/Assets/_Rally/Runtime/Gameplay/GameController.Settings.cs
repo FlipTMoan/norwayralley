@@ -186,7 +186,7 @@ namespace Rally.Gameplay
             Hud.SetSetting("debugBtn", $"DEBUG WINDOW: {(Hud.DebugVisible ? "ON" : "OFF")}", "F10 or F3");
             Hud.SetSetting("qualityBtn", $"QUALITY: {QualityLadder.Name(qualityLevel)}", QualityNote());
             Hud.SetSetting("detailBtn", nearDetail ? "DETAIL RANGE: NEAR (1 KM)" : "DETAIL RANGE: FULL", DetailNote());
-            Hud.SetSetting("trafficBtn", $"TRAFFIC: {trafficLevel.ToString().ToUpperInvariant()}", trafficLevel == TrafficLevel.Off ? "no other cars, cyclists or pedestrians on the roads" : $"up to {TrafficCap(trafficLevel)} cars and vans round you; your own, not shared in a room" + (raceOn ? "; none during a RACE" : ""));
+            Hud.SetSetting("trafficBtn", $"TRAFFIC: {trafficLevel.ToString().ToUpperInvariant()}", trafficLevel == TrafficLevel.Off ? "no other cars, cyclists or pedestrians on the roads" : $"up to {TrafficCap(trafficLevel)} cars and vans round you, and the odd cyclist and pedestrian; the cars are your own, not shared in a room" + (raceOn ? "; none during a RACE" : ""));
             Hud.SetSetting("soundBtn", $"SOUND: {(muted ? "OFF" : "ON")}", "M");
             Hud.SetSetting("wheelBtn", "STEERING WHEEL: LEARN PEDALS", wheel.Learnt != null ? "pedals learnt; press to learn them again (P)" : "press GAS, then BRAKE when the status line asks (P)");
             ShowWheelForceSetting();   // GameController.WheelForce.cs
