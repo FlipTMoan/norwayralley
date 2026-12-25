@@ -176,6 +176,9 @@ namespace Rally.Presentation
             }
         }
 
+        /// <summary>The view stays where it was turned when the finger or the button lets go (the engine is stopped, owner 2026-12-25).</summary>
+        [System.NonSerialized] public bool StickyLook;
+
         /// <summary>
         /// Look around the landscape: hold the left mouse button and drag, or on a phone drag a finger across the view. Chase and overhead orbit the car, the seat turns the
         /// driver's head. A press that starts on the HUD (a button, a menu) is the HUD's; after release the view eases back.
@@ -201,7 +204,7 @@ namespace Rally.Presentation
                 lookPitch = Mathf.Clamp(lookPitch + d.y, min, max);
                 if (CurrentMode == Mode.Seat) lookYaw = Mathf.Clamp(lookYaw, -160f, 160f);
             }
-            else
+            else if (!StickyLook)
             {
                 float k = Mathf.Exp(-LookReturn * dt);
                 lookYaw *= k; lookPitch *= k;

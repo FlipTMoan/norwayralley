@@ -144,6 +144,7 @@ namespace Rally.Gameplay
         /// <summary>A phase change: a new run forgets its stage progress; the first countdown of a browser shows the welcome card.</summary>
         void OnPhaseAssist(Phase p)
         {
+            if (car != null) car.Engine.Reset();   // a new start, the start screen: the engine runs
             if (p == Phase.Countdown) { bestStageS = 0f; limitRule.Reset(); recoverHint.Clear(); }
             if (p == Phase.Intro || p == Phase.Loading) Hud?.SetSpeedLimit(0, false);
             if (Hud != null && !bench && WelcomeCard.ShouldShow(BrowserDom.LocalGet(WelcomeCard.StorageKey), p)) ShowWelcome(false);
