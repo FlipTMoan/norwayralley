@@ -967,7 +967,7 @@ namespace Rally.Vehicle
             // By how hard it was: this runs every frame of a contact, and a touch at walking pace used to cost 15 % each time, so a car resting against a tunnel
             // wall got no further than 6 km/h at full gas (Bjørvika, 59.8998, 10.7573).
             float hard = math.saturate(-vn / WallFull);
-            s.Vel *= math.lerp(1f, WallScrape, hard);
+            s.Vel *= math.lerp(1f, WallScrape, hard * hard);   // squared: dragging along a railing at 1 km/h into it took a car from 60 to 20 km/h in 15 s (Storseisundbrua)
             s.Crash = math.max(s.Crash, -vn);
             s.LandingImpact = math.max(s.LandingImpact, math.clamp(-vn / 15f, 0f, 1f));
             s.YawVel *= math.lerp(1f, 0.5f, hard);
