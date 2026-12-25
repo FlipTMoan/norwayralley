@@ -24,7 +24,13 @@ namespace Rally.World
             public float Range, Loud, Left;
         }
 
-        sealed class Clip { public AudioClip Audio; public int Used; }
+        /// <summary>
+        /// The web player plays a directional source at pitch × the clip's rate / 44100: a clip of 22050 Hz at half speed, an octave low and cut short (heard in the web build 2026-12-25;
+        /// the Editor and sources without a direction are right). So every clip says 44100 and its own rate goes into the pitch (Speed): right in both.
+        /// </summary>
+        const int ClipRate = 44100;
+
+        sealed class Clip { public AudioClip Audio; public float Speed; public int Used; }
 
         /// <summary>Reads a sound by name ("Chaffinch_song"); null: there is none. The tests put tones here.</summary>
         public Func<string, byte[]> Load = name => Resources.Load<TextAsset>("Birdsong/" + name)?.bytes;
@@ -129,7 +135,7 @@ namespace Rally.World
 
         bool Calling(ulong seed) { foreach (var v in voices) if (v.Left > 0f && v.Seed == seed) return true; return false; }
 
-        void Play(ulong seed, Func<float3> where, float range, float loud, AudioClip clip, float3 at, quaternion turn)
+        void Play(ulong seed, Func<float3> where, float range, float loud, Clip clip, float3 at, quaternion turn)
         {
             Voice free = null;
             foreach (var v in voices) if (v.Left <= 0f) { free = v; break; }
@@ -143,12 +149,12 @@ namespace Rally.World
                 voices.Add(free = new Voice { Source = src });
             }
             free.Seed = seed; free.Where = where; free.Range = range; free.Loud = loud;
-            free.Source.clip = clip;
-            free.Source.pitch = 0.98f + 0.04f * BirdRules.Unit(BirdRules.Hash(seed, 3));   // two of a kind are not the same bird
-            free.Left = clip.length / free.Source.pitch + 0.1f;
+            free.Source.clip = clip.Audio;
+            free.Source.pitch = clip.Speed * (0.98f + 0.04f * BirdRules.Unit(BirdRules.Hash(seed, 3)));   // two of a kind are not the same bird
+            free.Left = clip.Audio.length / free.Source.pitch + 0.1f;
             Put(free, at, turn);
             free.Source.Play();
-            if (told.Add(clip.name)) RallyLog.Info(FormattableString.Invariant($"birdsong: {clip.name}, {math.distance(where(), at):0} m away"));
+            if (told.Add(clip.Audio.name)) RallyLog.Info(FormattableString.Invariant($"birdsong: {clip.Audio.name}, {math.distance(where(), at):0} m away"));
         }
 
         void Put(Voice v, float3 at, quaternion turn)
@@ -166,7 +172,7 @@ namespace Rally.World
             return math.normalizesafe(new float3(x, d.y, (d.z < 0f ? -1f : 1f) * math.sqrt(math.max(0f, 1f - x * x - d.y * d.y))), new float3(0f, 0f, 1f));
         }
 
-        AudioClip Take(string name)
+        Clip Take(string name)
         {
             if (!clips.TryGetValue(name, out var c))
             {
@@ -175,14 +181,14 @@ namespace Rally.World
                 {
                     if (Clips >= (Near ? NearMaxClips : MaxClips)) DropOldest();
                     var x = BirdSong.Decode(data, out int rate);
-                    c = new Clip { Audio = AudioClip.Create(name, x.Length, 1, rate, false) };
+                    c = new Clip { Audio = AudioClip.Create(name, x.Length, 1, ClipRate, false), Speed = rate / (float)ClipRate };
                     c.Audio.SetData(x, 0);
                 }
                 clips[name] = c;
             }
             if (c == null) return null;
             c.Used = ++uses;
-            return c.Audio;
+            return c;
         }
 
         void DropOldest()

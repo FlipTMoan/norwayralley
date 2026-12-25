@@ -273,6 +273,12 @@ namespace Rally.Tests.World
                 Assert.Greater(asked.Count, 2, "a town in May: several species");
                 Assert.That(most, Is.InRange(2, BirdChoir.MaxVoices));
                 Assert.LessOrEqual(choir.Clips, BirdChoir.MaxClips);
+                foreach (var src in GameObject.Find("birdsong").GetComponentsInChildren<AudioSource>())
+                    if (src.clip != null)
+                    {
+                        Assert.AreEqual(44100, src.clip.frequency, "a directional clip of another rate plays at half speed in the web player");
+                        Assert.AreEqual(22050f, src.clip.frequency * src.pitch, 22050f * 0.021f, "at the sound's own speed");
+                    }
                 var singers = new List<BirdLayer.Singer>(); layer.Singers(ear, singers);
                 foreach (var s in singers) Assert.Less(s.Distance, BirdSong.Voice(s.Species).Range);
                 var there = new HashSet<string>();
