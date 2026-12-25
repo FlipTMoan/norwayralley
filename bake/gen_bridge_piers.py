@@ -189,7 +189,8 @@ for j, (b, c, pts, L) in enumerate(jobs):
     if not b["span"]: stat["no longest span"] += 1; continue
     M = min(b["span"], L); n = max(0, math.ceil(max(L, min(b["L"], L * 1.15)) / M - 0.05) - 1) if L > 0.7 * b["L"] else max(0, math.ceil(L / M - 0.05) - 1)
     cross, passes = crossings(j, pts, L)
-    at = layout(L, M, n, cross); o = 0; stat["bridges"] += 1; stat["piers before"] += before; stat["piers after"] += len(at)
+    at = [s for s in layout(L, M, n, cross) if min(s, L - s) > 0.1 * M]; o = 0;   # (the way is shorter than the register's bridge: that pier is the abutment)
+    stat["bridges"] += 1; stat["piers before"] += before; stat["piers after"] += len(at)
     old = [L * (i + 1) / (before + 1) for i in range(before)]
     # a pier inside the longest span: the piers leave no gap as long as it
     gap = lambda p: max(y - x for x, y in zip([0] + p, p + [L]))
