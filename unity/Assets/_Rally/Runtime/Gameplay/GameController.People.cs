@@ -66,8 +66,8 @@ namespace Rally.Gameplay
         void PlanPeople(List<FreeSector> added, List<long> retired)
         {
             if (retired.Count > 0) peopleWaiting.RemoveAll(w => retired.Contains(w.Sector.Key));
-            float density = PeopleTest ? 0f : PeopleDensity();
-            if (density <= 0f || Sky == null) return;
+            float density = PeopleDensity();
+            if (PeopleTest || density <= 0f || Sky == null) return;
             var day = OsloTime.ToLocal(Sky.Utc).Date;
             foreach (var sec in added)
             {
