@@ -542,23 +542,7 @@ Shader "Rally/TerrainClipmap"
             Varyings ShadowVert(Attributes v)
             {
                 Varyings o;
-                // Past the shadows' reach (WorldStyleSO.ShadowDistance, 200 m) only the outline of a hill matters (its shadow may still fall here): the plain height, gone over to
-                // the ring outside in the same way, for 1 to 3 samples in place of 13 to 80. A little under the drawn ground: over it, it shaded slopes that lie in the sun.
-                float cell = _Level.z;
-                float2 wxz = _Level.xy + v.positionOS.xz * cell;
-                [branch] if (distance(wxz, _ClipView.xy) > 300)
-                {
-                    float m, h = GroundHeightMask(wxz, o.found, m), a = ClipMorph(wxz, cell);
-                    [branch] if (a > 0)
-                    {
-                        float2 d = ClipParentStep(wxz, cell);
-                        float f1, f2, h1 = GroundHeightMask(wxz + d, f1, m), h2 = GroundHeightMask(wxz - d, f2, m);
-                        if (min(f1, f2) > 0.5) h = lerp(h, 0.5 * (h1 + h2), a);
-                    }
-                    o.normalWS = float3(0, 1, 0);
-                    o.positionWS = float3(wxz.x, h - 0.25 * cell - v.uv.x * _Level.w, wxz.y);
-                }
-                else o.positionWS = DisplacedPosition(v, o.normalWS, o.found, false);
+                o.positionWS = DisplacedPosition(v, o.normalWS, o.found, false);
                 o.positionCS = TransformWorldToHClip(ApplyShadowBias(o.positionWS, o.normalWS, _LightDirection));
                 o.skirt = v.uv.x; o.sky = 1;
                 return o;
