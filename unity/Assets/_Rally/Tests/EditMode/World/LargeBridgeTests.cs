@@ -4,6 +4,7 @@ using NUnit.Framework;
 using Rally.Core;
 using Rally.Geo;
 using Rally.Roads;
+using Rally.World;
 using Unity.Mathematics;
 
 namespace Rally.Tests.World
@@ -116,6 +117,50 @@ namespace Rally.Tests.World
         }
 
         /// <summary>No tower, beam, cable, hanger or bar inside the carriageway's room (the slab's rails in, 0.2 to 4.9 m over the road), on any bridge.</summary>
+        /// <summary>A road across the bridge under it, half width 3.5 m.</summary>
+        sealed class Under : IRoadQuery
+        {
+            public double2 P0, Dir; public float Y;
+            public bool Nearest(Utm33 p, double limit, out RoadHit hit)
+            {
+                var q = new double2(p.E, p.N) - P0; double along = math.dot(q, Dir), d = math.length(q - Dir * along);
+                hit = new RoadHit { Distance = d, Point = P0 + Dir * along, Tangent = Dir, Half = 3.5f, RoadY = Y }; return d <= limit;
+            }
+            public bool Nearest(Utm33 p, double limit, RoadLayer layer, out RoadHit hit) { hit = default; return layer == RoadLayer.Ground && Nearest(p, limit, out hit); }
+            public bool AnyNear(Utm33 p, double limit) => Nearest(p, limit, out _);
+            public int Version => 0; public double CellSize => 64; public void PointsNear(Utm33 p, double radius, List<Utm33> output) { }
+            public int BridgeSegmentCount => 0;
+            public int TunnelSegmentCount => 0;
+            public void TunnelSegmentsNear(Utm33 p, double radius, List<TunnelPiece> output) { }
+            public void CollectCarveSegments(Bounds25833 b, Utm33 origin, List<CarveSegment> output) { }
+        }
+
+        [Test]
+        public void ARoadUnderTheBridge_HasItsRoom_AtAPierAndCloseUnderTheDeck()
+        {
+            foreach (string name in new[] { "Gjemnessundbrua", "Helgelandsbrua", "Tromsøbrua", "Bømlabrua" })
+            {
+                var b = Named(name); if (b.Piers.Length == 0) continue;
+                foreach (float below in new[] { 6f, 7f, 14f })   // the road's height under the deck's (nearer, the slab itself is too low: Bridges.KeepHeadroom)
+                {
+                    float s = b.Piers[b.Piers.Length / 2]; var at = b.At(s, out var d);
+                    var road = new Under { P0 = b.Origin + (double2)at, Dir = new double2(-d.y, d.x), Y = b.RoadY(s) - below }; float ground = road.Y;
+                    var parts = BridgeShapes.Build(b, Survey(b, Half), _ => ground, true, road);
+                    bool In(float3 p) => road.Nearest(new Utm33(b.Origin.x + p.x, b.Origin.y + p.z), 12, out var h) && h.Distance < h.Flat - 0.05 && p.y > h.RoadY + 0.4f && p.y < h.RoadY + 4.9f;
+                    foreach (var (c, h, dir) in parts.Feet)
+                        for (int i = -4; i <= 4; i++) for (int j = -4; j <= 4; j++) for (float y = c.y - h.y; y <= c.y + h.y; y += 0.5f)
+                            Assert.IsFalse(In(new float3(c.x + dir.x * h.x * i / 4 - dir.y * h.z * j / 4, y, c.z + dir.y * h.x * i / 4 + dir.x * h.z * j / 4)), $"{name}, {below} m under: a leg on the road");
+                    int n = 0; float3 a = default, e = default;
+                    foreach (var c in parts.Solid.Corners())
+                    {
+                        if (n % 3 == 0) a = c; else if (n % 3 == 1) e = c;
+                        else for (int i = 0; i <= 20; i++) for (int j = 0; i + j <= 20; j++) Assert.IsFalse(In(a + (e - a) * (i / 20f) + (c - a) * (j / 20f)), $"{name}, {below} m under: a face over the road");
+                        n++;
+                    }
+                }
+            }
+        }
+
         [Test]
         public void NothingInTheCarsSpace()
         {

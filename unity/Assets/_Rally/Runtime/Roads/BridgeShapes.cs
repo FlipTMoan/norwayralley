@@ -152,13 +152,13 @@ namespace Rally.Roads
                 if (s1 - s0 < 1) return;
                 int n = math.max(1, (int)math.ceil((s1 - s0) / step));
                 Span<float2> a = stackalloc float2[4], b = stackalloc float2[4];
-                float sa = s0; Section(sa, a); bool open = false;
+                float sa = s0, ra = Section(sa, a); bool open = false;
                 for (int i = 1; i <= n; i++)
                 {
-                    float sb = math.lerp(s0, s1, (float)i / n); Section(sb, b);
-                    if (Roads != null && math.min(Room(sa), Room(sb)) < 3 | Tight(sa, sb) && (FaceHits(P(sa, -a[2].x, a[2].y), P(sb, -b[2].x, b[2].y), P(sb, b[2].x, b[2].y), P(sa, a[2].x, a[2].y)) || FaceHits(P(sa, -a[3].x, a[3].y), P(sb, -b[3].x, b[3].y), P(sb, b[3].x, b[3].y), P(sa, a[3].x, a[3].y))))
+                    float sb = math.lerp(s0, s1, (float)i / n), rb = Section(sb, b);
+                    if (Roads != null && math.min(ra, rb) < 3 | Tight(sa, sb) && (FaceHits(P(sa, -a[2].x, a[2].y), P(sb, -b[2].x, b[2].y), P(sb, b[2].x, b[2].y), P(sa, a[2].x, a[2].y)) || FaceHits(P(sa, -a[3].x, a[3].y), P(sb, -b[3].x, b[3].y), P(sb, b[3].x, b[3].y), P(sa, a[3].x, a[3].y))))
                     {   // no room for a girder over the lanes there: the slab alone, the girder closed on both sides of it
-                        if (!open && i > 1) Cap(sa, a, 1); open = true; sa = sb; for (int k = 0; k < 4; k++) a[k] = b[k]; continue;
+                        if (!open && i > 1) Cap(sa, a, 1); open = true; sa = sb; ra = rb; for (int k = 0; k < 4; k++) a[k] = b[k]; continue;
                     }
                     if (open) { Cap(sa, a, -1); open = false; }
                     for (int side = -1; side <= 1; side += 2)
@@ -170,19 +170,20 @@ namespace Rally.Roads
                         }
                     Face(P(sa, a[3].x, a[3].y), P(sb, b[3].x, b[3].y), P(sb, -b[3].x, b[3].y), P(sa, -a[3].x, a[3].y), col * 0.8f);
                     Face(P(sa, -a[0].x, a[0].y), P(sb, -b[0].x, b[0].y), P(sb, b[0].x, b[0].y), P(sa, a[0].x, a[0].y), col);
-                    sa = sb; for (int k = 0; k < 4; k++) a[k] = b[k];
+                    sa = sb; ra = rb; for (int k = 0; k < 4; k++) a[k] = b[k];
                 }
                 bool Tight(float from, float to) { var m = P((from + to) / 2, 0, 0); return Roads.Nearest(new Utm33(B.Origin.x + m.x, B.Origin.y + m.z), Half + (to - from) / 2 + 12, RoadLayer.Deck, out var h) && h.RoadY < Top((from + to) / 2) - 1; }   // another deck beside or under it
                 void Cap(float s, Span<float2> q, int to)
                 {
                     for (int k = 0; k < 3; k++) { float3 l0 = P(s, -q[k].x, q[k].y), r0 = P(s, q[k].x, q[k].y), l1 = P(s, -q[k + 1].x, q[k + 1].y), r1 = P(s, q[k + 1].x, q[k + 1].y); if (to > 0) Face(l0, r0, r1, l1, col); else Face(l1, r1, r0, l0, col); }
                 }
-                void Section(float s, Span<float2> q)
+                float Section(float s, Span<float2> q)   // the room under it there and one step to both sides
                 {
                     float room = 99; if (Roads != null) for (float at = math.max(s0, s - step); at <= math.min(s1, s + step); at += 4) room = math.min(room, Room(at));
                     Deck(s, out _, out _, out float t, out float slab);
                     float d = math.max(1.1f, math.min(depth(s), room)), h = slab > 0 && (Half < slab + 0.35f || B.Kind > BridgeKind.CableStayed && B.Sep == 0) ? slab - 0.35f : Half - 0.06f;   // well inside a slab that is drawn: 6 cm flickered at 1 km
                     q[0] = new float2(h, t - 0.5f); q[1] = new float2(h, t - 0.94f); q[2] = new float2(h * web, t - 1.15f); q[3] = new float2(h * web * 0.94f, t - d);
+                    return room;
                 }
             }
         }
