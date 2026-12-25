@@ -2427,6 +2427,28 @@ remote source in its breaker; test each live service blocked (Chrome `--host-res
 - `WetRoad` (water over a road) skipped tunnels and the sea, both on purpose, so 2.5 km of flooded tunnel in Oslo never showed in any survey, and the car's own water test
   said "dry". Rule: when a survey leaves out a case, count that case in a survey of its own, and test what is DRAWN, not what the car feels.
 
+## 2026-12-24 — A 4 m step in a tunnel on the border between two squares of the map
+
+- The same tunnel was worked out twice, from different input, and each half was right by itself. No test and no survey ever compared the two. Rule: what is computed in more than one place from data cut into
+  squares needs a test that builds it from both sides and compares at the border, and a survey over ALL borders, not the one that was reported (1 report, 37 places).
+- I first suspected my own rules of the day. A/B/C (rules on, off, the code before them) took 10 minutes and cleared them for Vallaviktunnelen (three places in Oslo did come from them). Rule: run the A/B before explaining, and before writing the fix.
+- For the last four places I first fixed a guess (crossing tunnels the neighbour did not know): no change at all. Then both regions wrote down every step of the calculation, and the first line that differed
+  named the cause in minutes: the tunnel's registered width and crown. Rule: when two calculations should agree, log both step by step and look for the FIRST difference (`-previewTubeTrace`, trdiff.py).
+- "The nearest road beside" can become another road from one sample to the next. Rule: a value followed along a line needs a limit on how much it may change per metre.
+- With the borders equal I wrote "no place got worse". At the borders that was true; in Rossåstunnelen the 6 m step had moved to the portal, which that survey did not look at. Rule: a step that leaves one survey
+  may have moved. Compare the whole line, before and after, and look where it meets the next thing (`-previewTubeNets`: pieces, borders and mouths).
+- Sharing input by letting each side add the other's word to its own is only the same on both sides if the merge is; it was not, and it depended on which region came first. Rule: work a shared thing out once, from
+  sorted input, and let every side use that and nothing of its own.
+- I named the long call of the hitch from reading the code (`Tunnels.NetworkProfiles`); a stopwatch per part showed the search for double roads over all of the neighbour's roads. Rule: time the parts before
+  splitting one.
+- **A check sees only what it compares.** My border work took the registered width and shape from the tunnels over a border (615 pieces in three quarters of the country). The survey compared the two sides' HEIGHTS:
+  equal, 0 of 355 apart. Both sides had lost the same thing, so comparing them with each other could not show it either; it showed when every column was compared with the live code. Rules for the whole class:
+  (1) a before / after compares everything the code hands on (height, width, shape, name, which ones there are), not only what the change was about, and every difference gets an explanation;
+  (2) "both sides agree" is not "both are right": compare with the old result or the source as well; (3) say what a check does not look at beside its result.
+  `-previewTubeNets` and `-previewTubeBorders` now write and compare width, wall, crown, mouth and name with the heights.
+- The unit test for it passed all the time: the game prunes its answers (`RoadStubs`), which drops NVDB's lines, and the test's answer had nothing to prune. Rule: build a test's input through the same steps as the game.
+- Two tests for these rules passed with the rules taken out. Rule: take the rule out once and see the test fail.
+
 ## 2026-12-24 — A survey of counts said "0 gaps" while the tubes were full of ledges, slivers and holes
 
 - `TUBE_GAP` and `WALL_ON_ROAD` asked the mesh at a few directions from the centre line; nobody rendered the driver's view. One picture every 20 m, compared pixel by pixel with the room the tube

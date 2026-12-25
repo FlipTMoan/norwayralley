@@ -48,8 +48,11 @@ namespace Rally.Geo
         public List<RoadWay> Paths = new List<RoadWay>();
         /// <summary>NVDB 67 Tunnelløp meeting the bounds (the bundle; empty live): the road's centre line through a tube with its surveyed
         /// height (Rally.Roads.Tunnels.NetworkProfiles: the floor follows them; tasks/plan_20261214_tunnels_audit.md F1). Neighbouring
-        /// regions' runs are added for a tube network that goes on into them (Rally.Roads.Tunnels.AddTubeContext).</summary>
+        /// regions' runs are added for a tube network that goes on into them (Rally.Roads.SharedTubes).</summary>
         public List<NvdbTubeRun> TubeRuns = new List<NvdbTubeRun>();
+        /// <summary>The runs the ways' tags were given from (TubeTags.Apply). Unlike <see cref="TubeRuns"/> they stay when the stubs are pruned (Rally.Roads.RoadStubs): Rally.Roads.SharedTubes gives a
+        /// tunnel over a region's border its tags again from the runs of all its regions.</summary>
+        public List<NvdbTubeRun> TaggedFrom;
         /// <summary>NVDB 69 Tunnelportal points meeting the bounds (EPSG:25833): where a tube meets daylight.</summary>
         public List<Utm33> TubePortals = new List<Utm33>();
         /// <summary>The same NVDB 69 portals as the middle of their line across the mouth with its surveyed height (x E, y N, z the road at the

@@ -214,7 +214,7 @@ namespace Rally.Editor
             foreach (var b in BridgeTable.All)
             {
                 if (!(bridgeSet == "all" || names.Contains("cables") && b.Kind <= BridgeKind.CableStayed || names.Contains(b.Name))) continue;
-                using var ground = new RoadGround((x, cell, c) => dem.Fetch(x, cell, c)); var roads = new RoadGraph(); var layer = new BridgeShapeLayer(null, ground.HeightAt, () => roads);
+                using var ground = new RoadGround((x, cell, c) => dem.Fetch(x, cell, c)); var roads = new RoadGraph(); var tubes = new NeighbourTubes(); var layer = new BridgeShapeLayer(null, ground.HeightAt, () => roads);
                 var tiles = new List<TileKey>(); var drawn = new List<RoadPolyline>();
                 for (float s = -100; s <= b.Length + 100; s += 50) { var p = b.Origin + (double2)b.At(s, out _); var k = TileKey.At(TileKind.Coarse, new Utm33(p.x, p.y)); if (!tiles.Contains(k)) tiles.Add(k); }
                 var sw = System.Diagnostics.Stopwatch.StartNew(); bool ok = true;
@@ -225,19 +225,14 @@ namespace Rally.Editor
                         if (roads.HasNetwork(r)) continue;
                         var region = regions.Region(new RoadRegions.Key(r.I, r.J), ct); while (!region.IsCompleted) yield return wait;
                         var data = region.Status == TaskStatus.RanToCompletion ? region.Result : null; if (data == null) { ok = false; break; }
-                        List<RoadWay> context = null; var have = new HashSet<RegionKey> { r };
-                        for (var missing = Tunnels.MissingTubeRegions(data, context, have); missing.Count > 0 && have.Count <= Tunnels.ContextRegions; missing = Tunnels.MissingTubeRegions(data, context, have))
-                            foreach (var m in missing)
-                            {
-                                if (have.Count > Tunnels.ContextRegions) break;
-                                have.Add(m); var other = regions.Region(new RoadRegions.Key(m.I, m.J), ct); while (!other.IsCompleted) yield return wait;
-                                if (other.Status == TaskStatus.RanToCompletion && other.Result != null) Tunnels.AddTubeContext(other.Result, data, context ??= new List<RoadWay>());
-                            }
+                        List<RoadWay> context = null; SharedTubes shared = null; sw.Restart();
+                        for (var around = tubes.Steps(r, data, regions, ground, wait, (c, x) => { context = c; shared = x; }); around.MoveNext();) { if (sw.ElapsedMilliseconds > 20000) { ok = false; break; } yield return around.Current; }
+                        if (!ok) break;
                         var under = RoadGraph.GroundTilesFor(r, data, context); sw.Restart();
                         while (!ground.Ready(under, ct)) { if (sw.ElapsedMilliseconds > 20000) { ok = false; break; } yield return wait; }
                         if (!ok) break;
                         ground.Hold(under);
-                        for (var build = roads.EnsureNetworkSteps(r, () => data, ground.HeightAt, new WaterProbe(null, ground.HeightAt).Wet, context); build.MoveNext();) yield return null;
+                        for (var build = roads.EnsureNetworkSteps(r, () => data, ground.HeightAt, new WaterProbe(null, ground.HeightAt).Wet, context, shared); build.MoveNext();) yield return null;
                     }
                     if (!ok) break;
                     var own = regions.ForTile(key, ct); while (!own.IsCompleted) yield return wait;
