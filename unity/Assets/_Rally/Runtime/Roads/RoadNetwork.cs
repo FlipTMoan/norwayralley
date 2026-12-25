@@ -677,7 +677,7 @@ namespace Rally.Roads
             var reach = BridgeTable.On ? ReachOf(drivable) : new Dictionary<long, List<(double y, double d)>>(LongKeys.Comparer);
             double NearLarge(Utm33 p, long k)
             {
-                double inside = BridgeTable.InsideY(new double2(p.E, p.N), 1.5f); if (!double.IsNaN(inside)) return inside;   // the deck is split a few metres before the bridge's end (Askøybrua 7 m, Loftesnesbrui 18 m)
+                double inside = BridgeTable.InsideY(new double2(p.E, p.N), 1.5f); if (!double.IsNaN(inside)) return inside;   // the deck is split a few metres before the bridge's end (Loftesnesbrui, 18 m)
                 if (!reach.TryGetValue(k, out var l)) return double.NaN;
                 double own = Gc(new double2(p.E, p.N)), y = own; foreach (var (ey, d) in l) y = math.clamp(y, ey - ApproachGrade * d, ey + ApproachGrade * d);
                 return math.abs(y - own) > 0.01 ? y : double.NaN;

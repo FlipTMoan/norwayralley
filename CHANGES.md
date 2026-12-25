@@ -6,7 +6,7 @@ _Updated 2026-12-25 (Unity: Norway's bridges as they are built; no power poles i
 
 - **Decks beside a large bridge come up to it too**, not only the roads: slip roads and short decks behind its end fell to the terrain model's ground (Puddefjordsbroen, Stavanger bybru, Askøybrua: 33 % became 11 %).
 - **A tunnel mouth close behind a bridge** stood on the terrain model's cliff; it comes within reach of the bridge's end (Åstfjordbrua: 35 % became 7 %).
-- **A deck that the map splits just before the bridge's end** takes the surveyed height there (dips of 0.7 m at Askøybrua, 1.8 m at Loftesnesbrui).
+- **A deck that the map splits just before the bridge's end** takes the surveyed height there (Loftesnesbrui: a dip of 1.8 m).
 - The service road beside the lanes of Varoddbrua sør lies at the lanes' height; the girder no longer stands over it.
 - Sandesundbrua and Kvellandsbrua stay as before.
 
