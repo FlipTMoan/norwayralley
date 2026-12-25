@@ -411,6 +411,26 @@ namespace Rally.Gameplay
             foreach (var w in works) if (w.Site.PutBack(pos, dir, out var p, out var d)) { pos = p; dir = d; return; }
         }
 
+        /// <summary>The nearest site for <c>&amp;learnerlog</c> (browser drives): the car's place in its frame, where the line past it goes there, the heading off
+        /// the road's, and the light of the car's way; empty with none within its signs.</summary>
+        string WorksDebug()
+        {
+            if (works.Count == 0 || car == null) return "";
+            ref var c = ref car.State;
+            var u = FloatingOrigin.ToUtm(c.Pos.xz);
+            foreach (var w in works)
+            {
+                var site = w.Site;
+                if (!site.Project(new double2(u.E, u.N), out float s, out float lat)) continue;
+                var t = site.Tangent(s); var f = (double2)CarSim.Forward(c.Yaw);
+                bool with = math.dot(t, f) >= 0;
+                float off = math.degrees((float)math.atan2((f.x * t.y - f.y * t.x) * (with ? 1 : -1), math.abs(math.dot(t, f))));
+                var plant = with ? site.LightA : site.LightB;
+                return FormattableString.Invariant($" works s {s:0.0} lat {lat:0.00} line {site.Line(s, (with ? 0.5f : -0.5f) * site.Half):0.00} way {(with ? 'A' : 'B')} heading {off:0.0} toline {(with ? site.LineA - s : s - site.LineB):0.0} light {SignalCycle.Vehicle(plant, with ? 0 : 1, SignalClock())}");
+            }
+            return "";
+        }
+
         /// <summary>The next closed lane on the stage within 400 m of <paramref name="carS"/> (or round the car): metres to its light, and whether our lane is the closed one.</summary>
         bool WorksAhead(float carS, out float metres, out bool oursClosed)
         {
