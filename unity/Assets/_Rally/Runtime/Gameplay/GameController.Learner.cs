@@ -58,14 +58,11 @@ namespace Rally.Gameplay
             RefreshSettings();
         }
 
-        /// <summary>LEARNER keeps the wheels this far (m) from a bridge's or a tunnel's edge, so the car is led along before its body drags on the railing or the wall (owner 2026-12-25).</summary>
-        const float RailRoom = 0.4f;
-
         /// <summary>The car's question to the world: unknown where the coarse tile's ground and roads are not ready yet (no push there).</summary>
         LearnerGround LearnerProbe(float2 xz)
         {
             if (world == null || !TileReady(TileKey.At(TileKind.Coarse, FloatingOrigin.ToUtm(xz)))) return LearnerGround.Unknown;
-            return world.CarMayDrive(xz, RailRoom) && !InClosedLane(xz) ? LearnerGround.Drivable : LearnerGround.Blocked;
+            return world.CarMayDrive(xz) && !InClosedLane(xz) ? LearnerGround.Drivable : LearnerGround.Blocked;
         }
 
         /// <summary>The side of the road under a wheel, for its dust and snow (Vehicle/CarPowder): past the carriageway, out to a little beyond the shoulder.</summary>
