@@ -142,10 +142,11 @@ Shader "Rally/TerrainClipmap"
         {
             float cell = _Level.z;
             float2 wxz = _Level.xy + v.positionOS.xz * cell;
-            bool rim = max(abs(v.positionOS.x), abs(v.positionOS.z)) > 31.5, outer = cell > _ClipView.z * exp2(_ClipView.w - 1.5);
+            bool rim = v.uv.x < 0.5 && max(abs(v.positionOS.x), abs(v.positionOS.z)) > 31.5,   // (the skirt under the edge need not be exact)
+                  outer = cell > _ClipView.z * exp2(_ClipView.w - 1.5);
             float road, h = VertexHeight(wxz, cell, normalWS, found, road), a = _ClipMorphOff > 1.5 ? (rim && !outer ? 1 : 0) : ClipMorph(wxz, cell);
-            // The shadow pass draws the same ground as far as shadows are seen (200 m); a hill further off casts its own from its ring's plain shape, as before.
-            if (shadow && cell > 12) { a = 0; outer = false; }
+            // Edges only: past 256 m (no shadow is seen past 200 m) the shadow pass can leave them out. Not when the rings go over: a plain hill shaded the blended slope before it.
+            if (shadow && cell > 12 && _ClipMorphOff > 1.5) { a = 0; outer = false; }
             [branch] if (a > 0)
             {
                 float2 d = ClipParentStep(wxz, cell);
