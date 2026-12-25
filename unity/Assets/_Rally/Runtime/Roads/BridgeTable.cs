@@ -139,6 +139,23 @@ namespace Rally.Roads
             return best;
         }
 
+        /// <summary>
+        /// The large bridge whose structure carries this deck beside its own lanes: all of it runs parallel to the axis, within 8 m of the edge (the walkway
+        /// with a service road on Varoddbrua sør, graded on its own 1 to 2 m under the lanes, the girder standing over it). Null for a slip road, which leaves the axis.
+        /// </summary>
+        static BridgeSpec Beside(IReadOnlyList<double2> pts, out int i0, out int i1)
+        {
+            i0 = 0; i1 = pts.Count - 1; if (!On || pts.Count < 3) return null;
+            var l = Near(pts[pts.Count / 2]); BridgeSpec best = null; float bestOff = float.MaxValue;
+            if (l != null) foreach (var b in l)
+            {
+                float lo = float.MaxValue, hi = 0; bool all = true;
+                for (int i = 0; i < pts.Count && all; i++) { float s = b.Station(pts[i], out float off); all = s > -30 && s < b.Length + 30; lo = math.min(lo, off); hi = math.max(hi, off); }
+                if (all && hi - lo < 2 && hi < b.Half + b.Sep / 2 + 8 && hi < bestOff) { best = b; bestOff = hi; }
+            }
+            return best;
+        }
+
         /// <summary>Metres of run per metre of difference where a deck's pinned end leaves the surveyed curve (<see cref="Crown"/>).</summary>
         public const float EndRun = 40;
         /// <summary>A deck chain that reaches at most this far (m) past the axis' end ends there with the bridge.</summary>
@@ -154,7 +171,7 @@ namespace Rally.Roads
         /// </summary>
         public static void Crown(IReadOnlyList<double2> pts, double[] st, double[] h, bool pin0 = false, bool pin1 = false)
         {
-            var b = Of(pts, out int i0, out int i1);
+            var b = Of(pts, out int i0, out int i1) ?? Beside(pts, out i0, out i1);
             if (b == null || (b.Form & 256) != 0) return;
             bool forward = b.Station(pts[i1], out _) > b.Station(pts[i0], out _);
             pin0 |= (b.Form & (forward ? 512 : 1024)) != 0; pin1 |= (b.Form & (forward ? 1024 : 512)) != 0;   // an end that keeps its height (bake/gen_bridges.py KEEP)
