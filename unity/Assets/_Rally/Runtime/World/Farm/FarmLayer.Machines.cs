@@ -250,6 +250,21 @@ namespace Rally.World
             }
         }
 
+        /// <summary>The names of the birds behind the plough, on a click.</summary>
+        public void Offer(AnimalPick pick)
+        {
+            foreach (var kv in batches)
+            {
+                if (kv.Key < 100) continue;
+                var (no, en) = BirdNames.Of(kv.Key >= 150 ? BirdSpecies.HoodedCrow : BirdSpecies.CommonGull);
+                for (int i = 0; i < kv.Value.N; i++)
+                {
+                    var at = (float3)(Vector3)kv.Value.M[i].GetColumn(3) + new float3(0f, 0.15f, 0f);
+                    if (pick.Near(at, 0.25f, out float score)) pick.Take(score, no, en, at, () => at);
+                }
+            }
+        }
+
         /// <summary>The solid things on the fields within <paramref name="reach"/> m of a point, nearest or not, for the car's collisions.</summary>
         public void Near(float2 at, float reach, List<Solid> output) { foreach (var s in solids) if (math.distance(s.At.xz, at) < reach) output.Add(s); }
 

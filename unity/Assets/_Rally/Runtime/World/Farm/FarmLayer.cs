@@ -37,7 +37,7 @@ namespace Rally.World
     /// (one mesh of posts and rails, one of wires, the scenery's shaders: they follow the drawn ground) and is told to the game, which puts the animals on it.
     /// The worked fields are in FarmLayer.Fields.cs. What stands on a real road's band after all is left out (<see cref="ClearOfRoads"/>).
     /// </summary>
-    public sealed partial class FarmLayer : IDisposable
+    public sealed partial class FarmLayer : IAnimalNames, IDisposable
     {
         public const float PlanM = 700f, FenceM = 330f, DropM = 60f;
         public const double StepMs = 1.0;
