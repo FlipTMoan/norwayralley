@@ -1591,6 +1591,7 @@ namespace Rally.Gameplay
             car.Winter = winter;
             car.GearboxChanged += auto => { autoShift = auto; Hud?.SetGearbox(auto); Say("GEARBOX: MANUAL — Q/E to shift, G for automatic", 3f); };
             car.Learner = learner ? learnerProbe ??= LearnerProbe : null;   // GameController.Learner.cs
+            car.EdgeAt = RoadEdgeAt;   // the dust and snow of a wheel on the road's side (GameController.Learner.cs)
             car.SetRoute(route);
             car.MayStand = world.CarMayDrive;
             car.LevelAt = xz => StartSnap.Level(roads, FloatingOrigin.ToUtm(xz));   // a street over a tube: the street (GameController.StartHere.cs)   // Place: a car started on a car road is never moved off one (GameController.StartHere.cs)

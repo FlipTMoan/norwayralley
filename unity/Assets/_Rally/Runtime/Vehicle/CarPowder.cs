@@ -4,6 +4,9 @@ using UnityEngine;
 
 namespace Rally.Vehicle
 {
+    /// <summary>The side of a road under a wheel (<see cref="CarController.EdgeAt"/>).</summary>
+    public enum RoadVerge : byte { None, Shoulder, Kerb }
+
     /// <summary>
     /// Snow powder and gravel dust raised by the rear wheels (tasks/snow_spray_20261210.md): two small world-space particle
     /// systems at the rear contact patches, built here at runtime (CarEffects adds this component; no prefab or asset edits)
@@ -111,6 +114,23 @@ namespace Rally.Vehicle
         }
 
         /// <summary>
+        /// A rear wheel out on the side of a road (owner 2026-12-25: "when car is on edge of road show dust when no snow on ground in dry conditions and snow
+        /// flurry when snow on edge of road"): the snow that lies beside the road, whatever is left on the road itself; else a gravel shoulder's dust. At a
+        /// street's kerb only the snow.
+        /// </summary>
+        public static PowderLook EdgeLook(in CarState s, RoadVerge edge, float cover, float brake, float wetness, float tempC)
+        {
+            var road = Look(s, cover, brake, wetness, tempC);
+            if (edge == RoadVerge.None || !s.OnRoad || s.SurfaceKind == Surface.Ice || s.SurfaceKind == Surface.SnowyIce) return road;
+            var side = s;
+            if (SnowDepth(false, WinterRoad.Bare, cover) > 0f) { side.OnRoad = false; side.SurfaceKind = Surface.Offroad; }
+            else if (edge == RoadVerge.Shoulder && s.SurfaceKind == Surface.Asphalt) side.SurfaceKind = Surface.Gravel;
+            else return road;
+            var look = Look(side, cover, brake, wetness, tempC);
+            return look.Rate > road.Rate ? look : road;
+        }
+
+        /// <summary>
         /// Wetness of the ground one step on: towards 1 while it rains (≥ 0.1 mm/h, over <see cref="WetSeconds"/>), drying
         /// towards 0 over <see cref="DrySeconds"/> once it stops.
         /// </summary>
@@ -194,6 +214,12 @@ namespace Rally.Vehicle
             return p;
         }
 
+        float2 WheelXZ(in CarState s, int wheel)
+        {
+            var w = CarSim.WheelOffset(car.Spec, wheel);
+            return s.Pos.xz + CarSim.Forward(s.Yaw) * w.y + CarSim.Right(s.Yaw) * w.x;
+        }
+
         void OnEnable() { FloatingOrigin.Rebased += OnRebased; }
         void OnDisable() { FloatingOrigin.Rebased -= OnRebased; }
         void OnRebased(double2 delta) { foreach (var p in wheels) if (p != null) p.Clear(); }
@@ -227,6 +253,14 @@ namespace Rally.Vehicle
             OnSnow = s.Grounded && SnowDepth(s, cover) > 0.05f;
             float brake = car.Frozen ? 0f : car.LastInput.Brake;
             var look = seen && !car.Frozen ? Look(s, cover, brake, wetness, weather.TempC) : default;
+            // Each rear wheel by itself: one on the road's side throws that side's snow or dust.
+            var side0 = look; var side1 = look;
+            if (seen && !car.Frozen && car.EdgeAt != null && s.OnRoad && s.Grounded && s.Speed > 3f)
+            {
+                side0 = EdgeLook(s, car.EdgeAt(WheelXZ(s, 2)), cover, brake, wetness, weather.TempC);
+                side1 = EdgeLook(s, car.EdgeAt(WheelXZ(s, 3)), cover, brake, wetness, weather.TempC);
+                look = side1.Rate > side0.Rate ? side1 : side0;
+            }
             Current = look;
             if (look.Kind != shown)
             {
@@ -237,15 +271,17 @@ namespace Rally.Vehicle
                 }
                 Show(look.Kind);
             }
-            var colour = look.Kind == Kind.Dust ? DustColour : SnowColour;
-            colour.a = look.Alpha;
             // Thrown back relative to the way the wheels turn: up and back forwards, up and forwards in reverse.
             float dir = s.VF + s.WheelSlip < 0f ? -1f : 1f;
             var want = Quaternion.LookRotation(new Vector3(0f, 0.35f, -dir));
-            foreach (var p in wheels)
+            for (int i = 0; i < 2; i++)
             {
+                var p = wheels[i];
+                look = i == 0 ? side0 : side1;
                 var em = p.emission; em.rateOverTime = look.Rate;
                 if (look.Kind == Kind.None) continue;
+                var colour = look.Kind == Kind.Dust ? DustColour : SnowColour;
+                colour.a = look.Alpha;
                 var main = p.main;
                 main.startColor = colour;
                 main.startSize = new ParticleSystem.MinMaxCurve(look.Size * 0.7f, look.Size * 1.2f);

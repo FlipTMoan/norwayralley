@@ -154,6 +154,38 @@ namespace Rally.Tests.Edit.Vehicle
             Assert.Greater(on.MinKmh, 8f, "never stopped");
         }
 
+        /// <summary>The straight road with the mouth of a side road to the right every 70 m, <paramref name="half"/> m half wide, leaving at <paramref name="deg"/>, its corners rounded by 3 m.</summary>
+        static Func<float2, bool> Mouths(float half, float deg)
+        {
+            float lean = 1f / math.tan(math.radians(deg)), hw = half / math.sin(math.radians(deg));
+            return p =>
+            {
+                if (p.x <= Edge) return p.x >= -Edge;
+                float o = p.x - Edge, q = p.y - o * lean;
+                q -= 70f * math.floor(q / 70f + 0.5f);
+                return math.abs(q) <= hw + (o < 3f ? 3f - math.sqrt(9f - (3f - o) * (3f - o)) : 0f);
+            };
+        }
+
+        /// <summary>
+        /// Owner 2026-12-25: "In learner mode roadsides are a bit sticky. Make sure car is not stopped by it". A light steer to the side along a road with
+        /// side roads: the car stood still at the far corner of a mouth (0 km/h in 4 of these before), or lost half its speed. Now it is led past or into the side road.
+        /// </summary>
+        [Test]
+        public void TheMouthsOfSideRoadsDoNotStopTheCar()
+        {
+            foreach (float deg in new[] { 60f, 90f, 120f })
+                foreach (float half in new[] { 2.4f, 4f })
+                    foreach (float kmh in new[] { 50f, 80f, 120f })
+                        foreach (float steer in new[] { 0.05f, 0.1f, 0.2f, 0.4f })
+                        {
+                            var r = Drive(true, 1f / 60f, Mouths(half, deg), new float2(0f, -4000f), kmh, (t, s) => t > 0.5f ? steer : 0f, 12f);
+                            string at = $"side roads at {deg}°, {2 * half} m wide, {kmh} km/h, steer {steer}: least {r.MinKmh:0} km/h";
+                            Assert.AreEqual(0, r.FramesOff, at);
+                            Assert.Greater(r.MinKmh, math.min(0.45f * kmh, kmh - 25f), at);
+                        }
+        }
+
         [Test]
         public void ReversingStaysOnTheRoad()
         {
