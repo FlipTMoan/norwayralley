@@ -2768,7 +2768,7 @@ screen-wide, one path for WebGPU and WebGL 2.
   1000 m), `Winter` by place (November–March in the south's lowland, to 10 October–30 April), fieldfares in flocks of 5–20 while they leave.
 - `Passage`: arrival to some weeks past full numbers, and the departure; geese and cranes then fly over in a V.
 - Placement: the new species never stand on a road or deck (`IBirdWorld.OnRoad`) nor land there; perched waxwings only in a broadleaf tree
-  (`Tree(…, broadleaf)`), none without one; perched birds in the outer crown (`OnTheCrown`), not hidden in it; divers on lakes only; `ClearLoop` lifts every flying loop, the
+  (`Tree(…, broadleaf)`), none without one; perched birds in the outer crown (`OnTheCrown`), not hidden in it; the black-throated diver on lakes only (the red-throated at sea too since 2026-12-25); `ClearLoop` lifts every flying loop, the
   older species' too, over the ground, bridge decks and roofs it crosses, and terns and puffins fly only where their loop is open water.
 - `Resnap` (a cell a frame) places a group again when the map under it has changed since it was planned (`Stale`): a tile scatters its trees
   anew when its houses and roads land, water and houses come in late; birds were left in the air, in water and flying through roofs
