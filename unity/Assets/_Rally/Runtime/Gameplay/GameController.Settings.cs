@@ -35,6 +35,7 @@ namespace Rally.Gameplay
             WireLearner();   // GameController.Learner.cs: the start screen's LEARNER: OFF / ON
             WireWheelForce();   // GameController.WheelForce.cs: WHEEL FORCE (G923 force feedback through WebHID)
             WireTopTen();   // GameController.TopTen.cs: NAME, TOP 10 LISTS and the finish screen's list
+            WireBirdBook();   // GameController.BirdBook.cs: MY BIRDS
             WireRace();   // GameController.Opponents.cs: the start screen's MODE / OPPONENTS / SKILL
         }
 
@@ -64,6 +65,7 @@ namespace Rally.Gameplay
                 case "wheelConnectBtn": ConnectWheelForce(); break;
                 case "cacheClearBtn": CacheClearPressed(name); break;   // GameController.Cache.cs: press twice
                 case "top10Btn": case "top10ClearBtn": StepTopTen(name); break;   // GameController.TopTen.cs
+                case "birdsBtn": Hud.SettingsVisible = false; ShowBirds(); break;   // GameController.BirdBook.cs
                 case "raceModeBtn": case "raceOppBtn": case "raceSkillBtn": StepRace(name, dir); break;   // GameController.Opponents.cs
             }
             RefreshSettings();
@@ -160,6 +162,7 @@ namespace Rally.Gameplay
         {
             if (Hud == null) return;
             RefreshTopTenSettings();   // GameController.TopTen.cs
+            Hud.SetSetting("birdsBtn", null, $"{BirdList().Seen} of {BirdBook.SpeciesTotal} species seen");
             bool start = OnStartScreen;
             Hud.SetSetting("carBtn", $"CAR: {Garage.Info(ChosenCar).Name}", start ? Garage.Stats(CarSpec.For(ChosenCar)) : "change on the start screen (Esc)");
             string tyreNote = winter == WinterRoad.Bare

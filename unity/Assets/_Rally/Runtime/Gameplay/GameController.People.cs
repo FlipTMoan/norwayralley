@@ -66,8 +66,8 @@ namespace Rally.Gameplay
         void PlanPeople(List<FreeSector> added, List<long> retired)
         {
             if (retired.Count > 0) peopleWaiting.RemoveAll(w => retired.Contains(w.Sector.Key));
-            float density = PeopleTest ? 0f : PeopleDensity();
-            if (density <= 0f || Sky == null) return;
+            float density = PeopleDensity();
+            if (PeopleTest || density <= 0f || Sky == null) return;
             var day = OsloTime.ToLocal(Sky.Utc).Date;
             foreach (var sec in added)
             {
@@ -163,7 +163,7 @@ namespace Rally.Gameplay
                 var person = new RoadPerson(plan, path, 1.4f * k, PersonFree);
                 int slot = 0;
                 while (people.Exists(p => p.Slot == slot)) slot++;
-                var view = PersonView.Create(person, PersonLook.Of(plan.Kind, plan.Look + (uint)k * 5u, now.WinterClothes, now.Dark), world.Root, PersonToWorld, world.HeightAtLevel, RallyLayers.Actors);
+                var view = PersonView.Create(person, PersonLook.Of(plan.Kind, plan.Look + (uint)k * 5u, now.WinterClothes, now.Dark), world.Root, PersonToWorld, PersonGround, RallyLayers.Actors);
                 people.Add(new PersonOut { Person = person, View = view, Slot = slot });
             }
             var u = FloatingOrigin.ToUtm(car.State.Pos);
@@ -195,7 +195,7 @@ namespace Rally.Gameplay
                                 float off = world.HeightAtLevel(xz, path.Y[i]) - path.Y[i] - RoadConstants.RoadRibbonLift;
                                 if (!PersonFree(path.P[i])) inHouse++;
                                 if (math.abs(off) > 0.4f) { offGround++; if (worst.Length < 400) worst += FormattableString.Invariant($" [{off:0.0} m at {Proj.ToLatLon(new Utm33(path.P[i].x, path.P[i].y)).Lat:0.00000},{Proj.ToLatLon(new Utm33(path.P[i].x, path.P[i].y)).Lon:0.00000}]"); }
-                                if (kind == PersonKind.Walker && roads.Nearest(new Utm33(path.P[i].x, path.P[i].y), 6, World.RoadLayer.Ground, out var h) && h.Distance < h.Half - 0.6 && math.abs(math.dot(h.Tangent, new double2(-path.Out[i].y, path.Out[i].x))) > 0.9 && math.abs(h.RoadY - path.Y[i]) < 1.5f) { onRoad++; if (roadWorst.Length < 400) roadWorst += FormattableString.Invariant($" ({Proj.ToLatLon(new Utm33(path.P[i].x, path.P[i].y)).Lat:0.00000},{Proj.ToLatLon(new Utm33(path.P[i].x, path.P[i].y)).Lon:0.00000} on {h.Id})"); }
+                                if (kind == PersonKind.Walker && roads.Nearest(new Utm33(path.P[i].x, path.P[i].y), 6, World.RoadLayer.Ground, out var h) && h.Distance < h.Half - 0.6 && math.abs(math.dot(h.Tangent, new double2(-path.Out[i].y, path.Out[i].x))) > 0.9 && math.abs(h.RoadY - path.Y[i]) < 1.5f) { onRoad++; if (roadWorst.Length < 400) roadWorst += FormattableString.Invariant($" ({Proj.ToLatLon(new Utm33(path.P[i].x, path.P[i].y)).Lat:0.00000},{Proj.ToLatLon(new Utm33(path.P[i].x, path.P[i].y)).Lon:0.00000} on {h.Id}, {h.Half - h.Distance:0.0} m in; his way from {l.Id})"); }
                             }
                         }
             return FormattableString.Invariant($"people survey: {ways} ways of {asked} asked ({metres / 1000f:0.0} km, {points} points): {inHouse} in a house or water, {offGround} off the ground, {onRoad} on a parallel carriageway{worst}{roadWorst}");
@@ -276,6 +276,14 @@ namespace Rally.Gameplay
                 if (math.abs(math.dot(d, along)) < b.HalfLength + 0.5f && math.abs(d.x * along.y - d.y * along.x) < b.HalfWidth + 0.5f) return false;
             }
             return world.WaterAt(PersonToWorld(p)).Depth <= 0.05f;
+        }
+
+        /// <summary>What he stands or lies on: the road as the car has it; past the road's shoulder the terrain as it is drawn, which lies up to 0.3 m under the car's ground there.</summary>
+        float PersonGround(float2 xz, float level)
+        {
+            float y = world.HeightAtLevel(xz, level);
+            var u = FloatingOrigin.ToUtm(xz);
+            return roads.Nearest(u, 16, World.RoadLayer.Any, out var h) && h.Distance <= h.Flat ? y : math.min(y, world.CarvedHeightAt(u));
         }
 
         /// <summary>The cars the people see: the player's, the traffic and the AI drivers near.</summary>

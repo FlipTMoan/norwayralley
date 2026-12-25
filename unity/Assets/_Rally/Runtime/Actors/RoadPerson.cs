@@ -186,7 +186,7 @@ namespace Rally.Actors
             Path.At(S + carried, out var p, out _, out var o2, out Level, out _, out float v2);
             to = p + o2 * v2;
             for (float d = LandOut; d > 0f; d -= 0.4f) if (free == null || free(p + o2 * (v2 + d))) { to = p + o2 * (v2 + d); break; }
-            bikeTo = to - t * (carried >= 0f ? 1.6 : -1.6);
+            bikeTo = to - t * (carried >= 0f ? 2.2 : -2.2);   // clear of him lying there
             if (free != null && !free(bikeTo)) bikeTo = to;
         }
 

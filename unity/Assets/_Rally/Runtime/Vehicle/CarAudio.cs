@@ -60,6 +60,7 @@ namespace Rally.Vehicle
         bool engineReady, enginePlaying;
         float soundRpm, throttleS, engineLevel, cabinW, tunnelW, dieselBoost, lastThrottle, lastBoost, popTimer;
         int popsLeft;
+        float catching;   // seconds left of an engine that has just been started
         RallyRandom dice;
 
         void Awake()
@@ -233,7 +234,7 @@ namespace Rally.Vehicle
             float master = Muted ? 0f : Master;
             float speed = s.Speed;
             float throttle = s.Throttle;
-            bool running = !car.Frozen && !s.Damage.Wrecked;
+            bool running = !car.Frozen && !s.Damage.Wrecked && !car.EngineOff;
 
             UpdateEngine(ref s, dt, master, running);
 
@@ -289,13 +290,17 @@ namespace Rally.Vehicle
             float rpm = voice.SoundRpm(s.Rpm, spec.Idle, spec.Redline);
             // Damage: a sick engine stutters.
             if (s.Damage.Engine > 0.2f && Mathf.PerlinNoise(Time.time * 9f, 0f) < s.Damage.Engine * 0.5f) rpm *= 0.85f;
-            soundRpm = Fade(soundRpm, rpm, 0.035f, dt);
+            // STOP ENGINE: it runs down in a moment; started again it catches from low revs, a little over the idle at first.
+            bool stopped = car.EngineOff;
+            if (stopped) { rpm = voice.IdleRpm * 0.3f; catching = 0.7f; }
+            else if (catching > 0f) { catching -= dt; if (catching > 0.25f) rpm *= 1.5f; }
+            soundRpm = Fade(soundRpm, rpm, stopped || catching > 0f ? 0.12f : 0.035f, dt);
             throttleS = Fade(throttleS, throttle, 0.05f, dt);
 
             float level = running ? EngineMix.Level(throttleS, revs) * master : 0f;
             if (s.Misfire > 0f) level *= 0.3f;                                                       // a misfire cuts the note
             if (s.Limiter && throttle > 0.5f && Mathf.Repeat(Time.time * 14f, 1f) < 0.45f) level *= 0.35f;   // the rev limiter chops
-            engineLevel = Fade(engineLevel, level, 0.025f, dt);
+            engineLevel = Fade(engineLevel, level, stopped ? 0.15f : 0.025f, dt);
 
             // Cabin view: the camera at the driver's eye.
             var cam = Camera.main;

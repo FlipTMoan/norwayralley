@@ -1690,6 +1690,9 @@ namespace Rally.Roads
         /// <summary>The OSM highway class of a way whose region network is loaded (its <c>highway</c> tag), or null (GameController.RoadsideWinter: the winter class under the car).</summary>
         public string KindOf(long way) => piecesByWay.TryGetValue(way, out var l) && l.Count > 0 ? l[0].Raw?.Kind : null;
 
+        /// <summary>A paved town street: a kerb at its side, not a gravel shoulder.</summary>
+        public bool Kerbed(long way) => piecesByWay.TryGetValue(way, out var l) && l.Count > 0 && IsStreet(l[0].Raw);
+
         /// <summary>A loaded way's one-way sense (OSM <c>oneway</c>: +1 along the way, −1 against it), 0 two-way or unknown (SignalPlacement: exit-only arms).</summary>
         public int WayOneway(long way)
         {

@@ -88,7 +88,7 @@
           </ui:VisualElement>
           <ui:Label name="settingsSummary" text="" class="settingsSummary" />
           <ui:VisualElement class="startFooter">
-            <ui:Label text="Made by Filip Tobias Moan © 2026 · terrain, surface model (DOM), building register (Matrikkelen) and place names © Kartverket (CC BY 4.0) · forest SR16 © NIBIO (NLOD) · bioclimatic zones Artsdatabanken (NLOD) · © OpenStreetMap contributors (ODbL) · road data Statens vegvesen (NLOD) · reindeer, bear and wolf areas and protected areas Landbruksdirektoratet / Miljødirektoratet (NLOD) · glaciers NVE (NLOD) · routing OSRM · borders geoBoundaries (CC BY 4.0) · ground colours calibrated with modified Copernicus Sentinel data 2023-2025 · Weather: MET Norway (CC BY 4.0) · ferry timetables Entur (NLOD), Color Line, DFDS · loading-screen engine sound: Porsche 911 GT2 by timur_kiev_carspotter (CC BY 3.0) · tyre screech: Chrysler LHS tire squeal by audible-edge, freesound.org (CC0) · stars: Yale Bright Star Catalogue (Hoffleit &amp; Warren, NASA HEASARC) · shop and fuel chains: names and colours are trademarks of their owners, no affiliation" class="credits" />
+            <ui:Label text="Made by Filip Tobias Moan and Per Christian Moan © 2026 · terrain, surface model (DOM), building register (Matrikkelen) and place names © Kartverket (CC BY 4.0) · forest SR16 © NIBIO (NLOD) · bioclimatic zones Artsdatabanken (NLOD) · © OpenStreetMap contributors (ODbL) · road data Statens vegvesen (NLOD) · reindeer, bear and wolf areas and protected areas Landbruksdirektoratet / Miljødirektoratet (NLOD) · glaciers NVE (NLOD) · routing OSRM · borders geoBoundaries (CC BY 4.0) · ground colours calibrated with modified Copernicus Sentinel data 2023-2025 · Weather: MET Norway (CC BY 4.0) · ferry timetables Entur (NLOD), Color Line, DFDS · loading-screen engine sound: Porsche 911 GT2 by timur_kiev_carspotter (CC BY 3.0) · tyre screech: Chrysler LHS tire squeal by audible-edge, freesound.org (CC0) · stars: Yale Bright Star Catalogue (Hoffleit &amp; Warren, NASA HEASARC) · shop and fuel chains: names and colours are trademarks of their owners, no affiliation" class="credits" />
             <ui:Label name="buildStamp" text="" class="credits buildStamp" />
           </ui:VisualElement>
         </ui:VisualElement>
@@ -188,6 +188,7 @@
           <ui:VisualElement class="helpRow"><ui:Label text="Brake, hold to reverse" class="helpCell helpCol0" /><ui:Label text="S / Down" class="helpCell helpCol1" /><ui:Label text="left trigger" class="helpCell helpCol2" /></ui:VisualElement>
           <ui:VisualElement class="helpRow"><ui:Label text="Steer" class="helpCell helpCol0" /><ui:Label text="A D / Left Right" class="helpCell helpCol1" /><ui:Label text="left stick" class="helpCell helpCol2" /></ui:VisualElement>
           <ui:VisualElement class="helpRow"><ui:Label text="Handbrake (drift)" class="helpCell helpCol0" /><ui:Label text="Shift" class="helpCell helpCol1" /><ui:Label text="B" class="helpCell helpCol2" /></ui:VisualElement>
+          <ui:VisualElement class="helpRow"><ui:Label text="Stop / start the engine, standing" class="helpCell helpCol0" /><ui:Label text="Shift" class="helpCell helpCol1" /><ui:Label text="B" class="helpCell helpCol2" /></ui:VisualElement>
           <ui:VisualElement class="helpRow"><ui:Label text="Hold the speed" class="helpCell helpCol0" /><ui:Label text="X" class="helpCell helpCol1" /><ui:Label text="press the left stick" class="helpCell helpCol2" /></ui:VisualElement>
           <ui:VisualElement class="helpRow"><ui:Label text="Jump" class="helpCell helpCol0" /><ui:Label text="Space" class="helpCell helpCol1" /><ui:Label text="A" class="helpCell helpCol2" /></ui:VisualElement>
           <ui:VisualElement class="helpRow"><ui:Label text="Gear up / down" class="helpCell helpCol0" /><ui:Label text="E / Q" class="helpCell helpCol1" /><ui:Label text="RB / LB" class="helpCell helpCol2" /></ui:VisualElement>
@@ -196,7 +197,7 @@
           <ui:VisualElement class="helpRow"><ui:Label text="TO ROAD: stuck, back on the road" class="helpCell helpCol0" /><ui:Label text="Backspace" class="helpCell helpCol1" /><ui:Label text="View" class="helpCell helpCol2" /></ui:VisualElement>
           <ui:VisualElement class="helpRow"><ui:Label text="Settings" class="helpCell helpCol0" /><ui:Label text="O" class="helpCell helpCol1" /><ui:Label text="Start" class="helpCell helpCol2" /></ui:VisualElement>
           <ui:VisualElement class="helpRow"><ui:Label text="Team" class="helpCell helpCol0" /><ui:Label text="Y" class="helpCell helpCol1" /><ui:Label text="d-pad up" class="helpCell helpCol2" /></ui:VisualElement>
-          <ui:VisualElement class="helpRow"><ui:Label text="Look around" class="helpCell helpKey helpCol0" /><ui:Label text="drag with the left mouse button; the wheel zooms" class="helpCell helpKey helpCol1" /></ui:VisualElement>
+          <ui:VisualElement class="helpRow"><ui:Label text="Look around" class="helpCell helpKey helpCol0" /><ui:Label text="drag with the left mouse button; the wheel zooms. With the engine off it stays where you turn it" class="helpCell helpKey helpCol1" /></ui:VisualElement>
           <ui:VisualElement class="helpRow"><ui:Label text="C, or 1 2 3" class="helpCell helpKey helpCol0" /><ui:Label text="camera: from above, behind, driver&apos;s seat" class="helpCell helpKey helpCol1" /></ui:VisualElement>
           <ui:VisualElement class="helpRow"><ui:Label text="U / V" class="helpCell helpKey helpCol0" /><ui:Label text="time of day / weather" class="helpCell helpKey helpCol1" /></ui:VisualElement>
           <ui:VisualElement class="helpRow"><ui:Label text="B" class="helpCell helpKey helpCol0" /><ui:Label text="high beam off / automatic" class="helpCell helpKey helpCol1" /></ui:VisualElement>
@@ -208,8 +209,8 @@
           <ui:Label text="ON A PHONE" class="helpHead" />
           <ui:VisualElement class="helpRow"><ui:Label text="Steer" class="helpCell helpKey helpCol0" /><ui:Label text="tilt the phone like a steering wheel. Tap the speedometer to centre it. On an iPhone, tap ALLOW when it asks for motion. SETTINGS &gt; STEERING: BUTTONS gives arrows instead" class="helpCell helpKey helpCol1" /></ui:VisualElement>
           <ui:VisualElement class="helpRow"><ui:Label text="GAS, BRAKE" class="helpCell helpKey helpCol0" /><ui:Label text="the big circles. Hold BRAKE to reverse. Tap GAS twice to hold the speed" class="helpCell helpKey helpCol1" /></ui:VisualElement>
-          <ui:VisualElement class="helpRow"><ui:Label text="DRIFT" class="helpCell helpKey helpCol0" /><ui:Label text="the handbrake" class="helpCell helpKey helpCol1" /></ui:VisualElement>
-          <ui:VisualElement class="helpRow"><ui:Label text="Look around" class="helpCell helpKey helpCol0" /><ui:Label text="drag a finger across the view" class="helpCell helpKey helpCol1" /></ui:VisualElement>
+          <ui:VisualElement class="helpRow"><ui:Label text="DRIFT" class="helpCell helpKey helpCol0" /><ui:Label text="the handbrake. While the car stands: STOP ENGINE and START ENGINE" class="helpCell helpKey helpCol1" /></ui:VisualElement>
+          <ui:VisualElement class="helpRow"><ui:Label text="Look around" class="helpCell helpKey helpCol0" /><ui:Label text="drag a finger across the view. With the engine off it stays where you turn it" class="helpCell helpKey helpCol1" /></ui:VisualElement>
           <ui:VisualElement class="helpRow"><ui:Label text="Top row" class="helpCell helpKey helpCol0" /><ui:Label text="MENU, MAP, ? (this help), RECOVER, TIME, WEATHER, and TEAM in a room" class="helpCell helpKey helpCol1" /></ui:VisualElement>
           <ui:Label text="DRIVING" class="helpHead" />
           <ui:VisualElement class="helpRow"><ui:Label text="Arrows" class="helpCell helpKey helpCol0" /><ui:Label text="the yellow arrow on the road shows the way; top right is the next turn and the metres to it" class="helpCell helpKey helpCol1" /></ui:VisualElement>
@@ -219,7 +220,7 @@
           <ui:VisualElement class="helpRow"><ui:Label text="TO ROAD" class="helpCell helpKey helpCol0" /><ui:Label text="shows when you are stuck: back onto the nearest road, the damage kept" class="helpCell helpKey helpCol1" /></ui:VisualElement>
           <ui:VisualElement class="helpRow"><ui:Label text="Repairs" class="helpCell helpKey helpCol0" /><ui:Label text="stop with a flat tyre or a leaking radiator, then CHANGE WHEEL (T) or PATCH RADIATOR (F), once each" class="helpCell helpKey helpCol1" /></ui:VisualElement>
           <ui:VisualElement class="helpRow"><ui:Label text="Off the road" class="helpCell helpKey helpCol0" /><ui:Label text="most cars manage only 45-50 km/h there; the buggies and the Ranger go faster" class="helpCell helpKey helpCol1" /></ui:VisualElement>
-          <ui:VisualElement class="helpRow"><ui:Label text="Animals" class="helpCell helpKey helpCol0" /><ui:Label text="click or tap one to see its name" class="helpCell helpKey helpCol1" /></ui:VisualElement>
+          <ui:VisualElement class="helpRow"><ui:Label text="Animals" class="helpCell helpKey helpCol0" /><ui:Label text="click or tap one to see its name. Birds are ticked off in MY BIRDS with place and date: tap the name, or see SETTINGS" class="helpCell helpKey helpCol1" /></ui:VisualElement>
           <ui:Label text="TIME PENALTIES ON A ROUTE" class="helpHead" />
           <ui:VisualElement class="helpRow"><ui:Label text="+60 s" class="helpCell helpKey helpCol0" /><ui:Label text="hitting a cyclist or a pedestrian" class="helpCell helpKey helpCol1" /></ui:VisualElement>
           <ui:VisualElement class="helpRow"><ui:Label text="+5 to 25 s" class="helpCell helpKey helpCol0" /><ui:Label text="hitting an animal (moose 20 s)" class="helpCell helpKey helpCol1" /></ui:VisualElement>
@@ -244,7 +245,7 @@
           <ui:Label text="IF SOMETHING IS WRONG" class="helpHead" />
           <ui:VisualElement class="helpRow"><ui:Label text="Slow or jerky" class="helpCell helpKey helpCol0" /><ui:Label text="SETTINGS &gt; QUALITY: LOW, DETAIL RANGE: NEAR, TRAFFIC: OFF" class="helpCell helpKey helpCol1" /></ui:VisualElement>
           <ui:VisualElement class="helpRow"><ui:Label text="Something is missing" class="helpCell helpKey helpCol0" /><ui:Label text="L shows what did not load, with RETRY; F2 is the log" class="helpCell helpKey helpCol1" /></ui:VisualElement>
-          <ui:VisualElement class="helpRow"><ui:Label text="Still wrong" class="helpCell helpKey helpCol0" /><ui:Label text="SETTINGS &gt; CLEAR CACHE (MY ROUTES are kept)" class="helpCell helpKey helpCol1" /></ui:VisualElement>
+          <ui:VisualElement class="helpRow"><ui:Label text="Still wrong" class="helpCell helpKey helpCol0" /><ui:Label text="SETTINGS &gt; CLEAR CACHE (MY ROUTES and MY BIRDS are kept)" class="helpCell helpKey helpCol1" /></ui:VisualElement>
           <ui:VisualElement class="helpRow"><ui:Label text="Report a fault" class="helpCell helpKey helpCol0" /><ui:Label text="F9, or COPY in the debug window (F10; on a phone tap the speedometer three times), copies the details to paste" class="helpCell helpKey helpCol1" /></ui:VisualElement>
           <ui:Label text="HOW IT IS MADE" class="helpHead" />
           <ui:VisualElement class="helpRow"><ui:Label text="Roads" class="helpCell helpKey helpCol0" /><ui:Label text="real roads with their widths, surfaces, signs, limits, traffic lights, barriers, bridges and tunnels" class="helpCell helpKey helpCol1" /></ui:VisualElement>
@@ -257,9 +258,9 @@
           <ui:VisualElement class="helpRow"><ui:Label text="Roadworks" class="helpCell helpKey helpCol0" /><ui:Label text="made up by the game: here and there one lane closed, most in summer. Wait at its red light, then go round" class="helpCell helpKey helpCol1" /></ui:VisualElement>
           <ui:VisualElement class="helpRow"><ui:Label text="Cyclists, walkers" class="helpCell helpKey helpCol0" /><ui:Label text="made up by the game: a few along smaller roads, most in towns by day. They follow SETTINGS &gt; TRAFFIC" class="helpCell helpKey helpCol1" /></ui:VisualElement>
           <ui:VisualElement class="helpRow"><ui:Label text="Shops" class="helpCell helpKey helpCol0" /><ui:Label text="names and opening hours from the map. Names and colours belong to their owners, who have no part in this game" class="helpCell helpKey helpCol1" /></ui:VisualElement>
-          <ui:VisualElement class="helpRow"><ui:Label text="Privacy" class="helpCell helpKey helpCol0" /><ui:Label text="your position is never put in the address bar, a link or the browser&apos;s storage. SHARE sends the spot where the car stands. The forecast is asked for with the start point rounded to about 1 km" class="helpCell helpKey helpCol1" /></ui:VisualElement>
+          <ui:VisualElement class="helpRow"><ui:Label text="Privacy" class="helpCell helpKey helpCol0" /><ui:Label text="your position is never put in the address bar or a link. The places where you clicked a bird are kept in this browser only (MY BIRDS). SHARE sends the spot where the car stands. The forecast is asked for with the start point rounded to about 1 km" class="helpCell helpKey helpCol1" /></ui:VisualElement>
           <ui:Label text="DATA" class="helpHead" />
-          <ui:Label text="Terrain, surface model (DOM) and building register (Matrikkelen) © Kartverket (CC BY 4.0) · forest SR16 © NIBIO (NLOD) · bioclimatic zones and sections (verge plants, birds) Artsdatabanken / Miljødirektoratet (NLOD) · roads, buildings and water © OpenStreetMap contributors (ODbL) · road surfaces and widths, road signs and speed cameras Statens vegvesen NVDB (NLOD), road webcams Statens vegvesen · reindeer herding areas and seasonal pastures Landbruksdirektoratet, wild reindeer areas, carnivore management areas and protected areas (Naturvernområder) Miljødirektoratet (NLOD) · borders geoBoundaries (CC BY 4.0) · ground colours calibrated with modified Copernicus Sentinel data 2023-2025 · Weather: MET Norway (CC BY 4.0) · ferry timetables Entur (NLOD), Color Line, DFDS · loading-screen engine sound: Porsche 911 GT2 by timur_kiev_carspotter (CC BY 3.0) · tyre screech: Chrysler LHS tire squeal by audible-edge, freesound.org (CC0), api.met.no Locationforecast · stars: Yale Bright Star Catalogue, 5th ed. (Hoffleit &amp; Warren 1991), NASA HEASARC. Made by Filip Tobias Moan © 2026." class="helpText" />
+          <ui:Label text="Terrain, surface model (DOM) and building register (Matrikkelen) © Kartverket (CC BY 4.0) · forest SR16 © NIBIO (NLOD) · bioclimatic zones and sections (verge plants, birds) Artsdatabanken / Miljødirektoratet (NLOD) · roads, buildings and water © OpenStreetMap contributors (ODbL) · road surfaces and widths, road signs and speed cameras Statens vegvesen NVDB (NLOD), road webcams Statens vegvesen · reindeer herding areas and seasonal pastures Landbruksdirektoratet, wild reindeer areas, carnivore management areas and protected areas (Naturvernområder) Miljødirektoratet (NLOD) · borders geoBoundaries (CC BY 4.0) · ground colours calibrated with modified Copernicus Sentinel data 2023-2025 · Weather: MET Norway (CC BY 4.0) · ferry timetables Entur (NLOD), Color Line, DFDS · loading-screen engine sound: Porsche 911 GT2 by timur_kiev_carspotter (CC BY 3.0) · tyre screech: Chrysler LHS tire squeal by audible-edge, freesound.org (CC0), api.met.no Locationforecast · stars: Yale Bright Star Catalogue, 5th ed. (Hoffleit &amp; Warren 1991), NASA HEASARC. Made by Filip Tobias Moan and Per Christian Moan © 2026." class="helpText" />
           <ui:Label text="CAR MODELS (CC BY 4.0, Sketchfab)" class="helpHead" />
           <ui:Label text="Porsche 911 by WoTiger (Philipp Busse) · Porsche 911 3.2 Carrera Coupe by cepela · Porsche 911 (930) Turbo 1975 by Lexyc16, improved by Wolf Hal (WolfGames36) · Volvo 240 styled sedan by Libau Media · Placeholder MV6 '83 by Daniel Zhabotinsky · Ford Ranger Offroad by CursedCrown · Off Road 4X4 racer (Baja Bug) by duanesmind · Buggy type 736 by Andre_rmntc · Lamborghini Aventador SVJ LowPoly by Nieve5677 · Renault 5 Turbo Low Poly by Cosmo (Cosmo_312) · Audi Quattro S1 by TonyWony · Ferrari Testarossa 84 Low Poly by kekomag · Lancia Stratos HF - Rally - Alitalia Livery by James Slater (these five simplified, badges, names and sponsors removed). Scaled, re-rigged and recoloured for the game." class="helpText" />
           <ui:Label name="helpWhatsNewHead" text="WHAT&apos;S NEW" class="helpHead" />
@@ -313,12 +314,13 @@
           <ui:VisualElement class="settingRow"><ui:Button name="wheelBtn" text="STEERING WHEEL: LEARN PEDALS" class="toggleButton settingValue" /><ui:Label name="wheelBtnNote" text="" class="settingNote" /></ui:VisualElement>
           <ui:VisualElement class="settingRow"><ui:Button name="wheelForceBtn" text="WHEEL FORCE: NORMAL" tooltip="Steering wheel force feedback (Logitech G923 PlayStation/PC, Chrome or Edge on a computer): OFF, LIGHT, NORMAL or STRONG. The wheel centres firmer with speed, pulls back in bends, goes light in a slide, shakes on gravel and knocks on hits" class="toggleButton settingValue" /><ui:Label name="wheelForceBtnNote" text="" class="settingNote" /></ui:VisualElement>
           <ui:VisualElement class="settingRow"><ui:Button name="wheelConnectBtn" text="CONNECT WHEEL FORCE" tooltip="Opens the browser's device list once: pick the G923; the game remembers it on this computer" class="toggleButton settingValue" /><ui:Label name="wheelConnectBtnNote" text="" class="settingNote" /></ui:VisualElement>
-          <ui:Label text="NAME &amp; TOP 10" class="helpHead" />
+          <ui:Label text="NAME, TOP 10 &amp; MY BIRDS" class="helpHead" />
           <ui:VisualElement class="settingRow"><ui:TextField name="nameField" max-length="16" tooltip="Your name in rooms and on the top 10 lists (at most 16 characters), then Enter" class="timeField settingValue" /><ui:Label name="nameFieldNote" text="your name in rooms and on the top 10 lists" class="settingNote" /></ui:VisualElement>
           <ui:VisualElement class="settingRow"><ui:Button name="top10Btn" text="TOP 10 LISTS" tooltip="Every route you have a top 10 for; a click opens its list" class="toggleButton settingValue" /><ui:Label name="top10BtnNote" text="" class="settingNote" /></ui:VisualElement>
           <ui:VisualElement class="settingRow"><ui:Button name="top10ClearBtn" text="CLEAR TOP 10 LISTS" tooltip="Remove every top 10 list on this device (press twice)" class="toggleButton settingValue" /><ui:Label name="top10ClearBtnNote" text="" class="settingNote" /></ui:VisualElement>
+          <ui:VisualElement class="settingRow"><ui:Button name="birdsBtn" text="MY BIRDS" tooltip="The birds you have clicked: a checklist with places, dates and notes" class="toggleButton settingValue" /><ui:Label name="birdsBtnNote" text="" class="settingNote" /></ui:VisualElement>
           <ui:Label text="LOCAL CACHE" class="helpHead" />
-          <ui:VisualElement class="settingRow"><ui:Button name="cacheClearBtn" text="CLEAR CACHE" tooltip="Remove the downloaded map data and the stored start-screen view; MY ROUTES and their downloads stay (press twice)" class="toggleButton settingValue" /><ui:Label name="cacheClearBtnNote" text="" class="settingNote" /></ui:VisualElement>
+          <ui:VisualElement class="settingRow"><ui:Button name="cacheClearBtn" text="CLEAR CACHE" tooltip="Remove the downloaded map data and the stored start-screen view; MY ROUTES with their downloads and MY BIRDS stay (press twice)" class="toggleButton settingValue" /><ui:Label name="cacheClearBtnNote" text="" class="settingNote" /></ui:VisualElement>
           <ui:Label text="Keys: WASD / arrows drive · SPACE jump · SHIFT handbrake · Q/E gears · G gearbox · C camera · M sound · O settings · Y team · H help · R recover · Backspace back to the road · Esc start screen. Gamepad: triggers, left stick, A jump, B handbrake, RB/LB gears, View back to the road, Start settings. The full list is in the help (H)." class="settingNote settingInfo" />
         </ui:ScrollView>
       </ui:VisualElement>
@@ -382,6 +384,28 @@
         </ui:VisualElement>
         <ui:Label name="top10Summary" text="" class="top10Summary" />
         <ui:ScrollView name="top10Rows" mode="Vertical" horizontal-scroller-visibility="Hidden" class="helpScroll" />
+      </ui:VisualElement>
+    </ui:VisualElement>
+    <!-- MY BIRDS (owner 2026-12-25; UI/BirdListView): the checklist, and one species' sightings in its place. -->
+    <ui:VisualElement name="birdOverlay" class="helpOverlay">
+      <ui:VisualElement class="helpPanel birdPanel">
+        <ui:VisualElement class="helpBar">
+          <ui:Button name="birdBack" text="BACK" tooltip="All species" class="smallButton" />
+          <ui:Label name="birdTitle" text="MY BIRDS" enable-rich-text="false" class="helpTitle top10Title" />
+          <ui:VisualElement class="logSpacer" />
+          <ui:Button name="birdClose" text="X" tooltip="Close (Esc)" class="closeX" />
+        </ui:VisualElement>
+        <ui:Label name="birdSummary" text="" class="top10Summary" />
+        <ui:Label name="birdWarning" text="" class="birdWarning" />
+        <ui:VisualElement name="birdTools" class="row birdTools">
+          <ui:Button name="birdAll" text="ALL" class="teamAction" />
+          <ui:Button name="birdSeen" text="SEEN" class="teamAction" />
+          <ui:Button name="birdNotSeen" text="NOT SEEN" class="teamAction" />
+          <ui:TextField name="birdSearch" max-length="30" tooltip="A part of the Norwegian or English name, or of a place" class="birdText birdSearch" />
+        </ui:VisualElement>
+        <ui:ListView name="birdList" class="birdList" />
+        <ui:ScrollView name="birdSightings" mode="Vertical" horizontal-scroller-visibility="Hidden" class="helpScroll" />
+        <ui:Button name="birdDeleteAll" text="DELETE ALL" tooltip="Delete every sighting (asks first)" class="teamAction birdDelete birdDeleteAll" />
       </ui:VisualElement>
     </ui:VisualElement>
     <ui:VisualElement name="timeOverlay" class="timeOverlay">

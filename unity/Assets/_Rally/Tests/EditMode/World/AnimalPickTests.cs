@@ -98,6 +98,11 @@ namespace Rally.Tests.World
                     layer.Offer(pick);
                     Assert.IsTrue(pick.Best(null, out var a), $"{s}");
                     Assert.IsNotEmpty(a.Norwegian); Assert.IsNotEmpty(a.English);
+                    Assert.AreEqual(BirdRules.Hen(s), a.Norwegian.EndsWith(" (hunn)"), $"{s}: {a.Norwegian}"); Assert.AreEqual(BirdRules.Hen(s), a.English.EndsWith(" (female)"), $"{s}: {a.English}");
+                    var sp = (BirdSpecies)a.Bird;
+                    StringAssert.StartsWith(BirdNames.Of(sp).no, a.Norwegian, "MY BIRDS gets the species of the name");
+                    Assert.AreEqual(BirdNames.SpeciesOf(sp), sp); Assert.AreEqual(a.Norwegian.EndsWith(" (hunn)"), a.Sex == 'f');
+                    if (BirdNames.HenOf(sp) == sp) Assert.AreEqual(' ', a.Sex, "not to be told");
                     Assert.Less(math.distance(a.At, a.Now().Value), 0.01f, "posed alone it is where it was drawn");
                     layer.Draw(eye, 1002, time, null, false);
                     if (a.Now() is float3 later) Assert.Less(math.distance(a.At, later), 60f, "followed");
@@ -111,6 +116,36 @@ namespace Rally.Tests.World
         }
 
         [Test]
+        public void AFemaleAnswersAsOne()
+        {
+            FloatingOrigin.Set(new Utm33(0, 0));
+            int hens = 0;
+            for (int d = 0; d < 50; d++)
+            {
+                var layer = new BirdLayer(new Meadow()) { Density = 30f };
+                try
+                {
+                    var day = new DateTime(2026, 5, 10, 11, 0, 0).AddDays(d); var time = new BirdTime(day, 45f); var eye = new float3(0, 12, 0);
+                    layer.SetDate(day);
+                    layer.Update(new Utm33(0, 0), 1000, new Utm33(-99999, -99999), 0f, timed: false);
+                    layer.Draw(eye, 1000, time, null, false);
+                    foreach (BirdSpecies s in Enum.GetValues(typeof(BirdSpecies)))
+                    {
+                        if (!BirdRules.Hen(s) || !layer.DrawnAt(s, out var m)) continue;
+                        var pick = new AnimalPick(Look(eye, quaternion.LookRotation(math.normalize((float3)m.GetPosition() - eye), math.up())), eye, Size, 60f, Size / 2, false);
+                        layer.Offer(pick);
+                        Assert.IsTrue(pick.Best(null, out var a), $"{s}");
+                        Assert.AreEqual(BirdNames.Of(s).no + " (hunn)", a.Norwegian); Assert.AreEqual(BirdNames.Of(s).en + " (female)", a.English);
+                        hens++;
+                    }
+                }
+                finally { layer.Dispose(); }
+            }
+            TestContext.WriteLine($"{hens} females asked");
+            Assert.Greater(hens, 5);
+        }
+
+        [Test]
         public void ALeapingTroutAnswers()
         {
             FloatingOrigin.Set(new Utm33(0, 0));
@@ -121,7 +156,7 @@ namespace Rally.Tests.World
                 layer.Draw(new float3(0, 2, 0), 10.3, true);
                 var pick = Pick(Pixel(new float3(0, 2.5f, 20)));
                 layer.Offer(pick);
-                Assert.IsTrue(pick.Best(null, out var a)); Assert.AreEqual("ørret", a.Norwegian);
+                Assert.IsTrue(pick.Best(null, out var a)); Assert.AreEqual("ørret", a.Norwegian); Assert.AreEqual(-1, a.Bird, "no bird");
                 layer.Draw(new float3(0, 2, 0), 30, true);
                 Assert.IsNull(a.Now(), "the rings are gone");
             }
