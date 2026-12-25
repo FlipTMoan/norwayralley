@@ -260,7 +260,7 @@ namespace Rally.Gameplay
 #if UNITY_EDITOR
             if (query.Length == 0) query = EditorQuery;   // editor/batch runs only; a link-less web visit starts at DefaultStart (Karl Johans gate)
 #endif
-            Rally.World.Clipmap.Rings = query.Contains("morph=0") ? Rally.World.Clipmap.MorphMode.Off : query.Contains("morph=edge") ? Rally.World.Clipmap.MorphMode.Rims : Rally.World.Clipmap.MorphMode.Full;
+            Rally.World.Clipmap.Asked = Rally.World.Clipmap.AskedBy(query);   // comparing: how the landscape's rings meet
             bench = query.Contains("bench");
             benchToFinish = query.Contains("benchfinish");
             memLog = query.Contains("memlog");   // GameController.MemLog.cs

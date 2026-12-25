@@ -20,7 +20,8 @@ _Updated 2026-12-25 (Unity: streams and waterfalls on the ground, no jumps in th
 - The landscape is drawn in seven squares round the camera, each half as fine as the one inside it. They moved on in steps, and at each step a strip of hillside 60, 120, 250 … m ahead took its finer shape in one frame.
   Now each square goes over to the next one little by little before it ends. Nothing within 48 m of the camera goes over, so the ground at the car is as before.
 - **Slits between the squares are closed**: where two of them met on a steep hillside the sky could show through. The outermost square also goes over to the far mountains' own shape at 4 km, where such a slit could open.
-- `&morph=0` in the address turns this off, to compare.
+- On phones (DETAIL RANGE NEAR) only the edges of the squares meet: no slits, but a strip of hillside still changes shape at once. Going over was too dear there.
+- To compare, in the address: `&morph=0` as before, `&morph=edge` only the edges, `&morph=full` all of it.
 - Measured by the same survey: on 500 m of Rv13 by Låtefossen the ground ahead jumped more than 0.5 m in 72 of 500 one-metre steps (up to 12.9 m), now in none (at most 0.2 m a metre). By calculation none in seven other valleys either; at Vøringsfossen the
   ground still moves up to 0.6 m for each metre driven, but evenly, not in one frame.
 

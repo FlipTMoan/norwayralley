@@ -104,5 +104,16 @@ namespace Rally.Tests.World
             Assert.AreEqual(new UnityEngine.Vector4(5, 7, 2, 7), UnityEngine.Shader.GetGlobalVector("_ClipView"));
             near.Dispose(); far.Dispose(); UnityEngine.Object.DestroyImmediate(material);
         }
+
+        [Test]
+        public void PhonesGetMatchingEdgesOnly_TheAddressWins()
+        {
+            var was = Clipmap.Asked;
+            Clipmap.Asked = Clipmap.AskedBy("?drive=60,10");
+            Assert.AreEqual(Clipmap.MorphMode.Rims, Clipmap.RingsFor(near: true)); Assert.AreEqual(Clipmap.MorphMode.Full, Clipmap.RingsFor(near: false));
+            Clipmap.Asked = Clipmap.AskedBy("?morph=full"); Assert.AreEqual(Clipmap.MorphMode.Full, Clipmap.RingsFor(near: true));
+            Clipmap.Asked = Clipmap.AskedBy("?morph=0"); Assert.AreEqual(Clipmap.MorphMode.Off, Clipmap.RingsFor(near: false));
+            Clipmap.Asked = was;
+        }
     }
 }
