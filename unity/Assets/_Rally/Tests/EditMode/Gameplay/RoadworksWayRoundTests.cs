@@ -124,6 +124,42 @@ namespace Rally.Tests.Edit.Gameplay
                 Assert.Less(fastest * 3.6f, 72f);
             }
         }
+        [Test]
+        public void AFieldOfRaceCarsGetsPastTheWorksOneBehindTheOther()
+        {
+            var s = Site(60f);
+            var pts = new List<float2>(); for (float e = -700; e <= 700; e += 2) pts.Add(new float2(e, 0));
+            var road = OpponentRoads.Make("works", pts, s.Half, null, _ => Surface.Asphalt);
+            double2 U(float2 xz) { var u = FloatingOrigin.ToUtm(xz); return Zero + new double2(u.E, u.N) - Origin(); }
+            ulong seed = 1; while (Array.Exists(Roster.Pick(seed, 6), i => Roster.All[i].Car == CarKind.Buggy)) seed++;   // the buggy has no prefab in the garage: never raced
+            var race = new OpponentRace(road.Route, seed, 6, Skill.Hard);
+            foreach (var c in race.Cars) c.Path.Narrow = (float2 p, float2 t, ref float half, out float shift, out float speed) => s.Narrow(U(p), t, ref half, out shift, out speed);
+            race.PlaceGrid(40f, road.Ground, _ => true);
+            var book = new Rally.Net.ContactBook();
+            int inside = 0; float worst = 0f, tt = 0f;
+            for (; tt < 240f; tt += 1f / 60f)
+            {
+                race.Step(1f / 60f, road.Ground, road.Route, default, false, _ => true, false);
+                race.Collide(book, tt);
+                bool all = true;
+                foreach (var c in race.Cars)
+                {
+                    all &= c.Finished;
+                    var p = U(c.State.Pos.xz); var f = (double2)CarSim.Forward(c.State.Yaw); var r = new double2(f.y, -f.x); var b = c.Spec.BodySize;
+                    foreach (float x in new[] { -0.5f, 0.5f }) foreach (float y in new[] { -0.5f, 0.5f })
+                    {
+                        var q = p + f * (c.Spec.BodyZ + b.z * x) + r * (b.x * y);
+                        if (!s.Closed(q)) continue;
+                        s.Project(q, out float at, out float lat); inside++; worst = math.max(worst, lat - s.ClosedEdge(at));
+                    }
+                }
+                if (all) break;
+            }
+            Console.WriteLine($"six race cars past the works in {tt:0} s: contacts {race.Contacts}, corner frames in the closed lane {inside}, worst {worst:0.00} m");
+            foreach (var c in race.Cars) Assert.IsTrue(c.Finished, $"at {c.S:0} m, stuck {c.StuckFor:0} s");
+            Assert.Less(worst, 0.45f, "at most a brush with the row of cones and boards");
+        }
+
         static double2 Origin() { var u = FloatingOrigin.ToUtm(float2.zero); return new double2(u.E, u.N); }
 
         [Test]
