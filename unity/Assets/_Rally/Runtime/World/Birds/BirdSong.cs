@@ -7,7 +7,7 @@ namespace Rally.World
     /// <summary>When a species is heard: while it is about; also in the twilight and the light nights; at dusk and dawn only. The owls have rules of their own (OwlSong).</summary>
     public enum BirdHours : byte { Day, Early, Dusk }
 
-    /// <summary>How a species is heard. Its sounds are Resources/Birdsong/&lt;species&gt;_song and _call (BirdChoir); a missing one is not played.</summary>
+    /// <summary>How a species is heard. Its sounds are Resources/Birdsong/&lt;species&gt;_song and _call (BirdChoir); a species without a recording has no voice here.</summary>
     public readonly struct BirdVoice
     {
         /// <summary>Heard no farther than this (m); 0: no voice.</summary>
@@ -44,24 +44,17 @@ namespace Rally.World
             BirdSpecies.SongThrush => new BirdVoice(250f, 9f, 4, 7, BirdHours.Early),
             BirdSpecies.Redwing => new BirdVoice(200f, 8f, 4, 7, BirdHours.Early),
             BirdSpecies.Fieldfare => new BirdVoice(Usual, 11f),
-            BirdSpecies.RingOuzel => new BirdVoice(250f, 10f, 4, 6, BirdHours.Early),
             BirdSpecies.Robin => new BirdVoice(130f, 9f, 3, 7, BirdHours.Early),
             BirdSpecies.Wren => new BirdVoice(160f, 11f, 3, 7),
-            BirdSpecies.Dunnock => new BirdVoice(110f, 10f, 4, 7),
-            BirdSpecies.Goldcrest => new BirdVoice(70f, 9f, 3, 7),
             BirdSpecies.Wagtail => new BirdVoice(110f, 9f),
             BirdSpecies.MeadowPipit => new BirdVoice(130f, 12f, 4, 7),
-            BirdSpecies.Wheatear => new BirdVoice(110f, 11f, 5, 6),
             BirdSpecies.Bluethroat => new BirdVoice(160f, 11f, 5, 7, BirdHours.Early),
             BirdSpecies.Redstart => new BirdVoice(130f, 9f, 5, 7, BirdHours.Early),
             BirdSpecies.PiedFlycatcher => new BirdVoice(130f, 8f, 5, 6),
-            BirdSpecies.Blackcap => new BirdVoice(150f, 9f, 5, 7),
             BirdSpecies.Magpie => new BirdVoice(180f, 16f),
             BirdSpecies.HoodedCrow => new BirdVoice(300f, 15f),
             BirdSpecies.Raven => new BirdVoice(400f, 16f),
             BirdSpecies.Jackdaw => new BirdVoice(200f, 10f),
-            BirdSpecies.Rook => new BirdVoice(250f, 10f),
-            BirdSpecies.Jay => new BirdVoice(200f, 25f),
             BirdSpecies.WoodPigeon => new BirdVoice(220f, 14f, 3, 8),
             BirdSpecies.Pigeon => new BirdVoice(50f, 11f, 1, 12),
             BirdSpecies.Cuckoo => new BirdVoice(420f, 12f, 5, 6, BirdHours.Early),
@@ -71,22 +64,17 @@ namespace Rally.World
             BirdSpecies.Swift => new BirdVoice(180f, 8f),
             BirdSpecies.Starling => new BirdVoice(110f, 11f, 3, 6),
             BirdSpecies.Yellowhammer => new BirdVoice(Usual, 10f, 3, 8),
-            BirdSpecies.ReedBunting => new BirdVoice(100f, 9f, 4, 7),
-            BirdSpecies.SnowBunting => new BirdVoice(130f, 9f, 5, 7),
             BirdSpecies.Bullfinch => new BirdVoice(80f, 12f),
             BirdSpecies.Greenfinch => new BirdVoice(130f, 10f, 3, 7),
             BirdSpecies.Siskin => new BirdVoice(110f, 9f, 3, 6),
             BirdSpecies.Redpoll => new BirdVoice(110f, 9f),
-            BirdSpecies.Crossbill => new BirdVoice(150f, 10f),
             BirdSpecies.Waxwing => new BirdVoice(100f, 7f),
-            BirdSpecies.Nuthatch => new BirdVoice(170f, 11f, 2, 5),
-            BirdSpecies.CommonGull or BirdSpecies.BlackHeadedGull => new BirdVoice(280f, 11f),
+            BirdSpecies.CommonGull => new BirdVoice(280f, 11f),
             BirdSpecies.Gull or BirdSpecies.GreatBlackBackedGull or BirdSpecies.LesserBlackBackedGull => new BirdVoice(350f, 13f),
             BirdSpecies.Kittiwake => new BirdVoice(280f, 7f),
             BirdSpecies.ArcticTern or BirdSpecies.CommonTern => new BirdVoice(200f, 7f),
             BirdSpecies.Oystercatcher => new BirdVoice(300f, 12f),
             BirdSpecies.Curlew => new BirdVoice(380f, 14f, 4, 7, BirdHours.Early),
-            BirdSpecies.Whimbrel => new BirdVoice(300f, 14f),
             BirdSpecies.Lapwing => new BirdVoice(220f, 10f),
             BirdSpecies.GoldenPlover => new BirdVoice(280f, 13f),
             BirdSpecies.Redshank => new BirdVoice(250f, 11f, 4, 7),
@@ -101,15 +89,21 @@ namespace Rally.World
             BirdSpecies.Crane => new BirdVoice(480f, 18f),
             BirdSpecies.BlackThroatedDiver or BirdSpecies.RedThroatedDiver => new BirdVoice(480f, 20f, 4, 8, BirdHours.Early),
             BirdSpecies.BlackGrouse => new BirdVoice(420f, 15f, 3, 6, BirdHours.Early),
-            BirdSpecies.Capercaillie => new BirdVoice(100f, 14f, 4, 5, BirdHours.Early),
             BirdSpecies.Ptarmigan or BirdSpecies.PtarmiganWhite => new BirdVoice(280f, 18f, 3, 6, BirdHours.Early),
             BirdSpecies.WhiteTailedEagle => new BirdVoice(450f, 35f),
             BirdSpecies.CommonBuzzard => new BirdVoice(350f, 25f),
-            BirdSpecies.Osprey => new BirdVoice(280f, 25f),
             BirdSpecies.SpottedWoodpecker => new BirdVoice(250f, 14f, 2, 5),
             BirdSpecies.BlackWoodpecker => new BirdVoice(420f, 18f, 3, 5),
-            BirdSpecies.GreyHeron => new BirdVoice(200f, 40f),
             _ => default,
+        };
+
+        /// <summary>The species whose sound is played: a few near kin share one.</summary>
+        public static BirdSpecies SoundOf(BirdSpecies s) => s switch
+        {
+            BirdSpecies.CommonTern => BirdSpecies.ArcticTern,
+            BirdSpecies.GreatBlackBackedGull or BirdSpecies.LesserBlackBackedGull => BirdSpecies.Gull,
+            BirdSpecies.PtarmiganWhite => BirdSpecies.Ptarmigan,
+            _ => s,
         };
 
         /// <summary>Whether a planned group may be heard now. The woodcock has hours of its own (BirdRules.Activity is about being seen).</summary>

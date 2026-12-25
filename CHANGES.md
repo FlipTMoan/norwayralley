@@ -31,7 +31,9 @@ _Updated 2026-12-25 (Unity: five more owls, all owls where they live; birds of p
   Faint over an idling engine, gone when driving and in tunnels. SOUND: OFF covers it.
 - Owls hoot from about February to April on clear, still nights: tawny, Tengmalm's, pygmy, eagle, long-eared, great grey and Ural owl, each in its own region, height and kind of forest or
   terrain (after snl.no), far off and rare; now and then a second one answers. Their places are drawn by chance where the habitat fits; no finds or nests are used.
-- The sounds have a small format of their own (`BirdSong.Decode`, four bits a sample), read when needed. Tests: `BirdSongTests`.
+- 70 real recordings, CC0, public domain or CC BY (iNaturalist, Wikimedia Commons, British Library; every author in the README and the Help), cut, cleaned of steady noise and levelled: 1.7 MB in a
+  small format of their own (`BirdSong.Decode`, four bits a sample), read when needed. Without a sound yet: great grey owl, hawk owl, capercaillie, crossbill, wheatear and the birds not on the list.
+  Chosen by measurement and spectrograms, not by ear. Tests: `BirdSongTests`.
 
 ## 2026-12-25 — Unity: stop the engine, look around
 

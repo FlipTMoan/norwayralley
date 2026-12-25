@@ -571,6 +571,38 @@ does not read the pre-baked map data bundle (the Unity version does; owner 2026-
   **timur_kiev_carspotter**, Wikimedia Commons, CC BY 3.0 (cut, mono, normalised; `unity/Assets/WebGLTemplates/Rally/engine-sound-credits.txt`).
 - Tyre screech (Unity game): two loops cut from "Chrysler LHS tire squeal 04 (04-25-2009).wav" by **audible-edge**, freesound.org/s/71739, CC0
   (`unity/Tools/tyre_loops.py`).
+- Birds' voices (Unity game; heard with the engine off): recordings from **iNaturalist**, **Wikimedia Commons** and the **British Library**, cut, cleaned of steady noise, levelled and packed small
+  (`unity/Tools/birdsong.py`, every cut in `unity/Tools/birdsong_cuts.tsv`).
+  CC BY 4.0: **Christoph Moning** ([fieldfare](https://www.inaturalist.org/observations/68535320), [mallard](https://www.inaturalist.org/observations/95020219), [greylag goose](https://www.inaturalist.org/observations/77764670), [long-tailed duck](https://www.inaturalist.org/observations/69297397), [starling](https://www.inaturalist.org/observations/84867931), [lapwing](https://www.inaturalist.org/observations/73833571), [curlew](https://www.inaturalist.org/observations/74245668), [brambling](https://www.inaturalist.org/observations/67561492), [meadow pipit](https://www.inaturalist.org/observations/73021170), [blue tit](https://www.inaturalist.org/observations/69805388), [common sandpiper](https://www.inaturalist.org/observations/144938613), [black woodpecker](https://www.inaturalist.org/observations/70624264), [tawny owl](https://www.inaturalist.org/observations/67564227), [skylark](https://www.inaturalist.org/observations/125906449), [Ural owl](https://www.inaturalist.org/observations/70603370));
+  **Andrejus Gaidamavičius** ([white wagtail](https://www.inaturalist.org/observations/278167136), [common crane](https://www.inaturalist.org/observations/347245636), [Bohemian waxwing](https://www.inaturalist.org/observations/347245585), [redwing](https://www.inaturalist.org/observations/322112616), [pink-footed goose](https://www.inaturalist.org/observations/286316768), [siskin](https://www.inaturalist.org/observations/342482365), [pied flycatcher](https://www.inaturalist.org/observations/338736713), [greenfinch](https://www.inaturalist.org/observations/265222096), [jackdaw](https://www.inaturalist.org/observations/414556341), [common buzzard](https://www.inaturalist.org/observations/264962667), [cuckoo](https://www.inaturalist.org/observations/338889555), [woodcock](https://www.inaturalist.org/observations/338859791), [long-eared owl](https://www.inaturalist.org/observations/267680121));
+  **Yves Bas** ([feral pigeon](https://www.inaturalist.org/observations/166030652), [barn swallow](https://www.inaturalist.org/observations/218574490), [bullfinch](https://www.inaturalist.org/observations/204524213), [redpoll](https://www.inaturalist.org/observations/339288596), [redshank](https://www.inaturalist.org/observations/415907063));
+  **Nigel Bentley** ([herring gull](https://www.inaturalist.org/observations/214432175), [great spotted woodpecker](https://www.inaturalist.org/observations/203918374), [tawny owl](https://www.inaturalist.org/observations/349395011));
+  **Jono** ([willow ptarmigan](https://www.inaturalist.org/observations/221904938), [common gull](https://www.inaturalist.org/observations/221981670), [red-throated diver](https://www.inaturalist.org/observations/221981838));
+  **Ron de Goede** ([black grouse](https://www.inaturalist.org/observations/362483548), [yellowhammer](https://www.inaturalist.org/observations/361149758));
+  **Thorsten Hackbarth** ([white-tailed eagle](https://www.inaturalist.org/observations/343360714));
+  **Donald Davesne** ([common eider](https://www.inaturalist.org/observations/222389109));
+  **Richard Ridgeway (British Library)** ([whooper swan](https://commons.wikimedia.org/wiki/File:Whooper_Swan_%28Cygnus_cygnus%29_%28W_CYGNUS_CYGNUS_R1_C6%29.ogg));
+  **William Sinclair (British Library)** ([oystercatcher](https://commons.wikimedia.org/wiki/File:Eurasian_Oystercatcher_%28Haematopus_ostralegus%29_%28W_HAEMATOPUS_OSTRALEGUS_R4_C7%29.ogg));
+  **Owen** ([golden plover](https://www.inaturalist.org/observations/308040454));
+  **Vladimír Fuka** ([kittiwake](https://www.inaturalist.org/observations/205958274));
+  **cigazze (iNaturalist)** ([common swift](https://www.inaturalist.org/observations/229353536));
+  **Linda Lötjönen** ([black-throated diver](https://www.inaturalist.org/observations/240392923));
+  **Aurelijus Narbutas** ([willow tit](https://www.inaturalist.org/observations/343475667));
+  **Victor C. Lewis (British Library)** ([house martin](https://commons.wikimedia.org/wiki/File:Common_House_Martin_%28Delichon_urbica%29_%28W_DELICHON_URBICA_R3_C3%29.ogg));
+  **Rex Ashby (British Library)** ([common snipe](https://commons.wikimedia.org/wiki/File:Common_Snipe_%28Gallinago_gallinago%29_%28W_GALLINAGO_GALLINAGO_R3_C5%29.ogg));
+  **Céline** ([eagle owl](https://www.inaturalist.org/observations/261889982)).
+  CC BY 3.0: **Dengis Chantal** ([great tit](https://commons.wikimedia.org/wiki/File:Parus_major_15mars2011.ogg));
+  **Amada44** ([robin](https://commons.wikimedia.org/wiki/File:Erithacus_rubecula_chirping.ogg));
+  **Jonn Leffmann** ([song thrush](https://commons.wikimedia.org/wiki/File:Taltrast.ogg));
+  **Justin Jansen (Waarneming.nl)** ([bluethroat](https://commons.wikimedia.org/wiki/File:Luscinia_svecica_song.ogg)).
+  CC0: **Dan Horowitz** ([Arctic tern](https://www.inaturalist.org/observations/300144073)).
+  Public domain: **Oona Räisänen (Mysid)** ([hooded crow](https://commons.wikimedia.org/wiki/File:Corvus_cornix.ogg), [house sparrow](https://commons.wikimedia.org/wiki/File:Passer_domesticus.ogg), [chaffinch](https://commons.wikimedia.org/wiki/File:Fringilla_coelebs.ogg), [magpie](https://commons.wikimedia.org/wiki/File:Pica_pica.ogg), [willow warbler](https://commons.wikimedia.org/wiki/File:Phylloscopus_rochilus.ogg), [blackbird](https://commons.wikimedia.org/wiki/File:Turdus_merula_2.ogg), [redstart](https://commons.wikimedia.org/wiki/File:Phoenicurus_phoenicurus.ogg));
+  **Rabe19** ([pygmy owl](https://commons.wikimedia.org/wiki/File:Sperlingskauz.OGG), [Tengmalm's owl](https://commons.wikimedia.org/wiki/File:Raufu%C3%9Fkauz_M%C3%A4nnchen.OGG));
+  **National Park Service** ([raven](https://commons.wikimedia.org/wiki/File:Common_Raven_Grand_Teton_National_Park.ogg));
+  **Sogning Norway** ([wren](https://commons.wikimedia.org/wiki/File:Troglodytes_troglodytes.ogg));
+  **Sleepytomcat (Jens Kraglund)** ([wood pigeon](https://commons.wikimedia.org/wiki/File:Ringeltaube_%28ruft%29.ogg));
+  **US National Park Service** ([Canada goose](https://commons.wikimedia.org/wiki/File:Branta_canadensis.ogg)).
+  Where owls live and when they sing: **Store norske leksikon** (snl.no). No finds or nests are used.
 - Stave churches (Unity game, `unity/Assets/_Rally/Runtime/World/StaveChurchTable.cs`): measurements and descriptions from
   **Store norske leksikon** (snl.no), **Wikipedia** and **Norges kirker** (NIKU, norgeskirker.no); footprints © OpenStreetMap
   contributors (ODbL). Measured drawings (public domain, Riksantikvaren / Fortidsminneforeningen archives via Wikimedia Commons)

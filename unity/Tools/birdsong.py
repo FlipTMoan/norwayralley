@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """birdsong.py CUTS.tsv SRC OUT [PREVIEW.mp3]: the birds' voices of the game (Assets/_Rally/Runtime/World/Resources/Birdsong/*.bytes), from recordings in SRC.
-CUTS.tsv, one sound a line, tab separated: name (Chaffinch_song), file, start s, length s, rate (22 or 11 kHz), high-pass Hz, note.
-Each cut is made mono, filtered, faded in and out, levelled, and packed as World/Birds/BirdSong.Decode reads it: a byte with the rate, then blocks of
-64 samples (a byte with the step and the predictor, 32 bytes with 4 bits a sample). The preview: all sounds one after the other, times in PREVIEW.txt.
-The recordings are untrusted files: only ffmpeg reads them; run with python3 -I."""
+CUTS.tsv, tab separated: name (Chaffinch_song), start of the file's name in SRC, start s, length s, rate (22 or 11 kHz), filters ("hp 2000 lp 5000 stop 1600 3800", Hz),
+gap s (a line with the name of the line before is joined to it after this pause), note. Each cut is made mono, filtered, freed of the recording's steady noise, faded in and out,
+levelled, and packed as World/Birds/BirdSong.Decode reads it: a byte with the rate, then blocks of 64 samples (a byte with the step and the predictor, 32 bytes with 4 bits a
+sample). The preview: all sounds in the order of the list, times and notes in PREVIEW.txt. The recordings are untrusted files: only ffmpeg reads them; run with python3 -I."""
 import csv, os, subprocess, sys
 import numpy as np, scipy.signal as S
 
@@ -32,21 +32,37 @@ def decode(d):
                 v = max(-32768, min(32767, ((n - 16 if n > 7 else n) << h) + ((int(A1[f]) * x1 + int(A2[f]) * x2) >> 6))); x2, x1 = x1, v; y.append(v)
     return np.array(y) / 32768, 11025 if d[0] == 11 else 22050
 
-def cut(path, start, length, rate, high):
-    raw = subprocess.run(['ffmpeg', '-v', 'error', '-nostdin', '-protocol_whitelist', 'file', '-ss', str(start), '-t', str(length), '-i', path, '-map', '0:a:0', '-ac', '1', '-ar', str(rate), '-f', 'f32le', '-'], check=True, stdout=subprocess.PIPE).stdout
-    x = np.frombuffer(raw, '<f4').astype(float); x = S.sosfiltfilt(S.butter(4, high, 'high', fs=rate, output='sos'), x)
-    n = int(.04 * rate); m = int(min(.35, length / 5) * rate); x[:n] *= np.linspace(0, 1, n); x[-m:] *= np.linspace(1, 0, m) ** 2
+def load(path, start, length, rate):
+    raw = subprocess.run(['ffmpeg', '-v', 'error', '-nostdin', '-protocol_whitelist', 'file', '-ss', str(start), '-t', str(length), '-i', path, '-map', '0:a:0', '-vn', '-ac', '1', '-ar', str(rate), '-f', 'f32le', '-'], check=True, stdout=subprocess.PIPE).stdout
+    return np.frombuffer(raw, '<f4').astype(float)
+
+def filtered(x, rate, spec):
+    w = spec.split(); i = 0
+    while i < len(w):
+        band = {'hp': 'high', 'lp': 'low', 'stop': 'bandstop'}[w[i]]; n = 2 if band == 'bandstop' else 1; f = [float(v) for v in w[i + 1:i + 1 + n]]; i += 1 + n
+        if f[0] < rate * .49: x = S.sosfiltfilt(S.butter(5, f if n == 2 else f[0], band, fs=rate, output='sos'), x)
+    return x
+
+def cut(path, start, length, rate, spec):
+    a = max(0., start - 4); x = filtered(load(path, a, start - a + length + 4, rate), rate, spec); w = 512 if rate > 12000 else 256   # the seconds round it tell the steady noise
+    F, T, Z = S.stft(x, rate, nperseg=w, noverlap=w * 3 // 4); M = np.abs(Z); noise = np.percentile(M, 25, axis=1, keepdims=True) * 1.35
+    G = np.clip(1 - (2.2 * noise / np.maximum(M, 1e-9)) ** 2, .1, 1); G = S.convolve2d(G, np.ones((3, 5)) / 15, 'same', 'symm')   # 20 dB down between the notes, smooth, so nothing tinkles
+    x = S.istft(Z * G, rate, nperseg=w, noverlap=w * 3 // 4)[1]; i = int((start - a) * rate); x = x[i:i + int(length * rate)].copy()
+    n = int(.03 * rate); m = int(min(.25, length / 5) * rate); x[:n] *= np.linspace(0, 1, n); x[-m:] *= np.linspace(1, 0, m) ** 2
     e = np.sqrt(S.fftconvolve(x * x, np.ones(int(.05 * rate)) / int(.05 * rate), 'same').clip(0)); loud = np.sqrt(np.mean(e[e > .25 * e.max()] ** 2))   # the level of the voice itself, not of the pauses
     return x * min(.16 / loud, .85 / np.abs(x).max())
 
 def main(cuts, src, out, preview=None):
-    os.makedirs(out, exist_ok=True); total = 0; at = 0; heard = []; lines = []
-    for name, file, start, length, khz, high, note in (r for r in csv.reader(open(cuts), delimiter='\t') if r and not r[0].startswith('#')):
-        rate = 11025 if khz == '11' else 22050; x = cut(os.path.join(src, file), float(start), float(length), rate, float(high)); d = encode(x, int(khz))
-        open(os.path.join(out, name + '.bytes'), 'wb').write(d); y, _ = decode(d); y = y[:len(x)]; total += len(d)
+    os.makedirs(out, exist_ok=True); total = 0; at = 0; heard = []; lines = []; sounds = []
+    for name, file, start, length, khz, spec, gap, note in (r for r in csv.reader(open(cuts), delimiter='\t') if r and not r[0].startswith('#')):
+        rate = 11025 if khz == '11' else 22050; path, = [os.path.join(src, f) for f in os.listdir(src) if f.startswith(file)]; x = cut(path, float(start), float(length), rate, spec)
+        if sounds and sounds[-1][0] == name: sounds[-1][1] = np.concatenate([sounds[-1][1], np.zeros(int(float(gap) * rate)), x]); sounds[-1][4] += ' + ' + note
+        else: sounds.append([name, x, rate, int(khz), note])
+    for name, x, rate, khz, note in sounds:
+        d = encode(x, khz); open(os.path.join(out, name + '.bytes'), 'wb').write(d); y, _ = decode(d); y = y[:len(x)]; total += len(d)
         print(f'{name}: {len(x) / rate:.1f} s, {len(d) // 1024} KB, peak {np.abs(x).max():.2f}, noise of the packing {10 * np.log10(np.sum(x * x) / np.sum((x - y) ** 2)):.0f} dB below')
         y = S.resample_poly(y, 44100 // rate, 1); lines.append(f'{int(at // 60)}:{at % 60:04.1f}  {name}  {note}'); heard += [y, np.zeros(44100)]; at += len(y) / 44100 + 1
-    print(f'all: {total / 1048576:.2f} MB')
+    print(f'{len(sounds)} sounds, {total / 1048576:.2f} MB')
     if preview:
         subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'f32le', '-ar', '44100', '-ac', '1', '-i', '-', '-b:a', '160k', preview], input=np.concatenate(heard).astype('<f4').tobytes(), check=True)
         open(os.path.splitext(preview)[0] + '.txt', 'w').write('\n'.join(lines) + '\n')

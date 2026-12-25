@@ -14,7 +14,7 @@ namespace Rally.World
     public sealed class BirdChoir : IDisposable
     {
         public const int MaxVoices = 5, NearMaxVoices = 3, MaxClips = 10, NearMaxClips = 5;
-        const float Master = 0.6f, Tick = 0.25f, LetGo = 20f;
+        const float Master = 0.9f, Tick = 0.25f, LetGo = 20f;
 
         sealed class Voice
         {
@@ -83,7 +83,8 @@ namespace Rally.World
                 float every = v.Every / math.sqrt(math.min(s.Count, 4));   // a flock is heard more often
                 if (!BirdSong.Begins(s.Seed, every, BirdSong.Share(v, time), from, to) || Calling(s.Seed)) continue;
                 bool song = v.From > 0 && v.Sings(time.Local.Month);
-                var clip = Take(s.Species + (song ? "_song" : "_call")) ?? Take(s.Species + (song ? "_call" : "_song"));
+                var kind = BirdSong.SoundOf(s.Species);
+                var clip = Take(kind + (song ? "_song" : "_call")) ?? Take(kind + (song ? "_call" : "_song"));
                 if (clip == null) continue;
                 var bird = s;
                 Play(s.Seed, () => birds.Where(bird), v.Range, 1f, clip, at, turn);
@@ -107,7 +108,7 @@ namespace Rally.World
                     if (math.distance(FloatingOrigin.ToWorld(p, y), at) >= range) continue;
                     var clip = Take(o.Kind + "_song");
                     if (clip == null) continue;
-                    Play(o.Seed + (ulong)k, () => FloatingOrigin.ToWorld(p, y), range, 0.6f, clip, at, turn);
+                    Play(o.Seed + (ulong)k, () => FloatingOrigin.ToWorld(p, y), range, 0.8f, clip, at, turn);
                     return true;
                 }
             }

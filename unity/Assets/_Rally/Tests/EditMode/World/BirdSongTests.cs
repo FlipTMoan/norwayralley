@@ -208,6 +208,9 @@ namespace Rally.Tests.World
                 Assert.That(peak, Is.InRange(0.2f, 1f), t.name + " peak");
             }
             Assert.LessOrEqual(bytes, 2 * 1024 * 1024, "2 MB for all");
+            foreach (BirdSpecies s in Enum.GetValues(typeof(BirdSpecies)))
+                if (BirdSong.Voice(s).Range > 0f)
+                    Assert.IsTrue(Resources.Load<TextAsset>($"Birdsong/{BirdSong.SoundOf(s)}_song") != null || Resources.Load<TextAsset>($"Birdsong/{BirdSong.SoundOf(s)}_call") != null, $"{s} has a sound");
         }
 
         [Test]
@@ -243,7 +246,9 @@ namespace Rally.Tests.World
                 Assert.LessOrEqual(choir.Clips, BirdChoir.MaxClips);
                 var singers = new List<BirdLayer.Singer>(); layer.Singers(ear, singers);
                 foreach (var s in singers) Assert.Less(s.Distance, BirdSong.Voice(s.Species).Range);
-                foreach (var name in asked) Assert.Greater(layer.Stats.Groups[(int)(BirdSpecies)Enum.Parse(typeof(BirdSpecies), name.Split('_')[0])], 0, name + ": only birds that are there");
+                var there = new HashSet<string>();
+                for (int k = 0; k < layer.Stats.Groups.Length; k++) if (layer.Stats.Groups[k] > 0) there.Add(BirdSong.SoundOf((BirdSpecies)k).ToString());
+                foreach (var name in asked) Assert.IsTrue(there.Contains(name.Split('_')[0]), name + ": only birds that are there");
                 Run(0f, 4f);
                 Assert.AreEqual(0, choir.Sounding, "driving off");
                 Run(0f, 25f);
