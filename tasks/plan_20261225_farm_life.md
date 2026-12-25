@@ -31,5 +31,5 @@ harvesting. Cows, horses should be in enclosed areas near farms."
 
 ## Review (2026-12-25, 18:00 UTC)
 - Surveys at Toten, Verdal and Jæren in five seasons and an offline check of 72 tiles: nothing on a road, track, rail, in water or a house, no overlap, no animal out of its fence.
-- Found on the way: a field inside a greenhouse 260 m long (Jæren; the mask had only walls: now the whole building), snow bleached by the field's cover (now the ground's own patches), 27–36 ms frames at first use (now to 11).
+- Found on the way: two fields inside large buildings on Jæren (the mask had only the walls: now the whole building), snow bleached by the field's cover (now the ground's own patches), 27–36 ms frames at first use (now to 11).
 - Left: frame time on a quiet PC, a phone, a room of two; bigger herds of horses only with `&farm=horses`; the end of a ploughed field turns from stubble to soil by fading, not by the last rounds of the plough.
