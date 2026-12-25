@@ -2697,6 +2697,10 @@ screen-wide, one path for WebGPU and WebGL 2.
   | black-throated diver (1–2) | – | – | – | – | – | – | lakes over 100 m a.s.l. 0.2 | 20 Apr–8 May … 1 Sep–5 Oct |
   | pink-footed goose (20–50), 40 % in a V | – | – | inner Trondheimsfjord 0.6, Vesterålen 0.4, west coast 0.15 | – | – | – | – | 12 Apr–20 May, 9 Sep–22 Oct; Vesterålen 2–28 May; west coast 19 Sep–6 Nov |
 
+- **Where and when the others live** (2026-12-25, `BirdRules.Range.cs`; the shares and rates stay in `BirdRules.cs`): parts of the country (`OuterWest`, `InnerNorth`, `Varanger`, `Taiga`, `Mild`) and `Winterers`, the migrants of which a
+  part stays the winter on the mild coast. `Season` = the ramps of arrival and departure (`Travels`) or, if more, that part. In winter robin, wood pigeon, rock pipit, turnstone and redshank share the groups of tits, crows and gulls, as their
+  summer hosts are gone. `BirdRangeTests` holds 148 species against a table by month and 15 parts of the country made from GBIF's counts (share of all bird records there and then): `x` must be there, `.` must be all but gone, `m` and `g` are
+  known differences let be. A change that moves a bird out of its season fails there. Older numbers of single shares in this file may be a little off since then: the code is right.
 - **Owls** (2026-12-25, `BirdRules.Owls.cs`; values after the hens). `OwlRegion(owl, lat, lon, sea)` is the one place for where an owl lives (0..1 by region, also for the voices); `EagleOwlGround` its land from the terrain:
   on the coast 0.3 on low ground to 1 on crags (70 m of relief within 300 m); inland at most 0.5, only with 70-140 m of relief within 300 m and 60-150 m of fall within 600 m, 50 m under the tree line
   (`BirdSite.SteepM` / `DropM`, 16 heights a cell). `RodentYear`: 0.25..1 over 3.75 years with the peaks of Hedmark (2007 ... 2022), the north set later by a guess. Rates in groups per km² before region and year: eagle owl 0.03, Ural owl 0.008,
