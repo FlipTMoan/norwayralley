@@ -140,6 +140,20 @@ namespace Rally.Tests.World
         }
 
         [Test]
+        public void WhatStandsBesideTheRoadGoesByItsWidestPlace()
+        {
+            // 0.4 m wider from the works' middle on (another way of the same road)
+            var g = Graph(null, Way(1, "primary", "80", "6.2", 50, 1000, 500, 1000, 1000, 1000), Way(2, "primary", "80", "7", 1000, 1000, 1500, 1000, 2000, 1000));
+            var s = Site(g);
+            Assert.IsNotNull(s); Assert.Greater(s.WidestHalf, s.Half + 0.3f);
+            foreach (var light in new[] { s.LightA, s.LightB })
+            { Assert.IsTrue(g.Nearest(light.Poles[0].Position, 20, out var hit)); Assert.Greater(hit.Distance - 0.4, hit.Flat, "the light's stand off the shoulder"); }
+            int posts = 0;
+            foreach (var kv in RoadworksSigns.Posts(s, g)) foreach (var p in kv.Value) { posts++; g.Nearest(p.Position, 20, out var hit); Assert.Greater(hit.Distance, hit.Flat + 0.3); }
+            Assert.AreEqual(10, posts, "five posts each way: the warnings, the limit on both sides, stop here, the end");
+        }
+
+        [Test]
         public void TheClosedLaneIsClosedAndTheFreeOneOpen()
         {
             var s = Site(Graph(null, Straight()));

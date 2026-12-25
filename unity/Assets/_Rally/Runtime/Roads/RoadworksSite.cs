@@ -40,6 +40,8 @@ namespace Rally.Roads
         public float From;
         public float To => From + (P.Length - 1) * Step;
         public float Length, Half;
+        /// <summary>The road's widest half between the lights (<see cref="Half"/> is its narrowest): what stands beside the road goes by this one.</summary>
+        public float WidestHalf;
         /// <summary>The site's limit and the road's own (km/h).</summary>
         public int Kmh, PostedKmh;
         public SignalTiming Timing;
@@ -130,14 +132,14 @@ namespace Rally.Roads
         /// <summary>The closed area's edge towards the free lane at <paramref name="s"/> (m right of the axis); +∞ outside the works.</summary>
         public float ClosedEdge(float s)
         {
-            float outer = Half + Shoulder;
+            float outer = OuterEdge;
             if (s < -TaperIn || s > Length + TaperOut) return float.PositiveInfinity;
             return s < 0 ? math.lerp(outer, FreeEdge, 1f + s / TaperIn) : s > Length ? math.lerp(FreeEdge, outer, (s - Length) / TaperOut) : FreeEdge;
         }
 
         /// <summary>Is a point inside the closed lane (its shoulder too)?</summary>
         public bool Closed(double2 p)
-            => Project(p, out float s, out float lat, Half + Shoulder + 0.5f) && lat > ClosedEdge(s);
+            => Project(p, out float s, out float lat, OuterEdge + 0.5f) && lat > ClosedEdge(s);
 
         /// <summary>The site's limit for a driver at <paramref name="p"/> going <paramref name="heading"/> (from its limit sign to the sign that ends it); 0 outside.</summary>
         public int LimitAt(double2 p, double2 heading)
@@ -219,7 +221,9 @@ namespace Rally.Roads
         }
 
         /// <summary>The middle of the lights' stands beside the road.</summary>
-        public float VergeLat => Half + Shoulder + 0.6f;
+        public float VergeLat => OuterEdge + 0.7f;
+        /// <summary>Where the widest shoulder ends.</summary>
+        public float OuterEdge => WidestHalf + RoadConstants.ShoulderOf(WidestHalf);
 
         /// <summary>The dug-up stretch (m along the axis; between the excavator's arm and the far barrier) and its sides (m right of the axis).</summary>
         public float PatchFrom => 31.5f;
@@ -253,7 +257,7 @@ namespace Rally.Roads
                 var pole = new SignalPole { Id = id, Position = new Utm33(at.x, at.y), ToRoad = -right };
                 pole.Heads.Add(new PlacedHead { Kind = SignalHeadKind.Main, Lamps = 3, Group = group, Facing = -dir });
                 p.Poles.Add(pole);
-                p.Lines.Add(new StopLine { Point = At(line, 0f), Dir = dir, Half = Half + Shoulder, Group = group });
+                p.Lines.Add(new StopLine { Point = At(line, 0f), Dir = dir, Half = OuterEdge, Group = group });
                 return p;
             }
             LightA = Make(Id, 0, -LightBefore, LineA, 1);

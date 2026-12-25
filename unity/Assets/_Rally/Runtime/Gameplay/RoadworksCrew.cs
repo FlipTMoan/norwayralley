@@ -43,7 +43,7 @@ namespace Rally.Gameplay
             var at = s.At(c.S, c.Lat);
             int laps = c.Walk > 0f ? 60 : 0, n = 2 + laps;
             var p = new RoadPath { P = new double2[n], Out = new double2[n], S = new float[n], Y = new float[n], Room = new float[n], Verge = new float[n] };
-            float edge = s.Half + s.Shoulder - c.Lat, y = s.RoadY(c.S);
+            float edge = s.OuterEdge - c.Lat, y = s.RoadY(c.S);
             for (int i = 0; i < n; i++)
             {
                 p.P[i] = laps > 0 ? at + face * (i % 2 == 0 ? 0f : c.Walk) + right * (0.25 * (i % 2)) : at + face * (i == 0 ? -0.3 : 0.0);

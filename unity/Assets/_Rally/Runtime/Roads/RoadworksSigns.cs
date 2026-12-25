@@ -18,7 +18,7 @@ namespace Rally.Roads
         {
             var all = new Dictionary<TileKey, List<SignPost>>();
             long id = -(s.Id & 0xFFFFFFFFFFL) * 32;
-            float verge = s.Half + s.Shoulder + (float)SignPlacement.PostSetback;
+            float verge = s.OuterEdge + (float)SignPlacement.PostSetback;
             SignPlate P(string code) => new SignPlate { Id = --id, Number = code, Code = code };
             PostPlate Yellow(string code, string text = null) { var p = P(code); p.Text = text; return new PostPlate { Plate = p, Design = SignCatalog.Temporary(SignCatalog.For(p)) }; }
             void Post(float at, float lat, int way, params PostPlate[] plates)
@@ -58,6 +58,7 @@ namespace Rally.Roads
                 {
                     var c = s.At(x, 0f);
                     if (!roads.Nearest(new Utm33(c.x, c.y), 6, RoadLayer.Any, out var on) || on.Bridge || on.Tunnel) continue;
+                    if (on.Flat > s.OuterEdge) p = s.At(x, lat + math.sign(lat) * (on.Flat - s.OuterEdge));   // the road is wider up here
                     if (roads.Nearest(new Utm33(p.x, p.y), 15, RoadLayer.Any, out var near) && near.Distance < near.Flat + 0.3) continue;
                 }
                 at = x;

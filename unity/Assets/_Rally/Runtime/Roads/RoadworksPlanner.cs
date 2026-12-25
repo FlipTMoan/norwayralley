@@ -144,7 +144,7 @@ namespace Rally.Roads
                 min = math.min(min, hit.Half); max = math.max(max, hit.Half);
             }
             if (min < MinHalf - 0.01f || max > MaxHalf || max - min > 0.5f) return No("width");
-            s.Half = min;
+            s.Half = min; s.WidestHalf = max;
             if (!asked)
             {
                 for (float x = math.max(s.From, s.LineA - 60f); x + 20f <= math.min(s.To, s.LineB + 60f); x += 10f)
@@ -274,7 +274,7 @@ namespace Rally.Roads
             {
                 float at = from + math.sign(to - from) * x, t = x / d;
                 if (s.RoadY(at) + 0.3f > math.lerp(ya, yb, t)) return false;
-                if (!s.Project(math.lerp(a, b, t), out _, out float lat, 20f) || math.abs(lat) > s.Half + s.Shoulder + 3f) return false;
+                if (!s.Project(math.lerp(a, b, t), out _, out float lat, 20f) || math.abs(lat) > s.OuterEdge + 3f) return false;
             }
             return true;
         }
@@ -291,7 +291,7 @@ namespace Rally.Roads
                     foreach (var p in l.Points)
                         if (math.distancesq(p, c) < r * r && s.Project(p, out float x, out _, (float)RoadClear) && x > a && x < b) return true;
                 }
-            float near = s.Half + s.Shoulder + 2f;
+            float near = s.OuterEdge + 2f;
             foreach (var line in KeepOff)
                 for (int i = 0; i + 1 < line.Count; i++)
                 {
