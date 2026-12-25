@@ -203,7 +203,12 @@ namespace Rally.Tests.Edit
             }
             finally { BrowserDom.LocalSet(BirdBook.StorageKey, ""); }
             string page = File.ReadAllText("Assets/WebGLTemplates/Rally/index.html");
-            StringAssert.DoesNotContain("localStorage.clear", page); StringAssert.DoesNotContain(BirdBook.StorageKey, page);
+            StringAssert.DoesNotContain("localStorage.clear", page);
+            // The page reads the list (25 BIRD SITES counts the species clicked at each) and never writes or removes it.
+            string read = $"JSON.parse(stored('{BirdBook.StorageKey}'))";
+            StringAssert.Contains(read, page);
+            foreach (string line in page.Replace(read, "").Split('\n'))
+                Assert.IsFalse(System.Text.RegularExpressions.Regex.IsMatch(line, "['\"]" + System.Text.RegularExpressions.Regex.Escape(BirdBook.StorageKey) + "['\"]"), line);
         }
 
         static XElement Doc => XDocument.Load("Assets/_Rally/Runtime/UI/Hud.uxml").Root;
