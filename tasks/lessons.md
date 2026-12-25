@@ -2516,14 +2516,14 @@ remote source in its breaker; test each live service blocked (Chrome `--host-res
   off after a long drive. Try anything that goes back to an earlier place after 5 km, not after 500 m.
 - **Something that lives along a road needs a survey of its whole way, not pictures of where it starts.** The first walkers looked right in every picture; the survey of 170 km of their ways found shoulders 3 m over the ground
   by bridges and shoulders on the next road's carriageway. Ask the ground at every 5 m when the way is built, and keep the survey (`-previewPeople`).
+- **A made-up queue finds the locks a drive never shows.** An hour of simulated traffic at a roadworks light, on a road cut into two ways and with a side road 36 m behind the line, stood still for good twice: the queue held the junction
+  those coming out needed. Rule: anything that makes traffic wait is tried with a joint and a junction inside the queue, and the test asks that cars still pass at the hour's end, not only how many did.
+- **"No place found" must say why.** The first two test starts had no roadworks and one line in the log. Counting the refusals by reason and listing the places that would do turned guessing into choosing.
 - **A text field in UI Toolkit takes the focus back on Enter and Esc**, after a `Blur()` in the same key event: the field looked left but `IsTyping` stayed true and the next Esc did nothing. Rule: blur in
   `schedule.Execute`, and press Esc twice in a real browser.
 - **The theme colours what my own style sheet forgets**: ListView rows and buttons turned light grey under the mouse, with light text. Rule: move the mouse over a new list in the web build before calling it done.
 - **A test road that is too tidy proves nothing.** The first fix of the sticky roadsides passed 72 drives on clean geometry and failed at once on real roads. Put the real thing's faults (notches, steps, mouths) into
   the test, check that the old code fails it, and drive the build before saying it is fixed.
-- **A made-up queue finds the locks a drive never shows.** An hour of simulated traffic at a roadworks light, on a road cut into two ways and with a side road 36 m behind the line, stood still for good twice: the queue held the junction
-  those coming out needed. Rule: anything that makes traffic wait is tried with a joint and a junction inside the queue, and the test asks that cars still pass at the hour's end, not only how many did.
-- **"No place found" must say why.** The first two test starts had no roadworks and one line in the log. Counting the refusals by reason and listing the places that would do turned guessing into choosing.
 - **Two publishes one right after the other leave a hole.** The site is built from both release files; sending the map data while the game's build started meant the map file was away just then, and the live
   game had no map data of its own for four minutes. Send the map first, wait until its file is up, then the game: one build of the site with both.
 ## 2026-12-25 — birds: a fact read before its part of the map is in
@@ -2539,3 +2539,5 @@ remote source in its breaker; test each live service blocked (Chrome `--host-res
   22,050 Hz sang an octave low at half speed and were cut in the middle. Engine, wind and tyres (2D) are right. Rule: a clip for a 3D source says 44,100 Hz and carries its own rate in `AudioSource.pitch`
   (`BirdChoir`); for a new sound tap the page's AudioContext, record it and compare the spectrogram with the source.
 - **Silence is not yet a fault, and not yet proof either.** Before "fixing" a quiet place count what should be heard there (rate × area × range) and let the game log the same numbers.
+- **Two clocks drift apart when frames get long.** The traffic took at most 0.05 s a frame, the lights ran on the real clock: at 10 frames a second 41 of 50 greens came with a car still coming out of the one lane into the other way's green, though an hour of
+  simulation at a steady step had none. Rule: what must agree with a real clock takes the whole frame, in steps; try such a thing in a slow browser too.

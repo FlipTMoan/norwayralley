@@ -20,6 +20,8 @@ namespace Rally.Roads
     public sealed class RoadworksView : IDisposable
     {
         public readonly RoadworksSite Site;
+        /// <summary>The snowbank's height it was built with (m).</summary>
+        public readonly float Snow;
         readonly Func<double2, float, float> ground;
         readonly SignAtlas atlas;
         readonly Material body;
@@ -42,6 +44,8 @@ namespace Rally.Roads
         Mesh shovel;
         /// <summary>Set when the ground under it changed: the owner builds it again.</summary>
         public bool Stale;
+        /// <summary>The snowbanks grew or melted: built again whatever the ground.</summary>
+        public bool Season;
         /// <summary>Boards and cones knocked over so far, and the speed (m/s) of the last knock (0: none since it was read).</summary>
         public int Knocked { get; private set; }
         public float LastKnock;
@@ -49,14 +53,15 @@ namespace Rally.Roads
         struct Flying { public Transform T; public float3 V, Spin; public bool Lies; public float Radius; }
         readonly List<Flying> flying = new List<Flying>();
 
-        public RoadworksView(RoadworksSite site, Transform parent, Material body, SignAtlas atlas, Func<double2, float, float> ground, bool detailed, bool[] wereGone = null)
+        public RoadworksView(RoadworksSite site, Transform parent, Material body, SignAtlas atlas, Func<double2, float, float> ground, bool detailed, bool[] wereGone = null, float snow = 0f)
         {
             Site = site; this.ground = ground; this.atlas = atlas; this.body = body;
             root = new GameObject("Roadworks " + site.Id);
             root.transform.SetParent(parent, false);
             root.transform.position = FloatingOrigin.ToWorld(new Rally.Core.Utm33(site.Mid.x, site.Mid.y), 0);
             var b = new RoadworksMesh.Builder();
-            RoadworksMesh.Static(b, site, ground);
+            Snow = snow;
+            RoadworksMesh.Static(b, site, ground, snow);
             Part("Works", root.transform, b.ToMesh("Works"), body, true);
             // the excavator: house on its ring, boom, stick
             var solids = site.Solids();
@@ -112,6 +117,7 @@ namespace Rally.Roads
         public bool Moved()
         {
             Stale = false;
+            if (Season) return true;
             for (int i = 0; i < CheckAt.Length; i++) if (math.abs(ground(Site.At(CheckAt[i] * Site.Length, Site.FreeEdge + 1.2f), Site.RoadY(CheckAt[i] * Site.Length)) - heights[i]) > 0.02f) return true;
             return false;
         }
@@ -152,6 +158,7 @@ namespace Rally.Roads
         void Collide(in WorksBox s)
         {
             var f = RoadworksMesh.Place(Site, s.S, s.Lat, ground);
+            if (s.Kind == WorksSolid.LightA || s.Kind == WorksSolid.LightB) f = f.At(0, Snow, 0);
             var go = new GameObject("Solid " + s.Kind) { layer = RallyLayers.Props };
             go.transform.SetParent(root.transform, false);
             go.transform.localPosition = f.O;

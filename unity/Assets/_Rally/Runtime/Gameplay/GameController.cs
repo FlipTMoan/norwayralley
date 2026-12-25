@@ -1745,12 +1745,10 @@ namespace Rally.Gameplay
         void Say(string text, float seconds) { transient = text; transientUntil = Time.time + seconds; }
 
         /// <summary>The clock of every traffic light (s): the host's in a friends room, so all see the same phase; else the game's own.</summary>
-        double SignalClock()
-        {
-            if (session == null || session.Closed) return Time.timeAsDouble;
-            double now = PeerBridge.NowMs;
-            return (session.IsHost || session.Clock.Samples == 0 ? now : session.Clock.ToHost(now)) / 1000;
-        }
+        double SignalClock() => session == null || session.Closed ? Time.timeAsDouble : RoomSeconds(session.IsHost, session.Clock, PeerBridge.NowMs);
+
+        /// <summary>The host's clock (s) as this player reads it at <paramref name="nowMs"/> on his own; his own until the first heartbeat is answered. Pure, for tests.</summary>
+        public static double RoomSeconds(bool host, in ClockSync clock, double nowMs) => (host || clock.Samples == 0 ? nowMs : clock.ToHost(nowMs)) / 1000;
 
         /// <summary>
         /// The red-light rule while racing (stage and free drive): the car's step since the last frame against the stop lines of

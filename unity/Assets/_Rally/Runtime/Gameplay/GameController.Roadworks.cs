@@ -223,7 +223,10 @@ namespace Rally.Gameplay
                 if (w.View != null && w.Site.Mid.x > box.MinE - 120 && w.Site.Mid.x < box.MaxE + 120 && w.Site.Mid.y > box.MinN - 120 && w.Site.Mid.y < box.MaxN + 120) w.View.Stale = true;
         }
 
-        float WorksGround(double2 p, float level) => world.HeightAtLevel(FloatingOrigin.ToWorldXZ(new Utm33(p.x, p.y)), level);
+        float WorksGround(double2 p, float level) => PersonGround(FloatingOrigin.ToWorldXZ(new Utm33(p.x, p.y)), level);
+
+        /// <summary>The snowbank past the shoulder at a site now (RoadsideWinter's), 0 without snow.</summary>
+        float WorksSnow(RoadworksSite s) => roadside != null ? RoadsideWinter.MainBank * roadside.CoverAt(s.RoadY(0f)) : 0f;
 
         /// <summary>Every frame, before the signs and lights: plan, put up, and draw the sites near the car.</summary>
         void UpdateRoadworks(float3 carPos, float dt)
@@ -237,7 +240,7 @@ namespace Rally.Gameplay
                 var c = FloatingOrigin.ToUtm(carPos); var me = new double2(c.E, c.N);
                 bool nearBudget = world.Scheduler.Budget < 1f, full = QualityLadder.IsOn(QualityFeature.FullTraffic);
                 var (all, small) = RoadworksView.Ranges(nearBudget, full);
-                if (Time.unscaledTime >= worksCrewAt) { worksCrewAt = Time.unscaledTime + 1f; worksCrew = Sky != null && RoadworksRules.CrewAtWork(OsloTime.ToLocal(Sky.Utc)); }
+                if (Time.unscaledTime >= worksCrewAt) { worksCrewAt = Time.unscaledTime + 1f; worksCrew = Sky != null && RoadworksRules.CrewAtWork(OsloTime.ToLocal(Sky.Utc)); foreach (var w in works) if (w.View != null && math.abs(w.View.Snow - WorksSnow(w.Site)) > 0.15f) w.View.Stale = w.View.Season = true; }
                 bool crew = worksCrew;
                 float share = QualityLadder.AnimalShare(QualityLadder.Current), people = PeopleRules.DrawM(nearBudget, share);
                 WorksCars();
@@ -245,7 +248,7 @@ namespace Rally.Gameplay
                 {
                     float d = (float)math.distance(me, w.Site.Mid);
                     if (w.View != null && (d > all + 200f || w.View.Stale && w.View.Moved())) { w.Gone = w.View.Gone; w.View.Dispose(); w.View = null; }
-                    if (w.View == null && d < all && signs != null) w.View = new RoadworksView(w.Site, world.Root, TunnelMaterial(), signs.Atlas, WorksGround, !nearBudget, w.Gone);
+                    if (w.View == null && d < all && signs != null) w.View = new RoadworksView(w.Site, world.Root, TunnelMaterial(), signs.Atlas, WorksGround, !nearBudget, w.Gone, WorksSnow(w.Site));
                     if (w.View == null) continue;
                     bool shadows = QualitySettings.shadows != ShadowQuality.Disable && (nearBudget ? d < 80f : QualityLadder.IsOn(QualityFeature.LongShadows) || d < 120f);
                     w.View.Update(dt, d, all, small, shadows, crew, worksCars);
@@ -275,7 +278,7 @@ namespace Rally.Gameplay
             foreach (var c in RoadworksCrew.Places(s, few ? 2 : 4))
             {
                 var person = new RoadPerson(new PersonPlan { Kind = PersonKind.Walker, SpeedFactor = 0.7f, Forward = true }, RoadworksCrew.Path(s, c), 0f, PersonFree) { Work = c.Work };
-                var view = PersonView.Create(person, PersonLook.Worker((uint)(s.Seed >> 8) + (uint)w.Crew.Count * 5u, cold), world.Root, PersonToWorld, world.HeightAtLevel, RallyLayers.Actors);
+                var view = PersonView.Create(person, PersonLook.Worker((uint)(s.Seed >> 8) + (uint)w.Crew.Count * 5u, cold), world.Root, PersonToWorld, PersonGround, RallyLayers.Actors);
                 Transform tool = null;
                 if (c.Work == PersonWork.Dig)
                 {
@@ -445,7 +448,7 @@ namespace Rally.Gameplay
                 bool with = math.dot(t, f) >= 0;
                 float off = math.degrees((float)math.atan2((f.x * t.y - f.y * t.x) * (with ? 1 : -1), math.abs(math.dot(t, f))));
                 var plant = with ? site.LightA : site.LightB;
-                return FormattableString.Invariant($" works s {s:0.0} lat {lat:0.00} line {site.Line(s, (with ? 0.5f : -0.5f) * site.Half):0.00} way {(with ? 'A' : 'B')} heading {off:0.0} toline {(with ? site.LineA - s : s - site.LineB):0.0} light {SignalCycle.Vehicle(plant, with ? 0 : 1, SignalClock())}");
+                return FormattableString.Invariant($" works s {s:0.0} lat {lat:0.00} line {site.Line(s, (with ? 0.5f : -0.5f) * site.Half):0.00} way {(with ? 'A' : 'B')} heading {off:0.0} toline {(with ? site.LineA - s : s - site.LineB):0.0} light {SignalCycle.Vehicle(plant, with ? 0 : 1, SignalClock())} lane {trafficSim?.InLane(site) ?? 0}");
             }
             return "";
         }
