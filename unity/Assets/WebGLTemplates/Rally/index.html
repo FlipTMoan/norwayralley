@@ -1329,7 +1329,7 @@
       function showRoute(kind, r, keepView) {
         sel = rowKey(kind, r);
         Array.prototype.forEach.call(listRows.children, function (li) { li.classList.toggle('selected', li.dataset.key === sel); });
-        if (STAMPS[kind]) statusEl.textContent = r.name + ': ' + r.text.replace(/\.$/, '') + '. DRIVE THERE starts ' + r.km + ' km before it.'; else rowStatus(kind, r);
+        if (STAMPS[kind]) statusEl.textContent = r.name + ': ' + r.text.replace(/\.$/, '') + '. DRIVE THERE starts ' + r.km + ' km before it; MAP shows where it is while you drive.'; else rowStatus(kind, r);
         if (kind === 'mine' && !(r.id in routeLines)) send({ ev: 'route', action: 'line', id: r.id });
         drawSel(kind, r, keepView);
       }
