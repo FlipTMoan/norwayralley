@@ -21,6 +21,8 @@ namespace Rally.World
         sealed class Fall
         {
             public FallSpec Spec;
+            /// <summary>Its bed is a drawn cliff (NatureGround), which keeps the true heights at any distance.</summary>
+            public bool OnCliff;
             public GameObject Go;
             public Mesh Mesh;
             public Material Mat;
@@ -100,7 +102,11 @@ namespace Rally.World
             this.parent = parent; this.world = world;
             fallShader = Resources.Load<Shader>("Nature/Fall");
             if (fallShader != null && !fallShader.isSupported) fallShader = null;
-            foreach (var f in NatureSites.Falls) falls.Add(new Fall { Spec = f });
+            foreach (var f in NatureSites.Falls)
+            {
+                var c = f.Centre;
+                falls.Add(new Fall { Spec = f, OnCliff = NatureGround.All.Exists(g => c.x > g.E0 && c.y > g.N0 && c.x < g.E0 + g.Span && c.y < g.N0 + g.Span) });
+            }
             var s = Resources.Load<Shader>("Nature/Cliff");
             if (s != null && s.isSupported)
             {
@@ -154,7 +160,7 @@ namespace Rally.World
                 f.Flow = FallFlow.Now(localDate, weather.PrecipMmH, f.Spec.FromDay, f.Spec.ToDay);
                 f.Ice = FallFlow.Ice(localDate, weather.TempC, f.Spec.Strands[0].HeightAt(0));
                 if (Fixed is float2 x) { f.Flow = x.x; f.Ice = x.y; }
-                if (f.Mat != null) f.Mat.SetVector(FlowId, new Vector4(f.Flow, f.Ice, 0, Detail < 0.8f ? 1 : 0));
+                if (f.Mat != null) f.Mat.SetVector(FlowId, new Vector4(f.Flow, f.Ice, f.OnCliff ? 0 : 1, Detail < 0.8f ? 1 : 0));
                 if (Time.realtimeSinceStartup >= f.NextCheck && d < buildD) { build = f; buildD = d; }
                 if (f.Go == null) continue;
                 Near(f, at, c, d);
@@ -388,7 +394,7 @@ namespace Rally.World
                 f.Go.transform.SetParent(parent, false);
                 f.Go.AddComponent<MeshFilter>();
                 f.Mat = new Material(fallShader) { name = "Fall " + f.Spec.Name };
-                f.Mat.SetVector(FlowId, new Vector4(f.Flow, f.Ice, 0, Detail < 0.8f ? 1 : 0));
+                f.Mat.SetVector(FlowId, new Vector4(f.Flow, f.Ice, f.OnCliff ? 0 : 1, Detail < 0.8f ? 1 : 0));
                 var r = f.Go.AddComponent<MeshRenderer>();
                 r.sharedMaterial = f.Mat; r.shadowCastingMode = ShadowCastingMode.Off; r.receiveShadows = true;
                 r.lightProbeUsage = LightProbeUsage.Off; r.reflectionProbeUsage = ReflectionProbeUsage.Off;

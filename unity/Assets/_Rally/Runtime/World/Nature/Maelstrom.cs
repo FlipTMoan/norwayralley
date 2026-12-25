@@ -7,7 +7,7 @@ using UnityEngine;
 namespace Rally.World
 {
     /// <summary>
-    /// Saltstraumen: whirlpools up to 10 m across and streaks of foam on the strongest tidal current in the world (up to 20 knots, 400 million m³ each
+    /// Saltstraumen: whirlpools (the largest about 10 m across; drawn up to 26 m with the foam round them) and streaks of foam on the strongest tidal current in the world (up to 20 knots, 400 million m³ each
     /// way every six hours: Wikipedia), drawn on the sea with Rally/Fall (parts 3 and 4). They follow <see cref="Tide.Current"/>: gone when the tide turns.
     /// </summary>
     public static class Maelstrom
@@ -43,7 +43,7 @@ namespace Rally.World
             float len = Length;
             for (int k = 0; k < 400 && o.Count < Whirls; k++)
             {
-                float s = rng.NextFloat(0.12f, 0.85f) * len, lat = rng.NextFloat(-1f, 1f) * Half * 0.75f, r = rng.NextFloat(3f, 8f);
+                float s = rng.NextFloat(0.12f, 0.85f) * len, lat = rng.NextFloat(-1f, 1f) * Half * 0.75f, r = rng.NextFloat(4.5f, 13f);
                 var c = At(s, out var d) + (double2)(new float2(d.y, -d.x) * lat);
                 bool free = true;
                 foreach (var (p, r2, _) in o) free &= math.distance(p, c) > (r + r2) * 1.7;

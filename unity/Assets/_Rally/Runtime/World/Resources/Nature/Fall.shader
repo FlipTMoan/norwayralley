@@ -7,7 +7,7 @@
 //   2 the wet rock beside and under the water: dark, a little glossy.
 //   3 a whirlpool on the sea (Saltstraumen, World/Nature/Maelstrom): UV0.xy −1..1 from its middle; 4 foam streaks on the current: UV0.x metres
 //     across, UV0.y metres along; both by x (the current's strength), z its direction (1 or −1).
-// _FallFlow (NatureLayer from Core/FallFlow.cs): x water 0..1, y ice 0..1, z the current's direction, w 1 on phones and at low QUALITY: fewer noises a point. In hard frost the sheet turns to blue-white
+// _FallFlow (NatureLayer from Core/FallFlow.cs): x water 0..1, y ice 0..1, z 1 for a fall on the plain ground, not on a drawn cliff (a whirl: the current's direction), w 1 on phones and at low QUALITY: fewer noises a point. In hard frost the sheet turns to blue-white
 // ice columns and the mist dies. The coarse terrain rings far from the camera are off the true ground by tens of metres: the depth (not
 // the place on the screen) is pulled towards the camera by a share of the distance, so the fall stays on the drawn hillside.
 // No depth write, no textures. WebGL 2 / WebGPU, target 3.5.
@@ -32,6 +32,8 @@ Shader "Rally/Fall"
             #pragma multi_compile_fog
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
+            #include "../../Shaders/TerrainGround.hlsl"
+            #include "../../Shaders/DrawnGround.hlsl"
             #include "../../Shaders/Foliage.hlsl"
             CBUFFER_START(UnityPerMaterial)
             float4 _FallFlow;
@@ -73,6 +75,9 @@ Shader "Rally/Fall"
                 else if (v.uv.z < 0.5)
                 {
                     // A free fall waves in its own wind.
+                    // The ground a far ring draws may be metres off the true one the water was laid on (DrawnGround.hlsl): the part on the rock goes with it.
+                    float f1, f2, shift = DrawnGround(p.xz, f1) - GroundHeight(p.xz, f2);
+                    if (_FallFlow.z > 0.5 && min(f1, f2) > 0.5) p.y += shift * (1 - v.color.g);
                     float w = v.color.g * (Noise(float2(v.uv.x * 3 + v.uv.w * 31, (v.uv.y * 0.8 - Clock()) * 0.5), PERIOD * 0.5) - 0.5);
                     p.xz += o.normalWS.xz * w * 2.5 * (1 - _FallFlow.y);
                 }

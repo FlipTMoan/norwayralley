@@ -115,7 +115,7 @@ namespace Rally.World
             new ViewSpec { Name = "BERGSBOTN", Lat = 69.42297, Lon = 17.50420, Radius = 70, From = new double3(69.42315, 17.50320, 112), To = new double3(69.42400, 17.49800, 130), Look = new double3(69.44500, 17.45000, 60) },
             new ViewSpec { Name = "TUNGENESET", Lat = 69.48680, Lon = 17.33310, Radius = 90, From = new double3(69.48800, 17.33150, 12), To = new double3(69.48920, 17.33020, 16), Look = new double3(69.52500, 17.37000, 220) },
             new ViewSpec { Name = "SNØHETTA", Lat = 62.22700, Lon = 9.51800, Radius = 500, From = new double3(62.22350, 9.48960, 1232), To = new double3(62.22440, 9.48950, 1226), Look = new double3(62.24400, 9.47000, 1310) },
-            new ViewSpec { Name = "SALTSTRAUMEN", Lat = 67.23200, Lon = 14.62200, Radius = 260, From = new double3(67.23270, 14.61950, 14), To = new double3(67.23000, 14.62100, 38), Look = new double3(67.23150, 14.61500, 0) },
+            new ViewSpec { Name = "SALTSTRAUMEN", Lat = 67.23200, Lon = 14.62200, Radius = 260, From = new double3(67.23232, 14.61631, 24), To = new double3(67.23009, 14.62028, 17), Look = new double3(67.22927, 14.61751, 0) },
             new ViewSpec { Name = "STALHEIM", Lat = 60.83480, Lon = 6.68050, Radius = 120, From = new double3(60.83560, 6.68300, 390), To = new double3(60.83700, 6.68700, 400), Look = new double3(60.84700, 6.73000, 200) },
         };
     }
