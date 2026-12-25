@@ -21,7 +21,7 @@ namespace Rally.Editor
     /// Counts, all must be 0: <c>foot_on_road</c> (a pier's or tower's foot within a ground road's carriageway or shoulder), <c>foot_in_house</c>,
     /// <c>in_car_space</c> (a leg, cable or bar 0.4–4.9 m over any road, the bridge's own decks, ramps and roads under it included, within its carriageway
     /// and shoulder). Per bridge also the deck's height against the survey in the middle and at the ends, and its steepest grade. Writes DIR/bridges.txt.
-    /// <c>-previewBridgeSet cables|all|NAME,NAME…</c> (2026-12-25): the same for the table's cable-carried bridges, all of them or the named ones, wherever they
+    /// <c>-previewBridgeSet cables|all|NAME,NAME…</c> (_ for a space, 2026-12-25): the same for the table's cable-carried bridges, all of them or the named ones, wherever they
     /// are: their tiles' roads built from the bundle as the game does it, one bridge after another, no pictures and no houses. Writes DIR/bridgeset.txt.
     /// <c>-previewPierSet FILE</c> (2026-12-25): the ordinary bridges in FILE (a line each: way, E, N, length, longest span), their region's roads built twice, with the old rule and
     /// with the register's piers: how many have a pier inside their longest span. Writes DIR/pierset.txt.
@@ -201,10 +201,10 @@ namespace Rally.Editor
         {
             T Of<T>(string field) => (T)typeof(GameController).GetField(field, BindingFlags.NonPublic | BindingFlags.Instance).GetValue(game);
             var regions = Of<RoadRegions>("roadRegions"); var surfaces = Of<NvdbSource>("surfaceSource"); var dem = new BundleDem(Of<BundleSource>("bundle"), new NoTerrain());
-            var ct = CancellationToken.None; var wait = new object(); var n = new BridgeCounts(); var names = new HashSet<string>(bridgeSet.Split(',')); int left = 0;
+            var ct = CancellationToken.None; var wait = new object(); var n = new BridgeCounts(); var names = new HashSet<string>(bridgeSet.Replace('_', ' ').Split(',')); int left = 0;
             foreach (var b in BridgeTable.All)
             {
-                if (!(bridgeSet == "all" || bridgeSet == "cables" && b.Kind <= BridgeKind.CableStayed || names.Contains(b.Name))) continue;
+                if (!(bridgeSet == "all" || names.Contains("cables") && b.Kind <= BridgeKind.CableStayed || names.Contains(b.Name))) continue;
                 using var ground = new RoadGround((x, cell, c) => dem.Fetch(x, cell, c)); var roads = new RoadGraph(); var layer = new BridgeShapeLayer(null, ground.HeightAt, () => roads);
                 var tiles = new List<TileKey>(); var drawn = new List<RoadPolyline>();
                 for (float s = -100; s <= b.Length + 100; s += 50) { var p = b.Origin + (double2)b.At(s, out _); var k = TileKey.At(TileKind.Coarse, new Utm33(p.x, p.y)); if (!tiles.Contains(k)) tiles.Add(k); }
