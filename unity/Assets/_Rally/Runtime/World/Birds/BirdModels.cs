@@ -11,7 +11,7 @@ namespace Rally.World
     /// cap, the waxwing's crest and yellow tail band, the puffin's bill, the lapwing's crest and round wings, the curlew's bill, the
     /// swift's sickle, the pin tail of the long-tailed duck. Under 200 vertices each; the same object space as <see cref="BirdMesh"/>.
     /// </summary>
-    public static class BirdModels
+    public static partial class BirdModels
     {
         /// <summary>Paint of a ring or a head: top, upper side, lower side, underneath.</summary>
         readonly struct Coat
@@ -53,18 +53,43 @@ namespace Rally.World
             public Color Inner, Outer, WingTip, Band, Below, BelowTip;
             /// <summary>The closed wing: a bar across it (alpha 0: none).</summary>
             public Color Bar;
-            public bool FingerTips;
+            /// <summary>The spread hand of an eagle, a hawk or a crow: how many finger feathers a side (0: none) and how long they are (share of the half span); the wing itself ends before
+            /// them, <see cref="Tip"/> wide. <see cref="Round"/>: a rounded end without fingers (owls), as long as this.</summary>
+            public int Fingers;
+            public float FingerLong = 0.22f, Round;
+            /// <summary>Small flecks, pointed forward, and on the wing squares (both sides alike): on what, at which ring and point of it (0 the top, 3 underneath; on the closed wing 0 its upper edge, 2 its lower), half length and half height.</summary>
+            public (Part on, float ring, float point, float along, float high)[] Flecks;
+            public Color Fleck;
+            /// <summary>Two colour bands on the bill before its tip (alpha 0: none).</summary>
+            public Color BillBand;
             /// <summary>A mark on the cheek (alpha 0: none): its place from the head's middle (forward, up) and half size, in head radii.</summary>
             public Color Mark;
             public float2 MarkAt;
             public float MarkSize = 0.3f;
         }
 
+        /// <summary>What a fleck sits on.</summary>
+        enum Part : byte { Body, Neck, Wing }
+
         /// <summary>A colour as seen on the screen (sRGB): the shader takes vertex colours as linear light.</summary>
         static Color C(float r, float g, float b) => new Color(math.pow(r, 2.2f), math.pow(g, 2.2f), math.pow(b, 2.2f));
 
+        static readonly (Part, float, float, float, float)[] ThrushSpots =
+        {
+            (Part.Body, 4.35f, 2.2f, 0.013f, 0.013f), (Part.Body, 4.3f, 2.75f, 0.013f, 0.013f), (Part.Body, 3.75f, 1.75f, 0.014f, 0.012f), (Part.Body, 3.8f, 2.5f, 0.014f, 0.012f), (Part.Body, 3.3f, 2.05f, 0.014f, 0.012f),
+            (Part.Body, 3.2f, 2.65f, 0.014f, 0.012f), (Part.Body, 2.75f, 2.35f, 0.014f, 0.012f), (Part.Body, 2.35f, 2.05f, 0.014f, 0.011f), (Part.Neck, 0.75f, 2.4f, 0.011f, 0.011f),
+        };
+        /// <summary>The summer divers' white squares in rows over the closed wing and the back, and the white lines on the side of the neck.</summary>
+        static readonly (Part, float, float, float, float)[] DiverSquares =
+        {
+            (Part.Wing, 0.25f, 0.35f, 0.02f, 0.012f), (Part.Wing, 0.55f, 0.35f, 0.02f, 0.012f), (Part.Wing, 0.85f, 0.35f, 0.02f, 0.012f), (Part.Wing, 0.4f, 1.05f, 0.02f, 0.012f), (Part.Wing, 0.7f, 1.05f, 0.02f, 0.012f),
+            (Part.Wing, 2.2f, 0.4f, 0.02f, 0.011f), (Part.Wing, 2.45f, 0.4f, 0.018f, 0.01f), (Part.Wing, 2.3f, 1.1f, 0.018f, 0.01f),
+            (Part.Neck, 0.85f, 1.3f, 0.045f, 0.008f), (Part.Neck, 0.85f, 1.75f, 0.045f, 0.008f), (Part.Neck, 0.85f, 2.2f, 0.045f, 0.008f),
+        };
+
         static Form Of(BirdSpecies s)
         {
+            if (BirdRules.Hen(s) && s != BirdSpecies.MallardHen && s != BirdSpecies.EiderHen) return HenOf(s);   // BirdModels.Hens.cs
             Color black = C(0.05f, 0.05f, 0.06f), white = C(0.93f, 0.93f, 0.92f), dark = C(0.13f, 0.12f, 0.12f);
             switch (s)
             {
@@ -75,7 +100,7 @@ namespace Rally.World
                     {
                         B = 0.25f, W = 0.115f, H = 0.115f, Pitch = 14f, Head = 0.085f, Neck = 0.075f, HeadAt = new float2(0.06f, 0.08f), HeadFly = new float2(0.09f, 0.03f),
                         Bill = 0.12f, BillDeep = 0.035f, BillWide = 0.02f, BillDown = 0.02f, TailZ = -0.44f, TailW = 0.1f, TailMid = 0.09f, Legs = 0.13f,
-                        Chord = 0.21f, Wrist = 0.2f, Tip = 0.09f, WristAt = 0.45f, TipAt = 0.78f, Sweep = 0.09f, FingerTips = true,
+                        Chord = 0.21f, Wrist = 0.2f, Tip = 0.13f, WristAt = 0.45f, TipAt = 0.64f, Sweep = 0.09f, Fingers = 5, FingerLong = 0.17f,
                         Rump = new Coat(gloss), Back = new Coat(gloss), Breast = new Coat(gloss), Front = new Coat(gloss), NeckCoat = new Coat(black), Crown = new Coat(gloss), Face = new Coat(black),
                         BillBase = C(0.03f, 0.03f, 0.04f), BillTip = C(0.05f, 0.05f, 0.06f), Leg = black, Tail = black, Inner = gloss, Outer = black, WingTip = black,
                     };
@@ -168,7 +193,7 @@ namespace Rally.World
                         Chord = 0.17f, Wrist = 0.15f, Tip = 0.06f, Sweep = 0.1f,
                         Rump = new Coat(black, black, white, white), Back = new Coat(black, black, white, white), Breast = new Coat(black, black, white, white), Front = new Coat(black, black, black, white),
                         NeckCoat = new Coat(black), Crown = new Coat(black, ash, ash, black), Face = new Coat(black, ash, ash, black),
-                        BillBase = slate, BillTip = orange, Leg = orange, Tail = black, Inner = black, Outer = black, WingTip = black, Below = C(0.45f, 0.44f, 0.44f), BelowTip = C(0.3f, 0.3f, 0.3f),
+                        BillBase = slate, BillBand = C(0.97f, 0.85f, 0.35f), BillTip = C(0.93f, 0.30f, 0.08f), Mark = C(0.98f, 0.66f, 0.12f), MarkAt = new float2(0.8f, -0.42f), MarkSize = 0.2f, Leg = orange, Tail = black, Inner = black, Outer = black, WingTip = black, Below = C(0.45f, 0.44f, 0.44f), BelowTip = C(0.3f, 0.3f, 0.3f),
                     };
                 }
                 case BirdSpecies.Kittiwake:
@@ -248,15 +273,15 @@ namespace Rally.World
                 }
                 case BirdSpecies.BlackThroatedDiver:
                 {
-                    Color ash = C(0.52f, 0.54f, 0.57f), check = C(0.75f, 0.75f, 0.74f);
+                    Color ash = C(0.66f, 0.68f, 0.71f);
                     return new Form
                     {
                         B = 0.34f, W = 0.125f, H = 0.09f, Z = -0.12f, Pitch = 0f, Head = 0.062f, Neck = 0.05f, HeadAt = new float2(-0.02f, 0.17f), HeadFly = new float2(0.13f, 0.0f),
                         Bill = 0.115f, BillDeep = 0.018f, BillWide = 0.012f, BillDown = 0.01f, TailZ = -0.49f, TailW = 0.04f, Legs = 0.12f,
                         Chord = 0.14f, Wrist = 0.13f, Tip = 0.04f, Sweep = 0.12f,
                         Rump = new Coat(black, black, white, white), Back = new Coat(black, black, black, white), Breast = new Coat(black, black, white, white), Front = new Coat(black, white, white, white),
-                        NeckCoat = new Coat(ash, black, black, black), Crown = new Coat(ash, ash, ash, black), Face = new Coat(ash, ash, black, black),
-                        BillBase = black, BillTip = black, Tail = black, Inner = black, Outer = black, WingTip = black, Below = white, BelowTip = C(0.4f, 0.4f, 0.4f), Bar = check,
+                        NeckCoat = new Coat(ash, black, black, black), Crown = new Coat(ash, ash, ash, black), Face = new Coat(ash, ash, ash, black),
+                        BillBase = black, BillTip = black, Tail = black, Inner = black, Outer = black, WingTip = black, Below = white, BelowTip = C(0.4f, 0.4f, 0.4f), Fleck = white, Flecks = DiverSquares,
                     };
                 }
                 case BirdSpecies.Mallard:
@@ -306,7 +331,7 @@ namespace Rally.World
                 case BirdSpecies.Redpoll:
                     return Small(C(0.48f, 0.4f, 0.31f), C(0.78f, 0.7f, 0.62f), C(0.88f, 0.52f, 0.5f), C(0.93f, 0.91f, 0.88f), C(0.82f, 0.1f, 0.13f), C(0.62f, 0.52f, 0.42f), C(0.3f, 0.25f, 0.2f), C(0.24f, 0.2f, 0.17f), C(0.85f, 0.72f, 0.3f), f => { f.Face = new Coat(C(0.82f, 0.10f, 0.13f), C(0.62f, 0.52f, 0.42f), C(0.62f, 0.52f, 0.42f), black); f.Bar = C(0.85f, 0.78f, 0.70f); f.TailMid = -0.05f; });
                 case BirdSpecies.SongThrush:
-                    return Small(C(0.45f, 0.35f, 0.23f), C(0.8f, 0.64f, 0.38f), C(0.74f, 0.6f, 0.36f), C(0.93f, 0.9f, 0.82f), C(0.45f, 0.35f, 0.23f), C(0.66f, 0.54f, 0.36f), C(0.42f, 0.32f, 0.21f), C(0.42f, 0.32f, 0.21f), C(0.55f, 0.42f, 0.25f), f => { f.Head = 0.09f; f.Neck = 0.08f; f.Bill = 0.085f; f.Pitch = 20f; f.TailZ = -0.5f; f.Legs = 0.15f; f.Leg = C(0.8f, 0.6f, 0.5f); f.W = 0.135f; f.H = 0.14f; f.Below = C(0.85f, 0.62f, 0.32f); f.BelowTip = C(0.6f, 0.52f, 0.42f); });
+                    return Small(C(0.45f, 0.35f, 0.23f), C(0.8f, 0.64f, 0.38f), C(0.74f, 0.6f, 0.36f), C(0.93f, 0.9f, 0.82f), C(0.45f, 0.35f, 0.23f), C(0.66f, 0.54f, 0.36f), C(0.42f, 0.32f, 0.21f), C(0.42f, 0.32f, 0.21f), C(0.55f, 0.42f, 0.25f), f => { f.Head = 0.09f; f.Neck = 0.08f; f.Bill = 0.085f; f.Pitch = 20f; f.TailZ = -0.5f; f.Legs = 0.15f; f.Leg = C(0.8f, 0.6f, 0.5f); f.W = 0.135f; f.H = 0.14f; f.Fleck = C(0.2f, 0.13f, 0.08f); f.Flecks = ThrushSpots; f.Below = C(0.85f, 0.62f, 0.32f); f.BelowTip = C(0.6f, 0.52f, 0.42f); });
                 case BirdSpecies.Goldcrest:
                     return Small(C(0.46f, 0.5f, 0.3f), C(0.74f, 0.72f, 0.58f), C(0.78f, 0.76f, 0.64f), C(0.84f, 0.82f, 0.72f), C(0.98f, 0.72f, 0.08f), C(0.72f, 0.72f, 0.62f), C(0.24f, 0.25f, 0.18f), C(0.32f, 0.34f, 0.22f), C(0.1f, 0.09f, 0.08f), f => { f.Crown = new Coat(C(0.98f, 0.72f, 0.08f), C(0.10f, 0.10f, 0.08f), C(0.72f, 0.72f, 0.62f), C(0.78f, 0.76f, 0.64f)); f.W = 0.175f; f.H = 0.175f; f.Head = 0.14f; f.B = 0.29f; f.TailZ = -0.46f; f.Bar = white; f.Bill = 0.06f; f.Legs = 0.15f; });
                 case BirdSpecies.WillowTit:
@@ -364,7 +389,7 @@ namespace Rally.World
                     {
                         B = 0.28f, W = 0.14f, H = 0.14f, Pitch = 14f, Head = 0.1f, Neck = 0.095f, HeadAt = new float2(0.01f, 0.1f), HeadFly = new float2(0.06f, 0.02f),
                         Bill = 0.075f, BillDeep = 0.024f, BillWide = 0.018f, BillDown = 0.01f, TailZ = -0.48f, TailW = 0.08f, Legs = 0.15f,
-                        Chord = 0.24f, Wrist = 0.22f, Tip = 0.09f, WristAt = 0.44f, Sweep = 0.09f,
+                        Chord = 0.24f, Wrist = 0.22f, Tip = 0.13f, WristAt = 0.44f, TipAt = 0.66f, Fingers = 5, FingerLong = 0.13f, Sweep = 0.09f,
                         Rump = new Coat(coal), Back = new Coat(coal, coal, soot, soot), Breast = new Coat(coal, coal, soot, soot), Front = new Coat(soot), NeckCoat = new Coat(ash, ash, ash, soot), Crown = new Coat(coal, ash, ash, soot), Face = new Coat(coal, coal, soot, coal),
                         BillBase = coal, BillTip = coal, Leg = coal, Tail = coal, Inner = coal, Outer = soot, WingTip = coal, Mark = C(0.85f, 0.88f, 0.92f), MarkAt = new float2(0.5f, 0.12f), MarkSize = 0.14f,
                     };
@@ -391,7 +416,7 @@ namespace Rally.World
                     {
                         B = 0.28f, W = 0.13f, H = 0.13f, Pitch = 14f, Head = 0.095f, Neck = 0.085f, HeadAt = new float2(0.03f, 0.09f), HeadFly = new float2(0.07f, 0.02f),
                         Bill = 0.105f, BillDeep = 0.03f, BillWide = 0.02f, BillDown = 0.018f, TailZ = -0.47f, TailW = 0.09f, TailMid = 0.02f, Legs = 0.14f, Leg = hood,
-                        Chord = 0.23f, Wrist = 0.22f, Tip = 0.1f, WristAt = 0.45f, TipAt = 0.78f, Sweep = 0.08f, FingerTips = true,
+                        Chord = 0.23f, Wrist = 0.22f, Tip = 0.14f, WristAt = 0.45f, TipAt = 0.64f, Sweep = 0.08f, Fingers = 5, FingerLong = 0.17f,
                         Rump = new Coat(ash), Back = new Coat(ash), Breast = new Coat(ash), Front = new Coat(hood), NeckCoat = new Coat(hood), Crown = new Coat(hood), Face = new Coat(hood),
                         BillBase = hood, BillTip = hood, Tail = hood, Inner = hood, Outer = hood, WingTip = hood,
                     };
@@ -440,7 +465,7 @@ namespace Rally.World
                     {
                         B = 0.27f, W = 0.125f, H = 0.12f, Pitch = 24f, Head = 0.075f, Neck = 0.075f, HeadAt = new float2(0.0f, 0.09f), HeadFly = new float2(0.08f, 0.02f),
                         Bill = 0.07f, BillDeep = 0.028f, BillWide = 0.018f, BillDown = 0.035f, TailZ = -0.48f, TailW = 0.11f, TailBand = 0.08f, Legs = 0.08f, Leg = C(0.9f, 0.72f, 0.2f),
-                        Chord = 0.2f, Wrist = 0.22f, Tip = 0.14f, WristAt = 0.45f, TipAt = 0.8f, Sweep = 0.04f, FingerTips = true,
+                        Chord = 0.2f, Wrist = 0.22f, Tip = 0.16f, WristAt = 0.45f, TipAt = 0.6f, Sweep = 0.04f, Fingers = 6, FingerLong = 0.24f,
                         Rump = new Coat(umber), Back = new Coat(umber), Breast = new Coat(umber), Front = new Coat(umber), NeckCoat = new Coat(gold, gold, umber, umber), Crown = new Coat(gold, gold, umber, umber), Face = new Coat(gold, umber, umber, umber),
                         BillBase = C(0.85f, 0.7f, 0.25f), BillTip = dusk, Tail = C(0.36f, 0.27f, 0.19f), TailEnd = dusk, Inner = pale, Outer = umber, WingTip = dusk, Below = umber, BelowTip = dusk,
                     };
@@ -452,7 +477,7 @@ namespace Rally.World
                     {
                         B = 0.3f, W = 0.14f, H = 0.135f, Pitch = 24f, Head = 0.085f, Neck = 0.085f, HeadAt = new float2(0.01f, 0.09f), HeadFly = new float2(0.1f, 0.02f),
                         Bill = 0.1f, BillDeep = 0.042f, BillWide = 0.024f, BillDown = 0.04f, TailZ = -0.42f, TailW = 0.1f, TailMid = 0.05f, Legs = 0.08f, Leg = yellow,
-                        Chord = 0.22f, Wrist = 0.23f, Tip = 0.18f, WristAt = 0.45f, TipAt = 0.82f, Sweep = 0.02f, FingerTips = true,
+                        Chord = 0.22f, Wrist = 0.23f, Tip = 0.2f, WristAt = 0.45f, TipAt = 0.6f, Sweep = 0.02f, Fingers = 7, FingerLong = 0.23f,
                         Rump = new Coat(brown), Back = new Coat(brown), Breast = new Coat(brown), Front = new Coat(C(0.56f, 0.46f, 0.34f)), NeckCoat = new Coat(straw, straw, straw, C(0.56f, 0.46f, 0.34f)), Crown = new Coat(straw), Face = new Coat(straw),
                         BillBase = yellow, BillTip = yellow, Tail = white, Inner = brown, Outer = dusk, WingTip = dusk, Below = C(0.32f, 0.24f, 0.17f), BelowTip = dusk,
                     };
@@ -488,7 +513,7 @@ namespace Rally.World
                     {
                         B = 0.2f, W = 0.08f, H = 0.09f, Z = -0.18f, Pitch = 16f, Head = 0.042f, Neck = 0.028f, HeadAt = new float2(0.13f, 0.3f), HeadFly = new float2(0.1f, 0.05f), NeckBow = 0.05f,
                         Bill = 0.135f, BillDeep = 0.017f, BillWide = 0.011f, TailZ = -0.5f, TailW = 0.05f, Legs = 0.36f, Leg = C(0.5f, 0.45f, 0.36f), Trail = 0.2f, CrestBack = 0.09f, CrestUp = 0.004f, Crest = slate,
-                        Chord = 0.24f, Wrist = 0.24f, Tip = 0.13f, WristAt = 0.45f, Sweep = 0.05f,
+                        Chord = 0.24f, Wrist = 0.24f, Tip = 0.16f, WristAt = 0.45f, TipAt = 0.64f, Fingers = 5, FingerLong = 0.14f, Sweep = 0.05f,
                         Rump = new Coat(grey, grey, pearl, pearl), Back = new Coat(grey, grey, pearl, pearl), Breast = new Coat(grey, grey, slate, pearl), Front = new Coat(pearl), NeckCoat = new Coat(pearl), Crown = new Coat(white, slate, white, white), Face = new Coat(white, slate, white, white),
                         BillBase = C(0.92f, 0.74f, 0.28f), BillTip = C(0.88f, 0.66f, 0.25f), Tail = grey, Inner = grey, Outer = slate, WingTip = slate,
                     };
@@ -500,7 +525,7 @@ namespace Rally.World
                     {
                         B = 0.22f, W = 0.1f, H = 0.105f, Z = -0.14f, Pitch = 10f, Head = 0.04f, Neck = 0.026f, HeadAt = new float2(0.15f, 0.34f), HeadFly = new float2(0.32f, 0.03f), NeckBow = 0.02f,
                         Bill = 0.09f, BillDeep = 0.013f, BillWide = 0.009f, TailZ = -0.47f, TailW = 0.09f, TailUp = -0.09f, Legs = 0.4f, Leg = coal, Trail = 0.2f,
-                        Chord = 0.2f, Wrist = 0.21f, Tip = 0.13f, WristAt = 0.45f, TipAt = 0.8f, Sweep = 0.05f, FingerTips = true,
+                        Chord = 0.2f, Wrist = 0.21f, Tip = 0.15f, WristAt = 0.45f, TipAt = 0.62f, Sweep = 0.05f, Fingers = 6, FingerLong = 0.2f,
                         Rump = new Coat(grey), Back = new Coat(grey), Breast = new Coat(grey), Front = new Coat(grey), NeckCoat = new Coat(C(0.75f, 0.76f, 0.78f), C(0.85f, 0.85f, 0.86f), coal, coal), Crown = new Coat(C(0.70f, 0.14f, 0.12f), white, coal, coal), Face = new Coat(coal, coal, coal, coal),
                         BillBase = C(0.5f, 0.48f, 0.4f), BillTip = C(0.6f, 0.56f, 0.45f), Tail = slate, Inner = grey, Outer = slate, WingTip = coal,
                     };
@@ -727,19 +752,19 @@ namespace Rally.World
                     {
                         B = 0.26f, W = 0.11f, H = 0.11f, Z = 0.02f, Pitch = 22f, Head = 0.075f, Neck = 0.07f, HeadAt = new float2(0f, 0.09f), HeadFly = new float2(0.07f, 0.02f),
                         Bill = 0.055f, BillDeep = 0.025f, BillWide = 0.017f, BillDown = 0.03f, TailZ = -0.47f, TailW = 0.075f, Legs = 0.1f, Leg = C(0.6f, 0.65f, 0.7f), Chord = 0.16f,
-                        Wrist = 0.17f, Tip = 0.08f, WristAt = 0.48f, TipAt = 0.8f, Sweep = 0.09f, FingerTips = true, Rump = new Coat(brown, brown, white, white), Back = new Coat(brown, brown, white, white), Breast = new Coat(brown, brown, white, white),
+                        Wrist = 0.17f, Tip = 0.09f, WristAt = 0.48f, TipAt = 0.62f, Sweep = 0.09f, Fingers = 4, FingerLong = 0.2f, Rump = new Coat(brown, brown, white, white), Back = new Coat(brown, brown, white, white), Breast = new Coat(brown, brown, white, white),
                         Front = new Coat(brown, C(0.6f, 0.5f, 0.4f), white, white), NeckCoat = new Coat(white, brown, white, white), Crown = new Coat(white, brown, white, white), Face = new Coat(white, brown, white, white), BillBase = black, BillTip = black, Tail = C(0.45f, 0.38f, 0.32f), Inner = brown, Outer = brown,
                         WingTip = black, Below = white, BelowTip = C(0.35f, 0.31f, 0.28f),
                     };
                 }
                 case BirdSpecies.RedThroatedDiver:
                 {
-                    Color ash = C(0.6f, 0.62f, 0.65f), brown = C(0.3f, 0.27f, 0.25f), wine = C(0.52f, 0.13f, 0.1f);
+                    Color ash = C(0.6f, 0.62f, 0.65f), brown = C(0.3f, 0.27f, 0.25f), wine = C(0.66f, 0.12f, 0.09f);
                     return new Form
                     {
                         B = 0.34f, W = 0.12f, H = 0.09f, Z = -0.11f, Pitch = 0f, Head = 0.06f, Neck = 0.045f, HeadAt = new float2(-0.02f, 0.19f), HeadFly = new float2(0.14f, 0f),
                         Bill = 0.1f, BillDeep = 0.015f, BillWide = 0.011f, BillDown = -0.012f, TailZ = -0.49f, TailW = 0.04f, Legs = 0.12f, Chord = 0.14f, Wrist = 0.13f,
-                        Tip = 0.04f, Sweep = 0.12f, Rump = new Coat(brown, brown, white, white), Back = new Coat(brown, brown, brown, white), Breast = new Coat(brown, brown, white, white), Front = new Coat(ash, white, white, white), NeckCoat = new Coat(ash, ash, ash, wine), Crown = new Coat(ash, ash, ash, wine), Face = new Coat(ash, ash, ash, wine),
+                        Tip = 0.04f, Sweep = 0.12f, Rump = new Coat(brown, brown, white, white), Back = new Coat(brown, brown, brown, white), Breast = new Coat(brown, brown, white, white), Front = new Coat(ash, white, white, white), NeckCoat = new Coat(ash, ash, wine, wine), Crown = new Coat(ash, ash, ash, wine), Face = new Coat(ash, ash, ash, wine),
                         BillBase = black, BillTip = C(0.35f, 0.35f, 0.36f), Tail = brown, Inner = brown, Outer = brown, WingTip = black, Below = white, BelowTip = C(0.5f, 0.5f, 0.5f),
                     };
                 }
@@ -783,7 +808,7 @@ namespace Rally.World
                     {
                         B = 0.26f, W = 0.12f, H = 0.12f, Z = 0.02f, Pitch = 22f, Head = 0.08f, Neck = 0.075f, HeadAt = new float2(0f, 0.085f), HeadFly = new float2(0.07f, 0.02f),
                         Bill = 0.045f, BillDeep = 0.024f, BillWide = 0.017f, BillDown = 0.025f, TailZ = -0.48f, TailW = 0.085f, TailBand = 0.11f, TailEnd = dusk, Legs = 0.09f,
-                        Leg = cream, Chord = 0.2f, Wrist = 0.2f, Tip = 0.11f, WristAt = 0.46f, TipAt = 0.8f, Sweep = 0.06f, FingerTips = true, Rump = new Coat(white, brown, dusk, dusk),
+                        Leg = cream, Chord = 0.2f, Wrist = 0.2f, Tip = 0.14f, WristAt = 0.46f, TipAt = 0.62f, Sweep = 0.06f, Fingers = 5, FingerLong = 0.2f, Rump = new Coat(white, brown, dusk, dusk),
                         Back = new Coat(brown, brown, dusk, dusk), Breast = new Coat(brown, brown, cream, cream), Front = new Coat(cream), NeckCoat = new Coat(cream), Crown = new Coat(cream), Face = new Coat(cream), BillBase = C(0.85f, 0.7f, 0.25f), BillTip = black, Tail = white,
                         Inner = brown, Outer = brown, WingTip = dusk, Below = cream, BelowTip = dusk,
                     };
@@ -795,7 +820,7 @@ namespace Rally.World
                     {
                         B = 0.27f, W = 0.13f, H = 0.125f, Z = 0.02f, Pitch = 22f, Head = 0.082f, Neck = 0.078f, HeadAt = new float2(0f, 0.085f), HeadFly = new float2(0.06f, 0.02f),
                         Bill = 0.045f, BillDeep = 0.024f, BillWide = 0.017f, BillDown = 0.025f, TailZ = -0.44f, TailW = 0.1f, TailBand = 0.05f, TailEnd = dusk, Legs = 0.09f,
-                        Leg = C(0.9f, 0.75f, 0.25f), Chord = 0.21f, Wrist = 0.21f, Tip = 0.12f, WristAt = 0.46f, TipAt = 0.8f, Sweep = 0.05f, FingerTips = true, Rump = new Coat(brown),
+                        Leg = C(0.9f, 0.75f, 0.25f), Chord = 0.21f, Wrist = 0.21f, Tip = 0.15f, WristAt = 0.46f, TipAt = 0.62f, Sweep = 0.05f, Fingers = 5, FingerLong = 0.2f, Rump = new Coat(brown),
                         Back = new Coat(brown, brown, brown, pale), Breast = new Coat(brown, brown, pale, pale), Front = new Coat(brown), NeckCoat = new Coat(brown), Crown = new Coat(brown), Face = new Coat(brown), BillBase = C(0.85f, 0.7f, 0.25f), BillTip = black, Tail = C(0.5f, 0.4f, 0.3f),
                         Inner = brown, Outer = brown, WingTip = dusk, Below = pale, BelowTip = dusk,
                     };
@@ -807,7 +832,7 @@ namespace Rally.World
                     {
                         B = 0.33f, W = 0.19f, H = 0.19f, Z = 0.06f, Pitch = 34f, Head = 0.18f, Neck = 0.17f, HeadAt = new float2(-0.07f, 0.1f), HeadFly = new float2(0f, 0.01f),
                         Bill = 0.035f, BillDeep = 0.025f, BillWide = 0.02f, BillDown = 0.022f, TailZ = -0.52f, TailW = 0.075f, TailBand = 0.05f, TailEnd = white, Legs = 0.14f, Leg = bars,
-                        Chord = 0.24f, Wrist = 0.24f, Tip = 0.12f, Sweep = 0.06f, Rump = new Coat(brown, brown, bars, bars), Back = new Coat(brown, brown, bars, bars), Breast = new Coat(brown, brown, bars, bars), Front = new Coat(brown, brown, bars, white),
+                        Chord = 0.24f, Wrist = 0.24f, Tip = 0.19f, Round = 0.14f, Sweep = 0.06f, Rump = new Coat(brown, brown, bars, bars), Back = new Coat(brown, brown, bars, bars), Breast = new Coat(brown, brown, bars, bars), Front = new Coat(brown, brown, bars, white),
                         NeckCoat = new Coat(brown, brown, white, bars), Crown = new Coat(brown, brown, brown, white), Face = new Coat(brown, bars, bars, white), BillBase = yellow, BillTip = C(0.85f, 0.74f, 0.25f), Tail = brown,
                         Inner = brown, Outer = brown, WingTip = C(0.27f, 0.21f, 0.16f), Below = bars, BelowTip = C(0.5f, 0.45f, 0.4f), Mark = yellow, MarkAt = new float2(0.72f, 0.15f), MarkSize = 0.17f,
                     };
@@ -819,7 +844,7 @@ namespace Rally.World
                     {
                         B = 0.27f, W = 0.16f, H = 0.16f, Z = 0.06f, Pitch = 32f, Head = 0.17f, Neck = 0.15f, HeadAt = new float2(-0.05f, 0.1f), HeadFly = new float2(0f, 0.01f),
                         Bill = 0.03f, BillDeep = 0.02f, BillWide = 0.016f, BillDown = 0.02f, TailZ = -0.54f, TailW = 0.075f, TailBand = 0.06f, TailEnd = soot, Legs = 0.15f, Leg = grey,
-                        Chord = 0.25f, Wrist = 0.25f, Tip = 0.14f, Sweep = 0.05f, FingerTips = true, Rump = new Coat(grey, grey, ash, ash), Back = new Coat(soot, grey, ash, ash), Breast = new Coat(soot, grey, ash, ash), Front = new Coat(grey, grey, ash, ash),
+                        Chord = 0.25f, Wrist = 0.25f, Tip = 0.17f, Sweep = 0.05f, TipAt = 0.66f, Fingers = 5, FingerLong = 0.17f, Rump = new Coat(grey, grey, ash, ash), Back = new Coat(soot, grey, ash, ash), Breast = new Coat(soot, grey, ash, ash), Front = new Coat(grey, grey, ash, ash),
                         NeckCoat = new Coat(soot, grey, grey, white), Crown = new Coat(soot, grey, soot, grey), Face = new Coat(soot, ash, ash, white), BillBase = yellow, BillTip = yellow, Tail = grey,
                         Inner = grey, Outer = C(0.62f, 0.57f, 0.48f), WingTip = soot, Below = ash, BelowTip = soot, Mark = yellow, MarkAt = new float2(0.78f, 0.12f), MarkSize = 0.1f,
                     };
@@ -831,7 +856,7 @@ namespace Rally.World
                     {
                         B = 0.25f, W = 0.1f, H = 0.105f, Z = 0.07f, Pitch = 18f, Head = 0.085f, Neck = 0.08f, HeadAt = new float2(-0.02f, 0.07f), HeadFly = new float2(0.03f, 0.01f),
                         Bill = 0.04f, BillDeep = 0.022f, BillWide = 0.015f, BillDown = 0.022f, TailZ = -0.55f, TailW = 0.06f, TailBand = 0.04f, TailEnd = C(0.5f, 0.53f, 0.58f), Legs = 0.17f, Leg = yellow,
-                        Chord = 0.18f, Wrist = 0.18f, Tip = 0.09f, WristAt = 0.46f, TipAt = 0.8f, Sweep = 0.05f, FingerTips = true,
+                        Chord = 0.18f, Wrist = 0.18f, Tip = 0.11f, WristAt = 0.46f, TipAt = 0.62f, Sweep = 0.05f, Fingers = 5, FingerLong = 0.21f,
                         Rump = new Coat(white, white, white, white), Back = new Coat(pale, pale, white, white), Breast = new Coat(pale, pale, white, white), Front = new Coat(pale, pale, pale, white), NeckCoat = new Coat(pale), Crown = new Coat(pale), Face = new Coat(pale),
                         BillBase = yellow, BillTip = coal, Tail = pale, Inner = pale, Outer = pale, WingTip = coal, Below = white, BelowTip = coal,
                     };
@@ -879,7 +904,7 @@ namespace Rally.World
                     {
                         B = 0.27f, W = 0.115f, H = 0.12f, Z = 0.04f, Pitch = 24f, Head = 0.075f, Neck = 0.075f, HeadAt = new float2(0f, 0.085f), HeadFly = new float2(0.06f, 0.02f),
                         Bill = 0.045f, BillDeep = 0.024f, BillWide = 0.016f, BillDown = 0.025f, TailZ = -0.52f, TailW = 0.07f, TailBand = 0.05f, TailEnd = C(0.2f, 0.22f, 0.25f), Legs = 0.12f,
-                        Leg = C(0.9f, 0.78f, 0.25f), Chord = 0.21f, Wrist = 0.21f, Tip = 0.11f, WristAt = 0.44f, TipAt = 0.8f, Sweep = 0.07f, FingerTips = true, Rump = new Coat(slate, slate, white, white),
+                        Leg = C(0.9f, 0.78f, 0.25f), Chord = 0.21f, Wrist = 0.21f, Tip = 0.15f, WristAt = 0.44f, TipAt = 0.62f, Sweep = 0.07f, Fingers = 6, FingerLong = 0.19f, Rump = new Coat(slate, slate, white, white),
                         Back = new Coat(slate, slate, bars, bars), Breast = new Coat(slate, slate, bars, bars), Front = new Coat(slate, bars, bars, bars), NeckCoat = new Coat(slate, slate, bars, white), Crown = new Coat(slate, white, slate, white), Face = new Coat(slate, white, slate, white), BillBase = C(0.6f, 0.65f, 0.7f), BillTip = black, Tail = C(0.45f, 0.48f, 0.53f),
                         Inner = slate, Outer = slate, WingTip = C(0.3f, 0.32f, 0.36f), Below = bars, BelowTip = C(0.55f, 0.56f, 0.58f),
                     };
@@ -961,7 +986,7 @@ namespace Rally.World
                     {
                         B = 0.26f, W = 0.13f, H = 0.13f, Z = 0.06f, Pitch = 30f, Head = 0.12f, Neck = 0.115f, HeadAt = new float2(-0.05f, 0.08f), HeadFly = new float2(0f, 0.01f),
                         Bill = 0.03f, BillDeep = 0.02f, BillWide = 0.015f, BillDown = 0.02f, TailZ = -0.54f, TailW = 0.055f, TailMid = 0.05f, Legs = 0.16f, Leg = white,
-                        Chord = 0.2f, Wrist = 0.2f, Tip = 0.08f, Sweep = 0.09f, Rump = new Coat(brown, brown, bars, bars), Back = new Coat(brown, brown, bars, bars), Breast = new Coat(brown, brown, bars, bars), Front = new Coat(brown, bars, bars, bars), NeckCoat = new Coat(brown, brown, black, bars),
+                        Chord = 0.2f, Wrist = 0.2f, Tip = 0.13f, Round = 0.13f, Sweep = 0.09f, Rump = new Coat(brown, brown, bars, bars), Back = new Coat(brown, brown, bars, bars), Breast = new Coat(brown, brown, bars, bars), Front = new Coat(brown, bars, bars, bars), NeckCoat = new Coat(brown, brown, black, bars),
                         Crown = new Coat(brown, black, black, white), Face = new Coat(white, white, white, white), BillBase = C(0.9f, 0.8f, 0.3f), BillTip = C(0.85f, 0.72f, 0.25f), Tail = brown, Inner = brown, Outer = brown, WingTip = C(0.25f, 0.2f, 0.17f), Below = bars,
                         BelowTip = C(0.45f, 0.42f, 0.38f), Mark = C(0.95f, 0.8f, 0.15f), MarkAt = new float2(0.72f, 0.15f), MarkSize = 0.14f,
                     };
@@ -1110,7 +1135,7 @@ namespace Rally.World
                     {
                         B = 0.27f, W = 0.13f, H = 0.14f, Pitch = 16f, Head = 0.085f, Neck = 0.075f, HeadAt = new float2(0.03f, 0.1f), HeadFly = new float2(0.08f, 0.02f),
                         Bill = 0.13f, BillDeep = 0.026f, BillWide = 0.017f, BillDown = 0.012f, TailZ = -0.46f, TailW = 0.08f, TailMid = 0.05f, Legs = 0.13f, Leg = coal, CrestBack = -0.05f, CrestUp = 0.035f, Crest = violet,
-                        Chord = 0.22f, Wrist = 0.21f, Tip = 0.09f, WristAt = 0.45f, TipAt = 0.78f, Sweep = 0.1f, FingerTips = true,
+                        Chord = 0.22f, Wrist = 0.21f, Tip = 0.13f, WristAt = 0.45f, TipAt = 0.64f, Sweep = 0.1f, Fingers = 5, FingerLong = 0.18f,
                         Rump = new Coat(violet), Back = new Coat(violet), Breast = new Coat(violet), Front = new Coat(violet), NeckCoat = new Coat(violet), Crown = new Coat(violet), Face = new Coat(violet, bone, bone, bone),
                         BillBase = bone, BillTip = C(0.42f, 0.40f, 0.38f), Tail = coal, Inner = violet, Outer = coal, WingTip = coal,
                     };
@@ -1122,7 +1147,7 @@ namespace Rally.World
                     {
                         B = 0.23f, W = 0.1f, H = 0.105f, Z = 0.08f, Pitch = 26f, Head = 0.075f, Neck = 0.07f, HeadAt = new float2(-0.02f, 0.085f), HeadFly = new float2(0.04f, 0.02f),
                         Bill = 0.04f, BillDeep = 0.022f, BillWide = 0.015f, BillDown = 0.02f, TailZ = -0.55f, TailW = 0.065f, TailBand = 0.06f, TailEnd = C(0.18f, 0.20f, 0.25f), Legs = 0.16f, Leg = yellow,
-                        Chord = 0.23f, Wrist = 0.23f, Tip = 0.13f, WristAt = 0.44f, TipAt = 0.8f, Sweep = 0.05f,
+                        Chord = 0.23f, Wrist = 0.23f, Tip = 0.16f, WristAt = 0.44f, TipAt = 0.64f, Sweep = 0.05f, Fingers = 5, FingerLong = 0.13f,
                         Rump = new Coat(slate, slate, white, white), Back = new Coat(slate, slate, bars, bars), Breast = new Coat(slate, slate, rufous, bars), Front = new Coat(slate, rufous, rufous, rufous), NeckCoat = new Coat(slate, slate, rufous, rufous), Crown = new Coat(slate, slate, rufous, rufous), Face = new Coat(slate, rufous, rufous, bars),
                         BillBase = yellow, BillTip = black, Tail = C(0.42f, 0.46f, 0.54f), Inner = slate, Outer = slate, WingTip = C(0.26f, 0.30f, 0.38f), Below = bars, BelowTip = C(0.60f, 0.52f, 0.47f), Mark = yellow, MarkAt = new float2(0.5f, 0.2f), MarkSize = 0.15f,
                     };
@@ -1134,7 +1159,7 @@ namespace Rally.World
                     {
                         B = 0.31f, W = 0.17f, H = 0.17f, Z = 0f, Pitch = 27f, Head = 0.16f, Neck = 0.15f, HeadAt = new float2(-0.09f, 0.1f), HeadFly = new float2(-0.01f, 0.01f),
                         Bill = 0.03f, BillDeep = 0.022f, BillWide = 0.016f, BillDown = 0.025f, TailZ = -0.54f, TailW = 0.075f, Legs = 0.08f, Leg = buff,
-                        Chord = 0.22f, Wrist = 0.22f, Tip = 0.13f, WristAt = 0.48f, TipAt = 0.8f, Sweep = 0.04f,
+                        Chord = 0.22f, Wrist = 0.22f, Tip = 0.19f, Round = 0.13f, WristAt = 0.48f, TipAt = 0.8f, Sweep = 0.04f,
                         Rump = new Coat(brown, brown, buff, buff), Back = new Coat(brown, brown, buff, buff), Breast = new Coat(brown, brown, buff, buff), Front = new Coat(brown, buff, buff, buff), NeckCoat = new Coat(brown, brown, brown, buff), Crown = new Coat(brown), Face = new Coat(brown, disc, disc, buff),
                         BillBase = C(0.85f, 0.76f, 0.45f), BillTip = C(0.75f, 0.66f, 0.38f), Tail = brown, Inner = brown, Outer = C(0.50f, 0.37f, 0.25f), WingTip = C(0.36f, 0.26f, 0.17f), Below = buff, BelowTip = C(0.52f, 0.42f, 0.32f), Bar = buff,
                         Mark = C(0.03f, 0.03f, 0.04f), MarkAt = new float2(0.72f, 0.12f), MarkSize = 0.2f,
@@ -1222,16 +1247,25 @@ namespace Rally.World
                         BillBase = orange, BillTip = C(0.85f, 0.18f, 0.12f), Tail = black, Inner = black, Outer = black, WingTip = black, Band = white, Bar = white,
                     };
                 }
-                case BirdSpecies.GreatNorthernDiver:
+                case BirdSpecies.GreatNorthernDiver:   // here from October to May: grey and white, and the summer dress before it leaves
+                case BirdSpecies.GreatNorthernDiverSummer:
                 {
+                    bool summer = s == BirdSpecies.GreatNorthernDiverSummer;
                     Color slate = C(0.27f, 0.28f, 0.30f), scale = C(0.40f, 0.41f, 0.43f), steel = C(0.72f, 0.75f, 0.79f);
-                    return new Form
+                    var f = new Form
                     {
                         B = 0.34f, W = 0.135f, H = 0.1f, Z = -0.11f, Pitch = 0f, Head = 0.07f, Neck = 0.06f, HeadAt = new float2(-0.02f, 0.15f), HeadFly = new float2(0.12f, 0f),
                         Bill = 0.115f, BillDeep = 0.026f, BillWide = 0.015f, BillDown = 0.008f, TailZ = -0.48f, TailW = 0.04f, Legs = 0.12f, Chord = 0.14f, Wrist = 0.13f, Tip = 0.04f, Sweep = 0.12f,
                         Rump = new Coat(slate, slate, white, white), Back = new Coat(slate, scale, scale, white), Breast = new Coat(slate, scale, white, white), Front = new Coat(slate, white, white, white), NeckCoat = new Coat(slate, slate, white, white), Crown = new Coat(slate, slate, white, white), Face = new Coat(slate, slate, white, white),
                         BillBase = steel, BillTip = steel, Tail = slate, Inner = slate, Outer = slate, WingTip = black, Below = white, BelowTip = C(0.45f, 0.45f, 0.46f),
                     };
+                    if (summer)
+                    {
+                        Color ink = C(0.04f, 0.07f, 0.07f);
+                        f.Rump = new Coat(black, black, white, white); f.Back = new Coat(black, black, black, white); f.Breast = new Coat(black, black, white, white); f.Front = new Coat(black, white, white, white);
+                        f.NeckCoat = f.Crown = f.Face = new Coat(ink); f.BillBase = f.BillTip = black; f.Tail = f.Inner = f.Outer = black; f.Fleck = white; f.Flecks = DiverSquares;
+                    }
+                    return f;
                 }
                 case BirdSpecies.RingedPlover:
                 {
@@ -1345,7 +1379,7 @@ namespace Rally.World
                     {
                         B = 0.28f, W = 0.13f, H = 0.13f, Z = 0f, Pitch = 20f, Head = 0.125f, Neck = 0.115f, HeadAt = new float2(-0.05f, 0.09f), HeadFly = new float2(0f, 0.01f),
                         Bill = 0.03f, BillDeep = 0.02f, BillWide = 0.015f, BillDown = 0.022f, TailZ = -0.53f, TailW = 0.07f, TailBand = 0.05f, TailEnd = umber, Legs = 0.12f, Leg = cream,
-                        Chord = 0.18f, Wrist = 0.18f, Tip = 0.08f, WristAt = 0.5f, TipAt = 0.84f, Sweep = 0.05f,
+                        Chord = 0.18f, Wrist = 0.18f, Tip = 0.13f, Round = 0.12f, WristAt = 0.5f, TipAt = 0.84f, Sweep = 0.05f,
                         Rump = new Coat(tawny, tawny, cream, cream), Back = new Coat(umber, tawny, cream, cream), Breast = new Coat(umber, tawny, cream, cream), Front = new Coat(umber, tawny, tawny, cream), NeckCoat = new Coat(umber, tawny, tawny, tawny), Crown = new Coat(umber, tawny, tawny, tawny), Face = new Coat(tawny, cream, cream, cream),
                         BillBase = dusk, BillTip = dusk, Tail = tawny, Inner = tawny, Outer = C(0.80f, 0.64f, 0.40f), WingTip = dusk, Band = dusk, Bar = umber, Below = cream, BelowTip = dusk, Mark = dusk, MarkAt = new float2(0.72f, 0.12f), MarkSize = 0.24f,
                     };
@@ -1434,12 +1468,17 @@ namespace Rally.World
                 B = 0.275f, W = 0.135f, H = 0.14f, Pitch = 20f, Head = 0.11f, Neck = 0.1f, HeadAt = new float2(-0.005f, 0.085f), HeadFly = new float2(0.04f, 0.02f),
                 Bill = 0.065f, BillDeep = 0.02f, BillWide = 0.017f, TailZ = -0.52f, TailW = 0.065f, Legs = 0.13f,
                 Chord = 0.26f, Wrist = 0.22f, Tip = 0.08f, Sweep = 0.11f,
-                Rump = new Coat(back, back, belly, belly), Back = new Coat(back, back, flank, belly), Breast = new Coat(back, back, flank, breast), Front = new Coat(back, breast, breast, breast),
-                NeckCoat = new Coat(crown, back, breast, breast), Crown = new Coat(crown, crown, face, breast), Face = new Coat(crown, face, face, breast),
-                BillBase = bill, BillTip = bill, Tail = tail, Inner = wing, Outer = wing, WingTip = wing,
             };
+            Paint(f, back, flank, breast, belly, crown, face, wing, tail, bill);
             own?.Invoke(f);
             return f;
+        }
+
+        static void Paint(Form f, Color back, Color flank, Color breast, Color belly, Color crown, Color face, Color wing, Color tail, Color bill)
+        {
+            f.Rump = new Coat(back, back, belly, belly); f.Back = new Coat(back, back, flank, belly); f.Breast = new Coat(back, back, flank, breast); f.Front = new Coat(back, breast, breast, breast);
+            f.NeckCoat = new Coat(crown, back, breast, breast); f.Crown = new Coat(crown, crown, face, breast); f.Face = new Coat(crown, face, face, breast);
+            f.BillBase = f.BillTip = bill; f.Tail = tail; f.Inner = f.Outer = f.WingTip = wing;
         }
 
         /// <summary>The gulls: white with a mantle, black wing tips; the size of the bill and the colour of mantle and legs tell them apart.</summary>
@@ -1514,7 +1553,7 @@ namespace Rally.World
 
             // body: six rings from the tail's root to the front of the breast
             float2 fwd = new float2(sp, cp);
-            int start = P.Count;
+            int start = P.Count, bodyAt = start, neckAt, wingAt = -1;
             Ring(At(0, f.H * 0.2f, f.Z - f.B), fwd, f.W * 0.3f, f.H * 0.25f, f.Rump);
             Ring(At(0, f.H * 0.08f, f.Z - f.B * 0.62f), fwd, f.W * 0.72f, f.H * 0.7f, f.Rump);
             Ring(At(0, 0, f.Z - f.B * 0.1f), fwd, f.W, f.H, f.Back);
@@ -1529,7 +1568,7 @@ namespace Rally.World
             float3 head = front + new float3(0, at.y, at.x);
             float2 rise = (head - root).yz;
             float R = f.Head;
-            start = P.Count;
+            start = neckAt = P.Count;
             Ring(root, rise, math.max(f.Neck, f.W * 0.6f), math.max(f.Neck, f.H * 0.6f), f.NeckCoat);
             Ring(math.lerp(root, head, 0.62f) + new float3(0, 0, folded ? f.NeckBow : 0f), rise, f.Neck, f.Neck, f.NeckCoat);
             Ring(head + new float3(0, R * 0.05f, -R * 0.45f), new float2(0.25f, 1f), R * 0.85f, R * 0.88f, f.Crown);
@@ -1538,15 +1577,22 @@ namespace Rally.World
             Skin(start, 6, 5);
 
             // bill: four-sided, tapered, curved down over its steps
-            start = P.Count;
-            for (int k = 0; k <= f.BillSteps; k++)
+            void BillRing(float u, Color col)
             {
-                float u = k / (float)f.BillSteps, taper = f.BillSteps == 2 ? (k == 0 ? 1f : k == 1 ? 0.8f : 0.08f) : 1f - 0.88f * u;
+                float taper = f.BillSteps == 2 ? (u <= 0.5f ? 1f - 0.4f * u : 0.8f - 1.44f * (u - 0.5f)) : 1f - 0.88f * u;
                 var c = head + new float3(0, -R * 0.08f - f.BillDown * u * u, R * 0.85f + f.Bill * u);
                 foreach (var o in new[] { new float2(0, 1), new float2(1, 0), new float2(0, -1), new float2(-1, 0) })
-                { P.Add(c + new float3(o.x * f.BillWide * taper, o.y * f.BillDeep * taper, 0)); Col.Add(u < 0.4f ? f.BillBase : f.BillTip); }
+                { P.Add(c + new float3(o.x * f.BillWide * taper, o.y * f.BillDeep * taper, 0)); Col.Add(col); }
             }
-            Skin(start, 4, f.BillSteps + 1);
+            if (f.BillBand.a > 0f)   // the puffin's: each colour a piece of its own, so the bands have edges
+                foreach (var (u, v, c) in new[] { (0f, 0.34f, f.BillBase), (0.34f, 0.46f, f.BillBand), (0.46f, 0.66f, f.BillTip), (0.66f, 0.74f, f.BillBand), (0.74f, 1f, f.BillTip) })
+                { start = P.Count; BillRing(u, c); BillRing(v, c); Skin(start, 4, 2); }
+            else
+            {
+                start = P.Count;
+                for (int k = 0; k <= f.BillSteps; k++) { float u = k / (float)f.BillSteps; BillRing(u, u < 0.4f ? f.BillBase : f.BillTip); }
+                Skin(start, 4, f.BillSteps + 1);
+            }
 
             if (f.Mark.a > 0f)
                 for (int sd = -1; sd <= 1; sd += 2)
@@ -1577,8 +1623,13 @@ namespace Rally.World
                 for (int sd = -1; sd <= 1; sd += 2)
                 {
                     float lx = sd * f.W * 0.4f;
-                    if (!swims && pose != BirdPose.Afloat) Quad(new float3(lx - w, 0, lz), new float3(lx + w, 0, lz), new float3(lx + w, top, lz), new float3(lx - w, top, lz), f.Leg, f.Leg);
+                    if (!swims && pose != BirdPose.Afloat)   // two strips crosswise: seen from the side too
+                    {
+                        Quad(new float3(lx - w, 0, lz), new float3(lx + w, 0, lz), new float3(lx + w, top, lz), new float3(lx - w, top, lz), f.Leg, f.Leg);
+                        Quad(new float3(lx, 0, lz - w), new float3(lx, 0, lz + w), new float3(lx, top, lz + w), new float3(lx, top, lz - w), f.Leg, f.Leg);
+                    }
                     int g = P.Count;
+                    if (sd > 0) wingAt = g;
                     float z0 = f.Z + f.B * 0.62f, z1 = f.Z - f.B * 0.25f, z2 = math.max(f.Z - f.B * 1.15f, f.TailZ + 0.06f);
                     foreach (var (z, u, col) in new[] { (z0, 0.8f, f.Inner), (z1, 1f, f.Inner), (z1, 1f, f.Outer), (z2, 0.25f, f.WingTip) })
                     {
@@ -1590,7 +1641,7 @@ namespace Rally.World
                         for (int k = 0; k < 2; k++) { int a = g + r * 3 + k; I.Add(a); I.Add(a + 1); I.Add(a + 4); I.Add(a); I.Add(a + 4); I.Add(a + 3); }
                     if (f.Bar.a > 0f)   // across the closed wing at its middle
                     {
-                        float x = sd * f.W * 1.02f, zb = z1 + 0.02f, t = s == BirdSpecies.BlackThroatedDiver ? 0.05f : 0.035f;
+                        float x = sd * f.W * 1.02f, zb = z1 + 0.02f, t = 0.035f;
                         Quad(At(x, f.H * 0.38f, zb - t), At(x, f.H * 0.38f, zb), At(x, -f.H * 0.3f, zb + 0.02f), At(x, -f.H * 0.3f, zb - t + 0.02f), f.Bar, f.Bar);
                     }
                 }
@@ -1604,8 +1655,8 @@ namespace Rally.World
                         Quad(new float3(x - 0.008f, cy - f.H * 0.3f, z0), new float3(x + 0.008f, cy - f.H * 0.3f, z0), new float3(x + 0.008f, cy - f.H * 0.2f, z1), new float3(x - 0.008f, cy - f.H * 0.2f, z1), f.Leg, f.Leg);
                     }
                 // spread wings: three panels a side (coverts, flight feathers, tip), the under side in its own paint where it differs
-                var (ai, ao) = pose == BirdPose.Up ? (48f, 28f) : pose == BirdPose.Down ? (-34f, -20f) : f.FingerTips ? (s == BirdSpecies.GoldenEagle ? (9f, 5f) : (6f, 2f)) : s == BirdSpecies.Swift ? (-4f, -8f) : (6f, -6f);
-                float half = span * 0.5f, zl = f.Z + f.B * 0.55f;
+                var (ai, ao) = pose == BirdPose.Up ? (48f, 28f) : pose == BirdPose.Down ? (-34f, -20f) : f.Fingers > 0 ? (s == BirdSpecies.GoldenEagle ? (9f, 5f) : (6f, 2f)) : s == BirdSpecies.Swift ? (-4f, -8f) : (6f, -6f);
+                float half = span * 0.5f, zl = f.Z + f.B * 0.55f, end = f.Fingers > 0 ? 1f - f.FingerLong : 1f - f.Round;   // where the wing ends and its fingers or its round end begin
                 for (int layer = 0; layer < (f.Below.a > 0f ? 2 : 1); layer++)
                     for (int sd = -1; sd <= 1; sd += 2)
                     {
@@ -1614,16 +1665,16 @@ namespace Rally.World
                             float a = math.radians(ai), b = math.radians(ai + ao), x0 = f.W * 0.5f, len = half - x0, u1 = math.min(u, f.WristAt), u2 = math.max(0f, u - f.WristAt);
                             return new float2(sd * (x0 + len * (u1 * math.cos(a) + u2 * math.cos(b))), f.H * 0.45f + len * (u1 * math.sin(a) + u2 * math.sin(b)));
                         }
-                        float Chord(float u) => span * (u < f.WristAt ? math.lerp(f.Chord, f.Wrist, u / f.WristAt) : math.lerp(f.Wrist, f.Tip, math.pow((u - f.WristAt) / (1f - f.WristAt), 1.3f)));
-                        float Lead(float u) => zl + (u < f.WristAt ? span * 0.03f * u / f.WristAt : span * (0.03f - f.Sweep * math.pow((u - f.WristAt) / (1f - f.WristAt), 1.25f)));   // the wrist forward, the hand swept back
+                        float Chord(float u) => span * (u < f.WristAt ? math.lerp(f.Chord, f.Wrist, u / f.WristAt) : math.lerp(f.Wrist, f.Tip, math.pow((u - f.WristAt) / (end - f.WristAt), 1.3f)));
+                        float Lead(float u) => zl + (u < f.WristAt ? span * 0.03f * u / f.WristAt : span * (0.03f - f.Sweep * math.pow((u - f.WristAt) / (end - f.WristAt), 1.25f)));   // the wrist forward, the hand swept back
                         float off = layer == 1 ? -0.012f : 0f;
                         (float u, float v, Color c)[] panels = layer == 0
-                            ? new[] { (0f, f.WristAt, f.Inner), (f.WristAt, f.TipAt, f.Outer), (f.TipAt, 1f, f.WingTip) }
-                            : new[] { (0f, f.WristAt, f.Below), (f.WristAt, f.TipAt, s == BirdSpecies.Lapwing ? f.BelowTip : f.Below), (f.TipAt, 1f, f.BelowTip) };
+                            ? new[] { (0f, f.WristAt, f.Inner), (f.WristAt, f.TipAt, f.Outer), (f.TipAt, end, f.WingTip) }
+                            : new[] { (0f, f.WristAt, f.Below), (f.WristAt, f.TipAt, s == BirdSpecies.Lapwing ? f.BelowTip : f.Below), (f.TipAt, end, f.BelowTip) };
+                        float3 E(float2 p, float z) => new float3(p.x, cy + p.y + off, z);
                         foreach (var (u, v, c) in panels)
                         {
                             float2 p0 = Along(u), p1 = Along(v);
-                            float3 E(float2 p, float z) => new float3(p.x, cy + p.y + off, z);
                             Quad(E(p0, Lead(u)), E(p1, Lead(v)), E(p1, Lead(v) - Chord(v)), E(p0, Lead(u) - Chord(u)), c, c);
                         }
                         if (f.Band.a > 0f && layer == 0)
@@ -1632,14 +1683,45 @@ namespace Rally.World
                             float2 p0 = Along(ua), p1 = Along(ub);
                             Quad(new float3(p0.x, cy + p0.y + 0.01f, Lead(ua) - 0.1f * Chord(ua)), new float3(p1.x, cy + p1.y + 0.01f, Lead(ub) - 0.1f * Chord(ub)), new float3(p1.x, cy + p1.y + 0.01f, Lead(ub) - Chord(ub)), new float3(p0.x, cy + p0.y + 0.01f, Lead(ua) - Chord(ua)), f.Band, f.Band);
                         }
-                        if (f.FingerTips && layer == 0)   // the spread hand of a crow, a crane or an eagle
+                        float zi = Lead(end), ci = Chord(end), len = half - f.W * 0.5f;
+                        if (f.Round > 0f) Quad(E(Along(end), zi), E(Along(1f), zi - ci * 0.32f), E(Along(1f), zi - ci * 0.74f), E(Along(end), zi - ci), panels[2].c, panels[2].c);
+                        // The spread hand: feathers side by side at the wing's end that fan out from it, the longest near the front, each bent up at its tip, with air between them.
+                        for (int k = 0; k < f.Fingers && layer == 0; k++)
                         {
-                            float2 e = Along(1f), i1 = Along(0.93f);
-                            for (int k = 0; k < 2; k++)
-                                Tri(new float3(i1.x, cy + i1.y, Lead(1f) - span * (0.02f + 0.04f * k)), new float3(e.x + sd * span * 0.02f, cy + e.y, Lead(1f) - span * (0.05f + 0.045f * k)), new float3(i1.x, cy + i1.y, Lead(1f) - span * (0.05f + 0.045f * k)), f.WingTip);
+                            float at01 = f.Fingers > 1 ? k / (f.Fingers - 1f) : 0f, turn = math.radians(math.lerp(6f, -40f, at01)), w = 0.5f * ci / f.Fingers;
+                            float reach = f.FingerLong * len / math.cos(math.radians(8f)) * (1f - 1.1f * (at01 - 0.28f) * (at01 - 0.28f)), z = zi - ci * (k + 0.5f) / f.Fingers;
+                            float3 F(float along, float across)   // from the feather's root: along it and across (forward), body lengths
+                            {
+                                float o = along * math.cos(turn) - across * math.sin(turn);
+                                float2 p = Along(end + o / len);
+                                return new float3(p.x, cy + p.y + (pose == BirdPose.Down ? 0.02f : 0.1f) * along * along / (f.FingerLong * len), z + along * math.sin(turn) + across * math.cos(turn));
+                            }
+                            int i = P.Count;
+                            Quad(F(-0.6f * w, w), F(0.86f * reach, 0.8f * w), F(0.86f * reach, -0.8f * w), F(-0.6f * w, -w), f.WingTip, f.WingTip);
+                            P.Add(F(reach, 0f)); N.Add(N[i]); Col.Add(f.WingTip); I.Add(i + 1); I.Add(i + 4); I.Add(i + 2);   // its rounded tip
                         }
                     }
             }
+            if (f.Flecks != null)
+                foreach (var (on, ring, point, along, high) in f.Flecks)
+                {
+                    if (on == Part.Wing && wingAt < 0) continue;
+                    int first = on == Part.Body ? bodyAt : on == Part.Neck ? neckAt : wingAt, sides = on == Part.Wing ? 3 : 6;
+                    float3 S(float u, float v)   // on the skin between its points (the right side)
+                    {
+                        int a = math.min((int)u, on == Part.Wing ? 2 : 4), b = math.min((int)v, sides - 2), i = first + a * sides + b;
+                        return math.lerp(math.lerp(P[i], P[i + 1], v - b), math.lerp(P[i + sides], P[i + sides + 1], v - b), u - a);
+                    }
+                    float3 m = S(ring, point), du = S(ring + 0.05f, point) - m, dv = S(ring, point + 0.05f) - m, n = math.normalizesafe(math.cross(du, dv));
+                    if (math.dot(n, new float3(1f, 0.2f, 0f)) < 0f) n = -n;
+                    float3 x = math.normalizesafe(du) * along, y = math.normalizesafe(dv) * high; m += n * 0.006f;
+                    for (int sd = -1; sd <= 1; sd += 2)
+                    {
+                        float3 M(float3 q) => new float3(sd * q.x, q.y, q.z);
+                        if (on == Part.Wing) Quad(M(m - x - y), M(m + x - y), M(m + x + y), M(m - x + y), f.Fleck, f.Fleck);
+                        else Tri(M(m - x - y), M(m + x), M(m - x + y), f.Fleck);
+                    }
+                }
             // The shader turns the normal of a face seen from behind: every face must be wound the way its normals point (the closed wing of one side was
             // not, and was black in the sun).
             for (int k = 0; k < I.Count; k += 3)

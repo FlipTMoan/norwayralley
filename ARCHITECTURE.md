@@ -931,7 +931,7 @@ flowchart LR
   SE --> PC[PlanCell: Poisson, own stream per species]
   RA --> PC
   PC --> PL["BirdLayer.Place<br/>off roads and decks · broadleaf trees for waxwings<br/>ClearLoop: over ground, decks, roofs; terns and puffins over open water"]
-  PL --> DR["Draw: ModelOf (hens, eclipse) · Cloud flight<br/>cap 160 / 70 · BirdModels, at most 64 meshes kept"]
+  PL --> DR["Draw: ModelOf (females, eclipse, summer dress) · Cloud flight<br/>cap 160 / 70 · BirdModels, at most 64 meshes kept"]
 ```
 
 Rates and dates: unity/README-world.md, "The seasons' birds". Guards: `BirdTests` (seasons by place, the older species' plans unchanged to the bit
