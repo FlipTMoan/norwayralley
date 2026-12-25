@@ -1843,4 +1843,4 @@ is a standard pad and goes through the Gamepad path. In the editor only standard
   `bake/check_sights.py` checks every start (in its lane: other cars drive) and the road to the sight; `--look ID,ID` marks sights that got their 3D look. Stamps: `Gameplay/SightStamps.cs`, localStorage `rally.sights` (`{"v":1,"s":{"bryggen":{"d":"2026-12-24","c":"Porsche 911"}}}`).
 - `birdsites.json` (2026-12-25) is the same for the 25 BIRD SITES, with the best and the quiet months and four to six kinds of birds to look for in place of `look`; checked by
   `bake/check_sights.py --birds`, stamps in localStorage `rally.birdsites`. The selection is ours: no official ranking was found; all have a public road, bridge or tunnel, none needs a ferry.
-  The row also counts the species of MY BIRDS clicked within 1.5 km. The birds there: "Bird watching sites" under Birds.
+  A second button, IN MAY and so on (`go`), drives there on the 15th of a best month (`&t=`). The row also counts the species of MY BIRDS clicked within 1.5 km. The birds there: "Bird watching sites" under Birds.

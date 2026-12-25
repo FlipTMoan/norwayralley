@@ -57,7 +57,7 @@ namespace Rally.Tests.World
                 Assert.Greater(OsrmRouter.Haversine(new LatLon((double)start[0], (double)start[1]), see), s.Num("r") + 100, id + ": no stamp at the start");
                 Assert.That((double)start[2], Is.InRange(0, 360), id);
                 Assert.IsNotEmpty(s.Str("name")); Assert.IsNotEmpty(s.Str("region")); Assert.Less(s.Str("text").Length, 125, id);
-                Assert.IsNotEmpty(Months(s, "best"), id);
+                CollectionAssert.Contains(Months(s, "best"), (int)s.Num("go"), id + ": IN MAY and so on is a best month");
                 CollectionAssert.IsEmpty(Months(s, "best").Intersect(Months(s, "quiet")), id);
             }
         }

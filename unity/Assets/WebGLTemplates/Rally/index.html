@@ -405,7 +405,7 @@
     #map-list li .stamp { color: #6cc070; }
     #map-list li .plain { color: #87918b; }
     #map-list select { flex: 1 1 100%; min-width: 0; box-sizing: border-box; background: #26302b; color: #e9e6dc; border: 1px solid #3a463f; border-radius: 4px; padding: 4px 6px; font: inherit; }
-    #map-list li.mine > .text { flex-basis: 100%; }   /* an own route's four buttons go on a line of their own, kept right */
+    #map-list li.mine > .text, #map-list li.bird > .text { flex-basis: 100%; }   /* an own route's four buttons and a bird site's two go on a line of their own, kept right */
     #map-list li > .text + button, #map-list li > .text + .ask { margin-left: auto; }
     #map-list li.group { position: sticky; top: 0; z-index: 1; gap: 4px 10px; padding: 7px 8px 5px; background: #161c19; letter-spacing: .2em; color: #f0ce58; font-size: 11px; }
     #map-list li[data-key] { cursor: pointer; }
@@ -1433,7 +1433,7 @@
       function row(kind, r) {
         var k = rowKey(kind, r), mine = kind === 'mine', li = document.createElement('li');
         li.dataset.key = k;
-        if (STAMPS[kind]) li.className = 'sight';
+        if (STAMPS[kind]) li.className = kind === 'bird' ? 'sight bird' : 'sight';
         if (mine) li.classList.add('mine');
         if (k === sel) li.classList.add('selected');
         var text = document.createElement('div'); text.className = 'text';
@@ -1463,9 +1463,11 @@
             if (mine) more.appendChild(span('stamp', (got ? ' \u00b7 ' : '') + mine + ' species in MY BIRDS'));
             if (r.look === false) more.appendChild(span('plain', (got ? ' \u00b7 ' : '') + 'no special look yet', 'The road, the ground and the houses are the real place; what people come to see has no 3D model of its own yet'));
           }
-          li.appendChild(routeButton('DRIVE THERE', 'primary', function () {
-            send({ ev: 'sight', name: r.name, query: '?drive=' + r.start[0] + ',' + r.start[1] + '&at=' + r.start.join(',') });
-          }));
+          var drive = function (when) { send({ ev: 'sight', name: r.name, query: '?drive=' + r.start[0] + ',' + r.start[1] + '&at=' + r.start.join(',') + when }); };
+          li.appendChild(routeButton('DRIVE THERE', 'primary', function () { drive(''); }));
+          if (kind === 'bird') li.appendChild(routeButton('IN ' + MONTHS[r.go - 1].toUpperCase(), '', function () {
+            drive('&t=' + new Date().getFullYear() + '-0' + r.go + '-15T10:00');
+          })).title = 'Drive there on a morning in ' + MONTHS[r.go - 1] + ', when the birds are there. TIME, NOW brings back today';
         } else
         if (mine && editing === r.id) {
           li.appendChild(routeButton('OK', 'primary', commitRename));
@@ -1528,7 +1530,7 @@
         }
         // The line over the list: how many of the sights or bird sites are seen, the note on own routes' downloads, and matches under another tab.
         noteEl.textContent = '';
-        if (STAMPS[kind] && files[kind]) { var got = stamps(kind); noteEl.appendChild(span('count', files[kind].filter(function (r) { return got[r.id]; }).length + ' of ' + files[kind].length + ' seen')); noteEl.appendChild(span('', kind === 'bird' ? 'Come close for a stamp. A month in TIME changes the birds.' : 'Drive within sight of one for its stamp.')); }
+        if (STAMPS[kind] && files[kind]) { var got = stamps(kind); noteEl.appendChild(span('count', files[kind].filter(function (r) { return got[r.id]; }).length + ' of ' + files[kind].length + ' seen')); noteEl.appendChild(span('', kind === 'bird' ? 'Come close for a stamp. The month decides which birds are there.' : 'Drive within sight of one for its stamp.')); }
         if (kind === 'tourist' && files.tourist) noteEl.appendChild(span('', files.tourist.length + ' routes along the real roads, both ways.'));
         if (kind === 'mine' && routesNote) noteEl.appendChild(span('note', routesNote));
         if (q) TABS.forEach(function (t) {
