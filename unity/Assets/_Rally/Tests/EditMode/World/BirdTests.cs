@@ -689,7 +689,7 @@ namespace Rally.Tests.World
                     var m = BirdMesh.Build(sp, pose);
                     try
                     {
-                        Assert.LessOrEqual(m.vertexCount, 200, $"{sp} {pose} low poly");
+                        Assert.LessOrEqual(m.vertexCount, sp == BirdSpecies.GreatGreyOwl ? 540 : BirdRules.Owl(BirdNames.SpeciesOf(sp)) ? 270 : 200, $"{sp} {pose} low poly");   // the owls have a face, the great grey owl a face of rings
                         var b = m.bounds;
                         Assert.That(b.size.z, Is.InRange(BirdRules.Length(sp) * 0.8f, BirdRules.Length(sp) * 1.5f), $"{sp} {pose} length");
                         if (pose == BirdPose.Glide) Assert.That(b.size.x, Is.InRange(BirdRules.Span(sp) * 0.8f, BirdRules.Span(sp) * 1.15f), $"{sp} span");
@@ -1021,6 +1021,25 @@ namespace Rally.Tests.World
                 foreach (var o in Owls) { float most = 0f; foreach (int m in year) most = math.max(most, Rate(o, s, m)); if (most > 0f) TestContext.WriteLine($"{name}: {o} up to {most:0.0000} per km²"); }
                 foreach (int m in months) { foreach (var o in there) Assert.Greater(Rate(o, s, m), 0f, $"{o} at {name}, month {m}"); foreach (var o in never) Assert.AreEqual(0f, Rate(o, s, m), $"no {o} at {name}, month {m}"); }
             }
+        }
+
+        /// <summary>The great grey owl's face (owner 2026-12-25: "should have the charactistic face"): a round disc wider than the body behind it, dark rings on grey, white crescents between small yellow eyes, black chin.</summary>
+        [Test]
+        public void TheGreatGreyOwlHasItsFace()
+        {
+            var p = new List<Vector3>(); var n = new List<Vector3>(); var c = new List<Color>(); var t = new List<int>();
+            BirdModels.Build(BirdSpecies.GreatGreyOwl, BirdPose.Folded, p, n, c, t);
+            float body = 0f, face = 0f, low = 9f, high = 0f; for (int i = 0; i < 36; i++) body = math.max(body, p[i].x);
+            int white = 0, yellow = 0, black = 0, rings = 0; float front = 0f; foreach (var v in p) front = math.max(front, v.z);
+            for (int i = 66; i < p.Count; i++)
+            {
+                if (p[i].z < front - 0.13f) continue;   // the face only
+                face = math.max(face, p[i].x); low = math.min(low, p[i].y); high = math.max(high, p[i].y);
+                if (c[i].r > 0.7f && c[i].b > 0.6f) white++; else if (c[i].r > 0.7f && c[i].b < 0.2f) yellow++; else if (c[i].r < 0.01f) black++;
+                if (i > 66 && math.abs(c[i].r - c[i - 1].r) > 0.02f) rings++;
+            }
+            Assert.Greater(face, body, "wider than the body"); Assert.AreEqual(2f * face, high - low, 0.35f * face, "round");
+            Assert.Greater(white, 16); Assert.Greater(yellow, 8); Assert.Greater(black, 6); Assert.Greater(rings, 6);
         }
 
         [Test]

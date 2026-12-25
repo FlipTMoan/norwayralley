@@ -53,9 +53,32 @@ namespace Rally.Editor
                     RenderTexture.active = rt; sheet.ReadPixels(new Rect(0, 0, S, S), v * S, 0); RenderTexture.active = null;
                     cam.targetTexture = null; rt.Release(); UnityEngine.Object.DestroyImmediate(rt);
                 }
+                if (BirdRules.Owl(BirdNames.SpeciesOf(s))) Face(s);
                 sheet.Apply();
                 File.WriteAllBytes($"{dir}/bird_{(int)s:00}_{s}.png", sheet.EncodeToPNG());
                 UnityEngine.Object.DestroyImmediate(sheet);
+            }
+            // an owl's face: from the front, three-quarter, and as large as on the screen at 30 m (1080 lines, 60 degrees)
+            void Face(BirdSpecies s)
+            {
+                const int F = 512;
+                var behind = sun.transform.rotation; sun.transform.rotation = Quaternion.Euler(38f, 205f, 0f);   // the sun on the face
+                var face = new Texture2D(F * 3, F, TextureFormat.RGB24, false);
+                if (mf.sharedMesh != null) UnityEngine.Object.DestroyImmediate(mf.sharedMesh);
+                mf.sharedMesh = BirdMesh.Build(s, BirdPose.Folded);
+                var b = mf.sharedMesh.bounds; float L = BirdRules.Length(s);
+                for (int v = 0; v < 3; v++)
+                {
+                    var c = v == 2 ? b.center : new Vector3(0f, b.max.y - 0.24f * L, b.max.z - 0.12f * L);
+                    var rot = Quaternion.Euler(4f, v == 0 ? 180f : 215f, 0f); float dist = v == 2 ? 30f : 5f; int px = v == 2 ? 64 : F;
+                    cam.orthographic = v < 2; cam.orthographicSize = 0.3f * L; cam.fieldOfView = 2f * Mathf.Rad2Deg * Mathf.Atan(Mathf.Tan(30f * Mathf.Deg2Rad) * px / 1080f);
+                    cam.transform.SetPositionAndRotation(c - rot * Vector3.forward * dist, rot);
+                    var rt = new RenderTexture(px, px, 24, RenderTextureFormat.ARGB32) { antiAliasing = 4 };
+                    cam.targetTexture = rt; cam.Render(); cam.Render();
+                    RenderTexture.active = rt; face.ReadPixels(new Rect(0, 0, px, px), v * F, 0); RenderTexture.active = null;
+                    cam.targetTexture = null; rt.Release(); UnityEngine.Object.DestroyImmediate(rt);
+                }
+                face.Apply(); File.WriteAllBytes($"{dir}/face_{s}.png", face.EncodeToPNG()); UnityEngine.Object.DestroyImmediate(face); sun.transform.rotation = behind;
             }
             Debug.Log("PreviewBirdModels: sheets saved to " + dir);
             if (Application.isBatchMode) UnityEditor.EditorApplication.Exit(0);

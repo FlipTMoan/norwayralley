@@ -10,6 +10,8 @@ _Updated 2026-12-25 (Unity: five more owls, all owls where they live; birds of p
   taken from the shape of the land; Ural owl in eastern Hedmark, great grey owl in Hedmark first, a few round it and in Pasvik; Tengmalm's and pygmy owl in conifer forest, few in the west and the north; tawny owl in the lowland to
   Trøndelag; long-eared owl by farmland in the south, away in winter; hawk owl from the middle of the country north; snowy owl on the fells from Børgefjell to Finnmark. Whole regions only, never known nest places.
 - **Rare**, and most in good vole years. The great grey owl was some five times too common, and never came in Pasvik; pygmy owls are fewer too.
+- **Faces** ("The great gray owl should have the charactistic face"): the great grey owl has its large round disc with dark rings, white crescents between small yellow eyes, a black chin and a white bow tie; the other
+  owls have flat faces of their own too: Tengmalm's white and square with a dark edge, the hawk owl's black side bars, the Ural owl's plain pale one with dark eyes, orange eyes for eagle and long-eared owl.
 - The night owls sit still by day (one in four is seen) and fly in the dusk and the night. The other birds are where they were.
 
 ## 2026-12-25 — Unity: birds of prey with finger feathers, females of ducks and songbirds
