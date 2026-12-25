@@ -188,7 +188,7 @@ namespace Rally.World
         {
             float land = h == BirdHabitat.Water || h == BirdHabitat.City ? 0f : 1f, open = h == BirdHabitat.Forest || h == BirdHabitat.Town ? 0.2f * land : land;
             bool edge = site.WaterShare > 0f && site.WaterShare < 1f;
-            if (Wader(s)) return edge ? 3f : Shore(s) || Tern(s) ? 0f : 0.5f * open;
+            if (Wader(s)) return edge ? 3f : s == Curlew || s == Whimbrel || !Shore(s) && !Tern(s) && site.SeaM >= FarSea ? 0.5f * open : 0f;   // dunlins and redshanks on the bogs of the fell, not on a field by the sea
             if (s == PinkFootedGoose) return open;
             if (Vee(s) && s != Crane || s == CanadaGoose || s == BarnacleGoose || s == MuteSwan) return s == WhooperSwan || s == MuteSwan ? site.WaterShare : math.max(site.WaterShare, open);
             if (LakeOnly(s)) return site.WaterShare - site.SeaShare;
