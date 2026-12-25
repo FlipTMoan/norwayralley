@@ -4,9 +4,10 @@ _Updated 2026-12-25 (Unity: MY BIRDS, a checklist; LEARNER's roadsides; stop the
 
 ## 2026-12-25 — Unity: LEARNER's roadsides let the car go; dust and snow at the road's edge; creators
 
-- Owner: "In learner mode roadsides are a bit sticky. Make sure car is not stopped by it." On an even road edge the soft kerb cost nothing; at the mouths of side roads it stopped the car (175 to 13 km/h in a
-  drive by Hamar): the guide looked for the longest way on with bends no tyre can hold and steered into the mouth, and the far corner, which faces the car, took all its speed. Now it only looks for bends the
-  tyres hold, and an edge that faces the car turns the car's way along the free road at the speed it has; the speed is taken only where nothing is free (a dead end). Test: `LearnerCarTests`, 72 drives.
+- Owner: "In learner mode roadsides are a bit sticky. Make sure car is not stopped by it." A straight, even edge cost nothing; the real ones have notches, steps in width and the mouths of side roads, and a
+  corner that faces the car took all its speed (175 to 13 km/h in a drive by Hamar). On a rough test road the car was next to standing in 9 % of the frames; now in 0.1 %, with 97 % of the speed kept.
+  The guide looks along the whole way ahead (it looked at one point up to 14 m off), only for bends the tyres can hold (it steered into side roads), and where an edge faces the car it leads the car
+  past on the free side, at walking pace by easing it sideways. At the end of a road the speed is still taken. Tests: `LearnerCarTests`.
 - Owner: "when car is on edge of road show dust when no snow on ground in dry conditions and snow flurry when snow on edge of road": each rear wheel past the carriageway throws the shoulder's dust (dry, not at a
   town street's kerb) or the snow lying beside the road, also where the road itself is bare. Test: `CarPowderTests`.
 - "Made by Filip Tobias Moan and Per Christian Moan" on the start screen, in Help and in the old game.

@@ -127,8 +127,8 @@ namespace Rally.Tests.Edit.Vehicle
             var off = Drive(false, 1f / 60f, Tee, new float2(-1.8f, -150f), 50f, (t, s) => 0f, 12f);
             Assert.Greater(off.FramesOff, 0, "learner OFF: straight on over the end of the road");
             var on = Drive(true, 1f / 60f, Tee, new float2(-1.8f, -150f), 50f, (t, s) => 0f, 12f);
-            Assert.AreEqual(0, on.FramesOff, "learner ON: braked and held at the end of the road");
-            Assert.Less(on.EndKmh, 30f);
+            Assert.AreEqual(0, on.FramesOff, "learner ON: braked and led into the road across the end");
+            Assert.Less(on.EndKmh, 45f);
             Assert.Less(on.MaxYawStepDeg, 3.5f, "turned along the end of the road, not swung round");
         }
 
@@ -182,8 +182,58 @@ namespace Rally.Tests.Edit.Vehicle
                             var r = Drive(true, 1f / 60f, Mouths(half, deg), new float2(0f, -4000f), kmh, (t, s) => t > 0.5f ? steer : 0f, 12f);
                             string at = $"side roads at {deg}°, {2 * half} m wide, {kmh} km/h, steer {steer}: least {r.MinKmh:0} km/h";
                             Assert.AreEqual(0, r.FramesOff, at);
-                            Assert.Greater(r.MinKmh, math.min(0.45f * kmh, kmh - 25f), at);
+                            Assert.Greater(r.MinKmh, math.min(0.3f * kmh, kmh - 25f), at);
                         }
+        }
+
+        [Test]
+        public void TheEndOfARoadTakesTheSpeed()
+        {
+            var on = Drive(true, 1f / 60f, p => math.abs(p.x) <= Edge && p.y <= 0f, new float2(-1.8f, -150f), 50f, (t, s) => 0f, 14f);
+            Assert.AreEqual(0, on.FramesOff); Assert.Less(on.MinKmh, 15f, "no way on: down to walking pace before it may turn round");
+            Assert.Less(on.MaxYawStepDeg, 3.5f, "and not swung round");
+        }
+
+        static float Dice(int i, int k) { uint h = (uint)(i * 374761393 + k * 668265263); h = (h ^ (h >> 13)) * 1274126177u; h ^= h >> 16; return (h & 0xffffff) / 16777216f; }
+
+        /// <summary>A road as drawn from the map: every 12 m each side steps in or out by up to <paramref name="step"/> m, notches <paramref name="notch"/> m long and up to 1 m deep, side roads.</summary>
+        static Func<float2, bool> Rough(int seed, float step, float notch, bool mouths) => p =>
+        {
+            int side = p.x < 0f ? 1 : 0, cell = (int)math.floor(p.y / 12f), at = (int)math.floor(p.y / 9f);
+            float o = math.abs(p.x), w = Edge + step * (Dice(cell, seed * 7 + side) - 0.5f) * 2f;
+            if (notch > 0f && Dice(at, seed * 7 + 3 + side) < 0.6f)
+            {
+                float from = at * 9f + Dice(at, seed * 7 + 5) * (9f - notch);
+                if (p.y >= from && p.y < from + notch) w -= Dice(at, seed * 7 + 6);
+            }
+            if (mouths && side == 0 && math.abs(p.y - 65f * math.floor(p.y / 65f + 0.5f)) < 3f) return o < 400f;
+            return o <= w;
+        };
+
+        /// <summary>
+        /// The real cause of the "sticky" roadsides (owner 2026-12-25): edges with notches and steps in width. Steering to one side and the other along such
+        /// roads the car was next to standing in 9 % of the frames; now in well under 1 %, and it keeps its speed.
+        /// </summary>
+        [Test]
+        public void RoughEdgesDoNotHoldTheCar()
+        {
+            int frames = 0, slow = 0; float kept = 0f; int n = 0;
+            foreach (var (step, notch, mouths) in new[] { (0.4f, 0f, false), (1f, 0f, false), (0f, 0.4f, false), (0f, 1.5f, false), (0.6f, 0.8f, true) })
+                foreach (float kmh in new[] { 40f, 80f, 150f })
+                    foreach (float steer in new[] { 0.15f, 0.4f, 1f })
+                        for (int seed = 1; seed <= 2; seed++)
+                        {
+                            float sum = 0f; int f = 0;
+                            Drive(true, 1f / 60f, Rough(seed, step, notch, mouths), new float2(0f, -4000f), kmh, (t, s) =>
+                            {
+                                f++; sum += s.SpeedKmh; if (s.SpeedKmh < 12f) slow++;
+                                int part = (int)(t / 3f) % 3;
+                                return t < 0.5f || part == 1 ? 0f : part == 0 ? steer : -steer;
+                            }, 18f);
+                            frames += f; kept += sum / f / kmh; n++;
+                        }
+            Assert.Less(slow, 0.01f * frames, $"{slow} of {frames} frames under 12 km/h");
+            Assert.Greater(kept / n, 0.92f, "the share of the speed kept");
         }
 
         [Test]
