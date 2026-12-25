@@ -97,6 +97,8 @@
 .hudButtons { position: absolute; top: 12px; left: 230px; flex-direction: row; align-items: center; }
 .narrow .hudButtons { top: 50px; left: 12px; right: 92px; }   /* right: room for the pace-note arrow (.narrow .turnBox) */
 .menu .hudButtons { top: 12px; left: 12px; }
+.roadButton { display: none; }   /* TO ROAD: only while the car is stuck off the road */
+.roadButton.on { display: flex; }
 .menu .drivingHud { display: none; }
 .quickBar { position: absolute; top: 44px; left: 230px; flex-direction: row; flex-wrap: wrap; align-items: center; display: none;
     padding: 4px 6px; background-color: rgba(0, 0, 0, 0.7); border-radius: 4px; max-width: 760px; right: 116px; }   /* right: never over the pace-note arrow */
