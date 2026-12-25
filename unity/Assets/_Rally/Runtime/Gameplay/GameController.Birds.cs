@@ -45,7 +45,7 @@ namespace Rally.Gameplay
             if (density <= 0f) { RallyLog.Info("birds: off (&birds=0)"); return; }
             birdWorld = new TileBirdWorld(world);
             // More birds in protected areas (owner 2026-12-21): the wildlife bundle's protected layer, none without it.
-            birds = new BirdLayer(birdWorld) { Density = density, ReserveAt = WildlifeAreas.Reserve };
+            birds = new BirdLayer(birdWorld) { Density = density, ReserveAt = WildlifeAreas.Reserve, ReservesIn = () => WildlifeAreas.Data != null };
             if (density != 1f) RallyLog.Info(FormattableString.Invariant($"birds: {density:0.#} times the rates (&birds=)"));
         }
 

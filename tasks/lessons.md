@@ -2526,3 +2526,6 @@ remote source in its breaker; test each live service blocked (Chrome `--host-res
 - **"No place found" must say why.** The first two test starts had no roadworks and one line in the log. Counting the refusals by reason and listing the places that would do turned guessing into choosing.
 - **Two publishes one right after the other leave a hole.** The site is built from both release files; sending the map data while the game's build started meant the map file was away just then, and the live
   game had no map data of its own for four minutes. Send the map first, wait until its file is up, then the game: one build of the site with both.
+## 2026-12-25 — birds: a fact read before its part of the map is in
+- A bird cell was planned when its own tile was ready, but it also read the sea, houses and heights of the tiles round it and the trees: at Reine none of seven white-tailed eagles came, and no survey count showed it, because every
+  bird that was there was right. Rule: what reads beyond its own tile remembers how much was loaded and reads again when more is; and survey a streamed layer against one built from nothing at the same moment, not only for wrong things.

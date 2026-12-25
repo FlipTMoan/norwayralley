@@ -55,7 +55,7 @@ namespace Rally.Gameplay
             {
                 BirdSpecies.GoldenEagle, BirdSpecies.WhiteTailedEagle, BirdSpecies.Osprey, BirdSpecies.Goshawk, BirdSpecies.Sparrowhawk, BirdSpecies.CommonBuzzard, BirdSpecies.RoughLeggedBuzzard,
                 BirdSpecies.HenHarrier, BirdSpecies.Gyrfalcon, BirdSpecies.Peregrine, BirdSpecies.Merlin, BirdSpecies.Hobby, BirdSpecies.Kestrel, BirdSpecies.GreatGreyOwl, BirdSpecies.TawnyOwl,
-                BirdSpecies.HawkOwl, BirdSpecies.ShortEaredOwl, BirdSpecies.PygmyOwl, BirdSpecies.Capercaillie, BirdSpecies.BlackGrouse, BirdSpecies.HazelGrouse, BirdSpecies.Ptarmigan,
+                BirdSpecies.HawkOwl, BirdSpecies.ShortEaredOwl, BirdSpecies.PygmyOwl, BirdSpecies.EagleOwl, BirdSpecies.UralOwl, BirdSpecies.TengmalmsOwl, BirdSpecies.LongEaredOwl, BirdSpecies.SnowyOwl, BirdSpecies.Capercaillie, BirdSpecies.BlackGrouse, BirdSpecies.HazelGrouse, BirdSpecies.Ptarmigan,
                 BirdSpecies.RockPtarmigan, BirdSpecies.Crane, BirdSpecies.GreyHeron,
             }),
             ("SWANS, GEESE, DUCKS AND DIVERS", new[]

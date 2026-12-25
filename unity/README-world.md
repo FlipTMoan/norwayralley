@@ -2768,6 +2768,16 @@ screen-wide, one path for WebGPU and WebGL 2.
   | black-throated diver (1–2) | – | – | – | – | – | – | lakes over 100 m a.s.l. 0.2 | 20 Apr–8 May … 1 Sep–5 Oct |
   | pink-footed goose (20–50), 40 % in a V | – | – | inner Trondheimsfjord 0.6, Vesterålen 0.4, west coast 0.15 | – | – | – | – | 12 Apr–20 May, 9 Sep–22 Oct; Vesterålen 2–28 May; west coast 19 Sep–6 Nov |
 
+- **The map comes late** (2026-12-25, `BirdLayer`). A cell's site, an eagle cell's and the cached distance to the sea carry how many of the 25 tiles round them were in (`Seen`; a cell also at how many of its points the 1 m ground was, `SeenByCell`); when more are, they are read again
+  (`Reread`, one cell and one eagle cell a frame). The seeds are the cell's, so a group that both sites plan is the same group and keeps its birds. A group with no place yet (no trees) waits and is tried again at 60 visits
+  (`Waiting`). The survey line "running against fresh" compares the running layer with one planned from nothing: 0 is right. `-previewBirdsOnly`: the survey without pictures.
+- **Owls** (2026-12-25, `BirdRules.Owls.cs`; values after the hens). `OwlRegion(owl, lat, lon, sea)` is the one place for where an owl lives (0..1 by region, also for the voices); `EagleOwlGround` its land from the terrain:
+  on the coast 0.3 on low ground to 1 on crags (70 m of relief within 300 m); inland at most 0.5, only with 70-140 m of relief within 300 m and 60-150 m of fall within 600 m, 50 m under the tree line
+  (`BirdSite.SteepM` / `DropM`, 16 heights a cell). `RodentYear`: 0.25..1 over 3.75 years with the peaks of Hedmark (2007 ... 2022), the north set later by a guess. Rates in groups per km² before region and year: eagle owl 0.03, Ural owl 0.008,
+  great grey 0.014 (was 0.07), Tengmalm's 0.05, long-eared 0.05 on farms, snowy 0.03 on the fell, pygmy 0.1, in winter 0.2 (was 0.16 and 0.35), hawk owl as before; the tawny and the short-eared owl keep their shares of crows
+  and kestrels, times `OwlPart`; what they do not take stays the host's, so the other birds are where they were (`ThePlans...`). Compared with pairs: eagle owl 451-681, Ural owl about 20, great grey under 70 in 2015.
+  Faces: `Form.Disc` with `Bands` (colours from the middle out), eyes on it (`Mark`, `EyeX`, `Shade`), `Brow` (crescents), `SideBars`, `BowTie`; up to 270 vertices an owl, 524 the great grey owl in flight (there is no far model of any bird; it is
+  one rare bird at a time). `Out`: a `NightOwl` planned on the wing is out only with the sun under 2 degrees; `OwlActivity` 0.25 by day, 1 in the dusk, 0.6 in the dark. The figures, regions and sources are in the file. Never finds or nest places.
 - **Females, fingers and flecks** (2026-12-25). 33 hens and `GreatNorthernDiverSummer` follow the 159 values that can be planned (`BirdRules.Planned`), models only. `BirdNames.HenOf` / `SpeciesOf` pair them;
   `BirdModels.Hens.cs` builds a hen from the male's `Form` in her own paint. `BirdRules.Female(species, member, group seed, date)` says who is one: `HenShare` 0.5 alternates (pairs), other shares are spread through the
   flock by the golden ratio; winter: goldeneye 0.6, scoters 0.4, blackbird 0.35, siskin, redpoll and crossbill 0.6 (but April to June), goosander and merganser 0.6 from October; songbirds 0.65 July to September

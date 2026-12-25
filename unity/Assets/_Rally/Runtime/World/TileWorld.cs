@@ -1566,6 +1566,8 @@ namespace Rally.World
             return clear >= 1f ? eye : Vector3.Lerp(pivot, eye, clear);
         }
 
+        /// <summary>The 1 m ground is in at a point (its heights then differ from the coarse tile's).</summary>
+        public bool FineIn(Utm33 p) => TileFor(TileKind.Fine, p) != null;
         public bool IsLoaded(float2 xz) => TileFor(TileKind.Coarse, FloatingOrigin.ToUtm(xz)) != null;
 
         /// <summary>Trees within a radius of a world XZ, for the car's collision code (see also TreeColliderPool).</summary>
