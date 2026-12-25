@@ -973,7 +973,7 @@ flowchart LR
   SEG --> C[CollectCarveSegments<br/>DeckOnly: wins cells, only cuts what stands above the deck]
   SEG --> N[Nearest Any / Ground / Deck]
   PR --> M[BridgeMesh: slab · kerbs · rails · piers<br/>+ rail/pier MeshCollider]
-  BT[BridgeTable<br/>359 large bridges: kind, spans, surveyed heights<br/>bake/gen_bridges.py from NVDB 60 and OSM] -->|Crown: the road's real curve| PR
+  BT[BridgeTable<br/>360 large bridges: kind, spans, surveyed heights<br/>bake/gen_bridges.py from NVDB 60 and OSM] -->|Crown: the road's real curve| PR
   BT --> BS[BridgeShapes: towers · cables · arches · trusses<br/>on the drawn deck, else on the table]
   BS --> BL[BridgeShapeLayer<br/>far shape to 9 km, full within 1.8 km, colliders near the car]
   N --> TW[TileWorld HeightAt / WaterAt / SurfaceAt<br/>deck if ReferenceY ≥ deck − 1 m]

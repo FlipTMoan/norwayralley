@@ -32,8 +32,8 @@ KNOWN = {
     "Grenlandsbrua": dict(top=[166], form=1, single=1, src="Structurae: one pylon, 166 m"),
     "Svinesundsbrua": dict(rise=30, span=247, src="Structurae: span 247 m, 30 m over the deck, 28 m wide with a 6.2 m gap"),
     "Stavanger Bybru": dict(single=1, form=1), "Nydalsbrua": dict(single=1), "Smålenene bru": dict(single=1), "Tana bru": dict(single=1),
-    "Nordhordlandsbrua": dict(single=1, form=1, end=1, gap=113), "Farrisbrua": dict(towers=3), "Harpe": dict(towers=4, low=1), "Norgesporten": None,
-    "Samelandsbrua": None, "Tromsøbrua": dict(twin_legs=1), "Bergsøysundbrua": None, "Kolomoen": None,
+    "Nordhordlandsbrua": dict(single=1, form=33, end=1, gap=113), "Farrisbrua": dict(towers=3), "Harpe": dict(towers=4, low=1), "Norgesporten": None,
+    "Samelandsbrua": None, "Tromsøbrua": dict(twin_legs=1), "Bergsøysundbrua": dict(kind=TRUSS, ways=[753097042], form=32), "Kolomoen": None,
 }
 
 def dist(a, b): return math.hypot(a[0] - b[0], a[1] - b[1])
@@ -143,6 +143,7 @@ def free(ax, s, half, r, reach, lo, hi):
             if lo <= t <= hi and clear(ax, t, half, r): return t
     return None
 
+def form_float(kn): return kn.get("form", 0) & 32
 def code(b):
     m = re.search(r"\((\d+)\)", b["type"] or ""); return int(m[1]) if m else 0
 def kind_of(b):
@@ -163,10 +164,11 @@ for b, ws in match:
         d = proj(mid, P)[0]
         if w not in used or d < used[w][0]: used[w] = (d, b["id"])
 for b, ws in match:
-    name, k, c, span, L0 = b["name"], kind_of(b), code(b), b["span"], b["L"]
-    kn = KNOWN.get(name, {})
+    name, c, span, L0 = b["name"], code(b), b["span"], b["L"]
+    kn = KNOWN.get(name, {}); k = (kn or {}).get("kind", kind_of(b))
     if kn is None: skipped.append((name, "left as it is")); continue
     mine = [w for w in ws if used[w][1] == b["id"]]
+    if "ways" in kn: mine = kn["ways"]
     if name == "Grenlandsbrua": mine = [26752013]   # closed while the new bridge beside it is built (OSM 2026-12: highway=construction): it stands, no road on it
     if name == "Gamle Svinesundsbrua": mine += [4780162]   # the Swedish half of it
     pts = [q[:2] for q in b["pts"]]
@@ -263,7 +265,7 @@ for b, ws in match:
             if not sup: skipped.append((name, "no free place for a tower or main pier: stays an ordinary bridge")); continue
         elif k == TRUSS:
             m = max(1, int(L / span + 0.12)); m = min(m, 12); t0 = L / 2 - span * m / 2; sup = [t0 + span * j for j in range(m + 1)]
-        else: sup = [L * 0.27, L * 0.5, L * 0.73]
+        else: sup = [L / 2 - span / 2, L / 2 + span / 2]   # Gamle Bybro: its two gates stand on the piers either side of the longest span
         # Approach spans.
         piers = []
         gap = {SUSPENSION: 45, CABLE: 45, BOX: max(30, min(60, span * 0.35)), ARCH: 25, TRUSS: 30, PORTAL: 20}[k]
@@ -294,6 +296,7 @@ for b, ws in match:
                 if ss[0] >= 0 and ss[-1] <= L - 0.1 and all(s < 4 or s > L - 4 or clear(ax, s, half * 0.95, 1.2) for s in ss): break
             else: skipped.append((name, "no free place for its piers: stays an ordinary bridge")); continue
             sup = ss
+        if k == TRUSS and form_float(kn): piers = []
         piers = sorted(p for p in piers if all(abs(p - s) > 8 for s in sup))
         # Tower tops: known, else sag = span / 10 over the road at midspan (suspension), 0.21 of the span over the road (two pylons).
         zat = lambda s: spline(step, cz, s)
@@ -311,7 +314,7 @@ for b, ws in match:
             road = zat(mid)
             if pos == 0: tops = [round(road - 0.9, 1)]
             else: tops = [round(road + (kn.get("rise") or (span * (0.16 if pos == 2 else 0.12))), 1)]
-        elif k == TRUSS: form = 1 if 620 <= c < 630 or c in (633, 600) else 0; tops = [0]
+        elif k == TRUSS: form = kn.get("form", 1 if 620 <= c < 630 or c in (633, 600) else 0); tops = [0]
         else: form = 1 if kn.get("twin_legs") else 0; tops = [0]
         if not survey: form |= 256
         col = {"Tre": 0x6b543c, "Stein": 0x8c8a82}.get(b["mat"]) or (0x9aa3a0 if k == TRUSS or k == ARCH and b["mat"] == "Stål" else 0xaba89f)

@@ -17,7 +17,7 @@ namespace Rally.Roads
         public readonly BridgeKind Kind;
         /// <summary>Suspension: 1 A-shaped towers, 2 a stiffening truss. Cable-stayed: 1 A-shaped pylons. Box: 1 twin-legged main piers (Tromsø).
         /// Arch: 0 under the deck, 1 half through, 2 the deck hangs in it; + 4 a trussed rib, + 8 crossing hangers (network arch), + 16 one rib
-        /// between two carriageways. Truss: 1 the road runs through it, 0 on top of it. + 256 on any: too few surveyed heights, the road stays as graded.</summary>
+        /// between two carriageways. Truss: 1 the road runs through it, 0 on top of it. + 32 on any: it floats, pontoons for piers. + 256 on any: too few surveyed heights, the road stays as graded.</summary>
         public readonly int Form;
         /// <summary>Main span, half the structure's width, the gap between two carriageways' axes (0: one deck), the axis' length (m).</summary>
         public readonly float Span, Half, Sep, Length;
@@ -138,37 +138,36 @@ namespace Rally.Roads
             return best;
         }
 
-        /// <summary>Metres of run per metre of difference where a deck leaves its old end height for the surveyed curve (<see cref="Crown"/>).</summary>
-        public const float EndRun = 40, EndGrade = 0.05f;
+        /// <summary>Metres of run per metre of difference where a deck's pinned end leaves the surveyed curve (<see cref="Crown"/>).</summary>
+        public const float EndRun = 40;
+        /// <summary>A deck chain that reaches at most this far (m) past the axis' end ends there with the bridge.</summary>
+        const double EndSlack = 30;
 
         /// <summary>
         /// The road's surveyed heights on a large bridge: <paramref name="h"/> (the deck graded from its two ends as before) becomes the survey's
-        /// curve; each end keeps the height it had (the road beyond it does not move) and the difference to the survey fades out along the deck
-        /// over <see cref="EndRun"/> m a metre, at most 45 % of it. An end whose old height would need more than <see cref="EndGrade"/> on top of the
-        /// survey's grade for that is moved to what the run allows (Gamle Bybro's east end: the 20 m DTM reads the river there, 5.8 m under the
-        /// surveyed road on a 94 m bridge), unless it is pinned to a tunnel mouth or a split. Nothing for other bridges.
+        /// curve, ends included. The old ends stood on the terrain model's ground at the abutments, which the sea, the river or the slope beside
+        /// a narrow embankment pulls down (Storseisundbrua: 6 m; the deck climbed 12.8 % where the real one climbs 9, 2026-12-25); the
+        /// approach roads come up to the deck in the network fit, as the real embankments do. An end that meets a tunnel mouth or a split
+        /// (<paramref name="pin0"/>, <paramref name="pin1"/>) keeps its height, the difference fading out over <see cref="EndRun"/> m a metre, at most 45 % of the deck.
+        /// A deck that goes on past the bridge (Svinesund's viaduct, 250 m) comes to the survey's height there, as far as its own length allows. Nothing for other bridges.
         /// </summary>
         public static void Crown(IReadOnlyList<double2> pts, double[] st, double[] h, bool pin0 = false, bool pin1 = false)
         {
             var b = Of(pts, out int i0, out int i1);
             if (b == null || (b.Form & 256) != 0) return;
-            int n = h.Length; double total = st[i1] - st[i0];
+            int n = h.Length;
+            if (st[i0] - st[0] < EndSlack) i0 = 0;
+            if (st[n - 1] - st[i1] < EndSlack) i1 = n - 1;
+            double total = st[i1] - st[i0];
             var y = new double[n];
             for (int i = i0; i <= i1; i++) y[i] = b.RoadY(b.Station(pts[i], out _));
-            double Most(double run) => math.max(0.5, EndGrade * run / 1.5);   // a fade is 1.5 × its mean grade at its steepest
-            double c0 = h[i0] - y[i0], c1 = h[i1] - y[i1], most = Most(0.45 * total);
-            // A deck that goes on past the bridge (Svinesund's viaduct, 250 m) comes to the survey's height there, as far as its own length allows.
-            double Beyond(int at, int end, double c)
+            double Beyond(int at, int end)
             {
-                int d = end > at ? 1 : -1; double rest = math.abs(st[end] - st[at]), lift = math.clamp(-c, -Most(rest), Most(rest)), run = math.min(rest, math.max(20, math.abs(lift) * EndRun));
+                int d = end > at ? 1 : -1; double c = h[at] - y[at], rest = math.abs(st[end] - st[at]), most = math.max(0.5, 0.05 * rest / 1.5), lift = math.clamp(-c, -most, most), run = math.min(rest, math.max(20, math.abs(lift) * EndRun));
                 for (int i = at + d; i != end + d; i += d) h[i] += lift * Fade(math.abs(st[i] - st[at]) / run);
                 return c + lift;
             }
-            // The axis is the whole chain of OSM's bridge ways: an end inside it is a joint whose other way this region's answer lacks. The survey's height there, as that way's region has it.
-            // Two carriageways on one structure: both at the survey, or its one deck stood over the lower of them.
-            bool Survey(double2 p) { float s = b.Station(p, out _); return b.Sep > 0 || s > 20 && s < b.Length - 20; }
-            if (i0 > 0) c0 = Beyond(i0, 0, c0); else if (!pin0) c0 = Survey(pts[0]) ? 0 : math.clamp(c0, -most, most);
-            if (i1 < n - 1) c1 = Beyond(i1, n - 1, c1); else if (!pin1) c1 = Survey(pts[n - 1]) ? 0 : math.clamp(c1, -most, most);
+            double c0 = i0 > 0 ? Beyond(i0, 0) : pin0 ? h[0] - y[0] : 0, c1 = i1 < n - 1 ? Beyond(i1, n - 1) : pin1 ? h[n - 1] - y[n - 1] : 0;
             double r0 = math.clamp(math.abs(c0) * EndRun, 20, 0.45 * total), r1 = math.clamp(math.abs(c1) * EndRun, 20, 0.45 * total);
             for (int i = i0; i <= i1; i++) h[i] = y[i] + c0 * Fade((st[i] - st[i0]) / r0) + c1 * Fade((st[i1] - st[i]) / r1);
             for (int pass = 0; pass < 12; pass++)   // no kink where the deck goes on

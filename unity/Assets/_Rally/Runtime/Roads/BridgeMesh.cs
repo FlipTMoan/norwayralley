@@ -149,6 +149,7 @@ namespace Rally.Roads
                 var s = line.Samples;
                 if (s == null || s.Count < 2) continue;
                 float W = RoadConstants.DeckHalf(line.Lanes.Half);
+                bool registered = BridgePiers.For(line.Id, out var register) && register.Span / 22f > RoadConstants.DeckThickness;   // a long span has a girder under its slab
                 foreach (var sp in Spans(s))
                 {
                     if (!RibbonMesh.Owns(own, s[(sp.I0 + sp.I1) / 2].P)) continue;
@@ -160,6 +161,15 @@ namespace Rally.Roads
                         float2 d = L(math.min(sp.I1, i + 1)) - L(math.max(sp.I0, i - 1));
                         return math.normalizesafe(d, new float2(0, 1));
                     }
+                    float[] deep = null;
+                    if (registered && BridgeTable.Of(line.Samples.ConvertAll(x => x.P)) == null)
+                    {
+                        deep = new float[sp.I1 - sp.I0 + 1];
+                        for (int i = sp.I0; i <= sp.I1; i++) { var q = L(i); var side = Tangent(i); var n = new float2(-side.y, side.x) * W; float G(float2 at) => ground(new Utm33(origin.E + at.x, origin.N + at.y)); deep[i - sp.I0] = BridgePiers.Girder(register, Top(i), math.max(G(q), math.max(G(q + n), G(q - n)))); }
+                        for (int i = 1; i < deep.Length; i++) deep[i] = math.min(deep[i], deep[i - 1] + 0.5f);   // no step where the bank falls away
+                        for (int i = deep.Length - 2; i >= 0; i--) deep[i] = math.min(deep[i], deep[i + 1] + 0.5f);
+                    }
+                    float Bottom(int i) => deep == null || deep[i - sp.I0] < RoadConstants.DeckThickness + 0.05f ? Under(i) : math.max(Top(i) - deep[i - sp.I0], tubes.Count == 0 ? float.MinValue : RoofUnder(L(i), W, Top(i)));
                     // Deck slab: top, bottom and both faces between consecutive cross-sections, end caps at the abutments.
                     for (int i = sp.I0; i < sp.I1; i++)
                     {
@@ -175,6 +185,13 @@ namespace Rally.Roads
                         draw.Quad(V(pa - na, da), V(pb - nb, db), V(pb + nb, db), V(pa + na, da), -up, ConcreteDark);
                         draw.Quad(V(pa + na, da), V(pb + nb, db), V(pb + nb, yb), V(pa + na, ya), left, Concrete);
                         draw.Quad(V(pa - na, da), V(pb - nb, db), V(pb - nb, yb), V(pa - na, ya), -left, Concrete);
+                        if (deep != null && (Bottom(i) < da - 0.05f || Bottom(i + 1) < db - 0.05f))
+                        {
+                            float2 ga = na * 0.6f, gb = nb * 0.6f; float ba = math.min(da, Bottom(i)), bb = math.min(db, Bottom(i + 1));
+                            draw.Quad(V(pa - ga, ba), V(pb - gb, bb), V(pb + gb, bb), V(pa + ga, ba), -up, ConcreteDark);
+                            draw.Quad(V(pa + ga, ba), V(pb + gb, bb), V(pb + gb, db), V(pa + ga, da), left, Concrete);
+                            draw.Quad(V(pa - ga, ba), V(pb - gb, bb), V(pb - gb, db), V(pa - ga, da), -left, Concrete);
+                        }
                         // Kerb beam, guard rail and a post at every sample, both sides.
                         float len = math.distance(pa, pb);
                         if (len < 1e-3f) continue;
@@ -218,7 +235,7 @@ namespace Rally.Roads
                         if (isEnd && Cut(i)) continue;
                         if (!s[i].Pier && !isEnd) continue;
                         float2 p = L(i), t = Tangent(i), n = new float2(-t.y, t.x) * W;
-                        float bottom = Under(i);
+                        float bottom = isEnd ? Under(i) : Bottom(i);
                         Utm33 U(float2 q) => new Utm33(origin.E + q.x, origin.N + q.y);
                         float g = math.min(ground(U(p)), math.min(ground(U(p + n)), ground(U(p - n)))) - 1f;
                         if (tubes.Count > 0) g = math.max(g, RoofUnder(p, W, Top(i)));

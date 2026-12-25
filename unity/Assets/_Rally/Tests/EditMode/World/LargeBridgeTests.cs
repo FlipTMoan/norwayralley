@@ -41,7 +41,7 @@ namespace Rally.Tests.World
         }
 
         [Test]
-        public void Crown_KeepsTheEnds_AndIsSmooth()
+        public void Crown_TakesTheSurvey_KeepsPinnedEnds_AndIsSmooth()
         {
             foreach (var b in BridgeTable.All)
             {
@@ -51,9 +51,10 @@ namespace Rally.Tests.World
                 if (BridgeTable.Of(pts) != b) { Assert.AreEqual(b.Kind, BridgeTable.Of(pts)?.Kind ?? b.Kind, b.Name); continue; }   // two bridges side by side: the other one's line
                 var graded = (double[])h.Clone(); BridgeTable.Crown(pts, st, h);
                 if ((b.Form & 256) != 0) { CollectionAssert.AreEqual(graded, h, b.Name + ": no survey, as graded"); continue; }
-                if (b.Sep > 0) { Assert.AreEqual(b.RoadY(0), h[0], 0.05, b.Name + ": both carriageways at the survey"); continue; }
-                if (b.Length > 140) { Assert.AreEqual(e0, h[0], 1e-6, b.Name); Assert.AreEqual(e1, h[n], 1e-6, b.Name); }
-                else { Assert.That(h[0], Is.InRange(e0 - 1e-6, b.RoadY(0) + 1e-3), b.Name + ": moved towards the survey only"); Assert.That(h[n], Is.InRange(b.RoadY(b.Length) - 1e-3, e1 + 1e-6), b.Name); }
+                Assert.AreEqual(b.RoadY(0), h[0], 0.02, b.Name + ": the survey at the west end"); Assert.AreEqual(b.RoadY(b.Length), h[n], 0.02, b.Name + ": the survey at the east end");
+                for (int i = 0; i <= n; i++) h[i] = graded[i];
+                BridgeTable.Crown(pts, st, h, true, true);
+                Assert.AreEqual(e0, h[0], 1e-6, b.Name + ": a pinned end"); Assert.AreEqual(e1, h[n], 1e-6, b.Name + ": a pinned end");
                 Assert.AreEqual(b.RoadY((float)st[n / 2]), h[n / 2], b.Length > 180 ? 0.02 : 1.5, b.Name + ": the survey in the middle");
                 for (int i = 1; i < n; i++)
                 {

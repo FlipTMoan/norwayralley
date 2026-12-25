@@ -17,9 +17,9 @@ namespace Rally.Gameplay
         {
             bridgeShapes?.Dispose();
             bridgeShapes = null;
-            if (("&" + BrowserDom.UrlParams().TrimStart('?') + "&").Contains("&bridges=0&")) { BridgeTable.On = false; RallyLog.Info("bridges: large ones off (&bridges=0)"); }
+            if (("&" + BrowserDom.UrlParams().TrimStart('?') + "&").Contains("&bridges=0&")) { BridgeTable.On = BridgePiers.On = false; RallyLog.Info("bridges: large ones off (&bridges=0)"); }
             if (!BridgeTable.On) return;
-            bridgeShapes = new BridgeShapeLayer(world.Root, p => world.IsLoaded(FloatingOrigin.ToWorld(p, 0).xz) ? world.BaseHeightAt(p) : float.NaN);
+            bridgeShapes = new BridgeShapeLayer(world.Root, p => world.IsLoaded(FloatingOrigin.ToWorld(p, 0).xz) ? world.BaseHeightAt(p) : float.NaN, () => roads);
         }
 
         void UpdateBridgeShapes(float3 cameraPos, float3 carPos)

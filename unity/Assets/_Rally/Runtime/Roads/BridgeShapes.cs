@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Rally.Core;
+using Rally.Geo;
 using Rally.World;
 using Unity.Mathematics;
 using UnityEngine;
@@ -37,11 +38,13 @@ namespace Rally.Roads
 
         sealed class Site
         {
-            public BridgeSpec B; public DeckAt Deck; public Func<float2, float> Ground; public BridgeParts O; public bool Near;
+            public BridgeSpec B; public DeckAt Deck; public Func<float2, float> Ground; public IRoadQuery Roads; public BridgeParts O; public bool Near;
             public Color Col; public float Half;
 
             public float3 P(float s, float off, float y) { Deck(s, out var p, out var d, out _, out _); var q = p + new float2(-d.y, d.x) * off; return new float3(q.x, y, q.y); }
             public float Top(float s) { Deck(s, out _, out _, out float t, out _); return t; }
+            /// <summary>The drawn slab's outer edge from the axis (0 where no deck is in).</summary>
+            public float Edge(float s) { Deck(s, out _, out _, out _, out float h); return h; }
             public float2 Dir(float s) { Deck(s, out _, out var d, out _, out _); return d; }
 
             /// <summary>A quad seen from the side where a b c d run anticlockwise.</summary>
@@ -75,16 +78,38 @@ namespace Rally.Roads
             }
             /// <summary>A beam across the bridge at height y between ±off.</summary>
             public void Across(float s, float off, float y, float2 h, Color col) => Beam(P(s, -off, y), P(s, off, y), new float3(0, 1, 0), h, h, col);
+            /// <summary>Whether a point is in the room over any drawn road: the bridge's own lanes, a ramp, a road below (to 5 m over it, within its shoulders).</summary>
+            bool InCar(float3 p)
+            {
+                var u = new Utm33(B.Origin.x + p.x, B.Origin.y + p.z);
+                return On(RoadLayer.Ground) || On(RoadLayer.Deck);
+                bool On(RoadLayer l) => Roads.Nearest(u, 12, l, out var h) && !h.Tunnel && h.Distance < h.Flat && p.y > h.RoadY + 0.35f && p.y < h.RoadY + 5;
+            }
+            /// <summary>How deep (m under the slab's top) the structure may reach at a station: the roads under it keep their headroom (N100, as the deck itself: RoadConstants.OverpassClearance).</summary>
+            public float Room(float s)
+            {
+                if (Roads == null) return 99;
+                float top = Top(s), room = 99; var mid = P(s, 0, 0);
+                if (!Roads.Nearest(new Utm33(B.Origin.x + mid.x, B.Origin.y + mid.z), Half + 12, RoadLayer.Ground, out _)) return room;   // water or open ground: one question
+                for (int k = -2; k <= 2; k++)
+                {
+                    var p = P(s, k * Half / 2, 0);
+                    if (Roads.Nearest(new Utm33(B.Origin.x + p.x, B.Origin.y + p.z), 14, RoadLayer.Ground, out var h) && !h.Tunnel && !h.Bridge && h.Distance < h.Flat + 1.5f) room = math.min(room, top - h.RoadY - RoadConstants.OverpassClearance - 0.3f);
+                }
+                return math.max(1.1f, room);
+            }
+
             /// <summary>Whether a straight member comes into the room over the road (within the slab's rails, up to 5 m over it).</summary>
             public bool Blocked(float3 a, float3 b)
             {
-                int n = (int)math.ceil(math.distance(a, b) / 2);
+                int n = (int)math.ceil(math.distance(a, b) / (Roads != null ? 1 : 2));
                 for (int i = 0; i <= n; i++)
                 {
                     var p = math.lerp(a, b, (float)i / math.max(1, n)); float s = B.Station(B.Origin + new double2(p.x, p.z), out _);
+                    if (Roads != null && (s < 0 || s > B.Length || p.y < Top(s) + 6) && InCar(p)) return true;
                     if (s < -30 || s > B.Length + 30) continue;
                     Deck(s, out var c, out _, out float t, out float h); if (h == 0) h = Half - 0.4f;
-                    if (p.y > t && p.y < t + 5 && math.distance(p.xz, c) < (B.Sep > 0 ? Half : h)) return true;
+                    if (p.y > t && p.y < t + 5 && math.distance(p.xz, c) < h) return true;
                 }
                 return false;
             }
@@ -116,20 +141,22 @@ namespace Rally.Roads
                 }
                 void Section(float s, Span<float2> q)
                 {
+                    float room = 99; if (Roads != null) for (float at = math.max(s0, s - step); at <= math.min(s1, s + step); at += 4) room = math.min(room, Room(at));
                     Deck(s, out _, out _, out float t, out float slab);
-                    float d = math.max(1.1f, depth(s)), h = slab > 0 && Half < slab + 0.35f ? slab - 0.35f : Half - 0.06f;   // well inside a slab that is drawn: 6 cm flickered at 1 km
+                    float d = math.max(1.1f, math.min(depth(s), room)), h = slab > 0 && (Half < slab + 0.35f || B.Kind > BridgeKind.CableStayed && B.Sep == 0) ? slab - 0.35f : Half - 0.06f;   // well inside a slab that is drawn: 6 cm flickered at 1 km
                     q[0] = new float2(h, t - 0.5f); q[1] = new float2(h, t - 0.94f); q[2] = new float2(h * web, t - 1.15f); q[3] = new float2(h * web * 0.94f, t - d);
                 }
             }
         }
 
-        /// <summary>Everything of one bridge (local to its origin, heights a.s.l.). <paramref name="ground"/>: the natural ground there, NaN where unknown.</summary>
-        public static BridgeParts Build(BridgeSpec b, DeckAt deck, Func<float2, float> ground, bool near)
+        /// <summary>Everything of one bridge (local to its origin, heights a.s.l.). <paramref name="ground"/>: the natural ground there, NaN where unknown;
+        /// <paramref name="roads"/>: the drawn roads, whose room nothing enters.</summary>
+        public static BridgeParts Build(BridgeSpec b, DeckAt deck, Func<float2, float> ground, bool near, IRoadQuery roads = null)
         {
-            var w = new Site { B = b, Deck = deck, Ground = ground, O = new BridgeParts(), Near = near, Col = Lin(b.Colour) };
-            float half = b.Half;
-            if (b.Sep == 0) foreach (float s in b.Supports) { deck(s, out _, out _, out _, out float h); half = math.max(half, h); }
-            w.Half = half;
+            var w = new Site { B = b, Deck = deck, Ground = ground, Roads = near ? roads : null, O = new BridgeParts(), Near = near, Col = Lin(b.Colour) };
+            // Where the slab is drawn the structure is as wide as it is (its neighbour carriageway may stand close); a hung deck at least as wide as the real one, its walkways outside the slab.
+            float half = 0; foreach (float s in b.Supports) half = math.max(half, w.Edge(s));
+            w.Half = half == 0 || b.Kind <= BridgeKind.CableStayed || b.Sep > 0 ? math.max(half, b.Half) : half;
             switch (b.Kind)
             {
                 case BridgeKind.Suspension: Suspension(w); break;
@@ -149,6 +176,15 @@ namespace Rally.Roads
             return new Color(L(rgb >> 16), L(rgb >> 8), L(rgb), 0);
         }
 
+        /// <summary>A floating bridge (Nordhordlandsbrua, Bergsøysundbrua): in the sea a concrete pontoon 42 by 20 m across the deck, 3 m out of the water, two short walls up to the girder.</summary>
+        static bool Pontoon(Site w, float s, float y0, float y1)
+        {
+            if ((w.B.Form & 32) == 0 || y1 > 24 || y0 >= 0) return false;
+            w.Leg(s, 0, -6, 0, 3, new float2(21, 10), new float2(21, 10), w.Col);
+            for (int k = -1; k <= 1; k += 2) w.Leg(s + k * 4, 0, 2.8f, 0, y1, new float2(w.Half * 0.5f, 0.6f), new float2(w.Half * 0.5f, 0.6f), w.Col);
+            return true;
+        }
+
         /// <summary>The approach piers: a wall under the girder, or two columns.</summary>
         static void Piers(Site w, Func<float, float> depth, bool columns = false)
         {
@@ -156,6 +192,7 @@ namespace Rally.Roads
             {
                 float y1 = w.Top(s) - depth(s) + 0.1f, y0 = w.Foot(s, 0);
                 if (y1 - y0 < 2.4f) continue;
+                if (Pontoon(w, s, y0, y1)) continue;
                 if (columns) for (int k = -1; k <= 1; k += 2) w.Leg(s, k * w.Half * 0.42f, y0, k * w.Half * 0.42f, y1, 0.55f, 0.55f, w.Col);
                 else w.Leg(s, 0, y0, 0, y1, new float2(w.Half * 0.42f, 0.7f), new float2(w.Half * 0.42f, 0.7f), w.Col);
             }
@@ -186,7 +223,7 @@ namespace Rally.Roads
                     if (aShape) w.Leg(s, k * foot, y0, k * topOff, top[j], new float2(lw, lw * 1.35f), new float2(lw * 0.8f, lw * 1.1f), w.Col);
                     else { w.Leg(s, k * foot, y0, k * atRoad, road, new float2(lw, lw * 1.35f), new float2(lw, lw * 1.3f), w.Col); w.Leg(s, k * atRoad, road, k * topOff, top[j], new float2(lw, lw * 1.3f), new float2(lw * 0.8f, lw), w.Col); }
                 var beam = new float2(lw * 1.1f, lw * 0.8f);
-                w.Across(s, foot * 0.98f, math.max(y0 + 1, road - girder - 0.2f - beam.x), beam, w.Col);
+                if (w.Room(s) > girder + 0.2f + 2 * beam.x) w.Across(s, foot * 0.98f, math.max(y0 + 1, road - girder - 0.2f - beam.x), beam, w.Col);
                 if (aShape) w.Across(s, topOff + 0.35f * (atRoad - topOff), road + 0.65f * rise, beam * 0.8f, w.Col);
                 else
                 {
@@ -204,34 +241,37 @@ namespace Rally.Roads
             {
                 float3 last = w.P(s0, k * Off(0), Y(0));
                 for (int i = 1; i <= seg; i++) { float u = (float)i / seg; var p = w.P(math.lerp(s0, s1, u), k * Off(u), Y(u)); w.Bar(w.O.Main, last, p, r, Cable); last = p; }
-                for (int e = 0; e < 2; e++) { var t = w.P(b.Supports[e], k * topOff, top[e]); w.Bar(w.O.Main, t, Anchor(w, e, t, 4 * sag / span), r, Cable); }
+                for (int e = 0; e < 2; e++) { var t = w.P(b.Supports[e], k * topOff, top[e]); if (Anchor(w, e, t, k * (clear + 1.5f - topOff), 4 * sag / span, out var to)) w.Bar(w.O.Main, t, to, r, Cable); }
                 if (!w.Near) continue;
                 float gap = math.clamp(span / 60, 8, 20); int n = (int)math.round(span / gap);
                 for (int i = 1; i < n; i++)
                 {
                     float u = (float)i / n, s = math.lerp(s0, s1, u), y = Y(u), d = w.Top(s) - 0.6f;
-                    if (y - d > 0.4f) w.Bar(w.O.Web, w.P(s, k * Off(u), y), w.P(s, k * clear, d), 0.035f + r * 0.08f, Cable);
+                    if (y - d < 0.4f) continue;
+                    float3 up = w.P(s, k * Off(u), y), down = w.P(s, k * math.max(clear, w.Edge(s) + Side), d);
+                    if (!w.Blocked(up, down)) w.Bar(w.O.Web, up, down, 0.035f + r * 0.08f, Cable);
                 }
             }
             if (truss)
             {
                 float deep = math.clamp(span / 110, 2.6f, 5);
-                Lattice(w, 0, b.Length, w.Half * 0.86f, deep, deep * 1.7f);
-                w.Girder(0, b.Length, _ => 1.2f, 0.9f, w.Near ? 20 : 60, w.Col);
-                Piers(w, _ => deep);
+                Lattice(w, s0, s1, w.Half * 0.86f, deep, deep * 1.7f);   // the hung span only: the side spans are girders on piers
+                w.Girder(0, s0, _ => 2f, 0.62f, w.Near ? 20 : 60, w.Col); w.Girder(s0, s1, _ => 1.2f, 0.9f, w.Near ? 20 : 60, w.Col); w.Girder(s1, b.Length, _ => 2f, 0.62f, w.Near ? 20 : 60, w.Col);
+                Piers(w, _ => 2f);
             }
             else { w.Girder(0, b.Length, _ => girder, 0.62f, w.Near ? 20 : 60, w.Col); Piers(w, _ => girder); }
         }
 
         /// <summary>
-        /// Where a backstay ends: straight on behind the tower at the slope the cable has over it (never flatter than 1:4), down to
-        /// where it meets the ground (unknown: the deck's height). Shorter and steeper where it would come down through the road's room (the road bends under it).
+        /// Where a backstay ends: behind the tower at the slope the cable has over it (never flatter than 1:4), <paramref name="aside"/> m further out than the
+        /// tower's top, down to where it meets the ground (unknown: the deck's height) or the deck's edge. Shorter and steeper where it would come
+        /// into the room over a road; false when no such place is found.
         /// </summary>
-        static float3 Anchor(Site w, int end, float3 top, float slope)
+        static bool Anchor(Site w, int end, float3 top, float aside, float slope, out float3 to)
         {
             var b = w.B; float s = b.Supports[end], side = end == 0 ? s : b.Length - s, sign = end == 0 ? -1 : 1, edge = w.Top(end == 0 ? 0 : b.Length) - 0.8f;
-            var d = w.Dir(s) * sign; float run = (top.y - edge) / math.max(0.25f, slope);
-            float3 At(float r, float t) => new float3(top.x + d.x * r * t, top.y + (edge - top.y) * t, top.z + d.y * r * t);
+            var d = w.Dir(s) * sign; var n = new float2(-d.y, d.x) * sign * aside; float run = (top.y - edge) / math.max(0.25f, slope);
+            float3 At(float r, float t) => new float3(top.x + (d.x * r + n.x) * t, top.y + (edge - top.y) * t, top.z + (d.y * r + n.y) * t);
             for (; run > 15; run *= 0.9f)
             {
                 float stop = 1;
@@ -243,10 +283,10 @@ namespace Rally.Roads
                     if (on > 0 && on < b.Length && off < w.Half + 3 && p.y < w.Top(on) - 0.8f) { stop = t; break; }   // at the deck's edge
                     if (g > p.y || t * run > side && p.y < edge + 7.5f) { stop = t; break; }   // the hillside; or low over the road behind the bridge, where the hill has not come up to it
                 }
-                var e = At(run, stop);
-                if (!w.Blocked(top, e)) return e;
+                to = At(run, stop);
+                if (!w.Blocked(top, to)) return true;
             }
-            return At(run, 1);
+            to = default; return false;
         }
 
         /// <summary>Two lattice girders hanging under the deck at ±off: chords and a zigzag, with cross frames near.</summary>
@@ -259,6 +299,7 @@ namespace Rally.Roads
                 {
                     float a = math.lerp(s0, s1, (float)i / n), e = math.lerp(s0, s1, (i + 1f) / n), m = (a + e) / 2;
                     float ya = w.Top(a) - 1f, ye = w.Top(e) - 1f, ym = w.Top(m);
+                    if (math.min(w.Room(m), math.min(w.Room(a), w.Room(e))) < deep + 0.3f) continue;   // a road close under it: the girder alone
                     w.Bar(w.O.Main, w.P(a, k * off, ya - deep + 1), w.P(e, k * off, ye - deep + 1), 0.24f, c);
                     if (!w.Near) continue;
                     w.Bar(w.O.Web, w.P(a, k * off, ya), w.P(m, k * off, ym - deep), 0.14f, c); w.Bar(w.O.Web, w.P(m, k * off, ym - deep), w.P(e, k * off, ye), 0.14f, c);
@@ -285,12 +326,12 @@ namespace Rally.Roads
                         w.Leg(s, k * atRoad, road, k * topOff, meet, new float2(lw * 0.9f, lw * 1.3f), new float2(lw * 0.7f, lw * 1.2f), w.Col);
                     }
                     w.Leg(s, 0, meet - lw, 0, top, new float2(lw * 1.35f, lw * 1.2f), new float2(lw * 0.9f, lw), w.Col);
-                    w.Across(s, foot * 0.97f, math.max(y0 + 1, road - girder - 0.2f - lw), new float2(lw, lw * 0.8f), w.Col);
+                    if (w.Room(s) > girder + 0.2f + 2 * lw) w.Across(s, foot * 0.97f, math.max(y0 + 1, road - girder - 0.2f - lw), new float2(lw, lw * 0.8f), w.Col);
                 }
                 else
                 {
                     for (int k = -1; k <= 1; k += 2) w.Leg(s, k * atRoad, y0, k * topOff, top, new float2(lw, lw * 1.35f), new float2(lw * 0.75f, lw), w.Col);
-                    w.Across(s, atRoad, math.max(y0 + 1, road - girder - 0.2f - lw), new float2(lw, lw * 0.8f), w.Col);
+                    if (w.Room(s) > girder + 0.2f + 2 * lw) w.Across(s, atRoad, math.max(y0 + 1, road - girder - 0.2f - lw), new float2(lw, lw * 0.8f), w.Col);
                     if (rise > 24) w.Across(s, topOff + 0.1f, road + rise * 0.62f, new float2(lw * 0.9f, lw * 0.7f), w.Col);
                 }
                 for (int k = -1; k <= 1; k += 2) { Light(w, w.P(s, aShape ? 0 : k * topOff, top), H); if (aShape) break; }
@@ -306,7 +347,7 @@ namespace Rally.Roads
                         float u = (float)i / m, d = reach * u, yt = math.lerp(road + rise * 0.7f, top - 1.5f, u);
                         for (int k = -1; k <= 1; k += 2)
                         {
-                            float3 from = w.P(s, aShape ? k * 0.3f : k * topOff, yt), to = w.P(s + dir * d, k * clear, w.Top(s + dir * d) - 0.6f);
+                            float3 from = w.P(s, aShape ? k * 0.3f : k * topOff, yt), to = w.P(s + dir * d, k * math.max(clear, w.Edge(s + dir * d) + Side), w.Top(s + dir * d) - 0.6f);
                             if (!w.Blocked(from, to)) w.Bar(w.O.Main, from, to, 0.075f, Cable);   // on a bend a long stay would cross the lanes
                         }
                     }
@@ -358,9 +399,11 @@ namespace Rally.Roads
             float rd = math.clamp(span / (pos == 2 ? 90 : 65), 0.45f, 2.1f), rw = single ? 1.5f : rd * 0.8f;   // the rib's half depth and width
             float crown = pos == 0 ? road - girder - rd * 0.5f : b.Tops[0] - rd;
             float low = math.max(w.Foot(s0, 0), w.Foot(s1, 0)) + 2.5f;
-            float spring = pos == 2 ? math.min(w.Top(s0), w.Top(s1)) - 0.6f : pos == 0 ? math.max(low, crown - span / 4.2f) : math.max(1, road - (crown - road) * 1.1f);   // half through: the rib comes out of the hillside
+            float onDeck = math.min(w.Top(s0), w.Top(s1)) + rd * 0.4f, spring = pos == 2 ? onDeck : pos == 0 ? math.max(low, crown - span / 4.2f) : math.max(1, road - (crown - road) * 1.1f);   // half through: the rib comes out of the hillside
             float off = single ? 0 : pos == 0 ? w.Half * 0.62f : w.Half + Side + rw + 0.15f;
             float Y(float u) => spring + (crown - spring) * 4 * u * (1 - u);
+            if (pos == 1 && w.Near)   // a low bridge over a road (the timber arches over the E6): the ribs stand on the deck's ends, not beside the lanes below
+                for (int i = 0; i < 24 && spring < road - 1; i++) { float u = i / 24f; for (int k = -1; k <= 1; k += 2) if (Y(u) < w.Top(math.lerp(s0, s1, u)) - 1 && w.Blocked(w.P(math.lerp(s0, s1, u), k * off, Y(u) - rd), w.P(math.lerp(s0, s1, u + 1 / 24f), k * off, Y(u + 1 / 24f) - rd))) spring = onDeck; }
             int n = w.Near ? 28 : 16; Color32 c = Rgb(b.Colour);
             if (stone)
             {
@@ -451,6 +494,7 @@ namespace Rally.Roads
             {
                 if (s < 4 || s > b.Length - 4) continue;
                 float y1 = w.Top(s) - deep(s) + 0.1f, y0 = w.Foot(s, 0);
+                if (Pontoon(w, s, y0, y1)) continue;
                 if (y1 - y0 > 1) w.Leg(s, 0, y0, 0, y1, new float2(w.Half * 0.95f, 1.1f), new float2(w.Half * 0.9f, 0.9f), stone);
             }
             Piers(w, deep);

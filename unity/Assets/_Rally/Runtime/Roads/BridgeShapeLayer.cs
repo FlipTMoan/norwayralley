@@ -32,6 +32,7 @@ namespace Rally.Roads
 
         readonly Transform parent;
         readonly Func<Utm33, float> ground;
+        readonly Func<IRoadQuery> roads;
         readonly Material solid, glow; readonly Material[] main, web;
         readonly Dictionary<BridgeSpec, Item> items = new Dictionary<BridgeSpec, Item>();
         readonly List<BridgeSpec> drop = new List<BridgeSpec>();
@@ -52,9 +53,10 @@ namespace Rally.Roads
         public int Drawn => items.Count;
 
         /// <param name="ground">the natural ground at a point, NaN where no tile is loaded</param>
-        public BridgeShapeLayer(Transform parent, Func<Utm33, float> ground)
+        /// <param name="roads">the drawn roads: nothing of a structure enters the room over them</param>
+        public BridgeShapeLayer(Transform parent, Func<Utm33, float> ground, Func<IRoadQuery> roads)
         {
-            this.parent = parent; this.ground = ground;
+            this.parent = parent; this.ground = ground; this.roads = roads;
             solid = Make("Sights/Sights", "Bridges"); glow = Make("Sights/SightGlow", "Bridge glow");
             main = Bars("Bridge cables", new Vector4(60000, 64000, 0, 0)); web = Bars("Bridge hangers", Fade(1));
         }
@@ -84,14 +86,19 @@ namespace Rally.Roads
                     var b = BridgeTable.Of(pts);
                     if (b == null) continue;
                     var it = Get(b); if (!it.Decks.TryGetValue(key, out var l)) it.Decks[key] = l = new List<Station>();
-                    float half = RoadConstants.DeckHalf(line.Lanes.Half);
-                    for (int i = 0; i < pts.Count; i++)
-                    {
-                        float s = b.Station(pts[i], out _); if (s < -2 || s > b.Length + 2) continue;
-                        l.Add(new Station { S = s, P = (float2)(pts[i] - b.Origin), Top = RoadConstants.DeckTop(line.Samples[sp.I0 + i].RoadY), Half = half });
-                    }
+                    Stations(b, pts, i => line.Samples[sp.I0 + i].RoadY, RoadConstants.DeckHalf(line.Lanes.Half), l);
                     if (!it.Dirty) { it.Dirty = true; it.NotBefore = Time.realtimeSinceStartup + (it.Built ? 1.5f : 0); }   // its other tiles come right after: built once
                 }
+            }
+        }
+
+        /// <summary>A drawn deck's samples on a bridge. Two carriageways on one structure: the half width runs from the axis between them to this one's outer edge.</summary>
+        static void Stations(BridgeSpec b, List<double2> pts, Func<int, float> roadY, float half, List<Station> into)
+        {
+            for (int i = 0; i < pts.Count; i++)
+            {
+                float s = b.Station(pts[i], out float off); if (s < -2 || s > b.Length + 2) continue;
+                into.Add(new Station { S = s, P = (float2)(pts[i] - b.Origin), Top = RoadConstants.DeckTop(roadY(i)), Half = b.Sep > 0 ? off + half : half });
             }
         }
 
@@ -113,15 +120,33 @@ namespace Rally.Roads
             };
         }
 
-        static DeckAt DeckOf(Item it)
+        static DeckAt DeckOf(Item it) { var all = new List<Station>(); foreach (var l in it.Decks.Values) all.AddRange(l); return DeckOf(it.Spec, all); }
+
+        static DeckAt DeckOf(BridgeSpec b, List<Station> all)
         {
-            var all = new List<Station>(); foreach (var l in it.Decks.Values) all.AddRange(l);
             all.Sort((a, c) => a.S.CompareTo(c.S));
+            // A slip road's deck that joins near the end runs along the axis too, on its way down: the samples nearest the survey are the bridge's.
+            if ((b.Form & 256) == 0)
+            {
+                var own = all.ToArray(); float Off(Station x) => math.abs(x.Top - RoadConstants.DeckTop(b.RoadY(x.S)));
+                all = all.FindAll(x => { int at = Array.FindIndex(own, q => q.S >= x.S - 5.5f); for (int i = at; i < own.Length && own[i].S < x.S + 5.5f; i++) if (Off(own[i]) < Off(x) - 1) return false; return true; });
+            }
             var keep = new List<Station>();
             foreach (var x in all)   // neighbouring tiles both hold the runs near their border; two carriageways: their mean
                 if (keep.Count == 0 || x.S - keep[keep.Count - 1].S > 1.5f) keep.Add(x);
-                else if (it.Spec.Sep > 0) { var k = keep[keep.Count - 1]; k.Top = (k.Top + x.Top) / 2; keep[keep.Count - 1] = k; }
-            return DeckOf(it.Spec, keep.ConvertAll(x => x.S).ToArray(), keep.ConvertAll(x => x.P).ToArray(), keep.ConvertAll(x => x.Top).ToArray(), keep.ConvertAll(x => x.Half).ToArray());
+                else if (b.Sep > 0) { var k = keep[keep.Count - 1]; k.Top = (k.Top + x.Top) / 2; k.Half = math.max(k.Half, x.Half); keep[keep.Count - 1] = k; }
+            if (b.Sep > 0)   // the two carriageways' samples alternate along the axis: at each, the wider edge and the mean height of those within a sample's length
+            {
+                var own = keep.ToArray();
+                for (int i = 0; i < own.Length; i++)
+                {
+                    var k = own[i]; float sum = 0; int n = 0;
+                    for (int j = i; j >= 0 && k.S - own[j].S < 5.5f; j--) { sum += own[j].Top; n++; k.Half = math.max(k.Half, own[j].Half); }
+                    for (int j = i + 1; j < own.Length && own[j].S - k.S < 5.5f; j++) { sum += own[j].Top; n++; k.Half = math.max(k.Half, own[j].Half); }
+                    k.Top = sum / n; keep[i] = k;
+                }
+            }
+            return DeckOf(b, keep.ConvertAll(x => x.S).ToArray(), keep.ConvertAll(x => x.P).ToArray(), keep.ConvertAll(x => x.Top).ToArray(), keep.ConvertAll(x => x.Half).ToArray());
         }
 
         static float Distance(BridgeSpec b, double2 p) => (float)math.length(math.max(math.max(b.Min - p, p - b.Max), 0));
@@ -152,21 +177,21 @@ namespace Rally.Roads
             foreach (var it in items.Values) Collide(it, Distance(it.Spec, c));
         }
 
-        /// <summary>The large bridges now drawn, each with its parts built again on its present deck and how many tiles gave it (surveys).</summary>
-        public IEnumerable<(BridgeSpec spec, BridgeParts parts, DeckAt deck, int tiles)> Shown()
+        /// <summary>The bridges whose decks are in (<see cref="SetDeck"/>), each with its full shape on its present deck and how many tiles gave it (surveys).</summary>
+        public IEnumerable<(BridgeSpec spec, BridgeParts parts, DeckAt deck, int tiles)> WithDecks()
         {
             foreach (var it in items.Values)
             {
-                if (!it.Built) continue;
+                if (it.Decks.Count == 0) continue;
                 var b = it.Spec; var deck = DeckOf(it);
-                yield return (b, BridgeShapes.Build(b, deck, p => ground(new Utm33(b.Origin.x + p.x, b.Origin.y + p.y)), true), deck, it.Decks.Count);
+                yield return (b, BridgeShapes.Build(b, deck, p => ground(new Utm33(b.Origin.x + p.x, b.Origin.y + p.y)), true, roads()), deck, it.Decks.Count);
             }
         }
 
         void Show(Item it, bool near)
         {
             Clear(it); it.Near = near; it.Built = true; it.Dirty = false;
-            var b = it.Spec; var parts = BridgeShapes.Build(b, DeckOf(it), p => ground(new Utm33(b.Origin.x + p.x, b.Origin.y + p.y)), near);
+            var b = it.Spec; var parts = BridgeShapes.Build(b, DeckOf(it), p => ground(new Utm33(b.Origin.x + p.x, b.Origin.y + p.y)), near, it.Decks.Count > 0 ? roads() : null);
             it.Feet = parts.Feet;
             it.Go = new GameObject("Bridge " + b.Name) { layer = RallyLayers.Buildings };
             it.Go.transform.SetParent(parent, false);

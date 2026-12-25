@@ -827,7 +827,9 @@ namespace Rally.Roads
                         if (tagged)
                         {
                             var core = new bool[n]; for (int i = 0; i < n; i++) core[i] = true;
-                            Bridges.MarkSpans(arc, core, piece.Bridge, piece.Pier, PierBlocked(way, samples, spec.Half, piece.Min, piece.Max, out var lines));
+                            var blocked = PierBlocked(way, samples, spec.Half, piece.Min, piece.Max, out var lines);
+                            Bridges.MarkSpans(arc, core, piece.Bridge, piece.Pier, blocked);
+                            if (BridgePiers.For(way.Id, out var register)) BridgePiers.Place(register, S, piece.Pier, blocked);   // as many as the register's longest span leaves room for
                             if (BridgeTable.Of(samples, out int b0, out int b1) != null) Array.Clear(piece.Pier, b0, b1 - b0 + 1);   // a large bridge: its towers and piers are BridgeShapes'
                             piece.PierAxis = PierAxes(samples, piece.Pier, lines);
                             for (int i = 0; i < n; i++) piece.Bridge[i] = true;
@@ -871,6 +873,7 @@ namespace Rally.Roads
                     if (Over()) { Mark(); yield return null; sw.Restart(); }
                 }
             }
+            if (BridgeTable.On) BridgeApproaches(net.Pieces, target, along, fixedH);
             Phase(1);
             // ---- Border pins: both regions fit the way alone over the same raw window.
             for (int pi = 0; pi < net.Pieces.Count; pi++)
@@ -1490,6 +1493,63 @@ namespace Rally.Roads
             return core;
         }
 
+        /// <summary>How far (m) the roads beyond a large bridge's end are looked at (<see cref="BridgeApproaches"/>), and the steepest their ground may fall or rise from it.</summary>
+        internal const double ApproachReach = 160, ApproachGrade = 0.06;
+
+        /// <summary>
+        /// The roads up to a large bridge (2026-12-25). Its ends stand at the surveyed height (<see cref="BridgeTable.Crown"/>); the terrain model
+        /// has the real embankment beside the water half washed out, metres lower, and the fit pulled the road down to it: 10-40 % right behind
+        /// the deck. The ground the fit pulls towards lies within <see cref="ApproachGrade"/> of the deck's end along every road that runs on from it.
+        /// </summary>
+        internal static void BridgeApproaches(List<NetPiece> pieces, List<double[]> target, List<double[]> along, List<double[]> fixedH)
+        {
+            Dictionary<long, double> from = null;
+            foreach (int pi in Decks())
+            {
+                var pc = pieces[pi]; var fx = fixedH[pi]; int n = pc.Points.Count;
+                if (pc.StartsWayEnd) { from ??= new Dictionary<long, double>(LongKeys.Comparer); from[RoadGraph.NodeKey(pc.Raw.Nodes[0])] = fx[0]; }
+                if (pc.EndsWayEnd) { from ??= new Dictionary<long, double>(LongKeys.Comparer); from[RoadGraph.NodeKey(pc.Raw.Nodes[pc.Raw.Nodes.Count - 1])] = fx[n - 1]; }
+            }
+            if (from == null) return;
+            var ends = new Dictionary<long, List<(int piece, bool start)>>(LongKeys.Comparer);
+            for (int pi = 0; pi < pieces.Count; pi++)
+            {
+                var pc = pieces[pi]; if (pc.Tunnel != TunnelKind.None || Bridges.IsBridgeTag(pc.Raw.Tags)) continue;
+                void Add(RoadWay w, int node, bool start) { long k = RoadGraph.NodeKey(w.Nodes[node]); if (!ends.TryGetValue(k, out var l)) ends[k] = l = new List<(int, bool)>(2); l.Add((pi, start)); }
+                if (pc.StartsWayEnd) Add(pc.Raw, 0, true);
+                if (pc.EndsWayEnd) Add(pc.Raw, pc.Raw.Nodes.Count - 1, false);
+            }
+            foreach (var kv in from)
+            {
+                var seen = new HashSet<int>(); var next = new Queue<(long node, double d)>(); next.Enqueue((kv.Key, 0));
+                while (next.Count > 0)
+                {
+                    var (node, d0) = next.Dequeue();
+                    if (!ends.TryGetValue(node, out var here)) continue;
+                    foreach (var (pi, start) in here)
+                    {
+                        if (!seen.Add(pi)) continue;
+                        var pc = pieces[pi]; var g = target[pi]; var arc = along[pi]; var fx = fixedH[pi]; int n = g.Length; double d = d0; bool through = true;
+                        for (int k = 0; k < n; k++)
+                        {
+                            int i = start ? k : n - 1 - k; d = d0 + (start ? arc[i] : arc[n - 1] - arc[i]);
+                            if (d > ApproachReach || !double.IsNaN(fx[i])) { through = false; break; }   // far enough; or another deck, with its own height
+                            g[i] = math.clamp(g[i], kv.Value - ApproachGrade * d, kv.Value + ApproachGrade * d);
+                        }
+                        if (through && (start ? pc.EndsWayEnd : pc.StartsWayEnd)) next.Enqueue((RoadGraph.NodeKey(pc.Raw.Nodes[start ? pc.Raw.Nodes.Count - 1 : 0]), d));
+                    }
+                }
+            }
+            IEnumerable<int> Decks()
+            {
+                for (int pi = 0; pi < pieces.Count; pi++)
+                {
+                    var pc = pieces[pi]; if (pc.Tunnel != TunnelKind.None || !Bridges.IsBridgeTag(pc.Raw.Tags) || !(pc.StartsWayEnd || pc.EndsWayEnd)) continue;
+                    var b = BridgeTable.Of(pc.Points); if (b != null && (b.Form & 256) == 0) yield return pi;
+                }
+            }
+        }
+
         /// <summary>A tagged bridge's deck over its whole raw line: the existing deck grading (bank to bank, smoothed, arch, clearance).</summary>
         static (double[] st, double[] h) DeckProfile(List<double2> raw, Func<Utm33, float> ground, Func<double2, bool> wet, List<(double s, double ground, double reach)> under,
             double y0 = double.NaN, double y1 = double.NaN)
@@ -1515,7 +1575,7 @@ namespace Rally.Roads
                 return gg;
             }
             Bridges.ApplyProfile(pts, st, h, spans, wetAt, Under);
-            BridgeTable.Crown(pts, st, h, !double.IsNaN(y0), !double.IsNaN(y1));   // a large bridge: the road's surveyed vertical curve, its ends as they are (2026-12-24)
+            BridgeTable.Crown(pts, st, h, !double.IsNaN(y0), !double.IsNaN(y1));   // a large bridge: the road's surveyed vertical curve (2026-12-24)
             Bridges.KeepHeadroom(st, h, under);   // over the roads passing under it (2026-12-09)
             return (st, h);
         }

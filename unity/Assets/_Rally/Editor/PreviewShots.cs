@@ -249,6 +249,8 @@ namespace Rally.Editor
                         if (boatSurvey) { BoatAudit(); if (lookSpots == null && poseSpec == null && carAtSpec == null) { Finish(0); return; } }   // -previewBoats
                         if (windLevels != null) { WindPlan(); step = 80; return; }   // -previewWind: the water and trees in each wind (PreviewWind.cs)
                         if (birdSurvey) { BirdAudit(); return; }   // -previewBirds (PreviewBirds.cs): the survey, then its own shots
+                        if (bridgeSet != null) { step = 95; return; }   // -previewBridgeSet: large bridges anywhere, from the bundle (PreviewBridges.cs)
+                        if (powerSurvey) { PowerAudit(); if (!bridgeSurvey && lookSpots == null && poseSpec == null && carAtSpec == null) { Finish(0); return; } }   // -previewPower (PreviewBridges.cs)
                         if (bridgeSurvey) { BridgeAudit(); if (lookSpots == null && poseSpec == null && carAtSpec == null) { Finish(0); return; } }   // -previewBridges (PreviewBridges.cs)
                         if (sportsSurvey) { SportsAudit(); if (lookSpots == null && poseSpec == null && carAtSpec == null) { Finish(0); return; } }   // -previewSports (PreviewSports.cs)
                         if (forestSurvey) { ForestAudit(); if (!bench && scenerySpec == null && lookSpots == null && poseSpec == null && carAtSpec == null) { Finish(0); return; } }   // -previewForest
@@ -295,6 +297,9 @@ namespace Rally.Editor
                         if (!bench) { Finish(0); return; }
                         BenchPlan();
                         step = 10;
+                        return;
+                    case 95:   // -previewBridgeSet (PreviewBridges.cs)
+                        if (BridgeSetTick()) Finish(0);
                         return;
                     case 90:   // -previewInside (PreviewInside.cs)
                         InsideTick(now);
