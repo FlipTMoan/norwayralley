@@ -128,6 +128,8 @@ namespace Rally.World
         public double Seconds => from[Count] * Gang.Passes;
         public float RowV(int row) => first + row * Gang.Width;
         public float2 WorkOf(int row) => work[row];
+        /// <summary>The seconds of driving when the machine passes u on a row of its first pass.</summary>
+        public double When(int row, float u) => from[row] + (row % 2 == 0 ? u - run[row].x : run[row].y - u) / Gang.Speed;
 
         /// <summary>A pass from the other side works the rows the other way round, so the machine never drives back empty.</summary>
         public MachinePose At(double seconds)

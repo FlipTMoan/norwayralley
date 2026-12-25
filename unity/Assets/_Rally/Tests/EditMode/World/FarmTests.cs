@@ -318,6 +318,22 @@ namespace Rally.Tests.Edit.World
         }
 
         [Test]
+        public void BalesLieInTheFieldInTheOrderTheyAreMade()
+        {
+            foreach (var f in FarmPlanner.Plan(Make(), O).Fields)
+            {
+                var path = new FieldPath(f, FarmJob.Bale); var (at, t) = FarmLayer.LayBales(f, path);
+                float worked = 0; for (int i = 0; i < path.Count; i++) worked += (path.WorkOf(i).y - path.WorkOf(i).x) * path.Gang.Width;
+                Assert.That(at.Length, Is.EqualTo(worked / FarmLayer.BaleM2).Within(1.1));
+                for (int i = 0; i < at.Length; i++)
+                {
+                    Assert.That(f.Inside(at[i]), Is.GreaterThan(3f)); if (i > 0) Assert.That(t[i], Is.GreaterThan(t[i - 1]));
+                    var m = path.At(t[i]); Assert.That((float)math.distance(f.At(m.Pos.x, m.Pos.y), at[i]), Is.InRange(5f, 16f), "it drops behind the baler");
+                }
+            }
+        }
+
+        [Test]
         public void AFenceGoesRoundWithOneGate()
         {
             foreach (var p in FarmPlanner.Plan(Make(), O).Paddocks)

@@ -108,6 +108,7 @@ namespace Rally.World
                 if (job == null) StartPlan(at);
                 Fence(eye);
             }
+            long t0 = FrameProbe.Start();
             watch.Restart();
             while (job != null && (all || WorkBudget.Left && watch.Elapsed.TotalMilliseconds < StepMs))
             {
@@ -118,6 +119,7 @@ namespace Rally.World
                 nextScan = 0f;
                 if (all) StartPlan(at);
             }
+            FrameProbe.Stop(".farms.plan", t0);
             if (all) while (Fence(eye)) { }
         }
 

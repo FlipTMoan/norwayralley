@@ -114,12 +114,14 @@ namespace Rally.Actors
                 var w = wants[k];
                 foreach (var s in slots) if (s.Herd == w.Herd && s.Animal == w.Animal) { s.Keep = true; s.At = w.At; s.Pose = w.Pose; s.D = w.D; w.Herd = null; wants[k] = w; break; }
             }
+            int made = 0;   // a herd comes into view over some frames
             for (int k = 0; k < n; k++)
             {
                 var w = wants[k];
-                if (w.Herd == null) continue;
+                if (w.Herd == null || !LivestockView.CanTake(w.Herd.Looks[w.Animal], winter)) continue;
                 Slot free = null;
                 foreach (var s in slots) if (!s.Keep) { free = s; break; }
+                if (free == null && made++ >= 2) break;
                 if (free == null) slots.Add(free = new Slot { View = new LivestockView(parent, layer) });
                 free.Herd = w.Herd; free.Animal = w.Animal; free.Keep = free.Fresh = true; free.At = w.At; free.Pose = w.Pose; free.D = w.D;
                 uint seed = math.hash(new uint2((uint)w.Herd.Id, (uint)w.Animal * 7919u + 1u));

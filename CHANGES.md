@@ -13,7 +13,8 @@ Not published yet.
 - **Harvest** from late August into October: a combine in golden grain, stubble and straw rows behind it, a tractor waiting with the trailer, straw bales; on grass the last silage, white bales.
 - By day in dry weather, a few until ten with their lights on, seldom on Sundays. Friends in a room see the same field and the same machine (map and clock decide, nothing is sent).
 - Fields are OSM farmland, or, as most Norwegian fields are not in OSM, open land near a farm building of the register. Which districts grow grain is general knowledge in a table, not data.
-- New: `World/Farm`, `Actors/Livestock*`, `&farm=` in the link. Tests: `FarmTests`. Not checked: frame time (waits for a quiet PC), a real phone.
+- New: `World/Farm`, `Actors/Livestock*`, `&farm=` in the link. Tests: `FarmTests`; survey `-previewFarm`: 0 on roads, in houses, in water, out of a fence at Toten, Jæren and Verdal, and 0 over 72 tiles of the raw map.
+- Not checked: frame time (waits for a quiet PC; two rough pairs in the web build on a busy one, 75 and 72 ms a frame with and without farms, are within the noise), a real phone, a room with two players.
 
 ## 2026-12-25 — Unity: a route starts in the right-hand lane
 

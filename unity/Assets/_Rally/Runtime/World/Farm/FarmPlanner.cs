@@ -146,8 +146,14 @@ namespace Rally.World
                 else if (area > 45f) { var q = (int2)math.floor((c - origin) / (Cell * 16)); if (q.x >= 0 && q.y >= 0 && q.x < N / 16 && q.y < N / 16) { int k = q.y * (N / 16) + q.x; if (w.Homes[k] < 255) w.Homes[k]++; } }
                 if (area > 200f) Fill(w, b.Polygon, origin, NoField | NoPasture, 0);   // a greenhouse is wider than its walls' margins
                 float r = farm ? 9f : area > 45f ? 24f : 12f;
-                MarkBuilding(w, b.Polygon, origin, r, NoField); MarkBuilding(w, b.Polygon, origin, farm ? 5f : area > 45f ? 20f : 9f, NoPasture);
-                if ((++budget & 15) == 0) yield return null;
+                float g = farm ? 5f : area > 45f ? 20f : 9f;
+                if (area > 200f) { MarkBuilding(w, b.Polygon, origin, r, NoField); MarkBuilding(w, b.Polygon, origin, g, NoPasture); }
+                else   // a house: a circle round it (a town tile has thousands)
+                {
+                    double far = 0; foreach (var p in b.Polygon) far = math.max(far, math.distance(P(p), c));
+                    var at = (float2)(c - origin); Mark(w.Block, at, at, r + (float)far, NoField); Mark(w.Block, at, at, g + (float)far, NoPasture);
+                }
+                if ((++budget & 7) == 0) yield return null;
             }
             output.Barns = barns.Count;
             bool any = false; foreach (var n in w.NearBarn) if (n != 0) { any = true; break; }

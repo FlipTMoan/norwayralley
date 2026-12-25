@@ -105,6 +105,7 @@ namespace Rally.World
             var (cap, reach, _) = FieldLimits(scene.Phone, scene.Share);
             int version = world.Roads != null ? world.Roads.Version : 0;
             near.Clear();
+            int fresh = 0;   // a field's year is worked out once (its paths' lengths): a few at a time
             foreach (var plan in plans.Values)
             {
                 if (!plan.Done) continue;
@@ -116,6 +117,7 @@ namespace Rally.World
                     w.D = math.max(d, 0f);
                     if (w.RoadVersion != version) { w.RoadVersion = version; w.OnRoad = !Clear(f); }
                     if (w.OnRoad) { w.Shown = false; continue; }
+                    if (w.Year == null && Force == FarmJob.None && fresh++ >= 3) { nextPick = 0f; continue; }
                     w.State = StateOf(w, scene.Local);
                     if (w.State.Job == FarmJob.None && w.State.After == FieldLook.Green && !w.State.Bales) { w.Shown = false; continue; }
                     if (SnowCover.CoverFromParams(scene.Snow, f.Height) > 0.9f) { w.Shown = false; continue; }
@@ -147,7 +149,7 @@ namespace Rally.World
         {
             if (!sceneSet) return;
             clock = local;
-            if (Time.unscaledTime >= nextPick) { nextPick = Time.unscaledTime + 0.5f; PickFields(Utm(eye)); }
+            if (Time.unscaledTime >= nextPick) { nextPick = Time.unscaledTime + 0.5f; long t0 = FrameProbe.Start(); PickFields(Utm(eye)); FrameProbe.Stop(".farms.pick", t0); }
             BeginMachines();
             if (drawn.Count > 0 && EnsureFields())
             {

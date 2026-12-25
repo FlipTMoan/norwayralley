@@ -47,6 +47,9 @@ namespace Rally.Actors
             return mesh;
         }
 
+        /// <summary>Whether an animal of a look can appear now: its coarse mesh is there, or none was built in the last frames.</summary>
+        public static bool CanTake(LivestockLook look, bool winter) => meshes.TryGetValue(((int)look * 2 + (winter && !IsCow(look) ? 1 : 0)) * 4 + 2, out var m) && m != null || Time.frameCount - lastBuilt >= 4;
+
         public static AnimalRig RigOf(LivestockLook look) => IsCow(look) ? AnimalRig.Cow : AnimalRig.Horse;
 
         public LivestockView(Transform parent, int layer)
@@ -68,7 +71,7 @@ namespace Rally.Actors
         /// <summary>Takes on an animal.</summary>
         public void Take(LivestockLook look, bool winter, float size, float yaw, uint seed)
         {
-            this.look = look; this.winter = winter; this.yaw = yaw; rig = RigOf(look); lod = -1; owed = 0f; watch = 0f;
+            this.look = look; this.winter = winter; this.yaw = yaw; rig = RigOf(look); lod = 2; skin.sharedMesh = MeshFor(look, winter, 2); owed = 0f; watch = 0f;
             gait = new AnimalGait(rig, IsCow(look) ? AnimalGait.CowStyle : AnimalGait.HorseStyle, seed | 1u);
             Go.transform.localScale = Vector3.one * size;
             neck.localPosition = (Vector3)(rig.NeckPivot - rig.BodyPivot); head.localPosition = (Vector3)(rig.HeadPivot - rig.NeckPivot);
@@ -90,7 +93,7 @@ namespace Rally.Actors
         /// </summary>
         public void Step(float dt, float3 at, in HerdPose p, System.Func<float2, float> ground, float2 car, bool carPasses, float distance, bool lite, bool shadows, bool snap)
         {
-            Detail(distance, lite, snap);
+            Detail(distance, lite, false);
             skin.shadowCastingMode = shadows ? ShadowCastingMode.On : ShadowCastingMode.Off;
             float speed = math.length(p.Velocity);
             if (speed > 0.05f)
@@ -118,7 +121,7 @@ namespace Rally.Actors
             int want = AnimalView.LodAt(distance, lite, lod);
             if (want == lod) return;
             // One new mesh in ten frames: a finer one that is not built yet waits, the coarser one shows.
-            if (!now && lod >= 0 && Time.frameCount - lastBuilt < 10 && !meshes.ContainsKey(((int)look * 2 + (winter && !IsCow(look) ? 1 : 0)) * 4 + want)) return;
+            if (!now && Time.frameCount - lastBuilt < 10 && !meshes.ContainsKey(((int)look * 2 + (winter && !IsCow(look) ? 1 : 0)) * 4 + want)) return;
             lod = want; skin.sharedMesh = MeshFor(look, winter, lod);
         }
 

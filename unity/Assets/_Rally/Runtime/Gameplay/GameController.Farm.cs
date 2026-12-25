@@ -84,7 +84,9 @@ namespace Rally.Gameplay
             float speed = car != null ? math.abs(car.State.Speed) : 0f;
             farms.Update(cameraPos);
             farms.DrawFields(cameraPos, local, Time.deltaTime);
+            long t1 = FrameProbe.Start();
             livestock.Update(cameraPos, (utc - BirdEpoch).TotalSeconds, Time.deltaTime, carPos.xz, speed, phone, share, farmDay.Month >= 11 || farmDay.Month <= 3, snowSeasonTarget);
+            FrameProbe.Stop(".farms.herds", t1);
             FarmSolids(carPos);
             FrameProbe.Stop("farms.update", t0);
         }

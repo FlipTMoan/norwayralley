@@ -63,7 +63,7 @@ Shader "Rally/Field"
                 if (k == 3)   // harrowed: finer and drier, the tractor's wheels in it
                 {
                     float wheel = smoothstep(0.03, 0.0, abs(abs(at) - 0.22) - 0.03);
-                    return lerp(float3(0.135, 0.098, 0.068), float3(0.185, 0.140, 0.100), n1 * 0.7 + tone * 0.3) * (1 - 0.18 * wheel) * (0.92 + 0.16 * n2);
+                    return lerp(float3(0.135, 0.098, 0.068), float3(0.185, 0.140, 0.100), n1 * 0.7 + tone * 0.3) * (1 - 0.10 * wheel) * (0.92 + 0.16 * n2);
                 }
                 if (k == 4) return lerp(float3(0.30, 0.215, 0.075), float3(0.36, 0.265, 0.10), n1);   // under the ripe grain
                 if (k == 1 || k == 5)

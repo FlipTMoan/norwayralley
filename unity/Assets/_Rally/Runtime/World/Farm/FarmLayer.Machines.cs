@@ -29,6 +29,7 @@ namespace Rally.World
         Mesh dustMesh;
         MaterialPropertyBlock dustBlock;
         float3 eyeAt;
+        int builtFrame = -1;
 
         /// <summary>Machines, and the triangles of the machines, bales and birds, drawn last frame.</summary>
         public int MachinesDrawn { get; private set; }
@@ -37,7 +38,12 @@ namespace Rally.World
 
         void Put(int key, in Matrix4x4 m)
         {
-            if (!batches.TryGetValue(key, out var b)) batches[key] = b = new Batch { Mesh = key < 100 ? FarmMesh.Make((FarmPart)key) : BirdMesh.Build(key >= 150 ? BirdSpecies.HoodedCrow : BirdSpecies.CommonGull, (BirdPose)(key % 50)) };
+            if (!batches.TryGetValue(key, out var b))
+            {
+                if (builtFrame == Time.frameCount) return;   // one new model a frame: the machine is whole a few frames later
+                builtFrame = Time.frameCount;
+                batches[key] = b = new Batch { Mesh = key < 100 ? FarmMesh.Make((FarmPart)key) : BirdMesh.Build(key >= 150 ? BirdSpecies.HoodedCrow : BirdSpecies.CommonGull, (BirdPose)(key % 50)) };
+            }
             if (b.N == b.M.Length) Array.Resize(ref b.M, b.N * 2);
             b.M[b.N++] = m;
         }
@@ -126,7 +132,7 @@ namespace Rally.World
             var s = w.State;
             if (s.Job != FarmJob.Bale && !s.Bales) return;
             var path = w.Path(FarmJob.Bale);
-            if (w.Bales == null) LayBales(w, path);
+            if (w.Bales == null) (w.Bales, w.BaleT) = LayBales(w.F, path);
             double done = s.Job == FarmJob.Bale ? s.Elapsed : double.MaxValue;
             int cap = scene.Phone ? PhoneBales : MaxBales; var part = w.F.Crop == Crop.Grain ? FarmPart.StrawBale : FarmPart.Bale;
             for (int i = 0; i < w.Bales.Length && Count(part) < cap; i++)
@@ -142,21 +148,17 @@ namespace Rally.World
         int Count(FarmPart part) => batches.TryGetValue((int)part, out var b) ? b.N : 0;
 
         /// <summary>Where the baler drops its bales, and when: one each <see cref="BaleM2"/> worked, behind it.</summary>
-        static void LayBales(Worked w, FieldPath path)
+        public static (double2[] at, double[] seconds) LayBales(FarmField f, FieldPath path)
         {
             var at = new List<double2>(); var t = new List<double>();
-            double every = BaleM2 / path.Gang.Width / path.Gang.Speed, work = every * 0.6;
-            for (double s = 0; s < path.Seconds; s += 1.0)
+            float every = BaleM2 / path.Gang.Width, worked = every * 0.6f;   // metres of row in a bale
+            for (int i = 0; i < path.Count; i++)
             {
-                var m = path.At(s);
-                if (m.Turning) continue;
-                work += 1.0;
-                if (work < every) continue;
-                work -= every;
-                float u = m.Pos.x - m.Dir * 7f; var e = w.F.EndsAt(m.Pos.y);
-                at.Add(w.F.At(math.clamp(u, e.x + 3f, e.y - 3f), m.Pos.y)); t.Add(s + 2.0);
+                float2 e = path.WorkOf(i); float len = e.y - e.x; bool up = i % 2 == 0;
+                for (float d = every - worked; d < len; d += every) { float u = up ? e.x + d : e.y - d; at.Add(f.At(up ? u - 5f : u + 5f, path.RowV(i))); t.Add(path.When(i, u) + 2.0); }
+                worked = (worked + len) % every;
             }
-            w.Bales = at.ToArray(); w.BaleT = t.ToArray();
+            return (at.ToArray(), t.ToArray());
         }
 
         // ---- birds behind the plough -----------------------------------------------------------------------------------
